@@ -1,7 +1,7 @@
 # Carreras compartidas y subgrupos por objetivo — diseño
 
 14-oct-2026. Código en `lib/carreras/`, migración
-`supabase/migrations/20261014100000_carreras_compartidas.sql` (sin aplicar).
+`supabase/migrations/20261014100000_carreras_compartidas.sql` (aplicada el 14-oct-2026).
 
 ## Lo que pidió el dueño
 

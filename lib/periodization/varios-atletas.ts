@@ -182,29 +182,26 @@ export async function altaDeCarreraParaVarios(
           .filter((e) => e.name.trim().toLowerCase() === carrera.name.trim().toLowerCase())
           .map((e) => e.athlete_id),
   );
-  // UNA carrera para todos (carrera compartida, migración 20261014100000):
-  // los que van a la misma carrera forman su subgrupo. Sin la migración, la
-  // tabla no existe y cada uno lleva su fila como siempre.
+  // UNA carrera para todos (carrera compartida): los que van a la misma
+  // carrera forman su subgrupo. Si no se puede crear, cada participación lleva
+  // la suya (la crea la base al insertarla) y se anota el fallo.
   const nuevos = ids.filter((id) => !yaTienen.has(id));
   let carreraId: string | null = null;
   if (nuevos.length > 1) {
-    try {
-      const { data: c, error: cErr } = await supabase
-        .from("carreras")
-        .insert({
-          coach_id: userId,
-          nombre: carrera.name,
-          fecha: carrera.event_date,
-          deporte: carrera.sport,
-          distancia: carrera.distance,
-          alta: "participacion",
-        })
-        .select("id")
-        .single();
-      if (!cErr && c) carreraId = (c as { id: string }).id;
-    } catch {
-      carreraId = null;
-    }
+    const { data: c, error: cErr } = await supabase
+      .from("carreras")
+      .insert({
+        coach_id: userId,
+        nombre: carrera.name,
+        fecha: carrera.event_date,
+        deporte: carrera.sport,
+        distancia: carrera.distance,
+        alta: "participacion",
+      })
+      .select("id")
+      .single();
+    if (cErr) console.error("[varios-atletas] crear la carrera compartida", cErr);
+    else carreraId = c?.id ?? null;
   }
 
   const out: InformeCarreraAtleta[] = [];

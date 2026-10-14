@@ -56,7 +56,6 @@ export function TarjetaDeCarrera({
   carrera,
   atletas,
   grupos,
-  soloLectura,
   hoy,
   onEditar,
   onApuntar,
@@ -66,7 +65,6 @@ export function TarjetaDeCarrera({
   carrera: CarreraDelCalendario;
   atletas: ReadonlyMap<string, AtletaDelCalendario>;
   grupos: ReadonlyMap<string, GrupoDelCalendario>;
-  soloLectura: boolean;
   hoy: string;
   onEditar: () => void;
   onApuntar: () => void;
@@ -132,7 +130,7 @@ export function TarjetaDeCarrera({
             aria-hidden="true"
           />
         </button>
-        {abierta && !soloLectura ? (
+        {abierta ? (
           <DropdownMenu>
             <DropdownMenuTrigger
               render={
@@ -215,7 +213,6 @@ export function TarjetaDeCarrera({
               <MenuDeParticipante
                 key={g.id}
                 participacion={g}
-                soloLectura={soloLectura}
                 pendiente={pendiente}
                 etiqueta={
                   <span className="inline-flex items-center gap-1">
@@ -230,7 +227,7 @@ export function TarjetaDeCarrera({
               />
             );
           })}
-          {!soloLectura && van.length === 0 ? (
+          {van.length === 0 ? (
             <Button variant="outline" size="sm" onClick={onApuntar} className="pointer-coarse:min-h-11">
               <UserPlus aria-hidden="true" />
               Apuntar
@@ -256,7 +253,6 @@ export function TarjetaDeCarrera({
                   {propia ? (
                     <MenuDeParticipante
                       participacion={propia}
-                      soloLectura={soloLectura}
                       pendiente={pendiente}
                       etiqueta={etiqueta}
                       titulo={nombre(v.athleteId)}
@@ -274,7 +270,6 @@ export function TarjetaDeCarrera({
                     <MenuDeHeredado
                       etiqueta={etiqueta}
                       titulo={nombre(v.athleteId)}
-                      soloLectura={soloLectura}
                       pendiente={pendiente}
                       onBaja={() => hacer(() => darDeBajaAction(carrera.id, v.athleteId), `${nombre(v.athleteId)} no va a esta carrera`)}
                       onPrioridadPropia={(p) =>
@@ -299,7 +294,7 @@ export function TarjetaDeCarrera({
               <span key={n.athleteId} className="inline-flex items-center gap-1">
                 <span className="text-foreground">{nombre(n.athleteId)}</span>
                 <span>(baja)</span>
-                {n.participacionId && !soloLectura ? (
+                {n.participacionId ? (
                   <button
                     type="button"
                     className="rounded px-1.5 text-xs underline underline-offset-2 pointer-coarse:min-h-11 hover:text-foreground"
@@ -325,7 +320,7 @@ export function TarjetaDeCarrera({
           porDefecto={carrera.porDefecto.afinamiento}
           fijado={af != null}
           max={42}
-          disabled={soloLectura || pendiente}
+          disabled={pendiente}
           textoDefecto={textoDefectoDias}
           onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_afinamiento: d }), d == null ? "Afinamiento por defecto" : `Afinamiento: ${d} días`)}
         />
@@ -335,7 +330,7 @@ export function TarjetaDeCarrera({
           porDefecto={carrera.porDefecto.transicion}
           fijado={tr != null}
           max={60}
-          disabled={soloLectura || pendiente}
+          disabled={pendiente}
           textoDefecto={textoDefectoDias}
           onCambiar={(d) => hacer(() => fijarDiasDeCarreraAction(carrera.id, { dias_transicion: d }), d == null ? "Transición por defecto" : `Transición: ${d} días`)}
         />
@@ -343,7 +338,7 @@ export function TarjetaDeCarrera({
           valor={tipo ?? "volumen"}
           fijado={tipo != null}
           textoDefecto="Sin decidir: solo baja el volumen"
-          disabled={soloLectura || pendiente}
+          disabled={pendiente}
           onCambiar={(t: TipoTransicion | null) =>
             hacer(
               () => fijarDiasDeCarreraAction(carrera.id, { tipo_transicion: t }),
@@ -401,7 +396,6 @@ function MenuDeParticipante({
   participacion,
   etiqueta,
   titulo,
-  soloLectura,
   pendiente,
   hacer,
   onDias,
@@ -411,7 +405,6 @@ function MenuDeParticipante({
   participacion: ParticipacionVista;
   etiqueta: React.ReactNode;
   titulo: string;
-  soloLectura: boolean;
   pendiente: boolean;
   hacer: (a: () => Promise<Resultado>, ok: string) => void;
   onDias: () => void;
@@ -419,7 +412,6 @@ function MenuDeParticipante({
   /** Si al quitarle seguiría heredándola por su grupo: la baja. */
   bajaSiSale?: (() => Promise<Resultado>) | null;
 }) {
-  if (soloLectura) return <span className="inline-flex items-center rounded-full border border-border px-2 py-0.5 text-xs">{etiqueta}</span>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger
@@ -468,7 +460,6 @@ function MenuDeParticipante({
 function MenuDeHeredado({
   etiqueta,
   titulo,
-  soloLectura,
   pendiente,
   onBaja,
   onPrioridadPropia,
@@ -477,7 +468,6 @@ function MenuDeHeredado({
 }: {
   etiqueta: React.ReactNode;
   titulo: string;
-  soloLectura: boolean;
   pendiente: boolean;
   onBaja: () => void;
   /** Apuntarle él con su propia prioridad (la suya manda sobre la del grupo). */
@@ -485,7 +475,6 @@ function MenuDeHeredado({
   prioridadDelGrupo: string;
   verEnlace: string;
 }) {
-  if (soloLectura) return <span className="inline-flex items-center rounded-full border border-dashed border-border px-2 py-0.5 text-xs">{etiqueta}</span>;
   return (
     <DropdownMenu>
       <DropdownMenuTrigger

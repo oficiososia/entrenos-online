@@ -9,22 +9,15 @@
  * con `carrera.ts`. Las llaman las server actions finas de
  * `app/(app)/carreras/actions.ts` y scripts/demo-grupo.ts. Nada se borra en
  * silencio: lo que una escritura no puede hacer, lo dice.
- *
- * Sin la migración 20261014100000 devuelven un error claro («el calendario
- * de carreras está pendiente de activar»): no hay dónde escribir una carrera.
  */
 
 import type { SupabaseLike } from "@/lib/grupos/pertenencia";
 import { validarCarrera, type DatosDeCarrera, type EntradaDeCarrera } from "./carrera";
 import { claveDeCarrera, type CarreraLeida } from "./importar";
-import { esCarrerasSinActivar } from "./leer-carreras";
 import { esTipoTransicion } from "./ventana-de-carrera";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
 export type ResultadoCon<T> = { ok: true; data: T } | { ok: false; error: string };
-
-export const MENSAJE_CARRERAS_PENDIENTE =
-  "El calendario de carreras está pendiente de activar: falta aplicar la migración 20261014100000_carreras_compartidas.";
 
 export type Prioridad = "A" | "B" | "C";
 
@@ -33,7 +26,6 @@ function esPrioridad(p: unknown): p is Prioridad {
 }
 
 function fallo(error: { code?: string; message?: string } | null | undefined, donde: string): { ok: false; error: string } {
-  if (esCarrerasSinActivar(error)) return { ok: false, error: MENSAJE_CARRERAS_PENDIENTE };
   if (error?.code === "23505") return { ok: false, error: "Ya está apuntado a esta carrera." };
   if (error?.code === "23503" && /group_plan_slots/.test(error.message ?? "")) {
     return {

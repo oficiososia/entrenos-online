@@ -7,12 +7,8 @@
  * volumen, reserva del día de carrera, diales, re-siembra, ATP, clonar,
  * troceado de bloques), el copiloto y el MCP, el roster y las fichas.
  *
- * ── CON Y SIN LA MIGRACIÓN 20261014100000 ───────────────────────────────────
- * Con ella, cada fila trae `carrera_id` y `participa` (la baja): la misma
- * carrera se reconoce por su id. Sin ella, esas columnas no existen (42703):
- * se vuelve a pedir sin ellas y «la misma carrera» es mismo día + mismo
- * nombre (`esLaMismaCarrera`). Lo que se aprende se recuerda un minuto por
- * proceso, para no pagar el intento fallido en cada lectura del motor.
+ * Cada fila trae `carrera_id` y `participa` (la baja), y la carrera embebida
+ * con sus días: la misma carrera se reconoce por su id (`esLaMismaCarrera`).
  *
  * Cliente estructural (`SupabaseLike`), nada de `server-only`: corre en Next,
  * en tests con mocks y en scripts. La pertenencia es FAIL-SOFT (sin grupos o
@@ -20,7 +16,6 @@
  * tal cual (cada llamante ya sabe qué hacer con él).
  */
 
-import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 import {
   COLUMNAS_PERTENENCIA,
   esGruposSinActivar,
@@ -34,41 +29,8 @@ import { carrerasEfectivas, type FilaDeParticipacion } from "./carreras-efectiva
 import { ventanaDeCarrera, type FilaParaVentana, type VentanaDeCarrera } from "./ventana-de-carrera";
 
 /* -------------------------------------------------------------------------- */
-/* ¿Está el modelo de carrera?                                                 */
+/* Las columnas                                                                */
 /* -------------------------------------------------------------------------- */
-
-const RECORDAR_MS = 60_000;
-let modeloRecordado: { activo: boolean; hasta: number } | null = null;
-
-/** Para tests: olvida lo aprendido sobre la migración. */
-export function olvidarModeloDeCarreras(): void {
-  modeloRecordado = null;
-}
-
-/** ¿Este error significa «la migración de carreras no está aplicada»? */
-export function esCarrerasSinActivar(
-  error: { code?: string | null; message?: string | null } | null | undefined,
-): boolean {
-  if (!error) return false;
-  const e = { code: error.code ?? "", message: error.message ?? "" };
-  // PGRST200: PostgREST no conoce la relación athlete_goal_events → carreras
-  // (la tabla no existe todavía) al embeberla.
-  return (
-    isMissingColumnError(e) ||
-    isMissingRelationError(e) ||
-    e.code === "PGRST200" ||
-    /could not find a relationship/i.test(e.message)
-  );
-}
-
-function modeloSupuesto(): boolean {
-  if (modeloRecordado && modeloRecordado.hasta > Date.now()) return modeloRecordado.activo;
-  return true;
-}
-
-function recordarModelo(activo: boolean): void {
-  modeloRecordado = { activo, hasta: Date.now() + RECORDAR_MS };
-}
 
 function tieneColumna(columnas: string, c: string): boolean {
   return new RegExp(`(^|[\\s,])${c}([\\s,]|$)`).test(columnas);
@@ -78,7 +40,7 @@ function tieneColumna(columnas: string, c: string): boolean {
 const CARRERA_EMBEBIDA = "carreras ( dias_afinamiento, dias_transicion, tipo_transicion )";
 
 /** Las columnas pedidas + las que la resolución (y la ventana) necesitan. */
-export function columnasParaResolver(columnas: string, modelo: boolean): string {
+export function columnasParaResolver(columnas: string): string {
   const necesarias = [
     "id",
     "periodization_id",
@@ -86,10 +48,14 @@ export function columnasParaResolver(columnas: string, modelo: boolean): string 
     "name",
     "priority",
     "distance",
-    ...(modelo ? ["carrera_id", "participa", "dias_afinamiento", "dias_transicion", "tipo_transicion"] : []),
+    "carrera_id",
+    "participa",
+    "dias_afinamiento",
+    "dias_transicion",
+    "tipo_transicion",
   ];
   const extra = necesarias.filter((c) => !tieneColumna(columnas, c));
-  if (modelo && !/carreras\s*\(/.test(columnas)) extra.push(CARRERA_EMBEBIDA);
+  if (!/carreras\s*\(/.test(columnas)) extra.push(CARRERA_EMBEBIDA);
   return extra.length > 0 ? `${columnas}, ${extra.join(", ")}` : columnas;
 }
 
@@ -103,31 +69,19 @@ function conVentana<T>(filas: readonly T[]): Array<ConVentana<T>> {
 type Respuesta<T> = { data: T[] | null; error: { code?: string; message?: string } | null };
 
 /**
- * Lee participaciones con el modelo nuevo y, si sus columnas no existen,
- * otra vez sin ellas. `construir` recibe la consulta ya con `.select(...)`.
+ * Lee participaciones con las columnas pedidas y las que la resolución
+ * necesita. `construir` recibe la consulta ya con `.select(...)`.
  */
 export async function leerParticipaciones<T>(
   supabase: SupabaseLike,
   columnas: string,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
-): Promise<Respuesta<T> & { modelo: boolean }> {
-  const intentar = async (modelo: boolean) =>
-    ((await construir(supabase.from("athlete_goal_events").select(columnasParaResolver(columnas, modelo)))) ?? {
-      data: null,
-      error: null,
-    }) as Respuesta<T>;
-
-  if (modeloSupuesto()) {
-    const r = await intentar(true);
-    if (!r.error || !esCarrerasSinActivar(r.error)) {
-      if (!r.error) recordarModelo(true);
-      return { ...r, modelo: true };
-    }
-    recordarModelo(false);
-  }
-  const r = await intentar(false);
-  return { ...r, modelo: false };
+): Promise<Respuesta<T>> {
+  return ((await construir(supabase.from("athlete_goal_events").select(columnasParaResolver(columnas)))) ?? {
+    data: null,
+    error: null,
+  }) as Respuesta<T>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -153,8 +107,6 @@ export interface ObjetivosLeidos<T> {
   delGrupo: T[];
   /** Sus participaciones, incluidas las bajas (para cruzarlas con `delGrupo`). */
   propiasConBajas: T[];
-  /** ¿Está aplicada la migración de carreras? */
-  modelo: boolean;
 }
 
 function origenDe(pertenencia: PertenenciaAGrupo | null, heredadas: number): OrigenHerencia {
@@ -187,7 +139,7 @@ export async function leerObjetivosEfectivos<T = any>(
   const vacio = { heredadas: [] as Array<ConVentana<T>>, noVa: [] as T[], delGrupo: [] as T[], propiasConBajas: [] as T[] };
   if (propiasRes.error) {
     const e = { code: propiasRes.error.code, message: propiasRes.error.message ?? "Error de lectura" };
-    return { data: null, error: e, origen: "ficha", pertenencia, modelo: propiasRes.modelo, ...vacio };
+    return { data: null, error: e, origen: "ficha", pertenencia, ...vacio };
   }
   const propias = propiasRes.data ?? [];
 
@@ -223,7 +175,6 @@ export async function leerObjetivosEfectivos<T = any>(
     noVa: r.noVa,
     delGrupo,
     propiasConBajas: propias,
-    modelo: propiasRes.modelo,
   };
 }
 
@@ -250,11 +201,10 @@ export async function leerCarrerasEfectivasDeVarios<T = any>(
 ): Promise<{
   porAtleta: Map<string, Array<ConVentana<T>>>;
   error: { code?: string; message: string } | null;
-  modelo: boolean;
 }> {
   const ids = [...new Set(athleteIds)];
   const porAtleta = new Map<string, Array<ConVentana<T>>>();
-  if (ids.length === 0) return { porAtleta, error: null, modelo: modeloSupuesto() };
+  if (ids.length === 0) return { porAtleta, error: null };
 
   const cols = tieneColumna(columnas, "athlete_id") ? columnas : `${columnas}, athlete_id`;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -270,7 +220,6 @@ export async function leerCarrerasEfectivasDeVarios<T = any>(
     return {
       porAtleta,
       error: { code: propiasRes.error.code, message: propiasRes.error.message ?? "Error de lectura" },
-      modelo: propiasRes.modelo,
     };
   }
 
@@ -311,7 +260,7 @@ export async function leerCarrerasEfectivasDeVarios<T = any>(
     });
     if (r.eventos.length > 0) porAtleta.set(id, r.eventos);
   }
-  return { porAtleta, error: null, modelo: propiasRes.modelo };
+  return { porAtleta, error: null };
 }
 
 /** Las pertenencias de varios atletas. FAIL-SOFT: cualquier fallo ⇒ sin grupos. */

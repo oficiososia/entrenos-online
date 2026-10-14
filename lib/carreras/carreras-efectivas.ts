@@ -16,10 +16,7 @@
  *   · si tiene una BAJA en una carrera del grupo (`participa = false`), esa
  *     no cuenta para él — y se devuelve en `noVa` para ENSEÑARLA, nunca para
  *     esconderla;
- *   · sin el modelo de carrera (migración 20261014100000 sin aplicar, las
- *     filas no traen `carrera_id`), «la misma carrera» es el mismo día y el
- *     mismo nombre, o el mismo día si la suya está vinculada a un plan (la
- *     regla de antes para la carrera del plan).
+ *   · «la misma carrera» es el mismo `carrera_id`.
  *
  * No hay un «no hereda NINGUNA» (la excepción `objetivos_propios`, retirada
  * el 14-oct-2026: «pues se pueden cambiar»): cada carrera del grupo se cambia
@@ -45,8 +42,9 @@ export type OrigenDeCarrera = "propia" | "grupo";
 /** Lo mínimo de una participación que hace falta para resolver. */
 export interface FilaDeParticipacion {
   id?: string | null;
-  carrera_id?: string | null;
-  /** false = baja explícita de una carrera del grupo. Sin columna = true. */
+  /** La carrera (NOT NULL en BD): la identidad de «la misma carrera». */
+  carrera_id: string;
+  /** false = baja explícita de una carrera del grupo. */
   participa?: boolean | null;
   periodization_id?: string | null;
   event_date?: string | null;
@@ -78,20 +76,13 @@ export interface CarrerasResueltas<T> {
   noVa: T[];
 }
 
-function normalizarNombre(n: string | null | undefined): string {
-  return (n ?? "").trim().toLocaleLowerCase("es");
-}
-
 function porFecha<T extends FilaDeParticipacion>(a: T, b: T): number {
   return (a.event_date ?? "").localeCompare(b.event_date ?? "");
 }
 
 /** ¿Es `propia` la misma carrera que `delGrupo`? */
 export function esLaMismaCarrera(propia: FilaDeParticipacion, delGrupo: FilaDeParticipacion): boolean {
-  if (propia.carrera_id && delGrupo.carrera_id) return propia.carrera_id === delGrupo.carrera_id;
-  // Sin el modelo de carrera: mismo día y (mismo nombre, o la suya es la de un plan).
-  if (!propia.event_date || propia.event_date !== delGrupo.event_date) return false;
-  return propia.periodization_id != null || normalizarNombre(propia.name) === normalizarNombre(delGrupo.name);
+  return propia.carrera_id === delGrupo.carrera_id;
 }
 
 /** Las carreras que cuentan para UN atleta. PURA. */

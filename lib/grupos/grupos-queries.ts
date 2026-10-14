@@ -105,7 +105,7 @@ export async function fetchGruposDelEntrenador(supabase: SupabaseLike): Promise<
 /** Una carrera del grupo, con la forma que pinta la tarjeta de carreras. */
 export interface CarreraDeGrupo {
   id: string;
-  /** La carrera (null sin la migración 20261014100000). */
+  /** La carrera (`carreras.id`). */
   carrera_id?: string | null;
   periodization_id: null;
   event_date: string;

@@ -10,7 +10,7 @@ const ADARRAGA = { id: "g1", nombre: "Adarraga", color: "azul" };
 
 type Fila = {
   id: string;
-  carrera_id?: string | null;
+  carrera_id: string;
   participa?: boolean;
   periodization_id?: string | null;
   event_date: string;
@@ -66,22 +66,10 @@ describe("carrerasEfectivas — las del grupo ∪ las propias", () => {
     expect(r.eventos.map((e) => e.id)).toEqual(["pj", "p2"]);
   });
 
-  describe("sin el modelo de carrera (filas sin carrera_id)", () => {
-    const sin = (f: Fila): Fila => ({ ...f, carrera_id: null });
-    it("mismo día y mismo nombre = la misma carrera (no se duplica)", () => {
-      const suya = { ...sin(copa), id: "p", name: "  copa del rey " };
-      const r = carrerasEfectivas({ grupo: ADARRAGA, propias: [suya], delGrupo: [sin(copa)] });
-      expect(r.eventos.map((e) => e.id)).toEqual(["p"]);
-    });
-    it("la suya vinculada a un plan el mismo día gana aunque se llame distinto (la regla de antes)", () => {
-      const dePlan: Fila = { id: "p", carrera_id: null, periodization_id: "P1", event_date: "2027-05-15", name: "Mi Copa" };
-      const r = carrerasEfectivas({ grupo: ADARRAGA, propias: [dePlan], delGrupo: [sin(copa), sin(liga1)] });
-      expect(r.eventos.map((e) => e.id)).toEqual(["gl1", "p"]);
-    });
-    it("una suelta en otra fecha ya NO se queda sin uso: cuenta junto a las del grupo", () => {
-      const r = carrerasEfectivas({ grupo: ADARRAGA, propias: [sin(avilesJavi)], delGrupo: [sin(copa)] });
-      expect(r.eventos.map((e) => e.id)).toEqual(["pj", "gcopa"]);
-    });
+  it("la misma carrera es el mismo carrera_id: mismo día y mismo nombre con otro id son dos carreras", () => {
+    const homonima: Fila = { ...copa, id: "p", carrera_id: "c-otra-copa" };
+    const r = carrerasEfectivas({ grupo: ADARRAGA, propias: [homonima], delGrupo: [copa] });
+    expect(r.eventos.map((e) => e.id)).toEqual(["p", "gcopa"]);
   });
 });
 

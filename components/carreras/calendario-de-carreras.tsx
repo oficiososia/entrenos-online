@@ -5,8 +5,7 @@
  * (/carreras): sus carreras por fechas, agrupadas por mes, cada una con quién
  * va (grupo y atletas) y su subgrupo; alta, edición, apuntar/quitar, días de
  * afinamiento y transición carrera a carrera, e importar una lista pegada.
- * Con la migración sin aplicar, todo en solo lectura (lo que hay hoy,
- * agrupado como lo agrupará la migración). Lo monta `app/(app)/carreras/page.tsx`.
+ * Lo monta `app/(app)/carreras/page.tsx`.
  */
 
 import * as React from "react";
@@ -46,13 +45,11 @@ export function CalendarioDeCarreras({
   carreras,
   atletas,
   grupos,
-  soloLectura,
   hoy,
 }: {
   carreras: CarreraDelCalendario[];
   atletas: AtletaDelCalendario[];
   grupos: GrupoDelCalendario[];
-  soloLectura: boolean;
   hoy: string;
 }) {
   const [verPasadas, setVerPasadas] = React.useState(false);
@@ -86,18 +83,16 @@ export function CalendarioDeCarreras({
             Todas ({carreras.length}{pasadas.length > 0 ? `, ${pasadas.length} pasadas` : ""})
           </OptionButton>
         </div>
-        {soloLectura ? null : (
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" onClick={() => setImportar(true)} className="pointer-coarse:min-h-11">
-              <FileInput aria-hidden="true" />
-              Importar lista
-            </Button>
-            <Button onClick={() => setAlta(true)} className="pointer-coarse:min-h-11">
-              <CalendarPlus aria-hidden="true" />
-              Nueva carrera
-            </Button>
-          </div>
-        )}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="outline" onClick={() => setImportar(true)} className="pointer-coarse:min-h-11">
+            <FileInput aria-hidden="true" />
+            Importar lista
+          </Button>
+          <Button onClick={() => setAlta(true)} className="pointer-coarse:min-h-11">
+            <CalendarPlus aria-hidden="true" />
+            Nueva carrera
+          </Button>
+        </div>
       </div>
 
       {visibles.length === 0 ? (
@@ -124,7 +119,6 @@ export function CalendarioDeCarreras({
                   carrera={c}
                   atletas={atletasPorId}
                   grupos={gruposPorId}
-                  soloLectura={soloLectura}
                   hoy={hoy}
                   onEditar={() => setEditando(c)}
                   onApuntar={() => setApuntando(c)}
@@ -137,21 +131,17 @@ export function CalendarioDeCarreras({
         })
       )}
 
-      {soloLectura ? null : (
-        <>
-          <CarreraDialogo abierto={alta} onCerrar={() => setAlta(false)} />
-          <CarreraDialogo
-            abierto={editando != null}
-            onCerrar={() => setEditando(null)}
-            carrera={editando}
-            participantes={(editando?.subgrupo.van.length ?? 0) + (editando?.subgrupo.grupos.length ?? 0)}
-          />
-          <ApuntarDialogo carrera={apuntando} onCerrar={() => setApuntando(null)} atletas={atletas} grupos={grupos} />
-          <ImportarDialogo abierto={importar} onCerrar={() => setImportar(false)} grupos={grupos} existentes={existentes} />
-          <BorrarDialogo carrera={borrando} onCerrar={() => setBorrando(null)} />
-          <DiasDeParticipanteDialogo estado={dias} onCerrar={() => setDias(null)} />
-        </>
-      )}
+      <CarreraDialogo abierto={alta} onCerrar={() => setAlta(false)} />
+      <CarreraDialogo
+        abierto={editando != null}
+        onCerrar={() => setEditando(null)}
+        carrera={editando}
+        participantes={(editando?.subgrupo.van.length ?? 0) + (editando?.subgrupo.grupos.length ?? 0)}
+      />
+      <ApuntarDialogo carrera={apuntando} onCerrar={() => setApuntando(null)} atletas={atletas} grupos={grupos} />
+      <ImportarDialogo abierto={importar} onCerrar={() => setImportar(false)} grupos={grupos} existentes={existentes} />
+      <BorrarDialogo carrera={borrando} onCerrar={() => setBorrando(null)} />
+      <DiasDeParticipanteDialogo estado={dias} onCerrar={() => setDias(null)} />
     </div>
   );
 }

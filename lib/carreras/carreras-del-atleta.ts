@@ -30,7 +30,7 @@ export interface FilaParaFicha extends FilaDeParticipacion {
 export interface CarreraDelGrupoParaElAtleta {
   /** La participación del GRUPO en esa carrera. */
   grupoParticipacionId: string;
-  carreraId: string | null;
+  carreraId: string;
   nombre: string;
   fecha: string;
   prioridadDelGrupo: Prioridad;
@@ -61,7 +61,7 @@ export function carrerasDelGrupoParaElAtleta(
       const suya = propias.find((p) => esLaMismaCarrera(p, g)) ?? null;
       const base = {
         grupoParticipacionId: g.id,
-        carreraId: g.carrera_id ?? null,
+        carreraId: g.carrera_id,
         nombre: g.name,
         fecha: g.event_date,
         prioridadDelGrupo: prioridad(g.priority),

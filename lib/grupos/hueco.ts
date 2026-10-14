@@ -63,7 +63,7 @@ export interface HuecoDelGrupo {
   /**
    * null = para todo el grupo. Si no, SOLO para los miembros que van a esa
    * carrera (el mismo entreno para el subgrupo de un campeonato; ver
-   * `aplicar-plan.ts`). Sin la migración 20261014100000, siempre null.
+   * `aplicar-plan.ts`).
    */
   carreraId?: string | null;
 }

@@ -52,7 +52,6 @@ export function CarrerasDelGrupoDelAtleta({
   grupoNombre,
   carreras,
   info,
-  editable,
 }: {
   athleteId: string;
   nombreAtleta: string;
@@ -60,8 +59,6 @@ export function CarrerasDelGrupoDelAtleta({
   carreras: CarreraDelGrupoParaElAtleta[];
   /** carreraId → lugar/fin/enlace. */
   info: Record<string, InfoParaFicha>;
-  /** false sin la migración de carreras (se enseñan, no se cambian). */
-  editable: boolean;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -95,14 +92,14 @@ export function CarrerasDelGrupoDelAtleta({
       </p>
       <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
         {carreras.map((c) => {
-          const i = c.carreraId ? info[c.carreraId] : undefined;
+          const i = info[c.carreraId];
           const ocupado = pendiente && enCurso === c.grupoParticipacionId;
-          const puede = editable && c.carreraId != null && !pendiente;
+          const puede = !pendiente;
           const va = c.estado !== "no_va";
           return (
             <li
               key={c.grupoParticipacionId}
-              data-carrera-del-grupo={c.carreraId ?? c.grupoParticipacionId}
+              data-carrera-del-grupo={c.carreraId}
               className={cn("flex flex-col gap-2 px-3 py-2.5", !va && "bg-muted/40")}
             >
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
@@ -143,7 +140,7 @@ export function CarrerasDelGrupoDelAtleta({
                     selected={!va}
                     disabled={!puede || !va || c.conPlan}
                     onClick={() =>
-                      hacer(c.grupoParticipacionId, () => darDeBajaAction(c.carreraId!, athleteId), `${nombreAtleta} no va a ${c.nombre}`)
+                      hacer(c.grupoParticipacionId, () => darDeBajaAction(c.carreraId, athleteId), `${nombreAtleta} no va a ${c.nombre}`)
                     }
                   >
                     No va
@@ -167,7 +164,7 @@ export function CarrerasDelGrupoDelAtleta({
                             () =>
                               c.estado === "va_con_la_suya" && c.suParticipacionId
                                 ? cambiarPrioridadAction(c.suParticipacionId, p)
-                                : apuntarAction(c.carreraId!, [{ athleteId }], p).then((r) => r as Resultado),
+                                : apuntarAction(c.carreraId, [{ athleteId }], p).then((r) => r as Resultado),
                             `${c.nombre}: prioridad ${p} para ${nombreAtleta}`,
                           )
                         }
@@ -208,11 +205,6 @@ export function CarrerasDelGrupoDelAtleta({
           );
         })}
       </ul>
-      {!editable ? (
-        <p className="text-[11px] text-muted-foreground">
-          Se podrán cambiar una a una cuando se active el calendario de carreras (falta aplicar su migración).
-        </p>
-      ) : null}
     </section>
   );
 }

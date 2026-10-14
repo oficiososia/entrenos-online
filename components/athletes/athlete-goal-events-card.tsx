@@ -66,7 +66,7 @@ export type GoalEventLike = Pick<
   | "target_ctl"
   | "tsb_target_race_day"
 > & {
-  /** Lo de la carrera compartida (lugar, enlace, con cuántos va). Sin la migración, ausente. */
+  /** Lo de la carrera compartida (lugar, enlace, con cuántos va). Ausente si no se pudo leer. */
   carrera?: {
     lugar: string | null;
     fecha_fin: string | null;

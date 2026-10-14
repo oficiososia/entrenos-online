@@ -22,7 +22,6 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
-import { MENSAJE_CARRERAS_PENDIENTE } from "@/lib/carreras/carreras-escritura";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
@@ -323,9 +322,6 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
   const { error } = await supabase.from("group_plan_slots").update(patch).eq("id", slotId);
-  if (error && c.carreraId !== undefined && isMissingColumnError({ code: error.code ?? "", message: error.message ?? "" })) {
-    return { ok: false, error: MENSAJE_CARRERAS_PENDIENTE };
-  }
   if (error) return fallo(error, "cambiar el hueco");
   return { ok: true, data: null };
 }

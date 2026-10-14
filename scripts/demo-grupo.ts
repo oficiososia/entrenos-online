@@ -23,9 +23,8 @@
  *   - la lesión con `compileRestrictions` (`lib/athletes/injuries.ts`), la única
  *     puerta de `athlete_injuries.restrictions`, y comprobada además contra la
  *     función real de la base (`fn_injury_restrictions_valid`, la del CHECK);
- *   - las carreras del GRUPO con `crearCarreraDeGrupo` (la que llama la
- *     pantalla del grupo), validadas antes con `validateGoalEvent`
- *     (`lib/periodization/goal-event-form.ts`) e `isDistanceValidForSport`.
+ *   - el calendario de carreras con el importador de la app
+ *     (`lib/carreras/importar.ts` + `importarCarreras`).
  *
  * Los cinco:
  *   1. Ana   — veterana, N8 en todo, 12 h, 6 días. Hereda todo del grupo.
@@ -35,16 +34,14 @@
  *              carrera topada a Z2 y a 40 min; carrera N3, bici y nado N6; 7 h
  *              y 5 días con excepción `dias_horas_propios`.
  *   4. Javi  — N6 en todo, 9 h. Su A propia es el Campeonato de España de
- *              Duatlón (Avilés), pero NO se escribe: ver `objetivoPendiente`.
+ *              Duatlón (Avilés): ver `objetivoPropio`.
  *   5. Marta — nadadora: nado N9, bici N5, carrera N4; limitador declarado en
  *              carrera; 10 h. Hereda todo.
  *
- * POR QUÉ LA A DE JAVI NO SE ESCRIBE. Hoy una carrera propia solo cuenta junto
- * a las del grupo si está VINCULADA a un plan suyo. Lo que él quiere —la liga
- * del grupo MÁS su campeonato— es el modelo de «carrera compartida / subgrupo
- * por objetivo» (lib/carreras/, 14-oct-2026: las del grupo ∪ las suyas, y cada
- * carrera del grupo se cambia una a una). El ensayo lo enseña como pendiente
- * hasta que se aplique su migración.
+ * LA A DE JAVI: la liga del grupo MÁS su campeonato (lib/carreras/: las del
+ * grupo ∪ las suyas). Con `--apuntar-subgrupos` se le apunta a ella, si está
+ * en el bloque «subgrupos» del calendario; si no, el ensayo la enseña y no se
+ * escribe.
  *
  * Las carreras del GRUPO no se inventan: son el calendario real que pasa el
  * entrenador en un JSON (`--carreras-grupo=<ruta.json>`), una lista o un
@@ -56,27 +53,16 @@
  *     "sprint|olimpico|supersprint|…", "por_equipos": true, "categorias": [...],
  *     "notas": "…", "fuente": "https://…" }
  *
- * `deporte` y `distancia` se traducen al vocabulario de la app con
- * `deporteDeTexto` / `distanciaDeTexto` (lib/carreras/carrera.ts, las mismas
- * del importador); SIN la migración de carreras, lo que no tiene sitio en el
- * modelo no se inventa como columna: va a `notes`, una línea «clave: valor»
- * por dato (`lugar`, `fin`, `distancia real` del supersprint —que entra como
- * `sprint`—,
- * `formato`, `categorías`, `fuente: <url>`), fácil de migrar al modelo de
- * carrera compartida. `athlete_goal_events` no tiene campo de enlace.
- *
- * CON LA MIGRACIÓN DE CARRERAS COMPARTIDAS (20261014100000) el calendario se
- * da de alta con el importador de la app (`lib/carreras/importar.ts` +
- * `importarCarreras`): cada carrera con sus campos propios (lugar, fin,
- * distancia oficial, por equipos, categorías, fuente), las del bloque «grupo»
- * apuntadas al grupo y las de «subgrupos» en el calendario; con
- * `--apuntar-subgrupos`, Javi apuntado a su campeonato (la liga del grupo ∪ su
- * A: lo resuelve `lib/carreras/carreras-efectivas.ts`). SIN ella, lo de antes:
- * solo se escribe el bloque `grupo` y el de `subgrupos` se lee y se valida
- * pero NO se escribe (mismo motivo que la A de Javi). Una sola entrada
- * inválida para el `--apply` entero (no se escribe medio calendario); las que
- * ya están en el grupo (mismo nombre y fecha) no se duplican. Todas llevan
- * `MARCA_CARRERA` en `notes`.
+ * Las palabras del calendario («duatlón», «olímpico», «supersprint») se
+ * traducen con el importador de la app (`lib/carreras/importar.ts`): cada
+ * carrera con sus campos propios (lugar, fin, distancia oficial, por equipos,
+ * categorías, fuente), las del bloque «grupo» apuntadas al grupo y las de
+ * «subgrupos» en el calendario; con `--apuntar-subgrupos`, Javi apuntado a su
+ * campeonato (la liga del grupo ∪ su A: lo resuelve
+ * `lib/carreras/carreras-efectivas.ts`). Una sola entrada inválida para el
+ * `--apply` entero (no se escribe medio calendario); las que ya están en el
+ * calendario (mismo nombre y fecha) no se duplican. Llevan
+ * `carreras.alta_detalle = ALTA_DETALLE`.
  *
  * Modos:
  *   (por defecto)   ENSAYO EN SECO: lee la base, valida y enseña exactamente
@@ -88,11 +74,12 @@
  *                   Lo que el entrenador les haya creado al probar (planes,
  *                   mensajes…) se va con ellos por CASCADE: el ensayo lo cuenta.
  *                   Las carreras del grupo NO se borran: son su calendario real.
- *   --clean --borrar-carreras-grupo   además borra las carreras del grupo que
- *                   llevan `MARCA_CARRERA` (las que dio de alta este script).
+ *   --clean --borrar-carreras-grupo   además borra las carreras del
+ *                   calendario que dio de alta este script (`ALTA_DETALLE`) y
+ *                   las participaciones del grupo que llevan `MARCA_CARRERA`
+ *                   en `notes` (las que daba de alta antes del calendario).
  *   --clean --apply rehace los cinco.
- *   --apuntar-subgrupos  (solo con la migración de carreras compartidas,
- *                   20261014100000) además de dar de alta los campeonatos del
+ *   --apuntar-subgrupos  además de dar de alta los campeonatos del
  *                   bloque «subgrupos» en el calendario, apunta a ellos a
  *                   quien los tiene como objetivo propio (Javi → Cto. España
  *                   de Duatlón, Avilés) con prioridad A.
@@ -126,14 +113,10 @@ import {
   type InjurySide,
 } from "@/lib/athletes/injuries";
 import { buildPhysiologyMirror, type ThresholdDisciplineCode } from "@/lib/athletes/threshold-sync";
-import { crearCarreraDeGrupo, fijarExcepcion, moverAtletas } from "@/lib/grupos/grupos-escritura";
+import { fijarExcepcion, moverAtletas } from "@/lib/grupos/grupos-escritura";
 import { apuntar, importarCarreras } from "@/lib/carreras/carreras-escritura";
 import { claveDeCarrera, leerListaDeCarreras, type ListaLeida } from "@/lib/carreras/importar";
-import { deporteDeTexto, distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { CampoDeExcepcion } from "@/lib/grupos/grupos";
-import { validateGoalEvent, type GoalEventInput } from "@/lib/periodization/goal-event-form";
-import { isDistanceValidForSport } from "@/lib/periodization/distance-options";
-import { esDeporteEvento, esDistanciaEvento } from "@/lib/periodization/vocabulario-modalidad";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 
 // ─── Config ─────────────────────────────────────────────────────────────────
@@ -146,28 +129,14 @@ const MIGUEL_ID = "f9c80290-70b2-4c30-8bfd-158a38746fd5";
 
 const SUFIJO = " (prueba)";
 
-/** Última línea de `notes` de las carreras del grupo que da de alta este script. */
+/** Última línea de `notes` de las carreras del grupo que daba de alta este script antes del calendario. */
 const MARCA_CARRERA = "alta: scripts/demo-grupo.ts";
-
-/**
- * Enlace de origen cuando la entrada no trae el suyo. FETRI no expone una URL
- * por prueba deducible sin navegar, así que va la del calendario.
- */
-const FUENTE_POR_DEFECTO = "https://live2025.fetri.es/Calendar";
-
-// Las palabras del calendario («duatlón», «olímpico», «supersprint») se
-// traducen con `deporteDeTexto` / `distanciaDeTexto` (lib/carreras/carrera.ts):
-// UN sitio para las dos rutas (este script y el importador de la app). Un
-// supersprint es un sprint para el motor y la palabra se conserva.
-
-/** El CHECK `athlete_goal_events_name_check` corta en 120 (el formulario deja 200). */
-const MAX_NOMBRE_CARRERA_BD = 120;
 
 const APPLY = process.argv.includes("--apply");
 const CLEAN = process.argv.includes("--clean");
 const BORRAR_CARRERAS = process.argv.includes("--borrar-carreras-grupo");
 const APUNTAR_SUBGRUPOS = process.argv.includes("--apuntar-subgrupos");
-/** `carreras.alta_detalle` de las carreras que da de alta este script (con la migración). */
+/** `carreras.alta_detalle` de las carreras que da de alta este script. */
 const ALTA_DETALLE = "scripts/demo-grupo.ts";
 const CARRERAS_PATH = argValue("--carreras-grupo");
 const HOY_ARG = argValue("--hoy");
@@ -227,12 +196,11 @@ interface LesionDemo {
   haceDias: number;
 }
 
-/** Una A que hoy no cabe en el modelo (se enseña, no se escribe). */
-interface ObjetivoPendiente {
+/** Su A propia: se le apunta con `--apuntar-subgrupos` si está en el calendario. */
+interface ObjetivoPropio {
   nombre: string;
   fecha: string;
   lugar: string;
-  motivo: string;
 }
 
 interface AtletaDemo {
@@ -255,7 +223,7 @@ interface AtletaDemo {
   coach_notes?: string;
   excepciones: Partial<Record<CampoDeExcepcion, true>>;
   lesion?: LesionDemo;
-  objetivoPendiente?: ObjetivoPendiente;
+  objetivoPropio?: ObjetivoPropio;
   /** Qué casuística prueba (solo para el ensayo). */
   casuistica: string;
 }
@@ -332,15 +300,12 @@ const ATLETAS: AtletaDemo[] = [
     available_days: [1, 2, 3, 5, 6, 7],
     weekly_hours_target: 9,
     excepciones: {},
-    objetivoPendiente: {
+    objetivoPropio: {
       nombre: "Campeonato de España de Duatlón",
       fecha: "2027-04-03",
       lugar: "Avilés",
-      motivo:
-        "falta aplicar el modelo de carrera compartida (migración 20261014100000): con él, la suya " +
-        "cuenta junto a las 5 del grupo",
     },
-    casuistica: "N6 que, además de la liga del grupo, va a por SU campeonato (pendiente del modelo compartido)",
+    casuistica: "N6 que, además de la liga del grupo, va a por SU campeonato",
   },
   {
     first_name: "Marta",
@@ -383,24 +348,6 @@ interface PlanAtleta {
   }>;
   lesion: (Database["public"]["Tables"]["athlete_injuries"]["Insert"] & { started_on: string }) | null;
   errores: string[];
-}
-
-/** Las mismas reglas que el formulario + lo que el CHECK de la base añade. */
-function erroresDeCarrera(input: GoalEventInput, hoy: string): string[] {
-  const e: string[] = [];
-  const v = validateGoalEvent(input);
-  if (v) e.push(v);
-  if (input.name.length > MAX_NOMBRE_CARRERA_BD) e.push(`nombre de ${input.name.length} caracteres (la base corta en ${MAX_NOMBRE_CARRERA_BD})`);
-  if (!esFechaReal(input.event_date)) e.push(`fecha «${input.event_date}» no existe`);
-  else if (input.event_date < hoy) e.push(`fecha ${input.event_date} ya pasada`);
-  if (input.sport != null && !esDeporteEvento(input.sport)) e.push(`deporte «${input.sport}» fuera del vocabulario`);
-  if (input.distance != null && !esDistanciaEvento(input.distance)) e.push(`distancia «${input.distance}» fuera del vocabulario`);
-  if (input.sport != null && input.distance != null && esDeporteEvento(input.sport) && esDistanciaEvento(input.distance)) {
-    if (!isDistanceValidForSport(input.distance, input.sport)) {
-      e.push(`la distancia «${input.distance}» no es de «${input.sport}»`);
-    }
-  }
-  return [...new Set(e)];
 }
 
 function planDeAtleta(a: AtletaDemo, coachId: string, cat: Catalogos, hoy: string): PlanAtleta {
@@ -529,163 +476,6 @@ function planDeAtleta(a: AtletaDemo, coachId: string, cat: Catalogos, hoy: strin
   }
 
   return { demo: a, fila, niveles, umbrales, lesion, errores };
-}
-
-// ─── Carreras del grupo (JSON del entrenador) ───────────────────────────────
-
-interface CarreraDeGrupoPlan {
-  input: GoalEventInput;
-  /** Lo que el calendario dice y el modelo no tiene, ya escrito en `input.notes`. */
-  fueraDelModelo: string[];
-  errores: string[];
-  yaEsta: boolean;
-}
-
-interface Calendario {
-  grupo: CarreraDeGrupoPlan[];
-  /** Se leen y se validan, pero NO se escriben: falta el modelo de carrera compartida. */
-  subgrupos: CarreraDeGrupoPlan[];
-}
-
-const CAMPOS_DEL_CALENDARIO = new Set([
-  "nombre", "fecha", "fin", "lugar", "prioridad", "deporte", "distancia",
-  "por_equipos", "categorias", "notas", "fuente",
-]);
-
-/** Una entrada del calendario → la fila del formulario de carrera, y lo que no cabe a `notes`. */
-function carreraDelCalendario(
-  x: unknown,
-  i: number,
-  hoy: string,
-  existentes: ReadonlyArray<{ name: string; event_date: string }>,
-): CarreraDeGrupoPlan {
-  const o = (x ?? {}) as Record<string, unknown>;
-  const errores: string[] = [];
-  const fueraDelModelo: string[] = [];
-  const str = (k: string): string | null => {
-    const v = o[k];
-    if (v == null || v === "") return null;
-    if (typeof v !== "string") {
-      errores.push(`«${k}» no es texto`);
-      return null;
-    }
-    return v.trim() === "" ? null : v.trim();
-  };
-  for (const k of Object.keys(o)) if (!CAMPOS_DEL_CALENDARIO.has(k)) errores.push(`campo desconocido «${k}»`);
-
-  const deporteCrudo = str("deporte");
-  const deporte = deporteCrudo == null ? null : deporteDeTexto(deporteCrudo) ?? deporteCrudo.toLowerCase();
-  const distanciaCruda = str("distancia");
-  const traducida = distanciaCruda == null ? null : distanciaDeTexto(distanciaCruda);
-  const dist =
-    distanciaCruda == null
-      ? null
-      : traducida
-        ? { codigo: traducida.distancia as string, real: traducida.oficial ?? undefined }
-        : { codigo: distanciaCruda.toLowerCase(), real: undefined };
-
-  const fecha = str("fecha") ?? "";
-  const fin = str("fin");
-  if (fin != null && !esFechaReal(fin)) errores.push(`fin «${fin}» no existe`);
-  else if (fin != null && fin < fecha) errores.push(`fin ${fin} antes del inicio ${fecha}`);
-
-  const lineas: string[] = [];
-  const lugar = str("lugar");
-  if (lugar) lineas.push(`lugar: ${lugar}`);
-  if (fin && fin !== fecha) {
-    lineas.push(`fin: ${fin}`);
-    fueraDelModelo.push(`varios días (hasta ${fin})`);
-  }
-  if (dist?.real) {
-    lineas.push(`distancia real: ${dist.real}`);
-    fueraDelModelo.push(`${dist.real} → «${dist.codigo}»`);
-  }
-  if (o.por_equipos != null && typeof o.por_equipos !== "boolean") errores.push("«por_equipos» no es true/false");
-  if (o.por_equipos === true) {
-    lineas.push("formato: por equipos / relevos");
-    fueraDelModelo.push("por equipos / relevos");
-  }
-  if (o.categorias != null) {
-    if (!Array.isArray(o.categorias) || o.categorias.some((c) => typeof c !== "string")) errores.push("«categorias» no es una lista de textos");
-    else if (o.categorias.length > 0) {
-      lineas.push(`categorías: ${o.categorias.join(", ")}`);
-      fueraDelModelo.push("categorías");
-    }
-  }
-  const notasSuyas = str("notas");
-  if (notasSuyas) lineas.push(notasSuyas);
-  const fuente = str("fuente") ?? FUENTE_POR_DEFECTO;
-  if (!/^https?:\/\/\S+$/.test(fuente)) errores.push(`fuente «${fuente}» no es una URL`);
-  lineas.push(`fuente: ${fuente}`);
-  lineas.push(MARCA_CARRERA);
-
-  const input: GoalEventInput = {
-    name: str("nombre") ?? "",
-    event_date: fecha,
-    priority: (str("prioridad") ?? "").toUpperCase(),
-    sport: deporte,
-    distance: dist?.codigo ?? null,
-    notes: lineas.join("\n"),
-    periodization_id: null,
-    target_ctl: null,
-    tsb_target_race_day: 20,
-  };
-  if (input.notes && input.notes.length > 2000) errores.push("notas demasiado largas");
-  errores.push(...erroresDeCarrera(input, hoy));
-  if (input.name.length === 0) errores.push(`entrada ${i + 1} sin nombre`);
-  const yaEsta = existentes.some(
-    (e) => e.name.toLowerCase() === input.name.toLowerCase() && e.event_date === input.event_date,
-  );
-  return { input, fueraDelModelo, errores: [...new Set(errores)], yaEsta };
-}
-
-function leerCalendario(
-  ruta: string,
-  hoy: string,
-  existentes: ReadonlyArray<{ name: string; event_date: string }>,
-): Calendario {
-  let crudo: unknown;
-  try {
-    crudo = JSON.parse(readFileSync(ruta, "utf8"));
-  } catch (e) {
-    throw new Error(`No se pudo leer ${ruta} como JSON: ${e instanceof Error ? e.message : e}`);
-  }
-  let grupo: unknown[];
-  let subgrupos: unknown[] = [];
-  if (Array.isArray(crudo)) grupo = crudo;
-  else if (crudo && typeof crudo === "object") {
-    const o = crudo as Record<string, unknown>;
-    for (const k of Object.keys(o)) {
-      if (!k.startsWith("_") && k !== "grupo" && k !== "subgrupos") throw new Error(`${ruta}: clave desconocida «${k}»`);
-    }
-    if (!Array.isArray(o.grupo)) throw new Error(`${ruta}: falta la lista «grupo»`);
-    grupo = o.grupo;
-    if (o.subgrupos != null) {
-      if (!Array.isArray(o.subgrupos)) throw new Error(`${ruta}: «subgrupos» tiene que ser una lista`);
-      subgrupos = o.subgrupos;
-    }
-  } else throw new Error(`${ruta} tiene que ser una lista o un objeto { grupo, subgrupos }.`);
-
-  const leidas = grupo.map((x, i) => carreraDelCalendario(x, i, hoy, existentes));
-  const vistas = new Set<string>();
-  for (const c of leidas) {
-    const clave = `${c.input.name.toLowerCase()}|${c.input.event_date}`;
-    if (vistas.has(clave)) c.errores.push("repetida en el JSON");
-    vistas.add(clave);
-  }
-  return { grupo: leidas, subgrupos: subgrupos.map((x, i) => carreraDelCalendario(x, i, hoy, [])) };
-}
-
-function formDataDeCarrera(c: GoalEventInput): FormData {
-  const fd = new FormData();
-  fd.set("name", c.name);
-  fd.set("event_date", c.event_date);
-  fd.set("priority", c.priority);
-  if (c.sport) fd.set("sport", c.sport);
-  if (c.distance) fd.set("distance", c.distance);
-  if (c.notes) fd.set("notes", c.notes);
-  fd.set("tsb_target_race_day", String(c.tsb_target_race_day));
-  return fd;
 }
 
 // ─── Limpieza ───────────────────────────────────────────────────────────────
@@ -868,14 +658,6 @@ async function main(): Promise<void> {
     .eq("group_id", GRUPO_ID)
     .order("event_date");
   if (cgErr) throw new Error(`carreras del grupo: ${cgErr.message}`);
-  // ¿Está la carrera compartida (migración 20261014100000)?
-  const { error: modeloErr } = await sb.from("carreras").select("id").limit(1);
-  const conModelo = !modeloErr;
-  console.log(
-    conModelo
-      ? "Carreras compartidas: ACTIVAS (el calendario se da de alta con el importador de la app)"
-      : "Carreras compartidas: pendientes de activar (las carreras van como siempre, con notas «clave: valor»)",
-  );
   const { data: planGrupo } = await sb
     .from("periodizations")
     .select("id, name, start_date, end_date")
@@ -973,61 +755,37 @@ async function main(): Promise<void> {
       console.log(`     restricciones: ${(p.lesion.restrictions ?? []).map((c) => `${c} («${restrictionLabel(c)}»)`).join(" · ")}`);
     }
     if (a.coach_notes) console.log(`   nota del entrenador: ${a.coach_notes.slice(0, 110)}…`);
-    if (a.objetivoPendiente) {
-      const o = a.objetivoPendiente;
-      console.log(`   su A propia: ${o.fecha} ${o.nombre} (${o.lugar}) — NO SE ESCRIBE: ${o.motivo}`);
+    if (a.objetivoPropio) {
+      const o = a.objetivoPropio;
+      console.log(`   su A propia: ${o.fecha} ${o.nombre} (${o.lugar}) — se le apunta con --apuntar-subgrupos`);
     }
     console.log(p.errores.length === 0 ? "   validación: OK (esquema de la ficha, banda ATP, catálogos, CHECKs)" : `   validación: ${p.errores.length} ERROR(ES)`);
     for (const e of p.errores) console.log(`     ✗ ${e}`);
   }
 
   // ── Carreras del grupo ───────────────────────────────────────────────────
-  let carreras: CarreraDeGrupoPlan[] = [];
-  let listaModelo: ListaLeida | null = null;
-  if (CARRERAS_PATH && conModelo) {
-    listaModelo = leerListaDeCarreras(readFileSync(CARRERAS_PATH, "utf8"));
+  let listaDelCalendario: ListaLeida | null = null;
+  if (CARRERAS_PATH) {
+    listaDelCalendario = leerListaDeCarreras(readFileSync(CARRERAS_PATH, "utf8"));
     const { data: yaRaw } = await sb.from("carreras").select("nombre, fecha").eq("coach_id", coachId);
     const ya = new Set((yaRaw ?? []).map((c) => claveDeCarrera(c.nombre, c.fecha)));
-    console.log(`\nCalendario desde ${CARRERAS_PATH}: ${listaModelo.carreras.length} carreras`);
-    for (const e of listaModelo.errores) console.log(`   ✗ ${e}`);
-    for (const c of listaModelo.carreras) {
+    console.log(`\nCalendario desde ${CARRERAS_PATH}: ${listaDelCalendario.carreras.length} carreras`);
+    for (const e of listaDelCalendario.errores) console.log(`   ✗ ${e}`);
+    for (const c of listaDelCalendario.carreras) {
       const estado = c.error ? `INVÁLIDA: ${c.error}` : ya.has(claveDeCarrera(c.datos!.nombre, c.datos!.fecha)) ? "ya está: no se duplica" : "se crearía";
       const para = c.bloque === "grupo" ? "el grupo" : c.bloque === "subgrupo" ? "subgrupo" : "calendario";
       console.log(`   - ${c.fecha} [${c.prioridad}] ${c.nombre} → ${para} · ${estado}${c.notas.length ? ` (${c.notas.join(" · ")})` : ""}`);
     }
     for (const p of planes) {
-      const o = p.demo.objetivoPendiente;
+      const o = p.demo.objetivoPropio;
       if (o) console.log(`   ${p.demo.first_name}: ${APUNTAR_SUBGRUPOS ? "se apuntaría" : "no se apunta (falta --apuntar-subgrupos)"} a ${o.nombre} (${o.fecha}), prioridad A`);
-    }
-  } else if (CARRERAS_PATH) {
-    const cal = leerCalendario(CARRERAS_PATH, hoy, carrerasGrupo ?? []);
-    carreras = cal.grupo;
-    const pintar = (c: CarreraDeGrupoPlan, estado: string) => {
-      console.log(`   - ${c.input.event_date} [${c.input.priority}] ${c.input.name} · ${c.input.sport ?? "—"} ${c.input.distance ?? "—"} → ${estado}`);
-      if (c.fueraDelModelo.length > 0) console.log(`       sin sitio en el modelo (va a notes): ${c.fueraDelModelo.join(" · ")}`);
-      for (const e of c.errores) console.log(`       ✗ ${e}`);
-    };
-    console.log(`\nCarreras del GRUPO desde ${CARRERAS_PATH}: ${carreras.length}`);
-    for (const c of carreras) pintar(c, c.errores.length > 0 ? "INVÁLIDA" : c.yaEsta ? "ya está: no se duplica" : "se crearía");
-    if (carreras[0]) {
-      console.log("   notes de la primera, tal cual:");
-      for (const l of (carreras[0].input.notes ?? "").split("\n")) console.log(`       | ${l}`);
-    }
-    if (cal.subgrupos.length > 0) {
-      console.log(
-        `\nCarreras de SUBGRUPOS: ${cal.subgrupos.length} — se validan pero NO SE ESCRIBEN ` +
-          "(falta el modelo de carrera compartida / subgrupo por objetivo):",
-      );
-      for (const c of cal.subgrupos) pintar(c, c.errores.length > 0 ? "INVÁLIDA" : "pendiente del modelo");
     }
   } else {
     console.log("\nCarreras del GRUPO: ninguna pedida (pásalas con --carreras-grupo=<ruta.json>).");
   }
 
   const erroresAtletas = planes.reduce((s, p) => s + p.errores.length, 0);
-  const erroresCarreras =
-    carreras.reduce((s, c) => s + c.errores.length, 0) +
-    (listaModelo ? listaModelo.errores.length + listaModelo.carreras.filter((c) => c.error).length : 0);
+  const erroresCarreras = listaDelCalendario ? listaDelCalendario.errores.length + listaDelCalendario.carreras.filter((c) => c.error).length : 0;
 
   // ── Limpieza ─────────────────────────────────────────────────────────────
   const objetivoLimpieza = borrables(existentes);
@@ -1039,8 +797,8 @@ async function main(): Promise<void> {
   if (CLEAN || (!APPLY && (objetivoLimpieza.length > 0 || marcadas.length > 0))) {
     await limpiar(sb, objetivoLimpieza, GRUPO_ID, marcadas, CLEAN);
   }
-  if (conModelo && BORRAR_CARRERAS) {
-    // Con la carrera compartida, las de este script se reconocen por su alta.
+  if (BORRAR_CARRERAS) {
+    // Las de este script se reconocen por su alta.
     const { data: suyas } = await sb
       .from("carreras")
       .select("id, nombre")
@@ -1080,14 +838,8 @@ async function main(): Promise<void> {
     const id = await crearAtleta(sb, p, GRUPO_ID);
     console.log(`   ${p.fila.first_name} ${p.fila.last_name}: ${id}`);
   }
-  for (const c of carreras) {
-    if (c.yaEsta) continue;
-    const r = await crearCarreraDeGrupo(sb, coachId, GRUPO_ID, formDataDeCarrera(c.input));
-    if (!r.ok) throw new Error(`carrera del grupo «${c.input.name}»: ${r.error}`);
-    console.log(`   carrera del grupo: ${c.input.event_date} [${c.input.priority}] ${c.input.name}`);
-  }
-  if (listaModelo) {
-    const lista = listaModelo;
+  if (listaDelCalendario) {
+    const lista = listaDelCalendario;
     const r = await importarCarreras(sb, coachId, lista.carreras, { grupoId: GRUPO_ID, altaDetalle: ALTA_DETALLE });
     if (!r.ok) throw new Error(`importar el calendario: ${r.error}`);
     for (const x of r.data) {
@@ -1105,7 +857,7 @@ async function main(): Promise<void> {
         .eq("coach_id", coachId)
         .like("last_name", `%${SUFIJO}`);
       for (const p of planes) {
-        const o = p.demo.objetivoPendiente;
+        const o = p.demo.objetivoPropio;
         if (!o) continue;
         const atleta = (ahora ?? []).find((a) => a.first_name === p.demo.first_name && a.last_name === p.fila.last_name);
         const carreraId = porClave.get(claveDeCarrera(o.nombre, o.fecha));

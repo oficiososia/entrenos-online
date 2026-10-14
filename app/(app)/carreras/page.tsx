@@ -33,26 +33,7 @@ export default async function CarrerasPage() {
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({cal.mensaje})</p>
         </div>
       ) : (
-        <>
-          {cal.estado === "pendiente" ? (
-            <div role="status" className="mb-4 rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
-              <p className="font-medium">Carreras compartidas · pendiente de activar</p>
-              <p className="mt-1 text-muted-foreground">
-                Falta aplicar la migración <code className="font-mono">20261014100000_carreras_compartidas</code>. Abajo
-                ves tus carreras de hoy agrupadas como quedarán al aplicarla, en solo lectura (el lugar, las fechas
-                de fin y la fuente que hoy van en sus notas pasarán a sus campos). Mientras tanto se siguen
-                editando en la ficha de cada atleta y de cada grupo.
-              </p>
-            </div>
-          ) : null}
-          <CalendarioDeCarreras
-            carreras={cal.carreras}
-            atletas={cal.atletas}
-            grupos={cal.grupos}
-            soloLectura={cal.estado === "pendiente"}
-            hoy={hoy}
-          />
-        </>
+        <CalendarioDeCarreras carreras={cal.carreras} atletas={cal.atletas} grupos={cal.grupos} hoy={hoy} />
       )}
     </div>
   );

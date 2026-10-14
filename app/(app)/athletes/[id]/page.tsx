@@ -214,7 +214,7 @@ export default async function AthleteProfilePage({
     ? await leerObjetivosEfectivos<{
         id: string;
         athlete_id: string | null;
-        carrera_id?: string | null;
+        carrera_id: string;
         name: string;
         event_date: string;
         priority: string;
@@ -247,15 +247,15 @@ export default async function AthleteProfilePage({
           noVa: delGrupoParaFicha.filter((c) => c.estado === "no_va").length,
         })
       : null;
-  // Lugar, enlace y con cuántos la comparte (sin la migración: nada, la tarjeta de siempre).
+  // Lugar, enlace y con cuántos la comparte.
   const infoCarreras = await infoDeCarreras(await createClient(), [
     ...goalEvents.map((e) => e.carrera_id),
     ...delGrupoParaFicha.map((c) => c.carreraId),
   ]);
   const infoDelGrupo = Object.fromEntries(
     delGrupoParaFicha.flatMap((c) => {
-      const i = c.carreraId ? infoCarreras.get(c.carreraId) : undefined;
-      return i ? [[c.carreraId!, { lugar: i.lugar, fecha_fin: i.fecha_fin, enlace: i.enlace }]] : [];
+      const i = infoCarreras.get(c.carreraId);
+      return i ? [[c.carreraId, { lugar: i.lugar, fecha_fin: i.fecha_fin, enlace: i.enlace }]] : [];
     }),
   );
   // Apuntarle a una carrera que YA está en tu calendario (sin duplicarla).
@@ -641,7 +641,6 @@ export default async function AthleteProfilePage({
                     grupoNombre={grupoRef.nombre}
                     carreras={delGrupoParaFicha}
                     info={infoDelGrupo}
-                    editable={objetivos.modelo}
                   />
                 ) : null}
                 {grupoRef && objetivos ? (

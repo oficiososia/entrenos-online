@@ -20,7 +20,6 @@
  */
 
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
-import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
@@ -40,23 +39,18 @@ export type { SupabaseLike };
 /* -------------------------------------------------------------------------- */
 
 export const COLUMNAS_HUECO =
-  "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at";
+  "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at, carrera_id";
 
 /**
- * Lee huecos con `carrera_id` («solo para los que van a X», migración
- * 20261014100000) y, si la columna aún no existe, sin ella: sin la migración
- * todos los huecos son de todo el grupo, como siempre. `construir` recibe la
- * consulta ya con su `.select(...)` y le pone los filtros.
+ * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
+ * el grupo). `construir` recibe la consulta ya con su `.select(...)` y le pone
+ * los filtros.
  */
 export async function leerHuecosDelGrupo(
   supabase: SupabaseLike,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
-  const con = await construir(supabase.from("group_plan_slots").select(`${COLUMNAS_HUECO}, carrera_id`));
-  if (!con?.error || !isMissingColumnError({ code: con.error.code ?? "", message: con.error.message ?? "" })) {
-    return con ?? { data: null, error: null };
-  }
   return (await construir(supabase.from("group_plan_slots").select(COLUMNAS_HUECO))) ?? { data: null, error: null };
 }
 
@@ -382,11 +376,10 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
     // Las carreras de sus miembros dentro del plan (el subgrupo de cada una),
-    // con la MISMA regla que el motor (lib/carreras/). Sin la migración de
-    // carreras no hay carrera_id: la lista sale vacía y todo es del grupo.
+    // con la MISMA regla que el motor (lib/carreras/).
     const carrerasPorId = new Map<string, CarreraDelPlanDelGrupo>();
     if (ids.length > 0) {
-      const ef = await leerCarrerasEfectivasDeVarios<{ name: string; event_date: string; carrera_id?: string | null }>(
+      const ef = await leerCarrerasEfectivasDeVarios<{ name: string; event_date: string; carrera_id: string }>(
         supabase,
         ids,
         "name, event_date",
@@ -394,7 +387,7 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
       );
       for (const [athleteId, eventos] of ef.porAtleta) {
         for (const e of eventos) {
-          if (!e.carrera_id || e.event_date > plan.end_date) continue;
+          if (e.event_date > plan.end_date) continue;
           const c = carrerasPorId.get(e.carrera_id) ?? { id: e.carrera_id, nombre: e.name, fecha: e.event_date, van: [] };
           if (!c.van.includes(athleteId)) c.van.push(athleteId);
           carrerasPorId.set(e.carrera_id, c);
@@ -834,7 +827,7 @@ export async function cargarParaAplicar(
             .eq("athlete_id", m.athlete_id)
             .in("slot_id", slotIds)
         : Promise.resolve({ data: [], error: null }),
-      leerObjetivosEfectivos<{ event_date: string; priority: string; carrera_id?: string | null }>(
+      leerObjetivosEfectivos<{ event_date: string; priority: string; carrera_id: string }>(
         supabase,
         m.athlete_id,
         "event_date, priority",
@@ -853,7 +846,7 @@ export async function cargarParaAplicar(
       .map((c) => c.event_date)
       .filter((d): d is string => typeof d === "string");
     // Las carreras a las que va (para los huecos «solo para los que van a X»).
-    const carrerasIds = (objetivos.data ?? []).flatMap((c) => (c.carrera_id ? [c.carrera_id] : []));
+    const carrerasIds = (objetivos.data ?? []).map((c) => c.carrera_id);
 
     atletas.push({
       athleteId: m.athlete_id,

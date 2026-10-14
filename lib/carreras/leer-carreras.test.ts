@@ -1,24 +1,16 @@
-import { beforeEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 
-import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos, olvidarModeloDeCarreras } from "./leer-carreras";
+import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "./leer-carreras";
 
-/**
- * Mock por tabla: `porTabla[tabla](filtros, columnas)` devuelve `{ data, error }`.
- * `conModelo = false` simula la base SIN la migración de carreras: pedir
- * `carrera_id` o embeber `carreras` da 42703 / PGRST200.
- */
+/** Mock por tabla: `porTabla[tabla](filtros, columnas)` devuelve `{ data, error }`. */
 function mock(
   porTabla: Record<string, (filtros: Array<[string, unknown]>, columnas: string) => { data: unknown; error: unknown }>,
-  conModelo = true,
 ) {
   return {
     from(tabla: string) {
       const filtros: Array<[string, unknown]> = [];
       let columnas = "";
       const fin = () => {
-        if (!conModelo && tabla === "athlete_goal_events" && /carrera_id|carreras\s*\(/.test(columnas)) {
-          return { data: null, error: { code: "42703", message: "column athlete_goal_events.carrera_id does not exist" } };
-        }
         const f = porTabla[tabla];
         if (!f) return { data: null, error: { code: "42P01", message: `relation "${tabla}" does not exist` } };
         return f(filtros, columnas);
@@ -62,18 +54,18 @@ const COPA = { id: "gc", carrera_id: "c-copa", event_date: "2027-05-15", name: "
 const AVILES = { id: "pa", carrera_id: "c-aviles", event_date: "2027-04-03", name: "Cto. España Duatlón", priority: "A", distance: "sprint", athlete_id: "javi" };
 const BAJA_COPA = { id: "pb", carrera_id: "c-copa", event_date: "2027-05-15", name: "Copa", priority: "C", participa: false, athlete_id: "javi" };
 
-beforeEach(() => olvidarModeloDeCarreras());
-
-describe("leerObjetivosEfectivos — con la migración", () => {
+describe("leerObjetivosEfectivos", () => {
+  const pedidas: string[] = [];
   const supabase = mock({
     athlete_group_members: () => ({ data: PERTENENCIA, error: null }),
-    athlete_goal_events: (f) =>
-      f.some(([c]) => c === "group_id") ? { data: [LIGA, COPA], error: null } : { data: [AVILES, BAJA_COPA], error: null },
+    athlete_goal_events: (f, columnas) => {
+      pedidas.push(columnas);
+      return f.some(([c]) => c === "group_id") ? { data: [LIGA, COPA], error: null } : { data: [AVILES, BAJA_COPA], error: null };
+    },
   });
 
   it("las del grupo ∪ las suyas, sin la de la baja, con su ventana", async () => {
     const r = await leerObjetivosEfectivos(supabase, "javi", "id, name");
-    expect(r.modelo).toBe(true);
     expect((r.data ?? []).map((e) => e.id)).toEqual(["gl", "pa"]);
     expect(r.noVa.map((e) => e.id)).toEqual(["gc"]);
     expect(r.origen).toBe("grupo");
@@ -81,35 +73,15 @@ describe("leerObjetivosEfectivos — con la migración", () => {
     expect(liga.ventana.afinamiento).toEqual({ dias: 4, origen: "carrera" });
     expect(liga.ventana.transicion).toEqual({ dias: 0, origen: "carrera" });
   });
-});
 
-describe("leerObjetivosEfectivos — SIN la migración", () => {
-  const supabase = mock(
-    {
-      athlete_group_members: () => ({ data: PERTENENCIA, error: null }),
-      athlete_goal_events: (f) => {
-        const sin = (x: Record<string, unknown>) => {
-          const { carrera_id: _c, carreras: _k, participa: _p, ...resto } = x;
-          void _c;
-          void _k;
-          void _p;
-          return resto;
-        };
-        return f.some(([c]) => c === "group_id")
-          ? { data: [LIGA, COPA].map(sin), error: null }
-          : { data: [AVILES].map(sin), error: null };
-      },
-    },
-    false,
-  );
-
-  it("vuelve a pedir sin las columnas nuevas y une igual (grupo ∪ suyas)", async () => {
-    const r = await leerObjetivosEfectivos(supabase, "javi", "id, name");
-    expect(r.error).toBeNull();
-    expect(r.modelo).toBe(false);
-    expect((r.data ?? []).map((e) => e.id)).toEqual(["gl", "pa", "gc"]);
-    // Sin carrera, la ventana es la de su prioridad.
-    expect((r.data ?? [])[0].ventana.afinamiento.origen).toBe("prioridad");
+  it("pide siempre lo que la resolución necesita: carrera_id, participa, sus días y la carrera embebida", () => {
+    expect(pedidas.length).toBeGreaterThan(0);
+    for (const c of pedidas) {
+      for (const col of ["carrera_id", "participa", "dias_afinamiento", "dias_transicion", "tipo_transicion"]) {
+        expect(c).toContain(col);
+      }
+      expect(c).toMatch(/carreras \( dias_afinamiento, dias_transicion, tipo_transicion \)/);
+    }
   });
 });
 

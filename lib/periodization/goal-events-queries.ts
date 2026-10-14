@@ -36,7 +36,7 @@ export interface CoachGoalEvent {
   id: string;
   athlete_id: string;
   periodization_id: string | null;
-  /** La carrera de esta participación (null sin la migración 20261014100000). */
+  /** La carrera de esta participación (`fetchGoalEventsByAthlete` la trae; otras lecturas no la piden). */
   carrera_id?: string | null;
   event_date: string;
   name: string;
@@ -109,7 +109,7 @@ export async function fetchGoalEventsByAthlete(
       // GRUPO la columna admite null, y el id pedido es el que vale.
       athlete_id: (row.athlete_id as string | null) ?? athleteId,
       periodization_id: (row.periodization_id as string | null) ?? null,
-      carrera_id: (row.carrera_id as string | null | undefined) ?? null,
+      carrera_id: row.carrera_id as string,
       event_date: row.event_date as string,
       name: row.name as string,
       priority: coercePriority(row.priority as string),
