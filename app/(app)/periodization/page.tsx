@@ -24,6 +24,8 @@ import {
 } from "@/lib/athletes/test-visibility";
 import { fetchMethodologies } from "@/lib/methodologies/queries";
 import { listMyPlanTemplates } from "./template-actions";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { esVisible } from "@/lib/ajustes/funciones-en-reserva";
 
 interface PeriodizationIndexPageProps {
   searchParams: Promise<TestVisibilitySearchParams>;
@@ -39,6 +41,9 @@ export default async function PeriodizationIndexPage({
   // 14 periodizaciones sintéticas entierran el plan real del entrenador.
   const includeTest = parseIncludeTestAthletes(raw);
   const supabase = await createClient();
+  // Las plantillas son una función EN RESERVA (Ajustes › En reserva): con ella
+  // oculta ni se leen, y la sección y «Desde plantilla» no se pintan.
+  const mostrarPlantillas = esVisible(await leerFuncionesEnReserva(), "plantillas");
 
   // Las carreras A van en la MISMA tanda (RLS ya las acota al entrenador), así
   // que la columna "Evento A" no cuesta ni un round-trip extra ni abre un N+1:
@@ -51,8 +56,9 @@ export default async function PeriodizationIndexPage({
     trainingPhases,
     testAthleteIds,
     eventosA,
-    // L1 plantillas: null = tabla sin desplegar (42P01) → la sección y la vía
-    // "Desde plantilla" desaparecen enteras (fail-soft), la página no rompe.
+    // L1 plantillas: null = tabla sin desplegar (42P01) o función en reserva
+    // oculta → la sección y la vía "Desde plantilla" desaparecen enteras
+    // (fail-soft), la página no rompe.
     planTemplates,
   ] = await Promise.all([
     fetchPeriodizationsByCoach(),
@@ -61,7 +67,7 @@ export default async function PeriodizationIndexPage({
     fetchTrainingPhases(),
     fetchTestAthleteIds(supabase, user.id),
     fetchCoachAGoalEvents(supabase),
-    listMyPlanTemplates(),
+    mostrarPlantillas ? listMyPlanTemplates() : Promise.resolve(null),
   ]);
 
   const allRows = planes.rows;

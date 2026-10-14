@@ -75,6 +75,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `lib/mcp/` | El servidor MCP de dominio (`app/api/mcp/`): lectura + propuesta |
 | `lib/salud/` | El motor de `npm run salud` y sus comprobaciones (`comprobaciones/`) |
 | `lib/coaching/` · `lib/sessions/` · `lib/search/` · `lib/chat/` · `lib/auth/` · `lib/schemas/` | Dominios pequeños: análisis del entrenador, sesiones, buscador global, cliente SSE del chat, formulario de logout, esquemas zod de propuestas/plantillas/sesiones |
+| `lib/ajustes/` | Preferencias del entrenador que cambian lo que se ve: las **funciones en reserva** (`funciones-en-reserva.ts`, catálogo puro; `-queries.ts`, lectura/escritura de `profiles.funciones_en_reserva_visibles`), que Ajustes › En reserva enciende y apaga |
 | `lib/supabase/` | Clientes de Supabase (servidor, navegador, middleware). **No mover** |
 | `lib/__stubs__/` | Stub de `server-only` para Vitest |
 | `lib/*.ts` (raíz) | Transversal: `auth.ts`, `schemas.ts` (zod de formularios), `errores.ts` + `errores-registro.ts` (la puerta única de los fallos), `logger.ts`, `rate-limit.ts`, `format.ts`, `zones.ts`, `utils.ts`, y `database.types.ts` (**generado**, no se edita) |

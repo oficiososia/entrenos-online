@@ -1640,6 +1640,12 @@ export interface PeriodizationFotoViewProps {
    * la tabla.
    */
   sesionesRealesPorMicrociclo?: Record<string, number>;
+  /**
+   * La fila «Test» (semana de test, `microcycle_tests`). Es una función EN
+   * RESERVA (lib/ajustes/funciones-en-reserva.ts): oculta salvo que el
+   * entrenador la vuelva a encender en Ajustes › En reserva.
+   */
+  mostrarTest?: boolean;
 }
 
 export function PeriodizationFotoView({
@@ -1648,6 +1654,7 @@ export function PeriodizationFotoView({
   horizonte,
   estadosPorMicrociclo,
   sesionesRealesPorMicrociclo,
+  mostrarTest = false,
 }: PeriodizationFotoViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -1766,6 +1773,7 @@ export function PeriodizationFotoView({
         horizonte={horizonte}
         estadosPorMicrociclo={estadosPorMicrociclo}
         sesionesRealesPorMicrociclo={sesionesRealesPorMicrociclo}
+        mostrarTest={mostrarTest}
       />
     </section>
   );
@@ -1822,6 +1830,7 @@ function FotoTable({
   horizonte,
   estadosPorMicrociclo,
   sesionesRealesPorMicrociclo,
+  mostrarTest,
 }: {
   data: PeriodizationFoto;
   isPending: boolean;
@@ -1830,6 +1839,7 @@ function FotoTable({
   horizonte?: Horizonte | null;
   estadosPorMicrociclo?: Record<string, EstadoDeSemana>;
   sesionesRealesPorMicrociclo?: Record<string, number>;
+  mostrarTest: boolean;
 }) {
   const [loadMetric, setLoadMetric] = React.useState<LoadMetric>("ECO");
   // Toggle sesión↔tiempo de las filas de zona (§DISEÑO EXACTO punto 3).
@@ -2185,20 +2195,22 @@ function FotoTable({
             ))}
           </tr>
 
-          {/* Test */}
-          <tr className={ZEBRA_ROW_CLS}>
-            <td className={ROW_LABEL_CLS}>Test</td>
-            {weeks.map((w, idx) => (
-              <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                <TestCell
-                  microcycleId={w.microcycle_id}
-                  current={w.test}
-                  isPending={isPending}
-                  startAction={startAction}
-                />
-              </td>
-            ))}
-          </tr>
+          {/* Test — función en reserva: solo si él la volvió a encender. */}
+          {mostrarTest ? (
+            <tr className={ZEBRA_ROW_CLS}>
+              <td className={ROW_LABEL_CLS}>Test</td>
+              {weeks.map((w, idx) => (
+                <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
+                  <TestCell
+                    microcycleId={w.microcycle_id}
+                    current={w.test}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
+                </td>
+              ))}
+            </tr>
+          ) : null}
 
           {/* Nota de la semana (microcycles.notes) — editable, mismo patrón que Test */}
           <tr className={ZEBRA_ROW_CLS}>

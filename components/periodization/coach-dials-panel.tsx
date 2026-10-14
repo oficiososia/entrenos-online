@@ -9,7 +9,9 @@
  * El formulario «Asignar objetivo» que habia aqui publicaba la frase en el
  * hilo del copiloto para que el agente propusiera el objetivo: sin hilo no
  * tiene a quien hablar y sale (0 objetivos de periodo aceptados en la base a
- * 11-oct). La lista de objetivos activos se queda, con su «Quitar».
+ * 11-oct). La lista de objetivos activos se queda, con su «Quitar» — pero
+ * desde el 14-oct es una función EN RESERVA: solo se lee y se pinta con
+ * `mostrarObjetivos` (Ajustes › En reserva, lib/ajustes/funciones-en-reserva.ts).
  *
  * La inversa aqui solo se LEE. Su control (proponer -> ver que cambia ->
  * confirmar) vive en la barra de la Foto (plan-tuning-toolbar.tsx), que es
@@ -116,9 +118,15 @@ function dialQualitativeLabel(value: number): string {
 
 interface CoachDialsPanelProps {
   periodizationId: string;
+  /**
+   * «Objetivos activos» (objetivos por periodo, `period_objectives`). Es una
+   * función EN RESERVA (lib/ajustes/funciones-en-reserva.ts): ni se lee ni se
+   * pinta salvo que el entrenador la vuelva a encender en Ajustes › En reserva.
+   */
+  mostrarObjetivos?: boolean;
 }
 
-export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
+export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: CoachDialsPanelProps) {
   const router = useRouter();
   const [savedDials, setSavedDials] = React.useState<DialValues>(ZERO_DIALS);
   const [draftDials, setDraftDials] = React.useState<DialValues>(ZERO_DIALS);
@@ -129,8 +137,9 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
   const [inverse, setInverse] = React.useState(false);
   const [objectives, setObjectives] = React.useState<PeriodObjectiveListItem[]>([]);
   const loadObjectives = React.useCallback(() => {
+    if (!mostrarObjetivos) return;
     void fetchActivePeriodObjectives(periodizationId).then(setObjectives);
-  }, [periodizationId]);
+  }, [periodizationId, mostrarObjetivos]);
 
   // Estado PERSISTIDO (periodizations.is_inverse_active, migracion Fase 6),
   // no un useState() efimero: refleja si la inversa esta activa en el plan,
@@ -407,43 +416,45 @@ export function CoachDialsPanel({ periodizationId }: CoachDialsPanelProps) {
       </div>
 
       {/* --------------------------- Objetivos activos --------------------------- */}
-      <div className="flex flex-col gap-2">
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-            Objetivos activos
-          </span>
-        </div>
+      {mostrarObjetivos ? (
+        <div className="flex flex-col gap-2">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              Objetivos activos
+            </span>
+          </div>
 
-        {objectives.length === 0 ? (
-          <span className="text-xs text-muted-foreground">Sin objetivos activos.</span>
-        ) : (
-          <ul className="flex flex-col gap-1.5">
-            {objectives.map((o) => (
-              <li
-                key={o.id}
-                className="flex items-start justify-between gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs"
-                title={o.rationale ?? undefined}
-              >
-                <div className="flex min-w-0 flex-col gap-0.5">
-                  <span className="font-medium text-foreground">
-                    {DISCIPLINE_OPTIONS.find((d) => d.code === o.discipline)?.label ?? o.discipline} · sem{" "}
-                    {o.week_from}-{o.week_to}
-                  </span>
-                  <span className="truncate text-muted-foreground">{o.free_text}</span>
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className="h-5 shrink-0 px-1 text-xs text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3"
-                  onClick={() => onRemoveObjective(o.id)}
+          {objectives.length === 0 ? (
+            <span className="text-xs text-muted-foreground">Sin objetivos activos.</span>
+          ) : (
+            <ul className="flex flex-col gap-1.5">
+              {objectives.map((o) => (
+                <li
+                  key={o.id}
+                  className="flex items-start justify-between gap-2 rounded-md border border-border/60 px-2 py-1.5 text-xs"
+                  title={o.rationale ?? undefined}
                 >
-                  Quitar
-                </Button>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
+                  <div className="flex min-w-0 flex-col gap-0.5">
+                    <span className="font-medium text-foreground">
+                      {DISCIPLINE_OPTIONS.find((d) => d.code === o.discipline)?.label ?? o.discipline} · sem{" "}
+                      {o.week_from}-{o.week_to}
+                    </span>
+                    <span className="truncate text-muted-foreground">{o.free_text}</span>
+                  </div>
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    className="h-5 shrink-0 px-1 text-xs text-muted-foreground pointer-coarse:h-11 pointer-coarse:px-3"
+                    onClick={() => onRemoveObjective(o.id)}
+                  >
+                    Quitar
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </div>
+      ) : null}
     </div>
   );
 }

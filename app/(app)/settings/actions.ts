@@ -1,11 +1,13 @@
 "use server";
 
 /**
- * Server actions de ajustes: actualizar el perfil del entrenador (updateProfile) y
- * su proveedor de voz (updateVoiceProvider), ambos sobre `profiles`.
+ * Server actions de ajustes: actualizar el perfil del entrenador (updateProfile),
+ * su proveedor de voz (updateVoiceProvider) y qué funciones en reserva vuelve a
+ * mostrar (updateFuncionEnReserva, lógica en lib/ajustes/), todo sobre `profiles`.
  *
- * Las llaman components/settings/profile-form.tsx y voice-provider-card.tsx; el tipo
- * VoiceProvider lo importa app/(app)/settings/page.tsx.
+ * Las llaman components/settings/profile-form.tsx, voice-provider-card.tsx y
+ * funciones-en-reserva-card.tsx; el tipo VoiceProvider lo importa
+ * app/(app)/settings/page.tsx.
  */
 
 import { revalidatePath } from "next/cache";
@@ -14,6 +16,11 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
 import { profileUpdateSchema, firstZodMessage } from "@/lib/schemas";
+import {
+  esClaveFuncionEnReserva,
+  type ClaveFuncionEnReserva,
+} from "@/lib/ajustes/funciones-en-reserva";
+import { guardarFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 
 export type ActionResult<T = void> =
   | { ok: true; data?: T }
@@ -101,4 +108,22 @@ export async function updateVoiceProvider(
   revalidatePath("/settings", "page");
   revalidatePath("/", "layout");
   return { ok: true };
+}
+
+/**
+ * Enciende o apaga una función en reserva (Ajustes › En reserva). Revalida el
+ * layout entero: los puntos de entrada viven en /periodization y en cada plan.
+ */
+export async function updateFuncionEnReserva(
+  clave: ClaveFuncionEnReserva,
+  visible: boolean,
+): Promise<ActionResult<{ visibles: ClaveFuncionEnReserva[] }>> {
+  if (!esClaveFuncionEnReserva(clave) || typeof visible !== "boolean") {
+    return { ok: false, error: "Valor no válido." };
+  }
+  const res = await guardarFuncionEnReserva(clave, visible);
+  if (!res.ok) return res;
+
+  revalidatePath("/", "layout");
+  return { ok: true, data: { visibles: res.visibles } };
 }

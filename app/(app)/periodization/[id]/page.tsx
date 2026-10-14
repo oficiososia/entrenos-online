@@ -60,6 +60,8 @@ import { EditPeriodizationDialog } from "@/components/periodization/edit-periodi
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
 import { PlanTemplateSaveDialog } from "@/components/periodization/plan-template-save-dialog";
 import { planTemplatesFeatureAvailable } from "@/app/(app)/periodization/template-actions";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { esVisible } from "@/lib/ajustes/funciones-en-reserva";
 import { PeriodizationEditTrigger } from "@/components/periodization/periodization-edit-trigger";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { Badge } from "@/components/ui/badge";
@@ -167,6 +169,7 @@ export default async function PeriodizationDetailPage({
     escalerasRes,
     hechoPorAsignacion,
     vinculoDelGrupo,
+    funcionesEnReserva,
   ] = await Promise.all([
     fetchUserSessions(),
     getAthleteZones(periodization.athlete.id),
@@ -225,6 +228,10 @@ export default async function PeriodizationDetailPage({
     // él (con lo que tenía el grupo), lápidas, conflictos y lo que revisar.
     // Fail-soft: sin la migración o sin grupo, el plan se pinta como siempre.
     leerVinculoDelPlanDelAtleta(supabase, periodization.id),
+    // FUNCIONES EN RESERVA (Ajustes › En reserva): plantillas, generar semanas
+    // con IA, objetivos por periodo y la fila «Test» de la Foto salen de la
+    // vista salvo que él las vuelva a encender. Sin la columna, todo oculto.
+    leerFuncionesEnReserva(),
   ]);
 
   // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
@@ -638,7 +645,7 @@ export default async function PeriodizationDetailPage({
             periodizationId={periodization.id}
             label="Exportar plan (CSV)"
           />
-          {planTemplatesAvailable ? (
+          {planTemplatesAvailable && esVisible(funcionesEnReserva, "plantillas") ? (
             <PlanTemplateSaveDialog
               periodizationId={periodization.id}
               planName={periodization.name}
@@ -776,7 +783,10 @@ export default async function PeriodizationDetailPage({
                 />
               </summary>
               <div className="border-t border-border">
-                <CoachDialsPanel periodizationId={periodization.id} />
+                <CoachDialsPanel
+                  periodizationId={periodization.id}
+                  mostrarObjetivos={esVisible(funcionesEnReserva, "objetivos_periodo")}
+                />
               </div>
             </details>
           </>
@@ -810,6 +820,7 @@ export default async function PeriodizationDetailPage({
                 horizonte={horizonte}
                 estadosPorMicrociclo={estadosPorMicrociclo}
                 sesionesRealesPorMicrociclo={sesionesRealesPorMicrociclo}
+                mostrarTest={esVisible(funcionesEnReserva, "semana_test")}
               />
               <section
                 aria-labelledby="cal-dia-heading"
@@ -945,6 +956,7 @@ export default async function PeriodizationDetailPage({
                   tipoPorMicrociclo={tipoPorMicrociclo}
                   semanaPorDefecto={semanaPorDefecto}
                   grupoPorAsignacion={vinculoDelGrupo.estado === "activo" ? vinculoDelGrupo.marcas : undefined}
+                  mostrarGenerarSemanas={esVisible(funcionesEnReserva, "generar_semanas_ia")}
                 />
 
                 {/* Avisos de entrenamiento por semana (carga que sube de golpe,

@@ -19,7 +19,9 @@ import { AccountCard } from "@/components/settings/account-card";
 import { PreferencesCard } from "@/components/settings/preferences-card";
 import { ProfileForm } from "@/components/settings/profile-form";
 import { VoiceProviderCard } from "@/components/settings/voice-provider-card";
+import { FuncionesEnReservaCard } from "@/components/settings/funciones-en-reserva-card";
 import { IntegracionesCard } from "@/components/intervals/integraciones-card";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import {
   altaOauthHecha,
   athleteAppUrl,
@@ -35,7 +37,7 @@ export const metadata = {
   title: "Ajustes",
 };
 
-const VALID_TABS = ["profile", "preferences", "account", "integraciones"];
+const VALID_TABS = ["profile", "preferences", "account", "integraciones", "reserva"];
 
 interface SettingsPageProps {
   /** `?tab=…` — lo usa la vuelta del OAuth para caer en Integraciones. */
@@ -44,7 +46,10 @@ interface SettingsPageProps {
 
 export default async function SettingsPage({ searchParams }: SettingsPageProps) {
   const user = await requireUser();
-  const profile = await getCurrentProfile();
+  const [profile, funcionesEnReserva] = await Promise.all([
+    getCurrentProfile(),
+    leerFuncionesEnReserva(),
+  ]);
   const { tab } = await searchParams;
   const defaultTab = tab && VALID_TABS.includes(tab) ? tab : "profile";
 
@@ -74,6 +79,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
           <TabsTrigger value="profile">Perfil</TabsTrigger>
           <TabsTrigger value="preferences">Apariencia</TabsTrigger>
           <TabsTrigger value="integraciones">Integraciones</TabsTrigger>
+          <TabsTrigger value="reserva">En reserva</TabsTrigger>
           <TabsTrigger value="account">Cuenta</TabsTrigger>
         </TabsList>
 
@@ -143,6 +149,22 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 politicaUrl={politicaPrivacidadUrl()}
                 icuCoachId={ICU_COACH_ID}
               />
+            </CardContent>
+          </Card>
+        </TabsContent>
+
+        <TabsContent value="reserva" className="mt-4">
+          <Card>
+            <CardHeader>
+              <CardTitle>En reserva</CardTitle>
+              <CardDescription>
+                Funciones de planificación que no estás usando. Están guardadas,
+                no borradas: salen de tu vista diaria y puedes volver a
+                mostrar cualquiera donde estaba.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <FuncionesEnReservaCard inicial={funcionesEnReserva} />
             </CardContent>
           </Card>
         </TabsContent>

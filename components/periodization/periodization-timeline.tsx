@@ -190,6 +190,12 @@ interface PeriodizationTimelineProps {
   semanaPorDefecto?: string | null;
   /** Plan del grupo: la marca de cada sesión que viene del grupo, por id (`leerVinculoDelPlanDelAtleta`). */
   grupoPorAsignacion?: Record<string, MarcaDelGrupo>;
+  /**
+   * «Generar semanas (IA)» en la cabecera de cada bloque. Es una función EN
+   * RESERVA (lib/ajustes/funciones-en-reserva.ts): oculta salvo que el
+   * entrenador la vuelva a encender en Ajustes › En reserva.
+   */
+  mostrarGenerarSemanas?: boolean;
 }
 
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
@@ -222,6 +228,7 @@ export function PeriodizationTimeline({
   tipoPorMicrociclo = EMPTY_TIPOS,
   semanaPorDefecto = null,
   grupoPorAsignacion = EMPTY_GRUPO,
+  mostrarGenerarSemanas = false,
 }: PeriodizationTimelineProps) {
   const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
@@ -574,15 +581,17 @@ export function PeriodizationTimeline({
                         {BLOCK_MODE_LABELS[m.coach_block_mode as BlockMode] ?? m.coach_block_mode}
                       </Badge>
                     ) : null}
-                    <GenerateMesoWeeksButton
-                      weeks={m.microcycles.map((mc) => ({
-                        id: mc.id,
-                        week_start: mc.week_start,
-                        assignmentsCount: mc.assignments.length,
-                      }))}
-                      methodologyId={methodologyId}
-                      mesoLabel={`${m.phase.name} · ${m.start_date} → ${m.end_date}`}
-                    />
+                    {mostrarGenerarSemanas ? (
+                      <GenerateMesoWeeksButton
+                        weeks={m.microcycles.map((mc) => ({
+                          id: mc.id,
+                          week_start: mc.week_start,
+                          assignmentsCount: mc.assignments.length,
+                        }))}
+                        methodologyId={methodologyId}
+                        mesoLabel={`${m.phase.name} · ${m.start_date} → ${m.end_date}`}
+                      />
+                    ) : null}
                   </div>
                   <span className="font-mono text-xs tabular-nums text-muted-foreground">
                     {m.microcycles.length} sem
