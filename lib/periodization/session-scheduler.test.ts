@@ -775,3 +775,46 @@ describe("J1 · shieldedDays — la víspera del evento objetivo blindada", () =
     expect(vacio.warnings).toEqual(sin.warnings);
   });
 });
+
+describe("softDays — transición «baja volumen e intensidad» (nada por encima de Z2)", () => {
+  // Lunes a miércoles de transición suave tras una carrera del domingo anterior.
+  const DIAS = [1, 2, 3, 4, 5, 6, 7];
+  const SUAVES = [1, 2, 3];
+
+  it("ni una dura (Z4+) ni una Z3 caen en un día suave", () => {
+    const r = scheduleWeek(
+      [sess("carrera", "Z4"), sess("ciclismo", "Z5"), sess("natacion", "Z3"), sess("carrera", "Z3")],
+      { availableDays: DIAS, softDays: SUAVES },
+    );
+    for (const d of r.days.filter((x) => SUAVES.includes(x.day))) {
+      expect(d.sessions.map((s) => s.zone)).toEqual([]);
+    }
+  });
+
+  it("lo suave (Z1/Z2) sí, larga incluida, y sin bajar el tope de sesiones (eso es de la víspera)", () => {
+    const larga: PrescribedSession = { discipline: "ciclismo", zone: "Z2", isLong: true };
+    const r = scheduleWeek(
+      [larga, ...Array.from({ length: 6 }, () => sess("natacion", "Z1"))],
+      { availableDays: [1, 2, 3], softDays: SUAVES, maxSessionsPerDay: 3 },
+    );
+    expect(r.days.flatMap((d) => d.sessions)).toHaveLength(7);
+    expect(r.days.some((d) => d.sessions.length > 1)).toBe(true);
+  });
+
+  it("un pin de calidad sobre un día suave CEDE con aviso en sus palabras", () => {
+    const r = scheduleWeek([sess("carrera", "Z4")], {
+      availableDays: DIAS,
+      softDays: SUAVES,
+      pinnedDays: [{ discipline: "carrera", kind: "hard", dayOfWeek: 2 }],
+    });
+    expect(r.days.find((d) => d.day === 2)?.sessions ?? []).toEqual([]);
+    expect(r.warnings.some((w) => w.includes("baja volumen e intensidad"))).toBe(true);
+  });
+
+  it("sin softDays el resultado es EXACTAMENTE el de siempre (bit a bit)", () => {
+    const sesiones = [sess("carrera", "Z4"), sess("ciclismo", "Z3"), sess("natacion", "Z1")];
+    const sin = scheduleWeek(sesiones.map((s) => ({ ...s })), { availableDays: DIAS });
+    const vacio = scheduleWeek(sesiones.map((s) => ({ ...s })), { availableDays: DIAS, softDays: [] });
+    expect(vacio).toEqual(sin);
+  });
+});

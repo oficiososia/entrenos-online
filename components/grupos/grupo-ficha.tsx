@@ -242,7 +242,6 @@ function Miembros({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembr
             {miembros.map((m) => {
               const excepciones = [
                 m.excepciones.ciclo ? `ciclo propio (${textoCiclo(m.recovery_cycle_weeks)})` : null,
-                m.excepciones.objetivos ? "no hereda las carreras del grupo" : null,
                 m.excepciones.diasHoras ? "días/horas propios" : null,
               ].filter(Boolean) as string[];
               return (

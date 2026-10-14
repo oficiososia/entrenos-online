@@ -609,10 +609,11 @@ export async function seedPlanVolumeCore(
         : 1.0;
     // Factor de HORAS: rampa progresiva re-anclada (posición en el mesociclo).
     // CARRERAS INTERMEDIAS (la liga A cada 3-4 semanas): sus días de
-    // afinamiento y de transición —los que el entrenador decidió carrera a
-    // carrera, o el defecto por prioridad— recortan las horas de la semana
-    // en la que caen (lib/carreras/ventana-de-carrera.ts). La carrera
-    // objetivo no: su afinamiento y su transición son bloques del macro.
+    // afinamiento y de transición —SOLO los que el entrenador fijó carrera a
+    // carrera; sin fijar, la semana queda como está («solo si fijo los días»,
+    // 14-oct)— recortan las horas de la semana en la que caen
+    // (lib/carreras/ventana-de-carrera.ts). La carrera objetivo no: su
+    // afinamiento y su transición son bloques del macro.
     const efectoCarreras = mc.week_start
       ? efectoDeCarrerasEnLaSemana(mc.week_start, carrerasEnElPlan, null)
       : null;

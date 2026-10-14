@@ -35,6 +35,8 @@ import { borrarCarreraAction, fijarDiasDeParticipacionAction } from "@/app/(app)
 import { ApuntarDialogo } from "./apuntar-dialogo";
 import { CarreraDialogo } from "./carrera-dialogo";
 import { DiasDeCarrera } from "./dias-de-carrera";
+import { TipoDeTransicion } from "./tipo-de-transicion";
+import { TEXTO_TIPO_TRANSICION } from "@/lib/carreras/ventana-de-carrera";
 import { ImportarDialogo } from "./importar-dialogo";
 import { TarjetaDeCarrera } from "./tarjeta-de-carrera";
 
@@ -215,7 +217,8 @@ function DiasDeParticipanteDialogo({
   const { carrera, participacion: p, nombre } = estado;
   const deLaCarreraAf = carrera.dias_afinamiento ?? carrera.porDefecto.afinamiento;
   const deLaCarreraTr = carrera.dias_transicion ?? carrera.porDefecto.transicion;
-  const fijar = (campo: "dias_afinamiento" | "dias_transicion", d: number | null) =>
+  const deLaCarreraTipo = carrera.tipo_transicion ?? "volumen";
+  const fijar = (campo: "dias_afinamiento" | "dias_transicion" | "tipo_transicion", d: number | string | null) =>
     startTransition(async () => {
       const r = await fijarDiasDeParticipacionAction(p.id, { [campo]: d });
       if (!r.ok) {
@@ -254,6 +257,13 @@ function DiasDeParticipanteDialogo({
             disabled={isPending}
             textoDefecto="Los de la carrera"
             onCambiar={(d) => fijar("dias_transicion", d)}
+          />
+          <TipoDeTransicion
+            valor={p.tipo_transicion ?? deLaCarreraTipo}
+            fijado={p.tipo_transicion != null}
+            disabled={isPending}
+            textoDefecto={`Lo de la carrera: ${TEXTO_TIPO_TRANSICION[deLaCarreraTipo].toLowerCase()}`}
+            onCambiar={(t) => fijar("tipo_transicion", t)}
           />
         </div>
         <DialogFooter>

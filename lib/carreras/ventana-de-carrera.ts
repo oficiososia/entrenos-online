@@ -19,11 +19,23 @@
  *     descarga (`taperWeeksForEvent` con `taper_days`) y la transición las de
  *     la cola posterior (`buildAnchoredMacro`), si el entrenador los fijó; sin
  *     fijar, lo de siempre.
- *   · Carreras INTERMEDIAS dentro del plan (la liga): `factorDeHorasDeLaSemana`
+ *   · Carreras INTERMEDIAS dentro del plan (la liga): `efectoDeCarrerasEnLaSemana`
  *     recorta las horas de la semana por los días de afinamiento y de
- *     transición que caen en ella (lo usa la siembra de volumen). Así una
- *     liga A con 4 días de afinado y 0 de transición no se come la semana de
- *     carga siguiente, y una con los 7+7 por defecto sí lo dice.
+ *     transición que caen en ella (lo usa la siembra de volumen) — **SOLO los
+ *     días que el entrenador FIJÓ** (en la carrera o en la participación).
+ *     «Solo si fijo los días» (el dueño, 14-oct-2026): una intermedia sin días
+ *     fijados deja su semana como está; el defecto por prioridad es solo para
+ *     la carrera objetivo. Afinamiento y transición cuentan por separado: fijar
+ *     4 de afinamiento y dejar la transición sin tocar recorta 4 días, no 4+7.
+ *
+ * ── QUÉ HACEN LOS DÍAS DE TRANSICIÓN (`tipo_transicion`) ────────────────────
+ * «Que lo diga el entrenador» (el dueño, 14-oct-2026). Por carrera y, como
+ * excepción, por participación — mismo orden que los días:
+ *   · `volumen` (y null, el defecto): solo baja el volumen — lo de siempre;
+ *   · `volumen_e_intensidad`: además, nada por encima de Z2 esos días. Lo
+ *     impone el reparto de días (`diasDeTransicionSuave` →
+ *     `reserva-dia-de-carrera.ts` → `softDays` del scheduler), con el tope de
+ *     zona de `doctrina-dia-de-carrera.ts` (`TRANSICION_ZONA_MAX`).
  */
 
 import { computeEventWindow, type EventDistance, type EventPriority } from "@/lib/planning/event-windows";
@@ -36,9 +48,31 @@ export interface DiasDeVentana {
   origen: OrigenDeDias;
 }
 
+/** Qué hacen los días de transición. */
+export type TipoTransicion = "volumen" | "volumen_e_intensidad";
+
+export const TIPOS_DE_TRANSICION: readonly TipoTransicion[] = ["volumen", "volumen_e_intensidad"];
+
+export function esTipoTransicion(v: unknown): v is TipoTransicion {
+  return v === "volumen" || v === "volumen_e_intensidad";
+}
+
+/** Las palabras del entrenador para cada tipo (la tarjeta y la ficha). */
+export const TEXTO_TIPO_TRANSICION: Record<TipoTransicion, string> = {
+  volumen: "Solo baja el volumen",
+  volumen_e_intensidad: "Baja volumen e intensidad (nada por encima de Z2)",
+};
+
+export interface TipoDeTransicion {
+  tipo: TipoTransicion;
+  origen: OrigenDeDias;
+}
+
 export interface VentanaDeCarrera {
   afinamiento: DiasDeVentana;
   transicion: DiasDeVentana;
+  /** Qué hacen esos días de transición (origen «prioridad» = el defecto: solo volumen). */
+  tipoTransicion: TipoDeTransicion;
   /** Fracción de volumen que se quita en esos días (0.5 A, 0.3 B, 0 C). */
   reduccion: number;
 }
@@ -50,8 +84,13 @@ export interface FilaParaVentana {
   /** Excepción de la participación. */
   dias_afinamiento?: number | null;
   dias_transicion?: number | null;
+  tipo_transicion?: string | null;
   /** Los de la carrera (embebidos al leer). */
-  carreras?: { dias_afinamiento?: number | null; dias_transicion?: number | null } | null;
+  carreras?: {
+    dias_afinamiento?: number | null;
+    dias_transicion?: number | null;
+    tipo_transicion?: string | null;
+  } | null;
 }
 
 const DISTANCIAS: ReadonlySet<string> = new Set([
@@ -92,18 +131,44 @@ export function ventanaDeCarrera(f: FilaParaVentana): VentanaDeCarrera {
   return {
     afinamiento: elegir(f.dias_afinamiento, carrera?.dias_afinamiento, def.afinamiento, 42),
     transicion: elegir(f.dias_transicion, carrera?.dias_transicion, def.transicion, 60),
+    tipoTransicion: esTipoTransicion(f.tipo_transicion)
+      ? { tipo: f.tipo_transicion, origen: "participacion" }
+      : esTipoTransicion(carrera?.tipo_transicion)
+        ? { tipo: carrera.tipo_transicion, origen: "carrera" }
+        : { tipo: "volumen", origen: "prioridad" },
     // El recorte es el de su prioridad: una C no recorta aunque se le pongan
     // días (train-through); el número se enseña igual. Para que recorte, B.
     reduccion: def.reduccion,
   };
 }
 
-/** «7 días · por defecto (A)» / «4 días · fijado en la carrera» / «… · solo para este atleta». */
+/**
+ * Lo que significa el defecto desde el 14-oct-2026 (decisión 1 del dueño):
+ * solo cuenta si la carrera es la FINAL del plan; en una intermedia, sin días
+ * fijados, la semana queda como está. La pantalla lo dice con estas palabras.
+ */
+export const TEXTO_DEFECTO_SOLO_OBJETIVO = "solo si es la carrera final del plan; a mitad de plan, sin fijar, no recorta";
+
+/** «7 días · por defecto (…)» / «4 días · fijado en la carrera» / «… · solo para este participante». */
 export function textoDeDias(d: DiasDeVentana): string {
   const n = `${d.dias} ${d.dias === 1 ? "día" : "días"}`;
   if (d.origen === "participacion") return `${n} · solo para este participante`;
   if (d.origen === "carrera") return `${n} · fijado en la carrera`;
-  return `${n} · por defecto`;
+  return `${n} · por defecto (${TEXTO_DEFECTO_SOLO_OBJETIVO})`;
+}
+
+/**
+ * Los días que CUENTAN de una carrera del plan. La objetivo: los de su
+ * ventana, fijados o por defecto. Una intermedia: solo los FIJADOS (en la
+ * carrera o en la participación) — sin fijar, 0 («solo si fijo los días»).
+ * Afinamiento y transición, cada uno por su cuenta. PURA.
+ */
+export function diasQueCuentan(v: VentanaDeCarrera, esObjetivo: boolean): { afinamiento: number; transicion: number } {
+  if (esObjetivo) return { afinamiento: v.afinamiento.dias, transicion: v.transicion.dias };
+  return {
+    afinamiento: v.afinamiento.origen === "prioridad" ? 0 : v.afinamiento.dias,
+    transicion: v.transicion.origen === "prioridad" ? 0 : v.transicion.dias,
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -129,11 +194,27 @@ export interface EfectoEnLaSemana {
 }
 
 /**
+ * Las FECHAS de transición en las que no cabe nada por encima de Z2: las de
+ * una carrera con `tipo_transicion = volumen_e_intensidad`, con los días que
+ * cuentan (`diasQueCuentan`: la objetivo, los suyos; una intermedia, solo los
+ * fijados). Vacío con «solo volumen» (el defecto). PURA.
+ */
+export function diasDeTransicionSuave(c: CarreraEnElPlan, esObjetivo: boolean): string[] {
+  if (c.ventana.tipoTransicion.tipo !== "volumen_e_intensidad") return [];
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.event_date)) return [];
+  const n = diasQueCuentan(c.ventana, esObjetivo).transicion;
+  const out: string[] = [];
+  for (let k = 1; k <= n; k++) out.push(shiftIso(c.event_date, k));
+  return out;
+}
+
+/**
  * Lo que las carreras INTERMEDIAS hacen a una semana (lunes `weekStart`): cada
- * día de afinamiento o de transición que cae en ella quita `reduccion / 7` de
- * sus horas. El día de la carrera no cuenta (lo reserva
- * `reserva-dia-de-carrera.ts`). La carrera objetivo del plan se excluye: su
- * afinamiento y su transición son bloques del macro, no recortes. PURA.
+ * día de afinamiento o de transición FIJADO que cae en ella quita
+ * `reduccion / 7` de sus horas (`diasQueCuentan`: sin fijar, nada). El día de
+ * la carrera no cuenta (lo reserva `reserva-dia-de-carrera.ts`). La carrera
+ * objetivo del plan se excluye: su afinamiento y su transición son bloques del
+ * macro, no recortes. PURA.
  */
 export function efectoDeCarrerasEnLaSemana(
   weekStart: string,
@@ -148,13 +229,14 @@ export function efectoDeCarrerasEnLaSemana(
   for (const c of carreras) {
     if (objetivoId != null && c.id === objetivoId) continue;
     if (!/^\d{4}-\d{2}-\d{2}$/.test(c.event_date)) continue;
+    const cuentan = diasQueCuentan(c.ventana, false);
     let a = 0;
-    for (let k = 1; k <= c.ventana.afinamiento.dias; k++) {
+    for (let k = 1; k <= cuentan.afinamiento; k++) {
       const d = shiftIso(c.event_date, -k);
       if (d >= weekStart && d <= fin) a++;
     }
     let t = 0;
-    for (let k = 1; k <= c.ventana.transicion.dias; k++) {
+    for (let k = 1; k <= cuentan.transicion; k++) {
       const d = shiftIso(c.event_date, k);
       if (d >= weekStart && d <= fin) t++;
     }

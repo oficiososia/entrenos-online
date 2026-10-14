@@ -37,12 +37,12 @@ export interface GrupoHeredable extends GrupoRef {
 export interface PertenenciaAGrupo {
   grupo: GrupoHeredable;
   /** Excepciones explícitas del atleta: true = manda su ficha. */
-  excepciones: { ciclo: boolean; objetivos: boolean; diasHoras: boolean };
+  excepciones: { ciclo: boolean; diasHoras: boolean };
 }
 
 /** Columnas de la pertenencia + su grupo embebido (una consulta). */
 export const COLUMNAS_PERTENENCIA =
-  "athlete_id, group_id, ciclo_propio, objetivos_propios, dias_horas_propios, athlete_groups ( id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target )";
+  "athlete_id, group_id, ciclo_propio, dias_horas_propios, athlete_groups ( id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target )";
 
 /** ¿Este error significa «la migración de grupos no está aplicada»? */
 export function esGruposSinActivar(
@@ -87,7 +87,6 @@ export function parsearPertenencia(row: unknown): PertenenciaAGrupo | null {
     },
     excepciones: {
       ciclo: r.ciclo_propio === true,
-      objetivos: r.objetivos_propios === true,
       diasHoras: r.dias_horas_propios === true,
     },
   };

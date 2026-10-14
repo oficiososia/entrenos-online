@@ -53,7 +53,6 @@ const PERTENENCIA = {
   athlete_id: "javi",
   group_id: "g1",
   ciclo_propio: false,
-  objetivos_propios: false,
   dias_horas_propios: false,
   athlete_groups: { id: "g1", name: "Adarraga", color: "azul", recovery_cycle_weeks: null, available_days: null, weekly_hours_target: null },
 };

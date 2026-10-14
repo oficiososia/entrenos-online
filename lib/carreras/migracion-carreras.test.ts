@@ -303,6 +303,10 @@ describe("migración 20261014100000_carreras_compartidas", () => {
     await expect(db.exec(`delete from athlete_goal_events where athlete_id = '${ANA}' and participa = false`)).rejects.toThrow(
       /la gestiona tu entrenador/,
     );
+    // Tampoco puede «volver a apuntarse» dándole la vuelta a la baja (decisión 4: solo el entrenador).
+    await expect(
+      db.exec(`update athlete_goal_events set participa = true where athlete_id = '${ANA}' and participa = false`),
+    ).rejects.toThrow(/la gestiona tu entrenador/);
     await db.exec(`select set_config('request.jwt.claim.sub', '${COACH}', false)`);
     await db.exec(`delete from athlete_goal_events where athlete_id = '${ANA}' and participa = false`);
   });
@@ -331,6 +335,33 @@ describe("migración 20261014100000_carreras_compartidas", () => {
     );
     await db.exec(`insert into group_plan_slots (titulo, carrera_id) values ('Específico', '${carrera_id}')`);
     await expect(db.exec(`delete from carreras where id = '${carrera_id}'`)).rejects.toThrow(/foreign key/i);
+  });
+
+  it("qué hacen los días de transición: en la carrera y en la participación, solo las dos palabras del entrenador", async () => {
+    const [{ carrera_id }] = await filas<{ carrera_id: string }>(
+      db,
+      "select carrera_id from athlete_goal_events where id = '30000000-0000-0000-0000-000000000001'",
+    );
+    // Sin decir nada: null (= solo volumen, lo de antes).
+    const [antes] = await filas<{ tipo_transicion: string | null }>(db, `select tipo_transicion from carreras where id = '${carrera_id}'`);
+    expect(antes.tipo_transicion).toBeNull();
+    await db.exec(`update carreras set tipo_transicion = 'volumen_e_intensidad' where id = '${carrera_id}'`);
+    await db.exec(`update athlete_goal_events set tipo_transicion = 'volumen' where id = '30000000-0000-0000-0000-000000000002'`);
+    await expect(db.exec(`update carreras set tipo_transicion = 'suave' where id = '${carrera_id}'`)).rejects.toThrow(/check/i);
+    await expect(
+      db.exec(`update athlete_goal_events set tipo_transicion = 'intensidad' where id = '30000000-0000-0000-0000-000000000002'`),
+    ).rejects.toThrow(/check/i);
+    const [r] = await filas<{ tipo_transicion: string }>(db, `select tipo_transicion from carreras where id = '${carrera_id}'`);
+    expect(r.tipo_transicion).toBe("volumen_e_intensidad");
+  });
+
+  it("deja dicho en la columna que objetivos_propios queda sin uso (no la borra: el código desplegado la lee)", async () => {
+    const [r] = await filas<{ c: string | null }>(
+      db,
+      `select col_description('public.athlete_group_members'::regclass,
+         (select attnum from pg_attribute where attrelid = 'public.athlete_group_members'::regclass and attname = 'objetivos_propios')) as c`,
+    );
+    expect(r.c).toMatch(/SIN USO/);
   });
 
   it("afinamiento y transición: en la carrera y, como excepción, en la participación (con su rango)", async () => {

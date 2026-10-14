@@ -31,7 +31,6 @@ const FILA_PERTENENCIA = {
   athlete_id: "a1",
   group_id: "g1",
   ciclo_propio: false,
-  objetivos_propios: false,
   dias_horas_propios: false,
   athlete_groups: {
     id: "g1",
@@ -54,7 +53,7 @@ describe("parsearPertenencia", () => {
         available_days: [1, 3, 5],
         weekly_hours_target: 9.5,
       },
-      excepciones: { ciclo: false, objetivos: false, diasHoras: false },
+      excepciones: { ciclo: false, diasHoras: false },
     });
   });
 

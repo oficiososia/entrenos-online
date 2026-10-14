@@ -33,7 +33,7 @@ export function HerenciaNota({
   athleteId: string;
   grupo: { id: string; nombre: string; color: string };
   /** Campo de excepción (`CAMPOS_DE_EXCEPCION`). Sin él, solo informa. */
-  campo?: "ciclo" | "objetivos" | "diasHoras";
+  campo?: "ciclo" | "diasHoras";
   origen: OrigenHerencia;
   frase: string;
   className?: string;

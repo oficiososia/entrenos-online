@@ -2,10 +2,13 @@
 
 /**
  * Server actions del PLAN DE TEMPORADA DEL GRUPO, finas: autentican, validan
- * el borde, delegan en `lib/grupos/plan-del-grupo-escritura.ts` (y el
- * sugeridor del grupo) y revalidan la ficha del grupo y los planes de sus
- * atletas. Las llaman `components/grupos/plan-del-grupo/*` y la marca del
- * grupo en el plan de un atleta.
+ * el borde, delegan en `lib/grupos/plan-del-grupo-escritura.ts`,
+ * `lib/grupos/bloques-del-plan-escritura.ts` (los bloques desde el mapa de
+ * temporada) y el sugeridor del grupo, y revalidan la ficha del grupo, su
+ * mapa y los planes de sus atletas. Las llaman
+ * `components/grupos/plan-del-grupo/*`, el mapa de temporada
+ * (`components/periodization/mapa-temporada/*`) y la marca del grupo en el
+ * plan de un atleta.
  */
 
 import { revalidatePath } from "next/cache";
@@ -30,11 +33,25 @@ import {
   type VistaPrevia,
 } from "@/lib/grupos/plan-del-grupo-escritura";
 import { sugerenciasParaHuecoDelGrupo, type SugerenciasDelGrupo } from "@/lib/grupos/sugeridor-del-grupo";
+import {
+  antesDeDeshacerCreacion,
+  deshacerCreacionDelPlan,
+  guardarBloquesDelPlan,
+  vistaPreviaDeBloques,
+  type BloquesGuardados,
+  type VistaPreviaDeBloques,
+} from "@/lib/grupos/bloques-del-plan-escritura";
+import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
 const DECISIONES = z.record(z.string().max(80), z.enum(["adoptar", "mantener"])).optional();
 const SOLO = z.array(UUID).max(200).optional();
+
+function revalidarMapa(grupoId: string): void {
+  revalidatePath(`/athletes/grupos/${grupoId}`, "page");
+  revalidatePath(`/athletes/grupos/${grupoId}/temporada`, "page");
+}
 
 function revalidarPlan(grupoId?: string | null): void {
   if (grupoId) revalidatePath(`/athletes/grupos/${grupoId}`, "page");
@@ -42,13 +59,75 @@ function revalidarPlan(grupoId?: string | null): void {
   revalidatePath("/periodization/[id]", "page");
 }
 
-export async function crearPlanDelGrupoAction(grupoId: string): Promise<Resultado<{ planId: string; semanas: number }>> {
+/**
+ * Crea el plan del grupo con los bloques que el entrenador eligió en el mapa
+ * de temporada. Solo se llama desde «Crear el plan» del mapa, después de la
+ * vista previa: nunca de un clic suelto.
+ */
+export async function crearPlanDelGrupoAction(
+  grupoId: string,
+  input: { borrador: unknown; nombre?: string | null },
+): Promise<Resultado<{ planId: string; semanas: number; aviso: string | null }>> {
   await requireUser();
   const g = UUID.safeParse(grupoId);
   if (!g.success) return { ok: false, error: "Grupo no válido." };
+  const b = parsearBorrador(input?.borrador);
+  if (!b.ok) return { ok: false, error: b.error };
+  const nombre = z.string().max(120).nullable().optional().safeParse(input?.nombre);
+  if (!nombre.success) return { ok: false, error: "El nombre es demasiado largo (120 como mucho)." };
   const supabase = await createClient();
-  const r = await crearPlanDelGrupo(supabase, g.data);
-  if (r.ok) revalidarPlan(g.data);
+  const r = await crearPlanDelGrupo(supabase, g.data, { borrador: b.borrador, nombre: nombre.data ?? null });
+  if (r.ok) revalidarMapa(g.data);
+  return r;
+}
+
+/** Lo que cambiaría en los bloques de un plan del grupo, sin escribir nada. */
+export async function vistaPreviaDeBloquesAction(planId: string, borrador: unknown): Promise<Resultado<VistaPreviaDeBloques>> {
+  await requireUser();
+  const p = UUID.safeParse(planId);
+  if (!p.success) return { ok: false, error: "Plan no válido." };
+  const b = parsearBorrador(borrador);
+  if (!b.ok) return { ok: false, error: b.error };
+  const supabase = await createClient();
+  return vistaPreviaDeBloques(supabase, p.data, b.borrador);
+}
+
+/** Guarda los bloques del plan del grupo. Devuelve el borrador de antes (para «Deshacer»). */
+export async function guardarBloquesAction(
+  grupoId: string,
+  planId: string,
+  borrador: unknown,
+): Promise<Resultado<BloquesGuardados>> {
+  await requireUser();
+  const g = UUID.safeParse(grupoId);
+  const p = UUID.safeParse(planId);
+  if (!g.success || !p.success) return { ok: false, error: "Petición no válida." };
+  const b = parsearBorrador(borrador);
+  if (!b.ok) return { ok: false, error: b.error };
+  const supabase = await createClient();
+  const r = await guardarBloquesDelPlan(supabase, p.data, b.borrador);
+  if (r.ok) revalidarMapa(g.data);
+  return r;
+}
+
+/** Cuántos huecos se irían al deshacer la creación (para el aviso). */
+export async function antesDeDeshacerCreacionAction(planId: string): Promise<Resultado<{ huecos: number; nombre: string }>> {
+  await requireUser();
+  const p = UUID.safeParse(planId);
+  if (!p.success) return { ok: false, error: "Plan no válido." };
+  const supabase = await createClient();
+  return antesDeDeshacerCreacion(supabase, p.data);
+}
+
+/** Deshace la creación: borra el plan del grupo recién creado (si no ha llegado a nadie). */
+export async function deshacerCreacionAction(grupoId: string, planId: string): Promise<Resultado<{ nombre: string }>> {
+  await requireUser();
+  const g = UUID.safeParse(grupoId);
+  const p = UUID.safeParse(planId);
+  if (!g.success || !p.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  const r = await deshacerCreacionDelPlan(supabase, p.data);
+  if (r.ok) revalidarMapa(g.data);
   return r;
 }
 

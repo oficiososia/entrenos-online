@@ -159,7 +159,7 @@ async function nombresDeFamilias(supabase: SupabaseLike, ids: readonly string[])
 }
 
 /** Niveles por disciplina de varios atletas: athleteId → { codigo: N }. */
-async function nivelesDeAtletas(
+export async function nivelesDeAtletas(
   supabase: SupabaseLike,
   athleteIds: readonly string[],
   t: Traducciones,

@@ -39,7 +39,7 @@ export type GruposDelEntrenador =
   | { estado: "error"; mensaje: string };
 
 const COLUMNAS_GRUPO = "id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target";
-const COLUMNAS_MIEMBRO = "athlete_id, group_id, ciclo_propio, objetivos_propios, dias_horas_propios";
+const COLUMNAS_MIEMBRO = "athlete_id, group_id, ciclo_propio, dias_horas_propios";
 
 interface FilaGrupo {
   id: string;
@@ -68,7 +68,6 @@ function aPertenencia(r: Record<string, unknown>): PertenenciaCruda {
     athlete_id: String(r.athlete_id),
     group_id: String(r.group_id),
     ciclo_propio: r.ciclo_propio === true,
-    objetivos_propios: r.objetivos_propios === true,
     dias_horas_propios: r.dias_horas_propios === true,
   };
 }
@@ -126,7 +125,7 @@ export interface MiembroDeGrupo {
   nombre: string;
   /** Su ficha (lo que manda si tiene excepción). */
   recovery_cycle_weeks: number | null;
-  excepciones: { ciclo: boolean; objetivos: boolean; diasHoras: boolean };
+  excepciones: { ciclo: boolean; diasHoras: boolean };
 }
 
 export type GrupoConDetalle =
@@ -174,7 +173,7 @@ export async function fetchGrupoConDetalle(supabase: SupabaseLike, grupoId: stri
           athleteId: p.athlete_id,
           nombre: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Atleta",
           recovery_cycle_weeks: a.recovery_cycle_weeks ?? null,
-          excepciones: { ciclo: p.ciclo_propio, objetivos: p.objetivos_propios, diasHoras: p.dias_horas_propios },
+          excepciones: { ciclo: p.ciclo_propio, diasHoras: p.dias_horas_propios },
         };
       })
       .sort((x, y) => x.nombre.localeCompare(y.nombre, "es"));
