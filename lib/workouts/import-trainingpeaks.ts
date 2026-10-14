@@ -30,6 +30,7 @@
  */
 
 import { parseWorkoutDescription, normalizeNotation, type DisciplineCode, type ParseResult } from "@/lib/workouts/parser";
+import { parseCsv } from "@/lib/workouts/tp-csv";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
 import {
   classifyUnits,
@@ -167,44 +168,6 @@ export interface TPImportResult {
 /* ========================================================================== */
 /* CSV (RFC 4180) — solo las columnas de la lista blanca                       */
 /* ========================================================================== */
-
-/** Parser CSV mínimo con comillas y saltos de línea dentro de campo. */
-function parseCsv(text: string): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i];
-    if (quoted) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          field += '"';
-          i++;
-        } else quoted = false;
-      } else field += ch;
-      continue;
-    }
-    if (ch === '"') {
-      quoted = true;
-    } else if (ch === "," || ch === "\t") {
-      row.push(field);
-      field = "";
-    } else if (ch === "\r") {
-      // ignorar: el salto real lo marca \n
-    } else if (ch === "\n") {
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-    } else field += ch;
-  }
-  if (field !== "" || row.length > 0) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows.filter((r) => r.some((c) => c.trim() !== ""));
-}
 
 /** ¿El pegado parece un CSV de TrainingPeaks? Se decide por la cabecera, no por comas. */
 function looksLikeTpCsv(text: string): boolean {

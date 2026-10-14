@@ -2,9 +2,12 @@
  * ABRIR EL ZIP DE "EXPORT DATA" DE TRAININGPEAKS.
  *
  * El botón oficial de TrainingPeaks no baja un CSV: baja un
- * `WorkoutExport-<fecha>.zip` con un `workouts.csv` dentro (y, si el rango
- * traía actividades, los ficheros originales al lado). Pedirle que lo
- * descomprima a mano antes de traerlo es fricción que no hace falta.
+ * `WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` (con un « (1)» más
+ * si ya había otro igual en Descargas) con un `workouts.csv` dentro (y, si el
+ * rango traía actividades, los ficheros originales al lado). Pedirle que lo
+ * descomprima a mano antes de traerlo es fricción que no hace falta. El
+ * NOMBRE del fichero es lo que dice de quién es: lo lee
+ * `lib/importacion-tp/nombre-del-fichero.ts`; el CSV de dentro no lo dice.
  *
  * ## Por qué a mano y sin librería
  *
