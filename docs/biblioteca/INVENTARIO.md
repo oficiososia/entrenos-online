@@ -2109,7 +2109,7 @@ Generador PURO de ficheros `.zwo` (Zwift Workout) desde nuestro modelo `structur
 
 catalog.ts — El CATALOGO de ejercicios de fuerza para triatlon.
 
-<sub>651 líneas · 16 exports · llamantes: 9 de app, 3 de test, 0 de script</sub>
+<sub>651 líneas · 16 exports · llamantes: 10 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2119,7 +2119,7 @@ catalog.ts — El CATALOGO de ejercicios de fuerza para triatlon.
 | `STRENGTH_REGIMENS` | const | REGIMEN de prescripcion — cuatro, excluyentes. La decision de modelo mas importante del catalogo: dentro de una sesion la sentadilla va al 85% y la plancha no va a ningun %. Forzar un %1RM en todo obligaria a mentir en los accesorios. | 2 | 0 | 0 |
 | `StrengthRegimen` | tipo | *sin documentar* | 4 | 0 | 0 |
 | `STRENGTH_PHASES` | const | Fase de fuerza (`docs/metodologias/fuerza-resistencia.md`, tabla de fases). Distinta de `MotorPhase`: varias fases del plan mapean a la misma fase de fuerza. El mapeo vive en `session-plan.ts`. | 3 | 1 | 0 |
-| `StrengthPhase` | tipo | *sin documentar* | 7 | 0 | 0 |
+| `StrengthPhase` | tipo | *sin documentar* | 8 | 0 | 0 |
 | `STRENGTH_PHASE_LABELS` | const | Etiquetas de coach para `STRENGTH_PHASES`. Términos ya usados en los comentarios de este fichero ("fuerza maxima" línea ~168, "adaptacion anatomica" en la nota de sentadilla goblet) — no son vocabulario nuevo, solo la primera vez que se mu… | 4 | 0 | 0 |
 | `STRENGTH_EQUIPMENT` · | const | Material necesario. Vocabulario controlado y deliberadamente GRUESO: es el que habra que espejar en la ficha del atleta, donde hoy `EQUIPMENT_FLAGS` (lib/athletes/injuries.ts:183-194) no tiene NINGUN material de gimnasio. Sin saber si el a… | 0 | 0 | 0 |
 | `StrengthEquipment` | tipo | *sin documentar* | 5 | 0 | 0 |
