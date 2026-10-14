@@ -18,7 +18,8 @@ import {
   type CicloDeRecuperacion,
 } from "./ciclo-de-recuperacion";
 import { modulateZoneTargetsByType } from "./foto-fill";
-import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";

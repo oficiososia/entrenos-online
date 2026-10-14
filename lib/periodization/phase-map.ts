@@ -40,7 +40,7 @@ export type FourPhase = "base" | "build" | "peak" | "race";
  * supabase/migrations/20260524190000_periodization_schema.sql y
  * 20260617155322_add_mantenimiento_transicion_phases.sql).
  */
-const DB_CODE_TO_MOTOR_PHASE: Record<string, MotorPhase> = {
+const DB_CODE_TO_MOTOR_PHASE: Record<TrainingPhaseCode, MotorPhase> = {
   base: "base",
   especifico: "build",
   pico: "peak",
@@ -48,6 +48,28 @@ const DB_CODE_TO_MOTOR_PHASE: Record<string, MotorPhase> = {
   transicion: "recovery",
   mantenimiento: "base",
 };
+
+/**
+ * El vocabulario CERRADO de `training_phases.code`: los SEIS códigos canónicos
+ * (NUCLEO-PERIODIZACION §1.2). Vive aquí, junto al diccionario, para que
+ * ningún consumidor nuevo lo reescriba: `PhaseCode` (utils.ts) y
+ * `MacroPhaseCode` (build-default-macro.ts) son subconjuntos de 5 —les falta
+ * `mantenimiento`— y siguen ahí por sus consumidores de antes.
+ */
+export const TRAINING_PHASE_CODES = [
+  "base",
+  "especifico",
+  "pico",
+  "descarga",
+  "transicion",
+  "mantenimiento",
+] as const;
+
+export type TrainingPhaseCode = (typeof TRAINING_PHASE_CODES)[number];
+
+export function isTrainingPhaseCode(v: unknown): v is TrainingPhaseCode {
+  return typeof v === "string" && (TRAINING_PHASE_CODES as readonly string[]).includes(v);
+}
 
 /**
  * Mapea el codigo real de fase (training_phases.code) a la meta-fase del motor,
@@ -60,7 +82,8 @@ export function motorPhaseFromTrainingPhaseCodeOrNull(
   phaseCode: string | null | undefined,
 ): MotorPhase | null {
   if (phaseCode == null) return null;
-  return DB_CODE_TO_MOTOR_PHASE[phaseCode.toLowerCase()] ?? null;
+  const code = phaseCode.toLowerCase();
+  return isTrainingPhaseCode(code) ? DB_CODE_TO_MOTOR_PHASE[code] : null;
 }
 
 /**

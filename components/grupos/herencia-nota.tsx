@@ -27,6 +27,8 @@ export function HerenciaNota({
   origen,
   frase,
   className,
+  textoExcepcion = "Fijar excepción para este atleta",
+  textoVolver = "Volver a lo del grupo",
 }: {
   athleteId: string;
   grupo: { id: string; nombre: string; color: string };
@@ -35,6 +37,10 @@ export function HerenciaNota({
   origen: OrigenHerencia;
   frase: string;
   className?: string;
+  /** Texto del botón de excepción (por defecto, «Fijar excepción para este atleta»). */
+  textoExcepcion?: string;
+  /** Texto del botón para quitarla (por defecto, «Volver a lo del grupo»). */
+  textoVolver?: string;
 }) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -90,7 +96,7 @@ export function HerenciaNota({
           disabled={isPending}
         >
           {isPending ? <Loader2 className="size-3 animate-spin" aria-hidden="true" /> : <UserCog aria-hidden="true" />}
-          Fijar excepción para este atleta
+          {textoExcepcion}
         </Button>
       ) : null}
       {campo && origen === "excepcion" ? (
@@ -103,7 +109,7 @@ export function HerenciaNota({
           disabled={isPending}
         >
           {isPending ? <Loader2 className="size-3 animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
-          Volver a lo del grupo
+          {textoVolver}
         </Button>
       ) : null}
     </div>

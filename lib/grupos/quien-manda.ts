@@ -13,15 +13,15 @@
  * Por encima de todo esto queda lo que el entrenador fija EN UN PLAN concreto
  * (`periodizations.recovery_cycle_weeks_override`, la carrera vinculada a ese
  * plan): es lo más específico y gana siempre. Eso lo aplican los llamantes
- * del plan (`ciclo-de-recuperacion.ts`, `objetivosEfectivos` abajo) ANTES de
- * preguntar aquí.
+ * del plan (`ciclo-de-recuperacion.ts`) ANTES de preguntar aquí.
+ *
+ * Las CARRERAS no siguen esta precedencia de «uno u otro»: son las del grupo
+ * ∪ las del atleta (decisión del 14-oct). Su resolvedor es
+ * `lib/carreras/carreras-efectivas.ts`.
  *
  * ── QUIÉN LO USA ────────────────────────────────────────────────────────────
  *   · `lib/periodization/ciclo-de-recuperacion.ts` — el ciclo que usa el motor
  *     (foto, volumen, TSS, asignación, duplicar, análisis).
- *   · `lib/grupos/pertenencia.ts::leerObjetivosEfectivos` — las carreras que
- *     leen el alta, la Foto, el volumen, la reserva del día de carrera, los
- *     diales, la re-siembra, la proyección ATP.
  *   · La ficha del atleta y la del grupo, para ENSEÑAR quién manda y por qué
  *     (nada oculto: el origen viaja siempre con el valor).
  */
@@ -76,77 +76,6 @@ export function quienManda<T>(e: EntradaHerencia<T>): HerenciaResuelta<T> {
     return { valor: e.delGrupo, origen: "grupo", grupo: e.grupo };
   }
   return { valor: ficha, origen: "ficha", grupo: e.grupo };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Objetivos (carreras A/B/C)                                                  */
-/* -------------------------------------------------------------------------- */
-
-/** Lo mínimo de una carrera que hace falta para decidir si cuenta. */
-export interface CarreraParaHerencia {
-  periodization_id?: string | null;
-  event_date?: string | null;
-}
-
-export interface ObjetivosResueltos<T> {
-  /** Las carreras que cuentan. Cuando manda el grupo, por fecha ascendente;
-   *  si cuentan las propias, en el orden en que llegaron. */
-  eventos: T[];
-  origen: OrigenHerencia;
-  grupo: GrupoRef | null;
-  /**
-   * Carreras PROPIAS del atleta que no cuentan mientras manda el grupo.
-   * Se devuelven para enseñarlas («no se usan mientras manda el grupo»),
-   * nunca para esconderlas.
-   */
-  propiasSinUso: T[];
-}
-
-function porFecha<T extends CarreraParaHerencia>(a: T, b: T): number {
-  return (a.event_date ?? "").localeCompare(b.event_date ?? "");
-}
-
-/**
- * Las carreras objetivo efectivas de un atleta.
- *
- * Con la MISMA precedencia que `quienManda`, más una regla de plan:
- *   · Las carreras propias VINCULADAS a un plan (`periodization_id` no nulo)
- *     siguen contando siempre: son la carrera de ese plan, una decisión
- *     explícita del entrenador para ese plan, y lo ya planificado no se toca.
- *     Si una de ellas cae el MISMO día que una del grupo, se queda la del plan
- *     (es la instancia de esa carrera para este atleta) y la del grupo no se
- *     duplica.
- *   · Manda el grupo (en grupo, sin excepción y con ≥1 carrera): las del grupo
- *     + las vinculadas a plan. Las propias sueltas van a `propiasSinUso`.
- *   · Grupo sin carreras: cae a la ficha (todas las propias).
- *   · Excepción: todas las propias, origen «excepcion».
- */
-export function objetivosEfectivos<T extends CarreraParaHerencia>(e: {
-  grupo: GrupoRef | null;
-  excepcion: boolean;
-  propias: readonly T[];
-  delGrupo: readonly T[];
-}): ObjetivosResueltos<T> {
-  // Sin grupo (o cuando cuentan las propias) se conserva el orden de entrada:
-  // el comportamiento de antes, bit a bit, para quien desempate por orden.
-  const propias = [...e.propias];
-  if (!e.grupo) return { eventos: propias, origen: "ficha", grupo: null, propiasSinUso: [] };
-  if (e.excepcion) {
-    return { eventos: propias, origen: "excepcion", grupo: e.grupo, propiasSinUso: [] };
-  }
-  if (e.delGrupo.length === 0) {
-    return { eventos: propias, origen: "ficha", grupo: e.grupo, propiasSinUso: [] };
-  }
-  const deUnPlan = propias.filter((p) => p.periodization_id != null);
-  const sueltas = propias.filter((p) => p.periodization_id == null);
-  const diasDePlan = new Set(deUnPlan.map((p) => p.event_date ?? ""));
-  const delGrupo = e.delGrupo.filter((g) => !diasDePlan.has(g.event_date ?? ""));
-  return {
-    eventos: [...deUnPlan, ...delGrupo].sort(porFecha),
-    origen: "grupo",
-    grupo: e.grupo,
-    propiasSinUso: sueltas,
-  };
 }
 
 /* -------------------------------------------------------------------------- */

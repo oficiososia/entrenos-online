@@ -19,6 +19,9 @@
  *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
  *     se QUITA; si está tocada, es suya y se queda
  *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
+ *   · el hueco es «solo para los que van a X» (carrera compartida) y este
+ *     atleta no va a X → «no va»: no se le crea nada; si ya lo tenía de antes
+ *     (le dieron de baja después) y no está tocado ni hecho, se le QUITA
  *   · la semana ya tiene entrenos SUYOS (de su plan, no del grupo) y el grupo
  *     todavía no ha llegado a ella → «semana suya»: no se crea nada encima
  *     (la guarda de semanas del entrenador, ampliada al grupo: un alta con
@@ -96,6 +99,11 @@ export interface AtletaParaAplicar {
   overrides: readonly OverrideDelAtleta[];
   /** Fechas de SUS carreras (las que cuentan): ese día no se pone nada; la víspera, solo activación. */
   carreras: readonly string[];
+  /**
+   * Ids de las carreras que cuentan para él (`lib/carreras/`): decide los
+   * huecos «solo para los que van a X». Ausente = ninguna.
+   */
+  carrerasIds?: readonly string[];
 }
 
 /** Lo que el entrenador decidió en la vista previa para un conflicto (D6). */
@@ -159,7 +167,8 @@ export type AccionDeAplicar =
       /** El conflicto que el entrenador decidió adoptar (borra el override). */
       adoptado: boolean;
     })
-  | (Base & { tipo: "quitar"; assignmentId: string; fecha: string; motivo: "hueco_borrado" | "duplicada" })
+  | (Base & { tipo: "quitar"; assignmentId: string; fecha: string; motivo: "hueco_borrado" | "duplicada" | "no_va" })
+  | (Base & { tipo: "no_va"; carreraId: string })
   | (Base & { tipo: "conflicto"; override: OverrideDelAtleta; revisionDelGrupo: number })
   | (Base & { tipo: "mantener"; override: OverrideDelAtleta; revisionDelGrupo: number })
   | (Base & { tipo: "respetado"; override: OverrideDelAtleta })
@@ -183,6 +192,8 @@ export interface ResumenDeAtleta {
   pasados: number;
   fueraDeSuPlan: number;
   semanasSuyas: number;
+  /** Huecos «solo para los que van a X» que no le tocan (no va a X). */
+  noVa: number;
 }
 
 export interface PlanDeAtleta {
@@ -233,6 +244,7 @@ function resumenVacio(): ResumenDeAtleta {
     pasados: 0,
     fueraDeSuPlan: 0,
     semanasSuyas: 0,
+    noVa: 0,
   };
 }
 
@@ -254,6 +266,7 @@ function resumir(acciones: readonly AccionDeAplicar[]): ResumenDeAtleta {
     else if (a.tipo === "pasado") r.pasados += 1;
     else if (a.tipo === "fuera_de_su_plan") r.fueraDeSuPlan += 1;
     else if (a.tipo === "semana_suya") r.semanasSuyas += 1;
+    else if (a.tipo === "no_va") r.noVa += 1;
   }
   return r;
 }
@@ -345,6 +358,18 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
       } else {
         acciones.push({ ...base, tipo: "pasado" });
       }
+      continue;
+    }
+
+    // 0b · Hueco del SUBGRUPO de una carrera («solo para los que van a X»):
+    //      a quien no va no le llega; lo que tenía de antes (le dieron de baja
+    //      después) se le quita si no está tocado ni hecho.
+    if (h.carreraId && !(atleta.carrerasIds ?? []).includes(h.carreraId)) {
+      const sobra = override ? [] : filas.filter((f) => f.status === "planned" && f.fecha >= e.hoy);
+      for (const f of sobra) {
+        acciones.push({ ...base, tipo: "quitar", assignmentId: f.id, fecha: f.fecha, motivo: "no_va" });
+      }
+      if (sobra.length === 0) acciones.push({ ...base, tipo: "no_va", carreraId: h.carreraId });
       continue;
     }
 
@@ -517,6 +542,7 @@ export interface ResumenDeAplicacion {
   pasados: number;
   fueraDeSuPlan: number;
   semanasSuyas: number;
+  noVa: number;
   /** «Afecta a 9 atletas · 31 entrenos cambian · …» */
   frase: string;
 }
@@ -542,6 +568,9 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
   if (t.sinDia > 0) partes.push(`${plural(t.sinDia, "sin día posible", "sin día posible")}`);
   if (t.pasados > 0) partes.push(`${plural(t.pasados, "ya pasado o hecho: no se toca", "ya pasados o hechos: no se tocan")}`);
   if (t.fueraDeSuPlan > 0) partes.push(`${plural(t.fueraDeSuPlan, "fuera de su plan", "fuera de su plan")}`);
+  if (t.noVa > 0) {
+    partes.push(`${plural(t.noVa, "hueco de un subgrupo no le toca a quien no va", "huecos de subgrupo no les tocan a quienes no van")}`);
+  }
   if (t.semanasSuyas > 0) {
     partes.push(`${plural(t.semanasSuyas, "hueco en semana con entrenos suyos: no se pisa", "huecos en semanas con entrenos suyos: no se pisan")}`);
   }
@@ -558,6 +587,7 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
     pasados: t.pasados,
     fueraDeSuPlan: t.fueraDeSuPlan,
     semanasSuyas: t.semanasSuyas,
+    noVa: t.noVa,
     frase: partes.join(" · "),
   };
 }

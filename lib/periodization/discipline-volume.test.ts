@@ -3,6 +3,8 @@ import { describe, it, expect } from "vitest";
 import {
   resolveWeeklySessionsByDiscipline,
   resolveDisciplineHours,
+  phaseVolumeFactor,
+  timeShareFor,
   resolveLongSessionDuration,
   resolveLongSessionCeiling,
   planPhaseFromTrainingPhaseCode,
@@ -838,5 +840,27 @@ describe("availableDaysOrAssumed (días entrenables asumidos)", () => {
     const dias = availableDaysOrAssumed(null).length;
     const out = capSessionsByDays({ natacion: 5, ciclismo: 5, carrera: 5 }, dias, 2);
     expect(out.natacion + out.ciclismo + out.carrera).toBe(14);
+  });
+});
+
+describe("timeShareFor / phaseVolumeFactor (lectura pública del modelo de horas)", () => {
+  it("reparte el 100% del tiempo en cada modalidad", () => {
+    for (const modality of ["triathlon", "running", "cycling", "swimming", "duathlon"] as const) {
+      for (const phase of ["base", "build", "peak", "taper", "maintenance", "transition"] as const) {
+        const s = timeShareFor(modality, "sprint", phase);
+        expect(s.natacion + s.ciclismo + s.carrera).toBeCloseTo(1, 10);
+      }
+    }
+    expect(timeShareFor("duathlon", "sprint", "base")).toEqual({ natacion: 0, ciclismo: 0.55, carrera: 0.45 });
+  });
+
+  it("es la misma cuenta que resolveDisciplineHours sin limitador", () => {
+    for (const phase of ["base", "build", "peak", "taper", "maintenance", "transition"] as const) {
+      const h = resolveDisciplineHours({ modality: "triathlon", distance: "70.3", phase, weekly_hours: 10 });
+      const s = timeShareFor("triathlon", "70.3", phase);
+      const f = phaseVolumeFactor(phase);
+      expect(h.ciclismo).toBeCloseTo(10 * f * s.ciclismo, 2);
+      expect(h.natacion).toBeCloseTo(10 * f * s.natacion, 2);
+    }
   });
 });

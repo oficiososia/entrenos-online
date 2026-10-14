@@ -31,7 +31,7 @@ import { shiftIso } from "@/lib/periodization/utils";
 import { nombreDelDia } from "./dia-del-hueco";
 import type { HuecoDelGrupo } from "./hueco";
 import type { SupabaseLike } from "./pertenencia";
-import { aHueco, cargarTraducciones, COLUMNAS_HUECO, titulosDeEntrenos } from "./plan-del-grupo-queries";
+import { aHueco, cargarTraducciones, leerHuecosDelGrupo, titulosDeEntrenos } from "./plan-del-grupo-queries";
 
 /** Mediana redondeada; vacía → `porDefecto`. PURA. */
 export function nivelDeReferencia(niveles: readonly number[], porDefecto = 6): number {
@@ -82,7 +82,7 @@ export async function sugerenciasParaHuecoDelGrupo(
   const [index, t, hRes, mRes, faseRes] = await Promise.all([
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
-    supabase.from("group_plan_slots").select(COLUMNAS_HUECO).in("microcycle_id", microIds).is("borrado_en", null),
+    leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", microIds).is("borrado_en", null)),
     supabase.from("athlete_group_members").select("athlete_id").eq("group_id", args.grupoId),
     supabase
       .from("microcycles")

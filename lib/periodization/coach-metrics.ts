@@ -17,7 +17,7 @@
  */
 
 import { rampCapPerWeek, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
-import { ALPHA_ATL, ALPHA_CTL } from "@/lib/planning/doctrina-carga";
+import { ALPHA_ATL, ALPHA_CTL, pasoEwma } from "@/lib/planning/doctrina-carga";
 import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 /* -------------------------------------------------------------------------- */
@@ -189,20 +189,45 @@ export function projectWeeklyPmc(
   startAtl: number | null,
   weeks: WeeklyPmcInput[],
 ): WeeklyPmcPoint[] {
-  const alphaCtl = ALPHA_CTL;
-  const alphaAtl = ALPHA_ATL;
-
-  let ctl = Number.isFinite(startCtl) ? startCtl : 0;
-  let atl = startAtl != null && Number.isFinite(startAtl) ? startAtl : ctl;
-
-  const out: WeeklyPmcPoint[] = [];
+  // La semana es 7 días de carga uniforme sobre el MISMO proyector diario:
+  // una sola recursión para las dos granularidades (bit a bit igual que la
+  // versión con el bucle en línea que había aquí).
+  const daily: number[] = [];
   for (const w of weeks) {
     const weeklyLoad = w.weeklyLoad != null && Number.isFinite(w.weeklyLoad) ? w.weeklyLoad : 0;
-    const dailyLoad = weeklyLoad / 7;
-    for (let d = 0; d < 7; d += 1) {
-      ctl = ctl + (dailyLoad - ctl) * alphaCtl;
-      atl = atl + (dailyLoad - atl) * alphaAtl;
-    }
+    for (let d = 0; d < 7; d += 1) daily.push(weeklyLoad / 7);
+  }
+  const points = projectDailyPmc(startCtl, startAtl, daily);
+  return weeks.map((_, i) => points[i * 7 + 6]!);
+}
+
+/**
+ * Proyecta CTL/ATL/TSB DÍA A DÍA desde un ancla conocida aplicando una carga
+ * PLANEADA por día (TSS). Es la recursión de `pasoEwma` con las alphas de
+ * `doctrina-carga.ts` — la misma que el PMC real (`computePMC`,
+ * lib/strava/metrics.ts) — pero arrancando en el CTL de partida en vez de en 0.
+ *
+ * Existe para quien necesita el valor de UN DÍA (la frescura la mañana de una
+ * carrera, `lib/periodization/mapa-temporada/`) y no el cierre de semana que da
+ * `projectWeeklyPmc`, que ahora es un muestreo de esta.
+ *
+ * Mismo CONTRATO DEL ANCLA que `projectWeeklyPmc`: `startCtl` debe venir de
+ * `resolveStartCtl` con `known: true`. `startAtl` null → `startCtl` (TSB 0,
+ * arranque neutro). Cargas null/no finitas cuentan como 0 (descanso).
+ * Cada punto es el estado al FINAL de ese día.
+ */
+export function projectDailyPmc(
+  startCtl: number,
+  startAtl: number | null,
+  dailyLoads: ReadonlyArray<number | null>,
+): WeeklyPmcPoint[] {
+  let ctl = Number.isFinite(startCtl) ? startCtl : 0;
+  let atl = startAtl != null && Number.isFinite(startAtl) ? startAtl : ctl;
+  const out: WeeklyPmcPoint[] = [];
+  for (const raw of dailyLoads) {
+    const load = raw != null && Number.isFinite(raw) ? raw : 0;
+    ctl = pasoEwma(ctl, load, ALPHA_CTL);
+    atl = pasoEwma(atl, load, ALPHA_ATL);
     out.push({ ctl, atl, tsb: ctl - atl });
   }
   return out;

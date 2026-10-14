@@ -13,6 +13,7 @@ import {
   LineChart,
   MessageCircle,
   Settings,
+  Trophy,
   Users,
   BookOpen,
   FlaskConical,
@@ -36,6 +37,9 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   // responder a alguien es más urgente que diseñar un entreno.
   { href: "/mensajes", label: "Mensajes", icon: MessageCircle },
   { href: "/library", label: "Biblioteca", icon: Library },
+  // Junto a Periodización: las carreras son lo que ordena la temporada, y
+  // quién va a cada una (grupo y subgrupos) es lo que el plan del grupo usa.
+  { href: "/carreras", label: "Carreras", icon: Trophy },
   { href: "/periodization", label: "Periodización", icon: CalendarRange },
   { href: "/knowledge", label: "Base de Conocimiento", labelCorto: "Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
   { href: "/metodologias", label: "Metodologías", icon: FlaskConical, roles: ["coach", "admin"] },

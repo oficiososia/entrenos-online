@@ -13,6 +13,7 @@
  */
 
 import { untyped, type McpSupabase } from "@/lib/mcp/client";
+import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 import {
   clampLimit,
@@ -201,27 +202,21 @@ export async function listAthletes(
   const [levels, pmc, eventsRes] = await Promise.all([
     fetchLevelsByAthlete(supabase, ids, catalogs),
     fetchLatestPmc(supabase, ids),
-    ids.length === 0
-      ? Promise.resolve({ data: [], error: null })
-      : supabase
-          .from("athlete_goal_events")
-          .select(
-            "id, athlete_id, name, event_date, priority, distance, sport, target_ctl",
-          )
-          .in("athlete_id", ids)
-          .eq("priority", "A")
-          .gte("event_date", hoy)
-          .order("event_date", { ascending: true }),
+    // Las carreras que CUENTAN (las de su grupo ∪ las suyas, lib/carreras/):
+    // las mismas que lee el motor, no solo las que llevan su athlete_id.
+    leerCarrerasEfectivasDeVarios<Parameters<typeof toGoalEvent>[0]>(
+      supabase,
+      ids,
+      "id, athlete_id, name, event_date, priority, distance, sport, target_ctl",
+      { desde: hoy },
+    ),
   ]);
 
-  // Primer evento A futuro de cada atleta (la lista viene ordenada por fecha).
+  // Primer evento A futuro de cada atleta.
   const eventoA = new Map<string, GoalEventItem>();
-  for (const row of (eventsRes.data ?? []) as Array<
-    Parameters<typeof toGoalEvent>[0] & { athlete_id: string }
-  >) {
-    if (!eventoA.has(row.athlete_id)) {
-      eventoA.set(row.athlete_id, toGoalEvent(row, hoy));
-    }
+  for (const [athleteId, eventos] of eventsRes.porAtleta) {
+    const a = [...eventos].filter((e) => e.priority === "A").sort((x, y) => x.event_date.localeCompare(y.event_date))[0];
+    if (a) eventoA.set(athleteId, toGoalEvent(a, hoy));
   }
 
   const atletas: AthleteRosterItem[] = rows.map((a) => {
@@ -362,12 +357,15 @@ export async function getAthleteContext(
         .from("athlete_zone_overrides")
         .select("discipline_id, zone_code, low_value, high_value")
         .eq("athlete_id", athleteId),
-      supabase
-        .from("athlete_goal_events")
-        .select("id, name, event_date, priority, distance, sport, target_ctl")
-        .eq("athlete_id", athleteId)
-        .order("event_date", { ascending: true })
-        .limit(20),
+      // Las que CUENTAN (grupo ∪ suyas), por fecha, las 20 primeras.
+      leerObjetivosEfectivos<Parameters<typeof toGoalEvent>[0]>(
+        supabase,
+        athleteId,
+        "id, name, event_date, priority, distance, sport, target_ctl",
+      ).then((r) => ({
+        data: r.data ? [...r.data].sort((x, y) => x.event_date.localeCompare(y.event_date)).slice(0, 20) : null,
+        error: r.error,
+      })),
       // FAIL-SOFT: `athlete_injuries` es reciente (migración 20260803160000),
       // no está en database.types.ts y puede no existir en esta BD. Un fallo
       // aquí NO puede tumbar la ficha: se devuelve `lesiones_activas: null` +

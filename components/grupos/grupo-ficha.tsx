@@ -69,8 +69,12 @@ export function GrupoFicha({ grupo, miembros, carreras, carrerasError }: GrupoFi
         <CardHeader>
           <CardTitle>Carreras del grupo</CardTitle>
           <CardDescription>
-            Las carreras A/B/C del grupo mandan sobre las propias de cada atleta al generar y al progresar (salvo
-            excepción). La carrera ya vinculada a un plan de un atleta sigue siendo la de ese plan.
+            Las heredan todos sus atletas, que además tienen las suyas (las del grupo ∪ las suyas). Quién va a cada
+            una, las bajas y los subgrupos de cada campeonato, en{" "}
+            <Link href="/carreras" className="underline underline-offset-2">
+              Carreras
+            </Link>
+            .
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -238,7 +242,7 @@ function Miembros({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembr
             {miembros.map((m) => {
               const excepciones = [
                 m.excepciones.ciclo ? `ciclo propio (${textoCiclo(m.recovery_cycle_weeks)})` : null,
-                m.excepciones.objetivos ? "carreras propias" : null,
+                m.excepciones.objetivos ? "no hereda las carreras del grupo" : null,
                 m.excepciones.diasHoras ? "días/horas propios" : null,
               ].filter(Boolean) as string[];
               return (

@@ -4,6 +4,7 @@
  *
  * Lo llaman `app/(app)/dashboard/page.tsx` y `lib/athletes/queries.ts`.
  */
+import { leerCarrerasEfectivasDeVarios } from "@/lib/carreras/leer-carreras";
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -373,17 +374,23 @@ async function batchGoalEvents(
   athleteIds: string[],
   todayStr: string,
 ): Promise<Map<string, CoachGoalEvent[]>> {
-  const { data, error } = await supabase
-    .from("athlete_goal_events")
-    .select(
-      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
-    )
-    .in("athlete_id", athleteIds)
-    .gte("event_date", todayStr)
-    .order("event_date", { ascending: true });
+  // Las carreras que CUENTAN para cada uno (las de su grupo ∪ las suyas,
+  // lib/carreras/): el «próximo A» de la lista es el mismo que lee el motor.
+  const { porAtleta, error } = await leerCarrerasEfectivasDeVarios(
+    supabase,
+    athleteIds,
+    "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
+    { desde: todayStr },
+  );
 
   const map = new Map<string, CoachGoalEvent[]>();
-  if (error || !data) return map;
+  if (error) return map;
+  const data = [...porAtleta].flatMap(([athleteId, filas]) =>
+    // La del grupo llega con athlete_id null: se le pone el del atleta al que cuenta.
+    [...filas]
+      .sort((a, b) => String((a as { event_date?: string }).event_date).localeCompare(String((b as { event_date?: string }).event_date)))
+      .map((f) => ({ ...f, athlete_id: athleteId })),
+  );
 
   const VALID_DISTANCES = new Set<string>([
     "sprint", "olympic", "70.3", "ironman",

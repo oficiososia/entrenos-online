@@ -3,6 +3,7 @@
  * periodización y las agrega con compare-core.ts.
  * Lo llama app/(app)/periodization/comparar/page.tsx.
  */
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
@@ -89,10 +90,8 @@ export async function fetchCompareTable(periodizationIds: string[]): Promise<Com
         .select("id, performance_limiter_swim, performance_limiter_bike, performance_limiter_run")
         .eq("id", athleteId)
         .maybeSingle(),
-      supabase
-        .from("athlete_goal_events")
-        .select("target_ctl, periodization_id, priority")
-        .eq("athlete_id", athleteId),
+      // Las carreras que CUENTAN (las de su grupo ∪ las suyas).
+      leerObjetivosEfectivos(supabase, athleteId, "target_ctl, periodization_id, priority"),
     ]);
 
     const limiterRow = (limiterRes.data ?? null) as AthleteLimiterRow | null;

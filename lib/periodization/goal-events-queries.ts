@@ -9,6 +9,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
 import {
   deporteEventoONull,
   type DeporteEvento,
@@ -35,6 +36,8 @@ export interface CoachGoalEvent {
   id: string;
   athlete_id: string;
   periodization_id: string | null;
+  /** La carrera de esta participación (null sin la migración 20261014100000). */
+  carrera_id?: string | null;
   event_date: string;
   name: string;
   priority: GoalPriority;
@@ -81,46 +84,44 @@ export async function fetchGoalEventsByAthlete(
   athleteId: string,
   opts: FetchCoachGoalEventsOpts = {},
 ): Promise<CoachGoalEvent[]> {
-  let q = supabase
-    .from("athlete_goal_events")
-    .select(
-      "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
-    )
-    .eq("athlete_id", athleteId)
-    .order("event_date", { ascending: true });
-
-  if (opts.futureOnly) {
-    const today = opts.todayIso ?? todayIsoLocal();
-    q = q.gte("event_date", today);
-  }
-
-  const { data, error } = await q;
+  // Sus PARTICIPACIONES (las que es él quien va). Las bajas (`participa =
+  // false`: no va a una carrera de su grupo) no son carreras suyas: las
+  // enseña aparte la ficha, con las heredadas (lib/carreras/leer-carreras.ts).
+  const { data, error } = await leerParticipaciones<Record<string, unknown>>(
+    supabase,
+    "id, athlete_id, periodization_id, event_date, name, priority, sport, distance, notes, created_by, created_at, updated_at, target_ctl, tsb_target_race_day",
+    (q) => {
+      let r = q.eq("athlete_id", athleteId).order("event_date", { ascending: true });
+      if (opts.futureOnly) r = r.gte("event_date", opts.todayIso ?? todayIsoLocal());
+      return r;
+    },
+  );
   if (error || !data) {
     if (error) console.error("[fetchGoalEventsByAthlete]", error);
     return [];
   }
 
-  return data.map<CoachGoalEvent>((row) => ({
-    id: row.id,
-    // La consulta ya filtra por este atleta; desde que existen las carreras de
-    // GRUPO la columna admite null, y el id pedido es el que vale.
-    athlete_id: row.athlete_id ?? athleteId,
-    periodization_id: (row as { periodization_id?: string | null }).periodization_id ?? null,
-    event_date: row.event_date,
-    name: row.name,
-    priority: coercePriority(row.priority),
-    sport: deporteEventoONull(row.sport),
-    distance: coerceDistance((row as { distance?: string | null }).distance ?? null),
-    notes: row.notes,
-    created_by: row.created_by,
-    created_at: row.created_at,
-    updated_at: row.updated_at,
-    target_ctl:
-      (row as { target_ctl?: number | null }).target_ctl ?? null,
-    tsb_target_race_day:
-      (row as { tsb_target_race_day?: number | null }).tsb_target_race_day ??
-      20,
-  }));
+  return data
+    .filter((row) => row.participa !== false)
+    .map<CoachGoalEvent>((row) => ({
+      id: row.id as string,
+      // La consulta ya filtra por este atleta; desde que existen las carreras de
+      // GRUPO la columna admite null, y el id pedido es el que vale.
+      athlete_id: (row.athlete_id as string | null) ?? athleteId,
+      periodization_id: (row.periodization_id as string | null) ?? null,
+      carrera_id: (row.carrera_id as string | null | undefined) ?? null,
+      event_date: row.event_date as string,
+      name: row.name as string,
+      priority: coercePriority(row.priority as string),
+      sport: deporteEventoONull(row.sport as string | null),
+      distance: coerceDistance((row.distance as string | null) ?? null),
+      notes: (row.notes as string | null) ?? null,
+      created_by: (row.created_by as string | null) ?? null,
+      created_at: row.created_at as string,
+      updated_at: row.updated_at as string,
+      target_ctl: (row.target_ctl as number | null) ?? null,
+      tsb_target_race_day: (row.tsb_target_race_day as number | null) ?? 20,
+    }));
 }
 
 /**
@@ -155,14 +156,21 @@ export interface CoachAGoalEventsResult {
 export async function fetchCoachAGoalEvents(
   supabase: SupabaseClient<Database>,
 ): Promise<CoachAGoalEventsResult> {
-  const { data, error } = await supabase
-    .from("athlete_goal_events")
-    .select("id, athlete_id, periodization_id, event_date, name")
-    .eq("priority", "A")
-    // Las carreras de GRUPO (athlete_id null, `group_id`) no son de ningún
-    // plan de esta lista: el emparejamiento plan↔carrera es por atleta.
-    .not("athlete_id", "is", null)
-    .order("event_date", { ascending: true });
+  const { data, error } = await leerParticipaciones<{
+    id: string;
+    athlete_id: string | null;
+    periodization_id: string | null;
+    event_date: string;
+    name: string;
+    participa?: boolean | null;
+  }>(supabase, "id, athlete_id, periodization_id, event_date, name", (q) =>
+    q
+      .eq("priority", "A")
+      // Las carreras de GRUPO (athlete_id null, `group_id`) no son de ningún
+      // plan de esta lista: el emparejamiento plan↔carrera es por atleta.
+      .not("athlete_id", "is", null)
+      .order("event_date", { ascending: true }),
+  );
 
   if (error || !data) {
     if (error) console.error("[fetchCoachAGoalEvents]", error);
@@ -170,16 +178,17 @@ export async function fetchCoachAGoalEvents(
   }
 
   // El `.not(...)` de arriba ya las deja fuera; el filtro lo repite para que
-  // el tipo lo sepa (la columna admite null desde las carreras de grupo).
+  // el tipo lo sepa. Una BAJA (`participa = false`) no es carrera suya.
   const events = data.flatMap((row) =>
-    row.athlete_id == null ? [] : [{
-    id: row.id,
-    athlete_id: row.athlete_id,
-    periodization_id:
-      (row as { periodization_id?: string | null }).periodization_id ?? null,
-    event_date: row.event_date,
-    name: row.name,
-  }]);
+    row.athlete_id == null || row.participa === false
+      ? []
+      : [{
+          id: row.id,
+          athlete_id: row.athlete_id,
+          periodization_id: row.periodization_id ?? null,
+          event_date: row.event_date,
+          name: row.name,
+        }]);
 
   return { events, readError: false };
 }

@@ -52,6 +52,8 @@ export interface ProposeInput {
    * null/ausente = reparto de hoy, bit a bit.
    */
   recovery_cycle_weeks?: number | null;
+  /** Días de afinamiento fijados para la carrera (null = por distancia/ratio). Ver `resolveRaceWeeks`. */
+  event_taper_days?: number | null;
 }
 
 type MetaPhase = "base" | "build" | "peak" | "race";
@@ -341,8 +343,17 @@ function resolveRaceWeeks(input: {
   event_date: string | null | undefined;
   event_distance: string | null | undefined;
   event_tier: EventTier | undefined;
+  event_taper_days?: number | null;
 }): number {
   const { totalW, raceRatio, event_date, event_distance, event_tier } = input;
+
+  // Lo que el entrenador decidió para ESTA carrera manda (14-oct-2026).
+  if (event_date && input.event_taper_days != null) {
+    return Math.max(
+      1,
+      taperWeeksForEvent({ priority: event_tier ?? "A", distance: event_distance, plan_weeks: totalW, taper_days: input.event_taper_days }),
+    );
+  }
 
   const knownDistance =
     typeof event_distance === "string" && event_distance.trim().length > 0;
@@ -482,6 +493,7 @@ export function proposeMesocycleStructure(
       event_date,
       event_distance,
       event_tier,
+      event_taper_days: input.event_taper_days ?? null,
     });
     rawBlocks = buildIssurínBlocks(totalW, raceWeeks);
   } else {
@@ -505,6 +517,7 @@ export function proposeMesocycleStructure(
         event_date,
         event_distance,
         event_tier,
+        event_taper_days: input.event_taper_days ?? null,
       });
       const remaining = totalW - raceW;
       const buildW = Math.max(1, Math.round(remaining * (ratios.build / (ratios.base + ratios.build))));
@@ -522,6 +535,7 @@ export function proposeMesocycleStructure(
         event_date,
         event_distance,
         event_tier,
+        event_taper_days: input.event_taper_days ?? null,
       });
       // Con ciclo de recuperación del atleta: empuja base/build ±1 hacia
       // múltiplos del ciclo (el pico absorbe). Sin él, reparto intacto.
@@ -677,6 +691,13 @@ export interface BuildMesocycleStructureInput {
    * null/ausente = troceado de hoy, bit a bit.
    */
   recovery_cycle_weeks?: number | null;
+  /**
+   * Días de afinamiento / transición que el entrenador fijó para la carrera
+   * objetivo (lib/carreras/ventana-de-carrera.ts). null/ausente = por
+   * prioridad y distancia, como siempre.
+   */
+  event_taper_days?: number | null;
+  event_transition_days?: number | null;
 }
 
 /** Meta-fase equivalente de cada código canónico (para catálogos de fases raros). */
@@ -763,6 +784,7 @@ export function buildMesocycleStructure(
       event_distance: event_distance ?? null,
       event_tier: event_tier ?? "A",
       recovery_cycle_weeks: recovery_cycle_weeks ?? null,
+      event_taper_days: input.event_taper_days ?? null,
     });
     if (proposed.length > 0) {
       // Sin texto por bloque A PROPÓSITO: el objetivo del bloque vive en UN
@@ -780,7 +802,7 @@ export function buildMesocycleStructure(
       // después, el hueco es la transición de fin de temporada (+ vuelta a
       // base si sobra), no un segundo ciclo.
       const last = drafts[drafts.length - 1];
-      for (const tail of buildPostEventTail(last.end_date, end_date)) {
+      for (const tail of buildPostEventTail(last.end_date, end_date, input.event_transition_days ?? null)) {
         drafts.push({
           phase_code: resolvePhaseCode(tail.phase_code, trainingPhases),
           start_date: tail.start_date,
@@ -811,6 +833,8 @@ export function buildMesocycleStructure(
     distance: input.event_distance ?? null,
     tier: input.event_tier ?? "A",
     recovery_cycle_weeks: recovery_cycle_weeks ?? null,
+    taper_days: input.event_taper_days ?? null,
+    transition_days: input.event_transition_days ?? null,
   });
   return mesocycles.map((m) => ({
     phase_code: resolvePhaseCode(m.phase_code, trainingPhases),

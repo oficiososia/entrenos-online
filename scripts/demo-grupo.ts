@@ -57,15 +57,23 @@
  *     "sprint|olimpico|supersprint|…", "por_equipos": true, "categorias": [...],
  *     "notas": "…", "fuente": "https://…" }
  *
- * `deporte` y `distancia` se traducen al vocabulario de la app
- * (`vocabulario-modalidad.ts`) con `DEPORTE_DEL_CALENDARIO` y
- * `DISTANCIA_DEL_CALENDARIO`; lo que no tiene sitio en el modelo no se inventa
- * como columna: va a `notes`, una línea «clave: valor» por dato (`lugar`,
- * `fin`, `distancia real` del supersprint —que entra como `custom`—,
+ * `deporte` y `distancia` se traducen al vocabulario de la app con
+ * `deporteDeTexto` / `distanciaDeTexto` (lib/carreras/carrera.ts, las mismas
+ * del importador); SIN la migración de carreras, lo que no tiene sitio en el
+ * modelo no se inventa como columna: va a `notes`, una línea «clave: valor»
+ * por dato (`lugar`, `fin`, `distancia real` del supersprint —que entra como
+ * `sprint`—,
  * `formato`, `categorías`, `fuente: <url>`), fácil de migrar al modelo de
  * carrera compartida. `athlete_goal_events` no tiene campo de enlace.
  *
- * Solo se escribe el bloque `grupo`. El de `subgrupos` se lee y se valida
+ * CON LA MIGRACIÓN DE CARRERAS COMPARTIDAS (20261014100000) el calendario se
+ * da de alta con el importador de la app (`lib/carreras/importar.ts` +
+ * `importarCarreras`): cada carrera con sus campos propios (lugar, fin,
+ * distancia oficial, por equipos, categorías, fuente), las del bloque «grupo»
+ * apuntadas al grupo y las de «subgrupos» en el calendario; con
+ * `--apuntar-subgrupos`, Javi apuntado a su campeonato (la liga del grupo ∪ su
+ * A: lo resuelve `lib/carreras/carreras-efectivas.ts`). SIN ella, lo de antes:
+ * solo se escribe el bloque `grupo` y el de `subgrupos` se lee y se valida
  * pero NO se escribe (mismo motivo que la A de Javi). Una sola entrada
  * inválida para el `--apply` entero (no se escribe medio calendario); las que
  * ya están en el grupo (mismo nombre y fecha) no se duplican. Todas llevan
@@ -84,6 +92,11 @@
  *   --clean --borrar-carreras-grupo   además borra las carreras del grupo que
  *                   llevan `MARCA_CARRERA` (las que dio de alta este script).
  *   --clean --apply rehace los cinco.
+ *   --apuntar-subgrupos  (solo con la migración de carreras compartidas,
+ *                   20261014100000) además de dar de alta los campeonatos del
+ *                   bloque «subgrupos» en el calendario, apunta a ellos a
+ *                   quien los tiene como objetivo propio (Javi → Cto. España
+ *                   de Duatlón, Avilés) con prioridad A.
  *   --hoy=AAAA-MM-DD  ancla las fechas relativas (inicio de la lesión).
  *   --grupo=<uuid>  otro grupo (por defecto, Adarraga).
  *
@@ -115,6 +128,9 @@ import {
 } from "@/lib/athletes/injuries";
 import { buildPhysiologyMirror, type ThresholdDisciplineCode } from "@/lib/athletes/threshold-sync";
 import { crearCarreraDeGrupo, fijarExcepcion, moverAtletas } from "@/lib/grupos/grupos-escritura";
+import { apuntar, importarCarreras } from "@/lib/carreras/carreras-escritura";
+import { claveDeCarrera, leerListaDeCarreras, type ListaLeida } from "@/lib/carreras/importar";
+import { deporteDeTexto, distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { CampoDeExcepcion } from "@/lib/grupos/grupos";
 import { validateGoalEvent, type GoalEventInput } from "@/lib/periodization/goal-event-form";
 import { isDistanceValidForSport } from "@/lib/periodization/distance-options";
@@ -140,43 +156,23 @@ const MARCA_CARRERA = "alta: scripts/demo-grupo.ts";
  */
 const FUENTE_POR_DEFECTO = "https://live2025.fetri.es/Calendar";
 
-/** Palabras del calendario → `athlete_goal_events.sport` (los códigos ya válidos pasan tal cual). */
-const DEPORTE_DEL_CALENDARIO: Record<string, string> = {
-  triatlon: "triathlon",
-  "triatlón": "triathlon",
-  duatlon: "duathlon",
-  "duatlón": "duathlon",
-  carrera: "run",
-  running: "run",
-  ciclismo: "bike",
-  natacion: "swim",
-  "natación": "swim",
-  otro: "other",
-};
-
-/**
- * Palabras del calendario → `athlete_goal_events.distance`. `supersprint` no
- * tiene valor en el vocabulario: entra como `custom` («Personalizada», válida
- * para cualquier deporte) y la distancia real queda en `notes`.
- */
-const DISTANCIA_DEL_CALENDARIO: Record<string, { codigo: string; real?: string }> = {
-  olimpico: { codigo: "olympic" },
-  "olímpico": { codigo: "olympic" },
-  supersprint: { codigo: "custom", real: "supersprint" },
-  "super sprint": { codigo: "custom", real: "supersprint" },
-  "media maraton": { codigo: "half_marathon" },
-  "media maratón": { codigo: "half_marathon" },
-  maraton: { codigo: "marathon" },
-  "maratón": { codigo: "marathon" },
-  "medio ironman": { codigo: "70.3" },
-};
+// Las palabras del calendario («duatlón», «olímpico», «supersprint») se
+// traducen con `deporteDeTexto` / `distanciaDeTexto` (lib/carreras/carrera.ts):
+// UN sitio para las dos rutas (este script y el importador de la app). Un
+// supersprint es un sprint para el motor y la palabra se conserva.
 
 /** El CHECK `athlete_goal_events_name_check` corta en 120 (el formulario deja 200). */
 const MAX_NOMBRE_CARRERA_BD = 120;
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+type SinTipos = { from: (tabla: string) => any };
+
 const APPLY = process.argv.includes("--apply");
 const CLEAN = process.argv.includes("--clean");
 const BORRAR_CARRERAS = process.argv.includes("--borrar-carreras-grupo");
+const APUNTAR_SUBGRUPOS = process.argv.includes("--apuntar-subgrupos");
+/** `carreras.alta_detalle` de las carreras que da de alta este script (con la migración). */
+const ALTA_DETALLE = "scripts/demo-grupo.ts";
 const CARRERAS_PATH = argValue("--carreras-grupo");
 const HOY_ARG = argValue("--hoy");
 const GRUPO_ID = argValue("--grupo") ?? GRUPO_POR_DEFECTO;
@@ -583,9 +579,15 @@ function carreraDelCalendario(
   for (const k of Object.keys(o)) if (!CAMPOS_DEL_CALENDARIO.has(k)) errores.push(`campo desconocido «${k}»`);
 
   const deporteCrudo = str("deporte");
-  const deporte = deporteCrudo == null ? null : DEPORTE_DEL_CALENDARIO[deporteCrudo.toLowerCase()] ?? deporteCrudo.toLowerCase();
+  const deporte = deporteCrudo == null ? null : deporteDeTexto(deporteCrudo) ?? deporteCrudo.toLowerCase();
   const distanciaCruda = str("distancia");
-  const dist = distanciaCruda == null ? null : DISTANCIA_DEL_CALENDARIO[distanciaCruda.toLowerCase()] ?? { codigo: distanciaCruda.toLowerCase() };
+  const traducida = distanciaCruda == null ? null : distanciaDeTexto(distanciaCruda);
+  const dist =
+    distanciaCruda == null
+      ? null
+      : traducida
+        ? { codigo: traducida.distancia as string, real: traducida.oficial ?? undefined }
+        : { codigo: distanciaCruda.toLowerCase(), real: undefined };
 
   const fecha = str("fecha") ?? "";
   const fin = str("fin");
@@ -871,6 +873,16 @@ async function main(): Promise<void> {
     .eq("group_id", GRUPO_ID)
     .order("event_date");
   if (cgErr) throw new Error(`carreras del grupo: ${cgErr.message}`);
+  // ¿Está la carrera compartida (migración 20261014100000)? Sin tipos aún:
+  // el cliente tipado no conoce la tabla hasta regenerar database.types.ts.
+  const sinTipos = sb as unknown as SinTipos;
+  const { error: modeloErr } = await sinTipos.from("carreras").select("id").limit(1);
+  const conModelo = !modeloErr;
+  console.log(
+    conModelo
+      ? "Carreras compartidas: ACTIVAS (el calendario se da de alta con el importador de la app)"
+      : "Carreras compartidas: pendientes de activar (las carreras van como siempre, con notas «clave: valor»)",
+  );
   const { data: planGrupo } = await sb
     .from("periodizations")
     .select("id, name, start_date, end_date")
@@ -978,7 +990,23 @@ async function main(): Promise<void> {
 
   // ── Carreras del grupo ───────────────────────────────────────────────────
   let carreras: CarreraDeGrupoPlan[] = [];
-  if (CARRERAS_PATH) {
+  let listaModelo: ListaLeida | null = null;
+  if (CARRERAS_PATH && conModelo) {
+    listaModelo = leerListaDeCarreras(readFileSync(CARRERAS_PATH, "utf8"));
+    const { data: yaRaw } = await sinTipos.from("carreras").select("nombre, fecha").eq("coach_id", coachId);
+    const ya = new Set(((yaRaw ?? []) as Array<{ nombre: string; fecha: string }>).map((c) => claveDeCarrera(c.nombre, c.fecha)));
+    console.log(`\nCalendario desde ${CARRERAS_PATH}: ${listaModelo.carreras.length} carreras`);
+    for (const e of listaModelo.errores) console.log(`   ✗ ${e}`);
+    for (const c of listaModelo.carreras) {
+      const estado = c.error ? `INVÁLIDA: ${c.error}` : ya.has(claveDeCarrera(c.datos!.nombre, c.datos!.fecha)) ? "ya está: no se duplica" : "se crearía";
+      const para = c.bloque === "grupo" ? "el grupo" : c.bloque === "subgrupo" ? "subgrupo" : "calendario";
+      console.log(`   - ${c.fecha} [${c.prioridad}] ${c.nombre} → ${para} · ${estado}${c.notas.length ? ` (${c.notas.join(" · ")})` : ""}`);
+    }
+    for (const p of planes) {
+      const o = p.demo.objetivoPendiente;
+      if (o) console.log(`   ${p.demo.first_name}: ${APUNTAR_SUBGRUPOS ? "se apuntaría" : "no se apunta (falta --apuntar-subgrupos)"} a ${o.nombre} (${o.fecha}), prioridad A`);
+    }
+  } else if (CARRERAS_PATH) {
     const cal = leerCalendario(CARRERAS_PATH, hoy, carrerasGrupo ?? []);
     carreras = cal.grupo;
     const pintar = (c: CarreraDeGrupoPlan, estado: string) => {
@@ -1004,7 +1032,9 @@ async function main(): Promise<void> {
   }
 
   const erroresAtletas = planes.reduce((s, p) => s + p.errores.length, 0);
-  const erroresCarreras = carreras.reduce((s, c) => s + c.errores.length, 0);
+  const erroresCarreras =
+    carreras.reduce((s, c) => s + c.errores.length, 0) +
+    (listaModelo ? listaModelo.errores.length + listaModelo.carreras.filter((c) => c.error).length : 0);
 
   // ── Limpieza ─────────────────────────────────────────────────────────────
   const objetivoLimpieza = borrables(existentes);
@@ -1015,6 +1045,20 @@ async function main(): Promise<void> {
   const marcadas = (carrerasGrupo ?? []).filter((c) => c.notes?.includes(MARCA_CARRERA)).map((c) => ({ id: c.id, name: c.name }));
   if (CLEAN || (!APPLY && (objetivoLimpieza.length > 0 || marcadas.length > 0))) {
     await limpiar(sb, objetivoLimpieza, GRUPO_ID, marcadas, CLEAN);
+  }
+  if (conModelo && BORRAR_CARRERAS) {
+    // Con la carrera compartida, las de este script se reconocen por su alta.
+    const { data: suyas } = await sinTipos
+      .from("carreras")
+      .select("id, nombre")
+      .eq("coach_id", coachId)
+      .eq("alta_detalle", ALTA_DETALLE);
+    const lista = (suyas ?? []) as Array<{ id: string; nombre: string }>;
+    console.log(`   carreras del calendario dadas de alta por este script: ${lista.length}${CLEAN ? " — se borran" : ""}`);
+    if (CLEAN && lista.length > 0) {
+      const { error } = await sinTipos.from("carreras").delete().in("id", lista.map((c) => c.id));
+      if (error) throw new Error(`borrar carreras del script: ${error.message}`);
+    }
   }
 
   if (!APPLY) {
@@ -1048,6 +1092,38 @@ async function main(): Promise<void> {
     const r = await crearCarreraDeGrupo(sb, coachId, GRUPO_ID, formDataDeCarrera(c.input));
     if (!r.ok) throw new Error(`carrera del grupo «${c.input.name}»: ${r.error}`);
     console.log(`   carrera del grupo: ${c.input.event_date} [${c.input.priority}] ${c.input.name}`);
+  }
+  if (listaModelo) {
+    const lista = listaModelo;
+    const r = await importarCarreras(sb, coachId, lista.carreras, { grupoId: GRUPO_ID, altaDetalle: ALTA_DETALLE });
+    if (!r.ok) throw new Error(`importar el calendario: ${r.error}`);
+    for (const x of r.data) {
+      console.log(`   ${x.estado === "creada" ? "carrera nueva" : x.estado}: ${x.nombre}${x.grupo ? ` · grupo ${x.grupo}` : ""}${x.error ? ` ✗ ${x.error}` : ""}`);
+    }
+    if (APUNTAR_SUBGRUPOS) {
+      const porClave = new Map<string, string>();
+      for (const x of r.data) {
+        const c = lista.carreras.find((k) => k.fila === x.fila);
+        if (x.carreraId && c?.datos) porClave.set(claveDeCarrera(c.datos.nombre, c.datos.fecha), x.carreraId);
+      }
+      const { data: ahora } = await sb
+        .from("athletes")
+        .select("id, first_name, last_name")
+        .eq("coach_id", coachId)
+        .like("last_name", `%${SUFIJO}`);
+      for (const p of planes) {
+        const o = p.demo.objetivoPendiente;
+        if (!o) continue;
+        const atleta = (ahora ?? []).find((a) => a.first_name === p.demo.first_name && a.last_name === p.fila.last_name);
+        const carreraId = porClave.get(claveDeCarrera(o.nombre, o.fecha));
+        if (!atleta || !carreraId) {
+          console.log(`   ${p.demo.first_name}: no se pudo apuntar a ${o.nombre} (${!atleta ? "no existe el atleta" : "la carrera no está en el calendario"})`);
+          continue;
+        }
+        const a = await apuntar(sb, coachId, carreraId, [{ athleteId: atleta.id }], "A");
+        console.log(`   ${p.demo.first_name} → ${o.nombre}: ${a.ok ? a.data[0]?.estado : `✗ ${a.error}`}`);
+      }
+    }
   }
   console.log("\nHecho. Están en la página del grupo; en /athletes, con ?testAthletes=1.");
 }

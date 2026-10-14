@@ -18,7 +18,7 @@
  * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 

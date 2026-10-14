@@ -11,13 +11,14 @@
  *
  * Cada hueco tiene sus acciones a la vista (iPad, sin hover): pasarlo a otro
  * día, fijarlo (el mismo entreno para todos) o soltarlo (cada uno a su nivel),
- * y quitarlo (con «Deshacer»). Nada de esto llega a los atletas hasta
+ * dejarlo «solo para los que van a X» (el subgrupo de una carrera: el mismo
+ * entreno para los que comparten esa carrera) y quitarlo (con «Deshacer»). Nada de esto llega a los atletas hasta
  * «Aplicar». Lo monta `plan-del-grupo.tsx`.
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Loader2, MoreHorizontal, Pin, PinOff, Plus, Trash2 } from "lucide-react";
+import { Loader2, MoreHorizontal, Pin, PinOff, Plus, Trash2, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
@@ -28,12 +29,20 @@ import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
   DropdownMenu,
   DropdownMenuContent,
+  DropdownMenuGroup,
   DropdownMenuItem,
+  DropdownMenuLabel,
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
-import type { CambioVisible, HuecoVista, PlanDelGrupoLeido, RecibeElAtleta } from "@/lib/grupos/plan-del-grupo-queries";
+import type {
+  CambioVisible,
+  CarreraDelPlanDelGrupo,
+  HuecoVista,
+  PlanDelGrupoLeido,
+  RecibeElAtleta,
+} from "@/lib/grupos/plan-del-grupo-queries";
 import { cambiarHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
@@ -153,6 +162,7 @@ export function SemanasDelGrupo({
                         key={h.id}
                         grupoId={grupoId}
                         hueco={h}
+                        carreras={plan.carrerasDelPlan}
                         recibe={recibe ? (recibe[h.id] ?? null) : null}
                         verComoAtleta={recibe != null}
                         cambio={cambiosDe.get(h.id) ?? null}
@@ -192,12 +202,15 @@ export function SemanasDelGrupo({
 function TarjetaDeHueco({
   grupoId,
   hueco,
+  carreras,
   recibe,
   verComoAtleta,
   cambio,
 }: {
   grupoId: string;
   hueco: HuecoVista;
+  /** Carreras de sus miembros en el plan: «solo para los que van a X». */
+  carreras: readonly CarreraDelPlanDelGrupo[];
   recibe: RecibeElAtleta | null;
   verComoAtleta: boolean;
   /** Con «ver como», lo que cambiaste a mano en ese atleta sobre este hueco. */
@@ -232,6 +245,7 @@ function TarjetaDeHueco({
   }
 
   const titulo = verComoAtleta ? (recibe?.titulo ?? hueco.tituloVisible) : hueco.tituloVisible;
+  const soloPara = hueco.carreraId ? (carreras.find((c) => c.id === hueco.carreraId) ?? null) : null;
   const linea = verComoAtleta ? recibe?.texto : hueco.textoEscalera;
 
   return (
@@ -298,6 +312,45 @@ function TarjetaDeHueco({
                 {hueco.fijado ? "Cada atleta a su nivel" : "Fijar: el mismo para todos"}
               </DropdownMenuItem>
             ) : null}
+            {carreras.length > 0 || hueco.carreraId ? (
+              <>
+                <DropdownMenuGroup>
+                  <DropdownMenuLabel>Para quién</DropdownMenuLabel>
+                </DropdownMenuGroup>
+                {hueco.carreraId ? (
+                  <DropdownMenuItem
+                    onClick={() =>
+                      hacer(
+                        () => cambiarHuecoAction(grupoId, hueco.id, { carreraId: null }),
+                        "Para todo el grupo",
+                        () => cambiarHuecoAction(grupoId, hueco.id, { carreraId: hueco.carreraId ?? null }),
+                      )
+                    }
+                  >
+                    <Users aria-hidden="true" />
+                    Todo el grupo
+                  </DropdownMenuItem>
+                ) : null}
+                {carreras
+                  .filter((c) => c.id !== hueco.carreraId)
+                  .map((c) => (
+                    <DropdownMenuItem
+                      key={c.id}
+                      onClick={() =>
+                        hacer(
+                          () => cambiarHuecoAction(grupoId, hueco.id, { carreraId: c.id }),
+                          `Solo para los ${c.van.length} que van a ${c.nombre}`,
+                          () => cambiarHuecoAction(grupoId, hueco.id, { carreraId: hueco.carreraId ?? null }),
+                        )
+                      }
+                    >
+                      <Trophy aria-hidden="true" />
+                      Solo los que van a {c.nombre} ({c.van.length})
+                    </DropdownMenuItem>
+                  ))}
+                <DropdownMenuSeparator />
+              </>
+            ) : null}
             <DropdownMenuItem
               variant="destructive"
               onClick={() =>
@@ -314,7 +367,14 @@ function TarjetaDeHueco({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      <p className="line-clamp-3 break-words leading-snug text-foreground">{titulo}</p>
+      {soloPara || hueco.carreraId ? (
+        <p className="rounded bg-rose-500/10 px-1 py-0.5 text-[11px] text-rose-900 dark:text-rose-100">
+          Solo {soloPara ? `los ${soloPara.van.length} que van a ${soloPara.nombre}` : "los de una carrera"}
+        </p>
+      ) : null}
+      <p className={cn("line-clamp-3 break-words leading-snug text-foreground", verComoAtleta && recibe?.noLeLlega && "line-through opacity-60")}>
+        {titulo}
+      </p>
       {hueco.escalera && !verComoAtleta ? (
         <p className="truncate text-[11px] text-muted-foreground" title={hueco.escalera}>
           {hueco.escalera}

@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  projectDailyPmc,
   projectWeeklyPmc,
   classifyTsb,
   computeRampSeries,
@@ -157,6 +158,32 @@ describe("projectWeeklyPmc", () => {
     const pmc = projectWeeklyPmc(50, 50, [{ weeklyLoad: null }]);
     expect(pmc).toHaveLength(1);
     expect(Number.isFinite(pmc[0]!.ctl)).toBe(true);
+  });
+});
+
+describe("projectDailyPmc", () => {
+  it("la semana de projectWeeklyPmc es el séptimo día del proyector diario", () => {
+    const weeks = [{ weeklyLoad: 700 }, { weeklyLoad: 210 }, { weeklyLoad: null }];
+    const semanal = projectWeeklyPmc(45, 38, weeks);
+    const diario = projectDailyPmc(45, 38, [
+      ...Array(7).fill(100),
+      ...Array(7).fill(30),
+      ...Array(7).fill(0),
+    ]);
+    expect(diario).toHaveLength(21);
+    expect([diario[6], diario[13], diario[20]]).toEqual(semanal);
+  });
+
+  it("arranca en el ancla (no en 0) y un día de carga igual al CTL no lo mueve", () => {
+    const [p] = projectDailyPmc(50, null, [50]);
+    expect(p!.ctl).toBeCloseTo(50, 10);
+    expect(p!.tsb).toBeCloseTo(0, 10);
+  });
+
+  it("cargas null o no finitas son descanso", () => {
+    const a = projectDailyPmc(40, 40, [null, Number.NaN]);
+    const b = projectDailyPmc(40, 40, [0, 0]);
+    expect(a).toEqual(b);
   });
 });
 

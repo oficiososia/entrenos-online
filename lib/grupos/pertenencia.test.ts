@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fetchPertenencia, leerObjetivosEfectivos, parsearPertenencia } from "./pertenencia";
+import { fetchPertenencia, parsearPertenencia } from "./pertenencia";
 import { resolverCicloDeRecuperacion, fetchCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 
 /** Mock por tabla: cada `from(tabla)` devuelve una cadena que resuelve `res`. */
@@ -86,48 +86,6 @@ describe("fetchPertenencia — fail-soft", () => {
       "a1",
     );
     expect(p?.grupo.nombre).toBe("Élite");
-  });
-});
-
-describe("leerObjetivosEfectivos — el sustituto de la consulta directa", () => {
-  const propias = [
-    { id: "p1", event_date: "2027-05-01", periodization_id: null, distance: "olympic" },
-    { id: "p2", event_date: "2027-09-01", periodization_id: "plan-1", distance: "70.3" },
-  ];
-  const delGrupo = [{ id: "g-a", event_date: "2027-07-12", periodization_id: null, distance: "ironman" }];
-
-  it("sin la migración: las propias, igual que antes", async () => {
-    const supabase = mock({
-      athlete_goal_events: (f) =>
-        f.some(([c]) => c === "group_id")
-          ? { data: null, error: { code: "42703", message: "column group_id does not exist" } }
-          : { data: propias, error: null },
-    });
-    const r = await leerObjetivosEfectivos(supabase, "a1", "id, distance");
-    expect(r.error).toBeNull();
-    expect(r.origen).toBe("ficha");
-    expect((r.data ?? []).map((e) => (e as { id: string }).id)).toEqual(["p1", "p2"]);
-  });
-
-  it("en grupo: manda el grupo (y la carrera de un plan suyo sigue)", async () => {
-    const supabase = mock({
-      athlete_group_members: () => ({ data: FILA_PERTENENCIA, error: null }),
-      athlete_goal_events: (f) =>
-        f.some(([c]) => c === "group_id") ? { data: delGrupo, error: null } : { data: propias, error: null },
-    });
-    const r = await leerObjetivosEfectivos(supabase, "a1", "id, distance");
-    expect(r.origen).toBe("grupo");
-    expect((r.data ?? []).map((e) => (e as { id: string }).id)).toEqual(["g-a", "p2"]);
-    expect(r.propiasSinUso.map((e) => (e as { id: string }).id)).toEqual(["p1"]);
-  });
-
-  it("el error de las propias se devuelve tal cual (cada llamante decide)", async () => {
-    const supabase = mock({
-      athlete_goal_events: () => ({ data: null, error: { code: "57014", message: "timeout" } }),
-    });
-    const r = await leerObjetivosEfectivos(supabase, "a1", "id");
-    expect(r.data).toBeNull();
-    expect(r.error?.message).toBe("timeout");
   });
 });
 

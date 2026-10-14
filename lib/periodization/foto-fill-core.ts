@@ -9,7 +9,8 @@
  * (fillFotoGrid) and only adds auth + revalidation.
  */
 
-import { fetchPertenencia, leerObjetivosEfectivos, type PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia, type PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import {
   computeZoneDistribution,
   type FotoFillWeekInput,

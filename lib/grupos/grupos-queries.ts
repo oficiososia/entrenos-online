@@ -13,6 +13,7 @@
  * grupos», que sería afirmar algo que no se sabe).
  */
 
+import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import type { PertenenciaCruda } from "./grupos";
 
@@ -105,6 +106,8 @@ export async function fetchGruposDelEntrenador(supabase: SupabaseLike): Promise<
 /** Una carrera del grupo, con la forma que pinta la tarjeta de carreras. */
 export interface CarreraDeGrupo {
   id: string;
+  /** La carrera (null sin la migración 20261014100000). */
+  carrera_id?: string | null;
   periodization_id: null;
   event_date: string;
   name: string;
@@ -148,13 +151,11 @@ export async function fetchGrupoConDetalle(supabase: SupabaseLike, grupoId: stri
         .from("athlete_group_members")
         .select(`${COLUMNAS_MIEMBRO}, athletes ( first_name, last_name, recovery_cycle_weeks )`)
         .eq("group_id", grupoId),
-      supabase
-        .from("athlete_goal_events")
-        .select(
-          "id, periodization_id, event_date, name, priority, sport, distance, notes, created_at, updated_at, target_ctl, tsb_target_race_day",
-        )
-        .eq("group_id", grupoId)
-        .order("event_date", { ascending: true }),
+      leerParticipaciones(
+        supabase,
+        "id, periodization_id, event_date, name, priority, sport, distance, notes, created_at, updated_at, target_ctl, tsb_target_race_day",
+        (q) => q.eq("group_id", grupoId).order("event_date", { ascending: true }),
+      ),
     ]);
     if (esGruposSinActivar(gRes.error) || esGruposSinActivar(mRes.error)) return { estado: "pendiente" };
     if (gRes.error || mRes.error) {
