@@ -42,7 +42,14 @@
 --      los que van a X» (el mismo entreno para el subgrupo de una carrera).
 --      ON DELETE RESTRICT a propósito: borrar la carrera no puede convertir
 --      en silencio esos huecos en huecos de todo el grupo.
---   5. El CHECK del nombre pasa de 120 a 200 caracteres (lo que deja el
+--   5. AFINAMIENTO y TRANSICIÓN carrera a carrera (decisión del dueño,
+--      14-oct: «con tantas A seguidas, lo decido carrera a carrera»):
+--      `carreras.dias_afinamiento` / `dias_transicion` y, con el mismo nombre,
+--      en la participación como excepción de UN participante (va con otra
+--      intención). null = el defecto que el motor deriva de la prioridad y la
+--      distancia (`computeEventWindow`, lib/planning/event-windows.ts). El
+--      valor que cuenta lo resuelve `lib/carreras/ventana-de-carrera.ts`.
+--   6. El CHECK del nombre pasa de 120 a 200 caracteres (lo que deja el
 --      formulario; hallazgo de scripts/demo-grupo.ts).
 --
 -- LOS DATOS QUE YA HAY (se migran, no se pierde nada)
@@ -95,7 +102,11 @@
 --       case when cardinality(c.categorias) > 0 then 'categorías: ' || array_to_string(c.categorias, ', ') end,
 --       case when c.enlace is not null then 'enlace: ' || c.enlace end,
 --       case when c.fuente is not null then 'fuente: ' || c.fuente end,
---       case when c.alta_detalle is not null then 'alta: ' || c.alta_detalle end), '')
+--       case when c.alta_detalle is not null then 'alta: ' || c.alta_detalle end,
+--       case when coalesce(e.dias_afinamiento, c.dias_afinamiento) is not null
+--         then 'afinamiento: ' || coalesce(e.dias_afinamiento, c.dias_afinamiento) || ' días' end,
+--       case when coalesce(e.dias_transicion, c.dias_transicion) is not null
+--         then 'transición: ' || coalesce(e.dias_transicion, c.dias_transicion) || ' días' end), '')
 --     from public.carreras c where c.id = e.carrera_id;
 --   -- 2. las bajas no existían: se borran
 --   delete from public.athlete_goal_events where participa = false;
@@ -105,7 +116,8 @@
 --   drop trigger if exists trg_participacion_baja_protegida on public.athlete_goal_events;
 --   drop trigger if exists trg_carrera_despues on public.carreras;
 --   alter table public.group_plan_slots drop column if exists carrera_id;
---   alter table public.athlete_goal_events drop column carrera_id, drop column participa;
+--   alter table public.athlete_goal_events drop column carrera_id, drop column participa,
+--     drop column dias_afinamiento, drop column dias_transicion;
 --   drop table public.carreras;
 --   drop function public.fn_participacion_antes(), public.fn_participacion_borrada(),
 --     public.fn_participacion_baja_protegida(), public.fn_carrera_despues(), public.fn_mis_carreras();
@@ -150,6 +162,10 @@ create table if not exists public.carreras (
   enlace text check (enlace is null or (char_length(enlace) <= 500 and enlace ~ '^https?://[^[:space:]]+$')),
   -- De dónde salen los datos (una URL o un texto: «Calendario FETRI 2027»).
   fuente text check (fuente is null or char_length(fuente) <= 500),
+  -- Días de afinamiento antes y de transición después. null = el defecto por
+  -- prioridad y distancia (lib/carreras/ventana-de-carrera.ts).
+  dias_afinamiento smallint check (dias_afinamiento is null or dias_afinamiento between 0 and 42),
+  dias_transicion smallint check (dias_transicion is null or dias_transicion between 0 and 60),
   -- Notas de LA CARRERA (las de cada participante van en su participación).
   notas text check (notas is null or char_length(notas) <= 2000),
   -- Cómo entró: en el calendario, importada, creada desde una participación
@@ -188,6 +204,11 @@ alter table public.athlete_goal_events
   add column if not exists carrera_id uuid references public.carreras(id) on delete cascade;
 alter table public.athlete_goal_events
   add column if not exists participa boolean not null default true;
+-- Excepción de UN participante a los días de la carrera (null = los de la carrera).
+alter table public.athlete_goal_events
+  add column if not exists dias_afinamiento smallint check (dias_afinamiento is null or dias_afinamiento between 0 and 42);
+alter table public.athlete_goal_events
+  add column if not exists dias_transicion smallint check (dias_transicion is null or dias_transicion between 0 and 60);
 
 comment on column public.athlete_goal_events.carrera_id is
   'La carrera. name/event_date/sport/distance de esta fila son su ESPEJO de lectura (triggers); la fuente es carreras.';

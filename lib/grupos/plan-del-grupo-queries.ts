@@ -29,7 +29,8 @@ import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrup
 import { estadoFrenteAlGrupo, fraseDeCambio, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
-import { esGruposSinActivar, fetchPertenencia, leerObjetivosEfectivos, type SupabaseLike } from "./pertenencia";
+import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 
 export type { SupabaseLike };
 

@@ -21,6 +21,8 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
+import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
+import { ventanaDeCarrera, type FilaParaVentana } from "@/lib/carreras/ventana-de-carrera";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
@@ -97,15 +99,15 @@ export async function crearPlanDelGrupo(
   const lunesDeHoy = lunesDe(hoy);
   const inicio = opts.inicio ? lunesDe(opts.inicio) : lunesDeHoy === hoy ? hoy : shiftIso(lunesDeHoy, 7);
 
-  const { data: carrerasRaw } = await supabase
-    .from("athlete_goal_events")
-    .select("name, event_date, priority, distance")
-    .eq("group_id", grupoId)
-    .eq("priority", "A")
-    .gte("event_date", inicio)
-    .order("event_date", { ascending: true })
-    .limit(1);
-  const carrera = ((carrerasRaw ?? []) as Array<{ name: string; event_date: string; distance: string | null }>)[0] ?? null;
+  // La primera A del grupo desde el inicio, con sus días de afinamiento
+  // (decididos carrera a carrera; sin fijar, por prioridad y distancia).
+  const { data: carrerasRaw } = await leerParticipaciones<FilaParaVentana & { name: string; event_date: string; distance: string | null }>(
+    supabase,
+    "name, event_date, priority, distance",
+    (q) => q.eq("group_id", grupoId).eq("priority", "A").gte("event_date", inicio).order("event_date", { ascending: true }).limit(1),
+  );
+  const carrera = (carrerasRaw ?? [])[0] ?? null;
+  const ventana = carrera ? ventanaDeCarrera(carrera) : null;
   const semanas =
     opts.semanas ?? (carrera ? (semanasHastaLaCarrera(inicio, carrera.event_date) ?? SEMANAS_SIN_CARRERA) : SEMANAS_SIN_CARRERA);
   const est = estructuraDelPlanDelGrupo({
@@ -114,6 +116,7 @@ export async function crearPlanDelGrupo(
     distancia: carrera?.distance ?? null,
     prioridad: "A",
     ciclo: grupo.recovery_cycle_weeks,
+    diasAfinamiento: ventana && ventana.afinamiento.origen !== "prioridad" ? ventana.afinamiento.dias : null,
   });
 
   const nombre = carrera ? `${grupo.name} · ${carrera.name}` : `${grupo.name} · temporada`;

@@ -13,6 +13,7 @@ import {
   Plus,
   Settings,
   Sun,
+  Trophy,
   User,
   UserPlus,
   Users,
@@ -63,6 +64,7 @@ const NAV_ITEMS: Array<{
   { label: "Ir a Inicio", href: "/dashboard", icon: LayoutDashboard },
   { label: "Ir a Atletas", href: "/athletes", icon: Users },
   { label: "Ir a Biblioteca", href: "/library", icon: Library },
+  { label: "Ir a Carreras", href: "/carreras", icon: Trophy },
   { label: "Ir a Periodización", href: "/periodization", icon: CalendarRange },
   { label: "Ir a Ajustes", href: "/settings", icon: Settings },
 ];

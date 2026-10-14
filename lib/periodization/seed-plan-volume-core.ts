@@ -19,7 +19,9 @@
  * accept (SSR client) and the integration harness (service-role) both drive it.
  */
 
-import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
+import { efectoDeCarrerasEnLaSemana, type CarreraEnElPlan, type VentanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   resolveWeeklySessionsByDiscipline,
@@ -332,13 +334,26 @@ export async function seedPlanVolumeCore(
     athleteId,
     "distance, periodization_id, sport, event_date",
   );
-  const evRows = (events ?? []) as Array<{ distance: string | null; periodization_id: string | null; sport: string | null; event_date: string | null }>;
+  const evRows = (events ?? []) as Array<{
+    id?: string | null;
+    distance: string | null;
+    periodization_id: string | null;
+    sport: string | null;
+    event_date: string | null;
+    ventana?: VentanaDeCarrera;
+  }>;
   // Evento objetivo del plan por proximidad de fecha (selectPlanTargetEvent,
   // lib/periodization/resolve-target-event.ts) -- mismo criterio que
   // createPeriodization/reseedPlanZoneTargets; antes caia a evRows[0]
   // arbitrario, lo que podia sembrar horas/volumen con la distancia/modalidad
   // de un evento equivocado del atleta.
   const linked = selectPlanTargetEvent(evRows, periodizationId, planStartDate, planEndDate);
+  // Las demás carreras que cuentan (no la objetivo: ni por id ni por fecha).
+  const carrerasEnElPlan: CarreraEnElPlan[] = evRows.flatMap((e) =>
+    e.ventana && e.event_date && e !== linked && e.event_date !== linked?.event_date
+      ? [{ id: e.id ?? null, event_date: e.event_date, ventana: e.ventana }]
+      : [],
+  );
   const distance = (linked?.distance ?? "custom") as EventDistance;
 
   // FICHA del atleta. Se lee AQUÍ —antes que nada— porque de ella cuelgan las
@@ -593,7 +608,15 @@ export async function seedPlanVolumeCore(
         ? (MICROCYCLE_TYPE_FACTORS[mc.microcycle_type] ?? 1.0)
         : 1.0;
     // Factor de HORAS: rampa progresiva re-anclada (posición en el mesociclo).
-    const hoursFactor = wp?.hoursFactor ?? sessionFactor;
+    // CARRERAS INTERMEDIAS (la liga A cada 3-4 semanas): sus días de
+    // afinamiento y de transición —los que el entrenador decidió carrera a
+    // carrera, o el defecto por prioridad— recortan las horas de la semana
+    // en la que caen (lib/carreras/ventana-de-carrera.ts). La carrera
+    // objetivo no: su afinamiento y su transición son bloques del macro.
+    const efectoCarreras = mc.week_start
+      ? efectoDeCarrerasEnLaSemana(mc.week_start, carrerasEnElPlan, null)
+      : null;
+    const hoursFactor = (wp?.hoursFactor ?? sessionFactor) * (efectoCarreras?.factor ?? 1);
     const sessions = resolveWeeklySessionsByDiscipline({
       modality,
       distance,

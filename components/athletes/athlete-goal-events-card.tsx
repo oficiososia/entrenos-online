@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   CalendarDays,
+  ExternalLink,
   Loader2,
   Pencil,
   Plus,
@@ -72,7 +73,17 @@ export type GoalEventLike = Pick<
   | "notes"
   | "target_ctl"
   | "tsb_target_race_day"
->;
+> & {
+  /** Lo de la carrera compartida (lugar, enlace, con cuántos va). Sin la migración, ausente. */
+  carrera?: {
+    lugar: string | null;
+    fecha_fin: string | null;
+    enlace: string | null;
+    distancia_oficial: string | null;
+    por_equipos: boolean;
+    participantes: number;
+  } | null;
+};
 
 type ResultadoAccion = { ok: true } | { ok: false; error: string };
 
@@ -300,6 +311,7 @@ function EventRowView({
           <span className="text-sm font-medium text-foreground">
             {event.name}
           </span>
+          {event.carrera ? <LineaDeCarrera carrera={event.carrera} nombre={event.name} /> : null}
           {event.notes ? (
             <span className="text-xs text-muted-foreground line-clamp-1">
               {event.notes}
@@ -349,6 +361,34 @@ function EventRowView({
         )}
       </TableCell>
     </TableRow>
+  );
+}
+
+/** Lugar · formato · enlace · «la comparten N», bajo el nombre de la carrera. */
+function LineaDeCarrera({ carrera, nombre }: { carrera: NonNullable<GoalEventLike["carrera"]>; nombre: string }) {
+  const partes = [
+    carrera.lugar,
+    carrera.fecha_fin ? `hasta el ${formatDate(carrera.fecha_fin)}` : null,
+    carrera.distancia_oficial,
+    carrera.por_equipos ? "por equipos" : null,
+    carrera.participantes > 1 ? `la comparten ${carrera.participantes}` : null,
+  ].filter(Boolean);
+  return (
+    <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground">
+      {partes.length > 0 ? <span>{partes.join(" · ")}</span> : null}
+      {carrera.enlace ? (
+        <a
+          href={carrera.enlace}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-1 underline underline-offset-2 pointer-coarse:min-h-11 hover:text-foreground"
+          aria-label={`Página de ${nombre}`}
+        >
+          <ExternalLink className="size-3" aria-hidden="true" />
+          Web
+        </a>
+      ) : null}
+    </span>
   );
 }
 
