@@ -239,7 +239,9 @@ export default async function AthleteProfilePage({
     tsb_target_race_day: e.tsb_target_race_day ?? 20,
     carrera_id: e.carrera_id ?? null,
   });
-  const carrerasDelGrupo = (objetivos?.heredadas ?? []).map(comoTarjeta);
+  const carrerasDelGrupo = [...(objetivos?.heredadas ?? [])]
+    .sort((a, b) => a.event_date.localeCompare(b.event_date))
+    .map(comoTarjeta);
   const noVaA = (objetivos?.noVa ?? []).map(comoTarjeta);
   const sinHeredar = (objetivos?.sinHeredar ?? []).map(comoTarjeta);
   const objetivosFrase =

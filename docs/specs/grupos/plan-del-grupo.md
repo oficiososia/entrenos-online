@@ -275,3 +275,10 @@ cercanía. La fila queda marcada «para revisar» con el porqué.
 **Pendiente:** la «rama de objetivo propio» de §6 (dentro de la ventana de su
 carrera A las semanas son suyas) — hoy `objetivos_propios` solo bloquea el día
 de su carrera y su víspera; los días de piscina de la ficha no entran en D8.
+
+## Huecos del subgrupo de una carrera (14-oct-2026)
+
+Un hueco puede ser «solo para los que van a X» (`group_plan_slots.carrera_id`):
+«Aplicar» lo da a los miembros que van a esa carrera —a su nivel— y no a los
+demás (`no_va`). Diseño en
+[`../carreras-compartidas/diseno.md`](../carreras-compartidas/diseno.md).

@@ -326,7 +326,12 @@ export function TarjetaDeCarrera({
             <>
               Fuente:{" "}
               {/^https?:\/\//.test(carrera.fuente) ? (
-                <a href={carrera.fuente} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">
+                <a
+                  href={carrera.fuente}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+                >
                   {dominioDe(carrera.fuente)}
                 </a>
               ) : (

@@ -39,7 +39,8 @@ export default async function CarrerasPage() {
               <p className="font-medium">Carreras compartidas · pendiente de activar</p>
               <p className="mt-1 text-muted-foreground">
                 Falta aplicar la migración <code className="font-mono">20261014100000_carreras_compartidas</code>. Abajo
-                ves tus carreras de hoy tal y como quedarán al aplicarla, en solo lectura. Mientras tanto se siguen
+                ves tus carreras de hoy agrupadas como quedarán al aplicarla, en solo lectura (el lugar, las fechas
+                de fin y la fuente que hoy van en sus notas pasarán a sus campos). Mientras tanto se siguen
                 editando en la ficha de cada atleta y de cada grupo.
               </p>
             </div>

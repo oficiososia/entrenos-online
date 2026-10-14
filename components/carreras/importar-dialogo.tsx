@@ -93,7 +93,7 @@ export function ImportarDialogo({
               value={texto}
               onChange={(e) => setTexto(e.target.value)}
               placeholder='{ "grupo": [ { "nombre": "…", "fecha": "2027-01-30", "lugar": "…", "prioridad": "A" } ] }'
-              className="font-mono text-xs"
+              className="max-h-40 overflow-y-auto font-mono text-xs [field-sizing:fixed]"
               disabled={isPending}
             />
           </div>
