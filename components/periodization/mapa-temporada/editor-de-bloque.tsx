@@ -1,32 +1,34 @@
 "use client";
 
 /**
- * editor-de-bloque.tsx — El panel del BLOQUE elegido en el mapa de
- * temporada, siempre a la vista debajo de la rejilla (nada plegado ni en un
- * menú):
- *   · sus límites: semanas (− / +), dividir en dos (eligiendo el primer
- *     trozo), unir con el anterior o el siguiente;
- *   · su nombre u objetivo y sus horas/semana (vacío = hereda);
- *   · la fase sugerida (la guardada o la del motor) como PISTA, con «usarla»;
- *   · la CASILLA de cada deporte con sus palabras: entra / no entra, tipo de
- *     bloque, zona de foco, «sin carga, solo rodajes» y nota; vaciar = en blanco.
+ * editor-de-bloque.tsx — Los DOS pop-ups pequeños de la tabla del mapa de
+ * temporada (`tabla-del-mapa.tsx`), anclados a la celda que se toca:
+ *   · `EditorDeCasilla`: la celda de UN deporte en UN bloque — tipo de
+ *     bloque, zona de foco, «sin carga», «no entra» y nota. Elegir algo ya lo
+ *     deja puesto; tocar otra vez lo elegido lo quita; «Vaciar» la deja en
+ *     blanco. Los tres estados del modelo (`TiposDeBloque`) se deducen.
+ *   · `EditorDeBloque`: la celda de la fila «Bloque» — semanas (mueve el
+ *     límite), DESCARGA (sin descarga, 2+1, 3+1, 4+1 o la del grupo:
+ *     `descargas.ts`), nombre, horas por semana, dividir, unir y la fase
+ *     sugerida.
  *
  * Cada cambio es un gesto del borrador (`borrador.ts`): nada se guarda aquí.
+ * Los textos se confirman al salir del campo, con Intro o al cerrar el pop-up.
  */
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, Merge, Minus, Plus, Scissors, X } from "lucide-react";
+import { Merge, Minus, Plus, Scissors } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
+import { formatShortDate } from "@/lib/periodization/utils";
 import { TRAINING_PHASE_CODES, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASES, STRENGTH_PHASE_LABELS, type StrengthPhase } from "@/lib/strength/catalog";
 import { VALID_ZONE_CODES, type ZoneCode } from "@/lib/library/types";
 import {
-  DEPORTES_DEL_MAPA,
   NOMBRE_DEL_DEPORTE,
   NOTA_MAX,
   OBJETIVO_MAX,
@@ -37,9 +39,10 @@ import {
   inicioDeBloque,
   nombreDeBloque,
   nombreDeFase,
-  ponerCasilla,
   ponerHoras,
   ponerObjetivo,
+  ponerPatron,
+  alternarSemana,
   textoDeTramo,
   unirConSiguiente,
   usarFaseSugerida,
@@ -47,7 +50,11 @@ import {
   type DeporteDelMapa,
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
-import type { CasillaDeFuerza, CasillaDeResistencia, MapaTemporada } from "@/lib/periodization/mapa-temporada/tipos";
+import { PATRONES_EN_PANTALLA, esSemanaDeDescarga, textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
+import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
+import type { MicrocycleType } from "@/lib/planning/peak-weeks";
+import { CLASE_TIPO_DE_SEMANA, LETRA_TIPO_DE_SEMANA } from "../estilo-tabla-de-semanas";
+import type { CasillaDeFuerza, CasillaDeResistencia } from "@/lib/periodization/mapa-temporada/tipos";
 
 function Chip({
   activo,
@@ -67,7 +74,7 @@ function Chip({
       aria-pressed={activo}
       aria-label={etiqueta}
       className={cn(
-        "touch-target inline-flex min-h-8 items-center rounded-full border px-2.5 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-3",
+        "inline-flex min-h-8 items-center rounded border px-2 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-2.5",
         activo ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:bg-muted",
       )}
     >
@@ -76,206 +83,39 @@ function Chip({
   );
 }
 
-export function EditorDeBloque({
-  borrador,
-  indice,
-  deporte,
-  mapa,
-  horasDeReferencia,
-  onCambio,
-  onCerrar,
-  onElegir,
-  casillasCompletas,
-}: {
-  borrador: BorradorDelMapa;
-  indice: number;
-  deporte: DeporteDelMapa | null;
-  mapa: MapaTemporada;
-  horasDeReferencia: number | null;
-  onCambio: (r: Resultado<BorradorDelMapa>) => boolean;
-  onCerrar: () => void;
-  onElegir: (bloque: number, deporte: DeporteDelMapa | null) => void;
-  casillasCompletas: boolean;
-}) {
-  const b = borrador.bloques[indice];
-  // Los campos se reinician al cambiar de bloque (o al deshacer): quien lo
-  // pinta le pone `key` con el bloque y sus valores.
-  const [primerTrozo, setPrimerTrozo] = React.useState(() => Math.max(1, Math.floor((b?.semanas ?? 2) / 2)));
-  const [objetivo, setObjetivo] = React.useState(b?.objetivo ?? "");
-  const [horas, setHoras] = React.useState(b?.horas_semana != null ? String(b.horas_semana) : "");
-  if (!b) return null;
-
-  const total = borrador.bloques.length;
-  const avisosDelBloque = mapa.avisos.filter((a) => a.bloque === indice);
-
-  return (
-    <section aria-label={`Bloque ${indice + 1}`} className="flex flex-col gap-3 rounded-lg border border-primary/40 bg-card p-3">
-      <header className="flex flex-wrap items-center gap-2">
-        <Button variant="outline" size="icon" aria-label="Bloque anterior" disabled={indice === 0} onClick={() => onElegir(indice - 1, deporte)}>
-          <ChevronLeft aria-hidden="true" />
-        </Button>
-        <div className="mr-auto flex min-w-0 flex-col">
-          <span className="font-medium">
-            Bloque {indice + 1} de {total} · {nombreDeBloque(borrador, indice)}
-          </span>
-          <span className="text-xs text-muted-foreground">{textoDeTramo(inicioDeBloque(borrador, indice), finDeBloque(borrador, indice), b.semanas)}</span>
-        </div>
-        <Button variant="outline" size="icon" aria-label="Bloque siguiente" disabled={indice >= total - 1} onClick={() => onElegir(indice + 1, deporte)}>
-          <ChevronRight aria-hidden="true" />
-        </Button>
-        <Button variant="ghost" onClick={onCerrar}>
-          <X aria-hidden="true" />
-          Cerrar
-        </Button>
-      </header>
-
-      {/* Límites */}
-      <div className="flex flex-wrap items-end gap-x-6 gap-y-3">
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium">Semanas</span>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Una semana menos" disabled={b.semanas <= 1} onClick={() => onCambio(cambiarSemanas(borrador, indice, b.semanas - 1))}>
-              <Minus aria-hidden="true" />
-            </Button>
-            <span className="w-10 text-center text-base font-semibold tabular-nums">{b.semanas}</span>
-            <Button variant="outline" size="icon" aria-label="Una semana más" onClick={() => onCambio(cambiarSemanas(borrador, indice, b.semanas + 1))}>
-              <Plus aria-hidden="true" />
-            </Button>
-          </div>
-          <span className="text-[11px] text-muted-foreground">
-            {indice < total - 1 ? "mueve el límite con el siguiente" : "alarga o acorta el plan"}
-          </span>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium">Dividir en dos</span>
-          <div className="flex items-center gap-1">
-            <Button variant="outline" size="icon" aria-label="Primer trozo más corto" disabled={primerTrozo <= 1} onClick={() => setPrimerTrozo((k) => Math.max(1, k - 1))}>
-              <Minus aria-hidden="true" />
-            </Button>
-            <span className="min-w-24 text-center text-sm tabular-nums">
-              {primerTrozo} + {Math.max(0, b.semanas - primerTrozo)} sem
-            </span>
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label="Primer trozo más largo"
-              disabled={primerTrozo >= b.semanas - 1}
-              onClick={() => setPrimerTrozo((k) => Math.min(b.semanas - 1, k + 1))}
-            >
-              <Plus aria-hidden="true" />
-            </Button>
-            <Button variant="outline" disabled={b.semanas < 2} onClick={() => onCambio(dividirBloque(borrador, indice, primerTrozo))}>
-              <Scissors aria-hidden="true" />
-              Dividir
-            </Button>
-          </div>
-          <span className="text-[11px] text-muted-foreground">el segundo trozo copia las casillas</span>
-        </div>
-
-        <div className="flex flex-col gap-1">
-          <span className="text-xs font-medium">Unir</span>
-          <div className="flex flex-wrap items-center gap-1">
-            <Button
-              variant="outline"
-              disabled={indice === 0}
-              onClick={() => {
-                if (onCambio(unirConSiguiente(borrador, indice - 1))) onElegir(indice - 1, deporte);
-              }}
-            >
-              <Merge aria-hidden="true" />
-              Con el anterior
-            </Button>
-            <Button variant="outline" disabled={indice >= total - 1} onClick={() => onCambio(unirConSiguiente(borrador, indice))}>
-              <Merge aria-hidden="true" />
-              Con el siguiente
-            </Button>
-          </div>
-          <span className="text-[11px] text-muted-foreground">se queda el nombre y las casillas del primero</span>
-        </div>
-      </div>
-
-      {/* Nombre y horas */}
-      <div className="grid gap-3 md:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs font-medium">Nombre u objetivo del bloque</span>
-          <Input
-            value={objetivo}
-            maxLength={OBJETIVO_MAX}
-            placeholder={`p. ej. «Duatlón», «Base 1» — vacío: Bloque ${indice + 1}`}
-            onChange={(e) => setObjetivo(e.target.value)}
-            onBlur={() => {
-              if ((b.objetivo ?? "") !== objetivo.trim()) onCambio(ponerObjetivo(borrador, indice, objetivo));
-            }}
-          />
-        </label>
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-xs font-medium">Horas por semana del bloque</span>
-          <Input
-            inputMode="decimal"
-            value={horas}
-            placeholder={horasDeReferencia != null ? `vacío: ${formatNumber(horasDeReferencia, 1)} h (las de siempre)` : "vacío: las de siempre"}
-            onChange={(e) => setHoras(e.target.value)}
-            onBlur={() => {
-              const t = horas.trim().replace(",", ".");
-              const v = t === "" ? null : Number(t);
-              if (v !== null && !Number.isFinite(v)) {
-                setHoras(b.horas_semana != null ? String(b.horas_semana) : "");
-                return;
-              }
-              if (v !== b.horas_semana) onCambio(ponerHoras(borrador, indice, v));
-            }}
-          />
-        </label>
-      </div>
-
-      {b.fase_sugerida ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-sm">
-          <span className="mr-auto">
-            Fase sugerida para este bloque: <b>{nombreDeFase("natacion", b.fase_sugerida)}</b>
-            {b.id ? " (la que tiene guardada; la eligió el motor)" : " (propuesta del motor)"}. Es solo una pista: no está en
-            ninguna casilla.
-          </span>
-          <Button variant="outline" onClick={() => onCambio(usarFaseSugerida(borrador, indice))}>
-            Usarla en natación, bici y carrera
-          </Button>
-        </div>
-      ) : null}
-
-      {!casillasCompletas ? (
-        <p role="status" className="rounded-md border border-dashed border-amber-500/50 bg-amber-500/5 px-3 py-2 text-xs">
-          Falta aplicar un cambio en la base de datos (20261014163000_mapa_temporada_casillas): puedes rellenar las casillas y
-          ver la forma, pero al guardar solo se guardarán los bloques, no el tipo, la zona ni «sin carga» de cada deporte.
-        </p>
-      ) : null}
-
-      {/* Casillas */}
-      <div className="grid gap-3 md:grid-cols-2">
-        {DEPORTES_DEL_MAPA.map((d) => (
-          <EditorDeCasilla
-            key={`${d}|${b.clave}|${b.tipos[d]?.nota ?? ""}`}
-            deporte={d}
-            resaltada={deporte === d}
-            casilla={b.tipos[d]}
-            onCambio={(c) => onCambio(ponerCasilla(borrador, indice, d, c))}
-          />
-        ))}
-      </div>
-
-      {avisosDelBloque.length > 0 ? (
-        <ul className="flex flex-col gap-1 text-xs">
-          {avisosDelBloque.map((a, k) => (
-            <li key={`${a.codigo}-${k}`} className="rounded bg-amber-500/10 px-2 py-1 text-amber-900 dark:text-amber-100">
-              {a.texto}
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </section>
-  );
+/**
+ * Un texto que se confirma al salir del campo, con Intro o al desmontarse (el
+ * pop-up se cierra tocando fuera): nunca se pierde lo escrito.
+ */
+function useTextoConfirmable(inicial: string, confirmar: (v: string) => void) {
+  const [valor, setValor] = React.useState(inicial);
+  /** Lo escrito y aún no confirmado (null = nada pendiente). Solo se toca en eventos y efectos. */
+  const pendiente = React.useRef<string | null>(null);
+  const confirmarRef = React.useRef(confirmar);
+  React.useLayoutEffect(() => {
+    confirmarRef.current = confirmar;
+  });
+  const escribir = (v: string) => {
+    setValor(v);
+    pendiente.current = v !== inicial ? v : null;
+  };
+  const confirmarYa = React.useCallback(() => {
+    const v = pendiente.current;
+    if (v == null) return;
+    pendiente.current = null;
+    confirmarRef.current(v);
+  }, []);
+  /** Deja el campo en `v` sin confirmar nada (cuando otro gesto ya lo cambió). */
+  const reiniciar = React.useCallback((v: string) => {
+    pendiente.current = null;
+    setValor(v);
+  }, []);
+  React.useEffect(() => () => confirmarYa(), [confirmarYa]);
+  return { valor, setValor: escribir, confirmarYa, reiniciar };
 }
 
-const FASES_RESISTENCIA: readonly TrainingPhaseCode[] = TRAINING_PHASE_CODES;
+const FILA = "flex flex-col gap-1";
+const ETIQUETA = "text-[11px] font-medium uppercase tracking-wider text-foreground/70";
 
 /** La casilla de cualquier deporte, para el formulario (la fase es de resistencia o de fuerza según el deporte). */
 type CasillaSuelta = {
@@ -285,120 +125,301 @@ type CasillaSuelta = {
   nota?: string | null;
 };
 
-function EditorDeCasilla({
+export function EditorDeCasilla({
   deporte,
+  titulo,
   casilla,
-  resaltada,
   onCambio,
+  casillasCompletas,
 }: {
   deporte: DeporteDelMapa;
+  /** El bloque: «Base 1 · 3 nov – 30 nov». */
+  titulo: string;
   casilla: CasillaDeResistencia | CasillaDeFuerza | null | undefined;
-  resaltada: boolean;
   onCambio: (c: CasillaDeResistencia | CasillaDeFuerza | null | undefined) => void;
+  casillasCompletas: boolean;
 }) {
   const tipos = { [deporte]: casilla } as Parameters<typeof estadoDeCasilla>[0];
   const estado = estadoDeCasilla(tipos, deporte);
   const fuerza = deporte === "gimnasio";
   const c = (casilla ?? {}) as CasillaSuelta;
-  const [nota, setNota] = React.useState(c.nota ?? "");
-  const ref = React.useRef<HTMLDivElement | null>(null);
-  React.useEffect(() => {
-    if (resaltada) ref.current?.scrollIntoView({ block: "nearest", behavior: "smooth" });
-  }, [resaltada]);
-
   const cambiar = (parcial: Partial<CasillaSuelta>) => onCambio({ ...c, ...parcial } as CasillaDeResistencia | CasillaDeFuerza);
+  const nota = useTextoConfirmable(c.nota ?? "", (v) => cambiar({ nota: v }));
 
   return (
-    <div
-      ref={ref}
-      className={cn(
-        "flex flex-col gap-2 rounded-md border p-2.5",
-        resaltada ? "border-primary ring-2 ring-primary/30" : "border-border",
-        estado === "no_entra" && "bg-muted/40",
-      )}
-    >
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="mr-auto font-medium">{NOMBRE_DEL_DEPORTE[deporte]}</span>
-        <span className="text-xs text-muted-foreground">
-          {estado === "no_entra" ? "no entra" : estado === "en_blanco" ? "en blanco (carga aproximada)" : "a mano"}
-        </span>
+    <div className="flex flex-col gap-2.5">
+      <div className="flex items-baseline justify-between gap-2">
+        <span className="font-medium">{NOMBRE_DEL_DEPORTE[deporte]}</span>
+        <span className="truncate text-xs text-muted-foreground">{titulo}</span>
       </div>
-      <div role="group" aria-label={`${NOMBRE_DEL_DEPORTE[deporte]}: ¿entra?`} className="flex flex-wrap gap-1.5">
-        <Chip activo={estado === "en_blanco"} onClick={() => onCambio(undefined)}>
-          En blanco
-        </Chip>
-        <Chip activo={estado === "a_mano"} onClick={() => (estado === "no_entra" ? onCambio(undefined) : undefined)}>
-          A mano
-        </Chip>
-        <Chip activo={estado === "no_entra"} onClick={() => onCambio(null)}>
-          No entra
-        </Chip>
+      <div className={FILA}>
+        <span className={ETIQUETA}>Tipo</span>
+        <div className="flex flex-wrap gap-1">
+          {fuerza
+            ? STRENGTH_PHASES.map((f: StrengthPhase) => (
+                <Chip key={f} activo={c.fase === f} onClick={() => cambiar({ fase: c.fase === f ? null : f })}>
+                  {STRENGTH_PHASE_LABELS[f]}
+                </Chip>
+              ))
+            : TRAINING_PHASE_CODES.map((f) => (
+                <Chip key={f} activo={c.fase === f} onClick={() => cambiar({ fase: c.fase === f ? null : f })}>
+                  {nombreDeFase(deporte, f)}
+                </Chip>
+              ))}
+        </div>
       </div>
-
-      {estado !== "no_entra" ? (
+      {!fuerza ? (
         <>
-          <div className="flex flex-col gap-1">
-            <span className="text-xs font-medium">Tipo de bloque</span>
-            <div className="flex flex-wrap gap-1.5">
-              {fuerza
-                ? STRENGTH_PHASES.map((f: StrengthPhase) => (
-                    <Chip key={f} activo={c.fase === f} onClick={() => cambiar({ fase: c.fase === f ? null : f })}>
-                      {STRENGTH_PHASE_LABELS[f]}
-                    </Chip>
-                  ))
-                : FASES_RESISTENCIA.map((f) => (
-                    <Chip key={f} activo={c.fase === f} onClick={() => cambiar({ fase: c.fase === f ? null : f })}>
-                      {nombreDeFase(deporte, f)}
-                    </Chip>
-                  ))}
+          <div className={FILA}>
+            <span className={ETIQUETA}>Zona</span>
+            <div className="flex flex-wrap gap-1">
+              {VALID_ZONE_CODES.map((z: ZoneCode) => (
+                <Chip
+                  key={z}
+                  activo={c.zona_foco === z}
+                  etiqueta={`${z} ${NOMBRE_DEL_DEPORTE[deporte].toLowerCase()}`}
+                  onClick={() => cambiar({ zona_foco: c.zona_foco === z ? null : z })}
+                >
+                  {z}
+                </Chip>
+              ))}
             </div>
           </div>
-          {!fuerza ? (
-            <>
-              <div className="flex flex-col gap-1">
-                <span className="text-xs font-medium">Zona de foco</span>
-                <div className="flex flex-wrap gap-1.5">
-                  {VALID_ZONE_CODES.map((z: ZoneCode) => (
-                    <Chip
-                      key={z}
-                      activo={c.zona_foco === z}
-                      etiqueta={`${z} ${NOMBRE_DEL_DEPORTE[deporte].toLowerCase()}`}
-                      onClick={() => cambiar({ zona_foco: c.zona_foco === z ? null : z })}
-                    >
-                      {z}
-                    </Chip>
-                  ))}
-                </div>
-              </div>
-              <div className="flex flex-wrap gap-1.5">
-                <Chip activo={c.carga === "sin_carga"} onClick={() => cambiar({ carga: c.carga === "sin_carga" ? null : "sin_carga" })}>
-                  Sin carga, solo rodajes
-                </Chip>
-              </div>
-            </>
-          ) : null}
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-medium">Nota</span>
-            <Textarea
-              value={nota}
-              maxLength={NOTA_MAX}
-              rows={2}
-              className="min-h-11"
-              placeholder={fuerza ? "p. ej. «2 días, lejos de las series»" : "p. ej. «técnica de viraje», «series en cuesta»"}
-              onChange={(e) => setNota(e.target.value)}
-              onBlur={() => {
-                if ((c.nota ?? "") !== nota.trim()) cambiar({ nota });
-              }}
-            />
-          </label>
+          <div className="flex flex-wrap gap-1">
+            <Chip activo={c.carga === "sin_carga"} onClick={() => cambiar({ carga: c.carga === "sin_carga" ? null : "sin_carga" })}>
+              Sin carga
+            </Chip>
+          </div>
         </>
-      ) : (
-        <p className="text-xs text-muted-foreground">
-          {fuerza
-            ? "La fuerza no entra en este bloque."
-            : `${NOMBRE_DEL_DEPORTE[deporte]} no entra en este bloque: sus horas pasan a los deportes que sí entran.`}
+      ) : null}
+      <label className={FILA}>
+        <span className={ETIQUETA}>Nota</span>
+        <Textarea
+          value={nota.valor}
+          maxLength={NOTA_MAX}
+          rows={2}
+          className="min-h-11 text-sm"
+          onChange={(e) => nota.setValor(e.target.value)}
+          onBlur={nota.confirmarYa}
+        />
+      </label>
+      <div className="flex flex-wrap gap-1.5 border-t border-border pt-2">
+        <Chip
+          activo={estado === "no_entra"}
+          onClick={() => {
+            nota.reiniciar("");
+            onCambio(estado === "no_entra" ? undefined : null);
+          }}
+        >
+          No entra
+        </Chip>
+        <Button
+          variant="ghost"
+          size="sm"
+          className="ml-auto pointer-coarse:min-h-11"
+          disabled={estado === "en_blanco" && !c.nota && !nota.valor}
+          onClick={() => {
+            nota.reiniciar("");
+            onCambio(undefined);
+          }}
+        >
+          Vaciar
+        </Button>
+      </div>
+      {!casillasCompletas ? (
+        <p role="status" className="text-xs text-amber-800 dark:text-amber-200">
+          Falta la migración 20261014163000: al guardar no se guarda esta casilla.
         </p>
-      )}
+      ) : null}
+    </div>
+  );
+}
+
+export function EditorDeBloque({
+  borrador,
+  indice,
+  horasDeReferencia,
+  cicloPorDefecto,
+  semanas,
+  avisos,
+  onCambio,
+  onElegir,
+}: {
+  borrador: BorradorDelMapa;
+  indice: number;
+  horasDeReferencia: number | null;
+  /** N del ciclo del dueño (N+1: el del grupo, o el del atleta); null = la cadencia por fase de siempre. */
+  cicloPorDefecto: number | null;
+  /** Sus semanas con el tipo que sale ahora (C/I/D…) y si están puestas a mano. */
+  semanas: ReadonlyArray<{ lunes: string; tipo: MicrocycleType | null; aMano: boolean }>;
+  avisos: string[];
+  onCambio: (r: Resultado<BorradorDelMapa>) => boolean;
+  /** Tras unir con el anterior, el pop-up pasa al bloque que queda. */
+  onElegir: (bloque: number) => void;
+}) {
+  const b = borrador.bloques[indice];
+  const [primerTrozo, setPrimerTrozo] = React.useState(() => Math.max(1, Math.floor((b?.semanas ?? 2) / 2)));
+  const objetivo = useTextoConfirmable(b?.objetivo ?? "", (v) => onCambio(ponerObjetivo(borrador, indice, v)));
+  const horas = useTextoConfirmable(b?.horas_semana != null ? String(b.horas_semana) : "", (v) => {
+    const t = v.trim().replace(",", ".");
+    const n = t === "" ? null : Number(t);
+    if (n !== null && !Number.isFinite(n)) return;
+    onCambio(ponerHoras(borrador, indice, n));
+  });
+  if (!b) return null;
+  const total = borrador.bloques.length;
+  const intro = (confirmar: () => void) => (e: React.KeyboardEvent) => {
+    if (e.key === "Enter") confirmar();
+  };
+
+  return (
+    <div className="flex flex-col gap-2.5">
+      <div className="flex flex-col">
+        <span className="font-medium">{nombreDeBloque(borrador, indice)}</span>
+        <span className="text-xs text-muted-foreground">{textoDeTramo(inicioDeBloque(borrador, indice), finDeBloque(borrador, indice), b.semanas)}</span>
+      </div>
+
+      <div>
+        <div className={FILA}>
+          <span className={ETIQUETA}>Semanas</span>
+          <div className="flex items-center gap-1">
+            <Button variant="outline" size="icon" aria-label="Una semana menos" disabled={b.semanas <= 1} onClick={() => onCambio(cambiarSemanas(borrador, indice, b.semanas - 1))}>
+              <Minus aria-hidden="true" />
+            </Button>
+            <span className="w-8 text-center font-mono text-sm font-semibold tabular-nums">{b.semanas}</span>
+            <Button variant="outline" size="icon" aria-label="Una semana más" onClick={() => onCambio(cambiarSemanas(borrador, indice, b.semanas + 1))}>
+              <Plus aria-hidden="true" />
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <div className={FILA}>
+        <span className={ETIQUETA}>Descarga</span>
+        <div role="radiogroup" aria-label="Descarga" className="flex flex-wrap gap-1">
+          <Chip activo={b.patron == null} onClick={() => onCambio(ponerPatron(borrador, indice, null))}>
+            {cicloPorDefecto != null ? `Ciclo ${cicloPorDefecto}+1` : "Por fase"}
+          </Chip>
+          {[...PATRONES_EN_PANTALLA, ...(b.patron && !PATRONES_EN_PANTALLA.includes(b.patron) ? [b.patron] : [])].map((p) => (
+            <Chip key={p} activo={b.patron === p} onClick={() => onCambio(ponerPatron(borrador, indice, b.patron === p ? null : p))}>
+              {textoDelPatron(p)}
+            </Chip>
+          ))}
+        </div>
+      </div>
+
+      <div className={FILA}>
+        <span className={ETIQUETA}>Carga / descarga</span>
+        <div className="flex flex-wrap gap-1">
+          {semanas.map((s) => (
+            <button
+              key={s.lunes}
+              type="button"
+              disabled={!s.tipo}
+              aria-label={`Semana del ${formatShortDate(s.lunes)}: ${(microcycleTypeLabel(s.tipo) ?? "—").toLowerCase()}`}
+              onClick={() => onCambio(alternarSemana(borrador, s.lunes, esSemanaDeDescarga(s.tipo)))}
+              className={cn(
+                "flex min-h-8 min-w-11 flex-col items-center justify-center rounded border border-border px-1 font-mono text-[10px] leading-tight pointer-coarse:min-h-11",
+                s.tipo ? CLASE_TIPO_DE_SEMANA[s.tipo] : "text-muted-foreground",
+                s.aMano && "underline decoration-2 underline-offset-2",
+              )}
+            >
+              <span className="text-xs font-semibold">{s.tipo ? LETRA_TIPO_DE_SEMANA[s.tipo] : "·"}</span>
+              <span>{Number(s.lunes.slice(8))}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,2fr)_minmax(0,1fr)] gap-2">
+        <label className={FILA}>
+          <span className={ETIQUETA}>Nombre</span>
+          <Input
+            value={objetivo.valor}
+            maxLength={OBJETIVO_MAX}
+            placeholder={`Bloque ${indice + 1}`}
+            onChange={(e) => objetivo.setValor(e.target.value)}
+            onBlur={objetivo.confirmarYa}
+            onKeyDown={intro(objetivo.confirmarYa)}
+          />
+        </label>
+        <label className={FILA}>
+          <span className={ETIQUETA}>Horas/sem</span>
+          <Input
+            inputMode="decimal"
+            value={horas.valor}
+            placeholder={horasDeReferencia != null ? formatNumber(horasDeReferencia, 1) : ""}
+            onChange={(e) => horas.setValor(e.target.value)}
+            onBlur={horas.confirmarYa}
+            onKeyDown={intro(horas.confirmarYa)}
+          />
+        </label>
+      </div>
+
+      <div className={FILA}>
+        <span className={ETIQUETA}>Dividir</span>
+        <div className="flex items-center gap-1">
+          <Button variant="outline" size="icon" aria-label="Primer trozo más corto" disabled={primerTrozo <= 1} onClick={() => setPrimerTrozo((k) => Math.max(1, k - 1))}>
+            <Minus aria-hidden="true" />
+          </Button>
+          <span className="min-w-16 text-center font-mono text-xs tabular-nums">
+            {primerTrozo} + {Math.max(0, b.semanas - primerTrozo)}
+          </span>
+          <Button
+            variant="outline"
+            size="icon"
+            aria-label="Primer trozo más largo"
+            disabled={primerTrozo >= b.semanas - 1}
+            onClick={() => setPrimerTrozo((k) => Math.min(b.semanas - 1, k + 1))}
+          >
+            <Plus aria-hidden="true" />
+          </Button>
+          <Button variant="outline" className="ml-auto" disabled={b.semanas < 2} onClick={() => onCambio(dividirBloque(borrador, indice, primerTrozo))}>
+            <Scissors aria-hidden="true" />
+            Dividir
+          </Button>
+        </div>
+      </div>
+
+      <div className={FILA}>
+        <span className={ETIQUETA}>Unir</span>
+        <div className="flex gap-1">
+          <Button
+            variant="outline"
+            className="flex-1"
+            disabled={indice === 0}
+            onClick={() => {
+              if (onCambio(unirConSiguiente(borrador, indice - 1))) onElegir(indice - 1);
+            }}
+          >
+            <Merge aria-hidden="true" />
+            Anterior
+          </Button>
+          <Button variant="outline" className="flex-1" disabled={indice >= total - 1} onClick={() => onCambio(unirConSiguiente(borrador, indice))}>
+            <Merge aria-hidden="true" />
+            Siguiente
+          </Button>
+        </div>
+      </div>
+
+      {b.fase_sugerida ? (
+        <div className="flex items-center gap-2 border-t border-border pt-2 text-sm">
+          <span className="mr-auto">
+            Fase sugerida: <b>{nombreDeFase("natacion", b.fase_sugerida)}</b>
+          </span>
+          <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => onCambio(usarFaseSugerida(borrador, indice))}>
+            Usarla
+          </Button>
+        </div>
+      ) : null}
+
+      {avisos.length > 0 ? (
+        <ul className="flex flex-col gap-1 border-t border-border pt-2 text-xs text-amber-900 dark:text-amber-100">
+          {avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      ) : null}
     </div>
   );
 }

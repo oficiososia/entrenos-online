@@ -37,6 +37,7 @@ import {
   type BorradorDelMapa,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import { patronAGuardar } from "@/lib/periodization/mapa-temporada/descargas";
 import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import {
   claveDeConflicto,
@@ -134,7 +135,7 @@ export async function crearPlanDelGrupo(
     start_date: inicioDeBloque(b, i),
     end_date: finDeBloque(b, i),
     order_index: i,
-    loading_pattern: null,
+    loading_pattern: patronAGuardar(x.patron),
     coach_block_objective: x.objetivo,
     weekly_hours_target: x.horas_semana,
   }));

@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest";
+
+import { shiftIso } from "@/lib/periodization/utils";
+import { mesocycleWeekPlan } from "@/lib/periodization/mesocycle-progression";
+import { alternarSemana, aBloquesDelMotor, borradorEnBlanco, ponerPatron, type BorradorDelMapa } from "./borrador";
+import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador, type EstructuraGuardada } from "./cambios-de-bloques";
+import {
+  aplicarSemanasAMano,
+  cicloDelPatron,
+  patronAGuardar,
+  patronDesdeGuardado,
+  semanasAManoDesdeGuardado,
+} from "./descargas";
+import { calcularMapaTemporada } from "./mapa-temporada";
+
+function ok<T>(r: { ok: true; borrador: T } | { ok: false; error: string }): T {
+  if (!r.ok) throw new Error(r.error);
+  return r.borrador;
+}
+
+const OCHO = ok(borradorEnBlanco("2026-10-19", "2026-12-13")); // 8 semanas, un bloque
+
+function tiposDelMapa(b: BorradorDelMapa, ciclo: number | null): string[] {
+  const m = calcularMapaTemporada({
+    bloques: aBloquesDelMotor(b),
+    carreras: [],
+    horas_semana_referencia: 9,
+    ciclo_semanas_de_carga: ciclo,
+    ctl_inicial: 40,
+    modalidad: "triathlon",
+    distancia_referencia: "sprint",
+  });
+  return m.semanas.map((s) => s.tipos_de_semana.carrera ?? "·");
+}
+
+describe("el patrón de descarga del bloque", () => {
+  it("«sin descarga»: ninguna REC; con patrón, su ciclo; sin patrón, el del grupo", () => {
+    expect(cicloDelPatron("sin", 3)).toEqual({ cicloSemanasDeCarga: null, sinDescarga: true });
+    expect(cicloDelPatron("2+1", 3)).toEqual({ cicloSemanasDeCarga: 2, sinDescarga: false });
+    expect(cicloDelPatron(null, 3)).toEqual({ cicloSemanasDeCarga: 3, sinDescarga: false });
+    const sin = mesocycleWeekPlan(8, "base", { sinDescarga: true });
+    expect(sin.some((w) => w.type === "REC")).toBe(false);
+    expect(sin[7]!.type).toBe("IMPACTO");
+  });
+
+  it("el motor del mapa lo usa: 3+1 del grupo, 2+1 o sin descarga en el bloque", () => {
+    expect(tiposDelMapa(OCHO, 3).filter((t) => t === "REC")).toHaveLength(2);
+    expect(tiposDelMapa(ok(ponerPatron(OCHO, 0, "2+1")), 3).filter((t) => t === "REC").length).toBeGreaterThanOrEqual(2);
+    expect(tiposDelMapa(ok(ponerPatron(OCHO, 0, "sin")), 3)).not.toContain("REC");
+  });
+
+  it("«sin descarga» se guarda como custom y se lee de vuelta solo si no hay ninguna descarga", () => {
+    expect(patronAGuardar("sin")).toBe("custom");
+    expect(patronAGuardar("3+1")).toBe("3+1");
+    expect(patronAGuardar(null)).toBeNull();
+    expect(patronDesdeGuardado("custom", ["CARGA", "IMPACTO"])).toBe("sin");
+    expect(patronDesdeGuardado("custom", ["CARGA", "REC"])).toBeNull();
+    expect(patronDesdeGuardado("4+1", [])).toBe("4+1");
+    expect(patronDesdeGuardado(null, [])).toBeNull();
+  });
+});
+
+describe("una semana puesta a mano en carga o descarga", () => {
+  it("tocarla la pasa a lo contrario; tocarla otra vez vuelve a lo del patrón", () => {
+    const lunes = shiftIso(OCHO.inicio, 7); // 2ª semana: carga
+    const a = ok(alternarSemana(OCHO, lunes, false));
+    expect(a.semanas_a_mano).toEqual({ [lunes]: "REC" });
+    expect(tiposDelMapa(a, 3)[1]).toBe("REC");
+    const b = ok(alternarSemana(a, lunes, true));
+    expect(b.semanas_a_mano).toEqual({});
+    expect(tiposDelMapa(b, 3)[1]).not.toBe("REC");
+    expect(alternarSemana(OCHO, "2027-05-03", false).ok).toBe(false);
+  });
+
+  it("baja las horas de esa semana (y las sube si se quita una descarga)", () => {
+    const horas = (b: BorradorDelMapa) =>
+      calcularMapaTemporada({
+        bloques: aBloquesDelMotor(b),
+        carreras: [],
+        horas_semana_referencia: 9,
+        ciclo_semanas_de_carga: 3,
+        ctl_inicial: 40,
+        modalidad: "triathlon",
+        distancia_referencia: "sprint",
+      }).semanas.map((s) => s.horas_total);
+    const antes = horas(OCHO);
+    const lunes = shiftIso(OCHO.inicio, 7);
+    expect(horas(ok(alternarSemana(OCHO, lunes, false)))[1]!).toBeLessThan(antes[1]!);
+    const rec = shiftIso(OCHO.inicio, 21); // 4ª: la descarga del 3+1
+    expect(horas(ok(alternarSemana(OCHO, rec, true)))[3]!).toBeGreaterThan(antes[3]!);
+  });
+
+  it("aplicarSemanasAMano copia el factor de la descarga del propio bloque", () => {
+    const plan = [
+      { type: "CARGA" as const, hoursFactor: 0.9 },
+      { type: "IMPACTO" as const, hoursFactor: 1.1 },
+      { type: "REC" as const, hoursFactor: 0.5 },
+    ];
+    expect(aplicarSemanasAMano(plan, ["REC", null, "CARGA"])).toEqual([
+      { type: "REC", hoursFactor: 0.5 },
+      { type: "IMPACTO", hoursFactor: 1.1 },
+      { type: "CARGA", hoursFactor: 1 },
+    ]);
+  });
+});
+
+describe("guardar y volver a leer", () => {
+  /** El plan de 8 semanas guardado tal como lo escribiría «Crear el plan» con el 3+1 del grupo. */
+  function guardado(b: BorradorDelMapa, ciclo: number): EstructuraGuardada {
+    const tipos = tiposDeSemanaDelBorrador(b, ciclo);
+    const semanas = [...tipos.entries()].map(([lunes, t]) => ({ id: `s-${lunes}`, lunes, mesocycle_id: "m1", microcycle_type: t, huecos: 0 }));
+    return {
+      inicio: b.inicio,
+      fin: "2026-12-13",
+      bloques: [{ id: "m1", inicio: b.inicio, fin: "2026-12-13", phase_code: "base", objetivo: null, horas: null, tipos: {}, loading_pattern: null }],
+      semanas,
+    };
+  }
+  const BASE: BorradorDelMapa = { ...OCHO, bloques: [{ ...OCHO.bloques[0]!, id: "m1", clave: "m1", fase_sugerida: "base" }] };
+
+  it("sin tocar nada no hay cambios", () => {
+    const g = guardado(BASE, 3);
+    expect(planificarCambios(g, borradorDesdeGuardado(g, 3), 3).sinCambios).toBe(true);
+  });
+
+  it("cambiar el patrón reescribe el tipo de sus semanas y lo dice; el loading_pattern va al bloque", () => {
+    const g = guardado(BASE, 3);
+    const c = planificarCambios(g, ok(ponerPatron(borradorDesdeGuardado(g, 3), 0, "sin")), 3);
+    expect(c.frases.some((f) => f.includes("descarga el ciclo del grupo → Sin descarga"))).toBe(true);
+    expect(c.bloques[0]!.loading_pattern).toBe("custom");
+    expect(c.tiposDeSemana.some((t) => t.tipo === "REC")).toBe(false);
+    expect(c.tiposDeSemana.length).toBeGreaterThan(0);
+  });
+
+  it("una semana a mano se escribe sola en `microcycle_type` y vuelve como «a mano» al leer", () => {
+    const g = guardado(BASE, 3);
+    const lunes = shiftIso(BASE.inicio, 7);
+    const c = planificarCambios(g, ok(alternarSemana(borradorDesdeGuardado(g, 3), lunes, false)), 3);
+    expect(c.tiposDeSemana).toEqual([{ lunes, tipo: "REC" }]);
+    expect(c.frases).toContain("Semana del 26 oct: descarga.");
+    // Lo guardado, releído: esa semana sale como puesta a mano.
+    const g2: EstructuraGuardada = { ...g, semanas: g.semanas.map((s) => (s.lunes === lunes ? { ...s, microcycle_type: "REC" } : s)) };
+    expect(borradorDesdeGuardado(g2, 3).semanas_a_mano).toEqual({ [lunes]: "REC" });
+    expect(semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(BASE, 3), [{ lunes, tipo: "IMPACTO" }])).toEqual({});
+  });
+});

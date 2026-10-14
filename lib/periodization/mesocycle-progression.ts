@@ -267,7 +267,7 @@ function cicloBlockSlots(n: number, cargas: number, endsInImpact: boolean): Bloc
 export function mesocycleWeekPlan(
   numWeeks: number,
   phase: PlanPhase,
-  opts?: { endsInImpact?: boolean; cicloSemanasDeCarga?: number | null },
+  opts?: { endsInImpact?: boolean; cicloSemanasDeCarga?: number | null; sinDescarga?: boolean },
 ): WeekPlan[] {
   const n = Math.max(0, Math.floor(numWeeks));
   if (n === 0) return [];
@@ -277,7 +277,12 @@ export function mesocycleWeekPlan(
   const ciclo = opts?.cicloSemanasDeCarga;
 
   let slots: BlockSlot[];
-  if (esCicloUsable(ciclo)) {
+  if (opts?.sinDescarga) {
+    // «Sin descarga» (lo elige el entrenador en el bloque, mapa de temporada):
+    // la rampa de pico único SIN su REC — cargas que suben hasta un IMPACTO
+    // final, la misma que el bloque pegado a un taper. Media 1.0.
+    slots = singlePeakBlockSlots(n, true);
+  } else if (esCicloUsable(ciclo)) {
     slots = cicloBlockSlots(n, ciclo, endsInImpact);
   } else if (n <= 5) {
     slots = singlePeakBlockSlots(n, endsInImpact);
@@ -401,11 +406,19 @@ function mesoAccumulationByMeso(
  * existe para impedir.
  */
 export function resolveWeekPlansByMicrocycle(
-  mesos: Array<{ id: string; phase: PlanPhase }>,
+  mesos: Array<{
+    id: string;
+    phase: PlanPhase;
+    /** Ciclo propio de ESTE bloque (su patrón de descarga); ausente = `opts.cicloSemanasDeCarga`. */
+    cicloSemanasDeCarga?: number | null;
+    /** El bloque va sin descarga (ver `mesocycleWeekPlan`). */
+    sinDescarga?: boolean;
+  }>,
   micros: Array<{ id: string; mesocycle_id: string; week_start: string | null }>,
   opts?: { cicloSemanasDeCarga?: number | null },
 ): Map<string, WeekPlan> {
   const phaseByMeso = new Map(mesos.map((m) => [m.id, m.phase] as const));
+  const mesoPorId = new Map(mesos.map((m) => [m.id, m] as const));
   const byMeso = new Map<string, Array<{ id: string; week_start: string | null }>>();
   for (const mc of micros) {
     const arr = byMeso.get(mc.mesocycle_id) ?? [];
@@ -445,9 +458,12 @@ export function resolveWeekPlansByMicrocycle(
     const sorted = [...list].sort((a, b) =>
       (a.week_start ?? "").localeCompare(b.week_start ?? ""),
     );
+    const propio = mesoPorId.get(mesoId);
     const plan = mesocycleWeekPlan(sorted.length, phase, {
       endsInImpact: endsInImpactMesos.has(mesoId),
-      cicloSemanasDeCarga: opts?.cicloSemanasDeCarga ?? null,
+      cicloSemanasDeCarga:
+        propio?.cicloSemanasDeCarga !== undefined ? propio.cicloSemanasDeCarga : (opts?.cicloSemanasDeCarga ?? null),
+      sinDescarga: propio?.sinDescarga ?? false,
     });
     const accum = accumByMeso.get(mesoId) ?? 1.0;
     sorted.forEach((mc, i) => {
