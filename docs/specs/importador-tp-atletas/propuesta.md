@@ -1,0 +1,417 @@
+# Importador de TrainingPeaks para atletas y grupos — diseño (sin código)
+
+> Estado: **diseño, 14-oct-2026. Nada construido.** Las cuatro decisiones del
+> dueño del 14-oct (qué datos, volumen, alta en bloque, privacidad) son
+> entrada y no se reabren. Lo que el código y los datos reales desmienten del
+> encargo va en [§0](#0--lo-medido-y-lo-que-corrige-el-encargo); lo que queda
+> por decidir, en [§6](#6--decisiones-abiertas).
+>
+> Medido sin leer filas: cabeceras, recuentos y tamaños de los dos export
+> reales de 12 meses que el entrenador tiene en su disco, y la base de
+> producción con `SELECT`. Ningún dato personal en este documento.
+
+## 0 · Lo medido y lo que corrige el encargo
+
+| Dato | Valor medido | Consecuencia |
+|---|---|---|
+| Peso de un ZIP de 12 meses | **25 KB y 37 KB**; dentro, solo `workouts.csv` (130 y 162 KB) | El tamaño no es un problema |
+| Límite que muerde primero | **1 MB por llamada a server action** (Next 16.2.6 por defecto; `next.config.ts` no lo cambia), no los 4,5 MB de Vercel | El ZIP se abre en el navegador (como ya hace `import-tp-celda.tsx`) y viajan filas: una llamada por ZIP, ~10-20 % del límite |
+| Columnas de `workouts.csv` | **45**, no 42 (25 + 10 HRZone + 10 PWRZone) | — |
+| Nombre del ZIP | `WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` | El CSV no dice de quién es, **pero el nombre del fichero sí**, y trae el rango: emparejado propuesto sin renombrar nada |
+| Filas por temporada | 592 y 520; con ejecución 342 y 292; con planificado 542 y 469 | 20-90 ZIP ≈ 10.000-50.000 filas en total |
+| Solape entre dos descargas | El día frontera (1-jul) sale en las dos: 2 filas idénticas | Deduplicar por huella |
+| Dos sesiones del mismo deporte el mismo día | 19 días en dos temporadas; 5 y 10 combinaciones (día, tipo, título) repetidas dentro de un mismo fichero | La clave no puede ser (día, tipo) |
+| Relleno de lo hecho | Pulso en el 68 % y 46 %; potencia 242/106; TSS de TP 333/252; RPE 106/69; sensación 102/71; comentario del atleta 46/22 | La FC del histórico tiene base; el TSS por pulso también |
+| Hora del entreno | **No existe**: `WorkoutDay` es solo fecha | La detección «misma sesión» contra Strava/intervals (±20 min de comienzo) no sirve: hace falta una regla por día |
+| Solape con Strava en producción | El Strava del atleta real empieza el 2026-03-28; su export de TP llega al 2026-07-01 | ~3 meses con la misma sesión por dos vías: el deduplicado contra las fuentes vivas hace falta **desde el primer día** |
+| Lo planificado de una temporada (6 columnas) | 40-50 KB ≈ 10-12 mil tokens | Coste del resumen, §5 |
+
+**Supuestos del encargo que el código desmiente** (y cómo queda el diseño):
+
+1. **42 columnas → 45.**
+2. **«No identifica al atleta»**: el CSV no, el nombre del ZIP sí. El emparejado
+   sale del nombre del fichero y el entrenador lo confirma (§2.2).
+3. **4,5 MB**: el límite real es 1 MB por server action, y da igual porque el
+   ZIP no viaja.
+4. **Peso**: `workouts.csv` no lo trae. Solo está en `metrics.csv`, que la
+   decisión 1 deja fuera → decisión abierta **A**.
+5. **«Umbrales calculados del histórico en producción»**: están en la **app del
+   atleta** (`entrenos-atleta/lib/athlete/max-hr.ts`, `threshold-hr.ts`, aviso
+   en `/zonas`), no en la del entrenador. La FC vive en `athlete_physiology`
+   (no en `athlete_thresholds`), y `athlete_threshold_proposals` no puede
+   guardarla: su CHECK exige ritmo o W/kg. Y `upsertAthleteHeartRates` (la
+   acción del entrenador) guarda la FC **sin recalcular el TSS**: hoy hay que
+   pulsar «Recalcular TSS» a mano.
+6. **`conLote` no sirve aquí**: es la foto de UN plan (asignaciones, rejilla,
+   sellos) atada a una periodización. La importación lleva su propio deshacer
+   por sello (§3.4). Sí se reutiliza `restaurarPertenencias` de grupos.
+7. **CHECKs de procedencia**: ninguno choca con este diseño (tabla en §5).
+   `athlete_performance_history` **no existe** en producción: el corpus §7.2
+   está viejo en ese punto.
+8. **Riesgo nuevo**: `athletes.email` no es único, y el alta del atleta
+   (`handle_new_user`, entrenos-atleta `20260529120000`) le enlaza con
+   `update … where lower(email) = … returning id into`. Con dos fichas con el
+   mismo email **su registro falla** (más de una fila, y `UNIQUE(user_id)`). El
+   alta en bloque necesita un índice único (hoy 1 ficha con email, 0 repetidos).
+9. **Orden de fases**: lo hecho va **antes** que el perfil (§4).
+10. **Nombre**: el «resumen de temporada» NO es `lib/ai/season-brief.ts` (ese
+    traduce el relato del entrenador sobre un plan FUTURO). Va con otro nombre.
+
+Menor: la cabecera de `lib/workouts/tp-zip.ts` dice `WorkoutExport-<fecha>.zip`;
+el real lleva apellido, nombre y rango.
+
+## 1 · Qué entra y qué no
+
+| Entra | Columnas | Adónde |
+|---|---|---|
+| **Lo hecho** (filas con `TimeTotalInHours`) | Tipo, día, duración, distancia, FC media/máx, potencia media/máx, energía, velocidad, cadencia, RPE, sensación, comentarios del atleta y del entrenador, IF/TSS de TP (solo referencia) + **la fila entera** en `datos` | Actividades (tercera fuente) → PMC/CTL |
+| **Lo planificado** | `Title`, `WorkoutType`, `WorkoutDescription`, `WorkoutDay`, `PlannedDuration`, `PlannedDistanceInMeters` | Corpus → resumen de temporada |
+| **Perfil** | FC máx y FC umbral calculadas de las actividades guardadas | Propuesta en la ficha |
+| **Atletas y grupos** | La lista que pega el entrenador | `athletes` + `athlete_group_members` |
+
+| No entra | Por qué |
+|---|---|
+| Zonas y umbrales de TP | No van en el export; solo en la API de socios (`Coach Get Athlete Zones`), cerrada (`trainingpeaks-export/importacion.md` §2). Y la decisión es usar NUESTRO umbral |
+| Roster | TP no lo exporta (solo la API `Coach Get Athletes`): por eso la lista se pega |
+| Biblioteca del entrenador | Ni export ni endpoint (`importacion.md` §1.3, §2.3). Ya tiene su importador en `/library` |
+| `metrics.csv` (peso, sueño, VFC…) | Decisión 1 |
+| Ficheros `.fit`/`.tcx` | No hay lector; las descargas medidas no los traen. Si vienen, se ignoran: solo se abre `workouts.csv` |
+| Minutos por zona de TP | Calculados con zonas de TP que no conocemos: crudos en `datos`, no se usan |
+| IF/TSS de TP como carga | Decisión 1: TSS recalculado. Se guardan (`tss_tp`) solo para la comparación de la pasada en seco |
+| `Day Off` | No es una sesión |
+
+Nada de scraping ni de API de TrainingPeaks.
+
+## 2 · El flujo del entrenador, de punta a punta
+
+### 2.1 En TrainingPeaks (una vez por atleta y temporada)
+
+1. Cuenta del atleta → *Settings* → *Export Data* (atleta por atleta: TP no
+   tiene export de roster).
+2. Rango **1-jul → 1-jul** (≤ 12 meses; el mismo corte que él ya usó). Dos o
+   tres descargas por atleta: **20-90 en total**.
+3. Elegir solo el **CSV de resumen de entrenos**. Los ficheros de actividad no
+   hacen falta (si van, pesan y se ignoran).
+4. **No renombrar ni abrir el ZIP.** TP ya lo nombra con apellido, nombre y
+   rango, y eso ES el emparejado. En iPad: dejarlo en Archivos › Descargas sin
+   tocarlo — si se toca, Archivos lo descomprime y el `workouts.csv` suelto ya
+   no dice de quién es.
+5. Las copias («… (1).zip») no molestan: misma huella, se descartan.
+
+### 2.2 En la app: una pantalla, `/athletes/importar`
+
+Se llega desde «Importar de TrainingPeaks» en `/athletes` y desde «Importar
+atletas a este grupo» en `/athletes/grupos/[id]` (con el grupo ya puesto). Tres
+pasos **en una sola página**, no un asistente de diálogos: en iPad un diálogo
+largo pierde el sitio.
+
+**Paso 1 · Atletas** (se salta si ya existen)
+
+- Un cuadro de texto: una línea por atleta, columnas separadas por tabulador
+  (pegado de una hoja) o por `;`: **Nombre · Apellidos · Email · Grupo**. Email
+  y grupo opcionales.
+- «Rellenar con los nombres de los ZIP»: si ya subió los ficheros, propone las
+  líneas; él añade emails y grupos.
+- Cada línea sale con su estado: *nueva* · *ya existe* (mismo email o mismo
+  nombre en su roster: no se duplica) · *error* (email repetido en la lista o
+  ya usado). Un grupo que no existe → casilla «crear el grupo X», marcada.
+- El email es la puerta del atleta a su app: si se registra con él, el alta lo
+  enlaza solo (`handle_new_user`). No hay invitaciones en este repo.
+
+**Paso 2 · Ficheros**
+
+- Botón grande «Elegir ZIP…» (`<input type=file multiple accept=".zip,.csv">`:
+  en iPad abre Archivos con selección múltiple) y zona de soltar (vale en
+  pantalla dividida).
+- Cada ZIP se abre en el navegador (`tp-zip.ts`). Lista agrupada por atleta:
+  rango, filas, estado.
+- **Emparejado**: las palabras del nombre del fichero contra las del roster y
+  las del paso 1, sin tildes, mayúsculas ni orden (así «Apellido1-Apellido2-
+  Nombre» no hay que saber partirlo). Exactamente uno → propuesto. Cero o
+  varios → desplegable vacío, y ese ZIP no entra hasta que elija. **Nunca se
+  empareja en silencio**: misma prudencia que `lib/intervals/roster-match.ts`,
+  que por eso no usa el nombre; aquí el nombre es la única señal y por eso se
+  enseña.
+- Un CSV suelto se admite, siempre con atleta elegido a mano.
+
+**Paso 3 · Pasada en seco** (nada se escribe todavía)
+
+Una tarjeta por atleta, con cifras:
+
+- Sesiones hechas que entran · que ya estaban (importación anterior) ·
+  repetidas entre ZIP (descartadas) · que coinciden el mismo día con Strava o
+  intervals.icu (se funden: no cuentan dos veces).
+- Días planificados que van al corpus y temporadas que salen.
+- TSS: cuántas tendrán TSS nuestro con los umbrales de hoy y cuántas no, con el
+  porqué («falta FC umbral»); y nuestro TSS frente al de TP por disciplina, solo
+  para mirarlo.
+- La FC del histórico que se va a proponer (§3.3).
+
+Arriba, la **casilla de consentimiento** (obligatoria, §3.5) y el botón
+«Importar N atletas · M sesiones».
+
+**Aplicar**: una llamada por ZIP, en orden, con barra de progreso. Si una
+falla se para y dice cuál; lo escrito queda con su sello y se puede deshacer o
+reintentar (reintentar no duplica: huella).
+
+**Deshacer**: en la misma pantalla y en «Importaciones anteriores», debajo.
+Borra lo que lleva su sello (actividades, corpus, resúmenes), devuelve los
+grupos como estaban (`restaurarPertenencias`) y borra los atletas que creó
+**si siguen sin cuenta y sin nada más**; si no, los deja y lo dice.
+
+**iPad**: objetivos táctiles ≥ 44 px, nada que dependa del hover, tarjetas en
+una columna en vertical; verificado a 1366×1024 y 1024×1366.
+
+## 3 · Modelo de datos
+
+### 3.1 Lo hecho → tercera fuente `trainingpeaks`, tabla propia
+
+**Decidido: tabla `trainingpeaks_activities` y `Fuente = "strava" |
+"intervals" | "trainingpeaks"`.** Reutilizar `intervals_activities` se descarta:
+
+| Si se reutilizara `intervals_activities` | Qué pasaría |
+|---|---|
+| Sus triggers (`private.auto_match_intervals_activity`, `sincronizar_hecho`) | Intentarían marcar «hechas» asignaciones con filas históricas |
+| Su `source` | Es la plataforma dentro de intervals.icu; la licencia de Strava (`soloStrava`) lo lee |
+| Su detección por comienzo ±20 min | TP no tiene hora: habría que inventarla, y el solape mar-jul 2026 contaría doble |
+| Su dueño | La traída de intervals.icu de la app del atleta escribe esa tabla por id |
+
+Coste de la tercera fuente: `reglas.ts` (una regla y un parámetro),
+`fusion.ts` (la detección por día), `leer.ts` (lee una tercera tabla,
+tolerando que no exista, como ya hace con intervals), `metrics-backfill.ts`
+(sabe en qué tabla escribir el TSS). **ESPEJO**: los tres ficheros se copian a
+entrenos-atleta en la misma entrega; si no, el CTL del atleta y el del
+entrenador difieren («dos CTL»). **Sin triggers**: una fila de TP nunca marca
+«hecho» (es anterior al plan; en el solape ya lo hace Strava).
+
+**Las reglas** (en `reglas.ts`, parámetros y no verdades):
+
+- **Misma sesión**: fila de TP ≡ fila viva si mismo día local + misma familia
+  (nado/bici/carrera; sin deporte no descarta) + duración ±10 %
+  (`TOLERANCIA_DURACION`, la misma). Varias candidatas → la de duración más
+  cercana. Cada fila viva reclama como mucho una de TP.
+- **Representante**: Strava → intervals → TP (TP solo cuando va sola). La hora
+  la da la fila viva; una actividad solo de TP tiene fecha sin hora y la
+  pantalla no inventa una.
+- **Fusión**: lo medido intervals → strava → trainingpeaks; nombre strava →
+  intervals → trainingpeaks. Campos nuevos `rpe`, `sensacion`,
+  `comentario_atleta`: trainingpeaks → intervals (`perceived_exertion`, `feel`).
+- **TSS**: el NUESTRO, `computeTSS` sobre los campos fundidos, guardado en la
+  representante. Parámetro nuevo `TSS_RESPALDO_TP = false` (decisión 1): el TSS
+  de TP nunca entra en el PMC; si algún día cambia, es una línea.
+- **Entre ZIP de TP**: huella = (atleta, día, tipo, título normalizado, orden de
+  ese tipo+título en el día). Misma huella → una vez. **Lo ya importado no se
+  pisa**: cuenta como «ya estaba».
+- **Tipos**: Bike→`Ride`, Run→`Run`, Swim→`Swim`, Strength→`WeightTraining`,
+  MTB→`MountainBikeRide`; Brick, Custom y el resto → `Workout` (sin familia,
+  TSS solo por pulso); Day Off → fuera.
+- **Id**: `tp-<uuid>`; `leerActividad` elige tabla por el prefijo.
+
+**Columnas** (esbozo): `id`, `athlete_id` (FK, cascada), `importacion_id` (FK a
+`tp_importaciones`, cascada), `huella` (único por atleta), `workout_day date`,
+`sport_type`, `name`, `moving_time_s` (de la duración total de TP),
+`distance_m`, FC media/máx, potencia media/máx, `kilojoules`, velocidad y
+cadencia media/máx, `rpe`, `sensacion`, `comentario_atleta`,
+`comentario_entrenador`, `tss`, `if_factor` (nuestros), `tss_tp`, `if_tp`
+(referencia), `datos jsonb` (la fila entera). Índice (`athlete_id`,
+`workout_day`). **RLS**: entrenador todo (`fn_athlete_managed_by_coach`);
+atleta lectura + UPDATE solo de `tss`/`if_factor` por grant de columna (su app
+también recalcula el TSS, y sin ese permiso PostgREST respondería 204 con cero
+filas: el fallo mudo que `metrics-backfill` ya cuenta como `blocked`).
+
+### 3.2 Lo planificado → corpus (tablas `corpus_*`, sin FK al plan vivo)
+
+| Tabla | Qué guarda |
+|---|---|
+| `corpus_perfiles` | Un seudónimo por atleta (`id`, `coach_id`) |
+| `corpus_identidad` | La ÚNICA unión perfil ↔ `athletes.id` (FK en cascada). Al borrarse, un trigger borra el perfil y todo lo suyo: un seudónimo sigue siendo dato personal, y «olvidar a un atleta» tiene que ser de verdad |
+| `corpus_sesiones` | Las filas planificadas (6 columnas + huella + `importacion_id`), por perfil. **Sin comentarios, RPE ni nada ejecutado** (regla validada: nunca usar lo ejecutado para detectar estructura) |
+| `corpus_temporadas` | Perfil, desde/hasta, el perfil anónimo de entonces (niveles, horas, días, limitador, los que haya), el **resumen** (jsonb, cada afirmación cita sus semanas en `corpus_sesiones`), modelo, coste, y el **veredicto del entrenador** (pendiente · confirmado · corregido + su texto) |
+
+El resumen: una llamada por temporada (corpus §10), prompt con las reglas de
+lectura ya validadas (la notación cambia entre años, dos calendarios
+superpuestos, competiciones sin fila, consolidación = cierre de mesociclo).
+Tarea nueva en `model-config.ts`; coste registrado por `usage-recorder`.
+
+### 3.3 Perfil → sin tabla nueva
+
+- **FC máx y FC umbral**: los módulos PUROS de la app del atleta (`max-hr.ts`,
+  `threshold-hr.ts`) se copian ESPEJO a `lib/athletes/` (mismos parámetros:
+  12 meses, la 3.ª más alta, mínimo 8 sesiones, nado fuera, anclas por sexo).
+  Se calculan al vuelo sobre `leerActividades` (todas las fuentes): es una
+  propuesta que se recalcula, no hace falta guardarla. El «hoy» de la ventana
+  es la última actividad si el atleta no tiene nada reciente.
+- En la tarjeta de umbrales de la ficha: «Del histórico: FC máx X (3.ª más alta
+  de N sesiones de carrera del último año) · FC umbral ≈ Y» + **Usar**. Solo
+  si el campo está vacío (nunca pisa, misma regla que la app del atleta); si
+  está lleno y difiere ≥ 5 lpm, una línea discreta, sin botón que pise.
+- **Usar** = `upsertAthleteHeartRates` + `backfillTssForAthlete` (el recálculo
+  se añade a la acción, y así lo gana también la edición manual) + registro en
+  `athlete_field_history` con `updated_by_role = 'coach'`.
+- **Peso**: decisión abierta A.
+
+### 3.4 La importación y su deshacer
+
+`tp_importaciones`: `id`, `coach_id`, `created_at`,
+`consentimiento_declarado_at`, `consentimiento_version`, `atletas_creados
+uuid[]`, `grupos_creados uuid[]`, `pertenencias_antes jsonb`, `resumen jsonb`
+(las cifras de la pasada en seco), `deshecha_at`. RLS: `coach_id = auth.uid()`.
+Todo lo que escribe la importación lleva `importacion_id`: deshacer es borrar
+por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
+
+### 3.5 Consentimiento (decisión 4, anotado)
+
+- **Lo gestiona el entrenador**: él tiene la relación con el atleta y su
+  consentimiento; la app trata los datos por cuenta suya. La FC es dato de
+  salud (RGPD art. 9): consentimiento explícito, que él declara.
+- **La app lo deja escrito**: casilla obligatoria por importación, con fecha,
+  quién y versión del texto: «Tengo el consentimiento de estos atletas para
+  importar su histórico de TrainingPeaks, incluidos pulso, RPE, sensaciones y
+  comentarios».
+- **Transparencia**: el atleta ve su histórico importado en su app (lectura
+  propia por RLS) — y así su CTL es el mismo que ve el entrenador.
+- **Retirada**: deshacer la importación o borrar la ficha borra sus
+  actividades de TP y su corpus (cascada + trigger de identidad).
+- La lista blanca del importador de la BIBLIOTECA (`TP_ALLOWED_COLUMNS`) **no
+  se toca**: es otro importador con otra regla. Este lleva su propia lista de
+  columnas, escrita y justificada en su cabecera.
+
+### 3.6 Confidencialidad entre atletas en el corpus (propuesta)
+
+1. **Lo que no llega no se puede citar.** Al modelo del resumen va UNA
+   temporada de UN atleta, solo las 6 columnas planificadas, sin nombre; los
+   nombres del roster que aparezcan en títulos o descripciones se cambian por
+   «[atleta]» antes de enviar.
+2. **Una sola puerta de lectura**: `lib/corpus/leer.ts`, `paraAtleta(id)`: sus
+   temporadas, identificadas; las de otros, solo como precedente anónimo
+   (perfil + distancia + «temporada 24/25»; sin nombre, email, grupo ni fecha
+   más fina que el mes). La garantía no es una instrucción al modelo: es que el
+   dato no le llega.
+3. **Quién lo ve**: solo el entrenador (RLS solo entrenador; la app del atleta
+   no lee `corpus_*`). El borrador de mensajes al atleta (`lib/ai/messages/`)
+   no recibe nunca precedentes de otros atletas.
+4. **Riesgo residual** (decide el dueño): con 10-30 atletas en un club, «70.3,
+   N6/N4, 8 h, 24/25» puede reidentificar. Para el entrenador no es secreto
+   (son suyos); para un texto que llega a otro atleta sí, y por eso el punto 3.
+
+### 3.7 Dónde va cada pieza (`docs/ESTRUCTURA.md`)
+
+| Pieza | Fichero |
+|---|---|
+| Abrir el ZIP | `lib/workouts/tp-zip.ts` (existe; corre en el navegador) |
+| Trocear el CSV | Sacar `parseCsv` (hoy privado) de `lib/workouts/import-trainingpeaks.ts` a `lib/workouts/tp-csv.ts`: un solo lector de CSV de TP |
+| Dominio nuevo | `lib/importacion-tp/`: `nombre-del-fichero.ts`, `filas.ts` (45 columnas → hecho/planificado), `huella.ts`, `emparejar.ts`, `alta-en-bloque.ts`, `pasada-en-seco.ts` (puros, tests al lado); `aplicar-core.ts`, `deshacer-core.ts` (reciben el cliente) |
+| Crear un atleta | Extraer el núcleo de `createAthlete` (`athletes/actions.ts:82`) a `lib/athletes/alta.ts`: ficha individual y alta en bloque crean por el MISMO camino |
+| Actividades | `lib/actividades/{reglas,fusion,leer}.ts` + `lib/strava/metrics-backfill.ts`, ESPEJO en entrenos-atleta |
+| FC del histórico | `lib/athletes/max-hr.ts`, `threshold-hr.ts` (ESPEJO de `entrenos-atleta/lib/athlete/`) |
+| Corpus | `lib/corpus/` (cortar temporadas, leer con confidencialidad) + `lib/ai/resumen-temporada-historica.ts` + `app/api/corpus/resumen-temporada/route.ts` (`maxDuration = 300`, una temporada por llamada) |
+| Pantalla | `app/(app)/athletes/importar/page.tsx` + `importar-actions.ts` (fina) + `components/athletes/importar-tp/` |
+
+### 3.8 Migraciones (las aplica el dueño; el código tolera que falten)
+
+| # | Fichero | Fase | Qué | Cuándo |
+|---|---|---|---|---|
+| 1 | `…_atletas_email_unico.sql` | F1 | Índice único parcial sobre `lower(email)` | Antes del primer alta en bloque (0 repetidos hoy) |
+| 2 | `…_importaciones_tp.sql` | F1 | `tp_importaciones` + RLS | Con F1 |
+| 3 | `…_actividades_trainingpeaks.sql` | F2 | `trainingpeaks_activities` + índices + RLS + grant de columna | **Después** de desplegar las DOS apps |
+| 4 | `…_corpus_temporadas.sql` | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | Con F4 |
+
+Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
+
+## 4 · Fases
+
+| Fase | Qué | Entregable verificable | Jornadas |
+|---|---|---|---|
+| **F1** | Alta en bloque + subida multi-ZIP + emparejado + pasada en seco | (a) Pegar 5 atletas de prueba con grupo → creados en su grupo; Deshacer → roster y grupos como antes. (b) Con los 2 ZIP reales y una copia «(1)»: atleta propuesto por el nombre del fichero; 592 + 520 filas, la copia y las 2 del día frontera descartadas; cifras iguales a las de §0. **Nada de TP escrito.** En iPad, las dos orientaciones | 3 |
+| **F2** | Lo hecho → actividades + CTL | Importar los 2 ZIP del atleta real: sus sesiones de mar-jul 2026 salen UNA vez (fundidas con Strava) en el listado y en el PMC; el CTL de hoy es el mismo en la ficha del entrenador y en la app del atleta; Deshacer devuelve el CTL anterior al decimal. Tests de la regla por día (doble sesión, sin deporte, ±10 %) | 3 |
+| **F3** | Perfil: FC del histórico (+ peso según A) | La tarjeta propone FC máx/umbral con las sesiones que la sostienen; Usar → FC guardada, TSS recalculado (las de TP sin umbral pasan a hrTSS) y el CTL se mueve | 1,5 |
+| **F4** | Resumen de temporada | Las 2 temporadas reales resumidas con procedencia (cada mesociclo cita sus semanas); coste por temporada visible en `/usage`; él pone su veredicto; un test prueba que el copiloto de OTRO atleta solo ve el precedente anónimo. **Antes de lanzar las 20-90**: él dice «sí, esto es lo que hice» (la prueba barata del corpus §8) | 3 |
+| | | **Total** | **10,5** |
+
+**Por qué F2 (lo hecho) va antes que F3 (perfil)**, al revés que el encargo:
+
+- La FC del histórico se calcula sobre las actividades **guardadas** y de
+  todas las fuentes, no sobre el ZIP en memoria: así sirve también al atleta
+  que nunca usó TP, y es el mismo cálculo que ya hace su app.
+- Aceptar la FC es lo que hace existir el TSS de un atleta sin potencia ni
+  ritmo umbral, y **hoy 0 atletas tienen FC umbral**. Un atleta nuevo importado
+  tendrá actividades sin carga hasta F3; con F3 detrás, aceptar recalcula todo
+  lo importado de una vez.
+
+F4 solo depende de F1: puede ir antes que F2-F3 si lo urgente es «de dónde
+viene el atleta» y no la carga (decisión **D**).
+
+## 5 · Riesgos y lo que hay que verificar antes de empezar
+
+**CHECKs de procedencia** (verificados en producción el 14-oct):
+
+| CHECK | ¿Lo toca este diseño? |
+|---|---|
+| `workouts.source` | No: no se escribe en la biblioteca (y ya admite `coach_imported`) |
+| `athlete_field_history.updated_by_role` (`coach`, `athlete`) | Sí, con `coach` (acepta el entrenador): cabe |
+| `athlete_injuries.source` | No |
+| `workout_assignments.actual_tss_source` | No: TP nunca marca «hecho» |
+| `lotes_automaticos.tipo` | No: deshacer propio |
+| `athlete_threshold_proposals_value_chk` | No se usa (no admite FC) |
+| `athlete_performance_history.source` | La tabla no existe |
+
+**Riesgos**:
+
+1. **Sin hora**: la regla es por día. Doble sesión del mismo deporte (19 días
+   en 2 temporadas) se resuelve por duración; el peor caso se ve en la pasada
+   en seco, no en el CTL.
+2. **TSS de bici con potencia MEDIA**: TP no exporta la potencia normalizada,
+   así que queda por debajo en la proporción VI² (en rodillo casi nada; con
+   cambios de ritmo, más). Deducir el FTP de TP de potencia/IF no es fiable
+   (dispersión 181-245 W entre p10 y p90 en una misma temporada): no se hace.
+   La pasada en seco enseña nuestro TSS frente al de TP para verlo.
+3. **Umbral de hoy sobre historia vieja**: solo pesa en los últimos 545 días
+   (`PMC_ARRANQUE_DIAS`); lo anterior no mueve el CTL de hoy.
+4. **Atleta sin umbrales → TSS nulo hasta F3**: la pantalla dice «sin carga
+   calculada (falta FC umbral)», nunca un CTL 0 a secas.
+5. **ESPEJO**: desplegar una app sin la otra da dos CTL. Las dos en la misma
+   entrega; `leer.ts` tolera la tabla ausente.
+6. **iPad**: Archivos descomprime al tocar y se pierde el nombre. Se admite el
+   CSV suelto con atleta a mano, y la pantalla lo avisa.
+7. **Email único**: dos atletas con el mismo email (un padre con dos hijos) los
+   para el índice. Es correcto: el email es su entrada a la app.
+8. **Volumen**: 10.000-50.000 filas. Leer «lo que ya estaba» pagina
+   (`leerTodas`): PostgREST corta en 1.000 sin avisar.
+9. **Coste del resumen**: entrada medida 10-12 mil tokens por temporada + ~3
+   mil de instrucciones; salida con procedencia ~3-6 mil + razonamiento. A los
+   precios de `pricing.ts` (gpt-5: 1,25 / 10 $ por millón) ≈ **0,05-0,20 $ por
+   temporada → 2-18 $ por 20-90 temporadas, una vez**. Guardas: tope de tokens
+   de salida, coste registrado aunque falle, sin reintento automático, abortar
+   si vuelve vacío (dos llamadas ya se comieron el 81 % del gasto devolviendo
+   cero caracteres), y esquema sin `.min(1)` en campos opcionales (el que
+   congeló la tool). A/B de modelo con las 2 temporadas reales antes del lote.
+10. **ToS §23 de TP**: el entrenador exporta por la vía oficial lo de sus
+    atletas; sin scraping ni API. Bajo y ya documentado (`importacion.md` §5).
+
+**Verificar antes de empezar**:
+
+- [ ] Exportar en TP UN atleta de su roster (no la cuenta propia) con solo el
+  resumen: confirmar que el ZIP trae solo `workouts.csv` y el nombre
+  `WorkoutExport-<Apellido>-<Nombre>-…`.
+- [ ] En su iPad: que Safari deja el `.zip` sin descomprimir y que «Elegir
+  ZIP…» deja marcar varios.
+- [ ] Antes de F2: confirmar con qué atleta de producción casa el export de
+  prueba (si no es el mismo, la prueba del solape con Strava no vale).
+- [ ] Migración 1 aplicada antes del primer alta en bloque.
+
+## 6 · Decisiones abiertas
+
+**A · Peso.** `workouts.csv` no lo trae.
+  1. Columna opcional «Peso» en la lista del alta en bloque.
+     **Recomendada**: no depende de TP y respeta «sin métricas».
+  2. Leer SOLO el peso de `metrics.csv`: otra casilla al exportar en TP, y
+     reabre la decisión 1.
+
+**B · Corte de temporada del resumen.** Fecha fija 1-jul (la de sus propias
+descargas) — **recomendada** — o por carrera A (exige deducir la carrera, que a
+veces no tiene fila).
+
+**C · Confidencialidad.** ¿Se aprueba §3.6: precedentes de otros atletas solo
+anónimos, solo para el entrenador, y nunca en nada que llegue al atleta?
+
+**D · Orden.** ¿F4 (resumen) antes que F2-F3 (carga y perfil)? Solo necesita F1.
