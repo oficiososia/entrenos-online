@@ -82,7 +82,7 @@ Nadie los ha mirado uno a uno. **No dan permiso para borrar**: hasta que alguien
 
 | Export | Módulo | Qué es (su docblock) | Por qué está clasificado así |
 |---|---|---|---|
-| `quitarVeto` | `lib/library/vetos-de-forma.ts`:143 | Quita un veto. Para que rechazar se pueda deshacer. | Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función *(2026-08-24)* |
+| `quitarVeto` | `lib/library/vetos-de-forma.ts`:113 | Quita un veto. Para que rechazar se pueda deshacer. | Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función *(2026-08-24)* |
 | `structureStatusSchema` | `lib/workouts/structure.ts`:42 | *sin documentar* | NO es sobra: es la mitad zod de un contrato de columna que la cabecera del módulo documenta a mano (`workouts.structure_status text 'parsed'\|'partial'\|'manual'\|'unparsed'`) y promete como parte de la superficie («helpers puros mínimos: validación, vacío, constantes de estado»). No se compone con los otros siete porque NO PUEDE: `workoutStructureSchema` es `.strict()` sobre {version, steps, pool_length_m} y `structure_status` es una columna HERMANA, no un campo del JSON. Sus dos gemelos están vivos: `STRUCTURE_STATUSES` tiene test (structure.test.ts:201) y el tipo `StructureStatus` lo importan 6+ ficheros de app. Y hay cuatro lectores en producción haciendo `as StructureStatus` sin validar (blocks/[blockId]/page.tsx:643 y :924, swim-tools.ts:544 y :550) — justo el hueco que este schema tapa *(2026-08-24)* |
 
 ### El ruido conocido (aquí abajo para que no tape lo de arriba)
@@ -1121,7 +1121,7 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
 LAS FORMAS QUE ÉL HA RECHAZADO — el veto que sobrevive a cerrar la pantalla.
 
-<sub>156 líneas · 7 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
+<sub>125 líneas · 7 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|

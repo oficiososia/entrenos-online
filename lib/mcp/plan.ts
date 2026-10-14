@@ -22,7 +22,7 @@ import { horasDelBloque, type OrigenHorasDelBloque } from "@/lib/periodization/h
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { resolveEffectiveLimiterDiscipline, type Discipline } from "@/lib/periodization/discipline-volume";
 import { limitadorDeLaFicha } from "@/lib/periodization/seed-plan-volume-core";
-import { untyped, type McpSupabase } from "@/lib/mcp/client";
+import type { McpSupabase } from "@/lib/mcp/client";
 import {
   dbError,
   isInWeek,
@@ -346,9 +346,9 @@ export async function getPlanState(
     };
   }
 
-  /* --- Avisos del plan (fail-soft: falta en database.types.ts) ----------- */
+  /* --- Avisos del plan (fail-soft: un fallo no tumba el resumen) -------- */
   let avisos_plan: Array<{ codigo: string; mensaje: string }> | null = null;
-  const warnRes = await untyped(supabase)
+  const warnRes = await supabase
     .from("plan_warnings")
     .select("code, message")
     .eq("periodization_id", plan.id)
@@ -358,12 +358,10 @@ export async function getPlanState(
       "Avisos del plan no disponibles en esta base de datos (tabla plan_warnings ausente).",
     );
   } else {
-    avisos_plan = (warnRes.data ?? []).map(
-      (w: { code: string; message: string }) => ({
-        codigo: w.code,
-        mensaje: w.message,
-      }),
-    );
+    avisos_plan = (warnRes.data ?? []).map((w) => ({
+      codigo: w.code,
+      mensaje: w.message,
+    }));
   }
 
   /* --- Pendientes por validar ------------------------------------------- */

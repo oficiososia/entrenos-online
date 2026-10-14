@@ -29,12 +29,8 @@
  * avería, y se sirve como error. Servirlo como «no has rechazado nada» sería la
  * avería de la que este proyecto lleva doce instancias contadas.
  *
- * ── LO ÚNICO QUE QUEDA DEL RODEO ────────────────────────────────────────────
- * `lib/database.types.ts` todavía no conoce la tabla —no se ha regenerado desde
- * que se aplicó la migración— así que el cliente tipado no la admite y se habla
- * con ella por un camino tipado A MANO, acotado a este fichero y a estas cuatro
- * columnas. **En cuanto se regeneren los tipos, `ClienteConVetos` se borra** y
- * el compilador vuelve a cubrir las columnas.
+ * Se habla con la tabla por el cliente tipado: `lib/database.types.ts` la
+ * conoce y el compilador cubre sus columnas.
  */
 
 import type { ClienteDeLectura } from "@/lib/library/ritmo-de-celda";
@@ -60,36 +56,12 @@ export interface VetosDeLaCelda {
   error: string | null;
 }
 
-/**
- * El rodeo tipado a mano. `from()` del cliente generado solo admite tablas que
- * estén en `Database`, y ésta todavía no lo está porque los tipos no se han
- * regenerado desde que la migración se aplicó. Se acota aquí para que el resto
- * del repo siga tipado de verdad.
- */
-type ClienteConVetos = {
-  from: (tabla: string) => {
-    select: (cols: string) => {
-      eq: (col: string, val: number) => Promise<{ data: unknown[] | null; error: { code?: string; message: string } | null }>;
-    };
-    upsert: (
-      fila: Record<string, unknown>,
-      opts: { onConflict: string },
-    ) => Promise<{ error: { code?: string; message: string } | null }>;
-    delete: () => {
-      eq: (col: string, val: number) => {
-        eq: (col2: string, val2: string) => Promise<{ error: { code?: string; message: string } | null }>;
-      };
-    };
-  };
-};
-
 /** Las formas que él ha rechazado en esta coordenada. */
 export async function vetosDeLaCelda(
   supabase: ClienteDeLectura,
   blockId: number,
 ): Promise<VetosDeLaCelda> {
-  const cliente = supabase as unknown as ClienteConVetos;
-  const { data, error } = await cliente
+  const { data, error } = await supabase
     .from(TABLA_VETOS)
     .select("shape_signature, sample_text")
     .eq("block_id", blockId);
@@ -102,9 +74,8 @@ export async function vetosDeLaCelda(
     };
   }
 
-  const filas = (data ?? []) as Array<{ shape_signature: string; sample_text: string | null }>;
   return {
-    vetos: filas.map((f) => ({ firma: f.shape_signature, texto: f.sample_text })),
+    vetos: (data ?? []).map((f) => ({ firma: f.shape_signature, texto: f.sample_text })),
     error: null,
   };
 }
@@ -122,8 +93,7 @@ export async function vetarForma(
   texto: string | null,
   userId: string | null,
 ): Promise<ResultadoDeVeto> {
-  const cliente = supabase as unknown as ClienteConVetos;
-  const { error } = await cliente.from(TABLA_VETOS).upsert(
+  const { error } = await supabase.from(TABLA_VETOS).upsert(
     {
       block_id: blockId,
       shape_signature: firma,
@@ -145,8 +115,7 @@ export async function quitarVeto(
   blockId: number,
   firma: string,
 ): Promise<ResultadoDeVeto> {
-  const cliente = supabase as unknown as ClienteConVetos;
-  const { error } = await cliente.from(TABLA_VETOS).delete().eq("block_id", blockId).eq("shape_signature", firma);
+  const { error } = await supabase.from(TABLA_VETOS).delete().eq("block_id", blockId).eq("shape_signature", firma);
   if (error) {
     console.error("[quitarVeto] no se ha podido borrar el veto:", error);
     return { ok: false, error: "No se ha podido quitar el rechazo." };

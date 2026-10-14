@@ -12,7 +12,7 @@
  * (`athlete_discipline_levels` apunta a `disciplines` y a `athlete_levels`).
  */
 
-import { untyped, type McpSupabase } from "@/lib/mcp/client";
+import type { McpSupabase } from "@/lib/mcp/client";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 import {
@@ -366,12 +366,11 @@ export async function getAthleteContext(
         data: r.data ? [...r.data].sort((x, y) => x.event_date.localeCompare(y.event_date)).slice(0, 20) : null,
         error: r.error,
       })),
-      // FAIL-SOFT: `athlete_injuries` es reciente (migración 20260803160000),
-      // no está en database.types.ts y puede no existir en esta BD. Un fallo
-      // aquí NO puede tumbar la ficha: se devuelve `lesiones_activas: null` +
-      // un aviso, que es información honesta ("no lo sé") y no un array vacío
-      // mintiendo ("no tiene").
-      untyped(supabase)
+      // FAIL-SOFT: un fallo leyendo `athlete_injuries` NO puede tumbar la
+      // ficha: se devuelve `lesiones_activas: null` + un aviso, que es
+      // información honesta ("no lo sé") y no un array vacío mintiendo ("no
+      // tiene").
+      supabase
         .from("athlete_injuries")
         .select(
           "id, body_zone, side, status, severity, title, restrictions, started_on",

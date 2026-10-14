@@ -3,8 +3,10 @@
 /**
  * grupos-seccion.tsx — La sección de GRUPOS de la vista de atletas, siempre a
  * la vista (no plegada): los grupos del entrenador con su color, cuántos
- * atletas tienen y lo que deciden; crear, renombrar, recolorear y borrar; y el
- * filtro de la lista por grupo (`?grupo=<id>` o `?grupo=ninguno`).
+ * atletas tienen y lo que deciden; crear, renombrar, recolorear y borrar.
+ * Tocar la tarjeta de un grupo abre su FICHA (`/athletes/grupos/<id>`); el
+ * filtro de la lista por grupo (`?grupo=<id>` o `?grupo=ninguno`) queda como
+ * acción secundaria visible dentro de la tarjeta, y «Todos los atletas» lo quita.
  *
  * Sin la migración de grupos, dice «pendiente de activar» y no ofrece nada que
  * escriba: la lista de atletas sigue igual.
@@ -13,7 +15,7 @@
 import * as React from "react";
 import Link from "next/link";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { MoreHorizontal, Pencil, Plus, Trash2, Users, Loader2, ArrowUpRight } from "lucide-react";
+import { ListFilter, MoreHorizontal, Pencil, Plus, Trash2, Users, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -147,54 +149,77 @@ export function GruposSeccion({
             const activo = filtro === g.id;
             return (
               <li key={g.id}>
+                {/*
+                  Tocar la tarjeta abre la FICHA del grupo (petición del entrenador,
+                  14-oct). Enlace superpuesto: el `::after` del enlace principal
+                  cubre la tarjeta entera, y las acciones secundarias (filtrar la
+                  lista y el menú ⋯) son HERMANAS por encima (`relative z-10`), no
+                  hijas — nada de enlaces anidados.
+                */}
                 <div
+                  data-grupo-tarjeta={g.id}
                   className={cn(
-                    "flex h-full items-start gap-2 rounded-lg border px-3 py-2 transition-colors",
+                    "relative flex h-full flex-col gap-1.5 rounded-lg border px-3 py-2 transition-colors",
                     activo ? "border-foreground/40 bg-muted/40" : "border-border bg-card hover:bg-muted/30",
                   )}
                 >
+                  <div className="flex items-start gap-2">
+                    <Link
+                      href={`/athletes/grupos/${g.id}`}
+                      title={`Abrir la ficha de ${g.nombre}`}
+                      className="flex min-w-0 flex-1 flex-col outline-none after:absolute after:inset-0 after:rounded-lg after:content-[''] focus-visible:after:ring-2 focus-visible:after:ring-ring"
+                    >
+                      <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
+                        <PuntoDeGrupo color={g.color} />
+                        <span className="truncate">{g.nombre}</span>
+                      </span>
+                      <span className="text-xs text-muted-foreground">
+                        {g.miembros.length} atleta{g.miembros.length === 1 ? "" : "s"} · ciclo{" "}
+                        <span className="font-mono tabular-nums">{textoCiclo(g.recovery_cycle_weeks)}</span>
+                      </span>
+                      {g.available_days || g.weekly_hours_target != null ? (
+                        <span className="text-[11px] text-muted-foreground">
+                          Ref.: {textoDias(g.available_days)} · {textoHoras(g.weekly_hours_target)}
+                        </span>
+                      ) : null}
+                    </Link>
+                    <DropdownMenu>
+                      <DropdownMenuTrigger
+                        render={
+                          <Button
+                            variant="ghost"
+                            size="icon-sm"
+                            className="relative z-10 pointer-coarse:size-11"
+                            aria-label={`Acciones del grupo ${g.nombre}`}
+                          />
+                        }
+                      >
+                        <MoreHorizontal aria-hidden="true" />
+                      </DropdownMenuTrigger>
+                      <DropdownMenuContent align="end">
+                        <DropdownMenuItem onClick={() => setEditando(g)}>
+                          <Pencil aria-hidden="true" />
+                          Renombrar o cambiar color
+                        </DropdownMenuItem>
+                        <DropdownMenuSeparator />
+                        <DropdownMenuItem variant="destructive" onClick={() => setBorrando(g)}>
+                          <Trash2 aria-hidden="true" />
+                          Borrar grupo
+                        </DropdownMenuItem>
+                      </DropdownMenuContent>
+                    </DropdownMenu>
+                  </div>
                   <Link
                     href={hrefFiltro(activo ? null : g.id)}
                     aria-current={activo ? "true" : undefined}
-                    title={activo ? "Quitar el filtro" : `Ver solo los atletas de ${g.nombre}`}
-                    className="flex min-w-0 flex-1 flex-col outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className={cn(
+                      "relative z-10 inline-flex min-h-8 items-center gap-1.5 self-start rounded-md border bg-background px-2 text-xs font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:min-h-11 pointer-coarse:px-3",
+                      activo ? "border-foreground/40 text-foreground" : "border-border text-muted-foreground hover:text-foreground",
+                    )}
                   >
-                    <span className="flex min-w-0 items-center gap-1.5 text-sm font-medium">
-                      <PuntoDeGrupo color={g.color} />
-                      <span className="truncate">{g.nombre}</span>
-                    </span>
-                    <span className="text-xs text-muted-foreground">
-                      {g.miembros.length} atleta{g.miembros.length === 1 ? "" : "s"} · ciclo{" "}
-                      <span className="font-mono tabular-nums">{textoCiclo(g.recovery_cycle_weeks)}</span>
-                    </span>
-                    {g.available_days || g.weekly_hours_target != null ? (
-                      <span className="text-[11px] text-muted-foreground">
-                        Ref.: {textoDias(g.available_days)} · {textoHoras(g.weekly_hours_target)}
-                      </span>
-                    ) : null}
+                    <ListFilter className="size-3.5" aria-hidden="true" />
+                    {activo ? "Viendo sus atletas · quitar el filtro" : "Ver sus atletas en la lista"}
                   </Link>
-                  <DropdownMenu>
-                    <DropdownMenuTrigger
-                      render={<Button variant="ghost" size="icon-sm" aria-label={`Acciones del grupo ${g.nombre}`} />}
-                    >
-                      <MoreHorizontal aria-hidden="true" />
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => router.push(`/athletes/grupos/${g.id}`)}>
-                        <ArrowUpRight aria-hidden="true" />
-                        Ficha del grupo
-                      </DropdownMenuItem>
-                      <DropdownMenuItem onClick={() => setEditando(g)}>
-                        <Pencil aria-hidden="true" />
-                        Renombrar o cambiar color
-                      </DropdownMenuItem>
-                      <DropdownMenuSeparator />
-                      <DropdownMenuItem variant="destructive" onClick={() => setBorrando(g)}>
-                        <Trash2 aria-hidden="true" />
-                        Borrar grupo
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
                 </div>
               </li>
             );

@@ -501,37 +501,12 @@ export async function upsertAthleteThreshold(input: {
 // ---------------------------------------------------------------------------
 
 /**
- * Resuelve la propuesta de umbral de UNA disciplina del atleta.
- *
- * `athlete_threshold_proposals` la crea
- * `supabase/migrations/20260720120000_athlete_threshold_proposals.sql`
- * (PENDIENTE DE APLICAR), así que `lib/database.types.ts` todavía no la
- * declara: se castea el cliente para el UPDATE, mismo patrón defensivo que la
- * lectura en `lib/athletes/threshold-proposals-queries.ts`. La GRANT solo
- * deja tocar `status, resolved_at, resolved_by`; la policy
+ * Resuelve la propuesta de umbral de UNA disciplina del atleta
+ * (`athlete_threshold_proposals`). La GRANT solo deja tocar
+ * `status, resolved_at, resolved_by`; la policy
  * `athlete_threshold_proposals_coach_resolve` limita la fila a los atletas
  * del coach.
  */
-type ResolveProposalClient = {
-  from: (table: "athlete_threshold_proposals") => {
-    update: (patch: {
-      status: "adopted" | "discarded";
-      resolved_at: string;
-      resolved_by: string | null;
-    }) => {
-      eq: (
-        column: "athlete_id",
-        value: string,
-      ) => {
-        eq: (
-          column: "discipline_id",
-          value: number,
-        ) => PromiseLike<{ error: { message: string } | null }>;
-      };
-    };
-  };
-};
-
 async function resolveProposalStatus(
   athleteId: string,
   disciplineId: number,
@@ -539,8 +514,7 @@ async function resolveProposalStatus(
 ): Promise<{ error: string | null }> {
   const supabase = await createClient();
   const user = await getCurrentUser();
-  const client = supabase as unknown as ResolveProposalClient;
-  const { error } = await client
+  const { error } = await supabase
     .from("athlete_threshold_proposals")
     .update({
       status,

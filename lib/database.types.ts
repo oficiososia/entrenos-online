@@ -426,52 +426,67 @@ export type Database = {
       athlete_goal_events: {
         Row: {
           athlete_id: string | null
+          carrera_id: string
           created_at: string
           created_by: string | null
+          dias_afinamiento: number | null
+          dias_transicion: number | null
           distance: string | null
           event_date: string
           group_id: string | null
           id: string
           name: string
           notes: string | null
+          participa: boolean
           periodization_id: string | null
           priority: string
           sport: string | null
           target_ctl: number | null
+          tipo_transicion: string | null
           tsb_target_race_day: number
           updated_at: string
         }
         Insert: {
           athlete_id?: string | null
+          carrera_id: string
           created_at?: string
           created_by?: string | null
+          dias_afinamiento?: number | null
+          dias_transicion?: number | null
           distance?: string | null
           event_date: string
           group_id?: string | null
           id?: string
           name: string
           notes?: string | null
+          participa?: boolean
           periodization_id?: string | null
           priority: string
           sport?: string | null
           target_ctl?: number | null
+          tipo_transicion?: string | null
           tsb_target_race_day?: number
           updated_at?: string
         }
         Update: {
           athlete_id?: string | null
+          carrera_id?: string
           created_at?: string
           created_by?: string | null
+          dias_afinamiento?: number | null
+          dias_transicion?: number | null
           distance?: string | null
           event_date?: string
           group_id?: string | null
           id?: string
           name?: string
           notes?: string | null
+          participa?: boolean
           periodization_id?: string | null
           priority?: string
           sport?: string | null
           target_ctl?: number | null
+          tipo_transicion?: string | null
           tsb_target_race_day?: number
           updated_at?: string
         }
@@ -481,6 +496,13 @@ export type Database = {
             columns: ["athlete_id"]
             isOneToOne: false
             referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "athlete_goal_events_carrera_id_fkey"
+            columns: ["carrera_id"]
+            isOneToOne: false
+            referencedRelation: "carreras"
             referencedColumns: ["id"]
           },
           {
@@ -925,6 +947,81 @@ export type Database = {
           },
         ]
       }
+      carreras: {
+        Row: {
+          alta: string
+          alta_detalle: string | null
+          categorias: string[]
+          coach_id: string
+          created_at: string
+          created_by: string | null
+          deporte: string | null
+          dias_afinamiento: number | null
+          dias_transicion: number | null
+          distancia: string | null
+          distancia_oficial: string | null
+          enlace: string | null
+          fecha: string
+          fecha_fin: string | null
+          fuente: string | null
+          id: string
+          lugar: string | null
+          nombre: string
+          notas: string | null
+          por_equipos: boolean
+          tipo_transicion: string | null
+          updated_at: string
+        }
+        Insert: {
+          alta?: string
+          alta_detalle?: string | null
+          categorias?: string[]
+          coach_id: string
+          created_at?: string
+          created_by?: string | null
+          deporte?: string | null
+          dias_afinamiento?: number | null
+          dias_transicion?: number | null
+          distancia?: string | null
+          distancia_oficial?: string | null
+          enlace?: string | null
+          fecha: string
+          fecha_fin?: string | null
+          fuente?: string | null
+          id?: string
+          lugar?: string | null
+          nombre: string
+          notas?: string | null
+          por_equipos?: boolean
+          tipo_transicion?: string | null
+          updated_at?: string
+        }
+        Update: {
+          alta?: string
+          alta_detalle?: string | null
+          categorias?: string[]
+          coach_id?: string
+          created_at?: string
+          created_by?: string | null
+          deporte?: string | null
+          dias_afinamiento?: number | null
+          dias_transicion?: number | null
+          distancia?: string | null
+          distancia_oficial?: string | null
+          enlace?: string | null
+          fecha?: string
+          fecha_fin?: string | null
+          fuente?: string | null
+          id?: string
+          lugar?: string | null
+          nombre?: string
+          notas?: string | null
+          por_equipos?: boolean
+          tipo_transicion?: string | null
+          updated_at?: string
+        }
+        Relationships: []
+      }
       cell_progression_steps: {
         Row: {
           created_at: string
@@ -1211,6 +1308,7 @@ export type Database = {
       group_plan_slots: {
         Row: {
           borrado_en: string | null
+          carrera_id: string | null
           created_at: string
           day_of_week: number
           discipline: string
@@ -1232,6 +1330,7 @@ export type Database = {
         }
         Insert: {
           borrado_en?: string | null
+          carrera_id?: string | null
           created_at?: string
           day_of_week: number
           discipline: string
@@ -1253,6 +1352,7 @@ export type Database = {
         }
         Update: {
           borrado_en?: string | null
+          carrera_id?: string | null
           created_at?: string
           day_of_week?: number
           discipline?: string
@@ -1273,6 +1373,13 @@ export type Database = {
           zone?: string | null
         }
         Relationships: [
+          {
+            foreignKeyName: "group_plan_slots_carrera_id_fkey"
+            columns: ["carrera_id"]
+            isOneToOne: false
+            referencedRelation: "carreras"
+            referencedColumns: ["id"]
+          },
           {
             foreignKeyName: "group_plan_slots_microcycle_id_fkey"
             columns: ["microcycle_id"]
@@ -1788,24 +1895,33 @@ export type Database = {
       mesocycle_discipline_intent: {
         Row: {
           discipline_code: string
+          focus_zone: string | null
           intent_text: string | null
+          load_mode: string | null
           mesocycle_id: string
+          phase_code: string | null
           quality_band: string | null
           quality_emphasis: number
           updated_at: string
         }
         Insert: {
           discipline_code: string
+          focus_zone?: string | null
           intent_text?: string | null
+          load_mode?: string | null
           mesocycle_id: string
+          phase_code?: string | null
           quality_band?: string | null
           quality_emphasis?: number
           updated_at?: string
         }
         Update: {
           discipline_code?: string
+          focus_zone?: string | null
           intent_text?: string | null
+          load_mode?: string | null
           mesocycle_id?: string
+          phase_code?: string | null
           quality_band?: string | null
           quality_emphasis?: number
           updated_at?: string
@@ -2463,6 +2579,7 @@ export type Database = {
         Row: {
           created_at: string
           display_name: string | null
+          funciones_en_reserva_visibles: string[]
           id: string
           role: string
           voice_provider: string
@@ -2470,6 +2587,7 @@ export type Database = {
         Insert: {
           created_at?: string
           display_name?: string | null
+          funciones_en_reserva_visibles?: string[]
           id: string
           role?: string
           voice_provider?: string
@@ -2477,6 +2595,7 @@ export type Database = {
         Update: {
           created_at?: string
           display_name?: string | null
+          funciones_en_reserva_visibles?: string[]
           id?: string
           role?: string
           voice_provider?: string
@@ -3316,117 +3435,6 @@ export type Database = {
           order_index?: number
         }
         Relationships: []
-      }
-      trainingpeaks_activities: {
-        Row: {
-          athlete_id: string
-          average_cadence: number | null
-          average_heartrate: number | null
-          average_speed_ms: number | null
-          average_watts: number | null
-          comentario_atleta: string | null
-          comentario_entrenador: string | null
-          created_at: string
-          datos: Json
-          distance_m: number | null
-          huella: string
-          id: string
-          if_factor: number | null
-          if_tp: number | null
-          importacion_id: string
-          kilojoules: number | null
-          max_cadence: number | null
-          max_heartrate: number | null
-          max_speed: number | null
-          max_watts: number | null
-          moving_time_s: number | null
-          name: string | null
-          rpe: number | null
-          sensacion: number | null
-          sport_type: string
-          start_date_local: string
-          tss: number | null
-          tss_tp: number | null
-          workout_day: string
-        }
-        Insert: {
-          athlete_id: string
-          average_cadence?: number | null
-          average_heartrate?: number | null
-          average_speed_ms?: number | null
-          average_watts?: number | null
-          comentario_atleta?: string | null
-          comentario_entrenador?: string | null
-          created_at?: string
-          datos?: Json
-          distance_m?: number | null
-          huella: string
-          id?: string
-          if_factor?: number | null
-          if_tp?: number | null
-          importacion_id: string
-          kilojoules?: number | null
-          max_cadence?: number | null
-          max_heartrate?: number | null
-          max_speed?: number | null
-          max_watts?: number | null
-          moving_time_s?: number | null
-          name?: string | null
-          rpe?: number | null
-          sensacion?: number | null
-          sport_type: string
-          start_date_local?: never
-          tss?: number | null
-          tss_tp?: number | null
-          workout_day: string
-        }
-        Update: {
-          athlete_id?: string
-          average_cadence?: number | null
-          average_heartrate?: number | null
-          average_speed_ms?: number | null
-          average_watts?: number | null
-          comentario_atleta?: string | null
-          comentario_entrenador?: string | null
-          created_at?: string
-          datos?: Json
-          distance_m?: number | null
-          huella?: string
-          id?: string
-          if_factor?: number | null
-          if_tp?: number | null
-          importacion_id?: string
-          kilojoules?: number | null
-          max_cadence?: number | null
-          max_heartrate?: number | null
-          max_speed?: number | null
-          max_watts?: number | null
-          moving_time_s?: number | null
-          name?: string | null
-          rpe?: number | null
-          sensacion?: number | null
-          sport_type?: string
-          start_date_local?: never
-          tss?: number | null
-          tss_tp?: number | null
-          workout_day?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "trainingpeaks_activities_athlete_id_fkey"
-            columns: ["athlete_id"]
-            isOneToOne: false
-            referencedRelation: "athletes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "trainingpeaks_activities_importacion_id_fkey"
-            columns: ["importacion_id"]
-            isOneToOne: false
-            referencedRelation: "tp_importaciones"
-            referencedColumns: ["id"]
-          },
-        ]
       }
       workout_assignments: {
         Row: {
@@ -4382,6 +4390,7 @@ export type Database = {
         Args: { p_mc_id: string }
         Returns: boolean
       }
+      fn_mis_carreras: { Args: never; Returns: string[] }
       fn_mis_grupos: { Args: never; Returns: string[] }
       fn_periodization_managed_by_coach: {
         Args: { p_periodization_id: string }
