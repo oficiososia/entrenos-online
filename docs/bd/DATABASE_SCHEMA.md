@@ -173,10 +173,10 @@ materializa (RPCs atómicas).
 | `knowledge_documents` | Documento fuente de doctrina. | `title`, `category`, `description`, `source`, `methodology_code` (NULL=transversal; si no, SOLO se recupera con esa metodología activa), `sport_code` (NULL=transversal; aísla doctrina por deporte), `edition` (etiqueta libre "Edición 2026", NULL=sin dato), `effective_on` (fecha desde la que el CONTENIDO rige — no la de impresión del PDF, NULL=sin dato; migración `20260829161404`) | lectura authenticated; escritura service_role + coach (migración 20260723120000) |
 | `knowledge_chunks` | Chunk embebido (pgvector 1536, índice HNSW coseno). | `document_id` FK, `chunk_index`, `content`, `heading` (ancla del deep-link de citas), `embedding` vector(1536) — modelo `text-embedding-3-small`, `metadata` JSONB (hoy siempre `{}`, reservado) | ídem |
 
-## 9. Actividades: Strava e intervals.icu
+## 9. Actividades: Strava, intervals.icu y TrainingPeaks
 
-**Una actividad = una sesión hecha, con N filas de fuente** (`strava_activities` e
-`intervals_activities`). NADIE lee una tabla de fuente directamente: todo pasa por
+**Una actividad = una sesión hecha, con N filas de fuente** (`strava_activities`,
+`intervals_activities` y `trainingpeaks_activities`). NADIE lee una tabla de fuente directamente: todo pasa por
 `lib/actividades/leer.ts` (las dos apps), que detecta la misma sesión y la funde campo a
 campo. Regla de la base: una fila de `intervals_activities` con `matched_strava_id` NO es
 una actividad (es una fuente más de la de Strava). Diseño:
@@ -194,6 +194,11 @@ directamente en remoto; ver RPC_REFERENCE); las de intervals.icu, su traída
 | `strava_athlete_meta` | Zonas y stats del atleta en Strava (1:1). | `athlete_id` PK, `hr_zones`, `power_zones`, `stats` JSONB | ídem |
 | `intervals_activities` | Actividad traída de intervals.icu (que la recibe del reloj: Garmin, COROS…). | `id` TEXT (`i…`), `athlete_id`, `source` (plataforma de origen), `external_id`, `strava_id`¹, resúmenes (`average_*`, `max_*`, `training_load` = su carga, `intensity`), `tss` + `if_factor`¹ (NUESTRO, si es la representante), `matched_strava_id` FK (gemela de Strava), `matched_assignment_id` FK + `manual_pair`¹, `datos`¹ JSONB (la actividad entera de su API) | atleta y su coach: todo (el atleta escribe la traída) |
 | `intervals_activity_details`¹ | Detalle 1:1 de la de intervals.icu, con la forma del de Strava. | `activity_id` PK FK, `hr_zone_buckets`, `power_zone_buckets`, `pace_zone_times`, `streams` (compactados a 1 s), `laps` | ídem |
+| `trainingpeaks_activities`² | Lo hecho que el entrenador importa de TrainingPeaks (histórico, SIN HORA: solo `workout_day`). Sin triggers: nunca marca hecha una asignación. Se borra por sello al deshacer la importación. | `id` TEXT (`tp-<uuid>`), `athlete_id` FK, `importacion_id` FK → `tp_importaciones` (cascada), `huella` (único por atleta), `workout_day`, `start_date_local` (GENERADA: medianoche UTC del día), `sport_type` (estilo Strava), medidos con los nombres de `strava_activities` (`moving_time_s`, `distance_m`, `average_*`/`max_*`, `kilojoules`, `average_speed_ms`, `max_cadence`), `rpe`, `sensacion`, `comentario_atleta`, `comentario_entrenador`, `tss` + `if_factor` (NUESTROS, solo si va sola), `tss_tp` + `if_tp` (referencia, nunca carga), `datos` JSONB (la fila del CSV) | coach: todo (permisos: `select, insert, delete` + `update (tss, if_factor)`); atleta: leer y actualizar solo `tss`/`if_factor`; nada a `anon` |
+
+² Migración `20261014140000` (SIN APLICAR a 2026-10-14; aplicar DESPUÉS de desplegar las dos
+apps; el código la tolera ausente). Reglas de fusión: `lib/actividades/reglas.ts`
+(`TP_RELLENA_MEDIDO`, `TSS_RESPALDO_TP`) y propuesta §3.1 de `specs/importador-tp-atletas/`.
 
 ¹ Migración `20261013100000` (sin aplicar a 2026-10-13). El «hecho» de una asignación
 (`completed_by`/`actual_tss_source = 'actividad'`) sale de sus actividades de las DOS

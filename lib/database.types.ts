@@ -3317,6 +3317,117 @@ export type Database = {
         }
         Relationships: []
       }
+      trainingpeaks_activities: {
+        Row: {
+          athlete_id: string
+          average_cadence: number | null
+          average_heartrate: number | null
+          average_speed_ms: number | null
+          average_watts: number | null
+          comentario_atleta: string | null
+          comentario_entrenador: string | null
+          created_at: string
+          datos: Json
+          distance_m: number | null
+          huella: string
+          id: string
+          if_factor: number | null
+          if_tp: number | null
+          importacion_id: string
+          kilojoules: number | null
+          max_cadence: number | null
+          max_heartrate: number | null
+          max_speed: number | null
+          max_watts: number | null
+          moving_time_s: number | null
+          name: string | null
+          rpe: number | null
+          sensacion: number | null
+          sport_type: string
+          start_date_local: string
+          tss: number | null
+          tss_tp: number | null
+          workout_day: string
+        }
+        Insert: {
+          athlete_id: string
+          average_cadence?: number | null
+          average_heartrate?: number | null
+          average_speed_ms?: number | null
+          average_watts?: number | null
+          comentario_atleta?: string | null
+          comentario_entrenador?: string | null
+          created_at?: string
+          datos?: Json
+          distance_m?: number | null
+          huella: string
+          id?: string
+          if_factor?: number | null
+          if_tp?: number | null
+          importacion_id: string
+          kilojoules?: number | null
+          max_cadence?: number | null
+          max_heartrate?: number | null
+          max_speed?: number | null
+          max_watts?: number | null
+          moving_time_s?: number | null
+          name?: string | null
+          rpe?: number | null
+          sensacion?: number | null
+          sport_type: string
+          start_date_local?: never
+          tss?: number | null
+          tss_tp?: number | null
+          workout_day: string
+        }
+        Update: {
+          athlete_id?: string
+          average_cadence?: number | null
+          average_heartrate?: number | null
+          average_speed_ms?: number | null
+          average_watts?: number | null
+          comentario_atleta?: string | null
+          comentario_entrenador?: string | null
+          created_at?: string
+          datos?: Json
+          distance_m?: number | null
+          huella?: string
+          id?: string
+          if_factor?: number | null
+          if_tp?: number | null
+          importacion_id?: string
+          kilojoules?: number | null
+          max_cadence?: number | null
+          max_heartrate?: number | null
+          max_speed?: number | null
+          max_watts?: number | null
+          moving_time_s?: number | null
+          name?: string | null
+          rpe?: number | null
+          sensacion?: number | null
+          sport_type?: string
+          start_date_local?: never
+          tss?: number | null
+          tss_tp?: number | null
+          workout_day?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trainingpeaks_activities_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trainingpeaks_activities_importacion_id_fkey"
+            columns: ["importacion_id"]
+            isOneToOne: false
+            referencedRelation: "tp_importaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_assignments: {
         Row: {
           actual_tss: number | null
