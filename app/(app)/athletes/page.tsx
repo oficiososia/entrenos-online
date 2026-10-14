@@ -1,4 +1,6 @@
 import * as React from "react";
+import Link from "next/link";
+import { Upload } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import {
@@ -8,6 +10,7 @@ import {
 import { AthletesFilters } from "@/components/athletes/athletes-filters";
 import { AthletesTable } from "@/components/athletes/athletes-table";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
+import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 import { createClient } from "@/lib/supabase/server";
@@ -113,7 +116,13 @@ export default async function AthletesPage({
             total
           </p>
         </div>
-        <NewAthleteDialog />
+        <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" render={<Link href="/athletes/importar" />} className="min-h-11 px-3 text-sm">
+            <Upload aria-hidden="true" />
+            Importar de TrainingPeaks
+          </Button>
+          <NewAthleteDialog />
+        </div>
       </div>
 
       {totalAll > 0 || totalTest > 0 ? (

@@ -344,10 +344,16 @@ F1 se parte en dos entregas:
   aplicar**. Medido con los dos ZIP reales de 12 meses: 592 + 520 filas, 342 +
   292 hechas, 543 + 469 planificadas, las 2 filas del día frontera repetidas
   entre las dos descargas, 1.113 repetidas con una copia «(1)» de cada una.
-- **F1b · la pantalla — pendiente.** `app/(app)/athletes/importar/` con sus
-  tres pasos, la action fina que llama a `aplicarImportacion` y
-  `deshacerImportacion`, «Importaciones anteriores» y la verificación en iPad
-  (las dos orientaciones).
+- **F1b · la pantalla — construida (14-oct).** `app/(app)/athletes/importar/`
+  con sus tres pasos en una página, la action fina que llama a
+  `aplicarImportacion` y `deshacerImportacion`, «Importaciones anteriores»
+  (con su aviso EXPLÍCITO si falta la migración) y `components/athletes/importar-tp/`.
+  Entradas: «Importar de TrainingPeaks» en `/athletes` e «Importar atletas a
+  este grupo» en la ficha del grupo (`?grupo=<id>`). Verificada a 1366×1024 y
+  1024×1366 con `hasTouch`. **En F1 aplicar solo crea atletas y grupos: la
+  pantalla lo dice antes del botón («Crear N atletas», sin prometer sesiones) y
+  en el resultado.** Pendiente de probar en vivo (con escritura real) por una
+  persona: crear y deshacer.
 
 Decisiones de F1a que la spec no fijaba: `aplicarImportacion` se **niega a
 aplicar si alguna línea tiene error** (no resuelve ambigüedades sola) y salta
@@ -355,6 +361,18 @@ las `ya_existe` sin moverlas de grupo; el mismo email en una ficha ajena
 (nombre distinto) es error, y con el nombre de la misma persona es
 `ya_existe`; el emparejado distingue coincidencia **exacta** de **parcial**
 (un segundo apellido que TP no trae) y propone solo con un candidato.
+
+Decisiones de F1b que la spec no fijaba: «crear el grupo X» desmarcado deja a
+sus atletas **sin grupo** (`gruposQueNoSeCrean`); el grupo de `?grupo=` entra
+como `grupoPorDefecto` del núcleo (lo aplican por igual la pantalla y el
+servidor, que vuelve a leer el texto); una línea nueva con el mismo nombre que
+otra **avisa pero no bloquea** (dos personas pueden llamarse igual; el email las
+distingue); lo que el entrenador elige a mano para un fichero apuntando a una
+línea nueva **se invalida si esa línea cambia de nombre** (nunca se mueve en
+silencio a otra persona); «Rellenar con los nombres de los ZIP» no repite a
+quien ya está en el cuadro o en el roster; el botón de crear se apaga si falta
+la migración de `tp_importaciones`; el resumen guardado en la importación son
+solo números, sin nombres.
 
 **Por qué F2 (lo hecho) va antes que F3 (perfil)**, al revés que el encargo:
 

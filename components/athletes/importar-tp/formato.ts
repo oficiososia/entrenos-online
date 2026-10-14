@@ -1,0 +1,38 @@
+/**
+ * Formatos de texto de la pantalla de importación: fechas y plurales.
+ *
+ * Las fechas de las filas son `AAAA-MM-DD` (un DÍA, sin hora ni zona): se
+ * formatean a mano para que el servidor y el navegador pinten lo mismo (un
+ * `toLocaleDateString` con la zona del equipo lo desplazaría un día).
+ */
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** `2025-07-02` → `2 jul 2025`. */
+export function fechaCorta(iso: string): string {
+  const [a, m, d] = iso.split("-").map(Number);
+  return `${d} ${MESES[m - 1]} ${a}`;
+}
+
+/** `{ desde, hasta }` → `2 jul 2025 – 1 jul 2026`. */
+export function rangoCorto(r: { desde: string; hasta: string }): string {
+  return `${fechaCorta(r.desde)} – ${fechaCorta(r.hasta)}`;
+}
+
+const INSTANTE = new Intl.DateTimeFormat("es-ES", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/Madrid",
+});
+
+/** Un instante ISO de la base, a la hora del entrenador (Madrid) en servidor y navegador por igual. */
+export function instante(iso: string): string {
+  return INSTANTE.format(new Date(iso));
+}
+
+export function plural(n: number, uno: string, varios: string): string {
+  return `${n.toLocaleString("es-ES")} ${n === 1 ? uno : varios}`;
+}

@@ -50,6 +50,11 @@ export default async function GrupoPage({
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
       {volver}
+      {res.estado === "activo" ? (
+        <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${id}`} />} className="min-h-11 self-start">
+          Importar atletas a este grupo
+        </Button>
+      ) : null}
       {res.estado === "pendiente" ? (
         <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
           <p className="font-medium">Grupos · pendiente de activar</p>
