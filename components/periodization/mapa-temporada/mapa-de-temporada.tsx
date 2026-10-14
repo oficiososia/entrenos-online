@@ -491,7 +491,7 @@ export function MapaDeTemporada({ grupoId, datos, nuevo }: { grupoId: string; da
         <p className="mt-1 text-muted-foreground">
           Aquí irá la propuesta de entrenos por bloque y deporte (a partir de lo que pongas en cada casilla). Todavía no está:
           hoy los entrenos se ponen como huecos en el{" "}
-          <Link href={`/athletes/grupos/${grupoId}#plan`} className="underline underline-offset-4">
+          <Link href={`/athletes/grupos/${grupoId}#plan`} className="touch-target underline underline-offset-4">
             plan del grupo
           </Link>
           .

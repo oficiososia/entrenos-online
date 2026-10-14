@@ -51,7 +51,7 @@ export function CarrerasEncima({
         <h2 className="text-sm font-semibold">Carreras</h2>
         <span className="text-xs text-muted-foreground">
           del grupo y de sus subgrupos, por prioridad · se cambian en{" "}
-          <Link href="/carreras" className="underline underline-offset-4">
+          <Link href="/carreras" className="touch-target underline underline-offset-4">
             Carreras
           </Link>
         </span>

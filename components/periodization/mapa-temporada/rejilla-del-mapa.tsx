@@ -88,7 +88,13 @@ export function RejillaDelMapa({
 }) {
   const semanas = semanasDelBorrador(borrador);
   const n = semanas.length;
-  const columnas = { gridTemplateColumns: `6.5rem repeat(${n}, minmax(2.75rem, 1fr))` } as React.CSSProperties;
+  // Ancho mínimo explícito (44 px por semana): con pocas semanas la rejilla
+  // llena el panel; con muchas, se desplaza en horizontal dentro de él (nunca la
+  // página). Sin `min-w-max`, que dejaba crecer las columnas con el contenido.
+  const columnas = {
+    gridTemplateColumns: `6.5rem repeat(${n}, minmax(2.75rem, 1fr))`,
+    minWidth: `calc(6.5rem + ${n} * 2.75rem + 1rem)`,
+  } as React.CSSProperties;
   const indiceDeLunes = new Map(semanas.map((s, i) => [s.lunes, i] as const));
   const semanaDe = (fecha: string): number | null => {
     for (let i = semanas.length - 1; i >= 0; i--) if (semanas[i]!.lunes <= fecha) return fecha <= addDias(semanas[i]!.lunes, 6) ? i : null;
@@ -106,7 +112,7 @@ export function RejillaDelMapa({
   return (
     <section aria-label="Mapa de bloques" className="rounded-lg border border-border bg-card">
       <div className="overflow-x-auto">
-        <div className="grid min-w-max gap-y-1 p-2 text-xs tabular-nums" style={columnas} role="grid" aria-rowcount={9}>
+        <div className="grid w-full gap-y-1 p-2 text-xs tabular-nums" style={columnas} role="grid" aria-rowcount={9}>
           {/* Meses y lunes */}
           <div className="sticky left-0 z-10 bg-card pr-2 font-medium text-muted-foreground">Semana</div>
           {semanas.map((s, i) => {
@@ -128,7 +134,7 @@ export function RejillaDelMapa({
           {/* Carreras */}
           <div className="sticky left-0 z-10 bg-card pr-2 font-medium text-muted-foreground">Carreras</div>
           {semanas.map((s, i) => (
-            <div key={`c${s.lunes}`} className="flex flex-col gap-1" style={{ minHeight: `${filasCarreras * 2.25}rem` }}>
+            <div key={`c${s.lunes}`} className="flex min-w-0 flex-col gap-1" style={{ minHeight: `${filasCarreras * 2.25}rem` }}>
               {(porSemana.get(i) ?? []).map((c) => (
                 <button
                   key={c.clave}
@@ -240,7 +246,7 @@ export function RejillaDelMapa({
             <span className="font-medium text-foreground">Forma</span>
             <span>prevista</span>
           </div>
-          <div style={{ gridColumn: `span ${n}` }}>
+          <div className="min-w-0" style={{ gridColumn: `span ${n}` }}>
             <FormaPrevista
               semanas={semanas.map((s, i) => semanaDelMapa(i) ?? null)}
               lunes={semanas.map((s) => s.lunes)}
@@ -340,7 +346,7 @@ function FormaPrevista({
   );
   return (
     <ChartReadout textos={textos} xs={semanas.map((_, i) => (i + 0.5) / n)} marcoClassName="[&>svg]:block">
-      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="h-36 w-full text-foreground" role="img" aria-label="Forma prevista: CTL, ATL y TSB por semana">
+      <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" className="block h-36 w-full text-foreground" role="img" aria-label="Forma prevista: CTL, ATL y TSB por semana">
         <line x1={0} x2={W} y1={baseTsb} y2={baseTsb} stroke="currentColor" strokeOpacity={0.25} vectorEffect="non-scaling-stroke" />
         {tsb.map((v, i) =>
           v == null ? null : (

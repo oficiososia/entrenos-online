@@ -282,3 +282,23 @@ Un hueco puede ser «solo para los que van a X» (`group_plan_slots.carrera_id`)
 «Aplicar» lo da a los miembros que van a esa carrera —a su nivel— y no a los
 demás (`no_va`). Diseño en
 [`../carreras-compartidas/diseno.md`](../carreras-compartidas/diseno.md).
+
+## El mapa de temporada: crear y cambiar los bloques (14-oct-2026)
+
+Queja del entrenador (14-oct): «Crear el plan del grupo» creó de un clic un
+plan 19-oct→31-ene con 5 bloques y fases elegidas por el motor. Desde hoy:
+
+- «Crear el plan del grupo» abre `/athletes/grupos/[id]/temporada` en
+  BORRADOR: él elige inicio y fin (una carrera o una fecha) y los bloques;
+  «Proponer bloques (sin IA)» mete la doctrina de siempre como borrador
+  editable (fases como pista, casillas en blanco); nada se escribe hasta
+  «Crear el plan» con vista previa. Deshacer = borrar el plan recién creado
+  si aún no llegó a nadie (`bloques-del-plan-escritura.ts`).
+- El plan que ya existe se abre en el mismo mapa: dividir, unir, mover
+  límites y la casilla de cada deporte, con vista previa y deshacer. Las
+  semanas se REASIGNAN (no se borran), así que sus huecos siguen donde
+  estaban; una semana con huecos no puede salir del plan. Los planes de los
+  atletas no se tocan («Aplicar» lleva los huecos, no los bloques).
+- La casilla por deporte vive en `mesocycle_discipline_intent` (migración
+  20261014163000, sin aplicar). «Aplicar» todavía no copia las casillas a los
+  planes de los atletas: es parte de la propuesta de entrenos, que va después.
