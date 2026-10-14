@@ -7,6 +7,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
 import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
+import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
 import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { Button } from "@/components/ui/button";
@@ -33,6 +34,8 @@ export default async function GrupoPage({
   const supabase = await createClient();
   const res = await fetchGrupoConDetalle(supabase, id);
   const plan = res.estado === "activo" ? await leerPlanDelGrupo(supabase, id) : null;
+  // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
+  const info = res.estado === "activo" ? await infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)) : new Map();
   const altaIds = (alta ?? "")
     .split(",")
     .map((x) => x.trim())
@@ -78,6 +81,7 @@ export default async function GrupoPage({
             notes: c.notes,
             target_ctl: c.target_ctl,
             tsb_target_race_day: c.tsb_target_race_day,
+            carrera: c.carrera_id ? (info.get(c.carrera_id) ?? null) : null,
           }))}
         />
       )}

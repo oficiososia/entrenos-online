@@ -22,9 +22,10 @@
  * dos líneas y sigue siendo usable desde cualquier superficie.
  */
 
+import type { VentanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 import { modalidadDeFicha, resolveModality } from "@/lib/periodization/modalidad";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import type { EventDistance, EventPriority } from "./event-windows";
 import {
@@ -122,6 +123,8 @@ interface FilaEvento {
   distance: string | null;
   target_ctl: number | null;
   tsb_target_race_day: number | null;
+  /** Afinamiento/transición que cuentan (lib/carreras/leer-carreras.ts). */
+  ventana?: VentanaDeCarrera;
 }
 
 /** Edad en años a fecha `hoy`. `null` si no hay fecha de nacimiento. */
@@ -255,6 +258,12 @@ export async function fetchProyeccionAtp(
     edad_atleta: edadEn(atleta.birthdate, hoy),
     semanas_de_carga_por_ciclo:
       resolverCicloDeRecuperacion(null, atleta, eventosRes.pertenencia)?.semanasDeCarga ?? null,
+    // Los días que el entrenador fijó para ESTA carrera (participación →
+    // carrera); sin fijar, la proyección usa los de su prioridad.
+    dias_afinamiento_fijados:
+      elegido.ventana && elegido.ventana.afinamiento.origen !== "prioridad" ? elegido.ventana.afinamiento.dias : null,
+    dias_transicion_fijados:
+      elegido.ventana && elegido.ventana.transicion.origen !== "prioridad" ? elegido.ventana.transicion.dias : null,
   });
 
   // LA CUENTA NO SE SOSTIENE. Segunda red, después del ancla: un CTL que pasó

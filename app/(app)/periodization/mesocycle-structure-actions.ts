@@ -30,7 +30,7 @@
  * daño de un fallo a medias (ver cada action) y los errores lo dicen honesto.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 
 import { createClient } from "@/lib/supabase/server";

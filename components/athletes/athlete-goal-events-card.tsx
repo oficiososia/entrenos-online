@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   CalendarDays,
+  ExternalLink,
   Loader2,
   Pencil,
   Plus,
@@ -31,14 +32,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Badge } from "@/components/ui/badge";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { cn } from "@/lib/utils";
 import {
   createCoachGoalEvent,
@@ -72,7 +65,17 @@ export type GoalEventLike = Pick<
   | "notes"
   | "target_ctl"
   | "tsb_target_race_day"
->;
+> & {
+  /** Lo de la carrera compartida (lugar, enlace, con cuántos va). Sin la migración, ausente. */
+  carrera?: {
+    lugar: string | null;
+    fecha_fin: string | null;
+    enlace: string | null;
+    distancia_oficial: string | null;
+    por_equipos: boolean;
+    participantes: number;
+  } | null;
+};
 
 type ResultadoAccion = { ok: true } | { ok: false; error: string };
 
@@ -149,6 +152,8 @@ export function AthleteGoalEventsCard({
     | null
   >(null);
   const [deletingId, setDeletingId] = React.useState<string | null>(null);
+  /** La carrera abierta (al tocar su fila): todo lo suyo y sus acciones. */
+  const [abierta, setAbierta] = React.useState<GoalEventLike | null>(null);
   const [isPending, startTransition] = React.useTransition();
 
   const today = todayIso();
@@ -166,6 +171,7 @@ export function AthleteGoalEventsCard({
       if (!r.ok) {
         toast.error(r.error);
       } else {
+        setAbierta(null);
         toast.success("Evento eliminado");
       }
     });
@@ -207,54 +213,43 @@ export function AthleteGoalEventsCard({
           </p>
         </div>
       ) : (
-        <div className="mt-4 overflow-x-auto">
-          <Table>
-            <TableHeader>
-              <TableRow>
-                <TableHead className="w-[60px]">Prio.</TableHead>
-                <TableHead>Evento</TableHead>
-                <TableHead className="w-[120px]">Fecha</TableHead>
-                <TableHead className="w-[110px]">Deporte</TableHead>
-                <TableHead className="w-[150px]">Distancia</TableHead>
-                <TableHead className="w-[110px] text-right">Acciones</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {future.map((e) => (
-                <EventRowView
-                  key={e.id}
-                  event={e}
-                  isDeleting={deletingId === e.id && isPending}
-                  onEdit={() => setOpenForm({ mode: "edit", event: e })}
-                  onDelete={() => handleDelete(e)}
-                  soloLectura={soloLectura}
-                />
-              ))}
-              {past.length > 0 && (
-                <TableRow className="hover:bg-transparent">
-                  <TableCell
-                    colSpan={6}
-                    className="py-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-                  >
-                    Pasados
-                  </TableCell>
-                </TableRow>
-              )}
-              {past.map((e) => (
-                <EventRowView
-                  key={e.id}
-                  event={e}
-                  isDeleting={deletingId === e.id && isPending}
-                  onEdit={() => setOpenForm({ mode: "edit", event: e })}
-                  onDelete={() => handleDelete(e)}
-                  soloLectura={soloLectura}
-                  faded
-                />
-              ))}
-            </TableBody>
-          </Table>
-        </div>
+        // Cada fila: SOLO el título y su fecha al lado (decisión del entrenador,
+        // 14-oct: «quitar el lugar, pon la fecha solamente al lado del título;
+        // ya si entramos vemos más cosas»). La fila entera se toca (44 px en
+        // iPad) y abre la carrera con todo lo suyo.
+        <ul className="mt-3 flex flex-col divide-y divide-border rounded-md border border-border">
+          {[...future, ...past].map((e) => (
+            <li key={e.id}>
+              <button
+                type="button"
+                onClick={() => setAbierta(e)}
+                aria-haspopup="dialog"
+                className={cn(
+                  "flex min-h-11 w-full items-center justify-between gap-3 px-3 py-2 text-left transition-colors hover:bg-muted/50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                  e.event_date < today && "opacity-60",
+                )}
+              >
+                <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{e.name}</span>
+                <span className="shrink-0 font-mono text-xs tabular-nums text-muted-foreground">
+                  {formatDate(e.event_date)}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
       )}
+
+      <DetalleDeCarrera
+        event={abierta}
+        soloLectura={soloLectura}
+        isDeleting={abierta != null && deletingId === abierta.id && isPending}
+        onClose={() => setAbierta(null)}
+        onEdit={(e) => {
+          setAbierta(null);
+          setOpenForm({ mode: "edit", event: e });
+        }}
+        onDelete={handleDelete}
+      />
 
       <GoalEventDialog
         athleteId={athleteId}
@@ -268,87 +263,94 @@ export function AthleteGoalEventsCard({
   );
 }
 
-interface EventRowViewProps {
-  event: GoalEventLike;
-  isDeleting: boolean;
-  onEdit: () => void;
-  onDelete: () => void;
-  faded?: boolean;
-  soloLectura?: boolean;
-}
-
-function EventRowView({
+/** La carrera abierta: prioridad, deporte y distancia, lo de la carrera compartida (lugar, fin, formato, web), notas y acciones. */
+function DetalleDeCarrera({
   event,
+  soloLectura,
   isDeleting,
+  onClose,
   onEdit,
   onDelete,
-  faded,
-  soloLectura = false,
-}: EventRowViewProps) {
+}: {
+  event: GoalEventLike | null;
+  soloLectura: boolean;
+  isDeleting: boolean;
+  onClose: () => void;
+  onEdit: (e: GoalEventLike) => void;
+  onDelete: (e: GoalEventLike) => void;
+}) {
+  const c = event?.carrera ?? null;
+  const filas: Array<[string, React.ReactNode]> = event
+    ? [
+        ["Prioridad", <Badge key="p" variant="outline" className={cn("font-mono", PRIORITY_CLASS[event.priority])}>{event.priority}</Badge>],
+        ["Fecha", `${formatDate(event.event_date)}${c?.fecha_fin ? ` – ${formatDate(c.fecha_fin)}` : ""}`],
+        ...(c?.lugar ? ([["Lugar", c.lugar]] as Array<[string, React.ReactNode]>) : []),
+        ["Deporte", event.sport ? sportLabel(event.sport) : "—"],
+        [
+          "Distancia",
+          c?.distancia_oficial
+            ? `${c.distancia_oficial}${event.distance ? ` (${distanceLabel(event.distance)} para el motor)` : ""}`
+            : event.distance
+              ? distanceLabel(event.distance)
+              : "—",
+        ],
+        ...(c?.por_equipos ? ([["Formato", "Por equipos / relevos"]] as Array<[string, React.ReactNode]>) : []),
+        ...(c && c.participantes > 1 ? ([["Compartida", `la comparten ${c.participantes} (quién va, en Carreras)`]] as Array<[string, React.ReactNode]>) : []),
+      ]
+    : [];
   return (
-    <TableRow className={cn(faded && "opacity-60")}>
-      <TableCell>
-        <Badge
-          variant="outline"
-          className={cn("font-mono", PRIORITY_CLASS[event.priority])}
-        >
-          {event.priority}
-        </Badge>
-      </TableCell>
-      <TableCell>
-        <div className="flex flex-col">
-          <span className="text-sm font-medium text-foreground">
-            {event.name}
-          </span>
-          {event.notes ? (
-            <span className="text-xs text-muted-foreground line-clamp-1">
-              {event.notes}
-            </span>
-          ) : null}
-        </div>
-      </TableCell>
-      <TableCell className="font-mono text-xs tabular-nums text-foreground">
-        {formatDate(event.event_date)}
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">
-        {event.sport ? sportLabel(event.sport) : "—"}
-      </TableCell>
-      <TableCell className="text-xs text-muted-foreground">
-        {event.distance ? distanceLabel(event.distance) : "—"}
-      </TableCell>
-      <TableCell className="text-right">
-        {soloLectura ? null : (
-        <div className="flex justify-end gap-1">
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="pointer-coarse:size-11"
-            onClick={onEdit}
-            disabled={isDeleting}
+    <Dialog open={event != null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
+      <DialogContent className="sm:max-w-md">
+        <DialogHeader>
+          <DialogTitle>{event?.name}</DialogTitle>
+          <DialogDescription>Todo lo de esta carrera. Quién va y sus días de afinamiento y transición, en Carreras.</DialogDescription>
+        </DialogHeader>
+        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+          {filas.map(([k, v]) => (
+            <React.Fragment key={k}>
+              <dt className="text-muted-foreground">{k}</dt>
+              <dd className="text-foreground">{v}</dd>
+            </React.Fragment>
+          ))}
+        </dl>
+        {c?.enlace ? (
+          <a
+            href={c.enlace}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-1.5 self-start text-sm underline underline-offset-2 hover:text-foreground"
           >
-            <Pencil aria-hidden="true" className="size-3.5" />
-            <span className="sr-only">Editar</span>
+            <ExternalLink className="size-4" aria-hidden="true" />
+            Página de la carrera
+          </a>
+        ) : null}
+        {event?.notes ? (
+          <p className="whitespace-pre-wrap rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">{event.notes}</p>
+        ) : null}
+        <DialogFooter>
+          <Button variant="outline" onClick={onClose} className="pointer-coarse:min-h-11">
+            Cerrar
           </Button>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            onClick={onDelete}
-            disabled={isDeleting}
-            className="pointer-coarse:size-11 text-destructive hover:text-destructive"
-          >
-            {isDeleting ? (
-              <Loader2 className="size-3.5 animate-spin" aria-hidden />
-            ) : (
-              <Trash2 className="size-3.5" aria-hidden />
-            )}
-            <span className="sr-only">Eliminar</span>
-          </Button>
-        </div>
-        )}
-      </TableCell>
-    </TableRow>
+          {soloLectura || !event ? null : (
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => onDelete(event)}
+                disabled={isDeleting}
+                className="text-destructive hover:text-destructive pointer-coarse:min-h-11"
+              >
+                {isDeleting ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Trash2 className="size-4" aria-hidden />}
+                Eliminar
+              </Button>
+              <Button onClick={() => onEdit(event)} disabled={isDeleting} className="pointer-coarse:min-h-11">
+                <Pencil className="size-4" aria-hidden="true" />
+                Editar
+              </Button>
+            </>
+          )}
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }
 

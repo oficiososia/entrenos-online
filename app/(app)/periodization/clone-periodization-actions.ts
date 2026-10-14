@@ -51,7 +51,8 @@
  * ---------------------------------------------------------------------------
  */
 
-import { fetchPertenencia, leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";

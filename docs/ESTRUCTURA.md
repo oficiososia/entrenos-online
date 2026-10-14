@@ -45,7 +45,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 
 | Carpeta | Qué contiene |
 |---|---|
-| `app/(app)/` | La app autenticada del entrenador, una carpeta por pantalla: `athletes/`, `periodization/`, `library/`, `chat/`, `knowledge/`, `metodologias/`, `mensajes/`, `sessions/`, `dashboard/`, `perfil/`, `settings/`, `usage/`, `agentes/`, `dev/` (página de diseño). Cada una con `page.tsx` y sus actions al lado |
+| `app/(app)/` | La app autenticada del entrenador, una carpeta por pantalla: `athletes/`, `carreras/`, `periodization/`, `library/`, `chat/`, `knowledge/`, `metodologias/`, `mensajes/`, `sessions/`, `dashboard/`, `perfil/`, `settings/`, `usage/`, `agentes/`, `dev/` (página de diseño). Cada una con `page.tsx` y sus actions al lado |
 | `app/(auth)/` | `login/`, `register/`, `forgot-password/`, `logout/` (este último es un `route.ts`) |
 | `app/(legal)/` | `privacy/`, `terms/` |
 | `app/api/` | Endpoints HTTP: `chat/` (el copiloto, streaming), `ai/` (`generate-week-v2`, `refine-mesocycles`, `suggest-methodology`, `propose-progression`, `regenerate-block-structure`), `voice/transcribe/`, `mcp/` (servidor MCP de dominio), `coach/` (`recompute-tss`, `repair`), `export/trainingpeaks/` (+ `zwo/`), `library/` (`recent-workouts`, `tags`, `workouts`), `search/` |
@@ -65,7 +65,8 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `lib/knowledge/` | El RAG: troceo (`chunker.ts`), embeddings (`embedder.ts`), ingesta, búsqueda, citas y anclas (`citation.ts`, `slug.ts`) |
 | `lib/athletes/` | Ficha, roster, zonas y umbrales (con sus propuestas), lesiones, foto, y el alta (`alta.ts`: el ÚNICO camino por el que nace una ficha; lo usan `createAthlete` y el alta en bloque del importador) |
 | `lib/importacion-tp/` | **El importador de TrainingPeaks para atletas y grupos** (diseño: [`specs/importador-tp-atletas/propuesta.md`](specs/importador-tp-atletas/propuesta.md)). Puros: `nombre-del-fichero`, `filas` (45 columnas → hecho/planificado), `huella`, `emparejar`, `alta-en-bloque`, `pasada-en-seco`, `temporada`, `nombres`, `consentimiento`. Reciben el cliente: `aplicar-core`, `deshacer-core`, `importaciones`. `bd-falsa.ts` es SOLO de tests. F1a (núcleo, sin pantalla) construida el 14-oct |
-| `lib/grupos/` | Grupos de atletas: el ÚNICO resolvedor de «quién manda» (`quien-manda.ts`: excepción del atleta → grupo → ficha), la pertenencia y las carreras efectivas que lee el motor (`pertenencia.ts`), lecturas de pantalla y escrituras. Plan del grupo (fase 2): [`specs/grupos/plan-del-grupo.md`](specs/grupos/plan-del-grupo.md) |
+| `lib/grupos/` | Grupos de atletas: el ÚNICO resolvedor de «quién manda» (`quien-manda.ts`: excepción del atleta → grupo → ficha), la pertenencia (`pertenencia.ts`), lecturas de pantalla y escrituras. Plan del grupo (fase 2): [`specs/grupos/plan-del-grupo.md`](specs/grupos/plan-del-grupo.md) |
+| `lib/carreras/` | **LA CARRERA** (una carrera del calendario, compartida) y la participación (atleta o grupo → carrera, con su prioridad): el ÚNICO resolvedor de las carreras de un atleta y del subgrupo de cada carrera (`carreras-efectivas.ts`: las del grupo ∪ las suyas; ESPEJO en la app del atleta), su lectura de BD (`leer-carreras.ts`, la que usan motor, copiloto, MCP y fichas), afinamiento y transición carrera a carrera (`ventana-de-carrera.ts`), el importador (`importar.ts`), el calendario (`carreras-queries.ts`, `carreras-escritura.ts`). Diseño en [`specs/carreras-compartidas/diseno.md`](specs/carreras-compartidas/diseno.md) |
 | `lib/strength/` | Fuerza: catálogo de ejercicios, plan de sesión, pantalla de gimnasio |
 | `lib/actividades/` | **LA ACTIVIDAD** (una sesión hecha, de Strava o de intervals.icu): `reglas.ts` (tolerancias y prioridad por campo), `fusion.ts` (detección de la misma sesión y fusión), `streams.ts`, `leer.ts` (la ÚNICA lectura de actividades), `emparejar.ts`. ESPEJO idéntico en la app del atleta. Diseño en [`specs/actividades-multifuente/diseno.md`](specs/actividades-multifuente/diseno.md) |
 | `lib/strava/` | Métricas de actividades (de cualquier fuente, leídas por `lib/actividades/`): PMC, MMP/curva de potencia, zonas, emparejado con asignaciones |
@@ -85,7 +86,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 
 | Carpeta | Qué contiene |
 |---|---|
-| `periodization/` · `library/` · `athletes/` · `grupos/` · `sessions/` · `strava/` · `intervals/` · `messages/` · `voice/` · `export/` · `publish/` · `profile/` · `settings/` · `dashboard/` · `usage/` | La UI de cada dominio |
+| `periodization/` · `library/` · `athletes/` · `grupos/` · `carreras/` · `sessions/` · `strava/` · `intervals/` · `messages/` · `voice/` · `export/` · `publish/` · `profile/` · `settings/` · `dashboard/` · `usage/` | La UI de cada dominio |
 | `chat/` | El hilo del copiloto y sus tarjetas (lo usan `/chat` y los paneles de copiloto de biblioteca y planificación) |
 | `domain/` | Piezas de vocabulario reutilizables: badges de zona/disciplina/nivel, avatares, `workout-card` |
 | `workouts/` | El editor de pasos de un entreno |

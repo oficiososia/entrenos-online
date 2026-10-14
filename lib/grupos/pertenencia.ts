@@ -1,18 +1,12 @@
 /**
  * pertenencia.ts — A qué grupo pertenece un atleta (y en qué tiene excepción),
- * leído de BD, y las dos lecturas que el MOTOR necesita para que «manda el
- * grupo» sea verdad:
- *   · `fetchPertenencia` — la fila de `athlete_group_members` + su grupo.
- *   · `leerObjetivosEfectivos` — las carreras A/B/C que cuentan para un atleta
- *     (las suyas o las de su grupo, según `objetivosEfectivos`), con la MISMA
- *     forma `{ data, error }` que la consulta directa a `athlete_goal_events`
- *     que sustituye; así engancharla es cambiar una llamada, no reescribir.
+ * leído de BD: `fetchPertenencia` (la fila de `athlete_group_members` + su
+ * grupo). Las carreras que cuentan para un atleta (las de su grupo ∪ las
+ * suyas) las lee `lib/carreras/leer-carreras.ts`, que usa esta pertenencia.
  *
- * Quién las llama: el alta (`createPeriodization`, `getAthleteProfileLite`),
- * la Foto (`foto-fill-core`, `fetch-foto-core`), el volumen
- * (`seed-plan-volume-core`), la reserva del día de carrera, los diales, la
- * re-siembra de zonas, clonar, el troceado de bloques, la proyección ATP y el
- * ciclo (`ciclo-de-recuperacion.ts`).
+ * Quién la llama: las carreras (`lib/carreras/leer-carreras.ts`), el ciclo
+ * (`ciclo-de-recuperacion.ts`), las horas y días (`horas-del-bloque.ts`), la
+ * Foto, el volumen, clonar y las fichas.
  *
  * ── FAIL-SOFT, Y SIN LA MIGRACIÓN ───────────────────────────────────────────
  * Cliente estructural (`SupabaseLike`) y nada de `server-only`: corre en
@@ -20,12 +14,10 @@
  * pertenencia (tabla sin aplicar 42P01/PGRST205, columna 42703, mock que no
  * la conoce, excepción) ⇒ `null` ⇒ «no está en ningún grupo» ⇒ el motor hace
  * exactamente lo de antes. Un fallo de lectura nunca inventa un grupo.
- * Las carreras PROPIAS se leen igual que siempre y su error se devuelve tal
- * cual (cada llamante ya sabe qué hacer con él).
  */
 
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
-import { objetivosEfectivos, type GrupoRef, type OrigenHerencia } from "./quien-manda";
+import type { GrupoRef } from "./quien-manda";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -126,91 +118,4 @@ export async function fetchPertenencia(
   } catch {
     return null;
   }
-}
-
-/** Lo que devuelve `leerObjetivosEfectivos`: la forma de siempre + el porqué. */
-export interface ObjetivosLeidos<T> {
-  data: T[] | null;
-  error: { code?: string; message: string } | null;
-  origen: OrigenHerencia;
-  pertenencia: PertenenciaAGrupo | null;
-  /** Propias que no cuentan mientras manda el grupo (para enseñarlas). */
-  propiasSinUso: T[];
-}
-
-function conColumnasDeHerencia(columnas: string): string {
-  const tiene = (c: string) => new RegExp(`(^|[\\s,])${c}([\\s,]|$)`).test(columnas);
-  const extra = ["periodization_id", "event_date"].filter((c) => !tiene(c));
-  return extra.length > 0 ? `${columnas}, ${extra.join(", ")}` : columnas;
-}
-
-/**
- * Las carreras A/B/C que CUENTAN para un atleta — sustituto directo de
- *   supabase.from("athlete_goal_events").select(columnas).eq("athlete_id", id)
- * en los sitios que generan o progresan. Devuelve las filas con las columnas
- * pedidas (más `periodization_id` y `event_date`, que la herencia necesita).
- * Sin grupo, en el orden de la consulta (como antes); mandando el grupo, por
- * fecha ascendente.
- *
- * Las del grupo llegan con `periodization_id = null` y `athlete_id = null`
- * (son del grupo): `selectPlanLinkedEvent` no las tomará por «la carrera de
- * este plan», y `selectPlanTargetEvent` las elegirá por cercanía de fecha —
- * que es exactamente lo que hace hoy con una carrera del atleta sin vincular.
- *
- * Si ya se tiene la pertenencia (p. ej. la ficha la leyó), se pasa en
- * `opts.pertenencia` y no se vuelve a consultar.
- */
-export async function leerObjetivosEfectivos<T = unknown>(
-  supabase: SupabaseLike,
-  athleteId: string,
-  columnas: string,
-  opts: { pertenencia?: PertenenciaAGrupo | null } = {},
-): Promise<ObjetivosLeidos<T>> {
-  const cols = conColumnasDeHerencia(columnas);
-  const [propiasRes, pertenencia] = await Promise.all([
-    supabase.from("athlete_goal_events").select(cols).eq("athlete_id", athleteId),
-    opts.pertenencia !== undefined ? Promise.resolve(opts.pertenencia) : fetchPertenencia(supabase, athleteId),
-  ]);
-  const { data: propiasData, error } = (propiasRes ?? {}) as {
-    data: T[] | null;
-    error: { code?: string; message?: string } | null;
-  };
-  if (error) {
-    const e = { code: error.code, message: error.message ?? "Error de lectura" };
-    return { data: null, error: e, origen: "ficha", pertenencia, propiasSinUso: [] };
-  }
-  const propias = (propiasData ?? []) as Array<T & { periodization_id?: string | null; event_date?: string | null }>;
-
-  let delGrupo: typeof propias = [];
-  if (pertenencia && !pertenencia.excepciones.objetivos) {
-    try {
-      const { data: gData, error: gErr } = await supabase
-        .from("athlete_goal_events")
-        .select(cols)
-        .eq("group_id", pertenencia.grupo.id);
-      if (gErr) {
-        if (!esGruposSinActivar(gErr)) {
-          console.warn("[grupos] no se pudieron leer las carreras del grupo; cuentan las del atleta:", gErr.message ?? gErr);
-        }
-      } else {
-        delGrupo = (gData ?? []) as typeof propias;
-      }
-    } catch {
-      delGrupo = [];
-    }
-  }
-
-  const r = objetivosEfectivos({
-    grupo: pertenencia?.grupo ?? null,
-    excepcion: pertenencia?.excepciones.objetivos ?? false,
-    propias,
-    delGrupo,
-  });
-  return {
-    data: r.eventos as T[],
-    error: null,
-    origen: r.origen,
-    pertenencia,
-    propiasSinUso: r.propiasSinUso as T[],
-  };
 }

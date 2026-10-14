@@ -130,6 +130,13 @@ export interface ProyeccionAtpInput {
    * `assignMicrocycleTypes`.
    */
   semanas_de_carga_por_ciclo: number | null;
+  /**
+   * Días de afinamiento / transición que el entrenador FIJÓ para esta
+   * carrera (lib/carreras/ventana-de-carrera.ts: participación → carrera).
+   * null/ausente = los de la prioridad y la distancia (la tabla de siempre).
+   */
+  dias_afinamiento_fijados?: number | null;
+  dias_transicion_fijados?: number | null;
 }
 
 export interface ProyeccionAtp {
@@ -322,16 +329,23 @@ export function computeProyeccionAtp(
   });
 
   /* 5. Ventana del evento + reparto de semanas. -------------------------- */
-  const ventana = computeEventWindow({
+  const ventanaPorDefecto = computeEventWindow({
     priority: prioridad,
     distance: distancia,
     athlete_age: edad_atleta,
   });
+  // Lo decidido carrera a carrera manda sobre la tabla (14-oct-2026).
+  const ventana = {
+    ...ventanaPorDefecto,
+    taper_days: input.dias_afinamiento_fijados ?? ventanaPorDefecto.taper_days,
+    recovery_days: input.dias_transicion_fijados ?? ventanaPorDefecto.recovery_days,
+  };
 
   const semanas_descarga = taperWeeksForEvent({
     priority: prioridad,
     distance: distancia,
     plan_weeks: semanas,
+    taper_days: input.dias_afinamiento_fijados ?? null,
   });
   const semanas_carga = Math.max(0, semanas - semanas_descarga);
 

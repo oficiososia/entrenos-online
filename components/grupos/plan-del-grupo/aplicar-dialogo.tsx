@@ -235,6 +235,7 @@ const ETIQUETA: Record<AccionVista["tipo"], string> = {
   fuera_de_su_plan: "Fuera de su plan",
   semana_suya: "No se pisa",
   sin_cambio: "Sin cambio",
+  no_va: "No va a esa carrera",
 };
 
 const COLOR: Partial<Record<AccionVista["tipo"], string>> = {
@@ -268,6 +269,7 @@ function AtletaEnLaVista({
     n(r.conflictos, "conflicto", "conflictos"),
     n(r.semanasSuyas, "en semana suya", "en semanas suyas"),
     n(r.sinDia, "sin día", "sin día"),
+    n(r.noVa, "de un subgrupo al que no va", "de subgrupos a los que no va"),
   ].filter(Boolean);
   const conflictosDeEste = atleta.acciones.filter(esDeConflicto).length;
   // Lo ruidoso (pasado) se cuenta pero no se lista.

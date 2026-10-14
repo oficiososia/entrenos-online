@@ -20,6 +20,7 @@
  */
 
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
@@ -29,7 +30,8 @@ import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrup
 import { estadoFrenteAlGrupo, fraseDeCambio, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
-import { esGruposSinActivar, fetchPertenencia, leerObjetivosEfectivos, type SupabaseLike } from "./pertenencia";
+import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
+import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 
 export type { SupabaseLike };
 
@@ -39,6 +41,24 @@ export type { SupabaseLike };
 
 export const COLUMNAS_HUECO =
   "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at";
+
+/**
+ * Lee huecos con `carrera_id` («solo para los que van a X», migración
+ * 20261014100000) y, si la columna aún no existe, sin ella: sin la migración
+ * todos los huecos son de todo el grupo, como siempre. `construir` recibe la
+ * consulta ya con su `.select(...)` y le pone los filtros.
+ */
+export async function leerHuecosDelGrupo(
+  supabase: SupabaseLike,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  construir: (q: any) => any,
+): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
+  const con = await construir(supabase.from("group_plan_slots").select(`${COLUMNAS_HUECO}, carrera_id`));
+  if (!con?.error || !isMissingColumnError({ code: con.error.code ?? "", message: con.error.message ?? "" })) {
+    return con ?? { data: null, error: null };
+  }
+  return (await construir(supabase.from("group_plan_slots").select(COLUMNAS_HUECO))) ?? { data: null, error: null };
+}
 
 interface FilaHueco {
   id: string;
@@ -58,6 +78,7 @@ interface FilaHueco {
   revision: number | null;
   borrado_en: string | null;
   updated_at?: string | null;
+  carrera_id?: string | null;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -81,6 +102,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     notas: r.notas ?? null,
     revision: r.revision ?? 1,
     borrado: r.borrado_en != null,
+    carreraId: r.carrera_id ?? null,
   };
 }
 
@@ -192,6 +214,8 @@ export interface RecibeElAtleta {
    * que sin esto «ver como Luis» diría un día que no es el suyo.
    */
   enSuPlan: { fecha: string; aviso: string | null } | null;
+  /** Hueco «solo para los que van a X» y este atleta no va: no le llega. */
+  noLeLlega?: boolean;
 }
 
 /** Un entreno ya aplicado a un atleta desde un hueco del grupo. */
@@ -263,7 +287,21 @@ export type PlanDelGrupoLeido =
       ultimaAplicacion: AplicacionResumida | null;
       /** Huecos cambiados desde la última aplicación (lo que «Aplicar» llevaría). */
       pendientesDeAplicar: number;
+      /**
+       * Las carreras a las que va ALGUIEN del grupo dentro del plan, con quién
+       * va (lib/carreras/): las opciones de «solo para los que van a X».
+       */
+      carrerasDelPlan: CarreraDelPlanDelGrupo[];
     };
+
+/** Una carrera a la que van miembros del grupo, con su subgrupo. */
+export interface CarreraDelPlanDelGrupo {
+  id: string;
+  nombre: string;
+  fecha: string;
+  /** Ids de los miembros que van. */
+  van: string[];
+}
 
 const NOMBRE_TIPO: Record<string, string> = {
   CARGA: "Carga",
@@ -296,7 +334,7 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
     const { semanas, weekStartPorSemana } = estructura;
 
     const [hRes, mRes, aRes, index, t] = await Promise.all([
-      supabase.from("group_plan_slots").select(COLUMNAS_HUECO).eq("periodization_id", plan.id),
+      leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", plan.id)),
       supabase
         .from("athlete_group_members")
         .select("athlete_id, athletes ( first_name, last_name )")
@@ -343,6 +381,28 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
       .map((m) => ({ ...m, planId: planDe.get(m.athleteId) ?? null }))
       .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
+    // Las carreras de sus miembros dentro del plan (el subgrupo de cada una),
+    // con la MISMA regla que el motor (lib/carreras/). Sin la migración de
+    // carreras no hay carrera_id: la lista sale vacía y todo es del grupo.
+    const carrerasPorId = new Map<string, CarreraDelPlanDelGrupo>();
+    if (ids.length > 0) {
+      const ef = await leerCarrerasEfectivasDeVarios<{ name: string; event_date: string; carrera_id?: string | null }>(
+        supabase,
+        ids,
+        "name, event_date",
+        { desde: plan.start_date },
+      );
+      for (const [athleteId, eventos] of ef.porAtleta) {
+        for (const e of eventos) {
+          if (!e.carrera_id || e.event_date > plan.end_date) continue;
+          const c = carrerasPorId.get(e.carrera_id) ?? { id: e.carrera_id, nombre: e.name, fecha: e.event_date, van: [] };
+          if (!c.van.includes(athleteId)) c.van.push(athleteId);
+          carrerasPorId.set(e.carrera_id, c);
+        }
+      }
+    }
+    const carrerasDelPlan = [...carrerasPorId.values()].sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre, "es"));
+
     // Títulos: referencia + lo que recibe cada atleta.
     const recibeCrudo = new Map<string, Map<string, ReturnType<typeof resolverHueco>>>();
     const idsDeEntreno: number[] = vivos.flatMap((h) => (h.workoutId != null ? [h.workoutId] : []));
@@ -385,6 +445,11 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
           nota: r.nota,
           enSuPlan: null,
         };
+        const h = vivos.find((x) => x.id === slotId);
+        if (h?.carreraId && !(carrerasPorId.get(h.carreraId)?.van ?? []).includes(athleteId)) {
+          porHueco[slotId].noLeLlega = true;
+          porHueco[slotId].nota = "No va a esa carrera: este hueco no le llega.";
+        }
       }
       recibe[athleteId] = porHueco;
     }
@@ -479,6 +544,7 @@ export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string):
         ((hRes.data ?? []) as FilaHueco[]).map((r) => ({ borrado: r.borrado_en != null, actualizado: r.updated_at ?? null })),
         ultima && !ultima.deshecha ? ultima.creadoEn : null,
       ),
+      carrerasDelPlan,
     };
   } catch (err) {
     console.error("[leerPlanDelGrupo]", err);
@@ -667,7 +733,7 @@ export async function cargarParaAplicar(
   if (!est.ok) return { ok: false, error: est.error };
 
   const [hRes, mRes, index, t] = await Promise.all([
-    supabase.from("group_plan_slots").select(COLUMNAS_HUECO).eq("periodization_id", planId),
+    leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", planId)),
     supabase
       .from("athlete_group_members")
       .select("athlete_id, ciclo_propio, athletes ( first_name, last_name, available_days, recovery_cycle_weeks )")
@@ -768,9 +834,12 @@ export async function cargarParaAplicar(
             .eq("athlete_id", m.athlete_id)
             .in("slot_id", slotIds)
         : Promise.resolve({ data: [], error: null }),
-      leerObjetivosEfectivos<{ event_date: string; priority: string }>(supabase, m.athlete_id, "event_date, priority", {
-        pertenencia,
-      }),
+      leerObjetivosEfectivos<{ event_date: string; priority: string; carrera_id?: string | null }>(
+        supabase,
+        m.athlete_id,
+        "event_date, priority",
+        { pertenencia },
+      ),
     ]);
     if (ovRes.error) return { ok: false, error: `No he podido leer los cambios de ${nombre}.` };
     const overrides: OverrideDelAtleta[] = ((ovRes.data ?? []) as Array<{
@@ -783,6 +852,8 @@ export async function cargarParaAplicar(
       .filter((c) => c.priority === "A" || c.priority === "B")
       .map((c) => c.event_date)
       .filter((d): d is string => typeof d === "string");
+    // Las carreras a las que va (para los huecos «solo para los que van a X»).
+    const carrerasIds = (objetivos.data ?? []).flatMap((c) => (c.carrera_id ? [c.carrera_id] : []));
 
     atletas.push({
       athleteId: m.athlete_id,
@@ -794,6 +865,7 @@ export async function cargarParaAplicar(
       filas,
       overrides,
       carreras,
+      carrerasIds,
       destino,
       semanaIdPorLunes,
     });
@@ -910,7 +982,7 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
     const est = await leerEstructura(supabase, p.group_plan_id);
     if (!est.ok) return { estado: "sin_grupo" };
     const [hRes, ovRes] = await Promise.all([
-      supabase.from("group_plan_slots").select(COLUMNAS_HUECO).eq("periodization_id", p.group_plan_id),
+      leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", p.group_plan_id)),
       supabase
         .from("group_slot_overrides")
         .select("slot_id, tipo, assignment_id, revision_vista, antes, despues")

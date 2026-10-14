@@ -92,6 +92,8 @@ export function estructuraDelPlanDelGrupo(args: {
   distancia?: string | null;
   prioridad?: EventTier;
   ciclo?: number | null;
+  /** Días de afinamiento fijados en la carrera (null = por prioridad y distancia). */
+  diasAfinamiento?: number | null;
 }): EstructuraDelPlan {
   const n = Math.min(SEMANAS_MAX, Math.max(SEMANAS_MIN, Math.floor(args.semanas)));
   const bloques = buildDefaultMacro({
@@ -100,6 +102,7 @@ export function estructuraDelPlanDelGrupo(args: {
     distance: args.distancia ?? null,
     tier: args.prioridad ?? "A",
     recoveryCycleWeeks: args.ciclo ?? null,
+    taperDays: args.diasAfinamiento ?? null,
   });
   const semanas: SemanaDelPlan[] = [];
   bloques.forEach((b, i) => {

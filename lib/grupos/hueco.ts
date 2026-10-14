@@ -60,6 +60,12 @@ export interface HuecoDelGrupo {
   revision: number;
   /** Borrado en blando: «Aplicar» quita a los atletas lo que el grupo quitó. */
   borrado: boolean;
+  /**
+   * null = para todo el grupo. Si no, SOLO para los miembros que van a esa
+   * carrera (el mismo entreno para el subgrupo de un campeonato; ver
+   * `aplicar-plan.ts`). Sin la migración 20261014100000, siempre null.
+   */
+  carreraId?: string | null;
 }
 
 /** La escalera ordenada de una familia en un nivel (por `variation_index`). */

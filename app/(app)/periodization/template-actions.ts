@@ -42,7 +42,7 @@
  * borra-e-inserta de la lista completa, no un upsert por clave.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 

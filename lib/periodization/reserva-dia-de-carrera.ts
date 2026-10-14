@@ -35,7 +35,7 @@
  * comportamiento previo a J1.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import {
   selectPlanTargetEvent,
   type GoalEventForTargetSelection,

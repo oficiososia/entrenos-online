@@ -324,8 +324,25 @@ export function taperWeeksForEvent(input: {
   priority: EventPriority;
   distance: EventDistance | string | null | undefined;
   plan_weeks?: number | null;
+  /**
+   * Días de afinamiento que el ENTRENADOR fijó para esta carrera
+   * (`carreras.dias_afinamiento` o la excepción de su participación, resueltos
+   * por `lib/carreras/ventana-de-carrera.ts`). Con ellos manda su número
+   * (redondeado a semanas, 0 = sin descarga) y solo se aplica el suelo de
+   * carga; sin ellos (null/ausente), la doctrina de abajo, bit a bit.
+   */
+  taper_days?: number | null;
 }): number {
   const { priority, plan_weeks } = input;
+
+  // 0. Lo decidido carrera a carrera manda (decisión del dueño, 14-oct-2026).
+  if (input.taper_days != null && Number.isInteger(input.taper_days) && input.taper_days >= 0) {
+    let fijadas = input.taper_days === 0 ? 0 : Math.max(1, Math.ceil(input.taper_days / 7));
+    if (plan_weeks != null && Number.isFinite(plan_weeks)) {
+      while (fijadas > 0 && plan_weeks - fijadas < MIN_LOAD_WEEKS) fijadas--;
+    }
+    return fijadas;
+  }
 
   // 1. Prioridad C: train-through, sin bloque de descarga.
   if (priority === "C") return 0;

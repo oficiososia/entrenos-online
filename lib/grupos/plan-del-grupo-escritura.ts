@@ -21,6 +21,9 @@
  * `planificador-actions.ts`) y `grupos-escritura.ts` (al sacar atletas).
  */
 
+import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
+import { MENSAJE_CARRERAS_PENDIENTE } from "@/lib/carreras/carreras-escritura";
+import { ventanaDeCarrera, type FilaParaVentana } from "@/lib/carreras/ventana-de-carrera";
 import { guardarLote, restaurarSesiones, type SesionGuardada } from "@/lib/periodization/lotes-deshacer";
 import { deshacerLote } from "@/lib/periodization/lotes-deshacer";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
@@ -97,15 +100,15 @@ export async function crearPlanDelGrupo(
   const lunesDeHoy = lunesDe(hoy);
   const inicio = opts.inicio ? lunesDe(opts.inicio) : lunesDeHoy === hoy ? hoy : shiftIso(lunesDeHoy, 7);
 
-  const { data: carrerasRaw } = await supabase
-    .from("athlete_goal_events")
-    .select("name, event_date, priority, distance")
-    .eq("group_id", grupoId)
-    .eq("priority", "A")
-    .gte("event_date", inicio)
-    .order("event_date", { ascending: true })
-    .limit(1);
-  const carrera = ((carrerasRaw ?? []) as Array<{ name: string; event_date: string; distance: string | null }>)[0] ?? null;
+  // La primera A del grupo desde el inicio, con sus días de afinamiento
+  // (decididos carrera a carrera; sin fijar, por prioridad y distancia).
+  const { data: carrerasRaw } = await leerParticipaciones<FilaParaVentana & { name: string; event_date: string; distance: string | null }>(
+    supabase,
+    "name, event_date, priority, distance",
+    (q) => q.eq("group_id", grupoId).eq("priority", "A").gte("event_date", inicio).order("event_date", { ascending: true }).limit(1),
+  );
+  const carrera = (carrerasRaw ?? [])[0] ?? null;
+  const ventana = carrera ? ventanaDeCarrera(carrera) : null;
   const semanas =
     opts.semanas ?? (carrera ? (semanasHastaLaCarrera(inicio, carrera.event_date) ?? SEMANAS_SIN_CARRERA) : SEMANAS_SIN_CARRERA);
   const est = estructuraDelPlanDelGrupo({
@@ -114,6 +117,7 @@ export async function crearPlanDelGrupo(
     distancia: carrera?.distance ?? null,
     prioridad: "A",
     ciclo: grupo.recovery_cycle_weeks,
+    diasAfinamiento: ventana && ventana.afinamiento.origen !== "prioridad" ? ventana.afinamiento.dias : null,
   });
 
   const nombre = carrera ? `${grupo.name} · ${carrera.name}` : `${grupo.name} · temporada`;
@@ -239,6 +243,11 @@ export interface CambiosDeHueco {
   workoutId?: number;
   fijado?: boolean;
   notas?: string | null;
+  /**
+   * «Solo para los que van a esta carrera» (null = para todo el grupo). Sube
+   * la revisión: al «Aplicar», a quien no va se le quita lo que tenía.
+   */
+  carreraId?: string | null;
 }
 
 /** Cambia un hueco y sube su revisión (así «Aplicar» sabe que cambió). */
@@ -267,7 +276,11 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   }
   if (c.fijado != null) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
+  if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
   const { error } = await supabase.from("group_plan_slots").update(patch).eq("id", slotId);
+  if (error && c.carreraId !== undefined && isMissingColumnError({ code: error.code ?? "", message: error.message ?? "" })) {
+    return { ok: false, error: MENSAJE_CARRERAS_PENDIENTE };
+  }
   if (error) return fallo(error, "cambiar el hueco");
   return { ok: true, data: null };
 }
@@ -413,7 +426,7 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
           };
         }
         if (a.tipo === "quitar") {
-          return { ...base, fecha: a.fecha, titulo: null, antes: null, aviso: null, movido: false, porque: a.motivo === "hueco_borrado" ? "El grupo quitó este hueco" : "Estaba repetida" };
+          return { ...base, fecha: a.fecha, titulo: null, antes: null, aviso: null, movido: false, porque: a.motivo === "hueco_borrado" ? "El grupo quitó este hueco" : a.motivo === "no_va" ? "Ya no va a la carrera de ese hueco" : "Estaba repetida" };
         }
         if (a.tipo === "conflicto" || a.tipo === "mantener" || a.tipo === "respetado") {
           const f = a.override.assignmentId ? filaPorId.get(a.override.assignmentId) : null;
@@ -430,6 +443,9 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
           };
         }
         if (a.tipo === "sin_dia") return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: a.porque };
+        if (a.tipo === "no_va") {
+          return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: "Es solo para los que van a esa carrera" };
+        }
         if (a.tipo === "semana_suya") {
           return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: `Esa semana ya tiene ${a.entrenosSuyos} entreno${a.entrenosSuyos === 1 ? "" : "s"} suyo${a.entrenosSuyos === 1 ? "" : "s"}: no se pisa` };
         }

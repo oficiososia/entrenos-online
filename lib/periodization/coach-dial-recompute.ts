@@ -36,7 +36,7 @@
  * preview de diales), sin tocar BD.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toMethodologyPhaseCode } from "@/lib/methodologies/phase-mapping";
 import { selectPlanTargetEvent } from "@/lib/periodization/resolve-target-event";

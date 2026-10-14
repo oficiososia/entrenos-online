@@ -56,7 +56,7 @@
  *     la re-siembra haya escrito ahí.
  */
 
-import { leerObjetivosEfectivos } from "@/lib/grupos/pertenencia";
+import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { seedMicrocycleZoneTargets, type ZoneEmphasisContext } from "@/lib/methodologies/seed-zone-targets";
 import { distanceToBand, type DistanceBand } from "@/lib/periodization/zone-emphasis";

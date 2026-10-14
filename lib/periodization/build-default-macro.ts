@@ -68,11 +68,14 @@ export function taperWeeksFor(
   tier: EventTier,
   distance: string | null | undefined,
   weeks: number,
+  /** Días de afinamiento fijados por el entrenador (null = la doctrina). */
+  taperDays: number | null = null,
 ): number {
   return taperWeeksForEvent({
     priority: tier,
     distance,
     plan_weeks: weeks,
+    taper_days: taperDays,
   });
 }
 
@@ -85,6 +88,11 @@ export interface BuildDefaultMacroInput {
   distance?: string | null;
   /** Prioridad del evento (default A). */
   tier?: EventTier;
+  /**
+   * Días de afinamiento fijados por el entrenador para la carrera objetivo
+   * (lib/carreras/ventana-de-carrera.ts). null/ausente = por prioridad y distancia.
+   */
+  taperDays?: number | null;
   /**
    * Ciclo de recuperación del atleta (N semanas de CARGA por descarga; cascada
    * plan→atleta resuelta por `ciclo-de-recuperacion.ts`). Con él, el TROCEADO
@@ -154,7 +162,7 @@ export function buildDefaultMacro(input: BuildDefaultMacroInput): MacroMesoSpec[
   const weeks = Math.max(0, Math.floor(input.weeks));
   if (weeks === 0) return [];
   const tier = input.tier ?? "A";
-  const taper = taperWeeksFor(tier, input.distance ?? null, weeks);
+  const taper = taperWeeksFor(tier, input.distance ?? null, weeks, input.taperDays ?? null);
   const loadWeeks = weeks - taper;
 
   // Con ciclo del atleta, el divisor deja de ser el 4 fijo: es el tamaño de
@@ -290,6 +298,9 @@ export interface BuildAnchoredMacroInput {
   /** Ciclo de recuperación del atleta (N cargas por descarga) — ver
    *  `BuildDefaultMacroInput.recoveryCycleWeeks`. null/ausente = hoy. */
   recovery_cycle_weeks?: number | null;
+  /** Días de afinamiento / transición fijados para la carrera (null = lo de siempre). */
+  taper_days?: number | null;
+  transition_days?: number | null;
 }
 
 export interface AnchoredMacroResult {
@@ -308,14 +319,26 @@ export interface AnchoredMacroResult {
 export function buildPostEventTail(
   anchorIso: string,
   planEndIso: string,
+  /**
+   * Días de transición que el entrenador fijó para la carrera
+   * (lib/carreras/ventana-de-carrera.ts): redondeados a semanas, con el mismo
+   * techo de 4; 0 = sin transición (vuelta a base directa). null/ausente =
+   * lo de siempre (hasta 4 semanas).
+   */
+  transitionDays: number | null = null,
 ): AnchoredMacroBlock[] {
   if (anchorIso >= planEndIso) return [];
   const tailStart = shiftIso(anchorIso, 1);
   const tailDays = daysInclusive(tailStart, planEndIso);
-  const transitionEnd =
-    tailDays <= MAX_TRANSITION_WEEKS * 7
-      ? planEndIso
-      : shiftIso(tailStart, MAX_TRANSITION_WEEKS * 7 - 1);
+  const semanasFijadas =
+    transitionDays != null && Number.isInteger(transitionDays) && transitionDays >= 0
+      ? Math.min(MAX_TRANSITION_WEEKS, Math.ceil(transitionDays / 7))
+      : null;
+  if (semanasFijadas === 0) {
+    return [{ phase_code: "base", start_date: tailStart, end_date: planEndIso, notes: "Vuelta a base tras la carrera (sin transición, decidido en la carrera)" }];
+  }
+  const techo = (semanasFijadas ?? MAX_TRANSITION_WEEKS) * 7;
+  const transitionEnd = tailDays <= techo ? planEndIso : shiftIso(tailStart, techo - 1);
 
   const blocks: AnchoredMacroBlock[] = [
     {
@@ -377,6 +400,7 @@ export function buildAnchoredDefaultMacro(
     distance: input.distance ?? null,
     tier: input.tier ?? "A",
     recoveryCycleWeeks: input.recovery_cycle_weeks ?? null,
+    taperDays: input.taper_days ?? null,
   });
 
   const mesocycles: AnchoredMacroBlock[] = specs.map((s, i) => {
@@ -403,7 +427,7 @@ export function buildAnchoredDefaultMacro(
     });
   }
 
-  mesocycles.push(...buildPostEventTail(anchor, end_date));
+  mesocycles.push(...buildPostEventTail(anchor, end_date, input.transition_days ?? null));
 
   return {
     mesocycles,
