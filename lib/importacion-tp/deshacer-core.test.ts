@@ -7,7 +7,6 @@ import { calcularCarga } from "./carga-core";
 import { CONSENTIMIENTO_VERSION } from "./consentimiento";
 import { deshacerImportacion, TABLAS_DEL_ATLETA, TABLAS_QUE_CUELGAN } from "./deshacer-core";
 import { COLUMNAS_TP } from "./filas";
-import { MENSAJE_FALTA_LA_MIGRACION } from "./importaciones";
 import { guardarSesiones, type SesionAGuardar } from "./sesiones-core";
 
 // Nombres y emails INVENTADOS.
@@ -105,11 +104,15 @@ describe("deshacerImportacion — ida y vuelta", () => {
     expect(bd.filas("athletes")).toHaveLength(1);
   });
 
-  it("SIN la migración de tp_importaciones: error explícito «falta aplicar la migración …», no «no hay importaciones»", async () => {
+  it("si tp_importaciones no se puede leer (aunque la tabla haya desaparecido): error normal y anotado, no «no hay importaciones»", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("tp_importaciones");
     const r = await deshacerImportacion(bd.cliente(), COACH, "lo-que-sea");
-    expect(r).toEqual({ ok: false, error: MENSAJE_FALTA_LA_MIGRACION });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).not.toMatch(/migraci|no encuentro esa importación/i);
+    expect(console.error).toHaveBeenCalled();
+    expect(bd.filas("athletes")).toHaveLength(1);
   });
 
   it("restaura las pertenencias de un atleta que la importación MOVIÓ de grupo", async () => {
@@ -226,13 +229,17 @@ describe("deshacerImportacion — lo que NO borra, con su motivo", () => {
     for (const tabla of TABLAS_DEL_ATLETA) expect(Object.keys(TABLAS_QUE_CUELGAN)).not.toContain(tabla);
   });
 
-  it("una tabla que aún no existe (migración sin aplicar) no cuenta como fallo", async () => {
+  it("una tabla que no existe tampoco se da por vacía: ante la duda, no se borra ningún atleta", async () => {
     const bd = baseDeDatos();
     const { importacionId } = await aplicada(bd);
     bd.ausentes.add("group_slot_overrides");
-    bd.ausentes.add("trainingpeaks_activities");
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(r).toMatchObject({ ok: true, atletasBorrados: 4, conservados: [] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.atletasBorrados).toBe(0);
+    expect(r.conservados.filter((c) => c.tipo === "atleta")).toHaveLength(4);
+    expect(r.conservados[0].motivo).toContain("no he podido comprobar");
+    expect(bd.filas("athletes")).toHaveLength(5);
   });
 
   it("encuentra el trabajo de un atleta aunque otro tenga más de 1.000 filas delante (PostgREST corta en 1.000)", async () => {
@@ -390,12 +397,17 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     expect(bd.hechas("delete", "trainingpeaks_activities")).toEqual([]);
   });
 
-  it("SIN la migración de las sesiones: 0, sin error (y se deshace lo demás)", async () => {
+  it("si la tabla de sesiones no se puede leer (aunque haya desaparecido): para, lo dice como un fallo normal y NO borra ningún atleta", async () => {
     const bd = baseDeDatos();
     const { importacionId } = await aplicada(bd);
     bd.ausentes.add("trainingpeaks_activities");
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 0, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("No se ha borrado ningún atleta");
+    expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
+    expect(bd.filas("athletes")).toHaveLength(5);
   });
 
   it("borra de un atleta en un DELETE (no uno gigante) y cuenta más de 1.000 sin que PostgREST las recorte", async () => {

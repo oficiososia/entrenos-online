@@ -131,10 +131,10 @@ for (const o of ORIENTACIONES) {
       await expect(elegir).toBeVisible();
       expect((await elegir.boundingBox())!.height).toBeGreaterThanOrEqual(48);
 
-      // Las importaciones anteriores dicen UNA de sus tres respuestas, nunca nada.
+      // Las importaciones anteriores dicen UNA de sus respuestas, nunca nada.
       const anteriores = page.locator("#importaciones-anteriores");
       await expect(
-        anteriores.getByText(/Todavía no has importado nada|Falta aplicar una migración|No he podido leer tus importaciones|Creó \d/).first(),
+        anteriores.getByText(/Todavía no has importado nada|No he podido leer tus importaciones|Creó \d/).first(),
       ).toBeVisible();
 
       await page.screenshot({ path: path.join(SHOTS, `${o.nombre}-1-vacia.png`), fullPage: true });
@@ -228,27 +228,12 @@ for (const o of ORIENTACIONES) {
       await expect(crear).toBeDisabled();
       await expect(paso3).toContainText("Tengo el consentimiento de estos atletas para importar su histórico de TrainingPeaks");
 
-      // Los estados de la base son válidos y cada uno tiene su motivo. Con ficheros
-      // que traen sesiones, el botón NO se enciende sin la migración de la tabla de
-      // importaciones ni sin la de las sesiones, y nombra la que falta; con las dos,
-      // solo falta la casilla. Se marca y se desmarca; NO se pulsa «Importar».
+      // Solo falta la casilla. Se marca y se desmarca; NO se pulsa «Importar».
       const motivo = paso3.getByTestId("motivo-de-crear");
       const casilla = paso3.getByTestId("casilla-consentimiento");
-      const sinMigracion = (await page.getByTestId("falta-migracion").count()) > 0;
-      const textoDelMotivo = (await motivo.textContent()) ?? "";
-      if (sinMigracion) {
-        await expect(motivo).toContainText("Falta aplicar la migración 20261014130100_importaciones_tp.sql");
-        await casilla.check();
-        await expect(crear).toBeDisabled();
-      } else if (textoDelMotivo.includes("20261014140000_actividades_trainingpeaks.sql")) {
-        await expect(motivo).toContainText("sin ella no puedo guardar las sesiones de TrainingPeaks");
-        await casilla.check();
-        await expect(crear).toBeDisabled();
-      } else {
-        await expect(motivo).toContainText("Marca la casilla del consentimiento");
-        await casilla.check();
-        await expect(crear).toBeEnabled();
-      }
+      await expect(motivo).toContainText("Marca la casilla del consentimiento");
+      await casilla.check();
+      await expect(crear).toBeEnabled();
       await casilla.uncheck();
       await expect(crear).toBeDisabled();
 

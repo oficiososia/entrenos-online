@@ -64,7 +64,7 @@ function comparar(a: unknown, b: unknown): number {
 export class BdFalsa {
   tablas: Record<string, Fila[]> = {};
   consultas: Consulta[] = [];
-  /** Tablas que «no existen» (migración sin aplicar): toda operación da PGRST205. */
+  /** Tablas que «no existen» (una avería simulada, no un estado normal): toda operación da PGRST205. */
   ausentes = new Set<string>();
   /** Simula `athletes_email_unico` (migración 20261014130000 aplicada). */
   emailUnico = true;

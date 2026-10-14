@@ -4,12 +4,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { BdFalsa } from "./bd-falsa";
 import { COLUMNAS_TP } from "./filas";
-import { MENSAJE_FALTA_LA_MIGRACION } from "./importaciones";
 import {
   estadoDeLaTablaDeSesiones,
   guardarSesiones,
   leerHuellas,
-  MENSAJE_FALTA_LA_TABLA_DE_SESIONES,
   type SesionAGuardar,
 } from "./sesiones-core";
 
@@ -263,23 +261,26 @@ describe("guardarSesiones — lo que la para antes de escribir nada", () => {
     sinEscribir(bd);
   });
 
-  it("SIN la tabla trainingpeaks_activities: error EXPLÍCITO con el nombre de la migración, sin escribir", async () => {
+  it("si trainingpeaks_activities no se puede leer (aunque la tabla haya desaparecido): error normal y anotado, sin escribir", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("trainingpeaks_activities");
     const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [sesion(1)]);
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.error).toBe(MENSAJE_FALTA_LA_TABLA_DE_SESIONES);
-    expect(r.error).toContain("20261014140000_actividades_trainingpeaks.sql");
+    expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
     sinEscribir(bd);
   });
 
-  it("SIN tp_importaciones: el mensaje de esa migración", async () => {
+  it("si tp_importaciones no se puede leer (aunque la tabla haya desaparecido): error normal y anotado, sin escribir", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("tp_importaciones");
     const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [sesion(1)]);
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toBe(MENSAJE_FALTA_LA_MIGRACION);
+    if (r.ok) return;
+    expect(r.error).not.toMatch(/migraci|no encuentro esa importación/i);
+    expect(console.error).toHaveBeenCalled();
+    sinEscribir(bd);
   });
 });
 
@@ -313,16 +314,17 @@ describe("guardarSesiones — cuando algo falla a medias", () => {
 });
 
 describe("estadoDeLaTablaDeSesiones", () => {
-  it("ok, falta la migración, o un error que no es ese", async () => {
+  it("ok, o un error (también si la tabla desapareciera: se dice, no se apaga en silencio)", async () => {
     const bd = baseDeDatos();
     expect(await estadoDeLaTablaDeSesiones(bd.cliente(), COACH)).toEqual({ estado: "ok" });
-    bd.ausentes.add("trainingpeaks_activities");
-    expect(await estadoDeLaTablaDeSesiones(bd.cliente(), COACH)).toEqual({ estado: "falta_migracion" });
 
     const otra = baseDeDatos();
     otra.fallar("trainingpeaks_activities", "select", { code: "XX000", message: "boom" });
-    const r = await estadoDeLaTablaDeSesiones(otra.cliente(), COACH);
-    expect(r.estado).toBe("error");
+    expect((await estadoDeLaTablaDeSesiones(otra.cliente(), COACH)).estado).toBe("error");
+
+    const ausente = baseDeDatos();
+    ausente.ausentes.add("trainingpeaks_activities");
+    expect((await estadoDeLaTablaDeSesiones(ausente.cliente(), COACH)).estado).toBe("error");
   });
 });
 

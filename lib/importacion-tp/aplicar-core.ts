@@ -37,11 +37,6 @@
  * Si algo falla, para y lo dice: lo escrito queda sellado y se puede deshacer
  * (`deshacer-core.ts`) o reintentar (los atletas ya creados salen entonces
  * como `ya_existe` y no se duplican).
- *
- * ## Sin la migración
- *
- * Si `tp_importaciones` no existe devuelve «falta aplicar la migración …» y no
- * crea nada (`importaciones.ts`).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";

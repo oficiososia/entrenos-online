@@ -78,7 +78,7 @@ describe("guardarSesionesAction", () => {
     (estado.bd as BdFalsa).ausentes.add("trainingpeaks_activities");
     const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], true);
     expect(r).toMatchObject({ ok: false, guardadas: 0 });
-    if (!r.ok) expect(r.error).toContain("20261014140000_actividades_trainingpeaks.sql");
+    if (!r.ok) expect(r.error).not.toMatch(/migraci/i);
   });
 
   it("el borde: ids que no son uuid, trozos vacíos o de más de 500, orden inválido — no llegan a la base", async () => {

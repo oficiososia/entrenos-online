@@ -5,14 +5,10 @@
  * Lo llama `app/(app)/athletes/importar/page.tsx`. Recibe el cliente del
  * entrenador (la RLS decide qué es suyo).
  *
- * ## Tres respuestas, nunca una lista vacía que mienta
+ * ## Dos respuestas, nunca una lista vacía que mienta
  *
  *   · `ok` — las importaciones, de la más reciente a la más antigua (puede ser
  *     una lista vacía de verdad: no ha importado nada).
- *   · `falta_migracion` — la tabla no existe (`20261014130100_importaciones_tp.sql`
- *     sin aplicar). La pantalla lo dice con todas sus letras y desactiva el
- *     botón de crear, porque sin ella no se puede apuntar la importación ni,
- *     por tanto, deshacerla. NO es «no has importado nada».
  *   · `error` — cualquier otro fallo de lectura, ya traducido y anotado en el
  *     registro del servidor.
  *
@@ -32,8 +28,7 @@
  * TrainingPeaks lleva su sello (un recuento por importación, sin traer filas).
  * Una deshecha ya no tiene ninguna: lo que borró queda en su `resumen`
  * (`sesionesBorradas`). Si el recuento falla, `no_comprobado`: jamás un 0 que
- * se confunda con «no guardó ninguna». Sin la tabla (migración sin aplicar),
- * `null`: no hay nada que contar y la pantalla lo dice en otro sitio.
+ * se confunda con «no guardó ninguna».
  *
  * Una consulta por tabla para TODAS las importaciones a la vez, en trozos de
  * `TROZO` ids: así la URL no se alarga sin límite y, como `id` es la clave
@@ -47,8 +42,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { esFaltaDeEsquema } from "@/lib/actividades/leer";
-import { faltaLaMigracion } from "./importaciones";
 import { leerResumen, type ResumenGuardado } from "./resumen";
 
 /** Un atleta o un grupo creado por la importación que sigue en la lista. */
@@ -76,15 +69,13 @@ export interface ImportacionAnterior {
   siguen: LoQueSigue | null;
   /**
    * Sesiones de TrainingPeaks que tiene guardadas ahora (solo si sigue en pie);
-   * `no_comprobado` si el recuento falló; `null` si no aplica (deshecha) o la
-   * tabla aún no existe.
+   * `no_comprobado` si el recuento falló; `null` si no aplica (deshecha).
    */
   sesiones: number | "no_comprobado" | null;
 }
 
 export type LecturaDeAnteriores =
   | { estado: "ok"; importaciones: ImportacionAnterior[] }
-  | { estado: "falta_migracion" }
   | { estado: "error"; error: string };
 
 /** Cuántas se leen: más de esto no cabe en una pantalla y no sirve para deshacer. */
@@ -142,7 +133,6 @@ export async function leerImportacionesAnteriores(
     .limit(MAXIMO_DE_ANTERIORES);
 
   if (error) {
-    if (faltaLaMigracion(error)) return { estado: "falta_migracion" };
     return {
       estado: "error",
       error: registrarError("importacion_tp.leer_anteriores", error, {
@@ -196,7 +186,6 @@ export async function leerImportacionesAnteriores(
           .select("id", { count: "exact", head: true })
           .eq("importacion_id", f.id);
         if (!errCuenta) return void sesiones.set(f.id, count ?? 0);
-        if (esFaltaDeEsquema(errCuenta)) return void sesiones.set(f.id, null);
         registrarError("importacion_tp.leer_anteriores.sesiones", errCuenta, {
           userId: coachId,
           queIntentaba: "Contar las sesiones de TrainingPeaks de tus importaciones",

@@ -1,51 +1,29 @@
 /**
- * LO QUE COMPARTEN APLICAR Y DESHACER UNA IMPORTACIÓN — la fila de
- * `tp_importaciones`, el error de «falta aplicar la migración» y la lectura del
- * roster y los grupos del entrenador.
+ * LO QUE COMPARTEN APLICAR Y DESHACER UNA IMPORTACIÓN — el error de una
+ * operación sobre `tp_importaciones` y la lectura del roster y los grupos del
+ * entrenador.
  *
  * Lo llaman `aplicar-core.ts` y `deshacer-core.ts`. Reciben el cliente de
  * Supabase (la RLS decide qué es del entrenador); nada salta RLS ni usa
  * service_role.
- *
- * ## Sin la migración, un error EXPLÍCITO
- *
- * `tp_importaciones` la crea `20261014130100_importaciones_tp.sql`, que aplica
- * el dueño a mano. Si el código está desplegado y la tabla no (PGRST205 /
- * 42P01), aplicar y deshacer devuelven «falta aplicar la migración …»: nunca
- * se traga ni se enseña como «no hay importaciones» (un error de lectura
- * pintado como «no hay datos» es la avería que más veces se ha repetido en
- * este repo).
  */
 
 import { leerTodas } from "@/lib/actividades/leer";
-import { isMissingRelationError } from "@/lib/periodization/validation-queue";
 import { esGruposSinActivar, type SupabaseLike } from "@/lib/grupos/pertenencia";
 import { registrarError } from "@/lib/errores-registro";
 import type { AtletaDelRoster, GrupoExistente } from "./alta-en-bloque";
 
-export const MIGRACION_IMPORTACIONES = "20261014130100_importaciones_tp.sql";
-
-type ErrorPg = { code?: string | null; message?: string | null } | null | undefined;
-
-/** ¿La tabla `tp_importaciones` no existe todavía? */
-export function faltaLaMigracion(error: ErrorPg): boolean {
-  if (!error) return false;
-  return isMissingRelationError({ code: error.code ?? "", message: error.message ?? "" });
-}
-
-export const MENSAJE_FALTA_LA_MIGRACION =
-  `Falta aplicar la migración ${MIGRACION_IMPORTACIONES} en la base de datos: sin ella no puedo apuntar la importación (ni, por tanto, deshacerla). No se ha creado nada.`;
+type ErrorPg = { code?: string | null; message?: string | null };
 
 /**
- * El error de una operación sobre `tp_importaciones` ya traducido: la
- * migración que falta, o el fallo anotado en el registro del servidor.
+ * El error de una operación sobre `tp_importaciones` ya traducido: el fallo
+ * anotado en el registro del servidor, con su mensaje para el entrenador.
  */
 export function errorDeImportaciones(
   evento: string,
-  error: NonNullable<ErrorPg>,
+  error: ErrorPg,
   opts: { coachId: string; queIntentaba: string },
 ): string {
-  if (faltaLaMigracion(error)) return MENSAJE_FALTA_LA_MIGRACION;
   return registrarError(evento, error, { userId: opts.coachId, queIntentaba: opts.queIntentaba }).mensaje;
 }
 

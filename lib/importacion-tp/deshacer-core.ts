@@ -10,8 +10,7 @@
  *
  * ## En este orden
  *
- *   1. Lee la importación (`tp_importaciones`). Sin la tabla: error explícito
- *      «falta aplicar la migración …». Ya deshecha: no se repite.
+ *   1. Lee la importación (`tp_importaciones`). Ya deshecha: no se repite.
  *   2. `restaurarPertenencias`: los atletas que movió vuelven al grupo que
  *      tenían (los creados por ella, a ninguno). Si falla, para: no se borra
  *      nada con las pertenencias a medias.
@@ -19,8 +18,8 @@
  *      con su `importacion_id`), de TODOS los atletas a los que llegó —los
  *      que creó y los que ya existían—, y cuenta cuántas. Va ANTES de mirar si
  *      los atletas creados tienen datos, para que las suyas no los bloqueen.
- *      Sin la tabla (migración sin aplicar): 0, sin error. Si no puede borrar
- *      alguna, para: no se borra ningún atleta (se llevaría las que quedan).
+ *      Si no puede leer o borrar alguna, para: no se borra ningún atleta (se
+ *      llevaría las que quedan).
  *   4. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
  *   5. Borra los grupos creados que quedaron vacíos y sin tocar.
  *   6. Marca `deshecha_at` y deja `sesionesBorradas` en el resumen. La fila no
@@ -53,10 +52,11 @@
  * que el propio alta crea (`athlete_discipline_levels` y `athlete_group_members`,
  * esta última ya restaurada en el paso 2). Si una tabla nueva cuelga de
  * `athletes`, hay que añadirla aquí: es la lista de «esto es trabajo que no se
- * borra sin avisar». Una tabla que aún no existe (migración sin aplicar) no
- * cuenta como fallo. `trainingpeaks_activities` está en la lista: las
- * actividades de ESTA importación se borran por sello (paso 3) antes de llegar
- * aquí, así que solo bloquean las de OTRA importación.
+ * borra sin avisar». Una tabla que no se puede leer (tampoco una que no
+ * existe) no se da por vacía: ante la duda, no se borra.
+ * `trainingpeaks_activities` está en la lista: las actividades de ESTA
+ * importación se borran por sello (paso 3) antes de llegar aquí, así que solo
+ * bloquean las de OTRA importación.
  *
  * Fuera de la lista quedan las tablas DEL PROPIO ATLETA (`TABLAS_DEL_ATLETA`):
  * el entrenador no puede leerlas (`intervals_icu_connections` guarda tokens y no
@@ -79,7 +79,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
+import { leerTodas } from "@/lib/actividades/leer";
 import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
@@ -104,8 +104,6 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   strava_athlete_meta: "datos de Strava",
   strava_activities: "actividades de Strava",
   intervals_activities: "actividades de intervals.icu",
-  // F2: su migración (20261014140000) puede no estar aplicada; mientras tanto
-  // la tabla no existe y se salta en silencio.
   trainingpeaks_activities: "actividades de TrainingPeaks",
 };
 
@@ -170,10 +168,7 @@ async function conFilas(
         .select(columna)
         .in(columna, pendientes)
         .limit(1000);
-      if (error) {
-        if (esFaltaDeEsquema(error)) break; // tabla o columna que aún no existe: no cuelga nada
-        return { ok: false, motivo: `no he podido comprobar ${tabla}` };
-      }
+      if (error) return { ok: false, motivo: `no he podido comprobar ${tabla}` };
       const halladas = new Set<string>(((data ?? []) as Array<Record<string, string>>).map((r) => r[columna]));
       if (halladas.size === 0) break;
       for (const h of halladas) con.add(h);
@@ -220,7 +215,6 @@ async function borrarSesiones(
       .range(desde, hasta),
   );
   if (quienes.error) {
-    if (esFaltaDeEsquema(quienes.error)) return { ok: true, borradas: 0 }; // migración sin aplicar: no hay nada que borrar
     return fallo("importacion_tp.deshacer.leer_sesiones", quienes.error, "Comprobar qué sesiones de TrainingPeaks guardó la importación");
   }
   const atletas = [...new Set(quienes.filas.map((f) => f.athlete_id))];

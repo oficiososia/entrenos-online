@@ -20,9 +20,9 @@
  *
  * Si no se puede leer lo vivo de un atleta, devuelve error con su nombre: un
  * cruce con cero sesiones vivas por un fallo de lectura diría «nada se funde»
- * y luego el entrenador importaría una sesión por dos vías. La única ausencia
- * que se tolera es `trainingpeaks_activities` (migración sin aplicar): no hay
- * nada importado, y la pantalla apaga el botón por su cuenta.
+ * y luego el entrenador importaría una sesión por dos vías. Tampoco se tolera
+ * que falle la lectura de las huellas ya importadas (`trainingpeaks_activities`):
+ * sin ellas no se sabe qué sesiones entrarían repetidas.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -49,12 +49,7 @@ export interface CruceLeido {
 }
 
 export type ResultadoCruce =
-  | {
-      ok: true;
-      atletas: CruceLeido[];
-      /** `trainingpeaks_activities` no existe aún (migración sin aplicar): no hay nada importado. */
-      sinTabla: boolean;
-    }
+  | { ok: true; atletas: CruceLeido[] }
   | { ok: false; error: string };
 
 export async function leerCruce(
@@ -65,7 +60,7 @@ export async function leerCruce(
   hasta: string,
 ): Promise<ResultadoCruce> {
   const unicos = [...new Set(atletaIds)];
-  if (unicos.length === 0) return { ok: true, atletas: [], sinTabla: false };
+  if (unicos.length === 0) return { ok: true, atletas: [] };
 
   // Solo los suyos (la RLS ya filtra; esta es la segunda llave) y con su nombre para los mensajes.
   const { data: suyos, error: errAtletas } = await supabase
@@ -89,11 +84,10 @@ export async function leerCruce(
   }
 
   const atletas: CruceLeido[] = [];
-  let sinTabla = false;
   for (let i = 0; i < unicos.length; i += A_LA_VEZ) {
     const lote = unicos.slice(i, i + A_LA_VEZ);
     const leidos = await Promise.all(
-      lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido; sinTabla: boolean } | { ok: false; error: string }> => {
+      lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido } | { ok: false; error: string }> => {
         const nombre = nombres.get(atletaId) ?? atletaId;
         const [vivas, huellas, umbrales] = await Promise.all([
           leerGruposVivos(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
@@ -106,7 +100,7 @@ export async function leerCruce(
             error: `No he podido leer las sesiones de Strava e intervals.icu de ${nombre} (${vivas.error}). Sin ellas no puedo decirte cuáles se funden: reintenta.`,
           };
         }
-        if (!huellas.ok && !huellas.faltaTabla) {
+        if (!huellas.ok) {
           return {
             ok: false,
             error: registrarError("importacion_tp.cruce.leer_huellas", huellas.error, {
@@ -117,11 +111,10 @@ export async function leerCruce(
         }
         return {
           ok: true,
-          sinTabla: !huellas.ok,
           cruce: {
             atletaId,
             vivas: vivas.grupos.flatMap((g) => vivaDeGrupo(g) ?? []),
-            huellas: huellas.ok ? [...huellas.huellas] : [],
+            huellas: [...huellas.huellas],
             umbrales,
           },
         };
@@ -130,8 +123,7 @@ export async function leerCruce(
     for (const l of leidos) {
       if (!l.ok) return { ok: false, error: l.error };
       atletas.push(l.cruce);
-      if (l.sinTabla) sinTabla = true;
     }
   }
-  return { ok: true, atletas, sinTabla };
+  return { ok: true, atletas };
 }

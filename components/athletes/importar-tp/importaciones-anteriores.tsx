@@ -4,10 +4,9 @@
  * «IMPORTACIONES ANTERIORES» — lo que se importó otras veces, cada una con su
  * «Deshacer» mientras siga en pie.
  *
- * Pinta lo que lee `leerImportacionesAnteriores` y sus TRES respuestas por
+ * Pinta lo que lee `leerImportacionesAnteriores` y sus DOS respuestas por
  * separado, para que un fallo de lectura no se vea nunca como «no has
- * importado nada»: la lista (que puede estar vacía de verdad), la migración
- * que falta (con su nombre) o el error.
+ * importado nada»: la lista (que puede estar vacía de verdad) o el error.
  *
  * ## Qué dice una tarjeta deshecha
  *
@@ -36,22 +35,14 @@ const ENLACE = "inline-flex min-h-11 items-center font-medium text-foreground un
 
 export function ImportacionesAnteriores({
   anteriores,
-  nombreDeLaMigracion,
 }: {
   anteriores: LecturaDeAnteriores;
-  nombreDeLaMigracion: string;
 }) {
   const [deshechos, setDeshechos] = React.useState<Record<string, DeshechoOk>>({});
 
   return (
     <Paso id="importaciones-anteriores" numero={null} titulo="Importaciones anteriores">
-      {anteriores.estado === "falta_migracion" ? (
-        <Cartel tono="aviso" titulo="Falta aplicar una migración" role="status" testId="falta-migracion">
-          Falta aplicar la migración <code className="font-mono">{nombreDeLaMigracion}</code> en la base de datos. Sin
-          ella no se puede apuntar una importación (ni, por tanto, deshacerla), así que crear atletas desde aquí está
-          desactivado. Esto NO significa que no hayas importado nada: no puedo saberlo hasta que se aplique.
-        </Cartel>
-      ) : anteriores.estado === "error" ? (
+      {anteriores.estado === "error" ? (
         <Cartel tono="error" titulo="No he podido leer tus importaciones anteriores" role="alert">
           {anteriores.error} Recarga la página para reintentar.
         </Cartel>

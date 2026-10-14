@@ -47,8 +47,6 @@ export interface Cruces {
   cargando: boolean;
   /** Por qué falló la última lectura; `null` si no ha fallado. */
   error: string | null;
-  /** `trainingpeaks_activities` no existe aún: no hay nada importado. */
-  sinTabla: boolean;
   /** Vuelve a intentar lo que falló. */
   reintentar: () => void;
   /** Olvida todo lo leído y lo vuelve a pedir (tras guardar sesiones: las huellas cambian). */
@@ -58,7 +56,6 @@ export interface Cruces {
 export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
   const [cache, setCache] = React.useState<ReadonlyMap<string, EnCache>>(() => new Map());
   const [error, setError] = React.useState<string | null>(null);
-  const [sinTabla, setSinTabla] = React.useState(false);
 
   const faltan = React.useMemo(
     () =>
@@ -95,7 +92,6 @@ export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
         setError(r.error);
         return;
       }
-      if (r.sinTabla) setSinTabla(true);
       setCache((antes) => {
         const nuevo = new Map(antes);
         for (const c of r.atletas) nuevo.set(c.atletaId, { desde, hasta, cruce: c });
@@ -113,7 +109,6 @@ export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
     datos,
     cargando: faltan.length > 0 && error === null,
     error,
-    sinTabla,
     reintentar: React.useCallback(() => setError(null), []),
     olvidar: React.useCallback(() => {
       setCache(new Map());

@@ -36,16 +36,16 @@
  * (atleta, huella) —otra pestaña, un reintento que se cruza—, el 23505 no es un
  * error: relee las huellas y sigue con las que faltan.
  *
- * ## Sin la migración
+ * ## Cuando la base falla
  *
- * `trainingpeaks_activities` la crea `20261014140000_actividades_trainingpeaks.sql`
- * (la aplica el dueño). Sin ella: error EXPLÍCITO con su nombre, nunca «0
- * sesiones guardadas».
+ * Cualquier fallo de lectura o de escritura (también el de una tabla que
+ * desapareciera) se dice con el mensaje del registro de errores y para; nunca
+ * se traga ni se cuenta como «0 sesiones guardadas».
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
+import { leerTodas } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { columnasDeActividad, soloLasColumnasFirmadas } from "./actividad-de-fila";
@@ -55,11 +55,6 @@ import { errorDeImportaciones } from "./importaciones";
 import type { SesionAGuardar } from "./sesiones";
 
 type Cliente = SupabaseClient<Database>;
-
-export const MIGRACION_SESIONES = "20261014140000_actividades_trainingpeaks.sql";
-
-export const MENSAJE_FALTA_LA_TABLA_DE_SESIONES =
-  `Falta aplicar la migración ${MIGRACION_SESIONES} en la base de datos: sin ella no puedo guardar las sesiones de TrainingPeaks. No se ha guardado nada.`;
 
 /** Filas por INSERT (el tope del que pide el encargo: un INSERT de miles de filas se acerca al timeout). */
 const FILAS_POR_INSERT = 500;
@@ -100,15 +95,11 @@ type ErrorPg = { code?: string | null; message?: string | null };
 /* Lectura: la tabla y las huellas                                     */
 /* ------------------------------------------------------------------ */
 
-/**
- * Las huellas que `atletaId` ya tiene guardadas (todas las importaciones).
- * `faltaTabla`: la migración no está aplicada (no hay nada guardado, y nada
- * que guardar todavía).
- */
+/** Las huellas que `atletaId` ya tiene guardadas (todas las importaciones). */
 export async function leerHuellas(
   supabase: Cliente,
   atletaId: string,
-): Promise<{ ok: true; huellas: Set<string> } | { ok: false; faltaTabla: boolean; error: ErrorPg }> {
+): Promise<{ ok: true; huellas: Set<string> } | { ok: false; error: ErrorPg }> {
   const r = await leerTodas<{ huella: string }>((desde, hasta) =>
     supabase
       .from("trainingpeaks_activities")
@@ -117,24 +108,20 @@ export async function leerHuellas(
       .order("huella", { ascending: true })
       .range(desde, hasta),
   );
-  if (r.error) return { ok: false, faltaTabla: esFaltaDeEsquema(r.error), error: r.error };
+  if (r.error) return { ok: false, error: r.error };
   return { ok: true, huellas: new Set(r.filas.map((f) => f.huella)) };
 }
 
-export type EstadoDeLaTablaDeSesiones =
-  | { estado: "ok" }
-  | { estado: "falta_migracion" }
-  | { estado: "error"; error: string };
+export type EstadoDeLaTablaDeSesiones = { estado: "ok" } | { estado: "error"; error: string };
 
 /**
- * ¿Existe `trainingpeaks_activities`? Una lectura de una fila. La página la usa
- * para apagar «Importar» con el motivo EXPLÍCITO (la migración, con su nombre)
- * en vez de dejar que el entrenador descubra el fallo al final.
+ * ¿Se puede leer `trainingpeaks_activities`? Una lectura de una fila. La página
+ * la usa para apagar «Importar» con el motivo EXPLÍCITO si no, en vez de dejar
+ * que el entrenador descubra el fallo al final.
  */
 export async function estadoDeLaTablaDeSesiones(supabase: Cliente, coachId: string): Promise<EstadoDeLaTablaDeSesiones> {
   const { error } = await supabase.from("trainingpeaks_activities").select("id").limit(1);
   if (!error) return { estado: "ok" };
-  if (esFaltaDeEsquema(error)) return { estado: "falta_migracion" };
   return {
     estado: "error",
     error: registrarError("importacion_tp.sesiones.comprobar_tabla", error, {
@@ -243,7 +230,6 @@ export async function guardarSesiones(
   // 4 · Lo que el atleta ya tiene guardado no se pisa.
   const leidas = await leerHuellas(supabase, atletaId);
   if (!leidas.ok) {
-    if (leidas.faltaTabla) return parar(MENSAJE_FALTA_LA_TABLA_DE_SESIONES);
     return parar(
       registrarError("importacion_tp.sesiones.leer_huellas", leidas.error, {
         userId: coachId,
@@ -272,7 +258,6 @@ export async function guardarSesiones(
         pendientes = [];
         break;
       }
-      if (esFaltaDeEsquema(error)) return parar(MENSAJE_FALTA_LA_TABLA_DE_SESIONES);
       if (error.code === "23505" && intento < REINTENTOS_POR_CHOQUE) {
         // Una carrera (otra pestaña, un reintento cruzado): no es un fallo. Un
         // INSERT es atómico, así que no entró ninguna; se mira qué hay ya y se

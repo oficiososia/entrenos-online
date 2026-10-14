@@ -347,7 +347,7 @@ F1 se parte en dos entregas:
 - **F1b · la pantalla — construida (14-oct).** `app/(app)/athletes/importar/`
   con sus tres pasos en una página, la action fina que llama a
   `aplicarImportacion` y `deshacerImportacion`, «Importaciones anteriores»
-  (con su aviso EXPLÍCITO si falta la migración) y `components/athletes/importar-tp/`.
+  y `components/athletes/importar-tp/`.
   Entradas: «Importar de TrainingPeaks» en `/athletes` e «Importar atletas a
   este grupo» en la ficha del grupo (`?grupo=<id>`). Verificada a 1366×1024 y
   1024×1366 con `hasTouch`. **En F1 aplicar solo crea atletas y grupos: la
@@ -400,10 +400,12 @@ solo números, sin nombres.
 
 ### Estado de F2b (14-oct) — el importador GUARDA lo hecho
 
-Construida en `entrenos-online` (rama `f2b-tp-sesiones`), sobre F2a. **La tabla
-sigue sin aplicar** (`20261014140000_actividades_trainingpeaks.sql`, después de
-desplegar las DOS apps): el código la tolera y, con ficheros que traen sesiones,
-apaga el botón nombrando la migración. Qué hace:
+Construida en `entrenos-online` (rama `f2b-tp-sesiones`), sobre F2a. Las
+migraciones `20261014130100_importaciones_tp.sql` y
+`20261014140000_actividades_trainingpeaks.sql` ya están aplicadas
+(comprobado en producción el 14-oct): el camino «falta aplicar la migración»
+(el aviso con su nombre, el botón apagado por ella) se retiró, y una tabla que
+no se puede leer es un error normal, anotado en el registro. Qué hace:
 
 - **Guardar** (`sesiones-core.ts`): una llamada por trozo (`guardarSesionesAction`).
   Al servidor viaja solo `{ orden, crudo }` (las columnas del CSV) y él lo vuelve

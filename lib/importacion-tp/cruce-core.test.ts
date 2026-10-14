@@ -52,7 +52,6 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     const r = await leerCruce(bd.cliente(), COACH, ["a1", "a2"], "2026-03-01", "2026-04-30");
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.sinTabla).toBe(false);
 
     const a1 = r.atletas.find((a) => a.atletaId === "a1")!;
     // La #2 de Strava (enero) queda fuera del rango; la #1 y la i1 son UNA sesión; la i2 es otra.
@@ -83,12 +82,13 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     expect(bd.hechas("select", "strava_activities")).toHaveLength(0);
   });
 
-  it("sin la tabla de TrainingPeaks: nada importado y `sinTabla`, sin error", async () => {
+  it("si la tabla de TrainingPeaks no se puede leer (aunque haya desaparecido): se DICE, no «nada importado»", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("trainingpeaks_activities");
     const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");
-    expect(r.ok && r.sinTabla).toBe(true);
-    expect(r.ok && r.atletas[0].huellas).toEqual([]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("un fallo al leer lo vivo se DICE (nada de «no tiene sesiones»)", async () => {
@@ -99,7 +99,7 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     if (!r.ok) expect(r.error).toMatch(/Strava e intervals\.icu de Ana Muestra.*reintenta/);
   });
 
-  it("un fallo al leer las huellas que NO es la tabla ausente se dice", async () => {
+  it("un fallo al leer las huellas se dice", async () => {
     const bd = baseDeDatos();
     bd.fallar("trainingpeaks_activities", "select", { code: "XX000", message: "boom" });
     const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");
@@ -108,7 +108,7 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
 
   it("sin atletas no lee nada; los repetidos cuentan una vez", async () => {
     const bd = baseDeDatos();
-    expect(await leerCruce(bd.cliente(), COACH, [], "2026-03-01", "2026-04-30")).toEqual({ ok: true, atletas: [], sinTabla: false });
+    expect(await leerCruce(bd.cliente(), COACH, [], "2026-03-01", "2026-04-30")).toEqual({ ok: true, atletas: [] });
     const r = await leerCruce(bd.cliente(), COACH, ["a2", "a2"], "2026-03-01", "2026-04-30");
     expect(r.ok && r.atletas).toHaveLength(1);
   });

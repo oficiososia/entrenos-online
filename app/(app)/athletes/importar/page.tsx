@@ -5,8 +5,8 @@ import { ArrowLeft } from "lucide-react";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerImportacionesAnteriores } from "@/lib/importacion-tp/anteriores";
-import { leerRosterYGrupos, MIGRACION_IMPORTACIONES } from "@/lib/importacion-tp/importaciones";
-import { estadoDeLaTablaDeSesiones, MIGRACION_SESIONES } from "@/lib/importacion-tp/sesiones-core";
+import { leerRosterYGrupos } from "@/lib/importacion-tp/importaciones";
+import { estadoDeLaTablaDeSesiones } from "@/lib/importacion-tp/sesiones-core";
 import { ImportarTp } from "@/components/athletes/importar-tp/importar-tp";
 import { Button } from "@/components/ui/button";
 
@@ -22,11 +22,10 @@ import { Button } from "@/components/ui/button";
  * «Importar atletas a este grupo» en `/athletes/grupos/[id]`
  * (`?grupo=<id>`, que da ese grupo a las líneas que no traen uno).
  *
- * Aquí solo se LEE: el roster, los grupos, las importaciones anteriores y si
- * existe la tabla de sesiones. Si una lectura falla se dice (nunca se pinta como
- * «no hay datos»); si falta la migración de `tp_importaciones` o la de
- * `trainingpeaks_activities`, se dice con su nombre y el botón de importar queda
- * apagado (la segunda, solo si hay sesiones que guardar).
+ * Aquí solo se LEE: el roster, los grupos, las importaciones anteriores y si se
+ * puede leer la tabla de sesiones. Si una lectura falla se dice (nunca se pinta
+ * como «no hay datos»); si no se puede leer la tabla de sesiones, el botón de
+ * importar queda apagado cuando hay sesiones que guardar.
  */
 export default async function ImportarPage({
   searchParams,
@@ -81,9 +80,7 @@ export default async function ImportarPage({
               : null
           }
           anteriores={anteriores}
-          nombreDeLaMigracion={MIGRACION_IMPORTACIONES}
           tablaDeSesiones={tablaDeSesiones}
-          nombreDeLaMigracionDeSesiones={MIGRACION_SESIONES}
         />
       ) : (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">

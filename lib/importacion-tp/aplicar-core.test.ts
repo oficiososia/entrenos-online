@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BdFalsa } from "./bd-falsa";
 import { aplicarImportacion, type EntradaAplicar } from "./aplicar-core";
 import { CONSENTIMIENTO_VERSION } from "./consentimiento";
-import { MENSAJE_FALTA_LA_MIGRACION } from "./importaciones";
 
 // Nombres y emails INVENTADOS.
 const COACH = "coach-1";
@@ -211,14 +210,14 @@ describe("aplicarImportacion — lo que la para antes de escribir nada", () => {
     sinEscribir(bd);
   });
 
-  it("SIN la migración de tp_importaciones: error explícito «falta aplicar la migración …» y ningún atleta creado", async () => {
+  it("si no se puede apuntar la importación (aunque la tabla haya desaparecido): error normal y ningún atleta ni grupo creado", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("tp_importaciones");
     const r = await aplicarImportacion(bd.cliente(), COACH, entrada());
     expect(r.ok).toBe(false);
     if (r.ok) return;
-    expect(r.error).toBe(MENSAJE_FALTA_LA_MIGRACION);
-    expect(r.error).toContain("20261014130100_importaciones_tp.sql");
+    expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
     expect(bd.filas("athletes")).toHaveLength(1);
     expect(bd.filas("athlete_groups")).toHaveLength(1);
   });
@@ -322,13 +321,5 @@ describe("aplicarImportacion — una importación SIN atletas nuevos (las sesion
     const bd = baseDeDatos();
     const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Mario;Ortiz;mario@ejemplo.test", { conFicheros: true }));
     expect(r.ok && r.atletas.map((a) => a.nombre)).toEqual(["Mario Ortiz"]);
-  });
-
-  it("sin la migración de tp_importaciones tampoco apunta una importación sin atletas", async () => {
-    const bd = baseDeDatos();
-    bd.ausentes.add("tp_importaciones");
-    const r = await aplicarImportacion(bd.cliente(), COACH, entrada("Elena;Vidal", { conFicheros: true }));
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toBe(MENSAJE_FALTA_LA_MIGRACION);
   });
 });

@@ -84,10 +84,8 @@ export interface ImportarTpProps {
   grupoInicialId: string | null;
   avisoDelEnlace: string | null;
   anteriores: LecturaDeAnteriores;
-  nombreDeLaMigracion: string;
-  /** ¿Existe `trainingpeaks_activities`? Sin ella no se pueden guardar sesiones. */
+  /** ¿Se puede leer `trainingpeaks_activities`? Si no, no se pueden guardar sesiones. */
   tablaDeSesiones: EstadoDeLaTablaDeSesiones;
-  nombreDeLaMigracionDeSesiones: string;
 }
 
 const SEPARADOR_DE_CLAVE = "\u0001";
@@ -111,9 +109,7 @@ export function ImportarTp({
   grupoInicialId,
   avisoDelEnlace,
   anteriores,
-  nombreDeLaMigracion,
   tablaDeSesiones,
-  nombreDeLaMigracionDeSesiones,
 }: ImportarTpProps) {
   const router = useRouter();
 
@@ -318,27 +314,23 @@ export function ImportarTp({
 
   const hayFicherosAsignados = pasada.atletas.length > 0;
   const motivoApagado: string | null =
-    anteriores.estado === "falta_migracion"
-      ? `Falta aplicar la migración ${nombreDeLaMigracion}: sin ella no se puede apuntar la importación.`
-      : errores > 0
-        ? `Arregla ${plural(errores, "línea con error", "líneas con error")} del paso 1 antes de importar.`
-        : cruces.error
-          ? "No he podido comprobar lo que ya tienen tus atletas (mira arriba): reintenta antes de importar."
-          : cruces.cargando
-            ? "Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…"
-            : nuevas === 0 && sesionesNuevas === 0
-              ? lineas.length === 0 && !hayFicherosAsignados
-                ? "Pega al menos un atleta en el paso 1."
-                : hayFicherosAsignados
-                  ? "No hay nada nuevo que importar: no hay atletas nuevos y las sesiones de tus ficheros ya estaban guardadas."
-                  : "No hay atletas nuevos que crear: todos ya están en tu lista."
-              : sesionesNuevas > 0 && tablaDeSesiones.estado === "falta_migracion"
-                ? `Falta aplicar la migración ${nombreDeLaMigracionDeSesiones}: sin ella no puedo guardar las sesiones de TrainingPeaks. Quita los ficheros para crear solo los atletas.`
-                : sesionesNuevas > 0 && tablaDeSesiones.estado === "error"
-                  ? `No he podido comprobar que se puedan guardar las sesiones (${tablaDeSesiones.error}). Recarga la página para reintentar.`
-                  : !consentimiento
-                    ? "Marca la casilla del consentimiento para poder importar."
-                    : null;
+    errores > 0
+      ? `Arregla ${plural(errores, "línea con error", "líneas con error")} del paso 1 antes de importar.`
+      : cruces.error
+        ? "No he podido comprobar lo que ya tienen tus atletas (mira arriba): reintenta antes de importar."
+        : cruces.cargando
+          ? "Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…"
+          : nuevas === 0 && sesionesNuevas === 0
+            ? lineas.length === 0 && !hayFicherosAsignados
+              ? "Pega al menos un atleta en el paso 1."
+              : hayFicherosAsignados
+                ? "No hay nada nuevo que importar: no hay atletas nuevos y las sesiones de tus ficheros ya estaban guardadas."
+                : "No hay atletas nuevos que crear: todos ya están en tu lista."
+            : sesionesNuevas > 0 && tablaDeSesiones.estado === "error"
+              ? `No he podido comprobar que se puedan guardar las sesiones (${tablaDeSesiones.error}). Recarga la página para reintentar.`
+              : !consentimiento
+                ? "Marca la casilla del consentimiento para poder importar."
+                : null;
 
   /* ---- Importar ------------------------------------------------------ */
 
@@ -533,7 +525,7 @@ export function ImportarTp({
         </div>
       ) : null}
 
-      <ImportacionesAnteriores anteriores={anteriores} nombreDeLaMigracion={nombreDeLaMigracion} />
+      <ImportacionesAnteriores anteriores={anteriores} />
     </div>
   );
 }

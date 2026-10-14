@@ -31,13 +31,13 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { entradaTss } from "@/lib/actividades/fusion";
-import { esFaltaDeEsquema, leerActividades, leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
+import { leerActividades, leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { backfillTssForAthlete } from "@/lib/strava/metrics-backfill";
 import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
 import { motivoSinTss } from "./motivo-sin-tss";
-import { comprobarDestino, MENSAJE_FALTA_LA_TABLA_DE_SESIONES } from "./sesiones-core";
+import { comprobarDestino } from "./sesiones-core";
 
 type Cliente = SupabaseClient<Database>;
 
@@ -81,7 +81,6 @@ export async function calcularCarga(
       .range(desde, hasta),
   );
   if (mias.error) {
-    if (esFaltaDeEsquema(mias.error)) return { ok: false, error: MENSAJE_FALTA_LA_TABLA_DE_SESIONES };
     return {
       ok: false,
       error: registrarError("importacion_tp.carga.leer_sesiones", mias.error, {

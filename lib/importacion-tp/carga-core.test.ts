@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { BdFalsa } from "./bd-falsa";
 import { calcularCarga } from "./carga-core";
 import { COLUMNAS_TP } from "./filas";
-import { guardarSesiones, MENSAJE_FALTA_LA_TABLA_DE_SESIONES, type SesionAGuardar } from "./sesiones-core";
+import { guardarSesiones, type SesionAGuardar } from "./sesiones-core";
 
 // Ids y nombres INVENTADOS.
 const COACH = "coach-1";
@@ -147,11 +147,14 @@ describe("calcularCarga — lo que la para", () => {
     expect((await calcularCarga(bd.cliente(), COACH, IMP, "ajeno")).ok).toBe(false);
   });
 
-  it("sin la tabla de sesiones: el error con el nombre de la migración", async () => {
+  it("si la tabla de sesiones no se puede leer (aunque haya desaparecido): error normal y anotado, no «0 sesiones»", async () => {
     const bd = baseDeDatos();
     bd.ausentes.add("trainingpeaks_activities");
     const r = await calcularCarga(bd.cliente(), COACH, IMP, ATLETA);
-    expect(r).toEqual({ ok: false, error: MENSAJE_FALTA_LA_TABLA_DE_SESIONES });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
   });
 
   it("un fallo al leer las actividades se dice (no «0 con TSS»)", async () => {

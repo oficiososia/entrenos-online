@@ -67,9 +67,7 @@ function pantalla(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) 
       grupoInicialId={null}
       avisoDelEnlace={null}
       anteriores={anterioresVacias}
-      nombreDeLaMigracion="20261014130100_importaciones_tp.sql"
       tablaDeSesiones={{ estado: "ok" }}
-      nombreDeLaMigracionDeSesiones="20261014140000_actividades_trainingpeaks.sql"
       {...extra}
     />
   );
@@ -111,7 +109,6 @@ beforeEach(() => {
   // Por defecto, un atleta que existe no tiene nada importado ni vivo ni umbrales.
   cruceAction.mockImplementation(async (ids: string[]) => ({
     ok: true,
-    sinTabla: false,
     atletas: ids.map((atletaId) => ({ atletaId, vivas: [], huellas: [], umbrales: SIN_UMBRALES })),
   }));
 });
@@ -309,8 +306,8 @@ describe("paso 3 · la pasada en seco", () => {
     expect(aplicarAction).not.toHaveBeenCalled();
   });
 
-  it("con líneas en error, o sin nada nuevo, o sin la migración: apagado, y dice por qué", () => {
-    const { unmount } = pintar();
+  it("con líneas en error, o sin nada nuevo: apagado, y dice por qué", () => {
+    pintar();
     escribir("Ana;Muestra;mal");
     fireEvent.click(screen.getByTestId("casilla-consentimiento"));
     expect((screen.getByTestId("boton-crear") as HTMLButtonElement).disabled).toBe(true);
@@ -318,13 +315,6 @@ describe("paso 3 · la pasada en seco", () => {
 
     escribir("Mario;Ortiz");
     expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/todos ya están en tu lista/);
-    unmount();
-
-    pintar({ anteriores: { estado: "falta_migracion" } });
-    escribir("Ana;Muestra");
-    fireEvent.click(screen.getByTestId("casilla-consentimiento"));
-    expect((screen.getByTestId("boton-crear") as HTMLButtonElement).disabled).toBe(true);
-    expect(screen.getByTestId("motivo-de-crear").textContent).toContain("20261014130100_importaciones_tp.sql");
   });
 
   it("sin ficheros se puede crear igualmente: la pantalla lo dice", () => {
@@ -470,18 +460,12 @@ describe("Deshacer", () => {
   });
 });
 
-describe("Importaciones anteriores — sus tres respuestas, nunca una lista vacía que mienta", () => {
+describe("Importaciones anteriores — sus dos respuestas, nunca una lista vacía que mienta", () => {
   const region = () => screen.getByRole("region", { name: "Importaciones anteriores" });
 
   it("sin importaciones DE VERDAD", () => {
     pintar();
     expect(within(region()).getByText("Todavía no has importado nada.")).toBeTruthy();
-  });
-
-  it("la migración que falta, con su nombre, y NO «no has importado nada»", () => {
-    pintar({ anteriores: { estado: "falta_migracion" } });
-    expect(within(region()).getByTestId("falta-migracion").textContent).toContain("20261014130100_importaciones_tp.sql");
-    expect(within(region()).queryByText("Todavía no has importado nada.")).toBeNull();
   });
 
   it("un fallo de lectura, con su mensaje", () => {
@@ -697,7 +681,7 @@ describe("importar — el botón dice las cifras", () => {
     // Se le pide el cruce de ESE atleta y el rango de SUS ficheros.
     expect(cruceAction).toHaveBeenCalledWith(["r2"], "2025-07-02", "2026-07-01");
 
-    soltar({ ok: true, sinTabla: false, atletas: [{ atletaId: "r2", vivas: [], huellas: [], umbrales: SIN_UMBRALES }] });
+    soltar({ ok: true, atletas: [{ atletaId: "r2", vivas: [], huellas: [], umbrales: SIN_UMBRALES }] });
     await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
     expect(within(pasoPasada()).queryByTestId("cruce-pendiente")).toBeNull();
   });
@@ -715,7 +699,6 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
   async function conMarioYSuCruce() {
     cruceAction.mockResolvedValue({
       ok: true,
-      sinTabla: false,
       atletas: [
         {
           atletaId: "r2",
@@ -767,7 +750,6 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
   it("sin FC umbral ni nada: ninguna tiene TSS y dice cuál falta", async () => {
     cruceAction.mockResolvedValue({
       ok: true,
-      sinTabla: false,
       atletas: [{ atletaId: "r2", vivas: [], huellas: [], umbrales: SIN_UMBRALES }],
     });
     pintar();
@@ -816,7 +798,6 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     // Las 9 huellas del ZIP_1 de Mario ya están: se pregunta una vez para saberlas y se devuelven todas.
     cruceAction.mockImplementation(async (ids: string[]) => ({
       ok: true,
-      sinTabla: false,
       atletas: ids.map((atletaId) => ({
         atletaId,
         vivas: [],
@@ -846,25 +827,15 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
   });
 });
 
-describe("sin la migración de las sesiones", () => {
-  it("con ficheros que traen sesiones: el botón queda apagado y NOMBRA la migración", async () => {
-    pintar({ tablaDeSesiones: { estado: "falta_migracion" } });
-    escribir("Ana;Muestra");
-    await elegirFicheros(archivo(ZIP_1));
-    consentir();
-    expect(boton().disabled).toBe(true);
-    expect(screen.getByTestId("motivo-de-crear").textContent).toContain("20261014140000_actividades_trainingpeaks.sql");
-    expect(aplicarAction).not.toHaveBeenCalled();
-  });
-
+describe("si no se ha podido comprobar la tabla de sesiones", () => {
   it("sin ficheros, crear atletas sigue funcionando", () => {
-    pintar({ tablaDeSesiones: { estado: "falta_migracion" } });
+    pintar({ tablaDeSesiones: { estado: "error", error: "La consulta tardó demasiado." } });
     escribir("Ana;Muestra");
     consentir();
     expect(boton().disabled).toBe(false);
   });
 
-  it("si no se ha podido comprobar la tabla, también apaga el botón con ficheros y dice por qué", async () => {
+  it("con ficheros que traen sesiones apaga el botón y dice por qué", async () => {
     pintar({ tablaDeSesiones: { estado: "error", error: "La consulta tardó demasiado." } });
     escribir("Ana;Muestra");
     await elegirFicheros(archivo(ZIP_1));

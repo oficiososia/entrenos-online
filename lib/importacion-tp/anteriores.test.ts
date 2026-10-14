@@ -52,12 +52,6 @@ describe("leerImportacionesAnteriores", () => {
     expect(r).toEqual({ estado: "ok", importaciones: [] });
   });
 
-  it("SIN la migración: «falta_migracion», nunca una lista vacía", async () => {
-    const bd = new BdFalsa();
-    bd.ausentes.add("tp_importaciones");
-    expect(await leerImportacionesAnteriores(bd.cliente(), COACH)).toEqual({ estado: "falta_migracion" });
-  });
-
   it("cualquier otro fallo de lectura: «error» con el mensaje, no una lista vacía", async () => {
     const bd = new BdFalsa({ tp_importaciones: [] });
     bd.fallar("tp_importaciones", "select", { code: "57014", message: "canceling statement due to statement timeout" });
@@ -218,10 +212,11 @@ describe("leerImportacionesAnteriores · las sesiones de TrainingPeaks que sigue
     expect(r.estado === "ok" && r.importaciones[0].sesiones).toBe("no_comprobado");
   });
 
-  it("sin la tabla (migración sin aplicar): null, sin error ni alarma", async () => {
+  it("una tabla que desaparece es un fallo como cualquier otro: «no_comprobado» y anotado, no «null»", async () => {
     const bd = new BdFalsa({ tp_importaciones: [fila("en-pie", "2026-10-14T10:00:00Z")] });
     bd.ausentes.add("trainingpeaks_activities");
     const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
-    expect(r.estado === "ok" && r.importaciones[0].sesiones).toBeNull();
+    expect(r.estado === "ok" && r.importaciones[0].sesiones).toBe("no_comprobado");
+    expect(console.error).toHaveBeenCalled();
   });
 });
