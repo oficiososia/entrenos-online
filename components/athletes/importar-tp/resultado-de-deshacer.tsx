@@ -22,7 +22,8 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
   return (
     <div className="flex flex-col gap-2" data-testid="deshecho" role="status">
       <p className="text-sm font-medium">
-        Deshecho: {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
+        Deshecho: {plural(resultado.sesionesBorradas, "sesión borrada", "sesiones borradas")},{" "}
+        {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
         {plural(resultado.gruposBorrados, "grupo borrado", "grupos borrados")}. Los grupos de quien se movió han
         vuelto a como estaban.
       </p>

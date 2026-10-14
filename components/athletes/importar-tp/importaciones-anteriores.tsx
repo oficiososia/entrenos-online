@@ -92,12 +92,20 @@ function FilaDeImportacion({
       </div>
       <p className="text-muted-foreground">
         Creó {plural(i.atletasCreados, "atleta", "atletas")} y {plural(i.gruposCreados, "grupo", "grupos")}.
+        {i.sesiones === "no_comprobado"
+          ? " No he podido contar las sesiones que guardó: recarga la página para reintentar."
+          : typeof i.sesiones === "number"
+            ? ` Tiene guardadas ${plural(i.sesiones, "sesión", "sesiones")} de TrainingPeaks.`
+            : ""}
+        {i.deshechaEn && r && r.sesionesBorradas > 0
+          ? ` Al deshacerla se borraron ${plural(r.sesionesBorradas, "sesión", "sesiones")}.`
+          : ""}
         {r && r.ficheros > 0
           ? ` Los ficheros que enseñaste traían ${plural(r.hechas, "sesión hecha", "sesiones hechas")} y ${plural(
               r.planificadas,
               "día planificado",
               "días planificados",
-            )} (sin guardar: las sesiones llegan con la fase de carga).`
+            )} (los días planificados todavía no se guardan).`
           : ""}
       </p>
       {deshecho ? (

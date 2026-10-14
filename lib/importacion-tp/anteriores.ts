@@ -26,6 +26,15 @@
  * columna nueva (los ids ya están apuntados). Una importación en pie no lo
  * calcula (`siguen: null`).
  *
+ * ## Las sesiones que sigue teniendo guardadas (`sesiones`)
+ *
+ * De cada importación EN PIE se cuenta, contra la base, cuántas sesiones de
+ * TrainingPeaks lleva su sello (un recuento por importación, sin traer filas).
+ * Una deshecha ya no tiene ninguna: lo que borró queda en su `resumen`
+ * (`sesionesBorradas`). Si el recuento falla, `no_comprobado`: jamás un 0 que
+ * se confunda con «no guardó ninguna». Sin la tabla (migración sin aplicar),
+ * `null`: no hay nada que contar y la pantalla lo dice en otro sitio.
+ *
  * Una consulta por tabla para TODAS las importaciones a la vez, en trozos de
  * `TROZO` ids: así la URL no se alarga sin límite y, como `id` es la clave
  * primaria, cada respuesta trae como mucho `TROZO` filas — nunca llega a las
@@ -38,6 +47,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
+import { esFaltaDeEsquema } from "@/lib/actividades/leer";
 import { faltaLaMigracion } from "./importaciones";
 import { leerResumen, type ResumenGuardado } from "./resumen";
 
@@ -64,6 +74,12 @@ export interface ImportacionAnterior {
   resumen: ResumenGuardado | null;
   /** Lo creado por ella que sigue en la lista; null = no aplica (sigue en pie). */
   siguen: LoQueSigue | null;
+  /**
+   * Sesiones de TrainingPeaks que tiene guardadas ahora (solo si sigue en pie);
+   * `no_comprobado` si el recuento falló; `null` si no aplica (deshecha) o la
+   * tabla aún no existe.
+   */
+  sesiones: number | "no_comprobado" | null;
 }
 
 export type LecturaDeAnteriores =
@@ -76,6 +92,9 @@ export const MAXIMO_DE_ANTERIORES = 50;
 
 /** Ids por consulta al comprobar lo que sigue (ver la cabecera). */
 const TROZO = 100;
+
+/** Recuentos de sesiones a la vez (cada importación en pie es una consulta). */
+const CONTEOS_A_LA_VEZ = 10;
 
 type Cliente = SupabaseClient<Database>;
 type Nombres = { ok: true; nombres: Map<string, string> } | { ok: false; error: string };
@@ -166,6 +185,27 @@ export async function leerImportacionesAnteriores(
           { evento: "importacion_tp.leer_anteriores.grupos", coachId, queIntentaba: "Comprobar qué grupos de tus importaciones deshechas siguen en tu lista" },
         );
 
+  // Cuántas sesiones tiene guardadas cada importación en pie.
+  const sesiones = new Map<string, number | "no_comprobado" | null>();
+  const enPie = filas.filter((f) => !f.deshecha_at);
+  for (let i = 0; i < enPie.length; i += CONTEOS_A_LA_VEZ) {
+    await Promise.all(
+      enPie.slice(i, i + CONTEOS_A_LA_VEZ).map(async (f) => {
+        const { count, error: errCuenta } = await supabase
+          .from("trainingpeaks_activities")
+          .select("id", { count: "exact", head: true })
+          .eq("importacion_id", f.id);
+        if (!errCuenta) return void sesiones.set(f.id, count ?? 0);
+        if (esFaltaDeEsquema(errCuenta)) return void sesiones.set(f.id, null);
+        registrarError("importacion_tp.leer_anteriores.sesiones", errCuenta, {
+          userId: coachId,
+          queIntentaba: "Contar las sesiones de TrainingPeaks de tus importaciones",
+        });
+        sesiones.set(f.id, "no_comprobado");
+      }),
+    );
+  }
+
   return {
     estado: "ok",
     importaciones: filas.map((f) => {
@@ -185,6 +225,7 @@ export async function leerImportacionesAnteriores(
         deshechaEn: f.deshecha_at,
         resumen: leerResumen(f.resumen),
         siguen,
+        sesiones: sesiones.get(f.id) ?? null,
       };
     }),
   };

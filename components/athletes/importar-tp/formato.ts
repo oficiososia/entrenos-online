@@ -36,3 +36,16 @@ export function instante(iso: string): string {
 export function plural(n: number, uno: string, varios: string): string {
   return `${n.toLocaleString("es-ES")} ${n === 1 ? uno : varios}`;
 }
+
+/**
+ * Lo que dice el botón de importar, con las cifras honestas: crea atletas, guarda
+ * sesiones o las dos cosas. Sin nada que hacer dice «Crear 0 atletas» (el botón
+ * está apagado y su motivo lo explica).
+ */
+export function etiquetaDelBoton(atletas: number, sesiones: number): string {
+  if (atletas > 0 && sesiones > 0) {
+    return `Crear ${plural(atletas, "atleta", "atletas")} e importar ${plural(sesiones, "sesión", "sesiones")}`;
+  }
+  if (sesiones > 0) return `Importar ${plural(sesiones, "sesión", "sesiones")}`;
+  return `Crear ${plural(atletas, "atleta", "atletas")}`;
+}

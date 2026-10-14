@@ -364,8 +364,9 @@ desplegar las DOS apps). Hecho: `Fuente` con `"trainingpeaks"`; `fusion.ts`
 `sensacion` y los dos comentarios); `leer.ts` (`leerTp` tolera la tabla
 ausente, `leerActividad("tp-…")`, la ventana del día entero);
 `metrics-backfill.ts` (guarda el TSS en la fila representante, y si va sola en
-la de TrainingPeaks); `lib/importacion-tp/deporte.ts`. Falta F2b (escribir las
-filas desde el importador) y copiar los ficheros ESPEJO a `entrenos-atleta`.
+la de TrainingPeaks); `lib/importacion-tp/deporte.ts`. F2b (escribir las
+filas desde el importador) está más abajo; falta copiar los ficheros ESPEJO a
+`entrenos-atleta`.
 
 Decisiones que la spec no fijaba: `TP_RELLENA_MEDIDO = false` (una actividad
 con fuente viva toma lo medido —y el deporte— solo de Strava/intervals.icu;
@@ -396,6 +397,50 @@ silencio a otra persona); «Rellenar con los nombres de los ZIP» no repite a
 quien ya está en el cuadro o en el roster; el botón de crear se apaga si falta
 la migración de `tp_importaciones`; el resumen guardado en la importación son
 solo números, sin nombres.
+
+### Estado de F2b (14-oct) — el importador GUARDA lo hecho
+
+Construida en `entrenos-online` (rama `f2b-tp-sesiones`), sobre F2a. **La tabla
+sigue sin aplicar** (`20261014140000_actividades_trainingpeaks.sql`, después de
+desplegar las DOS apps): el código la tolera y, con ficheros que traen sesiones,
+apaga el botón nombrando la migración. Qué hace:
+
+- **Guardar** (`sesiones-core.ts`): una llamada por trozo (`guardarSesionesAction`).
+  Al servidor viaja solo `{ orden, crudo }` (las columnas del CSV) y él lo vuelve
+  a interpretar con `filaDeCrudo` / `columnasDeActividad`; la huella se recalcula
+  con el id REAL del atleta, y el `orden` NO se renumera por trozo (si no, la
+  2.ª sesión del día sola en su trozo chocaría con la 1.ª). Lee las huellas ya
+  guardadas (paginando), inserta las nuevas de 500 en 500 y trata un 23505 por
+  carrera como «ya estaba». Lo ya importado NUNCA se pisa.
+- **El TSS, sin tocar lo vivo** (`carga-core.ts`): con el último trozo de cada
+  atleta, `backfillTssForAthlete(..., { soloFuente: "trainingpeaks" })` calcula
+  NUESTRO TSS solo de las actividades cuya representante es la de TP. Una sesión
+  fundida con Strava/intervals.icu no escribe nada en la fila viva: deshacer
+  devuelve el CTL exacto (probado: `deshacer-core.test.ts`, ida y vuelta).
+- **Pasada en seco** (`cruce.ts`, `cruce-core.ts`, `cruceAction`): por atleta que
+  ya existe se lee lo vivo del rango (`leerGruposVivos`: las filas crudas de
+  Strava e intervals.icu, no la actividad fundida), las huellas importadas y los
+  umbrales; en el navegador se casa con `emparejarTp` (la MISMA regla de la
+  lectura real), se cuentan fundidas / solas / ya estaban, y de las solas cuántas
+  tendrán TSS con los umbrales de HOY y por qué las otras no (`motivo-sin-tss.ts`,
+  comprobado contra `computeTSS`). Por disciplina, nuestro TSS frente al de TP
+  (solo para mirar). Atleta nuevo: «sin carga hasta que tenga umbrales».
+- **Deshacer** borra las sesiones por sello, atleta a atleta (un DELETE gigante
+  se acercaría al timeout y cada fila pasa por la RLS), cuenta antes y después, y
+  deja `sesionesBorradas` en el resumen de la importación.
+- **Pantalla**: el botón dice «Crear N atletas e importar M sesiones» / «Importar
+  M sesiones» / «Crear N atletas»; barra de progreso; si una llamada falla para
+  y dice cuál, y «Reintentar donde se quedó» no duplica. Los días planificados
+  TODAVÍA no se guardan (F4) y la pantalla lo dice.
+
+Decisiones que la spec no fijaba: la unidad de `VelocityAverage` se midió contra
+distancia ÷ tiempo en dos temporadas reales (mediana 1,000: ya viene en m/s); un
+0 en distancia, pulso, potencia, cadencia, velocidad o energía se guarda NULL
+(«no midió»; el 0 queda en `datos`); `aplicarImportacion` acepta una importación
+sin atletas nuevos si la pantalla dice `conFicheros`; el cruce no se lee mientras
+se importa y se vuelve a leer al terminar (las huellas guardadas pasan a «ya
+estaban»); `getAthleteThresholds` (espejo) traga el error de lectura y devuelve
+umbrales a null — el cruce lo hereda y no se ha tocado.
 
 **Por qué F2 (lo hecho) va antes que F3 (perfil)**, al revés que el encargo:
 

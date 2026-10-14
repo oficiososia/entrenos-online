@@ -1,10 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
+import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer";
 import { aplicarImportacion } from "./aplicar-core";
 import { BdFalsa } from "./bd-falsa";
+import { calcularCarga } from "./carga-core";
 import { CONSENTIMIENTO_VERSION } from "./consentimiento";
 import { deshacerImportacion, TABLAS_DEL_ATLETA, TABLAS_QUE_CUELGAN } from "./deshacer-core";
+import { COLUMNAS_TP } from "./filas";
 import { MENSAJE_FALTA_LA_MIGRACION } from "./importaciones";
+import { guardarSesiones, type SesionAGuardar } from "./sesiones-core";
 
 // Nombres y emails INVENTADOS.
 const COACH = "coach-1";
@@ -58,7 +62,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
     expect(bd.filas("athletes")).toHaveLength(5);
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(r).toEqual({ ok: true, importacionId, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 0, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
 
     const despues = JSON.stringify({
       athletes: bd.filas("athletes"),
@@ -318,5 +322,175 @@ describe("deshacerImportacion — antes de borrar, los grupos tienen que haber v
     if (!r.ok) expect(r.error).toContain("No se ha borrado nada");
     expect(bd.filas("athletes")).toHaveLength(5);
     expect(bd.filas("tp_importaciones")[0].deshecha_at).toBeNull();
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* F2b: las sesiones de TrainingPeaks                                  */
+/* ------------------------------------------------------------------ */
+
+const vacia = Object.fromEntries(COLUMNAS_TP.map((c) => [c, ""])) as Record<string, string>;
+const carrera = (dia: string, extra: Record<string, string> = {}): SesionAGuardar => ({
+  orden: 1,
+  crudo: { ...vacia, WorkoutDay: dia, WorkoutType: "Run", Title: `Rodaje ${dia}`, TimeTotalInHours: "1", HeartRateAverage: "150", DistanceInMeters: "10000", ...extra },
+});
+
+describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
+  it("borra por SELLO las de los atletas creados y las de un atleta que YA existía, y dice cuántas", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, "viejo-1", [carrera("2026-03-01")]);
+    expect(bd.filas("trainingpeaks_activities")).toHaveLength(3);
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 3, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+    expect(bd.filas("trainingpeaks_activities")).toEqual([]);
+    // El atleta que ya existía sigue ahí; los creados se han ido (sus sesiones no los bloquearon).
+    expect(bd.filas("athletes").map((a) => a.id)).toEqual(["viejo-1"]);
+  });
+
+  it("NO toca las sesiones de otra importación (otro sello) ni lo vivo; y esas sí bloquean borrar al atleta creado", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    bd.tablas.tp_importaciones.push({ id: "otra", coach_id: COACH, deshecha_at: null, atletas_creados: [], grupos_creados: [], pertenencias_antes: [], resumen: {} });
+    bd.tablas.strava_activities = [{ id: 1, athlete_id: id("Lucía"), start_date_local: "2026-03-01T07:00:00+00:00" }];
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01")]);
+    await guardarSesiones(bd.cliente(), COACH, "otra", id("Lucía"), [carrera("2026-03-05")]);
+    const stravaAntes = JSON.stringify(bd.filas("strava_activities"));
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.sesionesBorradas).toBe(1);
+    // Solo queda la de la otra importación…
+    expect(bd.filas("trainingpeaks_activities").map((f) => f.importacion_id)).toEqual(["otra"]);
+    // …lo vivo no se ha tocado…
+    expect(JSON.stringify(bd.filas("strava_activities"))).toBe(stravaAntes);
+    // …y, como Lucía tiene sesiones de TrainingPeaks que NO son de esta importación, se queda y se dice.
+    expect(r.conservados).toEqual([
+      expect.objectContaining({ tipo: "atleta", id: id("Lucía"), motivo: expect.stringContaining("tiene actividades de TrainingPeaks") }),
+    ]);
+  });
+
+  it("las deja anotadas en el resumen de la importación (para «Importaciones anteriores» tras recargar), sin pisar lo que ya tenía", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    bd.tablas.tp_importaciones[0].resumen = { hechas: 12, ficheros: 2 };
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
+    await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2 });
+  });
+
+  it("una importación sin sesiones: 0, y no pregunta más de lo necesario", async () => {
+    const bd = baseDeDatos();
+    const { importacionId } = await aplicada(bd);
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok && r.sesionesBorradas).toBe(0);
+    expect(bd.hechas("delete", "trainingpeaks_activities")).toEqual([]);
+  });
+
+  it("SIN la migración de las sesiones: 0, sin error (y se deshace lo demás)", async () => {
+    const bd = baseDeDatos();
+    const { importacionId } = await aplicada(bd);
+    bd.ausentes.add("trainingpeaks_activities");
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 0, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+  });
+
+  it("borra de un atleta en un DELETE (no uno gigante) y cuenta más de 1.000 sin que PostgREST las recorte", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    const muchas = Array.from({ length: 1100 }, (_, i) => carrera(new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)));
+    for (let i = 0; i < muchas.length; i += 500) {
+      await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), muchas.slice(i, i + 500));
+    }
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Mario"), [carrera("2026-03-01")]);
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok && r.sesionesBorradas).toBe(1101);
+    // Un DELETE por atleta, filtrado por SELLO y por atleta.
+    const borrados = bd.hechas("delete", "trainingpeaks_activities");
+    expect(borrados).toHaveLength(2);
+    for (const b of borrados) expect(b.filtros.map((x) => x[1]).sort()).toEqual(["athlete_id", "importacion_id"]);
+  });
+
+  it("si el borrado falla, para ANTES de tocar ningún atleta y lo dice", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01")]);
+    bd.fallar("trainingpeaks_activities", "delete", { code: "XX000", message: "boom" });
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("No se ha borrado ningún atleta");
+    expect(bd.filas("athletes")).toHaveLength(5);
+    expect(bd.filas("tp_importaciones")[0].deshecha_at).toBeNull();
+  });
+
+  it("si la RLS deja el DELETE en cero filas (sin error), se dice cuántas quedan en vez de contarlas borradas", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
+    const real = bd.cliente();
+    const cliente = {
+      from: (t: string) => {
+        const q = real.from(t as never) as unknown as Record<string, (...a: unknown[]) => unknown>;
+        if (t !== "trainingpeaks_activities") return q;
+        return new Proxy(q, {
+          get: (obj, prop) => (prop === "delete" ? () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }) : obj[prop as string]),
+        });
+      },
+    } as unknown as ReturnType<BdFalsa["cliente"]>;
+    const r = await deshacerImportacion(cliente, COACH, importacionId);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/No he podido borrar 2 de las 2 sesiones.*permiso.*No se ha borrado ningún atleta/);
+    expect(bd.filas("athletes")).toHaveLength(5);
+  });
+});
+
+describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda como antes, al decimal)", () => {
+  const strava = (id: number, dia: string, tss: number | null) => ({
+    id,
+    athlete_id: "viejo-1",
+    start_date_local: `${dia}T07:00:00+00:00`,
+    sport_type: "Run",
+    moving_time_s: 3600,
+    distance_m: 10000,
+    average_heartrate: 150,
+    tss,
+    if_factor: tss === null ? null : 0.882,
+    matched_assignment_id: null,
+    manual_pair: false,
+  });
+
+  it("importar (guardar + carga) y deshacer devuelve las actividades que se leen EXACTAMENTE como estaban", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.athlete_physiology = [{ athlete_id: "viejo-1", threshold_hr: 170 }];
+    // Una de Strava CON TSS y otra SIN: ninguna de las dos debe cambiar.
+    bd.tablas.strava_activities = [strava(1, "2026-03-01", 77.9), strava(2, "2026-03-10", null)];
+    bd.tablas.intervals_activities = [];
+    bd.tablas.trainingpeaks_activities = [];
+
+    const leer = async () => {
+      const l = await leerActividades(bd.cliente() as unknown as ClienteActividades, { athleteIds: ["viejo-1"] });
+      if (!l.ok) throw new Error(l.error);
+      return l.actividades;
+    };
+    const antes = await leer();
+    expect(antes).toHaveLength(2);
+
+    const { importacionId } = await aplicada(bd);
+    // Dos sesiones fundidas con las de Strava (mismo día), una sola (sin TSS en Strava incluida) y una nueva sola.
+    await guardarSesiones(bd.cliente(), COACH, importacionId, "viejo-1", [carrera("2026-03-01"), carrera("2026-03-10"), carrera("2026-03-20")]);
+    const carga = await calcularCarga(bd.cliente(), COACH, importacionId, "viejo-1");
+    expect(carga).toMatchObject({ ok: true, guardadas: 3, fundidas: 2, solas: 1, conTss: 1 });
+
+    const durante = await leer();
+    expect(durante).toHaveLength(3); // las fundidas cuentan UNA vez
+    // Lo vivo no se movió ni un decimal mientras la importación estaba en pie.
+    expect(bd.filas("strava_activities").map((f) => f.tss)).toEqual([77.9, null]);
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok && r.sesionesBorradas).toBe(3);
+    expect(await leer()).toEqual(antes);
   });
 });

@@ -8,8 +8,10 @@
  * importación meses después es cuánto traía. Lo escribe la pantalla al aplicar
  * y lo leen `anteriores.ts` y la lista de «Importaciones anteriores».
  *
- * En F1 las sesiones NO se guardan: estas cifras dicen lo que traían los
- * ficheros que el entrenador enseñó, no lo que se escribió.
+ * Son las cifras de la PASADA EN SECO (lo que traían los ficheros que el
+ * entrenador enseñó), no el recuento de lo escrito: las sesiones realmente
+ * guardadas se cuentan contra la base (`anteriores.ts`). Lo único que se
+ * añade después es `sesionesBorradas`, que anota `deshacer-core.ts` al deshacer.
  *
  * Puro.
  */
@@ -31,6 +33,14 @@ export interface ResumenGuardado {
   repetidas: number;
   /** Ficheros que se enseñaron sin atleta asignado. */
   sinAsignar: number;
+  /** Sesiones hechas que ya estaban guardadas de otra importación (no se pisan). */
+  yaEstaban: number;
+  /** De las que entraban, las que se fundían con Strava o intervals.icu. */
+  fundidas: number;
+  /** De las que entraban, las que iban solas. */
+  solas: number;
+  /** Sesiones de TrainingPeaks que borró «Deshacer» (0 mientras la importación está en pie). */
+  sesionesBorradas: number;
 }
 
 export const RESUMEN_VACIO: ResumenGuardado = {
@@ -41,6 +51,10 @@ export const RESUMEN_VACIO: ResumenGuardado = {
   planificadas: 0,
   repetidas: 0,
   sinAsignar: 0,
+  yaEstaban: 0,
+  fundidas: 0,
+  solas: 0,
+  sesionesBorradas: 0,
 };
 
 export function resumenDeLaPasada(pasada: PasadaEnSeco): ResumenGuardado {
@@ -52,6 +66,10 @@ export function resumenDeLaPasada(pasada: PasadaEnSeco): ResumenGuardado {
     planificadas: pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0),
     repetidas: pasada.atletas.reduce((n, a) => n + a.repetidasEntreZip, 0),
     sinAsignar: pasada.sinAsignar.length,
+    yaEstaban: pasada.atletas.reduce((n, a) => n + a.hechasYaEstaban, 0),
+    fundidas: pasada.atletas.reduce((n, a) => n + (a.cruce?.fundidas ?? 0), 0),
+    solas: pasada.atletas.reduce((n, a) => n + (a.cruce?.solas ?? 0), 0),
+    sesionesBorradas: 0,
   };
 }
 

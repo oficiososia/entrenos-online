@@ -1,13 +1,15 @@
 "use client";
 
 /**
- * EL RESULTADO DE «CREAR» — lo que se creó (o hasta dónde llegó), con «Deshacer»
- * en la misma pantalla.
+ * EL RESULTADO DE «IMPORTAR» — lo que se creó y lo que se guardó (o hasta dónde
+ * llegó), con «Deshacer» en la misma pantalla.
  *
- * Es honesto con lo que NO se hizo: en F1 las sesiones de los ficheros no se
- * guardan, y lo dice aquí también (no solo antes de pulsar). Si la creación se
- * paró a medias, enseña el error tal cual y deja deshacer lo ya creado, que
- * queda apuntado en la importación.
+ * Arriba, lo que hizo `aplicarImportacionAction` (atletas y grupos creados);
+ * debajo, las sesiones de TrainingPeaks que se van guardando atleta a atleta
+ * (`sesiones-importadas.tsx`: barra de progreso y, por atleta, guardadas, ya
+ * estaban, fundidas y con/sin TSS). Si la creación o el guardado se pararon a
+ * medias, enseña el error tal cual y deja deshacer lo ya hecho, que queda
+ * apuntado en la importación.
  *
  * El resultado de «Deshacer» lo guarda ESTE componente (no el botón): el botón
  * se sustituye por él y el refresco del servidor no lo deshace.
@@ -24,19 +26,41 @@ import { Cartel } from "./bloques";
 import { DeshacerBoton } from "./deshacer-boton";
 import { plural } from "./formato";
 import { ResultadoDeDeshacer, type DeshechoOk } from "./resultado-de-deshacer";
+import { SesionesImportadas, sesionesGuardadas, type EstadoDeSesiones } from "./sesiones-importadas";
+
+/** «a, b y c» */
+function enumerar(partes: string[]): string {
+  if (partes.length <= 1) return partes.join("");
+  return `${partes.slice(0, -1).join(", ")} y ${partes[partes.length - 1]}`;
+}
 
 export function ResultadoDeCrear({
   resultado,
   grupos,
   onEmpezarDeNuevo,
+  sesiones = null,
+  onReintentarSesiones = () => {},
+  reintentando = false,
 }: {
   resultado: ResultadoAplicar;
   grupos: readonly GrupoExistente[];
   onEmpezarDeNuevo: () => void;
+  /** Las sesiones que se guardan tras crear (null = esta importación no lleva ficheros). */
+  sesiones?: EstadoDeSesiones | null;
+  onReintentarSesiones?: () => void;
+  reintentando?: boolean;
 }) {
   const [deshecho, setDeshecho] = React.useState<DeshechoOk | null>(null);
   const creados = resultado.atletas;
-  const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0;
+  const guardadas = sesionesGuardadas(sesiones);
+  const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0 || guardadas > 0;
+  const trabajando = sesiones?.fase === "trabajando";
+  const parado = sesiones?.fase === "parado";
+  const hecho = enumerar([
+    ...(creados.length > 0 ? [plural(creados.length, "atleta creado", "atletas creados")] : []),
+    ...(resultado.gruposCreados.length > 0 ? [plural(resultado.gruposCreados.length, "grupo nuevo", "grupos nuevos")] : []),
+    ...(sesiones?.fase === "terminado" ? [plural(guardadas, "sesión guardada", "sesiones guardadas")] : []),
+  ]);
 
   return (
     <section
@@ -45,13 +69,18 @@ export function ResultadoDeCrear({
       data-ok={resultado.ok}
       className="flex flex-col gap-3 rounded-xl border border-border bg-card p-4 sm:p-5"
     >
-      {resultado.ok ? (
+      {resultado.ok && trabajando ? (
+        <h2 id="resultado-titulo" className="text-lg font-semibold tracking-tight">
+          Guardando las sesiones…
+        </h2>
+      ) : resultado.ok && parado ? (
+        <h2 id="resultado-titulo" className="text-lg font-semibold tracking-tight text-destructive">
+          Se ha parado a medias
+        </h2>
+      ) : resultado.ok ? (
         <h2 id="resultado-titulo" className="flex items-center gap-2 text-lg font-semibold tracking-tight">
           <Check aria-hidden="true" className="size-5 text-emerald-600" />
-          Hecho: {plural(creados.length, "atleta creado", "atletas creados")}
-          {resultado.gruposCreados.length > 0
-            ? ` y ${plural(resultado.gruposCreados.length, "grupo nuevo", "grupos nuevos")}`
-            : ""}
+          Hecho{hecho ? `: ${hecho}` : ""}
         </h2>
       ) : (
         <h2 id="resultado-titulo" className="text-lg font-semibold tracking-tight text-destructive">
@@ -74,11 +103,6 @@ export function ResultadoDeCrear({
           ) : null}
         </Cartel>
       ) : null}
-
-      <Cartel tono="info" testId="aviso-sin-sesiones">
-        Las sesiones de los ficheros todavía NO se han guardado: se guardarán cuando esté la fase de carga, y entonces
-        volverás a elegir estos ZIP. Ahora solo existen los atletas y sus grupos.
-      </Cartel>
 
       {resultado.ok && resultado.yaExistian.length > 0 ? (
         <p className="text-sm text-muted-foreground">
@@ -122,8 +146,12 @@ export function ResultadoDeCrear({
           })
         : null}
 
+      {sesiones ? (
+        <SesionesImportadas estado={sesiones} onReintentar={onReintentarSesiones} reintentando={reintentando} />
+      ) : null}
+
       <div className="flex flex-wrap items-start gap-3">
-        {resultado.importacionId && hayAlgo ? (
+        {resultado.importacionId && hayAlgo && !trabajando ? (
           // Una importación nueva en este mismo resultado trae su propio botón (y no el resultado de la anterior).
           deshecho && deshecho.importacionId === resultado.importacionId ? (
             <ResultadoDeDeshacer resultado={deshecho} />
@@ -131,7 +159,7 @@ export function ResultadoDeCrear({
             <DeshacerBoton key={resultado.importacionId} importacionId={resultado.importacionId} onDeshecho={setDeshecho} />
           )
         ) : null}
-        {resultado.ok ? (
+        {resultado.ok && !trabajando ? (
           <>
             <Button variant="outline" className="min-h-11 px-4 text-sm" render={<Link href="/athletes" />}>
               Ver mis atletas

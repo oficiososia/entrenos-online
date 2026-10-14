@@ -15,9 +15,26 @@
  *   2. `restaurarPertenencias`: los atletas que movió vuelven al grupo que
  *      tenían (los creados por ella, a ninguno). Si falla, para: no se borra
  *      nada con las pertenencias a medias.
- *   3. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
- *   4. Borra los grupos creados que quedaron vacíos y sin tocar.
- *   5. Marca `deshecha_at`. La fila no se borra: queda el rastro.
+ *   3. Borra las SESIONES de TrainingPeaks que guardó (`trainingpeaks_activities`
+ *      con su `importacion_id`), de TODOS los atletas a los que llegó —los
+ *      que creó y los que ya existían—, y cuenta cuántas. Va ANTES de mirar si
+ *      los atletas creados tienen datos, para que las suyas no los bloqueen.
+ *      Sin la tabla (migración sin aplicar): 0, sin error. Si no puede borrar
+ *      alguna, para: no se borra ningún atleta (se llevaría las que quedan).
+ *   4. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
+ *   5. Borra los grupos creados que quedaron vacíos y sin tocar.
+ *   6. Marca `deshecha_at` y deja `sesionesBorradas` en el resumen. La fila no
+ *      se borra: queda el rastro.
+ *
+ * ## Las sesiones se borran por SELLO, atleta a atleta
+ *
+ * Un solo DELETE de toda la importación (decenas de miles de filas, y cada una
+ * pasa por la política RLS) se acercaría al timeout de sentencia. Se pregunta
+ * qué atletas tienen sesiones de la importación y se borra con un DELETE por
+ * atleta (~1.000 filas). El recuento sale de contar antes y después —no de las
+ * filas que devuelve el DELETE, que PostgREST puede cortar en 1.000— y, si
+ * queda alguna (la RLS puede dejar un DELETE en cero filas sin dar error), se
+ * dice. Lo que ya había de OTRA importación no se toca: otro sello.
  *
  * ## Cuándo un atleta creado NO se borra
  *
@@ -37,9 +54,9 @@
  * esta última ya restaurada en el paso 2). Si una tabla nueva cuelga de
  * `athletes`, hay que añadirla aquí: es la lista de «esto es trabajo que no se
  * borra sin avisar». Una tabla que aún no existe (migración sin aplicar) no
- * cuenta como fallo. En F2, `trainingpeaks_activities` ya está en la lista: las
- * actividades de ESTA importación se borran por sello antes de llegar aquí, así
- * que solo bloquean las de otra.
+ * cuenta como fallo. `trainingpeaks_activities` está en la lista: las
+ * actividades de ESTA importación se borran por sello (paso 3) antes de llegar
+ * aquí, así que solo bloquean las de OTRA importación.
  *
  * Fuera de la lista quedan las tablas DEL PROPIO ATLETA (`TABLAS_DEL_ATLETA`):
  * el entrenador no puede leerlas (`intervals_icu_connections` guarda tokens y no
@@ -62,7 +79,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { esFaltaDeEsquema } from "@/lib/actividades/leer";
+import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
 import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
@@ -114,6 +131,8 @@ export type ResultadoDeshacer =
   | {
       ok: true;
       importacionId: string;
+      /** Sesiones de TrainingPeaks borradas (las que guardó la importación; 0 si no guardó ninguna). */
+      sesionesBorradas: number;
       atletasBorrados: number;
       gruposBorrados: number;
       /** Lo que se ha quedado, cada cosa con su porqué. */
@@ -164,6 +183,72 @@ async function conFilas(
   return { ok: true, con };
 }
 
+/** Cuántas filas de `trainingpeaks_activities` hay con este sello. */
+async function contarSesiones(
+  supabase: Cliente,
+  importacionId: string,
+): Promise<{ ok: true; n: number } | { ok: false; error: { code?: string | null; message?: string | null } }> {
+  const { count, error } = await supabase
+    .from("trainingpeaks_activities")
+    .select("id", { count: "exact", head: true })
+    .eq("importacion_id", importacionId);
+  if (error) return { ok: false, error };
+  return { ok: true, n: count ?? 0 };
+}
+
+/**
+ * Borra las sesiones de TrainingPeaks de la importación (ver la cabecera, paso
+ * 3). `borradas` es lo que había antes menos lo que queda.
+ */
+async function borrarSesiones(
+  supabase: Cliente,
+  coachId: string,
+  importacionId: string,
+): Promise<{ ok: true; borradas: number } | { ok: false; error: string }> {
+  const fallo = (evento: string, error: unknown, queIntentaba: string) => ({
+    ok: false as const,
+    error: registrarError(evento, error, { userId: coachId, queIntentaba }).mensaje,
+  });
+
+  // Qué atletas tienen sesiones de esta importación (una fila por sesión: se pagina).
+  const quienes = await leerTodas<{ athlete_id: string }>((desde, hasta) =>
+    supabase
+      .from("trainingpeaks_activities")
+      .select("athlete_id")
+      .eq("importacion_id", importacionId)
+      .order("id", { ascending: true })
+      .range(desde, hasta),
+  );
+  if (quienes.error) {
+    if (esFaltaDeEsquema(quienes.error)) return { ok: true, borradas: 0 }; // migración sin aplicar: no hay nada que borrar
+    return fallo("importacion_tp.deshacer.leer_sesiones", quienes.error, "Comprobar qué sesiones de TrainingPeaks guardó la importación");
+  }
+  const atletas = [...new Set(quienes.filas.map((f) => f.athlete_id))];
+  if (atletas.length === 0) return { ok: true, borradas: 0 };
+
+  const antes = await contarSesiones(supabase, importacionId);
+  if (!antes.ok) return fallo("importacion_tp.deshacer.contar_sesiones", antes.error, "Contar las sesiones de TrainingPeaks de la importación");
+
+  for (const atletaId of atletas) {
+    const { error } = await supabase
+      .from("trainingpeaks_activities")
+      .delete()
+      .eq("importacion_id", importacionId)
+      .eq("athlete_id", atletaId);
+    if (error) return fallo("importacion_tp.deshacer.borrar_sesiones", error, "Borrar las sesiones de TrainingPeaks de la importación");
+  }
+
+  const despues = await contarSesiones(supabase, importacionId);
+  if (!despues.ok) return fallo("importacion_tp.deshacer.recontar_sesiones", despues.error, "Comprobar que se han borrado las sesiones de TrainingPeaks");
+  if (despues.n > 0) {
+    return {
+      ok: false,
+      error: `No he podido borrar ${despues.n.toLocaleString("es-ES")} de las ${antes.n.toLocaleString("es-ES")} sesiones de TrainingPeaks de esta importación (puede ser un permiso). Se han borrado ${(antes.n - despues.n).toLocaleString("es-ES")}.`,
+    };
+  }
+  return { ok: true, borradas: antes.n };
+}
+
 export async function deshacerImportacion(
   supabase: Cliente,
   coachId: string,
@@ -172,7 +257,7 @@ export async function deshacerImportacion(
   // 1 · La importación.
   const { data: fila, error: errLeer } = await supabase
     .from("tp_importaciones")
-    .select("id, coach_id, atletas_creados, grupos_creados, pertenencias_antes, deshecha_at")
+    .select("id, coach_id, atletas_creados, grupos_creados, pertenencias_antes, resumen, deshecha_at")
     .eq("id", importacionId)
     .maybeSingle();
   if (errLeer) {
@@ -203,7 +288,12 @@ export async function deshacerImportacion(
 
   const conservados: Conservado[] = [];
 
-  // 3 · Los atletas creados que siguen intactos.
+  // 3 · Las sesiones de TrainingPeaks que guardó (también las de atletas que ya existían).
+  const sesiones = await borrarSesiones(supabase, coachId, importacionId);
+  if (!sesiones.ok) return { ok: false, error: `${sesiones.error} No se ha borrado ningún atleta.` };
+  const sesionesBorradas = sesiones.borradas;
+
+  // 4 · Los atletas creados que siguen intactos.
   const borrables = new Set<string>();
   const nombreDe = new Map<string, string>();
   const bloqueo = new Map<string, string[]>(); // atleta → motivos
@@ -272,7 +362,7 @@ export async function deshacerImportacion(
     if (motivos) conservados.push({ tipo: "atleta", id, nombre: nombreDe.get(id) ?? id, motivo: motivos.join("; ") });
   }
 
-  // 4 · Los grupos creados que quedaron vacíos y sin tocar.
+  // 5 · Los grupos creados que quedaron vacíos y sin tocar.
   let gruposBorrados = 0;
   if (gruposCreados.length > 0) {
     const { data: grupos, error: errGrupos } = await supabase
@@ -322,10 +412,13 @@ export async function deshacerImportacion(
     }
   }
 
-  // 5 · Marcar la importación como deshecha.
+  // 6 · Marcar la importación como deshecha y dejar anotadas las sesiones borradas
+  //     (para que «Importaciones anteriores» lo diga también tras recargar).
+  const resumenPrevio =
+    fila.resumen !== null && typeof fila.resumen === "object" && !Array.isArray(fila.resumen) ? fila.resumen : {};
   const { error: errMarcar } = await supabase
     .from("tp_importaciones")
-    .update({ deshecha_at: new Date().toISOString() })
+    .update({ deshecha_at: new Date().toISOString(), resumen: { ...resumenPrevio, sesionesBorradas } })
     .eq("id", importacionId);
   if (errMarcar) {
     return {
@@ -334,9 +427,9 @@ export async function deshacerImportacion(
         errorDeImportaciones("importacion_tp.deshacer.marcar", errMarcar, {
           coachId,
           queIntentaba: "Marcar la importación como deshecha",
-        }) + ` Ya se ha borrado: ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
+        }) + ` Ya se ha borrado: ${sesionesBorradas} sesiones, ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
     };
   }
 
-  return { ok: true, importacionId, atletasBorrados, gruposBorrados, conservados };
+  return { ok: true, importacionId, sesionesBorradas, atletasBorrados, gruposBorrados, conservados };
 }

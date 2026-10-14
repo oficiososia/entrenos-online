@@ -3,7 +3,7 @@ import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * devtest-importar-tp — la pantalla de importación de TrainingPeaks (F1b),
+ * devtest-importar-tp — la pantalla de importación de TrainingPeaks (F1b + F2b),
  * MIRADA en las dos orientaciones del iPad (1366×1024 y 1024×1366, con
  * `hasTouch: true`), en el dev server real.
  *
@@ -12,7 +12,7 @@ import { test, expect, type Page } from "@playwright/test";
  * ## ⚠ EL DEV SERVER ESCRIBE EN LA BASE DE PRODUCCIÓN
  *
  * Este spec LEE (roster, grupos, importaciones anteriores) y llega hasta la
- * pasada en seco. **Nunca pulsa «Crear atletas» ni «Deshacer»**: aplicar y
+ * pasada en seco. **Nunca pulsa «Importar» (ni «Crear atletas») ni «Deshacer»**: aplicar, guardar y
  * deshacer se prueban con el cliente falso del núcleo (`bd-falsa.ts`) en unit,
  * y la prueba en vivo la hace una persona. Como red de seguridad, TODA llamada a
  * una server action queda interceptada y abortada, y cada test termina
@@ -198,9 +198,10 @@ for (const o of ORIENTACIONES) {
       await expect(sinAtleta.getByRole("combobox")).toHaveValue("");
 
       /* ---- Paso 3: la pasada en seco ---- */
-      await expect(paso3.getByTestId("aviso-honestidad")).toContainText(
-        "Las sesiones se guardarán cuando esté la fase de carga; ahora solo se crean los atletas y sus grupos",
-      );
+      // F2b: el botón YA guarda las sesiones hechas; los días planificados, todavía no.
+      await expect(paso3.getByTestId("que-hace-esto")).toContainText("guarda las sesiones HECHAS de los ficheros como actividades");
+      await expect(paso3.getByTestId("que-hace-esto")).toContainText("Los días planificados todavía no se guardan");
+      await expect(paso3).not.toContainText("fase de carga");
       await expect(paso3.getByTestId("sin-asignar")).toContainText(CSV_SUELTO);
       const tarjeta = paso3.getByTestId("tarjeta-de-atleta");
       await expect(tarjeta).toHaveCount(1);
@@ -215,22 +216,32 @@ for (const o of ORIENTACIONES) {
       await expect(tarjeta).toContainText("Temporada 25/26");
       await expect(tarjeta).toContainText("Temporada 26/27");
 
+      // El cruce de un atleta que aún no existe: nada vivo que fundir, y sin carga hasta tener umbrales.
+      const cruce = tarjeta.getByTestId("cruce");
+      await expect(cruce).toContainText("Entran solas");
+      await expect(cruce.getByTestId("sin-carga")).toContainText("Sin carga hasta que tenga umbrales");
+
       /* ---- Consentimiento: el botón no se enciende sin la casilla ---- */
       const crear = paso3.getByTestId("boton-crear");
-      await expect(crear).toHaveText("Crear 1 atleta");
-      await expect(crear).not.toContainText(/sesion/i);
+      // El botón dice las cifras: 1 atleta nuevo y las 12 sesiones hechas distintas de sus ficheros.
+      await expect(crear).toHaveText("Crear 1 atleta e importar 12 sesiones");
       await expect(crear).toBeDisabled();
       await expect(paso3).toContainText("Tengo el consentimiento de estos atletas para importar su histórico de TrainingPeaks");
 
-      // Los dos estados de la base son válidos y cada uno tiene su motivo: sin
-      // la tabla de importaciones, el botón NO se enciende ni con la casilla y
-      // nombra la migración; con ella, solo falta la casilla. Se marca y se
-      // desmarca; NO se pulsa «Crear».
+      // Los estados de la base son válidos y cada uno tiene su motivo. Con ficheros
+      // que traen sesiones, el botón NO se enciende sin la migración de la tabla de
+      // importaciones ni sin la de las sesiones, y nombra la que falta; con las dos,
+      // solo falta la casilla. Se marca y se desmarca; NO se pulsa «Importar».
       const motivo = paso3.getByTestId("motivo-de-crear");
       const casilla = paso3.getByTestId("casilla-consentimiento");
       const sinMigracion = (await page.getByTestId("falta-migracion").count()) > 0;
+      const textoDelMotivo = (await motivo.textContent()) ?? "";
       if (sinMigracion) {
         await expect(motivo).toContainText("Falta aplicar la migración 20261014130100_importaciones_tp.sql");
+        await casilla.check();
+        await expect(crear).toBeDisabled();
+      } else if (textoDelMotivo.includes("20261014140000_actividades_trainingpeaks.sql")) {
+        await expect(motivo).toContainText("sin ella no puedo guardar las sesiones de TrainingPeaks");
         await casilla.check();
         await expect(crear).toBeDisabled();
       } else {

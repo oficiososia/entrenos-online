@@ -188,3 +188,40 @@ describe("leerImportacionesAnteriores · lo que SIGUE en la lista tras deshacer"
     expect((await importaciones(bd)).d.siguen?.estado).toBe("no_comprobado");
   });
 });
+
+describe("leerImportacionesAnteriores · las sesiones de TrainingPeaks que sigue teniendo guardadas", () => {
+  const sesion = (id: string, importacion: string) => ({ id, athlete_id: "a1", importacion_id: importacion, huella: id });
+
+  it("cuenta las de cada importación EN PIE (una deshecha no cuenta: ya no tiene ninguna)", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [
+        fila("en-pie", "2026-10-14T10:00:00Z"),
+        fila("sin-sesiones", "2026-10-13T10:00:00Z"),
+        fila("deshecha", "2026-10-12T10:00:00Z", { deshecha_at: "2026-10-12T12:00:00Z", resumen: { sesionesBorradas: 7 } }),
+      ],
+      trainingpeaks_activities: [sesion("s1", "en-pie"), sesion("s2", "en-pie"), sesion("s3", "en-pie")],
+    });
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    expect(r.estado === "ok" && r.importaciones.map((i) => [i.id, i.sesiones])).toEqual([
+      ["en-pie", 3],
+      ["sin-sesiones", 0],
+      ["deshecha", null],
+    ]);
+    // Lo que borró «Deshacer» sobrevive a recargar en el resumen.
+    expect(r.estado === "ok" && r.importaciones[2].resumen?.sesionesBorradas).toBe(7);
+  });
+
+  it("si el recuento falla: «no_comprobado», NUNCA un 0 que se lea como «no guardó ninguna»", async () => {
+    const bd = new BdFalsa({ tp_importaciones: [fila("en-pie", "2026-10-14T10:00:00Z")], trainingpeaks_activities: [] });
+    bd.fallar("trainingpeaks_activities", "select", { code: "57014", message: "statement timeout" });
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    expect(r.estado === "ok" && r.importaciones[0].sesiones).toBe("no_comprobado");
+  });
+
+  it("sin la tabla (migración sin aplicar): null, sin error ni alarma", async () => {
+    const bd = new BdFalsa({ tp_importaciones: [fila("en-pie", "2026-10-14T10:00:00Z")] });
+    bd.ausentes.add("trainingpeaks_activities");
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    expect(r.estado === "ok" && r.importaciones[0].sesiones).toBeNull();
+  });
+});

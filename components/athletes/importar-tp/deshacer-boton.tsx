@@ -70,8 +70,9 @@ export function DeshacerBoton({
       {fase === "confirmando" || fase === "trabajando" ? (
         <div className="flex flex-col gap-3 rounded-lg border border-border bg-muted/30 p-3 text-sm" data-testid="confirmar-deshacer">
           <p>
-            Se borrarán los atletas y los grupos que creó esta importación, siempre que sigan como los dejó: sin
-            cuenta, sin foto ni notas tuyas, sin plan ni datos. Lo que tenga algo tuyo se queda, y te diré por qué.
+            Se borrarán las sesiones de TrainingPeaks que guardó esta importación (también las de atletas que ya tenías)
+            y los atletas y grupos que creó, siempre que sigan como los dejó: sin cuenta, sin foto ni notas tuyas, sin
+            plan ni datos. Lo que tenga algo tuyo se queda, y te diré por qué.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button

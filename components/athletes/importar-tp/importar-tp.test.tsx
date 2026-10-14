@@ -21,11 +21,15 @@ import { CONSENTIMIENTO_TEXTO, CONSENTIMIENTO_VERSION } from "@/lib/importacion-
 
 const aplicarAction = vi.fn();
 const deshacerAction = vi.fn();
+const guardarAction = vi.fn();
+const cruceAction = vi.fn();
 const refresh = vi.fn();
 
 vi.mock("@/app/(app)/athletes/importar/importar-actions", () => ({
   aplicarImportacionAction: (...a: unknown[]) => aplicarAction(...a),
   deshacerImportacionAction: (...a: unknown[]) => deshacerAction(...a),
+  guardarSesionesAction: (...a: unknown[]) => guardarAction(...a),
+  cruceAction: (...a: unknown[]) => cruceAction(...a),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
@@ -64,6 +68,8 @@ function pantalla(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) 
       avisoDelEnlace={null}
       anteriores={anterioresVacias}
       nombreDeLaMigracion="20261014130100_importaciones_tp.sql"
+      tablaDeSesiones={{ estado: "ok" }}
+      nombreDeLaMigracionDeSesiones="20261014140000_actividades_trainingpeaks.sql"
       {...extra}
     />
   );
@@ -94,10 +100,20 @@ const creadoOk = (extra: Partial<Extract<ResultadoAplicar, { ok: true }>> = {}):
   ...extra,
 });
 
+const SIN_UMBRALES = { ftpWatts: null, thresholdHr: null, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
+
 beforeEach(() => {
   aplicarAction.mockReset();
   deshacerAction.mockReset();
+  guardarAction.mockReset();
+  cruceAction.mockReset();
   refresh.mockReset();
+  // Por defecto, un atleta que existe no tiene nada importado ni vivo ni umbrales.
+  cruceAction.mockImplementation(async (ids: string[]) => ({
+    ok: true,
+    sinTabla: false,
+    atletas: ids.map((atletaId) => ({ atletaId, vivas: [], huellas: [], umbrales: SIN_UMBRALES })),
+  }));
 });
 afterEach(() => cleanup());
 
@@ -263,12 +279,16 @@ describe("paso 3 · la pasada en seco", () => {
     expect(within(tarjeta).getByText("Temporada 26/27")).toBeTruthy();
   });
 
-  it("dice con claridad que las sesiones NO se guardan todavía, y el botón no lo promete", () => {
+  it("dice lo que hace el botón (ya guarda sesiones; los días planificados todavía no) y, sin ficheros, el botón no promete sesiones", () => {
     pintar();
     escribir("Ana;Muestra");
-    expect(screen.getByTestId("aviso-honestidad").textContent).toMatch(
-      /Las sesiones se guardarán cuando esté la fase de carga; ahora solo se crean los atletas y sus grupos/,
-    );
+    const aviso = screen.getByTestId("que-hace-esto").textContent ?? "";
+    expect(aviso).toMatch(/guarda las sesiones HECHAS de los ficheros como actividades/);
+    expect(aviso).toMatch(/se funde con ella y no cuenta dos veces/);
+    expect(aviso).toMatch(/Los días planificados todavía no se guardan/);
+    // El aviso viejo («se guardarán cuando esté la fase de carga») ya no está.
+    expect(document.body.textContent).not.toMatch(/fase de carga/);
+    expect(screen.queryByTestId("aviso-honestidad")).toBeNull();
     const boton = screen.getByTestId("boton-crear");
     expect(boton.textContent).toBe("Crear 1 atleta");
     expect(boton.textContent).not.toMatch(/sesion/i);
@@ -338,7 +358,7 @@ describe("crear", () => {
     expect(entrada.resumen.sinAsignar).toBe(1);
   });
 
-  it("muestra lo creado, repite que las sesiones no se guardaron y ofrece Deshacer", async () => {
+  it("muestra lo creado y ofrece Deshacer (sin ficheros no hay sesiones que guardar)", async () => {
     aplicarAction.mockResolvedValue(creadoOk({ gruposCreados: [{ id: "gn", nombre: "Club Norte" }], yaExistian: [{} as never] }));
     pintar();
     escribir("Ana;Muestra");
@@ -347,7 +367,9 @@ describe("crear", () => {
 
     const resultado = await screen.findByTestId("resultado-de-crear");
     expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado y 1 grupo nuevo/);
-    expect(within(resultado).getByTestId("aviso-sin-sesiones").textContent).toMatch(/NO se han guardado/);
+    expect(within(resultado).queryByTestId("aviso-sin-sesiones")).toBeNull();
+    expect(within(resultado).queryByTestId("sesiones-importadas")).toBeNull();
+    expect(guardarAction).not.toHaveBeenCalled();
     expect(within(resultado).getByTestId("atletas-creados").textContent).toContain("Ana Muestra");
     expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
     // La casilla se desmarca: otra importación pide la suya.
@@ -426,6 +448,7 @@ describe("Deshacer", () => {
     deshacerAction.mockResolvedValue({
       ok: true,
       importacionId: ID,
+      sesionesBorradas: 5,
       atletasBorrados: 2,
       gruposBorrados: 1,
       conservados: [{ tipo: "atleta", id: "x", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -434,7 +457,7 @@ describe("Deshacer", () => {
     fireEvent.click(within(resultado).getByRole("button", { name: "Sí, deshacer" }));
     const hecho = await within(resultado).findByTestId("deshecho");
     expect(deshacerAction).toHaveBeenCalledWith(ID);
-    expect(hecho.textContent).toMatch(/2 atletas borrados y 1 grupo borrado/);
+    expect(hecho.textContent).toMatch(/5 sesiones borradas, 2 atletas borrados y 1 grupo borrado/);
     expect(within(hecho).getByTestId("conservados").textContent).toMatch(/Ana Muestra: ya tiene cuenta/);
   });
 
@@ -472,15 +495,16 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
       anteriores: {
         estado: "ok",
         importaciones: [
-          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null },
+          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null },
           {
             id: "i2",
             creadaEn: "2026-10-01T09:00:00Z",
             atletasCreados: 2,
             gruposCreados: 0,
             deshechaEn: "2026-10-02T09:00:00Z",
-            resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0 },
+            resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0, yaEstaban: 0, fundidas: 0, solas: 0, sesionesBorradas: 13 },
             siguen: { estado: "ok", atletas: [], grupos: [] },
+            sesiones: null,
           },
         ],
       },
@@ -491,7 +515,8 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
     expect(within(filas[0]).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
     expect(filas[1].getAttribute("data-deshecha")).toBe("si");
     expect(filas[1].textContent).toMatch(/Deshecha el/);
-    expect(filas[1].textContent).toMatch(/13 sesiones hechas y 12 días planificados \(sin guardar/);
+    expect(filas[1].textContent).toMatch(/Al deshacerla se borraron 13 sesiones/);
+    expect(filas[1].textContent).toMatch(/13 sesiones hechas y 12 días planificados \(los días planificados todavía no se guardan\)/);
     expect(within(filas[1]).queryByRole("button")).toBeNull();
   });
 });
@@ -501,7 +526,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   const deshechaCon = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen },
+      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null },
     ],
   });
 
@@ -543,7 +568,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
     pintar({
       anteriores: {
         estado: "ok",
-        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null }],
+        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null }],
       },
     });
     expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
@@ -551,7 +576,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   });
 
   describe("el resultado en vivo NO desaparece con el refresco del servidor", () => {
-    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null };
+    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null };
     const enPie: LecturaDeAnteriores = { estado: "ok", importaciones: [{ ...base, deshechaEn: null, siguen: null }] };
     // Lo que llega cuando el servidor refresca tras deshacer: la misma fila, ya deshecha.
     const refrescada = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
@@ -563,6 +588,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
       deshacerAction.mockResolvedValue({
         ok: true,
         importacionId: "i1",
+        sesionesBorradas: 0,
         atletasBorrados: 0,
         gruposBorrados: 1,
         conservados: [{ tipo: "atleta", id: "a-1", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -619,5 +645,468 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
       expect(within(fila).queryByTestId("deshecho")).toBeNull();
       expect(within(fila).getByRole("link", { name: "Atleta Ana Muestra" }).getAttribute("href")).toBe("/athletes/a-1");
     });
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* F2b: importar las sesiones, de punta a punta                        */
+/* ------------------------------------------------------------------ */
+
+const ID_IMPORTACION = "11111111-1111-4111-8111-111111111111";
+const CARGA = { guardadas: 12, fundidas: 2, solas: 10, conTss: 8, sinTss: [{ motivo: "falta FC umbral", n: 2 }], bloqueadas: 0 };
+
+const guardaBien = async (_i: string, _a: string, filas: unknown[], ultimo: boolean) => ({
+  ok: true,
+  guardadas: filas.length,
+  yaEstaban: 0,
+  descartadas: 0,
+  carga: ultimo ? CARGA : null,
+  errorDeCarga: null,
+});
+
+const boton = () => screen.getByTestId("boton-crear") as HTMLButtonElement;
+const consentir = () => fireEvent.click(screen.getByTestId("casilla-consentimiento"));
+const filaDelFichero = (nombre: string) =>
+  within(pasoFicheros())
+    .getAllByTestId("fichero")
+    .find((f) => f.textContent?.includes(nombre))!;
+const asignarA = (nombre: string, ref: string) =>
+  fireEvent.change(within(filaDelFichero(nombre)).getByRole("combobox"), { target: { value: ref } });
+
+describe("importar — el botón dice las cifras", () => {
+  it("atleta NUEVO con sus dos ZIP: «Crear 1 atleta e importar 12 sesiones»; no lee nada de la base (no existe aún)", async () => {
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1), archivo(ZIP_2));
+    expect(boton().textContent).toBe("Crear 1 atleta e importar 12 sesiones");
+    expect(cruceAction).not.toHaveBeenCalled();
+    expect(screen.getByTestId("resumen-de-crear").textContent).toMatch(/Se guardarán 12 sesiones hechas, sin repetir lo que ya está/);
+  });
+
+  it("atleta que YA existe: «Importar 9 sesiones», tras comprobar lo que ya tiene (y mientras tanto, apagado y diciéndolo)", async () => {
+    let soltar: (v: unknown) => void = () => {};
+    cruceAction.mockImplementation(() => new Promise((r) => (soltar = r)));
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(cruceAction).toHaveBeenCalledTimes(1));
+    // Mientras lee: no se puede importar, y la tarjeta dice que está comprobando.
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/Comprobando lo que ya tienen tus atletas/);
+    expect(within(pasoPasada()).getByTestId("cruce-pendiente")).toBeTruthy();
+    // Se le pide el cruce de ESE atleta y el rango de SUS ficheros.
+    expect(cruceAction).toHaveBeenCalledWith(["r2"], "2025-07-02", "2026-07-01");
+
+    soltar({ ok: true, sinTabla: false, atletas: [{ atletaId: "r2", vivas: [], huellas: [], umbrales: SIN_UMBRALES }] });
+    await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
+    expect(within(pasoPasada()).queryByTestId("cruce-pendiente")).toBeNull();
+  });
+
+  it("sin ficheros sigue siendo «Crear N atletas» y no promete sesiones", () => {
+    pintar();
+    escribir("Ana;Muestra\nBea;Soto");
+    expect(boton().textContent).toBe("Crear 2 atletas");
+  });
+});
+
+describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
+  const huellaDeLaTecnica = "r2|2025-07-02|swim|tecnica 1500|1";
+
+  async function conMarioYSuCruce() {
+    cruceAction.mockResolvedValue({
+      ok: true,
+      sinTabla: false,
+      atletas: [
+        {
+          atletaId: "r2",
+          // Dos sesiones vivas de Strava/intervals.icu: la carrera de 1 h del 20-mar y la bici larga del 14-sep.
+          vivas: [
+            { dia: "2026-03-20", deporte: "Run", duracionS: 3600 },
+            { dia: "2025-09-14", deporte: "Ride", duracionS: 12000 },
+          ],
+          // Y la técnica de nado del 2-jul ya se importó otra vez.
+          huellas: [huellaDeLaTecnica],
+          umbrales: { ...SIN_UMBRALES, thresholdHr: 170 },
+        },
+      ],
+    });
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(boton().textContent).toBe("Importar 8 sesiones"));
+    return within(pasoPasada()).getByTestId("tarjeta-de-atleta");
+  }
+
+  it("cuántas se funden, cuántas entran solas y cuántas ya estaban", async () => {
+    const tarjeta = await conMarioYSuCruce();
+    const cruce = within(tarjeta).getByTestId("cruce");
+    const cifras = Object.fromEntries(
+      within(cruce)
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+    );
+    expect(cifras["Se funden con Strava / intervals.icu"]).toBe("2");
+    expect(cifras["Entran solas"]).toBe("6");
+    // 9 hechas, 1 ya estaba: entran 8.
+    const arriba = Object.fromEntries(
+      within(tarjeta)
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+    );
+    expect(arriba["Sesiones hechas"]).toBe("8");
+    expect(tarjeta.textContent).toMatch(/1 ya estaban/);
+  });
+
+  it("de las que entran solas, cuántas tendrán TSS con los umbrales de hoy y por qué las otras no", async () => {
+    const tarjeta = await conMarioYSuCruce();
+    const carga = within(tarjeta).getByTestId("carga-del-cruce");
+    expect(carga.textContent).toMatch(/5 de las 6 que entran solas tendrán TSS y estas no/);
+    expect(carga.textContent).toMatch(/la sesión no trae pulso: 1 sesión/);
+  });
+
+  it("sin FC umbral ni nada: ninguna tiene TSS y dice cuál falta", async () => {
+    cruceAction.mockResolvedValue({
+      ok: true,
+      sinTabla: false,
+      atletas: [{ atletaId: "r2", vivas: [], huellas: [], umbrales: SIN_UMBRALES }],
+    });
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    const carga = await within(pasoPasada()).findByTestId("carga-del-cruce");
+    expect(carga.textContent).toMatch(/0 de las 9 que entran solas tendrán TSS/);
+    expect(carga.textContent).toMatch(/falta FTP o FC umbral/);
+    expect(carga.textContent).toMatch(/falta ritmo umbral o FC umbral/);
+    expect(carga.textContent).toMatch(/falta CSS \(ritmo umbral de nado\) o FC umbral/);
+  });
+
+  it("nuestro TSS frente al de TrainingPeaks, por disciplina, solo para mirar", async () => {
+    const tarjeta = await conMarioYSuCruce();
+    // El fixture sintético no trae TSS de TP: la comparación no inventa nada.
+    expect(within(tarjeta).queryByTestId("tss-frente-a-tp")).toBeNull();
+  });
+
+  it("un atleta NUEVO: sin carga hasta que tenga umbrales, y no se pregunta nada al servidor", async () => {
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    const tarjeta = within(pasoPasada()).getByTestId("tarjeta-de-atleta");
+    expect(within(tarjeta).getByTestId("sin-carga").textContent).toMatch(/Sin carga hasta que tenga umbrales/);
+    expect(within(tarjeta).getByTestId("cruce").textContent).toMatch(/Entran solas9/);
+    expect(cruceAction).not.toHaveBeenCalled();
+  });
+
+  it("si no se puede leer lo que ya tienen, lo dice, apaga el botón y deja reintentar (nunca «no tienen nada»)", async () => {
+    cruceAction.mockResolvedValueOnce({ ok: false, error: "No he podido leer las sesiones de Strava e intervals.icu de Mario Ortiz (statement timeout)." });
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    const error = await within(pasoPasada()).findByTestId("error-del-cruce");
+    expect(error.textContent).toMatch(/statement timeout/);
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/No he podido comprobar lo que ya tienen/);
+
+    fireEvent.click(within(error).getByRole("button", { name: "Reintentar" }));
+    await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
+    expect(cruceAction).toHaveBeenCalledTimes(2);
+    expect(within(pasoPasada()).queryByTestId("error-del-cruce")).toBeNull();
+  });
+
+  it("si TODO lo de los ficheros ya estaba guardado: no hay nada nuevo y lo dice", async () => {
+    // Las 9 huellas del ZIP_1 de Mario ya están: se pregunta una vez para saberlas y se devuelven todas.
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      sinTabla: false,
+      atletas: ids.map((atletaId) => ({
+        atletaId,
+        vivas: [],
+        huellas: [
+          "r2|2025-07-02|swim|tecnica 1500|1",
+          "r2|2025-07-03|bike|rodaje z2|1",
+          "r2|2025-07-05|run|series 6x800|1",
+          "r2|2025-09-14|bike|larga|1",
+          "r2|2026-03-20|run|tempo|1",
+          "r2|2026-03-20|run|tempo|2",
+          "r2|2026-06-30|bike|rodaje|1",
+          "r2|2026-07-01|run|rodaje suave|1",
+          // La fuerza trae comas en la descripción; su título es «Fuerza A».
+          "r2|2025-08-10|strength|fuerza a|1",
+        ],
+        umbrales: SIN_UMBRALES,
+      })),
+    }));
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() =>
+      expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/No hay nada nuevo que importar.*ya estaban guardadas/),
+    );
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByTestId("resumen-de-crear").textContent).toMatch(/No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba/);
+  });
+});
+
+describe("sin la migración de las sesiones", () => {
+  it("con ficheros que traen sesiones: el botón queda apagado y NOMBRA la migración", async () => {
+    pintar({ tablaDeSesiones: { estado: "falta_migracion" } });
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByTestId("motivo-de-crear").textContent).toContain("20261014140000_actividades_trainingpeaks.sql");
+    expect(aplicarAction).not.toHaveBeenCalled();
+  });
+
+  it("sin ficheros, crear atletas sigue funcionando", () => {
+    pintar({ tablaDeSesiones: { estado: "falta_migracion" } });
+    escribir("Ana;Muestra");
+    consentir();
+    expect(boton().disabled).toBe(false);
+  });
+
+  it("si no se ha podido comprobar la tabla, también apaga el botón con ficheros y dice por qué", async () => {
+    pintar({ tablaDeSesiones: { estado: "error", error: "La consulta tardó demasiado." } });
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    expect(boton().disabled).toBe(true);
+    expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/La consulta tardó demasiado/);
+  });
+});
+
+describe("importar — guardar las sesiones", () => {
+  function creadoConAna(extra: Partial<Extract<ResultadoAplicar, { ok: true }>> = {}) {
+    return creadoOk({ importacionId: ID_IMPORTACION, atletas: [{ id: "n1", nombre: "Ana Muestra", linea: 1, grupo: null }], ...extra });
+  }
+
+  it("un atleta nuevo: aplica con `conFicheros`, guarda con el id CREADO (no con linea:N) y enseña el resultado", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1), archivo(ZIP_2));
+    consentir();
+    fireEvent.click(boton());
+
+    const resultado = await screen.findByTestId("resultado-de-crear");
+    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado y 12 sesiones guardadas/));
+
+    expect(aplicarAction.mock.calls[0][0]).toMatchObject({ conFicheros: true });
+    expect(guardarAction).toHaveBeenCalledTimes(1);
+    const [importacionId, atletaId, filas, ultimo] = guardarAction.mock.calls[0];
+    expect(importacionId).toBe(ID_IMPORTACION);
+    expect(atletaId).toBe("n1");
+    expect(ultimo).toBe(true);
+    expect(filas).toHaveLength(12);
+    // Lo que viaja es {orden, crudo} y nada más: las columnas del CSV, no filas ya interpretadas.
+    expect(Object.keys(filas[0]).sort()).toEqual(["crudo", "orden"]);
+    expect(Object.keys(filas[0].crudo)).toContain("TimeTotalInHours");
+
+    // El resultado por atleta: guardadas, ya estaban, fundidas, con y sin TSS y por qué.
+    const sesiones = within(resultado).getByTestId("sesiones-de-atleta");
+    expect(sesiones.textContent).toMatch(/Ana Muestra/);
+    expect(sesiones.textContent).toMatch(/12 guardadas · 0 ya estaban/);
+    expect(sesiones.textContent).toMatch(/2 fundidas con Strava o intervals\.icu \(no cuentan dos veces\)/);
+    expect(sesiones.textContent).toMatch(/10 entran solas: 8 con TSS y 2 sin TSS/);
+    expect(sesiones.textContent).toMatch(/falta FC umbral: 2 sesiones/);
+    expect(within(resultado).getByTestId("total-de-sesiones").textContent).toMatch(/12 sesiones guardadas/);
+    // Y se puede deshacer, también las sesiones.
+    expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
+    expect(refresh).toHaveBeenCalled();
+  });
+
+  it("un atleta que YA existe y ningún atleta nuevo: aplica sin texto, guarda con su id", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ importacionId: ID_IMPORTACION, atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
+    consentir();
+    fireEvent.click(boton());
+
+    const resultado = await screen.findByTestId("resultado-de-crear");
+    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 9 sesiones guardadas/));
+    expect(aplicarAction.mock.calls[0][0]).toMatchObject({ texto: "", conFicheros: true });
+    expect(guardarAction.mock.calls[0][1]).toBe("r2");
+    // Con sesiones guardadas hay algo que deshacer aunque no se haya creado ningún atleta.
+    expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
+  });
+
+  it("muestra la barra de progreso mientras guarda, con el atleta y las sesiones hechas", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    let terminar: (v: unknown) => void = () => {};
+    guardarAction.mockImplementation(() => new Promise((r) => (terminar = r)));
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1), archivo(ZIP_2));
+    consentir();
+    fireEvent.click(boton());
+
+    const barra = await screen.findByRole("progressbar", { name: "Sesiones guardadas" });
+    expect(barra.getAttribute("aria-valuemax")).toBe("12");
+    expect(barra.getAttribute("aria-valuenow")).toBe("0");
+    expect(screen.getByTestId("progreso-de-sesiones").textContent).toMatch(/Guardando a Ana Muestra \(atleta 1 de 1, trozo 1 de 1\) · 0 de 12 sesiones/);
+    expect(boton().disabled).toBe(true);
+    expect(boton().textContent).toBe("Importando…");
+    expect(within(screen.getByTestId("resultado-de-crear")).getByRole("heading").textContent).toBe("Guardando las sesiones…");
+    // Mientras guarda no se ofrece deshacer a medias.
+    expect(within(screen.getByTestId("resultado-de-crear")).queryByRole("button", { name: "Deshacer esta importación" })).toBeNull();
+
+    terminar(await guardaBien("", "", new Array(12), true));
+    await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
+  });
+
+  it("varios atletas: uno tras otro, en orden; si una llamada falla PARA y dice cuál, y «Reintentar» sigue desde ahí sin repetir lo hecho", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    let mariodebeFallar = true;
+    guardarAction.mockImplementation(async (i: string, a: string, filas: unknown[], ultimo: boolean) => {
+      if (a === "r2" && mariodebeFallar) {
+        return { ok: false, error: "La RLS no me deja.", guardadas: 0, yaEstaban: 0, descartadas: 0 };
+      }
+      return guardaBien(i, a, filas, ultimo);
+    });
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1), archivo(ZIP_2));
+    asignarA(ZIP_2, "r2"); // el segundo ZIP es de Mario, ya existente
+    await waitFor(() => expect(boton().textContent).toBe("Crear 1 atleta e importar 13 sesiones"));
+    consentir();
+    fireEvent.click(boton());
+
+    const resultado = await screen.findByTestId("resultado-de-crear");
+    const error = await within(resultado).findByTestId("error-de-sesiones");
+    expect(error.textContent).toMatch(/Se paró con Mario Ortiz \(trozo 1 de 1\): La RLS no me deja\./);
+    expect(error.textContent).toMatch(/Reintentar no duplica nada/);
+    expect(within(resultado).getByRole("heading").textContent).toBe("Se ha parado a medias");
+    // Ana ya está guardada (9); Mario, no. Y lo hecho se puede deshacer.
+    expect(guardarAction.mock.calls.map((c) => c[1])).toEqual(["n1", "r2"]);
+    const filasDeAtleta = within(resultado).getAllByTestId("sesiones-de-atleta");
+    expect(filasDeAtleta[0].textContent).toMatch(/Ana Muestra.*Completo.*9 guardadas/);
+    expect(filasDeAtleta[1].textContent).toMatch(/Mario Ortiz.*Incompleto/);
+    expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
+
+    // Reintentar: ya no falla. Solo se vuelve a mandar lo que faltaba (Mario) y la importación NO se vuelve a crear.
+    mariodebeFallar = false;
+    const reintentar = within(resultado).getByRole("button", { name: "Reintentar donde se quedó" }) as HTMLButtonElement;
+    // (el botón se apaga mientras la importación sigue «en curso»; en cuanto termina de parar, se enciende)
+    await waitFor(() => expect(reintentar.disabled).toBe(false));
+    fireEvent.click(reintentar);
+    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado y 13 sesiones guardadas/));
+    expect(guardarAction.mock.calls.map((c) => c[1])).toEqual(["n1", "r2", "r2"]);
+    expect(guardarAction.mock.calls[2][0]).toBe(ID_IMPORTACION);
+    expect(aplicarAction).toHaveBeenCalledTimes(1);
+    expect(within(resultado).queryByTestId("error-de-sesiones")).toBeNull();
+  });
+
+  it("si la llamada se cae (red), también para y dice que no sabe si llegó", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    guardarAction.mockRejectedValue(new Error("fetch failed"));
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    fireEvent.click(boton());
+    const error = await screen.findByTestId("error-de-sesiones");
+    expect(error.textContent).toMatch(/fetch failed.*No sé si este trozo llegó a guardarse/);
+  });
+
+  it("si crear los atletas falla, NO intenta guardar sesiones", async () => {
+    aplicarAction.mockResolvedValue({
+      ok: false,
+      error: "Línea 1 (Ana Muestra): ya existe un atleta con ese email.",
+      importacionId: ID_IMPORTACION,
+      atletas: [],
+      gruposCreados: [],
+    } satisfies ResultadoAplicar);
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    fireEvent.click(boton());
+    await screen.findByTestId("error-de-crear");
+    expect(guardarAction).not.toHaveBeenCalled();
+  });
+
+  it("si la carga no se pudo calcular, las sesiones están guardadas y lo dice sin alarmar", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    guardarAction.mockImplementation(async (_i: string, _a: string, filas: unknown[]) => ({
+      ok: true,
+      guardadas: filas.length,
+      yaEstaban: 0,
+      descartadas: 0,
+      carga: null,
+      errorDeCarga: "No he podido calcular la carga. Las sesiones están guardadas; puedes recalcular su carga con «Recalcular TSS».",
+    }));
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    fireEvent.click(boton());
+    const aviso = await screen.findByTestId("error-de-carga");
+    expect(aviso.textContent).toMatch(/Recalcular TSS/);
+    expect(screen.getByTestId("resultado-de-crear").getAttribute("data-ok")).toBe("true");
+  });
+
+  it("al terminar vuelve a leer lo que cada atleta tiene (las huellas guardadas ya cuentan como «ya estaban»)", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ importacionId: ID_IMPORTACION, atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(cruceAction).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
+    consentir();
+    fireEvent.click(boton());
+    await screen.findByTestId("resultado-de-crear");
+    await waitFor(() => expect(cruceAction).toHaveBeenCalledTimes(2));
+  });
+
+  it("«Empezar otra importación» deja la pantalla limpia", async () => {
+    aplicarAction.mockResolvedValue(creadoConAna());
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1));
+    consentir();
+    fireEvent.click(boton());
+    await screen.findByTestId("total-de-sesiones");
+    fireEvent.click(screen.getByRole("button", { name: "Empezar otra importación" }));
+    expect(screen.queryByTestId("resultado-de-crear")).toBeNull();
+    expect(cuadro().value).toBe("");
+    expect(within(pasoFicheros()).queryAllByTestId("fichero")).toHaveLength(0);
+  });
+});
+
+describe("Importaciones anteriores — las sesiones que guardó cada una", () => {
+  const region = () => screen.getByRole("region", { name: "Importaciones anteriores" });
+  const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
+    estado: "ok",
+    importaciones: [
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, ...extra },
+    ],
+  });
+
+  it("una en pie dice cuántas sesiones tiene guardadas ahora", () => {
+    pintar({ anteriores: una({ sesiones: 634 }) });
+    expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Tiene guardadas 634 sesiones de TrainingPeaks/);
+  });
+
+  it("si no se pudo contar, lo dice (nunca un 0 que se lea como «no guardó ninguna»)", () => {
+    pintar({ anteriores: una({ sesiones: "no_comprobado" }) });
+    const texto = within(region()).getByTestId("importacion-anterior").textContent ?? "";
+    expect(texto).toMatch(/No he podido contar las sesiones que guardó/);
+    expect(texto).not.toMatch(/Tiene guardadas/);
+  });
+
+  it("una deshecha dice cuántas sesiones se borraron al deshacerla (también tras recargar)", () => {
+    pintar({
+      anteriores: una({
+        deshechaEn: "2026-10-15T09:00:00Z",
+        siguen: { estado: "ok", atletas: [], grupos: [] },
+        resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0, yaEstaban: 0, fundidas: 0, solas: 0, sesionesBorradas: 634 },
+      }),
+    });
+    expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Al deshacerla se borraron 634 sesiones/);
   });
 });
