@@ -15,6 +15,23 @@
  *     por tanto, deshacerla. NO es «no has importado nada».
  *   · `error` — cualquier otro fallo de lectura, ya traducido y anotado en el
  *     registro del servidor.
+ *
+ * ## Lo que SIGUE en la lista tras deshacer (`siguen`)
+ *
+ * Deshacer borra lo que la importación creó solo si sigue intacto; lo que tiene
+ * cuenta, datos o notas se queda (`deshacer-core.ts`). El resultado en vivo lo
+ * dice, pero se pierde al recargar. Por eso, de cada importación DESHECHA se
+ * calcula aquí, contra la base, cuáles de sus `atletas_creados` y
+ * `grupos_creados` SIGUEN existiendo: sobrevive a recargas y no necesita
+ * columna nueva (los ids ya están apuntados). Una importación en pie no lo
+ * calcula (`siguen: null`).
+ *
+ * Una consulta por tabla para TODAS las importaciones a la vez, en trozos de
+ * `TROZO` ids: así la URL no se alarga sin límite y, como `id` es la clave
+ * primaria, cada respuesta trae como mucho `TROZO` filas — nunca llega a las
+ * 1.000 en que PostgREST corta sin avisar. Si una lectura falla, la
+ * importación que dependía de ella dice `no_comprobado` con el motivo: jamás
+ * se pinta como «no queda nada».
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -23,6 +40,17 @@ import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { faltaLaMigracion } from "./importaciones";
 import { leerResumen, type ResumenGuardado } from "./resumen";
+
+/** Un atleta o un grupo creado por la importación que sigue en la lista. */
+export interface QueSigue {
+  id: string;
+  nombre: string;
+}
+
+export type LoQueSigue =
+  | { estado: "ok"; atletas: QueSigue[]; grupos: QueSigue[] }
+  /** No se ha podido leer la base: no se sabe si queda algo. */
+  | { estado: "no_comprobado"; error: string };
 
 export interface ImportacionAnterior {
   id: string;
@@ -34,6 +62,8 @@ export interface ImportacionAnterior {
   deshechaEn: string | null;
   /** Las cifras de la pasada en seco; null en una fila sin ellas. */
   resumen: ResumenGuardado | null;
+  /** Lo creado por ella que sigue en la lista; null = no aplica (sigue en pie). */
+  siguen: LoQueSigue | null;
 }
 
 export type LecturaDeAnteriores =
@@ -44,8 +74,45 @@ export type LecturaDeAnteriores =
 /** Cuántas se leen: más de esto no cabe en una pantalla y no sirve para deshacer. */
 export const MAXIMO_DE_ANTERIORES = 50;
 
+/** Ids por consulta al comprobar lo que sigue (ver la cabecera). */
+const TROZO = 100;
+
+type Cliente = SupabaseClient<Database>;
+type Nombres = { ok: true; nombres: Map<string, string> } | { ok: false; error: string };
+
+/** Los nombres de los `ids` que siguen existiendo, leyendo por trozos; un trozo que falla invalida la lectura entera. */
+async function nombresDeLosQueSiguen(
+  ids: readonly string[],
+  leer: (lote: string[]) => PromiseLike<{ error: unknown; filas: QueSigue[] }>,
+  fallo: { evento: string; coachId: string; queIntentaba: string },
+): Promise<Nombres> {
+  const nombres = new Map<string, string>();
+  for (let i = 0; i < ids.length; i += TROZO) {
+    const { error, filas } = await leer(ids.slice(i, i + TROZO));
+    if (error) {
+      return {
+        ok: false,
+        error: registrarError(fallo.evento, error, { userId: fallo.coachId, queIntentaba: fallo.queIntentaba }).mensaje,
+      };
+    }
+    for (const f of filas) nombres.set(f.id, f.nombre);
+  }
+  return { ok: true, nombres };
+}
+
+/** Nada que preguntar (ninguna importación deshecha creó de este tipo). */
+const SIN_NADA: Nombres = { ok: true, nombres: new Map() };
+
+/** De los `ids` que creó UNA importación, los que siguen (en el orden en que se crearon), o por qué no se sabe. */
+function sigueDe(ids: readonly string[], lectura: Nombres): { ok: true; siguen: QueSigue[] } | { ok: false; error: string } {
+  if (ids.length === 0) return { ok: true, siguen: [] };
+  if (!lectura.ok) return { ok: false, error: lectura.error };
+  const nombres = lectura.nombres;
+  return { ok: true, siguen: ids.filter((id) => nombres.has(id)).map((id) => ({ id, nombre: nombres.get(id) as string })) };
+}
+
 export async function leerImportacionesAnteriores(
-  supabase: SupabaseClient<Database>,
+  supabase: Cliente,
   coachId: string,
 ): Promise<LecturaDeAnteriores> {
   const { data, error } = await supabase
@@ -66,15 +133,59 @@ export async function leerImportacionesAnteriores(
     };
   }
 
+  const filas = data ?? [];
+
+  // Lo que sigue, solo de las deshechas y con UNA lectura por tabla.
+  const deshechas = filas.filter((f) => f.deshecha_at);
+  const idsDeAtletas = [...new Set(deshechas.flatMap((f) => f.atletas_creados ?? []))];
+  const idsDeGrupos = [...new Set(deshechas.flatMap((f) => f.grupos_creados ?? []))];
+
+  const atletas =
+    idsDeAtletas.length === 0
+      ? SIN_NADA
+      : await nombresDeLosQueSiguen(
+          idsDeAtletas,
+          async (lote) => {
+            const r = await supabase.from("athletes").select("id, first_name, last_name").in("id", lote);
+            return {
+              error: r.error,
+              filas: (r.data ?? []).map((a) => ({ id: a.id, nombre: `${a.first_name} ${a.last_name}`.trim() })),
+            };
+          },
+          { evento: "importacion_tp.leer_anteriores.atletas", coachId, queIntentaba: "Comprobar qué atletas de tus importaciones deshechas siguen en tu lista" },
+        );
+  const grupos =
+    idsDeGrupos.length === 0
+      ? SIN_NADA
+      : await nombresDeLosQueSiguen(
+          idsDeGrupos,
+          async (lote) => {
+            const r = await supabase.from("athlete_groups").select("id, name").in("id", lote);
+            return { error: r.error, filas: (r.data ?? []).map((g) => ({ id: g.id, nombre: g.name })) };
+          },
+          { evento: "importacion_tp.leer_anteriores.grupos", coachId, queIntentaba: "Comprobar qué grupos de tus importaciones deshechas siguen en tu lista" },
+        );
+
   return {
     estado: "ok",
-    importaciones: (data ?? []).map((f) => ({
-      id: f.id,
-      creadaEn: f.created_at,
-      atletasCreados: (f.atletas_creados ?? []).length,
-      gruposCreados: (f.grupos_creados ?? []).length,
-      deshechaEn: f.deshecha_at,
-      resumen: leerResumen(f.resumen),
-    })),
+    importaciones: filas.map((f) => {
+      let siguen: LoQueSigue | null = null;
+      if (f.deshecha_at) {
+        const a = sigueDe(f.atletas_creados ?? [], atletas);
+        const g = sigueDe(f.grupos_creados ?? [], grupos);
+        if (!a.ok) siguen = { estado: "no_comprobado", error: a.error };
+        else if (!g.ok) siguen = { estado: "no_comprobado", error: g.error };
+        else siguen = { estado: "ok", atletas: a.siguen, grupos: g.siguen };
+      }
+      return {
+        id: f.id,
+        creadaEn: f.created_at,
+        atletasCreados: (f.atletas_creados ?? []).length,
+        gruposCreados: (f.grupos_creados ?? []).length,
+        deshechaEn: f.deshecha_at,
+        resumen: leerResumen(f.resumen),
+        siguen,
+      };
+    }),
   };
 }

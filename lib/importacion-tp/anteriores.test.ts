@@ -42,6 +42,7 @@ describe("leerImportacionesAnteriores", () => {
       gruposCreados: 1,
       deshechaEn: null,
       resumen: { hechas: 12 },
+      siguen: null,
     });
     expect(r.importaciones[1]).toMatchObject({ gruposCreados: 0, deshechaEn: "2026-10-02T09:00:00Z" });
   });
@@ -72,5 +73,118 @@ describe("leerImportacionesAnteriores", () => {
     );
     const r = await leerImportacionesAnteriores(new BdFalsa({ tp_importaciones: filas }).cliente(), COACH);
     expect(r.estado === "ok" && r.importaciones.length).toBe(MAXIMO_DE_ANTERIORES);
+  });
+});
+
+describe("leerImportacionesAnteriores · lo que SIGUE en la lista tras deshacer", () => {
+  const deshecha = { deshecha_at: "2026-10-14T12:00:00Z" };
+  const atleta = (id: string, nombre: string, apellidos: string) => ({ id, first_name: nombre, last_name: apellidos });
+  const importaciones = async (bd: BdFalsa) => {
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    if (r.estado !== "ok") throw new Error(`se esperaba «ok» y salió «${r.estado}»`);
+    return Object.fromEntries(r.importaciones.map((i) => [i.id, i]));
+  };
+
+  it("de una deshecha dice cuáles de sus atletas y grupos siguen existiendo, con su nombre y en el orden en que se crearon", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("d", "2026-10-10T10:00:00Z", { ...deshecha, atletas_creados: ["a1", "a2", "a3"], grupos_creados: ["g1", "g2"] })],
+      // a2 y g2 se borraron al deshacer; a1 y a3 y g1 se quedaron.
+      athletes: [atleta("a3", "Ana", "Muestra"), atleta("a1", "Bea", "Soto  "), atleta("otro", "Ajeno", "Ajeno")],
+      athlete_groups: [{ id: "g1", name: "Club Norte" }],
+    });
+    const { d } = await importaciones(bd);
+    expect(d.siguen).toEqual({
+      estado: "ok",
+      atletas: [
+        { id: "a1", nombre: "Bea Soto" },
+        { id: "a3", nombre: "Ana Muestra" },
+      ],
+      grupos: [{ id: "g1", nombre: "Club Norte" }],
+    });
+  });
+
+  it("si todo lo creado se borró: «ok» con listas vacías (no «no comprobado»)", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("d", "2026-10-10T10:00:00Z", deshecha)],
+      athletes: [],
+      athlete_groups: [],
+    });
+    expect((await importaciones(bd)).d.siguen).toEqual({ estado: "ok", atletas: [], grupos: [] });
+  });
+
+  it("una importación EN PIE no calcula nada (`siguen: null`) y no se lee ninguna tabla si no hay deshechas", async () => {
+    const bd = new BdFalsa({ tp_importaciones: [fila("viva", "2026-10-10T10:00:00Z")], athletes: [atleta("a", "Ana", "Muestra")] });
+    expect((await importaciones(bd)).viva.siguen).toBeNull();
+    expect(bd.hechas("select", "athletes")).toHaveLength(0);
+    expect(bd.hechas("select", "athlete_groups")).toHaveLength(0);
+  });
+
+  it("una sola consulta por tabla para TODAS las deshechas, solo con los ids de las deshechas y sin repetir", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [
+        fila("d1", "2026-10-10T10:00:00Z", { ...deshecha, atletas_creados: ["a1", "a2"], grupos_creados: ["g1"] }),
+        fila("d2", "2026-10-11T10:00:00Z", { ...deshecha, atletas_creados: ["a2", "a3"], grupos_creados: [] }),
+        fila("viva", "2026-10-12T10:00:00Z", { atletas_creados: ["a-viva"], grupos_creados: ["g-viva"] }),
+      ],
+      athletes: [atleta("a2", "Ana", "Muestra"), atleta("a-viva", "Viva", "Viva")],
+      athlete_groups: [],
+    });
+    const r = await importaciones(bd);
+    const deAtletas = bd.hechas("select", "athletes");
+    expect(deAtletas).toHaveLength(1);
+    expect(deAtletas[0].filtros[0].slice(0, 2)).toEqual(["in", "id"]);
+    expect([...(deAtletas[0].filtros[0][2] as string[])].sort()).toEqual(["a1", "a2", "a3"]);
+    expect(bd.hechas("select", "athlete_groups")).toHaveLength(1);
+    // a2 está en los `atletas_creados` de las dos: sigue en las dos.
+    expect(r.d1.siguen).toMatchObject({ atletas: [{ id: "a2" }] });
+    expect(r.d2.siguen).toMatchObject({ atletas: [{ id: "a2" }] });
+    expect(r.viva.siguen).toBeNull();
+  });
+
+  it("pregunta por trozos de 100 ids y los encuentra todos (no se queda en el primer trozo)", async () => {
+    const ids = Array.from({ length: 230 }, (_, i) => `a${i}`);
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("d", "2026-10-10T10:00:00Z", { ...deshecha, atletas_creados: ids, grupos_creados: [] })],
+      athletes: ids.map((id) => atleta(id, "N", id)),
+    });
+    const { d } = await importaciones(bd);
+    const consultas = bd.hechas("select", "athletes");
+    expect(consultas.map((c) => (c.filtros[0][2] as string[]).length)).toEqual([100, 100, 30]);
+    expect(d.siguen && d.siguen.estado === "ok" && d.siguen.atletas).toHaveLength(230);
+  });
+
+  it("si falla la lectura de atletas: «no_comprobado» con el motivo, NO «ok» sin nadie; y la importación sin atletas no se entera", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [
+        fila("con-atletas", "2026-10-10T10:00:00Z", { ...deshecha, atletas_creados: ["a1"], grupos_creados: ["g1"] }),
+        fila("solo-grupos", "2026-10-11T10:00:00Z", { ...deshecha, atletas_creados: [], grupos_creados: ["g1"] }),
+      ],
+      athlete_groups: [{ id: "g1", name: "Club Norte" }],
+    });
+    bd.fallar("athletes", "select", { code: "57014", message: "canceling statement due to statement timeout" });
+    const r = await importaciones(bd);
+    const malo = r["con-atletas"].siguen;
+    expect(malo?.estado).toBe("no_comprobado");
+    expect(malo?.estado === "no_comprobado" && malo.error.length).toBeGreaterThan(0);
+    expect(r["solo-grupos"].siguen).toEqual({ estado: "ok", atletas: [], grupos: [{ id: "g1", nombre: "Club Norte" }] });
+  });
+
+  it("si falla la lectura de grupos: «no_comprobado»", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("d", "2026-10-10T10:00:00Z", deshecha)],
+      athletes: [atleta("a", "Ana", "Muestra")],
+    });
+    bd.fallar("athlete_groups", "select", { code: "57014", message: "canceling statement due to statement timeout" });
+    expect((await importaciones(bd)).d.siguen?.estado).toBe("no_comprobado");
+  });
+
+  it("si falla un trozo a mitad: «no_comprobado», no una lista a medias que parezca completa", async () => {
+    const ids = Array.from({ length: 150 }, (_, i) => `a${i}`);
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("d", "2026-10-10T10:00:00Z", { ...deshecha, atletas_creados: ids, grupos_creados: [] })],
+      athletes: ids.map((id) => atleta(id, "N", id)),
+    });
+    bd.fallar("athletes", "select", { code: "57014", message: "statement timeout" }, { despues: 1 });
+    expect((await importaciones(bd)).d.siguen?.estado).toBe("no_comprobado");
   });
 });

@@ -2,78 +2,68 @@
 
 /**
  * «DESHACER» una importación — el botón con su confirmación en línea (no un
- * diálogo: en el iPad un diálogo largo pierde el sitio) y, cuando termina, lo
- * que se borró y lo que NO se borró con su porqué.
+ * diálogo: en el iPad un diálogo largo pierde el sitio).
  *
  * Lo usan el resultado de aplicar (en la misma pantalla) y «Importaciones
- * anteriores». Llama a `deshacerImportacionAction`, que devuelve
- * `conservados`: los atletas o grupos que se quedan porque ya tienen algo del
- * entrenador (cuenta, notas, plan…). Se enseñan todos: borrar de menos es un
- * disgusto pequeño; borrar de más, no.
+ * anteriores». Llama a `deshacerImportacionAction`, que devuelve `conservados`:
+ * los atletas o grupos que se quedan porque ya tienen algo del entrenador
+ * (cuenta, notas, plan…).
+ *
+ * NO guarda ni pinta el resultado que sale bien: se lo entrega a quien lo
+ * monta (`onDeshecho`), que lo guarda y lo pinta con `ResultadoDeDeshacer`.
+ * Razón: tras deshacer, el servidor refresca la pantalla, la fila pasa a
+ * «Deshecha» y este botón se desmonta; si el resultado viviera aquí, la
+ * explicación de lo conservado se iría con él a los pocos segundos. Un fallo
+ * (no se pudo deshacer) sí se queda aquí, porque el botón sigue ahí para
+ * reintentar.
  */
 
 import * as React from "react";
 import { Loader2, Undo2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
-import type { ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
 import { deshacerImportacionAction } from "@/app/(app)/athletes/importar/importar-actions";
 import { Cartel } from "./bloques";
-import { plural } from "./formato";
+import type { DeshechoOk } from "./resultado-de-deshacer";
 
-type Fase = "reposo" | "confirmando" | "trabajando" | "hecho";
+type Fase = "reposo" | "confirmando" | "trabajando";
 
-export function DeshacerBoton({ importacionId, etiqueta = "Deshacer esta importación" }: { importacionId: string; etiqueta?: string }) {
+export function DeshacerBoton({
+  importacionId,
+  onDeshecho,
+  etiqueta = "Deshacer esta importación",
+}: {
+  importacionId: string;
+  /** Recibe el resultado de un deshacer que salió bien; quien lo monta lo guarda y lo pinta. */
+  onDeshecho: (resultado: DeshechoOk) => void;
+  etiqueta?: string;
+}) {
   const [fase, setFase] = React.useState<Fase>("reposo");
-  const [resultado, setResultado] = React.useState<ResultadoDeshacer | null>(null);
+  const [fallo, setFallo] = React.useState<string | null>(null);
 
   async function deshacer() {
     setFase("trabajando");
+    setFallo(null);
     try {
       const r = await deshacerImportacionAction(importacionId);
-      setResultado(r);
+      if (r.ok) {
+        onDeshecho(r);
+        return;
+      }
+      setFallo(r.error);
     } catch (err) {
-      setResultado({
-        ok: false,
-        error: `No he podido contactar con el servidor (${err instanceof Error ? err.message : String(err)}). Recarga la página y mira en «Importaciones anteriores» si se deshizo.`,
-      });
+      setFallo(
+        `No he podido contactar con el servidor (${err instanceof Error ? err.message : String(err)}). Recarga la página y mira en «Importaciones anteriores» si se deshizo.`,
+      );
     }
-    setFase("hecho");
-  }
-
-  if (fase === "hecho" && resultado?.ok) {
-    return (
-      <div className="flex flex-col gap-2" data-testid="deshecho" role="status">
-        <p className="text-sm font-medium">
-          Deshecho: {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
-          {plural(resultado.gruposBorrados, "grupo borrado", "grupos borrados")}. Los grupos de quien se movió han
-          vuelto a como estaban.
-        </p>
-        {resultado.conservados.length > 0 ? (
-          <Cartel tono="aviso" titulo="Esto NO se ha borrado, y por qué" testId="conservados">
-            <ul className="mt-1 flex flex-col gap-1">
-              {resultado.conservados.map((c) => (
-                <li key={`${c.tipo}-${c.id}`}>
-                  <span className="font-medium text-foreground">
-                    {c.tipo === "atleta" ? "Atleta" : "Grupo"} {c.nombre}
-                  </span>
-                  : {c.motivo}.
-                </li>
-              ))}
-            </ul>
-          </Cartel>
-        ) : (
-          <p className="text-sm text-muted-foreground">No se ha quedado nada: todo lo que creó la importación se ha ido.</p>
-        )}
-      </div>
-    );
+    setFase("reposo");
   }
 
   return (
     <div className="flex flex-col gap-2">
-      {fase === "hecho" && resultado && !resultado.ok ? (
+      {fallo ? (
         <Cartel tono="error" titulo="No se ha podido deshacer" role="alert">
-          {resultado.error}
+          {fallo}
         </Cartel>
       ) : null}
 
@@ -111,7 +101,7 @@ export function DeshacerBoton({ importacionId, etiqueta = "Deshacer esta importa
           variant="outline"
           className="min-h-11 w-fit px-4 text-sm"
           onClick={() => {
-            setResultado(null);
+            setFallo(null);
             setFase("confirmando");
           }}
         >

@@ -5,7 +5,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 
 import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import type { ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
-import type { LecturaDeAnteriores } from "@/lib/importacion-tp/anteriores";
+import type { ImportacionAnterior, LecturaDeAnteriores } from "@/lib/importacion-tp/anteriores";
 import { CONSENTIMIENTO_TEXTO, CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 
 /**
@@ -55,8 +55,8 @@ const roster = [
 const grupos = [{ id: "g1", nombre: "Élite" }];
 const anterioresVacias: LecturaDeAnteriores = { estado: "ok", importaciones: [] };
 
-function pintar(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) {
-  return render(
+function pantalla(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) {
+  return (
     <ImportarTp
       roster={roster}
       grupos={grupos}
@@ -65,8 +65,12 @@ function pintar(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) {
       anteriores={anterioresVacias}
       nombreDeLaMigracion="20261014130100_importaciones_tp.sql"
       {...extra}
-    />,
+    />
   );
+}
+
+function pintar(extra: Partial<React.ComponentProps<typeof ImportarTp>> = {}) {
+  return render(pantalla(extra));
 }
 
 const cuadro = () => screen.getByLabelText(/Nombre · Apellidos · Email · Grupo/) as HTMLTextAreaElement;
@@ -468,7 +472,7 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
       anteriores: {
         estado: "ok",
         importaciones: [
-          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null },
+          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null },
           {
             id: "i2",
             creadaEn: "2026-10-01T09:00:00Z",
@@ -476,6 +480,7 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
             gruposCreados: 0,
             deshechaEn: "2026-10-02T09:00:00Z",
             resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0 },
+            siguen: { estado: "ok", atletas: [], grupos: [] },
           },
         ],
       },
@@ -488,5 +493,131 @@ describe("Importaciones anteriores — sus tres respuestas, nunca una lista vac�
     expect(filas[1].textContent).toMatch(/Deshecha el/);
     expect(filas[1].textContent).toMatch(/13 sesiones hechas y 12 días planificados \(sin guardar/);
     expect(within(filas[1]).queryByRole("button")).toBeNull();
+  });
+});
+
+describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (sobrevive a recargar)", () => {
+  const region = () => screen.getByRole("region", { name: "Importaciones anteriores" });
+  const deshechaCon = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
+    estado: "ok",
+    importaciones: [
+      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen },
+    ],
+  });
+
+  it("dice qué atletas y grupos se quedaron, con enlace a su ficha y dianas de 44 px", () => {
+    pintar({
+      anteriores: deshechaCon({
+        estado: "ok",
+        atletas: [{ id: "a-1", nombre: "Ana Muestra" }],
+        grupos: [{ id: "g-1", nombre: "Club Norte" }],
+      }),
+    });
+    const fila = within(region()).getByTestId("importacion-anterior");
+    const cartel = within(fila).getByTestId("siguen-en-la-lista");
+    expect(cartel.textContent).toMatch(/se quedó en tu lista porque ya tenía datos o cuenta/);
+    expect(cartel.textContent).toMatch(/Si quieres quitarlo/);
+
+    expect(within(cartel).getByRole("link", { name: "Atleta Ana Muestra" }).getAttribute("href")).toBe("/athletes/a-1");
+    expect(within(cartel).getByRole("link", { name: "Grupo Club Norte" }).getAttribute("href")).toBe("/athletes/grupos/g-1");
+    expect(within(cartel).getByRole("link", { name: "Ir a tu lista de atletas" }).getAttribute("href")).toBe("/athletes");
+    // iPad táctil: cada enlace mide al menos 44 px (min-h-11) y no depende del hover.
+    for (const enlace of within(cartel).getAllByRole("link")) {
+      expect(enlace.className).toContain("min-h-11");
+      expect(enlace.className).not.toMatch(/hover:/);
+    }
+    // Y la tarjeta sigue diciendo que está deshecha.
+    expect(fila.textContent).toMatch(/Deshecha el/);
+  });
+
+  it("si la lectura falló, dice que NO se ha podido comprobar (no «no queda nada»)", () => {
+    pintar({ anteriores: deshechaCon({ estado: "no_comprobado", error: "La consulta tardó demasiado." }) });
+    const aviso = within(region()).getByTestId("siguen-no-comprobado");
+    expect(aviso.getAttribute("role")).toBe("alert");
+    expect(aviso.textContent).toMatch(/No he podido comprobar qué se quedó en tu lista/);
+    expect(aviso.textContent).toContain("La consulta tardó demasiado.");
+    expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
+  });
+
+  it("una importación en pie no lleva el cartel (no se ha deshecho nada)", () => {
+    pintar({
+      anteriores: {
+        estado: "ok",
+        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null }],
+      },
+    });
+    expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
+    expect(within(region()).queryByTestId("siguen-no-comprobado")).toBeNull();
+  });
+
+  describe("el resultado en vivo NO desaparece con el refresco del servidor", () => {
+    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null };
+    const enPie: LecturaDeAnteriores = { estado: "ok", importaciones: [{ ...base, deshechaEn: null, siguen: null }] };
+    // Lo que llega cuando el servidor refresca tras deshacer: la misma fila, ya deshecha.
+    const refrescada = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
+      estado: "ok",
+      importaciones: [{ ...base, deshechaEn: "2026-10-14T10:31:00Z", siguen }],
+    });
+
+    async function deshacerEnLaLista() {
+      deshacerAction.mockResolvedValue({
+        ok: true,
+        importacionId: "i1",
+        atletasBorrados: 0,
+        gruposBorrados: 1,
+        conservados: [{ tipo: "atleta", id: "a-1", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
+      } satisfies ResultadoDeshacer);
+      const vista = pintar({ anteriores: enPie });
+      fireEvent.click(within(region()).getByRole("button", { name: "Deshacer esta importación" }));
+      fireEvent.click(within(region()).getByRole("button", { name: "Sí, deshacer" }));
+      await within(region()).findByTestId("deshecho");
+      expect(deshacerAction).toHaveBeenCalledWith("i1");
+      return vista;
+    }
+
+    it("al llegar el refresco la tarjeta dice «Deshecha el …» Y conserva el resultado con los motivos", async () => {
+      const vista = await deshacerEnLaLista();
+      expect(within(region()).getByTestId("conservados").textContent).toMatch(/Ana Muestra: ya tiene cuenta/);
+
+      vista.rerender(pantalla({ anteriores: refrescada({ estado: "ok", atletas: [{ id: "a-1", nombre: "Ana Muestra" }], grupos: [] }) }));
+
+      const fila = within(region()).getByTestId("importacion-anterior");
+      expect(fila.getAttribute("data-deshecha")).toBe("si");
+      expect(fila.textContent).toMatch(/Deshecha el/);
+      expect(within(fila).queryByRole("button", { name: "Deshacer esta importación" })).toBeNull();
+      // El resultado sigue ahí, con lo conservado y su porqué.
+      expect(within(fila).getByTestId("deshecho").textContent).toMatch(/0 atletas borrados y 1 grupo borrado/);
+      expect(within(fila).getByTestId("conservados").textContent).toMatch(/Ana Muestra: ya tiene cuenta/);
+      // Lo que el resultado ya explicó no se repite en el cartel de «lo que sigue».
+      expect(within(fila).queryByTestId("siguen-en-la-lista")).toBeNull();
+    });
+
+    it("lo que sigue y el resultado en vivo NO dijo, sí se añade (nunca se esconde lo que queda)", async () => {
+      const vista = await deshacerEnLaLista();
+      vista.rerender(
+        pantalla({
+          anteriores: refrescada({
+            estado: "ok",
+            atletas: [
+              { id: "a-1", nombre: "Ana Muestra" },
+              { id: "a-2", nombre: "Bea Soto" },
+            ],
+            grupos: [],
+          }),
+        }),
+      );
+      const fila = within(region()).getByTestId("importacion-anterior");
+      expect(within(fila).getByTestId("conservados")).toBeTruthy();
+      const cartel = within(fila).getByTestId("siguen-en-la-lista");
+      expect(within(cartel).getByRole("link", { name: "Atleta Bea Soto" })).toBeTruthy();
+      expect(within(cartel).queryByRole("link", { name: "Atleta Ana Muestra" })).toBeNull();
+    });
+
+    it("al recargar la página (sin resultado en vivo) manda lo que calcula el servidor", () => {
+      pintar({ anteriores: refrescada({ estado: "ok", atletas: [{ id: "a-1", nombre: "Ana Muestra" }], grupos: [] }) });
+      const fila = within(region()).getByTestId("importacion-anterior");
+      expect(within(fila).queryByTestId("deshecho")).toBeNull();
+      expect(within(fila).getByRole("link", { name: "Atleta Ana Muestra" }).getAttribute("href")).toBe("/athletes/a-1");
+    });
   });
 });

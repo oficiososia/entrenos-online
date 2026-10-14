@@ -8,6 +8,9 @@
  * guardan, y lo dice aquí también (no solo antes de pulsar). Si la creación se
  * paró a medias, enseña el error tal cual y deja deshacer lo ya creado, que
  * queda apuntado en la importación.
+ *
+ * El resultado de «Deshacer» lo guarda ESTE componente (no el botón): el botón
+ * se sustituye por él y el refresco del servidor no lo deshace.
  */
 
 import * as React from "react";
@@ -20,6 +23,7 @@ import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import { Cartel } from "./bloques";
 import { DeshacerBoton } from "./deshacer-boton";
 import { plural } from "./formato";
+import { ResultadoDeDeshacer, type DeshechoOk } from "./resultado-de-deshacer";
 
 export function ResultadoDeCrear({
   resultado,
@@ -30,6 +34,7 @@ export function ResultadoDeCrear({
   grupos: readonly GrupoExistente[];
   onEmpezarDeNuevo: () => void;
 }) {
+  const [deshecho, setDeshecho] = React.useState<DeshechoOk | null>(null);
   const creados = resultado.atletas;
   const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0;
 
@@ -118,7 +123,14 @@ export function ResultadoDeCrear({
         : null}
 
       <div className="flex flex-wrap items-start gap-3">
-        {resultado.importacionId && hayAlgo ? <DeshacerBoton importacionId={resultado.importacionId} /> : null}
+        {resultado.importacionId && hayAlgo ? (
+          // Una importación nueva en este mismo resultado trae su propio botón (y no el resultado de la anterior).
+          deshecho && deshecho.importacionId === resultado.importacionId ? (
+            <ResultadoDeDeshacer resultado={deshecho} />
+          ) : (
+            <DeshacerBoton key={resultado.importacionId} importacionId={resultado.importacionId} onDeshecho={setDeshecho} />
+          )
+        ) : null}
         {resultado.ok ? (
           <>
             <Button variant="outline" className="min-h-11 px-4 text-sm" render={<Link href="/athletes" />}>
