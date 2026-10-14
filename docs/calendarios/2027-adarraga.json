@@ -1,0 +1,17 @@
+{
+  "_fuente": "Calendario FETRI 2027 (live2025.fetri.es/Calendar) seleccionado por el entrenador el 14-oct-2026. Todas prioridad A. Fecha = primer día de la prueba.",
+  "grupo": [
+    { "nombre": "Liga · Cto. España Duatlón SuperSprint por Clubes + Relevos Mixtos", "fecha": "2027-01-30", "fin": "2027-01-31", "lugar": "La Nucía", "prioridad": "A", "deporte": "duatlon", "distancia": "supersprint", "por_equipos": true },
+    { "nombre": "Liga · Cto. España Duatlón CRE + Relevos", "fecha": "2027-02-27", "fin": "2027-02-28", "lugar": "Ciudad Real", "prioridad": "A", "deporte": "duatlon", "distancia": "sprint", "por_equipos": true },
+    { "nombre": "Liga · Cto. España Duatlón por Clubes + Relevos/Parejas", "fecha": "2027-03-13", "fin": "2027-03-14", "lugar": "Albacete", "prioridad": "A", "deporte": "duatlon", "distancia": "sprint", "por_equipos": true },
+    { "nombre": "Liga · Cto. España Triatlón por Clubes + Relevos/Parejas", "fecha": "2027-04-17", "fin": "2027-04-18", "lugar": "Roquetas de Mar", "prioridad": "A", "deporte": "triatlon", "distancia": "sprint", "por_equipos": true },
+    { "nombre": "Copa del Rey y Copa de la Reina de Triatlón", "fecha": "2027-05-15", "fin": "2027-05-16", "lugar": "Águilas", "prioridad": "A", "deporte": "triatlon", "distancia": "sprint", "por_equipos": true }
+  ],
+  "subgrupos": [
+    { "nombre": "Campeonato de España de Duatlón", "fecha": "2027-04-03", "fin": "2027-04-04", "lugar": "Avilés", "prioridad": "A", "deporte": "duatlon", "distancia": "sprint" },
+    { "nombre": "Campeonato de España de Triatlón", "fecha": "2027-09-25", "fin": "2027-09-26", "lugar": "Banyoles", "prioridad": "A", "deporte": "triatlon", "distancia": "olimpico" },
+    { "nombre": "Campeonato de España de Duatlón Cadete, Juvenil y Júnior", "fecha": "2027-03-20", "fin": "2027-03-21", "lugar": "Huesca", "prioridad": "A", "deporte": "duatlon", "distancia": "sprint", "categorias": ["cadete", "juvenil", "junior"] },
+    { "nombre": "Campeonato de España de Triatlón Cadete, Juvenil y Júnior", "fecha": "2027-06-26", "fin": "2027-06-27", "lugar": "Pontevedra", "prioridad": "A", "deporte": "triatlon", "distancia": "sprint", "categorias": ["cadete", "juvenil", "junior"] },
+    { "nombre": "Campeonato de España de Triatlón en Edad Escolar (CESA CSD y por Autonomías)", "fecha": "2027-07-03", "fin": "2027-07-04", "lugar": "Tudela", "prioridad": "A", "deporte": "triatlon", "distancia": "supersprint", "categorias": ["escolar"] }
+  ]
+}
