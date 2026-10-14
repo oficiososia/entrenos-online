@@ -1,10 +1,12 @@
 # Importador de TrainingPeaks para atletas y grupos — diseño (sin código)
 
-> Estado: **diseño, 14-oct-2026. Nada construido.** Las cuatro decisiones del
-> dueño del 14-oct (qué datos, volumen, alta en bloque, privacidad) son
-> entrada y no se reabren. Lo que el código y los datos reales desmienten del
-> encargo va en [§0](#0--lo-medido-y-lo-que-corrige-el-encargo); lo que queda
-> por decidir, en [§6](#6--decisiones-abiertas).
+> Estado: **diseño del 14-oct-2026; F1a (el núcleo, sin pantalla) construida
+> ese mismo día** — ver [§4](#4--fases). Las cuatro decisiones del dueño del
+> 14-oct (qué datos, volumen, alta en bloque, privacidad) son entrada y no se
+> reabren. Lo que el código y los datos reales desmienten del encargo va en
+> [§0](#0--lo-medido-y-lo-que-corrige-el-encargo); las cuatro decisiones que
+> quedaban abiertas (peso, corte de temporada, confidencialidad, orden) se
+> cerraron el 14-oct y están en [§6](#6--decisiones-cerradas-14-oct).
 >
 > Medido sin leer filas: cabeceras, recuentos y tamaños de los dos export
 > reales de 12 meses que el entrenador tiene en su disco, y la base de
@@ -18,7 +20,7 @@
 | Límite que muerde primero | **1 MB por llamada a server action** (Next 16.2.6 por defecto; `next.config.ts` no lo cambia), no los 4,5 MB de Vercel | El ZIP se abre en el navegador (como ya hace `import-tp-celda.tsx`) y viajan filas: una llamada por ZIP, ~10-20 % del límite |
 | Columnas de `workouts.csv` | **45**, no 42 (25 + 10 HRZone + 10 PWRZone) | — |
 | Nombre del ZIP | `WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` | El CSV no dice de quién es, **pero el nombre del fichero sí**, y trae el rango: emparejado propuesto sin renombrar nada |
-| Filas por temporada | 592 y 520; con ejecución 342 y 292; con planificado 542 y 469 | 20-90 ZIP ≈ 10.000-50.000 filas en total |
+| Filas por temporada | 592 y 520; con ejecución 342 y 292; con planificado 542 y 469 (duración o descripción). `filas.ts` cuenta también la distancia planificada: **543 y 469**, la fila de más es una de bici ya hecha que solo lleva distancia | 20-90 ZIP ≈ 10.000-50.000 filas en total |
 | Solape entre dos descargas | El día frontera (1-jul) sale en las dos: 2 filas idénticas | Deduplicar por huella |
 | Dos sesiones del mismo deporte el mismo día | 19 días en dos temporadas; 5 y 10 combinaciones (día, tipo, título) repetidas dentro de un mismo fichero | La clave no puede ser (día, tipo) |
 | Relleno de lo hecho | Pulso en el 68 % y 46 %; potencia 242/106; TSS de TP 333/252; RPE 106/69; sensación 102/71; comentario del atleta 46/22 | La FC del histórico tiene base; el TSS por pulso también |
@@ -34,7 +36,8 @@
 3. **4,5 MB**: el límite real es 1 MB por server action, y da igual porque el
    ZIP no viaja.
 4. **Peso**: `workouts.csv` no lo trae. Solo está en `metrics.csv`, que la
-   decisión 1 deja fuera → decisión abierta **A**.
+   decisión 1 deja fuera → el peso NO se importa (decisión **A**, §6): se
+   pone a mano en la ficha, como hoy.
 5. **«Umbrales calculados del histórico en producción»**: están en la **app del
    atleta** (`entrenos-atleta/lib/athlete/max-hr.ts`, `threshold-hr.ts`, aviso
    en `/zonas`), no en la del entrenador. La FC vive en `athlete_physiology`
@@ -57,8 +60,8 @@
 10. **Nombre**: el «resumen de temporada» NO es `lib/ai/season-brief.ts` (ese
     traduce el relato del entrenador sobre un plan FUTURO). Va con otro nombre.
 
-Menor: la cabecera de `lib/workouts/tp-zip.ts` dice `WorkoutExport-<fecha>.zip`;
-el real lleva apellido, nombre y rango.
+Menor: la cabecera de `lib/workouts/tp-zip.ts` decía `WorkoutExport-<fecha>.zip`;
+el real lleva apellido, nombre y rango (corregida en F1a).
 
 ## 1 · Qué entra y qué no
 
@@ -248,7 +251,7 @@ Tarea nueva en `model-config.ts`; coste registrado por `usage-recorder`.
 - **Usar** = `upsertAthleteHeartRates` + `backfillTssForAthlete` (el recálculo
   se añade a la acción, y así lo gana también la edición manual) + registro en
   `athlete_field_history` con `updated_by_role = 'coach'`.
-- **Peso**: decisión abierta A.
+- **Peso**: no se importa (decisión A, §6). Se pone a mano en la ficha.
 
 ### 3.4 La importación y su deshacer
 
@@ -276,7 +279,7 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
   se toca**: es otro importador con otra regla. Este lleva su propia lista de
   columnas, escrita y justificada en su cabecera.
 
-### 3.6 Confidencialidad entre atletas en el corpus (propuesta)
+### 3.6 Confidencialidad entre atletas en el corpus (aprobada 14-oct, decisión C)
 
 1. **Lo que no llega no se puede citar.** Al modelo del resumen va UNA
    temporada de UN atleta, solo las 6 columnas planificadas, sin nombre; los
@@ -290,9 +293,10 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
 3. **Quién lo ve**: solo el entrenador (RLS solo entrenador; la app del atleta
    no lee `corpus_*`). El borrador de mensajes al atleta (`lib/ai/messages/`)
    no recibe nunca precedentes de otros atletas.
-4. **Riesgo residual** (decide el dueño): con 10-30 atletas en un club, «70.3,
-   N6/N4, 8 h, 24/25» puede reidentificar. Para el entrenador no es secreto
-   (son suyos); para un texto que llega a otro atleta sí, y por eso el punto 3.
+4. **Riesgo residual** (asumido por el dueño al aprobar C): con 10-30 atletas
+   en un club, «70.3, N6/N4, 8 h, 24/25» puede reidentificar. Para el
+   entrenador no es secreto (son suyos); para un texto que llega a otro atleta
+   sí, y por eso el punto 3.
 
 ### 3.7 Dónde va cada pieza (`docs/ESTRUCTURA.md`)
 
@@ -324,9 +328,33 @@ Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
 |---|---|---|---|
 | **F1** | Alta en bloque + subida multi-ZIP + emparejado + pasada en seco | (a) Pegar 5 atletas de prueba con grupo → creados en su grupo; Deshacer → roster y grupos como antes. (b) Con los 2 ZIP reales y una copia «(1)»: atleta propuesto por el nombre del fichero; 592 + 520 filas, la copia y las 2 del día frontera descartadas; cifras iguales a las de §0. **Nada de TP escrito.** En iPad, las dos orientaciones | 3 |
 | **F2** | Lo hecho → actividades + CTL | Importar los 2 ZIP del atleta real: sus sesiones de mar-jul 2026 salen UNA vez (fundidas con Strava) en el listado y en el PMC; el CTL de hoy es el mismo en la ficha del entrenador y en la app del atleta; Deshacer devuelve el CTL anterior al decimal. Tests de la regla por día (doble sesión, sin deporte, ±10 %) | 3 |
-| **F3** | Perfil: FC del histórico (+ peso según A) | La tarjeta propone FC máx/umbral con las sesiones que la sostienen; Usar → FC guardada, TSS recalculado (las de TP sin umbral pasan a hrTSS) y el CTL se mueve | 1,5 |
+| **F3** | Perfil: FC del histórico | La tarjeta propone FC máx/umbral con las sesiones que la sostienen; Usar → FC guardada, TSS recalculado (las de TP sin umbral pasan a hrTSS) y el CTL se mueve | 1,5 |
 | **F4** | Resumen de temporada | Las 2 temporadas reales resumidas con procedencia (cada mesociclo cita sus semanas); coste por temporada visible en `/usage`; él pone su veredicto; un test prueba que el copiloto de OTRO atleta solo ve el precedente anónimo. **Antes de lanzar las 20-90**: él dice «sí, esto es lo que hice» (la prueba barata del corpus §8) | 3 |
 | | | **Total** | **10,5** |
+
+### Estado de F1 (14-oct)
+
+F1 se parte en dos entregas:
+
+- **F1a · el núcleo, sin pantalla — construida.** `lib/workouts/tp-csv.ts`
+  (el único lector de CSV de TP), `lib/athletes/alta.ts` (el único camino de
+  alta de una ficha, lo usan `createAthlete` y el alta en bloque),
+  `lib/importacion-tp/` (nombre del fichero, filas, huella, emparejado, alta en
+  bloque, pasada en seco, aplicar y deshacer) y las migraciones 1 y 2 **sin
+  aplicar**. Medido con los dos ZIP reales de 12 meses: 592 + 520 filas, 342 +
+  292 hechas, 543 + 469 planificadas, las 2 filas del día frontera repetidas
+  entre las dos descargas, 1.113 repetidas con una copia «(1)» de cada una.
+- **F1b · la pantalla — pendiente.** `app/(app)/athletes/importar/` con sus
+  tres pasos, la action fina que llama a `aplicarImportacion` y
+  `deshacerImportacion`, «Importaciones anteriores» y la verificación en iPad
+  (las dos orientaciones).
+
+Decisiones de F1a que la spec no fijaba: `aplicarImportacion` se **niega a
+aplicar si alguna línea tiene error** (no resuelve ambigüedades sola) y salta
+las `ya_existe` sin moverlas de grupo; el mismo email en una ficha ajena
+(nombre distinto) es error, y con el nombre de la misma persona es
+`ya_existe`; el emparejado distingue coincidencia **exacta** de **parcial**
+(un segundo apellido que TP no trae) y propone solo con un candidato.
 
 **Por qué F2 (lo hecho) va antes que F3 (perfil)**, al revés que el encargo:
 
@@ -338,8 +366,9 @@ Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
   tendrá actividades sin carga hasta F3; con F3 detrás, aceptar recalcula todo
   lo importado de una vez.
 
-F4 solo depende de F1: puede ir antes que F2-F3 si lo urgente es «de dónde
-viene el atleta» y no la carga (decisión **D**).
+El orden es el de la tabla: F1 → F2 → F3 → F4 (decisión **D**, §6). F4 solo
+depende técnicamente de F1, pero el dueño prefiere cerrar antes la carga y el
+perfil.
 
 ## 5 · Riesgos y lo que hay que verificar antes de empezar
 
@@ -399,19 +428,23 @@ viene el atleta» y no la carga (decisión **D**).
   prueba (si no es el mismo, la prueba del solape con Strava no vale).
 - [ ] Migración 1 aplicada antes del primer alta en bloque.
 
-## 6 · Decisiones abiertas
+## 6 · Decisiones cerradas (14-oct)
 
-**A · Peso.** `workouts.csv` no lo trae.
-  1. Columna opcional «Peso» en la lista del alta en bloque.
-     **Recomendada**: no depende de TP y respeta «sin métricas».
-  2. Leer SOLO el peso de `metrics.csv`: otra casilla al exportar en TP, y
-     reabre la decisión 1.
+Las cuatro que quedaban abiertas, resueltas por el dueño el 14-oct-2026. Ya no
+se reabren; lo que dependía de ellas se ha quitado del resto del documento.
 
-**B · Corte de temporada del resumen.** Fecha fija 1-jul (la de sus propias
-descargas) — **recomendada** — o por carrera A (exige deducir la carrera, que a
-veces no tiene fila).
+**A · Peso → no se importa.** Ni una columna «Peso» en la lista del alta en
+bloque ni `metrics.csv`: no hay columna Peso en la lista ni se lee nada de
+métricas. El peso se pone a mano en la ficha, como hoy (`athletes.body_weight_kg`).
 
-**C · Confidencialidad.** ¿Se aprueba §3.6: precedentes de otros atletas solo
-anónimos, solo para el entrenador, y nunca en nada que llegue al atleta?
+**B · Corte de temporada → 1-jul fijo.** La fecha de sus propias descargas
+(1-jul → 1-jul). El día 1-jul abre la temporada nueva: la temporada 24/25 es
+2024-07-01 → 2025-06-30. No se deduce por carrera A.
 
-**D · Orden.** ¿F4 (resumen) antes que F2-F3 (carga y perfil)? Solo necesita F1.
+**C · Confidencialidad → §3.6 aprobada tal cual.** Precedentes de otros
+atletas solo anónimos, solo para el entrenador, y nunca en nada que llegue al
+atleta.
+
+**D · Orden → F1 → F2 → F3 → F4.** Primero el alta y los ficheros (F1), luego
+lo hecho como actividades (F2), el perfil (F3) y por último el resumen de
+temporada (F4).

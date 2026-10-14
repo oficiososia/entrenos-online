@@ -1,0 +1,165 @@
+/**
+ * LA PASADA EN SECO — paso 3 del importador: con los ficheros ya leídos y cada
+ * uno asignado a su atleta, cuenta lo que ENTRARÍA, sin escribir nada.
+ *
+ * Una tarjeta por atleta con cifras: sesiones hechas que entran, días
+ * planificados que irían al corpus, lo repetido entre ZIP (descartado), lo que
+ * ya estaba de una importación anterior, el rango que cubre y las temporadas
+ * que salen al cortar el 1-jul (`temporada.ts`, decisión B).
+ *
+ * Lo llama la pantalla de importación. Puro: recibe los ficheros ya leídos
+ * (`filas.ts`) y las huellas ya importadas; no toca BD.
+ *
+ * ## Qué NO hace (F1)
+ *
+ * Nada de Strava ni de TSS: el deduplicado contra las fuentes vivas y el TSS
+ * con los umbrales de hoy son F2. Y «ya estaban» queda a cero mientras no haya
+ * nada importado: el que escribe lo hecho (F2) pasará aquí las huellas que ya
+ * guarda. La firma ya las admite para que esa fase no cambie este módulo.
+ *
+ * ## Qué es una «fila»
+ *
+ * La unidad es la fila del CSV (sin los Day Off). Una fila puede ser hecha,
+ * planificada, las dos o ninguna (`filas.ts`), así que `hechasQueEntran` y
+ * `planificadasQueEntran` no suman `filasUnicas`.
+ */
+
+import type { FilaTp } from "./filas";
+import { unirFicheros } from "./huella";
+import { temporadaDe } from "./temporada";
+
+/** Un fichero ya leído. */
+export interface FicheroLeido {
+  nombre: string;
+  /** A quién pertenece (id del atleta o ref de su línea del paso 1); null = sin asignar. */
+  atletaRef: string | null;
+  filas: readonly FilaTp[];
+  /** Day Off, filas sin fecha y filas vacías de `leerFilasDeTp`, para enseñarlas. */
+  dayOff?: number;
+  sinDia?: number;
+}
+
+/** Lo que ya está guardado de un atleta (en F1, siempre vacío). */
+export interface HuellasYaImportadas {
+  hechas: ReadonlySet<string>;
+  planificadas: ReadonlySet<string>;
+}
+
+export interface TemporadaCortada {
+  inicio: string;
+  fin: string;
+  etiqueta: string;
+  hechas: number;
+  planificadas: number;
+}
+
+export interface TarjetaDeAtleta {
+  atletaRef: string;
+  ficheros: Array<{ nombre: string; filas: number; repetidas: number }>;
+  /** Filas que traían los ficheros (sin Day Off ni sin fecha). */
+  filasLeidas: number;
+  /** Filas descartadas por repetir una huella (copias, solape de rangos). */
+  repetidasEntreZip: number;
+  /** Filas distintas tras quitar las repetidas. */
+  filasUnicas: number;
+  /** Sesiones hechas que entrarían como actividades. */
+  hechasQueEntran: number;
+  /** Sesiones hechas que ya estaban de una importación anterior (no se pisan). */
+  hechasYaEstaban: number;
+  /** Días planificados que irían al corpus. */
+  planificadasQueEntran: number;
+  planificadasYaEstaban: number;
+  /** Filas conservadas sin nada que importar (solo un título). */
+  sinContenido: number;
+  dayOff: number;
+  sinDia: number;
+  /** Primer y último día de las filas únicas; null si no hay ninguna. */
+  rango: { desde: string; hasta: string } | null;
+  /** Las temporadas que salen, en orden, con lo que entra en cada una. */
+  temporadas: TemporadaCortada[];
+}
+
+export interface PasadaEnSeco {
+  atletas: TarjetaDeAtleta[];
+  /** Ficheros sin atleta asignado: no entran hasta que elija. */
+  sinAsignar: Array<{ nombre: string; filas: number }>;
+}
+
+const VACIAS: HuellasYaImportadas = { hechas: new Set(), planificadas: new Set() };
+
+export function pasadaEnSeco(
+  ficheros: readonly FicheroLeido[],
+  yaImportadas: ReadonlyMap<string, HuellasYaImportadas> = new Map(),
+): PasadaEnSeco {
+  const sinAsignar = ficheros
+    .filter((f) => f.atletaRef === null)
+    .map((f) => ({ nombre: f.nombre, filas: f.filas.length }));
+
+  const porAtleta = new Map<string, FicheroLeido[]>();
+  for (const f of ficheros) {
+    if (f.atletaRef === null) continue;
+    porAtleta.set(f.atletaRef, [...(porAtleta.get(f.atletaRef) ?? []), f]);
+  }
+
+  const atletas: TarjetaDeAtleta[] = [];
+  for (const [atletaRef, suyos] of porAtleta) {
+    const ya = yaImportadas.get(atletaRef) ?? VACIAS;
+    const union = unirFicheros(
+      atletaRef,
+      suyos.map((f) => ({ nombre: f.nombre, filas: f.filas })),
+    );
+
+    let hechasQueEntran = 0;
+    let hechasYaEstaban = 0;
+    let planificadasQueEntran = 0;
+    let planificadasYaEstaban = 0;
+    let sinContenido = 0;
+    let desde: string | null = null;
+    let hasta: string | null = null;
+    const temporadas = new Map<string, TemporadaCortada>();
+
+    for (const { fila, huella } of union.unicas) {
+      if (desde === null || fila.dia < desde) desde = fila.dia;
+      if (hasta === null || fila.dia > hasta) hasta = fila.dia;
+
+      const t = temporadaDe(fila.dia);
+      const tarjeta = temporadas.get(t.inicio) ?? { ...t, hechas: 0, planificadas: 0 };
+      temporadas.set(t.inicio, tarjeta);
+
+      if (!fila.hecho && !fila.planificado) sinContenido++;
+      if (fila.hecho) {
+        if (ya.hechas.has(huella)) hechasYaEstaban++;
+        else {
+          hechasQueEntran++;
+          tarjeta.hechas++;
+        }
+      }
+      if (fila.planificado) {
+        if (ya.planificadas.has(huella)) planificadasYaEstaban++;
+        else {
+          planificadasQueEntran++;
+          tarjeta.planificadas++;
+        }
+      }
+    }
+
+    atletas.push({
+      atletaRef,
+      ficheros: union.porFichero,
+      filasLeidas: suyos.reduce((n, f) => n + f.filas.length, 0),
+      repetidasEntreZip: union.repetidas,
+      filasUnicas: union.unicas.length,
+      hechasQueEntran,
+      hechasYaEstaban,
+      planificadasQueEntran,
+      planificadasYaEstaban,
+      sinContenido,
+      dayOff: suyos.reduce((n, f) => n + (f.dayOff ?? 0), 0),
+      sinDia: suyos.reduce((n, f) => n + (f.sinDia ?? 0), 0),
+      rango: desde !== null && hasta !== null ? { desde, hasta } : null,
+      temporadas: [...temporadas.values()].sort((a, b) => a.inicio.localeCompare(b.inicio)),
+    });
+  }
+
+  return { atletas, sinAsignar };
+}
