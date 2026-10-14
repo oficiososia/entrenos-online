@@ -97,8 +97,8 @@ function loadDeltaTone(deltaPct: number): Tone {
  */
 const WEEK_KIND_NOTE: Record<CockpitWeekRef["kind"], string | null> = {
   current: null,
-  next: "El plan aún no ha empezado: éstas son las cifras de su primera semana.",
-  last: "El plan ya terminó: éstas son las cifras de su última semana.",
+  next: "Primera semana (el plan no ha empezado)",
+  last: "Última semana (el plan ya terminó)",
 };
 
 /* -------------------------------------------------------------------------- */
@@ -311,7 +311,7 @@ export function PlanCockpitPanel({
         ? `anterior ${load.prevValue.toLocaleString("es-ES", {
             maximumFractionDigits: 0,
           })}`
-        : "sin semana previa con la que comparar";
+        : "sin semana previa";
 
   /* --- El bloque al que pertenece la semana de referencia -----------------
      Se busca por la semana, no por "hoy": si el plan no ha empezado, el bloque
@@ -391,10 +391,7 @@ export function PlanCockpitPanel({
             </div>
           </>
         ) : (
-          <p className="text-sm text-muted-foreground">
-            Este plan todavía no tiene foto, así que no hay horas ni carga que
-            mostrar.
-          </p>
+          <p className="text-sm text-muted-foreground">Sin foto</p>
         )}
       </section>
 
@@ -418,11 +415,10 @@ export function PlanCockpitPanel({
                 `isLinked` ya existía; lo que faltaba era decirlo. */}
             {!event.isLinked ? (
               <p className="text-sm text-muted-foreground">
-                Este plan{" "}
                 <span className="font-medium text-foreground">
-                  no tiene evento objetivo
-                </span>
-                . Como referencia, la próxima carrera A del atleta:
+                  Sin evento objetivo
+                </span>{" "}
+                · próxima carrera A del atleta:
               </p>
             ) : null}
             {event.isPast ? (

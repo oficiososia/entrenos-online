@@ -51,15 +51,14 @@ describe("resolveComplianceGate", () => {
   });
 
   // Retirada del wizard D4.3: el mensaje ya no puede mandar al coach a una
-  // pantalla que no existe. Tiene que apuntar al camino vivo (Objetivos de los
-  // bloques + Rellenar foto) o al alta manual.
-  it("el mensaje de no_microcycles apunta al camino vivo, no al wizard retirado", () => {
+  // pantalla que no existe. Desde el 14-oct es una etiqueta corta (sin
+  // instrucciones): dice el estado, no el camino.
+  it("el mensaje de no_microcycles es una etiqueta corta, sin el wizard retirado", () => {
     const result = resolveComplianceGate({
       ...BASE,
       hasMicrocycles: false,
     });
-    expect(result.message).toMatch(/Objetivos de los bloques/);
-    expect(result.message).toMatch(/Rellenar foto/);
+    expect(result.message).toBe("Sin semanas");
     expect(result.message).not.toMatch(/wizard/i);
     expect(result.message).not.toMatch(/Plan IA/i);
   });

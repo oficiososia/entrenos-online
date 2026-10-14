@@ -13,7 +13,6 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ExternalLink, Loader2, UserPlus } from "lucide-react";
 import { toast } from "sonner";
@@ -82,14 +81,7 @@ export function CarrerasDelGrupoDelAtleta({
 
   return (
     <section aria-label={`Carreras del grupo ${grupoNombre}`} className="flex flex-col gap-2">
-      <p className="text-xs text-muted-foreground">
-        Del grupo {grupoNombre}. Cámbialas una a una: si {nombreAtleta} va y con qué prioridad. Los días de
-        afinamiento y transición, en{" "}
-        <Link href="/carreras" className="underline underline-offset-2">
-          Carreras
-        </Link>
-        .
-      </p>
+      <p className="text-xs text-muted-foreground">Del grupo {grupoNombre}</p>
       <ul className="flex flex-col divide-y divide-border rounded-lg border border-border">
         {carreras.map((c) => {
           const i = info[c.carreraId];
@@ -179,10 +171,10 @@ export function CarrerasDelGrupoDelAtleta({
                   {c.estado === "va_con_el_grupo"
                     ? `Como el grupo (${c.prioridadDelGrupo})`
                     : c.estado === "no_va"
-                      ? "Baja: solo tú la quitas; desde su app no puede"
+                      ? "Baja"
                       : c.conPlan
-                        ? `Es la carrera de un plan suyo · el grupo la tiene en ${c.prioridadDelGrupo}`
-                        : `Solo para ${nombreAtleta} · el grupo la tiene en ${c.prioridadDelGrupo}`}
+                        ? `Carrera de un plan suyo · grupo: ${c.prioridadDelGrupo}`
+                        : `Solo para ${nombreAtleta} · grupo: ${c.prioridadDelGrupo}`}
                 </span>
                 {c.estado === "va_con_la_suya" && !c.conPlan && c.suParticipacionId ? (
                   <button

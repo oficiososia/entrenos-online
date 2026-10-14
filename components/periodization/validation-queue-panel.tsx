@@ -382,15 +382,11 @@ export function ValidationQueuePanel({
             </Badge>
           ) : null}
         </div>
-        <p className="max-w-prose text-xs text-muted-foreground">
-          El catálogo no tenía nada para esa zona, así que se adaptó el de la
-          zona de al lado. La carga es una estimación hasta que los revises.
-        </p>
       </div>
 
       {totalCount === 0 ? (
         <p className="rounded-md border border-border bg-card p-3 text-xs text-muted-foreground">
-          No hay entrenos generados pendientes de validar en este plan.
+          No hay entrenos generados pendientes
         </p>
       ) : (
         <div className="flex flex-col gap-6">

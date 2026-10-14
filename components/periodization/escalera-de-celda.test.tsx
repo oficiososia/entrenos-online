@@ -79,7 +79,7 @@ describe("EscaleraDeLaCelda", () => {
     ).toBeTruthy();
     const texto = screen.getByTestId("escalera-plana").textContent ?? "";
     expect(texto).toContain("1 peldaño");
-    expect(texto).toContain("no tiene escalera todavía");
+    expect(texto).toContain("sin escalera todavía");
     // No se afirma que sea por diseño: en Z4 no lo es.
     expect(texto).not.toContain("por diseño");
   });
@@ -95,8 +95,8 @@ describe("EscaleraDeLaCelda", () => {
     ).toBeTruthy();
     const texto = screen.getByTestId("escalera-plana").textContent ?? "";
     expect(texto).toContain("por diseño");
-    expect(texto).toContain("rodajes");
-    expect(texto).not.toContain("no tiene escalera todavía");
+    expect(texto).toContain("Z1/Z2");
+    expect(texto).not.toContain("sin escalera todavía");
   });
 
   it("Z1 y Z2 se tratan igual: ninguna de las dos es un hueco", () => {

@@ -100,10 +100,6 @@ export function CalendarioDeCarreras({
           <p className="text-sm font-medium">
             {carreras.length === 0 ? "Tu calendario de carreras está vacío." : "No hay carreras próximas."}
           </p>
-          <p className="max-w-md text-xs text-muted-foreground">
-            Da de alta las carreras de la temporada (o pega la lista del calendario) y apunta a quién va: los que
-            comparten una carrera forman su subgrupo.
-          </p>
         </div>
       ) : (
         [...porMes].map(([mes, lista]) => {
@@ -224,7 +220,7 @@ function DiasDeParticipanteDialogo({
         <DialogHeader>
           <DialogTitle>Días de {nombre}</DialogTitle>
           <DialogDescription>
-            Solo para {nombre} en «{carrera.nombre}» (va con otra intención). Los demás siguen con los de la carrera.
+            Solo para {nombre} en «{carrera.nombre}»
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-4">

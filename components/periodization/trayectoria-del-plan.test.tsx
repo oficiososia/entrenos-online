@@ -145,7 +145,7 @@ describe("TrayectoriaDelPlanView", () => {
     const sinCelda = screen.getByTestId("trayectoria-sin-celda");
     expect(sinCelda.getAttribute("data-zona")).toBe("Z5");
     expect(sinCelda.textContent).toContain("Sin celda");
-    expect(sinCelda.textContent).toContain("Tu biblioteca no tiene esta coordenada");
+    expect(sinCelda.textContent).toContain("Generada, por validar");
     // No aparece como celda: no hay tarjeta de celda con esa zona.
     expect(
       document.querySelector(
@@ -164,7 +164,7 @@ describe("TrayectoriaDelPlanView", () => {
     expect(cuerpo).toContain("1 con escalera");
   });
 
-  it("plan sin entrenos: lo dice y no pinta una vista vacía sin explicación", () => {
+  it("plan sin entrenos: lo dice y no pinta una vista vacía", () => {
     render(
       <TrayectoriaDelPlanView
         trayectoria={{ celdas: [], sinCelda: [], semanas: 0 }}
@@ -172,7 +172,7 @@ describe("TrayectoriaDelPlanView", () => {
     );
     expect(screen.queryByTestId("trayectoria-del-plan")).toBeNull();
     expect(
-      screen.getByText(/Todavía no hay entrenos asignados/),
+      screen.getByText(/Sin entrenos asignados/),
     ).toBeTruthy();
   });
 });

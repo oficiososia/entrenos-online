@@ -175,7 +175,7 @@ export function TarjetaDeCarrera({
           {carrera.distancia ? (
             <Badge variant="outline">
               {carrera.distancia_oficial
-                ? `${carrera.distancia_oficial} (${distanceLabel(carrera.distancia as GoalDistance)} para el motor)`
+                ? `${carrera.distancia_oficial} (${distanceLabel(carrera.distancia as GoalDistance)})`
                 : distanceLabel(carrera.distancia as GoalDistance)}
             </Badge>
           ) : null}
@@ -347,10 +347,7 @@ export function TarjetaDeCarrera({
           }
         />
         {algunDiaSinFijar ? (
-          <p className="basis-full text-[11px] text-muted-foreground">
-            Los días «por defecto» solo cuentan si es la carrera final de un plan. Si cae a mitad de plan, sin fijarlos
-            no recorta nada: fíjalos aquí (o solo para un participante) si quieres que recorte.
-          </p>
+          <p className="basis-full text-[11px] text-muted-foreground">Por defecto: solo en la carrera final de un plan</p>
         ) : null}
       </section>
 

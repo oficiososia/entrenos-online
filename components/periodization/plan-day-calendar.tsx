@@ -177,7 +177,7 @@ export function PlanDayCalendar({
   if (weeks.length === 0) {
     return (
       <p className="text-sm text-muted-foreground">
-        No hay semanas todavía. Genera y rellena la foto primero.
+        Sin semanas
       </p>
     );
   }
@@ -310,10 +310,7 @@ export function PlanDayCalendar({
         })}
       </div>
 
-      {/* Leyenda + avisos */}
-      <div className="flex flex-wrap gap-3 text-xs text-muted-foreground">
-        <span>Z1 recuperación · Z2 base · Z3-Z4 tempo/umbral · Z5+ calidad · ✦ salida larga</span>
-      </div>
+      {/* Avisos de la simulación */}
       {!isReal && sched.warnings.length > 0 ? (
         <ul className="list-disc pl-5 text-xs text-amber-700 dark:text-amber-400">
           {sched.warnings.map((w, i) => (

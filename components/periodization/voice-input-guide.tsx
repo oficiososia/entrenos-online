@@ -99,11 +99,6 @@ export function VoiceInputGuide({ className }: { className?: string }) {
 
       {open ? (
         <div className="space-y-3 px-4 pb-4 pt-0.5">
-          <p className="text-xs leading-relaxed text-muted-foreground">
-            Habla natural, sin pausas, y el copiloto rellena el borrador entero.
-            No hace falta ir campo por campo. Por ejemplo:
-          </p>
-
           <blockquote className="rounded-md border border-border bg-background/70 px-3 py-2.5 text-sm italic leading-relaxed text-foreground">
             &ldquo;{VOICE_EXAMPLE}&rdquo;
           </blockquote>
@@ -123,9 +118,6 @@ export function VoiceInputGuide({ className }: { className?: string }) {
               )}
               {copied ? "Copiado ✓" : "Copiar ejemplo"}
             </Button>
-            <span className="text-xs text-muted-foreground">
-              o pulsa el micro y dilo con tus palabras.
-            </span>
           </div>
 
           <div>
@@ -142,11 +134,8 @@ export function VoiceInputGuide({ className }: { className?: string }) {
                     className="mt-1 size-1 shrink-0 rounded-full bg-primary/60"
                     aria-hidden="true"
                   />
-                  <span>
-                    <span className="font-medium text-foreground">
-                      {f.label}
-                    </span>{" "}
-                    <span className="text-muted-foreground">— {f.hint}</span>
+                  <span className="font-medium text-foreground" title={f.hint}>
+                    {f.label}
                   </span>
                 </li>
               ))}

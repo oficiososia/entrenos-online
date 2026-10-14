@@ -160,8 +160,7 @@ function InsertMesocycleDialog({
         <DialogHeader>
           <DialogTitle>Añadir bloque</DialogTitle>
           <DialogDescription>
-            Se insertará {contextLabel}. Los bloques posteriores se desplazan las semanas del
-            bloque nuevo (sus sesiones planificadas viajan con ellos).
+            Se insertará {contextLabel}
           </DialogDescription>
         </DialogHeader>
 
@@ -208,7 +207,7 @@ function InsertMesocycleDialog({
                 </SelectValue>
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">Sin modo (hereda los diales del plan)</SelectItem>
+                <SelectItem value="none">Sin modo</SelectItem>
                 {BLOCK_MODES.map((m) => (
                   <SelectItem key={m} value={m}>
                     {BLOCK_MODE_LABELS[m]}

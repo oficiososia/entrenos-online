@@ -291,7 +291,7 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
 
           {inverse ? (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
-              Periodización inversa activa: desactívala para poder mover los diales.
+              Periodización inversa activa: diales bloqueados
             </p>
           ) : null}
 
@@ -301,7 +301,9 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
             return (
               <div key={name} className="flex flex-col gap-1">
                 <div className="flex items-center justify-between text-xs">
-                  <span className="font-medium text-foreground">{meta.label}</span>
+                  <span className="font-medium text-foreground" title={meta.hint}>
+                    {meta.label}
+                  </span>
                   <span className="font-medium tabular-nums text-muted-foreground">
                     {dialQualitativeLabel(value)}
                   </span>
@@ -325,8 +327,6 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
                   <span>{meta.lowLabel}</span>
                   <span>{meta.highLabel}</span>
                 </div>
-                {/* BUG P1.3: `meta.hint` se definía pero nunca se pintaba. */}
-                <p className="text-xs leading-snug text-muted-foreground">{meta.hint}</p>
               </div>
             );
           })}
@@ -400,19 +400,18 @@ export function CoachDialsPanel({ periodizationId, mostrarObjetivos = false }: C
           los avisos de las otras tres pantallas («desactívala en la Foto»).
           Aquí queda el ESTADO, que es lo que este panel necesita saber para
           explicar por qué los diales están bloqueados. */}
-      <div className="flex flex-col gap-0.5 rounded-md border border-border/60 p-2">
+      <div
+        className="flex flex-col gap-0.5 rounded-md border border-border/60 p-2"
+        title="Se cambia en la Foto › Ajustes del plan"
+      >
         <span className="text-xs font-medium text-foreground">
           Periodización inversa · {inverse ? "activa" : "desactivada"}
         </span>
-        <span className="text-xs text-muted-foreground">
-          {inverse
-            ? "Invierte el arco de intensidad entre fases. Mientras esté activa, los diales y los modos de bloque quedan bloqueados."
-            : "Desactivada por defecto. Invierte el arco de intensidad entre fases (no reordena bloques)."}
-        </span>
-        <span className="text-xs text-muted-foreground">
-          Se activa y se desactiva en <strong className="font-medium text-foreground">la Foto</strong>,
-          en «Ajustes del plan»: allí ves antes de confirmar qué le pasa a cada fase.
-        </span>
+        {inverse ? (
+          <span className="text-xs text-muted-foreground">
+            Diales y modos de bloque bloqueados
+          </span>
+        ) : null}
       </div>
 
       {/* --------------------------- Objetivos activos --------------------------- */}

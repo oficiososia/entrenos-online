@@ -83,8 +83,8 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
   const vuelta = textoDePieza(sesion?.vueltaALaCalma ?? null);
   const sinPieza = (origen: string | undefined, que: string) =>
     origen === "whole_workout"
-      ? `Sin ${que} aparte: este entreno es la sesión entera.`
-      : `Su bloque no tiene ${que} definido.`;
+      ? `Sin ${que} aparte`
+      : `Sin ${que} definido`;
 
   return (
     <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/30 p-2.5">

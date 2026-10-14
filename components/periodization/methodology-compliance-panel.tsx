@@ -282,24 +282,22 @@ export function MethodologyCompliancePanel({
 
           {compliance.total_planned_seconds > 0 ? (
             <p className="mt-2 text-xs text-muted-foreground">
-              Suman{" "}
               <span className="font-mono tabular-nums text-foreground">
                 {formatDuration(compliance.total_planned_seconds)}
               </span>{" "}
-              las{" "}
+              ·{" "}
               <span className="font-mono tabular-nums text-foreground">
                 {compliance.counted_sessions}
               </span>{" "}
-              {compliance.counted_sessions === 1 ? "sesión" : "sesiones"} de
-              esta semana que se miden en tiempo.
+              {compliance.counted_sessions === 1 ? "sesión" : "sesiones"} en tiempo
             </p>
           ) : (
             <p className="mt-2 text-xs text-muted-foreground">
-              Sin entrenamientos planificados en este microciclo.
+              Sin entrenos planificados
             </p>
           )}
 
-          {/* LO QUE NO ENTRA EN LOS PORCENTAJES, dicho — no callado.
+          {/* LO QUE NO ENTRA EN LOS PORCENTAJES, dicho (etiqueta corta) — no callado.
               Antes se descartaba en silencio toda sesión sin duración, que en
               la base es el 40 % de lo planificado y NO al azar: el nado entero
               y la bici de Z4/Z5 se prescriben en metros. De ahí salía la
@@ -307,7 +305,7 @@ export function MethodologyCompliancePanel({
               a «Z4 0 %» en la misma tarjeta. */}
           {compliance.uncounted_sessions > 0 ? (
             <p className="mt-1.5 text-xs text-amber-700 dark:text-amber-300">
-              Fuera de estos porcentajes:{" "}
+              Fuera de los %:{" "}
               <span className="font-mono tabular-nums">
                 {compliance.uncounted_sessions}
               </span>{" "}
@@ -315,8 +313,7 @@ export function MethodologyCompliancePanel({
               {compliance.uncounted_zones.length > 0
                 ? ` (${compliance.uncounted_zones.join(" · ")})`
                 : ""}{" "}
-              que el catálogo prescribe en metros, no en tiempo. El reparto de
-              arriba es solo el de las que sí duran.
+              en metros
             </p>
           ) : null}
 

@@ -486,9 +486,6 @@ export function PeriodizationTimeline({
               misma semana. */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <ConmutadorDeVista actual="semanas" semanaPorDefecto={semanaPorDefecto} />
-            <p className="text-xs text-muted-foreground">
-              Pincha «＋» en un día para ver sugerencias de tu biblioteca, o una sesión para verla entera.
-            </p>
           </div>
 
           {/* Gantt-like overview */}

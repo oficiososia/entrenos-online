@@ -137,8 +137,7 @@ export function CicloRecuperacionField({
         <PopoverContent className="w-64 p-1">
           <div className="flex flex-col">
             <p className="px-2 py-1 text-[11px] text-muted-foreground">
-              Semanas de carga por descarga, para ESTE plan. Se aplica al
-              siguiente «Rellenar/Regenerar foto».
+              Semanas de carga por descarga
             </p>
             <button
               type="button"

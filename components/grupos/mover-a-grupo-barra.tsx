@@ -56,7 +56,7 @@ export function MoverAGrupoBarra({
         const desvinculados = r.data.desvinculados;
         const description =
           desvinculados > 0
-            ? `Sus ${desvinculados} entreno${desvinculados === 1 ? "" : "s"} futuro${desvinculados === 1 ? "" : "s"} del plan de su grupo anterior se quedan como suyos (desvinculados).`
+            ? `${desvinculados} entreno${desvinculados === 1 ? "" : "s"} futuro${desvinculados === 1 ? "" : "s"} desvinculado${desvinculados === 1 ? "" : "s"} del grupo anterior`
             : undefined;
         toast.success(destino ? `${quien} en «${destino.nombre}»` : `${quien} sin grupo: manda su ficha`, {
           description,
@@ -78,7 +78,6 @@ export function MoverAGrupoBarra({
       if (destino && r.data.planDelDestino && n > 0) {
         const alta = movidos.join(",");
         toast.info(`«${destino.nombre}» tiene plan de temporada`, {
-          description: "Mira qué recibirían a su nivel antes de aplicarlo.",
           action: {
             label: "Ver vista previa",
             onClick: () => router.push(`/athletes/grupos/${destino.id}?alta=${encodeURIComponent(alta)}`),
@@ -122,7 +121,7 @@ export function MoverAGrupoBarra({
         </Button>
       ) : null}
       {grupos.length === 0 ? (
-        <span className="text-xs text-muted-foreground">Crea antes un grupo arriba.</span>
+        <span className="text-xs text-muted-foreground">Sin grupos</span>
       ) : null}
       <Button size="sm" variant="ghost" className="ml-auto" onClick={onLimpiar} disabled={isPending}>
         <X aria-hidden="true" />

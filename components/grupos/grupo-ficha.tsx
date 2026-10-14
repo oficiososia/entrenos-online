@@ -14,7 +14,7 @@ import { Loader2, Pencil } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
@@ -68,14 +68,11 @@ export function GrupoFicha({ grupo, miembros, carreras, carrerasError }: GrupoFi
       <Card>
         <CardHeader>
           <CardTitle>Carreras del grupo</CardTitle>
-          <CardDescription>
-            Las heredan todos sus atletas, que además tienen las suyas (las del grupo ∪ las suyas). Quién va a cada
-            una, las bajas y los subgrupos de cada campeonato, en{" "}
-            <Link href="/carreras" className="underline underline-offset-2">
-              Carreras
+          <CardAction>
+            <Link href="/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+              Calendario de carreras
             </Link>
-            .
-          </CardDescription>
+          </CardAction>
         </CardHeader>
         <CardContent>
           {carrerasError ? (
@@ -86,7 +83,7 @@ export function GrupoFicha({ grupo, miembros, carreras, carrerasError }: GrupoFi
           <AthleteGoalEventsCard
             athleteId=""
             events={carreras}
-            avisoDelDialogo="Es del grupo: la heredan sus atletas."
+            avisoDelDialogo="Carrera del grupo"
             acciones={{
               crear: (fd) => crearCarreraDeGrupoAction(grupo.id, fd),
               actualizar: (id, fd) => actualizarCarreraDeGrupoAction(grupo.id, id, fd),
@@ -121,7 +118,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
         toast.error(r.error);
         return;
       }
-      toast.success("Guardado: lo heredan sus atletas");
+      toast.success("Guardado");
       router.refresh();
     });
   }
@@ -130,17 +127,13 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
     <Card>
       <CardHeader>
         <CardTitle>Lo que decide el grupo</CardTitle>
-        <CardDescription>
-          Sus atletas lo heredan: excepción del atleta → grupo → ficha. Lo que el grupo no fija, lo decide la ficha de
-          cada uno.
-        </CardDescription>
       </CardHeader>
       <CardContent className="flex flex-col gap-4">
         <div className="flex flex-col gap-1.5">
           <span className="text-sm font-medium">Ciclo de recuperación</span>
           <div role="radiogroup" aria-label="Ciclo de recuperación del grupo" className="flex flex-wrap gap-1.5">
             <OptionButton selected={ciclo == null} disabled={isPending} onClick={() => setCiclo(null)} className="py-1">
-              Sin fijar (cada atleta, su ficha)
+              Sin fijar
             </OptionButton>
             {CICLOS_DE_GRUPO.map((n) => (
               <OptionButton
@@ -154,11 +147,6 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
               </OptionButton>
             ))}
           </div>
-          <p className="text-[11px] text-muted-foreground">
-            {ciclo != null
-              ? `${ciclo} semanas de carga y 1 de descarga. Lo usa el motor al generar y al progresar.`
-              : "Sin ciclo del grupo, manda la ficha de cada atleta (y si no tiene, la fase del bloque)."}
-          </p>
         </div>
 
         <div className="flex flex-col gap-1.5">
@@ -198,10 +186,6 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
             disabled={isPending}
           />
         </div>
-        <p className="text-[11px] text-muted-foreground">
-          El motor los usa al generar para cada atleta del grupo, salvo los que tengan días/horas propios. Las
-          horas que fijes en un bloque concreto de un plan mandan sobre estas.
-        </p>
 
         {error ? (
           <p role="alert" className="text-xs text-destructive">
@@ -224,17 +208,13 @@ function Miembros({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembr
     <Card>
       <CardHeader>
         <CardTitle>Atletas del grupo</CardTitle>
-        <CardDescription>
-          Se mueven desde la lista de atletas (selecciónalos y «Mover a grupo»). Las excepciones se fijan en la ficha
-          de cada uno.
-        </CardDescription>
       </CardHeader>
       <CardContent>
         {miembros.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            Todavía no hay atletas en este grupo.{" "}
+            Sin atletas ·{" "}
             <Link href="/athletes" className="underline underline-offset-2">
-              Ir a la lista de atletas
+              Lista de atletas
             </Link>
           </p>
         ) : (

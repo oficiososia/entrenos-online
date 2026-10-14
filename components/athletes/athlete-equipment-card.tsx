@@ -70,8 +70,7 @@ function NotDeployedHint({ what }: { what: string }) {
     <div className="flex flex-col items-center gap-1.5 rounded-md border border-dashed border-border bg-muted/30 py-6 text-center">
       <Wrench className="size-5 text-muted-foreground" aria-hidden />
       <p className="text-xs text-muted-foreground">
-        {what} todavía no está disponible: falta aplicar la migración de la ficha
-        deportiva en esta base de datos.
+        {what}: falta la migración de la ficha deportiva.
       </p>
     </div>
   );
@@ -159,9 +158,7 @@ function EquipmentEditor({
       <div className="flex flex-col gap-1.5">
         <span className="text-xs text-muted-foreground">Material de gimnasio</span>
         <p className="text-[11px] leading-snug text-muted-foreground">
-          Lo que el atleta tiene para la fuerza. Sin nada marcado, el motor asume
-          gimnasio completo. Márcalo y el motor solo prescribe lo que puede hacer
-          (sin barra no sale sentadilla trasera; con mancuernas, goblet).
+          Ninguno = gimnasio completo
         </p>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1 sm:grid-cols-3">
           {GYM_EQUIPMENT_FLAGS.map(({ key, label, hint }) => (
@@ -195,8 +192,7 @@ function EquipmentEditor({
             ariaLabel="Días con acceso a piscina"
           />
           <p className="text-[11px] leading-snug text-muted-foreground">
-            Ninguno marcado = todos los días. Es el dato que decide dónde puede caer el
-            nado.
+            Ninguno = todos los días
           </p>
         </div>
 
@@ -235,9 +231,6 @@ function EquipmentEditor({
               ))}
             </SelectContent>
           </Select>
-          <p className="text-[11px] leading-snug text-muted-foreground">
-            El generador de nado redondea las distancias a este largo.
-          </p>
         </div>
       </div>
 

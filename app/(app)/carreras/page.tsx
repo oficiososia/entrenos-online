@@ -24,7 +24,7 @@ export default async function CarrerasPage() {
         description={
           cal.estado === "error"
             ? undefined
-            : `${cal.carreras.length} ${cal.carreras.length === 1 ? "carrera" : "carreras"} en tu calendario · quién va a cada una y con qué prioridad`
+            : `${cal.carreras.length} ${cal.carreras.length === 1 ? "carrera" : "carreras"} en tu calendario`
         }
       />
       {cal.estado === "error" ? (

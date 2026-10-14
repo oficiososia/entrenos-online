@@ -45,8 +45,6 @@ export interface ConexionesIcuCardProps {
   /** Frase de estado ya redactada (`frasePorCadena`). */
   frase: string | null;
   platformsCheckedAt: string | null;
-  /** ¿Está configurado el OAuth de la app? Si no, el botón explica qué falta. */
-  oauthDisponible: boolean;
   /** La consulta a la BD falló: no confundir con "no hay nada". */
   readError?: boolean;
 }
@@ -75,7 +73,6 @@ export function ConexionesIcuCard({
   llegaAlDispositivo,
   frase,
   platformsCheckedAt,
-  oauthDisponible,
   readError = false,
 }: ConexionesIcuCardProps) {
   const [pending, startTransition] = React.useTransition();
@@ -154,15 +151,12 @@ export function ConexionesIcuCard({
             </Badge>
             <span className="text-xs text-muted-foreground">
               {hasToken
-                ? "Con permiso del atleta (OAuth): puede revocarlo cuando quiera desde su cuenta."
-                : "Con tu clave de entrenador: necesita haberte aceptado como entrenador en intervals.icu."}
+                ? "Permiso del atleta (OAuth)"
+                : "Tu clave de entrenador"}
             </span>
           </>
         ) : (
-          <span className="text-xs text-muted-foreground">
-            Sin enlazar. Búscalo en tu lista de intervals.icu — si ya te ha
-            aceptado allí como entrenador, aparece solo.
-          </span>
+          <span className="text-xs text-muted-foreground">Sin enlazar</span>
         )}
       </div>
 
@@ -177,7 +171,7 @@ export function ConexionesIcuCard({
         <Watch className="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
         <span>
           {conectadas === null
-            ? "Todavía no hemos mirado qué tiene enlazado en intervals.icu. Sin comprobarlo, publicar es publicar a ciegas."
+            ? "Sin comprobar qué tiene enlazado en intervals.icu"
             : frase}
         </span>
       </div>
@@ -207,13 +201,10 @@ export function ConexionesIcuCard({
       {conectadas !== null && !llegaAlDispositivo ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
           <p className="text-xs leading-snug text-muted-foreground">
-            Para que el entreno le baje al reloj, el atleta tiene que enlazar en
-            intervals.icu una de éstas:{" "}
+            Falta enlazar en su intervals.icu:{" "}
             <span className="text-foreground">
               {DESTINOS_CONFIRMADOS.map((p) => p.label).join(" · ")}
             </span>
-            . Se hace en su cuenta de intervals.icu, no aquí: es un permiso que da
-            él a cada marca.
           </p>
           <div className="flex flex-wrap gap-2">
             <Button
@@ -247,9 +238,7 @@ export function ConexionesIcuCard({
       {candidatos.length > 0 && !icuAthleteId ? (
         <div className="flex flex-col gap-2 rounded-md border border-border bg-muted/40 px-3 py-2.5">
           <p className="text-xs leading-snug text-muted-foreground">
-            Estos son tus atletas en intervals.icu. Elige cuál es{" "}
-            <span className="text-foreground">este</span> y queda enlazado — no
-            hace falta que te pase ningún id.
+            Tus atletas en intervals.icu
           </p>
           <ul className="flex flex-col gap-1">
             {candidatos.map((c) => (
@@ -318,13 +307,6 @@ export function ConexionesIcuCard({
         ) : null}
       </div>
 
-      {!hasToken ? (
-        <p className="text-xs leading-snug text-muted-foreground">
-          {oauthDisponible
-            ? "El atleta conecta su cuenta desde SU app (Ajustes → Entrenos en tu reloj). Aquí solo se ve el resultado: es su permiso, no el tuyo."
-            : "Mientras la app no esté dada de alta en intervals.icu, el atleta no puede darte permiso desde la suya. Sigue haciendo falta que te acepte como entrenador allí — cuando lo haga, aparece en tu lista y se enlaza con un clic. El alta se pide desde Ajustes → Integraciones."}
-        </p>
-      ) : null}
     </div>
   );
 }

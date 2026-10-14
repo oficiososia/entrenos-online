@@ -227,7 +227,7 @@ function TarjetaDeHueco({
         return;
       }
       toast.success(ok, {
-        description: "Llega a los atletas al pulsar «Aplicar».",
+        description: "Pendiente de aplicar",
         action: deshacer
           ? {
               label: "Deshacer",

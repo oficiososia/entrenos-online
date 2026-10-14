@@ -125,7 +125,7 @@ export function AvisoSemanasVacias({
       setDelServidor({ ids: [], weekStarts: [] });
       toastConDeshacer(
         r.weekStarts.length === 0
-          ? "Esas semanas ya no estaban vacías: no he tocado nada."
+          ? "Esas semanas ya no estaban vacías"
           : `He puesto ${r.created} ${r.created === 1 ? "sesión" : "sesiones"} en ${r.weekStarts.length === 1 ? "la semana" : "las semanas"} del ${r.weekStarts.map((w) => formatShortDate(w)).join(", ")}.`,
         r.loteId,
         () => router.refresh(),

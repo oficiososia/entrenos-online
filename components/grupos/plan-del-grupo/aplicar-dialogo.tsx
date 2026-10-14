@@ -127,10 +127,7 @@ export function AplicarDialogo({
       <DialogContent className="flex max-h-[90dvh] flex-col sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>{soloAtletas && soloAtletas.length > 0 ? "Alta en el plan del grupo" : "Aplicar el plan del grupo"}</DialogTitle>
-          <DialogDescription>
-            Vista previa: no se escribe nada hasta que confirmes. Lo pasado y lo hecho no se tocan; lo que cambiaste a mano
-            en un atleta se respeta.
-          </DialogDescription>
+          <DialogDescription>Vista previa · sin guardar</DialogDescription>
         </DialogHeader>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pr-1">
@@ -192,8 +189,7 @@ export function VistaPreviaContenido({
         <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm">
           <AlertTriangle className="size-4 text-amber-600" aria-hidden="true" />
           <span className="mr-auto">
-            {conflictos.length} conflicto{conflictos.length === 1 ? "" : "s"}: los cambiaste tú y el grupo los ha cambiado
-            después.
+            {conflictos.length} conflicto{conflictos.length === 1 ? "" : "s"} por decidir
           </span>
           <Button size="sm" variant="outline" onClick={() => onDecidirTodos("adoptar", conflictos)}>
             Adoptar lo del grupo en todos

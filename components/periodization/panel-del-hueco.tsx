@@ -166,15 +166,9 @@ function ContenidoDelHueco({
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
         <section aria-labelledby="sug-titulo" className="flex flex-col gap-3">
-          <div className="flex flex-col gap-0.5">
-            <h3 id="sug-titulo" className="text-sm font-semibold text-foreground">
-              De tu biblioteca, para este hueco
-            </h3>
-            <p className="text-xs text-muted-foreground">
-              Por reglas sobre tu biblioteca y tus semanas, sin IA. Despliega una para ver el entreno entero antes de
-              ponerlo.
-            </p>
-          </div>
+          <h3 id="sug-titulo" className="text-sm font-semibold text-foreground">
+            De tu biblioteca, para este hueco
+          </h3>
 
           {respuesta.tipo === "cargando" ? (
             <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
@@ -196,11 +190,6 @@ function ContenidoDelHueco({
                   periodizationId={periodizationId}
                 />
               ))}
-              <p className="rounded-md bg-muted/50 px-2.5 py-2 text-xs text-muted-foreground">
-                {respuesta.data.registro
-                  ? "Aprendido de ti: lo que pones sube y lo que descartas a menudo en esta fase va al final. Cada «Poner» y «Descartar» cuenta."
-                  : "El registro de lo que pones y descartas aún no está activo en esta base: las sugerencias no aprenden de ti todavía."}
-              </p>
             </>
           )}
         </section>

@@ -69,7 +69,7 @@ import { isZoneCode } from "@/lib/workouts/codigos";
  * de Individualización. El label SIEMPRE viene de BLOCK_MODE_LABELS
  * (lib/periodization/block-modes.ts, fuente única — ver el docblock de ese
  * fichero) para que no pueda volver a divergir entre componentes; el hint es
- * copy propio de ESTE panel (más largo, explica el efecto en horas/calidad) y
+ * copy propio de ESTE panel (va en el `title` del selector) y
  * no tiene equivalente en los otros dos consumidores del label
  * (mesocycle-bar.tsx, periodization-timeline.tsx).
  *
@@ -241,7 +241,7 @@ export function MesocycleModePanel({
 
       {inverseActive ? (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1.5 text-xs leading-snug text-amber-700 dark:text-amber-300">
-          Periodización inversa activa: desactívala para poder fijar el modo de un bloque.
+          Periodización inversa activa: modo bloqueado
         </p>
       ) : null}
 
@@ -529,7 +529,12 @@ export function MesocycleModeEditor({
           Modo
         </Label>
         <Select value={draftMode ?? NO_MODE} onValueChange={(v) => onModeChange(v as string)} disabled={inverseActive}>
-          <SelectTrigger id={`meso-mode-${mesocycle.id}`} size="sm" className="w-full">
+          <SelectTrigger
+            id={`meso-mode-${mesocycle.id}`}
+            size="sm"
+            className="w-full"
+            title={draftMode ? MODE_META[draftMode].hint : undefined}
+          >
             {/* Sin children explícitos, <SelectValue> pinta el `value` CRUDO
                 (la sentinela "__none__" o el código del modo) en el estado
                 cerrado. Mismo gotcha que en athlete-levels-editor.tsx. */}
@@ -550,11 +555,6 @@ export function MesocycleModeEditor({
             ))}
           </SelectContent>
         </Select>
-        <span className="text-xs leading-snug text-muted-foreground">
-          {draftMode
-            ? MODE_META[draftMode].hint
-            : "Este bloque hereda los 3 diales del plan (abajo, en «Ajuste avanzado»)."}
-        </span>
       </div>
 
       <div className="flex flex-col gap-1">
@@ -592,11 +592,6 @@ export function MesocycleModeEditor({
             ))}
           </SelectContent>
         </Select>
-        <span className="text-xs leading-snug text-muted-foreground">
-          {draftLimiter
-            ? "Mueve parte del reparto hacia Z2 (más base aeróbica) SOLO en este bloque. No decide qué disciplinas se entrenan."
-            : "Hereda el limitador declarado en el perfil del atleta. No decide qué disciplinas se entrenan."}
-        </span>
       </div>
 
       {withObjective ? (
@@ -634,10 +629,6 @@ export function MesocycleModeEditor({
               placeholder={objectivePlaceholderFor(mesocycle.phase_code)}
               className="min-h-16 text-sm"
             />
-            <span className="text-xs leading-snug text-muted-foreground">
-              La intención de todo el bloque, en tus palabras. Queda anotada
-              para quien lea el plan.
-            </span>
           </div>
         </details>
       ) : null}

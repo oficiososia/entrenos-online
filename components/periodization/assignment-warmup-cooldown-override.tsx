@@ -218,12 +218,6 @@ export function AssignmentWarmupCooldownOverride({
             ) : null}
           </div>
         )}
-        {blockDefaultWarmupId && warmupOptions.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Este entreno ya trae calentamiento. Puedes cambiarlo por otro solo para este día,
-            pero de momento no se puede dejar sin ninguno.
-          </p>
-        ) : null}
       </div>
 
       {/* Cooldown */}
@@ -317,12 +311,6 @@ export function AssignmentWarmupCooldownOverride({
             ) : null}
           </div>
         )}
-        {blockDefaultCooldownId && cooldownOptions.length > 0 ? (
-          <p className="text-xs text-muted-foreground">
-            Este entreno ya trae vuelta a la calma. Puedes cambiarla por otra solo para este día,
-            pero de momento no se puede dejar sin ninguna.
-          </p>
-        ) : null}
       </div>
     </section>
   );

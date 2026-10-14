@@ -123,7 +123,7 @@ describe("con las precondiciones cumplidas, los tres se ofrecen", () => {
   it("con la inversa YA activa, el botón ofrece desactivarla y el aviso lo dice", () => {
     montar({ ...PLAN_LISTO, inversaActiva: true });
     expect(screen.getByRole("button", { name: /Desactivar la inversa/u })).toBeTruthy();
-    expect(screen.getByText(/los modos de bloque y los diales están bloqueados/u)).toBeTruthy();
+    expect(screen.getByText(/Inversa activa: modos y diales bloqueados/u)).toBeTruthy();
   });
 });
 

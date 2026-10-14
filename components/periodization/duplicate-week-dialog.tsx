@@ -257,8 +257,8 @@ export function DuplicateWeekDialog({
         <DialogHeader>
           <DialogTitle>Duplicar semana</DialogTitle>
           <DialogDescription>
-            Copia los {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"} de
-            la semana del {formatShortDate(sourceWeekStart)} a una o varias semanas seguidas.
+            {sourceAssignmentsCount} entreno{sourceAssignmentsCount === 1 ? "" : "s"} · semana del{" "}
+            {formatShortDate(sourceWeekStart)}
           </DialogDescription>
         </DialogHeader>
 
@@ -313,8 +313,8 @@ export function DuplicateWeekDialog({
               </span>
               <span className={replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
                 {replace
-                  ? "Activado: borra antes los entrenos planificados del destino. Las semanas con entrenos tuyos se saltan."
-                  : "Desactivado: añade sin borrar nada de lo que ya haya."}
+                  ? "Borra lo planificado del destino · lo tuyo se salta"
+                  : "Suma sin borrar"}
               </span>
             </div>
             <Switch
@@ -335,12 +335,7 @@ export function DuplicateWeekDialog({
           {replace ? (
             <div className="flex flex-col gap-2 rounded-md border border-destructive/30 px-2.5 py-2">
               <div className="flex items-center justify-between gap-3">
-                <div className="flex flex-col">
-                  <span className="text-xs font-medium text-foreground">Reemplazar también lo tuyo</span>
-                  <span className="text-xs text-muted-foreground">
-                    Desactivado: las semanas donde ya pusiste entrenos se quedan como están.
-                  </span>
-                </div>
+                <span className="text-xs font-medium text-foreground">Reemplazar también lo tuyo</span>
                 <Switch
                   checked={reemplazarLoMio}
                   onCheckedChange={(v) => {
@@ -379,8 +374,8 @@ export function DuplicateWeekDialog({
               </span>
               <span className="text-xs text-muted-foreground">
                 {progresar
-                  ? "Activado: cada semana sube un peldaño más que la anterior (la siguiente +1, la otra +2…), sin pasar del último de su escalera; la descarga baja."
-                  : "Desactivado: copia los mismos entrenos, sin cambiar de peldaño."}
+                  ? "+1 peldaño por semana · la descarga baja"
+                  : "Mismos peldaños"}
               </span>
             </div>
             <Switch
@@ -511,27 +506,27 @@ function DetalleDeLaProyeccion({ resumen }: { resumen: ResumenPrevioDeProyeccion
   const detalle: string[] = [];
   if (r.sinEscaleraPorDiseno > 0) {
     detalle.push(
-      `${r.sinEscaleraPorDiseno} en Z1/Z2 por semana — no ${r.sinEscaleraPorDiseno === 1 ? "lleva" : "llevan"} escalera por doctrina: ahí la dosis la mueve el volumen de la semana.`,
+      `${r.sinEscaleraPorDiseno} en Z1/Z2 por semana — sin escalera`,
     );
   }
   if (r.sinEscaleraPorCarencia > 0) {
     detalle.push(
-      `${r.sinEscaleraPorCarencia} sin más peldaños en su casilla del catálogo — esa progresión no da más de sí.`,
+      `${r.sinEscaleraPorCarencia} sin más peldaños en su casilla`,
     );
   }
   if (resumen.sesionesDeFuerza > 0) {
     detalle.push(
-      `${resumen.sesionesDeFuerza} de gimnasio — se REESCRIBE la dosis del movimiento principal según la semana del bloque (series, repeticiones, %1RM y descanso), también si la pusiste tú. Los accesorios, el orden y las notas se conservan.`,
+      `${resumen.sesionesDeFuerza} de gimnasio — se reescribe la dosis del principal, también la tuya`,
     );
   }
   if (textoLibre > 0) {
     detalle.push(
-      `${textoLibre} de texto libre o sesión de biblioteca — se ${textoLibre === 1 ? "copia" : "copian"} tal cual.`,
+      `${textoLibre} de texto libre o sesión de biblioteca — tal cual`,
     );
   }
   if (r.sinCelda > 0) {
     detalle.push(
-      `${r.sinCelda} que no hemos podido situar en el catálogo — se ${r.sinCelda === 1 ? "copia" : "copian"} tal cual.`,
+      `${r.sinCelda} sin situar en el catálogo — tal cual`,
     );
   }
   return (

@@ -34,7 +34,6 @@ import {
   Dialog,
   DialogClose,
   DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
@@ -185,10 +184,6 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
           <DialogTitle className="text-base font-semibold leading-snug">
             Ajustar el volumen del plan
           </DialogTitle>
-          <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-            Sube o baja las horas planificadas de un tramo entero. Primero te enseñamos
-            semana a semana qué cambiaría; nada se escribe hasta que confirmes.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
@@ -273,10 +268,7 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
                 }}
                 className="h-8 w-full rounded-md border border-input bg-transparent px-2 text-sm tabular-nums"
               />
-              <span className="text-xs text-muted-foreground">
-                Negativo baja, positivo sube. Subir más de un 30% de una vez se recorta
-                al 30% (techo de subida; heurística de entrenador, no evidencia sólida).
-              </span>
+              <span className="text-xs text-muted-foreground">Tope de subida: +30%</span>
             </div>
           </div>
 
@@ -286,14 +278,7 @@ function AjustarVolumen({ periodizationId, onCambio }: { periodizationId: string
             </p>
           ) : null}
 
-          {propuesta ? (
-            <GlobalVolumeAdjustCard output={propuesta} />
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Nada se ha escrito todavía. Calcula la propuesta para ver el antes y el
-              después de cada semana.
-            </p>
-          )}
+          {propuesta ? <GlobalVolumeAdjustCard output={propuesta} /> : null}
         </div>
 
         <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
@@ -363,10 +348,6 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
           <DialogTitle className="text-base font-semibold leading-snug">
             Reformar el % por zona
           </DialogTitle>
-          <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-            Cambia la forma del reparto de todo el plan o de una fase. Te enseñamos el
-            antes y el después zona a zona; nada se escribe hasta que confirmes.
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
@@ -376,7 +357,7 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
                 Qué forma quieres
               </Label>
               <Select value={forma} onValueChange={(v) => setForma(v as string)}>
-                <SelectTrigger id="zonas-forma" size="sm" className="w-full">
+                <SelectTrigger id="zonas-forma" size="sm" className="w-full" title={ayuda}>
                   <SelectValue>{FORMAS.find((f) => f.valor === forma)?.etiqueta}</SelectValue>
                 </SelectTrigger>
                 <SelectContent>
@@ -387,7 +368,6 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
                   ))}
                 </SelectContent>
               </Select>
-              {ayuda ? <span className="text-xs text-muted-foreground">{ayuda}</span> : null}
             </div>
 
             <div className="flex flex-col gap-1.5">
@@ -420,14 +400,7 @@ function ReformarZonas({ periodizationId, onCambio }: { periodizationId: string;
             </p>
           ) : null}
 
-          {propuesta ? (
-            <FotoProposalCard output={propuesta} />
-          ) : (
-            <p className="text-xs text-muted-foreground">
-              Nada se ha escrito todavía. Las semanas cuyo % editaste a mano se conservan
-              intactas.
-            </p>
-          )}
+          {propuesta ? <FotoProposalCard output={propuesta} /> : null}
         </div>
 
         <DialogFooter className="mx-0 mb-0 border-t px-6 py-3">
@@ -495,11 +468,6 @@ function PeriodizacionInversa({
           <DialogTitle className="text-base font-semibold leading-snug">
             {activa ? "Desactivar la periodización inversa" : "Activar la periodización inversa"}
           </DialogTitle>
-          <DialogDescription className="mt-0.5 text-xs text-muted-foreground">
-            {activa
-              ? "Vuelve al arco estándar: el perfil más suave a la base y el más intenso a la competición."
-              : "Invierte el arco de intensidad entre fases: el perfil más intenso pasa a la base. No reordena ningún bloque."}
-          </DialogDescription>
         </DialogHeader>
 
         <div className="flex flex-1 flex-col gap-4 overflow-y-auto px-6 py-4">
@@ -518,14 +486,11 @@ function PeriodizacionInversa({
 
           {activa ? (
             <p className="text-xs text-muted-foreground">
-              Para deshacerlo del todo tendrías que ir semana a semana: al desactivar se
-              vuelve a invertir el arco actual, que devuelve la forma original salvo
-              redondeos, pero lo que hayas editado a mano desde entonces se queda como está.
+              Lo editado a mano desde entonces se queda como está
             </p>
           ) : (
             <p className="text-xs text-muted-foreground">
-              Mientras esté activa, los modos de bloque y los diales quedan bloqueados: los
-              dos mueven el mismo gradiente y no se combinan.
+              Bloquea los modos de bloque y los diales
             </p>
           )}
         </div>
@@ -658,7 +623,7 @@ export function BarraDeAjustes({
 
           {capacidades.inversaActiva ? (
             <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-700 dark:text-amber-300">
-              Inversa activa: los modos de bloque y los diales están bloqueados.
+              Inversa activa: modos y diales bloqueados
             </span>
           ) : null}
         </>

@@ -61,9 +61,6 @@ export function VinculoDelGrupoAviso({ vinculo }: { vinculo: Activo }) {
         </summary>
 
         <div className="mt-2 flex flex-col gap-3">
-          <p className="text-xs text-muted-foreground">
-            Lo que cambies a mano en este atleta se queda aquí registrado y «Aplicar» en el grupo no lo vuelve a pisar.
-          </p>
           {vinculo.cambios.length > 0 ? (
             <ul className="flex flex-col gap-1.5">
               {vinculo.cambios.map((c) => (

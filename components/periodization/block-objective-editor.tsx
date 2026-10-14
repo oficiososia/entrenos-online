@@ -423,8 +423,7 @@ export function BlockObjectiveEditor({
   if (mesocycles.length === 0) {
     return (
       <p className="rounded-md border border-border bg-card px-3 py-4 text-sm text-muted-foreground">
-        Este plan aún no tiene mesociclos. Genera la estructura (macro/meso) desde
-        el calendario antes de fijar objetivos por bloque.
+        Sin bloques
       </p>
     );
   }
@@ -433,9 +432,7 @@ export function BlockObjectiveEditor({
     <div className="flex flex-col gap-4">
       {inverseActive ? (
         <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
-          Periodización inversa activa: desactívala (en la Foto) para poder fijar
-          el modo de un bloque. Puedes escribir los objetivos, pero no se
-          aplicarán hasta desactivar la inversa.
+          Periodización inversa activa: modos bloqueados, no se aplican
         </p>
       ) : null}
 
@@ -522,16 +519,11 @@ export function BlockObjectiveEditor({
                     2). La frase (inerte) vive plegada dentro del propio
                     editor, bajo "+ Añadir nota". */}
                 <div className="flex flex-col gap-3">
-                  <div className="flex flex-col gap-0.5">
-                    <div className="flex items-center gap-1.5">
-                      <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                        1 · Todo el bloque
-                      </span>
-                      <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
-                    </div>
-                    <span className="text-xs leading-snug text-muted-foreground">
-                      Su carácter y el punto débil que refuerza.
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      1 · Todo el bloque
                     </span>
+                    <span className={MOVES_FOTO_TAG_CLASS}>mueve la foto</span>
                   </div>
 
                   <MesocycleModeEditor
@@ -567,7 +559,7 @@ export function BlockObjectiveEditor({
         <span className="text-xs text-muted-foreground">
           {dirtyIds.length === 0
             ? "Todo guardado."
-            : `${dirtyIds.length} bloque(s) con cambios sin guardar. Al continuar se aplican todos juntos: la foto se recalcula UNA vez.`}
+            : `${dirtyIds.length} bloque(s) con cambios sin guardar`}
         </span>
         <div className="flex gap-2">
           {dirtyIds.length > 0 ? (
@@ -847,9 +839,6 @@ function DisciplineIntentFields({
                           aria-label={`Nota de intención — ${meta.label}`}
                           className="min-h-16 text-sm"
                         />
-                        <span className="text-xs leading-snug text-muted-foreground">
-                          No mueve la foto: queda anotada para ti y para el copiloto.
-                        </span>
                       </div>
                     </PopoverContent>
                   </Popover>

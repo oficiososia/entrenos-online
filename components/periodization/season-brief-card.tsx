@@ -528,21 +528,13 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
       aria-labelledby="season-brief-heading"
       className="flex flex-col gap-3 rounded-md border border-border bg-card p-4"
     >
-      <div className="flex flex-col gap-1">
-        <h2
-          id="season-brief-heading"
-          className="flex items-center gap-1.5 text-sm font-semibold text-foreground"
-        >
-          <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
-          Cuéntame la temporada
-        </h2>
-        <p className="text-xs text-muted-foreground">
-          Escribe (o dicta) cómo quieres que fluya la temporada y la IA la traduce a una{" "}
-          <strong className="font-medium text-foreground">propuesta sobre los bloques de abajo</strong>
-          : verás el antes → después por bloque y eliges qué se aplica. No crea, borra ni
-          reordena bloques.
-        </p>
-      </div>
+      <h2
+        id="season-brief-heading"
+        className="flex items-center gap-1.5 text-sm font-semibold text-foreground"
+      >
+        <Sparkles className="size-3.5 text-primary" aria-hidden="true" />
+        Cuéntame la temporada
+      </h2>
 
       <div className="flex flex-col gap-2">
         <Textarea
@@ -557,9 +549,6 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
         />
         <div className="flex flex-wrap items-center gap-2">
           <VoiceButton variant="inline" onTranscript={onTranscript} disabled={busy} />
-          <span className="text-xs text-muted-foreground">
-            Dicta con el micro o escribe; puedes mezclar ambas cosas.
-          </span>
           <div className="ml-auto">
             <Button
               size="sm"
@@ -617,26 +606,17 @@ export function SeasonBriefCard({ periodizationId, inverseActive }: SeasonBriefC
           </div>
 
           {changedCount === 0 ? (
-            <p className="text-xs text-muted-foreground">
-              La IA no ha propuesto ningún cambio sobre los bloques actuales. Prueba a
-              contar la temporada con más detalle (qué disciplinas, qué tipo de trabajo,
-              en qué orden).
-            </p>
+            <p className="text-xs text-muted-foreground">Sin cambios propuestos</p>
           ) : null}
 
           {inverseActive ? (
             <p className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-snug text-amber-700 dark:text-amber-300">
-              Periodización inversa activa: desactívala (en la Foto) para poder aplicar la
-              propuesta — fijar modos de bloque está bloqueado mientras tanto.
+              Periodización inversa activa: no se puede aplicar
             </p>
           ) : null}
 
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs text-muted-foreground">
-              Nada se ha escrito todavía. Al aplicar se guardan los bloques seleccionados
-              (la foto se recalcula una vez) y las tarjetas de abajo se recargan con los
-              valores nuevos.
-            </span>
+            <span className="text-xs text-muted-foreground">Sin guardar</span>
             <div className="flex gap-2">
               <Button variant="ghost" size="sm" onClick={onDiscard} disabled={applying}>
                 Descartar

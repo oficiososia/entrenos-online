@@ -558,31 +558,10 @@ export function PeriodizationProposalsPanel({
         ) : null}
       </div>
 
-      {/* QUÉ ES ESTO, en una línea. La IA no escribe en el calendario: deja
-          propuestas pendientes, y el plan no se mueve hasta que el coach las
-          acepta aquí. Sin esta frase, la única señal de lo que había pasado
-          era un toast que se desvanece. */}
-      {visibleCount > 0 ? (
-        <p className="mb-3 text-xs text-muted-foreground">
-          La IA las <span className="text-foreground">propone</span>: el
-          calendario del plan no cambia hasta que las aceptes. Al aceptar una
-          semana, sus entrenos se colocan en sus días.
-        </p>
-      ) : null}
-
-      {/* Estado vacío. Antes decía «Pulsa **Generar semana**…» con el nombre
-          del botón en negrita y color de primer plano: parecía un botón, no
-          lo era, y no había ninguno que pulsar en este panel. Ahora es texto
-          corriente que NOMBRA los dos controles (entre comillas, como se cita
-          un rótulo) y dice dónde están. Un botón de verdad aquí no es
-          posible: este panel recibe las propuestas del plan entero, no sabe a
-          qué semana pedirle una. */}
+      {/* Estado vacío: una línea (regla del entrenador, 14-oct: sin frases
+          que expliquen la pantalla). */}
       {visibleCount === 0 ? (
-        <p className="text-xs text-muted-foreground">
-          Aquí aparecen los entrenos que propone la IA, agrupados por semana.
-          Se piden con «Generar semanas (IA)» en la cabecera de cada bloque,
-          más abajo.
-        </p>
+        <p className="text-xs text-muted-foreground">Sin propuestas</p>
       ) : (
         <div
           className={cn(
@@ -646,8 +625,6 @@ export function PeriodizationProposalsPanel({
                     "propuestas pendientes",
                   )}{" "}
                   de {conteo(planSummary.batchCount, "semana", "semanas")}.
-                  Cada semana se acepta de forma atómica; si una falla, las
-                  demás continúan.
                   {planSummary.unbatchedCount > 0
                     ? ` ${conteo(planSummary.unbatchedCount, "propuesta", "propuestas")} sin lote no se toca${planSummary.unbatchedCount !== 1 ? "n" : ""} — revísala${planSummary.unbatchedCount !== 1 ? "s" : ""} una a una.`
                     : ""}

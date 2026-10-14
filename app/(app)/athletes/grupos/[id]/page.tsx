@@ -62,8 +62,7 @@ export default async function GrupoPage({
         <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
           <p className="font-medium">Grupos · pendiente de activar</p>
           <p className="mt-1 text-muted-foreground">
-            Falta aplicar la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>. Mientras
-            tanto cada atleta usa su ficha.
+            Falta la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>.
           </p>
         </div>
       ) : res.estado === "error" ? (
