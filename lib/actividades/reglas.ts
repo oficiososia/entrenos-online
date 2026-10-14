@@ -36,6 +36,16 @@ export const TOLERANCIA_INICIO_MIN = 20;
  */
 export const TOLERANCIA_DURACION = 0.1;
 
+/**
+ * Margen ABSOLUTO, en segundos, que vale además del relativo al casar una
+ * sesión de TrainingPeaks con una viva (gana el que dé más margen). En una
+ * sesión corta el 10 % es menos que el redondeo al minuto y que la diferencia
+ * entre el tiempo total de TrainingPeaks y el tiempo en movimiento de Strava:
+ * en la prueba en vivo del 14-oct, un nado de 6 min en TrainingPeaks y de 7 min
+ * en movimiento en Strava (14 %) quedó contado DOS veces.
+ */
+export const TOLERANCIA_DURACION_TP_S = 180;
+
 /** Campos de la actividad que se funden (los de resumen y los de detalle). */
 export type CampoFusionable =
   | "name"

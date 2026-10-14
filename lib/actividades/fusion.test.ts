@@ -296,6 +296,22 @@ describe("la misma sesión cuenta UNA vez en el PMC", () => {
 });
 
 describe("TrainingPeaks como tercera fuente", () => {
+  it("una sesión CORTA se funde aunque la diferencia pase del 10 %: el margen absoluto manda (prueba en vivo del 14-oct)", () => {
+    // Nado de 6 min en TrainingPeaks y de 7 min en movimiento en Strava: 14 %,
+    // pero 60 s. Antes quedaba contado dos veces.
+    const nadoStrava = strava({ id: 7, sport_type: "Swim", moving_time_s: 420, distance_m: 300 });
+    const nadoTp = tp({ sport_type: "Swim", moving_time_s: 360, distance_m: 300 });
+    const acts = resolverActividades([nadoStrava], [], [nadoTp]);
+    expect(acts).toHaveLength(1);
+    expect(acts[0].fuentes).toEqual(["strava", "trainingpeaks"]);
+  });
+
+  it("el margen absoluto no junta dos sesiones distintas: 30 min y 60 min siguen siendo dos", () => {
+    const rodajeStrava = strava({ id: 8, sport_type: "Run", moving_time_s: 3600, distance_m: 10000 });
+    const rodajeTp = tp({ sport_type: "Run", moving_time_s: 1800, distance_m: 5000 });
+    expect(resolverActividades([rodajeStrava], [], [rodajeTp])).toHaveLength(2);
+  });
+
   it("una sesión que SOLO está en TrainingPeaks es una actividad con día y sin hora", () => {
     const acts = resolverActividades(
       [],

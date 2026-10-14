@@ -32,6 +32,7 @@ import {
   ORIGENES_STRAVA,
   REGLAS_FUSION,
   TOLERANCIA_DURACION,
+  TOLERANCIA_DURACION_TP_S,
   TOLERANCIA_INICIO_MIN,
   TP_RELLENA_MEDIDO,
   TSS_RESPALDO_CARGA_INTERVALS,
@@ -493,8 +494,9 @@ export function detectarGemelas(
  *     el `workout_day` de la fila),
  *   · es de la misma familia de deporte (si alguna no dice deporte, no se
  *     descarta por eso, como en `pareceLaMisma`), y
- *   · la duración está a `TOLERANCIA_DURACION` (si alguna no la dice, no se
- *     descarta; pero entonces pierde ante cualquier candidata con duración).
+ *   · la duración está a `TOLERANCIA_DURACION` o a `TOLERANCIA_DURACION_TP_S`
+ *     segundos, lo que dé más margen (si alguna no la dice, no se descarta;
+ *     pero entonces pierde ante cualquier candidata con duración).
  *
  * Entre varias candidatas gana la de duración más cercana, y cada fila entra en
  * una sola pareja: un día de doble sesión no puede hacer que dos filas de
@@ -527,8 +529,9 @@ export function emparejarTp(
       const duracionTp = t.moving_time_s ?? null;
       let separacion = SIN_DURACION;
       if (duracionVivo && duracionTp) {
-        separacion = Math.abs(duracionVivo - duracionTp) / Math.max(duracionVivo, duracionTp);
-        if (separacion > TOLERANCIA_DURACION) return;
+        const diferencia = Math.abs(duracionVivo - duracionTp);
+        separacion = diferencia / Math.max(duracionVivo, duracionTp);
+        if (separacion > TOLERANCIA_DURACION && diferencia > TOLERANCIA_DURACION_TP_S) return;
       }
       parejas.push({ fila, grupo, separacion });
     });
