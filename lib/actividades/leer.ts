@@ -17,12 +17,6 @@
  * rato. Cualquier OTRO fallo se devuelve (`ok: false`): un PMC con media carga
  * es un CTL falso, no un CTL bajo.
  *
- * TOLERA TAMBIÉN QUE FALTE `trainingpeaks_activities`
- * (`20261014140000_actividades_trainingpeaks.sql`): sin la tabla, la fuente
- * está vacía y nada se queja. No se recuerda que falta (a diferencia de
- * intervals.icu): es una consulta más en paralelo que PostgREST contesta desde
- * su caché, y recordarlo obligaría a olvidarlo al aplicar la migración.
- *
  * ES EL MISMO FICHERO EN LAS DOS APPS (cabecera ESPEJO idéntico en
  * entrenos-atleta).
  */
@@ -30,6 +24,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { Database } from "@/lib/database.types";
 import {
   agruparFuentes,
   esIdIntervals,
@@ -44,13 +39,8 @@ import {
   type GrupoDeFuentes,
 } from "./fusion";
 
-/**
- * El cliente de Supabase, sin tipar: las columnas y la tabla nuevas no están
- * en `database.types.ts` hasta que se aplique la migración y se regeneren, y
- * este módulo es justo el que sabe vivir con y sin ellas.
- */
-// eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type ClienteActividades = SupabaseClient<any, any, any>;
+/** El cliente de Supabase de las dos apps (tipado con `database.types.ts`). */
+export type ClienteActividades = SupabaseClient<Database>;
 
 export type LecturaActividades =
   | { ok: true; actividades: Actividad[] }
@@ -211,9 +201,8 @@ function conDetalle<T extends { detalle?: Partial<DetalleActividad> | null }>(
 
 /**
  * Lo que este módulo usa del constructor de consultas de PostgREST. Una forma
- * propia y estrecha: el cliente va sin tipar (ver `ClienteActividades`) y los
- * genéricos de supabase-js se pierden con un `select` que se arma en tiempo de
- * ejecución.
+ * propia y estrecha: los genéricos de supabase-js se pierden con un `select`
+ * que se arma en tiempo de ejecución.
  */
 interface Consulta
   extends PromiseLike<{ data: unknown[] | null; error: { message: string; code?: string } | null }> {
@@ -225,7 +214,10 @@ interface Consulta
   range(desde: number, hasta: number): Consulta;
 }
 
-function consultar(supabase: ClienteActividades, tabla: string, sel: string): Consulta {
+/** Las tablas de fuente que lee este módulo. */
+type TablaDeFuente = "strava_activities" | "intervals_activities" | "trainingpeaks_activities";
+
+function consultar(supabase: ClienteActividades, tabla: TablaDeFuente, sel: string): Consulta {
   return supabase.from(tabla).select(sel) as unknown as Consulta;
 }
 
@@ -345,10 +337,7 @@ async function leerIntervals(
   return { filas: [], error: "intervals_activities: esquema inesperado" };
 }
 
-/**
- * Lee `trainingpeaks_activities`. No tiene detalle ni emparejado con el plan.
- * Si la tabla no existe (migración sin aplicar), la fuente está vacía.
- */
+/** Lee `trainingpeaks_activities`. No tiene detalle ni emparejado con el plan. */
 async function leerTp(
   supabase: ClienteActividades,
   f: FiltroActividades,
@@ -358,10 +347,7 @@ async function leerTp(
   const columnas = f.completa ? [...TP_LIGERAS, ...TP_COMPLETAS] : TP_LIGERAS;
   const sel = seleccion(columnas, null, []);
   const r = await leerTabla<Record<string, unknown>>(() => consultar(supabase, "trainingpeaks_activities", sel), f);
-  if (r.error) {
-    if (esFaltaDeEsquema(r.error)) return { filas: [], error: null };
-    return { filas: [], error: r.error.message };
-  }
+  if (r.error) return { filas: [], error: r.error.message };
   return { filas: r.filas.map((x) => conDetalle<FilaTp>(x, null, pedido)), error: null };
 }
 
@@ -446,8 +432,7 @@ export async function leerGruposVivos(
  * falta fundir: su gemela empieza a la misma hora. Una de TrainingPeaks cuenta
  * con su día (a medianoche): si tiene gemela viva, la gemela es más tardía el
  * mismo día y gana; si va sola, es lo último que el atleta hizo. Atleta sin
- * nada = ausente. Un fallo se registra y devuelve lo que se pudo leer (la
- * tabla de TrainingPeaks, si no existe, no es un fallo).
+ * nada = ausente. Un fallo se registra y devuelve lo que se pudo leer.
  */
 export async function ultimaActividadPorAtleta(
   supabase: ClienteActividades,
@@ -468,8 +453,6 @@ export async function ultimaActividadPorAtleta(
   ]);
   for (const r of [s, i, t]) {
     if (r.error) {
-      // Sin la migración de TrainingPeaks la tabla no existe: no es un fallo.
-      if (r === t && esFaltaDeEsquema(r.error)) continue;
       console.error("[actividades.ultimaActividadPorAtleta]", r.error.message);
       continue;
     }
@@ -511,8 +494,6 @@ export async function leerActividad(
     .eq("id", deTp || deIntervals ? id : Number(id))
     .maybeSingle();
   if (error) {
-    // Sin la tabla de TrainingPeaks no puede existir un id suyo.
-    if (deTp && esFaltaDeEsquema(error)) return { ok: true, actividad: null };
     console.error("[actividades.leerActividad]", error);
     return { ok: false, error: error.message };
   }

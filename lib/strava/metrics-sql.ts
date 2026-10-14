@@ -20,7 +20,6 @@ import type { Database } from "@/lib/database.types";
 import {
   leerActividades,
   leerTodas,
-  type ClienteActividades,
 } from "@/lib/actividades/leer";
 import {
   arranqueDelPmc,
@@ -130,7 +129,7 @@ export async function leerCargaDeAtletas(
   if (athleteIds.length === 0) return out;
 
   const [act, cor] = await Promise.all([
-    leerActividades(supabase as ClienteActividades, { athleteIds, desde: desdeIso }),
+    leerActividades(supabase, { athleteIds, desde: desdeIso }),
     leerTodas<FilaCorreccion>((desde, hasta) =>
       supabase
         .from("workout_assignments")

@@ -61,8 +61,6 @@ function clienteFalso(opts: {
   intervals?: Array<Record<string, unknown>>;
   /** Filas de `trainingpeaks_activities` (la tercera fuente). */
   tp?: Array<Record<string, unknown>>;
-  /** La migración de TrainingPeaks sin aplicar: la tabla no existe (PGRST205). */
-  tpAusente?: boolean;
   correcciones?: unknown[];
   futuras?: unknown[];
   falla?: string;
@@ -96,12 +94,6 @@ function clienteFalso(opts: {
             onFulfilled,
             onRejected,
           );
-        }
-        if (tabla === "trainingpeaks_activities" && opts.tpAusente) {
-          return Promise.resolve({
-            data: null,
-            error: { code: "PGRST205", message: "Could not find the table 'public.trainingpeaks_activities'" },
-          }).then(onFulfilled, onRejected);
         }
         const esCorreccion = ll.eqs.some(([c]) => c === "actual_tss_source");
         const data =
@@ -287,19 +279,6 @@ describe("la carga lee la ACTIVIDAD también de TrainingPeaks (histórico import
     // Ni un punto de carga: la sesión existe, pero su TSS (el de TrainingPeaks) no es carga.
     expect((pmc?.global ?? []).every((p) => p.tss === 0)).toBe(true);
     expect(pmc?.global.find((p) => p.date === ayer)?.tss ?? 0).toBe(0);
-  });
-
-  it("sin la migración de TrainingPeaks (tabla ausente) el CTL es EXACTAMENTE el de antes, sin ruido", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const con = await getCtlDeHoy(clienteFalso({ tpAusente: true }).supabase, ATLETA);
-      const sin = await getCtlDeHoy(clienteFalso().supabase, ATLETA);
-      expect(con).toEqual(sin);
-      expect(con).not.toBeNull();
-      expect(error).not.toHaveBeenCalled();
-    } finally {
-      error.mockRestore();
-    }
   });
 
   it("DESHACER devuelve el CTL al decimal: con y sin las filas de TrainingPeaks fundidas con Strava, el CTL es el mismo", async () => {

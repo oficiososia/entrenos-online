@@ -11,7 +11,6 @@ import { NextResponse, type NextRequest } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { reEmparejarActividades } from "@/lib/actividades/emparejar";
-import type { ClienteActividades } from "@/lib/actividades/leer";
 
 /**
  * POST /api/coach/repair/[athleteId]
@@ -47,7 +46,7 @@ export async function POST(
     );
   }
 
-  const r = await reEmparejarActividades(supabase as ClienteActividades, athleteId);
+  const r = await reEmparejarActividades(supabase, athleteId);
   if (!r.ok) {
     console.error("[coach.repair] list", r.error);
     return NextResponse.json({ ok: false, error: r.error }, { status: 500 });

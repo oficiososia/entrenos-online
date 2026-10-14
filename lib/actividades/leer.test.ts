@@ -14,8 +14,8 @@ import {
  * puede simular que la migración 20261013100000 NO está aplicada (falla todo
  * `select` que nombre una columna nueva o su tabla de detalle). Para
  * `trainingpeaks_activities` puede simular que su tabla NO existe
- * (`tpAusente`, la migración 20261014140000 sin aplicar) o que falla por otra
- * cosa (`tpFalla`). Recuerda la ventana de fechas de cada lectura.
+ * (`tpAusente`) o que falla por otra cosa (`tpFalla`). Recuerda la ventana de
+ * fechas de cada lectura.
  */
 function clienteFalso(opts: {
   strava?: Array<Record<string, unknown>>;
@@ -196,20 +196,14 @@ const stravaDeLaTarde = {
 };
 
 describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
-  it("sin la tabla (migración sin aplicar) la lectura sale igual, sin error ni ruido", async () => {
+  it("sin la tabla la lectura FALLA: una fuente que falta no se da por vacía (la migración está aplicada)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     try {
       const { supabase } = clienteFalso({ intervals: [icu], tpAusente: true });
       const r = await leerActividades(supabase, { athleteIds: ["a1"] });
-      expect(r.ok).toBe(true);
-      if (!r.ok) return;
-      expect(r.actividades.map((a) => a.id)).toEqual(["i1"]);
-      expect(error).not.toHaveBeenCalled();
-      expect(warn).not.toHaveBeenCalled();
+      expect(r).toEqual({ ok: false, error: expect.stringContaining("trainingpeaks_activities") });
     } finally {
       error.mockRestore();
-      warn.mockRestore();
     }
   });
 
@@ -258,7 +252,7 @@ describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
     expect(r.actividades[0].rpe).toBeNull();
   });
 
-  it("un fallo de TrainingPeaks que NO es de esquema se devuelve: media carga sería un CTL falso", async () => {
+  it("un fallo de TrainingPeaks se devuelve: media carga sería un CTL falso", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
       const { supabase } = clienteFalso({ strava: [stravaDeLaTarde], tpFalla: true });
@@ -290,11 +284,6 @@ describe("leerActividad — por su id canónico, de cualquiera de las tres fuent
     const r = await leerActividad(supabase, ID_TP);
     expect(r.ok && r.actividad?.id).toBe(ID_TP);
     expect(r.ok && r.actividad?.sin_hora).toBe(true);
-  });
-
-  it("«tp-…» cuando la tabla no existe: no hay actividad, no hay error", async () => {
-    const { supabase } = clienteFalso({ tpAusente: true });
-    expect(await leerActividad(supabase, ID_TP)).toEqual({ ok: true, actividad: null });
   });
 
   it("«tp-…» que no existe (o de otro atleta: RLS) → null", async () => {
@@ -336,20 +325,6 @@ describe("ultimaActividadPorAtleta — de cualquier fuente", () => {
     expect(m.get("a2")).toBe("2026-07-01T00:00:00+00:00");
   });
 
-  it("sin la tabla de TrainingPeaks no es un fallo", async () => {
-    const error = vi.spyOn(console, "error").mockImplementation(() => {});
-    try {
-      const { supabase } = clienteFalso({
-        strava: [{ athlete_id: "a1", start_date_local: "2026-08-20T07:00:00+00:00" }],
-        tpAusente: true,
-      });
-      const m = await ultimaActividadPorAtleta(supabase, ["a1"]);
-      expect(m.get("a1")).toBe("2026-08-20T07:00:00+00:00");
-      expect(error).not.toHaveBeenCalled();
-    } finally {
-      error.mockRestore();
-    }
-  });
 });
 
 describe("leerGruposVivos — las fuentes vivas agrupadas, sin TrainingPeaks (la pasada en seco del importador)", () => {

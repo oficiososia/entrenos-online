@@ -42,7 +42,7 @@ import {
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
-import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer";
+import { leerActividades } from "@/lib/actividades/leer";
 
 export interface ActivityLite {
   /** Id canónico (lib/actividades): el de Strava en decimal, el de intervals.icu (`i…`) o el de TrainingPeaks (`tp-…`). */
@@ -174,7 +174,7 @@ export async function fetchAthleteAssignmentsRange(
   // Las actividades emparejadas con esas asignaciones, de cualquier fuente.
   const byAssignment = new Map<string, ActivityLite[]>();
   if (ids.length > 0) {
-    const lectura = await leerActividades(supabase as ClienteActividades, {
+    const lectura = await leerActividades(supabase, {
       athleteIds: [athleteId],
       asignaciones: ids,
       detalle: ["hr_zone_buckets"],
@@ -241,7 +241,7 @@ export async function fetchAthleteRecentActivities(
   limit = 30,
 ): Promise<ActivityLite[]> {
   const supabase = await createClient();
-  const lectura = await leerActividades(supabase as ClienteActividades, {
+  const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
     limite: limit,
     detalle: ["hr_zone_buckets"],
@@ -305,7 +305,7 @@ export async function fetchAthleteZonesAggregate(
     desde = since.toISOString();
   }
 
-  const lectura = await leerActividades(supabase as ClienteActividades, {
+  const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
     desde,
     detalle: ["hr_zone_buckets", "power_zone_buckets"],
@@ -372,7 +372,7 @@ export async function fetchAthleteMmp(
   const previousSince = new Date(now);
   previousSince.setUTCDate(previousSince.getUTCDate() - days * 2);
 
-  const lectura = await leerActividades(supabase as ClienteActividades, {
+  const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
     desde: previousSince.toISOString(),
     detalle: ["streams"],
@@ -405,7 +405,7 @@ export async function fetchAthleteBestEfforts(
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - days);
 
-  const lectura = await leerActividades(supabase as ClienteActividades, {
+  const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
     desde: since.toISOString(),
     detalle: ["best_efforts"],
@@ -455,7 +455,7 @@ export async function fetchHechoPorAsignacion(
 ): Promise<Record<string, HechoDeAsignacion>> {
   const out: Record<string, HechoDeAsignacion> = {};
   try {
-    const lectura = await leerActividades(supabase as ClienteActividades, {
+    const lectura = await leerActividades(supabase, {
       athleteIds: [athleteId],
       asignaciones: assignmentIds,
     });

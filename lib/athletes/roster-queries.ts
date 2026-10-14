@@ -21,7 +21,6 @@ import {
 import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
 import {
   ultimaActividadPorAtleta,
-  type ClienteActividades,
 } from "@/lib/actividades/leer";
 import { resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import {
@@ -98,7 +97,7 @@ async function batchLastActivity(
   supabase: SC,
   athleteIds: string[],
 ): Promise<Map<string, string>> {
-  return ultimaActividadPorAtleta(supabase as ClienteActividades, athleteIds);
+  return ultimaActividadPorAtleta(supabase, athleteIds);
 }
 
 interface ComplianceResult {

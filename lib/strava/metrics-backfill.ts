@@ -15,7 +15,6 @@ import { entradaTss, type Actividad } from "@/lib/actividades/fusion";
 import {
   esFaltaDeEsquema,
   leerActividades,
-  type ClienteActividades,
 } from "@/lib/actividades/leer";
 import { computeTSS } from "./metrics";
 import { getAthleteThresholds } from "./metrics-sql";
@@ -70,8 +69,7 @@ function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
  * la de Strava si la tiene; si no, la de intervals.icu (columna `tss` de la
  * migración 20261013100000 — sin ella, esas filas cuentan como saltadas y su
  * TSS se toma al leer de la carga de intervals.icu); si no, la de
- * TrainingPeaks (`trainingpeaks_activities.tss`, migración 20261014140000;
- * sin la migración no hay filas de TrainingPeaks que recalcular).
+ * TrainingPeaks (`trainingpeaks_activities.tss`).
  *
  * Si `forceAll` es `true`, recalcula también las que ya tenían TSS
  * (útil cuando el atleta acaba de cambiar sus umbrales). `desde` (ISO) acota
@@ -101,7 +99,7 @@ export async function backfillTssForAthlete(
 ): Promise<BackfillResult> {
   const [thresholds, lectura] = await Promise.all([
     getAthleteThresholds(supabase, athleteId),
-    leerActividades(supabase as ClienteActividades, {
+    leerActividades(supabase, {
       athleteIds: [athleteId],
       desde: options.desde,
     }),
@@ -167,7 +165,7 @@ export async function backfillTssForAthlete(
     const batch = jobs.slice(i, i + CONCURRENCY);
     const settled = await Promise.all(
       batch.map(async (j) => {
-        const { data: touched, error: upErr } = await (supabase as ClienteActividades)
+        const { data: touched, error: upErr } = await supabase
           .from(j.tabla)
           .update({ tss: j.tss, if_factor: j.ifFactor })
           .eq("id", j.filaId)

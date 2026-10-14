@@ -196,7 +196,7 @@ entrenador. La 2 exige la 1.
 
 ## 10. Tercera fuente: TrainingPeaks (14-oct)
 
-`trainingpeaks_activities` (migración `20261014140000`, sin aplicar) guarda lo
+`trainingpeaks_activities` (migración `20261014140000`, aplicada) guarda lo
 HECHO que el entrenador importa de las descargas de TrainingPeaks. Entra como
 tercera fuente (`Fuente = "trainingpeaks"`); el diseño completo y sus porqués,
 en [`../importador-tp-atletas/propuesta.md`](../importador-tp-atletas/propuesta.md)
