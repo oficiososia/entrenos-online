@@ -1333,7 +1333,7 @@ LAS TRES VARIANTES DE UN MISMO CALENTAMIENTO — corta, media y larga.
 
 LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
-<sub>169 líneas · 6 exports · llamantes: 9 de app, 2 de test, 0 de script</sub>
+<sub>169 líneas · 6 exports · llamantes: 8 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1342,7 +1342,7 @@ LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 | `AsignacionMedible` · | interfaz | Lo mínimo de una asignación para saber cuánto dura. Estructural a propósito: vale igual con un `AssignmentRow` completo, con la fila cruda de una consulta de export y con las construcciones parciales de los tests. | 0 | 0 | 0 |
 | `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 0 | 2 | 0 |
 | `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 3 | 1 | 0 |
-| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 4 | 1 | 0 |
+| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 3 | 1 | 0 |
 
 #### `lib/workouts/assignment-prescription.ts`
 
@@ -1363,12 +1363,12 @@ EL TEXTO DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
 Puente PURO entre un `AssignmentRow` del dominio de periodización y la fuente única `lib/workouts/effective-segments.ts`.
 
-<sub>245 líneas · 3 exports · llamantes: 6 de app, 1 de test, 0 de script</sub>
+<sub>245 líneas · 3 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `AssignmentWithSegments` · | tipo | Lo mínimo que necesitamos de una asignación para resolver sus segmentos: la sesión y las dos piezas de override. Un `Pick` (y no `AssignmentRow` entero) para que valga igual con la fila completa que con una vista parcial. | 0 | 0 | 0 |
-| `assignmentEffectiveSegments` | función | Segmentos EFECTIVOS de la asignación, en orden y con `position` renumerada. | 6 | 1 | 0 |
+| `assignmentEffectiveSegments` | función | Segmentos EFECTIVOS de la asignación, en orden y con `position` renumerada. | 5 | 1 | 0 |
 | `SessionSummary` · | reexport (barril) | *sin documentar* | 0 | 0 | 0 |
 
 #### `lib/workouts/brick-split.ts`
@@ -2240,12 +2240,12 @@ TUS PELDAÑOS — lo que el entrenador escribió, tal como lo escribió.
 
 *Sin docblock de cabecera.*
 
-<sub>980 líneas · 4 exports · llamantes: 8 de app, 0 de test, 0 de script · `use client`</sub>
+<sub>980 líneas · 4 exports · llamantes: 7 de app, 0 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `WarmupSeriesPreview` | reexport (barril) | REEXPORT DE COMPATIBILIDAD. El tipo se mudó a `components/library/warmup-series-list.tsx` junto con la vista que lo pinta, y la ficha del bloque lo importa DESDE AQUÍ. Se reexporta en vez de tocar su import para que la mudanza no obligue a… | 1 | 0 | 0 |
-| `WarmupCooldownOption` | interfaz | *sin documentar* | 8 | 0 | 0 |
+| `WarmupCooldownOption` | interfaz | *sin documentar* | 7 | 0 | 0 |
 | `ScaledWarmupPreview` · | interfaz | Metraje/duración que se SIRVE realmente para este bloque, tras el escalado al tamaño del principal (`lib/library/warmup-cooldown-resolver.ts`) — vs. `original`, el de la pieza tal cual vive en el catálogo (la misma para los 10 niveles de l… | 0 | 0 | 0 |
 | `BlockWarmupCooldownPicker` | componente | *sin documentar* | 1 | 0 | 0 |
 
