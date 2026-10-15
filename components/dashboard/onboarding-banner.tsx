@@ -4,6 +4,7 @@ import { Sparkles, CalendarPlus } from "lucide-react";
 
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
+import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 
 interface OnboardingBannerProps {
   athletesCount: number;
@@ -33,7 +34,7 @@ export function OnboardingBanner({
                 Bienvenido a Entrenos Online
               </p>
               <p className="text-sm text-muted-foreground">
-                Empieza creando tu primer atleta, luego crea una periodización
+                Empieza creando tu primer atleta, luego planifica su temporada
                 y arrastra entrenos de la biblioteca.
               </p>
             </div>
@@ -63,18 +64,16 @@ export function OnboardingBanner({
                 Ya tienes atletas — el siguiente paso es planificar
               </p>
               <p className="text-sm text-muted-foreground">
-                Crea la primera periodización para asignar mesociclos,
-                microciclos y entrenos.
+                Crea el primer plan en la temporada de un atleta.
               </p>
             </div>
           </div>
           <div className="flex flex-wrap items-center gap-2 sm:shrink-0">
-            {/* `/periodization` es la LISTA: el botón decía «crear» y dejaba
-                al entrenador en una pantalla donde había que volver a pulsar
-                «Nueva periodización». El alta es `/periodization/nueva`, la
-                misma ruta a la que lleva ese botón. */}
-            <Button render={<Link href="/periodization/nueva" />}>
-              Crear periodización
+            {/* Un plan se crea con «Borrador de un plan nuevo» en el mapa de
+                temporada del atleta; la temporada del equipo los lista a
+                todos y abre el de cada uno. */}
+            <Button render={<Link href={RUTA_TEMPORADA_DEL_EQUIPO} />}>
+              Ir a la temporada
             </Button>
           </div>
         </CardContent>

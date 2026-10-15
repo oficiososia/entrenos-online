@@ -9,7 +9,6 @@ import {
   MoreHorizontal,
   BarChart2,
   Calendar,
-  PlusCircle,
   UserCircle2,
   TrendingDown,
   TrendingUp,
@@ -588,13 +587,9 @@ export function AthleteRosterTable({
                         <BarChart2 className="size-4" />
                         Ver análisis
                       </DropdownMenuItem>
-                      <DropdownMenuItem render={<Link href={`/periodization?athlete=${row.id}`} />}>
+                      <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
                         <Calendar className="size-4" />
-                        Ver periodización
-                      </DropdownMenuItem>
-                      <DropdownMenuItem render={<Link href={`/periodization?athlete=${row.id}&addToday=1`} />}>
-                        <PlusCircle className="size-4" />
-                        Añadir entreno hoy
+                        Temporada
                       </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
@@ -645,13 +640,9 @@ export function AthleteRosterTable({
                       <BarChart2 className="size-4" />
                       Ver análisis
                     </DropdownMenuItem>
-                    <DropdownMenuItem render={<Link href={`/periodization?athlete=${row.id}`} />}>
+                    <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
                       <Calendar className="size-4" />
-                      Ver periodización
-                    </DropdownMenuItem>
-                    <DropdownMenuItem render={<Link href={`/periodization?athlete=${row.id}&addToday=1`} />}>
-                      <PlusCircle className="size-4" />
-                      Añadir entreno hoy
+                      Temporada
                     </DropdownMenuItem>
                   </DropdownMenuContent>
                 </DropdownMenu>

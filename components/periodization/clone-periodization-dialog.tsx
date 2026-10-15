@@ -49,6 +49,7 @@ import { Input } from "@/components/ui/input";
 import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { todayIso } from "@/lib/periodization/utils";
 import { clonePeriodizationToAthletes } from "@/app/(app)/periodization/clone-periodization-actions";
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 import {
   fraseDeNiveles,
   leFaltaNivel,
@@ -183,7 +184,7 @@ export function ClonePeriodizationDialog({
                   <span className="font-medium text-foreground">
                     {r.nombre}:{" "}
                     {r.ok && r.planId ? (
-                      <Link className="underline" href={`/periodization/${r.planId}`}>
+                      <Link className="underline" href={rutaDelPlan({ id: r.planId, athleteId: r.athleteId })}>
                         plan creado
                       </Link>
                     ) : (
