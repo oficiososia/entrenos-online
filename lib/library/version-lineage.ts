@@ -229,3 +229,56 @@ export function hasVersionLineage(workouts: LineageInput[]): boolean {
     (w) => !isCoachOwn(w.source) || w.parent_workout_id != null,
   );
 }
+
+/* -------------------------------------------------------------------------- */
+/* ¿Lo escribió él? — la señal de la bajada a los niveles                       */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ¿ESTE PELDAÑO DERIVADO LO ESCRIBIÓ ÉL?
+ *
+ * Su decisión sobre el botón «Bajar a todos los niveles» (2026-09-15), textual:
+ * *«Respetarlos — como ahora al guardar. Baja el N10 a los peldaños vacíos y a
+ * los generados, pero no pisa lo que escribiste tú.»* Traducido a los dos
+ * campos que la fila tiene: se ESCRIBE si el peldaño está vacío **o** lo
+ * escribió la máquina; se RESPETA si tiene notación **y** no es de máquina.
+ *
+ * Hasta hoy lo único que respetaba la propagación era `peldano_locked`, y hay
+ * **9 candados en toda la base** (todos en natación·Z2·desarrollo_generico) y
+ * **cero** `level_locked`. O sea: «lo tuyo» dependía de un candado que
+ * prácticamente nadie tiene puesto. Medido el 2026-09-15 sobre la base real
+ * (`scripts/eval/_bajada-recuento.ts` y `_bajada-dano.ts`):
+ *
+ *   · 119 peldaños derivados viven hoy en las 14 familias calibradas; 9 con
+ *     candado → 110 sin él, y **43 de esos 110 son SUYOS** por esta señal
+ *     (23 `coach_imported` + 20 `unknown`).
+ *   · Pulsando el botón con el código anterior, 32 peldaños suyos se
+ *     reescribían y a **17** les cambiaba de verdad la estructura: su texto
+ *     pasaba a no describir sus propios pasos.
+ *   · Y cada reescritura los marcaba `source: "machine_generated"`, con lo que
+ *     dejaban de ser suyos para siempre — la segunda pasada ya no los habría
+ *     protegido ni con esta señal. Ese lavado es la razón de que el guardia
+ *     vaya ANTES de cualquier escritura.
+ *
+ * POR QUÉ NO BASTA `description` SOLA: protegería 119 de 119 hoy (y 2.047 de
+ * 2.047 cuando él calibre las 30 familias que faltan) — la propagación dejaría
+ * de tocar un solo peldaño existente. Y por qué no basta `source` sola: un
+ * peldaño vacío es un hueco, no una obra suya; rellenarlo es lo que él pidió.
+ *
+ * POR QUÉ `unknown` CUENTA COMO SUYO: son 22 filas, todas en natación·Z4
+ * (`desarrollo_habilidad` y `desarrollo_progresion`), con notación coherente
+ * suya del tipo `475m continuo Z4`. Ante la duda, la fila que no sabe decir
+ * quién la escribió se trata como suya: equivocarse hacia el respeto cuesta 20
+ * peldaños de propagación, y hacia el otro lado cuesta su trabajo.
+ */
+export function esPeldanoDelEntrenador(p: {
+  description?: string | null;
+  source?: string | null;
+}): boolean {
+  const tieneNotacion = (p.description ?? "").trim().length > 0;
+  // `machine_composed` es lo que escribe la generación para los diez niveles
+  // (rejilla derivada, P8): también es de máquina, y volver a generar tiene que
+  // poder rehacerlo. Hoy hay cero filas con ese origen, así que no cambia nada
+  // de lo que la bajada respetaba.
+  return tieneNotacion && p.source !== "machine_generated" && p.source !== "machine_composed";
+}
