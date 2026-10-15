@@ -7,9 +7,8 @@
  */
 
 import * as React from "react";
-import Link from "next/link";
 
-import { cn } from "@/lib/utils";
+import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { VISTAS_DE_ATLETAS, hrefDeVista, type VistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
 
 const ETIQUETA: Record<VistaDeAtletas, string> = { lista: "Lista", temporada: "Temporada" };
@@ -23,20 +22,8 @@ export function VistaDeAtletasConmutador({
   raw: Record<string, string | string[] | undefined>;
 }) {
   return (
-    <nav aria-label="Vista" className="inline-flex items-center gap-0.5 self-start rounded-lg border border-border bg-muted/50 p-0.5">
-      {VISTAS_DE_ATLETAS.map((v) => (
-        <Link
-          key={v}
-          href={hrefDeVista(raw, v)}
-          aria-current={actual === v ? "page" : undefined}
-          className={cn(
-            "inline-flex h-11 items-center rounded-md px-4 text-sm font-medium transition-colors",
-            actual === v ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",
-          )}
-        >
-          {ETIQUETA[v]}
-        </Link>
-      ))}
-    </nav>
+    <ConmutadorDeEnlaces
+      opciones={VISTAS_DE_ATLETAS.map((v) => ({ clave: v, etiqueta: ETIQUETA[v], href: hrefDeVista(raw, v), actual: actual === v }))}
+    />
   );
 }

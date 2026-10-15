@@ -35,6 +35,7 @@ import {
   type FilaDelEquipo,
 } from "@/lib/periodization/equipo/semanas-del-equipo";
 import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
+import { hrefDeVistaDelAtleta } from "@/lib/periodization/mapa-temporada/vista-del-atleta";
 import { SEMANA_PX, SaltosDeSemanas, etiquetaDeMes, useDesplazamientoPorSemanas } from "../desplazamiento-por-semanas";
 import {
   BLOCK_START_CLS,
@@ -139,7 +140,7 @@ export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: st
                       <div className={cn("flex items-center gap-1 pl-2 pr-1", FILA)}>
                         {f.planAbierto ? (
                           <Link
-                            href={`/athletes/${f.atleta.id}/temporada?vista=foto&plan=${f.planAbierto.id}`}
+                            href={hrefDeVistaDelAtleta(f.atleta.id, f.planAbierto.id, "foto")}
                             title={f.atleta.nombre}
                             className="flex h-11 min-w-0 flex-1 items-center text-sm font-medium text-foreground hover:underline"
                           >
