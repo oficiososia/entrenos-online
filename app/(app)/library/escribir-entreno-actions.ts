@@ -83,8 +83,10 @@ const coordSchema = z.object({
  *   · pegado  → `coach_imported` (su texto, traído de TrainingPeaks u otro sitio)
  *   · ia      → `coach_approved` (la IA lo pasó a su notación y él lo aceptó)
  *   · propuesta → `coach_approved` (una derivada de la rejilla, o un peldaño de
- *               máquina, que él guarda tal cual: lo propuso la máquina y él dijo
- *               que sí; si lo toca antes, llega como `escrito`)
+ *               máquina, que él guarda tal cual; si lo toca antes, llega como
+ *               `escrito`). Su decisión del 15-oct: guardado tal cual es SUYO
+ *               (`esDelEntrenador` cuenta `coach_approved`); la etiqueta
+ *               «Aprobado» conserva que no lo tecleó.
  */
 const ORIGEN_A_SOURCE: Record<"escrito" | "dictado" | "pegado" | "ia" | "propuesta", WorkoutSource> = {
   escrito: "coach_authored",

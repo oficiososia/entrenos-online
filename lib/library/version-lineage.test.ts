@@ -44,9 +44,12 @@ describe("esDelEntrenador / esDeMaquina — la única definición de «suyo»", 
     expect(esDelEntrenador("voice")).toBe(true);
   });
 
-  it("aprobar NO es escribir", () => {
-    // La distinción entera del vocabulario, en una línea.
-    expect(esDelEntrenador("coach_approved")).toBe(false);
+  it("lo que él guarda tal cual (coach_approved) es SUYO: su decisión del 15-oct", () => {
+    // Una derivada que guarda sin tocar entra en sus diez como suya. La
+    // diferencia con escribirla se queda en la etiqueta, no en «de quién es».
+    expect(esDelEntrenador("coach_approved")).toBe(true);
+    expect(esDeMaquina("coach_approved")).toBe(false);
+    expect(badgeForSource("coach_approved").label).toBe("Aprobado");
   });
 
   it("es false para máquina y para lo desconocido: su «el resto son variaciones hechas con IA»", () => {

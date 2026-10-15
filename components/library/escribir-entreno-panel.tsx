@@ -81,7 +81,8 @@ import { cn } from "@/lib/utils";
 /**
  * De dónde viene el texto. `propuesta` = lo propuso la máquina (una derivada de
  * la rejilla, o un peldaño de máquina) y él lo guarda tal cual: se firma
- * `coach_approved`, no como suyo. Si lo toca, pasa a `escrito`.
+ * `coach_approved`, que desde el 15-oct cuenta como SUYO (`esDelEntrenador`).
+ * Si lo toca, pasa a `escrito`.
  */
 export type OrigenDelTexto = "escrito" | "dictado" | "pegado" | "ia" | "propuesta";
 

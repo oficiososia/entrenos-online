@@ -40,8 +40,8 @@ describe("procedenciaDeCelda — lo suyo, lo de máquina y lo que no consta", ()
     // El vocabulario VIEJO sigue vivo en BD y se traduce para pintar.
     expect(procedenciaDeCelda(tres("coach")).suyos).toBe(3);
     expect(procedenciaDeCelda(tres("llm_variation")).suyos).toBe(0);
-    // `coach_approved` es máquina que él dejó pasar: revisado no es escrito.
-    expect(procedenciaDeCelda(tres("coach_approved")).suyos).toBe(0);
+    // `coach_approved` = lo que él guarda tal cual: SUYO (su decisión del 15-oct).
+    expect(procedenciaDeCelda(tres("coach_approved")).suyos).toBe(3);
   });
 });
 
@@ -60,14 +60,14 @@ describe("tituloDeLosPeldanos — el titular dice de quién es el material", () 
     );
     // El vocabulario viejo de BD también es suyo.
     expect(tituloDeLosPeldanos(de("coach", "voice"))).toBe("Tus peldaños");
+    // Y lo que guardó tal cual (`coach_approved`): su decisión del 15-oct.
+    expect(tituloDeLosPeldanos(de("coach_approved"))).toBe("Tus peldaños");
   });
 
   it("nada suyo: la voz que él aprobó, no una inventada aquí", () => {
     expect(tituloDeLosPeldanos(de("machine_generated", "machine_composed"))).toBe(
       "Peldaños propuestos por la IA",
     );
-    // `coach_approved` es máquina que él dejó pasar: revisado no es escrito.
-    expect(tituloDeLosPeldanos(de("coach_approved"))).toBe("Peldaños propuestos por la IA");
     // Y no constar tampoco es ser suyo — ésta es la regresión de fondo.
     expect(tituloDeLosPeldanos(de(null, null))).toBe("Peldaños propuestos por la IA");
   });

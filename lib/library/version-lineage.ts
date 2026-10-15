@@ -24,7 +24,9 @@
  *   1. ESCRIBIRLO no es APROBARLO. `coach_authored` (lo tecleó él) y
  *      `coach_approved` (lo propuso la máquina y él dijo que sí) son cosas
  *      distintas. Colapsarlas convierte «lo revisé con prisa» en «lo escribí
- *      yo» al mes siguiente.
+ *      yo» al mes siguiente. (Desde el 15-oct, por su decisión, las dos
+ *      cuentan como SUYAS en `esDelEntrenador`; la diferencia se conserva en
+ *      el valor guardado y en la etiqueta.)
  *   2. INVENTAR no es COMPONER. `machine_generated` se saca números de la
  *      manga; `machine_composed` solo pega piezas SUYAS, literales. Los 5
  *      calentamientos del 2026-08-12 son del segundo tipo y hoy su procedencia
@@ -91,11 +93,18 @@ export const SOURCE_FAMILY: Readonly<Record<WorkoutSource, SourceFamily>> = {
  * Su regla (15-oct-2026), textual: *«creados por el entrenador solo hay 10, el
  * resto son variaciones hechas con IA, ojo»*. Es suyo lo que salió de su
  * cabeza: lo tecleó (`coach_authored`), lo dictó (`coach_dictated`) o lo
- * transcribimos de su material (`coach_imported`). NO lo es:
- * `machine_generated` (y el viejo `llm_variation`), `machine_composed`,
- * `unknown` y NULL —«no lo sé» nunca se pinta como suyo—, ni `coach_approved`:
- * eso lo propuso la máquina y él lo dejó pasar, y no colapsar «lo revisé» con
- * «lo escribí» es justo para lo que existe este módulo (cabecera, punto 1).
+ * transcribimos de su material (`coach_imported`) — **y lo que él guarda tal
+ * cual (`coach_approved`)**: su decisión del 15-oct sobre la rejilla derivada,
+ * *una derivada que guarda sin tocar pasa a ser SUYA* —entra en sus diez como
+ * suya, cuenta para la progresión automática, deja de salir «nueva» y nunca
+ * lleva «máquina»—. Con `coach_approved` fuera, guardar una derivada dejaba la
+ * casilla en «nueva», la fila nueva en «máquina» y un segundo guardado la
+ * DUPLICABA en otro de los diez sitios. La distinción «lo escribí» / «lo
+ * aprobé» sigue en la base y en su etiqueta (`badgeForSource`, familia
+ * `aprobado`); lo que cambia es que «aprobado» cuenta como suyo.
+ *
+ * NO lo es: `machine_generated` (y el viejo `llm_variation`),
+ * `machine_composed`, `unknown` y NULL —«no lo sé» nunca se pinta como suyo—.
  * Hoy (15-oct) hay 0 filas `coach_approved` y 0 NULL; `unknown` son 22, todas
  * en natación·Z4 (`desarrollo_habilidad` y `desarrollo_progresion`).
  *
@@ -108,12 +117,13 @@ export const SOURCE_FAMILY: Readonly<Record<WorkoutSource, SourceFamily>> = {
  * `unknown` por suyo: el contrario que los otros tres.
  */
 export function esDelEntrenador(source: string | null | undefined): boolean {
-  return SOURCE_FAMILY[asWorkoutSource(source)] === "suyo";
+  const familia = SOURCE_FAMILY[asWorkoutSource(source)];
+  return familia === "suyo" || familia === "aprobado";
 }
 
 /**
  * ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`):
- * generado, compuesto, aprobado sin escribirlo, o sin origen. Es la marca
+ * generado, compuesto, o sin origen. Es la marca
  * «máquina» del selector de peldaños, lo que la progresión automática NO
  * recorre y lo que un peldaño suyo nuevo puede sustituir en un nivel lleno.
  */

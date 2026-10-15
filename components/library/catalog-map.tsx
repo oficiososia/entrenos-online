@@ -465,7 +465,7 @@ function avisosDeLaCelda(cell: CatalogMapCell): Aviso[] {
   if (propuestos > 0) {
     flags.push({
       key: "procedencia",
-      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuestos por la IA`,
+      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuesto${propuestos === 1 ? "" : "s"} por la IA`,
       tone: "info",
       title:
         propuestos === total
