@@ -1201,7 +1201,8 @@ function UnavailableCell({ title }: { title: string }) {
 /**
  * La Foto de solo lectura (`soloLectura`) pinta cada celda como texto plano:
  * mismas alturas y mismos colores que las editables, sin popover, sin input y
- * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable.
+ * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable (y la
+ * fila «Test», cuando la función en reserva está encendida).
  */
 
 
@@ -1235,19 +1236,6 @@ function TipoPlano({ currentType, isDerived }: { currentType: string | null; isD
   );
 }
 
-function TextoPlano({ text, title }: { text: string | null; title?: string }) {
-  return (
-    <span
-      title={title ?? text ?? undefined}
-      className={cn(
-        "flex h-6 pointer-coarse:h-11 w-full items-center truncate px-1 text-left text-xs",
-        text ? "font-medium text-foreground" : EMPTY_CELL_CLS,
-      )}
-    >
-      {text ?? "·"}
-    </span>
-  );
-}
 
 function ObjetivoPlano({ current }: { current: string | null }) {
   const hasObjective = current != null && current.trim().length > 0;

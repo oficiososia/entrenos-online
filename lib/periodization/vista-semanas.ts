@@ -3,9 +3,7 @@
  * filas = semanas, columnas = lunes…domingo) decide sin tocar la base. PURO.
  *
  * Lo pinta `components/periodization/microcycle-grid.tsx` (una fila por
- * semana) y lo usa la página del plan para el aviso de semanas vacías. Nada
- * de aquí escribe ni consulta: todo sale de lo que `fetchPeriodizationById`
- * ya trajo.
+ * semana). Nada de aquí escribe ni consulta: todo sale de lo que ya se trajo.
  *
  *  · `ordenarSesionesDelDia` — un día puede tener 1, 2 o 3 sesiones (su
  *    semana real tiene lunes y viernes con carrera + fuerza + natación); se
@@ -14,17 +12,9 @@
  *  · `resumenDeLoHecho` — lo hecho de una sesión en una línea («✓ 30'59" ·
  *    6,3 km · 26 TSS»): la actividad emparejada manda; sin ella, el estado y el
  *    TSS que apuntó el entrenador; nunca se inventa un número.
- *  · `semanasVaciasPorDelante` — qué semanas que vienen están vacías y cuál es
- *    la semana con entrenos que se puede duplicar sobre ellas (el aviso
- *    «Las semanas del 19 y 26 oct están vacías — Duplicar · Ahora no»).
- *  · `semanaActivaPorDefecto` — la semana sobre la que se abre la vista y a la
- *    que salta el conmutador «Vista semanas / Hoja completa (Foto)» cuando el
- *    entrenador no ha tocado ninguna.
  */
 
 import { formatDuration } from "@/lib/format";
-import { offsetSemanas } from "./plan-temporal-state";
-import { todayIso } from "./utils";
 
 /* -------------------------------------------------------------------------- */
 /* Orden de las sesiones de un día                                             */
@@ -111,75 +101,4 @@ export function resumenDeLoHecho(
   }
   if (sesion.status === "skipped") return { tipo: "saltado", texto: "Saltado" };
   return null;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Semanas vacías por delante                                                  */
-/* -------------------------------------------------------------------------- */
-
-export interface SemanaConEntrenos {
-  id: string;
-  week_start: string;
-  /** Nº de sesiones de la semana (cualquier estado). */
-  entrenos: number;
-}
-
-export interface SemanasVacias {
-  /** Semanas por delante (en curso incluida) sin ni una sesión, en orden. */
-  vacias: Array<{ id: string; week_start: string }>;
-  /**
-   * La semana con entrenos inmediatamente ANTERIOR a la primera vacía: la que
-   * tiene sentido duplicar sobre ellas. `null` si no hay ninguna.
-   */
-  base: { id: string; week_start: string; entrenos: number } | null;
-}
-
-/**
- * Qué semanas de las próximas `semanasPorDelante` (la en curso cuenta como la
- * primera) están vacías. Las vividas no cuentan: ahí no se planifica.
- *
- * `semanasPorDelante` es el mismo número que el horizonte
- * (`resolverHorizonte().semanas`, 2 por doctrina), para que el aviso hable de
- * las mismas semanas con el horizonte encendido o apagado.
- */
-export function semanasVaciasPorDelante(
-  semanas: readonly SemanaConEntrenos[],
-  semanasPorDelante: number,
-  today: string = todayIso(),
-): SemanasVacias {
-  const ordenadas = [...semanas].sort((a, b) => a.week_start.localeCompare(b.week_start));
-  const tope = Math.max(1, Math.floor(semanasPorDelante));
-  const vacias = ordenadas.filter((s) => {
-    const off = offsetSemanas(s.week_start, today);
-    return off >= 0 && off <= tope - 1 && s.entrenos <= 0;
-  });
-  if (vacias.length === 0) return { vacias: [], base: null };
-  const primera = vacias[0]!.week_start;
-  const anteriores = ordenadas.filter((s) => s.week_start < primera && s.entrenos > 0);
-  const base = anteriores.length > 0 ? anteriores[anteriores.length - 1]! : null;
-  return {
-    vacias: vacias.map((s) => ({ id: s.id, week_start: s.week_start })),
-    base: base ? { id: base.id, week_start: base.week_start, entrenos: base.entrenos } : null,
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/* La semana activa por defecto                                                */
-/* -------------------------------------------------------------------------- */
-
-/**
- * La semana en curso; si el plan no la contiene, la primera que viene; si ya
- * pasó entero, la última. `null` solo con un plan sin semanas.
- */
-export function semanaActivaPorDefecto(
-  semanas: ReadonlyArray<{ id: string; week_start: string }>,
-  today: string = todayIso(),
-): string | null {
-  if (semanas.length === 0) return null;
-  const ordenadas = [...semanas].sort((a, b) => a.week_start.localeCompare(b.week_start));
-  const enCurso = ordenadas.find((s) => offsetSemanas(s.week_start, today) === 0);
-  if (enCurso) return enCurso.id;
-  const futura = ordenadas.find((s) => offsetSemanas(s.week_start, today) > 0);
-  if (futura) return futura.id;
-  return ordenadas[ordenadas.length - 1]!.id;
 }
