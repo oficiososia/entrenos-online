@@ -35,6 +35,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { formatLongDate } from "@/lib/periodization/utils";
+import { urlDelCatalogo } from "@/lib/periodization/url-del-catalogo";
 import type {
   SuggestedWorkout,
   UserSessionSummary,
@@ -112,34 +113,6 @@ const ZONE_CODES: readonly ZoneCode[] = [
 /** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
 const SEARCH_DEBOUNCE_MS = 300;
 
-/**
- * Builds the fetch URL for the library/workouts API.
- *
- * `q` y `zone` VIAJAN al servidor (2026-09-21). Antes este sheet —el "Más
- * opciones…" del quick-add— pedía 60 filas SIN `q` y filtraba en cliente: era
- * el mismo fallo que el popover, solo que con una rebanada mayor (2 de 94 para
- * "continuo"). El filtro va en la consulta.
- */
-function buildFetchUrl(
-  discipline: DiscFilter,
-  athleteLevels: Record<string, number>,
-  q: string,
-  zone: ZoneCode | "all",
-  limit = 60,
-): string {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (discipline !== "all") {
-    params.set("discipline", discipline);
-    const lvl = athleteLevels[discipline];
-    if (typeof lvl === "number") params.set("level", String(lvl));
-  } else {
-    params.set("discipline", "all");
-  }
-  if (q.trim()) params.set("q", q.trim());
-  if (zone !== "all") params.set("zone", zone);
-  return `/api/library/workouts?${params.toString()}`;
-}
-
 export function AddAssignmentSheet({
   open,
   onOpenChange,
@@ -207,7 +180,8 @@ export function AddAssignmentSheet({
     setWorkoutsLoading(true);
     setWorkoutsError(false);
 
-    fetch(buildFetchUrl(selectedDisc, athleteLevels, debouncedQuery, selectedZone))
+    // `q` y `zone` VIAJAN al servidor (el filtro va en la consulta).
+    fetch(urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, zona: selectedZone, limite: 60 }))
       .then((res) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json() as Promise<{ workouts: SuggestedWorkout[] }>;

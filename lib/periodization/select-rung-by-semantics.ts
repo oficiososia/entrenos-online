@@ -347,16 +347,7 @@ function selectByGrowingVolume<T extends RungLike>(
   const afterReserve = topAllowed || sorted.length <= d.minWindowRungs ? sorted : sorted.slice(0, -1);
   const window = afterReserve.slice(0, phaseWindowSize(afterReserve.length, input.phase, d));
 
-  const step = stepLadderByIndex(
-    window,
-    input.previousVariationIndex,
-    input.deload,
-    occurrence,
-    // Una celda de volumen creciente también tiene que RAMPAR cuando quien la
-    // proyecta no lleva cursor: sin esto, las semanas 2 y 3 del bloque
-    // aterrizaban las dos en `prev + 1`. Ver `stepsFromAnchor`.
-    input.stepsFromAnchor,
-  );
+  const step = stepLadderByIndex(window, input.previousVariationIndex, input.deload, occurrence);
   if (!step) return null;
 
   const prev = input.previousVariationIndex;

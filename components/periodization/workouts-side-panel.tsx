@@ -15,6 +15,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { formatDuration, formatVolume } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
+import { urlDelCatalogo } from "@/lib/periodization/url-del-catalogo";
 import {
   WorkoutFilters,
   type WorkoutTag,
@@ -52,35 +53,6 @@ const DISCIPLINE_TABS: Array<{
 
 /** Igual que el quick-add: no se relanza la búsqueda en cada tecla. */
 const SEARCH_DEBOUNCE_MS = 300;
-
-/**
- * Builds the fetch URL for the library/workouts API.
- *
- * `q` VIAJA al servidor (2026-09-21). Antes este panel pedía 60 filas sin `q` y
- * filtraba en memoria: buscaba dentro de una rebanada arbitraria del catálogo
- * (la tabla no lleva `ORDER BY`), no dentro del catálogo.
- */
-function buildFetchUrl(
-  discipline: DisciplineCode | "all",
-  athleteLevels: Record<string, number>,
-  tagCodes: string[],
-  q: string,
-  limit = 60,
-): string {
-  const params = new URLSearchParams({ limit: String(limit) });
-  if (discipline !== "all") {
-    params.set("discipline", discipline);
-    const lvl = athleteLevels[discipline];
-    if (typeof lvl === "number") params.set("level", String(lvl));
-  } else {
-    params.set("discipline", "all");
-  }
-  if (tagCodes.length > 0) {
-    params.set("tags", tagCodes.join(","));
-  }
-  if (q.trim()) params.set("q", q.trim());
-  return `/api/library/workouts?${params.toString()}`;
-}
 
 /**
  * Side panel that lazy-loads workouts from /api/library/workouts after the
@@ -125,12 +97,14 @@ export function WorkoutsSidePanel({
     setLoading(true);
     setError(null);
 
-    const url = buildFetchUrl(
-      selectedDiscipline,
-      athleteLevels,
-      selectedTagCodes,
-      debouncedQ,
-    );
+    // `q` VIAJA al servidor (el filtro va en la consulta, no sobre una rebanada).
+    const url = urlDelCatalogo({
+      disciplina: selectedDiscipline,
+      niveles: athleteLevels,
+      etiquetas: selectedTagCodes,
+      q: debouncedQ,
+      limite: 60,
+    });
 
     fetch(url)
       .then((res) => {
@@ -305,7 +279,7 @@ function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
   });
 
   // No `transform` style here: the floating ghost is rendered by
-  // <DragOverlay> at body root (see periodization-timeline). Applying
+  // <DragOverlay> at body root (see semana-editable). Applying
   // a transform on the source would (a) get clipped by the side panel's
   // overflow-y-auto scroll container and (b) create a stacking context
   // that sits under the sticky header/sidebar.

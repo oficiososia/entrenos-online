@@ -263,28 +263,46 @@ export async function leerCarrerasEfectivasDeVarios<T = any>(
   return { porAtleta, error: null };
 }
 
-/** Las pertenencias de varios atletas. FAIL-SOFT: cualquier fallo ⇒ sin grupos. */
-export async function leerPertenenciasDeVarios(
+/**
+ * Las pertenencias de varios atletas, con el FALLO dicho: `error` es un fallo
+ * real de lectura (no «los grupos aún no están activados», que es «sin
+ * grupos»). Quien pinta una pantalla lo usa para avisar en vez de enseñar a
+ * todos «sin grupo» (la tabla del equipo, `equipo-queries.ts`).
+ */
+export async function leerPertenenciasDeVariosConFallo(
   supabase: SupabaseLike,
   athleteIds: readonly string[],
-): Promise<Map<string, PertenenciaAGrupo>> {
-  const out = new Map<string, PertenenciaAGrupo>();
-  if (athleteIds.length === 0) return out;
+): Promise<{ porAtleta: Map<string, PertenenciaAGrupo>; error: string | null }> {
+  const porAtleta = new Map<string, PertenenciaAGrupo>();
+  if (athleteIds.length === 0) return { porAtleta, error: null };
   try {
     const { data, error } = await supabase
       .from("athlete_group_members")
       .select(COLUMNAS_PERTENENCIA)
       .in("athlete_id", [...athleteIds]);
     if (error) {
-      if (!esGruposSinActivar(error)) console.warn("[carreras] no se pudieron leer los grupos:", error.message ?? error);
-      return out;
+      if (esGruposSinActivar(error)) return { porAtleta, error: null };
+      console.warn("[carreras] no se pudieron leer los grupos:", error.message ?? error);
+      return { porAtleta, error: error.message ?? "Error de lectura" };
     }
     for (const fila of (data ?? []) as Array<Record<string, unknown>>) {
       const p = parsearPertenencia(fila);
-      if (p && typeof fila.athlete_id === "string") out.set(fila.athlete_id, p);
+      if (p && typeof fila.athlete_id === "string") porAtleta.set(fila.athlete_id, p);
     }
-  } catch {
-    /* fail-soft */
+    return { porAtleta, error: null };
+  } catch (e) {
+    return { porAtleta, error: e instanceof Error ? e.message : "Error de lectura" };
   }
-  return out;
+}
+
+/**
+ * Las pertenencias de varios atletas. FAIL-SOFT: cualquier fallo ⇒ sin
+ * grupos (lo usan el motor y el mapa del grupo, que no tienen dónde avisar);
+ * para avisar del fallo, `leerPertenenciasDeVariosConFallo`.
+ */
+export async function leerPertenenciasDeVarios(
+  supabase: SupabaseLike,
+  athleteIds: readonly string[],
+): Promise<Map<string, PertenenciaAGrupo>> {
+  return (await leerPertenenciasDeVariosConFallo(supabase, athleteIds)).porAtleta;
 }

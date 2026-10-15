@@ -86,10 +86,15 @@ export const TOPE_DESCRIPCION_EN_PROMPT = 1_000;
  * semana, ~15 cada una. Salida probable: 3-6 mil con procedencia + el
  * razonamiento bajo → 6 mil. La máxima es el tope de salida.
  */
+// Calibrado el 15-oct con las DOS primeras llamadas reales (gpt-5): 468 filas
+// → 27.405 de entrada y 6.850 de salida (0,1028 $); 541 filas → 33.182 y
+// 6.702 (0,1061 $). La estimación anterior (20 por fila, 6 mil de salida) se
+// quedaba en la mitad de la entrada. Con estos valores sale 0,107 y 0,112 $:
+// algo por encima de lo real, a propósito.
 const TOKENS_INSTRUCCIONES = 3_000;
-const TOKENS_POR_SESION = 20;
+const TOKENS_POR_SESION = 55;
 const TOKENS_POR_SEMANA = 15;
-const TOKENS_SALIDA_PROBABLE = 6_000;
+const TOKENS_SALIDA_PROBABLE = 7_000;
 
 export interface EstimacionDeCoste {
   /** Lo esperable. */

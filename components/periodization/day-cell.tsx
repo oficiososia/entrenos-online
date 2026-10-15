@@ -6,6 +6,12 @@
  * el orden en que se hacen (`ordenarSesionesDelDia`, por `scheduled_time`), y
  * un «＋» SIEMPRE visible que abre el panel del hueco (sugerencias de su
  * biblioteca + buscador). Es zona de soltar para arrastrar sesiones.
+ *
+ * `MarcoDelDia` es la caja del día sin lo que lleva dentro: el número, «hoy»,
+ * el «＋» y los estados (abierto, fuera del plan, soltando encima). La usan
+ * este `DayCell` y el día de la semana del GRUPO
+ * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`), así que los dos
+ * días son el mismo por construcción.
  */
 
 import * as React from "react";
@@ -35,23 +41,62 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization }
     disabled: !withinPeriodization,
   });
 
-  const isToday = date === todayIso();
-  const d = parseDate(date);
-  const initial = dayInitial(d);
-  const dayNum = d.getUTCDate();
   const abierto = huecoAbierto?.microcycleId === microcycleId && huecoAbierto.date === date;
   const ordenadas = React.useMemo(() => ordenarSesionesDelDia(assignments), [assignments]);
 
   return (
-    <div
+    <MarcoDelDia
       ref={setNodeRef}
+      date={date}
+      fueraDelPlan={!withinPeriodization}
+      encima={isOver}
+      abierto={abierto}
+      onAnadir={withinPeriodization ? () => openHueco(microcycleId, date) : undefined}
+    >
+      {ordenadas.map((a) => (
+        <AssignmentCard key={a.id} assignment={a} draggable={withinPeriodization} />
+      ))}
+    </MarcoDelDia>
+  );
+}
+
+export function MarcoDelDia({
+  ref,
+  date,
+  fueraDelPlan = false,
+  encima = false,
+  abierto,
+  onAnadir,
+  children,
+}: {
+  ref?: React.Ref<HTMLDivElement>;
+  date: string; // YYYY-MM-DD
+  /** Fuera de las fechas del plan: atenuado y sin «＋». */
+  fueraDelPlan?: boolean;
+  /** Algo se está soltando encima (arrastre). */
+  encima?: boolean;
+  /** Su panel del hueco está abierto. */
+  abierto: boolean;
+  /** El «＋»; sin él no se pinta. */
+  onAnadir?: () => void;
+  /** Las sesiones del día, ya en su orden. */
+  children: React.ReactNode;
+}) {
+  const isToday = date === todayIso();
+  const d = parseDate(date);
+  const initial = dayInitial(d);
+  const dayNum = d.getUTCDate();
+
+  return (
+    <div
+      ref={ref}
       data-day-cell
       className={cn(
         "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
-        !withinPeriodization && "bg-muted/40 opacity-50",
+        fueraDelPlan && "bg-muted/40 opacity-50",
         // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
         // oscuro), no con --accent: como borde se quedaba en 1.2:1.
-        isOver && "border-primary bg-primary/10 ring-2 ring-primary/40",
+        encima && "border-primary bg-primary/10 ring-2 ring-primary/40",
         abierto && "border-primary ring-2 ring-primary/30",
         isToday && "border-foreground/40",
       )}
@@ -65,15 +110,11 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization }
           {isToday ? <span className="ml-1 font-sans text-[10px] uppercase tracking-wider">hoy</span> : null}
         </span>
       </div>
-      <div className="flex flex-col gap-1">
-        {ordenadas.map((a) => (
-          <AssignmentCard key={a.id} assignment={a} draggable={withinPeriodization} />
-        ))}
-      </div>
-      {withinPeriodization ? (
+      <div className="flex flex-col gap-1">{children}</div>
+      {onAnadir ? (
         <button
           type="button"
-          onClick={() => openHueco(microcycleId, date)}
+          onClick={onAnadir}
           aria-label={`Añadir sesión el ${date}`}
           aria-expanded={abierto}
           className={cn(

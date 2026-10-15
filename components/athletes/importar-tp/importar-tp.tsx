@@ -41,6 +41,9 @@
  *   6. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas
  *      (las de lo hecho y las del corpus) ya cuentan como «ya estaban».
  *
+ * «Ya estaban» del resultado es el de la tarjeta: lo que ya estaba no viaja, y
+ * cada atleta empieza el resultado con esa cuenta (`planDeGuardado`).
+ *
  * ## Quién manda en cada fichero
  *
  * La propuesta de `emparejar` (único candidato) o la elección a mano; una
@@ -79,8 +82,8 @@ import {
 import { guardarEnOrden, vacioDe, type OpcionesDeGuardado, type TrabajoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
 import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
 import {
-  filasAGuardar,
   pasadaEnSeco,
+  planDeGuardado,
   temporadasConPlanificadas,
   type FicheroLeido,
 } from "@/lib/importacion-tp/pasada-en-seco";
@@ -368,7 +371,7 @@ export function ImportarTp({
     () => pasadaEnSeco(ficherosLeidos, yaImportadas, datosDelCruce),
     [ficherosLeidos, yaImportadas, datosDelCruce],
   );
-  const aGuardar = React.useMemo(() => filasAGuardar(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
+  const aGuardar = React.useMemo(() => planDeGuardado(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
 
   // Los ficheros de entreno (.FIT): de quién son y qué pasará con ellos.
   const ficherosConEntrenos = React.useMemo<FicheroConEntrenos[]>(
@@ -487,9 +490,10 @@ export function ImportarTp({
   function importar() {
     if (motivoApagado !== null) return;
     // La foto del trabajo, AHORA: lo que cambie en la pantalla mientras corre no lo toca.
-    const plan = [...aGuardar].map(([ref, sesiones]) => ({
+    const plan = [...aGuardar].map(([ref, p]) => ({
       ref,
-      sesiones,
+      sesiones: p.sesiones,
+      yaEstabanSinViajar: p.yaEstabanSinViajar,
       nombre: nombres.get(ref)?.nombre ?? "Atleta",
       nuevo: esRefDeLinea(ref),
     }));
@@ -497,6 +501,7 @@ export function ImportarTp({
     const planDeEntrenos = [...entrenos]
       .filter(([, e]) => (e?.aGuardar ?? 0) > 0)
       .map(([ref]) => ({ ref, entrenos: entrenosAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
+    const conFicheros = plan.some((p) => p.sesiones.length > 0);
     empezarACrear(async () => {
       setGuardado(null);
       setPotencia(null);
@@ -507,7 +512,7 @@ export function ImportarTp({
           gruposQueNoSeCrean: sinCrearVigentes,
           consentimiento: { declarado: consentimiento, version: CONSENTIMIENTO_VERSION },
           resumen: { ...resumenDeLaPasada(pasada) },
-          conFicheros: plan.length > 0 || planDeEntrenos.length > 0,
+          conFicheros: conFicheros || planDeEntrenos.length > 0,
         });
         setResultado(r);
         // Lo declarado vale para esta importación: otra pide su propia casilla.
@@ -526,7 +531,13 @@ export function ImportarTp({
             );
             continue;
           }
-          trabajos.push({ atletaId, nombre: p.nombre, nuevo: p.nuevo, llamadas: trocearSesiones(p.sesiones) });
+          trabajos.push({
+            atletaId,
+            nombre: p.nombre,
+            nuevo: p.nuevo,
+            llamadas: trocearSesiones(p.sesiones),
+            yaEstabanSinViajar: p.yaEstabanSinViajar,
+          });
         }
         const deEntrenos: TrabajoDeEntrenos[] = [];
         for (const p of planDeEntrenos) {

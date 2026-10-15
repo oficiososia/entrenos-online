@@ -900,7 +900,7 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
 
     consentir();
     fireEvent.click(boton());
-    await screen.findByTestId("total-de-sesiones");
+    const total = await screen.findByTestId("total-de-sesiones");
     const filas = guardarAction.mock.calls[0][2] as Array<{ crudo: Record<string, string> }>;
     expect(filas).toHaveLength(8);
     for (const f of filas) {
@@ -908,6 +908,9 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
         ["PlannedDistanceInMeters", "PlannedDuration", "Title", "WorkoutDay", "WorkoutDescription", "WorkoutType"].sort(),
       );
     }
+    // Las 9 hechas no viajan, pero el resultado dice lo mismo que la tarjeta: «9 ya estaban», no «0».
+    expect(total.textContent).toMatch(/0 sesiones guardadas · 9 ya estaban y no se tocó/);
+    expect(screen.getByTestId("sesiones-de-atleta").textContent).toMatch(/0 guardadas · 9 ya estaban · 8 días planificados → corpus/);
   });
 
   it("lo planificado que ya está en el corpus cuenta como «ya estaban» en su tarjeta", async () => {

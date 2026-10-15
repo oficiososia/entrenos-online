@@ -2,10 +2,15 @@
 
 /**
  * microcycle-grid.tsx — UNA SEMANA de la vista de semanas: una FILA con la
- * cabecera de la semana a la izquierda y sus siete días (lunes…domingo) a la
- * derecha. Filas = semanas, columnas = días: la estructura del boceto
- * aprobado por el dueño. La cabecera de días la pinta el bloque
- * (periodization-timeline.tsx), una vez por bloque.
+ * cabecera de la semana a la izquierda, sus siete días (lunes…domingo) y el
+ * resumen de la semana a la derecha. Filas = semanas, columnas = días: la
+ * estructura del boceto aprobado por el dueño. La cabecera de días la pinta
+ * `SemanasConCabecera`, una vez por bloque.
+ *
+ * `SemanasConCabecera` es el marco que comparten todos los sitios que pintan
+ * semanas: el desplazamiento horizontal y la cabecera de días, una vez por
+ * bloque (la vista de semanas del plan) o una vez para la semana abierta del
+ * mapa de temporada.
  *
  * La cabecera de la semana lleva TODO a la vista (nada en menús ni al pasar el
  * ratón): número y fechas, tipo de semana (carga / descarga…), cuántas
@@ -43,6 +48,7 @@ import { isWeekLived, type EstadoDeSemana } from "@/lib/periodization/plan-tempo
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-factors";
 import { CompletarSemanaButton } from "./completar-semana-button";
+import { ResumenDeLaSemana } from "./resumen-de-la-semana";
 import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
 import {
   EstadoSemanaBadge,
@@ -50,9 +56,73 @@ import {
   SemanaPrevistaPanel,
 } from "./estado-semana";
 
-/** Rejilla de la fila: cabecera de semana + 7 días. La comparte la cabecera de días del bloque. */
+/**
+ * Rejilla de la fila: cabecera de semana + 7 días + resumen. La comparten la
+ * cabecera de días y la fila de la semana del GRUPO
+ * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`).
+ */
 export const COLUMNAS_SEMANA =
-  "grid grid-cols-[minmax(9.5rem,11rem)_repeat(7,minmax(6.5rem,1fr))] gap-1";
+  "grid grid-cols-[minmax(9.5rem,11rem)_repeat(7,minmax(6.5rem,1fr))_minmax(9rem,11rem)] gap-1";
+
+/**
+ * La caja de la cabecera de una semana (la primera columna de la fila). En
+ * iPad los botones de dentro ganan un área táctil de 44 px (`touch-target`,
+ * 10 px por arriba y por abajo): con 6 px de hueco entre filas el de abajo se
+ * comería el pie del de arriba. 12 px lo evita.
+ */
+export const CLASE_CABECERA_DE_SEMANA =
+  "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3";
+
+/** El tipo de la semana (Carga, Descarga…), con la descarga en verde. */
+export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: string; descarga: boolean }) {
+  return (
+    <span
+      className={cn(
+        "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+        descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
+      )}
+    >
+      {etiqueta}
+    </span>
+  );
+}
+
+const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
+
+/**
+ * El marco de unas semanas: FILAS = SEMANAS, COLUMNAS = DÍAS. La cabecera de
+ * días va una vez; en pantallas estrechas el marco se desplaza en horizontal
+ * con la semana intacta (lunes → domingo).
+ *
+ * `relative`: lo que va `absolute` dentro (los `sr-only` de cada día) tiene que
+ * quedarse DENTRO del desplazamiento; sin un ancestro posicionado aquí, en
+ * móvil ensanchaban la página entera a 900 px.
+ */
+export function SemanasConCabecera({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
+      <div className="flex min-w-[66rem] flex-col gap-2">
+        <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
+          <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Semana
+          </span>
+          {DIAS_CABECERA.map((d) => (
+            <span
+              key={d}
+              className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
+            >
+              {d}
+            </span>
+          ))}
+          <span className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+            Total
+          </span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
+}
 
 interface MicrocycleGridProps {
   microcycle: MicrocycleRow;
@@ -83,6 +153,24 @@ interface MicrocycleGridProps {
   estado?: EstadoDeSemana | null;
   /** Lo que la semana sí tiene (volumen, zonas, tipo) cuando aún no tiene entrenos. */
   resumenPrevisto?: ResumenSemanaPrevista | null;
+  /**
+   * ¿Puede la máquina completar esta semana? «Completar» / «Rellenar» reparten
+   * con los objetivos de zona de la metodología del plan
+   * (`microcycle_zone_targets`): sin ellos la pasada se niega, y el botón no se
+   * pinta. Por defecto sí (la vista de semanas del plan); el mapa de
+   * temporada lo pasa, porque un plan creado desde el mapa no tiene metodología.
+   */
+  puedeCompletar?: boolean;
+  /**
+   * Las horas que el mapa de temporada prevé para esta semana, si las conoce
+   * (el resumen las pone detrás del total: «9:45 / 10,5 h»). Sin ellas, solo el total.
+   */
+  horasObjetivo?: number | null;
+  /**
+   * Las asignaciones del plan no se pudieron leer enteras (`data_issues`): el
+   * resumen de la semana dice «—» en vez de ceros que parecen medidos.
+   */
+  lecturaFallida?: boolean;
 }
 
 export function MicrocycleGrid({
@@ -96,6 +184,9 @@ export function MicrocycleGrid({
   horizonte,
   estado,
   resumenPrevisto,
+  puedeCompletar = true,
+  horasObjetivo = null,
+  lecturaFallida = false,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> = [];
@@ -148,15 +239,7 @@ export function MicrocycleGrid({
         </div>
       ) : null}
       <div className={COLUMNAS_SEMANA}>
-        <div
-          className={cn(
-            // En iPad los botones de la cabecera ganan un área táctil de 44 px
-            // (`touch-target`, 10 px por arriba y por abajo): con 6 px de hueco
-            // entre filas el de abajo se comería el pie del de arriba. 12 px lo evita.
-            "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3",
-            descarga && "border-dashed",
-          )}
-        >
+        <div className={cn(CLASE_CABECERA_DE_SEMANA, descarga && "border-dashed")}>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="text-sm font-semibold text-foreground">Sem {numero}</span>
             <span className="font-mono tabular-nums text-muted-foreground">
@@ -164,18 +247,7 @@ export function MicrocycleGrid({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            {etiquetaTipo ? (
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
-                  descarga
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : "bg-muted text-foreground/80",
-                )}
-              >
-                {etiquetaTipo}
-              </span>
-            ) : null}
+            {etiquetaTipo ? <EtiquetaDeTipoDeSemana etiqueta={etiquetaTipo} descarga={descarga} /> : null}
             {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
           </div>
           <p className="text-muted-foreground">
@@ -205,7 +277,7 @@ export function MicrocycleGrid({
                 dos son la misma pasada (la máquina pone SOLO en días libres,
                 sin tocar lo tuyo) y se deshacen desde el toast. La vivida no
                 se toca. */}
-            {!vivida ? (
+            {!vivida && puedeCompletar ? (
               <CompletarSemanaButton
                 periodizationId={periodizationId}
                 microcycleId={microcycle.id}
@@ -252,6 +324,7 @@ export function MicrocycleGrid({
             withinPeriodization={day.within}
           />
         ))}
+        <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
       </div>
     </div>
   );

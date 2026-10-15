@@ -14,9 +14,10 @@
  * perder al quitar un bloque.
  *
  * Es la ÚNICA lectura de la estructura: la usan el grupo
- * (`lib/grupos/bloques-del-plan-queries.ts`, con sus huecos) y el atleta
- * (`plan-del-atleta-queries.ts`, con sus entrenos), y sus tests. Cliente
- * estructural.
+ * (`lib/grupos/bloques-del-plan-queries.ts`, con sus huecos), el atleta
+ * (`plan-del-atleta-queries.ts`, con sus entrenos) y, en tanda para muchos
+ * planes (`leerEstructurasGuardadas`), la tabla del equipo
+ * (`equipo/equipo-queries.ts`). Cliente estructural.
  */
 
 import type { EstructuraGuardada } from "./cambios-de-bloques";
@@ -35,81 +36,174 @@ export interface EstructuraLeida {
 
 export type ResultadoEstructura = { ok: true; data: EstructuraLeida } | { ok: false; error: string };
 
+/** Lo que cuelga de cada semana (id → n), contado por quien llama. */
+type ContarPorSemana = (semanaIds: readonly string[]) => Promise<{ porSemana: Map<string, number>; error: string | null }>;
+
+/**
+ * Cuántos ids van en cada `.in()`: PostgREST corta en 1.000 filas y no avisa,
+ * así que los bloques y las semanas de muchos planes se piden por trozos.
+ */
+const IDS_POR_CONSULTA = 40;
+
+function trozos<T>(xs: readonly T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+interface MesoLeido {
+  id: string;
+  periodization_id: string;
+  start_date: string;
+  end_date: string;
+  order_index: number;
+  phase_id: number | null;
+  coach_block_objective: string | null;
+  weekly_hours_target: unknown;
+  loading_pattern: string | null;
+  coach_block_mode: string | null;
+  coach_limiter_discipline: string | null;
+  coach_block_adjusted: boolean | null;
+}
+
 /** La estructura del plan `p`. `contarPorSemana` da lo que cuelga de cada semana (id → n). */
 export async function leerEstructuraGuardada(
   supabase: SupabaseLike,
   p: { id: string; start_date: string; end_date: string },
-  contarPorSemana: (semanaIds: readonly string[]) => Promise<{ porSemana: Map<string, number>; error: string | null }>,
+  contarPorSemana: ContarPorSemana,
 ): Promise<ResultadoEstructura> {
-  const [mRes, fRes] = await Promise.all([
-    supabase
-      .from("mesocycles")
-      .select(
-        "id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted",
-      )
-      .eq("periodization_id", p.id),
+  const r = (await leerEstructurasGuardadas(supabase, [p], contarPorSemana)).get(p.id);
+  return r ?? { ok: false, error: "No se pudieron leer los bloques del plan." };
+}
+
+/**
+ * La estructura de VARIOS planes de una vez (la tabla del equipo): las fases
+ * se leen UNA vez y los bloques, semanas y casillas en tanda por
+ * `periodization_id` / `mesocycle_id`, en vez de 4 consultas por plan. Lo que
+ * falla se marca en SU plan (`ok: false`), no en todos.
+ */
+export async function leerEstructurasGuardadas(
+  supabase: SupabaseLike,
+  planes: ReadonlyArray<{ id: string; start_date: string; end_date: string }>,
+  contarPorSemana: ContarPorSemana,
+): Promise<Map<string, ResultadoEstructura>> {
+  const out = new Map<string, ResultadoEstructura>();
+  if (planes.length === 0) return out;
+  const fallo = new Map<string, string>();
+  const ponFallo = (planId: string, error: string) => {
+    if (!fallo.has(planId)) fallo.set(planId, error);
+  };
+
+  const [mResList, fRes] = await Promise.all([
+    Promise.all(
+      trozos(planes.map((p) => p.id), IDS_POR_CONSULTA).map(async (ids) => ({
+        ids,
+        r: await supabase
+          .from("mesocycles")
+          .select(
+            "id, periodization_id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted",
+          )
+          .in("periodization_id", ids),
+      })),
+    ),
     supabase.from("training_phases").select("id, code"),
   ]);
-  if (mRes.error) return { ok: false, error: `No se pudieron leer los bloques del plan (${mRes.error.message ?? "error"}).` };
-  if (fRes.error) return { ok: false, error: `No se pudieron leer las fases (${fRes.error.message ?? "error"}).` };
+  if (fRes.error) {
+    const error = `No se pudieron leer las fases (${fRes.error.message ?? "error"}).`;
+    for (const p of planes) out.set(p.id, { ok: false, error });
+    return out;
+  }
   const codigoDeFase = new Map(((fRes.data ?? []) as Array<{ id: number; code: string }>).map((f) => [f.id, f.code] as const));
-  const mesos = (mRes.data ?? []) as Array<{
-    id: string;
-    start_date: string;
-    end_date: string;
-    order_index: number;
-    phase_id: number | null;
-    coach_block_objective: string | null;
-    weekly_hours_target: unknown;
-    loading_pattern: string | null;
-    coach_block_mode: string | null;
-    coach_limiter_discipline: string | null;
-    coach_block_adjusted: boolean | null;
-  }>;
-  const ids = mesos.map((m) => m.id);
-  const [sRes, casillas] = await Promise.all([
-    ids.length > 0
-      ? supabase.from("microcycles").select("id, mesocycle_id, week_start, microcycle_type").in("mesocycle_id", ids)
-      : Promise.resolve({ data: [], error: null }),
-    leerCasillas(supabase, ids),
-  ]);
-  if (sRes.error) return { ok: false, error: `No se pudieron leer las semanas del plan (${sRes.error.message ?? "error"}).` };
-  const avisos: string[] = [];
-  if (casillas.error) avisos.push(`No se pudieron leer las casillas de los deportes (${casillas.error}).`);
-  const semanas = (sRes.data ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>;
-  const cuenta = await contarPorSemana(semanas.map((s) => s.id));
-  if (cuenta.error) return { ok: false, error: cuenta.error };
 
-  const bloquesAMano: Record<string, BloqueAMano> = {};
-  for (const m of mesos) {
-    const modo = m.coach_block_mode ?? null;
-    const limitador = m.coach_limiter_discipline ?? null;
-    const ajustado = m.coach_block_adjusted === true;
-    if (modo || limitador || ajustado) bloquesAMano[m.id] = { modo, limitador, ajustado };
+  const mesos: MesoLeido[] = [];
+  for (const { ids, r } of mResList) {
+    if (r.error) {
+      for (const id of ids) ponFallo(id, `No se pudieron leer los bloques del plan (${r.error.message ?? "error"}).`);
+      continue;
+    }
+    mesos.push(...((r.data ?? []) as MesoLeido[]));
+  }
+  const planDelMeso = new Map(mesos.map((m) => [m.id, m.periodization_id] as const));
+  const mesoIds = mesos.map((m) => m.id);
+
+  const [sResList, casillasList] = await Promise.all([
+    Promise.all(
+      trozos(mesoIds, IDS_POR_CONSULTA).map(async (ids) => ({
+        ids,
+        r: await supabase.from("microcycles").select("id, mesocycle_id, week_start, microcycle_type").in("mesocycle_id", ids),
+      })),
+    ),
+    Promise.all(trozos(mesoIds, IDS_POR_CONSULTA).map(async (ids) => ({ ids, c: await leerCasillas(supabase, ids) }))),
+  ]);
+
+  const semanas: Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }> = [];
+  for (const { ids, r } of sResList) {
+    if (r.error) {
+      for (const m of ids) ponFallo(planDelMeso.get(m) ?? "", `No se pudieron leer las semanas del plan (${r.error.message ?? "error"}).`);
+      continue;
+    }
+    semanas.push(...((r.data ?? []) as typeof semanas));
+  }
+  const tiposPorBloque = new Map<string, EstructuraGuardada["bloques"][number]["tipos"]>();
+  const avisosDelPlan = new Map<string, string[]>();
+  let casillasCompletas = true;
+  for (const { ids, c } of casillasList) {
+    if (!c.migracion) casillasCompletas = false;
+    for (const [id, tipos] of c.porBloque) tiposPorBloque.set(id, tipos);
+    if (c.error) {
+      for (const m of ids) {
+        const planId = planDelMeso.get(m) ?? "";
+        const avisos = avisosDelPlan.get(planId) ?? [];
+        const aviso = `No se pudieron leer las casillas de los deportes (${c.error}).`;
+        if (!avisos.includes(aviso)) avisos.push(aviso);
+        avisosDelPlan.set(planId, avisos);
+      }
+    }
   }
 
-  const guardado: EstructuraGuardada = {
-    inicio: p.start_date,
-    fin: p.end_date,
-    bloques: [...mesos]
-      .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.order_index - b.order_index)
-      .map((m) => ({
-        id: m.id,
-        inicio: m.start_date,
-        fin: m.end_date,
-        phase_code: m.phase_id != null ? (codigoDeFase.get(m.phase_id) ?? null) : null,
-        objetivo: m.coach_block_objective ?? null,
-        horas: num(m.weekly_hours_target),
-        tipos: casillas.porBloque.get(m.id) ?? {},
-        loading_pattern: m.loading_pattern ?? null,
-      })),
-    semanas: semanas.map((s) => ({
-      id: s.id,
-      lunes: s.week_start,
-      mesocycle_id: s.mesocycle_id,
-      microcycle_type: s.microcycle_type,
-      huecos: cuenta.porSemana.get(s.id) ?? 0,
-    })),
-  };
-  return { ok: true, data: { guardado, bloquesAMano, casillasCompletas: casillas.migracion, avisos } };
+  const cuenta = await contarPorSemana(semanas.map((x) => x.id));
+
+  for (const p of planes) {
+    const error = fallo.get(p.id) ?? cuenta.error;
+    if (error) {
+      out.set(p.id, { ok: false, error });
+      continue;
+    }
+    const susMesos = mesos.filter((m) => m.periodization_id === p.id);
+    const suyos = new Set(susMesos.map((m) => m.id));
+    const bloquesAMano: Record<string, BloqueAMano> = {};
+    for (const m of susMesos) {
+      const modo = m.coach_block_mode ?? null;
+      const limitador = m.coach_limiter_discipline ?? null;
+      const ajustado = m.coach_block_adjusted === true;
+      if (modo || limitador || ajustado) bloquesAMano[m.id] = { modo, limitador, ajustado };
+    }
+    const guardado: EstructuraGuardada = {
+      inicio: p.start_date,
+      fin: p.end_date,
+      bloques: [...susMesos]
+        .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.order_index - b.order_index)
+        .map((m) => ({
+          id: m.id,
+          inicio: m.start_date,
+          fin: m.end_date,
+          phase_code: m.phase_id != null ? (codigoDeFase.get(m.phase_id) ?? null) : null,
+          objetivo: m.coach_block_objective ?? null,
+          horas: num(m.weekly_hours_target),
+          tipos: tiposPorBloque.get(m.id) ?? {},
+          loading_pattern: m.loading_pattern ?? null,
+        })),
+      semanas: semanas
+        .filter((x) => suyos.has(x.mesocycle_id))
+        .map((x) => ({
+          id: x.id,
+          lunes: x.week_start,
+          mesocycle_id: x.mesocycle_id,
+          microcycle_type: x.microcycle_type,
+          huecos: cuenta.porSemana.get(x.id) ?? 0,
+        })),
+    };
+    out.set(p.id, { ok: true, data: { guardado, bloquesAMano, casillasCompletas, avisos: avisosDelPlan.get(p.id) ?? [] } });
+  }
+  return out;
 }

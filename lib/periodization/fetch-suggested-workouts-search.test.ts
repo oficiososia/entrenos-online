@@ -77,7 +77,7 @@ function at(r: Row, path: string): unknown {
 }
 
 interface Predicate {
-  kind: "eq" | "ilike" | "in";
+  kind: "eq" | "ilike" | "in" | "notin";
   column: string;
   value: unknown;
 }
@@ -115,6 +115,8 @@ function makeSupabase(fixture: Fx) {
             rows = rows.filter((r) => at(r, p.column) === p.value);
           } else if (p.kind === "in") {
             rows = rows.filter((r) => (p.value as unknown[]).includes(at(r, p.column)));
+          } else if (p.kind === "notin") {
+            rows = rows.filter((r) => !(p.value as unknown[]).includes(at(r, p.column)));
           } else {
             const needle = String(p.value).replaceAll("%", "").toLowerCase();
             rows = rows.filter((r) => String(at(r, p.column) ?? "").toLowerCase().includes(needle));
@@ -148,6 +150,10 @@ function makeSupabase(fixture: Fx) {
         },
         ilike: (column: string, value: unknown) => {
           preds.push({ kind: "ilike", column, value });
+          return api;
+        },
+        filter: (column: string, op: string, value: string) => {
+          if (op === "not.in") preds.push({ kind: "notin", column, value: value.replace(/[()]/g, "").split(",") });
           return api;
         },
         then<T>(
@@ -287,5 +293,43 @@ describe("fetchSuggestedWorkouts — el texto se filtra EN la consulta, no despu
     });
 
     expect(res.map((w) => w.id)).not.toContain(300);
+  });
+});
+
+describe("fetchSuggestedWorkouts — «Todas» sigue a SU nivel en cada disciplina", () => {
+  /** Cada disciplina con entrenos a dos niveles: el del atleta y otro. */
+  function porNiveles(): Row[] {
+    let id = 1;
+    const out: Row[] = [];
+    for (const disc of ["natacion", "ciclismo", "carrera"]) {
+      for (const level of [5, 8]) {
+        for (let k = 0; k < 4; k += 1) out.push(row(id++, `${disc} N${level} #${k}`, { disc, level }));
+      }
+    }
+    out.push(row(id++, "fuerza", { disc: "gimnasio", level: 3 }));
+    return out;
+  }
+
+  it("con «Todas» y los niveles del atleta, ninguna disciplina trae otro nivel", async () => {
+    fx.table = porNiveles();
+    const res = await fetchSuggestedWorkouts({
+      athleteLevels: { natacion: 8, ciclismo: 5, carrera: 8 },
+      disciplineCode: null,
+      limit: LIMITE,
+    });
+    const nivelDe: Record<string, number> = { natacion: 8, ciclismo: 5, carrera: 8 };
+    for (const w of res) {
+      if (w.disc_code in nivelDe) expect(w.level_n, `${w.disc_code} ${w.description}`).toBe(nivelDe[w.disc_code]);
+    }
+    // Las tres disciplinas aparecen (por turnos), y la que no tiene nivel también.
+    expect(new Set(res.map((w) => w.disc_code))).toEqual(new Set(["natacion", "ciclismo", "carrera", "gimnasio"]));
+    expect(res).toHaveLength(13);
+  });
+
+  it("sin niveles, «Todas» es una sola consulta sin filtro de nivel (como siempre)", async () => {
+    fx.table = porNiveles();
+    await fetchSuggestedWorkouts({ athleteLevels: {}, disciplineCode: null, limit: LIMITE });
+    expect(fx.queries).toBe(1);
+    expect(fx.predicates.some((p) => p.column === "workout_blocks.athlete_levels.n")).toBe(false);
   });
 });

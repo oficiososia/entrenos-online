@@ -1,0 +1,310 @@
+/**
+ * duplicar-huecos-escritura.ts — «Duplicar semana» del PLAN DEL GRUPO contra la
+ * BD: la vista previa (solo lee), la escritura y su «Deshacer».
+ *
+ * La vista previa y la escritura llaman a la MISMA lectura y al MISMO plan
+ * (`planDeDuplicarHuecos`, duplicar-huecos.ts): lo que se enseña es lo que se
+ * escribe, y si al escribir el plan ya no da la huella que se enseñó (la
+ * biblioteca o la semana cambiaron entre medias), no se escribe nada y se dice.
+ * Ninguna regla vive aquí.
+ *
+ * Escribe en `group_plan_slots` y en nada más: los atletas no reciben nada
+ * hasta «Aplicar», como cualquier hueco nuevo.
+ *
+ * ── ESCRIBIR Y DESHACER, EXACTOS ────────────────────────────────────────────
+ * No hay transacción para las escrituras del grupo (no hay ninguna RPC del
+ * grupo; todo va por PostgREST), así que se escribe en DOS sentencias, cada
+ * una atómica por sí misma: las copias en UN insert y lo sustituido en UN
+ * update (borrado en blando, sin tocar la revisión). Si el segundo falla, las
+ * copias recién creadas (no han llegado a nadie) se BORRAN y todo queda como
+ * estaba, sin revisiones de más. «Deshacer» borra las copias que nunca se
+ * aplicaron (si alguna llegó ya a un atleta, se quita en blando para que el
+ * siguiente «Aplicar» se la quite) y devuelve lo sustituido con su
+ * `updated_at` de antes: tras duplicar y deshacer no queda nada «pendiente de
+ * aplicar» ni ninguna revisión movida.
+ *
+ * Solo lee columnas sueltas (sin embebidos): corre igual en Supabase y en el
+ * Postgres en memoria de sus tests (`duplicar-huecos-escritura.test.ts`).
+ * Lo llaman las server actions de `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
+ */
+
+import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
+import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import { todayIso } from "@/lib/periodization/utils";
+import {
+  filaDeHuecoNuevo,
+  planDeDuplicarHuecos,
+  progresionPorOrdenDelGrupo,
+  semanasSiguientes,
+  type PlanDeDuplicado,
+  type SemanaDelPlanDelGrupo,
+} from "./duplicar-huecos";
+import { esDescarga, tiposDeLasSemanasGuardadas } from "./estructura-del-plan";
+import type { HuecoDelGrupo } from "./hueco";
+import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import { aHueco, cargarTraducciones, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
+import { MENSAJE_PLAN_PENDIENTE, type Resultado } from "./plan-del-grupo-escritura";
+
+/** La escritura se niega: lo que se enseñó ya no es lo que se escribiría. */
+export const MENSAJE_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
+
+export interface PeticionDeDuplicado {
+  planId: string;
+  /** La semana que se copia. */
+  origenId: string;
+  /** Cuántas semanas siguientes (1…MAX_SEMANAS_DUPLICAR). */
+  cuantas: number;
+  /** La segunda confirmación: sustituir los huecos que ya haya en el destino. */
+  sustituir: boolean;
+  /** «Progresar»: cada copia al peldaño que le toca a su semana (la política del entrenador). */
+  progresar?: boolean;
+  /** La huella de la vista previa (`PlanDeDuplicado.huella`): si el plan ya no la da, no se escribe. */
+  huella?: string;
+  /** Hoy ISO (inyectable en tests). */
+  hoy?: string;
+  /** SOLO tests: el catálogo ya leído. Sin él, con «Progresar» se lee de la BD. */
+  catalogo?: { index: readonly CatalogBlockRow[]; levelIdByN: ReadonlyMap<number, number> };
+}
+
+/** Un hueco sustituido, con lo que hace falta para devolverlo exacto. */
+export interface HuecoSustituido {
+  id: string;
+  /** Su `updated_at` de antes de quitarlo. */
+  actualizado: string | null;
+}
+
+function fallo(error: { code?: string; message?: string } | null | undefined, donde: string): { ok: false; error: string } {
+  if (esGruposSinActivar(error)) return { ok: false, error: MENSAJE_PLAN_PENDIENTE };
+  console.error(`[duplicar huecos] ${donde}`, error);
+  return { ok: false, error: error?.message ?? "No se pudo leer el plan del grupo." };
+}
+
+interface Planificado {
+  plan: PlanDeDuplicado;
+  /** `updated_at` de cada hueco leído (para devolver lo sustituido exacto). */
+  actualizadoDe: ReadonlyMap<string, string | null>;
+}
+
+/** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
+async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): Promise<Resultado<Planificado>> {
+  if (!Number.isInteger(p.cuantas) || p.cuantas < 1 || p.cuantas > MAX_SEMANAS_DUPLICAR) {
+    return { ok: false, error: `Elige entre 1 y ${MAX_SEMANAS_DUPLICAR} semanas.` };
+  }
+  const { data: plan, error: pErr } = await supabase
+    .from("periodizations")
+    .select("id, group_id")
+    .eq("id", p.planId)
+    .maybeSingle();
+  if (pErr) return fallo(pErr, "leer el plan");
+  const grupoId = (plan as { group_id: string | null } | null)?.group_id ?? null;
+  if (!grupoId) return { ok: false, error: "Ese plan no es de un grupo." };
+
+  const { data: mesos, error: mErr } = await supabase
+    .from("mesocycles")
+    .select("id, phase_id, order_index")
+    .eq("periodization_id", p.planId);
+  if (mErr) return fallo(mErr, "leer los bloques");
+  const bloques = (mesos ?? []) as Array<{ id: string; phase_id: number; order_index: number }>;
+  const { data: micros, error: sErr } = bloques.length
+    ? await supabase
+        .from("microcycles")
+        .select("id, mesocycle_id, week_start, microcycle_type")
+        .in("mesocycle_id", bloques.map((m) => m.id))
+    : { data: [], error: null };
+  if (sErr) return fallo(sErr, "leer las semanas");
+  const filas = ((micros ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>)
+    .map((m) => ({ ...m, microcycle_type: m.microcycle_type ?? null }))
+    .sort((a, b) => a.week_start.localeCompare(b.week_start));
+  // La descarga de cada semana, la MISMA que pinta su cabecera (`leerEstructura`).
+  const tipos = tiposDeLasSemanasGuardadas(bloques, filas, null);
+  const semanas: SemanaDelPlanDelGrupo[] = filas.map((m, i) => ({
+    id: m.id,
+    weekStart: m.week_start,
+    microcycleType: m.microcycle_type,
+    mesocycleId: m.mesocycle_id,
+    descarga: esDescarga(tipos[i]),
+  }));
+
+  const origen = semanas.find((s) => s.id === p.origenId);
+  if (!origen) return { ok: false, error: "Esa semana no es de este plan." };
+  const destinos = semanasSiguientes(semanas, origen.id, p.cuantas);
+  if (destinos.length === 0) return { ok: false, error: "No hay semanas después de esta en el plan." };
+
+  const ids = [origen.id, ...destinos.map((d) => d.id)];
+  const hRes = await leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", ids).is("borrado_en", null));
+  if (hRes.error) return fallo(hRes.error, "leer los huecos");
+  const crudos = (hRes.data ?? []) as Array<Parameters<typeof aHueco>[0] & { updated_at?: string | null }>;
+  const weekStartPorSemana = new Map(semanas.map((s) => [s.id, s.weekStart] as const));
+  const huecos = crudos.map((r) => aHueco(r, weekStartPorSemana)).filter((h): h is HuecoDelGrupo => h != null && !h.borrado);
+  const delOrigen = huecos.filter((h) => h.microcycleId === origen.id);
+  if (delOrigen.length === 0) return { ok: false, error: "Esta semana no tiene huecos que duplicar." };
+  const existentes = new Map<string, HuecoDelGrupo[]>();
+  for (const h of huecos) {
+    if (h.microcycleId === origen.id) continue;
+    existentes.set(h.microcycleId, [...(existentes.get(h.microcycleId) ?? []), h]);
+  }
+
+  // Los cambios individuales VIVOS en los huecos destino: los de quien sigue
+  // en el grupo (los de quien salió ya son suyos y no cuentan, como en la ficha).
+  const cambios = new Map<string, number>();
+  const enDestino = huecos.filter((h) => h.microcycleId !== origen.id).map((h) => h.id);
+  if (enDestino.length > 0) {
+    const [mRes, oRes] = await Promise.all([
+      supabase.from("athlete_group_members").select("athlete_id").eq("group_id", grupoId),
+      supabase.from("group_slot_overrides").select("athlete_id, slot_id").in("slot_id", enDestino),
+    ]);
+    if (mRes.error) return fallo(mRes.error, "leer quién está en el grupo");
+    if (oRes.error) return fallo(oRes.error, "leer los cambios individuales");
+    const miembros = new Set(((mRes.data ?? []) as Array<{ athlete_id: string }>).map((m) => m.athlete_id));
+    for (const o of (oRes.data ?? []) as Array<{ athlete_id: string; slot_id: string }>) {
+      if (miembros.has(o.athlete_id)) cambios.set(o.slot_id, (cambios.get(o.slot_id) ?? 0) + 1);
+    }
+  }
+
+  let progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null = null;
+  if (p.progresar) {
+    let catalogo = p.catalogo;
+    if (!catalogo) {
+      const [index, t] = await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
+      catalogo = { index, levelIdByN: t.levelIdByN };
+    }
+    if (catalogo.index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca para progresar." };
+    progresion = progresionPorOrdenDelGrupo({ index: catalogo.index, levelIdByN: catalogo.levelIdByN, semanas, origen });
+  }
+
+  return {
+    ok: true,
+    data: {
+      plan: planDeDuplicarHuecos({
+        origen,
+        huecosDelOrigen: delOrigen,
+        destinos,
+        existentes,
+        hoy: p.hoy ?? todayIso(),
+        sustituir: p.sustituir === true,
+        cambios,
+        elegirPeldano: progresion?.elegirPeldano,
+        referenciaEnPeldano: progresion?.referenciaEnPeldano,
+      }),
+      actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
+    },
+  };
+}
+
+/** Lo que haría «Duplicar», sin escribir nada. */
+export async function previsualizarDuplicadoDeHuecos(
+  supabase: SupabaseLike,
+  p: PeticionDeDuplicado,
+): Promise<Resultado<PlanDeDuplicado>> {
+  const r = await leerYPlanificar(supabase, p);
+  return r.ok ? { ok: true, data: r.data.plan } : r;
+}
+
+export interface DuplicadoHecho {
+  plan: PlanDeDuplicado;
+  /** Ids de los huecos creados (para «Deshacer»). */
+  creados: string[];
+  /** Los huecos que se quitaron al sustituir, con su `updated_at` de antes (para «Deshacer»). */
+  quitados: HuecoSustituido[];
+}
+
+/**
+ * Duplica: escribe EXACTAMENTE el plan de la vista previa (si llega su
+ * `huella` y el plan ya no la da, no escribe nada). Las copias en un insert y
+ * lo sustituido en un update; si el update falla, las copias se borran.
+ */
+export async function duplicarHuecos(supabase: SupabaseLike, p: PeticionDeDuplicado): Promise<Resultado<DuplicadoHecho>> {
+  const r = await leerYPlanificar(supabase, p);
+  if (!r.ok) return r;
+  const { plan, actualizadoDe } = r.data;
+  if (p.huella != null && p.huella !== plan.huella) return { ok: false, error: MENSAJE_HA_CAMBIADO };
+  const filas = plan.destinos.flatMap((d) => d.nuevos.map((h) => filaDeHuecoNuevo(p.planId, h)));
+  const aQuitar = plan.destinos.flatMap((d) => d.aQuitar);
+  if (filas.length === 0) return { ok: true, data: { plan, creados: [], quitados: [] } };
+
+  const { data, error } = await supabase.from("group_plan_slots").insert(filas).select("id");
+  if (error || !data) return fallo(error, "crear las copias");
+  const creados = (data as Array<{ id: string }>).map((x) => x.id);
+  if (aQuitar.length === 0) return { ok: true, data: { plan, creados, quitados: [] } };
+
+  const ahora = new Date().toISOString();
+  const q = await supabase
+    .from("group_plan_slots")
+    .update({ borrado_en: ahora, updated_at: ahora })
+    .eq("periodization_id", p.planId)
+    .in("id", aQuitar)
+    .is("borrado_en", null)
+    .select("id");
+  if (q.error) {
+    const b = await supabase.from("group_plan_slots").delete().in("id", creados);
+    if (b.error) console.error("[duplicar huecos] borrar las copias tras el fallo", b.error);
+    return fallo(q.error, "quitar lo sustituido");
+  }
+  // Solo los que quitó ESTE update (otro pudo quitar alguno entre medias).
+  const quitados = ((q.data ?? []) as Array<{ id: string }>).map((x) => ({ id: x.id, actualizado: actualizadoDe.get(x.id) ?? null }));
+  return { ok: true, data: { plan, creados, quitados } };
+}
+
+/**
+ * «Deshacer» del duplicado: borra las copias que nunca llegaron a nadie (las
+ * que ya se aplicaron se quitan en blando: el siguiente «Aplicar» se las
+ * quita a los atletas) y devuelve lo sustituido tal como estaba.
+ */
+export async function deshacerDuplicadoDeHuecos(
+  supabase: SupabaseLike,
+  d: { planId: string; creados: readonly string[]; quitados: readonly HuecoSustituido[] },
+): Promise<Resultado<{ quitadas: number; devueltos: number }>> {
+  const todos = [...d.creados, ...d.quitados.map((q) => q.id)];
+  if (todos.length === 0) return { ok: true, data: { quitadas: 0, devueltos: 0 } };
+  // Solo huecos de ESTE plan: los ids vienen del cliente.
+  const { data, error } = await supabase.from("group_plan_slots").select("id").eq("periodization_id", d.planId).in("id", todos);
+  if (error) return fallo(error, "leer los huecos a deshacer");
+  const delPlan = new Set(((data ?? []) as Array<{ id: string }>).map((x) => x.id));
+  const copias = d.creados.filter((id) => delPlan.has(id));
+
+  // ¿Alguna copia llegó ya a un atleta (fila suya, o un cambio individual)?
+  const aplicadas = new Set<string>();
+  if (copias.length > 0) {
+    const [aRes, oRes] = await Promise.all([
+      supabase.from("workout_assignments").select("group_slot_id").in("group_slot_id", copias),
+      supabase.from("group_slot_overrides").select("slot_id").in("slot_id", copias),
+    ]);
+    if (aRes.error) return fallo(aRes.error, "comprobar si las copias se aplicaron");
+    if (oRes.error) return fallo(oRes.error, "comprobar si las copias se aplicaron");
+    for (const x of (aRes.data ?? []) as Array<{ group_slot_id: string | null }>) if (x.group_slot_id) aplicadas.add(x.group_slot_id);
+    for (const x of (oRes.data ?? []) as Array<{ slot_id: string }>) aplicadas.add(x.slot_id);
+  }
+  const nuncaAplicadas = copias.filter((id) => !aplicadas.has(id));
+  const ahora = new Date().toISOString();
+  if (nuncaAplicadas.length > 0) {
+    const b = await supabase.from("group_plan_slots").delete().eq("periodization_id", d.planId).in("id", nuncaAplicadas);
+    if (b.error) return fallo(b.error, "borrar las copias");
+  }
+  if (aplicadas.size > 0) {
+    const b = await supabase
+      .from("group_plan_slots")
+      .update({ borrado_en: ahora, updated_at: ahora })
+      .eq("periodization_id", d.planId)
+      .in("id", [...aplicadas])
+      .is("borrado_en", null);
+    if (b.error) return fallo(b.error, "quitar las copias ya aplicadas");
+  }
+
+  // Lo sustituido vuelve como estaba: sin tocar su revisión (no se movió al
+  // quitarlo) y con su `updated_at` de antes, salvo que ya se hubiera aplicado
+  // algo entre medias (entonces «Aplicar» tiene trabajo: queda pendiente).
+  let devueltos = 0;
+  for (const q of d.quitados) {
+    if (!delPlan.has(q.id)) continue;
+    const u = await supabase
+      .from("group_plan_slots")
+      .update({ borrado_en: null, updated_at: aplicadas.size > 0 || !q.actualizado ? ahora : q.actualizado })
+      .eq("id", q.id)
+      .eq("periodization_id", d.planId)
+      .not("borrado_en", "is", null);
+    if (u.error) return fallo(u.error, "devolver lo sustituido");
+    devueltos += 1;
+  }
+  return { ok: true, data: { quitadas: copias.length, devueltos } };
+}

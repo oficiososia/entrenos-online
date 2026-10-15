@@ -26,6 +26,7 @@ vi.mock("@/lib/ai/usage-recorder", async (importOriginal) => ({
 
 import { NoObjectGeneratedError } from "ai";
 
+import { DIAS_MINIMOS_PARA_RESUMIR } from "@/lib/corpus/minimo-para-resumir";
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
 import { POST, maxDuration } from "./route";
 
@@ -53,20 +54,22 @@ function bd() {
         veredicto_at: null,
       },
     ],
-    corpus_sesiones: [
-      {
-        id: "fila-1",
+    // La primera es la que cita el resumen; el resto, hasta el mínimo para resumir.
+    corpus_sesiones: Array.from({ length: DIAS_MINIMOS_PARA_RESUMIR }, (_, i) => {
+      const dia = new Date(Date.UTC(2024, 6, 9 + 7 * i)).toISOString().slice(0, 10);
+      return {
+        id: `fila-${i + 1}`,
         perfil_id: PERFIL,
         importacion_id: "imp",
-        huella: `${PERFIL}|2024-07-09|run|1`,
-        workout_day: "2024-07-09",
+        huella: `${PERFIL}|${dia}|run|1`,
+        workout_day: dia,
         tipo: "Run",
-        titulo: "8x2' Z4",
-        descripcion: "8x2' Z4 r=1'",
+        titulo: i === 0 ? "8x2' Z4" : "Rodaje Z1",
+        descripcion: i === 0 ? "8x2' Z4 r=1'" : "45' Z1",
         duracion_planificada_h: 1,
         distancia_planificada_m: null,
-      },
-    ],
+      };
+    }),
     athletes: [{ id: "a1", coach_id: COACH, first_name: "Ana", last_name: "Pérez" }],
   });
 }
@@ -154,5 +157,19 @@ describe("POST /api/corpus/resumen-temporada", () => {
       usage: { inputTokens: 12_000, outputTokens: 16_000 },
       userId: COACH,
     });
+  });
+
+  it("409 sin llamar ni gastar si la temporada no llega al mínimo de días (aunque se llame a la ruta a mano)", async () => {
+    const b = bd();
+    b.tablas.corpus_sesiones!.splice(1);
+    bdRef.actual = b;
+
+    const res = await pedir({ temporadaId: TEMPORADA });
+    const json = await res.json();
+
+    expect(res.status).toBe(409);
+    expect(json.error).toBe("pocos_dias");
+    expect(generateObjectMock).not.toHaveBeenCalled();
+    expect(recordAiUsageMock).not.toHaveBeenCalled();
   });
 });

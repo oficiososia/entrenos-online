@@ -3,7 +3,9 @@
 /**
  * «Temporadas pasadas» en la ficha del atleta: una fila por temporada del
  * corpus —temporada · días planificados · resumen · coste · veredicto— con
- * «Generar resumen» (y lo que costará, antes de gastar). Al abrir una
+ * «Generar resumen» (y lo que costará, antes de gastar); por debajo de
+ * `DIAS_MINIMOS_PARA_RESUMIR` días, en vez del botón, «< 28 días»
+ * (`lib/corpus/minimo-para-resumir.ts`). Al abrir una
  * temporada con resumen, sus tablas (`ResumenDeTemporada`) y el veredicto
  * (`VeredictoDeTemporada`).
  *
@@ -26,6 +28,7 @@ import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { DIAS_MINIMOS_PARA_RESUMIR, sePuedeResumir } from "@/lib/corpus/minimo-para-resumir";
 import type { FilaDeTemporadaPasada } from "@/lib/corpus/temporadas-pasadas";
 import { ResumenDeTemporada } from "./resumen-de-temporada";
 import { VeredictoDeTemporada } from "./veredicto-de-temporada";
@@ -126,7 +129,11 @@ export function TablaTemporadasPasadas({
                   <td className={cn(TD, "text-right font-mono tabular-nums")}>{dolares(f.costeUsd)}</td>
                   <td className={TD}>{ETIQUETA_VEREDICTO[f.veredicto]}</td>
                   <td className={cn(TD, "text-right")}>
-                    {porConfirmar === f.id ? (
+                    {!sePuedeResumir(f.dias) ? (
+                      <span className="whitespace-nowrap text-xs text-muted-foreground" data-testid="pocos-dias">
+                        &lt; {DIAS_MINIMOS_PARA_RESUMIR} días
+                      </span>
+                    ) : porConfirmar === f.id ? (
                       <div className="flex flex-wrap justify-end gap-1.5">
                         <Button variant="outline" size="sm" className={BOTON} onClick={() => setPorConfirmar(null)}>
                           Cancelar
@@ -140,7 +147,7 @@ export function TablaTemporadasPasadas({
                         variant={conResumen ? "outline" : "secondary"}
                         size="sm"
                         className={BOTON}
-                        disabled={generando !== null || f.dias === 0}
+                        disabled={generando !== null}
                         onClick={() => (conResumen && f.veredicto !== "pendiente" ? setPorConfirmar(f.id) : generar(f))}
                       >
                         {ocupada ? (

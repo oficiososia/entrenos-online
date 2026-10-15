@@ -76,9 +76,11 @@ import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
 import {
   duplicarSemanas,
   previsualizarDuplicado,
+  type EleccionDeSesion,
   type PrevisualizacionSemana,
   type ResultadoDuplicado,
 } from "@/lib/periodization/duplicar-semanas";
+import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
@@ -1580,13 +1582,19 @@ export async function moveAssignment(
  * semanas seguidas). `opts.replace` borra antes lo planificado del destino,
  * pero NUNCA lo del entrenador salvo `opts.reemplazarLoMio` (la pantalla lo
  * envía solo tras confirmarlo); sus semanas se saltan y se devuelven en
- * `semanas` con `estado: "saltada_tuya"`. `opts.progresar` sube un peldaño por
- * semana de carga desde la semana origen, reiniciando en cada bloque nuevo.
+ * `semanas` con `estado: "saltada_tuya"`. `opts.progresar` sube un peldaño de
+ * SU orden por semana de carga desde la semana origen, reiniciando en cada
+ * bloque nuevo; `opts.elecciones` son los peldaños que eligió él en el resumen.
  */
 export async function duplicateMicrocycleAssignments(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
-  opts?: { replace?: boolean; progresar?: boolean; reemplazarLoMio?: boolean },
+  opts?: {
+    replace?: boolean;
+    progresar?: boolean;
+    reemplazarLoMio?: boolean;
+    elecciones?: readonly EleccionDeSesion[];
+  },
 ): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId"> & { loteId: string | null }>> {
   const supabase = await createClient();
   const pegar = () => duplicarSemanas(supabase, sourceMicrocycleId, targets, opts ?? {});
@@ -1607,13 +1615,14 @@ export async function duplicateMicrocycleAssignments(
 /**
  * Qué pasaría al duplicar, semana a semana: cuáles se saltarían (vividas o
  * con entrenos tuyos), qué se borraría con «Reemplazar» y, con `progresar`,
- * qué peldaño le toca a cada entreno. **No escribe nada.**
+ * qué peldaño le toca a cada entreno (con sus `elecciones`) y de qué peldaños
+ * suyos se puede elegir otro. **No escribe nada.**
  */
 export async function previewDuplicateWeeks(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
-  opts?: { progresar?: boolean },
-): Promise<ActionResult<{ semanas: PrevisualizacionSemana[] }>> {
+  opts?: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[] },
+): Promise<ActionResult<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
   const supabase = await createClient();
   const r = await previsualizarDuplicado(supabase, sourceMicrocycleId, targets, opts ?? {});
   if (!r.ok) return { ok: false, error: r.error };
