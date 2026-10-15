@@ -37,7 +37,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
-import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
+import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";

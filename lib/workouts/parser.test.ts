@@ -1841,3 +1841,35 @@ describe("segunda pasada de rescate: lo que se iba entero a notas", () => {
     }
   })
 })
+
+/* -------------------------------------------------------------------------- */
+/* `N’all out` — la punta de su escalera de bici (rejilla derivada, P3)       */
+/* -------------------------------------------------------------------------- */
+
+describe("`1’all out`: se mide, no se va a notas", () => {
+  it("su pirámide de N7 mide sus CINCO tramos, no cuatro", () => {
+    const r = parseWorkoutDescription(
+      "10’PZ4/bajada; 7’ prog PZ4-PZ5/bajada; 5’PZ5/bajada; 3’PZ6/bajada; 1’all out",
+      "ciclismo",
+    )
+    expect(r.executionNotes ?? "").not.toContain("all out")
+    const s = summarizeWorkload(r.structure!)
+    expect(s.total_duration_s).toBe(600 + 420 + 300 + 180 + 60)
+    const ultimo = r.structure!.steps[r.structure!.steps.length - 1]!
+    expect(ultimo).toEqual({ type: "interval", duration_s: 60, target: { modifier: "all out" } })
+  })
+
+  it("y la de N10 sus dos minutos finales", () => {
+    const r = parseWorkoutDescription(
+      "10’PZ4/bajada; 8’ prog PZ4-PZ5/bajada; 6’PZ5/bajada; 4’PZ6/bajada; 2’all out",
+      "ciclismo",
+    )
+    expect(summarizeWorkload(r.structure!).total_duration_s).toBe(600 + 480 + 360 + 240 + 120)
+  })
+
+  it("«all out» no se inventa una zona", () => {
+    const r = parseWorkoutDescription("2’all out", "ciclismo")
+    expect(r.status).toBe("parsed")
+    expect(r.structure!.steps[0]!.target?.zone).toBeUndefined()
+  })
+})

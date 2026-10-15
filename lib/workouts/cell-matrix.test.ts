@@ -9,9 +9,6 @@ import {
   esCompuesta,
   esTopeDeHueco,
   firmaVisibleDeCasilla,
-  GRANO_DE_SALIDA_S,
-  ZONA_DE_RECUPERACION,
-  descansoEnSuRejilla,
   notacionDeDescanso,
   salidasDeCasilla,
   motivoDeHueco,
@@ -28,7 +25,6 @@ import {
   uniformStepRatios,
   CONTINUITY_MATCH_RATIO,
   DEFAULT_CONTINUITY_TARGETS,
-  DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
   NIVELES,
   STEP_RATIO_BY_LEVEL,
@@ -52,6 +48,12 @@ import {
   type BuildMatrixParams,
   type RasgosDeFila,
 } from "@/lib/workouts/cell-matrix";
+import {
+  GRANO_DE_SALIDA_S,
+  ZONA_DE_RECUPERACION,
+  descansoEnSuRejilla,
+  DEFAULT_MAX_REPS,
+} from "@/lib/workouts/grano";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
 
 it("el escalón por defecto es +10%, el techo de la banda más segura de Frandsen 2025", () => {
@@ -1216,7 +1218,6 @@ describe("motivoDeHueco — un hueco sabe explicarse en términos de entreno", (
   });
 });
 
-
 /* ========================================================================== */
 /* LA FILA COMO DENSIDAD — revisión de doctrina del 2026-08-19                */
 /* ========================================================================== */
@@ -1638,7 +1639,6 @@ describe("volumeSteps — el eje NO repite una columna", () => {
     expect(new Set(pasos.map((p) => p.volume)).size).toBe(3);
   });
 });
-
 
 /* ========================================================================== */
 /* LA SALIDA: el descanso de natación escrito como él lo escribe               */

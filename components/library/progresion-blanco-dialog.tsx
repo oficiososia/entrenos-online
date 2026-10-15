@@ -51,7 +51,7 @@ import {
 import { NotationInput } from "@/components/library/notation-input";
 import type { NotationDisciplineCode } from "@/components/library/notation-input";
 import { escribirPeldanoParaProgresion } from "@/app/(app)/library/progresiones-actions";
-import { PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
+import { PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { EslabonEnConstruccion } from "@/lib/library/progresiones-de-celda";
 
 /** Lo que la rejilla sabe de la casilla en blanco que él acaba de pinchar. */
