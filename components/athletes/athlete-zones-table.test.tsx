@@ -2,7 +2,7 @@
 
 /**
  * Tests de la MATRIZ de zonas del atleta: filas Z1-Z8 × columnas de disciplina,
- * el origen («Umbral» / «Nivel») una vez en la cabecera, el override a mano
+ * el origen («Propio» / «Nivel») una vez en la cabecera, el override a mano
  * por celda y la columna sin umbral.
  */
 
@@ -114,7 +114,7 @@ describe("AthleteZonesTable — matriz", () => {
   it("el origen sale UNA vez por columna; en la celda solo el que difiere (Manual)", () => {
     renderMatriz();
 
-    expect(screen.getAllByText("Umbral")).toHaveLength(1); // cabecera de natación
+    expect(screen.getAllByText("Propio")).toHaveLength(1); // cabecera de natación
     // Nivel: cabecera de ciclismo, +1 en el popover cerrado (no existe).
     expect(screen.getAllByText("Nivel")).toHaveLength(1);
     // Z4 de ciclismo es override → chip «Manual» en su celda.

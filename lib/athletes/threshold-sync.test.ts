@@ -2,9 +2,11 @@ import { describe, it, expect } from "vitest";
 
 import {
   buildPhysiologyMirror,
+  cargaDeLaDisciplina,
   computeMissingPhysiology,
   deriveCyclingWatts,
   deriveCyclingWkg,
+  ftpAGuardar,
   mensajeUmbralGuardado,
   physiologyTrasDescartar,
 } from "./threshold-sync";
@@ -155,55 +157,218 @@ describe("buildPhysiologyMirror", () => {
   });
 });
 
-describe("computeMissingPhysiology", () => {
-  it("todo presente → sin faltantes", () => {
-    const missing = computeMissingPhysiology({
-      ftpWatts: 250,
-      thresholdHr: 165,
-      thresholdPaceSPerKm: 220,
-      cssSwimSPer100m: 90,
-    });
-    expect(missing).toEqual([]);
+describe("computeMissingPhysiology — por disciplina, la FC umbral es el respaldo", () => {
+  const nada = {
+    ftpWatts: null,
+    thresholdHr: null,
+    thresholdPaceSPerKm: null,
+    cssSwimSPer100m: null,
+  };
+  const claves = (input: Parameters<typeof computeMissingPhysiology>[0]) =>
+    computeMissingPhysiology(input).map((m) => m.key);
+
+  it("nada → las tres disciplinas, en orden natación · ciclismo · carrera", () => {
+    expect(claves(nada)).toEqual(["natacion", "ciclismo", "carrera"]);
   });
 
-  it("todo ausente → los 4 faltantes, en orden estable", () => {
-    const missing = computeMissingPhysiology({
-      ftpWatts: null,
-      thresholdHr: null,
-      thresholdPaceSPerKm: null,
-      cssSwimSPer100m: null,
-    });
-    expect(missing.map((m) => m.key)).toEqual([
-      "ftp_watts",
-      "threshold_hr",
-      "threshold_pace_s_per_km",
-      "css_swim_s_per_100m",
+  it("solo FC umbral → ninguna: las tres calculan carga por FC", () => {
+    expect(claves({ ...nada, thresholdHr: 165 })).toEqual([]);
+  });
+
+  it("solo CSS → faltan ciclismo y carrera", () => {
+    expect(claves({ ...nada, cssSwimSPer100m: 90 })).toEqual([
+      "ciclismo",
+      "carrera",
     ]);
   });
 
-  it("solo faltan pace/CSS (el bug original del Hallazgo #8) → 2 faltantes", () => {
+  it("nada en bici (sin FTP ni FC) → solo ciclismo, y nombra con qué tendría carga", () => {
     const missing = computeMissingPhysiology({
-      ftpWatts: 250,
-      thresholdHr: 165,
-      thresholdPaceSPerKm: null,
-      cssSwimSPer100m: null,
+      ...nada,
+      cssSwimSPer100m: 90,
+      thresholdPaceSPerKm: 220,
     });
-    expect(missing.map((m) => m.key)).toEqual([
-      "threshold_pace_s_per_km",
-      "css_swim_s_per_100m",
+    expect(missing).toEqual([
+      { key: "ciclismo", label: "ciclismo (FTP en vatios o FC umbral)" },
     ]);
   });
 
-  it("max_hr NO es parte del contrato — no puede faltar porque no se le pide", () => {
-    // computeMissingPhysiology no acepta maxHr como input: si alguien lo
-    // añadiera al tipo por error, este test documentaría la regresión.
-    const missing = computeMissingPhysiology({
-      ftpWatts: 250,
-      thresholdHr: 165,
-      thresholdPaceSPerKm: 220,
-      cssSwimSPer100m: 90,
+  it("caso f9c8 (193 W, 220 s/km, CSS 70, sin FC) → ninguna: su TSS se calcula", () => {
+    expect(
+      claves({
+        ftpWatts: 193,
+        thresholdHr: null,
+        thresholdPaceSPerKm: 220,
+        cssSwimSPer100m: 70,
+      }),
+    ).toEqual([]);
+  });
+
+  it("la FC umbral NUNCA sale como faltante suelto (max_hr tampoco: ninguna fórmula la usa)", () => {
+    const keys: string[] = claves({ ...nada, ftpWatts: 250 });
+    expect(keys).toEqual(["natacion", "carrera"]);
+    expect(keys).not.toContain("threshold_hr");
+    expect(keys).not.toContain("max_hr");
+  });
+});
+
+describe("cargaDeLaDisciplina — con qué se calcula HOY el TSS", () => {
+  const espejoF9c8 = {
+    cssSwimSPer100m: 70,
+    thresholdPaceSPerKm: 220,
+    ftpWatts: 193,
+  };
+
+  it("caso f9c8 carrera: sin umbral propio y el espejo lleva la propuesta del atleta", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "carrera",
+        umbralPropio: null,
+        propuesta: { paceSeconds: 220, cyclingDecimal: null },
+        physiology: espejoF9c8,
+        bodyWeightKg: 72.5,
+      }),
+    ).toEqual({ de: "propuesta", valor: 220 });
+  });
+
+  it("caso f9c8 bici: 193 W a 72,5 kg = 2,66 W/kg propuestos", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "ciclismo",
+        umbralPropio: null,
+        propuesta: { paceSeconds: null, cyclingDecimal: 2.66 },
+        physiology: espejoF9c8,
+        bodyWeightKg: 72.5,
+      }),
+    ).toEqual({ de: "propuesta", valor: 193 });
+  });
+
+  it("caso f9c8 natación: el espejo lleva su CSS propia (70 = 70)", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "natacion",
+        umbralPropio: { paceSeconds: 70, cyclingDecimal: null },
+        propuesta: null,
+        physiology: espejoF9c8,
+        bodyWeightKg: 72.5,
+      }),
+    ).toEqual({ de: "propio", valor: 70 });
+  });
+
+  it("ritmo propio distinto del espejo y sin propuesta → «otro» (un dato viejo)", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "carrera",
+        umbralPropio: { paceSeconds: 210, cyclingDecimal: null },
+        propuesta: null,
+        physiology: espejoF9c8,
+        bodyWeightKg: null,
+      }).de,
+    ).toBe("otro");
+  });
+
+  it("bici con W/kg propio y vatios tecleados distintos de W/kg × peso → «propio» (su test de potencia)", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "ciclismo",
+        umbralPropio: { paceSeconds: null, cyclingDecimal: 3.5 },
+        propuesta: null,
+        physiology: { ...espejoF9c8, ftpWatts: 260 },
+        bodyWeightKg: 72.5,
+      }).de,
+    ).toBe("propio");
+  });
+
+  it("bici con W/kg propio pero el espejo lleva la propuesta → «propuesta»", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "ciclismo",
+        umbralPropio: { paceSeconds: null, cyclingDecimal: 3.5 },
+        propuesta: { paceSeconds: null, cyclingDecimal: 2.66 },
+        physiology: espejoF9c8,
+        bodyWeightKg: 72.5,
+      }).de,
+    ).toBe("propuesta");
+  });
+
+  it("espejo vacío → «nada» (la carga cae a la FC, si la hay)", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "carrera",
+        umbralPropio: null,
+        propuesta: null,
+        physiology: { ...espejoF9c8, thresholdPaceSPerKm: null },
+        bodyWeightKg: null,
+      }),
+    ).toEqual({ de: "nada", valor: null });
+  });
+});
+
+describe("ftpAGuardar — el FTP de la fila de bici sale SOLO de lo que él tocó", () => {
+  const base = {
+    wkgEditado: undefined,
+    vatiosEditados: undefined,
+    wkgSuyo: null,
+    vatiosSuyos: null,
+    bodyWeightKg: 72.5,
+  };
+
+  it("caso f9c8: con el 5,20 del nivel en la fila, tocar solo los vatios guarda vatios ÷ peso, NO el 5,20", () => {
+    expect(ftpAGuardar({ ...base, vatiosEditados: 290 })).toEqual({
+      ok: true,
+      wkg: 4,
+      vatios: 290,
     });
-    expect(missing.some((m) => (m.key as string) === "max_hr")).toBe(false);
+  });
+
+  it("solo vatios y sin peso, sin W/kg propio → falta el peso (no se inventa el W/kg)", () => {
+    expect(
+      ftpAGuardar({ ...base, vatiosEditados: 290, bodyWeightKg: null }),
+    ).toEqual({ ok: false, falta: "peso" });
+  });
+
+  it("solo vatios y sin peso, con W/kg propio → se queda su W/kg y van sus vatios", () => {
+    expect(
+      ftpAGuardar({
+        ...base,
+        vatiosEditados: 300,
+        wkgSuyo: 4,
+        bodyWeightKg: null,
+      }),
+    ).toEqual({ ok: true, wkg: 4, vatios: 300 });
+  });
+
+  it("solo W/kg → ese W/kg y vatios null (el servidor los deriva; los de antes descuadrarían el par)", () => {
+    expect(
+      ftpAGuardar({ ...base, wkgEditado: 4.2, wkgSuyo: 4, vatiosSuyos: 290 }),
+    ).toEqual({ ok: true, wkg: 4.2, vatios: null });
+  });
+
+  it("los dos → los dos, tal cual", () => {
+    expect(ftpAGuardar({ ...base, wkgEditado: 4.2, vatiosEditados: 300 })).toEqual({
+      ok: true,
+      wkg: 4.2,
+      vatios: 300,
+    });
+  });
+
+  it("vacía los vatios con W/kg propio → su W/kg, vatios derivados por el servidor", () => {
+    expect(
+      ftpAGuardar({ ...base, vatiosEditados: null, wkgSuyo: 4, vatiosSuyos: 290 }),
+    ).toEqual({ ok: true, wkg: 4, vatios: null });
+  });
+
+  it("vacía los vatios con el W/kg del nivel en la fila → falta el FTP", () => {
+    expect(ftpAGuardar({ ...base, vatiosEditados: null })).toEqual({
+      ok: false,
+      falta: "ftp",
+    });
+  });
+
+  it("vacía el W/kg con sus vatios en la fila → W/kg = sus vatios ÷ peso, y van sus vatios", () => {
+    expect(
+      ftpAGuardar({ ...base, wkgEditado: null, wkgSuyo: 4, vatiosSuyos: 290 }),
+    ).toEqual({ ok: true, wkg: 4, vatios: 290 });
   });
 });
 

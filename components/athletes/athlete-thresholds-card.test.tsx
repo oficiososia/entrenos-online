@@ -70,6 +70,12 @@ const ATHLETE = "11111111-1111-4111-8111-111111111111";
 /** Hace 61 días — supera el umbral de 56 días ⇒ frescura "stale". */
 const STALE_ISO = new Date(Date.now() - 61 * 86_400_000).toISOString();
 
+const SIN_CARGA = { de: "nada", valor: null } as const;
+
+/**
+ * Como el atleta real f9c8: natación con SU umbral (1:10 /100m); ciclismo y
+ * carrera sin umbral propio, con el Z4 de su nivel N8 (5,20 W/kg y 3:20 /km).
+ */
 const DISCIPLINES: ThresholdDisciplineInput[] = [
   {
     disciplineId: 1,
@@ -77,6 +83,9 @@ const DISCIPLINES: ThresholdDisciplineInput[] = [
     thresholdPaceSeconds: 70, // 1:10 /100m
     thresholdCyclingDecimal: null,
     updatedAt: STALE_ISO, // hace ~2 meses → stale
+    source: "athlete",
+    levelN: 8,
+    carga: SIN_CARGA,
   },
   {
     disciplineId: 2,
@@ -84,15 +93,30 @@ const DISCIPLINES: ThresholdDisciplineInput[] = [
     thresholdPaceSeconds: null,
     thresholdCyclingDecimal: 5.2,
     updatedAt: null,
+    source: "level",
+    levelN: 8,
+    carga: SIN_CARGA,
   },
   {
     disciplineId: 3,
     code: "carrera",
-    thresholdPaceSeconds: 220, // 3:40 /km
+    thresholdPaceSeconds: 200, // 3:20 /km
     thresholdCyclingDecimal: null,
     updatedAt: null,
+    source: "level",
+    levelN: 8,
+    carga: SIN_CARGA,
   },
 ];
+
+/** f9c8 tal cual: el TSS de bici y carrera usa lo que escribió el atleta (193 W, 3:40 /km). */
+const DISCIPLINES_F9C8: ThresholdDisciplineInput[] = DISCIPLINES.map((d) =>
+  d.code === "natacion"
+    ? { ...d, carga: { de: "propio", valor: 70 } }
+    : d.code === "ciclismo"
+      ? { ...d, carga: { de: "propuesta", valor: 193 } }
+      : { ...d, carga: { de: "propuesta", valor: 220 } },
+);
 
 const EMPTY_PHYSIOLOGY: PhysiologySnapshot = {
   ftp_watts: null,
@@ -114,6 +138,7 @@ const FULL_PHYSIOLOGY: PhysiologySnapshot = {
 
 function renderCard(
   overrides: Partial<{
+    disciplines: ThresholdDisciplineInput[];
     physiology: PhysiologySnapshot;
     bodyWeightKg: number | null;
     notices: ThresholdProposalNotice[];
@@ -122,7 +147,7 @@ function renderCard(
   return render(
     <AthleteThresholdsCard
       athleteId={ATHLETE}
-      disciplines={DISCIPLINES}
+      disciplines={overrides.disciplines ?? DISCIPLINES}
       physiology={overrides.physiology ?? EMPTY_PHYSIOLOGY}
       bodyWeightKg={
         overrides.bodyWeightKg === undefined ? null : overrides.bodyWeightKg
@@ -203,18 +228,17 @@ describe("AthleteThresholdsCard — panel unificado", () => {
 // Aviso "sin estos valores no hay TSS/PMC" — solo si de verdad falta
 // ---------------------------------------------------------------------------
 
-describe("aviso de datos TSS", () => {
-  it("con physiology vacía lista TODO lo que falta", () => {
+describe("aviso de datos TSS — por disciplina", () => {
+  it("con physiology vacía nombra las tres disciplinas sin carga", () => {
     renderCard({ physiology: EMPTY_PHYSIOLOGY });
 
     const warning = screen.getByTestId("missing-physiology-warning");
-    expect(warning.textContent).toContain("FTP en vatios (ciclismo)");
-    expect(warning.textContent).toContain("FC umbral");
-    expect(warning.textContent).toContain("ritmo umbral de carrera");
-    expect(warning.textContent).toContain("CSS de natación");
+    expect(warning.textContent).toBe(
+      "Sin TSS en natación (CSS o FC umbral), ciclismo (FTP en vatios o FC umbral), carrera (ritmo o FC umbral).",
+    );
   });
 
-  it("con huecos parciales solo lista lo que falta (el bug original: pace/CSS)", () => {
+  it("sin ritmo ni CSS pero con FC umbral → ningún aviso: la FC es el respaldo", () => {
     renderCard({
       physiology: {
         ...FULL_PHYSIOLOGY,
@@ -222,12 +246,32 @@ describe("aviso de datos TSS", () => {
         css_swim_s_per_100m: null,
       },
     });
+    expect(screen.queryByTestId("missing-physiology-warning")).toBeNull();
+  });
 
-    const warning = screen.getByTestId("missing-physiology-warning");
-    expect(warning.textContent).toContain("ritmo umbral de carrera");
-    expect(warning.textContent).toContain("CSS de natación");
-    expect(warning.textContent).not.toContain("FTP en vatios");
-    expect(warning.textContent).not.toContain("FC umbral");
+  it("caso f9c8 (193 W, 3:40, CSS 70, sin FC umbral) → ningún aviso: su TSS se calcula", () => {
+    renderCard({
+      physiology: {
+        ...EMPTY_PHYSIOLOGY,
+        ftp_watts: 193,
+        threshold_pace_s_per_km: 220,
+        css_swim_s_per_100m: 70,
+      },
+    });
+    expect(screen.queryByTestId("missing-physiology-warning")).toBeNull();
+  });
+
+  it("nada en bici → solo ciclismo", () => {
+    renderCard({
+      physiology: {
+        ...EMPTY_PHYSIOLOGY,
+        threshold_pace_s_per_km: 220,
+        css_swim_s_per_100m: 70,
+      },
+    });
+    expect(screen.getByTestId("missing-physiology-warning").textContent).toBe(
+      "Sin TSS en ciclismo (FTP en vatios o FC umbral).",
+    );
   });
 
   it("con physiology completa NO hay aviso — confirma que TSS/PMC están operativos", () => {
@@ -235,6 +279,87 @@ describe("aviso de datos TSS", () => {
 
     expect(screen.queryByTestId("missing-physiology-warning")).toBeNull();
     expect(screen.queryByTestId("physiology-read-error")).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// De dónde sale cada valor, y con qué se calcula la carga
+// ---------------------------------------------------------------------------
+
+describe("procedencia de cada valor", () => {
+  it("cada fila de disciplina dice «propio» o «nivel N8»", () => {
+    renderCard();
+    const fuenteDe = (code: string) =>
+      screen.getByTestId(`umbral-fila-${code}`).querySelector(
+        "[data-testid='umbral-fuente']",
+      )?.textContent;
+    expect(fuenteDe("natacion")).toBe("propio");
+    expect(fuenteDe("ciclismo")).toBe("nivel N8");
+    expect(fuenteDe("carrera")).toBe("nivel N8");
+    // La FC no tiene nivel del que caer: sin etiqueta.
+    expect(
+      screen.getByTestId("umbral-fila-fc").querySelector("[data-testid='umbral-fuente']"),
+    ).toBeNull();
+  });
+
+  it("caso f9c8: la carga de bici y carrera usa lo del atleta sin adoptar, y la fila lo dice", () => {
+    renderCard({
+      disciplines: DISCIPLINES_F9C8,
+      physiology: {
+        ...EMPTY_PHYSIOLOGY,
+        ftp_watts: 193,
+        threshold_pace_s_per_km: 220,
+        css_swim_s_per_100m: 70,
+      },
+      bodyWeightKg: 72.5,
+    });
+    const cargaDe = (code: string) =>
+      screen.getByTestId(`umbral-fila-${code}`).querySelector(
+        "[data-testid='umbral-carga']",
+      )?.textContent ?? null;
+    expect(cargaDe("carrera")).toBe(
+      "La carga usa 3:40 /km (propuesto por el atleta, sin adoptar)",
+    );
+    expect(cargaDe("ciclismo")).toBe(
+      "La carga usa 193 W (propuesto por el atleta, sin adoptar)",
+    );
+    // Natación: la carga usa SU CSS → nada que decir.
+    expect(cargaDe("natacion")).toBeNull();
+  });
+
+  it("par W/kg ↔ W de UNA fuente: los 193 W del atleta NO van junto al 5,20 del nivel", () => {
+    renderCard({
+      disciplines: DISCIPLINES_F9C8,
+      physiology: { ...EMPTY_PHYSIOLOGY, ftp_watts: 193 },
+      bodyWeightKg: 72.5,
+    });
+    const wkg = screen.getByLabelText(/FTP en W\/kg/) as HTMLInputElement;
+    const vatios = screen.getByLabelText(/FTP en vatios/) as HTMLInputElement;
+    expect(wkg.value).toBe("5.2");
+    expect(vatios.value).toBe("");
+    // La sugerencia de la caja es la del MISMO W/kg: 5,20 × 72,5 ≈ 377 W.
+    expect(vatios.placeholder).toBe("377");
+  });
+
+  it("con W/kg propio y sus vatios, el par va junto y sin línea de carga", () => {
+    renderCard({
+      disciplines: DISCIPLINES.map((d) =>
+        d.code === "ciclismo"
+          ? {
+              ...d,
+              thresholdCyclingDecimal: 4,
+              source: "athlete" as const,
+              carga: { de: "propio" as const, valor: 290 },
+            }
+          : d,
+      ),
+      physiology: { ...EMPTY_PHYSIOLOGY, ftp_watts: 290 },
+      bodyWeightKg: 72.5,
+    });
+    expect((screen.getByLabelText(/FTP en vatios/) as HTMLInputElement).value).toBe(
+      "290",
+    );
+    expect(screen.queryByTestId("umbral-carga")).toBeNull();
   });
 });
 
@@ -262,7 +387,7 @@ describe("guardado unificado", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
-  it("ciclismo: manda W/kg + vatios explícitos cuando el coach los escribe", async () => {
+  it("ciclismo (guarda): con el 5,20 del NIVEL en la fila, tocar solo los vatios guarda vatios ÷ peso, nunca el 5,20", async () => {
     renderCard({ bodyWeightKg: 60 });
 
     const wattsInput = screen.getByLabelText(/FTP en vatios/);
@@ -275,7 +400,45 @@ describe("guardado unificado", () => {
         athleteId: ATHLETE,
         disciplineId: 2,
         thresholdPaceSeconds: null,
-        thresholdCyclingDecimal: 5.2,
+        thresholdCyclingDecimal: 5, // 300 W ÷ 60 kg
+        cyclingWatts: 300,
+      });
+    });
+  });
+
+  it("ciclismo (guarda): solo vatios y sin peso, con el W/kg del nivel → no guarda y pide el W/kg", async () => {
+    renderCard({ bodyWeightKg: null });
+
+    fireEvent.change(screen.getByLabelText(/FTP en vatios/), {
+      target: { value: "300" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
+
+    await waitFor(() =>
+      expect(toast.error).toHaveBeenCalledWith(
+        "Introduce el FTP en W/kg. Sin peso del atleta no podemos derivarlo de los vatios.",
+      ),
+    );
+    expect(upsertAthleteThreshold).not.toHaveBeenCalled();
+  });
+
+  it("ciclismo: W/kg y vatios tecleados → van los dos tal cual", async () => {
+    renderCard({ bodyWeightKg: 60 });
+
+    fireEvent.change(screen.getByLabelText(/FTP en W\/kg/), {
+      target: { value: "4,8" },
+    });
+    fireEvent.change(screen.getByLabelText(/FTP en vatios/), {
+      target: { value: "300" },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
+
+    await waitFor(() => {
+      expect(upsertAthleteThreshold).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        disciplineId: 2,
+        thresholdPaceSeconds: null,
+        thresholdCyclingDecimal: 4.8,
         cyclingWatts: 300,
       });
     });
@@ -387,7 +550,8 @@ describe("propuesta del atleta en la fila", () => {
     code: "ciclismo",
     proposedAt: STALE_ISO,
     proposedLabel: "2,66 W/kg",
-    currentLabel: "5,20 W/kg",
+    currentLabel: "3,00 W/kg",
+    levelLabel: null,
     direction: "down",
     proposedPaceSeconds: null,
     proposedCyclingDecimal: 2.66,
@@ -400,7 +564,7 @@ describe("propuesta del atleta en la fila", () => {
     expect(fila.contains(screen.getByTestId("threshold-proposal"))).toBe(true);
     expect(screen.getAllByTestId("threshold-proposal")).toHaveLength(1);
     expect(screen.getByText("2,66 W/kg")).toBeTruthy();
-    expect(screen.getByText(/ahora 5,20 W\/kg/)).toBeTruthy();
+    expect(screen.getByText(/ahora 3,00 W\/kg/)).toBeTruthy();
   });
 
   it("Adoptar manda el valor propuesto por adoptThresholdProposal", async () => {
@@ -422,5 +586,28 @@ describe("propuesta del atleta en la fila", () => {
   it("sin propuestas no pinta ninguna", () => {
     renderCard();
     expect(screen.queryByTestId("threshold-proposal")).toBeNull();
+  });
+
+  it("caso f9c8: sin umbral propio no dice «ahora»: dice que el 3:20 es del nivel N8", () => {
+    renderCard({
+      notices: [
+        {
+          disciplineId: 3,
+          code: "carrera",
+          proposedAt: STALE_ISO,
+          proposedLabel: "3:40 /km",
+          currentLabel: null,
+          levelLabel: "nivel N8: 3:20 /km",
+          direction: "new",
+          proposedPaceSeconds: 220,
+          proposedCyclingDecimal: null,
+        },
+      ],
+    });
+    const propuesta = screen.getByTestId("threshold-proposal");
+    expect(propuesta.textContent).toContain(
+      "(sin umbral propio · nivel N8: 3:20 /km)",
+    );
+    expect(propuesta.textContent).not.toContain("ahora");
   });
 });
