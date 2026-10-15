@@ -130,6 +130,13 @@ export interface CatalogBlockRow {
    * motor hace lo de siempre.
    */
   progressionSemantics?: ProgressionSemantics | null;
+  /**
+   * `workouts.block_id` — el NIVEL al que pertenece este peldaño. Este módulo
+   * no lo usa; lo consume «Duplicar y progresar» para recorrer SUS peldaños de
+   * ese nivel en su orden (`escaleraDelNivel`, progresion-por-orden.ts), también
+   * en los bloques sin familia. Opcional: un índice sin él cae a familia × nivel.
+   */
+  blockId?: number | null;
 }
 
 export interface ResolvedWorkout {

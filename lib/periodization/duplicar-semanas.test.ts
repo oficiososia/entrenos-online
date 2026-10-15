@@ -6,7 +6,10 @@
  *   2. Con «Progresar», semana+1 sube 1 peldaño, semana+2 sube 2… dentro del
  *      bloque de la base y REINICIA al entrar en un bloque nuevo (decisión del
  *      entrenador, 12-oct-2026); la descarga baja y el techo de la escalera no
- *      se rebasa.
+ *      se rebasa. Por SU orden, no por dureza (15-oct-2026).
+ *   2b. Lo que elige él en el resumen (semana × sesión) manda, arrastra a las
+ *      semanas de carga siguientes del bloque, y se escribe exactamente lo que
+ *      el resumen enseña.
  *   3. «Reemplazar» NO borra lo del entrenador: su semana se salta y se dice.
  *      Solo con `reemplazarLoMio` (confirmado en pantalla) se borra también.
  *   4. El resumen previo dice, semana a semana, qué se saltaría y qué se borraría.
@@ -36,13 +39,16 @@ const SEMANAS = [
   { id: "mc6", week_start: "2026-02-09", meso: "M2", type: "CARGA" },
 ];
 
-/** Una familia de 5 peldaños (bici Z4) sin dureza medida: la escalera va por índice. */
+/** Un nivel de 5 peldaños (bici Z4). El 404 lo generó la máquina. */
 const PELDANOS = [401, 402, 403, 404, 405];
 
 function catalogo(peldanos: readonly number[]): FakeRow[] {
   return peldanos.map((id, i) => ({
     id,
+    block_id: 40,
     variation_index: i + 1,
+    description: `${i + 3}x400 Z4`,
+    source: id === 404 ? "machine_generated" : "coach_authored",
     hardness: null,
     workout_blocks: {
       discipline_id: 2,
@@ -93,6 +99,9 @@ function makeTables(peldanos: readonly number[] = PELDANOS): FakeTables {
       mesocycles: { periodization_id: "P1" },
     })),
     zones: [{ id: 24, code: "Z4" }],
+    disciplines: [{ id: 2, code: "ciclismo" }],
+    objectives: [{ id: 1, code: "desarrollo_generico" }],
+    athlete_levels: [{ id: 60, n: 6 }],
     workouts: catalogo(peldanos),
     // La semana base: dos sesiones de la misma familia (martes y jueves).
     workout_assignments: [
@@ -137,18 +146,17 @@ describe("duplicar a VARIAS semanas de una vez", () => {
     });
     expect(r.ok).toBe(true);
 
+    // Las dos sesiones de la semana base llevan el mismo peldaño: reciben el
+    // mismo en cada semana (es SU semana, unos pasos más allá).
     const peldanoDe = (mc: string) =>
       [...new Set(filasDe(tables, mc).map((f) => PELDANOS.indexOf(f.workout_id as number) + 1))];
-    // Dos sesiones de la misma familia en la semana: la segunda se desplaza
-    // por `occurrence` (variedad), así que se mira el peldaño MÁS BAJO.
-    const base = (mc: string) => Math.min(...peldanoDe(mc));
-    expect(base("mc2")).toBe(2); // +1
-    expect(base("mc3")).toBe(3); // +2
-    expect(base("mc4")).toBe(1); // descarga: por debajo del suyo (el suelo)
+    expect(peldanoDe("mc2")).toEqual([2]); // +1
+    expect(peldanoDe("mc3")).toEqual([3]); // +2
+    expect(peldanoDe("mc4")).toEqual([1]); // descarga: el p1 no tiene nada debajo
     // mc5 es la semana 1 del bloque siguiente: vuelve al peldaño base (+0)…
-    expect(base("mc5")).toBe(1);
+    expect(peldanoDe("mc5")).toEqual([1]);
     // …y mc6, su segunda semana de carga, sube +1 desde ahí.
-    expect(base("mc6")).toBe(2);
+    expect(peldanoDe("mc6")).toEqual([2]);
   });
 
   it("el TECHO de la escalera no se rebasa: con 2 peldaños, +2 se queda en el último", async () => {
@@ -271,5 +279,116 @@ describe("copiar UNA sesión — el «Poner» del sugeridor", () => {
       today: "2026-02-01",
     });
     expect(vivida.ok).toBe(false);
+  });
+});
+
+describe("el bloque se MOLDEA en el resumen: sus elecciones, semana × sesión", () => {
+  const DESTINOS = ["mc2", "mc3", "mc4", "mc5", "mc6"];
+
+  it("su elección manda en esa casilla y la semana de carga siguiente del bloque sigue desde ella", async () => {
+    const tables = makeTables();
+    const r = await duplicarSemanas(cliente(tables), "mc1", DESTINOS, {
+      today: HOY,
+      progresar: true,
+      // En mc2, el martes salta del p1 al p4 (el jueves no lo toca).
+      elecciones: [{ semana: "mc2", origen: "src-mar", workoutId: 404 }],
+    });
+    expect(r.ok).toBe(true);
+    const de = (mc: string, fecha: string) =>
+      PELDANOS.indexOf(filasDe(tables, mc).find((f) => f.scheduled_date === fecha)!.workout_id as number) + 1;
+    expect(de("mc2", "2026-01-13")).toBe(4); // elegido
+    expect(de("mc2", "2026-01-15")).toBe(2); // el jueves sigue su regla
+    expect(de("mc3", "2026-01-20")).toBe(5); // sigue desde su p4, no desde el p1
+    expect(de("mc3", "2026-01-22")).toBe(3);
+    expect(de("mc4", "2026-01-27")).toBe(1); // descarga: desde la base, no desde su elección
+    // Bloque nuevo: reinicia en el peldaño que puso él, sin arrastrar la elección.
+    expect(de("mc5", "2026-02-03")).toBe(1);
+    expect(de("mc6", "2026-02-10")).toBe(2);
+  });
+
+  it("un peldaño que NO es de ese nivel se ignora: decide la regla, en el resumen y al escribir", async () => {
+    const tables = makeTables();
+    const elecciones = [{ semana: "mc2", origen: "src-mar", workoutId: 999 }];
+    const previo = await previsualizarDuplicado(cliente(tables), "mc1", ["mc2"], {
+      today: HOY,
+      progresar: true,
+      elecciones,
+    });
+    expect(previo.ok).toBe(true);
+    if (!previo.ok) return;
+    expect(previo.data.semanas[0]!.proyeccion!.lineas[0]).toMatchObject({ workoutId: 402, motivo: "sube" });
+
+    await duplicarSemanas(cliente(tables), "mc1", ["mc2"], { today: HOY, progresar: true, elecciones });
+    expect(filasDe(tables, "mc2").map((f) => f.workout_id)).toEqual([402, 402]);
+  });
+
+  it("LO PROMETIDO ES LO ESCRITO: con las mismas elecciones, el resumen y el pegado dan los mismos peldaños", async () => {
+    const elecciones = [
+      { semana: "mc3", origen: "src-jue", workoutId: 405 },
+      { semana: "mc6", origen: "src-mar", workoutId: 403 },
+    ];
+    const tables = makeTables();
+    const previo = await previsualizarDuplicado(cliente(tables), "mc1", DESTINOS, {
+      today: HOY,
+      progresar: true,
+      elecciones,
+    });
+    expect(previo.ok).toBe(true);
+    if (!previo.ok) return;
+    const prometido = previo.data.semanas.flatMap((s) =>
+      s.proyeccion!.lineas.map((l) => `${s.microcycleId}|${l.fecha}|${l.workoutId}`),
+    );
+
+    const r = await duplicarSemanas(cliente(tables), "mc1", DESTINOS, { today: HOY, progresar: true, elecciones });
+    expect(r.ok).toBe(true);
+    const escrito = DESTINOS.flatMap((mc) =>
+      filasDe(tables, mc)
+        .sort((a, b) => String(a.scheduled_date).localeCompare(String(b.scheduled_date)))
+        .map((f) => `${mc}|${f.scheduled_date}|${f.workout_id}`),
+    );
+    expect(escrito).toEqual(prometido);
+    expect(escrito).toContain("mc3|2026-01-22|405");
+    expect(escrito).toContain("mc6|2026-02-10|403");
+  });
+
+  it("el resumen trae SUS peldaños del nivel, en su orden, con «máquina» y dónde escribir otro", async () => {
+    const r = await previsualizarDuplicado(cliente(makeTables()), "mc1", ["mc2"], {
+      today: HOY,
+      progresar: true,
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const linea = r.data.semanas[0]!.proyeccion!.lineas[0]!;
+    expect(linea).toMatchObject({ sourceId: "src-mar", fecha: "2026-01-13", workoutId: 402, escalera: "b:40" });
+    const escalera = r.data.escaleras["b:40"]!;
+    expect(escalera.peldanos.map((p) => [p.indice, p.texto, p.maquina])).toEqual([
+      [1, "3x400 Z4", false],
+      [2, "4x400 Z4", false],
+      [3, "5x400 Z4", false],
+      [4, "6x400 Z4", true],
+      [5, "7x400 Z4", false],
+    ]);
+    expect(escalera.coordenada).toEqual({
+      disciplina: "ciclismo",
+      zona: "Z4",
+      objetivo: "desarrollo_generico",
+      nivel: 6,
+      blockId: 40,
+    });
+  });
+
+  it("si no se pueden leer sus peldaños, el resumen lo DICE (no enseña un selector vacío)", async () => {
+    const r = await previsualizarDuplicado(
+      makeFakeSupabase(makeTables(), {
+        errorFor: ({ table, filterCols }) =>
+          table === "workouts" && filterCols.includes("id") ? { message: "boom" } : null,
+      }).client as unknown as SupabaseLike,
+      "mc1",
+      ["mc2"],
+      { today: HOY, progresar: true },
+    );
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/peldaños/);
   });
 });

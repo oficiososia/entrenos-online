@@ -1000,17 +1000,17 @@ function toFiniteNumber(v: unknown): number | null {
 
 /** Columnas del índice SIN las de dureza (fallback si la migración no está). */
 const CATALOG_SELECT_BASE =
-  "id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
+  "id, block_id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
 /** Índice CON dureza: `workouts.hardness` + `workout_blocks.hardness_span` (D4.3). */
 const CATALOG_SELECT_HARDNESS =
-  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
+  "id, block_id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
 /**
  * Índice COMPLETO: lo anterior + `workout_blocks.progression_semantics`, que es
  * lo que le dice al motor QUÉ ES cada celda (rampa / rotación / creciente) y por
  * tanto qué política de peldaño aplicarle. Ver `select-rung-by-semantics.ts`.
  */
 const CATALOG_SELECT_SEMANTICS =
-  "id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
+  "id, block_id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
 
 /**
  * La CASCADA defensiva del SELECT del catálogo, de más completa a más pobre.
@@ -1036,7 +1036,9 @@ const CATALOG_SELECTS = [
  * porque son los DOS datos que la escalera necesita y que hasta ahora se
  * descartaban en el SELECT: sin ellos no hay escalera y el sembrado se queda en
  * la rotación (paseo cíclico que vuelve al peldaño 1 cada n semanas y nunca baja
- * en la descarga).
+ * en la descarga). Y `block_id`, que el motor no usa: es el NIVEL con el que
+ * «Duplicar y progresar» recorre sus peldaños en su orden
+ * (progresion-por-orden.ts), también en los bloques sin familia.
  *
  * Y trae `hardness`/`hardness_span` (migración 20260802130000): lo que CUESTA
  * cada peldaño, que es lo que `selectRungByHardness` necesita para elegir por
@@ -1085,6 +1087,7 @@ export async function loadCatalogIndex(
     }
     const batch = (res.data ?? []) as Array<{
       id: number;
+      block_id?: number | null;
       variation_index?: number | null;
       hardness?: number | string | null;
       workout_blocks: {
@@ -1118,6 +1121,7 @@ export async function loadCatalogIndex(
         // Jsonb: llega como `unknown` y se lee con desconfianza (ante la duda,
         // null → el motor hace lo de siempre). Ver progression-semantics.ts.
         progressionSemantics: parseProgressionSemantics(b.progression_semantics),
+        blockId: w.block_id ?? null,
       });
     }
     if (batch.length < 1000) break;
