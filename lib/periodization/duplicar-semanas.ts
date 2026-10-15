@@ -17,8 +17,14 @@
  *     de la semana base semana+1 sube 1 peldaño, semana+2 sube 2…; al entrar
  *     en un bloque NUEVO se vuelve al peldaño que puso ÉL y se sube desde ahí
  *     (decisión del entrenador, 12-oct-2026; `pasosRelativosDesdeLaBase`,
- *     duplicate-week.ts). El techo lo pone la escalera de la familia; la
- *     descarga baja con su garantía de siempre.
+ *     duplicate-week.ts). Los peldaños se recorren en SU orden de la
+ *     biblioteca, no por dureza (decisión del 15-oct; progresion-por-orden.ts):
+ *     al final de su escalera se repite el último y la descarga baja uno.
+ *  2b. EL BLOQUE SE MOLDEA EN EL RESUMEN. Cada semana × sesión se puede cambiar
+ *     por otro peldaño SUYO de ese nivel (`elecciones`); su elección manda en
+ *     esa casilla y las semanas de carga siguientes del bloque siguen desde
+ *     ella. El pegado y el resumen proyectan con la MISMA función
+ *     (`proyectarDestinos`), así que lo que se enseña es lo que se escribe.
  *  3. «REEMPLAZAR» YA NO BORRA LO SUYO SIN AVISAR. Una semana destino con algo
  *     que puso él (`semanas-del-entrenador.ts`: `is_manual_override`, salvo la
  *     fuerza que siembra el motor) se SALTA con «Reemplazar» y se dice cuál.
@@ -58,17 +64,22 @@ import {
   pasosDesdeElAncla,
   proyectarSemana,
   redosificarFuerza,
-  resumirProyeccion,
   tituloDeDosisDeFuerza,
-  AVISO_MEDIA_PROGRESION,
+  type CoordenadaDelNivel,
+  type EscalerasParaElegir,
   type ItemDeFuerza,
+  type LineaDeProyeccion,
+  type ProyeccionDeFila,
   type RegimenDeEjercicio,
   type ResumenPrevioDeProyeccion,
   type SemanaDestino,
 } from "./proyectar-semana";
+import { claveDelNivel, escaleraDelNivel, type DesdeSuEleccion } from "./progresion-por-orden";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { isMissingColumnError } from "./validation-queue";
+import { SOURCE_FAMILY, asWorkoutSource } from "@/lib/library/version-lineage";
+import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -78,11 +89,51 @@ export interface SupabaseLike {
 /** Tope de semanas por pegado: un trimestre. Más es casi siempre un error de dedo. */
 export const MAX_SEMANAS_DUPLICAR = 12;
 
+/**
+ * Una elección suya en el selector del resumen: en ESA semana destino, para ESA
+ * sesión de la semana base, ESE peldaño. Solo vale un peldaño de SU nivel; otro
+ * id se ignora y decide la regla (que es lo que el resumen enseña).
+ */
+export interface EleccionDeSesion {
+  /** `microcycles.id` de la semana destino. */
+  semana: string;
+  /** `workout_assignments.id` de la fila ORIGEN. */
+  origen: string;
+  workoutId: number;
+}
+
+/** Tope de elecciones por petición: doce semanas de una semana muy llena. */
+const MAX_ELECCIONES = MAX_SEMANAS_DUPLICAR * 40;
+
+/** Las elecciones por semana destino y, dentro, por fila origen. Lo malformado se descarta. */
+function eleccionesPorSemana(
+  elecciones: readonly EleccionDeSesion[] | undefined,
+): Map<string, Map<string, number>> {
+  const out = new Map<string, Map<string, number>>();
+  for (const e of (elecciones ?? []).slice(0, MAX_ELECCIONES)) {
+    if (
+      !e ||
+      typeof e.semana !== "string" ||
+      typeof e.origen !== "string" ||
+      !Number.isInteger(e.workoutId) ||
+      e.workoutId <= 0
+    ) {
+      continue;
+    }
+    const porFila = out.get(e.semana) ?? new Map<string, number>();
+    porFila.set(e.origen, e.workoutId);
+    out.set(e.semana, porFila);
+  }
+  return out;
+}
+
 export interface OpcionesDuplicado {
   /** Borrar antes lo planificado del destino (desde hoy). */
   replace?: boolean;
   /** Cada copia avanza al peldaño que le toca a su semana (reinicia por bloque). */
   progresar?: boolean;
+  /** Con `progresar`: lo que eligió él en el resumen, semana × sesión. */
+  elecciones?: readonly EleccionDeSesion[];
   /**
    * Con `replace`, borrar TAMBIÉN lo que puso él. La pantalla solo lo envía
    * tras una confirmación explícita. Sin esto, sus semanas se saltan.
@@ -289,6 +340,7 @@ export async function cargarEstructuraDelPlan(
         loadWeeksInBlock: pos.loadWeeks,
         weekInBlock: pos.weekInBlock,
         pasosDesdeLaBase: pasosRelativosDesdeLaBase(semanas, sourceWeekStart, target.week_start),
+        bloqueId: target.mesocycle_id,
       };
     },
   };
@@ -353,31 +405,93 @@ async function leerOcupacionDestinos(
   return { ok: true, data: out };
 }
 
+/** Una sesión de gimnasio NUESTRA: sin workout, sin sesión y con título de dosis. */
+function esFuerzaNuestra(a: Pick<CopyableAssignmentFields, "workout_id" | "session_id" | "custom_description">): boolean {
+  return a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description);
+}
+
+/** Lo que se va a escribir en UNA semana destino con «Progresar». */
+interface DestinoProyectado {
+  semana: SemanaDestino;
+  /** Las filas origen cuyo día destino aún no ha pasado, en el orden de origen. */
+  vigentes: CopyableAssignmentFields[];
+  proyeccion: ProyeccionDeFila[];
+  /** Las filas listas para mapear al destino: peldaño cambiado y dosis de fuerza. */
+  filas: CopyableAssignmentFields[];
+  progresados: number;
+}
+
 /**
- * Proyecta las filas origen sobre UNA semana destino: filtra los días que en
- * el destino ya pasaron (ANTES de proyectar: la semilla es posicional, ver
- * `leerFilasOrigen`), cambia el peldaño y re-deriva la dosis de fuerza.
+ * Proyecta las filas origen sobre TODAS las semanas destino que aún no han
+ * pasado, EN ORDEN, llevando la cadena de sus elecciones: lo que elige él en
+ * una semana de carga es el punto desde el que siguen las semanas de carga
+ * siguientes del MISMO bloque (un bloque nuevo reinicia en su peldaño). Por
+ * cada semana: filtra los días que ya pasaron, cambia el peldaño y re-deriva
+ * la dosis de fuerza.
+ *
+ * La llaman el pegado y el resumen con los mismos datos, y por eso lo prometido
+ * es lo escrito. Una semana que no se puede situar en su bloque no entra en el
+ * mapa (el pegado lo trata como error; el resumen, como «sin proyección»).
  */
-function proyectarSobre(
-  filas: readonly CopyableAssignmentFields[],
+function proyectarDestinos(
+  filasOrigen: readonly CopyableAssignmentFields[],
   source: SemanaLeida,
-  target: SemanaLeida,
-  minDate: string,
-  semana: SemanaDestino,
+  targets: readonly SemanaLeida[],
+  today: string,
+  estructura: NonNullable<Awaited<ReturnType<typeof cargarEstructuraDelPlan>>>,
   index: readonly CatalogBlockRow[],
-): { filas: CopyableAssignmentFields[]; progresados: number; proyeccion: ReturnType<typeof proyectarSemana> } {
-  const vigentes = filas.filter(
-    (a) => mapDateToTargetWeek(source.week_start, target.week_start, a.scheduled_date) >= minDate,
-  );
-  const proyeccion = proyectarSemana({ filas: vigentes, index, semana });
-  const progresados = proyeccion.filter((p) => p.cambia).length;
-  const tituloFuerza = tituloDeDosisDeFuerza(semana.weekInBlock);
-  const proyectadas = aplicarProyeccion(vigentes, proyeccion).map((a) =>
-    a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description)
-      ? { ...a, custom_description: tituloFuerza }
-      : a,
-  );
-  return { filas: proyectadas, progresados, proyeccion };
+  elecciones: ReadonlyMap<string, ReadonlyMap<string, number>>,
+): Map<string, DestinoProyectado> {
+  const out = new Map<string, DestinoProyectado>();
+  const cadena = new Map<string, DesdeSuEleccion & { bloqueId: string | undefined }>();
+  const ordenados = [...targets].sort((a, b) => a.week_start.localeCompare(b.week_start));
+  for (const target of ordenados) {
+    if (isWeekLived(target.week_start, today)) continue;
+    const semana = estructura.destino(target.id, source.week_start);
+    if (!semana) continue;
+
+    const desde = new Map<string, DesdeSuEleccion>();
+    for (const [sourceId, d] of cadena) {
+      if (d.bloqueId === semana.bloqueId) desde.set(sourceId, { workoutId: d.workoutId, pasos: d.pasos });
+    }
+    // Los días que en el destino ya pasaron se quitan ANTES de proyectar (ver
+    // `leerFilasOrigen`): lo que se proyecta es lo que se va a escribir.
+    const vigentes = filasOrigen.filter(
+      (a) => mapDateToTargetWeek(source.week_start, target.week_start, a.scheduled_date) >= today,
+    );
+    const proyeccion = proyectarSemana({
+      filas: vigentes,
+      index,
+      semana,
+      elecciones: elecciones.get(target.id),
+      desde,
+    });
+    // Su elección en una semana de CARGA arrastra; en la descarga, no: la
+    // semana de carga siguiente vuelve a la escalera del bloque.
+    if (!semana.deload) {
+      for (const p of proyeccion) {
+        if (p.motivo === "elegido" && p.workoutIdDestino != null) {
+          cadena.set(p.sourceId, {
+            workoutId: p.workoutIdDestino,
+            pasos: pasosDesdeElAncla(semana),
+            bloqueId: semana.bloqueId,
+          });
+        }
+      }
+    }
+    const tituloFuerza = tituloDeDosisDeFuerza(semana.weekInBlock);
+    const filas = aplicarProyeccion(vigentes, proyeccion).map((a) =>
+      esFuerzaNuestra(a) ? { ...a, custom_description: tituloFuerza } : a,
+    );
+    out.set(target.id, {
+      semana,
+      vigentes,
+      proyeccion,
+      filas,
+      progresados: proyeccion.filter((p) => p.cambia).length,
+    });
+  }
+  return out;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -431,12 +545,12 @@ export async function duplicarSemanas(
   );
   if (!ocupacion.ok) return ocupacion;
 
-  // Progresar: estructura e índice UNA vez para todos los destinos.
-  let estructura: Awaited<ReturnType<typeof cargarEstructuraDelPlan>> = null;
-  let index: CatalogBlockRow[] = [];
+  // Progresar: estructura e índice UNA vez, y la proyección de TODAS las
+  // semanas de una pasada (la cadena de sus elecciones cruza semanas).
+  let proyectadas: Map<string, DestinoProyectado> | null = null;
   if (opts.progresar) {
-    estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
-    index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
+    const estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
+    const index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
     if (!estructura || index.length === 0) {
       return {
         ok: false,
@@ -444,6 +558,15 @@ export async function duplicarSemanas(
           "No hemos podido leer la escalera del catálogo para progresar los entrenos. Duplica sin progresar o inténtalo de nuevo.",
       };
     }
+    proyectadas = proyectarDestinos(
+      origen.data,
+      source,
+      targets,
+      today,
+      estructura,
+      index,
+      eleccionesPorSemana(opts.elecciones),
+    );
   }
 
   const informe: InformeSemanaDuplicada[] = [];
@@ -477,12 +600,12 @@ export async function duplicarSemanas(
     let filas = origen.data;
     let semanaDestino: SemanaDestino | null = null;
     let subieron = 0;
-    if (opts.progresar && estructura) {
-      semanaDestino = estructura.destino(target.id, source.week_start);
-      if (!semanaDestino) {
+    if (proyectadas) {
+      const p = proyectadas.get(target.id);
+      if (!p) {
         return { ok: false, error: "No hemos podido situar la semana destino en su bloque para progresar." };
       }
-      const p = proyectarSobre(filas, source, target, minDate, semanaDestino, index);
+      semanaDestino = p.semana;
       filas = p.filas;
       subieron = p.progresados;
     }
@@ -562,7 +685,7 @@ function errorAMitad(msg: string, informe: readonly InformeSemanaDuplicada[]): s
 /**
  * Copia UNA sesión de una semana a otra del mismo plan, con el peldaño que le
  * toca a la semana destino — exactamente «Duplicar y progresar» con una sola
- * fila: misma guarda del pasado, misma proyección (`proyectarSobre`), misma
+ * fila: misma guarda del pasado, misma proyección (`proyectarDestinos`), misma
  * re-dosificación de la fuerza y `is_manual_override: true` (lo pone él).
  *
  * Lo usa el «Poner» de la regla «semana anterior» del sugeridor
@@ -603,14 +726,17 @@ export async function copiarSesionConProgresion(
 
   const estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
   const index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
-  const semana = estructura?.destino(target.id, source.week_start) ?? null;
 
   let filas: CopyableAssignmentFields[] = [fila];
   let progresada = false;
-  if (semana && index.length > 0) {
-    const p = proyectarSobre(filas, source, target, today, semana, index);
-    filas = p.filas;
-    progresada = p.progresados > 0;
+  let semana: SemanaDestino | null = null;
+  if (estructura && index.length > 0) {
+    const p = proyectarDestinos(filas, source, [target], today, estructura, index, new Map()).get(target.id);
+    if (p) {
+      semana = p.semana;
+      filas = p.filas;
+      progresada = p.progresados > 0;
+    }
   }
   const rows = buildDuplicatedAssignmentRows({
     sourceWeekStart: source.week_start,
@@ -820,22 +946,147 @@ export interface PrevisualizacionSemana {
   existentes: number;
   /** Las que «Reemplazar» borraría (planificadas, desde hoy). */
   borrables: number;
-  /** La proyección de peldaños, solo si se pidió progresar. */
+  /** Lo que se escribe en ella con «Progresar», sesión a sesión. */
   proyeccion: ResumenPrevioDeProyeccion | null;
+}
+
+const DISCIPLINAS_DE_LA_REJILLA = new Set<CoordenadaDelNivel["disciplina"]>(["natacion", "ciclismo", "carrera"]);
+const OBJETIVOS_DE_LA_REJILLA = new Set(SCAFFOLD_OBJECTIVES.map((o) => o.code));
+
+/**
+ * El texto y la procedencia de cada peldaño que el selector ofrece, y dónde se
+ * escribiría otro de ese nivel. Lecturas acotadas a los ids que salen en el
+ * resumen. Si una falla, el resumen falla y lo dice: un selector sin textos
+ * sería «la consulta falló» pintado como «no hay nada».
+ */
+async function cargarEscalerasParaElegir(
+  supabase: SupabaseLike,
+  index: readonly CatalogBlockRow[],
+  proyectadas: ReadonlyMap<string, DestinoProyectado>,
+): Promise<Resultado<{ escaleras: EscalerasParaElegir; textos: Map<number, string> }>> {
+  // Las escaleras que salen, por clave, y los entrenos fuera de escalera.
+  const porClave = new Map<string, CatalogBlockRow[]>();
+  const ids = new Set<number>();
+  for (const d of proyectadas.values()) {
+    for (const p of d.proyeccion) {
+      if (p.workoutIdOrigen == null) continue;
+      ids.add(p.workoutIdOrigen);
+      if (p.escalera.length === 0) continue;
+      const fila = index.find((r) => r.workoutId === p.workoutIdOrigen);
+      const clave = fila ? claveDelNivel(fila) : null;
+      if (!fila || clave == null || porClave.has(clave)) continue;
+      const escalera = escaleraDelNivel(index, fila.workoutId);
+      porClave.set(clave, escalera);
+      for (const r of escalera) ids.add(r.workoutId);
+    }
+  }
+  if (ids.size === 0) return { ok: true, data: { escaleras: {}, textos: new Map() } };
+
+  const [workouts, disciplinas, objetivos, niveles] = await Promise.all([
+    supabase.from("workouts").select("id, description, source").in("id", [...ids]),
+    supabase.from("disciplines").select("id, code"),
+    supabase.from("objectives").select("id, code"),
+    supabase.from("athlete_levels").select("id, n"),
+  ]);
+  const fallo = [workouts, disciplinas, objetivos, niveles].find((r) => r.error);
+  if (fallo) {
+    console.error("[previsualizarDuplicado] leer los peldaños", fallo.error);
+    return { ok: false, error: "No he podido leer tus peldaños de esos niveles." };
+  }
+
+  const textos = new Map<number, string>();
+  const maquina = new Map<number, boolean>();
+  for (const w of (workouts.data ?? []) as Array<{ id: number; description: string | null; source: string | null }>) {
+    textos.set(w.id, (w.description ?? "").trim());
+    // «Máquina»: lo generó o lo montó la máquina, o no consta quién lo escribió
+    // (version-lineage.ts: «no lo sé» nunca se pinta como suyo).
+    const familia = SOURCE_FAMILY[asWorkoutSource(w.source)];
+    maquina.set(w.id, familia === "maquina" || familia === "desconocido");
+  }
+  const codigoDisciplina = new Map(
+    ((disciplinas.data ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
+  );
+  const codigoObjetivo = new Map(
+    ((objetivos.data ?? []) as Array<{ id: number; code: string }>).map((o) => [o.id, o.code]),
+  );
+  const numeroNivel = new Map(((niveles.data ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]));
+
+  const escaleras: EscalerasParaElegir = {};
+  for (const [clave, escalera] of porClave) {
+    const muestra = escalera[0]!;
+    const disciplina = codigoDisciplina.get(muestra.disciplineId) as CoordenadaDelNivel["disciplina"] | undefined;
+    const objetivo = codigoObjetivo.get(muestra.objectiveId);
+    const nivel = numeroNivel.get(muestra.levelId);
+    const coordenada: CoordenadaDelNivel | null =
+      disciplina &&
+      DISCIPLINAS_DE_LA_REJILLA.has(disciplina) &&
+      objetivo &&
+      OBJETIVOS_DE_LA_REJILLA.has(objetivo) &&
+      muestra.zoneCode &&
+      typeof nivel === "number" &&
+      nivel >= 1 &&
+      nivel <= 10
+        ? { disciplina, zona: muestra.zoneCode, objetivo, nivel, blockId: muestra.blockId ?? null }
+        : null;
+    escaleras[clave] = {
+      peldanos: escalera.map((r) => ({
+        workoutId: r.workoutId,
+        indice: r.variationIndex ?? 0,
+        texto: textos.get(r.workoutId) ?? "",
+        maquina: maquina.get(r.workoutId) ?? true,
+      })),
+      coordenada,
+    };
+  }
+  return { ok: true, data: { escaleras, textos } };
+}
+
+/**
+ * Las líneas de UNA semana destino: una por sesión que se va a escribir, con
+ * el peldaño elegido y la escalera de la que se puede elegir otro.
+ */
+function lineasDeLaSemana(
+  d: DestinoProyectado,
+  source: SemanaLeida,
+  target: SemanaLeida,
+  index: readonly CatalogBlockRow[],
+  textos: ReadonlyMap<number, string>,
+): LineaDeProyeccion[] {
+  const tituloFuerza = tituloDeDosisDeFuerza(d.semana.weekInBlock);
+  return d.proyeccion.map((p, i) => {
+    const fila = d.vigentes[i]!;
+    const delIndice = p.workoutIdOrigen == null ? undefined : index.find((r) => r.workoutId === p.workoutIdOrigen);
+    const escalera = p.escalera.length > 0 && delIndice ? claveDelNivel(delIndice) : null;
+    let titulo: string | null = null;
+    if (escalera == null) {
+      if (esFuerzaNuestra(fila)) titulo = tituloFuerza;
+      else if (fila.workout_id != null) titulo = textos.get(fila.workout_id) || fila.custom_description;
+      else titulo = fila.custom_description;
+    }
+    return {
+      sourceId: p.sourceId,
+      fecha: mapDateToTargetWeek(source.week_start, target.week_start, fila.scheduled_date),
+      motivo: p.motivo,
+      workoutId: p.workoutIdDestino,
+      escalera,
+      titulo,
+    };
+  });
 }
 
 /**
  * Qué pasaría al pegar `sourceId` en `destinos`. **NO ESCRIBE NADA.** Repite
  * las guardas del pegado (mismo plan, semanas vividas, semanas suyas) y, con
- * `progresar`, la MISMA proyección y en el MISMO orden, para que el resumen
- * nunca prometa un peldaño distinto del que se escribe.
+ * `progresar`, la MISMA proyección (`proyectarDestinos`, con sus mismas
+ * `elecciones`), para que el resumen nunca prometa un peldaño distinto del que
+ * se escribe.
  */
 export async function previsualizarDuplicado(
   supabase: SupabaseLike,
   sourceId: string,
   destinos: string | readonly string[],
-  opts: { progresar?: boolean; today?: string } = {},
-): Promise<Resultado<{ semanas: PrevisualizacionSemana[] }>> {
+  opts: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[]; today?: string } = {},
+): Promise<Resultado<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
   const norm = normalizarDestinos(sourceId, destinos);
   if (!norm.ok) return norm;
   const leidas = await leerSemanas(supabase, sourceId, norm.data);
@@ -859,53 +1110,37 @@ export async function previsualizarDuplicado(
   );
   if (!ocupacion.ok) return ocupacion;
 
-  let filasOrigen: CopyableAssignmentFields[] = [];
-  let estructura: Awaited<ReturnType<typeof cargarEstructuraDelPlan>> = null;
+  let proyectadas = new Map<string, DestinoProyectado>();
   let index: CatalogBlockRow[] = [];
+  let escaleras: EscalerasParaElegir = {};
+  let textos = new Map<number, string>();
   if (opts.progresar) {
     const origen = await leerFilasOrigen(supabase, sourceId);
     if (!origen.ok) return origen;
-    filasOrigen = origen.data;
-    estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
+    const estructura = await cargarEstructuraDelPlan(supabase, periodizationId);
     index = estructura ? await cargarIndiceDelCatalogo(supabase) : [];
     if (!estructura || index.length === 0) {
       return { ok: false, error: "No hemos podido leer la escalera del catálogo para esas semanas." };
     }
+    proyectadas = proyectarDestinos(
+      origen.data,
+      source,
+      targets,
+      today,
+      estructura,
+      index,
+      eleccionesPorSemana(opts.elecciones),
+    );
+    const detalle = await cargarEscalerasParaElegir(supabase, index, proyectadas);
+    if (!detalle.ok) return detalle;
+    escaleras = detalle.data.escaleras;
+    textos = detalle.data.textos;
   }
 
   const semanas: PrevisualizacionSemana[] = targets.map((t) => {
     const vivida = isWeekLived(t.week_start, today);
     const occ = ocupacion.data.get(t.id) ?? { total: 0, borrables: 0 };
-    let proyeccion: ResumenPrevioDeProyeccion | null = null;
-    if (!vivida && estructura) {
-      const semana = estructura.destino(t.id, source.week_start);
-      if (semana) {
-        const p = proyectarSobre(filasOrigen, source, t, minDate, semana, index);
-        const vigentes = filasOrigen.filter(
-          (a) => mapDateToTargetWeek(source.week_start, t.week_start, a.scheduled_date) >= minDate,
-        );
-        const sesionesDeFuerza = vigentes.filter(
-          (a) => a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description),
-        ).length;
-        proyeccion = {
-          resumen: resumirProyeccion(p.proyeccion),
-          lineas: p.proyeccion.map((x) => ({
-            motivo: x.motivo,
-            peldanoOrigen: x.peldanoOrigen,
-            peldanoDestino: x.peldanoDestino,
-            totalPeldanos: x.totalPeldanos,
-            zona: x.zona,
-          })),
-          semanaDelBloque: semana.weekInBlock,
-          semanasDeCarga: semana.loadWeeksInBlock,
-          esDescarga: semana.deload,
-          pasosDesdeLaBase: pasosDesdeElAncla(semana),
-          sesionesDeFuerza,
-          tituloDeFuerza: sesionesDeFuerza > 0 ? tituloDeDosisDeFuerza(semana.weekInBlock) : null,
-          aviso: AVISO_MEDIA_PROGRESION,
-        };
-      }
-    }
+    const d = vivida ? undefined : proyectadas.get(t.id);
     return {
       microcycleId: t.id,
       weekStart: t.week_start,
@@ -913,9 +1148,17 @@ export async function previsualizarDuplicado(
       delEntrenador: !vivida && suyas.ids.has(t.id),
       existentes: occ.total,
       borrables: occ.borrables,
-      proyeccion,
+      proyeccion: d
+        ? {
+            lineas: lineasDeLaSemana(d, source, t, index, textos),
+            semanaDelBloque: d.semana.weekInBlock,
+            semanasDeCarga: d.semana.loadWeeksInBlock,
+            esDescarga: d.semana.deload,
+            pasosDesdeLaBase: pasosDesdeElAncla(d.semana),
+          }
+        : null,
     };
   });
 
-  return { ok: true, data: { semanas } };
+  return { ok: true, data: { semanas, escaleras } };
 }

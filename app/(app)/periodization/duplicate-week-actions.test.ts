@@ -905,7 +905,7 @@ describe("duplicateMicrocycleAssignments — el interruptor de progresar", () =>
  * descubrirlo DESPUÉS de escribir es la avería de siempre en esta casa.
  */
 describe("previewDuplicateWeekProgression — qué va a pasar, sin escribir nada", () => {
-  it("separa lo que sube de lo que se queda igual, y dice POR QUÉ", async () => {
+  it("dice, sesión a sesión, qué peldaño se escribe y por qué", async () => {
     fx.sourceAssignments = [
       FILA_DE_CATALOGO,
       // Z2 con un solo peldaño: plana POR DISEÑO, no por carencia.
@@ -935,14 +935,17 @@ describe("previewDuplicateWeekProgression — qué va a pasar, sin escribir nada
 
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    expect(r.data!.resumen.suben).toBe(1);
-    expect(r.data!.resumen.sinEscaleraPorDiseno).toBe(1);
-    expect(r.data!.resumen.fueraDeCatalogo).toBe(1);
+    // Semana 3 del bloque = 2 pasos desde la base: p2 → p4, por SU orden.
+    expect(r.data!.lineas.map((l) => [l.sourceId, l.motivo, l.workoutId])).toEqual([
+      ["src-catalogo", "sube", 1004],
+      ["src-z2", "repite_por_diseno", 2001],
+      ["src-fuerza", "no_es_de_catalogo", null],
+    ]);
+    // La fuerza enseña la dosis que se va a ESCRIBIR, no la de la semana base.
+    expect(r.data!.lineas[2]!.titulo).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
     expect(r.data!.semanaDelBloque).toBe(3);
     expect(r.data!.semanasDeCarga).toBe(3);
     expect(r.data!.esDescarga).toBe(false);
-    // La limitación se ENSEÑA, no se esconde.
-    expect(r.data!.aviso).toMatch(/no cruza niveles/);
 
     // Y NO ha escrito nada.
     expect(fx.insertsByTable).toHaveLength(0);
@@ -1166,7 +1169,9 @@ describe("previewDuplicateWeekProgression ↔ duplicateMicrocycleAssignments —
     const previo = await previewDuplicateWeekProgression(SOURCE_MC, TARGET_MC);
     expect(previo.ok).toBe(true);
     if (!previo.ok) return;
-    const prometidos = previo.data!.lineas.map((l) => l.peldanoDestino);
+    const prometidos = previo.data!.lineas.map(
+      (l) => CATALOGO.findIndex((c) => c.id === l.workoutId) + 1,
+    );
 
     const r = await duplicateMicrocycleAssignments(SOURCE_MC, TARGET_MC, {
       progresar: true,

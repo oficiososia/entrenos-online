@@ -8,7 +8,6 @@ import {
   proyectarFila,
   proyectarSemana,
   redosificarFuerza,
-  resumirProyeccion,
   type ItemDeFuerza,
   type SemanaDestino,
 } from "./proyectar-semana";
@@ -16,12 +15,12 @@ import {
 /**
  * proyectar-semana.test.ts — "Duplicar y PROGRESAR".
  *
- * Lo que se prueba aquí es la ARITMÉTICA DEL 3+1 que el diseño exige
- * (docs/specs/semana-base-progresiones/propuesta.md §3.2): semana 1 = su
- * peldaño EXACTO, semanas 2 y 3 suben con paso `ventana / 3`, y la semana 4
- * BAJA DE VERDAD por la garantía dura de descarga. Y las dos honestidades que
- * tienen que verse en pantalla: `plana_por_diseno` (Z1/Z2, doctrina) nunca se
- * conflacta con `plana_por_carencia` (Z3+, hueco real).
+ * Desde el 15-oct-2026 el peldaño lo decide SU orden de la biblioteca
+ * (`peldanoDeLaSemana`, progresion-por-orden.ts, con sus propias pruebas): lo
+ * que se prueba aquí es que `proyectarFila`/`proyectarSemana` le pasan lo que
+ * toca (la escalera de SU nivel, los pasos de la semana, su elección y la
+ * cadena) y que la dureza calculada ya no elige nada. Y la fuerza, que no se
+ * proyecta: se re-dosifica.
  */
 
 /** Un peldaño del catálogo con lo mínimo que la escalera necesita. */
@@ -40,193 +39,182 @@ function peldano(
     estimatedTss: 60,
     variationIndex,
     familyId: "fam-a",
+    blockId: 70,
     hardness,
     hardnessSpan: 0.4,
     ...overrides,
   };
 }
 
-/** Escalera de 6 peldaños, dureza repartida — la forma normal de una celda medida. */
+/**
+ * Escalera de 6 peldaños con la dureza DESORDENADA respecto de su orden — como
+ * su bici Z6 N8 del plan deea0d1f, donde el p5 mide 1,0. Si la dureza eligiera,
+ * el orden de entrega saldría salteado.
+ */
 const ESCALERA_Z4: CatalogBlockRow[] = [
-  peldano(1, 0.30),
+  peldano(1, 0.3),
   peldano(2, 0.38),
-  peldano(3, 0.46),
-  peldano(4, 0.54),
-  peldano(5, 0.62),
-  peldano(6, 0.70),
+  peldano(3, 0.9),
+  peldano(4, 0.35),
+  peldano(5, 1.0),
+  peldano(6, 0.5),
 ];
 
-const CARGA: SemanaDestino = {
+/** Semana de carga a `pasos` de la base. */
+const carga = (pasos: number): SemanaDestino => ({
   deload: false,
   phase: "build",
   loadWeeksInBlock: 3,
-  weekInBlock: 2,
+  weekInBlock: pasos + 1,
+  pasosDesdeLaBase: pasos,
+});
+
+const DESCARGA: SemanaDestino = {
+  deload: true,
+  phase: "build",
+  loadWeeksInBlock: 3,
+  weekInBlock: 4,
+  pasosDesdeLaBase: 2,
 };
 
-describe("proyectarFila — el ciclo 3+1 arranca del peldaño que puso ÉL", () => {
-  it("semana 2 de carga: SUBE desde el peldaño de la semana base (no desde el suelo)", () => {
-    const p = proyectarFila({
-      sourceId: "a1",
-      workoutId: 1002, // peldaño 2 — el que él puso
-      index: ESCALERA_Z4,
-      semana: CARGA,
-    });
-    expect(p.peldanoOrigen).toBe(2);
-    expect(p.motivo).toBe("sube");
-    expect(p.cambia).toBe(true);
-    // Sube: nunca retrocede ni vuelve al peldaño 1 (eso era el `pickRotating`
-    // que D4.3 arregló).
-    expect(p.peldanoDestino!).toBeGreaterThan(2);
-    expect(p.totalPeldanos).toBe(6);
+describe("proyectarFila — su orden, no la dureza", () => {
+  it("+1, +2, +3 desde el p2 que puso él: p3, p4, p5 — aunque la dureza vaya 0,9 → 0,35 → 1,0", () => {
+    const destinos = [1, 2, 3].map(
+      (k) => proyectarFila({ sourceId: "a1", workoutId: 1002, index: ESCALERA_Z4, semana: carga(k) }).peldanoDestino,
+    );
+    expect(destinos).toEqual([3, 4, 5]);
   });
 
-  it("semana 3: sigue subiendo desde el peldaño de la semana 2 (el objetivo es acumulativo)", () => {
-    const s2 = proyectarFila({
+  it("la proyección dice de dónde sale, a dónde va y la escalera entera, en su orden", () => {
+    const p = proyectarFila({ sourceId: "a1", workoutId: 1002, index: ESCALERA_Z4, semana: carga(1) });
+    expect(p).toMatchObject({
+      workoutIdOrigen: 1002,
+      workoutIdDestino: 1003,
+      peldanoOrigen: 2,
+      peldanoDestino: 3,
+      totalPeldanos: 6,
+      zona: "Z4",
+      motivo: "sube",
+      cambia: true,
+    });
+    expect(p.escalera).toEqual([1001, 1002, 1003, 1004, 1005, 1006]);
+  });
+
+  it("semana de descarga: un peldaño por debajo del suyo", () => {
+    const p = proyectarFila({ sourceId: "a1", workoutId: 1004, index: ESCALERA_Z4, semana: DESCARGA });
+    expect(p).toMatchObject({ workoutIdDestino: 1003, motivo: "descarga", cambia: true });
+  });
+
+  it("descarga desde el p1: se queda en el p1 y no cambia", () => {
+    const p = proyectarFila({ sourceId: "a1", workoutId: 1001, index: ESCALERA_Z4, semana: DESCARGA });
+    expect(p).toMatchObject({ workoutIdDestino: 1001, motivo: "descarga", cambia: false });
+  });
+
+  it("su elección manda; la siguiente semana sigue desde ella (`desde`)", () => {
+    const elegida = proyectarFila({
       sourceId: "a1",
       workoutId: 1002,
       index: ESCALERA_Z4,
-      semana: CARGA,
+      semana: carga(1),
+      elegido: 1005,
     });
-    const s3 = proyectarFila({
+    expect(elegida).toMatchObject({ workoutIdDestino: 1005, motivo: "elegido" });
+    const siguiente = proyectarFila({
       sourceId: "a1",
-      workoutId: s2.workoutIdDestino,
+      workoutId: 1002,
       index: ESCALERA_Z4,
-      semana: { ...CARGA, weekInBlock: 3 },
+      semana: carga(2),
+      desde: { workoutId: 1005, pasos: 1 },
     });
-    expect(s3.peldanoDestino!).toBeGreaterThanOrEqual(s2.peldanoDestino!);
-    expect(s3.motivo).not.toBe("descarga");
+    expect(siguiente).toMatchObject({ workoutIdDestino: 1006, motivo: "sube" });
   });
 
-  /**
-   * LA PRUEBA QUE FALLA SIN EL ARREGLO, y la que el encargo pide por nombre:
-   * en la semana 4 de un 3+1 el peldaño BAJA. Hoy `duplicateMicrocycleAssignments`
-   * copia el `workout_id` tal cual y la semana de descarga recibe el mismo
-   * entreno duro que la 3.
-   */
-  it("semana 4 (DESCARGA): baja de verdad — dureza estrictamente MENOR que la de la semana anterior", () => {
-    const descarga: SemanaDestino = {
-      deload: true,
-      phase: "build",
-      loadWeeksInBlock: 3,
-      weekInBlock: 4,
-    };
-    const p = proyectarFila({
-      sourceId: "a1",
-      workoutId: 1005, // peldaño 5 (dureza 0,62), el de la semana 3
-      index: ESCALERA_Z4,
-      semana: descarga,
-    });
-    expect(p.motivo).toBe("descarga");
-    expect(p.cambia).toBe(true);
-    expect(p.peldanoDestino!).toBeLessThan(5);
-    const durezaDestino = ESCALERA_Z4.find((r) => r.workoutId === p.workoutIdDestino)!.hardness!;
-    expect(durezaDestino).toBeLessThan(0.62);
+  it("pasado el último se repite el último", () => {
+    const p = proyectarFila({ sourceId: "a1", workoutId: 1005, index: ESCALERA_Z4, semana: carga(3) });
+    expect(p).toMatchObject({ workoutIdDestino: 1006, motivo: "repite_fin_de_escalera" });
   });
 
-  it("una descarga NO sube nunca, ni siquiera arrancando del suelo", () => {
-    const p = proyectarFila({
-      sourceId: "a1",
-      workoutId: 1001, // ya está en el peldaño más bajo
-      index: ESCALERA_Z4,
-      semana: { deload: true, phase: "build", loadWeeksInBlock: 3, weekInBlock: 4 },
-    });
-    expect(p.peldanoDestino!).toBeLessThanOrEqual(1);
-    expect(p.cambia).toBe(false);
-    expect(p.motivo).toBe("se_mantiene");
-  });
-});
-
-describe("proyectarFila — las dos honestidades que van a la pantalla", () => {
-  it("Z1/Z2 con un solo peldaño es `plana_por_diseno`: DOCTRINA, no carencia", () => {
-    const z2: CatalogBlockRow[] = [
-      peldano(1, 0.2, { workoutId: 500, zoneId: 2, zoneCode: "Z2", familyId: "fam-z2" }),
-    ];
-    const p = proyectarFila({ sourceId: "a1", workoutId: 500, index: z2, semana: CARGA });
-    expect(p.estado).toBe("plana_por_diseno");
-    expect(p.motivo).toBe("sin_escalera_por_diseno");
-    expect(p.cambia).toBe(false);
-    expect(p.workoutIdDestino).toBe(500);
+  it("Z1/Z2 con un solo peldaño se repite POR DISEÑO", () => {
+    const z2 = [peldano(1, 0.2, { workoutId: 500, zoneId: 2, zoneCode: "Z2", familyId: "fam-z2", blockId: 20 })];
+    const p = proyectarFila({ sourceId: "a1", workoutId: 500, index: z2, semana: carga(1) });
+    expect(p).toMatchObject({ workoutIdDestino: 500, motivo: "repite_por_diseno", cambia: false });
   });
 
-  it("Z4 con un solo peldaño es `plana_por_carencia`: hueco real del catálogo", () => {
-    const solo: CatalogBlockRow[] = [peldano(1, 0.5, { workoutId: 700, familyId: "fam-sola" })];
-    const p = proyectarFila({ sourceId: "a1", workoutId: 700, index: solo, semana: CARGA });
-    expect(p.estado).toBe("plana_por_carencia");
-    expect(p.motivo).toBe("sin_escalera_por_carencia");
-    expect(p.cambia).toBe(false);
-  });
-
-  it("un entreno sin familia no puede progresar y se dice — nunca se inventa un peldaño", () => {
-    const huerfano: CatalogBlockRow[] = [
-      peldano(1, 0.5, { workoutId: 800, familyId: null }),
-      ...ESCALERA_Z4,
-    ];
-    const p = proyectarFila({ sourceId: "a1", workoutId: 800, index: huerfano, semana: CARGA });
-    expect(p.cambia).toBe(false);
-    expect(p.workoutIdDestino).toBe(800);
-    expect(p.motivo).toBe("sin_escalera_por_carencia");
-  });
-
-  it("la escalera NO cruza niveles: un hermano de otro nivel no entra en el recorrido", () => {
-    const conOtroNivel: CatalogBlockRow[] = [
-      ...ESCALERA_Z4,
-      // Misma familia, nivel 8: NO es peldaño de esta escalera (collectFamilyRungs
-      // filtra por levelId). Es la limitación que el aviso de pantalla declara.
-      peldano(1, 0.95, { workoutId: 9001, levelId: 8 }),
-    ];
-    const p = proyectarFila({
-      sourceId: "a1",
-      workoutId: 1006, // el peldaño más alto de SU nivel
-      index: conOtroNivel,
-      semana: { ...CARGA, phase: "peak" },
-    });
+  it("la escalera es la de SU nivel: un peldaño de otro nivel nunca entra", () => {
+    const conOtroNivel = [...ESCALERA_Z4, peldano(7, 0.95, { workoutId: 9001, levelId: 8, blockId: 80 })];
+    const p = proyectarFila({ sourceId: "a1", workoutId: 1006, index: conOtroNivel, semana: carga(2) });
     expect(p.totalPeldanos).toBe(6);
-    expect(p.workoutIdDestino).not.toBe(9001);
+    expect(p.workoutIdDestino).toBe(1006);
+  });
+
+  it("un bloque sin familia también tiene escalera: la de su `block_id`", () => {
+    const sinFamilia = [1, 2, 3].map((v) => peldano(v, 0.5, { workoutId: 3000 + v, familyId: null, blockId: 33 }));
+    const p = proyectarFila({ sourceId: "a1", workoutId: 3001, index: sinFamilia, semana: carga(1) });
+    expect(p).toMatchObject({ workoutIdDestino: 3002, motivo: "sube" });
   });
 
   it("fuerza / texto libre (sin workout_id) queda fuera del catálogo y viaja intacta", () => {
-    const p = proyectarFila({ sourceId: "a1", workoutId: null, index: ESCALERA_Z4, semana: CARGA });
-    expect(p.motivo).toBe("no_es_de_catalogo");
-    expect(p.cambia).toBe(false);
-    expect(p.workoutIdDestino).toBeNull();
+    const p = proyectarFila({ sourceId: "a1", workoutId: null, index: ESCALERA_Z4, semana: carga(1) });
+    expect(p).toMatchObject({ motivo: "no_es_de_catalogo", cambia: false, workoutIdDestino: null });
   });
 
   it("un workout que no está en el índice se declara `sin_celda` y NO se toca", () => {
-    const p = proyectarFila({ sourceId: "a1", workoutId: 424242, index: ESCALERA_Z4, semana: CARGA });
-    expect(p.motivo).toBe("sin_celda");
-    expect(p.workoutIdDestino).toBe(424242);
-    expect(p.cambia).toBe(false);
+    const p = proyectarFila({ sourceId: "a1", workoutId: 424242, index: ESCALERA_Z4, semana: carga(1) });
+    expect(p).toMatchObject({ motivo: "sin_celda", workoutIdDestino: 424242, cambia: false });
+  });
+
+  it("`pasosDesdeElAncla`: los pasos declarados, o weekInBlock−1 acotado a las semanas de CARGA", () => {
+    const s = (weekInBlock: number, loadWeeksInBlock = 3): SemanaDestino => ({
+      deload: false,
+      phase: "build",
+      loadWeeksInBlock,
+      weekInBlock,
+    });
+    expect(pasosDesdeElAncla(s(1))).toBe(0);
+    expect(pasosDesdeElAncla(s(3))).toBe(2);
+    expect(pasosDesdeElAncla(s(7))).toBe(2);
+    expect(pasosDesdeElAncla({ ...s(1), pasosDesdeLaBase: 5 })).toBe(5);
+    expect(pasosDesdeElAncla({ ...s(1), pasosDesdeLaBase: -3 })).toBe(0);
   });
 });
 
-describe("proyectarSemana / resumirProyeccion / aplicarProyeccion", () => {
+describe("proyectarSemana / aplicarProyeccion", () => {
   const index = [
     ...ESCALERA_Z4,
-    peldano(1, 0.2, { workoutId: 500, zoneId: 2, zoneCode: "Z2", familyId: "fam-z2" }),
+    peldano(1, 0.2, { workoutId: 500, zoneId: 2, zoneCode: "Z2", familyId: "fam-z2", blockId: 20 }),
   ];
 
-  it("resume la semana entera con los motivos separados", () => {
-    const filas = [
-      { id: "a1", workout_id: 1002 }, // Z4 con escalera → sube
-      { id: "a2", workout_id: 500 }, // Z2 → plana por diseño
-      { id: "a3", workout_id: null }, // fuerza → fuera de catálogo
-    ];
-    const proyeccion = proyectarSemana({ filas, index, semana: CARGA });
-    const r = resumirProyeccion(proyeccion);
-    expect(r.total).toBe(3);
-    expect(r.suben).toBe(1);
-    expect(r.sinEscaleraPorDiseno).toBe(1);
-    expect(r.fueraDeCatalogo).toBe(1);
-    expect(r.sinEscaleraPorCarencia).toBe(0);
-  });
-
-  it("dos sesiones de la MISMA familia esa semana no reciben el mismo peldaño", () => {
+  it("cada fila avanza desde SU peldaño; sus elecciones van por fila", () => {
     const filas = [
       { id: "a1", workout_id: 1002 },
-      { id: "a2", workout_id: 1002 },
+      { id: "a2", workout_id: 1004 },
+      { id: "a3", workout_id: 500 },
+      { id: "a4", workout_id: null },
     ];
-    const proyeccion = proyectarSemana({ filas, index, semana: CARGA });
-    expect(proyeccion[0]!.workoutIdDestino).not.toBe(proyeccion[1]!.workoutIdDestino);
+    const proyeccion = proyectarSemana({
+      filas,
+      index,
+      semana: carga(1),
+      elecciones: new Map([["a2", 1001]]),
+    });
+    expect(proyeccion.map((p) => [p.sourceId, p.workoutIdDestino, p.motivo])).toEqual([
+      ["a1", 1003, "sube"],
+      ["a2", 1001, "elegido"],
+      ["a3", 500, "repite_por_diseno"],
+      ["a4", null, "no_es_de_catalogo"],
+    ]);
+  });
+
+  it("dos sesiones con el mismo peldaño esa semana reciben el mismo: es SU semana, un paso más allá", () => {
+    const proyeccion = proyectarSemana({
+      filas: [
+        { id: "a1", workout_id: 1002 },
+        { id: "a2", workout_id: 1002 },
+      ],
+      index,
+      semana: carga(1),
+    });
+    expect(proyeccion.map((p) => p.workoutIdDestino)).toEqual([1003, 1003]);
   });
 
   it("aplicarProyeccion sustituye SOLO el workout_id y deja intacto todo lo demás", () => {
@@ -234,9 +222,9 @@ describe("proyectarSemana / resumirProyeccion / aplicarProyeccion", () => {
       { id: "a1", workout_id: 1002, scheduled_time: "07:00", custom_description: null },
       { id: "a2", workout_id: 500, scheduled_time: null, custom_description: "suave" },
     ];
-    const proyeccion = proyectarSemana({ filas, index, semana: CARGA });
+    const proyeccion = proyectarSemana({ filas, index, semana: carga(1) });
     const aplicadas = aplicarProyeccion(filas, proyeccion);
-    expect(aplicadas[0]!.workout_id).toBe(proyeccion[0]!.workoutIdDestino);
+    expect(aplicadas[0]!.workout_id).toBe(1003);
     expect(aplicadas[0]!.scheduled_time).toBe("07:00");
     // Z2 no progresa: la fila viaja tal cual, por identidad incluso.
     expect(aplicadas[1]).toBe(filas[1]);
@@ -323,146 +311,6 @@ describe("redosificarFuerza — el gimnasio ya sabe progresar solo", () => {
 /* -------------------------------------------------------------------------- */
 /* LOS FALLOS DEL RECORRIDO ADVERSARIO                                         */
 /* -------------------------------------------------------------------------- */
-
-/**
- * FALLO 2 — LA ARITMÉTICA DEL 3+1 NO EXISTÍA: salía una MESETA, no una rampa.
- *
- * `weekInBlock` estaba DECLARADO en `RungSelectionInput` y no lo leía nadie: el
- * único cálculo era `rawTarget = anchor + step`, **un paso, siempre**. Y como
- * proyectar no lleva cursor (las tres semanas de carga se proyectan desde la
- * MISMA semana base), las semanas 2 y 3 del bloque aterrizaban en el peldaño
- * IDÉNTICO. Medido en producción con Carrera Z4 N5: 28-sep y 5-oct, las dos en
- * el mismo peldaño v4, dureza 0,2700 las dos.
- *
- * Repetir "duplicar y progresar" sobre las tres semanas de carga construía una
- * meseta, que es lo contrario de lo que promete la propia pantalla.
- */
-describe("proyectarFila — el 3+1 es una RAMPA, no una meseta", () => {
-  const base = { sourceId: "a1", workoutId: 1002, index: ESCALERA_Z4 } as const;
-  const bloque = { deload: false, phase: "peak", loadWeeksInBlock: 3 } as const;
-
-  it("las semanas 2 y 3 del MISMO bloque no pueden caer en el mismo peldaño", () => {
-    const s2 = proyectarFila({ ...base, semana: { ...bloque, weekInBlock: 2 } });
-    const s3 = proyectarFila({ ...base, semana: { ...bloque, weekInBlock: 3 } });
-    expect(s2.peldanoDestino).not.toBe(s3.peldanoDestino);
-    expect(s3.peldanoDestino!).toBeGreaterThan(s2.peldanoDestino!);
-  });
-
-  it("semana 1 = SU peldaño exacto: cero pasos desde la semana base", () => {
-    const s1 = proyectarFila({ ...base, semana: { ...bloque, weekInBlock: 1 } });
-    expect(s1.workoutIdDestino).toBe(1002);
-    expect(s1.peldanoDestino).toBe(2);
-    expect(s1.cambia).toBe(false);
-    expect(s1.motivo).toBe("se_mantiene");
-  });
-
-  /**
-   * El paso se mide en DUREZA, no en índice (esa es toda la razón de ser de
-   * `selectRungByHardness`), así que lo que tiene que cumplirse no es "2,3,4"
-   * sino que la dureza ENTREGADA persiga `ancla + n · paso`. Con esta escalera:
-   * ancla h(v2)=0,38 · recorrido 0,40 / 3 semanas de carga = paso 0,1333.
-   */
-  it("la rampa persigue `ancla + n · paso` y es estrictamente creciente", () => {
-    const durezaDe = (id: number | null) =>
-      ESCALERA_Z4.find((r) => r.workoutId === id)!.hardness!;
-    const entregada = [1, 2, 3].map((w) =>
-      durezaDe(proyectarFila({ ...base, semana: { ...bloque, weekInBlock: w } }).workoutIdDestino),
-    );
-    const ancla = durezaDe(1002);
-    const paso = 0.4 / 3;
-    expect(entregada[0]).toBeCloseTo(ancla, 6); // semana 1: el suyo, exacto
-    for (const [i, h] of entregada.entries()) {
-      // El catálogo es discreto: se entrega el peldaño MÁS CERCANO al objetivo,
-      // así que el desvío no puede pasar de medio paso.
-      expect(Math.abs(h - (ancla + paso * i))).toBeLessThanOrEqual(paso / 2 + 1e-9);
-    }
-    expect(entregada[1]!).toBeGreaterThan(entregada[0]!);
-    expect(entregada[2]!).toBeGreaterThan(entregada[1]!);
-  });
-
-  it("`pasosDesdeElAncla` es weekInBlock−1, acotado a las semanas de CARGA del ciclo", () => {
-    const s = (weekInBlock: number, loadWeeksInBlock = 3): SemanaDestino => ({
-      deload: false,
-      phase: "build",
-      loadWeeksInBlock,
-      weekInBlock,
-    });
-    expect(pasosDesdeElAncla(s(1))).toBe(0);
-    expect(pasosDesdeElAncla(s(2))).toBe(1);
-    expect(pasosDesdeElAncla(s(3))).toBe(2);
-    // Un mesociclo más largo de la cuenta NO se sale de la ventana de la fase.
-    expect(pasosDesdeElAncla(s(7))).toBe(2);
-    expect(pasosDesdeElAncla(s(0))).toBe(0);
-  });
-
-  /**
-   * La celda PLANA / sin dureza medida cae al paso por ÍNDICE, y allí la meseta
-   * era la misma: `stepLadderByIndex` movía UN índice fuera cual fuera la
-   * semana. 138 de 361 casillas-nivel viven en ese camino.
-   */
-  it("también rampa en una celda PLANA (paso por índice), no solo en la medida", () => {
-    const plana: CatalogBlockRow[] = [1, 2, 3, 4, 5].map((v) =>
-      peldano(v, 0.5, { workoutId: 2000 + v, familyId: "fam-plana", hardnessSpan: 0 }),
-    );
-    const s2 = proyectarFila({
-      sourceId: "a1",
-      workoutId: 2002,
-      index: plana,
-      semana: { ...bloque, weekInBlock: 2 },
-    });
-    const s3 = proyectarFila({
-      sourceId: "a1",
-      workoutId: 2002,
-      index: plana,
-      semana: { ...bloque, weekInBlock: 3 },
-    });
-    expect(s3.peldanoDestino!).toBeGreaterThan(s2.peldanoDestino!);
-  });
-});
-
-/**
- * FALLO 3 — LA DESCARGA NO SIEMPRE BAJABA.
- *
- * La garantía dura de descarga se aplicaba al peldaño BASE y DESPUÉS
- * `occurrence` desplazaba la entrega HACIA ARRIBA, deshaciéndola. Medido: dos
- * sesiones idénticas (v2) en la misma semana de descarga → una bajaba a v1 y la
- * otra se quedaba en v2, bajo una cabecera que prometía que bajan las dos.
- */
-describe("proyectarSemana — en descarga BAJAN TODAS, no solo la primera", () => {
-  const descarga: SemanaDestino = {
-    deload: true,
-    phase: "build",
-    loadWeeksInBlock: 3,
-    weekInBlock: 4,
-  };
-
-  it("dos sesiones idénticas de la misma familia bajan LAS DOS", () => {
-    const filas = [
-      { id: "a1", workout_id: 1004 },
-      { id: "a2", workout_id: 1004 },
-    ];
-    const proyeccion = proyectarSemana({ filas, index: ESCALERA_Z4, semana: descarga });
-    const durezaOrigen = ESCALERA_Z4.find((r) => r.workoutId === 1004)!.hardness!;
-    for (const p of proyeccion) {
-      expect(p.motivo).toBe("descarga");
-      const d = ESCALERA_Z4.find((r) => r.workoutId === p.workoutIdDestino)!.hardness!;
-      expect(d).toBeLessThan(durezaOrigen);
-    }
-    // Y siguen sin ser el mismo entreno: la variedad se conserva, hacia abajo.
-    expect(proyeccion[0]!.workoutIdDestino).not.toBe(proyeccion[1]!.workoutIdDestino);
-  });
-
-  it("el resumen no puede decir que bajan 2 y entregar 1: cuentas y entrega coinciden", () => {
-    const filas = [
-      { id: "a1", workout_id: 1004 },
-      { id: "a2", workout_id: 1004 },
-    ];
-    const proyeccion = proyectarSemana({ filas, index: ESCALERA_Z4, semana: descarga });
-    const r = resumirProyeccion(proyeccion);
-    expect(r.bajan).toBe(2);
-    expect(r.seMantienen).toBe(0);
-  });
-});
 
 /**
  * FALLO 1 — EL GIMNASIO DE LA SEMANA ENTERA, BORRADO EN SILENCIO.

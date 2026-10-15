@@ -11,8 +11,9 @@
  *
  * ── NO ES UN MOTOR NUEVO: REUTILIZA LOS QUE YA HAY ──────────────────────────
  *  · El peldaño lo decide `proyectarFila` (proyectar-semana.ts), lo MISMO que
- *    «Duplicar y progresar»: arranca del peldaño que puso él y da los pasos
- *    que tocan, con su techo de fase y su garantía de descarga.
+ *    «Duplicar y progresar»: arranca del peldaño que puso él y avanza por SU
+ *    orden de la biblioteca (progresion-por-orden.ts): al final de su escalera
+ *    repite el último y en la descarga baja uno.
  *  · Los pasos entre la semana anterior y esta los cuenta
  *    `pasosRelativosDesdeLaBase` (duplicate-week.ts): +1 dentro del bloque y
  *    REINICIO al entrar en uno nuevo (decisión del entrenador, 12-oct).
@@ -312,13 +313,9 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
       sourceId: s.id,
       workoutId: s.workoutId,
       index: ctx.index,
+      // La MISMA proyección que escribe «Poner» (`copiarSesionConProgresion`):
+      // lo que se enseña aquí es exactamente lo que se escribe.
       semana: semanaDestino(ctx.semana, ctx.semana.pasosDesdeLaAnterior),
-      // La MISMA semilla que usa `proyectarSemana` para una fila sola (la
-      // primera de su familia): lo que se enseña aquí es exactamente lo que
-      // escribe «Poner» (`copiarSesionConProgresion`).
-      occurrence: 0,
-      seed: ctx.semana.weekInBlock,
-      recentVariationIndexes: [],
     });
     const destinoId = proy.workoutIdDestino ?? s.workoutId;
     const block = ctx.index.find((r) => r.workoutId === destinoId);
@@ -333,18 +330,23 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
         break;
       }
       case "descarga":
-        porque = `Semana de descarga: tu ${dia} pasado un peldaño más suave (${pel}).`;
+        porque = proy.cambia
+          ? `Semana de descarga: tu ${dia} pasado un peldaño más suave (${pel}).`
+          : `Semana de descarga: tu ${dia} pasado, que ya es el primero de su nivel (${pel}).`;
         break;
-      case "se_mantiene":
+      case "base":
         porque = ctx.semana.mismoBloqueQueLaAnterior
-          ? `Tu ${dia} de la semana pasada; la escalera no sube más esta semana (${pel}).`
+          ? `Tu ${dia} de la semana pasada, en su mismo peldaño (${pel}).`
           : `Bloque nuevo: tu ${dia} de la semana pasada en su mismo peldaño, como al duplicar.`;
         break;
-      case "sin_escalera_por_diseno":
-        porque = `Tu ${dia} de la semana pasada, igual: ${proy.zona ?? "esa zona"} no lleva escalera, la dosis la mueve la semana.`;
+      case "repite_fin_de_escalera":
+        porque =
+          proy.totalPeldanos > 1
+            ? `Tu ${dia} de la semana pasada; ya es el último de su nivel (${pel}).`
+            : `Tu ${dia} de la semana pasada, igual: su nivel solo tiene un peldaño.`;
         break;
-      case "sin_escalera_por_carencia":
-        porque = `Tu ${dia} de la semana pasada, igual: su familia solo tiene un peldaño.`;
+      case "repite_por_diseno":
+        porque = `Tu ${dia} de la semana pasada, igual: ${proy.zona ?? "esa zona"} no lleva escalera, la dosis la mueve la semana.`;
         break;
       default:
         porque = `Tu ${dia} de la semana pasada, tal cual.`;

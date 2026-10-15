@@ -210,6 +210,48 @@ describe("EscribirEntrenoPanel — N10 y los otros niveles", () => {
   });
 });
 
+describe("EscribirEntrenoPanel — abierto desde la planificación («Escribir otro»)", () => {
+  it("guarda SOLO en ese nivel como peldaño nuevo, devuelve el peldaño y se cierra sin ofrecer bajar", async () => {
+    escribirEntreno.mockResolvedValue({
+      ok: true,
+      data: { block_id: 77, workout_id: 901, variation_index: 6, ofrecer_bajar: true, piezas: [], deshacer: TOKEN },
+    });
+    const onEscrito = vi.fn();
+    const onCerrar = pintar({ coordenada: { ...COORD_N5, nivel: 10 }, texto: "12x100Z4", onEscrito });
+    // Ni siquiera en N10 promete bajar: lo que pase después es de la planificación.
+    expect(screen.queryByText(/al guardar te lo ofrezco/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(onEscrito).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0]).toMatchObject({ level_n: 10, destino: "nuevo", zone_code: "Z4" });
+    expect(onEscrito).toHaveBeenCalledWith({
+      workoutId: 901,
+      blockId: 77,
+      variationIndex: 6,
+      disciplina: "natacion",
+      zona: "Z4",
+      objetivo: "desarrollo_habilidad",
+      nivel: 10,
+    });
+    expect(onCerrar).toHaveBeenCalled();
+    expect(screen.queryByText(/tu nivel de referencia/)).toBeNull();
+  });
+
+  it("nivel lleno: no escribe nada y enseña el error de siempre, sin devolver peldaño", async () => {
+    escribirEntreno.mockResolvedValue({
+      ok: false,
+      error: "No cabe otro entreno en este nivel: la espina de una celda son 10 peldaños.",
+    });
+    const onEscrito = vi.fn();
+    const onCerrar = pintar({ coordenada: COORD_N5, texto: "12x100Z4", onEscrito });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+
+    await waitFor(() => expect(avisos.error).toHaveBeenCalledWith(expect.stringMatching(/No cabe otro entreno/)));
+    expect(onEscrito).not.toHaveBeenCalled();
+    expect(onCerrar).not.toHaveBeenCalled();
+  });
+});
+
 describe("EscribirEntrenoPanel — sin coordenada y varios de golpe", () => {
   it("sin coordenada pide el bloque; la zona la toma del texto", async () => {
     pintar({});
