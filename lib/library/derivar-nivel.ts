@@ -534,8 +534,8 @@ function ordenar(ctx: ContextoDeCelda, s: SesionLeida, cs: Candidata[], historia
   return [...cs].sort((a, b) => rango1(a) - rango1(b) || rango2(a) - rango2(b) || dv(a) - dv(b));
 }
 
-/** El peldaño suyo con ese texto, el más cercano al nivel de destino. */
-function coincidencia(ctx: ContextoDeCelda, texto: string, destino: number, vi: number | null) {
+/** El peldaño suyo con ese texto, el más cercano al nivel de destino («N9·#1»). */
+export function dondeLoEscribe(ctx: ContextoDeCelda, texto: string, destino: number, vi: number | null) {
   const donde = ctx.porTexto.get(normalizarTexto(texto));
   if (!donde || donde.length === 0) return null;
   return [...donde].sort(
@@ -567,7 +567,10 @@ export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record
   const vacio: Record<Columna, Derivada[]> = { menos_vol: [], menos_dens: [], mas_dens: [], mas_vol: [] };
   const s = leerSesion(p.texto, ctx.celda.disciplina, { zonaDeCelda: ctx.celda.zona });
   if (!s || s.dosisSinMedir || s.volumen <= 0) return vacio;
-  const historia = suHistoria(ctx, p.variation_index, p.nivel);
+  // Hacia abajo manda su paso de ESTE nivel al de abajo (k → k−1); hacia
+  // arriba, su paso del de arriba a éste (k+1 → k), invertido.
+  const historiaAbajo = suHistoria(ctx, p.variation_index, p.nivel);
+  const historiaArriba = suHistoria(ctx, p.variation_index, p.nivel + 1);
   const origen = normalizarTexto(p.texto);
 
   const columnas: Record<Columna, Candidata[]> = {
@@ -580,11 +583,12 @@ export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record
   for (const col of COLUMNAS) {
     const validas = columnas[col].filter((c) => rechazo(ctx, s, c, col, c.destino) === null);
     const vistos = new Set<string>([origen]);
+    const historia = col === "mas_vol" || col === "mas_dens" ? historiaArriba : historiaAbajo;
     for (const c of ordenar(ctx, s, validas, historia, col)) {
       const norm = normalizarTexto(c.texto);
       if (vistos.has(norm)) continue; // por TEXTO, nunca por firma: la firma ignora el descanso
       vistos.add(norm);
-      const coincide = coincidencia(ctx, c.texto, c.destino, p.variation_index);
+      const coincide = dondeLoEscribe(ctx, c.texto, c.destino, p.variation_index);
       out[col].push({
         texto: c.texto,
         operador: c.operador,

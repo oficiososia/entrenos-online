@@ -84,7 +84,13 @@ export function tablaDeSalidas(celda: CeldaDerivable): TablaDeSalidas {
     salidaParaPieza(distancia, zona, nivel, vi) {
       const es = filtra(distancia, zona);
       const enNivel = unicos(es.filter((e) => e.nivel === nivel).map((e) => e.salida));
-      if (enNivel.length > 0) return una(enNivel);
+      if (enNivel.length === 1) return enNivel[0]!;
+      if (enNivel.length > 1) {
+        // Dos salidas suyas en ese nivel (a propósito): la de SU columna, si la
+        // escribe ahí; si no, ninguna — no se elige por él.
+        const deSuColumna = vi == null ? [] : unicos(es.filter((e) => e.nivel === nivel && e.vi === vi).map((e) => e.salida));
+        return una(deSuColumna);
+      }
       if (vi != null) {
         const col = masCercano(es.filter((e) => e.vi === vi), nivel);
         if (col) return una(col);
