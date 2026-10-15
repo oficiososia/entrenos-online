@@ -28,12 +28,7 @@ import {
   type AggregateZoneRow,
   type ZoneMetric,
 } from "./zones-aggregate";
-import {
-  computeMmp,
-  type MmpPoint,
-  type MmpStreamInput,
-  STANDARD_WINDOWS_S,
-} from "./mmp";
+import { curvaDelRango, type LecturaCurvaDePotencia } from "./curva-de-potencia";
 import {
   computeBestEffortsAggregated,
   type AggregatedBestEffort,
@@ -331,66 +326,37 @@ export async function fetchAthleteZonesAggregate(
    Sigue patrón de `fetchAthleteZonesAggregate`.                               */
 /* -------------------------------------------------------------------------- */
 
-function toMmpInputs(actividades: readonly Actividad[]): MmpStreamInput[] {
-  const out: MmpStreamInput[] = [];
-  for (const a of actividades) {
-    const s = a.detalle?.streams;
-    if (!s || !Array.isArray(s.watts) || s.watts.length === 0) continue;
-    if (!Number.isFinite(s.bucket_s) || s.bucket_s <= 0) continue;
-    out.push({
-      activity_id: a.id,
-      start_date_local: a.start_date_local,
-      bucket_s: s.bucket_s,
-      watts: s.watts,
-    });
-  }
-  return out;
-}
-
-function emptyMmp(): MmpPoint[] {
-  return STANDARD_WINDOWS_S.map((w) => ({
-    duration_s: w,
-    max_watts: 0,
-    achieved_in_activity_id: null,
-    achieved_at: null,
-    degraded: false,
-  }));
-}
-
 /**
- * MMP del atleta: current = últimos `days` días, previous = `days` previos
- * para comparación. Solo actividades de ciclismo (con watts).
+ * La curva de potencia (MMP) del atleta en un rango de días y, si se pide, en
+ * el de comparación. UNA lectura de actividades con sus streams cubre los dos
+ * (`leerActividades` pagina: «todo» no se corta en mil filas). Solo ciclismo.
+ *
+ * Un fallo de lectura es `ok: false`, NUNCA una curva vacía: la pantalla tiene
+ * que poder decir «no se pudo leer» y no «no hay salidas con potencia».
+ * El rango sale de `lib/strava/periodo-curva.ts`.
  */
 export async function fetchAthleteMmp(
   supabase: SupabaseClient,
   athleteId: string,
-  days = 90,
-): Promise<{ current: MmpPoint[]; previous: MmpPoint[] }> {
-  const now = new Date();
-  const currentSince = new Date(now);
-  currentSince.setUTCDate(currentSince.getUTCDate() - days);
-  const previousSince = new Date(now);
-  previousSince.setUTCDate(previousSince.getUTCDate() - days * 2);
-
+  rango: { desde: string | null; hasta: string; anterior: { desde: string; hasta: string } | null },
+): Promise<LecturaCurvaDePotencia> {
+  const desde = rango.anterior?.desde ?? rango.desde ?? undefined;
   const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
-    desde: previousSince.toISOString(),
+    desde,
+    hasta: rango.hasta,
     detalle: ["streams"],
   });
   if (!lectura.ok) {
     console.error("[fetchAthleteMmp]", lectura.error);
-    return { current: emptyMmp(), previous: emptyMmp() };
+    return { ok: false, error: lectura.error };
   }
-
-  // Solo ciclismo (con vatios).
-  const rows = lectura.actividades.filter((a) => sportToDiscipline(a.sport_type) === "ciclismo");
-  const currentIso = currentSince.toISOString();
-  const currentRows = rows.filter((r) => r.start_date_local >= currentIso);
-  const previousRows = rows.filter((r) => r.start_date_local < currentIso);
-
   return {
-    current: computeMmp(toMmpInputs(currentRows)),
-    previous: computeMmp(toMmpInputs(previousRows)),
+    ok: true,
+    actual: curvaDelRango(lectura.actividades, rango.desde, rango.hasta),
+    anterior: rango.anterior
+      ? curvaDelRango(lectura.actividades, rango.anterior.desde, rango.anterior.hasta)
+      : null,
   };
 }
 

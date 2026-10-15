@@ -122,16 +122,20 @@ export function ProposalInline({
       title={`Propuesto ${formatRelative(notice.proposedAt)}`}
       className="flex min-w-0 flex-wrap items-center gap-x-2 rounded-lg border border-amber-300/60 bg-amber-50/60 py-0.5 pr-0.5 pl-2 dark:border-amber-500/30 dark:bg-amber-500/5"
     >
-      <span className="flex min-w-0 items-center gap-1 text-sm text-foreground">
+      <span className="flex min-w-0 flex-wrap items-center gap-x-1 text-sm text-foreground">
         <span className="text-xs font-medium text-amber-700 dark:text-amber-300">
           Propone
         </span>
         <span className="font-mono tabular-nums">{notice.proposedLabel}</span>
         <DirectionIcon direction={notice.direction} />
-        <span className="truncate text-xs text-muted-foreground">
+        {/* Sin `truncate`: en el iPad no hay hover que enseñe lo cortado, y
+            lo que se cortaría es justo con qué se compara la propuesta. */}
+        <span className="text-xs text-muted-foreground">
           {notice.currentLabel
             ? `(ahora ${notice.currentLabel})`
-            : "(sin umbral propio)"}
+            : notice.levelLabel
+              ? `(sin umbral propio · ${notice.levelLabel})`
+              : "(sin umbral propio)"}
         </span>
       </span>
 

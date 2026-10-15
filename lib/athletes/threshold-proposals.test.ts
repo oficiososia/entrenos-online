@@ -2,6 +2,7 @@ import { describe, it, expect } from "vitest";
 
 import {
   buildProposalNotices,
+  etiquetaDeFuente,
   formatCurrentValue,
   formatProposedValue,
   isProposalRedundant,
@@ -22,6 +23,32 @@ function pace(disciplineId: number, seconds: number): ThresholdProposalRow {
     proposedCyclingDecimal: null,
     proposedAt: "2026-07-20T10:00:00.000Z",
     status: "pending",
+  };
+}
+
+/** SU umbral (fila en `athlete_thresholds`). */
+function propio(
+  paceSeconds: number | null,
+  cyclingDecimal: number | null,
+): CurrentThreshold {
+  return {
+    thresholdPaceSeconds: paceSeconds,
+    thresholdCyclingDecimal: cyclingDecimal,
+    source: "athlete",
+    levelN: 8,
+  };
+}
+
+/** El Z4 de su nivel N8: con lo que se calculan las zonas sin umbral propio. */
+function delNivel(
+  paceSeconds: number | null,
+  cyclingDecimal: number | null,
+): CurrentThreshold {
+  return {
+    thresholdPaceSeconds: paceSeconds,
+    thresholdCyclingDecimal: cyclingDecimal,
+    source: "level",
+    levelN: 8,
   };
 }
 
@@ -64,6 +91,8 @@ describe("formatCurrentValue", () => {
     const cur: CurrentThreshold = {
       thresholdPaceSeconds: 90,
       thresholdCyclingDecimal: null,
+      source: "athlete",
+      levelN: 8,
     };
     expect(formatCurrentValue(cur, "natacion")).toBe("1:30 /100m");
   });
@@ -74,6 +103,8 @@ describe("isProposalRedundant", () => {
     const cur: CurrentThreshold = {
       thresholdPaceSeconds: 90,
       thresholdCyclingDecimal: null,
+      source: "athlete",
+      levelN: 8,
     };
     expect(isProposalRedundant(pace(SWIM, 90), cur)).toBe(true);
   });
@@ -82,6 +113,8 @@ describe("isProposalRedundant", () => {
     const cur: CurrentThreshold = {
       thresholdPaceSeconds: 90,
       thresholdCyclingDecimal: null,
+      source: "athlete",
+      levelN: 8,
     };
     expect(isProposalRedundant(pace(SWIM, 88), cur)).toBe(false);
   });
@@ -96,6 +129,8 @@ describe("resolveDirection", () => {
     const cur: CurrentThreshold = {
       thresholdPaceSeconds: 90,
       thresholdCyclingDecimal: null,
+      source: "athlete",
+      levelN: 8,
     };
     expect(resolveDirection(pace(SWIM, 85), cur, "natacion")).toBe("faster");
     expect(resolveDirection(pace(SWIM, 95), cur, "natacion")).toBe("slower");
@@ -105,6 +140,8 @@ describe("resolveDirection", () => {
     const cur: CurrentThreshold = {
       thresholdPaceSeconds: null,
       thresholdCyclingDecimal: 4.0,
+      source: "athlete",
+      levelN: 8,
     };
     expect(resolveDirection(bike(4.3), cur, "ciclismo")).toBe("up");
     expect(resolveDirection(bike(3.8), cur, "ciclismo")).toBe("down");
@@ -115,7 +152,7 @@ describe("resolveDirection", () => {
     expect(
       resolveDirection(
         bike(4.2),
-        { thresholdPaceSeconds: null, thresholdCyclingDecimal: null },
+        propio(null, null),
         "ciclismo",
       ),
     ).toBe("new");
@@ -125,7 +162,7 @@ describe("resolveDirection", () => {
 describe("buildProposalNotices", () => {
   it("resuelve una propuesta a un aviso pintable con dirección y valor actual", () => {
     const current = new Map<number, CurrentThreshold>([
-      [SWIM, { thresholdPaceSeconds: 90, thresholdCyclingDecimal: null }],
+      [SWIM, propio(90, null)],
     ]);
     const notices = buildProposalNotices([pace(SWIM, 85)], current);
 
@@ -148,7 +185,7 @@ describe("buildProposalNotices", () => {
 
   it("descarta propuestas redundantes (coach ya tiene ese valor)", () => {
     const current = new Map<number, CurrentThreshold>([
-      [SWIM, { thresholdPaceSeconds: 85, thresholdCyclingDecimal: null }],
+      [SWIM, propio(85, null)],
     ]);
     expect(buildProposalNotices([pace(SWIM, 85)], current)).toHaveLength(0);
   });
@@ -181,6 +218,46 @@ describe("buildProposalNotices", () => {
   it("sin umbral previo → currentLabel null y dirección new", () => {
     const notices = buildProposalNotices([pace(RUN, 240)], new Map());
     expect(notices[0].currentLabel).toBeNull();
+    expect(notices[0].levelLabel).toBeNull();
     expect(notices[0].direction).toBe("new");
+  });
+
+  it("umbral propio → «ahora» es el suyo, sin nivel", () => {
+    const [n] = buildProposalNotices(
+      [pace(RUN, 220)],
+      new Map([[RUN, propio(210, null)]]),
+    );
+    expect(n.currentLabel).toBe("3:30 /km");
+    expect(n.levelLabel).toBeNull();
+    expect(n.direction).toBe("slower");
+  });
+
+  it("caso f9c8: sin umbral propio, el del nivel N8 NO es «ahora» — se nombra como del nivel", () => {
+    const notices = buildProposalNotices(
+      [pace(RUN, 220), bike(2.66)],
+      new Map([
+        [RUN, delNivel(200, null)],
+        [BIKE, delNivel(null, 5.2)],
+      ]),
+    );
+    expect(notices.map((n) => [n.currentLabel, n.levelLabel, n.direction])).toEqual([
+      [null, "nivel N8: 5,20 W/kg", "new"],
+      [null, "nivel N8: 3:20 /km", "new"],
+    ]);
+  });
+
+  it("una propuesta igual al Z4 del nivel NO es redundante: él no ha escrito ese número", () => {
+    const current = new Map([[RUN, delNivel(200, null)]]);
+    expect(isProposalRedundant(pace(RUN, 200), delNivel(200, null))).toBe(false);
+    expect(buildProposalNotices([pace(RUN, 200)], current)).toHaveLength(1);
+  });
+});
+
+describe("etiquetaDeFuente", () => {
+  it("«propio», «nivel N8» o nada", () => {
+    expect(etiquetaDeFuente("athlete", 8)).toBe("propio");
+    expect(etiquetaDeFuente("level", 8)).toBe("nivel N8");
+    expect(etiquetaDeFuente("level", null)).toBe("nivel");
+    expect(etiquetaDeFuente("none", 8)).toBeNull();
   });
 });

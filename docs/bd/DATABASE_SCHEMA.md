@@ -205,7 +205,7 @@ tablas desde `20261013100100`; antes, solo de Strava (valor `'strava'`).
 
 ## 10. Corpus histórico (lo planificado de TrainingPeaks y el resumen de temporada)
 
-**SIN APLICAR** (migración `20261015090000_corpus_temporadas.sql`, F4 del importador). Tablas
+**Aplicada en producción el 15-oct** (migración `20261015090000_corpus_temporadas.sql`, F4 del importador). Tablas
 `corpus_*` **sin clave ajena al plan vivo**: la única unión con lo vivo es `corpus_identidad`.
 RLS: solo el entrenador que lo importó (`corpus_perfiles.coach_id = auth.uid()`; las otras tres
 heredan por su perfil); **la app del atleta no lee nada** y nada a `anon`. Diseño y esquema

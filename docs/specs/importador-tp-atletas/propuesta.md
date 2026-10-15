@@ -1,7 +1,7 @@
 # Importador de TrainingPeaks para atletas y grupos — diseño (sin código)
 
-> Estado: **diseño del 14-oct-2026; F1a (el núcleo, sin pantalla) construida
-> ese mismo día** — ver [§4](#4--fases). Las cuatro decisiones del dueño del
+> Estado: **diseño del 14-oct-2026; F1 y F2 construidas el 14-oct, F3 y F4 el
+> 15-oct** — ver [§4](#4--fases) (el estado de cada fase va al final de §4). Las cuatro decisiones del dueño del
 > 14-oct (qué datos, volumen, alta en bloque, privacidad) son entrada y no se
 > reabren. Lo que el código y los datos reales desmienten del encargo va en
 > [§0](#0--lo-medido-y-lo-que-corrige-el-encargo); las cuatro decisiones que
@@ -233,9 +233,10 @@ filas: el fallo mudo que `metrics-backfill` ya cuenta como `blocked`).
 
 #### Esquema definitivo (15-oct, F4 · esquema)
 
-Migración `supabase/migrations/20261015090000_corpus_temporadas.sql` (**SIN
-APLICAR**: la aplica el dueño; el código de F4 tolera que falte y lo DICE
-—«falta aplicar la migración 20261015090000»—, nunca «no hay corpus»), tipos a
+Migración `supabase/migrations/20261015090000_corpus_temporadas.sql`
+(**aplicada en producción el 15-oct**; una tabla del corpus que no se puede
+leer es un error dicho y anotado, nunca «no hay corpus»: el aviso «falta
+aplicar la migración» se retiró al integrar F4), tipos a
 mano en `lib/database.types.ts`, y ejecutada de verdad sobre Postgres en
 memoria en `lib/corpus/migracion-corpus.test.ts` (13 casos: RLS, olvido, sello,
 CHECKs, idempotencia). **Los nombres de aquí son los EXACTOS**: el importador
@@ -316,7 +317,11 @@ ese atleta (`UNIQUE (athlete_id)` → 23505); con un solo entrenador hoy, no pas
 
 1. **Un seudónimo por atleta, reutilizado**: se busca en `corpus_identidad` por
    `athlete_id`; si no hay, `insert` en `corpus_perfiles` (`returning id`) y
-   luego en `corpus_identidad`. Deshacer NO borra perfil ni identidad.
+   luego en `corpus_identidad`. Deshacer OLVIDA el seudónimo que se queda
+   vacío (sin sesiones ni temporadas): borra su identidad y el trigger se
+   lleva el perfil. Un seudónimo sigue siendo dato personal: no se deja uno
+   vacío apuntando al atleta. (Esta regla decía lo contrario —«deshacer NO
+   borra perfil ni identidad»— y se construyó así desde F4a.)
 2. **Qué filas**: las de `filaDeCrudo` con `planificado !== null` (lo hecho va a
    `trainingpeaks_activities`; una fila puede ir a las dos). `workout_day ←
    fila.dia`, `tipo ← fila.tipo`, `titulo ← fila.titulo`, `descripcion ←
@@ -342,8 +347,10 @@ ese atleta (`UNIQUE (athlete_id)` → 23505); con un solo entrenador hoy, no pas
    `workout_day` en `[desde, hasta]`, solo esas 6 columnas, con los nombres del
    roster cambiados por «[atleta]» antes de enviar (§3.6.1).
 2. Éxito: un `update` con `estado = 'generado'`, `resumen` (objeto NO vacío),
-   `modelo`, `generado_at`, `coste_usd`, `error_mensaje = null`. Fallo:
-   `estado = 'error'`, `error_mensaje` y el `coste_usd` si lo hubo; nunca un
+   `modelo`, `generado_at`, `coste_usd`, `error_mensaje = null`. Fallo de una
+   temporada SIN resumen: `estado = 'error'`, `error_mensaje` y el `coste_usd`
+   si lo hubo; si ya tenía uno generado, el fallo NO toca la fila (ni el
+   resumen ni su veredicto). Nunca un
    resumen vacío (la CHECK lo niega). El gasto va además a `ai_usage`
    (`usage-recorder`).
 3. Regenerar una temporada con veredicto: en el MISMO `update`, `veredicto =
@@ -448,7 +455,7 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
 | 1 | `…_atletas_email_unico.sql` | F1 | Índice único parcial sobre `lower(email)` | Antes del primer alta en bloque (0 repetidos hoy) |
 | 2 | `…_importaciones_tp.sql` | F1 | `tp_importaciones` + RLS | Con F1 |
 | 3 | `…_actividades_trainingpeaks.sql` | F2 | `trainingpeaks_activities` + índices + RLS + grant de columna | **Después** de desplegar las DOS apps |
-| 4 | `20261015090000_corpus_temporadas.sql` (escrita el 15-oct, §3.2) | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | Con F4 |
+| 4 | `20261015090000_corpus_temporadas.sql` (escrita el 15-oct, §3.2) | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | **Aplicada** (15-oct) |
 
 Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
 
@@ -587,6 +594,86 @@ umbrales a null — el cruce lo hereda y no se ha tocado.
 El orden es el de la tabla: F1 → F2 → F3 → F4 (decisión **D**, §6). F4 solo
 depende técnicamente de F1, pero el dueño prefiere cerrar antes la carga y el
 perfil.
+
+### Estado de F3 (15-oct) — la FC del histórico
+
+Construida y en `main` (`3564bd5`). La FC máx y la FC umbral salen de
+`lib/athletes/max-hr.ts` y `threshold-hr.ts` (ESPEJO idéntico de
+`entrenos-atleta/lib/athlete/`) sobre `leerActividades` (Strava +
+intervals.icu + TrainingPeaks importado); la propuesta
+(`fc-del-historico.ts` + `-queries.ts`) va en la fila FC de los umbrales, en
+un `Suspense`, con **Usar** solo para el campo vacío y una línea sin botón si
+el lleno difiere ≥ 5 lpm. `guardar-fc-core.ts` es el ÚNICO camino de
+escritura de la FC (la edición a mano y Usar): upsert parcial, historial con
+rol `coach` y recálculo del TSS de todas las actividades si cambia la FC
+umbral; Usar nunca pisa (lo vuelve a comprobar el servidor contra lo
+guardado). `recalcular-tss.ts` es el recálculo tras cambiar cualquier umbral
+(antes estaba copiado en dos acciones).
+
+En qué se apartó: la ventana de 12 meses acaba SIEMPRE en la última
+actividad (la spec lo decía solo para el atleta sin nada reciente; para uno
+activo es lo mismo). Verificada en vivo sin errores; **el atleta real no
+recibe propuesta** porque Strava no trae su pulso y su histórico de TP se
+deshizo: la prueba con datos reales espera a volver a importarlo.
+
+### Estado de F4 (15-oct) — el corpus y el resumen de temporada
+
+Construida en dos ramas e integrada en `f4-integrar`:
+
+- **F4a · guardar lo planificado.** El importador guarda, en la MISMA pasada
+  que lo hecho, las 6 columnas planificadas en `corpus_sesiones`
+  (`lib/importacion-tp/planificadas-core.ts`, con el bucle común
+  `insertar-sin-pisar.ts`), con la huella del seudónimo
+  (`lib/corpus/perfil.ts`), y crea sus temporadas
+  (`lib/corpus/temporadas-core.ts`, corte de `temporada.ts`). Deshacer borra
+  por sello, ajusta las temporadas y olvida el seudónimo vacío. La puerta
+  única de lectura es `lib/corpus/leer.ts` (`paraAtleta`, con los precedentes
+  anónimos; `temporadasPropias`, su mitad identificada).
+- **F4b · el resumen.** `lib/ai/resumen-temporada-historica.ts` (prompt con
+  las reglas de `lib/corpus/reglas-de-lectura.ts`, esquema plano, saneador
+  que tira la afirmación que no cita o cita lo que no existe, estimación de
+  coste), `lib/corpus/resumen-core.ts` + `POST /api/corpus/resumen-temporada`
+  (gpt-5, tope de salida, sin reintento, uso registrado SIEMPRE), el
+  veredicto (`lib/corpus/veredicto.ts`) y «Temporadas pasadas» en la pestaña
+  Periodizaciones de la ficha (`components/athletes/temporadas-pasadas/`). Las
+  guardas de dinero viven en `lib/ai/generate-object-guarded.ts`, para
+  cualquier llamada.
+
+En qué se apartó de esta spec:
+
+- Deshacer olvida el seudónimo vacío (regla 1 del importador, ya corregida).
+- **Un resumen viejo no se queda como bueno**: una temporada generada que
+  recibe sesiones guardadas después de su resumen (`created_at >
+  generado_at`) vuelve a pendiente, con el veredicto (regla nueva de F4a; se
+  decide mirando los datos, así que un reintento lo arregla). Para que valga,
+  `generado_at` es el momento en que el resumen LEYÓ las sesiones, y lo que
+  entra mientras el modelo escribe deja la temporada en pendiente nada más
+  guardarla (409, con su coste).
+- Un fallo al regenerar no toca la fila que ya tenía resumen (regla 2 del
+  resumen, ya corregida), y un fallo no pisa lo que otra pestaña generó
+  mientras tanto.
+- `perfil_entonces` se rellena con la foto de HOY de la ficha (no hay otra);
+  la distancia objetivo no se rellena sola.
+- Al integrar se dejó UNA pieza por concepto: una anonimización de nombres
+  del roster (`lib/corpus/nombres-del-roster.ts`; había dos, con partículas
+  distintas), una lectura de filas de `corpus_sesiones`
+  (`leerSesionesDelPerfil`), la pantalla lee por `leer.ts` (tenía su propio
+  paso atleta → seudónimo), un cálculo de semanas (`enumerateWeekStarts`),
+  una forma de la fila de temporada, un «volver a pendiente»
+  (`VEREDICTO_PENDIENTE`), y «días planificados» cuenta FILAS en las dos
+  pantallas (el importador y la ficha).
+
+Pendiente:
+
+- **La primera llamada real al modelo, con permiso del dueño**: nada se ha
+  generado todavía. El A/B `scripts/eval/resumen-temporada-ab.ts` (gpt-5
+  contra gpt-5-mini, ≈0,05-0,20 $ por llamada) no se ha ejecutado, y antes
+  hay que volver a importar el histórico del atleta real (se deshizo).
+- Que él lea las 2 temporadas reales y ponga su veredicto («sí, esto es lo
+  que hice») antes del lote de 20-90.
+- Que el copiloto lea por `paraAtleta`: la puerta existe y está probada,
+  pero nadie de la app la llama aún (y el borrador de mensajes al atleta no
+  puede llamarla nunca; lo vigila `leer.test.ts`).
 
 ## 5 · Riesgos y lo que hay que verificar antes de empezar
 

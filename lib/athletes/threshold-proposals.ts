@@ -13,13 +13,23 @@
  * que ya existe (`upsertAthleteThreshold`), y que a su vez espeja hacia
  * `athlete_physiology` vía `threshold-sync.ts` — sin duplicar esa lógica.
  *
+ * El «ahora» contra el que se compara una propuesta es SU umbral
+ * (`athlete_thresholds`), no el efectivo: sin umbral propio las zonas salen
+ * del Z4 del nivel, y eso se nombra como tal. `etiquetaDeFuente` es la palabra
+ * única de esa procedencia («propio» / «nivel N8»); la usan la propuesta y la
+ * tarjeta de umbrales (`components/athletes/athlete-thresholds-card.tsx`).
+ *
  * Este módulo NO toca DB ni importa nada de servidor/cliente — mismo criterio
  * que `threshold-sync.ts`: plano, importable desde Server Components, Client
  * Components y Server Actions por igual.
  */
 
 import { formatCyclingPower, formatPace } from "@/lib/format";
-import { DISCIPLINE_KIND_BY_ID, type DisciplineKind } from "@/lib/zones";
+import {
+  DISCIPLINE_KIND_BY_ID,
+  type DisciplineKind,
+  type ThresholdSource,
+} from "@/lib/zones";
 
 export type ThresholdProposalStatus = "pending" | "adopted" | "discarded";
 
@@ -34,10 +44,32 @@ export interface ThresholdProposalRow {
   status: ThresholdProposalStatus;
 }
 
-/** Umbral canónico actual del coach para una disciplina (`athlete_thresholds`). */
+/**
+ * El umbral EFECTIVO de una disciplina (cascada `resolveAthleteZones`) y de
+ * dónde sale. Solo `source: "athlete"` es el umbral del coach
+ * (`athlete_thresholds`); `"level"` es el Z4 de su nivel, un ancla de zonas
+ * que él no ha escrito.
+ */
 export interface CurrentThreshold {
   thresholdPaceSeconds: number | null;
   thresholdCyclingDecimal: number | null;
+  source: ThresholdSource;
+  /** Nivel del atleta en la disciplina (1..10), para nombrar el del nivel. */
+  levelN: number | null;
+}
+
+/**
+ * La procedencia de un umbral en una palabra o dos, para la tarjeta de
+ * umbrales y la propuesta: «propio» (fila en `athlete_thresholds`) o «nivel
+ * N8» (el Z4 del nivel). `null` si no hay umbral.
+ */
+export function etiquetaDeFuente(
+  source: ThresholdSource,
+  levelN: number | null,
+): string | null {
+  if (source === "athlete") return "propio";
+  if (source === "level") return levelN != null ? `nivel N${levelN}` : "nivel";
+  return null;
 }
 
 /**
@@ -63,8 +95,13 @@ export interface ThresholdProposalNotice {
   proposedAt: string;
   /** Valor propuesto formateado ("1:28 /100m", "4.15 W/kg"). */
   proposedLabel: string;
-  /** Valor canónico actual formateado, o null si el coach no tenía nada. */
+  /** SU umbral actual formateado, o null si el coach no tiene umbral propio. */
   currentLabel: string | null;
+  /**
+   * Sin umbral propio, el del nivel con el que se calculan hoy las zonas
+   * («nivel N8: 3:20 /km»); null si tiene umbral propio o tampoco hay nivel.
+   */
+  levelLabel: string | null;
   direction: ProposalDirection;
   /** Valores crudos — es lo que se manda a `upsertAthleteThreshold` al adoptar. */
   proposedPaceSeconds: number | null;
@@ -95,7 +132,17 @@ export function formatProposedValue(
     : null;
 }
 
-/** Igual que `formatProposedValue` pero para el valor canónico actual del coach. */
+/** Solo SU umbral: el efectivo cuando sale de `athlete_thresholds`; si no, `null`. */
+function umbralPropio(
+  current: CurrentThreshold | null | undefined,
+): CurrentThreshold | null {
+  return current != null && current.source === "athlete" ? current : null;
+}
+
+/**
+ * Igual que `formatProposedValue` pero para un umbral efectivo (el suyo o el
+ * del nivel: quien llama decide cuál le pasa).
+ */
 export function formatCurrentValue(
   current: CurrentThreshold | null | undefined,
   code: DisciplineKind,
@@ -123,22 +170,26 @@ export function isProposalRedundant(
   proposal: ThresholdProposalRow,
   current: CurrentThreshold | null | undefined,
 ): boolean {
-  if (!current) return false;
+  // Contra SU umbral: que la propuesta coincida con el Z4 del nivel no la
+  // hace redundante, él no ha escrito ese número.
+  const propio = umbralPropio(current);
+  if (!propio) return false;
   return (
-    proposal.proposedPaceSeconds === current.thresholdPaceSeconds &&
-    proposal.proposedCyclingDecimal === current.thresholdCyclingDecimal
+    proposal.proposedPaceSeconds === propio.thresholdPaceSeconds &&
+    proposal.proposedCyclingDecimal === propio.thresholdCyclingDecimal
   );
 }
 
 /**
  * Dirección del cambio propuesto. `new` si el coach no tenía umbral propio
- * para esa disciplina (nada con lo que comparar).
+ * para esa disciplina (nada con lo que comparar; el del nivel no cuenta).
  */
 export function resolveDirection(
   proposal: ThresholdProposalRow,
-  current: CurrentThreshold | null | undefined,
+  currentEfectivo: CurrentThreshold | null | undefined,
   code: DisciplineKind,
 ): ProposalDirection {
+  const current = umbralPropio(currentEfectivo);
   if (code === "ciclismo") {
     const now = current?.thresholdCyclingDecimal ?? null;
     if (now == null || proposal.proposedCyclingDecimal == null) return "new";
@@ -157,6 +208,9 @@ export function resolveDirection(
  *   - propuestas de una disciplina desconocida,
  *   - propuestas sin el valor que su disciplina espera,
  *   - propuestas redundantes (ver `isProposalRedundant`).
+ *
+ * El «ahora» es SU umbral. Sin umbral propio no hay «ahora»: hay el del nivel,
+ * con el que se calculan hoy las zonas, y se nombra como tal (`levelLabel`).
  *
  * Orden estable por `disciplineId` para que el panel no baile entre
  * renders (natación → ciclismo → carrera, mismo orden que el resto de la
@@ -185,7 +239,8 @@ export function buildProposalNotices(
       code,
       proposedAt: proposal.proposedAt,
       proposedLabel,
-      currentLabel: formatCurrentValue(current, code),
+      currentLabel: formatCurrentValue(umbralPropio(current), code),
+      levelLabel: nivelDe(current, code),
       direction: resolveDirection(proposal, current, code),
       proposedPaceSeconds: proposal.proposedPaceSeconds,
       proposedCyclingDecimal: proposal.proposedCyclingDecimal,
@@ -193,4 +248,15 @@ export function buildProposalNotices(
   }
 
   return notices.sort((a, b) => a.disciplineId - b.disciplineId);
+}
+
+/** «nivel N8: 3:20 /km» cuando el umbral efectivo es el del nivel; si no, null. */
+function nivelDe(
+  current: CurrentThreshold | null,
+  code: DisciplineKind,
+): string | null {
+  if (current == null || current.source !== "level") return null;
+  const valor = formatCurrentValue(current, code);
+  const fuente = etiquetaDeFuente(current.source, current.levelN);
+  return valor != null && fuente != null ? `${fuente}: ${valor}` : null;
 }

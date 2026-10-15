@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { FilaTp, Hecho } from "./filas";
 import { huellasDelFichero } from "./huella";
 import type { DatosDelCruce } from "./cruce";
-import { filasAGuardar, pasadaEnSeco, type FicheroLeido } from "./pasada-en-seco";
+import { filasAGuardar, pasadaEnSeco, temporadasConPlanificadas, type FicheroLeido } from "./pasada-en-seco";
 
 const HECHO = { duracionH: 1 } as Hecho;
 
@@ -190,14 +190,49 @@ describe("pasadaEnSeco — el cruce con lo que el atleta ya tiene", () => {
 describe("filasAGuardar — lo que se manda al servidor", () => {
   const crudo = (n: string) => ({ Title: n });
 
-  it("solo las HECHAS, sin repetidas entre ZIP, con el orden que fija su huella", () => {
+  it("las hechas y las planificadas, sin repetidas entre ZIP, con el orden que fija su huella; de una solo planificada viajan sus 6 columnas", () => {
     const doble = [filaHecha("2025-03-10", "Swim", "Nado", crudo("a")), filaHecha("2025-03-10", "Swim", "Nado", crudo("b"))];
-    const plan = fila("2025-03-11", "Run", "Solo plan"); // planificada, no hecha
-    const r = filasAGuardar([f("a.zip", "a1", [...doble, plan]), f("copia.zip", "a1", doble)]);
+    const plan: FilaTp = {
+      ...fila("2025-03-11", "Run", "Solo plan"),
+      crudo: { Title: "Solo plan", WorkoutType: "Run", WorkoutDay: "2025-03-11", PlannedDuration: "1", AthleteComments: "no pude", Rpe: "3" },
+    };
+    const vacia = fila("2025-03-12", "Run", "Solo título", { plan: false }); // ni hecha ni planificada
+    const r = filasAGuardar([f("a.zip", "a1", [...doble, plan, vacia]), f("copia.zip", "a1", doble)]);
     expect(r.get("a1")).toEqual([
       { orden: 1, crudo: crudo("a") },
       { orden: 2, crudo: crudo("b") },
+      // Nada ejecutado viaja con un día solo planificado (ni comentarios ni RPE).
+      { orden: 1, crudo: { Title: "Solo plan", WorkoutType: "Run", WorkoutDay: "2025-03-11", PlannedDuration: "1" } },
     ]);
+  });
+
+  it("si lo hecho ya estaba pero lo planificado no, la fila viaja con SOLO lo planificado; si estaban las dos, no viaja", () => {
+    const hechaYPlan: FilaTp = {
+      ...filaHecha("2025-03-10", "Run", "A"),
+      planificado: { duracionH: 1, distanciaM: null },
+      crudo: { Title: "A", WorkoutType: "Run", WorkoutDay: "2025-03-10", PlannedDuration: "1", TimeTotalInHours: "1", HeartRateAverage: "150" },
+    };
+    const [h] = huellasDelFichero("a1", [hechaYPlan]);
+    const soloHecha = new Map([["a1", { hechas: new Set([h]), planificadas: new Set<string>() }]]);
+    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], soloHecha).get("a1")).toEqual([
+      { orden: 1, crudo: { Title: "A", WorkoutType: "Run", WorkoutDay: "2025-03-10", PlannedDuration: "1" } },
+    ]);
+    const lasDos = new Map([["a1", { hechas: new Set([h]), planificadas: new Set([h]) }]]);
+    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], lasDos).size).toBe(0);
+    // Si lo planificado ya estaba y lo hecho no, viaja ENTERA (el servidor contará lo planificado como «ya estaba»).
+    const soloPlan = new Map([["a1", { hechas: new Set<string>(), planificadas: new Set([h]) }]]);
+    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], soloPlan).get("a1")).toEqual([{ orden: 1, crudo: hechaYPlan.crudo }]);
+  });
+
+  it("coincide con `hechasQueEntran` y `planificadasQueEntran` (una fila puede llevar las dos)", () => {
+    const filas = [...temporada2425];
+    const [t] = pasadaEnSeco([f("a.zip", "a1", filas)]).atletas;
+    const guardar = filasAGuardar([f("a.zip", "a1", filas)]).get("a1") ?? [];
+    // 4 hechas (todas planificadas también) + 1 solo planificada.
+    expect(t.hechasQueEntran).toBe(4);
+    expect(t.planificadasQueEntran).toBe(5);
+    expect(guardar).toHaveLength(5);
+    expect(temporadasConPlanificadas(pasadaEnSeco([f("a.zip", "a1", filas)]))).toBe(2);
   });
 
   it("coincide con `hechasQueEntran` y deja fuera lo que ya estaba", () => {

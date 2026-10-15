@@ -43,6 +43,7 @@ import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import { FcDelHistoricoDeLaFicha } from "./fc-del-historico";
+import { TemporadasPasadasDeLaFicha } from "./temporadas-pasadas";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -57,6 +58,7 @@ import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-querie
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
+import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
@@ -301,53 +303,82 @@ export default async function AthleteProfilePage({
   // Disciplinas conocidas (las 3 con zonas), ordenadas por order_index.
   const knownDisciplines = disciplines.filter((d) => isDisciplineCode(d.code));
 
-  // Umbrales actuales por discipline_id (vienen junto a las zonas calculadas).
+  // Umbral EFECTIVO por discipline_id, con su procedencia (viene junto a las
+  // zonas calculadas: `thresholdSource` de la cascada, «propio» o «nivel N8»).
   const zonesByDisciplineId = new Map(
     athleteZones.map((z) => [z.disciplineId, z]),
   );
-  const thresholdInputs: ThresholdDisciplineInput[] = knownDisciplines.map(
-    (d) => {
-      const z = zonesByDisciplineId.get(d.id);
-      return {
-        disciplineId: d.id,
-        code: d.code as DisciplineCode,
-        thresholdPaceSeconds: z?.thresholdPaceSeconds ?? null,
-        thresholdCyclingDecimal: z?.thresholdCyclingDecimal ?? null,
-        updatedAt: z?.thresholdUpdatedAt ?? null,
-      };
-    },
-  );
+  const umbralEfectivo = (d: (typeof knownDisciplines)[number]) => {
+    const z = zonesByDisciplineId.get(d.id);
+    return {
+      thresholdPaceSeconds: z?.thresholdPaceSeconds ?? null,
+      thresholdCyclingDecimal: z?.thresholdCyclingDecimal ?? null,
+      source: z?.thresholdSource ?? ("none" as const),
+      levelN: athlete.levels[d.code] ?? null,
+    };
+  };
   const zonesDisciplines = knownDisciplines.map((d) => ({
     id: d.id,
     code: d.code as DisciplineCode,
     name: d.name,
   }));
 
-  // Propuestas de umbral del atleta (atleta→coach): las contrastamos con el
-  // umbral canónico actual (mismas zonas que ya cargamos) para descartar las
-  // redundantes y saber si el cambio sube o baja. Ver
-  // `lib/athletes/threshold-proposals.ts`.
-  const currentThresholdByDisciplineId = new Map(
-    thresholdInputs.map((t) => [
-      t.disciplineId,
-      {
-        thresholdPaceSeconds: t.thresholdPaceSeconds,
-        thresholdCyclingDecimal: t.thresholdCyclingDecimal,
-      },
-    ]),
-  );
+  // Propuestas de umbral del atleta (atleta→coach): se contrastan con SU
+  // umbral (no con el del nivel) para descartar las redundantes y saber si el
+  // cambio sube o baja. Ver `lib/athletes/threshold-proposals.ts`.
   const proposalNotices = buildProposalNotices(
     pendingProposals,
-    currentThresholdByDisciplineId,
+    new Map(knownDisciplines.map((d) => [d.id, umbralEfectivo(d)])),
+  );
+  const proposalByDisciplineId = new Map(
+    proposalNotices.map((n) => [n.disciplineId, n]),
+  );
+
+  // Con qué se calcula HOY la carga de cada disciplina: el espejo
+  // `athlete_physiology` puede llevar el valor del atleta sin adoptar.
+  const thresholdInputs: ThresholdDisciplineInput[] = knownDisciplines.map(
+    (d) => {
+      const efectivo = umbralEfectivo(d);
+      const notice = proposalByDisciplineId.get(d.id);
+      const code = d.code as DisciplineCode;
+      return {
+        disciplineId: d.id,
+        code,
+        thresholdPaceSeconds: efectivo.thresholdPaceSeconds,
+        thresholdCyclingDecimal: efectivo.thresholdCyclingDecimal,
+        updatedAt: zonesByDisciplineId.get(d.id)?.thresholdUpdatedAt ?? null,
+        source: efectivo.source,
+        levelN: efectivo.levelN,
+        carga: cargaDeLaDisciplina({
+          code,
+          umbralPropio:
+            efectivo.source === "athlete"
+              ? {
+                  paceSeconds: efectivo.thresholdPaceSeconds,
+                  cyclingDecimal: efectivo.thresholdCyclingDecimal,
+                }
+              : null,
+          propuesta: notice
+            ? {
+                paceSeconds: notice.proposedPaceSeconds,
+                cyclingDecimal: notice.proposedCyclingDecimal,
+              }
+            : null,
+          physiology: {
+            cssSwimSPer100m: physiology.css_swim_s_per_100m,
+            thresholdPaceSPerKm: physiology.threshold_pace_s_per_km,
+            ftpWatts: physiology.ftp_watts,
+          },
+          bodyWeightKg: athlete.body_weight_kg,
+        }),
+      };
+    },
   );
 
   // La tabla «Por disciplina» de la ficha: UNA fila por disciplina con lo que
   // antes eran cuatro bloques (nivel, umbral, experiencia, limitador) más los
   // ritmos de referencia del nivel. El umbral y su propuesta pendiente son de
   // solo lectura aquí: se editan y se deciden en Zonas, su único sitio.
-  const proposalByDisciplineId = new Map(
-    proposalNotices.map((n) => [n.disciplineId, n]),
-  );
   const thresholdByDisciplineId = new Map(
     thresholdInputs.map((t) => [t.disciplineId, t]),
   );
@@ -356,17 +387,21 @@ export default async function AthleteProfilePage({
       const known = isDisciplineCode(d.code);
       const isCycling = d.code === "ciclismo";
       const paceUnit = d.code === "natacion" ? "100m" : "km";
+      // Solo SU umbral: sin él la celda dice «sin fijar», y el del nivel ya
+      // está en la columna de al lado («Ref. del nivel», su Z4). Los vatios
+      // van junto a su W/kg solo si son los suyos, no los del atleta.
       const t = thresholdByDisciplineId.get(d.id);
+      const propio = t?.source === "athlete" ? t : null;
       let thresholdLabel: string | null = null;
-      if (t && isCycling) {
-        if (t.thresholdCyclingDecimal != null) {
-          thresholdLabel = formatCyclingPower(t.thresholdCyclingDecimal);
-          if (physiology.ftp_watts != null) {
-            thresholdLabel += ` · ${formatNumber(physiology.ftp_watts)} W`;
+      if (propio && isCycling) {
+        if (propio.thresholdCyclingDecimal != null) {
+          thresholdLabel = formatCyclingPower(propio.thresholdCyclingDecimal);
+          if (propio.carga.de === "propio" && propio.carga.valor != null) {
+            thresholdLabel += ` · ${formatNumber(propio.carga.valor)} W`;
           }
         }
-      } else if (t && t.thresholdPaceSeconds != null) {
-        thresholdLabel = formatPace(t.thresholdPaceSeconds, paceUnit);
+      } else if (propio && propio.thresholdPaceSeconds != null) {
+        thresholdLabel = formatPace(propio.thresholdPaceSeconds, paceUnit);
       }
       const proposal = proposalByDisciplineId.get(d.id);
       return {
@@ -668,6 +703,8 @@ export default async function AthleteProfilePage({
                 />
               </CardContent>
             </Card>
+
+            <TemporadasPasadasDeLaFicha athleteId={athlete.id} coachId={user.id} />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">

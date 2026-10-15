@@ -220,3 +220,32 @@ describe("leerImportacionesAnteriores · las sesiones de TrainingPeaks que sigue
     expect(console.error).toHaveBeenCalled();
   });
 });
+
+describe("leerImportacionesAnteriores · los días planificados que sigue teniendo en el corpus", () => {
+  const dia = (id: string, importacion: string) => ({ id, perfil_id: "p1", importacion_id: importacion, huella: `p1|${id}` });
+
+  it("cuenta los de cada importación EN PIE, aparte de las sesiones hechas", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [
+        fila("en-pie", "2026-10-14T10:00:00Z"),
+        fila("deshecha", "2026-10-12T10:00:00Z", { deshecha_at: "2026-10-12T12:00:00Z", resumen: { planificadasBorradas: 5 } }),
+      ],
+      trainingpeaks_activities: [],
+      corpus_sesiones: [dia("d1", "en-pie"), dia("d2", "en-pie")],
+    });
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    expect(r.estado === "ok" && r.importaciones.map((i) => [i.id, i.sesiones, i.planificadas])).toEqual([
+      ["en-pie", 0, 2],
+      ["deshecha", null, null],
+    ]);
+    expect(r.estado === "ok" && r.importaciones[1].resumen?.planificadasBorradas).toBe(5);
+  });
+
+  it("sin el corpus (migración sin aplicar): «no_comprobado» y anotado, no un 0; las sesiones hechas se cuentan igual", async () => {
+    const bd = new BdFalsa({ tp_importaciones: [fila("en-pie", "2026-10-14T10:00:00Z")], trainingpeaks_activities: [] });
+    bd.ausentes.add("corpus_sesiones");
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    expect(r.estado === "ok" && [r.importaciones[0].sesiones, r.importaciones[0].planificadas]).toEqual([0, "no_comprobado"]);
+    expect(console.error).toHaveBeenCalled();
+  });
+});
