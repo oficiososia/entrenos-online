@@ -162,6 +162,8 @@ interface PeriodizationTimelineProps {
    * entrenador la vuelva a encender en Ajustes › En reserva.
    */
   mostrarGenerarSemanas?: boolean;
+  /** Las asignaciones no se pudieron leer enteras: el resumen de cada semana dice «—». */
+  lecturaFallida?: boolean;
 }
 
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
@@ -192,6 +194,7 @@ export function PeriodizationTimeline({
   semanaPorDefecto = null,
   grupoPorAsignacion,
   mostrarGenerarSemanas = false,
+  lecturaFallida = false,
 }: PeriodizationTimelineProps) {
   const [panelOpen, setPanelOpen] = usePanelOpen();
   const [selectedDisc, setSelectedDisc] = React.useState<
@@ -391,6 +394,7 @@ export function PeriodizationTimeline({
                       horizonte={horizonte}
                       estado={estadosPorMicrociclo[mc.id] ?? null}
                       resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
+                      lecturaFallida={lecturaFallida}
                     />
                   ))}
                 </SemanasConCabecera>

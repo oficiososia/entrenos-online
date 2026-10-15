@@ -1,4 +1,5 @@
 import * as React from "react";
+import { Dumbbell } from "lucide-react";
 
 import {
   DisciplineBadge,
@@ -7,7 +8,6 @@ import {
 import { formatDuration } from "@/lib/format";
 import type { MesocycleRow } from "@/lib/periodization/queries";
 import {
-  DISCIPLINAS_DE_RESISTENCIA,
   totalesDeAsignaciones,
   type DisciplinaDeResistencia,
   type TotalDeDisciplina,
@@ -99,12 +99,16 @@ interface Totals {
 /**
  * Totales del plan entero, por disciplina: la cuenta única de
  * `lib/periodization/totales-por-disciplina.ts` sobre TODAS las asignaciones
- * del plan, sin los metros y sin la fuerza (las tres disciplinas de
- * resistencia, que es lo que juzga esta casilla). Puro y exportado para el test
- * colocado (el componente sólo lo pinta).
+ * del plan, sin los metros (las horas de las tres disciplinas de resistencia,
+ * que es lo que juzga esta casilla, y las sesiones de fuerza aparte).
+ * `totalSessions` es `sesionesTotales`: la suma de «Real N» de cada semana.
+ * Puro y exportado para el test colocado (el componente sólo lo pinta).
  */
 export function computePlanTotals(mesocycles: MesocycleRow[]): {
   totals: Totals;
+  /** Sesiones de fuerza del plan (no suman horas). */
+  fuerza: number;
+  /** Todas las sesiones puestas: las tres disciplinas y la fuerza. */
   totalSessions: number;
   /** Asignaciones del plan que no aportan horas, sumadas las tres disciplinas. */
   totalSinDuracion: number;
@@ -118,13 +122,7 @@ export function computePlanTotals(mesocycles: MesocycleRow[]): {
     sinDuracion: t[d].sinDuracion,
   });
   const totals: Totals = { natacion: de("natacion"), ciclismo: de("ciclismo"), carrera: de("carrera") };
-  let totalSessions = 0;
-  let totalSinDuracion = 0;
-  for (const d of DISCIPLINAS_DE_RESISTENCIA) {
-    totalSessions += totals[d].sessions;
-    totalSinDuracion += totals[d].sinDuracion;
-  }
-  return { totals, totalSessions, totalSinDuracion };
+  return { totals, fuerza: t.fuerza.sessions, totalSessions: t.sesionesTotales, totalSinDuracion: t.sinDuracionTotal };
 }
 
 /**
@@ -144,7 +142,7 @@ export function lineaDeSesiones(t: DisciplineTotal): string {
 
 export function PlanTotals({ mesocycles }: PlanTotalsProps) {
   // Suma la periodización ENTERA, no una semana. Ver el nombre en la cabecera.
-  const { totals, totalSessions, totalSinDuracion } =
+  const { totals, fuerza, totalSessions, totalSinDuracion } =
     computePlanTotals(mesocycles);
 
   const items: Array<{ code: DisciplineCode } & DisciplineTotal> = [
@@ -166,7 +164,7 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
       <p className="mb-2 text-xs text-muted-foreground">
         Horas del plan, no de lo hecho · no son las horas de la Foto
       </p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         {items.map((it) => (
           // `flex-wrap` + `whitespace-nowrap`: con la columna del calendario
           // estrecha, «84 ses · 20 sin duración» no cabe al lado del badge y se
@@ -195,6 +193,19 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
             </div>
           </div>
         ))}
+        <div
+          data-totales-fuerza
+          className="flex flex-wrap items-center justify-between gap-x-2 rounded border border-border bg-background px-2 py-1.5"
+        >
+          <span
+            className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+            role="img"
+            aria-label="Fuerza"
+          >
+            <Dumbbell className="size-3" aria-hidden="true" />
+          </span>
+          <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">{fuerza} ses</span>
+        </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
         Total{" "}

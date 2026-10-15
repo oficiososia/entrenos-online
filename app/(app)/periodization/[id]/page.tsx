@@ -77,6 +77,7 @@ import { FotoFillToolbar } from "@/components/periodization/periodization-foto";
 import { AddMesocycleButton } from "@/components/periodization/mesocycle-structure-menu";
 import { PlanDayCalendar } from "@/components/periodization/plan-day-calendar";
 import { PlanWarnings } from "@/components/periodization/plan-warnings";
+import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import { PeriodizationDataIssuesBanner } from "@/components/periodization/periodization-data-issues-banner";
 import { PlanCockpitPanel, type CockpitMesocycle } from "@/components/periodization/plan-cockpit";
 import { computePlanCockpit } from "@/lib/periodization/plan-cockpit";
@@ -397,7 +398,10 @@ export default async function PeriodizationDetailPage({
    */
   const sesionesRealesPorMicrociclo: Record<string, number> = {};
   for (const [id, filas] of Object.entries(assignmentsByMicrocycle)) {
-    sesionesRealesPorMicrociclo[id] = filas.length;
+    // La cuenta única (lib/periodization/totales-por-disciplina.ts): sin las
+    // propuestas de IA sin aceptar ni el texto libre, con la fuerza. La misma
+    // que la columna TOTAL de la semana y que el total de «Totales del plan».
+    sesionesRealesPorMicrociclo[id] = totalesDeAsignaciones(filas).sesionesTotales;
   }
 
   // Obj6 (docs/specs/gaps-ui-objetivos.md) / F3 de planificacion-3-capas:
@@ -889,6 +893,7 @@ export default async function PeriodizationDetailPage({
                   semanaPorDefecto={semanaPorDefecto}
                   grupoPorAsignacion={vinculoDelGrupo.estado === "activo" ? vinculoDelGrupo.marcas : undefined}
                   mostrarGenerarSemanas={esVisible(funcionesEnReserva, "generar_semanas_ia")}
+                  lecturaFallida={(periodization.data_issues ?? []).length > 0}
                 />
 
                 {/* Avisos de entrenamiento por semana (carga que sube de golpe,

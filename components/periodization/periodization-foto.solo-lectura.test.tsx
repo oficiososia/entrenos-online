@@ -207,11 +207,20 @@ describe("Foto de solo lectura", () => {
   });
 
   it("un fallo al leer los entrenos puestos se marca como no disponible, no como cero", () => {
-    const { container } = render(
-      <PeriodizationFotoView data={{ ...FOTO, data_issues: [{ query: "assignments", message: "57014" }] }} soloLectura />,
-    );
-    expect(within(fila("Nº ses Cic")).queryByText("2")).toBeNull();
-    expect(container.querySelectorAll('[title*="entrenos puestos"]').length).toBeGreaterThan(0);
+    // Como lo deja `cargarFotoDelPlan` cuando la lectura cae: las semanas SIN
+    // `plan_puesto` y el aviso `plan_puesto` en `data_issues`.
+    const sinLeer: PeriodizationFoto = {
+      ...FOTO,
+      weeks: FOTO.weeks.map(({ plan_puesto: _omitido, ...w }) => w),
+      data_issues: [{ query: "plan_puesto", message: "57014" }],
+    };
+    render(<PeriodizationFotoView data={sinLeer} soloLectura />);
+    // Todas las filas que salen de lo puesto: ni un número, ni un «·» de vacío.
+    for (const etiqueta of ["Nº ses Cic", "PLAN Cic (h:mm)", "Horas planeadas", "Sesiones totales", "Tirada larga (h)", "Rodaje largo (h)"]) {
+      const f = fila(etiqueta);
+      expect(within(f).queryByText("·"), etiqueta).toBeNull();
+      expect(f.querySelectorAll('[title*="entrenos puestos"]').length, etiqueta).toBe(2);
+    }
   });
 });
 

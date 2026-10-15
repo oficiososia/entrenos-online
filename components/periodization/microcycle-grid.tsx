@@ -139,6 +139,11 @@ interface MicrocycleGridProps {
    * (el resumen las pone detrás del total: «9:45 / 10,5 h»). Sin ellas, solo el total.
    */
   horasObjetivo?: number | null;
+  /**
+   * Las asignaciones del plan no se pudieron leer enteras (`data_issues`): el
+   * resumen de la semana dice «—» en vez de ceros que parecen medidos.
+   */
+  lecturaFallida?: boolean;
 }
 
 export function MicrocycleGrid({
@@ -154,6 +159,7 @@ export function MicrocycleGrid({
   resumenPrevisto,
   puedeCompletar = true,
   horasObjetivo = null,
+  lecturaFallida = false,
 }: MicrocycleGridProps) {
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> = [];
@@ -310,7 +316,7 @@ export function MicrocycleGrid({
             withinPeriodization={day.within}
           />
         ))}
-        <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} />
+        <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
       </div>
     </div>
   );

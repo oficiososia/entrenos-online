@@ -8,7 +8,7 @@
 
 import * as React from "react";
 import { describe, expect, it } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 import { ResumenDeLaSemana } from "./resumen-de-la-semana";
 import type { AssignmentRow, WorkoutSummary } from "@/lib/periodization/queries";
@@ -60,7 +60,7 @@ describe("ResumenDeLaSemana", () => {
     const nat = fila("natacion");
     expect(within(nat).getByText("6 km")).toBeTruthy();
     expect(within(nat).getByText("2 ses")).toBeTruthy();
-    expect(within(nat).getByRole("img", { name: "2 sin duración" })).toBeTruthy();
+    expect(within(nat).getByRole("button", { name: "2 sin duración" })).toBeTruthy();
     expect(nat.textContent).not.toContain("0:00");
   });
 
@@ -79,8 +79,33 @@ describe("ResumenDeLaSemana", () => {
     render(<ResumenDeLaSemana asignaciones={semana} />);
     const total = document.querySelector("[data-resumen-total]") as HTMLElement;
     expect(within(total).getByText("2:15")).toBeTruthy();
-    // 2 de natación + 1 de fuerza no suman horas.
-    expect(within(total).getByRole("img", { name: "3 sin duración" })).toBeTruthy();
+    // Las 2 de natación no suman horas; la fuerza nunca se mide en horas, así que no es un hueco.
+    expect(within(total).getByRole("button", { name: "2 sin duración" })).toBeTruthy();
+  });
+
+  it("al TOCAR el cronómetro tachado se ven cuáles son: nombre y día", async () => {
+    render(<ResumenDeLaSemana asignaciones={semana} />);
+    fireEvent.click(within(fila("natacion")).getByRole("button", { name: "2 sin duración" }));
+    const lista = await screen.findByRole("list");
+    const items = within(lista).getAllByRole("listitem");
+    expect(items).toHaveLength(2);
+    expect(items[0]!.textContent).toContain("Lun 26");
+    expect(items[0]!.textContent).toMatch(/bloque \d+/);
+  });
+
+  it("con sesiones y ni un segundo medido, las horas son «—», no «0:00»", () => {
+    render(<ResumenDeLaSemana asignaciones={[asignacion(entreno("natacion", { metros: 3000 }))]} />);
+    const total = document.querySelector("[data-resumen-total]") as HTMLElement;
+    expect(total.textContent).not.toContain("0:00");
+    expect(within(total).getByText("—")).toBeTruthy();
+  });
+
+  it("si las asignaciones no se pudieron leer, todo «—»: ni «0:00» ni «0 ses»", () => {
+    render(<ResumenDeLaSemana asignaciones={[]} horasObjetivo={10} lecturaFallida />);
+    const resumen = document.querySelector("[data-resumen-semana]") as HTMLElement;
+    expect(resumen.textContent).not.toContain("0:00");
+    expect(resumen.textContent).not.toContain("0 ses");
+    expect(within(document.querySelector("[data-resumen-total]") as HTMLElement).getByText("—")).toBeTruthy();
   });
 
   it("con las horas del mapa, el total las lleva detrás: «2:15 / 10,5 h»", () => {
@@ -100,7 +125,7 @@ describe("ResumenDeLaSemana", () => {
   it("una semana vacía son ceros y guiones, sin avisos", () => {
     render(<ResumenDeLaSemana asignaciones={[]} />);
     expect(within(fila("natacion")).getByText("0 ses")).toBeTruthy();
-    expect(screen.queryByRole("img", { name: /sin duración/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /sin duración/ })).toBeNull();
     expect(within(document.querySelector("[data-resumen-total]") as HTMLElement).getByText("0:00")).toBeTruthy();
   });
 });

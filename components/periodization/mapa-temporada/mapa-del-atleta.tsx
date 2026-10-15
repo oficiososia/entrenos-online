@@ -111,6 +111,7 @@ function SemanaDelAtleta({
               allMicrocycles={indice.semanas}
               puedeCompletar={completables.has(semana.id)}
               horasObjetivo={horasDeLaSemana}
+              lecturaFallida={semanas.dataIssues.length > 0}
             />
           </SemanasConCabecera>
         ) : (

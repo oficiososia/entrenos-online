@@ -37,6 +37,7 @@ import {
 } from "@/components/ui/alert-dialog";
 
 import type { PeriodizationFoto, FotoDataIssue } from "@/lib/periodization/fetch-foto-core";
+import { PLAN_PUESTO_VACIO } from "@/lib/periodization/foto-plan-puesto";
 import {
   upsertMicrocycleType,
   upsertPlanVolume,
@@ -1136,6 +1137,7 @@ const ETIQUETA_CONSULTA_FOTO: Record<FotoDataIssue["query"], string> = {
   tests: "los tests de las semanas",
   zone_targets: "el % objetivo por zona",
   assignments: "los entrenos ya puestos",
+  plan_puesto: "los entrenos puestos de cada semana",
 };
 
 /**
@@ -1207,11 +1209,6 @@ function UnavailableCell({ title }: { title: string }) {
  * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable.
  */
 
-/** Lo que hay en la semana si no hay entrenos puestos. */
-const VACIO_PUESTO: NonNullable<PeriodizationFoto["weeks"][number]["plan_puesto"]> = {
-  por_disciplina: {},
-  por_zona: {},
-};
 
 function ValorPlano({ text, title }: { text: string; title?: string }) {
   return (
@@ -1931,13 +1928,19 @@ function FotoTable({
   const ecoPlannedUnavailable = issueQueries.has("zone_targets") || issueQueries.has("plan_volume");
   const planVolumeUnavailable = issueQueries.has("plan_volume");
   // SOLO LECTURA: las filas PLAN y de zona salen de lo que hay puesto en el
-  // calendario, así que las cubre la consulta de las asignaciones, no la de la
-  // rejilla del motor.
-  const puestoNoDisponible = issueQueries.has("assignments");
+  // calendario (`plan_puesto`, que lee `cargarFotoDelPlan`), no de la rejilla
+  // del motor.
+  const puestoNoDisponible = issueQueries.has("plan_puesto");
   const sinPuestoTitle =
     "No se pudieron leer los entrenos puestos (fallo de consulta) — no confirmado a cero.";
+  // Las filas que se derivan de las horas y sesiones del plan (Horas planeadas,
+  // Tirada y Rodaje largos, Sesiones totales): sin su fuente, «no disponible».
+  const derivadasNoDisponibles = soloLectura ? puestoNoDisponible : planVolumeUnavailable;
+  const derivadasTitle = soloLectura
+    ? sinPuestoTitle
+    : "No se pudo leer el volumen planeado (fallo de consulta) — no confirmado a cero.";
   type Semana = PeriodizationFoto["weeks"][number];
-  const puestoDe = (w: Semana) => w.plan_puesto ?? VACIO_PUESTO;
+  const puestoDe = (w: Semana) => w.plan_puesto ?? PLAN_PUESTO_VACIO;
   const textoPuesto = (w: Semana, code: string, campo: "km" | "hhmm" | "sessions"): string => {
     const d = puestoDe(w).por_disciplina[code];
     if (!d) return "";
@@ -2498,7 +2501,11 @@ function FotoTable({
                   isBlockStart(idx) && BLOCK_START_CLS,
                 )}
               >
-                {plannedHours(idx) || <span className={EMPTY_CELL_CLS}>·</span>}
+                {derivadasNoDisponibles ? (
+                  <UnavailableCell title={derivadasTitle} />
+                ) : (
+                  plannedHours(idx) || <span className={EMPTY_CELL_CLS}>·</span>
+                )}
               </td>
             ))}
           </tr>
@@ -2654,7 +2661,9 @@ function FotoTable({
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
                 >
-                  {v != null ? (
+                  {derivadasNoDisponibles ? (
+                    <UnavailableCell title={derivadasTitle} />
+                  ) : v != null ? (
                     <span className="font-medium text-foreground">{formatNumber(v, 1)}</span>
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
@@ -2683,7 +2692,9 @@ function FotoTable({
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
                 >
-                  {v != null ? (
+                  {derivadasNoDisponibles ? (
+                    <UnavailableCell title={derivadasTitle} />
+                  ) : v != null ? (
                     <span className="font-medium text-foreground">{formatNumber(v, 1)}</span>
                   ) : (
                     <span className={EMPTY_CELL_CLS}>·</span>
@@ -2797,7 +2808,9 @@ function FotoTable({
                       : undefined
                   }
                 >
-                  {v != null ? (
+                  {derivadasNoDisponibles ? (
+                    <UnavailableCell title={derivadasTitle} />
+                  ) : v != null ? (
                     desacuerdo ? (
                       <span className="font-medium">
                         {v}

@@ -24,7 +24,7 @@ import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
-import { planPuestoPorSemana, type AsignacionPuesta, type PlanPuestoDeSemana } from "./foto-plan-puesto";
+import type { PlanPuestoDeSemana } from "./foto-plan-puesto";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
   isBrickSession,
@@ -174,10 +174,12 @@ export type PeriodizationFoto = {
      * LO QUE HAY PUESTO en el calendario de esta semana, contado desde sus
      * entrenos (`workout_assignments`) y no desde la rejilla del motor: sesiones,
      * segundos y metros por disciplina, y sesiones y minutos por zona
-     * (`foto-plan-puesto.ts`, que dice qué cuenta y qué no). Es lo que enseña la
-     * Foto de SOLO LECTURA en sus filas PLAN y de zona. Vacío = ningún entreno
-     * puesto (o, con `data_issues` «assignments», no se pudo leer). Opcional por
-     * el mismo motivo que `plan_volume_computed_by_discipline`.
+     * (`foto-plan-puesto.ts`, sobre la cuenta única de
+     * `totales-por-disciplina.ts`). Es lo que enseña la Foto de SOLO LECTURA en
+     * sus filas PLAN y de zona. NO lo rellena esta lectura: lo añade
+     * `cargarFotoDelPlan` (foto-del-plan.ts). Ausente = no leído (y, con
+     * `data_issues` «assignments», no se pudo leer); vacío = ningún entreno
+     * puesto.
      */
     plan_puesto?: PlanPuestoDeSemana;
     zone_distribution: Array<{
@@ -292,7 +294,9 @@ export interface FotoDataIssue {
     | "zone_dist"
     | "tests"
     | "zone_targets"
-    | "assignments";
+    | "assignments"
+    /** Los entrenos puestos de cada semana (`plan_puesto`), que lee `cargarFotoDelPlan`. */
+    | "plan_puesto";
   /** Mensaje crudo de Postgres/PostgREST (para logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }
@@ -583,23 +587,15 @@ export async function fetchPeriodizationFotoWithClient(
             // estructura para poder repartir el ECO real por segmento a su
             // disciplina (bici→carrera cuenta la carrera como carrera, no como
             // ciclismo). Una sesión mono-disciplina da lo mismo que antes.
-            //
-            // LO PUESTO (`foto-plan-puesto.ts`): además de lo del ECO real, la
-            // zona y la dosis del bloque (`zone_id`, `target_*`), el vínculo de
-            // la fuerza del motor (`workout_id`, `session_id`,
-            // `custom_description`) y si es una propuesta de IA sin aceptar
-            // (`generated_status`), que no está puesta.
             `microcycle_id, actual_tss, planned_duration_s,
-             workout_id, session_id, custom_description, generated_status,
              workout_sessions!workout_assignments_session_id_fkey ( discipline_id, total_duration_estimate_s,
                disciplines ( code ),
                session_segments ( duration_seconds, volume_meters,
                  disciplines!session_segments_discipline_id_fkey ( code ),
                  workouts ( structure,
-                   workout_blocks ( structure, zone_id, target_duration_seconds, target_volume_meters ) ) ) ),
+                   workout_blocks ( structure ) ) ) ),
              workouts ( structure,
-               workout_blocks ( structure, discipline_id, zone_id,
-                 target_duration_seconds, target_volume_meters,
+               workout_blocks ( structure, discipline_id,
                  disciplines ( code ) ) )`,
           )
           .in("microcycle_id", allMicrocycleIds)
@@ -698,11 +694,6 @@ export async function fetchPeriodizationFotoWithClient(
   interface AssignmentRow {
     microcycle_id: string;
     actual_tss: number | null;
-    planned_duration_s?: number | null;
-    workout_id?: number | null;
-    session_id?: string | null;
-    custom_description?: string | null;
-    generated_status?: string | null;
     workout_sessions: {
       discipline_id: number;
       total_duration_estimate_s: number | null;
@@ -713,12 +704,7 @@ export async function fetchPeriodizationFotoWithClient(
         disciplines: { code: string } | null;
         workouts: {
           structure: unknown | null;
-          workout_blocks: {
-            structure: unknown | null;
-            zone_id?: number | null;
-            target_duration_seconds?: number | null;
-            target_volume_meters?: number | null;
-          } | null;
+          workout_blocks: { structure: unknown | null } | null;
         } | null;
       }> | null;
     } | null;
@@ -727,9 +713,6 @@ export async function fetchPeriodizationFotoWithClient(
       workout_blocks: {
         structure: unknown | null;
         discipline_id: number;
-        zone_id?: number | null;
-        target_duration_seconds?: number | null;
-        target_volume_meters?: number | null;
         disciplines: { code: string } | null;
       } | null;
     } | null;
@@ -915,13 +898,6 @@ export async function fetchPeriodizationFotoWithClient(
     arr.push(r);
     assignmentsByMicrocycle.set(r.microcycle_id, arr);
   }
-
-  // LO PUESTO por semana (filas PLAN de la Foto de solo lectura): contado desde
-  // las MISMAS asignaciones, una sola pasada para todo el plan.
-  const planPuestoPorMicrociclo = planPuestoPorSemana(
-    (assignmentsResult.data ?? []) as AsignacionPuesta[],
-    (zoneId) => zoneById.get(zoneId)?.code ?? null,
-  );
 
   const mesoSorted = [...raw.mesocycles].sort((a, b) => {
     const oa = a.order_index ?? 0;
@@ -1149,7 +1125,6 @@ export async function fetchPeriodizationFotoWithClient(
         test: testsByMicrocycle.get(mc.id) ?? null,
         plan_volume_by_discipline: planByDisc,
         plan_volume_computed_by_discipline: planVolumeComputedByDisc,
-        plan_puesto: planPuestoPorMicrociclo.get(mc.id) ?? { por_disciplina: {}, por_zona: {} },
         zone_distribution: zoneDistribution,
         zone_targets: zoneTargetRowsByMicrocycle.get(mc.id) ?? [],
         // Placeholder: se rellena en el post-proceso de abajo (necesita la

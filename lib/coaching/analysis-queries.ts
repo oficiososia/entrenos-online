@@ -21,14 +21,12 @@ import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-v
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
 import { parseDate } from "@/lib/periodization/utils";
 import { createClient } from "@/lib/supabase/server";
-import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
-import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
-import { isValidStructure } from "@/lib/workouts/structure";
-import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
 import {
-  sessionDisciplineSplit,
-  type BrickSegmentInput,
-} from "@/lib/workouts/brick-split";
+  dosisPorDisciplina,
+  medirAsignacion,
+  segundosPorZona,
+  totalesDeAsignaciones,
+} from "@/lib/periodization/totales-por-disciplina";
 import {
   analyzeMicrocycle,
   analyzeSessionSpikes,
@@ -82,217 +80,53 @@ interface ZoneDuration {
 }
 
 /**
- * Los segmentos que cuentan aquí son los EFECTIVOS
- * (`assignmentEffectiveSegments`, lib/workouts/assignment-segments.ts): si el
- * coach sustituyó el calentamiento y/o la vuelta a la calma
- * (`override_warmup_session_id` / `override_cooldown_session_id`), lo que el
- * atleta va a hacer son los segmentos del override, NO los de la sesión de
- * catálogo.
+ * Pares (zona, duración) de UNA asignación puesta, sobre los tramos de la
+ * cuenta única (`medirAsignacion`, lib/periodization/totales-por-disciplina.ts):
+ * sus segmentos EFECTIVOS —con el calentamiento / la vuelta a la calma del
+ * coach sustituidos (`override_warmup_session_id` /
+ * `override_cooldown_session_id`)—, la duración que manda
+ * (`lib/workouts/assignment-duration.ts`) y, si la estructura es multi-zona
+ * (un main `Z3-Z5`, un `30x50 Z3-Z4`, una RAMPA `Z2-Z4`), la duración
+ * repartida en proporción a su reparto por zona (`segundosPorZona`). Un
+ * workout mono-zona (o sin estructura) da un único par con la zona titular de
+ * su bloque. Sin duración, el par va con 0 (se contará como "unknown" si
+ * tampoco hay volumen).
  *
  * Este panel analiza el plan REAL, así que tiene que ver lo mismo que el
- * detalle en pantalla y que el export a TrainingPeaks / `.zwo`. Sin esto, un
- * calentamiento sustituido (p. ej. 20' Z1 → 10' Z2) dejaba el reparto por zona
- * y la carga semanal contando la pieza vieja, y el coach leía avisos de
- * polarización / sobrecarga que no correspondían a la sesión asignada.
- *
- * No hace falta tocar la consulta: `fetchPeriodizationById` (la misma que usa
- * `lib/export/export-queries.ts`) ya resuelve `override_warmup_session` /
- * `override_cooldown_session` con sus `session_segments`.
- *
- * Extrae los pares (zona, duración) de UNA asignación. Para un workout simple
- * mono-zona es un único par; para una sesión compuesta, uno por segmento
- * efectivo con workout. Cuando el workout trae una `structure` MULTI-ZONA (un
- * main `Z3-Z5`, un `30x50 Z3-Z4`, o una RAMPA `Z2-Z4`), el par se ABRE en uno
- * por zona: la duración real del bloque se reparte en proporción al split de la
- * structure (`zoneDurationsForStructure` → `sessionZoneSplit`), en vez de
- * atribuirse toda a la zona titular `block.zone_code`. Un workout mono-zona (o
- * sin structure) da EXACTAMENTE lo mismo que antes (no regresión). La duración
- * prioriza la del bloque/segmento; si no hay, devuelve 0 (no se puede atribuir
- * tiempo a una banda y se contará como "unknown" si tampoco hay volumen).
+ * detalle en pantalla, la columna TOTAL de la semana y el export: sin los
+ * segmentos efectivos, un calentamiento sustituido dejaba el reparto por zona
+ * contando la pieza vieja. Una propuesta de IA sin aceptar no está puesta y
+ * no aporta nada.
  *
  * Exportada solo para el test colocado (`analysis-queries.test.ts`): la API
  * pública de este módulo es `getMicrocycleSuggestions`.
  */
 export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
-  // Sesión compuesta → uno o VARIOS pares por segmento (varios si su workout
-  // trae una structure multi-zona; ver `zoneDurationsForStructure`).
-  if (a.session) {
-    return assignmentEffectiveSegments(a).flatMap((seg) => {
-      const block = seg.workout?.block ?? null;
-      const duration =
-        seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
-      // La estructura del segmento: la del workout de catálogo o —en los tramos
-      // SINTÉTICOS de la rampa (puente/piso/bajada), que no tienen workout— la
-      // proyectada en `seg.structure`. La zona titular de fallback sale del
-      // bloque; si el segmento es sintético (sin bloque) cae a `null` y la zona
-      // real la aporta el split de su propia estructura.
-      const structure = seg.workout?.structure ?? seg.structure ?? null;
-      return zoneDurationsForStructure(
-        structure,
-        duration ?? 0,
-        block?.zone_code ?? null,
-      );
-    });
-  }
-
-  // Workout simple.
-  const block = a.workout?.block ?? null;
-  return zoneDurationsForStructure(
-    a.workout?.structure ?? null,
-    // Ídem: la duración del plan manda, y el reparto multi-zona se hace sobre
-    // ELLA — si el plan recortó la sesión, el tiempo en zona se recorta igual.
-    segundosDelEntrenoDirecto(a),
-    block?.zone_code ?? null,
+  const medida = medirAsignacion(a);
+  if (!medida) return [];
+  return medida.tramos.flatMap((t) =>
+    segundosPorZona(t).map(({ zona, segundos }) => ({ zoneCode: zona, durationSeconds: segundos })),
   );
 }
 
 /**
- * Pares (zona, duración) de UN workout, mirando su `structure` para el reparto
- * multi-zona:
- *
- * - Si el workout NO tiene structure válida, o su reparto por zona es mono-zona
- *   (una sola zona con dosis), devuelve UN par con la zona titular del bloque y
- *   la duración total — IDÉNTICO a como se contaba antes (no regresión).
- * - Si la structure es multi-zona (un main `Z3-Z5`, un `30x50 Z3-Z4`, o una
- *   RAMPA `Z2-Z4`), reparte la `durationSeconds` REAL del segmento/bloque en
- *   PROPORCIÓN al split de la structure (`sessionZoneSplit`). Así el número
- *   absoluto sigue viniendo del plan (duración del bloque), pero el % por zona
- *   viene de la verdad paso-a-paso, no del escalar `block.zone_code`.
- *
- * La dosis SIN zona declarable de la structure (`split.unknown`) se atribuye a
- * la zona titular del bloque si la hay (los pasos mudos de una celda "Z4"
- * heredan su zona, coherente con `inferTargetZone`/`hardness`), y solo cae a
- * `null` (banda "unknown" del TID) si el bloque tampoco tiene zona.
- */
-function zoneDurationsForStructure(
-  structure: unknown | null,
-  durationSeconds: number,
-  blockZoneCode: string | null,
-): ZoneDuration[] {
-  // Sin structure o sin duración que repartir → comportamiento escalar previo.
-  if (durationSeconds <= 0 || !isValidStructure(structure)) {
-    return [{ zoneCode: blockZoneCode, durationSeconds }];
-  }
-
-  const split = sessionZoneSplit(structure);
-
-  // Structure sin dosis alguna (p. ej. solo pasos sin magnitud) → escalar.
-  if (split.total <= 0) {
-    return [{ zoneCode: blockZoneCode, durationSeconds }];
-  }
-
-  // Mono-zona (una sola zona con dosis y cero `unknown`) → escalar, para que un
-  // main mono-zona dé EXACTAMENTE lo mismo que antes (misma zona, misma
-  // duración total, un único par). Evita ruido de redondeo.
-  if (split.byZone.size <= 1 && split.unknown === 0) {
-    return [{ zoneCode: blockZoneCode, durationSeconds }];
-  }
-
-  // Multi-zona: reparte la duración real en proporción al split.
-  const out: ZoneDuration[] = [];
-  for (const [zoneCode, dose] of split.byZone) {
-    out.push({
-      zoneCode,
-      durationSeconds: (durationSeconds * dose) / split.total,
-    });
-  }
-  // La dosis sin zona hereda la zona titular del bloque (o cae a null).
-  if (split.unknown > 0) {
-    out.push({
-      zoneCode: blockZoneCode,
-      durationSeconds: (durationSeconds * split.unknown) / split.total,
-    });
-  }
-  return out;
-}
-
-/**
- * Volumen total (m) y duración total (s) de una asignación — sobre los
- * segmentos EFECTIVOS (ver `zoneDurationsOf`).
- *
- * Exportada solo para el test colocado.
- */
-export function loadOf(a: AssignmentRow): {
-  volume_m: number;
-  duration_s: number;
-} {
-  if (a.session) {
-    let volume = 0;
-    let duration = 0;
-    for (const seg of assignmentEffectiveSegments(a)) {
-      const block = seg.workout?.block ?? null;
-      volume += seg.volume_meters ?? block?.target_volume_meters ?? 0;
-      duration += seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
-    }
-    return { volume_m: volume, duration_s: duration };
-  }
-  const block = a.workout?.block ?? null;
-  return {
-    volume_m: block?.target_volume_meters ?? 0,
-    // La del PLAN manda sobre la del catálogo (fuente única en
-    // `lib/workouts/assignment-duration.ts`). Sin esto los avisos de progresión
-    // de volumen comparaban semanas medidas con la columna equivocada.
-    duration_s: segundosDelEntrenoDirecto(a),
-  };
-}
-
-/**
- * Código de disciplina de una asignación — sesión compuesta usa la disciplina
- * de la sesión (`workout_sessions.discipline_id`); workout simple usa la del
- * bloque de catálogo. `null` si no hay ninguna resoluble (p.ej. una asignación
- * de solo `custom_description`, sin workout/sesión enlazados): esa asignación
- * no puede compararse por disciplina y se excluye del guardarraíl de pico de
- * sesión (`analyzeSessionSpikes`/`flattenSessionLoads`).
- */
-function disciplineOf(a: AssignmentRow): string | null {
-  if (a.session) return a.session.discipline.code || null;
-  const block = a.workout?.block ?? null;
-  return block?.disc_code || null;
-}
-
-/**
- * Carga POR DISCIPLINA de una asignación — reparte un BRICK entre las
+ * Carga POR DISCIPLINA de una asignación — un BRICK reparte entre las
  * disciplinas de sus segmentos (docs/specs/entrenos-complejos/transiciones-bricks.md
- * §3.2). Hasta ahora un brick (bici→carrera) contaba ENTERO como la disciplina
- * de la sesión (ciclismo) y la carga de la carrera era invisible; aquí cada
- * segmento aporta su dosis a `coalesce(segment.discipline_code,
- * session.discipline.code)` (regla de la columna `discipline_id` nullable).
- *
- * - Sesión MONO-disciplina (o brick con un solo segmento con disciplina): una
- *   sola entrada con la disciplina de la sesión y la carga total — IDÉNTICO a
- *   `disciplineOf` + `loadOf` de antes (sin regresión).
- * - Workout simple: una entrada con la disciplina del bloque.
- * - Sin disciplina resoluble: `[]` (el llamante lo excluye).
- *
- * La carga usa la MISMA noción que `loadOf` (segmentos EFECTIVOS: duración y
- * volumen del segmento, con fallback al bloque de su workout).
+ * §3.2): la cuenta única (`medirAsignacion` + `dosisPorDisciplina`), así que
+ * el pico de sesión mide lo mismo que la columna TOTAL de la semana. Sin
+ * disciplina resoluble (o una propuesta sin aceptar, o la fuerza, que no se
+ * mide en horas): `[]`, y el llamante la excluye. `null` = sin medir.
  */
 export function disciplineLoadsOf(
   a: AssignmentRow,
-): Array<{ disciplineCode: string; volume_m: number; duration_s: number }> {
-  if (a.session) {
-    const brickSegments: BrickSegmentInput[] = assignmentEffectiveSegments(a).map(
-      (seg) => {
-        const block = seg.workout?.block ?? null;
-        return {
-          disciplineCode: seg.discipline_code ?? null,
-          durationSeconds:
-            seg.duration_seconds ?? block?.target_duration_seconds ?? 0,
-          volumeMeters: seg.volume_meters ?? block?.target_volume_meters ?? 0,
-        };
-      },
-    );
-    const split = sessionDisciplineSplit(brickSegments, a.session.discipline.code || null);
-    return split.map((d) => ({
-      disciplineCode: d.disciplineCode,
-      volume_m: d.volumeMeters,
-      duration_s: d.durationSeconds,
-    }));
-  }
-  const code = disciplineOf(a);
-  if (!code) return [];
-  const l = loadOf(a);
-  return [{ disciplineCode: code, volume_m: l.volume_m, duration_s: l.duration_s }];
+): Array<{ disciplineCode: string; volume_m: number | null; duration_s: number | null }> {
+  const medida = medirAsignacion(a);
+  if (!medida) return [];
+  return dosisPorDisciplina(medida).map((d) => ({
+    disciplineCode: d.code,
+    volume_m: d.metros,
+    duration_s: d.segundos,
+  }));
 }
 
 /* -------------------------------------------------------------------------- */
@@ -416,14 +250,13 @@ function flattenMicrocycles(
         high_s: 0,
         unknown_s: 0,
       };
-      let volume = 0;
-      let duration = 0;
+      // La carga de la semana es la de la cuenta única (la columna TOTAL):
+      // horas de natación + ciclismo + carrera, metros creíbles y las sesiones
+      // puestas (las propuestas sin aceptar y el texto libre no cuentan).
+      const totales = totalesDeAsignaciones(mc.assignments);
+      const volume = totales.natacion.volume + totales.ciclismo.volume + totales.carrera.volume;
 
       for (const a of mc.assignments) {
-        const l = loadOf(a);
-        volume += l.volume_m;
-        duration += l.duration_s;
-
         for (const zd of zoneDurationsOf(a)) {
           const band = zoneBand(zd.zoneCode);
           if (band === null || zd.durationSeconds <= 0) {
@@ -445,8 +278,8 @@ function flattenMicrocycles(
         load: {
           week_start: mc.week_start,
           total_volume_m: volume,
-          total_duration_s: duration,
-          sessions: mc.assignments.length,
+          total_duration_s: totales.duracionTotal,
+          sessions: totales.sesionesTotales,
           // La fila TIPO viaja con la carga: es lo que permite a `ruleRecovery`
           // y a `referenceLoadForOverload` reconocer una descarga PROGRAMADA
           // aunque su volumen no caiga el 40% de Bompa & Haff (la de este
@@ -470,9 +303,9 @@ function flattenMicrocycles(
  * de calendario hacia atrás, que puede cruzar la frontera de
  * microciclo/mesociclo, así que no puede acotarse a una única semana.
  *
- * Reutiliza `loadOf` (misma noción de carga que ya usa este motor para las
- * cargas semanales de `ruleProgressiveOverload`: duración preferida, volumen
- * si no hay duración) — un solo criterio de "carga" dentro de este panel, en
+ * Reutiliza la cuenta única (`disciplineLoadsOf`, la misma medida que la carga
+ * semanal de `ruleProgressiveOverload`: duración preferida, volumen si no hay
+ * duración) — un solo criterio de "carga" dentro de este panel, en
  * vez de mezclar con TSS planeado (columna `planned_tss`, existe en BD pero
  * este motor no la lee hoy; introducirla aquí crearía dos nociones de carga
  * incoherentes entre sí dentro del mismo panel de avisos).
@@ -506,18 +339,9 @@ function flattenSessionLoads(p: PeriodizationDetail): PlannedSessionLoad[] {
           // La carga es duración si la hay y volumen si no — dos ESCALAS
           // distintas. Se etiqueta la unidad para que `analyzeSessionSpikes` no
           // compare segundos con metros (un "+215%" sin significado).
-          const load =
-            dl.duration_s > 0
-              ? dl.duration_s
-              : dl.volume_m > 0
-                ? dl.volume_m
-                : null;
+          const load = dl.duration_s ?? dl.volume_m ?? null;
           const loadUnit: "duration_s" | "volume_m" | undefined =
-            dl.duration_s > 0
-              ? "duration_s"
-              : dl.volume_m > 0
-                ? "volume_m"
-                : undefined;
+            dl.duration_s != null ? "duration_s" : dl.volume_m != null ? "volume_m" : undefined;
 
           out.push({
             // Id estable y ÚNICO: un brick emite dos entradas con el mismo

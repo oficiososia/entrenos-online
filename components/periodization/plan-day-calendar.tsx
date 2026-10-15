@@ -7,6 +7,7 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 import { buildWeekSchedule, type ZoneCount } from "@/lib/periodization/build-week-schedule";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
+import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
@@ -203,7 +204,12 @@ export function PlanDayCalendar({
         })),
       }));
 
-  const total = displayDays.reduce((a, d) => a + d.sessions.length, 0);
+  // Con asignaciones reales, «N sesiones» es la cuenta única
+  // (totales-por-disciplina.ts): la misma «Real N» que la fila Sesiones
+  // totales de la Foto, sin propuestas sin aceptar ni texto libre.
+  const total = isReal
+    ? totalesDeAsignaciones(realAssignments).sesionesTotales
+    : displayDays.reduce((a, d) => a + d.sessions.length, 0);
   const hard = displayDays.reduce(
     (a, d) => a + d.sessions.filter((s) => Number(s.zone.replace(/\D/g, "")) >= 4).length,
     0,
