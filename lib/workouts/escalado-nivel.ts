@@ -43,8 +43,44 @@
 
 import type { DisciplineCode } from "./parser";
 import { parseWorkoutDescription } from "./parser";
-import { reescalarMetros, reescalarDuraciones } from "./rescale-notation";
+import { pasoDePiscina, redondearAPiscina } from "./grano";
+import { bajarTodasEnProporcion } from "./operadores";
+import { redondearAMinutos } from "./rescale-notation";
 import type { Step, WorkoutStructure } from "./structure";
+
+/**
+ * LA (b) EN PROPORCIÓN, sobre el operador único (`bajarTodasEnProporcion`,
+ * `lib/workouts/operadores.ts`). Desde el 2026-10-15 hay UNA (b): la misma que
+ * deriva los niveles de una celda (docs/specs/rejilla-derivada/propuesta.md P4).
+ *
+ * Lo que cambia respecto a la de antes (`reescalarMetros` /
+ * `reescalarDuraciones`): **las recuperaciones ya no se reescalan**. Aquélla
+ * bajaba también la `r=100Z1` y la `R=200Z1` (×0,875 → `r=75Z1 … R=175Z1`) y él
+ * no las mueve nunca al bajar (§8.2, su respuesta del 15-oct: fijas).
+ *
+ * El redondeo es el de siempre: la piscina (50 si el entreno va de 50 en 50 y,
+ * si con 50 no hay escalón, 25 con el empate hacia abajo) y el minuto en
+ * tiempo, hacia abajo en un empate al bajar.
+ */
+function bajarEnProporcion(
+  texto: string,
+  factor: number,
+  discipline: DisciplineCode,
+): { texto: string; cantidad: number } | null {
+  const bajando = factor < 1;
+  const visto: { preferido: 25 | 50 | null } = { preferido: null };
+  const conPaso = (paso: 25 | 50 | null, empateAbajo: boolean) =>
+    bajarTodasEnProporcion(texto, factor, discipline, (v, unidad, todas) => {
+      if (unidad === "s") return redondearAMinutos(v, 60, bajando);
+      visto.preferido ??= pasoDePiscina(todas.filter((x) => x.unidad === "m").map((x) => x.valor));
+      return redondearAPiscina(v, paso ?? visto.preferido, empateAbajo);
+    });
+  const primera = conPaso(null, false);
+  if (primera || visto.preferido !== 50) return primera;
+  // Si con el paso preferido (50) no hubo escalón, el de 25 —la regla dura—
+  // con el empate hacia abajo al bajar. Ver `pasoDePiscina`.
+  return conPaso(25, bajando);
+}
 
 /* ========================================================================== */
 /* Vocabulario                                                                 */
@@ -288,12 +324,11 @@ function bajarDosis(
     if (pico === null || pico < ZONA_SALTO_FINO) return null;
   }
 
-  const reescalar = measure === "meters" ? reescalarMetros : reescalarDuraciones;
   const salida: SerieEscalada[] = [];
   let algunaCambio = false;
 
   for (const s of entrada) {
-    const r = reescalar(s.texto, factor, discipline);
+    const r = bajarEnProporcion(s.texto, factor, discipline);
     if (r === null) {
       // Esta serie no se puede tocar con garantías: se sirve tal cual. No
       // invalida la mecánica — se ha bajado la dosis donde se podía, y lo que
@@ -301,8 +336,7 @@ function bajarDosis(
       salida.push({ ...s, reescalada: false });
       continue;
     }
-    const cantidad = "metros" in r ? r.metros : r.segundos;
-    salida.push({ index: s.index, texto: r.texto, cantidad, reescalada: true });
+    salida.push({ index: s.index, texto: r.texto, cantidad: r.cantidad, reescalada: true });
     algunaCambio = true;
   }
 

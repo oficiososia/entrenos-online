@@ -4,9 +4,8 @@ import { escalarANivel, type SerieEscalable } from "./escalado-nivel";
 import {
   reescalarMetros,
   reescalarDuraciones,
-  redondearAPiscina,
-  pasoDePiscina,
 } from "./rescale-notation";
+import { redondearAPiscina, pasoDePiscina } from "./grano";
 
 const nado = { measure: "meters" as const, discipline: "natacion" as const };
 const bici = { measure: "seconds" as const, discipline: "ciclismo" as const };

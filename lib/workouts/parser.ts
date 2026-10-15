@@ -313,6 +313,19 @@ function extractModifiers(text: string): Modifiers {
     cut(posM)
   }
 
+  /* `1’all out` / `2’all out`: la punta de su escalera de bici
+     (ciclismo·Z6·desarrollo_habilidad, N7-N10 #5). Es INTENSIDAD descrita —a
+     tope—, no prosa: el minuto se hace y cuenta. Antes la cola de palabras se
+     comía «out», quedaba `1'all` pegado y el tramo ENTERO se iba a notas: cinco
+     minutos escritos y cuatro medidos, y la escalera no se podía derivar
+     (docs/specs/rejilla-derivada/propuesta.md §4, P3). No se le inventa zona:
+     «all out» no es una PZ, va al `modifier` como `cuesta` o `de pie`. */
+  const allOutM = remainder.match(/\ball\s*-?\s*out\b/i)
+  if (allOutM) {
+    mods.push("all out")
+    cut(allOutM)
+  }
+
   /* Coletilla FINAL entre paréntesis que es intensidad descrita, no un grupo:
      `9x300/100Z1 (95%RZ6)` = "a 95% del ritmo de Z6". Sin separarla, el
      paréntesis se leía como grupo de repeticiones y tumbaba el segmento entero

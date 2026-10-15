@@ -23,13 +23,11 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  PROCEDENCIA_TOPE_ESPINA,
-  TOPE_ESPINA,
   casillasDeColumna,
   casillasDeFila,
   dosisDeColumnaNueva,
-  plazasLibres,
 } from "@/lib/library/crecer-rejilla";
+import { PROCEDENCIA_TOPE_ESPINA, TOPE_ESPINA, plazasLibres } from "@/lib/library/tope-espina";
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
 import { sameContinuity } from "@/lib/workouts/cell-matrix";
 import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";

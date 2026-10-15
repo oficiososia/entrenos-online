@@ -27,7 +27,7 @@ import * as React from "react";
 import { AlertTriangle, Loader2, Pencil, Plus, Trash2 } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import { leerProgresion, type PasoDeProgresion } from "@/lib/library/progresiones-de-celda";
 import type { ProgresionDeCelda } from "@/app/(app)/library/progresiones-actions";
 import type { EstadoDeLectura } from "@/components/library/use-progresiones-de-celda";

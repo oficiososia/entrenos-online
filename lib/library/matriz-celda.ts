@@ -64,7 +64,6 @@
 
 import {
   COACH_CALENDAR_STEP_RATIO,
-  DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
   DESCANSO_MATCH,
   FILAS_MINIMAS,
@@ -81,8 +80,6 @@ import {
   mismaFila,
   motivoDeHueco,
   notacionDeCasilla,
-  notacionDeDosis,
-  notacionDeVolumen,
   stepRatioForLevel,
   textoDeHueco,
   volumeSteps,
@@ -94,6 +91,7 @@ import {
   type StepRatioByLevel,
   type StepVolume,
 } from "@/lib/workouts/cell-matrix";
+import { DEFAULT_MAX_REPS, notacionDeDosis, notacionDeVolumen } from "@/lib/workouts/grano";
 import {
   DEFAULT_POOL_LENGTH_M,
   continuousCapFor,

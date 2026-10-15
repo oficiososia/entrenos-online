@@ -28,8 +28,8 @@ import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
 import {
   propagateFamily,
   previewPropagationDeletions,
-  esPeldanoDelEntrenador,
 } from "@/lib/library/propagate-family";
+import { esPeldanoDelEntrenador } from "@/lib/library/version-lineage";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 

@@ -1,6 +1,15 @@
 /**
  * MECÁNICA (b) DE SU DOCTRINA: BAJAR LOS METROS EN PROPORCIÓN.
  *
+ * ⚠️ DESDE EL 2026-10-15 ESTA YA NO ES LA (b) DEL ESCALADO DE NIVEL. Ésa vive
+ * en `lib/workouts/operadores.ts` (`bajarTodasEnProporcion`), y la diferencia
+ * importa: aquí se reescalan TAMBIÉN la `r=` y la `R=` en metros
+ * (`3x(200 r=100 + 8x50 C/1’)R=200` ×0,875 → `r=75 … R=175`), y él no las
+ * mueve nunca (docs/specs/rejilla-derivada/propuesta.md §8.2). Lo que sigue
+ * vivo aquí: `reescalarDuraciones`, que usa `assignment-prescription.ts` para
+ * conciliar un texto de catálogo con la duración del plan. `reescalarMetros` ya
+ * no lo llama la app (solo sus tests); retirarlo no entraba en el §1.2.
+ *
  * Literal del bloque de doctrina que él dictó (`COLUMN_SYSTEM`,
  * `lib/ai/catalog-generators.ts`):
  *
@@ -41,56 +50,12 @@
 
 import { parseWorkoutDescription, type DisciplineCode } from "./parser";
 import type { Step, WorkoutStructure } from "./structure";
+import { pasoDePiscina, redondearAPiscina } from "./grano";
 
 /* ========================================================================== */
 /* La piscina manda                                                            */
 /* ========================================================================== */
 
-/**
- * Paso de redondeo PREFERIDO para un conjunto de distancias.
- *
- * Doctrina suya, restricción DURA: «toda distancia debe ser múltiplo de 25 m —
- * la longitud real de la piscina — y de 50 m si el entreno ya va de 50 en 50».
- *
- * El múltiplo de 25 es la regla DURA; el de 50 es una PREFERENCIA de
- * granularidad, y por eso `reescalarMetros` prueba primero con 50 y baja a 25
- * si con 50 no hay escalón. Sin esa segunda pasada se perdía justo el ejemplo
- * que él aprobó: `8x100` → `8x75`, que con paso 50 redondea de vuelta a 100 y
- * no baja nada. Su propia doctrina lo respalda dos veces — ofrece `10x175` como
- * salida válida de `10x250`, y llama escalón a `8x50Z6` → `8x25Z6`.
- */
-export function pasoDePiscina(distancias: readonly number[]): 25 | 50 {
-  if (distancias.length === 0) return 25;
-  return distancias.every((d) => d % 50 === 0) ? 50 : 25;
-}
-
-/**
- * Redondea al múltiplo válido, sin bajar de un largo.
- *
- * «NO EXISTE un "4x180". Por eso la mecánica (b) NO conserva la proporción
- * exacta: se REDONDEA al múltiplo válido. […] Antes una proporción aproximada
- * que una distancia que no se puede nadar.»
- */
-export function redondearAPiscina(
-  metros: number,
-  paso: 25 | 50,
-  /**
-   * En un empate exacto (`37,5` con paso 25), ¿hacia abajo?
-   *
-   * Al BAJAR de nivel, sí: redondear hacia arriba en un empate deshace la
-   * rebaja entera (`8x50Z6` al 75% da 37,5 → hacia arriba vuelve a 50 y no hay
-   * escalón; hacia abajo da 25, que es el escalón que su doctrina nombra
-   * explícitamente). Él mismo ofrece las dos salidas del empate como válidas:
-   * «el 75% de "10x250" sería 187,5 → baja a "10x200" o "10x175"».
-   */
-  empateAbajo = false,
-): number {
-  const enPasos = metros / paso;
-  const redondeado = empateAbajo
-    ? Math.ceil(enPasos - 0.5) // empate exacto → hacia abajo
-    : Math.round(enPasos);
-  return Math.max(paso, redondeado * paso);
-}
 
 /* ========================================================================== */
 /* Lectura de la estructura                                                    */

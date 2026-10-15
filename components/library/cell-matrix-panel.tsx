@@ -64,9 +64,8 @@ import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
 import {
   casillasDeFila,
   dosisDeColumnaNueva,
-  plazasLibres,
-  PROCEDENCIA_TOPE_ESPINA,
 } from "@/lib/library/crecer-rejilla";
+import { plazasLibres, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type {
   EmpateDeSalida,
   HuecoUbicado,
@@ -80,11 +79,10 @@ import {
   esCompuesta,
   notacionDeCasilla,
   notacionDeDescanso,
-  notacionDeDosis,
-  notacionDeVolumen,
   piezaEfectiva,
   type MatrixCell,
 } from "@/lib/workouts/cell-matrix";
+import { notacionDeDosis, notacionDeVolumen } from "@/lib/workouts/grano";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -443,7 +441,6 @@ function PorQueNoCrece({
     </div>
   );
 }
-
 
 /* -------------------------------------------------------------------------- */
 /* De qué entreno se ha partido, y si cabe en su propia matriz                 */

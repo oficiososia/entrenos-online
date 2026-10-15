@@ -43,8 +43,8 @@ vi.mock("@/lib/library/variation-cache", () => ({
 import {
   propagateFamily,
   previewPropagationDeletions,
-  esPeldanoDelEntrenador,
-} from "@/lib/library/propagate-family"
+} from "@/lib/library/propagate-family";
+import { esPeldanoDelEntrenador } from "@/lib/library/version-lineage";
 import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */

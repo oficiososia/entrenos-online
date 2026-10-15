@@ -2186,7 +2186,7 @@ describe("descansoDeCasilla — tres marcas, tres cosas distintas", () => {
 
   it("`r=` es lo que escribió él: cuenta entera y leída de su notación", () => {
     // Con la zona de recuperación pegada y sin ` m`, que es como él lo escribe
-    // (`r=100Z1`). Ver `ZONA_DE_RECUPERACION` en `lib/workouts/cell-matrix.ts`.
+    // (`r=100Z1`). Ver `ZONA_DE_RECUPERACION` en `lib/workouts/grano.ts`.
     expect(descansoDeCasilla(cell, true, "m", false)).toBe("r=67Z1");
     // Y en una celda que YA es Z1 se calla la zona y vuelve el ` m`: ahí no
     // distingue nada.
