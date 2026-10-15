@@ -46,8 +46,8 @@ import { plazasLibres, TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
 import { extractDisplayName } from "@/lib/library/display-name";
 import {
   notacionDeCasilla,
-  notacionDeVolumen,
 } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import type {
   LibraryGridCell,
   LibraryGridColumn,

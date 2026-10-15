@@ -74,7 +74,8 @@ import {
 } from "@/lib/library/crecer-rejilla";
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
 import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";
-import { notacionDeVolumen, type MatrixCell } from "@/lib/workouts/cell-matrix";
+import type { MatrixCell } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import { proponerMatrizCelda, type CoordenadaDeCelda } from "@/app/(app)/library/cell-matrix-actions";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };

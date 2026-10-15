@@ -29,11 +29,9 @@
  */
 
 import {
-  DEFAULT_MAX_REPS,
   VOLUME_TOLERANCE,
   dosisVecina,
   notacionDeCasilla,
-  notacionDeVolumen,
   sameContinuity,
   type DosisQueNoCabe,
   type DosisVecina,
@@ -41,6 +39,7 @@ import {
   type RasgosDeFila,
   type SentidoDeDosis,
 } from "@/lib/workouts/cell-matrix";
+import { DEFAULT_MAX_REPS, notacionDeVolumen } from "@/lib/workouts/grano";
 import { vozDeCelda } from "@/lib/library/procedencia-de-celda";
 import type { CoordenadaCasilla, MatrizCeldaOk } from "@/lib/library/matriz-celda";
 

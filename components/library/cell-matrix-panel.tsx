@@ -80,11 +80,10 @@ import {
   esCompuesta,
   notacionDeCasilla,
   notacionDeDescanso,
-  notacionDeDosis,
-  notacionDeVolumen,
   piezaEfectiva,
   type MatrixCell,
 } from "@/lib/workouts/cell-matrix";
+import { notacionDeDosis, notacionDeVolumen } from "@/lib/workouts/grano";
 import { formatNumber } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -443,7 +442,6 @@ function PorQueNoCrece({
     </div>
   );
 }
-
 
 /* -------------------------------------------------------------------------- */
 /* De qué entreno se ha partido, y si cabe en su propia matriz                 */

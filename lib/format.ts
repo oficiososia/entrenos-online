@@ -20,7 +20,7 @@
  *   1. `lib/format.ts` → `formatDuration`
  *        `45"` · `12'` · `12'30"` · `1h 30'`
  *        Tarjetas, celdas del calendario, totales. El de propósito general.
- *   2. `lib/workouts/cell-matrix.ts` → `notacionDeDosis`
+ *   2. `lib/workouts/grano.ts` → `notacionDeDosis`
  *        `20"` · `3'` · `3'30"`  (y en metros, el número crudo)
  *        La rejilla de la celda. Vive ahí y no en el panel porque los avisos
  *        que se pintan al lado los escribe `matriz-celda.ts`, que no puede
