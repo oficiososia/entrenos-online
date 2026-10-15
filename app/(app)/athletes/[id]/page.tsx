@@ -43,6 +43,7 @@ import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import { FcDelHistoricoDeLaFicha } from "./fc-del-historico";
+import { TemporadasPasadasDeLaFicha } from "./temporadas-pasadas";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -668,6 +669,8 @@ export default async function AthleteProfilePage({
                 />
               </CardContent>
             </Card>
+
+            <TemporadasPasadasDeLaFicha athleteId={athlete.id} coachId={user.id} />
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">

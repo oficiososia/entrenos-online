@@ -97,6 +97,11 @@ describe("kindForUsageTask", () => {
     expect(kindForUsageTask("workout_ladder")).toBe("generation");
     expect(kindForUsageTask("embedding")).toBe("embedding");
   });
+
+  it("el resumen de temporada pasada es generación (gpt-5), no planificación", () => {
+    expect(kindForUsageTask("season_history_summary")).toBe("generation");
+    expect(modelForUsageTask("season_history_summary")).toBe("openai/gpt-5");
+  });
 });
 
 // ---------------------------------------------------------------------------

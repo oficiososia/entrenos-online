@@ -34,9 +34,19 @@
  *     timeoutMs: 75_000,
  *     reasoningEffort: "low",
  *   })
+ *
+ * Las guardas de DINERO (15-oct, resumen de temporada: `lib/ai/resumen-
+ * temporada-historica.ts`), las tres opcionales y sin cambiar el
+ * comportamiento de quien no las pida:
+ *   - `maxOutputTokens`: lo peor que puede costar la llamada, escrito antes.
+ *   - `maxRetries: 0`: sin reintento automático (un reintento es pagar dos
+ *     veces la misma respuesta inservible).
+ *   - `esVacia`: un objeto vacío es un FALLO, no un éxito.
+ * Y el coste de un fallo ya no se pierde: `usoDeLlamadaFallida(err)` saca el
+ * `usage` que el SDK mete en el error, para registrarlo igual que un éxito.
  */
 
-import { generateObject, generateText } from "ai";
+import { NoObjectGeneratedError, generateObject, generateText } from "ai";
 import type { z } from "zod";
 
 /** Tipo del argumento `model` de generateObject/generateText (LanguageModel del SDK). */
@@ -45,6 +55,8 @@ type LanguageModelArg = Parameters<typeof generateObject>[0]["model"];
 type GenerateObjectUsage = Awaited<ReturnType<typeof generateObject>>["usage"];
 /** Tipo de `usage` que devuelve generateText. */
 type GenerateTextUsage = Awaited<ReturnType<typeof generateText>>["usage"];
+/** El uso de una llamada, exista o no su resultado (lo que pide `recordAiUsage`). */
+export type UsoDeLlamada = GenerateObjectUsage;
 
 /**
  * Tope de reintentos del SDK por defecto: tolera UN fallo transitorio sin
@@ -77,6 +89,69 @@ export interface GuardedCallOptions {
    * decide si su latencia lo justifica.
    */
   reasoningEffort?: "low" | "medium" | "high";
+  /**
+   * Tope de tokens de SALIDA de la llamada (en gpt-5 el razonamiento cuenta
+   * DENTRO de este tope). Sin valor = no se manda y manda el default del
+   * proveedor: el comportamiento de siempre.
+   *
+   * Es la guarda de dinero, no de tiempo: dos llamadas que devolvieron CERO
+   * caracteres se comieron la mayor parte del gasto de la app (engram
+   * «Consumo IA por tarea»). Con tope, lo peor que puede costar una llamada
+   * está escrito antes de hacerla. Si el razonamiento agota el tope, el SDK
+   * lanza `NoObjectGeneratedError` (con `finishReason: "length"`) y su `usage`
+   * se recupera con `usoDeLlamadaFallida`.
+   */
+  maxOutputTokens?: number;
+}
+
+/** Opciones de `generateObjectGuarded`: las comunes + cortar la salida vacía. */
+export interface GuardedObjectOptions<T> extends GuardedCallOptions {
+  /**
+   * Corta la salida VACÍA. Si devuelve `true`, la llamada se trata como
+   * fallida: se lanza `NoObjectGeneratedError` (el mismo error del SDK cuando
+   * no hay objeto, que `lib/errores.ts` ya reconoce como «respuesta
+   * inservible») CON su `usage`, en vez de devolver un objeto que no sirve
+   * como si fuera un éxito. Sin valor = no se mira: el comportamiento de
+   * siempre.
+   */
+  esVacia?: (object: T) => boolean;
+}
+
+/** El esfuerzo de razonamiento y el tope de salida, solo si se pidieron. */
+function ajustesOpcionales(opts: GuardedCallOptions) {
+  return {
+    ...(opts.maxOutputTokens != null ? { maxOutputTokens: opts.maxOutputTokens } : {}),
+    ...(opts.reasoningEffort
+      ? { providerOptions: { openai: { reasoningEffort: opts.reasoningEffort } } }
+      : {}),
+  };
+}
+
+/**
+ * El `usage` de una llamada que FALLÓ, si el proveedor llegó a darlo.
+ *
+ * Hasta el 15-oct una llamada que lanzaba perdía su coste: `generateObject`
+ * mete el `usage` en el error (`NoObjectGeneratedError.usage`: el modelo
+ * contestó, pagamos los tokens, pero no se pudo leer un objeto) y nadie lo
+ * miraba, así que el gasto de los fallos —justo el que más duele— no llegaba
+ * a `ai_usage`. Se busca en el error y en lo que envuelve (`cause`, y
+ * `lastError` de `RetryError`). `undefined` = no se sabe (un timeout abortado
+ * o un fallo de red no traen uso): «no se sabe» no es «costó 0».
+ *
+ * Duck typing a propósito, igual que `lib/errores.ts`: el error puede haber
+ * cruzado capas que no conservan la clase.
+ */
+export function usoDeLlamadaFallida(err: unknown, profundidad = 0): UsoDeLlamada | undefined {
+  if (err == null || typeof err !== "object" || profundidad > 5) return undefined;
+  const e = err as { usage?: unknown; cause?: unknown; lastError?: unknown };
+  const u = e.usage as { inputTokens?: unknown; outputTokens?: unknown } | undefined;
+  if (u && typeof u === "object" && ("inputTokens" in u || "outputTokens" in u)) {
+    return u as UsoDeLlamada;
+  }
+  return (
+    usoDeLlamadaFallida(e.lastError, profundidad + 1) ??
+    usoDeLlamadaFallida(e.cause, profundidad + 1)
+  );
 }
 
 /** Mensaje de error uniforme cuando el presupuesto de tiempo se agota. */
@@ -101,7 +176,7 @@ export async function generateObjectGuarded<S extends z.ZodType>(
     schemaName?: string;
     schemaDescription?: string;
   },
-  opts: GuardedCallOptions = {},
+  opts: GuardedObjectOptions<z.infer<S>> = {},
 ): Promise<{ object: z.infer<S>; usage: GenerateObjectUsage }> {
   const timeoutMs = opts.timeoutMs ?? DEFAULT_GUARDED_TIMEOUT_MS;
   const maxRetries = opts.maxRetries ?? DEFAULT_GUARDED_MAX_RETRIES;
@@ -112,7 +187,7 @@ export async function generateObjectGuarded<S extends z.ZodType>(
     controller.abort();
   }, timeoutMs);
   try {
-    const { object, usage } = await generateObject({
+    const { object, usage, finishReason, response } = await generateObject({
       model: args.model,
       schema: args.schema,
       system: args.system,
@@ -121,10 +196,17 @@ export async function generateObjectGuarded<S extends z.ZodType>(
       schemaDescription: args.schemaDescription,
       abortSignal: controller.signal,
       maxRetries,
-      ...(opts.reasoningEffort
-        ? { providerOptions: { openai: { reasoningEffort: opts.reasoningEffort } } }
-        : {}),
+      ...ajustesOpcionales(opts),
     });
+    if (opts.esVacia?.(object as z.infer<S>)) {
+      throw new NoObjectGeneratedError({
+        message: "No object generated: el modelo devolvió un objeto vacío.",
+        text: JSON.stringify(object),
+        response,
+        usage,
+        finishReason,
+      });
+    }
     return { object: object as z.infer<S>, usage };
   } catch (err) {
     if (timedOut || controller.signal.aborted) {
@@ -163,9 +245,7 @@ export async function generateTextGuarded(
       prompt: args.prompt,
       abortSignal: controller.signal,
       maxRetries,
-      ...(opts.reasoningEffort
-        ? { providerOptions: { openai: { reasoningEffort: opts.reasoningEffort } } }
-        : {}),
+      ...ajustesOpcionales(opts),
     });
     return { text, usage };
   } catch (err) {
