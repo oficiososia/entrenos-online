@@ -4,7 +4,9 @@
  * tabla-del-equipo.tsx — LA FOTO DEL EQUIPO (la vista «Temporada» de
  * `/athletes`): una fila por atleta, una columna por semana (el lunes) y, en
  * cada celda, la letra del tipo de semana y sus horas (`C 10,5`). Arriba, los
- * meses y los bloques; a la izquierda, fija, el atleta (agrupados por su grupo)
+ * meses; los bloques son de cada atleta, así que van en SU fila: la regla
+ * gruesa donde empieza cada uno y su nombre, pequeño, en su primera semana. A
+ * la izquierda, fija, el atleta (agrupados por su grupo)
  * con su «Planificar». Solo se mira: tocar al atleta abre su Foto (solo
  * lectura, `/athletes/[id]/temporada?vista=foto`) y «Planificar» lleva a su
  * mapa de temporada (`/athletes/[id]/temporada`), que es donde se edita.
@@ -27,7 +29,6 @@ import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import {
-  cabeceraDeBloques,
   columnasDelEquipo,
   seccionesPorGrupo,
   type CeldaDelEquipo,
@@ -55,11 +56,18 @@ function Celda({ c }: { c: CeldaDelEquipo }) {
   const palabra = c.tipo ? (microcycleTypeLabel(c.tipo) ?? c.tipo) : null;
   const horas = formatNumber(c.horas, 1);
   return (
-    <span title={[c.bloque, palabra, `${horas} h`].filter(Boolean).join(" · ")} className={cn("flex items-center justify-center gap-1 font-mono text-xs tabular-nums", FILA)}>
-      {c.tipo ? (
-        <span className={cn("inline-flex size-5 items-center justify-center rounded text-xs", CLASE_TIPO_DE_SEMANA[c.tipo])}>{LETRA_TIPO_DE_SEMANA[c.tipo]}</span>
+    <span title={[c.bloque, palabra, `${horas} h`].filter(Boolean).join(" · ")} className={cn("flex min-w-0 flex-col items-stretch justify-center", FILA)}>
+      {c.inicioDeBloque ? (
+        <span data-nombre-de-bloque className="truncate px-1 text-left text-[10px] leading-tight text-muted-foreground">
+          {c.bloque}
+        </span>
       ) : null}
-      <span>{horas}</span>
+      <span className="flex items-center justify-center gap-1 font-mono text-xs tabular-nums">
+        {c.tipo ? (
+          <span className={cn("inline-flex size-5 items-center justify-center rounded text-xs", CLASE_TIPO_DE_SEMANA[c.tipo])}>{LETRA_TIPO_DE_SEMANA[c.tipo]}</span>
+        ) : null}
+        <span>{horas}</span>
+      </span>
     </span>
   );
 }
@@ -67,7 +75,6 @@ function Celda({ c }: { c: CeldaDelEquipo }) {
 export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: string }) {
   const lunes = React.useMemo(() => columnasDelEquipo(filas, hoy), [filas, hoy]);
   const n = lunes.length;
-  const bloques = React.useMemo(() => cabeceraDeBloques(filas, lunes), [filas, lunes]);
   const secciones = React.useMemo(() => seccionesPorGrupo(filas), [filas]);
   const hayGrupos = filas.some((f) => f.grupo != null);
   const lunesHoy = lunesDe(hoy);
@@ -107,20 +114,6 @@ export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: st
                   </span>
                 </th>
               ))}
-            </tr>
-            <tr>
-              <th className={cn(ROW_LABEL_CLS, "z-40")}>Bloque</th>
-              {bloques.map((t) =>
-                t.nombre == null ? (
-                  <th key={`v${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, EMPTY_CELL_CLS)} />
-                ) : (
-                  <th key={`${t.desde}|${t.nombre}`} colSpan={t.span} title={t.nombre} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate bg-muted/40 text-left text-xs font-medium")}>
-                    <span className="sticky px-1" style={{ left: ETIQUETA_PX }}>
-                      {t.nombre}
-                    </span>
-                  </th>
-                ),
-              )}
             </tr>
             <tr>
               <th className={cn(ROW_LABEL_CLS, "z-40")}>Lunes</th>

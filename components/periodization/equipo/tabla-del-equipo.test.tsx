@@ -3,7 +3,8 @@
 /**
  * La tabla del equipo (vista «Temporada» de /athletes): una fila por atleta
  * con su «Planificar», agrupada por grupo, la letra y las horas en cada
- * celda, los meses y los bloques arriba, y nada que escribir. Tocar al atleta
+ * celda, los meses arriba, el nombre de SU bloque en la primera semana de
+ * cada uno, y nada que escribir. Tocar al atleta
  * lleva a su Foto de solo lectura; «Planificar», a su mapa.
  */
 
@@ -95,13 +96,22 @@ describe("TablaDelEquipo", () => {
     expect(screen.queryByText("Sin grupo")).toBeNull();
   });
 
-  it("arriba, los meses y los bloques; y los controles de siempre (mes anterior/siguiente, Hoy)", () => {
+  it("arriba, los meses; y los controles de siempre (mes anterior/siguiente, Hoy)", () => {
     render(<TablaDelEquipo filas={[ANA]} hoy={HOY} />);
     expect(screen.getAllByText("Oct 26").length).toBeGreaterThan(0);
-    expect(screen.getAllByText("Base aeróbica").length).toBeGreaterThan(0);
+    // Sin fila «Bloque» de la mayoría: cada atleta tiene sus bloques.
+    expect(screen.queryByRole("columnheader", { name: "Bloque" })).toBeNull();
     expect(screen.getByRole("button", { name: "Mes anterior" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Mes siguiente" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Hoy" })).toBeTruthy();
+  });
+
+  it("cada atleta lleva SU bloque en su fila: el nombre una vez, en la primera semana del bloque", () => {
+    render(<TablaDelEquipo filas={[ANA]} hoy={HOY} />);
+    const fila = screen.getByRole("rowheader", { name: /Ana Ruiz/ }).closest("tr") as HTMLElement;
+    const nombres = fila.querySelectorAll("[data-nombre-de-bloque]");
+    expect(nombres).toHaveLength(1);
+    expect(nombres[0]!.textContent).toBe("Base aeróbica");
   });
 
   it("es solo para mirar: ni un campo de texto", () => {
