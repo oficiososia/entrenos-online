@@ -2,7 +2,9 @@
 
 /**
  * PASO 2 · FICHEROS — elegir o soltar los ZIP de «Export Data» (o un CSV
- * suelto), verlos agrupados por atleta y decidir de quién es cada uno.
+ * suelto), verlos agrupados por atleta y decidir de quién es cada uno. Un ZIP
+ * puede traer el CSV de resumen, los ficheros de entreno (.FIT: su potencia
+ * alimenta la curva) o los dos; de cada uno se enseña lo que trae.
  *
  * Cada fichero se abre EN EL NAVEGADOR (`leerFicheroDeTp`): no viaja al
  * servidor. Aquí solo se pinta lo leído y el emparejado que propuso
@@ -20,7 +22,7 @@ import { FileUp, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { opcionesDelDesplegable, esRefDeLinea, type Asignacion, type Eleccion } from "@/lib/importacion-tp/asignar-ficheros";
 import type { Candidato } from "@/lib/importacion-tp/emparejar";
-import type { FicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
+import { describirSinLeer, type FicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
 import { cn } from "@/lib/utils";
 import { Cartel, Etiqueta, Paso } from "./bloques";
 import { plural, rangoCorto } from "./formato";
@@ -41,7 +43,8 @@ export interface PasoFicherosProps {
   onAnadir: (archivos: File[]) => void;
   onQuitar: (id: string) => void;
   onElegir: (id: string, ref: string | null) => void;
-  leyendo: { hechos: number; total: number } | null;
+  /** Cuántos ficheros van leídos y, dentro del que se lee, cuántos ficheros de entreno. */
+  leyendo: { hechos: number; total: number; entrenos?: { hechos: number; total: number } } | null;
   avisos: readonly string[];
 }
 
@@ -56,8 +59,8 @@ export function PasoFicheros(p: PasoFicherosProps) {
   }
 
   const porNombre = new Map(p.lista.map((c) => [c.ref, c]));
-  const ilegibles = p.ficheros.filter((f) => !f.fichero.lectura.ok);
-  const legibles = p.ficheros.filter((f) => f.fichero.lectura.ok);
+  const ilegibles = p.ficheros.filter((f) => f.fichero.lectura?.ok === false);
+  const legibles = p.ficheros.filter((f) => f.fichero.lectura?.ok !== false);
   const sinAtleta = legibles.filter((f) => f.asignacion.ref === null);
   const conAtleta = new Map<string, FicheroConAsignacion[]>();
   for (const f of legibles) {
@@ -82,7 +85,10 @@ export function PasoFicheros(p: PasoFicherosProps) {
         <ol className="mt-2 flex list-decimal flex-col gap-1.5 pb-2 pl-5 text-muted-foreground">
           <li>En la cuenta del atleta: Settings › Export Data (atleta por atleta).</li>
           <li>Rango de 1-jul a 1-jul (hasta 12 meses). Dos o tres descargas por atleta si son más años.</li>
-          <li>Elige solo el CSV de resumen de entrenos. Los ficheros de actividad no hacen falta.</li>
+          <li>
+            Elige el CSV de resumen de entrenos. Para la curva de potencia, marca también los ficheros de actividad (.FIT):
+            pesan, pero se leen aquí y no se suben.
+          </li>
           <li>
             No renombres ni abras el ZIP: su nombre (apellido, nombre y fechas) es lo que dice de quién es. En el iPad,
             déjalo en Archivos › Descargas sin tocarlo: si lo tocas, Archivos lo descomprime y se pierde el nombre.
@@ -136,8 +142,12 @@ export function PasoFicheros(p: PasoFicherosProps) {
           suelto, pero no dice de quién es: tendrás que elegir el atleta a mano.
         </p>
         {p.leyendo ? (
-          <p role="status" className="text-sm text-muted-foreground">
-            Leyendo {p.leyendo.hechos} de {p.leyendo.total}…
+          <p role="status" className="text-sm text-muted-foreground" data-testid="leyendo-ficheros">
+            Leyendo {p.leyendo.hechos} de {p.leyendo.total}
+            {p.leyendo.entrenos
+              ? ` · ficheros de entreno ${p.leyendo.entrenos.hechos.toLocaleString("es-ES")} de ${p.leyendo.entrenos.total.toLocaleString("es-ES")}`
+              : ""}
+            …
           </p>
         ) : null}
       </div>
@@ -242,20 +252,27 @@ function FilaDeFichero({
   const opciones = opcionesDelDesplegable(asignacion.emparejado, lista);
 
   return (
-    <li data-testid="fichero" data-estado={lectura.ok ? "leido" : "error"} className="flex flex-col gap-2 px-3 py-3 text-sm">
+    <li data-testid="fichero" data-estado={lectura?.ok === false ? "error" : "leido"} className="flex flex-col gap-2 px-3 py-3 text-sm">
       <div className="flex items-start gap-2">
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="font-medium break-all">{fichero.nombre}</span>
           <span className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
             {fichero.eraZip ? "ZIP" : "CSV suelto"}
             {fichero.nombreDelZip?.copia ? <Etiqueta tono="neutro">Copia de otra descarga: sus filas repetidas se descartan</Etiqueta> : null}
-            {lectura.ok ? (
+            {lectura?.ok ? (
               <>
                 <span>{plural(lectura.filas.length, "fila", "filas")}</span>
                 <span>{plural(lectura.hechas, "hecha", "hechas")}</span>
                 <span>{plural(lectura.planificadas, "planificada", "planificadas")}</span>
                 {lectura.rango ? <span>{rangoCorto(lectura.rango)}</span> : <span>sin filas</span>}
               </>
+            ) : null}
+            {lectura?.ok !== false && fichero.entrenos ? (
+              <span data-testid="entrenos-del-fichero">
+                {plural(fichero.entrenos.leidos.length, "fichero de entreno", "ficheros de entreno")} ·{" "}
+                {plural(fichero.entrenos.conPotencia, "con potencia", "con potencia")}
+                {lectura === null && fichero.entrenos.rango ? ` · ${rangoCorto(fichero.entrenos.rango)}` : ""}
+              </span>
             ) : null}
           </span>
         </div>
@@ -271,18 +288,23 @@ function FilaDeFichero({
         </Button>
       </div>
 
-      {!lectura.ok ? (
+      {lectura?.ok === false ? (
         <p role="alert" className="text-sm text-destructive">
           {lectura.error}
         </p>
       ) : (
         <>
-          {lectura.sinDia > 0 ? (
+          {fichero.entrenos && Object.keys(fichero.entrenos.sinLeer).length > 0 ? (
+            <p className="text-xs text-amber-700 dark:text-amber-300" data-testid="entrenos-sin-leer">
+              No se leen: {describirSinLeer(fichero.entrenos.sinLeer)}.
+            </p>
+          ) : null}
+          {lectura && lectura.sinDia > 0 ? (
             <p className="text-xs text-amber-700 dark:text-amber-300">
               {plural(lectura.sinDia, "fila", "filas")} sin fecha legible: se descartan.
             </p>
           ) : null}
-          {lectura.ignoradas.length > 0 ? (
+          {lectura && lectura.ignoradas.length > 0 ? (
             <p className="text-xs text-muted-foreground">
               Columnas que no se leen ni se guardan: {lectura.ignoradas.join(", ")}.
             </p>

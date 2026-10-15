@@ -1,7 +1,8 @@
 # Importador de TrainingPeaks para atletas y grupos — diseño (sin código)
 
-> Estado: **diseño del 14-oct-2026; F1 y F2 construidas el 14-oct, F3 y F4 el
-> 15-oct** — ver [§4](#4--fases) (el estado de cada fase va al final de §4). Las cuatro decisiones del dueño del
+> Estado: **diseño del 14-oct-2026; F1 y F2 construidas el 14-oct, F3, F4 y F5
+> (la potencia de los .FIT, [§F5](#f5--los-ficheros-de-entreno-fit-alimentan-la-curva-de-potencia-15-oct))
+> el 15-oct** — ver [§4](#4--fases) (el estado de cada fase va al final de §4). Las cuatro decisiones del dueño del
 > 14-oct (qué datos, volumen, alta en bloque, privacidad) son entrada y no se
 > reabren. Lo que el código y los datos reales desmienten del encargo va en
 > [§0](#0--lo-medido-y-lo-que-corrige-el-encargo); las cuatro decisiones que
@@ -71,6 +72,7 @@ el real lleva apellido, nombre y rango (corregida en F1a).
 | **Lo planificado** | `Title`, `WorkoutType`, `WorkoutDescription`, `WorkoutDay`, `PlannedDuration`, `PlannedDistanceInMeters` | Corpus → resumen de temporada |
 | **Perfil** | FC máx y FC umbral calculadas de las actividades guardadas | Propuesta en la ficha |
 | **Atletas y grupos** | La lista que pega el entrenador | `athletes` + `athlete_group_members` |
+| **Ficheros de entreno (.FIT)** (F5) | De cada uno, SOLO su MMP (potencia máxima por duración), calculada en el navegador | `trainingpeaks_mmp` → curva de potencia |
 
 | No entra | Por qué |
 |---|---|
@@ -78,7 +80,8 @@ el real lleva apellido, nombre y rango (corregida en F1a).
 | Roster | TP no lo exporta (solo la API `Coach Get Athletes`): por eso la lista se pega |
 | Biblioteca del entrenador | Ni export ni endpoint (`importacion.md` §1.3, §2.3). Ya tiene su importador en `/library` |
 | `metrics.csv` (peso, sueño, VFC…) | Decisión 1 |
-| Ficheros `.fit`/`.tcx` | No hay lector; las descargas medidas no los traen. Si vienen, se ignoran: solo se abre `workouts.csv` |
+| Ficheros `.tcx`/`.pwx`/`.gpx` | No hay lector (F5 lee solo .FIT, también `.fit.gz`): se cuentan como «no se leen» |
+| La serie de un .FIT (vatios, pulso…) | Cientos de MB en 12 meses: se queda en el navegador; solo viaja su MMP (F5) |
 | Minutos por zona de TP | Calculados con zonas de TP que no conocemos: crudos en `datos`, no se usan |
 | IF/TSS de TP como carga | Decisión 1: TSS recalculado. Se guardan (`tss_tp`) solo para la comparación de la pasada en seco |
 | `Day Off` | No es una sesión |
@@ -93,8 +96,9 @@ Nada de scraping ni de API de TrainingPeaks.
    tiene export de roster).
 2. Rango **1-jul → 1-jul** (≤ 12 meses; el mismo corte que él ya usó). Dos o
    tres descargas por atleta: **20-90 en total**.
-3. Elegir solo el **CSV de resumen de entrenos**. Los ficheros de actividad no
-   hacen falta (si van, pesan y se ignoran).
+3. Elegir el **CSV de resumen de entrenos** y, para la curva de potencia, también
+   los **ficheros de actividad** (.FIT): pesan, pero se leen en el navegador y
+   no se suben (F5). Pueden ir en el mismo ZIP o en otro.
 4. **No renombrar ni abrir el ZIP.** TP ya lo nombra con apellido, nombre y
    rango, y eso ES el emparejado. En iPad: dejarlo en Archivos › Descargas sin
    tocarlo — si se toca, Archivos lo descomprime y el `workouts.csv` suelto ya
@@ -447,6 +451,7 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
 | FC del histórico | `lib/athletes/max-hr.ts`, `threshold-hr.ts` (ESPEJO de `entrenos-atleta/lib/athlete/`) |
 | Corpus | `lib/corpus/` (cortar temporadas, leer con confidencialidad) + `lib/ai/resumen-temporada-historica.ts` + `app/api/corpus/resumen-temporada/route.ts` (`maxDuration = 300`, una temporada por llamada) |
 | Pantalla | `app/(app)/athletes/importar/page.tsx` + `importar-actions.ts` (fina) + `components/athletes/importar-tp/` |
+| Ficheros de entreno (F5) | `lib/workouts/tp-zip.ts` (`abrirZip` por trozos, `descomprimirGzip`) + `lib/importacion-tp/{fichero-de-entreno,casar-entrenos,pasada-entrenos,entrenos,entrenos-core}.ts` + `lib/strava/mmp-guardada.ts` + `components/athletes/importar-tp/potencia-importada.tsx` |
 
 ### 3.8 Migraciones (las aplica el dueño; el código tolera que falten)
 
@@ -456,6 +461,7 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
 | 2 | `…_importaciones_tp.sql` | F1 | `tp_importaciones` + RLS | Con F1 |
 | 3 | `…_actividades_trainingpeaks.sql` | F2 | `trainingpeaks_activities` + índices + RLS + grant de columna | **Después** de desplegar las DOS apps |
 | 4 | `20261015090000_corpus_temporadas.sql` (escrita el 15-oct, §3.2) | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | **Aplicada** (15-oct) |
+| 5 | `20261015150000_trainingpeaks_mmp.sql` (§F5) | F5 | `trainingpeaks_mmp` + RLS (sin UPDATE) | **SIN APLICAR**: cuando quiera la curva con la potencia de TP |
 
 Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
 
@@ -674,6 +680,104 @@ Pendiente:
 - Que el copiloto lea por `paraAtleta`: la puerta existe y está probada,
   pero nadie de la app la llama aún (y el borrador de mensajes al atleta no
   puede llamarla nunca; lo vigila `leer.test.ts`).
+
+### F5 · los ficheros de entreno (.FIT) alimentan la curva de potencia (15-oct)
+
+**Por qué.** La curva de potencia (Análisis y carga → Carga) sale de los STREAMS
+de vatios de Strava e intervals.icu. El atleta real tiene 215 salidas de bici y
+solo 5 con potencia: el resto está en TrainingPeaks, cuyo `workouts.csv` solo
+trae potencia media y máxima. Los ficheros del reloj sí la traen segundo a
+segundo, y TP los exporta en un ZIP.
+
+**1 · Se leen en el NAVEGADOR.** 12 meses de .FIT son cientos de MB; no viajan.
+
+- **Lector: el SDK oficial de Garmin, `@garmin/fitsdk` 21.217.0** (sin
+  dependencias, ESM, el mismo código en navegador y Node; comprueba el CRC).
+  Pesa ~429 KB minificado (~62 KB gzip) y se carga con `import()` solo cuando
+  aparece un fichero de entreno: la pantalla no lo paga con los CSV.
+  Descartado `fit-file-parser` (MIT): arrastra el polyfill `buffer`. Su
+  licencia es la «FIT Protocol License» de Garmin (uso en software propio;
+  prohíbe redistribuir el SDK como tal): **que el dueño la lea**; el SDK va en
+  el bundle del navegador del entrenador.
+- **El ZIP: el lector propio, ampliado** (`tp-zip.ts`). `abrirZip` lee el
+  índice del final y luego cada fichero cuando toca, por TROZOS
+  (`File.slice`) si el fichero pasa de 32 MB: nunca el ZIP entero en la memoria
+  del iPad. El desinflado y el `.fit.gz` usan `DecompressionStream` (deflate-raw
+  y gzip), que ya trae la plataforma. **No abre ZIP64** (más de 4 GB o de
+  65.535 ficheros): lo dice.
+- **.tcx, .pwx, .gpx: no** (no hay lector; solo .FIT). Se cuentan con su
+  motivo junto a los dañados, los que no son una actividad (un entreno
+  planificado también es .FIT) y un ZIP dentro del ZIP.
+
+**2 · Qué se calcula y qué se guarda.** De cada fichero, su serie de vatios →
+`compactarStreams` (cubos de 1 s, como los streams de Strava) → `computeMmp`
+(la MISMA cuenta de la curva) en las duraciones de `STANDARD_WINDOWS_S`. Se
+guarda SOLO eso (`{"5": 812, …, "1200": 281}`, `lib/strava/mmp-guardada.ts`);
+nunca la serie. `mmp.ts` y `power-duration.ts` (ESPEJO) **no se tocan**: lo
+nuevo va al lado.
+
+- **El tiempo en zonas NO se guarda.** Depende de los umbrales (los de hoy no
+  son los de entonces) y nadie leería ese dato: las zonas del entrenador salen
+  de los `*_zone_buckets` de Strava. Si algún día hace falta, lo correcto es
+  un histograma de vatios y de pulso (independiente de umbrales) en esta misma
+  tabla, y las zonas se calculan al leer.
+- **Tampoco la potencia normalizada**, aunque del .FIT sale gratis y
+  arreglaría el TSS de bici de TP (riesgo 2 de §5): eso toca el TSS y el
+  ESPEJO de `lib/actividades/`. Queda anotado.
+
+**3 · Casar cada fichero con su sesión** (`casar-entrenos.ts`). Sin regla
+propia: es `emparejarTp` (mismo día local, misma familia de deporte,
+duración a `TOLERANCIA_DURACION` o a `TOLERANCIA_DURACION_TP_S`, la de duración
+más cercana, uno a uno y repartido a la vez). El día local sale del propio
+reloj (`activity.localTimestamp` − `timestamp`); sin él, la zona del navegador.
+El mismo fichero en dos ZIP (mismo comienzo y duración) es uno. El
+**servidor vuelve a casar** contra las sesiones GUARDADAS (el navegador no dice
+a qué sesión va cada fichero), por eso la potencia va DESPUÉS de las sesiones
+del CSV y viajan todos los ficheros del atleta, con o sin vatios.
+**Fundida con Strava/intervals.icu con potencia: se guarda igual**, y la
+pasada en seco lo dice («N ya con Strava / intervals.icu»). La curva usa los
+streams mientras estén; si se borran (la licencia de Strava lo exige al
+desconectar), no se pierde esa salida. Es ~150 bytes por sesión.
+
+**4 · Dónde: tabla aparte `trainingpeaks_mmp`** (migración
+`20261015150000_trainingpeaks_mmp.sql`, **SIN APLICAR**):
+`actividad_id` PK → `trainingpeaks_activities` (cascada), `importacion_id` →
+`tp_importaciones` (cascada), `mmp jsonb` (CHECK: objeto no vacío, claves en
+segundos, vatios > 0). Por qué no una columna: (1) el sello — el .FIT puede
+llegar en OTRA importación que su sesión, y deshacer borra por sello; (2) sin
+UPDATE — se inserta o se borra, y el entrenador sigue sin UPDATE en
+`trainingpeaks_activities` (solo `tss`, `if_factor`); (3) `lib/actividades/`
+(ESPEJO) no cambia. RLS: el entrenador de la sesión (sello de una importación
+suya); el atleta lee lo suyo; nada a `anon`. Probada sobre Postgres en memoria
+(`migracion-mmp.test.ts`). Deshacer la borra por SU sello antes que las
+sesiones (y las de sus sesiones se van en cascada).
+
+**5 · La curva** (`curva-de-potencia.ts` + `fetchAthleteMmp`). Solo para las
+salidas de TP SIN streams se lee su MMP guardada; `combinarMmp` da el mejor
+valor por duración con su actividad y su día; «N salidas de ciclismo, M con
+potencia» cuenta también las de TP con MMP. Una salida con streams nunca usa la
+de TP (no cuenta dos veces). Sin la tabla (migración sin aplicar), la curva es
+la de siempre: no puede haber nada guardado. Cualquier otro fallo es un error.
+Sin MMP de TP la curva es idéntica (test de no regresión).
+
+**6 · La pantalla.** El paso 2 acepta los mismos ZIP (resumen, ficheros o los
+dos) y dice de cada uno «N ficheros de entreno · M con potencia» y lo que no
+se lee, con el avance mientras lee. En el paso 3, cada atleta lleva su bloque
+(casan · potencia nueva · ya guardada · sin sesión con que casar). El botón
+dice «Importar la potencia de N sesiones» si es lo único nuevo. El resultado
+cuenta lo guardado, para y deja reintentar donde se quedó, y «Deshacer» dice
+de cuántas sesiones quitó la potencia. Sin la migración, la pasada en seco da
+el error del registro (camino normal): no deja importar.
+
+Verificado con FIXTURES SINTÉTICOS (codificados con el propio SDK, potencia
+conocida → MMP conocida: `tests/fixtures/fit-sintetico.ts`). **Falta probar
+con ficheros reales**: cómo nombra TP el ZIP de ficheros y los de dentro
+(¿`.fit.gz`?, ¿subcarpetas?, ¿el mismo `WorkoutExport-<Apellido>-<Nombre>`?);
+que `TimeTotalInHours` de TP sea el cronómetro del .FIT y el `WorkoutDay` su
+día local; cuánto tarda y cuánta memoria pide en el iPad un ZIP de 12 meses;
+el «smart recording» (muestras cada 1-8 s: igual que con los streams de
+Strava, la ventana cuenta cubos y no segundos); los picos de un potenciómetro
+roto (no se filtran, como en Strava); y los multideporte.
 
 ## 5 · Riesgos y lo que hay que verificar antes de empezar
 

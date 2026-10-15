@@ -28,6 +28,15 @@
  * Las huellas de lo planificado vuelven con el id del ATLETA delante (como las
  * calcula la pantalla), no con su seudónimo del corpus: el seudónimo no sale
  * del servidor (`huellasPlanificadasDelAtleta`).
+ *
+ * ## Los ficheros de entreno (F5)
+ *
+ * De los atletas en `conEntrenos` (los que traen ficheros .FIT) se leen además
+ * sus sesiones de TrainingPeaks del rango y cuáles tienen ya su potencia
+ * guardada (`leerSesionesParaEntrenos`): con eso la pantalla casa los ficheros
+ * (`pasada-entrenos.ts`). Solo de esos: un import solo de CSV no toca la tabla
+ * de la potencia. Un fallo (también la tabla sin crear) se dice igual que los
+ * demás.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -38,6 +47,8 @@ import { registrarError } from "@/lib/errores-registro";
 import type { PhysiologyThresholds } from "@/lib/strava/metrics";
 import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
 import { vivaDeGrupo, type VivaDelRango } from "./cruce";
+import { leerSesionesParaEntrenos } from "./entrenos-core";
+import type { SesionGuardada } from "./pasada-entrenos";
 import { huellasPlanificadasDelAtleta } from "./planificadas-core";
 import { leerHuellas } from "./sesiones-core";
 
@@ -54,6 +65,11 @@ export interface CruceLeido {
   /** Las de lo PLANIFICADO que ya tiene en el corpus, con su id delante (no el seudónimo). */
   huellasPlanificadas: string[];
   umbrales: PhysiologyThresholds;
+  /**
+   * Sus sesiones de TrainingPeaks del rango y si ya tienen la potencia de su
+   * fichero; solo si se pidió (`conEntrenos`), si no `undefined`.
+   */
+  sesionesTp?: SesionGuardada[];
 }
 
 export type ResultadoCruce =
@@ -66,6 +82,7 @@ export async function leerCruce(
   atletaIds: readonly string[],
   desde: string,
   hasta: string,
+  conEntrenos: readonly string[] = [],
 ): Promise<ResultadoCruce> {
   const unicos = [...new Set(atletaIds)];
   if (unicos.length === 0) return { ok: true, atletas: [] };
@@ -97,11 +114,12 @@ export async function leerCruce(
     const leidos = await Promise.all(
       lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido } | { ok: false; error: string }> => {
         const nombre = nombres.get(atletaId) ?? atletaId;
-        const [vivas, huellas, planificadas, umbrales] = await Promise.all([
+        const [vivas, huellas, planificadas, umbrales, sesionesTp] = await Promise.all([
           leerGruposVivos(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
           leerHuellas(supabase, atletaId),
           huellasPlanificadasDelAtleta(supabase, atletaId),
           getAthleteThresholds(supabase, atletaId),
+          conEntrenos.includes(atletaId) ? leerSesionesParaEntrenos(supabase, atletaId, desde, hasta) : null,
         ]);
         if (!vivas.ok) {
           return {
@@ -127,6 +145,15 @@ export async function leerCruce(
             }).mensaje,
           };
         }
+        if (sesionesTp && !sesionesTp.ok) {
+          return {
+            ok: false,
+            error: registrarError("importacion_tp.cruce.leer_potencia", sesionesTp.error, {
+              userId: coachId,
+              queIntentaba: `Comprobar qué sesiones de ${nombre} tienen ya la potencia de su fichero de entreno`,
+            }).mensaje,
+          };
+        }
         return {
           ok: true,
           cruce: {
@@ -135,6 +162,7 @@ export async function leerCruce(
             huellas: [...huellas.huellas],
             huellasPlanificadas: [...planificadas.huellas],
             umbrales,
+            ...(sesionesTp ? { sesionesTp: sesionesTp.sesiones } : {}),
           },
         };
       }),

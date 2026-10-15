@@ -19,6 +19,10 @@
  *     nuevo y guarda lo hecho como actividades y lo planificado en el corpus.
  *     La pantalla las parte para no pasar de ~600 KB por llamada
  *     (`sesiones.ts`). Con `ultimo`, calcula además la carga de ese atleta.
+ *   · `guardarEntrenosAction`: de los ficheros de entreno (.FIT) de UN atleta,
+ *     solo `{ dia, deporte, duracionS, mmp }` por fichero (los ficheros se
+ *     leen en el navegador); el servidor los casa con sus sesiones guardadas y
+ *     guarda la potencia (`entrenos-core.ts`).
  *   · `deshacerImportacionAction`: borra por sello.
  */
 
@@ -31,6 +35,10 @@ import { aplicarImportacion, type ResultadoAplicar } from "@/lib/importacion-tp/
 import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-core";
 import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
+import { CUENTA_DE_ENTRENOS_VACIA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEntrenos } from "@/lib/importacion-tp/entrenos";
+import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
+import type { EntrenoAEnviar } from "@/lib/importacion-tp/pasada-entrenos";
+import { leerMmpGuardada } from "@/lib/strava/mmp-guardada";
 import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
 import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 
@@ -88,20 +96,28 @@ const entradaCruce = z.object({
   atletaIds: z.array(z.uuid()).min(1).max(MAX_ATLETAS_DEL_CRUCE),
   desde: dia,
   hasta: dia,
+  conEntrenos: z.array(z.uuid()).max(MAX_ATLETAS_DEL_CRUCE),
 });
 
 /**
  * Lo que cada atleta (que ya existe) tiene en Strava, intervals.icu y
- * TrainingPeaks entre `desde` y `hasta`, y sus umbrales de hoy. Solo lee.
+ * TrainingPeaks entre `desde` y `hasta`, y sus umbrales de hoy. De los de
+ * `conEntrenos` (traen ficheros .FIT), además sus sesiones de TrainingPeaks y
+ * cuáles tienen ya su potencia. Solo lee.
  */
-export async function cruceAction(atletaIds: string[], desde: string, hasta: string): Promise<ResultadoCruce> {
+export async function cruceAction(
+  atletaIds: string[],
+  desde: string,
+  hasta: string,
+  conEntrenos: string[] = [],
+): Promise<ResultadoCruce> {
   const user = await requireUser();
-  const valida = entradaCruce.safeParse({ atletaIds, desde, hasta });
+  const valida = entradaCruce.safeParse({ atletaIds, desde, hasta, conEntrenos });
   if (!valida.success || valida.data.desde > valida.data.hasta) {
     return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página y vuelve a intentarlo." };
   }
   const supabase = await createClient();
-  return leerCruce(supabase, user.id, valida.data.atletaIds, valida.data.desde, valida.data.hasta);
+  return leerCruce(supabase, user.id, valida.data.atletaIds, valida.data.desde, valida.data.hasta, valida.data.conEntrenos);
 }
 
 /* ------------------------------------------------------------------ */
@@ -165,6 +181,52 @@ export async function guardarSesionesAction(
     }
   }
   return { ...g, carga, errorDeCarga };
+}
+
+/* ------------------------------------------------------------------ */
+/* La potencia de los ficheros de entreno                              */
+/* ------------------------------------------------------------------ */
+
+const entreno = z.object({
+  dia,
+  deporte: z.string().max(40).nullable(),
+  duracionS: z.number().int().min(0).max(7 * 86_400).nullable(),
+  mmp: z.record(z.string().max(7), z.number()).nullable(),
+});
+
+const entradaEntrenos = z.object({
+  importacionId: z.uuid(),
+  atletaId: z.uuid(),
+  // La pantalla parte por días enteros en trozos de `ENTRENOS_POR_LLAMADA` (`trocearEntrenos`).
+  entrenos: z.array(entreno).min(1).max(ENTRENOS_POR_LLAMADA),
+});
+
+/**
+ * Guarda la potencia (MMP) de los ficheros de entreno de UN atleta en las
+ * sesiones con que casan (`entrenos-core.ts`). Va DESPUÉS de guardar sus
+ * sesiones del CSV. Reintentar no duplica: lo que ya estaba cuenta como «ya
+ * estaba».
+ */
+export async function guardarEntrenosAction(
+  importacionId: string,
+  atletaId: string,
+  entrenos: EntrenoAEnviar[],
+): Promise<ResultadoGuardarEntrenos> {
+  const user = await requireUser();
+  const valida = entradaEntrenos.safeParse({ importacionId, atletaId, entrenos });
+  // La MMP se vuelve a leer con su forma estricta (segundos → vatios enteros): lo que no la tenga no entra.
+  const conMmp = valida.success
+    ? valida.data.entrenos.map((e) => ({ ...e, mmp: e.mmp === null ? null : leerMmpGuardada(e.mmp) }))
+    : null;
+  if (!valida.success || !conMmp || conMmp.some((e, i) => e.mmp === null && valida.data.entrenos[i].mmp !== null)) {
+    return {
+      ok: false,
+      error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página.",
+      ...CUENTA_DE_ENTRENOS_VACIA,
+    };
+  }
+  const supabase = await createClient();
+  return guardarEntrenos(supabase, user.id, valida.data.importacionId, valida.data.atletaId, conMmp);
 }
 
 export async function deshacerImportacionAction(importacionId: string): Promise<ResultadoDeshacer> {

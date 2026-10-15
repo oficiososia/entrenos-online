@@ -9,6 +9,7 @@ import type { ImportacionAnterior, LecturaDeAnteriores } from "@/lib/importacion
 import { CONSENTIMIENTO_TEXTO, CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import { CUENTA_VACIA } from "@/lib/importacion-tp/sesiones";
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
+import { escalon, fitSintetico, gz, zipCon } from "@/tests/fixtures/fit-sintetico";
 
 /**
  * LA PANTALLA DE IMPORTACIÓN, de punta a punta en jsdom: el cuadro de texto y el
@@ -24,6 +25,7 @@ import { temporadaDe } from "@/lib/importacion-tp/temporada";
 const aplicarAction = vi.fn();
 const deshacerAction = vi.fn();
 const guardarAction = vi.fn();
+const guardarEntrenosAction = vi.fn();
 const cruceAction = vi.fn();
 const refresh = vi.fn();
 
@@ -31,6 +33,7 @@ vi.mock("@/app/(app)/athletes/importar/importar-actions", () => ({
   aplicarImportacionAction: (...a: unknown[]) => aplicarAction(...a),
   deshacerImportacionAction: (...a: unknown[]) => deshacerAction(...a),
   guardarSesionesAction: (...a: unknown[]) => guardarAction(...a),
+  guardarEntrenosAction: (...a: unknown[]) => guardarEntrenosAction(...a),
   cruceAction: (...a: unknown[]) => cruceAction(...a),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
@@ -467,6 +470,7 @@ describe("Deshacer", () => {
       ok: true,
       importacionId: ID,
       sesionesBorradas: 5,
+      potenciasBorradas: 0,
       planificadasBorradas: 14,
       temporadasBorradas: 2,
       atletasBorrados: 2,
@@ -607,6 +611,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
         ok: true,
         importacionId: "i1",
         sesionesBorradas: 0,
+        potenciasBorradas: 0,
         planificadasBorradas: 0,
         temporadasBorradas: 0,
         atletasBorrados: 0,
@@ -1192,5 +1197,130 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
       }),
     });
     expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Al deshacerla se borraron 634 sesiones/);
+  });
+});
+
+describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
+  const ZIP_FIT = "WorkoutExport-Ortiz-Mario-2026-05-01-2026-05-31.zip";
+  const dia = (d: string) => new Date(`${d}T07:30:00Z`);
+
+  /** Un ZIP con ficheros .FIT sintéticos (potencia conocida), como `File` del navegador. */
+  function zipDeEntrenos(): File {
+    const bytes = zipCon([
+      { nombre: "2026-05-09.fit", bytes: fitSintetico({ inicio: dia("2026-05-09"), segundos: 600, vatios: escalon }) },
+      { nombre: "2026-05-10.fit.gz", bytes: gz(fitSintetico({ inicio: dia("2026-05-10"), segundos: 600, vatios: escalon })) },
+      { nombre: "2026-05-12.fit", bytes: fitSintetico({ inicio: dia("2026-05-12"), segundos: 600, vatios: escalon }) },
+      { nombre: "2026-05-13.tcx", bytes: "<?xml version='1.0'?><TrainingCenterDatabase/>" },
+    ]);
+    const f = new File([bytes.slice().buffer], ZIP_FIT);
+    if (typeof f.arrayBuffer !== "function") {
+      Object.defineProperty(f, "arrayBuffer", { value: async () => bytes.slice().buffer });
+    }
+    return f;
+  }
+
+  const guardada = (d: string, conPotencia: boolean) => ({
+    id: `r2|${d}|bike|rodillo|1`,
+    huella: `r2|${d}|bike|rodillo|1`,
+    dia: d,
+    deporte: "Ride",
+    duracionS: 600,
+    conPotencia,
+  });
+
+  beforeEach(() => {
+    guardarEntrenosAction.mockReset();
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      atletas: ids.map((atletaId) => ({
+        atletaId,
+        vivas: [],
+        huellas: [],
+        huellasPlanificadas: [],
+        umbrales: SIN_UMBRALES,
+        // El 9 ya está importado sin potencia; el 10, con ella; el 12 no tiene sesión.
+        sesionesTp: [guardada("2026-05-09", false), guardada("2026-05-10", true)],
+      })),
+    }));
+  });
+
+  it("el ZIP se lee en el navegador: cuántos ficheros de entreno, cuántos con potencia y cuáles no se leen", async () => {
+    pintar();
+    await elegirFicheros(zipDeEntrenos());
+    const fila = filaDelFichero(ZIP_FIT);
+    expect(within(fila).getByTestId("entrenos-del-fichero").textContent).toMatch(/3 ficheros de entreno · 3 con potencia/);
+    expect(within(fila).getByTestId("entrenos-sin-leer").textContent).toMatch(/1 TCX, PWX o GPX/);
+    // Su nombre dice de quién es, como el de un ZIP de resumen.
+    expect(within(fila).getByTestId("porque-del-emparejado").textContent).toMatch(/coincide con Mario Ortiz/);
+  });
+
+  it("pasada en seco: pide lo que el atleta tiene de TrainingPeaks y dice qué casa, qué potencia entra y qué no", async () => {
+    pintar();
+    await elegirFicheros(zipDeEntrenos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar la potencia de 1 sesión"));
+    expect(cruceAction).toHaveBeenCalledWith(["r2"], "2026-05-09", "2026-05-12", ["r2"]);
+    const bloque = within(pasoPasada()).getByTestId("entrenos");
+    const cifras = Object.fromEntries(
+      within(bloque)
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
+    );
+    expect(cifras).toMatchObject({
+      "Casan con su sesión": "2",
+      "Potencia nueva": "1",
+      "Potencia ya guardada": "1",
+      "Sin sesión con que casar": "1",
+    });
+    expect(screen.getByTestId("potencias-nuevas").textContent).toMatch(/la potencia de 1 sesión/);
+  });
+
+  it("importar: apunta la importación y manda SOLO lo que casa y su MMP; el resultado lo cuenta", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarEntrenosAction.mockResolvedValue({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, sinPotencia: 0, sinCasar: 1 });
+    pintar();
+    await elegirFicheros(zipDeEntrenos());
+    await waitFor(() => expect(boton().disabled).toBe(true));
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+
+    await waitFor(() => expect(guardarEntrenosAction).toHaveBeenCalledTimes(1));
+    expect(aplicarAction.mock.calls[0][0]).toMatchObject({ conFicheros: true });
+    const [importacionId, atletaId, enviados] = guardarEntrenosAction.mock.calls[0];
+    expect([importacionId, atletaId]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
+    // Los tres ficheros legibles (el casado es uno a uno), sin series: día, deporte, duración y MMP.
+    expect(enviados).toHaveLength(3);
+    expect(enviados[0]).toEqual({
+      dia: "2026-05-09",
+      deporte: "Ride",
+      duracionS: 600,
+      mmp: { "5": 300, "10": 300, "30": 300, "60": 300, "300": 300, "600": 250 },
+    });
+    expect(guardarAction).not.toHaveBeenCalled();
+    const total = await screen.findByTestId("total-de-potencia");
+    expect(total.textContent).toMatch(/Potencia guardada de 1 sesión · 1 ya estaba · 1 fichero sin sesión/);
+  });
+
+  it("si el servidor no la guarda, para, lo dice y deja reintentar", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarEntrenosAction
+      .mockResolvedValueOnce({ ok: false, error: "No he podido guardar la potencia.", casan: 0, guardadas: 0, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 })
+      .mockResolvedValueOnce({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, sinPotencia: 0, sinCasar: 1 });
+    pintar();
+    await elegirFicheros(zipDeEntrenos());
+    await waitFor(() => expect(boton().disabled).toBe(true));
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+    const error = await screen.findByTestId("error-de-potencia");
+    expect(error.textContent).toMatch(/Se paró con Mario Ortiz \(trozo 1 de 1\): No he podido guardar la potencia/);
+    const reintentar = within(error).getByRole("button", { name: "Reintentar donde se quedó" }) as HTMLButtonElement;
+    // (apagado mientras la importación sigue «en curso»; en cuanto termina de parar, se enciende)
+    await waitFor(() => expect(reintentar.disabled).toBe(false));
+    fireEvent.click(reintentar);
+    await screen.findByTestId("total-de-potencia");
+    // Solo se vuelve a mandar la potencia: la importación no se vuelve a crear.
+    expect(guardarEntrenosAction).toHaveBeenCalledTimes(2);
+    expect(aplicarAction).toHaveBeenCalledTimes(1);
   });
 });

@@ -50,6 +50,13 @@ export interface VivaDelRango {
   /** Su `sport_type` (el de Strava si la tiene; si no, el `type` de intervals.icu). */
   deporte: string | null;
   duracionS: number | null;
+  /**
+   * ¿Trae potencia de un potenciómetro (Strava con `device_watts`, o
+   * intervals.icu con potencia media)? Solo para la pasada de los ficheros de
+   * entreno (`pasada-entrenos.ts`): de esas sesiones la curva ya tiene los
+   * vatios por Strava o intervals.icu. Opcional: sin el dato, no.
+   */
+  conPotencia?: boolean;
 }
 
 /** Lo que se sabe de un atleta para cruzar. */
@@ -66,15 +73,20 @@ export interface DatosDelCruce {
 export function vivaDeGrupo(g: GrupoDeFuentes): VivaDelRango | null {
   const viva = g.strava ?? g.intervals;
   if (!viva) return null;
+  // Strava ESTIMA vatios de una salida sin potenciómetro (`device_watts: false`): esa no cuenta.
+  const vatiosIcu = Number(g.intervals?.average_watts ?? 0);
   return {
     dia: viva.start_date_local.slice(0, 10),
     deporte: g.strava?.sport_type ?? g.intervals?.type ?? null,
     duracionS: g.strava?.moving_time_s ?? g.intervals?.moving_time_s ?? null,
+    conPotencia:
+      g.strava?.device_watts === true ||
+      (!!g.intervals && g.intervals.device_watts !== false && Number.isFinite(vatiosIcu) && vatiosIcu > 0),
   };
 }
 
 /** Una `VivaDelRango` con la forma de grupo que pide `emparejarTp`. */
-function grupoDeViva(v: VivaDelRango, i: number): GrupoDeFuentes {
+export function grupoDeViva(v: VivaDelRango, i: number): GrupoDeFuentes {
   return {
     strava: {
       id: i,

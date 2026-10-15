@@ -1,6 +1,7 @@
 /**
  * UNA BASE DE DATOS FALSA, EN MEMORIA — SOLO PARA LOS TESTS de
- * `lib/importacion-tp/`, `lib/corpus/` y `lib/athletes/alta.ts`.
+ * `lib/importacion-tp/`, `lib/corpus/`, `lib/athletes/alta.ts` y la curva de
+ * potencia (`lib/strava/coach-queries.test.ts`).
  *
  * Imita lo mínimo de PostgREST que usan el alta del atleta, las escrituras de
  * grupos, el aplicar/deshacer/guardar de la importación y el corpus: `select`
@@ -17,6 +18,8 @@
  * Del corpus (migración 20261015090000) imita además lo que el código tiene que
  * RESPETAR y que un descuido rompería en producción: las CHECK de
  * `corpus_sesiones` y `corpus_temporadas` (23514) y los permisos de tabla
+ * (y de `trainingpeaks_mmp`, migración 20261015150000: una MMP por sesión, en
+ * cascada con su sesión y con su sello, y sin UPDATE)
  * (42501: sin UPDATE en perfiles, identidad y sesiones; en temporadas, solo de
  * las columnas concedidas, y un `upsert` que actualice pediría UPDATE de
  * `perfil_id`). La RLS no: el aislamiento por entrenador lo prueba
@@ -110,6 +113,7 @@ export class BdFalsa {
       created_at: AHORA,
       start_date_local: `${String(n.workout_day)}T00:00:00+00:00`,
     }),
+    trainingpeaks_mmp: () => ({ created_at: this.ahora }),
     corpus_perfiles: () => ({ created_at: this.ahora }),
     corpus_identidad: () => ({ created_at: this.ahora }),
     corpus_sesiones: () => ({
@@ -144,8 +148,10 @@ export class BdFalsa {
     athlete_groups: [["athlete_group_members", "group_id"]],
     tp_importaciones: [
       ["trainingpeaks_activities", "importacion_id"],
+      ["trainingpeaks_mmp", "importacion_id"],
       ["corpus_sesiones", "importacion_id"],
     ],
+    trainingpeaks_activities: [["trainingpeaks_mmp", "actividad_id"]],
     corpus_perfiles: [
       ["corpus_identidad", "perfil_id"],
       ["corpus_sesiones", "perfil_id"],
@@ -154,6 +160,7 @@ export class BdFalsa {
   };
   /** Lo que UPDATE puede tocar en las tablas del corpus (sus `grant`); un conjunto vacío = sin UPDATE. */
   private readonly updateConcedido: Record<string, ReadonlySet<string>> = {
+    trainingpeaks_mmp: new Set(),
     corpus_perfiles: new Set(),
     corpus_identidad: new Set(),
     corpus_sesiones: new Set(),
@@ -447,6 +454,9 @@ export class BdFalsa {
           message: 'duplicate key value violates unique constraint "trainingpeaks_activities_huella_unica"',
         };
       }
+    }
+    if (tabla === "trainingpeaks_mmp" && existentes.some((f) => f.actividad_id === nueva.actividad_id)) {
+      return { code: "23505", message: 'duplicate key value violates unique constraint "trainingpeaks_mmp_pkey"' };
     }
     if (tabla === "corpus_identidad") {
       if (existentes.some((f) => f.perfil_id === nueva.perfil_id)) {

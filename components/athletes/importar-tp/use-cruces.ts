@@ -4,7 +4,9 @@
  * LEER EN SEGUNDO PLANO LO QUE CADA ATLETA YA TIENE — el cruce de la pasada en
  * seco necesita, de cada atleta que YA existe y tiene ficheros asignados, sus
  * sesiones de Strava e intervals.icu del rango, las huellas que ya tiene
- * importadas y sus umbrales (`cruceAction`, que solo lee).
+ * importadas y sus umbrales (`cruceAction`, que solo lee). Si trae ficheros de
+ * entreno (.FIT), además sus sesiones de TrainingPeaks del rango y cuáles
+ * tienen ya su potencia (`conEntrenos`).
  *
  * Lo usa `importar-tp.tsx`. Guarda lo leído por atleta (con el rango que
  * cubre), pide solo lo que falta o lo que el rango nuevo no cubre, y lo hace en
@@ -29,11 +31,14 @@ export interface NecesidadDeCruce {
   atletaId: string;
   desde: string;
   hasta: string;
+  /** Trae ficheros de entreno: hace falta también lo de su potencia. */
+  conEntrenos?: boolean;
 }
 
 interface EnCache {
   desde: string;
   hasta: string;
+  conEntrenos: boolean;
   cruce: CruceLeido;
 }
 
@@ -61,7 +66,7 @@ export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
     () =>
       necesidades.filter((n) => {
         const c = cache.get(n.atletaId);
-        return !c || n.desde < c.desde || n.hasta > c.hasta;
+        return !c || n.desde < c.desde || n.hasta > c.hasta || (n.conEntrenos === true && !c.conEntrenos);
       }),
     [necesidades, cache],
   );
@@ -74,13 +79,11 @@ export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
     const desde = lote.reduce((m, n) => (n.desde < m ? n.desde : m), lote[0].desde);
     const hasta = lote.reduce((m, n) => (n.hasta > m ? n.hasta : m), lote[0].hasta);
     (async () => {
+      const ids = lote.map((n) => n.atletaId);
+      const conEntrenos = lote.filter((n) => n.conEntrenos).map((n) => n.atletaId);
       let r: Awaited<ReturnType<typeof cruceAction>>;
       try {
-        r = await cruceAction(
-          lote.map((n) => n.atletaId),
-          desde,
-          hasta,
-        );
+        r = conEntrenos.length > 0 ? await cruceAction(ids, desde, hasta, conEntrenos) : await cruceAction(ids, desde, hasta);
       } catch (err) {
         r = {
           ok: false,
@@ -94,7 +97,8 @@ export function useCruces(necesidades: readonly NecesidadDeCruce[]): Cruces {
       }
       setCache((antes) => {
         const nuevo = new Map(antes);
-        for (const c of r.atletas) nuevo.set(c.atletaId, { desde, hasta, cruce: c });
+        // Lo pedido se da por leído (aunque viniera sin ello): volver a pedirlo en bucle no lo arreglaría.
+        for (const c of r.atletas) nuevo.set(c.atletaId, { desde, hasta, conEntrenos: conEntrenos.includes(c.atletaId), cruce: c });
         return nuevo;
       });
     })();

@@ -12,6 +12,8 @@
  * navegador y NO viajan: al servidor llega TEXTO (los atletas) y, por trozos de
  * ~600 KB, las columnas de cada fila con una sesión hecha o un día planificado
  * nuevos (de un día planificado cuya sesión ya estaba, solo sus 6 columnas).
+ * De los ficheros de entreno (.FIT) solo viaja lo que casa y su MMP
+ * (`entrenosAEnviar`): sus series se quedan en el navegador.
  *
  * ## Qué recalcula qué
  *
@@ -19,7 +21,8 @@
  *   candidatos + ficheros + elecciones ──► asignación de cada fichero
  *   asignaciones ──► qué atletas existentes hay que CRUZAR (`useCruces`: sus
  *   sesiones vivas, sus huellas ya importadas, sus umbrales)
- *   asignaciones + cruce ──► pasada en seco, con «ya estaban», «se funden» y TSS.
+ *   asignaciones + cruce ──► pasada en seco, con «ya estaban», «se funden» y TSS;
+ *   y la de los ficheros de entreno (`pasadaDeEntrenos`): qué casa y qué potencia entra.
  *
  * ## Importar, de punta a punta
  *
@@ -32,7 +35,10 @@
  *   4. `guardarEnOrden`: atleta por atleta y trozo por trozo, con barra de
  *      progreso; el último trozo de cada atleta calcula su carga. Si una llamada
  *      falla, para y dice cuál; «Reintentar» sigue desde ahí y no duplica (huella).
- *   5. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas
+ *   5. Con las sesiones ya guardadas, la potencia de los ficheros de entreno
+ *      (`guardarEntrenosEnOrden`): el servidor casa cada fichero con su sesión
+ *      GUARDADA. Si las sesiones se paran, la potencia espera.
+ *   6. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas
  *      (las de lo hecho y las del corpus) ya cuentan como «ya estaban».
  *
  * ## Quién manda en cada fichero
@@ -63,6 +69,13 @@ import {
 } from "@/lib/importacion-tp/asignar-ficheros";
 import { CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import type { DatosDelCruce } from "@/lib/importacion-tp/cruce";
+import {
+  entrenosVaciosDe,
+  guardarEntrenosEnOrden,
+  trocearEntrenos,
+  type EntrenosDeAtletaGuardados,
+  type TrabajoDeEntrenos,
+} from "@/lib/importacion-tp/entrenos";
 import { guardarEnOrden, vacioDe, type OpcionesDeGuardado, type TrabajoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
 import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
 import {
@@ -71,14 +84,26 @@ import {
   temporadasConPlanificadas,
   type FicheroLeido,
 } from "@/lib/importacion-tp/pasada-en-seco";
+import {
+  entrenosAEnviar,
+  pasadaDeEntrenos,
+  type DatosDeEntrenos,
+  type EntrenosDeAtleta,
+  type FicheroConEntrenos,
+} from "@/lib/importacion-tp/pasada-entrenos";
 import { resumenDeLaPasada } from "@/lib/importacion-tp/resumen";
 import { trocearSesiones } from "@/lib/importacion-tp/sesiones";
 import type { EstadoDeLaTablaDeSesiones } from "@/lib/importacion-tp/sesiones-core";
-import { aplicarImportacionAction, guardarSesionesAction } from "@/app/(app)/athletes/importar/importar-actions";
+import {
+  aplicarImportacionAction,
+  guardarEntrenosAction,
+  guardarSesionesAction,
+} from "@/app/(app)/athletes/importar/importar-actions";
 import { ImportacionesAnteriores } from "./importaciones-anteriores";
 import { PasoAtletas } from "./paso-atletas";
 import { PasoFicheros, type FicheroConAsignacion, type FicheroEnPantalla } from "./paso-ficheros";
 import { PasoPasada, type NombreDeAtleta } from "./paso-pasada";
+import { PotenciaImportada, potenciasGuardadas, type EstadoDePotencia } from "./potencia-importada";
 import { ResultadoDeCrear } from "./resultado-de-crear";
 import type { EstadoDeSesiones } from "./sesiones-importadas";
 import { useCruces, type NecesidadDeCruce } from "./use-cruces";
@@ -103,12 +128,29 @@ const SIN_NECESIDADES: NecesidadDeCruce[] = [];
 let contador = 0;
 const idNuevo = () => `f${++contador}`;
 
+/**
+ * Por encima de este tamaño el fichero se abre POR TROZOS (`File.slice`) en
+ * vez de cargarlo entero: un ZIP de ficheros de entreno de 12 meses son
+ * cientos de MB, y la memoria del iPad no es la de un portátil.
+ */
+const LEER_POR_TROZOS_DESDE = 32 * 1024 * 1024;
+
+/** Cada cuántos ficheros de entreno se repinta el avance (cada uno sería un render por fichero). */
+const AVANCE_CADA = 5;
+
 /** Lo que hace falta para REANUDAR el guardado si se para (se guarda al empezar). */
 interface TrabajoEnCurso {
   importacionId: string;
   trabajos: TrabajoDeAtleta[];
+  /** La potencia de los ficheros de entreno, que va DESPUÉS de las sesiones. */
+  entrenos: TrabajoDeEntrenos[];
   avisos: string[];
 }
+
+/** Por dónde seguir al reintentar: las sesiones (y luego la potencia) o solo la potencia. */
+type Reanudar =
+  | { sesiones: NonNullable<OpcionesDeGuardado["reanudar"]> }
+  | { entrenos: { porAtleta: readonly EntrenosDeAtletaGuardados[]; atleta: number; llamada: number } };
 
 export function ImportarTp({
   roster,
@@ -124,12 +166,17 @@ export function ImportarTp({
   const [grupoPorDefectoId, setGrupoPorDefectoId] = React.useState(grupoInicialId ?? "");
   const [sinCrear, setSinCrear] = React.useState<string[]>([]);
   const [ficheros, setFicheros] = React.useState<FicheroEnPantalla[]>([]);
-  const [leyendo, setLeyendo] = React.useState<{ hechos: number; total: number } | null>(null);
+  const [leyendo, setLeyendo] = React.useState<{
+    hechos: number;
+    total: number;
+    entrenos?: { hechos: number; total: number };
+  } | null>(null);
   const [avisosDeFicheros, setAvisosDeFicheros] = React.useState<string[]>([]);
   const [avisoRelleno, setAvisoRelleno] = React.useState<string | null>(null);
   const [consentimiento, setConsentimiento] = React.useState(false);
   const [resultado, setResultado] = React.useState<ResultadoAplicar | null>(null);
   const [guardado, setGuardado] = React.useState<EstadoDeSesiones | null>(null);
+  const [potencia, setPotencia] = React.useState<EstadoDePotencia | null>(null);
   const [creando, empezarACrear] = React.useTransition();
   const zonaDelResultado = React.useRef<HTMLDivElement>(null);
   const trabajoEnCurso = React.useRef<TrabajoEnCurso | null>(null);
@@ -187,7 +234,7 @@ export function ImportarTp({
       ficheros.map((f) => ({
         ...f,
         asignacion: asignarFichero(
-          f.fichero.lectura.ok ? (f.fichero.nombreDelZip?.palabras ?? null) : null,
+          f.fichero.lectura?.ok !== false ? (f.fichero.nombreDelZip?.palabras ?? null) : null,
           f.eleccion,
           lista,
         ),
@@ -210,7 +257,12 @@ export function ImportarTp({
     setLeyendo({ hechos: 0, total: nuevosArchivos.length });
     for (const [i, archivo] of nuevosArchivos.entries()) {
       try {
-        const fichero = await leerFicheroDeTp(archivo.name, await archivo.arrayBuffer());
+        const origen = archivo.size > LEER_POR_TROZOS_DESDE ? archivo : await archivo.arrayBuffer();
+        const fichero = await leerFicheroDeTp(archivo.name, origen, (hechos, total) => {
+          if (hechos === total || hechos % AVANCE_CADA === 0) {
+            setLeyendo({ hechos: i, total: nuevosArchivos.length, entrenos: { hechos, total } });
+          }
+        });
         leidos.push({ id: idNuevo(), fichero, eleccion: { tipo: "propuesta" } });
       } catch (err) {
         // `arrayBuffer()` puede fallar (fichero movido, sin permiso): se dice, no se salta.
@@ -226,6 +278,7 @@ export function ImportarTp({
               ok: false,
               error: `No he podido leer «${archivo.name}»: ${err instanceof Error ? err.message : String(err)}`,
             },
+            entrenos: null,
           },
         });
       }
@@ -248,7 +301,7 @@ export function ImportarTp({
     () =>
       ficheros.flatMap((f, i) => {
         const l = f.fichero.lectura;
-        if (!l.ok) return [];
+        if (!l?.ok) return [];
         return [
           {
             nombre: f.fichero.nombre,
@@ -268,13 +321,18 @@ export function ImportarTp({
     ficheros.forEach((f, i) => {
       const ref = refsDeLaClave[i];
       const l = f.fichero.lectura;
-      if (!ref || esRefDeLinea(ref) || !l.ok || !l.rango) return;
-      const antes = porAtleta.get(ref);
-      porAtleta.set(ref, {
-        atletaId: ref,
-        desde: antes && antes.desde < l.rango.desde ? antes.desde : l.rango.desde,
-        hasta: antes && antes.hasta > l.rango.hasta ? antes.hasta : l.rango.hasta,
-      });
+      if (!ref || esRefDeLinea(ref) || l?.ok === false) return;
+      const conEntrenos = (f.fichero.entrenos?.leidos.length ?? 0) > 0;
+      for (const rango of [l?.rango, conEntrenos ? f.fichero.entrenos?.rango : null]) {
+        if (!rango) continue;
+        const antes = porAtleta.get(ref);
+        porAtleta.set(ref, {
+          atletaId: ref,
+          desde: antes && antes.desde < rango.desde ? antes.desde : rango.desde,
+          hasta: antes && antes.hasta > rango.hasta ? antes.hasta : rango.hasta,
+          conEntrenos: (antes?.conEntrenos ?? false) || conEntrenos,
+        });
+      }
     });
     return [...porAtleta.values()];
   }, [ficheros, refsDeLaClave]);
@@ -311,10 +369,41 @@ export function ImportarTp({
     [ficherosLeidos, yaImportadas, datosDelCruce],
   );
   const aGuardar = React.useMemo(() => filasAGuardar(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
+
+  // Los ficheros de entreno (.FIT): de quién son y qué pasará con ellos.
+  const ficherosConEntrenos = React.useMemo<FicheroConEntrenos[]>(
+    () =>
+      ficheros.flatMap((f, i) =>
+        f.fichero.entrenos && f.fichero.entrenos.leidos.length > 0 && f.fichero.lectura?.ok !== false
+          ? [{ atletaRef: refsDeLaClave[i] ? refsDeLaClave[i] : null, entrenos: f.fichero.entrenos.leidos }]
+          : [],
+      ),
+    [ficheros, refsDeLaClave],
+  );
+  const entrenos = React.useMemo(() => {
+    const m = new Map<string, EntrenosDeAtleta | null>();
+    for (const ref of new Set(ficherosConEntrenos.flatMap((f) => (f.atletaRef ? [f.atletaRef] : [])))) {
+      let datos: DatosDeEntrenos | null = null;
+      if (esRefDeLinea(ref)) datos = { guardadas: [], vivas: [] };
+      else {
+        const c = cruces.datos.get(ref);
+        if (c?.sesionesTp) datos = { guardadas: c.sesionesTp, vivas: c.vivas };
+      }
+      m.set(ref, pasadaDeEntrenos(ref, ficherosConEntrenos, ficherosLeidos, datos));
+    }
+    return m;
+  }, [ficherosConEntrenos, ficherosLeidos, cruces.datos]);
+  const entrenosSinAtleta = ficheros.flatMap((f, i) =>
+    f.fichero.entrenos && f.fichero.entrenos.leidos.length > 0 && f.fichero.lectura?.ok !== false && !refsDeLaClave[i]
+      ? [{ nombre: f.fichero.nombre, ficheros: f.fichero.entrenos.leidos.length }]
+      : [],
+  );
+  const potenciasNuevas = [...entrenos.values()].reduce((n, e) => n + (e?.aGuardar ?? 0), 0);
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
   const planificadasNuevas = pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0);
   const temporadasNuevas = temporadasConPlanificadas(pasada);
   const hayFilasNuevas = sesionesNuevas > 0 || planificadasNuevas > 0;
+  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0;
 
   const nombres = React.useMemo(() => {
     const m = new Map<string, NombreDeAtleta>();
@@ -324,7 +413,7 @@ export function ImportarTp({
     return m;
   }, [lista]);
 
-  const hayFicherosAsignados = pasada.atletas.length > 0;
+  const hayFicherosAsignados = pasada.atletas.length > 0 || entrenos.size > 0;
   const motivoApagado: string | null =
     errores > 0
       ? `Arregla ${plural(errores, "línea con error", "líneas con error")} del paso 1 antes de importar.`
@@ -332,7 +421,7 @@ export function ImportarTp({
         ? "No he podido comprobar lo que ya tienen tus atletas (mira arriba): reintenta antes de importar."
         : cruces.cargando
           ? "Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…"
-          : nuevas === 0 && !hayFilasNuevas
+          : nuevas === 0 && !hayAlgoNuevo
             ? lineas.length === 0 && !hayFicherosAsignados
               ? "Pega al menos un atleta en el paso 1."
               : hayFicherosAsignados
@@ -346,33 +435,50 @@ export function ImportarTp({
 
   /* ---- Importar ------------------------------------------------------ */
 
-  /** Recorre los trabajos (o los que faltan) y deja el estado al terminar o parar. */
-  async function guardarLasSesiones(
-    importacionId: string,
-    trabajos: TrabajoDeAtleta[],
-    avisos: string[],
-    reanudar?: OpcionesDeGuardado["reanudar"],
-  ) {
-    trabajoEnCurso.current = { importacionId, trabajos, avisos };
-    setGuardado({
-      fase: "trabajando",
-      progreso: null,
-      porAtleta: reanudar ? [...reanudar.porAtleta] : trabajos.map(vacioDe),
-      parada: null,
-      avisos,
-    });
-    const salida = await guardarEnOrden(importacionId, trabajos, guardarSesionesAction, {
-      reanudar,
-      alProgresar: (progreso, porAtleta) =>
-        setGuardado({ fase: "trabajando", progreso, porAtleta: [...porAtleta], parada: null, avisos }),
-    });
-    setGuardado({
-      fase: salida.parada ? "parado" : "terminado",
-      progreso: null,
-      porAtleta: salida.porAtleta,
-      parada: salida.parada,
-      avisos,
-    });
+  /**
+   * Recorre los trabajos (o los que faltan) y deja el estado al terminar o parar:
+   * primero las sesiones y, si no se paran, la potencia de los ficheros de
+   * entreno (se casa con las sesiones YA guardadas).
+   */
+  async function guardarLasSesiones(trabajo: TrabajoEnCurso, reanudar?: Reanudar) {
+    trabajoEnCurso.current = trabajo;
+    const { importacionId, trabajos, entrenos: deEntrenos, avisos } = trabajo;
+
+    let parado = false;
+    if (trabajos.length > 0 && !(reanudar && "entrenos" in reanudar)) {
+      const desde = reanudar && "sesiones" in reanudar ? reanudar.sesiones : undefined;
+      setGuardado({
+        fase: "trabajando",
+        progreso: null,
+        porAtleta: desde ? [...desde.porAtleta] : trabajos.map(vacioDe),
+        parada: null,
+        avisos,
+      });
+      const salida = await guardarEnOrden(importacionId, trabajos, guardarSesionesAction, {
+        reanudar: desde,
+        alProgresar: (progreso, porAtleta) =>
+          setGuardado({ fase: "trabajando", progreso, porAtleta: [...porAtleta], parada: null, avisos }),
+      });
+      setGuardado({
+        fase: salida.parada ? "parado" : "terminado",
+        progreso: null,
+        porAtleta: salida.porAtleta,
+        parada: salida.parada,
+        avisos,
+      });
+      parado = salida.parada !== null;
+    }
+
+    if (!parado && deEntrenos.length > 0) {
+      const desde = reanudar && "entrenos" in reanudar ? reanudar.entrenos : undefined;
+      setPotencia({ fase: "trabajando", porAtleta: desde ? [...desde.porAtleta] : deEntrenos.map(entrenosVaciosDe), parada: null });
+      const salida = await guardarEntrenosEnOrden(importacionId, deEntrenos, guardarEntrenosAction, {
+        reanudar: desde,
+        alProgresar: (porAtleta) => setPotencia({ fase: "trabajando", porAtleta: [...porAtleta], parada: null }),
+      });
+      setPotencia({ fase: salida.parada ? "parado" : "terminado", porAtleta: salida.porAtleta, parada: salida.parada });
+    }
+
     // Las huellas guardadas cuentan ya como «ya estaban», y las listas del servidor cambian.
     olvidarCruces();
     router.refresh();
@@ -387,8 +493,13 @@ export function ImportarTp({
       nombre: nombres.get(ref)?.nombre ?? "Atleta",
       nuevo: esRefDeLinea(ref),
     }));
+    // De los ficheros de entreno, los de los atletas con potencia que guardar: TODOS sus ficheros (el casado es uno a uno).
+    const planDeEntrenos = [...entrenos]
+      .filter(([, e]) => (e?.aGuardar ?? 0) > 0)
+      .map(([ref]) => ({ ref, entrenos: entrenosAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
     empezarACrear(async () => {
       setGuardado(null);
+      setPotencia(null);
       try {
         const r = await aplicarImportacionAction({
           texto,
@@ -396,12 +507,12 @@ export function ImportarTp({
           gruposQueNoSeCrean: sinCrearVigentes,
           consentimiento: { declarado: consentimiento, version: CONSENTIMIENTO_VERSION },
           resumen: { ...resumenDeLaPasada(pasada) },
-          conFicheros: plan.length > 0,
+          conFicheros: plan.length > 0 || planDeEntrenos.length > 0,
         });
         setResultado(r);
         // Lo declarado vale para esta importación: otra pide su propia casilla.
         if (r.ok || r.importacionId) setConsentimiento(false);
-        if (!r.ok || plan.length === 0) return;
+        if (!r.ok || (plan.length === 0 && planDeEntrenos.length === 0)) return;
 
         // Las líneas nuevas ya tienen id: se traducen sus referencias.
         const idDeLinea = new Map(r.atletas.map((a) => [a.linea, a.id]));
@@ -417,11 +528,25 @@ export function ImportarTp({
           }
           trabajos.push({ atletaId, nombre: p.nombre, nuevo: p.nuevo, llamadas: trocearSesiones(p.sesiones) });
         }
-        if (trabajos.length === 0) {
+        const deEntrenos: TrabajoDeEntrenos[] = [];
+        for (const p of planDeEntrenos) {
+          const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
+          if (!atletaId) {
+            avisos.push(
+              `No he guardado la potencia de los ficheros de entreno de ${p.nombre}: al crear los atletas esa línea ya existía. Elige su atleta en el paso 2 e importa de nuevo.`,
+            );
+            continue;
+          }
+          deEntrenos.push({ atletaId, nombre: p.nombre, llamadas: trocearEntrenos(p.entrenos) });
+        }
+        if (trabajos.length === 0 && deEntrenos.length === 0) {
           setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
           return;
         }
-        await guardarLasSesiones(r.importacionId, trabajos, avisos);
+        if (trabajos.length === 0 && avisos.length > 0) {
+          setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
+        }
+        await guardarLasSesiones({ importacionId: r.importacionId, trabajos, entrenos: deEntrenos, avisos });
       } catch (err) {
         setResultado({
           ok: false,
@@ -440,10 +565,19 @@ export function ImportarTp({
     const parada = guardado?.parada;
     if (!trabajo || !parada || !guardado) return;
     empezarACrear(async () => {
-      await guardarLasSesiones(trabajo.importacionId, trabajo.trabajos, trabajo.avisos, {
-        porAtleta: guardado.porAtleta,
-        atleta: parada.atleta,
-        llamada: parada.llamada,
+      await guardarLasSesiones(trabajo, {
+        sesiones: { porAtleta: guardado.porAtleta, atleta: parada.atleta, llamada: parada.llamada },
+      });
+    });
+  }
+
+  function reintentarLaPotencia() {
+    const trabajo = trabajoEnCurso.current;
+    const parada = potencia?.parada;
+    if (!trabajo || !parada || !potencia) return;
+    empezarACrear(async () => {
+      await guardarLasSesiones(trabajo, {
+        entrenos: { porAtleta: potencia.porAtleta, atleta: parada.atleta, llamada: parada.llamada },
       });
     });
   }
@@ -457,6 +591,7 @@ export function ImportarTp({
     setConsentimiento(false);
     setResultado(null);
     setGuardado(null);
+    setPotencia(null);
     trabajoEnCurso.current = null;
     olvidarCruces();
   }
@@ -524,6 +659,9 @@ export function ImportarTp({
         creando={creando}
         onCrear={importar}
         lectura={{ cargando: cruces.cargando, error: cruces.error, onReintentar: cruces.reintentar }}
+        entrenos={entrenos}
+        potenciasNuevas={potenciasNuevas}
+        entrenosSinAtleta={entrenosSinAtleta}
       />
 
       {resultado ? (
@@ -535,6 +673,15 @@ export function ImportarTp({
             sesiones={guardado}
             onReintentarSesiones={reintentarLasSesiones}
             reintentando={creando}
+            ademas={
+              potencia
+                ? {
+                    nodo: <PotenciaImportada estado={potencia} onReintentar={reintentarLaPotencia} reintentando={creando} />,
+                    guardado: potenciasGuardadas(potencia),
+                    trabajando: potencia.fase === "trabajando",
+                  }
+                : null
+            }
           />
         </div>
       ) : null}
