@@ -1,7 +1,8 @@
 /**
- * LEER LO QUE CADA ATLETA YA TIENE (F2b) — los datos de la pasada en seco:
- * sus sesiones vivas del rango (Strava e intervals.icu), las huellas que ya
- * tiene importadas de TrainingPeaks y los umbrales de hoy.
+ * LEER LO QUE CADA ATLETA YA TIENE (F2b + F4a) — los datos de la pasada en
+ * seco: sus sesiones vivas del rango (Strava e intervals.icu), las huellas que
+ * ya tiene importadas de TrainingPeaks (lo hecho y lo planificado del corpus) y
+ * los umbrales de hoy.
  *
  * Lo llama la server action fina `cruceAction`. Solo LEE: nada se escribe. Recibe
  * el cliente del entrenador (la RLS decide qué es suyo). La cuenta —qué se
@@ -21,8 +22,12 @@
  * Si no se puede leer lo vivo de un atleta, devuelve error con su nombre: un
  * cruce con cero sesiones vivas por un fallo de lectura diría «nada se funde»
  * y luego el entrenador importaría una sesión por dos vías. Tampoco se tolera
- * que falle la lectura de las huellas ya importadas (`trainingpeaks_activities`):
- * sin ellas no se sabe qué sesiones entrarían repetidas.
+ * que falle la lectura de las huellas ya importadas (`trainingpeaks_activities`
+ * y `corpus_sesiones`): sin ellas no se sabe qué entraría repetido.
+ *
+ * Las huellas de lo planificado vuelven con el id del ATLETA delante (como las
+ * calcula la pantalla), no con su seudónimo del corpus: el seudónimo no sale
+ * del servidor (`huellasPlanificadasDelAtleta`).
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -33,6 +38,7 @@ import { registrarError } from "@/lib/errores-registro";
 import type { PhysiologyThresholds } from "@/lib/strava/metrics";
 import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
 import { vivaDeGrupo, type VivaDelRango } from "./cruce";
+import { huellasPlanificadasDelAtleta } from "./planificadas-core";
 import { leerHuellas } from "./sesiones-core";
 
 type Cliente = SupabaseClient<Database>;
@@ -43,8 +49,10 @@ const A_LA_VEZ = 4;
 export interface CruceLeido {
   atletaId: string;
   vivas: VivaDelRango[];
-  /** Las huellas que ya tiene importadas (todas las importaciones). */
+  /** Las huellas de lo HECHO que ya tiene importadas (todas las importaciones). */
   huellas: string[];
+  /** Las de lo PLANIFICADO que ya tiene en el corpus, con su id delante (no el seudónimo). */
+  huellasPlanificadas: string[];
   umbrales: PhysiologyThresholds;
 }
 
@@ -89,9 +97,10 @@ export async function leerCruce(
     const leidos = await Promise.all(
       lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido } | { ok: false; error: string }> => {
         const nombre = nombres.get(atletaId) ?? atletaId;
-        const [vivas, huellas, umbrales] = await Promise.all([
+        const [vivas, huellas, planificadas, umbrales] = await Promise.all([
           leerGruposVivos(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
           leerHuellas(supabase, atletaId),
+          huellasPlanificadasDelAtleta(supabase, atletaId),
           getAthleteThresholds(supabase, atletaId),
         ]);
         if (!vivas.ok) {
@@ -109,12 +118,22 @@ export async function leerCruce(
             }).mensaje,
           };
         }
+        if (!planificadas.ok) {
+          return {
+            ok: false,
+            error: registrarError("importacion_tp.cruce.leer_planificadas", planificadas.error, {
+              userId: coachId,
+              queIntentaba: `Comprobar qué días planificados tiene ya ${nombre} en el corpus`,
+            }).mensaje,
+          };
+        }
         return {
           ok: true,
           cruce: {
             atletaId,
             vivas: vivas.grupos.flatMap((g) => vivaDeGrupo(g) ?? []),
             huellas: [...huellas.huellas],
+            huellasPlanificadas: [...planificadas.huellas],
             umbrales,
           },
         };

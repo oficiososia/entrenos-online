@@ -1,0 +1,51 @@
+/**
+ * POST /api/corpus/resumen-temporada `{ temporadaId }`: genera (o regenera) el
+ * resumen de UNA temporada pasada del corpus con IA y lo guarda en
+ * `corpus_temporadas`. Una temporada por llamada (`maxDuration = 300`: la
+ * llamada a gpt-5 tiene 240 s de presupuesto y el resto es leer y escribir).
+ *
+ * Fina a propósito: valida el borde y delega en `generarResumenDeTemporada`
+ * (lib/corpus/resumen-core.ts), que lee con la RLS del entrenador, borra los
+ * nombres del roster antes de enviar, registra el uso SIEMPRE (también al
+ * fallar) y guarda el resultado. Responde como `suggest-methodology`: un fallo
+ * de la IA es un 502 con `{ error, message }` ya traducido para el entrenador.
+ *
+ * Lo llama por fetch components/athletes/temporadas-pasadas/tabla-temporadas-pasadas.tsx.
+ */
+
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { mensajeDeFormulario } from "@/lib/errores";
+import { generarResumenDeTemporada } from "@/lib/corpus/resumen-core";
+
+export const maxDuration = 300;
+
+const Entrada = z.object({ temporadaId: z.string().uuid() });
+
+export async function POST(req: Request) {
+  const user = await requireUser();
+
+  let body: unknown;
+  try {
+    body = await req.json();
+  } catch {
+    return Response.json({ error: "entrada", message: "JSON inválido." }, { status: 400 });
+  }
+  const parsed = Entrada.safeParse(body);
+  if (!parsed.success) {
+    return Response.json({ error: "entrada", message: mensajeDeFormulario(parsed.error) }, { status: 400 });
+  }
+
+  const supabase = await createClient();
+  const r = await generarResumenDeTemporada(supabase, {
+    temporadaId: parsed.data.temporadaId,
+    coachId: user.id,
+  });
+
+  if (r.ok) {
+    return Response.json({ ok: true, resumen: r.resumen, coste_usd: r.costeUsd, modelo: r.modelo });
+  }
+  return Response.json({ error: r.codigo, message: r.mensaje, coste_usd: r.costeUsd }, { status: r.status });
+}

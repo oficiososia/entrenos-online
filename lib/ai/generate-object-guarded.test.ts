@@ -5,18 +5,23 @@ import { describe, it, expect, vi, beforeEach } from "vitest";
 const generateObjectMock = vi.fn();
 const generateTextMock = vi.fn();
 
-vi.mock("ai", () => ({
+vi.mock("ai", async (importOriginal) => ({
+  // El error REAL del SDK: la guarda de salida vacía lanza ese mismo error.
+  ...(await importOriginal<typeof import("ai")>()),
   generateObject: (...args: unknown[]) => generateObjectMock(...args),
   generateText: (...args: unknown[]) => generateTextMock(...args),
 }));
 
+import { NoObjectGeneratedError } from "ai";
 import { z } from "zod";
 import {
   generateObjectGuarded,
   generateTextGuarded,
+  usoDeLlamadaFallida,
   DEFAULT_GUARDED_TIMEOUT_MS,
   DEFAULT_GUARDED_MAX_RETRIES,
 } from "@/lib/ai/generate-object-guarded";
+import { clasificarError } from "@/lib/errores";
 
 const schema = z.object({ foo: z.string() });
 
@@ -113,6 +118,104 @@ describe("generateObjectGuarded", () => {
     await expect(
       generateObjectGuarded({ model: {} as never, schema, system: "s", prompt: "p" }),
     ).rejects.toThrow("boom: schema inválido");
+  });
+});
+
+describe("las guardas de dinero (resumen de temporada, 15-oct)", () => {
+  const USO = { inputTokens: 12_000, outputTokens: 16_000 };
+
+  it("sin pedirlas, NO manda maxOutputTokens y deja el reintento por defecto (no regresión)", async () => {
+    generateObjectMock.mockResolvedValue({ object: { foo: "x" }, usage: {} });
+
+    await generateObjectGuarded({ model: {} as never, schema, system: "s", prompt: "p" });
+
+    const arg = generateObjectMock.mock.calls[0]![0] as Record<string, unknown>;
+    expect("maxOutputTokens" in arg).toBe(false);
+    expect(arg.maxRetries).toBe(DEFAULT_GUARDED_MAX_RETRIES);
+  });
+
+  it("maxRetries: 0 llega TAL CUAL al SDK (sin reintento automático; 0 no es «sin valor»)", async () => {
+    generateObjectMock.mockResolvedValue({ object: { foo: "x" }, usage: {} });
+
+    await generateObjectGuarded(
+      { model: {} as never, schema, system: "s", prompt: "p" },
+      { maxRetries: 0 },
+    );
+
+    expect(generateObjectMock.mock.calls[0]![0].maxRetries).toBe(0);
+  });
+
+  it("maxOutputTokens llega al SDK en las dos llamadas (objeto y texto)", async () => {
+    generateObjectMock.mockResolvedValue({ object: { foo: "x" }, usage: {} });
+    generateTextMock.mockResolvedValue({ text: "hola", usage: {} });
+
+    await generateObjectGuarded(
+      { model: {} as never, schema, system: "s", prompt: "p" },
+      { maxOutputTokens: 16_000 },
+    );
+    await generateTextGuarded(
+      { model: {} as never, system: "s", prompt: "p" },
+      { maxOutputTokens: 900 },
+    );
+
+    expect(generateObjectMock.mock.calls[0]![0].maxOutputTokens).toBe(16_000);
+    expect(generateTextMock.mock.calls[0]![0].maxOutputTokens).toBe(900);
+  });
+
+  it("salida VACÍA → error con su uso (no un éxito vacío), y la puerta lo lee como «respuesta inservible»", async () => {
+    generateObjectMock.mockResolvedValue({ object: { foo: "" }, usage: USO, finishReason: "stop" });
+
+    const fallo = await generateObjectGuarded(
+      { model: {} as never, schema, system: "s", prompt: "p" },
+      { esVacia: (o) => o.foo === "" },
+    ).catch((e: unknown) => e);
+
+    expect(NoObjectGeneratedError.isInstance(fallo)).toBe(true);
+    expect(usoDeLlamadaFallida(fallo)).toEqual(USO);
+    expect(clasificarError(fallo)).toBe("ia-respuesta-inservible");
+  });
+
+  it("con esVacia que dice «no», devuelve el objeto; y sin esVacia un objeto vacío pasa como siempre", async () => {
+    generateObjectMock.mockResolvedValue({ object: { foo: "" }, usage: USO });
+
+    const sinGuarda = await generateObjectGuarded({ model: {} as never, schema, system: "s", prompt: "p" });
+    const conGuarda = await generateObjectGuarded(
+      { model: {} as never, schema, system: "s", prompt: "p" },
+      { esVacia: () => false },
+    );
+
+    expect(sinGuarda.object).toEqual({ foo: "" });
+    expect(conGuarda.usage).toEqual(USO);
+  });
+
+  it("el uso de un fallo del SDK se recupera: el modelo contestó (y se pagó) pero no hubo objeto", async () => {
+    generateObjectMock.mockRejectedValue(
+      new NoObjectGeneratedError({
+        message: "No object generated: could not parse the response.",
+        text: "",
+        response: { id: "r", timestamp: new Date(0), modelId: "gpt-5" },
+        usage: USO as never,
+        finishReason: "length",
+      }),
+    );
+
+    const fallo = await generateObjectGuarded(
+      { model: {} as never, schema, system: "s", prompt: "p" },
+      { maxOutputTokens: 16_000, maxRetries: 0 },
+    ).catch((e: unknown) => e);
+
+    // El error se propaga TAL CUAL (los llamadores de siempre no notan nada)…
+    expect(NoObjectGeneratedError.isInstance(fallo)).toBe(true);
+    // …y el coste ya no se pierde.
+    expect(usoDeLlamadaFallida(fallo)).toEqual(USO);
+  });
+
+  it("usoDeLlamadaFallida baja por lastError/cause, y dice «no se sabe» (undefined) cuando no hay uso", () => {
+    expect(usoDeLlamadaFallida({ lastError: { usage: USO } })).toEqual(USO);
+    expect(usoDeLlamadaFallida(Object.assign(new Error("x"), { cause: { usage: USO } }))).toEqual(USO);
+    expect(usoDeLlamadaFallida(new Error("La llamada al modelo superó el presupuesto"))).toBeUndefined();
+    expect(usoDeLlamadaFallida(null)).toBeUndefined();
+    expect(usoDeLlamadaFallida({ usage: "no es un uso" })).toBeUndefined();
   });
 });
 

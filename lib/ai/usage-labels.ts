@@ -111,6 +111,11 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
     hint: "Convertir el relato de la temporada en bloques estructurados.",
     group: "planificacion",
   },
+  season_history_summary: {
+    label: "Resumen de temporada pasada",
+    hint: "Leer una temporada de TrainingPeaks y resumir sus bloques, cada uno con sus semanas.",
+    group: "planificacion",
+  },
 
   // ── Soporte (no son generación) ─────────────────────────────────────────
   embedding: {

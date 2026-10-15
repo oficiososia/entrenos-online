@@ -83,20 +83,26 @@ function FilaDeImportacion({
       </div>
       <p className="text-muted-foreground">
         Creó {plural(i.atletasCreados, "atleta", "atletas")} y {plural(i.gruposCreados, "grupo", "grupos")}.
-        {i.sesiones === "no_comprobado"
-          ? " No he podido contar las sesiones que guardó: recarga la página para reintentar."
+        {i.sesiones === "no_comprobado" || i.planificadas === "no_comprobado"
+          ? " No he podido contar lo que guardó: recarga la página para reintentar."
           : typeof i.sesiones === "number"
-            ? ` Tiene guardadas ${plural(i.sesiones, "sesión", "sesiones")} de TrainingPeaks.`
+            ? ` Tiene guardadas ${plural(i.sesiones, "sesión", "sesiones")} de TrainingPeaks${
+                typeof i.planificadas === "number" && i.planificadas > 0
+                  ? ` y ${plural(i.planificadas, "día planificado", "días planificados")} en el corpus`
+                  : ""
+              }.`
             : ""}
-        {i.deshechaEn && r && r.sesionesBorradas > 0
-          ? ` Al deshacerla se borraron ${plural(r.sesionesBorradas, "sesión", "sesiones")}.`
+        {i.deshechaEn && r && (r.sesionesBorradas > 0 || r.planificadasBorradas > 0)
+          ? ` Al deshacerla se borraron ${plural(r.sesionesBorradas, "sesión", "sesiones")}${
+              r.planificadasBorradas > 0 ? ` y ${plural(r.planificadasBorradas, "día planificado", "días planificados")}` : ""
+            }.`
           : ""}
         {r && r.ficheros > 0
           ? ` Los ficheros que enseñaste traían ${plural(r.hechas, "sesión hecha", "sesiones hechas")} y ${plural(
               r.planificadas,
               "día planificado",
               "días planificados",
-            )} (los días planificados todavía no se guardan).`
+            )}.`
           : ""}
       </p>
       {deshecho ? (

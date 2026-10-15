@@ -1,6 +1,6 @@
 /**
- * GUARDAR EN ORDEN — recorre los trozos de sesiones de cada atleta, uno tras
- * otro, llamando a `guardarSesionesAction` (inyectada: aquí no se importa
+ * GUARDAR EN ORDEN — recorre los trozos de filas (sesiones hechas y días
+ * planificados) de cada atleta, uno tras otro, llamando a `guardarSesionesAction` (inyectada: aquí no se importa
  * ningún módulo de servidor), con el progreso a la vista y SIN seguir si una
  * llamada falla.
  *
@@ -20,27 +20,32 @@
  *     filas salen como «ya estaban». Los contadores del trozo que falló no se
  *     suman (se contarán al reintentar), para que ninguna sesión cuente dos
  *     veces.
+ *   · Las temporadas del corpus de cada atleta se UNEN entre trozos (dos
+ *     trozos de la misma temporada son una temporada).
+ *   · «Ya estaban» EMPIEZA en lo que la pasada en seco ya sabía guardado y no
+ *     viaja (`yaEstabanSinViajar`, de `planDeGuardado`) y suma lo que el
+ *     servidor reconozca: el mismo número que la tarjeta de la pasada. Un
+ *     atleta del que no viaja nada sale completo, con esa cuenta y sin llamar.
  */
 
 import type { ResultadoCarga } from "./carga-core";
-import type { ResultadoGuardarAccion, SesionAGuardar } from "./sesiones";
+import { CUENTA_VACIA, type CuentaDeGuardado, type ResultadoGuardarAccion, type SesionAGuardar } from "./sesiones";
 
 export interface TrabajoDeAtleta {
   atletaId: string;
   nombre: string;
   /** El atleta se crea con esta misma importación. */
   nuevo: boolean;
-  /** Sus sesiones ya partidas en llamadas (`trocearSesiones`). */
+  /** Sus sesiones ya partidas en llamadas (`trocearSesiones`). Vacío si no viaja nada. */
   llamadas: SesionAGuardar[][];
+  /** Lo que ya estaba y no viaja (`planDeGuardado`): el servidor no lo ve, y el resultado lo cuenta desde aquí. */
+  yaEstabanSinViajar?: { hechas: number; planificadas: number };
 }
 
-export interface ResultadoDeAtleta {
+export interface ResultadoDeAtleta extends CuentaDeGuardado {
   atletaId: string;
   nombre: string;
   nuevo: boolean;
-  guardadas: number;
-  yaEstaban: number;
-  descartadas: number;
   /** La cuenta de su carga; `null` hasta que llega su último trozo (o si no se pudo calcular). */
   carga: ResultadoCarga | null;
   errorDeCarga: string | null;
@@ -55,7 +60,7 @@ export interface Progreso {
   nombre: string;
   llamada: number;
   llamadas: number;
-  /** Sesiones ya procesadas (guardadas o que ya estaban) de un total. */
+  /** Filas ya procesadas (guardadas o que ya estaban) de un total. */
   sesionesHechas: number;
   sesionesTotal: number;
 }
@@ -91,17 +96,18 @@ export interface OpcionesDeGuardado {
   alProgresar?: (p: Progreso, porAtleta: readonly ResultadoDeAtleta[]) => void;
 }
 
-/** El resultado de un atleta al que aún no ha llegado nada. */
+/** El resultado de un atleta al que aún no ha llegado nada del servidor: solo lo que ya estaba sin viajar. */
 export const vacioDe = (t: TrabajoDeAtleta): ResultadoDeAtleta => ({
   atletaId: t.atletaId,
   nombre: t.nombre,
   nuevo: t.nuevo,
-  guardadas: 0,
-  yaEstaban: 0,
-  descartadas: 0,
+  ...CUENTA_VACIA,
+  yaEstaban: t.yaEstabanSinViajar?.hechas ?? 0,
+  planificadasYaEstaban: t.yaEstabanSinViajar?.planificadas ?? 0,
+  temporadas: [],
   carga: null,
   errorDeCarga: null,
-  completo: false,
+  completo: t.llamadas.length === 0,
 });
 
 const filasDe = (llamadas: readonly SesionAGuardar[][]) => llamadas.reduce((n, l) => n + l.length, 0);
@@ -118,7 +124,7 @@ export async function guardarEnOrden(
   opciones: OpcionesDeGuardado = {},
 ): Promise<SalidaDelGuardado> {
   const porAtleta: ResultadoDeAtleta[] = opciones.reanudar
-    ? opciones.reanudar.porAtleta.map((r) => ({ ...r }))
+    ? opciones.reanudar.porAtleta.map((r) => ({ ...r, temporadas: [...r.temporadas] }))
     : trabajos.map(vacioDe);
   const inicioAtleta = opciones.reanudar?.atleta ?? 0;
   const inicioLlamada = opciones.reanudar?.llamada ?? 0;
@@ -147,7 +153,7 @@ export async function guardarEnOrden(
           sesionesHechas,
           sesionesTotal,
         },
-        porAtleta.map((r) => ({ ...r })),
+        porAtleta.map((r) => ({ ...r, temporadas: [...r.temporadas] })),
       );
 
       let r: ResultadoGuardarAccion;
@@ -157,9 +163,7 @@ export async function guardarEnOrden(
         r = {
           ok: false,
           error: `No he podido contactar con el servidor (${err instanceof Error ? err.message : String(err)}). No sé si este trozo llegó a guardarse: al reintentar, lo que ya esté cuenta como «ya estaba».`,
-          guardadas: 0,
-          yaEstaban: 0,
-          descartadas: 0,
+          ...CUENTA_VACIA,
         };
       }
 
@@ -179,6 +183,9 @@ export async function guardarEnOrden(
       resultado.guardadas += r.guardadas;
       resultado.yaEstaban += r.yaEstaban;
       resultado.descartadas += r.descartadas;
+      resultado.planificadas += r.planificadas;
+      resultado.planificadasYaEstaban += r.planificadasYaEstaban;
+      resultado.temporadas = [...new Set([...resultado.temporadas, ...r.temporadas])].sort();
       sesionesHechas += filas.length;
       if (ultimo) {
         resultado.carga = r.carga;

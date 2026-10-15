@@ -51,9 +51,27 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("guardarSesionesAction", () => {
+  it("lo planificado del trozo va al corpus en la misma llamada (las 6 columnas, con la huella del seudónimo)", async () => {
+    const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01", { WorkoutDescription: "4x8' Z3", PlannedDuration: "1" })], false);
+    expect(r).toMatchObject({ ok: true, guardadas: 1, planificadas: 1, temporadas: ["2025-07-01"] });
+    const bd = estado.bd as BdFalsa;
+    expect(bd.filas("corpus_sesiones")).toEqual([expect.objectContaining({ importacion_id: IMP, descripcion: "4x8' Z3", duracion_planificada_h: 1 })]);
+    expect(String(bd.filas("corpus_sesiones")[0].huella)).not.toContain(ATLETA);
+  });
+
   it("guarda el trozo; sin `ultimo` NO calcula la carga y NO revalida (cada trozo no refresca la pantalla)", async () => {
     const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], false);
-    expect(r).toEqual({ ok: true, guardadas: 1, yaEstaban: 0, descartadas: 0, carga: null, errorDeCarga: null });
+    expect(r).toEqual({
+      ok: true,
+      guardadas: 1,
+      yaEstaban: 0,
+      descartadas: 0,
+      planificadas: 0,
+      planificadasYaEstaban: 0,
+      temporadas: [],
+      carga: null,
+      errorDeCarga: null,
+    });
     expect(revalidatePathMock).not.toHaveBeenCalled();
     expect((estado.bd as BdFalsa).hechas("update", "trainingpeaks_activities")).toHaveLength(0);
   });

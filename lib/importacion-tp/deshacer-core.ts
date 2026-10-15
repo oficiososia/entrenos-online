@@ -1,6 +1,7 @@
 /**
- * DESHACER UNA IMPORTACIÓN (F1) — devuelve los grupos como estaban, borra los
- * atletas y grupos que la importación creó SI siguen intactos, y marca la
+ * DESHACER UNA IMPORTACIÓN (F1 + F2b + F4a) — devuelve los grupos como estaban,
+ * borra lo que la importación guardó (sesiones hechas y días planificados del
+ * corpus), borra los atletas y grupos que creó SI siguen intactos, y marca la
  * importación como deshecha. Lo que NO puede borrar sin llevarse trabajo del
  * entrenador lo deja y lo devuelve con su motivo.
  *
@@ -20,10 +21,16 @@
  *      los atletas creados tienen datos, para que las suyas no los bloqueen.
  *      Si no puede leer o borrar alguna, para: no se borra ningún atleta (se
  *      llevaría las que quedan).
+ *   3b. Borra los DÍAS PLANIFICADOS que guardó en el corpus (`corpus_sesiones`
+ *      con su `importacion_id`), ajusta sus temporadas (la que se queda vacía
+ *      se borra; la que pierde parte vuelve a pendiente) y olvida el seudónimo
+ *      que se queda sin nada (`planificadas-core.ts`). La fila de la
+ *      importación no se borra, así que la cascada de la FK no salta: lo borra
+ *      este paso. Si falla, para igual que el 3.
  *   4. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
  *   5. Borra los grupos creados que quedaron vacíos y sin tocar.
- *   6. Marca `deshecha_at` y deja `sesionesBorradas` en el resumen. La fila no
- *      se borra: queda el rastro.
+ *   6. Marca `deshecha_at` y deja `sesionesBorradas` y `planificadasBorradas`
+ *      en el resumen. La fila no se borra: queda el rastro.
  *
  * ## Las sesiones se borran por SELLO, atleta a atleta
  *
@@ -56,7 +63,9 @@
  * existe) no se da por vacía: ante la duda, no se borra.
  * `trainingpeaks_activities` está en la lista: las actividades de ESTA
  * importación se borran por sello (paso 3) antes de llegar aquí, así que solo
- * bloquean las de OTRA importación.
+ * bloquean las de OTRA importación. Lo mismo `corpus_identidad`: si el
+ * seudónimo del atleta sigue ahí tras el paso 3b, es que tiene días
+ * planificados de otra importación (y borrar la ficha los olvidaría).
  *
  * Fuera de la lista quedan las tablas DEL PROPIO ATLETA (`TABLAS_DEL_ATLETA`):
  * el entrenador no puede leerlas (`intervals_icu_connections` guarda tokens y no
@@ -83,6 +92,7 @@ import { leerTodas } from "@/lib/actividades/leer";
 import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
+import { borrarPlanificadas } from "./planificadas-core";
 import { registrarError } from "@/lib/errores-registro";
 
 type Cliente = SupabaseClient<Database>;
@@ -105,6 +115,7 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   strava_activities: "actividades de Strava",
   intervals_activities: "actividades de intervals.icu",
   trainingpeaks_activities: "actividades de TrainingPeaks",
+  corpus_identidad: "días planificados de otra importación en el corpus",
 };
 
 /**
@@ -131,6 +142,10 @@ export type ResultadoDeshacer =
       importacionId: string;
       /** Sesiones de TrainingPeaks borradas (las que guardó la importación; 0 si no guardó ninguna). */
       sesionesBorradas: number;
+      /** Días planificados borrados del corpus. */
+      planificadasBorradas: number;
+      /** Temporadas del corpus que se quedaron sin días y se borraron. */
+      temporadasBorradas: number;
       atletasBorrados: number;
       gruposBorrados: number;
       /** Lo que se ha quedado, cada cosa con su porqué. */
@@ -287,6 +302,11 @@ export async function deshacerImportacion(
   if (!sesiones.ok) return { ok: false, error: `${sesiones.error} No se ha borrado ningún atleta.` };
   const sesionesBorradas = sesiones.borradas;
 
+  // 3b · Los días planificados del corpus, sus temporadas y el seudónimo que se quede vacío.
+  const planificadas = await borrarPlanificadas(supabase, coachId, importacionId);
+  if (!planificadas.ok) return { ok: false, error: `${planificadas.error} No se ha borrado ningún atleta.` };
+  const { borradas: planificadasBorradas, temporadasBorradas } = planificadas;
+
   // 4 · Los atletas creados que siguen intactos.
   const borrables = new Set<string>();
   const nombreDe = new Map<string, string>();
@@ -412,7 +432,7 @@ export async function deshacerImportacion(
     fila.resumen !== null && typeof fila.resumen === "object" && !Array.isArray(fila.resumen) ? fila.resumen : {};
   const { error: errMarcar } = await supabase
     .from("tp_importaciones")
-    .update({ deshecha_at: new Date().toISOString(), resumen: { ...resumenPrevio, sesionesBorradas } })
+    .update({ deshecha_at: new Date().toISOString(), resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas } })
     .eq("id", importacionId);
   if (errMarcar) {
     return {
@@ -421,9 +441,19 @@ export async function deshacerImportacion(
         errorDeImportaciones("importacion_tp.deshacer.marcar", errMarcar, {
           coachId,
           queIntentaba: "Marcar la importación como deshecha",
-        }) + ` Ya se ha borrado: ${sesionesBorradas} sesiones, ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
+        }) +
+        ` Ya se ha borrado: ${sesionesBorradas} sesiones, ${planificadasBorradas} días planificados, ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
     };
   }
 
-  return { ok: true, importacionId, sesionesBorradas, atletasBorrados, gruposBorrados, conservados };
+  return {
+    ok: true,
+    importacionId,
+    sesionesBorradas,
+    planificadasBorradas,
+    temporadasBorradas,
+    atletasBorrados,
+    gruposBorrados,
+    conservados,
+  };
 }

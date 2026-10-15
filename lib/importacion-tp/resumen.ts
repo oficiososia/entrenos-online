@@ -11,12 +11,13 @@
  * Son las cifras de la PASADA EN SECO (lo que traían los ficheros que el
  * entrenador enseñó), no el recuento de lo escrito: las sesiones realmente
  * guardadas se cuentan contra la base (`anteriores.ts`). Lo único que se
- * añade después es `sesionesBorradas`, que anota `deshacer-core.ts` al deshacer.
+ * añade después es `sesionesBorradas` y `planificadasBorradas`, que anota
+ * `deshacer-core.ts` al deshacer.
  *
  * Puro.
  */
 
-import type { PasadaEnSeco } from "./pasada-en-seco";
+import { temporadasConPlanificadas, type PasadaEnSeco } from "./pasada-en-seco";
 
 export interface ResumenGuardado {
   /** Ficheros que se enseñaron y estaban asignados a un atleta. */
@@ -29,6 +30,8 @@ export interface ResumenGuardado {
   hechas: number;
   /** Días planificados que habrían ido al corpus. */
   planificadas: number;
+  /** Temporadas del corpus a las que iban esos días (sumadas entre atletas). */
+  temporadas: number;
   /** Filas repetidas entre ZIP (descartadas). */
   repetidas: number;
   /** Ficheros que se enseñaron sin atleta asignado. */
@@ -41,6 +44,8 @@ export interface ResumenGuardado {
   solas: number;
   /** Sesiones de TrainingPeaks que borró «Deshacer» (0 mientras la importación está en pie). */
   sesionesBorradas: number;
+  /** Días planificados del corpus que borró «Deshacer». */
+  planificadasBorradas: number;
 }
 
 export const RESUMEN_VACIO: ResumenGuardado = {
@@ -49,12 +54,14 @@ export const RESUMEN_VACIO: ResumenGuardado = {
   filasUnicas: 0,
   hechas: 0,
   planificadas: 0,
+  temporadas: 0,
   repetidas: 0,
   sinAsignar: 0,
   yaEstaban: 0,
   fundidas: 0,
   solas: 0,
   sesionesBorradas: 0,
+  planificadasBorradas: 0,
 };
 
 export function resumenDeLaPasada(pasada: PasadaEnSeco): ResumenGuardado {
@@ -64,12 +71,14 @@ export function resumenDeLaPasada(pasada: PasadaEnSeco): ResumenGuardado {
     filasUnicas: pasada.atletas.reduce((n, a) => n + a.filasUnicas, 0),
     hechas: pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0),
     planificadas: pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0),
+    temporadas: temporadasConPlanificadas(pasada),
     repetidas: pasada.atletas.reduce((n, a) => n + a.repetidasEntreZip, 0),
     sinAsignar: pasada.sinAsignar.length,
     yaEstaban: pasada.atletas.reduce((n, a) => n + a.hechasYaEstaban, 0),
     fundidas: pasada.atletas.reduce((n, a) => n + (a.cruce?.fundidas ?? 0), 0),
     solas: pasada.atletas.reduce((n, a) => n + (a.cruce?.solas ?? 0), 0),
     sesionesBorradas: 0,
+    planificadasBorradas: 0,
   };
 }
 

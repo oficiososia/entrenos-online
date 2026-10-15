@@ -2,8 +2,9 @@
  * LAS FILAS DEL `workouts.csv` DE TRAININGPEAKS — de las 45 columnas a filas
  * tipadas con lo HECHO y lo PLANIFICADO separados.
  *
- * Lo llaman `pasada-en-seco.ts` (que cuenta) y, en las fases siguientes, el
- * que escribe lo hecho como actividades (F2) y el resumen de temporada (F4).
+ * Lo llaman `pasada-en-seco.ts` (que cuenta) y, en el servidor, los que
+ * guardan: lo hecho como actividades (`sesiones-core.ts`) y lo planificado en
+ * el corpus (`planificadas-core.ts`).
  * Recibe el TEXTO del CSV (ya sacado del ZIP por `lib/workouts/tp-zip.ts` y
  * troceado por `lib/workouts/tp-csv.ts`); no toca red ni BD.
  *
@@ -81,6 +82,31 @@ export const COLUMNAS_TP = [
   "Rpe",
   "Feeling",
 ] as const;
+
+/**
+ * Las 6 columnas de lo PLANIFICADO: lo único que va al corpus (`corpus_sesiones`).
+ * Nada ejecutado —ni comentarios, ni RPE, ni sensación, ni lo hecho—: produce
+ * fronteras falsas al leer la temporada (corpus §10).
+ */
+export const COLUMNAS_PLANIFICADAS = [
+  "Title",
+  "WorkoutType",
+  "WorkoutDescription",
+  "WorkoutDay",
+  "PlannedDuration",
+  "PlannedDistanceInMeters",
+] as const;
+
+/**
+ * Solo las columnas de lo planificado de una fila cruda. Es lo que viaja al
+ * servidor cuando de una fila solo falta guardar su parte planificada (la hecha
+ * ya estaba): `filaDeCrudo` la lee entonces como planificada y nada más.
+ */
+export function soloLoPlanificado(crudo: Readonly<Record<string, string>>): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const c of COLUMNAS_PLANIFICADAS) if (c in crudo) out[c] = crudo[c];
+  return out;
+}
 
 /** Sin estas el fichero no se puede interpretar: se para y se dice cuáles faltan. */
 export const COLUMNAS_IMPRESCINDIBLES = [

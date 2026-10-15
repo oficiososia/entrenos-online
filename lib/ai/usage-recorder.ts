@@ -235,6 +235,11 @@ export function kindForUsageTask(task: AiUsageTask): AiUsageKind {
       return "modify";
     case "workout_variation":
       return "variation";
+    // El resumen de una temporada PASADA no planifica nada: produce un
+    // documento que se guarda. Explícito para que nadie lo pase a `plan` por
+    // vecindad con `season_brief_interpretation`.
+    case "season_history_summary":
+      return "generation";
     default:
       return "generation";
   }

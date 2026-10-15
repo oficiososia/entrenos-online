@@ -10,7 +10,8 @@
  * fichero, qué cifras salen de la pasada en seco y del cruce, cómo se guardan
  * las sesiones en orden) y la pintura en los pasos. Los ZIP se abren en el
  * navegador y NO viajan: al servidor llega TEXTO (los atletas) y, por trozos de
- * ~600 KB, las columnas de cada sesión hecha.
+ * ~600 KB, las columnas de cada fila con una sesión hecha o un día planificado
+ * nuevos (de un día planificado cuya sesión ya estaba, solo sus 6 columnas).
  *
  * ## Qué recalcula qué
  *
@@ -22,16 +23,20 @@
  *
  * ## Importar, de punta a punta
  *
- *   1. Foto del trabajo: las sesiones nuevas de cada atleta, tal como las ve la
- *      pantalla en ese instante (lo que cambie mientras corre no lo toca).
+ *   1. Foto del trabajo: las filas nuevas de cada atleta (sesiones hechas y días
+ *      planificados), tal como las ve la pantalla en ese instante (lo que
+ *      cambie mientras corre no lo toca).
  *   2. `aplicarImportacionAction`: crea los atletas y grupos nuevos y apunta la
  *      importación (también sin atletas nuevos si hay ficheros).
  *   3. Las referencias de línea nueva (`linea:N`) se traducen al id creado.
  *   4. `guardarEnOrden`: atleta por atleta y trozo por trozo, con barra de
  *      progreso; el último trozo de cada atleta calcula su carga. Si una llamada
  *      falla, para y dice cuál; «Reintentar» sigue desde ahí y no duplica (huella).
- *   5. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas ya
- *      cuentan como «ya estaban».
+ *   5. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas
+ *      (las de lo hecho y las del corpus) ya cuentan como «ya estaban».
+ *
+ * «Ya estaban» del resultado es el de la tarjeta: lo que ya estaba no viaja, y
+ * cada atleta empieza el resultado con esa cuenta (`planDeGuardado`).
  *
  * ## Quién manda en cada fichero
  *
@@ -63,7 +68,12 @@ import { CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import type { DatosDelCruce } from "@/lib/importacion-tp/cruce";
 import { guardarEnOrden, vacioDe, type OpcionesDeGuardado, type TrabajoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
 import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
-import { filasAGuardar, pasadaEnSeco, type FicheroLeido } from "@/lib/importacion-tp/pasada-en-seco";
+import {
+  pasadaEnSeco,
+  planDeGuardado,
+  temporadasConPlanificadas,
+  type FicheroLeido,
+} from "@/lib/importacion-tp/pasada-en-seco";
 import { resumenDeLaPasada } from "@/lib/importacion-tp/resumen";
 import { trocearSesiones } from "@/lib/importacion-tp/sesiones";
 import type { EstadoDeLaTablaDeSesiones } from "@/lib/importacion-tp/sesiones-core";
@@ -84,7 +94,7 @@ export interface ImportarTpProps {
   grupoInicialId: string | null;
   avisoDelEnlace: string | null;
   anteriores: LecturaDeAnteriores;
-  /** ¿Se puede leer `trainingpeaks_activities`? Si no, no se pueden guardar sesiones. */
+  /** ¿Se pueden leer `trainingpeaks_activities` y el corpus? Si no, no se pueden guardar las filas. */
   tablaDeSesiones: EstadoDeLaTablaDeSesiones;
 }
 
@@ -280,7 +290,9 @@ export function ImportarTp({
   const yaImportadas = React.useMemo(
     () =>
       new Map(
-        [...cruces.datos].map(([id, c]) => [id, { hechas: new Set(c.huellas), planificadas: new Set<string>() }] as const),
+        [...cruces.datos].map(
+          ([id, c]) => [id, { hechas: new Set(c.huellas), planificadas: new Set(c.huellasPlanificadas) }] as const,
+        ),
       ),
     [cruces.datos],
   );
@@ -301,8 +313,11 @@ export function ImportarTp({
     () => pasadaEnSeco(ficherosLeidos, yaImportadas, datosDelCruce),
     [ficherosLeidos, yaImportadas, datosDelCruce],
   );
-  const aGuardar = React.useMemo(() => filasAGuardar(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
+  const aGuardar = React.useMemo(() => planDeGuardado(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
+  const planificadasNuevas = pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0);
+  const temporadasNuevas = temporadasConPlanificadas(pasada);
+  const hayFilasNuevas = sesionesNuevas > 0 || planificadasNuevas > 0;
 
   const nombres = React.useMemo(() => {
     const m = new Map<string, NombreDeAtleta>();
@@ -320,13 +335,13 @@ export function ImportarTp({
         ? "No he podido comprobar lo que ya tienen tus atletas (mira arriba): reintenta antes de importar."
         : cruces.cargando
           ? "Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…"
-          : nuevas === 0 && sesionesNuevas === 0
+          : nuevas === 0 && !hayFilasNuevas
             ? lineas.length === 0 && !hayFicherosAsignados
               ? "Pega al menos un atleta en el paso 1."
               : hayFicherosAsignados
                 ? "No hay nada nuevo que importar: no hay atletas nuevos y las sesiones de tus ficheros ya estaban guardadas."
                 : "No hay atletas nuevos que crear: todos ya están en tu lista."
-            : sesionesNuevas > 0 && tablaDeSesiones.estado === "error"
+            : hayFilasNuevas && tablaDeSesiones.estado === "error"
               ? `No he podido comprobar que se puedan guardar las sesiones (${tablaDeSesiones.error}). Recarga la página para reintentar.`
               : !consentimiento
                 ? "Marca la casilla del consentimiento para poder importar."
@@ -369,12 +384,14 @@ export function ImportarTp({
   function importar() {
     if (motivoApagado !== null) return;
     // La foto del trabajo, AHORA: lo que cambie en la pantalla mientras corre no lo toca.
-    const plan = [...aGuardar].map(([ref, sesiones]) => ({
+    const plan = [...aGuardar].map(([ref, p]) => ({
       ref,
-      sesiones,
+      sesiones: p.sesiones,
+      yaEstabanSinViajar: p.yaEstabanSinViajar,
       nombre: nombres.get(ref)?.nombre ?? "Atleta",
       nuevo: esRefDeLinea(ref),
     }));
+    const conFicheros = plan.some((p) => p.sesiones.length > 0);
     empezarACrear(async () => {
       setGuardado(null);
       try {
@@ -384,7 +401,7 @@ export function ImportarTp({
           gruposQueNoSeCrean: sinCrearVigentes,
           consentimiento: { declarado: consentimiento, version: CONSENTIMIENTO_VERSION },
           resumen: { ...resumenDeLaPasada(pasada) },
-          conFicheros: plan.length > 0,
+          conFicheros,
         });
         setResultado(r);
         // Lo declarado vale para esta importación: otra pide su propia casilla.
@@ -403,7 +420,13 @@ export function ImportarTp({
             );
             continue;
           }
-          trabajos.push({ atletaId, nombre: p.nombre, nuevo: p.nuevo, llamadas: trocearSesiones(p.sesiones) });
+          trabajos.push({
+            atletaId,
+            nombre: p.nombre,
+            nuevo: p.nuevo,
+            llamadas: trocearSesiones(p.sesiones),
+            yaEstabanSinViajar: p.yaEstabanSinViajar,
+          });
         }
         if (trabajos.length === 0) {
           setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
@@ -504,6 +527,8 @@ export function ImportarTp({
         existen={existen}
         gruposNuevos={gruposQueSeCrean}
         sesionesNuevas={sesionesNuevas}
+        planificadasNuevas={planificadasNuevas}
+        temporadasNuevas={temporadasNuevas}
         consentimiento={consentimiento}
         onConsentimiento={setConsentimiento}
         motivoApagado={motivoApagado}

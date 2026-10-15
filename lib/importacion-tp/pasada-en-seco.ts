@@ -18,11 +18,26 @@
  * cuántas de estas tendrán TSS (`cruce.ts`). Sin los datos de un atleta,
  * `cruce` es `null` (todavía no se han leído: la pantalla dice que está
  * comprobando, no inventa un cero). «Ya estaban» sale de `yaImportadas`: las
- * huellas que el atleta ya tiene guardadas. Para un atleta que aún no existe no
- * hay nada guardado ni nada vivo, y la pantalla le pasa un cruce vacío.
+ * huellas que el atleta ya tiene guardadas (lo hecho y lo planificado del
+ * corpus). Para un atleta que aún no existe no hay nada guardado ni nada vivo,
+ * y la pantalla le pasa un cruce vacío.
  *
- * `filasAGuardar` es la otra cara: QUÉ filas hay que mandar al servidor (las
- * hechas que no estaban), con el `orden` que fija su huella.
+ * `planDeGuardado` es la otra cara: QUÉ filas hay que mandar al servidor (las
+ * que traen una sesión hecha o un día planificado que no estaban), con el
+ * `orden` que fija su huella. De una fila cuya parte hecha ya estaba solo viajan
+ * sus 6 columnas planificadas (`soloLoPlanificado`): no se vuelve a mandar lo
+ * ejecutado.
+ *
+ * ## «Ya estaban»: UN número, el de la tarjeta
+ *
+ * Lo que ya estaba y no viaja, el servidor no lo ve y no puede contarlo. Por
+ * eso `planDeGuardado` devuelve también cuánto se queda sin viajar
+ * (`yaEstabanSinViajar`), y el resultado de importar EMPIEZA a contar «ya
+ * estaban» desde ahí (`guardar-en-orden.ts`) y le suma lo que el servidor
+ * reconozca de lo que sí viaja (un día planificado que ya estaba en una fila
+ * cuya sesión hecha es nueva; o lo que otra pestaña guardó mientras tanto). Sin
+ * carreras, la suma es exactamente `hechasYaEstaban` y `planificadasYaEstaban`
+ * de la tarjeta: la pasada y el resultado dicen lo mismo (lo fija el test).
  *
  * ## Qué es una «fila»
  *
@@ -32,7 +47,7 @@
  */
 
 import { cruzar, type CruceDeAtleta, type DatosDelCruce, type SesionNueva } from "./cruce";
-import type { FilaTp } from "./filas";
+import { soloLoPlanificado, type FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
 import type { SesionAGuardar } from "./sesiones";
 import { temporadaDe } from "./temporada";
@@ -48,7 +63,7 @@ export interface FicheroLeido {
   sinDia?: number;
 }
 
-/** Lo que ya está guardado de un atleta (las huellas de `trainingpeaks_activities`; lo planificado, vacío hasta F4). */
+/** Lo que ya está guardado de un atleta: las huellas de `trainingpeaks_activities` y las del corpus (con su id delante). */
 export interface HuellasYaImportadas {
   hechas: ReadonlySet<string>;
   planificadas: ReadonlySet<string>;
@@ -191,23 +206,62 @@ export function pasadaEnSeco(
   return { atletas, sinAsignar };
 }
 
+/** Lo que se manda a guardar de UN atleta y lo que se queda sin viajar porque ya estaba. */
+export interface PlanDeAtleta {
+  /** Las filas que viajan, sin repetidas entre ZIP y con el `orden` que fija su huella. */
+  sesiones: SesionAGuardar[];
+  /**
+   * Lo que el atleta ya tenía guardado y por eso NO viaja: sesiones hechas, y
+   * días planificados de filas que no viajan. El servidor no lo ve: el
+   * resultado empieza a contar «ya estaban» desde aquí (ver la cabecera).
+   */
+  yaEstabanSinViajar: { hechas: number; planificadas: number };
+}
+
 /**
- * Las filas que hay que MANDAR al servidor para guardar, por atleta: las
- * sesiones hechas, sin repetidas entre ZIP y sin las que el atleta ya tiene
- * guardadas, con el `orden` que fija su huella. Es exactamente lo que
- * `pasadaEnSeco` cuenta como `hechasQueEntran`.
+ * Lo que hay que MANDAR al servidor para guardar, por atleta: las filas que
+ * traen una sesión hecha o un día planificado que el atleta no tiene guardado,
+ * sin repetidas entre ZIP, con el `orden` que fija su huella. Son exactamente
+ * las que `pasadaEnSeco` cuenta como `hechasQueEntran` y `planificadasQueEntran`
+ * (una fila puede llevar las dos). Si su parte hecha ya estaba, viajan solo sus
+ * columnas planificadas; si es su parte planificada la que ya estaba y la hecha
+ * es nueva, viaja entera y el servidor cuenta ese día como «ya estaba».
+ *
+ * Sale un atleta si algo suyo viaja o si algo suyo ya estaba (para que el
+ * resultado lo cuente aunque no mande nada).
  */
-export function filasAGuardar(
+export function planDeGuardado(
   ficheros: readonly FicheroLeido[],
   yaImportadas: ReadonlyMap<string, HuellasYaImportadas> = new Map(),
-): Map<string, SesionAGuardar[]> {
-  const out = new Map<string, SesionAGuardar[]>();
+): Map<string, PlanDeAtleta> {
+  const out = new Map<string, PlanDeAtleta>();
   for (const [atletaRef, suyos] of porAtleta(ficheros)) {
     const ya = yaImportadas.get(atletaRef) ?? VACIAS;
-    const sesiones = unionDe(atletaRef, suyos)
-      .unicas.filter(({ fila, huella }) => fila.hecho && !ya.hechas.has(huella))
-      .map(({ fila, orden }) => ({ orden, crudo: fila.crudo }));
-    if (sesiones.length > 0) out.set(atletaRef, sesiones);
+    const sesiones: SesionAGuardar[] = [];
+    const sinViajar = { hechas: 0, planificadas: 0 };
+    for (const { fila, huella, orden } of unionDe(atletaRef, suyos).unicas) {
+      const hechaYaEstaba = fila.hecho !== null && ya.hechas.has(huella);
+      const planificadaYaEstaba = fila.planificado !== null && ya.planificadas.has(huella);
+      if (hechaYaEstaba) sinViajar.hechas++;
+      if (fila.hecho !== null && !hechaYaEstaba) {
+        sesiones.push({ orden, crudo: fila.crudo });
+      } else if (fila.planificado !== null && !planificadaYaEstaba) {
+        sesiones.push({ orden, crudo: soloLoPlanificado(fila.crudo) });
+      } else if (planificadaYaEstaba) {
+        sinViajar.planificadas++;
+      }
+    }
+    if (sesiones.length > 0 || sinViajar.hechas > 0 || sinViajar.planificadas > 0) {
+      out.set(atletaRef, { sesiones, yaEstabanSinViajar: sinViajar });
+    }
   }
   return out;
+}
+
+/**
+ * Las temporadas que reciben días planificados nuevos, sumadas entre atletas
+ * (la misma temporada de dos atletas son dos temporadas del corpus).
+ */
+export function temporadasConPlanificadas(pasada: PasadaEnSeco): number {
+  return pasada.atletas.reduce((n, a) => n + a.temporadas.filter((t) => t.planificadas > 0).length, 0);
 }

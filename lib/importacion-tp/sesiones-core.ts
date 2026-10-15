@@ -1,32 +1,37 @@
 /**
- * GUARDAR LAS SESIONES HECHAS (F2b) — escribe en `trainingpeaks_activities`, la
- * tercera fuente de `lib/actividades/`, las sesiones hechas de los ficheros de
- * TrainingPeaks de UN atleta, sellándolas con la importación.
+ * GUARDAR LAS FILAS DE TRAININGPEAKS (F2b + F4a) — en la MISMA pasada escribe
+ * lo HECHO en `trainingpeaks_activities` (la tercera fuente de
+ * `lib/actividades/`) y lo PLANIFICADO en el corpus (`corpus_sesiones`, con
+ * sus temporadas: `planificadas-core.ts`), de UN atleta, sellándolo todo con la
+ * importación. Una fila puede ir a las dos tablas, a una o a ninguna.
  *
  * Lo llama la server action fina `guardarSesionesAction` (una llamada por
  * trozo de filas: un server action admite ~1 MB y el navegador parte las
- * sesiones en trozos), `cruceAction` (que lee las huellas ya guardadas para la
- * pasada en seco) y la pantalla de importación (qué estado tiene la tabla).
+ * filas en trozos), `cruceAction` (que lee las huellas ya guardadas para la
+ * pasada en seco) y la pantalla de importación (qué estado tienen las tablas).
  * Recibe el cliente del entrenador: la RLS decide qué es suyo, nada salta RLS
  * ni usa service_role.
  *
  * ## Qué viaja y qué se vuelve a calcular en el servidor
  *
- * El navegador manda por sesión solo `{ orden, crudo }`: las columnas del CSV
+ * El navegador manda por fila solo `{ orden, crudo }`: las columnas del CSV
  * tal como las leyó y el orden de la fila entre las que comparten día, tipo y
  * título. TODO lo demás se vuelve a derivar aquí:
  *
  *   · la fila tipada (hecha/planificada) con `filaDeCrudo` — el mismo sitio que
  *     usa el navegador al leer el fichero;
  *   · las columnas con `columnasDeActividad` (unidades, ceros, deporte);
- *   · la huella con `construirHuella(idDelAtleta, fila, orden)`: el `orden` NO se
- *     renumera aquí (si un trozo solo lleva la 2.ª sesión del día la numeraría
- *     como 1.ª y chocaría con la huella de la 1.ª), pero el id del atleta es el
- *     REAL (en pantalla, para un atleta recién creado, la huella llevaba
- *     `linea:N`).
+ *   · la huella con `construirHuella(idDelAtleta, fila, orden)` (la del corpus,
+ *     con el seudónimo): el `orden` NO se renumera aquí (si un trozo solo lleva
+ *     la 2.ª sesión del día la numeraría como 1.ª y chocaría con la huella de
+ *     la 1.ª), pero el id del atleta es el REAL (en pantalla, para un atleta
+ *     recién creado, la huella llevaba `linea:N`).
  *
- * Una fila que no es una sesión hecha (planificada, sin duración, Day Off) se
- * descarta y se cuenta aparte; nunca se inventa.
+ * Si de una fila solo falta lo planificado (lo hecho ya estaba), el navegador
+ * manda solo sus 6 columnas planificadas (`soloLoPlanificado`) y aquí se lee
+ * como planificada y nada más. Una fila de la que no sale ni una sesión hecha
+ * ni un día planificado (Day Off, sin fecha, solo un título) se descarta y se
+ * cuenta aparte; nunca se inventa.
  *
  * ## Lo ya importado NUNCA se pisa
  *
@@ -34,13 +39,14 @@
  * `leerTodas`: PostgREST corta en 1.000 sin avisar) y las repetidas cuentan como
  * «ya estaban». Si aun así una inserción choca con el UNIQUE
  * (atleta, huella) —otra pestaña, un reintento que se cruza—, el 23505 no es un
- * error: relee las huellas y sigue con las que faltan.
+ * error: relee las huellas y sigue con las que faltan (`insertar-sin-pisar.ts`).
  *
  * ## Cuando la base falla
  *
  * Cualquier fallo de lectura o de escritura (también el de una tabla que
- * desapareciera) se dice con el mensaje del registro de errores y para; nunca
- * se traga ni se cuenta como «0 sesiones guardadas».
+ * desapareciera, o la del corpus si su migración no está aplicada) se dice con
+ * el mensaje del registro de errores y para; nunca se traga ni se cuenta como
+ * «0 sesiones guardadas».
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -52,42 +58,16 @@ import { columnasDeActividad, soloLasColumnasFirmadas } from "./actividad-de-fil
 import { filaDeCrudo } from "./filas";
 import { construirHuella } from "./huella";
 import { errorDeImportaciones } from "./importaciones";
-import type { SesionAGuardar } from "./sesiones";
+import { insertarSinPisar } from "./insertar-sin-pisar";
+import { guardarPlanificadas, type PlanificadaAGuardar } from "./planificadas-core";
+import { CUENTA_VACIA, type CuentaDeGuardado, type SesionAGuardar } from "./sesiones";
 
 type Cliente = SupabaseClient<Database>;
 
-/** Filas por INSERT (el tope del que pide el encargo: un INSERT de miles de filas se acerca al timeout). */
-const FILAS_POR_INSERT = 500;
-
-/** Cuántas veces se relee y se reintenta tras un 23505 antes de rendirse. */
-const REINTENTOS_POR_CHOQUE = 3;
-
 export type { SesionAGuardar };
 
-export type ResultadoGuardar =
-  | {
-      ok: true;
-      /** Sesiones nuevas que se han escrito. */
-      guardadas: number;
-      /** Ya estaban de antes (otra importación o un reintento): no se pisan. */
-      yaEstaban: number;
-      /** Filas que no eran una sesión hecha y no se guardaron. */
-      descartadas: number;
-    }
-  | {
-      ok: false;
-      error: string;
-      /** Lo que SÍ llegó a escribirse antes de fallar (se puede deshacer). */
-      guardadas: number;
-      yaEstaban: number;
-      descartadas: number;
-    };
-
-function trozos<T>(xs: readonly T[], n: number): T[][] {
-  const out: T[][] = [];
-  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
-  return out;
-}
+/** Lo que contesta una llamada; si falla, la cuenta es lo que SÍ llegó a escribirse (se puede deshacer). */
+export type ResultadoGuardar = ({ ok: true } & CuentaDeGuardado) | ({ ok: false; error: string } & CuentaDeGuardado);
 
 type ErrorPg = { code?: string | null; message?: string | null };
 
@@ -115,18 +95,25 @@ export async function leerHuellas(
 export type EstadoDeLaTablaDeSesiones = { estado: "ok" } | { estado: "error"; error: string };
 
 /**
- * ¿Se puede leer `trainingpeaks_activities`? Una lectura de una fila. La página
- * la usa para apagar «Importar» con el motivo EXPLÍCITO si no, en vez de dejar
- * que el entrenador descubra el fallo al final.
+ * ¿Se pueden leer `trainingpeaks_activities` y el corpus (`corpus_sesiones`)?
+ * Una lectura de una fila de cada. La página la usa para apagar «Importar» con
+ * el motivo EXPLÍCITO si no, en vez de dejar que el entrenador descubra el
+ * fallo al final.
  */
 export async function estadoDeLaTablaDeSesiones(supabase: Cliente, coachId: string): Promise<EstadoDeLaTablaDeSesiones> {
-  const { error } = await supabase.from("trainingpeaks_activities").select("id").limit(1);
+  const [hechas, corpus] = await Promise.all([
+    supabase.from("trainingpeaks_activities").select("id").limit(1),
+    supabase.from("corpus_sesiones").select("id").limit(1),
+  ]);
+  const error = hechas.error ?? corpus.error;
   if (!error) return { estado: "ok" };
   return {
     estado: "error",
     error: registrarError("importacion_tp.sesiones.comprobar_tabla", error, {
       userId: coachId,
-      queIntentaba: "Comprobar que puedo guardar las sesiones de TrainingPeaks",
+      queIntentaba: hechas.error
+        ? "Comprobar que puedo guardar las sesiones de TrainingPeaks"
+        : "Comprobar que puedo guardar los días planificados en el corpus",
     }).mensaje,
   };
 }
@@ -192,16 +179,18 @@ export async function guardarSesiones(
   atletaId: string,
   filas: readonly SesionAGuardar[],
 ): Promise<ResultadoGuardar> {
-  const cuenta = { guardadas: 0, yaEstaban: 0, descartadas: 0 };
+  const cuenta: CuentaDeGuardado = { ...CUENTA_VACIA, temporadas: [] };
   const parar = (error: string): ResultadoGuardar => ({ ok: false, error, ...cuenta });
 
   // 1 y 2 · La importación es suya y sigue en pie, y el atleta es suyo.
   const mal = await comprobarDestino(supabase, coachId, importacionId, atletaId);
   if (mal) return parar(mal);
 
-  // 3 · Lo que viene, vuelto a interpretar. Dos filas con la misma huella en la
-  //     misma llamada son una (la primera).
+  // 3 · Lo que viene, vuelto a interpretar: su parte hecha y su parte
+  //     planificada. Dos filas con la misma huella en la misma llamada son una
+  //     (la primera).
   const preparadas: Preparada[] = [];
+  const planificadas: PlanificadaAGuardar[] = [];
   const vistas = new Set<string>();
   for (const f of filas) {
     if (!Number.isInteger(f.orden) || f.orden < 1) {
@@ -209,16 +198,23 @@ export async function guardarSesiones(
       continue;
     }
     const leida = filaDeCrudo(soloLasColumnasFirmadas(f.crudo));
-    if (leida.tipo !== "fila" || !leida.fila.hecho) {
+    if (leida.tipo !== "fila") {
       cuenta.descartadas++;
       continue;
     }
-    const columnas = columnasDeActividad({ ...leida.fila, hecho: leida.fila.hecho });
-    if (!columnas) {
+    const { fila } = leida;
+    const columnas = fila.hecho ? columnasDeActividad({ ...fila, hecho: fila.hecho }) : null;
+    if (!columnas && !fila.planificado) {
       cuenta.descartadas++;
       continue;
     }
-    const huella = construirHuella(atletaId, leida.fila, f.orden);
+    if (fila.planificado) {
+      // Solo lo planificado pasa al corpus: ni `crudo` ni `hecho` salen de aquí.
+      const { dia, tipo, titulo, descripcion, planificado } = fila;
+      planificadas.push({ fila: { dia, tipo, titulo, descripcion, planificado }, orden: f.orden });
+    }
+    if (!columnas) continue;
+    const huella = construirHuella(atletaId, fila, f.orden);
     if (vistas.has(huella)) {
       cuenta.yaEstaban++;
       continue;
@@ -227,64 +223,61 @@ export async function guardarSesiones(
     preparadas.push({ huella, columnas });
   }
 
-  // 4 · Lo que el atleta ya tiene guardado no se pisa.
-  const leidas = await leerHuellas(supabase, atletaId);
-  if (!leidas.ok) {
-    return parar(
-      registrarError("importacion_tp.sesiones.leer_huellas", leidas.error, {
-        userId: coachId,
-        queIntentaba: "Comprobar qué sesiones de TrainingPeaks tiene ya el atleta",
-      }).mensaje,
-    );
-  }
-  let huellas = leidas.huellas;
-  const nuevas = preparadas.filter((p) => !huellas.has(p.huella));
-  cuenta.yaEstaban += preparadas.length - nuevas.length;
-
-  // 5 · Escribir por trozos.
-  for (const trozo of trozos(nuevas, FILAS_POR_INSERT)) {
-    let pendientes = trozo;
-    for (let intento = 0; pendientes.length > 0; intento++) {
-      const { error } = await supabase.from("trainingpeaks_activities").insert(
-        pendientes.map((p) => ({
-          ...p.columnas,
-          athlete_id: atletaId,
-          importacion_id: importacionId,
-          huella: p.huella,
-        })),
+  // 4 · LO HECHO. Lo que el atleta ya tiene guardado no se pisa.
+  if (preparadas.length > 0) {
+    const leidas = await leerHuellas(supabase, atletaId);
+    if (!leidas.ok) {
+      return parar(
+        registrarError("importacion_tp.sesiones.leer_huellas", leidas.error, {
+          userId: coachId,
+          queIntentaba: "Comprobar qué sesiones de TrainingPeaks tiene ya el atleta",
+        }).mensaje,
       );
-      if (!error) {
-        cuenta.guardadas += pendientes.length;
-        pendientes = [];
-        break;
-      }
-      if (error.code === "23505" && intento < REINTENTOS_POR_CHOQUE) {
-        // Una carrera (otra pestaña, un reintento cruzado): no es un fallo. Un
-        // INSERT es atómico, así que no entró ninguna; se mira qué hay ya y se
-        // sigue con lo que falte.
-        const otra = await leerHuellas(supabase, atletaId);
-        if (!otra.ok) {
-          return parar(
-            registrarError("importacion_tp.sesiones.releer_huellas", otra.error, {
+    }
+    const nuevas = preparadas.filter((p) => !leidas.huellas.has(p.huella));
+    cuenta.yaEstaban += preparadas.length - nuevas.length;
+
+    const r = await insertarSinPisar(
+      nuevas,
+      (trozo) =>
+        supabase.from("trainingpeaks_activities").insert(
+          trozo.map((p) => ({ ...p.columnas, athlete_id: atletaId, importacion_id: importacionId, huella: p.huella })),
+        ),
+      () => leerHuellas(supabase, atletaId),
+    );
+    cuenta.guardadas += r.escritas.length;
+    cuenta.yaEstaban += r.yaEstaban;
+    if (r.fallo) {
+      return parar(
+        r.fallo.donde === "releer"
+          ? registrarError("importacion_tp.sesiones.releer_huellas", r.fallo.error, {
               userId: coachId,
               queIntentaba: "Releer las sesiones del atleta tras un choque",
-            }).mensaje,
-          );
-        }
-        huellas = otra.huellas;
-        const faltan = pendientes.filter((p) => !huellas.has(p.huella));
-        cuenta.yaEstaban += pendientes.length - faltan.length;
-        pendientes = faltan;
-        continue;
-      }
+            }).mensaje
+          : registrarError("importacion_tp.sesiones.insertar", r.fallo.error, {
+              userId: coachId,
+              queIntentaba: "Guardar las sesiones de TrainingPeaks",
+            }).mensaje +
+              (cuenta.guardadas > 0
+                ? ` Ya se habían guardado ${cuenta.guardadas}: quedan en la importación y puedes deshacerla.`
+                : ""),
+      );
+    }
+  }
+
+  // 5 · LO PLANIFICADO → corpus, con sus temporadas.
+  if (planificadas.length > 0) {
+    const p = await guardarPlanificadas(supabase, coachId, importacionId, atletaId, planificadas);
+    cuenta.planificadas = p.guardadas;
+    cuenta.planificadasYaEstaban = p.yaEstaban;
+    cuenta.temporadas = p.temporadas;
+    if (!p.ok) {
       return parar(
-        registrarError("importacion_tp.sesiones.insertar", error, {
-          userId: coachId,
-          queIntentaba: "Guardar las sesiones de TrainingPeaks",
-        }).mensaje +
-          (cuenta.guardadas > 0
-            ? ` Ya se habían guardado ${cuenta.guardadas}: quedan en la importación y puedes deshacerla.`
-            : ""),
+        cuenta.guardadas === 1
+          ? `${p.error} La sesión hecha de este trozo sí se guardó: reintentar no la duplica.`
+          : cuenta.guardadas > 1
+            ? `${p.error} Las ${cuenta.guardadas} sesiones hechas de este trozo sí se guardaron: reintentar no las duplica.`
+            : p.error,
       );
     }
   }

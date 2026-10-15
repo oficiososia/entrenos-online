@@ -39,13 +39,23 @@ export function plural(n: number, uno: string, varios: string): string {
 
 /**
  * Lo que dice el botón de importar, con las cifras honestas: crea atletas, guarda
- * sesiones o las dos cosas. Sin nada que hacer dice «Crear 0 atletas» (el botón
- * está apagado y su motivo lo explica).
+ * sesiones o las dos cosas. Si de los ficheros solo quedan días planificados por
+ * guardar, los nombra a ellos. Sin nada que hacer dice «Crear 0 atletas» (el
+ * botón está apagado y su motivo lo explica).
  */
-export function etiquetaDelBoton(atletas: number, sesiones: number): string {
-  if (atletas > 0 && sesiones > 0) {
-    return `Crear ${plural(atletas, "atleta", "atletas")} e importar ${plural(sesiones, "sesión", "sesiones")}`;
-  }
-  if (sesiones > 0) return `Importar ${plural(sesiones, "sesión", "sesiones")}`;
+export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas = 0): string {
+  const queImporta =
+    sesiones > 0
+      ? plural(sesiones, "sesión", "sesiones")
+      : planificadas > 0
+        ? plural(planificadas, "día planificado", "días planificados")
+        : null;
+  if (atletas > 0 && queImporta) return `Crear ${plural(atletas, "atleta", "atletas")} e importar ${queImporta}`;
+  if (queImporta) return `Importar ${queImporta}`;
   return `Crear ${plural(atletas, "atleta", "atletas")}`;
+}
+
+/** «14 días planificados → corpus · 2 temporadas». */
+export function planificadasAlCorpus(dias: number, temporadas: number): string {
+  return `${plural(dias, "día planificado", "días planificados")} → corpus · ${plural(temporadas, "temporada", "temporadas")}`;
 }

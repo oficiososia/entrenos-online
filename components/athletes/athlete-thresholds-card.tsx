@@ -16,13 +16,18 @@ import { upsertAthleteHeartRates } from "@/app/(app)/athletes/[id]/physiology-ac
 import { formatRelative } from "@/components/athletes/field-origin-badge";
 import { ProposalInline } from "@/components/athletes/athlete-threshold-proposals-card";
 import { avisarUmbralGuardado } from "@/components/athletes/umbral-guardado-aviso";
-import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
+import {
+  etiquetaDeFuente,
+  type ThresholdProposalNotice,
+} from "@/lib/athletes/threshold-proposals";
 import {
   computeMissingPhysiology,
   deriveCyclingWatts,
-  deriveCyclingWkg,
+  ftpAGuardar,
+  type CargaDeLaDisciplina,
 } from "@/lib/athletes/threshold-sync";
-import { formatNumber } from "@/lib/format";
+import type { ThresholdSource } from "@/lib/zones";
+import { formatNumber, formatPace } from "@/lib/format";
 // Los fallos se pintan por la puerta única de `lib/errores`: el mensaje crudo
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
@@ -40,6 +45,19 @@ export interface ThresholdDisciplineInput {
   thresholdCyclingDecimal: number | null;
   /** `athlete_thresholds.updated_at` del umbral efectivo, o null si viene del nivel / no existe. */
   updatedAt: string | null;
+  /**
+   * De dónde sale el umbral de arriba (`thresholdSource` de la cascada,
+   * `resolveAthleteZones`): "athlete" = SU fila de `athlete_thresholds`;
+   * "level" = el Z4 de su nivel; "none" = nada.
+   */
+  source: ThresholdSource;
+  /** Nivel del atleta en la disciplina (1..10) o null: nombra el del nivel. */
+  levelN: number | null;
+  /**
+   * Con qué se calcula HOY la carga de la disciplina (`cargaDeLaDisciplina`,
+   * calculada en la ficha): si no es su umbral, la fila lo dice.
+   */
+  carga: CargaDeLaDisciplina;
 }
 
 /**
@@ -164,6 +182,11 @@ function isStaleIso(iso: string | null): boolean {
  * Compacto por densidad, no por esconder: cada valor sigue editable en línea
  * (unidad como sufijo del campo), la antigüedad es un indicador pequeño y la
  * propuesta del atleta cuelga de la fila de su disciplina.
+ *
+ * Y dice la verdad sobre cada valor: de dónde sale («propio» o «nivel N8») y,
+ * si el TSS de esa disciplina se calcula con OTRO valor del espejo (el del
+ * atleta sin adoptar), una línea lo dice. El aviso de abajo nombra solo las
+ * disciplinas que se quedan sin carga.
  */
 export function AthleteThresholdsCard({
   athleteId,
@@ -191,7 +214,6 @@ export function AthleteThresholdsCard({
               key={d.disciplineId}
               athleteId={athleteId}
               discipline={d}
-              ftpWatts={physiology.ftp_watts}
               bodyWeightKg={bodyWeightKg}
               notice={noticeOf(d.disciplineId)}
             />
@@ -241,7 +263,7 @@ export function AthleteThresholdsCard({
               aria-hidden="true"
             />
             <span>
-              Sin TSS ni PMC hasta tener: {missing.map((m) => m.label).join(", ")}.
+              Sin TSS en {missing.map((m) => m.label).join(", ")}.
             </span>
           </p>
         ) : (
@@ -379,26 +401,101 @@ function BotonGuardar({
 }
 
 /**
- * Esqueleto común de las cuatro filas: disciplina · valor · valor · antigüedad
- * (y propuesta del atleta, si hay) · guardar. En pantalla ancha son columnas
- * fijas (las filas se alinean); en estrecha, las piezas se parten en líneas.
+ * De dónde sale el valor de la fila, en una etiqueta: «propio» (su fila de
+ * `athlete_thresholds`) o «nivel N8» (el Z4 de su nivel). La palabra es
+ * `etiquetaDeFuente`, la misma que usa la propuesta del atleta.
+ */
+function Fuente({
+  source,
+  levelN,
+}: {
+  source: ThresholdSource;
+  levelN: number | null;
+}) {
+  const texto = etiquetaDeFuente(source, levelN);
+  if (texto == null) return null;
+  return (
+    <span
+      data-testid="umbral-fuente"
+      data-fuente={source}
+      className={
+        source === "athlete"
+          ? "inline-flex h-5 items-center rounded border border-border bg-secondary px-1.5 text-[10px] font-medium whitespace-nowrap text-secondary-foreground"
+          : "inline-flex h-5 items-center rounded border border-border bg-muted px-1.5 text-[10px] font-medium whitespace-nowrap text-muted-foreground"
+      }
+    >
+      {texto}
+    </span>
+  );
+}
+
+/**
+ * «La carga usa 3:40 /km (propuesto por el atleta, sin adoptar)»: solo cuando
+ * el TSS de la disciplina se calcula con un valor que NO es su umbral.
+ */
+function textoDeLaCarga(
+  code: DisciplineCode,
+  carga: CargaDeLaDisciplina,
+): string | null {
+  if (carga.valor == null) return null;
+  if (carga.de !== "propuesta" && carga.de !== "otro") return null;
+  const valor =
+    code === "ciclismo"
+      ? `${formatNumber(carga.valor)} W`
+      : formatPace(carga.valor, code === "natacion" ? "100m" : "km");
+  const de =
+    carga.de === "propuesta"
+      ? "propuesto por el atleta, sin adoptar"
+      : "no es tu umbral";
+  return `La carga usa ${valor} (${de})`;
+}
+
+function LineaDeCarga({
+  code,
+  carga,
+}: {
+  code: DisciplineCode;
+  carga: CargaDeLaDisciplina;
+}) {
+  const texto = textoDeLaCarga(code, carga);
+  if (texto == null) return null;
+  return (
+    <p
+      data-testid="umbral-carga"
+      className="flex basis-full items-center gap-1 text-xs text-amber-700 md:col-span-4 md:col-start-2 dark:text-amber-300"
+    >
+      <TriangleAlert className="size-3 shrink-0" aria-hidden="true" />
+      {texto}
+    </p>
+  );
+}
+
+/**
+ * Esqueleto común de las cuatro filas: disciplina · valor · valor · fuente,
+ * antigüedad (y propuesta del atleta, si hay) · guardar; y, si la carga no se
+ * calcula con su umbral, una línea debajo que lo dice. En pantalla ancha son
+ * columnas fijas (las filas se alinean); en estrecha, se parten en líneas.
  */
 function FilaUmbral({
   testId,
   nombre,
   campoA,
   campoB,
+  fuente,
   antiguedad,
   guardar,
   propuesta,
+  carga,
 }: {
   testId: string;
   nombre: React.ReactNode;
   campoA: React.ReactNode;
   campoB?: React.ReactNode;
+  fuente?: React.ReactNode;
   antiguedad: React.ReactNode;
   guardar: React.ReactNode;
   propuesta?: React.ReactNode;
+  carga?: React.ReactNode;
 }) {
   return (
     <div
@@ -408,13 +505,15 @@ function FilaUmbral({
       <div className="flex w-24 shrink-0 items-center md:w-auto">{nombre}</div>
       {campoA}
       {campoB ?? <span className="hidden md:block" />}
-      {/* Antigüedad y propuesta del atleta comparten la columna elástica: si
-          caben van en la misma línea y, si no, la propuesta baja debajo. */}
+      {/* Fuente, antigüedad y propuesta del atleta comparten la columna
+          elástica: si caben van en la misma línea y, si no, bajan debajo. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {fuente}
         {antiguedad}
         {propuesta}
       </div>
       {guardar}
+      {carga}
     </div>
   );
 }
@@ -506,6 +605,7 @@ function PaceRow({
           placeholder={esNatacion ? "1:30" : "4:00"}
         />
       }
+      fuente={<Fuente source={discipline.source} levelN={discipline.levelN} />}
       antiguedad={<Antiguedad iso={discipline.updatedAt} />}
       guardar={
         <BotonGuardar
@@ -518,6 +618,7 @@ function PaceRow({
       propuesta={
         notice ? <ProposalInline athleteId={athleteId} notice={notice} /> : null
       }
+      carga={<LineaDeCarga code={discipline.code} carga={discipline.carga} />}
     />
   );
 }
@@ -529,13 +630,11 @@ function PaceRow({
 function CyclingRow({
   athleteId,
   discipline,
-  ftpWatts,
   bodyWeightKg,
   notice,
 }: {
   athleteId: string;
   discipline: ThresholdDisciplineInput;
-  ftpWatts: number | null;
   bodyWeightKg: number | null;
   notice: ThresholdProposalNotice | null;
 }) {
@@ -544,7 +643,15 @@ function CyclingRow({
     discipline.thresholdCyclingDecimal != null
       ? String(discipline.thresholdCyclingDecimal)
       : "";
-  const initialWatts = ftpWatts != null ? String(ftpWatts) : "";
+  // UNA fuente para el par W/kg ↔ W. Los vatios del espejo solo se ponen al
+  // lado de SU W/kg; si el TSS usa otros (los del atleta sin adoptar, o un
+  // dato viejo), la caja va vacía —sugiere los del W/kg de la fila— y esos
+  // otros los dice la línea de la carga.
+  const wkgSuyo =
+    discipline.source === "athlete" ? discipline.thresholdCyclingDecimal : null;
+  const vatiosSuyos =
+    discipline.carga.de === "propio" ? discipline.carga.valor : null;
+  const initialWatts = vatiosSuyos != null ? String(vatiosSuyos) : "";
 
   const [wkg, setWkg] = React.useState(initialWkg);
   const [watts, setWatts] = React.useState(initialWatts);
@@ -586,43 +693,54 @@ function CyclingRow({
   async function handleSave() {
     if (saving) return;
 
-    let wkgNum: number | null = null;
+    // Solo cuenta lo que TOCÓ (`undefined` = no lo tocó, `null` = lo vació):
+    // la fila llega rellena con el W/kg efectivo, que puede ser el de su
+    // nivel, y ese no se guarda como suyo sin que lo escriba (`ftpAGuardar`).
+    let wkgEditado: number | null | undefined;
     const wkgTrimmed = wkg.trim();
-    if (wkgTrimmed !== "") {
-      const n = Number(wkgTrimmed.replace(",", "."));
-      if (!Number.isFinite(n) || n <= 0) {
-        // Con COMA: el parser de arriba ya hace .replace(",", "."), así que
-        // la coma es lo que el entrenador puede teclear — el punto inglés en
-        // este aviso le enseñaba la convención equivocada.
-        toast.error("FTP en W/kg no válido. Usa un decimal, p.ej. 4,0.");
-        return;
+    if (wkgTrimmed !== initialWkg.trim()) {
+      wkgEditado = null;
+      if (wkgTrimmed !== "") {
+        const n = Number(wkgTrimmed.replace(",", "."));
+        if (!Number.isFinite(n) || n <= 0) {
+          // Con COMA: el parser de arriba ya hace .replace(",", "."), así que
+          // la coma es lo que el entrenador puede teclear — el punto inglés en
+          // este aviso le enseñaba la convención equivocada.
+          toast.error("FTP en W/kg no válido. Usa un decimal, p.ej. 4,0.");
+          return;
+        }
+        wkgEditado = n;
       }
-      wkgNum = n;
     }
 
-    let wattsNum: number | null = null;
+    let vatiosEditados: number | null | undefined;
     const wattsTrimmed = watts.trim();
-    if (wattsTrimmed !== "") {
-      const parsed = parsePositiveIntInput(wattsTrimmed);
-      if (parsed === "invalid" || parsed == null) {
-        toast.error("FTP en vatios no válido. Usa un entero, p.ej. 250.");
-        return;
+    if (wattsTrimmed !== initialWatts.trim()) {
+      vatiosEditados = null;
+      if (wattsTrimmed !== "") {
+        const parsed = parsePositiveIntInput(wattsTrimmed);
+        if (parsed === "invalid" || parsed == null) {
+          toast.error("FTP en vatios no válido. Usa un entero, p.ej. 250.");
+          return;
+        }
+        vatiosEditados = parsed;
       }
-      wattsNum = parsed;
     }
 
-    // El ancla de zonas es W/kg: si no lo escribió, lo derivamos de W ÷ peso.
-    if (wkgNum == null) {
-      const derived = deriveCyclingWkg(wattsNum, bodyWeightKg);
-      if (derived == null) {
-        toast.error(
-          bodyWeightKg != null
-            ? "Introduce el FTP en W/kg (o en vatios)."
-            : "Introduce el FTP en W/kg. Sin peso del atleta no podemos derivarlo de los vatios.",
-        );
-        return;
-      }
-      wkgNum = derived;
+    const ftp = ftpAGuardar({
+      wkgEditado,
+      vatiosEditados,
+      wkgSuyo,
+      vatiosSuyos,
+      bodyWeightKg,
+    });
+    if (!ftp.ok) {
+      toast.error(
+        ftp.falta === "peso" || bodyWeightKg == null
+          ? "Introduce el FTP en W/kg. Sin peso del atleta no podemos derivarlo de los vatios."
+          : "Introduce el FTP en W/kg (o en vatios).",
+      );
+      return;
     }
 
     setSaving(true);
@@ -631,9 +749,9 @@ function CyclingRow({
         athleteId,
         disciplineId: discipline.disciplineId,
         thresholdPaceSeconds: null,
-        thresholdCyclingDecimal: wkgNum,
-        // Si el coach no escribió vatios, el server los deriva de W/kg × peso.
-        cyclingWatts: wattsNum,
+        thresholdCyclingDecimal: ftp.wkg,
+        // `null` = el server los deriva de W/kg × peso.
+        cyclingWatts: ftp.vatios,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -686,6 +804,7 @@ function CyclingRow({
           ) : null}
         </div>
       }
+      fuente={<Fuente source={discipline.source} levelN={discipline.levelN} />}
       antiguedad={<Antiguedad iso={discipline.updatedAt} />}
       guardar={
         <BotonGuardar
@@ -698,6 +817,7 @@ function CyclingRow({
       propuesta={
         notice ? <ProposalInline athleteId={athleteId} notice={notice} /> : null
       }
+      carga={<LineaDeCarga code={discipline.code} carga={discipline.carga} />}
     />
   );
 }
