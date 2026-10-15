@@ -77,7 +77,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   // cards outside the periodization's date range (day-cell.tsx passes
   // `draggable={withinPeriodization}`) inert, mirroring their disabled
   // droppable. The full `assignment` rides along in `data` purely so
-  // `<DragOverlay>` (periodization-timeline.tsx) can paint a compact ghost —
+  // `<DragOverlay>` (semana-editable.tsx) can paint a compact ghost —
   // it never gets parsed back out of the id string (same convention as the
   // `wk:<id>` workout draggables, which key off `data.current`, not `id`).
   const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
@@ -276,7 +276,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
 
 /**
  * Compact, non-interactive ghost rendered inside `<DragOverlay>`
- * (`periodization-timeline.tsx`) while an already-placed assignment is being
+ * (`semana-editable.tsx`) while an already-placed assignment is being
  * dragged to a new day. Mirrors `AssignmentCard`'s body markup (same
  * `SessionCardBody`/`WorkoutCardBody`) but drops the click/keyboard/status
  * buttons — none of that makes sense on a floating drag preview. Same split

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   agruparPorDisciplina,
+  celdasDeSemanas,
   celdasDelPlan,
   construirTrayectoriaDelPlan,
   contarSesionesPorEstado,
@@ -450,6 +451,18 @@ describe("construirTrayectoriaDelPlan", () => {
 
   it("celdasDelPlan da los block_id sin repetir — una consulta por plan", () => {
     expect(celdasDelPlan(plan)).toEqual([10, 20, 30]);
+  });
+
+  it("celdasDeSemanas da lo mismo que celdasDelPlan sobre las semanas aplanadas", () => {
+    expect(celdasDeSemanas(plan.flatMap((m) => m.microcycles))).toEqual(celdasDelPlan(plan));
+  });
+
+  it("celdasDeSemanas de una sola semana solo da las celdas de esa semana", () => {
+    const [primera] = plan.flatMap((m) => m.microcycles);
+    const celdas = celdasDeSemanas([primera!]);
+    expect(celdas.length).toBeGreaterThan(0);
+    expect(celdas.length).toBeLessThanOrEqual(celdasDelPlan(plan).length);
+    for (const c of celdas) expect(celdasDelPlan(plan)).toContain(c);
   });
 
   // LA CUENTA QUE ALIMENTA EL AVISO DE CABECERA. Se mide en SESIONES (no en

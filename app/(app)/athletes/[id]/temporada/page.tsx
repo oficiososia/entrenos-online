@@ -6,11 +6,12 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
 import { datosDelMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
+import { leerSemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta-queries";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
-import { MapaDeTemporada } from "@/components/periodization/mapa-temporada/mapa-de-temporada";
+import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
 import {
   antesDeDeshacerCreacionDelAtletaAction,
   crearPlanDelAtletaAction,
@@ -31,7 +32,9 @@ const UUID = /^[0-9a-f-]{36}$/i;
  *
  * Sin plan (o con `?nuevo=1`) abre un BORRADOR: nada se escribe hasta «Crear
  * el plan». Con plan, abre el suyo (el vigente, el más reciente, o
- * `?plan=<id>`) para cambiar sus bloques con vista previa y deshacer.
+ * `?plan=<id>`) para cambiar sus bloques con vista previa y deshacer, y debajo
+ * de la tabla la SEMANA que se toque, con sus días y sus entrenos editables
+ * (`leerSemanasDelAtleta`, `components/periodization/mapa-temporada/mapa-del-atleta.tsx`).
  * `/periodization/[id]/temporada` trae aquí.
  */
 export default async function TemporadaDelAtletaPage({
@@ -51,6 +54,11 @@ export default async function TemporadaDelAtletaPage({
 
   const esNuevo = nuevo === "1" || (leido.estado === "ok" && leido.plan == null);
   const ruta = `/athletes/${id}/temporada`;
+  // La semana abierta solo existe sobre un plan ya guardado (no un borrador nuevo).
+  const semanas =
+    leido.estado === "ok" && leido.plan && !esNuevo
+      ? await leerSemanasDelAtleta(leido.plan, { id, niveles: leido.atleta.niveles })
+      : null;
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-4 sm:px-6">
@@ -101,14 +109,17 @@ export default async function TemporadaDelAtletaPage({
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({leido.mensaje})</p>
         </div>
       ) : (
-        <MapaDeTemporada
+        <MapaDelAtleta
           key={esNuevo ? "nuevo" : (leido.plan?.id ?? "nuevo")}
-          datos={datosDelMapaDelAtleta(leido)}
-          acciones={accionesDelAtleta(id)}
-          nuevo={esNuevo}
-          ruta={ruta}
-          claveBorradorLocal={`mapa-temporada:atleta:${id}:borrador-nuevo`}
-          notaDeVistaPrevia={null}
+          mapa={{
+            datos: datosDelMapaDelAtleta(leido),
+            acciones: accionesDelAtleta(id),
+            nuevo: esNuevo,
+            ruta,
+            claveBorradorLocal: `mapa-temporada:atleta:${id}:borrador-nuevo`,
+            notaDeVistaPrevia: null,
+          }}
+          semanas={semanas}
         />
       )}
     </div>
