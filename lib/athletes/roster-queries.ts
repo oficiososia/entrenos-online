@@ -603,6 +603,19 @@ export async function fetchTestAthleteIds(
   supabase: SC,
   coachId: string,
 ): Promise<Set<string>> {
+  return (await fetchTestAthleteIdsResult(supabase, coachId)).ids;
+}
+
+/**
+ * Como `fetchTestAthleteIds`, pero diciendo si la lectura FALLÓ (`readError`):
+ * un conjunto vacío por un fallo no es «no hay atletas de prueba», y quien
+ * pinta una pantalla lo avisa (la tabla del equipo de /athletes). La columna
+ * `is_test` aún sin migrar (42703) no es un fallo: no hay atletas de prueba.
+ */
+export async function fetchTestAthleteIdsResult(
+  supabase: SC,
+  coachId: string,
+): Promise<{ ids: Set<string>; readError: boolean }> {
   const { data, error } = await supabase
     .from("athletes")
     .select("id")
@@ -610,12 +623,11 @@ export async function fetchTestAthleteIds(
     .eq("is_test", true);
 
   if (error || !data) {
-    if (error && !isMissingColumnError(error)) {
-      console.error("[fetchTestAthleteIds]", error);
-    }
-    return new Set();
+    if (error && isMissingColumnError(error)) return { ids: new Set(), readError: false };
+    console.error("[fetchTestAthleteIds]", error);
+    return { ids: new Set(), readError: true };
   }
-  return new Set((data as Array<{ id: string }>).map((r) => r.id));
+  return { ids: new Set((data as Array<{ id: string }>).map((r) => r.id)), readError: false };
 }
 
 /**

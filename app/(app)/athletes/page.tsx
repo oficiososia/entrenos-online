@@ -18,7 +18,7 @@ import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
 import { parseVistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
-import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
+import { fetchTestAthleteIdsResult } from "@/lib/athletes/roster-queries";
 import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGruposDelEntrenador } from "@/lib/grupos/grupos-queries";
@@ -65,12 +65,14 @@ export default async function AthletesPage({
     // La temporada del equipo (una fila por atleta, una columna por semana) solo
     // se lee si se pide: la lista no paga el cálculo del mapa de cada atleta.
     vista === "temporada"
-      ? createClient().then(async (supabase) =>
-          leerEquipo(supabase, {
+      ? createClient().then(async (supabase) => {
+          const prueba = await fetchTestAthleteIdsResult(supabase, user.id);
+          return leerEquipo(supabase, {
             incluirDePrueba: filters.includeTest,
-            idsDePrueba: await fetchTestAthleteIds(supabase, user.id),
-          }),
-        )
+            // Sin saber cuáles son de prueba, no se oculta nada (y se avisa).
+            idsDePrueba: prueba.readError ? null : prueba.ids,
+          });
+        })
       : Promise.resolve(null),
   ]);
 
@@ -167,7 +169,9 @@ export default async function AthletesPage({
           {equipo.filas.length > 0 ? (
             <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
           ) : equipo.lecturasCaidas.length > 0 ? null : (
-            <p className="text-sm text-muted-foreground">Solo atletas de prueba (ocultos)</p>
+            <p className="text-sm text-muted-foreground">
+              {equipo.ocultosDePrueba > 0 ? "Solo atletas de prueba (ocultos)" : "Sin atletas activos"}
+            </p>
           )}
         </>
       ) : null}

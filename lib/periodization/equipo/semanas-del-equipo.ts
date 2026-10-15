@@ -21,13 +21,13 @@
  *   · el plan que se abre al tocar al atleta: el que cubre hoy o, si no hay,
  *     el que empieza antes;
  *   · sin plan, la fila existe igual, vacía, con su «Planificar».
+ * (Los atletas de prueba no llegan: los quita la lectura antes de leer planes.)
  *
  * Lo llaman `equipo-queries.ts` (la lectura) y la pantalla
  * (`components/periodization/equipo/tabla-del-equipo.tsx`); lo prueba
  * `semanas-del-equipo.test.ts`. Puro: sin reloj (`hoy` entra), sin React.
  */
 
-import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { borradorDesdeGuardado, type EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { nombreDeBloque } from "@/lib/periodization/mapa-temporada/borrador";
 import { tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
@@ -149,17 +149,11 @@ export interface AtletaConPlanes {
 /**
  * Todas las filas del equipo, en el orden de la pantalla: los atletas de cada
  * grupo juntos (grupos por nombre; los que no tienen grupo, al final) y, dentro,
- * por nombre. Los atletas de prueba (`athletes.is_test`) se quitan salvo que
- * `incluirDePrueba` (el interruptor «Mostrar atletas de prueba»).
+ * por nombre. Los atletas de prueba ya llegan quitados: los quita la lectura
+ * (`equipo-queries.ts`) ANTES de leer sus planes.
  */
-export function construirEquipo(args: {
-  atletas: readonly AtletaConPlanes[];
-  hoy: string;
-  incluirDePrueba: boolean;
-  idsDePrueba: ReadonlySet<string>;
-}): FilaDelEquipo[] {
-  const visibles = args.incluirDePrueba ? [...args.atletas] : hideTestAthletes(args.atletas, (a) => a.id, args.idsDePrueba);
-  return visibles
+export function construirEquipo(args: { atletas: readonly AtletaConPlanes[]; hoy: string }): FilaDelEquipo[] {
+  return args.atletas
     .map((a) => filaDelEquipo({ ...a, hoy: args.hoy }))
     .sort((a, b) => {
       if (a.grupo && !b.grupo) return -1;

@@ -58,6 +58,7 @@ function datosDelPlan() {
       data: [
         {
           id: "m1",
+          periodization_id: "p1",
           start_date: "2026-10-19",
           end_date: "2026-11-15",
           order_index: 0,
@@ -101,12 +102,57 @@ describe("leerEquipo", () => {
     expect(luis).toMatchObject({ planAbierto: null, celdas: {}, planes: [] });
   });
 
-  it("oculta a los atletas de prueba salvo que se pidan", async () => {
+  it("oculta a los atletas de prueba salvo que se pidan, y lo cuenta", async () => {
     const guion = { athletes: ATLETAS, ...datosDelPlan() };
     const sin = await leerEquipo(cliente(guion), { hoy: HOY, incluirDePrueba: false, idsDePrueba: new Set(["a3"]) });
     expect(sin.filas.map((f) => f.atleta.id)).toEqual(["a1", "a2"]);
+    expect(sin.ocultosDePrueba).toBe(1);
     const con = await leerEquipo(cliente(guion), { hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set(["a3"]) });
     expect(con.filas.map((f) => f.atleta.id)).toEqual(["a1", "a2", "a3"]);
+    expect(con.ocultosDePrueba).toBe(0);
+  });
+
+  it("los de prueba se quitan ANTES de leer sus planes: si todos lo son, no se pregunta por planes", async () => {
+    const c = cliente({ athletes: { data: [FICHA("a3", "Prueba", 5)] }, ...datosDelPlan() });
+    const r = await leerEquipo(c, { hoy: HOY, incluirDePrueba: false, idsDePrueba: new Set(["a3"]) });
+    expect(r.filas).toEqual([]);
+    expect(r.ocultosDePrueba).toBe(1);
+    expect(c.consultadas).toEqual(["athletes"]);
+  });
+
+  it("sin atletas de prueba ocultos (solo inactivos, o ninguno), `ocultosDePrueba` es 0", async () => {
+    const r = await leerEquipo(cliente({ athletes: { data: [] } }), { hoy: HOY, incluirDePrueba: false, idsDePrueba: new Set(["a3"]) });
+    expect(r.ocultosDePrueba).toBe(0);
+  });
+
+  it("la estructura de todos los planes en tanda: las fases UNA vez, no una por plan", async () => {
+    const datos = datosDelPlan();
+    const dosPlanes = {
+      ...datos,
+      periodizations: {
+        data: [
+          ...(datos.periodizations.data as Array<Record<string, unknown>>),
+          { id: "p2", name: "Maratón", start_date: "2026-10-19", end_date: "2026-11-15", athlete_id: "a2", recovery_cycle_weeks_override: null },
+        ],
+      },
+    };
+    const c = cliente({ athletes: ATLETAS, ...dosPlanes });
+    await leerEquipo(c, { hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set() });
+    expect(c.consultadas.filter((t) => t === "training_phases")).toHaveLength(1);
+    expect(c.consultadas.filter((t) => t === "mesocycles")).toHaveLength(1);
+    expect(c.consultadas.filter((t) => t === "microcycles")).toHaveLength(1);
+  });
+
+  it("si no se pueden leer los grupos, lo dice (no enseña a todos «sin grupo» como si fuera verdad)", async () => {
+    const c = cliente({ athletes: ATLETAS, ...datosDelPlan(), athlete_group_members: { error: { code: "57014", message: "statement timeout" } } });
+    const r = await leerEquipo(c, { hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set() });
+    expect(r.lecturasCaidas).toContain("Los grupos de tus atletas");
+  });
+
+  it("si no se supo qué atletas son de prueba, no oculta a nadie y lo dice", async () => {
+    const r = await leerEquipo(cliente({ athletes: ATLETAS, ...datosDelPlan() }), { hoy: HOY, incluirDePrueba: false, idsDePrueba: null });
+    expect(r.filas).toHaveLength(3);
+    expect(r.lecturasCaidas).toContain("Qué atletas son de prueba");
   });
 
   it("si no se pueden leer los planes, lo dice y no los da por inexistentes", async () => {
@@ -125,7 +171,7 @@ describe("leerEquipo", () => {
 
   it("si no se pueden leer los atletas, no hay filas y lo dice", async () => {
     const r = await leerEquipo(cliente({ athletes: { error: { code: "57014", message: "statement timeout" } } }), { hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set() });
-    expect(r).toEqual({ hoy: HOY, filas: [], lecturasCaidas: ["Tus atletas"] });
+    expect(r).toEqual({ hoy: HOY, filas: [], lecturasCaidas: ["Tus atletas"], ocultosDePrueba: 0 });
   });
 
   it("sin atletas no pregunta por planes", async () => {

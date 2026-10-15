@@ -148,29 +148,20 @@ describe("el equipo", () => {
   const prueba: AtletaConPlanes = { id: "a4", nombre: "Atleta de prueba", grupo: null, planes: [plan("p4", "2026-10-19", [{ semanas: 2, fase: "base" }])] };
   const todos = [luis, prueba, ana, bea];
 
-  it("oculta los atletas de prueba salvo que se pidan", () => {
-    const sin = construirEquipo({ atletas: todos, hoy: HOY, incluirDePrueba: false, idsDePrueba: new Set(["a4"]) });
-    expect(sin.map((f) => f.atleta.id)).not.toContain("a4");
-    const con = construirEquipo({ atletas: todos, hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set(["a4"]) });
-    expect(con.map((f) => f.atleta.id)).toContain("a4");
-    expect(sin).toHaveLength(3);
-    expect(con).toHaveLength(4);
-  });
-
   it("agrupa por grupo (por nombre) y deja al final a los que no tienen; dentro, por nombre", () => {
-    const filas = construirEquipo({ atletas: todos, hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set() });
+    const filas = construirEquipo({ atletas: todos, hoy: HOY });
     expect(filas.map((f) => f.atleta.nombre)).toEqual(["Ana Ruiz", "Bea Sanz", "Atleta de prueba", "Luis Vega"]);
     const secciones = seccionesPorGrupo(filas);
     expect(secciones.map((s) => [s.grupo?.nombre ?? null, s.filas.length])).toEqual([["Adarraga", 2], [null, 2]]);
   });
 
   it("sin ningún grupo, una sola sección sin grupo", () => {
-    const filas = construirEquipo({ atletas: [luis, prueba], hoy: HOY, incluirDePrueba: true, idsDePrueba: new Set() });
+    const filas = construirEquipo({ atletas: [luis, prueba], hoy: HOY });
     expect(seccionesPorGrupo(filas).map((s) => s.grupo)).toEqual([null]);
   });
 
   it("los atletas sin plan aparecen igual", () => {
-    const filas = construirEquipo({ atletas: todos, hoy: HOY, incluirDePrueba: false, idsDePrueba: new Set(["a4"]) });
+    const filas = construirEquipo({ atletas: todos, hoy: HOY });
     const l = filas.find((f) => f.atleta.id === "a2")!;
     expect(l.planAbierto).toBeNull();
     expect(l.celdas).toEqual({});
