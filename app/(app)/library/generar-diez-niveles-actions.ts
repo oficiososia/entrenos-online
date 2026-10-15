@@ -25,6 +25,7 @@ import {
 
 const idSchema = z.number().int().positive();
 
+/** Lo que haría «generar para los diez» con ese peldaño, sin escribir nada. */
 export async function previsualizarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
   const user = await requireUser();
   const id = idSchema.safeParse(workoutId);
@@ -33,6 +34,7 @@ export async function previsualizarDiezNiveles(workoutId: number): Promise<Resul
   return generarParaDiezNiveles(id.data, { supabase, userId: user.id, modo: "vista_previa" });
 }
 
+/** Escribe la cadena (machine_composed) y devuelve lo escrito para «Deshacer». */
 export async function generarDiezNiveles(workoutId: number): Promise<ResultadoDiezNiveles> {
   const user = await requireUser();
   const id = idSchema.safeParse(workoutId);
@@ -63,6 +65,7 @@ export async function guardarSemillaDelPlan(input: z.input<typeof semillaSchema>
   return r;
 }
 
+/** Deshace lo que escribió `generarDiezNiveles`, en orden inverso. */
 export async function deshacerGenerarDiezNiveles(
   escritos: PeldanoEscrito[],
   zonaDeLaCelda: string,
