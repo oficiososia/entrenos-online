@@ -23,7 +23,13 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
     <div className="flex flex-col gap-2" data-testid="deshecho" role="status">
       <p className="text-sm font-medium">
         Deshecho: {plural(resultado.sesionesBorradas, "sesión borrada", "sesiones borradas")},{" "}
-        {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
+        <span data-testid="planificadas-borradas">
+          {plural(resultado.planificadasBorradas, "día planificado borrado", "días planificados borrados")}
+        </span>
+        {resultado.temporadasBorradas > 0
+          ? ` (${plural(resultado.temporadasBorradas, "temporada", "temporadas")} del corpus)`
+          : ""}
+        , {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
         {plural(resultado.gruposBorrados, "grupo borrado", "grupos borrados")}. Los grupos de quien se movió han
         vuelto a como estaban.
       </p>

@@ -18,11 +18,15 @@
  * cuántas de estas tendrán TSS (`cruce.ts`). Sin los datos de un atleta,
  * `cruce` es `null` (todavía no se han leído: la pantalla dice que está
  * comprobando, no inventa un cero). «Ya estaban» sale de `yaImportadas`: las
- * huellas que el atleta ya tiene guardadas. Para un atleta que aún no existe no
- * hay nada guardado ni nada vivo, y la pantalla le pasa un cruce vacío.
+ * huellas que el atleta ya tiene guardadas (lo hecho y lo planificado del
+ * corpus). Para un atleta que aún no existe no hay nada guardado ni nada vivo,
+ * y la pantalla le pasa un cruce vacío.
  *
- * `filasAGuardar` es la otra cara: QUÉ filas hay que mandar al servidor (las
- * hechas que no estaban), con el `orden` que fija su huella.
+ * `filasAGuardar` es la otra cara: QUÉ filas hay que mandar al servidor (las que
+ * traen una sesión hecha o un día planificado que no estaban), con el `orden`
+ * que fija su huella. De una fila cuya parte hecha ya estaba solo viajan sus 6
+ * columnas planificadas (`soloLoPlanificado`): ni se vuelve a mandar lo
+ * ejecutado ni el servidor lo cuenta otra vez como «ya estaba».
  *
  * ## Qué es una «fila»
  *
@@ -32,7 +36,7 @@
  */
 
 import { cruzar, type CruceDeAtleta, type DatosDelCruce, type SesionNueva } from "./cruce";
-import type { FilaTp } from "./filas";
+import { soloLoPlanificado, type FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
 import type { SesionAGuardar } from "./sesiones";
 import { temporadaDe } from "./temporada";
@@ -48,7 +52,7 @@ export interface FicheroLeido {
   sinDia?: number;
 }
 
-/** Lo que ya está guardado de un atleta (las huellas de `trainingpeaks_activities`; lo planificado, vacío hasta F4). */
+/** Lo que ya está guardado de un atleta: las huellas de `trainingpeaks_activities` y las del corpus (con su id delante). */
 export interface HuellasYaImportadas {
   hechas: ReadonlySet<string>;
   planificadas: ReadonlySet<string>;
@@ -192,10 +196,12 @@ export function pasadaEnSeco(
 }
 
 /**
- * Las filas que hay que MANDAR al servidor para guardar, por atleta: las
- * sesiones hechas, sin repetidas entre ZIP y sin las que el atleta ya tiene
- * guardadas, con el `orden` que fija su huella. Es exactamente lo que
- * `pasadaEnSeco` cuenta como `hechasQueEntran`.
+ * Las filas que hay que MANDAR al servidor para guardar, por atleta: las que
+ * traen una sesión hecha o un día planificado que el atleta no tiene guardado,
+ * sin repetidas entre ZIP, con el `orden` que fija su huella. Es exactamente
+ * lo que `pasadaEnSeco` cuenta como `hechasQueEntran` y `planificadasQueEntran`
+ * (una fila puede llevar las dos). Si su parte hecha ya estaba, viajan solo sus
+ * columnas planificadas.
  */
 export function filasAGuardar(
   ficheros: readonly FicheroLeido[],
@@ -204,10 +210,22 @@ export function filasAGuardar(
   const out = new Map<string, SesionAGuardar[]>();
   for (const [atletaRef, suyos] of porAtleta(ficheros)) {
     const ya = yaImportadas.get(atletaRef) ?? VACIAS;
-    const sesiones = unionDe(atletaRef, suyos)
-      .unicas.filter(({ fila, huella }) => fila.hecho && !ya.hechas.has(huella))
-      .map(({ fila, orden }) => ({ orden, crudo: fila.crudo }));
+    const sesiones: SesionAGuardar[] = [];
+    for (const { fila, huella, orden } of unionDe(atletaRef, suyos).unicas) {
+      const hecha = fila.hecho !== null && !ya.hechas.has(huella);
+      const planificada = fila.planificado !== null && !ya.planificadas.has(huella);
+      if (hecha) sesiones.push({ orden, crudo: fila.crudo });
+      else if (planificada) sesiones.push({ orden, crudo: soloLoPlanificado(fila.crudo) });
+    }
     if (sesiones.length > 0) out.set(atletaRef, sesiones);
   }
   return out;
+}
+
+/**
+ * Las temporadas que reciben días planificados nuevos, sumadas entre atletas
+ * (la misma temporada de dos atletas son dos temporadas del corpus).
+ */
+export function temporadasConPlanificadas(pasada: PasadaEnSeco): number {
+  return pasada.atletas.reduce((n, a) => n + a.temporadas.filter((t) => t.planificadas > 0).length, 0);
 }

@@ -20,13 +20,45 @@
 
 import type { ResultadoCarga } from "./carga-core";
 
-/** Lo que viaja por sesión desde el navegador: ver `sesiones-core.ts`. */
+/** Lo que viaja por fila desde el navegador: ver `sesiones-core.ts`. */
 export interface SesionAGuardar {
   /** Su orden entre las filas del fichero con el mismo día, tipo y título (ver `construirHuella`). */
   orden: number;
-  /** Las columnas del CSV por nombre canónico (`COLUMNAS_TP`). */
+  /**
+   * Las columnas del CSV por nombre canónico (`COLUMNAS_TP`). Si de la fila
+   * solo falta guardar lo planificado, solo viajan esas 6 (`soloLoPlanificado`).
+   */
   crudo: Record<string, string>;
 }
+
+/**
+ * Lo que cuenta UNA llamada de guardado (y, sumado, la pantalla por atleta).
+ * Una fila puede dar una sesión hecha, un día planificado, las dos cosas o
+ * ninguna (`filas.ts`).
+ */
+export interface CuentaDeGuardado {
+  /** Sesiones hechas nuevas que se han escrito. */
+  guardadas: number;
+  /** Sesiones hechas que ya estaban (otra importación o un reintento): no se pisan. */
+  yaEstaban: number;
+  /** Filas de las que no se ha podido sacar ni una sesión hecha ni un día planificado. */
+  descartadas: number;
+  /** Días planificados nuevos que han entrado en el corpus. */
+  planificadas: number;
+  /** Días planificados que ya estaban en el corpus: no se pisan. */
+  planificadasYaEstaban: number;
+  /** Las temporadas del corpus (su primer día, `AAAA-MM-DD`) que han recibido días nuevos. */
+  temporadas: string[];
+}
+
+export const CUENTA_VACIA: CuentaDeGuardado = {
+  guardadas: 0,
+  yaEstaban: 0,
+  descartadas: 0,
+  planificadas: 0,
+  planificadasYaEstaban: 0,
+  temporadas: [],
+};
 
 /**
  * Lo que contesta `guardarSesionesAction` (el tipo vive aquí, y no en el fichero
@@ -34,17 +66,14 @@ export interface SesionAGuardar {
  * un módulo `"use server"`).
  */
 export type ResultadoGuardarAccion =
-  | {
+  | ({
       ok: true;
-      guardadas: number;
-      yaEstaban: number;
-      descartadas: number;
       /** Solo con `ultimo`: qué pasó con la carga de este atleta. */
       carga: ResultadoCarga | null;
       /** Si las sesiones se guardaron pero no se pudo calcular la carga: por qué. */
       errorDeCarga: string | null;
-    }
-  | { ok: false; error: string; guardadas: number; yaEstaban: number; descartadas: number };
+    } & CuentaDeGuardado)
+  | ({ ok: false; error: string } & CuentaDeGuardado);
 
 /** Tope de bytes de las sesiones de UNA llamada (el action admite ~1 MB). */
 export const LIMITE_DE_BYTES = 600_000;

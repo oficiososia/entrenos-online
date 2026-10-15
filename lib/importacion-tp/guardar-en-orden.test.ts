@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { guardarEnOrden, sesionesDelTrabajo, type Guardar, type Progreso, type TrabajoDeAtleta } from "./guardar-en-orden";
-import type { ResultadoGuardarAccion, SesionAGuardar } from "./sesiones";
+import { CUENTA_VACIA, type ResultadoGuardarAccion, type SesionAGuardar } from "./sesiones";
 
 const s = (n: number): SesionAGuardar => ({ orden: n, crudo: {} });
 const trabajo = (atletaId: string, nombre: string, llamadas: number[], nuevo = false): TrabajoDeAtleta => ({
@@ -13,9 +13,8 @@ const trabajo = (atletaId: string, nombre: string, llamadas: number[], nuevo = f
 
 const ok = (filas: number, extra: Partial<Extract<ResultadoGuardarAccion, { ok: true }>> = {}): ResultadoGuardarAccion => ({
   ok: true,
+  ...CUENTA_VACIA,
   guardadas: filas,
-  yaEstaban: 0,
-  descartadas: 0,
   carga: null,
   errorDeCarga: null,
   ...extra,
@@ -48,6 +47,16 @@ describe("guardarEnOrden", () => {
     expect(r.porAtleta[0]).toMatchObject({ guardadas: 4, yaEstaban: 2 });
   });
 
+  it("suma los días planificados y UNE las temporadas del corpus entre trozos (la misma temporada en dos trozos es una)", async () => {
+    let n = 0;
+    const guardar: Guardar = async (_i, _a, f) =>
+      ++n === 1
+        ? ok(f.length, { planificadas: 3, planificadasYaEstaban: 1, temporadas: ["2024-07-01", "2025-07-01"] })
+        : ok(f.length, { planificadas: 2, temporadas: ["2025-07-01"] });
+    const r = await guardarEnOrden("imp", [trabajo("a1", "Ana", [3, 3])], guardar);
+    expect(r.porAtleta[0]).toMatchObject({ planificadas: 5, planificadasYaEstaban: 1, temporadas: ["2024-07-01", "2025-07-01"] });
+  });
+
   it("avisa del progreso ANTES de cada llamada, con las sesiones ya hechas", async () => {
     const vistos: Progreso[] = [];
     await guardarEnOrden("imp", [trabajo("a1", "Ana", [3, 2]), trabajo("a2", "Bea", [4])], async (_i, _a, f) => ok(f.length), {
@@ -63,7 +72,7 @@ describe("guardarEnOrden", () => {
 
   it("si una llamada falla PARA y dice cuál: no sigue con los demás atletas", async () => {
     const guardar = vi.fn<Guardar>(async (_i, atleta, f, ultimo) =>
-      atleta === "a1" && !ultimo ? ok(f.length) : { ok: false, error: "La RLS no me deja.", guardadas: 1, yaEstaban: 0, descartadas: 0 },
+      atleta === "a1" && !ultimo ? ok(f.length) : { ok: false, error: "La RLS no me deja.", ...CUENTA_VACIA, guardadas: 1 },
     );
     const r = await guardarEnOrden("imp", [trabajo("a1", "Ana", [3, 2]), trabajo("a2", "Bea", [4])], guardar);
     expect(guardar).toHaveBeenCalledTimes(2);
@@ -90,7 +99,7 @@ describe("guardarEnOrden", () => {
     const trabajos = [trabajo("a1", "Ana", [3, 2]), trabajo("a2", "Bea", [4])];
     let falla = true;
     const guardar: Guardar = async (_i, atleta, f, ultimo) => {
-      if (atleta === "a1" && ultimo && falla) return { ok: false, error: "timeout", guardadas: 0, yaEstaban: 0, descartadas: 0 };
+      if (atleta === "a1" && ultimo && falla) return { ok: false, error: "timeout", ...CUENTA_VACIA };
       return ok(f.length, ultimo ? { carga: CARGA } : {});
     };
     const primera = await guardarEnOrden("imp", trabajos, guardar);

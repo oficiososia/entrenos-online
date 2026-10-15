@@ -61,7 +61,16 @@ describe("deshacerImportacion — ida y vuelta", () => {
     expect(bd.filas("athletes")).toHaveLength(5);
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 0, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+    expect(r).toEqual({
+      ok: true,
+      importacionId,
+      sesionesBorradas: 0,
+      planificadasBorradas: 0,
+      temporadasBorradas: 0,
+      atletasBorrados: 4,
+      gruposBorrados: 1,
+      conservados: [],
+    });
 
     const despues = JSON.stringify({
       athletes: bd.filas("athletes"),
@@ -351,7 +360,16 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     expect(bd.filas("trainingpeaks_activities")).toHaveLength(3);
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(r).toEqual({ ok: true, importacionId, sesionesBorradas: 3, atletasBorrados: 4, gruposBorrados: 1, conservados: [] });
+    expect(r).toEqual({
+      ok: true,
+      importacionId,
+      sesionesBorradas: 3,
+      planificadasBorradas: 0,
+      temporadasBorradas: 0,
+      atletasBorrados: 4,
+      gruposBorrados: 1,
+      conservados: [],
+    });
     expect(bd.filas("trainingpeaks_activities")).toEqual([]);
     // El atleta que ya existía sigue ahí; los creados se han ido (sus sesiones no los bloquearon).
     expect(bd.filas("athletes").map((a) => a.id)).toEqual(["viejo-1"]);
@@ -386,7 +404,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     bd.tablas.tp_importaciones[0].resumen = { hechas: 12, ficheros: 2 };
     await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
     await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2 });
+    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0 });
   });
 
   it("una importación sin sesiones: 0, y no pregunta más de lo necesario", async () => {
@@ -504,5 +522,109 @@ describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda c
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
     expect(r.ok && r.sesionesBorradas).toBe(3);
     expect(await leer()).toEqual(antes);
+  });
+});
+
+/* ------------------------------------------------------------------ */
+/* F4a: los días planificados del corpus                               */
+/* ------------------------------------------------------------------ */
+
+/** Un día planificado (y no hecho) de bici. */
+const plan = (dia: string, titulo = `Plan ${dia}`): SesionAGuardar => ({
+  orden: 1,
+  crudo: { ...vacia, WorkoutDay: dia, WorkoutType: "Bike", Title: titulo, WorkoutDescription: "2h Z2", PlannedDuration: "2" },
+});
+
+describe("deshacerImportacion — los días planificados del corpus", () => {
+  it("los borra por SELLO, borra la temporada que se queda vacía y OLVIDA el seudónimo vacío (identidad y perfil); lo dice", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [plan("2025-09-01"), plan("2026-08-01"), carrera("2026-03-01")]);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, "viejo-1", [plan("2025-10-01")]);
+    expect(bd.filas("corpus_sesiones")).toHaveLength(3);
+    expect(bd.filas("corpus_temporadas")).toHaveLength(3);
+    expect(bd.filas("corpus_identidad")).toHaveLength(2);
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, sesionesBorradas: 1, planificadasBorradas: 3, temporadasBorradas: 3, atletasBorrados: 4 });
+    for (const t of ["corpus_sesiones", "corpus_temporadas", "corpus_identidad", "corpus_perfiles"]) expect(bd.filas(t), t).toEqual([]);
+    // La fila de la importación NO se borra (queda el rastro) y anota lo borrado.
+    expect(bd.filas("tp_importaciones")[0]).toMatchObject({ resumen: expect.objectContaining({ sesionesBorradas: 1, planificadasBorradas: 3 }) });
+    expect(bd.filas("tp_importaciones")[0].deshecha_at).not.toBeNull();
+  });
+
+  it("la temporada que pierde PARTE vuelve a pendiente; lo de otra importación no se toca; y el atleta creado con corpus de otra importación se queda", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    bd.tablas.tp_importaciones.push({ id: "otra", coach_id: COACH, deshecha_at: null, atletas_creados: [], grupos_creados: [], pertenencias_antes: [], resumen: {} });
+    await guardarSesiones(bd.cliente(), COACH, "otra", id("Lucía"), [plan("2025-09-01")]);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [plan("2025-10-01")]);
+    // La temporada ya tenía su resumen y su veredicto.
+    Object.assign(bd.filas("corpus_temporadas")[0], {
+      estado: "generado",
+      resumen: { idea: "Base" },
+      modelo: "gpt-5",
+      generado_at: "2026-10-14T11:00:00.000Z",
+      veredicto: "confirmado",
+      veredicto_at: "2026-10-14T12:00:00.000Z",
+    });
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, planificadasBorradas: 1, temporadasBorradas: 0 });
+    expect(bd.filas("corpus_sesiones").map((s) => s.importacion_id)).toEqual(["otra"]);
+    expect(bd.filas("corpus_temporadas")[0]).toMatchObject({ estado: "pendiente", resumen: null, veredicto: "pendiente", veredicto_at: null });
+    expect(bd.filas("corpus_identidad")).toHaveLength(1);
+    if (!r.ok) return;
+    expect(r.conservados).toEqual([
+      expect.objectContaining({ tipo: "atleta", id: id("Lucía"), motivo: expect.stringContaining("días planificados de otra importación") }),
+    ]);
+  });
+
+  it("más de 1.000 días planificados: pagina, un DELETE por perfil (sello + perfil) y cuenta antes y después", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    const muchos = Array.from({ length: 1100 }, (_, i) => plan(new Date(Date.UTC(2020, 0, 1 + i)).toISOString().slice(0, 10)));
+    for (let i = 0; i < muchos.length; i += 500) await guardarSesiones(bd.cliente(), COACH, importacionId, id("Mario"), muchos.slice(i, i + 500));
+    await guardarSesiones(bd.cliente(), COACH, importacionId, "viejo-1", [plan("2026-03-01")]);
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok && r.planificadasBorradas).toBe(1101);
+    const borrados = bd.hechas("delete", "corpus_sesiones");
+    expect(borrados).toHaveLength(2);
+    for (const b of borrados) expect(b.filtros.map((x) => x[1]).sort()).toEqual(["importacion_id", "perfil_id"]);
+    expect(bd.filas("corpus_sesiones")).toEqual([]);
+  });
+
+  it("si el corpus no se puede leer (migración sin aplicar): para, error normal y anotado, y NO borra ningún atleta", async () => {
+    const bd = baseDeDatos();
+    const { importacionId } = await aplicada(bd);
+    bd.ausentes.add("corpus_sesiones");
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toContain("No se ha borrado ningún atleta");
+    expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
+    expect(bd.filas("athletes")).toHaveLength(5);
+    expect(bd.filas("tp_importaciones")[0].deshecha_at).toBeNull();
+  });
+
+  it("si la RLS deja el DELETE en cero filas (sin error), lo dice en vez de contarlos borrados", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [plan("2025-09-01"), plan("2025-09-02")]);
+    const real = bd.cliente();
+    const cliente = {
+      from: (t: string) => {
+        const q = real.from(t as never) as unknown as Record<string, (...a: unknown[]) => unknown>;
+        if (t !== "corpus_sesiones") return q;
+        return new Proxy(q, {
+          get: (obj, prop) => (prop === "delete" ? () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }) : obj[prop as string]),
+        });
+      },
+    } as unknown as ReturnType<BdFalsa["cliente"]>;
+    const r = await deshacerImportacion(cliente, COACH, importacionId);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/No he podido borrar 2 de los 2 días planificados.*No se ha borrado ningún atleta/);
+    expect(bd.filas("athletes")).toHaveLength(5);
   });
 });

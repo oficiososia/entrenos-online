@@ -1,16 +1,26 @@
 /**
  * UNA BASE DE DATOS FALSA, EN MEMORIA — SOLO PARA LOS TESTS de
- * `lib/importacion-tp/` y `lib/athletes/alta.ts`.
+ * `lib/importacion-tp/`, `lib/corpus/` y `lib/athletes/alta.ts`.
  *
  * Imita lo mínimo de PostgREST que usan el alta del atleta, las escrituras de
- * grupos y el aplicar/deshacer/guardar de la importación: `select` (con `eq`,
- * `in`, `is`, `gte`, `order`, `range`, `limit`, `single`, `maybeSingle` y el
- * recuento `{ count: "exact", head: true }`), `insert`, `update`, `delete` y
- * `upsert` (con `.select()` para devolver filas), un id automático donde la
- * tabla lo genera, borrado en cascada, restricciones únicas (un `insert` de
- * varias filas es ATÓMICO, como en Postgres: si una choca no entra ninguna) y
- * fallos inyectables por tabla y operación. No es un simulador de SQL: cada
- * test dice qué tablas existen y qué contienen.
+ * grupos, el aplicar/deshacer/guardar de la importación y el corpus: `select`
+ * (con `eq`, `neq`, `in`, `is`, `gt`, `gte`, `lt`, `lte`, `order`, `range`,
+ * `limit`, `single`, `maybeSingle` y el recuento `{ count: "exact", head: true }`),
+ * `insert`, `update`, `delete` y `upsert` (también con `ignoreDuplicates`, que
+ * es `on conflict do nothing`; con `.select()` para devolver filas), un id
+ * automático donde la tabla lo genera, borrado en cascada (en cadena, y el
+ * trigger de olvido del corpus), restricciones únicas (un `insert` de varias
+ * filas es ATÓMICO, como en Postgres: si una choca no entra ninguna) y fallos
+ * inyectables por tabla y operación. No es un simulador de SQL: cada test dice
+ * qué tablas existen y qué contienen.
+ *
+ * Del corpus (migración 20261015090000) imita además lo que el código tiene que
+ * RESPETAR y que un descuido rompería en producción: las CHECK de
+ * `corpus_sesiones` y `corpus_temporadas` (23514) y los permisos de tabla
+ * (42501: sin UPDATE en perfiles, identidad y sesiones; en temporadas, solo de
+ * las columnas concedidas, y un `upsert` que actualice pediría UPDATE de
+ * `perfil_id`). La RLS no: el aislamiento por entrenador lo prueba
+ * `lib/corpus/migracion-corpus.test.ts` sobre Postgres de verdad.
  *
  * Ningún código de la app lo importa (lo vigila `git grep`): solo
  * `*.test.ts`.
@@ -22,6 +32,7 @@ import type { Database } from "@/lib/database.types";
 
 export type Fila = Record<string, unknown>;
 type Operacion = "select" | "insert" | "update" | "delete" | "upsert";
+type ErrorFalso = { code: string; message: string };
 
 export interface Consulta {
   tabla: string;
@@ -68,10 +79,20 @@ export class BdFalsa {
   ausentes = new Set<string>();
   /** Simula `athletes_email_unico` (migración 20261014130000 aplicada). */
   emailUnico = true;
+  /** El `now()` con que entran las filas del corpus (los tests lo adelantan para simular «después»). */
+  ahora = AHORA;
   private fallos: Fallo[] = [];
   private contador = 0;
 
-  private readonly idAutomatico = new Set(["athletes", "athlete_groups", "tp_importaciones", "trainingpeaks_activities"]);
+  private readonly idAutomatico = new Set([
+    "athletes",
+    "athlete_groups",
+    "tp_importaciones",
+    "trainingpeaks_activities",
+    "corpus_perfiles",
+    "corpus_sesiones",
+    "corpus_temporadas",
+  ]);
   private readonly porDefecto: Record<string, (fila: Fila) => Fila> = {
     athletes: () => ({ user_id: null, photo_path: null, coach_notes: null }),
     athlete_groups: () => ({ created_at: AHORA, updated_at: AHORA }),
@@ -89,16 +110,65 @@ export class BdFalsa {
       created_at: AHORA,
       start_date_local: `${String(n.workout_day)}T00:00:00+00:00`,
     }),
+    corpus_perfiles: () => ({ created_at: this.ahora }),
+    corpus_identidad: () => ({ created_at: this.ahora }),
+    corpus_sesiones: () => ({
+      titulo: "",
+      descripcion: "",
+      duracion_planificada_h: null,
+      distancia_planificada_m: null,
+      created_at: this.ahora,
+    }),
+    corpus_temporadas: () => ({
+      perfil_entonces: {},
+      resumen: null,
+      estado: "pendiente",
+      modelo: null,
+      coste_usd: null,
+      error_mensaje: null,
+      generado_at: null,
+      veredicto: "pendiente",
+      veredicto_texto: null,
+      veredicto_at: null,
+      created_at: this.ahora,
+    }),
   };
-  /** Padre → [tabla hija, columna]: lo que la FK `on delete cascade` borra. */
+  /** Padre → [tabla hija, columna]: lo que la FK `on delete cascade` borra (en cadena). */
   private readonly cascadas: Record<string, Array<[string, string]>> = {
     athletes: [
       ["athlete_discipline_levels", "athlete_id"],
       ["athlete_group_members", "athlete_id"],
       ["trainingpeaks_activities", "athlete_id"],
+      ["corpus_identidad", "athlete_id"],
     ],
     athlete_groups: [["athlete_group_members", "group_id"]],
-    tp_importaciones: [["trainingpeaks_activities", "importacion_id"]],
+    tp_importaciones: [
+      ["trainingpeaks_activities", "importacion_id"],
+      ["corpus_sesiones", "importacion_id"],
+    ],
+    corpus_perfiles: [
+      ["corpus_identidad", "perfil_id"],
+      ["corpus_sesiones", "perfil_id"],
+      ["corpus_temporadas", "perfil_id"],
+    ],
+  };
+  /** Lo que UPDATE puede tocar en las tablas del corpus (sus `grant`); un conjunto vacío = sin UPDATE. */
+  private readonly updateConcedido: Record<string, ReadonlySet<string>> = {
+    corpus_perfiles: new Set(),
+    corpus_identidad: new Set(),
+    corpus_sesiones: new Set(),
+    corpus_temporadas: new Set([
+      "perfil_entonces",
+      "resumen",
+      "estado",
+      "modelo",
+      "coste_usd",
+      "error_mensaje",
+      "generado_at",
+      "veredicto",
+      "veredicto_texto",
+      "veredicto_at",
+    ]),
   };
 
   constructor(tablas: Record<string, Fila[]> = {}) {
@@ -144,6 +214,7 @@ export class BdFalsa {
     let limite: number | null = null;
     let orden: { col: string; asc: boolean } | null = null;
     let onConflict: string[] = [];
+    let ignorarDuplicados = false;
 
     const filtro = (op: string) => (col: string, v: unknown) => {
       q.filtros.push([op, col, v]);
@@ -162,8 +233,12 @@ export class BdFalsa {
             return (v as unknown[]).includes(x);
           case "is":
             return v === null ? x == null : x === v;
+          case "gt":
+            return x != null && comparar(x, v) > 0;
           case "gte":
             return comparar(x, v) >= 0;
+          case "lt":
+            return x != null && comparar(x, v) < 0;
           case "lte":
             return comparar(x, v) <= 0;
           default:
@@ -201,6 +276,10 @@ export class BdFalsa {
         if (desdeHasta) resultado = resultado.slice(desdeHasta[0], desdeHasta[1] + 1);
         if (limite != null) resultado = resultado.slice(0, limite);
       } else if (q.op === "insert" || q.op === "upsert") {
+        // `on conflict do update` pide UPDATE de lo que escribe; `do nothing`, solo INSERT.
+        if (q.op === "upsert" && !ignorarDuplicados && tabla in this.updateConcedido) {
+          return { data: null, error: sinPermiso(tabla) };
+        }
         const nuevas = (Array.isArray(q.valor) ? q.valor : [q.valor]) as Fila[];
         // Atómico: las filas se aceptan en una lista aparte y solo entran si TODAS caben.
         const aceptadas: Fila[] = [];
@@ -208,22 +287,35 @@ export class BdFalsa {
           const base: Fila = { ...(this.porDefecto[tabla]?.(n) ?? {}), ...n };
           if (this.idAutomatico.has(tabla) && base.id == null) base.id = this.idNuevo(tabla);
           if (q.op === "upsert") {
-            const i = filas.findIndex((f) => onConflict.every((c) => f[c] === base[c]));
+            const enConflicto = (f: Fila) => onConflict.every((c) => f[c] === base[c]);
+            // `do nothing`: la que ya está (o la que ya entra en esta misma sentencia) no se toca ni se devuelve.
+            if (ignorarDuplicados && (filas.some(enConflicto) || aceptadas.some(enConflicto))) continue;
+            const i = filas.findIndex(enConflicto);
             if (i >= 0) {
               filas[i] = { ...filas[i], ...base };
               resultado.push({ ...filas[i] });
               continue;
             }
           }
-          const choque = this.choqueUnico(tabla, base, [...filas, ...aceptadas]);
+          const choque = this.choqueUnico(tabla, base, [...filas, ...aceptadas]) ?? this.violaCheck(tabla, base);
           if (choque) return { data: null, error: choque };
           aceptadas.push(base);
           resultado.push({ ...base });
         }
         filas.push(...aceptadas);
       } else if (q.op === "update") {
-        for (const f of filas.filter(coincide)) {
-          Object.assign(f, q.valor as Fila);
+        const concedido = this.updateConcedido[tabla];
+        if (concedido && Object.keys(q.valor as Fila).some((k) => !concedido.has(k))) {
+          return { data: null, error: sinPermiso(tabla) };
+        }
+        // Atómico: se comprueban TODAS antes de cambiar ninguna.
+        const cambios = filas.filter(coincide).map((f) => [f, { ...f, ...(q.valor as Fila) }] as const);
+        for (const [, nueva] of cambios) {
+          const viola = this.violaCheck(tabla, nueva);
+          if (viola) return { data: null, error: viola };
+        }
+        for (const [f, nueva] of cambios) {
+          Object.assign(f, nueva);
           resultado.push({ ...f });
         }
       } else if (q.op === "delete") {
@@ -255,14 +347,20 @@ export class BdFalsa {
       insert: (v: unknown) => ((q.op = "insert"), (q.valor = v), b),
       update: (v: unknown) => ((q.op = "update"), (q.valor = v), b),
       delete: () => ((q.op = "delete"), b),
-      upsert: (v: unknown, o?: { onConflict?: string }) => (
-        (q.op = "upsert"), (q.valor = v), (onConflict = (o?.onConflict ?? "id").split(",").map((s) => s.trim())), b
+      upsert: (v: unknown, o?: { onConflict?: string; ignoreDuplicates?: boolean }) => (
+        (q.op = "upsert"),
+        (q.valor = v),
+        (onConflict = (o?.onConflict ?? "id").split(",").map((s) => s.trim())),
+        (ignorarDuplicados = o?.ignoreDuplicates === true),
+        b
       ),
       eq: filtro("eq"),
       neq: filtro("neq"),
       in: filtro("in"),
       is: filtro("is"),
+      gt: filtro("gt"),
       gte: filtro("gte"),
+      lt: filtro("lt"),
       lte: filtro("lte"),
       order: (col: string, o?: { ascending?: boolean }) => ((orden = { col, asc: o?.ascending !== false }), b),
       limit: (n: number) => ((limite = n), b),
@@ -283,10 +381,56 @@ export class BdFalsa {
     return `${tabla}-${n}`;
   }
 
+  /** Lo que se lleva por delante borrar `borrada`: las FK en cascada, en cadena, y el trigger de olvido. */
   private cascada(tabla: string, borrada: Fila): void {
     for (const [hija, col] of this.cascadas[tabla] ?? []) {
-      this.tablas[hija] = (this.tablas[hija] ?? []).filter((f) => f[col] !== borrada.id);
+      this.borrarDonde(hija, (f) => f[col] === borrada.id);
     }
+    // `corpus_identidad_olvido`: al irse la identidad, se va el perfil (y con él, todo lo suyo).
+    if (tabla === "corpus_identidad") this.borrarDonde("corpus_perfiles", (f) => f.id === borrada.perfil_id);
+  }
+
+  private borrarDonde(tabla: string, cumple: (f: Fila) => boolean): void {
+    const todas = this.tablas[tabla] ?? [];
+    const van = todas.filter(cumple);
+    if (van.length === 0) return;
+    this.tablas[tabla] = todas.filter((f) => !van.includes(f));
+    for (const f of van) this.cascada(tabla, f);
+  }
+
+  /** Las CHECK del corpus (migración 20261015090000) que el código tiene que respetar. */
+  private violaCheck(tabla: string, f: Fila): ErrorFalso | null {
+    const viola = (nombre: string): ErrorFalso => ({
+      code: "23514",
+      message: `new row for relation "${tabla}" violates check constraint "${nombre}"`,
+    });
+    // `[^[:space:]]` de Postgres: algo que no sea espacio, \t, \n, \v, \f ni \r.
+    const conAlgo = (v: unknown) => /[^ \t\n\v\f\r]/.test(String(v ?? ""));
+    if (tabla === "corpus_sesiones") {
+      if (!String(f.huella ?? "").startsWith(`${String(f.perfil_id)}|`)) return viola("corpus_sesiones_huella_del_perfil");
+      const dur = f.duracion_planificada_h as number | null;
+      const dist = f.distancia_planificada_m as number | null;
+      if (dur != null && !(dur > 0)) return viola("corpus_sesiones_duracion_positiva");
+      if (dist != null && !(dist > 0)) return viola("corpus_sesiones_distancia_positiva");
+      if (dur == null && dist == null && !conAlgo(f.descripcion)) return viola("corpus_sesiones_es_planificada");
+    }
+    if (tabla === "corpus_temporadas") {
+      const esObjeto = (v: unknown) => v !== null && typeof v === "object" && !Array.isArray(v);
+      const dias = (Date.parse(`${String(f.hasta)}T00:00:00Z`) - Date.parse(`${String(f.desde)}T00:00:00Z`)) / 86_400_000;
+      if (!(dias >= 0 && dias <= 365)) return viola("corpus_temporadas_rango");
+      if (!esObjeto(f.perfil_entonces)) return viola("corpus_temporadas_perfil_es_objeto");
+      if (f.resumen != null && !esObjeto(f.resumen)) return viola("corpus_temporadas_resumen_es_objeto");
+      if (!["pendiente", "generado", "error"].includes(String(f.estado))) return viola("corpus_temporadas_estado");
+      const resumenLleno = esObjeto(f.resumen) && Object.keys(f.resumen as object).length > 0;
+      if (f.estado === "generado" && !(resumenLleno && f.modelo != null && f.generado_at != null)) {
+        return viola("corpus_temporadas_generado_completo");
+      }
+      if (!["pendiente", "confirmado", "corregido"].includes(String(f.veredicto))) return viola("corpus_temporadas_veredicto");
+      if (f.veredicto !== "pendiente" && f.estado !== "generado") return viola("corpus_temporadas_veredicto_sobre_resumen");
+      if ((f.veredicto === "pendiente") !== (f.veredicto_at == null)) return viola("corpus_temporadas_veredicto_fechado");
+      if (f.veredicto === "corregido" && !conAlgo(f.veredicto_texto)) return viola("corpus_temporadas_correccion_con_texto");
+    }
+    return null;
   }
 
   private choqueUnico(tabla: string, nueva: Fila, existentes: Fila[]): { code: string; message: string } | null {
@@ -304,6 +448,20 @@ export class BdFalsa {
         };
       }
     }
+    if (tabla === "corpus_identidad") {
+      if (existentes.some((f) => f.perfil_id === nueva.perfil_id)) {
+        return { code: "23505", message: 'duplicate key value violates unique constraint "corpus_identidad_pkey"' };
+      }
+      if (existentes.some((f) => f.athlete_id === nueva.athlete_id)) {
+        return { code: "23505", message: 'duplicate key value violates unique constraint "corpus_identidad_un_perfil_por_atleta"' };
+      }
+    }
+    if (tabla === "corpus_sesiones" && existentes.some((f) => f.perfil_id === nueva.perfil_id && f.huella === nueva.huella)) {
+      return { code: "23505", message: 'duplicate key value violates unique constraint "corpus_sesiones_huella_unica"' };
+    }
+    if (tabla === "corpus_temporadas" && existentes.some((f) => f.perfil_id === nueva.perfil_id && f.desde === nueva.desde)) {
+      return { code: "23505", message: 'duplicate key value violates unique constraint "corpus_temporadas_una_por_inicio"' };
+    }
     if (tabla === "athlete_groups") {
       const n = String(nueva.name ?? "").trim().toLowerCase();
       if (existentes.some((f) => f.coach_id === nueva.coach_id && String(f.name).trim().toLowerCase() === n)) {
@@ -312,4 +470,8 @@ export class BdFalsa {
     }
     return null;
   }
+}
+
+function sinPermiso(tabla: string): ErrorFalso {
+  return { code: "42501", message: `permission denied for table ${tabla}` };
 }

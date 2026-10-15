@@ -5,9 +5,10 @@
  * llegó), con «Deshacer» en la misma pantalla.
  *
  * Arriba, lo que hizo `aplicarImportacionAction` (atletas y grupos creados);
- * debajo, las sesiones de TrainingPeaks que se van guardando atleta a atleta
- * (`sesiones-importadas.tsx`: barra de progreso y, por atleta, guardadas, ya
- * estaban, fundidas y con/sin TSS). Si la creación o el guardado se pararon a
+ * debajo, las sesiones de TrainingPeaks y los días planificados que se van
+ * guardando atleta a atleta (`sesiones-importadas.tsx`: barra de progreso y,
+ * por atleta, guardadas, ya estaban, días → corpus con sus temporadas,
+ * fundidas y con/sin TSS). Si la creación o el guardado se pararon a
  * medias, enseña el error tal cual y deja deshacer lo ya hecho, que queda
  * apuntado en la importación.
  *
@@ -24,9 +25,15 @@ import { claveDeGrupo, type GrupoExistente } from "@/lib/importacion-tp/alta-en-
 import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import { Cartel } from "./bloques";
 import { DeshacerBoton } from "./deshacer-boton";
-import { plural } from "./formato";
+import { planificadasAlCorpus, plural } from "./formato";
 import { ResultadoDeDeshacer, type DeshechoOk } from "./resultado-de-deshacer";
-import { SesionesImportadas, sesionesGuardadas, type EstadoDeSesiones } from "./sesiones-importadas";
+import {
+  SesionesImportadas,
+  planificadasGuardadas,
+  sesionesGuardadas,
+  temporadasTocadas,
+  type EstadoDeSesiones,
+} from "./sesiones-importadas";
 
 /** «a, b y c» */
 function enumerar(partes: string[]): string {
@@ -53,13 +60,19 @@ export function ResultadoDeCrear({
   const [deshecho, setDeshecho] = React.useState<DeshechoOk | null>(null);
   const creados = resultado.atletas;
   const guardadas = sesionesGuardadas(sesiones);
-  const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0 || guardadas > 0;
+  const planificadas = planificadasGuardadas(sesiones);
+  const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0 || guardadas > 0 || planificadas > 0;
   const trabajando = sesiones?.fase === "trabajando";
   const parado = sesiones?.fase === "parado";
   const hecho = enumerar([
     ...(creados.length > 0 ? [plural(creados.length, "atleta creado", "atletas creados")] : []),
     ...(resultado.gruposCreados.length > 0 ? [plural(resultado.gruposCreados.length, "grupo nuevo", "grupos nuevos")] : []),
-    ...(sesiones?.fase === "terminado" ? [plural(guardadas, "sesión guardada", "sesiones guardadas")] : []),
+    ...(sesiones?.fase === "terminado" && (guardadas > 0 || planificadas === 0)
+      ? [plural(guardadas, "sesión guardada", "sesiones guardadas")]
+      : []),
+    ...(sesiones?.fase === "terminado" && planificadas > 0
+      ? [planificadasAlCorpus(planificadas, temporadasTocadas(sesiones))]
+      : []),
   ]);
 
   return (

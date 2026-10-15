@@ -14,9 +14,10 @@
  *     apunta la importación; el servidor vuelve a leer el roster).
  *   · `cruceAction`: ids y fechas; devuelve lo que cada atleta YA tiene, para la
  *     pasada en seco (solo lee).
- *   · `guardarSesionesAction`: un trozo de sesiones de UN atleta, como
+ *   · `guardarSesionesAction`: un trozo de filas de UN atleta, como
  *     `{ orden, crudo }` (las columnas del CSV); el servidor las interpreta de
- *     nuevo. La pantalla las parte para no pasar de ~600 KB por llamada
+ *     nuevo y guarda lo hecho como actividades y lo planificado en el corpus.
+ *     La pantalla las parte para no pasar de ~600 KB por llamada
  *     (`sesiones.ts`). Con `ultimo`, calcula además la carga de ese atleta.
  *   · `deshacerImportacionAction`: borra por sello.
  */
@@ -30,7 +31,7 @@ import { aplicarImportacion, type ResultadoAplicar } from "@/lib/importacion-tp/
 import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-core";
 import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
-import type { ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
+import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
 import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 
 const MAX_TEXTO = 100_000;
@@ -126,10 +127,11 @@ const entradaGuardar = z.object({
 });
 
 /**
- * Guarda un trozo de sesiones HECHAS de un atleta bajo una importación. Con
- * `ultimo` (el último trozo de ese atleta) calcula además NUESTRO TSS de las
- * que van solas y devuelve la cuenta (`carga-core.ts`). Reintentar no duplica:
- * lo que ya estaba cuenta como «ya estaba».
+ * Guarda un trozo de filas de un atleta bajo una importación: lo HECHO como
+ * actividades y lo PLANIFICADO en el corpus (`sesiones-core.ts`). Con `ultimo`
+ * (el último trozo de ese atleta) calcula además NUESTRO TSS de las que van
+ * solas y devuelve la cuenta (`carga-core.ts`). Reintentar no duplica: lo que
+ * ya estaba cuenta como «ya estaba».
  */
 export async function guardarSesionesAction(
   importacionId: string,
@@ -143,9 +145,7 @@ export async function guardarSesionesAction(
     return {
       ok: false,
       error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página.",
-      guardadas: 0,
-      yaEstaban: 0,
-      descartadas: 0,
+      ...CUENTA_VACIA,
     };
   }
   const supabase = await createClient();

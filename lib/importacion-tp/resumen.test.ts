@@ -27,12 +27,14 @@ describe("resumenDeLaPasada", () => {
       filasUnicas: 3,
       hechas: 2,
       planificadas: 3,
+      temporadas: 1,
       repetidas: 3,
       sinAsignar: 1,
       yaEstaban: 0,
       fundidas: 0,
       solas: 0,
       sesionesBorradas: 0,
+      planificadasBorradas: 0,
     });
     expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
   });
