@@ -305,7 +305,7 @@ function DraggableWorkoutItem({ workout }: { workout: SuggestedWorkout }) {
   });
 
   // No `transform` style here: the floating ghost is rendered by
-  // <DragOverlay> at body root (see periodization-timeline). Applying
+  // <DragOverlay> at body root (see semana-editable). Applying
   // a transform on the source would (a) get clipped by the side panel's
   // overflow-y-auto scroll container and (b) create a stacking context
   // that sits under the sticky header/sidebar.

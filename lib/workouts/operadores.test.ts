@@ -180,3 +180,18 @@ describe("la (b) en proporción del escalado de nivel — ya no mueve r= ni R=",
     expect(bajarTodasEnProporcion('4x200/20". 75Z1-25DESC.', 0.75, "natacion", piscina)).toBeNull();
   });
 });
+
+
+describe("bajarTodasEnProporcion — la salida de una pieza que cambia de distancia (§8.5)", () => {
+  const piscina = (v: number) => Math.max(25, Math.round(v / 25) * 25);
+  it("sin `salidaPara` no se ofrece: un 50 a C/1’30 no pasa a ser un 25 a C/1’30", () => {
+    expect(bajarTodasEnProporcion("8x50 Z6 C/1’30", 0.5, "natacion", piscina)).toBeNull();
+  });
+  it("con SU salida para la distancia nueva, sí, y la escribe como él", () => {
+    const r = bajarTodasEnProporcion("8x50 Z6 C/1’30", 0.5, "natacion", piscina, () => 45);
+    expect(r?.texto).toBe("8x25 Z6 C/45\"");
+  });
+  it("una pieza sin salida baja como siempre", () => {
+    expect(bajarTodasEnProporcion("8x100 Z2", 0.75, "natacion", piscina)?.texto).toBe("8x75 Z2");
+  });
+});

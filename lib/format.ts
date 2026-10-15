@@ -53,6 +53,12 @@
  *        `45 s` · `2 min` · `1 min 30 s`. Lo consume `lib/ai/tools.ts` y viaja
  *        dentro de la respuesta a una tool: el punto inglés de su `humanDistance`
  *        es lo que el modelo espera, así que ahí NO se pone coma.
+ *
+ *   COLUMNAS DE TOTALES
+ *  10. `lib/format.ts` → `formatHorasMinutos`
+ *        `9:45` · `0:30`. Horas y minutos pegados, para sumas que se leen de
+ *        un vistazo (el resumen de la semana). La Foto tiene el mismo texto en
+ *        un `formatHHMM` privado (periodization-foto.tsx) que además se parsea.
  * ==========================================================================*/
 
 export function formatDuration(seconds: number | null | undefined): string {
@@ -75,6 +81,20 @@ export function formatDuration(seconds: number | null | undefined): string {
   const remMinutes = minutes % 60;
 
   return remMinutes === 0 ? `${hours}h` : `${hours}h ${remMinutes}'`;
+}
+
+/**
+ * Segundos → `h:mm` (`34200` → `"9:30"`), redondeando al minuto. Para sumas de
+ * una columna de totales. `null`, no finito o negativo → `"—"`; `0` → `"0:00"`
+ * (un total de cero ES un total, a diferencia de `formatDuration`, que usa el
+ * guion para «sin duración»).
+ */
+export function formatHorasMinutos(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "—";
+  const minutosTotales = Math.round(seconds / 60);
+  const h = Math.floor(minutosTotales / 60);
+  const m = minutosTotales % 60;
+  return `${h}:${String(m).padStart(2, "0")}`;
 }
 
 /* -------------------------------------------------------------------------- */

@@ -53,8 +53,10 @@ import type { Step, WorkoutStructure } from "./structure";
  * `lib/workouts/operadores.ts`). Desde el 2026-10-15 hay UNA (b): la misma que
  * deriva los niveles de una celda (docs/specs/rejilla-derivada/propuesta.md P4).
  *
- * Lo que cambia respecto a la de antes (`reescalarMetros` /
- * `reescalarDuraciones`): **las recuperaciones ya no se reescalan**. Aquélla
+ * Lo que cambia respecto a la de antes (`reescalarMetros`, retirado el 15-oct,
+ * y `reescalarDuraciones`): **las recuperaciones ya no se reescalan**, y una
+ * pieza EN SALIDA no cambia de distancia sin su salida para la nueva (aquí no
+ * hay celda ni tabla: se recurre a la (a)). Aquélla
  * bajaba también la `r=100Z1` y la `R=200Z1` (×0,875 → `r=75Z1 … R=175Z1`) y él
  * no las mueve nunca al bajar (§8.2, su respuesta del 15-oct: fijas).
  *

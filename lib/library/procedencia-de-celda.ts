@@ -10,7 +10,7 @@
  * y tumbó la biblioteca con un 500 que `tsc --noEmit` no ve.
  */
 
-import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
+import { asWorkoutSource, esDelEntrenador } from "@/lib/library/version-lineage";
 
 /**
  * Cuántos de los peldaños que alimentan una rejilla los escribió él.
@@ -51,7 +51,7 @@ export function procedenciaDeCelda(
   let suyos = 0;
   let sinDeterminar = 0;
   for (const p of peldanos) {
-    if (isCoachOwn(p.source)) suyos += 1;
+    if (esDelEntrenador(p.source)) suyos += 1;
     else if (asWorkoutSource(p.source) === "unknown") sinDeterminar += 1;
   }
   return {

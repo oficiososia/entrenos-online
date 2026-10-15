@@ -8,7 +8,7 @@
  * y natación·Z3/Z4 (sin nada suyo: entran para el caso «celda sin nada suyo»).
  *
  * Se guardan TODAS las filas, las suyas y las de máquina, con su `source`: el
- * oráculo y las derivadas solo leen las suyas (`isCoachOwn`), y los tests de
+ * oráculo y las derivadas solo leen las suyas (`esDelEntrenador`), y los tests de
  * máquina necesitan las otras. El texto es BYTE A BYTE el de la base — no se
  * normaliza nada aquí; normalizar es cosa del lector.
  *

@@ -1,7 +1,7 @@
 /**
  * Lógica pura del arrastrar y soltar del calendario de periodización: ids de arrastre, tipos de datos
  * y resolución del movimiento de una asignación a otro día (`resolveAssignmentMove`).
- * Lo llaman components/periodization/periodization-timeline.tsx y components/periodization/assignment-card.tsx.
+ * Lo llaman components/periodization/semana-editable.tsx y components/periodization/assignment-card.tsx.
  * Es módulo plano (sin use client ni server-only) para poder importarlo desde cliente y tests.
  */
 import type { AssignmentRow, SuggestedWorkout } from "@/lib/periodization/queries";
@@ -14,7 +14,7 @@ import type { AssignmentRow, SuggestedWorkout } from "@/lib/periodization/querie
  * `moveAssignment`, `app/(app)/periodization/actions.ts:647-726`).
  *
  * Dos tipos de "arrastre" conviven en el mismo `<DndContext>`
- * (`components/periodization/periodization-timeline.tsx`):
+ * (`components/periodization/semana-editable.tsx`):
  *  - **"workout"**: un item nuevo del catálogo arrastrado desde
  *    `WorkoutsSidePanel` (`workouts-side-panel.tsx`, `data: {workoutId, workout}`)
  *    → crea una asignación nueva (`assignWorkout`). Sin tocar.
@@ -46,7 +46,7 @@ export function assignmentDragId(assignmentId: string): string {
 
 /**
  * `data` que `AssignmentCard` registra en `useDraggable` — se lee en
- * `handleDragStart`/`handleDragEnd` de `periodization-timeline.tsx`.
+ * `handleDragStart`/`handleDragEnd` de `semana-editable.tsx`.
  */
 export interface AssignmentDragData {
   assignmentId: string;
@@ -60,7 +60,7 @@ export interface AssignmentDragData {
 /**
  * `data` que `DraggableWorkoutItem` registra en `useDraggable`
  * (`workouts-side-panel.tsx:293-297`) — tipado aquí solo para el lado que
- * LEE `active.data.current` en `periodization-timeline.tsx`; ese fichero no
+ * LEE `active.data.current` en `semana-editable.tsx`; ese fichero no
  * se toca en esta fase.
  */
 export interface WorkoutDragData {

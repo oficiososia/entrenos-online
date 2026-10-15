@@ -19,7 +19,8 @@
  */
 
 import { leerSesion } from "@/lib/workouts/sesion-leida";
-import { esSuyo, type CeldaDerivable } from "@/lib/library/derivar/celda";
+import type { CeldaDerivable } from "@/lib/library/derivar/celda";
+import { esDeMaquina } from "@/lib/library/version-lineage";
 import { COLUMNAS, derivarNivel, type Columna, type FilaDerivada } from "@/lib/library/derivar-nivel";
 
 /** Las cinco columnas en el orden de la pantalla. */
@@ -53,7 +54,7 @@ export interface FilaDeRejilla {
   workout_id: number;
   variation_index: number;
   texto: string;
-  /** No lo escribió él (el mismo predicado que usa el motor, `esSuyo`). */
+  /** No lo escribió él (`esDeMaquina`, la única definición). */
   maquina: boolean;
   /** Volumen de trabajo de su texto, o `null` si el lector no lo mide. */
   volumen: number | null;
@@ -113,7 +114,7 @@ export function rejillaDeNivel(
         workout_id: f.workout_id,
         variation_index: f.variation_index,
         texto: f.texto,
-        maquina: fuente ? !esSuyo(fuente) : f.procedencia !== "suyo",
+        maquina: esDeMaquina(fuente?.source ?? null),
         volumen: leida && leida.volumen > 0 ? leida.volumen : null,
         derivadas,
       };

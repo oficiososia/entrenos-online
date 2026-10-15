@@ -2,52 +2,75 @@
  * «GENERAR PARA LOS DIEZ» — un peldaño suyo, llevado a los diez niveles con su
  * notación (P8 de `docs/specs/rejilla-derivada/propuesta.md`, §6).
  *
- * Qué hace: lee la celda del peldaño, encadena la −vol hacia abajo y la +vol
- * hacia arriba con el motor de la rejilla (`planearDiezNiveles`) y, en modo
- * `escribir`, guarda cada derivada en SU sitio (mismo `variation_index`) por la
- * única puerta (`escribirPeldanoCore`), con `source: "machine_composed"` y la
- * notación SIEMPRE escrita. Sustituye para este camino el núcleo de
+ * Qué hace: lee la celda del peldaño, encadena hacia abajo y hacia arriba con
+ * el motor de la rejilla (`planearDiezNiveles`: cada nivel apunta a su
+ * volumen, con mesetas) y, en modo `escribir`, guarda cada derivada en SU
+ * sitio (mismo `variation_index`) por la única puerta (`escribirPeldanoCore`),
+ * con la notación SIEMPRE escrita. Sustituye para este camino el núcleo de
  * `propagateFamily` (`resolveWithRule`, que dejaba la notación en blanco y
  * abortaba sin `scaling_rule`): aquí no hace falta regla.
  *
- * Lo que respeta (su respuesta del 15-oct, §8.4): lo suyo, los candados, y lo
- * de máquina de antes —que no se pisa porque él pidió ARCHIVARLO al
- * sustituirlo y `workouts` no tiene archivo—. Un peldaño suyo nuevo en un nivel
- * con diez no entra: `escribirSemillaDelPlan` devuelve «nivel lleno» con los
- * candidatos de máquina y los suyos, y no sustituye nada.
+ * ── CON QUÉ ORIGEN SE ESCRIBE: `machine_generated` ──────────────────────────
+ * Las derivadas cambian SUS números: son de máquina. NO son
+ * `machine_composed`, que en la base, en el linaje y en la etiqueta de la
+ * pantalla significa «piezas suyas copiadas literales; el contenido es de él»
+ * — falso para un `6x3’30` que él no escribió. (La primera versión las escribía
+ * así; corregido el 15-oct tras la revisión.)
+ *
+ * ── LO QUE RESPETA (su respuesta del 15-oct, §8.4) ──────────────────────────
+ * Lo suyo, los candados y lo de máquina de antes: aquí no se pisa (eso es
+ * «rehacer», `rehacer-maquina.ts`, que lo archiva antes). Un peldaño suyo nuevo
+ * en un nivel con diez: `escribirSemillaDelPlan` sustituye a uno de MÁQUINA en
+ * su sitio, archivándolo (`sustituir-peldano.ts`), nunca a uno suyo; si los
+ * diez son suyos devuelve «nivel lleno» con la lista para preguntarle.
+ *
+ * ── LA FAMILIA ───────────────────────────────────────────────────────────────
+ * Si la celda ya tiene familia suya, los niveles que se escriben y no tenían
+ * familia se ligan a ella (y «Deshacer» los desliga). NO se crea familia ni se
+ * toca su `canonical_block_id`: la primera versión llamaba a
+ * `resolveOrCreateFamily` con el bloque de la SEMILLA como canónico —un N5
+ * escrito desde el plan pasaba a ser el canónico de la familia— y eso no se
+ * deshacía.
  *
  * NO toca `parent_workout_id`: medido con `git grep` el 15-oct, la ficha de la
  * asignación (`assignment-detail-sheet.tsx`) pinta «Tu copia propia — deriva del
  * entreno #N» para cualquier fila con ese campo, y las alternativas colgadas lo
  * usan con `variation_index` nulo. Una derivada de otro nivel no es ninguna de
- * las dos cosas. El origen viaja en el resultado (`de_workout_id`), no en la base.
+ * las dos cosas. El origen viaja en el resultado, no en la base.
  *
- * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (y el
- * selector de planificación, «Duplicar y progresar», desde su server action).
+ * Si una escritura falla a medias, se deshace lo escrito y se dice.
+ *
+ * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
+ * diálogo «Duplicar semana», tras «Escribir otro»).
  */
 
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
 
 import type { Database } from "@/lib/database.types";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { leerEntreno } from "@/lib/library/lectura-de-entreno";
-import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
-import {
-  deshacerPeldanoCore,
-  escribirPeldanoCore,
-  type PeldanoEscrito,
-} from "@/lib/library/catalog-cell-core";
-import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { deshacerPeldanoCore, escribirPeldanoCore, type PeldanoEscrito } from "@/lib/library/catalog-cell-core";
+import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-lineage";
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { contextoDeCelda, type OpcionesDeDerivacion } from "@/lib/library/derivar-nivel";
-import { esSuyo } from "@/lib/library/derivar/celda";
 import { leerCeldaDerivable, type CeldaDeBase, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { planearDiezNiveles, type NivelPlaneado, type Ocupacion } from "@/lib/library/derivar/diez-niveles";
+import {
+  peldanoEscritoSchema,
+  peldanosEnUso,
+  sustitucionSchema,
+  sustituirEnSuSitio,
+  type Sustitucion,
+} from "@/lib/library/sustituir-peldano";
 
 type Db = SupabaseClient<Database>;
+
+/** El origen de lo que escribe la cadena: máquina (ver la cabecera). */
+export const ORIGEN_DE_LAS_DERIVADAS: WorkoutSource = "machine_generated";
 
 /* ========================================================================== */
 /* Tipos                                                                        */
@@ -56,14 +79,23 @@ type Db = SupabaseClient<Database>;
 export interface OpcionesDiezNiveles {
   supabase: Db;
   userId: string;
-  /** `vista_previa` no escribe nada; `escribir` guarda los niveles «escribir»/«regenerar». */
+  /** `vista_previa` no escribe nada; `escribir` guarda los niveles «escribir». */
   modo: "vista_previa" | "escribir";
   derivacion?: OpcionesDeDerivacion;
 }
 
 export interface NivelGenerado extends NivelPlaneado {
-  /** Solo en `escribir`: lo que se guardó, para «Deshacer». */
+  /** Solo en `escribir`: lo que se guardó. */
   escrito?: PeldanoEscrito;
+}
+
+/** Lo que viaja al cliente para «Deshacer» (y se valida al volver: `deshacerDiezNivelesSchema`). */
+export interface DeshacerDiezNiveles {
+  zona: string;
+  escritos: PeldanoEscrito[];
+  /** Bloques que esta escritura ligó a la familia (tenían `family_id` nulo). */
+  familia_ligada: number[];
+  family_id: string | null;
 }
 
 export interface DiezNiveles {
@@ -71,59 +103,60 @@ export interface DiezNiveles {
   semilla: { workout_id: number; nivel: number; variation_index: number; texto: string };
   niveles: NivelGenerado[];
   /** Solo en `escribir`. */
-  family_id?: string;
+  deshacer?: DeshacerDiezNiveles;
 }
 
 export type ResultadoDiezNiveles =
   | { ok: true; data: DiezNiveles }
-  | { ok: false; error: string; escritos?: PeldanoEscrito[] };
+  | { ok: false; error: string; /** Si falló a medias: ¿se pudo deshacer lo escrito? */ deshecho?: boolean };
 
 /* ========================================================================== */
-/* Leer la semilla                                                              */
+/* Leer la semilla (consultas planas: sin embebidos)                            */
 /* ========================================================================== */
 
-function una<T>(e: T | T[] | null | undefined): T | null {
-  if (e == null) return null;
-  return Array.isArray(e) ? (e[0] ?? null) : e;
-}
+const FALLO = "No se ha podido leer el entreno. La consulta falló.";
 
-async function leerSemilla(supabase: Db, workoutId: number) {
-  const { data, error } = await supabase
+type LecturaDeSemilla =
+  | {
+      ok: true;
+      coord: CoordenadaDeCelda;
+      semilla: { workout_id: number; nivel: number; variation_index: number; texto: string; block_id: number };
+    }
+  | { ok: false; error: string };
+
+async function leerSemilla(supabase: Db, workoutId: number): Promise<LecturaDeSemilla> {
+  const { data: w, error } = await supabase
     .from("workouts")
-    .select(
-      "id, variation_index, description, workout_blocks!inner(id, disciplines(code), zones(code), objectives(code), athlete_levels(n))",
-    )
+    .select("id, block_id, variation_index, description")
     .eq("id", workoutId)
     .maybeSingle();
-  if (error) return { ok: false as const, error: "No se ha podido leer el entreno. La consulta falló." };
-  if (!data) return { ok: false as const, error: "No existe ese entreno." };
-  const fila = data as unknown as {
-    id: number;
-    variation_index: number | null;
-    description: string | null;
-    workout_blocks: unknown;
-  };
-  const bloque = una(fila.workout_blocks) as {
-    id: number;
-    disciplines: unknown;
-    zones: unknown;
-    objectives: unknown;
-    athlete_levels: unknown;
-  } | null;
-  const disc = (una(bloque?.disciplines) as { code?: string } | null)?.code;
-  const zona = (una(bloque?.zones) as { code?: string } | null)?.code;
-  const obj = (una(bloque?.objectives) as { code?: string } | null)?.code;
-  const nivel = (una(bloque?.athlete_levels) as { n?: number } | null)?.n;
-  const texto = (fila.description ?? "").trim();
-  if (!bloque || !isDisciplineCode(disc) || !zona || !obj || typeof nivel !== "number") {
-    return { ok: false as const, error: "A ese entreno le falta la coordenada de su celda." };
+  if (error) return { ok: false, error: FALLO };
+  if (!w) return { ok: false, error: "No existe ese entreno." };
+  const { data: b, error: eb } = await supabase
+    .from("workout_blocks")
+    .select("id, discipline_id, zone_id, objective_id, level_id")
+    .eq("id", w.block_id)
+    .maybeSingle();
+  if (eb) return { ok: false, error: FALLO };
+  if (!b) return { ok: false, error: "A ese entreno le falta la coordenada de su celda." };
+  const [d, z, o, l] = await Promise.all([
+    supabase.from("disciplines").select("code").eq("id", b.discipline_id).maybeSingle(),
+    supabase.from("zones").select("code").eq("id", b.zone_id).maybeSingle(),
+    supabase.from("objectives").select("code").eq("id", b.objective_id).maybeSingle(),
+    supabase.from("athlete_levels").select("n").eq("id", b.level_id).maybeSingle(),
+  ]);
+  if (d.error || z.error || o.error || l.error) return { ok: false, error: FALLO };
+  const disc = d.data?.code;
+  const texto = (w.description ?? "").trim();
+  if (!isDisciplineCode(disc) || !z.data?.code || !o.data?.code || typeof l.data?.n !== "number") {
+    return { ok: false, error: "A ese entreno le falta la coordenada de su celda." };
   }
-  if (fila.variation_index == null) return { ok: false as const, error: "Ese entreno no es un peldaño de la escalera." };
-  if (!texto) return { ok: false as const, error: "Ese peldaño no tiene notación: no hay nada que bajar." };
+  if (w.variation_index == null) return { ok: false, error: "Ese entreno no es un peldaño de la escalera." };
+  if (!texto) return { ok: false, error: "Ese peldaño no tiene notación: no hay nada que bajar." };
   return {
-    ok: true as const,
-    coord: { discipline_code: disc as DisciplineCode, zone_code: zona, objective_code: obj },
-    semilla: { workout_id: fila.id, nivel, variation_index: fila.variation_index, texto, block_id: bloque.id },
+    ok: true,
+    coord: { discipline_code: disc as DisciplineCode, zone_code: z.data.code, objective_code: o.data.code },
+    semilla: { workout_id: w.id, nivel: l.data.n, variation_index: w.variation_index, texto, block_id: b.id },
   };
 }
 
@@ -145,9 +178,8 @@ function ocupacionDe(celda: CeldaDeBase, vi: number): Ocupacion {
 
 /**
  * Lleva el peldaño `workoutId` a los diez niveles. En `vista_previa` solo
- * planea; en `escribir` guarda y devuelve lo escrito (para deshacer con
- * `deshacerDiezNiveles`). Si una escritura falla a medias, devuelve el error
- * con lo que ya se escribió, para que quien llama pueda deshacerlo.
+ * planea; en `escribir` guarda y devuelve lo necesario para deshacer
+ * (`deshacerDiezNiveles`). Un fallo a medias deshace lo ya escrito.
  */
 export async function generarParaDiezNiveles(
   workoutId: number,
@@ -177,59 +209,86 @@ export async function generarParaDiezNiveles(
   };
   if (modo === "vista_previa") return { ok: true, data: base };
 
-  const familia = await resolveOrCreateFamily(supabase, {
-    disciplineId: celda.data.ids.discipline_id,
-    zoneId: celda.data.ids.zone_id,
-    objectiveId: celda.data.ids.objective_id,
-    ownerUserId: userId,
-    canonicalBlockId: s.semilla.block_id,
-  });
-  if (!familia.ok) return { ok: false, error: familia.error };
+  const deshacer: DeshacerDiezNiveles = { zona: s.coord.zone_code, escritos: [], familia_ligada: [], family_id: null };
+  const fallar = async (error: string): Promise<ResultadoDiezNiveles> => {
+    const r = await deshacerDiezNiveles(supabase, deshacer);
+    return { ok: false, error: r.ok ? `${error} No ha quedado nada escrito.` : `${error} Y al deshacer: ${r.error}`, deshecho: r.ok };
+  };
 
-  const escritos: PeldanoEscrito[] = [];
   for (const n of plan) {
-    if ((n.accion !== "escribir" && n.accion !== "regenerar") || !n.texto) continue;
+    if (n.accion !== "escribir" || !n.texto) continue;
     const r = await escribirPeldanoCore(
       supabase,
       userId,
       { ...s.coord, level_n: n.nivel },
       s.semilla.variation_index,
       n.texto,
-      "machine_composed",
-      // Rehacer una derivada nuestra puede encoger su estructura: es nuestra.
-      { confirmarPerdida: n.accion === "regenerar" },
+      ORIGEN_DE_LAS_DERIVADAS,
     );
-    if (!r.ok) return { ok: false, error: `N${n.nivel}: ${r.error}`, escritos };
+    if (!r.ok) return fallar(`N${n.nivel}: ${r.error}`);
     n.escrito = r.data;
-    escritos.push(r.data);
+    deshacer.escritos.push(r.data);
   }
 
-  // Los niveles nuevos, a la familia (los que ya la tenían no se tocan).
-  const bloques = [...new Set(escritos.map((e) => e.block_id))];
+  // La familia: solo si ya existe, y solo los niveles que no tenían.
+  const bloques = [...new Set(deshacer.escritos.map((e) => e.block_id))];
   if (bloques.length > 0) {
-    const { error } = await supabase
-      .from("workout_blocks")
-      .update({ family_id: familia.familyId })
-      .in("id", bloques)
-      .is("family_id", null);
-    if (error) return { ok: false, error: "Se ha escrito, pero no se han podido ligar los niveles a la familia.", escritos };
+    const { data: familia, error: ef } = await supabase
+      .from("workout_families")
+      .select("id")
+      .eq("discipline_id", celda.data.ids.discipline_id)
+      .eq("zone_id", celda.data.ids.zone_id)
+      .eq("objective_id", celda.data.ids.objective_id)
+      .eq("owner_user_id", userId)
+      .maybeSingle();
+    if (ef) return fallar("No se ha podido leer la familia de la celda.");
+    if (familia) {
+      deshacer.family_id = familia.id;
+      const { data: sinFamilia, error: es } = await supabase
+        .from("workout_blocks")
+        .select("id")
+        .in("id", bloques)
+        .is("family_id", null);
+      if (es) return fallar("No se ha podido leer la familia de los niveles.");
+      const ids = (sinFamilia ?? []).map((b) => b.id);
+      if (ids.length > 0) {
+        const { error: eu } = await supabase.from("workout_blocks").update({ family_id: familia.id }).in("id", ids);
+        if (eu) return fallar("No se han podido ligar los niveles a la familia.");
+        deshacer.familia_ligada = ids;
+      }
+    }
   }
 
-  return { ok: true, data: { ...base, family_id: familia.familyId } };
+  return { ok: true, data: { ...base, deshacer } };
 }
 
-/** Deshace lo que escribió `generarParaDiezNiveles`, en orden inverso. */
+/** Deshace lo que escribió `generarParaDiezNiveles`: desliga la familia y devuelve cada peldaño, en orden inverso. */
 export async function deshacerDiezNiveles(
   supabase: Db,
-  escritos: readonly PeldanoEscrito[],
-  zonaDeLaCelda: string,
+  d: DeshacerDiezNiveles,
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  for (const e of [...escritos].reverse()) {
-    const r = await deshacerPeldanoCore(supabase, e, zonaDeLaCelda);
+  if (d.familia_ligada.length > 0 && d.family_id) {
+    const { error } = await supabase
+      .from("workout_blocks")
+      .update({ family_id: null })
+      .in("id", d.familia_ligada)
+      .eq("family_id", d.family_id);
+    if (error) return { ok: false, error: "No se han podido desligar los niveles de la familia." };
+  }
+  for (const e of [...d.escritos].reverse()) {
+    const r = await deshacerPeldanoCore(supabase, e, d.zona);
     if (!r.ok) return { ok: false, error: r.error };
   }
   return { ok: true };
 }
+
+/** El «Deshacer» de los diez niveles tal como vuelve del cliente: se valida antes de tocar nada. */
+export const deshacerDiezNivelesSchema = z.object({
+  zona: z.string().regex(/^Z[1-8]$/),
+  escritos: z.array(peldanoEscritoSchema).max(10),
+  familia_ligada: z.array(z.number().int().positive()).max(10),
+  family_id: z.string().uuid().nullable(),
+});
 
 /* ========================================================================== */
 /* La semilla que llega del plan                                                */
@@ -237,26 +296,36 @@ export async function deshacerDiezNiveles(
 
 export interface NivelLleno {
   nivel: number;
-  /** Los que su respuesta deja sustituir (máquina, `unknown`, compuestos). */
-  candidatos_maquina: Array<{ workout_id: number; variation_index: number; texto: string; source: string | null }>;
+  /** Los de máquina del nivel; `en_uso` = alguna sesión puesta lo referencia y no se sustituye. */
+  candidatos_maquina: Array<{ workout_id: number; variation_index: number; texto: string; source: string | null; en_uso: boolean }>;
   suyos: Array<{ workout_id: number; variation_index: number; texto: string }>;
-  /** Por qué no se sustituye solo: no hay archivo de entrenos. */
   motivo: string;
 }
 
 export type ResultadoSemilla =
-  | { ok: true; data: PeldanoEscrito }
+  | { ok: true; data: PeldanoEscrito; /** Si ha sustituido a uno de máquina: para deshacer y para decirlo. */ sustitucion?: Sustitucion }
   | { ok: false; error: string; nivel_lleno?: NivelLleno };
 
-const SIN_ARCHIVO =
-  "Este nivel ya tiene sus diez peldaños. Tu respuesta del 15-oct es que uno tuyo nuevo sustituya a uno de " +
-  "máquina y que el de máquina se archive, no se borre; la tabla de entrenos no tiene archivo todavía, así " +
-  "que no se ha sustituido ninguno.";
+export const deshacerSemillaSchema = z.object({
+  zona: z.string().regex(/^Z[1-8]$/),
+  escrito: peldanoEscritoSchema,
+  sustitucion: sustitucionSchema.optional(),
+});
+
+const LLENO_DE_LOS_SUYOS =
+  "Este nivel ya tiene sus diez peldaños y son todos tuyos: elige cuál sustituir.";
+const LLENO_EN_USO =
+  "Este nivel ya tiene diez peldaños y los de máquina están en uso en sesiones puestas: elige cuál sustituir.";
 
 /**
  * (1)-(2) del §6: el peldaño que él escribe en el plan se lee con
  * `leerEntreno` y se guarda en su nivel por la única puerta (`destino:
- * "nuevo"`). Un nivel con diez → «nivel lleno» tipado (§8.4), sin escribir.
+ * "nuevo"`). Con el nivel LLENO (su regla del 15-oct: «creados por el
+ * entrenador solo hay 10, el resto son variaciones hechas con IA») sustituye a
+ * uno de MÁQUINA en su sitio, archivándolo: el que diga `sustituir`, o el de
+ * máquina más alto en su orden que no esté en uso. Nunca a uno suyo: si no
+ * queda ninguno de máquina libre, «nivel lleno» con las dos listas para que la
+ * pantalla le pregunte.
  * Después, `generarParaDiezNiveles(workout_id, …)`.
  */
 export async function escribirSemillaDelPlan(
@@ -266,6 +335,7 @@ export async function escribirSemillaDelPlan(
   nivel: number,
   texto: string,
   source: WorkoutSource = "coach_authored",
+  sustituir?: number,
 ): Promise<ResultadoSemilla> {
   const lectura = leerEntreno(texto, coord.discipline_code);
   if (lectura.estado === "vacio") return { ok: false, error: "Escribe el entreno antes de guardarlo." };
@@ -274,21 +344,47 @@ export async function escribirSemillaDelPlan(
   const celda = await leerCeldaDerivable(supabase, coord);
   if (!celda.ok) return celda;
   const delNivel = celda.data.peldanos.filter((p) => p.nivel === nivel);
-  if (delNivel.length >= TOPE_ESPINA) {
+  if (delNivel.length < TOPE_ESPINA) {
+    return escribirPeldanoCore(supabase, userId, { ...coord, level_n: nivel }, "nuevo", lectura.principal, source);
+  }
+
+  const maquina = delNivel.filter((p) => !esDelEntrenador(p.source));
+  const uso = await peldanosEnUso(supabase, maquina.map((p) => p.workout_id));
+  if (!uso.ok) return uso;
+  const libres = maquina.filter((p) => !uso.data.has(p.workout_id) && !p.peldano_locked);
+  const elegido =
+    sustituir != null
+      ? (libres.find((p) => p.workout_id === sustituir) ?? null)
+      : ([...libres].sort((a, b) => b.variation_index - a.variation_index)[0] ?? null);
+  if (!elegido) {
+    const motivo = maquina.length === 0 ? LLENO_DE_LOS_SUYOS : LLENO_EN_USO;
     return {
       ok: false,
-      error: SIN_ARCHIVO,
+      error: sustituir != null ? "Ese peldaño no se puede sustituir: es tuyo, está en uso o tiene candado." : motivo,
       nivel_lleno: {
         nivel,
-        candidatos_maquina: delNivel
-          .filter((p) => !esSuyo(p))
-          .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto, source: p.source })),
+        candidatos_maquina: maquina.map((p) => ({
+          workout_id: p.workout_id,
+          variation_index: p.variation_index,
+          texto: p.texto,
+          source: p.source,
+          en_uso: uso.data.has(p.workout_id),
+        })),
         suyos: delNivel
-          .filter((p) => esSuyo(p))
+          .filter((p) => esDelEntrenador(p.source))
           .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto })),
-        motivo: SIN_ARCHIVO,
+        motivo,
       },
     };
   }
-  return escribirPeldanoCore(supabase, userId, { ...coord, level_n: nivel }, "nuevo", lectura.principal, source);
+  const r = await sustituirEnSuSitio(
+    supabase,
+    userId,
+    coord,
+    { workout_id: elegido.workout_id, nivel, variation_index: elegido.variation_index },
+    lectura.principal,
+    source,
+  );
+  if (!r.ok) return { ok: false, error: r.error };
+  return { ok: true, data: r.data.escrito, sustitucion: r.data };
 }

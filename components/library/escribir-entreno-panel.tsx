@@ -26,6 +26,10 @@
  *     (`AdaptToLevelsDialog`), y él decide.
  *  7. Deshacer: el aviso corto con «Deshacer», como en el resto de la app.
  *  8. Varios entrenos pegados de golpe no se guardan aquí: van al importador.
+ *  9. Desde la planificación («Escribir otro» del selector de peldaños de
+ *     «Duplicar semana»): se guarda SOLO en el nivel del atleta, como peldaño
+ *     nuevo, y el panel devuelve el peldaño a quien lo abrió (`onEscrito`) en
+ *     vez de ofrecer bajar: lo que pasa después lo decide esa pantalla.
  *
  * Sustituye a cinco puertas que hacían lo mismo por caminos distintos: el
  * editor de la casilla (`editor-casilla.tsx`), «Crear N» de la pantalla del
@@ -119,6 +123,23 @@ export interface PeticionDeEscribir {
   nota?: string;
   /** Se ha guardado (o deshecho): quien lo abrió tiene que releer. */
   onGuardado?: () => void;
+  /**
+   * Quien lo abre se queda con el peldaño recién escrito (la planificación lo
+   * pone en su semana). Con esto, al guardar el panel se cierra y NO ofrece
+   * bajar a otros niveles.
+   */
+  onEscrito?: (escrito: PeldanoEscritoEnElPanel) => void;
+}
+
+/** El peldaño que acaba de guardar el panel, con su celda y su nivel. */
+export interface PeldanoEscritoEnElPanel {
+  workoutId: number;
+  blockId: number;
+  variationIndex: number;
+  disciplina: DisciplineCode;
+  zona: string;
+  objetivo: string;
+  nivel: number;
 }
 
 const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
@@ -303,6 +324,19 @@ export function EscribirEntrenoPanel({
       if (hecho.aviso) toast.warning(hecho.aviso, { duration: 12_000 });
       peticion.onGuardado?.();
       router.refresh();
+      if (peticion.onEscrito) {
+        peticion.onEscrito({
+          workoutId: hecho.workout_id,
+          blockId: hecho.block_id,
+          variationIndex: hecho.variation_index,
+          disciplina,
+          zona,
+          objetivo,
+          nivel,
+        });
+        onCerrar();
+        return;
+      }
       if (hecho.ofrecer_bajar) {
         setOfrecerBajar({ blockId: hecho.block_id });
         return;
@@ -486,6 +520,7 @@ export function EscribirEntrenoPanel({
                 impacto={impacto}
                 nivel={nivel}
                 coordenadaCompleta={coordenadaCompleta}
+                ofreceBajar={!peticion.onEscrito}
               />
 
               <div className="flex flex-wrap justify-end gap-2 pt-1">
@@ -757,11 +792,14 @@ function AlGuardar({
   impacto,
   nivel,
   coordenadaCompleta,
+  ofreceBajar,
 }: {
   sustituye: string | null;
   impacto: ImpactoDeEscribirCelda | null;
   nivel: number;
   coordenadaCompleta: boolean;
+  /** Si al guardar en N10 se ofrece bajar a los otros niveles. */
+  ofreceBajar: boolean;
 }) {
   const lineas: string[] = [];
   if (!coordenadaCompleta) lineas.push("Falta decir la zona y el bloque.");
@@ -775,7 +813,7 @@ function AlGuardar({
       );
   }
   lineas.push(
-    nivel === NIVEL_DE_REFERENCIA
+    nivel === NIVEL_DE_REFERENCIA && ofreceBajar
       ? `No baja solo a los otros niveles: al guardar te lo ofrezco, con lo que se escribiría.`
       : `Se queda en N${nivel}: no toca otros niveles.`,
   );

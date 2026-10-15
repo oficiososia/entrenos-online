@@ -3,76 +3,54 @@
  * entreno de la semana base cuando esa semana se proyecta sobre otra semana
  * del plan.
  *
- * Contexto (la propuesta «semana base con progresiones», que nunca se versionó en docs/): el
- * entrenador planifica hoy COPIANDO Y PEGANDO semanas en TrainingPeaks y
- * cambiándolas a mano. Duplicar ya existe (`duplicate-week.ts`) pero copia
- * IDÉNTICO: el `workout_id` viaja tal cual, ni un peldaño de diferencia. Lo
- * que falta es el "y las cambia", y el paso de peldaño **ya existe y funciona**
- * — `selectRungBySemantics` lo hace cada vez que el motor siembra un plan. Lo
- * único que le faltaba era poder ARRANCAR del peldaño que eligió ÉL en vez del
- * que eligió el motor. Este módulo es exactamente ese arranque, y nada más.
+ * Contexto (docs/specs/semana-base-progresiones/propuesta.md): el entrenador
+ * planifica COPIANDO Y PEGANDO semanas y cambiándolas a mano. Duplicar
+ * (`duplicate-week.ts`) copia IDÉNTICO; este módulo es el "y las cambia".
  *
- * REUTILIZA, NO REINVENTA. Aquí no hay ninguna regla de progresión nueva:
- *   · `collectFamilyRungs` (assign-catalog-workouts.ts) junta los hermanos,
- *   · `selectRungBySemantics` (select-rung-by-semantics.ts) elige el peldaño
- *     — rampa por dureza, rotación LRU o paso por índice, con su techo de
- *     fase, su cupo del peldaño más duro y su GARANTÍA DURA de descarga,
- *   · `estadoDeLaCelda` (trayectoria-escalera.ts) da el vocabulario honesto
- *     de por qué una casilla no progresa.
- * Si mañana cambia la doctrina de la escalera, cambia ahí y aquí no se toca.
+ * QUIÉN DECIDE EL PELDAÑO: `peldanoDeLaSemana` (progresion-por-orden.ts), por
+ * SU orden en la biblioteca — carga hacia delante, descarga hacia atrás, lo que
+ * él elige en el selector manda. Decisión suya del 15-oct-2026: la dureza
+ * calculada ya NO elige aquí (medía mal su notación de bici y carrera); el
+ * motor de siembra (`assignCatalogWorkouts`) sigue con la suya.
  *
- * ── LO QUE ESTE MÓDULO NO PUEDE HACER, Y HAY QUE DECIRLO ─────────────────────
- * `collectFamilyRungs` filtra `familyId === … && levelId === …`
- * (assign-catalog-workouts.ts), o sea que la escalera del motor es de NIVEL
- * FIJO. Y las progresiones MEDIDAS del entrenador (355 secuencias,
- * docs/diseno/diseno-progresiones.md §2) usan DOS ejes:
- *   · la FILA (mismo nivel, peldaño a peldaño) mueve la forma y el reloj,
- *   · la COLUMNA (mismo peldaño, nivel a nivel) mueve el VOLUMEN — sube el
- *     59,1 % de las transiciones, mediana +10,0 %.
- * Proyectar con lo de hoy mueve la FILA y solo la fila: **media progresión
- * suya**. No se tapa — se dice en la pantalla de confirmación
- * (`AVISO_MEDIA_PROGRESION`), porque la puerta correcta para cruzar niveles es
- * que lo declare ÉL encadenando una `cell_progressions`, no que el código lo
- * decida (propuesta §3.2, y `project_ley_de_bajar_nivel`: cuándo un atleta
- * sube de nivel es decisión SUYA).
+ * Lo llaman `duplicar-semanas.ts` (el pegado, su resumen previo y el «Poner»
+ * del sugeridor) y `sugeridor-de-huecos.ts` (lo que el panel enseña antes de
+ * «Poner»). Todos pasan por `proyectarFila`, así que lo enseñado es lo escrito.
  *
- * PURO: sin Supabase, sin fechas, sin LLM. El caller (la server action) trae el
- * índice del catálogo y la posición de la semana destino; aquí solo se decide.
+ * Lo que NO hace: cruzar niveles. La escalera es la de SU nivel; el salto de
+ * nivel lo decide él (`project_ley_de_bajar_nivel`).
+ *
+ * PURO: sin Supabase, sin fechas, sin LLM. El caller trae el índice del
+ * catálogo y la posición de la semana destino; aquí solo se decide.
  */
 
-import { collectFamilyRungs } from "./assign-catalog-workouts";
 import type { PlanPhase } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
-import { selectRungBySemantics } from "./select-rung-by-semantics";
-import { STRENGTH_LADDER, strengthDoseForStep } from "./strength-volume";
 import {
-  estadoDeLaCelda,
-  type EstadoDeCelda,
-} from "./trayectoria-escalera";
+  escaleraDelNivel,
+  peldanoDeLaSemana,
+  type DesdeSuEleccion,
+  type EstadoDelPeldano,
+  type PasosPorOrden,
+} from "./progresion-por-orden";
+import { STRENGTH_LADDER, strengthDoseForStep } from "./strength-volume";
 
 /* -------------------------------------------------------------------------- */
 /* La semana destino                                                           */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Lo que hay que saber de la semana DESTINO para dar el paso. Sale entero de
- * piezas que el motor ya calcula: `mesocycleWeekPositions` (weekInBlock,
- * loadWeeks) y `deloadByMicro` (microcycles.microcycle_type con la derivación
- * de `resolveWeekPlansByMicrocycle` como respaldo) — ver
- * assign-catalog-workouts.ts, donde las dos se derivan del MISMO mapa para que
- * no puedan divergir.
+ * Lo que hay que saber de la semana DESTINO para dar el paso. Sale de piezas
+ * que el motor ya calcula: `mesocycleWeekPositions` (weekInBlock, loadWeeks) y
+ * `deloadByMicro` (microcycles.microcycle_type con la derivación de
+ * `resolveWeekPlansByMicrocycle` como respaldo) — ver assign-catalog-workouts.ts.
  */
 export interface SemanaDestino {
   /** ¿Es semana de descarga? (REC/RECU/AJUSTE.) */
   deload: boolean;
   /** Fase del mesociclo destino. */
   phase: PlanPhase;
-  /**
-   * Semanas de CARGA del ciclo de carga al que pertenece la semana destino —
-   * el denominador del paso de dureza. En un 3+1 son **3**, y de ahí sale
-   * literalmente el `paso = recorrido_de_la_ventana / 3` del diseño
-   * (select-rung-by-hardness.ts: `step = spanForStep / loadWeeks`).
-   */
+  /** Semanas de CARGA del ciclo de carga de la semana destino (3 en un 3+1). */
   loadWeeksInBlock: number;
   /** Posición 1-based de la semana destino dentro de su mesociclo. */
   weekInBlock: number;
@@ -81,10 +59,15 @@ export interface SemanaDestino {
    * «Duplicar a varias semanas» (`pasosRelativosDesdeLaBase`,
    * duplicate-week.ts): semana+1 = 1 paso, semana+2 = 2… desde la semana que
    * escribió él, y reiniciando en cada bloque nuevo (decisión del entrenador,
-   * 12-oct-2026). Ausente = el contrato de
-   * antes, `weekInBlock − 1` acotado a las semanas de carga del ciclo.
+   * 12-oct-2026). Ausente = `weekInBlock − 1` acotado a las semanas de carga.
    */
   pasosDesdeLaBase?: number;
+  /**
+   * El bloque (mesociclo) de la semana destino. Lo usa quien pega a varias
+   * semanas para que una elección suya arrastre a las semanas siguientes del
+   * MISMO bloque y no a las del siguiente, que reinicia en su peldaño.
+   */
+  bloqueId?: string;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -92,24 +75,13 @@ export interface SemanaDestino {
 /* -------------------------------------------------------------------------- */
 
 /**
- * POR QUÉ esa fila acaba donde acaba. Vocabulario cerrado declarado en código
- * (NUCLEO-PERIODIZACION.md §1.0 regla 3), y los dos "sin escalera" NO se
- * conflactan: `plana_por_diseno` es DOCTRINA (Z1/Z2 no tienen escalera de
- * catálogo, doctrina-escalera.md §2.9) y `plana_por_carencia` es un HUECO real
- * del catálogo. Decir "no progresa" sin decir cuál de los dos es exactamente
- * la avería de "la consulta falló mostrado como no hay datos".
+ * POR QUÉ esa fila acaba donde acaba: el estado de la política
+ * (`EstadoDelPeldano`) o, si no es un peldaño de catálogo, cuál de los dos
+ * casos. Vocabulario cerrado declarado en código (NUCLEO-PERIODIZACION.md §1.0
+ * regla 3).
  */
 export type MotivoDeProyeccion =
-  /** El peldaño avanza: la escalera sube. */
-  | "sube"
-  /** Semana de descarga: el peldaño BAJA (garantía dura de `selectRungByHardness`). */
-  | "descarga"
-  /** Hay escalera, pero el peldaño entregado es el mismo (techo, meseta o rotación que repite). */
-  | "se_mantiene"
-  /** Z1/Z2: no hay escalera de catálogo POR DOCTRINA. La dosis la mueve el presupuesto semanal. */
-  | "sin_escalera_por_diseno"
-  /** Z3+ con menos de 2 peldaños: hueco real del catálogo. */
-  | "sin_escalera_por_carencia"
+  | EstadoDelPeldano
   /** El entreno no se pudo situar en el índice del catálogo (workout borrado, índice incompleto). */
   | "sin_celda"
   /** Fuerza, sesión de biblioteca o texto libre: no es un peldaño de catálogo. */
@@ -126,51 +98,30 @@ export interface ProyeccionDeFila {
   peldanoOrigen: number | null;
   /** Posición 1-based del peldaño DESTINO. `null` = no hay escalera que recorrer. */
   peldanoDestino: number | null;
-  /** Nº de peldaños de la escalera (familia × nivel). */
+  /** Nº de peldaños de su nivel. */
   totalPeldanos: number;
-  /** Código de zona ("Z1".."Z8") de la casilla, para poder separar diseño de carencia. */
+  /** Sus peldaños del nivel (`workoutId`), en su orden: lo que ofrece el selector. */
+  escalera: number[];
+  /** Código de zona ("Z1".."Z8") del nivel. */
   zona: string | null;
-  estado: Exclude<EstadoDeCelda, "sin_celda"> | "sin_celda";
   motivo: MotivoDeProyeccion;
   /** `true` solo si el `workout_id` cambia de verdad. */
   cambia: boolean;
 }
-
-/**
- * EL AVISO que la pantalla de confirmación tiene que enseñar tal cual. No es
- * decoración: es la mitad de la maniobra del entrenador que esta versión NO
- * puede reproducir (ver la cabecera del módulo). Vive aquí, junto a la razón,
- * y no suelto en el JSX.
- */
-export const AVISO_MEDIA_PROGRESION =
-  "La escalera del motor no cruza niveles: mueve la FORMA y el reloj (la fila), no el volumen (la columna). Sus progresiones medidas mueven las dos cosas, así que esto es media progresión — el salto de nivel lo decides tú.";
 
 /* -------------------------------------------------------------------------- */
 /* A) Proyectar UNA fila                                                       */
 /* -------------------------------------------------------------------------- */
 
 /**
- * CUÁNTOS pasos semanales separan la semana destino de la semana base — el
- * número que convierte la meseta en rampa.
+ * CUÁNTOS pasos semanales separan la semana destino de la semana base.
  *
- * El motor no lo necesita: al sembrar, el cursor de cada familia arrastra el
- * objetivo de dureza de la semana ANTERIOR, así que un paso por semana ya
- * acumula (`assignCatalogWorkouts` guarda `weekTargetHardness`). Proyectar no
- * tiene cursor — las tres semanas de carga se proyectan desde la MISMA semana
- * base, y con un solo paso las tres aterrizaban en el mismo peldaño.
- *
- * `weekInBlock − 1` es exactamente el contrato de la pantalla: semana 1 = su
- * peldaño exacto (cero pasos), semana 2 = un paso, semana 3 = dos pasos. En
- * descarga da igual: manda la garantía de descarga, que baja desde el ancla.
- *
- * Se ACOTA a las semanas de CARGA del ciclo (en un 3+1, a 2) para que un
- * mesociclo más largo de la cuenta —o un tipado de semanas a medias— no pida un
- * objetivo fuera de la ventana de la fase. Mismo criterio que
- * `strengthDoseForStep`: acotar a los extremos, nunca ciclar.
+ * Con `pasosDesdeLaBase` (quien pega lo cuenta) se respeta tal cual, sin
+ * negativos: el TECHO lo pone la escalera. Sin él, `weekInBlock − 1` acotado a
+ * las semanas de CARGA del ciclo (en un 3+1, a 2) — el contrato del sugeridor
+ * cuando propone una celda para la semana del bloque. Acotar, nunca ciclar.
  */
 export function pasosDesdeElAncla(semana: SemanaDestino): number {
-  // Pasos declarados por quien pega a varias semanas: se respetan tal cual
-  // (solo se impide un negativo). El TECHO lo pone la escalera, no este número.
   if (semana.pasosDesdeLaBase != null && Number.isFinite(semana.pasosDesdeLaBase)) {
     return Math.max(0, Math.floor(semana.pasosDesdeLaBase));
   }
@@ -184,13 +135,7 @@ export function pasosDesdeElAncla(semana: SemanaDestino): number {
 
 /**
  * Qué peldaño le toca a `workoutId` en la semana `semana`, arrancando del
- * peldaño que puso ÉL.
- *
- * `previousTargetHardness` se pasa deliberadamente a `null`: cuando el ancla no
- * viene dada, `selectRungByHardness` la deriva de la dureza del peldaño
- * anterior (`prevHardness`), que aquí es exactamente h(P₀) — el peldaño de la
- * semana base. Pasarla a mano sería duplicar esa derivación y arriesgarse a que
- * las dos versiones se separen.
+ * peldaño que puso ÉL y avanzando por SU orden (`peldanoDeLaSemana`).
  *
  * Nunca lanza: cualquier dato raro degrada a "se queda como está" con su
  * `motivo` puesto. Proyectar NUNCA puede empeorar la semana que él escribió.
@@ -201,16 +146,11 @@ export function proyectarFila(args: {
   /** Índice del catálogo (`loadCatalogIndex`). */
   index: readonly CatalogBlockRow[];
   semana: SemanaDestino;
-  /**
-   * Repetición de la MISMA familia dentro de la semana destino (0 = la
-   * primera). Da variedad sin mover el peldaño de la semana — mismo contrato
-   * que en `assignCatalogWorkouts`.
-   */
-  occurrence?: number;
-  /** Semilla determinista para el desempate de la rotación. */
-  seed?: number;
-  /** Los `variation_index` que esa familia ya lleva entregados en esta proyección. */
-  recentVariationIndexes?: readonly number[];
+  /** Lo que ha elegido él para esta fila en esta semana (selector del diálogo). */
+  elegido?: number | null;
+  /** Su última elección en una semana de carga anterior del MISMO bloque. */
+  desde?: DesdeSuEleccion | null;
+  pasosPorOrden?: Partial<PasosPorOrden>;
 }): ProyeccionDeFila {
   const { sourceId, workoutId, index, semana } = args;
 
@@ -221,102 +161,47 @@ export function proyectarFila(args: {
     peldanoOrigen: null,
     peldanoDestino: null,
     totalPeldanos: 0,
+    escalera: [],
     zona: null,
-    estado: "sin_celda",
     motivo: "no_es_de_catalogo",
     cambia: false,
   };
 
   // Fuerza (workout_id null), sesión de biblioteca o texto libre: no es un
-  // peldaño de catálogo y la escalera no le aplica. La fuerza tiene su PROPIA
-  // escalera y se re-dosifica aparte (`redosificarFuerza`).
+  // peldaño de catálogo. La fuerza tiene su PROPIA escalera y se re-dosifica
+  // aparte (`redosificarFuerza`).
   if (workoutId == null) return base;
 
   const block = index.find((r) => r.workoutId === workoutId);
   if (!block) return { ...base, motivo: "sin_celda" };
 
+  const escalera = escaleraDelNivel(index, workoutId);
   const zona = block.zoneCode || null;
-  const rungs = collectFamilyRungs(index, block);
-  const ordenados = [...rungs].sort(
-    (a, b) => (a.variationIndex ?? 0) - (b.variationIndex ?? 0) || a.workoutId - b.workoutId,
-  );
-  const idxOrigen = ordenados.findIndex((r) => r.workoutId === workoutId);
-  const peldanoOrigen = idxOrigen >= 0 ? idxOrigen + 1 : null;
-  const estado = estadoDeLaCelda({ zona, numeroDePeldanos: ordenados.length });
-
-  // Menos de 2 peldaños: no hay recorrido. Y los dos casos NO son el mismo —
-  // Z1/Z2 es doctrina (la dosis la mueve el presupuesto semanal, que ya ondula
-  // con el mesociclo), Z3+ es un hueco del catálogo. 138 de 361 casillas-nivel
-  // caen aquí (BD viva 2026-08-29), así que esto no es un borde: es un tercio.
-  if (ordenados.length < 2) {
-    return {
-      ...base,
-      peldanoOrigen,
-      peldanoDestino: peldanoOrigen,
-      totalPeldanos: ordenados.length,
-      zona,
-      estado,
-      motivo:
-        estado === "plana_por_diseno"
-          ? "sin_escalera_por_diseno"
-          : "sin_escalera_por_carencia",
-    };
-  }
-
-  const sel = selectRungBySemantics({
-    rungs: ordenados,
-    deload: semana.deload,
-    phase: semana.phase,
-    loadWeeksInBlock: semana.loadWeeksInBlock,
-    weekInBlock: semana.weekInBlock,
-    // EL ARRANQUE: el peldaño que puso ÉL, no el que eligió el motor. Es la
-    // única línea que separa este módulo de una siembra normal.
-    previousVariationIndex: block.variationIndex ?? null,
-    previousTargetHardness: null,
-    // LA ARITMÉTICA DEL 3+1. El motor no necesita decir esto porque su cursor
-    // arrastra el objetivo de la semana anterior y un paso por semana acumula
-    // la rampa solo. Aquí NO hay cursor: cada semana destino se proyecta desde
-    // la MISMA semana base, así que la distancia al ancla hay que declararla o
-    // las semanas 2 y 3 del bloque caen las dos en `ancla + un paso` — una
-    // MESETA donde el diseño pide una rampa (propuesta §3.2). Semana 1 = cero
-    // pasos = su peldaño exacto.
-    stepsFromAnchor: pasosDesdeElAncla(semana),
-    occurrence: args.occurrence ?? 0,
-    cellHardnessSpan: block.hardnessSpan ?? null,
-    semantics: block.progressionSemantics ?? null,
-    recentVariationIndexes: args.recentVariationIndexes ?? [],
-    seed: args.seed ?? 0,
+  const sel = peldanoDeLaSemana({
+    escalera,
+    base: workoutId,
+    pasos: pasosDesdeElAncla(semana),
+    descarga: semana.deload,
+    zona,
+    elegido: args.elegido ?? null,
+    desde: args.desde ?? null,
+    pasosPorOrden: args.pasosPorOrden,
   });
-
-  if (!sel) {
-    // Ningún peldaño utilizable (todos sin `variation_index`). Se queda como
-    // está y se dice: nunca se inventa un entreno.
-    return {
-      ...base,
-      peldanoOrigen,
-      peldanoDestino: peldanoOrigen,
-      totalPeldanos: ordenados.length,
-      zona,
-      estado,
-      motivo: "sin_escalera_por_carencia",
-    };
-  }
-
-  const destino = sel.rung.workoutId;
-  const idxDestino = ordenados.findIndex((r) => r.workoutId === destino);
-  const cambia = destino !== workoutId;
+  // Sin escalera que lo contenga (un índice sin `variation_index`): se queda
+  // como está y se dice — nunca se inventa un entreno.
+  if (!sel) return { ...base, zona, motivo: "sin_celda" };
 
   return {
     sourceId,
     workoutIdOrigen: workoutId,
-    workoutIdDestino: destino,
-    peldanoOrigen,
-    peldanoDestino: idxDestino >= 0 ? idxDestino + 1 : null,
-    totalPeldanos: ordenados.length,
+    workoutIdDestino: sel.workoutId,
+    peldanoOrigen: sel.posicionBase,
+    peldanoDestino: sel.posicion,
+    totalPeldanos: sel.total,
+    escalera: escalera.map((r) => r.workoutId),
     zona,
-    estado,
-    motivo: !cambia ? "se_mantiene" : semana.deload ? "descarga" : "sube",
-    cambia,
+    motivo: sel.estado,
+    cambia: sel.workoutId !== workoutId,
   };
 }
 
@@ -331,57 +216,33 @@ export interface FilaAProyectar {
 }
 
 /**
- * Proyecta todas las filas de la semana base sobre la semana destino.
+ * Proyecta todas las filas de la semana base sobre la semana destino. Cada fila
+ * avanza desde SU peldaño: dos sesiones del mismo nivel con peldaños distintos
+ * siguen cada una su camino, y dos con el mismo peldaño reciben el mismo — es
+ * la semana que escribió él, unos pasos más allá.
  *
- * El ledger por familia se lleva DENTRO de la pasada (no se persiste, igual que
- * `ladderCursor` en el motor — `athlete_family_progress` sigue con 0 filas a
- * propósito): dos sesiones de la misma familia en la misma semana no reciben el
- * mismo peldaño, y la segunda se desplaza por `occurrence` sin mover el peldaño
- * de la semana. Es el mismo contrato "un peldaño por semana (R1), no uno por
- * sesión" de `assignCatalogWorkouts`.
+ * `elecciones` y `desde` van por `sourceId` (la fila ORIGEN).
  */
 export function proyectarSemana(args: {
   filas: readonly FilaAProyectar[];
   index: readonly CatalogBlockRow[];
   semana: SemanaDestino;
+  elecciones?: ReadonlyMap<string, number>;
+  desde?: ReadonlyMap<string, DesdeSuEleccion>;
+  pasosPorOrden?: Partial<PasosPorOrden>;
 }): ProyeccionDeFila[] {
   const { filas, index, semana } = args;
-  const occurrenceByFamily = new Map<string, number>();
-  const ledgerByFamily = new Map<string, number[]>();
-  const out: ProyeccionDeFila[] = [];
-
-  filas.forEach((fila, i) => {
-    const block = fila.workout_id == null ? undefined : index.find((r) => r.workoutId === fila.workout_id);
-    const familyKey = block?.familyId != null ? `${block.familyId}|${block.levelId}` : null;
-    const occurrence = familyKey ? (occurrenceByFamily.get(familyKey) ?? 0) : 0;
-    let ledger = familyKey ? ledgerByFamily.get(familyKey) : undefined;
-    if (familyKey && !ledger) {
-      ledger = [];
-      ledgerByFamily.set(familyKey, ledger);
-    }
-
-    const p = proyectarFila({
+  return filas.map((fila) =>
+    proyectarFila({
       sourceId: fila.id,
       workoutId: fila.workout_id,
       index,
       semana,
-      occurrence,
-      // Misma semilla por ordinal de sesión que usa el motor (`weekIndex +
-      // sessionIdx*37`): dos casillas de la misma semana entran por formas
-      // distintas y reproyectar da exactamente lo mismo.
-      seed: semana.weekInBlock + i * 37,
-      recentVariationIndexes: ledger ?? [],
-    });
-
-    if (familyKey) {
-      occurrenceByFamily.set(familyKey, occurrence + 1);
-      const vi = index.find((r) => r.workoutId === p.workoutIdDestino)?.variationIndex;
-      if (vi != null) ledger!.push(vi);
-    }
-    out.push(p);
-  });
-
-  return out;
+      elegido: args.elecciones?.get(fila.id) ?? null,
+      desde: args.desde?.get(fila.id) ?? null,
+      pasosPorOrden: args.pasosPorOrden,
+    }),
+  );
 }
 
 /**
@@ -406,101 +267,72 @@ export function aplicarProyeccion<T extends { id: string; workout_id: number | n
 }
 
 /* -------------------------------------------------------------------------- */
-/* C) El resumen que se enseña ANTES de escribir                              */
+/* C) Lo que se enseña ANTES de escribir                                      */
 /* -------------------------------------------------------------------------- */
 
 /**
- * "Estas N sesiones subirán, estas M se quedan igual y por qué." Sin esto no se
- * entrega: 138 de 361 casillas-nivel no pueden progresar nada, y descubrirlo
- * DESPUÉS de escribir es la avería de siempre en esta casa
- * (`project_errores_tragados_y_rls`).
- */
-export interface ResumenDeProyeccion {
-  /** Filas de la semana base consideradas (todas, incluida la fuerza). */
-  total: number;
-  suben: number;
-  bajan: number;
-  seMantienen: number;
-  sinEscaleraPorDiseno: number;
-  sinEscaleraPorCarencia: number;
-  sinCelda: number;
-  /** Fuerza, sesiones de biblioteca y texto libre: no llevan peldaño de catálogo. */
-  fueraDeCatalogo: number;
-}
-
-/**
- * Una línea del resumen previo, ya reducida a lo que la pantalla pinta. Vive
- * aquí y no en la server action porque un fichero `"use server"` solo puede
- * exportar funciones async.
+ * Una fila de la semana destino tal y como la pinta el diálogo: el peldaño que
+ * se va a escribir y, si es de catálogo, la escalera de la que se puede elegir
+ * otro. Vive aquí y no en la server action porque un fichero `"use server"`
+ * solo puede exportar funciones async.
  */
 export interface LineaDeProyeccion {
+  /** `workout_assignments.id` de la fila ORIGEN: la clave de su elección. */
+  sourceId: string;
+  /** Fecha en la semana destino (`YYYY-MM-DD`). */
+  fecha: string;
   motivo: MotivoDeProyeccion;
-  peldanoOrigen: number | null;
-  peldanoDestino: number | null;
-  totalPeldanos: number;
-  zona: string | null;
+  /** El peldaño que se escribe. `null` = no es un entreno de catálogo. */
+  workoutId: number | null;
+  /** Clave de su escalera en `EscalerasParaElegir`. `null` = no hay selector. */
+  escalera: string | null;
+  /** Lo que se escribe cuando NO es un peldaño: la dosis de fuerza o su texto. */
+  titulo: string | null;
 }
 
+/** Un peldaño de su nivel, tal y como lo ofrece el selector. */
+export interface PeldanoParaElegir {
+  workoutId: number;
+  /** `variation_index`: su número en el nivel. */
+  indice: number;
+  /** Su notación (`workouts.description`). */
+  texto: string;
+  /** Lo escribió la máquina (o no consta quién): se marca «máquina». */
+  maquina: boolean;
+}
+
+/** Dónde escribir otro peldaño de ese nivel (el panel de la biblioteca). */
+export interface CoordenadaDelNivel {
+  disciplina: "natacion" | "ciclismo" | "carrera";
+  zona: string;
+  objetivo: string;
+  nivel: number;
+  blockId: number | null;
+}
+
+export interface EscaleraParaElegir {
+  peldanos: PeldanoParaElegir[];
+  /** `null` = no se puede situar en la rejilla de la biblioteca: sin «Escribir otro». */
+  coordenada: CoordenadaDelNivel | null;
+}
+
+/** Las escaleras de las filas proyectadas, por clave (`claveDelNivel`). */
+export type EscalerasParaElegir = Record<string, EscaleraParaElegir>;
+
 /**
- * TODO lo que la pantalla de confirmación necesita para decir qué va a pasar.
- * Es el contrato entre `previsualizarDuplicado` (duplicar-semanas.ts) y
- * `DuplicateWeekDialog`; vive aquí porque un fichero `"use server"` solo puede
- * exportar funciones async.
+ * TODO lo que la pantalla de confirmación necesita de UNA semana destino. Es el
+ * contrato entre `previsualizarDuplicado` (duplicar-semanas.ts) y
+ * `DuplicateWeekDialog`.
  */
 export interface ResumenPrevioDeProyeccion {
-  resumen: ResumenDeProyeccion;
   lineas: LineaDeProyeccion[];
   /** Posición 1-based de la semana destino dentro de su bloque. */
   semanaDelBloque: number;
   /** Semanas de CARGA del ciclo de la semana destino (3 en un 3+1). */
   semanasDeCarga: number;
   esDescarga: boolean;
-  /**
-   * Pasos de escalera que separan la semana destino de la semana base
-   * (`pasosDesdeElAncla`). 0 = su peldaño exacto. Se enseña porque es LA
-   * aritmética que el 3+1 promete, y enseñarla es la única forma de que un
-   * "semana 2 y semana 3 dan lo mismo" se vea antes de escribirlo.
-   */
+  /** Pasos de su orden que separan la semana destino de la semana base. */
   pasosDesdeLaBase: number;
-  /** Sesiones de gimnasio NUESTRAS (sin workout, sin sesión, con título de dosis). */
-  sesionesDeFuerza: number;
-  /**
-   * La dosis de gimnasio que se va a ESCRIBIR — `4 x 5 (10) ~80% 1RM. R:2m30`.
-   * `null` si esa semana no lleva gimnasio nuestro. En su sistema la dosis va en
-   * el título, así que esto es literalmente lo que va a aparecer en pantalla, y
-   * decirlo ANTES es la diferencia entre "se re-deriva su dosis" y pisarle sin
-   * avisar las series, las repeticiones, el %1RM y el descanso que escribió él.
-   */
-  tituloDeFuerza: string | null;
-  /** La limitación que hay que enseñar, no esconder (`AVISO_MEDIA_PROGRESION`). */
-  aviso: string;
-}
-
-export function resumirProyeccion(
-  filas: readonly ProyeccionDeFila[],
-): ResumenDeProyeccion {
-  const r: ResumenDeProyeccion = {
-    total: filas.length,
-    suben: 0,
-    bajan: 0,
-    seMantienen: 0,
-    sinEscaleraPorDiseno: 0,
-    sinEscaleraPorCarencia: 0,
-    sinCelda: 0,
-    fueraDeCatalogo: 0,
-  };
-  for (const f of filas) {
-    switch (f.motivo) {
-      case "sube": r.suben += 1; break;
-      case "descarga": r.bajan += 1; break;
-      case "se_mantiene": r.seMantienen += 1; break;
-      case "sin_escalera_por_diseno": r.sinEscaleraPorDiseno += 1; break;
-      case "sin_escalera_por_carencia": r.sinEscaleraPorCarencia += 1; break;
-      case "sin_celda": r.sinCelda += 1; break;
-      case "no_es_de_catalogo": r.fueraDeCatalogo += 1; break;
-    }
-  }
-  return r;
 }
 
 /* -------------------------------------------------------------------------- */

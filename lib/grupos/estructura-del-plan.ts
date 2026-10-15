@@ -81,6 +81,27 @@ export function tiposDeSemana(
 }
 
 /**
+ * El tipo de cada semana de un plan YA GUARDADO: el guardado manda; sin él, el
+ * derivado con el ciclo (`tiposDeSemana`). `semanas` en orden de lunes. Lo
+ * usan la semana que se pinta (`leerEstructura`) y «Duplicar semana» del grupo
+ * (su descarga), así que los dos ven la misma. PURA.
+ */
+export function tiposDeLasSemanasGuardadas(
+  bloques: readonly { id: string; phase_id: number; order_index: number }[],
+  semanas: readonly { mesocycle_id: string; week_start: string; microcycle_type: string | null }[],
+  ciclo: number | null,
+): Array<string | null> {
+  const ordenados = [...bloques].sort((a, b) => a.order_index - b.order_index);
+  const indice = new Map(ordenados.map((b, i) => [b.id, i] as const));
+  const derivados = tiposDeSemana(
+    ordenados,
+    semanas.map((s) => ({ bloque: indice.get(s.mesocycle_id) ?? 0, week_start: s.week_start })),
+    ciclo,
+  );
+  return semanas.map((s, i) => s.microcycle_type ?? derivados[i] ?? null);
+}
+
+/**
  * La estructura del plan del grupo: `semanas` semanas desde `inicioLunes`, con
  * la carrera (distancia y prioridad) si la hay, y el ciclo del grupo. PURA.
  */

@@ -2,7 +2,8 @@
  * plan-del-grupo-escritura.ts — LAS ESCRITURAS del plan de temporada del grupo:
  *   · crear el plan del grupo con los bloques que el entrenador eligió en el
  *     mapa de temporada (nada se decide por él; ver `crearPlanDelGrupo`);
- *   · poner, cambiar, quitar y devolver huecos (cada cambio sube la revisión);
+ *   · poner, cambiar, quitar y devolver huecos (cambiar sube la revisión;
+ *     quitar y devolver no: el borrado es su propia señal);
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
  *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
@@ -327,22 +328,25 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   return { ok: true, data: null };
 }
 
-/** Quita (o devuelve) un hueco: borrado en blando, revisión +1. */
+/**
+ * Quita (o devuelve) un hueco: borrado en blando. NO toca la revisión: el
+ * borrado (`borrado_en`) ya es la señal para «Aplicar» (quita a los atletas lo
+ * que el grupo quitó), y quitar y devolver no le cambia nada a nadie. Con la
+ * revisión subida dos veces, el siguiente «Aplicar» reemplazaba a todos lo que
+ * ya tenían igual y abría conflictos fantasma donde lo cambiaste a mano.
+ * `updated_at` sí cambia: es lo que cuenta «pendiente de aplicar».
+ */
 export async function quitarHueco(supabase: SupabaseLike, slotId: string, devolver = false): Promise<Resultado> {
   const { data: actual, error: lErr } = await supabase
     .from("group_plan_slots")
-    .select("revision")
+    .select("id")
     .eq("id", slotId)
     .maybeSingle();
   if (lErr || !actual) return fallo(lErr, "leer el hueco");
   const ahora = new Date().toISOString();
   const { error } = await supabase
     .from("group_plan_slots")
-    .update({
-      borrado_en: devolver ? null : ahora,
-      revision: (actual as { revision: number }).revision + 1,
-      updated_at: ahora,
-    })
+    .update({ borrado_en: devolver ? null : ahora, updated_at: ahora })
     .eq("id", slotId);
   if (error) return fallo(error, devolver ? "devolver el hueco" : "quitar el hueco");
   return { ok: true, data: null };

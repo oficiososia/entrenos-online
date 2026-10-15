@@ -32,7 +32,8 @@ import {
   type SesionLeida,
 } from "@/lib/workouts/sesion-leida";
 import { OPERADORES, quitarUltimaSerie, type Mecanica, type Operador } from "@/lib/workouts/operadores";
-import { esSuyo, peldanoEn, type CeldaDerivable } from "./celda";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { peldanoEn, type CeldaDerivable } from "./celda";
 import { tablaDeSalidas } from "./tabla-de-salidas";
 
 /* ========================================================================== */
@@ -236,7 +237,7 @@ export function medirCelda(celda: CeldaDerivable): MedidaDeCelda {
     for (let k = 10; k >= 2; k--) {
       const a = peldanoEn(celda, k, vi);
       const b = peldanoEn(celda, k - 1, vi);
-      if (!a || !b || !esSuyo(a) || !esSuyo(b)) continue;
+      if (!a || !b || !esDelEntrenador(a.source) || !esDelEntrenador(b.source)) continue;
       transiciones.push({
         variation_index: vi,
         nivel: k,

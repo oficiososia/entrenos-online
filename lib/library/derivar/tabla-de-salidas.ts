@@ -20,7 +20,8 @@
  */
 
 import { leerSesion } from "@/lib/workouts/sesion-leida";
-import { esSuyo, type CeldaDerivable } from "./celda";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import type { CeldaDerivable } from "./celda";
 
 interface Entrada {
   distancia: number;
@@ -47,12 +48,12 @@ export interface TablaDeSalidas {
   unicaEnNivel(distancia: number, zona: string | null, nivel: number): number | null;
 }
 
-/** La tabla de una celda, de SUS peldaños (`esSuyo`). */
+/** La tabla de una celda, de SUS peldaños (`esDelEntrenador`). */
 export function tablaDeSalidas(celda: CeldaDerivable): TablaDeSalidas {
   const entradas: Entrada[] = [];
   const z = (zona: string | null) => (zona ?? celda.zona).toUpperCase();
   for (const p of celda.peldanos) {
-    if (!esSuyo(p)) continue;
+    if (!esDelEntrenador(p.source)) continue;
     const s = leerSesion(p.texto, celda.disciplina, { zonaDeCelda: celda.zona });
     if (!s) continue;
     for (const pz of s.piezas) {

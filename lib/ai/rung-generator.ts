@@ -62,6 +62,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { Database } from "@/lib/database.types";
 import { topeContinuidadZ1 } from "@/lib/periodization/doctrina-z1";
 import type { BaseFunction } from "@/lib/periodization/session-objective";
@@ -649,20 +650,11 @@ interface SiblingRow {
   description: string;
   structure: WorkoutStructure | null;
   /**
-   * `workouts.source IS NULL`.
-   *
-   * OJO — esto NO es "autoría del coach", aunque el nombre lo sugiera y así se
-   * documentó hasta el 2026-08-13. `lib/library/version-lineage.ts` lo midió y
-   * lo refutó: de las 3.064 filas con `source` NULL, 90 las sembraron dos
-   * migraciones de este repo. NULL nunca quiso decir "suyo"; quiere decir
-   * "nadie lo apuntó".
-   *
-   * Se deja el criterio VIEJO a propósito. Cambiarlo hoy a `isCoachOwn()`
-   * empeoraría el desempate: mientras
-   * `supabase/migrations/PROPUESTA_NO_APLICADA_workouts_source_backfill.sql`
-   * siga sin aplicarse, las 2.974 filas que él SÍ escribió siguen en NULL y
-   * pasarían en bloque a contar como "generado". El cambio de criterio va
-   * atado a ese backfill, y es decisión del entrenador.
+   * ¿Lo escribió él? `esDelEntrenador(source)` (version-lineage.ts), la única
+   * definición. Hasta el 15-oct-2026 era `source IS NULL`, atado a un backfill
+   * que ya está aplicado: hoy hay 0 filas NULL y 3.001 suyas (`coach_*`), así
+   * que el criterio viejo daba «generado» a TODO y el desempate por autoría no
+   * desempataba nada.
    */
   isCoach: boolean;
 }
@@ -712,7 +704,7 @@ async function fetchCell(supabase: Db, coord: RungCoordinate): Promise<CellRow |
       // ante forma inesperada (mismo patrón que hardness-validate.ts) y esto
       // es dato histórico de confianza, no salida fresca del LLM.
       structure: (w.structure ?? null) as WorkoutStructure | null,
-      isCoach: w.source == null,
+      isCoach: esDelEntrenador(w.source),
     }))
     // Espina primero por índice; colgadas (índice NULL) al final, por id.
     .sort((a, b) =>

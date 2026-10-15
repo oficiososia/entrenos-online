@@ -211,7 +211,8 @@ export const DEFAULT_MAX_REPS = 29;
  * la longitud real de la piscina — y de 50 m si el entreno ya va de 50 en 50».
  *
  * El múltiplo de 25 es la regla DURA; el de 50 es una PREFERENCIA de
- * granularidad, y por eso `reescalarMetros` prueba primero con 50 y baja a 25
+ * granularidad, y por eso la (b) del escalado de nivel (`escalado-nivel.ts`)
+ * prueba primero con 50 y baja a 25
  * si con 50 no hay escalón. Sin esa segunda pasada se perdía justo el ejemplo
  * que él aprobó: `8x100` → `8x75`, que con paso 50 redondea de vuelta a 100 y
  * no baja nada. Su propia doctrina lo respalda dos veces — ofrece `10x175` como
