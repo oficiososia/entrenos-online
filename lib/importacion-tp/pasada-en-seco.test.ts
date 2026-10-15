@@ -1,9 +1,17 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-import type { FilaTp, Hecho } from "./filas";
-import { huellasDelFichero } from "./huella";
+import { filaDeCrudo, type FilaTp, type Hecho } from "./filas";
+import { construirHuella, huellasDelFichero } from "./huella";
 import type { DatosDelCruce } from "./cruce";
-import { filasAGuardar, pasadaEnSeco, temporadasConPlanificadas, type FicheroLeido } from "./pasada-en-seco";
+import { guardarEnOrden, type Guardar } from "./guardar-en-orden";
+import {
+  pasadaEnSeco,
+  planDeGuardado,
+  temporadasConPlanificadas,
+  type FicheroLeido,
+  type HuellasYaImportadas,
+} from "./pasada-en-seco";
+import { CUENTA_VACIA, trocearSesiones } from "./sesiones";
 
 const HECHO = { duracionH: 1 } as Hecho;
 
@@ -187,8 +195,9 @@ describe("pasadaEnSeco — el cruce con lo que el atleta ya tiene", () => {
   });
 });
 
-describe("filasAGuardar — lo que se manda al servidor", () => {
+describe("planDeGuardado — lo que se manda al servidor", () => {
   const crudo = (n: string) => ({ Title: n });
+  const sesionesDe = (plan: ReturnType<typeof planDeGuardado>, ref: string) => plan.get(ref)?.sesiones;
 
   it("las hechas y las planificadas, sin repetidas entre ZIP, con el orden que fija su huella; de una solo planificada viajan sus 6 columnas", () => {
     const doble = [filaHecha("2025-03-10", "Swim", "Nado", crudo("a")), filaHecha("2025-03-10", "Swim", "Nado", crudo("b"))];
@@ -197,13 +206,16 @@ describe("filasAGuardar — lo que se manda al servidor", () => {
       crudo: { Title: "Solo plan", WorkoutType: "Run", WorkoutDay: "2025-03-11", PlannedDuration: "1", AthleteComments: "no pude", Rpe: "3" },
     };
     const vacia = fila("2025-03-12", "Run", "Solo título", { plan: false }); // ni hecha ni planificada
-    const r = filasAGuardar([f("a.zip", "a1", [...doble, plan, vacia]), f("copia.zip", "a1", doble)]);
-    expect(r.get("a1")).toEqual([
-      { orden: 1, crudo: crudo("a") },
-      { orden: 2, crudo: crudo("b") },
-      // Nada ejecutado viaja con un día solo planificado (ni comentarios ni RPE).
-      { orden: 1, crudo: { Title: "Solo plan", WorkoutType: "Run", WorkoutDay: "2025-03-11", PlannedDuration: "1" } },
-    ]);
+    const r = planDeGuardado([f("a.zip", "a1", [...doble, plan, vacia]), f("copia.zip", "a1", doble)]);
+    expect(r.get("a1")).toEqual({
+      sesiones: [
+        { orden: 1, crudo: crudo("a") },
+        { orden: 2, crudo: crudo("b") },
+        // Nada ejecutado viaja con un día solo planificado (ni comentarios ni RPE).
+        { orden: 1, crudo: { Title: "Solo plan", WorkoutType: "Run", WorkoutDay: "2025-03-11", PlannedDuration: "1" } },
+      ],
+      yaEstabanSinViajar: { hechas: 0, planificadas: 0 },
+    });
   });
 
   it("si lo hecho ya estaba pero lo planificado no, la fila viaja con SOLO lo planificado; si estaban las dos, no viaja", () => {
@@ -214,20 +226,27 @@ describe("filasAGuardar — lo que se manda al servidor", () => {
     };
     const [h] = huellasDelFichero("a1", [hechaYPlan]);
     const soloHecha = new Map([["a1", { hechas: new Set([h]), planificadas: new Set<string>() }]]);
-    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], soloHecha).get("a1")).toEqual([
-      { orden: 1, crudo: { Title: "A", WorkoutType: "Run", WorkoutDay: "2025-03-10", PlannedDuration: "1" } },
-    ]);
+    expect(planDeGuardado([f("a.zip", "a1", [hechaYPlan])], soloHecha).get("a1")).toEqual({
+      sesiones: [{ orden: 1, crudo: { Title: "A", WorkoutType: "Run", WorkoutDay: "2025-03-10", PlannedDuration: "1" } }],
+      yaEstabanSinViajar: { hechas: 1, planificadas: 0 },
+    });
     const lasDos = new Map([["a1", { hechas: new Set([h]), planificadas: new Set([h]) }]]);
-    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], lasDos).size).toBe(0);
+    expect(planDeGuardado([f("a.zip", "a1", [hechaYPlan])], lasDos).get("a1")).toEqual({
+      sesiones: [],
+      yaEstabanSinViajar: { hechas: 1, planificadas: 1 },
+    });
     // Si lo planificado ya estaba y lo hecho no, viaja ENTERA (el servidor contará lo planificado como «ya estaba»).
     const soloPlan = new Map([["a1", { hechas: new Set<string>(), planificadas: new Set([h]) }]]);
-    expect(filasAGuardar([f("a.zip", "a1", [hechaYPlan])], soloPlan).get("a1")).toEqual([{ orden: 1, crudo: hechaYPlan.crudo }]);
+    expect(planDeGuardado([f("a.zip", "a1", [hechaYPlan])], soloPlan).get("a1")).toEqual({
+      sesiones: [{ orden: 1, crudo: hechaYPlan.crudo }],
+      yaEstabanSinViajar: { hechas: 0, planificadas: 0 },
+    });
   });
 
   it("coincide con `hechasQueEntran` y `planificadasQueEntran` (una fila puede llevar las dos)", () => {
     const filas = [...temporada2425];
     const [t] = pasadaEnSeco([f("a.zip", "a1", filas)]).atletas;
-    const guardar = filasAGuardar([f("a.zip", "a1", filas)]).get("a1") ?? [];
+    const guardar = sesionesDe(planDeGuardado([f("a.zip", "a1", filas)]), "a1") ?? [];
     // 4 hechas (todas planificadas también) + 1 solo planificada.
     expect(t.hechasQueEntran).toBe(4);
     expect(t.planificadasQueEntran).toBe(5);
@@ -239,20 +258,112 @@ describe("filasAGuardar — lo que se manda al servidor", () => {
     const filas = [filaHecha("2025-03-10", "Run", "A"), filaHecha("2025-03-11", "Run", "B"), filaHecha("2025-03-12", "Run", "C")];
     const huellas = huellasDelFichero("a1", filas);
     const ya = new Map([["a1", { hechas: new Set([huellas[1]]), planificadas: new Set<string>() }]]);
-    const guardar = filasAGuardar([f("a.zip", "a1", filas)], ya);
+    const guardar = sesionesDe(planDeGuardado([f("a.zip", "a1", filas)], ya), "a1");
     const [t] = pasadaEnSeco([f("a.zip", "a1", filas)], ya).atletas;
-    expect(guardar.get("a1")).toHaveLength(t.hechasQueEntran);
-    expect(guardar.get("a1")).toHaveLength(2);
+    expect(guardar).toHaveLength(t.hechasQueEntran);
+    expect(guardar).toHaveLength(2);
   });
 
-  it("sin nada nuevo, el atleta no aparece; los ficheros sin atleta no se guardan", () => {
+  it("sin nada nuevo, el atleta sale sin nada que mandar y con lo que ya estaba; sin nada de nada, no sale; los ficheros sin atleta no se guardan", () => {
     const filas = [filaHecha("2025-03-10", "Run", "A")];
     const ya = new Map([["a1", { hechas: new Set(huellasDelFichero("a1", filas)), planificadas: new Set<string>() }]]);
-    expect(filasAGuardar([f("a.zip", "a1", filas), f("suelto.csv", null, filas)], ya).size).toBe(0);
+    const r = planDeGuardado([f("a.zip", "a1", filas), f("suelto.csv", null, filas)], ya);
+    expect([...r]).toEqual([["a1", { sesiones: [], yaEstabanSinViajar: { hechas: 1, planificadas: 0 } }]]);
+    expect(planDeGuardado([f("a.zip", "a1", [fila("2025-03-12", "Run", "Solo título", { plan: false })])]).size).toBe(0);
   });
 
   it("una fila hecha por dos atletas distintos es de cada uno", () => {
-    const r = filasAGuardar([f("a.zip", "a1", [filaHecha("2025-03-10", "Run", "A")]), f("b.zip", "a2", [filaHecha("2025-03-10", "Run", "A")])]);
+    const r = planDeGuardado([f("a.zip", "a1", [filaHecha("2025-03-10", "Run", "A")]), f("b.zip", "a2", [filaHecha("2025-03-10", "Run", "A")])]);
     expect([...r.keys()]).toEqual(["a1", "a2"]);
+  });
+});
+
+describe("«ya estaban»: la tarjeta de la pasada y el resultado de importar dicen el MISMO número", () => {
+  // Filas sacadas de su crudo, como al leer el fichero: así el servidor falso las relee igual que el de verdad.
+  const deCrudo = (c: Record<string, string>): FilaTp => {
+    const r = filaDeCrudo(c);
+    if (r.tipo !== "fila") throw new Error("fila de prueba mal escrita");
+    return r.fila;
+  };
+  const hechaYPlan = (dia: string, titulo: string) =>
+    deCrudo({ Title: titulo, WorkoutType: "Run", WorkoutDay: dia, PlannedDuration: "1", TimeTotalInHours: "1" });
+  const soloPlan = (dia: string, titulo: string) => deCrudo({ Title: titulo, WorkoutType: "Bike", WorkoutDay: dia, PlannedDuration: "2" });
+
+  /** El servidor, reducido a su cuenta: relee cada fila (`filaDeCrudo` + `construirHuella`) contra lo ya guardado. */
+  const servidor =
+    (ya: HuellasYaImportadas): Guardar =>
+    async (_imp, atletaId, sesiones) => {
+      const cuenta = { ...CUENTA_VACIA, temporadas: [] as string[] };
+      for (const s of sesiones) {
+        const r = filaDeCrudo(s.crudo);
+        if (r.tipo !== "fila") {
+          cuenta.descartadas++;
+          continue;
+        }
+        const huella = construirHuella(atletaId, r.fila, s.orden);
+        if (r.fila.hecho) cuenta[ya.hechas.has(huella) ? "yaEstaban" : "guardadas"]++;
+        if (r.fila.planificado) cuenta[ya.planificadas.has(huella) ? "planificadasYaEstaban" : "planificadas"]++;
+      }
+      return { ok: true, ...cuenta, carga: null, errorDeCarga: null };
+    };
+
+  async function importar(filas: FilaTp[], ya: HuellasYaImportadas) {
+    const ficheros = [f("a.zip", "a1", filas)];
+    const yaImportadas = new Map([["a1", ya]]);
+    const [tarjeta] = pasadaEnSeco(ficheros, yaImportadas).atletas;
+    const plan = planDeGuardado(ficheros, yaImportadas).get("a1")!;
+    const llamar = vi.fn(servidor(ya));
+    const { porAtleta } = await guardarEnOrden(
+      "imp",
+      [{ atletaId: "a1", nombre: "Ana", nuevo: false, llamadas: trocearSesiones(plan.sesiones), yaEstabanSinViajar: plan.yaEstabanSinViajar }],
+      llamar,
+    );
+    return { tarjeta, resultado: porAtleta[0], llamar };
+  }
+
+  it("cada combinación de lo que ya estaba: lo que no viaja y lo que el servidor reconoce suman lo de la tarjeta", async () => {
+    const filas = [
+      hechaYPlan("2025-03-10", "A"), // las dos ya estaban: no viaja
+      hechaYPlan("2025-03-11", "B"), // la hecha ya estaba: viaja solo lo planificado
+      hechaYPlan("2025-03-12", "C"), // lo planificado ya estaba: viaja entera
+      soloPlan("2025-03-13", "D"), // ya estaba: no viaja
+      hechaYPlan("2025-03-14", "E"), // nueva entera
+      soloPlan("2025-03-15", "G"), // nueva
+    ];
+    const h = huellasDelFichero("a1", filas);
+    const ya = { hechas: new Set([h[0], h[1]]), planificadas: new Set([h[0], h[2], h[3]]) };
+
+    const { tarjeta, resultado } = await importar(filas, ya);
+
+    expect(tarjeta).toMatchObject({ hechasQueEntran: 2, hechasYaEstaban: 2, planificadasQueEntran: 3, planificadasYaEstaban: 3 });
+    expect(resultado).toMatchObject({
+      guardadas: tarjeta.hechasQueEntran,
+      yaEstaban: tarjeta.hechasYaEstaban,
+      planificadas: tarjeta.planificadasQueEntran,
+      planificadasYaEstaban: tarjeta.planificadasYaEstaban,
+      completo: true,
+    });
+  });
+
+  it("reimportar con TODO lo hecho ya guardado (15-oct: «0 · 634 ya estaban»): el resultado no dice «0 ya estaban»", async () => {
+    const filas = Array.from({ length: 6 }, (_, i) => hechaYPlan(`2025-04-${i + 10}`, `S${i}`));
+    const ya = { hechas: new Set(huellasDelFichero("a1", filas)), planificadas: new Set<string>() };
+
+    const { tarjeta, resultado } = await importar(filas, ya);
+
+    expect(tarjeta).toMatchObject({ hechasQueEntran: 0, hechasYaEstaban: 6, planificadasQueEntran: 6 });
+    expect(resultado).toMatchObject({ guardadas: 0, yaEstaban: 6, planificadas: 6, planificadasYaEstaban: 0 });
+  });
+
+  it("si de un atleta no viaja nada, no se llama al servidor y su resultado sale completo con lo que ya estaba", async () => {
+    const filas = [hechaYPlan("2025-03-10", "A"), soloPlan("2025-03-11", "B")];
+    const h = huellasDelFichero("a1", filas);
+    const ya = { hechas: new Set([h[0]]), planificadas: new Set(h) };
+
+    const { tarjeta, resultado, llamar } = await importar(filas, ya);
+
+    expect(llamar).not.toHaveBeenCalled();
+    expect(resultado).toMatchObject({ completo: true, yaEstaban: tarjeta.hechasYaEstaban, planificadasYaEstaban: tarjeta.planificadasYaEstaban });
+    expect(resultado).toMatchObject({ yaEstaban: 1, planificadasYaEstaban: 2 });
   });
 });

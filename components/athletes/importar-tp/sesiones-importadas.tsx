@@ -112,14 +112,15 @@ export function SesionesImportadas({
       ) : null}
 
       <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm" data-testid="sesiones-por-atleta">
-        {estado.porAtleta.map((a) => (
+        {estado.porAtleta.map((a, i) => (
           <li key={a.atletaId} className="flex flex-col gap-1 px-3 py-2" data-testid="sesiones-de-atleta">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="font-medium">{a.nombre}</span>
               {a.completo ? (
                 <Etiqueta tono="ok">Completo</Etiqueta>
               ) : estado.fase === "trabajando" ? (
-                <Etiqueta tono="neutro">{a.guardadas + a.yaEstaban > 0 ? "En curso" : "Pendiente"}</Etiqueta>
+                // Por la posición del progreso, no por sus cifras: «ya estaban» llega contado antes de llamar.
+                <Etiqueta tono="neutro">{estado.progreso?.atleta === i + 1 ? "En curso" : "Pendiente"}</Etiqueta>
               ) : (
                 <Etiqueta tono="aviso">Incompleto</Etiqueta>
               )}
