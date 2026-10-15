@@ -56,11 +56,18 @@ import {
 import { ComplianceCalendar } from "@/components/strava/compliance-calendar";
 import { ActivitiesTable } from "@/components/strava/activities-table";
 import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
-import { MmpCurveChart } from "@/components/strava/mmp-curve-chart";
+import { CurvaDePotenciaDelPeriodo } from "@/components/strava/curva-de-potencia";
+import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
 import { PaceCurveChart } from "@/components/strava/pace-curve-chart";
 import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
 import { computeVerdict, type Verdict } from "@/lib/strava/match";
 import { sportToDiscipline } from "@/lib/strava/discipline";
+import {
+  leerPeriodoCurva,
+  rangoDelPreset,
+  textoDelPeriodo,
+  urlPideLaCurva,
+} from "@/lib/strava/periodo-curva";
 
 function isoDaysAgo(days: number): string {
   const d = new Date();
@@ -77,11 +84,14 @@ const PROYECCION_DIAS = 60;
 
 export default async function AthleteAnalysisPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ id: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
   await requireUser();
   const { id } = await params;
+  const sp = await searchParams;
   const supabase = await createClient();
 
   const athlete = await fetchAthleteById(id);
@@ -93,13 +103,23 @@ export default async function AthleteAnalysisPage({
   // la serie todavía está calentando.
   const pmcFromIso = isoDaysAgo(90);
 
+  // La curva de potencia mira el periodo de la URL (`?curva=…`). El modelo
+  // Monod-Scherrer NO lo sigue: es el estado de forma de AHORA y se compara con
+  // su FTP actual, así que se ajusta siempre sobre los últimos 90 días (mezclar
+  // un 5 min de hace tres años con un 20 min de ayer daría un modelo de nadie).
+  const periodoCurva = leerPeriodoCurva(sp, toIso);
+  const rangoModelo = rangoDelPreset("90d", toIso);
+  const curvaEsLaDelModelo =
+    periodoCurva.desde === rangoModelo.desde && periodoCurva.hasta === rangoModelo.hasta;
+
   const [
     assignments,
     pmc,
     recentActivities,
     hrZones30,
     powerZones30,
-    mmp,
+    curva,
+    curva90,
     bestEfforts,
     thresholds,
     pmcPorDisciplina,
@@ -113,7 +133,10 @@ export default async function AthleteAnalysisPage({
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
     fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),
-    fetchAthleteMmp(supabase, id, 90),
+    fetchAthleteMmp(supabase, id, periodoCurva),
+    curvaEsLaDelModelo
+      ? null
+      : fetchAthleteMmp(supabase, id, { ...rangoModelo, anterior: null }),
     fetchAthleteBestEfforts(supabase, id, 90),
     getAthleteThresholds(supabase, id),
     fetchPmcRange({ athleteId: id, fromDate: pmcFromIso, toDate: toIso }),
@@ -128,7 +151,8 @@ export default async function AthleteAnalysisPage({
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
-  const pdcModel = fitPowerDurationModel(mmp.current);
+  const curvaModelo = curva90 ?? curva;
+  const pdcModel = curvaModelo.ok ? fitPowerDurationModel(curvaModelo.actual.puntos) : null;
 
   // Build assignment lookup for the activities table.
   const linkedIds = Array.from(
@@ -226,7 +250,8 @@ export default async function AthleteAnalysisPage({
         }
       />
 
-      <Tabs defaultValue="calendar" className="w-full">
+      {/* Un enlace con el periodo de la curva (`?curva=…`) abre en «Carga». */}
+      <Tabs defaultValue={urlPideLaCurva(sp) ? "carga" : "calendar"} className="w-full">
         <TabsList>
           <TabsTrigger value="calendar">
             <Activity aria-hidden="true" className="size-4" />
@@ -443,32 +468,45 @@ export default async function AthleteAnalysisPage({
           </div>
 
           <Card>
-            <CardHeader>
-              <CardTitle>Curva de potencia (90 días)</CardTitle>
-              <CardDescription>
-                Mejor potencia media sostenida por duración. Comparación con el
-                periodo anterior (90 días previos).
-              </CardDescription>
+            <CardHeader className="gap-2">
+              <CardTitle>
+                Curva de potencia ·{" "}
+                {textoDelPeriodo(periodoCurva, curva.ok ? curva.actual.primera : null)}
+              </CardTitle>
+              <SelectorPeriodoCurva
+                base={`/athletes/${id}/analysis`}
+                periodo={periodoCurva}
+                hoy={toIso}
+              />
             </CardHeader>
             <CardContent>
-              <MmpCurveChart current={mmp.current} previous={mmp.previous} />
+              <CurvaDePotenciaDelPeriodo
+                lectura={curva}
+                rangoAnterior={periodoCurva.anterior}
+              />
             </CardContent>
           </Card>
 
           <Card>
             <CardHeader>
-              <CardTitle>Modelo de potencia (Monod-Scherrer)</CardTitle>
+              <CardTitle>Modelo de potencia (Monod-Scherrer, 90 días)</CardTitle>
               <CardDescription>
                 Potencia crítica (CP), W&apos; y mFTP modelados a partir de los
                 esfuerzos de 2–20 min.
               </CardDescription>
             </CardHeader>
             <CardContent>
-              <PowerDurationCurve
-                mmp={mmp.current}
-                model={pdcModel}
-                currentFtp={thresholds.ftpWatts}
-              />
+              {curvaModelo.ok ? (
+                <PowerDurationCurve
+                  mmp={curvaModelo.actual.puntos}
+                  model={pdcModel}
+                  currentFtp={thresholds.ftpWatts}
+                />
+              ) : (
+                <p role="alert" className="text-sm text-destructive">
+                  No se pudieron leer las salidas: {curvaModelo.error}
+                </p>
+              )}
             </CardContent>
           </Card>
 
