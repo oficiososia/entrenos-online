@@ -64,7 +64,7 @@ import {
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
+import { lunesDe, semanaAbiertaPorDefecto } from "@/lib/periodization/mapa-temporada/temporada";
 import { AvisosDelMapa } from "./avisos-del-mapa";
 import { GuardarDialogo } from "./guardar-dialogo";
 import { TablaDelMapa, type SeleccionDelMapa } from "./tabla-del-mapa";
@@ -96,6 +96,8 @@ export interface PropsDelMapa {
    * que el mapa dice en su columna de horas, con el borrador ya aplicado.
    */
   debajoDeLaSemana?: (lunes: string, horasDeLaSemana: number | null) => React.ReactNode;
+  /** La semana que se abre al entrar (la que la página ya leyó); sin ella, `semanaAbiertaPorDefecto`. */
+  semanaInicial?: string | null;
 }
 
 /** `ruta` con un parámetro más (respeta los que ya lleva, como `?tab=`). */
@@ -161,7 +163,16 @@ function borradorInicial(d: DatosDelMapa): BorradorDelMapa {
 
 type UltimoGuardado = { tipo: "creado"; planId: string; nombre: string } | { tipo: "editado"; antes: BorradorDelMapa } | null;
 
-export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLocal, notaDeVistaPrevia, debajoDeLaSemana }: PropsDelMapa) {
+export function MapaDeTemporada({
+  datos,
+  acciones,
+  nuevo,
+  ruta,
+  claveBorradorLocal,
+  notaDeVistaPrevia,
+  debajoDeLaSemana,
+  semanaInicial = null,
+}: PropsDelMapa) {
   const router = useRouter();
   const plan = nuevo ? null : datos.plan;
   const modo: "borrador" | "plan" = plan ? "plan" : "borrador";
@@ -175,11 +186,11 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
   );
   const [nombre, setNombre] = React.useState("");
   const [seleccion, setSeleccion] = React.useState<SeleccionDelMapa | null>(null);
-  // La semana abierta debajo: la de hoy si el plan la cubre; si no, la primera del plan.
+  // La semana abierta debajo: la que la página ya leyó; si no, la de hoy si el
+  // plan la cubre, y si tampoco, la primera del plan.
   const [semanaAbierta, setSemanaAbierta] = React.useState<string | null>(() => {
     if (!plan || !debajoDeLaSemana) return null;
-    const hoy = lunesDe(datos.hoy);
-    return hoy >= plan.inicio && hoy <= plan.fin ? hoy : lunesDe(plan.inicio);
+    return semanaInicial ?? semanaAbiertaPorDefecto(plan, datos.hoy);
   });
   const [dialogo, setDialogo] = React.useState<"crear" | "guardar" | null>(null);
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);

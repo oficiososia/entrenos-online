@@ -42,7 +42,14 @@ export type SemanasDelAtleta =
   | {
       estado: "ok";
       planId: string;
-      /** Los bloques del plan con sus semanas y asignaciones. */
+      /**
+       * El lunes de la semana que viene ENTERA (con sus asignaciones). Las demás
+       * semanas viajan en esqueleto (id, fecha, tipo; sin asignaciones): para
+       * pintar una semana basta con ella, y el plan entero pesaba demasiado.
+       * `null` = ninguna (el plan no tiene la semana pedida).
+       */
+      abierta: string | null;
+      /** Los bloques del plan con sus semanas (solo `abierta` con asignaciones). */
       bloques: BloqueDeSemanas[];
       /** Semanas (`microcycles.id`) que la máquina puede completar: las que tienen objetivos de zona. */
       semanasQueSePuedenCompletar: string[];
@@ -76,6 +83,31 @@ export function bloquesConSemanas(
       })
       .sort((a, c) => a.week_start.localeCompare(c.week_start)),
   }));
+}
+
+/**
+ * Las semanas del plan en esqueleto (de la estructura guardada: id, fecha y
+ * tipo, sin asignaciones) con las `leidas` (la semana abierta, entera) en su
+ * sitio. Lo que el resto de semanas aporta a la semana abierta es su nº y su
+ * fecha (`indiceDeSemanas`), y para eso basta el esqueleto.
+ */
+export function semanasEnEsqueleto(
+  guardadas: EstructuraGuardada["semanas"],
+  leidas: readonly SemanaConAsignaciones[],
+): SemanaConAsignaciones[] {
+  const enteras = new Map(leidas.map((s) => [s.id, s] as const));
+  return guardadas.map(
+    (s) =>
+      enteras.get(s.id) ?? {
+        id: s.id,
+        mesocycle_id: s.mesocycle_id,
+        week_start: s.lunes,
+        notes: null,
+        target_tss: null,
+        microcycle_type: s.microcycle_type,
+        assignments: [],
+      },
+  );
 }
 
 /** Los niveles del mapa (`Partial`) sin las disciplinas que no tienen nivel. */

@@ -179,4 +179,18 @@ describe("fetchAsignacionesDeSemanas", () => {
     const r = await fetchAsignacionesDeSemanas(PLAN, ["b1"]);
     expect(r.dataIssues.map((i) => i.query)).toEqual(["assignments"]);
   });
+
+  it("con `soloSemanas` lee esas semanas por id (la semana abierta del mapa), no el plan entero", async () => {
+    clientRef.client = fakeClient(tablas());
+    const r = await fetchAsignacionesDeSemanas(PLAN, [], { soloSemanas: ["s2"] });
+    expect(r.semanas.map((s) => s.id)).toEqual(["s2"]);
+    expect(r.semanas[0]!.assignments.map((a) => a.id)).toEqual(["a1"]);
+  });
+
+  it("con `soloSemanas` vacío no hace ni una consulta", async () => {
+    const llamadas: string[] = [];
+    clientRef.client = fakeClient(tablas(), llamadas);
+    expect(await fetchAsignacionesDeSemanas(PLAN, ["b1"], { soloSemanas: [] })).toEqual({ semanas: [], dataIssues: [] });
+    expect(llamadas).toEqual([]);
+  });
 });

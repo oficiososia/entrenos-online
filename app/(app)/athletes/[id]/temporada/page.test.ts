@@ -71,7 +71,14 @@ beforeEach(() => {
     atleta: { nombre: "Ana", niveles: {} },
     carreras: [],
     grupo: null,
-    plan: { id: PLAN, nombre: "Ironman", inicio: "2026-10-19", fin: "2027-06-27", guardado: { bloques: [] } },
+    hoy: "2026-10-21",
+    plan: {
+      id: PLAN,
+      nombre: "Ironman",
+      inicio: "2026-10-19",
+      fin: "2027-06-27",
+      guardado: { bloques: [], semanas: [{ id: "s1", lunes: "2026-10-19" }, { id: "s2", lunes: "2026-10-26" }] },
+    },
     otrosPlanes: [],
   });
   leerSemanas.mockResolvedValue({ estado: "ok" });
@@ -104,6 +111,14 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
       { clave: "mapa", etiqueta: "Mapa", href: `/athletes/${ATLETA}/temporada?plan=${PLAN}`, actual: false },
       { clave: "foto", etiqueta: "Foto", href: `/athletes/${ATLETA}/temporada?vista=foto&plan=${PLAN}`, actual: true },
     ]);
+  });
+
+  it("la semana abierta es la pedida (`?semana=`) si es del plan; si no, la de hoy", async () => {
+    await render({ plan: PLAN, semana: "2026-10-26" });
+    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10-26");
+    leerSemanas.mockClear();
+    await render({ plan: PLAN, semana: "2030-01-07" });
+    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10-19");
   });
 
   it("un borrador nuevo no tiene Foto: ?nuevo=1 ignora la vista", async () => {

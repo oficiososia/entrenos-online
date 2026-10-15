@@ -8,6 +8,7 @@ import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del
 import { datosDelMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
 import { leerSemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta-queries";
 import { hrefDeVistaDelAtleta, parseVistaDelAtleta } from "@/lib/periodization/mapa-temporada/vista-del-atleta";
+import { semanaAbiertaPorDefecto } from "@/lib/periodization/mapa-temporada/temporada";
 import { cargarFotoDelPlan } from "@/lib/periodization/foto-del-plan";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { formatShortDate } from "@/lib/periodization/utils";
@@ -52,11 +53,11 @@ export default async function TemporadaDelAtletaPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ plan?: string; nuevo?: string; vista?: string }>;
+  searchParams: Promise<{ plan?: string; nuevo?: string; vista?: string; semana?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { plan, nuevo, vista: vistaPedida } = await searchParams;
+  const { plan, nuevo, vista: vistaPedida, semana: semanaPedida } = await searchParams;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   const leido = await leerMapaDelAtleta(supabase, id, { planId: plan && UUID.test(plan) ? plan : null });
@@ -68,10 +69,18 @@ export default async function TemporadaDelAtletaPage({
   const planAbierto = leido.estado === "ok" && leido.plan && !esNuevo ? leido.plan : null;
   // «Mapa · Foto»: la Foto solo existe sobre un plan guardado.
   const vista = planAbierto ? parseVistaDelAtleta(vistaPedida) : "mapa";
+  // La semana abierta debajo del mapa: la pedida (`?semana=<lunes>`, si es del
+  // plan) o la de por defecto. Es la ÚNICA que se lee entera.
+  const lunesAbierto =
+    planAbierto && leido.estado === "ok"
+      ? planAbierto.guardado.semanas.some((s) => s.lunes === semanaPedida)
+        ? semanaPedida!
+        : semanaAbiertaPorDefecto(planAbierto, leido.hoy)
+      : null;
   const [semanas, foto] = await Promise.all([
     // La semana abierta, debajo del mapa (no en la Foto).
-    planAbierto && vista === "mapa" && leido.estado === "ok"
-      ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles })
+    planAbierto && lunesAbierto && vista === "mapa" && leido.estado === "ok"
+      ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, lunesAbierto)
       : null,
     planAbierto && vista === "foto" ? cargarFotoDelPlan(planAbierto.id) : null,
   ]);
@@ -147,6 +156,7 @@ export default async function TemporadaDelAtletaPage({
             ruta,
             claveBorradorLocal: `mapa-temporada:atleta:${id}:borrador-nuevo`,
             notaDeVistaPrevia: null,
+            semanaInicial: lunesAbierto,
           }}
           semanas={semanas}
         />
