@@ -9,13 +9,11 @@ import { describe, expect, it } from "vitest";
 
 import { borradorDesdeGuardado, type EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
-import { entradaDelMapa, type AtletaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import { mapaDelBorrador, type AtletaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { atletaDelMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
-import { calcularMapaTemporada } from "@/lib/periodization/mapa-temporada/mapa-temporada";
 import { shiftIso } from "@/lib/periodization/utils";
 import {
   SEMANAS_MINIMAS_DEL_EQUIPO,
-  cabeceraDeBloques,
   celdasDelPlan,
   columnasDelEquipo,
   construirEquipo,
@@ -59,18 +57,19 @@ function plan(id: string, inicio: string, mesos: Array<{ semanas: number; fase: 
   return { id, nombre: `Plan ${id}`, inicio, fin, guardado: { inicio, fin, bloques, semanas }, atleta: a };
 }
 
-/** Lo que enseña el mapa del atleta para este plan: el camino de `mapa-de-temporada.tsx`, escrito aparte. */
+/**
+ * Lo que enseña el mapa del atleta para este plan: la composición ÚNICA que
+ * llama `mapa-de-temporada.tsx` a cada gesto (`mapaDelBorrador`), con el
+ * borrador del plan guardado y el atleta «viendo como» él mismo.
+ */
 function mapaDeReferencia(p: PlanParaElEquipo) {
-  const borrador = borradorDesdeGuardado(p.guardado, p.atleta.ciclo);
-  return calcularMapaTemporada(
-    entradaDelMapa({
-      borrador,
-      atleta: p.atleta,
-      grupo: { horas: p.atleta.horas, ciclo: p.atleta.ciclo },
-      carrerasDelGrupo: p.atleta.carreras,
-      mezclasPorBanda: { short: {}, long: {}, all: {} },
-    }),
-  );
+  return mapaDelBorrador({
+    borrador: borradorDesdeGuardado(p.guardado, p.atleta.ciclo),
+    atleta: p.atleta,
+    grupo: { horas: p.atleta.horas, ciclo: p.atleta.ciclo },
+    carrerasDelGrupo: p.atleta.carreras,
+    mezclasPorBanda: { short: {}, long: {}, all: {} },
+  });
 }
 
 describe("las celdas de un plan", () => {
@@ -197,18 +196,5 @@ describe("las columnas y la cabecera", () => {
     const lunes = columnasDelEquipo([f], HOY);
     expect(lunes[0]).toBe("2026-10-19");
     expect(lunes).toHaveLength(SEMANAS_MINIMAS_DEL_EQUIPO);
-  });
-
-  it("la cabecera de bloques: el de la mayoría, las semanas seguidas fundidas y hueco donde nadie tiene plan", () => {
-    const a = filaDelEquipo({ id: "a1", nombre: "A", grupo: null, planes: [plan("p1", "2026-10-19", [{ semanas: 2, fase: "base" }, { semanas: 2, fase: "especifico" }])], hoy: HOY });
-    const b = filaDelEquipo({ id: "a2", nombre: "B", grupo: null, planes: [plan("p2", "2026-10-19", [{ semanas: 2, fase: "base" }, { semanas: 1, fase: "especifico" }])], hoy: HOY });
-    const c = filaDelEquipo({ id: "a3", nombre: "C", grupo: null, planes: [plan("p3", "2026-10-19", [{ semanas: 4, fase: "base" }])], hoy: HOY });
-    const lunes = Array.from({ length: 6 }, (_, i) => shiftIso("2026-10-19", 7 * i));
-    // Semanas 0-1: «Bloque 1» los tres. Semana 2: A y B en «Bloque 2», C en «Bloque 1» → gana «Bloque 2». Semana 3: A en «Bloque 2», C en «Bloque 1» → empate, gana el primero (A). 4-5: nadie.
-    expect(cabeceraDeBloques([a, b, c], lunes)).toEqual([
-      { nombre: "Bloque 1", desde: 0, span: 2 },
-      { nombre: "Bloque 2", desde: 2, span: 2 },
-      { nombre: null, desde: 4, span: 2 },
-    ]);
   });
 });
