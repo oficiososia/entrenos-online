@@ -3,17 +3,22 @@
  * que el corpus puede contar al planificar a UN atleta (§3.6 de
  * docs/specs/importador-tp-atletas/propuesta.md, decisión C aprobada el 14-oct).
  *
- * La llamarán el copiloto y quien quiera contexto del corpus para un atleta.
- * Recibe el cliente del ENTRENADOR (la RLS del corpus: solo el que lo importó).
- * Quien lea `corpus_temporadas` para enseñarlo o pasarlo a un modelo lo hace
- * por aquí; las lecturas internas del importador (huellas, contar, deshacer) y
- * la del generador del resumen (una temporada de un perfil) no sacan contenido
- * de otros atletas y no pasan por aquí.
+ * La llamarán el copiloto y quien quiera contexto del corpus para un atleta;
+ * la pantalla «Temporadas pasadas» (`lib/corpus/temporadas-pasadas.ts`) lee
+ * por aquí lo propio (`temporadasPropias`, la mitad identificada de
+ * `paraAtleta`, sin leer nada de otros atletas). Recibe el cliente del
+ * ENTRENADOR (la RLS del corpus: solo el que lo importó). Quien lea
+ * `corpus_temporadas` para enseñarlo o pasarlo a un modelo lo hace por aquí;
+ * las lecturas internas del importador (huellas, contar, deshacer) y la del
+ * generador del resumen y el veredicto (una temporada por su id,
+ * `lib/corpus/sesiones.ts`) no sacan contenido de otros atletas y no pasan por
+ * aquí.
  *
  * ## Lo que sale
  *
  *   · `propias`: las temporadas del propio atleta, IDENTIFICADAS: fechas,
- *     perfil de entonces, resumen y veredicto tal como están.
+ *     perfil de entonces, resumen (con su coste y su error) y veredicto tal
+ *     como están (`temporadasPropias`).
  *   · `precedentes`: las temporadas CON RESUMEN de OTROS atletas del mismo
  *     entrenador, solo como precedente ANÓNIMO: `temporada` («24/25»),
  *     `perfil` (la lista blanca de `perfilEntoncesSeguro`), `resumen`
@@ -33,7 +38,8 @@
  *   · las fechas, al MES: `2025-03-10` → `2025-03`, `10/03/2025` → `03/2025`,
  *     «10 de marzo» → «marzo», «lunes 10» → «lunes»;
  *   · los emails → «[email]» y los nombres y apellidos del roster del
- *     entrenador → «[atleta]» (sin tildes ni mayúsculas, palabra entera).
+ *     entrenador → «[atleta]» (`taparNombres` de `nombres-del-roster.ts`: la
+ *     MISMA regla con la que se tapan antes de enviar al modelo).
  *
  * Límite conocido: el nombre de alguien que NO está en el roster (un atleta que
  * se fue con otro entrenador, un compañero citado en una descripción) no se
@@ -50,9 +56,8 @@
  *
  * ## Un fallo se dice
  *
- * Una tabla que no se puede leer (también si la migración 20261015090000 no
- * está aplicada) es un error dicho y anotado: nunca «este atleta no tiene
- * corpus».
+ * Una tabla que no se puede leer (también una que no exista) es un error
+ * dicho y anotado: nunca «este atleta no tiene corpus».
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -61,11 +66,15 @@ import { leerTodas } from "@/lib/actividades/leer";
 import type { Database, Json } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
+import { leerPalabrasDelRoster, taparNombres } from "./nombres-del-roster";
 import { perfilDelAtleta, perfilEntoncesSeguro, type PerfilEntonces } from "./perfil";
+import { COLUMNAS_DE_TEMPORADA, numeroONulo, type TemporadaDeCorpus } from "./sesiones";
 
 type Cliente = SupabaseClient<Database>;
 
+/** El estado del resumen de una temporada (CHECK `corpus_temporadas_estado`). */
 export type EstadoDelResumen = "pendiente" | "generado" | "error";
+/** El veredicto del entrenador sobre el resumen (CHECK `corpus_temporadas_veredicto`). */
 export type Veredicto = "pendiente" | "confirmado" | "corregido";
 
 /** Una temporada del propio atleta: identificada. */
@@ -79,6 +88,9 @@ export interface TemporadaPropia {
   estado: EstadoDelResumen;
   resumen: Json | null;
   generadoAt: string | null;
+  /** Lo que costó la última generación (`null` = no se sabe o no se ha generado). */
+  costeUsd: number | null;
+  errorMensaje: string | null;
   veredicto: Veredicto;
   veredictoTexto: string | null;
   veredictoAt: string | null;
@@ -99,22 +111,19 @@ export type LecturaDelCorpus =
   | { ok: true; propias: TemporadaPropia[]; precedentes: Precedente[] }
   | { ok: false; error: string };
 
-interface FilaTemporada {
-  id: string;
-  perfil_id: string;
-  desde: string;
-  hasta: string;
-  perfil_entonces: Json;
-  resumen: Json | null;
-  estado: string;
-  generado_at: string | null;
-  veredicto: string;
-  veredicto_texto: string | null;
-  veredicto_at: string | null;
-}
+export type LecturaPropia =
+  | {
+      ok: true;
+      /** Su seudónimo; `null` si nunca se importó su histórico (y entonces `propias` está vacío). */
+      perfilId: string | null;
+      propias: TemporadaPropia[];
+    }
+  | { ok: false; error: string };
 
-const COLUMNAS_TEMPORADA =
-  "id, perfil_id, desde, hasta, perfil_entonces, resumen, estado, generado_at, veredicto, veredicto_texto, veredicto_at";
+/** La fila de la temporada con su perfil de entonces (lo que esta puerta lee). */
+type FilaTemporada = TemporadaDeCorpus & { perfil_entonces: Json };
+
+const COLUMNAS_TEMPORADA = `${COLUMNAS_DE_TEMPORADA}, perfil_entonces`;
 
 /** Perfiles por consulta de temporadas (la URL no se alarga sin límite). */
 const PERFILES_POR_CONSULTA = 100;
@@ -122,30 +131,28 @@ const PERFILES_POR_CONSULTA = 100;
 const estadoDe = (v: string): EstadoDelResumen => (v === "generado" || v === "error" ? v : "pendiente");
 const veredictoDe = (v: string): Veredicto => (v === "confirmado" || v === "corregido" ? v : "pendiente");
 
+/** Una fila de temporada del propio atleta, como sale (identificada). */
+function comoPropia(f: FilaTemporada): TemporadaPropia {
+  return {
+    id: f.id,
+    temporada: temporadaDe(f.desde).etiqueta,
+    desde: f.desde,
+    hasta: f.hasta,
+    perfilEntonces: perfilEntoncesSeguro(f.perfil_entonces),
+    estado: estadoDe(f.estado),
+    resumen: f.resumen,
+    generadoAt: f.generado_at,
+    costeUsd: numeroONulo(f.coste_usd),
+    errorMensaje: f.error_mensaje,
+    veredicto: veredictoDe(f.veredicto),
+    veredictoTexto: f.veredicto_texto,
+    veredictoAt: f.veredicto_at,
+  };
+}
+
 /* ------------------------------------------------------------------ */
 /* Anonimizar (puro)                                                   */
 /* ------------------------------------------------------------------ */
-
-const sinTildes = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}+/gu, "")
-    .toLowerCase();
-
-/** Palabras de nombres que también son palabras corrientes y no identifican. */
-const NO_SON_NOMBRES = new Set(["del", "las", "los", "san", "santa", "von", "van"]);
-
-/** Las palabras (≥ 3 letras, sin tildes ni mayúsculas) de los nombres y apellidos del roster. */
-export function palabrasDeNombres(personas: ReadonlyArray<{ nombre: string; apellidos: string }>): Set<string> {
-  const out = new Set<string>();
-  for (const p of personas) {
-    for (const parte of `${p.nombre} ${p.apellidos}`.split(/[\s\-'’.]+/)) {
-      const w = sinTildes(parte.trim());
-      if (w.length >= 3 && !NO_SON_NOMBRES.has(w)) out.add(w);
-    }
-  }
-  return out;
-}
 
 const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
 const EMAIL = /[^\s@<>()[\]{}"',;:]+@[^\s@<>()[\]{}"',;:]+\.[^\s@<>()[\]{}"',;:]+/g;
@@ -158,11 +165,11 @@ const DIA_MES_CORTO = new RegExp(`\\b\\d{1,2}[\\s-]+(${MESES}|${MESES_CORTOS})\\
 const DIA_SEMANA_Y_NUMERO = /\b(lunes|martes|mi[eé]rcoles|jueves|viernes|s[aá]bado|domingo)\s+(?:d[ií]a\s+)?\d{1,2}\b/gi;
 
 /**
- * Un texto, sin lo que identifica: UUID fuera, emails y nombres del roster
- * tapados, fechas al mes. Puro.
+ * Un texto, sin lo que identifica: UUID fuera, emails tapados, fechas al mes y
+ * los nombres del roster tapados (`nombres` = `palabrasDelRoster(...)`). Puro.
  */
 export function anonimizarTexto(texto: string, nombres: ReadonlySet<string>): string {
-  let t = texto
+  const t = texto
     .replace(EMAIL, "[email]")
     .replace(UUID, "")
     .replace(FECHA_ISO, "$1-$2")
@@ -170,12 +177,7 @@ export function anonimizarTexto(texto: string, nombres: ReadonlySet<string>): st
     .replace(DIA_DE_MES, "$1")
     .replace(DIA_MES_CORTO, "$1")
     .replace(DIA_SEMANA_Y_NUMERO, "$1");
-  if (nombres.size > 0) {
-    t = t
-      .replace(/[\p{L}\p{M}]+/gu, (w) => (nombres.has(sinTildes(w)) ? "[atleta]" : w))
-      .replace(/\[atleta\](?:\s+\[atleta\])+/g, "[atleta]");
-  }
-  return t;
+  return taparNombres(t, nombres);
 }
 
 /**
@@ -251,6 +253,43 @@ export function perfilComoPrecedente(crudo: unknown, nombres: ReadonlySet<string
 /* La lectura                                                           */
 /* ------------------------------------------------------------------ */
 
+/**
+ * Las temporadas del PROPIO atleta, identificadas, de la más antigua a la más
+ * reciente. Solo su seudónimo y sus temporadas: nada de otros atletas.
+ * `userId` es para el registro de errores.
+ */
+export async function temporadasPropias(
+  supabase: Cliente,
+  atletaId: string,
+  userId: string | null = null,
+): Promise<LecturaPropia> {
+  const fallo = (evento: string, error: unknown, queIntentaba: string): LecturaPropia => ({
+    ok: false,
+    error: registrarError(evento, error, { userId, queIntentaba }).mensaje,
+  });
+
+  // Su seudónimo (puede no tenerlo: entonces no tiene temporadas propias).
+  const propio = await perfilDelAtleta(supabase, atletaId);
+  if (!propio.ok) return fallo("corpus.leer.identidad", propio.error, "Buscar el seudónimo del atleta en el corpus");
+  if (!propio.perfilId) return { ok: true, perfilId: null, propias: [] };
+  const perfilId = propio.perfilId;
+
+  const r = await leerTodas<FilaTemporada>((desde, hasta) =>
+    supabase
+      .from("corpus_temporadas")
+      .select(COLUMNAS_TEMPORADA)
+      .eq("perfil_id", perfilId)
+      .order("desde", { ascending: true })
+      .range(desde, hasta),
+  );
+  if (r.error) return fallo("corpus.leer.temporadas", r.error, "Leer las temporadas del atleta en el corpus");
+  return {
+    ok: true,
+    perfilId,
+    propias: [...r.filas].sort((a, b) => a.desde.localeCompare(b.desde)).map(comoPropia),
+  };
+}
+
 export async function paraAtleta(supabase: Cliente, atletaId: string): Promise<LecturaDelCorpus> {
   const fallo = (evento: string, error: unknown, queIntentaba: string, userId: string | null): LecturaDelCorpus => ({
     ok: false,
@@ -267,11 +306,11 @@ export async function paraAtleta(supabase: Cliente, atletaId: string): Promise<L
   if (!atleta) return { ok: false, error: "No encuentro a ese atleta entre los tuyos." };
   const coachId = atleta.coach_id;
 
-  // 2 · Su seudónimo (puede no tenerlo: entonces no tiene temporadas propias).
-  const propio = await perfilDelAtleta(supabase, atletaId);
-  if (!propio.ok) return fallo("corpus.leer.identidad", propio.error, "Buscar el seudónimo del atleta en el corpus", coachId);
+  // 2 · Lo suyo, identificado.
+  const propias = await temporadasPropias(supabase, atletaId, coachId);
+  if (!propias.ok) return propias;
 
-  // 3 · Los perfiles del entrenador (la RLS ya filtra; esta es la segunda llave).
+  // 3 · Los OTROS perfiles del entrenador (la RLS ya filtra; esta es la segunda llave).
   const perfiles = await leerTodas<{ id: string }>((desde, hasta) =>
     supabase
       .from("corpus_perfiles")
@@ -281,10 +320,10 @@ export async function paraAtleta(supabase: Cliente, atletaId: string): Promise<L
       .range(desde, hasta),
   );
   if (perfiles.error) return fallo("corpus.leer.perfiles", perfiles.error, "Leer los perfiles de tu corpus", coachId);
-  const ids = perfiles.filas.map((p) => p.id);
+  const ids = perfiles.filas.map((p) => p.id).filter((id) => id !== propias.perfilId);
 
-  // 4 · Sus temporadas.
-  const filas: FilaTemporada[] = [];
+  // 4 · Sus temporadas CON RESUMEN: solo esas pueden ser precedente.
+  const ajenas: FilaTemporada[] = [];
   for (let i = 0; i < ids.length; i += PERFILES_POR_CONSULTA) {
     const lote = ids.slice(i, i + PERFILES_POR_CONSULTA);
     const r = await leerTodas<FilaTemporada>((desde, hasta) =>
@@ -292,53 +331,26 @@ export async function paraAtleta(supabase: Cliente, atletaId: string): Promise<L
         .from("corpus_temporadas")
         .select(COLUMNAS_TEMPORADA)
         .in("perfil_id", lote)
+        .eq("estado", "generado")
         .order("id", { ascending: true })
         .range(desde, hasta),
     );
     if (r.error) return fallo("corpus.leer.temporadas", r.error, "Leer las temporadas de tu corpus", coachId);
-    filas.push(...r.filas);
+    ajenas.push(...r.filas.filter((f) => f.resumen !== null));
   }
-
-  const propias: TemporadaPropia[] = filas
-    .filter((f) => propio.perfilId !== null && f.perfil_id === propio.perfilId)
-    .sort((a, b) => a.desde.localeCompare(b.desde))
-    .map((f) => ({
-      id: f.id,
-      temporada: temporadaDe(f.desde).etiqueta,
-      desde: f.desde,
-      hasta: f.hasta,
-      perfilEntonces: perfilEntoncesSeguro(f.perfil_entonces),
-      estado: estadoDe(f.estado),
-      resumen: f.resumen,
-      generadoAt: f.generado_at,
-      veredicto: veredictoDe(f.veredicto),
-      veredictoTexto: f.veredicto_texto,
-      veredictoAt: f.veredicto_at,
-    }));
-
-  const ajenas = filas
-    .filter((f) => f.perfil_id !== propio.perfilId && f.estado === "generado" && f.resumen !== null)
-    .sort((a, b) => b.desde.localeCompare(a.desde) || a.id.localeCompare(b.id));
-  if (ajenas.length === 0) return { ok: true, propias, precedentes: [] };
+  if (ajenas.length === 0) return { ok: true, propias: propias.propias, precedentes: [] };
+  ajenas.sort((a, b) => b.desde.localeCompare(a.desde) || a.id.localeCompare(b.id));
 
   // 5 · Los nombres del roster, para taparlos en lo que salga.
-  const roster = await leerTodas<{ first_name: string; last_name: string }>((desde, hasta) =>
-    supabase
-      .from("athletes")
-      .select("first_name, last_name")
-      .eq("coach_id", coachId)
-      .order("id", { ascending: true })
-      .range(desde, hasta),
-  );
-  if (roster.error) return fallo("corpus.leer.roster", roster.error, "Leer tus atletas para anonimizar el corpus", coachId);
-  const nombres = palabrasDeNombres(roster.filas.map((a) => ({ nombre: a.first_name ?? "", apellidos: a.last_name ?? "" })));
+  const roster = await leerPalabrasDelRoster(supabase, coachId);
+  if (!roster.ok) return fallo("corpus.leer.roster", roster.error, "Leer tus atletas para anonimizar el corpus", coachId);
 
   const precedentes: Precedente[] = ajenas.map((f) => ({
     temporada: temporadaDe(f.desde).etiqueta,
-    perfil: perfilComoPrecedente(f.perfil_entonces, nombres),
-    resumen: anonimizarResumen(f.resumen, nombres),
+    perfil: perfilComoPrecedente(f.perfil_entonces, roster.palabras),
+    resumen: anonimizarResumen(f.resumen, roster.palabras),
     veredicto: veredictoDe(f.veredicto),
   }));
 
-  return { ok: true, propias, precedentes };
+  return { ok: true, propias: propias.propias, precedentes };
 }

@@ -65,8 +65,7 @@ function fila(extra: Partial<FilaDeTemporadaPasada> = {}): FilaDeTemporadaPasada
     desde: "2024-07-01",
     hasta: "2025-06-30",
     etiqueta: "24/25",
-    dias: 241,
-    sesiones: 512,
+    dias: 512,
     estimacion: { probableUsd: 0.0791, maximoUsd: 0.18 },
     estado: "pendiente",
     costeUsd: null,
@@ -99,7 +98,7 @@ describe("TablaTemporadasPasadas", () => {
   it("una fila densa por temporada: temporada, días, estado, coste y veredicto", () => {
     render(<TablaTemporadasPasadas athleteId={ATLETA} filas={[generada({ veredicto: "confirmado" })]} />);
     const filaEl = screen.getByText("24/25").closest("tr")!;
-    expect(within(filaEl).getByText("241")).toBeTruthy();
+    expect(within(filaEl).getByText("512")).toBeTruthy();
     expect(within(filaEl).getByText("Generado")).toBeTruthy();
     expect(within(filaEl).getByText("$0,0812")).toBeTruthy();
     expect(within(filaEl).getByText("Confirmado")).toBeTruthy();
@@ -144,7 +143,7 @@ describe("TablaTemporadasPasadas", () => {
     render(
       <TablaTemporadasPasadas
         athleteId={ATLETA}
-        filas={[fila({ sesiones: 0, dias: 0 }), fila({ id: "otra", etiqueta: "25/26", estado: "error", errorMensaje: "La IA tardó demasiado." })]}
+        filas={[fila({ dias: 0 }), fila({ id: "otra", etiqueta: "25/26", estado: "error", errorMensaje: "La IA tardó demasiado." })]}
       />,
     );
     const [vacia] = screen.getAllByRole("button", { name: /Generar resumen/ });

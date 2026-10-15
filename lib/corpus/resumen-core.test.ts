@@ -26,6 +26,7 @@ function temporada(extra: Record<string, unknown> = {}) {
     perfil_id: PERFIL,
     desde: "2024-07-01",
     hasta: "2025-06-30",
+    perfil_entonces: {},
     estado: "pendiente",
     resumen: null,
     modelo: null,
@@ -175,6 +176,46 @@ describe("generarResumenDeTemporada — éxito", () => {
   });
 });
 
+describe("generarResumenDeTemporada — la regla del importador: sesiones nuevas lo dejan viejo", () => {
+  it("generado_at es el momento en que LEYÓ las sesiones, no el de guardar", async () => {
+    let reloj = 0;
+    const horas = ["2026-10-15T10:00:00.000Z", "2026-10-15T10:04:00.000Z"];
+    generateObjectMock.mockResolvedValue({ object: BUENA, usage: USO });
+    const b = bd();
+
+    await generarResumenDeTemporada(
+      b.cliente(),
+      { temporadaId: TEMPORADA, coachId: COACH },
+      { registrarUso, ahora: () => new Date(horas[Math.min(reloj++, 1)]!) },
+    );
+
+    expect(b.filas("corpus_temporadas")[0]!.generado_at).toBe(horas[0]);
+  });
+
+  it("lo que entra mientras el modelo escribe deja la temporada en pendiente (409, con su coste)", async () => {
+    const b = bd();
+    generateObjectMock.mockImplementation(async () => {
+      // Otra pestaña importa un día nuevo de esta temporada mientras tanto.
+      b.tablas.corpus_sesiones!.push({ ...fila(4, "2024-07-30", "Z1"), created_at: "2026-10-15T10:02:00.000Z" });
+      return { object: BUENA, usage: USO };
+    });
+
+    const r = await generar(b);
+
+    expect(r).toMatchObject({ ok: false, status: 409, codigo: "caducada", costeUsd: costeDeUso(USO as never, "openai/gpt-5") });
+    expect(registrarUso).toHaveBeenCalledTimes(1);
+    expect(b.filas("corpus_temporadas")[0]).toMatchObject({ estado: "pendiente", resumen: null, veredicto: "pendiente" });
+  });
+
+  it("lo que ya estaba antes de leer no lo deja viejo", async () => {
+    generateObjectMock.mockResolvedValue({ object: BUENA, usage: USO });
+    const b = bd({}, FILAS.map((f) => ({ ...f, created_at: "2026-10-14T09:00:00.000Z" })));
+
+    expect((await generar(b)).ok).toBe(true);
+    expect(b.filas("corpus_temporadas")[0]!.estado).toBe("generado");
+  });
+});
+
 describe("generarResumenDeTemporada — fallos: el coste se registra SIEMPRE", () => {
   it("el modelo agota el tope sin devolver nada: uso registrado, estado error con su coste, 502", async () => {
     generateObjectMock.mockRejectedValue(
@@ -248,6 +289,25 @@ describe("generarResumenDeTemporada — fallos: el coste se registra SIEMPRE", (
     expect(registrarUso).toHaveBeenCalledTimes(1);
     expect(b.filas("corpus_temporadas")[0]).toMatchObject(antes);
   });
+
+  it("un fallo no pisa un resumen que OTRA pestaña generó mientras tanto", async () => {
+    const b = bd();
+    const deLaOtra = {
+      estado: "generado",
+      resumen: { version: 1, de_la_otra: true },
+      modelo: "openai/gpt-5",
+      generado_at: "2026-10-15T10:01:00.000Z",
+    };
+    generateObjectMock.mockImplementation(async () => {
+      Object.assign(b.tablas.corpus_temporadas![0]!, deLaOtra);
+      throw new Error("boom");
+    });
+
+    const r = await generar(b);
+
+    expect(r).toMatchObject({ ok: false, codigo: "ia" });
+    expect(b.filas("corpus_temporadas")[0]).toMatchObject(deLaOtra);
+  });
 });
 
 describe("generarResumenDeTemporada — lo que no llega a llamar", () => {
@@ -268,11 +328,12 @@ describe("generarResumenDeTemporada — lo que no llega a llamar", () => {
     expect(generateObjectMock).not.toHaveBeenCalled();
   });
 
-  it("sin la migración lo dice (503), y una temporada ajena es 404", async () => {
-    const sinMigracion = new BdFalsa();
-    sinMigracion.ausentes.add("corpus_temporadas");
-    expect(await generar(sinMigracion)).toMatchObject({ status: 503, codigo: "falta_migracion" });
+  it("una tabla que no se puede leer es un error (500), y una temporada ajena es 404", async () => {
+    const sinTabla = new BdFalsa();
+    sinTabla.ausentes.add("corpus_temporadas");
+    expect(await generar(sinTabla)).toMatchObject({ status: 500, codigo: "lectura" });
     expect(await generar(new BdFalsa({ corpus_temporadas: [] }))).toMatchObject({ status: 404, codigo: "no_existe" });
+    expect(generateObjectMock).not.toHaveBeenCalled();
   });
 });
 

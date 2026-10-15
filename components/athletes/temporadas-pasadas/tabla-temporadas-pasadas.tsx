@@ -140,7 +140,7 @@ export function TablaTemporadasPasadas({
                         variant={conResumen ? "outline" : "secondary"}
                         size="sm"
                         className={BOTON}
-                        disabled={generando !== null || f.sesiones === 0}
+                        disabled={generando !== null || f.dias === 0}
                         onClick={() => (conResumen && f.veredicto !== "pendiente" ? setPorConfirmar(f.id) : generar(f))}
                       >
                         {ocupada ? (

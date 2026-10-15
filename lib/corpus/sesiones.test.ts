@@ -1,13 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
-import {
-  COLUMNAS_DE_SESION,
-  MENSAJE_FALTA_MIGRACION_CORPUS,
-  MIGRACION_CORPUS,
-  leerTemporada,
-  sesionesDeTemporada,
-} from "@/lib/corpus/sesiones";
+import { COLUMNAS_DE_SESION, leerSesionesDelPerfil, leerTemporada, sesionesDeTemporada } from "@/lib/corpus/sesiones";
 
 const PERFIL = "11111111-1111-4111-8111-111111111111";
 const OTRO_PERFIL = "22222222-2222-4222-8222-222222222222";
@@ -19,6 +13,7 @@ function temporada(extra: Record<string, unknown> = {}) {
     perfil_id: PERFIL,
     desde: "2024-07-01",
     hasta: "2025-06-30",
+    perfil_entonces: {},
     estado: "pendiente",
     resumen: null,
     modelo: null,
@@ -99,11 +94,10 @@ describe("sesionesDeTemporada", () => {
     expect(await sesionesDeTemporada(bd.cliente(), TEMPORADA)).toEqual({ ok: false, motivo: "no_existe" });
   });
 
-  it("sin la migración lo DICE (falta_migracion), nunca «no hay corpus»", async () => {
+  it("una tabla que no se puede leer es un error, nunca «no existe» ni «no hay corpus»", async () => {
     const bd = new BdFalsa();
     bd.ausentes.add("corpus_temporadas");
-    expect(await leerTemporada(bd.cliente(), TEMPORADA)).toEqual({ ok: false, motivo: "falta_migracion" });
-    expect(MENSAJE_FALTA_MIGRACION_CORPUS).toContain(MIGRACION_CORPUS);
+    expect(await leerTemporada(bd.cliente(), TEMPORADA)).toMatchObject({ ok: false, motivo: "error" });
   });
 
   it("un fallo de verdad al leer las filas se devuelve como error, no como temporada vacía", async () => {
@@ -113,5 +107,18 @@ describe("sesionesDeTemporada", () => {
     const r = await sesionesDeTemporada(bd.cliente(), TEMPORADA);
 
     expect(r).toMatchObject({ ok: false, motivo: "error", error: { code: "57014" } });
+  });
+});
+
+describe("leerSesionesDelPerfil", () => {
+  it("todas las filas del perfil (sin rango), en orden total día → huella, con las columnas pedidas", async () => {
+    const bd = new BdFalsa({
+      corpus_sesiones: [fila(3, "2025-07-02"), fila(1, "2024-07-01"), fila(7, "2024-07-15", OTRO_PERFIL), fila(2, "2024-07-01")],
+    });
+
+    const r = await leerSesionesDelPerfil<{ id: string }>(bd.cliente(), PERFIL, "id");
+
+    expect(r.error).toBeNull();
+    expect(r.filas.map((f) => f.id)).toEqual(["fila-1", "fila-2", "fila-3"]);
   });
 });

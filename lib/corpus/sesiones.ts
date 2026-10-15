@@ -1,10 +1,14 @@
 /**
- * LO PLANIFICADO DE UNA TEMPORADA — la lectura de `corpus_sesiones` que le
- * llega al resumen: la temporada (`corpus_temporadas`) y, de su perfil, las
- * filas con `workout_day` en `[desde, hasta]`, ordenadas por día.
+ * LO PLANIFICADO DEL CORPUS, LEÍDO — la ÚNICA lectura de filas de
+ * `corpus_sesiones` de un perfil (`leerSesionesDelPerfil`: paginada y en orden
+ * total) y, encima, la que le llega al resumen: la temporada
+ * (`corpus_temporadas`) y, de su perfil, las filas con `workout_day` en
+ * `[desde, hasta]`, ordenadas por día. Aquí vive también la forma de una fila
+ * de `corpus_temporadas` (`TemporadaDeCorpus`, `COLUMNAS_DE_TEMPORADA`), la
+ * misma para `leer.ts`, el resumen y el veredicto.
  *
- * SOLO las 6 columnas de TrainingPeaks (más el `id`, que es con lo que el
- * resumen cita y que nunca viaja al modelo): ni `huella`, ni `importacion_id`,
+ * Al resumen le llegan SOLO las 6 columnas de TrainingPeaks (más el `id`, que
+ * es con lo que el resumen cita y que nunca viaja al modelo): ni `huella`, ni `importacion_id`,
  * ni nada ejecutado — la tabla tampoco lo tiene (propuesta del importador
  * §3.2, regla 1 del resumen). Lo que no se lee no se puede enviar.
  *
@@ -13,27 +17,25 @@
  * veía el 29 % del catálogo). El orden es total (día, y dentro del día la
  * huella, única por perfil) para que la paginación no repita ni pierda filas.
  *
- * Tolera que la migración `20261015090000` no esté aplicada y lo DICE
- * (`motivo: "falta_migracion"`), nunca «no hay corpus». Recibe el cliente de
- * la request: la RLS decide qué temporadas son del entrenador (una ajena se ve
- * como «no existe»).
+ * Una tabla que no se puede leer es un error (`motivo: "error"`), nunca «no
+ * hay corpus»: la migración `20261015090000` está aplicada (15-oct) y el
+ * camino «falta aplicar la migración» se retiró al integrar F4. Recibe el
+ * cliente de la request: la RLS decide qué temporadas son del entrenador (una
+ * ajena se ve como «no existe»).
  *
- * Lo llaman la ruta del resumen (`lib/corpus/resumen-core.ts`) y el veredicto
- * (`lib/corpus/veredicto.ts`, solo `leerTemporada`).
+ * Lo llaman el resumen (`lib/corpus/resumen-core.ts` y el A/B
+ * `scripts/eval/resumen-temporada-ab.ts`), el veredicto
+ * (`lib/corpus/veredicto.ts`, solo `leerTemporada`), «Temporadas pasadas»
+ * (`lib/corpus/temporadas-pasadas.ts`) y las huellas del importador
+ * (`lib/importacion-tp/planificadas-core.ts`), estos dos con
+ * `leerSesionesDelPerfil`.
  */
 import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
-import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
-
-/** La migración que crea las tablas `corpus_*` (la aplica el dueño). */
-export const MIGRACION_CORPUS = "20261015090000";
-
-/** Lo que se le dice al entrenador si la migración no está: nunca «no hay corpus». */
-export const MENSAJE_FALTA_MIGRACION_CORPUS =
-  `Las temporadas pasadas están pendientes de activar: falta aplicar la migración ${MIGRACION_CORPUS}.`;
+import { leerTodas } from "@/lib/actividades/leer";
 
 /** Una fila planificada del corpus: las 6 columnas de TrainingPeaks y su id. */
 export interface SesionDeCorpus {
@@ -49,7 +51,7 @@ export interface SesionDeCorpus {
   distancia_planificada_m: number | null;
 }
 
-/** Lo que el resumen y el veredicto leen de una temporada. */
+/** Una fila de `corpus_temporadas` tal como se lee (resumen, veredicto, `leer.ts`). */
 export interface TemporadaDeCorpus {
   id: string;
   perfil_id: string;
@@ -75,10 +77,7 @@ export const COLUMNAS_DE_SESION =
 
 type ErrorPg = { code?: string | null; message?: string | null };
 
-export type FalloDeLectura =
-  | { ok: false; motivo: "falta_migracion" }
-  | { ok: false; motivo: "no_existe" }
-  | { ok: false; motivo: "error"; error: ErrorPg };
+export type FalloDeLectura = { ok: false; motivo: "no_existe" } | { ok: false; motivo: "error"; error: ErrorPg };
 
 export type LecturaDeTemporada = { ok: true; temporada: TemporadaDeCorpus } | FalloDeLectura;
 
@@ -88,8 +87,23 @@ export type LecturaDeSesiones =
 
 type Cliente = SupabaseClient<Database>;
 
-function fallo(error: ErrorPg): FalloDeLectura {
-  return esFaltaDeEsquema(error) ? { ok: false, motivo: "falta_migracion" } : { ok: false, motivo: "error", error };
+/**
+ * Las filas de `corpus_sesiones` de un perfil con las `columnas` que se pidan
+ * (en `rango`, si se da), paginadas (una temporada trae 500-600 filas y el
+ * corpus entero de un perfil, miles) y en orden TOTAL —día y, dentro del día,
+ * la huella, única por perfil— para que la paginación no repita ni pierda.
+ */
+export async function leerSesionesDelPerfil<T>(
+  supabase: Cliente,
+  perfilId: string,
+  columnas: string,
+  rango?: { desde: string; hasta: string },
+): Promise<{ filas: T[]; error: ErrorPg | null }> {
+  return leerTodas<T>((d, h) => {
+    let q = supabase.from("corpus_sesiones").select(columnas).eq("perfil_id", perfilId);
+    if (rango) q = q.gte("workout_day", rango.desde).lte("workout_day", rango.hasta);
+    return q.order("workout_day", { ascending: true }).order("huella", { ascending: true }).range(d, h);
+  });
 }
 
 /** Una temporada por su id (la RLS esconde las ajenas: salen como «no existe»). */
@@ -99,7 +113,7 @@ export async function leerTemporada(supabase: Cliente, temporadaId: string): Pro
     .select(COLUMNAS_DE_TEMPORADA)
     .eq("id", temporadaId)
     .maybeSingle();
-  if (error) return fallo(error);
+  if (error) return { ok: false, motivo: "error", error };
   if (!data) return { ok: false, motivo: "no_existe" };
   return { ok: true, temporada: data as unknown as TemporadaDeCorpus };
 }
@@ -114,18 +128,8 @@ export async function sesionesDeTemporada(supabase: Cliente, temporadaId: string
   if (!t.ok) return t;
   const { perfil_id, desde, hasta } = t.temporada;
 
-  const r = await leerTodas<SesionDeCorpus>((d, h) =>
-    supabase
-      .from("corpus_sesiones")
-      .select(COLUMNAS_DE_SESION)
-      .eq("perfil_id", perfil_id)
-      .gte("workout_day", desde)
-      .lte("workout_day", hasta)
-      .order("workout_day", { ascending: true })
-      .order("huella", { ascending: true })
-      .range(d, h),
-  );
-  if (r.error) return fallo(r.error);
+  const r = await leerSesionesDelPerfil<SesionDeCorpus>(supabase, perfil_id, COLUMNAS_DE_SESION, { desde, hasta });
+  if (r.error) return { ok: false, motivo: "error", error: r.error };
 
   return {
     ok: true,
@@ -141,7 +145,7 @@ export async function sesionesDeTemporada(supabase: Cliente, temporadaId: string
 }
 
 /** `numeric` de Postgres llega como número o como texto según el cliente. */
-function numeroONulo(v: unknown): number | null {
+export function numeroONulo(v: unknown): number | null {
   if (v == null) return null;
   const n = typeof v === "number" ? v : Number(v);
   return Number.isFinite(n) ? n : null;

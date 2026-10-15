@@ -37,15 +37,17 @@ import type { ModelId } from "@/lib/ai/model-config";
 import { normalizeUsage, recordAiUsage } from "@/lib/ai/usage-recorder";
 import {
   RESUMEN_GUARDAS,
+  citasDeLasAfirmaciones,
   estimarCosteDeResumen,
   lunesDeLaTemporada,
   numeroDeAfirmaciones,
   numeroDeEvidencias,
-  palabrasDelRoster,
   type ResumenTemporada,
 } from "@/lib/ai/resumen-temporada-historica";
+import { leerPalabrasDelRoster } from "@/lib/corpus/nombres-del-roster";
 import { sesionesDeTemporada } from "@/lib/corpus/sesiones";
 import { costeDeUso, resumirTemporada } from "@/lib/corpus/resumen-core";
+import { temporadaDe } from "@/lib/importacion-tp/temporada";
 
 const db = createClient<Database>(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -79,13 +81,7 @@ interface Medida {
 }
 
 function evidenciasMedias(r: ResumenTemporada): number {
-  const todas = [
-    ...(r.idea ? [r.idea.citas] : []),
-    ...r.bloques.map((b) => b.citas),
-    ...r.competiciones.map((c) => c.citas),
-    ...(r.calendario_club ? [r.calendario_club.citas] : []),
-    ...r.progresiones.map((p) => p.citas),
-  ];
+  const todas = citasDeLasAfirmaciones(r);
   return todas.length === 0 ? 0 : todas.reduce((a, c) => a + numeroDeEvidencias(c), 0) / todas.length;
 }
 
@@ -103,12 +99,9 @@ async function idsDeTemporadas(): Promise<string[]> {
 }
 
 async function main() {
-  const { data: roster, error: eRoster } = await db
-    .from("athletes")
-    .select("first_name, last_name")
-    .eq("coach_id", COACH_USER_ID);
-  if (eRoster) throw eRoster;
-  const palabras = palabrasDelRoster((roster ?? []).map((a) => ({ nombre: a.first_name, apellidos: a.last_name })));
+  const roster = await leerPalabrasDelRoster(db, COACH_USER_ID);
+  if (!roster.ok) throw roster.error;
+  const palabras = roster.palabras;
 
   const medidas: Medida[] = [];
   for (const id of await idsDeTemporadas()) {
@@ -118,7 +111,7 @@ async function main() {
       continue;
     }
     const { temporada, sesiones } = lectura;
-    const etiqueta = `${temporada.desde.slice(2, 4)}/${temporada.hasta.slice(2, 4)}`;
+    const etiqueta = temporadaDe(temporada.desde).etiqueta;
     const semanas = lunesDeLaTemporada(temporada.desde, temporada.hasta).length;
     const est = estimarCosteDeResumen(sesiones.length, semanas);
     console.log(

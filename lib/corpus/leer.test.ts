@@ -9,7 +9,8 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
-import { anonimizarResumen, anonimizarTexto, palabrasDeNombres, paraAtleta } from "./leer";
+import { anonimizarResumen, anonimizarTexto, paraAtleta, temporadasPropias } from "./leer";
+import { palabrasDelRoster } from "./nombres-del-roster";
 
 // Ids, nombres, emails y grupos INVENTADOS.
 const COACH = "c0ac0000-0000-4000-8000-000000000001";
@@ -170,6 +171,29 @@ describe("paraAtleta — lo propio, identificado", () => {
   });
 });
 
+describe("temporadasPropias — lo propio, sin leer nada de otros atletas", () => {
+  it("las suyas con su seudónimo, el coste y el error de la última generación", async () => {
+    const bd = base();
+    bd.tablas.corpus_temporadas[0] = { ...bd.tablas.corpus_temporadas[0]!, coste_usd: "0.081200" };
+    const r = await temporadasPropias(bd.cliente(), ANA, COACH);
+    expect(r.ok && r.perfilId).toBe(P_ANA);
+    expect(r.ok && r.propias.map((t) => [t.temporada, t.costeUsd, t.errorMensaje])).toEqual([
+      ["24/25", 0.0812, null],
+      ["25/26", null, null],
+    ]);
+    // Ni el roster ni los perfiles de otros: solo su identidad y SUS temporadas.
+    expect(bd.hechas("select", "athletes")).toHaveLength(0);
+    expect(bd.hechas("select", "corpus_perfiles")).toHaveLength(0);
+  });
+
+  it("sin seudónimo: ninguna, y sin leer temporadas", async () => {
+    const bd = base();
+    bd.tablas.corpus_identidad = bd.tablas.corpus_identidad.filter((i) => i.athlete_id !== ANA);
+    expect(await temporadasPropias(bd.cliente(), ANA)).toEqual({ ok: true, perfilId: null, propias: [] });
+    expect(bd.hechas("select", "corpus_temporadas")).toHaveLength(0);
+  });
+});
+
 describe("paraAtleta — lo de OTROS atletas, solo como precedente anónimo", () => {
   it("solo las temporadas CON RESUMEN de otros atletas del MISMO entrenador", async () => {
     const r = await paraAtleta(base().cliente(), ANA);
@@ -262,17 +286,17 @@ describe("paraAtleta — lo de OTROS atletas, solo como precedente anónimo", ()
 });
 
 describe("anonimizarTexto", () => {
-  const nombres = palabrasDeNombres([
+  const nombres = palabrasDelRoster([
     { nombre: "María José", apellidos: "Núñez del Río" },
     { nombre: "Luis", apellidos: "García-Vela" },
   ]);
 
-  it("nombres y apellidos del roster, sin tildes ni mayúsculas y palabra entera", () => {
-    expect(anonimizarTexto("Con maria jose NUÑEZ y luis garcia-vela", nombres)).toBe("Con [atleta] y [atleta]-[atleta]");
-    // Palabra entera: «luisa» o «riojano» no son «luis» ni «rio».
-    expect(anonimizarTexto("luisa, riojano", nombres)).toBe("luisa, riojano");
-    // «del» no es un nombre.
-    expect(anonimizarTexto("bloque del mes", nombres)).toBe("bloque del mes");
+  it("los nombres del roster con la MISMA regla que el prompt (nombres-del-roster.test.ts), junto a fechas y emails", () => {
+    expect(anonimizarTexto("Con maria jose NUÑEZ y luis garcia-vela el 2025-03-10 (luis@ejemplo.test)", nombres)).toBe(
+      "Con [atleta] y [atleta] el 2025-03 ([email])",
+    );
+    // Palabra entera: «luisa» o «riojano» no son «luis» ni «rio»; «del» no es un nombre.
+    expect(anonimizarTexto("luisa, riojano, bloque del mes", nombres)).toBe("luisa, riojano, bloque del mes");
   });
 
   it("las fechas al mes, en sus formas", () => {

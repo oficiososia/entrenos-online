@@ -26,8 +26,8 @@
  * Al deshacer, un perfil que se queda sin sesiones ni temporadas se OLVIDA:
  * se borra su identidad y el trigger `corpus_identidad_olvido` borra el perfil.
  * Un seudónimo sigue siendo dato personal: no se deja uno vacío apuntando al
- * atleta. (Desviación de la regla 1 de §3.2 de la spec, que dejaba el perfil:
- * decidido en el encargo de F4a.)
+ * atleta (§3.2, regla 1 del importador; la primera versión de la spec lo
+ * dejaba, y se corrigió al integrar F4).
  *
  * ## La foto anónima (`perfil_entonces`)
  *

@@ -7,23 +7,32 @@
  *   1. Lee la temporada y lo planificado (`sesionesDeTemporada`, RLS: solo las
  *      del entrenador). Sin filas no se llama al modelo.
  *   2. Lee el roster del entrenador para borrar sus nombres ANTES de enviar
- *      (§3.6.1). Si el roster no se puede leer, NO se envía nada: sin la lista
- *      no hay garantía de que un nombre no viaje.
+ *      (§3.6.1, `lib/corpus/nombres-del-roster.ts`). Si el roster no se puede
+ *      leer, NO se envía nada: sin la lista no hay garantía de que un nombre
+ *      no viaje.
  *   3. UNA llamada (`resumirTemporada`): gpt-5 con las guardas de
  *      `RESUMEN_GUARDAS` (tope de salida, sin reintento) y la salida vacía
  *      tras sanear tratada como FALLO.
  *   4. El uso a `ai_usage` SIEMPRE, también si falló (`usoDeLlamadaFallida`):
  *      el gasto que no se ve es el que más duele.
  *   5. Lo guarda: `estado = 'generado'` con su resumen, modelo, coste y fecha,
- *      y el veredicto de vuelta a `pendiente` (el veredicto es sobre el resumen
- *      que él leyó, no sobre el siguiente — propuesta §3.2, regla 3).
+ *      y el veredicto de vuelta a `pendiente` (`VEREDICTO_PENDIENTE`: el
+ *      veredicto es sobre el resumen que él leyó, no sobre el siguiente —
+ *      propuesta §3.2, regla 3).
+ *   6. La regla del importador (`temporadas-core.ts`): una temporada generada
+ *      que recibe sesiones nuevas vuelve a pendiente, y lo decide comparando
+ *      `created_at` con `generado_at`. Por eso `generado_at` es el momento en
+ *      que se LEYERON las sesiones (no el de guardar), y tras guardar se
+ *      aplica esa misma regla: lo que entró mientras el modelo escribía (otra
+ *      pestaña importando) deja la temporada en pendiente y se dice (409).
  *
  * UN FALLO NO BORRA LO QUE YA HABÍA. Si la temporada no tenía resumen, queda
  * `estado = 'error'` con su mensaje y el coste del intento (regla 2). Si ya
  * tenía uno —quizá con su veredicto—, un intento fallido de regenerar NO lo
  * toca: perder un resumen bueno y su veredicto por un fallo pasajero sería
  * peor que no haber regenerado. El coste del intento queda en `ai_usage` y el
- * entrenador ve el fallo en ese momento.
+ * entrenador ve el fallo en ese momento. El `update` del fallo lleva el filtro
+ * `estado <> 'generado'`: si mientras tanto otra pestaña lo generó, no se pisa.
  *
  * Nada salta RLS ni usa service_role.
  */
@@ -32,7 +41,6 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
-import { leerTodas } from "@/lib/actividades/leer";
 import { modelFor, type ModelId } from "@/lib/ai/model-config";
 import { MODEL_KEY_FOR_TASK, computeCost, type ModelKey } from "@/lib/ai/pricing";
 import {
@@ -45,14 +53,15 @@ import {
   RESUMEN_GUARDAS,
   construirPromptDeTemporada,
   numeroDeAfirmaciones,
-  palabrasDelRoster,
   resumenLlmSchema,
   sanearResumen,
   type EntradaDelResumen,
   type ResumenTemporada,
 } from "@/lib/ai/resumen-temporada-historica";
 import { registrarError } from "@/lib/errores-registro";
-import { MENSAJE_FALTA_MIGRACION_CORPUS, sesionesDeTemporada } from "@/lib/corpus/sesiones";
+import { leerPalabrasDelRoster } from "@/lib/corpus/nombres-del-roster";
+import { sesionesDeTemporada } from "@/lib/corpus/sesiones";
+import { VEREDICTO_PENDIENTE, caducarSiHaySesionesPosteriores } from "@/lib/corpus/temporadas-core";
 
 const TAREA = "season_history_summary" as const;
 
@@ -119,14 +128,7 @@ export function costeDeUso(usage: UsoDeLlamada | undefined, modelo: ModelKey): n
   return Math.round(coste * 1e6) / 1e6;
 }
 
-export type CodigoDeFallo =
-  | "falta_migracion"
-  | "no_existe"
-  | "sin_sesiones"
-  | "lectura"
-  | "roster"
-  | "ia"
-  | "guardar";
+export type CodigoDeFallo = "no_existe" | "sin_sesiones" | "lectura" | "roster" | "ia" | "guardar" | "caducada";
 
 export type ResultadoDelResumen =
   | { ok: true; resumen: ResumenTemporada; costeUsd: number | null; modelo: ModelKey }
@@ -144,12 +146,10 @@ export async function generarResumenDeTemporada(
   const ahora = deps.ahora ?? (() => new Date());
   const contexto = { temporada_id: temporadaId };
 
-  // 1. La temporada y lo planificado.
+  // 1. La temporada y lo planificado. `leidoAt` es el `generado_at` (cabecera, paso 6).
+  const leidoAt = ahora().toISOString();
   const lectura = await sesionesDeTemporada(supabase, temporadaId);
   if (!lectura.ok) {
-    if (lectura.motivo === "falta_migracion") {
-      return { ok: false, status: 503, codigo: "falta_migracion", mensaje: MENSAJE_FALTA_MIGRACION_CORPUS, costeUsd: null };
-    }
     if (lectura.motivo === "no_existe") {
       return { ok: false, status: 404, codigo: "no_existe", mensaje: "No encuentro esa temporada entre las tuyas.", costeUsd: null };
     }
@@ -172,15 +172,8 @@ export async function generarResumenDeTemporada(
   }
 
   // 2. El roster: sus nombres se borran ANTES de enviar. Sin roster, no se envía.
-  const roster = await leerTodas<{ first_name: string | null; last_name: string | null }>((d, h) =>
-    supabase
-      .from("athletes")
-      .select("first_name, last_name")
-      .eq("coach_id", coachId)
-      .order("id", { ascending: true })
-      .range(d, h),
-  );
-  if (roster.error) {
+  const roster = await leerPalabrasDelRoster(supabase, coachId);
+  if (!roster.ok) {
     const { mensaje } = registrarError("corpus.resumen_temporada.roster", roster.error, {
       userId: coachId,
       queIntentaba: "No he podido leer tus atletas para quitar sus nombres antes de resumir",
@@ -192,9 +185,7 @@ export async function generarResumenDeTemporada(
   const entrada: EntradaDelResumen = {
     temporada: { desde: temporada.desde, hasta: temporada.hasta },
     sesiones,
-    palabrasDelRoster: palabrasDelRoster(
-      roster.filas.map((a) => ({ nombre: a.first_name, apellidos: a.last_name })),
-    ),
+    palabrasDelRoster: roster.palabras,
   };
 
   // 3. La llamada.
@@ -231,7 +222,8 @@ export async function generarResumenDeTemporada(
       const { error } = await supabase
         .from("corpus_temporadas")
         .update({ estado: "error", error_mensaje: mensaje, coste_usd: costeUsd, modelo: r.modelo })
-        .eq("id", temporadaId);
+        .eq("id", temporadaId)
+        .neq("estado", "generado");
       if (error) {
         registrarError("corpus.resumen_temporada.guardar_fallo", error, { userId: coachId, contexto });
       }
@@ -246,12 +238,10 @@ export async function generarResumenDeTemporada(
       estado: "generado",
       resumen: r.resumen as unknown as Json,
       modelo: r.modelo,
-      generado_at: ahora().toISOString(),
+      generado_at: leidoAt,
       coste_usd: costeUsd,
       error_mensaje: null,
-      veredicto: "pendiente",
-      veredicto_texto: null,
-      veredicto_at: null,
+      ...VEREDICTO_PENDIENTE,
     })
     .eq("id", temporadaId)
     .select("id");
@@ -262,6 +252,26 @@ export async function generarResumenDeTemporada(
       { userId: coachId, queIntentaba: "No he podido guardar el resumen", contexto },
     );
     return { ok: false, status: 500, codigo: "guardar", mensaje, costeUsd };
+  }
+
+  // 6. Lo que entró mientras el modelo escribía lo deja viejo nada más nacer.
+  const caduca = await caducarSiHaySesionesPosteriores(supabase, temporada.perfil_id, {
+    id: temporadaId,
+    desde: temporada.desde,
+    hasta: temporada.hasta,
+    generado_at: leidoAt,
+  });
+  if (!caduca.ok) {
+    // El resumen está guardado; solo no se ha podido comprobar si sigue al día.
+    registrarError("corpus.resumen_temporada.comprobar_al_dia", caduca.error, { userId: coachId, contexto });
+  } else if (caduca.caducada) {
+    return {
+      ok: false,
+      status: 409,
+      codigo: "caducada",
+      mensaje: "Mientras se resumía entraron días planificados nuevos en esta temporada: vuelve a generar el resumen.",
+      costeUsd,
+    };
   }
 
   return { ok: true, resumen: r.resumen, costeUsd, modelo: r.modelo };

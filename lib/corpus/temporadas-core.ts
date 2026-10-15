@@ -2,9 +2,15 @@
  * LAS TEMPORADAS DEL CORPUS — crea las `corpus_temporadas` que salen de lo
  * planificado que se guarda, devuelve a `pendiente` las que ya tenían resumen
  * y reciben sesiones nuevas, y al deshacer borra las que se quedan vacías.
+ * Y lo que vuelve a «pendiente» se escribe con UNAS constantes
+ * (`VEREDICTO_PENDIENTE`, `A_PENDIENTE`) que comparten el resumen y el
+ * veredicto: las tres columnas del veredicto se mueven juntas o la CHECK
+ * `corpus_temporadas_veredicto_fechado` lo niega.
  *
- * Lo llama `lib/importacion-tp/planificadas-core.ts` (al guardar y al
- * deshacer). Recibe el cliente del entrenador: la RLS decide qué es suyo.
+ * Lo llaman `lib/importacion-tp/planificadas-core.ts` (al guardar y al
+ * deshacer) y `lib/corpus/resumen-core.ts` (`caducarSiHaySesionesPosteriores`,
+ * tras guardar un resumen). Recibe el cliente del entrenador: la RLS decide qué
+ * es suyo.
  *
  * ## El corte
  *
@@ -31,6 +37,10 @@
  * resumen generado, y fechado si no es pendiente). Se decide mirando los
  * DATOS, no «esta llamada ha insertado algo»: así un reintento tras un fallo a
  * medias (las sesiones entraron, la temporada no se tocó) lo arregla igual.
+ * Para que la comparación valga, `generado_at` es el momento en que el resumen
+ * LEYÓ las sesiones, no el de guardarlo (resumen-core), y al guardar se
+ * aplica esta misma regla a la temporada recién generada: lo que entró
+ * mientras el modelo escribía la deja en pendiente.
  *
  * ## Deshacer
  *
@@ -49,14 +59,19 @@ import { comoJson, leerFotoAnonima, type PerfilEntonces } from "./perfil";
 type Cliente = SupabaseClient<Database>;
 type ErrorPg = { code?: string | null; message?: string | null };
 
+/** El veredicto de vuelta a «pendiente»: sin texto y sin fecha (CHECK `…_veredicto_fechado`). */
+export const VEREDICTO_PENDIENTE = {
+  veredicto: "pendiente",
+  veredicto_texto: null,
+  veredicto_at: null,
+} as const;
+
 /** Lo que se escribe para devolver una temporada a «pendiente» (cumple todas las CHECK). */
 export const A_PENDIENTE = {
   estado: "pendiente",
   resumen: null,
   error_mensaje: null,
-  veredicto: "pendiente",
-  veredicto_texto: null,
-  veredicto_at: null,
+  ...VEREDICTO_PENDIENTE,
 } as const;
 
 interface TemporadaGuardada {
@@ -101,7 +116,7 @@ async function leerTemporadas(
 async function tieneSesionesPosteriores(
   supabase: Cliente,
   perfilId: string,
-  t: TemporadaGuardada,
+  t: Pick<TemporadaGuardada, "desde" | "hasta" | "generado_at">,
 ): Promise<{ ok: true; si: boolean } | { ok: false; error: ErrorPg }> {
   if (!t.generado_at) return { ok: true, si: false };
   const { count, error } = await supabase
@@ -197,6 +212,25 @@ export async function asegurarTemporadas(
   }
 
   return { ok: true, creadas, aPendiente: viejas.length };
+}
+
+/**
+ * La regla de arriba («un resumen viejo no se queda como bueno») para UNA
+ * temporada recién generada: si tiene sesiones guardadas después de
+ * `generado_at` —entraron mientras el modelo escribía—, vuelve a pendiente.
+ * Solo si sigue generada (el filtro): no pisa nada que haya cambiado entre tanto.
+ */
+export async function caducarSiHaySesionesPosteriores(
+  supabase: Cliente,
+  perfilId: string,
+  t: { id: string; desde: string; hasta: string; generado_at: string },
+): Promise<{ ok: true; caducada: boolean } | { ok: false; error: ErrorPg }> {
+  const p = await tieneSesionesPosteriores(supabase, perfilId, t);
+  if (!p.ok) return p;
+  if (!p.si) return { ok: true, caducada: false };
+  const { error } = await supabase.from("corpus_temporadas").update(A_PENDIENTE).eq("id", t.id).eq("estado", "generado");
+  if (error) return { ok: false, error };
+  return { ok: true, caducada: true };
 }
 
 export type ResultadoTrasBorrar =

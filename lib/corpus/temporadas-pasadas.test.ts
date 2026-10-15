@@ -59,21 +59,26 @@ describe("leerTemporadasPasadas", () => {
     expect(await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH })).toEqual({ ok: true, filas: [] });
   });
 
-  it("sin la migración lo DICE, nunca «no hay temporadas»", async () => {
-    const bd = new BdFalsa();
-    bd.ausentes.add("corpus_identidad");
-    const r = await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH });
-    expect(r).toMatchObject({ ok: false, motivo: "falta_migracion", mensaje: expect.stringMatching(/20261015090000/) });
-  });
+  it("un fallo de lectura (o una tabla que no se puede leer) es un error, no un atleta sin histórico", async () => {
+    const sinTabla = new BdFalsa();
+    sinTabla.ausentes.add("corpus_identidad");
+    expect(await leerTemporadasPasadas(sinTabla.cliente(), { athleteId: ATLETA, coachId: COACH })).toMatchObject({ ok: false });
 
-  it("un fallo de lectura es un error, no un atleta sin histórico", async () => {
     const bd = new BdFalsa({ corpus_identidad: [{ perfil_id: PERFIL, athlete_id: ATLETA }], corpus_temporadas: [] });
     bd.fallar("corpus_temporadas", "select", { code: "57014", message: "statement timeout" });
     const r = await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH });
-    expect(r).toMatchObject({ ok: false, motivo: "error" });
+    expect(r).toMatchObject({ ok: false, mensaje: expect.any(String) });
+
+    const sinSesiones = new BdFalsa({
+      corpus_identidad: [{ perfil_id: PERFIL, athlete_id: ATLETA }],
+      corpus_temporadas: [temporada("t-24", "2024-07-01", "2025-06-30")],
+      corpus_sesiones: [],
+    });
+    sinSesiones.fallar("corpus_sesiones", "select", { code: "57014", message: "statement timeout" });
+    expect(await leerTemporadasPasadas(sinSesiones.cliente(), { athleteId: ATLETA, coachId: COACH })).toMatchObject({ ok: false });
   });
 
-  it("cada temporada con sus días, la estimación, el resumen leído y los títulos de lo que cita", async () => {
+  it("cada temporada con sus días planificados (filas, como el importador), la estimación, el resumen leído y los títulos de lo que cita", async () => {
     const bd = new BdFalsa({
       corpus_identidad: [{ perfil_id: PERFIL, athlete_id: ATLETA }],
       corpus_temporadas: [
@@ -102,7 +107,7 @@ describe("leerTemporadasPasadas", () => {
     // La más reciente arriba.
     expect(r.filas.map((f) => f.etiqueta)).toEqual(["25/26", "24/25"]);
     const [t25, t24] = r.filas;
-    expect(t24).toMatchObject({ dias: 2, sesiones: 3, costeUsd: 0.0812, veredicto: "confirmado", estado: "generado" });
+    expect(t24).toMatchObject({ dias: 3, costeUsd: 0.0812, veredicto: "confirmado", estado: "generado" });
     expect(t24!.citadas).toEqual({ "s-2": { dia: "2024-07-09", titulo: "Título s-2" } });
     expect(t24!.estimacion.probableUsd).toBeGreaterThan(0);
     // Un resumen que no cumple el esquema de hoy se lee como «no hay», no revienta la ficha.

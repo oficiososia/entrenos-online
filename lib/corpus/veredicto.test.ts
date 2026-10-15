@@ -50,12 +50,13 @@ describe("ponerVeredicto (con la base)", () => {
     perfil_id: "p",
     desde: "2024-07-01",
     hasta: "2025-06-30",
+    perfil_entonces: {},
     estado,
     resumen: estado === "generado" ? { version: 1 } : null,
-    modelo: null,
+    modelo: estado === "generado" ? "openai/gpt-5" : null,
     coste_usd: null,
     error_mensaje: null,
-    generado_at: null,
+    generado_at: estado === "generado" ? "2026-10-14T10:00:00.000Z" : null,
     veredicto: "pendiente",
     veredicto_texto: null,
     veredicto_at: null,
@@ -87,7 +88,7 @@ describe("ponerVeredicto (con la base)", () => {
     expect(bd.hechas("update", "corpus_temporadas")).toHaveLength(0);
   });
 
-  it("una temporada ajena (RLS) es «no existe»; sin migración, lo dice", async () => {
+  it("una temporada ajena (RLS) es «no existe»; una tabla que no se puede leer, un error", async () => {
     const vacia = new BdFalsa({ corpus_temporadas: [] });
     expect(
       await ponerVeredicto(vacia.cliente(), { temporadaId: TEMPORADA, coachId: COACH, accion: "confirmar", texto: null }),
@@ -97,7 +98,7 @@ describe("ponerVeredicto (con la base)", () => {
     sin.ausentes.add("corpus_temporadas");
     expect(
       await ponerVeredicto(sin.cliente(), { temporadaId: TEMPORADA, coachId: COACH, accion: "confirmar", texto: null }),
-    ).toMatchObject({ ok: false, error: expect.stringMatching(/20261015090000/) });
+    ).toMatchObject({ ok: false, error: expect.not.stringMatching(/no encuentro/i) });
   });
 
   it("un fallo al guardar se traduce, no se traga", async () => {

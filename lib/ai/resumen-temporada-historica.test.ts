@@ -3,21 +3,20 @@ import { asSchema } from "ai";
 import { z } from "zod";
 
 import {
-  MARCA_ATLETA,
   RESUMEN_GUARDAS,
   TOPE_DESCRIPCION_EN_PROMPT,
-  anonimizar,
+  citasDeLasAfirmaciones,
   construirPromptDeTemporada,
   estimarCosteDeResumen,
   leerResumenGuardado,
   lunesDeLaTemporada,
   numeroDeAfirmaciones,
-  palabrasDelRoster,
   resumenLlmSchema,
   sanearResumen,
   type ResumenLlm,
 } from "@/lib/ai/resumen-temporada-historica";
 import type { SesionDeCorpus } from "@/lib/corpus/sesiones";
+import { MARCA_ATLETA, palabrasDelRoster } from "@/lib/corpus/nombres-del-roster";
 import { REGLAS_DE_LECTURA } from "@/lib/corpus/reglas-de-lectura";
 
 const TEMPORADA = { desde: "2024-07-01", hasta: "2025-06-30" };
@@ -66,28 +65,6 @@ function crudo(parcial: Partial<ResumenLlm> = {}): ResumenLlm {
 }
 
 /* -------------------------------------------------------------------------- */
-
-describe("anonimizar: los nombres del roster no llegan al modelo", () => {
-  const palabras = palabrasDelRoster([
-    { nombre: "Lucía", apellidos: "Fernández de la Rosa" },
-    { nombre: "Al", apellidos: "Ruiz" },
-  ]);
-
-  it("toma nombres y apellidos sin tildes ni partículas, y deja fuera los de menos de 3 letras", () => {
-    expect([...palabras].sort()).toEqual(["fernandez", "lucia", "rosa", "ruiz"]);
-  });
-
-  it("borra el nombre con o sin tildes, en mayúsculas o minúsculas, y junta la racha en UN «[atleta]»", () => {
-    expect(anonimizar("Rodaje con Lucía", palabras)).toBe(`Rodaje con ${MARCA_ATLETA}`);
-    expect(anonimizar("LUCIA FERNANDEZ al 100%", palabras)).toBe(`${MARCA_ATLETA} al 100%`);
-    expect(anonimizar("Series con lucia y ruiz", palabras)).toBe(`Series con ${MARCA_ATLETA} y ${MARCA_ATLETA}`);
-  });
-
-  it("no toca trozos de palabra ni lo que no es nombre", () => {
-    expect(anonimizar("Rosales 4x500 Z4 al umbral", palabras)).toBe("Rosales 4x500 Z4 al umbral");
-    expect(anonimizar("", palabras)).toBe("");
-  });
-});
 
 describe("construirPromptDeTemporada", () => {
   const roster = palabrasDelRoster([{ nombre: "Lucía", apellidos: "Fernández" }]);
@@ -186,6 +163,8 @@ describe("sanearResumen: cada afirmación con su procedencia, o fuera", () => {
     expect(b.citas.sesiones).toEqual([SESIONES[1]!.id, SESIONES[2]!.id, SESIONES[3]!.id]);
     expect(resumen.descartes).toEqual({ sin_evidencia: 0, fuera_de_temporada: 0, sesion_desconocida: 0, incompleta: 0 });
     expect(numeroDeAfirmaciones(resumen)).toBe(2);
+    // El recorrido de las afirmaciones, en orden: la idea y luego los bloques.
+    expect(citasDeLasAfirmaciones(resumen)).toEqual([resumen.idea!.citas, b.citas]);
   });
 
   it("sin citas → fuera (sin_evidencia)", () => {

@@ -28,9 +28,10 @@
  *
  * ## Lo ya guardado NUNCA se pisa
  *
- * Se leen las huellas del perfil paginando (PostgREST corta en 1.000 sin
- * avisar); las repetidas cuentan como «ya estaban», y un 23505 por carrera
- * también (`insertar-sin-pisar.ts`).
+ * Se leen las huellas del perfil con la lectura única de `corpus_sesiones`
+ * (`leerSesionesDelPerfil`, paginada: PostgREST corta en 1.000 sin avisar);
+ * las repetidas cuentan como «ya estaban», y un 23505 por carrera también
+ * (`insertar-sin-pisar.ts`).
  *
  * ## Las temporadas
  *
@@ -58,6 +59,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { leerTodas } from "@/lib/actividades/leer";
 import { asegurarPerfil, olvidarPerfilSiVacio, perfilDelAtleta } from "@/lib/corpus/perfil";
+import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
 import { ajustarTemporadasTrasBorrar, asegurarTemporadas } from "@/lib/corpus/temporadas-core";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
@@ -84,14 +86,7 @@ async function leerHuellasDelPerfil(
   supabase: Cliente,
   perfilId: string,
 ): Promise<{ ok: true; huellas: Set<string> } | { ok: false; error: ErrorPg }> {
-  const r = await leerTodas<{ huella: string }>((desde, hasta) =>
-    supabase
-      .from("corpus_sesiones")
-      .select("huella")
-      .eq("perfil_id", perfilId)
-      .order("huella", { ascending: true })
-      .range(desde, hasta),
-  );
+  const r = await leerSesionesDelPerfil<{ huella: string }>(supabase, perfilId, "huella");
   if (r.error) return { ok: false, error: r.error };
   return { ok: true, huellas: new Set(r.filas.map((f) => f.huella)) };
 }

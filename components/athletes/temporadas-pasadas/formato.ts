@@ -5,7 +5,7 @@
  * arrastrar el SDK de IA al navegador.
  */
 import type { Cierre, Disciplina, Fase, Senal } from "@/lib/ai/resumen-temporada-historica";
-import type { EstadoDelResumen, VeredictoDelEntrenador } from "@/lib/corpus/temporadas-pasadas";
+import type { EstadoDelResumen, Veredicto } from "@/lib/corpus/leer";
 import { formatNumber } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 
@@ -44,7 +44,7 @@ export const ETIQUETA_ESTADO: Record<EstadoDelResumen, string> = {
   error: "Error",
 };
 
-export const ETIQUETA_VEREDICTO: Record<VeredictoDelEntrenador, string> = {
+export const ETIQUETA_VEREDICTO: Record<Veredicto, string> = {
   pendiente: "—",
   confirmado: "Confirmado",
   corregido: "Corregido",

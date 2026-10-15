@@ -23,8 +23,10 @@
  *
  * CONFIDENCIALIDAD (§3.6.1, decisión C): al modelo va UNA temporada de UN
  * atleta, solo las 6 columnas planificadas, y los nombres del roster que
- * aparezcan en títulos o descripciones salen como «[atleta]» ANTES de enviar.
- * La garantía no es una instrucción al modelo: es que el dato no le llega.
+ * aparezcan en títulos o descripciones salen como «[atleta]» ANTES de enviar
+ * (`taparNombres` de `lib/corpus/nombres-del-roster.ts`, la MISMA que tapa los
+ * precedentes en `lib/corpus/leer.ts`). La garantía no es una instrucción al
+ * modelo: es que el dato no le llega.
  *
  * LAS TRAMPAS YA PAGADAS, y cómo se esquivan aquí:
  *   - Un `.min(1)` en un campo opcional congeló una tool y costó 2,58 $
@@ -42,9 +44,10 @@
 import { z } from "zod";
 
 import type { SesionDeCorpus } from "@/lib/corpus/sesiones";
+import { taparNombres } from "@/lib/corpus/nombres-del-roster";
 import { textoDeLasReglas } from "@/lib/corpus/reglas-de-lectura";
-import { palabrasDe, palabrasSignificativas } from "@/lib/importacion-tp/nombres";
-import { formatDate, getISOWeekStart, parseDate, shiftIso } from "@/lib/periodization/utils";
+import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
+import { enumerateWeekStarts, formatDate, parseDate, shiftIso } from "@/lib/periodization/utils";
 import { computeCost, MODEL_KEY_FOR_TASK, type ModelKey } from "@/lib/ai/pricing";
 
 /* -------------------------------------------------------------------------- */
@@ -120,56 +123,12 @@ function esFecha(s: string): boolean {
   return formatDate(d) === s; // descarta 2025-02-30
 }
 
-/** El lunes de la semana de un día `AAAA-MM-DD`. */
-export function lunesDeLaSemana(dia: string): string {
-  return formatDate(getISOWeekStart(parseDate(dia)));
-}
-
-/** Los lunes de todas las semanas que tocan `[desde, hasta]`. */
-export function lunesDeLaTemporada(desde: string, hasta: string): string[] {
-  const out: string[] = [];
-  for (let l = lunesDeLaSemana(desde); l <= hasta; l = shiftIso(l, 7)) out.push(l);
-  return out;
-}
-
-/* -------------------------------------------------------------------------- */
-/* Anonimizar: los nombres del roster → «[atleta]»                             */
-/* -------------------------------------------------------------------------- */
-
-export const MARCA_ATLETA = "[atleta]";
-
-/** Una palabra de nombre más corta que esto no se busca: «al», «de»… romperían el texto. */
-const LETRAS_MINIMAS_DE_NOMBRE = 3;
-
 /**
- * Las palabras que identifican a los atletas del roster (nombres y apellidos,
- * sin tildes ni mayúsculas, sin partículas), con la MISMA normalización que el
- * emparejado del importador (`lib/importacion-tp/nombres.ts`).
- *
- * Privacidad antes que estilo: una palabra de nombre que también sea palabra
- * de entrenamiento («Mar», «Max») se borra igual. Prefiere un «[atleta]» de
- * más a un nombre que llegue al modelo.
+ * Los lunes de todas las semanas que tocan `[desde, hasta]`: el cálculo de
+ * semanas de siempre (`enumerateWeekStarts`), en fechas `AAAA-MM-DD`.
  */
-export function palabrasDelRoster(
-  roster: ReadonlyArray<{ nombre: string | null; apellidos: string | null }>,
-): Set<string> {
-  const out = new Set<string>();
-  for (const a of roster) {
-    for (const p of palabrasSignificativas(`${a.nombre ?? ""} ${a.apellidos ?? ""}`)) {
-      if (p.length >= LETRAS_MINIMAS_DE_NOMBRE) out.add(p);
-    }
-  }
-  return out;
-}
-
-/** Cambia cada palabra del roster por «[atleta]» (y una racha de ellas por UNO). */
-export function anonimizar(texto: string, palabras: ReadonlySet<string>): string {
-  if (!texto || palabras.size === 0) return texto;
-  const cambiado = texto.replace(/[\p{L}\p{M}\p{N}]+/gu, (palabra) =>
-    palabras.has(palabrasDe(palabra).join("")) ? MARCA_ATLETA : palabra,
-  );
-  // «Ana María Pérez» → «[atleta] [atleta] [atleta]» → «[atleta]».
-  return cambiado.replace(/\[atleta\](?:[\s\-.,]+\[atleta\])+/g, MARCA_ATLETA);
+export function lunesDeLaTemporada(desde: string, hasta: string): string[] {
+  return enumerateWeekStarts(parseDate(desde), parseDate(hasta)).map(formatDate);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -181,7 +140,7 @@ export interface EntradaDelResumen {
   temporada: { desde: string; hasta: string };
   /** Ordenadas por día (`sesionesDeTemporada`). */
   sesiones: readonly SesionDeCorpus[];
-  /** `palabrasDelRoster(...)` del entrenador. */
+  /** `palabrasDelRoster(...)` del entrenador (`lib/corpus/nombres-del-roster.ts`). */
   palabrasDelRoster: ReadonlySet<string>;
 }
 
@@ -213,7 +172,7 @@ function textoDeDescripcion(descripcion: string, palabras: ReadonlySet<string>):
   if (!plano) return "—";
   const corto =
     plano.length > TOPE_DESCRIPCION_EN_PROMPT ? `${plano.slice(0, TOPE_DESCRIPCION_EN_PROMPT)}…` : plano;
-  return anonimizar(corto, palabras);
+  return taparNombres(corto, palabras);
 }
 
 const SYSTEM_BASE = `Eres un entrenador de triatlón senior. Lees UNA temporada pasada de otro entrenador —lo que él PLANIFICÓ para un atleta en TrainingPeaks— y escribes la IDEA de la temporada: sus bloques, sus competiciones, el calendario del club de natación si lo hay y las progresiones que se ven. Lo leerán él, para situarse antes de planificar la siguiente, y un copiloto, como contexto.
@@ -240,7 +199,7 @@ export function construirPromptDeTemporada(entrada: EntradaDelResumen): { system
   const { temporada, sesiones, palabrasDelRoster: palabras } = entrada;
   const porSemana = new Map<string, Array<{ s: SesionDeCorpus; i: number }>>();
   sesiones.forEach((s, i) => {
-    const l = lunesDeLaSemana(s.workout_day);
+    const l = lunesDe(s.workout_day);
     const lista = porSemana.get(l) ?? [];
     lista.push({ s, i });
     porSemana.set(l, lista);
@@ -267,7 +226,7 @@ export function construirPromptDeTemporada(entrada: EntradaDelResumen): { system
           s.workout_day,
           diaDeLaSemana(s.workout_day),
           s.tipo || "—",
-          `«${anonimizar(s.titulo.trim(), palabras) || "—"}»`,
+          `«${taparNombres(s.titulo.trim(), palabras) || "—"}»`,
           horas(s.duracion_planificada_h),
           distancia(s.distancia_planificada_m),
           textoDeDescripcion(s.descripcion, palabras),
@@ -419,15 +378,25 @@ export function numeroDeEvidencias(citas: Citas): number {
   return citas.semanas.length + citas.sesiones.length;
 }
 
+/**
+ * Las citas de cada afirmación de un resumen (idea, bloques, competiciones,
+ * calendario del club y progresiones), en ese orden: el ÚNICO recorrido de
+ * las afirmaciones (lo usan el contador, la pantalla para nombrar las filas
+ * citadas y el A/B).
+ */
+export function citasDeLasAfirmaciones(r: ResumenTemporada): Citas[] {
+  return [
+    ...(r.idea ? [r.idea.citas] : []),
+    ...r.bloques.map((b) => b.citas),
+    ...r.competiciones.map((c) => c.citas),
+    ...(r.calendario_club ? [r.calendario_club.citas] : []),
+    ...r.progresiones.map((p) => p.citas),
+  ];
+}
+
 /** Cuántas afirmaciones citadas tiene un resumen. */
 export function numeroDeAfirmaciones(r: ResumenTemporada): number {
-  return (
-    (r.idea ? 1 : 0) +
-    r.bloques.length +
-    r.competiciones.length +
-    (r.calendario_club ? 1 : 0) +
-    r.progresiones.length
-  );
+  return citasDeLasAfirmaciones(r).length;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -466,7 +435,7 @@ function rangoDe(desde: string, hasta: string, temporada: Rango): Rango {
   const h = hasta.trim();
   if (!esFecha(d) || !esFecha(h)) throw new Descarte("fuera_de_temporada");
   const [a, b] = d <= h ? [d, h] : [h, d];
-  if (!semanaToca(lunesDeLaSemana(a), temporada) || !semanaToca(lunesDeLaSemana(b), temporada)) {
+  if (!semanaToca(lunesDe(a), temporada) || !semanaToca(lunesDe(b), temporada)) {
     throw new Descarte("fuera_de_temporada");
   }
   return {
@@ -498,7 +467,7 @@ function sanearCitas(c: ResumenLlm["idea"]["citas"], ctx: Contexto, tramo: Rango
   for (const s of c.semanas ?? []) {
     const f = s.trim();
     if (!esFecha(f)) throw new Descarte("fuera_de_temporada");
-    const l = lunesDeLaSemana(f);
+    const l = lunesDe(f);
     if (!semanaToca(l, ctx.temporada)) throw new Descarte("fuera_de_temporada");
     if (tramo && !semanaToca(l, tramo)) continue;
     semanas.add(l);

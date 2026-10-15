@@ -17,7 +17,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import type { VeredictoDelEntrenador } from "@/lib/corpus/temporadas-pasadas";
+import type { Veredicto } from "@/lib/corpus/leer";
 import { ponerVeredictoDeTemporada } from "@/app/(app)/athletes/[id]/temporadas-pasadas-actions";
 import { ETIQUETA_VEREDICTO } from "./formato";
 
@@ -33,7 +33,7 @@ export function VeredictoDeTemporada({
 }: {
   athleteId: string;
   temporadaId: string;
-  veredicto: VeredictoDelEntrenador;
+  veredicto: Veredicto;
   veredictoTexto: string | null;
 }) {
   const [enVuelo, setEnVuelo] = React.useState<Accion | null>(null);

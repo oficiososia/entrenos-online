@@ -9,7 +9,9 @@
  *   - corregir (texto OBLIGATORIO: la corrección es la doctrina — CHECK
  *     `corpus_temporadas_correccion_con_texto`);
  *   - volver a pendiente (quita texto y fecha — CHECK
- *     `corpus_temporadas_veredicto_fechado`).
+ *     `corpus_temporadas_veredicto_fechado`): `VEREDICTO_PENDIENTE`, el MISMO
+ *     que escriben regenerar (`resumen-core.ts`) y una temporada que vuelve a
+ *     pendiente (`temporadas-core.ts`).
  *
  * `cambiosDeVeredicto` es puro (las reglas, probadas sin base);
  * `ponerVeredicto` recibe el cliente de la request (RLS: solo las temporadas
@@ -22,7 +24,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { MENSAJE_FALTA_MIGRACION_CORPUS, leerTemporada } from "@/lib/corpus/sesiones";
+import type { Veredicto } from "@/lib/corpus/leer";
+import { leerTemporada } from "@/lib/corpus/sesiones";
+import { VEREDICTO_PENDIENTE } from "@/lib/corpus/temporadas-core";
 
 export const ACCIONES_DE_VEREDICTO = ["confirmar", "corregir", "pendiente"] as const;
 export type AccionDeVeredicto = (typeof ACCIONES_DE_VEREDICTO)[number];
@@ -31,7 +35,7 @@ export type AccionDeVeredicto = (typeof ACCIONES_DE_VEREDICTO)[number];
 export const TOPE_TEXTO_VEREDICTO = 2_000;
 
 export interface CambiosDeVeredicto {
-  veredicto: "pendiente" | "confirmado" | "corregido";
+  veredicto: Veredicto;
   veredicto_texto: string | null;
   veredicto_at: string | null;
 }
@@ -63,7 +67,7 @@ export function cambiosDeVeredicto(
         cambios: { veredicto: "corregido", veredicto_texto: limpio, veredicto_at: ahora.toISOString() },
       };
     case "pendiente":
-      return { ok: true, cambios: { veredicto: "pendiente", veredicto_texto: null, veredicto_at: null } };
+      return { ok: true, cambios: { ...VEREDICTO_PENDIENTE } };
   }
 }
 
@@ -75,7 +79,6 @@ export async function ponerVeredicto(
 ): Promise<{ ok: true } | { ok: false; error: string }> {
   const lectura = await leerTemporada(supabase, input.temporadaId);
   if (!lectura.ok) {
-    if (lectura.motivo === "falta_migracion") return { ok: false, error: MENSAJE_FALTA_MIGRACION_CORPUS };
     if (lectura.motivo === "no_existe") return { ok: false, error: "No encuentro esa temporada entre las tuyas." };
     return {
       ok: false,

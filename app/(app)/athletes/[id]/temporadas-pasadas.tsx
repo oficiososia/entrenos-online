@@ -13,9 +13,8 @@ import { TablaTemporadasPasadas } from "@/components/athletes/temporadas-pasadas
  *
  * Va en su propio `<Suspense fallback={null}>`: la ficha no espera a esta
  * lectura. Un atleta sin histórico importado no pinta nada (no hay sección
- * vacía que explicar). Lo que SÍ se dice: que falta la migración (nunca «no
- * hay temporadas») y que la lectura falló (un fallo no es un atleta sin
- * histórico).
+ * vacía que explicar). Lo que SÍ se dice: que la lectura falló (un fallo no
+ * es un atleta sin histórico).
  *
  * Lo pinta `app/(app)/athletes/[id]/page.tsx`.
  */
@@ -40,8 +39,6 @@ async function Contenido({ athleteId, coachId }: { athleteId: string; coachId: s
       <CardContent>
         {lectura.ok ? (
           <TablaTemporadasPasadas athleteId={athleteId} filas={lectura.filas} />
-        ) : lectura.motivo === "falta_migracion" ? (
-          <p className="text-xs text-muted-foreground">{lectura.mensaje}</p>
         ) : (
           <ReadErrorBanner
             titulo="No se pudieron leer sus temporadas pasadas"

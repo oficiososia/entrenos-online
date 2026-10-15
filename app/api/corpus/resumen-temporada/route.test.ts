@@ -41,6 +41,7 @@ function bd() {
         perfil_id: PERFIL,
         desde: "2024-07-01",
         hasta: "2025-06-30",
+        perfil_entonces: {},
         estado: "pendiente",
         resumen: null,
         modelo: null,
