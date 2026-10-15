@@ -52,7 +52,8 @@ comprobarla; ninguna cifra se copia aquí, porque copiada se queda vieja.
 
 | Decisión | De dónde salió | Cuándo | Dónde vive |
 |---|---|---|---|
-| **La celda es una matriz**, no una lista: dentro hay una rejilla de continuidad × volumen, y las diez filas son una convención suya — habitualmente serán menos | Suya, sobre sus propios entrenos | 2026-08-14 | `lib/library/matriz-celda.ts`, `lib/workouts/cell-matrix.ts` |
+| **La celda es una matriz**, no una lista: dentro hay una rejilla de continuidad × volumen, y las diez filas son una convención suya — habitualmente serán menos | Suya, sobre sus propios entrenos | 2026-08-14 | **Sustituida el 2026-10-15** por la rejilla derivada (fila de abajo); su código se retiró |
+| **La rejilla de un nivel se DERIVA de sus peldaños**, no reparte metros: filas = sus peldaños en su orden (los de máquina, con «máquina»), columnas −vol · −dens · tuyo · +dens · +vol; cada casilla sale de UN peldaño suyo, en su notación, con su referencia (`N9·#1`) si coincide con uno suyo o «nueva», y vacía en blanco. Tocar abre la única puerta de escribir; nada derivado se guarda si él no lo guarda. Fuera la matriz aritmética entera (relleno, «sin forma», «crecer la rejilla», generador IA de casillas) | Suya, 15-oct (layout A de la propuesta) | 2026-10-15 | `lib/library/derivar-nivel.ts`, `lib/library/rejilla-derivada.ts`, `components/library/rejilla-derivada.tsx`; diseño en `docs/specs/rejilla-derivada/propuesta.md` |
 | **La familia es el motor de la progresión.** La regla de escalado vive en la familia, no en el bloque; una familia materializa siempre los diez niveles | Spec `familia-propagacion-niveles` | 2026-08 | `lib/library/propagate-family.ts`, `resolve-or-create-family.ts` — y ver la deuda, abajo |
 | **`variation_index` es el índice del peldaño** en la escalera, no un número de versión | Corrección de una decisión anterior que lo daba por fijo | 2026-08 | Lo lee el motor en varios sitios; el aviso está en `docs/_archivo/simplificacion-builder-propuesta.md` |
 | **Los parámetros de doctrina se pasan por argumento**, nunca como constante enterrada, para poder recalibrarlos con datos sin tocar la lógica | Preferencia explícita suya | — | `LADDER_HEALTH_THRESHOLDS` en `lib/library/ladder-health.ts` es el ejemplo canónico |
@@ -176,8 +177,8 @@ Repasados los 31, uno a uno, el **2026-08-24**. El **2026-10-11** salieron de `s
 > [!WARNING]
 > `docs/diseno/matriz-composicion.md` era **generado** (lo escribía
 > `scripts/eval/matriz-composicion.ts` (archivo 2026-10-11-scripts-versionados), archivado). Desde que su generador salió es un
-> documento fijo, y `lib/ai/cell-matrix-generator.ts` cita afirmaciones suyas **por número
-> de línea**: si alguien lo edita, que no mueva líneas.
+> documento fijo. `lib/ai/cell-matrix-generator.ts` citaba afirmaciones suyas **por número
+> de línea**; se retiró el 2026-10-15 con la matriz aritmética.
 >
 > Los informes que escriben las herramientas que siguen en `scripts/`
 > (`eval:calentamiento-agente`, `eval:calentamientos`, `eval:variantes-agente`) van ahora a
@@ -203,9 +204,9 @@ código. Tarda unos segundos.
 
 > [!IMPORTANT]
 > **Un diagnóstico de «sin llamante» caduca, y hay precedente.**
-> `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19;
-> hoy lo importa `app/(app)/library/cell-matrix-write-actions.ts`. Borrarlo por «no lo
-> usa nadie» habría tirado el generador de la rejilla.
+> `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19.
+> Borrarlo entonces por «no lo usa nadie» habría tirado el generador de la rejilla de
+> entonces; se retiró con ella el 2026-10-15, por decisión suya y con su sustituta montada.
 >
 > De ahí las dos reglas: **toda afirmación de este tipo lleva fecha**, y **se vuelve a
 > comprobar corriendo el censo**, nunca leyendo una lista guardada. Si la fecha de la

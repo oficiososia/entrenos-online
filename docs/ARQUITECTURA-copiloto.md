@@ -65,7 +65,7 @@ selecciona, y `lib/ai/agent-router.test.ts` cruza los conjuntos contra `chatTool
 | Agente | Conjuntos | Tools propias |
 |---|---|---|
 | `planificacion` | PLANNING_ONLY + MODIFICATION + SHARED | metodología activa, atletas, perfil, periodización activa, resumen de microciclo, `propose_assignment` / `propose_session` / `propose_microcycle_plan`, objetivos del mesociclo, ajustes de volumen y carga, `shape_foto_distribution`, `set_period_objective`, `set_inverse`, `compose_mesocycle` |
-| `biblioteca` | LIBRARY_ONLY + MODIFICATION + ALTERNATIVE + SHARED | `abrir_escribir_entreno`, `create_library_piece` (solo calentamiento / vuelta), `create_library_session`, `edit_ladder`, `grow_cell_matrix` |
+| `biblioteca` | LIBRARY_ONLY + MODIFICATION + ALTERNATIVE + SHARED | `abrir_escribir_entreno`, `create_library_piece` (solo calentamiento / vuelta), `create_library_session`, `edit_ladder` |
 | `natacion` | NATACION + MODIFICATION + ALTERNATIVE + SHARED | `generate_swim_session`, `vary_swim_session`, `generate_swim_block`, `vary_swim_block`, `generate_swim_ladder`, `transform_swim_workout`, `propose_swim_warmups`, `generate_swim_technique_block`, `edit_swim_part` |
 
 Compartidas: MODIFICATION (`explain_workout`, `progress_workout`,
@@ -135,8 +135,7 @@ exigen `status === "parsed"` y descartan con aviso lo que no parsea.
 | Qué | Dónde | Quién lo llama |
 |---|---|---|
 | Natación: sesión, variación, bloque, escalera | `lib/ai/swim-generator.ts` + `lib/ai/swim/` (calentamientos, técnica, transformaciones, edición de parte, revisión experta, pegado) | las tools de `swim-tools.ts`; `app/(app)/library/catalog-ai-actions.ts`; el PATH B del motor (`lib/periodization/generate-on-miss-production.ts`) |
-| Peldaño de bici/carrera buscado o generado y verificado | `lib/ai/rung-generator.ts` | `alternative-tools.ts`, `lib/library/matriz-celda.ts`, `lib/mcp/workouts.ts`, PATH B |
-| Casillas de una celda del catálogo | `lib/ai/cell-matrix-generator.ts` | `app/(app)/library/cell-matrix-write-actions.ts` |
+| Peldaño de bici/carrera buscado o generado y verificado | `lib/ai/rung-generator.ts` | `alternative-tools.ts`, `lib/mcp/workouts.ts`, PATH B |
 | Calentamientos (agente propio, fuera del chat) | `lib/ai/swim/warmup-*.ts`, `lib/ai/bike/warmup-*.ts` (carrera usa `bike/`) | `app/(app)/library/warmup-agent-actions.ts`, `lib/library/warmup-proposal-for-block.ts` |
 | Semana del plan con IA | `lib/ai/week-planner.ts` + `lib/planning/workout-selector.ts` | `POST /api/ai/generate-week-v2` → `ai_workout_proposals` |
 | Alta de plan | `/api/ai/refine-mesocycles`, `/api/ai/suggest-methodology`, `lib/ai/periodization-draft-prompt.ts` | `components/periodization/new-periodization-dialog.tsx`, `conversational-periodization.tsx` |
@@ -163,7 +162,8 @@ prepara, el entrenador guarda).
                  (= lib/workouts/import-trainingpeaks.ts); lo no entendido, en ámbar
                · «Que lo lea la IA» SOLO con botón y solo con ámbar:
                  escribir-entreno-actions.ts::leerConIA → voice-workout-split.ts
-               · dónde cae: cell-matrix-actions.ts::ubicarTextoEnLaRejilla
+               · desde la rejilla del nivel (rejilla-derivada.tsx): llega con el texto de
+                 la casilla, el peldaño del que sale y las demás derivadas de su columna
                · varios entrenos pegados → importador por lotes (/library/new?kind=import_tp)
 [2] GUARDAR  app/(app)/library/escribir-entreno-actions.ts::escribirEntreno
                → lib/library/catalog-cell-core.ts::escribirPeldanoCore (EL peldaño tocado,
