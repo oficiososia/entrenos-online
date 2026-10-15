@@ -9,10 +9,17 @@ import {
 } from "@/lib/athletes/queries";
 import { AthletesFilters } from "@/components/athletes/athletes-filters";
 import { AthletesTable } from "@/components/athletes/athletes-table";
+import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
+import { VistaDeAtletasConmutador } from "@/components/athletes/vista-de-atletas";
+import { TablaDelEquipo } from "@/components/periodization/equipo/tabla-del-equipo";
+import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
 import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
+import { parseVistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
+import { fetchTestAthleteIdsResult } from "@/lib/athletes/roster-queries";
+import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGruposDelEntrenador } from "@/lib/grupos/grupos-queries";
 import { FILTRO_SIN_GRUPO } from "@/lib/grupos/grupos";
@@ -47,13 +54,26 @@ function parseSearchParams(raw: RawSearchParams): {
 export default async function AthletesPage({
   searchParams,
 }: AthletesPageProps) {
-  await requireUser();
+  const user = await requireUser();
   const raw = await searchParams;
   const filters = parseSearchParams(raw);
+  const vista = parseVistaDeAtletas(raw);
 
-  const [{ rows, totalActive, totalAll, totalTest }, gruposRes] = await Promise.all([
+  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo] = await Promise.all([
     fetchAthletesList(filters),
     createClient().then((supabase) => fetchGruposDelEntrenador(supabase)),
+    // La temporada del equipo (una fila por atleta, una columna por semana) solo
+    // se lee si se pide: la lista no paga el cálculo del mapa de cada atleta.
+    vista === "temporada"
+      ? createClient().then(async (supabase) => {
+          const prueba = await fetchTestAthleteIdsResult(supabase, user.id);
+          return leerEquipo(supabase, {
+            incluirDePrueba: filters.includeTest,
+            // Sin saber cuáles son de prueba, no se oculta nada (y se avisa).
+            idsDePrueba: prueba.readError ? null : prueba.ids,
+          });
+        })
+      : Promise.resolve(null),
   ]);
 
   // Grupos: la sección siempre a la vista; la tabla los usa solo si están
@@ -96,6 +116,9 @@ export default async function AthletesPage({
   }));
 
   const hasActiveFilters = filters.q.length > 0 || !filters.onlyActive || filtroGrupo != null;
+  const hayAtletas = totalAll > 0 || totalTest > 0;
+  // La temporada del equipo en lugar de la lista (`?vista=temporada`).
+  const esTemporada = vista === "temporada" && equipo != null && hayAtletas;
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-6 px-6 py-6">
@@ -125,14 +148,42 @@ export default async function AthletesPage({
         </div>
       </div>
 
-      {totalAll > 0 || totalTest > 0 ? (
+      {hayAtletas ? <VistaDeAtletasConmutador actual={vista} raw={raw} /> : null}
+
+      {esTemporada ? (
+        <>
+          {equipo.lecturasCaidas.length > 0 ? (
+            <ReadErrorBanner
+              titulo="No se pudo leer la temporada entera"
+              queNoConcluir={
+                <>
+                  Una fila en blanco{" "}
+                  <strong>no significa que ese atleta no tenga plan</strong> — no se pudo
+                  confirmar. No crees un plan nuevo hasta reintentar.
+                </>
+              }
+              queFallo={equipo.lecturasCaidas}
+            />
+          ) : null}
+          <TestAthletesToggle id="athletes-show-test" includeTest={filters.includeTest} testAthleteCount={totalTest} />
+          {equipo.filas.length > 0 ? (
+            <TablaDelEquipo filas={equipo.filas} hoy={equipo.hoy} />
+          ) : equipo.lecturasCaidas.length > 0 ? null : (
+            <p className="text-sm text-muted-foreground">
+              {equipo.ocultosDePrueba > 0 ? "Solo atletas de prueba (ocultos)" : "Sin atletas activos"}
+            </p>
+          )}
+        </>
+      ) : null}
+
+      {hayAtletas && !esTemporada ? (
         <GruposSeccion datos={datosGrupos} filtro={filtroGrupo} />
       ) : null}
 
       {/* `totalAll === 0` con atletas de prueba ocultos NO es una lista vacía
           de verdad: seguimos mostrando los filtros (y con ellos el interruptor)
           para que el coach pueda revelarlos. */}
-      {totalAll === 0 && totalTest === 0 ? (
+      {esTemporada ? null : totalAll === 0 && totalTest === 0 ? (
         <AthletesEmptyTrigger />
       ) : (
         <AthletesFilters
@@ -143,7 +194,7 @@ export default async function AthletesPage({
         />
       )}
 
-      {totalAll > 0 ? (
+      {esTemporada ? null : totalAll > 0 ? (
         <AthletesTable
           rows={rowsVM}
           hasActiveFilters={hasActiveFilters}

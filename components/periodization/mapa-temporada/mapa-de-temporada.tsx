@@ -23,7 +23,7 @@
  *     «Guardar cambios» con vista previa; «Deshacer» vuelve a como estaba. Ni
  *     los planes de los atletas (desde el grupo) ni sus entrenos se tocan.
  *
- * El cálculo (`calcularMapaTemporada`, puro) corre AQUÍ, en el navegador, a
+ * El cálculo (`mapaDelBorrador`, puro, el mismo de la tabla del equipo) corre AQUÍ, en el navegador, a
  * cada gesto. AGNÓSTICO DEL DUEÑO del plan (grupo o atleta): la página le da
  * los datos ya resueltos (`DatosDelMapa`) y las escrituras ya atadas a su
  * dueño (`AccionesDelMapa`), ambos de `lib/periodization/mapa-temporada/fuente.ts`.
@@ -48,7 +48,6 @@ import {
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
-import { calcularMapaTemporada } from "@/lib/periodization/mapa-temporada/mapa-temporada";
 import {
   borradorEnBlanco,
   cambiarFin,
@@ -64,11 +63,12 @@ import {
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
-import { entradaDelMapa, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
+import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import { lunesDe, semanaAbiertaPorDefecto } from "@/lib/periodization/mapa-temporada/temporada";
 import { AvisosDelMapa } from "./avisos-del-mapa";
 import { GuardarDialogo } from "./guardar-dialogo";
 import { TablaDelMapa, type SeleccionDelMapa } from "./tabla-del-mapa";
+import { useBorradorSobreGuardado } from "./use-borrador-sobre-guardado";
 import { VerComo } from "./ver-como";
 
 export type { DatosDelMapa };
@@ -90,10 +90,14 @@ export interface PropsDelMapa {
   notaDeVistaPrevia: string | null;
   /**
    * LA SEMANA ABIERTA debajo de la tabla (tocar una semana del plan guardado):
-   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos). Sin él, las
-   * semanas no se abren. Recibe el lunes de la semana.
+   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos; en el atleta,
+   * sus entrenos). Sin él, las semanas no se abren. Recibe el lunes de la semana
+   * y las horas que el mapa prevé para ella (`null` si no prevé ninguna): es lo
+   * que el mapa dice en su columna de horas, con el borrador ya aplicado.
    */
-  debajoDeLaSemana?: (lunes: string) => React.ReactNode;
+  debajoDeLaSemana?: (lunes: string, horasDeLaSemana: number | null) => React.ReactNode;
+  /** La semana que se abre al entrar (la que la página ya leyó); sin ella, `semanaAbiertaPorDefecto`. */
+  semanaInicial?: string | null;
 }
 
 /** `ruta` con un parámetro más (respeta los que ya lleva, como `?tab=`). */
@@ -104,6 +108,12 @@ function enlace(ruta: string, clave: string, valor: string): string {
   p.delete("nuevo");
   p.set(clave, valor);
   return `${camino}?${p.toString()}`;
+}
+
+/** Las horas que el mapa prevé para la semana de ese lunes; `null` si no prevé ninguna. */
+function horasPrevistasDe(semanas: ReadonlyArray<{ inicio: string; horas_total: number }>, lunes: string): number | null {
+  const horas = semanas.find((s) => s.inicio === lunes)?.horas_total ?? 0;
+  return horas > 0 ? horas : null;
 }
 
 function leerCrudo(clave: string): string | null {
@@ -153,37 +163,39 @@ function borradorInicial(d: DatosDelMapa): BorradorDelMapa {
 
 type UltimoGuardado = { tipo: "creado"; planId: string; nombre: string } | { tipo: "editado"; antes: BorradorDelMapa } | null;
 
-export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLocal, notaDeVistaPrevia, debajoDeLaSemana }: PropsDelMapa) {
+export function MapaDeTemporada({
+  datos,
+  acciones,
+  nuevo,
+  ruta,
+  claveBorradorLocal,
+  notaDeVistaPrevia,
+  debajoDeLaSemana,
+  semanaInicial = null,
+}: PropsDelMapa) {
   const router = useRouter();
   const plan = nuevo ? null : datos.plan;
   const modo: "borrador" | "plan" = plan ? "plan" : "borrador";
   const guardado = React.useMemo(() => (plan ? borradorDesdeGuardado(plan.guardado, datos.dueno.ciclo) : null), [plan, datos.dueno.ciclo]);
 
-  const [borrador, setBorrador] = React.useState<BorradorDelMapa>(() => guardado ?? borradorInicial(datos));
-  const [historial, setHistorial] = React.useState<BorradorDelMapa[]>([]);
+  // El borrador sobre el guardado, comparado por CONTENIDO: un router.refresh()
+  // (p. ej. tras poner un entreno en la semana abierta) no borra los cambios
+  // de bloques sin guardar.
+  const { borrador, setBorrador, historial, setHistorial, sucio } = useBorradorSobreGuardado(guardado, () =>
+    borradorInicial(datos),
+  );
   const [nombre, setNombre] = React.useState("");
   const [seleccion, setSeleccion] = React.useState<SeleccionDelMapa | null>(null);
-  // La semana abierta debajo: la de hoy si el plan la cubre; si no, la primera del plan.
+  // La semana abierta debajo: la que la página ya leyó; si no, la de hoy si el
+  // plan la cubre, y si tampoco, la primera del plan.
   const [semanaAbierta, setSemanaAbierta] = React.useState<string | null>(() => {
     if (!plan || !debajoDeLaSemana) return null;
-    const hoy = lunesDe(datos.hoy);
-    return hoy >= plan.inicio && hoy <= plan.fin ? hoy : lunesDe(plan.inicio);
+    return semanaInicial ?? semanaAbiertaPorDefecto(plan, datos.hoy);
   });
   const [dialogo, setDialogo] = React.useState<"crear" | "guardar" | null>(null);
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);
   const [deshaciendo, startDeshacer] = React.useTransition();
   const [borrarCreado, setBorrarCreado] = React.useState<{ planId: string; nombre: string; huecos: number } | null>(null);
-
-  // El plan guardado cambia tras guardar (router.refresh): el borrador vuelve a
-  // él (ajuste de estado durante el render, sin efecto).
-  const [base, setBase] = React.useState(guardado);
-  if (base !== guardado) {
-    setBase(guardado);
-    if (guardado) {
-      setBorrador(guardado);
-      setHistorial([]);
-    }
-  }
 
   // Borrador de un plan nuevo guardado en ESTE dispositivo: se ofrece
   // recuperarlo mientras no se haya hecho ningún gesto; tras el primero, el
@@ -208,19 +220,16 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
 
   const mapa = React.useMemo(
     () =>
-      calcularMapaTemporada(
-        entradaDelMapa({
-          borrador,
-          atleta,
-          grupo: datos.dueno,
-          carrerasDelGrupo: datos.carrerasParaMotor,
-          mezclasPorBanda: datos.mezclasPorBanda,
-        }),
-      ),
+      mapaDelBorrador({
+        borrador,
+        atleta,
+        grupo: datos.dueno,
+        carrerasDelGrupo: datos.carrerasParaMotor,
+        mezclasPorBanda: datos.mezclasPorBanda,
+      }),
     [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda],
   );
 
-  const sucio = guardado ? JSON.stringify(guardado) !== JSON.stringify(borrador) : true;
   const errores = erroresDelBorrador(borrador);
 
   function aplicar(r: Resultado<BorradorDelMapa>) {
@@ -473,7 +482,9 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
         barra={<VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />}
       />
 
-      {modo === "plan" && debajoDeLaSemana && semanaAbierta ? debajoDeLaSemana(semanaAbierta) : null}
+      {modo === "plan" && debajoDeLaSemana && semanaAbierta
+        ? debajoDeLaSemana(semanaAbierta, horasPrevistasDe(mapa.semanas, semanaAbierta))
+        : null}
 
       <AvisosDelMapa avisos={mapa.avisos} onBloque={(i) => setSeleccion({ bloque: i, deporte: null })} avisosDeLectura={datos.avisosDeLectura} />
 

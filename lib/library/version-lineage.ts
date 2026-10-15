@@ -96,6 +96,18 @@ export function isCoachOwn(source: string | null | undefined): boolean {
   return s !== null && SOURCE_FAMILY[s] === "suyo";
 }
 
+/**
+ * True cuando la variación la escribió o la montó la máquina, o no consta quién
+ * (`unknown`/NULL: «no lo sé» nunca se pinta como suyo). Es la marca «máquina»
+ * del selector de peldaños y lo que la progresión automática NO recorre
+ * (progresion-por-orden.ts, decisión del dueño 15-oct-2026): ÚNICA definición.
+ * `coach_approved` NO es de máquina aquí: él la dio por buena.
+ */
+export function esDeMaquina(source: string | null | undefined): boolean {
+  const familia = SOURCE_FAMILY[asWorkoutSource(source)];
+  return familia === "maquina" || familia === "desconocido";
+}
+
 /* -------------------------------------------------------------------------- */
 /* Badges                                                                     */
 /* -------------------------------------------------------------------------- */

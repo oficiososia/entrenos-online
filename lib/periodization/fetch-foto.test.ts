@@ -60,6 +60,8 @@ interface Fixture {
     planned_sessions_count: number;
   }>;
   microcycle_tests: Array<{ microcycle_id: string; description: string }>;
+  /** Entrenos puestos en el calendario (la forma que devuelve la consulta de la Foto). Opcional. */
+  workout_assignments?: Array<Record<string, unknown>>;
   /**
    * Inyección de error por tabla (simula un 57014 u otro fallo de
    * Postgres/PostgREST) — bugfix "Foto vacía por timeout silencioso". Cuando
@@ -161,6 +163,7 @@ function fakeClient(fx: Fixture) {
         microcycle_plan_volume: fx.microcycle_plan_volume,
         microcycle_zone_distribution: fx.microcycle_zone_distribution,
         microcycle_tests: fx.microcycle_tests,
+        workout_assignments: fx.workout_assignments ?? [],
       };
       return (map[t] ?? []) as Array<Record<string, unknown>>;
     }

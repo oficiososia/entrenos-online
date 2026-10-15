@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
  * `getMicrocycleSuggestions` llama a `fetchPeriodizationById` — mockeada aquí
  * (patrón de `lib/export/zwo-export.test.ts`) para el bloque de regresión de
  * más abajo ("degradación ante fallo de fetchPeriodizationById"). El resto de
- * este fichero prueba funciones PURAS (`loadOf`/`zoneDurationsOf`/etc.) y no
+ * este fichero prueba funciones PURAS (`zoneDurationsOf`/etc.) y no
  * la toca.
  */
 const fetchPeriodizationById = vi.fn();
@@ -13,7 +13,8 @@ vi.mock("@/lib/periodization/queries", () => ({
   fetchPeriodizationById: (id: string) => fetchPeriodizationById(id),
 }));
 
-import { getMicrocycleSuggestions, loadOf, zoneDurationsOf } from "./analysis-queries";
+import { getMicrocycleSuggestions, zoneDurationsOf } from "./analysis-queries";
+import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import type {
   AssignmentRow,
   SessionSegmentSummary,
@@ -31,8 +32,8 @@ import type { WorkoutStructure } from "@/lib/workouts/structure";
  * El override SUSTITUYE, no añade: si el coach cambia un calentamiento de 20'
  * en Z1 por otro de 10' en Z2, el reparto por banda de zona y la carga semanal
  * tienen que reflejar el nuevo (10' en "low" viniendo de Z2, no 20' de Z1) y
- * el viejo debe desaparecer del todo. Antes de este fix `zoneDurationsOf` /
- * `loadOf` leían `a.session.segments` en crudo, así que el coach veía un
+ * el viejo debe desaparecer del todo. Antes de este fix `zoneDurationsOf` y
+ * la carga semanal leían `a.session.segments` en crudo, así que el coach veía un
  * análisis que no correspondía a lo que el atleta iba a hacer.
  */
 
@@ -239,12 +240,18 @@ describe("zoneDurationsOf — override de calentamiento / vuelta a la calma", ()
   });
 });
 
-describe("loadOf — override de calentamiento / vuelta a la calma", () => {
+/** La carga semanal de una asignación: la de la cuenta única (la columna TOTAL). */
+function cargaSemanal(a: AssignmentRow) {
+  const t = totalesDeAsignaciones([a]);
+  return { volume_m: t.natacion.volume + t.ciclismo.volume + t.carrera.volume, duration_s: t.duracionTotal };
+}
+
+describe("carga semanal — override de calentamiento / vuelta a la calma", () => {
   it("sin override: suma los segmentos de la sesión (regresión)", () => {
     // + puente auto-ramp Z3→Z4 (main Z4, warmup Z1 no toca Z3+): en natación
     // son 200 m (100 Z3 + 100 Z4), duración null → el volumen sube 200, el
     // tiempo no cambia.
-    expect(loadOf(assignment())).toEqual({
+    expect(cargaSemanal(assignment())).toEqual({
       volume_m: 800 + 1500 + 400 + 200,
       duration_s: (20 + 30 + 10) * 60,
     });
@@ -268,7 +275,7 @@ describe("loadOf — override de calentamiento / vuelta a la calma", () => {
     // 20'/800 m del calentamiento base salen; entran 10'/400 m del override.
     // + puente auto-ramp Z3→Z4 (main Z4, el nuevo warmup Z2 no toca Z3+): 200 m
     // de natación, sin duración.
-    expect(loadOf(a)).toEqual({
+    expect(cargaSemanal(a)).toEqual({
       volume_m: 400 + 1500 + 400 + 200,
       duration_s: (10 + 30 + 10) * 60,
     });
@@ -553,8 +560,8 @@ describe("disciplineLoadsOf — brick reparte carga/horas por disciplina", () =>
     const loads = disciplineLoadsOf(a);
     expect(loads).toHaveLength(1);
     expect(loads[0].disciplineCode).toBe("natacion");
-    // Misma carga que loadOf (segmentos efectivos), aquí atribuida a natación.
-    const l = loadOf(a);
+    // La misma carga que la cuenta única (segmentos efectivos), aquí atribuida a natación.
+    const l = cargaSemanal(a);
     expect(loads[0].volume_m).toBe(l.volume_m);
     expect(loads[0].duration_s).toBe(l.duration_s);
   });

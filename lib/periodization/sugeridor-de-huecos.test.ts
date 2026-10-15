@@ -30,6 +30,7 @@ function escalera(
     hardness: null,
     hardnessSpan: null,
     progressionSemantics: null,
+    source: "coach_authored",
   }));
 }
 

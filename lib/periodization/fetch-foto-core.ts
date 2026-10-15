@@ -24,6 +24,7 @@ import { ctlAnclaDeHoy } from "./ctl-de-hoy";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
+import type { PlanPuestoDeSemana } from "./foto-plan-puesto";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import {
   isBrickSession,
@@ -169,6 +170,18 @@ export type PeriodizationFoto = {
       string,
       { duration_s: number | null; sessions_count: number | null }
     >;
+    /**
+     * LO QUE HAY PUESTO en el calendario de esta semana, contado desde sus
+     * entrenos (`workout_assignments`) y no desde la rejilla del motor: sesiones,
+     * segundos y metros por disciplina, y sesiones y minutos por zona
+     * (`foto-plan-puesto.ts`, sobre la cuenta única de
+     * `totales-por-disciplina.ts`). Es lo que enseña la Foto de SOLO LECTURA en
+     * sus filas PLAN y de zona. NO lo rellena esta lectura: lo añade
+     * `cargarFotoDelPlan` (foto-del-plan.ts). Ausente = no leído (y, con
+     * `data_issues` «assignments», no se pudo leer); vacío = ningún entreno
+     * puesto.
+     */
+    plan_puesto?: PlanPuestoDeSemana;
     zone_distribution: Array<{
       zone_code: string;
       sessions_by_discipline: Record<string, number>;
@@ -281,7 +294,9 @@ export interface FotoDataIssue {
     | "zone_dist"
     | "tests"
     | "zone_targets"
-    | "assignments";
+    | "assignments"
+    /** Los entrenos puestos de cada semana (`plan_puesto`), que lee `cargarFotoDelPlan`. */
+    | "plan_puesto";
   /** Mensaje crudo de Postgres/PostgREST (para logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }
