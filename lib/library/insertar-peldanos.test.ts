@@ -24,7 +24,7 @@ vi.mock("@/lib/library/block-hardness-sync", () => ({
 }));
 
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
-import { TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
+import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 

@@ -20,7 +20,7 @@ import {
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
-import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
+import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;

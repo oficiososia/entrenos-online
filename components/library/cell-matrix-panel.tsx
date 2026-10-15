@@ -64,9 +64,8 @@ import type { MetricaDeZona } from "@/lib/library/casilla-a-estructura";
 import {
   casillasDeFila,
   dosisDeColumnaNueva,
-  plazasLibres,
-  PROCEDENCIA_TOPE_ESPINA,
 } from "@/lib/library/crecer-rejilla";
+import { plazasLibres, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type {
   EmpateDeSalida,
   HuecoUbicado,

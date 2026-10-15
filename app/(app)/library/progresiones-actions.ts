@@ -49,7 +49,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
-import { PROCEDENCIA_TOPE_ESPINA, plazasLibres } from "@/lib/library/crecer-rejilla";
+import { PROCEDENCIA_TOPE_ESPINA, plazasLibres } from "@/lib/library/tope-espina";
 import { type PasoDeProgresion } from "@/lib/library/progresiones-de-celda";
 import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
 
