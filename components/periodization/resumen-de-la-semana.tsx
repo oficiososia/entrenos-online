@@ -8,6 +8,7 @@ import {
   totalesDeAsignaciones,
   type DisciplinaDeResistencia,
   type TotalDeDisciplina,
+  type TotalesDeAsignaciones,
 } from "@/lib/periodization/totales-por-disciplina";
 
 /**
@@ -27,7 +28,8 @@ import {
  * la página vuelve a leer y la columna cambia.
  *
  * Lo pinta `MicrocycleGrid` (la fila de la semana), en la vista de semanas del
- * plan y en la semana abierta del mapa de temporada.
+ * plan y en la semana abierta del mapa de temporada; y la fila de la semana del
+ * GRUPO con la cuenta de sus huecos (`totales`, lib/grupos/semana-del-grupo.ts).
  */
 
 /** Orden y forma de cada disciplina: km y horas, o horas y km (la bici manda en horas). */
@@ -77,14 +79,24 @@ function FilaDeDisciplina({ code, total }: { code: DisciplinaDeResistencia; tota
 
 export function ResumenDeLaSemana({
   asignaciones,
+  totales,
   horasObjetivo = null,
-}: {
-  /** Las asignaciones de ESTA semana. */
-  asignaciones: readonly AssignmentRow[];
+}: (
+  | {
+      /** Las asignaciones de ESTA semana. */
+      asignaciones: readonly AssignmentRow[];
+      totales?: never;
+    }
+  | {
+      /** La cuenta ya hecha (la semana del grupo: sus huecos por `totalesDeHuecos`). */
+      totales: TotalesDeAsignaciones;
+      asignaciones?: never;
+    }
+) & {
   /** Las horas que el mapa de temporada prevé para la semana, si las conoce. */
   horasObjetivo?: number | null;
 }) {
-  const t = React.useMemo(() => totalesDeAsignaciones(asignaciones), [asignaciones]);
+  const t = React.useMemo(() => totales ?? totalesDeAsignaciones(asignaciones ?? []), [totales, asignaciones]);
 
   return (
     <div

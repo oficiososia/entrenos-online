@@ -4,7 +4,8 @@
  * Server actions del PLAN DE TEMPORADA DEL GRUPO, finas: autentican, validan
  * el borde, delegan en `lib/grupos/plan-del-grupo-escritura.ts`,
  * `lib/grupos/bloques-del-plan-escritura.ts` (los bloques desde el mapa de
- * temporada) y el sugeridor del grupo, y revalidan la ficha del grupo, su
+ * temporada), `lib/grupos/duplicar-huecos-escritura.ts` («Duplicar semana»)
+ * y el sugeridor del grupo, y revalidan la ficha del grupo, su
  * mapa y los planes de sus atletas. Las llaman
  * `components/grupos/plan-del-grupo/*`, el mapa de temporada
  * (`components/periodization/mapa-temporada/*`) y la marca del grupo en el
@@ -33,6 +34,14 @@ import {
   type VistaPrevia,
 } from "@/lib/grupos/plan-del-grupo-escritura";
 import { sugerenciasParaHuecoDelGrupo, type SugerenciasDelGrupo } from "@/lib/grupos/sugeridor-del-grupo";
+import {
+  MAX_SEMANAS_DUPLICAR,
+  deshacerDuplicadoDeHuecos,
+  duplicarHuecos,
+  previsualizarDuplicadoDeHuecos,
+  type DuplicadoHecho,
+} from "@/lib/grupos/duplicar-huecos-escritura";
+import type { PlanDeDuplicado } from "@/lib/grupos/duplicar-huecos";
 import {
   antesDeDeshacerCreacion,
   deshacerCreacionDelPlan,
@@ -183,6 +192,54 @@ export async function quitarHuecoAction(grupoId: string, slotId: string, devolve
   if (!s.success) return { ok: false, error: "Hueco no válido." };
   const supabase = await createClient();
   const r = await quitarHueco(supabase, s.data, devolver === true);
+  if (r.ok) revalidarPlan(grupoId);
+  return r;
+}
+
+const duplicarSchema = z.object({
+  planId: UUID,
+  origenId: UUID,
+  cuantas: z.number().int().min(1).max(MAX_SEMANAS_DUPLICAR),
+  sustituir: z.boolean(),
+});
+
+/** Lo que haría «Duplicar semana» en el plan del grupo, sin escribir nada. */
+export async function previsualizarDuplicadoDeHuecosAction(
+  input: z.input<typeof duplicarSchema>,
+): Promise<Resultado<PlanDeDuplicado>> {
+  await requireUser();
+  const p = duplicarSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  return previsualizarDuplicadoDeHuecos(supabase, p.data);
+}
+
+/** «Duplicar semana» en el plan del grupo: los huecos tal cual a las N siguientes. */
+export async function duplicarHuecosAction(
+  grupoId: string,
+  input: z.input<typeof duplicarSchema>,
+): Promise<Resultado<DuplicadoHecho>> {
+  await requireUser();
+  const p = duplicarSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  const r = await duplicarHuecos(supabase, p.data);
+  if (r.ok) revalidarPlan(grupoId);
+  return r;
+}
+
+const IDS = z.array(UUID).max(1000);
+
+/** «Deshacer» del duplicado: quita las copias y devuelve lo sustituido. */
+export async function deshacerDuplicadoDeHuecosAction(
+  grupoId: string,
+  input: { planId: string; creados: string[]; quitados: string[] },
+): Promise<Resultado<{ quitadas: number; devueltos: number }>> {
+  await requireUser();
+  const p = z.object({ planId: UUID, creados: IDS, quitados: IDS }).safeParse(input);
+  if (!p.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  const r = await deshacerDuplicadoDeHuecos(supabase, p.data);
   if (r.ok) revalidarPlan(grupoId);
   return r;
 }

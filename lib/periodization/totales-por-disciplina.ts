@@ -4,7 +4,9 @@
  * aportan horas porque nadie guardó cuánto duran. Es la ÚNICA cuenta: la usan
  * los «Totales del plan» (`components/periodization/plan-totals.tsx`, el plan
  * entero) y el resumen de cada semana (`resumen-de-la-semana.tsx`, a la
- * derecha de sus siete días), con las mismas reglas por construcción.
+ * derecha de sus siete días), con las mismas reglas por construcción. La
+ * semana del GRUPO entra por la misma puerta (`totalesDeCargas`) con sus
+ * huecos convertidos en cargas (`lib/grupos/semana-del-grupo.ts`).
  *
  * ── LAS REGLAS ──────────────────────────────────────────────────────────────
  * · La disciplina de una sesión compuesta la manda el bloque de su segmento
@@ -138,11 +140,29 @@ function esFuerza(a: AssignmentRow, code: string | null): boolean {
 }
 
 /**
- * La cuenta por disciplina de unas asignaciones (las de una semana, las de un
- * plan entero). Una asignación sin disciplina (texto libre, «descanso») no
- * cuenta para ninguna.
+ * La carga de UNA sesión ya atribuida, venga de donde venga: una asignación
+ * del plan de un atleta (`cargaDeAsignacion` + `esFuerza`) o un hueco del plan
+ * del grupo (`cargaDeHueco`, lib/grupos/semana-del-grupo.ts, contado por su
+ * entreno de referencia). Las reglas de la cuenta viven en `totalesDeCargas`,
+ * una vez.
  */
-export function totalesDeAsignaciones(asignaciones: Iterable<AssignmentRow>): TotalesDeAsignaciones {
+export interface CargaDeSesion {
+  /** Código de disciplina (`natacion`, `ciclismo`, `carrera`…); null = no cuenta. */
+  code: string | null;
+  /** Segundos; 0 = nadie guardó cuánto dura (se cuenta aparte). */
+  duration: number;
+  /** Metros prescritos. */
+  volume: number;
+  /** Va al cubo de fuerza (solo cuenta sesiones). */
+  fuerza: boolean;
+}
+
+/**
+ * LA cuenta por disciplina de unas sesiones. Una sin disciplina (texto libre,
+ * «descanso») no cuenta para ninguna; lo que no trae duración se cuenta
+ * aparte (`sinDuracion`), nunca como cero.
+ */
+export function totalesDeCargas(cargas: Iterable<CargaDeSesion>): TotalesDeAsignaciones {
   const t: TotalesDeAsignaciones = {
     natacion: vacio(),
     ciclismo: vacio(),
@@ -153,9 +173,8 @@ export function totalesDeAsignaciones(asignaciones: Iterable<AssignmentRow>): To
     sinDuracionTotal: 0,
   };
 
-  for (const a of asignaciones) {
-    const { code, duration, volume } = cargaDeAsignacion(a);
-    const cubo: TotalDeDisciplina | null = esFuerza(a, code)
+  for (const { code, duration, volume, fuerza } of cargas) {
+    const cubo: TotalDeDisciplina | null = fuerza
       ? t.fuerza
       : code != null && (DISCIPLINAS_DE_RESISTENCIA as readonly string[]).includes(code)
         ? t[code as DisciplinaDeResistencia]
@@ -174,4 +193,17 @@ export function totalesDeAsignaciones(asignaciones: Iterable<AssignmentRow>): To
   }
 
   return t;
+}
+
+/**
+ * La cuenta por disciplina de unas asignaciones (las de una semana, las de un
+ * plan entero): la de `totalesDeCargas` sobre la carga de cada una.
+ */
+export function totalesDeAsignaciones(asignaciones: Iterable<AssignmentRow>): TotalesDeAsignaciones {
+  const cargas: CargaDeSesion[] = [];
+  for (const a of asignaciones) {
+    const c = cargaDeAsignacion(a);
+    cargas.push({ ...c, fuerza: esFuerza(a, c.code) });
+  }
+  return totalesDeCargas(cargas);
 }
