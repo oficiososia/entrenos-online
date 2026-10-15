@@ -28,6 +28,12 @@
  * `buildPhysiologyMirror` para saber qué escribir en `athlete_physiology` a
  * la vez que escribe `athlete_thresholds` — así UNA sola escritura del coach
  * alimenta a los DOS consumidores.
+ *
+ * Y dice la verdad sobre ese espejo: con qué valor se calcula HOY la carga de
+ * cada disciplina y si es el umbral del entrenador (`cargaDeLaDisciplina`, la
+ * calcula la ficha `app/(app)/athletes/[id]/page.tsx` y la pinta la tarjeta de
+ * umbrales), qué disciplinas se quedan sin carga (`computeMissingPhysiology`)
+ * y qué FTP se guarda desde la fila de bici (`ftpAGuardar`).
  */
 
 export type ThresholdDisciplineCode = "natacion" | "ciclismo" | "carrera";
@@ -113,13 +119,71 @@ export function buildPhysiologyMirror(
 }
 
 /**
+ * Lo que el espejo (`athlete_physiology`) tiene para el TSS, en su moneda:
+ * segundos por 100 m (natación), segundos por km (carrera), vatios (bici).
+ */
+export interface EspejoDelTss {
+  cssSwimSPer100m: number | null;
+  thresholdPaceSPerKm: number | null;
+  ftpWatts: number | null;
+}
+
+/** Un umbral en la moneda de `athlete_thresholds` (ritmo en s o FTP en W/kg). */
+export interface UmbralCrudo {
+  paceSeconds: number | null;
+  cyclingDecimal: number | null;
+}
+
+/** El valor del espejo de UNA disciplina: con lo que de verdad se calcula su TSS. */
+function valorDelEspejo(
+  code: ThresholdDisciplineCode,
+  physiology: EspejoDelTss,
+): number | null {
+  switch (code) {
+    case "natacion":
+      return physiology.cssSwimSPer100m;
+    case "carrera":
+      return physiology.thresholdPaceSPerKm;
+    case "ciclismo":
+      return physiology.ftpWatts;
+    default:
+      return null;
+  }
+}
+
+/**
+ * ¿El espejo lleva EXACTAMENTE el valor que propuso el atleta? Pasa con los
+ * datos de antes de 2026-10-11, cuando la app del atleta escribía physiology
+ * directamente (migración `20261011110000_umbral_fuente_unica.sql`). En bici
+ * se compara en W/kg: los vatios del espejo ÷ peso, a dos decimales, contra
+ * los W/kg propuestos (193 W a 72,5 kg = 2,66 W/kg).
+ */
+function espejoLlevaLaPropuesta(input: {
+  code: ThresholdDisciplineCode;
+  propuesta: UmbralCrudo;
+  physiology: EspejoDelTss;
+  bodyWeightKg: number | null;
+}): boolean {
+  const { code, propuesta, physiology } = input;
+  if (code === "ciclismo") {
+    const wkg = deriveCyclingWkg(physiology.ftpWatts, input.bodyWeightKg);
+    return (
+      wkg != null &&
+      propuesta.cyclingDecimal != null &&
+      wkg === Math.round(propuesta.cyclingDecimal * 100) / 100
+    );
+  }
+  const valor = valorDelEspejo(code, physiology);
+  return valor != null && valor === propuesta.paceSeconds;
+}
+
+/**
  * Al DESCARTAR una propuesta del atleta: ¿hay que devolver `athlete_physiology`
  * al umbral del entrenador?
  *
- * Solo si el valor que hay en physiology ES el que el atleta propuso —o sea,
- * lo escribió él, no el espejo—. Pasa con los datos de antes de 2026-10-11,
- * cuando la app del atleta escribía physiology directamente: en f9c8… el TSS
- * salía de 193 W y 3:40/km que el entrenador nunca adoptó. Descartar la
+ * Solo si el valor que hay en physiology ES el que el atleta propuso
+ * (`espejoLlevaLaPropuesta`) —o sea, lo escribió él, no el espejo—: en f9c8…
+ * el TSS salía de 193 W y 3:40/km que el entrenador nunca adoptó. Descartar la
  * propuesta y dejar ese valor en physiology sería seguir midiendo la carga con
  * un umbral que el entrenador acaba de rechazar.
  *
@@ -130,55 +194,147 @@ export function buildPhysiologyMirror(
  */
 export function physiologyTrasDescartar(input: {
   code: ThresholdDisciplineCode;
-  propuesta: { paceSeconds: number | null; cyclingDecimal: number | null };
-  physiology: {
-    cssSwimSPer100m: number | null;
-    thresholdPaceSPerKm: number | null;
-    ftpWatts: number | null;
-  };
-  umbralDelEntrenador: {
-    paceSeconds: number | null;
-    cyclingDecimal: number | null;
-  } | null;
+  propuesta: UmbralCrudo;
+  physiology: EspejoDelTss;
+  umbralDelEntrenador: UmbralCrudo | null;
   bodyWeightKg: number | null;
 }): PhysiologyMirrorPatch | null {
-  const { code, propuesta, physiology, umbralDelEntrenador } = input;
+  const { code, umbralDelEntrenador } = input;
+  if (!espejoLlevaLaPropuesta(input)) return null;
   switch (code) {
     case "natacion":
-      if (
-        physiology.cssSwimSPer100m == null ||
-        physiology.cssSwimSPer100m !== propuesta.paceSeconds
-      ) {
-        return null;
-      }
       return { css_swim_s_per_100m: umbralDelEntrenador?.paceSeconds ?? null };
     case "carrera":
-      if (
-        physiology.thresholdPaceSPerKm == null ||
-        physiology.thresholdPaceSPerKm !== propuesta.paceSeconds
-      ) {
-        return null;
-      }
       return { threshold_pace_s_per_km: umbralDelEntrenador?.paceSeconds ?? null };
-    case "ciclismo": {
-      const wkg = deriveCyclingWkg(physiology.ftpWatts, input.bodyWeightKg);
-      if (
-        wkg == null ||
-        propuesta.cyclingDecimal == null ||
-        wkg !== Math.round(propuesta.cyclingDecimal * 100) / 100
-      ) {
-        return null;
-      }
+    case "ciclismo":
       return {
         ftp_watts: deriveCyclingWatts(
           umbralDelEntrenador?.cyclingDecimal ?? null,
           input.bodyWeightKg,
         ),
       };
-    }
     default:
       return null;
   }
+}
+
+/* -------------------------------------------------------------------------- */
+/* Con qué se calcula HOY la carga de una disciplina                           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * De dónde sale el valor con el que se calcula hoy el TSS de una disciplina:
+ *   - "propio": el espejo lleva el umbral del entrenador (o, en bici, los
+ *     vatios que él tecleó junto a su W/kg).
+ *   - "propuesta": lleva la propuesta PENDIENTE del atleta, sin adoptar.
+ *   - "otro": lleva un valor que no es el umbral del entrenador ni una
+ *     propuesta pendiente (un dato viejo).
+ *   - "nada": el espejo está vacío; la carga cae a la FC umbral, si la hay
+ *     (`computeTSS`, `lib/strava/metrics.ts`).
+ * `valor` va en la moneda del espejo (s/100 m, s/km o vatios).
+ */
+export interface CargaDeLaDisciplina {
+  de: "propio" | "propuesta" | "otro" | "nada";
+  valor: number | null;
+}
+
+/**
+ * Con qué valor se calcula hoy la carga de una disciplina. La tarjeta de
+ * umbrales lo dice en la fila cuando NO es el umbral propio del entrenador, y
+ * ni la tarjeta ni la ficha ponen junto a su W/kg unos vatios que no son suyos.
+ *
+ * En bici, con W/kg propio, unos vatios distintos de W/kg × peso NO son «otro»:
+ * el entrenador puede teclear el FTP en vatios de un test
+ * (`buildPhysiologyMirror` los respeta); solo se señalan si coinciden con la
+ * propuesta del atleta.
+ */
+export function cargaDeLaDisciplina(input: {
+  code: ThresholdDisciplineCode;
+  /** SU umbral (`athlete_thresholds`); `null` si no tiene (el del nivel no cuenta). */
+  umbralPropio: UmbralCrudo | null;
+  /** La propuesta PENDIENTE del atleta para esa disciplina, si la hay. */
+  propuesta: UmbralCrudo | null;
+  physiology: EspejoDelTss;
+  bodyWeightKg: number | null;
+}): CargaDeLaDisciplina {
+  const { code, umbralPropio, propuesta, physiology, bodyWeightKg } = input;
+  const valor = valorDelEspejo(code, physiology);
+  if (valor == null) return { de: "nada", valor: null };
+
+  if (code !== "ciclismo" && umbralPropio?.paceSeconds === valor) {
+    return { de: "propio", valor };
+  }
+  if (
+    propuesta != null &&
+    espejoLlevaLaPropuesta({ code, propuesta, physiology, bodyWeightKg })
+  ) {
+    return { de: "propuesta", valor };
+  }
+  if (code === "ciclismo" && umbralPropio?.cyclingDecimal != null) {
+    return { de: "propio", valor };
+  }
+  return { de: "otro", valor };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Qué FTP se guarda desde la fila de bici                                     */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El FTP que se guarda desde la fila de bici, sacado SOLO de lo que el
+ * entrenador tocó. La fila llega rellena con el W/kg efectivo, que puede ser
+ * el Z4 de su NIVEL: si él edita solo los vatios, guardar ese W/kg lo
+ * convertiría en «su» umbral sin que lo haya escrito.
+ *
+ *   - Tocó el W/kg → ese W/kg; los vatios, los que tecleó o, si no los tocó,
+ *     `null` (el servidor los deriva de W/kg × peso; mandar los de antes
+ *     dejaría el par descuadrado).
+ *   - Tocó solo los vatios → W/kg = vatios ÷ peso. Sin peso se queda su W/kg
+ *     propio, y si no tiene, falta el peso.
+ *   - Vació los vatios → su W/kg propio, y el servidor deriva los vatios.
+ *
+ * `undefined` = no tocó el campo; `null` = lo vació.
+ */
+export function ftpAGuardar(input: {
+  wkgEditado: number | null | undefined;
+  vatiosEditados: number | null | undefined;
+  /** SU W/kg (`athlete_thresholds`); `null` si no tiene (el del nivel no cuenta). */
+  wkgSuyo: number | null;
+  /** Los vatios que la fila enseña como suyos (`cargaDeLaDisciplina` = "propio"). */
+  vatiosSuyos: number | null;
+  bodyWeightKg: number | null;
+}):
+  | { ok: true; wkg: number; vatios: number | null }
+  | { ok: false; falta: "ftp" | "peso" } {
+  const { wkgEditado, vatiosEditados, wkgSuyo, vatiosSuyos, bodyWeightKg } =
+    input;
+  const vatiosEnLaFila =
+    vatiosEditados !== undefined ? vatiosEditados : vatiosSuyos;
+
+  let wkg: number | null =
+    wkgEditado !== undefined
+      ? wkgEditado
+      : vatiosEditados != null
+        ? null
+        : wkgSuyo;
+  if (wkg == null) wkg = deriveCyclingWkg(vatiosEnLaFila, bodyWeightKg);
+  if (wkg == null && wkgEditado === undefined && vatiosEditados != null) {
+    wkg = wkgSuyo;
+  }
+  if (wkg == null) {
+    return {
+      ok: false,
+      falta: vatiosEnLaFila != null && bodyWeightKg == null ? "peso" : "ftp",
+    };
+  }
+
+  const vatios =
+    vatiosEditados !== undefined
+      ? vatiosEditados
+      : typeof wkgEditado === "number"
+        ? null
+        : vatiosSuyos;
+  return { ok: true, wkg, vatios };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -273,7 +429,7 @@ function mensajeFcGuardada(tss: TssRecalculo): { tono: "ok" | "aviso"; texto: st
 }
 
 /* -------------------------------------------------------------------------- */
-/* Missing-data gate ("sin estos valores no hay TSS/PMC")                      */
+/* Qué disciplinas se quedan sin carga                                         */
 /* -------------------------------------------------------------------------- */
 
 export interface PhysiologyGateInput {
@@ -284,38 +440,40 @@ export interface PhysiologyGateInput {
 }
 
 export interface MissingPhysiologyItem {
-  /** Clave estable para tests/keys de React. */
-  key: "ftp_watts" | "threshold_hr" | "threshold_pace_s_per_km" | "css_swim_s_per_100m";
-  /** Etiqueta legible en español para el aviso. */
+  /** La disciplina SIN forma de calcular su carga (clave estable de tests y React). */
+  key: ThresholdDisciplineCode;
+  /** La disciplina y con qué tendría carga, para el aviso: «carrera (ritmo o FC umbral)». */
   label: string;
 }
 
 /**
- * Qué valores de `athlete_physiology` faltan todavía para que el TSS
- * automático (por potencia/FC/ritmo/CSS, ver `lib/strava/metrics.ts`) pueda
- * calcularse en al menos una disciplina. Deliberadamente NO incluye `max_hr`
- * — está en la tabla pero ninguna fórmula de TSS lo usa (solo `threshold_hr`
- * entra en el fallback `tssHr`), así que avisar por él sería un falso
- * positivo.
+ * Las disciplinas cuyo TSS NO se puede calcular con lo que hay en
+ * `athlete_physiology`. Es POR DISCIPLINA porque así calcula `computeTSS`
+ * (`lib/strava/metrics.ts`): cada una con su umbral y, si falta, con la FC
+ * umbral de RESPALDO —natación CSS → FC, bici FTP en vatios → FC, carrera
+ * ritmo → FC—. Una disciplina con su umbral tiene carga aunque no haya FC, y
+ * con la FC umbral las tres la tienen.
+ *
+ * Antes listaba CADA campo nulo: un atleta con CSS, FTP y ritmo pero sin FC
+ * umbral leía «Sin TSS ni PMC hasta tener: FC umbral», y su TSS se estaba
+ * calculando. Deliberadamente NO mira `max_hr`: ninguna fórmula de TSS la usa.
  */
 export function computeMissingPhysiology(
   input: PhysiologyGateInput,
 ): MissingPhysiologyItem[] {
+  if (input.thresholdHr != null) return [];
   const missing: MissingPhysiologyItem[] = [];
+  if (input.cssSwimSPer100m == null) {
+    missing.push({ key: "natacion", label: "natación (CSS o FC umbral)" });
+  }
   if (input.ftpWatts == null) {
-    missing.push({ key: "ftp_watts", label: "FTP en vatios (ciclismo)" });
-  }
-  if (input.thresholdHr == null) {
-    missing.push({ key: "threshold_hr", label: "FC umbral" });
-  }
-  if (input.thresholdPaceSPerKm == null) {
     missing.push({
-      key: "threshold_pace_s_per_km",
-      label: "ritmo umbral de carrera",
+      key: "ciclismo",
+      label: "ciclismo (FTP en vatios o FC umbral)",
     });
   }
-  if (input.cssSwimSPer100m == null) {
-    missing.push({ key: "css_swim_s_per_100m", label: "CSS de natación" });
+  if (input.thresholdPaceSPerKm == null) {
+    missing.push({ key: "carrera", label: "carrera (ritmo o FC umbral)" });
   }
   return missing;
 }
