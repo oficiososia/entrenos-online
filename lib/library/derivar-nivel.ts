@@ -127,6 +127,17 @@ export interface OpcionesDeDerivacion {
   pasoPorDefecto?: number;
   /** Repeticiones máximas (<30 SIEMPRE). Defecto `DEFAULT_MAX_REPS`. */
   repsMaximas?: number;
+  /**
+   * Solo en la cadena hacia un volumen (`PeldanoADerivar.objetivo`): el grano
+   * entra como dosis cuando su número de la celda queda a más de esta fracción
+   * del que pide el objetivo para esa pieza. Defecto 0,25. Medido con su
+   * columna escondida (15-oct, 32 columnas): ofrecer SIEMPRE el grano bajaba
+   * los textos exactos de 89 a 61 de 288 (el grano acierta el volumen, pero él
+   * escribe SUS números); no ofrecerlo nunca dejaba 31 niveles sin derivada
+   * (en ciclismo·Z6 lo más cercano a 18’ por debajo es su 10’, −44 %); con
+   * 0,20 → 99, con 0,25 → 101, con 0,34 → 93.
+   */
+  lejosDeSuNumero?: number;
 }
 
 const POR_DEFECTO: Required<OpcionesDeDerivacion> = {
@@ -135,6 +146,7 @@ const POR_DEFECTO: Required<OpcionesDeDerivacion> = {
   diagonalMaxima: 0.15,
   pasoPorDefecto: 0.1,
   repsMaximas: DEFAULT_MAX_REPS,
+  lejosDeSuNumero: 0.25,
 };
 
 /* ========================================================================== */
@@ -398,17 +410,25 @@ function candidatasDeVolumen(
   nivel: number,
   vi: number | null,
   sentido: 1 | -1,
+  objetivo?: number,
 ): Candidata[] {
   const columna: Columna = sentido < 0 ? "menos_vol" : "mas_vol";
   const destino = nivel + sentido;
+  // Con un volumen objetivo en el sentido de la columna (la cadena de los diez
+  // niveles), el escalón es el que lleva a ESE volumen; sin él, el del bloque.
+  const pedido =
+    objetivo != null && objetivo > 0 && s.volumen > 0 && Math.sign(objetivo - s.volumen) === sentido
+      ? objetivo / s.volumen
+      : null;
   const e =
-    sentido < 0
+    pedido ??
+    (sentido < 0
       ? (escalon(ctx.celda, nivel, nivel - 1) ?? 1 - ctx.opciones.pasoPorDefecto)
       : (escalon(ctx.celda, nivel, nivel + 1) ??
         (() => {
           const abajo = escalon(ctx.celda, nivel, nivel - 1);
           return abajo ? 1 / abajo : 1 + ctx.opciones.pasoPorDefecto;
-        })());
+        })()));
   const out: Array<Aplicado | null> = [];
   const trabajo = s.piezas.filter((p) => p.trabajo);
 
@@ -425,26 +445,48 @@ function candidatasDeVolumen(
   if (nuevasReps.size >= 2) out.push(cambiarRepsDeTodas(s, nuevasReps));
   // (a) vueltas.
   if (s.vueltas) out.push(cambiarVueltas(s, s.vueltas.valor + sentido));
+  // En la cadena hacia un volumen (`pedido`), además de su número de la celda
+  // se prueba el del GRANO: su vocabulario puede no tener nada cerca del
+  // objetivo (en ciclismo·Z6 lo más cercano por debajo de 18’ es 10’, −44 %, y
+  // el salto se rechaza) y la cadena se cortaba. Elige luego la cadena, por
+  // volumen; la rejilla (sin `pedido`) no cambia.
+  const dosisPosibles = (p: PiezaLeida, soloColumna: boolean): number[] => {
+    const objetivoPieza = p.valor * e;
+    const suya = elegirDosis(ctx, vi, nivel, p, objetivoPieza, sentido, soloColumna);
+    const lejos = suya == null || Math.abs(suya - objetivoPieza) / objetivoPieza > ctx.opciones.lejosDeSuNumero;
+    const grano = pedido != null && lejos ? porGrano(ctx, p, objetivoPieza, sentido) : null;
+    return [...new Set([suya, grano].filter((v): v is number => v != null))];
+  };
   // (b) la dosis de una pieza (con SU salida si la lleva).
   for (const p of trabajo) {
     if (!p.dosis) continue;
-    const dosis = elegirDosis(ctx, vi, nivel, p, p.valor * e, sentido);
-    if (dosis == null) continue;
-    const salida = salidaPara(ctx, p, dosis, destino, vi);
-    if (salida === null) continue; // §8.5: sin salida suya, no se ofrece
-    out.push(cambiarDosis(s, p, dosis, salida));
+    for (const dosis of dosisPosibles(p, false)) {
+      const salida = salidaPara(ctx, p, dosis, destino, vi);
+      if (salida === null) continue; // §8.5: sin salida suya, no se ofrece
+      out.push(cambiarDosis(s, p, dosis, salida));
+    }
   }
-  // (b) todas en proporción: cada pieza a su valor de columna; la del tope se queda.
-  const todas = new Map<number, DosisNueva>();
-  for (const p of trabajo) {
-    if (!p.dosis) continue;
-    const dosis = elegirDosis(ctx, vi, nivel, p, p.valor * e, sentido, true);
-    if (dosis == null) continue;
-    const salida = salidaPara(ctx, p, dosis, destino, vi);
-    if (salida === null) continue;
-    todas.set(p.indice, { dosis, salida });
+  // (b) todas en proporción: cada pieza a su valor de columna; la del tope se
+  // queda. En la cadena, sin columna (un peldaño nuevo no la tiene), cada pieza
+  // a su número de la celda o a su grano: su §8.1, «todas en proporción».
+  const todasEn = (soloColumna: boolean, cual: 0 | 1) => {
+    const todas = new Map<number, DosisNueva>();
+    for (const p of trabajo) {
+      if (!p.dosis) continue;
+      const opciones = dosisPosibles(p, soloColumna);
+      const dosis = opciones[Math.min(cual, opciones.length - 1)];
+      if (dosis == null) continue;
+      const salida = salidaPara(ctx, p, dosis, destino, vi);
+      if (salida === null) continue;
+      todas.set(p.indice, { dosis, salida });
+    }
+    if (todas.size >= 2) out.push(cambiarDosisDeTodas(s, todas));
+    return todas.size;
+  };
+  if (todasEn(true, 0) < 2 && pedido != null) {
+    todasEn(false, 0);
+    todasEn(false, 1);
   }
-  if (todas.size >= 2) out.push(cambiarDosisDeTodas(s, todas));
   // La última de una cadena de piezas sueltas.
   if (sentido < 0) out.push(quitarUltimaSerie(s));
 
@@ -556,6 +598,13 @@ export interface PeldanoADerivar {
   /** Su `variation_index` (su columna); `null` si el texto no está guardado. */
   variation_index: number | null;
   workout_id: number | null;
+  /**
+   * Volumen al que apuntar en la −vol (si es menor que el suyo) o en la +vol
+   * (si es mayor), en la unidad de la sesión. Lo pasa la cadena de los diez
+   * niveles (`diez-niveles.ts`): el volumen de ESE nivel. Sin él, el escalón
+   * del bloque (`zone_volume_*`), como pinta la rejilla.
+   */
+  objetivo?: number;
 }
 
 /**
@@ -574,8 +623,8 @@ export function derivarPeldano(ctx: ContextoDeCelda, p: PeldanoADerivar): Record
   const origen = normalizarTexto(p.texto);
 
   const columnas: Record<Columna, Candidata[]> = {
-    menos_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, -1),
-    mas_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, 1),
+    menos_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, -1, p.objetivo),
+    mas_vol: candidatasDeVolumen(ctx, s, p.nivel, p.variation_index, 1, p.objetivo),
     menos_dens: candidatasDeDensidad(ctx, s, p.nivel, p.variation_index, -1),
     mas_dens: candidatasDeDensidad(ctx, s, p.nivel, p.variation_index, 1),
   };

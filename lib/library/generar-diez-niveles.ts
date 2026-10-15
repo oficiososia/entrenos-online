@@ -187,7 +187,7 @@ export async function generarParaDiezNiveles(
 
   const escritos: PeldanoEscrito[] = [];
   for (const n of plan) {
-    if ((n.accion !== "escribir" && n.accion !== "regenerar") || !n.texto) continue;
+    if (n.accion !== "escribir" || !n.texto) continue;
     const r = await escribirPeldanoCore(
       supabase,
       userId,
@@ -195,8 +195,6 @@ export async function generarParaDiezNiveles(
       s.semilla.variation_index,
       n.texto,
       "machine_composed",
-      // Rehacer una derivada nuestra puede encoger su estructura: es nuestra.
-      { confirmarPerdida: n.accion === "regenerar" },
     );
     if (!r.ok) return { ok: false, error: `N${n.nivel}: ${r.error}`, escritos };
     n.escrito = r.data;
