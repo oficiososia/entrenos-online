@@ -2,8 +2,9 @@
 
 /**
  * LAS SESIONES QUE SE GUARDAN — la barra de progreso mientras se guardan, y por
- * atleta lo que pasó: guardadas · ya estaban · fundidas con Strava o
- * intervals.icu · con TSS y sin TSS (con su porqué).
+ * atleta lo que pasó: guardadas · ya estaban · días planificados → corpus y sus
+ * temporadas · fundidas con Strava o intervals.icu · con TSS y sin TSS (con su
+ * porqué).
  *
  * Lo pinta `resultado-de-crear.tsx` debajo del resultado de crear los atletas.
  * Presentación pura: el estado lo lleva `importar-tp.tsx` con
@@ -21,7 +22,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { Parada, Progreso, ResultadoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
 import { Cartel, Etiqueta } from "./bloques";
-import { plural } from "./formato";
+import { planificadasAlCorpus, plural } from "./formato";
 
 export interface EstadoDeSesiones {
   fase: "trabajando" | "terminado" | "parado";
@@ -37,6 +38,16 @@ export function sesionesGuardadas(e: EstadoDeSesiones | null): number {
   return e ? e.porAtleta.reduce((n, a) => n + a.guardadas, 0) : 0;
 }
 
+/** Días planificados nuevos en el corpus tras esta importación. */
+export function planificadasGuardadas(e: EstadoDeSesiones | null): number {
+  return e ? e.porAtleta.reduce((n, a) => n + a.planificadas, 0) : 0;
+}
+
+/** Temporadas del corpus que han recibido días (sumadas entre atletas). */
+export function temporadasTocadas(e: EstadoDeSesiones | null): number {
+  return e ? e.porAtleta.reduce((n, a) => n + a.temporadas.length, 0) : 0;
+}
+
 export function SesionesImportadas({
   estado,
   onReintentar,
@@ -46,8 +57,10 @@ export function SesionesImportadas({
   onReintentar: () => void;
   reintentando: boolean;
 }) {
-  const total = estado.porAtleta.reduce((n, a) => n + a.guardadas, 0);
+  const total = sesionesGuardadas(estado);
   const yaEstaban = estado.porAtleta.reduce((n, a) => n + a.yaEstaban, 0);
+  const planificadas = planificadasGuardadas(estado);
+  const temporadas = temporadasTocadas(estado);
 
   return (
     <div className="flex flex-col gap-3" data-testid="sesiones-importadas" data-fase={estado.fase}>
@@ -85,7 +98,16 @@ export function SesionesImportadas({
       {estado.fase === "terminado" && estado.porAtleta.length > 0 ? (
         <p className="text-sm" data-testid="total-de-sesiones">
           <strong className="font-medium">{plural(total, "sesión guardada", "sesiones guardadas")}</strong>
-          {yaEstaban > 0 ? <span className="text-muted-foreground"> · {plural(yaEstaban, "ya estaba", "ya estaban")} y no se tocó</span> : null}.
+          {yaEstaban > 0 ? <span className="text-muted-foreground"> · {plural(yaEstaban, "ya estaba", "ya estaban")} y no se tocó</span> : null}
+          {planificadas > 0 ? (
+            <>
+              {" · "}
+              <strong className="font-medium" data-testid="total-planificadas">
+                {planificadasAlCorpus(planificadas, temporadas)}
+              </strong>
+            </>
+          ) : null}
+          .
         </p>
       ) : null}
 
@@ -104,6 +126,10 @@ export function SesionesImportadas({
             </div>
             <p className="text-muted-foreground">
               {plural(a.guardadas, "guardada", "guardadas")} · {plural(a.yaEstaban, "ya estaba", "ya estaban")}
+              {a.planificadas > 0 ? ` · ${planificadasAlCorpus(a.planificadas, a.temporadas.length)}` : ""}
+              {a.planificadasYaEstaban > 0
+                ? ` · ${plural(a.planificadasYaEstaban, "día planificado ya estaba", "días planificados ya estaban")}`
+                : ""}
               {a.descartadas > 0 ? ` · ${plural(a.descartadas, "fila descartada", "filas descartadas")}` : ""}
             </p>
             {a.carga ? (
@@ -157,7 +183,7 @@ function Barra({ p }: { p: Progreso }) {
         <Loader2 className="size-4 animate-spin" aria-hidden="true" />
         <span>
           Guardando a <strong className="font-medium text-foreground">{p.nombre}</strong> (atleta {p.atleta} de {p.atletas}, trozo{" "}
-          {p.llamada} de {p.llamadas}) · {p.sesionesHechas.toLocaleString("es-ES")} de {p.sesionesTotal.toLocaleString("es-ES")} sesiones
+          {p.llamada} de {p.llamadas}) · {p.sesionesHechas.toLocaleString("es-ES")} de {p.sesionesTotal.toLocaleString("es-ES")} filas
           · {pct} %
         </span>
       </p>

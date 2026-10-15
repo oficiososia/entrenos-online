@@ -69,6 +69,28 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     expect(a2.umbrales).toMatchObject({ ftpWatts: null, thresholdHr: null });
   });
 
+  it("las huellas de lo planificado (corpus) vuelven con el id del ATLETA, nunca con su seudónimo", async () => {
+    const bd = baseDeDatos();
+    await guardarSesiones(bd.cliente(), COACH, "imp-1", "a1", [
+      { orden: 1, crudo: { ...vacia, WorkoutDay: "2026-03-05", WorkoutType: "Bike", Title: "Plan", PlannedDuration: "2" } },
+    ]);
+    const perfilId = String(bd.filas("corpus_perfiles")[0].id);
+    const r = await leerCruce(bd.cliente(), COACH, ["a1", "a2"], "2026-03-01", "2026-04-30");
+    if (!r.ok) throw new Error(r.error);
+    expect(r.atletas.find((a) => a.atletaId === "a1")?.huellasPlanificadas).toEqual(["a1|2026-03-05|bike|plan|1"]);
+    expect(r.atletas.find((a) => a.atletaId === "a2")?.huellasPlanificadas).toEqual([]);
+    expect(JSON.stringify(r)).not.toContain(perfilId);
+  });
+
+  it("si el corpus no se puede leer (migración sin aplicar): se DICE, no «nada planificado»", async () => {
+    const bd = baseDeDatos();
+    bd.ausentes.add("corpus_identidad");
+    const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).not.toMatch(/migraci/i);
+    expect(console.error).toHaveBeenCalled();
+  });
+
   it("solo LEE: ninguna escritura", async () => {
     const bd = baseDeDatos();
     await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");

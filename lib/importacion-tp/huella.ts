@@ -15,8 +15,10 @@
  *     sola vez (2 filas idénticas);
  *   · una doble sesión legítima → dos huellas.
  *
- * Lo llaman `pasada-en-seco.ts` y el que escribe lo hecho (`sesiones-core.ts`:
- * `trainingpeaks_activities.huella`, único por atleta); el corpus llegará con F4.
+ * Lo llaman `pasada-en-seco.ts`, el que escribe lo hecho (`sesiones-core.ts`:
+ * `trainingpeaks_activities.huella`, único por atleta) y el que escribe lo
+ * planificado (`planificadas-core.ts`: `corpus_sesiones.huella`, con el
+ * SEUDÓNIMO del atleta en lugar de su id, único por perfil).
  *
  * Límite conocido: si el entrenador cambia el título de una sesión en TP entre
  * dos descargas, la huella cambia y la fila entraría otra vez. No hay

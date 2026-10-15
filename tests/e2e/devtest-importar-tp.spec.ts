@@ -3,7 +3,7 @@ import path from "node:path";
 import { test, expect, type Page } from "@playwright/test";
 
 /**
- * devtest-importar-tp — la pantalla de importación de TrainingPeaks (F1b + F2b),
+ * devtest-importar-tp — la pantalla de importación de TrainingPeaks (F1b + F2b + F4a),
  * MIRADA en las dos orientaciones del iPad (1366×1024 y 1024×1366, con
  * `hasTouch: true`), en el dev server real.
  *
@@ -198,10 +198,12 @@ for (const o of ORIENTACIONES) {
       await expect(sinAtleta.getByRole("combobox")).toHaveValue("");
 
       /* ---- Paso 3: la pasada en seco ---- */
-      // F2b: el botón YA guarda las sesiones hechas; los días planificados, todavía no.
-      await expect(paso3.getByTestId("que-hace-esto")).toContainText("guarda las sesiones HECHAS de los ficheros como actividades");
-      await expect(paso3.getByTestId("que-hace-esto")).toContainText("Los días planificados todavía no se guardan");
+      // F4a: cifras, no párrafos. Los días planificados van al corpus con sus temporadas.
+      await expect(paso3.getByTestId("que-hace-esto")).toHaveCount(0);
+      await expect(page.locator("body")).not.toContainText("todavía no se guardan");
       await expect(paso3).not.toContainText("fase de carga");
+      // 12 días planificados distintos de Ana (7 en la 25/26 y 5 en la 26/27; la copia y el día frontera no cuentan dos veces).
+      await expect(paso3.getByTestId("planificadas-al-corpus")).toHaveText("12 días planificados → corpus · 2 temporadas");
       await expect(paso3.getByTestId("sin-asignar")).toContainText(CSV_SUELTO);
       const tarjeta = paso3.getByTestId("tarjeta-de-atleta");
       await expect(tarjeta).toHaveCount(1);
@@ -213,6 +215,7 @@ for (const o of ORIENTACIONES) {
       expect(await cifra("Filas distintas")).toBe("14");
       expect(await cifra("Repetidas entre ZIP")).toBe("11");
       expect(await cifra("Sesiones hechas")).toBe("12");
+      expect(await cifra("Días planificados")).toBe("12");
       await expect(tarjeta).toContainText("Temporada 25/26");
       await expect(tarjeta).toContainText("Temporada 26/27");
 

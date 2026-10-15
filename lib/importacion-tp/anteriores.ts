@@ -22,13 +22,14 @@
  * columna nueva (los ids ya están apuntados). Una importación en pie no lo
  * calcula (`siguen: null`).
  *
- * ## Las sesiones que sigue teniendo guardadas (`sesiones`)
+ * ## Lo que sigue teniendo guardado (`sesiones`, `planificadas`)
  *
  * De cada importación EN PIE se cuenta, contra la base, cuántas sesiones de
- * TrainingPeaks lleva su sello (un recuento por importación, sin traer filas).
- * Una deshecha ya no tiene ninguna: lo que borró queda en su `resumen`
- * (`sesionesBorradas`). Si el recuento falla, `no_comprobado`: jamás un 0 que
- * se confunda con «no guardó ninguna».
+ * TrainingPeaks y cuántos días planificados del corpus llevan su sello (un
+ * recuento por tabla e importación, sin traer filas). Una deshecha ya no tiene
+ * ninguno: lo que borró queda en su `resumen` (`sesionesBorradas`,
+ * `planificadasBorradas`). Si un recuento falla, `no_comprobado`: jamás un 0
+ * que se confunda con «no guardó ninguna».
  *
  * Una consulta por tabla para TODAS las importaciones a la vez, en trozos de
  * `TROZO` ids: así la URL no se alarga sin límite y, como `id` es la clave
@@ -72,6 +73,8 @@ export interface ImportacionAnterior {
    * `no_comprobado` si el recuento falló; `null` si no aplica (deshecha).
    */
   sesiones: number | "no_comprobado" | null;
+  /** Lo mismo con los días planificados que tiene en el corpus. */
+  planificadas: number | "no_comprobado" | null;
 }
 
 export type LecturaDeAnteriores =
@@ -175,23 +178,34 @@ export async function leerImportacionesAnteriores(
           { evento: "importacion_tp.leer_anteriores.grupos", coachId, queIntentaba: "Comprobar qué grupos de tus importaciones deshechas siguen en tu lista" },
         );
 
-  // Cuántas sesiones tiene guardadas cada importación en pie.
-  const sesiones = new Map<string, number | "no_comprobado" | null>();
+  // Cuántas sesiones y cuántos días planificados tiene guardados cada importación en pie.
+  const sesiones = new Map<string, number | "no_comprobado">();
+  const planificadas = new Map<string, number | "no_comprobado">();
+  const contar = async (
+    tabla: "trainingpeaks_activities" | "corpus_sesiones",
+    importacionId: string,
+    en: Map<string, number | "no_comprobado">,
+  ) => {
+    const { count, error: errCuenta } = await supabase
+      .from(tabla)
+      .select("id", { count: "exact", head: true })
+      .eq("importacion_id", importacionId);
+    if (!errCuenta) return void en.set(importacionId, count ?? 0);
+    registrarError(`importacion_tp.leer_anteriores.${tabla === "corpus_sesiones" ? "planificadas" : "sesiones"}`, errCuenta, {
+      userId: coachId,
+      queIntentaba:
+        tabla === "corpus_sesiones"
+          ? "Contar los días planificados de tus importaciones"
+          : "Contar las sesiones de TrainingPeaks de tus importaciones",
+    });
+    en.set(importacionId, "no_comprobado");
+  };
   const enPie = filas.filter((f) => !f.deshecha_at);
   for (let i = 0; i < enPie.length; i += CONTEOS_A_LA_VEZ) {
     await Promise.all(
-      enPie.slice(i, i + CONTEOS_A_LA_VEZ).map(async (f) => {
-        const { count, error: errCuenta } = await supabase
-          .from("trainingpeaks_activities")
-          .select("id", { count: "exact", head: true })
-          .eq("importacion_id", f.id);
-        if (!errCuenta) return void sesiones.set(f.id, count ?? 0);
-        registrarError("importacion_tp.leer_anteriores.sesiones", errCuenta, {
-          userId: coachId,
-          queIntentaba: "Contar las sesiones de TrainingPeaks de tus importaciones",
-        });
-        sesiones.set(f.id, "no_comprobado");
-      }),
+      enPie
+        .slice(i, i + CONTEOS_A_LA_VEZ)
+        .flatMap((f) => [contar("trainingpeaks_activities", f.id, sesiones), contar("corpus_sesiones", f.id, planificadas)]),
     );
   }
 
@@ -215,6 +229,7 @@ export async function leerImportacionesAnteriores(
         resumen: leerResumen(f.resumen),
         siguen,
         sesiones: sesiones.get(f.id) ?? null,
+        planificadas: planificadas.get(f.id) ?? null,
       };
     }),
   };
