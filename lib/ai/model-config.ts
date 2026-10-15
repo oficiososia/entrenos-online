@@ -47,7 +47,14 @@ export type AiTask =
   /** "Cuéntame la temporada": traducir el relato del coach a una propuesta estructurada sobre los bloques existentes (lib/ai/season-brief.ts). */
   | "season_brief_interpretation"
   /** Redactar un BORRADOR de respuesta al atleta desde su contexto (lib/ai/messages/draft.ts). */
-  | "message_draft";
+  | "message_draft"
+  /**
+   * Resumir UNA temporada PASADA de TrainingPeaks (lo planificado del corpus)
+   * en bloques, competiciones y progresiones, cada afirmación con sus semanas
+   * (lib/ai/resumen-temporada-historica.ts). NO es `season_brief_interpretation`:
+   * aquel traduce el relato del coach sobre un plan FUTURO.
+   */
+  | "season_history_summary";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -116,6 +123,21 @@ const TASK_MODEL_SPEC = {
   // priming enlatado) y MÁS FIABLE (gpt-5-mini soltaba sesiones sin serie
   // principal). Latencia comparable (~60-70 s). Vale el coste extra por calidad.
   swim_session: { provider: "openai", modelId: "gpt-5" },
+  // Resumen de una temporada PASADA (corpus histórico, F4 del importador de
+  // TP). gpt-5 y no mini porque es la tarea más «de entrenador» de la app:
+  // leer ~550 filas en SU notación (que cambia entre temporadas) y deducir
+  // dónde empieza y acaba cada bloque sin que nadie lo haya escrito — y el
+  // resultado se guarda y lo leen él y el copiloto durante años. Es UNA
+  // llamada por temporada y una sola vez (≈0,05-0,20 $, propuesta §5.9): el
+  // ahorro de mini no compensa un resumen peor que hay que regenerar.
+  // Esfuerzo de razonamiento BAJO (`RESUMEN_GUARDAS`, en el módulo): las
+  // reglas de lectura van escritas en el prompt (lib/corpus/reglas-de-lectura.ts),
+  // así que el modelo no tiene que descubrirlas, y el razonamiento cuenta
+  // dentro del tope de salida — medio o alto es justo el camino por el que
+  // dos llamadas devolvieron CERO caracteres. El A/B sin ejecutar
+  // (scripts/eval/resumen-temporada-ab.ts) compara gpt-5 con gpt-5-mini y
+  // `--esfuerzo medium` antes del lote de 20-90 temporadas.
+  season_history_summary: { provider: "openai", modelId: "gpt-5" },
 
   // ─── gpt-5.6-terra: componer casillas del catálogo ─────────────────
   // *«Pero es IA y tiene que ser un buen modelo.»* (él, 2026-08-21), sobre el
