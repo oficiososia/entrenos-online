@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { filaDeHuecoNuevo, planDeDuplicarHuecos, semanasSiguientes, type SemanaDelPlanDelGrupo } from "./duplicar-huecos";
+import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import {
+  filaDeHuecoNuevo,
+  planDeDuplicarHuecos,
+  progresionPorOrdenDelGrupo,
+  semanasSiguientes,
+  type SemanaDelPlanDelGrupo,
+} from "./duplicar-huecos";
 import type { HuecoDelGrupo } from "./hueco";
 
 /**
@@ -99,7 +106,7 @@ describe("planDeDuplicarHuecos", () => {
       hoy: HOY_ANTES,
       sustituir: false,
     });
-    expect(plan.destinos[0]).toMatchObject({ estado: "ocupada", yaTiene: 1, nuevos: [], aQuitar: [] });
+    expect(plan.destinos[0]).toMatchObject({ estado: "ocupada", quitables: 1, nuevos: [], aQuitar: [] });
     expect(plan.destinos[1]!.estado).toBe("copiar");
     expect(plan.ocupadas).toBe(1);
     expect(plan.quita).toBe(0);
@@ -212,6 +219,132 @@ describe("planDeDuplicarHuecos", () => {
       expect(plan.destinos[0]!.nuevos.find((h) => h.origenId === "corta")).toMatchObject({ peldano: 3, workoutId: 501 });
       expect(plan.destinos[0]!.progresados).toBe(0);
     });
+  });
+});
+
+describe("lo individual no se pisa: un hueco con cambios individuales no se sustituye", () => {
+  // En S2 el martes de carrera lo tienen cambiado a mano 2 atletas; el viernes no.
+  const conCambios = hueco({ id: "cambiado", microcycleId: "s2", weekStart: S2.weekStart, dia: 2, disciplina: "carrera" });
+  const sinCambios = hueco({ id: "limpio", microcycleId: "s2", weekStart: S2.weekStart, dia: 5, disciplina: "ciclismo" });
+  const origen = [
+    hueco({ id: "o-mar-carrera", dia: 2, disciplina: "carrera" }),
+    hueco({ id: "o-mar-gym", dia: 2, orden: 1, disciplina: "gimnasio", workoutId: null, familyId: null, peldano: null, titulo: "Fuerza A", fijado: true }),
+    hueco({ id: "o-vie", dia: 5, disciplina: "ciclismo" }),
+  ];
+  const plan = (sustituir: boolean) =>
+    planDeDuplicarHuecos({
+      origen: ORIGEN,
+      huecosDelOrigen: origen,
+      destinos: [S2],
+      existentes: new Map([["s2", [conCambios, sinCambios]]]),
+      hoy: HOY_ANTES,
+      sustituir,
+      cambios: new Map([["cambiado", 2]]),
+    });
+
+  it("se queda con sus cambios, la copia de su día y su disciplina no entra, y el resto sí", () => {
+    const d = plan(true).destinos[0]!;
+    expect(d).toMatchObject({ estado: "sustituir", aQuitar: ["limpio"], conservados: ["cambiado"], cambiosIndividuales: 2, chocan: 1, quitables: 1 });
+    // El gimnasio del martes (otra disciplina) y el viernes sí entran.
+    expect(d.nuevos.map((h) => h.origenId)).toEqual(["o-mar-gym", "o-vie"]);
+  });
+
+  it("la vista previa cuenta los cambios individuales también antes de confirmar", () => {
+    const p = plan(false);
+    expect(p.destinos[0]).toMatchObject({ estado: "ocupada", quitables: 1, cambiosIndividuales: 2, aQuitar: [] });
+    expect(p.cambiosIndividuales).toBe(2);
+  });
+});
+
+describe("«Sustituir N» cuenta solo lo que se puede quitar", () => {
+  it("en la semana en curso, lo de días ya pasados ni se quita ni ocupa", () => {
+    // Jueves 29-oct: S2 en curso. Solo tiene un hueco el lunes (pasado).
+    const plan = planDeDuplicarHuecos({
+      origen: S("s0", "2026-10-12"),
+      huecosDelOrigen: [hueco({ dia: 6 })],
+      destinos: [S2],
+      existentes: new Map([["s2", [hueco({ id: "lunes", microcycleId: "s2", weekStart: S2.weekStart, dia: 1 })]]]),
+      hoy: "2026-10-29",
+      sustituir: false,
+    });
+    expect(plan.destinos[0]).toMatchObject({ estado: "copiar", quitables: 0, aQuitar: [] });
+    expect(plan.destinos[0]!.nuevos).toHaveLength(1);
+    expect(plan.ocupadas).toBe(0);
+  });
+});
+
+describe("«Progresar» en el grupo: la política del entrenador sobre la escalera del hueco", () => {
+  // Su escalera de N5: 6 peldaños, ids 701..706 = p1..p6, todos suyos menos el p5.
+  const NIVEL_5 = 55;
+  const indice: CatalogBlockRow[] = [1, 2, 3, 4, 5, 6].map((n) => ({
+    workoutId: 700 + n,
+    disciplineId: 3,
+    zoneId: 4,
+    zoneCode: "Z4",
+    objectiveId: 1,
+    levelId: NIVEL_5,
+    estimatedTss: 50,
+    variationIndex: n,
+    familyId: "fam",
+    blockId: 70,
+    source: n === 5 ? "machine_generated" : "coach_authored",
+  }));
+  // Un 3+1: origen y dos semanas de carga, y la descarga, en el mismo bloque.
+  const SEMANAS: SemanaDelPlanDelGrupo[] = [
+    { id: "s1", weekStart: "2026-10-19", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+    { id: "s2", weekStart: "2026-10-26", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+    { id: "s3", weekStart: "2026-11-02", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+    { id: "s4", weekStart: "2026-11-09", microcycleType: "REC", mesocycleId: "M1", descarga: true },
+  ];
+  const politica = progresionPorOrdenDelGrupo({ index: indice, levelIdByN: new Map([[5, NIVEL_5]]), semanas: SEMANAS, origen: SEMANAS[0]! });
+  const duplicar = (huecos: HuecoDelGrupo[]) =>
+    planDeDuplicarHuecos({
+      origen: SEMANAS[0]!,
+      huecosDelOrigen: huecos,
+      destinos: SEMANAS.slice(1),
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      ...politica,
+    });
+
+  it("un 3+1 desde el peldaño p: p+1, p+2 y la descarga a p−1; el fijado no se mueve", () => {
+    const plan = duplicar([
+      hueco({ id: "series", familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5 }),
+      hueco({ id: "test", dia: 4, familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5, fijado: true }),
+    ]);
+    const de = (id: string) => plan.destinos.map((d) => d.nuevos.find((h) => h.origenId === id)!);
+    expect(de("series").map((h) => [h.peldano, h.workoutId])).toEqual([
+      [3, 703],
+      [4, 704],
+      [1, 701],
+    ]);
+    expect(de("test").map((h) => [h.peldano, h.workoutId])).toEqual([
+      [2, 702],
+      [2, 702],
+      [2, 702],
+    ]);
+    expect(plan.destinos.map((d) => d.progresados)).toEqual([1, 1, 1]);
+    expect(plan.destinos.map((d) => d.descarga)).toEqual([false, false, true]);
+  });
+
+  it("solo por SUS peldaños: desde el p4 salta el p5 de máquina (p6) y la descarga es su p3", () => {
+    const plan = duplicar([hueco({ id: "series", familyId: "fam", peldano: 4, workoutId: 704, nivelRef: 5 })]);
+    expect(plan.destinos.map((d) => d.nuevos[0]!.peldano)).toEqual([6, 6, 3]);
+  });
+
+  it("la huella cambia si cambia lo que se escribiría, y es la misma con los mismos datos", () => {
+    const huecos = [hueco({ id: "series", familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5 })];
+    expect(duplicar(huecos).huella).toBe(duplicar(huecos).huella);
+    const sinProgresar = planDeDuplicarHuecos({
+      origen: SEMANAS[0]!,
+      huecosDelOrigen: huecos,
+      destinos: SEMANAS.slice(1),
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+    });
+    expect(sinProgresar.huella).not.toBe(duplicar(huecos).huella);
   });
 });
 

@@ -1,23 +1,34 @@
 // @vitest-environment node
 /**
  * «Duplicar semana» del plan del GRUPO contra un Postgres DE VERDAD en memoria
- * (PGlite, `bd-pglite.ts`), con la tabla `group_plan_slots` de la migración
- * (sus checks y sus claves ajenas). Lo que se exige:
+ * (PGlite, `bd-pglite.ts`), con las tablas de la migración (sus checks, sus
+ * claves ajenas y sus cascadas). Lo que se exige:
  *   · la vista previa no escribe, y la escritura escribe EXACTAMENTE lo que
- *     enseñó;
+ *     enseñó (y se niega si ya no es lo enseñado);
  *   · nunca pisa los huecos que ya pusiste en el destino sin la segunda
- *     confirmación; con ella los quita en blando y «Deshacer» los devuelve;
+ *     confirmación; con ella los quita en blando SIN mover su revisión, y
+ *     «Deshacer» lo deja todo exacto (las copias nunca aplicadas, borradas; lo
+ *     sustituido, con su revisión y su `updated_at`);
+ *   · un hueco con cambios individuales no se sustituye nunca: el ciclo
+ *     Duplicar → Aplicar no le devuelve a nadie lo que le quitaste ni le dobla
+ *     lo que le cambiaste;
+ *   · si la segunda escritura falla, no queda nada a medias;
  *   · lo que ya pasó no se toca.
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 
 import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
+import { planificarAtleta, type AtletaParaAplicar, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
 import {
+  MENSAJE_HA_CAMBIADO,
   deshacerDuplicadoDeHuecos,
   duplicarHuecos,
   previsualizarDuplicadoDeHuecos,
 } from "./duplicar-huecos-escritura";
+import type { HuecoDelGrupo } from "./hueco";
+import { quitarHueco } from "./plan-del-grupo-escritura";
+import { aHueco, huecosPendientes, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
 
 const GRUPO = "20000000-0000-0000-0000-000000000001";
 const PLAN = "30000000-0000-0000-0000-0000000000a1";
@@ -25,6 +36,11 @@ const MESO = "40000000-0000-0000-0000-0000000000b1";
 // Seis semanas seguidas, lunes 19-oct … 23-nov.
 const LUNES = ["2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"];
 const SEM = LUNES.map((_, i) => `50000000-0000-0000-0000-00000000000${i + 1}`);
+const ATLETA_A = "a0000000-0000-0000-0000-00000000000a";
+const ATLETA_B = "a0000000-0000-0000-0000-00000000000b";
+const ATLETA_C = "a0000000-0000-0000-0000-00000000000c";
+/** Antes de cualquier escritura del test: el `updated_at` «de antes». */
+const ANTES = "2026-09-01T10:00:00.000Z";
 
 const ESQUEMA = `
 create table public.periodizations (
@@ -35,7 +51,9 @@ create table public.periodizations (
 );
 create table public.mesocycles (
   id uuid primary key default gen_random_uuid(),
-  periodization_id uuid not null references public.periodizations(id) on delete cascade
+  periodization_id uuid not null references public.periodizations(id) on delete cascade,
+  phase_id integer not null default 1,
+  order_index integer not null default 0
 );
 create table public.microcycles (
   id uuid primary key default gen_random_uuid(),
@@ -67,6 +85,31 @@ create table public.group_plan_slots (
   updated_at timestamptz not null default now(),
   carrera_id uuid,
   check (workout_id is not null or titulo is not null)
+);
+create table public.athlete_group_members (
+  group_id uuid not null,
+  athlete_id uuid not null,
+  primary key (group_id, athlete_id)
+);
+create table public.workout_assignments (
+  id uuid primary key default gen_random_uuid(),
+  scheduled_date date not null,
+  workout_id integer,
+  custom_description text,
+  status text not null default 'planned',
+  group_slot_id uuid references public.group_plan_slots(id) on delete set null,
+  group_slot_revision integer
+);
+create table public.group_slot_overrides (
+  id uuid primary key default gen_random_uuid(),
+  athlete_id uuid not null,
+  slot_id uuid not null references public.group_plan_slots(id) on delete cascade,
+  tipo text not null check (tipo in ('quitado', 'cambiado', 'movido')),
+  assignment_id uuid,
+  revision_vista integer not null default 1,
+  antes jsonb not null default '{}'::jsonb,
+  despues jsonb,
+  unique (athlete_id, slot_id)
 );
 insert into public.periodizations (id, group_id) values ('${PLAN}', '${GRUPO}');
 insert into public.mesocycles (id, periodization_id) values ('${MESO}', '${PLAN}');
@@ -105,22 +148,40 @@ function huella(f: {
 }
 const ordenar = (xs: Huella[]) => [...xs].sort((a, b) => JSON.stringify(a).localeCompare(JSON.stringify(b)));
 
+interface FilaDeHueco {
+  id: string;
+  microcycle_id: string;
+  day_of_week: number;
+  orden: number;
+  discipline: string;
+  zone: string | null;
+  peldano: number | null;
+  workout_id: number | null;
+  titulo: string | null;
+  fijado: boolean;
+  notas: string | null;
+  scheduled_time: string | null;
+  revision: number;
+  borrado_en: Date | null;
+  updated_at: Date;
+}
+
 async function vivosDe(db: PGlite, semana: string) {
-  const r = await db.query<{
-    id: string;
-    microcycle_id: string;
-    day_of_week: number;
-    orden: number;
-    discipline: string;
-    zone: string | null;
-    peldano: number | null;
-    workout_id: number | null;
-    titulo: string | null;
-    fijado: boolean;
-    notas: string | null;
-    scheduled_time: string | null;
-  }>(`select * from public.group_plan_slots where microcycle_id = $1 and borrado_en is null order by day_of_week, orden`, [semana]);
+  const r = await db.query<FilaDeHueco>(
+    `select * from public.group_plan_slots where microcycle_id = $1 and borrado_en is null order by day_of_week, orden`,
+    [semana],
+  );
   return r.rows;
+}
+
+/** TODAS las filas (también las quitadas en blando) de unas semanas. */
+async function todasDe(db: PGlite, semanas: readonly string[]) {
+  const r = await db.query<FilaDeHueco>(`select * from public.group_plan_slots where microcycle_id = any($1::uuid[])`, [semanas]);
+  return r.rows;
+}
+
+async function fila(db: PGlite, id: string): Promise<FilaDeHueco> {
+  return (await db.query<FilaDeHueco>(`select * from public.group_plan_slots where id = $1`, [id])).rows[0]!;
 }
 
 let db: PGlite;
@@ -140,7 +201,7 @@ describe("duplicarHuecos — vista previa == escritura", () => {
     expect(cliente.escrituras()).toBe(0);
     expect(previa.data.crea).toBe(9);
 
-    const hecho = await duplicarHuecos(cliente, pedido);
+    const hecho = await duplicarHuecos(cliente, { ...pedido, huella: previa.data.huella });
     if (!hecho.ok) throw new Error(hecho.error);
     expect(hecho.data.creados).toHaveLength(9);
 
@@ -172,14 +233,28 @@ describe("duplicarHuecos — vista previa == escritura", () => {
     // El origen no se toca.
     expect(await vivosDe(db, SEM[0]!)).toHaveLength(3);
   });
+
+  it("si entre la vista previa y el clic cambió la semana, no escribe NADA y lo dice", async () => {
+    const pedido = { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: false, hoy: "2026-10-01" };
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, pedido);
+    if (!previa.ok) throw new Error(previa.error);
+    // Alguien pone otro hueco en la semana de origen.
+    await db.exec(
+      `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, discipline, workout_id) values ('${PLAN}', '${SEM[0]}', 4, 'natacion', 777)`,
+    );
+    const hecho = await duplicarHuecos(cliente, { ...pedido, huella: previa.data.huella });
+    expect(hecho).toEqual({ ok: false, error: MENSAJE_HA_CAMBIADO });
+    expect(cliente.escrituras()).toBe(0);
+    expect(await todasDe(db, SEM.slice(1))).toHaveLength(0);
+  });
 });
 
 describe("duplicarHuecos — lo tuyo en el destino", () => {
   async function ponerSuyo(): Promise<string> {
     const r = await db.query<{ id: string }>(
-      `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, discipline, workout_id, revision)
-         values ($1, $2, 4, 'natacion', 777, 2) returning id`,
-      [PLAN, SEM[1]],
+      `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, discipline, workout_id, revision, updated_at)
+         values ($1, $2, 4, 'natacion', 777, 2, $3) returning id`,
+      [PLAN, SEM[1], ANTES],
     );
     return r.rows[0]!.id;
   }
@@ -195,26 +270,74 @@ describe("duplicarHuecos — lo tuyo en el destino", () => {
     expect(hecho.data.quitados).toEqual([]);
   });
 
-  it("con ella, sustituye (borrado en blando) y «Deshacer» deja todo como estaba", async () => {
+  it("con ella, sustituye SIN mover la revisión, y «Deshacer» lo deja EXACTO: copias borradas, lo suyo con su revisión y su fecha", async () => {
     const suyo = await ponerSuyo();
     const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: true, hoy: "2026-10-01" });
     if (!hecho.ok) throw new Error(hecho.error);
-    expect(hecho.data.quitados).toEqual([suyo]);
+    expect(hecho.data.quitados.map((q) => q.id)).toEqual([suyo]);
     const s2 = await vivosDe(db, SEM[1]!);
     expect(s2).toHaveLength(3);
     expect(s2.some((f) => f.id === suyo)).toBe(false);
-    const quitado = await db.query<{ borrado_en: string | null; revision: number }>(
-      `select borrado_en, revision from public.group_plan_slots where id = $1`,
-      [suyo],
-    );
-    expect(quitado.rows[0]!.borrado_en).not.toBeNull();
-    expect(quitado.rows[0]!.revision).toBe(3);
+    const quitado = await fila(db, suyo);
+    expect(quitado.borrado_en).not.toBeNull();
+    expect(quitado.revision).toBe(2);
 
     const d = await deshacerDuplicadoDeHuecos(cliente, { planId: PLAN, creados: hecho.data.creados, quitados: hecho.data.quitados });
     if (!d.ok) throw new Error(d.error);
     expect(d.data).toEqual({ quitadas: 6, devueltos: 1 });
-    expect((await vivosDe(db, SEM[1]!)).map((f) => f.id)).toEqual([suyo]);
-    expect(await vivosDe(db, SEM[2]!)).toHaveLength(0);
+    // Las copias nunca llegaron a nadie: no queda ni rastro (ni en blando).
+    const quedan = await todasDe(db, SEM.slice(1, 3));
+    expect(quedan.map((f) => f.id)).toEqual([suyo]);
+    const devuelto = quedan[0]!;
+    expect(devuelto.borrado_en).toBeNull();
+    expect(devuelto.revision).toBe(2);
+    expect(new Date(devuelto.updated_at).toISOString()).toBe(ANTES);
+    // Duplicar y deshacer = nada pendiente de aplicar.
+    expect(
+      huecosPendientes(
+        quedan.map((f) => ({ borrado: f.borrado_en != null, actualizado: new Date(f.updated_at).toISOString() })),
+        "2026-09-15T00:00:00.000Z",
+      ),
+    ).toBe(0);
+  });
+
+  it("«Deshacer» con una copia que YA llegó a un atleta: esa se quita en blando (Aplicar se la quitará) y el resto se borra", async () => {
+    const suyo = await ponerSuyo();
+    const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: true, hoy: "2026-10-01" });
+    if (!hecho.ok) throw new Error(hecho.error);
+    const aplicada = hecho.data.creados[0]!;
+    await db.query(`insert into public.workout_assignments (scheduled_date, workout_id, group_slot_id, group_slot_revision) values ('2026-10-27', 501, $1, 1)`, [aplicada]);
+
+    const d = await deshacerDuplicadoDeHuecos(cliente, { planId: PLAN, creados: hecho.data.creados, quitados: hecho.data.quitados });
+    if (!d.ok) throw new Error(d.error);
+    const quedan = await todasDe(db, [SEM[1]!]);
+    expect(quedan.map((f) => f.id).sort()).toEqual([aplicada, suyo].sort());
+    expect((await fila(db, aplicada)).borrado_en).not.toBeNull();
+    const devuelto = await fila(db, suyo);
+    expect(devuelto.borrado_en).toBeNull();
+    expect(devuelto.revision).toBe(2);
+    // Algo ya se había aplicado: lo devuelto queda pendiente de aplicar.
+    expect(new Date(devuelto.updated_at).toISOString() > ANTES).toBe(true);
+  });
+
+  it("si quitar lo sustituido falla, las copias se borran y lo suyo queda intacto (revisión y fecha)", async () => {
+    const suyo = await ponerSuyo();
+    await db.exec(`
+      create function public.falla_al_quitar() returns trigger language plpgsql as $$
+      begin
+        if new.borrado_en is not null and old.id = '${suyo}' then raise exception 'fallo provocado'; end if;
+        return new;
+      end $$;
+      create trigger falla_al_quitar before update on public.group_plan_slots for each row execute function public.falla_al_quitar();
+    `);
+    const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: true, hoy: "2026-10-01" });
+    expect(hecho.ok).toBe(false);
+    const quedan = await todasDe(db, SEM.slice(1, 3));
+    expect(quedan.map((f) => f.id)).toEqual([suyo]);
+    const intacto = quedan[0]!;
+    expect(intacto.borrado_en).toBeNull();
+    expect(intacto.revision).toBe(2);
+    expect(new Date(intacto.updated_at).toISOString()).toBe(ANTES);
   });
 
   it("«Deshacer» no toca huecos de otro plan aunque le lleguen sus ids", async () => {
@@ -229,6 +352,166 @@ describe("duplicarHuecos — lo tuyo en el destino", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.data.quitadas).toBe(0);
     expect(await vivosDe(db, SEM[0]!)).toHaveLength(3);
+  });
+});
+
+describe("quitarHueco — quitar y devolver no mueven la revisión", () => {
+  it("tras quitar y devolver, el hueco está como estaba para «Aplicar»", async () => {
+    const [h] = await vivosDe(db, SEM[0]!);
+    const antes = h!.revision;
+    const q = await quitarHueco(cliente, h!.id);
+    if (!q.ok) throw new Error(q.error);
+    expect((await fila(db, h!.id)).revision).toBe(antes);
+    expect((await fila(db, h!.id)).borrado_en).not.toBeNull();
+    const d = await quitarHueco(cliente, h!.id, true);
+    if (!d.ok) throw new Error(d.error);
+    const despues = await fila(db, h!.id);
+    expect(despues.borrado_en).toBeNull();
+    expect(despues.revision).toBe(antes);
+  });
+});
+
+describe("Duplicar → Aplicar: lo individual no se pisa (el ciclo entero)", () => {
+  /**
+   * En la semana 2 el grupo tiene el martes de series (H), ya aplicado: Ana lo
+   * tiene tal cual; a Bea se lo QUITASTE; a Carla se lo CAMBIASTE por otro.
+   * Duplicas la semana 1 sobre la 2 con «Sustituir». Al «Aplicar» después:
+   * Bea no recupera el martes, Carla no acaba con dos sesiones, y los cambios
+   * siguen a la vista sin conflictos fantasma.
+   */
+  async function sembrarLoIndividual(): Promise<{ h: string; filaCarla: string }> {
+    await db.exec(`
+      insert into public.athlete_group_members (group_id, athlete_id) values
+        ('${GRUPO}', '${ATLETA_A}'), ('${GRUPO}', '${ATLETA_B}'), ('${GRUPO}', '${ATLETA_C}');
+    `);
+    const h = (
+      await db.query<{ id: string }>(
+        `insert into public.group_plan_slots (periodization_id, microcycle_id, day_of_week, discipline, zone, family_id, peldano, workout_id, nivel_ref)
+           values ($1, $2, 2, 'carrera', 'Z4', $3, 3, 501, 5) returning id`,
+        [PLAN, SEM[1], FAMILIA],
+      )
+    ).rows[0]!.id;
+    await db.query(`insert into public.workout_assignments (scheduled_date, workout_id, group_slot_id, group_slot_revision) values ('2026-10-27', 501, $1, 1)`, [h]);
+    const filaCarla = (
+      await db.query<{ id: string }>(
+        `insert into public.workout_assignments (scheduled_date, workout_id, group_slot_id, group_slot_revision) values ('2026-10-27', 777, $1, 1) returning id`,
+        [h],
+      )
+    ).rows[0]!.id;
+    await db.query(
+      `insert into public.group_slot_overrides (athlete_id, slot_id, tipo, assignment_id, revision_vista, despues) values
+         ($1, $3, 'quitado', null, 1, null),
+         ($2, $3, 'cambiado', $4, 1, '{"fecha":"2026-10-27","titulo":null,"workoutId":777}'::jsonb)`,
+      [ATLETA_B, ATLETA_C, h, filaCarla],
+    );
+    return { h, filaCarla };
+  }
+
+  /** «Aplicar»: el MISMO planificador que la escritura, con lo que hay en la BD. */
+  async function aplicar(): Promise<Map<string, ReturnType<typeof planificarAtleta>>> {
+    const hRes = await leerHuecosDelGrupo(cliente, (q) => q.eq("periodization_id", PLAN));
+    if (hRes.error) throw new Error(hRes.error.message);
+    const ws = new Map(SEM.map((s, i) => [s, LUNES[i]!] as const));
+    const huecos = (hRes.data as Parameters<typeof aHueco>[0][]).map((r) => aHueco(r, ws)).filter((x): x is HuecoDelGrupo => x != null);
+    const filas = (
+      await db.query<{ id: string; scheduled_date: string; workout_id: number | null; status: string; group_slot_id: string | null; group_slot_revision: number | null }>(
+        `select * from public.workout_assignments`,
+      )
+    ).rows;
+    const overrides = (
+      await db.query<{ athlete_id: string; slot_id: string; tipo: OverrideDelAtleta["tipo"]; assignment_id: string | null; revision_vista: number }>(
+        `select * from public.group_slot_overrides`,
+      )
+    ).rows;
+    const filaDe = (ids: string[]): FilaDelAtleta[] =>
+      filas
+        .filter((f) => ids.includes(f.id))
+        .map((f) => ({
+          id: f.id,
+          fecha: f.scheduled_date,
+          microcycleId: "su-semana",
+          disciplina: "carrera",
+          zona: "Z4",
+          workoutId: f.workout_id,
+          titulo: null,
+          status: "planned",
+          groupSlotId: f.group_slot_id,
+          groupSlotRevision: f.group_slot_revision,
+        }));
+    const [filaAna, filaCarla] = [filas.find((f) => f.workout_id === 501)!.id, filas.find((f) => f.workout_id === 777)!.id];
+    const atleta = (athleteId: string, nombre: string, suyas: string[]): AtletaParaAplicar => ({
+      athleteId,
+      nombre,
+      semanas: LUNES.map((weekStart) => ({ id: null, weekStart, descarga: false })),
+      niveles: {},
+      nivelPorDefecto: 5,
+      diasDisponibles: null,
+      filas: filaDe(suyas),
+      overrides: overrides
+        .filter((o) => o.athlete_id === athleteId)
+        .map((o) => ({ slotId: o.slot_id, tipo: o.tipo, assignmentId: o.assignment_id, revisionVista: o.revision_vista })),
+      carreras: [],
+      carrerasIds: [],
+    });
+    const entrada = {
+      huecos,
+      semanasDelGrupo: SEM.map((id, i) => ({ id, weekStart: LUNES[i]!, descarga: false })),
+      atletas: [],
+      index: [],
+      niveles: { levelIdByN: new Map<number, number>(), nByLevelId: new Map<number, number>() },
+      hoy: "2026-10-01",
+    };
+    return new Map([
+      [ATLETA_A, planificarAtleta(entrada, atleta(ATLETA_A, "Ana", [filaAna]))],
+      [ATLETA_B, planificarAtleta(entrada, atleta(ATLETA_B, "Bea", []))],
+      [ATLETA_C, planificarAtleta(entrada, atleta(ATLETA_C, "Carla", [filaCarla]))],
+    ]);
+  }
+
+  it("la vista previa cuenta los cambios individuales; el martes cambiado se queda y su copia no entra", async () => {
+    const { h } = await sembrarLoIndividual();
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: false, hoy: "2026-10-01" });
+    if (!previa.ok) throw new Error(previa.error);
+    expect(previa.data.cambiosIndividuales).toBe(2);
+    expect(previa.data.destinos[0]).toMatchObject({ estado: "ocupada", quitables: 0, cambiosIndividuales: 2 });
+
+    const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: true, hoy: "2026-10-01" });
+    if (!hecho.ok) throw new Error(hecho.error);
+    expect(hecho.data.plan.destinos[0]).toMatchObject({ conservados: [h], aQuitar: [], chocan: 1 });
+    const h2 = await fila(db, h);
+    expect(h2.borrado_en).toBeNull();
+    expect(h2.revision).toBe(1);
+  });
+
+  it("al Aplicar después: Bea no recupera lo que le quitaste, Carla no acaba con dos martes y Ana sigue igual", async () => {
+    const { h } = await sembrarLoIndividual();
+    const hecho = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 1, sustituir: true, hoy: "2026-10-01" });
+    if (!hecho.ok) throw new Error(hecho.error);
+
+    const planes = await aplicar();
+    const huecos = new Map(
+      ((await leerHuecosDelGrupo(cliente, (q) => q.eq("periodization_id", PLAN))).data as Array<{ id: string; discipline: string }>).map(
+        (x) => [x.id, x.discipline] as const,
+      ),
+    );
+    /** Las sesiones de CARRERA que tendrá el martes 27 cada una tras aplicar. */
+    const carreraDelMartes = (athleteId: string) =>
+      planes
+        .get(athleteId)!
+        .acciones.filter((a) => a.fechaDelGrupo === "2026-10-27" && huecos.get(a.huecoId) === "carrera")
+        .map((a) => a.tipo);
+
+    expect(carreraDelMartes(ATLETA_B)).toEqual(["respetado"]);
+    expect(carreraDelMartes(ATLETA_C)).toEqual(["respetado"]);
+    expect(carreraDelMartes(ATLETA_A)).toEqual(["sin_cambio"]);
+    for (const p of planes.values()) {
+      expect(p.resumen.conflictos).toBe(0);
+      expect(p.acciones.some((a) => a.huecoId === h && a.tipo === "quitar")).toBe(false);
+    }
+    // El resto de la semana copiada (el gimnasio del martes y el sábado) sí llega a todas.
+    const entranEnLaSemana2 = (athleteId: string) =>
+      planes.get(athleteId)!.acciones.filter((a) => a.tipo === "crear" && a.fechaDelGrupo >= LUNES[1]! && a.fechaDelGrupo < LUNES[2]!).length;
+    for (const id of [ATLETA_A, ATLETA_B, ATLETA_C]) expect(entranEnLaSemana2(id)).toBe(2);
   });
 });
 
