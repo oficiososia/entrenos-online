@@ -85,8 +85,10 @@ const SOURCE_META: Record<ZoneSource, { label: string; className: string }> = {
     label: "Nivel",
     className: "bg-muted text-muted-foreground border-border",
   },
+  // La misma palabra que la tarjeta de umbrales (`etiquetaDeFuente` en
+  // lib/athletes/threshold-proposals.ts): un concepto, una palabra.
   athlete_threshold: {
-    label: "Umbral",
+    label: "Propio",
     className: "bg-secondary text-secondary-foreground border-border",
   },
   override: {
