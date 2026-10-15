@@ -190,6 +190,14 @@ escribe con `machine_composed` y Deshacer.
 
 ## §6 · Lo que consume el selector de planificación (PROPUESTA)
 
+> **15-oct, tras la revisión:** `leerNivelParaSelector` se construyó y se
+> RETIRÓ: duplicaba la lectura del selector que ya existía
+> (`escaleraDelNivel`/`ordenarEscalera`, `lib/periodization/progresion-por-orden.ts`,
+> la que usa «Duplicar semana»). Una sola lectura de «sus peldaños de un nivel
+> en su orden»; las derivadas de un nivel, cuando se pidan, salen de
+> `derivarNivel` (el mismo motor que la rejilla). Y lo derivado se escribe como
+> `machine_generated`, no `machine_composed` (§5).
+
 Hoy el plan ordena por dureza (`select-rung-by-semantics.ts:418-428`): p5→p3→p4→p9.
 
 ```ts

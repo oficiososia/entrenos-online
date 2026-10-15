@@ -11,10 +11,12 @@
  * para pintar y para elegir. Diseño: `docs/specs/rejilla-derivada/
  * propuesta.md` §2.2 y §3; tablas comprobadas a mano en el §4.
  *
- * Quién lo llama: la pantalla del nivel (P6, otra tanda), el selector de
- * planificación (`leer-nivel-para-selector.ts`, P9) y la generación para los
- * diez niveles (`generar-diez-niveles.ts`, P8), que encadena la −vol hacia
- * abajo y la +vol hacia arriba.
+ * Quién lo llama: la pantalla del nivel (P6, otra tanda) y la cadena de los
+ * diez niveles (`derivar/diez-niveles.ts`, P8 y P7), que pide la −vol hacia
+ * abajo y la +vol hacia arriba apuntando al volumen de cada nivel
+ * (`PeldanoADerivar.objetivo`). El selector de planificación NO la llama: lee
+ * su escalera con `escaleraDelNivel` (progresion-por-orden.ts); el contrato
+ * `leerNivelParaSelector` (P9) se retiró el 15-oct por duplicarlo.
  *
  * ── CUÁL VA EN LA CASILLA (§2.2) ────────────────────────────────────────────
  * Cada columna devuelve TODAS las derivadas válidas, ordenadas; la primera es

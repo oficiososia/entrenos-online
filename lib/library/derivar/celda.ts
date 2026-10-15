@@ -4,8 +4,8 @@
  * nivel y la generación para los diez niveles. Puro, sin BD.
  *
  * Quién lo llama: `oraculo.ts` (P1), `lib/library/derivar-nivel.ts` (P5),
- * `lib/library/generar-diez-niveles.ts` (P8) y `leer-nivel-para-selector.ts`
- * (P9), que la rellena desde la base con `celda-queries.ts`. Diseño:
+ * `lib/library/generar-diez-niveles.ts` (P8) y `lib/library/rehacer-maquina.ts`
+ * (P7), que la rellenan desde la base con `celda-queries.ts`. Diseño:
  * `docs/specs/rejilla-derivada/propuesta.md`.
  *
  * Vocabulario del código (§0): *celda* = disciplina × zona × objetivo;

@@ -3,9 +3,8 @@
  * zona y el candado) y todos sus peldaños con `variation_index`, suyos y de
  * máquina. Recibe el cliente de Supabase (el de la sesión o el de servicio).
  *
- * Quién lo llama: `leer-nivel-para-selector.ts` (P9) y
- * `generar-diez-niveles.ts` (P8). Diseño: `docs/specs/rejilla-derivada/
- * propuesta.md` §6.
+ * Quién lo llama: `generar-diez-niveles.ts` (P8) y `rehacer-maquina.ts` (P7).
+ * Diseño: `docs/specs/rejilla-derivada/propuesta.md` §6.
  *
  * Una celda son como mucho 10 niveles × 10 peldaños = 100 filas: muy lejos del
  * tope silencioso de 1.000 de PostgREST. Una consulta que falla se devuelve
