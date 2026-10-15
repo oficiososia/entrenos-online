@@ -28,7 +28,7 @@ import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
 import { estadoFrenteAlGrupo, fraseDeCambio, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
-import { esDescarga, tiposDeSemana } from "./estructura-del-plan";
+import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
@@ -127,19 +127,49 @@ export async function cargarTraducciones(supabase: SupabaseLike): Promise<Traduc
   return { discCodigoPorId, discIdPorCodigo, levelIdByN, nByLevelId };
 }
 
-/** Títulos de entrenos (`workouts.description`), por tramos. */
+/** Lo que la semana pinta de un entreno del catálogo: su notación y su medida (la del bloque). */
+export interface FichaDeEntreno {
+  titulo: string | null;
+  /** `workout_blocks.target_duration_seconds`. */
+  duracionS: number | null;
+  /** `workout_blocks.target_volume_meters`. */
+  metros: number | null;
+}
+
+/** Ficha de entrenos (`workouts.description` + la medida de su bloque), por tramos. */
+export async function fichasDeEntrenos(
+  supabase: SupabaseLike,
+  ids: readonly number[],
+): Promise<Map<number, FichaDeEntreno>> {
+  const out = new Map<number, FichaDeEntreno>();
+  const unicos = [...new Set(ids.filter((x) => Number.isFinite(x)))];
+  for (let i = 0; i < unicos.length; i += 200) {
+    const { data } = await supabase
+      .from("workouts")
+      .select("id, description, workout_blocks ( target_duration_seconds, target_volume_meters )")
+      .in("id", unicos.slice(i, i + 200));
+    for (const w of (data ?? []) as Array<{ id: number; description: string | null; workout_blocks?: unknown }>) {
+      const b = (Array.isArray(w.workout_blocks) ? w.workout_blocks[0] : w.workout_blocks) as
+        | { target_duration_seconds?: number | null; target_volume_meters?: number | null }
+        | null
+        | undefined;
+      out.set(w.id, {
+        titulo: w.description || null,
+        duracionS: b?.target_duration_seconds ?? null,
+        metros: b?.target_volume_meters ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Títulos de entrenos (`workouts.description`), por tramos: la notación de `fichasDeEntrenos`. */
 export async function titulosDeEntrenos(
   supabase: SupabaseLike,
   ids: readonly number[],
 ): Promise<Map<number, string>> {
   const out = new Map<number, string>();
-  const unicos = [...new Set(ids.filter((x) => Number.isFinite(x)))];
-  for (let i = 0; i < unicos.length; i += 200) {
-    const { data } = await supabase.from("workouts").select("id, description").in("id", unicos.slice(i, i + 200));
-    for (const w of (data ?? []) as Array<{ id: number; description: string | null }>) {
-      if (w.description) out.set(w.id, w.description);
-    }
-  }
+  for (const [id, f] of await fichasDeEntrenos(supabase, ids)) if (f.titulo) out.set(id, f.titulo);
   return out;
 }
 
@@ -194,6 +224,10 @@ export interface HuecoVista extends HuecoDelGrupo {
   escalera: string | null;
   /** «peldaño 3 de 8 · N5». */
   textoEscalera: string | null;
+  /** Duración del entreno de referencia (la de su bloque); null = no se mide en tiempo. */
+  duracionS: number | null;
+  /** Metros del entreno de referencia; null = no se mide en metros. */
+  metros: number | null;
 }
 
 /** Lo que recibe un atleta en un hueco («ver como Luis»). */
@@ -202,6 +236,9 @@ export interface RecibeElAtleta {
   titulo: string;
   texto: string | null;
   nota: string | null;
+  /** Medida del entreno que recibe (la de su bloque). */
+  duracionS?: number | null;
+  metros?: number | null;
   /**
    * Si en SU plan ese entreno cayó en otro día (al aplicar se movió porque no
    * entrena el día del grupo): la fecha real y el porqué. null = mismo día o
@@ -249,6 +286,35 @@ export interface CambioVisible {
   frase: string;
   /** Fecha del hueco en el grupo (para ordenar). */
   fecha: string;
+  /** Lo que tiene él en ese hueco tras su cambio (la cuenta de su semana con «ver como»). */
+  carga: CargaDelCambio;
+}
+
+/** Para la cuenta de la semana de un atleta: lo que le queda en un hueco que le cambiaste. */
+export type CargaDelCambio =
+  /** Lo quitaste: no tiene nada. */
+  | { tipo: "ninguna" }
+  /** Lo moviste de día: el mismo entreno que recibe. */
+  | { tipo: "la_que_recibe" }
+  /** Lo cambiaste por otro (medida de su bloque; null = no se mide así). */
+  | { tipo: "otra"; disciplina: string; duracionS: number | null; metros: number | null };
+
+/** La carga que le queda tras un cambio individual. PURA. */
+export function cargaDelCambio(
+  tipo: TipoDeCambio,
+  despues: FotoDeEntreno | null,
+  disciplinaDelHueco: string,
+  fichas: ReadonlyMap<number, Pick<FichaDeEntreno, "duracionS" | "metros">>,
+): CargaDelCambio {
+  if (tipo === "quitado" || !despues) return { tipo: "ninguna" };
+  if (tipo === "movido") return { tipo: "la_que_recibe" };
+  const f = despues.workoutId != null ? fichas.get(despues.workoutId) : undefined;
+  return {
+    tipo: "otra",
+    disciplina: despues.disciplina ?? disciplinaDelHueco,
+    duracionS: f?.duracionS ?? null,
+    metros: f?.metros ?? null,
+  };
 }
 
 export interface MiembroDelPlan {
@@ -415,20 +481,28 @@ export async function leerPlanDelGrupo(
       }
       recibeCrudo.set(m.athleteId, mapa);
     }
-    const [titulos, familias] = await Promise.all([
-      titulosDeEntrenos(supabase, idsDeEntreno),
+    // Y lo que tiene cada atleta en los huecos que le cambiaste (su medida).
+    for (const o of (ovRes.error ? [] : (ovRes.data ?? [])) as Array<{ despues: FotoDeEntreno | null }>) {
+      if (o.despues?.workoutId != null) idsDeEntreno.push(o.despues.workoutId);
+    }
+    const [fichas, familias] = await Promise.all([
+      fichasDeEntrenos(supabase, idsDeEntreno),
       nombresDeFamilias(supabase, vivos.flatMap((h) => (h.familyId ? [h.familyId] : []))),
     ]);
+    const tituloDe = (id: number) => fichas.get(id)?.titulo ?? `Entreno ${id}`;
 
     const huecosVista: HuecoVista[] = vivos.map((h) => {
       const c = h.workoutId != null ? coordenadaDeEntreno(index, h.workoutId, t) : null;
+      const ficha = h.workoutId != null ? fichas.get(h.workoutId) : undefined;
       return {
         ...h,
-        tituloVisible: h.titulo ?? (h.workoutId != null ? (titulos.get(h.workoutId) ?? `Entreno ${h.workoutId}`) : "Entreno"),
+        tituloVisible: h.titulo ?? (h.workoutId != null ? tituloDe(h.workoutId) : "Entreno"),
         escalera: h.familyId ? (familias.get(h.familyId) ?? null) : null,
         textoEscalera: h.fijado
           ? "fijado: el mismo para todos"
           : textoDeEscalera(h.peldano ?? c?.peldano ?? null, c?.totalPeldanos ?? 0, h.nivelRef ?? c?.nivel ?? null),
+        duracionS: ficha?.duracionS ?? null,
+        metros: ficha?.metros ?? null,
       };
     });
 
@@ -436,11 +510,14 @@ export async function leerPlanDelGrupo(
     for (const [athleteId, mapa] of recibeCrudo) {
       const porHueco: Record<string, RecibeElAtleta> = {};
       for (const [slotId, r] of mapa) {
+        const ficha = r.workoutId != null ? fichas.get(r.workoutId) : undefined;
         porHueco[slotId] = {
           workoutId: r.workoutId,
-          titulo: r.titulo ?? (r.workoutId != null ? (titulos.get(r.workoutId) ?? `Entreno ${r.workoutId}`) : "Entreno"),
+          titulo: r.titulo ?? (r.workoutId != null ? tituloDe(r.workoutId) : "Entreno"),
           texto: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
           nota: r.nota,
+          duracionS: ficha?.duracionS ?? null,
+          metros: ficha?.metros ?? null,
           enSuPlan: null,
         };
         const h = vivos.find((x) => x.id === slotId);
@@ -505,9 +582,11 @@ export async function leerPlanDelGrupo(
         nombre,
         slotId: o.slot_id,
         tipo: o.tipo,
-        conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.revision) === "conflicto",
+        // Un hueco quitado no tiene conflicto que decidir: lo cambiado es suyo (aplicar-plan.ts, paso 6).
+        conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.borrado ? null : h.revision) === "conflicto",
         frase: fraseDeCambio(nombre, { tipo: o.tipo, antes: o.antes, despues: o.despues }),
         fecha: shiftIso(h.weekStart, h.dia - 1),
+        carga: cargaDelCambio(o.tipo, o.despues, h.disciplina, fichas),
       });
     }
     cambios.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre, "es"));
@@ -595,16 +674,11 @@ export async function leerEstructura(
   if (sErr) return { ok: false, error: sErr.message ?? "No se pudieron leer las semanas." };
   const filas = ((micros ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>)
     .sort((a, b) => a.week_start.localeCompare(b.week_start));
-  const indiceDeBloque = new Map(bloques.map((b, i) => [b.id, i] as const));
-  const derivados = tiposDeSemana(
-    bloques.map((b) => ({ phase_id: b.phase_id })),
-    filas.map((f) => ({ bloque: indiceDeBloque.get(f.mesocycle_id) ?? 0, week_start: f.week_start })),
-    ciclo,
-  );
+  const tipos = tiposDeLasSemanasGuardadas(bloques, filas, ciclo);
   const semanas: SemanaDelGrupoVista[] = filas.map((f, i) => {
     const tp = bloques.find((b) => b.id === f.mesocycle_id)?.training_phases;
     const fase = (Array.isArray(tp) ? tp[0] : tp)?.name ?? null;
-    const tipo = f.microcycle_type ?? derivados[i] ?? null;
+    const tipo = tipos[i] ?? null;
     return {
       id: f.id,
       weekStart: f.week_start,
@@ -1025,7 +1099,7 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
       const h = huecos.get(f.group_slot_id);
       if (!h) continue;
       const o = ovPorHueco.get(f.group_slot_id);
-      const estado = estadoFrenteAlGrupo(o ? { revisionVista: o.revision_vista } : null, h.revision);
+      const estado = estadoFrenteAlGrupo(o ? { revisionVista: o.revision_vista } : null, h.borrado ? null : h.revision);
       marcas[f.id] = {
         estado,
         slotId: f.group_slot_id,
@@ -1039,7 +1113,7 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
         return {
           slotId: o.slot_id,
           tipo: o.tipo,
-          conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.revision) === "conflicto",
+          conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.borrado ? null : h.revision) === "conflicto",
           frase: fraseDeCambio(nombre, { tipo: o.tipo, antes: o.antes, despues: o.despues }),
           fecha: shiftIso(h.weekStart, h.dia - 1),
           assignmentId: o.assignment_id,

@@ -1,0 +1,139 @@
+/**
+ * semana-del-grupo.ts — LA SEMANA DEL GRUPO con las piezas de la semana del
+ * atleta. Los datos siguen siendo HUECOS (`group_plan_slots`, escalera +
+ * peldaño): aquí no nace ninguna asignación. Lo que hace este módulo es
+ * traducir cada hueco a lo que esas piezas ya saben pintar y sumar:
+ *
+ *   · `tarjetaDeHueco` — lo que lleva la tarjeta (`WorkoutCardBody` de
+ *     `components/periodization/assignment-card.tsx`: disciplina, zona,
+ *     medida, texto) más lo propio del hueco (escalera y peldaño, fijado, no
+ *     le llega). Con «ver como Luis», lo que recibe Luis a su nivel.
+ *   · `cargaDeHueco` / `totalesDeHuecos` — la columna de TOTAL de la semana
+ *     (`resumen-de-la-semana.tsx`), por la ÚNICA cuenta
+ *     (`totalesDeCargas`, lib/periodization/totales-por-disciplina.ts): cada
+ *     hueco cuenta por su ENTRENO DE REFERENCIA (el `workout_id` que eligió al
+ *     ponerlo, a su `nivel_ref`). Un hueco de texto libre no trae duración y
+ *     se cuenta aparte, nunca como cero (la regla de la casa). Con «ver como
+ *     Luis», `totalesComoAtleta`: lo que RECIBE Luis, por la misma cuenta.
+ *   · `huecosPorDia` — los siete días con sus huecos en el orden del día
+ *     (`orden`): días dobles y triples.
+ *
+ * Puro. Lo pinta `components/grupos/plan-del-grupo/semanas-del-grupo.tsx`;
+ * lo prueba `semana-del-grupo.test.ts`.
+ */
+
+import { formatBlockTarget } from "@/lib/format";
+import {
+  totalesDeCargas,
+  type CargaDeSesion,
+  type TotalesDeAsignaciones,
+} from "@/lib/periodization/totales-por-disciplina";
+import type { CambioVisible, HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
+
+/** Lo que pinta la tarjeta de un hueco. */
+export interface TarjetaDelHueco {
+  /** Código de disciplina (`natacion`, `ciclismo`, `carrera`, `gimnasio`…). */
+  disciplina: string;
+  zona: string | null;
+  /** «3.000 m» / «1h 10'»: la medida del entreno (metros si los fija, si no el tiempo); null si no la tiene. */
+  medida: string | null;
+  /** La notación del entreno, o el texto libre. */
+  texto: string;
+  /** El nombre de la escalera; solo en la vista del grupo. */
+  escalera: string | null;
+  /** «peldaño 3 de 8 · N5» (o lo del atleta con «ver como»). */
+  peldano: string | null;
+  fijado: boolean;
+  /** «Ver como»: el hueco es de un subgrupo de carrera al que no va. */
+  noLeLlega: boolean;
+}
+
+/**
+ * Un hueco como tarjeta. `comoAtleta` = «ver como» alguien: se pinta lo que
+ * RECIBE (su entreno, su peldaño, su medida); si no hay nada resuelto para él
+ * se cae a lo del grupo, sin escalera. PURA.
+ */
+export function tarjetaDeHueco(
+  h: HuecoVista,
+  recibe: RecibeElAtleta | null | undefined,
+  comoAtleta: boolean,
+): TarjetaDelHueco {
+  const suyo = comoAtleta && recibe ? recibe : null;
+  const duracionS = suyo ? (suyo.duracionS ?? null) : h.duracionS;
+  const metros = suyo ? (suyo.metros ?? null) : h.metros;
+  return {
+    disciplina: h.disciplina,
+    zona: h.zona,
+    medida: formatBlockTarget({ target_duration_seconds: duracionS, target_volume_meters: metros }),
+    texto: suyo ? suyo.titulo : h.tituloVisible,
+    escalera: comoAtleta ? null : h.escalera,
+    peldano: comoAtleta ? (suyo?.texto ?? null) : h.textoEscalera,
+    fijado: h.fijado,
+    noLeLlega: suyo?.noLeLlega === true,
+  };
+}
+
+/** La carga de un hueco para la cuenta de la semana: la de su entreno de referencia. PURA. */
+export function cargaDeHueco(h: Pick<HuecoVista, "disciplina" | "duracionS" | "metros">): CargaDeSesion {
+  return {
+    code: h.disciplina || null,
+    duration: h.duracionS ?? 0,
+    volume: h.metros ?? 0,
+    fuerza: h.disciplina === "gimnasio",
+  };
+}
+
+/** Lo que suman unos huecos, por disciplina (la misma cuenta que la semana del atleta). PURA. */
+export function totalesDeHuecos(
+  huecos: Iterable<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">>,
+): TotalesDeAsignaciones {
+  return totalesDeCargas(Array.from(huecos, cargaDeHueco));
+}
+
+/**
+ * Lo que suma la semana de UN atleta («ver como Luis»): lo que RECIBE en cada
+ * hueco (su entreno a su nivel), sin los huecos que no le llegan (subgrupo de
+ * una carrera a la que no va), y con lo que le cambiaste a mano: quitado,
+ * nada; cambiado, el suyo; movido, el mismo entreno (cuenta en la semana del
+ * hueco). Por la MISMA cuenta que el grupo (`totalesDeHuecos`). PURA.
+ */
+export function totalesComoAtleta(
+  huecos: Iterable<Pick<HuecoVista, "id" | "disciplina" | "duracionS" | "metros">>,
+  recibe: Readonly<Record<string, RecibeElAtleta>>,
+  cambios: ReadonlyMap<string, Pick<CambioVisible, "carga">>,
+): TotalesDeAsignaciones {
+  const cargas: Array<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">> = [];
+  for (const h of huecos) {
+    const c = cambios.get(h.id)?.carga;
+    if (c?.tipo === "ninguna") continue;
+    if (c?.tipo === "otra") {
+      cargas.push({ disciplina: c.disciplina, duracionS: c.duracionS, metros: c.metros });
+      continue;
+    }
+    const r = recibe[h.id];
+    if (r?.noLeLlega) continue;
+    cargas.push({
+      disciplina: h.disciplina,
+      duracionS: r ? (r.duracionS ?? null) : h.duracionS,
+      metros: r ? (r.metros ?? null) : h.metros,
+    });
+  }
+  return totalesDeHuecos(cargas);
+}
+
+/**
+ * Los huecos de una semana repartidos en sus siete días (índice 0 = lunes),
+ * cada día en el orden en que se hacen (`orden`, y el id para desempatar). PURA.
+ */
+export function huecosPorDia<H extends Pick<HuecoVista, "id" | "microcycleId" | "dia" | "orden">>(
+  huecos: readonly H[],
+  microcycleId: string,
+): H[][] {
+  const dias: H[][] = Array.from({ length: 7 }, () => []);
+  for (const h of huecos) {
+    if (h.microcycleId !== microcycleId || h.dia < 1 || h.dia > 7) continue;
+    dias[h.dia - 1]!.push(h);
+  }
+  for (const d of dias) d.sort((a, b) => a.orden - b.orden || a.id.localeCompare(b.id));
+  return dias;
+}

@@ -35,16 +35,27 @@ import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
  *  - GET /api/library/recent-workouts («Recientes» de ESTE plan, ≤ 6 ids);
  *  - `assignWorkout` (app/(app)/periodization/actions.ts), el camino de
  *    asignar de todo el calendario. Lo puesto entra en «Deshacer».
+ *
+ * El plan del GRUPO usa este mismo buscador en su panel del hueco
+ * (`components/grupos/plan-del-grupo/panel-hueco-grupo.tsx`) con `alElegir`:
+ * allí elegir un entreno pone un HUECO (escalera + peldaño), no una
+ * asignación, y no hay «Recientes» (`periodizationId` null).
  */
 
 interface BuscadorDeBibliotecaProps {
   microcycleId: string;
   date: string; // YYYY-MM-DD
-  periodizationId: string;
+  /** El plan, para «Recientes en este plan»; null = sin recientes. */
+  periodizationId: string | null;
   /** Niveles del atleta por disciplina — filtran el catálogo a su nivel. */
   athleteLevels: Record<string, number>;
   /** Tras poner algo (para que el panel lo diga). */
   onPuesto?: () => void;
+  /**
+   * Qué hace elegir un entreno, si no es asignarlo al día (el plan del grupo
+   * pone un hueco). Da él sus avisos y su «Deshacer».
+   */
+  alElegir?: (workout: SuggestedWorkout) => Promise<void>;
 }
 
 type DiscFilter = DisciplineCode | "all";
@@ -88,6 +99,7 @@ export function BuscadorDeBiblioteca({
   periodizationId,
   athleteLevels,
   onPuesto,
+  alElegir,
 }: BuscadorDeBibliotecaProps) {
   const router = useRouter();
 
@@ -109,6 +121,7 @@ export function BuscadorDeBiblioteca({
 
   // «Recientes» de este plan (acotado a ≤ 6 ids ya resueltos).
   React.useEffect(() => {
+    if (periodizationId == null) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -166,6 +179,11 @@ export function BuscadorDeBiblioteca({
     if (pendingId !== null) return;
     setPendingId(workout.id);
     try {
+      if (alElegir) {
+        await alElegir(workout);
+        onPuesto?.();
+        return;
+      }
       const res = await assignWorkout({
         microcycle_id: microcycleId,
         scheduled_date: date,
@@ -182,6 +200,7 @@ export function BuscadorDeBiblioteca({
           ? {
               label: "Deshacer",
               onClick: () => {
+                if (periodizationId == null) return;
                 void deshacerPuesta({ periodizationId, ids: [nuevoId], decisionId: null }).then((r) => {
                   if (!r.ok) toast.error(r.error);
                   else toast.success("Quitado.");

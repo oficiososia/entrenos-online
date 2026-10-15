@@ -14,6 +14,12 @@
  * Nada se escribe sin su clic, y todo lo puesto entra en «Deshacer». Lo que
  * vio y lo que hizo se registra (si la migración del registro está aplicada)
  * para que las sugerencias aprendan de él — y se dice si no lo está.
+ *
+ * Las sugerencias de una disciplina (`SugerenciasDeDisciplina`) y cada una
+ * con su entreno entero (`TarjetaDeSugerencia`) no saben escribir: reciben
+ * `alPoner`. Así las usa también el panel del hueco del GRUPO
+ * (`components/grupos/plan-del-grupo/panel-hueco-grupo.tsx`), que pone un
+ * hueco en vez de una asignación.
  */
 
 import * as React from "react";
@@ -151,6 +157,42 @@ function ContenidoDelHueco({
   }, [periodizationId, hueco.microcycleId, hueco.date]);
 
   const semana = respuesta.tipo === "ok" ? respuesta.data.semana : null;
+  const router = useRouter();
+
+  async function poner(s: SugerenciaParaPantalla, alDeshacer: () => void): Promise<boolean> {
+    const r = await ponerSugerencia({
+      periodizationId,
+      microcycleId: hueco.microcycleId,
+      fecha: hueco.date,
+      workoutId: s.copiarDe ? null : s.workoutId,
+      copiarDe: s.copiarDe,
+      decisionId: s.decisionId,
+    });
+    if (!r.ok) {
+      toast.error(r.error);
+      return false;
+    }
+    const ids = r.data.ids;
+    toast.success(`Puesto el ${formatLongDate(hueco.date)}.`, {
+      duration: 15_000,
+      action:
+        ids.length > 0
+          ? {
+              label: "Deshacer",
+              onClick: () => {
+                void deshacerPuesta({ periodizationId, ids, decisionId: s.decisionId }).then((d) => {
+                  if (!d.ok) toast.error(d.error);
+                  else toast.success("Deshecho: la sesión ya no está.");
+                  alDeshacer();
+                  router.refresh();
+                });
+              },
+            }
+          : undefined,
+    });
+    router.refresh();
+    return true;
+  }
 
   return (
     <>
@@ -181,13 +223,15 @@ function ContenidoDelHueco({
           ) : (
             <>
               {respuesta.data.porDisciplina.map((d) => (
-                <GrupoDeDisciplina
+                <SugerenciasDeDisciplina
                   key={d.disciplina}
                   disciplina={d.disciplina}
                   sugerencias={d.sugerencias}
                   nota={d.nota}
-                  hueco={hueco}
-                  periodizationId={periodizationId}
+                  alPoner={poner}
+                  alDescartar={(s) => {
+                    if (s.decisionId) void descartarSugerencia(s.decisionId);
+                  }}
                 />
               ))}
             </>
@@ -216,18 +260,27 @@ function ContenidoDelHueco({
   );
 }
 
-function GrupoDeDisciplina({
+/**
+ * Las sugerencias de UNA disciplina: su cabecera (la disciplina, el nivel con
+ * el que se sugiere si se da, cuántas) y cada sugerencia. Descartar la quita
+ * de la lista; `alDescartar` decide si además se registra.
+ */
+export function SugerenciasDeDisciplina({
   disciplina,
   sugerencias,
   nota,
-  hueco,
-  periodizationId,
+  nivel = null,
+  alPoner,
+  alDescartar,
 }: {
   disciplina: string;
   sugerencias: SugerenciaParaPantalla[];
   nota: string | null;
-  hueco: HuecoAbierto;
-  periodizationId: string;
+  /** El nivel con el que se sugiere (el de referencia del grupo). */
+  nivel?: number | null;
+  /** Escribe la sugerencia; `true` si quedó puesta. `alDeshacer` la vuelve a dejar sin poner. */
+  alPoner: (s: SugerenciaParaPantalla, alDeshacer: () => void) => Promise<boolean>;
+  alDescartar?: (s: SugerenciaParaPantalla) => void;
 }) {
   const [descartadas, setDescartadas] = React.useState<ReadonlySet<string>>(new Set());
   const visibles = sugerencias.filter((s) => !descartadas.has(s.clave));
@@ -243,6 +296,7 @@ function GrupoDeDisciplina({
             {NOMBRE[disciplina] ?? disciplina}
           </span>
         )}
+        {nivel != null ? <LevelBadge n={nivel} size="sm" /> : null}
         <span className="text-xs text-muted-foreground">
           {visibles.length} {visibles.length === 1 ? "sugerencia" : "sugerencias"}
         </span>
@@ -253,9 +307,11 @@ function GrupoDeDisciplina({
           <TarjetaDeSugerencia
             key={s.clave}
             s={s}
-            hueco={hueco}
-            periodizationId={periodizationId}
-            onDescartada={() => setDescartadas((prev) => new Set(prev).add(s.clave))}
+            alPoner={(alDeshacer) => alPoner(s, alDeshacer)}
+            onDescartada={() => {
+              setDescartadas((prev) => new Set(prev).add(s.clave));
+              alDescartar?.(s);
+            }}
           />
         ))}
       </ul>
@@ -263,18 +319,20 @@ function GrupoDeDisciplina({
   );
 }
 
-function TarjetaDeSugerencia({
+/**
+ * Una sugerencia: se despliega para ver el entreno ENTERO antes de ponerlo
+ * (`EntrenoEntero`), y «Poner» / «Descartar».
+ */
+export function TarjetaDeSugerencia({
   s,
-  hueco,
-  periodizationId,
+  alPoner,
   onDescartada,
 }: {
   s: SugerenciaParaPantalla;
-  hueco: HuecoAbierto;
-  periodizationId: string;
+  /** Escribe; `true` si quedó puesta. Recibe con qué volver a «sin poner» si se deshace. */
+  alPoner: (alDeshacer: () => void) => Promise<boolean>;
   onDescartada: () => void;
 }) {
-  const router = useRouter();
   const [abierta, setAbierta] = React.useState(false);
   const [pending, startTransition] = React.useTransition();
   const [puesta, setPuesta] = React.useState(false);
@@ -284,44 +342,9 @@ function TarjetaDeSugerencia({
 
   function poner() {
     startTransition(async () => {
-      const r = await ponerSugerencia({
-        periodizationId,
-        microcycleId: hueco.microcycleId,
-        fecha: hueco.date,
-        workoutId: s.copiarDe ? null : s.workoutId,
-        copiarDe: s.copiarDe,
-        decisionId: s.decisionId,
-      });
-      if (!r.ok) {
-        toast.error(r.error);
-        return;
-      }
-      setPuesta(true);
-      const ids = r.data.ids;
-      toast.success(`Puesto el ${formatLongDate(hueco.date)}.`, {
-        duration: 15_000,
-        action:
-          ids.length > 0
-            ? {
-                label: "Deshacer",
-                onClick: () => {
-                  void deshacerPuesta({ periodizationId, ids, decisionId: s.decisionId }).then((d) => {
-                    if (!d.ok) toast.error(d.error);
-                    else toast.success("Deshecho: la sesión ya no está.");
-                    setPuesta(false);
-                    router.refresh();
-                  });
-                },
-              }
-            : undefined,
-      });
-      router.refresh();
+      const ok = await alPoner(() => setPuesta(false));
+      if (ok) setPuesta(true);
     });
-  }
-
-  function descartar() {
-    onDescartada();
-    if (s.decisionId) void descartarSugerencia(s.decisionId);
   }
 
   return (
@@ -373,7 +396,7 @@ function TarjetaDeSugerencia({
           {puesta ? "Puesto" : "Poner"}
         </Button>
         {!puesta ? (
-          <Button size="sm" variant="ghost" className="h-7 text-muted-foreground pointer-coarse:h-11" onClick={descartar} disabled={pending}>
+          <Button size="sm" variant="ghost" className="h-7 text-muted-foreground pointer-coarse:h-11" onClick={onDescartada} disabled={pending}>
             <X aria-hidden />
             Descartar
           </Button>

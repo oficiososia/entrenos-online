@@ -1,19 +1,6 @@
 "use client";
 
 import * as React from "react";
-import {
-  DndContext,
-  DragOverlay,
-  type DragEndEvent,
-  type DragStartEvent,
-  KeyboardSensor,
-  MouseSensor,
-  TouchSensor,
-  useSensor,
-  useSensors,
-} from "@dnd-kit/core";
-import { useRouter } from "next/navigation";
-import { toast } from "sonner";
 import { Dumbbell, X } from "lucide-react";
 
 import { cn } from "@/lib/utils";
@@ -23,10 +10,10 @@ import {
 } from "@/lib/periodization/utils";
 import type {
   MesocycleRow,
-  SuggestedWorkout,
   TrainingPhaseRow,
   UserSessionSummary,
 } from "@/lib/periodization/queries";
+import { indiceDeSemanas } from "@/lib/periodization/indice-de-semanas";
 import { Badge } from "@/components/ui/badge";
 import { BLOCK_MODE_LABELS, type BlockMode } from "@/lib/periodization/block-modes";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
@@ -36,44 +23,23 @@ import {
   AddMesocycleButton,
   MesocycleStructureMenu,
 } from "./mesocycle-structure-menu";
-import { COLUMNAS_SEMANA, MicrocycleGrid } from "./microcycle-grid";
+import { MicrocycleGrid, SemanasConCabecera } from "./microcycle-grid";
 import { GenerateMesoWeeksButton } from "./generate-meso-weeks-button";
-import { WorkoutsSidePanel, WorkoutItemPreview } from "./workouts-side-panel";
-import { AssignmentCardGhost } from "./assignment-card";
+import { WorkoutsSidePanel } from "./workouts-side-panel";
 import { PlanTotals } from "./plan-totals";
-import { assignWorkout } from "@/app/(app)/periodization/actions";
-import { moverConDeshacer } from "./quitar-con-deshacer";
-import { PanelDelHueco, type HuecoAbierto } from "./panel-del-hueco";
+import { SemanaEditable } from "./semana-editable";
 import { ConmutadorDeVista, marcarSemanaActiva } from "./conmutador-de-vista";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
-import { formatShortDate } from "@/lib/periodization/utils";
 import { fetchMesocyclesForModePicker } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
 import type { DisciplineCode } from "@/components/domain/discipline-badge";
-import { AddAssignmentSheet } from "./add-assignment-sheet";
-import { AssignmentDetailSheet } from "./assignment-detail-sheet";
 import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
-import { TimelineProvider } from "./timeline-context";
 import type { MarcaDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
-import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
-import {
-  isAssignmentDragData,
-  resolveAssignmentMove,
-  type AssignmentDragData,
-  type WorkoutDragData,
-} from "@/lib/periodization/drag-drop";
 
 const PANEL_STORAGE_KEY = "periodization.workoutsPanelOpen";
-
-/**
- * Default estable del mapa de no-leídos: un `{}` literal en la firma crearía
- * una referencia nueva por render y rompería el `useMemo` del contexto (y con
- * él la memoización de todo el árbol del calendario).
- */
-const EMPTY_UNREAD: Record<string, number> = {};
 
 /**
  * Store externo mínimo para sincronizar el estado abierto/cerrado del panel
@@ -201,10 +167,7 @@ interface PeriodizationTimelineProps {
 /** Defaults estables: un literal en la firma rompería memoizaciones por render. */
 const EMPTY_ESTADOS: Record<string, EstadoDeSemana> = {};
 const EMPTY_PREVISTOS: Record<string, ResumenSemanaPrevista> = {};
-const EMPTY_HECHO: Record<string, ActividadHecha> = {};
 const EMPTY_TIPOS: Record<string, string | null> = {};
-const EMPTY_GRUPO: Record<string, MarcaDelGrupo> = {};
-const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 
 export function PeriodizationTimeline({
   periodizationId,
@@ -219,139 +182,27 @@ export function PeriodizationTimeline({
   warmupOptions = [],
   cooldownOptions = [],
   trainingPhases = [],
-  unreadByAssignment = EMPTY_UNREAD,
+  unreadByAssignment,
   horizonte,
   estadosPorMicrociclo = EMPTY_ESTADOS,
   previstosPorMicrociclo = EMPTY_PREVISTOS,
   escaleras,
-  hechoPorAsignacion = EMPTY_HECHO,
+  hechoPorAsignacion,
   tipoPorMicrociclo = EMPTY_TIPOS,
   semanaPorDefecto = null,
-  grupoPorAsignacion = EMPTY_GRUPO,
+  grupoPorAsignacion,
   mostrarGenerarSemanas = false,
 }: PeriodizationTimelineProps) {
-  const router = useRouter();
   const [panelOpen, setPanelOpen] = usePanelOpen();
   const [selectedDisc, setSelectedDisc] = React.useState<
     DisciplineCode | "all"
   >("all");
 
-  // Add-assignment sheet state (open via day-cell "+" button)
-  const [addTarget, setAddTarget] = React.useState<{
-    microcycleId: string;
-    date: string;
-  } | null>(null);
-
-  // El hueco abierto (el «＋» de un día): panel de sugerencias + buscador.
-  const [hueco, setHueco] = React.useState<HuecoAbierto | null>(null);
-
-  // Assignment detail sheet state (open via click on assignment card)
-  const [detailTarget, setDetailTarget] = React.useState<AssignmentRow | null>(
-    null,
-  );
-
-  // La asignación seleccionada RE-RESUELTA contra el árbol fresco en cada
-  // render: `detailTarget` es un snapshot del momento del click y, tras un
-  // `router.refresh()` (completar, saltar, editar estructura…), quedaba stale
-  // — el sheet mostraba el entreno viejo hasta cerrar y reabrir. Con el
-  // re-resolve por id, la edición copy-on-write (edit-assignment-actions.ts)
-  // se ve nada más guardar (nueva estructura + badge "Editada por ti"). Si la
-  // asignación ya no está en el árbol (borrada en otra pestaña), se cae al
-  // snapshot: mismo comportamiento que antes, sin cerrar el sheet de golpe.
-  const detailAssignment = React.useMemo(() => {
-    if (!detailTarget) return null;
-    for (const meso of mesocycles) {
-      for (const micro of meso.microcycles) {
-        const fresh = micro.assignments.find((a) => a.id === detailTarget.id);
-        if (fresh) return fresh;
-      }
-    }
-    return detailTarget;
-  }, [detailTarget, mesocycles]);
-
-  // Precompute a map from microcycle_id → week_in_meso (1-indexed within its mesocycle)
-  const microcycleWeekMap = React.useMemo(() => {
-    const map = new Map<string, number>();
-    for (const meso of mesocycles) {
-      const mesoStart = new Date(meso.start_date);
-      for (const micro of meso.microcycles) {
-        const microStart = new Date(micro.week_start);
-        const diffDays = Math.round(
-          (microStart.getTime() - mesoStart.getTime()) / (1000 * 60 * 60 * 24),
-        );
-        const week = Math.floor(diffDays / 7) + 1;
-        map.set(micro.id, Math.max(1, week));
-      }
-    }
-    return map;
-  }, [mesocycles]);
-
-  // Fase 1 autoría directa (duplicar semana): TODAS las semanas del plan,
-  // aplanadas ACROSS mesociclos y ordenadas por fecha — MicrocycleGrid solo
-  // conoce su propio microciclo, así que el selector de destino de
-  // <DuplicateWeekDialog> necesita esta lista completa desde aquí (el único
-  // nivel que ya tiene el árbol entero de mesocycles/microcycles).
-  const allMicrocyclesFlat = React.useMemo(() => {
-    const flat: Array<{ id: string; week_start: string }> = [];
-    for (const meso of mesocycles) {
-      for (const micro of meso.microcycles) {
-        flat.push({ id: micro.id, week_start: micro.week_start });
-      }
-    }
-    return flat.sort((a, b) => a.week_start.localeCompare(b.week_start));
-  }, [mesocycles]);
-
-  // Active drag being dragged — rendered inside <DragOverlay> at body root so
-  // the ghost is not clipped by the side panel's `overflow-y-auto`. Two kinds
-  // share the same overlay: a catalog workout (new assignment) or an
-  // already-placed assignment (move — Fase 0 drag&drop,
-  // docs/specs/autoria-directa-entrenador/diagnostico.md § 2C).
-  const [activeDrag, setActiveDrag] = React.useState<
-    | { kind: "workout"; workout: SuggestedWorkout }
-    | { kind: "assignment"; assignment: AssignmentRow }
-    | null
-  >(null);
-
-  // Id of the assignment currently awaiting its moveAssignment round-trip —
-  // surfaced through TimelineContext so AssignmentCard can render itself
-  // semi-transparent without prop-drilling through MicrocycleGrid/DayCell.
-  const [movingAssignmentId, setMovingAssignmentId] = React.useState<
-    string | null
-  >(null);
-
-  /** Nº de cada semana en el plan (1-based), para «Sem 3». */
-  const numeroDeSemana = React.useMemo(
-    () => new Map(allMicrocyclesFlat.map((m, i) => [m.id, i + 1] as const)),
-    [allMicrocyclesFlat],
-  );
-
-  const timelineCtx = React.useMemo(
-    () => ({
-      openAddSheet: (microcycleId: string, date: string) =>
-        setAddTarget({ microcycleId, date }),
-      openDetailSheet: (assignment: AssignmentRow) => {
-        marcarSemanaActiva(assignment.microcycle_id);
-        setDetailTarget(assignment);
-      },
-      openHueco: (microcycleId: string, date: string) => {
-        marcarSemanaActiva(microcycleId);
-        const week = allMicrocyclesFlat.find((m) => m.id === microcycleId);
-        const n = numeroDeSemana.get(microcycleId);
-        setHueco({
-          microcycleId,
-          date,
-          etiquetaSemana: week ? `Sem ${n ?? "?"} · semana del ${formatShortDate(week.week_start)}` : "",
-        });
-      },
-      huecoAbierto: hueco ? { microcycleId: hueco.microcycleId, date: hueco.date } : null,
-      hechoPorAsignacion,
-      periodizationId,
-      movingAssignmentId,
-      unreadByAssignment,
-      grupoPorAsignacion,
-    }),
-    [movingAssignmentId, unreadByAssignment, hueco, hechoPorAsignacion, periodizationId, allMicrocyclesFlat, numeroDeSemana, grupoPorAsignacion],
-  );
+  // Nº de cada semana en el plan («Sem 3») y todas las semanas ordenadas
+  // ACROSS mesociclos (el selector de destino de <DuplicateWeekDialog>:
+  // MicrocycleGrid solo conoce su propio microciclo). Las mismas cuentas que
+  // usa SemanaEditable para el panel del hueco y el detalle.
+  const indice = React.useMemo(() => indiceDeSemanas(mesocycles), [mesocycles]);
 
   // Fusión "Objetivo del bloque" (docs/specs pendiente de archivar):
   // `mesocycles.coach_block_objective` NO viaja en `MesocycleRow`
@@ -379,99 +230,28 @@ export function PeriodizationTimeline({
     };
   }, [periodizationId]);
 
-  const sensors = useSensors(
-    // Ratón: arrastra a los 4 px. Dedo: PRESIÓN LARGA (250 ms) — con
-    // `PointerSensor` el dedo no arrastraba nada: el navegador interpretaba el
-    // gesto como scroll y cancelaba el puntero. Con la pausa, deslizar sigue
-    // desplazando la semana y solo «mantener y arrastrar» mueve una sesión.
-    // («Mover a…» del detalle es la alternativa sin arrastre.)
-    useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 8 } }),
-    useSensor(KeyboardSensor),
-  );
-
   const totalDays = Math.max(
     1,
     daysBetween(parseDate(periodizationStart), parseDate(periodizationEnd)),
   );
 
-  function handleDragStart(event: DragStartEvent) {
-    const data = event.active.data.current as
-      | WorkoutDragData
-      | AssignmentDragData
-      | undefined;
-    if (isAssignmentDragData(data)) {
-      setActiveDrag({ kind: "assignment", assignment: data.assignment });
-    } else if (data) {
-      setActiveDrag({ kind: "workout", workout: data.workout });
-    } else {
-      setActiveDrag(null);
-    }
-  }
-
-  async function handleDragEnd(event: DragEndEvent) {
-    const { active, over } = event;
-    setActiveDrag(null);
-    if (!over) return;
-
-    const overData = over.data.current as
-      | { microcycleId: string; date: string }
-      | undefined;
-    const activeData = active.data.current as
-      | WorkoutDragData
-      | AssignmentDragData
-      | undefined;
-
-    if (!overData || !activeData) return;
-
-    // Moving an already-placed assignment to a new day.
-    if (isAssignmentDragData(activeData)) {
-      const plan = resolveAssignmentMove(activeData, overData);
-      if (!plan) return; // dropped back on its own day → silent no-op
-
-      setMovingAssignmentId(plan.assignmentId);
-      // Mismo «Mover» que el detalle, con «Deshacer» en el toast. Si falla, la
-      // tarjeta no salió de su celda (no hay movimiento optimista).
-      await moverConDeshacer({
-        assignmentId: plan.assignmentId,
-        desde: activeData.sourceDate,
-        hasta: plan.newDate,
-        refrescar: () => router.refresh(),
-      });
-      setMovingAssignmentId(null);
-      return;
-    }
-
-    // Assigning a brand-new workout dragged from the side panel.
-    const res = await assignWorkout({
-      microcycle_id: overData.microcycleId,
-      scheduled_date: overData.date,
-      workout_id: activeData.workoutId,
-    });
-
-    if (!res.ok) {
-      toast.error(res.error);
-      return;
-    }
-    toast.success("Entrenamiento asignado.");
-    router.refresh();
-  }
-
-  function handleDragCancel() {
-    setActiveDrag(null);
-  }
-
   return (
-    <TimelineProvider value={timelineCtx}>
-    <DndContext
-      // `id` estable: sin él dnd-kit numera su `aria-describedby` con un
-      // contador global y el HTML del servidor no casa con el del cliente
-      // (aviso de hidratación en cada tarjeta).
-      id="plan-semanas"
-      sensors={sensors}
-      onDragStart={handleDragStart}
-      onDragEnd={handleDragEnd}
-      onDragCancel={handleDragCancel}
+    // El contenedor de la semana editable (contexto, arrastre y hojas) es el
+    // mismo que usa la semana abierta del mapa de temporada: aquí envuelve
+    // TODAS las semanas del plan y la biblioteca lateral de la que se arrastra.
+    <SemanaEditable
+      periodizationId={periodizationId}
+      bloques={mesocycles}
+      athleteLevels={athleteLevels}
+      userSessions={userSessions}
+      athleteZones={athleteZones}
+      warmupOptions={warmupOptions}
+      cooldownOptions={cooldownOptions}
+      escaleras={escaleras}
+      hechoPorAsignacion={hechoPorAsignacion}
+      unreadByAssignment={unreadByAssignment}
+      grupoPorAsignacion={grupoPorAsignacion}
+      onSemanaActiva={marcarSemanaActiva}
     >
       <div
         className={cn(
@@ -594,45 +374,26 @@ export function PeriodizationTimeline({
                     {m.microcycles.length} sem
                   </span>
                 </div>
-                {/* FILAS = SEMANAS, COLUMNAS = DÍAS. La cabecera de días va una
-                    vez por bloque; en pantallas estrechas el bloque se desplaza
-                    en horizontal con la semana intacta (lunes → domingo). */}
-                {/* `relative`: lo que va `absolute` dentro (los `sr-only` de cada
-                    día) tiene que quedarse DENTRO del desplazamiento; sin un
-                    ancestro posicionado aquí, en móvil ensanchaban la página
-                    entera a 900 px. */}
-                <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
-                  <div className="flex min-w-[56rem] flex-col gap-2">
-                    <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
-                      <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-                        Semana
-                      </span>
-                      {DIAS_CABECERA.map((d) => (
-                        <span
-                          key={d}
-                          className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground"
-                        >
-                          {d}
-                        </span>
-                      ))}
-                    </div>
-                    {m.microcycles.map((mc) => (
-                      <MicrocycleGrid
-                        key={mc.id}
-                        microcycle={mc}
-                        numero={numeroDeSemana.get(mc.id) ?? 0}
-                        mesoStart={m.start_date}
-                        mesoEnd={m.end_date}
-                        periodizationId={periodizationId}
-                        tipoSemana={mc.id in tipoPorMicrociclo ? tipoPorMicrociclo[mc.id] : undefined}
-                        allMicrocycles={allMicrocyclesFlat}
-                        horizonte={horizonte}
-                        estado={estadosPorMicrociclo[mc.id] ?? null}
-                        resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
-                      />
-                    ))}
-                  </div>
-                </div>
+                {/* FILAS = SEMANAS, COLUMNAS = DÍAS: el marco (cabecera de días y
+                    desplazamiento horizontal) es el mismo de la semana abierta
+                    del mapa de temporada. */}
+                <SemanasConCabecera>
+                  {m.microcycles.map((mc) => (
+                    <MicrocycleGrid
+                      key={mc.id}
+                      microcycle={mc}
+                      numero={indice.numeroEnElPlan.get(mc.id) ?? 0}
+                      mesoStart={m.start_date}
+                      mesoEnd={m.end_date}
+                      periodizationId={periodizationId}
+                      tipoSemana={mc.id in tipoPorMicrociclo ? tipoPorMicrociclo[mc.id] : undefined}
+                      allMicrocycles={indice.semanas}
+                      horizonte={horizonte}
+                      estado={estadosPorMicrociclo[mc.id] ?? null}
+                      resumenPrevisto={previstosPorMicrociclo[mc.id] ?? null}
+                    />
+                  ))}
+                </SemanasConCabecera>
               </section>
             ))}
           </div>
@@ -678,68 +439,6 @@ export function PeriodizationTimeline({
           )}
         </div>
       </div>
-
-      {/* El hueco: sugerencias de su biblioteca + buscador (el «＋» de un día). */}
-      <PanelDelHueco
-        hueco={hueco}
-        onClose={() => setHueco(null)}
-        periodizationId={periodizationId}
-        athleteLevels={athleteLevels}
-        onMasOpciones={(microcycleId, date) => setAddTarget({ microcycleId, date })}
-      />
-
-      {/* Add-assignment sheet */}
-      {addTarget ? (
-        <AddAssignmentSheet
-          open={true}
-          onOpenChange={(o) => {
-            if (!o) setAddTarget(null);
-          }}
-          microcycleId={addTarget.microcycleId}
-          date={addTarget.date}
-          athleteLevels={athleteLevels}
-          userSessions={userSessions}
-          athleteZones={athleteZones}
-        />
-      ) : null}
-
-      {/* Assignment detail sheet */}
-      <AssignmentDetailSheet
-        assignment={detailAssignment}
-        open={detailAssignment !== null}
-        onOpenChange={(o) => {
-          if (!o) setDetailTarget(null);
-        }}
-        periodizationId={periodizationId}
-        weekInMeso={
-          detailAssignment
-            ? (microcycleWeekMap.get(detailAssignment.microcycle_id) ?? 1)
-            : 1
-        }
-        athleteLevels={athleteLevels}
-        warmupOptions={warmupOptions}
-        cooldownOptions={cooldownOptions}
-        escaleras={escaleras}
-        hecho={detailAssignment ? (hechoPorAsignacion[detailAssignment.id] ?? null) : null}
-      />
-
-      {/*
-        Floating ghost during drag. <DragOverlay> portals to document.body by
-        default, so the preview escapes any ancestor `overflow-*` / `transform`
-        and floats above sticky headers/sidebars.
-      */}
-      <DragOverlay dropAnimation={null} zIndex={9999}>
-        {activeDrag?.kind === "workout" ? (
-          <div className="w-64 max-w-xs">
-            <WorkoutItemPreview workout={activeDrag.workout} isOverlay />
-          </div>
-        ) : activeDrag?.kind === "assignment" ? (
-          <div className="w-36">
-            <AssignmentCardGhost assignment={activeDrag.assignment} />
-          </div>
-        ) : null}
-      </DragOverlay>
-    </DndContext>
-    </TimelineProvider>
+    </SemanaEditable>
   );
 }

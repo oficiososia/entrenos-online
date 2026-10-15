@@ -12,9 +12,9 @@ import {
   fetchPeriodizationById,
   fetchPendingProposalsByPeriodization,
   fetchTrainingPhases,
-  fetchUserSessions,
   getCurrentPhase,
 } from "@/lib/periodization/queries";
+import { cargarContextoDeSemana } from "@/lib/periodization/contexto-de-semana-queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
 import {
   parseIncludeTestAthletes,
@@ -45,15 +45,12 @@ import {
   ConmutadorDeVista,
   FotoConSemanaActiva,
 } from "@/components/periodization/conmutador-de-vista";
-import { fetchHechoPorAsignacion } from "@/lib/strava/coach-queries";
 import {
   semanaActivaPorDefecto,
   semanasVaciasPorDelante,
 } from "@/lib/periodization/vista-semanas";
-import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { getMicrocycleSuggestions } from "@/lib/coaching/analysis-queries";
 import { PeriodizationTimeline } from "@/components/periodization/periodization-timeline";
-import { leerVinculoDelPlanDelAtleta } from "@/lib/grupos/plan-del-grupo-queries";
 import { VinculoDelGrupoAviso } from "@/components/grupos/plan-del-grupo/vinculo-en-el-plan";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { EditPeriodizationDialog } from "@/components/periodization/edit-periodization-dialog";
@@ -67,7 +64,6 @@ import { CsvExportButton, ZwoExportButton } from "@/components/export/export-but
 import { Badge } from "@/components/ui/badge";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { selectPlanLinkedEvent } from "@/lib/periodization/resolve-target-event";
-import { fetchUnreadMapForPlan } from "@/lib/messages/queries";
 import { fetchMethodologies, fetchMicrocycleZoneTargets } from "@/lib/methodologies/queries";
 import {
   assignmentsToComplianceInput,
@@ -98,9 +94,7 @@ import { PeriodizationDetailTabs } from "@/components/periodization/periodizatio
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 import { countGeneratedPending } from "@/lib/periodization/validation-queue";
 import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-del-plan";
-import { fetchEscalerasDeCeldas } from "@/lib/periodization/fetch-escaleras";
 import {
-  celdasDelPlan,
   construirTrayectoriaDelPlan,
   contarSesionesPorEstado,
 } from "@/lib/periodization/trayectoria-escalera";
@@ -143,36 +137,33 @@ export default async function PeriodizationDetailPage({
   const allMicrocycleIds = periodization.mesocycles.flatMap((m) =>
     m.microcycles.map((mc) => mc.id),
   );
-  const allAssignmentIds = periodization.mesocycles.flatMap((m) =>
-    m.microcycles.flatMap((mc) => mc.assignments.map((a) => a.id)),
-  );
 
   const supabase = await createClient();
 
   const [
-    userSessions,
-    athleteZones,
+    contexto,
     coachingSuggestions,
     zoneTargetsMap,
     methodologies,
     pendingProposals,
     foto,
-    warmupSessionsRes,
-    cooldownSessionsRes,
     athleteGoalEvents,
     planWarningsRes,
     coachAthletes,
     testAthleteIds,
     trainingPhases,
     planTemplatesAvailable,
-    unreadByAssignment,
-    escalerasRes,
-    hechoPorAsignacion,
-    vinculoDelGrupo,
     funcionesEnReserva,
   ] = await Promise.all([
-    fetchUserSessions(),
-    getAthleteZones(periodization.athlete.id),
+    // Lo que la vista de semanas necesita además de las semanas (sesiones del
+    // entrenador, zonas, piezas de calentamiento, sin leer, escaleras, hecho y
+    // plan del grupo): UNA carga compartida con la semana abierta del mapa de
+    // temporada de un atleta.
+    cargarContextoDeSemana(
+      periodization.id,
+      periodization.athlete.id,
+      periodization.mesocycles.flatMap((m) => m.microcycles),
+    ),
     getMicrocycleSuggestions(periodization.id),
     periodization.methodology_id
       ? fetchMicrocycleZoneTargets(allMicrocycleIds)
@@ -180,19 +171,6 @@ export default async function PeriodizationDetailPage({
     fetchMethodologies(),
     fetchPendingProposalsByPeriodization(periodization.id),
     fetchPeriodizationFoto(periodization.id),
-    // Mismo desajuste que en /library/blocks/[blockId]: tras el split de
-    // 20260805190000 las piezas del histórico se guardan como `preparation` /
-    // `activation`, y pedir solo `warmup` dejaba fuera las 46 sembradas.
-    supabase
-      .from("workout_sessions")
-      .select("id, name, piece_kind, total_duration_estimate_s, disciplines(code)")
-      .in("piece_kind", ["warmup", "preparation", "activation"])
-      .order("name"),
-    supabase
-      .from("workout_sessions")
-      .select("id, name, total_duration_estimate_s, disciplines(code)")
-      .eq("piece_kind", "cooldown")
-      .order("name"),
     fetchGoalEventsByAthlete(supabase, periodization.athlete.id),
     supabase
       .from("plan_warnings")
@@ -211,28 +189,22 @@ export default async function PeriodizationDetailPage({
     // L1 plantillas: sonda de despliegue. `false` (42P01, migración sin
     // aplicar) → el botón "Guardar como plantilla" no se pinta (fail-soft).
     planTemplatesFeatureAvailable(),
-    // Mensajes del atleta sin leer, agrupados por asignación: UNA query sobre
-    // el índice parcial `cam_unread_idx` para todo el plan (F0 de
-    // docs/specs/comunicacion-coach-atleta/spec.md). Con la migración sin
-    // aplicar devuelve `{}` y el calendario se pinta igual que siempre.
-    fetchUnreadMapForPlan(supabase, periodization.athlete.id),
-    // LAS ESCALERAS de todas las celdas que el plan referencia: UNA lectura por
-    // plan (troceada en lotes paralelos por el tope de 1.000 filas de
-    // PostgREST), nunca una por sesión. Alimenta las dos vistas de progresión:
-    // el peldaño de cada entreno en el sheet y la trayectoria de la pestaña.
-    fetchEscalerasDeCeldas(celdasDelPlan(periodization.mesocycles)),
-    // LO HECHO de cada sesión (actividad de Strava emparejada) para la vista
-    // de semanas: una lectura por tramos, nunca lanza.
-    fetchHechoPorAsignacion(supabase, periodization.athlete.id, allAssignmentIds),
-    // PLAN DEL GRUPO: qué sesiones vienen del plan de su grupo, cuáles cambió
-    // él (con lo que tenía el grupo), lápidas, conflictos y lo que revisar.
-    // Fail-soft: sin la migración o sin grupo, el plan se pinta como siempre.
-    leerVinculoDelPlanDelAtleta(supabase, periodization.id),
     // FUNCIONES EN RESERVA (Ajustes › En reserva): plantillas, generar semanas
     // con IA, objetivos por periodo y la fila «Test» de la Foto salen de la
     // vista salvo que él las vuelva a encender. Sin la columna, todo oculto.
     leerFuncionesEnReserva(),
   ]);
+
+  const {
+    userSessions,
+    athleteZones,
+    warmupOptions,
+    cooldownOptions,
+    unreadByAssignment,
+    escalerasRes,
+    hechoPorAsignacion,
+    vinculoDelGrupo,
+  } = contexto;
 
   // LA TRAYECTORIA del plan: la escalera de cada celda con el peldaño que le
   // toca cada semana. Puro sobre lo que ya está cargado (mesociclos +
@@ -303,28 +275,6 @@ export default async function PeriodizationDetailPage({
   // sugerencias del calendario (selectPlanLinkedEvent). `null` es una
   // respuesta: el plan no tiene evento objetivo.
   const linkedGoalEvent = selectPlanLinkedEvent(athleteGoalEvents, id);
-
-  type WcRow = {
-    id: string;
-    name: string;
-    piece_kind?: string | null;
-    total_duration_estimate_s: number | null;
-    disciplines: { code: string } | Array<{ code: string }> | null;
-  };
-  function mapWcOption(row: WcRow) {
-    const disc = Array.isArray(row.disciplines)
-      ? (row.disciplines[0] ?? null)
-      : row.disciplines;
-    return {
-      id: row.id,
-      name: row.name,
-      piece_kind: row.piece_kind ?? null,
-      discipline_code: disc?.code ?? "",
-      total_duration_estimate_s: row.total_duration_estimate_s,
-    };
-  }
-  const warmupOptions = ((warmupSessionsRes.data ?? []) as WcRow[]).map(mapWcOption);
-  const cooldownOptions = ((cooldownSessionsRes.data ?? []) as WcRow[]).map(mapWcOption);
 
   const activeMethodology = periodization.methodology_id
     ? methodologies.find((m) => m.id === periodization.methodology_id) ?? null

@@ -49,7 +49,7 @@
  */
 
 import { formatNumber } from "@/lib/format";
-import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
+import type { AssignmentRow, MesocycleRow, MicrocycleRow } from "@/lib/periodization/queries";
 import {
   GENERATED_MARKER,
   GENERATED_NEW_MARKER,
@@ -394,17 +394,20 @@ export function semanasDelPlan(
   return mapa;
 }
 
-/** Todas las celdas que el plan referencia (para pedirle las escaleras a la BD). */
-export function celdasDelPlan(mesocycles: readonly MesocycleRow[]): number[] {
+/** Todas las celdas que unas semanas referencian (para pedirle las escaleras a la BD). */
+export function celdasDeSemanas(semanas: readonly Pick<MicrocycleRow, "assignments">[]): number[] {
   const ids = new Set<number>();
-  for (const meso of mesocycles) {
-    for (const mc of meso.microcycles) {
-      for (const a of mc.assignments) {
-        for (const e of entrenosDeCatalogo(a)) ids.add(e.blockId);
-      }
+  for (const mc of semanas) {
+    for (const a of mc.assignments) {
+      for (const e of entrenosDeCatalogo(a)) ids.add(e.blockId);
     }
   }
   return [...ids].sort((x, y) => x - y);
+}
+
+/** Todas las celdas que el plan referencia (para pedirle las escaleras a la BD). */
+export function celdasDelPlan(mesocycles: readonly MesocycleRow[]): number[] {
+  return celdasDeSemanas(mesocycles.flatMap((meso) => meso.microcycles));
 }
 
 const ORDEN_DISCIPLINA: Readonly<Record<string, number>> = {

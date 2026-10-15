@@ -90,10 +90,12 @@ export interface PropsDelMapa {
   notaDeVistaPrevia: string | null;
   /**
    * LA SEMANA ABIERTA debajo de la tabla (tocar una semana del plan guardado):
-   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos). Sin él, las
-   * semanas no se abren. Recibe el lunes de la semana.
+   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos; en el atleta,
+   * sus entrenos). Sin él, las semanas no se abren. Recibe el lunes de la semana
+   * y las horas que el mapa prevé para ella (`null` si no prevé ninguna): es lo
+   * que el mapa dice en su columna de horas, con el borrador ya aplicado.
    */
-  debajoDeLaSemana?: (lunes: string) => React.ReactNode;
+  debajoDeLaSemana?: (lunes: string, horasDeLaSemana: number | null) => React.ReactNode;
 }
 
 /** `ruta` con un parámetro más (respeta los que ya lleva, como `?tab=`). */
@@ -104,6 +106,12 @@ function enlace(ruta: string, clave: string, valor: string): string {
   p.delete("nuevo");
   p.set(clave, valor);
   return `${camino}?${p.toString()}`;
+}
+
+/** Las horas que el mapa prevé para la semana de ese lunes; `null` si no prevé ninguna. */
+function horasPrevistasDe(semanas: ReadonlyArray<{ inicio: string; horas_total: number }>, lunes: string): number | null {
+  const horas = semanas.find((s) => s.inicio === lunes)?.horas_total ?? 0;
+  return horas > 0 ? horas : null;
 }
 
 function leerCrudo(clave: string): string | null {
@@ -473,7 +481,9 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
         barra={<VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />}
       />
 
-      {modo === "plan" && debajoDeLaSemana && semanaAbierta ? debajoDeLaSemana(semanaAbierta) : null}
+      {modo === "plan" && debajoDeLaSemana && semanaAbierta
+        ? debajoDeLaSemana(semanaAbierta, horasPrevistasDe(mapa.semanas, semanaAbierta))
+        : null}
 
       <AvisosDelMapa avisos={mapa.avisos} onBloque={(i) => setSeleccion({ bloque: i, deporte: null })} avisosDeLectura={datos.avisosDeLectura} />
 

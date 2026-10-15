@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import {
-  assignmentLoad,
   computePlanTotals,
   lineaDeSesiones,
   PlanTotals,
 } from "./plan-totals";
+import { cargaDeAsignacion } from "@/lib/periodization/totales-por-disciplina";
 import type {
   AssignmentRow,
   MesocycleRow,
@@ -134,7 +134,7 @@ function plan(assignments: AssignmentRow[]): MesocycleRow[] {
 
 /* -------------------------------------------------------------------------- */
 
-describe("assignmentLoad", () => {
+describe("cargaDeAsignacion", () => {
   it("suma TODOS los segmentos de una sesión compuesta y la atribuye al disc_code del main", () => {
     const a = assignment({
       session: session({
@@ -152,7 +152,7 @@ describe("assignmentLoad", () => {
       }),
     });
 
-    expect(assignmentLoad(a)).toEqual({
+    expect(cargaDeAsignacion(a)).toEqual({
       code: "ciclismo",
       duration: 2700,
       volume: 0,
@@ -181,7 +181,7 @@ describe("assignmentLoad", () => {
       }),
     });
 
-    expect(assignmentLoad(a)).toEqual({
+    expect(cargaDeAsignacion(a)).toEqual({
       code: "natacion",
       duration: 2880,
       volume: 2400,
@@ -204,7 +204,7 @@ describe("assignmentLoad", () => {
     });
 
     // 600 (override) + 1800 (main), NUNCA 1200 + 600 + 1800.
-    expect(assignmentLoad(a).duration).toBe(2400);
+    expect(cargaDeAsignacion(a).duration).toBe(2400);
   });
 
   it("cae a la disciplina de la sesión cuando el main no tiene bloque de catálogo", () => {
@@ -222,7 +222,7 @@ describe("assignmentLoad", () => {
       }),
     });
 
-    expect(assignmentLoad(a)).toEqual({
+    expect(cargaDeAsignacion(a)).toEqual({
       code: "carrera",
       duration: 3600,
       volume: 0,
@@ -238,7 +238,7 @@ describe("assignmentLoad", () => {
       }),
     });
 
-    expect(assignmentLoad(a)).toEqual({
+    expect(cargaDeAsignacion(a)).toEqual({
       code: "carrera",
       duration: 2700,
       volume: 10000,
@@ -246,7 +246,7 @@ describe("assignmentLoad", () => {
   });
 
   it("no atribuye nada cuando la asignación no tiene ni workout ni sesión", () => {
-    expect(assignmentLoad(assignment({ custom_description: "rodaje libre" })))
+    expect(cargaDeAsignacion(assignment({ custom_description: "rodaje libre" })))
       .toEqual({ code: null, duration: 0, volume: 0 });
   });
 });
@@ -505,14 +505,14 @@ describe("la duración del PLAN manda sobre la del catálogo", () => {
       workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
       planned_duration_s: 10800,
     });
-    expect(assignmentLoad(a).duration).toBe(10800);
+    expect(cargaDeAsignacion(a).duration).toBe(10800);
   });
 
   it("sin `planned_duration_s` hereda la del catálogo (sin regresión)", () => {
     const a = assignment({
       workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
     });
-    expect(assignmentLoad(a).duration).toBe(12480);
+    expect(cargaDeAsignacion(a).duration).toBe(12480);
   });
 
   it("los Totales dan lo mismo que el panel de Cumplimiento para la misma semana", () => {
