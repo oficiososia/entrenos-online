@@ -271,12 +271,17 @@ describe("sanearResumen: cada afirmación con su procedencia, o fuera", () => {
 });
 
 describe("estimarCosteDeResumen: lo que enseña el botón antes de gastar", () => {
-  it("una temporada típica (550 filas, 53 semanas) cae en la horquilla medida de 0,05-0,20 $", () => {
-    const e = estimarCosteDeResumen(550, 53);
-    expect(e.probableUsd).toBeGreaterThan(0.05);
-    expect(e.probableUsd).toBeLessThan(0.12);
-    expect(e.maximoUsd).toBeGreaterThan(e.probableUsd);
-    expect(e.maximoUsd).toBeLessThanOrEqual(0.2);
+  it("calibrada con las dos llamadas reales del 15-oct: estima algo por ENCIMA de lo que costaron", () => {
+    // 468 filas costaron 0,1028 $; 541 filas, 0,1061 $ (gpt-5, 53 semanas).
+    const a = estimarCosteDeResumen(468, 53);
+    const b = estimarCosteDeResumen(541, 53);
+    expect(a.probableUsd).toBeGreaterThanOrEqual(0.1028);
+    expect(a.probableUsd).toBeLessThan(0.12);
+    expect(b.probableUsd).toBeGreaterThanOrEqual(0.1061);
+    expect(b.probableUsd).toBeLessThan(0.125);
+    expect(b.maximoUsd).toBeGreaterThan(b.probableUsd);
+    // El tope de salida (16 mil) acota el peor caso.
+    expect(b.maximoUsd).toBeLessThanOrEqual(0.21);
   });
 
   it("las guardas de la llamada: sin reintento y con tope de salida", () => {
