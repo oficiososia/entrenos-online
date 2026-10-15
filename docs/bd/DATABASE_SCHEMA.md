@@ -202,3 +202,19 @@ directamente en remoto; ver RPC_REFERENCE); las de intervals.icu, su traída
 ¹ Migración `20261013100000` (sin aplicar a 2026-10-13). El «hecho» de una asignación
 (`completed_by`/`actual_tss_source = 'actividad'`) sale de sus actividades de las DOS
 tablas desde `20261013100100`; antes, solo de Strava (valor `'strava'`).
+
+## 10. Corpus histórico (lo planificado de TrainingPeaks y el resumen de temporada)
+
+**SIN APLICAR** (migración `20261015090000_corpus_temporadas.sql`, F4 del importador). Tablas
+`corpus_*` **sin clave ajena al plan vivo**: la única unión con lo vivo es `corpus_identidad`.
+RLS: solo el entrenador que lo importó (`corpus_perfiles.coach_id = auth.uid()`; las otras tres
+heredan por su perfil); **la app del atleta no lee nada** y nada a `anon`. Diseño y esquema
+exacto: [`specs/importador-tp-atletas/propuesta.md`](../specs/importador-tp-atletas/propuesta.md)
+§3.2; probada sobre Postgres en memoria en `lib/corpus/migracion-corpus.test.ts`.
+
+| Tabla | Propósito | Columnas clave | RLS |
+| --- | --- | --- | --- |
+| `corpus_perfiles` | Un SEUDÓNIMO por atleta, del entrenador que importó su histórico. | `id`, `coach_id` (default `auth.uid()`) | coach dueño: `select, insert, delete` |
+| `corpus_identidad` | La ÚNICA unión seudónimo ↔ `athletes.id` (1:1 en los dos sentidos). Trigger de OLVIDO `corpus_identidad_olvido` (`private.corpus_olvidar_perfil`, SECURITY DEFINER): al borrarse —a mano o en cascada con la ficha— borra el perfil y, en cascada, todo lo suyo. | `perfil_id` PK FK, `athlete_id` UNIQUE FK (cascada) | dueño del perfil: `select, insert, delete`; al crearla, además `fn_athlete_managed_by_coach(athlete_id)` |
+| `corpus_sesiones` | Lo PLANIFICADO de cada fila de `workouts.csv` (las 6 columnas de TP). Nada ejecutado: CHECK `corpus_sesiones_es_planificada` (la frontera de `filaDeCrudo`). Se borra por sello al deshacer. | `perfil_id`, `importacion_id` FK → `tp_importaciones` (cascada), `huella` (UNIQUE por perfil; CHECK: empieza por `perfil_id\|`, nunca por el id del atleta), `workout_day`, `tipo`, `titulo`, `descripcion`, `duracion_planificada_h`, `distancia_planificada_m` | dueño del perfil: `select, insert, delete`; al insertar, el sello tiene que ser una importación suya |
+| `corpus_temporadas` | Una por perfil y temporada (corte del 1-jul, calculado por `temporadaDe`): el perfil anónimo de entonces, el RESUMEN del modelo con procedencia y el VEREDICTO del entrenador encima. Sin sello. | UNIQUE (`perfil_id`, `desde`), `hasta` (≤ 365 días), `perfil_entonces` jsonb, `resumen` jsonb, `estado` (`pendiente`\|`generado`\|`error`), `modelo`, `coste_usd` numeric(10,6), `error_mensaje`, `generado_at`, `veredicto` (`pendiente`\|`confirmado`\|`corregido`), `veredicto_texto`, `veredicto_at` | dueño del perfil: `select, insert, delete` + UPDATE solo de las columnas que cambian tras crearla (no `perfil_id`/`desde`/`hasta`) |
