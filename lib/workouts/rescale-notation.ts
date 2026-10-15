@@ -1,6 +1,15 @@
 /**
  * MECÁNICA (b) DE SU DOCTRINA: BAJAR LOS METROS EN PROPORCIÓN.
  *
+ * ⚠️ DESDE EL 2026-10-15 ESTA YA NO ES LA (b) DEL ESCALADO DE NIVEL. Ésa vive
+ * en `lib/workouts/operadores.ts` (`bajarTodasEnProporcion`), y la diferencia
+ * importa: aquí se reescalan TAMBIÉN la `r=` y la `R=` en metros
+ * (`3x(200 r=100 + 8x50 C/1’)R=200` ×0,875 → `r=75 … R=175`), y él no las
+ * mueve nunca (docs/specs/rejilla-derivada/propuesta.md §8.2). Lo que sigue
+ * vivo aquí: `reescalarDuraciones`, que usa `assignment-prescription.ts` para
+ * conciliar un texto de catálogo con la duración del plan. `reescalarMetros` ya
+ * no lo llama la app (solo sus tests); retirarlo no entraba en el §1.2.
+ *
  * Literal del bloque de doctrina que él dictó (`COLUMN_SYSTEM`,
  * `lib/ai/catalog-generators.ts`):
  *
