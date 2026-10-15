@@ -53,6 +53,34 @@ vi.mock("@/components/library/escribir-entreno-panel", () => ({
 
 vi.mock("./toast-con-deshacer", () => ({ toastConDeshacer: vi.fn() }))
 
+/** «Generar para los diez» (P8): la vista previa y la escritura, sustituidas. */
+const previaDiezMock = vi.fn()
+const generarDiezMock = vi.fn()
+vi.mock("@/app/(app)/library/generar-diez-niveles-actions", () => ({
+  previsualizarDiezNiveles: (...a: unknown[]) => previaDiezMock(...a),
+  generarDiezNiveles: (...a: unknown[]) => generarDiezMock(...a),
+  deshacerGenerarDiezNiveles: vi.fn(),
+}))
+const nivelPlaneado = (nivel: number, accion: string, texto: string | null) => ({
+  nivel,
+  accion,
+  texto,
+  operador: null,
+  coincide_con: null,
+  ocupante: null,
+  objetivo: null,
+  volumen: null,
+})
+const DIEZ = {
+  coord: { discipline_code: "carrera", zone_code: "Z4", objective_code: "desarrollo_progresion" },
+  semilla: { workout_id: 777, nivel: 8, variation_index: 6, texto: "6x4’Z4 r=2’Z1" },
+  niveles: [
+    nivelPlaneado(7, "escribir", "6x3’30Z4 r=2’Z1"),
+    nivelPlaneado(8, "semilla", "6x4’Z4 r=2’Z1"),
+    nivelPlaneado(9, "suyo", "6x4’Z4 r=2’Z1"),
+  ],
+}
+
 /**
  * El selector de Base UI no responde a clics sintéticos en jsdom (elige con
  * eventos de puntero que jsdom no emite). Se sustituye por uno mínimo con el
@@ -155,6 +183,9 @@ beforeEach(() => {
   previewMock.mockReset()
   duplicateMock.mockReset()
   panelMock.mockReset()
+  previaDiezMock.mockReset()
+  generarDiezMock.mockReset()
+  previaDiezMock.mockResolvedValue({ ok: true, data: DIEZ })
   previewMock.mockImplementation(async (_src: string, destinos: string[], opts: { progresar?: boolean; elecciones?: Array<{ workoutId: number }> }) => {
     const elegido = opts.elecciones?.[0]?.workoutId
     return {
@@ -255,5 +286,38 @@ describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
         elecciones: [{ semana: "b", origen: "src-mar", workoutId: 777 }],
       }),
     )
+  })
+
+  it("y se ofrece llevarlo a los otros niveles: vista previa sin escribir, y solo al pulsar se escribe", async () => {
+    previaDiezMock.mockResolvedValue({ ok: true, data: DIEZ })
+    generarDiezMock.mockResolvedValue({
+      ok: true,
+      data: { ...DIEZ, deshacer: { zona: "Z4", escritos: [{}], familia_ligada: [], family_id: null } },
+    })
+    abrir(true)
+    fireEvent.click(await screen.findByTestId("selector-peldano"))
+    fireEvent.click(await screen.findByRole("option", { name: "Escribir otro" }))
+    fireEvent.click(screen.getByRole("button", { name: "guardar en la biblioteca" }))
+
+    const tabla = await screen.findByTestId("diez-niveles")
+    await waitFor(() => expect(previaDiezMock).toHaveBeenCalledWith(777))
+    expect(await within(tabla).findByText("6x3’30Z4 r=2’Z1")).toBeTruthy()
+    expect(generarDiezMock).not.toHaveBeenCalled()
+
+    fireEvent.click(within(tabla).getByRole("button", { name: "Escribir en 1 nivel" }))
+    await waitFor(() => expect(generarDiezMock).toHaveBeenCalledWith(777))
+    await waitFor(() => expect(screen.queryByTestId("diez-niveles")).toBeNull())
+  })
+
+  it("«Ahora no» lo cierra sin escribir nada", async () => {
+    previaDiezMock.mockResolvedValue({ ok: true, data: DIEZ })
+    abrir(true)
+    fireEvent.click(await screen.findByTestId("selector-peldano"))
+    fireEvent.click(await screen.findByRole("option", { name: "Escribir otro" }))
+    fireEvent.click(screen.getByRole("button", { name: "guardar en la biblioteca" }))
+    const tabla = await screen.findByTestId("diez-niveles")
+    fireEvent.click(within(tabla).getByRole("button", { name: "Ahora no" }))
+    await waitFor(() => expect(screen.queryByTestId("diez-niveles")).toBeNull())
+    expect(generarDiezMock).not.toHaveBeenCalled()
   })
 })
