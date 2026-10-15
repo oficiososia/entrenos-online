@@ -2,17 +2,20 @@
 
 /**
  * duplicar-semana-del-grupo.tsx — «Duplicar» en la cabecera de la semana del
- * GRUPO: los huecos de esta semana, tal cual, a las N semanas siguientes del
- * plan. Antes de escribir enseña, semana a semana, lo que va a pasar
- * (`previsualizarDuplicadoDeHuecosAction`: la misma cuenta que la escritura).
- * Una semana que ya tiene huecos tuyos se salta salvo que actives «Sustituir»
- * (la segunda confirmación, con cuántos se quitan); lo que ya pasó no se toca.
- * Lo hecho se deshace desde el aviso. La regla vive en
- * `lib/grupos/duplicar-huecos.ts`; esto solo la enseña y la pide.
+ * GRUPO: los huecos de esta semana a las N semanas siguientes del plan, tal
+ * cual o con «Progresar» (apagado de salida, como en el plan de un atleta).
+ * Antes de escribir enseña, semana a semana, lo que va a pasar
+ * (`previsualizarDuplicadoDeHuecosAction`: la misma cuenta que la escritura, y
+ * su huella viaja con el clic: si al escribir ya no es la misma, no escribe y
+ * se vuelve a calcular). Una semana que ya tiene huecos de hoy en adelante se
+ * salta salvo que actives «Sustituir» (con cuántos se quitan y cuántos cambios
+ * individuales se quedan); lo que ya pasó no se toca. Lo hecho se deshace
+ * desde el aviso. La regla vive en `lib/grupos/duplicar-huecos.ts`; esto solo
+ * la enseña y la pide.
  */
 
 import * as React from "react";
-import { Copy, Loader2 } from "lucide-react";
+import { Copy, Loader2, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -29,15 +32,13 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
+import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import type { DestinoDelDuplicado, PlanDeDuplicado } from "@/lib/grupos/duplicar-huecos";
 import {
   deshacerDuplicadoDeHuecosAction,
   duplicarHuecosAction,
   previsualizarDuplicadoDeHuecosAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
-
-/** Tope de semanas de una vez (`MAX_SEMANAS_DUPLICAR`, el mismo que el núcleo). */
-const MAX = 12;
 
 export function DuplicarSemanaDelGrupo({
   grupoId,
@@ -58,16 +59,19 @@ export function DuplicarSemanaDelGrupo({
   const [abierto, setAbierto] = React.useState(false);
   const [cuantas, setCuantas] = React.useState(1);
   const [sustituir, setSustituir] = React.useState(false);
+  const [progresar, setProgresar] = React.useState(false);
+  /** Sube cuando la escritura se niega (algo cambió): se vuelve a calcular. */
+  const [recarga, setRecarga] = React.useState(0);
   const [pendiente, startTransition] = React.useTransition();
-  const tope = Math.min(MAX, semanasDespues);
-  const clave = `${cuantas}|${sustituir ? "s" : "-"}`;
+  const tope = Math.min(MAX_SEMANAS_DUPLICAR, semanasDespues);
+  const clave = `${cuantas}|${sustituir ? "s" : "-"}|${progresar ? "p" : "-"}|${recarga}`;
 
   const [previa, setPrevia] = React.useState<{ clave: string; plan: PlanDeDuplicado | null; error: string | null } | null>(null);
 
   React.useEffect(() => {
     if (!abierto || tope < 1) return;
     let vivo = true;
-    previsualizarDuplicadoDeHuecosAction({ planId, origenId: semana.id, cuantas, sustituir })
+    previsualizarDuplicadoDeHuecosAction({ planId, origenId: semana.id, cuantas, sustituir, progresar })
       .then((r) => {
         if (vivo) setPrevia({ clave, plan: r.ok ? r.data : null, error: r.ok ? null : r.error });
       })
@@ -77,19 +81,22 @@ export function DuplicarSemanaDelGrupo({
     return () => {
       vivo = false;
     };
-  }, [abierto, tope, planId, semana.id, cuantas, sustituir, clave]);
+  }, [abierto, tope, planId, semana.id, cuantas, sustituir, progresar, clave]);
 
   const vigente = previa?.clave === clave ? previa : null;
   const plan = vigente?.plan ?? null;
   const ocupadas = plan?.destinos.filter((d) => d.estado === "ocupada" || d.estado === "sustituir") ?? [];
-  const yaTienen = ocupadas.reduce((n, d) => n + d.yaTiene, 0);
+  /** Lo que «Sustituir» quitaría de verdad (de hoy en adelante, sin cambios individuales). */
+  const quitables = ocupadas.reduce((n, d) => n + d.quitables, 0);
+  const cambiosIndividuales = plan?.destinos.reduce((n, d) => n + d.cambiosIndividuales, 0) ?? 0;
 
   function duplicar() {
     if (!plan || plan.crea === 0 || pendiente) return;
     startTransition(async () => {
-      const r = await duplicarHuecosAction(grupoId, { planId, origenId: semana.id, cuantas, sustituir });
+      const r = await duplicarHuecosAction(grupoId, { planId, origenId: semana.id, cuantas, sustituir, progresar, huella: plan.huella });
       if (!r.ok) {
         toast.error(r.error);
+        setRecarga((n) => n + 1);
         router.refresh();
         return;
       }
@@ -109,6 +116,7 @@ export function DuplicarSemanaDelGrupo({
       });
       setAbierto(false);
       setSustituir(false);
+      setProgresar(false);
       setCuantas(1);
       router.refresh();
     });
@@ -151,10 +159,25 @@ export function DuplicarSemanaDelGrupo({
             ))}
           </div>
 
+          <label className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2 text-xs pointer-coarse:min-h-11">
+            <span className="flex items-center gap-1 font-medium text-foreground">
+              <TrendingUp className="size-3 text-muted-foreground" aria-hidden="true" />
+              Progresar los entrenos
+            </span>
+            <Switch checked={progresar} onCheckedChange={setProgresar} size="sm" disabled={pendiente} aria-label="Progresar los entrenos" />
+          </label>
+
           {ocupadas.length > 0 || sustituir ? (
             <label className="flex items-center justify-between gap-3 rounded-md border border-destructive/30 px-2.5 py-2 text-xs pointer-coarse:min-h-11">
-              <span className="font-medium text-foreground">
-                Sustituir {yaTienen} hueco{yaTienen === 1 ? "" : "s"} en {ocupadas.length} semana{ocupadas.length === 1 ? "" : "s"}
+              <span className="flex flex-wrap items-baseline gap-x-2 font-medium text-foreground">
+                <span>
+                  Sustituir {quitables} hueco{quitables === 1 ? "" : "s"} en {ocupadas.length} semana{ocupadas.length === 1 ? "" : "s"}
+                </span>
+                {cambiosIndividuales > 0 ? (
+                  <span data-cambios-individuales={cambiosIndividuales} className="font-normal text-violet-700 dark:text-violet-300">
+                    {cambiosIndividuales} cambio{cambiosIndividuales === 1 ? "" : "s"} individual{cambiosIndividuales === 1 ? "" : "es"}
+                  </span>
+                ) : null}
               </span>
               <Switch checked={sustituir} onCheckedChange={setSustituir} size="sm" disabled={pendiente} aria-label="Sustituir lo que ya hay" />
             </label>
@@ -209,13 +232,27 @@ function FilaDeDestino({ d }: { d: DestinoDelDuplicado }) {
       )}
     >
       <span className="font-mono tabular-nums">{formatShortDate(d.weekStart)}</span>
-      {d.estado === "copiar" ? null : (
+      {d.estado === "copiar" || (d.estado === "sustituir" && d.quitables === 0) ? null : (
         <span>
           {ESTADO[d.estado]}
-          {d.estado === "ocupada" || d.estado === "sustituir" ? ` ${d.aQuitar.length > 0 ? d.aQuitar.length : d.yaTiene}` : ""}
+          {d.estado === "ocupada" || d.estado === "sustituir" ? ` ${d.quitables}` : ""}
         </span>
       )}
-      {d.nuevos.length > 0 ? <span className="ml-auto font-mono tabular-nums text-foreground">+{d.nuevos.length}</span> : null}
+      {d.cambiosIndividuales > 0 && d.estado !== "pasada" ? (
+        <span className="text-violet-700 dark:text-violet-300">
+          {d.cambiosIndividuales} cambio{d.cambiosIndividuales === 1 ? "" : "s"} individual{d.cambiosIndividuales === 1 ? "" : "es"}
+        </span>
+      ) : null}
+      {d.descarga && d.estado !== "pasada" ? <span className="rounded border border-border px-1 text-muted-foreground">descarga</span> : null}
+      <span className="ml-auto flex items-center gap-2 font-mono tabular-nums text-foreground">
+        {d.progresados > 0 ? (
+          <span className="flex items-center gap-0.5" aria-label={`${d.progresados} cambian de peldaño`}>
+            <TrendingUp className="size-3" aria-hidden="true" />
+            {d.progresados}
+          </span>
+        ) : null}
+        {d.nuevos.length > 0 ? <span>+{d.nuevos.length}</span> : null}
+      </span>
     </li>
   );
 }

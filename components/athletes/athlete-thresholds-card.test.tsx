@@ -136,7 +136,12 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockFetch.mockReset();
   vi.mocked(upsertAthleteThreshold).mockResolvedValue({ ok: true });
-  vi.mocked(upsertAthleteHeartRates).mockResolvedValue({ ok: true });
+  vi.mocked(upsertAthleteHeartRates).mockResolvedValue({
+    ok: true,
+    guardado: { thresholdHr: 165, maxHr: 190 },
+    tss: { estado: "recalculado", actualizadas: 4, sinBase: 0, bloqueadas: 0 },
+    historialAnotado: true,
+  });
 });
 
 // ---------------------------------------------------------------------------
@@ -315,6 +320,25 @@ describe("guardado unificado", () => {
       });
     });
     expect(upsertAthleteThreshold).not.toHaveBeenCalled();
+    // El guardado de la FC recalcula el TSS y el aviso lo cuenta (sin «zonas»).
+    await waitFor(() =>
+      expect(toast.success).toHaveBeenCalledWith("FC guardada y TSS recalculado en 4 actividades."),
+    );
+  });
+
+  it("la FC del histórico cuelga de la fila FC", () => {
+    render(
+      <AthleteThresholdsCard
+        athleteId={ATHLETE}
+        disciplines={DISCIPLINES}
+        physiology={EMPTY_PHYSIOLOGY}
+        bodyWeightKg={null}
+        propuestaFc={<span data-testid="hueco-fc">Del histórico</span>}
+      />,
+    );
+    expect(
+      screen.getByTestId("umbral-fila-fc").contains(screen.getByTestId("hueco-fc")),
+    ).toBe(true);
   });
 
   it("ritmo inválido: toast de error y NO llama a la action", async () => {

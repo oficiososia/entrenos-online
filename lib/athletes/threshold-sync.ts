@@ -204,11 +204,19 @@ export type TssRecalculo =
 /**
  * El aviso que ve el entrenador tras guardar un umbral. `tono` decide si es
  * un éxito o un aviso: un TSS que no se pudo recalcular NO es un éxito.
+ *
+ * `que = "fc"`: tras guardar la FC (`guardarFc`). La FC no mueve las zonas
+ * (salen del ritmo, el FTP y la CSS), así que no se dice «zonas al día»; y
+ * que el TSS no cambie es lo normal cuando solo cambia la FC máxima.
  */
-export function mensajeUmbralGuardado(tss: TssRecalculo): {
+export function mensajeUmbralGuardado(
+  tss: TssRecalculo,
+  que: "umbral" | "fc" = "umbral",
+): {
   tono: "ok" | "aviso";
   texto: string;
 } {
+  if (que === "fc") return mensajeFcGuardada(tss);
   switch (tss.estado) {
     case "recalculado": {
       if (tss.bloqueadas > 0) {
@@ -232,6 +240,34 @@ export function mensajeUmbralGuardado(tss: TssRecalculo): {
       return {
         tono: "aviso",
         texto: `Umbral guardado y zonas al día, pero el TSS no se ha podido recalcular (${tss.motivo}). Pulsa «Recalcular TSS».`,
+      };
+  }
+}
+
+function mensajeFcGuardada(tss: TssRecalculo): { tono: "ok" | "aviso"; texto: string } {
+  switch (tss.estado) {
+    case "recalculado": {
+      if (tss.bloqueadas > 0) {
+        return {
+          tono: "aviso",
+          texto: `FC guardada, pero ${tss.bloqueadas} actividades no se dejaron recalcular (permisos): su TSS sigue con la FC anterior.`,
+        };
+      }
+      const n = tss.actualizadas;
+      return {
+        tono: "ok",
+        texto:
+          n === 0
+            ? "FC guardada; no hay actividades cuyo TSS recalcular."
+            : `FC guardada y TSS recalculado en ${n} ${n === 1 ? "actividad" : "actividades"}.`,
+      };
+    }
+    case "sin_cambio":
+      return { tono: "ok", texto: `FC guardada; el TSS no cambia: ${tss.motivo}` };
+    case "fallido":
+      return {
+        tono: "aviso",
+        texto: `FC guardada, pero el TSS no se ha podido recalcular (${tss.motivo}). Pulsa «Recalcular TSS».`,
       };
   }
 }

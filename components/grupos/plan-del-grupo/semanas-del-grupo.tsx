@@ -26,7 +26,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { formatShortDate, parseDate, shiftIso } from "@/lib/periodization/utils";
-import { huecosPorDia, tarjetaDeHueco, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
+import { huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
 import {
   CLASE_CABECERA_DE_SEMANA,
   COLUMNAS_SEMANA,
@@ -109,12 +109,16 @@ export function SemanasDelGrupo({
   const s = i >= 0 ? ordenadas[i]! : null;
   const deLaSemana = React.useMemo(() => plan.huecos.filter((h) => h.microcycleId === semanaId), [plan.huecos, semanaId]);
   const dias = React.useMemo(() => huecosPorDia(deLaSemana, semanaId), [deLaSemana, semanaId]);
-  const totales = React.useMemo(() => totalesDeHuecos(deLaSemana), [deLaSemana]);
   const recibe = verComo ? (plan.recibe[verComo] ?? {}) : null;
   // «Ver como Luis» enseña también lo que cambiaste a mano en Luis, en su hueco.
   const cambiosDe = React.useMemo(
     () => new Map(plan.cambios.filter((c) => c.athleteId === verComo).map((c) => [c.slotId, c] as const)),
     [plan.cambios, verComo],
+  );
+  // El TOTAL es el de lo que se ve: el del grupo, o lo que recibe Luis.
+  const totales = React.useMemo(
+    () => (recibe ? totalesComoAtleta(deLaSemana, recibe, cambiosDe) : totalesDeHuecos(deLaSemana)),
+    [deLaSemana, recibe, cambiosDe],
   );
   const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
 

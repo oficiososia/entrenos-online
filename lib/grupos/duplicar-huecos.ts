@@ -1,8 +1,9 @@
 /**
  * duplicar-huecos.ts — «Duplicar semana» en el PLAN DEL GRUPO: los huecos de
- * una semana, tal cual, a las N semanas siguientes del plan. Es la regla, pura
- * (sin BD, sin reloj): de aquí sale la vista previa y EXACTAMENTE lo que se
- * escribe (`duplicar-huecos-escritura.ts` ejecuta este plan, nunca otro).
+ * una semana a las N semanas siguientes del plan. Es la regla, pura (sin BD,
+ * sin reloj): de aquí sale la vista previa y EXACTAMENTE lo que se escribe
+ * (`duplicar-huecos-escritura.ts` ejecuta este plan, nunca otro, y se niega si
+ * el plan recalculado ya no es el que enseñó: `huellaDelPlan`).
  *
  * ── LAS REGLAS ──────────────────────────────────────────────────────────────
  * · Se copia el hueco ENTERO: día, orden en el día, hora, disciplina, zona,
@@ -12,21 +13,29 @@
  * · Lo que ya pasó no se toca: una semana destino ya vivida entera se queda
  *   como está, y en la semana en curso no entra nada en un día anterior a hoy
  *   (ni se quita nada de esos días).
- * · Una semana destino que YA TIENE huecos suyos no se toca sin una segunda
- *   confirmación (`sustituir`): sin ella se salta entera; con ella se quitan
- *   sus huecos de hoy en adelante (borrado en blando, se deshace) y entran
- *   las copias.
- * · PROGRESIÓN: por defecto, ninguna (el mismo peldaño). El sitio donde se
- *   enchufa la política de progresión del entrenador es `elegirPeldano`
- *   (ver `planDeDuplicarHuecos`); solo se pregunta por huecos con escalera y
- *   peldaño que no estén fijados.
+ * · Una semana destino que YA TIENE huecos de hoy en adelante no se toca sin
+ *   una segunda confirmación (`sustituir`): sin ella se salta entera; con ella
+ *   se quitan esos huecos (borrado en blando, se deshace) y entran las copias.
+ *   Los huecos de días ya pasados no cuentan: ni se quitan ni ocupan.
+ * · LO INDIVIDUAL NO SE PISA: un hueco con cambios individuales vivos (lo que
+ *   cambiaste a mano en un atleta, `group_slot_overrides`) NUNCA se sustituye:
+ *   se queda, con sus cambios, y la copia de ese día y esa disciplina no entra
+ *   (una por cada hueco que se queda). Sustituirlo haría que «Aplicar»
+ *   devolviera lo que quitaste a Luis o le doblara la sesión que le cambiaste.
+ * · PROGRESIÓN: por defecto, ninguna (el mismo peldaño). Con «Progresar», la
+ *   del entrenador (`progresionPorOrdenDelGrupo`: la MISMA política que el plan
+ *   de un atleta, progresion-por-orden.ts, sobre la escalera del hueco). Solo
+ *   se pregunta por huecos con escalera y peldaño que no estén fijados.
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
  */
 
+import { pasosRelativosDesdeLaBase } from "@/lib/periodization/duplicate-week";
+import { peldanoDeLaSemana } from "@/lib/periodization/progresion-por-orden";
+import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
-import type { HuecoDelGrupo } from "./hueco";
+import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
 /** Una semana del plan del grupo. */
 export interface SemanaDelPlanDelGrupo {
@@ -35,6 +44,10 @@ export interface SemanaDelPlanDelGrupo {
   weekStart: string;
   /** `microcycles.microcycle_type` tal cual (CARGA, REC…); null = sin fijar. */
   microcycleType: string | null;
+  /** Su bloque: la progresión reinicia al cambiar de bloque. */
+  mesocycleId?: string;
+  /** ¿Descarga? (el tipo guardado o, sin él, el derivado: el mismo que pinta la semana). */
+  descarga?: boolean;
 }
 
 /** La semana a la que va la copia, para la política de progresión. */
@@ -72,9 +85,9 @@ export interface HuecoNuevoDeCopia {
 export type EstadoDelDestino =
   /** Entran las copias. */
   | "copiar"
-  /** Ya tiene huecos suyos y no se ha confirmado sustituir: no se toca. */
+  /** Ya tiene huecos de hoy en adelante y no se ha confirmado sustituir: no se toca. */
   | "ocupada"
-  /** Ya tenía huecos y se confirmó: se quitan los de hoy en adelante y entran las copias. */
+  /** Ya tenía huecos y se confirmó: se quitan los de hoy en adelante (salvo los con cambios) y entran las copias. */
   | "sustituir"
   /** Ya pasó entera: no se toca. */
   | "pasada";
@@ -83,14 +96,22 @@ export interface DestinoDelDuplicado {
   microcycleId: string;
   weekStart: string;
   estado: EstadoDelDestino;
-  /** Huecos vivos que ya tenía. */
-  yaTiene: number;
+  /** Semana de descarga (para leer la progresión). */
+  descarga: boolean;
+  /** Los huecos que «Sustituir» quitaría (de hoy en adelante y sin cambios individuales). */
+  quitables: number;
+  /** Cambios individuales vivos en los huecos que se quedan (de hoy en adelante). */
+  cambiosIndividuales: number;
+  /** Ids de los huecos que se quedan por tener cambios individuales. */
+  conservados: string[];
   /** Los que entran. */
   nuevos: HuecoNuevoDeCopia[];
-  /** Ids de los suyos que se quitan (solo con `sustituir`, solo de hoy en adelante). */
+  /** Ids de los suyos que se quitan (solo con `sustituir`). */
   aQuitar: string[];
   /** Copias que no entran por caer en un día que ya pasó. */
   saltadosPorPasados: number;
+  /** Copias que no entran porque ese día y esa disciplina los ocupa un hueco que se queda. */
+  chocan: number;
   /** Copias que cambiaron de peldaño (por `elegirPeldano`). */
   progresados: number;
 }
@@ -102,16 +123,22 @@ export interface PlanDeDuplicado {
   crea: number;
   /** Huecos suyos que se quitan en total. */
   quita: number;
-  /** Semanas que ya tienen huecos (las que esperan, o recibieron, la segunda confirmación). */
+  /** Semanas que ya tienen huecos de hoy en adelante (las que esperan, o recibieron, la segunda confirmación). */
   ocupadas: number;
+  /** Cambios individuales en juego (en los huecos que se quedan). */
+  cambiosIndividuales: number;
+  /** Copias que cambian de peldaño. */
+  progresados: number;
+  /** Lo que se enseñó, resumido: la escritura se niega si su plan ya no es este. */
+  huella: string;
 }
 
 /** Las N semanas que siguen a `origenId` en el plan (por lunes). PURA. */
-export function semanasSiguientes(
-  semanas: readonly SemanaDelPlanDelGrupo[],
+export function semanasSiguientes<S extends SemanaDelPlanDelGrupo>(
+  semanas: readonly S[],
   origenId: string,
   cuantas: number,
-): SemanaDelPlanDelGrupo[] {
+): S[] {
   const ordenadas = [...semanas].sort((a, b) => a.weekStart.localeCompare(b.weekStart));
   const i = ordenadas.findIndex((s) => s.id === origenId);
   if (i < 0 || cuantas < 1) return [];
@@ -140,6 +167,11 @@ export function planDeDuplicarHuecos(args: {
   hoy: string;
   /** La segunda confirmación: sustituir lo que ya hay en el destino. */
   sustituir: boolean;
+  /**
+   * Cambios individuales VIVOS por hueco (id → cuántos atletas del grupo lo
+   * tienen cambiado a mano). Un hueco con alguno no se sustituye nunca.
+   */
+  cambios?: ReadonlyMap<string, number>;
   /** La política de progresión (opcional). Sin ella, mismo peldaño. */
   elegirPeldano?: ElegirPeldano;
   /**
@@ -152,25 +184,48 @@ export function planDeDuplicarHuecos(args: {
   const origen = [...args.huecosDelOrigen]
     .filter((h) => !h.borrado)
     .sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
+  const cambiosDe = (id: string) => args.cambios?.get(id) ?? 0;
 
   const destinos: DestinoDelDuplicado[] = args.destinos.map((semana, i) => {
-    const yaHay = (args.existentes.get(semana.id) ?? []).filter((h) => !h.borrado);
+    const yaHay = (args.existentes.get(semana.id) ?? [])
+      .filter((h) => !h.borrado)
+      .sort((a, b) => a.dia - b.dia || a.orden - b.orden || a.id.localeCompare(b.id));
+    // Solo cuenta lo de hoy en adelante: lo de días pasados ni se quita ni ocupa.
+    const desdeHoy = yaHay.filter((h) => fechaDe(semana.weekStart, h.dia) >= args.hoy);
+    const conservados = desdeHoy.filter((h) => cambiosDe(h.id) > 0);
+    const quitables = desdeHoy.filter((h) => cambiosDe(h.id) === 0);
     const domingo = shiftIso(semana.weekStart, 6);
-    const base = { microcycleId: semana.id, weekStart: semana.weekStart, yaTiene: yaHay.length };
+    const base = {
+      microcycleId: semana.id,
+      weekStart: semana.weekStart,
+      descarga: semana.descarga === true,
+      quitables: quitables.length,
+      cambiosIndividuales: conservados.reduce((n, h) => n + cambiosDe(h.id), 0),
+    };
+    const nada = { conservados: [], nuevos: [], aQuitar: [], saltadosPorPasados: 0, chocan: 0, progresados: 0 };
     if (domingo < args.hoy) {
-      return { ...base, estado: "pasada", nuevos: [], aQuitar: [], saltadosPorPasados: 0, progresados: 0 };
+      return { ...base, ...nada, estado: "pasada", quitables: 0, cambiosIndividuales: 0 };
     }
-    if (yaHay.length > 0 && !args.sustituir) {
-      return { ...base, estado: "ocupada", nuevos: [], aQuitar: [], saltadosPorPasados: 0, progresados: 0 };
+    if (desdeHoy.length > 0 && !args.sustituir) {
+      return { ...base, ...nada, estado: "ocupada" };
     }
 
     const destino: SemanaDestino = { ...semana, pasos: i + 1 };
     const nuevos: HuecoNuevoDeCopia[] = [];
+    // Cada hueco que se queda «se come» una copia de su día y su disciplina.
+    const libres = [...conservados];
     let saltadosPorPasados = 0;
+    let chocan = 0;
     let progresados = 0;
     for (const h of origen) {
       if (fechaDe(semana.weekStart, h.dia) < args.hoy) {
         saltadosPorPasados += 1;
+        continue;
+      }
+      const j = libres.findIndex((c) => c.dia === h.dia && c.disciplina === h.disciplina);
+      if (j >= 0) {
+        libres.splice(j, 1);
+        chocan += 1;
         continue;
       }
       let peldano = h.peldano;
@@ -205,23 +260,119 @@ export function planDeDuplicarHuecos(args: {
         carreraId: h.carreraId ?? null,
       });
     }
-    const aQuitar = yaHay.filter((h) => fechaDe(semana.weekStart, h.dia) >= args.hoy).map((h) => h.id);
     return {
       ...base,
-      estado: yaHay.length > 0 ? "sustituir" : "copiar",
+      estado: desdeHoy.length > 0 ? "sustituir" : "copiar",
+      conservados: conservados.map((h) => h.id),
       nuevos,
-      aQuitar,
+      aQuitar: quitables.map((h) => h.id),
       saltadosPorPasados,
+      chocan,
       progresados,
     };
   });
 
-  return {
+  const sinHuella = {
     origen: { microcycleId: args.origen.id, weekStart: args.origen.weekStart, huecos: origen.length },
     destinos,
     crea: destinos.reduce((n, d) => n + d.nuevos.length, 0),
     quita: destinos.reduce((n, d) => n + d.aQuitar.length, 0),
     ocupadas: destinos.filter((d) => d.estado === "ocupada" || d.estado === "sustituir").length,
+    cambiosIndividuales: destinos.reduce((n, d) => n + d.cambiosIndividuales, 0),
+    progresados: destinos.reduce((n, d) => n + d.progresados, 0),
+  };
+  return { ...sinHuella, huella: huellaDelPlan(sinHuella) };
+}
+
+/**
+ * Lo que la vista previa promete, en una cadena estable: qué entra (cada copia
+ * con su peldaño y su entreno), qué se quita y qué se queda. Si al escribir el
+ * plan recalculado no da la misma huella (la biblioteca o la semana cambiaron
+ * entre el clic y la escritura), no se escribe otra cosa a escondidas. PURA.
+ */
+export function huellaDelPlan(plan: Pick<PlanDeDuplicado, "origen" | "destinos">): string {
+  return resumen53(
+    JSON.stringify([
+      plan.origen.microcycleId,
+      plan.destinos.map((d) => [
+        d.microcycleId,
+        d.estado,
+        d.nuevos.map((n) => [n.origenId, n.dia, n.orden, n.peldano, n.workoutId, n.fijado, n.titulo]),
+        [...d.aQuitar].sort(),
+        [...d.conservados].sort(),
+      ]),
+    ]),
+  );
+}
+
+/** Un resumen corto y estable de un texto (cyrb53): viaja al cliente y vuelve. No es criptográfico. */
+function resumen53(texto: string): string {
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < texto.length; i++) {
+    const c = texto.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Progresar»: la política del entrenador, la misma que en el plan del atleta */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * La progresión del grupo: la de `peldanoDeLaSemana` (progresion-por-orden.ts:
+ * por SU orden, solo por SUS peldaños; carga hacia delante, descarga uno por
+ * debajo de la base, el bloque nuevo reinicia) sobre la escalera del hueco
+ * (su familia × el nivel de su entreno de referencia, `escaleraDe`: el mismo
+ * índice con el que el grupo resuelve los huecos). Los pasos los cuenta
+ * `pasosRelativosDesdeLaBase` con las semanas del plan del grupo. Los fijados
+ * no llegan aquí (`planDeDuplicarHuecos` no pregunta por ellos). PURA.
+ */
+export function progresionPorOrdenDelGrupo(args: {
+  index: readonly CatalogBlockRow[];
+  /** `athlete_levels.n` → `.id` (el nivel de referencia si su entreno no está en el índice). */
+  levelIdByN: ReadonlyMap<number, number>;
+  /** TODAS las semanas del plan del grupo (con bloque y descarga). */
+  semanas: readonly SemanaDelPlanDelGrupo[];
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
+}): { elegirPeldano: ElegirPeldano; referenciaEnPeldano: (hueco: HuecoDelGrupo, peldano: number) => number | null } {
+  const plan = args.semanas.map((s) => ({
+    id: s.id,
+    week_start: s.weekStart,
+    mesocycle_id: s.mesocycleId ?? "",
+    deload: s.descarga === true,
+  }));
+  const cache = new Map<string, CatalogBlockRow[]>();
+  const escaleraDelHueco = (h: HuecoDelGrupo): CatalogBlockRow[] => {
+    const ya = cache.get(h.id);
+    if (ya) return ya;
+    const ref = h.workoutId != null ? args.index.find((r) => r.workoutId === h.workoutId) : undefined;
+    const familyId = h.familyId ?? ref?.familyId ?? null;
+    const levelId = ref?.levelId ?? (h.nivelRef != null ? args.levelIdByN.get(h.nivelRef) : undefined);
+    const escalera = familyId && levelId != null ? escaleraDe(args.index, familyId, levelId) : [];
+    cache.set(h.id, escalera);
+    return escalera;
+  };
+  return {
+    elegirPeldano: (h, destino) => {
+      const escalera = escaleraDelHueco(h);
+      const base = h.peldano != null ? escalera[h.peldano - 1] : undefined;
+      if (!base) return h.peldano ?? 0;
+      const sel = peldanoDeLaSemana({
+        escalera,
+        base: base.workoutId,
+        pasos: pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart),
+        descarga: destino.descarga === true,
+        zona: base.zoneCode || h.zona,
+      });
+      const i = sel ? escalera.findIndex((r) => r.workoutId === sel.workoutId) : -1;
+      return i >= 0 ? i + 1 : (h.peldano ?? 0);
+    },
+    referenciaEnPeldano: (h, peldano) => escaleraDelHueco(h)[peldano - 1]?.workoutId ?? null,
   };
 }
 

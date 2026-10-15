@@ -3,8 +3,8 @@ import { describe, expect, it } from "vitest";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
-import type { HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
-import { cargaDeHueco, huecosPorDia, tarjetaDeHueco, totalesDeHuecos } from "./semana-del-grupo";
+import { cargaDelCambio, type CambioVisible, type HuecoVista, type RecibeElAtleta } from "./plan-del-grupo-queries";
+import { cargaDeHueco, huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "./semana-del-grupo";
 
 /**
  * La semana del GRUPO con las piezas de la semana del atleta: el hueco como
@@ -166,5 +166,64 @@ describe("huecosPorDia — días dobles y triples en su orden", () => {
     expect(dias[0]!.map((h) => h.id)).toEqual(["c", "a", "b"]);
     expect(dias[6]!.map((h) => h.id)).toEqual(["d"]);
     expect(dias.slice(1, 6).every((d) => d.length === 0)).toBe(true);
+  });
+});
+
+describe("totalesComoAtleta — el TOTAL con «ver como Luis» es lo que recibe Luis", () => {
+  const semana = [
+    hueco({ id: "a", disciplina: "carrera", duracionS: 3600 }),
+    hueco({ id: "b", disciplina: "carrera", duracionS: 3000, carreraId: "c-1" }),
+    hueco({ id: "c", disciplina: "ciclismo", duracionS: 5400 }),
+    hueco({ id: "d", disciplina: "carrera", duracionS: 2400 }),
+    hueco({ id: "e", disciplina: "natacion", duracionS: null, metros: 3000 }),
+  ];
+  const suyo: Record<string, RecibeElAtleta> = {
+    a: recibe({ duracionS: 2700 }),
+    b: recibe({ duracionS: 2000, noLeLlega: true }),
+    c: recibe({ duracionS: 4800 }),
+    d: recibe({ duracionS: 2100 }),
+    e: recibe({ duracionS: null, metros: 2500 }),
+  };
+  const cambio = (slotId: string, carga: CambioVisible["carga"]): [string, Pick<CambioVisible, "carga">] => [slotId, { carga }];
+
+  it("suma SU entreno de cada hueco y no los que no le llegan", () => {
+    const t = totalesComoAtleta(semana, suyo, new Map());
+    expect(t.carrera.duration).toBe(2700 + 2100);
+    expect(t.carrera.sessions).toBe(2);
+    expect(t.ciclismo.duration).toBe(4800);
+    expect(t.natacion.volume).toBe(2500);
+    // No es la cuenta del grupo.
+    expect(t.duracionTotal).not.toBe(totalesDeHuecos(semana).duracionTotal);
+  });
+
+  it("con sus cambios: quitado no cuenta, cambiado cuenta el suyo, movido cuenta el mismo", () => {
+    const cambios = new Map([
+      cambio("a", { tipo: "ninguna" }),
+      cambio("c", { tipo: "otra", disciplina: "carrera", duracionS: 1800, metros: null }),
+      cambio("d", { tipo: "la_que_recibe" }),
+    ]);
+    const t = totalesComoAtleta(semana, suyo, cambios);
+    expect(t.carrera.duration).toBe(1800 + 2100);
+    expect(t.carrera.sessions).toBe(2);
+    expect(t.ciclismo.sessions).toBe(0);
+    expect(t.sesionesTotales).toBe(3);
+  });
+
+  it("cargaDelCambio: quitado → nada; movido → lo que recibe; cambiado → el suyo, con su medida o sin medir", () => {
+    const fichas = new Map([[42, { duracionS: 1800, metros: null }]]);
+    expect(cargaDelCambio("quitado", null, "carrera", fichas)).toEqual({ tipo: "ninguna" });
+    expect(cargaDelCambio("movido", { fecha: "2026-10-21", titulo: null, workoutId: 501 }, "carrera", fichas)).toEqual({ tipo: "la_que_recibe" });
+    expect(cargaDelCambio("cambiado", { fecha: "2026-10-20", titulo: null, workoutId: 42 }, "carrera", fichas)).toEqual({
+      tipo: "otra",
+      disciplina: "carrera",
+      duracionS: 1800,
+      metros: null,
+    });
+    expect(cargaDelCambio("cambiado", { fecha: "2026-10-20", titulo: "Rodaje suave", workoutId: null, disciplina: "carrera" }, "ciclismo", fichas)).toEqual({
+      tipo: "otra",
+      disciplina: "carrera",
+      duracionS: null,
+      metros: null,
+    });
   });
 });
