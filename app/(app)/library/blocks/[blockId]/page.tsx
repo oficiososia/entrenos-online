@@ -59,6 +59,7 @@ import { connection } from "next/server";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { aOpcionDePieza, type FilaDePieza } from "@/lib/periodization/contexto-de-semana-queries";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
@@ -822,34 +823,14 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
   // owner_user_id NULL, son de solo lectura — mismo gate que loadOwnedFamily).
   const familyIsEditable = family !== null && family.owner_user_id !== null;
 
-  // Map warmup/cooldown catalog rows to picker options.
-  type WcRaw = {
-    id: string;
-    name: string;
-    piece_kind?: string | null;
-    total_duration_estimate_s: number | null;
-    historical_uses: number | null;
-    disciplines: { code: string } | Array<{ code: string }> | null;
-  };
-  function mapWcOption(row: WcRaw): WarmupCooldownOption {
-    const disc = Array.isArray(row.disciplines)
-      ? (row.disciplines[0] ?? null)
-      : row.disciplines;
-    return {
-      id: row.id,
-      name: row.name,
-      piece_kind: row.piece_kind ?? null,
-      discipline_code: disc?.code ?? "",
-      total_duration_estimate_s: row.total_duration_estimate_s,
-      veces_escrita: row.historical_uses,
-    };
-  }
+  // Las filas de piezas → opciones del selector: el mismo mapeo que la semana
+  // editable (`aOpcionDePieza`), con las veces que él la escribió.
   const warmupOptionsRaw: WarmupCooldownOption[] = (
-    (warmupRes.data ?? []) as WcRaw[]
-  ).map(mapWcOption);
+    (warmupRes.data ?? []) as FilaDePieza[]
+  ).map(aOpcionDePieza);
   const cooldownOptions: WarmupCooldownOption[] = (
-    (cooldownRes.data ?? []) as WcRaw[]
-  ).map(mapWcOption);
+    (cooldownRes.data ?? []) as FilaDePieza[]
+  ).map(aOpcionDePieza);
 
   /* ── ORDENAR EL SELECTOR POR LO QUE LE PEGA A ESTE BLOQUE ──────────────────
      Hasta 2026-08-14 el selector listaba las piezas por NOMBRE, sin ninguna

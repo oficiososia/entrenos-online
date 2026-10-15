@@ -287,4 +287,13 @@ describe("formatHorasMinutos", () => {
     expect(formatHorasMinutos(Number.NaN)).toBe("—");
     expect(formatHorasMinutos(-60)).toBe("—");
   });
+  it("con las opciones de la Foto: sin valor en blanco y un negativo como 0:00", () => {
+    const foto = { sinValor: "", negativoComoCero: true } as const;
+    expect(formatHorasMinutos(null, foto)).toBe("");
+    expect(formatHorasMinutos(Number.NaN, foto)).toBe("");
+    expect(formatHorasMinutos(-120, foto)).toBe("0:00");
+    expect(formatHorasMinutos(5400, foto)).toBe("1:30");
+    // Sin opciones, lo de siempre.
+    expect(formatHorasMinutos(-120)).toBe("—");
+  });
 });

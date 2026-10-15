@@ -9,7 +9,7 @@ import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
-import { formatNumber } from "@/lib/format";
+import { formatHorasMinutos, formatNumber } from "@/lib/format";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import { EstadoSemanaBadge } from "./estado-semana";
@@ -200,13 +200,8 @@ function parseKm(value: string): number | null {
   return Math.round(n * 1000);
 }
 
-function formatHHMM(seconds: number | null | undefined): string {
-  if (seconds == null) return "";
-  const total = Math.max(0, Math.round(seconds / 60));
-  const h = Math.floor(total / 60);
-  const m = total % 60;
-  return `${h}:${m.toString().padStart(2, "0")}`;
-}
+/** Las celdas h:mm de la Foto: sin valor, en blanco; un negativo, «0:00» (`formatHorasMinutos`, lib/format.ts). */
+const HHMM_DE_LA_FOTO = { sinValor: "", negativoComoCero: true } as const;
 
 function parseHHMM(value: string): number | null {
   const v = value.trim();
@@ -521,7 +516,7 @@ function PlanVolumeCell({
     field === "km"
       ? formatKm(displayValue)
       : field === "hhmm"
-        ? formatHHMM(displayValue)
+        ? formatHorasMinutos(displayValue, HHMM_DE_LA_FOTO)
         : displayValue != null
           ? String(displayValue)
           : "";
@@ -1945,7 +1940,7 @@ function FotoTable({
     const d = puestoDe(w).por_disciplina[code];
     if (!d) return "";
     if (campo === "km") return formatKm(d.planned_distance_m);
-    if (campo === "hhmm") return formatHHMM(d.planned_duration_s);
+    if (campo === "hhmm") return formatHorasMinutos(d.planned_duration_s, HHMM_DE_LA_FOTO);
     return d.planned_sessions_count > 0 ? String(d.planned_sessions_count) : "";
   };
   const sesionesPuestas = (w: Semana): number | null => {
@@ -2061,7 +2056,7 @@ function FotoTable({
           total += d.planned_duration_s;
         }
       }
-      return any ? formatHHMM(total) : "";
+      return any ? formatHorasMinutos(total, HHMM_DE_LA_FOTO) : "";
     }
     for (const d of disciplines) {
       const v = w.plan_volume_by_discipline[d.code];
@@ -2070,7 +2065,7 @@ function FotoTable({
         total += v.planned_duration_s;
       }
     }
-    return any ? formatHHMM(total) : "";
+    return any ? formatHorasMinutos(total, HHMM_DE_LA_FOTO) : "";
   }
 
   return (
