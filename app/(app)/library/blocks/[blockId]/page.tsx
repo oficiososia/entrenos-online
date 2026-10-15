@@ -113,7 +113,7 @@ import {
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
-import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
+import { RejillaDerivada } from "@/components/library/rejilla-derivada";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface BlockDetailPageProps {
@@ -1278,20 +1278,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               dentro de la rejilla». La misma razón por la que la lista de los
               diez niveles salió de la pantalla de la celda.
 
-              Lo que NO se va con ella, porque nunca estuvo en la rejilla, es SU
-              TEXTO: la rejilla escribe cada casilla en NUESTRO idioma
-              (`22x400Z3 + 1x200Z3`) y lo suyo —`22x400Z3 r=15"Z1 +200Z3`— solo
-              asoma al posar el ratón sobre un enlace. Por eso sus peldaños
-              siguen debajo, ya no como escalera sino como lo que son: lo que él
-              escribió, tal cual, con sus botones de copiar y con las anclas
-              `#peldano-N` a las que la rejilla enlaza. Se lee de arriba abajo:
-              primero dónde cae cada cosa, después qué dice cada una. */}
+              Desde el 15-oct la rejilla es la DERIVADA: sus peldaños en su
+              orden con sus versiones más fáciles y más difíciles. Sus peldaños
+              siguen debajo como lo que son: lo que él escribió, tal cual, con
+              sus botones de copiar y su calentamiento. */}
           <section className="min-w-0">
-            {firstWorkout ? (
+            {firstWorkout && disc?.code && isDisciplineCode(disc.code) && zone && objective && level ? (
               <section className="min-w-0">
-                {/* Sin párrafo de ejes: las cabeceras de la tabla ya dicen en
-                    cuántos trozos parte cada fila y cuánto volumen lleva cada
-                    columna. Explicárselo además al que escribió la doctrina era
+                {/* Sin párrafo de ejes: las filas son sus peldaños y las
+                    cabeceras (−vol · −dens · tuyo · +dens · +vol) dicen el resto.
+                    Explicárselo además al que escribió la doctrina era
                     justificar la rejilla, no ayudarle a elegir. */}
                 {/* «REJILLA DEL NIVEL», no «de la celda». Esta pantalla ES un
                     nivel (una fila de `workout_blocks`), y su modelo lo dice con
@@ -1304,7 +1300,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                   Rejilla del nivel
                 </h2>
-                <CellMatrixPanel workoutId={firstWorkout.id} />
+                <RejillaDerivada
+                  coordenada={{
+                    disciplina: disc.code,
+                    zona: zone.code,
+                    objetivo: objective.code,
+                    objetivoNombre: objective.name,
+                    nivel: level.n,
+                    blockId,
+                  }}
+                />
               </section>
             ) : null}
 

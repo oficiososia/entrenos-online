@@ -20,12 +20,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 
-/* La rejilla se sustituye por un sello que dice DE QUÉ ENTRENO parte: es la
-   única forma de comprobar que la que se pinta es la del nivel seleccionado y
-   no la de otro. El panel de verdad tiene sus propios tests. */
-vi.mock("@/components/library/cell-matrix-panel", () => ({
-  CellMatrixPanel: ({ workoutId }: { workoutId: number }) => (
-    <div data-testid="rejilla">rejilla de {workoutId}</div>
+/* La rejilla se sustituye por un sello que dice DE QUÉ NIVEL y de qué bloque
+   es: es la única forma de comprobar que la que se pinta es la del nivel
+   seleccionado y no la de otro. La tabla de verdad tiene sus propios tests
+   (`rejilla-derivada.test.tsx`). */
+vi.mock("@/components/library/rejilla-derivada", () => ({
+  RejillaDerivada: ({ coordenada }: { coordenada: { nivel: number; blockId: number | null } }) => (
+    <div data-testid="rejilla">{`rejilla de N${coordenada.nivel} · ${coordenada.blockId}`}</div>
   ),
 }));
 
@@ -161,13 +162,13 @@ describe("CellLevelsScreen — un solo nivel a la vista", () => {
 
     // Una sola, y la de N10 (10*1000 + 0).
     expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 10000");
+    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N10 · 100");
 
     // Al mover el selector, la rejilla cambia de nivel. Sigue habiendo UNA.
     fireEvent.click(screen.getByRole("button", { name: "4" }));
     expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 4000");
-    expect(screen.getByRole("heading", { name: "La matriz de N4" })).toBeTruthy();
+    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N4 · 40");
+    expect(screen.getByRole("heading", { name: "N4" })).toBeTruthy();
   });
 
   it("la regla de la bajada se lee ANTES de la rejilla, no al pie", () => {
@@ -266,7 +267,6 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "7" }));
     expect(screen.queryByTestId("rejilla")).toBeNull();
-    expect(screen.getByText(/N7 todavía no tiene ningún entreno/)).toBeTruthy();
     expect(screen.queryByText(/abajo/i)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Escribir el primero de N7/ }));
 
@@ -278,11 +278,11 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
       nivel: 7,
       blockId: null,
     });
-    // Sin rejilla no hay casilla que deducir.
-    expect(abrirEscribir.mock.calls[0]![0].semillaRejilla).toBeNull();
+    // Sin rejilla no hay casilla tocada.
+    expect(abrirEscribir.mock.calls[0]![0].casilla).toBeUndefined();
   });
 
-  it("«Escribir un entreno» abre el panel en el nivel a la vista, con la rejilla para ubicarlo", () => {
+  it("«Escribir un entreno» abre el panel en el nivel a la vista, sin casilla", () => {
     pintar(DIEZ_NIVELES);
 
     fireEvent.click(screen.getByRole("button", { name: "4" }));
@@ -290,9 +290,9 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
 
     const peticion = abrirEscribir.mock.calls[0]![0];
     expect(peticion.coordenada.nivel).toBe(4);
-    // Sin casilla tocada: la casilla la DEDUCE el texto contra esta rejilla.
+    // Sin casilla tocada: entra como un entreno nuevo de ese nivel.
     expect(peticion.casilla).toBeUndefined();
-    expect(typeof peticion.semillaRejilla).toBe("number");
+    expect(peticion.coordenada.blockId).toBe(40);
   });
 
   it("abrir el panel no escribe nada", () => {
@@ -368,7 +368,7 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
       );
 
       expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-      expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 10000");
+      expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N10 · 100");
       expect(
         screen.getByRole("link", { name: /Catálogo de/ }).getAttribute("href"),
       ).toBe(`/library?type=block&disc=${disc}`);

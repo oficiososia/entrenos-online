@@ -56,15 +56,10 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import type { NotationDisciplineCode } from "@/components/library/notation-input";
 import { useEscribirEntreno } from "@/components/library/escribir-entreno-context";
-import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
+import { RejillaDerivada } from "@/components/library/rejilla-derivada";
 import { ProgresionBarra } from "@/components/library/progresion-barra";
 import { ProgresionSelector } from "@/components/library/progresion-selector";
-import {
-  ProgresionBlancoDialog,
-  type BlancoPinchado,
-} from "@/components/library/progresion-blanco-dialog";
 import { useProgresionesDeCelda } from "@/components/library/use-progresiones-de-celda";
 import { clearCatalogCell } from "@/app/(app)/library/catalog-cell-actions";
 import { cn } from "@/lib/utils";
@@ -77,12 +72,6 @@ const DISC_LABELS: Record<LadderDisc, string> = {
   natacion: "Natación",
   ciclismo: "Ciclismo",
   carrera: "Carrera",
-};
-
-const DISC_TO_NOTATION: Record<LadderDisc, NotationDisciplineCode> = {
-  natacion: "natacion",
-  ciclismo: "ciclismo",
-  carrera: "carrera",
 };
 
 interface CellLevelsScreenProps {
@@ -111,10 +100,9 @@ export function CellLevelsScreen({
   }, [rows]);
 
   /**
-   * EL NIVEL DE LA MATRIZ. Arranca en el más alto que tenga contenido: N10 es
-   * el de referencia —«al guardarlo, los de debajo se copian de él»— así que es
-   * el que enseña la forma completa. Si ese no tiene nada, se coge el mayor que
-   * sí, en vez de abrir en una matriz vacía.
+   * EL NIVEL A LA VISTA. Arranca en el más alto que tenga contenido: N10 es el
+   * de referencia, así que es el que enseña la escalera completa. Si ese no
+   * tiene nada, se coge el mayor que sí, en vez de abrir en un nivel vacío.
    */
   const nivelPorDefecto = React.useMemo(() => {
     for (const n of [...SCAFFOLD_LEVELS].sort((a, b) => b - a)) {
@@ -126,19 +114,18 @@ export function CellLevelsScreen({
   const nivelDeLaMatriz = nivelElegido ?? nivelPorDefecto;
   /** La fila del nivel elegido. `null` mientras ese nivel esté vacío. */
   const filaDelNivel = byLevel.get(nivelDeLaMatriz) ?? null;
-  /** El entreno del que parte la matriz de ese nivel. */
-  const semillaDeLaMatriz = filaDelNivel?.peldanos[0]?.id ?? null;
+  /** Sin ningún peldaño no hay de dónde derivar: se escribe el primero. */
+  const hayPeldanos = (filaDelNivel?.peldanos.length ?? 0) > 0;
 
   const backHref = `/library?type=block&disc=${disc}`;
 
   /* ---- Escribir un entreno en el nivel seleccionado -----------------------
      Una sola puerta, el panel «Escribir un entreno» (`escribir-entreno-panel`),
      con dos entradas en esta pantalla: tocar una casilla de la rejilla (lo
-     monta `CellMatrixPanel`) y el botón «Escribir un entreno» de aquí, para
-     cuando no sabe en qué casilla va —la casilla la deduce el texto— o el nivel
-     todavía no tiene ninguno. Aquí había un «Crear N10» con su propio campo que
-     guardaba por `upsertCatalogCell` (peldaño 1 y bajada en silencio): se ha
-     fundido en el panel el 2026-10-14. */
+     monta `RejillaDerivada`) y el botón «Escribir un entreno» de aquí, para
+     escribir uno desde cero o el primero de un nivel vacío. Aquí había un
+     «Crear N10» con su propio campo que guardaba por `upsertCatalogCell`
+     (peldaño 1 y bajada en silencio): se ha fundido en el panel el 2026-10-14. */
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -211,17 +198,14 @@ export function CellLevelsScreen({
     objective_code: objective.code,
   });
 
-  /** La unidad de la celda, tal como la mide la rejilla. La barra la necesita. */
+  /** La unidad del nivel, tal como la lee la rejilla. La barra la necesita. */
   const [unidad, setUnidad] = React.useState<"m" | "s" | null>(null);
-  /** La casilla en blanco que acaba de pinchar estando en modo. */
-  const [blanco, setBlanco] = React.useState<BlancoPinchado | null>(null);
   /**
-   * REMONTAR LA REJILLA CUANDO SE ESCRIBE UN PELDAÑO NUEVO.
+   * RELEER LA REJILLA CUANDO SE ESCRIBE UN PELDAÑO NUEVO.
    *
    * La rejilla NO la pinta el servidor: sale de una acción que se llama desde el
-   * cliente, así que `router.refresh()` no la alcanza — es el mismo motivo por el
-   * que `CellMatrixPanel` lleva su propio contador de recarga. Aquí basta con la
-   * clave: el modo vive por encima y la cadena no se pierde al remontarla.
+   * cliente, así que `router.refresh()` no la alcanza. El modo vive por encima y
+   * la cadena no se pierde al releerla.
    */
   const [recargaRejilla, setRecargaRejilla] = React.useState(0);
 
@@ -236,8 +220,6 @@ export function CellLevelsScreen({
         nivel: nivelDeLaMatriz,
         blockId: filaDelNivel?.id ?? null,
       },
-      // Con rejilla en pantalla, la casilla se DEDUCE del texto.
-      semillaRejilla: semillaDeLaMatriz,
       onGuardado: () => setRecargaRejilla((n) => n + 1),
     });
   }
@@ -341,17 +323,13 @@ export function CellLevelsScreen({
         </div>
       </div>
 
-      {/* ── LA MATRIZ, Y SOLO LA DEL NIVEL SELECCIONADO ────────────────────
-          Su corrección del 2026-08-17: «en la vista de progresión completa
-          realmente no es la progresión, son todos los entrenos de matriz para
-          cada nivel». Y la del 2026-08-20, que es la que manda: *«aquí estamos
+      {/* ── LA REJILLA, Y SOLO LA DEL NIVEL SELECCIONADO ───────────────────
+          Su corrección del 2026-08-20, que es la que manda: *«aquí estamos
           mezclando cosas: la matriz solo se tiene que ver para el nivel
-          seleccionado»*.
-
-          Hay UNA matriz, no diez, porque él mismo lo dijo: «el 4 va a ser igual
-          pero en menos volumen». La forma es la misma en los diez niveles; lo
-          que cambia es la dosis. Así que la matriz manda y el nivel es un
-          CONTROL: al moverlo se ven las mismas filas con otras cifras.
+          seleccionado»*. Desde el 15-oct la rejilla ya no reparte metros: son
+          SUS peldaños del nivel, en su orden, con sus versiones más fáciles y
+          más difíciles (`RejillaDerivada`). El nivel es un CONTROL: al moverlo
+          se ven los peldaños de otro nivel.
 
           Debajo había una lista con los diez niveles —texto, curva, y los
           botones Editar · Ficha · Hablar · Matriz— puesta como «resumen». Era
@@ -383,7 +361,7 @@ export function CellLevelsScreen({
             conviene que comparta borde con «Ficha». */}
         <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <h2 className="shrink-0 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
-            La matriz de N{nivelDeLaMatriz}
+            N{nivelDeLaMatriz}
           </h2>
 
           {filaDelNivel ? (
@@ -408,7 +386,7 @@ export function CellLevelsScreen({
                 variant="outline"
                 onClick={abrirEscribir}
                 className="pointer-coarse:min-h-11"
-                title={`Escribe, dicta o pega un entreno de N${nivelDeLaMatriz}: la celda se deduce del texto`}
+                title={`Escribe, dicta o pega un entreno de N${nivelDeLaMatriz}`}
               >
                 <PenLine className="size-3.5" aria-hidden />
                 Escribir un entreno
@@ -548,18 +526,23 @@ export function CellLevelsScreen({
             />
           ) : null}
 
-          {semillaDeLaMatriz !== null ? (
-            <CellMatrixPanel
-              key={`${semillaDeLaMatriz}:${recargaRejilla}`}
-              workoutId={semillaDeLaMatriz}
+          {hayPeldanos ? (
+            <RejillaDerivada
+              coordenada={{
+                disciplina: disc,
+                zona: zone,
+                objetivo: objective.code,
+                objetivoNombre: objective.name,
+                nivel: nivelDeLaMatriz,
+                blockId: filaDelNivel?.id ?? null,
+              }}
+              recarga={recargaRejilla}
               onUnidad={setUnidad}
               modo={{
                 activo: enModo,
                 orden: progresiones.orden,
                 huella: progresiones.huella,
                 onEncadenar: progresiones.alternar,
-                onBlanco: setBlanco,
-                pasosEnCadena: progresiones.enCurso?.cadena.length ?? 0,
               }}
             />
           ) : (
@@ -567,22 +550,6 @@ export function CellLevelsScreen({
           )}
         </div>
       </section>
-
-      {/* PINCHAR UN BLANCO NO SE TRAGA. Dos clases de casilla en blanco y dos
-          respuestas distintas: ver `ProgresionBlancoDialog`. */}
-      {blanco ? (
-        <ProgresionBlancoDialog
-          blanco={blanco}
-          disciplina={DISC_TO_NOTATION[disc]}
-          onCerrar={() => setBlanco(null)}
-          onEncadenar={progresiones.alternar}
-          onEscrito={() => {
-            progresiones.recargar();
-            setRecargaRejilla((n) => n + 1);
-            router.refresh();
-          }}
-        />
-      ) : null}
     </div>
   );
 }
@@ -592,21 +559,17 @@ export function CellLevelsScreen({
 /* -------------------------------------------------------------------------- */
 
 /**
- * La rejilla se MIDE de un entreno suyo. Sin ninguno no hay rejilla, así que
- * aquí no se puede tocar una casilla: hay que escribir el primero, y se escribe
- * por la misma puerta que todo lo demás (el panel «Escribir un entreno»).
+ * La rejilla DERIVA de sus peldaños. Sin ninguno no hay de dónde, así que aquí
+ * no hay casillas que tocar: se escribe el primero, por la misma puerta que
+ * todo lo demás (el panel «Escribir un entreno»). Un botón y nada más.
  */
 function NivelVacio({ n, onEscribir }: { n: number; onEscribir: () => void }) {
   return (
     <div className="rounded-md border border-dashed p-3">
-      <p className="text-sm text-foreground">N{n} todavía no tiene ningún entreno del que partir.</p>
-      <p className="mt-0.5 text-xs text-muted-foreground">
-        Escribe el primero y la rejilla sale sola.
-      </p>
       <Button
         type="button"
         size="sm"
-        className="mt-2 pointer-coarse:min-h-11"
+        className="pointer-coarse:min-h-11"
         onClick={onEscribir}
       >
         <PenLine className="size-3.5" aria-hidden />
@@ -621,7 +584,7 @@ function NivelVacio({ n, onEscribir }: { n: number; onEscribir: () => void }) {
 /* -------------------------------------------------------------------------- */
 
 /**
- * El nivel, como CONTROL de la matriz. Los que no tienen contenido se enseñan
+ * El nivel, como CONTROL de la rejilla. Los que no tienen contenido se enseñan
  * igual pero apagados: saber que N7 está vacío es información, esconderlo no.
  *
  * Es el ÚNICO sitio de la pantalla donde se cambia de nivel: mover esto es
@@ -649,7 +612,7 @@ function SelectorDeNivel({
             type="button"
             onClick={() => onChange(n)}
             aria-pressed={n === valor}
-            title={tiene ? `Ver la matriz de N${n}` : `N${n} todavía no tiene entreno`}
+            title={tiene ? `Ver N${n}` : `N${n} todavía no tiene entreno`}
             className={cn(
               // En iPad el botón crece DE VERDAD (los números van pegados y
               // un área invisible de 44 px se solaparía con el vecino).

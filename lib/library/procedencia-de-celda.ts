@@ -1,28 +1,16 @@
 /**
- * DE QUIÉN ES EL MATERIAL DE UNA CELDA, y cómo se le habla en consecuencia.
+ * DE QUIÉN ES EL MATERIAL DE UN NIVEL, y cómo se le titula en consecuencia.
  *
- * ── Por qué vive en su propio fichero ───────────────────────────────────────
- * Esto empezó dentro de `lib/library/matriz-celda.ts`, que es donde se usa. Y
- * ahí se rompió la pantalla: `lib/library/crecer-rejilla.ts` necesita `vozDeCelda`
- * y lo importaba de allí, pero hasta entonces solo importaba TIPOS de ese módulo
- * (`import type`, que se borra al compilar). Un import de VALOR arrastró la
- * cadena entera —`matriz-celda` → `rung-generator` → `usage-recorder` →
- * `lib/auth.ts`, que es `server-only`— hasta un componente de cliente
- * (`progresion-blanco-dialog.tsx`), y el servidor de desarrollo empezó a
- * devolver 500 en toda la biblioteca:
+ * Quién lo llama: la ficha del nivel (`app/(app)/library/blocks/[blockId]/
+ * page.tsx`), que corona sus peldaños con `tituloDeLosPeldanos`.
  *
- *     'server-only' cannot be imported from a Client Component module
- *
- * `tsc --noEmit` pasa con eso: el error solo aparece al construir el bundle. Por
- * eso la regla del repositorio de MIRARLO en pantalla, y no solo compilarlo.
- *
- * Así que la procedencia vive aquí: sin React, sin Supabase, sin IA y sin nada
- * que sea de servidor. Su única dependencia es `version-lineage.ts`, que ya era
- * pura. `matriz-celda.ts` lo reexporta para que nadie tenga que cambiar de sitio.
+ * Puro y sin nada de servidor —su única dependencia es `version-lineage.ts`—
+ * a propósito: nació dentro de la matriz aritmética (retirada el 15-oct) y un
+ * import de VALOR de allí arrastró `server-only` hasta un componente de cliente
+ * y tumbó la biblioteca con un 500 que `tsc --noEmit` no ve.
  */
 
 import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
-import type { VozDeMaterial } from "@/lib/workouts/cell-matrix";
 
 /**
  * Cuántos de los peldaños que alimentan una rejilla los escribió él.
@@ -55,8 +43,7 @@ export interface ProcedenciaDeCelda {
 /**
  * El censo de procedencia de una lista de peldaños. Puro.
  *
- * Pide lo mínimo —`source`— y no `PeldanoDeCelda` entero, para que este módulo
- * no dependa de `matriz-celda.ts` y se pueda usar desde el cliente.
+ * Pide lo mínimo —`source`— para que se pueda usar desde el cliente.
  */
 export function procedenciaDeCelda(
   peldanos: readonly { source?: string | null }[],
@@ -76,30 +63,12 @@ export function procedenciaDeCelda(
 }
 
 /**
- * SEGUNDA PERSONA SOLO CUANDO TODO EL MATERIAL ES SUYO.
- *
- * Devuelve el fragmento `suya` cuando los peldaños que han alimentado la medida
- * los escribió él **todos**, y el `ajena` en cuanto haya uno que no.
- *
- * El corte es en «todos» y no en «alguno» porque las frases que esto reescribe
- * son afirmaciones literales sobre el conjunto —«la repetición más corta que
- * escribes en esta celda»— y basta un peldaño ajeno para que puedan salir de
- * él. En las 28 rejillas mezcladas del catálogo la frase pasa a hablar de la
- * CELDA en vez de hablar de él, que es lo único cierto sin rastrear pieza a
- * pieza de qué peldaño salió cada número.
- */
-export function vozDeCelda(procedencia: ProcedenciaDeCelda): VozDeMaterial {
-  const todoSuyo = procedencia.total > 0 && procedencia.propuestos === 0;
-  return (suya, ajena) => (todoSuyo ? suya : ajena);
-}
-
-/**
  * EL TITULAR DE LA SECCIÓN DE PELDAÑOS, según de quién sea el material.
  *
- * Vive aquí y no en la página porque es la misma decisión que toma `vozDeCelda`
- * —¿le hablo de «lo tuyo» o no?— y tenerla en dos sitios es como se acaba con
- * una pantalla que dice «TUS PELDAÑOS» sobre un peldaño de máquina mientras la
- * de al lado, con el mismo dato, lo llama «propuesto por la IA».
+ * Vive aquí y no en la página porque es la decisión de ¿le hablo de «lo tuyo»
+ * o no?, y tenerla en dos sitios es como se acaba con una pantalla que dice
+ * «TUS PELDAÑOS» sobre un peldaño de máquina mientras la de al lado, con el
+ * mismo dato, lo llama «propuesto por la IA».
  *
  * Tres casos y no dos: hay bloques MEZCLADOS (28 en el catálogo de hoy, los 28
  * de carrera), y ahí ni «tuyos» ni «propuestos» son ciertos por separado.

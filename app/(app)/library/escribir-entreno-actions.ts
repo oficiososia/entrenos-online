@@ -82,19 +82,23 @@ const coordSchema = z.object({
  *   · dictado → `coach_dictated` (lo dijo él; lo transcribió la máquina)
  *   · pegado  → `coach_imported` (su texto, traído de TrainingPeaks u otro sitio)
  *   · ia      → `coach_approved` (la IA lo pasó a su notación y él lo aceptó)
+ *   · propuesta → `coach_approved` (una derivada de la rejilla, o un peldaño de
+ *               máquina, que él guarda tal cual: lo propuso la máquina y él dijo
+ *               que sí; si lo toca antes, llega como `escrito`)
  */
-const ORIGEN_A_SOURCE: Record<"escrito" | "dictado" | "pegado" | "ia", WorkoutSource> = {
+const ORIGEN_A_SOURCE: Record<"escrito" | "dictado" | "pegado" | "ia" | "propuesta", WorkoutSource> = {
   escrito: "coach_authored",
   dictado: "coach_dictated",
   pegado: "coach_imported",
   ia: "coach_approved",
+  propuesta: "coach_approved",
 };
 
 const escribirSchema = coordSchema.extend({
   /** Un peldaño EXACTO (la casilla tocada) o uno nuevo al final de la espina. */
   destino: z.union([z.number().int().min(1).max(10), z.literal("nuevo")]),
   texto: z.string().trim().min(1, "Escribe el entreno antes de guardarlo.").max(4000),
-  origen: z.enum(["escrito", "dictado", "pegado", "ia"]),
+  origen: z.enum(["escrito", "dictado", "pegado", "ia", "propuesta"]),
   /** Las partes que él ha dejado marcadas para guardarse como piezas. */
   piezas: z
     .object({

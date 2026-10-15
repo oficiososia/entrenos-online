@@ -285,8 +285,8 @@ export function isSwimAgentIntent(userText: string): boolean {
 }
 
 /**
- * VERBOS DE LA REJILLA: hacerla crecer por una columna (dosis) o progresar una
- * fila. Son las palabras de la pantalla, no las del deporte.
+ * PALABRAS DE LA REJILLA: las de la pantalla, no las del deporte («rejilla»,
+ * «columna», «fila», «peldaño»…).
  *
  * Deliberadamente NO lleva «celda» ni «bloque»: su vocabulario y el del código
  * están CRUZADOS —su «celda» es la `casilla` del código y su «bloque» es la
@@ -315,25 +315,18 @@ export async function routeLibraryAgent(opts: {
   if (text.length === 0) return "biblioteca";
 
   // ── LA REJILLA ABIERTA MANDA SOBRE EL DEPORTE ────────────────────────────
-  // `grow_cell_matrix` la tiene SOLO el agente de biblioteca (a propósito: la
-  // rejilla es de cualquier disciplina y su motor no sabe de piscinas). Pero
-  // en una rejilla de NATACIÓN la puerta de disciplina de abajo no cierra
-  // —solo cierra en ciclismo y carrera— y entonces
-  // `discipline==="natacion" && wantsCreate` mandaba el turno a Swim Pro, que
-  // NO lleva la tool que la pantalla acababa de ofrecer. El chip «Añadir una
-  // columna» (`components/library/library-copilot-panel.tsx`) escribe
-  // literalmente «Añade una columna nueva a esta rejilla…»: «nueva» y
-  // «propones» disparan `CREATE_INTENT_RE` y el turno se iba entero.
-  //
-  // Es EXACTAMENTE la frase de los dos turnos del 27-ago. Carrera y bici se
-  // salvaban de casualidad, por la puerta de disciplina.
+  // Un turno SOBRE la rejilla lo contesta el agente de biblioteca: es el que
+  // lleva `abrir_escribir_entreno` (la única puerta para guardar una derivada)
+  // y el que lee la rejilla del contexto. En una rejilla de NATACIÓN la puerta
+  // de disciplina de abajo no cierra —solo cierra en ciclismo y carrera— y
+  // `discipline==="natacion" && wantsCreate` mandaba el turno a Swim Pro: es
+  // EXACTAMENTE lo que pasó con los dos turnos del 27-ago.
   //
   // Esta puerta va la PRIMERA y no admite la escapatoria de nombrar el deporte
   // (`SWIM_SPORT_RE`), al revés que la de disciplina. Y es deliberado: aquélla
-  // decide QUIÉN SABE del tema, y ésta decide QUIÉN TIENE LA HERRAMIENTA. «Añade
-  // una columna de 8x100 crol» sigue siendo una operación de rejilla, y el
-  // esqueleto lo pone la aritmética de la celda —anclada en SUS peldaños—, no
-  // el generador de natación.
+  // decide QUIÉN SABE del tema, y ésta decide QUIÉN TIENE LA HERRAMIENTA. Las
+  // derivadas salen de SUS peldaños (`lib/library/derivar-nivel.ts`), no del
+  // generador de natación.
   if (opts.hasGrid === true && esTurnoDeRejilla(text)) {
     return "biblioteca";
   }

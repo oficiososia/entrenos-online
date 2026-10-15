@@ -4,10 +4,12 @@
  * EL PANEL «ESCRIBIR UN ENTRENO» — la única puerta para meter un entreno en la
  * biblioteca.
  *
- * ── LO QUE DECIDIÓ EL ENTRENADOR (2026-10-14) ───────────────────────────────
- *  1. La puerta es la CASILLA de la rejilla [su «celda»]: la toca y se abre
- *     esto. Si no sabe en qué casilla va, «Escribir un entreno» abre lo mismo
- *     y la casilla se deduce del texto (`ubicarTextoEnLaRejilla`).
+ * ── LO QUE DECIDIÓ EL ENTRENADOR (2026-10-14, y la rejilla derivada del 15) ──
+ *  1. La puerta es la CASILLA de la rejilla del nivel [su «celda»]: la toca y
+ *     se abre esto con el texto de esa casilla, de qué peldaño sale y las otras
+ *     derivadas de su eje (`components/library/rejilla-derivada.tsx`). Una
+ *     derivada no existe en la base hasta que él la guarda aquí. Si no sabe en
+ *     qué casilla va, «Escribir un entreno» abre lo mismo, vacío.
  *  2. Escribe, dicta o pega en UNA caja. La lectura es INSTANTÁNEA y sin IA:
  *     `leerEntreno` (el lector de TrainingPeaks, el mejor de los tres
  *     troceadores) a cada tecla. Lo que no entiende se pinta en ÁMBAR con el
@@ -16,8 +18,10 @@
  *     La IA traduce a su notación; lo que se guarda lo vuelve a leer el lector.
  *  4. El calentamiento y la vuelta a la calma del texto se guardan como PIEZAS
  *     del nivel (si él lo deja marcado).
- *  5. Guardar escribe EN LA CASILLA TOCADA (`escribirEntreno` →
- *     `escribirPeldanoCore`), no en el peldaño 1 — el fallo que había.
+ *  5. Guardar escribe por `escribirEntreno` → `escribirPeldanoCore` (el tope
+ *     de diez manda): como peldaño NUEVO del nivel, o sustituyendo al peldaño
+ *     del que sale la casilla si él lo marca — nunca en el peldaño 1 a ciegas,
+ *     el fallo que había.
  *  6. Guardar NO baja a otros niveles. En N10 se OFRECE, con su vista previa
  *     (`AdaptToLevelsDialog`), y él decide.
  *  7. Deshacer: el aviso corto con «Deshacer», como en el resto de la app.
@@ -48,10 +52,6 @@ import {
   leerConIA,
 } from "@/app/(app)/library/escribir-entreno-actions";
 import {
-  ubicarTextoEnLaRejilla,
-  type UbicacionDeTexto,
-} from "@/app/(app)/library/cell-matrix-actions";
-import {
   medirImpactoDeEscribirCelda,
   type ImpactoDeEscribirCelda,
 } from "@/app/(app)/library/cell-edit-impact-actions";
@@ -74,7 +74,12 @@ import { cn } from "@/lib/utils";
 /* Lo que pide quien lo abre                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type OrigenDelTexto = "escrito" | "dictado" | "pegado" | "ia";
+/**
+ * De dónde viene el texto. `propuesta` = lo propuso la máquina (una derivada de
+ * la rejilla, o un peldaño de máquina) y él lo guarda tal cual: se firma
+ * `coach_approved`, no como suyo. Si lo toca, pasa a `escrito`.
+ */
+export type OrigenDelTexto = "escrito" | "dictado" | "pegado" | "ia" | "propuesta";
 
 /** Disciplina · zona · objetivo · nivel: el bloque (su palabra) y el nivel. */
 export interface CoordenadaFija {
@@ -87,22 +92,26 @@ export interface CoordenadaFija {
   blockId?: number | null;
 }
 
-/** La casilla [su «celda»] que ha tocado, con los entrenos que ya la ocupan. */
+/**
+ * La casilla [su «celda»] que ha tocado en la rejilla del nivel: en qué
+ * columna, de qué peldaño sale y las otras derivadas de esa columna.
+ */
 export interface CasillaTocada {
-  fila: number;
-  col: number;
-  /** Lo que se ve en ella: su texto, o la forma que propone la rejilla. */
-  notacion: string;
-  /** Peldaños guardados en esa casilla (`variation_index` + su texto). */
-  peldanos: Array<{ indice: number; texto: string }>;
+  /** La cabecera de la columna: «−vol», «−dens», «tuyo», «+dens», «+vol». */
+  eje: string;
+  /** El peldaño de su fila: se ofrece sustituirlo. */
+  de: { indice: number; texto: string };
+  /**
+   * Todas las derivadas de esa columna, la tocada incluida (sale marcada): se
+   * cambia de una a otra sin cerrar. Vacío al tocar «tuyo».
+   */
+  delEje: string[];
 }
 
 export interface PeticionDeEscribir {
   /** Sin coordenada: él la elige (o la trae el título de lo pegado). */
   coordenada?: CoordenadaFija;
   casilla?: CasillaTocada;
-  /** El peldaño del que parte la rejilla en pantalla: para ubicar el texto. */
-  semillaRejilla?: number | null;
   /** Texto con el que se abre (el copiloto lo trae relleno). */
   texto?: string;
   origen?: OrigenDelTexto;
@@ -122,11 +131,6 @@ const NOMBRE_DISCIPLINA: Record<DisciplineCode, string> = {
 const NIVEL_DE_REFERENCIA = Math.max(...(SCAFFOLD_LEVELS as readonly number[]));
 
 
-/** «Fila 2 · columna 3» — la casilla con las palabras de la pantalla. */
-function dondeEsLaCasilla(c: { fila: number; col: number }): string {
-  return `fila ${c.fila} · columna ${c.col}`;
-}
-
 type Destino = number | "nuevo";
 
 /* -------------------------------------------------------------------------- */
@@ -144,7 +148,7 @@ export function EscribirEntrenoPanel({
   const fija = peticion.coordenada ?? null;
   const casilla = peticion.casilla ?? null;
 
-  const [texto, setTexto] = React.useState(peticion.texto ?? casilla?.notacion ?? "");
+  const [texto, setTexto] = React.useState(peticion.texto ?? "");
   const [origen, setOrigen] = React.useState<OrigenDelTexto>(peticion.origen ?? "escrito");
   const [prosaDeLaIA, setProsaDeLaIA] = React.useState<string | null>(null);
   const [leyendoIA, setLeyendoIA] = React.useState(false);
@@ -171,38 +175,16 @@ export function EscribirEntrenoPanel({
   const objetivo = objetivoElegido ?? leida?.coordenadaDelTitulo?.objectiveCode ?? null;
   const nivel = fija ? fija.nivel : nivelElegido;
 
-  /* ── DÓNDE CAE EN LA REJILLA (solo si hay una en pantalla) ─────────────── */
   const principal = leida?.principal.trim() ?? "";
-  const semilla = peticion.semillaRejilla ?? null;
-  const [ubicacion, setUbicacion] = React.useState<{ para: string; u: UbicacionDeTexto } | null>(null);
-  React.useEffect(() => {
-    if (!semilla || !principal) return;
-    let vivo = true;
-    // Un respiro entre teclas: la lectura es local e instantánea; la casilla
-    // necesita la rejilla del servidor y no merece una consulta por letra.
-    const t = setTimeout(() => {
-      ubicarTextoEnLaRejilla({ workout_id: semilla, texto: principal })
-        .then((r) => {
-          if (vivo && r.ok) setUbicacion({ para: principal, u: r.data });
-        })
-        .catch(() => undefined);
-    }, 450);
-    return () => {
-      vivo = false;
-      clearTimeout(t);
-    };
-  }, [semilla, principal]);
-  const ubicado = ubicacion && ubicacion.para === principal ? ubicacion.u : null;
 
   /* ── EL DESTINO: qué peldaño se escribe ──────────────────────────────── */
-  const destinoInicial: Destino = casilla?.peldanos[0]?.indice ?? "nuevo";
+  // Tocar «tuyo» es editar ESE peldaño; tocar una derivada AÑADE un peldaño
+  // nuevo por defecto (no se pisa nada sin decirlo) y se ofrece sustituir el
+  // peldaño del que sale.
+  const destinoInicial: Destino = casilla?.eje === "tuyo" ? casilla.de.indice : "nuevo";
   const [destinoElegido, setDestinoElegido] = React.useState<Destino | null>(null);
-  // Sin casilla tocada, la ubicación propone: si cae en una casilla ocupada, se
-  // ofrece sustituir, pero por defecto se AÑADE (no se pisa nada sin decirlo).
   const destino: Destino = destinoElegido ?? destinoInicial;
-  const opcionesDeDestino: Array<{ indice: number; texto: string }> = casilla
-    ? casilla.peldanos
-    : (ubicado?.ocupadaPor ?? []);
+  const opcionesDeDestino: Array<{ indice: number; texto: string }> = casilla ? [casilla.de] : [];
 
   /* ── LO QUE YA HAY AHÍ Y A QUIÉN TOCA ────────────────────────────────── */
   const sustituye =
@@ -299,7 +281,7 @@ export function EscribirEntrenoPanel({
         return;
       }
       const hecho = res.data;
-      const donde = casilla && typeof destino === "number" ? ` · ${dondeEsLaCasilla(casilla)}` : "";
+      const donde = ` · #${hecho.variation_index}`;
       const conPiezas =
         hecho.piezas.length > 0
           ? ` · con ${hecho.piezas.map((p) => (p.kind === "warmup" ? "calentamiento" : "vuelta a la calma")).join(" y ")}`
@@ -336,12 +318,10 @@ export function EscribirEntrenoPanel({
     ? `${NOMBRE_DISCIPLINA[fija.disciplina]} · ${fija.zona} · ${fija.objetivoNombre ?? nombreDeObjetivo(fija.objetivo)} · N${fija.nivel}`
     : "Escribir un entreno";
   const subtitulo = casilla
-    ? `Celda de la ${dondeEsLaCasilla(casilla)}`
-    : semilla
-      ? "La celda la colocamos al leerlo"
-      : fija
-        ? `Entra como un entreno nuevo de N${fija.nivel}`
-        : "Elige dónde va, o pega uno con su título de TrainingPeaks";
+    ? `${casilla.eje} · #${casilla.de.indice}`
+    : fija
+      ? `Entra como un entreno nuevo de N${fija.nivel}`
+      : "Elige dónde va, o pega uno con su título de TrainingPeaks";
 
   return (
     <Sheet open onOpenChange={(v) => (v ? undefined : onCerrar())}>
@@ -380,7 +360,7 @@ export function EscribirEntrenoPanel({
                   value={texto}
                   onChange={(e) => {
                     setTexto(e.target.value);
-                    if (origen === "ia") setOrigen("escrito");
+                    if (origen === "ia" || origen === "propuesta") setOrigen("escrito");
                   }}
                   onPaste={() => setOrigen("pegado")}
                   rows={5}
@@ -456,11 +436,21 @@ export function EscribirEntrenoPanel({
                 </Button>
               ) : null}
 
-              {leida ? (
-                <DondeCae
-                  casilla={casilla}
-                  ubicado={ubicado}
-                  haySemilla={Boolean(semilla)}
+              {casilla && casilla.delEje.length > 1 ? (
+                <OtrasDelEje
+                  eje={casilla.eje}
+                  otras={casilla.delEje}
+                  actual={texto}
+                  onElegir={(t) => {
+                    setTexto(t);
+                    setOrigen("propuesta");
+                    setProsaDeLaIA(null);
+                  }}
+                />
+              ) : null}
+
+              {leida && opcionesDeDestino.length > 0 ? (
+                <ElegirDestino
                   opciones={opcionesDeDestino}
                   destino={destino}
                   onDestino={setDestinoElegido}
@@ -517,7 +507,7 @@ export function EscribirEntrenoPanel({
                   disabled={!puedeGuardar}
                 >
                   {guardando ? <Loader2 className="size-3.5 animate-spin" aria-hidden /> : null}
-                  {guardando ? "Guardando…" : casilla ? "Guardar en esta celda" : "Guardar"}
+                  {guardando ? "Guardando…" : "Guardar"}
                 </Button>
               </div>
             </>
@@ -659,78 +649,78 @@ function Lectura({ lectura }: { lectura: LecturaDeEntreno }) {
   );
 }
 
-/** Dónde cae, qué peldaño se escribe y —si no coincide— decirlo. */
-function DondeCae({
-  casilla,
-  ubicado,
-  haySemilla,
+/** Las derivadas de la columna tocada: tocar una la pone en la caja. */
+function OtrasDelEje({
+  eje,
+  otras,
+  actual,
+  onElegir,
+}: {
+  eje: string;
+  otras: string[];
+  actual: string;
+  onElegir: (texto: string) => void;
+}) {
+  return (
+    <div className="flex flex-col gap-1" role="group" aria-label={`Otras ${eje}`}>
+      <span className="text-xs text-muted-foreground">{eje}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {otras.map((t) => (
+          <button
+            key={t}
+            type="button"
+            onClick={() => onElegir(t)}
+            aria-pressed={actual.trim() === t}
+            className={cn(
+              "rounded-md border px-2 py-1 text-left font-mono text-xs transition-colors pointer-coarse:min-h-11 hover:bg-muted focus-visible:outline-2 focus-visible:outline-ring",
+              actual.trim() === t && "border-foreground/60 bg-muted",
+            )}
+          >
+            {t}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** Qué peldaño se escribe: sustituir el de su fila, o añadirlo como nuevo. */
+function ElegirDestino({
   opciones,
   destino,
   onDestino,
 }: {
-  casilla: CasillaTocada | null;
-  ubicado: UbicacionDeTexto | null;
-  haySemilla: boolean;
   opciones: Array<{ indice: number; texto: string }>;
   destino: Destino;
   onDestino: (d: Destino) => void;
 }) {
-  const lineas: React.ReactNode[] = [];
-  if (haySemilla && ubicado) {
-    if (ubicado.casilla) {
-      const coincide =
-        !casilla || (ubicado.casilla.fila === casilla.fila && ubicado.casilla.col === casilla.col);
-      lineas.push(
-        <p key="u" className="text-xs leading-snug text-foreground">
-          {coincide
-            ? `Por lo que has escrito, cae en la ${dondeEsLaCasilla(ubicado.casilla)}.`
-            : `Por lo que has escrito, cae en la ${dondeEsLaCasilla(ubicado.casilla)}, no en la que has tocado. Se guarda donde tú digas.`}
-        </p>,
-      );
-    } else if (ubicado.motivo) {
-      lineas.push(
-        <p key="u" className="text-xs leading-snug text-muted-foreground">
-          No cae en ninguna celda de esta rejilla: {ubicado.motivo}
-        </p>,
-      );
-    }
-  }
-
   return (
-    <div className="flex flex-col gap-1.5">
-      {lineas}
-      {opciones.length > 0 ? (
-        <fieldset className="flex flex-col gap-1">
-          <legend className="text-xs text-muted-foreground">
-            {casilla ? "En esta celda" : "En esa celda ya hay"}
-          </legend>
-          {opciones.map((o) => (
-            <label key={o.indice} className="flex items-start gap-2 text-xs pointer-coarse:min-h-11">
-              <input
-                type="radio"
-                name="destino"
-                className="mt-0.5 size-4"
-                checked={destino === o.indice}
-                onChange={() => onDestino(o.indice)}
-              />
-              <span>
-                Sustituir <code className="font-mono">{o.texto}</code>
-              </span>
-            </label>
-          ))}
-          <label className="flex items-start gap-2 text-xs pointer-coarse:min-h-11">
-            <input
-              type="radio"
-              name="destino"
-              className="mt-0.5 size-4"
-              checked={destino === "nuevo"}
-              onChange={() => onDestino("nuevo")}
-            />
-            <span>Añadirlo como un entreno nuevo, sin tocar nada</span>
-          </label>
-        </fieldset>
-      ) : null}
-    </div>
+    <fieldset className="flex flex-col gap-1">
+      {opciones.map((o) => (
+        <label key={o.indice} className="flex items-start gap-2 text-xs pointer-coarse:min-h-11">
+          <input
+            type="radio"
+            name="destino"
+            className="mt-0.5 size-4"
+            checked={destino === o.indice}
+            onChange={() => onDestino(o.indice)}
+          />
+          <span>
+            Sustituir #{o.indice} <code className="font-mono">{o.texto}</code>
+          </span>
+        </label>
+      ))}
+      <label className="flex items-start gap-2 text-xs pointer-coarse:min-h-11">
+        <input
+          type="radio"
+          name="destino"
+          className="mt-0.5 size-4"
+          checked={destino === "nuevo"}
+          onChange={() => onDestino("nuevo")}
+        />
+        <span>Añadirlo como un entreno nuevo, sin tocar nada</span>
+      </label>
+    </fieldset>
   );
 }
 

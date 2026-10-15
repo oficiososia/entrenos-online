@@ -80,9 +80,9 @@
       "fecha": "2026-08-24"
     },
     "lib/library/vetos-de-forma.ts#quitarVeto": {
-      "clase": "entrada",
-      "porque": "Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función",
-      "fecha": "2026-08-24"
+      "clase": "basura",
+      "porque": "BORRADO 2026-10-15 con el módulo entero: los vetos eran de las formas de la matriz aritmética (`rechazarForma`, `cell-matrix-write-actions.ts`), retirada por la rejilla derivada (docs/specs/rejilla-derivada/propuesta.md §1.2). La tabla `formas_vetadas` sigue en la base, sin lector ni escritor en la app. Lo que decía el veredicto anterior (2026-08-24): Superficie declarada, no resto. Es la mitad de DESHACER del veto, y está documentada en los dos sitios que mandan: la cabecera del módulo («suyo, para que se pueda deshacer y auditar», sobre la columna created_by) y la propia migración 20260824145441_formas_vetadas.sql, que escribe el `delete ... where block_id = :bloque and shape_signature = :firma` como el camino previsto. Su hermana `vetarForma` SÍ está enchufada (rechazarForma, cell-matrix-write-actions.ts:962); lo que falta es el botón de deshacer en pantalla, no la función",
+      "fecha": "2026-10-15"
     },
     "lib/workouts/structure.ts#structureStatusSchema": {
       "clase": "entrada",

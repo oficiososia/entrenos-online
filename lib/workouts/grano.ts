@@ -11,13 +11,13 @@
  * Por qué es un fichero propio (docs/specs/rejilla-derivada/propuesta.md §7 P2):
  * los granos vivían en `cell-matrix.ts`, el relleno aritmético que la rejilla
  * derivada retira, y en `rescale-notation.ts`. Son doctrina medida sobre SUS
- * textos y los necesita cualquiera que escriba un número como él — la matriz
- * vieja mientras siga montada, y los operadores de la nueva
- * (`lib/workouts/operadores.ts`). Mudarlos no cambia ni un valor.
+ * textos y los necesita cualquiera que escriba un número como él: los
+ * operadores de la rejilla derivada (`lib/workouts/operadores.ts`). Mudarlos no
+ * cambió ni un valor; la matriz vieja se retiró el 15-oct.
  *
- * Quién lo llama: `cell-matrix.ts`, `casilla-a-estructura.ts`,
- * `repertorio-de-descanso.ts`, `matriz-celda.ts`, `crecer-rejilla.ts`,
- * `rescale-notation.ts`, `operadores.ts` y las pantallas que pintan dosis.
+ * Quién lo llama: `rescale-notation.ts`, `sesion-leida.ts`, `operadores.ts`,
+ * `escalado-nivel.ts`, `derivar-nivel.ts`, la comprobación de salud de la
+ * rejilla y las pantallas que pintan dosis.
  *
  * Todos son PARÁMETROS DE DOCTRINA: el valor lo calibra él; aquí solo se aplica
  * y se dice de dónde sale.

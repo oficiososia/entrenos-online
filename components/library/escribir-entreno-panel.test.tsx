@@ -2,8 +2,9 @@
 
 /**
  * El panel «Escribir un entreno»: la única puerta para meter un entreno en la
- * biblioteca. Se prueba lo que el entrenador decidió el 2026-10-14 — guardar
- * escribe EN LA CASILLA TOCADA (no en el peldaño 1), nunca baja solo a otros
+ * biblioteca. Se prueba lo que el entrenador decidió el 2026-10-14 (y la
+ * rejilla derivada del 15) — tocar «tuyo» edita ESE peldaño (no el 1), tocar
+ * una derivada la añade como nueva y deja cambiar a otra de su columna, nunca baja solo a otros
  * niveles (en N10 se OFRECE), la IA solo aparece con ámbar y solo corre con su
  * clic, hay «Deshacer», y varios entrenos de golpe van al importador.
  *
@@ -22,11 +23,6 @@ vi.mock("@/app/(app)/library/escribir-entreno-actions", () => ({
   escribirEntreno: (...a: unknown[]) => escribirEntreno(...a),
   deshacerEscribirEntreno: (...a: unknown[]) => deshacerEscribirEntreno(...a),
   leerConIA: (...a: unknown[]) => leerConIA(...a),
-}));
-
-const ubicarTextoEnLaRejilla = vi.fn();
-vi.mock("@/app/(app)/library/cell-matrix-actions", () => ({
-  ubicarTextoEnLaRejilla: (...a: unknown[]) => ubicarTextoEnLaRejilla(...a),
 }));
 
 const medirImpactoDeEscribirCelda = vi.fn();
@@ -91,10 +87,6 @@ beforeEach(() => {
       proximaFecha: null,
     },
   });
-  ubicarTextoEnLaRejilla.mockResolvedValue({
-    ok: true,
-    data: { casilla: { fila: 2, col: 1 }, motivo: null, ocupadaPor: [] },
-  });
   escribirEntreno.mockResolvedValue({
     ok: true,
     data: {
@@ -110,12 +102,12 @@ beforeEach(() => {
   getAdaptPreview.mockImplementation(() => new Promise(() => {}));
 });
 
-describe("EscribirEntrenoPanel — guardar escribe en la casilla tocada", () => {
+/** Tocar «tuyo» en la fila #3: editar ese peldaño. */
+const TUYO_3 = { eje: "tuyo", de: { indice: 3, texto: '8x100Z4 r=15"' }, delEje: [] };
+
+describe("EscribirEntrenoPanel — guardar escribe en el peldaño de la casilla tocada", () => {
   it("se abre con el texto de la casilla y lo lee al instante, sin IA", () => {
-    pintar({
-      coordenada: COORD_N5,
-      casilla: { fila: 2, col: 1, notacion: '8x100Z4 r=15"', peldanos: [{ indice: 3, texto: '8x100Z4 r=15"' }] },
-    });
+    pintar({ coordenada: COORD_N5, casilla: TUYO_3, texto: '8x100Z4 r=15"' });
     expect(caja().value).toBe('8x100Z4 r=15"');
     expect(screen.getByText("Serie principal · va a la celda")).toBeTruthy();
     // Sin ámbar no hay botón de IA.
@@ -123,13 +115,10 @@ describe("EscribirEntrenoPanel — guardar escribe en la casilla tocada", () => 
     expect(leerConIA).not.toHaveBeenCalled();
   });
 
-  it("guarda en EL peldaño de esa casilla (el 3), no en el 1", async () => {
-    pintar({
-      coordenada: COORD_N5,
-      casilla: { fila: 2, col: 1, notacion: '8x100Z4 r=15"', peldanos: [{ indice: 3, texto: '8x100Z4 r=15"' }] },
-    });
+  it("tocar «tuyo» guarda en ESE peldaño (el 3), no en el 1", async () => {
+    pintar({ coordenada: COORD_N5, casilla: TUYO_3, texto: '8x100Z4 r=15"' });
     fireEvent.change(caja(), { target: { value: '9x100Z4 r=15"' } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar en esta celda" }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
     await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
     expect(escribirEntreno.mock.calls[0]![0]).toMatchObject({
@@ -145,24 +134,55 @@ describe("EscribirEntrenoPanel — guardar escribe en la casilla tocada", () => 
     expect(adaptToAllLevels).not.toHaveBeenCalled();
   });
 
-  it("una casilla en blanco entra como peldaño NUEVO, sin pisar nada", async () => {
-    pintar({ coordenada: COORD_N5, casilla: { fila: 1, col: 2, notacion: "", peldanos: [] } });
-    expect(
-      (screen.getByRole("button", { name: "Guardar en esta celda" }) as HTMLButtonElement).disabled,
-    ).toBe(true);
-    fireEvent.change(caja(), { target: { value: "10x100Z4" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar en esta celda" }));
-    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
-    expect(escribirEntreno.mock.calls[0]![0].destino).toBe("nuevo");
+  it("una derivada entra como peldaño NUEVO, firmada como propuesta, sin pisar nada", async () => {
+    pintar({
+      coordenada: COORD_N5,
+      casilla: { eje: "−vol", de: { indice: 3, texto: '8x100Z4 r=15"' }, delEje: ['7x100Z4 r=15"', '8x75Z4 r=15"'] },
+      texto: '7x100Z4 r=15"',
+      origen: "propuesta",
+    });
+    expect(screen.getByText("−vol · #3")).toBeTruthy();
     expect(screen.getByText(/No pisa nada/)).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0]).toMatchObject({
+      destino: "nuevo",
+      texto: '7x100Z4 r=15"',
+      origen: "propuesta",
+    });
+  });
+
+  it("las demás derivadas de la columna se eligen sin cerrar, y se puede sustituir el peldaño de su fila", async () => {
+    pintar({
+      coordenada: COORD_N5,
+      casilla: { eje: "−vol", de: { indice: 3, texto: '8x100Z4 r=15"' }, delEje: ['7x100Z4 r=15"', '8x75Z4 r=15"'] },
+      texto: '7x100Z4 r=15"',
+      origen: "propuesta",
+    });
+    fireEvent.click(screen.getByRole("button", { name: '8x75Z4 r=15"' }));
+    expect(caja().value).toBe('8x75Z4 r=15"');
+    fireEvent.click(screen.getByRole("radio", { name: /Sustituir #3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0]).toMatchObject({ destino: 3, texto: '8x75Z4 r=15"', origen: "propuesta" });
+  });
+
+  it("si él toca el texto de una derivada, deja de ser una propuesta: es suyo", async () => {
+    pintar({
+      coordenada: COORD_N5,
+      casilla: { eje: "+vol", de: { indice: 3, texto: '8x100Z4 r=15"' }, delEje: ['9x100Z4 r=15"'] },
+      texto: '9x100Z4 r=15"',
+      origen: "propuesta",
+    });
+    fireEvent.change(caja(), { target: { value: '9x100Z4 r=20"' } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0].origen).toBe("escrito");
   });
 
   it("después de guardar ofrece «Deshacer», y deshacer usa lo que devolvió la escritura", async () => {
-    pintar({
-      coordenada: COORD_N5,
-      casilla: { fila: 2, col: 1, notacion: '8x100Z4 r=15"', peldanos: [{ indice: 3, texto: '8x100Z4 r=15"' }] },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar en esta celda" }));
+    pintar({ coordenada: COORD_N5, casilla: TUYO_3, texto: '8x100Z4 r=15"' });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     await waitFor(() => expect(avisos.success).toHaveBeenCalled());
     const [mensaje, opciones] = avisos.success.mock.calls[0]!;
     expect(mensaje).toContain("N5");
