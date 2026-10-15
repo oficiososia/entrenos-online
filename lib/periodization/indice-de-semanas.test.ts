@@ -56,6 +56,22 @@ describe("indiceDeSemanas", () => {
     expect(semanaEnElBloque.get("s")).toBe(1);
   });
 
+  it("con el bloque empezando a media semana, la semana que empieza a los 5 días sigue siendo la 1ª (se trunca, no se redondea)", () => {
+    // 2026-10-21 es miércoles; la semana del lunes 26 empieza 5 días después: 5/7 = 0,71.
+    // Redondeando saldría la 2ª; contando semanas ENTERAS desde el inicio del bloque es la 1ª.
+    const { semanaEnElBloque } = indiceDeSemanas([
+      {
+        id: "b",
+        start_date: "2026-10-21",
+        end_date: "2026-11-15",
+        microcycles: [semana("s1", "2026-10-26"), semana("s2", "2026-11-02"), semana("s3", "2026-11-09")],
+      },
+    ]);
+    expect(semanaEnElBloque.get("s1")).toBe(1);
+    expect(semanaEnElBloque.get("s2")).toBe(2);
+    expect(semanaEnElBloque.get("s3")).toBe(3);
+  });
+
   it("sin bloques no hay semanas", () => {
     const i = indiceDeSemanas([]);
     expect(i.semanas).toEqual([]);

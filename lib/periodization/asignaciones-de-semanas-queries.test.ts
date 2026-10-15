@@ -17,6 +17,8 @@ interface FakeError {
 interface TableConfig {
   rows: Array<Record<string, unknown>>;
   error?: FakeError | null;
+  /** Error solo cuando el SELECT pide esta columna (una columna que aún no existe en la base). */
+  faltaColumna?: { columna: string; error: FakeError };
 }
 
 function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = []) {
@@ -24,8 +26,10 @@ function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = []
     llamadas.push(table);
     const cfg: TableConfig = tables[table] ?? { rows: [] };
     const inFilters: Array<{ col: string; vals: unknown[] }> = [];
+    let columnas = "";
     const api = {
-      select() {
+      select(cols?: string) {
+        columnas = cols ?? "";
         return api;
       },
       in(col: string, vals: unknown[]) {
@@ -38,7 +42,8 @@ function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = []
       then(onFulfilled?: (v: { data: unknown; error: unknown }) => unknown, onRejected?: (e: unknown) => unknown) {
         let rows = cfg.rows;
         for (const f of inFilters) rows = rows.filter((r) => f.vals.includes(r[f.col]));
-        const res = cfg.error ? { data: null, error: cfg.error } : { data: rows, error: null };
+        const falta = cfg.faltaColumna && columnas.includes(cfg.faltaColumna.columna) ? cfg.faltaColumna.error : null;
+        const res = cfg.error || falta ? { data: null, error: cfg.error ?? falta } : { data: rows, error: null };
         return Promise.resolve(res).then(onFulfilled, onRejected);
       },
     };
@@ -144,6 +149,34 @@ describe("fetchAsignacionesDeSemanas", () => {
     const r = await fetchAsignacionesDeSemanas(PLAN, ["b1", "b2"]);
     expect(r.semanas).toHaveLength(3);
     expect(r.semanas.every((s) => s.assignments.length === 0)).toBe(true);
+    expect(r.dataIssues.map((i) => i.query)).toEqual(["assignments"]);
+  });
+
+  it("sin la columna `generated_status` (42703) reintenta SIN ella: las asignaciones salen y su estado queda «no leído» (undefined), no «normal» (null)", async () => {
+    const llamadas: string[] = [];
+    clientRef.client = fakeClient(
+      tablas({
+        workout_assignments: {
+          ...tablas().workout_assignments!,
+          faltaColumna: { columna: "generated_status", error: { code: "42703", message: 'column "generated_status" does not exist' } },
+        },
+      }),
+      llamadas,
+    );
+    const r = await fetchAsignacionesDeSemanas(PLAN, ["b1", "b2"]);
+    // Dos consultas a las asignaciones: la completa (cae con 42703) y la de respaldo.
+    expect(llamadas.filter((t) => t === "workout_assignments")).toHaveLength(2);
+    expect(r.dataIssues).toEqual([]);
+    const a1 = r.semanas[1]!.assignments[0]!;
+    expect(a1.id).toBe("a1");
+    expect(a1.generated_status).toBeUndefined();
+  });
+
+  it("un 42703 de OTRA cosa que no sea la columna no se traga: si el reintento también falla, se declara", async () => {
+    clientRef.client = fakeClient(
+      tablas({ workout_assignments: { rows: [], error: { code: "42703", message: 'column "otra" does not exist' } } }),
+    );
+    const r = await fetchAsignacionesDeSemanas(PLAN, ["b1"]);
     expect(r.dataIssues.map((i) => i.query)).toEqual(["assignments"]);
   });
 });
