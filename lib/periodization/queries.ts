@@ -1020,8 +1020,9 @@ function mapWorkoutBlockJoinRow(r: WorkoutBlockJoinRow): SuggestedWorkout | null
 }
 
 /**
- * Suggest workouts for the side panel. Filters by athlete level per
- * discipline if available, otherwise unfiltered. Capped at `limit`.
+ * Suggest workouts for the side panel. Filters EVERY discipline by the
+ * athlete's level for it when known (also with «Todas»: one query per
+ * discipline, merged by turns), otherwise unfiltered. Capped at `limit`.
  * Optionally filters by tag codes (blocks must have ALL specified tags).
  *
  * `searchText` Y `zoneCode` SE APLICAN EN LA CONSULTA, no después (2026-09-21).
@@ -1077,10 +1078,30 @@ export async function fetchSuggestedWorkouts(args: {
     return [];
   }
 
+  // LAS PORCIONES del catálogo que se piden. Con una disciplina, una (a su
+  // nivel si se sabe). Con «Todas», una por disciplina con nivel —cada una a SU
+  // nivel— y otra con las disciplinas sin nivel: antes «Todas» soltaba el
+  // nivel y «Catálogo a su nivel» enseñaba entrenos de todos los niveles.
+  interface Porcion {
+    disciplina: string | null;
+    nivel: number | null;
+    /** Disciplinas que esta porción NO trae (las que ya van a su nivel). */
+    excluir: string[];
+  }
+  const conNivel = Object.entries(args.athleteLevels).filter(([, n]) => typeof n === "number");
+  const porciones: Porcion[] = args.disciplineCode
+    ? [{ disciplina: args.disciplineCode, nivel: args.athleteLevels[args.disciplineCode] ?? null, excluir: [] }]
+    : conNivel.length === 0
+      ? [{ disciplina: null, nivel: null, excluir: [] }]
+      : [
+          ...conNivel.map(([d, n]) => ({ disciplina: d, nivel: n, excluir: [] })),
+          { disciplina: null, nivel: null, excluir: conNivel.map(([d]) => d) },
+        ];
+
   // Una consulta base, construida de cero cada vez: el builder de PostgREST es
   // MUTABLE (cada `.eq()` acumula sobre el mismo objeto), así que las dos
   // variantes de la busqueda por texto no pueden compartir instancia.
-  function baseQuery() {
+  function baseQuery(porcion: Porcion) {
     let q = supabase
       .from("workouts")
       .select(
@@ -1101,12 +1122,14 @@ export async function fetchSuggestedWorkouts(args: {
       .not("variation_index", "is", null)
       .limit(limit);
 
-    if (args.disciplineCode) {
-      q = q.eq("workout_blocks.disciplines.code", args.disciplineCode);
-      const lvl = args.athleteLevels[args.disciplineCode];
-      if (typeof lvl === "number") {
-        q = q.eq("workout_blocks.athlete_levels.n", lvl);
+    if (porcion.disciplina) {
+      q = q.eq("workout_blocks.disciplines.code", porcion.disciplina);
+      if (porcion.nivel != null) {
+        q = q.eq("workout_blocks.athlete_levels.n", porcion.nivel);
       }
+    }
+    if (porcion.excluir.length > 0) {
+      q = q.filter("workout_blocks.disciplines.code", "not.in", `(${porcion.excluir.join(",")})`);
     }
 
     if (args.zoneCode) {
@@ -1128,38 +1151,54 @@ export async function fetchSuggestedWorkouts(args: {
 
   const search = (args.searchText ?? "").trim();
 
-  if (search.length === 0) {
-    const { data, error } = await baseQuery();
-    if (error || !data) {
-      if (error) console.error("[fetchSuggestedWorkouts]", error);
-      return [];
+  async function deLaPorcion(porcion: Porcion): Promise<SuggestedWorkout[]> {
+    if (search.length === 0) {
+      const { data, error } = await baseQuery(porcion);
+      if (error || !data) {
+        if (error) console.error("[fetchSuggestedWorkouts]", error);
+        return [];
+      }
+      return mapRows(data);
     }
-    return mapRows(data);
+
+    // El texto casa contra DOS columnas de tablas distintas (`workouts.description`
+    // y `objectives.name`, esta al otro lado de dos joins). PostgREST no sabe
+    // expresar ese OR a traves del embed, asi que van dos consultas EN PARALELO y
+    // se funden por id. Lo que NO se hace es traer primero y filtrar despues: cada
+    // una lleva su predicado dentro, y el `.limit()` recorta coincidencias, no
+    // candidatas.
+    const pattern = `%${search}%`;
+    const [byDescription, byObjective] = await Promise.all([
+      baseQuery(porcion).ilike("description", pattern),
+      baseQuery(porcion).ilike("workout_blocks.objectives.name", pattern),
+    ]);
+
+    if (byDescription.error) console.error("[fetchSuggestedWorkouts] q/description", byDescription.error);
+    if (byObjective.error) console.error("[fetchSuggestedWorkouts] q/obj_name", byObjective.error);
+    // Las dos rotas = no hay resultado que dar. Con una sola rota se devuelve lo
+    // que la otra sí encontró: media respuesta es mejor que un "no hay ninguno"
+    // que el coach leería como "el catálogo no lo tiene".
+    if (byDescription.error && byObjective.error) return [];
+
+    const merged = new Map<number, SuggestedWorkout>();
+    for (const w of mapRows(byDescription.data ?? [])) merged.set(w.id, w);
+    for (const w of mapRows(byObjective.data ?? [])) merged.set(w.id, w);
+    return [...merged.values()];
   }
 
-  // El texto casa contra DOS columnas de tablas distintas (`workouts.description`
-  // y `objectives.name`, esta al otro lado de dos joins). PostgREST no sabe
-  // expresar ese OR a traves del embed, asi que van dos consultas EN PARALELO y
-  // se funden por id. Lo que NO se hace es traer primero y filtrar despues: cada
-  // una lleva su predicado dentro, y el `.limit()` recorta coincidencias, no
-  // candidatas.
-  const pattern = `%${search}%`;
-  const [byDescription, byObjective] = await Promise.all([
-    baseQuery().ilike("description", pattern),
-    baseQuery().ilike("workout_blocks.objectives.name", pattern),
-  ]);
-
-  if (byDescription.error) console.error("[fetchSuggestedWorkouts] q/description", byDescription.error);
-  if (byObjective.error) console.error("[fetchSuggestedWorkouts] q/obj_name", byObjective.error);
-  // Las dos rotas = no hay resultado que dar. Con una sola rota se devuelve lo
-  // que la otra sí encontró: media respuesta es mejor que un "no hay ninguno"
-  // que el coach leería como "el catálogo no lo tiene".
-  if (byDescription.error && byObjective.error) return [];
-
-  const merged = new Map<number, SuggestedWorkout>();
-  for (const w of mapRows(byDescription.data ?? [])) merged.set(w.id, w);
-  for (const w of mapRows(byObjective.data ?? [])) merged.set(w.id, w);
-  return [...merged.values()].slice(0, limit);
+  // Las porciones se funden por turnos (la primera de cada una, luego la
+  // segunda…): con «Todas» y un `limit` corto, ninguna disciplina se come la
+  // lista entera.
+  const resultados = await Promise.all(porciones.map(deLaPorcion));
+  const out = new Map<number, SuggestedWorkout>();
+  for (let i = 0; out.size < limit && resultados.some((r) => i < r.length); i += 1) {
+    for (const r of resultados) {
+      const w = r[i];
+      if (w && !out.has(w.id)) out.set(w.id, w);
+      if (out.size >= limit) break;
+    }
+  }
+  return [...out.values()];
 }
 
 /**
