@@ -342,8 +342,10 @@ export function sanitizeSeasonBriefOutput(
  * Payload por bloque estructuralmente idéntico a `BlockIntentInput`
  * (mesocycle-mode-actions.ts) — se declara aquí (módulo puro) para no importar
  * desde un módulo "use server". `disciplines` viaja SIEMPRE con el conjunto
- * completo propuesto (semántica de reemplazo de saveBlockIntents), con las
- * notas ya preservadas por el saneo.
+ * completo propuesto, con las notas ya preservadas por el saneo. Desde el
+ * 15-oct-2026 `saveBlockIntents` ya no lo trata como reemplazo: guarda énfasis
+ * y banda y NO quita deportes (qué entra en un bloque lo decide el mapa de
+ * temporada; ver lib/periodization/intencion-de-calidad-escritura.ts).
  */
 export interface SeasonBriefIntentInput {
   mesocycleId: string;
