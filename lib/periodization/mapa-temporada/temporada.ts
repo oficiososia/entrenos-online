@@ -18,6 +18,16 @@ export function lunesDe(iso: string): string {
   return formatDate(getISOWeekStart(parseDate(iso)));
 }
 
+/**
+ * La semana que se abre debajo del mapa si no se pide otra: la de hoy si el
+ * plan la cubre; si no, la primera del plan. La usan el mapa (su estado
+ * inicial) y la página del atleta (qué semana lee entera).
+ */
+export function semanaAbiertaPorDefecto(plan: { inicio: string; fin: string }, hoy: string): string {
+  const lunes = lunesDe(hoy);
+  return lunes >= plan.inicio && lunes <= plan.fin ? lunes : lunesDe(plan.inicio);
+}
+
 export interface SemanaDeTemporada {
   lunes: string;
   /** Índice del bloque del plan; `null` = fuera del plan («sin plan»). */

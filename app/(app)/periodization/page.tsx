@@ -84,7 +84,8 @@ export default async function PeriodizationIndexPage({
      `fetchMethodologies` y `fetchTrainingPhases` son catálogos de referencia
      (9 y 6 filas) que solo rellenan desplegables del lanzador, `planTemplates`
      ya distingue "sin desplegar" de "vacía" por su cuenta, y
-     `fetchTestAthleteIds` propaga. Avisar de las siete sería justo el ruido
+     `fetchTestAthleteIds` degrada a «ninguno de prueba» (para avisar de su
+     fallo está `fetchTestAthleteIdsResult`, que usa la tabla del equipo). Avisar de las siete sería justo el ruido
      que este aviso necesita no tener. */
   const lecturasCaidas = [
     planes.readError ? "Tus periodizaciones" : null,

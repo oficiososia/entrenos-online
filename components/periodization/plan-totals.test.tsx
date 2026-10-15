@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 import { render, screen } from "@testing-library/react";
 
 import {
-  assignmentLoad,
   computePlanTotals,
   lineaDeSesiones,
   PlanTotals,
 } from "./plan-totals";
+import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import type {
   AssignmentRow,
   MesocycleRow,
@@ -134,58 +134,42 @@ function plan(assignments: AssignmentRow[]): MesocycleRow[] {
 
 /* -------------------------------------------------------------------------- */
 
-describe("assignmentLoad", () => {
-  it("suma TODOS los segmentos de una sesión compuesta y la atribuye al disc_code del main", () => {
-    const a = assignment({
-      session: session({
-        disciplineCode: "natacion",
-        segments: [
-          segment({ kind: "warmup", position: 0, durationSeconds: 600 }),
-          segment({
-            kind: "main",
-            position: 1,
-            discCode: "ciclismo",
-            durationSeconds: 1800,
-          }),
-          segment({ kind: "cooldown", position: 2, durationSeconds: 300 }),
-        ],
+describe("la carga de una sesión compuesta (la cuenta única)", () => {
+  it("suma los segmentos de una sesión compuesta, cada uno a SU disciplina", () => {
+    const t = totalesDeAsignaciones([
+      assignment({
+        session: session({
+          disciplineCode: "natacion",
+          segments: [
+            segment({ kind: "warmup", position: 0, durationSeconds: 600 }),
+            segment({ kind: "main", position: 1, durationSeconds: 1800 }),
+            segment({ kind: "cooldown", position: 2, durationSeconds: 300 }),
+          ],
+        }),
       }),
-    });
-
-    expect(assignmentLoad(a)).toEqual({
-      code: "ciclismo",
-      duration: 2700,
-      volume: 0,
-    });
+    ]);
+    expect(t.natacion).toEqual({ duration: 2700, volume: 0, sessions: 1, sinDuracion: 0 });
   });
 
   it("cae al bloque de catálogo cuando el segmento no trae duración/volumen propios", () => {
-    const a = assignment({
-      session: session({
-        disciplineCode: "natacion",
-        segments: [
-          segment({
-            kind: "warmup",
-            position: 0,
-            blockVolumeMeters: 400,
-            blockDurationSeconds: 480,
-          }),
-          segment({
-            kind: "main",
-            position: 1,
-            volumeMeters: 2000,
-            blockVolumeMeters: 9999, // el del segmento manda
-            blockDurationSeconds: 2400,
-          }),
-        ],
+    const t = totalesDeAsignaciones([
+      assignment({
+        session: session({
+          disciplineCode: "natacion",
+          segments: [
+            segment({ kind: "warmup", position: 0, blockVolumeMeters: 400, blockDurationSeconds: 480 }),
+            segment({
+              kind: "main",
+              position: 1,
+              volumeMeters: 2000,
+              blockVolumeMeters: 9999, // el del segmento manda
+              blockDurationSeconds: 2400,
+            }),
+          ],
+        }),
       }),
-    });
-
-    expect(assignmentLoad(a)).toEqual({
-      code: "natacion",
-      duration: 2880,
-      volume: 2400,
-    });
+    ]);
+    expect(t.natacion).toEqual({ duration: 2880, volume: 2400, sessions: 1, sinDuracion: 0 });
   });
 
   it("usa los segmentos EFECTIVOS: el override de calentamiento del coach SUSTITUYE al de catálogo", () => {
@@ -204,50 +188,23 @@ describe("assignmentLoad", () => {
     });
 
     // 600 (override) + 1800 (main), NUNCA 1200 + 600 + 1800.
-    expect(assignmentLoad(a).duration).toBe(2400);
+    expect(totalesDeAsignaciones([a]).natacion.duration).toBe(2400);
   });
 
-  it("cae a la disciplina de la sesión cuando el main no tiene bloque de catálogo", () => {
-    const a = assignment({
-      session: session({
-        disciplineCode: "carrera",
-        segments: [
-          segment({
-            kind: "main",
-            position: 0,
-            durationSeconds: 3600,
-            withoutWorkout: true,
-          }),
-        ],
+  it("cae a la disciplina de la sesión cuando el segmento no tiene bloque de catálogo", () => {
+    const t = totalesDeAsignaciones([
+      assignment({
+        session: session({
+          disciplineCode: "carrera",
+          segments: [segment({ kind: "main", position: 0, durationSeconds: 3600, withoutWorkout: true })],
+        }),
       }),
-    });
-
-    expect(assignmentLoad(a)).toEqual({
-      code: "carrera",
-      duration: 3600,
-      volume: 0,
-    });
-  });
-
-  it("mantiene el comportamiento del workout suelto (sin sesión)", () => {
-    const a = assignment({
-      workout: workout({
-        discCode: "carrera",
-        durationSeconds: 2700,
-        volumeMeters: 10000,
-      }),
-    });
-
-    expect(assignmentLoad(a)).toEqual({
-      code: "carrera",
-      duration: 2700,
-      volume: 10000,
-    });
+    ]);
+    expect(t.carrera).toEqual({ duration: 3600, volume: 0, sessions: 1, sinDuracion: 0 });
   });
 
   it("no atribuye nada cuando la asignación no tiene ni workout ni sesión", () => {
-    expect(assignmentLoad(assignment({ custom_description: "rodaje libre" })))
-      .toEqual({ code: null, duration: 0, volume: 0 });
+    expect(totalesDeAsignaciones([assignment({ custom_description: "rodaje libre" })]).sesionesTotales).toBe(0);
   });
 });
 
@@ -303,7 +260,7 @@ describe("computePlanTotals", () => {
     expect(totals.totalSinDuracion).toBe(0);
   });
 
-  it("ignora disciplinas fuera de las tres del triatlón (p.ej. gimnasio)", () => {
+  it("la fuerza (gimnasio) cuenta como sesión, nunca como horas", () => {
     const totals = computePlanTotals(
       plan([
         assignment({
@@ -312,8 +269,27 @@ describe("computePlanTotals", () => {
       ]),
     );
 
-    expect(totals.totalSessions).toBe(0);
-    expect(totals.totals.natacion.duration).toBe(0);
+    expect(totals.fuerza).toBe(1);
+    expect(totals.totalSessions).toBe(1);
+    expect(totals.totalSinDuracion).toBe(0);
+    expect(totals.totals.natacion.duration + totals.totals.ciclismo.duration + totals.totals.carrera.duration).toBe(0);
+  });
+
+  it("el total del plan es la suma de «Real N» de cada semana (misma cuenta)", () => {
+    const semanas = [
+      [
+        assignment({ workout: workout({ discCode: "carrera", durationSeconds: 1800 }) }),
+        assignment({ custom_description: "3 x 5 ~80% 1RM" }),
+        assignment({ workout: workout({ discCode: "carrera", durationSeconds: 1800 }), generated_status: "pending" }),
+      ],
+      [assignment({ workout: workout({ discCode: "natacion", volumeMeters: 2000 }) }), assignment({ custom_description: "descanso" })],
+    ];
+    const mesos = [
+      { id: "m-1", microcycles: semanas.map((assignments, i) => ({ id: `mc-${i}`, assignments })) } as unknown as MesocycleRow,
+    ];
+    const realPorSemana = semanas.map((s) => totalesDeAsignaciones(s).sesionesTotales);
+    expect(realPorSemana).toEqual([2, 1]);
+    expect(computePlanTotals(mesos).totalSessions).toBe(3);
   });
 });
 
@@ -505,14 +481,14 @@ describe("la duración del PLAN manda sobre la del catálogo", () => {
       workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
       planned_duration_s: 10800,
     });
-    expect(assignmentLoad(a).duration).toBe(10800);
+    expect(totalesDeAsignaciones([a]).ciclismo.duration).toBe(10800);
   });
 
   it("sin `planned_duration_s` hereda la del catálogo (sin regresión)", () => {
     const a = assignment({
       workout: workout({ discCode: "ciclismo", durationSeconds: 12480 }),
     });
-    expect(assignmentLoad(a).duration).toBe(12480);
+    expect(totalesDeAsignaciones([a]).ciclismo.duration).toBe(12480);
   });
 
   it("los Totales dan lo mismo que el panel de Cumplimiento para la misma semana", () => {

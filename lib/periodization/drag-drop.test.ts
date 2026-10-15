@@ -11,7 +11,7 @@ import type { AssignmentRow } from "./queries";
 /**
  * Tests de la lógica PURA del drag&drop de asignaciones (Fase 0,
  * docs/specs/autoria-directa-entrenador/diagnostico.md § 2C). Sin DOM ni
- * dnd-kit real — solo las decisiones que toma `periodization-timeline.tsx`
+ * dnd-kit real — solo las decisiones que toma `semana-editable.tsx`
  * a partir de `active.data.current` / `over.data.current`.
  */
 

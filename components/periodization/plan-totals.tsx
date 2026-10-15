@@ -1,13 +1,17 @@
 import * as React from "react";
+import { Dumbbell } from "lucide-react";
 
 import {
   DisciplineBadge,
   type DisciplineCode,
 } from "@/components/domain/discipline-badge";
 import { formatDuration } from "@/lib/format";
-import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
-import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
-import { segundosDelEntrenoDirecto } from "@/lib/workouts/assignment-duration";
+import type { MesocycleRow } from "@/lib/periodization/queries";
+import {
+  totalesDeAsignaciones,
+  type DisciplinaDeResistencia,
+  type TotalDeDisciplina,
+} from "@/lib/periodization/totales-por-disciplina";
 
 /**
  * TOTALES DEL PLAN, en horas.
@@ -83,18 +87,8 @@ interface PlanTotalsProps {
   mesocycles: MesocycleRow[];
 }
 
-interface DisciplineTotal {
-  /** Segundos sumados de las asignaciones que SÍ traen duración. */
-  duration: number;
-  /** Asignaciones atribuidas a esta disciplina. */
-  sessions: number;
-  /**
-   * De ésas, cuántas no aportan ni un segundo. No es «duración cero»: es
-   * «nadie ha guardado cuánto dura», y por eso se cuenta aparte en vez de
-   * diluirse dentro de la suma.
-   */
-  sinDuracion: number;
-}
+/** Lo que estos totales pintan de cada disciplina: horas y sesiones (los metros se fueron por decisión del entrenador). */
+type DisciplineTotal = Pick<TotalDeDisciplina, "duration" | "sessions" | "sinDuracion">;
 
 interface Totals {
   natacion: DisciplineTotal;
@@ -102,107 +96,33 @@ interface Totals {
   carrera: DisciplineTotal;
 }
 
-function emptyTotals(): Totals {
-  return {
-    natacion: { duration: 0, sessions: 0, sinDuracion: 0 },
-    ciclismo: { duration: 0, sessions: 0, sinDuracion: 0 },
-    carrera: { duration: 0, sessions: 0, sinDuracion: 0 },
-  };
-}
-
 /**
- * Carga de UNA asignación, atribuida a UNA disciplina.
- *
- * FIX (auditoría de diseño, P0 datos): antes el componente leía SOLO
- * `a.workout?.block?.disc_code`, así que toda asignación basada en `session`
- * (la sesión compuesta de N bloques — lo que hoy siembra el motor) caía por el
- * `continue` y no contaba ni como sesión ni como tiempo/volumen. Los "Totales
- * del plan" no cuadraban con lo que el coach veía en el calendario.
- *
- * - Sesión compuesta → la disciplina la manda el bloque del segmento `main`
- *   (con la de la sesión como red de seguridad, exactamente el mismo criterio
- *   que `SessionCardBody` en `assignment-card.tsx`), y el tiempo/volumen se
- *   suman SEGMENTO A SEGMENTO sobre los segmentos EFECTIVOS — con el
- *   calentamiento / la vuelta a la calma sustituidos por los del coach si hay
- *   override. Por eso NO se usa `session.total_duration_estimate_s`: es la
- *   estimación GUARDADA de la sesión de catálogo y no sabe de overrides.
- *   Misma precedencia (`segmento ?? bloque ?? 0`) que `loadOf`
- *   (lib/coaching/analysis-queries.ts), que es el canon de "carga" del
- *   proyecto — así los totales y los avisos cuentan lo mismo.
- * - Workout suelto → el bloque de catálogo, como siempre.
- *
- * Sigue devolviendo `volume` aunque la pantalla ya no lo pinte: es el espejo de
- * `loadOf`, y quitarlo aquí separaría las dos lecturas de «carga».
- *
- * Puro y exportado para el test colocado.
- */
-export function assignmentLoad(a: AssignmentRow): {
-  code: string | null;
-  duration: number;
-  volume: number;
-} {
-  if (a.session) {
-    const segments = assignmentEffectiveSegments(a);
-    const mainBlock =
-      segments.find((s) => s.segment_kind === "main")?.workout?.block ?? null;
-    let duration = 0;
-    let volume = 0;
-    for (const seg of segments) {
-      const block = seg.workout?.block ?? null;
-      duration += seg.duration_seconds ?? block?.target_duration_seconds ?? 0;
-      volume += seg.volume_meters ?? block?.target_volume_meters ?? 0;
-    }
-    return {
-      code: mainBlock?.disc_code || a.session.discipline.code || null,
-      duration,
-      volume,
-    };
-  }
-
-  const block = a.workout?.block ?? null;
-  return {
-    code: block?.disc_code || null,
-    // La duración del PLAN manda sobre la del catálogo — fuente única en
-    // `lib/workouts/assignment-duration.ts`, la misma que usa el panel de
-    // Cumplimiento. Aquí se sumaba la del catálogo, y por eso la misma semana
-    // daba 10h 08' en esta rejilla y 9h 16' en el panel de al lado.
-    duration: segundosDelEntrenoDirecto(a),
-    volume: block?.target_volume_meters ?? 0,
-  };
-}
-
-/**
- * Totales del plan entero, por disciplina. Puro y exportado para el test
- * colocado (el componente sólo lo pinta).
+ * Totales del plan entero, por disciplina: la cuenta única de
+ * `lib/periodization/totales-por-disciplina.ts` sobre TODAS las asignaciones
+ * del plan, sin los metros (las horas de las tres disciplinas de resistencia,
+ * que es lo que juzga esta casilla, y las sesiones de fuerza aparte).
+ * `totalSessions` es `sesionesTotales`: la suma de «Real N» de cada semana.
+ * Puro y exportado para el test colocado (el componente sólo lo pinta).
  */
 export function computePlanTotals(mesocycles: MesocycleRow[]): {
   totals: Totals;
+  /** Sesiones de fuerza del plan (no suman horas). */
+  fuerza: number;
+  /** Todas las sesiones puestas: las tres disciplinas y la fuerza. */
   totalSessions: number;
   /** Asignaciones del plan que no aportan horas, sumadas las tres disciplinas. */
   totalSinDuracion: number;
 } {
-  const totals = emptyTotals();
-  let totalSessions = 0;
-  let totalSinDuracion = 0;
-
-  for (const meso of mesocycles) {
-    for (const mc of meso.microcycles) {
-      for (const a of mc.assignments) {
-        const { code, duration } = assignmentLoad(a);
-        if (!code || !(code in totals)) continue;
-        const bucket = totals[code as DisciplineCode];
-        bucket.sessions += 1;
-        totalSessions += 1;
-        bucket.duration += duration;
-        if (duration <= 0) {
-          bucket.sinDuracion += 1;
-          totalSinDuracion += 1;
-        }
-      }
-    }
-  }
-
-  return { totals, totalSessions, totalSinDuracion };
+  const t = totalesDeAsignaciones(
+    mesocycles.flatMap((meso) => meso.microcycles.flatMap((mc) => mc.assignments)),
+  );
+  const de = (d: DisciplinaDeResistencia): DisciplineTotal => ({
+    duration: t[d].duration,
+    sessions: t[d].sessions,
+    sinDuracion: t[d].sinDuracion,
+  });
+  const totals: Totals = { natacion: de("natacion"), ciclismo: de("ciclismo"), carrera: de("carrera") };
+  return { totals, fuerza: t.fuerza.sessions, totalSessions: t.sesionesTotales, totalSinDuracion: t.sinDuracionTotal };
 }
 
 /**
@@ -222,7 +142,7 @@ export function lineaDeSesiones(t: DisciplineTotal): string {
 
 export function PlanTotals({ mesocycles }: PlanTotalsProps) {
   // Suma la periodización ENTERA, no una semana. Ver el nombre en la cabecera.
-  const { totals, totalSessions, totalSinDuracion } =
+  const { totals, fuerza, totalSessions, totalSinDuracion } =
     computePlanTotals(mesocycles);
 
   const items: Array<{ code: DisciplineCode } & DisciplineTotal> = [
@@ -244,7 +164,7 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
       <p className="mb-2 text-xs text-muted-foreground">
         Horas del plan, no de lo hecho · no son las horas de la Foto
       </p>
-      <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-4">
         {items.map((it) => (
           // `flex-wrap` + `whitespace-nowrap`: con la columna del calendario
           // estrecha, «84 ses · 20 sin duración» no cabe al lado del badge y se
@@ -273,6 +193,19 @@ export function PlanTotals({ mesocycles }: PlanTotalsProps) {
             </div>
           </div>
         ))}
+        <div
+          data-totales-fuerza
+          className="flex flex-wrap items-center justify-between gap-x-2 rounded border border-border bg-background px-2 py-1.5"
+        >
+          <span
+            className="inline-flex items-center rounded-full bg-muted px-2 py-0.5 text-xs text-muted-foreground"
+            role="img"
+            aria-label="Fuerza"
+          >
+            <Dumbbell className="size-3" aria-hidden="true" />
+          </span>
+          <span className="ml-auto font-mono text-xs tabular-nums text-muted-foreground">{fuerza} ses</span>
+        </div>
       </div>
       <p className="mt-2 text-xs text-muted-foreground">
         Total{" "}

@@ -16,6 +16,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
+import { urlDelCatalogo } from "@/lib/periodization/url-del-catalogo";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
 import { deshacerPuesta } from "@/app/(app)/periodization/[id]/planificador-actions";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
@@ -35,16 +36,27 @@ import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
  *  - GET /api/library/recent-workouts («Recientes» de ESTE plan, ≤ 6 ids);
  *  - `assignWorkout` (app/(app)/periodization/actions.ts), el camino de
  *    asignar de todo el calendario. Lo puesto entra en «Deshacer».
+ *
+ * El plan del GRUPO usa este mismo buscador en su panel del hueco
+ * (`components/grupos/plan-del-grupo/panel-hueco-grupo.tsx`) con `alElegir`:
+ * allí elegir un entreno pone un HUECO (escalera + peldaño), no una
+ * asignación, y no hay «Recientes» (`periodizationId` null).
  */
 
 interface BuscadorDeBibliotecaProps {
   microcycleId: string;
   date: string; // YYYY-MM-DD
-  periodizationId: string;
+  /** El plan, para «Recientes en este plan»; null = sin recientes. */
+  periodizationId: string | null;
   /** Niveles del atleta por disciplina — filtran el catálogo a su nivel. */
   athleteLevels: Record<string, number>;
   /** Tras poner algo (para que el panel lo diga). */
   onPuesto?: () => void;
+  /**
+   * Qué hace elegir un entreno, si no es asignarlo al día (el plan del grupo
+   * pone un hueco). Da él sus avisos y su «Deshacer».
+   */
+  alElegir?: (workout: SuggestedWorkout) => Promise<void>;
 }
 
 type DiscFilter = DisciplineCode | "all";
@@ -64,19 +76,6 @@ const RESULTS_LIMIT = 20;
 const RECENT_LIMIT = 6;
 const SEARCH_DEBOUNCE_MS = 300;
 
-function buildSearchUrl(discipline: DiscFilter, athleteLevels: Record<string, number>, q: string): string {
-  const params = new URLSearchParams({ limit: String(RESULTS_LIMIT) });
-  if (discipline !== "all") {
-    params.set("discipline", discipline);
-    const lvl = athleteLevels[discipline];
-    if (typeof lvl === "number") params.set("level", String(lvl));
-  } else {
-    params.set("discipline", "all");
-  }
-  if (q.trim()) params.set("q", q.trim());
-  return `/api/library/workouts?${params.toString()}`;
-}
-
 function buildRecentUrl(periodizationId: string): string {
   const params = new URLSearchParams({ periodizationId, limit: String(RECENT_LIMIT) });
   return `/api/library/recent-workouts?${params.toString()}`;
@@ -88,6 +87,7 @@ export function BuscadorDeBiblioteca({
   periodizationId,
   athleteLevels,
   onPuesto,
+  alElegir,
 }: BuscadorDeBibliotecaProps) {
   const router = useRouter();
 
@@ -109,6 +109,7 @@ export function BuscadorDeBiblioteca({
 
   // «Recientes» de este plan (acotado a ≤ 6 ids ya resueltos).
   React.useEffect(() => {
+    if (periodizationId == null) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -135,7 +136,7 @@ export function BuscadorDeBiblioteca({
       setResultsLoading(true);
       setResultsError(false);
       try {
-        const res = await fetch(buildSearchUrl(selectedDisc, athleteLevels, debouncedQuery));
+        const res = await fetch(urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, limite: RESULTS_LIMIT }));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as { workouts: SuggestedWorkout[] };
         if (!cancelled) setResults(data.workouts);
@@ -166,6 +167,11 @@ export function BuscadorDeBiblioteca({
     if (pendingId !== null) return;
     setPendingId(workout.id);
     try {
+      if (alElegir) {
+        await alElegir(workout);
+        onPuesto?.();
+        return;
+      }
       const res = await assignWorkout({
         microcycle_id: microcycleId,
         scheduled_date: date,
@@ -182,6 +188,7 @@ export function BuscadorDeBiblioteca({
           ? {
               label: "Deshacer",
               onClick: () => {
+                if (periodizationId == null) return;
                 void deshacerPuesta({ periodizationId, ids: [nuevoId], decisionId: null }).then((r) => {
                   if (!r.ok) toast.error(r.error);
                   else toast.success("Quitado.");

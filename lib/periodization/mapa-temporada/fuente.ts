@@ -21,7 +21,8 @@ import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
-import type { CarreraMapa, EntradaMapaTemporada, MezclaDeZonas } from "./tipos";
+import { calcularMapaTemporada } from "./mapa-temporada";
+import type { CarreraMapa, EntradaMapaTemporada, MapaTemporada, MezclaDeZonas } from "./tipos";
 
 export type Resultado<T = undefined> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -205,4 +206,16 @@ export function entradaDelMapa(args: {
     incluye_gimnasio: atleta?.incluyeGimnasio ?? true,
     mezclas_de_zonas: args.mezclasPorBanda[distanceToBand(distancia)],
   };
+}
+
+/**
+ * EL MAPA DE UN BORRADOR: su entrada (`entradaDelMapa`) por el motor
+ * (`calcularMapaTemporada`). La ÚNICA composición: la usan el mapa de
+ * temporada (`components/periodization/mapa-temporada/mapa-de-temporada.tsx`,
+ * a cada gesto) y la tabla del equipo (`equipo/semanas-del-equipo.ts`, una
+ * celda por semana), así que las dos pantallas no pueden dar otro tipo ni
+ * otras horas para la misma semana. PURA.
+ */
+export function mapaDelBorrador(args: Parameters<typeof entradaDelMapa>[0]): MapaTemporada {
+  return calcularMapaTemporada(entradaDelMapa(args));
 }

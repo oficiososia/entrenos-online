@@ -5,8 +5,9 @@
  * `/athletes/grupos/[id]`): EL MAPA DE TEMPORADA (`MapaDeTemporada`), único
  * sitio donde se planifica el grupo desde el 15-oct-2026 («el plan de
  * temporada y el mapa son prácticamente lo mismo: dejaría el mapa»), y DEBAJO
- * de su tabla la SEMANA que se toque: sus 7 días con sus huecos
- * (`semanas-del-grupo.tsx`, para esa semana), «Añadir» (el panel del hueco),
+ * de su tabla la SEMANA que se toque: la misma fila que la semana de un atleta
+ * con sus huecos y su total a la derecha (`semanas-del-grupo.tsx`, para esa
+ * semana, con las horas que el mapa prevé), «Añadir» (el panel del hueco),
  * «Ver como» cada atleta, «Aplicar a los atletas» con vista previa
  * (`aplicar-dialogo.tsx`), deshacer la última versión y los cambios
  * individuales de sus atletas con los conflictos para decidir.
@@ -103,7 +104,7 @@ function ConPlan({
   const ultima = plan.ultimaAplicacion;
   const conflictos = plan.cambios.filter((c) => c.conflicto).length;
 
-  const debajoDeLaSemana = (lunes: string) => {
+  const debajoDeLaSemana = (lunes: string, horasDeLaSemana: number | null) => {
     const semana = plan.semanas.find((s) => s.weekStart === lunes) ?? null;
     return (
       <section aria-label="Semana" data-semana-abierta={lunes} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
@@ -181,6 +182,7 @@ function ConPlan({
             verComo={verComo}
             onAbrirHueco={setHueco}
             huecoAbierto={hueco}
+            horasObjetivo={horasDeLaSemana}
           />
         ) : (
           <p className="text-sm text-muted-foreground">—</p>

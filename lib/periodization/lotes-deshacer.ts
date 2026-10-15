@@ -5,7 +5,7 @@
  * «Rellenar», «Regenerar», «Completar semana», «Duplicar semana» (a una o
  * varias) y el «Rellenar» del horizonte. Cada una se envuelve en `conLote`:
  * se hace una FOTO del plan antes y otra después, y la DIFERENCIA se guarda en
- * `lotes_automaticos` (migración 20261011200000, SIN APLICAR). «Deshacer»
+ * `lotes_automaticos` (migración 20261011200000, aplicada en la base). «Deshacer»
  * (`deshacerLote`) borra exactamente las filas que la pasada creó y restaura
  * las que borró (con sus ejercicios de fuerza), la rejilla de la Foto que
  * cambió y el sello `materialized_at` que puso.
