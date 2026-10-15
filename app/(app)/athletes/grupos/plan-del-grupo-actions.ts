@@ -49,8 +49,8 @@ const DECISIONES = z.record(z.string().max(80), z.enum(["adoptar", "mantener"]))
 const SOLO = z.array(UUID).max(200).optional();
 
 function revalidarMapa(grupoId: string): void {
+  // El mapa es la pestaña Temporada de la ficha.
   revalidatePath(`/athletes/grupos/${grupoId}`, "page");
-  revalidatePath(`/athletes/grupos/${grupoId}/temporada`, "page");
 }
 
 function revalidarPlan(grupoId?: string | null): void {

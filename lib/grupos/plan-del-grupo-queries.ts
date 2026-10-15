@@ -1,7 +1,8 @@
 /**
  * plan-del-grupo-queries.ts — LECTURAS del plan de temporada del grupo:
- *   · `leerPlanDelGrupo` — lo que pinta la ficha del grupo: el plan, sus
- *     semanas, sus huecos (con la escalera y el entreno de referencia), lo que
+ *   · `leerPlanDelGrupo` — lo que pinta la semana abierta bajo el mapa del
+ *     grupo: el plan, sus semanas, sus huecos (con la escalera y el entreno de
+ *     referencia), lo que
  *     recibe cada atleta («ver como Luis»), lo cambiado a mano en cada atleta
  *     y la última aplicación (para «Deshacer»).
  *   · `cargarParaAplicar` — todo lo que necesita `aplicar-plan.ts` para la
@@ -309,15 +310,19 @@ function nombreDeAtleta(a: { first_name?: string | null; last_name?: string | nu
   return `${a?.first_name ?? ""} ${a?.last_name ?? ""}`.trim() || "Atleta";
 }
 
-/** Lee el plan del grupo más reciente (por inicio) y todo lo que pinta su ficha. */
-export async function leerPlanDelGrupo(supabase: SupabaseLike, grupoId: string): Promise<PlanDelGrupoLeido> {
+/**
+ * Lee el plan del grupo `planId` (el que abre el mapa) o, sin él, el más
+ * reciente (por inicio), y todo lo que pinta la semana abierta del mapa.
+ */
+export async function leerPlanDelGrupo(
+  supabase: SupabaseLike,
+  grupoId: string,
+  opts: { planId?: string | null } = {},
+): Promise<PlanDelGrupoLeido> {
   try {
-    const pRes = await supabase
-      .from("periodizations")
-      .select("id, name, start_date, end_date")
-      .eq("group_id", grupoId)
-      .order("start_date", { ascending: false })
-      .limit(1);
+    let q = supabase.from("periodizations").select("id, name, start_date, end_date").eq("group_id", grupoId);
+    if (opts.planId) q = q.eq("id", opts.planId);
+    const pRes = await q.order("start_date", { ascending: false }).limit(1);
     if (esGruposSinActivar(pRes.error)) return { estado: "pendiente" };
     if (pRes.error) return { estado: "error", mensaje: pRes.error.message ?? "Error de lectura" };
     const plan = ((pRes.data ?? []) as Array<{ id: string; name: string; start_date: string; end_date: string }>)[0];

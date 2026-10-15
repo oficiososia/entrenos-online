@@ -1,93 +1,97 @@
 "use client";
 
 /**
- * plan-del-grupo.tsx — EL PLAN DE TEMPORADA DEL GRUPO en su ficha
- * (`/athletes/grupos/[id]`): crearlo, ponerle huecos en la vista de semanas
- * (`semanas-del-grupo.tsx`), verlo «como» cada atleta, «Aplicar» con vista
- * previa (`aplicar-dialogo.tsx`) y deshacer la última versión, y TODOS los
- * cambios individuales de sus atletas a la vista («Cambiado para Luis: el
- * grupo tenía…»), con los conflictos para decidir.
+ * plan-del-grupo.tsx — LA PESTAÑA TEMPORADA del grupo (`?tab=temporada` de
+ * `/athletes/grupos/[id]`): EL MAPA DE TEMPORADA (`MapaDeTemporada`), único
+ * sitio donde se planifica el grupo desde el 15-oct-2026 («el plan de
+ * temporada y el mapa son prácticamente lo mismo: dejaría el mapa»), y DEBAJO
+ * de su tabla la SEMANA que se toque: sus 7 días con sus huecos
+ * (`semanas-del-grupo.tsx`, para esa semana), «Añadir» (el panel del hueco),
+ * «Ver como» cada atleta, «Aplicar a los atletas» con vista previa
+ * (`aplicar-dialogo.tsx`), deshacer la última versión y los cambios
+ * individuales de sus atletas con los conflictos para decidir.
  *
- * Cuatro estados, ninguno escondido: pendiente de activar (la migración
- * 20261013200100 sin aplicar), error de lectura, sin plan, y el plan.
+ * La lectura del plan (`leerPlanDelGrupo`) va aparte del mapa: si está
+ * pendiente de activar o falla, se dice encima del mapa. La semana solo se
+ * abre si el mapa enseña ESE plan ya guardado (no un borrador nuevo).
  */
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { AlertTriangle, CalendarPlus, CalendarRange, CornerUpLeft, Loader2, Send, Undo2 } from "lucide-react";
+import { AlertTriangle, CornerUpLeft, Loader2, Send, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
-import { formatShortDate } from "@/lib/periodization/utils";
 import type { PlanDelGrupoLeido } from "@/lib/grupos/plan-del-grupo-queries";
 import {
   deshacerAplicacionAction,
   mantenerElMioAction,
   volverALoDelGrupoAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { MapaDeTemporada, type PropsDelMapa } from "@/components/periodization/mapa-temporada/mapa-de-temporada";
 import { AplicarDialogo } from "./aplicar-dialogo";
 import { PanelHuecoDelGrupo } from "./panel-hueco-grupo";
 import { SemanasDelGrupo, type HuecoAbiertoDelGrupo } from "./semanas-del-grupo";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
+type PropsDelMapaDelGrupo = Omit<PropsDelMapa, "debajoDeLaSemana">;
 
 export function PlanDelGrupo({
   grupoId,
   plan,
   alta,
+  mapa,
+  claveDelMapa,
 }: {
   grupoId: string;
   plan: PlanDelGrupoLeido;
   /** Atletas que acaban de entrar (de «Mover a grupo»): abre su vista previa. */
   alta?: string[] | null;
+  /** El mapa de temporada del grupo, tal como lo monta la página. */
+  mapa: PropsDelMapaDelGrupo;
+  /** Cambia con el plan abierto (o el borrador nuevo): el mapa vuelve a empezar. */
+  claveDelMapa: string;
 }) {
-  return (
-    <Card id="plan">
-      <CardHeader>
-        <CardTitle>Plan de temporada del grupo</CardTitle>
-      </CardHeader>
-      <CardContent>
-        {plan.estado === "pendiente" ? (
-          <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
-            <p className="font-medium">Plan del grupo · pendiente de activar</p>
-            <p className="mt-1 text-muted-foreground">
-              Falta la migración <code className="font-mono">20261013200100_plan_del_grupo</code>.
-            </p>
-          </div>
-        ) : plan.estado === "error" ? (
-          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
-            <p className="font-medium text-destructive">No se pudo leer el plan del grupo</p>
-            <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({plan.mensaje})</p>
-          </div>
-        ) : plan.estado === "sin_plan" ? (
-          <SinPlan grupoId={grupoId} />
-        ) : (
-          <ConPlan grupoId={grupoId} plan={plan} alta={alta ?? null} />
-        )}
-      </CardContent>
-    </Card>
-  );
-}
+  const activo = plan.estado === "activo" ? plan : null;
+  // La semana se abre solo sobre ESTE plan, ya guardado.
+  const mismoPlan = activo != null && !mapa.nuevo && mapa.datos.plan?.id === activo.plan.id;
 
-function SinPlan({ grupoId }: { grupoId: string }) {
-  // Crear el plan NUNCA escribe de un clic (decisión del entrenador, 14-oct):
-  // abre el mapa de temporada en borrador, donde elige inicio, fin y bloques,
-  // y solo «Crear el plan» —con vista previa— escribe.
   return (
-    <div className="flex flex-col items-start gap-3">
-      <p className="text-sm text-muted-foreground">Sin plan</p>
-      <Button render={<Link href={`/athletes/grupos/${grupoId}/temporada`} />} className="min-h-11">
-        <CalendarPlus aria-hidden="true" />
-        Crear el plan del grupo
-      </Button>
+    <div className="flex min-w-0 flex-col gap-3">
+      {plan.estado === "pendiente" ? (
+        <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+          <p className="font-medium">Plan del grupo · pendiente de activar</p>
+          <p className="mt-1 text-muted-foreground">
+            Falta la migración <code className="font-mono">20261013200100_plan_del_grupo</code>.
+          </p>
+        </div>
+      ) : plan.estado === "error" ? (
+        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          <p className="font-medium text-destructive">No se pudo leer el plan del grupo</p>
+          <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({plan.mensaje})</p>
+        </div>
+      ) : null}
+      {activo && mismoPlan ? (
+        <ConPlan key={claveDelMapa} grupoId={grupoId} plan={activo} alta={alta ?? null} mapa={mapa} />
+      ) : (
+        <MapaDeTemporada key={claveDelMapa} {...mapa} />
+      )}
     </div>
   );
 }
 
-function ConPlan({ grupoId, plan, alta }: { grupoId: string; plan: Activo; alta: string[] | null }) {
+function ConPlan({
+  grupoId,
+  plan,
+  alta,
+  mapa,
+}: {
+  grupoId: string;
+  plan: Activo;
+  alta: string[] | null;
+  mapa: PropsDelMapaDelGrupo;
+}) {
   const router = useRouter();
   const [verComo, setVerComo] = React.useState<string | null>(null);
   const [hueco, setHueco] = React.useState<HuecoAbiertoDelGrupo | null>(null);
@@ -99,98 +103,107 @@ function ConPlan({ grupoId, plan, alta }: { grupoId: string; plan: Activo; alta:
   const ultima = plan.ultimaAplicacion;
   const conflictos = plan.cambios.filter((c) => c.conflicto).length;
 
-  return (
-    <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <div className="mr-auto flex flex-col">
-          <span className="font-medium">{plan.plan.nombre}</span>
-          <span className="text-xs text-muted-foreground">
-            {formatShortDate(plan.plan.start_date)} – {formatShortDate(plan.plan.end_date)} · {plan.semanas.length} semanas ·{" "}
-            {plan.huecos.length} huecos
+  const debajoDeLaSemana = (lunes: string) => {
+    const semana = plan.semanas.find((s) => s.weekStart === lunes) ?? null;
+    return (
+      <section aria-label="Semana" data-semana-abierta={lunes} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {plan.miembros.length > 0 ? (
+            <div role="group" aria-label="Ver como" className="mr-auto flex flex-wrap items-center gap-1.5">
+              <span className="text-xs font-medium uppercase tracking-wider text-foreground/70">Ver como</span>
+              <Button
+                size="sm"
+                className="pointer-coarse:min-h-11"
+                variant={verComo == null ? "default" : "outline"}
+                onClick={() => setVerComo(null)}
+                aria-pressed={verComo == null}
+              >
+                El grupo
+              </Button>
+              {plan.miembros.map((m) => (
+                <Button
+                  key={m.athleteId}
+                  size="sm"
+                  className="pointer-coarse:min-h-11"
+                  variant={verComo === m.athleteId ? "default" : "outline"}
+                  onClick={() => setVerComo(m.athleteId)}
+                  aria-pressed={verComo === m.athleteId}
+                >
+                  {m.nombre}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <span className="mr-auto text-sm text-muted-foreground">Sin atletas</span>
+          )}
+          <span className="font-mono text-xs tabular-nums text-muted-foreground">
+            {ultima ? `v${ultima.version}${ultima.deshecha ? " deshecha" : ""}` : "Sin aplicar"}
+            {plan.pendientesDeAplicar > 0 ? ` · ${plan.pendientesDeAplicar} sin aplicar` : ""}
           </span>
-        </div>
-        {ultima && !ultima.deshecha ? (
-          <Button
-            variant="ghost"
-            size="sm"
-            disabled={deshaciendo}
-            onClick={() =>
-              startDeshacer(async () => {
-                const r = await deshacerAplicacionAction(grupoId, ultima.id);
-                if (!r.ok) toast.error(r.error);
-                else {
-                  toast.success(`Deshecha la versión ${ultima.version}`, {
-                    description: r.data.errores.length > 0 ? r.data.errores.join(" · ") : undefined,
-                  });
-                  router.refresh();
-                }
-              })
-            }
-          >
-            {deshaciendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
-            Deshacer versión {ultima.version}
-          </Button>
-        ) : null}
-        <Button variant="outline" render={<Link href={`/athletes/grupos/${grupoId}/temporada?plan=${plan.plan.id}`} />}>
-          <CalendarRange aria-hidden="true" />
-          Mapa de temporada
-        </Button>
-        <Button onClick={() => setAplicar({ abierto: true, solo: null })} disabled={plan.miembros.length === 0}>
-          <Send aria-hidden="true" />
-          Aplicar a los atletas
-          {plan.pendientesDeAplicar > 0 ? (
-            <span className="rounded-full bg-primary-foreground/20 px-1.5 text-xs tabular-nums">{plan.pendientesDeAplicar}</span>
-          ) : null}
-        </Button>
-      </div>
-
-      <p className="text-xs text-muted-foreground">
-        {ultima
-          ? `Última aplicación: versión ${ultima.version}${ultima.deshecha ? " (deshecha)" : ""}${ultima.frase ? ` — ${ultima.frase}` : ""}.`
-          : "Sin aplicar."}
-        {plan.pendientesDeAplicar > 0
-          ? ` ${plan.pendientesDeAplicar} hueco${plan.pendientesDeAplicar === 1 ? "" : "s"} cambiado${plan.pendientesDeAplicar === 1 ? "" : "s"} sin aplicar.`
-          : ""}
-      </p>
-
-      {plan.miembros.length > 0 ? (
-        <div role="group" aria-label="Ver el plan como" className="flex flex-wrap items-center gap-1.5">
-          <span className="text-xs text-muted-foreground">Ver como:</span>
-          <Button size="sm" variant={verComo == null ? "default" : "outline"} onClick={() => setVerComo(null)} aria-pressed={verComo == null}>
-            El grupo
-          </Button>
-          {plan.miembros.map((m) => (
+          {ultima && !ultima.deshecha ? (
             <Button
-              key={m.athleteId}
-              size="sm"
-              variant={verComo === m.athleteId ? "default" : "outline"}
-              onClick={() => setVerComo(m.athleteId)}
-              aria-pressed={verComo === m.athleteId}
+              variant="ghost"
+              className="pointer-coarse:min-h-11"
+              disabled={deshaciendo}
+              onClick={() =>
+                startDeshacer(async () => {
+                  const r = await deshacerAplicacionAction(grupoId, ultima.id);
+                  if (!r.ok) toast.error(r.error);
+                  else {
+                    toast.success(`Deshecha la versión ${ultima.version}`, {
+                      description: r.data.errores.length > 0 ? r.data.errores.join(" · ") : undefined,
+                    });
+                    router.refresh();
+                  }
+                })
+              }
             >
-              {m.nombre}
+              {deshaciendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+              Deshacer versión {ultima.version}
             </Button>
-          ))}
+          ) : null}
+          <Button className="pointer-coarse:min-h-11" onClick={() => setAplicar({ abierto: true, solo: null })} disabled={plan.miembros.length === 0}>
+            <Send aria-hidden="true" />
+            Aplicar a los atletas
+            {plan.pendientesDeAplicar > 0 ? (
+              <span className="rounded-full bg-primary-foreground/20 px-1.5 text-xs tabular-nums">{plan.pendientesDeAplicar}</span>
+            ) : null}
+          </Button>
         </div>
-      ) : (
-        <p className="text-sm text-muted-foreground">Sin atletas</p>
-      )}
 
-      {plan.cambios.length > 0 ? <CambiosIndividuales cambios={plan.cambios} conflictos={conflictos} /> : null}
+        {plan.cambios.length > 0 ? <CambiosIndividuales cambios={plan.cambios} conflictos={conflictos} /> : null}
 
-      <SemanasDelGrupo grupoId={grupoId} plan={plan} verComo={verComo} onAbrirHueco={setHueco} huecoAbierto={hueco} />
+        {semana ? (
+          <SemanasDelGrupo
+            grupoId={grupoId}
+            plan={plan}
+            semanaId={semana.id}
+            verComo={verComo}
+            onAbrirHueco={setHueco}
+            huecoAbierto={hueco}
+          />
+        ) : (
+          <p className="text-sm text-muted-foreground">—</p>
+        )}
+      </section>
+    );
+  };
 
+  return (
+    <>
+      <MapaDeTemporada {...mapa} debajoDeLaSemana={debajoDeLaSemana} />
       <PanelHuecoDelGrupo hueco={hueco} onClose={() => setHueco(null)} grupoId={grupoId} planId={plan.plan.id} />
       <AplicarDialogo
         abierto={aplicar.abierto}
         onCerrar={() => {
           setAplicar({ abierto: false, solo: null });
-          if (alta) router.replace(`/athletes/grupos/${grupoId}`);
+          if (alta) router.replace(`/athletes/grupos/${grupoId}?tab=temporada`);
         }}
         grupoId={grupoId}
         planId={plan.plan.id}
         soloAtletas={aplicar.solo}
       />
-    </div>
+    </>
   );
 }
 
@@ -203,11 +216,7 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
         conflictos > 0 ? "border-amber-500/50 bg-amber-500/5" : "border-border bg-muted/20",
       )}
     >
-      <details open>
-        <summary
-          title="«Aplicar» no los pisa"
-          className="flex cursor-pointer list-none flex-wrap items-center gap-2 text-sm [&::-webkit-details-marker]:hidden"
-        >
+      <div className="flex flex-wrap items-center gap-2 text-sm">
           <span className="font-medium">
             {cambios.length} cambio{cambios.length === 1 ? "" : "s"} individual{cambios.length === 1 ? "" : "es"}
           </span>
@@ -217,13 +226,12 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
               {conflictos} por decidir
             </span>
           ) : null}
-        </summary>
-        <ul className="mt-2 flex flex-col gap-1.5">
+      </div>
+      <ul className="mt-2 flex flex-col gap-1.5">
           {cambios.map((c) => (
             <CambioDeAtleta key={`${c.athleteId}:${c.slotId}`} c={c} />
           ))}
-        </ul>
-      </details>
+      </ul>
     </section>
   );
 }

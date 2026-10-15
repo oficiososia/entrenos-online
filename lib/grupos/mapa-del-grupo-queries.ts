@@ -1,6 +1,6 @@
 /**
  * mapa-del-grupo-queries.ts — LA LECTURA del mapa de temporada de un grupo
- * (`/athletes/grupos/[id]/temporada`): todo lo que el motor del mapa
+ * (la pestaña Temporada de `/athletes/grupos/[id]`): todo lo que el motor del mapa
  * (`calcularMapaTemporada`, puro) necesita ya RESUELTO, para que la pantalla
  * lo recalcule en el navegador a cada gesto sin volver al servidor.
  *
@@ -22,7 +22,7 @@
  * elegir «ver como …».
  *
  * Estados explícitos: pendiente (sin la migración de grupos), no_existe,
- * error y ok. Lo llama `app/(app)/athletes/grupos/[id]/temporada/page.tsx`.
+ * error y ok. Lo llama `app/(app)/athletes/grupos/[id]/page.tsx`.
  */
 
 import "server-only";

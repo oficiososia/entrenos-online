@@ -7,7 +7,7 @@ import { duenoDelPlan } from "@/lib/periodization/mapa-temporada/fuente-del-atle
 /**
  * `/periodization/[id]/temporada` — abre EL MAPA DE TEMPORADA de este plan en
  * la pantalla de su dueño: el del atleta (`/athletes/[id]/temporada?plan=…`) o
- * el del grupo (`/athletes/grupos/[id]/temporada?plan=…`). Un solo mapa
+ * el del grupo (su ficha, pestaña Temporada: `/athletes/grupos/[id]?tab=temporada&plan=…`). Un solo mapa
  * (`MapaDeTemporada`), una pantalla por dueño; aquí no se pinta nada.
  */
 export default async function TemporadaDelPlanPage({ params }: { params: Promise<{ id: string }> }) {
@@ -28,5 +28,5 @@ export default async function TemporadaDelPlanPage({ params }: { params: Promise
     );
   }
   if ("athleteId" in dueno) redirect(`/athletes/${dueno.athleteId}/temporada?plan=${id}`);
-  redirect(`/athletes/grupos/${dueno.grupoId}/temporada?plan=${id}`);
+  redirect(`/athletes/grupos/${dueno.grupoId}?tab=temporada&plan=${id}`);
 }

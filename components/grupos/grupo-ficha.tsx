@@ -1,10 +1,14 @@
 "use client";
 
 /**
- * grupo-ficha.tsx — La ficha de un GRUPO: lo que decide (ciclo de
- * recuperación, días y horas de referencia), quién está y con qué
- * excepciones, y sus carreras A/B/C (con el MISMO formulario que las de un
- * atleta, `AthleteGoalEventsCard`). La monta `app/(app)/athletes/grupos/[id]/page.tsx`.
+ * grupo-ficha.tsx — Las piezas de la ficha de un GRUPO, una por pestaña
+ * (`grupo-pestanas.tsx`): la cabecera (nombre, cuántos y «Renombrar»), la
+ * pestaña GRUPO —lo que decide (ciclo de recuperación, días y horas de
+ * referencia) y quién está con qué excepciones— y la pestaña CARRERAS —las
+ * del grupo (con el MISMO formulario que las de un atleta,
+ * `AthleteGoalEventsCard`) y las de sus subgrupos—. La TEMPORADA es el mapa
+ * (`plan-del-grupo/plan-del-grupo.tsx`). Las monta
+ * `app/(app)/athletes/grupos/[id]/page.tsx`.
  */
 
 import * as React from "react";
@@ -23,6 +27,7 @@ import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { CICLOS_DE_GRUPO, textoCiclo } from "@/lib/grupos/grupos";
+import { formatShortDate } from "@/lib/periodization/utils";
 import type { MiembroDeGrupo } from "@/lib/grupos/grupos-queries";
 import {
   actualizarCarreraDeGrupoAction,
@@ -31,40 +36,69 @@ import {
   guardarHerenciaDelGrupoAction,
 } from "@/app/(app)/athletes/grupos-actions";
 
-export interface GrupoFichaProps {
-  grupo: {
-    id: string;
-    nombre: string;
-    color: string;
-    recovery_cycle_weeks: number | null;
-    available_days: number[] | null;
-    weekly_hours_target: number | null;
-  };
-  miembros: MiembroDeGrupo[];
-  carreras: GoalEventLike[];
-  carrerasError: boolean;
+export interface GrupoDeLaFicha {
+  id: string;
+  nombre: string;
+  color: string;
+  recovery_cycle_weeks: number | null;
+  available_days: number[] | null;
+  weekly_hours_target: number | null;
 }
 
-export function GrupoFicha({ grupo, miembros, carreras, carrerasError }: GrupoFichaProps) {
+/** Nombre, cuántos atletas y «Renombrar o color»: en la fila de las pestañas. */
+export function CabeceraDelGrupo({ grupo, atletas }: { grupo: GrupoDeLaFicha; atletas: number }) {
   const [editando, setEditando] = React.useState(false);
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <h1 className="text-xl font-semibold tracking-tight">{grupo.nombre}</h1>
+      <GrupoChip nombre={`${atletas} atleta${atletas === 1 ? "" : "s"}`} color={grupo.color} />
+      <Button size="sm" variant="ghost" className="pointer-coarse:min-h-11" onClick={() => setEditando(true)}>
+        <Pencil aria-hidden="true" />
+        Renombrar o color
+      </Button>
+      <GrupoDialogo abierto={editando} onCerrar={() => setEditando(false)} grupo={grupo} />
+    </div>
+  );
+}
 
+/** Pestaña GRUPO: lo que decide y sus atletas. */
+export function PestanaGrupo({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: MiembroDeGrupo[] }) {
   return (
     <div className="flex flex-col gap-4">
-      <div className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold tracking-tight">{grupo.nombre}</h1>
-        <GrupoChip nombre={`${miembros.length} atleta${miembros.length === 1 ? "" : "s"}`} color={grupo.color} />
-        <Button size="sm" variant="ghost" onClick={() => setEditando(true)}>
-          <Pencil aria-hidden="true" />
-          Renombrar o color
-        </Button>
-      </div>
-      <GrupoDialogo abierto={editando} onCerrar={() => setEditando(false)} grupo={grupo} />
-
+      <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${grupo.id}`} />} className="min-h-11 self-start">
+        Importar atletas a este grupo
+      </Button>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
         <Miembros grupo={grupo} miembros={miembros} />
       </div>
+    </div>
+  );
+}
 
+/** Una carrera de un SUBGRUPO del grupo (van algunos de sus atletas, no todos). */
+export interface CarreraDeSubgrupo {
+  clave: string;
+  nombre: string;
+  fecha: string;
+  van: Array<{ athleteId: string; nombre: string; prioridad: string }>;
+}
+
+/** Pestaña CARRERAS: las del grupo (editables aquí) y las de sus subgrupos. */
+export function PestanaCarreras({
+  grupo,
+  carreras,
+  carrerasError,
+  subgrupos,
+}: {
+  grupo: GrupoDeLaFicha;
+  carreras: GoalEventLike[];
+  carrerasError: boolean;
+  /** `null` = no se pudieron leer. */
+  subgrupos: CarreraDeSubgrupo[] | null;
+}) {
+  return (
+    <div className="grid grid-cols-1 items-start gap-4 xl:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>Carreras del grupo</CardTitle>
@@ -92,11 +126,61 @@ export function GrupoFicha({ grupo, miembros, carreras, carrerasError }: GrupoFi
           />
         </CardContent>
       </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Carreras de los subgrupos</CardTitle>
+          <CardAction>
+            <Link href="/carreras" className="text-xs underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center">
+              Apuntar
+            </Link>
+          </CardAction>
+        </CardHeader>
+        <CardContent>
+          {subgrupos == null ? (
+            <p role="alert" className="text-xs text-destructive">
+              No se pudieron leer las carreras de los subgrupos.
+            </p>
+          ) : subgrupos.length === 0 ? (
+            <p className="text-sm text-muted-foreground">—</p>
+          ) : (
+            <table className="w-full border-collapse text-sm">
+              <thead>
+                <tr className="border-b border-border text-left text-xs uppercase tracking-wider text-foreground/70">
+                  <th className="py-1.5 pr-3 font-medium">Fecha</th>
+                  <th className="py-1.5 pr-3 font-medium">Carrera</th>
+                  <th className="py-1.5 font-medium">Van</th>
+                </tr>
+              </thead>
+              <tbody>
+                {subgrupos.map((c) => (
+                  <tr key={c.clave} className="border-b border-border align-top last:border-0">
+                    <td className="py-2 pr-3 font-mono text-xs tabular-nums whitespace-nowrap">
+                      {formatShortDate(c.fecha)} {c.fecha.slice(0, 4)}
+                    </td>
+                    <td className="py-2 pr-3 font-medium">{c.nombre}</td>
+                    <td className="py-2">
+                      <span className="flex flex-wrap gap-1">
+                        {c.van.map((v) => (
+                          <Badge key={v.athleteId} variant="outline" className="text-[11px]">
+                            <b className="mr-1">{v.prioridad}</b>
+                            {v.nombre}
+                          </Badge>
+                        ))}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </CardContent>
+      </Card>
     </div>
   );
 }
 
-function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembros: string[] }) {
+function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: string[] }) {
   const router = useRouter();
   const [ciclo, setCiclo] = React.useState<number | null>(grupo.recovery_cycle_weeks);
   const [diasActivos, setDiasActivos] = React.useState(grupo.available_days != null);
@@ -203,7 +287,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; mie
   );
 }
 
-function Miembros({ grupo, miembros }: { grupo: GrupoFichaProps["grupo"]; miembros: MiembroDeGrupo[] }) {
+function Miembros({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: MiembroDeGrupo[] }) {
   return (
     <Card>
       <CardHeader>

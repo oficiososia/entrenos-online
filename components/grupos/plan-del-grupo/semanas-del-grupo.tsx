@@ -1,10 +1,10 @@
 "use client";
 
 /**
- * semanas-del-grupo.tsx — LA VISTA DE SEMANAS del plan del grupo: la misma
- * rejilla que el plan de un atleta (filas = semanas, columnas = lunes…domingo,
- * `COLUMNAS_SEMANA` de microcycle-grid.tsx), varias sesiones por día y un «＋»
- * siempre visible en cada día. Lo que cambia es lo que hay en cada día: HUECOS
+ * semanas-del-grupo.tsx — UNA SEMANA del plan del grupo, la que se abre debajo
+ * del mapa de temporada al tocarla: su cabecera (número, fechas, fase, tipo y
+ * huecos) y debajo lunes…domingo a todo el ancho, varias sesiones por día y un
+ * «＋» siempre visible en cada día. Lo que cambia es lo que hay en cada día: HUECOS
  * del grupo, que se ven como su escalera y su peldaño («Series de umbral ·
  * peldaño 3 de 8 · N5»); con «Ver como Luis», el entreno concreto que Luis
  * recibe a su nivel.
@@ -13,7 +13,7 @@
  * día, fijarlo (el mismo entreno para todos) o soltarlo (cada uno a su nivel),
  * dejarlo «solo para los que van a X» (el subgrupo de una carrera: el mismo
  * entreno para los que comparten esa carrera) y quitarlo (con «Deshacer»). Nada de esto llega a los atletas hasta
- * «Aplicar». Lo monta `plan-del-grupo.tsx`.
+ * «Aplicar». Lo monta `plan-del-grupo.tsx` (la pestaña Temporada del grupo).
  */
 
 import * as React from "react";
@@ -23,7 +23,6 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { addDays, formatDate, formatShortDate, parseDate, todayIso } from "@/lib/periodization/utils";
-import { COLUMNAS_SEMANA } from "@/components/periodization/microcycle-grid";
 import { DisciplineBadge } from "@/components/domain/discipline-badge";
 import { ZoneBadge } from "@/components/domain/zone-badge";
 import {
@@ -54,6 +53,8 @@ function diaYFecha(iso: string): string {
 }
 
 const DIAS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
+/** Los siete días de la semana abierta, a todo el ancho (cabe en el iPad en vertical). */
+const SIETE_DIAS = "grid grid-cols-7 gap-1";
 const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
 export interface HuecoAbiertoDelGrupo {
@@ -66,12 +67,15 @@ export interface HuecoAbiertoDelGrupo {
 export function SemanasDelGrupo({
   grupoId,
   plan,
+  semanaId,
   verComo,
   onAbrirHueco,
   huecoAbierto,
 }: {
   grupoId: string;
   plan: Activo;
+  /** La semana (microciclo) que se pinta. */
+  semanaId: string;
   /** athleteId a cuyo nivel se pinta, o null = el grupo. */
   verComo: string | null;
   onAbrirHueco: (h: HuecoAbiertoDelGrupo) => void;
@@ -95,53 +99,52 @@ export function SemanasDelGrupo({
   const hoy = todayIso();
 
   return (
-    <div className="overflow-x-auto pb-2">
-      <div className="flex min-w-[56rem] flex-col gap-1.5">
-        <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-10 bg-background/95 py-1 text-xs text-muted-foreground")}>
-          <span className="pl-1">Semana</span>
-          {DIAS.map((d) => (
-            <span key={d} className="text-center font-medium">
-              {d}
-            </span>
-          ))}
-        </div>
-        {plan.semanas.map((s) => {
-          const domingo = formatDate(addDays(parseDate(s.weekStart), 6));
-          const vivida = domingo < hoy;
-          const n = plan.huecos.filter((h) => h.microcycleId === s.id).length;
-          return (
-            <div key={s.id} className={COLUMNAS_SEMANA} data-semana-del-grupo={s.id}>
-              <div
-                className={cn(
-                  "flex min-w-0 flex-col gap-1 rounded-md border border-border bg-muted/30 p-2 text-xs",
-                  s.descarga && "border-dashed",
-                  vivida && "opacity-60",
-                )}
-              >
-                <div className="flex flex-wrap items-baseline gap-x-1.5">
-                  <span className="text-sm font-semibold text-foreground">Sem {s.numero}</span>
-                  <span className="font-mono tabular-nums text-muted-foreground">
-                    {formatShortDate(s.weekStart)}–{formatShortDate(domingo)}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-1">
-                  {s.fase ? <span className="text-muted-foreground">{s.fase}</span> : null}
-                  {s.tipo ? (
-                    <span
-                      className={cn(
-                        "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
-                        s.descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
-                      )}
-                    >
-                      {s.tipo}
-                    </span>
-                  ) : null}
-                </div>
-                <p className="text-muted-foreground">
-                  <span className="font-mono tabular-nums text-foreground">{n}</span> {n === 1 ? "hueco" : "huecos"}
-                  {vivida ? " · ya pasó" : ""}
-                </p>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {plan.semanas.filter((s) => s.id === semanaId).map((s) => {
+        const domingo = formatDate(addDays(parseDate(s.weekStart), 6));
+        const vivida = domingo < hoy;
+        const n = plan.huecos.filter((h) => h.microcycleId === s.id).length;
+        return (
+          <div key={s.id} className="flex min-w-0 flex-col gap-1.5" data-semana-del-grupo={s.id}>
+            <div
+              className={cn(
+                "flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1 rounded-md border border-border bg-muted/30 px-2 py-1.5 text-xs",
+                s.descarga && "border-dashed",
+                vivida && "opacity-60",
+              )}
+            >
+              <div className="flex flex-wrap items-baseline gap-x-1.5">
+                <span className="text-sm font-semibold text-foreground">Sem {s.numero}</span>
+                <span className="font-mono tabular-nums text-muted-foreground">
+                  {formatShortDate(s.weekStart)}–{formatShortDate(domingo)}
+                </span>
               </div>
+              <div className="flex flex-wrap items-center gap-1">
+                {s.fase ? <span className="text-muted-foreground">{s.fase}</span> : null}
+                {s.tipo ? (
+                  <span
+                    className={cn(
+                      "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+                      s.descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
+                    )}
+                  >
+                    {s.tipo}
+                  </span>
+                ) : null}
+              </div>
+              <p className="text-muted-foreground">
+                <span className="font-mono tabular-nums text-foreground">{n}</span> {n === 1 ? "hueco" : "huecos"}
+                {vivida ? " · ya pasó" : ""}
+              </p>
+            </div>
+            <div className={cn(SIETE_DIAS, "text-xs text-muted-foreground")}>
+              {DIAS.map((d) => (
+                <span key={d} className="text-center font-medium">
+                  {d}
+                </span>
+              ))}
+            </div>
+            <div className={SIETE_DIAS}>
               {Array.from({ length: 7 }, (_, i) => {
                 const dia = i + 1;
                 const fecha = formatDate(addDays(parseDate(s.weekStart), i));
@@ -192,9 +195,9 @@ export function SemanasDelGrupo({
                 );
               })}
             </div>
-          );
-        })}
-      </div>
+          </div>
+        );
+      })}
     </div>
   );
 }

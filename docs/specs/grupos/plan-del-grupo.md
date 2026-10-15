@@ -334,3 +334,34 @@ Pendiente (pasos siguientes, cuando él vea este): la pestaña «Cargas (Foto)»
 en la misma pantalla — hoy `/periodization/[id]` da 404 con el plan del grupo
 (su lectura asume atleta) — y «Alargar hasta <carrera>».
 
+
+## La ficha con pestañas y el mapa para planificar (15-oct-2026)
+
+Lo que pidió el entrenador y cómo quedó:
+
+- **Pestañas Grupo · Carreras · Temporada** en `/athletes/grupos/[id]`
+  (`?tab=`, con el mismo control que la ficha del atleta; las tres se quedan
+  montadas, así que cambiar de pestaña no pierde el borrador del mapa). Grupo:
+  lo que decide y sus atletas. Carreras: las del grupo y las de sus subgrupos.
+  Temporada: el mapa. `/athletes/grupos/[id]/temporada` redirige a la pestaña.
+- **El mapa es el único sitio donde se planifica**: la sección «Plan de
+  temporada del grupo» (la rejilla de todas las semanas) se retiró. Tocar una
+  semana del mapa (su lunes, sus horas, CTL o TSB) abre DEBAJO de la tabla sus
+  7 días con sus huecos, «Añadir», «Ver como» y «Aplicar a los atletas», con
+  los mismos componentes de antes (`semanas-del-grupo.tsx` para UNA semana,
+  `panel-hueco-grupo.tsx`, `aplicar-dialogo.tsx`). Abre con la semana de hoy
+  (o la primera del plan).
+- **Columnas-semana de 64 px** con scroll horizontal dentro de la tabla,
+  etiquetas fijas, ajuste por semana (scroll-snap), ◀ ▶ y selector de mes.
+- **La gráfica de forma** (CTL, ATL, TSB) vuelve como última fila de la tabla,
+  alineada con las columnas y en el mismo scroll, sin leyenda.
+- **El límite de un bloque se arrastra** (dedo o ratón, asa de 44 px, por
+  semanas): el mismo gesto que «semanas − N +» (`cambiarSemanas`), en el
+  borrador, con «Guardar cambios…» y «Deshacer».
+- **Avisos acortados a datos** («Sin CTL de partida para Ana»).
+
+Pendiente: abrir la semana bajo el mapa de un ATLETA
+(`/athletes/[id]/temporada`). Su vista de semana (`PeriodizationTimeline` /
+`MicrocycleGrid`) necesita los datos que carga `/periodization/[id]` (sesiones,
+zonas, calentamientos, horizonte, escaleras, lo hecho…), y sacarlos de esa
+página es reescribir su lectura; va en su propio paso.

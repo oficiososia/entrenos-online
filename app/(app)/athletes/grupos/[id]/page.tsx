@@ -7,89 +7,233 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
 import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
+import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
 import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
-import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
+import { formatShortDate } from "@/lib/periodization/utils";
+import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { Button } from "@/components/ui/button";
-import { GrupoFicha } from "@/components/grupos/grupo-ficha";
+import { CabeceraDelGrupo, PestanaCarreras, PestanaGrupo, type CarreraDeSubgrupo } from "@/components/grupos/grupo-ficha";
+import { GrupoPestanas } from "@/components/grupos/grupo-pestanas";
+import { pestanaInicial } from "@/lib/grupos/pestanas";
+import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
+import {
+  antesDeDeshacerCreacionAction,
+  crearPlanDelGrupoAction,
+  deshacerCreacionAction,
+  guardarBloquesAction,
+  vistaPreviaDeBloquesAction,
+} from "../plan-del-grupo-actions";
+
+const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
- * Ficha de un GRUPO de atletas: lo que decide (ciclo, días y horas de
- * referencia), sus atletas con sus excepciones, sus carreras A/B/C y su PLAN
- * DE TEMPORADA (fase 2: huecos, «Aplicar» con vista previa, cambios
- * individuales). Se llega desde la sección de grupos de `/athletes`; con
- * `?alta=<ids>` (desde «Mover a grupo») abre la vista previa del alta de esos
- * atletas.
+ * Ficha de un GRUPO de atletas, en tres pestañas (decisión del entrenador,
+ * 15-oct-2026; `?tab=grupo|carreras|temporada`):
+ *   · GRUPO: lo que decide (ciclo, días y horas de referencia) y sus atletas
+ *     con sus excepciones;
+ *   · CARRERAS: las del grupo (A/B/C) y las de sus subgrupos;
+ *   · TEMPORADA: EL MAPA DE TEMPORADA, el único sitio donde se planifica el
+ *     grupo, con la semana que se toque abierta debajo (huecos, «Ver como»,
+ *     «Aplicar a los atletas»). Sin plan (o con `?nuevo=1`) abre un borrador;
+ *     `?plan=<id>` abre otro plan del grupo.
+ *
+ * Se llega desde la sección de grupos de `/athletes`; con `?alta=<ids>`
+ * (desde «Mover a grupo» o el importador) abre Temporada con la vista previa
+ * del alta de esos atletas. `/athletes/grupos/[id]/temporada` trae aquí.
  */
 export default async function GrupoPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ alta?: string }>;
+  searchParams: Promise<{ alta?: string; tab?: string; plan?: string; nuevo?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { alta } = await searchParams;
+  const { alta, tab, plan: planParam, nuevo } = await searchParams;
+  if (!UUID.test(id)) notFound();
   const supabase = await createClient();
+  const planId = planParam && UUID.test(planParam) ? planParam : null;
   const res = await fetchGrupoConDetalle(supabase, id);
-  const plan = res.estado === "activo" ? await leerPlanDelGrupo(supabase, id) : null;
-  // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
-  const info = res.estado === "activo" ? await infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)) : new Map();
+  if (res.estado === "no_existe") notFound();
+
   const altaIds = (alta ?? "")
     .split(",")
     .map((x) => x.trim())
-    .filter((x) => /^[0-9a-f-]{36}$/i.test(x));
+    .filter((x) => UUID.test(x));
+  const porDefecto = pestanaInicial({ tab, alta: altaIds.length > 0, plan: planId != null, nuevo: nuevo === "1" });
 
   const volver = (
-    <Button variant="ghost" size="sm" render={<Link href="/athletes" />} className="-ml-2 self-start">
+    <Button variant="ghost" size="sm" render={<Link href="/athletes" />} className="-ml-2 min-h-11 self-start">
       <ArrowLeft aria-hidden="true" />
       Atletas
     </Button>
   );
 
-  if (res.estado === "no_existe") notFound();
+  if (res.estado !== "activo") {
+    return (
+      <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
+        {volver}
+        {res.estado === "pendiente" ? (
+          <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+            <p className="font-medium">Grupos · pendiente de activar</p>
+            <p className="mt-1 text-muted-foreground">
+              Falta la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>.
+            </p>
+          </div>
+        ) : (
+          <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+            <p className="font-medium text-destructive">No se pudo leer el grupo</p>
+            <p className="mt-1 text-muted-foreground">Recarga la página para reintentar.</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
+  const [info, mapa, plan] = await Promise.all([
+    infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)),
+    leerMapaDelGrupo(supabase, id, { planId }),
+    leerPlanDelGrupo(supabase, id, { planId }),
+  ]);
+
+  const grupo = res.grupo;
+  const subgrupos: CarreraDeSubgrupo[] | null =
+    mapa.estado === "ok"
+      ? mapa.carreras
+          .filter((c) => !c.delGrupo)
+          .sort((a, b) => a.fecha.localeCompare(b.fecha))
+          .map((c) => ({
+            clave: c.clave,
+            nombre: c.nombre,
+            fecha: c.fecha,
+            van: c.van.map((v) => ({ athleteId: v.athleteId, nombre: v.nombre, prioridad: v.prioridad })),
+          }))
+      : mapa.estado === "pendiente"
+        ? []
+        : null;
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
+    <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3 px-4 py-4 sm:px-6">
       {volver}
-      {res.estado === "activo" ? (
-        <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${id}`} />} className="min-h-11 self-start">
-          Importar atletas a este grupo
-        </Button>
-      ) : null}
-      {res.estado === "pendiente" ? (
-        <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
-          <p className="font-medium">Grupos · pendiente de activar</p>
-          <p className="mt-1 text-muted-foreground">
-            Falta la migración <code className="font-mono">20261012400000_grupos_de_atletas</code>.
-          </p>
-        </div>
-      ) : res.estado === "error" ? (
-        <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
-          <p className="font-medium text-destructive">No se pudo leer el grupo</p>
-          <p className="mt-1 text-muted-foreground">Recarga la página para reintentar.</p>
-        </div>
-      ) : (
-        <GrupoFicha
-          grupo={res.grupo}
-          miembros={res.miembros}
-          carrerasError={res.carrerasError}
-          carreras={res.carreras.map((c) => ({
-            id: c.id,
-            name: c.name,
-            event_date: c.event_date,
-            priority: c.priority,
-            sport: (c.sport as GoalSport | null) ?? null,
-            distance: (c.distance as GoalDistance | null) ?? null,
-            notes: c.notes,
-            target_ctl: c.target_ctl,
-            tsb_target_race_day: c.tsb_target_race_day,
-            carrera: c.carrera_id ? (info.get(c.carrera_id) ?? null) : null,
-          }))}
-        />
-      )}
-      {plan ? <PlanDelGrupo grupoId={id} plan={plan} alta={altaIds.length > 0 ? altaIds : null} /> : null}
+      <GrupoPestanas
+        porDefecto={porDefecto}
+        cabecera={<CabeceraDelGrupo grupo={grupo} atletas={res.miembros.length} />}
+        grupo={<PestanaGrupo grupo={grupo} miembros={res.miembros} />}
+        carreras={
+          <PestanaCarreras
+            grupo={grupo}
+            carrerasError={res.carrerasError}
+            subgrupos={subgrupos}
+            carreras={res.carreras.map((c) => ({
+              id: c.id,
+              name: c.name,
+              event_date: c.event_date,
+              priority: c.priority,
+              sport: (c.sport as GoalSport | null) ?? null,
+              distance: (c.distance as GoalDistance | null) ?? null,
+              notes: c.notes,
+              target_ctl: c.target_ctl,
+              tsb_target_race_day: c.tsb_target_race_day,
+              carrera: c.carrera_id ? (info.get(c.carrera_id) ?? null) : null,
+            }))}
+          />
+        }
+        temporada={<Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} />}
+      />
     </div>
   );
+}
+
+/** La pestaña Temporada: qué plan se abre, y el mapa con la semana debajo. */
+function Temporada({
+  grupoId,
+  mapa,
+  plan,
+  nuevo,
+  alta,
+}: {
+  grupoId: string;
+  mapa: MapaDelGrupoLeido;
+  plan: Awaited<ReturnType<typeof leerPlanDelGrupo>>;
+  nuevo: boolean;
+  alta: string[];
+}) {
+  if (mapa.estado === "pendiente") {
+    return (
+      <div role="status" className="rounded-lg border border-dashed border-amber-500/40 bg-amber-500/5 px-4 py-3 text-sm">
+        <p className="font-medium">Grupos · pendiente de activar</p>
+        <p className="mt-1 text-muted-foreground">Falta aplicar la migración de grupos o la del plan del grupo.</p>
+      </div>
+    );
+  }
+  if (mapa.estado === "error" || mapa.estado === "no_existe") {
+    return (
+      <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+        <p className="font-medium text-destructive">No se pudo leer el mapa del grupo</p>
+        <p className="mt-1 text-muted-foreground">Recarga la página para reintentar.{mapa.estado === "error" ? ` (${mapa.mensaje})` : ""}</p>
+      </div>
+    );
+  }
+
+  const esNuevo = nuevo || mapa.plan == null;
+  const ruta = `/athletes/grupos/${grupoId}?tab=temporada`;
+  // Los OTROS planes (el abierto ya se nombra en el mapa) y el borrador de uno nuevo.
+  const otros = [...(esNuevo && mapa.plan ? [mapa.plan] : []), ...mapa.otrosPlanes];
+
+  return (
+    <div className="flex min-w-0 flex-col gap-3">
+      {mapa.plan ? (
+        <div role="group" aria-label="Planes del grupo" className="flex flex-wrap items-center gap-1.5">
+          {otros.map((p) => (
+            <Button key={p.id} variant="outline" className="min-h-11" render={<Link href={`${ruta}&plan=${p.id}`} />}>
+              {p.nombre} · {formatShortDate(p.inicio)} – {formatShortDate(p.fin)}
+            </Button>
+          ))}
+          {!esNuevo ? (
+            <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}&nuevo=1`} />}>
+              Plan nuevo
+            </Button>
+          ) : null}
+        </div>
+      ) : null}
+      <PlanDelGrupo
+        grupoId={grupoId}
+        plan={plan}
+        alta={alta.length > 0 ? alta : null}
+        claveDelMapa={esNuevo ? "nuevo" : (mapa.plan?.id ?? "nuevo")}
+        mapa={{
+          datos: {
+            hoy: mapa.hoy,
+            dueno: { nombre: mapa.grupo.nombre, ciclo: mapa.grupo.ciclo, horas: mapa.grupo.horas },
+            plan: mapa.plan,
+            atletas: mapa.atletas,
+            carrerasParaMotor: mapa.carrerasDelGrupoParaMotor,
+            carreras: mapa.carreras,
+            mezclasPorBanda: mapa.mezclasPorBanda,
+            avisosDeLectura: mapa.avisosDeLectura,
+          },
+          acciones: accionesDelGrupo(grupoId),
+          nuevo: esNuevo,
+          ruta,
+          claveBorradorLocal: `mapa-temporada:${grupoId}:borrador-nuevo`,
+          notaDeVistaPrevia:
+            mapa.atletas.length > 0 ? `Los planes de tus ${mapa.atletas.length} atletas no se tocan hasta «Aplicar a los atletas».` : null,
+        }}
+      />
+    </div>
+  );
+}
+
+/** Las escrituras del mapa, atadas a ESTE grupo (server actions con `.bind`). */
+function accionesDelGrupo(grupoId: string): AccionesDelMapa {
+  return {
+    crear: crearPlanDelGrupoAction.bind(null, grupoId),
+    vistaPrevia: vistaPreviaDeBloquesAction,
+    guardar: guardarBloquesAction.bind(null, grupoId),
+    antesDeDeshacerCreacion: antesDeDeshacerCreacionAction,
+    deshacerCreacion: deshacerCreacionAction.bind(null, grupoId),
+  };
 }
