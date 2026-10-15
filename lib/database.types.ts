@@ -1243,6 +1243,176 @@ export type Database = {
           },
         ]
       }
+      corpus_identidad: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          perfil_id: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          perfil_id: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          perfil_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "corpus_identidad_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: true
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "corpus_identidad_perfil_id_fkey"
+            columns: ["perfil_id"]
+            isOneToOne: true
+            referencedRelation: "corpus_perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      corpus_perfiles: {
+        Row: {
+          coach_id: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          coach_id?: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          coach_id?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      corpus_sesiones: {
+        Row: {
+          created_at: string
+          descripcion: string
+          distancia_planificada_m: number | null
+          duracion_planificada_h: number | null
+          huella: string
+          id: string
+          importacion_id: string
+          perfil_id: string
+          tipo: string
+          titulo: string
+          workout_day: string
+        }
+        Insert: {
+          created_at?: string
+          descripcion?: string
+          distancia_planificada_m?: number | null
+          duracion_planificada_h?: number | null
+          huella: string
+          id?: string
+          importacion_id: string
+          perfil_id: string
+          tipo: string
+          titulo?: string
+          workout_day: string
+        }
+        Update: {
+          created_at?: string
+          descripcion?: string
+          distancia_planificada_m?: number | null
+          duracion_planificada_h?: number | null
+          huella?: string
+          id?: string
+          importacion_id?: string
+          perfil_id?: string
+          tipo?: string
+          titulo?: string
+          workout_day?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "corpus_sesiones_importacion_id_fkey"
+            columns: ["importacion_id"]
+            isOneToOne: false
+            referencedRelation: "tp_importaciones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "corpus_sesiones_perfil_id_fkey"
+            columns: ["perfil_id"]
+            isOneToOne: false
+            referencedRelation: "corpus_perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      corpus_temporadas: {
+        Row: {
+          coste_usd: number | null
+          created_at: string
+          desde: string
+          error_mensaje: string | null
+          estado: string
+          generado_at: string | null
+          hasta: string
+          id: string
+          modelo: string | null
+          perfil_entonces: Json
+          perfil_id: string
+          resumen: Json | null
+          veredicto: string
+          veredicto_at: string | null
+          veredicto_texto: string | null
+        }
+        Insert: {
+          coste_usd?: number | null
+          created_at?: string
+          desde: string
+          error_mensaje?: string | null
+          estado?: string
+          generado_at?: string | null
+          hasta: string
+          id?: string
+          modelo?: string | null
+          perfil_entonces?: Json
+          perfil_id: string
+          resumen?: Json | null
+          veredicto?: string
+          veredicto_at?: string | null
+          veredicto_texto?: string | null
+        }
+        Update: {
+          coste_usd?: number | null
+          created_at?: string
+          desde?: string
+          error_mensaje?: string | null
+          estado?: string
+          generado_at?: string | null
+          hasta?: string
+          id?: string
+          modelo?: string | null
+          perfil_entonces?: Json
+          perfil_id?: string
+          resumen?: Json | null
+          veredicto?: string
+          veredicto_at?: string | null
+          veredicto_texto?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "corpus_temporadas_perfil_id_fkey"
+            columns: ["perfil_id"]
+            isOneToOne: false
+            referencedRelation: "corpus_perfiles"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       disciplines: {
         Row: {
           code: string

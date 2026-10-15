@@ -231,6 +231,136 @@ filas: el fallo mudo que `metrics-backfill` ya cuenta como `blocked`).
 | `corpus_sesiones` | Las filas planificadas (6 columnas + huella + `importacion_id`), por perfil. **Sin comentarios, RPE ni nada ejecutado** (regla validada: nunca usar lo ejecutado para detectar estructura) |
 | `corpus_temporadas` | Perfil, desde/hasta, el perfil anónimo de entonces (niveles, horas, días, limitador, los que haya), el **resumen** (jsonb, cada afirmación cita sus semanas en `corpus_sesiones`), modelo, coste, y el **veredicto del entrenador** (pendiente · confirmado · corregido + su texto) |
 
+#### Esquema definitivo (15-oct, F4 · esquema)
+
+Migración `supabase/migrations/20261015090000_corpus_temporadas.sql` (**SIN
+APLICAR**: la aplica el dueño; el código de F4 tolera que falte y lo DICE
+—«falta aplicar la migración 20261015090000»—, nunca «no hay corpus»), tipos a
+mano en `lib/database.types.ts`, y ejecutada de verdad sobre Postgres en
+memoria en `lib/corpus/migracion-corpus.test.ts` (13 casos: RLS, olvido, sello,
+CHECKs, idempotencia). **Los nombres de aquí son los EXACTOS**: el importador
+(F4 · corpus) y el resumen (F4 · IA) se guían por ellos.
+
+```
+corpus_perfiles    id uuid PK default gen_random_uuid()
+                   coach_id uuid NOT NULL default auth.uid() → auth.users ON DELETE CASCADE
+                   created_at timestamptz NOT NULL default now()
+                   índice (coach_id)
+
+corpus_identidad   perfil_id uuid PK → corpus_perfiles ON DELETE CASCADE
+                   athlete_id uuid NOT NULL → athletes ON DELETE CASCADE
+                   created_at timestamptz NOT NULL default now()
+                   UNIQUE (athlete_id)                         corpus_identidad_un_perfil_por_atleta
+                   AFTER DELETE → private.corpus_olvidar_perfil() (trigger corpus_identidad_olvido)
+
+corpus_sesiones    id uuid PK default gen_random_uuid()
+                   perfil_id uuid NOT NULL → corpus_perfiles ON DELETE CASCADE
+                   importacion_id uuid NOT NULL → tp_importaciones ON DELETE CASCADE
+                   huella text NOT NULL
+                   workout_day date NOT NULL                   ← WorkoutDay
+                   tipo text NOT NULL                          ← WorkoutType, tal cual
+                   titulo text NOT NULL default ''             ← Title
+                   descripcion text NOT NULL default ''        ← WorkoutDescription, sin tocar
+                   duracion_planificada_h numeric              ← PlannedDuration (horas)
+                   distancia_planificada_m numeric             ← PlannedDistanceInMeters
+                   created_at timestamptz NOT NULL default now()
+                   UNIQUE (perfil_id, huella)                  corpus_sesiones_huella_unica
+                   CHECK starts_with(huella, perfil_id::text||'|')   corpus_sesiones_huella_del_perfil
+                   CHECK duracion/distancia null o > 0         corpus_sesiones_{duracion,distancia}_positiva
+                   CHECK duración o distancia o descripción con algo no blanco
+                                                               corpus_sesiones_es_planificada
+                   índices (perfil_id, workout_day), (importacion_id)
+
+corpus_temporadas  id uuid PK default gen_random_uuid()
+                   perfil_id uuid NOT NULL → corpus_perfiles ON DELETE CASCADE
+                   desde date NOT NULL, hasta date NOT NULL
+                   perfil_entonces jsonb NOT NULL default '{}'
+                   resumen jsonb                               (null hasta generarlo)
+                   estado text NOT NULL default 'pendiente'    pendiente · generado · error
+                   modelo text, coste_usd numeric(10,6), error_mensaje text, generado_at timestamptz
+                   veredicto text NOT NULL default 'pendiente' pendiente · confirmado · corregido
+                   veredicto_texto text, veredicto_at timestamptz
+                   created_at timestamptz NOT NULL default now()
+                   UNIQUE (perfil_id, desde)                   corpus_temporadas_una_por_inicio
+                   CHECK hasta >= desde y hasta - desde <= 365 corpus_temporadas_rango
+                   CHECK perfil_entonces objeto; resumen null u objeto
+                   CHECK estado 'generado' ⇒ resumen ≠ '{}' + modelo + generado_at
+                                                               corpus_temporadas_generado_completo
+                   CHECK coste_usd null o >= 0
+                   CHECK veredicto ≠ 'pendiente' ⇒ estado = 'generado'
+                                                               corpus_temporadas_veredicto_sobre_resumen
+                   CHECK (veredicto = 'pendiente') = (veredicto_at is null)
+                                                               corpus_temporadas_veredicto_fechado
+                   CHECK 'corregido' ⇒ veredicto_texto con algo no blanco
+                                                               corpus_temporadas_correccion_con_texto
+```
+
+**RLS — solo el entrenador que lo importó** (todas `to authenticated`):
+
+| Tabla | Política | Permisos de tabla |
+|---|---|---|
+| `corpus_perfiles` | `coach_id = (select auth.uid())` (patrón de `tp_importaciones`) | `select, insert, delete` |
+| `corpus_identidad` | `perfil_id in (perfiles míos)`; al INSERTAR, además `fn_athlete_managed_by_coach(athlete_id)` | `select, insert, delete` |
+| `corpus_sesiones` | `perfil_id in (perfiles míos)`; al INSERTAR, además `importacion_id in (importaciones mías)` | `select, insert, delete` |
+| `corpus_temporadas` | `perfil_id in (perfiles míos)` | `select, insert, delete` + `update (perfil_entonces, resumen, estado, modelo, coste_usd, error_mensaje, generado_at, veredicto, veredicto_texto, veredicto_at)` |
+
+Nada a `anon`; ninguna política para el atleta (su app no lee `corpus_*`).
+**Por qué por dueño del perfil y no por `fn_athlete_managed_by_coach` vía la
+identidad**: (1) así ninguna lectura del corpus pasa por la identidad, que es lo
+que el diseño aísla; (2) si un atleta cambia de entrenador, su corpus NO le
+sigue: son las prescripciones del anterior. Consecuencia asumida: mientras
+exista el seudónimo del entrenador anterior, el nuevo no puede crear otro para
+ese atleta (`UNIQUE (athlete_id)` → 23505); con un solo entrenador hoy, no pasa.
+
+**Reglas para el importador (F4 · corpus)**:
+
+1. **Un seudónimo por atleta, reutilizado**: se busca en `corpus_identidad` por
+   `athlete_id`; si no hay, `insert` en `corpus_perfiles` (`returning id`) y
+   luego en `corpus_identidad`. Deshacer NO borra perfil ni identidad.
+2. **Qué filas**: las de `filaDeCrudo` con `planificado !== null` (lo hecho va a
+   `trainingpeaks_activities`; una fila puede ir a las dos). `workout_day ←
+   fila.dia`, `tipo ← fila.tipo`, `titulo ← fila.titulo`, `descripcion ←
+   fila.descripcion`, `duracion_planificada_h ← planificado.duracionH`,
+   `distancia_planificada_m ← planificado.distanciaM`. Ni una columna más.
+3. **Huella**: `construirHuella(perfilId, fila, orden)` — el MISMO `orden` que
+   viaja para la actividad, con el SEUDÓNIMO donde la actividad lleva el id del
+   atleta (la CHECK niega cualquier otra). «Ya estaban»: leer las huellas del
+   perfil paginando (PostgREST corta en 1.000); un 23505 por carrera = ya estaba.
+4. **Temporadas**: por cada `temporadaDe(dia)` de lo guardado, `insert …
+   on conflict (perfil_id, desde) do nothing` (`upsert` con `ignoreDuplicates:
+   true`; un `upsert` que actualice choca con el permiso de columna: 42501).
+5. **Deshacer**: borrar `corpus_sesiones` por `importacion_id`, perfil a perfil;
+   después, la temporada que se queda sin sesiones en `[desde, hasta]` se borra,
+   y la que pierde parte vuelve, en UN `update`, a `estado = 'pendiente'`,
+   `resumen = null`, `veredicto = 'pendiente'`, `veredicto_at = null`.
+6. **Olvidar a un atleta**: `delete from corpus_identidad where athlete_id = …`
+   (o borrar la ficha): el trigger borra el perfil y, en cascada, todo lo suyo.
+
+**Reglas para el resumen (F4 · IA)**:
+
+1. Lee UNA temporada de UN perfil: `corpus_sesiones` del perfil con
+   `workout_day` en `[desde, hasta]`, solo esas 6 columnas, con los nombres del
+   roster cambiados por «[atleta]» antes de enviar (§3.6.1).
+2. Éxito: un `update` con `estado = 'generado'`, `resumen` (objeto NO vacío),
+   `modelo`, `generado_at`, `coste_usd`, `error_mensaje = null`. Fallo:
+   `estado = 'error'`, `error_mensaje` y el `coste_usd` si lo hubo; nunca un
+   resumen vacío (la CHECK lo niega). El gasto va además a `ai_usage`
+   (`usage-recorder`).
+3. Regenerar una temporada con veredicto: en el MISMO `update`, `veredicto =
+   'pendiente'` y `veredicto_at = null` (el veredicto es sobre el resumen que él
+   leyó, no sobre el siguiente).
+4. **Procedencia**: cada afirmación de `resumen` lleva `citas: { semanas:
+   ["AAAA-MM-DD" (lunes)], sesiones: [corpus_sesiones.id] }`, al menos una lista
+   con algo. La forma del resto de `resumen` la fija su esquema zod (sin
+   `.min(1)` en campos opcionales).
+5. **Veredicto**: `confirmado` (texto opcional) o `corregido` (texto
+   obligatorio), siempre con `veredicto_at`.
+6. **`perfil_entonces`** (lo pone el entrenador o se propone; claves
+   opcionales): `{ niveles: { natacion, ciclismo, carrera }, horas_semana,
+   dias_semana, limitador, distancia_objetivo }`. Nunca nombre, email, grupo,
+   fisiología ni fechas más finas que el mes: es lo que ven los precedentes de
+   otros atletas (§3.6.2).
+
 El resumen: una llamada por temporada (corpus §10), prompt con las reglas de
 lectura ya validadas (la notación cambia entre años, dos calendarios
 superpuestos, competiciones sin fila, consolidación = cierre de mesociclo).
@@ -318,7 +448,7 @@ por sello, sin fotos. Nada salta RLS: no hace falta ni service_role ni RPC.
 | 1 | `…_atletas_email_unico.sql` | F1 | Índice único parcial sobre `lower(email)` | Antes del primer alta en bloque (0 repetidos hoy) |
 | 2 | `…_importaciones_tp.sql` | F1 | `tp_importaciones` + RLS | Con F1 |
 | 3 | `…_actividades_trainingpeaks.sql` | F2 | `trainingpeaks_activities` + índices + RLS + grant de columna | **Después** de desplegar las DOS apps |
-| 4 | `…_corpus_temporadas.sql` | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | Con F4 |
+| 4 | `20261015090000_corpus_temporadas.sql` (escrita el 15-oct, §3.2) | F4 | Las 4 tablas `corpus_*` + RLS + trigger de olvido | Con F4 |
 
 Cada una con su `database.types.ts` regenerado y su línea en `docs/bd/`.
 
