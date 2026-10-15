@@ -52,9 +52,10 @@ import {
 } from "@/app/(app)/periodization/[id]/foto-actions";
 import type { OpcionesRellenarDesde } from "@/lib/periodization/semanas-del-entrenador";
 import { saveMesocycleBlockObjective } from "@/app/(app)/periodization/[id]/mesocycle-mode-actions";
-import { CicloRecuperacionField } from "@/components/periodization/ciclo-recuperacion-field";
+import { CicloRecuperacionField, cicloOrigenLabel, cicloValueLabel } from "@/components/periodization/ciclo-recuperacion-field";
 import { PlanTuningToolbar } from "@/components/periodization/plan-tuning-toolbar";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
+import { estimateLongSessionHours } from "@/lib/periodization/coach-metrics";
 import {
   BLOCK_START_CLS,
   CELL_CLS,
@@ -288,9 +289,11 @@ function buildZoneMinutesCellString(
 
 interface AthleteContextCardProps {
   data: PeriodizationFoto;
+  /** Solo lectura: el ciclo de recuperación se enseña, no se edita, y no hay enlace a editar al atleta. */
+  soloLectura?: boolean;
 }
 
-function AthleteContextCard({ data }: AthleteContextCardProps) {
+function AthleteContextCard({ data, soloLectura = false }: AthleteContextCardProps) {
   const p = data.periodization;
   const a = p.athlete;
   return (
@@ -302,12 +305,14 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
           </h3>
           <p className="text-xs text-muted-foreground">{p.name}</p>
         </div>
-        <Link
-          href={`/athletes/${a.id}`}
-          className="touch-target text-xs text-muted-foreground hover:text-foreground hover:underline"
-        >
-          Editar atleta
-        </Link>
+        {soloLectura ? null : (
+          <Link
+            href={`/athletes/${a.id}`}
+            className="touch-target text-xs text-muted-foreground hover:text-foreground hover:underline"
+          >
+            Editar atleta
+          </Link>
+        )}
       </div>
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
         <ContextField
@@ -335,13 +340,20 @@ function AthleteContextCard({ data }: AthleteContextCardProps) {
             plan→atleta→doctrina) con su origen — y el editor del override por
             plan. Antes pintaba atleta ?? override (precedencia al revés) y el
             motor no lo miraba. */}
-        <CicloRecuperacionField
-          periodizationId={p.id}
-          ciclo={p.ciclo_de_recuperacion ?? null}
-          overrideValue={p.recovery_cycle_weeks_override}
-          athleteValue={a.recovery_cycle_weeks}
-          heredado={p.ciclo_heredado}
-        />
+        {soloLectura ? (
+          <ContextField
+            label="Ciclo de recuperación"
+            value={`${cicloValueLabel(p.ciclo_de_recuperacion ?? null)} · ${cicloOrigenLabel(p.ciclo_de_recuperacion ?? null)}`}
+          />
+        ) : (
+          <CicloRecuperacionField
+            periodizationId={p.id}
+            ciclo={p.ciclo_de_recuperacion ?? null}
+            overrideValue={p.recovery_cycle_weeks_override}
+            athleteValue={a.recovery_cycle_weeks}
+            heredado={p.ciclo_heredado}
+          />
+        )}
         <ContextField label="Metodología" value={p.methodology_name ?? "—"} />
       </div>
     </div>
@@ -1187,6 +1199,79 @@ function UnavailableCell({ title }: { title: string }) {
   );
 }
 
+/* ---------- Celdas de SOLO LECTURA ---------- */
+
+/**
+ * La Foto de solo lectura (`soloLectura`) pinta cada celda como texto plano:
+ * mismas alturas y mismos colores que las editables, sin popover, sin input y
+ * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable.
+ */
+
+/** Lo que hay en la semana si no hay entrenos puestos. */
+const VACIO_PUESTO: NonNullable<PeriodizationFoto["weeks"][number]["plan_puesto"]> = {
+  por_disciplina: {},
+  por_zona: {},
+};
+
+function ValorPlano({ text, title }: { text: string; title?: string }) {
+  return (
+    <span
+      title={title}
+      className={cn(
+        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center truncate px-1 text-center font-mono text-xs tabular-nums",
+        text ? "font-medium text-foreground" : EMPTY_CELL_CLS,
+      )}
+    >
+      {text || "·"}
+    </span>
+  );
+}
+
+function TipoPlano({ currentType, isDerived }: { currentType: string | null; isDerived: boolean }) {
+  const meta = currentType && isMicrocycleType(currentType) ? MICROCYCLE_TYPE_META[currentType] : null;
+  return (
+    <span
+      title={meta ? `${meta.label} (${currentType}) — ${meta.description}` : undefined}
+      className={cn(
+        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide",
+        meta ? meta.cls : "bg-muted text-muted-foreground",
+        isDerived && meta && "border-dashed border-foreground/30",
+      )}
+    >
+      {meta ? meta.label : "—"}
+    </span>
+  );
+}
+
+function TextoPlano({ text, title }: { text: string | null; title?: string }) {
+  return (
+    <span
+      title={title ?? text ?? undefined}
+      className={cn(
+        "flex h-6 pointer-coarse:h-11 w-full items-center truncate px-1 text-left text-xs",
+        text ? "font-medium text-foreground" : EMPTY_CELL_CLS,
+      )}
+    >
+      {text ?? "·"}
+    </span>
+  );
+}
+
+function ObjetivoPlano({ current }: { current: string | null }) {
+  const hasObjective = current != null && current.trim().length > 0;
+  return (
+    <span
+      title={hasObjective ? `Objetivo del bloque: ${truncateForTitle(current ?? "")}` : undefined}
+      className={cn(
+        "block w-full px-1.5 py-1 text-left leading-snug pointer-coarse:min-h-11",
+        hasObjective ? "font-medium text-foreground" : EMPTY_CELL_CLS,
+      )}
+    >
+      <span className="line-clamp-2">{hasObjective ? current : "·"}</span>
+    </span>
+  );
+}
+
 /* ---------- Desfase foto ↔ calendario (PROPONE, no pisa) ---------- */
 
 /**
@@ -1617,6 +1702,15 @@ export interface PeriodizationFotoViewProps {
    * entrenador la vuelva a encender en Ajustes › En reserva.
    */
   mostrarTest?: boolean;
+  /**
+   * LA FOTO DE SOLO LECTURA: lo que el entrenador quiere de cada atleta, para
+   * mirar. Cada celda es texto plano; no hay barra de relleno (Rellenar foto,
+   * «desde», Regenerar, ajustes del plan) ni aviso de desfase; y las filas PLAN
+   * y de zona salen de lo que hay PUESTO en el calendario
+   * (`weeks[].plan_puesto`, ver `lib/periodization/foto-plan-puesto.ts`), no de
+   * la rejilla del motor. Solo la «Nota de la semana» sigue editable.
+   */
+  soloLectura?: boolean;
 }
 
 export function PeriodizationFotoView({
@@ -1626,6 +1720,7 @@ export function PeriodizationFotoView({
   estadosPorMicrociclo,
   sesionesRealesPorMicrociclo,
   mostrarTest = false,
+  soloLectura = false,
 }: PeriodizationFotoViewProps) {
   const router = useRouter();
   const [isPending, startTransition] = React.useTransition();
@@ -1718,11 +1813,11 @@ export function PeriodizationFotoView({
   if (data.weeks.length === 0) {
     return (
       <section className="flex flex-col gap-3">
-        <AthleteContextCard data={data} />
+        <AthleteContextCard data={data} soloLectura={soloLectura} />
         <FotoDataIssuesBanner issues={dataIssues} />
         <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
           <p>Sin semanas</p>
-          <FotoFillToolbar periodizationId={data.periodization.id} />
+          {soloLectura ? null : <FotoFillToolbar periodizationId={data.periodization.id} />}
         </div>
       </section>
     );
@@ -1730,10 +1825,11 @@ export function PeriodizationFotoView({
 
   return (
     <section className="flex flex-col gap-3">
-      <AthleteContextCard data={data} />
+      <AthleteContextCard data={data} soloLectura={soloLectura} />
       <FotoDataIssuesBanner issues={dataIssues} />
-      <FotoFillToolbar periodizationId={data.periodization.id} />
+      {soloLectura ? null : <FotoFillToolbar periodizationId={data.periodization.id} />}
       <FotoTable
+        soloLectura={soloLectura}
         data={data}
         isPending={isPending}
         startAction={startAction}
@@ -1792,7 +1888,10 @@ function FotoTable({
   estadosPorMicrociclo,
   sesionesRealesPorMicrociclo,
   mostrarTest,
+  soloLectura,
 }: {
+  /** Todo en texto plano salvo la nota de la semana; el plan sale de lo puesto. */
+  soloLectura: boolean;
   data: PeriodizationFoto;
   isPending: boolean;
   startAction: (fn: () => Promise<void>) => void;
@@ -1810,7 +1909,7 @@ function FotoTable({
   const weeks = data.weeks;
   const disciplines = data.disciplines;
   /** Semanas donde la foto y el calendario no dicen lo mismo (ver la nota al pie). */
-  const semanasEnDesacuerdo = sesionesRealesPorMicrociclo
+  const semanasEnDesacuerdo = sesionesRealesPorMicrociclo && !soloLectura
     ? weeks.filter((w) => {
         const v = w.coach_metrics.sessions_total;
         const real = sesionesRealesPorMicrociclo[w.microcycle_id];
@@ -1831,6 +1930,29 @@ function FotoTable({
   const realLoadUnavailable = issueQueries.has("assignments");
   const ecoPlannedUnavailable = issueQueries.has("zone_targets") || issueQueries.has("plan_volume");
   const planVolumeUnavailable = issueQueries.has("plan_volume");
+  // SOLO LECTURA: las filas PLAN y de zona salen de lo que hay puesto en el
+  // calendario, así que las cubre la consulta de las asignaciones, no la de la
+  // rejilla del motor.
+  const puestoNoDisponible = issueQueries.has("assignments");
+  const sinPuestoTitle =
+    "No se pudieron leer los entrenos puestos (fallo de consulta) — no confirmado a cero.";
+  type Semana = PeriodizationFoto["weeks"][number];
+  const puestoDe = (w: Semana) => w.plan_puesto ?? VACIO_PUESTO;
+  const textoPuesto = (w: Semana, code: string, campo: "km" | "hhmm" | "sessions"): string => {
+    const d = puestoDe(w).por_disciplina[code];
+    if (!d) return "";
+    if (campo === "km") return formatKm(d.planned_distance_m);
+    if (campo === "hhmm") return formatHHMM(d.planned_duration_s);
+    return d.planned_sessions_count > 0 ? String(d.planned_sessions_count) : "";
+  };
+  const sesionesPuestas = (w: Semana): number | null => {
+    const v = Object.values(puestoDe(w).por_disciplina).reduce((n, d) => n + d.planned_sessions_count, 0);
+    return v > 0 ? v : null;
+  };
+  const horasPuestas = (w: Semana, code: string): number | null => {
+    const sec = puestoDe(w).por_disciplina[code]?.planned_duration_s;
+    return sec != null && sec > 0 ? sec / 3600 : null;
+  };
   // For the foto we use the 3 endurance disciplines for KM/HHMM/sessions rows
   // and "gimnasio" separately for # sessions.
   const enduranceDisciplines = disciplines.filter((d) => d.code !== "gimnasio");
@@ -1929,6 +2051,15 @@ function FotoTable({
     const w = weeks[idx];
     let total = 0;
     let any = false;
+    if (soloLectura) {
+      for (const d of Object.values(puestoDe(w).por_disciplina)) {
+        if (d.planned_duration_s != null) {
+          any = true;
+          total += d.planned_duration_s;
+        }
+      }
+      return any ? formatHHMM(total) : "";
+    }
     for (const d of disciplines) {
       const v = w.plan_volume_by_discipline[d.code];
       if (v?.planned_duration_s != null) {
@@ -1983,13 +2114,17 @@ function FotoTable({
                 colSpan={block.span}
                 className={cn(CELL_CLS, blockIdx !== 0 && BLOCK_START_CLS)}
               >
-                <MesocycleObjectiveCell
-                  periodizationId={data.periodization.id}
-                  mesocycleId={block.mesocycle_id}
-                  current={block.coach_block_objective}
-                  isPending={isPending}
-                  startAction={startAction}
-                />
+                {soloLectura ? (
+                  <ObjetivoPlano current={block.coach_block_objective} />
+                ) : (
+                  <MesocycleObjectiveCell
+                    periodizationId={data.periodization.id}
+                    mesocycleId={block.mesocycle_id}
+                    current={block.coach_block_objective}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
+                )}
               </td>
             ))}
           </tr>
@@ -2097,13 +2232,17 @@ function FotoTable({
             <td className={ROW_LABEL_CLS}>Tipo</td>
             {weeks.map((w, idx) => (
               <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                <MicrocycleTypeCell
-                  microcycleId={w.microcycle_id}
-                  currentType={w.microcycle_type}
-                  isDerived={w.microcycle_type_is_derived}
-                  isPending={isPending}
-                  startAction={startAction}
-                />
+                {soloLectura ? (
+                  <TipoPlano currentType={w.microcycle_type} isDerived={w.microcycle_type_is_derived} />
+                ) : (
+                  <MicrocycleTypeCell
+                    microcycleId={w.microcycle_id}
+                    currentType={w.microcycle_type}
+                    isDerived={w.microcycle_type_is_derived}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
+                )}
               </td>
             ))}
           </tr>
@@ -2162,12 +2301,16 @@ function FotoTable({
               <td className={ROW_LABEL_CLS}>Test</td>
               {weeks.map((w, idx) => (
                 <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                  <TestCell
-                    microcycleId={w.microcycle_id}
-                    current={w.test}
-                    isPending={isPending}
-                    startAction={startAction}
-                  />
+                  {soloLectura ? (
+                    <TextoPlano text={w.test} />
+                  ) : (
+                    <TestCell
+                      microcycleId={w.microcycle_id}
+                      current={w.test}
+                      isPending={isPending}
+                      startAction={startAction}
+                    />
+                  )}
                 </td>
               ))}
             </tr>
@@ -2197,7 +2340,13 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    {planVolumeUnavailable ? (
+                    {soloLectura ? (
+                      puestoNoDisponible ? (
+                        <UnavailableCell title={sinPuestoTitle} />
+                      ) : (
+                        <ValorPlano text={textoPuesto(w, disc.code, "km")} />
+                      )
+                    ) : planVolumeUnavailable ? (
                       <UnavailableCell title="No se pudo leer el volumen planeado (fallo de consulta) — no confirmado a cero." />
                     ) : (
                       <PlanVolumeCell
@@ -2225,7 +2374,13 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    {planVolumeUnavailable ? (
+                    {soloLectura ? (
+                      puestoNoDisponible ? (
+                        <UnavailableCell title={sinPuestoTitle} />
+                      ) : (
+                        <ValorPlano text={textoPuesto(w, disc.code, "hhmm")} />
+                      )
+                    ) : planVolumeUnavailable ? (
                       <UnavailableCell title="No se pudo leer el volumen planeado (fallo de consulta) — no confirmado a cero." />
                     ) : (
                       <PlanVolumeCell
@@ -2254,7 +2409,13 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    {planVolumeUnavailable || zoneRowsUnavailable ? (
+                    {soloLectura ? (
+                      puestoNoDisponible ? (
+                        <UnavailableCell title={sinPuestoTitle} />
+                      ) : (
+                        <ValorPlano text={textoPuesto(w, disc.code, "sessions")} />
+                      )
+                    ) : planVolumeUnavailable || zoneRowsUnavailable ? (
                       <UnavailableCell title="No se pudo leer el nº de sesiones planeadas (fallo de consulta) — no confirmado a cero." />
                     ) : (
                       <PlanVolumeCell
@@ -2294,7 +2455,13 @@ function FotoTable({
                 </td>
                 {weeks.map((w, idx) => (
                   <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                    {planVolumeUnavailable ? (
+                    {soloLectura ? (
+                      puestoNoDisponible ? (
+                        <UnavailableCell title={sinPuestoTitle} />
+                      ) : (
+                        <ValorPlano text={textoPuesto(w, gymDiscipline.code, "sessions")} />
+                      )
+                    ) : planVolumeUnavailable ? (
                       <UnavailableCell title="No se pudo leer el nº de sesiones planeadas (fallo de consulta) — no confirmado a cero." />
                     ) : (
                       <PlanVolumeCell
@@ -2477,7 +2644,7 @@ function FotoTable({
               Tirada larga (h)
             </td>
             {weeks.map((w, idx) => {
-              const v = w.coach_metrics.long_run_hours;
+              const v = soloLectura ? estimateLongSessionHours(horasPuestas(w, "carrera")) : w.coach_metrics.long_run_hours;
               return (
                 <td
                   key={w.microcycle_id}
@@ -2506,7 +2673,7 @@ function FotoTable({
               Rodaje largo (h)
             </td>
             {weeks.map((w, idx) => {
-              const v = w.coach_metrics.long_ride_hours;
+              const v = soloLectura ? estimateLongSessionHours(horasPuestas(w, "ciclismo")) : w.coach_metrics.long_ride_hours;
               return (
                 <td
                   key={w.microcycle_id}
@@ -2603,13 +2770,17 @@ function FotoTable({
           <tr className={ZEBRA_ROW_CLS}>
             <td
               className={ROW_LABEL_CLS}
-              title="Las que presupuestaste en la foto. Si el calendario de esa semana tiene otro número, se enseña al lado."
+              title={
+                soloLectura
+                  ? undefined
+                  : "Las que presupuestaste en la foto. Si el calendario de esa semana tiene otro número, se enseña al lado."
+              }
             >
               Sesiones totales
             </td>
             {weeks.map((w, idx) => {
-              const v = w.coach_metrics.sessions_total;
-              const real = sesionesRealesPorMicrociclo?.[w.microcycle_id];
+              const v = soloLectura ? sesionesPuestas(w) : w.coach_metrics.sessions_total;
+              const real = soloLectura ? undefined : sesionesRealesPorMicrociclo?.[w.microcycle_id];
               const desacuerdo = v != null && real != null && real !== v;
               return (
                 <td
@@ -2700,7 +2871,20 @@ function FotoTable({
                       key={w.microcycle_id}
                       className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
                     >
-                      {zoneRowsUnavailable ? (
+                      {soloLectura ? (
+                        puestoNoDisponible ? (
+                          <UnavailableCell title={sinPuestoTitle} />
+                        ) : (
+                          <ValorPlano
+                            text={buildZoneCellString(
+                              zoneMetric === "sesiones"
+                                ? (puestoDe(w).por_zona[z.code]?.sessions_by_discipline ?? {})
+                                : (puestoDe(w).por_zona[z.code]?.minutes_by_discipline ?? {}),
+                              disciplines,
+                            )}
+                          />
+                        )
+                      ) : zoneRowsUnavailable ? (
                         <UnavailableCell title="No se pudo leer la distribución por zona (fallo de consulta) — no confirmado a cero/sin planear." />
                       ) : zoneMetric === "sesiones" ? (
                         <ZoneDistributionCell
