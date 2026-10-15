@@ -127,19 +127,49 @@ export async function cargarTraducciones(supabase: SupabaseLike): Promise<Traduc
   return { discCodigoPorId, discIdPorCodigo, levelIdByN, nByLevelId };
 }
 
-/** Títulos de entrenos (`workouts.description`), por tramos. */
+/** Lo que la semana pinta de un entreno del catálogo: su notación y su medida (la del bloque). */
+export interface FichaDeEntreno {
+  titulo: string | null;
+  /** `workout_blocks.target_duration_seconds`. */
+  duracionS: number | null;
+  /** `workout_blocks.target_volume_meters`. */
+  metros: number | null;
+}
+
+/** Ficha de entrenos (`workouts.description` + la medida de su bloque), por tramos. */
+export async function fichasDeEntrenos(
+  supabase: SupabaseLike,
+  ids: readonly number[],
+): Promise<Map<number, FichaDeEntreno>> {
+  const out = new Map<number, FichaDeEntreno>();
+  const unicos = [...new Set(ids.filter((x) => Number.isFinite(x)))];
+  for (let i = 0; i < unicos.length; i += 200) {
+    const { data } = await supabase
+      .from("workouts")
+      .select("id, description, workout_blocks ( target_duration_seconds, target_volume_meters )")
+      .in("id", unicos.slice(i, i + 200));
+    for (const w of (data ?? []) as Array<{ id: number; description: string | null; workout_blocks?: unknown }>) {
+      const b = (Array.isArray(w.workout_blocks) ? w.workout_blocks[0] : w.workout_blocks) as
+        | { target_duration_seconds?: number | null; target_volume_meters?: number | null }
+        | null
+        | undefined;
+      out.set(w.id, {
+        titulo: w.description || null,
+        duracionS: b?.target_duration_seconds ?? null,
+        metros: b?.target_volume_meters ?? null,
+      });
+    }
+  }
+  return out;
+}
+
+/** Títulos de entrenos (`workouts.description`), por tramos: la notación de `fichasDeEntrenos`. */
 export async function titulosDeEntrenos(
   supabase: SupabaseLike,
   ids: readonly number[],
 ): Promise<Map<number, string>> {
   const out = new Map<number, string>();
-  const unicos = [...new Set(ids.filter((x) => Number.isFinite(x)))];
-  for (let i = 0; i < unicos.length; i += 200) {
-    const { data } = await supabase.from("workouts").select("id, description").in("id", unicos.slice(i, i + 200));
-    for (const w of (data ?? []) as Array<{ id: number; description: string | null }>) {
-      if (w.description) out.set(w.id, w.description);
-    }
-  }
+  for (const [id, f] of await fichasDeEntrenos(supabase, ids)) if (f.titulo) out.set(id, f.titulo);
   return out;
 }
 
@@ -194,6 +224,10 @@ export interface HuecoVista extends HuecoDelGrupo {
   escalera: string | null;
   /** «peldaño 3 de 8 · N5». */
   textoEscalera: string | null;
+  /** Duración del entreno de referencia (la de su bloque); null = no se mide en tiempo. */
+  duracionS: number | null;
+  /** Metros del entreno de referencia; null = no se mide en metros. */
+  metros: number | null;
 }
 
 /** Lo que recibe un atleta en un hueco («ver como Luis»). */
@@ -202,6 +236,9 @@ export interface RecibeElAtleta {
   titulo: string;
   texto: string | null;
   nota: string | null;
+  /** Medida del entreno que recibe (la de su bloque). */
+  duracionS?: number | null;
+  metros?: number | null;
   /**
    * Si en SU plan ese entreno cayó en otro día (al aplicar se movió porque no
    * entrena el día del grupo): la fecha real y el porqué. null = mismo día o
@@ -415,20 +452,24 @@ export async function leerPlanDelGrupo(
       }
       recibeCrudo.set(m.athleteId, mapa);
     }
-    const [titulos, familias] = await Promise.all([
-      titulosDeEntrenos(supabase, idsDeEntreno),
+    const [fichas, familias] = await Promise.all([
+      fichasDeEntrenos(supabase, idsDeEntreno),
       nombresDeFamilias(supabase, vivos.flatMap((h) => (h.familyId ? [h.familyId] : []))),
     ]);
+    const tituloDe = (id: number) => fichas.get(id)?.titulo ?? `Entreno ${id}`;
 
     const huecosVista: HuecoVista[] = vivos.map((h) => {
       const c = h.workoutId != null ? coordenadaDeEntreno(index, h.workoutId, t) : null;
+      const ficha = h.workoutId != null ? fichas.get(h.workoutId) : undefined;
       return {
         ...h,
-        tituloVisible: h.titulo ?? (h.workoutId != null ? (titulos.get(h.workoutId) ?? `Entreno ${h.workoutId}`) : "Entreno"),
+        tituloVisible: h.titulo ?? (h.workoutId != null ? tituloDe(h.workoutId) : "Entreno"),
         escalera: h.familyId ? (familias.get(h.familyId) ?? null) : null,
         textoEscalera: h.fijado
           ? "fijado: el mismo para todos"
           : textoDeEscalera(h.peldano ?? c?.peldano ?? null, c?.totalPeldanos ?? 0, h.nivelRef ?? c?.nivel ?? null),
+        duracionS: ficha?.duracionS ?? null,
+        metros: ficha?.metros ?? null,
       };
     });
 
@@ -436,11 +477,14 @@ export async function leerPlanDelGrupo(
     for (const [athleteId, mapa] of recibeCrudo) {
       const porHueco: Record<string, RecibeElAtleta> = {};
       for (const [slotId, r] of mapa) {
+        const ficha = r.workoutId != null ? fichas.get(r.workoutId) : undefined;
         porHueco[slotId] = {
           workoutId: r.workoutId,
-          titulo: r.titulo ?? (r.workoutId != null ? (titulos.get(r.workoutId) ?? `Entreno ${r.workoutId}`) : "Entreno"),
+          titulo: r.titulo ?? (r.workoutId != null ? tituloDe(r.workoutId) : "Entreno"),
           texto: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
           nota: r.nota,
+          duracionS: ficha?.duracionS ?? null,
+          metros: ficha?.metros ?? null,
           enSuPlan: null,
         };
         const h = vivos.find((x) => x.id === slotId);

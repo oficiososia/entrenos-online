@@ -56,9 +56,36 @@ import {
   SemanaPrevistaPanel,
 } from "./estado-semana";
 
-/** Rejilla de la fila: cabecera de semana + 7 días + resumen. La comparte la cabecera de días. */
-const COLUMNAS_SEMANA =
+/**
+ * Rejilla de la fila: cabecera de semana + 7 días + resumen. La comparten la
+ * cabecera de días y la fila de la semana del GRUPO
+ * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`).
+ */
+export const COLUMNAS_SEMANA =
   "grid grid-cols-[minmax(9.5rem,11rem)_repeat(7,minmax(6.5rem,1fr))_minmax(9rem,11rem)] gap-1";
+
+/**
+ * La caja de la cabecera de una semana (la primera columna de la fila). En
+ * iPad los botones de dentro ganan un área táctil de 44 px (`touch-target`,
+ * 10 px por arriba y por abajo): con 6 px de hueco entre filas el de abajo se
+ * comería el pie del de arriba. 12 px lo evita.
+ */
+export const CLASE_CABECERA_DE_SEMANA =
+  "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3";
+
+/** El tipo de la semana (Carga, Descarga…), con la descarga en verde. */
+export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: string; descarga: boolean }) {
+  return (
+    <span
+      className={cn(
+        "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
+        descarga ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300" : "bg-muted text-foreground/80",
+      )}
+    >
+      {etiqueta}
+    </span>
+  );
+}
 
 const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 
@@ -212,15 +239,7 @@ export function MicrocycleGrid({
         </div>
       ) : null}
       <div className={COLUMNAS_SEMANA}>
-        <div
-          className={cn(
-            // En iPad los botones de la cabecera ganan un área táctil de 44 px
-            // (`touch-target`, 10 px por arriba y por abajo): con 6 px de hueco
-            // entre filas el de abajo se comería el pie del de arriba. 12 px lo evita.
-            "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3",
-            descarga && "border-dashed",
-          )}
-        >
+        <div className={cn(CLASE_CABECERA_DE_SEMANA, descarga && "border-dashed")}>
           <div className="flex flex-wrap items-baseline gap-x-1.5">
             <span className="text-sm font-semibold text-foreground">Sem {numero}</span>
             <span className="font-mono tabular-nums text-muted-foreground">
@@ -228,18 +247,7 @@ export function MicrocycleGrid({
             </span>
           </div>
           <div className="flex flex-wrap items-center gap-1">
-            {etiquetaTipo ? (
-              <span
-                className={cn(
-                  "rounded px-1.5 py-0.5 text-[10px] font-medium uppercase tracking-wider",
-                  descarga
-                    ? "bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                    : "bg-muted text-foreground/80",
-                )}
-              >
-                {etiquetaTipo}
-              </span>
-            ) : null}
+            {etiquetaTipo ? <EtiquetaDeTipoDeSemana etiqueta={etiquetaTipo} descarga={descarga} /> : null}
             {muestraEstado ? <EstadoSemanaBadge estado={estado.estado} /> : null}
           </div>
           <p className="text-muted-foreground">

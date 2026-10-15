@@ -71,6 +71,19 @@ function diaCorto(fecha: string | null): string {
 function SinDuracion({ sesiones }: { sesiones: ReadonlyArray<EtiquetaDeSesion | null> }) {
   const n = sesiones.length;
   if (n <= 0) return null;
+  // Sin nombres que listar (la cuenta de unos huecos del grupo), solo el número.
+  if (sesiones.every((e) => e == null)) {
+    return (
+      <span
+        role="img"
+        aria-label={`${n} sin duración`}
+        className="inline-flex items-center gap-0.5 font-mono tabular-nums text-amber-700 dark:text-amber-300"
+      >
+        <TimerOff className="size-3" aria-hidden="true" />
+        {n}
+      </span>
+    );
+  }
   return (
     <Popover>
       <PopoverTrigger

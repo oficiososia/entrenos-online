@@ -41,6 +41,14 @@ interface AssignmentCardProps {
   draggable?: boolean;
 }
 
+/**
+ * La caja de una tarjeta de sesión en la semana. La comparten esta tarjeta y
+ * la del hueco del grupo (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`),
+ * con el mismo cuerpo (`WorkoutCardBody`): las dos semanas se ven iguales.
+ */
+export const CLASE_TARJETA_DE_SESION =
+  "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
 export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const router = useRouter();
   const [pending, setPending] = React.useState(false);
@@ -157,7 +165,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         onKeyDown={handleKey}
         aria-label={ariaLabel}
         className={cn(
-          "group relative flex cursor-pointer flex-col gap-1 rounded-md border border-border bg-card p-1.5 text-xs shadow-sm transition-colors hover:border-accent hover:bg-muted/30 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+          CLASE_TARJETA_DE_SESION,
           assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
           assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
           draggable && "cursor-grab active:cursor-grabbing pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
@@ -312,6 +320,8 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
 
 interface WorkoutCardBodyProps {
   discCode: string | undefined;
+  /** Lo que va en el sitio de la disciplina cuando no es de resistencia (la fuerza del grupo). */
+  icono?: React.ReactNode;
   zoneCode: string | undefined;
   target: string | null;
   desc: string;
@@ -325,8 +335,13 @@ interface WorkoutCardBodyProps {
   unread?: number;
 }
 
-function WorkoutCardBody({
+/**
+ * El cuerpo de la tarjeta de un entreno suelto: disciplina, zona, medida y su
+ * notación. Exportado para la tarjeta del hueco del grupo (mismo aspecto).
+ */
+export function WorkoutCardBody({
   discCode,
+  icono,
   zoneCode,
   target,
   desc,
@@ -339,7 +354,9 @@ function WorkoutCardBody({
       <div className="flex min-w-0 flex-wrap items-center gap-1">
         {isDisciplineCode(discCode) ? (
           <DisciplineBadge code={discCode} size="sm" showLabel={false} />
-        ) : null}
+        ) : (
+          (icono ?? null)
+        )}
         {/* La zona es la variable de intensidad del entreno: en el calendario
             tiene que LEERSE de un vistazo. Como texto gris de 10px se perdía
             entre el resto de metadatos y era el único sitio de la app donde una
