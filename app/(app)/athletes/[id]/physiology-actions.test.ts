@@ -1,166 +1,183 @@
 /**
- * Tests de `upsertAthleteHeartRates` (panel unificado de umbrales, Hallazgo
- * #8 Review 2.0): el bloque FC escribe SOLO threshold_hr/max_hr en
- * `athlete_physiology` — jamás las columnas espejadas (ftp/pace/css), que
- * alimenta `upsertAthleteThreshold`.
+ * Tests de las actions de la FC (`upsertAthleteHeartRates` y
+ * `usarFcDelHistorico`), de punta a punta sobre una base falsa: la action
+ * valida y delega en `guardarFc` (`lib/athletes/guardar-fc-core.ts`), que hace
+ * el upsert PARCIAL (jamás las columnas espejadas ftp/pace/css, que alimenta
+ * `upsertAthleteThreshold`), el historial y el recálculo del TSS.
  */
 
-import { describe, it, expect, vi, beforeEach } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { BdFalsa, type Fila } from "@/lib/importacion-tp/bd-falsa";
 
 /* -------------------------------------------------------------------------- */
 /* Mocks                                                                       */
 /* -------------------------------------------------------------------------- */
 
-vi.mock("next/cache", () => ({
-  revalidatePath: vi.fn(),
+const { revalidatePathMock, requireUserMock, estado } = vi.hoisted(() => ({
+  revalidatePathMock: vi.fn(),
+  requireUserMock: vi.fn(async () => ({ id: "coach-1" })),
+  estado: { bd: null as unknown as { cliente: () => unknown } },
 }));
 
-const requireUserMock = vi.fn(async () => ({ id: "coach-1" }));
-vi.mock("@/lib/auth", () => ({
-  requireUser: () => requireUserMock(),
-}));
+vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
+vi.mock("@/lib/auth", () => ({ requireUser: () => requireUserMock() }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
+vi.mock("@/lib/errores-registro", () => ({ registrarError: vi.fn() }));
 
-interface Fixture {
-  /** null → el atleta no existe / no es del coach (RLS lo oculta). */
-  athleteRow: { id: string } | null;
-  upsertError: { message: string } | null;
-  upserts: Array<Record<string, unknown>>;
-}
-
-function emptyFixture(): Fixture {
-  return {
-    athleteRow: { id: "ath-1" },
-    upsertError: null,
-    upserts: [],
-  };
-}
-
-let fixture: Fixture = emptyFixture();
-
-vi.mock("@/lib/supabase/server", () => ({
-  createClient: vi.fn(async () => ({
-    from(table: string) {
-      if (table === "athletes") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: () =>
-                Promise.resolve({ data: fixture.athleteRow, error: null }),
-            }),
-          }),
-        };
-      }
-      if (table === "athlete_physiology") {
-        return {
-          upsert: (values: Record<string, unknown>) => {
-            fixture.upserts.push(values);
-            return Promise.resolve({ error: fixture.upsertError });
-          },
-        };
-      }
-      throw new Error(`Tabla inesperada en el test: ${table}`);
-    },
-  })),
-}));
+import { upsertAthleteHeartRates, usarFcDelHistorico } from "./physiology-actions";
 
 /* -------------------------------------------------------------------------- */
-/* Import under test (después de los mocks)                                    */
+/* Base                                                                        */
 /* -------------------------------------------------------------------------- */
 
-import { upsertAthleteHeartRates } from "./physiology-actions";
+const ATLETA = "ath-1";
+
+/** Una sesión de TrainingPeaks que va sola: 1 h a 150 lpm, sin distancia → solo hrTSS. */
+const sesionTp = (id: string, dia: string): Fila => ({
+  id,
+  athlete_id: ATLETA,
+  importacion_id: "imp-1",
+  workout_day: dia,
+  start_date_local: `${dia}T00:00:00+00:00`,
+  sport_type: "Run",
+  moving_time_s: 3600,
+  distance_m: null,
+  average_heartrate: 150,
+  max_heartrate: 180,
+  tss: null,
+  if_factor: null,
+});
+
+function preparar(fisiologia: Fila | null): BdFalsa {
+  const bd = new BdFalsa({
+    athletes: [{ id: ATLETA, coach_id: "coach-1" }],
+    athlete_physiology: fisiologia ? [{ athlete_id: ATLETA, ...fisiologia }] : [],
+    athlete_field_history: [],
+    strava_activities: [],
+    intervals_activities: [],
+    trainingpeaks_activities: [sesionTp("tp-1", "2026-03-01"), sesionTp("tp-2", "2026-03-02")],
+  });
+  estado.bd = bd;
+  return bd;
+}
 
 beforeEach(() => {
-  fixture = emptyFixture();
+  revalidatePathMock.mockClear();
   requireUserMock.mockClear();
-  requireUserMock.mockResolvedValue({ id: "coach-1" });
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  vi.spyOn(console, "warn").mockImplementation(() => {});
+  vi.spyOn(console, "info").mockImplementation(() => {});
+  vi.spyOn(console, "log").mockImplementation(() => {});
 });
+afterEach(() => vi.restoreAllMocks());
 
 /* -------------------------------------------------------------------------- */
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
 
-describe("upsertAthleteHeartRates", () => {
-  it("guarda FC umbral y FC máxima con updated_by del coach", async () => {
-    const res = await upsertAthleteHeartRates({
-      athleteId: "ath-1",
-      thresholdHr: 168,
-      maxHr: 188,
-    });
+describe("upsertAthleteHeartRates — la edición a mano", () => {
+  it("guarda FC umbral y máxima con updated_by del entrenador, y RECALCULA el TSS", async () => {
+    const bd = preparar(null);
+    const res = await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: 170, maxHr: 188 });
 
-    expect(res.ok).toBe(true);
-    expect(fixture.upserts).toHaveLength(1);
-    expect(fixture.upserts[0]).toMatchObject({
-      athlete_id: "ath-1",
-      threshold_hr: 168,
+    expect(res).toMatchObject({ ok: true, tss: { estado: "recalculado", actualizadas: 2 } });
+    expect(bd.filas("athlete_physiology")[0]).toMatchObject({
+      athlete_id: ATLETA,
+      threshold_hr: 170,
       max_hr: 188,
       updated_by: "coach-1",
     });
+    for (const f of bd.filas("trainingpeaks_activities")) expect(Number(f.tss)).toBeCloseTo(77.9, 1);
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "page");
   });
 
   it("el payload NUNCA incluye las columnas espejadas (ftp/pace/css) — upsert parcial sin clobber", async () => {
-    await upsertAthleteHeartRates({
-      athleteId: "ath-1",
-      thresholdHr: 168,
-      maxHr: 188,
-    });
+    const bd = preparar({ ftp_watts: 250, threshold_pace_s_per_km: 220, css_swim_s_per_100m: 70 });
+    await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: 168, maxHr: 188 });
 
-    const keys = Object.keys(fixture.upserts[0]).sort();
-    expect(keys).toEqual(
+    const [upsert] = bd.hechas("upsert", "athlete_physiology");
+    expect(Object.keys(upsert.valor as Fila).sort()).toEqual(
       ["athlete_id", "max_hr", "threshold_hr", "updated_at", "updated_by"].sort(),
     );
+    expect(bd.filas("athlete_physiology")[0]).toMatchObject({ ftp_watts: 250, threshold_pace_s_per_km: 220, css_swim_s_per_100m: 70 });
   });
 
   it("null limpia el campo (la FC no tiene otro alimentador)", async () => {
-    const res = await upsertAthleteHeartRates({
-      athleteId: "ath-1",
-      thresholdHr: null,
-      maxHr: null,
-    });
+    const bd = preparar({ threshold_hr: 170, max_hr: 190 });
+    const res = await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: null, maxHr: null });
 
     expect(res.ok).toBe(true);
-    expect(fixture.upserts[0]).toMatchObject({
-      threshold_hr: null,
-      max_hr: null,
-    });
+    expect(bd.filas("athlete_physiology")[0]).toMatchObject({ threshold_hr: null, max_hr: null });
   });
 
   it("FC fuera de rango (30..260) → error de validación, sin escritura", async () => {
-    const res = await upsertAthleteHeartRates({
-      athleteId: "ath-1",
-      thresholdHr: 500,
-      maxHr: null,
-    });
+    const bd = preparar(null);
+    const res = await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: 500, maxHr: null });
 
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toMatch(/FC umbral/i);
-    expect(fixture.upserts).toHaveLength(0);
+    expect(bd.hechas("upsert", "athlete_physiology")).toHaveLength(0);
   });
 
-  it("atleta no visible para el coach (RLS) → error sin escritura", async () => {
-    fixture.athleteRow = null;
-
-    const res = await upsertAthleteHeartRates({
-      athleteId: "ath-x",
-      thresholdHr: 160,
-      maxHr: 190,
-    });
+  it("atleta no visible para el entrenador (RLS) → error sin escritura", async () => {
+    const bd = preparar(null);
+    const res = await upsertAthleteHeartRates({ athleteId: "ath-x", thresholdHr: 160, maxHr: 190 });
 
     expect(res.ok).toBe(false);
     if (res.ok) return;
     expect(res.error).toMatch(/no encontrado|permiso/i);
-    expect(fixture.upserts).toHaveLength(0);
+    expect(bd.hechas("upsert", "athlete_physiology")).toHaveLength(0);
   });
 
-  it("error de la DB al upsert → lo propaga como ok:false", async () => {
-    fixture.upsertError = { message: "boom" };
-
-    const res = await upsertAthleteHeartRates({
-      athleteId: "ath-1",
-      thresholdHr: 160,
-      maxHr: 190,
-    });
+  it("error de la base al upsert → ok:false y sin revalidar", async () => {
+    const bd = preparar(null);
+    bd.fallar("athlete_physiology", "upsert", { message: "boom" });
+    const res = await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: 160, maxHr: 190 });
 
     expect(res.ok).toBe(false);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("usarFcDelHistorico — el botón «Usar»", () => {
+  it("guarda, recalcula el TSS de todas sus actividades y lo anota en el historial como entrenador", async () => {
+    const bd = preparar(null);
+    const res = await usarFcDelHistorico({ athleteId: ATLETA, thresholdHr: 170, maxHr: 188 });
+
+    expect(res).toMatchObject({ ok: true, historialAnotado: true, tss: { estado: "recalculado", actualizadas: 2 } });
+    expect(bd.filas("athlete_physiology")[0]).toMatchObject({ threshold_hr: 170, max_hr: 188 });
+    for (const f of bd.filas("trainingpeaks_activities")) expect(Number(f.tss)).toBeCloseTo(77.9, 1);
+    expect(bd.filas("athlete_field_history")).toEqual([
+      expect.objectContaining({ field_name: "threshold_hr", new_value: 170, updated_by_role: "coach", updated_by: "coach-1" }),
+      expect.objectContaining({ field_name: "max_hr", new_value: 188, updated_by_role: "coach", updated_by: "coach-1" }),
+    ]);
+  });
+
+  it("no pisa un valor lleno: con la FC umbral puesta solo guarda la máxima", async () => {
+    const bd = preparar({ threshold_hr: 165, max_hr: null });
+    const res = await usarFcDelHistorico({ athleteId: ATLETA, thresholdHr: 172, maxHr: 188 });
+
+    expect(res).toMatchObject({ ok: true, guardado: { thresholdHr: 165, maxHr: 188 } });
+    expect(bd.filas("athlete_physiology")[0]).toMatchObject({ threshold_hr: 165, max_hr: 188 });
+    expect(bd.filas("athlete_field_history").map((f) => f.field_name)).toEqual(["max_hr"]);
+  });
+
+  it("con las dos llenas no escribe nada", async () => {
+    const bd = preparar({ threshold_hr: 165, max_hr: 190 });
+    const res = await usarFcDelHistorico({ athleteId: ATLETA, thresholdHr: 172, maxHr: 188 });
+
+    expect(res.ok).toBe(false);
+    expect(bd.hechas("upsert", "athlete_physiology")).toHaveLength(0);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("sin nada que usar, ni siquiera pregunta a la base", async () => {
+    const bd = preparar(null);
+    const res = await usarFcDelHistorico({ athleteId: ATLETA, thresholdHr: null, maxHr: null });
+
+    expect(res.ok).toBe(false);
+    expect(bd.consultas).toHaveLength(0);
   });
 });

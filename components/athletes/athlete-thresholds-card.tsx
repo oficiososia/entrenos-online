@@ -75,6 +75,12 @@ interface AthleteThresholdsCardProps {
    * pintable. Cada una se pinta DENTRO de la fila de su disciplina.
    */
   notices?: ThresholdProposalNotice[];
+  /**
+   * La FC del histórico (`app/(app)/athletes/[id]/fc-del-historico.tsx`), ya
+   * envuelta en su `<Suspense>`: cuelga de la fila FC como la propuesta del
+   * atleta cuelga de la de su disciplina.
+   */
+  propuestaFc?: React.ReactNode;
 }
 
 /** Unidad que acompaña al campo de ritmo, como sufijo. */
@@ -165,6 +171,7 @@ export function AthleteThresholdsCard({
   physiology,
   bodyWeightKg,
   notices = [],
+  propuestaFc = null,
 }: AthleteThresholdsCardProps) {
   const missing = computeMissingPhysiology({
     ftpWatts: physiology.ftp_watts,
@@ -198,7 +205,11 @@ export function AthleteThresholdsCard({
           ),
         )}
 
-        <HeartRateRow athleteId={athleteId} physiology={physiology} />
+        <HeartRateRow
+          athleteId={athleteId}
+          physiology={physiology}
+          propuesta={propuestaFc}
+        />
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 pt-2">
@@ -698,9 +709,11 @@ function CyclingRow({
 function HeartRateRow({
   athleteId,
   physiology,
+  propuesta,
 }: {
   athleteId: string;
   physiology: PhysiologySnapshot;
+  propuesta: React.ReactNode;
 }) {
   const router = useRouter();
   const initialThreshold =
@@ -749,7 +762,11 @@ function HeartRateRow({
         toast.error(res.error);
         return;
       }
-      toast.success("FC guardada.");
+      // Si cambió la FC umbral, el guardado ya recalculó el TSS: se cuenta.
+      avisarUmbralGuardado(res.tss, "fc");
+      if (res.historialAnotado === false) {
+        toast.warning("No se ha podido anotar en el historial de la ficha.");
+      }
       router.refresh();
     } finally {
       setSaving(false);
@@ -791,6 +808,7 @@ function HeartRateRow({
         />
       }
       antiguedad={<Antiguedad iso={physiology.updated_at} />}
+      propuesta={propuesta}
       guardar={
         <BotonGuardar
           nombre="FC"

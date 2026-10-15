@@ -37,7 +37,7 @@ import {
   physiologyTrasDescartar,
   type TssRecalculo,
 } from "@/lib/athletes/threshold-sync";
-import { backfillTssForAthlete } from "@/lib/strava/metrics-backfill";
+import { recalcularTssDelAtleta } from "@/lib/athletes/recalcular-tss";
 import { parseYearsExperienceFields } from "@/lib/athletes/experience";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
@@ -471,23 +471,11 @@ export async function upsertAthleteThreshold(input: {
       }
 
       // --- El TSS de las actividades, con el umbral nuevo ------------------
-      try {
-        const r = await backfillTssForAthlete(supabase, parsed.data.athleteId, {
-          forceAll: true,
-        });
-        tss = {
-          estado: "recalculado",
-          actualizadas: r.updated,
-          sinBase: r.unscored,
-          bloqueadas: r.blocked,
-        };
-      } catch (e) {
-        console.error("[upsertAthleteThreshold:tss]", e);
-        tss = {
-          estado: "fallido",
-          motivo: e instanceof Error ? e.message : "error desconocido",
-        };
-      }
+      tss = await recalcularTssDelAtleta(
+        supabase,
+        parsed.data.athleteId,
+        "upsertAthleteThreshold",
+      );
     }
   }
 
@@ -678,23 +666,11 @@ export async function discardThresholdProposal(input: {
           "La propuesta está descartada, pero el TSS sigue calculándose con el valor del atleta. Vuelve a intentarlo.",
       };
     }
-    try {
-      const r = await backfillTssForAthlete(supabase, input.athleteId, {
-        forceAll: true,
-      });
-      tss = {
-        estado: "recalculado",
-        actualizadas: r.updated,
-        sinBase: r.unscored,
-        bloqueadas: r.blocked,
-      };
-    } catch (e) {
-      console.error("[discardThresholdProposal:tss]", e);
-      tss = {
-        estado: "fallido",
-        motivo: e instanceof Error ? e.message : "error desconocido",
-      };
-    }
+    tss = await recalcularTssDelAtleta(
+      supabase,
+      input.athleteId,
+      "discardThresholdProposal",
+    );
     revalidatePath(`/athletes/${input.athleteId}/analysis`, "page");
   }
 

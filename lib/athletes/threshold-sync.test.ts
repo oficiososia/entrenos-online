@@ -230,6 +230,17 @@ describe("mensajeUmbralGuardado — el aviso cuenta lo que pasó con el TSS", ()
     expect(m.texto).toContain("2 actividades no se dejaron recalcular");
   });
 
+  it("FC: no habla de zonas (la FC no las mueve) y la máxima sola no es un aviso", () => {
+    const r = mensajeUmbralGuardado({ estado: "recalculado", actualizadas: 5, sinBase: 0, bloqueadas: 0 }, "fc");
+    expect(r).toEqual({ tono: "ok", texto: "FC guardada y TSS recalculado en 5 actividades." });
+    const soloMax = mensajeUmbralGuardado({ estado: "sin_cambio", motivo: "la FC máxima no entra en el TSS." }, "fc");
+    expect(soloMax.tono).toBe("ok");
+    expect(soloMax.texto).not.toMatch(/zonas/i);
+    const fallido = mensajeUmbralGuardado({ estado: "fallido", motivo: "x" }, "fc");
+    expect(fallido.tono).toBe("aviso");
+    expect(fallido.texto).toContain("Recalcular TSS");
+  });
+
   it("fallido o sin cambio: nunca promete «TSS al día»", () => {
     for (const tss of [
       { estado: "fallido", motivo: "x" } as const,

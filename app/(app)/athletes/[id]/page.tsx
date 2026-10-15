@@ -42,6 +42,7 @@ import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
+import { FcDelHistoricoDeLaFicha } from "./fc-del-historico";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -598,6 +599,22 @@ export default async function AthleteProfilePage({
                   physiology={physiology}
                   bodyWeightKg={athlete.body_weight_kg}
                   notices={proposalNotices}
+                  propuestaFc={
+                    /* La FC del histórico. Sin la FC guardada no se propone:
+                       se propondría encima de algo que quizá ya existe. */
+                    physiology.readError ? null : (
+                      <React.Suspense fallback={null}>
+                        <FcDelHistoricoDeLaFicha
+                          athleteId={athlete.id}
+                          sexo={athlete.gender}
+                          actual={{
+                            maxHr: physiology.max_hr,
+                            thresholdHr: physiology.threshold_hr,
+                          }}
+                        />
+                      </React.Suspense>
+                    )
+                  }
                 />
               </CardContent>
             </Card>
