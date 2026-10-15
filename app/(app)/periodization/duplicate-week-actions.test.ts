@@ -684,6 +684,8 @@ const FILA_DE_CATALOGO: AssignmentSeed = {
 const CATALOGO = [1, 2, 3, 4, 5].map((v) => ({
   id: 1000 + v,
   variation_index: v,
+  // Suyos: la progresión automática solo recorre los peldaños del entrenador.
+  source: "coach_authored",
   hardness: 0.3 + v * 0.08,
   workout_blocks: {
     discipline_id: 2,
