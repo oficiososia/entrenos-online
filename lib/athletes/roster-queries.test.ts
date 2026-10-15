@@ -13,6 +13,16 @@
 import { describe, it, expect, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+/**
+ * La forma PREVISTA del plan (camino «previsto» de las señales) es la del mapa
+ * de temporada: `leerFormaDelPlan`. Aquí se fija lo que devuelve.
+ */
+const formaDelPlan = vi.hoisted(() => ({ respuesta: null as unknown }));
+vi.mock("@/lib/periodization/forma-del-plan-queries", () => ({
+  leerFormaDelPlan: vi.fn(async () => formaDelPlan.respuesta),
+}));
+import { leerFormaDelPlan } from "@/lib/periodization/forma-del-plan-queries";
+
 import type { Database } from "@/lib/database.types";
 import {
   countCoachAthletes,
@@ -474,26 +484,35 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     expect(rows[0]?.riskScore).toBeGreaterThan(0);
   });
 
-  it("cae a planeado (target_tss + el CTL de HOY) cuando no hay actividad real reciente", async () => {
-    // `periodizations` se consulta 2 veces dentro de fetchCoachRoster
-    // (Q-A de batchCompliance + batchPlannedWeeklyTss) — una única entrada de
-    // respuesta sirve para ambas llamadas (fallback a la última del array).
-    // Fechas en 2020 para garantizar week_start <= "hoy" sin importar cuándo
-    // corra el test.
-    const microcycles = [
-      { id: "mc1", week_start: "2020-01-06", target_tss: 300 },
-      { id: "mc2", week_start: "2020-01-13", target_tss: 300 },
-      { id: "mc3", week_start: "2020-01-20", target_tss: 300 },
-      { id: "mc4", week_start: "2020-01-27", target_tss: 300 },
-      { id: "mc5", week_start: "2020-02-03", target_tss: 500 }, // pico agudo
-    ];
+  it("cae a la forma PREVISTA de su plan (la del mapa y la Foto) cuando no hay actividad real reciente", async () => {
+    // Cinco semanas de forma prevista hasta la de hoy: 300 de carga y un pico
+    // de 500 en la última → ACWR 500/300 ≈ 1,67, ámbar.
+    const lunes = (atras: number) => {
+      const d = new Date();
+      d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7) - 7 * atras);
+      return d.toISOString().slice(0, 10);
+    };
+    formaDelPlan.respuesta = {
+      estado: "ok",
+      planId: "p1",
+      ancla: null,
+      avisos: [],
+      mapa: {
+        semanas: [4, 3, 2, 1, 0, -1].map((atras, i) => ({
+          inicio: lunes(atras),
+          ctl: 40 + i,
+          atl: 45 + i,
+          tsb: -5,
+          tss_forma: atras === 0 ? 500 : 300,
+        })),
+      },
+    };
     const supabase = makeFakeSupabase({
       athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
-      // El ancla ya no es `athletes.current_ctl`: es el CTL de hoy calculado
-      // al vuelo. Diez días de bici hace dos meses lo sostienen (≥ 7 días con
-      // carga) sin activar el camino "real" (nada en los últimos 42 días).
-      // La 1ª consulta a strava_activities es la de última actividad; la 2ª,
-      // la del PMC.
+      // El ancla es el CTL de hoy calculado al vuelo. Diez días de bici hace
+      // dos meses lo sostienen (≥ 7 días con carga) sin activar el camino
+      // "real" (nada en los últimos 42 días). La 1ª consulta a
+      // strava_activities es la de última actividad; la 2ª, la del PMC.
       strava_activities: [
         { data: [], error: null },
         {
@@ -507,22 +526,17 @@ describe("fetchCoachRoster — señales de riesgo", () => {
           error: null,
         },
       ],
-      periodizations: [
-        {
-          data: [
-            {
-              athlete_id: "a2",
-              mesocycles: [{ microcycles }],
-            },
-          ],
-          error: null,
-        },
-      ],
     });
+    vi.mocked(leerFormaDelPlan).mockClear();
     const rows = await fetchCoachRoster(supabase, "coach-1");
+    // Solo para quien la necesita: este atleta (sin real y con ancla).
+    expect(leerFormaDelPlan).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(leerFormaDelPlan).mock.calls[0]![1]).toBe("a2");
     const acwr = rows[0]?.riskSignals.find((s) => s.kind === "acwr_out_of_range");
     expect(acwr).toBeDefined();
     expect(acwr?.source).toBe("planned");
+    // La semana que viene (después de hoy) no entra: el pico es el de ESTA.
+    expect(acwr?.detail).toContain("ACWR 1.67");
     // Sin actividad en la ventana de riesgo → no debería haber señales "real".
     expect(rows[0]?.riskSignals.some((s) => s.source === "real")).toBe(false);
     // Y el CTL que enseña el roster es el de hoy, no uno guardado.
@@ -560,8 +574,11 @@ describe("fetchCoachRoster — sin carga que lo sostenga, NO hay ancla", () => {
         { data: [{ athlete_id: "a2", mesocycles: [{ microcycles }] }], error: null },
       ],
     });
+    vi.mocked(leerFormaDelPlan).mockClear();
     const rows = await fetchCoachRoster(supabase, "coach-1");
     expect(rows[0]?.riskSignals.some((s) => s.source === "planned")).toBe(false);
     expect(rows[0]?.ctlNow).toBeNull();
+    // Sin ancla ni se lee la forma prevista.
+    expect(leerFormaDelPlan).not.toHaveBeenCalled();
   });
 });

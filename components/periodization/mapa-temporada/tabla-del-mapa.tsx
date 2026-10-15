@@ -568,8 +568,11 @@ export function TablaDelMapa({
             {filaPorSemana("TSB", (_, s) => {
               const v = s?.tsb ?? null;
               if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
+              // «≈»: la semana se proyecta con la estimación de su bloque, no con lo puesto.
+              const estimada = s?.origen_forma === "prevista" && s.fuente_carga === "estimación";
               return {
-                texto: signo(v),
+                texto: `${estimada ? "≈" : ""}${signo(v)}`,
+                titulo: s?.origen_forma === "prevista" ? `${s.fuente_carga} · ${s.tss_forma} TSS` : undefined,
                 cls: v < -20 ? "font-semibold text-red-700 dark:text-red-300" : v > 5 ? "font-semibold text-emerald-700 dark:text-emerald-300" : undefined,
               };
             })}

@@ -7,38 +7,37 @@
  * caller (`lib/athletes/roster-queries.ts`) y devuelven chips de aviso, cada
  * uno con su número, su fuente (real vs. planeado) y su matiz de evidencia.
  * Reusa exactamente `classifyTsb` / `computeRampSeries` / `computeAcwrSeries`
- * / `projectWeeklyPmc` de `./coach-metrics` — NINGÚN umbral nuevo se inventa
+ * de `./coach-metrics` y la forma prevista del plan (`formaPrevista`, vía
+ * `leerFormaDelPlan`) — NINGÚN umbral nuevo se inventa
  * aquí salvo los explícitamente marcados `[heuristica de ingenieria]` (guardas
  * de suficiencia de datos, no umbrales clínicos).
  *
  * ## GOTCHA resuelto: real vs. planeado (dos caminos de PMC)
  *
- * `lib/strava/metrics.ts` (REAL, desde actividades sincronizadas) y
- * `lib/periodization/coach-metrics.ts` (PLANEADO, desde la carga objetivo del
- * plan) son fuentes DISTINTAS. Para "riesgo real del atleta" (este módulo):
+ * La serie REAL (`computePMC`, desde las actividades sincronizadas) y la
+ * PREVISTA (`formaPrevista` con la carga del plan, la de la Foto y el mapa)
+ * son fuentes DISTINTAS. Para "riesgo real del atleta" (este módulo):
  *
  *   1. Si hay suficiente historial REAL reciente (`MIN_REAL_ACTIVITY_DAYS`
  *      días con TSS>0 en la ventana `RISK_SIGNALS_WINDOW_DAYS`) → se usa REAL
  *      (source: "real"), la fuente de verdad — lo que el atleta hizo, no lo
  *      que el plan decía.
- *   2. Si NO hay suficiente REAL pero sí hay carga PLANEADA reciente
- *      (`microcycles.target_tss`, al menos `MIN_PLANNED_WEEKS` semanas no
- *      nulas) y un CTL de hoy ancla CONOCIDO (`resolveStartCtl`: ni `null`
- *      ni el centinela `0`) → se usa PLANEADO (source: "planned"), etiquetado
+ *   2. Si NO hay suficiente REAL pero el atleta tiene ancla (`formaDeHoy`:
+ *      la compuerta `resolveStartCtl`, ni `null` ni el centinela `0`) y un
+ *      plan → se usa la forma PREVISTA de su plan hasta el domingo de esta
+ *      semana (las semanas del mapa de temporada, `leerFormaDelPlan`: desde
+ *      el ancla de hoy con lo puesto o la estimación de sus bloques), al
+ *      menos `MIN_PLANNED_WEEKS` semanas (source: "planned"), etiquetado
  *      explícitamente como tal en el detalle del chip (nunca se presenta como
- *      si fuera real).
+ *      si fuera real). Es el MISMO TSB que la Foto pinta en esa semana.
  *   3. Si ninguna de las dos es viable → no se fabrica ningún chip de
  *      TSB/rampa/ACWR (honestidad: preferible "sin dato" a un número
  *      inventado). `no_sync`/`thresholds_stale` pueden seguir disparando
  *      independientemente (no dependen de esta serie).
  *
- * Deliberadamente NO se implementa el fallback "planeado" vía ECO
- * (`microcycle_zone_targets` + `microcycle_plan_volume`): tiene el mismo coste
- * de joins que la Foto (`fetch-foto-core.ts`) y no es barato de agregar en
- * lote para todo el roster. `target_tss` (columna plana en `microcycles`,
- * sembrada por `seed-target-tss-core.ts` para todo microciclo) es el proxy
- * MÁS BARATO ya disponible sin joins adicionales — ver coste documentado en
- * `roster-queries.ts`.
+ * La forma prevista cuesta la lectura del mapa del atleta: el roster la pide
+ * SOLO para quien cae en el camino 2 (`tieneRealSuficiente` falso y ancla
+ * conocida), no para todo el roster — ver `roster-queries.ts`.
  *
  * ## Guardarraíl blando de ACWR (brief `docs/metodologias/monitorizacion-carga-dia-a-dia.md`)
  *
@@ -56,8 +55,6 @@ import {
   classifyTsb,
   computeAcwrSeries,
   computeRampSeries,
-  projectWeeklyPmc,
-  resolveStartCtl,
   type AcwrWeekResult,
   type RampWeekResult,
   type WeeklyPmcPoint,
@@ -87,7 +84,7 @@ export const RISK_SIGNALS_MAX_WEEKS = 6;
 const MIN_REAL_ACTIVITY_DAYS = 5;
 
 /**
- * [heuristica de ingenieria] Mínimo de semanas con `target_tss` no nulo para
+ * [heuristica de ingenieria] Mínimo de semanas de forma prevista para
  * confiar en el camino PLANEADO. `computeRampSeries`/`computeAcwrSeries`
  * necesitan al menos 1 semana previa para producir un delta/ACWR no nulos en
  * la última semana; 2 da un mínimo margen de señal real.
@@ -161,13 +158,13 @@ export interface RealSignalInput {
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
 }
 
-/** Serie semanal PLANEADA (de `microcycles.target_tss`), en orden cronológico,
- * solo semanas con `week_start <= hoy`. `currentCtl` es el ancla
- * (el CTL de hoy, el mismo que usa la Foto: `ctlAnclaDeHoy`): se normaliza
- * aquí con `resolveStartCtl`, que trata `null` y `0` como "sin dato". */
+/** La forma PREVISTA del plan, semana a semana (el domingo de cada una, de
+ * `formaPrevista` desde el ancla de hoy: las semanas del mapa de temporada,
+ * `leerFormaDelPlan`), en orden cronológico y hasta la de HOY incluida. `tss`
+ * es la carga con la que se proyecta la semana (para el ACWR). Ya viene
+ * anclada: sin ancla (`formaDeHoy` → null) el caller no la construye. */
 export interface PlannedSignalInput {
-  weeklyTargetTss: Array<number | null>;
-  currentCtl: number | null;
+  semanas: Array<{ ctl: number; atl: number; tsb: number; tss: number | null }>;
 }
 
 export interface AthleteSignalContext {
@@ -226,7 +223,7 @@ function round2(x: number): number {
 
 function sourceLabel(source: RiskSignalSource): string {
   if (source === "real") return "real, actividades sincronizadas";
-  if (source === "planned") return "planeado (TSS objetivo del plan), sin sync reciente suficiente";
+  if (source === "planned") return "previsto (la carga del plan), sin sync reciente suficiente";
   return "—";
 }
 
@@ -245,8 +242,12 @@ function countActivityDays(daily: RealSignalInput["daily"]): number {
   return daily.filter((d) => Number.isFinite(d.tss) && d.tss > 0).length;
 }
 
-function countNonNullWeeks(weeks: Array<number | null>): number {
-  return weeks.filter((v) => v != null && Number.isFinite(v)).length;
+/**
+ * ¿Basta el historial REAL para las señales? Si no, el caller pide la forma
+ * prevista del plan (camino 2): así solo la lee para quien la necesita.
+ */
+export function tieneRealSuficiente(real: RealSignalInput | null): boolean {
+  return real != null && countActivityDays(real.daily) >= MIN_REAL_ACTIVITY_DAYS;
 }
 
 /**
@@ -295,7 +296,7 @@ function resolvePmc(
   real: RealSignalInput | null,
   planned: PlannedSignalInput | null,
 ): ResolvedPmc | null {
-  if (real && countActivityDays(real.daily) >= MIN_REAL_ACTIVITY_DAYS) {
+  if (real && tieneRealSuficiente(real)) {
     const { points, tssSums } = sampleWeeklyFromDaily(real.daily);
     if (points.length > 0) {
       const rampSeries = computeRampSeries(points, RISK_RAMP_DISCIPLINE);
@@ -309,34 +310,23 @@ function resolvePmc(
     }
   }
 
-  // El camino PLANEADO necesita un ANCLA real. `currentCtl != null` no basta:
-  // un CTL de 0 es el de un atleta sin carga con la que calcularlo, no un
-  // CTL medido, y proyectar el TSS del plan
-  // sobre ese cero fabricaba chips de "TSB muy bajo" y "Rampa alta" para
-  // atletas de los que sencillamente no se sabe nada — el mismo −167 que salía
-  // en la Foto, aquí disfrazado de señal de riesgo. `resolveStartCtl` distingue
-  // "sin dato" de "cero" y, sin ancla, no se fabrica ninguna señal de carga.
-  const startCtl = planned ? resolveStartCtl(planned.currentCtl) : null;
-  if (
-    planned &&
-    startCtl?.known &&
-    countNonNullWeeks(planned.weeklyTargetTss) >= MIN_PLANNED_WEEKS
-  ) {
-    const points = projectWeeklyPmc(
-      startCtl.ctl,
-      null,
-      planned.weeklyTargetTss.map((weeklyLoad) => ({ weeklyLoad })),
-    );
-    if (points.length > 0) {
-      const rampSeries = computeRampSeries(points, RISK_RAMP_DISCIPLINE);
-      const acwrSeries = computeAcwrSeries(planned.weeklyTargetTss);
-      return {
-        tsb: points[points.length - 1]!.tsb,
-        ramp: rampSeries[rampSeries.length - 1] ?? null,
-        acwr: acwrSeries[acwrSeries.length - 1] ?? null,
-        source: "planned",
-      };
-    }
+  // El camino PREVISTO: la forma del plan, que ya viene anclada (sin ancla
+  // —`resolveStartCtl`: `null` o el centinela `0`— no se construye y no se
+  // fabrica ninguna señal de carga: el mismo −167 que salía en la Foto aquí
+  // se disfrazaba de chip de riesgo).
+  const semanas = (planned?.semanas ?? []).filter(
+    (w) => Number.isFinite(w.ctl) && Number.isFinite(w.atl) && Number.isFinite(w.tsb),
+  );
+  if (semanas.length >= MIN_PLANNED_WEEKS) {
+    const points: WeeklyPmcPoint[] = semanas.map(({ ctl, atl, tsb }) => ({ ctl, atl, tsb }));
+    const rampSeries = computeRampSeries(points, RISK_RAMP_DISCIPLINE);
+    const acwrSeries = computeAcwrSeries(semanas.map((w) => w.tss));
+    return {
+      tsb: points[points.length - 1]!.tsb,
+      ramp: rampSeries[rampSeries.length - 1] ?? null,
+      acwr: acwrSeries[acwrSeries.length - 1] ?? null,
+      source: "planned",
+    };
   }
 
   return null;

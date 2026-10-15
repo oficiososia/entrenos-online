@@ -8,7 +8,7 @@ import {
   getAthletePmcForecast,
   getCtlDeHoy,
 } from "@/lib/strava/metrics-sql";
-import { PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
+import { formaPrevista, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
 
 /**
  * EL CTL DE HOY ES UNO (2026-10-11). Este fichero y `metrics-sql.ts` son el
@@ -300,7 +300,7 @@ describe("getCtlDeHoy — el que leen el motor y la IA", () => {
     const { supabase } = clienteFalso();
     const hoy = await getCtlDeHoy(supabase, ATLETA);
     const serie = await getAthletePMC(supabase, ATLETA, 1);
-    expect(hoy).toEqual({ ctl: serie[0].ctl, diasConCarga: 270, fecha: HOY });
+    expect(hoy).toEqual({ ctl: serie[0].ctl, atl: serie[0].atl, diasConCarga: 270, fecha: HOY });
   });
 
   it("si la lectura falla devuelve null — «no lo sé», no un CTL de cero", async () => {
@@ -371,5 +371,26 @@ describe("getAthletePmcForecast — la estructura que vive solo en el bloque", (
     );
     expect(tssDeManana(soloEntreno)).toBeGreaterThan(0);
     expect(tssDeManana(conBloque)).toBe(tssDeManana(soloEntreno));
+  });
+
+  it("con la carga del plan (`cargaPorDia`, la del mapa) proyecta con ESA y no con lo puesto", async () => {
+    const r = await getAthletePmcForecast(
+      clienteFalso({ futuras: [fila(null, hora)] }).supabase,
+      ATLETA,
+      90,
+      60,
+      { cargaPorDia: new Map([[MANANA, 200]]) },
+    );
+    expect(tssDeManana(r)).toBe(200);
+    // La previsión es `formaPrevista` desde el último punto real (su CTL y su ATL).
+    const ultimo = r.historical.at(-1)!;
+    const [p] = formaPrevista({ fecha: ultimo.date, ctl: ultimo.ctl, atl: ultimo.atl }, new Map([[MANANA, 200]]), MANANA, MANANA);
+    expect(r.forecast[0]).toEqual({
+      date: MANANA,
+      tss: 200,
+      ctl: Math.round(p!.ctl * 10) / 10,
+      atl: Math.round(p!.atl * 10) / 10,
+      tsb: Math.round(p!.tsb * 10) / 10,
+    });
   });
 });

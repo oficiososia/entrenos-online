@@ -2,7 +2,8 @@
  * Capa con base de datos de las métricas de `lib/strava/metrics.ts` (que es
  * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), el PMC
  * (`getAthletePMC`, `getAthletePmcPorDisciplina`), el CTL de hoy
- * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`).
+ * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`, sobre
+ * `formaPrevista`).
  *
  * ES EL MISMO FICHERO EN LAS DOS APPS (entrenos-atleta lo copia literal,
  * cabecera ESPEJO idéntico). Desde el 2026-10-11 el CTL es un DERIVADO que se
@@ -24,9 +25,9 @@ import {
 import {
   arranqueDelPmc,
   cargaDiaria,
-  computePmcForecast,
   ctlDeHoyDeLaSerie,
   estimatePlannedTss,
+  formaPrevista,
   pmcDesdeElArranque,
   type ActividadConCarga,
   type CorreccionDeCarga,
@@ -260,13 +261,18 @@ interface FutureAssignmentRow {
 
 /**
  * Devuelve histórico real (últimos `historicalDays`, calentados desde el
- * arranque único) + forecast futuro (`futureDays`) usando TSS planeado de los
- * `workout_assignments` futuros del atleta.
+ * arranque único) + la FORMA PREVISTA de los `futureDays` siguientes
+ * (`formaPrevista`, la misma proyección que la Foto y el mapa de temporada),
+ * anclada en el último punto real —su CTL y su ATL—.
  *
- * Cadena: para cada assignment futuro lee `workouts.structure` y la
- * disciplina (workout_blocks.disciplines.code o workout_sessions.disciplines.code),
- * estima TSS via `estimatePlannedTss`, agrupa por fecha y delega a
- * `computePmcForecast` partiendo del último punto histórico.
+ * La carga de cada día futuro:
+ *   · `opts.cargaPorDia`, si el llamante la trae: en entrenos-online, la del
+ *     plan (las sesiones puestas, y la estimación del mapa en las semanas sin
+ *     ninguna: `cargaDiariaDelPlan`), para que el análisis diga lo mismo que
+ *     la Foto y el mapa;
+ *   · si no (la app del atleta, que no tiene el mapa), el TSS estimado de los
+ *     `workout_assignments` futuros: su estructura (`workouts.structure` o, si
+ *     no vale, la del bloque) por `estimatePlannedTss`, sumado por fecha.
  *
  * RLS: filtra por la cadena `periodizations.athlete_id = athleteId` (no hay
  * `athlete_id` directo en `workout_assignments`).
@@ -276,17 +282,63 @@ export async function getAthletePmcForecast(
   athleteId: string,
   historicalDays = 30,
   futureDays = 60,
+  opts: { cargaPorDia?: ReadonlyMap<string, number> | null } = {},
 ): Promise<{ historical: PmcPoint[]; forecast: PmcPoint[] }> {
-  // Las TRES lecturas son independientes entre sí: se piden a la vez y se
-  // paga la más lenta, no la suma.
+  // Las lecturas son independientes entre sí: se piden a la vez y se paga la
+  // más lenta, no la suma.
   const today = todayIso();
   // Ventana futura: today+1 .. today+futureDays. Se filtra por atleta vía
   // periodizations.athlete_id con el join embebido (`!inner`).
   const fromIso = addDaysIso(today, 1);
   const toIso = addDaysIso(today, futureDays);
+  const traida = opts.cargaPorDia ?? null;
 
-  const [historical, assignmentsRes, thresholds] = await Promise.all([
+  const [historical, plannedByDate] = await Promise.all([
     getAthletePMC(supabase, athleteId, historicalDays),
+    traida ? Promise.resolve(traida) : cargaDeLoPuesto(supabase, athleteId, fromIso, toIso),
+  ]);
+  if (!plannedByDate || !Number.isFinite(futureDays) || futureDays <= 0) return { historical, forecast: [] };
+
+  const lastH: PmcPoint =
+    historical.at(-1) ?? {
+      date: today,
+      tss: 0,
+      ctl: 0,
+      atl: 0,
+      tsb: 0,
+    };
+
+  const forecast = formaPrevista(
+    { fecha: lastH.date, ctl: lastH.ctl, atl: lastH.atl },
+    plannedByDate,
+    fromIso,
+    toIso,
+  ).map((p) => ({
+    date: p.fecha,
+    tss: r1(plannedByDate.get(p.fecha) ?? 0),
+    ctl: r1(p.ctl),
+    atl: r1(p.atl),
+    tsb: r1(p.tsb),
+  }));
+  return { historical, forecast };
+}
+
+function r1(x: number): number {
+  return Math.round(x * 10) / 10;
+}
+
+/**
+ * El TSS estimado de lo puesto entre `fromIso` y `toIso`, por fecha (el camino
+ * sin `cargaPorDia` de `getAthletePmcForecast`). `null` si la lectura falla:
+ * sin la carga no hay previsión, no una previsión de descanso.
+ */
+async function cargaDeLoPuesto(
+  supabase: SC,
+  athleteId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<Map<string, number> | null> {
+  const [assignmentsRes, thresholds] = await Promise.all([
     supabase
       .from("workout_assignments")
       .select(
@@ -314,19 +366,10 @@ export async function getAthletePmcForecast(
     getAthleteThresholds(supabase, athleteId),
   ]);
 
-  const lastH: PmcPoint =
-    historical.at(-1) ?? {
-      date: today,
-      tss: 0,
-      ctl: 0,
-      atl: 0,
-      tsb: 0,
-    };
-
   const { data, error } = assignmentsRes;
   if (error) {
     console.error("[metrics-sql.getAthletePmcForecast]", error);
-    return { historical, forecast: [] };
+    return null;
   }
 
   // Estimar TSS por assignment y agregar por fecha.
@@ -350,7 +393,5 @@ export async function getAthletePmcForecast(
     const date = row.scheduled_date.slice(0, 10);
     plannedByDate.set(date, (plannedByDate.get(date) ?? 0) + tss);
   }
-
-  const forecast = computePmcForecast(lastH, plannedByDate, today, futureDays);
-  return { historical, forecast };
+  return plannedByDate;
 }

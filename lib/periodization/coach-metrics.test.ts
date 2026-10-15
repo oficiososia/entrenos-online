@@ -1,7 +1,5 @@
 import { describe, it, expect } from "vitest";
 import {
-  projectDailyPmc,
-  projectWeeklyPmc,
   classifyTsb,
   computeRampSeries,
   estimateLongSessionHours,
@@ -10,6 +8,28 @@ import {
   LONG_SESSION_SHARE_DEFAULT,
 } from "./coach-metrics";
 import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
+import { formaPrevista } from "@/lib/strava/metrics";
+
+/**
+ * La forma prevista leída en semanas (el domingo de cada una), con la carga de
+ * cada semana repartida en sus 7 días y el ancla la víspera del primer lunes:
+ * lo que estas pruebas de rampa y frescura necesitan de la ÚNICA proyección
+ * (`formaPrevista`, lib/strava/metrics.ts).
+ */
+function proyectarSemanas(
+  ctl: number,
+  atl: number | null,
+  semanas: Array<{ weeklyLoad: number | null }>,
+): Array<{ ctl: number; atl: number; tsb: number }> {
+  const dia = (n: number) => new Date(Date.UTC(2026, 0, 5 + n)).toISOString().slice(0, 10); // lunes 5-ene
+  const carga = new Map<string, number>();
+  semanas.forEach((w, i) => {
+    for (let d = 0; d < 7; d += 1) carga.set(dia(i * 7 + d), (w.weeklyLoad ?? 0) / 7);
+  });
+  if (semanas.length === 0) return [];
+  const puntos = formaPrevista({ fecha: dia(-1), ctl, atl: atl ?? ctl }, carga, dia(0), dia(semanas.length * 7 - 1));
+  return semanas.map((_, i) => puntos[i * 7 + 6]!);
+}
 
 describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
   it("un CTL positivo es un ancla conocida", () => {
@@ -49,7 +69,7 @@ describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
       // La compuerta no es cosmética: proyectar el plan real (≈2.000 de carga
       // semanal) sobre ese hilo da lo mismo que proyectarlo sobre cero.
       const weeks = Array.from({ length: 5 }, () => ({ weeklyLoad: 2000 }));
-      const desdeElHilo = projectWeeklyPmc(0.254174, null, weeks);
+      const desdeElHilo = proyectarSemanas(0.254174, null, weeks);
       expect(Math.min(...desdeElHilo.map((p) => p.tsb))).toBeLessThan(-80);
       const rampas = computeRampSeries(desdeElHilo, "triathlon")
         .map((r) => r.deltaCtl)
@@ -105,7 +125,7 @@ describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
     // real (≈2.000 de carga semanal — la Foto usa ECO si existe, no TSS —
     // sobre CTL=0 durante 5 semanas).
     const weeks = Array.from({ length: 5 }, () => ({ weeklyLoad: 2000 }));
-    const pmcDesdeCero = projectWeeklyPmc(0, null, weeks);
+    const pmcDesdeCero = proyectarSemanas(0, null, weeks);
     const peor = Math.min(...pmcDesdeCero.map((p) => p.tsb));
     expect(peor).toBeLessThan(-100); // −30 ya se considera sobrecarga severa
     const rampas = computeRampSeries(pmcDesdeCero, "triathlon");
@@ -114,14 +134,14 @@ describe("resolveStartCtl (CTL desconocido ≠ CTL cero)", () => {
   });
 });
 
-describe("projectWeeklyPmc", () => {
+describe("la forma prevista en semanas (formaPrevista, muestreada en domingo)", () => {
   it("returns empty array for empty input", () => {
-    expect(projectWeeklyPmc(50, 50, [])).toEqual([]);
+    expect(proyectarSemanas(50, 50, [])).toEqual([]);
   });
 
   it("converges CTL toward a constant weekly load over many weeks", () => {
     const weeks = Array.from({ length: 60 }, () => ({ weeklyLoad: 700 })); // 100 TSS/day
-    const pmc = projectWeeklyPmc(50, 50, weeks);
+    const pmc = proyectarSemanas(50, 50, weeks);
     const last = pmc[pmc.length - 1]!;
     // CTL should converge close to the steady-state daily load (100).
     expect(last.ctl).toBeGreaterThan(90);
@@ -132,7 +152,7 @@ describe("projectWeeklyPmc", () => {
 
   it("produces a negative TSB (fatigue) during a sustained heavy load block", () => {
     const weeks = Array.from({ length: 4 }, () => ({ weeklyLoad: 700 }));
-    const pmc = projectWeeklyPmc(40, 40, weeks);
+    const pmc = proyectarSemanas(40, 40, weeks);
     // Ramping load hard from a low base should push TSB negative (ATL rises faster than CTL).
     expect(pmc[pmc.length - 1]!.tsb).toBeLessThan(0);
   });
@@ -140,14 +160,14 @@ describe("projectWeeklyPmc", () => {
   it("produces a rising (less negative / positive) TSB during a taper (load drop)", () => {
     const build = Array.from({ length: 6 }, () => ({ weeklyLoad: 700 }));
     const taper = [{ weeklyLoad: 200 }, { weeklyLoad: 150 }];
-    const pmc = projectWeeklyPmc(40, 40, [...build, ...taper]);
+    const pmc = proyectarSemanas(40, 40, [...build, ...taper]);
     const beforeTaper = pmc[5]!.tsb;
     const afterTaper = pmc[pmc.length - 1]!.tsb;
     expect(afterTaper).toBeGreaterThan(beforeTaper);
   });
 
   it("falls back startAtl = startCtl when startAtl is null (neutral TSB=0 seed)", () => {
-    const pmc = projectWeeklyPmc(50, null, [{ weeklyLoad: 350 }]);
+    const pmc = proyectarSemanas(50, null, [{ weeklyLoad: 350 }]);
     // With startAtl == startCtl the very first week should not start from an
     // artificial fatigue/freshness bias: just verify it doesn't throw and
     // produces a finite number.
@@ -155,35 +175,9 @@ describe("projectWeeklyPmc", () => {
   });
 
   it("treats null weeklyLoad as 0 (rest week) without throwing", () => {
-    const pmc = projectWeeklyPmc(50, 50, [{ weeklyLoad: null }]);
+    const pmc = proyectarSemanas(50, 50, [{ weeklyLoad: null }]);
     expect(pmc).toHaveLength(1);
     expect(Number.isFinite(pmc[0]!.ctl)).toBe(true);
-  });
-});
-
-describe("projectDailyPmc", () => {
-  it("la semana de projectWeeklyPmc es el séptimo día del proyector diario", () => {
-    const weeks = [{ weeklyLoad: 700 }, { weeklyLoad: 210 }, { weeklyLoad: null }];
-    const semanal = projectWeeklyPmc(45, 38, weeks);
-    const diario = projectDailyPmc(45, 38, [
-      ...Array(7).fill(100),
-      ...Array(7).fill(30),
-      ...Array(7).fill(0),
-    ]);
-    expect(diario).toHaveLength(21);
-    expect([diario[6], diario[13], diario[20]]).toEqual(semanal);
-  });
-
-  it("arranca en el ancla (no en 0) y un día de carga igual al CTL no lo mueve", () => {
-    const [p] = projectDailyPmc(50, null, [50]);
-    expect(p!.ctl).toBeCloseTo(50, 10);
-    expect(p!.tsb).toBeCloseTo(0, 10);
-  });
-
-  it("cargas null o no finitas son descanso", () => {
-    const a = projectDailyPmc(40, 40, [null, Number.NaN]);
-    const b = projectDailyPmc(40, 40, [0, 0]);
-    expect(a).toEqual(b);
   });
 });
 
@@ -210,7 +204,7 @@ describe("classifyTsb", () => {
 
 describe("computeRampSeries", () => {
   it("first week has null deltaCtl", () => {
-    const pmc = projectWeeklyPmc(50, 50, [{ weeklyLoad: 500 }, { weeklyLoad: 500 }]);
+    const pmc = proyectarSemanas(50, 50, [{ weeklyLoad: 500 }, { weeklyLoad: 500 }]);
     const ramp = computeRampSeries(pmc);
     expect(ramp[0]!.deltaCtl).toBeNull();
     expect(ramp[1]!.deltaCtl).not.toBeNull();
@@ -218,20 +212,20 @@ describe("computeRampSeries", () => {
 
   it("flags exceedsCap when delta CTL blows past the D-B hybrid cap", () => {
     // Extreme jump in load to force a ramp far beyond min(0.30*CTL, 8).
-    const pmc = projectWeeklyPmc(20, 20, [{ weeklyLoad: 3000 }, { weeklyLoad: 3000 }]);
+    const pmc = proyectarSemanas(20, 20, [{ weeklyLoad: 3000 }, { weeklyLoad: 3000 }]);
     const ramp = computeRampSeries(pmc);
     expect(ramp[1]!.exceedsCap).toBe(true);
   });
 
   it("does not flag a gentle ramp within the cap", () => {
-    const pmc = projectWeeklyPmc(50, 50, [{ weeklyLoad: 490 }, { weeklyLoad: 500 }]);
+    const pmc = proyectarSemanas(50, 50, [{ weeklyLoad: 490 }, { weeklyLoad: 500 }]);
     const ramp = computeRampSeries(pmc);
     expect(ramp[1]!.exceedsCap).toBe(false);
   });
 
   it("uses the running sub-cap (5) when discipline=running", () => {
     // Force a delta that would pass the default cap (8) but fail the running sub-cap (5).
-    const pmc = projectWeeklyPmc(30, 30, [{ weeklyLoad: 1200 }, { weeklyLoad: 1200 }]);
+    const pmc = proyectarSemanas(30, 30, [{ weeklyLoad: 1200 }, { weeklyLoad: 1200 }]);
     const rampDefault = computeRampSeries(pmc, "triathlon");
     const rampRunning = computeRampSeries(pmc, "running");
     // Running cap (5) <= default cap (min(0.3*30=9,8)=8), so running is at least as strict.

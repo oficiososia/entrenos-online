@@ -11,20 +11,65 @@
 import { describe, it, expect, vi } from "vitest";
 
 /**
- * El CTL de hoy ya no viaja en la fila del atleta (`athletes.current_ctl`
- * está retirado): la Foto lo calcula al vuelo con `ctlAnclaDeHoy`. Aquí se fija
- * su valor por fixture — `buildPeriodization({ currentCtl })` lo deja en
- * `ctlDelFixture`, que es lo que devuelve el doble.
+ * La forma (TSB, CTL, rampa) y el CTL de hoy ya no se calculan en la Foto: son
+ * los del mapa de temporada del plan (`leerFormaDelPlan`). Aquí se fija por
+ * fixture lo que esa lectura devuelve — `buildPeriodization({ currentCtl })`
+ * deja un ancla sin plan, y cada test de forma pone su mapa (`formaConMapa`).
  */
-let ctlDelFixture: number | null = null;
-vi.mock("./ctl-de-hoy", () => ({
-  ctlAnclaDeHoy: vi.fn(async () => ctlDelFixture),
+let formaDelFixture: FormaDelPlanLeida = { estado: "sin_plan", ancla: null };
+vi.mock("./forma-del-plan-queries", () => ({
+  leerFormaDelPlan: vi.fn(async () => formaDelFixture),
 }));
 
 import {
   fetchPeriodizationFotoWithClient,
   mapPhaseCodeToLabel,
 } from "./fetch-foto-core";
+import { leerFormaDelPlan } from "./forma-del-plan-queries";
+import type { FormaDelPlanLeida } from "./forma-del-plan";
+import type { SemanaMapa } from "./mapa-temporada/tipos";
+
+/** Lo que `leerFormaDelPlan` devolvería: un mapa con estas semanas y el ancla de `ctl`. */
+function formaConMapa(ctl: number | null, semanas: Array<Partial<SemanaMapa> & { inicio: string }>): FormaDelPlanLeida {
+  return {
+    estado: "ok",
+    planId: "p-1",
+    ancla: ctl == null ? null : { fecha: "2025-01-05", ctl, atl: ctl },
+    avisos: [],
+    mapa: {
+      inicio: null,
+      fin: null,
+      bloques: [],
+      dias: [],
+      carga_forma: {},
+      carreras: [],
+      avisos: [],
+      procedencia: {
+        horas_referencia: "entrada",
+        horas_referencia_usadas: 10,
+        ctl_inicial: ctl == null ? "desconocido" : "conocido",
+        fases_sin_mezcla: [],
+      },
+      semanas: semanas.map((w) => ({
+        bloque: 0,
+        horas: { natacion: 0, ciclismo: 0, carrera: 0 },
+        horas_total: 0,
+        tss: 0,
+        tipos_de_semana: {},
+        tipo_gimnasio: null,
+        fuente_carga: "estimación",
+        tss_forma: 0,
+        ctl: null,
+        atl: null,
+        tsb: null,
+        origen_forma: null,
+        delta_ctl: null,
+        tope_rampa: null,
+        ...w,
+      })),
+    },
+  };
+}
 
 /* -------------------------------------------------------------------------- */
 /* Fake supabase                                                              */
@@ -60,6 +105,7 @@ interface Fixture {
     planned_sessions_count: number;
   }>;
   microcycle_tests: Array<{ microcycle_id: string; description: string }>;
+  microcycle_zone_targets: Array<{ microcycle_id: string; zone_code: string; target_pct: number; is_manual_override: boolean }>;
   /** Entrenos puestos en el calendario (la forma que devuelve la consulta de la Foto). Opcional. */
   workout_assignments?: Array<Record<string, unknown>>;
   /**
@@ -104,6 +150,7 @@ function defaultFixture(): Fixture {
     microcycle_plan_volume: [],
     microcycle_zone_distribution: [],
     microcycle_tests: [],
+    microcycle_zone_targets: [],
   };
 }
 
@@ -163,6 +210,7 @@ function fakeClient(fx: Fixture) {
         microcycle_plan_volume: fx.microcycle_plan_volume,
         microcycle_zone_distribution: fx.microcycle_zone_distribution,
         microcycle_tests: fx.microcycle_tests,
+        microcycle_zone_targets: fx.microcycle_zone_targets,
         workout_assignments: fx.workout_assignments ?? [],
       };
       return (map[t] ?? []) as Array<Record<string, unknown>>;
@@ -254,7 +302,10 @@ function buildPeriodization(opts: {
   }>;
 }) {
   const id = opts.id ?? "p-1";
-  ctlDelFixture = opts.currentCtl ?? null;
+  formaDelFixture = {
+    estado: "sin_plan",
+    ancla: opts.currentCtl != null && opts.currentCtl > 0 ? { fecha: "2025-01-05", ctl: opts.currentCtl, atl: opts.currentCtl } : null,
+  };
   return {
     id,
     name: "Test Plan",
@@ -655,148 +706,127 @@ describe("fetchPeriodizationFotoWithClient - weeks with competitions", () => {
 });
 
 describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
-  it("derives TSB/ramp/ACWR per week from target_tss and athlete.current_ctl", async () => {
+  /** Las cuatro semanas de enero-2025 de los fixtures, con su forma en el mapa. */
+  const CUATRO = [
+    { id: "mc1", week_start: "2025-01-06", target_tss: 500 },
+    { id: "mc2", week_start: "2025-01-13", target_tss: 520 },
+    { id: "mc3", week_start: "2025-01-20", target_tss: 540 },
+    { id: "mc4", week_start: "2025-01-27", target_tss: 200 },
+  ];
+  const plan = (currentCtl: number | null) =>
+    buildPeriodization({
+      currentCtl,
+      mesocycles: [
+        { id: "m1", phase_id: 2, order_index: 1, start_date: "2025-01-06", end_date: "2025-02-02", microcycles: CUATRO },
+      ],
+    });
+
+  it("TSB, CTL y rampa son los del MAPA de temporada del plan, semana a semana (por su lunes)", async () => {
     const fx = defaultFixture();
-    fx.periodizations.push(
-      buildPeriodization({
-        currentCtl: 60,
-        mesocycles: [
-          {
-            id: "m1",
-            phase_id: 2,
-            order_index: 1,
-            start_date: "2025-01-06",
-            end_date: "2025-02-02",
-            microcycles: [
-              { id: "mc1", week_start: "2025-01-06", target_tss: 500 },
-              { id: "mc2", week_start: "2025-01-13", target_tss: 520 },
-              { id: "mc3", week_start: "2025-01-20", target_tss: 540 },
-              { id: "mc4", week_start: "2025-01-27", target_tss: 200 },
-            ],
-          },
-        ],
-      }),
-    );
+    fx.periodizations.push(plan(60));
+    formaDelFixture = formaConMapa(60, [
+      { inicio: "2025-01-06", ctl: 61.2, atl: 70.4, tsb: -9.2, origen_forma: "prevista", fuente_carga: "sesiones", tss_forma: 500 },
+      { inicio: "2025-01-13", ctl: 62.5, atl: 72.1, tsb: -9.6, origen_forma: "prevista", fuente_carga: "estimación", tss_forma: 520, delta_ctl: 1.3, tope_rampa: 8 },
+      { inicio: "2025-01-20", ctl: 64, atl: 74, tsb: -10, origen_forma: "prevista", fuente_carga: "estimación", tss_forma: 540, delta_ctl: 9.5, tope_rampa: 8 },
+      // La semana 4 no está en el mapa: sin forma, no se inventa.
+    ]);
     fx.microcycle_plan_volume.push(
-      {
-        microcycle_id: "mc1",
-        discipline_id: 2,
-        planned_distance_m: null,
-        planned_duration_s: 18000, // 5h ciclismo
-        planned_sessions_count: 3,
-        notes: null,
-      },
-      {
-        microcycle_id: "mc1",
-        discipline_id: 3,
-        planned_distance_m: null,
-        planned_duration_s: 14400, // 4h carrera
-        planned_sessions_count: 4,
-        notes: null,
-      },
+      { microcycle_id: "mc1", discipline_id: 2, planned_distance_m: null, planned_duration_s: 18000, planned_sessions_count: 3, notes: null },
+      { microcycle_id: "mc1", discipline_id: 3, planned_distance_m: null, planned_duration_s: 14400, planned_sessions_count: 4, notes: null },
     );
 
     const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
     const weeks = result!.weeks;
-    expect(weeks).toHaveLength(4);
+    expect(leerFormaDelPlan).toHaveBeenLastCalledWith(expect.anything(), "athlete-1", { planId: "p-1" });
 
-    // Week 1: no prior week -> ramp_delta_ctl null, ACWR gris (sin historial cronico).
-    expect(weeks[0]!.coach_metrics.ramp_delta_ctl).toBeNull();
-    expect(weeks[0]!.coach_metrics.acwr_status).toBe("gris");
-    expect(weeks[0]!.coach_metrics.tsb_projected).not.toBeNull();
-    expect(weeks[0]!.coach_metrics.ctl_projected).not.toBeNull();
-
-    // Week 4 (taper: TSS cae de ~540 a 200) -> TSB debe subir (menos negativo o positivo)
-    // respecto a la semana 3 (carga sostenida alta).
-    const tsbWeek3 = weeks[2]!.coach_metrics.tsb_projected!;
-    const tsbWeek4 = weeks[3]!.coach_metrics.tsb_projected!;
-    expect(tsbWeek4).toBeGreaterThan(tsbWeek3);
+    expect(weeks.map((w) => w.coach_metrics.tsb_projected)).toEqual([-9.2, -9.6, -10, null]);
+    expect(weeks.map((w) => w.coach_metrics.ctl_projected)).toEqual([61.2, 62.5, 64, null]);
+    expect(weeks.map((w) => w.coach_metrics.tsb_status)).toEqual(["carga", "carga", "carga", null]);
+    expect(weeks.map((w) => w.coach_metrics.ramp_delta_ctl)).toEqual([null, 1.3, 9.5, null]);
+    expect(weeks.map((w) => w.coach_metrics.ramp_exceeds_cap)).toEqual([false, false, true, false]);
+    // La marca «≈» de la pantalla: de dónde sale la carga de la semana.
+    expect(weeks.map((w) => w.coach_metrics.fuente_carga)).toEqual(["sesiones", "estimación", "estimación", null]);
+    expect(result!.periodization.athlete.current_ctl).toBe(60);
 
     // Long ride / long run: heurística 30% de las horas totales de esa disciplina.
     expect(weeks[0]!.coach_metrics.long_ride_hours).toBeCloseTo(5 * 0.3, 5);
     expect(weeks[0]!.coach_metrics.long_run_hours).toBeCloseTo(4 * 0.3, 5);
-
     // Sesiones totales: 3 (ciclismo) + 4 (carrera) = 7.
     expect(weeks[0]!.coach_metrics.sessions_total).toBe(7);
+  });
+
+  it("el ACWR sale de la MISMA carga en TSS con la que se proyecta; el ECO no entra", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    // ECO planeado en las cuatro semanas (horas × % de zona): otra moneda.
+    for (const mc of CUATRO) {
+      fx.microcycle_plan_volume.push({
+        microcycle_id: mc.id,
+        discipline_id: 2,
+        planned_distance_m: null,
+        planned_duration_s: mc.id === "mc4" ? 36000 : 3600,
+        planned_sessions_count: 3,
+        notes: null,
+      });
+      fx.microcycle_zone_targets.push({ microcycle_id: mc.id, zone_code: "Z2", target_pct: 100, is_manual_override: false });
+    }
+    formaDelFixture = formaConMapa(60, [
+      { inicio: "2025-01-06", tss_forma: 500 },
+      { inicio: "2025-01-13", tss_forma: 500 },
+      { inicio: "2025-01-20", tss_forma: 500 },
+      { inicio: "2025-01-27", tss_forma: 900 },
+    ]);
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    const w4 = result!.weeks[3]!;
+    expect(w4.eco_planned).not.toBeNull();
+    // 900 / media(500, 500, 500) = 1,8 → ámbar. Con el ECO (×10 horas esa
+    // semana) saldría otro número.
+    expect(w4.coach_metrics.acwr).toBe(1.8);
+    expect(w4.coach_metrics.acwr_status).toBe("ambar");
   });
 
   // Honestidad del ancla: sin CTL de partida NO se proyecta carga. Antes se
   // proyectaba desde 0 y salían TSB de −111/−167 y rampas de +26/+38 que
   // parecían medidos (plan real de un atleta con current_ctl=0 y 15,5 h/semana).
-  it.each<[string, number | null]>([
-    ["null (nunca se calculó)", null],
-    ["0 (centinela de los caminos degradados, no un CTL real)", 0],
-  ])(
-    "NO proyecta TSB ni rampa cuando el CTL de partida es %s",
-    async (_label, currentCtl) => {
-      const fx = defaultFixture();
-      fx.periodizations.push(
-        buildPeriodization({
-          currentCtl,
-          mesocycles: [
-            {
-              id: "m1",
-              phase_id: 1,
-              order_index: 1,
-              start_date: "2025-01-06",
-              end_date: "2025-02-02",
-              microcycles: [
-                { id: "mc1", week_start: "2025-01-06", target_tss: 800 },
-                { id: "mc2", week_start: "2025-01-13", target_tss: 850 },
-                { id: "mc3", week_start: "2025-01-20", target_tss: 900 },
-              ],
-            },
-          ],
-        }),
-      );
-      const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
-      const weeks = result!.weeks;
-      expect(weeks).toHaveLength(3);
-
-      for (const w of weeks) {
-        expect(w.coach_metrics.tsb_projected).toBeNull();
-        expect(w.coach_metrics.tsb_status).toBeNull();
-        expect(w.coach_metrics.ctl_projected).toBeNull();
-        expect(w.coach_metrics.ramp_delta_ctl).toBeNull();
-        expect(w.coach_metrics.ramp_exceeds_cap).toBe(false);
-      }
-
-      // El ACWR NO depende del ancla (aguda vs. crónica de la propia serie
-      // planeada): se sigue calculando, no se silencia de más.
-      expect(weeks[2]!.coach_metrics.acwr).not.toBeNull();
-      expect(weeks[2]!.coach_metrics.acwr_status).not.toBeNull();
-      // El valor crudo sigue expuesto para que la UI/avisos puedan explicarlo.
-      expect(result!.periodization.athlete.current_ctl).toBe(currentCtl);
-    },
-  );
-
-  it("con CTL de partida conocido proyecta igual que antes del fix (no se silencia de más)", async () => {
+  it("sin ancla el mapa no trae forma: ni TSB ni rampa, y el ACWR sigue (no depende del ancla)", async () => {
     const fx = defaultFixture();
-    fx.periodizations.push(
-      buildPeriodization({
-        currentCtl: 55,
-        mesocycles: [
-          {
-            id: "m1",
-            phase_id: 1,
-            order_index: 1,
-            start_date: "2025-01-06",
-            end_date: "2025-01-19",
-            microcycles: [
-              { id: "mc1", week_start: "2025-01-06", target_tss: 400 },
-              { id: "mc2", week_start: "2025-01-13", target_tss: 500 },
-            ],
-          },
-        ],
-      }),
-    );
+    fx.periodizations.push(plan(null));
+    formaDelFixture = formaConMapa(null, CUATRO.map((mc) => ({ inicio: mc.week_start, tss_forma: mc.target_tss! })));
     const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
-    const [w1, w2] = result!.weeks;
-    expect(w1!.coach_metrics.ctl_projected).not.toBeNull();
-    expect(w1!.coach_metrics.tsb_projected).not.toBeNull();
-    expect(w1!.coach_metrics.tsb_status).not.toBeNull();
-    // Segunda semana: ya hay delta de rampa respecto a la primera.
-    expect(w2!.coach_metrics.ramp_delta_ctl).not.toBeNull();
+    for (const w of result!.weeks) {
+      expect(w.coach_metrics.tsb_projected).toBeNull();
+      expect(w.coach_metrics.tsb_status).toBeNull();
+      expect(w.coach_metrics.ctl_projected).toBeNull();
+      expect(w.coach_metrics.ramp_delta_ctl).toBeNull();
+      expect(w.coach_metrics.ramp_exceeds_cap).toBe(false);
+      expect(w.coach_metrics.fuente_carga).toBeNull();
+    }
+    expect(result!.weeks[2]!.coach_metrics.acwr).not.toBeNull();
+    expect(result!.periodization.athlete.current_ctl).toBeNull();
+  });
+
+  it("si la forma no se pudo leer lo dice (`data_issues`: forma) y no pinta ni TSB ni ACWR", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    formaDelFixture = { estado: "error", mensaje: "57014 statement timeout" };
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.data_issues).toContainEqual({ query: "forma", message: "57014 statement timeout" });
+    for (const w of result!.weeks) {
+      expect(w.coach_metrics.tsb_projected).toBeNull();
+      expect(w.coach_metrics.acwr).toBeNull();
+    }
+    expect(result!.periodization.athlete.current_ctl).toBeNull();
+  });
+
+  it("una semana ya pasada (forma real) no lleva la marca de estimación", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    formaDelFixture = formaConMapa(60, [
+      { inicio: "2025-01-06", ctl: 58, atl: 50, tsb: 8, origen_forma: "real", fuente_carga: "estimación", tss_forma: 400 },
+    ]);
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.weeks[0]!.coach_metrics.tsb_projected).toBe(8);
+    expect(result!.weeks[0]!.coach_metrics.fuente_carga).toBeNull();
   });
 
   it("returns null metrics gracefully when a week has no planned load at all", async () => {

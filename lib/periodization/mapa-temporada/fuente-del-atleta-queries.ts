@@ -8,7 +8,10 @@
  * Cada cosa en su fuente única, las mismas que el grupo:
  *   · horas → `horasDelAtleta`; ciclo → `resolverCicloDeRecuperacion` (con el
  *     override del plan abierto); ambas dentro de `atletaDelMapa`;
- *   · CTL de partida → `ctlAnclaDeHoy` (`null` = no hay ancla);
+ *   · el ancla de la forma → `formaDeHoy` (hoy, su CTL y su ATL y lo real
+ *     desde el plan; `null` = no hay ancla);
+ *   · lo puesto en el plan, en TSS por día → `leerCargaColocada` (la forma
+ *     de las semanas con sesiones sale de ellas);
  *   · carreras → `leerCarrerasEfectivasDeVarios` (lib/carreras/leer-carreras.ts,
  *     el ÚNICO resolvedor: las de su grupo ∪ las suyas, con su ventana);
  *   · niveles → `cargarTraducciones` + `nivelesDeAtletas` (lib/grupos);
@@ -30,7 +33,8 @@ import { leerCarrerasEfectivasDeVarios } from "@/lib/carreras/leer-carreras";
 import type { ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { cargarTraducciones, nivelesDeAtletas } from "@/lib/grupos/plan-del-grupo-queries";
-import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { formaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { leerCargaColocada } from "@/lib/periodization/carga-del-plan-queries";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
 import type { SupabaseLike } from "./casillas-queries";
 import {
@@ -93,10 +97,14 @@ export async function leerMapaDelAtleta(
     if (opts.planId && !elegido) return { estado: "no_existe" };
     const desde = elegido && elegido.start_date < hoy ? elegido.start_date : shiftIso(hoy, -7);
 
-    const [pertenencia, efectivas, ctl, t, mezclas, planLeido] = await Promise.all([
+    // Lo real que se pinta: desde una semana antes del plan (o de hoy, si
+    // empieza después): sus semanas pasadas son las de la serie, no proyectadas.
+    const pasadoDesde = shiftIso(elegido && elegido.start_date < hoy ? elegido.start_date : hoy, -7);
+
+    const [pertenencia, efectivas, forma, t, mezclas, planLeido] = await Promise.all([
       fetchPertenencia(supabase, athleteId),
       leerCarrerasEfectivasDeVarios<ParticipacionLeida>(supabase, [athleteId], COLUMNAS_CARRERA, { desde }),
-      ctlAnclaDeHoy(supabase, athleteId),
+      formaDeHoy(supabase, athleteId, { pasadoDesde }),
       cargarTraducciones(supabase),
       leerMezclasDeZonas(supabase, elegido?.methodology_id ?? null),
       elegido ? leerPlanDelAtleta(supabase, elegido) : Promise.resolve(null),
@@ -113,6 +121,11 @@ export async function leerMapaDelAtleta(
         avisosDeLectura.push(planLeido.error);
       }
     }
+    if (plan) {
+      const colocada = await leerCargaColocada(plan.id, plan.guardado.bloques.map((b) => b.id));
+      if (colocada.ok) plan = { ...plan, colocada: colocada.colocada };
+      else avisosDeLectura.push(`No se pudieron leer los entrenos puestos: la forma se estima con los bloques (${colocada.error}).`);
+    }
 
     const eventos = efectivas.porAtleta.get(athleteId) ?? [];
     const atleta = atletaDelMapa({
@@ -120,7 +133,8 @@ export async function leerMapaDelAtleta(
       ficha,
       pertenencia,
       cicloDelPlan: elegido?.recovery_cycle_weeks_override ?? null,
-      ctl,
+      ctl: forma?.ctl ?? null,
+      forma,
       niveles: niveles.get(athleteId) ?? {},
       carreras: eventos,
       hoy,

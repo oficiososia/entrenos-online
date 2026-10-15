@@ -32,9 +32,12 @@ import {
   riskSignalsScore,
   RISK_SIGNALS_MAX_WEEKS,
   RISK_SIGNALS_WINDOW_DAYS,
+  tieneRealSuficiente,
+  type PlannedSignalInput,
   type RiskSignal,
 } from "@/lib/periodization/risk-signals";
-import { todayIso } from "@/lib/periodization/utils";
+import { leerFormaDelPlan } from "@/lib/periodization/forma-del-plan-queries";
+import { formatDate, getISOWeekStart, parseDate, todayIso } from "@/lib/periodization/utils";
 import { deporteEventoONull } from "@/lib/periodization/vocabulario-modalidad";
 
 type SC = SupabaseClient<Database>;
@@ -210,10 +213,10 @@ interface AthletePmcSeries {
   tsb: number;
   ctl: number;
   /**
-   * El CTL de hoy como ANCLA de la proyección PLANEADA de las señales de
-   * riesgo: `ctl` si lo sostienen días de carga suficientes
-   * (`resolveStartCtl`), `null` si no. Antes era `athletes.current_ctl`, que
-   * se quedó congelado el 29-ago.
+   * El CTL de hoy si sostiene una proyección (`resolveStartCtl` con sus días
+   * de carga), `null` si no: la compuerta del camino PREVISTO de las señales
+   * (sin ancla no se lee la forma del plan). Antes era `athletes.current_ctl`,
+   * que se quedó congelado el 29-ago.
    */
   ctlAncla: number | null;
   /** Chronological (oldest → newest) daily points within the fetch window. */
@@ -302,69 +305,35 @@ async function batchThresholdFreshness(
 }
 
 /**
- * One query: PLANNED weekly load fallback for the real-vs-planned risk
- * signals (`risk-signals.ts`) — `microcycles.target_tss` (the plain,
- * already-seeded "planned TSS row of the foto", `seed-target-tss-core.ts`),
- * ordered by `week_start`, only weeks already started (`week_start <=`
- * today), last `RISK_SIGNALS_MAX_WEEKS` per athlete.
+ * La forma PREVISTA del plan de cada atleta que la necesita para sus señales
+ * de riesgo (`risk-signals.ts`, camino 2: historial real insuficiente y ancla
+ * conocida): las semanas de su mapa de temporada (`leerFormaDelPlan`, el mismo
+ * TSB que la Foto) hasta la de HOY, las últimas `RISK_SIGNALS_MAX_WEEKS`. Una
+ * lectura por atleta y solo para esos: el resto del roster no la paga.
  *
- * Same join shape as `batchCompliance`'s Q-A (periodizations → mesocycles →
- * microcycles) — kept as a SEPARATE query on purpose: `batchCompliance` has a
- * documented PostgREST gotcha and is already tested; not worth risking it to
- * save one round-trip. Flattens ALL of the athlete's periodizations (no
- * "active periodization" concept exists in this file today) — same
- * simplification `batchCompliance` already makes.
- *
- * Deliberately does NOT resolve the ECO-based planned load
- * (`microcycle_zone_targets` + `microcycle_plan_volume`, what the Foto tab
- * shows when `target_tss` is null) — that requires the same multi-join cost
- * as `fetch-foto-core.ts` and isn't cheap to batch across the whole roster.
- * Athletes whose active periodization relies purely on ECO (target_tss null)
- * simply get no planned fallback — reported as a dependency, not invented.
+ * Si la lectura falla, ese atleta se queda sin señales previstas (queda en el
+ * log): «sin dato», nunca un número inventado.
  */
-async function batchPlannedWeeklyTss(
+async function formaPrevistaDeQuienLaNecesita(
   supabase: SC,
   athleteIds: string[],
-  todayIsoStr: string,
-): Promise<Map<string, Array<number | null>>> {
-  const { data, error } = await supabase
-    .from("periodizations")
-    .select("athlete_id, mesocycles ( microcycles ( week_start, target_tss ) )")
-    .in("athlete_id", athleteIds);
-
-  const map = new Map<string, Array<number | null>>();
-  if (error || !data) return map;
-
-  const byAthlete = new Map<
-    string,
-    Array<{ week_start: string; target_tss: number | null }>
-  >();
-  for (const p of data as unknown as Array<{
-    athlete_id: string;
-    mesocycles: Array<{
-      microcycles: Array<{ week_start: string; target_tss: number | null }>;
-    }>;
-  }>) {
-    let arr = byAthlete.get(p.athlete_id);
-    if (!arr) {
-      arr = [];
-      byAthlete.set(p.athlete_id, arr);
-    }
-    for (const meso of p.mesocycles ?? []) {
-      for (const micro of meso.microcycles ?? []) {
-        if (micro.week_start <= todayIsoStr) arr.push(micro);
-      }
-    }
-  }
-
-  for (const [aid, weeks] of byAthlete) {
-    const sorted = weeks
-      .sort((a, b) => a.week_start.localeCompare(b.week_start))
-      .slice(-RISK_SIGNALS_MAX_WEEKS)
-      .map((w) => w.target_tss);
-    map.set(aid, sorted);
-  }
-  return map;
+  hoy: string,
+): Promise<Map<string, PlannedSignalInput>> {
+  const lunesDeHoy = formatDate(getISOWeekStart(parseDate(hoy)));
+  const out = new Map<string, PlannedSignalInput>();
+  await Promise.all(
+    athleteIds.map(async (id) => {
+      const forma = await leerFormaDelPlan(supabase, id, { hoy });
+      if (forma.estado === "error") console.error(`[roster.formaPrevista] atleta ${id}: ${forma.mensaje}`);
+      if (forma.estado !== "ok") return;
+      const semanas = forma.mapa.semanas
+        .filter((w) => w.inicio <= lunesDeHoy && w.ctl != null && w.atl != null && w.tsb != null)
+        .slice(-RISK_SIGNALS_MAX_WEEKS)
+        .map((w) => ({ ctl: w.ctl!, atl: w.atl!, tsb: w.tsb!, tss: w.tss_forma }));
+      out.set(id, { semanas });
+    }),
+  );
+  return out;
 }
 
 /** One query: future goal events for all athletes. */
@@ -742,15 +711,21 @@ export async function fetchCoachRoster(
     pmcMap,
     goalEventsMap,
     thresholdFreshnessMap,
-    plannedWeeklyTssMap,
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
     batchPmc(supabase, athleteIds),
     batchGoalEvents(supabase, athleteIds, today),
     batchThresholdFreshness(supabase, athleteIds),
-    batchPlannedWeeklyTss(supabase, athleteIds, today),
   ]);
+
+  // La forma prevista, solo para quien cae en el camino «previsto» de las
+  // señales: sin historial real suficiente pero con ancla (`ctlAncla`).
+  const necesitanPrevista = athleteIds.filter((id) => {
+    const pmc = pmcMap.get(id);
+    return pmc != null && pmc.ctlAncla != null && !tieneRealSuficiente({ daily: pmc.daily });
+  });
+  const formaPrevistaMap = await formaPrevistaDeQuienLaNecesita(supabase, necesitanPrevista, today);
 
   return athletes.map((a): AthleteRosterRow => {
     const lastActivityAt = lastActivityMap.get(a.id) ?? null;
@@ -777,15 +752,12 @@ export async function fetchCoachRoster(
     }
 
     // Señales de riesgo (review-2-backlog.md #2): real cuando hay suficiente
-    // historial de Strava, planeado (target_tss + el CTL de hoy) con etiqueta
-    // clara si no — nunca ambos mezclados sin decir cuál es cuál. Ver GOTCHA
-    // real-vs-planeado documentado en `risk-signals.ts`.
+    // historial, y si no la forma PREVISTA de su plan (la de la Foto y el
+    // mapa) con etiqueta clara — nunca ambos mezclados sin decir cuál es
+    // cuál. Ver GOTCHA real-vs-planeado documentado en `risk-signals.ts`.
     const riskSignals = computeAthleteRiskSignals({
       real: pmc ? { daily: pmc.daily } : null,
-      planned: {
-        weeklyTargetTss: plannedWeeklyTssMap.get(a.id) ?? [],
-        currentCtl: pmc?.ctlAncla ?? null,
-      },
+      planned: formaPrevistaMap.get(a.id) ?? null,
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
     });

@@ -20,7 +20,7 @@ import {
 import { modulateZoneTargetsByType } from "./foto-fill";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { ctlAnclaDeHoy } from "./ctl-de-hoy";
+import { leerFormaDelPlan } from "./forma-del-plan-queries";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
@@ -32,15 +32,13 @@ import {
   type BrickSegmentInput,
 } from "@/lib/workouts/brick-split";
 import {
-  projectWeeklyPmc,
   classifyTsb,
-  computeRampSeries,
   computeAcwrSeries,
   estimateLongSessionHours,
-  resolveStartCtl,
   type TsbStatus,
   type AcwrStatus,
 } from "./coach-metrics";
+import type { FuenteDeCarga } from "./carga-del-plan";
 
 export type PeriodizationFoto = {
   periodization: {
@@ -78,9 +76,9 @@ export type PeriodizationFoto = {
        */
       niveles?: NivelDeDisciplina[];
       /**
-       * El CTL de HOY como ancla de la proyeccion PMC (Fase 7,
-       * coach-metrics.ts): calculado al vuelo (`ctlAnclaDeHoy`), `null` si no
-       * sostiene una proyeccion. Ya NO es la columna `athletes.current_ctl`.
+       * El CTL de HOY, el del ancla de la forma prevista (`formaDeHoy`,
+       * ctl-de-hoy.ts): calculado al vuelo, `null` si no sostiene una
+       * proyeccion. Ya NO es la columna `athletes.current_ctl`.
        */
       current_ctl: number | null;
     };
@@ -217,16 +215,17 @@ export type PeriodizationFoto = {
     }>;
     /**
      * Fase 7 (cierre, `plan-implementacion.md`): filas nuevas del coach que
-     * `revision-mockup.md` P1.2 marca como ausentes. Todas se derivan en
-     * `lib/periodization/coach-metrics.ts` (puro, testeado) a partir de la
-     * carga PLANEADA (ECO si existe, si no TSS: misma moneda que el toggle
-     * ECO/TSS de la tabla) y del CTL de hoy (`ctlAnclaDeHoy`). Ver `v2-fields.md`
-     * para las limitaciones declaradas (no hay `current_atl` persistido ni
-     * modelo de sesion discreta para el long-ride/long-run).
+     * `revision-mockup.md` P1.2 marca como ausentes. TSB, CTL y rampa son los
+     * del MAPA DE TEMPORADA del plan (`leerFormaDelPlan`,
+     * forma-del-plan-queries.ts: `formaPrevista` desde el ancla de hoy con la
+     * carga de `cargaDiariaDelPlan`, en TSS — lo puesto o la estimación de los
+     * bloques); el ACWR, `computeAcwrSeries` sobre ESA carga semanal. El ECO
+     * no entra: es otra moneda y solo se pinta. Ver `v2-fields.md` para el
+     * long-ride/long-run (sin modelo de sesion discreta).
      */
     coach_metrics: {
       /**
-       * TSB proyectado al final de esta semana (PMC simple, EWMA 42/7).
+       * TSB al final del domingo de esta semana (`formaPrevista`, EWMA 42/7; real si ya pasó).
        * `null` tambien cuando NO hay CTL de partida conocido para el atleta
        * (`resolveStartCtl` -> `known: false`): sin ancla no se proyecta nada,
        * en vez de proyectar desde un cero inventado. Lo mismo aplica a
@@ -236,6 +235,12 @@ export type PeriodizationFoto = {
       tsb_status: TsbStatus | null;
       /** CTL proyectado al final de esta semana (misma serie que tsb_projected). */
       ctl_projected: number | null;
+      /**
+       * De dónde sale la carga con la que se proyecta la semana: «sesiones»
+       * (lo puesto) o «estimación» (las horas de su bloque). `null` sin forma.
+       * Opcional para no romper fixtures que construyen la Foto a mano.
+       */
+      fuente_carga?: FuenteDeCarga | null;
       /** Delta CTL vs la semana anterior. null en la primera semana de la serie
        * y en TODAS las semanas si el CTL de partida es desconocido. */
       ramp_delta_ctl: number | null;
@@ -296,7 +301,9 @@ export interface FotoDataIssue {
     | "zone_targets"
     | "assignments"
     /** Los entrenos puestos de cada semana (`plan_puesto`), que lee `cargarFotoDelPlan`. */
-    | "plan_puesto";
+    | "plan_puesto"
+    /** La forma prevista del plan (`leerFormaDelPlan`): TSB, CTL, rampa y ACWR. */
+    | "forma";
   /** Mensaje crudo de Postgres/PostgREST (para logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }
@@ -437,9 +444,9 @@ export async function fetchPeriodizationFotoWithClient(
   const raw0 = periodData as unknown as Omit<RawPeriodization, "mesocycles">;
   if (!raw0.athletes) return null;
 
-  // El CTL de HOY, calculado al vuelo (antes: `athletes.current_ctl`, que se
-  // quedó congelado el 29-ago). Va en paralelo con el resto de lecturas.
-  const ctlDeHoyPromise = ctlAnclaDeHoy(supabase, raw0.athletes.id);
+  // LA FORMA del plan —la del mapa de temporada, con el ancla de hoy y la
+  // carga del plan— y el CTL de hoy (su ancla). En paralelo con el resto.
+  const formaPromise = leerFormaDelPlan(supabase, raw0.athletes.id, { planId: periodizationId });
 
   interface RawMesocycleRow {
     id: string;
@@ -1146,45 +1153,37 @@ export async function fetchPeriodizationFotoWithClient(
     }
   }
 
-  const ctlDeHoy = await ctlDeHoyPromise;
+  const forma = await formaPromise;
+  if (forma.estado === "error") dataIssues.push({ query: "forma", message: forma.mensaje });
+  // El CTL de hoy: el del ancla (sin ancla, o si la lectura falló, `null`).
+  const ctlDeHoy = forma.estado === "error" ? null : (forma.ancla?.ctl ?? null);
 
   // ---------------------------------------------------------------------
-  // Fase 7 (cierre): filas nuevas del coach: post-proceso sobre la serie
-  // COMPLETA y ordenada de `weeks` (PMC/ramp/ACWR son series temporales,
-  // no se pueden calcular semana a semana de forma aislada). Ver
-  // `lib/periodization/coach-metrics.ts` para las heuristicas documentadas.
+  // Fase 7 (cierre): filas del coach. TSB, CTL y rampa NO se calculan aquí:
+  // son las semanas del MAPA DE TEMPORADA de este plan (`leerFormaDelPlan`,
+  // la misma composición que pinta el mapa al abrirlo), así que la Foto y el
+  // mapa no pueden dar otro TSB para la misma semana. El ACWR se calcula aquí
+  // sobre la MISMA carga semanal (TSS: lo puesto o la estimación).
+  //
+  // Antes la Foto proyectaba con el ECO planeado o, sin él, el TSS objetivo
+  // (ECO, otra moneda, en una proyección anclada en TSS; y una semana sin
+  // dato era carga 0) desde el CTL de hoy puesto en el LUNES del plan con
+  // ATL = CTL: semana del 19-oct del plan deea0d1f, TSB +3,2 aquí y −31 en
+  // el mapa.
+  //
+  // Sin ancla (`resolveStartCtl`, dentro de `formaDeHoy`) el mapa no trae
+  // forma y las celdas de TSB y rampa quedan vacías (la UI pinta «·»); el
+  // motor lo AVISA en `plan_warnings` (`ctl_desconocido`).
   // ---------------------------------------------------------------------
   {
-    // Carga semanal: ECO planeado si existe (misma moneda del toggle de la
-    // tabla), si no TSS planeado. null si ninguno existe esa semana.
-    const weeklyLoads = weeks.map((w) => w.eco_planned ?? w.target_tss ?? null);
-
-    // ANCLA DE LA PROYECCION. Antes: `current_ctl ?? 0`, que confundia "no hay
-    // dato" con "CTL cero" y proyectaba las horas del plan encima de un cero
-    // inventado (atleta real: 15,5 h/semana sobre CTL=0 -> TSB de -111 a -167 y
-    // rampas de +26 a +38 CTL/semana; imposibles). Ahora `resolveStartCtl`
-    // distingue ambos casos y, sin ancla, NO se proyecta: las celdas de TSB y
-    // rampa quedan vacias (la UI ya pinta "·" con null) y el motor lo AVISA en
-    // `plan_warnings` (codigo `ctl_desconocido`, ver ./plan-warnings.ts).
-    // Mejor no mostrar un dato que mostrar uno inventado.
-    const startCtl = resolveStartCtl(ctlDeHoy);
-    // ACWR NO depende del ancla (es carga aguda vs. cronica de la propia serie
-    // PLANEADA), asi que se sigue calculando: solo se silencia lo que de verdad
-    // arranca de un CTL desconocido.
-    const pmc = startCtl.known
-      ? projectWeeklyPmc(
-          startCtl.ctl,
-          null, // no existe current_atl persistido : ver v2-fields.md
-          weeklyLoads.map((weeklyLoad) => ({ weeklyLoad })),
-        )
-      : [];
-    const ramp = startCtl.known ? computeRampSeries(pmc, "triathlon") : [];
-    const acwr = computeAcwrSeries(weeklyLoads);
+    const semanaDelMapa = new Map(
+      forma.estado === "ok" ? forma.mapa.semanas.map((s) => [s.inicio, s] as const) : [],
+    );
+    const acwr = computeAcwrSeries(weeks.map((w) => semanaDelMapa.get(w.week_start)?.tss_forma ?? null));
 
     for (let i = 0; i < weeks.length; i += 1) {
       const w = weeks[i]!;
-      const point = pmc[i];
-      const rampPoint = ramp[i];
+      const s = semanaDelMapa.get(w.week_start) ?? null;
       const acwrPoint = acwr[i];
 
       const runHours = w.plan_volume_by_discipline["carrera"]?.planned_duration_s ?? null;
@@ -1197,13 +1196,17 @@ export async function fetchPeriodizationFotoWithClient(
         }
       }
 
+      const tsb = s?.tsb ?? null;
+      const delta = s?.delta_ctl ?? null;
+      const tope = s?.tope_rampa ?? null;
       w.coach_metrics = {
-        tsb_projected: point ? Math.round(point.tsb * 10) / 10 : null,
-        tsb_status: point ? classifyTsb(point.tsb) : null,
-        ctl_projected: point ? Math.round(point.ctl * 10) / 10 : null,
-        ramp_delta_ctl: rampPoint?.deltaCtl != null ? Math.round(rampPoint.deltaCtl * 10) / 10 : null,
-        ramp_cap_ctl: rampPoint ? Math.round(rampPoint.capCtl * 10) / 10 : 0,
-        ramp_exceeds_cap: rampPoint?.exceedsCap ?? false,
+        tsb_projected: tsb,
+        tsb_status: tsb != null ? classifyTsb(tsb) : null,
+        ctl_projected: s?.ctl ?? null,
+        fuente_carga: s?.origen_forma === "prevista" ? s.fuente_carga : null,
+        ramp_delta_ctl: delta,
+        ramp_cap_ctl: tope ?? 0,
+        ramp_exceeds_cap: delta != null && tope != null && delta > tope,
         long_run_hours: estimateLongSessionHours(runHours != null ? runHours / 3600 : null),
         long_ride_hours: estimateLongSessionHours(rideHours != null ? rideHours / 3600 : null),
         acwr: acwrPoint?.acwr != null ? Math.round(acwrPoint.acwr * 100) / 100 : null,

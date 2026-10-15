@@ -226,8 +226,10 @@ export function MapaDeTemporada({
         grupo: datos.dueno,
         carrerasDelGrupo: datos.carrerasParaMotor,
         mezclasPorBanda: datos.mezclasPorBanda,
+        // Lo puesto en el plan abierto: sus semanas con sesiones proyectan con ellas.
+        colocada: plan?.colocada ?? null,
       }),
-    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda],
+    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda, plan],
   );
 
   const errores = erroresDelBorrador(borrador);

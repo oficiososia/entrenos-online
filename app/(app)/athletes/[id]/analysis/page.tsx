@@ -40,6 +40,7 @@ import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
 import { ProyeccionAtpCard } from "@/components/athletes/proyeccion-atp-card";
 import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { leerFormaDelPlan } from "@/lib/periodization/forma-del-plan-queries";
 import { fetchProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
 import {
   fetchPmcRange,
@@ -129,7 +130,14 @@ export default async function AthleteAnalysisPage({
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
     // `PMC_ARRANQUE_DIAS` (ver `lib/strava/metrics.ts`), pinte lo que pinte.
-    getAthletePmcForecast(supabase, id, CTL_WARMUP_DAYS, PROYECCION_DIAS),
+    // La previsión proyecta con la carga del plan del atleta —la misma con la
+    // que proyectan la Foto y el mapa (`leerFormaDelPlan`)—; sin plan, o si no
+    // se pudo leer, con lo puesto (`getAthletePmcForecast` sin carga).
+    leerFormaDelPlan(supabase, id).then((forma) =>
+      getAthletePmcForecast(supabase, id, CTL_WARMUP_DAYS, PROYECCION_DIAS, {
+        cargaPorDia: forma.estado === "ok" ? new Map(Object.entries(forma.mapa.carga_forma)) : null,
+      }),
+    ),
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
     fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),

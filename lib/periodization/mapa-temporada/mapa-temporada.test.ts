@@ -23,6 +23,7 @@ import { planPhaseFromTrainingPhaseCode, phaseVolumeFactor } from "@/lib/periodi
 import { motorPhaseFromTrainingPhaseCode, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { MICROCYCLE_TYPE_FACTORS, ZONE_IF } from "@/lib/periodization/target-tss";
 import type { StrengthPhase } from "@/lib/strength/catalog";
+import { formaPrevista } from "@/lib/strava/metrics";
 import { PARAMETROS_MAPA_POR_DEFECTO } from "./parametros";
 import {
   calcularMapaTemporada,
@@ -481,7 +482,16 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
 
   for (const [nombre, entrada] of Object.entries(ESCENARIOS)) {
     it(nombre, () => {
-      const { inicio, fin, dias, semanas, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
+      const { inicio, fin, dias, semanas: conForma, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
+      // Los campos que nacieron con la forma prevista única (15-oct-2026: de
+      // dónde sale la carga y con cuál se proyecta) no estaban en la huella: se
+      // quitan para medir que TODO lo de antes sale idéntico.
+      const semanas = conForma.map(({ fuente_carga, tss_forma, origen_forma, ...antes }) => {
+        void fuente_carga;
+        void tss_forma;
+        void origen_forma;
+        return antes;
+      });
       const huella = createHash("sha256")
         // Los avisos, sin su texto: el texto es redacción (15-oct se acortó a datos), la huella es el cálculo.
         .update(JSON.stringify({ inicio, fin, dias, semanas, carreras, avisos: avisos.map((a) => ({ ...a, texto: undefined })), procedencia }))
@@ -676,5 +686,64 @@ describe("casillas: temporada con bloques por fase, en blanco y a mano", () => {
     }
     const nadoPorHora = tssSemana(m, 7, "natacion") / m.semanas[7]!.horas.natacion;
     expect(Math.abs(nadoPorHora - (0.8 * ZONE_IF.Z2! ** 2 + 0.2 * ZONE_IF.Z3! ** 2) * 100)).toBeLessThan(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La forma prevista única (15-oct-2026): el ancla con su día y lo puesto      */
+/* -------------------------------------------------------------------------- */
+
+describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
+  const bloques = [bloque("Base", 0, 4, t("base", "base", "base", "mxs"))]; // 5-oct a 1-nov
+  const conAncla = (extra: Partial<EntradaMapaTemporada> = {}) =>
+    adarraga({ bloques, carreras: [], ctl_inicial: 30, ancla: { fecha: "2026-10-01", ctl: 30, atl: 55 }, ...extra });
+
+  it("el ancla es de antes del mapa: los días hasta el primer lunes cuentan (no se reinicia en el borde)", () => {
+    const m = calcularMapaTemporada(conAncla());
+    // A mano: del jueves 1 al domingo 4 sin carga, y luego la del mapa.
+    const aMano = formaPrevista(
+      { fecha: "2026-10-01", ctl: 30, atl: 55 },
+      new Map(Object.entries(m.carga_forma)),
+      "2026-10-11",
+      "2026-10-11",
+    )[0]!;
+    expect(m.semanas[0]!.tsb).toBe(Math.round(aMano.tsb * 10) / 10);
+    // El mismo ancla puesto en la víspera del mapa (reiniciar en el borde) da otra cosa.
+    const reiniciado = calcularMapaTemporada(conAncla({ ancla: { fecha: "2026-10-04", ctl: 30, atl: 55 } }));
+    expect(reiniciado.semanas[0]!.tsb).not.toBe(m.semanas[0]!.tsb);
+  });
+
+  it("las semanas ya pasadas son la serie REAL (y la primera rampa se mide contra su domingo real)", () => {
+    const pasado = Array.from({ length: 8 }, (_, i) => ({
+      fecha: new Date(Date.UTC(2026, 9, 4 + i, 12)).toISOString().slice(0, 10),
+      ctl: 28 + i * 0.1,
+      atl: 40,
+    }));
+    const m = calcularMapaTemporada(conAncla({ ancla: { fecha: "2026-10-12", ctl: 28.8, atl: 40, pasado } }));
+    // El domingo 11 ya pasó: la semana 1 es real, no proyectada.
+    expect(m.semanas[0]).toMatchObject({ ctl: 28.7, atl: 40, origen_forma: "real" });
+    expect(m.semanas[1]!.origen_forma).toBe("prevista");
+    expect(m.semanas[0]!.delta_ctl).toBe(0.7); // 28,7 − 28,0 (el domingo 4, real)
+  });
+
+  it("`ancla: null` es «no hay ancla»: ni forma ni rampa, aunque haya `ctl_inicial`", () => {
+    const m = calcularMapaTemporada(conAncla({ ancla: null }));
+    expect(m.semanas.every((s) => s.tsb == null && s.delta_ctl == null)).toBe(true);
+    expect(m.procedencia.ctl_inicial).toBe("desconocido");
+  });
+
+  it("una semana con sesiones puestas proyecta con ELLAS; las demás, con la estimación", () => {
+    const sin = calcularMapaTemporada(conAncla());
+    const con = calcularMapaTemporada(
+      conAncla({ carga_colocada: { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0 } } } }),
+    );
+    expect(con.semanas[0]).toMatchObject({ fuente_carga: "sesiones", tss_forma: 60 });
+    expect(con.semanas[1]!.fuente_carga).toBe("estimación");
+    expect(con.semanas[1]!.tss_forma).toBe(sin.semanas[1]!.tss_forma);
+    expect(con.carga_forma["2026-10-07"]).toBe(60);
+    expect(con.carga_forma["2026-10-05"]).toBeUndefined();
+    expect(con.semanas[0]!.tsb!).toBeGreaterThan(sin.semanas[0]!.tsb!);
+    // La carga del bloque (horas, TSS estimado) no cambia: solo con qué se proyecta.
+    expect(con.semanas[0]!.tss).toBe(sin.semanas[0]!.tss);
   });
 });

@@ -1133,6 +1133,7 @@ const ETIQUETA_CONSULTA_FOTO: Record<FotoDataIssue["query"], string> = {
   zone_targets: "el % objetivo por zona",
   assignments: "los entrenos ya puestos",
   plan_puesto: "los entrenos puestos de cada semana",
+  forma: "la forma prevista (TSB, CTL, rampa y ACWR)",
 };
 
 /**
@@ -2627,10 +2628,11 @@ function FotoTable({
                   )}
                   title={
                     m.ctl_projected != null
-                      ? `CTL proyectado ${m.ctl_projected} · ${m.tsb_status ?? "sin dato"}`
+                      ? `CTL ${m.ctl_projected} · ${m.tsb_status ?? "sin dato"}${m.fuente_carga ? ` · ${m.fuente_carga}` : ""}`
                       : undefined
                   }
                 >
+                  {m.fuente_carga === "estimación" ? "≈" : ""}
                   {m.tsb_projected != null ? (m.tsb_projected > 0 ? `+${m.tsb_projected}` : m.tsb_projected) : "·"}
                 </td>
               );

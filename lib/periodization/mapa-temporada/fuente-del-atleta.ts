@@ -26,6 +26,8 @@ import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recupe
 import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { modalidadDeFicha } from "@/lib/periodization/modalidad";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
+import type { CargaColocada } from "@/lib/periodization/carga-del-plan";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
 import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } from "./fuente";
 
 /** Las columnas de `athletes` que el mapa necesita. */
@@ -66,8 +68,14 @@ export function edadEn(birthdate: string | null | undefined, hoy: string): numbe
 /**
  * Un atleta en la forma del mapa. Cada dato sale de su fuente única: horas
  * por `horasDelAtleta` (grupo → ficha), ciclo por `resolverCicloDeRecuperacion`
- * (plan → excepción → grupo → ficha), CTL por `ctlAnclaDeHoy` (lo trae el
- * llamante) y carreras por el resolvedor de `lib/carreras/` (ídem). PURA.
+ * (plan → excepción → grupo → ficha), el ancla de la forma por `formaDeHoy`
+ * (la trae el llamante) y carreras por el resolvedor de `lib/carreras/`
+ * (ídem). PURA.
+ *
+ * Sin `forma` (el mapa del grupo, `lib/grupos/mapa-del-grupo-queries.ts`, aún
+ * trae solo el CTL de `ctlAnclaDeHoy`): el ancla es ese CTL HOY con ATL = CTL
+ * y sin serie real — se proyecta desde hoy, nunca desde el borde del plan, y
+ * las semanas ya pasadas no salen.
  */
 export function atletaDelMapa(args: {
   id: string;
@@ -77,6 +85,8 @@ export function atletaDelMapa(args: {
   /** `periodizations.recovery_cycle_weeks_override` del plan abierto. */
   cicloDelPlan: number | null;
   ctl: number | null;
+  /** El ancla de su forma (`formaDeHoy`); ausente = la de `ctl`, hoy (ver arriba). */
+  forma?: AnclaDeForma | null;
   niveles: Partial<Record<string, number>>;
   carreras: ReadonlyArray<ConVentana<ParticipacionLeida>>;
   hoy: string;
@@ -92,6 +102,12 @@ export function atletaDelMapa(args: {
     id: args.id,
     nombre: nombreDeFicha(a),
     ctl: args.ctl,
+    forma:
+      args.forma !== undefined
+        ? args.forma
+        : args.ctl != null
+          ? { fecha: args.hoy, ctl: args.ctl, atl: args.ctl }
+          : null,
     horas: horas.horas,
     origenHoras: horas.origen,
     horasMaximas: num(a.max_weekly_hours),
@@ -166,6 +182,8 @@ export interface PlanDelAtletaEnElMapa {
   /** ¿Están las columnas de la casilla (migración 20261014163000)? */
   casillasCompletas: boolean;
   vinculo: VinculoConElGrupo | null;
+  /** Lo puesto en el plan, en TSS por día (`cargaColocada`); `null` si no se pudo leer. */
+  colocada?: CargaColocada | null;
 }
 
 export type MapaDelAtletaLeido =
@@ -208,6 +226,7 @@ export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estad
             aplicaciones: 0,
             planesDeAtletas: 0,
             casillasCompletas: plan.casillasCompletas,
+            colocada: plan.colocada ?? null,
           }
         : null,
     atletas: [atleta],

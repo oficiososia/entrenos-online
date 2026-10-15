@@ -60,7 +60,7 @@ export function FormaPrevista({
       .join(" ");
   const textos = semanas.map((s, i) =>
     s && s.ctl != null
-      ? `${formatShortDate(lunes[i]!)} · CTL ${formatNumber(s.ctl, 0)} · ATL ${formatNumber(s.atl ?? 0, 0)} · TSB ${signo(s.tsb ?? 0)} · ${formatNumber(s.horas_total, 1)} h · ${s.tss} TSS`
+      ? `${formatShortDate(lunes[i]!)} · CTL ${formatNumber(s.ctl, 0)} · ATL ${formatNumber(s.atl ?? 0, 0)} · TSB ${signo(s.tsb ?? 0)} · ${formatNumber(s.horas_total, 1)} h · ${s.fuente_carga === "estimación" ? "≈" : ""}${s.tss_forma} TSS`
       : `${formatShortDate(lunes[i]!)} · —`,
   );
   return (

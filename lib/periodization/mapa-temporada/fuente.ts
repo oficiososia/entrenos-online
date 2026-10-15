@@ -19,6 +19,8 @@ import type { EventDistance, EventPriority } from "@/lib/planning/event-windows"
 import type { Modality } from "@/lib/periodization/discipline-volume";
 import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import type { CargaColocada } from "@/lib/periodization/carga-del-plan";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { calcularMapaTemporada } from "./mapa-temporada";
@@ -68,7 +70,13 @@ export interface AtletaParaElMapa {
   horas: number | null;
   horasMaximas: number | null;
   ciclo: number | null;
+  /** El CTL de partida (el del ancla); `null` = sin ancla. */
   ctl: number | null;
+  /**
+   * El ancla de su forma (`formaDeHoy`: hoy, su CTL y su ATL y lo real de
+   * antes). La pone `atletaDelMapa`; `null`/ausente = no se proyecta forma.
+   */
+  forma?: AnclaDeForma | null;
   modalidad: Modality;
   edad: number | null;
   incluyeGimnasio: boolean;
@@ -109,6 +117,12 @@ export interface PlanDelMapa {
   planesDeAtletas: number;
   /** ¿Están las columnas de la casilla (migración 20261014163000)? */
   casillasCompletas: boolean;
+  /**
+   * Lo PUESTO en el plan, en TSS por día (`cargaColocada`): la forma de las
+   * semanas con sesiones sale de ellas. Ausente = solo estimación (el plan del
+   * grupo, cuyos huecos no son de nadie todavía).
+   */
+  colocada?: CargaColocada | null;
 }
 
 export interface DatosDelMapa {
@@ -177,9 +191,9 @@ export function carreraDeReferencia(carreras: readonly CarreraMapa[], inicio: st
 
 /**
  * La entrada de `calcularMapaTemporada` para un borrador, «viendo como» un
- * atleta (su CTL de partida, sus horas, su ciclo, sus carreras) o, sin atleta,
- * como el dueño (sus horas y su ciclo, sus carreras y sin CTL: el grupo no
- * tiene forma propia). PURA.
+ * atleta (su ancla de forma, sus horas, su ciclo, sus carreras, y lo puesto en
+ * el plan) o, sin atleta, como el dueño (sus horas y su ciclo, sus carreras y
+ * sin forma: el grupo no tiene forma propia). PURA.
  */
 export function entradaDelMapa(args: {
   borrador: BorradorDelMapa;
@@ -187,6 +201,8 @@ export function entradaDelMapa(args: {
   grupo: { horas: number | null; ciclo: number | null };
   carrerasDelGrupo: CarreraMapa[];
   mezclasPorBanda: MezclasPorBanda;
+  /** Lo puesto en el plan que se abre (`PlanDelMapa.colocada`); nada en un borrador nuevo. */
+  colocada?: CargaColocada | null;
 }): EntradaMapaTemporada {
   const { borrador, atleta } = args;
   const carreras = atleta ? atleta.carreras : args.carrerasDelGrupo;
@@ -199,6 +215,8 @@ export function entradaDelMapa(args: {
     horas_maximas_semana: atleta?.horasMaximas ?? null,
     ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
     ctl_inicial: atleta?.ctl ?? null,
+    ancla: atleta?.forma ?? null,
+    carga_colocada: atleta ? (args.colocada ?? null) : null,
     modalidad: atleta?.modalidad ?? "triathlon",
     nombre_atleta: atleta?.nombre ?? null,
     distancia_referencia: distancia,
