@@ -1000,17 +1000,17 @@ function toFiniteNumber(v: unknown): number | null {
 
 /** Columnas del índice SIN las de dureza (fallback si la migración no está). */
 const CATALOG_SELECT_BASE =
-  "id, block_id, variation_index, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
+  "id, block_id, variation_index, source, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
 /** Índice CON dureza: `workouts.hardness` + `workout_blocks.hardness_span` (D4.3). */
 const CATALOG_SELECT_HARDNESS =
-  "id, block_id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
+  "id, block_id, variation_index, source, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
 /**
  * Índice COMPLETO: lo anterior + `workout_blocks.progression_semantics`, que es
  * lo que le dice al motor QUÉ ES cada celda (rampa / rotación / creciente) y por
  * tanto qué política de peldaño aplicarle. Ver `select-rung-by-semantics.ts`.
  */
 const CATALOG_SELECT_SEMANTICS =
-  "id, block_id, variation_index, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
+  "id, block_id, variation_index, source, hardness, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
 
 /**
  * La CASCADA defensiva del SELECT del catálogo, de más completa a más pobre.
@@ -1089,6 +1089,7 @@ export async function loadCatalogIndex(
       id: number;
       block_id?: number | null;
       variation_index?: number | null;
+      source?: string | null;
       hardness?: number | string | null;
       workout_blocks: {
         discipline_id: number;
@@ -1122,6 +1123,7 @@ export async function loadCatalogIndex(
         // null → el motor hace lo de siempre). Ver progression-semantics.ts.
         progressionSemantics: parseProgressionSemantics(b.progression_semantics),
         blockId: w.block_id ?? null,
+        source: w.source ?? null,
       });
     }
     if (batch.length < 1000) break;

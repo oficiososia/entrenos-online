@@ -21,6 +21,7 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  MSG_BIBLIOTECA_CAMBIADA,
   copiarSesionConProgresion,
   duplicarSemanas,
   previsualizarDuplicado,
@@ -157,6 +158,17 @@ describe("duplicar a VARIAS semanas de una vez", () => {
     expect(peldanoDe("mc5")).toEqual([1]);
     // …y mc6, su segunda semana de carga, sube +1 desde ahí.
     expect(peldanoDe("mc6")).toEqual([2]);
+  });
+
+  it("solo por SUS peldaños: desde su p3, la +1 salta el p4 de máquina (p5) y la descarga es su p2", async () => {
+    const tables = makeTables();
+    for (const f of tables.workout_assignments ?? []) f.workout_id = 403;
+    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3", "mc4"], { today: HOY, progresar: true });
+    expect(r.ok).toBe(true);
+    const peldanoDe = (mc: string) => [...new Set(filasDe(tables, mc).map((f) => f.workout_id))];
+    expect(peldanoDe("mc2")).toEqual([405]);
+    expect(peldanoDe("mc3")).toEqual([405]);
+    expect(peldanoDe("mc4")).toEqual([402]);
   });
 
   it("el TECHO de la escalera no se rebasa: con 2 peldaños, +2 se queda en el último", async () => {
@@ -306,9 +318,19 @@ describe("el bloque se MOLDEA en el resumen: sus elecciones, semana × sesión",
     expect(de("mc6", "2026-02-10")).toBe(2);
   });
 
-  it("un peldaño que NO es de ese nivel se ignora: decide la regla, en el resumen y al escribir", async () => {
+  it("un peldaño REAL de OTRO nivel: el resumen lo ignora (decide la regla) y el pegado se para y lo dice", async () => {
     const tables = makeTables();
-    const elecciones = [{ semana: "mc2", origen: "src-mar", workoutId: 999 }];
+    // El 601 existe en la biblioteca, pero es de otro nivel (bloque 41, N7).
+    tables.workouts = [
+      ...(tables.workouts ?? []),
+      {
+        ...catalogo([601])[0]!,
+        block_id: 41,
+        workout_blocks: { ...(catalogo([601])[0]!.workout_blocks as FakeRow), level_id: 70 },
+      },
+    ];
+    tables.athlete_levels = [...(tables.athlete_levels ?? []), { id: 70, n: 7 }];
+    const elecciones = [{ semana: "mc2", origen: "src-mar", workoutId: 601 }];
     const previo = await previsualizarDuplicado(cliente(tables), "mc1", ["mc2"], {
       today: HOY,
       progresar: true,
@@ -318,8 +340,32 @@ describe("el bloque se MOLDEA en el resumen: sus elecciones, semana × sesión",
     if (!previo.ok) return;
     expect(previo.data.semanas[0]!.proyeccion!.lineas[0]).toMatchObject({ workoutId: 402, motivo: "sube" });
 
-    await duplicarSemanas(cliente(tables), "mc1", ["mc2"], { today: HOY, progresar: true, elecciones });
-    expect(filasDe(tables, "mc2").map((f) => f.workout_id)).toEqual([402, 402]);
+    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2"], { today: HOY, progresar: true, elecciones });
+    expect(r).toEqual({ ok: false, error: MSG_BIBLIOTECA_CAMBIADA });
+    expect(filasDe(tables, "mc2")).toEqual([]);
+  });
+
+  it("el pegado recibe TODAS las casillas que enseñó el resumen y, si una ya no está en su nivel, no escribe nada", async () => {
+    const tables = makeTables();
+    const previo = await previsualizarDuplicado(cliente(tables), "mc1", ["mc2", "mc3"], { today: HOY, progresar: true });
+    if (!previo.ok) throw new Error(previo.error);
+    const casillas = previo.data.semanas.flatMap((s) =>
+      s.proyeccion!.lineas.map((l) => ({ semana: s.microcycleId, origen: l.sourceId, workoutId: l.workoutId! })),
+    );
+    expect(casillas).toHaveLength(4);
+    // Entre el resumen y el clic, su p3 deja de ser de ese nivel.
+    const p3 = (tables.workouts ?? []).find((w) => w.id === 403)!;
+    p3.block_id = 99;
+    p3.workout_blocks = { ...(p3.workout_blocks as FakeRow), level_id: 99 };
+    const r = await duplicarSemanas(cliente(tables), "mc1", ["mc2", "mc3"], { today: HOY, progresar: true, elecciones: casillas });
+    expect(r).toEqual({ ok: false, error: MSG_BIBLIOTECA_CAMBIADA });
+    expect(filasDe(tables, "mc2").length + filasDe(tables, "mc3").length).toBe(0);
+
+    // Con la biblioteca como estaba, las mismas casillas escriben exactamente lo enseñado.
+    const limpias = makeTables();
+    const ok = await duplicarSemanas(cliente(limpias), "mc1", ["mc2", "mc3"], { today: HOY, progresar: true, elecciones: casillas });
+    expect(ok.ok).toBe(true);
+    expect(filasDe(limpias, "mc3").map((f) => f.workout_id)).toEqual([403, 403]);
   });
 
   it("LO PROMETIDO ES LO ESCRITO: con las mismas elecciones, el resumen y el pegado dan los mismos peldaños", async () => {

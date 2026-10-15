@@ -51,7 +51,7 @@ import {
   type PeldanoEscritoEnElPanel,
 } from "@/components/library/escribir-entreno-panel";
 import { dayInitial, formatShortDate, parseDate } from "@/lib/periodization/utils";
-import { semanasSeguidas } from "@/lib/periodization/duplicate-week";
+import { MAX_SEMANAS_DUPLICAR as MAX_SEMANAS, semanasSeguidas } from "@/lib/periodization/duplicate-week";
 import {
   duplicateMicrocycleAssignments,
   previewDuplicateWeeks,
@@ -73,9 +73,6 @@ export interface DuplicateWeekTargetOption {
   id: string;
   week_start: string;
 }
-
-/** Tope del selector «¿cuántas semanas?» (el núcleo acepta como mucho 12). */
-const MAX_SEMANAS = 12;
 
 /** Valor del selector de peldaño que abre el panel de escribir. */
 const ESCRIBIR_OTRO = "__escribir_otro";
@@ -246,6 +243,22 @@ export function DuplicateWeekDialog({
   const cargando = open && destinos.length > 0 && vigente == null;
   const semanasPrevias = mostrado?.semanas ?? [];
 
+  /**
+   * TODAS las casillas de peldaño que enseña la tabla vigente: van al pegado
+   * como elecciones, así que lo que se escribe es lo que se ve; si la
+   * biblioteca cambió entre medias, el pegado se para y lo dice.
+   */
+  const casillasEnsenadas = React.useMemo<EleccionDeSesion[]>(() => {
+    if (!progresar || !vigente?.semanas) return [];
+    return vigente.semanas.flatMap((s) =>
+      (s.proyeccion?.lineas ?? []).flatMap((l) =>
+        l.escalera != null && l.workoutId != null
+          ? [{ semana: s.microcycleId, origen: l.sourceId, workoutId: l.workoutId }]
+          : [],
+      ),
+    );
+  }, [progresar, vigente]);
+
   const suyasConEntrenos = semanasPrevias.filter((s) => s.delEntrenador);
   const tuyosABorrar = suyasConEntrenos.reduce((n, s) => n + s.borrables, 0);
   const necesitaConfirmar = replace && reemplazarLoMio && tuyosABorrar > 0;
@@ -282,7 +295,7 @@ export function DuplicateWeekDialog({
         replace,
         progresar,
         reemplazarLoMio: replace && reemplazarLoMio && confirmoLoMio,
-        ...(eleccionesVigentes.length > 0 ? { elecciones: eleccionesVigentes } : {}),
+        ...(casillasEnsenadas.length > 0 ? { elecciones: casillasEnsenadas } : {}),
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -687,6 +700,7 @@ function TablaDeLaSemana({
 function marcaDelMotivo(l: LineaDeProyeccion): string | null {
   if (l.motivo === "repite_fin_de_escalera") return "último";
   if (l.motivo === "repite_por_diseno") return "único";
+  if (l.motivo === "repite_sin_suyos") return "sin tuyos";
   return null;
 }
 

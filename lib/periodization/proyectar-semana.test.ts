@@ -42,6 +42,8 @@ function peldano(
     blockId: 70,
     hardness,
     hardnessSpan: 0.4,
+    // Suyo: la progresión automática solo recorre sus peldaños.
+    source: "coach_authored",
     ...overrides,
   };
 }

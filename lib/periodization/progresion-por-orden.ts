@@ -33,10 +33,22 @@
  *    siguientes del mismo bloque siguen desde ahí (`desde`): si salta del 2 al
  *    6, la semana siguiente es el 7 y no el 4.
  *
+ * ── SOLO SUS PELDAÑOS (decisión del dueño, 15-oct-2026) ────────────────────
+ * Los pasos AUTOMÁTICOS (carga y descarga) recorren solo los peldaños del
+ * entrenador; los de máquina (`esDeMaquina`, version-lineage.ts: generados,
+ * compuestos, `unknown`/NULL) se saltan y solo entran si él los ELIGE en el
+ * selector (donde siguen marcados «máquina»). «Uno por debajo» en la descarga
+ * es su peldaño anterior en el orden, desde la base ORIGINAL. Si por delante
+ * (o por debajo) no queda ninguno suyo, la sesión se repite y se dice
+ * (`repite_sin_suyos`): nunca se entra sola en uno de máquina. Las posiciones
+ * (`posicion`, `total`) siguen contando TODOS los peldaños del nivel: son las
+ * del selector.
+ *
  * Los tamaños de paso son PARÁMETROS (`PASOS_POR_ORDEN`), no constantes
  * enterradas: los valores de doctrina los calibra él.
  */
 
+import { esDeMaquina } from "@/lib/library/version-lineage";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 
 /* -------------------------------------------------------------------------- */
@@ -73,6 +85,13 @@ function saneado(v: number | undefined, porDefecto: number): number {
 export interface PeldanoEnOrden {
   workoutId: number;
   variationIndex?: number | null;
+  /** `workouts.source`. Ausente o null = no consta = de máquina (no se recorre solo). */
+  source?: string | null;
+}
+
+/** ¿Lo recorre la progresión automática? Solo si es del entrenador. PURA. */
+export function esPeldanoDelEntrenador(p: Pick<PeldanoEnOrden, "source">): boolean {
+  return !esDeMaquina(p.source);
 }
 
 /** Lo mínimo de una fila del índice del catálogo para saber de qué nivel es. */
@@ -130,6 +149,8 @@ export type EstadoDelPeldano =
   | "repite_fin_de_escalera"
   /** Z1/Z2 con un solo peldaño: no hay escalera por doctrina. */
   | "repite_por_diseno"
+  /** Por delante (o por debajo, en la descarga) solo quedan peldaños de máquina: se repite. */
+  | "repite_sin_suyos"
   /** Semana de descarga: por debajo de la base (o la base si no hay nada debajo). */
   | "descarga"
   /** Lo eligió él en el selector. */
@@ -202,11 +223,21 @@ export function peldanoDeLaSemana(args: {
   const porCarga = saneado(args.pasosPorOrden?.porSemanaDeCarga, PASOS_POR_ORDEN.porSemanaDeCarga);
   const enDescarga = saneado(args.pasosPorOrden?.enDescarga, PASOS_POR_ORDEN.enDescarga);
   const pasos = saneado(args.pasos, 0);
+  // Las posiciones (en la escalera entera) de SUS peldaños: lo único que se
+  // recorre solo. Los de máquina solo entran eligiéndolos (paso 1).
+  const suyos = escalera.flatMap((p, i) => (esPeldanoDelEntrenador(p) ? [i] : []));
 
-  // 3. Descarga: HACIA ATRÁS desde la base; sin nada debajo, la base.
-  if (args.descarga) return salida(Math.max(0, iBase - enDescarga), "descarga");
+  // 3. Descarga: HACIA ATRÁS desde la base ORIGINAL, por sus peldaños; sin
+  //    nada suyo debajo, la base (y si debajo solo hay de máquina, se dice).
+  if (args.descarga) {
+    const debajo = suyos.filter((i) => i < iBase);
+    if (enDescarga === 0) return salida(iBase, "descarga");
+    if (debajo.length === 0) return salida(iBase, iBase > 0 ? "repite_sin_suyos" : "descarga");
+    return salida(debajo[Math.max(0, debajo.length - enDescarga)]!, "descarga");
+  }
 
-  // 4. Carga: HACIA DELANTE desde la base, o desde su última elección del bloque.
+  // 4. Carga: HACIA DELANTE desde la base, o desde su última elección del
+  //    bloque, por SUS peldaños.
   let iAncla = iBase;
   let pasosAncla = 0;
   if (args.desde && args.desde.pasos <= pasos) {
@@ -217,13 +248,16 @@ export function peldanoDeLaSemana(args: {
     }
   }
   const k = pasos - pasosAncla;
-  const objetivo = iAncla + k * porCarga;
-  const i = Math.min(ultimo, objetivo);
+  const delante = suyos.filter((i) => i > iAncla);
+  /** La posición tras `n` pasos por sus peldaños: tope en el último suyo. */
+  const enPaso = (n: number): number => (n <= 0 ? iAncla : (delante[Math.min(n, delante.length) - 1] ?? iAncla));
+  const i = enPaso(k * porCarga);
   if (k === 0) return salida(i, i === iBase ? "base" : "sube");
-  // Pasado el último se repite el último. «Repite» solo cuando de verdad no se
-  // ha movido respecto de la semana de carga anterior; si el tope solo recorta
-  // un salto, ha subido igual.
-  const anterior = Math.min(ultimo, iAncla + (k - 1) * porCarga);
-  if (objetivo > ultimo && anterior === i) return salida(i, "repite_fin_de_escalera");
+  // Pasado el último suyo se repite. «Repite» solo cuando de verdad no se ha
+  // movido respecto de la semana de carga anterior; si el tope solo recorta un
+  // salto, ha subido igual. Si por delante quedan peldaños (de máquina), se dice.
+  if (k * porCarga > delante.length && enPaso((k - 1) * porCarga) === i) {
+    return salida(i, i < ultimo ? "repite_sin_suyos" : "repite_fin_de_escalera");
+  }
   return salida(i, i === iBase ? "base" : "sube");
 }

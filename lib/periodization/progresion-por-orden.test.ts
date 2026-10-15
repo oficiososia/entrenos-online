@@ -23,6 +23,7 @@ import {
 const ESCALERA = [104, 101, 107, 102, 106, 103, 105].map((id) => ({
   workoutId: id,
   variationIndex: id - 100,
+  source: "coach_authored",
 }));
 const p = (n: number) => 100 + n;
 
@@ -72,8 +73,17 @@ describe("saltar ELIGIENDO: lo que elige él manda y el bloque sigue desde ahí"
     expect(r).toMatchObject({ workoutId: p(7), estado: "sube" });
   });
 
-  it("un id que NO es de su nivel se ignora y decide la regla", () => {
-    expect(semana(1, false, { elegido: 999 })).toMatchObject({ workoutId: p(3), estado: "sube" });
+  it("un id REAL de OTRO nivel se ignora y decide la regla", () => {
+    // El 9 existe en el índice, pero es del N8: no es un peldaño de este nivel.
+    const INDICE = [
+      { workoutId: 1, variationIndex: 1, blockId: 10, levelId: 7, source: "coach_authored" },
+      { workoutId: 5, variationIndex: 2, blockId: 10, levelId: 7, source: "coach_authored" },
+      { workoutId: 9, variationIndex: 1, blockId: 11, levelId: 8, source: "coach_authored" },
+    ];
+    const escalera = escaleraDelNivel(INDICE, 1);
+    expect(INDICE.some((r) => r.workoutId === 9)).toBe(true);
+    const r = peldanoDeLaSemana({ escalera, base: 1, pasos: 1, descarga: false, zona: "Z4", elegido: 9 });
+    expect(r).toMatchObject({ workoutId: 5, estado: "sube" });
   });
 
   it("también puede elegir hacia abajo en la descarga", () => {
@@ -104,7 +114,7 @@ describe("fin de escalera: se repite el último, nunca se vuelve al 1", () => {
 
   it("Z4 con UN solo peldaño: se repite y se dice que es el final, no «por diseño»", () => {
     const r = peldanoDeLaSemana({
-      escalera: [{ workoutId: 900, variationIndex: 1 }],
+      escalera: [{ workoutId: 900, variationIndex: 1, source: "coach_imported" }],
       base: 900,
       pasos: 1,
       descarga: false,
@@ -153,7 +163,7 @@ describe("descarga: HACIA ATRÁS desde la base", () => {
 });
 
 describe("Z1/Z2 de un solo peldaño: se repite POR DISEÑO", () => {
-  const solo = [{ workoutId: 500, variationIndex: 1 }];
+  const solo = [{ workoutId: 500, variationIndex: 1, source: "coach_authored" }];
   it("carga y descarga: el mismo, y se dice por qué", () => {
     for (const descarga of [false, true]) {
       const r = peldanoDeLaSemana({ escalera: solo, base: 500, pasos: 2, descarga, zona: "Z1" });
@@ -215,5 +225,55 @@ describe("la escalera es la de SU nivel, en su orden", () => {
 
   it("una base que no está en la escalera no se inventa: null", () => {
     expect(peldanoDeLaSemana({ escalera: ESCALERA, base: 4242, pasos: 1, descarga: false, zona: "Z4" })).toBeNull();
+  });
+});
+
+describe("SOLO SUS PELDAÑOS: los de máquina no se recorren solos (dueño, 15-oct-2026)", () => {
+  const C = "coach_authored";
+  const M = "machine_generated";
+  /** Un nivel de 10 peldaños, ids 201..210 = p1..p10, con la procedencia de cada uno. */
+  const nivel = (fuentes: readonly (string | null)[]) =>
+    fuentes.map((source, i) => ({ workoutId: 201 + i, variationIndex: i + 1, source }));
+  const q = (n: number) => 200 + n;
+  const en = (escalera: ReturnType<typeof nivel>, base: number, pasos: number, descarga = false, extra = {}) =>
+    peldanoDeLaSemana({ escalera, base, pasos, descarga, zona: "Z4", ...extra });
+
+  it("C1 y luego M2..M10 (como los bloques 295–302): desde p1 las semanas de carga REPITEN p1", () => {
+    const e = nivel([C, M, M, M, M, M, M, M, M, M]);
+    for (const pasos of [1, 2, 3]) {
+      expect(en(e, q(1), pasos)).toMatchObject({ workoutId: q(1), posicion: 1, total: 10, estado: "repite_sin_suyos" });
+    }
+  });
+
+  it("M1..M9 y luego C10 (como los bloques 1–6): la descarga desde p10 se queda en p10, no en el M9", () => {
+    const e = nivel([M, M, M, M, M, M, M, M, M, C]);
+    expect(en(e, q(10), 3, true)).toMatchObject({ workoutId: q(10), estado: "repite_sin_suyos" });
+    // Y la carga desde p10 es el final de la escalera.
+    expect(en(e, q(10), 1)).toMatchObject({ workoutId: q(10), estado: "repite_fin_de_escalera" });
+  });
+
+  it("mixto: la carga salta los de máquina y la descarga baja a SU peldaño anterior", () => {
+    // p1 C · p2 M · p3 C · p4 null (no consta = máquina) · p5 C · p6 M · p7 C
+    const e = nivel([C, M, C, null, C, M, C]);
+    expect([1, 2, 3, 4].map((k) => en(e, q(1), k)!.posicion)).toEqual([3, 5, 7, 7]);
+    expect(en(e, q(1), 4)!.estado).toBe("repite_fin_de_escalera");
+    // Descarga desde la base ORIGINAL p5: su anterior es el p3, no el p4.
+    expect(en(e, q(5), 2, true)).toMatchObject({ workoutId: q(3), estado: "descarga" });
+    // Con paso 2 por semana: dos de SUS peldaños (p1 → p5).
+    expect(en(e, q(1), 1, false, { pasosPorOrden: { porSemanaDeCarga: 2 } })!.posicion).toBe(5);
+  });
+
+  it("aprobado por él cuenta como suyo; uno de máquina entra SOLO si lo elige, y la cadena sigue desde ahí", () => {
+    const e = nivel([C, M, "coach_approved", M, C]);
+    expect(en(e, q(1), 1)).toMatchObject({ workoutId: q(3), estado: "sube" });
+    expect(en(e, q(1), 1, false, { elegido: q(2) })).toMatchObject({ workoutId: q(2), estado: "elegido" });
+    // Eligió el M2 en la +1: la +2 sigue por SUS peldaños desde ahí (p3).
+    expect(en(e, q(1), 2, false, { desde: { workoutId: q(2), pasos: 1 } })).toMatchObject({ workoutId: q(3) });
+  });
+
+  it("un nivel SIN ningún peldaño suyo: la sesión se repite, en carga y en descarga", () => {
+    const e = nivel([M, M, M, M]);
+    expect(en(e, q(2), 1)).toMatchObject({ workoutId: q(2), estado: "repite_sin_suyos" });
+    expect(en(e, q(2), 1, true)).toMatchObject({ workoutId: q(2), estado: "repite_sin_suyos" });
   });
 });

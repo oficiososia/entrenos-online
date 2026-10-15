@@ -42,6 +42,7 @@
 import { isWeekLived } from "./plan-temporal-state";
 import { todayIso } from "./utils";
 import {
+  MAX_SEMANAS_DUPLICAR,
   buildDuplicatedAssignmentRows,
   mapDateToTargetWeek,
   pasosRelativosDesdeLaBase,
@@ -78,7 +79,7 @@ import { claveDelNivel, escaleraDelNivel, type DesdeSuEleccion } from "./progres
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { isMissingColumnError } from "./validation-queue";
-import { SOURCE_FAMILY, asWorkoutSource } from "@/lib/library/version-lineage";
+import { esDeMaquina } from "@/lib/library/version-lineage";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 
 export interface SupabaseLike {
@@ -86,8 +87,8 @@ export interface SupabaseLike {
   from: (table: string) => any;
 }
 
-/** Tope de semanas por pegado: un trimestre. Más es casi siempre un error de dedo. */
-export const MAX_SEMANAS_DUPLICAR = 12;
+/** Tope de semanas por pegado (el único, en duplicate-week.ts). */
+export { MAX_SEMANAS_DUPLICAR };
 
 /**
  * Una elección suya en el selector del resumen: en ESA semana destino, para ESA
@@ -104,6 +105,31 @@ export interface EleccionDeSesion {
 
 /** Tope de elecciones por petición: doce semanas de una semana muy llena. */
 const MAX_ELECCIONES = MAX_SEMANAS_DUPLICAR * 40;
+
+/** El pegado no escribe lo que el resumen no enseñó. */
+export const MSG_BIBLIOTECA_CAMBIADA = "La biblioteca ha cambiado, vuelve a revisar.";
+
+/**
+ * ¿Cada elección es todavía un peldaño del NIVEL de su fila origen? Lo comprueba
+ * el pegado contra el índice que acaba de leer: el diálogo le manda todas las
+ * casillas que enseñó, y una que ya no está en su nivel (o una fila origen que
+ * ya no está) quiere decir que lo prometido ya no es lo que se escribiría. PURA.
+ */
+export function eleccionesSiguenEnSuNivel(
+  elecciones: ReadonlyMap<string, ReadonlyMap<string, number>>,
+  filasOrigen: readonly Pick<CopyableAssignmentFields, "id" | "workout_id">[],
+  index: readonly CatalogBlockRow[],
+): boolean {
+  const filaPorId = new Map(filasOrigen.map((f) => [f.id, f] as const));
+  for (const porFila of elecciones.values()) {
+    for (const [origenId, workoutId] of porFila) {
+      const fila = filaPorId.get(origenId);
+      if (!fila || fila.workout_id == null) return false;
+      if (!escaleraDelNivel(index, fila.workout_id).some((r) => r.workoutId === workoutId)) return false;
+    }
+  }
+  return true;
+}
 
 /** Las elecciones por semana destino y, dentro, por fila origen. Lo malformado se descarta. */
 function eleccionesPorSemana(
@@ -558,15 +584,14 @@ export async function duplicarSemanas(
           "No hemos podido leer la escalera del catálogo para progresar los entrenos. Duplica sin progresar o inténtalo de nuevo.",
       };
     }
-    proyectadas = proyectarDestinos(
-      origen.data,
-      source,
-      targets,
-      today,
-      estructura,
-      index,
-      eleccionesPorSemana(opts.elecciones),
-    );
+    const elecciones = eleccionesPorSemana(opts.elecciones);
+    // El diálogo manda TODAS las casillas que enseñó: si una ya no es un
+    // peldaño de su nivel (la biblioteca cambió entre el resumen y el clic),
+    // no se escribe otra cosa a escondidas: se para y se dice.
+    if (!eleccionesSiguenEnSuNivel(elecciones, origen.data, index)) {
+      return { ok: false, error: MSG_BIBLIOTECA_CAMBIADA };
+    }
+    proyectadas = proyectarDestinos(origen.data, source, targets, today, estructura, index, elecciones);
   }
 
   const informe: InformeSemanaDuplicada[] = [];
@@ -998,10 +1023,8 @@ async function cargarEscalerasParaElegir(
   const maquina = new Map<number, boolean>();
   for (const w of (workouts.data ?? []) as Array<{ id: number; description: string | null; source: string | null }>) {
     textos.set(w.id, (w.description ?? "").trim());
-    // «Máquina»: lo generó o lo montó la máquina, o no consta quién lo escribió
-    // (version-lineage.ts: «no lo sé» nunca se pinta como suyo).
-    const familia = SOURCE_FAMILY[asWorkoutSource(w.source)];
-    maquina.set(w.id, familia === "maquina" || familia === "desconocido");
+    // «Máquina»: la misma marca que la progresión automática no recorre.
+    maquina.set(w.id, esDeMaquina(w.source));
   }
   const codigoDisciplina = new Map(
     ((disciplinas.data ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),

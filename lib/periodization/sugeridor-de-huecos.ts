@@ -348,6 +348,9 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
       case "repite_por_diseno":
         porque = `Tu ${dia} de la semana pasada, igual: ${proy.zona ?? "esa zona"} no lleva escalera, la dosis la mueve la semana.`;
         break;
+      case "repite_sin_suyos":
+        porque = `Tu ${dia} de la semana pasada, igual: lo que sigue en su nivel no es tuyo (${pel}).`;
+        break;
       default:
         porque = `Tu ${dia} de la semana pasada, tal cual.`;
     }
