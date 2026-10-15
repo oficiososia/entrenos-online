@@ -10,7 +10,9 @@
  * no hay otra. Todos los rangos son de días enteros, ambos extremos incluidos,
  * y ninguno pasa de hoy (la temporada actual va del 1-jul a hoy).
  *
- * Comparación: el periodo de la MISMA duración justo antes (`anteriorDe`).
+ * Comparación (`anteriorDelPeriodo`): la temporada en curso, con el mismo tramo
+ * de la temporada pasada; el resto, con el periodo de la MISMA duración justo
+ * antes (`anteriorDe`).
  * `comparar=no` la quita; en «todo» no hay anterior.
  *
  * Unas fechas que no valen no rompen la pantalla: la curva cae a 90 d y el
@@ -122,6 +124,21 @@ export function anteriorDe(rango: RangoDeDias): RangoDeDias {
   return { desde: shiftIso(rango.desde, -dias), hasta: shiftIso(rango.desde, -1) };
 }
 
+/**
+ * Con qué se compara cada periodo. La temporada en curso (del 1-jul a hoy) se
+ * compara con el MISMO TRAMO de la temporada pasada (del 1-jul al mismo día),
+ * no con los días justo antes —que serían el final de la temporada pasada, otra
+ * fase del año—; el resto, con el periodo de igual duración justo antes.
+ */
+export function anteriorDelPeriodo(preset: PresetCurva, rango: RangoDeDias): RangoDeDias {
+  if (preset === "temporada") {
+    // Del 1-jul de la temporada pasada al MISMO día de calendario de hace un año.
+    const pasada = temporadaDe(shiftIso(rango.desde, -1));
+    return { desde: pasada.inicio, hasta: mesesAntes(rango.hasta, 12) };
+  }
+  return anteriorDe(rango);
+}
+
 /** Por qué unas fechas «desde–hasta» no valen, o `null` si valen. */
 export function motivoFechasInvalidas(desde: string, hasta: string, hoy: string): string | null {
   if (!desde || !hasta) return "Faltan fechas.";
@@ -153,7 +170,9 @@ export function leerPeriodoCurva(sp: ParametrosUrl, hoy: string): PeriodoCurva {
   }
 
   const anterior =
-    comparar && rango.desde != null ? anteriorDe({ desde: rango.desde, hasta: rango.hasta }) : null;
+    comparar && rango.desde != null
+      ? anteriorDelPeriodo(preset, { desde: rango.desde, hasta: rango.hasta })
+      : null;
   return { preset, desde: rango.desde, hasta: rango.hasta, anterior, comparar, fechasPedidas, aviso };
 }
 

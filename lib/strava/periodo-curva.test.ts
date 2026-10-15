@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   anteriorDe,
+  anteriorDelPeriodo,
   esDia,
   hrefDelPeriodo,
   leerPeriodoCurva,
@@ -75,7 +76,7 @@ describe("anteriorDe — la misma duración, justo antes", () => {
     expect(anteriorDe({ desde: "2026-09-16", hasta: HOY })).toEqual({ desde: "2026-08-17", hasta: "2026-09-15" });
   });
 
-  it("la temporada en curso (107 días) contra los 107 días que la preceden", () => {
+  it("107 días contra los 107 días que los preceden (la temporada en curso NO usa esto: ver anteriorDelPeriodo)", () => {
     const a = anteriorDe({ desde: "2026-07-01", hasta: HOY });
     expect(a).toEqual({ desde: "2026-03-16", hasta: "2026-06-30" });
     expect(dias(a.desde, a.hasta)).toBe(dias("2026-07-01", HOY));
@@ -92,6 +93,35 @@ describe("anteriorDe — la misma duración, justo antes", () => {
     expect(anteriorDe({ desde: "2026-07-01", hasta: "2026-07-01" })).toEqual({
       desde: "2026-06-30",
       hasta: "2026-06-30",
+    });
+  });
+});
+
+describe("anteriorDelPeriodo — con qué se compara cada periodo", () => {
+  it("la temporada en curso contra el MISMO tramo de la temporada pasada (del 1-jul al mismo día)", () => {
+    expect(anteriorDelPeriodo("temporada", { desde: "2026-07-01", hasta: HOY })).toEqual({
+      desde: "2025-07-01",
+      hasta: "2025-10-15",
+    });
+    expect(leerPeriodoCurva({ curva: "temporada" }, HOY).anterior).toEqual({
+      desde: "2025-07-01",
+      hasta: "2025-10-15",
+    });
+  });
+
+  it("el 1-jul (un día de temporada) contra el 1-jul de la pasada", () => {
+    expect(anteriorDelPeriodo("temporada", { desde: "2026-07-01", hasta: "2026-07-01" })).toEqual({
+      desde: "2025-07-01",
+      hasta: "2025-07-01",
+    });
+  });
+
+  it("el resto de periodos, contra la misma duración justo antes", () => {
+    const r = { desde: "2026-09-16", hasta: HOY };
+    expect(anteriorDelPeriodo("30d", r)).toEqual(anteriorDe(r));
+    expect(anteriorDelPeriodo("temporada-anterior", { desde: "2025-07-01", hasta: "2026-06-30" })).toEqual({
+      desde: "2024-07-01",
+      hasta: "2025-06-30",
     });
   });
 });
