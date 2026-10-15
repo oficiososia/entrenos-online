@@ -27,6 +27,7 @@ const coordSchema = z.object({
   objective_code: z.string().min(1).max(60),
 });
 
+/** Qué se rehace en esa celda, qué está en uso y qué espera. No escribe nada. */
 export async function previsualizarRehacerMaquina(coord: z.input<typeof coordSchema>): Promise<ResultadoPlanRehacer> {
   await requireUser();
   const c = coordSchema.safeParse(coord);
@@ -40,6 +41,7 @@ const rehacerSchema = z.object({
   workout_ids: z.array(z.number().int().positive()).max(100).optional(),
 });
 
+/** Rehace en su sitio los de máquina pedidos (o todos los que se pueden), archivando lo que había. */
 export async function rehacerPeldanosDeMaquina(input: z.input<typeof rehacerSchema>): Promise<ResultadoRehacer> {
   const user = await requireUser();
   const p = rehacerSchema.safeParse(input);
@@ -50,6 +52,7 @@ export async function rehacerPeldanosDeMaquina(input: z.input<typeof rehacerSche
   return r;
 }
 
+/** Deshace `rehacerPeldanosDeMaquina`: cada peldaño vuelve a su texto y su copia sale del archivo. */
 export async function deshacerRehacerMaquina(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
   await requireUser();
   const t = deshacerRehacerSchema.safeParse(token);
