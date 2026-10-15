@@ -1,9 +1,8 @@
 "use client";
 
 /**
- * Ajustes › En reserva: las cuatro funciones de planificación archivadas (sin
- * uso) con lo que hace cada una, dónde estaba y un interruptor para volver a
- * enseñarla allí. Catálogo y reglas en lib/ajustes/funciones-en-reserva.ts;
+ * Ajustes › En reserva: las funciones de planificación archivadas (sin uso)
+ * con lo que hace cada una, dónde sale y un interruptor para enseñarla. Catálogo y reglas en lib/ajustes/funciones-en-reserva.ts;
  * guarda con `updateFuncionEnReserva` (app/(app)/settings/actions.ts). La pinta
  * app/(app)/settings/page.tsx con el estado leído en el servidor.
  */
@@ -44,7 +43,7 @@ export function FuncionesEnReservaCard({ inicial }: FuncionesEnReservaCardProps)
       }
       if (res.data) setVisibles(res.data.visibles);
       const nombre = FUNCIONES_EN_RESERVA.find((f) => f.clave === clave)?.nombre ?? "La función";
-      toast.success(visible ? `${nombre}: vuelve a verse donde estaba.` : `${nombre}: oculta otra vez.`);
+      toast.success(visible ? `${nombre}: vuelve a verse.` : `${nombre}: oculta otra vez.`);
     });
   }
 
@@ -76,7 +75,7 @@ export function FuncionesEnReservaCard({ inicial }: FuncionesEnReservaCardProps)
                 <span className="text-sm font-medium text-foreground">{f.nombre}</span>
                 <span className="text-xs text-muted-foreground">{f.queHace}</span>
                 <span className="text-xs text-muted-foreground">
-                  <span className="font-medium text-foreground/80">Estaba en:</span> {f.dondeEstaba}
+                  <span className="font-medium text-foreground/80">Dónde:</span> {f.donde}
                 </span>
               </label>
               <span className="flex min-h-11 shrink-0 items-center gap-2">

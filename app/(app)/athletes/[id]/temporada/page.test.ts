@@ -16,6 +16,9 @@ const ATLETA = "f9c80290-70b2-4c30-8bfd-158a38746fd5";
 const leerMapa = vi.fn();
 const leerSemanas = vi.fn();
 const cargarFoto = vi.fn();
+const cargarAnalisis = vi.fn();
+const propuestasPendientes = vi.fn();
+const reserva = vi.fn();
 
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
@@ -27,6 +30,11 @@ vi.mock("@/lib/periodization/mapa-temporada/semanas-del-atleta-queries", () => (
   leerSemanasDelAtleta: (...a: unknown[]) => leerSemanas(...a),
 }));
 vi.mock("@/lib/periodization/foto-del-plan", () => ({ cargarFotoDelPlan: (...a: unknown[]) => cargarFoto(...a) }));
+vi.mock("@/lib/periodization/analisis-del-plan", () => ({ cargarAnalisisDelPlan: (...a: unknown[]) => cargarAnalisis(...a) }));
+vi.mock("@/lib/periodization/queries", () => ({
+  fetchPendingProposalsByPeriodization: (...a: unknown[]) => propuestasPendientes(...a),
+}));
+vi.mock("@/lib/ajustes/funciones-en-reserva-queries", () => ({ leerFuncionesEnReserva: () => reserva() }));
 vi.mock("@/app/(app)/periodization/temporada-actions", () => ({
   antesDeDeshacerCreacionDelAtletaAction: vi.fn(),
   crearPlanDelAtletaAction: vi.fn(),
@@ -39,11 +47,22 @@ vi.mock("@/app/(app)/periodization/temporada-actions", () => ({
 vi.mock("@/components/periodization/mapa-temporada/mapa-del-atleta", () => ({ MapaDelAtleta: () => null }));
 vi.mock("@/components/periodization/foto-del-plan-solo-lectura", () => ({ FotoDelPlanSoloLectura: () => null }));
 vi.mock("@/components/layout/page-header", () => ({ PageHeader: () => null }));
+vi.mock("@/components/periodization/trayectoria-del-plan", () => ({ TrayectoriaDelPlanView: () => null }));
+vi.mock("@/components/periodization/methodology-compliance-panel", () => ({ MethodologyCompliancePanel: () => null }));
+vi.mock("@/components/periodization/periodization-proposals-panel", () => ({ PeriodizationProposalsPanel: () => null }));
+vi.mock("@/components/periodization/mas-del-plan", () => ({ MasDelPlan: () => null }));
+vi.mock("@/components/export/export-buttons", () => ({ ZwoExportButton: () => null, CsvExportButton: () => null }));
 
 import TemporadaDelAtletaPage from "./page";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
 import { FotoDelPlanSoloLectura } from "@/components/periodization/foto-del-plan-solo-lectura";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { PageHeader } from "@/components/layout/page-header";
+import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-del-plan";
+import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
+import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
+import { MasDelPlan } from "@/components/periodization/mas-del-plan";
+import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 
 /** Todos los elementos del árbol devuelto cuyo tipo es `tipo`. */
 function buscar(nodo: React.ReactNode, tipo: unknown): React.ReactElement[] {
@@ -52,7 +71,9 @@ function buscar(nodo: React.ReactNode, tipo: unknown): React.ReactElement[] {
     if (Array.isArray(n)) return n.forEach(visitar);
     if (!React.isValidElement(n)) return;
     if (n.type === tipo) out.push(n);
-    visitar((n.props as { children?: React.ReactNode }).children);
+    const props = n.props as { children?: React.ReactNode; actions?: React.ReactNode };
+    visitar(props.children);
+    visitar(props.actions);
   };
   visitar(nodo);
   return out;
@@ -66,6 +87,12 @@ beforeEach(() => {
   leerMapa.mockReset();
   leerSemanas.mockReset();
   cargarFoto.mockReset();
+  cargarAnalisis.mockReset();
+  propuestasPendientes.mockReset();
+  reserva.mockReset();
+  cargarAnalisis.mockResolvedValue({ estado: "ok", trayectoria: { celdas: [], sinCelda: [] }, cumplimiento: null });
+  propuestasPendientes.mockResolvedValue([]);
+  reserva.mockResolvedValue({ estado: "ok", visibles: [] });
   leerMapa.mockResolvedValue({
     estado: "ok",
     atleta: { nombre: "Ana", niveles: {} },
@@ -126,5 +153,74 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     expect(cargarFoto).not.toHaveBeenCalled();
     expect(buscar(arbol, ConmutadorDeEnlaces)).toHaveLength(0);
     expect(buscar(arbol, MapaDelAtleta)).toHaveLength(1);
+  });
+  it("Foto: el título es «Foto · <atleta>» (no «Mapa de temporada») y debajo van sus progresiones", async () => {
+    const arbol = await render({ vista: "foto", plan: PLAN });
+    const [cabecera] = buscar(arbol, PageHeader);
+    expect((cabecera!.props as { title: string }).title).toBe("Foto · Ana");
+    expect(cargarAnalisis).toHaveBeenCalledWith(PLAN);
+    const [trayectoria] = buscar(arbol, TrayectoriaDelPlanView);
+    expect((trayectoria!.props as { trayectoria: unknown }).trayectoria).toEqual({ celdas: [], sinCelda: [] });
+    // Sin metodología no hay cumplimiento que enseñar: ni rótulo.
+    expect(buscar(arbol, MethodologyCompliancePanel)).toHaveLength(0);
+  });
+
+  it("Foto con metodología: una tarjeta de cumplimiento por semana, debajo de las progresiones", async () => {
+    cargarAnalisis.mockResolvedValue({
+      estado: "ok",
+      trayectoria: { celdas: [], sinCelda: [] },
+      cumplimiento: [
+        { microcycleId: "s1", etiqueta: "Base — Sem. 19 oct (1/2)", compliance: { overall: "ok" } },
+        { microcycleId: "s2", etiqueta: "Base — Sem. 26 oct (2/2)", compliance: { overall: "ok" } },
+      ],
+    });
+    const arbol = await render({ vista: "foto", plan: PLAN });
+    expect(buscar(arbol, MethodologyCompliancePanel)).toHaveLength(2);
+  });
+
+  it("el mapa no lee progresiones; las propuestas de IA pendientes van encima, solo si las hay", async () => {
+    let arbol = await render({ plan: PLAN });
+    expect(cargarAnalisis).not.toHaveBeenCalled();
+    expect(propuestasPendientes).toHaveBeenCalledWith(PLAN);
+    expect(buscar(arbol, PeriodizationProposalsPanel)).toHaveLength(0);
+    propuestasPendientes.mockResolvedValue([{ id: "p1" }]);
+    arbol = await render({ plan: PLAN });
+    expect(buscar(arbol, PeriodizationProposalsPanel)).toHaveLength(1);
+  });
+
+  it("cabecera con plan: exportar (.zwo y CSV) y «Más» con las funciones en reserva encendidas", async () => {
+    reserva.mockResolvedValue({ estado: "ok", visibles: ["clonar_plan", "comparar_atletas"] });
+    for (const vista of ["mapa", "foto"]) {
+      const arbol = await render({ vista, plan: PLAN });
+      expect(buscar(arbol, ZwoExportButton)).toHaveLength(1);
+      expect(buscar(arbol, CsvExportButton)).toHaveLength(1);
+      const [mas] = buscar(arbol, MasDelPlan);
+      const entradas = (mas!.props as { entradas: Array<{ clave: string; href: string }> }).entradas;
+      expect(entradas.map((e) => e.clave)).toEqual(["clonar_plan", "comparar_atletas"]);
+      expect(entradas[0]!.href).toBe(`/athletes/${ATLETA}/temporada/reserva?plan=${PLAN}#clonar_plan`);
+    }
+  });
+
+  it("sin plan guardado (borrador) no hay exportar ni «Más»", async () => {
+    const arbol = await render({ nuevo: "1" });
+    expect(buscar(arbol, ZwoExportButton)).toHaveLength(0);
+    expect(buscar(arbol, MasDelPlan)).toHaveLength(0);
+  });
+
+  it("ningún enlace de la página lleva a /periodization", async () => {
+    // Todos los `href` del árbol, también los de `render={<Link …/>}` y los de la cabecera.
+    const hrefs = (nodo: React.ReactNode): string[] => {
+      if (Array.isArray(nodo)) return nodo.flatMap(hrefs);
+      if (!React.isValidElement(nodo)) return [];
+      const p = nodo.props as Record<string, unknown>;
+      const propios = typeof p.href === "string" ? [p.href] : [];
+      const opciones = Array.isArray(p.opciones) ? (p.opciones as Array<{ href: string }>).map((o) => o.href) : [];
+      return [...propios, ...opciones, ...hrefs(p.children as React.ReactNode), ...hrefs(p.actions as React.ReactNode), ...hrefs(p.render as React.ReactNode)];
+    };
+    for (const q of [{ plan: PLAN }, { vista: "foto", plan: PLAN }] as Array<Record<string, string>>) {
+      const todos = hrefs(await render(q));
+      expect(todos.length).toBeGreaterThan(2);
+      expect(todos.filter((h) => h.startsWith("/periodization"))).toEqual([]);
+    }
   });
 });

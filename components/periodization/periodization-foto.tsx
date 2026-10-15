@@ -2293,22 +2293,22 @@ function FotoTable({
             ))}
           </tr>
 
-          {/* Test — función en reserva: solo si él la volvió a encender. */}
+          {/* Test — función en reserva: solo si él la volvió a encender, y
+              entonces se escribe aquí también en la Foto de solo lectura (como
+              la nota de la semana): es su único sitio desde que la pantalla
+              del plan se fue (15-oct-2026), y escribe `microcycle_tests`, no
+              el tipo de semana ni el presupuesto. */}
           {mostrarTest ? (
             <tr className={ZEBRA_ROW_CLS}>
               <td className={ROW_LABEL_CLS}>Test</td>
               {weeks.map((w, idx) => (
                 <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                  {soloLectura ? (
-                    <TextoPlano text={w.test} />
-                  ) : (
-                    <TestCell
-                      microcycleId={w.microcycle_id}
-                      current={w.test}
-                      isPending={isPending}
-                      startAction={startAction}
-                    />
-                  )}
+                  <TestCell
+                    microcycleId={w.microcycle_id}
+                    current={w.test}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
                 </td>
               ))}
             </tr>

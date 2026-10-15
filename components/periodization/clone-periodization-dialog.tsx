@@ -9,7 +9,9 @@
  *
  * Historia (F1 "plantilla →
  * asignar", docs/specs/autoria-directa-entrenador/auditoria-plantillas-ui.md
- * §3/§5.3). Vive en la cabecera de `/periodization/[id]`, junto a
+ * §3/§5.3). Función EN RESERVA desde el 15-oct-2026 (sección `clonar_plan` de
+ * `/athletes/[id]/temporada/reserva`); antes vivía en la cabecera de
+ * `/periodization/[id]`, junto a
  * `EditPeriodizationDialog` — mismo idioma visual (Button outline/sm, mismos
  * primitivos de Dialog/Select que `DuplicateWeekDialog` y
  * `NewPeriodizationDialog`). Nada se escribe hasta que el coach confirma

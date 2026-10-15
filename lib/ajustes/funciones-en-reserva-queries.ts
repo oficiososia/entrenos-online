@@ -3,9 +3,11 @@
  * (`profiles.funciones_en_reserva_visibles`, migración 20261014120000).
  *
  * El catálogo y las reglas puras están en `funciones-en-reserva.ts`. Lo llaman
- * las páginas que pintan un punto de entrada de una de las cuatro funciones
- * (`app/(app)/periodization/page.tsx` y `[id]/page.tsx`), la página de
- * Ajustes, y la action `updateFuncionEnReserva` de `app/(app)/settings/actions.ts`.
+ * las páginas que pintan un punto de entrada de una función en reserva (la
+ * temporada del atleta y su página de reserva, `app/(app)/athletes/[id]/temporada/`,
+ * y `/periodization/comparar`), la Foto (`lib/periodization/foto-del-plan.ts`),
+ * la página de Ajustes y la action `updateFuncionEnReserva` de
+ * `app/(app)/settings/actions.ts`.
  *
  * FAIL-SOFT: si la lectura falla, todo queda oculto (son funciones sin uso:
  * ocultarlas por error no le quita nada) y Ajustes lo dice; nunca rompe la

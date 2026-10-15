@@ -9,17 +9,25 @@ import {
 } from "./funciones-en-reserva";
 
 describe("funciones en reserva", () => {
-  it("son las cuatro que archivó el entrenador, cada una con qué hace y dónde estaba", () => {
+  it("las cuatro del 12-oct y las que dejó la pantalla del plan el 15-oct, cada una con qué hace y dónde sale", () => {
     expect(FUNCIONES_EN_RESERVA.map((f) => f.clave)).toEqual([
       "generar_semanas_ia",
       "plantillas",
       "objetivos_periodo",
       "semana_test",
+      "objetivos_bloques",
+      "individualizacion",
+      "cuentame_temporada",
+      "por_validar",
+      "motor_foto",
+      "avisos_por_semana",
+      "clonar_plan",
+      "comparar_atletas",
     ]);
     for (const f of FUNCIONES_EN_RESERVA) {
       expect(f.nombre.length).toBeGreaterThan(0);
       expect(f.queHace.length).toBeGreaterThan(0);
-      expect(f.dondeEstaba.length).toBeGreaterThan(0);
+      expect(f.donde.length).toBeGreaterThan(0);
     }
   });
 

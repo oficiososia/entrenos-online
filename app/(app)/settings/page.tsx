@@ -160,7 +160,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <CardDescription>
                 Funciones de planificación que no estás usando. Están guardadas,
                 no borradas: salen de tu vista diaria y puedes volver a
-                mostrar cualquiera donde estaba.
+                mostrar cualquiera.
               </CardDescription>
             </CardHeader>
             <CardContent>

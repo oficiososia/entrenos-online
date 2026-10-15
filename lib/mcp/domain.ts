@@ -34,7 +34,7 @@ App de UN entrenador de triatlón que planifica a sus atletas. Postgres en
 Supabase (~57 tablas). Este servidor MCP es de LECTURA + PROPUESTA: puede leer
 todo el dominio del coach y crear propuestas 'pending', pero NUNCA escribe el
 calendario. Materializar una propuesta es siempre un clic del coach en la app
-("Por validar") — doctrina "propone-no-pisa".
+(«Propuestas de IA», en la temporada del atleta) — doctrina "propone-no-pisa".
 
 ## Jerarquía del plan (de arriba abajo)
 athletes -> periodizations (plan con fechas y metodología)

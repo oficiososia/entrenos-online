@@ -112,7 +112,8 @@ export async function updateVoiceProvider(
 
 /**
  * Enciende o apaga una función en reserva (Ajustes › En reserva). Revalida el
- * layout entero: los puntos de entrada viven en /periodization y en cada plan.
+ * layout entero: los puntos de entrada viven en la temporada de cada atleta
+ * (menú «Más» y la Foto) y en /periodization/comparar.
  */
 export async function updateFuncionEnReserva(
   clave: ClaveFuncionEnReserva,
