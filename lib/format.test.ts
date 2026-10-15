@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import {
   formatDuration,
+  formatHorasMinutos,
   formatNumber,
   formatPace,
   formatCyclingPower,
@@ -264,5 +265,26 @@ describe("disciplineLabel", () => {
 
   it("usa fallback al código si es desconocido", () => {
     expect(disciplineLabel("triatlon")).toBe("triatlon");
+  });
+});
+
+describe("formatHorasMinutos", () => {
+  it("escribe h:mm con los minutos a dos cifras", () => {
+    expect(formatHorasMinutos(9 * 3600 + 45 * 60)).toBe("9:45");
+    expect(formatHorasMinutos(30 * 60)).toBe("0:30");
+    expect(formatHorasMinutos(10 * 3600 + 5 * 60)).toBe("10:05");
+  });
+
+  it("redondea al minuto más cercano y no deja 60 minutos", () => {
+    expect(formatHorasMinutos(3600 - 20)).toBe("1:00");
+    expect(formatHorasMinutos(89)).toBe("0:01");
+  });
+
+  it("cero es un total ('0:00'); sin dato o negativo es '—'", () => {
+    expect(formatHorasMinutos(0)).toBe("0:00");
+    expect(formatHorasMinutos(null)).toBe("—");
+    expect(formatHorasMinutos(undefined)).toBe("—");
+    expect(formatHorasMinutos(Number.NaN)).toBe("—");
+    expect(formatHorasMinutos(-60)).toBe("—");
   });
 });

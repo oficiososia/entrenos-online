@@ -1,0 +1,169 @@
+import { describe, expect, it } from "vitest";
+
+import { formatDuration, formatVolume } from "@/lib/format";
+import type { AssignmentRow } from "@/lib/periodization/queries";
+import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
+import type { HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
+import { cargaDeHueco, huecosPorDia, tarjetaDeHueco, totalesDeHuecos } from "./semana-del-grupo";
+
+/**
+ * La semana del GRUPO con las piezas de la semana del atleta: el hueco como
+ * tarjeta (lo que pinta `WorkoutCardBody`) y como carga de la columna de
+ * TOTAL — por la MISMA cuenta que las asignaciones de un atleta.
+ */
+
+const SEMANA = "m-1";
+
+function hueco(over: Partial<HuecoVista> = {}): HuecoVista {
+  return {
+    id: "h-1",
+    microcycleId: SEMANA,
+    weekStart: "2026-10-19",
+    dia: 2,
+    orden: 0,
+    hora: null,
+    disciplina: "carrera",
+    zona: "Z4",
+    familyId: "fam-umbral",
+    peldano: 3,
+    workoutId: 501,
+    nivelRef: 5,
+    titulo: null,
+    fijado: false,
+    notas: null,
+    revision: 1,
+    borrado: false,
+    carreraId: null,
+    tituloVisible: "6×1000 Z4 r1'",
+    escalera: "Series de umbral",
+    textoEscalera: "peldaño 3 de 8 · N5",
+    duracionS: 3600,
+    metros: null,
+    ...over,
+  };
+}
+
+function recibe(over: Partial<RecibeElAtleta> = {}): RecibeElAtleta {
+  return {
+    workoutId: 777,
+    titulo: "5×1000 Z4 r1'",
+    texto: "peldaño 3 de 8 · N3",
+    nota: null,
+    duracionS: 3000,
+    metros: null,
+    enSuPlan: null,
+    ...over,
+  };
+}
+
+describe("tarjetaDeHueco — el hueco con el aspecto de una sesión", () => {
+  it("vista del grupo: el entreno de referencia, su medida, su escalera y su peldaño", () => {
+    const t = tarjetaDeHueco(hueco(), null, false);
+    expect(t).toEqual({
+      disciplina: "carrera",
+      zona: "Z4",
+      medida: formatDuration(3600),
+      texto: "6×1000 Z4 r1'",
+      escalera: "Series de umbral",
+      peldano: "peldaño 3 de 8 · N5",
+      fijado: false,
+      noLeLlega: false,
+    });
+  });
+
+  it("natación se mide en metros: los metros mandan sobre el tiempo", () => {
+    const t = tarjetaDeHueco(hueco({ disciplina: "natacion", metros: 3000, duracionS: null }), null, false);
+    expect(t.medida).toBe(formatVolume(3000));
+  });
+
+  it("texto libre sin entreno: sin medida (no se inventa)", () => {
+    const t = tarjetaDeHueco(
+      hueco({ disciplina: "gimnasio", workoutId: null, titulo: "Fuerza A", tituloVisible: "Fuerza A", duracionS: null, zona: null }),
+      null,
+      false,
+    );
+    expect(t.medida).toBeNull();
+    expect(t.texto).toBe("Fuerza A");
+  });
+
+  it("«ver como Luis»: lo que RECIBE él, con su medida y sin la escalera del grupo", () => {
+    const t = tarjetaDeHueco(hueco(), recibe(), true);
+    expect(t.texto).toBe("5×1000 Z4 r1'");
+    expect(t.peldano).toBe("peldaño 3 de 8 · N3");
+    expect(t.medida).toBe(formatDuration(3000));
+    expect(t.escalera).toBeNull();
+  });
+
+  it("«ver como» un hueco de una carrera a la que no va: no le llega", () => {
+    expect(tarjetaDeHueco(hueco(), recibe({ noLeLlega: true }), true).noLeLlega).toBe(true);
+  });
+
+  it("«ver como» sin nada resuelto para él: lo del grupo, sin escalera ni peldaño", () => {
+    const t = tarjetaDeHueco(hueco(), null, true);
+    expect(t.texto).toBe("6×1000 Z4 r1'");
+    expect(t.peldano).toBeNull();
+    expect(t.escalera).toBeNull();
+  });
+});
+
+describe("totalesDeHuecos — la columna de TOTAL con la ÚNICA cuenta", () => {
+  it("cada hueco cuenta por su entreno de referencia; lo que no trae duración va aparte", () => {
+    const t = totalesDeHuecos([
+      hueco({ id: "a", duracionS: 3600 }),
+      hueco({ id: "b", dia: 4, duracionS: 1800 }),
+      hueco({ id: "c", disciplina: "natacion", duracionS: null, metros: 3000 }),
+      hueco({ id: "d", disciplina: "gimnasio", workoutId: null, titulo: "Fuerza A", duracionS: null }),
+      hueco({ id: "e", disciplina: "carrera", workoutId: null, titulo: "Test 3 km en pista", duracionS: null }),
+    ]);
+    expect(t.carrera).toEqual({ duration: 5400, volume: 0, sessions: 3, sinDuracion: 1 });
+    expect(t.natacion).toEqual({ duration: 0, volume: 3000, sessions: 1, sinDuracion: 1 });
+    expect(t.fuerza.sessions).toBe(1);
+    expect(t.ciclismo.sessions).toBe(0);
+    expect(t.duracionTotal).toBe(5400);
+    expect(t.sesionesTotales).toBe(5);
+    expect(t.sinDuracionTotal).toBe(3);
+  });
+
+  it("es la misma cuenta que la de un atleta: un hueco suma lo mismo que la asignación de su entreno", () => {
+    const asignacion = {
+      id: "x",
+      workout: { id: 501, description: "6×1000", variation_index: 3, structure: null, block: { id: 1, target_duration_seconds: 3600, target_volume_meters: null, disc_code: "carrera" } },
+      session: null,
+      planned_duration_s: null,
+      strength_items: null,
+      custom_description: null,
+    } as unknown as AssignmentRow;
+    expect(totalesDeHuecos([hueco()])).toEqual(totalesDeAsignaciones([asignacion]));
+  });
+
+  it("la fuerza solo cuenta sesiones", () => {
+    expect(cargaDeHueco(hueco({ disciplina: "gimnasio", duracionS: 2700 }))).toEqual({
+      code: "gimnasio",
+      duration: 2700,
+      volume: 0,
+      fuerza: true,
+    });
+    const t = totalesDeHuecos([hueco({ disciplina: "gimnasio", duracionS: 2700 })]);
+    expect(t.fuerza.sessions).toBe(1);
+    expect(t.carrera.sessions).toBe(0);
+  });
+});
+
+describe("huecosPorDia — días dobles y triples en su orden", () => {
+  it("reparte por día y ordena por `orden` (y el id para desempatar); ignora otras semanas", () => {
+    const dias = huecosPorDia(
+      [
+        hueco({ id: "b", dia: 1, orden: 1 }),
+        hueco({ id: "a", dia: 1, orden: 1 }),
+        hueco({ id: "c", dia: 1, orden: 0 }),
+        hueco({ id: "d", dia: 7, orden: 0 }),
+        hueco({ id: "z", microcycleId: "otra", dia: 1, orden: 0 }),
+      ],
+      SEMANA,
+    );
+    expect(dias).toHaveLength(7);
+    expect(dias[0]!.map((h) => h.id)).toEqual(["c", "a", "b"]);
+    expect(dias[6]!.map((h) => h.id)).toEqual(["d"]);
+    expect(dias.slice(1, 6).every((d) => d.length === 0)).toBe(true);
+  });
+});
