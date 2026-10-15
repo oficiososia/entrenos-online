@@ -316,6 +316,14 @@ export type Redondeo = (valor: number, unidad: "m" | "s", todas: readonly PiezaL
  * bajar unas sí y otras no sería descompensar lo que él escribió) y al menos
  * una tiene que cambiar. Las recuperaciones no se tocan.
  *
+ * LA SALIDA (§8.5, su respuesta del 15-oct: «sin salida suya para la
+ * distancia nueva, no se ofrece»): una pieza EN SALIDA (`C/1’30`) que cambia
+ * de distancia necesita SU salida para la distancia nueva —un 50 al 0,75 es un
+ * 25 y no puede seguir saliendo a `C/1’30`—. Quien la sepa la da en
+ * `salidaPara`; sin ella (los calentamientos no tienen celda ni tabla) se
+ * abandona y quien llama recurre a la (a), que no toca la salida. Nunca se
+ * calcula en proporción.
+ *
  * `null` = no se puede con garantías: quien llama recurre a la mecánica (a).
  */
 export function bajarTodasEnProporcion(
@@ -323,6 +331,7 @@ export function bajarTodasEnProporcion(
   factor: number,
   disciplina: DisciplineCode,
   redondeo: Redondeo,
+  salidaPara?: (pieza: PiezaLeida, dosis: number) => number | null,
 ): (Aplicado & { cantidad: number }) | null {
   if (!(factor > 0) || !texto.trim()) return null;
   const s = leerSesion(texto, disciplina);
@@ -330,7 +339,14 @@ export function bajarTodasEnProporcion(
   const trabajo = s.piezas.filter((p) => p.trabajo);
   if (trabajo.length === 0 || trabajo.some((p) => !p.dosis)) return null;
   const nuevas = new Map<number, DosisNueva>();
-  for (const p of trabajo) nuevas.set(p.indice, { dosis: redondeo(p.valor * factor, p.unidad, trabajo) });
+  for (const p of trabajo) {
+    const dosis = redondeo(p.valor * factor, p.unidad, trabajo);
+    if (p.salida && dosis !== p.valor) {
+      const salida = salidaPara?.(p, dosis) ?? null;
+      if (salida == null) return null;
+      nuevas.set(p.indice, { dosis, salida });
+    } else nuevas.set(p.indice, { dosis });
+  }
   if ([...nuevas].every(([i, n]) => s.piezas[i]!.valor === n.dosis)) return null;
   const r = cambiarDosisDeTodas(s, nuevas);
   if (!r) return null;
