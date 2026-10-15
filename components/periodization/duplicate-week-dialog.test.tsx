@@ -225,6 +225,21 @@ describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
     })
   })
 
+  it("sin elegir nada, el pegado recibe TODAS las casillas que enseña la tabla (lo que se ve es lo que se escribe)", async () => {
+    abrir(true)
+    await screen.findByTestId("selector-peldano")
+    expect(previewMock).toHaveBeenLastCalledWith("a", ["b"], { progresar: true })
+
+    fireEvent.click(screen.getByRole("button", { name: "Duplicar" }))
+    await waitFor(() => expect(duplicateMock).toHaveBeenCalled())
+    expect(duplicateMock).toHaveBeenCalledWith("a", ["b"], {
+      replace: false,
+      progresar: true,
+      reemplazarLoMio: false,
+      elecciones: [{ semana: "b", origen: "src-mar", workoutId: 402 }],
+    })
+  })
+
   it("«Escribir otro» abre el panel en esa celda y nivel, y el peldaño nuevo queda elegido para esa semana", async () => {
     abrir(true)
     const selector = await screen.findByTestId("selector-peldano")
