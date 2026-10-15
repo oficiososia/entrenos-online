@@ -23,6 +23,7 @@ const fetchMock = vi.fn();
 global.fetch = fetchMock;
 
 import { toast } from "sonner";
+import { DIAS_MINIMOS_PARA_RESUMIR } from "@/lib/corpus/minimo-para-resumir";
 import type { FilaDeTemporadaPasada } from "@/lib/corpus/temporadas-pasadas";
 import type { ResumenTemporada } from "@/lib/ai/resumen-temporada-historica";
 import { TablaTemporadasPasadas } from "./tabla-temporadas-pasadas";
@@ -139,15 +140,27 @@ describe("TablaTemporadasPasadas", () => {
     await waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));
   });
 
-  it("una temporada sin filas no se puede generar; un error enseña su mensaje", () => {
+  it("por debajo del mínimo de días no hay botón: la fila sale con sus días y «< 28 días»; un error enseña su mensaje", () => {
     render(
       <TablaTemporadasPasadas
         athleteId={ATLETA}
-        filas={[fila({ dias: 0 }), fila({ id: "otra", etiqueta: "25/26", estado: "error", errorMensaje: "La IA tardó demasiado." })]}
+        filas={[
+          fila({ id: "casi-vacia", etiqueta: "26/27", dias: 1 }),
+          fila({ id: "justa", etiqueta: "25/26", dias: DIAS_MINIMOS_PARA_RESUMIR - 1 }),
+          fila({ id: "otra", etiqueta: "24/25", dias: DIAS_MINIMOS_PARA_RESUMIR, estado: "error", errorMensaje: "La IA tardó demasiado." }),
+        ]}
       />,
     );
-    const [vacia] = screen.getAllByRole("button", { name: /Generar resumen/ });
-    expect((vacia as HTMLButtonElement).disabled).toBe(true);
+    const filaDe = (etiqueta: string) => screen.getByRole("button", { name: new RegExp(etiqueta) }).closest("tr")!;
+
+    for (const etiqueta of ["26/27", "25/26"]) {
+      expect(within(filaDe(etiqueta)).queryByRole("button", { name: /Generar resumen/ })).toBeNull();
+      expect(within(filaDe(etiqueta)).getByTestId("pocos-dias").textContent).toBe(`< ${DIAS_MINIMOS_PARA_RESUMIR} días`);
+    }
+    expect(within(filaDe("26/27")).getByText("1")).toBeTruthy();
+
+    const conMinimo = within(filaDe("24/25")).getByRole("button", { name: /Generar resumen/ }) as HTMLButtonElement;
+    expect(conMinimo.disabled).toBe(false);
     expect(screen.getByText("La IA tardó demasiado.")).toBeTruthy();
   });
 

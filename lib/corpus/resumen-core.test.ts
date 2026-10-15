@@ -12,6 +12,7 @@ import { NoObjectGeneratedError } from "ai";
 
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
 import { RESUMEN_GUARDAS, type ResumenLlm } from "@/lib/ai/resumen-temporada-historica";
+import { DIAS_MINIMOS_PARA_RESUMIR } from "@/lib/corpus/minimo-para-resumir";
 import { costeDeUso, generarResumenDeTemporada } from "@/lib/corpus/resumen-core";
 
 const COACH = "99999999-9999-4999-8999-999999999999";
@@ -55,10 +56,18 @@ function fila(n: number, dia: string, titulo: string, descripcion = "20'Z1") {
   };
 }
 
+/** «2024-08-06» + n semanas. */
+const semanasDespues = (n: number) => new Date(Date.UTC(2024, 7, 6 + 7 * n)).toISOString().slice(0, 10);
+
+/** Rodajes semanales desde agosto, sin nombres: lo que falta para llegar a `n` días planificados. */
+const relleno = (n: number) => Array.from({ length: n }, (_, i) => fila(100 + i, semanasDespues(i), "Rodaje Z1"));
+
 const FILAS = [
   fila(1, "2024-07-09", "8x2' Z4 con Lucía"),
   fila(2, "2024-07-16", "4x6' Z4", "4x6' Z4 r=2' (Fernández a tope)"),
   fila(3, "2024-07-23", "3x8' Z4"),
+  // Hasta el mínimo para resumir, ni uno más.
+  ...relleno(DIAS_MINIMOS_PARA_RESUMIR - 3),
 ];
 
 function bd(extraTemporada: Record<string, unknown> = {}, filas = FILAS) {
@@ -313,9 +322,33 @@ describe("generarResumenDeTemporada — fallos: el coste se registra SIEMPRE", (
 describe("generarResumenDeTemporada — lo que no llega a llamar", () => {
   it("sin filas planificadas no gasta: 409, sin llamada y sin uso", async () => {
     const r = await generar(bd({}, []));
-    expect(r).toMatchObject({ ok: false, status: 409, codigo: "sin_sesiones" });
+    expect(r).toMatchObject({ ok: false, status: 409, codigo: "pocos_dias", mensaje: "Esta temporada no tiene nada planificado que resumir." });
     expect(generateObjectMock).not.toHaveBeenCalled();
     expect(registrarUso).not.toHaveBeenCalled();
+  });
+
+  it("por debajo del mínimo de días tampoco (1 día, como la 26/27 del 15-oct, o uno menos del mínimo): 409 sin llamada", async () => {
+    for (const filas of [FILAS.slice(0, 1), FILAS.slice(0, DIAS_MINIMOS_PARA_RESUMIR - 1)]) {
+      const b = bd({}, filas);
+      const r = await generar(b);
+      expect(r).toMatchObject({
+        ok: false,
+        status: 409,
+        codigo: "pocos_dias",
+        mensaje: `Esta temporada tiene ${filas.length} días planificados: para resumirla hacen falta al menos ${DIAS_MINIMOS_PARA_RESUMIR}.`,
+      });
+      // Ni se marca como error ni se apunta coste: no ha pasado nada.
+      expect(b.filas("corpus_temporadas")[0]).toMatchObject({ estado: "pendiente", coste_usd: null, error_mensaje: null });
+    }
+    expect(generateObjectMock).not.toHaveBeenCalled();
+    expect(registrarUso).not.toHaveBeenCalled();
+  });
+
+  it("con el mínimo justo, sí llama", async () => {
+    generateObjectMock.mockResolvedValue({ object: BUENA, usage: USO, finishReason: "stop" });
+    expect(FILAS).toHaveLength(DIAS_MINIMOS_PARA_RESUMIR);
+    expect((await generar(bd())).ok).toBe(true);
+    expect(generateObjectMock).toHaveBeenCalledTimes(1);
   });
 
   it("si no se puede leer el roster NO se envía nada (no hay garantía de borrar los nombres)", async () => {

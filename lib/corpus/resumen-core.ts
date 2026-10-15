@@ -5,7 +5,10 @@
  *
  * El recorrido, y por qué en este orden:
  *   1. Lee la temporada y lo planificado (`sesionesDeTemporada`, RLS: solo las
- *      del entrenador). Sin filas no se llama al modelo.
+ *      del entrenador). Con menos de `DIAS_MINIMOS_PARA_RESUMIR` días
+ *      planificados (`minimo-para-resumir.ts`) no se llama al modelo: la
+ *      pantalla ya no lo ofrece, y aquí se niega igual (409) por si se llama a
+ *      la ruta a mano.
  *   2. Lee el roster del entrenador para borrar sus nombres ANTES de enviar
  *      (§3.6.1, `lib/corpus/nombres-del-roster.ts`). Si el roster no se puede
  *      leer, NO se envía nada: sin la lista no hay garantía de que un nombre
@@ -59,6 +62,7 @@ import {
   type ResumenTemporada,
 } from "@/lib/ai/resumen-temporada-historica";
 import { registrarError } from "@/lib/errores-registro";
+import { DIAS_MINIMOS_PARA_RESUMIR, sePuedeResumir } from "@/lib/corpus/minimo-para-resumir";
 import { leerPalabrasDelRoster } from "@/lib/corpus/nombres-del-roster";
 import { sesionesDeTemporada } from "@/lib/corpus/sesiones";
 import { VEREDICTO_PENDIENTE, caducarSiHaySesionesPosteriores } from "@/lib/corpus/temporadas-core";
@@ -128,7 +132,7 @@ export function costeDeUso(usage: UsoDeLlamada | undefined, modelo: ModelKey): n
   return Math.round(coste * 1e6) / 1e6;
 }
 
-export type CodigoDeFallo = "no_existe" | "sin_sesiones" | "lectura" | "roster" | "ia" | "guardar" | "caducada";
+export type CodigoDeFallo = "no_existe" | "pocos_dias" | "lectura" | "roster" | "ia" | "guardar" | "caducada";
 
 export type ResultadoDelResumen =
   | { ok: true; resumen: ResumenTemporada; costeUsd: number | null; modelo: ModelKey }
@@ -161,12 +165,15 @@ export async function generarResumenDeTemporada(
     return { ok: false, status: 500, codigo: "lectura", mensaje, costeUsd: null };
   }
   const { temporada, sesiones } = lectura;
-  if (sesiones.length === 0) {
+  if (!sePuedeResumir(sesiones.length)) {
     return {
       ok: false,
       status: 409,
-      codigo: "sin_sesiones",
-      mensaje: "Esta temporada no tiene nada planificado que resumir.",
+      codigo: "pocos_dias",
+      mensaje:
+        sesiones.length === 0
+          ? "Esta temporada no tiene nada planificado que resumir."
+          : `Esta temporada tiene ${sesiones.length} días planificados: para resumirla hacen falta al menos ${DIAS_MINIMOS_PARA_RESUMIR}.`,
       costeUsd: null,
     };
   }
