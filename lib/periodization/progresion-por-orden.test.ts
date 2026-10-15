@@ -263,9 +263,11 @@ describe("SOLO SUS PELDAÑOS: los de máquina no se recorren solos (dueño, 15-o
     expect(en(e, q(1), 1, false, { pasosPorOrden: { porSemanaDeCarga: 2 } })!.posicion).toBe(5);
   });
 
-  it("aprobado por él cuenta como suyo; uno de máquina entra SOLO si lo elige, y la cadena sigue desde ahí", () => {
-    const e = nivel([C, M, "coach_approved", M, C]);
+  it("aprobado NO es suyo (aprobar no es escribir); uno de máquina entra SOLO si lo elige, y la cadena sigue desde ahí", () => {
+    const e = nivel([C, M, C, M, "coach_approved"]);
     expect(en(e, q(1), 1)).toMatchObject({ workoutId: q(3), estado: "sube" });
+    // Pasado su p3 solo quedan de máquina (el aprobado incluido): se repite.
+    expect(en(e, q(3), 1)).toMatchObject({ workoutId: q(3), estado: "repite_sin_suyos" });
     expect(en(e, q(1), 1, false, { elegido: q(2) })).toMatchObject({ workoutId: q(2), estado: "elegido" });
     // Eligió el M2 en la +1: la +2 sigue por SUS peldaños desde ahí (p3).
     expect(en(e, q(1), 2, false, { desde: { workoutId: q(2), pasos: 1 } })).toMatchObject({ workoutId: q(3) });

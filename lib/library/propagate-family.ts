@@ -14,8 +14,8 @@
  * - Si un block-nivel tiene `level_locked = true` → se salta ese nivel completo.
  * - Si un peldaño concreto tiene `peldano_locked = true` → se conserva ese
  *   peldaño y no se sobrescribe.
- * - Si el peldaño derivado es SUYO —notación propia y no generado por máquina,
- *   ver `esPeldanoDelEntrenador`— se conserva TAMBIÉN, sin necesidad de
+ * - Si el peldaño derivado es SUYO —con notación y `esDelEntrenador`
+ *   (version-lineage.ts)— se conserva TAMBIÉN, sin necesidad de
  *   candado. Es su decisión textual: «baja el N10 a los peldaños vacíos y a los
  *   generados, pero no pisa lo que escribiste tú». Depender del candado no
  *   servía: hay 9 en toda la base y 0 `level_locked`.
@@ -71,7 +71,7 @@ import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structur
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics"
 import { medirEstructura, desfaseNotacion } from "@/lib/workouts/structure-loss"
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync"
-import { esPeldanoDelEntrenador } from "@/lib/library/version-lineage"
+import { esDelEntrenador } from "@/lib/library/version-lineage"
 
 type Db = SupabaseClient<Database>
 
@@ -272,8 +272,8 @@ export type PropagateFamilyResult =
       /**
        * PELDAÑOS SUYOS QUE NO SE HAN TOCADO — SIN NECESIDAD DE CANDADO.
        *
-       * Los que `esPeldanoDelEntrenador` reconoce como escritos por él: tienen
-       * notación propia y no los generó la máquina. Antes se reescribía su
+       * Los que reconoce como escritos por él: tienen notación propia y
+       * `esDelEntrenador` (version-lineage.ts). Antes se reescribía su
        * estructura (y se los marcaba `machine_generated`) salvo que llevaran
        * `peldano_locked`, que en toda la base son 9. Ahora se saltan enteros.
        *
@@ -878,8 +878,14 @@ export async function propagateFamily(
        * la obvia (no se le pisa la estructura) y la que no se ve — el UPDATE de
        * más abajo marca `source: "machine_generated"`, así que una sola pasada
        * convertía sus peldaños en «de máquina» y a partir de ahí ninguna señal
-       * podía volver a distinguirlos. Ver `esPeldanoDelEntrenador` para las
-       * cifras de las dos caras.
+       * podía volver a distinguirlos.
+       *
+       * SUYO es `esDelEntrenador(source)`, la única definición (su regla del
+       * 15-oct: «el resto son variaciones hechas con IA»). Hasta el 15-oct este
+       * guardia daba por suyo `unknown` y NULL; desde entonces son de máquina:
+       * las 22 filas `unknown` de natación·Z4 (`desarrollo_habilidad` y
+       * `desarrollo_progresion`, sus dos familias con regla) ya no se respetan.
+       * Y un peldaño SIN notación es un hueco, no una obra suya: se rellena.
        *
        * Lo que esto NO cubre, dicho aquí para que no se dé por cubierto: el
        * paso 5d sigue BORRANDO peldaños derivados cuyo `variation_index` ya no
@@ -887,7 +893,7 @@ export async function propagateFamily(
        * Ahí quien avisa es el diálogo, que los enumera y exige confirmación
        * aparte — el camino silencioso de `catalog-cell-actions.ts` no.
        */
-      if (existing && esPeldanoDelEntrenador(existing)) {
+      if (existing && (existing.description ?? "").trim().length > 0 && esDelEntrenador(existing.source)) {
         peldanosDelEntrenador++
         continue
       }

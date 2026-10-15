@@ -40,10 +40,9 @@ import {
   escribirPeldanoCore,
   type PeldanoEscrito,
 } from "@/lib/library/catalog-cell-core";
-import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-lineage";
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { contextoDeCelda, type OpcionesDeDerivacion } from "@/lib/library/derivar-nivel";
-import { esSuyo } from "@/lib/library/derivar/celda";
 import { leerCeldaDerivable, type CeldaDeBase, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { planearDiezNiveles, type NivelPlaneado, type Ocupacion } from "@/lib/library/derivar/diez-niveles";
 
@@ -281,10 +280,10 @@ export async function escribirSemillaDelPlan(
       nivel_lleno: {
         nivel,
         candidatos_maquina: delNivel
-          .filter((p) => !esSuyo(p))
+          .filter((p) => !esDelEntrenador(p.source))
           .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto, source: p.source })),
         suyos: delNivel
-          .filter((p) => esSuyo(p))
+          .filter((p) => esDelEntrenador(p.source))
           .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto })),
         motivo: SIN_ARCHIVO,
       },

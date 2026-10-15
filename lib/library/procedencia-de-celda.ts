@@ -21,7 +21,7 @@
  * pura. `matriz-celda.ts` lo reexporta para que nadie tenga que cambiar de sitio.
  */
 
-import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
+import { asWorkoutSource, esDelEntrenador } from "@/lib/library/version-lineage";
 import type { VozDeMaterial } from "@/lib/workouts/cell-matrix";
 
 /**
@@ -64,7 +64,7 @@ export function procedenciaDeCelda(
   let suyos = 0;
   let sinDeterminar = 0;
   for (const p of peldanos) {
-    if (isCoachOwn(p.source)) suyos += 1;
+    if (esDelEntrenador(p.source)) suyos += 1;
     else if (asWorkoutSource(p.source) === "unknown") sinDeterminar += 1;
   }
   return {

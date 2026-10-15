@@ -3,7 +3,8 @@ import { describe, it, expect } from "vitest";
 import {
   asWorkoutSource,
   badgeForSource,
-  isCoachOwn,
+  esDeMaquina,
+  esDelEntrenador,
   resolveLineages,
   hasVersionLineage,
   WORKOUT_SOURCES,
@@ -33,23 +34,31 @@ describe("asWorkoutSource", () => {
   });
 });
 
-describe("isCoachOwn", () => {
+describe("esDelEntrenador / esDeMaquina — la única definición de «suyo»", () => {
   it("es true solo para lo que salió de su cabeza", () => {
-    expect(isCoachOwn("coach_authored")).toBe(true);
-    expect(isCoachOwn("coach_dictated")).toBe(true);
-    expect(isCoachOwn("coach_imported")).toBe(true);
+    expect(esDelEntrenador("coach_authored")).toBe(true);
+    expect(esDelEntrenador("coach_dictated")).toBe(true);
+    expect(esDelEntrenador("coach_imported")).toBe(true);
+    // Los valores viejos que siguen vivos se traducen antes de decidir.
+    expect(esDelEntrenador("coach")).toBe(true);
+    expect(esDelEntrenador("voice")).toBe(true);
   });
 
   it("aprobar NO es escribir", () => {
     // La distinción entera del vocabulario, en una línea.
-    expect(isCoachOwn("coach_approved")).toBe(false);
+    expect(esDelEntrenador("coach_approved")).toBe(false);
   });
 
-  it("es false para máquina y para lo desconocido", () => {
-    expect(isCoachOwn("machine_generated")).toBe(false);
-    expect(isCoachOwn("machine_composed")).toBe(false);
-    expect(isCoachOwn("unknown")).toBe(false);
-    expect(isCoachOwn(null)).toBe(false);
+  it("es false para máquina y para lo desconocido: su «el resto son variaciones hechas con IA»", () => {
+    for (const s of ["machine_generated", "machine_composed", "llm_variation", "unknown", null, undefined, "cualquier_cosa"]) {
+      expect(esDelEntrenador(s), String(s)).toBe(false);
+    }
+  });
+
+  it("esDeMaquina es exactamente su contrario, para cada origen", () => {
+    for (const s of [...WORKOUT_SOURCES, "coach", "voice", "llm_variation", null, undefined]) {
+      expect(esDeMaquina(s), String(s)).toBe(!esDelEntrenador(s));
+    }
   });
 });
 

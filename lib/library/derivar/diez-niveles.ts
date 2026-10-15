@@ -11,7 +11,7 @@
  * suya cambiada en números, y no hace falta `scaling_rule`.
  *
  * Las reglas de cada sitio (su respuesta del 15-oct, §8.4):
- *  · un peldaño SUYO (`esPeldanoDelEntrenador`) se respeta, y la cadena sigue
+ *  · un peldaño SUYO (`esDelEntrenador`, con notación) se respeta, y la cadena sigue
  *    desde el suyo — su escalera manda sobre la derivada;
  *  · un candado (nivel o peldaño) se respeta;
  *  · un sitio vacío se escribe; uno con una derivada nuestra
@@ -25,7 +25,7 @@
  * Quién lo llama: `lib/library/generar-diez-niveles.ts` (escribe) y sus tests.
  */
 
-import { esPeldanoDelEntrenador } from "@/lib/library/version-lineage";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { OPERADORES, type Operador } from "@/lib/workouts/operadores";
 import { derivarPeldano, dondeLoEscribe, type ContextoDeCelda } from "@/lib/library/derivar-nivel";
 
@@ -96,14 +96,9 @@ export function planearDiezNiveles(
     let roto = false;
     for (let j = semilla.nivel + sentido; j >= 1 && j <= 10; j += sentido) {
       const { ocupante, nivelBloqueado } = ocupacion(j);
-      // SUYO = lo que respeta la bajada (`esPeldanoDelEntrenador`) menos
-      // `unknown`: su respuesta del 15-oct (§8.4) pone `unknown` con lo de
-      // máquina. No cambia lo que se escribe —ni uno ni otro se pisan—, sí desde
-      // dónde sigue la cadena.
-      const suyo =
-        ocupante !== null &&
-        ocupante.source !== "unknown" &&
-        esPeldanoDelEntrenador({ description: ocupante.texto, source: ocupante.source });
+      // SUYO = `esDelEntrenador` con notación: la única definición (su
+      // respuesta del 15-oct pone `unknown` con lo de máquina).
+      const suyo = ocupante !== null && ocupante.texto.trim().length > 0 && esDelEntrenador(ocupante.source);
       if (ocupante && suyo) {
         plan.set(j, { nivel: j, accion: "suyo", texto: ocupante.texto, operador: null, coincide_con: null, ocupante });
         previo = ocupante.texto;

@@ -11,7 +11,8 @@ import { describe, expect, it } from "vitest";
 import { normalizarTexto, leerSesion } from "@/lib/workouts/sesion-leida";
 import { contextoDeCelda } from "@/lib/library/derivar-nivel";
 import { CELDAS_ORACULO, celdaDeFixture, celdaFija } from "./oraculo-fixture";
-import { esSuyo, peldanoEn, type CeldaDerivable } from "./celda";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { peldanoEn, type CeldaDerivable } from "./celda";
 import { planearDiezNiveles, type Ocupacion } from "./diez-niveles";
 
 const libre: Ocupacion = () => ({ ocupante: null, nivelBloqueado: false });
@@ -64,7 +65,7 @@ describe("la cadena sobre todas sus columnas completas de las nueve celdas", () 
       const celda = celdaDeFixture(c);
       for (let vi = 1; vi <= 10; vi++) {
         const columna = Array.from({ length: 10 }, (_, i) => peldanoEn(celda, i + 1, vi));
-        if (columna.some((p) => !p || !esSuyo(p))) continue;
+        if (columna.some((p) => !p || !esDelEntrenador(p.source))) continue;
         const r = reproduce(celda, vi);
         total += 9;
         iguales += r.iguales;

@@ -72,8 +72,8 @@ import {
   type SesionLeida,
 } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
-import { SOURCE_FAMILY, asWorkoutSource, type SourceFamily } from "@/lib/library/version-lineage";
-import { esSuyo, escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
+import { SOURCE_FAMILY, asWorkoutSource, esDelEntrenador, type SourceFamily } from "@/lib/library/version-lineage";
+import { escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
 import { frecuenciasDeCelda, medirCelda, type Explicacion, type MedidaDeCelda } from "@/lib/library/derivar/oraculo";
 import { tablaDeSalidas, type TablaDeSalidas } from "@/lib/library/derivar/tabla-de-salidas";
 
@@ -168,7 +168,7 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
   const vocabulario = new Map<string, Set<number>>();
   const tramoMasLargo = new Map<string, number>();
   for (const p of celda.peldanos) {
-    if (!esSuyo(p)) continue;
+    if (!esDelEntrenador(p.source)) continue;
     const norm = normalizarTexto(p.texto);
     if (!porTexto.has(norm)) porTexto.set(norm, []);
     porTexto.get(norm)!.push({ nivel: p.nivel, variation_index: p.variation_index });

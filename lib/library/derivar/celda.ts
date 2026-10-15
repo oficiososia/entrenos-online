@@ -14,7 +14,6 @@
  */
 
 import type { DisciplineCode } from "@/lib/workouts/parser";
-import { isCoachOwn } from "@/lib/library/version-lineage";
 
 export interface PeldanoDeCelda {
   workout_id: number;
@@ -40,11 +39,6 @@ export interface CeldaDerivable {
   niveles: NivelDeCelda[];
   /** Todos los peldaños con `variation_index`, suyos y de máquina. */
   peldanos: PeldanoDeCelda[];
-}
-
-/** ¿Lo escribió él? (`coach_authored` · `coach_dictated` · `coach_imported`). */
-export function esSuyo(p: Pick<PeldanoDeCelda, "source">): boolean {
-  return isCoachOwn(p.source);
 }
 
 /** Sus peldaños de un nivel, en SU orden. */
