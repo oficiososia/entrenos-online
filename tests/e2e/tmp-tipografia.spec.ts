@@ -219,10 +219,10 @@ test.describe("@auth-required rampa tipográfica", () => {
       }
     }
 
-    // 5. La periodización
-    await ir(page, "/periodization");
-    const r5 = await informe(page, "05-periodization");
-    resumen.push(`/periodization → ${r5.pequenos.length} nodos <12px · ${r5.flojos.size} pares flojos`);
+    // 5. La temporada del equipo (lo que era «Periodización», 15-oct-2026)
+    await ir(page, "/athletes?vista=temporada");
+    const r5 = await informe(page, "05-temporada-del-equipo");
+    resumen.push(`/athletes?vista=temporada → ${r5.pequenos.length} nodos <12px · ${r5.flojos.size} pares flojos`);
 
     console.log("\n===== RESUMEN =====");
     for (const l of resumen) console.log("  " + l);
