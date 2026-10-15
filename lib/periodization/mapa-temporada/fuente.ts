@@ -62,6 +62,8 @@ export interface CarreraDelMapa {
 
 /** Lo de un atleta que el motor del mapa necesita. */
 export interface AtletaParaElMapa {
+  /** Para los avisos («Sin CTL de partida para Ana»). */
+  nombre?: string;
   horas: number | null;
   horasMaximas: number | null;
   ciclo: number | null;
@@ -197,6 +199,7 @@ export function entradaDelMapa(args: {
     ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
     ctl_inicial: atleta?.ctl ?? null,
     modalidad: atleta?.modalidad ?? "triathlon",
+    nombre_atleta: atleta?.nombre ?? null,
     distancia_referencia: distancia,
     edad_atleta: atleta?.edad ?? null,
     incluye_gimnasio: atleta?.incluyeGimnasio ?? true,

@@ -179,6 +179,8 @@ export interface EntradaMapaTemporada {
   atl_inicial?: number | null;
   /** Modalidad (reparto de tiempo entre deportes). */
   modalidad: Modality;
+  /** El atleta con el que se calcula («CTL de»), para nombrarlo en los avisos. */
+  nombre_atleta?: string | null;
   /** Distancia que indexa el reparto de tiempo (`timeShareFor`). */
   distancia_referencia: EventDistance;
   /** Disciplina del tope de rampa (`rampCapPerWeek`). Defecto: triatlón. */

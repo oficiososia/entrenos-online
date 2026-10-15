@@ -1,15 +1,17 @@
 "use client";
 
 /**
- * mapa-de-temporada.tsx — EL MAPA DE TEMPORADA de un plan, del grupo
- * (`/athletes/grupos/[id]/temporada`) o de un atleta
- * (`/athletes/[id]/temporada`): una TABLA como la Foto del plan
+ * mapa-de-temporada.tsx — EL MAPA DE TEMPORADA de un plan, del grupo (su
+ * ficha, pestaña Temporada: `/athletes/grupos/[id]?tab=temporada`) o de un
+ * atleta (`/athletes/[id]/temporada`): una TABLA como la Foto del plan
  * (`tabla-del-mapa.tsx`), la temporada entera por meses — carreras en su
- * semana, el bloque de cada deporte, el bloque, tipo de semana, horas, CTL y
- * TSB «de» un atleta (el grupo no tiene CTL propio; en el plan de un atleta,
- * él solo) — y debajo los
- * avisos por reglas. Sin IA. Cambio del entrenador del 14-oct-2026: menos
- * texto, una tabla densa, y un pop-up pequeño por celda.
+ * semana, el bloque de cada deporte, el bloque, tipo de semana, horas, CTL,
+ * TSB y la gráfica de forma «de» un atleta (el grupo no tiene CTL propio; en
+ * el plan de un atleta, él solo) —, debajo la SEMANA tocada si el dueño la
+ * sabe pintar (`debajoDeLaSemana`: en el grupo, sus huecos) y los avisos por
+ * reglas. Sin IA. Cambios del entrenador del 14-oct-2026 (menos texto, una
+ * tabla densa, un pop-up pequeño por celda) y del 15-oct (columnas anchas con
+ * scroll propio, límites de bloque que se arrastran, la gráfica de vuelta).
  *
  * Dos modos y una regla: NADA se escribe hasta que él lo pide, y siempre con
  * vista previa y deshacer.
@@ -77,12 +79,31 @@ export interface PropsDelMapa {
   acciones: AccionesDelMapa;
   /** `true` = borrador de un plan nuevo aunque ya haya plan. */
   nuevo: boolean;
-  /** La ruta de esta pantalla (sin parámetros): `?plan=<id>` y `?nuevo=1` se añaden aquí. */
+  /**
+   * La ruta de esta pantalla, con los parámetros que deba conservar (p. ej.
+   * `?tab=temporada`): `plan=<id>` y `nuevo=1` se añaden aquí.
+   */
   ruta: string;
   /** Clave del borrador sin crear guardado en este dispositivo (una por dueño). */
   claveBorradorLocal: string;
   /** La línea de la vista previa sobre a quién llega lo guardado (o null). */
   notaDeVistaPrevia: string | null;
+  /**
+   * LA SEMANA ABIERTA debajo de la tabla (tocar una semana del plan guardado):
+   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos). Sin él, las
+   * semanas no se abren. Recibe el lunes de la semana.
+   */
+  debajoDeLaSemana?: (lunes: string) => React.ReactNode;
+}
+
+/** `ruta` con un parámetro más (respeta los que ya lleva, como `?tab=`). */
+function enlace(ruta: string, clave: string, valor: string): string {
+  const [camino, query = ""] = ruta.split("?");
+  const p = new URLSearchParams(query);
+  p.delete("plan");
+  p.delete("nuevo");
+  p.set(clave, valor);
+  return `${camino}?${p.toString()}`;
 }
 
 function leerCrudo(clave: string): string | null {
@@ -132,7 +153,7 @@ function borradorInicial(d: DatosDelMapa): BorradorDelMapa {
 
 type UltimoGuardado = { tipo: "creado"; planId: string; nombre: string } | { tipo: "editado"; antes: BorradorDelMapa } | null;
 
-export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLocal, notaDeVistaPrevia }: PropsDelMapa) {
+export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLocal, notaDeVistaPrevia, debajoDeLaSemana }: PropsDelMapa) {
   const router = useRouter();
   const plan = nuevo ? null : datos.plan;
   const modo: "borrador" | "plan" = plan ? "plan" : "borrador";
@@ -142,6 +163,12 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
   const [historial, setHistorial] = React.useState<BorradorDelMapa[]>([]);
   const [nombre, setNombre] = React.useState("");
   const [seleccion, setSeleccion] = React.useState<SeleccionDelMapa | null>(null);
+  // La semana abierta debajo: la de hoy si el plan la cubre; si no, la primera del plan.
+  const [semanaAbierta, setSemanaAbierta] = React.useState<string | null>(() => {
+    if (!plan || !debajoDeLaSemana) return null;
+    const hoy = lunesDe(datos.hoy);
+    return hoy >= plan.inicio && hoy <= plan.fin ? hoy : lunesDe(plan.inicio);
+  });
   const [dialogo, setDialogo] = React.useState<"crear" | "guardar" | null>(null);
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);
   const [deshaciendo, startDeshacer] = React.useTransition();
@@ -263,7 +290,7 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
       else {
         toast.success(`Deshecho: «${r.data.nombre}» ya no existe.`);
         setUltimo(null);
-        router.replace(`${ruta}?nuevo=1`);
+        router.replace(enlace(ruta, "nuevo", "1"));
         router.refresh();
       }
     });
@@ -429,8 +456,6 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
         </div>
       </section>
 
-      <VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />
-
       <TablaDelMapa
         borrador={borrador}
         mapa={mapa}
@@ -442,7 +467,13 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
         cicloPorDefecto={datos.dueno.ciclo}
         casillasCompletas={plan ? plan.casillasCompletas : true}
         verComoNombre={atleta?.nombre ?? null}
+        hoy={datos.hoy}
+        semanaAbierta={semanaAbierta}
+        onSemana={modo === "plan" && debajoDeLaSemana ? setSemanaAbierta : undefined}
+        barra={<VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />}
       />
+
+      {modo === "plan" && debajoDeLaSemana && semanaAbierta ? debajoDeLaSemana(semanaAbierta) : null}
 
       <AvisosDelMapa avisos={mapa.avisos} onBloque={(i) => setSeleccion({ bloque: i, deporte: null })} avisosDeLectura={datos.avisosDeLectura} />
 
@@ -484,7 +515,7 @@ export function MapaDeTemporada({ datos, acciones, nuevo, ruta, claveBorradorLoc
         onCreado={(planId, nombreCreado) => {
           guardarBorradorLocal(claveBorradorLocal, null);
           setUltimo({ tipo: "creado", planId, nombre: nombreCreado });
-          router.replace(`${ruta}?plan=${planId}`);
+          router.replace(enlace(ruta, "plan", planId));
           router.refresh();
         }}
         onGuardado={(antes) => {

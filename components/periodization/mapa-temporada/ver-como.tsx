@@ -39,7 +39,7 @@ export function VerComo({
             )}
           >
             <span className="font-medium">{a.nombre}</span>
-            <span className="font-mono tabular-nums text-muted-foreground">{a.ctl != null ? formatNumber(a.ctl, 0) : "·"}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">{a.ctl != null ? formatNumber(a.ctl, 0) : "—"}</span>
           </button>
         );
       })}

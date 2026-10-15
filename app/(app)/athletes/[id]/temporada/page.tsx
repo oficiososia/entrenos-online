@@ -24,7 +24,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
  * `/athletes/[id]/temporada` — EL MAPA DE TEMPORADA del plan de UN ATLETA: el
- * mismo mapa que el del grupo (`/athletes/grupos/[id]/temporada`), con él solo
+ * mismo mapa que el del grupo (`/athletes/grupos/[id]?tab=temporada`), con él solo
  * en «CTL de». Los datos salen de `leerMapaDelAtleta`
  * (lib/periodization/mapa-temporada/fuente-del-atleta-queries.ts) y la
  * escritura está en `app/(app)/periodization/temporada-actions.ts`.

@@ -1,32 +1,50 @@
 "use client";
 
 /**
- * tabla-del-mapa.tsx — LA TABLA del mapa de temporada del grupo, con el
- * aspecto de la Foto del plan (`periodization-foto.tsx`, mismas clases en
- * `estilo-tabla-de-semanas.ts`): semanas en columnas agrupadas por MES y, en
- * filas, las carreras en su semana, el bloque de cada deporte, el bloque, el
- * tipo de semana, las horas, CTL y TSB.
+ * tabla-del-mapa.tsx — LA TABLA del mapa de temporada (del grupo o de un
+ * atleta), con el aspecto de la Foto del plan (`periodization-foto.tsx`,
+ * mismas clases en `estilo-tabla-de-semanas.ts`): semanas en columnas
+ * agrupadas por MES y, en filas, las carreras en su semana, el bloque de cada
+ * deporte, el bloque, el tipo de semana, las horas, CTL, TSB y la gráfica de
+ * forma (`forma-prevista.tsx`) alineada con las mismas columnas.
  *
  * Abarca la TEMPORADA entera (`semanasDeLaTemporada`): del inicio del plan a
  * la última carrera del grupo o de un subgrupo más su transición. Lo que el
  * plan aún no cubre sale rayado («sin plan»).
  *
- * Tocar la celda de un deporte abre un pop-up SOLO de ese deporte; tocar la
- * del bloque, el de sus límites, nombre y horas; tocar una carrera, su
- * detalle. Los gestos los decide `mapa-de-temporada.tsx` (`onCambio`).
+ * Para PLANIFICAR (queja del entrenador, 15-oct-2026: «no se puede planificar
+ * bien»): columnas-semana anchas (`SEMANA_PX`) con scroll horizontal SOLO
+ * dentro de la tabla, la columna de etiquetas fija, ajuste por semana
+ * (scroll-snap), ◀ ▶ y un selector de mes para saltar, y al abrir se centra
+ * en la semana abierta, en hoy o en el inicio del plan.
+ *
+ * Gestos (los decide `mapa-de-temporada.tsx` con `onCambio`):
+ *   · tocar la celda de un deporte → pop-up SOLO de ese deporte;
+ *   · tocar la del bloque → el de sus semanas, descarga, nombre y horas;
+ *   · ARRASTRAR el asa del límite de un bloque (dedo o ratón, 44 px, por
+ *     semanas) → el mismo cambio que «semanas − N +» del pop-up
+ *     (`cambiarSemanas` del borrador): se ve al momento y se guarda con
+ *     «Guardar cambios…»;
+ *   · tocar el lunes de una semana (o sus horas, CTL o TSB) → abre esa semana
+ *     debajo (`onSemana`, si la pantalla tiene vista de semana);
+ *   · tocar el tipo de una semana → carga ↔ descarga.
  */
 
 import * as React from "react";
+import { ChevronLeft, ChevronRight, GripVertical } from "lucide-react";
 
+import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
-import { formatShortDate } from "@/lib/periodization/utils";
+import { formatShortDate, parseDate } from "@/lib/periodization/utils";
 import {
   DEPORTES_DEL_MAPA,
   NOMBRE_DEL_DEPORTE,
+  SEMANAS_MAX,
   alternarSemana,
+  cambiarSemanas,
   estadoDeCasilla,
   finDeBloque,
   inicioDeBloque,
@@ -34,13 +52,14 @@ import {
   notaDeCasilla,
   ponerCasilla,
   semanasDelBorrador,
+  semanasTotales,
   textoCortoDeCasilla,
   textoDeTramo,
   type BorradorDelMapa,
   type DeporteDelMapa,
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
-import { carrilesDeCarreras, mesesDeLasSemanas, semanaDeFecha, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
+import { carrilesDeCarreras, lunesDe, mesesDeLasSemanas, semanaDeFecha, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
 import type { MapaTemporada, SemanaMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { esSemanaDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
@@ -57,8 +76,14 @@ import {
 import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
 import { EditorDeBloque, EditorDeCasilla } from "./editor-de-bloque";
+import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+/** Ancho de una columna-semana: cabe «Base 1», «C» con su dedo y «+12». */
+export const SEMANA_PX = 64;
+/** Ancho de la columna de etiquetas (fija al desplazar). */
+const ETIQUETA_PX = 96;
 
 /** La etiqueta corta de cada deporte (la columna de etiquetas es estrecha). */
 const ETIQUETA_DEPORTE: Record<DeporteDelMapa, string> = {
@@ -75,7 +100,6 @@ const TINTE: Record<DeporteDelMapa, string> = {
   gimnasio: "bg-violet-500/15",
 };
 
-
 const RAYADO = "bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,var(--color-border)_4px,var(--color-border)_5px)]";
 
 type Tramo = { tipo: "bloque"; indice: number; desde: number; span: number } | { tipo: "sin_plan"; desde: number; span: number };
@@ -89,7 +113,16 @@ function tipoDeSemana(s: SemanaMapa | undefined): MicrocycleType | null {
   return tipos.length > 0 ? tipos[0]! : null;
 }
 
+function nombreDeMes(mes: string, conAno: boolean): string {
+  const d = new Date(`${mes}T00:00:00Z`);
+  const m = MESES[d.getUTCMonth()]!;
+  return `${m.charAt(0).toUpperCase()}${m.slice(1)}${conAno ? ` ${String(d.getUTCFullYear()).slice(2)}` : ""}`;
+}
+
 export type SeleccionDelMapa = { bloque: number; deporte: DeporteDelMapa | null };
+
+/** El arrastre del límite derecho del bloque `bloque`, `delta` semanas. */
+type Arrastre = { bloque: number; x0: number; delta: number; min: number; max: number };
 
 export function TablaDelMapa({
   borrador,
@@ -102,6 +135,10 @@ export function TablaDelMapa({
   cicloPorDefecto,
   casillasCompletas,
   verComoNombre,
+  hoy,
+  semanaAbierta,
+  onSemana,
+  barra,
 }: {
   borrador: BorradorDelMapa;
   mapa: MapaTemporada;
@@ -113,19 +150,36 @@ export function TablaDelMapa({
   cicloPorDefecto: number | null;
   casillasCompletas: boolean;
   verComoNombre: string | null;
+  hoy: string;
+  /** Lunes de la semana abierta debajo (o null). */
+  semanaAbierta: string | null;
+  /** Abrir una semana debajo; sin él, las semanas no se abren. */
+  onSemana?: (lunes: string) => void;
+  /** Lo que va en la fila de los saltos, a su derecha («CTL de»). */
+  barra?: React.ReactNode;
 }) {
   const [carreraAbierta, setCarreraAbierta] = React.useState<string | null>(null);
+  const [arrastre, setArrastre] = React.useState<Arrastre | null>(null);
+
+  // Mientras se arrastra un límite, la tabla pinta el borrador con el límite
+  // ya movido (el mismo gesto que se aplicará al soltar).
+  const vista = React.useMemo(() => {
+    if (!arrastre || arrastre.delta === 0) return borrador;
+    const b = borrador.bloques[arrastre.bloque];
+    const r = b ? cambiarSemanas(borrador, arrastre.bloque, b.semanas + arrastre.delta) : null;
+    return r?.ok ? r.borrador : borrador;
+  }, [arrastre, borrador]);
 
   const semanas = React.useMemo(
     () =>
       semanasDeLaTemporada({
-        semanasDelPlan: semanasDelBorrador(borrador),
-        inicioDelPlan: borrador.inicio,
+        semanasDelPlan: semanasDelBorrador(vista),
+        inicioDelPlan: vista.inicio,
         carreras: carreras.map((c) => ({ fecha: c.fecha, diasTransicion: c.transicion?.dias ?? 0 })),
       }),
-    [borrador, carreras],
+    [vista, carreras],
   );
-  const lunes = semanas.map((s) => s.lunes);
+  const lunes = React.useMemo(() => semanas.map((s) => s.lunes), [semanas]);
   const n = semanas.length;
   const meses = mesesDeLasSemanas(lunes);
 
@@ -148,278 +202,496 @@ export function TablaDelMapa({
     const i = semanaDeFecha(lunes, c.fecha);
     if (i != null) porSemana.set(i, [...(porSemana.get(i) ?? []), c]);
   }
-  // Las banderas de las carreras: el ancho de su nombre, en semanas de ~20 px.
+  // Las banderas de las carreras: el ancho de su nombre, en columnas de SEMANA_PX.
   const carriles = carrilesDeCarreras(
     [...porSemana.entries()].flatMap(([semana, lista]) =>
-      // Como mucho 6 semanas: el nombre se corta donde empieza la siguiente de su carril (entero en su pop-up).
-      lista.map((c) => ({ item: c, semana, ancho: Math.min(6, Math.ceil((c.nombre.length * 6 + 24) / 20)), delGrupo: c.delGrupo })),
+      // Como mucho 4 semanas: el nombre se corta donde empieza la siguiente de su carril (entero en su pop-up).
+      lista.map((c) => ({ item: c, semana, ancho: Math.min(4, Math.ceil((c.nombre.length * 6 + 24) / SEMANA_PX)), delGrupo: c.delGrupo })),
     ),
     n,
   ).map((carril) => carril.map((x) => ({ c: x.item, semana: x.semana, hasta: x.hasta })));
   if (carriles.length === 0) carriles.push([]);
   const semanaDelMapa = new Map(mapa.semanas.map((s) => [s.inicio, s] as const));
+  const iAbierta = semanaAbierta ? lunes.indexOf(semanaAbierta) : -1;
   const columna = (i: number, extra?: string) =>
-    cn(CELL_CLS, "px-0 text-center font-sans text-[10px] tracking-tighter tabular-nums", inicioDeTramo.has(i) && BLOCK_START_CLS, porSemana.has(i) && "bg-destructive/[0.06]", extra);
+    cn(
+      CELL_CLS,
+      "px-0 text-center font-sans text-xs tabular-nums",
+      inicioDeTramo.has(i) && BLOCK_START_CLS,
+      porSemana.has(i) && "bg-destructive/[0.06]",
+      i === iAbierta && "bg-primary/10",
+      extra,
+    );
 
-  const filaPorSemana = (etiqueta: string, celda: (i: number, s: SemanaMapa | undefined) => { texto: React.ReactNode; cls?: string; titulo?: string }) => (
+  /* ---------------------------- scroll y saltos ---------------------------- */
+
+  const scroller = React.useRef<HTMLDivElement | null>(null);
+  const [mesVisible, setMesVisible] = React.useState<string | null>(null);
+  const centrado = React.useRef(false);
+  /** La semana en la que se centra al abrir (solo al abrir: después manda él): la abierta, hoy, o el inicio del plan. */
+  const [iInicial] = React.useState(() => {
+    for (const c of [semanaAbierta, lunesDe(hoy), vista.inicio]) {
+      const i = c ? lunes.indexOf(c) : -1;
+      if (i >= 0) return i;
+    }
+    return 0;
+  });
+
+  const leerMes = React.useCallback(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const i = Math.min(n - 1, Math.max(0, Math.round(el.scrollLeft / SEMANA_PX)));
+    const l = lunes[i];
+    if (l) setMesVisible(`${l.slice(0, 7)}-01`);
+  }, [lunes, n]);
+
+  // Centrar al abrir. La tabla puede nacer oculta (otra pestaña de la ficha):
+  // se centra la primera vez que tiene ancho.
+  React.useEffect(() => {
+    const el = scroller.current;
+    if (!el) return;
+    const centrar = () => {
+      if (centrado.current || el.clientWidth === 0) return;
+      centrado.current = true;
+      const visibles = (el.clientWidth - ETIQUETA_PX) / SEMANA_PX;
+      el.scrollLeft = Math.max(0, (iInicial - Math.floor(visibles / 2) + 0.5) * SEMANA_PX);
+      leerMes();
+    };
+    centrar();
+    if (centrado.current) return;
+    const ro = new ResizeObserver(centrar);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [iInicial, leerMes]);
+
+  const irASemana = (i: number) => {
+    scroller.current?.scrollTo({ left: Math.max(0, i * SEMANA_PX), behavior: "smooth" });
+  };
+  const iMes = meses.findIndex((m) => m.mes === mesVisible);
+  const primeraDelMes = (k: number) => meses.slice(0, k).reduce((s, m) => s + m.semanas, 0);
+  const irAMes = (k: number) => {
+    if (k < 0 || k >= meses.length) return;
+    irASemana(primeraDelMes(k));
+  };
+
+  /* ------------------------------- arrastre -------------------------------- */
+
+  function empezarArrastre(e: React.PointerEvent<HTMLElement>, i: number) {
+    const b = borrador.bloques[i];
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation();
+    e.currentTarget.setPointerCapture(e.pointerId);
+    const siguiente = borrador.bloques[i + 1];
+    setArrastre({
+      bloque: i,
+      x0: e.clientX,
+      delta: 0,
+      min: 1 - b.semanas,
+      max: siguiente ? siguiente.semanas - 1 : SEMANAS_MAX - semanasTotales(borrador),
+    });
+  }
+  function moverArrastre(e: React.PointerEvent<HTMLElement>) {
+    if (!arrastre) return;
+    const d = Math.max(arrastre.min, Math.min(arrastre.max, Math.round((e.clientX - arrastre.x0) / SEMANA_PX)));
+    if (d !== arrastre.delta) setArrastre({ ...arrastre, delta: d });
+  }
+  function soltarArrastre() {
+    const a = arrastre;
+    setArrastre(null);
+    if (!a || a.delta === 0) return;
+    const b = borrador.bloques[a.bloque];
+    if (b) onCambio(cambiarSemanas(borrador, a.bloque, b.semanas + a.delta));
+  }
+
+  /* -------------------------------- celdas --------------------------------- */
+
+  const celdaDeSemana = (i: number, contenido: React.ReactNode, titulo?: string) =>
+    onSemana ? (
+      <button
+        type="button"
+        title={titulo}
+        onClick={() => onSemana(lunes[i]!)}
+        aria-label={`Semana del ${formatShortDate(lunes[i]!)}`}
+        aria-pressed={i === iAbierta}
+        className="block h-full min-h-6 w-full pointer-coarse:min-h-11"
+      >
+        {contenido}
+      </button>
+    ) : (
+      contenido
+    );
+
+  const filaPorSemana = (etiqueta: React.ReactNode, celda: (i: number, s: SemanaMapa | undefined) => { texto: React.ReactNode; cls?: string; titulo?: string }) => (
     <tr className={ZEBRA_ROW_CLS}>
       <td className={ROW_LABEL_CLS}>{etiqueta}</td>
       {semanas.map((s, i) => {
         const c = celda(i, semanaDelMapa.get(s.lunes));
         return (
-          <td key={s.lunes} className={columna(i, c.cls)} title={c.titulo}>
-            {c.texto}
+          <td key={s.lunes} className={columna(i, cn(onSemana && "p-0", c.cls))} title={onSemana ? undefined : c.titulo}>
+            {celdaDeSemana(i, c.texto, c.titulo)}
           </td>
         );
       })}
     </tr>
   );
 
+  const hayForma = mapa.semanas.some((s) => s.ctl != null);
+  const carrerasEnLaForma = [...porSemana.entries()].flatMap(([semana, lista]) =>
+    lista.map((c) => ({
+      clave: c.clave,
+      semana,
+      dia: Math.round((parseDate(c.fecha).getTime() - parseDate(lunes[semana]!).getTime()) / 86_400_000),
+    })),
+  );
+
   return (
-    <div className="overflow-x-auto rounded-md border border-border">
-      <table className="w-full table-fixed border-collapse text-xs" style={{ minWidth: `calc(5.5rem + ${n} * 1.125rem)` }}>
-        <colgroup>
-          <col style={{ width: "5.5rem" }} />
-          {semanas.map((s) => (
-            <col key={s.lunes} />
-          ))}
-        </colgroup>
-        <thead className="bg-background">
-          <tr>
-            <th className={cn(ROW_LABEL_CLS, "z-30")}>Mes</th>
-            {meses.map((m, k) => {
-              const d = new Date(`${m.mes}T00:00:00Z`);
-              const conAno = k === 0 || d.getUTCMonth() === 0;
-              return (
-                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-center text-xs font-semibold uppercase")}>
-                  {MESES[d.getUTCMonth()]}
-                  {conAno && m.semanas >= 4 ? ` ${String(d.getUTCFullYear()).slice(2)}` : ""}
-                </th>
-              );
-            })}
-          </tr>
-          <tr>
-            <th className={cn(ROW_LABEL_CLS, "z-30")}>Lunes</th>
-            {semanas.map((s, i) => (
-              <th key={s.lunes} className={columna(i, "font-normal text-muted-foreground")}>
-                {Number(s.lunes.slice(8))}
-              </th>
+    <div className="flex min-w-0 flex-col gap-1.5">
+      {/* Saltos: ◀ mes ▶, y «CTL de» */}
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
+        <div role="group" aria-label="Ir a" className="flex items-center gap-1">
+          <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Mes anterior" disabled={iMes <= 0} onClick={() => irAMes(iMes - 1)}>
+            <ChevronLeft aria-hidden="true" />
+          </Button>
+          <select
+            aria-label="Mes"
+            value={mesVisible ?? ""}
+            onChange={(e) => irAMes(meses.findIndex((m) => m.mes === e.target.value))}
+            className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11"
+          >
+            {meses.map((m, k) => (
+              <option key={m.mes} value={m.mes}>
+                {nombreDeMes(m.mes, k === 0 || m.mes.slice(5, 7) === "01")}
+              </option>
             ))}
-          </tr>
-        </thead>
-        <tbody>
-          {/* Carreras, en su semana */}
-          <tr>
-            <td className={ROW_LABEL_CLS}>Carreras</td>
-            <td colSpan={n} className={cn(CELL_CLS, "p-0")}>
-              <div className="flex flex-col py-0.5">
-                {carriles.map((carril, k) => (
-                  <div key={k} className="relative h-8 pointer-coarse:h-11">
-                    {carril.map(({ c, semana, hasta }) => (
-                      <Popover key={c.clave} open={carreraAbierta === c.clave} onOpenChange={(o) => setCarreraAbierta(o ? c.clave : null)}>
+          </select>
+          <Button
+            variant="outline"
+            size="icon"
+            className="pointer-coarse:size-11"
+            aria-label="Mes siguiente"
+            disabled={iMes < 0 || iMes >= meses.length - 1}
+            onClick={() => irAMes(iMes + 1)}
+          >
+            <ChevronRight aria-hidden="true" />
+          </Button>
+          <Button
+            variant="ghost"
+            className="pointer-coarse:min-h-11"
+            onClick={() => {
+              const i = lunes.indexOf(lunesDe(hoy));
+              irASemana(Math.max(0, (i >= 0 ? i : 0) - 1));
+            }}
+          >
+            Hoy
+          </Button>
+        </div>
+        {barra}
+      </div>
+
+      <div
+        ref={scroller}
+        data-mapa-scroll
+        onScroll={leerMes}
+        className="snap-x snap-mandatory overflow-x-auto overscroll-x-contain rounded-md border border-border"
+        style={{ scrollPaddingLeft: ETIQUETA_PX }}
+      >
+        <table className="table-fixed border-collapse text-xs" style={{ width: ETIQUETA_PX + n * SEMANA_PX }}>
+          <colgroup>
+            <col style={{ width: ETIQUETA_PX }} />
+            {semanas.map((s) => (
+              <col key={s.lunes} style={{ width: SEMANA_PX }} />
+            ))}
+          </colgroup>
+          <thead className="bg-background">
+            <tr>
+              <th className={cn(ROW_LABEL_CLS, "z-30")}>Mes</th>
+              {meses.map((m, k) => (
+                <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold uppercase")}>
+                  <span className="sticky left-24 px-1">{nombreDeMes(m.mes, k === 0 || m.mes.slice(5, 7) === "01")}</span>
+                </th>
+              ))}
+            </tr>
+            <tr>
+              <th className={cn(ROW_LABEL_CLS, "z-30")}>Lunes</th>
+              {semanas.map((s, i) => (
+                <th key={s.lunes} data-lunes={s.lunes} className={columna(i, cn("snap-start font-normal", onSemana && "p-0", i === iAbierta ? "font-semibold text-primary" : "text-muted-foreground"))}>
+                  {celdaDeSemana(i, Number(s.lunes.slice(8)))}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {/* Carreras, en su semana */}
+            <tr>
+              <td className={ROW_LABEL_CLS}>Carreras</td>
+              <td colSpan={n} className={cn(CELL_CLS, "p-0")}>
+                <div className="flex flex-col py-0.5">
+                  {carriles.map((carril, k) => (
+                    <div key={k} className="relative h-8 pointer-coarse:h-11">
+                      {carril.map(({ c, semana, hasta }) => (
+                        <Popover key={c.clave} open={carreraAbierta === c.clave} onOpenChange={(o) => setCarreraAbierta(o ? c.clave : null)}>
+                          <PopoverTrigger
+                            render={
+                              <button
+                                type="button"
+                                title={`${c.nombre} · ${formatShortDate(c.fecha)}`}
+                                aria-label={`${c.prioridad} · ${c.nombre} · ${formatShortDate(c.fecha)}`}
+                                style={{ left: `${(semana / n) * 100}%`, maxWidth: `${((hasta - semana) / n) * 100}%` }}
+                                className={cn(
+                                  "absolute inset-y-0.5 flex items-center gap-1 overflow-hidden rounded-r-sm pointer-coarse:inset-y-0 border border-l-2 px-1 text-left text-[11px] leading-none whitespace-nowrap",
+                                  c.delGrupo
+                                    ? "border-destructive/50 border-l-destructive bg-destructive/10 text-destructive"
+                                    : "border-dashed border-primary/60 border-l-primary bg-primary/5 text-primary",
+                                  carreraAbierta === c.clave && "ring-2 ring-ring/50",
+                                )}
+                              >
+                                <b className="shrink-0">{c.prioridad}</b>
+                                <span className="truncate">{c.nombre}</span>
+                              </button>
+                            }
+                          />
+                          <PopoverContent className="w-72">
+                            <DetalleDeCarrera
+                              carrera={c}
+                              delMotor={mapa.carreras.find((x) => x.carrera.id === c.clave) ?? null}
+                              verComoNombre={verComoNombre}
+                            />
+                          </PopoverContent>
+                        </Popover>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </td>
+            </tr>
+
+            {/* Un bloque por deporte */}
+            {DEPORTES_DEL_MAPA.map((d) => (
+              <tr key={d}>
+                <td className={ROW_LABEL_CLS}>{ETIQUETA_DEPORTE[d]}</td>
+                {tramos.map((t) => {
+                  if (t.tipo === "sin_plan") {
+                    return <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, RAYADO)} />;
+                  }
+                  const b = vista.bloques[t.indice]!;
+                  const estado = estadoDeCasilla(b.tipos, d);
+                  const texto = textoCortoDeCasilla(b.tipos, d);
+                  const nota = notaDeCasilla(b.tipos, d);
+                  const abierto = seleccion?.bloque === t.indice && seleccion.deporte === d;
+                  const titulo = `${nombreDeBloque(vista, t.indice)} · ${textoDeTramo(inicioDeBloque(vista, t.indice), finDeBloque(vista, t.indice), b.semanas)}`;
+                  return (
+                    <td key={b.clave} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "p-0")}>
+                      <Popover open={abierto && !arrastre} onOpenChange={(o) => onSeleccionar(o ? { bloque: t.indice, deporte: d } : null)}>
                         <PopoverTrigger
                           render={
                             <button
                               type="button"
-                              title={`${c.nombre} · ${formatShortDate(c.fecha)}`}
-                              aria-label={`${c.prioridad} · ${c.nombre} · ${formatShortDate(c.fecha)}`}
-                              style={{ left: `${(semana / n) * 100}%`, maxWidth: `${((hasta - semana) / n) * 100}%` }}
+                              title={[texto, nota].filter(Boolean).join(" · ") || undefined}
+                              aria-label={`${NOMBRE_DEL_DEPORTE[d]}, ${nombreDeBloque(vista, t.indice)}: ${
+                                estado === "no_entra" ? "no entra" : texto || "vacío"
+                              }${nota ? `. Nota: ${nota}` : ""}`}
                               className={cn(
-                                "absolute inset-y-0.5 flex items-center gap-1 overflow-hidden rounded-r-sm pointer-coarse:inset-y-0 border border-l-2 px-1 text-left text-[11px] leading-none whitespace-nowrap",
-                                c.delGrupo
-                                  ? "border-destructive/50 border-l-destructive bg-destructive/10 text-destructive"
-                                  : "border-dashed border-primary/60 border-l-primary bg-primary/5 text-primary",
-                                carreraAbierta === c.clave && "ring-2 ring-ring/50",
+                                "flex min-h-11 w-full items-center justify-center overflow-hidden px-1 text-center text-xs leading-tight",
+                                estado === "a_mano" && TINTE[d],
+                                estado === "no_entra" && cn(RAYADO, EMPTY_CELL_CLS),
+                                abierto && "outline-2 -outline-offset-2 outline-primary",
                               )}
                             >
-                              <b className="shrink-0">{c.prioridad}</b>
-                              <span className="truncate">{c.nombre}</span>
+                              <span className="line-clamp-2 break-words">
+                                {texto}
+                                {nota ? <sup className="ml-px text-primary">•</sup> : null}
+                              </span>
                             </button>
                           }
                         />
-                        <PopoverContent className="w-72">
-                          <DetalleDeCarrera
-                            carrera={c}
-                            delMotor={mapa.carreras.find((x) => x.carrera.id === c.clave) ?? null}
-                            verComoNombre={verComoNombre}
+                        <PopoverContent className="w-80">
+                          <EditorDeCasilla
+                            key={`${b.clave}|${d}`}
+                            deporte={d}
+                            titulo={titulo}
+                            casilla={b.tipos[d]}
+                            onCambio={(c) => onCambio(ponerCasilla(borrador, t.indice, d, c))}
+                            casillasCompletas={casillasCompletas}
                           />
                         </PopoverContent>
                       </Popover>
-                    ))}
-                  </div>
-                ))}
-              </div>
-            </td>
-          </tr>
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
 
-          {/* Un bloque por deporte */}
-          {DEPORTES_DEL_MAPA.map((d) => (
-            <tr key={d}>
-              <td className={ROW_LABEL_CLS}>{ETIQUETA_DEPORTE[d]}</td>
+            {/* Bloque: tocar abre su pop-up; el asa de su borde derecho se arrastra */}
+            <tr className="border-b-2 border-b-border">
+              <td className={ROW_LABEL_CLS}>Bloque</td>
               {tramos.map((t) => {
                 if (t.tipo === "sin_plan") {
-                  return <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, RAYADO)} />;
+                  return (
+                    <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "text-center text-[11px]", EMPTY_CELL_CLS)}>
+                      sin plan
+                    </td>
+                  );
                 }
-                const b = borrador.bloques[t.indice]!;
-                const estado = estadoDeCasilla(b.tipos, d);
-                const texto = textoCortoDeCasilla(b.tipos, d);
-                const nota = notaDeCasilla(b.tipos, d);
-                const abierto = seleccion?.bloque === t.indice && seleccion.deporte === d;
-                const titulo = `${nombreDeBloque(borrador, t.indice)} · ${textoDeTramo(inicioDeBloque(borrador, t.indice), finDeBloque(borrador, t.indice), b.semanas)}`;
+                const b = vista.bloques[t.indice]!;
+                const abierto = seleccion?.bloque === t.indice && seleccion.deporte == null;
+                const arrastrando = arrastre?.bloque === t.indice;
+                const semanasDelBloque = semanas
+                  .filter((x) => x.bloque === t.indice)
+                  .map((x) => {
+                    const tipo = tipoDeSemana(semanaDelMapa.get(x.lunes));
+                    return { lunes: x.lunes, tipo, aMano: borrador.semanas_a_mano?.[x.lunes] != null };
+                  });
+                const avisos = avisosALaVista(mapa.avisos)
+                  .filter((a) => a.bloque === t.indice)
+                  .map((a) => a.texto);
+                const nombre = nombreDeBloque(vista, t.indice);
                 return (
-                  <td key={b.clave} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "p-0")}>
-                    <Popover open={abierto} onOpenChange={(o) => onSeleccionar(o ? { bloque: t.indice, deporte: d } : null)}>
+                  <td key={b.clave} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "relative p-0")}>
+                    <Popover open={abierto && !arrastre} onOpenChange={(o) => onSeleccionar(o ? { bloque: t.indice, deporte: null } : null)}>
                       <PopoverTrigger
                         render={
                           <button
                             type="button"
-                            title={[texto, nota].filter(Boolean).join(" · ") || undefined}
-                            aria-label={`${NOMBRE_DEL_DEPORTE[d]}, ${nombreDeBloque(borrador, t.indice)}: ${
-                              estado === "no_entra" ? "no entra" : texto || "vacío"
-                            }${nota ? `. Nota: ${nota}` : ""}`}
+                            title={nombre}
                             className={cn(
-                              "flex min-h-11 w-full items-center justify-center overflow-hidden px-0.5 text-center text-[11px] leading-tight",
-                              estado === "a_mano" && TINTE[d],
-                              estado === "no_entra" && cn(RAYADO, EMPTY_CELL_CLS),
-                              abierto && "outline-2 -outline-offset-2 outline-primary",
+                              "flex min-h-11 w-full flex-col items-center justify-center overflow-hidden px-1 text-center text-xs leading-tight",
+                              abierto || arrastrando ? "bg-primary/10 text-primary" : "bg-muted/40",
                             )}
                           >
-                            <span className="line-clamp-2 break-words">
-                              {texto}
-                              {nota ? <sup className="ml-px text-primary">•</sup> : null}
+                            <span className="line-clamp-1 font-medium">{nombre}</span>
+                            <span className="font-mono text-muted-foreground">
+                              {b.semanas}
+                              {avisos.length > 0 ? <span className="ml-0.5 text-amber-600">!</span> : null}
                             </span>
                           </button>
                         }
                       />
                       <PopoverContent className="w-80">
-                        <EditorDeCasilla
-                          key={`${b.clave}|${d}`}
-                          deporte={d}
-                          titulo={titulo}
-                          casilla={b.tipos[d]}
-                          onCambio={(c) => onCambio(ponerCasilla(borrador, t.indice, d, c))}
-                          casillasCompletas={casillasCompletas}
+                        <EditorDeBloque
+                          key={`${b.clave}|${b.semanas}`}
+                          borrador={borrador}
+                          indice={t.indice}
+                          horasDeReferencia={horasDeReferencia}
+                          cicloPorDefecto={cicloPorDefecto}
+                          semanas={semanasDelBloque}
+                          avisos={avisos}
+                          onCambio={onCambio}
+                          onElegir={(i) => onSeleccionar({ bloque: i, deporte: null })}
                         />
                       </PopoverContent>
                     </Popover>
+                    <button
+                      type="button"
+                      data-asa-limite={t.indice}
+                      aria-label={`Límite de ${nombre}: ${b.semanas} ${b.semanas === 1 ? "semana" : "semanas"}`}
+                      title={`${nombre} · ${b.semanas}`}
+                      onPointerDown={(e) => empezarArrastre(e, t.indice)}
+                      onPointerMove={moverArrastre}
+                      onPointerUp={soltarArrastre}
+                      onPointerCancel={() => setArrastre(null)}
+                      onKeyDown={(e) => {
+                        if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") return;
+                        e.preventDefault();
+                        onCambio(cambiarSemanas(borrador, t.indice, b.semanas + (e.key === "ArrowRight" ? 1 : -1)));
+                      }}
+                      style={{ touchAction: "none" }}
+                      className={cn(
+                        "absolute inset-y-0 -right-[22px] z-10 flex w-11 cursor-ew-resize items-center justify-center",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                      )}
+                    >
+                      <span
+                        aria-hidden="true"
+                        className={cn(
+                          "flex h-8 w-3.5 items-center justify-center rounded-sm border bg-background text-muted-foreground shadow-sm",
+                          arrastrando ? "border-primary text-primary" : "border-border",
+                        )}
+                      >
+                        <GripVertical className="size-3" />
+                      </span>
+                      {arrastrando && arrastre.delta !== 0 ? (
+                        <span className="absolute -top-5 rounded bg-primary px-1 font-mono text-[11px] text-primary-foreground">
+                          {arrastre.delta > 0 ? `+${arrastre.delta}` : arrastre.delta}
+                        </span>
+                      ) : null}
+                    </button>
                   </td>
                 );
               })}
             </tr>
-          ))}
 
-          {/* Bloque */}
-          <tr className="border-b-2 border-b-border">
-            <td className={ROW_LABEL_CLS}>Bloque</td>
-            {tramos.map((t) => {
-              if (t.tipo === "sin_plan") {
+            {/* Tipo de semana: tocar una semana del plan la pasa de carga a descarga o al revés */}
+            <tr className={ZEBRA_ROW_CLS}>
+              <td className={ROW_LABEL_CLS}>Tipo</td>
+              {semanas.map((sem, i) => {
+                const t = tipoDeSemana(semanaDelMapa.get(sem.lunes));
+                const aMano = borrador.semanas_a_mano?.[sem.lunes] != null;
+                if (sem.bloque == null || !t) {
+                  return (
+                    <td key={sem.lunes} className={columna(i, EMPTY_CELL_CLS)}>
+                      ·
+                    </td>
+                  );
+                }
+                const palabra = microcycleTypeLabel(t) ?? t;
                 return (
-                  <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "text-center text-[11px]", EMPTY_CELL_CLS)}>
-                    sin plan
+                  <td key={sem.lunes} className={columna(i, "p-0")}>
+                    <button
+                      type="button"
+                      title={palabra}
+                      aria-label={`Semana del ${formatShortDate(sem.lunes)}: ${palabra.toLowerCase()}. Tocar: ${esSemanaDeDescarga(t) ? "carga" : "descarga"}.`}
+                      onClick={() => onCambio(alternarSemana(borrador, sem.lunes, esSemanaDeDescarga(t)))}
+                      className={cn(
+                        "block h-6 w-full font-mono text-xs pointer-coarse:h-11",
+                        CLASE_TIPO_DE_SEMANA[t],
+                        aMano && "underline decoration-2 underline-offset-2",
+                      )}
+                    >
+                      {LETRA_TIPO_DE_SEMANA[t]}
+                    </button>
                   </td>
                 );
-              }
-              const b = borrador.bloques[t.indice]!;
-              const abierto = seleccion?.bloque === t.indice && seleccion.deporte == null;
-              const semanasDelBloque = semanas
-                .filter((x) => x.bloque === t.indice)
-                .map((x) => {
-                  const tipo = tipoDeSemana(semanaDelMapa.get(x.lunes));
-                  return { lunes: x.lunes, tipo, aMano: borrador.semanas_a_mano?.[x.lunes] != null };
-                });
-              const avisos = avisosALaVista(mapa.avisos)
-                .filter((a) => a.bloque === t.indice)
-                .map((a) => a.texto);
-              return (
-                <td key={b.clave} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "p-0")}>
-                  <Popover open={abierto} onOpenChange={(o) => onSeleccionar(o ? { bloque: t.indice, deporte: null } : null)}>
-                    <PopoverTrigger
-                      render={
-                        <button
-                          type="button"
-                          title={nombreDeBloque(borrador, t.indice)}
-                          className={cn(
-                            "flex min-h-11 w-full flex-col items-center justify-center overflow-hidden px-0.5 text-center text-[11px] leading-tight",
-                            abierto ? "bg-primary/10 text-primary" : "bg-muted/40",
-                          )}
-                        >
-                          <span className="line-clamp-1 font-medium">{nombreDeBloque(borrador, t.indice)}</span>
-                          <span className="font-mono text-muted-foreground">
-                            {b.semanas}
-                            {avisos.length > 0 ? <span className="ml-0.5 text-amber-600">!</span> : null}
-                          </span>
-                        </button>
-                      }
-                    />
-                    <PopoverContent className="w-80">
-                      <EditorDeBloque
-                        key={`${b.clave}|${b.semanas}`}
-                        borrador={borrador}
-                        indice={t.indice}
-                        horasDeReferencia={horasDeReferencia}
-                        cicloPorDefecto={cicloPorDefecto}
-                        semanas={semanasDelBloque}
-                        avisos={avisos}
-                        onCambio={onCambio}
-                        onElegir={(i) => onSeleccionar({ bloque: i, deporte: null })}
-                      />
-                    </PopoverContent>
-                  </Popover>
-                </td>
-              );
+              })}
+            </tr>
+            {filaPorSemana("Horas", (_, s) =>
+              s ? { texto: formatNumber(s.horas_total, 1), titulo: `${formatNumber(s.horas_total, 1)} h` } : { texto: "·", cls: EMPTY_CELL_CLS },
+            )}
+            {filaPorSemana("CTL", (_, s) => (s?.ctl != null ? { texto: formatNumber(s.ctl, 0) } : { texto: "·", cls: EMPTY_CELL_CLS }))}
+            {filaPorSemana("TSB", (_, s) => {
+              const v = s?.tsb ?? null;
+              if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
+              return {
+                texto: signo(v),
+                cls: v < -20 ? "font-semibold text-red-700 dark:text-red-300" : v > 5 ? "font-semibold text-emerald-700 dark:text-emerald-300" : undefined,
+              };
             })}
-          </tr>
 
-          {/* Tipo de semana: tocar una semana del plan la pasa de carga a descarga o al revés */}
-          <tr className={ZEBRA_ROW_CLS}>
-            <td className={ROW_LABEL_CLS}>Tipo</td>
-            {semanas.map((sem, i) => {
-              const t = tipoDeSemana(semanaDelMapa.get(sem.lunes));
-              const aMano = borrador.semanas_a_mano?.[sem.lunes] != null;
-              if (sem.bloque == null || !t) {
-                return (
-                  <td key={sem.lunes} className={columna(i, EMPTY_CELL_CLS)}>
-                    ·
-                  </td>
-                );
-              }
-              const palabra = microcycleTypeLabel(t) ?? t;
-              return (
-                <td key={sem.lunes} className={columna(i, "p-0")}>
-                  <button
-                    type="button"
-                    title={palabra}
-                    aria-label={`Semana del ${formatShortDate(sem.lunes)}: ${palabra.toLowerCase()}. Tocar: ${esSemanaDeDescarga(t) ? "carga" : "descarga"}.`}
-                    onClick={() => onCambio(alternarSemana(borrador, sem.lunes, esSemanaDeDescarga(t)))}
-                    className={cn(
-                      // Sin touch-target: con columnas de ~19 px su área de 44 px taparía a las
-                      // vecinas y el dedo cambiaría otra semana. En el pop-up del bloque están
-                      // las mismas semanas con dianas de 44 px.
-                      "block h-6 w-full font-mono text-[11px] pointer-coarse:h-11",
-                      CLASE_TIPO_DE_SEMANA[t],
-                      aMano && "underline decoration-2 underline-offset-2",
-                    )}
-                  >
-                    {LETRA_TIPO_DE_SEMANA[t]}
-                  </button>
-                </td>
-              );
-            })}
-          </tr>
-          {filaPorSemana("Horas", (_, s) =>
-            s ? { texto: formatNumber(s.horas_total, 0), titulo: `${formatNumber(s.horas_total, 1)} h` } : { texto: "·", cls: EMPTY_CELL_CLS },
-          )}
-          {filaPorSemana("CTL", (_, s) => (s?.ctl != null ? { texto: formatNumber(s.ctl, 0) } : { texto: "·", cls: EMPTY_CELL_CLS }))}
-          {filaPorSemana("TSB", (_, s) => {
-            const v = s?.tsb ?? null;
-            if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
-            return {
-              texto: signo(v),
-              cls: v < -20 ? "font-semibold text-red-700 dark:text-red-300" : v > 5 ? "font-semibold text-emerald-700 dark:text-emerald-300" : undefined,
-            };
-          })}
-        </tbody>
-      </table>
+            {/* La forma, alineada con las mismas columnas */}
+            <tr>
+              <td className={cn(ROW_LABEL_CLS, "align-top")}>
+                <span className="flex flex-col gap-0.5 font-semibold">
+                  <span style={{ color: COLOR_CTL }}>CTL</span>
+                  <span style={{ color: COLOR_ATL }}>ATL</span>
+                  <span style={{ color: COLOR_TSB_POSITIVO }}>TSB</span>
+                </span>
+              </td>
+              <td colSpan={n} className={cn(CELL_CLS, "p-0")}>
+                {hayForma ? (
+                  <FormaPrevista
+                    semanas={semanas.map((s) => semanaDelMapa.get(s.lunes) ?? null)}
+                    lunes={lunes}
+                    carreras={carrerasEnLaForma}
+                    seleccionada={iAbierta >= 0 ? iAbierta : null}
+                  />
+                ) : (
+                  <span className={cn("sticky left-28 inline-block px-2 py-2", EMPTY_CELL_CLS)}>—</span>
+                )}
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 }

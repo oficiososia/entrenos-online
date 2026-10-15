@@ -9,9 +9,11 @@
  * un parámetro del mapa (`parametros.ts`), o es un dato del atleta
  * (`horas_maximas_semana`).
  *
- * Textos: tuteando al entrenador, sin nombres de pantallas ni de botones (este
- * módulo es puro y lo consumirá más de una superficie; la lección está escrita
- * en `proyeccion-atp.ts`, aviso `sin_objetivo`).
+ * Textos: DATOS, no explicaciones (decisión del entrenador, 15-oct-2026: «Sin
+ * CTL de partida para Ana», no un párrafo); la fecha la pinta quien los lista.
+ * Sin nombres de pantallas ni de botones (este módulo es puro y lo consumirá
+ * más de una superficie; la lección está escrita en `proyeccion-atp.ts`, aviso
+ * `sin_objetivo`).
  */
 
 import { RAMPA_TOPE_CTL_SEM } from "@/lib/planning/doctrina-carga";
@@ -110,7 +112,7 @@ function avisosDeEstructura(ctx: ContextoAvisos): AvisoMapa[] {
       desde: b.inicio,
       hasta: b.fin,
       bloque: i,
-      texto: `${nombreBloque(b, i)} tiene fechas que no se pueden leer o termina antes de empezar: no entra en el mapa hasta que lo corrijas.`,
+      texto: `${mayuscula(nombreBloque(b, i))}: fechas no válidas`,
     });
   }
 
@@ -125,10 +127,7 @@ function avisosDeEstructura(ctx: ContextoAvisos): AvisoMapa[] {
       desde: dia.fecha,
       hasta: ctx.dias[z]!.fecha,
       bloque: pierde.indice,
-      texto:
-        `${nombreBloque(gana.bloque, gana.indice)} y ${nombreBloque(pierde.bloque, pierde.indice)} se pisan ` +
-        `del ${fecha(dia.fecha)} al ${fecha(ctx.dias[z]!.fecha)}. Los bloques comparten límites para todos ` +
-        `los deportes: ajusta uno de los dos. Mientras, esos días cuentan como del primero.`,
+      texto: `${mayuscula(nombreBloque(gana.bloque, gana.indice))} y ${nombreBloque(pierde.bloque, pierde.indice)} se pisan`,
     });
   }
 
@@ -139,10 +138,7 @@ function avisosDeEstructura(ctx: ContextoAvisos): AvisoMapa[] {
       gravedad: "aviso",
       desde: ctx.dias[a]!.fecha,
       hasta: ctx.dias[z]!.fecha,
-      texto:
-        `Del ${fecha(ctx.dias[a]!.fecha)} al ${fecha(ctx.dias[z]!.fecha)} (${n} día${n === 1 ? "" : "s"}) ` +
-        `no hay ningún bloque: la carga prevista ahí es cero y la forma cae. Si es descanso, ponle un ` +
-        `bloque de transición para que se vea que es a propósito.`,
+      texto: `Sin bloque: ${n} día${n === 1 ? "" : "s"}`,
     });
   }
 
@@ -154,7 +150,7 @@ function avisosDeEstructura(ctx: ContextoAvisos): AvisoMapa[] {
       desde: b.bloque.inicio,
       hasta: b.bloque.fin,
       bloque: b.indice,
-      texto: `${nombreBloque(b.bloque, b.indice)} no tiene natación, bici ni carrera: su carga prevista es cero.`,
+      texto: `${mayuscula(nombreBloque(b.bloque, b.indice))}: sin natación, bici ni carrera`,
     });
   }
 
@@ -206,9 +202,7 @@ function avisosDeCasillas(ctx: ContextoAvisos): AvisoMapa[] {
         desde: b.bloque.inicio,
         hasta: b.bloque.fin,
         bloque: b.indice,
-        texto:
-          `En ${nombre}, ${listaDeDeportes([d])} lleva ${c.zona_foco} y «sin carga»: su carga se calcula ` +
-          `como solo rodajes (${ctx.params.zona_rodaje}); la ${c.zona_foco} queda anotada pero no suma.`,
+        texto: `${mayuscula(nombre)}: ${listaDeDeportes([d])} ${c.zona_foco} sin carga, cuenta como ${ctx.params.zona_rodaje}`,
       });
     }
   }
@@ -233,10 +227,7 @@ function avisosDeProcedencia(ctx: ContextoAvisos): AvisoMapa[] {
       gravedad: "aviso",
       desde: asumidos[0]!.bloque.inicio,
       hasta: asumidos[asumidos.length - 1]!.bloque.fin,
-      texto:
-        `Ni ${asumidos.length === 1 ? "este bloque" : `estos ${asumidos.length} bloques`} ni el atleta tienen ` +
-        `horas por semana, así que la carga se calcula con ${num(ctx.horasReferencia, 1)} h, el valor prudente ` +
-        `para su modalidad. Pon las horas y la curva será la suya.`,
+      texto: `Sin horas: ${num(ctx.horasReferencia, 1)} h/sem en ${asumidos.length} ${asumidos.length === 1 ? "bloque" : "bloques"}`,
     });
   }
 
@@ -246,9 +237,7 @@ function avisosDeProcedencia(ctx: ContextoAvisos): AvisoMapa[] {
       gravedad: "aviso",
       desde: inicio,
       hasta: fin,
-      texto:
-        `No hay una forma de partida fiable (sin histórico suficiente), así que no se dibuja la forma ` +
-        `prevista ni se comprueba la frescura de las carreras. La carga de cada semana sí está calculada.`,
+      texto: ctx.entrada.nombre_atleta ? `Sin CTL de partida para ${ctx.entrada.nombre_atleta}` : "Sin CTL de partida",
     });
   }
 
@@ -304,10 +293,7 @@ function avisosDeCarreras(ctx: ContextoAvisos): AvisoMapa[] {
           desde: c.carrera.fecha,
           hasta,
           carrera: idx,
-          texto:
-            `Llegas a ${nombre} (${prioridad}, ${fecha(c.carrera.fecha)}) con una frescura prevista de ` +
-            `${conSigno(c.tsb_dia)}; para una ${prioridad} la referencia es de ${conSigno(min)} a ${conSigno(max)}. ` +
-            `Alarga el afinamiento o suaviza la semana anterior.`,
+          texto: `${nombre} (${prioridad}): TSB ${conSigno(c.tsb_dia)}, de ${conSigno(min)} a ${conSigno(max)}`,
         });
       } else if (tsb > max) {
         out.push({
@@ -316,10 +302,7 @@ function avisosDeCarreras(ctx: ContextoAvisos): AvisoMapa[] {
           desde: c.carrera.fecha,
           hasta,
           carrera: idx,
-          texto:
-            `Llegas a ${nombre} (${prioridad}, ${fecha(c.carrera.fecha)}) con una frescura prevista de ` +
-            `${conSigno(c.tsb_dia)}, por encima de ${conSigno(max)}: puede que descanses de más y pierdas forma. ` +
-            `Valora acortar el afinamiento.`,
+          texto: `${nombre} (${prioridad}): TSB ${conSigno(c.tsb_dia)}, de ${conSigno(min)} a ${conSigno(max)}`,
         });
       }
     }
@@ -331,9 +314,7 @@ function avisosDeCarreras(ctx: ContextoAvisos): AvisoMapa[] {
         desde: c.carrera.fecha,
         hasta,
         carrera: idx,
-        texto:
-          `${nombre} es una A y la tienes sin afinamiento. La doctrina pide ${c.dias_afinamiento_doctrina} ` +
-          `días de volumen recortado antes; si la corres entrenando, quizá es una B o una C.`,
+        texto: `${nombre} (A): sin afinamiento, doctrina ${c.dias_afinamiento_doctrina} días`,
       });
     } else if (prioridad === "A" && c.dias_afinamiento < c.dias_afinamiento_doctrina) {
       out.push({
@@ -342,9 +323,7 @@ function avisosDeCarreras(ctx: ContextoAvisos): AvisoMapa[] {
         desde: sumarDias(c.carrera.fecha, -c.dias_afinamiento),
         hasta: c.carrera.fecha,
         carrera: idx,
-        texto:
-          `${nombre} lleva ${c.dias_afinamiento} día${c.dias_afinamiento === 1 ? "" : "s"} de afinamiento ` +
-          `y la doctrina pide ${c.dias_afinamiento_doctrina} para una A de esa distancia.`,
+        texto: `${nombre} (A): afinamiento ${c.dias_afinamiento} día${c.dias_afinamiento === 1 ? "" : "s"}, doctrina ${c.dias_afinamiento_doctrina}`,
       });
     }
   }
@@ -366,10 +345,8 @@ function avisosDeCarreras(ctx: ContextoAvisos): AvisoMapa[] {
       hasta: b.fin,
       carrera: b.indice,
       texto:
-        `Entre ${a.carrera.nombre} (${fecha(a.fin)}) y ${b.carrera.nombre} (${fecha(b.carrera.fecha)}) ` +
-        `hay ${Math.max(0, entre)} día${entre === 1 ? "" : "s"} y harían falta ${hacenFalta}: ` +
-        `${a.dias_transicion} para recuperar de la primera y ${b.dias_afinamiento} para afinar la segunda. ` +
-        `Decide cuál afinas de verdad y baja la otra a B, o asume llegar a una de las dos sin afinar.`,
+        `${a.carrera.nombre} → ${b.carrera.nombre}: ${Math.max(0, entre)} día${entre === 1 ? "" : "s"}, ` +
+        `faltan ${hacenFalta - Math.max(0, entre)} (${a.dias_transicion} recuperar + ${b.dias_afinamiento} afinar)`,
     });
   }
 
@@ -397,11 +374,7 @@ function avisosDeCarga(ctx: ContextoAvisos): AvisoMapa[] {
       gravedad: (peor.delta_ctl ?? 0) > RAMPA_TOPE_CTL_SEM ? "critico" : "aviso",
       desde: tramo[0]!.inicio,
       hasta: sumarDias(tramo[n - 1]!.inicio, 6),
-      texto:
-        `${n === 1 ? "La semana" : `Las ${n} semanas`} del ${fecha(tramo[0]!.inicio)} ` +
-        `${n === 1 ? "sube" : "suben"} la forma más de lo seguro: hasta ${num(peor.delta_ctl ?? 0, 1)} de CTL ` +
-        `en una semana con un tope de ${num(peor.tope_rampa ?? 0, 1)} para su nivel. ` +
-        `Reparte la subida en más semanas o baja las horas de ese tramo.`,
+      texto: `CTL +${num(peor.delta_ctl ?? 0, 1)}/sem, tope ${num(peor.tope_rampa ?? 0, 1)}`,
     });
   }
 
@@ -416,10 +389,7 @@ function avisosDeCarga(ctx: ContextoAvisos): AvisoMapa[] {
         gravedad: "aviso",
         desde: tramo[0]!.inicio,
         hasta: sumarDias(tramo[tramo.length - 1]!.inicio, 6),
-        texto:
-          `Del ${fecha(tramo[0]!.inicio)} al ${fecha(sumarDias(tramo[tramo.length - 1]!.inicio, 6))} ` +
-          `la semana más cargada sale de ${num(pico, 1)} h y el máximo del atleta es ${num(max, 1)} h: ` +
-          `ese bloque no le cabe.`,
+        texto: `${num(pico, 1)} h/sem, máximo ${num(max, 1)} h`,
       });
     }
   }
@@ -441,9 +411,8 @@ function avisosDeCarga(ctx: ContextoAvisos): AvisoMapa[] {
         hasta: b.bloque.fin,
         bloque: b.indice,
         texto:
-          `${nombreBloque(b.bloque, b.indice)} es de base y no lleva fuerza. Tu doctrina de gimnasio pide ` +
-          `hasta ${GYM_SESIONES_POR_FASE.base} sesiones por semana en base y nunca menos de ` +
-          `${GYM_MINIMO_POR_FASE.base}: es la fase que construye la fuerza del resto de la temporada.`,
+          `${mayuscula(nombreBloque(b.bloque, b.indice))}: base sin fuerza, doctrina ${GYM_MINIMO_POR_FASE.base}–` +
+          `${GYM_SESIONES_POR_FASE.base} sesiones/sem`,
       });
     }
   }

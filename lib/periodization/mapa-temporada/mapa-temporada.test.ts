@@ -157,7 +157,7 @@ describe("mapa de temporada · Adarraga 2026-27", () => {
       "Tudela",
     ]);
     const huesca = juntas.find((a) => CARRERAS[a.carrera!]!.nombre === "Huesca")!;
-    expect(huesca.texto).toContain("hay 5 días y harían falta 14");
+    expect(huesca.texto).toContain("5 días, faltan 9 (7 recuperar + 7 afinar)");
     expect(huesca.gravedad).toBe("aviso");
   });
 
@@ -170,7 +170,7 @@ describe("mapa de temporada · Adarraga 2026-27", () => {
       expect(Boolean(aviso)).toBe(fuera);
       if (aviso && c.tsb_dia! < 15) {
         expect(aviso.gravedad).toBe("aviso");
-        expect(aviso.texto).toMatch(/^Llegas a /);
+        expect(aviso.texto).toMatch(/\(A\): TSB /);
         expect(aviso.texto).toContain("de +15 a +25");
       }
     }
@@ -296,7 +296,7 @@ describe("avisos por reglas", () => {
     const fuerza = m.avisos.filter((a) => a.codigo === "fuerza_sin_bloque_en_base");
     expect(fuerza).toHaveLength(1);
     expect(fuerza[0]!.texto).toContain("«Base 1»");
-    expect(fuerza[0]!.texto).toContain("hasta 3 sesiones");
+    expect(fuerza[0]!.texto).toMatch(/base sin fuerza, doctrina \d–3 sesiones\/sem/);
     expect(codigos(calcularMapaTemporada(adarraga({ bloques, incluye_gimnasio: false })))).not.toContain(
       "fuerza_sin_bloque_en_base",
     );
@@ -449,12 +449,14 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // Huellas sha256 de la salida calculada con el código ANTERIOR a las
   // casillas (cuando la casilla era el código de fase a secas), sobre los
   // mismos cinco escenarios. Cualquier cambio de un solo decimal las rompe.
+  // Rehechas el 15-oct-2026 sin el TEXTO de los avisos (se acortó a datos),
+  // con el código de antes de acortarlo: el cálculo no cambió.
   const HUELLAS: Record<string, string> = {
-    adarraga: "95e7e893b96e3b1c92ff7f5173351a0ec97754a563366ba714ee46ecabf6ac57",
-    mezcla: "a8fd8dc437cbf5ca6032301318a43c64352e638f5ef66562059bb4d865dac600",
-    sin_ctl: "91458597226519e1df7ed11ff79fecdc8528c182282d7904226c0223d21f34cf",
-    sin_nado: "f8d8ae4a4f06aed34909c337ef1ffda1b94e96bad6be1162970570c75e2b0761",
-    duatlon: "4cbab91f81509921fc19a568ad07461d52156a36e0b17b7b3448be6bd3d3ff1e",
+    adarraga: "ba5b4b21c2460d011dc87d9d52c916e020f72bab9f2b8e740bacdbfa9e2a4d78",
+    mezcla: "810426a6763bb59bf792f14f06a01319a432fc665ee58237cb92fa27e9be5682",
+    sin_ctl: "8485169ea31ad8a8dfb29b892641b3fef4c66bc0a08da0543bc24a2743495020",
+    sin_nado: "b3d7806fb89ed96d831443304e7fdc133bdbb7460161d684eb57b751152aff6e",
+    duatlon: "d08c4c5a969640a24fda4faca0104a83f77bad7031a7149a8132de14b9d49e9c",
   };
   const mezcla = [
     { zone_code: "Z1", target_pct: 60 },
@@ -481,7 +483,8 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
     it(nombre, () => {
       const { inicio, fin, dias, semanas, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
       const huella = createHash("sha256")
-        .update(JSON.stringify({ inicio, fin, dias, semanas, carreras, avisos, procedencia }))
+        // Los avisos, sin su texto: el texto es redacción (15-oct se acortó a datos), la huella es el cálculo.
+        .update(JSON.stringify({ inicio, fin, dias, semanas, carreras, avisos: avisos.map((a) => ({ ...a, texto: undefined })), procedencia }))
         .digest("hex");
       expect(huella).toBe(HUELLAS[nombre]);
     });
@@ -550,7 +553,7 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
     const zs = m.avisos.filter((a) => a.codigo === "zona_foco_sin_carga");
     expect(zs).toHaveLength(1);
     expect(zs[0]!.gravedad).toBe("info");
-    expect(zs[0]!.texto).toContain("natación lleva Z4 y «sin carga»");
+    expect(zs[0]!.texto).toContain("natación Z4 sin carga");
     expect(codigos(m)).not.toContain("carga_aproximada_sin_definir");
   });
 
