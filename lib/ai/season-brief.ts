@@ -20,8 +20,7 @@
  *    coach revisa; al aceptar, la UI escribe vía `saveBlockIntents` (la action
  *    existente de la pantalla, mesocycle-mode-actions.ts).
  *
- * Módulo PURO (sin BD, sin "use server", sin "use client") — mismo criterio
- * que lib/ai/periodization-draft-prompt.ts: lo importan la server action
+ * Módulo PURO (sin BD, sin "use server", sin "use client"): lo importan la server action
  * (app/(app)/periodization/[id]/season-brief-actions.ts) y el Client Component
  * (components/periodization/season-brief-card.tsx), y se testea sin LLM
  * (season-brief.test.ts). Pariente determinista:
@@ -113,8 +112,8 @@ export interface SeasonBriefPlanContext {
 // TODOS los campos "ausentables" van .nullable() (NUNCA .optional()/.nullish()):
 // con @ai-sdk/openai en STRICT mode un campo .optional() se cae del `required`
 // del JSON Schema y OpenAI rechaza la petición con 400. Es el MISMO gotcha
-// documentado (con bug de producción incluido) en PatchSchema de
-// app/(app)/periodization/conversational-actions.ts. No volver a .optional().
+// documentado (con bug de producción incluido) en el PatchSchema del alta
+// conversacional (retirada el 15-oct-2026). No volver a .optional().
 const llmDisciplineSchema = z.object({
   /** "natacion" | "ciclismo" | "carrera" | "gimnasio" — se valida en código. */
   code: z.string(),

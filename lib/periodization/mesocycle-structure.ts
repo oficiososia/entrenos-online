@@ -7,9 +7,10 @@
  * updateMesocycle solo edita fase/fechas/notas/horas de un meso suelto.
  *
  * Este módulo NO toca la base de datos: recibe la estructura actual y devuelve
- * un PLAN de cambios (fechas nuevas, order_index nuevos, desplazamientos) que
- * las server actions (app/(app)/periodization/mesocycle-structure-actions.ts)
- * ejecutan. Así el re-fechado es testeable de forma exhaustiva sin Supabase.
+ * un PLAN de cambios (fechas nuevas, order_index nuevos, desplazamientos). Sus
+ * server actions (mesocycle-structure-actions.ts, el menú «⋯» de la vista de
+ * semanas) se retiraron el 15-oct-2026 con esa vista: los bloques se editan en
+ * el mapa. Hoy lo usa `plan-templates.ts` (`shiftIso`).
  *
  * INVARIANTES DEL MODELO (descubiertos leyendo migraciones + código, no
  * asumidos — ver 20260524190000_periodization_schema.sql):

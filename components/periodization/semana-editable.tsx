@@ -10,11 +10,10 @@
  * buscador), «Más opciones…» (`AddAssignmentSheet`) y el detalle de una
  * sesión (`AssignmentDetailSheet`).
  *
- * Es UNA sola máquina de estado para todos los sitios donde se pinta una
- * semana editable: la vista de semanas de `/periodization/[id]`
- * (`PeriodizationTimeline`, con todas las semanas del plan y su biblioteca
- * lateral) y la semana abierta debajo del mapa de temporada de un atleta
- * (`mapa-temporada/mapa-del-atleta.tsx`, con una). Quien la usa pone sus
+ * Es la máquina de estado de la semana editable: la semana abierta debajo del
+ * mapa de temporada de un atleta (`mapa-temporada/mapa-del-atleta.tsx`). La
+ * vista de semanas de `/periodization/[id]` que también la usaba se retiró el
+ * 15-oct-2026: la semana se edita en el mapa. Quien la usa pone sus
  * semanas en `children` y le da los bloques con sus asignaciones; no copia
  * nada de aquí.
  *

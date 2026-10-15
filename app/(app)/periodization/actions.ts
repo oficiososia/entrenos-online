@@ -13,9 +13,12 @@
  * Contiene lógica propia que no está en lib/: la orquestación de createPeriodization
  * (unas 600 líneas de siembra y contexto del atleta) y moveAssignment. El resto
  * delega en lib/periodization.
- * Las llaman components/periodization/ (new-periodization-dialog, periodization-timeline,
+ * Las llaman components/periodization/ (la semana editable del mapa:
  * assignment-detail-sheet, duplicate-week-dialog, entre otros) y los hermanos
- * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
+ * template-actions.ts y edit-assignment-actions.ts. Desde el 15-oct-2026 (la
+ * pantalla del plan y el alta conversacional se retiraron: un plan se crea,
+ * se fecha y se borra desde el mapa) `createPeriodization`,
+ * `updatePeriodization` y `deletePeriodization` no tienen llamante en la app.
  */
 
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";

@@ -51,6 +51,7 @@ vi.mock("@/components/periodization/trayectoria-del-plan", () => ({ TrayectoriaD
 vi.mock("@/components/periodization/methodology-compliance-panel", () => ({ MethodologyCompliancePanel: () => null }));
 vi.mock("@/components/periodization/periodization-proposals-panel", () => ({ PeriodizationProposalsPanel: () => null }));
 vi.mock("@/components/periodization/mas-del-plan", () => ({ MasDelPlan: () => null }));
+vi.mock("@/components/periodization/mapa-temporada/editar-plan", () => ({ EditarPlan: () => null }));
 vi.mock("@/components/export/export-buttons", () => ({ ZwoExportButton: () => null, CsvExportButton: () => null }));
 
 import TemporadaDelAtletaPage from "./page";
@@ -62,6 +63,7 @@ import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-d
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { MasDelPlan } from "@/components/periodization/mas-del-plan";
+import { EditarPlan } from "@/components/periodization/mapa-temporada/editar-plan";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 
 /** Todos los elementos del árbol devuelto cuyo tipo es `tipo`. */
@@ -188,10 +190,12 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     expect(buscar(arbol, PeriodizationProposalsPanel)).toHaveLength(1);
   });
 
-  it("cabecera con plan: exportar (.zwo y CSV) y «Más» con las funciones en reserva encendidas", async () => {
+  it("cabecera con plan: «Plan», exportar (.zwo y CSV) y «Más» con las funciones en reserva encendidas", async () => {
     reserva.mockResolvedValue({ estado: "ok", visibles: ["clonar_plan", "comparar_atletas"] });
     for (const vista of ["mapa", "foto"]) {
       const arbol = await render({ vista, plan: PLAN });
+      const [editar] = buscar(arbol, EditarPlan);
+      expect(editar!.props).toEqual({ planId: PLAN, athleteId: ATLETA, nombre: "Ironman" });
       expect(buscar(arbol, ZwoExportButton)).toHaveLength(1);
       expect(buscar(arbol, CsvExportButton)).toHaveLength(1);
       const [mas] = buscar(arbol, MasDelPlan);
@@ -205,6 +209,7 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     const arbol = await render({ nuevo: "1" });
     expect(buscar(arbol, ZwoExportButton)).toHaveLength(0);
     expect(buscar(arbol, MasDelPlan)).toHaveLength(0);
+    expect(buscar(arbol, EditarPlan)).toHaveLength(0);
   });
 
   it("ningún enlace de la página lleva a /periodization", async () => {

@@ -6,7 +6,6 @@
  *   - createPeriodization (the dialog path) in app/(app)/periodization/actions.ts
  *   - reseedPlanZoneTargets (lib/periodization/reseed-zone-targets.ts)
  *   - clonePeriodizationToAthlete (app/(app)/periodization/clone-periodization-actions.ts)
- *   - insertMesocycleAfter (app/(app)/periodization/mesocycle-structure-actions.ts)
  *   - the deterministic integration harness in scripts/eval/integration.ts
  *
  * LIMITADOR: el del atleta (`emphasisContext.limiterDiscipline`) es el valor por
