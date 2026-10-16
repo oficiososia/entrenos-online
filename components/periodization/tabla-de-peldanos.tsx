@@ -6,8 +6,11 @@
  * semana destino, con el día y el peldaño que se va a escribir. Donde hay
  * escalera, un selector con SUS peldaños de ese nivel en su orden («máquina»
  * en los que no escribió él, que solo entran eligiéndolos), y «Escribir otro»
- * si quien la monta lo ofrece. Sin escalera, el texto de lo que se escribe
- * (la dosis de fuerza, un texto libre, el entreno de un hueco fijado).
+ * si quien la monta lo ofrece (los dos lo hacen con `useEscribirOtroPeldano`,
+ * escribir-otro-peldano.tsx) y la escalera tiene sitio en la rejilla de la
+ * biblioteca (`coordenada`). Sin escalera, el texto de lo que se escribe (la
+ * dosis de fuerza, un texto libre, el entreno de un hueco fijado): ni
+ * selector ni «Escribir otro».
  *
  * No sabe de quién es el plan: recibe `LineaDeProyeccion` y
  * `EscalerasParaElegir` (proyectar-semana.ts), que sirve LA lectura del

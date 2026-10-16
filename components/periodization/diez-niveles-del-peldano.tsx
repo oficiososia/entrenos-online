@@ -10,7 +10,9 @@
  * (el caso de un peldaño nuevo), deja el volumen de cada nivel a la mediana
  * del suyo (1,00 en N1…N9; `lib/library/derivar/diez-niveles.test.ts`).
  *
- * Lo monta `duplicate-week-dialog.tsx` (`alEscribirOtro`). La lógica vive en
+ * Lo montan los dos «Duplicar semana» (atleta y grupo) por
+ * `useEscribirOtroPeldano` (escribir-otro-peldano.tsx), y el panel de la
+ * biblioteca al guardar en N10. La lógica vive en
  * `lib/library/generar-diez-niveles.ts`.
  */
 

@@ -13,8 +13,14 @@
  * desde el aviso. Con «Progresar», cada semana enseña su tabla
  * (`TablaDePeldanos`, la MISMA del plan de un atleta): cada hueco con escalera
  * y sin fijar lleva un selector con sus peldaños de ese nivel (por defecto, el
- * de la política); lo elegido viaja a la vista previa y a la escritura. La
- * regla vive en `lib/grupos/duplicar-huecos.ts`; esto solo la enseña y la pide.
+ * de la política); lo elegido viaja a la vista previa y a la escritura. Su
+ * «Escribir otro» es el MISMO del atleta (`useEscribirOtroPeldano`): escribe
+ * en la celda y el nivel de referencia del hueco (`nivel_ref`, el de su
+ * escalera), el peldaño nuevo queda elegido para esa semana × hueco (y entra
+ * en la huella y en la escritura como cualquier elección) y se ofrece llevarlo
+ * a los otros niveles, para que cada atleta lo reciba en el suyo al «Aplicar».
+ * Un hueco fijado no se elige: ni selector ni «Escribir otro». La regla vive
+ * en `lib/grupos/duplicar-huecos.ts`; esto solo la enseña y la pide.
  */
 
 import * as React from "react";
@@ -39,7 +45,12 @@ import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import type { DestinoDelDuplicado } from "@/lib/grupos/duplicar-huecos";
 import type { PrevisualizacionDeHuecos } from "@/lib/grupos/duplicar-huecos-escritura";
 import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
-import { TablaDePeldanos, useEleccionesDePeldano } from "@/components/periodization/tabla-de-peldanos";
+import {
+  TablaDePeldanos,
+  useEleccionesDePeldano,
+  type CasillaAEscribir,
+} from "@/components/periodization/tabla-de-peldanos";
+import { useEscribirOtroPeldano } from "@/components/periodization/escribir-otro-peldano";
 import {
   deshacerDuplicadoDeHuecosAction,
   duplicarHuecosAction,
@@ -66,12 +77,15 @@ export function DuplicarSemanaDelGrupo({
   const [cuantas, setCuantas] = React.useState(1);
   const [sustituir, setSustituir] = React.useState(false);
   const [progresar, setProgresar] = React.useState(false);
-  /** Sube cuando la escritura se niega (algo cambió): se vuelve a calcular. */
+  /**
+   * Sube cuando algo cambió fuera (la escritura se negó, o la biblioteca
+   * cambió con «Escribir otro»): se vuelve a calcular sin perder la tabla.
+   */
   const [recarga, setRecarga] = React.useState(0);
   const [pendiente, startTransition] = React.useTransition();
   const tope = Math.min(MAX_SEMANAS_DUPLICAR, semanasDespues);
   /** Qué se está enseñando, sin lo elegido en la tabla. */
-  const claveBase = `${cuantas}|${sustituir ? "s" : "-"}|${progresar ? "p" : "-"}|${recarga}`;
+  const claveBase = `${cuantas}|${sustituir ? "s" : "-"}|${progresar ? "p" : "-"}`;
 
   const [previa, setPrevia] = React.useState<{
     clave: string;
@@ -90,8 +104,10 @@ export function DuplicarSemanaDelGrupo({
       .join(",") ?? "";
   const destinos = React.useMemo(() => (conTabla ? conTabla.split(",") : []), [conTabla]);
   const { vigentes: elecciones, firma, elegir, limpiar } = useEleccionesDePeldano(destinos, progresar);
-  /** Y con lo elegido: lo que se va a escribir. */
-  const clave = `${claveBase}|${firma}`;
+  /** «Escribir otro»: el peldaño nuevo queda elegido y se ofrece a los otros niveles. */
+  const escribirOtro = useEscribirOtroPeldano({ elegir, alCambiar: () => setRecarga((n) => n + 1) });
+  /** Y con lo elegido (y la biblioteca releída): lo que se va a escribir. */
+  const clave = `${claveBase}|${firma}|${recarga}`;
 
   React.useEffect(() => {
     if (!abierto || tope < 1) return;
@@ -167,6 +183,7 @@ export function DuplicarSemanaDelGrupo({
       setProgresar(false);
       setCuantas(1);
       limpiar();
+      escribirOtro.limpiar();
       router.refresh();
     });
   }
@@ -250,10 +267,13 @@ export function DuplicarSemanaDelGrupo({
                   escaleras={plan.escaleras}
                   deshabilitado={pendiente}
                   onElegir={elegir}
+                  onEscribirOtro={escribirOtro.onEscribirOtro}
                 />
               ))}
             </ul>
           ) : null}
+
+          {escribirOtro.diezNiveles}
         </div>
 
         <DialogFooter>
@@ -269,6 +289,8 @@ export function DuplicarSemanaDelGrupo({
             {plan && plan.quita > 0 ? `Duplicar y sustituir ${plan.quita}` : "Duplicar"}
           </Button>
         </DialogFooter>
+
+        {escribirOtro.panel}
       </DialogContent>
     </Dialog>
   );
@@ -287,6 +309,7 @@ function FilaDeDestino({
   escaleras,
   deshabilitado,
   onElegir,
+  onEscribirOtro,
 }: {
   d: DestinoDelDuplicado;
   /** Con «Progresar»: su tabla (vacía sin ella). */
@@ -294,6 +317,7 @@ function FilaDeDestino({
   escaleras: EscalerasParaElegir;
   deshabilitado: boolean;
   onElegir: (semana: string, origen: string, workoutId: number) => void;
+  onEscribirOtro: (casilla: CasillaAEscribir) => void;
 }) {
   return (
     <li
@@ -335,6 +359,7 @@ function FilaDeDestino({
           escaleras={escaleras}
           deshabilitado={deshabilitado}
           onElegir={onElegir}
+          onEscribirOtro={onEscribirOtro}
         />
       ) : null}
     </li>

@@ -660,4 +660,49 @@ describe("duplicarHuecos — «Progresar» con lo que eliges en la tabla", () =>
     expect(cliente.escrituras()).toBe(0);
     expect(await todasDe(db, SEM.slice(1))).toHaveLength(0);
   });
+
+  it("«Escribir otro»: su escalera trae la celda y el nivel de REFERENCIA del hueco, y el peldaño escrito ahí se elige, entra en la huella y se escribe tal cual", async () => {
+    // Un objetivo de la rejilla de la biblioteca: sin él no hay dónde escribir otro.
+    await db.exec(`update public.objectives set code = 'desarrollo_progresion' where id = 1;`);
+    const martes = await idDelMartes();
+    const base = { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: false, progresar: true, hoy: "2026-10-01" };
+    const antes = await previsualizarDuplicadoDeHuecos(cliente, { ...base, catalogo: catalogo() });
+    if (!antes.ok) throw new Error(antes.error);
+    const tabla = antes.data.lineas[SEM[1]!]!;
+    const clave = tabla[0]!.escalera!;
+    // El martes de series es un hueco de N5 (su `nivel_ref`): ahí se escribe.
+    expect(antes.data.escaleras[clave]!.coordenada).toEqual({
+      disciplina: "carrera",
+      zona: "Z4",
+      objetivo: "desarrollo_progresion",
+      nivel: 5,
+      blockId: 70,
+    });
+    // El fijado y el sábado sin escalera no tienen selector: ni «Escribir otro».
+    expect(tabla.slice(1).map((l) => l.escalera)).toEqual([null, null]);
+
+    // El panel guarda su peldaño nuevo en esa celda y ese nivel: el p7.
+    await db.exec(`insert into public.workouts values (560, '12x400 Z4', 'coach_authored');`);
+    const conElNuevo = {
+      index: [...indice(), { ...indice()[0]!, workoutId: 560, variationIndex: 7 }],
+      levelIdByN: new Map([[5, 55]]),
+    };
+    const elecciones = [{ semana: SEM[1]!, origen: martes, workoutId: 560 }];
+    const sinElegir = await previsualizarDuplicadoDeHuecos(cliente, { ...base, catalogo: conElNuevo });
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { ...base, elecciones, catalogo: conElNuevo });
+    if (!sinElegir.ok || !previa.ok) throw new Error("vista previa");
+    expect(previa.data.lineas[SEM[1]!]![0]).toMatchObject({ workoutId: 560, motivo: "elegido", escalera: clave });
+    expect(previa.data.escaleras[clave]!.peldanos.at(-1)).toEqual({ workoutId: 560, indice: 7, texto: "12x400 Z4", maquina: false });
+
+    // La huella cubre su elección: con la de la tabla sin elegir no escribe nada.
+    expect(previa.data.huella).not.toBe(sinElegir.data.huella);
+    const otraHuella = await duplicarHuecos(cliente, { ...base, elecciones, catalogo: conElNuevo, huella: sinElegir.data.huella });
+    expect(otraHuella).toEqual({ ok: false, error: MENSAJE_HA_CAMBIADO });
+    expect(cliente.escrituras()).toBe(0);
+
+    const hecho = await duplicarHuecos(cliente, { ...base, elecciones, catalogo: conElNuevo, huella: previa.data.huella });
+    if (!hecho.ok) throw new Error(hecho.error);
+    const martesS2 = (await vivosDe(db, SEM[1]!)).find((f) => f.day_of_week === 2 && f.orden === 0)!;
+    expect([martesS2.peldano, martesS2.workout_id]).toEqual([7, 560]);
+  });
 });

@@ -13,10 +13,10 @@
  * escribir. Ahí se MOLDEA el bloque (decisión del entrenador, 15-oct-2026):
  * cada casilla tiene un selector con sus peldaños de ese nivel, en su orden
  * («máquina» marcado), y lo que elige manda en esa casilla y en las semanas de
- * carga siguientes del bloque. «Escribir otro» abre
- * el panel de la biblioteca (`EscribirEntrenoPanel`) en esa celda y ese nivel,
- * el peldaño nuevo queda elegido para esa semana y se ofrece llevarlo a los
- * otros niveles con su vista previa (`DiezNivelesDelPeldano`). Lo que se escribe es
+ * carga siguientes del bloque. «Escribir otro» (`useEscribirOtroPeldano`, el
+ * mismo del plan del grupo) abre el panel de la biblioteca en esa celda y ese
+ * nivel, el peldaño nuevo queda elegido para esa semana y se ofrece llevarlo a
+ * los otros niveles con su vista previa. Lo que se escribe es
  * exactamente lo que enseña la tabla: el pegado recibe las mismas elecciones y
  * proyecta con la misma función. «Reemplazar» salta sus semanas; borrar
  * también lo suyo es otra opción con su propia confirmación. La lógica vive en
@@ -47,10 +47,6 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
-import {
-  EscribirEntrenoPanel,
-  type PeldanoEscritoEnElPanel,
-} from "@/components/library/escribir-entreno-panel";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { MAX_SEMANAS_DUPLICAR as MAX_SEMANAS, semanasSeguidas } from "@/lib/periodization/duplicate-week";
 import {
@@ -63,7 +59,7 @@ import type {
 } from "@/lib/periodization/duplicar-semanas";
 import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { toastConDeshacer } from "./toast-con-deshacer";
-import { DiezNivelesDelPeldano } from "./diez-niveles-del-peldano";
+import { useEscribirOtroPeldano } from "./escribir-otro-peldano";
 import { TablaDePeldanos, useEleccionesDePeldano, type CasillaAEscribir } from "./tabla-de-peldanos";
 
 /** Semana del plan candidata a destino — subconjunto de MicrocycleRow. */
@@ -112,12 +108,8 @@ export function DuplicateWeekDialog({
   const [confirmoLoMio, setConfirmoLoMio] = React.useState(false);
   const [progresar, setProgresar] = React.useState(initialProgresar);
   const [cuantas, setCuantas] = React.useState(initialCuantas);
-  /** La casilla para la que está escribiendo un peldaño nuevo. */
-  const [escribiendo, setEscribiendo] = React.useState<CasillaAEscribir | null>(null);
   /** Sube cuando la biblioteca cambia (peldaño nuevo o deshecho): se relee. */
   const [recarga, setRecarga] = React.useState(0);
-  /** El peldaño nuevo que se ofrece llevar a los otros niveles (`generarParaDiezNiveles`). */
-  const [paraLosDiez, setParaLosDiez] = React.useState<number | null>(null);
 
   // Cualquier semana del plan EXCEPTO la origen.
   const targets = React.useMemo(
@@ -156,6 +148,8 @@ export function DuplicateWeekDialog({
     elegir,
     limpiar: limpiarElecciones,
   } = useEleccionesDePeldano(destinos, progresar);
+  /** «Escribir otro»: el peldaño nuevo queda elegido y se ofrece a los otros niveles. */
+  const escribirOtro = useEscribirOtroPeldano({ elegir, alCambiar: () => setRecarga((n) => n + 1) });
 
   /** Qué se está enseñando: destinos y «Progresar» (sin las elecciones). */
   const claveBase = `${destinos.join(",")}|${progresar ? "p" : "-"}`;
@@ -248,20 +242,7 @@ export function DuplicateWeekDialog({
     setProgresar(initialProgresar);
     setCuantas(initialCuantas);
     limpiarElecciones();
-    setEscribiendo(null);
-    setParaLosDiez(null);
-  }
-
-  /**
-   * El panel de la biblioteca ha guardado un peldaño nuevo en esa celda y ese
-   * nivel: queda elegido para esa semana, y se ofrece llevarlo a los otros
-   * nueve niveles con su vista previa (`generarParaDiezNiveles`); no se escribe
-   * nada hasta que lo pulse.
-   */
-  function alEscribirOtro(casilla: CasillaAEscribir, escrito: PeldanoEscritoEnElPanel) {
-    elegir(casilla.semana, casilla.origen, escrito.workoutId);
-    setRecarga((n) => n + 1);
-    setParaLosDiez(escrito.workoutId);
+    escribirOtro.limpiar();
   }
 
   function handleConfirm() {
@@ -469,17 +450,10 @@ export function DuplicateWeekDialog({
             reemplazarLoMio={reemplazarLoMio}
             deshabilitado={pending}
             onElegir={elegir}
-            onEscribirOtro={setEscribiendo}
+            onEscribirOtro={escribirOtro.onEscribirOtro}
           />
 
-          {paraLosDiez != null ? (
-            <DiezNivelesDelPeldano
-              key={paraLosDiez}
-              workoutId={paraLosDiez}
-              onCerrar={() => setParaLosDiez(null)}
-              onCambio={() => setRecarga((n) => n + 1)}
-            />
-          ) : null}
+          {escribirOtro.diezNiveles}
         </div>
 
         <DialogFooter>
@@ -516,16 +490,7 @@ export function DuplicateWeekDialog({
           </Button>
         </DialogFooter>
 
-        {escribiendo ? (
-          <EscribirEntrenoPanel
-            peticion={{
-              coordenada: escribiendo.coordenada,
-              onGuardado: () => setRecarga((n) => n + 1),
-              onEscrito: (escrito) => alEscribirOtro(escribiendo, escrito),
-            }}
-            onCerrar={() => setEscribiendo(null)}
-          />
-        ) : null}
+        {escribirOtro.panel}
       </DialogContent>
     </Dialog>
   );
