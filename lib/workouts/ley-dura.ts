@@ -18,12 +18,15 @@
  *     dentro no se hace nunca, va pegada a la `R=`, y el descanso real entre
  *     esfuerzos son 12'; él, 16-oct: «no tiene sentido»). El lector lo
  *     despliega igual que `3x5' r=2' + 10'`, así que solo el texto lo delata;
- *   · dos descansos seguidos en el mismo grupo (`r=` pegada a una `R=`);
+ *   · dos descansos seguidos en el mismo grupo (`r=` pegada a una `R=`), y
+ *     en el primer nivel (`descansosSeguidosArriba`: `4x8' r=2' R=2'`, la
+ *     `R=` colgando detrás de la serie);
  *   · la `R=` de una SERIE (un grupo con varias piezas o con otra serie
  *     dentro) que pasa de `RECUPERACION_ENTRE_SERIES_MAXIMA` veces su trabajo.
  *
  * Quién lo llama: la verificación de «Pide un entreno»
- * (`lib/library/pedido/verificar.ts`). Usa las MISMAS piezas que el rechazo de
+ * (`lib/library/pedido/verificar.ts`), y `descansos.ts` (la corrección que une
+ * los dos descansos seguidos de arriba en uno). Usa las MISMAS piezas que el rechazo de
  * la rejilla derivada (`derivar-nivel.ts`) y `checkHardLaw`
  * (`lib/ai/rung-generator.ts`): el tope, el contexto de puerto y el piso viven
  * una vez. Unir esos dos recorridos en este es el P1 de la propuesta, pendiente.
@@ -129,6 +132,35 @@ export function violacionesDeLaNotacion(texto: string): string[] {
   );
 }
 
+const DOS_DESCANSOS_SEGUIDOS = "dos descansos seguidos (una r= pegada a una R=): un solo descanso entre esfuerzos";
+
+function acabaEnDescanso(s: Step): boolean {
+  if (s.type === "rest") return true;
+  const hijos = s.type === "repeat" ? (s.children ?? []) : [];
+  return hijos.length > 0 && acabaEnDescanso(hijos[hijos.length - 1]!);
+}
+
+/**
+ * Dos descansos seguidos en el PRIMER nivel (fuera de todo grupo), o `null`:
+ *   · `colgando` — una serie que acaba en su `r=` y detrás una `R=` con la que
+ *     no viene nada más (`4x8' PZ4 r=2' PZ2 R=2' PZ1`, 16-oct): esa `R=` no
+ *     separa ningún esfuerzo;
+ *   · `pegados` — dos descansos sueltos uno detrás de otro
+ *     (`10' PZ4 r=2' R=3' 10' PZ4`).
+ * Una serie con su `r=` y una `R=` con MÁS trabajo detrás
+ * (`4x3' r=1' R=4' 4x3' r=1'`) es su descanso entre series, y no cuenta.
+ */
+export function descansosSeguidosArriba(structure: WorkoutStructure): "colgando" | "pegados" | null {
+  const pasos = structure.steps ?? [];
+  for (let i = 1; i < pasos.length; i++) {
+    const antes = pasos[i - 1]!;
+    if (pasos[i]!.type !== "rest") continue;
+    if (antes.type === "rest") return "pegados";
+    if (acabaEnDescanso(antes) && pasos.slice(i + 1).every((x) => x.type === "rest")) return "colgando";
+  }
+  return null;
+}
+
 /** Segundos de trabajo (no descanso) de unos pasos, con sus repeticiones. */
 function segundosDeTrabajo(steps: readonly Step[]): number {
   let t = 0;
@@ -187,6 +219,8 @@ export function violacionesDeLeyDura(
       fuera.push(t);
     }
   };
+  // Dos descansos seguidos ARRIBA (fuera de todo grupo): `4x8' r=2' R=2'`.
+  if (descansosSeguidosArriba(structure)) una(DOS_DESCANSOS_SEGUIDOS);
   recorrer(structure.steps ?? [], (s, padre) => {
     if (s.type === "interval" || s.type === "ramp") {
       const z = ((s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? zona).toUpperCase();
@@ -207,7 +241,7 @@ export function violacionesDeLeyDura(
       // Dos descansos seguidos en el mismo grupo: `Nx(… r=…)R=…`.
       for (let i = 1; i < hijos.length; i++) {
         if (hijos[i - 1]!.type === "rest" && hijos[i]!.type === "rest") {
-          una("dos descansos seguidos (una r= pegada a una R=): un solo descanso entre esfuerzos");
+          una(DOS_DESCANSOS_SEGUIDOS);
           break;
         }
       }
