@@ -100,7 +100,8 @@ export default async function TemporadaDelAtletaPage({
     planAbierto && lunesAbierto && vista === "mapa" && leido.estado === "ok"
       ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, lunesAbierto)
       : null,
-    planAbierto && vista === "foto" ? cargarFotoDelPlan(planAbierto.id) : null,
+    // El mapa ya está leído: la Foto saca de él su forma y lo puesto.
+    planAbierto && vista === "foto" ? cargarFotoDelPlan(planAbierto.id, { mapa: leido }) : null,
     planAbierto && vista === "foto" ? cargarAnalisisDelPlan(planAbierto.id) : null,
     planAbierto && vista === "mapa" ? fetchPendingProposalsByPeriodization(planAbierto.id) : [],
     planAbierto ? leerFuncionesEnReserva() : null,

@@ -117,7 +117,8 @@ beforeEach(() => {
 describe("/athletes/[id]/temporada — Mapa · Foto", () => {
   it("?vista=foto&plan=<id>: la Foto de ESE plan en solo lectura, y no el mapa", async () => {
     const arbol = await render({ vista: "foto", plan: PLAN });
-    expect(cargarFoto).toHaveBeenCalledWith(PLAN);
+    // Con el mapa que la página ya leyó: la Foto saca de él su forma y lo puesto (no lo vuelve a leer).
+    expect(cargarFoto).toHaveBeenCalledWith(PLAN, { mapa: expect.objectContaining({ estado: "ok", plan: expect.objectContaining({ id: PLAN }) }) });
     expect(leerSemanas).not.toHaveBeenCalled();
     const foto = buscar(arbol, FotoDelPlanSoloLectura);
     expect(foto).toHaveLength(1);

@@ -482,7 +482,12 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
 
   for (const [nombre, entrada] of Object.entries(ESCENARIOS)) {
     it(nombre, () => {
-      const { inicio, fin, dias, semanas: conForma, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
+      const { inicio, fin, dias: conHoras, semanas: conForma, carreras, avisos, procedencia } = calcularMapaTemporada(entrada);
+      // Las horas de cada día (16-oct: la estimación del día, con su TSS) tampoco.
+      const dias = conHoras.map(({ horas, ...antes }) => {
+        void horas;
+        return antes;
+      });
       // Los campos que nacieron con la forma prevista única (15-oct-2026: de
       // dónde sale la carga y con cuál se proyecta) no estaban en la huella: se
       // quitan para medir que TODO lo de antes sale idéntico.
@@ -732,10 +737,13 @@ describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
     expect(m.procedencia.ctl_inicial).toBe("desconocido");
   });
 
-  it("una semana con sesiones puestas proyecta con ELLAS; las demás, con la estimación", () => {
-    const sin = calcularMapaTemporada(conAncla());
+  it("una semana con TODAS sus horas puestas proyecta con ELLAS; las demás, con la estimación", () => {
+    // Ancla en la víspera del mapa: sin días supuestos antes de la semana 1.
+    const ancla = { fecha: "2026-10-04", ctl: 30, atl: 55 };
+    const sin = calcularMapaTemporada(conAncla({ ancla }));
+    const horas = sin.semanas[0]!.horas_total;
     const con = calcularMapaTemporada(
-      conAncla({ carga_colocada: { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0 } } } }),
+      conAncla({ ancla, carga_colocada: { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0, horas } } } }),
     );
     expect(con.semanas[0]).toMatchObject({ fuente_carga: "sesiones", tss_forma: 60 });
     expect(con.semanas[1]!.fuente_carga).toBe("estimación");
@@ -745,5 +753,48 @@ describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
     expect(con.semanas[0]!.tsb!).toBeGreaterThan(sin.semanas[0]!.tsb!);
     // La carga del bloque (horas, TSS estimado) no cambia: solo con qué se proyecta.
     expect(con.semanas[0]!.tss).toBe(sin.semanas[0]!.tss);
+  });
+
+  it("media semana puesta: lo puesto + la estimación de las horas que faltan, «mixta» (≈)", () => {
+    const sin = calcularMapaTemporada(conAncla());
+    const horas = sin.semanas[0]!.horas_total;
+    const con = calcularMapaTemporada(
+      conAncla({ carga_colocada: { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0, horas: horas / 2 } } } }),
+    );
+    expect(con.semanas[0]!.fuente_carga).toBe("mixta");
+    // 60 puestos + la mitad de la estimación de la semana (a ±1 por los redondeos).
+    expect(Math.abs(con.semanas[0]!.tss_forma - (60 + sin.semanas[0]!.tss_forma / 2))).toBeLessThanOrEqual(1);
+  });
+
+  it("los días entre el ancla y el mapa: lo puesto en ellos y la estimación del plan que los cubre", () => {
+    const base = calcularMapaTemporada(conAncla());
+    // Del 2 al 4-oct: un entreno puesto el 3 (de otro plan) y la estimación de su plan.
+    const con = calcularMapaTemporada(
+      conAncla({
+        carga_colocada: { porDia: { "2026-10-03": 80 }, porSemana: { "2026-09-28": { conTss: 1, sinTss: 0, horas: 1 } } },
+        estimacion_previa: {
+          "2026-10-02": { tss: 50, horas: 1 },
+          "2026-10-03": { tss: 50, horas: 1 },
+          "2026-10-04": { tss: 50, horas: 1 },
+        },
+      }),
+    );
+    expect(base.carga_forma["2026-10-03"]).toBeUndefined();
+    expect(con.carga_forma["2026-10-03"]).toBeGreaterThan(80);
+    expect(con.carga_forma["2026-10-02"]).toBeGreaterThan(0);
+    // Esa carga de antes cambia la forma de la primera semana.
+    expect(con.semanas[0]!.tsb).not.toBe(base.semanas[0]!.tsb);
+  });
+
+  it("sin nada antes del mapa (descanso supuesto) la primera semana lleva «≈» aunque ella esté entera puesta", () => {
+    const horas = calcularMapaTemporada(conAncla()).semanas[0]!.horas_total;
+    const llena = { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0, horas } } };
+    // Ancla el jueves 1: del 2 al 4 nada → «mixta».
+    expect(calcularMapaTemporada(conAncla({ carga_colocada: llena })).semanas[0]!.fuente_carga).toBe("mixta");
+    // Ancla en la víspera del mapa: no hay días supuestos → «sesiones».
+    expect(
+      calcularMapaTemporada(conAncla({ carga_colocada: llena, ancla: { fecha: "2026-10-04", ctl: 30, atl: 55 } })).semanas[0]!
+        .fuente_carga,
+    ).toBe("sesiones");
   });
 });

@@ -76,6 +76,7 @@ import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
 import { EditorDeBloque, EditorDeCasilla } from "./editor-de-bloque";
 import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
+import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
@@ -568,8 +569,8 @@ export function TablaDelMapa({
             {filaPorSemana("TSB", (_, s) => {
               const v = s?.tsb ?? null;
               if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
-              // «≈»: la semana se proyecta con la estimación de su bloque, no con lo puesto.
-              const estimada = s?.origen_forma === "prevista" && s.fuente_carga === "estimación";
+              // «≈»: algo de la semana se proyecta con la estimación de su bloque (o se supone).
+              const estimada = s?.origen_forma === "prevista" && esEstimada(s.fuente_carga);
               return {
                 texto: `${estimada ? "≈" : ""}${signo(v)}`,
                 titulo: s?.origen_forma === "prevista" ? `${s.fuente_carga} · ${s.tss_forma} TSS` : undefined,

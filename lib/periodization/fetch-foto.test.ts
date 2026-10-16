@@ -16,7 +16,8 @@ import { describe, it, expect, vi } from "vitest";
  * fixture lo que esa lectura devuelve — `buildPeriodization({ currentCtl })`
  * deja un ancla sin plan, y cada test de forma pone su mapa (`formaConMapa`).
  */
-let formaDelFixture: FormaDelPlanLeida = { estado: "sin_plan", ancla: null };
+const SIN_ANCLA: FormaDeHoy = { estado: "desconocido", razon: "sin_dato" };
+let formaDelFixture: FormaDelPlanLeida = { estado: "sin_plan", ancla: null, formaDeHoy: SIN_ANCLA, avisos: [] };
 vi.mock("./forma-del-plan-queries", () => ({
   leerFormaDelPlan: vi.fn(async () => formaDelFixture),
 }));
@@ -27,15 +28,23 @@ import {
 } from "./fetch-foto-core";
 import { leerFormaDelPlan } from "./forma-del-plan-queries";
 import type { FormaDelPlanLeida } from "./forma-del-plan";
+import type { FormaDeHoy } from "./ctl-de-hoy";
 import type { SemanaMapa } from "./mapa-temporada/tipos";
 
 /** Lo que `leerFormaDelPlan` devolvería: un mapa con estas semanas y el ancla de `ctl`. */
-function formaConMapa(ctl: number | null, semanas: Array<Partial<SemanaMapa> & { inicio: string }>): FormaDelPlanLeida {
+function formaConMapa(
+  ctl: number | null,
+  semanas: Array<Partial<SemanaMapa> & { inicio: string }>,
+  extra: { formaDeHoy?: FormaDeHoy; avisos?: string[] } = {},
+): FormaDelPlanLeida {
+  const ancla = ctl == null ? null : { fecha: "2025-01-05", ctl, atl: ctl };
   return {
     estado: "ok",
     planId: "p-1",
-    ancla: ctl == null ? null : { fecha: "2025-01-05", ctl, atl: ctl },
-    avisos: [],
+    ancla,
+    formaDeHoy: extra.formaDeHoy ?? (ancla ? { estado: "ok", ancla } : SIN_ANCLA),
+    avisos: extra.avisos ?? [],
+    puestoPorDia: {},
     mapa: {
       inicio: null,
       fin: null,
@@ -302,10 +311,8 @@ function buildPeriodization(opts: {
   }>;
 }) {
   const id = opts.id ?? "p-1";
-  formaDelFixture = {
-    estado: "sin_plan",
-    ancla: opts.currentCtl != null && opts.currentCtl > 0 ? { fecha: "2025-01-05", ctl: opts.currentCtl, atl: opts.currentCtl } : null,
-  };
+  const ancla = opts.currentCtl != null && opts.currentCtl > 0 ? { fecha: "2025-01-05", ctl: opts.currentCtl, atl: opts.currentCtl } : null;
+  formaDelFixture = { estado: "sin_plan", ancla, formaDeHoy: ancla ? { estado: "ok", ancla } : SIN_ANCLA, avisos: [] };
   return {
     id,
     name: "Test Plan",
@@ -746,6 +753,7 @@ describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
     expect(weeks.map((w) => w.coach_metrics.ramp_exceeds_cap)).toEqual([false, false, true, false]);
     // La marca «≈» de la pantalla: de dónde sale la carga de la semana.
     expect(weeks.map((w) => w.coach_metrics.fuente_carga)).toEqual(["sesiones", "estimación", "estimación", null]);
+    expect(result!.data_issues ?? []).toEqual([]);
     expect(result!.periodization.athlete.current_ctl).toBe(60);
 
     // Long ride / long run: heurística 30% de las horas totales de esa disciplina.
@@ -816,6 +824,93 @@ describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
       expect(w.coach_metrics.acwr).toBeNull();
     }
     expect(result!.periodization.athlete.current_ctl).toBeNull();
+  });
+
+  it("si la CARGA REAL del ancla no se pudo leer, es «forma» no disponible, no un CTL desconocido", async () => {
+    // Antes `formaDeHoy` devolvía null en un fallo de lectura y la Foto lo
+    // pintaba igual que un atleta sin datos: celdas en «·» y ningún aviso.
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    formaDelFixture = formaConMapa(null, CUATRO.map((mc) => ({ inicio: mc.week_start, tss_forma: 400 })), {
+      formaDeHoy: { estado: "error", mensaje: "No se pudo leer la carga del atleta." },
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.data_issues).toContainEqual({ query: "forma", message: "No se pudo leer la carga del atleta." });
+  });
+
+  it("lo que la forma no pudo leer entero (lo puesto, las carreras…) va como aviso aparte: «forma_parcial»", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    formaDelFixture = formaConMapa(60, [{ inicio: "2025-01-06", ctl: 61, atl: 70, tsb: -9, origen_forma: "prevista" }], {
+      avisos: ["No se pudieron leer los entrenos puestos: la forma se estima solo con los bloques (57014)."],
+    });
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1");
+    expect(result!.data_issues).toContainEqual({
+      query: "forma_parcial",
+      message: "No se pudieron leer los entrenos puestos: la forma se estima solo con los bloques (57014).",
+    });
+    expect(result!.data_issues!.some((i) => i.query === "forma")).toBe(false);
+    expect(result!.weeks[0]!.coach_metrics.tsb_projected).toBe(-9);
+  });
+
+  it("con el mapa del atleta YA leído (la página de su temporada) no vuelve a leer la forma", async () => {
+    const fx = defaultFixture();
+    fx.periodizations.push(plan(60));
+    vi.mocked(leerFormaDelPlan).mockClear();
+    const mapa = {
+      estado: "ok" as const,
+      hoy: "2025-01-05",
+      atleta: {
+        id: "athlete-1",
+        nombre: "A",
+        horas: 8,
+        origenHoras: "atleta",
+        horasMaximas: null,
+        ciclo: null,
+        ctl: 60,
+        forma: { fecha: "2025-01-05", ctl: 60, atl: 60 },
+        modalidad: "triathlon" as const,
+        edad: null,
+        incluyeGimnasio: true,
+        carreras: [],
+        niveles: {},
+      },
+      plan: {
+        id: "p-1",
+        nombre: "Test Plan",
+        inicio: "2025-01-06",
+        fin: "2025-02-02",
+        guardado: {
+          inicio: "2025-01-06",
+          fin: "2025-02-02",
+          bloques: [{ id: "m1", inicio: "2025-01-06", fin: "2025-02-02", phase_code: "base", objetivo: null, horas: null, tipos: {} }],
+          semanas: CUATRO.map((mc) => ({ id: mc.id, lunes: mc.week_start, mesocycle_id: "m1", microcycle_type: null, huecos: 0 })),
+        },
+        trabajoPorSemana: {},
+        bloquesAMano: {},
+        entrenos: 0,
+        hechos: 0,
+        aMano: 0,
+        casillasCompletas: true,
+        vinculo: null,
+      },
+      otrosPlanes: [],
+      carreras: [],
+      mezclasPorBanda: { short: {}, long: {}, all: {} },
+      metodologia: null,
+      grupo: null,
+      avisosDeLectura: [],
+      forma: { estado: "ok" as const, ancla: { fecha: "2025-01-05", ctl: 60, atl: 60 } },
+      avisosDeForma: [],
+    };
+    const result = await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1", { mapa });
+    expect(leerFormaDelPlan).not.toHaveBeenCalled();
+    // La forma sale del mapa: el primer domingo ya está proyectado desde el ancla.
+    expect(result!.weeks[0]!.coach_metrics.ctl_projected).not.toBeNull();
+    expect(result!.periodization.athlete.current_ctl).toBe(60);
+    // El mapa de OTRO plan no vale: se lee el de este.
+    await fetchPeriodizationFotoWithClient(fakeClient(fx), "p-1", { mapa: { ...mapa, plan: { ...mapa.plan, id: "otro" } } });
+    expect(leerFormaDelPlan).toHaveBeenCalledTimes(1);
   });
 
   it("una semana ya pasada (forma real) no lleva la marca de estimación", async () => {

@@ -1,28 +1,29 @@
 /**
- * REGRESIÓN — el plan deea0d1f («Adarraga · Liga…», atleta f9c8…), semana del
- * 19-oct-2026: la Foto decía TSB +3,2 (proyectaba con carga cero: el ECO o el
- * TSS objetivo de una semana sin ellos) y el mapa −31 (≈500 TSS/semana
- * estimados de 9,5 h), los dos desde el CTL de hoy puesto en el lunes del plan
- * con ATL = CTL. Ninguno contaba las dos sesiones puestas cada lunes.
+ * REGRESIÓN — el plan deea0d1f («Adarraga · Liga…», atleta f9c8…), semanas
+ * del 19-oct al 15-nov-2026: la Foto decía TSB +3,2 (proyectaba con carga
+ * cero: el ECO o el TSS objetivo de una semana sin ellos) y el mapa −31 (≈500
+ * TSS/semana estimados de 9,5 h), los dos desde el CTL de hoy puesto en el
+ * lunes del plan con ATL = CTL.
  *
- * Datos REALES (SELECT del 15-oct-2026, proyecto nlxoxzvtykvjuzbwkubs):
+ * Datos REALES (SELECT del 15/16-oct-2026, proyecto nlxoxzvtykvjuzbwkubs):
  *   · el plan: 5 bloques sin casillas (base 4 sem 3+1, específico 4 sem 3+1,
  *     específico 3 sem 2+1, pico 3 sem, descarga 1 sem) y sus 15 semanas;
- *   · lo puesto: 8 entrenos, un nado (w2486, 4.275 m Z1) y una bici
- *     (w1153/1139/1146/1181) cada lunes de las semanas 1-4, sin `planned_tss`;
+ *     es el ÚNICO plan del atleta (nada cubre del 16 al 18-oct);
+ *   · lo puesto: 8 entrenos, un nado (w2486, 4.275 m Z1, sin duración) y una
+ *     bici (w1153/1139/1146/1181, bloque de 2.220 s) cada lunes de las
+ *     semanas 1-4, sin `planned_tss`;
  *   · el ancla: la serie real del atleta el 15-oct (última actividad el
- *     29-ago): CTL 7,6 y ATL 0,0 (`computePMC` sobre sus actividades fundidas).
+ *     29-ago): CTL 7,6 y ATL 0,0.
  *
- * Lo que fija: la Foto, el mapa y el PMC del análisis dan el MISMO TSB para
- * esa semana, y es el de las sesiones puestas proyectadas desde el ancla de
- * hoy (no desde el lunes del plan, no con la estimación, no con el ECO).
- * Medido: semanas 1-4 con 66/64/43/42 TSS puestos → TSB +3,6 / +2,5 / +3,0 /
- * +3,1 en las tres pantallas. Que la semana 1 quede cerca del +3,2 de la Foto
- * de antes es casualidad (lo puesto es casi descanso): el +3,2 salía de carga
- * CERO y de reiniciar en el lunes con ATL = CTL; este sale de las dos sesiones
- * y de un ATL real de 0,0 tras 47 días sin entrenar. La semana 5, sin nada
- * puesto, ya proyecta con la estimación (324 TSS en este fixture, sin carreras
- * ni mezcla de zonas): TSB −17,7.
+ * Lo que fija:
+ *   1. la Foto, el mapa y el PMC del análisis dan el MISMO TSB para esas
+ *      semanas;
+ *   2. dos sesiones de 9,5 h NO son la semana entera (la revisión del 15-oct):
+ *      cada semana proyecta lo puesto MÁS la estimación de las horas que no
+ *      están puestas (9,5 h − 37 min de bici; el nado no tiene duración
+ *      guardada y no descuenta), y lleva «≈»;
+ *   3. los días entre hoy y el lunes del plan no tienen nada puesto ni plan
+ *      que los cubra: descanso SUPUESTO, y la primera semana lo dice («≈»).
  */
 import { describe, expect, it, vi } from "vitest";
 
@@ -32,9 +33,10 @@ vi.mock("./forma-del-plan-queries", () => ({
 }));
 
 import { formaPrevista, type AnclaDeForma } from "@/lib/strava/metrics";
-import { cargaColocada, type AsignacionConCarga } from "./carga-del-plan";
+import { cargaColocada, esEstimada, type AsignacionConCarga } from "./carga-del-plan";
 import { fetchPeriodizationFotoWithClient } from "./fetch-foto-core";
-import { formaDelPlanLeido, type FormaDelPlanLeida } from "./forma-del-plan";
+import { cargaParaLaPrevision, formaDelPlanLeido, type FormaDelPlanLeida } from "./forma-del-plan";
+import { shiftIso } from "./utils";
 import type { EstructuraGuardada } from "./mapa-temporada/cambios-de-bloques";
 import type { AtletaDelMapa } from "./mapa-temporada/fuente";
 import type { MapaDelAtletaLeido, PlanDelAtletaEnElMapa } from "./mapa-temporada/fuente-del-atleta";
@@ -155,7 +157,8 @@ function entreno(id: number, disc: string, estructura: unknown): WorkoutSummary 
     description: `w${id}`,
     variation_index: 0,
     structure: estructura,
-    block: { id, disc_code: disc, zone_code: "Z1", target_duration_seconds: null, target_volume_meters: null },
+    // La bici trae su duración de bloque (2.220 s, real); el nado se mide en metros.
+    block: { id, disc_code: disc, zone_code: "Z1", target_duration_seconds: disc === "ciclismo" ? 2220 : null, target_volume_meters: null },
   } as unknown as WorkoutSummary;
 }
 
@@ -173,6 +176,7 @@ const ATLETA: AtletaDelMapa = {
   ciclo: null,
   ctl: ANCLA.ctl,
   forma: ANCLA,
+  colocada: null,
   modalidad: "triathlon",
   edad: 23,
   incluyeGimnasio: true,
@@ -194,12 +198,11 @@ function leido(conPuestos: boolean): Extract<MapaDelAtletaLeido, { estado: "ok" 
     aMano: 0,
     casillasCompletas: true,
     vinculo: null,
-    colocada: conPuestos ? cargaColocada(PUESTOS) : null,
   };
   return {
     estado: "ok",
     hoy: "2026-10-15",
-    atleta: ATLETA,
+    atleta: { ...ATLETA, colocada: conPuestos ? cargaColocada(PUESTOS) : null },
     plan,
     otrosPlanes: [],
     carreras: [],
@@ -255,45 +258,75 @@ describe("plan deea0d1f, semanas 1-4: Foto, mapa y análisis dicen el MISMO TSB"
   if (forma.estado !== "ok") throw new Error("el fixture tiene plan");
   const semanas = forma.mapa.semanas.slice(0, 4);
 
-  it("las 4 semanas con sesiones proyectan con ELLAS, desde el ancla de hoy", () => {
-    expect(semanas.map((s) => s.fuente_carga)).toEqual(["sesiones", "sesiones", "sesiones", "sesiones"]);
+  it("cada semana proyecta lo puesto MÁS la estimación de las horas que faltan, y lleva «≈»", () => {
+    // Dos sesiones no son la semana: antes eran «sesiones» y se proyectaban solas.
+    expect(semanas.map((s) => s.fuente_carga)).toEqual(["mixta", "mixta", "mixta", "mixta"]);
+    expect(semanas.every((s) => esEstimada(s.fuente_carga))).toBe(true);
     expect(forma.mapa.semanas[4]!.fuente_carga).toBe("estimación");
-    // Lo mismo a mano: la forma desde el jueves 15 con solo lo puesto cada lunes.
-    const puesto = cargaColocada(PUESTOS).porDia;
-    const aMano = formaPrevista(ANCLA, new Map(Object.entries(puesto)), "2026-10-19", "2026-11-15");
+    // Lo mismo a mano: lo puesto cada lunes + la estimación × (1 − 37 min / horas de la semana).
+    const puesto = cargaColocada(PUESTOS);
+    const aMano = new Map<string, number>();
+    for (const s of semanas) {
+      const dias = forma.mapa.dias.filter((d) => d.fecha >= s.inicio && d.fecha <= shiftIso(s.inicio, 6));
+      const horas = dias.reduce((a, d) => a + d.horas, 0);
+      const factor = Math.max(0, 1 - puesto.porSemana[s.inicio]!.horas / horas);
+      expect(puesto.porSemana[s.inicio]!.horas).toBeCloseTo(2220 / 3600);
+      for (const d of dias) aMano.set(d.fecha, (puesto.porDia[d.fecha] ?? 0) + d.tss * factor);
+      // El TSS de la semana: lo puesto + lo que falta de la estimación (no lo puesto solo).
+      expect(s.tss_forma).toBeGreaterThan(Math.round(puesto.porDia[s.inicio]!) + 100);
+    }
     const domingos = ["2026-10-25", "2026-11-01", "2026-11-08", "2026-11-15"];
+    const proyectada = formaPrevista(ANCLA, aMano, "2026-10-19", "2026-11-15");
     semanas.forEach((s, i) => {
-      const d = aMano.find((p) => p.fecha === domingos[i])!;
-      expect(s.tsb).toBe(Math.round(d.tsb * 10) / 10);
-      expect(s.ctl).toBe(Math.round(d.ctl * 10) / 10);
-      expect(s.tss_forma).toBe(Math.round(puesto[s.inicio]!));
+      const d = proyectada.find((p) => p.fecha === domingos[i])!;
+      // `d.tss` del mapa va redondeado a la décima: la cuenta a mano cae a ±0,2.
+      expect(Math.abs(s.tsb! - d.tsb)).toBeLessThan(0.25);
+      expect(Math.abs(s.ctl! - d.ctl)).toBeLessThan(0.25);
     });
   });
 
-  it("la Foto pinta exactamente el TSB y el CTL del mapa en esas semanas", async () => {
+  it("los días entre hoy y el lunes del plan: nada puesto ni plan que los cubra → descanso supuesto", () => {
+    // La carga con la que se proyecta empieza el día después del ancla; del 16
+    // al 18 no hay nada.
+    expect(Object.keys(forma.mapa.carga_forma).sort()[0]).toBe("2026-10-19");
+    // Y con la semana 1 entera puesta, seguiría llevando «≈» por esos días.
+    const llena = formaDelPlanLeido({
+      ...leido(false),
+      atleta: {
+        ...ATLETA,
+        colocada: { porDia: { "2026-10-19": 400 }, porSemana: { "2026-10-19": { conTss: 1, sinTss: 0, horas: 20 } } },
+      },
+    });
+    if (llena.estado !== "ok") throw new Error("plan");
+    expect(llena.mapa.semanas[0]!.fuente_carga).toBe("mixta");
+  });
+
+  it("la Foto pinta exactamente el TSB y el CTL del mapa en esas semanas, con «≈»", async () => {
     const f = await foto(forma);
     expect(f.weeks.slice(0, 4).map((w) => w.coach_metrics.tsb_projected)).toEqual(semanas.map((s) => s.tsb));
     expect(f.weeks.slice(0, 4).map((w) => w.coach_metrics.ctl_projected)).toEqual(semanas.map((s) => s.ctl));
+    expect(f.weeks.slice(0, 4).every((w) => esEstimada(w.coach_metrics.fuente_carga))).toBe(true);
     expect(f.periodization.athlete.current_ctl).toBe(7.6);
   });
 
   it("el PMC del análisis, con la carga del mapa, cae en el mismo número el domingo 25", () => {
-    // Lo que hace `getAthletePmcForecast` con `cargaPorDia` = `mapa.carga_forma`.
-    const pmc = formaPrevista(ANCLA, new Map(Object.entries(forma.mapa.carga_forma)), "2026-10-16", "2026-10-25");
+    // Lo que hace `leerPrevisionDelPmc`: la carga del mapa (`cargaParaLaPrevision`).
+    const carga = cargaParaLaPrevision(forma, "2026-10-16", "2026-12-14");
+    const pmc = formaPrevista(ANCLA, carga, "2026-10-16", "2026-10-25");
     expect(Math.round(pmc.at(-1)!.tsb * 10) / 10).toBe(semanas[0]!.tsb);
   });
 
-  it("lo puesto cuenta y se proyecta desde HOY: ni la estimación de 9,5 h ni el lunes del plan con ATL = CTL", () => {
+  it("ni la estimación sola de 9,5 h ni el lunes del plan con ATL = CTL", () => {
     const tsb1 = semanas[0]!.tsb!;
-    // Sin lo puesto, el mismo mapa se proyecta con la estimación de 9,5 h: otro número.
+    // Sin lo puesto, el mismo mapa se proyecta con la estimación entera: otro número.
     const soloEstimacion = formaDelPlanLeido(leido(false));
     if (soloEstimacion.estado !== "ok") throw new Error("plan");
     expect(soloEstimacion.mapa.semanas[0]!.fuente_carga).toBe("estimación");
-    expect(soloEstimacion.mapa.semanas[0]!.tsb!).toBeLessThan(tsb1 - 10);
+    expect(soloEstimacion.mapa.semanas[0]!.tsb).not.toBe(tsb1);
     // Y reiniciar en el lunes del plan con el ancla (lo de antes) tampoco da esto.
     const reiniciado = formaPrevista(
       { fecha: "2026-10-18", ctl: ANCLA.ctl, atl: ANCLA.ctl },
-      new Map(Object.entries(cargaColocada(PUESTOS).porDia)),
+      new Map(Object.entries(forma.mapa.carga_forma)),
       "2026-10-25",
       "2026-10-25",
     )[0]!;

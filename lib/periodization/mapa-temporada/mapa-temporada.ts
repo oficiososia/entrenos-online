@@ -14,13 +14,14 @@
  *   · `horas_semana_referencia` ← `horasDelAtleta` (horas-del-bloque.ts);
  *   · `ciclo_semanas_de_carga`  ← `resolverCicloDeRecuperacion` / `fetchCicloDeRecuperacion`;
  *   · `ancla` y `ctl_inicial`   ← `formaDeHoy` (ctl-de-hoy.ts);
- *   · `carga_colocada`          ← lo puesto en el plan (`cargaColocada`, carga-del-plan.ts);
+ *   · `carga_colocada`          ← lo puesto al atleta en cualquier plan (`cargaColocada`, carga-del-plan.ts);
+ *   · `estimacion_previa`       ← la estimación del plan que cubra los días entre hoy y el mapa;
  *   · `mezclas_de_zonas`        ← `methodology_zone_templates` de su banda;
  *   · `carreras`                ← el modelo de carreras, adaptado a `CarreraMapa`.
  *
  * QUÉ REUSA (y no copia): la forma prevista (`formaPrevista`,
  * lib/strava/metrics.ts, sobre `doctrina-carga.ts`) con la carga del plan
- * (`cargaDiariaDelPlan`: lo puesto, o la estimación de aquí), el ancla
+ * (`cargaDiariaDelPlan`: lo puesto más la estimación de aquí para lo que falta), el ancla
  * (`resolveStartCtl`),
  * el tope de rampa (`computeRampSeries` → `rampCapPerWeek`), la ventana de cada
  * carrera (`computeEventWindow`), la ondulación de las semanas
@@ -38,7 +39,7 @@
  */
 
 import { computeRampSeries, resolveStartCtl } from "@/lib/periodization/coach-metrics";
-import { cargaDiariaDelPlan } from "@/lib/periodization/carga-del-plan";
+import { cargaDiariaDelPlan, esEstimada, type EstimacionDelDia, type FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
 import { getISOWeekStart, parseDate, formatDate } from "@/lib/periodization/utils";
 import { formaPrevista, type AnclaDeForma, type PuntoDeForma } from "@/lib/strava/metrics";
 import { avisosDelMapa } from "./avisos";
@@ -108,21 +109,30 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
   /* ── Forma: solo con un ancla que `resolveStartCtl` acepte ─────────────── */
   const ancla = anclaDelMapa(entrada, carga?.inicio ?? null);
   const ctlConocido = ancla != null;
-  // La carga con la que se proyecta: por semana ISO, lo puesto si la semana
-  // tiene sesiones con TSS; si no, la estimación de los bloques.
+  // La carga con la que se proyecta (`cargaDiariaDelPlan`): por semana ISO, lo
+  // puesto más la estimación de los bloques para las horas que faltan. Empieza
+  // el día después del ancla si el mapa empieza más tarde: los días de en medio
+  // cuentan (lo puesto en cualquier plan y la estimación del plan que los
+  // cubra, `estimacion_previa`; si nada, descanso supuesto).
   const primerLunes = carga ? lunesDe(carga.inicio) : null;
   const ultimoDomingo = carga ? sumarDias(lunesDe(carga.fin), 6) : null;
+  const desdeLaCarga =
+    primerLunes && ancla && sumarDias(ancla.fecha, 1) < primerLunes ? sumarDias(ancla.fecha, 1) : primerLunes;
+  const estimacion = new Map<string, EstimacionDelDia>(Object.entries(entrada.estimacion_previa ?? {}));
+  for (const d of carga?.dias ?? []) {
+    estimacion.set(d.fecha, {
+      tss: DEPORTES_DE_RESISTENCIA.reduce((s, k) => s + d.tss[k], 0),
+      horas: DEPORTES_DE_RESISTENCIA.reduce((s, k) => s + d.horas[k], 0),
+    });
+  }
   const delPlan =
-    carga && primerLunes && ultimoDomingo
-      ? cargaDiariaDelPlan({
-          colocada: entrada.carga_colocada,
-          estimacion: new Map(
-            carga.dias.map((d) => [d.fecha, DEPORTES_DE_RESISTENCIA.reduce((s, k) => s + d.tss[k], 0)] as const),
-          ),
-          desde: primerLunes,
-          hasta: ultimoDomingo,
-        })
+    carga && desdeLaCarga && primerLunes && ultimoDomingo
+      ? cargaDiariaDelPlan({ colocada: entrada.carga_colocada, estimacion, desde: desdeLaCarga, hasta: ultimoDomingo })
       : null;
+  // ¿Algo de lo de antes del primer lunes es estimado o supuesto? Entonces la
+  // primera semana, que arranca de ahí, lleva «≈» aunque ella sea toda sesiones.
+  const previaEstimada =
+    delPlan != null && primerLunes != null && [...delPlan.semanas].some(([lunes, s]) => lunes < primerLunes && esEstimada(s.fuente));
   // La forma de la víspera del primer lunes al último domingo, proyectada
   // desde el DÍA DEL ANCLA (nunca desde el borde del mapa).
   const forma = new Map<string, PuntoDeForma>();
@@ -145,6 +155,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
         ciclismo: r1(d.tss.ciclismo),
         carrera: r1(d.tss.carrera),
       },
+      horas: DEPORTES_DE_RESISTENCIA.reduce((s, k) => s + d.horas[k], 0),
       modificador: d.modificador,
       ctl: p ? r1(p.ctl) : null,
       atl: p ? r1(p.atl) : null,
@@ -189,6 +200,8 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
       const rampa =
         domingo && previo ? computeRampSeries([previo, domingo], entrada.disciplina_rampa ?? "triathlon")[1]! : null;
       const deLaCarga = delPlan?.semanas.get(lunes);
+      const fuente: FuenteDeCarga =
+        lunes === primerLunes && previaEstimada && deLaCarga?.fuente === "sesiones" ? "mixta" : (deLaCarga?.fuente ?? "estimación");
       semanas.push({
         inicio: lunes,
         bloque: kb == null ? null : bloques[kb]!.indice,
@@ -197,7 +210,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
         tss: Math.round(tss),
         tipos_de_semana,
         tipo_gimnasio: kb == null ? null : bloques[kb]!.gimnasio.fase,
-        fuente_carga: deLaCarga?.fuente ?? "estimación",
+        fuente_carga: fuente,
         tss_forma: Math.round(deLaCarga?.tss ?? 0),
         ctl: domingo ? r1(domingo.ctl) : null,
         atl: domingo ? r1(domingo.atl) : null,

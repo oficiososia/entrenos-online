@@ -25,25 +25,40 @@ import "server-only";
 
 import { esVisible } from "@/lib/ajustes/funciones-en-reserva";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
-import { fetchAsignacionesDeSemanas } from "./asignaciones-de-semanas-queries";
+import { fetchAsignacionesDeSemanas, type SemanaConAsignaciones } from "./asignaciones-de-semanas-queries";
 import { fetchPeriodizationFoto, type PeriodizationFoto } from "./fetch-foto";
 import type { FotoDataIssue } from "./fetch-foto-core";
 import { PLAN_PUESTO_VACIO, planPuestoPorSemana } from "./foto-plan-puesto";
+import type { MapaDelAtletaLeido } from "./mapa-temporada/fuente-del-atleta";
 
 export type FotoDelPlanLeida =
   | { estado: "ok"; foto: PeriodizationFoto; mostrarTest: boolean }
   | { estado: "no_existe" }
   | { estado: "error"; mensaje: string };
 
-/** La Foto con lo puesto en cada semana; si no se pudo leer, sin él y con su aviso. */
-async function conLoPuesto(planId: string, foto: PeriodizationFoto): Promise<PeriodizationFoto> {
+/**
+ * La Foto con lo puesto en cada semana; si no se pudo leer, sin él y con su
+ * aviso. Con `yaLeidas` (las asignaciones del plan que leyó el mapa para su
+ * forma: `asignacionesDelPlan`) no se leen otra vez; `null` ahí = esa lectura
+ * falló.
+ */
+async function conLoPuesto(
+  planId: string,
+  foto: PeriodizationFoto,
+  yaLeidas?: SemanaConAsignaciones[] | null,
+): Promise<PeriodizationFoto> {
   const bloques = [...new Set(foto.weeks.map((w) => w.mesocycle_id))];
   let fallo: string | null = null;
   let puesto: ReturnType<typeof planPuestoPorSemana> | null = null;
   try {
-    const leidas = await fetchAsignacionesDeSemanas(planId, bloques);
-    if (leidas.dataIssues.length > 0) fallo = leidas.dataIssues.map((i) => i.message).join(" · ");
-    else puesto = planPuestoPorSemana(leidas.semanas.flatMap((s) => s.assignments));
+    if (yaLeidas !== undefined) {
+      if (yaLeidas === null) fallo = "No se pudieron leer los entrenos puestos.";
+      else puesto = planPuestoPorSemana(yaLeidas.flatMap((s) => s.assignments));
+    } else {
+      const leidas = await fetchAsignacionesDeSemanas(planId, bloques);
+      if (leidas.dataIssues.length > 0) fallo = leidas.dataIssues.map((i) => i.message).join(" · ");
+      else puesto = planPuestoPorSemana(leidas.semanas.flatMap((s) => s.assignments));
+    }
   } catch (err) {
     console.error("[cargarFotoDelPlan] lo puesto", err);
     fallo = err instanceof Error ? err.message : "Error de lectura";
@@ -59,12 +74,28 @@ async function conLoPuesto(planId: string, foto: PeriodizationFoto): Promise<Per
   };
 }
 
-/** La Foto del plan `planId`, lista para `<FotoDelPlanSoloLectura>`. Nunca lanza. */
-export async function cargarFotoDelPlan(planId: string): Promise<FotoDelPlanLeida> {
+/**
+ * La Foto del plan `planId`, lista para `<FotoDelPlanSoloLectura>`. Con
+ * `opts.mapa` (el mapa de temporada del atleta, ya leído por la página) la
+ * forma y lo puesto salen de él: ni el mapa ni las asignaciones se leen dos
+ * veces. Nunca lanza.
+ */
+export async function cargarFotoDelPlan(
+  planId: string,
+  opts: { mapa?: MapaDelAtletaLeido | null } = {},
+): Promise<FotoDelPlanLeida> {
   try {
-    const [foto, reserva] = await Promise.all([fetchPeriodizationFoto(planId), leerFuncionesEnReserva()]);
+    const delMapa = opts.mapa?.estado === "ok" && opts.mapa.plan?.id === planId ? opts.mapa : null;
+    const [foto, reserva] = await Promise.all([
+      fetchPeriodizationFoto(planId, delMapa ? { mapa: delMapa } : undefined),
+      leerFuncionesEnReserva(),
+    ]);
     if (!foto) return { estado: "no_existe" };
-    return { estado: "ok", foto: await conLoPuesto(planId, foto), mostrarTest: esVisible(reserva, "semana_test") };
+    return {
+      estado: "ok",
+      foto: await conLoPuesto(planId, foto, delMapa?.asignacionesDelPlan),
+      mostrarTest: esVisible(reserva, "semana_test"),
+    };
   } catch (err) {
     console.error("[cargarFotoDelPlan]", err);
     return { estado: "error", mensaje: err instanceof Error ? err.message : "Error de lectura" };

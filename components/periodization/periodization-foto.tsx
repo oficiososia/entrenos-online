@@ -69,6 +69,7 @@ import {
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
 import { describirNiveles } from "@/lib/athletes/niveles-por-disciplina";
+import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -1134,6 +1135,7 @@ const ETIQUETA_CONSULTA_FOTO: Record<FotoDataIssue["query"], string> = {
   assignments: "los entrenos ya puestos",
   plan_puesto: "los entrenos puestos de cada semana",
   forma: "la forma prevista (TSB, CTL, rampa y ACWR)",
+  forma_parcial: "parte de la carga de la forma prevista",
 };
 
 /**
@@ -1915,6 +1917,10 @@ function FotoTable({
   // calendario (`plan_puesto`, que lee `cargarFotoDelPlan`), no de la rejilla
   // del motor.
   const puestoNoDisponible = issueQueries.has("plan_puesto");
+  // La forma prevista (o su ancla) no se pudo leer: TSB, rampa y ACWR son
+  // «no disponible», no «sin dato».
+  const formaNoDisponible = issueQueries.has("forma");
+  const sinFormaTitle = "No se pudo leer la forma prevista (fallo de consulta).";
   const sinPuestoTitle =
     "No se pudieron leer los entrenos puestos (fallo de consulta) — no confirmado a cero.";
   // Las filas que se derivan de las horas y sesiones del plan (Horas planeadas,
@@ -2620,8 +2626,14 @@ function FotoTable({
                       : undefined
                   }
                 >
-                  {m.fuente_carga === "estimación" ? "≈" : ""}
-                  {m.tsb_projected != null ? (m.tsb_projected > 0 ? `+${m.tsb_projected}` : m.tsb_projected) : "·"}
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : (
+                    <>
+                      {esEstimada(m.fuente_carga) ? "≈" : ""}
+                      {m.tsb_projected != null ? (m.tsb_projected > 0 ? `+${m.tsb_projected}` : m.tsb_projected) : "·"}
+                    </>
+                  )}
                 </td>
               );
             })}
@@ -2715,7 +2727,9 @@ function FotoTable({
                       : undefined
                   }
                 >
-                  {m.ramp_delta_ctl != null ? (
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : m.ramp_delta_ctl != null ? (
                     <>
                       {m.ramp_delta_ctl > 0 ? `+${m.ramp_delta_ctl}` : m.ramp_delta_ctl}
                       {exceeds ? " ⚠" : ""}
@@ -2745,14 +2759,18 @@ function FotoTable({
                   key={w.microcycle_id}
                   className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
                 >
-                  <span
-                    className={cn(
-                      "flex h-6 pointer-coarse:h-11 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
-                      cls,
-                    )}
-                  >
-                    {m.acwr != null ? formatNumber(m.acwr, 2) : "·"}
-                  </span>
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : (
+                    <span
+                      className={cn(
+                        "flex h-6 pointer-coarse:h-11 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
+                        cls,
+                      )}
+                    >
+                      {m.acwr != null ? formatNumber(m.acwr, 2) : "·"}
+                    </span>
+                  )}
                 </td>
               );
             })}

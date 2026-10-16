@@ -17,6 +17,7 @@ import { ChartReadout } from "@/components/ui/chart-readout";
 import { formatNumber } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { SemanaMapa } from "@/lib/periodization/mapa-temporada/tipos";
+import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
 /** Los colores de las tres series: la etiqueta de la fila usa los mismos. */
 export const COLOR_CTL = "var(--primary)";
@@ -60,7 +61,7 @@ export function FormaPrevista({
       .join(" ");
   const textos = semanas.map((s, i) =>
     s && s.ctl != null
-      ? `${formatShortDate(lunes[i]!)} · CTL ${formatNumber(s.ctl, 0)} · ATL ${formatNumber(s.atl ?? 0, 0)} · TSB ${signo(s.tsb ?? 0)} · ${formatNumber(s.horas_total, 1)} h · ${s.fuente_carga === "estimación" ? "≈" : ""}${s.tss_forma} TSS`
+      ? `${formatShortDate(lunes[i]!)} · CTL ${formatNumber(s.ctl, 0)} · ATL ${formatNumber(s.atl ?? 0, 0)} · TSB ${signo(s.tsb ?? 0)} · ${formatNumber(s.horas_total, 1)} h · ${esEstimada(s.fuente_carga) ? "≈" : ""}${s.tss_forma} TSS`
       : `${formatShortDate(lunes[i]!)} · —`,
   );
   return (

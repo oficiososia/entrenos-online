@@ -226,10 +226,8 @@ export function MapaDeTemporada({
         grupo: datos.dueno,
         carrerasDelGrupo: datos.carrerasParaMotor,
         mezclasPorBanda: datos.mezclasPorBanda,
-        // Lo puesto en el plan abierto: sus semanas con sesiones proyectan con ellas.
-        colocada: plan?.colocada ?? null,
       }),
-    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda, plan],
+    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda],
   );
 
   const errores = erroresDelBorrador(borrador);
@@ -481,7 +479,15 @@ export function MapaDeTemporada({
         hoy={datos.hoy}
         semanaAbierta={semanaAbierta}
         onSemana={modo === "plan" && debajoDeLaSemana ? setSemanaAbierta : undefined}
-        barra={<VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />}
+        barra={
+          <VerComo
+            atletas={datos.atletas}
+            verComo={verComo}
+            onCambiar={setVerComo}
+            // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
+            grupo={datos.dueno.forma ? { nombre: datos.dueno.nombre, ctl: datos.dueno.forma.ctl } : null}
+          />
+        }
       />
 
       {modo === "plan" && debajoDeLaSemana && semanaAbierta

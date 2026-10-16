@@ -32,7 +32,7 @@ import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map
 import type { ParametrosMapaTemporada } from "./parametros";
 import type { PatronDeDescarga, SemanaAMano } from "./descargas";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
-import type { CargaColocada, FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
+import type { CargaColocada, EstimacionDelDia, FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
 
 /** Los tres deportes que suman carga (TSS). El gimnasio no: ver `TiposDeBloque`. */
 export type DeporteDeResistencia = Discipline;
@@ -188,11 +188,20 @@ export interface EntradaMapaTemporada {
    */
   ancla?: AnclaDeForma | null;
   /**
-   * Lo PUESTO en el plan que se abre, en TSS (`cargaColocada`): una semana con
-   * sesiones puestas proyecta con ellas, y las demás con la estimación de sus
-   * bloques (`cargaDiariaDelPlan`). Ausente = solo estimación (un borrador).
+   * Lo PUESTO al atleta (o, en el grupo, sus huecos), en TSS y horas por día
+   * (`cargaColocada`), de CUALQUIER plan suyo: cada semana proyecta con lo
+   * puesto más la estimación de sus bloques para las horas que faltan
+   * (`cargaDiariaDelPlan`). Cubre también los días entre el ancla y el primer
+   * lunes. Ausente = solo estimación (un borrador).
    */
   carga_colocada?: CargaColocada | null;
+  /**
+   * La estimación (TSS y horas por día) de los días ANTERIORES al mapa que
+   * cubre otro plan del atleta: lo que se proyecta entre hoy y el primer
+   * lunes, además de lo puesto. Sin plan que los cubra ni nada puesto, esos
+   * días son descanso SUPUESTO y la primera semana sale «≈».
+   */
+  estimacion_previa?: Record<string, EstimacionDelDia> | null;
   /** Modalidad (reparto de tiempo entre deportes). */
   modalidad: Modality;
   /** El atleta con el que se calcula («CTL de»), para nombrarlo en los avisos. */
@@ -227,6 +236,8 @@ export interface DiaMapa {
   bloque: number | null;
   tss: number;
   tss_por_deporte: Record<DeporteDeResistencia, number>;
+  /** Horas estimadas ese día (natación + ciclismo + carrera), sin redondear: con `tss`, la estimación del día. */
+  horas: number;
   /** Qué ha tocado la carga del bloque ese día por una carrera. */
   modificador: ModificadorDia | null;
   /** Estado al FINAL del día. `null` si no hay ancla de CTL (o es un día pasado sin serie real). */
@@ -246,9 +257,14 @@ export interface SemanaMapa {
   /** Tipo de microciclo de cada deporte esa semana (ausente si no entra). */
   tipos_de_semana: Partial<Record<DeporteDeResistencia, MicrocycleType>>;
   tipo_gimnasio: StrengthPhase | null;
-  /** De dónde sale la carga con la que se proyecta la semana (`cargaDiariaDelPlan`). */
+  /**
+   * De dónde sale la carga con la que se proyecta la semana
+   * (`cargaDiariaDelPlan`): «sesiones», «mixta» o «estimación»; la pantalla
+   * marca «≈» todo lo que no es «sesiones» (`esEstimada`). La primera semana
+   * sale además «≈» si los días entre hoy y ella se supusieron o estimaron.
+   */
   fuente_carga: FuenteDeCarga;
-  /** El TSS de la semana con el que se proyecta la forma (lo puesto o la estimación). */
+  /** El TSS de la semana con el que se proyecta la forma (lo puesto + la estimación de lo que falta). */
   tss_forma: number;
   /** Al final del DOMINGO de la semana. `real` si ese domingo ya pasó (la serie del atleta). */
   ctl: number | null;
@@ -355,8 +371,9 @@ export interface MapaTemporada {
   semanas: SemanaMapa[];
   /**
    * El TSS por día con el que se proyecta la forma (`cargaDiariaDelPlan`: lo
-   * puesto o la estimación, por semana), del primer lunes al último domingo,
-   * sin redondear. Lo reusa el PMC del análisis para proyectar lo mismo.
+   * puesto + la estimación de lo que falta), del día siguiente al ancla (o del
+   * primer lunes) al último domingo, sin redondear. Lo reusa el PMC del
+   * análisis para proyectar lo mismo.
    */
   carga_forma: Record<string, number>;
   carreras: CarreraEnMapa[];

@@ -21,6 +21,8 @@ import { modulateZoneTargetsByType } from "./foto-fill";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { leerFormaDelPlan } from "./forma-del-plan-queries";
+import { formaDelPlanLeido, type FormaDelPlanLeida } from "./forma-del-plan";
+import type { MapaDelAtletaLeido } from "./mapa-temporada/fuente-del-atleta";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { plannedEcoFromZonePct, weeklyEcoLoad, type EcoSession } from "@/lib/planning/eco-load";
@@ -218,7 +220,7 @@ export type PeriodizationFoto = {
      * `revision-mockup.md` P1.2 marca como ausentes. TSB, CTL y rampa son los
      * del MAPA DE TEMPORADA del plan (`leerFormaDelPlan`,
      * forma-del-plan-queries.ts: `formaPrevista` desde el ancla de hoy con la
-     * carga de `cargaDiariaDelPlan`, en TSS — lo puesto o la estimación de los
+     * carga de `cargaDiariaDelPlan`, en TSS — lo puesto + la estimación de lo que falta de los
      * bloques); el ACWR, `computeAcwrSeries` sobre ESA carga semanal. El ECO
      * no entra: es otra moneda y solo se pinta. Ver `v2-fields.md` para el
      * long-ride/long-run (sin modelo de sesion discreta).
@@ -302,8 +304,10 @@ export interface FotoDataIssue {
     | "assignments"
     /** Los entrenos puestos de cada semana (`plan_puesto`), que lee `cargarFotoDelPlan`. */
     | "plan_puesto"
-    /** La forma prevista del plan (`leerFormaDelPlan`): TSB, CTL, rampa y ACWR. */
-    | "forma";
+    /** La forma prevista del plan (`leerFormaDelPlan`) o su ancla: TSB, CTL, rampa y ACWR no disponibles. */
+    | "forma"
+    /** Algo que la forma usa y no se pudo leer (lo puesto, las carreras, el grupo): la forma sale a medias. */
+    | "forma_parcial";
   /** Mensaje crudo de Postgres/PostgREST (para logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }
@@ -364,6 +368,14 @@ function throwOnFotoQueryError(
 export async function fetchPeriodizationFotoWithClient(
   supabase: SupabaseLike,
   periodizationId: string,
+  opts: {
+    /**
+     * El mapa de temporada del atleta YA leído (la página de su temporada lo
+     * lee antes): si es el de este plan, la forma sale de él y no se vuelve a
+     * leer nada (`leerFormaDelPlan` son ~20 consultas).
+     */
+    mapa?: MapaDelAtletaLeido | null;
+  } = {},
 ): Promise<PeriodizationFoto | null> {
   // ------------------------------------------------------------------------
   // Q1a/Q1b/Q1c — periodización+atleta / mesociclos / microciclos, en TRES
@@ -446,7 +458,10 @@ export async function fetchPeriodizationFotoWithClient(
 
   // LA FORMA del plan —la del mapa de temporada, con el ancla de hoy y la
   // carga del plan— y el CTL de hoy (su ancla). En paralelo con el resto.
-  const formaPromise = leerFormaDelPlan(supabase, raw0.athletes.id, { planId: periodizationId });
+  const mapaYaLeido = opts.mapa?.estado === "ok" && opts.mapa.plan?.id === periodizationId ? opts.mapa : null;
+  const formaPromise: Promise<FormaDelPlanLeida> = mapaYaLeido
+    ? Promise.resolve(formaDelPlanLeido(mapaYaLeido))
+    : leerFormaDelPlan(supabase, raw0.athletes.id, { planId: periodizationId });
 
   interface RawMesocycleRow {
     id: string;
@@ -1154,7 +1169,14 @@ export async function fetchPeriodizationFotoWithClient(
   }
 
   const forma = await formaPromise;
+  // Una forma que no se pudo leer (el plan, o la carga real del ancla) es
+  // «no disponible», nunca «sin forma»: su aviso y sus celdas lo dicen. Lo que
+  // falta a medias (lo puesto, las carreras, el grupo…) va como aviso aparte.
   if (forma.estado === "error") dataIssues.push({ query: "forma", message: forma.mensaje });
+  else {
+    if (forma.formaDeHoy.estado === "error") dataIssues.push({ query: "forma", message: forma.formaDeHoy.mensaje });
+    if (forma.avisos.length > 0) dataIssues.push({ query: "forma_parcial", message: forma.avisos.join(" · ") });
+  }
   // El CTL de hoy: el del ancla (sin ancla, o si la lectura falló, `null`).
   const ctlDeHoy = forma.estado === "error" ? null : (forma.ancla?.ctl ?? null);
 
@@ -1163,7 +1185,7 @@ export async function fetchPeriodizationFotoWithClient(
   // son las semanas del MAPA DE TEMPORADA de este plan (`leerFormaDelPlan`,
   // la misma composición que pinta el mapa al abrirlo), así que la Foto y el
   // mapa no pueden dar otro TSB para la misma semana. El ACWR se calcula aquí
-  // sobre la MISMA carga semanal (TSS: lo puesto o la estimación).
+  // sobre la MISMA carga semanal (TSS: lo puesto + la estimación de lo que falta).
   //
   // Antes la Foto proyectaba con el ECO planeado o, sin él, el TSS objetivo
   // (ECO, otra moneda, en una proyección anclada en TSS; y una semana sin
