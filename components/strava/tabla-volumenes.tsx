@@ -13,6 +13,7 @@ import type { PeriodoCurva } from "@/lib/strava/periodo-curva";
 import type { LecturaDeVolumenes } from "@/lib/strava/volumenes-queries";
 import {
   hrefDeAgrupacion,
+  muestraPlan,
   textoDeDelta,
   textoDeDeltaHoras,
   textoDeDeltaSesiones,
@@ -34,8 +35,10 @@ import {
  * densa, etiquetas cortas, la primera columna fija al desplazar en horizontal
  * (la tabla desplaza dentro de su caja, nunca el documento).
  *
- * Cada celda: lo hecho y, si la fila tiene plan, debajo y atenuado lo
- * planificado (la etiqueta de la fila lo dice: «plan» en su segunda línea).
+ * Cada celda: lo hecho y, si en esa fila hay al menos una sesión planificada
+ * de ese deporte (o, en el Total, alguna), debajo y atenuado lo planificado
+ * (`muestraPlan`; la etiqueta de la fila lo dice: «plan» en su segunda línea,
+ * solo si alguna celda la pinta).
  * Nada depende de pasar el dedo por encima: es un iPad.
  *
  * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`.
@@ -181,7 +184,12 @@ function grupos(hayOtros: boolean): Grupo[] {
 /** ¿Va vacía la celda? Ni sesiones hechas ni planificadas de ese deporte. */
 function vacia(g: Grupo, hecho: Volumenes, plan: Volumenes | null): boolean {
   if (g.deporte == null) return false;
-  return hecho.columnas[g.deporte].sesiones === 0 && (plan?.columnas[g.deporte].sesiones ?? 0) === 0;
+  return hecho.columnas[g.deporte].sesiones === 0 && !muestraPlan(plan, g.deporte);
+}
+
+/** ¿Pinta esta columna la línea del plan? Si la tiene y su grupo tiene sesiones planificadas (`muestraPlan`). */
+function pintaPlan(g: Grupo, c: Columna, plan: Volumenes | null): plan is Volumenes {
+  return c.plan != null && muestraPlan(plan, g.deporte);
 }
 
 const NUM_CLS = "text-right font-mono tabular-nums whitespace-nowrap align-top";
@@ -199,7 +207,7 @@ function FilaDeDatos({
   className,
 }: {
   etiqueta: string;
-  /** Segunda línea de la etiqueta: «plan» si la fila lo tiene, o el rango del anterior. */
+  /** Segunda línea de la etiqueta que no es «plan» (el rango del anterior). */
   subetiqueta?: string | null;
   hecho: Volumenes;
   plan: Volumenes | null;
@@ -207,12 +215,15 @@ function FilaDeDatos({
   lista: Grupo[];
   className?: string;
 }) {
+  // «plan» en la etiqueta solo si alguna celda de la fila pinta su línea.
+  const conPlan = lista.some((g) => g.columnas.some((c) => pintaPlan(g, c, plan)));
+  const segunda = conPlan ? "plan" : (subetiqueta ?? null);
   return (
     <tr className={className}>
       <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal")}>
         <div className="leading-tight">{etiqueta}</div>
-        {subetiqueta ? (
-          <div className="max-w-36 text-[11px] leading-tight font-normal whitespace-normal text-muted-foreground">{subetiqueta}</div>
+        {segunda ? (
+          <div className={cn("max-w-36 text-[11px] leading-tight font-normal whitespace-normal", PLAN_CLS)}>{segunda}</div>
         ) : null}
       </th>
       {lista.map((g) =>
@@ -223,7 +234,7 @@ function FilaDeDatos({
               {sinNada ? null : (
                 <>
                   <div className="leading-tight">{c.hecho(hecho, modo)}</div>
-                  {plan && c.plan ? <div className={cn("leading-tight", PLAN_CLS)}>{c.plan(plan, modo)}</div> : null}
+                  {pintaPlan(g, c, plan) ? <div className={cn("leading-tight", PLAN_CLS)}>{c.plan!(plan, modo)}</div> : null}
                 </>
               )}
             </td>
@@ -315,7 +326,6 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
                 <FilaDeDatos
                   key={f.inicio}
                   etiqueta={f.etiqueta}
-                  subetiqueta={f.plan ? "plan" : null}
                   hecho={f.hecho}
                   plan={f.plan}
                   modo="fila"
@@ -327,7 +337,6 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
             <tfoot className="border-t-2 border-t-border">
               <FilaDeDatos
                 etiqueta="Total"
-                subetiqueta={tabla.total.plan ? "plan" : null}
                 hecho={tabla.total.hecho}
                 plan={tabla.total.plan}
                 modo="fila"
@@ -336,7 +345,6 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
               />
               <FilaDeDatos
                 etiqueta="Media"
-                subetiqueta={tabla.media.plan ? "plan" : null}
                 hecho={tabla.media.hecho}
                 plan={tabla.media.plan}
                 modo="media"

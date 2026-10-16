@@ -523,6 +523,20 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
 
 /* ------------------------------------------------------- Lo que se pinta */
 
+/**
+ * ¿Se pinta la línea del plan en un grupo de columnas? Solo si hay al menos
+ * UNA sesión planificada de ese deporte en esa fila o agregado (`deporte`), o
+ * al menos una en total (`deporte: null`, el grupo Total). Un plan de 0
+ * sesiones no es un plan: debajo de 214 h de carrera hechas, un «0:00» de plan
+ * se lee como un sobrecumplimiento que no existe. La misma regla en las
+ * filas, el Total y la Media. La etiqueta «plan» de la fila sale si algún
+ * grupo la pinta.
+ */
+export function muestraPlan(plan: Volumenes | null, deporte: ColumnaDeVolumen | null): boolean {
+  if (!plan) return false;
+  return (deporte == null ? plan.sesiones : plan.columnas[deporte].sesiones) > 0;
+}
+
 /** Una suma en texto: «—» si ningún sumando traía el dato, «≥» si solo algunos. */
 export function textoDeSuma(s: Suma, formato: (v: number) => string): string {
   if (sinNingunDato(s)) return "—";

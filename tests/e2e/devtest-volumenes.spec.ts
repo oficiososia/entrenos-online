@@ -81,6 +81,52 @@ async function pieDeTabla(page: Page): Promise<string[]> {
   );
 }
 
+/** Cuántas líneas pinta cada celda de la fila del pie `etiqueta` (1 = solo lo hecho, 2 = hecho y plan). */
+async function lineasDelPie(page: Page, etiqueta: string): Promise<number[]> {
+  const fila = (await tabla(page)).locator("tfoot tr").filter({ has: page.locator("th > div:first-child", { hasText: new RegExp(`^${etiqueta}$`) }) });
+  await expect(fila).toHaveCount(1);
+  return fila.locator("td").evaluateAll((tds) => tds.map((td) => td.querySelectorAll(":scope > div").length));
+}
+
+/**
+ * El contraste WCAG de un texto contra lo que de verdad tiene detrás: el
+ * navegador da los colores en `lab()`/`oklch()`, así que se componen en un
+ * canvas (todos los fondos de sus antepasados, con su alfa, y el texto
+ * encima) y se lee el píxel en sRGB — el método de la auditoría de contraste
+ * de `globals.css`.
+ */
+async function contraste(page: Page, selector: string): Promise<{ ratio: number; texto: string }> {
+  return page.locator(selector).first().evaluate((el) => {
+    const cv = document.createElement("canvas");
+    cv.width = cv.height = 1;
+    const ctx = cv.getContext("2d", { willReadFrequently: true })!;
+    const cadena: Element[] = [];
+    for (let e: Element | null = el; e; e = e.parentElement) cadena.unshift(e);
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0, 0, 1, 1);
+    for (const e of cadena) {
+      const bg = getComputedStyle(e).backgroundColor;
+      if (bg && bg !== "transparent" && bg !== "rgba(0, 0, 0, 0)") {
+        ctx.fillStyle = bg;
+        ctx.fillRect(0, 0, 1, 1);
+      }
+    }
+    const fondo = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    ctx.fillStyle = getComputedStyle(el).color;
+    ctx.fillRect(0, 0, 1, 1);
+    const tinta = Array.from(ctx.getImageData(0, 0, 1, 1).data.slice(0, 3));
+    const lum = (rgb: number[]) => {
+      const [r, g, b] = rgb.map((v) => {
+        const c = v / 255;
+        return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+      });
+      return 0.2126 * r! + 0.7152 * g! + 0.0722 * b!;
+    };
+    const [a, b] = [lum(fondo), lum(tinta)].sort((x, y) => y - x);
+    return { ratio: Math.round(((a! + 0.05) / (b! + 0.05)) * 100) / 100, texto: (el.textContent ?? "").trim() };
+  });
+}
+
 test.describe("@devtest @auth-required tabla de volúmenes", () => {
   for (const vp of VIEWPORTS) {
     test(`Semanas, Meses, 90 d, 1 año, Todo y Comparar a ${vp.nombre}`, async ({ page }) => {
@@ -182,6 +228,14 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       expect(todo).toHaveLength(mesesEntre("2024-07", "2026-10"));
       // En «todo» no hay anterior.
       expect(await pieDeTabla(page)).toEqual(["Total", "Media"]);
+      // El plan solo existe en oct 26 y solo de nado y bici: en el Total y la
+      // Media, Carrera y Fuerza enseñan solo lo hecho (nada de «0:00» de plan).
+      for (const agregado of ["Total", "Media"]) {
+        const n = await lineasDelPie(page, agregado);
+        expect(n.slice(7, 11), `${agregado}: Carrera solo hecho`).toEqual([1, 1, 1, 1]);
+        expect(n.slice(11, 13), `${agregado}: Fuerza solo hecho`).toEqual([1, 1]);
+        expect(n.slice(0, 3), `${agregado}: Nado con su plan`).toEqual([2, 2, 2]);
+      }
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-todo`) });
       await page.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-todo-pantalla`) });
@@ -196,6 +250,67 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       await page.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-pantalla`) });
 
       expect(errores, `errores de consola:\n${errores.join("\n")}`).toEqual([]);
+    });
+  }
+});
+
+/**
+ * EN CLARO, el tema con el que trabaja el entrenador (next-themes lo guarda en
+ * `localStorage.theme`; sin él, la app arranca en oscuro). Exige que la línea
+ * atenuada del plan, su etiqueta, el «≥», las dos filas de cabecera y la
+ * fecha del anterior lleguen a 4,5:1 (WCAG AA, texto pequeño) contra lo que
+ * tienen detrás. Capturas en `.qa-shots/volumenes-claro-*.png` y, para
+ * compararlas, la Foto en claro (`.qa-shots/foto-claro-*.png`).
+ */
+test.describe("@devtest @auth-required tabla de volúmenes en claro", () => {
+  for (const vp of VIEWPORTS) {
+    test(`tema claro a ${vp.nombre}`, async ({ page }) => {
+      const errores: string[] = [];
+      page.on("console", (m) => {
+        if (m.type() === "error") errores.push(m.text());
+      });
+      page.on("pageerror", (e) => errores.push(String(e)));
+      await page.addInitScript(() => window.localStorage.setItem("theme", "light"));
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      await page.goto(`/athletes/${ATLETA}/analysis?curva=90d`, { waitUntil: "domcontentloaded" });
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
+      await expect(page.locator("html")).toHaveClass(/\blight\b/);
+      await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
+      const tarjeta = page.getByRole("tabpanel", { name: "Carga", exact: true }).locator('[data-slot="card"]').first();
+      const t = await tabla(page);
+
+      // 90 d por semanas, comparando: cabeceras, «≥» y la fecha del anterior.
+      const medidas: Array<{ que: string; ratio: number; texto: string }> = [];
+      const medir = async (que: string, selector: string) => medidas.push({ que, ...(await contraste(page, selector)) });
+      await medir("cabecera de grupo", '[data-testid="tabla-volumenes"] thead tr:first-child th[scope="colgroup"]');
+      await medir("cabecera de columna", '[data-testid="tabla-volumenes"] thead tr:nth-child(2) th');
+      await medir("fecha del anterior", '[data-testid="tabla-volumenes"] tfoot tr th > div:nth-child(2)');
+      await expect(t.locator("td > div", { hasText: /^≥/ }).first()).toBeVisible();
+      await medir("suma parcial «≥»", '[data-testid="tabla-volumenes"] td > div:text-matches("^≥")');
+      await page.mouse.move(1, 1);
+      await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-90d-semanas`) });
+
+      // Meses: octubre con su plan.
+      await tocar(page, "Agrupación", "Meses", /vol=meses/, "Mes");
+      await medir("línea del plan", '[data-testid="tabla-volumenes"] tbody tr:first-child td > div:nth-child(2)');
+      await medir("etiqueta «plan»", '[data-testid="tabla-volumenes"] tbody tr:first-child th > div:nth-child(2)');
+      await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-90d-meses`) });
+
+      // Todo por meses.
+      await tocar(page, "Periodo", "Todo", /curva=todo/, "Mes");
+      await medir("línea del plan en el Total", '[data-testid="tabla-volumenes"] tfoot tr:first-child td > div:nth-child(2)');
+      await sinDesborde(page);
+      await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-todo`) });
+
+      console.log(`[claro ${vp.nombre}] contraste: ${medidas.map((m) => `${m.que} ${m.ratio}:1 («${m.texto}»)`).join(" · ")}`);
+      for (const m of medidas) expect(m.ratio, `${m.que} («${m.texto}»)`).toBeGreaterThanOrEqual(4.5);
+      expect(errores, `errores de consola:\n${errores.join("\n")}`).toEqual([]);
+
+      // La referencia: la Foto del mismo atleta en claro (solo se mira).
+      await page.goto(`/athletes/${ATLETA}/temporada?vista=foto`, { waitUntil: "domcontentloaded" });
+      await page.waitForLoadState("networkidle", { timeout: 120_000 }).catch(() => {});
+      await page.screenshot({ animations: "disabled", path: path.join(OUT_DIR, `foto-claro-${vp.nombre}.png`) });
     });
   }
 });

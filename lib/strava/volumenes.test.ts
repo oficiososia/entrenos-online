@@ -19,6 +19,7 @@ import {
   etiquetaDeRango,
   hrefDeAgrupacion,
   leerAgrupacion,
+  muestraPlan,
   periodosDelRango,
   segundosDeLoHecho,
   tablaDeVolumenes,
@@ -323,6 +324,28 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
     const t = tabla({ asignaciones: semana });
     const esperado = semana.reduce((s, a) => s + (medidaDeCarga(a)?.tss ?? 0), 0);
     expect(t.filas[0].plan!.tss.valor).toBeCloseTo(esperado, 6);
+  });
+
+  it("la línea del plan solo con sesiones planificadas de ESE deporte: un plan solo de nado no pone «0:00» de plan bajo la carrera hecha", () => {
+    const t = tabla({
+      asignaciones: [puesta("2026-10-13", "natacion", { metros: 3000 })],
+      actividades: [act("2026-10-06", "Run", { moving_time_s: 3600 }), act("2026-09-29", "Run", { moving_time_s: 2700 })],
+    });
+    // La fila con plan: nado y total sí; carrera no.
+    expect(muestraPlan(t.filas[0].plan, "natacion")).toBe(true);
+    expect(muestraPlan(t.filas[0].plan, null)).toBe(true);
+    expect(muestraPlan(t.filas[0].plan, "carrera")).toBe(false);
+    // Las filas de carrera hecha no tienen plan.
+    expect(muestraPlan(t.filas[1].plan, "carrera")).toBe(false);
+    // Ni el Total ni la Media llevan plan en Carrera (ni en Bici ni en Fuerza); sí en Nado y en el grupo Total.
+    for (const agregado of [t.total.plan, t.media.plan]) {
+      expect(muestraPlan(agregado, "carrera")).toBe(false);
+      expect(muestraPlan(agregado, "ciclismo")).toBe(false);
+      expect(muestraPlan(agregado, "fuerza")).toBe(false);
+      expect(muestraPlan(agregado, "natacion")).toBe(true);
+      expect(muestraPlan(agregado, null)).toBe(true);
+    }
+    expect(t.total.hecho.columnas.carrera.sesiones).toBe(2);
   });
 
   it("una fila sin nada puesto no tiene plan (solo lo hecho), y el plan que no se pudo leer tampoco", () => {
