@@ -69,24 +69,25 @@ describe("el prompt", () => {
     expect(system).toMatch(/por encima de 20’/);
   });
 
-  it("en la semana 1 pide la escalera con sus pasos", () => {
+  it("en la semana 1 NO pide la escalera: la base, y que la app la sube sola", () => {
     const pide = peldanosDelBloque(semanasDelBloque(4, "3+1"));
     const { prompt } = construirPromptDelPedido({ ...CARRERA_Z4, bloque: { semanas: 4, patron: "3+1", pide } });
-    expect(prompt).toMatch(/2 paso\(s\) de carga/);
-    expect(prompt).toMatch(/descarga/);
+    expect(prompt).toMatch(/tu principal es la BASE/);
+    expect(prompt).toMatch(/La app la sube sola 2 semana\(s\) y pone la descarga/);
+    expect(prompt).not.toMatch(/progresion/);
   });
 
   it("el esquema no tiene mínimos ni opcionales: todo lo ausentable es nullable", () => {
     const json = JSON.stringify(z.toJSONSchema(propuestaSchema));
     expect(json).not.toMatch(/"min(Length|Items|imum)"/);
-    expect(propuestaSchema.safeParse({ principal: "x", contexto: null, zona_del_resto: null, progresion: null }).success).toBe(true);
+    expect(propuestaSchema.safeParse({ principal: "x", contexto: null, zona_del_resto: null }).success).toBe(true);
     expect(propuestaSchema.safeParse({ principal: "x" }).success).toBe(false);
   });
 });
 
 describe("proponerEntreno", () => {
-  const BUENA: PropuestaDeLaIA = { principal: "8x3’Z4 r=2’Z1", contexto: null, zona_del_resto: null, progresion: null };
-  const MALA: PropuestaDeLaIA = { principal: "35x1’Z4 r=1’Z1", contexto: null, zona_del_resto: null, progresion: null };
+  const BUENA: PropuestaDeLaIA = { principal: "8x3’Z4 r=2’Z1", contexto: null, zona_del_resto: null };
+  const MALA: PropuestaDeLaIA = { principal: "35x1’Z4 r=1’Z1", contexto: null, zona_del_resto: null };
 
   it("una propuesta buena: una llamada, verificada, uso registrado con sus guardas", async () => {
     const generar = proveedor(BUENA);
@@ -120,6 +121,52 @@ describe("proponerEntreno", () => {
     expect(r.ok && r.propuesta.principal).toBe("6x4’Z4 r=2’Z1");
   });
 
+  it("su pedido del 16-oct: la serie va al prompt y «3x(5'PZ4 r=2'PZ2)R=10'» se corrige a «3x5'PZ4 r=2'PZ2» sin gastar el reintento", async () => {
+    const entrada: EntradaDelPedido = {
+      pedido: leerPedido("dos horas de bici con tres series de 5 minutos en z4 con dos de descanso"),
+      nivel: 10,
+      peldanosDeLaCelda: [],
+    };
+    expect(construirPromptDelPedido(entrada).prompt).toContain("La serie que pide: 3 repeticiones de 5’ con 2’ de descanso entre una y otra.");
+    const generar = proveedor({ ...BUENA, principal: "3x(5'PZ4 r=2'PZ2)R=10'" });
+    const r = await proponerEntreno(entrada, { generar, registrarUso: vi.fn(async () => null) });
+    expect(r.ok).toBe(true);
+    expect(r.intentos).toBe(1);
+    expect(r.ok && r.propuesta.principal).toBe("3x5'PZ4 r=2'PZ2");
+    expect(r.ok && r.propuesta.correcciones?.join()).toMatch(/una sola repetición no va entre paréntesis/);
+  });
+
+  it("si él dijo el descanso, el suyo manda sobre el de la IA", async () => {
+    const entrada: EntradaDelPedido = {
+      pedido: leerPedido("dos horas de bici con tres series de 5 minutos en z4 con dos de descanso"),
+      nivel: 10,
+      peldanosDeLaCelda: [],
+    };
+    const r = await proponerEntreno(entrada, { generar: proveedor({ ...BUENA, principal: "3x5' PZ4 r=4' PZ1" }), registrarUso: vi.fn(async () => null) });
+    expect(r.ok && r.propuesta.principal).toBe("3x5' PZ4 r=2' PZ1");
+  });
+
+  it("«2 h bici series Z4» sin descanso dicho: el de la IA se acota a sus extremos de ciclismo·Z4 (1’-2’)", async () => {
+    const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
+    const r = await proponerEntreno(entrada, { generar: proveedor({ ...BUENA, principal: "5x6’ PZ4 r=4’ PZ1" }), registrarUso: vi.fn(async () => null) });
+    expect(r.ok && r.propuesta.principal).toBe("5x6’ PZ4 r=2’ PZ1");
+    expect(r.ok && r.propuesta.correcciones).toEqual(["r=4’ → r=2’: su techo en ciclismo·Z4"]);
+  });
+
+  it("claramente más dura que su peldaño más duro de N10: violación y reintento", async () => {
+    const entrada: EntradaDelPedido = {
+      pedido: leerPedido("2 h bici series Z4"),
+      nivel: 10,
+      peldanosDeLaCelda: [],
+      suyos: ["4x8’ PZ4 r=2’ PZ1", "3x10’ PZ4 r=2’ PZ1"],
+    };
+    const generar = proveedor({ ...BUENA, principal: "6x10’ PZ4 r=2’ PZ1" }, { ...BUENA, principal: "4x8’ PZ4 r=2’ PZ1 " });
+    const r = await proponerEntreno(entrada, { generar, registrarUso: vi.fn(async () => null) });
+    expect(r.intentos).toBe(2);
+    const segundo = (generar.mock.calls[1] as unknown as [{ prompt: string }])[0].prompt;
+    expect(segundo).toMatch(/lleva 60’ de trabajo en Z4 y su peldaño más grande de N10 lleva 32’/);
+  });
+
   it("si vuelve a fallar: se devuelve con lo que falla, y no hay tercera llamada", async () => {
     const generar = proveedor(MALA, MALA, BUENA);
     const r = await proponerEntreno(CARRERA_Z4, { generar, registrarUso: vi.fn(async () => null) });
@@ -136,37 +183,28 @@ describe("proponerEntreno", () => {
     expect(registrarUso).toHaveBeenCalledWith(expect.objectContaining({ task: "workout_request", usage: USO }));
   });
 
-  it("la escalera de la semana 1: cada paso verificado y en su orden de guardado", async () => {
+  it("la escalera de la semana 1 la calcula la app desde la base (adaptador): cada paso verificado y en su orden de guardado", async () => {
     const pide = peldanosDelBloque(semanasDelBloque(4, "3+1"));
-    const generar = proveedor({
-      principal: "8x3’Z4 r=2’Z1",
-      contexto: null,
-      zona_del_resto: null,
-      progresion: { siguientes: ["9x3’Z4 r=2’Z1", "10x3’Z4 r=2’Z1"], descarga: "6x3’Z4 r=2’Z1" },
-    });
+    const generar = proveedor({ principal: "8x3’Z4 r=2’Z1", contexto: null, zona_del_resto: null });
     const r = await proponerEntreno({ ...CARRERA_Z4, bloque: { semanas: 4, patron: "3+1", pide } }, { generar, registrarUso: vi.fn(async () => null) });
+    expect(generar).toHaveBeenCalledTimes(1);
     expect(r.ok).toBe(true);
     expect(r.ok && r.propuesta.escalera?.orden.map((p) => p.texto)).toEqual([
-      "6x3’Z4 r=2’Z1",
+      "7x3’Z4 r=2’Z1",
       "8x3’Z4 r=2’Z1",
       "9x3’Z4 r=2’Z1",
       "10x3’Z4 r=2’Z1",
     ]);
   });
 
-  it("un paso de la escalera que rompe la ley dura tumba la propuesta", async () => {
+  it("un paso de la escalera que no cabe tumba la propuesta", async () => {
     const pide = peldanosDelBloque(semanasDelBloque(4, "3+1"));
-    const mala: PropuestaDeLaIA = {
-      principal: "8x3’Z4 r=2’Z1",
-      contexto: null,
-      zona_del_resto: null,
-      progresion: { siguientes: ["9x3’Z4 r=2’Z1", "1x30’Z4"], descarga: "6x3’Z4 r=2’Z1" },
-    };
-    const r = await proponerEntreno({ ...CARRERA_Z4, pedido: leerPedido("1h bici series Z4"), bloque: { semanas: 4, patron: "3+1", pide } }, {
-      generar: proveedor(mala, mala),
+    const llena: PropuestaDeLaIA = { principal: "10x4’ PZ4 r=2’ PZ1", contexto: null, zona_del_resto: null };
+    const r = await proponerEntreno({ ...CARRERA_Z4, pedido: leerPedido("1h30 bici series Z4"), bloque: { semanas: 4, patron: "3+1", pide } }, {
+      generar: proveedor(llena, llena),
       registrarUso: vi.fn(async () => null),
     });
     expect(r.ok).toBe(false);
-    expect(r.propuesta?.violaciones.join(" | ")).toMatch(/paso 3: .*tramo continuo de 30'/);
+    expect(r.propuesta?.violaciones.join(" | ")).toMatch(/paso \d: no cabe/);
   });
 });

@@ -19,6 +19,15 @@
  * «Cabe» = calentamiento + principal + vuelta ≤ duración × 1,10: sus «2 h» van
  * de 1h48 a 2h12 (19 de 19). Todo número de aquí es parámetro.
  *
+ * NÚMEROS REDONDOS (él, 16-oct: «19’ Z1-Z2» no; 20’ o 15’): en bici y carrera
+ * cada pieza del marco —calentamiento, resto antes, resto después y vuelta—
+ * es múltiplo de `GRANO_DEL_MARCO_S` (5’, y nunca menos de 5’ si la hay). El
+ * resto se redondea ENTERO al grano más cercano a lo que falta y se parte en
+ * dos trozos del grano: el total queda lo más cerca posible de lo pedido, y
+ * puede pasarse o quedarse a unos minutos (la principal no es redonda). Por
+ * eso `Marco.total` es la SUMA REAL y es lo que se enseña, nunca lo pedido.
+ * En el agua el grano es 100 m (ya lo era).
+ *
  * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
  * (`components/library/pide-un-entreno.tsx`).
  */
@@ -40,6 +49,16 @@ export const VUELTA_A_LA_CALMA_S = 600;
 /** ⚠️ PARÁMETRO — qué parte del resto va ANTES de la principal (el resto, después). */
 export const PARTE_DEL_RESTO_ANTES = 0.5;
 
+/**
+ * ⚠️ PARÁMETRO — el grano de las piezas del marco en bici y carrera: 5’ (él,
+ * 16-oct: «números redondos, múltiplos de 5»). Calentamiento, resto y vuelta
+ * salen múltiplos de este grano.
+ */
+export const GRANO_DEL_MARCO_S = 300;
+
+/** ⚠️ PARÁMETRO — el grano en el agua: 100 m. */
+export const GRANO_DEL_MARCO_M = 100;
+
 /** La zona del resto si él no dice otra. */
 export const ZONA_DEL_RESTO_POR_DEFECTO = "Z1-Z2";
 
@@ -55,6 +74,11 @@ export interface Marco {
   zonaDelResto: string;
   /** Lo pedido. */
   pedido: number;
+  /**
+   * La SUMA REAL: calentamiento + principal + vuelta + resto. Con las piezas
+   * redondas puede diferir de lo pedido en unos minutos; es lo que se enseña.
+   */
+  total: number;
   unidad: "s" | "m";
   /** calentamiento + principal + vuelta ≤ pedido × (1 + tolerancia). */
   cabe: boolean;
@@ -70,12 +94,12 @@ export function calentamientoDeDoctrina(disciplina: DisciplineCode, zona: string
   const banda = bandaPorZonaBiciCarrera(zona);
   if (!banda) return BIKE_RUN_WARMUP_SCALING.minAbsolute;
   const s = Math.min(banda.max, Math.max(banda.suelo ?? banda.min, banda.objetivo * f));
-  return Math.round(s / 60) * 60;
+  return Math.max(GRANO_DEL_MARCO_S, redondo(s, "s"));
 }
 
-/** Redondeo de minuto (o de 100 m en el agua). */
+/** Al grano del marco más cercano: 5’ (bici, carrera) o 100 m (agua); nunca negativo. */
 function redondo(v: number, unidad: "s" | "m"): number {
-  const g = unidad === "s" ? 60 : 100;
+  const g = unidad === "s" ? GRANO_DEL_MARCO_S : GRANO_DEL_MARCO_M;
   return Math.max(0, Math.round(v / g) * g);
 }
 
@@ -95,6 +119,8 @@ export function marcoDeLaSesion(args: {
   const calentamiento = calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
   const vuelta = args.disciplina === "natacion" ? 0 : VUELTA_A_LA_CALMA_S;
   const ocupado = calentamiento + args.principal + vuelta;
+  // El resto entero, al grano más cercano a lo que falta (el total queda lo
+  // más cerca posible de lo pedido); partido en dos trozos del mismo grano.
   const resto = redondo(Math.max(0, args.pedido - ocupado), unidad);
   const restoAntes = redondo(resto * PARTE_DEL_RESTO_ANTES, unidad);
   return {
@@ -106,6 +132,7 @@ export function marcoDeLaSesion(args: {
     restoDespues: resto - restoAntes,
     zonaDelResto: args.zonaDelResto ?? ZONA_DEL_RESTO_POR_DEFECTO,
     pedido: args.pedido,
+    total: ocupado + resto,
     unidad,
     cabe: ocupado <= args.pedido * (1 + TOLERANCIA_DE_DURACION),
   };

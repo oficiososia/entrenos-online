@@ -3,7 +3,8 @@
  *
  * Qué hay aquí: la notación de una dosis y de un volumen (`notacionDeDosis`,
  * `notacionDeVolumen`), la rejilla de la SALIDA (`GRANO_DE_SALIDA_S`), la zona y
- * la rejilla de la RECUPERACIÓN (`ZONA_DE_RECUPERACION`, `GRANO_DE_DESCANSO_S`),
+ * la rejilla de la RECUPERACIÓN (`ZONA_DE_RECUPERACION`, `GRANO_DE_DESCANSO_S`,
+ * `descansoEnSuRejilla`),
  * la de las DOSIS (`GRANO_DE_DOSIS_S`,
  * `GRANO_DE_DOSIS_M`, `dosisEnSuRejilla`), sus dosis en tiempo de cada
  * disciplina·zona (`SUS_DOSIS_EN_TIEMPO`), la ley de repeticiones
@@ -18,7 +19,7 @@
  *
  * Quién lo llama: `rescale-notation.ts`, `sesion-leida.ts`, `operadores.ts`,
  * `escalado-nivel.ts`, `derivar-nivel.ts`, la comprobación de salud de la
- * rejilla, las pantallas que pintan dosis y, la SALIDA, `normalizeNotation`
+ * rejilla, `repertorio-de-descanso.ts`, las pantallas que pintan dosis y, la SALIDA, `normalizeNotation`
  * del generador de natación (`lib/ai/swim-generator.ts`). La rejilla derivada
  * no redondea salidas: las coge de su tabla (`derivar/tabla-de-salidas.ts`).
  *
@@ -190,6 +191,22 @@ export const GRANO_DE_DESCANSO_S: {
   readonly grueso: number;
   readonly umbral: number;
 } = { fino: 5, grueso: 30, umbral: 120 };
+
+/**
+ * UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`.
+ *
+ * El grano se elige con el valor YA redondeado a la banda gruesa cuando el
+ * original la alcanza, para que el umbral no baile: 118" cae en la banda fina y
+ * sale 120"; 122" cae en la gruesa y sale 120" también. Los dos coinciden, que
+ * es lo que él escribe. (Retirada el 15-oct con la matriz; vuelve el 16-oct
+ * con su único consumidor nuevo, `repertorio-de-descanso.ts`.)
+ */
+export function descansoEnSuRejilla(segundos: number): number {
+  if (!(segundos > 0)) return 0;
+  const { fino, grueso, umbral } = GRANO_DE_DESCANSO_S;
+  const grano = segundos >= umbral ? grueso : fino;
+  return Math.max(grano, Math.round(segundos / grano) * grano);
+}
 
 /**
  * LA LEY DE REPETICIONES: «<30 repeticiones SIEMPRE» (doctrina §2.2). El
