@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
 
 /**
- * La columna de TOTAL de la semana del grupo es la de LO QUE SE VE: la del
- * grupo, o con «ver como Luis», lo que recibe Luis (sin lo que no le llega y
- * con lo que le cambiaste a mano). Se mira lo que la semana le pasa a la
- * columna (`ResumenDeLaSemana`, que pinta otro módulo).
+ * El TOTAL de la semana del grupo, bajo su cabecera, es el de LO QUE SE VE: el
+ * del grupo, o con «ver como Luis», lo que recibe Luis (sin lo que no le llega
+ * y con lo que le cambiaste a mano). Se mira lo que la semana le pasa al
+ * total (`ResumenDeLaSemana`, que pinta otro módulo) y dónde lo pone.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -89,6 +89,17 @@ function total(p: Activo, verComo: string | null) {
 afterEach(cleanup);
 
 describe("SemanasDelGrupo — el TOTAL de lo que se ve", () => {
+  it("va debajo de la cabecera de la semana, a la izquierda: la fila son la cabecera y los siete días", () => {
+    render(<SemanasDelGrupo grupoId="g" plan={plan()} semanaId="s1" verComo="luis" onAbrirHueco={() => {}} huecoAbierto={null} />);
+    const cabecera = screen.getByTestId("total").parentElement!;
+    const fila = cabecera.parentElement!;
+    expect(fila.getAttribute("data-semana-del-grupo")).toBe("s1");
+    expect(fila.firstElementChild).toBe(cabecera);
+    expect(cabecera.lastElementChild).toBe(screen.getByTestId("total"));
+    expect(cabecera.textContent).toContain("Sem 1");
+    expect(fila.children).toHaveLength(8);
+  });
+
   it("la del grupo: los entrenos de referencia de todos sus huecos", () => {
     expect(total(plan(), null)).toEqual({ duracion: 6600, sesiones: 2 });
   });

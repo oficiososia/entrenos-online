@@ -17,7 +17,7 @@
  *     el vínculo sigue.
  */
 import type { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   alternarSemana,
@@ -32,7 +32,7 @@ import {
   type BorradorDelMapa,
 } from "./borrador";
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador } from "./cambios-de-bloques";
-import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
+import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
 import { escribirCambiosDeBloques } from "./escribir-cambios";
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
 import {
@@ -46,7 +46,9 @@ import {
   vistaPreviaDeCreacion,
 } from "./plan-del-atleta-escritura";
 
-const ANA = "10000000-0000-0000-0000-000000000001";
+vi.setConfig(TIEMPOS_PGLITE);
+
+const ANA ="10000000-0000-0000-0000-000000000001";
 const GRUPO = "20000000-0000-0000-0000-000000000001";
 const PLAN_GRUPO = "30000000-0000-0000-0000-0000000000a1";
 

@@ -8,7 +8,7 @@
  *     `components/periodization/assignment-card.tsx`: disciplina, zona,
  *     medida, texto) más lo propio del hueco (escalera y peldaño, fijado, no
  *     le llega). Con «ver como Luis», lo que recibe Luis a su nivel.
- *   · `cargaDeHueco` / `totalesDeHuecos` — la columna de TOTAL de la semana
+ *   · `cargaDeHueco` / `totalesDeHuecos` — el total de la semana
  *     (`resumen-de-la-semana.tsx`), por la ÚNICA cuenta
  *     (`totalesDeCargas`, lib/periodization/totales-por-disciplina.ts): cada
  *     hueco cuenta por su ENTRENO DE REFERENCIA (el `workout_id` que eligió al

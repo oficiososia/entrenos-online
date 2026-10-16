@@ -1046,6 +1046,8 @@ export async function fetchSuggestedWorkouts(args: {
   disciplineCode?: string | null;
   /** Código de zona ("Z1"…"Z8"). Se filtra en la consulta, igual que el texto. */
   zoneCode?: string | null;
+  /** `objectives.code` (el «tipo» del selector del hueco). En la consulta, igual. */
+  objectiveCode?: string | null;
   /** Texto libre: casa contra `workouts.description` u `objectives.name`. */
   searchText?: string | null;
   limit?: number;
@@ -1134,6 +1136,9 @@ export async function fetchSuggestedWorkouts(args: {
 
     if (args.zoneCode) {
       q = q.eq("workout_blocks.zones.code", args.zoneCode);
+    }
+    if (args.objectiveCode) {
+      q = q.eq("workout_blocks.objectives.code", args.objectiveCode);
     }
 
     if (allowedBlockIds !== null) {

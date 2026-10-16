@@ -3,8 +3,8 @@
  *
  * Qué hay aquí: la notación de una dosis y de un volumen (`notacionDeDosis`,
  * `notacionDeVolumen`), la rejilla de la SALIDA (`GRANO_DE_SALIDA_S`), la zona y
- * la rejilla de la RECUPERACIÓN (`ZONA_DE_RECUPERACION`, `GRANO_DE_DESCANSO_S`,
- * `descansoEnSuRejilla`), la de las DOSIS (`GRANO_DE_DOSIS_S`,
+ * la rejilla de la RECUPERACIÓN (`ZONA_DE_RECUPERACION`, `GRANO_DE_DESCANSO_S`),
+ * la de las DOSIS (`GRANO_DE_DOSIS_S`,
  * `GRANO_DE_DOSIS_M`, `dosisEnSuRejilla`), la ley de repeticiones
  * (`DEFAULT_MAX_REPS`) y la piscina (`pasoDePiscina`, `redondearAPiscina`).
  *
@@ -17,7 +17,9 @@
  *
  * Quién lo llama: `rescale-notation.ts`, `sesion-leida.ts`, `operadores.ts`,
  * `escalado-nivel.ts`, `derivar-nivel.ts`, la comprobación de salud de la
- * rejilla y las pantallas que pintan dosis.
+ * rejilla, las pantallas que pintan dosis y, la SALIDA, `normalizeNotation`
+ * del generador de natación (`lib/ai/swim-generator.ts`). La rejilla derivada
+ * no redondea salidas: las coge de su tabla (`derivar/tabla-de-salidas.ts`).
  *
  * Todos son PARÁMETROS DE DOCTRINA: el valor lo calibra él; aquí solo se aplica
  * y se dice de dónde sale.
@@ -148,12 +150,22 @@ export const ZONA_DE_RECUPERACION = "Z1";
  * la cumplen **las 985** (valores 60, 90, 120, 180, 240, 300, 360, 420, 480 y
  * 600 — ni uno fuera de medio minuto).
  *
- * ── QUÉ ARREGLA ────────────────────────────────────────────────────────────
- * El descanso de una casilla sale de `descansoRelativo × piezaEfectiva`, o sea
- * de DESPEJAR un resto, y salía con segundos rotos: `r=4’53"`, `r=1’07"`,
- * `r=2’09"`. Él lo vio en su celda de carrera·Z3·N10 y lo llamó por su nombre —
- * *«los tiempos no cuadran»*. Con su rejilla salen `r=4’55"`, `r=1’05"`,
- * `r=2’10"`… y los de 2' para arriba caen redondos: 293" → `5’`.
+ * ── QUÉ ARREGLÓ ────────────────────────────────────────────────────────────
+ * En la matriz aritmética (retirada el 15-oct) el descanso de una casilla salía
+ * de `descansoRelativo × piezaEfectiva`, o sea de DESPEJAR un resto, y salía
+ * con segundos rotos: `r=4’53"`, `r=1’07"`, `r=2’09"`. Él lo vio en su celda de
+ * carrera·Z3·N10 y lo llamó por su nombre — *«los tiempos no cuadran»*. Con su
+ * rejilla salían `r=4’55"`, `r=1’05"`, `r=2’10"`… y los de 2' para arriba
+ * redondos: 293" → `5’`. La rejilla derivada ya no despeja descansos: los coge
+ * de su columna o su vocabulario y da los pasos sobre esta rejilla
+ * (`siguienteRecuperacion` en `derivar-nivel.ts`).
+ *
+ * ── QUIÉN TODAVÍA NO LA USA (16-oct) ────────────────────────────────────────
+ * `applyRestProgression` (`lib/library/block-resolver.ts`, la progresión de
+ * densidad Z7/Z8) acorta cada descanso y lo deja en múltiplos de 5" en TODAS
+ * las magnitudes: 300 × 0,85 = 255 → `4’15"`, un valor que él no escribe nunca
+ * de 2' para arriba. Llevarlo a esta rejilla cambia lo que sale de la
+ * progresión semanal: queda pendiente de que él lo decida.
  *
  * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica.
  *
@@ -177,21 +189,6 @@ export const GRANO_DE_DESCANSO_S: {
   readonly grueso: number;
   readonly umbral: number;
 } = { fino: 5, grueso: 30, umbral: 120 };
-
-/**
- * UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`.
- *
- * El grano se elige con el valor YA redondeado a la banda gruesa cuando el
- * original la alcanza, para que el umbral no baile: 118" cae en la banda fina y
- * sale 120"; 122" cae en la gruesa y sale 120" también. Los dos coinciden, que
- * es lo que él escribe.
- */
-export function descansoEnSuRejilla(segundos: number): number {
-  if (!(segundos > 0)) return 0;
-  const { fino, grueso, umbral } = GRANO_DE_DESCANSO_S;
-  const grano = segundos >= umbral ? grueso : fino;
-  return Math.max(grano, Math.round(segundos / grano) * grano);
-}
 
 /**
  * LA LEY DE REPETICIONES: «<30 repeticiones SIEMPRE» (doctrina §2.2). El
@@ -313,8 +310,8 @@ export function granoDeDosis(
  * (`"suelo"`) o a la más cercana. Nunca por debajo de un grano.
  *
  * El grano se elige con el valor de PARTIDA y se vuelve a mirar con el de
- * llegada, igual que `descansoEnSuRejilla`: 4'48" sube a 5' con el grano de
- * 30" y 5' ya está en la rejilla de 1'.
+ * llegada: 4'48" sube a 5' con el grano de 30" y 5' ya está en la rejilla
+ * de 1'.
  */
 export function dosisEnSuRejilla(
   valor: number,

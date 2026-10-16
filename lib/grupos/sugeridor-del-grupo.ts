@@ -15,6 +15,8 @@
  *     ve el entrenador al ponerlo;
  *   · sin Foto (el plan del grupo no tiene rejilla) y sin historial de
  *     decisiones (el registro es por atleta).
+ * Devuelve además el menú del selector del diálogo (deporte → zona → tipo,
+ * del mismo índice) y sus atletas con su nivel, para la tabla del peldaño.
  *
  * Lo llama `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
  */
@@ -28,10 +30,18 @@ import {
 } from "@/lib/periodization/sugeridor-de-huecos";
 import { adornarSugerencias, type SugerenciasParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { shiftIso } from "@/lib/periodization/utils";
+import type { MenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco";
+import { cargarMenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco-datos";
 import { nombreDelDia } from "./dia-del-hueco";
 import type { HuecoDelGrupo } from "./hueco";
 import type { SupabaseLike } from "./pertenencia";
-import { aHueco, cargarTraducciones, leerHuecosDelGrupo, titulosDeEntrenos } from "./plan-del-grupo-queries";
+import {
+  aHueco,
+  cargarTraducciones,
+  leerHuecosDelGrupo,
+  nivelesDeAtletas,
+  titulosDeEntrenos,
+} from "./plan-del-grupo-queries";
 
 /** Mediana redondeada; vacía → `porDefecto`. PURA. */
 export function nivelDeReferencia(niveles: readonly number[], porDefecto = 6): number {
@@ -62,6 +72,10 @@ export interface SugerenciasDelGrupo {
   niveles: Record<string, number>;
   /** Huecos de la semana pasada (para «copiar» sugerencias de la regla (a)). */
   copiables: Record<string, { workoutId: number | null; titulo: string | null; disciplina: string }>;
+  /** Deporte → zonas → tipos de su biblioteca (el selector); `null` = no se pudo leer. */
+  menu: MenuDeLaBiblioteca | null;
+  /** Sus atletas, por nombre de pila, con su nivel por disciplina: las filas del detalle del peldaño. */
+  miembros: Array<{ nombre: string; niveles: Partial<Record<string, number>> }>;
 }
 
 export async function sugerenciasParaHuecoDelGrupo(
@@ -83,7 +97,7 @@ export async function sugerenciasParaHuecoDelGrupo(
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
     leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", microIds).is("borrado_en", null)),
-    supabase.from("athlete_group_members").select("athlete_id").eq("group_id", args.grupoId),
+    supabase.from("athlete_group_members").select("athlete_id, athletes ( first_name )").eq("group_id", args.grupoId),
     supabase
       .from("microcycles")
       .select("mesocycles ( training_phases ( code, name ) )")
@@ -99,17 +113,17 @@ export async function sugerenciasParaHuecoDelGrupo(
     .filter((h): h is HuecoDelGrupo => h != null);
   const titulos = await titulosDeEntrenos(supabase, huecos.flatMap((h) => (h.workoutId != null ? [h.workoutId] : [])));
 
-  const ids = ((mRes.data ?? []) as Array<{ athlete_id: string }>).map((m) => m.athlete_id);
+  const filasMiembros = (mRes.data ?? []) as Array<{ athlete_id: string; athletes?: unknown }>;
+  const ids = filasMiembros.map((m) => m.athlete_id);
+  const nivelesPorAtleta = await nivelesDeAtletas(supabase, ids, t);
+  const miembros = filasMiembros.map((m) => {
+    const a = (Array.isArray(m.athletes) ? m.athletes[0] : m.athletes) as { first_name?: string | null } | null | undefined;
+    return { nombre: a?.first_name?.trim() || "Atleta", niveles: nivelesPorAtleta.get(m.athlete_id) ?? {} };
+  });
   const porDisciplina = new Map<string, number[]>();
-  if (ids.length > 0) {
-    const { data } = await supabase
-      .from("athlete_discipline_levels")
-      .select("discipline_id, level_id")
-      .in("athlete_id", ids);
-    for (const r of (data ?? []) as Array<{ discipline_id: number; level_id: number | null }>) {
-      const dc = t.discCodigoPorId.get(r.discipline_id);
-      const n = r.level_id != null ? t.nByLevelId.get(r.level_id) : undefined;
-      if (dc && n != null) porDisciplina.set(dc, [...(porDisciplina.get(dc) ?? []), n]);
+  for (const m of miembros) {
+    for (const [dc, n] of Object.entries(m.niveles)) {
+      if (typeof n === "number") porDisciplina.set(dc, [...(porDisciplina.get(dc) ?? []), n]);
     }
   }
   const niveles: Record<string, number> = {};
@@ -166,7 +180,11 @@ export async function sugerenciasParaHuecoDelGrupo(
   };
 
   const crudas = sugerirParaElHueco(ctx);
-  const adornadas = await adornarSugerencias(supabase, ctx, crudas);
+  const [adornadas, menu] = await Promise.all([
+    adornarSugerencias(supabase, ctx, crudas),
+    // Del MISMO índice que acaba de usar el sugeridor: no se relee el catálogo.
+    cargarMenuDeLaBiblioteca(supabase, index, t.discCodigoPorId),
+  ]);
   const copiables: SugerenciasDelGrupo["copiables"] = {};
   for (const h of huecos.filter((x) => x.microcycleId === anterior?.id)) {
     copiables[h.id] = { workoutId: h.workoutId, titulo: h.titulo, disciplina: h.disciplina };
@@ -184,6 +202,8 @@ export async function sugerenciasParaHuecoDelGrupo(
       },
       niveles,
       copiables,
+      menu,
+      miembros,
     },
   };
 }
