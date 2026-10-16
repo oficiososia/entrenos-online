@@ -24,7 +24,7 @@ import { distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { sumarALoPuesto, tssDeTramo, type CargaColocada } from "@/lib/periodization/carga-del-plan";
+import { sumarALoPuesto, tssDeTramo, type CargaColocada, type PedidoDeLaSesion } from "@/lib/periodization/carga-del-plan";
 import { DISCIPLINAS_DE_RESISTENCIA, positivo } from "@/lib/periodization/totales-por-disciplina";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
@@ -197,6 +197,10 @@ export interface EntrenoDeReferencia {
   duracionS: number | null;
   /** La zona de su bloque. */
   zona: string | null;
+  /** Su principal en su notación (`workouts.description`): el resto de un hueco con duración pedida. */
+  principal?: string | null;
+  /** El nivel de su bloque (el factor del calentamiento del marco). */
+  nivel?: number | null;
 }
 
 /**
@@ -209,7 +213,9 @@ export interface EntrenoDeReferencia {
  * TSS sale como el de esa sesión puesta a un atleta (`medidaDeCarga`,
  * `carga-del-plan.ts`): `tssDeTramo` con esa duración, la estructura del
  * entreno de referencia y la zona — la estructura manda si la hay; si no,
- * duración × zona. La fuerza no suma; un hueco de resistencia sin nada con
+ * duración × zona. Con duración pedida, la estructura (solo la principal)
+ * suma el TSS de su resto con el MISMO pedido que le llega al atleta
+ * (`PedidoDeLaSesion`: la pedida es su `planned_duration_s`). La fuerza no suma; un hueco de resistencia sin nada con
  * qué estimar es «sin TSS» (no cero). PURA.
  */
 export function cargaDeLosHuecos(
@@ -225,7 +231,11 @@ export function cargaDeLosHuecos(
     const fecha = shiftIso(h.weekStart, h.dia - 1);
     const e = h.workoutId != null ? entrenos.get(h.workoutId) : undefined;
     const segundos = positivo(duracionDelHueco({ duracionS: e?.duracionS ?? null, duracionPedidaS: h.duracionPedidaS ?? null }));
-    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null });
+    const pedido: PedidoDeLaSesion | null =
+      h.duracionPedidaS != null && e
+        ? { duracionS: h.duracionPedidaS, principal: e.principal ?? null, nivel: e.nivel ?? null, objetivoDelBloqueS: e.duracionS }
+        : null;
+    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null }, pedido);
     sumarALoPuesto(c, fecha, tss, (segundos ?? 0) / 3600);
   }
   return c;

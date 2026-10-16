@@ -302,8 +302,8 @@ const uno = <T,>(v: Embebido<T>): T | null => (Array.isArray(v) ? (v[0] ?? null)
 
 /**
  * Lo puesto en los huecos vivos del plan del grupo (`cargaDeLosHuecos`): los
- * huecos y sus entrenos de referencia (estructura, duración y zona de su
- * bloque), en dos lecturas. `ok: false` si alguna falla: el grupo se proyecta
+ * huecos y sus entrenos de referencia (estructura, principal, y duración, zona
+ * y nivel de su bloque), en dos lecturas. `ok: false` si alguna falla: el grupo se proyecta
  * entonces solo con la estimación y se dice.
  */
 async function leerCargaDeLosHuecos(
@@ -320,16 +320,27 @@ async function leerCargaDeLosHuecos(
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase
       .from("workouts")
-      .select("id, structure, workout_blocks ( target_duration_seconds, zones ( code ) )")
+      .select("id, description, structure, workout_blocks ( target_duration_seconds, zones ( code ), athlete_levels ( n ) )")
       .in("id", ids.slice(i, i + 200));
     if (error) return { ok: false, error: `No se pudieron leer los entrenos de los huecos: la forma del grupo sale sin ellos (${error.message ?? "error"}).` };
     for (const w of (data ?? []) as Array<{
       id: number;
+      description: string | null;
       structure: unknown;
-      workout_blocks: Embebido<{ target_duration_seconds: number | null; zones: Embebido<{ code: string }> }>;
+      workout_blocks: Embebido<{
+        target_duration_seconds: number | null;
+        zones: Embebido<{ code: string }>;
+        athlete_levels: Embebido<{ n: number }>;
+      }>;
     }>) {
       const b = uno(w.workout_blocks);
-      entrenos.set(w.id, { estructura: w.structure, duracionS: b?.target_duration_seconds ?? null, zona: uno(b?.zones)?.code ?? null });
+      entrenos.set(w.id, {
+        estructura: w.structure,
+        duracionS: b?.target_duration_seconds ?? null,
+        zona: uno(b?.zones)?.code ?? null,
+        principal: w.description ?? null,
+        nivel: uno(b?.athlete_levels)?.n ?? null,
+      });
     }
   }
   return { ok: true, colocada: cargaDeLosHuecos(huecos, entrenos) };
