@@ -7,7 +7,8 @@
  *     La referencia sale de CADA peldaño guardado del nivel, de quien sea.
  *  2. Lo que se guarda va al MISMO nivel: no se ofrece (ni se guarda tal cual)
  *     una derivada que no cabe en él.
- *  3. «Descartar» veta la FORMA en el nivel; quitar el veto la devuelve.
+ *  3. «Descartar» veta ESA derivada en el nivel (firma exacta: descanso y
+ *     salida cuentan); quitar el veto la devuelve.
  */
 
 import { describe, expect, it } from "vitest";
@@ -101,7 +102,7 @@ describe("2 · lo que se guarda va al MISMO nivel: no se ofrece lo que no cabe e
   });
 });
 
-describe("3 · «Descartar» veta la FORMA en el nivel; «Deshacer» la devuelve", () => {
+describe("3 · «Descartar» veta ESA derivada en el nivel; «Deshacer» la devuelve", () => {
   it("la derivada vetada desaparece, entra la siguiente si la hay, y sin el veto vuelve", () => {
     const celda = CARRERA();
     const firma = firmaEnLaCelda(celda, MENOS_DENS_1)!;
@@ -109,7 +110,7 @@ describe("3 · «Descartar» veta la FORMA en el nivel; «Deshacer» la devuelve
     const conVeto = rejillaDeNivel(celda, 10, { vetadas: new Set([firma]) });
     const col = conVeto.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens;
     expect(col.map((d) => d.texto)).not.toContain(MENOS_DENS_1);
-    // Ninguna «nueva» del nivel con esa forma.
+    // Ninguna «nueva» del nivel con esa firma.
     for (const f of conVeto.filas) {
       for (const c of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
         for (const d of f.derivadas[c].filter((x) => !x.ref)) expect(firmaEnLaCelda(celda, d.texto)).not.toBe(firma);
@@ -120,9 +121,33 @@ describe("3 · «Descartar» veta la FORMA en el nivel; «Deshacer» la devuelve
     expect(sinVeto.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens[0]!.texto).toBe(MENOS_DENS_1);
   });
 
-  it("la firma es la forma, no el texto: mover el descanso no esquiva el veto", () => {
+  it("la firma es exacta: la misma sesión escrita distinto firma igual; otro descanso u otra salida, distinto", () => {
     const celda = CARRERA();
-    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).toBe(firmaEnLaCelda(celda, "7x3’30Z4 r=2’30Z1"));
-    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).not.toBe(firmaEnLaCelda(celda, "6x3’30Z4 r=2’Z1"));
+    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).toBe(firmaEnLaCelda(celda, "7x3'30 Z4  r=2'Z1"));
+    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).not.toBe(firmaEnLaCelda(celda, "7x3’30Z4 r=2’30Z1"));
+    const nado = celdaFija("natacion", "Z6", "desarrollo_habilidad");
+    expect(firmaEnLaCelda(nado, "5x100Z6 C/1’45")).not.toBe(firmaEnLaCelda(nado, "5x100Z6 C/1’50"));
   });
+
+  it("descartar la −dens que solo mueve el descanso NO esconde la +dens con otro descanso", () => {
+    const celda = CARRERA();
+    const conVeto = rejillaDeNivel(celda, 10, { vetadas: new Set([firmaEnLaCelda(celda, "6x4’Z4 r=2’30Z1")!]) });
+    const f1 = conVeto.filas.find((f) => f.variation_index === 1)!;
+    expect(f1.derivadas.menos_dens.map((d) => d.texto)).not.toContain("6x4’Z4 r=2’30Z1");
+    expect(f1.derivadas.mas_dens.map((d) => d.texto)).toContain("6x4’Z4 r=1’55Z1");
+  });
+
+  it("descartar la −dens con otra salida NO esconde la +dens con otra salida de la misma pieza (su doctrina del 25-ago)", () => {
+    const celda = celdaFija("natacion", "Z6", "desarrollo_habilidad");
+    const menos = "3x(150Z6 r=100Z1 + 3x50 Z6 C/1’30)R=200Z1";
+    const mas = "3x(150Z6 r=100Z1 + 3x50 Z6 C/1’)R=200Z1";
+    const antes = rejillaDeNivel(celda, 5).filas.find((f) => f.variation_index === 2)!;
+    expect(antes.derivadas.menos_dens.map((d) => d.texto)).toContain(menos);
+    expect(antes.derivadas.mas_dens.map((d) => d.texto)).toContain(mas);
+    const conVeto = rejillaDeNivel(celda, 5, { vetadas: new Set([firmaEnLaCelda(celda, menos)!]) });
+    const f2 = conVeto.filas.find((f) => f.variation_index === 2)!;
+    expect(f2.derivadas.menos_dens.map((d) => d.texto)).not.toContain(menos);
+    expect(f2.derivadas.mas_dens.map((d) => d.texto)).toContain(mas);
+  });
+
 });

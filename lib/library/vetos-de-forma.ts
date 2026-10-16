@@ -3,7 +3,7 @@
  * la pantalla.
  *
  * Su decisión del 15-oct (3): en el panel de escribir de una derivada,
- * «Descartar» hace que esa FORMA no vuelva a salir en ese nivel, entre
+ * «Descartar» hace que esa derivada no vuelva a salir en ese nivel, entre
  * sesiones, y se puede deshacer. La casilla queda vacía y muda, y si el motor
  * tiene otra en esa columna, entra la siguiente («las demás, al tocar»).
  *
@@ -12,9 +12,13 @@
  * `block_id` (el nivel: un `workout_blocks`), `shape_signature`, `sample_text`
  * (el texto que tenía delante, para enseñárselo), `created_by`, `created_at`,
  * UNIQUE `(block_id, shape_signature)`. Con la matriz aritmética se quedó sin
- * nadie que la leyera (0 filas el 16-oct); vuelve con su misma semántica: la
- * clave es la FORMA (`firmaDeForma`, `lib/workouts/composition.ts`), no el
- * texto, y por eso mover el descanso no la esquiva.
+ * nadie que la leyera (0 filas el 16-oct). Vuelve con OTRA clave: la firma
+ * EXACTA (`firmaEnLaCelda`, `lib/library/rejilla-derivada.ts`: su notación
+ * canónica, descanso y salida incluidos). La de agosto era la FORMA, sin el
+ * tamaño del descanso ni la salida, y vetar una −dens que solo mueve el
+ * descanso se llevaba la variante con otra salida, que su doctrina del 25-ago
+ * da por otra sesión. El comentario de la columna en la base aún describe la
+ * clave vieja (no hay filas que migrar).
  *
  * Una consulta que falla NO se sirve como «no has descartado nada»: vuelve
  * como error y la rejilla lo dice.

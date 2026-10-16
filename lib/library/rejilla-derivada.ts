@@ -23,8 +23,8 @@
  * Una derivada «nueva» se guarda en ESTE nivel, como variante suya; por eso
  * no se ofrece si su volumen se sale del nivel —más que el peldaño suyo más
  * grande del de arriba, o menos que el más pequeño del de abajo
- * (`fueraDelNivel`, del motor)— ni si su FORMA está descartada en este nivel
- * (`rejected_cell_shapes`, `firmaDeForma`). Lo que ya está guardado (lleva
+ * (`fueraDelNivel`, del motor)— ni si él la ha descartado en este nivel
+ * (`rejected_cell_shapes`, por su firma EXACTA, `firmaEnLaCelda`). Lo que ya está guardado (lleva
  * referencia) se enseña siempre: es suyo y se encadena. La casilla de una
  * derivada que no se ofrece la ocupa la siguiente de su columna, si la hay;
  * si no, queda vacía y muda.
@@ -39,7 +39,7 @@
  */
 
 import { leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
-import { firmaDeForma } from "@/lib/workouts/composition";
+import { stringifyStructure } from "@/lib/workouts/stringify";
 import { peldanosDelNivel, type CeldaDerivable, type PeldanoDeCelda } from "@/lib/library/derivar/celda";
 import { esDeMaquina } from "@/lib/library/version-lineage";
 import {
@@ -113,10 +113,21 @@ function guardadosDelNivel(celda: CeldaDerivable, nivel: number): Map<string, Pe
   return out;
 }
 
-/** La firma de FORMA de un texto en esta celda (la clave de «Descartar»). `null` si no se lee. */
+/**
+ * LA FIRMA EXACTA de un texto en esta celda: la clave de «Descartar». Es su
+ * notación CANÓNICA (`stringifyStructure` de lo que lee el lector), así que dos
+ * maneras de escribir la misma sesión (espacios, comillas, `2'` o `2’`) firman
+ * igual, y cualquier cambio de descanso o de salida firma distinto.
+ *
+ * NO es la firma de forma de agosto (que ignoraba el tamaño del descanso y la
+ * salida): su doctrina del 25-ago es que dos salidas distintas para la misma
+ * pieza son A PROPÓSITO, sesiones distintas. Descartar la −dens que solo mueve
+ * el descanso no puede llevarse por delante la variante con otra salida.
+ * `null` si no se lee.
+ */
 export function firmaEnLaCelda(celda: Pick<CeldaDerivable, "disciplina" | "zona">, texto: string): string | null {
   const s = leerSesion(texto, celda.disciplina, { zonaDeCelda: celda.zona });
-  return s ? firmaDeForma(s.structure, celda.zona, s.unidad) : null;
+  return s ? normalizarTexto(stringifyStructure(s.structure, celda.disciplina)) : null;
 }
 
 /** Lo que dice el motor de un volumen que se sale del nivel, en su voz. */
