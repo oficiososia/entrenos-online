@@ -171,6 +171,26 @@ describe("escribirPeldanoCore", () => {
     expect(tablas.workout_blocks).toHaveLength(0);
   });
 
+  it("escribir el peldaño 1 de un bloque que YA existe no le cambia el dueño ni el nombre", async () => {
+    const { client, tablas } = conTresPeldanos();
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: "otro", name: "Su nombre" });
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    expect(r.ok).toBe(true);
+    expect(tablas.workout_blocks![0]).toMatchObject({ owner_user_id: "otro", name: "Su nombre", target_volume_meters: 2000 });
+    // Y uno sin dueño se queda sin dueño: guardar no reclama el catálogo.
+    const sinDueno = conTresPeldanos();
+    Object.assign(sinDueno.tablas.workout_blocks![0]!, { owner_user_id: null });
+    await escribirPeldanoCore(sinDueno.client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    expect(sinDueno.tablas.workout_blocks![0]!.owner_user_id).toBeNull();
+  });
+
+  it("un bloque que NACE con la escritura es de quien escribe", async () => {
+    const { client, tablas } = baseEnMemoria({ workout_blocks: [], workouts: [] });
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "10x100Z4", "coach_authored");
+    expect(r.ok && r.data.bloque_creado).toBe(true);
+    expect(tablas.workout_blocks![0]).toMatchObject({ owner_user_id: "u", name: "Z4 · desarrollo_habilidad · N5" });
+  });
+
   it("escribir el peldaño 1 sí toca la cabecera, y deshacer la restaura", async () => {
     const { client, tablas } = conTresPeldanos();
     const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");

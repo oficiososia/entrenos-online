@@ -102,14 +102,11 @@ function buildFake(opts: FakeOpts) {
         select() {
           return selectChain;
         },
-        upsert() {
+        // La coordenada está libre: la cabecera se CREA (con dueño).
+        insert() {
           return {
             select() {
-              return {
-                single() {
-                  return Promise.resolve({ data: { id: 555 }, error: null });
-                },
-              };
+              return Promise.resolve({ data: [{ id: 555 }], error: null });
             },
           };
         },

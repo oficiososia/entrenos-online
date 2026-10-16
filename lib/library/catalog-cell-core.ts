@@ -219,6 +219,81 @@ export async function resolveCellIds(
   };
 }
 
+/* -------------------------------------------------------------------------- */
+/* LA CABECERA DEL BLOQUE: crearlo con dueño, o tocar SOLO su cabecera          */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que una escritura pone en la cabecera de un bloque. */
+interface CabeceraNueva {
+  /** Solo al CREAR el bloque, salvo `renombrar`. */
+  name: string;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+  structure: unknown;
+}
+
+/**
+ * El bloque de esa coordenada, con su cabecera escrita. Si no existe se CREA,
+ * y es suyo (`owner_user_id` = quien escribe). Si existe se actualiza SOLO la
+ * cabecera (estructura y objetivos) —y el nombre si se pide `renombrar`—:
+ * NUNCA su dueño.
+ *
+ * ── EL FALLO QUE ARREGLA (encontrado el 16-oct) ─────────────────────────────
+ * Las cinco puertas hacían `upsert` con `owner_user_id: userId` sobre el UNIQUE
+ * `(discipline_id, zone_id, objective_id, level_id)`, que no lleva dueño: al
+ * escribir el peldaño 1 de un bloque que ya existía le cambiaban el dueño (y el
+ * nombre), y el «Deshacer» no los devolvía. Un bloque sin dueño (130 de 502 el
+ * 16-oct) se queda sin dueño: el único reclamo del catálogo es la migración
+ * `20260620180000_claim_catalog_blocks_to_coach.sql`, de una vez y con un solo
+ * entrenador, no un efecto de guardar.
+ */
+async function escribirCabeceraDelBloque(
+  supabase: Db,
+  ids: CellIds,
+  userId: string,
+  cabecera: CabeceraNueva,
+  opciones: { renombrar?: boolean } = {},
+): Promise<{ ok: true; id: number; creado: boolean } | { ok: false; error: string }> {
+  const { data: existe, error: leerErr } = await supabase
+    .from("workout_blocks")
+    .select("id")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id)
+    .maybeSingle();
+  if (leerErr) return { ok: false, error: readableSupabaseError(leerErr.message) };
+
+  if (existe) {
+    const { error } = await supabase
+      .from("workout_blocks")
+      .update({
+        target_duration_seconds: cabecera.target_duration_seconds,
+        target_volume_meters: cabecera.target_volume_meters,
+        structure: cabecera.structure as never,
+        ...(opciones.renombrar ? { name: cabecera.name } : {}),
+      })
+      .eq("id", existe.id);
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    return { ok: true, id: existe.id, creado: false };
+  }
+
+  const { data: creado, error: crearErr } = await supabase
+    .from("workout_blocks")
+    .insert({
+      ...ids,
+      name: cabecera.name,
+      target_duration_seconds: cabecera.target_duration_seconds,
+      target_volume_meters: cabecera.target_volume_meters,
+      structure: cabecera.structure as never,
+      owner_user_id: userId,
+    })
+    .select("id");
+  const fila = (creado as Array<{ id: number }> | null)?.[0];
+  if (crearErr || !fila) return { ok: false, error: readableSupabaseError(crearErr?.message) };
+  return { ok: true, id: fila.id, creado: true };
+}
+
 /**
  * Código de zona de la CELDA de un block ya existente ("Z7"). Para los caminos
  * que solo conocen el workout/block (aplicar variación referenciada) y aun así
@@ -615,22 +690,14 @@ export async function upsertCellCore(
     }
   }
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: blockName,
-        target_duration_seconds: p.targetDurationSeconds,
-        target_volume_meters: p.targetVolumeMeters,
-        structure: p.structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  const bloque = await escribirCabeceraDelBloque(supabase, ids, userId, {
+    name: blockName,
+    target_duration_seconds: p.targetDurationSeconds,
+    target_volume_meters: p.targetVolumeMeters,
+    structure: p.structure,
+  });
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
   const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, source, p.executionNotes, opts);
   if (w.perdida) return bloqueoPorPerdida(w.perdida);
@@ -698,22 +765,21 @@ export async function upsertCellWithStructureCore(
   const blockName =
     name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: blockName,
-        target_duration_seconds: targetDurationSeconds,
-        target_volume_meters: targetVolumeMeters,
-        structure: structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  const bloque = await escribirCabeceraDelBloque(
+    supabase,
+    ids,
+    userId,
+    {
+      name: blockName,
+      target_duration_seconds: targetDurationSeconds,
+      target_volume_meters: targetVolumeMeters,
+      structure,
+    },
+    // Un nombre que él ha dado explícitamente sí se escribe; el de por defecto no.
+    { renombrar: Boolean(name?.trim()) },
+  );
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
   const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code, source);
   if (!inserted.ok) return inserted;
@@ -917,28 +983,22 @@ export async function upsertCellsBatchCore(
         }
       }
     }
-    const { data: blockRow, error: blockErr } = await supabase
-      .from("workout_blocks")
-      .upsert(
-        {
-          discipline_id: maps.discId,
-          zone_id: zid,
-          objective_id: oid,
-          level_id: lid,
-          name: `${cell.zone_code} · ${cell.objective_code} · N${cell.level_n}`,
-          target_duration_seconds: p.targetDurationSeconds,
-          target_volume_meters: p.targetVolumeMeters,
-          structure: p.structure as never,
-          owner_user_id: userId,
-        },
-        { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-      )
-      .select("id")
-      .single();
-    if (blockErr || !blockRow) {
-      firstError ??= readableSupabaseError(blockErr?.message);
+    const bloque = await escribirCabeceraDelBloque(
+      supabase,
+      { discipline_id: maps.discId, zone_id: zid, objective_id: oid, level_id: lid },
+      userId,
+      {
+        name: `${cell.zone_code} · ${cell.objective_code} · N${cell.level_n}`,
+        target_duration_seconds: p.targetDurationSeconds,
+        target_volume_meters: p.targetVolumeMeters,
+        structure: p.structure,
+      },
+    );
+    if (!bloque.ok) {
+      firstError ??= bloque.error;
       continue;
     }
+    const blockRow = { id: bloque.id };
     const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code, source, p.executionNotes, opts);
     if (w.perdida) {
       omitidas.push({
@@ -1138,22 +1198,14 @@ export async function setLadderCore(
     }
   }
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
-        target_duration_seconds: baseParsed.targetDurationSeconds,
-        target_volume_meters: baseParsed.targetVolumeMeters,
-        structure: baseParsed.structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  const bloque = await escribirCabeceraDelBloque(supabase, ids, userId, {
+    name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
+    target_duration_seconds: baseParsed.targetDurationSeconds,
+    target_volume_meters: baseParsed.targetVolumeMeters,
+    structure: baseParsed.structure,
+  });
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
   let count = 0;
   let firstError: string | null = null;
@@ -1389,23 +1441,14 @@ export async function escribirPeldanoCore(
         target_volume_meters: bloque.target_volume_meters,
       };
     }
-    const { data: fila, error } = await supabase
-      .from("workout_blocks")
-      .upsert(
-        {
-          ...ids,
-          name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
-          target_duration_seconds: p.targetDurationSeconds,
-          target_volume_meters: p.targetVolumeMeters,
-          structure: p.structure as never,
-          owner_user_id: userId,
-        },
-        { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-      )
-      .select("id")
-      .single();
-    if (error || !fila) return { ok: false, error: readableSupabaseError(error?.message) };
-    blockId = fila.id;
+    const cab = await escribirCabeceraDelBloque(supabase, ids, userId, {
+      name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
+      target_duration_seconds: p.targetDurationSeconds,
+      target_volume_meters: p.targetVolumeMeters,
+      structure: p.structure,
+    });
+    if (!cab.ok) return cab;
+    blockId = cab.id;
   } else {
     blockId = bloque.id;
   }
