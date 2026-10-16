@@ -1,0 +1,170 @@
+/**
+ * verificar.ts — LA VERIFICACIÓN de una principal propuesta para un pedido:
+ * seguridad, no ancla. Pura. Propuesta §4.2.
+ *
+ * En orden:
+ *   1. el lector la lee ENTERA (`parseWorkoutDescription` → `parsed`; el
+ *      contexto «subiendo puerto» va aparte, si no la deja a medias);
+ *   2. su zona de trabajo es la pedida;
+ *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto;
+ *   4. CABE en lo pedido con su marco (`marco.ts`);
+ *   5. tiene la forma pedida (series / continuo);
+ *   6. no es ya un peldaño del nivel (`buscarDuplicado`, `firma-exacta.ts`):
+ *      eso no es un fallo, es «encontrado», y se devuelve aparte.
+ *
+ * Lo usan la llamada a la IA (`lib/ai/pedido-de-entreno.ts`: si falla, UN
+ * reintento con estas violaciones literales), la escalera
+ * (`escalera-del-bloque.ts`) y la búsqueda (`buscar.ts`, para medir).
+ */
+
+import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
+import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
+import { inferTargetZone } from "@/lib/workouts/hardness";
+import { esContextoDePuerto, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { leerSesion } from "@/lib/workouts/sesion-leida";
+import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
+import type { Pedido } from "./leer-pedido";
+import { marcoDeLaSesion, type Marco } from "./marco";
+
+export interface MedidaDeLaPrincipal {
+  /** Lo leído entero. */
+  entera: boolean;
+  structure: WorkoutStructure | null;
+  /** Zona de trabajo (la más alta con trabajo). */
+  zona: string | null;
+  /** Lo que dura (s), o lo que mide (m) en el agua; `null` = no se puede dar. */
+  total: number | null;
+  /** Volumen de trabajo en la zona, en su unidad. */
+  volumen: number | null;
+  unidad: "s" | "m" | null;
+  /** Hay más de una repetición (series) o es un solo tramo (continuo). */
+  forma: "series" | "continuo" | null;
+}
+
+function metrosDe(steps: readonly Step[]): number {
+  let m = 0;
+  for (const s of steps) {
+    if (s.type === "repeat") m += (s.reps ?? 1) * metrosDe(s.children ?? []);
+    else m += s.distance_m ?? 0;
+  }
+  return m;
+}
+
+function formaDe(structure: WorkoutStructure, zona: string | null): "series" | "continuo" {
+  const trabajo = (steps: readonly Step[], k: number): number =>
+    steps.reduce((n, s) => {
+      if (s.type === "repeat") return n + trabajo(s.children ?? [], k * (s.reps ?? 1));
+      if ((s.type === "interval" || s.type === "ramp") && (!zona || (s.target?.zone ?? zona).toUpperCase() === zona)) return n + k;
+      return n;
+    }, 0);
+  return trabajo(structure.steps ?? [], 1) > 1 ? "series" : "continuo";
+}
+
+/** Mide una principal en una celda (disciplina + zona). */
+export function medirPrincipal(texto: string, disciplina: DisciplineCode, zona: string | null): MedidaDeLaPrincipal {
+  const p = parseWorkoutDescription(texto, disciplina);
+  if (!p.structure || p.status === "unparsed") {
+    return { entera: false, structure: null, zona: null, total: null, volumen: null, unidad: null, forma: null };
+  }
+  const s = leerSesion(texto, disciplina, { zonaDeCelda: zona });
+  const z = inferTargetZone(p.structure);
+  const total =
+    disciplina === "natacion"
+      ? metrosDe(p.structure.steps ?? []) || null
+      : tiempoDeLaEstructura(p.structure, disciplina, null).segundos;
+  return {
+    entera: p.status === "parsed",
+    structure: p.structure,
+    zona: z,
+    total: p.status === "parsed" ? total : null,
+    volumen: s?.volumen ?? null,
+    unidad: s?.unidad ?? null,
+    forma: formaDe(p.structure, zona),
+  };
+}
+
+export interface Verificacion {
+  ok: boolean;
+  /** Lo que falla, en palabras suyas (lo que se le manda a la IA en el reintento). */
+  violaciones: string[];
+  medida: MedidaDeLaPrincipal;
+  marco: Marco | null;
+  /** Ya es un peldaño del nivel: es «encontrado», no «propuesto». */
+  duplicadoDe: PeldanoComparable | null;
+}
+
+/** Lo pedido en la unidad del marco (segundos, o metros en el agua). */
+export function pedidoEnSuUnidad(p: Pick<Pedido, "disciplina" | "duracionS" | "metros">): number | null {
+  if (p.disciplina === "natacion") return p.metros;
+  return p.duracionS;
+}
+
+/**
+ * Verifica una principal para un pedido con disciplina y zona. `espina` son
+ * los peldaños del nivel donde se guardaría (para «ya lo tienes»).
+ */
+export function verificarPrincipal(args: {
+  pedido: Pedido;
+  principal: string;
+  contexto: string | null;
+  nivel: number;
+  espina?: readonly PeldanoComparable[];
+}): Verificacion {
+  const { pedido } = args;
+  const disciplina = pedido.disciplina;
+  const zona = pedido.zona;
+  if (!disciplina || !zona) {
+    return {
+      ok: false,
+      violaciones: ["al pedido le falta el deporte o la zona"],
+      medida: { entera: false, structure: null, zona: null, total: null, volumen: null, unidad: null, forma: null },
+      marco: null,
+      duplicadoDe: null,
+    };
+  }
+  const violaciones: string[] = [];
+  const texto = args.principal.trim();
+  const medida = medirPrincipal(texto, disciplina, zona);
+
+  // 1. Entera.
+  if (!medida.entera) violaciones.push(`el lector no lee «${texto}» entero: escribe solo la serie, el contexto aparte`);
+
+  // 2. La zona.
+  if (medida.zona && medida.zona.toUpperCase() !== zona.toUpperCase()) {
+    violaciones.push(`la zona de trabajo es ${medida.zona} y se pidió ${zona}`);
+  }
+
+  // 3. La ley dura.
+  if (medida.structure) {
+    violaciones.push(
+      ...violacionesDeLeyDura(medida.structure, disciplina, zona, { contextoDePuerto: esContextoDePuerto(args.contexto ?? pedido.contexto) }),
+    );
+  }
+
+  // 4. Cabe.
+  const pedidoN = pedidoEnSuUnidad(pedido);
+  let marco: Marco | null = null;
+  if (pedidoN != null && medida.total != null) {
+    marco = marcoDeLaSesion({ disciplina, zona, nivel: args.nivel, principal: medida.total, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto });
+    if (!marco.cabe) {
+      const u = marco.unidad === "s" ? "'" : " m";
+      const k = marco.unidad === "s" ? 60 : 1;
+      violaciones.push(
+        `no cabe: calentamiento ${Math.round(marco.calentamiento / k)}${u} + principal ${Math.round(marco.principal / k)}${u} + vuelta ${Math.round(marco.vuelta / k)}${u} pasa de ${Math.round(pedidoN / k)}${u}`,
+      );
+    }
+  } else if (pedidoN != null && medida.entera && disciplina !== "natacion") {
+    violaciones.push("la principal no tiene un total que se pueda medir");
+  }
+
+  // 5. La forma.
+  if (pedido.forma && medida.forma && medida.forma !== pedido.forma) {
+    violaciones.push(`se pidió ${pedido.forma === "series" ? "series" : "un continuo"} y es ${medida.forma === "series" ? "una serie" : "un continuo"}`);
+  }
+
+  // 6. Ya está en el nivel.
+  const duplicadoDe = args.espina ? buscarDuplicado(texto, null, args.espina, disciplina, zona) : null;
+
+  return { ok: violaciones.length === 0, violaciones, medida, marco, duplicadoDe };
+}

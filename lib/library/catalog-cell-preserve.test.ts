@@ -79,6 +79,9 @@ function buildFake(opts: FakeOpts) {
     if (table === "workout_blocks") {
       const selectChain = {
         eq: () => selectChain,
+        // `delBloque`: el primer bloque del nivel (order + limit).
+        order: () => selectChain,
+        limit: () => selectChain,
         maybeSingle: () =>
           Promise.resolve({ data: blockExiste ? { id: 555, zones: { code: "Z8" } } : null, error: null }),
         single: () => Promise.resolve({ data: { id: 555 }, error: null }),
