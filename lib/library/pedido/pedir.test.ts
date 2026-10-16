@@ -1,0 +1,69 @@
+/**
+ * `proponer` («Proponer uno nuevo»): llama a la IA AUNQUE haya resultados, y le
+ * manda como lista de lo que no puede repetir lo ya propuesto y lo encontrado.
+ * La base y la IA, falsas: ninguna llamada real.
+ */
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+const buscarPedido = vi.fn();
+vi.mock("./buscar-queries", () => ({
+  buscarPedido: (...a: unknown[]) => buscarPedido(...a),
+  objetivoDelPedido: () => "mantenimiento",
+  NIVEL_DE_REFERENCIA: 10,
+}));
+vi.mock("./guardar", () => ({
+  nivelesDeLaPropuesta: vi.fn(async () => ({ ok: true, data: [{ nivel: 10, texto: "6x4’ PZ4 r=2’ PZ1" }] })),
+}));
+
+import { EXCLUSIONES_MAXIMAS, exclusionesDelPedido, proponer } from "@/lib/library/pedido/pedir";
+import type { EntradaDelPedido, ResultadoDelPedido } from "@/lib/ai/pedido-de-entreno";
+
+const SUYOS = [{ texto: "16x1’ PZ4 en llano. R’:1’PZ1", sinTotal: false }, { texto: "15x2’ PZ4 en llano. R’:1’PZ1", sinTotal: false }];
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  buscarPedido.mockResolvedValue({
+    ok: true,
+    data: { encontrados: SUYOS, porObjetivo: new Map([["mantenimiento", [{ workout_id: 1, variation_index: 1, texto: SUYOS[0]!.texto }]]]) },
+  });
+});
+
+describe("exclusionesDelPedido", () => {
+  it("lo ya propuesto primero, luego lo encontrado; sin repetidos ni vacíos, con tope", () => {
+    expect(exclusionesDelPedido([{ texto: "a" }, { texto: " b " }, { texto: "" }], ["c", "a"])).toEqual(["c", "a", "b"]);
+    const muchos = Array.from({ length: 50 }, (_, i) => ({ texto: `${i + 1}x1’Z4` }));
+    expect(exclusionesDelPedido(muchos)).toHaveLength(EXCLUSIONES_MAXIMAS);
+  });
+});
+
+describe("proponer", () => {
+  it("con resultados SÍ llama, una vez, con lo encontrado y lo ya propuesto como exclusiones", async () => {
+    const ia = vi.fn(
+      async (_: EntradaDelPedido): Promise<ResultadoDelPedido> => ({
+        ok: true,
+        intentos: 1,
+        costeUsd: 0.004,
+        propuesta: {
+          principal: "6x4’ PZ4 r=2’ PZ1",
+          contexto: null,
+          zonaDelResto: null,
+          verificacion: { ok: true, violaciones: [], medida: {} as never, marco: null, duplicadoDe: null },
+          escalera: null,
+          violaciones: [],
+          ok: true,
+        },
+      }),
+    );
+    const r = await proponer({} as never, { texto: "2 h bici series Z4", excluir: ["8x3’ PZ4 r=2’ PZ1"] }, { proponer: ia });
+    expect(ia).toHaveBeenCalledTimes(1);
+    expect(ia.mock.calls[0]![0].excluir).toEqual(["8x3’ PZ4 r=2’ PZ1", SUYOS[0]!.texto, SUYOS[1]!.texto]);
+    expect(r.ok && r.data.tipo).toBe("propuesto");
+    expect(r.ok && r.data.tipo === "propuesto" && r.data.propuesta.principal).toBe("6x4’ PZ4 r=2’ PZ1");
+  });
+
+  it("si la IA falla sin propuesta, devuelve el motivo corto", async () => {
+    const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: false, propuesta: null, error: "La IA no ha devuelto un entreno. Inténtalo de nuevo.", intentos: 1, costeUsd: null }));
+    const r = await proponer({} as never, { texto: "2 h bici series Z4" }, { proponer: ia });
+    expect(r.ok && r.data.tipo === "fallo" && r.data.error).toBe("La IA no ha devuelto un entreno. Inténtalo de nuevo.");
+  });
+});

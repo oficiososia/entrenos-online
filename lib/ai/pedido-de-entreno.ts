@@ -1,6 +1,7 @@
 /**
- * pedido-de-entreno.ts — PROPONER UN ENTRENO CON LA IA cuando en su biblioteca
- * no hay nada que encaje (y, en la semana 1 de un bloque, su ESCALERA). Propuesta
+ * pedido-de-entreno.ts — PROPONER UN ENTRENO CON LA IA: cuando en su
+ * biblioteca no hay nada que encaje, o cuando él pide «uno nuevo» con lo suyo
+ * delante (y, en la semana 1 de un bloque, su ESCALERA). Propuesta
  * `docs/specs/pide-un-entreno/propuesta.md` §4; sus decisiones del 16-oct.
  *
  * ── POCO ANCLADA, A PROPÓSITO ───────────────────────────────────────────────
@@ -10,8 +11,15 @@
  * principal y sepa cuánto le cabe); SU SINTAXIS (reglas + 2-3 ejemplos de su
  * biblioteca de OTRAS zonas, `EJEMPLOS_DE_NOTACION`, que el lector lee
  * enteros); la ley dura; y en la semana 1, el bloque. NINGÚN peldaño suyo de
- * esa celda: `construirPromptDelPedido` quita cualquier ejemplo que coincida
- * con uno (lo comprueba un test).
+ * esa celda como ejemplo: `construirPromptDelPedido` quita cualquier ejemplo
+ * que coincida con uno (lo comprueba un test).
+ *
+ * ── «PROPONER UNO NUEVO»: LO QUE NO DEBE REPETIR ────────────────────────────
+ * Cuando él pide uno nuevo con resultados delante (16-oct: «¿cómo hago aquí un
+ * nuevo entreno?»), `excluir` lleva los textos de lo encontrado y de lo ya
+ * propuesto en esa pantalla. Van al prompt SOLO como lista de lo que no se
+ * puede devolver, y la verificación lo hace cumplir: una principal con la
+ * misma `firmaExacta` que una excluida es una violación (y gasta el reintento).
  *
  * ── VERIFICAR: SEGURIDAD, NO ANCLA ──────────────────────────────────────────
  * Lo que vuelve pasa `verificarPrincipal` (y `verificarEscalera` + la principal
@@ -120,6 +128,22 @@ export interface EntradaDelPedido {
   peldanosDeLaCelda: readonly PeldanoComparable[];
   /** En la semana 1: lo que pide el bloque. */
   bloque?: { semanas: number; patron: string | null; pide: PeldanosDelBloque } | null;
+  /**
+   * Lo que NO puede devolver: lo encontrado en su biblioteca y lo ya propuesto
+   * en esa pantalla («Proponer uno nuevo»). Vacío o ausente = sin lista.
+   */
+  excluir?: readonly string[];
+}
+
+/** El texto excluido con el que coincide (misma `firmaExacta`), o `null`. */
+export function excluidoIgual(entrada: EntradaDelPedido, principal: string): string | null {
+  const lista = entrada.excluir ?? [];
+  const d = entrada.pedido.disciplina;
+  const z = entrada.pedido.zona;
+  if (lista.length === 0 || !d || !z) return null;
+  const t = principal.trim();
+  const firma = firmaExacta(t, d, z);
+  return lista.find((x) => x.trim() === t || firmaExacta(x, d, z) === firma) ?? null;
 }
 
 function minutos(s: number): string {
@@ -174,6 +198,12 @@ export function construirPromptDelPedido(
   partes.push(`Pedido: «${pedido.texto}».`);
   partes.push(`Deporte: ${d}. Zona de trabajo: ${z}.${pedido.forma ? ` Forma: ${pedido.forma}.` : ""}${pedido.contexto ? ` Contexto: ${pedido.contexto}.` : ""}`);
   if (pedido.pieza) partes.push(`La pieza que quiere: ${pedido.pieza}.`);
+  if (entrada.excluir && entrada.excluir.length > 0) {
+    partes.push(
+      "Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):\n" +
+        entrada.excluir.map((x) => `- ${x}`).join("\n"),
+    );
+  }
   partes.push(`Nivel: N${nivel} de 10.`);
   if (total != null) {
     if (unidad === "s") {
@@ -233,6 +263,8 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
     espina: entrada.peldanosDeLaCelda,
   });
   const violaciones = [...verificacion.violaciones];
+  const igual = excluidoIgual(entrada, o.principal);
+  if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
   let escalera: EscaleraVerificada | null = null;
   if (entrada.bloque) {
     escalera = verificarEscalera(

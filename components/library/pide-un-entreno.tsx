@@ -3,9 +3,11 @@
 /**
  * «PIDE UN ENTRENO» — una línea donde escribe lo que quiere («2 h bici series
  * Z4») y una tabla con lo que hay en su biblioteca que encaja («tuyo»,
- * «máquina», «bajado a N7») o, si no hay nada, la propuesta de la IA («IA ·
- * nueva»). Cada fila se despliega entera (`EntrenoEntero`); lo propuesto,
- * además, con su escalera y cómo le queda a cada nivel. Propuesta:
+ * «máquina», «bajado a N7»). Debajo, SIEMPRE, «Proponer uno nuevo» (16-oct:
+ * «¿cómo hago aquí un nuevo entreno?»): una propuesta de la IA por pulsación
+ * que no repite nada de la tabla ni lo ya propuesto; cada una entra ARRIBA
+ * como fila «IA · nueva». Cada fila se despliega entera (`EntrenoEntero`); lo
+ * propuesto, además, con su escalera y cómo le queda a cada nivel. Propuesta:
  * `docs/specs/pide-un-entreno/propuesta.md`.
  *
  * Componente SUELTO: lo monta quien lo necesite.
@@ -45,7 +47,7 @@ import {
   type PropuestaGuardadaEnPantalla,
 } from "@/app/(app)/library/pedido-actions";
 import { generarDiezNiveles } from "@/app/(app)/library/generar-diez-niveles-actions";
-import { firmaDelPedido, leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
+import { leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
 import type { FilaDelPedido } from "@/lib/library/pedido/buscar";
 import type { PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
 import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
@@ -146,9 +148,13 @@ type Estado =
   | { fase: "quieto" }
   | { fase: "buscando" }
   | { fase: "lista"; busqueda: BusquedaEnPantalla }
-  | { fase: "proponiendo"; busqueda: BusquedaEnPantalla }
-  | { fase: "propuesta"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar }
   | { fase: "error"; mensaje: string; busqueda?: BusquedaEnPantalla };
+
+/** Una propuesta de la IA en la pantalla (la última, arriba). */
+interface PropuestaEnLaTabla {
+  id: number;
+  propuesta: PropuestaParaEnsenar;
+}
 
 export function PideUnEntreno({
   disciplina = null,
@@ -180,9 +186,12 @@ export function PideUnEntreno({
     : nivelFijo != null
       ? [{ nivel: nivelFijo, nombres: [] }]
       : null;
-  // Lo que ya propuso la IA en esta pantalla, por la firma del pedido: el mismo
-  // pedido (escrito de otra manera) no vuelve a llamar.
-  const propuestas = React.useRef(new Map<string, PropuestaParaEnsenar>());
+  // Lo que propuso la IA para la búsqueda en pantalla, la última primero; se
+  // vacía con cada búsqueda. Sus principales van a `excluir`.
+  const [propuestas, setPropuestas] = React.useState<PropuestaEnLaTabla[]>([]);
+  const [proponiendo, setProponiendo] = React.useState(false);
+  const [errorDeLaIA, setErrorDeLaIA] = React.useState<string | null>(null);
+  const siguienteId = React.useRef(1);
   const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
@@ -192,28 +201,31 @@ export function PideUnEntreno({
     if (!texto.trim()) return;
     setEstado({ fase: "buscando" });
     setAbierta(null);
+    setPropuestas([]);
+    setErrorDeLaIA(null);
     const r = await buscarEntreno(entrada);
     setEstado(r.ok ? { fase: "lista", busqueda: r.data } : { fase: "error", mensaje: r.error });
   }
 
-  async function proponerLaIA(busqueda: BusquedaEnPantalla) {
-    const firma = firmaDelPedido(pedido, busqueda.nivel) + (bloque?.semana === 1 ? "|escalera" : "");
-    const ya = propuestas.current.get(firma);
-    if (ya) {
-      setAbierta("propuesta");
-      return setEstado({ fase: "propuesta", busqueda, propuesta: ya });
-    }
-    setEstado({ fase: "proponiendo", busqueda });
-    const r = await proponerConIA(entrada);
-    if (!r.ok) return setEstado({ fase: "error", mensaje: r.error, busqueda });
+  /** «Proponer uno nuevo»: UNA llamada por pulsación; no repite la tabla ni lo ya propuesto. */
+  async function proponerUnoNuevo(busqueda: BusquedaEnPantalla) {
+    if (proponiendo) return;
+    setProponiendo(true);
+    setErrorDeLaIA(null);
+    const r = await proponerConIA({
+      ...entrada,
+      texto: busqueda.pedido.texto,
+      excluir: propuestas.map((p) => p.propuesta.principal),
+    });
+    setProponiendo(false);
+    if (!r.ok) return setErrorDeLaIA(r.error);
     const d = r.data;
-    if (d.tipo === "encontrado") return setEstado({ fase: "lista", busqueda: d.busqueda });
+    if (d.tipo === "fallo") setErrorDeLaIA(d.error || "La IA no ha propuesto nada.");
     if (d.propuesta) {
-      if (d.tipo === "propuesto") propuestas.current.set(firma, d.propuesta);
-      setAbierta("propuesta");
-      return setEstado({ fase: "propuesta", busqueda: d.busqueda, propuesta: d.propuesta });
+      const id = siguienteId.current++;
+      setPropuestas((ps) => [{ id, propuesta: d.propuesta! }, ...ps]);
+      setAbierta(`ia-${id}`);
     }
-    setEstado({ fase: "error", mensaje: d.tipo === "fallo" ? d.error : "La IA no ha propuesto nada.", busqueda: d.busqueda });
   }
 
   async function leerConLaIA() {
@@ -227,7 +239,7 @@ export function PideUnEntreno({
 
   const busqueda = "busqueda" in estado ? estado.busqueda : undefined;
   const filas = busqueda?.filas ?? [];
-  const conTotal = filas.some((f) => !f.sin_total);
+  const sePuedeProponer = busqueda != null && busqueda.pedido.disciplina != null && busqueda.pedido.zona != null;
   const sePuedeBuscar = texto.trim().length > 0 && !pedido.falta.includes("disciplina") && !pedido.falta.includes("zona");
 
   return (
@@ -285,6 +297,18 @@ export function PideUnEntreno({
             </tr>
           </thead>
           <tbody>
+            {propuestas.map(({ id, propuesta }) => (
+              <FilaPropuesta
+                key={`ia-${id}`}
+                propuesta={propuesta}
+                busqueda={busqueda}
+                abierta={abierta === `ia-${id}`}
+                onAbrir={() => setAbierta(abierta === `ia-${id}` ? null : `ia-${id}`)}
+                onPoner={onPoner}
+                onGuardado={onGuardado}
+                niveles={nivelesDeLaFicha}
+              />
+            ))}
             {filas.map((f) => (
               <FilaEncontrada
                 key={f.clave}
@@ -295,32 +319,28 @@ export function PideUnEntreno({
                 onPoner={onPoner}
               />
             ))}
-            {estado.fase === "propuesta" ? (
-              <FilaPropuesta
-                propuesta={estado.propuesta}
-                busqueda={busqueda}
-                abierta={abierta === "propuesta"}
-                onAbrir={() => setAbierta(abierta === "propuesta" ? null : "propuesta")}
-                onPoner={onPoner}
-                onGuardado={onGuardado}
-                niveles={nivelesDeLaFicha}
-              />
-            ) : null}
           </tbody>
         </table>
       ) : null}
 
-      {busqueda && !conTotal && estado.fase !== "propuesta" ? (
+      {sePuedeProponer ? (
         <Button
           type="button"
           variant="outline"
           className="min-h-11 self-start"
-          disabled={estado.fase === "proponiendo"}
-          onClick={() => proponerLaIA(busqueda)}
+          disabled={proponiendo}
+          aria-busy={proponiendo}
+          onClick={() => proponerUnoNuevo(busqueda)}
         >
-          {estado.fase === "proponiendo" ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />}
-          Proponer con la IA (≈ 0,005 $)
+          {proponiendo ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+          Proponer uno nuevo
         </Button>
+      ) : null}
+
+      {errorDeLaIA ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorDeLaIA}
+        </p>
       ) : null}
     </div>
   );

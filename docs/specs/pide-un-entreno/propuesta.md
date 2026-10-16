@@ -93,6 +93,12 @@ mide, pero **anclado** (tres hermanos, mecánica, dureza) y sin guardas (`:1017`
 lo descarta su *«si lo anclamos no funciona»*. Se reutiliza su ley dura
 (`checkHardLaw`, `:245`).
 
+> **HOY (16-oct, tarde)**: el botón es **«Proponer uno nuevo»** y sale
+> SIEMPRE bajo la tabla, haya resultados o no (su «¿cómo hago aquí un nuevo
+> entreno?»). Cada pulsación es una propuesta, arriba como «IA · nueva»; la IA
+> recibe como lista de lo que NO puede devolver lo encontrado y lo ya
+> propuesto, y la verificación lo hace cumplir (misma `firmaExacta` = violación).
+
 **PROPUESTA**: botón **«Proponer con la IA (≈ 0,005 $)»**, como «Que lo lea la IA». Tarea nueva
 `workout_request` (`TASK_MODEL_SPEC`, `model-config.ts:118`) por
 `generateObjectGuarded` (`generate-object-guarded.ts:170`): 60 s, `maxRetries:

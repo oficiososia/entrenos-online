@@ -5,9 +5,10 @@
  * FINAS: validan, abren sesión y delegan en `lib/library/pedido/`.
  *
  *   `buscarEntreno`        — leer el pedido (reglas) y buscar en su biblioteca. Sin IA.
- *   `proponerConIA`        — SOLO si no encaja nada: una propuesta de la IA
- *                            (con su reintento), verificada; vuelve a buscar antes
- *                            de llamar. Con tope de llamadas por minuto.
+ *   `proponerConIA`        — «Proponer uno nuevo»: una propuesta de la IA por
+ *                            pulsación (con su reintento), verificada, que no
+ *                            repite lo encontrado ni lo ya propuesto (`excluir`).
+ *                            Con tope de llamadas por minuto.
  *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
  *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
  *                            lector de reglas vuelve a leerlo en la pantalla.
@@ -57,6 +58,8 @@ const pedidoSchema = z.object({
     })
     .nullable()
     .optional(),
+  /** Lo ya propuesto en esa pantalla: la IA no lo repite. */
+  excluir: z.array(z.string().trim().min(1).max(500)).max(20).nullable().optional(),
 });
 
 export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
@@ -85,7 +88,6 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
 }
 
 export type PropuestaEnPantalla =
-  | { tipo: "encontrado"; busqueda: BusquedaEnPantalla }
   | { tipo: "propuesto"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar }
   | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null };
 
@@ -105,7 +107,6 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
       nivel: d.busqueda.nivel,
       filas: d.busqueda.encontrados.map(filaDelEncontrado),
     };
-    if (d.tipo === "encontrado") return { ok: true, data: { tipo: "encontrado", busqueda } };
     if (d.tipo === "propuesto") return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta } };
     return { ok: true, data: { tipo: "fallo", busqueda, error: d.error, propuesta: d.propuesta } };
   } catch (err) {
