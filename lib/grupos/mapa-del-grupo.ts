@@ -25,10 +25,11 @@ import type { EventDistance, EventPriority } from "@/lib/planning/event-windows"
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { sumarALoPuesto, tssDeTramo, type CargaColocada } from "@/lib/periodization/carga-del-plan";
-import { DISCIPLINAS_DE_RESISTENCIA } from "@/lib/periodization/totales-por-disciplina";
+import { DISCIPLINAS_DE_RESISTENCIA, positivo } from "@/lib/periodization/totales-por-disciplina";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
 import type { HuecoDelGrupo } from "./hueco";
+import { duracionDelHueco } from "./semana-del-grupo";
 
 export {
   carreraDeReferencia,
@@ -200,13 +201,21 @@ export interface EntrenoDeReferencia {
 
 /**
  * LO PUESTO EN EL GRUPO: los huecos del plan del grupo (los de todo el grupo,
- * no los de un subgrupo de carrera), cada uno con el TSS de su entreno de
- * referencia en su día (`tssDeTramo`: su estructura o su duración y su zona,
- * la misma cuenta que una sesión puesta a un atleta) y sus horas. La fuerza no
- * suma; un hueco de resistencia sin entreno es «sin TSS» (no cero). PURA.
+ * no los de un subgrupo de carrera), cada uno con su TSS en su día y sus
+ * horas. Su duración es LA del hueco (`duracionDelHueco`,
+ * `semana-del-grupo.ts`: la que él pidió —«2 h bici series Z4»— si la pidió,
+ * si no la de su entreno de referencia), la misma que cuentan la tarjeta y el
+ * TOTAL de la semana y la que «Aplicar» lleva a `planned_duration_s`. Y su
+ * TSS sale como el de esa sesión puesta a un atleta (`medidaDeCarga`,
+ * `carga-del-plan.ts`): `tssDeTramo` con esa duración, la estructura del
+ * entreno de referencia y la zona — la estructura manda si la hay; si no,
+ * duración × zona. La fuerza no suma; un hueco de resistencia sin nada con
+ * qué estimar es «sin TSS» (no cero). PURA.
  */
 export function cargaDeLosHuecos(
-  huecos: ReadonlyArray<Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId">>,
+  huecos: ReadonlyArray<
+    Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId" | "duracionPedidaS">
+  >,
   entrenos: ReadonlyMap<number, EntrenoDeReferencia>,
 ): CargaColocada {
   const c: CargaColocada = { porDia: {}, porSemana: {} };
@@ -215,12 +224,8 @@ export function cargaDeLosHuecos(
     if (!(DISCIPLINAS_DE_RESISTENCIA as readonly string[]).includes(h.disciplina)) continue;
     const fecha = shiftIso(h.weekStart, h.dia - 1);
     const e = h.workoutId != null ? entrenos.get(h.workoutId) : undefined;
-    if (!e) {
-      sumarALoPuesto(c, fecha, null, 0);
-      continue;
-    }
-    const segundos = e.duracionS != null && e.duracionS > 0 ? e.duracionS : null;
-    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e.estructura, zona: h.zona ?? e.zona });
+    const segundos = positivo(duracionDelHueco({ duracionS: e?.duracionS ?? null, duracionPedidaS: h.duracionPedidaS ?? null }));
+    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null });
     sumarALoPuesto(c, fecha, tss, (segundos ?? 0) / 3600);
   }
   return c;

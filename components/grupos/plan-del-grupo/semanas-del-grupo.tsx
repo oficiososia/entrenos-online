@@ -30,7 +30,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { formatShortDate, parseDate, shiftIso } from "@/lib/periodization/utils";
-import { duracionDelHueco, huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
+import { duracionDelHuecoPara, huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
 import {
   CLASE_CABECERA_DE_SEMANA,
   CLASE_FILA_DE_SEMANA,
@@ -324,7 +324,7 @@ function TarjetaDeHueco({
       workoutId: suyo ? suyo.workoutId : hueco.workoutId,
       texto: t.texto,
       peldano: t.peldano,
-      duracionS: suyo ? (hueco.duracionPedidaS ?? suyo.duracionS ?? null) : duracionDelHueco(hueco),
+      duracionS: duracionDelHuecoPara(hueco, suyo),
       metros: suyo ? (suyo.metros ?? null) : hueco.metros,
     });
 
