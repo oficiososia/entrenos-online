@@ -16,8 +16,9 @@
  *     (`leerCargaDeVentanas`, la MISMA lectura que su propio mapa): «ver como»
  *     un atleta da exactamente su forma;
  *   · la forma del GRUPO → la mediana de las de sus atletas el mismo día
- *     (`formaDelGrupo`), con lo puesto en sus huecos (`cargaDeLosHuecos`: el
- *     TSS de cada entreno de referencia) — «ver como» el grupo;
+ *     (`formaDelGrupo`), con lo puesto en sus huecos (`cargaDeLosHuecos`: la
+ *     duración de cada hueco, `duracionDelHueco` —la pedida si la hay—, con
+ *     la estructura de su entreno de referencia) — «ver como» el grupo;
  *   · carreras → `leerCarrerasEfectivasDeVarios` y `leerParticipaciones`
  *     (lib/carreras/leer-carreras.ts, el ÚNICO resolvedor), agrupadas para
  *     pintar por `carrerasDelMapa` (mapa-del-grupo.ts);

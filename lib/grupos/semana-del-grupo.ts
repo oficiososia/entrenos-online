@@ -41,6 +41,18 @@ export function duracionDelHueco(h: Pick<HuecoVista, "duracionS" | "duracionPedi
   return h.duracionPedidaS ?? h.duracionS ?? null;
 }
 
+/**
+ * La duración de un hueco «viendo como» un atleta: la pedida si la pidió (le
+ * llega igual, sea cual sea su nivel), si no la del entreno que RECIBE; sin
+ * nada resuelto para él, la del grupo. La MISMA regla (`duracionDelHueco`). PURA.
+ */
+export function duracionDelHuecoPara(
+  h: Pick<HuecoVista, "duracionS" | "duracionPedidaS">,
+  suyo: Pick<RecibeElAtleta, "duracionS"> | null | undefined,
+): number | null {
+  return duracionDelHueco({ duracionS: suyo ? (suyo.duracionS ?? null) : h.duracionS, duracionPedidaS: h.duracionPedidaS });
+}
+
 /** Lo que pinta la tarjeta de un hueco. */
 export interface TarjetaDelHueco {
   /** Código de disciplina (`natacion`, `ciclismo`, `carrera`, `gimnasio`…). */
@@ -68,7 +80,7 @@ export function tarjetaDeHueco(
   comoAtleta: boolean,
 ): TarjetaDelHueco {
   const suyo = comoAtleta && recibe ? recibe : null;
-  const duracionS = suyo ? (h.duracionPedidaS ?? suyo.duracionS ?? null) : duracionDelHueco(h);
+  const duracionS = duracionDelHuecoPara(h, suyo);
   const metros = suyo ? (suyo.metros ?? null) : h.metros;
   return {
     disciplina: h.disciplina,
@@ -122,10 +134,9 @@ export function totalesComoAtleta(
     if (r?.noLeLlega) continue;
     cargas.push({
       disciplina: h.disciplina,
-      duracionS: r ? (r.duracionS ?? null) : h.duracionS,
-      metros: r ? (r.metros ?? null) : h.metros,
       // La pedida le llega igual (su `planned_duration_s`), sea cual sea su nivel.
-      duracionPedidaS: h.duracionPedidaS ?? null,
+      duracionS: duracionDelHuecoPara(h, r),
+      metros: r ? (r.metros ?? null) : h.metros,
     });
   }
   return totalesDeHuecos(cargas);
