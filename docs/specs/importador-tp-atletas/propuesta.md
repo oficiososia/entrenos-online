@@ -691,14 +691,23 @@ segundo, y TP los exporta en un ZIP.
 
 **1 · Se leen en el NAVEGADOR.** 12 meses de .FIT son cientos de MB; no viajan.
 
-- **Lector: el SDK oficial de Garmin, `@garmin/fitsdk` 21.217.0** (sin
-  dependencias, ESM, el mismo código en navegador y Node; comprueba el CRC).
-  Pesa ~429 KB minificado (~62 KB gzip) y se carga con `import()` solo cuando
-  aparece un fichero de entreno: la pantalla no lo paga con los CSV.
-  Descartado `fit-file-parser` (MIT): arrastra el polyfill `buffer`. Su
-  licencia es la «FIT Protocol License» de Garmin (uso en software propio;
-  prohíbe redistribuir el SDK como tal): **que el dueño la lea**; el SDK va en
-  el bundle del navegador del entrenador.
+- **Lector: `fit-file-parser` 6.2 (MIT)**, con su única dependencia, el
+  polyfill `buffer` (MIT; trae `base64-js`, MIT, e `ieee754`, BSD-3). Se le
+  pide `force: false`: así comprueba el CRC de la cabecera y el del fichero y
+  que lo declarado quepa en lo que hay (por defecto NO lo hace: un fichero
+  cortado a la mitad se leería sin avisar). Lo que no pasa eso, o cuyo parseo
+  se rompe, es «dañado». Pesa ~287 KB minificado (~60 KB gzip; medido en un
+  `next build` de solo compilación, 16-oct) y se carga con `import()` solo
+  cuando aparece un fichero de entreno: la pantalla no lo paga con los CSV.
+  **Descartado el SDK oficial de Garmin (`@garmin/fitsdk`) por su licencia**
+  (decisión del dueño, 16-oct): la «FIT Protocol License Agreement» prohíbe
+  «distribuir o poner a disposición de terceros» la tecnología —y en una app
+  web su código llega al navegador del cliente—, Garmin puede rescindirla con
+  30 días de aviso, se cede si cambia el control de la empresa y su fuero es
+  Kansas. Se probó con él del 15 al 16-oct; al cambiar se vio además que
+  devolvía los deportes en camelCase (`strengthTraining`) y la traducción a
+  Strava los esperaba en snake_case: con el nuevo lector, entrenamiento de
+  fuerza, esquí de fondo y e-bike casan por fin con su familia.
 - **El ZIP: el lector propio, ampliado** (`tp-zip.ts`). `abrirZip` lee el
   índice del final y luego cada fichero cuando toca, por TROZOS
   (`File.slice`) si el fichero pasa de 32 MB: nunca el ZIP entero en la memoria
@@ -769,8 +778,10 @@ cuenta lo guardado, para y deja reintentar donde se quedó, y «Deshacer» dice
 de cuántas sesiones quitó la potencia. Sin la migración, la pasada en seco da
 el error del registro (camino normal): no deja importar.
 
-Verificado con FIXTURES SINTÉTICOS (codificados con el propio SDK, potencia
-conocida → MMP conocida: `tests/fixtures/fit-sintetico.ts`). **Falta probar
+Verificado con FIXTURES SINTÉTICOS (potencia conocida → MMP conocida:
+`tests/fixtures/fit-sintetico.ts`, un codificador de FIT propio, que no
+comparte código con el lector; se cruzó una vez con el SDK de Garmin antes de
+quitarlo: mismos valores y CRC bueno). **Falta probar
 con ficheros reales**: cómo nombra TP el ZIP de ficheros y los de dentro
 (¿`.fit.gz`?, ¿subcarpetas?, ¿el mismo `WorkoutExport-<Apellido>-<Nombre>`?);
 que `TimeTotalInHours` de TP sea el cronómetro del .FIT y el `WorkoutDay` su

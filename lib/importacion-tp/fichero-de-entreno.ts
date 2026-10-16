@@ -12,12 +12,22 @@
  * Lo llama `leer-fichero.ts`, una vez por fichero de dentro del ZIP. Sin red,
  * sin BD, sin React.
  *
- * ## El lector: el SDK oficial de Garmin, y solo cuando hace falta
+ * ## El lector: `fit-file-parser` (MIT), y solo cuando hace falta
  *
- * `@garmin/fitsdk` (el SDK de FIT de Garmin, sin dependencias) decodifica el
- * fichero entero y comprueba su CRC. Pesa ~430 KB minificado (~62 KB en gzip):
- * se carga con `import()` la primera vez que aparece un fichero de entreno, y
- * la pantalla no lo paga si solo se le dan los CSV de resumen.
+ * `fit-file-parser` (licencia MIT; trae el polyfill `buffer`, también MIT)
+ * decodifica el fichero entero. Se carga con `import()` la primera vez que
+ * aparece un fichero de entreno, y la pantalla no lo paga si solo se le dan
+ * los CSV de resumen. NO el SDK oficial de Garmin: su licencia («FIT Protocol
+ * License») prohíbe poner la tecnología a disposición de terceros, y en una
+ * app web su código llega al navegador del cliente (decisión del dueño,
+ * 16-oct-2026; el porqué entero, en §F5 de
+ * `docs/specs/importador-tp-atletas/propuesta.md`).
+ *
+ * Se le pide que COMPRUEBE (`force: false`; por defecto no lo hace): el CRC
+ * de la cabecera y el del fichero, y que lo declarado quepa en lo que hay. Un
+ * fichero que falla eso, o cuyo parseo se rompe, es «dañado». Sin `strict`:
+ * lo que venga DETRÁS del CRC (otro FIT encadenado, basura) no se lee ni lo
+ * descarta.
  *
  * ## La MMP, con la MISMA cuenta que la curva
  *
@@ -29,9 +39,10 @@
  * ## El día: el LOCAL, como TrainingPeaks
  *
  * El FIT guarda los instantes en UTC; el mensaje `activity` lleva además la
- * hora local del reloj (`localTimestamp`), y su diferencia es el desfase. Sin
- * ese mensaje se usa la zona del navegador (la del entrenador; sus atletas
- * entrenan en la misma, casi siempre).
+ * hora local del reloj (`local_timestamp`), y su diferencia es el desfase (el
+ * lector convierte las dos a `Date` con la misma cuenta: restarlas sigue
+ * dando el desfase). Sin ese mensaje se usa la zona del navegador (la del
+ * entrenador; sus atletas entrenan en la misma, casi siempre).
  *
  * ## Lo que no se lee, se dice
  *
@@ -41,7 +52,7 @@
  * o un curso también son .FIT), un ZIP dentro del ZIP. Nunca «0 sesiones».
  */
 
-import type { ActivityMesg, FileIdMesg, RecordMesg, SessionMesg } from "@garmin/fitsdk";
+import type { ParsedFit } from "fit-file-parser";
 
 import { compactarStreams } from "@/lib/actividades/streams";
 import { mmpDeVatios, type MmpGuardada } from "@/lib/strava/mmp-guardada";
@@ -78,9 +89,6 @@ export const TEXTO_DEL_MOTIVO: Readonly<Record<MotivoSinLeer, string>> = {
   zip_dentro: "ZIP dentro del ZIP",
   no_es_entreno: "no son ficheros de entreno",
 };
-
-/** Segundos entre 1970-01-01 y 1989-12-31 (el «cero» de los instantes de un FIT). */
-const EPOCA_FIT_S = 631_065_600;
 
 /** Un desfase horario mayor que este no es una zona horaria: es un reloj mal puesto. */
 const DESFASE_MAXIMO_S = 15 * 3600;
@@ -153,6 +161,9 @@ export function deporteDeFit(sport: unknown, subSport: unknown): string | null {
 
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : null);
 
+/** Un instante del lector (un `Date`) en ms desde 1970; `null` si no lo es. */
+const ms = (v: unknown): number | null => (v instanceof Date ? num(v.getTime()) : null);
+
 /** La zona horaria de quien lee (el navegador del entrenador). */
 function zonaDelNavegador(): string {
   try {
@@ -187,59 +198,55 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
   if (pareceZip(bytes)) return fallo("zip_dentro");
   if (!pareceFit(bytes)) return fallo(pareceXml(bytes, nombre) ? "sin_lector" : "no_es_entreno");
 
-  const { Decoder, Stream } = await import("@garmin/fitsdk");
-  const decoder = new Decoder(Stream.fromByteArray(bytes));
-  if (!decoder.checkIntegrity()) return fallo("danado");
-  const { messages, errors } = decoder.read({
-    convertDateTimesToDates: false,
-    mergeHeartRates: false,
-    expandComponents: false,
-    expandSubFields: false,
-  });
-  if (errors.length > 0) return fallo("danado");
+  let datos: ParsedFit;
+  try {
+    const { default: FitParser } = await import("fit-file-parser");
+    // `force: false`: que compruebe los CRC (por defecto NO lo hace). Las
+    // unidades por defecto no importan aquí: solo se leen vatios, instantes
+    // (como `Date`), duraciones (en s: el perfil ya aplica su escala 1000) y
+    // el deporte (como texto: «cycling», «strength_training»).
+    datos = await new FitParser({ force: false, mode: "list" }).parseAsync(bytes.slice().buffer);
+  } catch {
+    return fallo("danado");
+  }
 
-  const sesiones = (messages.sessionMesgs ?? []) as SessionMesg[];
-  const registros = (messages.recordMesgs ?? []) as RecordMesg[];
-  const actividad = ((messages.activityMesgs ?? []) as ActivityMesg[])[0];
-  const fileId = ((messages.fileIdMesgs ?? []) as FileIdMesg[])[0];
+  const sesiones = datos.sessions ?? [];
+  const registros = datos.records ?? [];
+  const actividad = datos.messages?.activity?.[0];
+  const fileId = datos.file_ids?.[0];
   if (fileId && typeof fileId.type === "string" && fileId.type !== "activity") return fallo("sin_actividad");
 
-  // Los instantes, en segundos desde la época del FIT.
-  const conTiempo = registros.filter((r) => num(r.timestamp) != null);
-  const inicio = num(sesiones[0]?.startTime) ?? num(conTiempo[0]?.timestamp) ?? null;
-  if (inicio == null || (sesiones.length === 0 && conTiempo.length === 0)) return fallo("sin_actividad");
+  // Los instantes, en ms desde 1970 (UTC).
+  const conTiempo = registros.filter((r) => ms(r.timestamp) != null);
+  const inicioMs = ms(sesiones[0]?.start_time) ?? ms(conTiempo[0]?.timestamp) ?? null;
+  if (inicioMs == null || (sesiones.length === 0 && conTiempo.length === 0)) return fallo("sin_actividad");
 
   // Duración: la del cronómetro de sus sesiones; sin sesiones, de la primera a la última muestra.
-  const conCrono = sesiones.map((s) => num(s.totalTimerTime)).filter((t): t is number => t != null);
+  const conCrono = sesiones.map((s) => num(s.total_timer_time)).filter((t): t is number => t != null);
   const duracion =
     conCrono.length > 0
       ? conCrono.reduce((a, b) => a + b, 0)
       : conTiempo.length > 1
-        ? num(conTiempo[conTiempo.length - 1].timestamp)! - num(conTiempo[0].timestamp)!
+        ? (ms(conTiempo[conTiempo.length - 1].timestamp)! - ms(conTiempo[0].timestamp)!) / 1000
         : null;
 
   // Deporte: el de la sesión si es una; si son varias de deportes distintos, ninguno.
-  const deportes = new Set(sesiones.map((s) => deporteDeFit(s.sport, s.subSport)));
+  const deportes = new Set(sesiones.map((s) => deporteDeFit(s.sport, s.sub_sport)));
   const deporte =
-    sesiones.length > 0
-      ? deportes.size === 1
-        ? [...deportes][0]
-        : null
-      : deporteDeFit(((messages.sportMesgs ?? [])[0] as { sport?: unknown } | undefined)?.sport, null);
+    sesiones.length > 0 ? (deportes.size === 1 ? [...deportes][0] : null) : deporteDeFit(datos.sports?.[0]?.sport, null);
 
   // El día local: con el desfase del propio reloj si lo trae; si no, en la zona del navegador.
-  const local = num(actividad?.localTimestamp);
-  const marca = num(actividad?.timestamp);
-  const desfase = local != null && marca != null && Math.abs(local - marca) <= DESFASE_MAXIMO_S ? local - marca : null;
-  const inicioMs = (inicio + EPOCA_FIT_S) * 1000;
-  const dia = desfase != null ? new Date(inicioMs + desfase * 1000).toISOString().slice(0, 10) : diaEnZona(inicioMs, zona);
+  const local = ms(actividad?.local_timestamp);
+  const marca = ms(actividad?.timestamp);
+  const desfaseMs = local != null && marca != null && Math.abs(local - marca) <= DESFASE_MAXIMO_S * 1000 ? local - marca : null;
+  const dia = desfaseMs != null ? new Date(inicioMs + desfaseMs).toISOString().slice(0, 10) : diaEnZona(inicioMs, zona);
 
   // Los vatios, a cubos de 1 s y con la MISMA cuenta que la curva.
   let mmp: MmpGuardada | null = null;
   if (conTiempo.some((r) => num(r.power) != null)) {
-    const t0 = num(conTiempo[0].timestamp)!;
+    const t0 = ms(conTiempo[0].timestamp)!;
     const series = compactarStreams({
-      time: conTiempo.map((r) => num(r.timestamp)! - t0),
+      time: conTiempo.map((r) => (ms(r.timestamp)! - t0) / 1000),
       watts: conTiempo.map((r) => num(r.power)),
     });
     if (series?.watts) mmp = mmpDeVatios(series.watts, series.bucket_s);

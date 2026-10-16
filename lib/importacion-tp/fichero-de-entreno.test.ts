@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 
-import { escalon, fitSintetico, gz, zipCon } from "@/tests/fixtures/fit-sintetico";
+import { crcFit, escalon, fitSintetico, gz, zipCon } from "@/tests/fixtures/fit-sintetico";
 import { deporteDeFit, leerEntreno, pareceFit } from "./fichero-de-entreno";
 
 /** Un sábado de mayo a las 07:30 UTC (09:30 en Madrid). */
@@ -78,6 +78,31 @@ describe("leerEntreno — lo que no se puede usar dice por qué", () => {
     expect(await leerEntreno("roto.fit", bytes)).toMatchObject({ ok: false, motivo: "danado" });
   });
 
+  it("un FIT cortado (la descarga se quedó a medias): dañado", async () => {
+    const bytes = fitSintetico({ inicio: INICIO, segundos: 60, vatios: () => 200 });
+    expect(await leerEntreno("cortado.fit", bytes.slice(0, Math.floor(bytes.length / 2)))).toMatchObject({ ok: false, motivo: "danado" });
+    // Solo le falta el CRC del final.
+    expect(await leerEntreno("sin-crc.fit", bytes.slice(0, bytes.length - 2))).toMatchObject({ ok: false, motivo: "danado" });
+  });
+
+  it("un FIT con la cabecera tocada (su CRC de cabecera no cuadra): dañado", async () => {
+    const bytes = fitSintetico({ inicio: INICIO, segundos: 60, vatios: () => 200 });
+    bytes[12] ^= 0xff;
+    expect(await leerEntreno("cabecera.fit", bytes)).toMatchObject({ ok: false, motivo: "danado" });
+  });
+
+  it("un FIT con su CRC bueno pero que no se puede decodificar: dañado", async () => {
+    // El primer registro de datos apunta a un tipo local que nadie definió, y el CRC se rehace para que cuadre.
+    const bytes = fitSintetico({ inicio: INICIO, segundos: 60, vatios: () => 200 });
+    const primerDato = 14 + 6 + 5 * 3; // cabecera + definición de file_id (6 + 5 campos × 3)
+    expect(bytes[primerDato]).toBe(0); // el dato de file_id, tipo local 0
+    bytes[primerDato] = 0x0f;
+    const crc = crcFit(bytes, 0, bytes.length - 2);
+    bytes[bytes.length - 2] = crc & 0xff;
+    bytes[bytes.length - 1] = crc >> 8;
+    expect(await leerEntreno("raro.fit", bytes)).toMatchObject({ ok: false, motivo: "danado" });
+  });
+
   it("un .FIT que no es una actividad (un entreno planificado)", async () => {
     const bytes = fitSintetico({ inicio: INICIO, segundos: 0, tipo: "workout", deporte: null, desfaseLocalS: null });
     expect(await leerEntreno("plan.fit", bytes)).toMatchObject({ ok: false, motivo: "sin_actividad" });
@@ -93,6 +118,13 @@ describe("pareceFit y deporteDeFit", () => {
   it("reconoce la cabecera de un FIT por sus bytes", () => {
     expect(pareceFit(fitSintetico({ inicio: INICIO, segundos: 1 }))).toBe(true);
     expect(pareceFit(new TextEncoder().encode("no soy un fit, aunque me llame así"))).toBe(false);
+  });
+
+  it("el deporte del fichero llega con su nombre del perfil FIT (el que espera deporteDeFit)", async () => {
+    expect((await leido(fitSintetico({ inicio: INICIO, segundos: 60, deporte: "cycling", subDeporte: "mountain" }))).deporte).toBe("MountainBikeRide");
+    expect((await leido(fitSintetico({ inicio: INICIO, segundos: 60, deporte: "training", subDeporte: "strength_training" }))).deporte).toBe("WeightTraining");
+    expect((await leido(fitSintetico({ inicio: INICIO, segundos: 60, deporte: "cross_country_skiing" }))).deporte).toBe("NordicSki");
+    expect((await leido(fitSintetico({ inicio: INICIO, segundos: 60, deporte: "e_biking" }))).deporte).toBe("EBikeRide");
   });
 
   it("traduce al vocabulario de Strava; multideporte y genérico van sin deporte", () => {

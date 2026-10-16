@@ -1,6 +1,6 @@
 import fs from "node:fs";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
@@ -1205,6 +1205,12 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
 
 describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
   const ZIP_FIT = "WorkoutExport-Ortiz-Mario-2026-05-01-2026-05-31.zip";
+
+  // La PRIMERA carga del lector (el `import()` de fit-file-parser, que Vite transforma entero) puede pasar,
+  // con toda la batería en paralelo, del segundo que espera `waitFor`. Se hace aquí, fuera de ese reloj.
+  beforeAll(async () => {
+    await import("fit-file-parser");
+  });
   const dia = (d: string) => new Date(`${d}T07:30:00Z`);
 
   /** Un ZIP con ficheros .FIT sintéticos (potencia conocida), como `File` del navegador. */
