@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { pasadaEnSeco } from "./pasada-en-seco";
+import { potenciasQueEntran, type EntrenosDeAtleta } from "./pasada-entrenos";
 import { leerFilasDeTp } from "./filas";
 import { leerResumen, resumenDeLaPasada, RESUMEN_VACIO } from "./resumen";
 
@@ -33,16 +34,42 @@ describe("resumenDeLaPasada", () => {
       yaEstaban: 0,
       fundidas: 0,
       solas: 0,
+      potencias: 0,
       sesionesBorradas: 0,
       planificadasBorradas: 0,
+      potenciasBorradas: 0,
     });
     expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
+  });
+
+  it("la potencia de los .FIT sale de la MISMA cuenta que el botón (`potenciasQueEntran`); un atleta aún sin comprobar no suma", () => {
+    const entrenos = (aGuardar: number): EntrenosDeAtleta => ({
+      ficheros: aGuardar + 1,
+      repetidos: 0,
+      casan: aGuardar + 1,
+      aGuardar,
+      conPotenciaViva: 0,
+      yaEstaban: 1,
+      sinPotencia: 0,
+      sinCasar: 0,
+    });
+    const deCadaAtleta = [entrenos(12), null, entrenos(3)];
+    const r = resumenDeLaPasada(pasadaEnSeco([]), deCadaAtleta);
+    expect(r.potencias).toBe(15);
+    expect(r.potencias).toBe(potenciasQueEntran(deCadaAtleta));
+    // Solo .FIT: ninguna fila del CSV, y la potencia apuntada igual.
+    expect(r).toMatchObject({ ficheros: 0, hechas: 0, planificadas: 0, potenciasBorradas: 0 });
   });
 });
 
 describe("leerResumen — defensivo con lo que venga de la base", () => {
   it("lee un resumen guardado", () => {
     expect(leerResumen({ ...RESUMEN_VACIO, hechas: 12, ficheros: 2 })).toEqual({ ...RESUMEN_VACIO, hechas: 12, ficheros: 2 });
+  });
+
+  it("lee la potencia que apuntaron la pasada y «Deshacer»; una fila de antes, sin ellas, las lee 0 (la lista no pinta ceros)", () => {
+    expect(leerResumen({ hechas: 3, potencias: 12, potenciasBorradas: 12 })).toMatchObject({ hechas: 3, potencias: 12, potenciasBorradas: 12 });
+    expect(leerResumen({ hechas: 3, sesionesBorradas: 3 })).toMatchObject({ potencias: 0, potenciasBorradas: 0 });
   });
 
   it("lo que no tiene la forma (null, vacío, un array, texto): null, no un cero inventado", () => {

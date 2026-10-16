@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BdFalsa } from "./bd-falsa";
 import { deshacerImportacion } from "./deshacer-core";
-import { borrarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
+import { borrarPotencias, contarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
 import type { EntrenoAEnviar } from "./pasada-entrenos";
 
 // Ids INVENTADOS.
@@ -156,5 +156,17 @@ describe("deshacer — la potencia se va por SU sello", () => {
     expect(r.ok).toBe(false);
     expect(bd.filas("trainingpeaks_mmp")).toHaveLength(2);
     expect(bd.filas("tp_importaciones")[1].deshecha_at).toBeNull();
+  });
+});
+
+describe("contarPotencias — UN recuento por sello (el de «Deshacer» y el de «Importaciones anteriores»)", () => {
+  it("cuenta las MMP que guardó ESA importación; un fallo vuelve como error, nunca como 0", async () => {
+    const bd = baseDeDatos();
+    await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, entrenos);
+    expect(await contarPotencias(bd.cliente(), IMP_FIT)).toEqual({ ok: true, n: 2 });
+    // Las sesiones son de la del CSV, pero la potencia no es suya.
+    expect(await contarPotencias(bd.cliente(), IMP_CSV)).toEqual({ ok: true, n: 0 });
+    bd.fallar("trainingpeaks_mmp", "select", { code: "57014", message: "canceling statement due to statement timeout" });
+    expect(await contarPotencias(bd.cliente(), IMP_FIT)).toMatchObject({ ok: false, error: { code: "57014" } });
   });
 });
