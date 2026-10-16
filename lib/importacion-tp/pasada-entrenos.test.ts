@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EntrenoLeido } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { entrenosAEnviar, pasadaDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
+import { entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -109,5 +109,14 @@ describe("entrenosAEnviar — lo que viaja al servidor", () => {
       { dia: "2026-05-09", deporte: "Ride", duracionS: 600, mmp: MMP },
       { dia: "2026-05-10", deporte: "Run", duracionS: 1800, mmp: null },
     ]);
+  });
+});
+
+describe("potenciasQueEntran — la cifra del botón y del resumen apuntado", () => {
+  it("suma lo que se guardará de cada atleta; uno aún sin comprobar (null) no suma; sin atletas, 0", () => {
+    const de = (aGuardar: number) => ({ ficheros: 9, repetidos: 0, casan: 9, aGuardar, conPotenciaViva: 0, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 });
+    expect(potenciasQueEntran([de(2), null, de(5)])).toBe(7);
+    expect(potenciasQueEntran(new Map([["a", de(4)]]).values())).toBe(4);
+    expect(potenciasQueEntran([])).toBe(0);
   });
 });

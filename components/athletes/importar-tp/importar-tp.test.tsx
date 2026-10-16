@@ -118,8 +118,10 @@ const RESUMEN = {
   yaEstaban: 0,
   fundidas: 0,
   solas: 0,
+  potencias: 0,
   sesionesBorradas: 0,
   planificadasBorradas: 0,
+  potenciasBorradas: 0,
 };
 
 beforeEach(() => {
@@ -515,7 +517,7 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
       anteriores: {
         estado: "ok",
         importaciones: [
-          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null },
+          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null },
           {
             id: "i2",
             creadaEn: "2026-10-01T09:00:00Z",
@@ -526,6 +528,7 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
             siguen: { estado: "ok", atletas: [], grupos: [] },
             sesiones: null,
             planificadas: null,
+            potencias: null,
           },
         ],
       },
@@ -548,7 +551,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   const deshechaCon = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null, planificadas: null },
+      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null, planificadas: null, potencias: null },
     ],
   });
 
@@ -590,7 +593,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
     pintar({
       anteriores: {
         estado: "ok",
-        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null }],
+        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null }],
       },
     });
     expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
@@ -598,7 +601,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   });
 
   describe("el resultado en vivo NO desaparece con el refresco del servidor", () => {
-    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null, planificadas: null };
+    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null, planificadas: null, potencias: null };
     const enPie: LecturaDeAnteriores = { estado: "ok", importaciones: [{ ...base, deshechaEn: null, siguen: null }] };
     // Lo que llega cuando el servidor refresca tras deshacer: la misma fila, ya deshecha.
     const refrescada = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
@@ -1166,7 +1169,7 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
   const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, ...extra },
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, ...extra },
     ],
   });
 
@@ -1179,8 +1182,9 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
 
   it("si no se pudo contar (las sesiones o los días planificados), lo dice (nunca un 0 que se lea como «no guardó ninguna»)", () => {
     const casos: Array<Partial<ImportacionAnterior>> = [
-      { sesiones: "no_comprobado", planificadas: 3 },
-      { sesiones: 3, planificadas: "no_comprobado" },
+      { sesiones: "no_comprobado", planificadas: 3, potencias: 0 },
+      { sesiones: 3, planificadas: "no_comprobado", potencias: 0 },
+      { sesiones: 3, planificadas: 0, potencias: "no_comprobado" },
     ];
     for (const extra of casos) {
       cleanup();
@@ -1200,6 +1204,73 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
       }),
     });
     expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Al deshacerla se borraron 634 sesiones/);
+  });
+});
+
+describe("Importaciones anteriores — la potencia de sus ficheros de entreno (.FIT)", () => {
+  const region = () => screen.getByRole("region", { name: "Importaciones anteriores" });
+  const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
+    estado: "ok",
+    importaciones: [
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 0, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, potencias: null, ...extra },
+    ],
+  });
+  const texto = () => within(region()).getByTestId("importacion-anterior").textContent ?? "";
+  const SOLO_FIT = { ...RESUMEN, ficheros: 0, atletasConFicheros: 0, filasUnicas: 0, hechas: 0, planificadas: 0, temporadas: 0, repetidas: 0, potencias: 12 };
+
+  it("solo .FIT, en pie: «12 sesiones con potencia», no «0 sesiones» ni «Creó 0 atletas»", () => {
+    pintar({ anteriores: una({ sesiones: 0, planificadas: 0, potencias: 12, resumen: SOLO_FIT }) });
+    expect(texto()).toMatch(/Tiene guardadas 12 sesiones con potencia\./);
+    expect(texto()).toMatch(/Los ficheros que enseñaste traían 12 sesiones con potencia\./);
+    expect(texto()).not.toMatch(/\b0 sesiones/);
+    expect(texto()).not.toMatch(/Creó/);
+    expect(within(region()).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
+  });
+
+  it("mixta: las sesiones, los días planificados y las sesiones con potencia, en una frase", () => {
+    pintar({ anteriores: una({ atletasCreados: 1, sesiones: 634, planificadas: 512, potencias: 12, resumen: { ...RESUMEN, potencias: 12 } }) });
+    expect(texto()).toMatch(/Creó 1 atleta y 0 grupos\./);
+    expect(texto()).toMatch(/Tiene guardadas 634 sesiones de TrainingPeaks, 512 días planificados en el corpus y 12 sesiones con potencia\./);
+    expect(texto()).toMatch(/traían 13 sesiones hechas, 12 días planificados y 12 sesiones con potencia\./);
+  });
+
+  it("sin potencia: no la nombra; y sin nada guardado lo dice sin ceros", () => {
+    pintar({ anteriores: una({ sesiones: 3, planificadas: 0, potencias: 0 }) });
+    expect(texto()).toMatch(/Tiene guardadas 3 sesiones de TrainingPeaks\./);
+    expect(texto()).not.toMatch(/potencia/);
+    cleanup();
+    pintar({ anteriores: una({ sesiones: 0, planificadas: 0, potencias: 0 }) });
+    expect(texto()).toMatch(/No tiene nada guardado\./);
+    expect(texto()).not.toMatch(/\b0 /);
+  });
+
+  it("concuerda con lo primero que nombra: «guardados 3 días», «guardada 1 sesión»", () => {
+    pintar({ anteriores: una({ sesiones: 0, planificadas: 3, potencias: 1 }) });
+    expect(texto()).toMatch(/Tiene guardados 3 días planificados en el corpus y 1 sesión con potencia\./);
+    cleanup();
+    pintar({ anteriores: una({ sesiones: 0, planificadas: 0, potencias: 1 }) });
+    expect(texto()).toMatch(/Tiene guardada 1 sesión con potencia\./);
+  });
+
+  it("si la potencia no se pudo contar, lo dice: nunca un 0", () => {
+    pintar({ anteriores: una({ sesiones: 0, planificadas: 0, potencias: "no_comprobado" }) });
+    expect(texto()).toMatch(/No he podido contar lo que guardó: recarga la página para reintentar\./);
+    expect(texto()).not.toMatch(/Tiene guardad|No tiene nada/);
+  });
+
+  it("deshecha: cuántas se quedaron sin potencia si su resumen lo sabe; si no, nada", () => {
+    const deshecha = { deshechaEn: "2026-10-15T09:00:00Z", siguen: { estado: "ok" as const, atletas: [], grupos: [] } };
+    pintar({ anteriores: una({ ...deshecha, resumen: { ...SOLO_FIT, potenciasBorradas: 12 } }) });
+    expect(texto()).toMatch(/Al deshacerla se borró la potencia de 12 sesiones\./);
+    expect(texto()).not.toMatch(/Tiene guardad|No tiene nada/);
+    cleanup();
+    pintar({ anteriores: una({ ...deshecha, resumen: { ...RESUMEN, sesionesBorradas: 13, potenciasBorradas: 5 } }) });
+    expect(texto()).toMatch(/Al deshacerla se borraron 13 sesiones y la potencia de 5 sesiones\./);
+    cleanup();
+    // Una fila que no apuntó la potencia borrada (anterior a los .FIT): no se inventa.
+    pintar({ anteriores: una({ ...deshecha, resumen: { ...RESUMEN, sesionesBorradas: 13 } }) });
+    expect(texto()).toMatch(/Al deshacerla se borraron 13 sesiones\./);
+    expect(texto()).not.toMatch(/potencia/);
   });
 });
 
@@ -1295,6 +1366,8 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
 
     await waitFor(() => expect(guardarEntrenosAction).toHaveBeenCalledTimes(1));
     expect(aplicarAction.mock.calls[0][0]).toMatchObject({ conFicheros: true });
+    // El resumen apuntado dice la potencia con la cifra del botón («Importar la potencia de 1 sesión»).
+    expect(aplicarAction.mock.calls[0][0].resumen).toMatchObject({ potencias: 1, hechas: 0 });
     const [importacionId, atletaId, enviados] = guardarEntrenosAction.mock.calls[0];
     expect([importacionId, atletaId]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
     // Los tres ficheros legibles (el casado es uno a uno), sin series: día, deporte, duración y MMP.

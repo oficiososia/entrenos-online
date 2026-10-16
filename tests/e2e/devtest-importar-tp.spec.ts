@@ -131,10 +131,11 @@ for (const o of ORIENTACIONES) {
       await expect(elegir).toBeVisible();
       expect((await elegir.boundingBox())!.height).toBeGreaterThanOrEqual(48);
 
-      // Las importaciones anteriores dicen UNA de sus respuestas, nunca nada.
+      // Las importaciones anteriores dicen UNA de sus respuestas, nunca nada (cada tarjeta lleva «En pie» o
+      // «Deshecha el»; «Creó…» no: una importación solo de .FIT no creó a nadie y no lo dice).
       const anteriores = page.locator("#importaciones-anteriores");
       await expect(
-        anteriores.getByText(/Todavía no has importado nada|No he podido leer tus importaciones|Creó \d/).first(),
+        anteriores.getByText(/Todavía no has importado nada|No he podido leer tus importaciones|^En pie$|^Deshecha el/).first(),
       ).toBeVisible();
 
       await page.screenshot({ path: path.join(SHOTS, `${o.nombre}-1-vacia.png`), fullPage: true });

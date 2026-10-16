@@ -5,7 +5,9 @@
  * seco) y borrarla al deshacer.
  *
  * Lo llaman la server action fina `guardarEntrenosAction` (guardar), el cruce
- * de la pasada en seco (`cruce-core.ts`, leer) y `deshacer-core.ts` (borrar).
+ * de la pasada en seco (`cruce-core.ts`, leer), `deshacer-core.ts` (borrar) y
+ * «Importaciones anteriores» (`anteriores.ts`, contar por sello con
+ * `contarPotencias`, el MISMO recuento con que deshacer dice cuántas quitó).
  * Recibe el cliente del entrenador: la RLS decide qué es suyo; nada salta RLS.
  *
  * ## Qué llega y qué se vuelve a decidir aquí
@@ -218,8 +220,26 @@ export async function guardarEntrenos(
 }
 
 /* ------------------------------------------------------------------ */
-/* Deshacer                                                            */
+/* Contar y deshacer                                                   */
 /* ------------------------------------------------------------------ */
+
+/**
+ * De cuántas sesiones guardó la potencia ESTA importación: sus MMP por SU
+ * sello. Es un recuento (`head`, sin traer filas), así que no le afecta el
+ * corte de 1.000 filas de PostgREST. El error se devuelve tal cual: cada
+ * llamador decide qué decir (nunca un 0 en su lugar).
+ */
+export async function contarPotencias(
+  supabase: Cliente,
+  importacionId: string,
+): Promise<{ ok: true; n: number } | { ok: false; error: ErrorPg }> {
+  const { count, error } = await supabase
+    .from("trainingpeaks_mmp")
+    .select("actividad_id", { count: "exact", head: true })
+    .eq("importacion_id", importacionId);
+  if (error) return { ok: false, error };
+  return { ok: true, n: count ?? 0 };
+}
 
 /**
  * Borra las MMP que guardó la importación (por SU sello: la sesión puede ser
@@ -232,31 +252,28 @@ export async function borrarPotencias(
   coachId: string,
   importacionId: string,
 ): Promise<{ ok: true; borradas: number } | { ok: false; error: string }> {
-  const contar = () =>
-    supabase.from("trainingpeaks_mmp").select("actividad_id", { count: "exact", head: true }).eq("importacion_id", importacionId);
   const fallo = (evento: string, error: unknown, queIntentaba: string) => ({
     ok: false as const,
     error: registrarError(evento, error, { userId: coachId, queIntentaba }).mensaje,
   });
 
-  const antes = await contar();
-  if (antes.error) {
+  const antes = await contarPotencias(supabase, importacionId);
+  if (!antes.ok) {
     if (esFaltaDeEsquema(antes.error)) return { ok: true, borradas: 0 };
     return fallo("importacion_tp.deshacer.contar_mmp", antes.error, "Contar la potencia de los ficheros de entreno de la importación");
   }
-  if ((antes.count ?? 0) === 0) return { ok: true, borradas: 0 };
+  if (antes.n === 0) return { ok: true, borradas: 0 };
 
   const { error } = await supabase.from("trainingpeaks_mmp").delete().eq("importacion_id", importacionId);
   if (error) return fallo("importacion_tp.deshacer.borrar_mmp", error, "Borrar la potencia de los ficheros de entreno de la importación");
 
-  const despues = await contar();
-  if (despues.error) return fallo("importacion_tp.deshacer.recontar_mmp", despues.error, "Comprobar que se ha borrado la potencia de los ficheros de entreno");
-  const quedan = despues.count ?? 0;
-  if (quedan > 0) {
+  const despues = await contarPotencias(supabase, importacionId);
+  if (!despues.ok) return fallo("importacion_tp.deshacer.recontar_mmp", despues.error, "Comprobar que se ha borrado la potencia de los ficheros de entreno");
+  if (despues.n > 0) {
     return {
       ok: false,
-      error: `No he podido borrar la potencia de ${quedan.toLocaleString("es-ES")} de las ${(antes.count ?? 0).toLocaleString("es-ES")} sesiones de esta importación (puede ser un permiso).`,
+      error: `No he podido borrar la potencia de ${despues.n.toLocaleString("es-ES")} de las ${antes.n.toLocaleString("es-ES")} sesiones de esta importación (puede ser un permiso).`,
     };
   }
-  return { ok: true, borradas: antes.count ?? 0 };
+  return { ok: true, borradas: antes.n };
 }
