@@ -271,7 +271,7 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
   if (!lectura.ok) {
     return (
       <p role="alert" className="text-sm text-destructive">
-        No se pudo leer lo hecho: {lectura.error}
+        No se pudieron leer los volúmenes: {lectura.error}
       </p>
     );
   }

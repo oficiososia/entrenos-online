@@ -27,6 +27,17 @@
  *     (`columnaDeLoHecho` para lo hecho; el cubo `fuerza` de la cuenta única
  *     para el plan). Aquí y en ningún otro sitio.
  *
+ * EL TOTAL, con la MISMA base a los dos lados (la de la Foto,
+ * `totales-por-disciplina.ts`):
+ *   · h:mm = natación + bici + carrera. Ni fuerza (la cuenta única no le da
+ *     horas al plan) ni otros: si lo hecho las sumara y el plan no, «horas» no
+ *     querría decir lo mismo arriba y abajo de la celda.
+ *   · ses = natación + bici + carrera + fuerza.
+ *   · «otros» se queda en su columna y no entra en el Total.
+ *   · TSS: las reglas del PMC (solo las tres disciplinas, de por sí).
+ * El Total y la Media llevan plan SOLO si TODAS las filas lo tienen: sumar el
+ * plan de unas filas contra lo hecho de todas compara cosas distintas.
+ *
  * Filas: las semanas ISO (lunes) o los meses naturales que tocan el periodo,
  * ENTEROS. Lo planificado cubre la fila entera (también los días que faltan
  * de la semana o el mes en curso); lo hecho llega como mucho a hoy. Una fila
@@ -248,8 +259,9 @@ export interface VolumenDeColumna {
 /** Los volúmenes de una fila (lo hecho o lo planificado). */
 export interface Volumenes {
   columnas: Record<ColumnaDeVolumen, VolumenDeColumna>;
+  /** Sesiones del Total: natación + bici + carrera + fuerza («otros» no). */
   sesiones: number;
-  /** Las horas del total: lo hecho, de TODO (también fuerza y otros); el plan, las de la cuenta única. */
+  /** Horas del Total: natación + bici + carrera (ni fuerza ni otros), en lo hecho y en el plan. */
   segundos: Suma;
   /** TSS: `valor` el TSS; `sinDato`, las sesiones que no lo tienen. */
   tss: Suma;
@@ -328,10 +340,14 @@ export function sinNingunDato(s: Suma): boolean {
   return s.sinDato > 0 && s.conDato === 0;
 }
 
-/** La diferencia `actual − anterior`; `null` si a alguno de los dos le falta TODO el dato. */
-export function deltaDeSuma(actual: Suma, anterior: Suma): number | null {
+/**
+ * La diferencia `actual − anterior`. `null` si a alguno de los dos le falta
+ * TODO el dato; `aproximado` si a alguno le falta una PARTE (el que se pinta
+ * con «≥» o con «(n sin)»): restar un mínimo no da una diferencia exacta.
+ */
+export function deltaDeSuma(actual: Suma, anterior: Suma): { valor: number; aproximado: boolean } | null {
   if (sinNingunDato(actual) || sinNingunDato(anterior)) return null;
-  return actual.valor - anterior.valor;
+  return { valor: actual.valor - anterior.valor, aproximado: actual.sinDato > 0 || anterior.sinDato > 0 };
 }
 
 /* ------------------------------------------------------------- Lo hecho */
@@ -351,16 +367,24 @@ function reglasDelTss(actividades: readonly ActividadDeVolumen[], correcciones: 
   return { carga, sinTss, tssDelDia };
 }
 
-/** Suma una actividad a unos volúmenes (sin el TSS, que va por días). Muta `v`. */
+/** Las columnas cuyas horas suman al Total: las de resistencia (como en la Foto). */
+const DE_RESISTENCIA: ReadonlySet<ColumnaDeVolumen> = new Set(["natacion", "ciclismo", "carrera"]);
+
+/**
+ * Suma una actividad a unos volúmenes (sin el TSS, que va por días). Al Total
+ * van las horas de natación, bici y carrera y las sesiones de esas tres y de
+ * fuerza; «otros» se queda en su columna (ver la cabecera). Muta `v`.
+ */
 function sumarActividad(v: Volumenes, a: ActividadDeVolumen, sinTss: boolean): void {
-  const c = v.columnas[columnaDeLoHecho(a.sport_type)];
+  const columna = columnaDeLoHecho(a.sport_type);
+  const c = v.columnas[columna];
   const segundos = segundosDeLoHecho(a);
   c.sesiones += 1;
   anadir(c.segundos, segundos);
   anadir(c.metros, positivo(a.distance_m));
   anadir(c.desnivel, a.total_elevation_gain != null && Number.isFinite(a.total_elevation_gain) ? Math.max(0, a.total_elevation_gain) : null);
-  v.sesiones += 1;
-  anadir(v.segundos, segundos);
+  if (columna !== "otros") v.sesiones += 1;
+  if (DE_RESISTENCIA.has(columna)) anadir(v.segundos, segundos);
   if (sinTss) v.tss.sinDato += 1;
 }
 
@@ -417,9 +441,9 @@ export interface TablaDeVolumenes {
   agrupacion: Agrupacion;
   /** La más reciente arriba. */
   filas: FilaDeVolumenes[];
-  /** La suma de las filas (el plan, de las que lo tienen; `null` si ninguna). */
+  /** La suma de las filas; el plan, solo si TODAS las filas tienen plan (si no, `null`). */
   total: { hecho: Volumenes; plan: Volumenes | null };
-  /** Por fila (el plan, por fila con plan). */
+  /** Por fila; el plan, con la misma regla que el Total. */
   media: { hecho: Volumenes; plan: Volumenes | null };
   /** Lo hecho en el periodo con que se compara (`null` sin «Comparar» o en «todo»), con sus días en corto. */
   anterior: { rango: RangoDeDias; etiqueta: string; hecho: Volumenes } | null;
@@ -497,15 +521,14 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   }
   for (const fila of filas) fila.plan = volumenesDelPlan(porFila.get(fila.inicio) ?? []);
 
+  // El Total y la Media llevan plan solo si TODAS las filas lo tienen: si no,
+  // el plan sumaría unas filas y lo hecho todas (ver la cabecera).
+  const todasConPlan = filas.length > 0 && filas.every((f) => f.plan != null);
   let totalHecho = volumenesVacios();
-  let totalPlan: Volumenes | null = null;
-  let conPlan = 0;
+  let totalPlan: Volumenes | null = todasConPlan ? volumenesVacios() : null;
   for (const f of filas) {
     totalHecho = sumarVolumenes(totalHecho, f.hecho);
-    if (f.plan) {
-      totalPlan = sumarVolumenes(totalPlan ?? volumenesVacios(), f.plan);
-      conPlan += 1;
-    }
+    if (totalPlan && f.plan) totalPlan = sumarVolumenes(totalPlan, f.plan);
   }
 
   return {
@@ -514,7 +537,7 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
     total: { hecho: totalHecho, plan: totalPlan },
     media: {
       hecho: mediaDeVolumenes(totalHecho, filas.length),
-      plan: totalPlan ? mediaDeVolumenes(totalPlan, conPlan) : null,
+      plan: totalPlan ? mediaDeVolumenes(totalPlan, filas.length) : null,
     },
     anterior,
     hayOtros: filas.some((f) => f.hecho.columnas.otros.sesiones > 0),
@@ -562,17 +585,23 @@ export function textoDeTss(s: Suma, opts: { conSin?: boolean } = {}): string {
   return (opts.conSin ?? true) && s.sinDato > 0 ? `${base} (${formatNumber(s.sinDato)} sin)` : base;
 }
 
-/** Δ de horas: «+3:20», «-1:05»; «—» si falta el dato. */
+/** «~» delante si la diferencia sale de datos incompletos. */
+const conAproximado = (d: { aproximado: boolean }, texto: string) => (d.aproximado ? `~${texto}` : texto);
+
+/** Δ de horas: «+3:20», «-1:05»; «~+3:20» si algún lado está incompleto; «—» si falta del todo. */
 export function textoDeDeltaHoras(actual: Suma, anterior: Suma): string {
   const d = deltaDeSuma(actual, anterior);
-  return d == null ? "—" : formatHorasMinutos(d, { conSigno: true });
+  return d == null ? "—" : conAproximado(d, formatHorasMinutos(d.valor, { conSigno: true }));
 }
 
-/** Δ de una suma en su unidad: metros tal cual, km divididos («+45»); «—» si falta el dato. */
+/**
+ * Δ de una suma en su unidad: metros tal cual, km divididos («+45»); «~+45»
+ * si algún lado está incompleto («≥» o «(n sin)»); «—» si falta del todo.
+ */
 export function textoDeDelta(actual: Suma, anterior: Suma, unidad: "m" | "km" = "m"): string {
   const d = deltaDeSuma(actual, anterior);
   if (d == null) return "—";
-  return formatNumberConSigno(unidad === "km" ? d / 1000 : d);
+  return conAproximado(d, formatNumberConSigno(unidad === "km" ? d.valor / 1000 : d.valor));
 }
 
 /** Δ de sesiones: «+2». */

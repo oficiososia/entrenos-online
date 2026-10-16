@@ -83,6 +83,8 @@ describe("SelectorPeriodoCurva", () => {
     expect(desde.value).toBe("2026-03-01");
     expect(hasta.value).toBe("2026-01-01");
     expect(desde.getAttribute("max")).toBe(HOY);
+    expect(desde.getAttribute("min")).toBe("2000-01-01");
+    expect(hasta.getAttribute("min")).toBe("2000-01-01");
     expect(screen.getByRole("alert").textContent).toBe("«Desde» va después de «hasta».");
     const form = desde.closest("form") as HTMLFormElement;
     expect(form.getAttribute("action")).toBe(BASE);

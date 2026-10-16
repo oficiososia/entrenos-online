@@ -141,6 +141,13 @@ describe("parseDate (estricto: mata el 'NaN-NaN-NaN' silencioso)", () => {
     expect(formatDate(parseDate("2026-01-05 10:30"))).toBe("2026-01-05");
   });
 
+  it("años de menos de cuatro cifras: el año va relleno y la ida y vuelta cierra (no «26-09-14», no 1926)", () => {
+    const d = parseDate("0026-09-14");
+    expect(d.getUTCFullYear()).toBe(26);
+    expect(formatDate(d)).toBe("0026-09-14");
+    expect(shiftIso("1026-10-01", -365_242)).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
   it("preserva la normalización de desbordes de calendario (2026-02-31 → 3 de marzo)", () => {
     expect(formatDate(parseDate("2026-02-31"))).toBe("2026-03-03");
   });

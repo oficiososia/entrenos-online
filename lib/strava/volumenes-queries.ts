@@ -6,16 +6,18 @@
  *   · lo hecho → `leerActividades` (lib/actividades/leer.ts), UNA lectura que
  *     cubre el anterior y las filas (pagina: «todo» no se corta en mil);
  *   · las correcciones → `leerCorreccionesDeCarga` (metrics-sql.ts), la misma
- *     del PMC: el TSS de la tabla es el suyo;
+ *     del PMC y TODAS las del atleta (ver la llamada): el TSS de la tabla es
+ *     el suyo también en los bordes;
  *   · lo puesto → los planes del atleta que tocan la ventana, sus semanas por
  *     `leerEstructurasGuardadas` y sus asignaciones por `leerLoPuestoDeAtletas`
  *     (carga-del-plan-queries.ts, por trozos de 40 semanas: los periodos largos
  *     no tocan el tope de mil filas). Lo de CUALQUIER plan suyo, como la forma
  *     prevista.
  *
- * Estados: lo hecho que no se pudo leer es `ok: false` (nunca una tabla a
- * ceros); el plan que no se pudo leer deja la tabla con lo hecho y el motivo
- * en `errorDelPlan` (nunca «sin plan» en silencio).
+ * Estados: lo hecho que no se pudo leer (o cualquier excepción) es
+ * `ok: false` (nunca una tabla a ceros, y nunca un 500 de la ficha); el plan
+ * que no se pudo leer deja la tabla con lo hecho y el motivo en
+ * `errorDelPlan` (nunca «sin plan» en silencio).
  *
  * La llama `app/(app)/athletes/[id]/analysis/page.tsx`.
  */
@@ -72,8 +74,28 @@ async function leerLoPuestoDelAtleta(
   return { ok: true, asignaciones: [...leido.porPlan.values()].flatMap((ss) => ss.flatMap((s) => s.assignments)) };
 }
 
-/** La tabla de volúmenes del atleta para el periodo de la URL. */
+/**
+ * La tabla de volúmenes del atleta para el periodo de la URL. NUNCA lanza:
+ * corre dentro del `Promise.all` de la página de análisis, y una excepción
+ * aquí tumbaba la ficha entera (500). Cualquier fallo es `ok: false` con su
+ * motivo, y la tarjeta lo dice; nunca una tabla vacía como si no hubiera datos.
+ */
 export async function leerVolumenes(
+  supabase: SupabaseClient<Database>,
+  athleteId: string,
+  periodo: PeriodoCurva,
+  agrupacion: Agrupacion,
+  hoy: string,
+): Promise<LecturaDeVolumenes> {
+  try {
+    return await leerVolumenesOLanzar(supabase, athleteId, periodo, agrupacion, hoy);
+  } catch (err) {
+    console.error("[leerVolumenes]", err);
+    return { ok: false, error: err instanceof Error ? err.message : "Error de lectura" };
+  }
+}
+
+async function leerVolumenesOLanzar(
   supabase: SupabaseClient<Database>,
   athleteId: string,
   periodo: PeriodoCurva,
@@ -83,7 +105,13 @@ export async function leerVolumenes(
   const ventana = ventanaDeVolumenes(periodo, agrupacion, hoy);
   const [act, cor, plan] = await Promise.all([
     leerActividades(supabase, { athleteIds: [athleteId], desde: ventana.hecho.desde ?? undefined, hasta: ventana.hecho.hasta }),
-    leerCorreccionesDeCarga(supabase, [athleteId], ventana.hecho),
+    // TODAS las del atleta, sin ventana: una corrección cuenta en el día de su
+    // SESIÓN y descarta la actividad emparejada, que puede caer en otro día
+    // (la del 13-jul de una sesión del 12-jul; la de hoy de una sesión de
+    // mañana). Con la ventana de lo hecho, esa actividad contaba su TSS aquí y
+    // no en el PMC. Son pocas (las pone el entrenador a mano) y la lectura
+    // pagina; `cargaDiaria` solo suma las de los días de las filas.
+    leerCorreccionesDeCarga(supabase, [athleteId]),
     leerLoPuestoDelAtleta(supabase, athleteId, ventana.plan).catch((err: unknown) => ({
       ok: false as const,
       error: err instanceof Error ? err.message : "Error de lectura",

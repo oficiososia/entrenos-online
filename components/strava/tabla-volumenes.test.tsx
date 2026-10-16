@@ -59,6 +59,7 @@ function filaDe(etiqueta: string): HTMLElement {
 afterEach(cleanup);
 
 describe("TablaVolumenes — la línea del plan", () => {
+  // Plan de nado en UNA semana (la del 12-oct) y carrera hecha en otras.
   const tabla = tablaDeVolumenes({
     periodo: leerPeriodoCurva({ curva: "90d" }, HOY),
     agrupacion: "semanas",
@@ -68,16 +69,41 @@ describe("TablaVolumenes — la línea del plan", () => {
     asignaciones: [nadoPuesto],
   });
 
-  it("plan solo de nado en una fila y carrera hecha en otras: ni el Total ni la Media llevan plan en Carrera", () => {
+  it("plan solo de nado en una fila y carrera hecha en otras: ni el Total ni la Media llevan plan (no todas las filas lo tienen)", () => {
     render(<TablaVolumenes lectura={{ ok: true, tabla, errorDelPlan: null }} />);
+    for (const agregado of ["Total", "Media"]) {
+      const fila = filaDe(agregado);
+      expect(lineas(fila, "carrera"), `${agregado}: carrera solo hecha`).toEqual([1, 1, 1, 1]);
+      expect(lineas(fila, "nado"), `${agregado}: nado sin plan`).toEqual([0, 0, 0]);
+      expect(lineas(fila, "total"), `${agregado}: total sin plan`).toEqual([1, 1, 1]);
+      expect(lineas(fila, "fuerza"), `${agregado}: fuerza vacía`).toEqual([0, 0]);
+      expect(within(fila).getByRole("rowheader").textContent).not.toContain("plan");
+    }
+  });
+
+  it("con plan de nado en TODAS las filas: Total y Media lo llevan en Nado y en el Total, nunca en Carrera", () => {
+    const dosSemanas = tablaDeVolumenes({
+      periodo: leerPeriodoCurva({ curva: "fechas", desde: "2026-10-05", hasta: HOY }, HOY),
+      agrupacion: "semanas",
+      hoy: HOY,
+      actividades: [carrera("2026-10-06"), carrera("2026-10-14")],
+      correcciones: [],
+      asignaciones: [{ ...nadoPuesto, scheduled_date: "2026-10-07" } as AsignacionConCarga, nadoPuesto],
+    });
+    render(<TablaVolumenes lectura={{ ok: true, tabla: dosSemanas, errorDelPlan: null }} />);
     for (const agregado of ["Total", "Media"]) {
       const fila = filaDe(agregado);
       expect(lineas(fila, "carrera"), `${agregado}: carrera solo hecha`).toEqual([1, 1, 1, 1]);
       expect(lineas(fila, "nado"), `${agregado}: nado con su plan`).toEqual([2, 2, 2]);
       expect(lineas(fila, "total"), `${agregado}: total con su plan`).toEqual([2, 2, 2]);
-      expect(lineas(fila, "fuerza"), `${agregado}: fuerza vacía`).toEqual([0, 0]);
       expect(within(fila).getByRole("rowheader").textContent).toContain("plan");
     }
+  });
+
+  it("si la lectura falla, la tarjeta lo dice (nunca «sin datos»)", () => {
+    render(<TablaVolumenes lectura={{ ok: false, error: "statement timeout" }} />);
+    expect(screen.getByRole("alert").textContent).toBe("No se pudieron leer los volúmenes: statement timeout");
+    expect(screen.queryByText(/Sin actividades/)).toBeNull();
   });
 
   it("la fila con plan lo dice en su etiqueta; las de solo lo hecho, no", () => {

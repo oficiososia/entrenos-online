@@ -181,6 +181,9 @@ describe("leerPeriodoCurva — de la URL al periodo", () => {
     [{ desde: "01/02/2026", hasta: "2026-03-01" }, "Fecha no válida."],
     [{ desde: "2026-03-01" }, "Faltan fechas."],
     [{ desde: "2026-11-01", hasta: "2026-12-01" }, "«Desde» es posterior a hoy."],
+    // Un año absurdo no llega a ninguna cuenta (antes tumbaba la ficha entera).
+    [{ desde: "1026-10-01", hasta: "2026-10-16" }, "«Desde» es anterior a 2000."],
+    [{ desde: "1999-12-31", hasta: "2026-10-16" }, "«Desde» es anterior a 2000."],
   ])("fechas inválidas %o: aviso y la curva cae a 90 d", (fechas, aviso) => {
     const p = leerPeriodoCurva({ curva: "fechas", ...fechas }, HOY);
     expect(p.preset).toBe("fechas");

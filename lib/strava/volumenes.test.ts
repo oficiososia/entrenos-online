@@ -8,10 +8,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
-import { medidaDeCarga } from "@/lib/periodization/carga-del-plan";
 import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import { cargaDiaria, type CorreccionDeCarga } from "./metrics";
-import { anteriorDelPeriodo, leerPeriodoCurva } from "./periodo-curva";
+import { leerPeriodoCurva } from "./periodo-curva";
 import {
   agrupacionPorDefecto,
   columnaDeLoHecho,
@@ -40,6 +39,8 @@ import {
 const HOY = "2026-10-16";
 /** 90 d: del domingo 19-jul al viernes 16-oct, comparando. */
 const P90 = leerPeriodoCurva({ curva: "90d" }, HOY);
+/** Dos semanas enteras: la del 5-oct y la del 12-oct (la de hoy). */
+const DOS_SEMANAS = leerPeriodoCurva({ curva: "fechas", desde: "2026-10-05", hasta: HOY }, HOY);
 
 function act(dia: string, sport: string | null, o: Partial<ActividadDeVolumen> = {}): ActividadDeVolumen {
   return {
@@ -135,7 +136,7 @@ describe("filas por semana y por mes — enteras, el borde de cada periodo", () 
     const porSemana = tabla({ asignaciones });
     expect(porSemana.filas[0].plan?.columnas.ciclismo.sesiones).toBe(1);
     // El 26-oct es de la semana siguiente: no hay fila para él.
-    expect(porSemana.total.plan?.sesiones).toBe(1);
+    expect(porSemana.filas.reduce((n, f) => n + (f.plan?.sesiones ?? 0), 0)).toBe(1);
     const porMes = tabla({ asignaciones, agrupacion: "meses" });
     expect(porMes.filas[0].inicio).toBe("2026-10-01");
     expect(porMes.filas[0].plan?.sesiones).toBe(2);
@@ -193,7 +194,7 @@ describe("fuerza y otros — el puente con el `gimnasio` planificado", () => {
     expect(columnaDeLoHecho("VirtualRide")).toBe("ciclismo");
   });
 
-  it("fuerza hecha y gimnasio planificado en la misma columna; el total de horas incluye fuerza y otros", () => {
+  it("fuerza hecha y gimnasio planificado en la misma columna; «otros» se queda en la suya", () => {
     const t = tabla({
       actividades: [
         act("2026-10-13", "WeightTraining", { moving_time_s: 2700 }),
@@ -206,11 +207,31 @@ describe("fuerza y otros — el puente con el `gimnasio` planificado", () => {
     expect(f.hecho.columnas.fuerza.sesiones).toBe(1);
     expect(f.plan?.columnas.fuerza.sesiones).toBe(1);
     expect(f.hecho.columnas.otros.sesiones).toBe(1);
-    expect(textoDeHoras(f.hecho.segundos)).toBe("2:15");
+    expect(textoDeHoras(f.hecho.columnas.otros.segundos)).toBe("0:30");
     // El plan de fuerza no tiene horas (la cuenta única solo cuenta sesiones): sin dato, no 0.
     expect(textoDeHoras(f.plan!.columnas.fuerza.segundos)).toBe("—");
     expect(t.hayOtros).toBe(true);
     expect(tabla({ actividades: [act("2026-10-13", "Run")] }).hayOtros).toBe(false);
+  });
+
+  it("el Total con la MISMA base a los dos lados: h:mm de natación + bici + carrera; ses con fuerza; «otros» fuera", () => {
+    const t = tabla({
+      actividades: [
+        act("2026-10-13", "WeightTraining", { moving_time_s: 2700 }),
+        act("2026-10-14", "Yoga", { moving_time_s: 1800 }),
+        act("2026-10-14", "Ride", { moving_time_s: 3600 }),
+        act("2026-10-15", "Swim", { moving_time_s: 1500, elapsed_time_s: 1800 }),
+      ],
+      asignaciones: [puesta("2026-10-13", "gimnasio"), puesta("2026-10-14", "ciclismo", { duracion: 3600 })],
+    });
+    const f = t.filas[0];
+    // Hecho: 1 h de bici + 30 min de nado; ni los 45 min de fuerza ni los 30 de yoga.
+    expect(textoDeHoras(f.hecho.segundos)).toBe("1:30");
+    // Sesiones: bici + nado + fuerza; el yoga no.
+    expect(f.hecho.sesiones).toBe(3);
+    // Plan: 1 h de bici; la fuerza cuenta como sesión y no tiene horas.
+    expect(textoDeHoras(f.plan!.segundos)).toBe("1:00");
+    expect(f.plan!.sesiones).toBe(2);
   });
 });
 
@@ -263,14 +284,40 @@ describe("sin dato no es cero", () => {
 });
 
 describe("Comparar — el anterior y la Δ", () => {
-  it("el anterior es `anteriorDelPeriodo` de los días de las filas hasta hoy: no pisa la primera fila", () => {
+  it("el anterior: los mismos días que las filas hasta hoy (13-jul → 16-oct, 96), justo antes de la primera", () => {
     const v = ventanaDeVolumenes(P90, "semanas", HOY);
-    expect(v.anterior).toEqual(anteriorDelPeriodo("90d", { desde: "2026-07-13", hasta: HOY }));
-    expect(v.anterior!.hasta).toBe("2026-07-12");
+    expect(v.anterior).toEqual({ desde: "2026-04-08", hasta: "2026-07-12" });
     // UNA lectura de lo hecho que cubre anterior..hoy.
-    expect(v.hecho).toEqual({ desde: v.anterior!.desde, hasta: HOY });
+    expect(v.hecho).toEqual({ desde: "2026-04-08", hasta: HOY });
     expect(v.plan).toEqual({ desde: "2026-07-13", hasta: "2026-10-18" });
     expect(ventanaDeVolumenes({ ...P90, comparar: false }, "semanas", HOY).anterior).toBeNull();
+  });
+
+  it("unas «Fechas» con un año absurdo no lanzan (antes, «26-09-14» tumbaba la ficha)", () => {
+    const absurdo = { preset: "fechas" as const, desde: "1026-10-01", hasta: HOY, comparar: true };
+    expect(() => ventanaDeVolumenes(absurdo, "meses", HOY)).not.toThrow();
+    expect(ventanaDeVolumenes(absurdo, "meses", HOY).anterior!.desde).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+
+  it("Δ de datos incompletos («≥» o «(n sin)» a cualquier lado): «~» delante; si falta del todo, «—»", () => {
+    const exacto = { valor: 4800, conDato: 2, sinDato: 0 };
+    const parcial = { valor: 4800, conDato: 1, sinDato: 1 };
+    expect(textoDeDelta(exacto, { valor: 0, conDato: 0, sinDato: 0 })).toBe("+4800");
+    expect(textoDeDelta(parcial, { valor: 0, conDato: 0, sinDato: 0 })).toBe("~+4800");
+    expect(textoDeDelta(exacto, { valor: 800, conDato: 1, sinDato: 3 })).toBe("~+4000");
+    expect(textoDeDeltaHoras({ valor: 7200, conDato: 1, sinDato: 1 }, { valor: 3600, conDato: 1, sinDato: 0 })).toBe("~+1:00");
+    // El TSS con «(2 sin)» de un lado: aproximado.
+    expect(textoDeDelta({ valor: 412, conDato: 5, sinDato: 2 }, { valor: 300, conDato: 4, sinDato: 0 })).toBe("~+112");
+    expect(textoDeDelta({ valor: 0, conDato: 0, sinDato: 2 }, parcial)).toBe("—");
+    // En la tabla: el D+ del anterior es de TrainingPeaks (sin dato) en parte.
+    const t = tabla({
+      actividades: [
+        act("2026-05-04", "Ride", { total_elevation_gain: null }),
+        act("2026-05-05", "Ride", { total_elevation_gain: 200 }),
+        act("2026-10-13", "Ride", { total_elevation_gain: 700 }),
+      ],
+    });
+    expect(textoDeDelta(t.total.hecho.columnas.ciclismo.desnivel, t.anterior!.hecho.columnas.ciclismo.desnivel)).toBe("~+500");
   });
 
   it("Δ con signo: «+3:20», «+45», «+2»", () => {
@@ -320,23 +367,25 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
     expect(textoDeHoras(plan.columnas.natacion.segundos)).toBe("—");
   });
 
-  it("su TSS es el de `medidaDeCarga` (planned_tss o el estimado); lo que no tiene, «sin»", () => {
+  it("su TSS: `planned_tss` (80) + el estimado por duración y zona (45 min en Z2 → 37); el nado sin nada que estimar es «sin»", () => {
     const t = tabla({ asignaciones: semana });
-    const esperado = semana.reduce((s, a) => s + (medidaDeCarga(a)?.tss ?? 0), 0);
-    expect(t.filas[0].plan!.tss.valor).toBeCloseTo(esperado, 6);
+    expect(t.filas[0].plan!.tss.valor).toBe(117);
+    expect(t.filas[0].plan!.tss.sinDato).toBe(1);
+    expect(textoDeTss(t.filas[0].plan!.tss)).toBe("117 (1 sin)");
   });
 
   it("la línea del plan solo con sesiones planificadas de ESE deporte: un plan solo de nado no pone «0:00» de plan bajo la carrera hecha", () => {
+    // Dos semanas, las dos con plan de nado y carrera hecha.
     const t = tabla({
-      asignaciones: [puesta("2026-10-13", "natacion", { metros: 3000 })],
-      actividades: [act("2026-10-06", "Run", { moving_time_s: 3600 }), act("2026-09-29", "Run", { moving_time_s: 2700 })],
+      periodo: DOS_SEMANAS,
+      asignaciones: [puesta("2026-10-06", "natacion", { metros: 2000 }), puesta("2026-10-13", "natacion", { metros: 3000 })],
+      actividades: [act("2026-10-07", "Run", { moving_time_s: 3600 }), act("2026-10-14", "Run", { moving_time_s: 2700 })],
     });
-    // La fila con plan: nado y total sí; carrera no.
-    expect(muestraPlan(t.filas[0].plan, "natacion")).toBe(true);
-    expect(muestraPlan(t.filas[0].plan, null)).toBe(true);
-    expect(muestraPlan(t.filas[0].plan, "carrera")).toBe(false);
-    // Las filas de carrera hecha no tienen plan.
-    expect(muestraPlan(t.filas[1].plan, "carrera")).toBe(false);
+    for (const fila of t.filas) {
+      expect(muestraPlan(fila.plan, "natacion")).toBe(true);
+      expect(muestraPlan(fila.plan, null)).toBe(true);
+      expect(muestraPlan(fila.plan, "carrera")).toBe(false);
+    }
     // Ni el Total ni la Media llevan plan en Carrera (ni en Bici ni en Fuerza); sí en Nado y en el grupo Total.
     for (const agregado of [t.total.plan, t.media.plan]) {
       expect(muestraPlan(agregado, "carrera")).toBe(false);
@@ -345,13 +394,33 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
       expect(muestraPlan(agregado, "natacion")).toBe(true);
       expect(muestraPlan(agregado, null)).toBe(true);
     }
+    expect(t.total.plan!.columnas.natacion.metros.valor).toBe(5000);
     expect(t.total.hecho.columnas.carrera.sesiones).toBe(2);
+  });
+
+  it("Total y Media llevan plan SOLO si todas las filas lo tienen; si no, solo lo hecho (las filas siguen con el suyo)", () => {
+    const unaSola = tabla({
+      periodo: DOS_SEMANAS,
+      asignaciones: [puesta("2026-10-13", "natacion", { metros: 3000 })],
+      actividades: [act("2026-10-07", "Run"), act("2026-10-14", "Run")],
+    });
+    expect(unaSola.filas.map((f) => f.inicio)).toEqual(["2026-10-12", "2026-10-05"]);
+    expect(unaSola.filas[0].plan!.sesiones).toBe(1);
+    expect(unaSola.filas[1].plan).toBeNull();
+    expect(unaSola.total.plan).toBeNull();
+    expect(unaSola.media.plan).toBeNull();
+    const lasDos = tabla({
+      periodo: DOS_SEMANAS,
+      asignaciones: [puesta("2026-10-06", "natacion", { metros: 2000 }), puesta("2026-10-13", "natacion", { metros: 3000 })],
+    });
+    expect(lasDos.total.plan!.sesiones).toBe(2);
+    expect(lasDos.media.plan).not.toBeNull();
   });
 
   it("una fila sin nada puesto no tiene plan (solo lo hecho), y el plan que no se pudo leer tampoco", () => {
     const t = tabla({ asignaciones: semana });
     expect(t.filas[1].plan).toBeNull();
-    expect(t.media.plan?.sesiones).toBe(t.total.plan?.sesiones); // una sola fila con plan
     expect(tabla({ asignaciones: null }).total.plan).toBeNull();
+    expect(tabla({ asignaciones: null }).filas.every((f) => f.plan === null)).toBe(true);
   });
 });

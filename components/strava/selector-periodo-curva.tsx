@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { TextoDeEnlacePendiente } from "@/components/strava/enlace-pendiente";
 import {
   PARAMS_CURVA,
+  PRIMER_DIA_PEDIBLE,
   hrefDelPeriodo,
   opcionesDelSelector,
   rangoDelPreset,
@@ -126,6 +127,7 @@ export function SelectorPeriodoCurva({
               type="date"
               name={PARAMS_CURVA.desde}
               required
+              min={PRIMER_DIA_PEDIBLE}
               max={hoy}
               defaultValue={periodo.fechasPedidas?.desde ?? ""}
               aria-invalid={periodo.aviso ? true : undefined}
@@ -138,6 +140,7 @@ export function SelectorPeriodoCurva({
               type="date"
               name={PARAMS_CURVA.hasta}
               required
+              min={PRIMER_DIA_PEDIBLE}
               max={hoy}
               defaultValue={periodo.fechasPedidas?.hasta ?? ""}
               aria-invalid={periodo.aviso ? true : undefined}

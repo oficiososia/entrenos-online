@@ -141,10 +141,18 @@ export function anteriorDelPeriodo(preset: PresetCurva, rango: RangoDeDias): Ran
   return anteriorDe(rango);
 }
 
+/**
+ * El primer día que se puede pedir en «Fechas» (el `min` de sus campos). Antes
+ * no hay actividades que mirar, y un año absurdo (1026) llevaba las cuentas
+ * del anterior a años de dos cifras y tumbaba la ficha entera.
+ */
+export const PRIMER_DIA_PEDIBLE = "2000-01-01";
+
 /** Por qué unas fechas «desde–hasta» no valen, o `null` si valen. */
 export function motivoFechasInvalidas(desde: string, hasta: string, hoy: string): string | null {
   if (!desde || !hasta) return "Faltan fechas.";
   if (!esDia(desde) || !esDia(hasta)) return "Fecha no válida.";
+  if (desde < PRIMER_DIA_PEDIBLE) return "«Desde» es anterior a 2000.";
   if (desde > hasta) return "«Desde» va después de «hasta».";
   if (desde > hoy) return "«Desde» es posterior a hoy.";
   return null;
