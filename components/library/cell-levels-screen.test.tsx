@@ -172,19 +172,12 @@ describe("CellLevelsScreen — un solo nivel a la vista", () => {
     expect(screen.getByRole("heading", { name: "N4" })).toBeTruthy();
   });
 
-  it("la regla de la bajada se lee ANTES de la rejilla, no al pie", () => {
-    const { container } = pintar(DIEZ_NIVELES);
-
-    const regla = screen.getByText(/es el nivel de referencia/);
+  it("la bajada (su botón, sin frase desde el 16-oct) está ANTES de la rejilla, no al pie", () => {
+    pintar(DIEZ_NIVELES);
+    const bajar = screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ });
     const rejilla = screen.getByTestId("rejilla");
-    // `compareDocumentPosition` con FOLLOWING = la rejilla va DESPUÉS de la
-    // regla. Es la comprobación que distingue «está en la pantalla» de «se lee
-    // antes de ponerse a trabajar», que es lo que él pidió.
-    expect(
-      regla.compareDocumentPosition(rejilla) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Y no es lo último de la pantalla, que es donde estaba.
-    expect(container.textContent?.trimEnd().endsWith("a mano")).toBe(false);
+    // `compareDocumentPosition` con FOLLOWING = la rejilla va DESPUÉS del botón.
+    expect(bajar.compareDocumentPosition(rejilla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -382,16 +375,16 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * La frase de la rejilla promete «lo que hayas escrito tú se queda», y la
- * vista previa de la bajada lo enseña casilla a casilla: un sitio ocupado dice
- * de quién es y no se escribe; solo los vacíos cuentan para «Escribir en N».
+ * Lo que la frase de antes prometía («lo que hayas escrito tú se queda») lo
+ * enseña ahora la vista previa de la bajada, casilla a casilla: un sitio
+ * ocupado dice de quién es y no se escribe; solo los vacíos cuentan.
  */
 describe("CellLevelsScreen — la promesa: lo suyo se queda", () => {
-  it("la frase de la rejilla dice que lo suyo se queda", () => {
+  it("sin frase explicativa en la cabecera (su regla: cero texto): queda el botón", () => {
     pintar(DIEZ_NIVELES);
-    expect(
-      screen.getByText(/es el nivel de referencia[^]*lo que hayas escrito tú se queda/),
-    ).toBeTruthy();
+    expect(screen.queryByText(/es el nivel de referencia/)).toBeNull();
+    expect(screen.queryByText(/Bájalos tú/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ })).toBeTruthy();
   });
 
   it("la vista previa: lo ocupado se enseña y NO cuenta; solo los sitios vacíos se escriben", async () => {

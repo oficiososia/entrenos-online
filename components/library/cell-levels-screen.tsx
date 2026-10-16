@@ -259,9 +259,6 @@ export function CellLevelsScreen({
     toast.success(`«${nombre}» borrada. Los peldaños siguen en su sitio.`);
   }
 
-  /** El nivel de referencia: el más alto del andamio. Ver la regla de oro. */
-  const nivelDeReferencia = SCAFFOLD_LEVELS[SCAFFOLD_LEVELS.length - 1] ?? 10;
-
   // El nombre, si dice algo más que la coordenada.
   const { texto: nombreVisible } = nombreParaMostrar(name, zone, objective.code);
 
@@ -420,19 +417,11 @@ export function CellLevelsScreen({
             un nivel, escrita como nota al pie. Sube aquí, pegada al selector
             que la ejecuta. Sigue siendo una línea: no empuja la rejilla.
 
-            ── LO QUE PROMETE, Y AHORA ES VERDAD (16-oct) ─────────────────────
-            «Los de debajo salen de él, y lo que hayas escrito tú se queda»: la
-            bajada es un acto suyo (`BajarElNivel`), escribe su notación con la
-            cadena de la rejilla derivada y solo en sitios vacíos —lo suyo, lo
-            de máquina y lo `unknown` se quedan como están—, y la vista previa
-            enseña casilla a casilla lo que se escribiría ANTES de escribir. Lo
-            de antes (`propagateFamily`) escalaba la estructura sin escribir el
-            texto y en 30 de 44 familias no escribía nada por falta de regla. */}
+            ── SIN FRASE (16-oct) ──────────────────────────────────────────────
+            Aquí iba «N10 es el nivel de referencia: los de debajo salen de él…».
+            Su regla: CERO texto explicativo. Queda el botón; lo que hace lo
+            enseña su propia vista previa (`BajarElNivel`). */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-sm text-muted-foreground">
-            N{nivelDeReferencia} es el nivel de referencia: los de debajo salen de él, y
-            lo que hayas escrito tú se queda. Bájalos tú y mira antes qué se escribe.
-          </p>
           {/* Solo cuando hay algo que bajar: sobre un nivel vacío no hay
               semilla, y un botón que ya se sabe que no puede funcionar sigue
               siendo un botón. Mismo criterio que `PorQueNoCrece`. */}
