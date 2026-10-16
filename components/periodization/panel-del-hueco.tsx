@@ -5,7 +5,11 @@
  * PONER AQUÍ, de su biblioteca, en un DIÁLOGO centrado (`DialogoDelHueco`,
  * selector-del-hueco.tsx), no en un lateral.
  *
- * Arriba, el selector de tres pasos —deporte (baldosas) → zona → tipo—, solo
+ * Arriba del todo, «Pide un entreno» (components/library/pide-un-entreno.tsx):
+ * una línea donde él escribe lo que quiere («2 h bici series Z4»), con lo que
+ * haya elegido abajo, el nivel del atleta y el bloque de la semana; su «Poner»
+ * es el de este diálogo, con la duración pedida en `planned_duration_s`.
+ * Debajo, el selector de tres pasos —deporte (baldosas) → zona → tipo—, solo
  * con lo que existe en su biblioteca. Sin nada elegido, 2-5 sugerencias por
  * disciplina (natación, carrera, bici, fuerza), cada una con su POR QUÉ en
  * etiquetas cortas («martes pasado», «Foto 1/2», «otra familia», «peldaño 2
@@ -39,12 +43,15 @@ import { ZoneBadge } from "@/components/domain/zone-badge";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatLongDate } from "@/lib/periodization/utils";
+import { PideUnEntreno } from "@/components/library/pide-un-entreno";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 import type { SugerenciaParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import {
   SIN_SELECCION,
+  bloqueDelHueco,
   celdaElegida,
   deporteConCatalogo,
+  disciplinaDelPedido,
   sugerenciasDeLaSeleccion,
   tiposDeLaZona,
   type SeleccionDelHueco,
@@ -148,10 +155,14 @@ function ContenidoDelHueco({
     seleccion.objetivo ??
     "";
   const router = useRouter();
+  const paraElAtleta = React.useCallback(
+    (d: string) => ({ tipo: "atleta" as const, nivel: athleteLevels[d] ?? null }),
+    [athleteLevels],
+  );
 
   /** Pone en el día lo de la semana pasada (copiar) o un entreno del catálogo, y cierra. */
   async function poner(
-    que: { workoutId: number | null; copiarDe: string | null; decisionId: string | null },
+    que: { workoutId: number | null; copiarDe: string | null; decisionId: string | null; duracionS?: number | null },
     alDeshacer?: () => void,
   ): Promise<boolean> {
     const r = await ponerSugerencia({
@@ -161,6 +172,7 @@ function ContenidoDelHueco({
       workoutId: que.copiarDe ? null : que.workoutId,
       copiarDe: que.copiarDe,
       decisionId: que.decisionId,
+      duracionS: que.duracionS ?? null,
     });
     if (!r.ok) {
       toast.error(r.error);
@@ -203,6 +215,17 @@ function ContenidoDelHueco({
         }
       />
       <CuerpoDelHueco>
+        <PideUnEntreno
+          disciplina={disciplinaDelPedido(seleccion.deporte)}
+          zona={seleccion.zona}
+          objetivo={seleccion.objetivo}
+          paraQuien={paraElAtleta}
+          bloque={bloqueDelHueco(semana)}
+          onPoner={async (e) => {
+            await poner({ workoutId: e.workout_id, copiarDe: null, decisionId: null, duracionS: e.duracion_s });
+          }}
+        />
+
         <SelectorDelHueco menu={menu} seleccion={seleccion} onCambio={setSeleccion} />
 
         {celda ? (

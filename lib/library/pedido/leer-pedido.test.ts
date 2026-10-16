@@ -17,8 +17,8 @@ const FRASES: Array<[string, Esperado]> = [
   ["120' bici 4x12' PZ4 r=4' PZ1", { disciplina: "ciclismo", duracionS: 7200, zona: "Z4", pieza: "4x12' PZ4 r=4' PZ1", forma: "series" }],
   ["bici dos horas y media umbral", { disciplina: "ciclismo", duracionS: 9000, zona: "Z4" }],
   ["rodillo 1h umbral", { disciplina: "ciclismo", duracionS: 3600, zona: "Z4", contexto: "rodillo" }],
-  // Su banda de 61-120' va de 10 en 10 (coach-duration.ts): 1h15 → 1h20.
-  ["1h15 carrera series Z5", { disciplina: "carrera", duracionS: 4800, zona: "Z5", forma: "series" }],
+  // Lo pedido no se redondea a su grano: 1h15 es 1h15.
+  ["1h15 carrera series Z5", { disciplina: "carrera", duracionS: 4500, zona: "Z5", forma: "series" }],
   ["hora y media de bici continuo Z3", { disciplina: "ciclismo", duracionS: 5400, zona: "Z3", forma: "continuo" }],
   ["2h bici Z4 subiendo puerto", { disciplina: "ciclismo", duracionS: 7200, zona: "Z4", contexto: "subiendo puerto" }],
   ["2 horas bici Z4 en llano mantenimiento", { disciplina: "ciclismo", duracionS: 7200, zona: "Z4", contexto: "en llano", objetivo: "mantenimiento" }],
@@ -52,8 +52,20 @@ describe("leerPedido · lo que falta y lo que trae el pop-up", () => {
     expect(p.falta).toEqual(["zona"]);
   });
 
-  it("redondea la duración como él (1h47 → 1h50)", () => {
-    expect(leerPedido("1h47 bici Z2").duracionS).toBe(110 * 60);
+  it("la duración pedida NO se redondea a su grano (1h15 es 1h15; 1h47 es 1h47)", () => {
+    expect(leerPedido("1h15 bici Z2").duracionS).toBe(75 * 60);
+    expect(leerPedido("1h47 bici Z2").duracionS).toBe(107 * 60);
+    expect(leerPedido("75' carrera Z2").duracionS).toBe(75 * 60);
+  });
+
+  it("1h15 y 1h20 firman distinto: son dos pedidos", () => {
+    expect(firmaDelPedido(leerPedido("1h15 bici Z2"), 10)).not.toBe(firmaDelPedido(leerPedido("1h20 bici Z2"), 10));
+  });
+
+  it("la zona del pop-up manda solo si el texto no dice otra", () => {
+    expect(leerPedido("2 h series", { disciplina: "ciclismo", zona: "Z4" })).toMatchObject({ zona: "Z4", falta: [] });
+    expect(leerPedido("2 h series Z3", { disciplina: "ciclismo", zona: "Z4" }).zona).toBe("Z3");
+    expect(leerPedido("2 h umbral", { disciplina: "ciclismo", zona: "Z2" }).zona).toBe("Z4");
   });
 
   it("lo que no entiende lo deja literal", () => {

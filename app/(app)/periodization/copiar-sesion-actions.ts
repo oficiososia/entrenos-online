@@ -25,6 +25,15 @@
  * bloque a los DOS textos del modelo dual y devuelve además el CONTEXTO DE
  * EJECUCIÓN del entreno («subiendo puerto»), que tampoco llegaba a ninguna vía.
  *
+ * ── EL RESTO DE UNA SESIÓN PEDIDA (16-oct, «Pide un entreno») ───────────────
+ * Si la sesión se puso con la duración que él pidió (`duracion_pedida_s` =
+ * `workout_assignments.planned_duration_s`), el peldaño solo trae la principal
+ * y el resto hasta esa duración va en Z1-Z2: la mitad DELANTE del
+ * calentamiento y la otra mitad DELANTE de la vuelta a la calma. La cuenta es
+ * la del pop-up (`lib/library/pedido/relleno.ts`), y cuándo no hay resto
+ * (nado; un bloque con otra duración, que ya reescala la principal) lo decide
+ * ese módulo.
+ *
  * ── LO QUE NO HACE, A PROPÓSITO ─────────────────────────────────────────────
  * No escribe NADA (ni en `workouts`, ni en `workout_assignments`, ni en
  * `session_segments`) y no publica nada en ningún destino externo: publicar es
@@ -53,6 +62,7 @@ import {
 } from "@/lib/library/warmup-cooldown-resolver";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { rellenoHastaLaDuracion, type RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -76,6 +86,19 @@ export interface SesionCompletaParaCopiar {
    */
   origenCalentamiento: OrigenDePieza;
   origenVueltaALaCalma: OrigenDePieza;
+  /**
+   * El resto hasta la duración pedida, ya DENTRO de `calentamiento` (delante)
+   * y de `vueltaALaCalma` (delante); aquí aparte para quien quiera decirlo.
+   * `null` = no hay resto.
+   */
+  relleno: RellenoDeLaSesion | null;
+}
+
+/** Pone `linea` delante de los laps de una pieza (o la crea si no la hay). */
+function conDelante(pieza: TrainingPeaksDual | null, linea: string | null): TrainingPeaksDual | null {
+  if (!linea) return pieza;
+  if (!pieza) return { laps: linea, description: "" };
+  return { ...pieza, laps: pieza.laps.trim() ? [linea, pieza.laps].join("\n") : linea };
 }
 
 const entradaSchema = z.object({
@@ -84,6 +107,8 @@ const entradaSchema = z.object({
   /** `workout_assignments.override_warmup_session_id`, si la asignación lo tiene. */
   override_warmup_session_id: z.string().uuid().nullable().optional(),
   override_cooldown_session_id: z.string().uuid().nullable().optional(),
+  /** La duración con la que se puso (`planned_duration_s`): trae el resto en Z1-Z2. */
+  duracion_pedida_s: z.number().int().positive().nullable().optional(),
 });
 
 export type ComponerSesionInput = z.input<typeof entradaSchema>;
@@ -159,7 +184,7 @@ export async function componerSesionParaCopiar(
   if (!parsed.success) {
     return { ok: false, error: "Petición inválida para componer la sesión." };
   }
-  const { workout_id, override_warmup_session_id, override_cooldown_session_id } = parsed.data;
+  const { workout_id, override_warmup_session_id, override_cooldown_session_id, duracion_pedida_s } = parsed.data;
 
   try {
     await requireUser();
@@ -172,7 +197,7 @@ export async function componerSesionParaCopiar(
   const entrenoRes = await supabase
     .from("workouts")
     .select(
-      "id, description, execution_notes, workout_blocks(id, default_warmup_session_id, default_cooldown_session_id, is_whole_workout, target_duration_seconds, target_volume_meters, disciplines(code), zones(code))",
+      "id, description, execution_notes, workout_blocks(id, default_warmup_session_id, default_cooldown_session_id, is_whole_workout, target_duration_seconds, target_volume_meters, disciplines(code), zones(code), athlete_levels(n))",
     )
     .eq("id", workout_id)
     .maybeSingle();
@@ -196,6 +221,7 @@ export async function componerSesionParaCopiar(
       target_volume_meters: number | null;
       disciplines: Embed<{ code: string }>;
       zones: Embed<{ code: string }>;
+      athlete_levels: Embed<{ n: number }>;
     }>,
   );
 
@@ -222,6 +248,7 @@ export async function componerSesionParaCopiar(
     contexto,
     origenCalentamiento: resolucion.warmup_source,
     origenVueltaALaCalma: resolucion.cooldown_source,
+    relleno: null,
   };
 
   // Sin disciplina no se puede formatear ninguna pieza (fuerza, libre): se
@@ -326,8 +353,22 @@ export async function componerSesionParaCopiar(
     ? pieceToTrainingPeaks(aSegmentosDePieza(filasVuelta), disciplina)
     : null;
 
+  const relleno = rellenoHastaLaDuracion({
+    disciplina,
+    zona: pick(bloque?.zones)?.code ?? null,
+    nivel: pick(bloque?.athlete_levels)?.n ?? null,
+    principal: entrenoRes.data.description ?? "",
+    duracionS: duracion_pedida_s ?? null,
+    objetivoDelBloqueS: bloque?.target_duration_seconds ?? null,
+  });
+
   return {
     ok: true,
-    data: { ...vacio, calentamiento, vueltaALaCalma },
+    data: {
+      ...vacio,
+      calentamiento: conDelante(calentamiento, relleno?.antes ?? null),
+      vueltaALaCalma: conDelante(vueltaALaCalma, relleno?.despues ?? null),
+      relleno,
+    },
   };
 }

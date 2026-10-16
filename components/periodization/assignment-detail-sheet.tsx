@@ -929,6 +929,8 @@ function ExportSection({
       workout_id: workoutId,
       override_warmup_session_id: assignment.override_warmup_session_id,
       override_cooldown_session_id: assignment.override_cooldown_session_id,
+      // Puesta con su duración («Pide un entreno»): el resto en Z1-Z2 va dentro.
+      duracion_pedida_s: assignment.planned_duration_s ?? null,
     })
       .then((res) => {
         if (!vivo) return;
@@ -953,6 +955,7 @@ function ExportSection({
     workoutId,
     assignment.override_warmup_session_id,
     assignment.override_cooldown_session_id,
+    assignment.planned_duration_s,
   ]);
 
   const piezas = sesionCompleta.fase === "listo" ? sesionCompleta.datos : null;

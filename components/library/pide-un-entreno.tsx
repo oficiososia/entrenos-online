@@ -9,20 +9,32 @@
  * `docs/specs/pide-un-entreno/propuesta.md`.
  *
  * Componente SUELTO: lo monta quien lo necesite.
- *   · el pop-up «Nueva sesión» (con `disciplina`, `nivel` del atleta, `bloque`
- *     de la semana y `onPoner`, que pone la sesión en su hueco);
- *   · la biblioteca (sin `onPoner`: solo busca y guarda).
+ *   · el pop-up «Nueva sesión» del atleta y el del grupo
+ *     (components/periodization/panel-del-hueco.tsx,
+ *     components/grupos/plan-del-grupo/panel-hueco-grupo.tsx), ENCIMA de las
+ *     baldosas de deporte: con lo elegido (`disciplina`, `zona`, `objetivo`),
+ *     `paraQuien` (el nivel del atleta, o los niveles del grupo con N10 de
+ *     referencia), `bloque` de la semana y `onPoner`, que pone la sesión en su
+ *     hueco como el «Poner» del pop-up;
+ *   · la biblioteca (`PideUnEntrenoEnLaBiblioteca`, en la cabecera del
+ *     catálogo, app/(app)/library/page.tsx): sin `onPoner`, solo busca y
+ *     guarda.
+ * Cómo le queda a cada nivel lo pinta LA tabla del pop-up (`TablaDeNiveles`,
+ * selector-del-hueco.tsx), no una propia.
  * Lo que propone la IA solo se escribe al pulsar «Guardar en la biblioteca»
  * (suyo, con los otros niveles) y tiene «Deshacer». Sin textos que expliquen;
  * todo lo que se toca mide 44 px o más (iPad).
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { ChevronDown, ChevronRight, Loader2, Search, Sparkles } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { EntrenoEntero } from "@/components/periodization/entreno-entero";
+import { TablaDeNiveles, type FilaDeNivel, type ModoDelHueco } from "@/components/periodization/selector-del-hueco";
+import { nivelesDeLaTabla, NIVEL_DE_REFERENCIA, type NivelConNombres } from "@/lib/periodization/selector-del-hueco";
 import {
   buscarEntreno,
   deshacerGuardarPropuesta,
@@ -62,8 +74,16 @@ export interface EntrenoElegido {
 export interface PideUnEntrenoProps {
   /** El deporte, si quien lo monta ya lo sabe (el pop-up de una sesión de bici). */
   disciplina?: DisciplineCode | null;
-  /** El nivel del atleta; sin atleta, 10. */
+  /** El nivel con el que se busca; sin atleta, 10. Con `paraQuien`, lo decide él. */
   nivel?: number | null;
+  /**
+   * Para quién, por deporte (el del pedido): un atleta (su nivel) o el grupo
+   * (sus niveles con nombres; se busca y se pone en N10). Decide el nivel de
+   * la búsqueda y las filas de la tabla de niveles.
+   */
+  paraQuien?: ((disciplina: DisciplineCode) => ModoDelHueco) | null;
+  /** La zona, si quien lo monta ya la sabe (el pop-up con la zona elegida). */
+  zona?: string | null;
   /** El objetivo de la celda donde guardar lo propuesto, si se sabe. */
   objetivo?: string | null;
   /** La semana del bloque: en la 1, la IA propone también la escalera. */
@@ -132,7 +152,9 @@ type Estado =
 
 export function PideUnEntreno({
   disciplina = null,
-  nivel = null,
+  nivel: nivelFijo = null,
+  paraQuien = null,
+  zona = null,
   objetivo = null,
   bloque = null,
   onPoner,
@@ -144,11 +166,24 @@ export function PideUnEntreno({
   const [estado, setEstado] = React.useState<Estado>({ fase: "quieto" });
   const [abierta, setAbierta] = React.useState<string | null>(null);
   const [leyendo, setLeyendo] = React.useState(false);
-  const pedido = React.useMemo(() => leerPedido(texto, { disciplina }), [texto, disciplina]);
+  const pedido = React.useMemo(() => leerPedido(texto, { disciplina, zona }), [texto, disciplina, zona]);
+  const modo = pedido.disciplina && paraQuien ? paraQuien(pedido.disciplina) : null;
+  const nivel = modo ? (modo.tipo === "atleta" ? modo.nivel : NIVEL_DE_REFERENCIA) : nivelFijo;
+  // Las filas de la tabla de niveles: las del atleta o las del grupo; sin
+  // nadie (la biblioteca), las diez.
+  const nivelesDeLaFicha: NivelConNombres[] | null = modo
+    ? modo.tipo === "atleta"
+      ? modo.nivel != null
+        ? [{ nivel: modo.nivel, nombres: [] }]
+        : []
+      : modo.niveles
+    : nivelFijo != null
+      ? [{ nivel: nivelFijo, nombres: [] }]
+      : null;
   // Lo que ya propuso la IA en esta pantalla, por la firma del pedido: el mismo
   // pedido (escrito de otra manera) no vuelve a llamar.
   const propuestas = React.useRef(new Map<string, PropuestaParaEnsenar>());
-  const entrada = { texto, nivel, disciplina, objetivo, bloque };
+  const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
 
@@ -268,6 +303,7 @@ export function PideUnEntreno({
                 onAbrir={() => setAbierta(abierta === "propuesta" ? null : "propuesta")}
                 onPoner={onPoner}
                 onGuardado={onGuardado}
+                niveles={nivelesDeLaFicha}
               />
             ) : null}
           </tbody>
@@ -363,6 +399,7 @@ function FilaEncontrada({
                 duracionS={fila.unidad === "s" ? fila.principal : null}
                 volumenM={fila.unidad === "m" ? fila.principal : null}
                 tss={null}
+                duracionPedidaS={fila.unidad === "s" ? pedidoS : null}
               />
               {onPoner ? (
                 <Button type="button" className="min-h-11 self-start" onClick={poner} disabled={poniendo}>
@@ -394,6 +431,7 @@ function FilaPropuesta({
   onAbrir,
   onPoner,
   onGuardado,
+  niveles,
 }: {
   propuesta: PropuestaParaEnsenar;
   busqueda: BusquedaEnPantalla;
@@ -401,6 +439,8 @@ function FilaPropuesta({
   onAbrir: () => void;
   onPoner?: (e: EntrenoElegido) => void | Promise<void>;
   onGuardado?: () => void;
+  /** Las filas de la tabla (atleta o grupo); `null` = las diez. */
+  niveles: NivelConNombres[] | null;
 }) {
   const [guardado, setGuardado] = React.useState<PropuestaGuardadaEnPantalla | null>(null);
   const [trabajando, setTrabajando] = React.useState(false);
@@ -451,7 +491,15 @@ function FilaPropuesta({
     setTrabajando(false);
   }
 
-  const delAtleta = busqueda.nivel;
+  const textoEn = new Map(propuesta.niveles.map((n) => [n.nivel, n.texto] as const));
+  textoEn.set(propuesta.nivel, textoEn.get(propuesta.nivel) ?? propuesta.principal);
+  const filasDeNiveles: FilaDeNivel[] = (
+    niveles ? nivelesDeLaTabla(niveles) : [...textoEn.keys()].sort((a, b) => b - a).map((nivel) => ({ nivel, nombres: [] }))
+  ).map(({ nivel, nombres }) => {
+    const t = textoEn.get(nivel) ?? null;
+    // Lo de N10 es suyo al guardarlo; los otros niveles, de máquina (§8.2).
+    return { nivel, nombres, texto: t, maquina: t != null && nivel !== propuesta.nivel };
+  });
   return (
     <>
       <tr className={cn("cursor-pointer border-b border-border/60 align-top", abierta && "bg-muted/40")} onClick={onAbrir}>
@@ -491,18 +539,7 @@ function FilaPropuesta({
                 </table>
               ) : null}
 
-              {propuesta.niveles.length > 0 ? (
-                <table className="w-full border-collapse text-xs" aria-label="Cómo le queda a cada nivel">
-                  <tbody>
-                    {propuesta.niveles.map((n) => (
-                      <tr key={n.nivel} className={cn("border-b border-border/40", n.nivel === delAtleta && "bg-primary/10 font-medium")}>
-                        <td className="w-12 py-1 tabular-nums">N{n.nivel}</td>
-                        <td className="py-1 font-mono">{n.texto ?? "—"}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
+              <TablaDeNiveles filas={filasDeNiveles} etiqueta="Cómo le queda a cada nivel" />
 
               {propuesta.violaciones.length > 0 ? (
                 <ul className="flex flex-col gap-0.5 text-xs text-destructive" aria-label="Lo que falla">
@@ -542,4 +579,19 @@ function FilaPropuesta({
       ) : null}
     </>
   );
+}
+
+/* ========================================================================== */
+/* En la biblioteca                                                             */
+/* ========================================================================== */
+
+/**
+ * «Pide un entreno» en la cabecera del catálogo: sin «Poner» (no hay hueco) y,
+ * al guardar o deshacer, relee la página para que el mapa lo cuente.
+ */
+export function PideUnEntrenoEnLaBiblioteca({ disciplina, className }: { disciplina: string | null; className?: string }) {
+  const router = useRouter();
+  const d: DisciplineCode | null =
+    disciplina === "natacion" || disciplina === "ciclismo" || disciplina === "carrera" ? disciplina : null;
+  return <PideUnEntreno key={d ?? "-"} disciplina={d} onGuardado={() => router.refresh()} className={className} />;
 }

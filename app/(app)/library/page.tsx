@@ -16,6 +16,7 @@ import { LibrarySessionsGrid } from "@/components/library/library-sessions-grid"
 import { LibraryTransitionsGrid } from "@/components/library/library-transitions-grid";
 import { CatalogSheet } from "@/components/library/catalog-sheet";
 import { CatalogMap } from "@/components/library/catalog-map";
+import { PideUnEntrenoEnLaBiblioteca } from "@/components/library/pide-un-entreno";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { GymCatalogView } from "@/components/library/gym-catalog-view";
 import { getGymCatalogSnapshot } from "@/app/(app)/library/gym-catalog-actions";
@@ -129,6 +130,16 @@ export default async function LibraryPage({ searchParams }: LibraryPageProps) {
             </Link>
           </div>
         </div>
+      ) : null}
+
+      {/* «Pide un entreno»: busca en su biblioteca y, si no hay nada, lo propone
+          la IA y se guarda (sin «Poner»: aquí no hay hueco). La lista rueda
+          dentro de su caja para no empujar el mapa fuera de la pantalla. */}
+      {isSheet ? (
+        <PideUnEntrenoEnLaBiblioteca
+          disciplina={nav.disc}
+          className="mb-4 max-h-[45dvh] shrink-0 overflow-y-auto"
+        />
       ) : null}
 
       {/* Catalog sheet — vista de bloques (mantiene sus propias pestañas de disciplina) */}

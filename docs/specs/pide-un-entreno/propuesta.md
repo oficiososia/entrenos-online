@@ -48,8 +48,9 @@ tirada, piscina…; sobra si el pop-up ya lo trae), duración (`2h`, `1h30`,
 `120'`, «dos horas y media») o metros en nado, zona (`Z4`, `PZ4`, «zona 4» y una
 tabla editable: «umbral» = Z4, «aeróbico» = Z2), forma (`NxM`, «series» /
 «continuo», «rodaje») y, si la escribe, **la pieza** (`4x12' PZ4`) con el lector
-de siempre (`parseWorkoutDescription`). Duración redondeada como él
-(`roundCoachSessionMinutes`, `coach-duration.ts:99`).
+de siempre (`parseWorkoutDescription`). La duración pedida **no** se redondea
+(16-oct: «1h15» es 1h15; su grano, `roundCoachSessionMinutes`, es para las dosis
+que él escribe, no para lo que pide).
 
 **Medido** con un prototipo sobre 20 frases en su vocabulario (mías: sesgo
 declarado): **17/20 enteras**; fallan «umbral», «aeróbico» y unas «cuestas» sin
@@ -178,7 +179,7 @@ bloque (§8.3) lo quita.
 **Sin tabla nueva.** Lo guardado es un peldaño y lo encuentra **la misma
 búsqueda** del §3: se escribió porque cabía, así que el mismo pedido lo devuelve
 «encontrado · IA» y **no llama**. La firma del pedido se calcula: disciplina |
-zona | forma | duración redondeada | nivel | pieza. `firmaExacta`
+zona | forma | duración pedida | nivel | pieza. `firmaExacta`
 (`firma-exacta.ts:27`) ya impide escribirlo dos veces en un nivel.
 
 El resto **no va en el peldaño** (como en su TP): va en `planned_duration_s` y
