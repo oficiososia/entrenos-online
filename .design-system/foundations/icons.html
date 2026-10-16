@@ -1,0 +1,985 @@
+<!-- @dsCard group="Foundations" name="Iconos" subtitle="Lucide — la geometria sale del paquete instalado, no de una copia" viewport="640x440" -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Iconos</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+/*! tailwindcss v4.3.0 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --spacing: 0.25rem;
+    --container-2xl: 42rem;
+    --container-5xl: 64rem;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: calc(2 / 1.5);
+    --font-weight-medium: 500;
+    --tracking-tight: -0.025em;
+    --tracking-widest: 0.1em;
+    --leading-relaxed: 1.625;
+    --animate-spin: spin 1s linear infinite;
+    --default-font-family: var(--font-geist-sans);
+    --default-mono-font-family: var(--font-geist-mono);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .mt-2 {
+    margin-top: calc(var(--spacing) * 2);
+  }
+  .mt-3 {
+    margin-top: calc(var(--spacing) * 3);
+  }
+  .mt-4 {
+    margin-top: calc(var(--spacing) * 4);
+  }
+  .mb-2 {
+    margin-bottom: calc(var(--spacing) * 2);
+  }
+  .mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-8 {
+    margin-bottom: calc(var(--spacing) * 8);
+  }
+  .mb-12 {
+    margin-bottom: calc(var(--spacing) * 12);
+  }
+  .mb-14 {
+    margin-bottom: calc(var(--spacing) * 14);
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .size-3 {
+    width: calc(var(--spacing) * 3);
+    height: calc(var(--spacing) * 3);
+  }
+  .size-3\.5 {
+    width: calc(var(--spacing) * 3.5);
+    height: calc(var(--spacing) * 3.5);
+  }
+  .size-4 {
+    width: calc(var(--spacing) * 4);
+    height: calc(var(--spacing) * 4);
+  }
+  .size-5 {
+    width: calc(var(--spacing) * 5);
+    height: calc(var(--spacing) * 5);
+  }
+  .h-full {
+    height: 100%;
+  }
+  .max-w-2xl {
+    max-width: var(--container-2xl);
+  }
+  .max-w-5xl {
+    max-width: var(--container-5xl);
+  }
+  .animate-spin {
+    animation: var(--animate-spin);
+  }
+  .grid-cols-2 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .flex-col {
+    flex-direction: column;
+  }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
+  .items-baseline {
+    align-items: baseline;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
+  .gap-2 {
+    gap: calc(var(--spacing) * 2);
+  }
+  .gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+  .gap-4 {
+    gap: calc(var(--spacing) * 4);
+  }
+  .space-y-3 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 3) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 3) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .gap-x-4 {
+    column-gap: calc(var(--spacing) * 4);
+  }
+  .gap-y-1 {
+    row-gap: calc(var(--spacing) * 1);
+  }
+  .overflow-x-auto {
+    overflow-x: auto;
+  }
+  .rounded-lg {
+    border-radius: var(--radius);
+  }
+  .rounded-xl {
+    border-radius: calc(var(--radius) * 1.4);
+  }
+  .border {
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+  }
+  .border-b {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+  }
+  .border-border {
+    border-color: var(--border);
+  }
+  .bg-background {
+    background-color: var(--background);
+  }
+  .bg-card {
+    background-color: var(--card);
+  }
+  .bg-muted\/40 {
+    background-color: var(--muted);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted) 40%, transparent);
+    }
+  }
+  .p-3 {
+    padding: calc(var(--spacing) * 3);
+  }
+  .p-4 {
+    padding: calc(var(--spacing) * 4);
+  }
+  .p-5 {
+    padding: calc(var(--spacing) * 5);
+  }
+  .px-6 {
+    padding-inline: calc(var(--spacing) * 6);
+  }
+  .py-10 {
+    padding-block: calc(var(--spacing) * 10);
+  }
+  .pb-2 {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+  .pb-6 {
+    padding-bottom: calc(var(--spacing) * 6);
+  }
+  .text-center {
+    text-align: center;
+  }
+  .font-heading {
+    font-family: var(--font-geist-sans);
+  }
+  .font-mono {
+    font-family: var(--font-geist-mono);
+  }
+  .font-sans {
+    font-family: var(--font-geist-sans);
+  }
+  .text-2xl {
+    font-size: var(--text-2xl);
+    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  .text-xs {
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+  }
+  .text-\[0\.6875rem\] {
+    font-size: 0.6875rem;
+  }
+  .leading-relaxed {
+    --tw-leading: var(--leading-relaxed);
+    line-height: var(--leading-relaxed);
+  }
+  .font-medium {
+    --tw-font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-medium);
+  }
+  .tracking-tight {
+    --tw-tracking: var(--tracking-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+  .tracking-widest {
+    --tw-tracking: var(--tracking-widest);
+    letter-spacing: var(--tracking-widest);
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  .text-destructive {
+    color: var(--destructive);
+  }
+  .text-foreground {
+    color: var(--foreground);
+  }
+  .text-muted-foreground {
+    color: var(--muted-foreground);
+  }
+  .text-primary {
+    color: var(--primary);
+  }
+  .uppercase {
+    text-transform: uppercase;
+  }
+  .ring-1 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-foreground\/10 {
+    --tw-ring-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+  }
+  .sm\:grid-cols-4 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
+  }
+  .sm\:grid-cols-5 {
+    @media (width >= 40rem) {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+  }
+  .lg\:grid-cols-2 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+}
+@property --tw-animation-delay {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0s;
+}
+@property --tw-animation-direction {
+  syntax: "*";
+  inherits: false;
+  initial-value: normal;
+}
+@property --tw-animation-duration {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-animation-fill-mode {
+  syntax: "*";
+  inherits: false;
+  initial-value: none;
+}
+@property --tw-animation-iteration-count {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-blur {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-opacity {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-rotate {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-scale {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-blur {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-opacity {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-exit-rotate {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-scale {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-exit-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.53 0.15 286);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.945 0.014 286);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.53 0.15 286);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.53 0.15 286);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.945 0.014 286);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.53 0.15 286);
+  --sidebar-width: 240px;
+  --header-height: 56px;
+  --discipline-natacion: #0891B2;
+  --discipline-ciclismo: #D97706;
+  --discipline-carrera: #16A34A;
+  --zone-z1: #94A3B8;
+  --zone-z2: #60A5FA;
+  --zone-z3: #22D3EE;
+  --zone-z4: #34D399;
+  --zone-z5: #FBBF24;
+  --zone-z6: #FB923C;
+  --zone-z7: #F87171;
+  --zone-z8: #E11D48;
+  --phase-base: #94A3B8;
+  --phase-build: #0EA5E9;
+  --phase-peak: #F59E0B;
+  --phase-taper: #22C55E;
+  --phase-maintenance: #64748B;
+  --phase-transition: #A78BFA;
+  --agent-1: #6D5BD0;
+  --agent-2: #0891B2;
+  --agent-3: #BE185D;
+  --agent-4: #0F766E;
+  --agent-5: #475569;
+  --agent-6: #15803D;
+}
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.25 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.25 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.66 0.16 286);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.35 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.305 0 0);
+  --muted-foreground: oklch(0.74 0 0);
+  --accent: oklch(0.32 0.035 286);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 35%);
+  --ring: oklch(0.66 0.16 286);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.66 0.16 286);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.32 0.035 286);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 18%);
+  --sidebar-ring: oklch(0.66 0.16 286);
+  --discipline-natacion: #22D3EE;
+  --discipline-ciclismo: #FBBF24;
+  --discipline-carrera: #4ADE80;
+  --zone-z1: #94A3B8;
+  --zone-z2: #60A5FA;
+  --zone-z3: #22D3EE;
+  --zone-z4: #34D399;
+  --zone-z5: #FBBF24;
+  --zone-z6: #FB923C;
+  --zone-z7: #F87171;
+  --zone-z8: #F43F5E;
+  --agent-1: #A99BF5;
+  --agent-2: #22D3EE;
+  --agent-3: #F472B6;
+  --agent-4: #5EEAD4;
+  --agent-5: #94A3B8;
+  --agent-6: #86EFAC;
+}
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: var(--ring);
+  }
+  *:focus-visible {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: var(--ring);
+    outline-offset: 2px;
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    font-family: var(--font-geist-sans);
+  }
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-tracking {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-inset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-offset-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: #fff;
+}
+@property --tw-ring-offset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-space-y-reverse: 0;
+      --tw-border-style: solid;
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --tw-tracking: initial;
+      --tw-shadow: 0 0 #0000;
+      --tw-shadow-color: initial;
+      --tw-shadow-alpha: 100%;
+      --tw-inset-shadow: 0 0 #0000;
+      --tw-inset-shadow-color: initial;
+      --tw-inset-shadow-alpha: 100%;
+      --tw-ring-color: initial;
+      --tw-ring-shadow: 0 0 #0000;
+      --tw-inset-ring-color: initial;
+      --tw-inset-ring-shadow: 0 0 #0000;
+      --tw-ring-inset: initial;
+      --tw-ring-offset-width: 0px;
+      --tw-ring-offset-color: #fff;
+      --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-animation-delay: 0s;
+      --tw-animation-direction: normal;
+      --tw-animation-duration: initial;
+      --tw-animation-fill-mode: none;
+      --tw-animation-iteration-count: 1;
+      --tw-enter-blur: 0;
+      --tw-enter-opacity: 1;
+      --tw-enter-rotate: 0;
+      --tw-enter-scale: 1;
+      --tw-enter-translate-x: 0;
+      --tw-enter-translate-y: 0;
+      --tw-exit-blur: 0;
+      --tw-exit-opacity: 1;
+      --tw-exit-rotate: 0;
+      --tw-exit-scale: 1;
+      --tw-exit-translate-x: 0;
+      --tw-exit-translate-y: 0;
+    }
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   Lo único que NO sale de app/globals.css.
+   globals.css declara --font-sans: var(--font-geist-sans), pero esa variable
+   la inyecta next/font/google en runtime (app/layout.tsx:10-25). Aquí se
+   redeclara apuntando a las MISMAS familias y pesos que carga la app:
+   Geist 400/500/600/700 y Geist Mono 400/500/600.
+   -------------------------------------------------------------------------- */
+:root {
+  --font-geist-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-geist-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+  </style>
+</head>
+<body class="bg-background text-foreground font-sans">
+  <main class="mx-auto max-w-5xl px-6 py-10">
+    <header class="mb-8 border-b border-border pb-6">
+      <p class="mb-2 font-mono text-xs tracking-widest text-muted-foreground uppercase">Foundations</p>
+      <h1 class="font-heading text-2xl font-medium tracking-tight">Iconos</h1>
+      <p class="mt-2 max-w-2xl text-sm text-muted-foreground">lucide-react 1.16.0. El tamaño no se pone a mano: cada componente lo impone a sus SVG hijos con una regla condicional. Aquí están los once iconos que la capa ui/ importa de verdad.</p>
+      <p class="mt-3 font-mono text-xs text-muted-foreground">Origen: components/ui/*.tsx · node_modules/lucide-react 1.16.0</p>
+    </header>
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">El tamaño no se pone, se hereda</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        Casi ningún icono de esta app lleva clase de tamaño. La impone el componente que lo contiene, con una regla
+        condicional que se lee así: <em>a todo SVG descendiente que no traiga ya una clase</em>
+        <code class="font-mono text-xs">size-</code><em>, ponle este tamaño</em>.
+      </p>
+      <pre class="overflow-x-auto rounded-lg bg-card p-3 font-mono text-xs ring-1 ring-foreground/10">[&amp;_svg:not([class*='size-'])]:size-4</pre>
+      <p class="mt-3 text-sm text-pretty text-muted-foreground">
+        El <code class="font-mono text-xs">:not([class*='size-'])</code> es la bisagra: deja pasar el tamaño por defecto
+        y a la vez permite que un icono concreto se salga de la norma poniéndose el suyo. Es una
+        <strong class="font-medium text-foreground">herencia con escape</strong>, no una imposición.
+      </p>
+    </div>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Los tres tamaños</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/button.tsx:7,28-29 · badge.tsx:8</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El icono encoge con el control que lo lleva. La insignia es el único sitio que lo fuerza con
+        <code class="font-mono text-xs">!</code> (<code class="font-mono text-xs">[&amp;&gt;svg]:size-3!</code>): ahí no
+        hay escape, porque a 20 px de alto un icono de 16 px la reventaría.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="space-y-3">
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-3</code>
+            <span class="text-xs text-muted-foreground">12 px — botón <code class="font-mono">xs</code> e <code class="font-mono">icon-xs</code>, insignia (forzado)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3.5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-3.5</code>
+            <span class="text-xs text-muted-foreground">14 px — botón <code class="font-mono">sm</code></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-4</code>
+            <span class="text-xs text-muted-foreground">16 px — el de por defecto, en todo lo demás</span>
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="space-y-3">
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-3</code>
+            <span class="text-xs text-muted-foreground">12 px — botón <code class="font-mono">xs</code> e <code class="font-mono">icon-xs</code>, insignia (forzado)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-3.5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-3.5</code>
+            <span class="text-xs text-muted-foreground">14 px — botón <code class="font-mono">sm</code></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg>
+            <code class="font-mono text-xs">size-4</code>
+            <span class="text-xs text-muted-foreground">16 px — el de por defecto, en todo lo demás</span>
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Los once que usa la capa ui/</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/*.tsx · lucide-react 1.16.0</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        La biblioteca entera tiene más de mil, pero el sistema de diseño sólo importa once — y ocho de ellos son
+        estructurales: marcan estado o dirección, no decoran. La geometría de estos dibujos está leída del paquete
+        instalado, no redibujada.
+      </p>
+      <div class="rounded-xl border border-border bg-card p-5">
+        <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Estructurales</p>
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M20 6 9 17l-5-5"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">check</code><span class="text-[0.6875rem] text-muted-foreground">opción marcada</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m6 9 6 6 6-6"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-down</code><span class="text-[0.6875rem] text-muted-foreground">selector</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m18 15-6-6-6 6"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-up</code><span class="text-[0.6875rem] text-muted-foreground">subir lista</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m9 18 6-6-6-6"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-right</code><span class="text-[0.6875rem] text-muted-foreground">submenú</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">x</code><span class="text-[0.6875rem] text-muted-foreground">cerrar capa</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">search</code><span class="text-[0.6875rem] text-muted-foreground">paletón</span></div>
+        </div>
+      </div>
+      <div class="mt-3 rounded-xl border border-border bg-card p-5">
+        <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Los cinco avisos de Sonner</p>
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">circle-check</code><span class="text-[0.6875rem] text-muted-foreground">éxito</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">info</code><span class="text-[0.6875rem] text-muted-foreground">aviso</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4"/><path d="M12 17h.01"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">triangle-alert</code><span class="text-[0.6875rem] text-muted-foreground">atención</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><path d="m15 9-6 6"/><path d="M2.586 16.726A2 2 0 0 1 2 15.312V8.688a2 2 0 0 1 .586-1.414l4.688-4.688A2 2 0 0 1 8.688 2h6.624a2 2 0 0 1 1.414.586l4.688 4.688A2 2 0 0 1 22 8.688v6.624a2 2 0 0 1-.586 1.414l-4.688 4.688a2 2 0 0 1-1.414.586H8.688a2 2 0 0 1-1.414-.586z"/><path d="m9 9 6 6"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">octagon-x</code><span class="text-[0.6875rem] text-muted-foreground">error</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5 animate-spin"><path d="M21 12a9 9 0 1 1-6.219-8.56"/></svg><code class="font-mono text-[0.6875rem] text-muted-foreground">loader-2</code><span class="text-[0.6875rem] text-muted-foreground">cargando</span></div>
+        </div>
+        <p class="mt-4 text-xs text-pretty text-muted-foreground">
+          Estos cinco sí llevan su tamaño escrito (<code class="font-mono">size-4</code>), porque no viven dentro de un
+          componente que se lo imponga: se los pasa el avisador como propiedad. El de carga es el único con animación
+          del sistema, <code class="font-mono">animate-spin</code>.
+        </p>
+        <p class="mt-2 text-xs text-pretty text-muted-foreground">
+          Y uno de los cinco no es lo que parece: <code class="font-mono">Loader2Icon</code> es un
+          <strong class="font-medium text-foreground">alias</strong>. Su módulo no dibuja nada, sólo reexporta
+          <code class="font-mono">loader-circle</code>. Es un nombre heredado de versiones viejas de lucide que sigue
+          funcionando, pero el icono de verdad se llama de otra forma.
+        </p>
+      </div>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Cómo se dibujan</h2>
+        <code class="font-mono text-xs text-muted-foreground">node_modules/lucide-react/dist/esm/defaultAttributes.mjs</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Todos comparten los mismos atributos de fábrica. Lo que importa para el sistema:
+        <code class="font-mono text-xs">stroke="currentColor"</code> —el icono
+        <strong class="font-medium text-foreground">toma el color del texto que lo rodea</strong>, por eso no hay
+        tokens de color de icono— y un grosor de trazo fijo de 2 sobre un lienzo de 24, que no se reescala al encoger:
+        un icono a 12 px tiene el trazo proporcionalmente más grueso que a 16.
+      </p>
+      <div class="overflow-x-auto rounded-xl border border-border bg-card p-4">
+        <pre class="font-mono text-xs leading-relaxed">viewBox        0 0 24 24
+fill           none
+stroke         currentColor
+stroke-width   2
+stroke-linecap round
+stroke-linejoin round</pre>
+      </div>
+      <div class="mt-3">
+              <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">currentColor en acción — el mismo dibujo, cuatro tintas</p>
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="text-foreground"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-destructive"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+          </div>
+        
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">currentColor en acción — el mismo dibujo, cuatro tintas</p>
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="text-foreground"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-muted-foreground"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-primary"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span class="text-destructive"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-5"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></svg></span>
+          </div>
+        
+          </div>
+        </div>
+      </div>
+      </div>
+    
+    </section>
+
+  </main>
+</body>
+</html>

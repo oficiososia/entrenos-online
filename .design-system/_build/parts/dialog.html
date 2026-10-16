@@ -1,0 +1,192 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">Seis capas, una misma superficie</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        Todo lo que se pinta en un portal usa <code class="font-mono text-xs">bg-popover</code>, nunca
+        <code class="font-mono text-xs">bg-card</code>. En claro son el mismo blanco, así que la diferencia sólo se ve
+        en oscuro — y ahí valen igual (0.25) a propósito: una capa flotante y una tarjeta están al mismo nivel de
+        elevación, lo que las distingue es la sombra y el velo de detrás.
+      </p>
+      <p class="text-sm text-pretty text-muted-foreground">
+        El velo es <code class="font-mono text-xs">bg-black/10</code> más
+        <code class="font-mono text-xs">supports-backdrop-filter:backdrop-blur-xs</code>: apenas oscurece y desenfoca
+        un punto. No hay pantallazo negro al 80 % en ninguna parte de esta app.
+      </p>
+    </div>
+
+    <ds-sec name="Dialog" src="components/ui/dialog.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Sin variantes ni tamaños: un solo diálogo de <code class="font-mono text-xs">max-w-sm</code> con el botón de
+        cerrar arriba a la derecha, que se puede quitar con
+        <code class="font-mono text-xs">showCloseButton={false}</code>. El pie usa el truco de los márgenes negativos
+        —<code class="font-mono text-xs">-mx-4 -mb-4</code>— para llegar a los cantos y teñirse, igual que el de la
+        tarjeta. Y se invierte con <code class="font-mono text-xs">flex-col-reverse</code>: en móvil la acción
+        principal queda arriba.
+      </p>
+      <ds-both>
+        <div data-slot="dialog-content" class="relative grid w-full max-w-sm gap-4 rounded-xl bg-popover p-4 text-sm text-popover-foreground ring-1 ring-foreground/10 outline-none">
+          <div data-slot="dialog-header" class="flex flex-col gap-2">
+            <div data-slot="dialog-title" class="font-heading text-base leading-none font-medium">Nueva periodización</div>
+            <div data-slot="dialog-description" class="text-sm text-muted-foreground">Se creará un plan desde hoy hasta la fecha del evento objetivo.</div>
+          </div>
+          <div data-slot="dialog-footer" class="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
+            <ds-btn variant="outline">Cancelar</ds-btn>
+            <ds-btn variant="default">Crear plan</ds-btn>
+          </div>
+          <div class="absolute top-2 right-2"><ds-btn variant="ghost" size="icon-sm"><ds-icon name="x"></ds-icon></ds-btn></div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="AlertDialog" src="components/ui/alert-dialog.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Este sí tiene tamaño: <code class="font-mono text-xs">default</code> y
+        <code class="font-mono text-xs">sm</code>. Y tiene una pieza que el diálogo normal no tiene,
+        <code class="font-mono text-xs">AlertDialogMedia</code>, un cuadro de 40 px para el icono. Su comportamiento es
+        lo interesante: <strong class="font-medium text-foreground">de móvil a escritorio cambia de composición</strong>.
+        Centrado y apilado en pantalla estrecha; alineado a la izquierda, con el icono en columna propia, a partir de
+        <code class="font-mono text-xs">sm:</code> — pero sólo en tamaño <code class="font-mono text-xs">default</code>.
+        El <code class="font-mono text-xs">sm</code> se queda centrado siempre y parte su pie en dos columnas iguales.
+      </p>
+      <ds-both>
+        <div class="space-y-4">
+          <div data-slot="alert-dialog-content" data-size="default" class="group/alert-dialog-content grid w-full max-w-sm gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 outline-none">
+            <div data-slot="alert-dialog-header" class="grid grid-rows-[auto_auto_1fr] place-items-center gap-1.5 gap-x-4 text-center sm:group-data-[size=default]/alert-dialog-content:grid-rows-[auto_1fr] sm:group-data-[size=default]/alert-dialog-content:place-items-start sm:group-data-[size=default]/alert-dialog-content:text-left">
+              <div data-slot="alert-dialog-media" class="mb-2 inline-flex size-10 items-center justify-center rounded-md bg-muted sm:group-data-[size=default]/alert-dialog-content:row-span-2 *:[svg:not([class*='size-'])]:size-6"><ds-icon name="triangle-alert"></ds-icon></div>
+              <div data-slot="alert-dialog-title" class="font-heading text-base font-medium sm:group-data-[size=default]/alert-dialog-content:group-has-data-[slot=alert-dialog-media]/alert-dialog-content:col-start-2">¿Quitar la sesión del martes?</div>
+              <div data-slot="alert-dialog-description" class="text-sm text-balance text-muted-foreground md:text-pretty">El atleta ya la tiene publicada en su reloj. Se le retirará también de ahí.</div>
+            </div>
+            <div data-slot="alert-dialog-footer" class="-mx-4 -mb-4 flex flex-col-reverse gap-2 rounded-b-xl border-t bg-muted/50 p-4 sm:flex-row sm:justify-end">
+              <ds-btn variant="outline">Cancelar</ds-btn>
+              <ds-btn variant="destructive">Quitar</ds-btn>
+            </div>
+          </div>
+          <div data-slot="alert-dialog-content" data-size="sm" class="group/alert-dialog-content grid w-full max-w-xs gap-4 rounded-xl bg-popover p-4 text-popover-foreground ring-1 ring-foreground/10 outline-none">
+            <div data-slot="alert-dialog-header" class="grid grid-rows-[auto_1fr] place-items-center gap-1.5 text-center">
+              <div data-slot="alert-dialog-title" class="font-heading text-base font-medium">¿Descartar cambios?</div>
+              <div data-slot="alert-dialog-description" class="text-sm text-balance text-muted-foreground">No se han guardado.</div>
+            </div>
+            <div data-slot="alert-dialog-footer" class="-mx-4 -mb-4 grid grid-cols-2 gap-2 rounded-b-xl border-t bg-muted/50 p-4">
+              <ds-btn variant="outline">Seguir</ds-btn>
+              <ds-btn variant="destructive">Descartar</ds-btn>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Los dos de arriba son el mismo componente con distinto <code class="font-mono">data-size</code>. Toda la
+        diferencia de composición la hacen selectores que cuelgan de ese atributo: ni una línea de JavaScript.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Sheet · cuatro lados" src="components/ui/sheet.tsx:44-48">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">top</code>, <code class="font-mono text-xs">right</code> (el de por defecto),
+        <code class="font-mono text-xs">bottom</code> y <code class="font-mono text-xs">left</code>. Cada lado decide
+        su anclaje, su tamaño, por qué canto lleva borde y hacia dónde entra: los laterales ocupan
+        <code class="font-mono text-xs">w-3/4</code> con tope <code class="font-mono text-xs">sm:max-w-sm</code>, y los
+        de arriba y abajo van a <code class="font-mono text-xs">h-auto</code>. Es el único componente que usa
+        <code class="font-mono text-xs">data-starting-style</code> y
+        <code class="font-mono text-xs">data-ending-style</code>, la forma de Base UI de animar la entrada y la salida.
+      </p>
+      <ds-both>
+        <div class="grid grid-cols-2 gap-3">
+          <div class="relative h-28 overflow-hidden rounded-lg border border-border bg-muted/30">
+            <div class="absolute inset-x-0 top-0 h-auto border-b border-border bg-popover p-3 text-xs shadow-lg"><span class="font-mono text-muted-foreground">side="top"</span></div>
+          </div>
+          <div class="relative h-28 overflow-hidden rounded-lg border border-border bg-muted/30">
+            <div class="absolute inset-y-0 right-0 w-3/4 border-l border-border bg-popover p-3 text-xs shadow-lg"><span class="font-mono text-muted-foreground">side="right"</span><p class="mt-1 text-muted-foreground">por defecto</p></div>
+          </div>
+          <div class="relative h-28 overflow-hidden rounded-lg border border-border bg-muted/30">
+            <div class="absolute inset-x-0 bottom-0 h-auto border-t border-border bg-popover p-3 text-xs shadow-lg"><span class="font-mono text-muted-foreground">side="bottom"</span></div>
+          </div>
+          <div class="relative h-28 overflow-hidden rounded-lg border border-border bg-muted/30">
+            <div class="absolute inset-y-0 left-0 w-3/4 border-r border-border bg-popover p-3 text-xs shadow-lg"><span class="font-mono text-muted-foreground">side="left"</span></div>
+          </div>
+        </div>
+      </ds-both>
+      <div class="mt-3">
+        <ds-both>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Contenido de una hoja</p>
+          <div data-slot="sheet-content" data-side="right" class="relative flex max-w-sm flex-col gap-4 rounded-lg border border-border bg-popover text-sm text-popover-foreground shadow-lg">
+            <div data-slot="sheet-header" class="flex flex-col gap-0.5 p-4">
+              <div data-slot="sheet-title" class="font-heading text-base font-medium text-foreground">Detalle de la sesión</div>
+              <div data-slot="sheet-description" class="text-sm text-muted-foreground">Miércoles 3 · natación · Z4</div>
+            </div>
+            <div data-slot="sheet-footer" class="mt-auto flex flex-col gap-2 p-4">
+              <ds-btn variant="default">Guardar</ds-btn>
+            </div>
+            <div class="absolute top-3 right-3"><ds-btn variant="ghost" size="icon-sm"><ds-icon name="x"></ds-icon></ds-btn></div>
+          </div>
+        </ds-both>
+      </div>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        La hoja es la única capa con cabecera y pie <em>sin</em> tinte: su
+        <code class="font-mono">SheetFooter</code> lleva <code class="font-mono">mt-auto</code> y nada más, porque se
+        apoya en el canto de la pantalla y no necesita separarse del contenido.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Popover" src="components/ui/popover.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Ancho fijo de <code class="font-mono text-xs">w-72</code> y relleno de
+        <code class="font-mono text-xs">p-2.5</code>, más apretado que el diálogo. Sin velo detrás: el popover no
+        bloquea la página. Tiene tres piezas propias — cabecera, título y descripción — con un título en peso medio
+        pero <strong class="font-medium text-foreground">sin <code class="font-mono text-xs">font-heading</code></strong>,
+        a diferencia de los títulos de tarjeta, diálogo y hoja.
+      </p>
+      <ds-both>
+        <div data-slot="popover-content" class="flex w-72 flex-col gap-2.5 rounded-lg bg-popover p-2.5 text-sm text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-hidden">
+          <div data-slot="popover-header" class="flex flex-col gap-0.5 text-sm">
+            <div data-slot="popover-title" class="font-medium">Umbral estimado</div>
+            <div data-slot="popover-description" class="text-muted-foreground">Calculado con las 12 últimas semanas del histórico.</div>
+          </div>
+          <div class="font-mono text-xs text-muted-foreground">FTP 248 W · ±3 %</div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Tooltip" src="components/ui/tooltip.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El único componente del sistema que <strong class="font-medium text-foreground">invierte los colores</strong>:
+        <code class="font-mono text-xs">bg-foreground</code> con <code class="font-mono text-xs">text-background</code>.
+        No usa <code class="font-mono text-xs">--popover</code> como el resto de capas, y por eso salta a la vista
+        aunque mida cuatro palabras. Lleva flecha, tope de <code class="font-mono text-xs">max-w-xs</code>, y su
+        retardo por defecto es <strong class="font-medium text-foreground">cero</strong>.
+      </p>
+      <ds-both>
+        <div class="flex flex-wrap items-center gap-6 py-4">
+          <div class="relative">
+            <div data-slot="tooltip-content" class="inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background">Publicar en el reloj</div>
+            <div class="absolute -bottom-1 left-4 size-2.5 rotate-45 rounded-[2px] bg-foreground"></div>
+          </div>
+          <div class="relative">
+            <div data-slot="tooltip-content" class="inline-flex w-fit max-w-xs items-center gap-1.5 rounded-md bg-foreground px-3 py-1.5 text-xs text-background">Buscar <span data-slot="kbd" class="rounded-sm bg-background/20 px-1 font-mono">⌘K</span></div>
+            <div class="absolute -bottom-1 left-4 size-2.5 rotate-45 rounded-[2px] bg-foreground"></div>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Sonner · los cinco avisos" src="components/ui/sonner.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El avisador no se estiliza con clases sino
+        <strong class="font-medium text-foreground">pasándole los tokens por variables CSS</strong>:
+        <code class="font-mono text-xs">--normal-bg: var(--popover)</code>,
+        <code class="font-mono text-xs">--normal-text</code>, <code class="font-mono text-xs">--normal-border</code> y
+        <code class="font-mono text-xs">--border-radius: var(--radius)</code>. Así la biblioteca de terceros queda
+        atada al mismo sistema sin reescribir su CSS. Los cinco iconos se le inyectan como propiedades.
+      </p>
+      <ds-both>
+        <div class="space-y-2">
+          <div class="flex w-full items-center gap-2.5 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><span class="text-foreground"><ds-icon name="circle-check"></ds-icon></span>Plan asignado a Ana Lobato</div>
+          <div class="flex w-full items-center gap-2.5 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><span class="text-foreground"><ds-icon name="info"></ds-icon></span>Se han recalculado 3 semanas</div>
+          <div class="flex w-full items-center gap-2.5 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><span class="text-foreground"><ds-icon name="triangle-alert"></ds-icon></span>El atleta no tiene umbral registrado</div>
+          <div class="flex w-full items-center gap-2.5 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><span class="text-foreground"><ds-icon name="octagon-x"></ds-icon></span>No se ha podido publicar en intervals.icu</div>
+          <div class="flex w-full items-center gap-2.5 rounded-lg border border-border bg-popover p-3 text-sm text-popover-foreground shadow-md"><span class="text-foreground"><ds-icon name="loader-2" class="size-4 animate-spin"></ds-icon></span>Generando la sesión…</div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Los iconos van en <code class="font-mono">text-foreground</code>, sin color por tipo de aviso: en este sistema
+        el éxito no es verde ni el error rojo. Lo que distingue un aviso de otro es el dibujo y el texto.
+      </p>
+    </ds-sec>

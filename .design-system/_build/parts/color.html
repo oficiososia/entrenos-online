@@ -1,0 +1,241 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">El color vive en dos capas</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        En <code class="font-mono text-xs">:root</code> y <code class="font-mono text-xs">.dark</code> están los
+        <em>valores</em> (<code class="font-mono text-xs">--primary</code>). En el bloque
+        <code class="font-mono text-xs">@theme inline</code> se <em>registran</em> como colores de Tailwind
+        (<code class="font-mono text-xs">--color-primary: var(--primary)</code>), y eso es lo que hace existir a
+        <code class="font-mono text-xs">bg-primary</code>. Un token con valor pero sin registrar no pinta nada.
+      </p>
+      <p class="text-sm text-pretty text-muted-foreground">
+        Ese fallo está documentado en el propio fichero: <code class="font-mono text-xs">--color-brand</code> se añadió
+        porque <code class="font-mono text-xs">bg-brand</code> y <code class="font-mono text-xs">text-brand</code> eran
+        no-ops silenciosos en las tarjetas del copiloto. Hoy es un alias de <code class="font-mono text-xs">--primary</code>;
+        darle un tono propio sigue siendo una decisión de diseño pendiente.
+      </p>
+    </div>
+
+    <ds-sec name="Superficies y texto" src="app/globals.css:177-211, 299-347">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        En claro, tarjeta y fondo son el mismo blanco y lo que separa es el anillo. En oscuro hay una
+        <strong class="font-medium text-foreground">escalera de luminosidad</strong> deliberada, medida sobre el CSS ya
+        compilado: fondo 0.145 → tarjeta 0.25 → apagado 0.305 → acento 0.32 → secundario 0.35. Antes todo colapsaba
+        y la tarjeta daba 1.10:1 contra el fondo, o sea que no existía.
+      </p>
+      <ds-tokens>
+        background | El lienzo de la página. En oscuro, el peldaño más bajo de la escalera.
+        foreground | Tinta principal. También es el fondo del tooltip, invertido.
+        card | Superficie elevada. Se deja hueco entre card y muted a propósito: si card subiera, los bg-muted/40 que se pintan encima dejarían de verse.
+        card-foreground | Tinta sobre tarjeta.
+        popover | Toda capa en portal: diálogo, hoja, menú, popover, paletón.
+        popover-foreground | Tinta sobre capa flotante.
+        muted | Fondo apagado: pie de tarjeta y de tabla, hover de botón fantasma, esqueleto, raíl de tabs.
+        muted-foreground | Texto secundario. Subido a 0.52 para dar ~1 punto de margen sobre AA: el valor viejo pasaba por 0.24 puntos y se hundía al caer sobre superficies teñidas.
+        secondary | Relleno del botón secundario. En oscuro es el peldaño más alto.
+        secondary-foreground | Tinta sobre secundario.
+      </ds-tokens>
+    </ds-sec>
+
+    <ds-sec name="Marca e interacción" src="app/globals.css:183-206, 306-342">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El acento de marca es un violeta-índigo apagado en el tono 286, elegido por ser
+        <strong class="font-medium text-foreground">la región libre</strong> entre el azul de Z2 y los tonos de las tres
+        disciplinas. La superficie de acento lleva ese mismo tono con croma mínima: un
+        <code class="font-mono text-xs">hover:bg-accent</code> debe leerse como un levante del fondo, no como un realce
+        de color.
+      </p>
+      <ds-tokens>
+        primary | Tinta de marca y relleno del CTA de cada pantalla. En oscuro sube a un violeta claro.
+        primary-foreground | Tinta SOBRE primary. En oscuro es tinta OSCURA, no clara: con texto casi blanco medía 3.13:1, el fallo más repetido de la app porque lo llevan todos los CTA. Así da 5.5:1.
+        accent | Superficie de hover y de activo. NO es color de primer plano: para tinta de marca va primary.
+        accent-foreground | Tinta sobre la superficie de acento.
+        ring | Aro de foco. Mismo valor que primary.
+        border | Cantos de tarjeta y separadores. En oscuro es blanco al 18%, decorativo: no llega a 3:1 a propósito, porque a ese nivel el interfaz se convierte en un esquema de alambre.
+        input | Canto de CONTROL: campo, selector, área de texto, interruptor. En oscuro sube a blanco al 35% para cumplir el 3:1 que la norma sí exige a los límites de componente.
+      </ds-tokens>
+      <div class="mt-3 flex items-start gap-3 rounded-xl border border-border bg-muted/40 p-4">
+        <div class="size-9 shrink-0 rounded-md bg-brand ring-1 ring-foreground/10"></div>
+        <div>
+          <code class="font-mono text-xs font-medium">--color-brand</code>
+          <p class="mt-1 text-xs text-pretty text-muted-foreground">
+            El único token del sistema que <strong class="font-medium text-foreground">no tiene valor propio</strong>:
+            no aparece en <code class="font-mono">:root</code> ni en <code class="font-mono">.dark</code>, sólo existe
+            en la capa de registro como <code class="font-mono">--color-brand: var(--primary)</code>
+            (<code class="font-mono">globals.css:137</code>). Por eso no sale en la tabla de arriba: no hay valor que
+            leer, hereda el de <code class="font-mono">--primary</code> en los dos temas.
+          </p>
+        </div>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Estado" src="app/globals.css:203, 331">
+      <ds-tokens>
+        destructive | Borrar y avisar. Nunca se usa como relleno pleno: el botón y la insignia destructivos van a destructive/10 con tinta destructive.
+      </ds-tokens>
+      <div class="mt-3">
+        <ds-both>
+          <div class="flex flex-wrap items-center gap-2">
+            <button class="group/button inline-flex h-8 shrink-0 items-center justify-center gap-1.5 rounded-lg border border-transparent bg-destructive/10 px-2.5 text-sm font-medium whitespace-nowrap text-destructive transition-all outline-none select-none hover:bg-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30">Eliminar atleta</button>
+            <span class="inline-flex h-5 w-fit shrink-0 items-center justify-center gap-1 rounded-4xl border border-transparent bg-destructive/10 px-2 py-0.5 text-xs font-medium whitespace-nowrap text-destructive dark:bg-destructive/20">Vencido</span>
+            <span class="font-mono text-xs text-destructive">text-destructive</span>
+          </div>
+        </ds-both>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Gráficas" src="app/globals.css:207-211, 343-347">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Los cinco tokens de gráfica son <strong class="font-medium text-foreground">grises puros</strong> (croma 0) y
+        valen lo mismo en claro y en oscuro. Es la rampa que trae shadcn de fábrica: esta app no la ha recalibrado,
+        y para datos de dominio usa las paletas de zona y de fase de más abajo.
+      </p>
+      <ds-tokens>
+        chart-1 | Rampa de gráfica, peldaño más claro.
+        chart-2 | Rampa de gráfica.
+        chart-3 | Rampa de gráfica.
+        chart-4 | Rampa de gráfica.
+        chart-5 | Rampa de gráfica, peldaño más oscuro.
+      </ds-tokens>
+    </ds-sec>
+
+    <ds-sec name="Raíl lateral" src="app/globals.css:213-220, 348-358">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El raíl tiene juego propio porque es <em>chrome</em>, no contenido: en oscuro se queda en 0.205 y por debajo de
+        la tarjeta. Lo que lo delimita es su borde, no su fondo.
+      </p>
+      <ds-tokens>
+        sidebar | Fondo del raíl de navegación.
+        sidebar-foreground | Tinta sobre el raíl.
+        sidebar-primary | Marca dentro del raíl.
+        sidebar-primary-foreground | Tinta sobre la marca del raíl.
+        sidebar-accent | Hover y enlace activo del raíl.
+        sidebar-accent-foreground | Tinta sobre el hover del raíl.
+        sidebar-border | Lo que separa el raíl del contenido.
+        sidebar-ring | Foco dentro del raíl.
+      </ds-tokens>
+    </ds-sec>
+
+    <div class="mt-16 mb-8 border-t-2 border-border pt-8">
+      <h2 class="font-heading text-xl font-medium tracking-tight">Las cuatro paletas de dominio</h2>
+      <p class="mt-2 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Esto no viene de shadcn: es de esta app. Son tokens de <em>significado</em>, no de interfaz, y cada uno tuvo que
+        unificar paletas que se contradecían entre pantallas.
+      </p>
+    </div>
+
+    <ds-sec name="Disciplinas" src="app/globals.css:226-229, 360-363">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Las tres únicas que existen. Cambian de valor entre temas: en oscuro suben en luminosidad para no apagarse.
+      </p>
+      <ds-tokens>
+        discipline-natacion | Natación.
+        discipline-ciclismo | Ciclismo.
+        discipline-carrera | Carrera a pie.
+      </ds-tokens>
+    </ds-sec>
+
+    <ds-sec name="Zonas de intensidad" src="app/globals.css:231-239, 365-373">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Ocho zonas en gradación de intensidad, de gris frío a rojo. Valen lo mismo en los dos temas
+        <strong class="font-medium text-foreground">salvo Z8</strong>, que en oscuro se aclara. Se consumen por utilidad
+        con opacidad (<code class="font-mono text-xs">bg-zone-z4/15</code>), nunca por hex literal, y el mapa único está
+        en <code class="font-mono text-xs">components/domain/zone-tokens.ts</code>. Antes Z4 salía verde en la Foto y
+        ámbar en el calendario.
+      </p>
+      <ds-tokens>
+        zone-z1 | Zona 1.
+        zone-z2 | Zona 2.
+        zone-z3 | Zona 3.
+        zone-z4 | Zona 4.
+        zone-z5 | Zona 5.
+        zone-z6 | Zona 6.
+        zone-z7 | Zona 7.
+        zone-z8 | Zona 8. El único que cambia entre temas.
+      </ds-tokens>
+      <div class="mt-3">
+        <ds-both>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Tinte de fila — bg-zone-zN/15 · dark:bg-zone-zN/20</p>
+          <div class="overflow-hidden rounded-lg border border-border">
+            <div class="flex items-center justify-between bg-zone-z1/15 px-3 py-1.5 text-xs dark:bg-zone-z1/20"><span>Z1 · Recuperación</span><span class="font-mono text-muted-foreground">40′</span></div>
+            <div class="flex items-center justify-between bg-zone-z2/15 px-3 py-1.5 text-xs dark:bg-zone-z2/20"><span>Z2 · Aeróbico</span><span class="font-mono text-muted-foreground">1 h 20′</span></div>
+            <div class="flex items-center justify-between bg-zone-z4/15 px-3 py-1.5 text-xs dark:bg-zone-z4/20"><span>Z4 · Umbral</span><span class="font-mono text-muted-foreground">25′</span></div>
+            <div class="flex items-center justify-between bg-zone-z6/15 px-3 py-1.5 text-xs dark:bg-zone-z6/20"><span>Z6 · VO₂ máx</span><span class="font-mono text-muted-foreground">8′</span></div>
+            <div class="flex items-center justify-between bg-zone-z8/15 px-3 py-1.5 text-xs dark:bg-zone-z8/20"><span>Z8 · Neuromuscular</span><span class="font-mono text-muted-foreground">3′</span></div>
+          </div>
+        </ds-both>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Fases del plan" src="app/globals.css:241-255">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Mismos valores en los dos temas. No son un color elegido: son
+        <strong class="font-medium text-foreground">exactamente</strong> los
+        <code class="font-mono text-xs">training_phases.color_hex</code> sembrados en la base de datos, traducidos a la
+        fase canónica. Antes había cuatro paletas de fase distintas —foto, calendario-día, línea de tiempo y tarjeta—
+        que se contradecían entre sí.
+      </p>
+      <ds-tokens>
+        phase-base | Base.
+        phase-build | Específico.
+        phase-peak | Pico.
+        phase-taper | Descarga.
+        phase-maintenance | Mantenimiento.
+        phase-transition | Transición.
+      </ds-tokens>
+    </ds-sec>
+
+    <ds-sec name="Agentes del copiloto" src="app/globals.css:257-279, 375-386">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Paleta <strong class="font-medium text-foreground">numerada, no un token por agente</strong>, y a propósito: la
+        fuente de verdad es el registro de agentes, y un agente nuevo debe salir con identidad propia sin tocar CSS. El
+        índice se declara en el registro o se deriva del identificador con un hash estable, así que hasta un agente ya
+        retirado conserva su color en los mensajes viejos.
+      </p>
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Los tonos se separan a propósito de los de disciplina —un agente no es una disciplina— salvo el 2, que es el
+        cian de natación porque el agente de natación quiere leerse como natación. Son
+        <strong class="font-medium text-foreground">tinta de icono sobre su propio tinte al 15%</strong>, así que el
+        listón es el 3:1 de objeto gráfico; el nombre del agente va aparte, en tinta normal.
+      </p>
+      <ds-tokens>
+        agent-1 | Agente 1. Violeta, el tono de marca.
+        agent-2 | Agente 2. El cian de natación, a propósito.
+        agent-3 | Agente 3.
+        agent-4 | Agente 4.
+        agent-5 | Agente 5.
+        agent-6 | Agente 6.
+      </ds-tokens>
+      <div class="mt-3">
+        <ds-both>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Tinta sobre tinte al 15% — así se usan de verdad</p>
+          <div class="flex flex-wrap gap-2">
+            <span class="inline-flex items-center gap-1.5 rounded-4xl bg-agent-1/15 px-2 py-1 text-xs"><span class="size-2 rounded-full bg-agent-1"></span><span class="text-foreground">Planificador</span></span>
+            <span class="inline-flex items-center gap-1.5 rounded-4xl bg-agent-2/15 px-2 py-1 text-xs"><span class="size-2 rounded-full bg-agent-2"></span><span class="text-foreground">Natación</span></span>
+            <span class="inline-flex items-center gap-1.5 rounded-4xl bg-agent-3/15 px-2 py-1 text-xs"><span class="size-2 rounded-full bg-agent-3"></span><span class="text-foreground">Biblioteca</span></span>
+            <span class="inline-flex items-center gap-1.5 rounded-4xl bg-agent-4/15 px-2 py-1 text-xs"><span class="size-2 rounded-full bg-agent-4"></span><span class="text-foreground">Fuerza</span></span>
+          </div>
+        </ds-both>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Todo junto" src="Composición con los tokens de arriba">
+      <ds-both>
+        <div class="flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10">
+          <div class="grid auto-rows-min items-start gap-1 px-4">
+            <div class="font-heading text-base leading-snug font-medium">Serie de umbral</div>
+            <div class="text-sm text-muted-foreground">Miércoles · natación · 2 400 m</div>
+          </div>
+          <div class="px-4">
+            <div class="flex flex-wrap gap-1.5">
+              <span class="inline-flex h-5 items-center rounded-4xl bg-discipline-natacion/15 px-2 text-xs font-medium"><span class="text-foreground">Natación</span></span>
+              <span class="inline-flex h-5 items-center rounded-4xl bg-zone-z4/20 px-2 text-xs font-medium text-foreground">Z4</span>
+              <span class="inline-flex h-5 items-center rounded-4xl bg-phase-build/20 px-2 text-xs font-medium text-foreground">Específico</span>
+            </div>
+          </div>
+          <div class="flex items-center gap-2 rounded-b-xl border-t border-border bg-muted/50 p-4">
+            <button class="inline-flex h-8 items-center justify-center rounded-lg bg-primary px-2.5 text-sm font-medium text-primary-foreground transition-all hover:bg-primary/90">Asignar</button>
+            <button class="inline-flex h-8 items-center justify-center rounded-lg border border-border bg-background px-2.5 text-sm font-medium transition-all hover:bg-muted dark:border-input dark:bg-input/30">Duplicar</button>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>

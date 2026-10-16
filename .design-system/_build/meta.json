@@ -1,0 +1,92 @@
+{
+  "files": [
+    {
+      "part": "color.html",
+      "out": "foundations/color.html",
+      "group": "Foundations",
+      "title": "Color",
+      "subtitle": "Los tokens de color de la app, con su valor real y para qué se usa cada uno. Además del juego shadcn, esta app tiene cuatro paletas de dominio propias: disciplinas, zonas de intensidad, fases del plan y agentes del copiloto.",
+      "source": "app/globals.css:102-387"
+    },
+    {
+      "part": "type.html",
+      "out": "foundations/type.html",
+      "group": "Foundations",
+      "title": "Tipografía",
+      "subtitle": "Tres familias declaradas, dos caras reales: --font-heading es un alias de --font-sans. La escala es la de Tailwind v4; aquí sólo salen los peldaños que los componentes usan de verdad.",
+      "source": "app/globals.css:105-107 · app/layout.tsx:10-25"
+    },
+    {
+      "part": "layout.html",
+      "out": "foundations/layout.html",
+      "group": "Foundations",
+      "title": "Layout",
+      "subtitle": "Radios derivados de un único --radius, las dos medidas de armazón de la app y las elevaciones. Esta app apenas usa sombra: separa superficies con anillo y con una escalera de luminosidad.",
+      "source": "app/globals.css:167-173, 212, 222-224"
+    },
+    {
+      "part": "icons.html",
+      "out": "foundations/icons.html",
+      "group": "Foundations",
+      "title": "Iconos",
+      "subtitle": "lucide-react 1.16.0. El tamaño no se pone a mano: cada componente lo impone a sus SVG hijos con una regla condicional. Aquí están los once iconos que la capa ui/ importa de verdad.",
+      "source": "components/ui/*.tsx · node_modules/lucide-react 1.16.0"
+    },
+    {
+      "part": "image.html",
+      "out": "foundations/image.html",
+      "group": "Foundations",
+      "title": "Imagen",
+      "subtitle": "El sistema trata la imagen en dos sitios y sólo en dos: el recorte circular del avatar y la imagen a sangre de la tarjeta, que redondea sus cantos según sea primera o última hija.",
+      "source": "components/ui/card.tsx:15 · components/ui/avatar.tsx:20-38"
+    },
+    {
+      "part": "buttons.html",
+      "out": "components/buttons.html",
+      "group": "Components",
+      "title": "Botones e identidad",
+      "subtitle": "Button (6 variantes × 8 tamaños), Badge (6 variantes) y Avatar (3 tamaños, con distintivo y grupo). Button y Badge son los únicos dos componentes con variantes cva de verdad.",
+      "source": "components/ui/button.tsx · badge.tsx · avatar.tsx"
+    },
+    {
+      "part": "cards.html",
+      "out": "components/cards.html",
+      "group": "Components",
+      "title": "Tarjetas y superficies",
+      "subtitle": "Card con sus siete piezas y dos tamaños, Separator en sus dos orientaciones y Skeleton. La tarjeta no lleva sombra: se separa del fondo con anillo, y su pie invierte el relleno.",
+      "source": "components/ui/card.tsx · separator.tsx · skeleton.tsx"
+    },
+    {
+      "part": "dialog.html",
+      "out": "components/dialog.html",
+      "group": "Components",
+      "title": "Capas y avisos",
+      "subtitle": "Los seis componentes que se pintan en un portal por encima de la página: Dialog, AlertDialog, Sheet (4 lados), Popover, Tooltip y los cinco tipos de aviso de Sonner.",
+      "source": "components/ui/dialog.tsx · alert-dialog.tsx · sheet.tsx · popover.tsx · tooltip.tsx · sonner.tsx"
+    },
+    {
+      "part": "forms.html",
+      "out": "components/forms.html",
+      "group": "Components",
+      "title": "Formularios",
+      "subtitle": "Input, Textarea, Label, Select, Switch, Slider e InputGroup. El estado inválido es transversal: lo dispara aria-invalid, no una clase, y en oscuro el canto del control usa --input, no --border.",
+      "source": "components/ui/input.tsx · textarea.tsx · label.tsx · select.tsx · switch.tsx · slider.tsx · input-group.tsx"
+    },
+    {
+      "part": "navigation.html",
+      "out": "components/navigation.html",
+      "group": "Components",
+      "title": "Navegación",
+      "subtitle": "Tabs (2 variantes × 2 orientaciones), DropdownMenu con sus siete tipos de fila y Command, el paletón de búsqueda. Tabs es el tercero y último componente con variantes cva.",
+      "source": "components/ui/tabs.tsx · dropdown-menu.tsx · command.tsx"
+    },
+    {
+      "part": "table.html",
+      "out": "components/table.html",
+      "group": "Components",
+      "title": "Tabla",
+      "subtitle": "Table y sus ocho piezas. No tiene variantes: la fila lleva el hover y el estado seleccionado cableados, y el pie repite el tinte del pie de la tarjeta.",
+      "source": "components/ui/table.tsx"
+    }
+  ]
+}

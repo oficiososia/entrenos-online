@@ -1,0 +1,201 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">Esto no es el shadcn que conoces</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        Los 23 componentes están construidos sobre <strong class="font-medium text-foreground">Base UI</strong>
+        (<code class="font-mono text-xs">@base-ui/react</code> 1.5), no sobre Radix. Se nota en todo: los estados se
+        leen con <code class="font-mono text-xs">data-open</code> y <code class="font-mono text-xs">data-checked</code>
+        en vez de <code class="font-mono text-xs">data-[state=…]</code>, las variantes de tamaño viajan como
+        <code class="font-mono text-xs">data-size</code>, y sólo tres componentes usan
+        <code class="font-mono text-xs">cva</code> de verdad.
+      </p>
+      <p class="text-sm text-pretty text-muted-foreground">
+        Dos de esos tres están en esta ficha. Todas las variantes de abajo se componen a partir de las tablas
+        <code class="font-mono text-xs">cva</code> transcritas literalmente de su fichero: ninguna está redibujada
+        a ojo.
+      </p>
+    </div>
+
+    <ds-sec name="Button · variantes" src="components/ui/button.tsx:6-44">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Seis, y ni una más. Fíjate en <strong class="font-medium text-foreground">destructive</strong>: no es un botón
+        rojo macizo sino un relleno al 10 % con la tinta roja encima, más cerca de una advertencia que de un botón de
+        acción. Y en <strong class="font-medium text-foreground">outline</strong>, que en oscuro cambia de estrategia
+        —pasa a <code class="font-mono text-xs">border-input</code> y a un fondo tenue— porque el borde decorativo no
+        se vería.
+      </p>
+      <ds-both>
+        <div class="flex flex-wrap items-center gap-2">
+          <ds-btn variant="default">Guardar cambios</ds-btn>
+          <ds-btn variant="outline">Duplicar</ds-btn>
+          <ds-btn variant="secondary">Ver plan</ds-btn>
+          <ds-btn variant="ghost">Cancelar</ds-btn>
+          <ds-btn variant="destructive">Eliminar</ds-btn>
+          <ds-btn variant="link">Saber más</ds-btn>
+        </div>
+      </ds-both>
+      <div class="mt-3 rounded-xl border border-border bg-muted/40 p-4">
+        <p class="text-xs text-pretty text-muted-foreground">
+          <strong class="font-medium text-foreground">Un arreglo que sigue en el código.</strong> La variante
+          <code class="font-mono">default</code> lleva un comentario explicando que
+          <code class="font-mono">[a]:hover:</code> sólo casa con <code class="font-mono">&lt;a&gt;</code>, así que la
+          variante primaria —la del CTA de cada pantalla— era la única sin estado
+          <code class="font-mono">:hover</code> al renderizarse como <code class="font-mono">&lt;button&gt;</code>. Hoy
+          usa <code class="font-mono">hover:</code> a secas. La insignia, en cambio,
+          <em>sigue</em> con <code class="font-mono">[a]:hover:</code> en cuatro de sus seis variantes: ahí es
+          deliberado, porque una insignia sólo cambia al pasar por encima si es un enlace.
+        </p>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Button · tamaños" src="components/ui/button.tsx:25-37">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Ocho: cuatro con texto y cuatro cuadrados de sólo icono. El de por defecto mide
+        <strong class="font-medium text-foreground">32 px</strong>, y <code class="font-mono text-xs">lg</code> sólo
+        sube a 36 — este sistema es compacto. Cada escalón ajusta a la vez la altura, el hueco entre elementos, el
+        relleno y el tamaño del icono.
+      </p>
+      <ds-both>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-end gap-2">
+            <ds-btn variant="outline" size="xs">xs · 24</ds-btn>
+            <ds-btn variant="outline" size="sm">sm · 28</ds-btn>
+            <ds-btn variant="outline" size="default">default · 32</ds-btn>
+            <ds-btn variant="outline" size="lg">lg · 36</ds-btn>
+          </div>
+          <div class="flex flex-wrap items-end gap-2">
+            <ds-btn variant="outline" size="icon-xs"><ds-icon name="x"></ds-icon></ds-btn>
+            <ds-btn variant="outline" size="icon-sm"><ds-icon name="x"></ds-icon></ds-btn>
+            <ds-btn variant="outline" size="icon"><ds-icon name="x"></ds-icon></ds-btn>
+            <ds-btn variant="outline" size="icon-lg"><ds-icon name="x"></ds-icon></ds-btn>
+          </div>
+          <div class="flex flex-wrap items-center gap-2">
+            <ds-btn variant="default" size="sm"><ds-icon name="check"></ds-icon>Con icono</ds-btn>
+            <ds-btn variant="default" size="default"><ds-icon name="check"></ds-icon>Con icono</ds-btn>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Los iconos de arriba no llevan clase de tamaño: se lo pone el botón. En
+        <code class="font-mono">xs</code> salen a 12 px, en <code class="font-mono">sm</code> a 14 y en el resto a 16.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Button · la matriz completa" src="6 variantes × 8 tamaños">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Las 48 combinaciones que el componente soporta de verdad, compuestas por la misma tabla que usa
+        <code class="font-mono text-xs">cva</code> en runtime.
+      </p>
+      <div class="overflow-x-auto rounded-xl border border-border bg-card">
+        <table class="w-full caption-bottom text-sm">
+          <thead class="[&_tr]:border-b">
+            <tr class="border-b border-border">
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">variante</th>
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">xs</th>
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">sm</th>
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">default</th>
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">lg</th>
+              <th class="h-10 px-2 text-left align-middle font-medium whitespace-nowrap text-foreground">icon</th>
+            </tr>
+          </thead>
+          <tbody class="[&_tr:last-child]:border-0">
+            <tr class="border-b border-border"><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">default</td><td class="p-2 align-middle"><ds-btn variant="default" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="default" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="default" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="default" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="default" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+            <tr class="border-b border-border"><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">outline</td><td class="p-2 align-middle"><ds-btn variant="outline" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="outline" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="outline" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="outline" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="outline" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+            <tr class="border-b border-border"><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">secondary</td><td class="p-2 align-middle"><ds-btn variant="secondary" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="secondary" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="secondary" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="secondary" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="secondary" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+            <tr class="border-b border-border"><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">ghost</td><td class="p-2 align-middle"><ds-btn variant="ghost" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="ghost" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="ghost" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="ghost" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="ghost" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+            <tr class="border-b border-border"><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">destructive</td><td class="p-2 align-middle"><ds-btn variant="destructive" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="destructive" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="destructive" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="destructive" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="destructive" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+            <tr><td class="p-2 align-middle font-mono text-xs whitespace-nowrap text-muted-foreground">link</td><td class="p-2 align-middle"><ds-btn variant="link" size="xs">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="link" size="sm">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="link" size="default">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="link" size="lg">Texto</ds-btn></td><td class="p-2 align-middle"><ds-btn variant="link" size="icon"><ds-icon name="check"></ds-icon></ds-btn></td></tr>
+          </tbody>
+        </table>
+      </div>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Faltan en la tabla <code class="font-mono">icon-xs</code>, <code class="font-mono">icon-sm</code> e
+        <code class="font-mono">icon-lg</code>, que están arriba en la fila de tamaños: son la misma variante con otra
+        caja cuadrada.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Button · estados" src="components/ui/button.tsx:7">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Todos los estados salen de la cadena base, así que valen igual para las seis variantes. El de foco no es un
+        contorno: son <strong class="font-medium text-foreground">tres píxeles de aro</strong> al 50 % más el borde
+        teñido. Y el de pulsado baja el botón un píxel —salvo si abre un menú, que es lo que dice
+        <code class="font-mono text-xs">active:not-aria-[haspopup]:translate-y-px</code>.
+      </p>
+      <ds-both>
+        <div class="flex flex-wrap items-center gap-3">
+          <ds-btn variant="default">Normal</ds-btn>
+          <ds-btn variant="default" extra="ring-3 ring-ring/50 border-ring">Con foco</ds-btn>
+          <ds-btn variant="default" extra="opacity-50 pointer-events-none">Desactivado</ds-btn>
+          <ds-btn variant="outline" extra="border-destructive ring-3 ring-destructive/20">Inválido</ds-btn>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        El estado inválido no se pide con una clase: lo dispara
+        <code class="font-mono">aria-invalid="true"</code> en el propio elemento. Aquí se ha forzado con las clases
+        equivalentes para que se vea en una imagen estática.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Badge · seis variantes" src="components/ui/badge.tsx:7-28">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Mismos seis nombres que el botón, pero <strong class="font-medium text-foreground">sin tamaños</strong>: la
+        insignia mide siempre 20 px de alto. Lleva <code class="font-mono text-xs">rounded-4xl</code>, que a esa altura
+        la deja en píldora, y fuerza sus iconos a 12 px sin escape posible.
+      </p>
+      <ds-both>
+        <div class="flex flex-wrap items-center gap-2">
+          <ds-badge variant="default">Asignado</ds-badge>
+          <ds-badge variant="secondary">Borrador</ds-badge>
+          <ds-badge variant="destructive">Vencido</ds-badge>
+          <ds-badge variant="outline">Z4</ds-badge>
+          <ds-badge variant="ghost">Opcional</ds-badge>
+          <ds-badge variant="link">Ver ficha</ds-badge>
+        </div>
+      </ds-both>
+      <div class="mt-3">
+        <ds-both>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Con icono — se fuerza a size-3</p>
+          <div class="flex flex-wrap items-center gap-2">
+            <ds-badge variant="default"><ds-icon name="check"></ds-icon>Completado</ds-badge>
+            <ds-badge variant="destructive"><ds-icon name="triangle-alert"></ds-icon>Revisar</ds-badge>
+            <ds-badge variant="outline"><ds-icon name="info"></ds-icon>Nota</ds-badge>
+          </div>
+        </ds-both>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Avatar" src="components/ui/avatar.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Tres tamaños por propiedad <code class="font-mono text-xs">size</code>, que viaja como
+        <code class="font-mono text-xs">data-size</code> y del que cuelgan las piezas hijas. Tiene dos extras que no
+        trae el shadcn de fábrica: un <strong class="font-medium text-foreground">distintivo</strong> en la esquina que
+        se redimensiona solo, y un <strong class="font-medium text-foreground">grupo</strong> que apila avatares
+        solapados con un aro del color del fondo.
+      </p>
+      <ds-both>
+        <div class="space-y-5">
+          <div class="flex flex-wrap items-end gap-4">
+            <div class="relative flex size-6 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten group/avatar" data-size="sm"><span class="flex size-full items-center justify-center rounded-full bg-muted text-xs text-muted-foreground">AL</span></div>
+            <div class="relative flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten group/avatar" data-size="default"><span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">MB</span></div>
+            <div class="relative flex size-10 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten group/avatar" data-size="lg"><span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">JR</span></div>
+            <span class="font-mono text-xs text-muted-foreground">sm · default · lg</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="relative flex size-10 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten group/avatar" data-size="lg">
+              <span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">MB</span>
+              <span class="absolute right-0 bottom-0 z-10 inline-flex size-3 items-center justify-center rounded-full bg-primary text-primary-foreground ring-2 ring-background select-none"></span>
+            </div>
+            <span class="font-mono text-xs text-muted-foreground">AvatarBadge</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <div class="flex -space-x-2 *:ring-2 *:ring-background group/avatar-group">
+              <div class="relative flex size-8 shrink-0 rounded-full ring-2 ring-background select-none"><span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">A</span></div>
+              <div class="relative flex size-8 shrink-0 rounded-full ring-2 ring-background select-none"><span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">B</span></div>
+              <div class="relative flex size-8 shrink-0 rounded-full ring-2 ring-background select-none"><span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">C</span></div>
+              <div class="relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm text-muted-foreground ring-2 ring-background">+4</div>
+            </div>
+            <span class="font-mono text-xs text-muted-foreground">AvatarGroup · AvatarGroupCount</span>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
