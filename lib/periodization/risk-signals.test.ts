@@ -2,10 +2,13 @@ import { describe, it, expect } from "vitest";
 import {
   computeAthleteRiskSignals,
   riskSignalsScore,
+  tieneRealSuficiente,
   THRESHOLD_STALE_DAYS,
   type AthleteSignalContext,
+  type PlannedSignalInput,
   type RealSignalInput,
 } from "./risk-signals";
+import { formaPrevista } from "@/lib/strava/metrics";
 
 /* -------------------------------------------------------------------------- */
 /* Fixture helpers                                                            */
@@ -217,90 +220,103 @@ describe("computeAthleteRiskSignals — acwr_out_of_range (real)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("computeAthleteRiskSignals — real-vs-planeado", () => {
-  it("cae a planeado cuando no hay ninguna actividad real (real=null) y hay target_tss + current_ctl suficientes", () => {
+  /**
+   * La forma PREVISTA tal como la entrega el roster: las semanas (domingo) de
+   * `formaPrevista` desde un ancla real, con la carga de cada semana en sus
+   * 7 días — la misma proyección que la Foto y el mapa.
+   */
+  function prevista(ctl: number, cargas: number[]): PlannedSignalInput {
+    const dia = (n: number) => new Date(Date.UTC(2026, 5, 15 + n)).toISOString().slice(0, 10); // lunes 15-jun
+    const porDia = new Map<string, number>();
+    cargas.forEach((c, i) => {
+      for (let d = 0; d < 7; d += 1) porDia.set(dia(i * 7 + d), c / 7);
+    });
+    const puntos = formaPrevista({ fecha: dia(-1), ctl, atl: ctl }, porDia, dia(0), dia(cargas.length * 7 - 1));
+    return {
+      semanas: cargas.map((tss, i) => {
+        const p = puntos[i * 7 + 6]!;
+        return { ctl: p.ctl, atl: p.atl, tsb: p.tsb, tss };
+      }),
+    };
+  }
+
+  it("cae a previsto cuando no hay ninguna actividad real (real=null) y hay forma prevista del plan", () => {
     const signals = computeAthleteRiskSignals(
       baseCtx({
         real: null,
-        planned: { weeklyTargetTss: [300, 300, 300, 500], currentCtl: 45 },
+        planned: prevista(45, [300, 300, 300, 500]),
       }),
     );
     const acwr = signals.find((s) => s.kind === "acwr_out_of_range");
     expect(acwr).toBeDefined();
     expect(acwr?.source).toBe("planned");
-    expect(acwr?.detail).toContain("planeado");
+    expect(acwr?.detail).toContain("previsto");
   });
 
-  it("cae a planeado cuando el real existe pero tiene muy pocos días de actividad (< 5)", () => {
+  it("cae a previsto cuando el real existe pero tiene muy pocos días de actividad (< 5)", () => {
     const sparseDaily = buildDaily(6, { tss: 0, ctl: 0, atl: 0, tsb: 0 }, {
       40: { tss: 30, ctl: 5, atl: 5, tsb: 0 },
       41: { tss: 30, ctl: 5, atl: 5, tsb: 0 },
     }); // solo 2 días con tss>0 en toda la ventana
+    expect(tieneRealSuficiente({ daily: sparseDaily })).toBe(false);
     const signals = computeAthleteRiskSignals(
       baseCtx({
         real: { daily: sparseDaily },
-        planned: { weeklyTargetTss: [300, 300, 300, 500], currentCtl: 45 },
+        planned: prevista(45, [300, 300, 300, 500]),
       }),
     );
     const acwr = signals.find((s) => s.kind === "acwr_out_of_range");
     expect(acwr?.source).toBe("planned");
   });
 
-  it("prefiere real sobre planeado cuando ambos son viables", () => {
+  it("prefiere real sobre previsto cuando ambos son viables", () => {
     const daily = buildDaily(6, { tss: 300 / 7, ctl: 45, atl: 45, tsb: 0 });
+    expect(tieneRealSuficiente({ daily })).toBe(true);
     const signals = computeAthleteRiskSignals(
       baseCtx({
         real: { daily },
-        planned: { weeklyTargetTss: [300, 300, 300, 500], currentCtl: 45 },
+        planned: prevista(45, [300, 300, 300, 500]),
       }),
     );
-    // Real es "sano" (sin señales); si hubiera preferido planeado (con el pico
-    // de 500) habría un chip de ACWR con source "planned". No debe aparecer.
+    // Real es "sano" (sin señales); si hubiera preferido el previsto (con el
+    // pico de 500) habría un chip de ACWR con source "planned". No debe aparecer.
     expect(signals.find((s) => s.kind === "acwr_out_of_range")).toBeUndefined();
   });
 
-  it("no fabrica señales cuando el planeado no tiene current_ctl (sin ancla, aunque haya semanas suficientes)", () => {
-    const signals = computeAthleteRiskSignals(
-      baseCtx({
-        real: null,
-        planned: { weeklyTargetTss: [300, 300, 300, 500], currentCtl: null },
-      }),
-    );
-    expect(signals.filter((s) => s.source === "planned")).toEqual([]);
-  });
-
-  it("no fabrica señales cuando el planeado tiene current_ctl = 0 (centinela de 'sin dato', no un CTL real)", () => {
-    // Mismo fallo que en la Foto, aquí disfrazado de chip de riesgo: el atleta
-    // real llevaba 50 días sin sincronizar y tenía current_ctl=0, así que el
+  it("sin forma prevista (sin ancla: `formaDeHoy` → null, el roster no la construye) no fabrica señales", () => {
+    // El atleta real llevaba 50 días sin sincronizar y un CTL centinela 0: el
     // roster proyectaba su TSS planeado sobre un cero inventado y le colgaba
-    // "TSB muy bajo" + "Rampa alta". Sin ancla no se afirma nada.
-    const signals = computeAthleteRiskSignals(
-      baseCtx({
-        real: null,
-        planned: { weeklyTargetTss: [900, 900, 900, 1200], currentCtl: 0 },
-      }),
-    );
+    // "TSB muy bajo" + "Rampa alta". La compuerta vive en el ancla
+    // (`resolveStartCtl`, dentro de `formaDeHoy`): sin ella no hay `planned`.
+    const signals = computeAthleteRiskSignals(baseCtx({ real: null, planned: null }));
     expect(signals.filter((s) => s.source === "planned")).toEqual([]);
     expect(signals.find((s) => s.kind === "tsb_very_negative")).toBeUndefined();
     expect(signals.find((s) => s.kind === "ramp_high")).toBeUndefined();
   });
 
-  it("con el MISMO plan pero un CTL de partida real, las señales planeadas sí se emiten", () => {
-    // Control del test anterior: la guarda no apaga el camino planeado entero,
-    // solo el caso sin ancla.
+  it("con un ancla real y un plan de choque, las señales previstas sí se emiten", () => {
     const signals = computeAthleteRiskSignals(
       baseCtx({
         real: null,
-        planned: { weeklyTargetTss: [900, 900, 900, 1200], currentCtl: 60 },
+        planned: prevista(60, [900, 900, 900, 1200]),
       }),
     );
     expect(signals.filter((s) => s.source === "planned").length).toBeGreaterThan(0);
   });
 
-  it("no fabrica señales cuando el planeado tiene menos de 2 semanas no nulas", () => {
+  it("el TSB del chip es el del DOMINGO de la última semana de la forma (el mismo que pinta la Foto)", () => {
+    const planned = prevista(40, [350, 350, 1400]);
+    const signals = computeAthleteRiskSignals(baseCtx({ real: null, planned }));
+    const tsb = signals.find((s) => s.kind === "tsb_very_negative");
+    expect(planned.semanas.at(-1)!.tsb).toBeLessThanOrEqual(-20);
+    expect(tsb?.detail).toContain(`TSB ${Math.round(planned.semanas.at(-1)!.tsb)}`);
+  });
+
+  it("no fabrica señales cuando la forma prevista tiene menos de 2 semanas", () => {
     const signals = computeAthleteRiskSignals(
       baseCtx({
         real: null,
-        planned: { weeklyTargetTss: [null, null, 500], currentCtl: 45 },
+        planned: prevista(45, [500]),
       }),
     );
     expect(signals.filter((s) => s.source === "planned")).toEqual([]);

@@ -20,7 +20,7 @@
  *   1. `lib/format.ts` → `formatDuration`
  *        `45"` · `12'` · `12'30"` · `1h 30'`
  *        Tarjetas, celdas del calendario, totales. El de propósito general.
- *   2. `lib/workouts/cell-matrix.ts` → `notacionDeDosis`
+ *   2. `lib/workouts/grano.ts` → `notacionDeDosis`
  *        `20"` · `3'` · `3'30"`  (y en metros, el número crudo)
  *        La rejilla de la celda. Vive ahí y no en el panel porque los avisos
  *        que se pintan al lado los escribe `matriz-celda.ts`, que no puede
@@ -167,6 +167,18 @@ export function formatNumber(
     minimumFractionDigits: d,
     maximumFractionDigits: d,
   });
+}
+
+/**
+ * Un número CON SU SIGNO y la coma decimal de la casa (`formatNumber`):
+ * `3.46` → `"+3,5"`, `-31` → `"-31"`, `0` → `"0"`. Lo usan el TSB y la rampa
+ * de la Foto y del mapa: la misma cifra se escribe igual en las dos.
+ */
+export function formatNumberConSigno(value: number, decimals = 0): string {
+  // Redondeado ANTES del signo: `-0,04` con un decimal es «0,0», no «-0,0».
+  const r = Number(value.toFixed(decimals));
+  if (r === 0) return formatNumber(0, decimals);
+  return r > 0 ? `+${formatNumber(r, decimals)}` : formatNumber(r, decimals);
 }
 
 /**

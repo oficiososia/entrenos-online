@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import {
+  eleccionesSiguenEnSuEscalera,
   filaDeHuecoNuevo,
+  lineasDelDestino,
   planDeDuplicarHuecos,
   progresionPorOrdenDelGrupo,
   semanasSiguientes,
@@ -88,6 +90,8 @@ describe("planDeDuplicarHuecos", () => {
       fijado: false,
       notas: "en pista",
       carreraId: "carrera-1",
+      // Sin «Progresar» no se pregunta a la política.
+      motivo: null,
     });
     // El orden del día se conserva (días dobles).
     expect(plan.destinos[1]!.nuevos.map((h) => [h.origenId, h.orden])).toEqual([
@@ -331,6 +335,82 @@ describe("«Progresar» en el grupo: la política del entrenador sobre la escale
   it("solo por SUS peldaños: desde el p4 salta el p5 de máquina (p6) y la descarga es su p3", () => {
     const plan = duplicar([hueco({ id: "series", familyId: "fam", peldano: 4, workoutId: 704, nivelRef: 5 })]);
     expect(plan.destinos.map((d) => d.nuevos[0]!.peldano)).toEqual([6, 6, 3]);
+  });
+
+  describe("lo que eliges en la tabla (el selector de cada semana × hueco)", () => {
+    const eleccionesDe = (xs: Array<[string, string, number]>) => {
+      const m = new Map<string, Map<string, number>>();
+      for (const [semana, origen, workoutId] of xs) m.set(semana, new Map([...(m.get(semana) ?? []), [origen, workoutId]]));
+      return m;
+    };
+    const conElecciones = (huecos: HuecoDelGrupo[], xs: Array<[string, string, number]>) =>
+      planDeDuplicarHuecos({
+        origen: SEMANAS[0]!,
+        huecosDelOrigen: huecos,
+        destinos: SEMANAS.slice(1),
+        existentes: new Map(),
+        hoy: HOY_ANTES,
+        sustituir: false,
+        ...progresionPorOrdenDelGrupo({
+          index: indice,
+          levelIdByN: new Map([[5, NIVEL_5]]),
+          semanas: SEMANAS,
+          origen: SEMANAS[0]!,
+          elecciones: eleccionesDe(xs),
+        }),
+      });
+    const series = () => hueco({ id: "series", familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5 });
+    const test = () => hueco({ id: "test", dia: 4, familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5, fijado: true });
+
+    it("manda en su semana (también un peldaño de máquina, elegido a mano); la carga siguiente sigue desde ahí y la descarga baja uno de SU base", () => {
+      const plan = conElecciones([series()], [["s2", "series", 705]]);
+      expect(plan.destinos.map((d) => [d.nuevos[0]!.peldano, d.nuevos[0]!.workoutId, d.nuevos[0]!.motivo])).toEqual([
+        [5, 705, "elegido"],
+        [6, 706, "sube"],
+        [1, 701, "descarga"],
+      ]);
+    });
+
+    it("un hueco fijado nunca se elige: la elección que le llegue se ignora y su tabla no lleva selector", () => {
+      const plan = conElecciones([test()], [["s2", "test", 705]]);
+      expect(plan.destinos.map((d) => [d.nuevos[0]!.peldano, d.nuevos[0]!.workoutId, d.nuevos[0]!.motivo])).toEqual([
+        [2, 702, null],
+        [2, 702, null],
+        [2, 702, null],
+      ]);
+      const [linea] = lineasDelDestino(plan.destinos[0]!, () => "b:70", new Map([[702, "6x400 Z4"]]));
+      expect(linea).toMatchObject({ sourceId: "test", escalera: null, motivo: "fijado", workoutId: 702, titulo: "6x400 Z4" });
+    });
+
+    it("la huella cubre lo que eliges: elegir el mismo peldaño que pone la regla también la cambia", () => {
+      const sinElegir = conElecciones([series()], []);
+      const mismoQueLaRegla = conElecciones([series()], [["s2", "series", 703]]);
+      expect(mismoQueLaRegla.destinos[0]!.nuevos[0]).toMatchObject({ peldano: 3, workoutId: 703, motivo: "elegido" });
+      expect(sinElegir.destinos[0]!.nuevos[0]).toMatchObject({ peldano: 3, workoutId: 703, motivo: "sube" });
+      expect(mismoQueLaRegla.huella).not.toBe(sinElegir.huella);
+      expect(conElecciones([series()], [["s2", "series", 703]]).huella).toBe(mismoQueLaRegla.huella);
+    });
+
+    it("una elección que no es de su escalera la ignora la regla y la escritura la rechaza", () => {
+      const ajena = conElecciones([series()], [["s2", "series", 999]]);
+      expect(ajena.huella).toBe(conElecciones([series()], []).huella);
+      const { escaleraDelHueco } = progresionPorOrdenDelGrupo({ index: indice, levelIdByN: new Map([[5, NIVEL_5]]), semanas: SEMANAS, origen: SEMANAS[0]! });
+      expect(eleccionesSiguenEnSuEscalera(eleccionesDe([["s2", "series", 705]]), [series(), test()], escaleraDelHueco)).toBe(true);
+      expect(eleccionesSiguenEnSuEscalera(eleccionesDe([["s2", "series", 999]]), [series(), test()], escaleraDelHueco)).toBe(false);
+      expect(eleccionesSiguenEnSuEscalera(eleccionesDe([["s2", "test", 705]]), [series(), test()], escaleraDelHueco)).toBe(false);
+      expect(eleccionesSiguenEnSuEscalera(eleccionesDe([["s2", "otro", 705]]), [series(), test()], escaleraDelHueco)).toBe(false);
+    });
+
+    it("la tabla de una semana: selector solo en el hueco con escalera y sin fijar, con su día", () => {
+      const libre = hueco({ id: "fuerza", dia: 5, disciplina: "gimnasio", familyId: null, peldano: null, workoutId: null, titulo: "Fuerza A" });
+      const plan = conElecciones([series(), test(), libre], []);
+      const lineas = lineasDelDestino(plan.destinos[0]!, () => "b:70", new Map([[702, "6x400 Z4"]]));
+      expect(lineas.map((l) => [l.sourceId, l.fecha, l.escalera, l.workoutId, l.motivo, l.titulo])).toEqual([
+        ["series", "2026-10-27", "b:70", 703, "sube", null],
+        ["test", "2026-10-29", null, 702, "fijado", "6x400 Z4"],
+        ["fuerza", "2026-10-30", null, null, "no_es_de_catalogo", "Fuerza A"],
+      ]);
+    });
   });
 
   it("la huella cambia si cambia lo que se escribiría, y es la misma con los mismos datos", () => {

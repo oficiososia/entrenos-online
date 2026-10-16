@@ -49,6 +49,7 @@ import {
   applyTemplateToAthlete,
   type PlanTemplateListItem,
 } from "@/app/(app)/periodization/template-actions";
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 
 interface AthleteLite {
   id: string;
@@ -192,7 +193,7 @@ export function PlanTemplateApplyDialog({
         toast.success(`Plan creado ${paraQuien}desde «${template.name}».`);
       }
       setOpen(false);
-      router.push(`/periodization/${res.data.id}`);
+      router.push(rutaDelPlan({ id: res.data.id, athleteId }));
     });
   }
 

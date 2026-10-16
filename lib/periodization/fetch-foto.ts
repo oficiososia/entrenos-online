@@ -1,7 +1,8 @@
 /**
  * Wrapper server-only con caché por petición de `fetchPeriodizationFoto`; el núcleo puro está en fetch-foto-core.ts
  * para testearlo sin server-only.
- * Lo llama app/(app)/periodization/[id]/page.tsx.
+ * Lo llaman app/(app)/periodization/[id]/page.tsx y `cargarFotoDelPlan` (foto-del-plan.ts,
+ * con el mapa ya leído).
  */
 import "server-only";
 
@@ -23,11 +24,13 @@ export { mapPhaseCodeToLabel } from "./fetch-foto-core";
 export const fetchPeriodizationFoto = cache(
   async function fetchPeriodizationFoto(
     periodizationId: string,
+    opts?: Parameters<typeof fetchPeriodizationFotoWithClient>[2],
   ): Promise<PeriodizationFoto | null> {
     const supabase = await createClient();
     return fetchPeriodizationFotoWithClient(
       supabase as unknown as SupabaseLike,
       periodizationId,
+      opts,
     );
   },
 );

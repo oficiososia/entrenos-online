@@ -33,6 +33,8 @@ import {
   type MethodologyAiContext,
 } from "@/lib/ai/methodology-context";
 import { checkRateLimit } from "@/lib/rate-limit";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import type { ClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva";
 import { logEvent } from "@/lib/logger";
 import { registrarError } from "@/lib/errores-registro";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
@@ -95,8 +97,14 @@ interface ChatRequestBody {
 
 type ChatToolsRecord = typeof chatTools;
 
-function selectTools(agent: AgentId): Partial<ChatToolsRecord> {
-  const allowed = new Set(agentToolNames(agent));
+// Con las funciones en reserva que el entrenador ha encendido: sin ellas, las
+// tools que escriben la estructura del plan por fuera del mapa no se le dan
+// al modelo (`TOOLS_EN_RESERVA`, lib/ai/agent-tools.ts).
+function selectTools(
+  agent: AgentId,
+  encendidas: readonly ClaveFuncionEnReserva[],
+): Partial<ChatToolsRecord> {
+  const allowed = new Set(agentToolNames(agent, encendidas));
 
   return Object.fromEntries(
     Object.entries(chatTools).filter(([key]) => allowed.has(key)),
@@ -117,6 +125,7 @@ function buildForcedAgentTurn(
   opts: {
     libraryContext?: unknown;
     methodologyCtx?: MethodologyAiContext | null;
+    encendidas: readonly ClaveFuncionEnReserva[];
   },
 ): { systemPrompt: string; activeTools: Partial<ChatToolsRecord> } {
   const librarySection =
@@ -127,18 +136,20 @@ function buildForcedAgentTurn(
   if (agent === "natacion") {
     return {
       systemPrompt: buildSwimAgentPrompt() + librarySection,
-      activeTools: selectTools("natacion"),
+      activeTools: selectTools("natacion", opts.encendidas),
     };
   }
   if (agent === "biblioteca") {
     return {
       systemPrompt: buildLibraryAgentPrompt() + librarySection,
-      activeTools: selectTools("biblioteca"),
+      activeTools: selectTools("biblioteca", opts.encendidas),
     };
   }
   return {
-    systemPrompt: buildPlanningAgentPrompt(opts.methodologyCtx ?? null),
-    activeTools: selectTools("planificacion"),
+    systemPrompt: buildPlanningAgentPrompt(opts.methodologyCtx ?? null, {
+      motorDeLaFoto: opts.encendidas.includes("motor_foto"),
+    }),
+    activeTools: selectTools("planificacion", opts.encendidas),
   };
 }
 
@@ -361,6 +372,12 @@ export async function POST(req: Request) {
     .map((m) => extractUserText(m))
     .find((t) => t.length > 0) ?? "";
 
+  // Funciones en reserva encendidas por el entrenador (Ajustes › En reserva).
+  // Fail-soft: si la lectura falla, ninguna — las tools que escriben la
+  // estructura del plan por fuera del mapa se quedan fuera.
+  const { visibles: encendidas } = await leerFuncionesEnReserva();
+  const motorDeLaFoto = encendidas.includes("motor_foto");
+
   // AGENTE FIJADO POR EL COACH (barra del hilo). Manda sobre el orquestador:
   // si ha elegido a mano, el router no tiene nada que decidir. Se valida contra
   // el registro — el valor llega del cliente y podría ser cualquier cosa.
@@ -379,6 +396,7 @@ export async function POST(req: Request) {
     const turn = buildForcedAgentTurn(forcedAgent, {
       libraryContext,
       methodologyCtx,
+      encendidas,
     });
     systemPrompt = turn.systemPrompt;
     activeTools = turn.activeTools;
@@ -388,10 +406,10 @@ export async function POST(req: Request) {
       typeof (libraryContext as { discipline?: unknown }).discipline === "string"
         ? ((libraryContext as { discipline: string }).discipline)
         : null;
-    // ¿Hay REJILLA abierta? El router la necesita para no mandar a Swim Pro un
-    // turno de rejilla de natación: `grow_cell_matrix` solo la tiene el agente
-    // de biblioteca y Swim Pro se quedaba sin la tool que la pantalla acababa
-    // de ofrecer en el chip «Añadir una columna».
+    // ¿Hay REJILLA abierta? El router la necesita para que un turno sobre la
+    // rejilla derivada lo lleve el agente de biblioteca, que es el que recibe
+    // la tabla del nivel (`copilot-grid-actions.ts`) y abre el panel de
+    // escribir con lo que él pida.
     const hasGrid =
       (libraryContext as { grid?: unknown } | null)?.grid != null;
     const agentId = await routeLibraryAgent({
@@ -407,12 +425,12 @@ export async function POST(req: Request) {
       // (improveWorkoutId) y se lo pase a vary_swim_block sin pedirlo.
       systemPrompt =
         buildSwimAgentPrompt() + buildLibraryContextSection(libraryContext);
-      activeTools = selectTools("natacion");
+      activeTools = selectTools("natacion", encendidas);
     } else {
       // Agente Biblioteca (general): diseñar contenido reutilizable.
       systemPrompt =
         buildLibraryAgentPrompt() + buildLibraryContextSection(libraryContext);
-      activeTools = selectTools("biblioteca");
+      activeTools = selectTools("biblioteca", encendidas);
     }
   } else if (planningContext != null && isSwimAgentIntent(lastUserText)) {
     // `/chat` trae planningContext SIEMPRE, pero una petición de NATACIÓN
@@ -424,7 +442,7 @@ export async function POST(req: Request) {
     // libraryContext (no hay); el prompt de natación funciona sin él.
     agentMeta = AGENT_META.natacion;
     systemPrompt = buildSwimAgentPrompt();
-    activeTools = selectTools("natacion");
+    activeTools = selectTools("natacion", encendidas);
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.
     const methodologyCtx = await resolveMethodologyContext(
@@ -432,13 +450,13 @@ export async function POST(req: Request) {
       planningContext,
     );
     systemPrompt =
-      buildPlanningAgentPrompt(methodologyCtx) +
+      buildPlanningAgentPrompt(methodologyCtx, { motorDeLaFoto }) +
       buildPlanningContextSection(planningContext);
-    activeTools = selectTools("planificacion");
+    activeTools = selectTools("planificacion", encendidas);
   } else {
     // Default: planning agent without athlete context.
-    systemPrompt = buildPlanningAgentPrompt();
-    activeTools = selectTools("planificacion");
+    systemPrompt = buildPlanningAgentPrompt(null, { motorDeLaFoto });
+    activeTools = selectTools("planificacion", encendidas);
   }
 
   // Por qué terminó este turno. Lo fijan `execute` (caso normal) y `onAbort`

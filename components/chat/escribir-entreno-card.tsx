@@ -82,9 +82,9 @@ export function EscribirEntrenoCard({ output }: { output: unknown }) {
           }
         : {}),
       texto: salida.texto,
-      // Lo ha escrito la máquina y él lo revisa: si lo guarda tal cual, es
-      // material aprobado, no tecleado por él.
-      origen: "ia",
+      // Lo ha preparado el copiloto: si lo guarda tal cual sigue siendo de
+      // máquina (`machine_generated`); si lo toca, es suyo.
+      origen: "copiloto",
       nota: salida.nota ?? "Lo ha preparado el copiloto. Revisa la lectura antes de guardar.",
     });
   }

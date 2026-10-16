@@ -17,7 +17,6 @@
  */
 
 import { rampCapPerWeek, type RampDiscipline } from "@/lib/planning/ctl-objetivo";
-import { ALPHA_ATL, ALPHA_CTL, pasoEwma } from "@/lib/planning/doctrina-carga";
 import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 
 /* -------------------------------------------------------------------------- */
@@ -52,9 +51,9 @@ import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
  * (`fetch-foto-core.ts` para la Foto, `risk-signals.ts` para el roster) se
  * abstienen de proyectar cuando devuelve `known: false`.
  *
- * NOTA: no toca la FORMULA de PMC/TSB/CTL/ATL (`projectWeeklyPmc` abajo, EWMA
- * 42/7 estandar Coggan/Friel) — solo de donde parte y que se publica cuando no
- * se sabe.
+ * NOTA: no toca la FORMULA de PMC/TSB/CTL/ATL (`formaPrevista`,
+ * lib/strava/metrics.ts, EWMA 42/7 estandar Coggan/Friel) — solo de donde
+ * parte y que se publica cuando no se sabe.
  */
 export type StartCtlUnknownReason =
   /** El CTL es NULL / no numerico: no hay con que calcularlo. */
@@ -128,109 +127,29 @@ export function resolveStartCtl(
 }
 
 /* -------------------------------------------------------------------------- */
-/* TSB / forma proyectada (PMC simple semanal)                                */
+/* TSB / forma prevista                                                        */
 /* -------------------------------------------------------------------------- */
 
 /**
- * Constantes de tiempo y alphas del EWMA: `@/lib/planning/doctrina-carga`
- * (FUENTE UNICA, compartida con `pmc.ts` y con el juez de calidad). Antes esto
- * era una copia local del 42/7 y de la exponencial.
- */
-
-/**
- * PMC semanal aproximado: en vez de EWMA diaria (que exige el historial
- * dia-a-dia de TSS real, no disponible para semanas FUTURAS planeadas), se
- * aproxima cada semana como si su carga total (TSS o ECO planeado) se
- * repartiera uniformemente en sus 7 dias y se aplican los pasos EWMA diarios
- * siete veces con ese daily_load = weekly_load / 7.
+ * La proyección de CTL/ATL/TSB NO vive aquí: es `formaPrevista`
+ * (`lib/strava/metrics.ts`, junto al PMC real cuya recursión continúa), con la
+ * carga del plan de `cargaDiariaDelPlan` (`./carga-del-plan.ts`). Aquí quedan
+ * el ancla (`resolveStartCtl`, arriba) y lo que se lee de la serie semanal:
+ * el semáforo del TSB, la rampa y el ACWR.
  *
- * [heuristica] Esto es una aproximacion deliberada para PROYECTAR semanas que
- * aun no tienen entrenos reales dia a dia. No sustituye el PMC diario real
- * (`lib/planning/pmc.ts`) para el pasado/presente, que usa TSS real dia a dia.
- * Aqui el objetivo es responder "si el plan se cumple tal cual, ¿que forma
- * (TSB) tendre la semana de la carrera?": la pregunta #1 que un coach de IM
- * hace segun `revision-mockup.md` P1.2.
+ * Antes había aquí DOS proyectores (uno semanal, con la carga repartida en 7
+ * días, y uno diario) que cada pantalla alimentaba con otra carga y arrancaba
+ * en el lunes del plan con ATL = CTL: la Foto con ECO (otra moneda) o cero, el
+ * mapa con la estimación por horas. Misma semana, TSB +3,2 en la Foto y −31 en
+ * el mapa (plan deea0d1f, 19-oct-2026).
  */
-export interface WeeklyPmcInput {
-  /** Carga semanal (TSS o ECO, misma unidad en toda la serie) planeada. */
-  weeklyLoad: number | null;
-}
 
+/** Un cierre de semana (o de día) de la forma: lo que leen la rampa y el semáforo. */
 export interface WeeklyPmcPoint {
-  /** CTL al FINAL de la semana (tras aplicar los 7 pasos EWMA). */
   ctl: number;
-  /** ATL al FINAL de la semana. */
   atl: number;
-  /** TSB al FINAL de la semana = ctl - atl. */
+  /** = ctl - atl. */
   tsb: number;
-}
-
-/**
- * Proyecta CTL/ATL/TSB semana a semana desde un `startCtl`/`startAtl` (el
- * estado actual real del atleta, el CTL de hoy: ver `./ctl-de-hoy.ts`) aplicando la carga PLANEADA
- * (TSS o ECO) de cada semana como si fuera TSS diario uniforme.
- *
- * Si `startAtl` no esta disponible (no existe `athletes.current_atl` en el
- * esquema hoy: ver `v2-fields.md`), se aproxima `startAtl = startCtl` (TSB=0,
- * "ni fresco ni fatigado"), documentado como heuristica de arranque neutra.
- *
- * Semanas sin carga planeada (`weeklyLoad == null`) se tratan como
- * `weeklyLoad = 0` para no romper la serie (la proyeccion sigue, refleja el
- * descanso), pero el caller puede decidir no pintar la celda si lo prefiere.
- *
- * CONTRATO DEL ANCLA: `startCtl` debe ser un CTL CONOCIDO. El caller resuelve
- * antes con `resolveStartCtl` y NO llama a esta funcion si devuelve
- * `known: false` — pasar el centinela 0 produce una serie tecnicamente
- * correcta pero fisiologicamente falsa (TSB de -150, rampas de +30). Esta
- * funcion es solo la formula; la decision de "hay o no hay dato" vive arriba.
- */
-export function projectWeeklyPmc(
-  startCtl: number,
-  startAtl: number | null,
-  weeks: WeeklyPmcInput[],
-): WeeklyPmcPoint[] {
-  // La semana es 7 días de carga uniforme sobre el MISMO proyector diario:
-  // una sola recursión para las dos granularidades (bit a bit igual que la
-  // versión con el bucle en línea que había aquí).
-  const daily: number[] = [];
-  for (const w of weeks) {
-    const weeklyLoad = w.weeklyLoad != null && Number.isFinite(w.weeklyLoad) ? w.weeklyLoad : 0;
-    for (let d = 0; d < 7; d += 1) daily.push(weeklyLoad / 7);
-  }
-  const points = projectDailyPmc(startCtl, startAtl, daily);
-  return weeks.map((_, i) => points[i * 7 + 6]!);
-}
-
-/**
- * Proyecta CTL/ATL/TSB DÍA A DÍA desde un ancla conocida aplicando una carga
- * PLANEADA por día (TSS). Es la recursión de `pasoEwma` con las alphas de
- * `doctrina-carga.ts` — la misma que el PMC real (`computePMC`,
- * lib/strava/metrics.ts) — pero arrancando en el CTL de partida en vez de en 0.
- *
- * Existe para quien necesita el valor de UN DÍA (la frescura la mañana de una
- * carrera, `lib/periodization/mapa-temporada/`) y no el cierre de semana que da
- * `projectWeeklyPmc`, que ahora es un muestreo de esta.
- *
- * Mismo CONTRATO DEL ANCLA que `projectWeeklyPmc`: `startCtl` debe venir de
- * `resolveStartCtl` con `known: true`. `startAtl` null → `startCtl` (TSB 0,
- * arranque neutro). Cargas null/no finitas cuentan como 0 (descanso).
- * Cada punto es el estado al FINAL de ese día.
- */
-export function projectDailyPmc(
-  startCtl: number,
-  startAtl: number | null,
-  dailyLoads: ReadonlyArray<number | null>,
-): WeeklyPmcPoint[] {
-  let ctl = Number.isFinite(startCtl) ? startCtl : 0;
-  let atl = startAtl != null && Number.isFinite(startAtl) ? startAtl : ctl;
-  const out: WeeklyPmcPoint[] = [];
-  for (const raw of dailyLoads) {
-    const load = raw != null && Number.isFinite(raw) ? raw : 0;
-    ctl = pasoEwma(ctl, load, ALPHA_CTL);
-    atl = pasoEwma(atl, load, ALPHA_ATL);
-    out.push({ ctl, atl, tsb: ctl - atl });
-  }
-  return out;
 }
 
 /**
@@ -358,9 +277,10 @@ const ACWR_GREEN_MIN = 0.8;
 const ACWR_GREEN_MAX = 1.3;
 
 /**
- * Calcula el ACWR semana a semana sobre una serie de cargas PLANEADAS
- * (TSS o ECO, la misma moneda que se este mostrando: ver toggle ECO/TSS de
- * la foto). Ventana cronica = media de las hasta 4 semanas previas
+ * Calcula el ACWR semana a semana sobre una serie de cargas PLANEADAS, en
+ * una sola moneda: la Foto y el roster le pasan el TSS con el que se proyecta
+ * la forma (`cargaDiariaDelPlan`); la serie real, el TSS de las actividades.
+ * Ventana cronica = media de las hasta 4 semanas previas
  * disponibles (menos si el plan tiene menos historial, p.ej. semana 2).
  *
  * Semaforo (coach, `revision-mockup.md` P0.4):

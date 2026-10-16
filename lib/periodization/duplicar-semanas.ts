@@ -66,7 +66,6 @@ import {
   proyectarSemana,
   redosificarFuerza,
   tituloDeDosisDeFuerza,
-  type CoordenadaDelNivel,
   type EscalerasParaElegir,
   type ItemDeFuerza,
   type LineaDeProyeccion,
@@ -79,8 +78,7 @@ import { claveDelNivel, escaleraDelNivel, type DesdeSuEleccion } from "./progres
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { isMissingColumnError } from "./validation-queue";
-import { esDeMaquina } from "@/lib/library/version-lineage";
-import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
+import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -92,13 +90,15 @@ export { MAX_SEMANAS_DUPLICAR };
 
 /**
  * Una elección suya en el selector del resumen: en ESA semana destino, para ESA
- * sesión de la semana base, ESE peldaño. Solo vale un peldaño de SU nivel; otro
- * id se ignora y decide la regla (que es lo que el resumen enseña).
+ * fila de la semana base, ESE peldaño. Solo vale un peldaño de SU nivel; otro
+ * id se ignora y decide la regla (que es lo que el resumen enseña). La MISMA
+ * para el duplicado del grupo (lib/grupos/duplicar-huecos.ts), donde la fila
+ * origen es un hueco: la tabla que la produce es una (`TablaDePeldanos`).
  */
 export interface EleccionDeSesion {
   /** `microcycles.id` de la semana destino. */
   semana: string;
-  /** `workout_assignments.id` de la fila ORIGEN. */
+  /** La fila ORIGEN: `workout_assignments.id` (atleta) o `group_plan_slots.id` (grupo). */
   origen: string;
   workoutId: number;
 }
@@ -131,8 +131,11 @@ export function eleccionesSiguenEnSuNivel(
   return true;
 }
 
-/** Las elecciones por semana destino y, dentro, por fila origen. Lo malformado se descarta. */
-function eleccionesPorSemana(
+/**
+ * Las elecciones por semana destino y, dentro, por fila origen. Lo malformado
+ * se descarta. La usan los dos duplicados (atleta y grupo).
+ */
+export function eleccionesPorSemana(
   elecciones: readonly EleccionDeSesion[] | undefined,
 ): Map<string, Map<string, number>> {
   const out = new Map<string, Map<string, number>>();
@@ -975,93 +978,26 @@ export interface PrevisualizacionSemana {
   proyeccion: ResumenPrevioDeProyeccion | null;
 }
 
-const DISCIPLINAS_DE_LA_REJILLA = new Set<CoordenadaDelNivel["disciplina"]>(["natacion", "ciclismo", "carrera"]);
-const OBJETIVOS_DE_LA_REJILLA = new Set(SCAFFOLD_OBJECTIVES.map((o) => o.code));
-
 /**
- * El texto y la procedencia de cada peldaño que el selector ofrece, y dónde se
- * escribiría otro de ese nivel. Lecturas acotadas a los ids que salen en el
- * resumen. Si una falla, el resumen falla y lo dice: un selector sin textos
- * sería «la consulta falló» pintado como «no hay nada».
+ * Las escaleras que salen en el resumen (las de las filas con selector) y los
+ * entrenos fuera de escalera, leídos con LA lectura del selector
+ * (`cargarEscalerasParaElegir`, escaleras-para-elegir.ts).
  */
-async function cargarEscalerasParaElegir(
+function cargarEscalerasDelResumen(
   supabase: SupabaseLike,
   index: readonly CatalogBlockRow[],
   proyectadas: ReadonlyMap<string, DestinoProyectado>,
-): Promise<Resultado<{ escaleras: EscalerasParaElegir; textos: Map<number, string> }>> {
-  // Las escaleras que salen, por clave, y los entrenos fuera de escalera.
-  const porClave = new Map<string, CatalogBlockRow[]>();
+) {
+  const escaleras: CatalogBlockRow[][] = [];
   const ids = new Set<number>();
   for (const d of proyectadas.values()) {
     for (const p of d.proyeccion) {
       if (p.workoutIdOrigen == null) continue;
       ids.add(p.workoutIdOrigen);
-      if (p.escalera.length === 0) continue;
-      const fila = index.find((r) => r.workoutId === p.workoutIdOrigen);
-      const clave = fila ? claveDelNivel(fila) : null;
-      if (!fila || clave == null || porClave.has(clave)) continue;
-      const escalera = escaleraDelNivel(index, fila.workoutId);
-      porClave.set(clave, escalera);
-      for (const r of escalera) ids.add(r.workoutId);
+      if (p.escalera.length > 0) escaleras.push(escaleraDelNivel(index, p.workoutIdOrigen));
     }
   }
-  if (ids.size === 0) return { ok: true, data: { escaleras: {}, textos: new Map() } };
-
-  const [workouts, disciplinas, objetivos, niveles] = await Promise.all([
-    supabase.from("workouts").select("id, description, source").in("id", [...ids]),
-    supabase.from("disciplines").select("id, code"),
-    supabase.from("objectives").select("id, code"),
-    supabase.from("athlete_levels").select("id, n"),
-  ]);
-  const fallo = [workouts, disciplinas, objetivos, niveles].find((r) => r.error);
-  if (fallo) {
-    console.error("[previsualizarDuplicado] leer los peldaños", fallo.error);
-    return { ok: false, error: "No he podido leer tus peldaños de esos niveles." };
-  }
-
-  const textos = new Map<number, string>();
-  const maquina = new Map<number, boolean>();
-  for (const w of (workouts.data ?? []) as Array<{ id: number; description: string | null; source: string | null }>) {
-    textos.set(w.id, (w.description ?? "").trim());
-    // «Máquina»: la misma marca que la progresión automática no recorre.
-    maquina.set(w.id, esDeMaquina(w.source));
-  }
-  const codigoDisciplina = new Map(
-    ((disciplinas.data ?? []) as Array<{ id: number; code: string }>).map((d) => [d.id, d.code]),
-  );
-  const codigoObjetivo = new Map(
-    ((objetivos.data ?? []) as Array<{ id: number; code: string }>).map((o) => [o.id, o.code]),
-  );
-  const numeroNivel = new Map(((niveles.data ?? []) as Array<{ id: number; n: number }>).map((l) => [l.id, l.n]));
-
-  const escaleras: EscalerasParaElegir = {};
-  for (const [clave, escalera] of porClave) {
-    const muestra = escalera[0]!;
-    const disciplina = codigoDisciplina.get(muestra.disciplineId) as CoordenadaDelNivel["disciplina"] | undefined;
-    const objetivo = codigoObjetivo.get(muestra.objectiveId);
-    const nivel = numeroNivel.get(muestra.levelId);
-    const coordenada: CoordenadaDelNivel | null =
-      disciplina &&
-      DISCIPLINAS_DE_LA_REJILLA.has(disciplina) &&
-      objetivo &&
-      OBJETIVOS_DE_LA_REJILLA.has(objetivo) &&
-      muestra.zoneCode &&
-      typeof nivel === "number" &&
-      nivel >= 1 &&
-      nivel <= 10
-        ? { disciplina, zona: muestra.zoneCode, objetivo, nivel, blockId: muestra.blockId ?? null }
-        : null;
-    escaleras[clave] = {
-      peldanos: escalera.map((r) => ({
-        workoutId: r.workoutId,
-        indice: r.variationIndex ?? 0,
-        texto: textos.get(r.workoutId) ?? "",
-        maquina: maquina.get(r.workoutId) ?? true,
-      })),
-      coordenada,
-    };
-  }
-  return { ok: true, data: { escaleras, textos } };
+  return cargarEscalerasParaElegir(supabase, escaleras, ids);
 }
 
 /**
@@ -1154,7 +1090,7 @@ export async function previsualizarDuplicado(
       index,
       eleccionesPorSemana(opts.elecciones),
     );
-    const detalle = await cargarEscalerasParaElegir(supabase, index, proyectadas);
+    const detalle = await cargarEscalerasDelResumen(supabase, index, proyectadas);
     if (!detalle.ok) return detalle;
     escaleras = detalle.data.escaleras;
     textos = detalle.data.textos;

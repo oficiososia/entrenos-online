@@ -161,6 +161,7 @@ export function ImportTpCelda() {
       `${d.escritas} ${d.escritas === 1 ? "casilla escrita" : "casillas escritas"}` +
         (d.pisadas > 0 ? `, ${d.pisadas} de ellas pisando lo que había` : "") +
         (d.saltadas_identicas > 0 ? `. ${d.saltadas_identicas} ya estaban igual y no se han tocado` : "") +
+        (d.duplicadas > 0 ? `. ${d.duplicadas} ya estaban en otro sitio de su nivel y no se han duplicado` : "") +
         ".",
     );
     if (d.fallidas.length > 0) toast.error(`${d.fallidas.length} niveles no se pudieron guardar: ${d.fallidas[0].error}`);

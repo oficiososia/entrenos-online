@@ -9,6 +9,7 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import { classifyDeviation, type CompareTableResult, type DeviationLevel } from "@/lib/periodization/compare-core";
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 
 /**
  * Vista de varianza multi-atleta (Fase 7, cierre: `diseno.md` §4.4,
@@ -112,7 +113,7 @@ export function PeriodizationCompareTable({ data }: { data: CompareTableResult }
               <tr key={row.periodization_id}>
                 <td className="sticky left-0 z-10 whitespace-nowrap border-r border-b border-border bg-background px-2 py-1.5 text-left">
                   <Link
-                    href={`/periodization/${row.periodization_id}`}
+                    href={rutaDelPlan({ id: row.periodization_id, athleteId: row.athlete_id })}
                     className="font-medium text-foreground hover:underline"
                   >
                     {row.athlete_name}

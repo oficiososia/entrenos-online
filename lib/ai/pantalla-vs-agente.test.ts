@@ -9,12 +9,12 @@ import { GRID_QUICK_PROMPTS } from "@/components/library/quick-prompts"
  * el agente al que enruta ese mismo texto.
  *
  * ── EL DESAJUSTE QUE ESTO CIERRA ───────────────────────────────────────────
- * `grow_cell_matrix` solo la tiene el agente de BIBLIOTECA (`agent-tools.ts`),
- * y a propósito: la rejilla es de cualquier disciplina y su motor no sabe de
- * piscinas. Pero el chip «Añadir una columna» manda un texto con «nueva» y
- * «propones», que disparan `CREATE_INTENT_RE`; en una rejilla de NATACIÓN eso
- * hacía saltar `discipline === "natacion" && wantsCreate → natacion` y el turno
- * se iba a Swim Pro, que NO lleva la tool que la pantalla acababa de ofrecer.
+ * `abrir_escribir_entreno` —la única puerta para guardar una derivada de la
+ * rejilla— la tiene el agente de BIBLIOTECA (`agent-tools.ts`) y no Swim Pro.
+ * Un chip de rejilla que diga «nueva» dispara `CREATE_INTENT_RE`; en una
+ * rejilla de NATACIÓN eso hacía saltar `discipline === "natacion" &&
+ * wantsCreate → natacion` y el turno se iba a Swim Pro, que NO lleva la tool
+ * que la pantalla acababa de ofrecer (el 27-ago, con la rejilla de entonces).
  *
  * Carrera y bici se salvaban por casualidad: las salvaba la puerta de
  * disciplina, que solo cierra en esas dos.
@@ -30,15 +30,19 @@ import { GRID_QUICK_PROMPTS } from "@/components/library/quick-prompts"
 const DISCIPLINAS = ["natacion", "ciclismo", "carrera"] as const
 
 describe("los chips de la REJILLA enrutan a un agente que tiene la tool", () => {
-  it("grow_cell_matrix existe y la tiene biblioteca (y solo ella)", () => {
-    expect(Object.keys(chatTools)).toContain("grow_cell_matrix")
-    expect(agentToolNames("biblioteca")).toContain("grow_cell_matrix")
-    expect(agentToolNames("natacion")).not.toContain("grow_cell_matrix")
+  it("abrir_escribir_entreno existe y la tiene biblioteca, no Swim Pro", () => {
+    expect(Object.keys(chatTools)).toContain("abrir_escribir_entreno")
+    expect(agentToolNames("biblioteca")).toContain("abrir_escribir_entreno")
+    expect(agentToolNames("natacion")).not.toContain("abrir_escribir_entreno")
+  })
+
+  it("grow_cell_matrix se retiró con la matriz aritmética (15-oct)", () => {
+    expect(Object.keys(chatTools)).not.toContain("grow_cell_matrix")
   })
 
   for (const chip of GRID_QUICK_PROMPTS) {
     for (const discipline of DISCIPLINAS) {
-      it(`«${chip.label}» en ${discipline} → agente con grow_cell_matrix`, async () => {
+      it(`«${chip.label}» en ${discipline} → agente con abrir_escribir_entreno`, async () => {
         const agente = await routeLibraryAgent({
           userText: chip.prompt,
           discipline,
@@ -46,8 +50,8 @@ describe("los chips de la REJILLA enrutan a un agente que tiene la tool", () => 
         })
         expect(
           agentToolNames(agente),
-          `el chip «${chip.label}» en ${discipline} enrutó a "${agente}", que NO lleva grow_cell_matrix`,
-        ).toContain("grow_cell_matrix")
+          `el chip «${chip.label}» en ${discipline} enrutó a "${agente}", que NO lleva abrir_escribir_entreno`,
+        ).toContain("abrir_escribir_entreno")
       })
     }
   }
@@ -62,8 +66,7 @@ describe("los chips de la REJILLA enrutan a un agente que tiene la tool", () => 
 
   it("nombrar el deporte NO saca un turno de rejilla de su agente", async () => {
     // La puerta de rejilla decide QUIÉN TIENE LA HERRAMIENTA, no quién sabe del
-    // tema: el esqueleto de la columna lo pone la aritmética de la celda,
-    // anclada en SUS peldaños, y no el generador de natación.
+    // tema: las derivadas salen de SUS peldaños, no del generador de natación.
     const agente = await routeLibraryAgent({
       userText: "añade una columna de 8x100 crol a esta rejilla",
       discipline: "natacion",

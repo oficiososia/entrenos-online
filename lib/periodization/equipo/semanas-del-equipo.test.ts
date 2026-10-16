@@ -188,4 +188,19 @@ describe("las columnas y la cabecera", () => {
     expect(lunes[0]).toBe("2026-10-19");
     expect(lunes).toHaveLength(SEMANAS_MINIMAS_DEL_EQUIPO);
   });
+
+  it("si los planes empiezan después de hoy, la tabla arranca en la semana de hoy (QA iPad 16-oct)", () => {
+    // Hoy, viernes 16-oct (su lunes, el 12); el plan empieza el lunes 19.
+    const f = filaDelEquipo({ id: "a1", nombre: "Ana", grupo: null, planes: [plan("p1", "2026-10-19", [{ semanas: 3, fase: "base" }])], hoy: "2026-10-16" });
+    const lunes = columnasDelEquipo([f], "2026-10-16");
+    expect(lunes[0]).toBe("2026-10-12");
+    expect(lunes[1]).toBe("2026-10-19");
+  });
+
+  it("si los planes acabaron antes de hoy, la tabla llega hasta la semana de hoy", () => {
+    const f = filaDelEquipo({ id: "a1", nombre: "Ana", grupo: null, planes: [plan("p1", "2026-01-05", [{ semanas: 3, fase: "base" }])], hoy: HOY });
+    const lunes = columnasDelEquipo([f], HOY);
+    expect(lunes[0]).toBe("2026-01-05");
+    expect(lunes).toContain("2026-10-19");
+  });
 });

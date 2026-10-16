@@ -96,7 +96,6 @@ base van en seco por defecto; donde no, se dice.
 
 | script | qué hace |
 |---|---|
-| `catalogo:celda -- <disciplina> <zona> <objetivo> <nivel>` | una celda entera, en crudo |
 | `catalogo:procedencia -- <ids…>` | de dónde salió un bloque: dueño, familia, `source`, fechas |
 | `catalogo:drift-semantica` | detector de deriva de `progression_semantics` (solo lectura) |
 | `catalogo:reparsear` | re-deriva `structure` desde `description` (en seco; `-- --apply` escribe, salta las `manual`) |

@@ -10,8 +10,8 @@
  * temporada del atleta con solo los ids y las fechas de sus bloques.
  *
  * Lo llaman `components/periodization/semana-editable.tsx` (el contenedor de
- * la semana editable) y `periodization-timeline.tsx` (la vista de semanas de
- * `/periodization/[id]`). Lo prueba `indice-de-semanas.test.ts`.
+ * la semana editable) y quien pinta semanas con su número. Lo prueba
+ * `indice-de-semanas.test.ts`.
  */
 
 import type { AssignmentRow, MicrocycleRow } from "./queries";

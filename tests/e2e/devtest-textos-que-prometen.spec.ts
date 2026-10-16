@@ -60,24 +60,12 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  *   · Un `getByText` suelto casa con el título del plan o el nombre del atleta
  *     antes que con la tarjeta. Todo se afirma DENTRO del contenedor que el
  *     propio texto nombra, nunca en la página entera.
- *   · En /periodization el orden del DOM es /nueva, /comparar y DESPUÉS los
- *     planes: `.first()` cogería el CTA. Se filtra por UUID.
- *   · La banda de avisos arranca PLEGADA con más de dos avisos
- *     (components/periodization/plan-warnings.tsx): hay que abrir el <details>
- *     o el texto no está en el DOM visible.
  *
  * Correr:  npx playwright test tests/e2e/devtest-textos-que-prometen.spec.ts --project=chromium
  */
 
 /** Un nombre de sitio entrecomillado: «Recalcular PMC». */
 const COMILLAS = /«([^»\n]{2,60})»/g;
-
-/**
- * La palabra que precede al nombre dice QUÉ clase de sitio es. Sale de la
- * prosa, no de una tabla nuestra: es el propio aviso el que se autodescribe
- * («pulsa «X»», «la pestaña «X»», «en «X»»).
- */
-const COMILLAS_CON_ANTECEDENTE = /(\S+)\s+«([^»\n]{2,60})»/g;
 
 /**
  * Miga de pan dentro del rótulo de un enlace: «Periodizaciones → Próximos
@@ -269,172 +257,12 @@ async function rotulosDeControles(page: Page): Promise<string[]> {
   });
 }
 
-/** Abre la banda de avisos del plan si está plegada y devuelve su texto. */
-async function textoDeAvisos(page: Page): Promise<string> {
-  const banda = page.locator("#plan-avisos");
-  if ((await banda.count()) === 0) return "";
-  if ((await banda.locator("summary").count()) > 0) {
-    await banda.locator("summary").click();
-    await page.waitForTimeout(400);
-  }
-  return await banda.innerText();
-}
-
-/** Los hrefs de plan REALES de /periodization (los CTA /nueva y /comparar fuera). */
-async function planesDe(page: Page): Promise<string[]> {
-  await page.goto("/periodization?testAthletes=1", {
-    waitUntil: "domcontentloaded",
-    timeout: 90_000,
-  });
-  await page.waitForTimeout(3_000);
-  const hrefs = await page
-    .locator("a[href]")
-    .evaluateAll((els) =>
-      els.map((e) => (e as HTMLAnchorElement).getAttribute("href") ?? ""),
-    );
-  return [...new Set(hrefs.filter((h) => /^\/periodization\/[0-9a-f-]{36}$/.test(h)))];
-}
-
 // ─────────────────────────────────────────────────────────────────────────────
 
-type Clase = "boton" | "pestana" | "region";
-interface Paso {
-  clase: Clase;
-  nombre: string;
-}
-
-/**
- * Lee un texto de la app y devuelve el ITINERARIO que dicta, en orden. La
- * clase de cada paso sale de la palabra que lo precede en la propia frase, así
- * que el test no lleva escrito a dónde hay que ir: lo obedece.
- */
-function itinerarioDe(texto: string): Paso[] {
-  const pasos: Paso[] = [];
-  for (const m of texto.matchAll(COMILLAS_CON_ANTECEDENTE)) {
-    const antes = (m[1] ?? "").toLowerCase();
-    const nombre = m[2]!;
-    const clase: Clase = /pesta/.test(antes)
-      ? "pestana"
-      : /puls|bot[oó]n/.test(antes)
-        ? "boton"
-        : "region";
-    pasos.push({ clase, nombre });
-  }
-  return pasos;
-}
-
 test.describe("@devtest @auth-required textos que prometen un sitio", () => {
-  test("el aviso de CTL del plan: se ejecuta el itinerario que el propio aviso dicta", async ({
-    page,
-  }) => {
-    // Tres pantallas pesadas encadenadas (plan → ficha → análisis) más los
-    // clics de pestaña: los 60s por defecto no llegan.
-    test.setTimeout(300_000);
-
-    // ── 1. Encontrar un plan que HOY esté enseñando el aviso ────────────────
-    // Sin UUID a fuego: se descubre. Los planes de la batería (`?testAthletes=1`)
-    // son de atletas sin CTL, así que el aviso `ctl_desconocido` está vivo en
-    // todos ellos; se prueban tres por si la batería cambia.
-    const planes = await planesDe(page);
-    console.log(`[ctl] planes en la lista: ${planes.length}`);
-    expect(planes.length, "la lista de periodizaciones debe tener planes").toBeGreaterThan(
-      0,
-    );
-
-    let avisoCtl = "";
-    let planConAviso = "";
-    for (const plan of planes.slice(0, 3)) {
-      await page.goto(plan, { waitUntil: "domcontentloaded", timeout: 120_000 });
-      await page.waitForTimeout(5_000);
-      const texto = await textoDeAvisos(page);
-      if (/CTL de partida desconocido/i.test(texto)) {
-        avisoCtl = texto;
-        planConAviso = plan;
-        break;
-      }
-      console.log(`[ctl] ${plan} no muestra el aviso de CTL`);
-    }
-    expect(
-      planConAviso,
-      "ningún plan de los recorridos muestra «CTL de partida desconocido»: o cambió la batería de datos, o el aviso dejó de pintarse (components/periodization/plan-warnings.tsx)",
-    ).not.toBe("");
-    console.log(`[ctl] plan con aviso: ${planConAviso}`);
-
-    // ── 2. Leer el itinerario DEL TEXTO ────────────────────────────────────
-    const itinerario = itinerarioDe(avisoCtl);
-    console.log(
-      `[ctl] itinerario leído del aviso: ${itinerario
-        .map((p) => `${p.clase}:«${p.nombre}»`)
-        .join(" → ")}`,
-    );
-    expect(
-      itinerario.length,
-      "el aviso de CTL debe nombrar con «…» los sitios a los que manda; si no nombra ninguno, o se reescribió sin ruta o el extractor dejó de verlos",
-    ).toBeGreaterThanOrEqual(3);
-
-    // ── 3. Andar el camino, paso a paso, en el ámbito de cada paso ─────────
-    // Arranca en la ficha del atleta porque eso es lo que dice el aviso («en
-    // la ficha del atleta pulsa…»); ese salto es la única parte no dictada por
-    // los «…», y es la relación plan→atleta, no un sitio con rótulo.
-    expect(
-      /ficha del atleta/i.test(avisoCtl),
-      "el aviso debe seguir diciendo desde dónde se arranca (la ficha del atleta)",
-    ).toBe(true);
-
-    const hrefAtleta = await page
-      .locator('a[href^="/athletes/"]')
-      .first()
-      .getAttribute("href");
-    expect(hrefAtleta, "desde el plan debe poder llegarse a la ficha de su atleta").toBeTruthy();
-    await page.goto(hrefAtleta!, { waitUntil: "domcontentloaded", timeout: 90_000 });
-    await page.waitForTimeout(3_000);
-
-    // El ámbito se estrecha con cada paso: empieza en la página y acaba dentro
-    // de la tarjeta que el texto nombra. Un `getByRole` sobre la página entera
-    // habría dado por bueno un botón que vive en otra tarjeta.
-    let ambito: Page | Locator = page;
-
-    for (const paso of itinerario) {
-      if (paso.clase === "boton") {
-        const c = control(ambito, paso.nombre);
-        await expect(
-          c,
-          `el texto manda pulsar «${paso.nombre}» y ahí no hay ningún control con ese rótulo`,
-        ).toHaveCount(1, { timeout: 30_000 });
-        await c.click();
-        await page.waitForLoadState("domcontentloaded");
-        await page.waitForTimeout(3_500);
-        console.log(`[ctl] pulsado «${paso.nombre}» → ${new URL(page.url()).pathname}`);
-      } else if (paso.clase === "pestana") {
-        const tab = page.getByRole("tab", { name: exacto(paso.nombre) });
-        await expect(
-          tab,
-          `el texto manda a la pestaña «${paso.nombre}» y esa pestaña no existe aquí`,
-        ).toHaveCount(1, { timeout: 30_000 });
-        await tab.click();
-        await page.waitForTimeout(2_500);
-        // A partir de aquí SÓLO cuenta lo que hay dentro del panel abierto: si
-        // el texto nombrase la pestaña equivocada (el bug 2, «Carga» por
-        // «PMC»), el siguiente paso no aparecería dentro y esto se caería.
-        ambito = page.locator('[data-slot="tabs-content"]:visible').last();
-        console.log(`[ctl] abierta la pestaña «${paso.nombre}»`);
-      } else {
-        const t = tarjeta(ambito, paso.nombre);
-        await expect(
-          t,
-          `el texto manda a «${paso.nombre}» y no hay ninguna tarjeta con ese título dentro de donde el propio texto ha llevado`,
-        ).toHaveCount(1, { timeout: 30_000 });
-        await expect(t).toBeVisible();
-        ambito = t;
-        console.log(`[ctl] dentro de la tarjeta «${paso.nombre}»`);
-      }
-    }
-
-    // El último paso del aviso es un botón, y para cuando se comprueba el
-    // ámbito ya es la tarjeta: no vale que exista en cualquier otro sitio.
-    const ultimo = itinerario[itinerario.length - 1]!;
-    expect(ultimo.clase, "el aviso debe terminar mandando pulsar algo").toBe("boton");
-  });
+  // «El aviso de CTL del plan» recorría la banda de avisos del motor de la
+  // pantalla del plan (`plan-warnings.tsx`), retirada el 15-oct-2026 con esa
+  // pantalla: ya no hay aviso que leer ni itinerario que andar.
 
   test("la tarjeta ATP: su miga de pan llega de verdad al campo «CTL objetivo»", async ({
     page,
@@ -658,9 +486,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
       "/athletes",
       "/library",
       "/library/new",
-      "/periodization",
-      "/periodization/nueva",
-      "/periodization/comparar",
+      "/athletes?vista=temporada",
       "/agentes",
       "/metodologias",
       "/knowledge",
@@ -711,7 +537,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     for (const ruta of RUTAS) await mirar(ruta);
 
     // Dinámicas: la ficha del atleta con sus tres pestañas, el análisis con las
-    // suyas, y unos planes (con la banda de avisos desplegada).
+    // suyas, y su temporada (mapa y Foto).
     await page.goto("/athletes?testAthletes=1", {
       waitUntil: "domcontentloaded",
       timeout: 90_000,
@@ -742,13 +568,10 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
       for (const m of t.matchAll(COMILLAS)) anota(m[1]!, `${ficha}/analysis#${nombre}`);
     }
 
-    const planes = await planesDe(page);
-    for (const plan of planes.slice(0, 3)) {
-      await mirar(plan);
-      const avisos = await textoDeAvisos(page);
-      for (const m of avisos.matchAll(COMILLAS)) anota(m[1]!, `${plan}#avisos`);
-      for (const n of await censo(page)) sitios.add(n);
-    }
+    // La temporada del atleta (el sitio de sus planes desde el 15-oct-2026):
+    // el mapa y la Foto.
+    await mirar(`${ficha}/temporada`);
+    await mirar(`${ficha}/temporada?vista=foto`);
 
     // ── Resolución ─────────────────────────────────────────────────────────
     // Un nombre resuelve si existe como rótulo EXACTO de algo alcanzable en

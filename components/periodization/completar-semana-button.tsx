@@ -57,7 +57,6 @@ export function CompletarSemanaButton({
       className="h-6 gap-1 px-1.5 text-xs"
       onClick={handleClick}
       disabled={pending}
-      title="Rellena solo los días libres de esta semana, sin tocar lo que ya hay"
     >
       {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : <Wand2 className="size-3" aria-hidden />}
       {etiqueta}

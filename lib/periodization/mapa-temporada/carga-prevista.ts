@@ -35,8 +35,9 @@
  * TSS = `computeZoneWeightedTss(horas, mezcla de la metodología)` (target-tss.ts,
  * la vía principal del «TSS PLANEADO» de la Foto); sin mezcla, horas × IF² × 100
  * con `if_sin_mezcla`. Si la casilla trae zona de foco o «sin carga», la
- * mezcla es la suya (`mezclaDeCasilla`, casillas.ts). La semana se reparte uniforme en sus 7 días, la misma
- * aproximación que `projectWeeklyPmc`.
+ * mezcla es la suya (`mezclaDeCasilla`, casillas.ts). La semana se reparte uniforme en sus 7 días: es
+ * la ESTIMACIÓN; una semana con sesiones puestas proyecta la forma con ellas
+ * (`cargaDiariaDelPlan`, carga-del-plan.ts).
  *
  * ── CARRERAS ENCIMA DE LOS BLOQUES ──────────────────────────────────────────
  *   · afinamiento: los `dias_afinamiento` previos a `fecha`, carga ×

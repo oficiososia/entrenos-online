@@ -4,8 +4,11 @@
  * Server actions del entrenador para crear, editar, borrar y upsertar eventos objetivo de un atleta
  * (`createCoachGoalEvent`, `updateCoachGoalEvent`, `upsertPeriodizationGoalEvent`, `deleteCoachGoalEvent`),
  * y para dar de alta la misma carrera a varios atletas (`createCoachGoalEventForAthletes`).
- * Las llaman components/athletes/athlete-goal-events-card.tsx y components/periodization/new-periodization-dialog.tsx,
- * edit-periodization-dialog.tsx y conversational-periodization.tsx.
+ * Las llama components/athletes/athlete-goal-events-card.tsx. `upsertPeriodizationGoalEvent`
+ * (la carrera de un plan) la llamaban el alta y la edición de un plan, retiradas el
+ * 15-oct-2026: en la app ya no tiene llamante, pero la usa el arnés
+ * `npm run eval:build-plans` (scripts/eval/build-plans-v2.ts) para enlazar la carrera
+ * a los planes que construye, por eso se queda.
  */
 
 import { revalidatePath } from "next/cache";

@@ -25,7 +25,7 @@
  *   npm run salud:check                → corre y SALE CON 1 si algo empeora o se rompe
  *   npm run salud -- --solo dureza-del-catalogo
  *   npm run salud -- --precio          → dice qué cuesta cada cosa y no corre nada
- *   npm run salud -- --solo liston-generador --gastar   → la que cuesta dinero
+ *   npm run salud -- --solo <clave> --gastar   → una de clase `modelo` (hoy no hay ninguna)
  *   npm run salud -- --sin-guardar     → mide y pinta, no toca el histórico
  *
  * Sin `NEXT_PUBLIC_SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` las de clase
@@ -39,9 +39,6 @@ import { execFileSync } from "node:child_process";
 import * as path from "node:path";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
-
-import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
-import type { ProponerRejilla } from "@/lib/salud/comprobaciones/rejilla";
 
 import { baseParaComparar, guardarMd, guardarPasada, leerHistorial, FICHERO_MD, FICHERO_PASADAS } from "@/lib/salud/almacen";
 import { compararPasadas, hayQueAvisar } from "@/lib/salud/comparar";
@@ -78,24 +75,6 @@ function commitCorto(): string | null {
     return null;
   }
 }
-
-/**
- * La puerta de la PANTALLA para reconstruir una rejilla.
- *
- * Se monta aquí y no dentro de `lib/salud/` porque `proponerMatrizCelda` vive
- * en `app/`, y `lib/` no puede depender de `app/` (`docs/ESTRUCTURA.md`). El
- * guion sí puede mirar a los dos lados, así que la dependencia se monta en el
- * único sitio donde no rompe la regla.
- *
- * Es una SERVER ACTION: fuera de un request necesita los shims de
- * `scripts/eval/shims/` (auth, supabase/server, next/navigation), que es por
- * lo que este guion corre con `tsconfig.v2.json` y no con `tsconfig.json`.
- */
-const proponerRejilla: ProponerRejilla = async (workoutId) => {
-  const vista = await proponerMatrizCelda({ workout_id: workoutId });
-  if (!vista.ok) return { ok: false, error: vista.error };
-  return { ok: true, matriz: vista.data.matriz };
-};
 
 function base(): SupabaseClient | null {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
@@ -159,7 +138,7 @@ async function main(): Promise<void> {
     console.log("");
   }
 
-  const ctx: Contexto = { raiz: RAIZ, db: base(), gastar: GASTAR, proponerRejilla };
+  const ctx: Contexto = { raiz: RAIZ, db: base(), gastar: GASTAR };
   if (!ctx.db && elegidas.some((c) => c.clase === "lectura")) {
     console.log(
       "\n⚠ Sin credenciales de lectura: las comprobaciones que leen la base saldrán ROTAS.\n" +

@@ -17,6 +17,7 @@ import {
   cargaDiaria,
   ctlDeHoyDeLaSerie,
   pmcDesdeElArranque,
+  type PmcPoint,
 } from "@/lib/strava/metrics";
 import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
 import {
@@ -32,9 +33,13 @@ import {
   riskSignalsScore,
   RISK_SIGNALS_MAX_WEEKS,
   RISK_SIGNALS_WINDOW_DAYS,
+  tieneRealSuficiente,
+  type AthleteSignalContext,
+  type PlannedSignalInput,
   type RiskSignal,
 } from "@/lib/periodization/risk-signals";
-import { todayIso } from "@/lib/periodization/utils";
+import { leerFormasDePlanes } from "@/lib/periodization/forma-del-plan-queries";
+import { formatDate, getISOWeekStart, parseDate, todayIso } from "@/lib/periodization/utils";
 import { deporteEventoONull } from "@/lib/periodization/vocabulario-modalidad";
 
 type SC = SupabaseClient<Database>;
@@ -210,14 +215,25 @@ interface AthletePmcSeries {
   tsb: number;
   ctl: number;
   /**
-   * El CTL de hoy como ANCLA de la proyección PLANEADA de las señales de
-   * riesgo: `ctl` si lo sostienen días de carga suficientes
-   * (`resolveStartCtl`), `null` si no. Antes era `athletes.current_ctl`, que
-   * se quedó congelado el 29-ago.
+   * El CTL de hoy si sostiene una proyección (`resolveStartCtl` con sus días
+   * de carga), `null` si no: la compuerta del camino PREVISTO de las señales
+   * (sin ancla no se lee la forma del plan). Antes era `athletes.current_ctl`,
+   * que se quedó congelado el 29-ago.
    */
   ctlAncla: number | null;
   /** Chronological (oldest → newest) daily points within the fetch window. */
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
+  /**
+   * La serie global entera (desde el arranque único): la que la forma
+   * prevista del plan reusa como ancla en vez de volver a leer la carga.
+   */
+  global: PmcPoint[];
+}
+
+/** El PMC del roster: por atleta, y el fallo de la lectura (un fallo NO es «sin datos»). */
+interface PmcDelRoster {
+  porAtleta: Map<string, AthletePmcSeries>;
+  error: string | null;
 }
 
 /**
@@ -232,17 +248,17 @@ interface AthletePmcSeries {
  * entrega SOLO su ventana (`RISK_SIGNALS_WINDOW_DAYS`): es lo que
  * `sampleWeeklyFromDaily` muestrea y lo que cuenta `MIN_REAL_ACTIVITY_DAYS`.
  *
- * Si la lectura falla, el mapa sale vacío y queda en el log: el dashboard
- * pinta «sin datos» para la carga, no un cero.
+ * Si la lectura falla, el mapa sale vacío con su `error`: cada fila lleva
+ * el chip «Carga sin leer» (no «sin riesgo») y el fallo queda en el log.
  */
 async function batchPmc(
   supabase: SC,
   athleteIds: string[],
-): Promise<Map<string, AthletePmcSeries>> {
+): Promise<PmcDelRoster> {
   const map = new Map<string, AthletePmcSeries>();
   const hoy = new Date().toISOString().slice(0, 10);
   const lote = await leerCargaDeAtletas(supabase, athleteIds, arranqueDelPmc(hoy));
-  if (!lote) return map;
+  if (!lote) return { porAtleta: map, error: "No se pudo leer la carga de los atletas." };
 
   for (const [aid, leida] of lote) {
     const global = pmcDesdeElArranque(
@@ -263,10 +279,11 @@ async function batchPmc(
         atl: p.atl,
         tsb: p.tsb,
       })),
+      global,
     });
   }
 
-  return map;
+  return { porAtleta: map, error: null };
 }
 
 /**
@@ -301,70 +318,68 @@ async function batchThresholdFreshness(
   return map;
 }
 
+/** La forma prevista de un atleta para sus señales, o lo que no se pudo leer. */
+interface FormaParaSenales {
+  planned: PlannedSignalInput | null;
+  lecturas: NonNullable<AthleteSignalContext["lecturasFallidas"]>;
+}
+
 /**
- * One query: PLANNED weekly load fallback for the real-vs-planned risk
- * signals (`risk-signals.ts`) — `microcycles.target_tss` (the plain,
- * already-seeded "planned TSS row of the foto", `seed-target-tss-core.ts`),
- * ordered by `week_start`, only weeks already started (`week_start <=`
- * today), last `RISK_SIGNALS_MAX_WEEKS` per athlete.
+ * La forma PREVISTA del plan de cada atleta que la necesita para sus señales
+ * de riesgo (`risk-signals.ts`, camino 2: historial real insuficiente y ancla
+ * conocida): las semanas de su mapa de temporada (`leerFormasDePlanes`, el
+ * mismo TSB que la Foto) hasta la de HOY, las últimas `RISK_SIGNALS_MAX_WEEKS`.
  *
- * Same join shape as `batchCompliance`'s Q-A (periodizations → mesocycles →
- * microcycles) — kept as a SEPARATE query on purpose: `batchCompliance` has a
- * documented PostgREST gotcha and is already tested; not worth risking it to
- * save one round-trip. Flattens ALL of the athlete's periodizations (no
- * "active periodization" concept exists in this file today) — same
- * simplification `batchCompliance` already makes.
+ * UNA tanda para todos (`leerMapasDeAtletas`: cada tabla una vez, `.in(...)`
+ * por trozos), con el PMC que `batchPmc` ya calculó (`pmcPorAtleta`: no se
+ * vuelve a leer la carga) y lo puesto solo en esas seis semanas. Antes era una
+ * lectura del mapa ENTERA por atleta en un `Promise.all` sin tope: ~22
+ * consultas × atleta.
  *
- * Deliberately does NOT resolve the ECO-based planned load
- * (`microcycle_zone_targets` + `microcycle_plan_volume`, what the Foto tab
- * shows when `target_tss` is null) — that requires the same multi-join cost
- * as `fetch-foto-core.ts` and isn't cheap to batch across the whole roster.
- * Athletes whose active periodization relies purely on ECO (target_tss null)
- * simply get no planned fallback — reported as a dependency, not invented.
+ * Si la lectura falla, el atleta lleva su chip «Forma sin leer» (y el log),
+ * nunca la ausencia de señales; si sale a medias, «Forma a medias».
  */
-async function batchPlannedWeeklyTss(
+async function formaPrevistaDeQuienLaNecesita(
   supabase: SC,
   athleteIds: string[],
-  todayIsoStr: string,
-): Promise<Map<string, Array<number | null>>> {
-  const { data, error } = await supabase
-    .from("periodizations")
-    .select("athlete_id, mesocycles ( microcycles ( week_start, target_tss ) )")
-    .in("athlete_id", athleteIds);
-
-  const map = new Map<string, Array<number | null>>();
-  if (error || !data) return map;
-
-  const byAthlete = new Map<
-    string,
-    Array<{ week_start: string; target_tss: number | null }>
-  >();
-  for (const p of data as unknown as Array<{
-    athlete_id: string;
-    mesocycles: Array<{
-      microcycles: Array<{ week_start: string; target_tss: number | null }>;
-    }>;
-  }>) {
-    let arr = byAthlete.get(p.athlete_id);
-    if (!arr) {
-      arr = [];
-      byAthlete.set(p.athlete_id, arr);
+  hoy: string,
+  pmc: ReadonlyMap<string, AthletePmcSeries>,
+): Promise<Map<string, FormaParaSenales>> {
+  const out = new Map<string, FormaParaSenales>();
+  if (athleteIds.length === 0) return out;
+  const lunesDeHoy = formatDate(getISOWeekStart(parseDate(hoy)));
+  const formas = await leerFormasDePlanes(
+    supabase,
+    athleteIds.map((athleteId) => ({ athleteId })),
+    {
+      hoy,
+      pmcPorAtleta: new Map(athleteIds.map((id) => [id, pmc.get(id) ?? null] as const)),
+      ventanaDeLoPuesto: "semanasHastaHoy",
+    },
+  );
+  for (const id of athleteIds) {
+    const forma = formas.get(id);
+    if (!forma || forma.estado === "error") {
+      const mensaje = forma?.estado === "error" ? forma.mensaje : "Error de lectura";
+      console.error(`[roster.formaPrevista] atleta ${id}: ${mensaje}`);
+      out.set(id, { planned: null, lecturas: [{ que: "forma", mensaje }] });
+      continue;
     }
-    for (const meso of p.mesocycles ?? []) {
-      for (const micro of meso.microcycles ?? []) {
-        if (micro.week_start <= todayIsoStr) arr.push(micro);
-      }
+    const lecturas: FormaParaSenales["lecturas"] = [];
+    if (forma.formaDeHoy.estado === "error") lecturas.push({ que: "forma", mensaje: forma.formaDeHoy.mensaje });
+    if (forma.avisos.length > 0) lecturas.push({ que: "forma_parcial", mensaje: forma.avisos.join(" · ") });
+    if (lecturas.length > 0) console.error(`[roster.formaPrevista] atleta ${id}: ${lecturas.map((l) => l.mensaje).join(" · ")}`);
+    if (forma.estado !== "ok") {
+      out.set(id, { planned: null, lecturas });
+      continue;
     }
-  }
-
-  for (const [aid, weeks] of byAthlete) {
-    const sorted = weeks
-      .sort((a, b) => a.week_start.localeCompare(b.week_start))
+    const semanas = forma.mapa.semanas
+      .filter((w) => w.inicio <= lunesDeHoy && w.ctl != null && w.atl != null && w.tsb != null)
       .slice(-RISK_SIGNALS_MAX_WEEKS)
-      .map((w) => w.target_tss);
-    map.set(aid, sorted);
+      .map((w) => ({ ctl: w.ctl!, atl: w.atl!, tsb: w.tsb!, tss: w.tss_forma }));
+    out.set(id, { planned: { semanas }, lecturas });
   }
-  return map;
+  return out;
 }
 
 /** One query: future goal events for all athletes. */
@@ -739,18 +754,25 @@ export async function fetchCoachRoster(
   const [
     lastActivityMap,
     complianceMap,
-    pmcMap,
+    pmcDelRoster,
     goalEventsMap,
     thresholdFreshnessMap,
-    plannedWeeklyTssMap,
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
     batchPmc(supabase, athleteIds),
     batchGoalEvents(supabase, athleteIds, today),
     batchThresholdFreshness(supabase, athleteIds),
-    batchPlannedWeeklyTss(supabase, athleteIds, today),
   ]);
+
+  // La forma prevista, solo para quien cae en el camino «previsto» de las
+  // señales: sin historial real suficiente pero con ancla (`ctlAncla`).
+  const pmcMap = pmcDelRoster.porAtleta;
+  const necesitanPrevista = athleteIds.filter((id) => {
+    const pmc = pmcMap.get(id);
+    return pmc != null && pmc.ctlAncla != null && !tieneRealSuficiente({ daily: pmc.daily });
+  });
+  const formaPrevistaMap = await formaPrevistaDeQuienLaNecesita(supabase, necesitanPrevista, today, pmcMap);
 
   return athletes.map((a): AthleteRosterRow => {
     const lastActivityAt = lastActivityMap.get(a.id) ?? null;
@@ -777,15 +799,17 @@ export async function fetchCoachRoster(
     }
 
     // Señales de riesgo (review-2-backlog.md #2): real cuando hay suficiente
-    // historial de Strava, planeado (target_tss + el CTL de hoy) con etiqueta
-    // clara si no — nunca ambos mezclados sin decir cuál es cuál. Ver GOTCHA
-    // real-vs-planeado documentado en `risk-signals.ts`.
+    // historial, y si no la forma PREVISTA de su plan (la de la Foto y el
+    // mapa) con etiqueta clara — nunca ambos mezclados sin decir cuál es
+    // cuál. Ver GOTCHA real-vs-planeado documentado en `risk-signals.ts`.
     const riskSignals = computeAthleteRiskSignals({
       real: pmc ? { daily: pmc.daily } : null,
-      planned: {
-        weeklyTargetTss: plannedWeeklyTssMap.get(a.id) ?? [],
-        currentCtl: pmc?.ctlAncla ?? null,
-      },
+      planned: formaPrevistaMap.get(a.id)?.planned ?? null,
+      // Lo que no se pudo leer es un chip, no la ausencia de chips.
+      lecturasFallidas: [
+        ...(pmcDelRoster.error ? [{ que: "carga" as const, mensaje: pmcDelRoster.error }] : []),
+        ...(formaPrevistaMap.get(a.id)?.lecturas ?? []),
+      ],
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
     });

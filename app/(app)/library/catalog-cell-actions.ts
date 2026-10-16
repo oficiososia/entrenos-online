@@ -12,7 +12,8 @@
  * ── GUARDAR NO BAJA A OTROS NIVELES (el entrenador, 2026-10-14) ─────────────
  * Hasta esa fecha, guardar en el nivel de referencia disparaba `propagateFamily`
  * en silencio desde aquí. Ya no: bajar es SIEMPRE un botón suyo con vista previa
- * (`AdaptToLevelsDialog` → `adaptToAllLevels`). Guardar en un nivel que no es el
+ * (`BajarElNivel` → la cadena de la rejilla derivada; desde el 16-oct, y antes
+ * `AdaptToLevelsDialog` → `propagateFamily`). Guardar en un nivel que no es el
  * de referencia sigue poniéndole el candado (`level_locked`), que es lo que
  * impide que una bajada posterior pise lo que escribió a mano.
  *

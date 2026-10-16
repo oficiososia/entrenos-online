@@ -23,7 +23,7 @@
  *      `generated_status='accepted'` — el marcador EXISTENTE de "el coach ya
  *      decidió" que ese predicado respeta (condición `generated_status != null
  *      && !== 'pending'` → la fila va a `survivors`, nunca se borra).
- *    - Propagación de familia (lib/library/propagate-family.ts): la copia nace
+ *    - Propagación de familia (retirada el 16-oct; hoy la cadena de la rejilla derivada): la copia nacía
  *      con `peldano_locked=true` — "el coach fijó este peldaño a mano; la
  *      propagación de familia no lo regenera" (COMMENT de la migración
  *      20260802140000).
@@ -192,7 +192,7 @@ export function describeEditedStructure(
  * Flags de la copia, cada uno atado a su lector:
  * - `source='coach'` + `parent_workout_id` → linaje visible (version-lineage.ts).
  * - `peldano_locked=true` → la propagación de familia lo conserva
- *   (propagate-family.ts: "peldano_locked → conservar sin tocar").
+ *   (la propagación de familia lo respetaba: "peldano_locked → conservar sin tocar").
  * - `structure_status='manual'` → editor de pasos (structure.ts).
  * - patch de dureza → derivadas nunca stale (hardness-metrics.ts).
  */

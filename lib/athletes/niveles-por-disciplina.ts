@@ -10,8 +10,7 @@
  * se añade entre carreras») que ningún cálculo tenía. Se retiró (migración
  * 20261012500100); quien quiera pintar o contar el nivel lo hace desde aquí.
  *
- * LO LLAMAN: la Foto del plan (fetch-foto-core.ts → periodization-foto.tsx) y el
- * copiloto de alta conversacional (conversational-actions.ts).
+ * LO LLAMA: la Foto del plan (fetch-foto-core.ts → periodization-foto.tsx).
  *
  * Pura, sin BD: el caller embebe `NIVELES_EMBED` en su `select` de `athletes`.
  */

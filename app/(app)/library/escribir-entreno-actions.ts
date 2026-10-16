@@ -10,8 +10,12 @@
  * «créame esto». Tres acciones:
  *
  *   `escribirEntreno`          — guarda la parte principal en LA casilla elegida
- *                                (`escribirPeldanoCore`: el peldaño exacto, o uno
- *                                nuevo al final) y, si él lo deja marcado, el
+ *                                (`escribirPeldanoCore`: el peldaño exacto) o como
+ *                                uno NUEVO del nivel con la regla del tope de diez
+ *                                (`escribirSemillaDelPlan`: en un nivel lleno
+ *                                sustituye al de máquina más alto libre, archivado;
+ *                                si los diez son suyos vuelve «nivel lleno» con la
+ *                                lista para que él elija) y, si él lo deja marcado, el
  *                                calentamiento y la vuelta a la calma como
  *                                PIEZAS del nivel (`saveWarmupsToLibrary`). NO
  *                                baja a otros niveles: eso es un botón suyo.
@@ -46,6 +50,10 @@ import {
   escribirPeldanoCore,
   type PeldanoEscrito,
 } from "@/lib/library/catalog-cell-core";
+import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
+import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
+import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
+import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
 import { updateBlockWarmupCooldown } from "@/app/(app)/library/blocks/[blockId]/actions";
@@ -57,6 +65,8 @@ export type ActionResult<T = void> =
       error: string;
       /** El guardado se ha parado porque reduciría lo guardado. Ver `guardarAunquePierda`. */
       perdida?: { resumen: string; metros: number; series: number; pasos: number };
+      /** El nivel ya tiene sus diez y no hay uno de máquina libre: él elige cuál sustituir. */
+      nivel_lleno?: NivelLleno;
     };
 
 const DISCIPLINE_CODES = ["natacion", "ciclismo", "carrera"] as const;
@@ -81,20 +91,37 @@ const coordSchema = z.object({
  *   · escrito → `coach_authored` (lo tecleó aquí)
  *   · dictado → `coach_dictated` (lo dijo él; lo transcribió la máquina)
  *   · pegado  → `coach_imported` (su texto, traído de TrainingPeaks u otro sitio)
- *   · ia      → `coach_approved` (la IA lo pasó a su notación y él lo aceptó)
+ *   · ia      → `coach_dictated` (SU texto, que la IA solo pasó a su notación
+ *               con «Que lo lea la IA»: lo transcribió la máquina, como el
+ *               dictado; la sesión es la que él escribió)
+ *   · propuesta → `coach_approved`: una derivada de la REJILLA que guarda tal
+ *               cual. Es el ÚNICO camino que escribe `coach_approved`, y por
+ *               su decisión del 15-oct cuenta como SUYO (`esDelEntrenador`).
+ *               Si la toca antes, llega como `escrito`.
+ *   · maquina → `machine_generated`: un peldaño de máquina que guarda tal cual
+ *               (sigue siendo de máquina).
+ *   · copiloto → `machine_generated`: lo que propone el copiloto y él acepta
+ *               sin tocar. Su regla: «los creados por el entrenador son los 10;
+ *               el resto son variaciones hechas con IA».
  */
-const ORIGEN_A_SOURCE: Record<"escrito" | "dictado" | "pegado" | "ia", WorkoutSource> = {
+const ORIGEN_A_SOURCE: Record<
+  "escrito" | "dictado" | "pegado" | "ia" | "propuesta" | "maquina" | "copiloto",
+  WorkoutSource
+> = {
   escrito: "coach_authored",
   dictado: "coach_dictated",
   pegado: "coach_imported",
-  ia: "coach_approved",
+  ia: "coach_dictated",
+  propuesta: "coach_approved",
+  maquina: "machine_generated",
+  copiloto: "machine_generated",
 };
 
 const escribirSchema = coordSchema.extend({
   /** Un peldaño EXACTO (la casilla tocada) o uno nuevo al final de la espina. */
   destino: z.union([z.number().int().min(1).max(10), z.literal("nuevo")]),
   texto: z.string().trim().min(1, "Escribe el entreno antes de guardarlo.").max(4000),
-  origen: z.enum(["escrito", "dictado", "pegado", "ia"]),
+  origen: z.enum(["escrito", "dictado", "pegado", "ia", "propuesta", "maquina", "copiloto"]),
   /** Las partes que él ha dejado marcadas para guardarse como piezas. */
   piezas: z
     .object({
@@ -103,6 +130,13 @@ const escribirSchema = coordSchema.extend({
     })
     .optional(),
   confirmar_perdida: z.boolean().optional(),
+  /**
+   * Es una derivada de la rejilla que guarda tal cual: se guarda en ESTE nivel
+   * y antes se comprueba que cabe en él (su decisión del 15-oct, 2).
+   */
+  derivada: z.boolean().optional(),
+  /** En un nivel lleno: el peldaño de máquina que él elige sustituir (`workout_id`). */
+  sustituir: z.number().int().positive().optional(),
 });
 
 export type EscribirEntrenoInput = z.input<typeof escribirSchema>;
@@ -117,6 +151,8 @@ interface PiezaCreada {
 export interface TokenDeshacer {
   zone_code: string;
   escrito: Pick<PeldanoEscrito, "block_id" | "workout_id" | "bloque_creado" | "antes" | "cabecera_antes">;
+  /** Si sustituyó a uno de máquina en un nivel lleno: deshacer lo devuelve de su archivo. */
+  sustitucion?: Sustitucion;
   piezas: PiezaCreada[];
   /** El bloque estaba marcado «es el entreno completo» antes de colgarle piezas. */
   entero_antes: boolean;
@@ -132,6 +168,8 @@ export interface EntrenoEscrito {
   piezas: Array<{ kind: "warmup" | "cooldown"; name: string }>;
   /** Algo salió bien a medias y hay que decirlo (p. ej. la pieza no se pudo colgar). */
   aviso?: string;
+  /** Ha entrado en el sitio de uno de máquina (nivel lleno). */
+  sustituyo: boolean;
   deshacer: TokenDeshacer;
 }
 
@@ -148,28 +186,63 @@ export async function escribirEntreno(
   if (!parsed.success) {
     return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
   }
-  const { destino, texto, origen, piezas, confirmar_perdida, ...coord } = parsed.data;
+  const { destino, texto, origen, piezas, confirmar_perdida, derivada, sustituir, ...coord } = parsed.data;
   const supabase = await createClient();
+  const celdaCoord = {
+    discipline_code: coord.discipline_code,
+    zone_code: coord.zone_code,
+    objective_code: coord.objective_code,
+  };
 
   try {
-    const out = await escribirPeldanoCore(
-      supabase,
-      user.id,
-      coord,
-      destino,
-      texto,
-      ORIGEN_A_SOURCE[origen],
-      { confirmarPerdida: confirmar_perdida },
-    );
-    if (!out.ok) {
-      return {
-        ok: false,
-        error: out.error,
-        ...(out.perdida ? { perdida: out.perdida } : {}),
-      };
+    // ── UNA DERIVADA TAL CUAL: ¿cabe en este nivel? (su decisión 2) ────────
+    // La rejilla ya no la ofrece si no cabe; esto es la red por si la celda ha
+    // cambiado desde que la pintó. Lo que él escribe o toca no se para aquí.
+    if (derivada && origen === "propuesta") {
+      const celda = await leerCeldaDerivable(supabase, celdaCoord);
+      if (!celda.ok) return { ok: false, error: celda.error };
+      const fuera = fueraDeSuNivel(celda.data, coord.level_n, texto);
+      if (fuera) return { ok: false, error: fuera };
     }
-    const escrito = out.data;
-    const avisos: string[] = out.aviso ? [out.aviso] : [];
+
+    let escrito: PeldanoEscrito;
+    let sustitucion: Sustitucion | undefined;
+    const avisos: string[] = [];
+    if (destino === "nuevo") {
+      // UNO NUEVO del nivel, con la regla del tope de diez (la de L1, la misma
+      // que el plan): en un nivel lleno entra en el sitio de uno de máquina.
+      const r = await escribirSemillaDelPlan(
+        supabase,
+        user.id,
+        celdaCoord,
+        coord.level_n,
+        texto,
+        ORIGEN_A_SOURCE[origen],
+        sustituir,
+      );
+      if (!r.ok) return { ok: false, error: r.error, ...(r.nivel_lleno ? { nivel_lleno: r.nivel_lleno } : {}) };
+      escrito = r.data;
+      sustitucion = r.sustitucion;
+    } else {
+      const out = await escribirPeldanoCore(
+        supabase,
+        user.id,
+        coord,
+        destino,
+        texto,
+        ORIGEN_A_SOURCE[origen],
+        { confirmarPerdida: confirmar_perdida },
+      );
+      if (!out.ok) {
+        return {
+          ok: false,
+          error: out.error,
+          ...(out.perdida ? { perdida: out.perdida } : {}),
+        };
+      }
+      escrito = out.data;
+      if (out.aviso) avisos.push(out.aviso);
+    }
 
     /* ── LAS PIEZAS: calentamiento y vuelta a la calma del texto ───────────
        Se cuelgan del NIVEL (un `workout_blocks` es un nivel de una celda), por
@@ -237,6 +310,7 @@ export async function escribirEntreno(
         ofrecer_bajar: coord.level_n === NIVEL_DE_REFERENCIA,
         piezas: guardadas,
         ...(avisos.length > 0 ? { aviso: avisos.join(" ") } : {}),
+        sustituyo: sustitucion != null,
         deshacer: {
           zone_code: coord.zone_code,
           escrito: {
@@ -246,6 +320,7 @@ export async function escribirEntreno(
             antes: escrito.antes,
             cabecera_antes: escrito.cabecera_antes,
           },
+          ...(sustitucion ? { sustitucion } : {}),
           piezas: creadas,
           entero_antes: enteroAntes,
         },
@@ -297,6 +372,7 @@ const deshacerSchema = z.object({
     )
     .max(2),
   entero_antes: z.boolean(),
+  sustitucion: sustitucionSchema.optional(),
 });
 
 export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<ActionResult> {
@@ -331,8 +407,11 @@ export async function deshacerEscribirEntreno(token: TokenDeshacer): Promise<Act
       if (!r.ok) return { ok: false, error: r.error };
     }
 
-    // 2. El peldaño (y la cabecera, y el bloque si nació con esta escritura).
-    const res = await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
+    // 2. El peldaño (y la cabecera, y el bloque si nació con esta escritura);
+    //    si entró en el sitio de uno de máquina, ése vuelve de su archivo.
+    const res = t.sustitucion
+      ? await deshacerSustituciones(supabase, [t.sustitucion], t.zone_code)
+      : await deshacerPeldanoCore(supabase, t.escrito, t.zone_code);
     if (!res.ok) return { ok: false, error: res.error };
 
     updateTag(`library:blocks:${user.id}`);

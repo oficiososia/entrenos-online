@@ -7,6 +7,10 @@
  * el plan y su mapa. Las gemelas del grupo están en
  * `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
  *
+ * Además, lo único del plan que el mapa no edita: su nombre
+ * (`renombrarPlanDelAtletaAction`) y borrarlo (`borrarPlanDelAtletaAction`),
+ * desde «Plan» en la cabecera de la temporada.
+ *
  * Crear un plan nunca escribe de un clic: la pantalla enseña antes
  * `vistaPreviaDeCreacionAction` y solo «Crear el plan» llama a
  * `crearPlanDelAtletaAction`. Cambiar bloques: vista previa, guardar (que
@@ -25,9 +29,11 @@ import { createClient } from "@/lib/supabase/server";
 import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
 import {
   antesDeDeshacerCreacionDelAtleta,
+  borrarPlanDelAtleta,
   crearPlanDelAtleta,
   deshacerCreacionDelAtleta,
   guardarBloquesDelAtleta,
+  renombrarPlanDelAtleta,
   vistaPreviaDeBloquesDelAtleta,
   vistaPreviaDeCreacion,
   type BloquesDelAtletaGuardados,
@@ -38,8 +44,8 @@ import {
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 
-function revalidarPlan(planId: string): void {
-  revalidatePath(`/periodization/${planId}`, "page");
+/** La temporada de los atletas (donde se ve y se edita cualquier plan de atleta). */
+function revalidarPlan(): void {
   revalidatePath("/athletes/[id]/temporada", "page");
 }
 
@@ -69,9 +75,9 @@ export async function crearPlanDelAtletaAction(
   const supabase = await createClient();
   const r = await crearPlanDelAtleta(supabase, a.data, { borrador: b.borrador, nombre: nombre.data ?? null });
   if (r.ok) {
-    revalidatePath("/periodization", "page");
+    revalidatePath("/athletes", "page");
     revalidatePath(`/athletes/${a.data}`, "page");
-    revalidarPlan(r.data.planId);
+    revalidarPlan();
   }
   return r;
 }
@@ -104,7 +110,7 @@ export async function guardarBloquesDelAtletaAction(
   if (!b.ok) return { ok: false, error: b.error };
   const supabase = await createClient();
   const r = await guardarBloquesDelAtleta(supabase, p.data, b.borrador, { confirmarVinculo: opts?.confirmarVinculo === true });
-  if (r.ok) revalidarPlan(p.data);
+  if (r.ok) revalidarPlan();
   return r;
 }
 
@@ -125,8 +131,35 @@ export async function deshacerCreacionDelAtletaAction(planId: string): Promise<R
   const supabase = await createClient();
   const r = await deshacerCreacionDelAtleta(supabase, p.data);
   if (r.ok) {
-    revalidatePath("/periodization", "page");
+    revalidatePath("/athletes", "page");
     revalidatePath("/athletes/[id]", "page");
+  }
+  return r;
+}
+
+/** Cambia el nombre del plan. */
+export async function renombrarPlanDelAtletaAction(planId: string, nombre: string): Promise<ResultadoDelAtleta<{ nombre: string }>> {
+  await requireUser();
+  const p = UUID.safeParse(planId);
+  if (!p.success) return { ok: false, error: "Plan no válido." };
+  if (typeof nombre !== "string") return { ok: false, error: "Nombre no válido." };
+  const supabase = await createClient();
+  const r = await renombrarPlanDelAtleta(supabase, p.data, nombre);
+  if (r.ok) revalidarPlan();
+  return r;
+}
+
+/** Borra el plan entero (bloques, semanas y entrenos). */
+export async function borrarPlanDelAtletaAction(planId: string): Promise<ResultadoDelAtleta<{ athleteId: string | null }>> {
+  await requireUser();
+  const p = UUID.safeParse(planId);
+  if (!p.success) return { ok: false, error: "Plan no válido." };
+  const supabase = await createClient();
+  const r = await borrarPlanDelAtleta(supabase, p.data);
+  if (r.ok) {
+    revalidatePath("/athletes", "page");
+    if (r.data.athleteId) revalidatePath(`/athletes/${r.data.athleteId}`, "page");
+    revalidatePath("/athletes/[id]/temporada", "page");
   }
   return r;
 }

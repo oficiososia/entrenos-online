@@ -37,6 +37,20 @@ import {
   type OpcionesRellenarDesde,
 } from "@/lib/periodization/semanas-del-entrenador";
 import { isWeekLived } from "@/lib/periodization/plan-temporal-state";
+import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+
+/**
+ * Las escrituras del MOTOR DE LA FOTO (tipo de semana, horas por disciplina,
+ * ajuste global, % por zona e inversa) son una función en reserva
+ * («motor_foto»): la estructura del plan se edita en el mapa de temporada.
+ * Las aplican la barra del motor (reserva del plan) y las tarjetas del
+ * copiloto —también las viejas del historial del chat—, así que la puerta va
+ * aquí y no solo en la pantalla. Con la función apagada, no escriben.
+ */
+async function motorDeLaFotoApagado(): Promise<FotoActionResult | null> {
+  const enReserva = await exigirFuncionEnReserva("motor_foto");
+  return enReserva ? { ok: false, error: enReserva } : null;
+}
 
 /**
  * Server actions used by the inline editors of the periodization "foto" pivot
@@ -166,6 +180,8 @@ export async function upsertMicrocycleType(input: {
   type: (typeof MICROCYCLE_TYPES)[number] | null;
 }): Promise<FotoActionResult> {
   await requireUser();
+  const apagado = await motorDeLaFotoApagado();
+  if (apagado) return apagado;
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
@@ -246,6 +262,8 @@ export async function upsertPlanVolume(input: {
   payload: z.infer<typeof planVolumePayloadSchema>;
 }): Promise<FotoActionResult> {
   await requireUser();
+  const apagado = await motorDeLaFotoApagado();
+  if (apagado) return apagado;
   const supabase = await createClient();
 
   const idCheck = UUID.safeParse(input.microcycleId);
@@ -337,6 +355,8 @@ export async function applyGlobalVolumeAdjustment(
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
 
   await requireUser();
+  const apagado = await motorDeLaFotoApagado();
+  if (apagado) return apagado;
   const supabase = await createClient();
 
   const { data: disciplinesData } = await supabase.from("disciplines").select("id, code");
@@ -619,6 +639,8 @@ export async function upsertMicrocycleZoneTargets(input: {
   reason?: string;
 }): Promise<FotoActionResult> {
   const { id: coachId } = await requireUser();
+  const apagado = await motorDeLaFotoApagado();
+  if (apagado) return apagado;
 
   const parsed = upsertZoneTargetsInputSchema.safeParse(input);
   if (!parsed.success) {
@@ -716,6 +738,9 @@ export async function setPeriodizationInverse(
 ): Promise<FotoActionResult> {
   const parsed = setInverseInputSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
+
+  const apagado = await motorDeLaFotoApagado();
+  if (apagado) return apagado;
 
   // Reusa la escritura de targets + re-render de upsertMicrocycleZoneTargets
   // (mismo camino que aceptar una propuesta de shape_foto_distribution).

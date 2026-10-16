@@ -1,7 +1,7 @@
 /**
  * Traduce el código de tipo de microciclo del motor a la palabra del entrenador para pintarlo (`microcycleTypeLabel`).
  * Es solo de pantalla: no decide nada del motor.
- * Lo llaman components/periodization/periodization-foto.tsx y components/periodization/plan-day-calendar.tsx.
+ * Lo llama components/periodization/periodization-foto.tsx.
  */
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 

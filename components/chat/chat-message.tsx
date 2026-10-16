@@ -302,14 +302,12 @@ function ProposeAssignmentPart({
  * EL SPINNER DE UNA TOOL EN MARCHA — CON EL TIEMPO REAL QUE LLEVA.
  *
  * ── EL DEFECTO QUE ESTO ARREGLA (medido, 2026-08-29) ────────────────────────
- * `grow_cell_matrix` sobre el bloque 511 (carrera·Z2·N10) tardó más de 5
- * minutos en devolver, sin error — la llamada al modelo (`generateObjectLibre`,
- * `lib/ai/cell-matrix-generator.ts`) de verdad tarda, y este panel enseñaba
- * «Ejecutando grow_cell_matrix…» quieto todo ese tiempo. Su lectura, en vivo:
- * *«se ha quedado pensando»*. NO estaba colgado — solo que nada en pantalla
- * distinguía «tardando» de «colgado», y esa es la mitad del defecto que un
- * timeout no arregla (la otra mitad, `CELL_MATRIX_LIBRE_TIMEOUT_MS`, la baja
- * de 300 s a 90 s en `lib/ai/cell-matrix-generator.ts`).
+ * Una tool de la biblioteca (la que hacía crecer la matriz aritmética, retirada
+ * el 15-oct) tardó más de 5 minutos en devolver, sin error, y este panel
+ * enseñaba «Ejecutando…» quieto todo ese tiempo. Su lectura, en vivo: *«se ha
+ * quedado pensando»*. NO estaba colgado — solo que nada en pantalla distinguía
+ * «tardando» de «colgado». Vale para cualquier tool que tarde: el contador es
+ * genérico.
  *
  * Este contador no inventa progreso —no hay un % que enseñar sin streaming
  * token a token, que es un cambio mucho mayor que una optimización— pero SÍ es

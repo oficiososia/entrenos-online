@@ -111,7 +111,9 @@ describe("datosDelMapaDelAtleta", () => {
       grupo: null,
       avisosDeLectura: [],
     });
-    expect(datos.dueno).toEqual({ nombre: "Ana Ruiz", ciclo: 3, horas: 7.5 });
+    expect(datos.dueno).toMatchObject({ nombre: "Ana Ruiz", ciclo: 3, horas: 7.5 });
+    // La forma del dueño es solo la del GRUPO: en su plan, el atleta va en «CTL de» una vez.
+    expect(datos.dueno.forma).toBeUndefined();
     expect(datos.atletas.map((x) => x.id)).toEqual(["a1"]);
     expect(datos.plan).toBeNull();
     // En su plan, sus carreras son «del dueño» (no de un subgrupo).

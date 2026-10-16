@@ -15,8 +15,6 @@
  *  4. La larga sigue siendo única: fijar otro día la MUEVE (un solo pin activo).
  *  5. Fail-soft: si la action devuelve error (p. ej. migración pendiente), se
  *     muestra el toast y el optimista se revierte — la página no rompe.
- *  6. El contrato `persist` inyectable (dialog "Semana tipo" de /nueva) recibe
- *     `dayOfWeek` en remove.
  *
  * Mismos mocks de plataforma que mesocycle-structure-menu.test.tsx (sonner +
  * actions); la rejilla no usa portales de @base-ui, así que no hay que
@@ -42,7 +40,7 @@ vi.mock("@/app/(app)/periodization/[id]/day-preferences-actions", () => ({
   deleteDayPreference: deleteMock,
 }));
 
-import { WeeklyPatternGrid, type WeeklyPatternPersist } from "./weekly-pattern-grid";
+import { WeeklyPatternGrid } from "./weekly-pattern-grid";
 import type { DayPreferenceItem } from "@/lib/periodization/day-preferences";
 
 const PLAN_ID = "99999999-9999-4999-8999-999999999999";
@@ -153,33 +151,4 @@ describe("WeeklyPatternGrid — multi-calidad", () => {
     expect(chip(/Calidad de Carrera — M \(fijado/).getAttribute("aria-pressed")).toBe("true");
   });
 
-  it("contrato `persist` inyectable: remove recibe el dayOfWeek (multi-calidad) y upsert el item completo", async () => {
-    const persist: WeeklyPatternPersist = {
-      upsert: vi.fn().mockResolvedValue({ ok: true }),
-      remove: vi.fn().mockResolvedValue({ ok: true }),
-    };
-    const initial: DayPreferenceItem[] = [
-      { disciplineCode: "natacion", slotKind: "calidad", dayOfWeek: 3 },
-    ];
-    render(<WeeklyPatternGrid initialPreferences={initial} persist={persist} />);
-
-    fireEvent.click(chip(/^Calidad de Natación — V$/));
-    await waitFor(() => expect(persist.upsert).toHaveBeenCalledTimes(1));
-    expect(persist.upsert).toHaveBeenCalledWith({
-      disciplineCode: "natacion",
-      slotKind: "calidad",
-      dayOfWeek: 5,
-    });
-
-    fireEvent.click(chip(/Calidad de Natación — X \(fijado/));
-    await waitFor(() => expect(persist.remove).toHaveBeenCalledTimes(1));
-    expect(persist.remove).toHaveBeenCalledWith({
-      disciplineCode: "natacion",
-      slotKind: "calidad",
-      dayOfWeek: 3,
-    });
-    // Las actions del plan no se tocan en modo persist.
-    expect(upsertMock).not.toHaveBeenCalled();
-    expect(deleteMock).not.toHaveBeenCalled();
-  });
 });

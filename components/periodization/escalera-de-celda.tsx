@@ -40,16 +40,16 @@ function BarraDeDureza({ hardness }: { hardness: number | null }) {
 }
 
 /**
- * Frase del caso PLANO. Nunca alarmista, y nunca la misma para los dos casos:
- * Z1/Z2 no llevan escalera POR DISEÑO (son rodajes: se definen por función, no
- * por objetivo) y decirles "te falta" sería mentir; de Z3 para arriba sí es un
- * hueco de la biblioteca, y el coach necesita verlo dicho con calma.
+ * Etiqueta del caso PLANO. Nunca alarmista, y nunca la misma para los dos
+ * casos: Z1/Z2 no llevan escalera POR DISEÑO (son rodajes: se definen por
+ * función, no por objetivo) y decirles "te falta" sería mentir, así que solo
+ * se cuentan sus peldaños; de Z3 para arriba sí es un hueco de la biblioteca,
+ * y se dice con calma («sin escalera todavía»). El porqué no va en pantalla
+ * (QA iPad 16-oct: cero texto explicativo).
  */
 function frasePlana(estado: PosicionEnLaEscalera["estado"], total: number): string {
   const cabeza = total === 1 ? "1 peldaño" : `${total} peldaños`;
-  if (estado === "plana_por_diseno") {
-    return `${cabeza} · sin escalera por diseño (Z1/Z2)`;
-  }
+  if (estado === "plana_por_diseno") return cabeza;
   return `${cabeza} · sin escalera todavía`;
 }
 

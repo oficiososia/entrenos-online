@@ -27,7 +27,7 @@ import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workou
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
-import { estadoFrenteAlGrupo, fraseDeCambio, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
+import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
@@ -222,7 +222,7 @@ export interface HuecoVista extends HuecoDelGrupo {
   tituloVisible: string;
   /** «Series de umbral» (la escalera). */
   escalera: string | null;
-  /** «peldaño 3 de 8 · N5». */
+  /** «peldaño 3/8 · N5». */
   textoEscalera: string | null;
   /** Duración del entreno de referencia (la de su bloque); null = no se mide en tiempo. */
   duracionS: number | null;
@@ -577,6 +577,8 @@ export async function leerPlanDelGrupo(
       const h = huecoPorId.get(o.slot_id);
       const nombre = nombrePorId.get(o.athlete_id);
       if (!h || !nombre) continue; // ya no está en el grupo: lo suyo es suyo (D9)
+      // Guardado sin cambiar nada (registros de antes de `hayDiferencia`): no es un cambio.
+      if (!hayDiferencia({ tipo: o.tipo, antes: o.antes, despues: o.despues })) continue;
       cambios.push({
         athleteId: o.athlete_id,
         nombre,
@@ -998,7 +1000,7 @@ async function derivarDescargasConCiclo(
 export interface MarcaDelGrupo {
   estado: "del_grupo" | "cambiado" | "conflicto";
   slotId: string;
-  /** «Cambiado para Luis: el grupo tenía…» (null si sigue siendo del grupo). */
+  /** «Luis · mar · Carrera Z5 → Carrera Z2» (null si sigue siendo del grupo). */
   frase: string | null;
   /** El porqué de algo que revisar (día movido, sin equivalente). */
   aviso: string | null;
@@ -1091,7 +1093,12 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
       antes: FotoDeEntreno;
       despues: FotoDeEntreno | null;
     }>;
-    const ovPorHueco = new Map(overrides.filter((o) => huecos.has(o.slot_id)).map((o) => [o.slot_id, o] as const));
+    // Guardado sin cambiar nada (registros de antes de `hayDiferencia`): no es un cambio.
+    const ovPorHueco = new Map(
+      overrides
+        .filter((o) => huecos.has(o.slot_id) && hayDiferencia({ tipo: o.tipo, antes: o.antes, despues: o.despues }))
+        .map((o) => [o.slot_id, o] as const),
+    );
 
     const marcas: Record<string, MarcaDelGrupo> = {};
     for (const f of filas) {

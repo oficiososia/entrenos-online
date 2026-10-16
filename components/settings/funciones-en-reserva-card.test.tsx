@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * Ajustes › En reserva. Lo que importa: las cuatro salen apagadas por defecto,
+ * Ajustes › En reserva. Lo que importa: todas salen apagadas por defecto,
  * un toque (en el interruptor o en su texto) guarda UNA sola vez lo pedido, un
  * fallo deja el interruptor como estaba, y si no se pudo leer la preferencia
  * lo dice y no se puede conmutar.
@@ -18,20 +18,22 @@ vi.mock("@/app/(app)/settings/actions", () => ({
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 import { FuncionesEnReservaCard } from "./funciones-en-reserva-card";
+import { FUNCIONES_EN_RESERVA } from "@/lib/ajustes/funciones-en-reserva";
 
 beforeEach(() => {
   updateMock.mockReset();
 });
 
 describe("FuncionesEnReservaCard", () => {
-  it("lista las cuatro, apagadas por defecto, con dónde estaban", () => {
+  it("lista todas las del catálogo, apagadas por defecto, con dónde salen", () => {
     render(<FuncionesEnReservaCard inicial={{ estado: "ok", visibles: [] }} />);
     const interruptores = screen.getAllByRole("switch");
-    expect(interruptores).toHaveLength(4);
+    expect(interruptores).toHaveLength(FUNCIONES_EN_RESERVA.length);
     for (const s of interruptores) expect(s.getAttribute("aria-checked")).toBe("false");
     expect(screen.getByText("Generar semanas con IA")).toBeTruthy();
     expect(screen.getByText("Semana de test")).toBeTruthy();
-    expect(screen.getAllByText("Estaba en:")).toHaveLength(4);
+    expect(screen.getByText("Clonar a otro atleta")).toBeTruthy();
+    expect(screen.getAllByText("Dónde:")).toHaveLength(FUNCIONES_EN_RESERVA.length);
   });
 
   it("encender una guarda UNA vez esa clave, también tocando su texto", async () => {

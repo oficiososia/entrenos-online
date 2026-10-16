@@ -220,8 +220,11 @@ export function LibraryWorkspace({
 
   /* ------------------------------ Desktop ------------------------------- */
   // Rejilla y copiloto conviven en FILA: la rejilla encoge (min-w-0, ver
-  // app-shell.tsx y auditoría P1-A) y su scroll interno + columna sticky
-  // siguen funcionando; el panel es una columna fija a la derecha.
+  // app-shell.tsx y auditoría P1-A) y el panel es una columna fija a la
+  // derecha. En el iPad apaisado (1366 px − 240 de barra − 380 del copiloto)
+  // la rejilla derivada no cabe a lo ancho: rueda dentro de su propia caja,
+  // con la cabecera y la columna «#» fijas (`components/library/
+  // rejilla-derivada.tsx`, `TablaDerivada`).
   return (
     <div className="flex h-full w-full overflow-hidden">
       <div className="relative flex h-full min-h-0 min-w-0 flex-1 flex-col overflow-hidden">

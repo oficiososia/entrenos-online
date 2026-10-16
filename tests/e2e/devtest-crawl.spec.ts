@@ -40,11 +40,9 @@ import {
 const STATIC_ROUTES = [
   "/dashboard",
   "/athletes",
+  "/athletes?vista=temporada",
   "/library",
   "/library/new",
-  "/periodization",
-  "/periodization/nueva",
-  "/periodization/comparar",
   "/agentes",
   "/metodologias",
   "/knowledge",
@@ -186,12 +184,10 @@ test.describe("@devtest @auth-required crawl de salud", () => {
       await visit(athlete);
       await visit(`${athlete}?tab=zones`); // tabs deep-link recién añadidos
       await visit(`${athlete}/analysis`);
-    }
-
-    const plan = await firstHref("/periodization", /^\/periodization\/[0-9a-f-]{36}$/);
-    if (plan) {
-      await visit(plan);
-      await visit(`${plan}/objetivos`);
+      // La temporada del atleta (mapa) y su Foto: desde el 15-oct-2026, el
+      // sitio de sus planes (`/periodization` ya solo redirige aquí).
+      await visit(`${athlete}/temporada`);
+      await visit(`${athlete}/temporada?vista=foto`);
     }
 
     const doc = await firstHref("/knowledge", /^\/knowledge\/[0-9a-f-]{36}$/);

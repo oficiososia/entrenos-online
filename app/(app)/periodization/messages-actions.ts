@@ -5,7 +5,7 @@
  * un plan (F0 de docs/specs/comunicacion-coach-atleta/spec.md).
  *
  * Mismo reparto que el resto de actions de esta ruta (`actions.ts`,
- * `coach-week-pattern-actions.ts`): aquí solo auth + zod + revalidación; la
+ * `[id]/day-preferences-actions.ts`): aquí solo auth + zod + revalidación; la
  * lectura y la escritura reales viven en `lib/messages/` (queries.ts /
  * mutations.ts). El `athlete_id` no viaja en la firma A PROPÓSITO: se resuelve
  * en `lib/messages/mutations.ts` desde la asignación, así el canal y el ancla

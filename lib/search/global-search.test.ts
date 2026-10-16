@@ -4,7 +4,7 @@
  * Verifica la lógica pura de la búsqueda global de la paleta ⌘K:
  *
  * (a) Mapeo de filas → items {id, label, sublabel, href} con los href
- *     canónicos (/athletes/[id], /periodization/[id], /library/blocks/[id]).
+ *     canónicos (/athletes/[id], la temporada del atleta (`rutaDelPlan`), /library/blocks/[id]).
  * (b) Guarda de longitud mínima: por debajo de 2 caracteres NO se toca la BD.
  * (c) Saneado del término: comodines ilike escapados y caracteres que rompen
  *     la gramática de `.or()` de PostgREST eliminados.
@@ -108,6 +108,8 @@ const PERIODIZATION_ROWS = [
     name: "IM Barcelona",
     start_date: "2026-01-05",
     end_date: "2026-06-14",
+    athlete_id: "ath-1",
+    group_id: null,
     athletes: { first_name: "Ana", last_name: "García" },
   },
 ];
@@ -166,7 +168,8 @@ describe("runGlobalSearch — mapeo de los tres grupos", () => {
         id: "per-1",
         label: "IM Barcelona",
         sublabel: "Ana García · ene 2026 – jun 2026",
-        href: "/periodization/per-1",
+        // Un plan se abre en la temporada de su atleta (lib/periodization/ruta-del-plan.ts).
+        href: "/athletes/ath-1/temporada?plan=per-1",
       },
     ]);
 

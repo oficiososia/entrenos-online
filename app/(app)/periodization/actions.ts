@@ -1,9 +1,8 @@
 "use server";
 
 /**
- * Server actions de periodizaciones, en cuatro grupos: crear, editar y borrar un plan
- * (createPeriodization, updatePeriodization, deletePeriodization); mesociclos y
- * microciclos (updateMesocycle, updateMicrocycleTargetTss); asignaciones
+ * Server actions de periodizaciones, en cuatro grupos: crear un plan
+ * (createPeriodization); mesociclos y microciclos (updateMesocycle, updateMicrocycleTargetTss); asignaciones
  * (assignWorkout, assignSession, updateAssignment, deleteAssignment,
  * acceptGeneratedAssignment, rejectGeneratedAssignment, moveAssignment);
  * y duplicación de una semana a una o varias semanas, con progresión
@@ -13,14 +12,19 @@
  * Contiene lógica propia que no está en lib/: la orquestación de createPeriodization
  * (unas 600 líneas de siembra y contexto del atleta) y moveAssignment. El resto
  * delega en lib/periodization.
- * Las llaman components/periodization/ (new-periodization-dialog, periodization-timeline,
+ * Las llaman components/periodization/ (la semana editable del mapa:
  * assignment-detail-sheet, duplicate-week-dialog, entre otros) y los hermanos
- * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
+ * template-actions.ts y edit-assignment-actions.ts. Desde el 15-oct-2026 (la
+ * pantalla del plan y el alta conversacional se retiraron: un plan se crea,
+ * se fecha, se renombra y se borra desde el mapa, `plan-del-atleta-escritura.ts`)
+ * `createPeriodization` solo lo llaman las plantillas de plan (función en
+ * reserva, `applyTemplateToAthlete` de template-actions.ts) y el arnés
+ * `npm run eval:build-plans`; editar y borrar un plan desde aquí se retiraron
+ * el 16-oct.
  */
 
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
-import { redirect } from "next/navigation";
 
 import { createClient } from "@/lib/supabase/server";
 import { getCurrentUser } from "@/lib/auth";
@@ -31,7 +35,6 @@ import {
   mesocycleUpdateSchema,
   microcycleTargetTssSchema,
   periodizationCreateSchema,
-  periodizationUpdateSchema,
   firstZodMessage,
 } from "@/lib/schemas";
 import {
@@ -72,7 +75,6 @@ import {
   isMissingRelationError,
 } from "@/lib/periodization/validation-queue";
 import { seedDayPreferencesFromCoachPattern } from "@/lib/periodization/coach-week-pattern";
-import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
 import {
   duplicarSemanas,
   previsualizarDuplicado,
@@ -817,204 +819,6 @@ export async function createPeriodization(
     data: { id: created.id },
     ...(intentWarning ? { warning: intentWarning } : {}),
   };
-}
-
-// ---------------------------------------------------------------------------
-// updatePeriodization
-// ---------------------------------------------------------------------------
-
-export async function updatePeriodization(
-  id: string,
-  formData: FormData,
-): Promise<ActionResult> {
-  const raw = {
-    name: String(formData.get("name") ?? ""),
-    start_date: String(formData.get("start_date") ?? ""),
-    end_date: String(formData.get("end_date") ?? ""),
-    notes: formData.get("notes"),
-    preferences_text: formData.get("preferences_text"),
-    methodology_id: formData.get("methodology_id"),
-  };
-  const parsed = periodizationUpdateSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { ok: false, error: firstZodMessage(parsed.error) };
-  }
-
-  // Defensa en profundidad: sesión explícita en la capa app (la RLS ya restringe
-  // por periodizations→athletes.coach_id, esto es el cinturón).
-  const user = await getCurrentUser();
-  if (!user) {
-    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
-  }
-
-  const supabase = await createClient();
-
-  // La metodología ANTES de guardar. Se lee aquí, no después, porque el UPDATE
-  // la pisa: sin este valor no hay forma de saber si el coach acaba de
-  // ASIGNARLE una metodología al plan (null → Cejuela) o solo ha cambiado el
-  // nombre teniendo ya una. Un fallo de lectura NO bloquea la edición (es un
-  // dato para decidir un paso secundario), pero sí se anota: con `undefined`
-  // no se re-siembra, y el warning se lo dice al coach en vez de dejarle un
-  // plan a medias en silencio.
-  const { data: beforeRow, error: beforeErr } = await supabase
-    .from("periodizations")
-    .select("methodology_id")
-    .eq("id", id)
-    .maybeSingle();
-  if (beforeErr) {
-    console.error("[updatePeriodization] lectura de methodology_id previa", beforeErr);
-  }
-  const previousMethodologyId: string | null | undefined = beforeErr
-    ? undefined
-    : ((beforeRow as { methodology_id: string | null } | null)?.methodology_id ?? null);
-
-  // `.select("id")`: filas realmente actualizadas. Vacío = id inexistente/ajeno
-  // (RLS lo oculta) → error claro en vez de un `{ok:true}` que hace que la UI se
-  // comporte como si hubiera guardado.
-  const baseUpdateRow = {
-    name: parsed.data.name,
-    start_date: parsed.data.start_date,
-    end_date: parsed.data.end_date,
-    notes: parsed.data.notes ?? null,
-    methodology_id: parsed.data.methodology_id ?? null,
-  };
-  // `preferences_text` (migración 20260809125251_periodization_preferences_text.sql)
-  // puede no estar desplegada todavía — mismo patrón defensivo que el INSERT de
-  // createPeriodization: si el UPDATE falla por columna ausente, se reintenta
-  // sin ese campo (el resto de la edición SÍ se guarda) en vez de bloquear
-  // "Guardar" entero por un campo opcional nuevo.
-  let { data, error } = await supabase
-    .from("periodizations")
-    .update({
-      ...baseUpdateRow,
-      preferences_text: parsed.data.preferences_text ?? null,
-    })
-    .eq("id", id)
-    .select("id");
-  if (error && isMissingColumnError(error)) {
-    console.warn(
-      "[updatePeriodization] preferences_text sin desplegar todavía, reintentando sin ella",
-    );
-    ({ data, error } = await supabase
-      .from("periodizations")
-      .update(baseUpdateRow)
-      .eq("id", id)
-      .select("id"));
-  }
-
-  if (error) {
-    console.error("[updatePeriodization]", error);
-    return { ok: false, error: "No hemos podido actualizar la periodización." };
-  }
-
-  if (!data || data.length === 0) {
-    return {
-      ok: false,
-      error: "No hemos encontrado esa periodización (o no es tuya).",
-    };
-  }
-
-  // -------------------------------------------------------------------------
-  // Asignar la metodología DESPUÉS de crear el plan tiene que sembrar sus
-  // objetivos de zona, igual que asignarla EN la creación.
-  //
-  // `createPeriodization` siembra `microcycle_zone_targets` en el mismo acto
-  // (seedMicrocycleZoneTargets, arriba, gateado a `data.methodology_id`). Este
-  // UPDATE escribía `methodology_id` y NO sembraba nada: el plan quedaba con la
-  // cabecera diciendo "METODOLOGÍA Cejuela" y CERO filas de zona, y "Rellenar
-  // foto" respondía «No hay objetivos de zona (%). La periodización necesita
-  // una metodología con plantilla de zonas…» — mandándole a hacer lo que
-  // acababa de hacer, sin salida salvo borrar el plan y rehacerlo (medido
-  // 2026-09-21: mismo atleta/fechas/metodología, 44 filas creándolo CON
-  // metodología vs. 0 asignándola después).
-  //
-  // La pieza ya estaba construida: `reseedPlanZoneTargets` hace exactamente lo
-  // que hace la creación (misma banda de distancia vía selectPlanTargetEvent,
-  // mismo ZoneEmphasisContext, misma seedMicrocycleZoneTargets) y además
-  // preserva las filas `is_manual_override` del entrenador. Aquí solo se
-  // cablea.
-  //
-  // SOLO cuando la metodología CAMBIA, y nunca hacia `null`:
-  //   - Sin ese guardarraíl, cada "Guardar" del formulario (renombrar el plan,
-  //     mover fechas…) borraría y volvería a sembrar el % de zona, llevándose
-  //     por delante lo que dejó un recompute de diales posterior
-  //     (recomputeZoneTargetsForDials — la re-siembra no lo preserva, ver su
-  //     JSDoc). Cambiar DE metodología sí invalida ese recompute: su plantilla
-  //     base es justo la que acaba de cambiar.
-  //   - Hacia `null` no hay plantilla con la que sembrar; se dejan las filas
-  //     donde están en vez de vaciar el plan.
-  // -------------------------------------------------------------------------
-  const nextMethodologyId = parsed.data.methodology_id;
-  if (
-    nextMethodologyId &&
-    previousMethodologyId !== undefined &&
-    nextMethodologyId !== previousMethodologyId
-  ) {
-    try {
-      const reseed = await reseedPlanZoneTargets(supabase, id);
-      if (!reseed.ok) {
-        console.error("[updatePeriodization] reseedPlanZoneTargets", reseed.error);
-        // `sin_mesociclos`/`sin_microciclos` = el plan todavía no tiene semanas:
-        // no hay nada que sembrar y no hay avería que contar. Lo demás SÍ se
-        // cuenta: el plan se guardó, pero la foto no va a poder repartir.
-        if (reseed.reason !== "sin_mesociclos" && reseed.reason !== "sin_microciclos") {
-          revalidatePath(`/periodization/${id}`, "page");
-          revalidatePath("/periodization", "page");
-          return {
-            ok: true,
-            warning:
-              `La metodología quedó guardada, pero no hemos podido repartir el % por zona del plan: ${reseed.error ?? "error desconocido"}`,
-          };
-        }
-      }
-    } catch (err) {
-      console.error("[updatePeriodization] reseedPlanZoneTargets threw", err);
-      revalidatePath(`/periodization/${id}`, "page");
-      revalidatePath("/periodization", "page");
-      return {
-        ok: true,
-        warning:
-          "La metodología quedó guardada, pero no hemos podido repartir el % por zona del plan. Vuelve a guardar la metodología para reintentarlo.",
-      };
-    }
-  }
-
-  revalidatePath(`/periodization/${id}`, "page");
-  revalidatePath("/periodization", "page");
-  return { ok: true };
-}
-
-// ---------------------------------------------------------------------------
-// deletePeriodization
-// ---------------------------------------------------------------------------
-
-export async function deletePeriodization(id: string): Promise<ActionResult> {
-  // Defensa en profundidad: sesión explícita (la RLS ya cubre ownership).
-  const user = await getCurrentUser();
-  if (!user) {
-    return { ok: false, error: "Sesión expirada. Vuelve a iniciar sesión." };
-  }
-
-  const supabase = await createClient();
-  // `.select("id")`: filas realmente borradas. Vacío = id inexistente/ajeno →
-  // NO redirigimos con un falso positivo; devolvemos un error claro.
-  const { data, error } = await supabase
-    .from("periodizations")
-    .delete()
-    .eq("id", id)
-    .select("id");
-  if (error) {
-    console.error("[deletePeriodization]", error);
-    return { ok: false, error: "No hemos podido eliminar la periodización." };
-  }
-  if (!data || data.length === 0) {
-    return {
-      ok: false,
-      error: "No hemos encontrado esa periodización (o no es tuya).",
-    };
-  }
-  revalidatePath("/periodization", "page");
-  redirect("/periodization");
 }
 
 // ---------------------------------------------------------------------------

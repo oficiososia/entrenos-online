@@ -225,109 +225,84 @@ describe("buildLibraryContextSection — celda abierta (cell)", () => {
 /* ========================================================================== */
 
 /**
- * SU REJILLA DE CARRERA, la del defecto del 2026-08-27: carrera·Z7·desarrollo·
- * N10, con las tres columnas que él tenía en pantalla (10'30", 12', 13') y una
- * casilla suya en cada fila.
+ * SU REJILLA DE CARRERA, la del §4 de la rejilla derivada: carrera·Z4·
+ * progresión·N10, con dos de sus peldaños y sus derivadas tal como las pinta la
+ * pantalla, y uno de máquina.
  */
 const grid: LibraryGridContext = {
   blockId: 320,
   discipline: "carrera",
-  zone: "Z7",
-  objectiveCode: "desarrollo_activar",
-  objectiveName: "Activar y recuperar",
+  zone: "Z4",
+  objectiveCode: "desarrollo_progresion",
+  objectiveName: "Progresión",
   level: 10,
-  name: "Activar y recuperar",
-  unidad: "s",
+  name: "Progresión",
   peldanos: 4,
   plazasLibres: 6,
   topeEspina: 10,
-  columnas: [
-    { col: 1, volumen: 630, dosis: "10'30\"", esBase: true },
-    { col: 2, volumen: 720, dosis: "12'" },
-    { col: 3, volumen: 780, dosis: "13'", topeDeNivel: true },
-  ],
   filas: [
-    { fila: 1, continuidad: 0.5, descansoRelativo: 0.25, reparto: "uniforme" },
-    { fila: 2, continuidad: 0.25, descansoRelativo: 0.5, reparto: "uniforme" },
-  ],
-  casillas: [
     {
-      fila: 1,
-      col: 1,
-      notacion: "2x5'15\"Z7",
-      volumen: 630,
-      suya: true,
       peldano: 1,
-      texto: "2x5’15”Z7 r=1’Z1",
+      texto: "6x4’Z4 r=2’Z1",
+      maquina: false,
+      menos_vol: { texto: "6x3’30Z4 r=2’Z1", ref: "N8·#1" },
+      menos_dens: { texto: "7x3’30Z4 r=2’Z1" },
+      mas_dens: { texto: "5x5’Z4 r=2’Z1", ref: "#2" },
+      mas_vol: { texto: "6x5’Z4 r=2’Z1" },
     },
-    { fila: 1, col: 2, notacion: "2x6'Z7", volumen: 720, suya: false },
-    { fila: 2, col: 3, notacion: "4x3'15\"Z7", volumen: 780, suya: false },
+    { peldano: 4, texto: "3x10’Z4 r=3’Z1", maquina: true },
   ],
-  huecos: [{ fila: 2, col: 1, motivo: "pediría trozos de 2'37\" y el más corto de esta celda es 3'", esTope: true }],
 };
 
 describe("buildLibraryContextSection — rejilla abierta (grid)", () => {
-  it("lleva coordenada, columnas con su dosis, filas y casillas al prompt", () => {
+  it("lleva la coordenada y sus peldaños con sus derivadas al prompt", () => {
     const out = buildLibraryContextSection({ ...base, discipline: "carrera", grid });
     expect(out).toContain("REJILLA ABIERTA");
-    expect(out).toContain("carrera · Z7 · Activar y recuperar (code: desarrollo_activar) · N10");
+    expect(out).toContain("carrera · Z4 · Progresión (code: desarrollo_progresion) · N10");
     expect(out).toContain("bloque #320");
-    // Sus tres columnas, con la dosis escrita como él la lee.
-    expect(out).toContain("c1=10'30\"");
-    expect(out).toContain("c2=12'");
-    expect(out).toContain("c3=13'");
-    expect(out).toContain("tope del nivel");
-    expect(out).toContain("f1=2 trozos");
+    expect(out).toContain("−vol · −dens · tuyo · +dens · +vol");
+    expect(out).toContain(
+      "#1 «6x4’Z4 r=2’Z1»: −vol 6x3’30Z4 r=2’Z1 (= N8·#1) · −dens 7x3’30Z4 r=2’Z1 (nueva) · +dens 5x5’Z4 r=2’Z1 (= #2) · +vol 6x5’Z4 r=2’Z1 (nueva)",
+    );
   });
 
-  it("marca qué casilla es un peldaño SUYO y trae su texto tal como lo escribió", () => {
+  it("marca el peldaño de máquina, y una columna vacía no se nombra", () => {
     const out = buildLibraryContextSection({ ...base, discipline: "carrera", grid });
-    expect(out).toContain("f1c1: 2x5'15\"Z7 ← SU peldaño 1");
-    expect(out).toContain("2x5’15”Z7 r=1’Z1");
-    // Una casilla que la rejilla propone pero él no tiene NO se marca como suya.
-    expect(out).toContain("f1c2: 2x6'Z7");
-    expect(out).not.toContain("f1c2: 2x6'Z7 ← SU");
+    expect(out).toContain("#4 [máquina] «3x10’Z4 r=3’Z1»");
+    expect(out).not.toContain("#4 [máquina] «3x10’Z4 r=3’Z1»:");
   });
 
-  it("dice cuántos peldaños hay, cuántos sitios quedan y dónde están los huecos", () => {
+  it("dice cuántos peldaños hay y cuántos sitios quedan", () => {
     const out = buildLibraryContextSection({ ...base, discipline: "carrera", grid });
     expect(out).toContain("4 peldaños de 10");
     expect(out).toContain("quedan 6 sitios libres");
-    expect(out).toContain("HUECOS");
-    expect(out).toContain("f2c1 (tope)");
   });
 
-  it("le dice que la columna nueva la pide con grow_cell_matrix y ese block_id", () => {
+  it("le dice que guardar una pasa por abrir_escribir_entreno, y que él no escribe", () => {
     const out = buildLibraryContextSection({ ...base, discipline: "carrera", grid });
-    expect(out).toContain("grow_cell_matrix con block_id=320");
-    expect(out).toContain("confirm=false");
+    expect(out).toContain("abrir_escribir_entreno");
+    expect(out).toContain("Tú no escribes en la rejilla");
+    expect(out).not.toContain("grow_cell_matrix");
   });
 
-  it("sin plazas libres AVISA de que la rejilla no puede crecer", () => {
+  it("sin plazas libres AVISA de que una nueva solo entra sustituyendo", () => {
     const out = buildLibraryContextSection({
       ...base,
       discipline: "carrera",
       grid: { ...grid, peldanos: 10, plazasLibres: 0 },
     });
-    expect(out).toContain("NO PUEDE CRECER");
     expect(out).toContain("ya tiene sus 10 peldaños");
+    expect(out).toContain("SUSTITUYENDO");
   });
 
-  it("sirve la coordenada aunque no haya rejilla medible, y dice por qué", () => {
+  it("sirve la coordenada aunque no haya rejilla, y dice por qué", () => {
     const out = buildLibraryContextSection({
       ...base,
       discipline: "carrera",
-      grid: {
-        ...grid,
-        columnas: [],
-        filas: [],
-        casillas: [],
-        huecos: [],
-        motivoSinRejilla: "no se ha podido medir el volumen en zona de la semilla",
-      },
+      grid: { ...grid, filas: [], motivoSinRejilla: "este nivel no tiene ningún peldaño todavía" },
     });
     expect(out).toContain("REJILLA ABIERTA");
-    expect(out).toContain("no se ha podido medir el volumen en zona de la semilla");
+    expect(out).toContain("este nivel no tiene ningún peldaño todavía");
   });
 
   it("ignora una rejilla sin coordenada completa (viene del cliente)", () => {

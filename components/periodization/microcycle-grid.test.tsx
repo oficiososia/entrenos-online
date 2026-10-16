@@ -57,7 +57,7 @@ vi.mock("@/components/export/export-buttons", () => ({
   ZwoExportButton: () => <button type="button">ZWO</button>,
 }));
 
-import { MicrocycleGrid } from "./microcycle-grid";
+import { ANCHO_MINIMO_SEMANAS, COLUMNAS_SEMANA, MicrocycleGrid } from "./microcycle-grid";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import { estadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import type { MicrocycleRow } from "@/lib/periodization/queries";
@@ -338,5 +338,56 @@ describe("La FILA de la semana — todo a la vista", () => {
     render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ week_start: "2026-01-05" })} />);
     expect(screen.queryByText("Rellenar")).toBeNull();
     expect(screen.queryByText("Completar")).toBeNull();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
+  const sesion = (over: Record<string, unknown> = {}) =>
+    ({
+      id: "a1",
+      microcycle_id: "mc-1",
+      scheduled_date: SEMANA_FUTURA_LEJOS,
+      scheduled_time: null,
+      status: "planned",
+      autoria: "tuya",
+      ...over,
+    }) as unknown as MicrocycleRow["assignments"][number];
+
+  it("el objetivo de TSS lleva su etiqueta a la vista, no en un `title`", () => {
+    const { container } = render(<MicrocycleGrid {...baseProps} microcycle={microciclo()} />);
+    expect(screen.getByLabelText("TSS obj.")).toBeTruthy();
+    expect(container.querySelector('[title="Objetivo de TSS de la semana"]')).toBeNull();
+  });
+
+  it("nada de la cabecera depende del hover: ningún `title`", () => {
+    const { container } = render(
+      <MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [sesion({ athlete_rpe: 7 })] })} />,
+    );
+    // El distintivo de feedback está, con su texto; y sin `title` detrás.
+    expect(screen.getByText(/1 con feedback/)).toBeTruthy();
+    expect(container.querySelectorAll("[title]")).toHaveLength(0);
+  });
+
+  it("la semana cabe sin desplazarse de lado en el iPad horizontal con el lateral abierto (1052 px)", () => {
+    const rem = (x: string) => Number(x.replace("rem", ""));
+    const cols = COLUMNAS_SEMANA.match(/grid-cols-\[(.+?)\]/)![1]!;
+    const minimos = [...cols.matchAll(/minmax\(([\d.]+rem)/g)].map((m) => rem(m[1]!));
+    // cabecera + 7 días (repeat) + total, y 8 huecos de gap-1 (0,25 rem).
+    const repeticiones = Number(cols.match(/repeat\((\d+)/)![1]);
+    const suma = minimos[0]! + repeticiones * minimos[1]! + minimos[2]! + 8 * 0.25;
+    expect(ANCHO_MINIMO_SEMANAS).toBe(`min-w-[${suma}rem]`);
+    expect(suma * 16).toBeLessThanOrEqual(1052);
+  });
+
+  it("las filas de acciones dan a cada botón 36 px a la vista y 8-12 px de hueco al tacto", () => {
+    render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ week_start: "2027-01-04", assignments: [sesion()] })} />);
+    for (const nombre of ["Duplicar", "Completar", "Publicar", "ZWO", "CSV"]) {
+      const fila = screen.getByRole("button", { name: nombre }).parentElement!;
+      expect(fila.className).toContain("pointer-coarse:[&_button]:h-9");
+      expect(fila.className).toContain("pointer-coarse:gap-x-2");
+      expect(fila.className).toContain("pointer-coarse:gap-y-3");
+    }
   });
 });

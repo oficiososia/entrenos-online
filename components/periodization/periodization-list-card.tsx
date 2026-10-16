@@ -11,6 +11,7 @@ import {
   todayIso,
 } from "@/lib/periodization/utils";
 import type { PeriodizationListRow } from "@/lib/periodization/queries";
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 
 interface PeriodizationListCardProps {
   row: PeriodizationListRow;
@@ -33,7 +34,7 @@ export function PeriodizationListCard({ row }: PeriodizationListCardProps) {
     <Card className="transition-colors hover:bg-muted/30 hover:border-foreground/20">
       <CardContent className="p-4">
         <Link
-          href={`/periodization/${row.id}`}
+          href={rutaDelPlan({ id: row.id, athleteId: row.athlete.id })}
           className="flex flex-col gap-3 outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
         >
           <div className="flex items-start justify-between gap-3">

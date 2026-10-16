@@ -9,7 +9,7 @@ import { Sparkles, Trophy, CalendarClock, AlertTriangle } from "lucide-react";
 import Link from "next/link";
 
 import { cn } from "@/lib/utils";
-import { formatHorasMinutos, formatNumber } from "@/lib/format";
+import { formatHorasMinutos, formatNumber, formatNumberConSigno } from "@/lib/format";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import { EstadoSemanaBadge } from "./estado-semana";
@@ -69,6 +69,7 @@ import {
 // de Supabase, de la base o de la IA llega en inglés y el entrenador no lo lee.
 import { mensajeParaElCoach } from "@/lib/errores";
 import { describirNiveles } from "@/lib/athletes/niveles-por-disciplina";
+import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
 /* -------------------------------------------------------------------------- */
 /* Constants                                                                  */
@@ -171,11 +172,14 @@ const TSB_STATUS_CLS: Record<string, string> = {
   forma: "text-emerald-700 dark:text-emerald-300 font-semibold",
 };
 
-const ACWR_STATUS_CLS: Record<string, string> = {
-  verde: "bg-emerald-100 text-emerald-900 dark:bg-emerald-900/30 dark:text-emerald-200",
-  ambar: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
-  gris: "bg-muted text-muted-foreground",
+/** ACWR: el color va en el TEXTO de una celda llana (una píldora gris parecía un botón). */
+const ACWR_TEXT_CLS: Record<string, string> = {
+  verde: "text-emerald-700 dark:text-emerald-300 font-medium",
+  ambar: "text-amber-700 dark:text-amber-300 font-semibold",
+  gris: "text-muted-foreground",
 };
+
+
 
 /* -------------------------------------------------------------------------- */
 /* Formatting helpers                                                         */
@@ -413,15 +417,6 @@ function MicrocycleTypeCell({
           <button
             type="button"
             disabled={isPending}
-            title={
-              meta
-                ? `${meta.label} (${currentType}) — ${meta.description}${
-                    isDerived
-                      ? " · Previsto por el motor: aún no está guardado en la semana. Elige un tipo para fijarlo."
-                      : ""
-                  }`
-                : "Sin tipo de semana. Elige uno o usa «Rellenar foto» para que el motor lo asigne."
-            }
             className={cn(
               "h-6 pointer-coarse:h-11 w-full truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide hover:opacity-80 disabled:opacity-50",
               meta ? meta.cls : "bg-muted text-muted-foreground",
@@ -441,7 +436,6 @@ function MicrocycleTypeCell({
               key={t}
               type="button"
               onClick={() => handlePick(t)}
-              title={MICROCYCLE_TYPE_META[t].description}
               className={cn(
                 "flex items-baseline justify-between gap-2 rounded px-2 py-1 text-left text-xs hover:opacity-80 pointer-coarse:min-h-11 pointer-coarse:items-center",
                 MICROCYCLE_TYPE_META[t].cls,
@@ -1133,6 +1127,8 @@ const ETIQUETA_CONSULTA_FOTO: Record<FotoDataIssue["query"], string> = {
   zone_targets: "el % objetivo por zona",
   assignments: "los entrenos ya puestos",
   plan_puesto: "los entrenos puestos de cada semana",
+  forma: "la forma prevista (TSB, CTL, rampa y ACWR)",
+  forma_parcial: "parte de la carga de la forma prevista",
 };
 
 /**
@@ -1201,7 +1197,8 @@ function UnavailableCell({ title }: { title: string }) {
 /**
  * La Foto de solo lectura (`soloLectura`) pinta cada celda como texto plano:
  * mismas alturas y mismos colores que las editables, sin popover, sin input y
- * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable.
+ * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable (y la
+ * fila «Test», cuando la función en reserva está encendida).
  */
 
 
@@ -1223,7 +1220,6 @@ function TipoPlano({ currentType, isDerived }: { currentType: string | null; isD
   const meta = currentType && isMicrocycleType(currentType) ? MICROCYCLE_TYPE_META[currentType] : null;
   return (
     <span
-      title={meta ? `${meta.label} (${currentType}) — ${meta.description}` : undefined}
       className={cn(
         "flex h-6 pointer-coarse:h-11 w-full items-center justify-center truncate rounded border border-transparent px-0.5 text-center text-xs font-medium uppercase tracking-wide",
         meta ? meta.cls : "bg-muted text-muted-foreground",
@@ -1235,19 +1231,6 @@ function TipoPlano({ currentType, isDerived }: { currentType: string | null; isD
   );
 }
 
-function TextoPlano({ text, title }: { text: string | null; title?: string }) {
-  return (
-    <span
-      title={title ?? text ?? undefined}
-      className={cn(
-        "flex h-6 pointer-coarse:h-11 w-full items-center truncate px-1 text-left text-xs",
-        text ? "font-medium text-foreground" : EMPTY_CELL_CLS,
-      )}
-    >
-      {text ?? "·"}
-    </span>
-  );
-}
 
 function ObjetivoPlano({ current }: { current: string | null }) {
   const hasObjective = current != null && current.trim().length > 0;
@@ -1926,6 +1909,10 @@ function FotoTable({
   // calendario (`plan_puesto`, que lee `cargarFotoDelPlan`), no de la rejilla
   // del motor.
   const puestoNoDisponible = issueQueries.has("plan_puesto");
+  // La forma prevista (o su ancla) no se pudo leer: TSB, rampa y ACWR son
+  // «no disponible», no «sin dato».
+  const formaNoDisponible = issueQueries.has("forma");
+  const sinFormaTitle = "No se pudo leer la forma prevista (fallo de consulta).";
   const sinPuestoTitle =
     "No se pudieron leer los entrenos puestos (fallo de consulta) — no confirmado a cero.";
   // Las filas que se derivan de las horas y sesiones del plan (Horas planeadas,
@@ -2293,22 +2280,22 @@ function FotoTable({
             ))}
           </tr>
 
-          {/* Test — función en reserva: solo si él la volvió a encender. */}
+          {/* Test — función en reserva: solo si él la volvió a encender, y
+              entonces se escribe aquí también en la Foto de solo lectura (como
+              la nota de la semana): es su único sitio desde que la pantalla
+              del plan se fue (15-oct-2026), y escribe `microcycle_tests`, no
+              el tipo de semana ni el presupuesto. */}
           {mostrarTest ? (
             <tr className={ZEBRA_ROW_CLS}>
               <td className={ROW_LABEL_CLS}>Test</td>
               {weeks.map((w, idx) => (
                 <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                  {soloLectura ? (
-                    <TextoPlano text={w.test} />
-                  ) : (
-                    <TestCell
-                      microcycleId={w.microcycle_id}
-                      current={w.test}
-                      isPending={isPending}
-                      startAction={startAction}
-                    />
-                  )}
+                  <TestCell
+                    microcycleId={w.microcycle_id}
+                    current={w.test}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
                 </td>
               ))}
             </tr>
@@ -2549,7 +2536,7 @@ function FotoTable({
                 >
                   {val != null ? (
                     w.planned_load_is_estimate ? (
-                      <span title="Estimación del modelo (horas × zona). Aún no hay entrenos asociados a esta semana.">
+                      <span>
                         <span className="text-muted-foreground">≈</span> {val}
                       </span>
                     ) : (
@@ -2605,14 +2592,29 @@ function FotoTable({
           {/* Heurísticas documentadas en lib/periodization/coach-metrics.ts   */}
           {/* ------------------------------------------------------------ */}
 
-          {/* TSB / forma proyectada */}
+          {/* CTL y TSB: los del mapa de temporada (la MISMA forma), cada uno en su fila */}
           <tr className={cn("border-t-2 border-t-border", ZEBRA_ROW_CLS)}>
-            <td
-              className={ROW_LABEL_CLS}
-              title="Proyectado desde su forma de hoy y la carga que has planeado. No es el PMC real."
-            >
-              TSB proyectado
-            </td>
+            <td className={ROW_LABEL_CLS}>CTL</td>
+            {weeks.map((w, idx) => {
+              const v = w.coach_metrics.ctl_projected;
+              return (
+                <td
+                  key={w.microcycle_id}
+                  className={cn(CELL_CLS, "text-center font-mono text-xs tabular-nums", isBlockStart(idx) && BLOCK_START_CLS)}
+                >
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : v != null ? (
+                    <span className="font-medium text-foreground">{formatNumber(v, 0)}</span>
+                  ) : (
+                    <span className={EMPTY_CELL_CLS}>·</span>
+                  )}
+                </td>
+              );
+            })}
+          </tr>
+          <tr className={ZEBRA_ROW_CLS}>
+            <td className={ROW_LABEL_CLS}>TSB</td>
             {weeks.map((w, idx) => {
               const m = w.coach_metrics;
               const cls = m.tsb_status ? TSB_STATUS_CLS[m.tsb_status] : EMPTY_CELL_CLS;
@@ -2625,13 +2627,15 @@ function FotoTable({
                     cls,
                     isBlockStart(idx) && BLOCK_START_CLS,
                   )}
-                  title={
-                    m.ctl_projected != null
-                      ? `CTL proyectado ${m.ctl_projected} · ${m.tsb_status ?? "sin dato"}`
-                      : undefined
-                  }
                 >
-                  {m.tsb_projected != null ? (m.tsb_projected > 0 ? `+${m.tsb_projected}` : m.tsb_projected) : "·"}
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : (
+                    <>
+                      {esEstimada(m.fuente_carga) ? "≈" : ""}
+                      {m.tsb_projected != null ? formatNumberConSigno(m.tsb_projected, 1) : "·"}
+                    </>
+                  )}
                 </td>
               );
             })}
@@ -2639,12 +2643,7 @@ function FotoTable({
 
           {/* Tirada larga (carrera) */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td
-              className={ROW_LABEL_CLS}
-              title="Estimado: un 30% de las horas de carrera de esa semana."
-            >
-              Tirada larga (h)
-            </td>
+            <td className={ROW_LABEL_CLS}>Tirada larga (h)</td>
             {weeks.map((w, idx) => {
               const v = soloLectura ? estimateLongSessionHours(horasPuestas(w, "carrera")) : w.coach_metrics.long_run_hours;
               return (
@@ -2670,12 +2669,7 @@ function FotoTable({
 
           {/* Rodaje largo (ciclismo) */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td
-              className={ROW_LABEL_CLS}
-              title="Estimado: un 30% de las horas de bici de esa semana."
-            >
-              Rodaje largo (h)
-            </td>
+            <td className={ROW_LABEL_CLS}>Rodaje largo (h)</td>
             {weeks.map((w, idx) => {
               const v = soloLectura ? estimateLongSessionHours(horasPuestas(w, "ciclismo")) : w.coach_metrics.long_ride_hours;
               return (
@@ -2701,12 +2695,7 @@ function FotoTable({
 
           {/* Ramp (delta CTL) */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td
-              className={ROW_LABEL_CLS}
-              title="Cuánto sube la forma respecto a la semana anterior. En ámbar si sube demasiado rápido."
-            >
-              Ramp (ΔCTL)
-            </td>
+            <td className={ROW_LABEL_CLS}>Ramp (ΔCTL)</td>
             {weeks.map((w, idx) => {
               const m = w.coach_metrics;
               const exceeds = m.ramp_exceeds_cap;
@@ -2719,16 +2708,14 @@ function FotoTable({
                     isBlockStart(idx) && BLOCK_START_CLS,
                     exceeds && "bg-amber-100/70 text-amber-900 dark:bg-amber-900/25 dark:text-amber-200 font-semibold",
                   )}
-                  title={
-                    m.ramp_delta_ctl != null
-                      ? `cap ${m.ramp_cap_ctl}/sem${exceeds ? " · supera el cap" : ""}`
-                      : undefined
-                  }
                 >
-                  {m.ramp_delta_ctl != null ? (
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : m.ramp_delta_ctl != null ? (
                     <>
-                      {m.ramp_delta_ctl > 0 ? `+${m.ramp_delta_ctl}` : m.ramp_delta_ctl}
-                      {exceeds ? " ⚠" : ""}
+                      {formatNumberConSigno(m.ramp_delta_ctl, 1)}
+                      {/* Pasa del tope: el tope, a la vista (no solo en un `title`). */}
+                      {exceeds ? ` / ${formatNumber(m.ramp_cap_ctl, 1)} ⚠` : ""}
                     </>
                   ) : (
                     <span className={cn("font-normal", EMPTY_CELL_CLS)}>·</span>
@@ -2741,28 +2728,27 @@ function FotoTable({
           {/* ACWR: SEPARADO de Cumplimiento (P0.4), esto es agudo/crónico sobre
               la carga PLANEADA, no real/plan (eso vive en la pestaña Cumplimiento). */}
           <tr className={ZEBRA_ROW_CLS}>
-            <td
-              className={ROW_LABEL_CLS}
-              title="La carga de esta semana frente a la media de las 4 anteriores. Sano entre 0,8 y 1,3."
-            >
-              ACWR
-            </td>
+            <td className={ROW_LABEL_CLS}>ACWR</td>
             {weeks.map((w, idx) => {
               const m = w.coach_metrics;
-              const cls = m.acwr_status ? ACWR_STATUS_CLS[m.acwr_status] : "bg-muted text-muted-foreground";
               return (
                 <td
                   key={w.microcycle_id}
-                  className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}
+                  className={cn(
+                    CELL_CLS,
+                    "text-center font-mono text-xs tabular-nums",
+                    // Celda llana, con el color del semáforo en el TEXTO: no es un botón.
+                    m.acwr_status && !formaNoDisponible ? ACWR_TEXT_CLS[m.acwr_status] : EMPTY_CELL_CLS,
+                    isBlockStart(idx) && BLOCK_START_CLS,
+                  )}
                 >
-                  <span
-                    className={cn(
-                      "flex h-6 pointer-coarse:h-11 w-full items-center justify-center rounded font-mono text-xs tabular-nums",
-                      cls,
-                    )}
-                  >
-                    {m.acwr != null ? formatNumber(m.acwr, 2) : "·"}
-                  </span>
+                  {formaNoDisponible ? (
+                    <UnavailableCell title={sinFormaTitle} />
+                  ) : m.acwr != null ? (
+                    formatNumber(m.acwr, 2)
+                  ) : (
+                    "·"
+                  )}
                 </td>
               );
             })}

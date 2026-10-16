@@ -3,9 +3,13 @@
  * (`profiles.funciones_en_reserva_visibles`, migración 20261014120000).
  *
  * El catálogo y las reglas puras están en `funciones-en-reserva.ts`. Lo llaman
- * las páginas que pintan un punto de entrada de una de las cuatro funciones
- * (`app/(app)/periodization/page.tsx` y `[id]/page.tsx`), la página de
- * Ajustes, y la action `updateFuncionEnReserva` de `app/(app)/settings/actions.ts`.
+ * las páginas que pintan un punto de entrada de una función en reserva (la
+ * temporada del atleta y su página de reserva, `app/(app)/athletes/[id]/temporada/`,
+ * y `/periodization/comparar`), la Foto (`lib/periodization/foto-del-plan.ts`),
+ * la página de Ajustes y la action `updateFuncionEnReserva` de
+ * `app/(app)/settings/actions.ts`; el copiloto (`app/api/chat/route.ts` y
+ * `/agentes`, para saber qué tools tiene) y, con `exigirFuncionEnReserva`, las
+ * actions que aplican sus tarjetas de estructura del plan.
  *
  * FAIL-SOFT: si la lectura falla, todo queda oculto (son funciones sin uso:
  * ocultarlas por error no le quita nada) y Ajustes lo dice; nunca rompe la
@@ -18,6 +22,7 @@ import { cache } from "react";
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
+  FUNCIONES_EN_RESERVA,
   conmutarVisible,
   normalizarVisibles,
   type ClaveFuncionEnReserva,
@@ -51,6 +56,22 @@ export const leerFuncionesEnReserva = cache(
     return leerFila(await createClient(), user.id);
   },
 );
+
+/**
+ * La puerta de las actions que ESCRIBEN desde una función en reserva y que
+ * se pueden llamar sin pasar por su pantalla —las tarjetas del copiloto, que
+ * además quedan en el historial del chat—: `null` si está encendida; si no (o
+ * si la lectura falla), el texto que ve el entrenador, y la action no
+ * escribe. La usan las que aplican las tools de `TOOLS_EN_RESERVA`
+ * (lib/ai/agent-tools.ts): foto-actions, period-objective-actions y
+ * compose-mesocycle-actions de `app/(app)/periodization/[id]/`.
+ */
+export async function exigirFuncionEnReserva(clave: ClaveFuncionEnReserva): Promise<string | null> {
+  const { visibles } = await leerFuncionesEnReserva();
+  if (visibles.includes(clave)) return null;
+  const nombre = FUNCIONES_EN_RESERVA.find((f) => f.clave === clave)?.nombre ?? clave;
+  return `«${nombre}» está en reserva: enciéndela en Ajustes › En reserva para aplicar esto. Los bloques y las semanas del plan se cambian en el mapa de temporada.`;
+}
 
 export type ResultadoGuardarFuncion =
   | { ok: true; visibles: ClaveFuncionEnReserva[] }

@@ -241,13 +241,13 @@ describe("buildCatalogMap — procedencia de la celda", () => {
     expect(cell.provenance).toEqual({ total: 3, notCoach: 0, unknown: 0 });
   });
 
-  it("cuenta como NO suyo lo generado Y lo que él solo aprobó", () => {
-    // Aprobar no es escribir: `coach_approved` suma en notCoach a propósito.
+  it("cuenta como NO suyo lo generado, y como suyo lo que él guardó tal cual", () => {
+    // Su decisión del 15-oct: `coach_approved` (guardado sin tocar) es SUYO.
     const cells = buildCatalogMap([
       row({ level: 5, peldanos: ["a", "b", "c"], sources: ["coach_authored", "machine_generated", "coach_approved"] }),
     ]);
     const cell = cells.find((c) => c.key === catalogMapKey("Z2", ACTIVAR))!;
-    expect(cell.provenance).toEqual({ total: 3, notCoach: 2, unknown: 0 });
+    expect(cell.provenance).toEqual({ total: 3, notCoach: 1, unknown: 0 });
   });
 
   it("`source` NULL cuenta como desconocido, no como suyo", () => {

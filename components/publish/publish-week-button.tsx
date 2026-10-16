@@ -2,7 +2,8 @@
 
 /**
  * Botón "Publicar semana en intervals.icu" — la lleva al calendario del atleta
- * y de ahí a su reloj.
+ * y de ahí a su reloj. Se llama «Al reloj» y no lleva `title`: en el iPad no
+ * hay hover, y lo que haya que decir lo dice el toast del resultado.
  *
  * Es idempotente por diseño (ver `lib/publish/icu-payload.ts`): darle dos veces
  * actualiza, no duplica. Por eso NO pide confirmación — la acción no es
@@ -55,7 +56,6 @@ export function PublishWeekButton({
       className={className}
       onClick={handleClick}
       disabled={pending}
-      title="Publicar esta semana en intervals.icu (y de ahí al reloj del atleta)"
     >
       <Watch aria-hidden="true" />
       {pending ? "Publicando…" : label}

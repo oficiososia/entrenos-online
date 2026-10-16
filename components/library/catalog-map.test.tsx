@@ -259,7 +259,7 @@ describe("CatalogMap — la procedencia se pinta", () => {
     expect(screen.queryByText(/no es tuyo/)).toBeNull();
   });
 
-  it("lo generado y lo aprobado se cuentan juntos como propuesto", () => {
+  it("lo generado cuenta como propuesto; lo aprobado (guardado tal cual) es suyo", () => {
     render(
       <CatalogMap
         rows={[
@@ -272,7 +272,7 @@ describe("CatalogMap — la procedencia se pinta", () => {
         activeDisc="natacion"
       />,
     );
-    const aviso = screen.getByText(/2 propuestos por la IA/);
+    const aviso = screen.getByText(/1 propuesto por la IA/);
     expect(aviso).toBeTruthy();
     // Ya no va en ámbar: que la IA lo haya propuesto no es una advertencia.
     expect(aviso.className).toContain("text-muted-foreground");

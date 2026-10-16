@@ -1,8 +1,12 @@
 "use client";
 
 /**
- * block-objective-editor.tsx — paso "Objetivos de los bloques"
- * (/periodization/[id]/objetivos).
+ * block-objective-editor.tsx — "Objetivos de los bloques", una función EN
+ * RESERVA desde el 15-oct-2026: sale en la sección `objetivos_bloques` de
+ * `/athletes/[id]/temporada/reserva?plan=<id>` (antes, /periodization/[id]/objetivos).
+ * Quitar un deporte aquí ya NO lo quita del bloque: qué deporte entra lo
+ * decide el mapa de temporada, y `saveBlockIntents` solo guarda énfasis y
+ * banda (lib/periodization/intencion-de-calidad-escritura.ts).
  *
  * FASE 1 (G7, docs/specs/intencion-mesociclo/plan.md): una tarjeta por
  * mesociclo con <MesocycleModeEditor> (modo + limitador + frase del bloque).
@@ -234,6 +238,12 @@ interface BlockObjectiveEditorProps {
    * editor hereda ese guard y lo avisa arriba.
    */
   inverseActive: boolean;
+  /**
+   * Adónde lleva «Guardar y continuar a la Foto»: la Foto del plan en la
+   * temporada de su atleta (`rutaDelPlan(…, { vista: "foto" })`). La da la
+   * página, que sabe de quién es el plan.
+   */
+  rutaDeLaFoto: string;
 }
 
 export function BlockObjectiveEditor({
@@ -241,6 +251,7 @@ export function BlockObjectiveEditor({
   mesocycles,
   disciplineIntents,
   inverseActive,
+  rutaDeLaFoto,
 }: BlockObjectiveEditorProps) {
   const router = useRouter();
 
@@ -416,9 +427,9 @@ export function BlockObjectiveEditor({
   // guardaba. Si el guardado falla, no se mueve: el borrador se conserva.
   const onSaveAndContinue = React.useCallback(() => {
     void persistDirty().then((ok) => {
-      if (ok) router.push(`/periodization/${periodizationId}?tab=foto`);
+      if (ok) router.push(rutaDeLaFoto);
     });
-  }, [persistDirty, router, periodizationId]);
+  }, [persistDirty, router, rutaDeLaFoto]);
 
   if (mesocycles.length === 0) {
     return (

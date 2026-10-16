@@ -33,15 +33,10 @@
  * devuelve MULTI_QUALITY_MIGRATION_PENDING_MESSAGE): aquí solo se pinta el
  * toast y se revierte — la página nunca rompe.
  *
- * Semana tipo del COACH (default reutilizable): la MISMA rejilla sirve para
- * editar el patrón por defecto del coach (`coach_week_pattern`) pasando un
- * `persist` alternativo (las actions de coach-week-pattern-actions.ts) en vez
- * de `periodizationId` — ver el chip "Semana tipo" del lienzo de /nueva
- * (conversational-periodization.tsx). En ese modo el pie de "Rellenar/
- * Regenerar" no aplica; el caller lo sustituye vía `footnote`. El contrato
- * `WeeklyPatternPersist` se conserva: solo gana un `dayOfWeek` OPCIONAL en
- * `remove` (multi-calidad borra UN día); el dialog de /nueva pasa el item
- * completo a sus actions, así que fluye sin tocar ese fichero.
+ * Solo el patrón de UN plan (`periodizationId`), en «Objetivos de los
+ * bloques». Hasta el 16-oct-2026 aceptaba también un `persist` alternativo
+ * para la semana tipo del coach (el chip del alta conversacional, retirada
+ * el 15-oct); se quitó con sus actions, sin llamante.
  */
 
 import * as React from "react";
@@ -60,40 +55,12 @@ import {
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
 
-/**
- * Adaptador de persistencia de la rejilla: mismo contrato de resultado que las
- * server actions del plan ({ok} | {ok:false, error}). Permite reutilizar la
- * rejilla contra OTRO almacén (la semana tipo del coach) sin bifurcar la UI.
- * `remove.dayOfWeek` es opcional y SIEMPRE viaja desde la rejilla: acota el
- * borrado a un día (multi-calidad). Un adaptador antiguo que lo ignore borra
- * el par entero — para la larga es lo mismo; las actions propias del coach ya
- * lo honran (coach-week-pattern-actions.ts).
- */
-export interface WeeklyPatternPersist {
-  upsert: (item: DayPreferenceItem) => Promise<{ ok: true } | { ok: false; error: string }>;
-  remove: (item: {
-    disciplineCode: string;
-    slotKind: SlotKind;
-    dayOfWeek?: number;
-  }) => Promise<{ ok: true } | { ok: false; error: string }>;
-}
-
 interface WeeklyPatternGridProps {
-  /** Plan concreto: persiste en `periodization_day_preferences` (modo clásico). */
-  periodizationId?: string;
+  /** El plan: persiste en `periodization_day_preferences`. */
+  periodizationId: string;
   initialPreferences: DayPreferenceItem[];
-  /**
-   * Persistencia alternativa (p. ej. la semana tipo del coach). Si viene,
-   * manda sobre `periodizationId`. Uno de los dos es obligatorio.
-   */
-  persist?: WeeklyPatternPersist;
   /** Notifica el estado completo tras cada cambio CONFIRMADO (no el optimista). */
   onChange?: (prefs: DayPreferenceItem[]) => void;
-  /**
-   * Pie de la rejilla. `undefined` = el texto del plan (se aplica en el
-   * próximo Rellenar/Regenerar); `null` = sin pie; cualquier nodo lo sustituye.
-   */
-  footnote?: React.ReactNode;
 }
 
 /**
@@ -151,41 +118,10 @@ function PinChip({
 export function WeeklyPatternGrid({
   periodizationId,
   initialPreferences,
-  persist,
   onChange,
-  footnote,
 }: WeeklyPatternGridProps) {
   const [prefs, setPrefs] = React.useState<DayPreferenceItem[]>(initialPreferences);
   const [pendingKey, setPendingKey] = React.useState<string | null>(null);
-
-  // Persistencia efectiva: el adaptador inyectado manda; sin él, las actions
-  // clásicas del plan (exige periodizationId). El fallback de "ninguno de los
-  // dos" no debería darse — error legible en vez de un throw en el click.
-  const persistEffective = React.useMemo<WeeklyPatternPersist>(() => {
-    if (persist) return persist;
-    if (periodizationId) {
-      return {
-        upsert: (item) =>
-          upsertDayPreference({
-            periodizationId,
-            disciplineCode: item.disciplineCode,
-            slotKind: item.slotKind,
-            dayOfWeek: item.dayOfWeek,
-          }),
-        remove: (item) =>
-          deleteDayPreference({
-            periodizationId,
-            disciplineCode: item.disciplineCode,
-            slotKind: item.slotKind,
-            dayOfWeek: item.dayOfWeek,
-          }),
-      };
-    }
-    return {
-      upsert: async () => ({ ok: false, error: "Rejilla sin destino de guardado." }),
-      remove: async () => ({ ok: false, error: "Rejilla sin destino de guardado." }),
-    };
-  }, [persist, periodizationId]);
 
   /** Días activos de (disciplina, slot) — la larga tendrá 0 o 1; la calidad 0..3. */
   const daysFor = React.useCallback(
@@ -218,7 +154,8 @@ export function WeeklyPatternGrid({
         (p) => !(p.disciplineCode === disc && p.slotKind === kind && p.dayOfWeek === day),
       );
       setPrefs(next);
-      const result = await persistEffective.remove({
+      const result = await deleteDayPreference({
+        periodizationId,
         disciplineCode: disc,
         slotKind: kind,
         dayOfWeek: day,
@@ -239,7 +176,8 @@ export function WeeklyPatternGrid({
             ]
           : [...prefs, { disciplineCode: disc, slotKind: kind, dayOfWeek: day }];
       setPrefs(next);
-      const result = await persistEffective.upsert({
+      const result = await upsertDayPreference({
+        periodizationId,
         disciplineCode: disc,
         slotKind: kind,
         dayOfWeek: day,
@@ -333,8 +271,6 @@ export function WeeklyPatternGrid({
           Ca = calidad · hasta {MAX_QUALITY_PINS_PER_DISCIPLINE} días
         </span>
       </div>
-
-      {footnote}
     </div>
   );
 }

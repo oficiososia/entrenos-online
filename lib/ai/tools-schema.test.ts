@@ -138,9 +138,10 @@ function esquemasDeLasTools(): Array<[string, unknown]> {
 }
 
 describe("esquemas de tool — ningún campo opcional sin valor neutro", () => {
-  it("las 40 tools tienen esquema convertible a JSON Schema", () => {
+  it("las 39 tools tienen esquema convertible a JSON Schema", () => {
     const esquemas = esquemasDeLasTools()
-    expect(esquemas.length).toBeGreaterThanOrEqual(40)
+    // 40 hasta el 15-oct: `grow_cell_matrix` se retiró con la matriz aritmética.
+    expect(esquemas.length).toBeGreaterThanOrEqual(39)
     for (const [name, js] of esquemas) {
       expect(js, `${name} no produjo JSON Schema`).toBeTruthy()
       expect((js as Record<string, unknown>).type, `${name} no es un objeto`).toBe("object")
@@ -162,20 +163,6 @@ describe("esquemas de tool — ningún campo opcional sin valor neutro", () => {
           trampas.map((t) => `  · ${t.tool}.${t.ruta} → ${t.patron}`).join("\n") +
           "\nQuita el mínimo del tipo y compruébalo en el `execute`, que sí sabe el modo.",
     ).toEqual([])
-  })
-
-  it("grow_cell_matrix.volumenes admite el input que congeló el 27-ago", () => {
-    const js = Object.fromEntries(esquemasDeLasTools())["grow_cell_matrix"] as Record<
-      string,
-      unknown
-    >
-    const volumenes = (js.properties as Record<string, Record<string, unknown>>).volumenes
-    // El `minItems` no puede volver por ninguna de las ramas de `.nullable()`.
-    for (const r of ramas(volumenes)) {
-      expect(r.minItems, "volvió el minItems que costó $2,58").toBeUndefined()
-    }
-    // Y el tope de 4 dosis sigue ahí: quitar el mínimo no es quitar el máximo.
-    expect(ramas(volumenes).some((r) => r.maxItems === 4)).toBe(true)
   })
 
   it("edit_swim_part.segments admite el vacío cuando la sesión viene pegada", () => {

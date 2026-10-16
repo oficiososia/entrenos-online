@@ -10,7 +10,14 @@
  *     misma cuenta que el plan de un atleta): horas por `horasDelAtleta`
  *     (grupo → ficha), ciclo por `resolverCicloDeRecuperacion` (excepción →
  *     grupo → ficha) y sus carreras;
- *   · CTL de partida → `ctlAnclaDeHoy` (ctl-de-hoy.ts; `null` = no hay ancla);
+ *   · la forma de cada atleta → `formaDeHoyDeLaSerie` sobre su PMC (en tanda,
+ *     `leerCargaDeAtletas`) y lo puesto A ÉL en cualquier plan, con la
+ *     estimación del plan suyo que cubra los días hasta este
+ *     (`leerCargaDeVentanas`, la MISMA lectura que su propio mapa): «ver como»
+ *     un atleta da exactamente su forma;
+ *   · la forma del GRUPO → la mediana de las de sus atletas el mismo día
+ *     (`formaDelGrupo`), con lo puesto en sus huecos (`cargaDeLosHuecos`: el
+ *     TSS de cada entreno de referencia) — «ver como» el grupo;
  *   · carreras → `leerCarrerasEfectivasDeVarios` y `leerParticipaciones`
  *     (lib/carreras/leer-carreras.ts, el ÚNICO resolvedor), agrupadas para
  *     pintar por `carrerasDelMapa` (mapa-del-grupo.ts);
@@ -18,26 +25,46 @@
  *   · el plan del grupo que ya exista → `leerPlanDelMapa` (sus mesociclos,
  *     semanas, huecos por semana y casillas).
  *
- * El grupo no tiene CTL propio: cada atleta trae el suyo y la pantalla deja
- * elegir «ver como …».
- *
  * Estados explícitos: pendiente (sin la migración de grupos), no_existe,
- * error y ok. Lo llama `app/(app)/athletes/grupos/[id]/page.tsx`.
+ * error y ok. Un plan que no se pudo leer es `error`, nunca «sin plan» (que
+ * abriría un borrador en blanco). Lo llama `app/(app)/athletes/grupos/[id]/page.tsx`.
  */
 
 import "server-only";
 
 import { leerCarrerasEfectivasDeVarios, leerParticipaciones, leerPertenenciasDeVarios, type ConVentana } from "@/lib/carreras/leer-carreras";
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
-import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+import type { CargaColocada } from "@/lib/periodization/carga-del-plan";
+import { anclaDe, formaDeHoyDeLaSerie } from "@/lib/periodization/ctl-de-hoy";
+import type { EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/estructura-guardada-queries";
+import {
+  leerCargaDeVentanas,
+  ventanaDeCarga,
+  type PlanDeLaVentana,
+} from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
+import { COLUMNAS_PLAN_DEL_ATLETA } from "@/lib/periodization/mapa-temporada/plan-del-atleta-queries";
+import { arranqueDelPmc, type AnclaDeForma } from "@/lib/strava/metrics";
+import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-sql";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
-import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, num, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
+import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, nombreDeFicha, num, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
 import { leerMezclasDeZonas } from "@/lib/periodization/mapa-temporada/mezclas-queries";
-import { carrerasDelMapa, carrerasParaElMotor, type CarreraDelMapa, type ParticipacionLeida } from "./mapa-del-grupo";
+import {
+  cargaDeLosHuecos,
+  carrerasDelMapa,
+  carrerasParaElMotor,
+  formaDelGrupo,
+  type CarreraDelMapa,
+  type EntrenoDeReferencia,
+  type ParticipacionLeida,
+} from "./mapa-del-grupo";
 import type { AtletaDelMapa, MezclasPorBanda } from "@/lib/periodization/mapa-temporada/fuente";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
-import { cargarTraducciones, nivelesDeAtletas } from "./plan-del-grupo-queries";
+import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas } from "./plan-del-grupo-queries";
 import { leerPlanDelMapa, type PlanDelMapa } from "./bloques-del-plan-queries";
 
 export type { PlanDelMapa };
@@ -51,7 +78,16 @@ export type MapaDelGrupoLeido =
   | {
       estado: "ok";
       hoy: string;
-      grupo: { id: string; nombre: string; ciclo: number | null; horas: number | null };
+      grupo: {
+        id: string;
+        nombre: string;
+        ciclo: number | null;
+        horas: number | null;
+        /** La forma del grupo: la mediana de la de sus atletas (`formaDelGrupo`); `null` = ninguno tiene ancla. */
+        forma: AnclaDeForma | null;
+        /** Lo puesto en sus huecos (`cargaDeLosHuecos`); `null` = no se pudo leer o no hay plan. */
+        colocada: CargaColocada | null;
+      };
       plan: PlanDelMapa | null;
       /** Otros planes del grupo (para abrirlos). */
       otrosPlanes: Array<{ id: string; nombre: string; inicio: string; fin: string }>;
@@ -116,33 +152,95 @@ export async function leerMapaDelGrupo(
     });
     const ids = miembrosCrudos.map((m) => m.athleteId);
 
-    const [pertenencias, efectivas, delGrupoRes, ctls, t] = await Promise.all([
+    const empezado = elegido != null && elegido.start_date < hoy;
+    const pasadoDesde = shiftIso(empezado ? elegido!.start_date : hoy, -7);
+
+    const [pertenencias, efectivas, delGrupoRes, cargaLeida, t, planesRes, plan] = await Promise.all([
       leerPertenenciasDeVarios(supabase, ids),
       leerCarrerasEfectivasDeVarios<ParticipacionLeida>(supabase, ids, COLUMNAS_CARRERA, { desde }),
       leerParticipaciones<ParticipacionLeida>(supabase, COLUMNAS_CARRERA, (q) =>
         q.eq("group_id", grupoId).gte("event_date", desde).order("event_date", { ascending: true }),
       ),
-      Promise.all(ids.map((id) => ctlAnclaDeHoy(supabase, id))),
+      // El PMC de todos sus atletas en UNA lectura (antes, una por atleta).
+      ids.length > 0 ? leerCargaDeAtletas(supabase as SupabaseClient<Database>, ids, arranqueDelPmc(hoy)) : Promise.resolve(new Map()),
       cargarTraducciones(supabase),
+      // Los planes de sus atletas: lo puesto a cada uno, en cualquier plan suyo.
+      elegido && ids.length > 0
+        ? supabase.from("periodizations").select(COLUMNAS_PLAN_DEL_ATLETA).in("athlete_id", ids)
+        : Promise.resolve({ data: [], error: null }),
+      elegido ? leerPlanDelMapa(supabase, elegido, avisosDeLectura) : Promise.resolve(null),
     ]);
+    // El plan abierto que no se pudo leer NO es «sin plan».
+    if (elegido && !plan) return { estado: "error", mensaje: avisosDeLectura.at(-1) ?? "No se pudo leer el plan del grupo." };
     const niveles = await nivelesDeAtletas(supabase, ids, t);
     if (efectivas.error) avisosDeLectura.push(`No se pudieron leer las carreras de los atletas (${efectivas.error.message}).`);
     if (delGrupoRes.error) avisosDeLectura.push("No se pudieron leer las carreras del grupo.");
+    if (!cargaLeida) avisosDeLectura.push("No se pudo leer la carga de los atletas: sin su forma.");
+    if (planesRes.error) avisosDeLectura.push(`No se pudieron leer los planes de los atletas: su forma sale sin lo puesto (${planesRes.error.message ?? "error"}).`);
 
-    const atletas: AtletaDelMapa[] = miembrosCrudos
-      .map((m, i) =>
-        atletaDelMapa({
-          id: m.athleteId,
-          ficha: m.a as FichaParaElMapa,
-          pertenencia: pertenencias.get(m.athleteId) ?? null,
-          cicloDelPlan: elegido?.recovery_cycle_weeks_override ?? null,
-          ctl: ctls[i] ?? null,
-          niveles: niveles.get(m.athleteId) ?? {},
-          carreras: efectivas.porAtleta.get(m.athleteId) ?? [],
-          hoy,
-        }),
-      )
+    // Cada atleta: su ancla (la misma compuerta que su mapa) y su ventana de carga.
+    const planesDe = new Map<string, PlanDeLaVentana[]>();
+    for (const p of ((planesRes.error ? [] : planesRes.data) ?? []) as Array<PlanDeLaVentana & { athlete_id: string | null }>) {
+      if (!p.athlete_id) continue;
+      (planesDe.get(p.athlete_id) ?? planesDe.set(p.athlete_id, []).get(p.athlete_id)!).push(p);
+    }
+    const formas = new Map(
+      ids.map((id) => {
+        const leida = cargaLeida?.get(id);
+        return [id, formaDeHoyDeLaSerie(leida ? pmcCompletoDeLaCarga(leida, hoy) : null, { pasadoDesde })] as const;
+      }),
+    );
+    const ventanas = new Map(ids.map((id) => [id, ventanaDeCarga(planesDe.get(id) ?? [], elegido, hoy)] as const));
+    const aEstructurar = new Map<string, PlanDeLaVentana>();
+    const metodologias = new Set<string | null>([elegido?.methodology_id ?? null]);
+    for (const v of ventanas.values()) {
+      for (const p of [...v.deLaVentana, ...v.delHueco]) aEstructurar.set(p.id, p);
+      for (const p of v.delHueco) metodologias.add(p.methodology_id ?? null);
+    }
+    const [estructuras, mezclasLeidas] = await Promise.all([
+      leerEstructurasGuardadas(supabase, [...aEstructurar.values()], async () => ({ porSemana: new Map<string, number>(), error: null })),
+      Promise.all([...metodologias].map(async (m) => [m, await leerMezclasDeZonas(supabase, m)] as const)),
+    ]);
+    const mezclas = new Map(mezclasLeidas);
+
+    const bases = miembrosCrudos.map((m) => ({
+      id: m.athleteId,
+      ficha: m.a as FichaParaElMapa,
+      pertenencia: pertenencias.get(m.athleteId) ?? null,
+      cicloDelPlan: elegido?.recovery_cycle_weeks_override ?? null,
+      ctl: null,
+      niveles: niveles.get(m.athleteId) ?? {},
+      carreras: efectivas.porAtleta.get(m.athleteId) ?? [],
+      hoy,
+    }));
+    const [cargas, huecos] = await Promise.all([
+      leerCargaDeVentanas(
+        bases.map((b) => ({ athleteId: b.id, ventana: ventanas.get(b.id)!, base: b })),
+        estructuras,
+        mezclas,
+      ),
+      plan && elegido ? leerCargaDeLosHuecos(supabase, elegido.id, plan) : Promise.resolve(null),
+    ]);
+
+    const atletas: AtletaDelMapa[] = bases
+      .map((b) => {
+        const forma = formas.get(b.id)!;
+        const carga = cargas.get(b.id);
+        const nombre = nombreDeFicha(b.ficha);
+        if (forma.estado === "error") avisosDeLectura.push(`No se pudo leer la forma de ${nombre}.`);
+        for (const aviso of carga?.avisos ?? []) avisosDeLectura.push(`${nombre}: ${aviso}`);
+        const ancla = anclaDe(forma);
+        return atletaDelMapa({
+          ...b,
+          ctl: ancla?.ctl ?? null,
+          forma: ancla,
+          colocada: carga?.colocada ?? null,
+          estimacionPrevia: carga?.estimacionPrevia ?? null,
+        });
+      })
       .sort((x, y) => x.nombre.localeCompare(y.nombre, "es"));
+    if (huecos && !huecos.ok) avisosDeLectura.push(huecos.error);
+    const formaGrupo = formaDelGrupo(atletas.map((a) => a.forma).filter((f): f is AnclaDeForma => f != null));
 
     const delGrupo: Array<ConVentana<ParticipacionLeida>> = ((delGrupoRes.error ? [] : delGrupoRes.data) ?? []).map((f) => ({
       ...f,
@@ -156,14 +254,12 @@ export async function leerMapaDelGrupo(
 
     // Mezclas de zonas: la metodología del plan o, sin ella, la de andamiaje
     // (el mismo criterio que la siembra de objetivos de zona).
-    const { mezclasPorBanda, metodologia } = await leerMezclasDeZonas(supabase, elegido?.methodology_id ?? null);
-
-    const plan = elegido ? await leerPlanDelMapa(supabase, elegido, avisosDeLectura) : null;
+    const { mezclasPorBanda, metodologia } = mezclas.get(elegido?.methodology_id ?? null) ?? { mezclasPorBanda: SIN_MEZCLAS, metodologia: null };
 
     return {
       estado: "ok",
       hoy,
-      grupo,
+      grupo: { ...grupo, forma: formaGrupo, colocada: huecos?.ok ? huecos.colocada : null },
       plan,
       otrosPlanes: planes
         .filter((p) => p.id !== elegido?.id)
@@ -179,4 +275,44 @@ export async function leerMapaDelGrupo(
     console.error("[leerMapaDelGrupo]", err);
     return { estado: "error", mensaje: err instanceof Error ? err.message : "Error de lectura" };
   }
+}
+
+const SIN_MEZCLAS: MezclasPorBanda = { short: {}, long: {}, all: {} };
+
+type Embebido<T> = T | T[] | null | undefined;
+const uno = <T,>(v: Embebido<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
+
+/**
+ * Lo puesto en los huecos vivos del plan del grupo (`cargaDeLosHuecos`): los
+ * huecos y sus entrenos de referencia (estructura, duración y zona de su
+ * bloque), en dos lecturas. `ok: false` si alguna falla: el grupo se proyecta
+ * entonces solo con la estimación y se dice.
+ */
+async function leerCargaDeLosHuecos(
+  supabase: SupabaseLike,
+  planId: string,
+  plan: { guardado: EstructuraGuardada },
+): Promise<{ ok: true; colocada: CargaColocada } | { ok: false; error: string }> {
+  const r = await leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", planId).is("borrado_en", null));
+  if (r.error) return { ok: false, error: `No se pudieron leer los huecos del grupo: su forma sale sin ellos (${r.error.message ?? "error"}).` };
+  const lunesDe = new Map(plan.guardado.semanas.map((s) => [s.id, s.lunes] as const));
+  const huecos = ((r.data ?? []) as Parameters<typeof aHueco>[0][]).map((f) => aHueco(f, lunesDe)).filter((h) => h != null);
+  const ids = [...new Set(huecos.map((h) => h.workoutId).filter((x): x is number => x != null))];
+  const entrenos = new Map<number, EntrenoDeReferencia>();
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data, error } = await supabase
+      .from("workouts")
+      .select("id, structure, workout_blocks ( target_duration_seconds, zones ( code ) )")
+      .in("id", ids.slice(i, i + 200));
+    if (error) return { ok: false, error: `No se pudieron leer los entrenos de los huecos: la forma del grupo sale sin ellos (${error.message ?? "error"}).` };
+    for (const w of (data ?? []) as Array<{
+      id: number;
+      structure: unknown;
+      workout_blocks: Embebido<{ target_duration_seconds: number | null; zones: Embebido<{ code: string }> }>;
+    }>) {
+      const b = uno(w.workout_blocks);
+      entrenos.set(w.id, { estructura: w.structure, duracionS: b?.target_duration_seconds ?? null, zona: uno(b?.zones)?.code ?? null });
+    }
+  }
+  return { ok: true, colocada: cargaDeLosHuecos(huecos, entrenos) };
 }

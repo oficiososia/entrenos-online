@@ -20,12 +20,13 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 
-/* La rejilla se sustituye por un sello que dice DE QUÉ ENTRENO parte: es la
-   única forma de comprobar que la que se pinta es la del nivel seleccionado y
-   no la de otro. El panel de verdad tiene sus propios tests. */
-vi.mock("@/components/library/cell-matrix-panel", () => ({
-  CellMatrixPanel: ({ workoutId }: { workoutId: number }) => (
-    <div data-testid="rejilla">rejilla de {workoutId}</div>
+/* La rejilla se sustituye por un sello que dice DE QUÉ NIVEL y de qué bloque
+   es: es la única forma de comprobar que la que se pinta es la del nivel
+   seleccionado y no la de otro. La tabla de verdad tiene sus propios tests
+   (`rejilla-derivada.test.tsx`). */
+vi.mock("@/components/library/rejilla-derivada", () => ({
+  RejillaDerivada: ({ coordenada }: { coordenada: { nivel: number; blockId: number | null } }) => (
+    <div data-testid="rejilla">{`rejilla de N${coordenada.nivel} · ${coordenada.blockId}`}</div>
   ),
 }));
 
@@ -57,13 +58,14 @@ vi.mock("@/components/library/escribir-entreno-context", () => ({
 
 /* BAJAR A TODOS LOS NIVELES — con dobles, porque el camino de verdad escribe en
    el catálogo. Lo que se comprueba aquí no es lo que escribe (eso es de
-   `propagate-family`), sino DESDE QUÉ NIVEL dice esta pantalla que se baja: es
-   lo único que aporta y es justo lo que estaba mal. */
-const getAdaptPreview = vi.fn();
-const adaptToAllLevels = vi.fn();
-vi.mock("@/app/(app)/library/adapt-levels-actions", () => ({
-  getAdaptPreview: (...args: unknown[]) => getAdaptPreview(...args),
-  adaptToAllLevels: (...args: unknown[]) => adaptToAllLevels(...args),
+   `generar-diez-niveles`), sino DESDE QUÉ NIVEL dice esta pantalla que se baja
+   y que nada se escribe sin pulsar. */
+const previsualizarNivelEnDiez = vi.fn();
+const generarNivelEnDiez = vi.fn();
+vi.mock("@/app/(app)/library/generar-diez-niveles-actions", () => ({
+  previsualizarNivelEnDiez: (...args: unknown[]) => previsualizarNivelEnDiez(...args),
+  generarNivelEnDiez: (...args: unknown[]) => generarNivelEnDiez(...args),
+  deshacerNivelEnDiezAccion: vi.fn(),
 }));
 
 import { CellLevelsScreen } from "./cell-levels-screen";
@@ -131,8 +133,8 @@ beforeEach(() => {
   // Se queda colgado a propósito: al diálogo le basta con haber PEDIDO el
   // preview para lo que estos tests miden, y así ninguno depende de cómo se
   // pinta el resultado (eso tiene sus propios tests).
-  getAdaptPreview.mockImplementation(() => new Promise(() => {}));
-  adaptToAllLevels.mockImplementation(() => new Promise(() => {}));
+  previsualizarNivelEnDiez.mockImplementation(() => new Promise(() => {}));
+  generarNivelEnDiez.mockImplementation(() => new Promise(() => {}));
 });
 
 /* -------------------------------------------------------------------------- */
@@ -161,28 +163,21 @@ describe("CellLevelsScreen — un solo nivel a la vista", () => {
 
     // Una sola, y la de N10 (10*1000 + 0).
     expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 10000");
+    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N10 · 100");
 
     // Al mover el selector, la rejilla cambia de nivel. Sigue habiendo UNA.
     fireEvent.click(screen.getByRole("button", { name: "4" }));
     expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 4000");
-    expect(screen.getByRole("heading", { name: "La matriz de N4" })).toBeTruthy();
+    expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N4 · 40");
+    expect(screen.getByRole("heading", { name: "N4" })).toBeTruthy();
   });
 
-  it("la regla de la bajada se lee ANTES de la rejilla, no al pie", () => {
-    const { container } = pintar(DIEZ_NIVELES);
-
-    const regla = screen.getByText(/es el nivel de referencia/);
+  it("la bajada (su botón, sin frase desde el 16-oct) está ANTES de la rejilla, no al pie", () => {
+    pintar(DIEZ_NIVELES);
+    const bajar = screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ });
     const rejilla = screen.getByTestId("rejilla");
-    // `compareDocumentPosition` con FOLLOWING = la rejilla va DESPUÉS de la
-    // regla. Es la comprobación que distingue «está en la pantalla» de «se lee
-    // antes de ponerse a trabajar», que es lo que él pidió.
-    expect(
-      regla.compareDocumentPosition(rejilla) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    // Y no es lo último de la pantalla, que es donde estaba.
-    expect(container.textContent?.trimEnd().endsWith("a mano")).toBe(false);
+    // `compareDocumentPosition` con FOLLOWING = la rejilla va DESPUÉS del botón.
+    expect(bajar.compareDocumentPosition(rejilla) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 });
 
@@ -266,7 +261,6 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "7" }));
     expect(screen.queryByTestId("rejilla")).toBeNull();
-    expect(screen.getByText(/N7 todavía no tiene ningún entreno/)).toBeTruthy();
     expect(screen.queryByText(/abajo/i)).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: /Escribir el primero de N7/ }));
 
@@ -278,11 +272,11 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
       nivel: 7,
       blockId: null,
     });
-    // Sin rejilla no hay casilla que deducir.
-    expect(abrirEscribir.mock.calls[0]![0].semillaRejilla).toBeNull();
+    // Sin rejilla no hay casilla tocada.
+    expect(abrirEscribir.mock.calls[0]![0].casilla).toBeUndefined();
   });
 
-  it("«Escribir un entreno» abre el panel en el nivel a la vista, con la rejilla para ubicarlo", () => {
+  it("«Escribir un entreno» abre el panel en el nivel a la vista, sin casilla", () => {
     pintar(DIEZ_NIVELES);
 
     fireEvent.click(screen.getByRole("button", { name: "4" }));
@@ -290,16 +284,16 @@ describe("CellLevelsScreen — escribir un entreno en el nivel", () => {
 
     const peticion = abrirEscribir.mock.calls[0]![0];
     expect(peticion.coordenada.nivel).toBe(4);
-    // Sin casilla tocada: la casilla la DEDUCE el texto contra esta rejilla.
+    // Sin casilla tocada: entra como un entreno nuevo de ese nivel.
     expect(peticion.casilla).toBeUndefined();
-    expect(typeof peticion.semillaRejilla).toBe("number");
+    expect(peticion.coordenada.blockId).toBe(40);
   });
 
   it("abrir el panel no escribe nada", () => {
     pintar(DIEZ_NIVELES);
     fireEvent.click(screen.getByRole("button", { name: /Escribir un entreno/ }));
     expect(clearCatalogCell).not.toHaveBeenCalled();
-    expect(adaptToAllLevels).not.toHaveBeenCalled();
+    expect(generarNivelEnDiez).not.toHaveBeenCalled();
   });
 });
 
@@ -321,15 +315,13 @@ describe("CellLevelsScreen — bajar a todos los niveles", () => {
     fireEvent.click(screen.getByRole("button", { name: "4" }));
     fireEvent.click(screen.getByRole("button", { name: /Bajar N4 a todos los niveles/ }));
 
-    // El ancla NO se deja a que la deduzca el motor: la dice la pantalla, y es
-    // el nivel que él está mirando. Hoy `resolveAnchorLevel` acertaría de
-    // casualidad —cae a 10 porque el dueño del catálogo no tiene ficha de
-    // atleta—, y ese «hoy» es frágil: medido el 2026-09-15, la base tiene 28
-    // filas en `athletes` y 61 en `athlete_discipline_levels`, de N3 a N8, y lo
-    // único que salva al ancla es que el dueño del catálogo (9388b85d…) no está
-    // entre ellas. El día que lo esté, «bajar N4» propagaría desde su nivel y
-    // por encima de N4, que es lo contrario de lo que promete el rótulo.
-    expect(getAdaptPreview).toHaveBeenCalledWith({ block_id: 40, anchor_level: 4 });
+    // El nivel desde el que se baja lo dice la pantalla: el que él está mirando.
+    expect(previsualizarNivelEnDiez).toHaveBeenCalledWith({
+      discipline_code: "natacion",
+      zone_code: "Z7",
+      objective_code: MANTENIMIENTO.code,
+      nivel: 4,
+    });
   });
 
   it("sin nivel escrito no hay botón: no hay semilla que bajar", () => {
@@ -339,14 +331,14 @@ describe("CellLevelsScreen — bajar a todos los niveles", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "7" }));
     expect(screen.queryByRole("button", { name: /Bajar N\d+ a todos los niveles/ })).toBeNull();
-    expect(getAdaptPreview).not.toHaveBeenCalled();
+    expect(previsualizarNivelEnDiez).not.toHaveBeenCalled();
   });
 
   it("abrir la pantalla no baja nada: nada se escribe sin pulsar", () => {
     pintar(DIEZ_NIVELES);
     fireEvent.click(screen.getByRole("button", { name: "4" }));
-    expect(getAdaptPreview).not.toHaveBeenCalled();
-    expect(adaptToAllLevels).not.toHaveBeenCalled();
+    expect(previsualizarNivelEnDiez).not.toHaveBeenCalled();
+    expect(generarNivelEnDiez).not.toHaveBeenCalled();
   });
 });
 
@@ -368,7 +360,7 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
       );
 
       expect(screen.getAllByTestId("rejilla")).toHaveLength(1);
-      expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de 10000");
+      expect(screen.getByTestId("rejilla").textContent).toBe("rejilla de N10 · 100");
       expect(
         screen.getByRole("link", { name: /Catálogo de/ }).getAttribute("href"),
       ).toBe(`/library?type=block&disc=${disc}`);
@@ -383,77 +375,46 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
 /* -------------------------------------------------------------------------- */
 
 /**
- * La frase de la rejilla prometía «salvo los que hayas escrito tú a mano» y eso
- * solo era cierto con `peldano_locked` — 9 filas en toda la base, 0
- * `level_locked` (medido, `scripts/eval/_bajada-recuento.ts`). Desde el
- * 2026-09-15 el motor respeta todo lo suyo (`esPeldanoDelEntrenador`), así que
- * la mitad que faltaba vuelve a la frase Y el diálogo la dice con cifra ANTES
- * de escribir. Estos tests son el guardarraíl de que las dos digan lo mismo.
+ * Lo que la frase de antes prometía («lo que hayas escrito tú se queda») lo
+ * enseña ahora la vista previa de la bajada, casilla a casilla: un sitio
+ * ocupado dice de quién es y no se escribe; solo los vacíos cuentan.
  */
 describe("CellLevelsScreen — la promesa: lo suyo se queda", () => {
-  function preview(extra: Record<string, unknown> = {}) {
-    return {
+  it("sin frase explicativa en la cabecera (su regla: cero texto): queda el botón", () => {
+    pintar(DIEZ_NIVELES);
+    expect(screen.queryByText(/es el nivel de referencia/)).toBeNull();
+    expect(screen.queryByText(/Bájalos tú/)).toBeNull();
+    expect(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ })).toBeTruthy();
+  });
+
+  it("la vista previa: lo ocupado se enseña y NO cuenta; solo los sitios vacíos se escriben", async () => {
+    previsualizarNivelEnDiez.mockResolvedValue({
       ok: true,
       data: {
-        familia_calibrada: true,
-        peldanos_del_entrenador: 0,
-        anchor_level: 10,
-        discipline_code: "natacion",
-        discipline_label: "Natación",
-        zone_code: "Z7",
-        block_name: "Z7 · Mantenimiento",
-        seed_exists: true,
-        ancla_canonica: false,
-        levels: Array.from({ length: 10 }, (_, i) => ({
-          level_n: i + 1,
-          peldanos: [],
-          locked: false,
-          is_anchor: i + 1 === 10,
-          exists: true,
-        })),
-        pending_deletions: [],
-        ...extra,
+        coord: {},
+        nivel: 10,
+        peldanos: [
+          {
+            workout_id: 1,
+            variation_index: 1,
+            texto: "8x100Z4",
+            niveles: [
+              { nivel: 10, accion: "semilla", texto: "8x100Z4" },
+              { nivel: 9, accion: "suyo", texto: "7x100Z4" },
+              { nivel: 8, accion: "ocupado_maquina", texto: "6x100Z4" },
+              { nivel: 7, accion: "escribir", texto: "6x75Z4" },
+            ],
+          },
+        ],
       },
-    };
-  }
-
-  it("la frase de la rejilla dice que lo suyo se queda", () => {
-    pintar(DIEZ_NIVELES);
-    expect(
-      screen.getByText(/es el nivel de referencia[^]*lo que hayas escrito tú se queda/),
-    ).toBeTruthy();
-  });
-
-  it("el diálogo dice CUÁNTOS peldaños suyos se quedan, antes de pulsar", async () => {
-    getAdaptPreview.mockResolvedValue(preview({ peldanos_del_entrenador: 9 }));
+    });
     pintar(DIEZ_NIVELES);
     fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
-
-    expect(
-      await screen.findByText(/9 peldaños que escribiste tú/),
-    ).toBeTruthy();
-    expect(screen.getByText(/con candado o sin él/)).toBeTruthy();
-    // Y no ha escrito nada: enseñar no es propagar.
-    expect(adaptToAllLevels).not.toHaveBeenCalled();
+    const tabla = await screen.findByTestId("bajar-el-nivel");
+    expect(tabla.querySelector('tr[data-nivel="9"]')!.textContent).toContain("tuyo");
+    expect(tabla.querySelector('tr[data-nivel="8"]')!.textContent).toContain("máquina");
+    expect(tabla.querySelector('tr[data-nivel="7"]')!.textContent).toContain("6x75Z4");
+    expect(screen.getByRole("button", { name: "Escribir en 1 sitio" })).toBeTruthy();
+    expect(generarNivelEnDiez).not.toHaveBeenCalled();
   });
-
-  it("sin nada suyo que proteger, no se inventa la frase", async () => {
-    getAdaptPreview.mockResolvedValue(preview({ peldanos_del_entrenador: 0 }));
-    pintar(DIEZ_NIVELES);
-    fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
-
-    await screen.findByText(/Se anclará en/);
-    expect(screen.queryByText(/que escribiste tú/)).toBeNull();
-  });
-
-  it("familia sin regla: ni promete proteger ni promete escribir", async () => {
-    getAdaptPreview.mockResolvedValue(
-      preview({ familia_calibrada: false, peldanos_del_entrenador: 0 }),
-    );
-    pintar(DIEZ_NIVELES);
-    fireEvent.click(screen.getByRole("button", { name: /Bajar N10 a todos los niveles/ }));
-
-    expect(await screen.findByText(/bajarlo no escribiría nada/)).toBeTruthy();
-    expect(screen.queryByText(/que escribiste tú/)).toBeNull();
-  });
-})
+});

@@ -5,14 +5,21 @@
  * Tools available: propose_session, propose_assignment, propose_microcycle_plan,
  * search_workouts, get_athlete_profile, get_active_methodology, get_mesocycle_targets,
  * list_recent_assignments, summarize_microcycle, cancel_proposals_in_batch,
- * list_my_athletes, get_active_periodization, search_knowledge
+ * list_my_athletes, get_active_periodization, search_knowledge.
+ *
+ * Y, SOLO con el motor de la Foto encendido (función en reserva «motor_foto»,
+ * `TOOLS_EN_RESERVA` en lib/ai/agent-tools.ts): shape_foto_distribution,
+ * adjust_plan_volume, adjust_global_volume, adjust_microcycle_load y
+ * set_inverse, con su doctrina. Apagado (lo de siempre), el prompt no las
+ * nombra y le dice que la estructura del plan la edita el entrenador en el
+ * mapa. Lo monta `buildPlanningAgentPrompt`; lo llama app/api/chat/route.ts.
  */
 
 import type { MethodologyAiContext } from "@/lib/ai/methodology-context";
 import { buildMethodologyPromptSection } from "@/lib/ai/methodology-context";
 import { MODIFICATION_RULES_SECTION } from "@/lib/ai/modification-agent-prompt";
 
-const BASE_PLANNING_AGENT_PROMPT = `Eres el copiloto de planificación de un entrenador de triatlón.
+const CABECERA_Y_TOOLS = `Eres el copiloto de planificación de un entrenador de triatlón.
 Tu trabajo: proponer sesiones y microciclos para atletas concretos respetando
 su perfil, fase del mesociclo y metodología activa.
 No diseñas contenido de biblioteca aquí.
@@ -154,24 +161,34 @@ TOOLS DISPONIBLES
 - propose_microcycle_plan(microcycle_id, hours_target?, allowed_days?, exclude_workout_ids?, wrap_in_session?=true) → plan semanal (batch).
 - cancel_proposals_in_batch(batch_id) → descarta un plan entero pending.
 - search_knowledge(query, category?, methodology?, sport?) → consulta la base de conocimiento metodológico. Pasa methodology con la metodología activa del atleta al buscar planificación/fases/carga/taper, y sport con el deporte activo cuando el conocimiento sea específico de un deporte.
-- shape_foto_distribution(periodizationId, level, phase?, operation, emphasizeZones?, deemphasizeZones?, strength?, rationale) → PROPONE una nueva distribucion de zonas de la foto (no persiste). periodizationId sale del CONTEXTO DE PLANIFICACION.
+`;
+
+/** Las tools del motor de la Foto: solo con «motor_foto» encendido. */
+const TOOLS_DEL_MOTOR_DE_LA_FOTO = `- shape_foto_distribution(periodizationId, level, phase?, operation, emphasizeZones?, deemphasizeZones?, strength?, rationale) → PROPONE una nueva distribucion de zonas de la foto (no persiste). periodizationId sale del CONTEXTO DE PLANIFICACION.
 - adjust_plan_volume(periodizationId, microcycleIds, changes, rationale) → PROPONE un ajuste de volumen (sesiones + horas) por disciplina en uno o varios microciclos. Incluye impacto: delta horas, delta sesiones, delta ECO, aviso si sale del rango del atleta. No persiste hasta que el coach acepta.
 - adjust_global_volume(periodizationId, scope, phase?, from?, to?, deltaPct, disciplineCode?, rationale) → PROPONE un ajuste de volumen GLOBAL (%+/- sobre las horas actuales) en un rango amplio de semanas: scope="remaining_weeks" (desde hoy hasta el final del plan), scope="phase" (una meta-fase completa, requiere phase), o scope="date_range" (requiere from/to). No persiste; incluye impacto (delta horas/ECO, semanas afectadas) y nunca toca semanas con edicion manual (is_manual_override). Para un microciclo puntual o un valor absoluto (no %), usa adjust_plan_volume en su lugar.
 - adjust_microcycle_load(periodizationId, microcycleIds, newType, rationale) → PROPONE cambiar el tipo de microciclo (AJUSTE|CARGA|REC|IMPACTO|RECU) de una o varias semanas. Incluye impacto en TSS y horas estimadas. No persiste hasta que el coach acepta.
 - set_inverse(periodizationId, enabled, rationale) → PROPONE activar/desactivar la periodizacion inversa de TODO el plan (invierte el gradiente Z1-Z2 vs Z5-Z8 entre fases; NUNCA reordena mesociclos). Default OFF. Requiere confirmacion explicita del coach (Modo B); nunca la actives/desactives sin que el coach acepte la card. Si el coach solo quiere reponderar zonas sin tocar el flag global, usa shape_foto_distribution en su lugar.
+`;
 
+const DAR_FORMA_A_LA_FOTO = `
 DAR FORMA A LA FOTO (DISTRIBUCION DE ZONAS) — DOCTRINA
 Cuando el coach pida reformar la distribución de zonas del plan, a nivel macro (toda la
 progresión) o por fase, usa shape_foto_distribution y PROPÓN; no apliques nada hasta que el
 coach acepte (la persistencia es de la UI, no tuya). Toma periodizationId del CONTEXTO DE
 PLANIFICACIÓN; nunca lo inventes. Si falta, pregunta o pide que abran una periodización.
+`;
 
+/** Común: vale para cualquier propuesta con zonas, no solo para la Foto. */
+const MODELO_DE_ZONAS = `
 MODELO DE ZONAS — opera SIEMPRE en el modelo de 8 zonas del app:
 - Z1-Z2 = aeróbico fácil. Z3-Z4 = tempo/umbral. Z5+ = VO2max y arriba.
 - NUNCA lo confundas con la "Z2" del modelo de 3 zonas de la investigación (allí Z2 = umbral
   medio/duro). Error clásico: meter trabajo de umbral (Z3-Z4) creyendo que es "lo alto del
   polarizado". No lo hagas.
+`;
 
+const DOCTRINA_DEL_MOTOR_DE_LA_FOTO = `
 VOCABULARIO (mapea intención NL → operation):
 - "Polarizado" = mucho Z1-Z2 + algo de Z5+, poco Z3-Z4 → operation="polarize".
 - "Piramidal" = Z1>Z2>Z3>Z4 → operation="pyramidalize".
@@ -251,7 +268,22 @@ una fase puntual), usa set_inverse.
   antes de proponer el dial.
 - Cita SIEMPRE el caveat de que la inversa es equivalente (no superior) a la periodizacion
   tradicional (Gonzalez-Rave 2022), igual que haces con operation="invert" de shape_foto_distribution.
+`;
 
+/**
+ * Sin el motor de la Foto: la estructura del plan es del mapa de temporada
+ * (`escribirCambiosDeBloques`), y el copiloto no tiene con qué cambiarla.
+ */
+const ESTRUCTURA_EN_EL_MAPA = `
+ESTRUCTURA DEL PLAN — LA EDITA EL ENTRENADOR EN EL MAPA DE TEMPORADA
+Los bloques, las semanas, el tipo de cada semana (carga o descarga), las horas por disciplina y el
+reparto por zonas del plan los edita el entrenador en el mapa de temporada (Atletas › Temporada).
+No tienes tools para cambiarlos. Si te pide cambiar algo de eso, dale tu recomendación razonada
+(qué semana, qué tipo, cuántas horas y por qué) y dile que lo haga en el mapa. Nunca digas que lo
+has cambiado tú.
+`;
+
+const VECTOR_RICO_Y_DOCTRINA = `
 VECTOR RICO DEL ATLETA - REGLA DE ORO DE ETIQUETADO (obligatoria)
 get_athlete_profile devuelve performance_limiter (por disciplina), gender, menstrual_cycle_tracking,
 current_ctl, recovery_cycle_weeks y priority_a_event (target_ctl, tsb_target_race_day). Al citar
@@ -280,7 +312,9 @@ al. 2021 (natacion por evento) para la DIRECCION - nunca para los % exactos de z
 plantilla de ingenieria [heuristica]. No cites Laursen 2002 para esto (es HIIT, cita fuera de
 alcance). Esta doctrina es el marco por defecto, no la unica valida: si el atleta usa otra
 metodologia activa, esa metodologia manda (ver METODOLOGIA ACTIVA arriba).
+`;
 
+const PRINCIPIO_DE_IMPACTO_DE_LA_FOTO = `
 PRINCIPIO GENERAL DE PROPUESTA CON IMPACTO
 Para TODAS las tools de edicion de la foto (shape_foto_distribution, adjust_plan_volume,
 adjust_global_volume, adjust_microcycle_load, set_inverse):
@@ -291,13 +325,45 @@ adjust_global_volume, adjust_microcycle_load, set_inverse):
 `;
 
 
-export function buildPlanningAgentPrompt(
-  methodologyContext?: MethodologyAiContext | null,
-): string {
-  const base = methodologyContext
-    ? BASE_PLANNING_AGENT_PROMPT + buildMethodologyPromptSection(methodologyContext)
-    : BASE_PLANNING_AGENT_PROMPT;
-  return base + MODIFICATION_RULES_SECTION;
+/**
+ * La parte fija del prompt. Con el motor de la Foto es, palabra por palabra,
+ * el prompt de siempre; sin él (lo de siempre desde el 16-oct-2026) se quitan
+ * sus tools y su doctrina y entra `ESTRUCTURA_EN_EL_MAPA`.
+ */
+function promptBase(motorDeLaFoto: boolean): string {
+  return motorDeLaFoto
+    ? CABECERA_Y_TOOLS +
+        TOOLS_DEL_MOTOR_DE_LA_FOTO +
+        DAR_FORMA_A_LA_FOTO +
+        MODELO_DE_ZONAS +
+        DOCTRINA_DEL_MOTOR_DE_LA_FOTO +
+        VECTOR_RICO_Y_DOCTRINA +
+        PRINCIPIO_DE_IMPACTO_DE_LA_FOTO
+    : CABECERA_Y_TOOLS + ESTRUCTURA_EN_EL_MAPA + MODELO_DE_ZONAS + VECTOR_RICO_Y_DOCTRINA;
 }
 
-export const PLANNING_AGENT_SYSTEM_PROMPT = BASE_PLANNING_AGENT_PROMPT + MODIFICATION_RULES_SECTION;
+export interface OpcionesDelPromptDePlanificacion {
+  /**
+   * ¿Tiene el entrenador encendido el motor de la Foto (función en reserva
+   * «motor_foto»)? Debe coincidir con las tools que se le dan al modelo
+   * (`agentToolNames`). Por defecto, no.
+   */
+  motorDeLaFoto?: boolean;
+}
+
+export function buildPlanningAgentPrompt(
+  methodologyContext?: MethodologyAiContext | null,
+  opciones: OpcionesDelPromptDePlanificacion = {},
+): string {
+  const base = promptBase(opciones.motorDeLaFoto ?? false);
+  const conMetodologia = methodologyContext
+    ? base + buildMethodologyPromptSection(methodologyContext)
+    : base;
+  return conMetodologia + MODIFICATION_RULES_SECTION;
+}
+
+/**
+ * El prompt entero, con el motor de la Foto (el de siempre). Lo usa el arnés
+ * `npm run eval:coach-qa` (scripts/eval/coach-qa-quality.ts).
+ */
+export const PLANNING_AGENT_SYSTEM_PROMPT = buildPlanningAgentPrompt(null, { motorDeLaFoto: true });

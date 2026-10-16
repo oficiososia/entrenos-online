@@ -271,10 +271,10 @@ export function resolverHueco(args: {
   };
 }
 
-/** «peldaño 3 de 8 · N5» — lo que la vista del grupo pinta de la escalera. PURA. */
+/** «peldaño 3/8 · N5» — lo que la vista del grupo pinta de la escalera. PURA. */
 export function textoDeEscalera(peldano: number | null, total: number, nivel: number | null): string | null {
   const partes: string[] = [];
-  if (peldano != null && total > 0) partes.push(`peldaño ${peldano} de ${total}`);
+  if (peldano != null && total > 0) partes.push(`peldaño ${peldano}/${total}`);
   else if (peldano != null) partes.push(`peldaño ${peldano}`);
   if (nivel != null) partes.push(`N${nivel}`);
   return partes.length > 0 ? partes.join(" · ") : null;

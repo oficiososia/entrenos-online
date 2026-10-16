@@ -271,17 +271,26 @@ export function aplicarProyeccion<T extends { id: string; workout_id: number | n
 /* -------------------------------------------------------------------------- */
 
 /**
- * Una fila de la semana destino tal y como la pinta el diálogo: el peldaño que
- * se va a escribir y, si es de catálogo, la escalera de la que se puede elegir
- * otro. Vive aquí y no en la server action porque un fichero `"use server"`
- * solo puede exportar funciones async.
+ * Por qué una línea de la tabla acaba donde acaba: el motivo de la proyección
+ * o, en el plan del grupo, `fijado` (el mismo entreno para todos: no se elige).
+ */
+export type MotivoDeLinea = MotivoDeProyeccion | "fijado";
+
+/**
+ * Una fila de la semana destino tal y como la pinta la tabla del duplicado
+ * (`TablaDePeldanos`, components/periodization/tabla-de-peldanos.tsx): el
+ * peldaño que se va a escribir y, si es de catálogo, la escalera de la que se
+ * puede elegir otro. La MISMA para una sesión del plan de un atleta
+ * (duplicar-semanas.ts) y para un hueco del plan del grupo
+ * (lib/grupos/duplicar-huecos.ts). Vive aquí y no en la server action porque un
+ * fichero `"use server"` solo puede exportar funciones async.
  */
 export interface LineaDeProyeccion {
-  /** `workout_assignments.id` de la fila ORIGEN: la clave de su elección. */
+  /** La fila ORIGEN (sesión o hueco): la clave de su elección. */
   sourceId: string;
   /** Fecha en la semana destino (`YYYY-MM-DD`). */
   fecha: string;
-  motivo: MotivoDeProyeccion;
+  motivo: MotivoDeLinea;
   /** El peldaño que se escribe. `null` = no es un entreno de catálogo. */
   workoutId: number | null;
   /** Clave de su escalera en `EscalerasParaElegir`. `null` = no hay selector. */

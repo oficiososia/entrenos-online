@@ -1,7 +1,9 @@
 /**
  * Métricas derivadas de las actividades (de cualquier fuente: Strava o
  * intervals.icu, ver `lib/actividades/`): TSS, IF y la curva PMC con
- * CTL/ATL/TSB.
+ * CTL/ATL/TSB, y su continuación hacia delante: la FORMA PREVISTA
+ * (`formaPrevista`), la única proyección de las dos apps — vive aquí, junto a
+ * la recursión que continúa, porque este fichero es el mismo en entrenos-atleta.
  *
  * Funciones puras, sin dependencias de DB. La capa que lee DB y aplica esto
  * vive en `metrics-sql.ts` / `metrics-backfill.ts`.
@@ -519,37 +521,85 @@ export function estimatePlannedTss(
   return round1(clampTss(tssAccum));
 }
 
-/* ---------------------------------------------------------- PMC forecast --- */
+/* ------------------------------------------------------ La forma prevista --- */
+
+/** Un día de la forma REAL (un punto de `computePMC`, sin su TSS). */
+export interface PuntoReal {
+  fecha: string;
+  ctl: number;
+  atl: number;
+}
 
 /**
- * Extiende la EWMA forward usando TSS planeado de assignments futuros.
- * Toma el último punto histórico (CTL/ATL hoy) y proyecta `futureDays`.
- * NO incluye el histórico en el output — el caller los concatena si quiere.
+ * EL ANCLA de la forma prevista: el último día de la serie REAL (hoy) con su
+ * CTL y su ATL —los dos del MISMO punto (`ctlDeHoyDeLaSerie`)—, y lo real de
+ * antes (`pasado`), para los días de un plan que ya han pasado.
  *
- * Si `plannedTssByDate` no tiene entrada para un día, se asume TSS=0 (off).
+ * Quien la construye la pasa antes por la compuerta del CTL desconocido
+ * (`resolveStartCtl`, entrenos-online `lib/periodization/coach-metrics.ts`):
+ * proyectar desde un hilo de carga da TSB de −150.
  */
-export function computePmcForecast(
-  lastHistorical: PmcPoint,
-  plannedTssByDate: Map<string, number>,
-  todayIso: string,
-  futureDays = 60,
-): PmcPoint[] {
-  if (!Number.isFinite(futureDays) || futureDays <= 0) return [];
-  const out: PmcPoint[] = [];
-  let ctl = lastHistorical.ctl;
-  let atl = lastHistorical.atl;
-  for (let i = 1; i <= futureDays; i++) {
-    const date = addDaysIso(todayIso, i);
-    const tss = plannedTssByDate.get(date) ?? 0;
-    ctl = pasoEwma(ctl, tss, ALPHA_CTL);
-    atl = pasoEwma(atl, tss, ALPHA_ATL);
-    out.push({
-      date,
-      tss: round1(tss),
-      ctl: round1(ctl),
-      atl: round1(atl),
-      tsb: round1(ctl - atl),
-    });
+export interface AnclaDeForma extends PuntoReal {
+  /**
+   * La serie real hasta el ancla (puede incluirla). Ausente = solo se sabe el
+   * ancla: los días anteriores no salen (nunca se inventan).
+   */
+  pasado?: ReadonlyArray<PuntoReal>;
+}
+
+export interface PuntoDeForma extends PuntoReal {
+  tsb: number;
+  /** `real` = de la serie (días hasta el ancla); `prevista` = proyectada. */
+  origen: "real" | "prevista";
+}
+
+/**
+ * LA FORMA PREVISTA — la ÚNICA proyección de CTL/ATL/TSB de las dos apps: la
+ * Foto, el mapa de temporada, las señales de riesgo del roster y el PMC del
+ * análisis salen de aquí.
+ *
+ * Los días de `[desde, hasta]` hasta el ancla (incluida) son la serie REAL; los
+ * de después, la recursión de `computePMC` (`pasoEwma`, 42/7) desde el ANCLA,
+ * con la carga de `cargaPorDia` (TSS; un día sin entrada es descanso). La
+ * proyección arranca SIEMPRE en el día del ancla, aunque `desde` sea posterior
+ * (los días entre hoy y el inicio del plan cuentan) y aunque sea anterior (un
+ * plan empezado no vuelve a arrancar en su primer lunes: sus semanas pasadas
+ * son lo que el atleta hizo). El 42 es una constante de tiempo, no una
+ * ventana: reiniciar la EWMA en el borde del plan es empezar de cero ahí.
+ *
+ * `cargaPorDia` es TSS y nada más: el ECO es otra moneda (lo pinta la Foto en
+ * su toggle) y mezclarlo aquí es la avería de la Foto que esto cierra.
+ *
+ * Devuelve un punto por día conocido, en orden: los anteriores al ancla que no
+ * estén en `pasado` no salen. Pura.
+ */
+export function formaPrevista(
+  ancla: AnclaDeForma,
+  cargaPorDia: ReadonlyMap<string, number>,
+  desde: string,
+  hasta: string,
+): PuntoDeForma[] {
+  if (!(desde <= hasta) || !Number.isFinite(ancla.ctl) || !Number.isFinite(ancla.atl)) return [];
+  const out: PuntoDeForma[] = [];
+
+  // Lo real: el pasado y el ancla, dentro de la ventana.
+  const real = new Map<string, PuntoReal>();
+  for (const p of ancla.pasado ?? []) if (p.fecha <= ancla.fecha) real.set(p.fecha, p);
+  real.set(ancla.fecha, ancla);
+  for (const p of [...real.values()].sort((a, b) => a.fecha.localeCompare(b.fecha))) {
+    if (p.fecha < desde || p.fecha > hasta) continue;
+    out.push({ fecha: p.fecha, ctl: p.ctl, atl: p.atl, tsb: p.ctl - p.atl, origen: "real" });
+  }
+
+  // Lo previsto: del día siguiente al ancla en adelante.
+  let ctl = ancla.ctl;
+  let atl = ancla.atl;
+  for (let fecha = addDaysIso(ancla.fecha, 1); fecha <= hasta; fecha = addDaysIso(fecha, 1)) {
+    const crudo = cargaPorDia.get(fecha);
+    const carga = crudo != null && Number.isFinite(crudo) && crudo > 0 ? crudo : 0;
+    ctl = pasoEwma(ctl, carga, ALPHA_CTL);
+    atl = pasoEwma(atl, carga, ALPHA_ATL);
+    if (fecha >= desde) out.push({ fecha, ctl, atl, tsb: ctl - atl, origen: "prevista" });
   }
   return out;
 }
@@ -671,6 +721,8 @@ export function pmcDesdeElArranque(
 export interface CtlDeHoy {
   /** CTL global del último día de la serie. */
   ctl: number;
+  /** ATL del MISMO punto: con el CTL, el ancla de la forma prevista (`formaPrevista`). */
+  atl: number;
   /** Días con carga (TSS > 0) de la serie global entera, calentamiento incluido. */
   diasConCarga: number;
   /** El día al que corresponde (hoy). */
@@ -683,6 +735,7 @@ export function ctlDeHoyDeLaSerie(global: ReadonlyArray<PmcPoint>): CtlDeHoy | n
   if (!ultimo) return null;
   return {
     ctl: ultimo.ctl,
+    atl: ultimo.atl,
     diasConCarga: global.filter((p) => p.tss > 0).length,
     fecha: ultimo.date,
   };

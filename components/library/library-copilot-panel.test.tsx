@@ -100,18 +100,18 @@ const GRID: LibraryGridContext = {
   objectiveName: "Activar y recuperar",
   level: 10,
   name: "Activar y recuperar",
-  unidad: "s",
   peldanos: 4,
   plazasLibres: 6,
   topeEspina: 10,
-  columnas: [
-    { col: 1, volumen: 630, dosis: "10'30\"", esBase: true },
-    { col: 2, volumen: 720, dosis: "12'" },
-    { col: 3, volumen: 780, dosis: "13'" },
+  filas: [
+    {
+      peldano: 1,
+      texto: "2x5’15”Z7 r=1’Z1",
+      maquina: false,
+      menos_vol: { texto: "2x4’30Z7 r=1’Z1", ref: "N9·#1" },
+      mas_vol: { texto: "2x6’Z7 r=1’Z1" },
+    },
   ],
-  filas: [{ fila: 1, continuidad: 0.5, descansoRelativo: 0.25, reparto: "uniforme" }],
-  casillas: [{ fila: 1, col: 1, notacion: "2x5'15\"Z7", volumen: 630, suya: true, peldano: 1 }],
-  huecos: [],
 };
 
 /** Un mensaje persistido cualquiera: convierte el hilo en "con conversación". */
@@ -435,7 +435,7 @@ describe("LibraryCopilotPanel — rejilla en /library/blocks/[blockId]", () => {
     await waitFor(() => expect(currentContext().discipline).toBe("carrera"));
   });
 
-  it("manda la rejilla ENTERA al agente: coordenada, columnas, filas y casillas", async () => {
+  it("manda la rejilla ENTERA al agente: coordenada, sus peldaños y sus derivadas", async () => {
     h.pathname = "/library/blocks/320";
     h.searchParams = new URLSearchParams();
     renderPanel();
@@ -446,7 +446,8 @@ describe("LibraryCopilotPanel — rejilla en /library/blocks/[blockId]", () => {
     expect(grid.blockId).toBe(320);
     expect(grid.zone).toBe("Z7");
     expect(grid.level).toBe(10);
-    expect(grid.columnas.map((c) => c.dosis)).toEqual(["10'30\"", "12'", "13'"]);
+    expect(grid.filas.map((f) => f.peldano)).toEqual([1]);
+    expect(grid.filas[0]!.menos_vol).toEqual({ texto: "2x4’30Z7 r=1’Z1", ref: "N9·#1" });
     expect(grid.plazasLibres).toBe(6);
   });
 

@@ -1,12 +1,6 @@
 import { describe, it, expect } from "vitest";
 
-import {
-  readComposition,
-  compositionTemplate,
-  buildComposition,
-  formatComposition,
-  type CompositionTemplate,
-} from "@/lib/workouts/composition";
+import { readComposition } from "@/lib/workouts/composition";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 
@@ -21,8 +15,6 @@ function leer(texto: string) {
   expect(isValidStructure(p.structure)).toBe(true);
   return readComposition(p.structure as WorkoutStructure, "Z4")!;
 }
-
-const OPTS = { quantum: 25, minPiece: 50, maxPiece: 800 };
 
 describe("readComposition", () => {
   it("lee su pirámide como TRES partes, no como un total", () => {
@@ -150,131 +142,3 @@ describe("readComposition lee en la UNIDAD de la celda (2026-08-16)", () => {
   });
 });
 
-describe("compositionTemplate", () => {
-  it("la pirámide es 0,50 · 0,75 · 1,00 — y eso no depende del tamaño", () => {
-    const t = compositionTemplate(leer(PIRAMIDE));
-    expect(t.pieceRatios).toEqual([0.5, 0.75, 1]);
-    expect(t.shares.reduce((a, b) => a + b, 0)).toBeCloseTo(1, 9);
-    expect(t.restSeconds).toEqual([15, 20, 25]);
-  });
-
-  it("el de dos tamaños aporta la MITAD del volumen por parte", () => {
-    const t = compositionTemplate(leer(DOS_TAMANOS));
-    expect(t.shares).toEqual([0.5, 0.5]);
-    expect(t.pieceRatios).toEqual([1, 0.5]);
-  });
-});
-
-describe("buildComposition", () => {
-  const plantillaPiramide = (): CompositionTemplate => compositionTemplate(leer(PIRAMIDE));
-
-  it("conserva el volumen EXACTO, que es la invariante de la columna", () => {
-    for (const vol of [1800, 2000, 2250, 1600]) {
-      const c = buildComposition(plantillaPiramide(), vol, 400 / 1800, OPTS);
-      if (c) expect(c.volume).toBe(vol);
-    }
-  });
-
-  it("conserva la forma de rampa: las piezas siguen subiendo", () => {
-    const c = buildComposition(plantillaPiramide(), 2250, 0.25, OPTS)!;
-    expect(c).not.toBeNull();
-    const piezas = c.parts.map((p) => p.piece);
-    expect(piezas).toEqual([...piezas].sort((a, b) => a - b));
-    expect(new Set(piezas).size).toBeGreaterThan(1);
-  });
-
-  it("subir la continuidad ABRE la rampa (la pieza larga crece)", () => {
-    const t = plantillaPiramide();
-    const suave = buildComposition(t, 1800, 0.17, OPTS);
-    const duro = buildComposition(t, 1800, 0.33, OPTS);
-    expect(suave).not.toBeNull();
-    expect(duro).not.toBeNull();
-    expect(Math.max(...duro!.parts.map((p) => p.piece))).toBeGreaterThan(
-      Math.max(...suave!.parts.map((p) => p.piece)),
-    );
-    expect(duro!.continuity).toBeGreaterThan(suave!.continuity);
-  });
-
-  it("respeta el techo de tramo continuo de la zona", () => {
-    const c = buildComposition(plantillaPiramide(), 2250, 0.9, OPTS);
-    if (c) expect(Math.max(...c.parts.map((p) => p.piece))).toBeLessThanOrEqual(800);
-  });
-
-  it("respeta la ley dura de <30 repeticiones en TODO el entreno", () => {
-    for (const vol of [1800, 2000, 2250, 2400]) {
-      for (const cont of [0.1, 0.17, 0.25, 0.33]) {
-        const c = buildComposition(plantillaPiramide(), vol, cont, OPTS);
-        if (c) expect(c.parts.reduce((s, p) => s + p.reps, 0)).toBeLessThanOrEqual(29);
-      }
-    }
-  });
-
-  it("devuelve null en vez de deshacer la forma cuando no cabe", () => {
-    // Volumen minúsculo: la rampa no cabe con piezas ≥50 múltiplo de 25.
-    const c = buildComposition(plantillaPiramide(), 150, 0.5, OPTS);
-    if (c) {
-      // Si devuelve algo, al menos debe seguir siendo una rampa de verdad.
-      expect(new Set(c.parts.map((p) => p.piece)).size).toBeGreaterThan(1);
-    }
-  });
-
-  it("toda pieza cae en el múltiplo de piscina", () => {
-    for (const vol of [1800, 2000, 2250]) {
-      const c = buildComposition(plantillaPiramide(), vol, 0.25, OPTS);
-      if (c) for (const p of c.parts) expect(p.piece % 25).toBe(0);
-    }
-  });
-});
-
-describe("las tres correcciones del 2026-08-14", () => {
-  /** Distancias que él escribe DE VERDAD en Z4 de natación (medidas en su catálogo). */
-  const Z4_SUYAS = [50, 100, 200, 300, 400, 500, 600, 700, 800];
-
-  it("detecta que su pirámide lleva las MISMAS repeticiones en las tres partes", () => {
-    expect(compositionTemplate(leer(PIRAMIDE)).equalReps).toBe(true);
-    // Y que el de dos tamaños NO (9 y 18): ahí la dispersión es la forma.
-    expect(compositionTemplate(leer(DOS_TAMANOS)).equalReps).toBe(false);
-  });
-
-  it("conserva las repeticiones iguales al cambiar de volumen", () => {
-    const t = compositionTemplate(leer(PIRAMIDE));
-    for (const vol of [1800, 2000, 2250]) {
-      const c = buildComposition(t, vol, 0.22, { ...OPTS, allowedPieces: Z4_SUYAS });
-      if (!c) continue;
-      const reps = c.parts.map((p) => p.reps);
-      expect(Math.max(...reps) - Math.min(...reps)).toBeLessThanOrEqual(1);
-    }
-  });
-
-  it("NO usa 75 m en Z4 — no es una distancia suya en esa zona", () => {
-    const t = compositionTemplate(leer(PIRAMIDE));
-    for (const vol of [1800, 2000, 2250]) {
-      for (const cont of [0.083, 0.125, 0.2, 0.25, 0.333]) {
-        const c = buildComposition(t, vol, cont, { ...OPTS, allowedPieces: Z4_SUYAS });
-        if (!c) continue;
-        for (const p of c.parts) {
-          expect(Z4_SUYAS).toContain(p.piece);
-        }
-      }
-    }
-  });
-
-  it("el vocabulario de distancias es POR ZONA: 75 sí vale donde él lo escribe", () => {
-    // En Z6/Z7 sí usa 75. La lista se pasa medida, no se deduce de un umbral.
-    const t = compositionTemplate(leer(PIRAMIDE));
-    const c = buildComposition(t, 900, 0.083, { ...OPTS, allowedPieces: [25, 50, 75, 100, 150] });
-    if (c) expect(c.parts.every((p) => [25, 50, 75, 100, 150].includes(p.piece))).toBe(true);
-  });
-});
-
-describe("formatComposition", () => {
-  it("escribe en su notación, con las partes cosidas por el R=", () => {
-    const c = buildComposition(compositionTemplate(leer(PIRAMIDE)), 1800, 400 / 1800, OPTS)!;
-    const texto = formatComposition(c, "Z4");
-    expect(texto).toMatch(/^\d+x\d+Z4/);
-    expect(texto).toContain("R=100Z1");
-    // Y lo que se escribe se puede volver a leer con el mismo volumen.
-    const round = leer(texto);
-    expect(round.volume).toBe(1800);
-  });
-});

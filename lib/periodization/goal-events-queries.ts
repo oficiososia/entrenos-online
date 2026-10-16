@@ -1,8 +1,8 @@
 /**
  * Lectura de eventos objetivo de un atleta desde el lado entrenador (`fetchGoalEventsByAthlete`,
  * `fetchCoachAGoalEvents`, `nextAEventForAthlete`) y tipos de prioridad, deporte y distancia.
- * Lo llaman app/(app)/athletes/[id]/page.tsx, app/(app)/periodization/page.tsx, app/(app)/periodization/[id]/page.tsx
- * y lib/ai/periodization-draft-prompt.ts.
+ * Lo llaman app/(app)/athletes/[id]/page.tsx y la página de reserva del plan
+ * (app/(app)/athletes/[id]/temporada/reserva/page.tsx, plantillas).
  */
 import "server-only";
 

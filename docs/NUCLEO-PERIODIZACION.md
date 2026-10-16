@@ -24,6 +24,16 @@
 > del presente y queda en [Retirado](#retirado). Se corrigieron las afirmaciones
 > que el código ya contradice (modalidad, días de descanso, PATH B, `run/`). La
 > doctrina —§1, §2, §3 y §5, que son del entrenador— se conserva.
+> **15-oct-2026 — dónde se planifica.** «Periodización» salió del menú y la
+> pantalla del plan (`/periodization/[id]`) se retiró: un plan se crea, se
+> fecha y se edita en el MAPA DE TEMPORADA (atleta: `/athletes/[id]/temporada`;
+> grupo: `/athletes/grupos/[id]?tab=temporada`), cuyo único escritor de bloques
+> es `escribirCambiosDeBloques`; la Foto se ve allí en solo lectura. El alta
+> conversacional y sus endpoints LLM se retiraron (`createPeriodization` queda
+> sin llamante), y el motor de la Foto (Rellenar/Regenerar), los objetivos de
+> bloque, la individualización y «Generar semanas con IA» son funciones EN
+> RESERVA (Ajustes › En reserva; apagadas por defecto). Lo que sigue describe
+> el motor, que no cambió; donde dice «la vista del plan», léase esa reserva.
 > **Ojo con los `fichero:línea`**: se midieron el 2026-08-20 y las líneas han
 > derivado desde entonces (los ficheros crecieron); las de esta revisión que se
 > volvieron a medir llevan el número nuevo. Ante la duda, busca el **símbolo**
@@ -60,17 +70,22 @@ Nada de lo que sigue se entiende sin esto. Medido contra el código a 2026-10-11
 **Un solo camino crea un plan.** El asistente de fases (wizard macro/meso/micro,
 `app/api/ai/orchestrate/`) se retiró el 2026-08-20; ver [Retirado](#retirado).
 
-1. **Alta** — `createPeriodization` (`app/(app)/periodization/actions.ts:240`):
+1. **Alta** — desde el 15-oct-2026, el borrador del mapa de temporada
+   (`crearPlanDelAtleta`, `lib/periodization/mapa-temporada/plan-del-atleta-escritura.ts`;
+   el del grupo en `lib/grupos/`), que escribe EXACTAMENTE los bloques del
+   entrenador con `escribirCambiosDeBloques`, sin metodología ni objetivos de
+   zona sembrados. El alta anterior, hoy sin llamante:
+   `createPeriodization` (`app/(app)/periodization/actions.ts:240`):
    estructura de mesociclos (`lib/methodologies/propose-structure.ts`, o
    `lib/periodization/build-default-macro.ts` sin metodología; el taper sale de
    `taperWeeksForEvent`), objetivos de bloque (`proposeBlockObjectives`) y
    objetivos de zona (`seedMicrocycleZoneTargets`,
-   `lib/methodologies/seed-zone-targets.ts`). El único punto con LLM en el alta
-   es opcional: refinar la estructura (`POST /api/ai/refine-mesocycles`) y
-   sugerir metodología (`POST /api/ai/suggest-methodology`).
+   `lib/methodologies/seed-zone-targets.ts`). Sus dos puntos con LLM —refinar
+   la estructura y sugerir metodología— se retiraron con el alta conversacional.
 2. **La Foto** — `fillFotoGridCore` (`lib/periodization/foto-fill-core.ts`, la
    lanzan «Rellenar foto»/«Regenerar» desde `foto-actions.ts` y los guardados
-   de diales, modo de bloque y objetivo de periodo): horas por disciplina y
+   de diales, modo de bloque y objetivo de periodo — todo ello, desde el
+   15-oct-2026, funciones en reserva): horas por disciplina y
    semana (`seedPlanVolumeCore`), sesiones por zona (`computeZoneDistribution`)
    y, al final, el calendario.
 3. **El calendario** — `assignCatalogWorkouts`
@@ -84,8 +99,8 @@ Nada de lo que sigue se entiende sin esto. Medido contra el código a 2026-10-11
 `POST /api/ai/generate-week-v2`: `lib/ai/week-planner.ts` +
 `lib/planning/workout-selector.ts` → `lib/orchestrator/peldano-selection.ts`),
 que **no escribe el plan**: deja propuestas en `ai_workout_proposals` que el
-coach acepta. Lo lanzan los botones de generar semana/mesociclo de la vista del
-plan. El copiloto de planificación propone por su lado con tools
+coach acepta. Lo lanza «Generar semanas con IA» (función en reserva, un botón
+por bloque en `/athletes/[id]/temporada/reserva`). El copiloto de planificación propone por su lado con tools
 (`propose_assignment`, `compose_mesocycle`…), siempre como propuesta. Ver §4.2.
 
 **Dos interruptores, apagados en el código.** Las dos capacidades nuevas del
@@ -570,10 +585,10 @@ saca 2.714 filas frente a 1.673, y baja las casillas con entrenos apilados del
 23,7% al 8,2%.
 
 **Y las 10 filas pasaron de techo a SUELO**: «esto tendría que tener 10 filas
-para todos los volúmenes, MÍNIMO, porque no aparecen» (él). Ojo: el módulo
-`lib/workouts/cell-matrix.ts` conserva escrito el criterio viejo («10 pero
-habitualmente serán menos») junto al nuevo, a propósito, para que se vea de
-dónde viene. Ver §5, A9.
+para todos los volúmenes, MÍNIMO, porque no aparecen» (él). (`lib/workouts/cell-matrix.ts`,
+que guardaba los dos criterios, se retiró el 2026-10-15: la rejilla de un nivel
+ya no son filas de volumen sino SUS peldaños con sus derivadas, ver
+`docs/specs/rejilla-derivada/propuesta.md`.) Ver §5, A9.
 
 ### Peldaño — **son DOS ejes, no uno**
 
@@ -1138,7 +1153,7 @@ que es la única capa capaz de detectarlo.**
 | **Entra** | Fase del bloque, banda de distancia, limitador declarado, modalidad, `includes_gym` |
 | **Decide** | `coach_block_mode`, `coach_limiter_discipline`, y qué disciplinas participan con qué énfasis |
 | **Doctrina** | `suggestBlockModeByPhase` (`block-modes.ts:274`) + banda de calidad por distancia (larga→`mid`, corta→`high`) |
-| **Dónde** | `proposeBlockObjectives` (`propose-block-objectives.ts`) al crear el plan; el coach lo edita en `/periodization/[id]/objetivos` |
+| **Dónde** | `proposeBlockObjectives` (`propose-block-objectives.ts`) al crear el plan con `createPeriodization` (sin llamante desde el 15-oct-2026); el coach lo edita en «Objetivos de los bloques» (función en reserva, `/athletes/[id]/temporada/reserva`) |
 | **Queda libre** | **Todo.** La propuesta es un punto de partida, no un candado: `proposeBlockObjectives` **nunca pisa un valor que el coach ya fijó** |
 | **Dato del atleta** | Limitador declarado, modalidad, si va al gimnasio |
 
@@ -1731,7 +1746,7 @@ ellos como documentación viva (§0.3).
 | Peldaño | `lib/periodization/select-rung-by-{hardness,semantics}.ts` | `workouts.variation_index` |
 | Semántica de progresión | `lib/periodization/progression-semantics.ts` | `workout_blocks.progression_semantics` |
 | Dureza | `lib/workouts/hardness.ts` | `workouts.hardness` |
-| Matriz de la celda | `lib/workouts/cell-matrix.ts` | — |
+| Rejilla de un nivel (derivada) | `lib/library/derivar-nivel.ts` + `lib/library/rejilla-derivada.ts` | — |
 | Escalado entre niveles | `lib/library/default-scaling-rule.ts` | `workout_families.scaling_rule` |
 | Reglas de colocación | `lib/periodization/session-scheduler.ts:213` | — |
 | Días pinchados | `lib/periodization/day-preferences.ts` | `periodization_day_preferences` |

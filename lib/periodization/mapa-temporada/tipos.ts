@@ -31,6 +31,8 @@ import type { Discipline, Modality } from "@/lib/periodization/discipline-volume
 import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type { PatronDeDescarga, SemanaAMano } from "./descargas";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { CargaColocada, EstimacionDelDia, FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
 
 /** Los tres deportes que suman carga (TSS). El gimnasio no: ver `TiposDeBloque`. */
 export type DeporteDeResistencia = Discipline;
@@ -170,13 +172,36 @@ export interface EntradaMapaTemporada {
    */
   ciclo_semanas_de_carga: number | null;
   /**
-   * CTL la víspera del primer bloque. Lo da `ctlAnclaDeHoy` (ctl-de-hoy.ts) si
-   * el mapa empieza hoy. `null` (o un ancla que `resolveStartCtl` no acepta) =
-   * no se proyecta forma: se devuelve la carga y se avisa.
+   * El CTL de partida: el del ancla (`ancla.ctl`), que es lo que dice si hay
+   * forma (`null`, o uno que `resolveStartCtl` no acepta = no se proyecta: se
+   * devuelve la carga y se avisa). Sin `ancla` —un cálculo suelto, sin
+   * atleta— es el CTL de la VÍSPERA del primer bloque, con ATL = CTL.
    */
   ctl_inicial: number | null;
-  /** ATL de partida. `null` → igual al CTL (TSB 0), como `projectWeeklyPmc`. */
-  atl_inicial?: number | null;
+  /**
+   * EL ANCLA de la forma: el último día de la serie real del atleta (hoy), su
+   * CTL y su ATL, y lo real de antes (`formaDeHoy`, ctl-de-hoy.ts). La forma se
+   * proyecta desde SU día (`formaPrevista`), no desde el primer lunes del
+   * mapa: los días entre hoy y el inicio cuentan, y las semanas ya pasadas de
+   * un plan empezado son las reales. `null` = no hay ancla (no se proyecta).
+   * Solo AUSENTE vale `ctl_inicial` como CTL de la víspera.
+   */
+  ancla?: AnclaDeForma | null;
+  /**
+   * Lo PUESTO al atleta (o, en el grupo, sus huecos), en TSS y horas por día
+   * (`cargaColocada`), de CUALQUIER plan suyo: cada semana proyecta con lo
+   * puesto más la estimación de sus bloques para las horas que faltan
+   * (`cargaDiariaDelPlan`). Cubre también los días entre el ancla y el primer
+   * lunes. Ausente = solo estimación (un borrador).
+   */
+  carga_colocada?: CargaColocada | null;
+  /**
+   * La estimación (TSS y horas por día) de los días ANTERIORES al mapa que
+   * cubre otro plan del atleta: lo que se proyecta entre hoy y el primer
+   * lunes, además de lo puesto. Sin plan que los cubra ni nada puesto, esos
+   * días son descanso SUPUESTO y la primera semana sale «≈».
+   */
+  estimacion_previa?: Record<string, EstimacionDelDia> | null;
   /** Modalidad (reparto de tiempo entre deportes). */
   modalidad: Modality;
   /** El atleta con el que se calcula («CTL de»), para nombrarlo en los avisos. */
@@ -211,9 +236,11 @@ export interface DiaMapa {
   bloque: number | null;
   tss: number;
   tss_por_deporte: Record<DeporteDeResistencia, number>;
+  /** Horas estimadas ese día (natación + ciclismo + carrera), sin redondear: con `tss`, la estimación del día. */
+  horas: number;
   /** Qué ha tocado la carga del bloque ese día por una carrera. */
   modificador: ModificadorDia | null;
-  /** Estado al FINAL del día. `null` si no hay ancla de CTL. */
+  /** Estado al FINAL del día. `null` si no hay ancla de CTL (o es un día pasado sin serie real). */
   ctl: number | null;
   atl: number | null;
   tsb: number | null;
@@ -230,11 +257,21 @@ export interface SemanaMapa {
   /** Tipo de microciclo de cada deporte esa semana (ausente si no entra). */
   tipos_de_semana: Partial<Record<DeporteDeResistencia, MicrocycleType>>;
   tipo_gimnasio: StrengthPhase | null;
-  /** Al final del último día de la semana dentro del mapa. */
+  /**
+   * De dónde sale la carga con la que se proyecta la semana
+   * (`cargaDiariaDelPlan`): «sesiones», «mixta» o «estimación»; la pantalla
+   * marca «≈» todo lo que no es «sesiones» (`esEstimada`). La primera semana
+   * sale además «≈» si los días entre hoy y ella se supusieron o estimaron.
+   */
+  fuente_carga: FuenteDeCarga;
+  /** El TSS de la semana con el que se proyecta la forma (lo puesto + la estimación de lo que falta). */
+  tss_forma: number;
+  /** Al final del DOMINGO de la semana. `real` si ese domingo ya pasó (la serie del atleta). */
   ctl: number | null;
   atl: number | null;
   tsb: number | null;
-  /** Subida de CTL respecto a la semana anterior (la 1ª, respecto al ancla). */
+  origen_forma: "real" | "prevista" | null;
+  /** Subida de CTL respecto al domingo anterior (la 1ª, respecto a la víspera del mapa). */
   delta_ctl: number | null;
   /** Tope de rampa de esa semana (`rampCapPerWeek` sobre el CTL previo). */
   tope_rampa: number | null;
@@ -332,6 +369,13 @@ export interface MapaTemporada {
   bloques: BloqueEnMapa[];
   dias: DiaMapa[];
   semanas: SemanaMapa[];
+  /**
+   * El TSS por día con el que se proyecta la forma (`cargaDiariaDelPlan`: lo
+   * puesto + la estimación de lo que falta), del día siguiente al ancla (o del
+   * primer lunes) al último domingo, sin redondear. Lo reusa el PMC del
+   * análisis para proyectar lo mismo.
+   */
+  carga_forma: Record<string, number>;
   carreras: CarreraEnMapa[];
   avisos: AvisoMapa[];
   procedencia: {

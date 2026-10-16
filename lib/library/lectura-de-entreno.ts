@@ -32,7 +32,7 @@ import {
 import type { TpTitleCoordinate } from "@/lib/workouts/tp-title-coordinate";
 import { ETIQUETA_ROL, type RolSegmento } from "@/lib/workouts/segmentar-sesion";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
-import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 

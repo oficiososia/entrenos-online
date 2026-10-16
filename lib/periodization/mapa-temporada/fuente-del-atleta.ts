@@ -26,6 +26,10 @@ import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recupe
 import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { modalidadDeFicha } from "@/lib/periodization/modalidad";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
+import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
+import type { FormaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
 import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } from "./fuente";
 
 /** Las columnas de `athletes` que el mapa necesita. */
@@ -66,8 +70,12 @@ export function edadEn(birthdate: string | null | undefined, hoy: string): numbe
 /**
  * Un atleta en la forma del mapa. Cada dato sale de su fuente única: horas
  * por `horasDelAtleta` (grupo → ficha), ciclo por `resolverCicloDeRecuperacion`
- * (plan → excepción → grupo → ficha), CTL por `ctlAnclaDeHoy` (lo trae el
- * llamante) y carreras por el resolvedor de `lib/carreras/` (ídem). PURA.
+ * (plan → excepción → grupo → ficha), el ancla de la forma por `formaDeHoy`,
+ * lo puesto por `leerLoPuestoDeAtletas` y carreras por el resolvedor de
+ * `lib/carreras/` (todo lo trae el llamante). PURA.
+ *
+ * Sin `forma` (la tabla del equipo, que no proyecta forma): el ancla es la
+ * del `ctl` HOY con ATL = CTL y sin serie real, o ninguna.
  */
 export function atletaDelMapa(args: {
   id: string;
@@ -77,6 +85,12 @@ export function atletaDelMapa(args: {
   /** `periodizations.recovery_cycle_weeks_override` del plan abierto. */
   cicloDelPlan: number | null;
   ctl: number | null;
+  /** El ancla de su forma (`formaDeHoy`); ausente = la de `ctl`, hoy (ver arriba). */
+  forma?: AnclaDeForma | null;
+  /** Lo puesto a él en cualquier plan (`leerLoPuestoDeAtletas`); ausente = solo estimación. */
+  colocada?: CargaColocada | null;
+  /** La estimación del plan suyo que cubre los días entre hoy y el mapa. */
+  estimacionPrevia?: Record<string, EstimacionDelDia> | null;
   niveles: Partial<Record<string, number>>;
   carreras: ReadonlyArray<ConVentana<ParticipacionLeida>>;
   hoy: string;
@@ -92,6 +106,14 @@ export function atletaDelMapa(args: {
     id: args.id,
     nombre: nombreDeFicha(a),
     ctl: args.ctl,
+    forma:
+      args.forma !== undefined
+        ? args.forma
+        : args.ctl != null
+          ? { fecha: args.hoy, ctl: args.ctl, atl: args.ctl }
+          : null,
+    ...(args.colocada !== undefined ? { colocada: args.colocada } : {}),
+    ...(args.estimacionPrevia ? { estimacionPrevia: args.estimacionPrevia } : {}),
     horas: horas.horas,
     origenHoras: horas.origen,
     horasMaximas: num(a.max_weekly_hours),
@@ -185,6 +207,24 @@ export type MapaDelAtletaLeido =
       /** Su grupo, si está en uno (para decirlo; el plan de grupo no se toca desde aquí). */
       grupo: { id: string; nombre: string } | null;
       avisosDeLectura: string[];
+      /**
+       * El ancla de hoy con su estado (`formaDeHoy`): `error` = la carga no se
+       * pudo leer (no es «CTL desconocido»). Opcional para los fixtures.
+       */
+      forma?: FormaDeHoy;
+      /**
+       * Los avisos de lectura que tocan a la FORMA (el ancla, lo puesto, las
+       * carreras, el grupo, el plan de antes): la Foto, el roster y el análisis
+       * los enseñan. Están también en `avisosDeLectura`.
+       */
+      avisosDeForma?: string[];
+      /**
+       * Las asignaciones del plan abierto tal como se leyeron para lo puesto
+       * (`fetchAsignacionesDeSemanas`): la Foto de solo lectura cuenta su
+       * «lo puesto» con ellas en vez de leerlas otra vez. `null` = no se
+       * pudieron leer; ausente = no se leyeron (sin plan, o otra ventana).
+       */
+      asignacionesDelPlan?: SemanaConAsignaciones[] | null;
     };
 
 /**
@@ -196,6 +236,9 @@ export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estad
   const { atleta, plan } = leido;
   return {
     hoy: leido.hoy,
+    // Sin `forma` ni `colocada`: son las del GRUPO («ver como» el grupo). En su
+    // plan el atleta ya está en «CTL de» con las suyas; ponerlas aquí pintaba
+    // su chip dos veces.
     dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas },
     plan: plan
       ? {

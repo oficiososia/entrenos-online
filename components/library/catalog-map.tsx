@@ -451,7 +451,7 @@ function avisosDeLaCelda(cell: CatalogMapCell): Aviso[] {
   //
   // ARREGLADO 2026-08-29: aquí ponía `notCoach + unknown`, y `unknown` YA está
   // dentro de `notCoach` (`buildCatalogMap` lo incrementa para todo lo que
-  // `isCoachOwn` niega). Las dos celdas de natación·Z4 con los 22 peldaños «sin
+  // `esDelEntrenador` niega). Las dos celdas de natación·Z4 con los 22 peldaños «sin
   // determinar» se pintaban como «22 propuestos por la IA» sobre 11 peldaños, y
   // el `title` decía literalmente «22 de 11». **`notCoach` a secas, sin sumarle
   // `unknown`**: ése es el arreglo, y no se puede perder.
@@ -465,7 +465,7 @@ function avisosDeLaCelda(cell: CatalogMapCell): Aviso[] {
   if (propuestos > 0) {
     flags.push({
       key: "procedencia",
-      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuestos por la IA`,
+      text: propuestos === total ? "propuesto por la IA" : `${propuestos} propuesto${propuestos === 1 ? "" : "s"} por la IA`,
       tone: "info",
       title:
         propuestos === total

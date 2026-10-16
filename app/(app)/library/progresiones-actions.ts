@@ -27,19 +27,15 @@
  * `formas_vetadas` el 2026-08-24 (`docs/biblioteca/veredictos.json`).
  *
  * ── UN PASO APUNTA A UN `workouts`, NO A UNA POSICIÓN ───────────────────────
- * `CoordenadaCasilla { fila, col }` es una posición dentro de una rejilla que se
- * construye AL VUELO desde la semilla y los parámetros de doctrina: si cambia
- * el peldaño 1, esa coordenada apunta a otro sitio en silencio. Se guarda la
- * COSA (`workouts.id`) y la posición se recalcula al leer con
- * `peldanosUbicados`, que es lo que ya hace la pantalla.
+ * Se guarda la COSA (`workouts.id`), nunca un sitio en una rejilla: la rejilla
+ * del nivel se deriva al vuelo de sus peldaños.
  *
- * ── ESCRIBIR UN HUECO NO PASA POR `upsertCatalogCell` ───────────────────────
- * Esa acción **no añade un peldaño: pisa el `variation_index = 1`** del nivel,
- * marca `level_locked` y puede propagar a la familia entera. Escribir un hueco
- * por esa puerta machacaría su peldaño 1. Aquí se entra por `insertarPeldanos`,
- * que solo INSERTA con `variation_index = max+1`, no toca ninguna fila
- * existente, no toca la cabecera del bloque y no propaga. Ver
- * `escribirPeldanoParaProgresion`.
+ * ── AQUÍ NO SE ESCRIBEN PELDAÑOS ───────────────────────────────────────────
+ * Había `escribirPeldanoParaProgresion`, que escribía un HUECO de la matriz
+ * aritmética para poder encadenarlo. Con la rejilla derivada (15-oct) no hay
+ * huecos: una derivada «nueva» se escribe por la única puerta («Escribir un
+ * entreno» → `escribirPeldanoCore`, con su tope de diez) y, ya guardada, es una
+ * fila más que se encadena tocándola.
  */
 
 import { revalidatePath } from "next/cache";
@@ -48,10 +44,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { SCAFFOLD_OBJECTIVES, SCAFFOLD_ZONE_CODES } from "@/lib/library/catalog-scaffold";
-import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
-import { PROCEDENCIA_TOPE_ESPINA, plazasLibres } from "@/lib/library/crecer-rejilla";
 import { type PasoDeProgresion } from "@/lib/library/progresiones-de-celda";
-import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -94,15 +87,8 @@ const guardarSchema = coordenadaSchema.extend({
 
 const borrarSchema = z.object({ progresion_id: z.string().uuid() });
 
-const escribirSchema = z.object({
-  /** El entreno del que parte la rejilla del nivel que está mirando. */
-  workout_id: z.number().int().positive(),
-  texto: z.string().trim().min(1, "Escribe el entreno").max(4000),
-});
-
 export type GuardarProgresionInput = z.input<typeof guardarSchema>;
 export type BorrarProgresionInput = z.input<typeof borrarSchema>;
-export type EscribirPeldanoInput = z.input<typeof escribirSchema>;
 
 /* -------------------------------------------------------------------------- */
 /* Salidas                                                                     */
@@ -125,15 +111,6 @@ export interface ProgresionDeCelda {
  * diferencia entre «no tienes ninguna» y «no he podido mirar».
  */
 export type ProgresionesDeCelda = { estado: "listo"; progresiones: ProgresionDeCelda[] };
-
-export interface PeldanoEscrito {
-  workout_id: number;
-  variation_index: number;
-  texto: string;
-  /** Volumen en zona medido DESPUÉS de escribirlo, o `null` si no se ha podido. */
-  volumen: number | null;
-  nivel: number;
-}
 
 /* -------------------------------------------------------------------------- */
 /* Lo que puede fallar al escribir                                             */
@@ -575,91 +552,4 @@ export async function borrarProgresion(
 
   revalidatePath("/library", "layout");
   return { ok: true, data: { id: parsed.data.progresion_id } };
-}
-
-/* -------------------------------------------------------------------------- */
-/* Escribir un hueco para poder encadenarlo                                    */
-/* -------------------------------------------------------------------------- */
-
-/**
- * ESCRIBE UN PELDAÑO NUEVO EN EL NIVEL QUE ESTÁ MIRANDO, y devuelve su
- * `workouts.id` para que la cadena lo pueda enganchar.
- *
- * ── POR QUÉ NO PASA POR `upsertCatalogCell` ────────────────────────────────
- * Porque esa acción **pisa el `variation_index = 1`** del nivel, marca
- * `level_locked` y, en el nivel de anclaje, propaga a la familia entera. Un
- * «escribo el hueco y entra en la progresión» por esa puerta le machacaría el
- * peldaño 1. Aquí se entra por `insertarPeldanos`: solo INSERTA con
- * `variation_index = max+1`, no hay ni un UPDATE, no toca la cabecera del
- * bloque y no propaga.
- *
- * ── NO SE VERIFICA LA FORMA, Y ES A PROPÓSITO ──────────────────────────────
- * Un hueco de geometría lo es justamente porque ahí no cabe ninguna forma de la
- * rejilla. Verificar contra la rejilla rechazaría su texto por el mismo motivo
- * por el que el hueco existe. Lo que sí se dice en pantalla es la consecuencia:
- * la rejilla lo colocará donde de verdad caiga —con `peldanosUbicados`—, que
- * puede no ser la casilla que pinchó. Es lo mismo que ya pasa con sus peldaños:
- * la posición se recalcula, no se guarda.
- */
-export async function escribirPeldanoParaProgresion(
-  input: EscribirPeldanoInput,
-): Promise<ActionResult<PeldanoEscrito>> {
-  await requireUser();
-  const parsed = escribirSchema.safeParse(input);
-  if (!parsed.success) {
-    return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
-  }
-
-  // La coordenada NO se recibe del cliente: se resuelve contra la base con la
-  // misma acción que pinta la rejilla, así que no se puede escribir en una
-  // celda que no es la que está mirando.
-  const vista = await proponerMatrizCelda({ workout_id: parsed.data.workout_id });
-  if (!vista.ok) return { ok: false, error: vista.error };
-  const { coordenada, peldanos } = vista.data;
-
-  if (plazasLibres(peldanos) === 0) {
-    return {
-      ok: false,
-      error:
-        `N${coordenada.nivel} ya tiene sus ${peldanos} peldaños y no cabe ninguno más. ` +
-        `${PROCEDENCIA_TOPE_ESPINA}.`,
-    };
-  }
-
-  const supabase = await createClient();
-  const salida = await insertarPeldanos(supabase, {
-    blockId: coordenada.blockId,
-    disciplina: coordenada.disciplina,
-    zona: coordenada.zona,
-    textos: [parsed.data.texto],
-    // Lo escribió ÉL, no el motor.
-    source: "coach_authored",
-  });
-  if (!salida.ok) return { ok: false, error: salida.error };
-
-  const escrito = salida.escritos[0];
-  if (!escrito) {
-    return { ok: false, error: "La base no ha devuelto el peldaño escrito. No se encadena a ciegas." };
-  }
-
-  // El volumen medido, para que el carril de volumen no salga con un hueco. Si
-  // no se puede leer se dice `null` y la barra lo enseña como «sin medir»: no
-  // se estima.
-  const { data: medido } = await supabase
-    .from("workouts")
-    .select("zone_amount")
-    .eq("id", escrito.workout_id)
-    .maybeSingle();
-
-  revalidatePath("/library", "layout");
-  return {
-    ok: true,
-    data: {
-      workout_id: escrito.workout_id,
-      variation_index: escrito.variation_index,
-      texto: escrito.texto,
-      volumen: typeof medido?.zone_amount === "number" ? medido.zone_amount : null,
-      nivel: coordenada.nivel,
-    },
-  };
 }

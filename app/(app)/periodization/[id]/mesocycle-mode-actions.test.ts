@@ -70,6 +70,8 @@ interface Op {
   kind: "update" | "upsert" | "delete";
   values?: unknown;
   conflict?: string;
+  /** `upsert(..., { ignoreDuplicates: true })`: alta que no pisa lo que ya existe. */
+  ignoreDuplicates?: boolean;
   filters?: Array<{ col: string; val: unknown }>;
   /** Filtros negativos registrados por `.not(col, op, val)` (delete de Fase 2a). */
   notFilters?: Array<{ col: string; op: string; val: unknown }>;
@@ -97,6 +99,8 @@ interface Fx {
   intentTableMissing: boolean;
   /** Mesociclos que devuelve el SELECT de `mesocycles` (para el reader). */
   mesocycleIds: string[];
+  /** Filas que YA hay en `mesocycle_discipline_intent` (p. ej. las del mapa). */
+  existingIntents: Array<{ mesocycle_id: string; discipline_code: string }>;
 }
 
 function makeFixture(): Fx {
@@ -108,6 +112,7 @@ function makeFixture(): Fx {
     forceUpdateError: null,
     intentTableMissing: false,
     mesocycleIds: [],
+    existingIntents: [],
   };
 }
 
@@ -123,7 +128,7 @@ function makeSupabase(fx: Fx) {
     const filters: Array<{ col: string; val: unknown }> = [];
     const notFilters: Array<{ col: string; op: string; val: unknown }> = [];
     let pendingUpdate: Record<string, unknown> | null = null;
-    let pendingUpsert: { values: unknown; conflict?: string } | null = null;
+    let pendingUpsert: { values: unknown; conflict?: string; ignoreDuplicates?: boolean } | null = null;
     let pendingDelete = false;
     let isMaybeSingle = false;
 
@@ -134,6 +139,7 @@ function makeSupabase(fx: Fx) {
       if (table === "mesocycles") {
         return fx.mesocycleIds.map((id) => ({ id, periodization_id: PERIODIZATION_UUID }));
       }
+      if (table === "mesocycle_discipline_intent") return fx.existingIntents.map((r) => ({ ...r }));
       return [];
     }
 
@@ -173,6 +179,7 @@ function makeSupabase(fx: Fx) {
           kind: "upsert",
           values: pendingUpsert.values,
           conflict: pendingUpsert.conflict,
+          ignoreDuplicates: pendingUpsert.ignoreDuplicates,
         });
         return { data: null, error: null };
       }
@@ -186,7 +193,9 @@ function makeSupabase(fx: Fx) {
         return { data: null, error: null };
       }
       let rows = readSelect();
-      for (const f of filters) rows = rows.filter((r) => r[f.col] === f.val);
+      for (const f of filters) {
+        rows = rows.filter((r) => (Array.isArray(f.val) ? f.val.includes(r[f.col]) : r[f.col] === f.val));
+      }
       if (isMaybeSingle) return { data: rows[0] ?? null, error: null };
       return { data: rows, error: null };
     }
@@ -212,8 +221,8 @@ function makeSupabase(fx: Fx) {
         pendingUpdate = values;
         return api;
       },
-      upsert(values: unknown, opts?: { onConflict?: string }) {
-        pendingUpsert = { values, conflict: opts?.onConflict };
+      upsert(values: unknown, opts?: { onConflict?: string; ignoreDuplicates?: boolean }) {
+        pendingUpsert = { values, conflict: opts?.onConflict, ignoreDuplicates: opts?.ignoreDuplicates };
         return api;
       },
       delete() {
@@ -634,12 +643,16 @@ function intentDeletes(): Op[] {
   return fx.ops.filter((o) => o.table === "mesocycle_discipline_intent" && o.kind === "delete");
 }
 
+function intentUpdates(): Op[] {
+  return fx.ops.filter((o) => o.table === "mesocycle_discipline_intent" && o.kind === "update");
+}
+
 function mesocycleUpdates(): Op[] {
   return fx.ops.filter((o) => o.table === "mesocycles" && o.kind === "update");
 }
 
 describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", () => {
-  it("escribe modo + frase de CADA bloque y TODAS las filas de intención en un único upsert", async () => {
+  it("escribe modo + frase de CADA bloque y las filas que faltan en UN alta que no pisa lo que ya hay", async () => {
     const r = await saveBlockIntents(PERIODIZATION_UUID, [
       {
         mesocycleId: MESOCYCLE_UUID,
@@ -680,33 +693,28 @@ describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", (
       { col: "periodization_id", val: PERIODIZATION_UUID },
     ]);
 
-    // UN SOLO upsert con las filas de LOS DOS bloques (3 en total).
+    // UN SOLO alta, que no pisa (`ignoreDuplicates`). Los dos bloques no
+    // tenían filas («todos entran en blanco» para el mapa): entran los cuatro
+    // deportes de cada uno, con lo que trae la llamada en los suyos.
     const upserts = fx.ops.filter(
       (o) => o.table === "mesocycle_discipline_intent" && o.kind === "upsert",
     );
     expect(upserts).toHaveLength(1);
     expect(upserts[0].conflict).toBe("mesocycle_id,discipline_code");
+    expect(upserts[0].ignoreDuplicates).toBe(true);
     const rows = upserts[0].values as Array<Record<string, unknown>>;
-    expect(rows).toHaveLength(3);
-    expect(rows[0]).toMatchObject({
-      mesocycle_id: MESOCYCLE_UUID,
-      discipline_code: "natacion",
+    expect(rows).toHaveLength(8);
+    const fila = (meso: string, d: string) => rows.find((x) => x.mesocycle_id === meso && x.discipline_code === d);
+    expect(fila(MESOCYCLE_UUID, "natacion")).toMatchObject({
       intent_text: "Técnica",
       quality_emphasis: -1,
       quality_band: null,
     });
-    // La FUERZA viaja como una disciplina más, en la misma tabla y el mismo upsert.
-    expect(rows[1]).toMatchObject({
-      mesocycle_id: MESOCYCLE_UUID,
-      discipline_code: "gimnasio",
-      quality_emphasis: 2,
-    });
-    expect(rows[2]).toMatchObject({
-      mesocycle_id: MESO_2_UUID,
-      discipline_code: "carrera",
-      quality_emphasis: 1,
-      quality_band: "mid",
-    });
+    // La FUERZA viaja como una disciplina más, en la misma tabla y el mismo alta.
+    expect(fila(MESOCYCLE_UUID, "gimnasio")).toMatchObject({ quality_emphasis: 2 });
+    expect(fila(MESO_2_UUID, "carrera")).toMatchObject({ quality_emphasis: 1, quality_band: "mid" });
+    expect(fila(MESOCYCLE_UUID, "ciclismo")).toMatchObject({ intent_text: null, quality_emphasis: 0, quality_band: null });
+    expect(intentDeletes()).toHaveLength(0);
   });
 
   it("normaliza la frase por disciplina: trim, y vacío/espacios → null", async () => {
@@ -720,35 +728,47 @@ describe("saveBlockIntents · persiste TODOS los bloques en una sola llamada", (
       },
     ]);
     const rows = intentUpsert()!.values as Array<Record<string, unknown>>;
-    expect(rows[0].intent_text).toBe("Volumen en Z2");
-    expect(rows[1].intent_text).toBeNull();
+    expect(rows.find((x) => x.discipline_code === "ciclismo")!.intent_text).toBe("Volumen en Z2");
+    expect(rows.find((x) => x.discipline_code === "carrera")!.intent_text).toBeNull();
   });
 
-  it("borra las disciplinas DESELECCIONADAS (la fila que falta = no participa)", async () => {
+  it("NUNCA borra: un deporte que no viene sigue en su sitio, y de los que ya existen solo cambian énfasis y banda", async () => {
+    // Lo que escribió el mapa: nado, bici y carrera entran en este bloque.
+    fx.existingIntents = ["natacion", "ciclismo", "carrera"].map((d) => ({
+      mesocycle_id: MESOCYCLE_UUID,
+      discipline_code: d,
+    }));
     await saveBlockIntents(PERIODIZATION_UUID, [
       {
         mesocycleId: MESOCYCLE_UUID,
-        disciplines: [intent("natacion"), intent("gimnasio")],
+        disciplines: [intent("natacion", { intentText: "no la pisa", qualityEmphasis: 1 }), intent("gimnasio")],
       },
     ]);
 
-    const deletes = intentDeletes();
-    expect(deletes).toHaveLength(1);
-    expect(deletes[0].filters).toEqual([{ col: "mesocycle_id", val: MESOCYCLE_UUID }]);
-    expect(deletes[0].notFilters).toEqual([
-      { col: "discipline_code", op: "in", val: "(natacion,gimnasio)" },
+    expect(intentDeletes()).toHaveLength(0);
+    // Solo entra la que faltaba (gimnasio), sin pisar.
+    const alta = intentUpsert()!;
+    expect(alta.ignoreDuplicates).toBe(true);
+    expect((alta.values as Array<Record<string, unknown>>).map((x) => x.discipline_code)).toEqual(["gimnasio"]);
+    // La que ya existía: solo énfasis, banda y fecha — ni su nota ni su casilla.
+    const cambios = intentUpdates();
+    expect(cambios).toHaveLength(1);
+    expect(Object.keys(cambios[0].values as object).sort()).toEqual(["quality_band", "quality_emphasis", "updated_at"]);
+    expect(cambios[0].values).toMatchObject({ quality_emphasis: 1, quality_band: null });
+    expect(cambios[0].filters).toEqual([
+      { col: "mesocycle_id", val: MESOCYCLE_UUID },
+      { col: "discipline_code", val: "natacion" },
     ]);
   });
 
-  it("un bloque con 0 disciplinas borra TODAS sus filas (sin filtro negativo)", async () => {
+  it("un bloque con 0 disciplinas no toca sus filas", async () => {
+    fx.existingIntents = [{ mesocycle_id: MESOCYCLE_UUID, discipline_code: "carrera" }];
     await saveBlockIntents(PERIODIZATION_UUID, [
       { mesocycleId: MESOCYCLE_UUID, disciplines: [] },
     ]);
-    const deletes = intentDeletes();
-    expect(deletes).toHaveLength(1);
-    expect(deletes[0].notFilters).toEqual([]);
-    // Sin filas nuevas no hay upsert.
+    expect(intentDeletes()).toHaveLength(0);
     expect(intentUpsert()).toBeUndefined();
+    expect(intentUpdates()).toHaveLength(0);
   });
 
   it("`disciplines` ausente (undefined) NO toca las filas de ese bloque", async () => {

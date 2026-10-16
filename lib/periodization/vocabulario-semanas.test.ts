@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  contarEstadosDeSemana,
   describirCuandoEntraEnHorizonte,
   describirHorizonte,
-  describirRecuentoSemanas,
   esEstadoAnomalo,
   ETIQUETA_ESTADO_SEMANA,
   EXPLICACION_ESTADO_SEMANA,
@@ -113,54 +111,5 @@ describe("Cuándo le toca a una semana prevista", () => {
   it("una semana vivida o en curso nunca «espera»", () => {
     expect(semanasHastaElHorizonte(0, 2)).toBe(0);
     expect(semanasHastaElHorizonte(-3, 2)).toBe(0);
-  });
-});
-
-describe("Recuento de la cabecera del plan", () => {
-  const estados: EstadoSemana[] = [
-    "vivida",
-    "vivida",
-    "en_curso",
-    "materializada",
-    "sembrada",
-    "sembrada",
-    "sembrada",
-  ];
-
-  it("cuenta con entrenos / previstas / anómalas", () => {
-    expect(contarEstadosDeSemana(estados)).toEqual({
-      total: 7,
-      conEntrenos: 4,
-      previstas: 3,
-      anomalas: 0,
-    });
-  });
-
-  it("las anomalías no se cuentan como «con entrenos» (no las tienen)", () => {
-    const r = contarEstadosDeSemana([...estados, "hueco_en_curso", "hueco_vivido"]);
-    expect(r).toEqual({ total: 9, conEntrenos: 4, previstas: 3, anomalas: 2 });
-  });
-
-  it("la línea se lee entera y en singular cuando toca", () => {
-    expect(
-      describirRecuentoSemanas({
-        total: 38,
-        conEntrenos: 3,
-        previstas: 35,
-        anomalas: 0,
-      }),
-    ).toBe("38 semanas · 3 con entrenos · 35 previstas");
-    expect(
-      describirRecuentoSemanas({ total: 2, conEntrenos: 1, previstas: 1, anomalas: 0 }),
-    ).toBe("2 semanas · 1 con entrenos · 1 prevista");
-  });
-
-  it("el tramo de anomalías solo aparece si las hay", () => {
-    expect(
-      describirRecuentoSemanas({ total: 5, conEntrenos: 4, previstas: 0, anomalas: 1 }),
-    ).toContain("1 sin entrenos");
-    expect(
-      describirRecuentoSemanas({ total: 5, conEntrenos: 5, previstas: 0, anomalas: 0 }),
-    ).not.toContain("sin entrenos");
   });
 });

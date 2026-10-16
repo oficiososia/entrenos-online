@@ -91,7 +91,17 @@ function buildFake(opts: FakeOpts) {
         },
         update: (payload: unknown) => {
           escrituras.push({ tabla: "workout_blocks", op: "update", payload });
-          return { eq: () => Promise.resolve({ error: null }) };
+          const r = { data: [{ id: 555 }], error: null };
+          return {
+            eq: () => ({
+              select: () => Promise.resolve(r),
+              then: (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok),
+            }),
+          };
+        },
+        insert: (payload: unknown) => {
+          escrituras.push({ tabla: "workout_blocks", op: "insert", payload });
+          return { select: () => Promise.resolve({ data: [{ id: 555 }], error: null }) };
         },
       };
     }
@@ -117,6 +127,14 @@ function buildFake(opts: FakeOpts) {
               : null,
             error: null,
           }),
+        // La espina (`espinaDelBloque`): el peldaño 1 guardado, si lo hay.
+        then: (ok: (v: unknown) => unknown) =>
+          Promise.resolve({
+            data: opts.guardada
+              ? [{ id: 77, variation_index: 1, description: opts.descripcionGuardada ?? TEXTO }]
+              : [],
+            error: null,
+          }).then(ok),
       };
       return {
         select: () => chain,
@@ -341,7 +359,11 @@ describe("si el texto no cambia, manda la estructura guardada — upsertCellCore
   it("la cabecera del block se alinea: peldano y block no pueden quedar con estructuras distintas", async () => {
     const fake = buildFake({ guardada: CON_RIQUEZA, descripcionGuardada: TEXTO_SIMPLE });
     await upsertCellCore(fake.client as unknown as Db, "u1", COORD, TEXTO_SIMPLE, "coach_authored");
-    const alineado = fake.escrituras.find((e) => e.tabla === "workout_blocks" && e.op === "update");
+    // La ÚLTIMA escritura de la ESTRUCTURA de la cabecera: la primera es la del
+    // guardado; la que cuenta es cómo queda.
+    const alineado = fake.escrituras
+      .filter((e) => e.tabla === "workout_blocks" && e.op === "update" && "structure" in (e.payload as object))
+      .at(-1);
     expect(alineado).toBeDefined();
     expect((alineado!.payload as { structure: WorkoutStructure }).structure).toEqual(CON_RIQUEZA);
   });
