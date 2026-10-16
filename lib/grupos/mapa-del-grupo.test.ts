@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
-import { medidaDeCarga, type AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
+import { medidaDeCarga, tssDeTramo, type AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { borradorEnBlanco } from "@/lib/periodization/mapa-temporada/borrador";
 import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
 import {
@@ -242,5 +243,31 @@ describe("«2 h bici series Z4»: la duración PEDIDA cuenta igual en el mapa de
       new Map(),
     );
     expect(luis.ciclismo.duration).toBe(7200);
+  });
+
+  it("con la principal sola en el catálogo, el hueco suma SU RESTO con el mismo número que el atleta (una cuenta)", () => {
+    const principal = "4x12' PZ4 r=4' PZ1";
+    const estructura = parseWorkoutDescription(principal, "ciclismo").structure;
+    const ref = { estructura, duracionS: null, zona: "Z4", principal, nivel: 10 };
+    const c = cargaDeLosHuecos([pedido], new Map([[7, ref]]));
+    const atleta = medidaDeCarga({
+      scheduled_date: "2026-10-21",
+      planned_tss: null,
+      planned_duration_s: 7200,
+      session: null,
+      workout: {
+        id: 7,
+        description: principal,
+        structure: estructura,
+        block: { id: 7, disc_code: "ciclismo", zone_code: "Z4", level_n: 10, target_duration_seconds: null, target_volume_meters: null },
+      },
+    } as unknown as AsignacionConCarga)!;
+    const soloLaPrincipal = tssDeTramo({ code: "ciclismo", segundos: 7200, estructura, zona: "Z4" })!;
+    expect(atleta.tss).toBeGreaterThan(soloLaPrincipal);
+    expect(c.porDia["2026-10-21"]).toBe(atleta.tss);
+    expect(c.porSemana["2026-10-19"]?.horas).toBe(2);
+    // Sin pedida, sin resto: la principal sola, igual que antes.
+    const sin = cargaDeLosHuecos([{ ...pedido, duracionPedidaS: null }], new Map([[7, ref]]));
+    expect(sin.porDia["2026-10-21"]).toBe(soloLaPrincipal);
   });
 });

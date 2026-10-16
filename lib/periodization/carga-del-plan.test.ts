@@ -6,13 +6,19 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { estimatePlannedTss } from "@/lib/strava/metrics";
+import { marcoDeLaSesion } from "@/lib/library/pedido/marco";
+import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
+import { estimatePlannedTss, formaPrevista } from "@/lib/strava/metrics";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { isValidStructure } from "@/lib/workouts/structure";
 import {
   cargaColocada,
   cargaDiariaDelPlan,
   esEstimada,
   medidaDeCarga,
+  pedidoDeLaAsignacion,
   tssDeAsignacion,
+  tssDelResto,
   tssDeTramo,
   type AsignacionConCarga,
   type EstimacionDelDia,
@@ -204,5 +210,96 @@ describe("cargaDiariaDelPlan — lo puesto + la estimación de las horas que fal
     expect([...c.semanas.values()].every((s) => s.fuente === "estimación")).toBe(true);
     expect(c.porDia.size).toBe(14);
     expect(cargaDiariaDelPlan({ colocada: null, estimacion, desde: "2026-11-01", hasta: "2026-10-19" }).porDia.size).toBe(0);
+  });
+});
+
+describe("una sesión puesta con su duración («2 h bici series Z4»): la principal + SU RESTO", () => {
+  // Él escribe la principal y la duración aparte: el catálogo trae solo la principal.
+  const PRINCIPAL = "4x12' PZ4 r=4' PZ1";
+  const ESTRUCTURA = parseWorkoutDescription(PRINCIPAL, "ciclismo").structure;
+  const seriesZ4 = (planned: number | null, opciones: { objetivo?: number | null; principal?: string } = {}) =>
+    asignacion({
+      scheduled_date: "2026-10-21",
+      planned_duration_s: planned,
+      workout: {
+        id: 900,
+        description: opciones.principal ?? PRINCIPAL,
+        structure: ESTRUCTURA,
+        block: {
+          id: 900,
+          disc_code: "ciclismo",
+          zone_code: "Z4",
+          level_n: 10,
+          target_duration_seconds: opciones.objetivo ?? null,
+          target_volume_meters: null,
+        },
+      } as unknown as WorkoutSummary,
+    });
+  const soloLaPrincipal = () => tssDe(ESTRUCTURA, "ciclismo");
+
+  it("TSS = el de la principal + el de su resto, contado con lo que se copia a TrainingPeaks (calentamiento, vuelta y Z1-Z2)", () => {
+    expect(isValidStructure(ESTRUCTURA)).toBe(true);
+    const m = medidaDeCarga(seriesZ4(7200))!;
+    expect(m.horas).toBe(2);
+    // El resto, por la MISMA cuenta que lo copiado: relleno.ts y su marco.
+    const relleno = rellenoHastaLaDuracion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: PRINCIPAL, duracionS: 7200, objetivoDelBloqueS: null })!;
+    const marco = marcoDeLaSesion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: 0, pedido: 0 });
+    const z1 = marco.calentamiento / 2 + marco.vuelta + relleno.segundos / 2;
+    const z2 = marco.calentamiento / 2 + relleno.segundos / 2;
+    const resto = computeZoneWeightedTss((z1 + z2) / 3600, [
+      { zone_code: "Z1", target_pct: (z1 / (z1 + z2)) * 100 },
+      { zone_code: "Z2", target_pct: (z2 / (z1 + z2)) * 100 },
+    ])!;
+    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(7200)))).toBe(resto);
+    expect(resto).toBeGreaterThan(0);
+    expect(m.tss).toBeCloseTo(soloLaPrincipal() + resto, 6);
+    // Y cubre las 2 h: principal (64') + marco + resto ≈ lo pedido.
+    expect(64 * 60 + marco.calentamiento + marco.vuelta + relleno.segundos).toBeGreaterThanOrEqual(7200 - 300);
+  });
+
+  it("pedida igual a lo que ya llena la principal con su marco, o sin pedida: no cambia", () => {
+    expect(medidaDeCarga(seriesZ4(null))!.tss).toBe(soloLaPrincipal());
+    expect(medidaDeCarga(seriesZ4(64 * 60))!.tss).toBe(soloLaPrincipal());
+  });
+
+  it("pedida MÁS CORTA que la principal: no cambia (el reescalado es cosa de `prescripcionServida`, no de la carga)", () => {
+    expect(medidaDeCarga(seriesZ4(1800))!.tss).toBe(soloLaPrincipal());
+    // El bloque declara otra duración: la del plan ya reescala la principal; no hay resto.
+    expect(medidaDeCarga(seriesZ4(7200, { objetivo: 3840 }))!.tss).toBe(soloLaPrincipal());
+  });
+
+  it("nado: sin resto (relleno.ts no lo cuenta en metros), no cambia", () => {
+    const texto = '10x100 Z4 r=20"';
+    const nado = parseWorkoutDescription(texto, "natacion").structure;
+    const a = asignacion({
+      planned_duration_s: 3600,
+      workout: {
+        id: 901,
+        description: texto,
+        structure: nado,
+        block: { id: 901, disc_code: "natacion", zone_code: "Z4", level_n: 10, target_duration_seconds: null, target_volume_meters: 1000 },
+      } as unknown as WorkoutSummary,
+    });
+    expect(tssDelResto("natacion", "Z4", pedidoDeLaAsignacion(a))).toBe(0);
+    expect(medidaDeCarga(a)!.tss).toBe(tssDeTramo({ code: "natacion", segundos: 3600, estructura: nado, zona: "Z4" }));
+  });
+
+  it("la forma prevista de su semana sube con el resto (más CTL y ATL al domingo, menos TSB)", () => {
+    const estimacion = new Map<string, EstimacionDelDia>(
+      Array.from({ length: 7 }, (_, i) => [new Date(Date.UTC(2026, 9, 19 + i)).toISOString().slice(0, 10), { tss: 40, horas: 1 }] as const),
+    );
+    const ancla = { fecha: "2026-10-18", ctl: 50, atl: 50 };
+    const forma = (a: AsignacionConCarga) => {
+      const c = cargaDiariaDelPlan({ colocada: cargaColocada([a]), estimacion, desde: "2026-10-19", hasta: "2026-10-25" });
+      return { dia: c.porDia.get("2026-10-21")!, domingo: formaPrevista(ancla, c.porDia, "2026-10-19", "2026-10-25").at(-1)! };
+    };
+    // Antes: la misma sesión contaba solo su principal (como una principal sin notación legible, hoy).
+    const antes = forma(seriesZ4(7200, { principal: "texto sin notación" }));
+    const ahora = forma(seriesZ4(7200));
+    const resto = tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(7200)));
+    expect(ahora.dia - antes.dia).toBeCloseTo(resto, 6);
+    expect(ahora.domingo.ctl).toBeGreaterThan(antes.domingo.ctl);
+    expect(ahora.domingo.atl).toBeGreaterThan(antes.domingo.atl);
+    expect(ahora.domingo.tsb).toBeLessThan(antes.domingo.tsb);
   });
 });

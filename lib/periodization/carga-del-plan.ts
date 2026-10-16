@@ -13,6 +13,13 @@
  *      estimación por su estructura (`estimatePlannedTss`, la del PMC) o, sin
  *      estructura, por su duración y su zona (`computeZoneWeightedTss`, la
  *      misma cuenta horas × IF² × 100 con la que el mapa estima sus bloques).
+ *      Una sesión PUESTA CON SU DURACIÓN («2 h bici series Z4» →
+ *      `planned_duration_s`; en el grupo, `duracion_pedida_s`) cuyo catálogo
+ *      es solo la principal suma además el TSS de SU RESTO (`tssDelResto`):
+ *      el calentamiento y la vuelta del marco y lo que falta en Z1-Z2, con la
+ *      misma cuenta que lo que se copia a TrainingPeaks (`rellenoHastaLaDuracion`,
+ *      lib/library/pedido/relleno.ts). Sin resto (nado, bloque que ya declara
+ *      otra duración, pedido que no pasa de la principal) nada cambia.
  *      Y sus HORAS, las de la cuenta única (`medirAsignacion`,
  *      totales-por-disciplina.ts: la duración guardada, nunca inventada). Qué
  *      cuenta y qué no lo decide esa misma cuenta: las propuestas de IA
@@ -44,6 +51,8 @@
 
 import { estimatePlannedTss, type PhysiologyThresholds } from "@/lib/strava/metrics";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+import { marcoDeLaSesion, ZONA_DEL_RESTO_POR_DEFECTO } from "@/lib/library/pedido/marco";
+import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 import { computeZoneWeightedTss } from "./target-tss";
 import { formatDate, getISOWeekStart, parseDate, shiftIso } from "./utils";
@@ -110,23 +119,118 @@ export function lunesDe(iso: string): string {
 }
 
 /**
+ * Lo que el RESTO de una sesión puesta con su duración necesita de su entreno
+ * (las entradas de `rellenoHastaLaDuracion`, relleno.ts). El atleta lo saca de
+ * su asignación (`pedidoDeLaAsignacion`); el grupo, de su hueco y su entreno
+ * de referencia (`cargaDeLosHuecos`, lib/grupos/mapa-del-grupo.ts).
+ */
+export interface PedidoDeLaSesion {
+  /** La duración con la que se puso (s): `planned_duration_s` / `duracion_pedida_s`. */
+  duracionS: number | null;
+  /** La principal en su notación (`workouts.description`). */
+  principal: string | null;
+  /** Nivel del bloque (el factor de su calentamiento). */
+  nivel: number | null;
+  /** `workout_blocks.target_duration_seconds`. */
+  objetivoDelBloqueS: number | null;
+}
+
+/**
+ * ⚠️ PARÁMETRO — en qué zonas cae el calentamiento del marco al contar su TSS:
+ * su «progresivo» (Z1→Z2, `warmup-doctrine.ts`), a partes iguales. La vuelta
+ * va en Z1 y el resto en la zona del marco (Z1-Z2 por defecto).
+ */
+export const ZONA_DEL_CALENTAMIENTO_EN_CARGA = "Z1-Z2";
+
+/** «Z1-Z2» → [Z1, Z2]; «Z2» → [Z2]. Las zonas de una banda, para repartir su tiempo. */
+function zonasDeLaBanda(banda: string): string[] {
+  const m = /^Z(\d)\s*-\s*Z(\d)$/i.exec(banda.trim());
+  if (!m) return [banda.trim().toUpperCase()];
+  const out: string[] = [];
+  for (let z = Number(m[1]); z <= Number(m[2]); z++) out.push(`Z${z}`);
+  return out;
+}
+
+/**
+ * EL TSS DEL RESTO de una sesión puesta con una duración más larga que su
+ * principal: calentamiento + vuelta a la calma del marco + lo que falta hasta
+ * lo pedido, la mitad antes y la mitad después — lo MISMO que se copia a
+ * TrainingPeaks, así que la carga es la que el atleta hace. 0 = no hay resto.
+ *
+ * Adaptador fino, a propósito: `rellenoHastaLaDuracion` decide SI hay resto
+ * (nado, bloque con otra duración, principal ilegible o que ya llena lo
+ * pedido → `null`) y cuánto dura lo que falta, pero no devuelve ni el
+ * calentamiento ni la vuelta ni la zona del resto (solo su texto). Esos tres
+ * salen de su propio marco (`marcoDeLaSesion`, marco.ts) con el mismo nivel
+ * por defecto (10) que relleno.ts; ninguna regla nueva.
+ */
+export function tssDelResto(code: string, zona: string | null, pedido: PedidoDeLaSesion | null | undefined): number {
+  if (!pedido || !esDeResistencia(code) || !zona) return 0;
+  const relleno = rellenoHastaLaDuracion({
+    disciplina: code,
+    zona,
+    nivel: pedido.nivel,
+    principal: pedido.principal ?? "",
+    duracionS: pedido.duracionS,
+    objetivoDelBloqueS: pedido.objetivoDelBloqueS,
+  });
+  if (!relleno || !(relleno.segundos > 0)) return 0;
+  const marco = marcoDeLaSesion({ disciplina: code, zona, nivel: pedido.nivel ?? 10, principal: 0, pedido: 0 });
+  const porZona = new Map<string, number>();
+  const sumar = (banda: string, segundos: number) => {
+    if (!(segundos > 0)) return;
+    const zonas = zonasDeLaBanda(banda);
+    for (const z of zonas) porZona.set(z, (porZona.get(z) ?? 0) + segundos / zonas.length);
+  };
+  sumar(ZONA_DEL_CALENTAMIENTO_EN_CARGA, marco.calentamiento);
+  sumar("Z1", marco.vuelta);
+  sumar(marco.zonaDelResto ?? ZONA_DEL_RESTO_POR_DEFECTO, relleno.segundos);
+  const total = [...porZona.values()].reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return 0;
+  const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
+  return computeZoneWeightedTss(total / 3600, mezcla) ?? 0;
+}
+
+/**
  * El TSS de UN tramo de resistencia: por su estructura (`estimatePlannedTss`)
  * o, sin ella, por su duración y su zona (`computeZoneWeightedTss`: horas ×
  * IF² × 100, repartida por zonas como las cuenta `segundosPorZona`). `null` =
  * nada con qué estimarlo (ni estructura ni duración con zona): no es cero.
- * Lo usan las asignaciones de un atleta y los huecos del plan del grupo.
+ * Si se puso con una duración más larga que su principal (`pedido`), la
+ * estructura —que es solo la principal— suma el TSS de su resto
+ * (`tssDelResto`). Sin estructura no: la duración × zona ya cubre lo pedido.
+ * Lo usan las asignaciones de un atleta y los huecos del plan del grupo: UNA
+ * cuenta para los dos.
  */
-export function tssDeTramo(t: Pick<TramoMedido, "code" | "segundos" | "estructura" | "zona">): number | null {
+export function tssDeTramo(
+  t: Pick<TramoMedido, "code" | "segundos" | "estructura" | "zona">,
+  pedido?: PedidoDeLaSesion | null,
+): number | null {
   if (!esDeResistencia(t.code)) return null;
   if (isValidStructure(t.estructura)) {
     const tss = estimatePlannedTss(t.estructura as WorkoutStructure, t.code, SIN_UMBRALES);
-    if (tss != null && tss > 0) return tss;
+    if (tss != null && tss > 0) return tss + tssDelResto(t.code, t.zona, pedido);
   }
   if (t.segundos == null || t.segundos <= 0) return null;
   const zonas = segundosPorZona({ segundos: t.segundos, estructura: null, zona: t.zona })
     .filter((z): z is { zona: string; segundos: number } => z.zona != null && z.segundos > 0)
     .map((z) => ({ zone_code: z.zona, target_pct: (z.segundos / t.segundos!) * 100 }));
   return computeZoneWeightedTss(t.segundos / 3600, zonas);
+}
+
+/**
+ * El pedido de una asignación: solo un entreno DIRECTO puesto con su duración
+ * (`planned_duration_s`). Una sesión compuesta trae sus piezas y no tiene resto.
+ */
+export function pedidoDeLaAsignacion(a: AsignacionConCarga): PedidoDeLaSesion | null {
+  if (a.session || !a.workout || a.planned_duration_s == null) return null;
+  const b = a.workout.block;
+  return {
+    duracionS: a.planned_duration_s,
+    principal: a.workout.description ?? null,
+    nivel: b?.level_n ?? null,
+    objetivoDelBloqueS: b?.target_duration_seconds ?? null,
+  };
 }
 
 /**
@@ -140,9 +244,10 @@ export function medidaDeCarga(a: AsignacionConCarga): { tss: number | null; hora
   const deResistencia = medida.tramos.filter((t) => esDeResistencia(t.code));
   const horas = deResistencia.reduce((s, t) => s + (t.segundos ?? 0), 0) / 3600;
   if (a.planned_tss != null && Number.isFinite(Number(a.planned_tss))) return { tss: Math.max(0, Number(a.planned_tss)), horas };
+  const pedido = pedidoDeLaAsignacion(a);
   let total: number | null = null;
   for (const t of deResistencia) {
-    const tss = tssDeTramo(t);
+    const tss = tssDeTramo(t, pedido);
     if (tss != null && tss > 0) total = (total ?? 0) + tss;
   }
   return { tss: total, horas };
