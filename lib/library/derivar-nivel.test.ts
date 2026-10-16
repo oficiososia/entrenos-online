@@ -193,3 +193,28 @@ describe("las salidas que se derivan son salidas que se creen (su «C/35’» de
     expect(malas).toEqual([]);
   });
 });
+
+describe("la dosis nueva va en SU grano para piezas de esa magnitud (16-oct)", () => {
+  it("carrera·Z4·progresión N10 #10 «55’Z4»: la +vol es 60’ (sus continuos largos van de 5’ en 5’), no 61’", () => {
+    const celda = celdaFija("carrera", "Z4", "desarrollo_progresion");
+    const f = derivarNivel(celda, 10).find((x) => x.variation_index === 10)!;
+    expect(f.texto).toBe("55’Z4");
+    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["60’Z4"]);
+  });
+
+  it("natación: sus continuos de 1500·2000·2500 m van de 500 en 500 — la +vol de 2500 es 3000, no 2750", () => {
+    const celda = {
+      disciplina: "natacion" as const,
+      zona: "Z2",
+      objetivo: "desarrollo_generico",
+      niveles: [],
+      peldanos: [
+        { workout_id: 1, nivel: 8, variation_index: 1, texto: "1500m continuo Z2", source: "coach_authored" },
+        { workout_id: 2, nivel: 9, variation_index: 1, texto: "2000m continuo Z2", source: "coach_authored" },
+        { workout_id: 3, nivel: 10, variation_index: 1, texto: "2500m continuo Z2", source: "coach_authored" },
+      ],
+    };
+    const f = derivarNivel(celda, 10)[0]!;
+    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["3000m continuo Z2"]);
+  });
+});
