@@ -3,6 +3,9 @@
  * planificando la estructura de la semana, seleccionando entrenos del catálogo y
  * pidiendo a la IA los que faltan; guarda el resultado como propuestas en
  * `ai_workout_proposals` para revisarlas. Con límite de ritmo por usuario.
+ * Cada sesión que escribe la IA pasa la ley dura (`violacionesDeBloques`,
+ * `lib/workouts/ley-dura-de-la-propuesta.ts`): un reintento con sus
+ * violaciones y, si sigue sin cumplirla, no se guarda y va a `fallos`.
  *
  * Sigue en uso: lo llama por fetch generate-meso-weeks-button.tsx (montado en
  * periodization-timeline.tsx), vía `requestGenerateWeek`
@@ -32,6 +35,7 @@ import { registrarError } from "@/lib/errores-registro";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { addDaysISO } from "@/lib/ai/generate-week-utils";
+import { violacionesDeBloques } from "@/lib/workouts/ley-dura-de-la-propuesta";
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume";
 import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
@@ -638,10 +642,20 @@ Usa solo zonas válidas: ${VALID_ZONES.join(", ")}. Si la zona principal del slo
         // motores-duplicados 2026-08-11): antes sin guarda — una llamada
         // colgada aquí dejaba toda la generación de la semana (todos los
         // slots restantes) sin responder, no solo este slot.
-        const result = await generateObjectGuarded({
-          model: modelFor("week_generation"),
-          schema: NewWorkoutSchema,
-          system: `Eres un entrenador experto de triatlón. Genera la estructura de un entrenamiento específico.
+        // LA LEY DURA (`violacionesDeBloques`, la misma de «Pide un entreno»):
+        // si lo del modelo no la cumple, UN reintento con sus violaciones; si
+        // sigue sin cumplirla, el slot NO se guarda y se cuenta en `fallos`.
+        let aiWorkout: NewWorkoutAI | null = null;
+        let violaciones: string[] = [];
+        for (let intento = 1; intento <= 2 && aiWorkout == null; intento++) {
+          const promptDelIntento =
+            intento === 1
+              ? prompt
+              : `${prompt}\n\nTu propuesta anterior NO vale por esto:\n${violaciones.map((v) => `- ${v}`).join("\n")}\nCorrígela.`;
+          const result = await generateObjectGuarded({
+            model: modelFor("week_generation"),
+            schema: NewWorkoutSchema,
+            system: `Eres un entrenador experto de triatlón. Genera la estructura de un entrenamiento específico.
 El workout debe ser realista y ejecutable. Respeta estrictamente los parámetros del slot.
 Genera solo el objeto JSON solicitado, sin explicaciones adicionales.
 
@@ -664,21 +678,34 @@ REGLAS CRÍTICAS — NUNCA violar:
 6. Si la zona del slot es Z3, el bloque principal es Z3. Pero el calentamiento sigue siendo Z1→Z2 y el cooldown Z1.
 7. Si la zona del slot es Z6/Z7/Z8: calentamiento Z1 con activadores cortos al final (4×20" pickups), bloque principal en la zona pedida, recuperaciones Z1, cooldown Z1.
 8. NUNCA asignes una zona más alta que la zona principal del slot al bloque de trabajo principal.`,
-          prompt,
-        });
+            prompt: promptDelIntento,
+          });
 
-        // Una fila por llamada REAL al modelo: este generateObject corre una
-        // vez por slot sin match de catálogo.
-        await recordAiUsage({
-          task: "week_generation",
-          usage: result.usage,
-          metadata: { microcycle_id, athlete_id: periodization.athlete_id },
-          // Cast: la interfaz mínima del helper no admite el cliente tipado.
-          supabase: supabase,
-          userId: user.id,
-        });
+          // Una fila por llamada REAL al modelo: este generateObject corre una
+          // vez por slot sin match de catálogo (dos, si hubo reintento).
+          await recordAiUsage({
+            task: "week_generation",
+            usage: result.usage,
+            metadata: { microcycle_id, athlete_id: periodization.athlete_id, intento },
+            // Cast: la interfaz mínima del helper no admite el cliente tipado.
+            supabase: supabase,
+            userId: user.id,
+          });
 
-        const aiWorkout = result.object;
+          // Contra lo que se PIDIÓ (la disciplina y la zona del slot), no
+          // contra lo que la IA dice haber escrito.
+          violaciones = violacionesDeBloques(result.object.structure.blocks, catalogDisc, catalogZone);
+          if (violaciones.length === 0) aiWorkout = result.object;
+        }
+
+        if (aiWorkout == null) {
+          fallosDeSlot.push({
+            sesion: `${slot.session_type} (${catalogDisc})`,
+            mensaje: `La sesión de la IA no cumple la ley dura y no se ha guardado: ${violaciones.join("; ")}.`,
+            familia: "ley_dura",
+          });
+          continue;
+        }
         proposalRows.push({
           kind: "new_suggestion",
           slot,

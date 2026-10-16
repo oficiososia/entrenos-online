@@ -47,6 +47,14 @@ import {
   type DisciplineCode,
 } from "@/lib/workouts/parser";
 import { stringifyStructure } from "@/lib/workouts/stringify";
+import {
+  desplazarZona,
+  proponerConLeyDura,
+  rechazoDeProgresion,
+  zonaDeTrabajo,
+  type ControlDeLeyDura,
+  type ReintentoDeLeyDura,
+} from "@/lib/workouts/ley-dura-de-la-propuesta";
 import { explainStructure } from "@/lib/workouts/explain";
 import { duracionQueManda } from "@/lib/workouts/assignment-duration";
 import { libraryWriteTools } from "@/lib/ai/library-write-tools";
@@ -2141,6 +2149,22 @@ const progressWorkout = tool({
     }
 
     const disc = w.discipline;
+    // La ley dura: una progresión que la rompe (tope continuo, repeticiones,
+    // descanso bajo su suelo) NO se propone.
+    const zonaAntes = zonaDeTrabajo(before, w.zone);
+    if (disc && zonaAntes) {
+      const zonaDespues = operation === "raise_zone" ? desplazarZona(zonaAntes, amount) : zonaAntes;
+      const rechazo = rechazoDeProgresion(before, after, disc, zonaAntes, zonaDespues);
+      if (rechazo.length > 0) {
+        return {
+          error: `Esa progresión rompe su doctrina y no se propone: ${rechazo.join("; ")}.`,
+          workout_id,
+          operation,
+          amount,
+          doctrine_violations: rechazo,
+        };
+      }
+    }
     const afterText = disc ? stringifyStructure(after, disc) : null;
 
     return {
@@ -2161,6 +2185,33 @@ const progressWorkout = tool({
 /* --------------------- generate_variation / modify ------------------------ */
 
 /**
+ * Lo que el chat tiene que enseñar de la ley dura de una propuesta: los
+ * descansos acotados y, si quedan, las violaciones (con un aviso que no se
+ * puede leer como «vale»).
+ */
+function leyDuraParaElChat(res: { control: ControlDeLeyDura | null; intentos: number }) {
+  if (!res.control) {
+    return {
+      doctrine_checked: false,
+      doctrine_message: "No se ha podido comprobar la ley dura (el entreno no tiene disciplina o zona).",
+    };
+  }
+  const { violaciones, correcciones } = res.control;
+  return {
+    doctrine_checked: true,
+    doctrine_ok: violaciones.length === 0,
+    doctrine_violations: violaciones,
+    rest_corrections: correcciones,
+    ai_attempts: res.intentos,
+    ...(violaciones.length > 0
+      ? {
+          doctrine_message: `Esta propuesta NO cumple la ley dura: ${violaciones.join("; ")}. Díselo al entrenador; no la presentes como válida.`,
+        }
+      : {}),
+  };
+}
+
+/**
  * Llama a GPT-5 con `generateObject` y el schema estricto de estructura para
  * obtener una variación/modificación coherente. Comparte la mecánica entre
  * generate_variation (cambio temático) y modify_workout (instrucción libre).
@@ -2173,6 +2224,8 @@ async function structureFromModel(opts: {
   instruction: string;
   kind: "variation" | "modify";
   conversation_id?: string;
+  /** El reintento de la ley dura: lo anterior y por qué no vale. */
+  reintento?: ReintentoDeLeyDura | null;
 }): Promise<
   | { ok: true; structure: WorkoutStructure }
   | { ok: false; error: string }
@@ -2228,7 +2281,12 @@ async function structureFromModel(opts: {
           },
           null,
           2,
-        ),
+        ) +
+          (opts.reintento
+            ? `\n\nTu propuesta anterior era ${JSON.stringify(opts.reintento.anterior)} y NO vale por esto:\n` +
+              opts.reintento.violaciones.map((v) => `- ${v}`).join("\n") +
+              "\nCorrígela."
+            : ""),
       },
       { timeoutMs: 75_000, reasoningEffort: "low" },
     );
@@ -2282,15 +2340,22 @@ const generateVariation = tool({
       };
     }
 
-    const res = await structureFromModel({
-      base: w.structure,
-      discipline: w.discipline,
-      zone: w.zone,
-      description: w.description,
-      instruction: change,
-      kind: "variation",
-      conversation_id,
-    });
+    const base = w.structure;
+    const res = await proponerConLeyDura(
+      (reintento) =>
+        structureFromModel({
+          base,
+          discipline: w.discipline,
+          zone: w.zone,
+          description: w.description,
+          instruction: change,
+          kind: "variation",
+          conversation_id,
+          reintento,
+        }),
+      w.discipline,
+      w.zone,
+    );
     if (!res.ok) return { error: res.error };
 
     const disc = w.discipline;
@@ -2305,6 +2370,7 @@ const generateVariation = tool({
       proposed_description: text ?? w.description,
       workload_before: workloadReadable(summarizeWorkload(w.structure)),
       workload_after: workloadReadable(summarizeWorkload(res.structure)),
+      ...leyDuraParaElChat(res),
     };
   },
 });
@@ -2330,15 +2396,22 @@ const modifyWorkout = tool({
       };
     }
 
-    const res = await structureFromModel({
-      base: w.structure,
-      discipline: w.discipline,
-      zone: w.zone,
-      description: w.description,
-      instruction,
-      kind: "modify",
-      conversation_id,
-    });
+    const base = w.structure;
+    const res = await proponerConLeyDura(
+      (reintento) =>
+        structureFromModel({
+          base,
+          discipline: w.discipline,
+          zone: w.zone,
+          description: w.description,
+          instruction,
+          kind: "modify",
+          conversation_id,
+          reintento,
+        }),
+      w.discipline,
+      w.zone,
+    );
     if (!res.ok) return { error: res.error };
 
     const disc = w.discipline;
@@ -2353,6 +2426,7 @@ const modifyWorkout = tool({
       proposed_description: text ?? w.description,
       workload_before: workloadReadable(summarizeWorkload(w.structure)),
       workload_after: workloadReadable(summarizeWorkload(res.structure)),
+      ...leyDuraParaElChat(res),
     };
   },
 });

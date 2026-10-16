@@ -60,10 +60,13 @@ vi.mock("@/lib/methodologies/queries", () => ({
 /** Solo nos interesa el campo `phase`/`isDeloadWeek` del input del motor. */
 type SelectorCall = { phase: unknown; isDeloadWeek?: unknown };
 
+/** Los slots que devuelve el motor (vacío = la ruta corta con 400 no_slots). */
+let slotsDelMotor: unknown[] = [];
+
 const selectWorkoutsForMicrocycleMock = vi.fn(async (input: SelectorCall) => {
   void input;
   return {
-    slots: [],
+    slots: slotsDelMotor,
     warnings: [],
     eco: { total: 0, byDiscipline: {}, byZone: {} },
   };
@@ -92,6 +95,13 @@ vi.mock("@/lib/ai/model-config", async (importOriginal) => ({
 
 vi.mock("ai", () => ({ generateObject: vi.fn() }));
 
+/** Lo que «escribe la IA» en cada llamada, en orden. */
+const generateObjectGuardedMock = vi.fn();
+vi.mock("@/lib/ai/generate-object-guarded", () => ({
+  generateObjectGuarded: (...args: unknown[]) => generateObjectGuardedMock(...args),
+}));
+vi.mock("@/lib/ai/usage-recorder", () => ({ recordAiUsage: vi.fn(async () => {}) }));
+
 // ---------------------------------------------------------------------------
 // Import bajo test — DESPUÉS de los vi.mock
 // ---------------------------------------------------------------------------
@@ -103,6 +113,9 @@ import { POST } from "./route";
 // ---------------------------------------------------------------------------
 
 const MICROCYCLE_ID = "11111111-1111-4111-8111-111111111111";
+
+/** Lo que la ruta manda a `ai_workout_proposals`. */
+const filasInsertadas: unknown[] = [];
 
 function microcycleRow() {
   return {
@@ -159,7 +172,10 @@ function makeSupabase() {
       limit: () => exec(),
       single: () => exec(),
       maybeSingle: () => exec(),
-      insert: () => Promise.resolve({ data: null, error: null }),
+      insert: (rows: unknown[]) => {
+        filasInsertadas.push(...rows);
+        return Promise.resolve({ data: null, error: null });
+      },
       then(
         onFulfilled?: (v: { data: unknown; error: unknown }) => unknown,
         onRejected?: (e: unknown) => unknown,
@@ -208,6 +224,9 @@ async function isDeloadWeekPassedToSelector(dbType: string | null): Promise<unkn
 
 beforeEach(() => {
   selectWorkoutsForMicrocycleMock.mockClear();
+  generateObjectGuardedMock.mockReset();
+  slotsDelMotor = [];
+  filasInsertadas.length = 0;
   trainingPhaseCode = "base";
   microcycleType = "CARGA";
   // El rate-limit es un Map a nivel de módulo: resetear entre casos evita que
@@ -285,5 +304,83 @@ describe("generate-week-v2 — isDeloadWeek llega al motor según microcycle_typ
 
   it("sin microcycle_type (null) → false", async () => {
     expect(await isDeloadWeekPassedToSelector(null)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// LA LEY DURA sobre lo que escribe la IA
+// ---------------------------------------------------------------------------
+
+/** Una sesión de carrera·Z5 de la IA con su bloque de trabajo de `trabajoS`. */
+function sesionDeLaIA(trabajoS: number) {
+  return {
+    object: {
+      name: "Z5",
+      description: "Z5",
+      structure: {
+        blocks: [
+          { duration_s: 600, zone_code: "Z1", discipline_code: "carrera", notes: null },
+          { duration_s: trabajoS, zone_code: "Z5", discipline_code: "carrera", notes: null },
+          { duration_s: 600, zone_code: "Z1", discipline_code: "carrera", notes: null },
+        ],
+      },
+      meta: {
+        discipline_code: "carrera",
+        primary_zone: "Z5",
+        level_n: 5,
+        objective_code: "desarrollo_generico",
+        tags: [],
+        total_duration_s: 1200 + trabajoS,
+      },
+      rationale: "r",
+    },
+    usage: {},
+  };
+}
+
+describe("generate-week-v2 — la ley dura sobre cada sesión de la IA", () => {
+  beforeEach(() => {
+    // Un slot sin entreno del catálogo: lo escribe la IA.
+    slotsDelMotor = [
+      {
+        dayOfWeek: 2,
+        disciplineCode: "carrera",
+        zoneCode: "Z5",
+        plannedDurationSeconds: 1800,
+        selectionReason: "sin catálogo",
+        workoutId: null,
+      },
+    ];
+  });
+
+  it("legal a la primera: se guarda, con una sola llamada", async () => {
+    generateObjectGuardedMock.mockResolvedValue(sesionDeLaIA(240));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(generateObjectGuardedMock).toHaveBeenCalledTimes(1);
+    expect(filasInsertadas).toHaveLength(1);
+  });
+
+  it("ilegal y luego legal: UN reintento con las violaciones, y se guarda la legal", async () => {
+    generateObjectGuardedMock.mockResolvedValueOnce(sesionDeLaIA(1200)).mockResolvedValueOnce(sesionDeLaIA(240));
+    const res = await POST(makeRequest());
+    expect(res.status).toBe(200);
+    expect(generateObjectGuardedMock).toHaveBeenCalledTimes(2);
+    const segundo = generateObjectGuardedMock.mock.calls[1]![0] as { prompt: string };
+    expect(segundo.prompt).toMatch(/NO vale por esto:\n- tramo (continuo )?de 20' en Z5/);
+    expect(filasInsertadas).toHaveLength(1);
+    const fila = filasInsertadas[0] as { proposed_workout_structure: { blocks: Array<{ duration_s: number }> } };
+    expect(fila.proposed_workout_structure.blocks[1]!.duration_s).toBe(240);
+  });
+
+  it("ilegal dos veces: NO se guarda, y se dice en `fallos`", async () => {
+    generateObjectGuardedMock.mockResolvedValue(sesionDeLaIA(1200));
+    const res = await POST(makeRequest());
+    const body = (await res.json()) as { fallos: Array<{ familia: string; mensaje: string }> };
+    expect(generateObjectGuardedMock).toHaveBeenCalledTimes(2);
+    expect(filasInsertadas).toHaveLength(0);
+    expect(res.status).toBe(502);
+    expect(body.fallos[0]!.familia).toBe("ley_dura");
+    expect(body.fallos[0]!.mensaje).toMatch(/no cumple la ley dura/);
   });
 });
