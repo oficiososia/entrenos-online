@@ -91,23 +91,23 @@ export function contraLoSuyo(
   const maxDureza = Math.max(...suyas.map((m) => m.dureza));
   if (p.dureza > maxDureza + MARGEN_DE_DUREZA + 1e-9) {
     fuera.push(
-      `es más dura que su peldaño más duro de N${nivel} en ${zona} (dureza ${p.dureza.toFixed(2)} frente a ${maxDureza.toFixed(2)}): más descanso o piezas más cortas`,
+      `es más dura que el peldaño más duro de N${nivel} en ${zona} (dureza ${p.dureza.toFixed(2)} frente a ${maxDureza.toFixed(2)}): más descanso o piezas más cortas`,
     );
   }
   const maxVol = Math.max(...suyas.map((m) => m.volumen));
   const minVol = Math.min(...suyas.map((m) => m.volumen));
   if (maxVol > 0 && p.volumen > maxVol * (1 + MARGEN_DE_VOLUMEN) + 1e-9) {
     fuera.push(
-      `lleva ${cifra(p.volumen, u)} de trabajo en ${zona} y su peldaño más grande de N${nivel} lleva ${cifra(maxVol, u)}: menos repeticiones o más cortas`,
+      `lleva ${cifra(p.volumen, u)} de trabajo en ${zona} y el peldaño más grande de N${nivel} lleva ${cifra(maxVol, u)}: menos repeticiones o más cortas`,
     );
   } else if (p.volumen < minVol - 1e-9) {
-    fuera.push(`lleva ${cifra(p.volumen, u)} de trabajo en ${zona} y su peldaño más pequeño de N${nivel} lleva ${cifra(minVol, u)}`);
+    fuera.push(`lleva ${cifra(p.volumen, u)} de trabajo en ${zona} y el peldaño más pequeño de N${nivel} lleva ${cifra(minVol, u)}`);
   }
   const piezasSuyas = suyas.map((m) => m.piezaMinima).filter((x): x is number => x != null);
   if (p.piezaMinima != null && piezasSuyas.length > 0) {
     const minPieza = Math.min(...piezasSuyas);
     if (p.piezaMinima < minPieza - 1e-9) {
-      fuera.push(`tiene piezas de ${cifra(p.piezaMinima, u)} en ${zona} y las suyas de N${nivel} no bajan de ${cifra(minPieza, u)}`);
+      fuera.push(`tiene piezas de ${cifra(p.piezaMinima, u)} en ${zona} y las de los peldaños de N${nivel} no bajan de ${cifra(minPieza, u)}`);
     }
   }
   return fuera;

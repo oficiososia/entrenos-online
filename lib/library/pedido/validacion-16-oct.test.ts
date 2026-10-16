@@ -25,7 +25,7 @@ describe("#1 «2 h bici series Z4» daba 8x10' PZ4 r=2' (80' de Z4)", () => {
   it("y contra lo suyo: más trabajo en zona que su peldaño más grande de N10", () => {
     const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [], suyos: SUYOS_BICI_Z4 };
     const v = verificarPropuesta(entrada, { principal: "8x10' PZ4 r=2' PZ1", contexto: null, zona_del_resto: null });
-    expect(v.violaciones.join(" | ")).toMatch(/lleva 80’ de trabajo en Z4 y su peldaño más grande de N10 lleva 30’/);
+    expect(v.violaciones.join(" | ")).toMatch(/lleva 80’ de trabajo en Z4 y el peldaño más grande de N10 lleva 30’/);
   });
 
   it("el prompt dice que la duración es la de la SESIÓN, su listón y el techo", () => {

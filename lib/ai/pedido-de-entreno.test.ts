@@ -167,7 +167,7 @@ describe("proponerEntreno", () => {
     const r = await proponerEntreno(entrada, { generar, registrarUso: vi.fn(async () => null) });
     expect(r.intentos).toBe(2);
     const segundo = (generar.mock.calls[1] as unknown as [{ prompt: string }])[0].prompt;
-    expect(segundo).toMatch(/lleva 60’ de trabajo en Z4 y su peldaño más grande de N10 lleva 32’/);
+    expect(segundo).toMatch(/lleva 60’ de trabajo en Z4 y el peldaño más grande de N10 lleva 32’/);
   });
 
   it("si vuelve a fallar: se devuelve con lo que falla, y no hay tercera llamada", async () => {

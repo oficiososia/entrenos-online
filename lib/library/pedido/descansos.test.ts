@@ -66,7 +66,7 @@ describe("contraLoSuyo", () => {
   });
 
   it("mucho más trabajo en zona que su peldaño más grande: lo dice con las cifras", () => {
-    expect(contraLoSuyo("6x10’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10).join()).toMatch(/lleva 60’ de trabajo en Z4 y su peldaño más grande de N10 lleva 32’/);
+    expect(contraLoSuyo("6x10’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10).join()).toMatch(/lleva 60’ de trabajo en Z4 y el peldaño más grande de N10 lleva 32’/);
   });
 
   it("sin peldaños suyos, o en Z1-Z2, no se inventa listón", () => {
