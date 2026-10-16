@@ -7,9 +7,9 @@
  * (`tabla-del-mapa.tsx`), la temporada entera por meses — carreras en su
  * semana, el bloque de cada deporte, el bloque, tipo de semana, horas, CTL,
  * TSB y la gráfica de forma «de» un atleta (el grupo no tiene CTL propio; en
- * el plan de un atleta, él solo) —, debajo la SEMANA tocada si el dueño la
- * sabe pintar (`debajoDeLaSemana`: en el grupo, sus huecos) y los avisos por
- * reglas. Sin IA. Cambios del entrenador del 14-oct-2026 (menos texto, una
+ * el plan de un atleta, él solo) —, debajo un MES si el dueño sabe pintar sus
+ * semanas (`filasDelMes`: en el grupo, sus huecos; en el atleta, sus entrenos)
+ * y los avisos por reglas. Sin IA. Cambios del entrenador del 14-oct-2026 (menos texto, una
  * tabla densa, un pop-up pequeño por celda) y del 15-oct (columnas anchas con
  * scroll propio, límites de bloque que se arrastran, la gráfica de vuelta).
  *
@@ -28,6 +28,13 @@
  * los datos ya resueltos (`DatosDelMapa`) y las escrituras ya atadas a su
  * dueño (`AccionesDelMapa`), ambos de `lib/periodization/mapa-temporada/fuente.ts`.
  * La propuesta de ENTRENOS por bloque va DESPUÉS: su sitio está al final.
+ *
+ * EL MES DEBAJO (16-oct, «no solo una semana sino en formato mes, como la
+ * interfaz de TP»): las semanas de un mes del calendario apiladas, de lunes a
+ * domingo (`lunesDelMes`), con «Octubre 2026 · Hoy · ‹ ›» (`CabeceraDelMes`).
+ * Tocar una semana en la tabla la RESALTA y salta a su mes (si no se ve ya:
+ * `mesParaLaSemana`). El mapa guarda el mes y la semana resaltada; cada fila
+ * la pinta el dueño.
  */
 
 import * as React from "react";
@@ -64,14 +71,40 @@ import {
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { lunesDe, semanaAbiertaPorDefecto } from "@/lib/periodization/mapa-temporada/temporada";
+import {
+  aperturaDelMes,
+  lunesDe,
+  lunesDelMes,
+  mesDe,
+  mesParaLaSemana,
+  sumarMeses,
+} from "@/lib/periodization/mapa-temporada/temporada";
 import { AvisosDelMapa } from "./avisos-del-mapa";
+import { CabeceraDelMes } from "./cabecera-del-mes";
 import { GuardarDialogo } from "./guardar-dialogo";
 import { TablaDelMapa, type SeleccionDelMapa } from "./tabla-del-mapa";
 import { useBorradorSobreGuardado } from "./use-borrador-sobre-guardado";
 import { opcionDelGrupo, VerComo } from "./ver-como";
 
 export type { DatosDelMapa };
+
+/** Lo que el mapa le da al dueño para pintar las filas del mes abierto. */
+export interface MesAbierto {
+  /** `YYYY-MM`: sus días van normales; los de los meses de al lado, apagados. */
+  mes: string;
+  /** Los lunes de sus semanas, en orden (también las partidas con el mes de al lado). */
+  lunes: string[];
+  /** La semana tocada en la tabla (o «Hoy»), resaltada; `null` = ninguna. */
+  resaltada: string | null;
+  /**
+   * Cuenta los toques que piden ver la resaltada (tabla, «Hoy»): la fila
+   * resaltada se trae a la vista cuando cambia. 0 = ninguno (al entrar no se
+   * desplaza la página).
+   */
+  salto: number;
+  /** Las horas que el mapa prevé para la semana de ese lunes (con el borrador aplicado), o `null`. */
+  horasDe: (lunes: string) => number | null;
+}
 
 /** Lo que la página del dueño le da al mapa. */
 export interface PropsDelMapa {
@@ -89,15 +122,17 @@ export interface PropsDelMapa {
   /** La línea de la vista previa sobre a quién llega lo guardado (o null). */
   notaDeVistaPrevia: string | null;
   /**
-   * LA SEMANA ABIERTA debajo de la tabla (tocar una semana del plan guardado):
-   * sus 7 días con lo que tenga el dueño (en el grupo, sus huecos; en el atleta,
-   * sus entrenos). Sin él, las semanas no se abren. Recibe el lunes de la semana
-   * y las horas que el mapa prevé para ella (`null` si no prevé ninguna): es lo
-   * que el mapa dice en su columna de horas, con el borrador ya aplicado.
+   * LAS FILAS DEL MES abierto debajo de la tabla (con el plan guardado): una
+   * por semana, con sus 7 días y lo que tenga el dueño (en el grupo, sus
+   * huecos; en el atleta, sus entrenos). Sin él, no hay mes debajo y las
+   * semanas de la tabla no se tocan. La cabecera del mes la pone el mapa.
    */
-  debajoDeLaSemana?: (lunes: string, horasDeLaSemana: number | null) => React.ReactNode;
-  /** La semana que se abre al entrar (la que la página ya leyó); sin ella, `semanaAbiertaPorDefecto`. */
-  semanaInicial?: string | null;
+  filasDelMes?: (mes: MesAbierto) => React.ReactNode;
+  /**
+   * Con qué semana resaltada y en qué mes se abre (la página del atleta: el
+   * mes que ya leyó). Sin ella, `aperturaDelMes` con el plan y hoy.
+   */
+  apertura?: { semana: string | null; mes: string } | null;
 }
 
 /** `ruta` con un parámetro más (respeta los que ya lleva, como `?tab=`). */
@@ -170,8 +205,8 @@ export function MapaDeTemporada({
   ruta,
   claveBorradorLocal,
   notaDeVistaPrevia,
-  debajoDeLaSemana,
-  semanaInicial = null,
+  filasDelMes,
+  apertura = null,
 }: PropsDelMapa) {
   const router = useRouter();
   const plan = nuevo ? null : datos.plan;
@@ -186,12 +221,18 @@ export function MapaDeTemporada({
   );
   const [nombre, setNombre] = React.useState("");
   const [seleccion, setSeleccion] = React.useState<SeleccionDelMapa | null>(null);
-  // La semana abierta debajo: la que la página ya leyó; si no, la de hoy si el
-  // plan la cubre, y si tampoco, la primera del plan.
-  const [semanaAbierta, setSemanaAbierta] = React.useState<string | null>(() => {
-    if (!plan || !debajoDeLaSemana) return null;
-    return semanaInicial ?? semanaAbiertaPorDefecto(plan, datos.hoy);
+  // El mes abierto debajo y su semana resaltada: los que la página ya leyó; si
+  // no, el mes de la semana de hoy (si el plan la cubre) o de la primera del plan.
+  const [abierto, setAbierto] = React.useState<{ semana: string | null; mes: string; salto: number }>(() => {
+    const a = plan && filasDelMes ? (apertura ?? aperturaDelMes({ plan, hoy: datos.hoy })) : { semana: null, mes: mesDe(datos.hoy) };
+    return { ...a, salto: 0 };
   });
+  const semanaAbierta = abierto.semana;
+  // Tocar una semana en la tabla: se resalta y el mes salta al suyo (si no se ve ya).
+  const tocarSemana = React.useCallback(
+    (lunes: string) => setAbierto((a) => ({ semana: lunes, mes: mesParaLaSemana(lunes, a.mes), salto: a.salto + 1 })),
+    [],
+  );
   const [dialogo, setDialogo] = React.useState<"crear" | "guardar" | null>(null);
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);
   const [deshaciendo, startDeshacer] = React.useTransition();
@@ -490,7 +531,7 @@ export function MapaDeTemporada({
         verComoNombre={atleta?.nombre ?? null}
         hoy={datos.hoy}
         semanaAbierta={semanaAbierta}
-        onSemana={modo === "plan" && debajoDeLaSemana ? setSemanaAbierta : undefined}
+        onSemana={modo === "plan" && filasDelMes ? tocarSemana : undefined}
         barra={
           <VerComo
             atletas={datos.atletas}
@@ -502,9 +543,27 @@ export function MapaDeTemporada({
         }
       />
 
-      {modo === "plan" && debajoDeLaSemana && semanaAbierta
-        ? debajoDeLaSemana(semanaAbierta, horasPrevistasDe(mapa.semanas, semanaAbierta))
-        : null}
+      {modo === "plan" && filasDelMes ? (
+        <section
+          aria-label="Mes"
+          data-mes-abierto={abierto.mes}
+          className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-3"
+        >
+          <CabeceraDelMes
+            mes={abierto.mes}
+            onAnterior={() => setAbierto((a) => ({ ...a, mes: sumarMeses(a.mes, -1) }))}
+            onSiguiente={() => setAbierto((a) => ({ ...a, mes: sumarMeses(a.mes, 1) }))}
+            onHoy={() => setAbierto((a) => ({ semana: lunesDe(datos.hoy), mes: mesDe(datos.hoy), salto: a.salto + 1 }))}
+          />
+          {filasDelMes({
+            mes: abierto.mes,
+            lunes: lunesDelMes(abierto.mes),
+            resaltada: semanaAbierta,
+            salto: abierto.salto,
+            horasDe: (lunes) => horasPrevistasDe(mapa.semanas, lunes),
+          })}
+        </section>
+      ) : null}
 
       <AvisosDelMapa avisos={mapa.avisos} onBloque={(i) => setSeleccion({ bloque: i, deporte: null })} avisosDeLectura={datos.avisosDeLectura} />
 

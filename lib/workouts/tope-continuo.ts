@@ -53,7 +53,23 @@ type Unit = "s" | "m";
  * suya, no del validador.
  *
  * Z3 nado sigue sin tope: ningún documento lo mide todavía.
+ *
+ * ── Z4 BICI EN LLANO: DE 2' A SU TRAMO MÁS LARGO (16-oct-2026) ──────────────
+ * El tope de 2' en llano (doctrina §2.1) chocaba con lo que ÉL escribe: de sus
+ * 19 bicis de ~2 h con Z4 en el corpus, 14 llevan tramos de Z4 de más de 2'
+ * sin puerto (`2x16' Z4 en llano`, `10x3' Z4`). Su decisión del 16-oct («Pide
+ * un entreno», `docs/specs/pide-un-entreno/propuesta.md` §8.5): subirlo a lo
+ * que él escribe. Medido ese día sobre `corpus_sesiones` (46 sesiones de bici
+ * con Z4 y sin puerto/subida/cuesta/rampa en el texto): el tramo más largo es
+ * `20' Z4` (2025-03-01 y 2025-03-14, sesiones de 2h25-2h30), seguido de
+ * `2x16' Z4 en llano` (2025-04-30); la mediana, 4'. La propuesta decía 16'
+ * porque solo miraba las de 2 h. **Es un valor de doctrina**: lo cambia él
+ * aquí (`TOPE_Z4_BICI_LLANO_S`), con su fuente al lado.
  */
+export const TOPE_Z4_BICI_LLANO_S = 1200;
+const FUENTE_Z4_BICI_LLANO =
+  "su tramo más largo en llano: 20' Z4 (corpus_sesiones, 46 bicis con Z4, medido 16-oct-2026)";
+
 const CONTINUOUS_CAP: Record<
   DisciplineCode,
   Partial<Record<string, { s?: number; sClimb?: number; m?: number; fuente?: string }>>
@@ -66,7 +82,7 @@ const CONTINUOUS_CAP: Record<
     Z8: { m: 75 },
   },
   ciclismo: {
-    Z4: { s: 120, sClimb: 3600 },
+    Z4: { s: TOPE_Z4_BICI_LLANO_S, sClimb: 3600, fuente: FUENTE_Z4_BICI_LLANO },
     Z5: { s: 900 },
     Z6: { s: 1200 },
     Z7: { s: 50 },
@@ -169,5 +185,7 @@ export function continuousCapFor(
         : (entry.s ?? null)
       : (entry.m ?? null);
   if (cap == null) return null;
-  return { cap, fuente: entry.fuente ?? "doctrina §2.1" };
+  // El tope de puerto sigue siendo el de §2.1; la fuente de la fila es la del llano.
+  const dePuerto = unit === "s" && entry.sClimb != null && climbContext;
+  return { cap, fuente: dePuerto ? "doctrina §2.1" : (entry.fuente ?? "doctrina §2.1") };
 }

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bloquesConSemanas, nivelesCompletos, semanasEnEsqueleto } from "./semanas-del-atleta";
+import { bloquesConSemanas, nivelesCompletos, semanasDelPlanEnElMes, semanasEnEsqueleto } from "./semanas-del-atleta";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
 
@@ -44,7 +44,29 @@ describe("nivelesCompletos", () => {
   });
 });
 
-describe("semanasEnEsqueleto — solo la semana abierta viaja entera", () => {
+describe("semanasDelPlanEnElMes — las que se leen enteras", () => {
+  const guardadas = [
+    { id: "s0", lunes: "2026-09-21" },
+    { id: "s1", lunes: "2026-09-28" },
+    { id: "s2", lunes: "2026-10-05" },
+    { id: "s3", lunes: "2026-10-26" },
+    { id: "s4", lunes: "2026-11-02" },
+  ];
+
+  it("octubre: también las partidas con septiembre (28-sep) y noviembre (26-oct)", () => {
+    expect(semanasDelPlanEnElMes(guardadas, "2026-10").map((s) => s.id)).toEqual(["s1", "s2", "s3"]);
+  });
+
+  it("noviembre empieza en domingo: la del 26-oct es suya también", () => {
+    expect(semanasDelPlanEnElMes(guardadas, "2026-11").map((s) => s.id)).toEqual(["s3", "s4"]);
+  });
+
+  it("un mes sin semanas del plan: ninguna", () => {
+    expect(semanasDelPlanEnElMes(guardadas, "2027-01")).toEqual([]);
+  });
+});
+
+describe("semanasEnEsqueleto — solo las semanas del mes abierto viajan enteras", () => {
   const guardadas: EstructuraGuardada["semanas"] = [
     { id: "s1", lunes: "2026-10-19", mesocycle_id: "b1", microcycle_type: "CARGA", huecos: 0 },
     { id: "s2", lunes: "2026-10-26", mesocycle_id: "b1", microcycle_type: "REC", huecos: 0 },

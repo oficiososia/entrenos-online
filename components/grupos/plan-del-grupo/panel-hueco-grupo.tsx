@@ -4,6 +4,9 @@
  * panel-hueco-grupo.tsx — el «＋ Añadir» de un día del PLAN DEL GRUPO: qué
  * poner. El MISMO diálogo centrado que el «＋» de la semana de un atleta
  * (`panel-del-hueco.tsx`), con sus mismas piezas (selector-del-hueco.tsx):
+ *   · arriba, «Pide un entreno» (components/library/pide-un-entreno.tsx): busca
+ *     y pone en N10, y la tabla de niveles es la del detalle (los del grupo con
+ *     sus nombres y N10);
  *   · el selector deporte → zona → tipo, solo con lo que existe en su
  *     biblioteca; con los tres, los peldaños de esa celda en N10 y el detalle
  *     de uno, con una fila por cada nivel que hay en el grupo (y los nombres
@@ -41,10 +44,13 @@ import {
   useCeldasDelHueco,
 } from "@/components/periodization/selector-del-hueco";
 import { formatLongDate } from "@/lib/periodization/utils";
+import { PideUnEntreno } from "@/components/library/pide-un-entreno";
 import {
   SIN_SELECCION,
+  bloqueDelHueco,
   celdaElegida,
   deporteConCatalogo,
+  disciplinaDelPedido,
   nivelesDelGrupo,
   sugerenciasDeLaSeleccion,
   tiposDeLaZona,
@@ -141,6 +147,11 @@ function Contenido({
 
   const datos = respuesta.tipo === "ok" ? respuesta.data : null;
   const niveles = React.useMemo(() => datos?.niveles ?? {}, [datos]);
+  const miembros = datos?.miembros;
+  const paraElGrupo = React.useCallback(
+    (d: string) => ({ tipo: "grupo" as const, niveles: nivelesDelGrupo(miembros ?? [], d) }),
+    [miembros],
+  );
   // `undefined` mientras llega; `null` si no se pudo leer.
   const menu = datos ? datos.menu : respuesta.tipo === "error" ? null : undefined;
   const celda = celdaElegida(seleccion);
@@ -179,6 +190,19 @@ function Contenido({
         }
       />
       <CuerpoDelHueco>
+        <PideUnEntreno
+          disciplina={disciplinaDelPedido(seleccion.deporte)}
+          zona={seleccion.zona}
+          objetivo={seleccion.objetivo}
+          paraQuien={paraElGrupo}
+          bloque={bloqueDelHueco(datos?.semana)}
+          // En N10: el hueco guarda su escalera y su peldaño (`nivel_ref` = 10)
+          // y cada atleta recibe el suyo al «Aplicar».
+          onPoner={async (e) => {
+            await poner({ workoutId: e.workout_id });
+          }}
+        />
+
         <SelectorDelHueco menu={menu} seleccion={seleccion} onCambio={setSeleccion} />
 
         {celda ? (

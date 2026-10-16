@@ -23,6 +23,14 @@ vi.mock("@/app/(app)/periodization/[id]/planificador-actions", () => ({
 }));
 vi.mock("./buscador-de-biblioteca", () => ({ BuscadorDeBiblioteca: () => null }));
 vi.mock("./entreno-entero", () => ({ EntrenoEntero: () => null }));
+// «Pide un entreno» tiene su propio test: aquí se mira QUÉ le pasa el diálogo.
+const pide = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock("@/components/library/pide-un-entreno", () => ({
+  PideUnEntreno: (p: Record<string, unknown>) => {
+    pide.props = p;
+    return <input aria-label="Pide un entreno" />;
+  },
+}));
 
 import { toast } from "sonner";
 import type { SugerenciaParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
@@ -128,7 +136,7 @@ describe("SugerenciasDeDisciplina — el porqué en etiquetas", () => {
 
 const RESPUESTA: RespuestaDelHueco = {
   registro: false,
-  semana: { fase: "Base", weekInBlock: 2, loadWeeksInBlock: 3, deload: false, diaNombre: "martes" },
+  semana: { fase: "Base", weekInBlock: 2, loadWeeksInBlock: 3, weeksInBlock: 4, deload: false, diaNombre: "martes" },
   porDisciplina: [
     {
       disciplina: "natacion",
@@ -231,6 +239,28 @@ describe("PanelDelHueco — un diálogo centrado con el selector de tres pasos",
     fireEvent.click(screen.getByRole("button", { name: "Poner" }));
     await waitFor(() => expect(onClose).toHaveBeenCalled());
     expect(vi.mocked(ponerSugerencia).mock.calls.at(-1)?.[0]).toMatchObject({ workoutId: 72, copiarDe: null, decisionId: null });
+  });
+
+  it("«Pide un entreno» va ENCIMA de las baldosas, con lo elegido, el nivel del atleta y su bloque; su «Poner» guarda la duración", async () => {
+    const onClose = abrir();
+    const dialogo = await screen.findByRole("dialog");
+    await screen.findByText("97' continuo Z2");
+    const caja = within(dialogo).getByLabelText("Pide un entreno");
+    const deportes = within(dialogo).getByRole("group", { name: "Deporte" });
+    expect(caja.compareDocumentPosition(deportes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(pide.props).toMatchObject({ disciplina: null, zona: null, bloque: { semana: 2, semanas: 4, patron: "3+1" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Natación" }));
+    fireEvent.click(screen.getByRole("button", { name: "Z2" }));
+    expect(pide.props).toMatchObject({ disciplina: "natacion", zona: "Z2" });
+    const paraQuien = pide.props!.paraQuien as (d: string) => unknown;
+    expect(paraQuien("natacion")).toEqual({ tipo: "atleta", nivel: 7 });
+    expect(paraQuien("ciclismo")).toEqual({ tipo: "atleta", nivel: null });
+
+    const onPoner = pide.props!.onPoner as (e: Record<string, unknown>) => Promise<void>;
+    await onPoner({ workout_id: 1261, texto: "x", lineas: [], nivel: 7, duracion_s: 4500, origen: "tuyo" });
+    expect(vi.mocked(ponerSugerencia).mock.calls.at(-1)?.[0]).toMatchObject({ workoutId: 1261, copiarDe: null, duracionS: 4500 });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 
   it("Escape lo cierra", async () => {

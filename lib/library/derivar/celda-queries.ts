@@ -6,6 +6,11 @@
  * Quién lo llama: `generar-diez-niveles.ts` (P8) y `rehacer-maquina.ts` (P7).
  * Diseño: `docs/specs/rejilla-derivada/propuesta.md` §6.
  *
+ * Con un SEGUNDO BLOQUE en un nivel (`segundo-bloque.ts`), los peldaños del
+ * nivel son los de sus bloques, numerados #1…#10 y #11… en su orden: así la
+ * rejilla, el selector del hueco y la salud los ven sin duplicar ni mezclar.
+ * Quien escribe en UN bloque se queda con él (`celdaDelBloque`).
+ *
  * Una celda son como mucho 10 niveles × 10 peldaños = 100 filas: muy lejos del
  * tope silencioso de 1.000 de PostgREST. Una consulta que falla se devuelve
  * como fallo, NUNCA como «no hay datos» (la lección de los errores tragados).
@@ -15,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import type { CeldaDerivable, NivelDeCelda, PeldanoDeCelda } from "./celda";
 
 type Db = SupabaseClient<Database>;
@@ -31,9 +37,20 @@ export interface NivelDeBase extends NivelDeCelda {
   level_locked: boolean;
 }
 
+/**
+ * Un peldaño tal como está en la base. Su `variation_index` es su NÚMERO EN EL
+ * NIVEL (`posicionEnElNivel`: #1…#10 el bloque 1, #11… el 2), que es lo que
+ * deriva el motor y lo que se enseña; su sitio en la base es (`block_id`,
+ * `indice_del_bloque`), y su bloque, `bloque_n`. Con un bloque por nivel los
+ * dos índices coinciden.
+ */
 export interface PeldanoDeBase extends PeldanoDeCelda {
   block_id: number;
   peldano_locked: boolean;
+  /** El número del bloque en su nivel (1 = el de siempre). */
+  bloque_n: number;
+  /** Su `workouts.variation_index` (1…10) dentro de su bloque. */
+  indice_del_bloque: number;
 }
 
 /** La celda tal como está en la base, lista para derivar y para escribir. */
@@ -104,8 +121,19 @@ export async function leerCeldaDerivable(supabase: Db, coord: CoordenadaDeCelda)
     filas = data;
   }
 
+  // EL SEGUNDO BLOQUE (`segundo-bloque.ts`): un nivel puede tener dos. Su
+  // cabecera es la del PRIMERO y sus peldaños, los de los dos, numerados en el
+  // nivel (#11… el 2). Con un bloque por nivel no se consulta nada más.
+  const bloqueN = await bloqueNDeLosNiveles(
+    supabase,
+    bloques.map((b) => ({ id: b.id, nivel: String(b.level_id) })),
+  );
   const nDeNivel = new Map(niveles.map((l) => [l.id, l.n]));
-  const bloquePorNivel = new Map(bloques.map((b) => [nDeNivel.get(b.level_id) ?? -1, b]));
+  const bloquePorNivel = new Map<number, (typeof bloques)[number]>();
+  for (const b of enOrdenDeBloque(bloques, bloqueN)) {
+    const n = nDeNivel.get(b.level_id) ?? -1;
+    if (!bloquePorNivel.has(n)) bloquePorNivel.set(n, b);
+  }
   const nivelDeBloque = new Map(bloques.map((b) => [b.id, nDeNivel.get(b.level_id) ?? -1]));
 
   const nivelesDeBase: NivelDeBase[] = niveles
@@ -127,15 +155,20 @@ export async function leerCeldaDerivable(supabase: Db, coord: CoordenadaDeCelda)
     // Un peldaño SIN notación (los que dejó mudos la propagación vieja) también
     // ocupa su sitio: se lee con texto vacío y no se deriva, pero no se pisa.
     .filter((w) => w.variation_index != null)
-    .map((w) => ({
-      workout_id: w.id,
-      block_id: w.block_id,
-      nivel: nivelDeBloque.get(w.block_id) ?? -1,
-      variation_index: w.variation_index!,
-      texto: (w.description ?? "").trim(),
-      source: w.source,
-      peldano_locked: w.peldano_locked,
-    }))
+    .map((w) => {
+      const bn = nDelBloque(bloqueN, w.block_id);
+      return {
+        workout_id: w.id,
+        block_id: w.block_id,
+        nivel: nivelDeBloque.get(w.block_id) ?? -1,
+        variation_index: posicionEnElNivel(bn, w.variation_index!),
+        texto: (w.description ?? "").trim(),
+        source: w.source,
+        peldano_locked: w.peldano_locked,
+        bloque_n: bn,
+        indice_del_bloque: w.variation_index!,
+      };
+    })
     .filter((p) => p.nivel >= 1 && p.nivel <= 10);
 
   return {

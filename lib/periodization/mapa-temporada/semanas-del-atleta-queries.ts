@@ -1,17 +1,17 @@
 /**
- * semanas-del-atleta-queries.ts — Lee lo que la SEMANA ABIERTA debajo del mapa
- * de temporada de un atleta necesita: ESA semana con sus asignaciones
- * (`fetchAsignacionesDeSemanas` con `soloSemanas`, la misma lectura que el
- * detalle del plan) y las demás en esqueleto (de la estructura que el mapa ya
- * leyó: ni se vuelven a leer las semanas ni viajan sus entrenos), el contexto
- * del entrenador y del atleta para esa semana (`cargarContextoDeSemana`, el
- * mismo que carga la vista de semanas de `/periodization/[id]`) y qué semanas
- * puede completar la máquina. Abrir otra semana es otra lectura (la página
- * con `?semana=<lunes>`).
+ * semanas-del-atleta-queries.ts — Lee lo que el MES ABIERTO debajo del mapa de
+ * temporada de un atleta necesita: las semanas del plan que salen en ese mes
+ * con sus asignaciones —TODAS en UNA lectura (`fetchAsignacionesDeSemanas` con
+ * `soloSemanas`, la misma del detalle del plan), no una por semana— y las
+ * demás en esqueleto (de la estructura que el mapa ya leyó: ni se vuelven a
+ * leer las semanas ni viajan sus entrenos), el contexto del entrenador y del
+ * atleta para esas semanas (`cargarContextoDeSemana`, también una vez) y qué
+ * semanas puede completar la máquina. Abrir otro mes es otra lectura (la
+ * página con `?mes=YYYY-MM`).
  *
  * No hay lectura propia de nada: solo se COMPONEN las que ya existen. Un fallo
- * de lectura no tumba el mapa: vuelve como `estado: "error"` y la semana
- * abierta lo dice (el mapa se pinta igual).
+ * de lectura no tumba el mapa: vuelve como `estado: "error"` y el mes
+ * abierto lo dice (el mapa se pinta igual).
  *
  * Lo llama `app/(app)/athletes/[id]/temporada/page.tsx`. Lo puro (la forma de
  * lo que devuelve y el armado de bloques) está en `semanas-del-atleta.ts`.
@@ -21,21 +21,28 @@ import "server-only";
 import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-semanas-queries";
 import { cargarContextoDeSemana, fetchSemanasQueSePuedenCompletar } from "@/lib/periodization/contexto-de-semana-queries";
 import type { PlanDelAtletaEnElMapa } from "./fuente-del-atleta";
-import { bloquesConSemanas, nivelesCompletos, semanasEnEsqueleto, type SemanasDelAtleta } from "./semanas-del-atleta";
+import {
+  bloquesConSemanas,
+  nivelesCompletos,
+  semanasDelPlanEnElMes,
+  semanasEnEsqueleto,
+  type SemanasDelAtleta,
+} from "./semanas-del-atleta";
 
 export async function leerSemanasDelAtleta(
   plan: Pick<PlanDelAtletaEnElMapa, "id" | "guardado">,
   atleta: { id: string; niveles: Partial<Record<string, number>> },
-  /** El lunes de la semana que se abre: la ÚNICA que se lee entera. */
-  lunesAbierto: string,
+  /** El mes (`YYYY-MM`) que se abre: sus semanas del plan son las ÚNICAS que se leen enteras. */
+  mes: string,
 ): Promise<SemanasDelAtleta> {
   try {
     // Las semanas del plan ya están leídas (la estructura del mapa): aquí solo
-    // se lee ENTERA la que se abre, con su contexto. El resto viaja en esqueleto.
-    const abierta = plan.guardado.semanas.find((s) => s.lunes === lunesAbierto) ?? null;
-    const { semanas: leidas, dataIssues } = abierta
-      ? await fetchAsignacionesDeSemanas(plan.id, [], { soloSemanas: [abierta.id] })
-      : { semanas: [], dataIssues: [] };
+    // se leen ENTERAS las del mes, juntas, con su contexto. El resto viaja en esqueleto.
+    const delMes = semanasDelPlanEnElMes(plan.guardado.semanas, mes);
+    const { semanas: leidas, dataIssues } =
+      delMes.length > 0
+        ? await fetchAsignacionesDeSemanas(plan.id, [], { soloSemanas: delMes.map((s) => s.id) })
+        : { semanas: [], dataIssues: [] };
     const semanas = semanasEnEsqueleto(plan.guardado.semanas, leidas);
     const [contexto, semanasQueSePuedenCompletar] = await Promise.all([
       cargarContextoDeSemana(plan.id, atleta.id, leidas),
@@ -44,7 +51,7 @@ export async function leerSemanasDelAtleta(
     return {
       estado: "ok",
       planId: plan.id,
-      abierta: abierta ? lunesAbierto : null,
+      mes,
       bloques: bloquesConSemanas(plan.guardado.bloques, semanas),
       semanasQueSePuedenCompletar,
       dataIssues,

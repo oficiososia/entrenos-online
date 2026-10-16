@@ -122,10 +122,13 @@ export async function medirImpactoDeEscribirCelda(
       .eq("objective_id", coordenada.objective_id)
       .eq("owner_user_id", user.id);
 
+    // «Este nivel» es ESTE bloque, el que se escribe: con un segundo bloque en
+    // el nivel (lib/library/segundo-bloque.ts), lo del otro no cambia al
+    // escribir aquí. Con un bloque por nivel es lo mismo.
     const calendario = await contarEnElCalendario(
       supabase,
       hermanos.error ? null : (hermanos.data ?? []),
-      bloque.level_id,
+      bloque.id,
     );
 
     return {
@@ -154,7 +157,7 @@ export async function medirImpactoDeEscribirCelda(
 async function contarEnElCalendario(
   supabase: Awaited<ReturnType<typeof createClient>>,
   bloques: Array<{ id: number; level_id: number }> | null,
-  levelIdDeEsteNivel: number,
+  esteBloque: number,
 ): Promise<Pick<
   ImpactoDeEscribirCelda,
   "enElCalendario" | "enElCalendarioOtrosNiveles" | "proximaFecha"
@@ -169,8 +172,6 @@ async function contarEnElCalendario(
   if (bloques.length === 0) {
     return { enElCalendario: 0, enElCalendarioOtrosNiveles: 0, proximaFecha: null };
   }
-
-  const nivelPorBloque = new Map(bloques.map((b) => [b.id, b.level_id]));
 
   const { data: entrenos, error: errEntrenos } = await supabase
     .from("workouts")
@@ -210,7 +211,7 @@ async function contarEnElCalendario(
     if (cita.workout_id === null) continue;
     const blockId = bloquePorEntreno.get(cita.workout_id);
     if (blockId === undefined) continue;
-    if (nivelPorBloque.get(blockId) === levelIdDeEsteNivel) aqui += 1;
+    if (blockId === esteBloque) aqui += 1;
     else otros += 1;
     // Solo lo que queda por delante: un entreno de marzo ya se hizo, y avisar
     // de él sería asustar por algo que no va a cambiarle a nadie.

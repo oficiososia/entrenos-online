@@ -1,0 +1,194 @@
+"use server";
+
+/**
+ * Server actions de «Pide un entreno» (`components/library/pide-un-entreno.tsx`).
+ * FINAS: validan, abren sesión y delegan en `lib/library/pedido/`.
+ *
+ *   `buscarEntreno`        — leer el pedido (reglas) y buscar en su biblioteca. Sin IA.
+ *   `proponerConIA`        — SOLO si no encaja nada: una propuesta de la IA
+ *                            (con su reintento), verificada; vuelve a buscar antes
+ *                            de llamar. Con tope de llamadas por minuto.
+ *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
+ *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
+ *                            lector de reglas vuelve a leerlo en la pantalla.
+ *   `guardarPropuestaEnLaBiblioteca` / `deshacerGuardarPropuesta` — lo que él
+ *                            guarda (suyo, `coach_approved`), con los otros nueve
+ *                            niveles y su «Deshacer».
+ *
+ * La bajada de uno de N10 a su nivel se guarda con `generarDiezNiveles`
+ * (`generar-diez-niveles-actions.ts`), la de siempre.
+ */
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import { modelFor } from "@/lib/ai/model-config";
+import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
+import { checkRateLimit } from "@/lib/rate-limit";
+import { PATRONES_DE_DESCARGA } from "@/lib/periodization/mapa-temporada/descargas";
+import { filaDelEncontrado, type FilaDelPedido } from "@/lib/library/pedido/buscar";
+import type { Pedido } from "@/lib/library/pedido/leer-pedido";
+import { buscar, proponer, type PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
+import {
+  deshacerPropuesta,
+  deshacerPropuestaSchema,
+  guardarPropuesta,
+  type DeshacerPropuesta,
+} from "@/lib/library/pedido/guardar";
+
+const DISCIPLINAS = ["natacion", "ciclismo", "carrera"] as const;
+
+/** Llamadas a la IA por minuto y entrenador (memoria del proceso, como el resto de rutas de IA). */
+const IA_POR_MINUTO = 6;
+
+const pedidoSchema = z.object({
+  texto: z.string().trim().min(1, "Escribe qué entreno quieres.").max(500),
+  nivel: z.number().int().min(1).max(10).nullable().optional(),
+  disciplina: z.enum(DISCIPLINAS).nullable().optional(),
+  zona: z.string().regex(/^Z[1-8]$/).nullable().optional(),
+  objetivo: z.string().min(1).max(60).nullable().optional(),
+  bloque: z
+    .object({
+      semana: z.number().int().min(1).max(52),
+      semanas: z.number().int().min(1).max(52),
+      patron: z.enum(PATRONES_DE_DESCARGA).nullable(),
+    })
+    .nullable()
+    .optional(),
+});
+
+export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
+
+export type Accion<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export interface BusquedaEnPantalla {
+  pedido: Pedido;
+  nivel: number;
+  filas: FilaDelPedido[];
+}
+
+export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<Accion<BusquedaEnPantalla>> {
+  await requireUser();
+  const p = pedidoSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
+  try {
+    const supabase = await createClient();
+    const r = await buscar(supabase, p.data);
+    if (!r.ok) return r;
+    return { ok: true, data: { pedido: r.data.pedido, nivel: r.data.nivel, filas: r.data.encontrados.map(filaDelEncontrado) } };
+  } catch (err) {
+    console.error("[buscarEntreno]", err);
+    return { ok: false, error: "No se ha podido buscar. Inténtalo de nuevo." };
+  }
+}
+
+export type PropuestaEnPantalla =
+  | { tipo: "encontrado"; busqueda: BusquedaEnPantalla }
+  | { tipo: "propuesto"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar }
+  | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null };
+
+export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaEnPantalla>> {
+  const user = await requireUser();
+  const p = pedidoSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
+  const rl = checkRateLimit(`${user.id}:pide-un-entreno`, IA_POR_MINUTO, 60_000);
+  if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
+  try {
+    const supabase = await createClient();
+    const r = await proponer(supabase, p.data, { userId: user.id });
+    if (!r.ok) return r;
+    const d = r.data;
+    const busqueda: BusquedaEnPantalla = {
+      pedido: d.busqueda.pedido,
+      nivel: d.busqueda.nivel,
+      filas: d.busqueda.encontrados.map(filaDelEncontrado),
+    };
+    if (d.tipo === "encontrado") return { ok: true, data: { tipo: "encontrado", busqueda } };
+    if (d.tipo === "propuesto") return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta } };
+    return { ok: true, data: { tipo: "fallo", busqueda, error: d.error, propuesta: d.propuesta } };
+  } catch (err) {
+    console.error("[proponerConIA]", err);
+    return { ok: false, error: "La IA no ha podido proponer nada. Inténtalo de nuevo." };
+  }
+}
+
+const leerSchema = z.object({ texto: z.string().trim().min(1).max(500), disciplina: z.enum(DISCIPLINAS) });
+
+/** La IA traduce la pieza a su notación; el lector decide en la pantalla. */
+export async function leerPedidoConIA(input: z.input<typeof leerSchema>): Promise<Accion<{ notacion: string }>> {
+  await requireUser();
+  const p = leerSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Pedido no válido." };
+  try {
+    const split = await splitDictatedWorkout(p.data.texto, {
+      disciplineCode: p.data.disciplina,
+      llm: { model: modelFor("workout_parse") },
+      forzarModelo: true,
+    });
+    const notacion = (split.segments ?? []).map((s) => s.text.trim()).filter(Boolean).join(" ");
+    if (split.source !== "llm" || !notacion) return { ok: false, error: "La IA no ha sacado ninguna serie de ese texto." };
+    return { ok: true, data: { notacion } };
+  } catch (err) {
+    console.error("[leerPedidoConIA]", err);
+    return { ok: false, error: "La IA no ha podido leerlo." };
+  }
+}
+
+const guardarSchema = z.object({
+  disciplina: z.enum(DISCIPLINAS),
+  zona: z.string().regex(/^Z[1-8]$/),
+  objetivo: z.string().min(1).max(60),
+  nivel: z.number().int().min(1).max(10),
+  /** En su orden de guardado (descarga, base, +1…). */
+  pasos: z.array(z.string().trim().min(1).max(500)).min(1).max(10),
+  contexto: z.string().trim().max(200).nullable(),
+});
+
+export interface PropuestaGuardadaEnPantalla {
+  workout_ids: number[];
+  /** El de la base (el que se pone esta semana). */
+  base_id: number;
+  bloque_n: number;
+  deshacer: DeshacerPropuesta;
+}
+
+export async function guardarPropuestaEnLaBiblioteca(
+  input: z.input<typeof guardarSchema> & { base: number },
+): Promise<Accion<PropuestaGuardadaEnPantalla>> {
+  const user = await requireUser();
+  const p = guardarSchema.extend({ base: z.number().int().min(0).max(9) }).safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Datos no válidos." };
+  try {
+    const supabase = await createClient();
+    const r = await guardarPropuesta(supabase, user.id, {
+      coord: { discipline_code: p.data.disciplina, zone_code: p.data.zona, objective_code: p.data.objetivo },
+      nivel: p.data.nivel,
+      pasos: p.data.pasos,
+      contexto: p.data.contexto,
+    });
+    revalidatePath("/library", "layout");
+    if (!r.ok) return { ok: false, error: r.error };
+    const ids = r.data.escritos.map((e) => e.workout_id);
+    return { ok: true, data: { workout_ids: ids, base_id: ids[p.data.base] ?? ids[0]!, bloque_n: r.data.bloque_n, deshacer: r.data.deshacer } };
+  } catch (err) {
+    console.error("[guardarPropuestaEnLaBiblioteca]", err);
+    return { ok: false, error: "No se ha podido guardar. Inténtalo de nuevo." };
+  }
+}
+
+export async function deshacerGuardarPropuesta(token: unknown): Promise<Accion<null>> {
+  await requireUser();
+  const t = deshacerPropuestaSchema.safeParse(token);
+  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  try {
+    const supabase = await createClient();
+    const r = await deshacerPropuesta(supabase, t.data);
+    revalidatePath("/library", "layout");
+    return r.ok ? { ok: true, data: null } : r;
+  } catch (err) {
+    console.error("[deshacerGuardarPropuesta]", err);
+    return { ok: false, error: "No se ha podido deshacer." };
+  }
+}

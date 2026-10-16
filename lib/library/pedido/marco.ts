@@ -1,0 +1,145 @@
+/**
+ * marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina +
+ * principal + vuelta a la calma, y el RESTO hasta la duración que pidió. Puro.
+ *
+ * Él escribe solo la principal y la duración aparte (su corpus: 19 bicis de
+ * ~2 h con Z4, todas así). Lo demás lo pone el marco:
+ *   · calentamiento: la banda de su doctrina por zona (`bandaPorZonaBiciCarrera`,
+ *     `warmup-doctrine.ts`: Z3+ 10-20') × el factor de nivel, dentro de la banda;
+ *     en el agua, la banda absoluta en metros (`SWIM_WARMUP_SCALING`);
+ *   · vuelta a la calma: 10' Z1 en bici y carrera (la pieza de 310 niveles del
+ *     catálogo, `copiar-sesion-actions.ts`); en el agua no se cuenta (no hay
+ *     una medida suya: la del nivel la añade `componerSesionParaCopiar`);
+ *     al copiar una sesión puesta con su duración, `componerSesionParaCopiar`
+ *     añade el resto con `relleno.ts` (la misma cuenta que aquí);
+ *   · el resto, por defecto en Z1-Z2 ANTES y DESPUÉS de la principal (su
+ *     decisión del 16-oct): la mitad alarga el inicio, la otra mitad va antes
+ *     de la vuelta. Si él dice otra zona («resto en Z2»), ésa.
+ *
+ * «Cabe» = calentamiento + principal + vuelta ≤ duración × 1,10: sus «2 h» van
+ * de 1h48 a 2h12 (19 de 19). Todo número de aquí es parámetro.
+ *
+ * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
+ * (`components/library/pide-un-entreno.tsx`).
+ */
+
+import {
+  BIKE_RUN_WARMUP_SCALING,
+  SWIM_WARMUP_SCALING,
+  bandaPorZonaBiciCarrera,
+  factorNivelCalentamiento,
+} from "@/lib/library/warmup-doctrine";
+import type { DisciplineCode } from "@/lib/workouts/parser";
+
+/** ⚠️ PARÁMETRO — sus «2 h» van de 1h48 a 2h12 (corpus, 19/19). */
+export const TOLERANCIA_DE_DURACION = 0.1;
+
+/** ⚠️ PARÁMETRO — la vuelta a la calma de bici y carrera: 10' Z1 (pieza del catálogo, 310 niveles). */
+export const VUELTA_A_LA_CALMA_S = 600;
+
+/** ⚠️ PARÁMETRO — qué parte del resto va ANTES de la principal (el resto, después). */
+export const PARTE_DEL_RESTO_ANTES = 0.5;
+
+/** La zona del resto si él no dice otra. */
+export const ZONA_DEL_RESTO_POR_DEFECTO = "Z1-Z2";
+
+export interface Marco {
+  /** Segundos (bici y carrera) o metros (nado) del calentamiento. */
+  calentamiento: number;
+  vuelta: number;
+  principal: number;
+  /** Lo que falta hasta lo pedido (0 si no falta nada). */
+  resto: number;
+  restoAntes: number;
+  restoDespues: number;
+  zonaDelResto: string;
+  /** Lo pedido. */
+  pedido: number;
+  unidad: "s" | "m";
+  /** calentamiento + principal + vuelta ≤ pedido × (1 + tolerancia). */
+  cabe: boolean;
+}
+
+/** Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). */
+export function calentamientoDeDoctrina(disciplina: DisciplineCode, zona: string, nivel: number): number {
+  const f = factorNivelCalentamiento(nivel);
+  if (disciplina === "natacion") {
+    const b = SWIM_WARMUP_SCALING.bandaAbsoluta!;
+    return Math.round(Math.min(b.max, Math.max(b.min, b.objetivo * f)) / 100) * 100;
+  }
+  const banda = bandaPorZonaBiciCarrera(zona);
+  if (!banda) return BIKE_RUN_WARMUP_SCALING.minAbsolute;
+  const s = Math.min(banda.max, Math.max(banda.suelo ?? banda.min, banda.objetivo * f));
+  return Math.round(s / 60) * 60;
+}
+
+/** Redondeo de minuto (o de 100 m en el agua). */
+function redondo(v: number, unidad: "s" | "m"): number {
+  const g = unidad === "s" ? 60 : 100;
+  return Math.max(0, Math.round(v / g) * g);
+}
+
+/**
+ * El marco de una principal de `principal` (segundos, o metros en el agua)
+ * para un pedido de `pedido` en la misma unidad.
+ */
+export function marcoDeLaSesion(args: {
+  disciplina: DisciplineCode;
+  zona: string;
+  nivel: number;
+  principal: number;
+  pedido: number;
+  zonaDelResto?: string | null;
+}): Marco {
+  const unidad: "s" | "m" = args.disciplina === "natacion" ? "m" : "s";
+  const calentamiento = calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
+  const vuelta = args.disciplina === "natacion" ? 0 : VUELTA_A_LA_CALMA_S;
+  const ocupado = calentamiento + args.principal + vuelta;
+  const resto = redondo(Math.max(0, args.pedido - ocupado), unidad);
+  const restoAntes = redondo(resto * PARTE_DEL_RESTO_ANTES, unidad);
+  return {
+    calentamiento,
+    vuelta,
+    principal: args.principal,
+    resto,
+    restoAntes,
+    restoDespues: resto - restoAntes,
+    zonaDelResto: args.zonaDelResto ?? ZONA_DEL_RESTO_POR_DEFECTO,
+    pedido: args.pedido,
+    unidad,
+    cabe: ocupado <= args.pedido * (1 + TOLERANCIA_DE_DURACION),
+  };
+}
+
+function medida(v: number, unidad: "s" | "m"): string {
+  if (unidad === "m") return `${v}`;
+  const m = Math.round(v / 60);
+  return m >= 60 && m % 60 === 0 ? `${m / 60}h` : `${m}’`;
+}
+
+/**
+ * El RESTO en su notación: lo que va antes del calentamiento y lo que va
+ * antes de la vuelta («28’ Z1-Z2»); `null` donde no hay. La misma línea en la
+ * pantalla (`lineasDeLaSesion`) y en lo que se copia (`relleno.ts`).
+ */
+export function textoDelResto(marco: Marco): { antes: string | null; despues: string | null } {
+  const linea = (v: number) => (v > 0 ? `${medida(v, marco.unidad)} ${marco.zonaDelResto}` : null);
+  return { antes: linea(marco.restoAntes), despues: linea(marco.restoDespues) };
+}
+
+/**
+ * La sesión entera en su notación, una parte por línea: lo que se enseña al
+ * desplegar una propuesta y lo que se copia. La principal va tal cual; el
+ * contexto, aparte.
+ */
+export function lineasDeLaSesion(marco: Marco, principal: string, contexto: string | null): string[] {
+  const u = marco.unidad;
+  const resto = textoDelResto(marco);
+  const lineas: string[] = [];
+  if (resto.antes) lineas.push(resto.antes);
+  lineas.push(`${medida(marco.calentamiento, u)} progresivo`);
+  lineas.push(contexto ? `${principal} (${contexto})` : principal);
+  if (resto.despues) lineas.push(resto.despues);
+  if (marco.vuelta > 0) lineas.push(`${medida(marco.vuelta, u)} Z1`);
+  return lineas;
+}

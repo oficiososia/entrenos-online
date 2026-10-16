@@ -953,6 +953,7 @@ export async function assignWorkout(payload: {
   scheduled_time?: string | null;
   workout_id?: number | null;
   custom_description?: string | null;
+  planned_duration_s?: number | null;
 }): Promise<ActionResult<{ id: string; periodization_id: string }>> {
   const parsed = assignmentCreateSchema.safeParse(payload);
   if (!parsed.success) {
@@ -980,6 +981,7 @@ export async function assignWorkout(payload: {
       scheduled_time: parsed.data.scheduled_time ?? null,
       workout_id: parsed.data.workout_id ?? null,
       custom_description: parsed.data.custom_description ?? null,
+      planned_duration_s: parsed.data.planned_duration_s ?? null,
       // Autoría directa del coach (el calendario, a mano) — is_manual_override
       // protege esta fila de "Rellenar foto"/"Regenerar" (isEngineSeededAssignment,
       // assign-catalog-workouts.ts).

@@ -143,12 +143,20 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     ]);
   });
 
-  it("la semana abierta es la pedida (`?semana=`) si es del plan; si no, la de hoy", async () => {
-    await render({ plan: PLAN, semana: "2026-10-26" });
-    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10-26");
+  it("el MES abierto: `?mes=` si vale; si no, el de la semana pedida (si es del plan); si no, el de hoy", async () => {
+    const mapa = () => (buscar(arbol, MapaDelAtleta)[0]!.props as { mapa: { apertura: unknown } }).mapa.apertura;
+    let arbol = await render({ plan: PLAN, mes: "2026-12" });
+    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-12");
+    expect(mapa()).toEqual({ semana: null, mes: "2026-12" });
     leerSemanas.mockClear();
-    await render({ plan: PLAN, semana: "2030-01-07" });
-    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10-19");
+    arbol = await render({ plan: PLAN, semana: "2026-10-26" });
+    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10");
+    // La semana pedida va resaltada: el mapa abre el MISMO mes que la página leyó.
+    expect(mapa()).toEqual({ semana: "2026-10-26", mes: "2026-10" });
+    leerSemanas.mockClear();
+    arbol = await render({ plan: PLAN, semana: "2030-01-07", mes: "trece" });
+    expect(leerSemanas.mock.calls[0]![2]).toBe("2026-10");
+    expect(mapa()).toEqual({ semana: "2026-10-19", mes: "2026-10" });
   });
 
   it("un borrador nuevo no tiene Foto: ?nuevo=1 ignora la vista", async () => {

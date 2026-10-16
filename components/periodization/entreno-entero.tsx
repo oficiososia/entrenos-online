@@ -33,6 +33,8 @@ interface EntrenoEnteroProps {
   duracionS: number | null;
   volumenM: number | null;
   tss: number | null;
+  /** La duración pedida (s) con la que se pondría: el resto en Z1-Z2 entra en las piezas. */
+  duracionPedidaS?: number | null;
 }
 
 function textoDePieza(p: TrainingPeaksDual | null): string {
@@ -49,7 +51,7 @@ function Parte({ titulo, children }: { titulo: string; children: React.ReactNode
   );
 }
 
-export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss }: EntrenoEnteroProps) {
+export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss, duracionPedidaS = null }: EntrenoEnteroProps) {
   const [estado, setEstado] = React.useState<
     { tipo: "cargando" } | { tipo: "ok"; sesion: SesionCompletaParaCopiar } | { tipo: "error"; error: string } | null
   >(workoutId != null ? { tipo: "cargando" } : null);
@@ -57,7 +59,7 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
   React.useEffect(() => {
     if (workoutId == null) return;
     let vivo = true;
-    componerSesionParaCopiar({ workout_id: workoutId })
+    componerSesionParaCopiar({ workout_id: workoutId, duracion_pedida_s: duracionPedidaS })
       .then((r) => {
         if (!vivo) return;
         setEstado(r.ok ? { tipo: "ok", sesion: r.data } : { tipo: "error", error: r.error });
@@ -68,7 +70,7 @@ export function EntrenoEntero({ workoutId, descripcion, duracionS, volumenM, tss
     return () => {
       vivo = false;
     };
-  }, [workoutId]);
+  }, [workoutId, duracionPedidaS]);
 
   // Solo medidas creíbles (`MEDIDA_MINIMA_CREIBLE_*`): un «1 m» de catálogo
   // sin rellenar no es un total.

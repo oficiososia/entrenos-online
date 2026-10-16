@@ -12,11 +12,13 @@ import { coordenadaDeEntreno } from "@/lib/grupos/hueco";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import {
   SIN_SELECCION,
+  bloqueDelHueco,
   celdaElegida,
   deporteConCatalogo,
   elegirEnElHueco,
   filasDelPeldano,
   menuDeLaBiblioteca,
+  nivelesDeLaTabla,
   nivelesDelGrupo,
   peldanosDeReferencia,
   sugerenciasDeLaSeleccion,
@@ -224,5 +226,29 @@ describe("el peldaño #k en cada nivel", () => {
     const index = [fam(101, 110, 1), fam(102, 110, 2), fam(103, 110, 3), fam(81, 108, 1), fam(82, 108, 2)];
     const niveles = { levelIdByN: new Map([[10, 110], [8, 108]]), nByLevelId: new Map([[110, 10], [108, 8]]) };
     expect(coordenadaDeEntreno(index, n10.workout_id, niveles)).toMatchObject({ nivel: 10, peldano: 3, familyId: "fam-z2" });
+  });
+});
+
+describe("la tabla «nivel → texto» y el bloque del hueco (para «Pide un entreno»)", () => {
+  it("N10 siempre, los pedidos de mayor a menor, sin repetir y con los nombres juntos", () => {
+    expect(
+      nivelesDeLaTabla([
+        { nivel: 6, nombres: ["Ana"] },
+        { nivel: 10, nombres: ["Luis"] },
+        { nivel: 6, nombres: ["Eva"] },
+      ]),
+    ).toEqual([
+      { nivel: 10, nombres: ["Luis"] },
+      { nivel: 6, nombres: ["Ana", "Eva"] },
+    ]);
+    expect(nivelesDeLaTabla([])).toEqual([{ nivel: 10, nombres: [] }]);
+  });
+
+  it("3+1 de cuatro semanas; sin descarga si el bloque es todo carga; sin semana, nada", () => {
+    expect(bloqueDelHueco({ weekInBlock: 1, loadWeeksInBlock: 3, weeksInBlock: 4 })).toEqual({ semana: 1, semanas: 4, patron: "3+1" });
+    expect(bloqueDelHueco({ weekInBlock: 2, loadWeeksInBlock: 3, weeksInBlock: 8 })).toEqual({ semana: 2, semanas: 8, patron: "3+1" });
+    expect(bloqueDelHueco({ weekInBlock: 3, loadWeeksInBlock: 3, weeksInBlock: 3 })).toEqual({ semana: 3, semanas: 3, patron: "sin" });
+    expect(bloqueDelHueco({ weekInBlock: 1, loadWeeksInBlock: 7, weeksInBlock: 8 })?.patron).toBeNull();
+    expect(bloqueDelHueco(null)).toBeNull();
   });
 });

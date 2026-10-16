@@ -95,6 +95,10 @@ export interface FilaDelNivel extends PeldanoEnOrden {
   blockId?: number | null;
   familyId?: string | null;
   levelId: number;
+  /** La coordenada de su bloque (las trae el índice del catálogo). */
+  disciplineId?: number | null;
+  zoneId?: number | null;
+  objectiveId?: number | null;
 }
 
 /**
@@ -108,19 +112,28 @@ export function ordenarEscalera<T extends PeldanoEnOrden>(peldanos: readonly T[]
 }
 
 /**
- * Clave del NIVEL de un entreno: su `workout_blocks.id`. Sin él (un índice que
- * no lo trae), la familia × nivel, que en BD es 1:1 con el bloque
- * (resolve-catalog-workout.ts, `familyId`). Sin ninguno de los dos, `null`: no
- * se sabe de qué escalera es.
+ * Clave del NIVEL de un entreno: su coordenada × nivel (disciplina, zona,
+ * objetivo, nivel). Un nivel con un SEGUNDO BLOQUE es una sola escalera —los
+ * del 1 y luego los del 2, numerados en el nivel por `loadCatalogIndex`
+ * (segundo-bloque.ts)—, así que la clave es el nivel y no el bloque; con un
+ * bloque por nivel es lo mismo que su `workout_blocks.id`. Sin coordenada (un
+ * índice que no la trae), el bloque; sin él, la familia × nivel, que en BD es
+ * 1:1 con el bloque 1 (resolve-catalog-workout.ts, `familyId`). Sin nada,
+ * `null`: no se sabe de qué escalera es.
  */
-export function claveDelNivel(fila: Pick<FilaDelNivel, "blockId" | "familyId" | "levelId">): string | null {
+export function claveDelNivel(
+  fila: Pick<FilaDelNivel, "blockId" | "familyId" | "levelId" | "disciplineId" | "zoneId" | "objectiveId">,
+): string | null {
+  if (fila.disciplineId != null && fila.zoneId != null && fila.objectiveId != null) {
+    return `n:${fila.disciplineId}|${fila.zoneId}|${fila.objectiveId}|${fila.levelId}`;
+  }
   if (fila.blockId != null) return `b:${fila.blockId}`;
   if (fila.familyId != null) return `f:${fila.familyId}|${fila.levelId}`;
   return null;
 }
 
 /**
- * Los peldaños del NIVEL de `workoutId` (el mismo bloque), en su orden. `[]`
+ * Los peldaños del NIVEL de `workoutId` (sus bloques), en su orden. `[]`
  * si el entreno no está en el índice o no se sabe de qué nivel es.
  */
 export function escaleraDelNivel<T extends FilaDelNivel>(index: readonly T[], workoutId: number): T[] {

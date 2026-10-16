@@ -48,6 +48,13 @@
  * de «suyo», pisaba los 22 `unknown` de natación·Z4. Esto no pisa nada
  * ocupado (suyo, de máquina o `unknown`): solo escribe los sitios vacíos.
  *
+ * ── EL SEGUNDO BLOQUE (16-oct, `segundo-bloque.ts`) ──────────────────────────
+ * Con la migración del segundo bloque, una celda puede tener dos bloques en un
+ * nivel. La cadena trabaja SOLO en el bloque de la semilla (`bloque_n`): lee la
+ * celda de ese bloque (`celdaDelBloque`) y escribe en los bloques con ese mismo
+ * número en los otros niveles. Un bloque que no es el primero no se liga a la
+ * familia (las lecturas por familia × nivel lo mezclarían con el primero).
+ *
  * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
  * diálogo «Duplicar semana», tras «Escribir otro»; el panel «Escribir un
  * entreno» al guardar en N10; y «Bajar N… a todos los niveles» de la pantalla
@@ -71,6 +78,12 @@ import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { contextoDeCelda, type OpcionesDeDerivacion } from "@/lib/library/derivar-nivel";
 import { leerCeldaDerivable, type CeldaDeBase, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { planearDiezNiveles, type NivelPlaneado, type Ocupacion } from "@/lib/library/derivar/diez-niveles";
+import {
+  FALTA_MIGRACION_SEGUNDO_BLOQUE,
+  bloqueNDe,
+  bloquesDeLaCelda,
+  celdaDelBloque,
+} from "@/lib/library/segundo-bloque";
 import {
   peldanoEscritoSchema,
   peldanosEnUso,
@@ -199,8 +212,13 @@ export async function generarParaDiezNiveles(
   const { supabase, userId, modo } = opciones;
   const s = await leerSemilla(supabase, workoutId);
   if (!s.ok) return s;
-  const celda = await leerCeldaDerivable(supabase, s.coord);
-  if (!celda.ok) return celda;
+  const leida = await leerCeldaDerivable(supabase, s.coord);
+  if (!leida.ok) return leida;
+  // El bloque de la semilla: con la migración del segundo bloque, solo ése.
+  const bloques = await bloquesDeLaCelda(supabase, leida.data.ids);
+  if (!bloques.ok) return bloques;
+  const bloqueN = bloques.data ? bloqueNDe(bloques.data, s.semilla.block_id) : undefined;
+  const celda = { data: bloques.data ? celdaDelBloque(leida.data, bloques.data, bloqueN!) : leida.data };
 
   const ctx = contextoDeCelda(celda.data, opciones.derivacion);
   const plan: NivelGenerado[] = planearDiezNiveles(
@@ -235,6 +253,7 @@ export async function generarParaDiezNiveles(
       s.semilla.variation_index,
       n.texto,
       ORIGEN_DE_LAS_DERIVADAS,
+      bloqueN != null ? { bloqueN } : undefined,
     );
     // Ese texto ya es otro peldaño de ese nivel: no se duplica (la puerta se
     // niega) y la cadena sigue con los demás niveles.
@@ -244,9 +263,10 @@ export async function generarParaDiezNiveles(
     deshacer.escritos.push(r.data);
   }
 
-  // La familia: solo si ya existe, y solo los niveles que no tenían.
-  const bloques = [...new Set(deshacer.escritos.map((e) => e.block_id))];
-  if (bloques.length > 0) {
+  // La familia: solo si ya existe, y solo los niveles que no tenían. Un
+  // segundo bloque no se liga (ver la cabecera).
+  const escritosEn = [...new Set(deshacer.escritos.map((e) => e.block_id))];
+  if (escritosEn.length > 0 && (bloqueN ?? 1) === 1) {
     const { data: familia, error: ef } = await supabase
       .from("workout_families")
       .select("id")
@@ -261,7 +281,7 @@ export async function generarParaDiezNiveles(
       const { data: sinFamilia, error: es } = await supabase
         .from("workout_blocks")
         .select("id")
-        .in("id", bloques)
+        .in("id", escritosEn)
         .is("family_id", null);
       if (es) return fallar("No se ha podido leer la familia de los niveles.");
       const ids = (sinFamilia ?? []).map((b) => b.id);
@@ -351,22 +371,32 @@ export async function generarNivelParaDiezNiveles(
     .sort((a, b) => a.variation_index - b.variation_index);
 
   if (modo === "vista_previa") {
-    const ctx = contextoDeCelda(celda.data, opciones.derivacion);
+    // Cada semilla se planea en la celda de SU bloque, como la escribirá
+    // `generarParaDiezNiveles` (segundo-bloque.ts). Con un bloque por nivel
+    // (sin la migración, o sin ningún segundo bloque) es la celda, sin leer más.
+    const hayVarios = celda.data.peldanos.some((p) => p.bloque_n > 1);
+    const bloques = hayVarios ? await bloquesDeLaCelda(supabase, celda.data.ids) : ({ ok: true, data: null } as const);
+    if (!bloques.ok) return bloques;
+    const celdaDe = (bn: number) => (bloques.data ? celdaDelBloque(celda.data, bloques.data, bn) : celda.data);
     return {
       ok: true,
       data: {
         coord,
         nivel,
-        peldanos: semillas.map((p) => ({
-          workout_id: p.workout_id,
-          variation_index: p.variation_index,
-          texto: p.texto,
-          niveles: planearDiezNiveles(
-            ctx,
-            { nivel, variation_index: p.variation_index, texto: p.texto, workout_id: p.workout_id },
-            ocupacionDe(celda.data, p.variation_index),
-          ),
-        })),
+        peldanos: semillas.map((p) => {
+          const suCelda = celdaDe(p.bloque_n);
+          const vi = bloques.data ? p.indice_del_bloque : p.variation_index;
+          return {
+            workout_id: p.workout_id,
+            variation_index: p.variation_index,
+            texto: p.texto,
+            niveles: planearDiezNiveles(
+              contextoDeCelda(suCelda, opciones.derivacion),
+              { nivel, variation_index: vi, texto: p.texto, workout_id: p.workout_id },
+              ocupacionDe(suCelda, vi),
+            ),
+          };
+        }),
       },
     };
   }
@@ -446,17 +476,36 @@ export async function escribirSemillaDelPlan(
   texto: string,
   source: WorkoutSource = "coach_authored",
   sustituir?: number,
+  /** El bloque del nivel (segundo bloque); sin él, el primero. */
+  bloqueN?: number,
 ): Promise<ResultadoSemilla> {
   const lectura = leerEntreno(texto, coord.discipline_code);
   if (lectura.estado === "vacio") return { ok: false, error: "Escribe el entreno antes de guardarlo." };
   if (lectura.estado === "varios") return { ok: false, error: `Hay ${lectura.cuantos} entrenos en el texto: escribe uno.` };
 
-  const celda = await leerCeldaDerivable(supabase, coord);
-  if (!celda.ok) return celda;
+  const leida = await leerCeldaDerivable(supabase, coord);
+  if (!leida.ok) return leida;
+  const bloques = await bloquesDeLaCelda(supabase, leida.data.ids);
+  if (!bloques.ok) return bloques;
+  if (bloqueN != null && bloqueN > 1 && bloques.data == null) return { ok: false, error: FALTA_MIGRACION_SEGUNDO_BLOQUE };
+  // Con la migración, los diez de UN bloque (el pedido, o el primero).
+  const n = bloques.data ? (bloqueN ?? 1) : undefined;
+  const celda = { data: bloques.data ? celdaDelBloque(leida.data, bloques.data, n!) : leida.data };
   const delNivel = celda.data.peldanos.filter((p) => p.nivel === nivel);
   if (delNivel.length < TOPE_ESPINA) {
-    return escribirPeldanoCore(supabase, userId, { ...coord, level_n: nivel }, "nuevo", lectura.principal, source);
+    return escribirPeldanoCore(
+      supabase,
+      userId,
+      { ...coord, level_n: nivel },
+      "nuevo",
+      lectura.principal,
+      source,
+      n != null ? { bloqueN: n } : undefined,
+    );
   }
+  // Un bloque que no es el primero no sustituye: la sustitución escribe por
+  // la coordenada (el primer bloque). Lleno = se abre el siguiente.
+  if (n != null && n > 1) return { ok: false, error: `El bloque ${n} de N${nivel} ya tiene sus diez.` };
 
   const maquina = delNivel.filter((p) => !esDelEntrenador(p.source));
   const uso = await peldanosEnUso(supabase, delNivel.map((p) => p.workout_id));
@@ -496,7 +545,7 @@ export async function escribirSemillaDelPlan(
     supabase,
     userId,
     coord,
-    { workout_id: elegido.workout_id, nivel, variation_index: elegido.variation_index },
+    { workout_id: elegido.workout_id, nivel, variation_index: elegido.variation_index, bloque_n: n ?? 1 },
     lectura.principal,
     source,
   );

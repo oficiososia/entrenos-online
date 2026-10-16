@@ -91,6 +91,13 @@ function buildFake(opts: FakeOpts) {
       // la coordenada está libre, así que no hay nada que se pueda perder y el
       // guardarraíl no se mete.
       const selectChain = {
+        // `delBloque`: el primer bloque del nivel (order + limit).
+        order() {
+          return selectChain;
+        },
+        limit() {
+          return selectChain;
+        },
         eq() {
           return selectChain;
         },

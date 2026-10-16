@@ -3,7 +3,8 @@
  *
  * Qué hace: convierte lo que devuelve el motor (`derivarNivel`, P5) en lo que
  * pinta la tabla del nivel (P6, `docs/specs/rejilla-derivada/propuesta.md` §3):
- * filas = sus peldaños en SU orden (`variation_index`), los de máquina con su
+ * filas = sus peldaños en SU orden (su número en el nivel: el `variation_index`,
+ * y #11… los de un segundo bloque, `segundo-bloque.ts`), los de máquina con su
  * marca; columnas −vol · −dens · tuyo · +dens · +vol. En cada casilla, la
  * derivada que va en ella (la primera del motor) con su referencia cuando
  * coincide con un peldaño guardado (`#2` si está en ESTE nivel, o `N9·#1` si es
