@@ -10,7 +10,20 @@
 
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
-import type { AtletaDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import type { AtletaDelMapa, DuenoDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+
+/**
+ * La opción «el grupo» de «CTL de»: solo si el dueño trae SU forma (la mediana
+ * del grupo, `formaDelGrupo`) y no es ya uno de los atletas de la lista (en el
+ * plan de un atleta, el dueño es él).
+ */
+export function opcionDelGrupo(
+  dueno: Pick<DuenoDelMapa, "nombre" | "forma">,
+  atletas: ReadonlyArray<Pick<AtletaDelMapa, "nombre">>,
+): { nombre: string; ctl: number } | null {
+  if (!dueno.forma || atletas.some((a) => a.nombre === dueno.nombre)) return null;
+  return { nombre: dueno.nombre, ctl: dueno.forma.ctl };
+}
 
 export function VerComo({
   atletas,
