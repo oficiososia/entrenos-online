@@ -121,6 +121,15 @@ describe("upsertAthleteHeartRates — la edición a mano", () => {
     expect(bd.hechas("upsert", "athlete_physiology")).toHaveLength(0);
   });
 
+  it("«desde» en el futuro → error de validación, sin escritura", async () => {
+    const bd = preparar(null);
+    const enUnaSemana = new Date(Date.now() + 7 * 86_400_000).toISOString().slice(0, 10);
+    const res = await upsertAthleteHeartRates({ athleteId: ATLETA, thresholdHr: 170, maxHr: null, vigenteDesde: enUnaSemana });
+
+    expect(res).toEqual({ ok: false, error: "La fecha de «desde» no puede ser futura." });
+    expect(bd.hechas("upsert", "athlete_physiology")).toHaveLength(0);
+  });
+
   it("atleta no visible para el entrenador (RLS) → error sin escritura", async () => {
     const bd = preparar(null);
     const res = await upsertAthleteHeartRates({ athleteId: "ath-x", thresholdHr: 160, maxHr: 190 });

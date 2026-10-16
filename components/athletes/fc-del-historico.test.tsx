@@ -25,6 +25,7 @@ vi.mock("@/app/(app)/athletes/[id]/physiology-actions", () => ({
 import { toast } from "sonner";
 import { usarFcDelHistorico } from "@/app/(app)/athletes/[id]/physiology-actions";
 import type { PropuestaFc } from "@/lib/athletes/fc-del-historico";
+import { diaLocal } from "@/lib/athletes/umbrales-con-fecha";
 import { FcDelHistorico } from "./fc-del-historico";
 
 const ATHLETE = "11111111-1111-4111-8111-111111111111";
@@ -62,7 +63,7 @@ describe("FcDelHistorico", () => {
 
     fireEvent.click(screen.getByRole("button", { name: "Usar la FC del histórico" }));
     await waitFor(() =>
-      expect(usarFcDelHistorico).toHaveBeenCalledWith({ athleteId: ATHLETE, maxHr: 201, thresholdHr: 183 }),
+      expect(usarFcDelHistorico).toHaveBeenCalledWith({ athleteId: ATHLETE, maxHr: 201, thresholdHr: 183, vigenteDesde: diaLocal() }),
     );
     await waitFor(() =>
       expect(toast.success).toHaveBeenCalledWith("FC guardada y TSS recalculado en 120 actividades."),
@@ -84,7 +85,29 @@ describe("FcDelHistorico", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Usar la FC del histórico" }));
     await waitFor(() =>
-      expect(usarFcDelHistorico).toHaveBeenCalledWith({ athleteId: ATHLETE, maxHr: null, thresholdHr: 183 }),
+      expect(usarFcDelHistorico).toHaveBeenCalledWith({ athleteId: ATHLETE, maxHr: null, thresholdHr: 183, vigenteDesde: diaLocal() }),
+    );
+  });
+
+  it("«desde»: el día que elija el entrenador viaja con «Usar»", async () => {
+    vi.mocked(usarFcDelHistorico).mockResolvedValue({
+      ok: true,
+      guardado: { thresholdHr: 183, maxHr: 201 },
+      tss: { estado: "recalculado", actualizadas: 3, sinBase: 0, bloqueadas: 0 },
+      historialAnotado: true,
+    });
+    render(<FcDelHistorico athleteId={ATHLETE} propuesta={BASE} />);
+    const desde = screen.getByLabelText("Vigente desde");
+    expect(desde).toHaveProperty("value", diaLocal());
+    fireEvent.change(desde, { target: { value: "2026-10-05" } });
+    fireEvent.click(screen.getByRole("button", { name: "Usar la FC del histórico" }));
+    await waitFor(() =>
+      expect(usarFcDelHistorico).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        maxHr: 201,
+        thresholdHr: 183,
+        vigenteDesde: "2026-10-05",
+      }),
     );
   });
 
