@@ -14,12 +14,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn() }));
-// Cada test levanta un Postgres en memoria: con la suite entera en paralelo, 5 s no bastan.
-vi.setConfig({ testTimeout: 60_000 });
 
 import type { PGlite } from "@electric-sql/pglite";
 
-import { clienteDe } from "@/lib/periodization/mapa-temporada/bd-pglite";
+import { TIEMPOS_PGLITE, clienteDe } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { CELDAS_ORACULO, type CeldaFija } from "@/lib/library/derivar/oraculo-fixture";
 import { COACH, catalogoEnMemoria, fotoDeLaCelda, sembrarCelda } from "./bd-catalogo-pglite";
 import {
@@ -35,7 +33,9 @@ import {
 import { deshacerRehacer, previsualizarRehacer, rehacerMaquina } from "./rehacer-maquina";
 import { FALTA_MIGRACION_SUSTITUIDOS, deshacerSustituciones, sustituirEnSuSitio } from "./sustituir-peldano";
 
-type Cliente = Parameters<typeof generarParaDiezNiveles>[1]["supabase"];
+vi.setConfig(TIEMPOS_PGLITE);
+
+type Cliente =Parameters<typeof generarParaDiezNiveles>[1]["supabase"];
 const cliente = (db: PGlite) => clienteDe(db) as unknown as Cliente;
 
 const celda = (disciplina: string, zona: string, objetivo: string): CeldaFija =>

@@ -15,12 +15,13 @@ import * as path from "node:path";
 
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-vi.setConfig({ testTimeout: 60_000 });
-
 import type { PGlite } from "@electric-sql/pglite";
 
 import { CELDAS_ORACULO } from "@/lib/library/derivar/oraculo-fixture";
+import { TIEMPOS_PGLITE } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { ATLETA, COACH, OTRO_COACH, catalogoEnMemoria, sembrarCelda } from "./bd-catalogo-pglite";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MIGRACION = readFileSync(
   path.resolve(__dirname, "../../supabase/migrations/20261016120000_bloques_sin_dueno_cabecera.sql"),

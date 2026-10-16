@@ -11,11 +11,13 @@
  *     crean las cuatro, y el mapa sigue leyendo que entran todos.
  */
 import type { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
-import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
+import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { guardarCasillas, leerCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { guardarIntencionDeCalidad } from "./intencion-de-calidad-escritura";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MESO = "40000000-0000-0000-0000-0000000000b1";
 const MESO_VACIO = "40000000-0000-0000-0000-0000000000b2";

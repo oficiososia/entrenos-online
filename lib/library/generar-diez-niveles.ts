@@ -51,7 +51,9 @@
  * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
  * diálogo «Duplicar semana», tras «Escribir otro»; el panel «Escribir un
  * entreno» al guardar en N10; y «Bajar N… a todos los niveles» de la pantalla
- * de la celda, `components/library/bajar-el-nivel.tsx`).
+ * de la celda, `components/library/bajar-el-nivel.tsx`); y
+ * `escribirSemillaDelPlan`, solo `escribirEntreno`
+ * (`app/(app)/library/escribir-entreno-actions.ts`), que trae su «Deshacer».
  */
 
 import "server-only";
@@ -72,7 +74,6 @@ import { planearDiezNiveles, type NivelPlaneado, type Ocupacion } from "@/lib/li
 import {
   peldanoEscritoSchema,
   peldanosEnUso,
-  sustitucionSchema,
   sustituirEnSuSitio,
   type Sustitucion,
 } from "@/lib/library/sustituir-peldano";
@@ -420,12 +421,6 @@ export interface NivelLleno {
 export type ResultadoSemilla =
   | { ok: true; data: PeldanoEscrito; /** Si ha sustituido a uno de máquina: para deshacer y para decirlo. */ sustitucion?: Sustitucion }
   | { ok: false; error: string; nivel_lleno?: NivelLleno };
-
-export const deshacerSemillaSchema = z.object({
-  zona: z.string().regex(/^Z[1-8]$/),
-  escrito: peldanoEscritoSchema,
-  sustitucion: sustitucionSchema.optional(),
-});
 
 const LLENO_DE_LOS_SUYOS =
   "Este nivel ya tiene sus diez peldaños y son todos tuyos: elige cuál sustituir.";

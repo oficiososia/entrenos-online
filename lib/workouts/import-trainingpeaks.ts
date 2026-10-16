@@ -84,15 +84,15 @@ export function sportToDiscipline(workoutType: string): DisciplineCode | null {
  * La gramática vive en `tp-title-coordinate.ts`, sola y SIN IMPORTS, porque el
  * navegador la necesita y este fichero arrastra medio backend detrás (lector de
  * natación → generador → búsqueda → cliente de Supabase de servidor →
- * `next/headers`). Se reexporta desde aquí para que quien ya conocía este
- * módulo la siga encontrando en su sitio.
+ * `next/headers`). Se reexporta desde aquí lo que alguien pide aquí. La tabla
+ * de sufijos (`SUFIJO_OBJETIVO_CONFIRMADO`) no: nadie la importaba de este
+ * módulo, y quien la lee (su test) la coge de su fichero.
  */
 import { leerCoordenadaDelTitulo, type TpTitleCoordinate } from "@/lib/workouts/tp-title-coordinate";
 
 export {
   leerCoordenadaDelTitulo,
   normalizarSufijo,
-  SUFIJO_OBJETIVO_CONFIRMADO,
   type TpTitleCoordinate,
 } from "@/lib/workouts/tp-title-coordinate";
 

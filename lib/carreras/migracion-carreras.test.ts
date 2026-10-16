@@ -15,8 +15,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MIGRACION = readFileSync(
   path.resolve(__dirname, "../../supabase/migrations/20261014100000_carreras_compartidas.sql"),
@@ -116,12 +120,9 @@ insert into public.athlete_goal_events (id, athlete_id, group_id, event_date, na
    E'fin: 2027-02-30\\nlugar: Sevilla\\ntexto libre', '2026-10-06');
 `;
 
-async function nuevaBase(): Promise<PGlite> {
-  const db = new PGlite();
-  await db.exec(ESQUEMA);
-  await db.exec(DATOS_DE_HOY);
-  await db.exec(MIGRACION);
-  return db;
+/** La base de hoy con la migración ya aplicada (construida una vez; cada test, su copia). */
+function nuevaBase(): Promise<PGlite> {
+  return pgliteCon([ESQUEMA, DATOS_DE_HOY, MIGRACION]);
 }
 
 async function filas<T>(db: PGlite, sql: string): Promise<T[]> {
@@ -132,7 +133,7 @@ describe("migración 20261014100000_carreras_compartidas", () => {
   let db: PGlite;
   beforeEach(async () => {
     db = await nuevaBase();
-  }, 30_000);
+  });
 
   it("convierte cada fila en carrera + participación y no deja ninguna sin carrera", async () => {
     const [{ sin }] = await filas<{ sin: number }>(

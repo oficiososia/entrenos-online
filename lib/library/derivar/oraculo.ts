@@ -13,8 +13,9 @@
  *     15-oct con un clasificador; aquí se vuelve a medir produciendo). Si un
  *     cambio en los operadores baja ese número, el test lo dice.
  *  2. Es el criterio (1) y (2) de «cuál va en la casilla» (§2.2): la mecánica
- *     que él usó para bajar ESTE peldaño, y la que más usa en la celda
- *     (`frecuenciasDeCelda`).
+ *     que él usó para bajar ESTE peldaño (sus `transiciones`, que
+ *     `derivar-nivel.ts` lee en `suHistoria` con los niveles más cercanos de la
+ *     columna), y la que más usa en la celda (`frecuenciasDeCelda`).
  *
  * Quién lo llama: `lib/library/derivar-nivel.ts`, `oraculo.test.ts`.
  */
@@ -283,9 +284,4 @@ export function frecuenciasDeCelda(medida: Pick<MedidaDeCelda, "porMecanica">): 
   return [...doctrina].sort(
     (x, y) => medida.porMecanica[y] - medida.porMecanica[x] || doctrina.indexOf(x) - doctrina.indexOf(y),
   );
-}
-
-/** Lo que él usó para bajar ESE peldaño de ese nivel al de abajo (criterio (1)). */
-export function suBajada(medida: MedidaDeCelda, nivel: number, vi: number): Explicacion | null {
-  return medida.transiciones.find((t) => t.nivel === nivel && t.variation_index === vi)?.explicacion ?? null;
 }

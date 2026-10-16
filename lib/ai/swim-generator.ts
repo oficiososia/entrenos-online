@@ -30,6 +30,7 @@ import type { Database } from "@/lib/database.types";
 import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { GRANO_DE_SALIDA_S } from "@/lib/workouts/grano";
 import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
@@ -500,9 +501,12 @@ export function normalizeNotation(text: string): string {
     // pileta; un coach jamás escribe r=12"). Redondea r=/R= en segundos y los
     // send-offs c/M'SS al múltiplo de 5 más cercano (mínimo 5"). NO toca
     // R=100Z1 (recuperación por DISTANCIA, sin comilla → no casa la regex).
+    // La rejilla de la SALIDA es la suya medida (`GRANO_DE_SALIDA_S`: sus 820
+    // `c/` de nado, el 100% múltiplo de 5"), no un 5 escrito aquí.
     .replace(/([rR]=)(\d+)"/g, (_m, p, n) => `${p}${Math.max(5, Math.round(Number(n) / 5) * 5)}"`)
     .replace(/(c\/)(\d+)'(\d{1,2})/g, (_m, p, mm, ss) => {
-      const total = Math.max(5, Math.round((Number(mm) * 60 + Number(ss)) / 5) * 5);
+      const g = GRANO_DE_SALIDA_S;
+      const total = Math.max(g, Math.round((Number(mm) * 60 + Number(ss)) / g) * g);
       return `${p}${Math.floor(total / 60)}'${String(total % 60).padStart(2, "0")}`;
     })
     .replace(/\s{2,}/g, " ") // espacios duplicados restantes

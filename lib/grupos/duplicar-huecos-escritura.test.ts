@@ -18,10 +18,10 @@
  *     la escritura igual, y si la biblioteca cambió entre medias, no escribe.
  */
 import type { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
-import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
+import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { planificarAtleta, type AtletaParaAplicar, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
 import {
   MENSAJE_HA_CAMBIADO,
@@ -33,7 +33,9 @@ import type { HuecoDelGrupo } from "./hueco";
 import { quitarHueco } from "./plan-del-grupo-escritura";
 import { aHueco, huecosPendientes, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
 
-const GRUPO = "20000000-0000-0000-0000-000000000001";
+vi.setConfig(TIEMPOS_PGLITE);
+
+const GRUPO ="20000000-0000-0000-0000-000000000001";
 const PLAN = "30000000-0000-0000-0000-0000000000a1";
 const MESO = "40000000-0000-0000-0000-0000000000b1";
 // Seis semanas seguidas, lunes 19-oct … 23-nov.
