@@ -178,6 +178,18 @@ su lista blanca) y lista blanca de campos por rol — el atleta no puede tocar
 `coach_notes`, `constraints_notes` ni `notes`. Y **si el UPDATE no toca ninguna fila,
 lanza excepción**: un guardado que no guarda no puede reportarse como éxito.
 
+### `athlete_physiology_fechar(p_athlete_id uuid, p_desde date, p_columnas text[]) → void`
+«Vigente desde» un día pasado: lleva el valor ACTUAL de `athlete_physiology` en esas
+columnas (`ftp_watts`, `threshold_pace_s_per_km`, `css_swim_s_per_100m`,
+`threshold_hr`, `max_hr`) a todas las fotos de `athlete_physiology_history` desde
+`p_desde`, creando la de ese día como copia de la vigente; las demás columnas no se
+mueven y las fotos repetidas se quitan. Fecha futura (más de un día por delante de UTC):
+error; hoy: nada (la foto de hoy la hace el trigger). SECURITY DEFINER: el entrenador
+del atleta, cualquier columna; el propio atleta, solo su FC. Caller: `fecharUmbral`
+(`lib/athletes/umbrales-con-fecha-core.ts`), desde `upsertAthleteThreshold`,
+`discardThresholdProposal` y `guardarFc`. Migración: `20261016150000` (sin aplicar a
+16-oct; sin ella `fecharUmbral` no hace nada).
+
 ### `upsert_athlete_family_progress(p_athlete_id uuid, p_family_id uuid, p_new_level integer, p_inferred boolean, p_microcycle_id? uuid) → void`
 Upsert del peldaño actual del atleta en una familia (regla: un valor explícito no se
 degrada a inferido). Caller: `lib/planning/family-progress.ts:300`.

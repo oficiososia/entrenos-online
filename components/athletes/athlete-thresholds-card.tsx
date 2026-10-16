@@ -17,6 +17,12 @@ import { formatRelative } from "@/components/athletes/field-origin-badge";
 import { ProposalInline } from "@/components/athletes/athlete-threshold-proposals-card";
 import { avisarUmbralGuardado } from "@/components/athletes/umbral-guardado-aviso";
 import {
+  VigenteDesde,
+  useVigenteDesde,
+  vigenteDesdeParaGuardar,
+} from "@/components/athletes/vigente-desde";
+import type { FilaDeUmbral } from "@/lib/athletes/umbrales-con-fecha";
+import {
   etiquetaDeFuente,
   type ThresholdProposalNotice,
 } from "@/lib/athletes/threshold-proposals";
@@ -99,6 +105,12 @@ interface AthleteThresholdsCardProps {
    * atleta cuelga de la de su disciplina.
    */
   propuestaFc?: React.ReactNode;
+  /**
+   * El valor anterior de cada fila y hasta cuándo valió («3:40 hasta 12 oct»),
+   * del historial de umbrales (`textosDeCambiosPrevios`). Solo las filas que
+   * han cambiado.
+   */
+  previos?: Partial<Record<FilaDeUmbral, string>>;
 }
 
 /** Unidad que acompaña al campo de ritmo, como sufijo. */
@@ -195,6 +207,7 @@ export function AthleteThresholdsCard({
   bodyWeightKg,
   notices = [],
   propuestaFc = null,
+  previos = {},
 }: AthleteThresholdsCardProps) {
   const missing = computeMissingPhysiology({
     ftpWatts: physiology.ftp_watts,
@@ -216,6 +229,7 @@ export function AthleteThresholdsCard({
               discipline={d}
               bodyWeightKg={bodyWeightKg}
               notice={noticeOf(d.disciplineId)}
+              previo={previos.ciclismo ?? null}
             />
           ) : (
             <PaceRow
@@ -223,6 +237,10 @@ export function AthleteThresholdsCard({
               athleteId={athleteId}
               discipline={d}
               notice={noticeOf(d.disciplineId)}
+              previo={
+                (d.code === "natacion" ? previos.natacion : previos.carrera) ??
+                null
+              }
             />
           ),
         )}
@@ -231,6 +249,7 @@ export function AthleteThresholdsCard({
           athleteId={athleteId}
           physiology={physiology}
           propuesta={propuestaFc}
+          previo={previos.fc ?? null}
         />
       </div>
 
@@ -470,19 +489,35 @@ function LineaDeCarga({
   );
 }
 
+/** El valor anterior y hasta cuándo valió: «3:40 hasta 12 oct». */
+function Previo({ texto }: { texto: string | null }) {
+  if (!texto) return null;
+  return (
+    <span
+      data-testid="umbral-previo"
+      className="text-xs whitespace-nowrap text-muted-foreground"
+    >
+      {texto}
+    </span>
+  );
+}
+
 /**
- * Esqueleto común de las cuatro filas: disciplina · valor · valor · fuente,
- * antigüedad (y propuesta del atleta, si hay) · guardar; y, si la carga no se
- * calcula con su umbral, una línea debajo que lo dice. En pantalla ancha son
- * columnas fijas (las filas se alinean); en estrecha, se parten en líneas.
+ * Esqueleto común de las cuatro filas: disciplina · valor · valor · «desde»
+ * (solo mientras se edita), fuente, antigüedad, valor anterior (y propuesta
+ * del atleta, si hay) · guardar; y, si la carga no se calcula con su umbral,
+ * una línea debajo que lo dice. En pantalla ancha son columnas fijas (las
+ * filas se alinean); en estrecha, se parten en líneas.
  */
 function FilaUmbral({
   testId,
   nombre,
   campoA,
   campoB,
+  desde,
   fuente,
   antiguedad,
+  previo,
   guardar,
   propuesta,
   carga,
@@ -491,8 +526,10 @@ function FilaUmbral({
   nombre: React.ReactNode;
   campoA: React.ReactNode;
   campoB?: React.ReactNode;
+  desde?: React.ReactNode;
   fuente?: React.ReactNode;
   antiguedad: React.ReactNode;
+  previo?: string | null;
   guardar: React.ReactNode;
   propuesta?: React.ReactNode;
   carga?: React.ReactNode;
@@ -508,8 +545,10 @@ function FilaUmbral({
       {/* Fuente, antigüedad y propuesta del atleta comparten la columna
           elástica: si caben van en la misma línea y, si no, bajan debajo. */}
       <div className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1">
+        {desde}
         {fuente}
         {antiguedad}
+        <Previo texto={previo ?? null} />
         {propuesta}
       </div>
       {guardar}
@@ -526,16 +565,19 @@ function PaceRow({
   athleteId,
   discipline,
   notice,
+  previo,
 }: {
   athleteId: string;
   discipline: ThresholdDisciplineInput;
   notice: ThresholdProposalNotice | null;
+  previo: string | null;
 }) {
   const router = useRouter();
   const initialValue = secondsToMmss(discipline.thresholdPaceSeconds);
 
   const [value, setValue] = React.useState(initialValue);
   const [saving, setSaving] = React.useState(false);
+  const { desde, setDesde, volverAHoy } = useVigenteDesde();
 
   // Sincroniza con props si el server revalida con un nuevo valor.
   const [lastInitial, setLastInitial] = React.useState(initialValue);
@@ -572,12 +614,14 @@ function PaceRow({
         disciplineId: discipline.disciplineId,
         thresholdPaceSeconds: parsed,
         thresholdCyclingDecimal: null,
+        vigenteDesde: vigenteDesdeParaGuardar(desde),
       });
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
       avisarUmbralGuardado(res.data?.tss);
+      volverAHoy();
       router.refresh();
     } finally {
       setSaving(false);
@@ -605,8 +649,18 @@ function PaceRow({
           placeholder={esNatacion ? "1:30" : "4:00"}
         />
       }
+      desde={
+        dirty ? (
+          <VigenteDesde
+            id={`threshold-${discipline.code}-desde`}
+            value={desde}
+            onChange={setDesde}
+          />
+        ) : null
+      }
       fuente={<Fuente source={discipline.source} levelN={discipline.levelN} />}
       antiguedad={<Antiguedad iso={discipline.updatedAt} />}
+      previo={previo}
       guardar={
         <BotonGuardar
           nombre={esNatacion ? "natación" : "carrera"}
@@ -632,11 +686,13 @@ function CyclingRow({
   discipline,
   bodyWeightKg,
   notice,
+  previo,
 }: {
   athleteId: string;
   discipline: ThresholdDisciplineInput;
   bodyWeightKg: number | null;
   notice: ThresholdProposalNotice | null;
+  previo: string | null;
 }) {
   const router = useRouter();
   const initialWkg =
@@ -656,6 +712,7 @@ function CyclingRow({
   const [wkg, setWkg] = React.useState(initialWkg);
   const [watts, setWatts] = React.useState(initialWatts);
   const [saving, setSaving] = React.useState(false);
+  const { desde, setDesde, volverAHoy } = useVigenteDesde();
 
   // Sincroniza con props si el server revalida con nuevos valores.
   const [lastInitial, setLastInitial] = React.useState(
@@ -752,12 +809,14 @@ function CyclingRow({
         thresholdCyclingDecimal: ftp.wkg,
         // `null` = el server los deriva de W/kg × peso.
         cyclingWatts: ftp.vatios,
+        vigenteDesde: vigenteDesdeParaGuardar(desde),
       });
       if (!res.ok) {
         toast.error(res.error);
         return;
       }
       avisarUmbralGuardado(res.data?.tss);
+      volverAHoy();
       router.refresh();
     } finally {
       setSaving(false);
@@ -804,8 +863,18 @@ function CyclingRow({
           ) : null}
         </div>
       }
+      desde={
+        dirty ? (
+          <VigenteDesde
+            id="threshold-ciclismo-desde"
+            value={desde}
+            onChange={setDesde}
+          />
+        ) : null
+      }
       fuente={<Fuente source={discipline.source} levelN={discipline.levelN} />}
       antiguedad={<Antiguedad iso={discipline.updatedAt} />}
+      previo={previo}
       guardar={
         <BotonGuardar
           nombre="ciclismo"
@@ -830,10 +899,12 @@ function HeartRateRow({
   athleteId,
   physiology,
   propuesta,
+  previo,
 }: {
   athleteId: string;
   physiology: PhysiologySnapshot;
   propuesta: React.ReactNode;
+  previo: string | null;
 }) {
   const router = useRouter();
   const initialThreshold =
@@ -843,6 +914,7 @@ function HeartRateRow({
   const [thresholdHr, setThresholdHr] = React.useState(initialThreshold);
   const [maxHr, setMaxHr] = React.useState(initialMax);
   const [saving, setSaving] = React.useState(false);
+  const { desde, setDesde, volverAHoy } = useVigenteDesde();
 
   const [lastInitial, setLastInitial] = React.useState(
     `${initialThreshold}|${initialMax}`,
@@ -877,6 +949,7 @@ function HeartRateRow({
         athleteId,
         thresholdHr: parsedThreshold,
         maxHr: parsedMax,
+        vigenteDesde: vigenteDesdeParaGuardar(desde),
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -887,6 +960,7 @@ function HeartRateRow({
       if (res.historialAnotado === false) {
         toast.warning("No se ha podido anotar en el historial de la ficha.");
       }
+      volverAHoy();
       router.refresh();
     } finally {
       setSaving(false);
@@ -927,7 +1001,17 @@ function HeartRateRow({
           placeholder="188"
         />
       }
+      desde={
+        dirty ? (
+          <VigenteDesde
+            id="physiology-fc-desde"
+            value={desde}
+            onChange={setDesde}
+          />
+        ) : null
+      }
       antiguedad={<Antiguedad iso={physiology.updated_at} />}
+      previo={previo}
       propuesta={propuesta}
       guardar={
         <BotonGuardar

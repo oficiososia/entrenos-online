@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { backfillTssForAthlete } from "./metrics-backfill";
+import { cargaDiaria, pmcDesdeElArranque } from "./metrics";
 
 /**
  * DÓNDE SE GUARDA EL TSS (2026-10-14). `backfillTssForAthlete` calcula el TSS
@@ -18,15 +19,13 @@ const ATLETA = "a1";
 const ID_TP = "tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427";
 
 // Con umbral de pulso y nada más: el TSS sale del pulso medio.
-vi.mock("./metrics-sql", () => ({
-  getAthleteThresholds: vi.fn(async () => ({
-    ftpWatts: null,
-    thresholdHr: 170,
-    maxHr: 190,
-    thresholdPaceSPerKm: null,
-    cssSwimSPer100m: null,
-  })),
-}));
+const FISIO = {
+  ftp_watts: null,
+  threshold_hr: 170,
+  max_hr: 190,
+  threshold_pace_s_per_km: null,
+  css_swim_s_per_100m: null,
+};
 
 interface Escritura {
   tabla: string;
@@ -35,15 +34,21 @@ interface Escritura {
 }
 
 /**
- * Cliente falso: lee las filas de cada tabla (`leerActividades`) y registra los
- * UPDATE de `tss`/`if_factor`. `rlsBloquea` simula la RLS que deja el UPDATE en
- * cero filas (PostgREST contesta 204 sin error).
+ * Cliente falso: lee las filas de cada tabla (`leerActividades`), los umbrales
+ * de hoy (`athlete_physiology`, `fisio`) y sus fotos con fecha
+ * (`athlete_physiology_history`, `fotos`; `historialError` simula la tabla que
+ * falta o un fallo), y registra los UPDATE de `tss`/`if_factor`. `rlsBloquea`
+ * simula la RLS que deja el UPDATE en cero filas (PostgREST contesta 204 sin
+ * error).
  */
 function clienteFalso(opts: {
   strava?: Array<Record<string, unknown>>;
   intervals?: Array<Record<string, unknown>>;
   tp?: Array<Record<string, unknown>>;
   rlsBloquea?: boolean;
+  fisio?: Record<string, unknown>;
+  fotos?: Array<Record<string, unknown>>;
+  historialError?: { code: string; message: string };
 }) {
   const escrituras: Escritura[] = [];
   const filasDe = (tabla: string) =>
@@ -73,11 +78,20 @@ function clienteFalso(opts: {
       order: () => api,
       limit: () => api,
       range: () => api,
+      maybeSingle: () =>
+        Promise.resolve({ data: tabla === "athlete_physiology" ? (opts.fisio ?? FISIO) : null, error: null }),
       then(ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
         if (valores) {
           escrituras.push({ tabla, id, valores });
           const data = opts.rlsBloquea ? [] : [{ id }];
           return Promise.resolve({ data, error: null }).then(ok, ko);
+        }
+        if (tabla === "athlete_physiology_history") {
+          return Promise.resolve(
+            opts.historialError
+              ? { data: null, error: opts.historialError }
+              : { data: opts.fotos ?? [], error: null },
+          ).then(ok, ko);
         }
         return Promise.resolve({ data: filasDe(tabla), error: null }).then(ok, ko);
       },
@@ -253,5 +267,99 @@ describe("backfillTssForAthlete — `soloFuente: \"trainingpeaks\"` (el importad
     const r = await backfillTssForAthlete(supabase, ATLETA, { soloFuente: "trainingpeaks", forceAll: true });
     expect(r.updated).toBe(1);
     expect(escrituras.map((e) => e.tabla)).toEqual(["trainingpeaks_activities"]);
+  });
+});
+
+describe("backfillTssForAthlete — cada actividad con los umbrales de SU día (2026-10-16)", () => {
+  // Carrera de 10 km en 40 min (4:00/km): con umbral 3:40 (220 s/km) el IF es
+  // 0,917 y con 3:35 (215 s/km), 0,896 — el TSS cambia con el umbral.
+  const carrera = (id: number, dia: string) =>
+    strava({ id, start_date_local: `${dia}T07:00:00+00:00`, moving_time_s: 2400, distance_m: 10000, tss: 99 });
+  const conRitmo = (ritmo: number) => ({ ...FISIO, threshold_pace_s_per_km: ritmo });
+  const foto = (valid_from: string, ritmo: number) => ({ valid_from, ...conRitmo(ritmo) });
+  // Semanas 1-2 del bloque y semana 3, tras el test.
+  const ACTIVIDADES = [carrera(1, "2026-09-29"), carrera(2, "2026-10-06"), carrera(3, "2026-10-13"), carrera(4, "2026-10-15")];
+  const tssDe = (escrituras: Escritura[]) => new Map(escrituras.map((e) => [e.id, e.valores.tss as number]));
+
+  /** El CTL de hoy de lo escrito (la misma carga y la misma EWMA que la ficha). */
+  function ctlDe(escrituras: Escritura[]): number {
+    const porId = tssDe(escrituras);
+    const carga = cargaDiaria(
+      ACTIVIDADES.map((a) => ({ start_date_local: a.start_date_local, sport_type: "Run", tss: porId.get(a.id) ?? null, matched_assignment_id: null })),
+      [],
+    );
+    return pmcDesdeElArranque(carga, "2026-10-16").at(-1)!.ctl;
+  }
+
+  it("sin historial (tabla sin aplicar) es EXACTAMENTE lo de antes: todo con el umbral de hoy", async () => {
+    const sinTabla = clienteFalso({ strava: ACTIVIDADES, fisio: conRitmo(215), historialError: { code: "PGRST205", message: "no table" } });
+    const vacia = clienteFalso({ strava: ACTIVIDADES, fisio: conRitmo(215), fotos: [] });
+    await backfillTssForAthlete(sinTabla.supabase, ATLETA, { forceAll: true });
+    await backfillTssForAthlete(vacia.supabase, ATLETA, { forceAll: true });
+    expect(vacia.escrituras).toEqual(sinTabla.escrituras);
+    // Las cuatro con 3:35.
+    expect(sinTabla.escrituras).toHaveLength(4);
+    expect(new Set(tssDe(sinTabla.escrituras).values()).size).toBe(1);
+  });
+
+  it("la SIEMBRA (una foto de 1900 con lo de hoy) da el mismo TSS y el mismo CTL que hoy", async () => {
+    const hoy = clienteFalso({ strava: ACTIVIDADES, fisio: conRitmo(220), historialError: { code: "42P01", message: "no table" } });
+    const sembrado = clienteFalso({ strava: ACTIVIDADES, fisio: conRitmo(220), fotos: [foto("1900-01-01", 220)] });
+    await backfillTssForAthlete(hoy.supabase, ATLETA, { forceAll: true });
+    await backfillTssForAthlete(sembrado.supabase, ATLETA, { forceAll: true });
+    expect(sembrado.escrituras).toEqual(hoy.escrituras);
+    expect(ctlDe(sembrado.escrituras)).toBeGreaterThan(0);
+    expect(ctlDe(sembrado.escrituras)).toBe(ctlDe(hoy.escrituras));
+  });
+
+  it("de 3:40 a 3:35 el 13-oct: lo de antes, con 3:40; desde el 13, con 3:35", async () => {
+    const { supabase, escrituras } = clienteFalso({
+      strava: ACTIVIDADES,
+      fisio: conRitmo(215),
+      fotos: [foto("1900-01-01", 220), foto("2026-10-13", 215)],
+    });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(r.updated).toBe(4);
+    const tss = tssDe(escrituras);
+    // 40 min a IF 220/240 → 56,0; a IF 215/240 → 53,5.
+    expect(tss.get(1)).toBeCloseTo(56.0, 1);
+    expect(tss.get(2)).toBeCloseTo(56.0, 1);
+    expect(tss.get(3)).toBeCloseTo(53.5, 1);
+    expect(tss.get(4)).toBeCloseTo(53.5, 1);
+  });
+
+  it("cambiar el umbral ya no reescribe el pasado: lo de antes del cambio sale igual que antes de cambiarlo", async () => {
+    const antes = clienteFalso({ strava: ACTIVIDADES.slice(0, 2), fisio: conRitmo(220), fotos: [foto("1900-01-01", 220)] });
+    const despues = clienteFalso({
+      strava: ACTIVIDADES.slice(0, 2),
+      fisio: conRitmo(215),
+      fotos: [foto("1900-01-01", 220), foto("2026-10-13", 215)],
+    });
+    await backfillTssForAthlete(antes.supabase, ATLETA, { forceAll: true });
+    await backfillTssForAthlete(despues.supabase, ATLETA, { forceAll: true });
+    expect(despues.escrituras).toEqual(antes.escrituras);
+  });
+
+  it("una actividad anterior a la primera foto usa la primera (vale hacia atrás)", async () => {
+    const { supabase, escrituras } = clienteFalso({
+      strava: [carrera(1, "2026-09-29")],
+      fisio: conRitmo(215),
+      fotos: [foto("2026-10-01", 220), foto("2026-10-13", 215)],
+    });
+    await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(tssDe(escrituras).get(1)).toBeCloseTo(56.0, 1);
+  });
+
+  it("si el historial no se puede leer, NO recalcula (el pasado saldría con el umbral de hoy)", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { supabase, escrituras } = clienteFalso({
+      strava: ACTIVIDADES,
+      fisio: conRitmo(215),
+      historialError: { code: "57014", message: "statement timeout" },
+    });
+    const r = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(r).toEqual({ updated: 0, skipped: 0, unscored: 0, blocked: 0 });
+    expect(escrituras).toHaveLength(0);
+    expect(error).toHaveBeenCalled();
   });
 });

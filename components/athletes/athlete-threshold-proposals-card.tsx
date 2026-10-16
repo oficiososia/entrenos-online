@@ -13,6 +13,11 @@ import {
 } from "@/app/(app)/athletes/actions";
 import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
 import { avisarUmbralGuardado } from "@/components/athletes/umbral-guardado-aviso";
+import {
+  VigenteDesde,
+  useVigenteDesde,
+  vigenteDesdeParaGuardar,
+} from "@/components/athletes/vigente-desde";
 
 /**
  * PROPUESTA de umbral del atleta (Riesgo #1 atleta→coach), pintada DENTRO de la
@@ -64,6 +69,7 @@ export function ProposalInline({
 }) {
   const router = useRouter();
   const [busy, setBusy] = React.useState<null | "adopt" | "discard">(null);
+  const { desde, setDesde } = useVigenteDesde();
 
   async function handleAdopt() {
     if (busy) return;
@@ -74,6 +80,7 @@ export function ProposalInline({
         disciplineId: notice.disciplineId,
         proposedPaceSeconds: notice.proposedPaceSeconds,
         proposedCyclingDecimal: notice.proposedCyclingDecimal,
+        vigenteDesde: vigenteDesdeParaGuardar(desde),
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -140,6 +147,11 @@ export function ProposalInline({
       </span>
 
       <div className="flex shrink-0 items-center gap-0.5">
+        <VigenteDesde
+          id={`propuesta-${notice.disciplineId}-desde`}
+          value={desde}
+          onChange={setDesde}
+        />
         <Button
           type="button"
           variant="default"

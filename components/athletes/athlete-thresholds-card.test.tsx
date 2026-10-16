@@ -55,6 +55,7 @@ import {
 } from "@/app/(app)/athletes/actions";
 import type { ThresholdProposalNotice } from "@/lib/athletes/threshold-proposals";
 import { upsertAthleteHeartRates } from "@/app/(app)/athletes/[id]/physiology-actions";
+import { diaLocal } from "@/lib/athletes/umbrales-con-fecha";
 import {
   AthleteThresholdsCard,
   type PhysiologySnapshot,
@@ -382,6 +383,7 @@ describe("guardado unificado", () => {
         disciplineId: 3,
         thresholdPaceSeconds: 225,
         thresholdCyclingDecimal: null,
+        vigenteDesde: diaLocal(),
       });
     });
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
@@ -402,6 +404,7 @@ describe("guardado unificado", () => {
         thresholdPaceSeconds: null,
         thresholdCyclingDecimal: 5, // 300 W ÷ 60 kg
         cyclingWatts: 300,
+        vigenteDesde: diaLocal(),
       });
     });
   });
@@ -440,6 +443,7 @@ describe("guardado unificado", () => {
         thresholdPaceSeconds: null,
         thresholdCyclingDecimal: 4.8,
         cyclingWatts: 300,
+        vigenteDesde: diaLocal(),
       });
     });
   });
@@ -459,6 +463,7 @@ describe("guardado unificado", () => {
         thresholdPaceSeconds: null,
         thresholdCyclingDecimal: 5,
         cyclingWatts: null,
+        vigenteDesde: diaLocal(),
       });
     });
   });
@@ -480,6 +485,7 @@ describe("guardado unificado", () => {
         athleteId: ATHLETE,
         thresholdHr: 165,
         maxHr: 190,
+        vigenteDesde: diaLocal(),
       });
     });
     expect(upsertAthleteThreshold).not.toHaveBeenCalled();
@@ -579,6 +585,7 @@ describe("propuesta del atleta en la fila", () => {
         disciplineId: 2,
         proposedPaceSeconds: null,
         proposedCyclingDecimal: 2.66,
+        vigenteDesde: diaLocal(),
       });
     });
   });
@@ -609,5 +616,69 @@ describe("propuesta del atleta en la fila", () => {
       "(sin umbral propio · nivel N8: 3:20 /km)",
     );
     expect(propuesta.textContent).not.toContain("ahora");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Umbrales con fecha: «desde» y el valor anterior
+// ---------------------------------------------------------------------------
+
+describe("umbrales con fecha", () => {
+  it("«desde» solo aparece mientras se edita la fila, y empieza en hoy", () => {
+    renderCard();
+    expect(screen.queryByLabelText("Vigente desde")).toBeNull();
+    fireEvent.change(screen.getByPlaceholderText("4:00"), { target: { value: "3:35" } });
+    const desde = screen.getByLabelText("Vigente desde");
+    expect(desde).toHaveProperty("value", diaLocal());
+    expect(desde).toHaveProperty("max", diaLocal());
+  });
+
+  it("el test fue hace días: el día elegido viaja con el umbral", async () => {
+    renderCard();
+    fireEvent.change(screen.getByPlaceholderText("4:00"), { target: { value: "3:35" } });
+    fireEvent.change(screen.getByLabelText("Vigente desde"), { target: { value: "2026-10-13" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar carrera" }));
+    await waitFor(() =>
+      expect(upsertAthleteThreshold).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        disciplineId: 3,
+        thresholdPaceSeconds: 215,
+        thresholdCyclingDecimal: null,
+        vigenteDesde: "2026-10-13",
+      }),
+    );
+  });
+
+  it("la FC también lleva su «desde»", async () => {
+    renderCard();
+    fireEvent.change(screen.getByPlaceholderText("168"), { target: { value: "170" } });
+    fireEvent.change(screen.getByLabelText("Vigente desde"), { target: { value: "2026-10-10" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar FC" }));
+    await waitFor(() =>
+      expect(upsertAthleteHeartRates).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        thresholdHr: 170,
+        maxHr: null,
+        vigenteDesde: "2026-10-10",
+      }),
+    );
+  });
+
+  it("el valor anterior, en una línea en su fila; sin cambios, nada", () => {
+    const { unmount } = render(
+      <AthleteThresholdsCard
+        athleteId={ATHLETE}
+        disciplines={DISCIPLINES}
+        physiology={EMPTY_PHYSIOLOGY}
+        bodyWeightKg={null}
+        previos={{ carrera: "3:40 hasta 12 oct", fc: "165 hasta 2 oct" }}
+      />,
+    );
+    expect(screen.getByTestId("umbral-fila-carrera").textContent).toContain("3:40 hasta 12 oct");
+    expect(screen.getByTestId("umbral-fila-fc").textContent).toContain("165 hasta 2 oct");
+    expect(screen.getAllByTestId("umbral-previo")).toHaveLength(2);
+    unmount();
+    renderCard();
+    expect(screen.queryByTestId("umbral-previo")).toBeNull();
   });
 });

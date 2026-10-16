@@ -714,6 +714,47 @@ export type Database = {
           },
         ]
       }
+      athlete_physiology_history: {
+        Row: {
+          athlete_id: string
+          created_at: string
+          css_swim_s_per_100m: number | null
+          ftp_watts: number | null
+          max_hr: number | null
+          threshold_hr: number | null
+          threshold_pace_s_per_km: number | null
+          valid_from: string
+        }
+        Insert: {
+          athlete_id: string
+          created_at?: string
+          css_swim_s_per_100m?: number | null
+          ftp_watts?: number | null
+          max_hr?: number | null
+          threshold_hr?: number | null
+          threshold_pace_s_per_km?: number | null
+          valid_from: string
+        }
+        Update: {
+          athlete_id?: string
+          created_at?: string
+          css_swim_s_per_100m?: number | null
+          ftp_watts?: number | null
+          max_hr?: number | null
+          threshold_hr?: number | null
+          threshold_pace_s_per_km?: number | null
+          valid_from?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "athlete_physiology_history_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_threshold_proposals: {
         Row: {
           athlete_id: string
@@ -4525,6 +4566,10 @@ export type Database = {
       athlete_mark_thread_read: {
         Args: { p_assignment_id?: string; p_athlete_id: string }
         Returns: number
+      }
+      athlete_physiology_fechar: {
+        Args: { p_athlete_id: string; p_columnas: string[]; p_desde: string }
+        Returns: undefined
       }
       athlete_post_message: {
         Args: { p_assignment_id?: string; p_athlete_id: string; p_body: string }

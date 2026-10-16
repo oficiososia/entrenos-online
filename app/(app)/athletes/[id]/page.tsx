@@ -58,6 +58,8 @@ import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-querie
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
+import { textosDeCambiosPrevios } from "@/lib/athletes/umbrales-con-fecha";
+import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
@@ -117,6 +119,7 @@ export default async function AthleteProfilePage({
     ficha,
     icuLink,
     pertenencia,
+    fotosDeUmbrales,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -170,6 +173,9 @@ export default async function AthleteProfilePage({
     fetchIcuLinkStatus(id),
     // Su GRUPO (fail-soft: sin la migración, null = sin grupo y nada cambia).
     createClient().then((supabase) => fetchPertenencia(supabase, id)),
+    // El historial de umbrales, para «3:40 hasta 12 oct» en cada fila. Sin la
+    // migración, ninguna foto; si falla, la línea no sale (es accesoria).
+    createClient().then((supabase) => leerFotosDeUmbrales(supabase, id)),
   ]);
 
   const periodizations = periodizacionesRes.rows;
@@ -635,6 +641,11 @@ export default async function AthleteProfilePage({
                   physiology={physiology}
                   bodyWeightKg={athlete.body_weight_kg}
                   notices={proposalNotices}
+                  previos={
+                    fotosDeUmbrales.ok
+                      ? textosDeCambiosPrevios(fotosDeUmbrales.fotos)
+                      : {}
+                  }
                   propuestaFc={
                     /* La FC del histórico. Sin la FC guardada no se propone:
                        se propondría encima de algo que quizá ya existe. */

@@ -231,3 +231,68 @@ describe("guardarFc · fallos", () => {
     expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(0);
   });
 });
+
+describe("guardarFc · con fecha (umbrales con fecha, 2026-10-16)", () => {
+  const hace = (dias: number) => new Date(Date.now() - dias * 86_400_000).toISOString().slice(0, 10);
+
+  it("«desde» hace 3 días: adelanta SOLO las columnas que cambian, y luego recalcula", async () => {
+    const bd = baseDeDatos({ threshold_hr: 160, max_hr: 190 });
+    const rpc = vi.fn(async () => ({ data: null, error: null }));
+    const cliente = Object.assign(bd.cliente(), { rpc });
+    const desde = hace(3);
+    const r = await guardarFc(cliente, {
+      athleteId: ATLETA,
+      userId: COACH,
+      valores: { maxHr: 190, thresholdHr: 170 },
+      modo: "escribir",
+      vigenteDesde: desde,
+    });
+    expect(r).toMatchObject({ ok: true, tss: { estado: "recalculado" } });
+    expect(rpc).toHaveBeenCalledWith("athlete_physiology_fechar", {
+      p_athlete_id: ATLETA,
+      p_desde: desde,
+      p_columnas: ["threshold_hr"],
+    });
+  });
+
+  it("si no se puede fechar, lo dice y no recalcula", async () => {
+    const bd = baseDeDatos({ threshold_hr: 160, max_hr: 190 });
+    const rpc = vi.fn(async () => ({ data: null, error: { code: "42501", message: "no puedes" } }));
+    const r = await guardarFc(Object.assign(bd.cliente(), { rpc }), {
+      athleteId: ATLETA,
+      userId: COACH,
+      valores: { maxHr: 190, thresholdHr: 170 },
+      modo: "escribir",
+      vigenteDesde: hace(3),
+    });
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.error).toMatch(/^La FC se guardó, pero vale desde hoy/);
+    expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(0);
+  });
+
+  it("el recálculo pone cada sesión con la FC de SU día: lo de antes del cambio, con la de antes", async () => {
+    // El estado que deja la base tras el cambio a 170 vigente desde el 2-mar.
+    const bd = baseDeDatos({ threshold_hr: 160, max_hr: 190 });
+    const foto = (valid_from: string, threshold_hr: number) => ({
+      athlete_id: ATLETA,
+      valid_from,
+      threshold_hr,
+      max_hr: 190,
+      ftp_watts: null,
+      threshold_pace_s_per_km: null,
+      css_swim_s_per_100m: null,
+    });
+    bd.tablas.athlete_physiology_history = [foto("1900-01-01", 160), foto("2026-03-02", 170)];
+    const r = await guardarFc(bd.cliente(), {
+      athleteId: ATLETA,
+      userId: COACH,
+      valores: { maxHr: 190, thresholdHr: 170 },
+      modo: "escribir",
+    });
+    expect(r).toMatchObject({ ok: true, tss: { estado: "recalculado", actualizadas: 3 } });
+    const tss = new Map(bd.filas("trainingpeaks_activities").map((f) => [f.id, Number(f.tss)]));
+    expect(tss.get("tp-1")).toBeCloseTo(87.9, 1); // 1-mar: (150/160)² × 100
+    expect(tss.get("tp-2")).toBeCloseTo(77.9, 1); // 2-mar: (150/170)² × 100
+  });
+});

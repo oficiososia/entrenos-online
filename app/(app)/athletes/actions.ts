@@ -38,6 +38,17 @@ import {
   type TssRecalculo,
 } from "@/lib/athletes/threshold-sync";
 import { recalcularTssDelAtleta } from "@/lib/athletes/recalcular-tss";
+import {
+  CAMPO_DE_COLUMNA,
+  comprobarVigenteDesde,
+  esColumnaDelTss,
+  hoyUtc,
+  inicioDelValorQueSeVa,
+  mensajeSinFechar,
+} from "@/lib/athletes/umbrales-con-fecha";
+import { fecharUmbral } from "@/lib/athletes/umbrales-con-fecha-core";
+import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
+import { registrarError } from "@/lib/errores-registro";
 import { parseYearsExperienceFields } from "@/lib/athletes/experience";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
 
@@ -380,6 +391,12 @@ export async function updateAthleteLevel(
  * Un recálculo fallido NO tumba el guardado —el umbral y las zonas ya están
  * bien—, pero se dice.
  *
+ * Y CON FECHA (2026-10-16): el espejo deja su foto en el historial
+ * (`athlete_physiology_history`, lo hace la base sola) y el recálculo pone
+ * cada actividad con los umbrales de SU día — lo de antes del cambio no se
+ * mueve. `vigenteDesde` (YYYY-MM-DD, por defecto hoy, nunca futura) adelanta
+ * esa foto al día del test (`fecharUmbral`).
+ *
  * Es la única puerta de escritura del umbral: la del entrenador y la de
  * adoptar una propuesta del atleta (`adoptThresholdProposal`).
  */
@@ -391,11 +408,15 @@ export async function upsertAthleteThreshold(input: {
   /** Ciclismo: FTP en vatios absolutos (opcional; si falta se deriva de W/kg × peso). */
   cyclingWatts?: number | null;
   notes?: string | null;
+  /** Desde qué día vale (YYYY-MM-DD). Ausente = hoy. */
+  vigenteDesde?: string | null;
 }): Promise<ActionResult<{ tss: TssRecalculo }>> {
   const parsed = athleteThresholdSchema.safeParse(input);
   if (!parsed.success) {
     return { ok: false, error: firstZodMessage(parsed.error) };
   }
+  const fechaMala = comprobarVigenteDesde(input.vigenteDesde, hoyUtc());
+  if (fechaMala) return { ok: false, error: fechaMala };
 
   const supabase = await createClient();
   const { error } = await supabase.from("athlete_thresholds").upsert(
@@ -470,7 +491,18 @@ export async function upsertAthleteThreshold(input: {
         };
       }
 
-      // --- El TSS de las actividades, con el umbral nuevo ------------------
+      // --- Desde el día del test, si no es hoy ------------------------------
+      const fechada = await fecharUmbral(
+        supabase,
+        parsed.data.athleteId,
+        input.vigenteDesde,
+        Object.keys(patch).filter(esColumnaDelTss),
+      );
+      if (!fechada.ok) {
+        return { ok: false, error: mensajeSinFechar("El umbral", input.vigenteDesde as string) };
+      }
+
+      // --- El TSS de las actividades, cada una con los umbrales de su día --
       tss = await recalcularTssDelAtleta(
         supabase,
         parsed.data.athleteId,
@@ -532,12 +564,15 @@ export async function adoptThresholdProposal(input: {
   disciplineId: number;
   proposedPaceSeconds: number | null;
   proposedCyclingDecimal: number | null;
+  /** Desde qué día vale (YYYY-MM-DD). Ausente = hoy. */
+  vigenteDesde?: string | null;
 }): Promise<ActionResult<{ tss: TssRecalculo }>> {
   const res = await upsertAthleteThreshold({
     athleteId: input.athleteId,
     disciplineId: input.disciplineId,
     thresholdPaceSeconds: input.proposedPaceSeconds,
     thresholdCyclingDecimal: input.proposedCyclingDecimal,
+    vigenteDesde: input.vigenteDesde,
   });
   if (!res.ok) return res;
 
@@ -562,7 +597,10 @@ export async function adoptThresholdProposal(input: {
  * atleta antes de 2026-10-11, cuando su app escribía ahí directamente—, lo
  * devuelve al umbral del entrenador (o a vacío si no tiene umbral propio) y
  * recalcula el TSS: descartar y seguir midiendo la carga con el número
- * rechazado no sería descartar (`physiologyTrasDescartar`).
+ * rechazado no sería descartar (`physiologyTrasDescartar`). Y lo hace HACIA
+ * ATRÁS: con el historial de umbrales (2026-10-16) el pasado ya no se
+ * recalcula con el valor de hoy, así que el número rechazado se corrige en
+ * todo el tramo en que estuvo (`inicioDelValorQueSeVa` + `fecharUmbral`).
  */
 export async function discardThresholdProposal(input: {
   athleteId: string;
@@ -573,7 +611,7 @@ export async function discardThresholdProposal(input: {
 
   // Lo que hace falta para decidir si physiology lleva el valor del atleta.
   // Se lee ANTES de cerrar la propuesta: si falla, no se cierra nada.
-  const [propuestaRes, physRes, umbralRes, atletaRes] = await Promise.all([
+  const [propuestaRes, physRes, umbralRes, atletaRes, fotosRes] = await Promise.all([
     supabase
       .from("athlete_threshold_proposals")
       .select("proposed_pace_seconds, proposed_cycling_decimal")
@@ -596,9 +634,14 @@ export async function discardThresholdProposal(input: {
       .select("body_weight_kg")
       .eq("id", input.athleteId)
       .maybeSingle(),
+    leerFotosDeUmbrales(supabase, input.athleteId),
   ]);
   const fallo =
-    propuestaRes.error ?? physRes.error ?? umbralRes.error ?? atletaRes.error;
+    propuestaRes.error ??
+    physRes.error ??
+    umbralRes.error ??
+    atletaRes.error ??
+    (fotosRes.ok ? null : fotosRes.error);
   if (fallo) {
     console.error("[discardThresholdProposal:lectura]", fallo);
     return { ok: false, error: "No hemos podido descartar la propuesta." };
@@ -665,6 +708,29 @@ export async function discardThresholdProposal(input: {
         error:
           "La propuesta está descartada, pero el TSS sigue calculándose con el valor del atleta. Vuelve a intentarlo.",
       };
+    }
+    // Hacia atrás: el tramo del historial que llevaba el número rechazado.
+    const columna = Object.keys(patch).find(esColumnaDelTss);
+    const desde =
+      columna && fotosRes.ok && physRes.data
+        ? inicioDelValorQueSeVa(
+            fotosRes.fotos,
+            CAMPO_DE_COLUMNA[columna],
+            physRes.data[columna as keyof typeof physRes.data] ?? null,
+          )
+        : null;
+    if (columna && desde) {
+      const fechada = await fecharUmbral(supabase, input.athleteId, desde, [columna]);
+      if (!fechada.ok) {
+        registrarError("atletas.descartar_hacia_atras", fechada.error, {
+          contexto: { athleteId: input.athleteId, columna, desde },
+        });
+        return {
+          ok: false,
+          error:
+            "La propuesta está descartada y desde hoy cuenta tu umbral, pero el TSS de antes sigue con el valor del atleta: no se ha podido corregir su historial.",
+        };
+      }
     }
     tss = await recalcularTssDelAtleta(
       supabase,

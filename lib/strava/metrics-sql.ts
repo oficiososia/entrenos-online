@@ -1,6 +1,7 @@
 /**
  * Capa con base de datos de las métricas de `lib/strava/metrics.ts` (que es
- * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), el PMC
+ * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`, los de hoy;
+ * `getUmbralesPorFecha`, los de cada día, para el TSS), el PMC
  * (`getAthletePMC`, `getAthletePmcPorDisciplina`), el CTL de hoy
  * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`, sobre
  * `formaPrevista`).
@@ -19,6 +20,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import {
+  esFaltaDeEsquema,
   leerActividades,
   leerTodas,
 } from "@/lib/actividades/leer";
@@ -64,7 +66,9 @@ function addDaysIso(iso: string, days: number): string {
 }
 
 /**
- * Carga los umbrales fisiológicos del atleta. Devuelve nulls si no hay fila.
+ * Carga los umbrales fisiológicos ACTUALES del atleta. Devuelve nulls si no
+ * hay fila. El TSS de una actividad no usa estos, sino los de su día
+ * (`getUmbralesPorFecha`).
  */
 export async function getAthleteThresholds(
   supabase: SC,
@@ -87,6 +91,106 @@ export async function getAthleteThresholds(
     thresholdPaceSPerKm: data?.threshold_pace_s_per_km ?? null,
     cssSwimSPer100m: data?.css_swim_s_per_100m ?? null,
   };
+}
+
+/* ------------------------------------------------ Los umbrales con fecha --- */
+
+/**
+ * Una FOTO de los umbrales del TSS (`athlete_physiology_history`, migración
+ * 20261016150000): los valores de `athlete_physiology` vigentes desde
+ * `validFrom` (YYYY-MM-DD) hasta la foto siguiente. Las escribe SOLO la base:
+ * un disparador en cada cambio de `athlete_physiology` y
+ * `athlete_physiology_fechar` para «vigente desde» un día pasado. La primera
+ * de cada atleta va al 1900-01-01: el primer valor conocido vale hacia atrás.
+ */
+export interface FotoDeUmbrales extends PhysiologyThresholds {
+  validFrom: string;
+}
+
+export type LecturaDeFotos =
+  | { ok: true; fotos: FotoDeUmbrales[] }
+  | { ok: false; error: string };
+
+/**
+ * Las fotos de los umbrales del atleta, de la más vieja a la más nueva. Sin la
+ * tabla (migración sin aplicar) es `ok` con ninguna: sin historial, todo como
+ * antes. Cualquier otro fallo es `ok: false` — recalcular el pasado con el
+ * umbral de hoy es justo lo que el historial existe para evitar.
+ */
+export async function leerFotosDeUmbrales(
+  supabase: SC,
+  athleteId: string,
+): Promise<LecturaDeFotos> {
+  const { data, error } = await supabase
+    .from("athlete_physiology_history")
+    .select(
+      "valid_from, ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m",
+    )
+    .eq("athlete_id", athleteId)
+    .order("valid_from", { ascending: true });
+  if (error) {
+    if (esFaltaDeEsquema(error)) return { ok: true, fotos: [] };
+    console.error("[metrics-sql.leerFotosDeUmbrales]", error);
+    return { ok: false, error: error.message };
+  }
+  const fotos = (data ?? []).map((f) => ({
+    validFrom: String(f.valid_from).slice(0, 10),
+    ftpWatts: f.ftp_watts ?? null,
+    thresholdHr: f.threshold_hr ?? null,
+    maxHr: f.max_hr ?? null,
+    thresholdPaceSPerKm: f.threshold_pace_s_per_km ?? null,
+    cssSwimSPer100m: f.css_swim_s_per_100m ?? null,
+  }));
+  fotos.sort((a, b) => a.validFrom.localeCompare(b.validFrom));
+  return { ok: true, fotos };
+}
+
+/**
+ * Los umbrales vigentes el día `dia` (YYYY-MM-DD): la foto con el mayor
+ * `validFrom <= dia`; antes de la primera, la primera (vale hacia atrás); sin
+ * fotos, `actuales` — exactamente lo de antes del historial. Pura; `fotos`
+ * ordenadas de vieja a nueva (`leerFotosDeUmbrales`).
+ */
+export function umbralesVigentes(
+  fotos: readonly FotoDeUmbrales[],
+  dia: string,
+  actuales: PhysiologyThresholds,
+): PhysiologyThresholds {
+  if (fotos.length === 0) return actuales;
+  let vigente = fotos[0];
+  for (const f of fotos) {
+    if (f.validFrom > dia) break;
+    vigente = f;
+  }
+  return {
+    ftpWatts: vigente.ftpWatts,
+    thresholdHr: vigente.thresholdHr,
+    maxHr: vigente.maxHr,
+    thresholdPaceSPerKm: vigente.thresholdPaceSPerKm,
+    cssSwimSPer100m: vigente.cssSwimSPer100m,
+  };
+}
+
+/** Los umbrales con los que se calcula el TSS de una actividad de ese día. */
+export type UmbralesDelDia = (dia: string) => PhysiologyThresholds;
+
+/**
+ * Los umbrales DE CADA DÍA del atleta: una actividad hecha con 3:40 sigue con
+ * 3:40 aunque hoy su umbral sea 3:35. Sin historial (tabla ausente o vacía),
+ * los actuales para todo, como siempre. `null` si el historial no se pudo
+ * leer: entonces no se recalcula nada.
+ */
+export async function getUmbralesPorFecha(
+  supabase: SC,
+  athleteId: string,
+): Promise<UmbralesDelDia | null> {
+  const [actuales, lectura] = await Promise.all([
+    getAthleteThresholds(supabase, athleteId),
+    leerFotosDeUmbrales(supabase, athleteId),
+  ]);
+  if (!lectura.ok) return null;
+  const { fotos } = lectura;
+  return (dia) => umbralesVigentes(fotos, dia, actuales);
 }
 
 /* ------------------------------------------------------- La carga (leer) --- */

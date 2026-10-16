@@ -20,11 +20,17 @@ import { revalidatePath } from "next/cache";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { guardarFc, type ResultadoGuardarFc, type ValoresFc } from "@/lib/athletes/guardar-fc-core";
+import { comprobarVigenteDesde, hoyUtc } from "@/lib/athletes/umbrales-con-fecha";
 
 export type ResultadoFc = ResultadoGuardarFc;
 
-/** Entero en lpm entre 30 y 260, o `null`. Devuelve el error, o `null` si vale. */
-function validar(valores: ValoresFc): string | null {
+/**
+ * Entero en lpm entre 30 y 260, o `null`; y «desde» un día que no sea futuro.
+ * Devuelve el error, o `null` si vale.
+ */
+function validar(valores: ValoresFc, vigenteDesde: string | null | undefined): string | null {
+  const fechaMala = comprobarVigenteDesde(vigenteDesde, hoyUtc());
+  if (fechaMala) return fechaMala;
   for (const [label, value] of [
     ["FC umbral", valores.thresholdHr],
     ["FC máxima", valores.maxHr],
@@ -51,14 +57,22 @@ export async function upsertAthleteHeartRates(input: {
   athleteId: string;
   thresholdHr: number | null;
   maxHr: number | null;
+  /** Desde qué día vale (YYYY-MM-DD). Ausente = hoy. */
+  vigenteDesde?: string | null;
 }): Promise<ResultadoFc> {
   const valores = { thresholdHr: input.thresholdHr, maxHr: input.maxHr };
-  const invalido = validar(valores);
+  const invalido = validar(valores, input.vigenteDesde);
   if (invalido) return { ok: false, error: invalido };
 
   const user = await requireUser();
   const supabase = await createClient();
-  const r = await guardarFc(supabase, { athleteId: input.athleteId, userId: user.id, valores, modo: "escribir" });
+  const r = await guardarFc(supabase, {
+    athleteId: input.athleteId,
+    userId: user.id,
+    valores,
+    modo: "escribir",
+    vigenteDesde: input.vigenteDesde,
+  });
   if (r.ok) revalidar(input.athleteId);
   return r;
 }
@@ -72,17 +86,25 @@ export async function usarFcDelHistorico(input: {
   athleteId: string;
   thresholdHr: number | null;
   maxHr: number | null;
+  /** Desde qué día vale (YYYY-MM-DD). Ausente = hoy. */
+  vigenteDesde?: string | null;
 }): Promise<ResultadoFc> {
   const valores = { thresholdHr: input.thresholdHr, maxHr: input.maxHr };
   if (valores.thresholdHr == null && valores.maxHr == null) {
     return { ok: false, error: "No hay FC del histórico que usar." };
   }
-  const invalido = validar(valores);
+  const invalido = validar(valores, input.vigenteDesde);
   if (invalido) return { ok: false, error: invalido };
 
   const user = await requireUser();
   const supabase = await createClient();
-  const r = await guardarFc(supabase, { athleteId: input.athleteId, userId: user.id, valores, modo: "solo-vacios" });
+  const r = await guardarFc(supabase, {
+    athleteId: input.athleteId,
+    userId: user.id,
+    valores,
+    modo: "solo-vacios",
+    vigenteDesde: input.vigenteDesde,
+  });
   if (r.ok) revalidar(input.athleteId);
   return r;
 }

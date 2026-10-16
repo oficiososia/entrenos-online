@@ -7,6 +7,10 @@ import {
   getAthletePmcCompleto,
   getAthletePmcForecast,
   getCtlDeHoy,
+  getUmbralesPorFecha,
+  leerFotosDeUmbrales,
+  umbralesVigentes,
+  type FotoDeUmbrales,
 } from "@/lib/strava/metrics-sql";
 import { formaPrevista, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
 
@@ -429,5 +433,72 @@ describe("getAthletePmcForecast — sin carga leída no hay previsión, y nunca 
     const r = await getAthletePmcForecast(clienteFalso({ falla: "workout_assignments" }).supabase, ATLETA, 90, 60);
     expect(r.estado).toBe("error");
     expect(r.forecast).toEqual([]);
+  });
+});
+
+/* ------------------------------------------------ Los umbrales con fecha --- */
+
+describe("los umbrales de cada día (athlete_physiology_history)", () => {
+  const HOY_UMBRALES = { ftpWatts: 260, thresholdHr: 170, maxHr: 190, thresholdPaceSPerKm: 215, cssSwimSPer100m: 88 };
+  const foto = (validFrom: string, ritmo: number): FotoDeUmbrales => ({ ...HOY_UMBRALES, validFrom, thresholdPaceSPerKm: ritmo });
+  const FOTOS = [foto("1900-01-01", 220), foto("2026-10-13", 215)];
+
+  it("la foto vigente es la de mayor fecha que no pasa del día", () => {
+    expect(umbralesVigentes(FOTOS, "2026-10-12", HOY_UMBRALES).thresholdPaceSPerKm).toBe(220);
+    expect(umbralesVigentes(FOTOS, "2026-10-13", HOY_UMBRALES).thresholdPaceSPerKm).toBe(215);
+    expect(umbralesVigentes(FOTOS, "2026-12-01", HOY_UMBRALES).thresholdPaceSPerKm).toBe(215);
+  });
+
+  it("antes de la primera foto, la primera; sin fotos, los de hoy", () => {
+    expect(umbralesVigentes([foto("2026-10-01", 220)], "2026-01-01", HOY_UMBRALES).thresholdPaceSPerKm).toBe(220);
+    expect(umbralesVigentes([], "2026-01-01", HOY_UMBRALES)).toEqual(HOY_UMBRALES);
+  });
+
+  /** Cliente mínimo: la fila de hoy y la lectura del historial. */
+  function cliente(historial: { data: unknown[] | null; error: { code: string; message: string } | null }) {
+    function from(tabla: string) {
+      const api = {
+        select: () => api,
+        eq: () => api,
+        order: () => Promise.resolve(historial),
+        maybeSingle: () =>
+          Promise.resolve({
+            data:
+              tabla === "athlete_physiology"
+                ? { ftp_watts: 260, threshold_hr: 170, max_hr: 190, threshold_pace_s_per_km: 215, css_swim_s_per_100m: 88 }
+                : null,
+            error: null,
+          }),
+      };
+      return api;
+    }
+    return { from } as unknown as SupabaseClient<Database>;
+  }
+
+  it("sin la tabla (migración sin aplicar) no es un fallo: ninguna foto, y los de hoy para todo", async () => {
+    const sb = cliente({ data: null, error: { code: "PGRST205", message: "Could not find the table" } });
+    expect(await leerFotosDeUmbrales(sb, ATLETA)).toEqual({ ok: true, fotos: [] });
+    const delDia = await getUmbralesPorFecha(sb, ATLETA);
+    expect(delDia?.("2020-01-01")).toEqual(HOY_UMBRALES);
+  });
+
+  it("lee las fotos ordenadas y elige por día", async () => {
+    const sb = cliente({
+      data: [
+        { valid_from: "2026-10-13", ftp_watts: 260, threshold_hr: 170, max_hr: 190, threshold_pace_s_per_km: 215, css_swim_s_per_100m: 88 },
+        { valid_from: "1900-01-01", ftp_watts: 250, threshold_hr: 165, max_hr: 190, threshold_pace_s_per_km: 220, css_swim_s_per_100m: 90 },
+      ],
+      error: null,
+    });
+    const delDia = await getUmbralesPorFecha(sb, ATLETA);
+    expect(delDia?.("2026-10-06")).toMatchObject({ thresholdPaceSPerKm: 220, ftpWatts: 250, thresholdHr: 165 });
+    expect(delDia?.("2026-10-15")).toMatchObject({ thresholdPaceSPerKm: 215, ftpWatts: 260, thresholdHr: 170 });
+  });
+
+  it("un fallo de verdad es `null`: sin historial no se recalcula", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const sb = cliente({ data: null, error: { code: "57014", message: "timeout" } });
+    expect(await getUmbralesPorFecha(sb, ATLETA)).toBeNull();
+    error.mockRestore();
   });
 });

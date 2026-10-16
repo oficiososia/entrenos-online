@@ -19,6 +19,11 @@ import { Button } from "@/components/ui/button";
 import { usarFcDelHistorico } from "@/app/(app)/athletes/[id]/physiology-actions";
 import { avisarUmbralGuardado } from "@/components/athletes/umbral-guardado-aviso";
 import {
+  VigenteDesde,
+  useVigenteDesde,
+  vigenteDesdeParaGuardar,
+} from "@/components/athletes/vigente-desde";
+import {
   textoDelRespaldo,
   valoresAUsar,
   type PropuestaFc,
@@ -33,6 +38,7 @@ export function FcDelHistorico({
 }) {
   const router = useRouter();
   const [usando, setUsando] = React.useState(false);
+  const { desde, setDesde } = useVigenteDesde();
   const usar = valoresAUsar(propuesta);
   const respaldo = textoDelRespaldo(propuesta);
   const { maxHr, umbral } = propuesta;
@@ -41,7 +47,11 @@ export function FcDelHistorico({
     if (usando || !usar) return;
     setUsando(true);
     try {
-      const res = await usarFcDelHistorico({ athleteId, ...usar });
+      const res = await usarFcDelHistorico({
+        athleteId,
+        ...usar,
+        vigenteDesde: vigenteDesdeParaGuardar(desde),
+      });
       if (!res.ok) {
         toast.error(res.error);
         return;
@@ -94,6 +104,7 @@ export function FcDelHistorico({
               </>
             ) : null}
           </span>
+          <VigenteDesde id="fc-del-historico-desde" value={desde} onChange={setDesde} />
           <Button
             type="button"
             onClick={() => void handleUsar()}
