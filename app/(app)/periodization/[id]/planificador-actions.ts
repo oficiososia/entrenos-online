@@ -96,7 +96,8 @@ export async function sugerenciasParaElHueco(input: {
     workout_id: s.workoutId,
     familia: s.familia,
     copiar_de: s.copiarDe,
-    porque: s.porque,
+    // El registro guarda el porqué tal como se enseñó: sus etiquetas.
+    porque: s.etiquetas.map((e) => e.texto).join(" · "),
   }));
   const ids = await registrarMostradas(supabase, filas);
   if (ids) planas.forEach((s, i) => (s.decisionId = ids[i] ?? null));

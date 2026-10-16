@@ -50,8 +50,17 @@ export interface Desplazamiento {
   mesVisible: string | null;
   /** Posición de `mesVisible` en `meses` (−1 si aún no hay). */
   iMes: number;
+  /** La semana (columna) que se ve a la izquierda; −1 antes de medir. */
+  semanaVisible: number;
+  /** ¿Quedan semanas a la izquierda? Lo que enciende ◀. */
+  hayAntes: boolean;
   irASemana: (i: number) => void;
   irAMes: (k: number) => void;
+  /**
+   * ◀: al principio del mes que se ve si se está a mitad de él; si ya se
+   * está en su primera semana, al mes anterior.
+   */
+  irAlMesAnterior: () => void;
   irAHoy: () => void;
 }
 
@@ -77,6 +86,7 @@ export function useDesplazamientoPorSemanas({
   const meses = mesesDeLasSemanas(lunes);
   const scroller = React.useRef<HTMLDivElement | null>(null);
   const [mesVisible, setMesVisible] = React.useState<string | null>(null);
+  const [semanaVisible, setSemanaVisible] = React.useState(-1);
   const centrado = React.useRef(false);
   const [iInicial] = React.useState(() => {
     for (const c of candidatosIniciales) {
@@ -91,7 +101,10 @@ export function useDesplazamientoPorSemanas({
     if (!el) return;
     const i = Math.min(n - 1, Math.max(0, Math.round(el.scrollLeft / SEMANA_PX)));
     const l = lunes[i];
-    if (l) setMesVisible(`${l.slice(0, 7)}-01`);
+    if (l) {
+      setMesVisible(`${l.slice(0, 7)}-01`);
+      setSemanaVisible(i);
+    }
   }, [lunes, n]);
 
   // Centrar al abrir. La tabla puede nacer oculta (otra pestaña de la ficha):
@@ -122,19 +135,39 @@ export function useDesplazamientoPorSemanas({
     if (k < 0 || k >= meses.length) return;
     irASemana(primeraDelMes(k));
   };
+  const irAlMesAnterior = () => {
+    if (iMes < 0) return;
+    const inicio = primeraDelMes(iMes);
+    if (semanaVisible > inicio) irASemana(inicio);
+    else irAMes(iMes - 1);
+  };
   const irAHoy = () => {
     const i = lunes.indexOf(lunesDe(hoy));
     irASemana(Math.max(0, (i >= 0 ? i : 0) - 1));
   };
 
-  return { scroller, leerMes, meses, mesVisible, iMes, irASemana, irAMes, irAHoy };
+  return {
+    scroller,
+    leerMes,
+    meses,
+    mesVisible,
+    iMes,
+    semanaVisible,
+    hayAntes: semanaVisible > 0,
+    irASemana,
+    irAMes,
+    irAlMesAnterior,
+    irAHoy,
+  };
 }
 
 /** ◀ mes ▶ y «Hoy»: los controles del desplazamiento (todos de 44 px al tacto). */
 export function SaltosDeSemanas({ d }: { d: Desplazamiento }) {
   return (
     <div role="group" aria-label="Ir a" className="flex items-center gap-1">
-      <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Mes anterior" disabled={d.iMes <= 0} onClick={() => d.irAMes(d.iMes - 1)}>
+      {/* ◀ se enciende mientras quede alguna semana a la izquierda, aunque
+          sea del mismo mes (la semana de hoy puede ir antes del plan). */}
+      <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Mes anterior" disabled={!d.hayAntes} onClick={d.irAlMesAnterior}>
         <ChevronLeft aria-hidden="true" />
       </Button>
       <select

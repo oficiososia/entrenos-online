@@ -30,9 +30,10 @@ import { isDisciplineCode } from "@/lib/workouts/codigos";
  * seguidos diciendo `p1` son la mejor prueba de que ahí no hay progresión), y
  * lleva su etiqueta de estado. Y hay tres etiquetas distintas, no una:
  *
- *   · "Un peldaño (por diseño)"  Z1/Z2 son rodajes — se definen por función y
+ *   · "1 peldaño"                Z1/Z2 son rodajes — se definen por función y
  *                                la dosis la pone la semana. NO es una carencia
- *                                y no se pinta como tal.
+ *                                y no se pinta como tal (gris, no ámbar; el
+ *                                porqué no va en pantalla: QA iPad 16-oct).
  *   · "Sin escalera todavía"     de Z3 para arriba: la celda existe y es plana.
  *                                Se arregla añadiendo peldaños a esa celda.
  *   · "Sin celda"                la coordenada NO existe en tu biblioteca: el
@@ -95,7 +96,8 @@ function ChipDeEstado({ celda }: { celda: TrayectoriaDeCelda }) {
 /**
  * El recorrido: una parada por sesión, en su semana. Se pintan TODAS —también
  * las repetidas— porque ver ocho `p1` seguidos es exactamente lo que hace
- * visible que esa celda no sube.
+ * visible que esa celda no sube. Sin `title` (ni la leyenda «S = semana…» ni
+ * la fecha de cada parada): en el iPad no hay hover, y S y p ya se leen.
  */
 function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
   return (

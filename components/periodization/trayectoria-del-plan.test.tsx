@@ -164,6 +164,8 @@ describe("TrayectoriaDelPlanView", () => {
     expect(cuerpo).toContain("1 sin celda");
     // Sin frases que expliquen la pantalla (dueño, 16-oct): los números, sí.
     expect(cuerpo).not.toMatch(/por diseño|de sus \d+ peldaños|Z1\/Z2 sin escalera|en tu biblioteca/);
+    // Nada solo con hover (QA iPad 16-oct).
+    expect(screen.getByTestId("trayectoria-del-plan").querySelectorAll("[title]")).toHaveLength(0);
     expect(cuerpo).toContain("1 con escalera");
   });
 

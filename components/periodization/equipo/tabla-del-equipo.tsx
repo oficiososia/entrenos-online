@@ -27,7 +27,6 @@ import Link from "next/link";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
-import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import {
   columnasDelEquipo,
   seccionesPorGrupo,
@@ -53,11 +52,22 @@ export const ETIQUETA_PX = 248;
 /** Alto de una fila: 48 px, por encima de los 44 del dedo. */
 const FILA = "h-12";
 
+/**
+ * El nombre, ENTERO a la vista: hasta dos líneas en los 48 px de la fila
+ * («Javi Campeonato» / «(prueba)»), y solo un nombre de más de dos líneas
+ * lleva «…». Sin `title`: en el iPad no hay hover.
+ */
+const NOMBRE_CLS = "line-clamp-2 whitespace-normal break-words leading-tight";
+
+/**
+ * Una semana de un atleta: la letra del tipo y las horas (y el nombre del
+ * bloque en su primera semana). Sin `title`: en el iPad no hay hover, y lo que
+ * decía (bloque · tipo · horas) ya está en la celda y en su fila.
+ */
 function Celda({ c }: { c: CeldaDelEquipo }) {
-  const palabra = c.tipo ? (microcycleTypeLabel(c.tipo) ?? c.tipo) : null;
   const horas = formatNumber(c.horas, 1);
   return (
-    <span title={[c.bloque, palabra, `${horas} h`].filter(Boolean).join(" · ")} className={cn("flex min-w-0 flex-col items-stretch justify-center", FILA)}>
+    <span className={cn("flex min-w-0 flex-col items-stretch justify-center", FILA)}>
       {c.inicioDeBloque ? (
         <span data-nombre-de-bloque className="truncate px-1 text-left text-[10px] leading-tight text-muted-foreground">
           {c.bloque}
@@ -141,14 +151,13 @@ export function TablaDelEquipo({ filas, hoy }: { filas: FilaDelEquipo[]; hoy: st
                         {f.planAbierto ? (
                           <Link
                             href={hrefDeVistaDelAtleta(f.atleta.id, f.planAbierto.id, "foto")}
-                            title={f.atleta.nombre}
                             className="flex h-11 min-w-0 flex-1 items-center text-sm font-medium text-foreground hover:underline"
                           >
-                            <span className="truncate">{f.atleta.nombre}</span>
+                            <span className={NOMBRE_CLS}>{f.atleta.nombre}</span>
                           </Link>
                         ) : (
-                          <span title={f.atleta.nombre} className="flex h-11 min-w-0 flex-1 items-center text-sm text-muted-foreground">
-                            <span className="truncate">{f.atleta.nombre}</span>
+                          <span className="flex h-11 min-w-0 flex-1 items-center text-sm text-muted-foreground">
+                            <span className={NOMBRE_CLS}>{f.atleta.nombre}</span>
                           </span>
                         )}
                         <Button variant="outline" className="h-11 shrink-0 px-3" render={<Link href={`/athletes/${f.atleta.id}/temporada`} />}>
