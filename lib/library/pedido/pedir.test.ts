@@ -11,8 +11,9 @@ vi.mock("./buscar-queries", () => ({
   objetivoDelPedido: () => "mantenimiento",
   NIVEL_DE_REFERENCIA: 10,
 }));
+const nivelesDeLaPropuesta = vi.fn(async () => ({ ok: true, data: [{ nivel: 10, texto: "6x4’ PZ4 r=2’ PZ1" }] as Array<{ nivel: number; texto: string | null }> }));
 vi.mock("./guardar", () => ({
-  nivelesDeLaPropuesta: vi.fn(async () => ({ ok: true, data: [{ nivel: 10, texto: "6x4’ PZ4 r=2’ PZ1" }] })),
+  nivelesDeLaPropuesta: (...a: unknown[]) => (nivelesDeLaPropuesta as (...x: unknown[]) => unknown)(...a),
 }));
 
 import { EXCLUSIONES_MAXIMAS, exclusionesDelPedido, proponer } from "@/lib/library/pedido/pedir";
@@ -65,5 +66,33 @@ describe("proponer", () => {
     const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: false, propuesta: null, error: "La IA no ha devuelto un entreno. Inténtalo de nuevo.", intentos: 1, costeUsd: null }));
     const r = await proponer({} as never, { texto: "2 h bici series Z4" }, { proponer: ia });
     expect(r.ok && r.data.tipo === "fallo" && r.data.error).toBe("La IA no ha devuelto un entreno. Inténtalo de nuevo.");
+  });
+
+  it("si la cadena no la baja a todos los niveles, vuelve como fallo con «sin derivar» (nunca la tabla vacía en silencio)", async () => {
+    nivelesDeLaPropuesta.mockResolvedValueOnce({
+      ok: true,
+      data: [...Array.from({ length: 9 }, (_, i) => ({ nivel: i + 1, texto: null })), { nivel: 10, texto: "8x10’ PZ4 r=2’PZ2" }],
+    });
+    const ia = vi.fn(
+      async (): Promise<ResultadoDelPedido> => ({
+        ok: true,
+        intentos: 1,
+        costeUsd: 0.004,
+        propuesta: {
+          principal: "8x10’ PZ4 r=2’PZ2",
+          contexto: null,
+          zonaDelResto: null,
+          verificacion: { ok: true, violaciones: [], medida: {} as never, marco: null, duplicadoDe: null },
+          escalera: null,
+          violaciones: [],
+          ok: true,
+        },
+      }),
+    );
+    const r = await proponer({} as never, { texto: "2h30 bici series Z4" }, { proponer: ia });
+    expect(r.ok && r.data.tipo).toBe("fallo");
+    const p = r.ok ? r.data.propuesta : null;
+    expect(p?.ok).toBe(false);
+    expect(p?.violaciones.join()).toMatch(/sin derivar en N1–N9/);
   });
 });

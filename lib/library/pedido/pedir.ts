@@ -10,6 +10,11 @@
  * (`exclusionesDelPedido`); la verificación lo hace cumplir. Cada pulsación es
  * una propuesta nueva: pulsar otra vez propone otra. Sin tabla nueva (§6).
  *
+ * Y una propuesta que la cadena de los diez niveles no baja a todos ellos
+ * (`nivelesSinDerivar`, `editar-propuesta.ts`: p. ej. una principal más grande
+ * que lo más grande que él tiene en N10) vuelve como «fallo» con su línea roja,
+ * nunca con la tabla de niveles vacía en silencio.
+ *
  * Quién lo llama: `app/(app)/library/pedido-actions.ts`. La llamada a la IA se
  * inyecta (`deps.proponer`) para que los tests no toquen ningún proveedor.
  */
@@ -28,6 +33,7 @@ import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
 import { nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
 import { leerPedido, type Pedido } from "./leer-pedido";
 import { lineasDeLaSesion } from "./marco";
+import { nivelesSinDerivar, violacionSinDerivar } from "./editar-propuesta";
 
 type Db = SupabaseClient<Database>;
 
@@ -100,6 +106,8 @@ export interface PropuestaParaEnsenar {
   nivel: number;
   principal: string;
   contexto: string | null;
+  /** La zona del resto con la que se hizo el marco (la de la IA o la del pedido); al corregir, la misma. */
+  zonaDelResto: string | null;
   /** La sesión entera, una parte por línea. */
   lineas: string[];
   /** En su orden de guardado (descarga, base, +1…); solo la base si no hay escalera. */
@@ -158,20 +166,28 @@ export async function proponer(
     nivel,
     p.principal,
   );
+  // Una propuesta que la cadena no baja a todos los niveles no se da por buena:
+  // se enseña con lo que falla y «Guardar» apagado (él puede corregirla). Antes
+  // la tabla de niveles salía vacía sin decir nada.
+  const sinDerivar = niveles.ok ? violacionSinDerivar(nivelesSinDerivar(niveles.data, nivel)) : null;
+  const violaciones = sinDerivar ? [...p.violaciones, sinDerivar] : p.violaciones;
+  const ok = r.ok && sinDerivar == null;
   const ensenar: PropuestaParaEnsenar = {
     objetivo,
     nivel,
     principal: p.principal,
     contexto: p.contexto,
+    zonaDelResto: p.zonaDelResto,
     lineas: p.verificacion.marco ? lineasDeLaSesion(p.verificacion.marco, p.principal, p.contexto) : [p.principal],
     pasos: p.escalera
       ? p.escalera.orden.map((x) => ({ papel: x.papel, texto: x.texto, etiqueta: x.etiqueta }))
       : [{ papel: "base", texto: p.principal, etiqueta: null }],
     niveles: niveles.ok ? niveles.data : [],
-    ok: r.ok,
-    violaciones: p.violaciones,
+    ok,
+    violaciones,
     costeUsd: r.costeUsd,
   };
   if (!r.ok) return { ok: true, data: { tipo: "fallo", busqueda, error: r.error, propuesta: ensenar } };
+  if (!ok) return { ok: true, data: { tipo: "fallo", busqueda, error: "La propuesta no baja a todos los niveles.", propuesta: ensenar } };
   return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: ensenar } };
 }

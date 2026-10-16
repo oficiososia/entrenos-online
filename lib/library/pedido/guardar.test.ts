@@ -32,6 +32,7 @@ import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { escaleraDelNivel, peldanoDeLaSemana } from "@/lib/periodization/progresion-por-orden";
 import { deshacerPropuesta, guardarPropuesta, nivelesDeLaPropuesta } from "./guardar";
 import { proponer } from "./pedir";
+import { nivelesSinDerivar, origenDelPaso, violacionSinDerivar } from "./editar-propuesta";
 
 type Cliente = Parameters<typeof guardarPropuesta>[0];
 const cliente = (db: PGlite) => clienteDe(db) as unknown as Cliente;
@@ -122,6 +123,32 @@ describe("guardar una propuesta (sin la migración del segundo bloque)", () => {
     const escalera = escaleraDelNivel(indice, base);
     const semana = (pasos: number, descarga = false) => peldanoDeLaSemana({ escalera, base, pasos, descarga, zona: "Z4" })!.workoutId;
     expect([semana(1), semana(2), semana(3, true)]).toEqual([r.data.escritos[2]!.workout_id, r.data.escritos[3]!.workout_id, r.data.escritos[0]!.workout_id]);
+  });
+
+  it("lo que él CORRIGIÓ se guarda como escrito por él (coach_authored), lo demás aprobado; los dos suyos, y Deshacer lo quita", async () => {
+    const antes = await filas(db);
+    const corregidos = [ESCALERA[0]!, "3x(5' Z4 r=2' Z2) R=10' Z1", ESCALERA[2]!, ESCALERA[3]!];
+    const origenes = corregidos.map((t, i) => origenDelPaso(ESCALERA[i], t));
+    const r = await guardarPropuesta(cliente(db), COACH, { coord: GENERICO, nivel: 10, pasos: corregidos, origenes, contexto: null, bajar: false });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const escritas = (await filas(db)).filter((f) => r.data.escritos.some((e) => e.workout_id === f.id));
+    expect(escritas.map((f) => [f.description, f.source])).toEqual([
+      [ESCALERA[0], "coach_approved"],
+      ["3x(5' Z4 r=2' Z2) R=10' Z1", "coach_authored"],
+      [ESCALERA[2], "coach_approved"],
+      [ESCALERA[3], "coach_approved"],
+    ]);
+    expect(escritas.every((f) => esDelEntrenador(f.source))).toBe(true);
+    // Un paso suelto corregido, por la puerta del tope de diez: también suyo escrito.
+    const uno = await guardarPropuesta(cliente(db), COACH, { coord: GENERICO, nivel: 10, pasos: ["7x4' Z4 r=2' Z1"], origenes: ["coach_authored"], contexto: null, bajar: false });
+    expect(uno.ok).toBe(true);
+    if (!uno.ok) return;
+    expect((await filas(db)).find((f) => f.id === uno.data.escritos[0]!.workout_id)?.source).toBe("coach_authored");
+    expect((await deshacerPropuesta(cliente(db), uno.data.deshacer)).ok).toBe(true);
+    const d = await deshacerPropuesta(cliente(db), r.data.deshacer);
+    expect(d.ok).toBe(true);
+    expect(await filas(db)).toEqual(antes);
   });
 
   it("nivel lleno de los suyos: se NIEGA antes de escribir nada", async () => {
@@ -239,5 +266,43 @@ describe("con la migración del segundo bloque", () => {
     const r3 = await guardarPropuesta(cliente(db), COACH, { coord: MANT, nivel: 10, pasos: ["4x5' Z4 r=3' Z1"], contexto: null, bajar: false });
     expect(r3.ok && r3.data.bloque_n).toBe(3);
     expect(await bloques(db)).toBe(3);
+  });
+});
+
+describe("cómo le queda a cada nivel: lo que la cadena no baja se dice", () => {
+  /** Su bici·Z4 «desarrollo_activar» tal como está el 16-oct: solo N10, sus diez «subiendo puerto» (el mayor, 60’). */
+  const ACTIVAR = {
+    disciplina: "ciclismo",
+    zona: "Z4",
+    objetivo: "desarrollo_activar",
+    niveles: [
+      {
+        n: 10,
+        block_id: 21,
+        zvm: null,
+        zvs: 3600,
+        peldanos: ["6x8’", "4x12’", "3x17’", "2x25’", "50’", "6x10’", "4x15’", "3x20’", "2x30’", "60’"].map((t, i) => ({
+          id: 5000 + i,
+          vi: i + 1,
+          src: "coach_imported",
+          t: `${t} PZ4, subiendo puerto`,
+        })),
+      },
+    ],
+  } as unknown as CeldaFija;
+  const COORD = { discipline_code: "ciclismo" as const, zone_code: "Z4", objective_code: "desarrollo_activar" };
+
+  it("una principal más grande que lo más grande de su N10 (8x10’ = 80’ > 60’) no baja: N1–N9 sin derivar, y se dice", async () => {
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, ACTIVAR);
+    const r = await nivelesDeLaPropuesta(cliente(db), COORD, 10, "8x10’ PZ4 r=2’PZ2");
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const sin = nivelesSinDerivar(r.data, 10);
+    expect(sin).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9]);
+    expect(violacionSinDerivar(sin)).toMatch(/^sin derivar en N1–N9/);
+    // Dentro de lo suyo, la misma forma baja entera.
+    const dentro = await nivelesDeLaPropuesta(cliente(db), COORD, 10, "5x10’ PZ4 r=2’PZ2");
+    expect(dentro.ok && nivelesSinDerivar(dentro.data, 10)).toEqual([]);
   });
 });
