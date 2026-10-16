@@ -19,8 +19,10 @@ import {
   MODIFICATION_TOOLS,
   SHARED_TOOLS,
   ALTERNATIVE_TOOLS,
+  toolEncendida,
 } from "@/lib/ai/agent-tools";
 import type { AgentId } from "@/lib/ai/agent-identity";
+import type { ClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva";
 
 /**
  * Orquestador del copiloto: decide qué AGENTE especialista responde cada turno
@@ -60,9 +62,20 @@ const AGENT_TOOL_SETS: Record<AgentId, ReadonlyArray<ReadonlySet<string>>> = {
   natacion: [NATACION_TOOLS, MODIFICATION_TOOLS, ALTERNATIVE_TOOLS, SHARED_TOOLS],
 };
 
-/** Nombres de las tools que este agente puede invocar (sin duplicados). */
-export function agentToolNames(id: AgentId): string[] {
-  return [...new Set(AGENT_TOOL_SETS[id].flatMap((set) => [...set]))];
+/**
+ * Nombres de las tools que este agente puede invocar (sin duplicados), con
+ * las funciones en reserva que el entrenador ha encendido. Sin ellas (por
+ * defecto, y si su lectura falla) las tools de `TOOLS_EN_RESERVA` no están:
+ * el copiloto no escribe la estructura del plan por detrás del mapa.
+ */
+export function agentToolNames(
+  id: AgentId,
+  encendidas: readonly ClaveFuncionEnReserva[] = [],
+): string[] {
+  const visibles = new Set(encendidas);
+  return [...new Set(AGENT_TOOL_SETS[id].flatMap((set) => [...set]))].filter((t) =>
+    toolEncendida(t, visibles),
+  );
 }
 
 /** Intención de CREAR o VARIAR un entreno (verbos típicos del coach). */

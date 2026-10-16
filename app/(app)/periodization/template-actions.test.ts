@@ -1,8 +1,8 @@
 /**
  * Tests de template-actions.ts — plantillas de periodización (L1).
  *
- * Estrategia calcada de los tests hermanos (coach-week-pattern-actions.test.ts
- * / duplicate-week-actions.test.ts): mock de requireUser + cliente Supabase
+ * Estrategia calcada de los tests hermanos (duplicate-week-actions.test.ts):
+ * mock de requireUser + cliente Supabase
  * falso inyectado por @/lib/supabase/server que registra las operaciones, y
  * aserciones sobre lo leído/escrito. `createPeriodization` (camino A),
  * `seedPlanVolumeCore` y `reseedPlanZoneTargets` se mockean: aquí se prueba la

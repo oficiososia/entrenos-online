@@ -113,7 +113,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | La regla de negocio que esa action necesita | `lib/<dominio>/<tema>.ts` (puro) — y si toca BD, un `<tema>-queries.ts` o `*-core.ts` aparte que reciba el cliente de Supabase |
 | Un endpoint HTTP (streaming, fetch desde cliente, webhook) | `app/api/<dominio>/<nombre>/route.ts`, delegando en `lib/` |
 | Algo del modelo de entreno que usan ≥2 dominios (parser, estructura, códigos, formatos) | `lib/workouts/` |
-| Una tool del copiloto | En `lib/ai/` junto a su familia (`tools.ts`, `swim-tools.ts`, `library-write-tools.ts`, `knowledge-tools.ts`, `alternative-tools.ts`) **y** su nombre en el conjunto del agente en `lib/ai/agent-tools.ts` (si no, `/agentes` miente) |
+| Una tool del copiloto | En `lib/ai/` junto a su familia (`tools.ts`, `swim-tools.ts`, `library-write-tools.ts`, `knowledge-tools.ts`, `alternative-tools.ts`) **y** su nombre en el conjunto del agente en `lib/ai/agent-tools.ts` (si no, `/agentes` miente). Si escribe la estructura del plan (bloques, semanas, horas, % por zona), además en `TOOLS_EN_RESERVA` con su función en reserva, y su action con `exigirFuncionEnReserva`: la estructura la edita el mapa |
 | IA específica de una disciplina | `lib/ai/<disciplina>/` siguiendo el contrato de `swim/` y `bike/` |
 | Un modelo o cambio de modelo | Solo `lib/ai/model-config.ts` |
 | Un componente de un dominio | `components/<dominio>/`; si es vocabulario compartido (badge, avatar), `components/domain/`; si es un primitivo, `components/ui/` |
@@ -137,12 +137,19 @@ Partes del árbol que hoy **no** cumplen la regla. No son el ejemplo a seguir:
 - **`lib/ai/` está mayormente plano** (39 módulos en la raíz frente a 3
   subcarpetas). Las agrupaciones del apartado anterior son de lectura, no de
   carpeta.
-- **Escritores sin llamante tras retirar la pantalla del plan (15-oct-2026)**:
-  `createPeriodization`, `updatePeriodization` y `deletePeriodization`
-  (`app/(app)/periodization/actions.ts`), `upsertPeriodizationGoalEvent`,
-  `coach-week-pattern-actions.ts` y `[id]/materializacion-actions.ts` (el
-  horizonte, apagado). Y el modo EDITABLE de la Foto
-  (`periodization-foto.tsx` sin `soloLectura`): nadie lo monta ya.
+- **Lo que dejó sin llamante retirar la pantalla del plan (15-oct-2026)**.
+  Retirados el 16-oct: `updatePeriodization`, `deletePeriodization`,
+  `coach-week-pattern-actions.ts` (con los escritores de la semana tipo del
+  coach y el modo `persist` de `weekly-pattern-grid.tsx`). Se quedan, con
+  llamante: `createPeriodization` (plantillas, en reserva, y
+  `npm run eval:build-plans`), `upsertPeriodizationGoalEvent` (ese arnés) y
+  `[id]/materializacion-actions.ts` (la entrada del horizonte, interruptor
+  `MOTOR_HORIZONTE_MATERIALIZACION`; sin sitio en pantalla). PENDIENTE: el
+  modo EDITABLE de la Foto (`periodization-foto.tsx` sin `soloLectura`) no lo
+  monta nadie, y solo él llama a `upsertZoneDistribution`,
+  `upsertRecoveryCycleOverride` y `saveMesocycleBlockObjective`: se retiran
+  con ese modo. `upsertMicrocycleType` y `upsertPlanVolume` se quedan: son
+  también las de las tarjetas del copiloto, con «motor_foto».
 - **`lib/` importa de `app/`** en al menos un sitio:
   `lib/ai/library-write-tools.ts` importa actions de `app/(app)/library/` y
   `app/(app)/sessions/`. La dependencia debería ir al revés.

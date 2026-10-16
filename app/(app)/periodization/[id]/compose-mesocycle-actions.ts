@@ -33,6 +33,7 @@ import {
 } from "@/lib/periodization/materialize-composed-mesocycle";
 import { seedPlanVolumeCore } from "@/lib/periodization/seed-plan-volume-core";
 import type { ComposeMesocycleResult } from "@/lib/periodization/compose-mesocycle";
+import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 
 /* -------------------------------------------------------------------------- */
 /* Schemas — espejo zod del ComposeMesocycleResult                            */
@@ -131,6 +132,12 @@ export async function acceptComposedMesocycle(
   options?: MaterializeComposedMesocycleOptions,
 ): Promise<AcceptComposedMesocycleResult> {
   const { id: coachId } = await requireUser();
+  // Crea un BLOQUE con sus semanas por fuera del mapa de temporada: solo con
+  // «Objetivos de los bloques» encendida (su «¿Te falta un bloque?»). La
+  // tarjeta del copiloto —también las viejas del historial— llega aquí sin
+  // pasar por esa pantalla.
+  const enReserva = await exigirFuncionEnReserva("objetivos_bloques");
+  if (enReserva) return { ok: false, error: enReserva };
 
   const parsedProposal = composeMesocycleResultSchema.safeParse(proposal);
   if (!parsedProposal.success) {

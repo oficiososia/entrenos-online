@@ -27,9 +27,9 @@
  *  - CRUD (fetch/upsert/delete): las usa la server action
  *    (app/(app)/periodization/[id]/day-preferences-actions.ts), que solo
  *    añade auth + validación + revalidate. Los núcleos genéricos
- *    (`addOrMovePinCore` / `removePinCore`) los comparte la semana tipo del
- *    coach (lib/periodization/coach-week-pattern.ts) — misma máquina de
- *    estados de escritura, distinto scope (plan vs usuario).
+ *    (`addOrMovePinCore` / `removePinCore`) reciben tabla y scope porque los
+ *    compartía la semana tipo del coach, cuyo editor se retiró el 16-oct-2026
+ *    (lib/periodization/coach-week-pattern.ts): hoy solo los usa el plan.
  *  - `toPinnedDays` (pura, sin DB): traduce las filas crudas (discipline_id
  *    numérico, slot_kind en español) a los `pinnedDays` que entiende el
  *    scheduler puro (`ScheduleConstraints.pinnedDays` en session-scheduler.ts,

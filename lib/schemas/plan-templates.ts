@@ -36,7 +36,7 @@ import {
  * Convenios copiados de lib/schemas.ts (periodizationCreateSchema y
  * hermanos): strings opcionales con "" → null, enums nullable-optional con
  * transform a null, y el preprocess de sentinela "__none__" del combobox de
- * metodología (periodizationUpdateSchema).
+ * metodología (`methodologyIdSchema`, abajo).
  */
 
 /* -------------------------------------------------------------------------- */
@@ -64,7 +64,7 @@ const templateNameSchema = z
   .min(1, "El nombre es obligatorio")
   .max(TEMPLATE_NAME_MAX, `El nombre es demasiado largo (máximo ${TEMPLATE_NAME_MAX})`);
 
-/** Sentinelas del combobox ("" y "__none__") → null — copiado de periodizationUpdateSchema. */
+/** Sentinelas del combobox de metodología ("" y "__none__") → null. */
 const methodologyIdSchema = z
   .preprocess(
     (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),
@@ -209,7 +209,7 @@ export const planTemplateCreateSchema = z.object({
 
 export type PlanTemplateCreateInput = z.infer<typeof planTemplateCreateSchema>;
 
-/** Edición de METADATOS de la plantilla (espejo de periodizationUpdateSchema). */
+/** Edición de METADATOS de la plantilla (nombre, notas, metodología). */
 export const planTemplateUpdateSchema = z.object({
   name: templateNameSchema,
   notes: optionalNotes,

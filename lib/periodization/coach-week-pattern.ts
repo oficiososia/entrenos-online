@@ -21,19 +21,22 @@
  * (`isMissingRelationError`): la lectura devuelve null (la UI oculta la
  * feature) y la siembra se omite en silencio — jamás rompe /nueva ni el alta.
  *
- * Mismo reparto de superficies que day-preferences.ts: lo puro separado del
- * CRUD (SupabaseLike inyectable), la server action fina en
- * app/(app)/periodization/coach-week-pattern-actions.ts solo añade
- * auth + zod.
+ * Mismo reparto de superficies que day-preferences.ts: lo puro separado de la
+ * BD (SupabaseLike inyectable).
+ *
+ * Desde el 16-oct-2026 el default NO tiene editor en la app: lo editaba el
+ * chip «Semana tipo» del alta conversacional (/periodization/nueva, retirada
+ * el 15-oct), y sus escritores (`upsertCoachWeekPatternPin`,
+ * `deleteCoachWeekPatternPin` y las actions de
+ * `coach-week-pattern-actions.ts`) se retiraron sin llamante. Queda la
+ * LECTURA y la siembra, que corre en `createPeriodization` (plantillas de
+ * plan y el arnés `npm run eval:build-plans`).
  */
 
 import {
   MAX_QUALITY_PINS_PER_DISCIPLINE,
   SLOT_KINDS,
-  addOrMovePinCore,
   fetchDayPreferences,
-  removePinCore,
-  resolveDisciplineId,
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
@@ -45,12 +48,6 @@ import { isMissingRelationError } from "@/lib/periodization/validation-queue";
  * con ambas sin traducción.
  */
 export type CoachWeekPatternItem = DayPreferenceItem;
-
-export type CoachWeekPatternWriteResult = { ok: true } | { ok: false; error: string };
-
-/** Texto que ve el coach si escribe con la tabla aún sin desplegar (no debería pasar: la UI se oculta si la lectura devuelve null). */
-export const COACH_WEEK_PATTERN_UNAVAILABLE_MESSAGE =
-  "La semana tipo estará disponible tras la próxima actualización.";
 
 /* -------------------------------------------------------------------------- */
 /* Puro                                                                        */
@@ -129,7 +126,7 @@ export function mergeDefaultsIntoPlan(args: {
 }
 
 /* -------------------------------------------------------------------------- */
-/* CRUD — usado por la server action y por la siembra                          */
+/* Lectura — la usa la siembra                                                */
 /* -------------------------------------------------------------------------- */
 
 interface SupabaseLike {
@@ -177,70 +174,6 @@ export async function fetchCoachWeekPattern(
     });
   }
   return out;
-}
-
-/**
- * Fija un pin del default del coach — misma semántica multi-calidad que el
- * pin por plan (`addOrMovePinCore`, day-preferences.ts): la 'larga' MUEVE su
- * día único; la 'calidad' AÑADE un día (hasta MAX_QUALITY_PINS_PER_DISCIPLINE,
- * con salida idempotente si el día ya estaba). `coachId` viene de
- * `requireUser` en la action (el INSERT necesita el valor; RLS with check lo
- * verifica igualmente). La tabla nace ya con el modelo multi-calidad
- * (20260803110000 editada antes de aplicarse), así que aquí no hay esquema
- * viejo con el que chocar — el mensaje legacy es solo el genérico.
- */
-export async function upsertCoachWeekPatternPin(
-  supabase: SupabaseLike,
-  input: { coachId: string; disciplineCode: string; slotKind: SlotKind; dayOfWeek: number },
-): Promise<CoachWeekPatternWriteResult> {
-  const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
-  if (disciplineId === null) {
-    return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
-  }
-  const result = await addOrMovePinCore(supabase, {
-    table: "coach_week_pattern",
-    scope: { coach_id: input.coachId },
-    disciplineId,
-    slotKind: input.slotKind,
-    dayOfWeek: input.dayOfWeek,
-    legacyUniqueMessage: "No se pudo guardar el pin (conflicto con otro ya existente).",
-  });
-  if (!result.ok) {
-    if (isMissingRelationError({ code: result.code ?? "", message: result.error })) {
-      return { ok: false, error: COACH_WEEK_PATTERN_UNAVAILABLE_MESSAGE };
-    }
-    return { ok: false, error: result.error };
-  }
-  return { ok: true };
-}
-
-/**
- * Quita un pin del default del coach (los planes ya sembrados no se tocan).
- * Con `dayOfWeek` borra SOLO ese día (multi-calidad); sin él, el par
- * (disciplina, slot) completo.
- */
-export async function deleteCoachWeekPatternPin(
-  supabase: SupabaseLike,
-  input: { coachId: string; disciplineCode: string; slotKind: SlotKind; dayOfWeek?: number },
-): Promise<CoachWeekPatternWriteResult> {
-  const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
-  if (disciplineId === null) {
-    return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
-  }
-  const result = await removePinCore(supabase, {
-    table: "coach_week_pattern",
-    scope: { coach_id: input.coachId },
-    disciplineId,
-    slotKind: input.slotKind,
-    dayOfWeek: input.dayOfWeek,
-  });
-  if (!result.ok) {
-    if (isMissingRelationError({ code: result.code ?? "", message: result.error })) {
-      return { ok: false, error: COACH_WEEK_PATTERN_UNAVAILABLE_MESSAGE };
-    }
-    return { ok: false, error: result.error };
-  }
-  return { ok: true };
 }
 
 /* -------------------------------------------------------------------------- */

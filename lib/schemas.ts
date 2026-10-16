@@ -656,25 +656,6 @@ export const periodizationCreateSchema = z.object({
   event_distance: goalDistanceSchema,
 });
 
-export const periodizationUpdateSchema = z.object({
-  name: z
-    .string()
-    .trim()
-    .min(1, "El nombre es obligatorio")
-    .max(120, "El nombre es demasiado largo"),
-  start_date: dateOnly,
-  end_date: dateOnly,
-  notes: optionalString,
-  /** Ver el docblock gemelo en periodizationCreateSchema — misma distinción notes/preferences_text. */
-  preferences_text: optionalString,
-  methodology_id: z
-    .preprocess(
-      (v) => (typeof v === "string" && (v.trim() === "" || v.trim() === "__none__") ? null : v),
-      z.string().uuid().nullable().optional(),
-    )
-    .transform((v) => v ?? null),
-});
-
 export const mesocycleUpdateSchema = z.object({
   phase_id: z.number().int().positive(),
   start_date: dateOnly,

@@ -6,6 +6,8 @@ import { createClient } from "@/lib/supabase/server";
 import { describeMcpConfig } from "@/lib/mcp/config";
 import { AGENT_IDS, AGENT_META, agentToolNames } from "@/lib/ai/agent-router";
 import { resolveAgentIdentity } from "@/lib/ai/agent-identity";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import type { ClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva";
 import { AgentAvatar } from "@/components/domain/agent-avatar";
 import {
   Card,
@@ -45,15 +47,19 @@ interface DocWithChunks extends KnowledgeDocRow {
  * ahí (vía `resolveAgentIdentity`), no de esta pantalla: así el agente que
  * firma un mensaje y el que se describe aquí tienen la misma cara. Un agente
  * nuevo aparece automáticamente.
+ *
+ * Las tools salen con las funciones en reserva que ESTE entrenador ha
+ * encendido (las que escriben la estructura del plan por fuera del mapa solo
+ * existen con su función encendida, `TOOLS_EN_RESERVA`): la misma lista que
+ * recibe el modelo en `app/api/chat/route.ts`.
  */
-const AGENTS = AGENT_IDS.map((id) => ({
-  ...AGENT_META[id],
-  identity: resolveAgentIdentity(id)!,
-  tools: agentToolNames(id),
-}));
-
-/** Tools distintas alcanzables por algún agente (no la suma de los conjuntos). */
-const ALL_TOOL_NAMES = new Set(AGENTS.flatMap((a) => a.tools));
+function agentesCon(encendidas: readonly ClaveFuncionEnReserva[]) {
+  return AGENT_IDS.map((id) => ({
+    ...AGENT_META[id],
+    identity: resolveAgentIdentity(id)!,
+    tools: agentToolNames(id, encendidas),
+  }));
+}
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                     */
@@ -146,7 +152,9 @@ export default async function AgentesPage() {
   }));
 
   const totalChunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
-  const allToolCount = ALL_TOOL_NAMES.size;
+  const agentes = agentesCon((await leerFuncionesEnReserva()).visibles);
+  // Tools distintas alcanzables por algún agente (no la suma de los conjuntos).
+  const allToolCount = new Set(agentes.flatMap((a) => a.tools)).size;
 
   return (
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
@@ -155,7 +163,7 @@ export default async function AgentesPage() {
         title="Agentes de IA"
         description={
           <>
-            {AGENTS.length} agentes especializados &middot;{" "}
+            {agentes.length} agentes especializados &middot;{" "}
             {allToolCount} herramientas en total &middot; base de conocimiento
             compartida de {docs.length} documentos y {totalChunks} fragmentos
           </>
@@ -207,7 +215,7 @@ export default async function AgentesPage() {
           Agentes especializados
         </h2>
         <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-3">
-          {AGENTS.map((agent) => {
+          {agentes.map((agent) => {
             return (
               <Card key={agent.id}>
                 <CardHeader>
