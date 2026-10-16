@@ -17,25 +17,28 @@ import {
 import { parseDate } from "@/lib/periodization/utils";
 
 /**
- * resumen-de-la-semana.tsx — LA COLUMNA DE RESUMEN a la derecha de los siete
- * días de una semana (como el resumen semanal de TrainingPeaks): lo que
+ * resumen-de-la-semana.tsx — EL TOTAL DE LA SEMANA, debajo de la cabecera de
+ * la semana (la primera columna, a la izquierda de los siete días): lo que
  * suman las sesiones puestas, por disciplina, y el total de la semana. Solo
  * números: natación y carrera con km y h:mm, bici con h:mm (y km si el bloque
  * los fija), fuerza con su nº de sesiones, y el total en h:mm — con las horas
  * que el mapa prevé para esa semana detrás («9:45 / 10,5 h») cuando las
- * conoce.
+ * conoce. No lleva caja propia: la pone la cabecera (`CLASE_CABECERA_DE_SEMANA`).
  *
  * La cuenta es la de `lib/periodization/totales-por-disciplina.ts`, la misma
  * que los «Totales del plan» y la Foto. Una sesión sin duración guardada NO
  * suma un cero en silencio: se cuenta aparte, con el cronómetro tachado y su
- * número; al TOCARLO se abre la lista de cuáles son (nombre y día). Una semana
- * con sesiones y ni un segundo medido dice «—», no «0:00». Si las asignaciones
- * no se pudieron leer (`lecturaFallida`), la columna entera dice «—»: nada de
- * ceros que parezcan medidos.
+ * número; al TOCARLO (44 px de área táctil en el iPad) se abre la lista de
+ * cuáles son (nombre y día). Una semana con sesiones y ni un segundo medido
+ * dice «—», no «0:00». Si las asignaciones no se pudieron leer
+ * (`lecturaFallida`), todo dice «—»: nada de ceros que parezcan medidos.
  *
- * Lo pinta `MicrocycleGrid` (la fila de la semana), en la vista de semanas del
- * plan y en la semana abierta del mapa de temporada; y la fila de la semana del
- * GRUPO con la cuenta de sus huecos (`totales`, lib/grupos/semana-del-grupo.ts).
+ * Lo pinta `MicrocycleGrid` dentro de la cabecera de la semana (la semana
+ * abierta del mapa de temporada del atleta), con la cuenta de sus
+ * asignaciones: tras poner, mover o quitar una sesión el `router.refresh()`
+ * trae las nuevas y la cuenta se rehace. Y la cabecera de la semana del GRUPO
+ * con la cuenta de sus huecos (`totales`, lib/grupos/semana-del-grupo.ts): la
+ * del grupo, o la de lo que recibe un atleta con «ver como».
  */
 
 /** Orden y forma de cada disciplina: km y horas, o horas y km (la bici manda en horas). */
@@ -98,7 +101,7 @@ function SinDuracion({ sesiones }: { sesiones: ReadonlyArray<EtiquetaDeSesion | 
           </button>
         }
       />
-      <PopoverContent side="left" className="w-60 gap-0 p-1 text-xs" aria-label="Sin duración">
+      <PopoverContent side="right" align="start" className="w-60 gap-0 p-1 text-xs" aria-label="Sin duración">
         <ul className="flex flex-col" data-sin-duracion-lista>
           {sesiones.map((e, i) => (
             <li key={i} className="flex min-w-0 items-baseline gap-2 px-2 py-1">
@@ -160,7 +163,7 @@ export function ResumenDeLaSemana({
 ) & {
   /** Las horas que el mapa de temporada prevé para la semana, si las conoce. */
   horasObjetivo?: number | null;
-  /** Las asignaciones no se pudieron leer: la columna dice «—», no ceros. */
+  /** Las asignaciones no se pudieron leer: el total dice «—», no ceros. */
   lecturaFallida?: boolean;
 }) {
   const t = React.useMemo(() => totales ?? totalesDeAsignaciones(asignaciones ?? []), [totales, asignaciones]);
@@ -175,7 +178,7 @@ export function ResumenDeLaSemana({
     <div
       data-resumen-semana
       data-lectura-fallida={lecturaFallida || undefined}
-      className="flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs"
+      className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-1.5 text-xs pointer-coarse:gap-3"
     >
       {DISCIPLINAS.map((code) => (
         <FilaDeDisciplina key={code} code={code} total={t[code]} sinDuracion={sinDuracionDe(code)} fallida={lecturaFallida} />
@@ -192,7 +195,7 @@ export function ResumenDeLaSemana({
       </div>
       <div
         data-resumen-total
-        className="mt-auto flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 border-t border-border pt-1.5 font-mono tabular-nums"
+        className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5 border-t border-border pt-1.5 font-mono tabular-nums"
       >
         <span className="text-sm font-semibold text-foreground">{horas}</span>
         {horasObjetivo != null ? (

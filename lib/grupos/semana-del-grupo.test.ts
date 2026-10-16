@@ -103,7 +103,7 @@ describe("tarjetaDeHueco — el hueco con el aspecto de una sesión", () => {
   });
 });
 
-describe("totalesDeHuecos — la columna de TOTAL con la ÚNICA cuenta", () => {
+describe("totalesDeHuecos — el total de la semana con la ÚNICA cuenta", () => {
   it("cada hueco cuenta por su entreno de referencia; lo que no trae duración va aparte", () => {
     const t = totalesDeHuecos([
       hueco({ id: "a", duracionS: 3600 }),

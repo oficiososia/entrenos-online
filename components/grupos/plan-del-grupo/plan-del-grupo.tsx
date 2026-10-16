@@ -6,7 +6,7 @@
  * sitio donde se planifica el grupo desde el 15-oct-2026 («el plan de
  * temporada y el mapa son prácticamente lo mismo: dejaría el mapa»), y DEBAJO
  * de su tabla la SEMANA que se toque: la misma fila que la semana de un atleta
- * con sus huecos y su total a la derecha (`semanas-del-grupo.tsx`, para esa
+ * con sus huecos y su total bajo la cabecera (`semanas-del-grupo.tsx`, para esa
  * semana, con las horas que el mapa prevé), «Añadir» (el panel del hueco),
  * «Ver como» cada atleta, «Aplicar a los atletas» con vista previa
  * (`aplicar-dialogo.tsx`), deshacer la última versión y los cambios

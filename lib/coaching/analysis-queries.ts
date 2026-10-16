@@ -93,7 +93,7 @@ interface ZoneDuration {
  * tampoco hay volumen).
  *
  * Este panel analiza el plan REAL, así que tiene que ver lo mismo que el
- * detalle en pantalla, la columna TOTAL de la semana y el export: sin los
+ * detalle en pantalla, el total de la semana y el export: sin los
  * segmentos efectivos, un calentamiento sustituido dejaba el reparto por zona
  * contando la pieza vieja. Una propuesta de IA sin aceptar no está puesta y
  * no aporta nada.
@@ -113,7 +113,7 @@ export function zoneDurationsOf(a: AssignmentRow): ZoneDuration[] {
  * Carga POR DISCIPLINA de una asignación — un BRICK reparte entre las
  * disciplinas de sus segmentos (docs/specs/entrenos-complejos/transiciones-bricks.md
  * §3.2): la cuenta única (`medirAsignacion` + `dosisPorDisciplina`), así que
- * el pico de sesión mide lo mismo que la columna TOTAL de la semana. Sin
+ * el pico de sesión mide lo mismo que el total de la semana. Sin
  * disciplina resoluble (o una propuesta sin aceptar, o la fuerza, que no se
  * mide en horas): `[]`, y el llamante la excluye. `null` = sin medir.
  */
@@ -250,7 +250,7 @@ function flattenMicrocycles(
         high_s: 0,
         unknown_s: 0,
       };
-      // La carga de la semana es la de la cuenta única (la columna TOTAL):
+      // La carga de la semana es la de la cuenta única (el total de la semana):
       // horas de natación + ciclismo + carrera, metros creíbles y las sesiones
       // puestas (las propuestas sin aceptar y el texto libre no cuentan).
       const totales = totalesDeAsignaciones(mc.assignments);
