@@ -66,31 +66,6 @@ export function round1(n: number): string {
   return (Math.round(n * 10) / 10).toString();
 }
 
-/**
- * La banda de volumen (semana más fácil ≤ objetivo ≤ más difícil), en el
- * cliente para avisar antes de enviar. El servidor la vuelve a validar
- * (`validateAtpVolumeBand`): esto solo adelanta el aviso.
- */
-export function volumeBandError(
-  target: string,
-  min: string,
-  max: string,
-): string | null {
-  const t = parseFloatOrNull(target);
-  const lo = parseFloatOrNull(min);
-  const hi = parseFloatOrNull(max);
-  if (lo != null && t != null && lo > t) {
-    return "La semana más fácil no puede superar a las horas objetivo.";
-  }
-  if (hi != null && t != null && hi < t) {
-    return "La semana más difícil no puede ser menor que las horas objetivo.";
-  }
-  if (lo != null && hi != null && lo > hi) {
-    return "La semana más fácil no puede superar a la más difícil.";
-  }
-  return null;
-}
-
 /* -------------------------------------------------------------------------- */
 /* Botones de opción y de día                                                  */
 /* -------------------------------------------------------------------------- */

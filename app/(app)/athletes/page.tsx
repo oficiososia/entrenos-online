@@ -22,7 +22,8 @@ import { parseVistaDeAtletas } from "@/lib/athletes/vista-de-atletas";
 import { fetchTestAthleteIdsResult } from "@/lib/athletes/roster-queries";
 import { leerEquipo } from "@/lib/periodization/equipo/equipo-queries";
 import { createClient } from "@/lib/supabase/server";
-import { fetchGruposDelEntrenador } from "@/lib/grupos/grupos-queries";
+import { fetchGruposDelEntrenador, pertenenciaDesdeResumen } from "@/lib/grupos/grupos-queries";
+import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { FILTRO_SIN_GRUPO } from "@/lib/grupos/grupos";
 import { GruposSeccion, type EstadoSeccionGrupos } from "@/components/grupos/grupos-seccion";
 
@@ -106,18 +107,27 @@ export default async function AthletesPage({
         }
       : gruposRes;
 
-  const rowsVM = rowsFiltradas.map((r) => ({
-    id: r.id,
-    first_name: r.first_name,
-    last_name: r.last_name,
-    email: r.email,
-    age: computeAgeYears(r.birthdate),
-    is_active: r.is_active,
-    levels: r.levels,
-    available_days: r.available_days,
-    weekly_hours_target: r.weekly_hours_target,
-    photo_url: r.photo_url,
-  }));
+  // Días y horas que MANDAN (excepción → grupo → ficha), los mismos que usa el
+  // motor: con grupo y sin excepción, los del grupo, no los de su ficha.
+  const pertenenciaDe = (athleteId: string) =>
+    gruposRes.estado === "activo"
+      ? pertenenciaDesdeResumen(gruposRes.grupos, gruposRes.pertenencias[athleteId])
+      : null;
+  const rowsVM = rowsFiltradas.map((r) => {
+    const pertenencia = pertenenciaDe(r.id);
+    return {
+      id: r.id,
+      first_name: r.first_name,
+      last_name: r.last_name,
+      email: r.email,
+      age: computeAgeYears(r.birthdate),
+      is_active: r.is_active,
+      levels: r.levels,
+      available_days: diasDelAtleta(r.available_days, pertenencia).dias ?? [],
+      weekly_hours_target: horasDelAtleta(r.weekly_hours_target, pertenencia).horas,
+      photo_url: r.photo_url,
+    };
+  });
 
   const hasActiveFilters = filters.q.length > 0 || !filters.onlyActive || filtroGrupo != null;
   const hayAtletas = totalAll > 0 || totalTest > 0;

@@ -75,7 +75,7 @@ import {
 import { fraseDeCarreras } from "@/lib/carreras/frases";
 import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
-import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
+import { diasDelAtleta, horasDelAtleta, textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { rutaDePlanNuevo } from "@/lib/periodization/ruta-del-plan";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
@@ -203,7 +203,7 @@ export default async function AthleteProfilePage({
   // ficha): la misma regla con la que el motor siembra y coloca
   // (lib/periodization/horas-del-bloque.ts). Comparten excepción.
   const diasEfectivos = diasDelAtleta(athlete.available_days, pertenencia);
-  const horasEfectivas = horasDelAtleta(athlete.weekly_hours_target, pertenencia);
+  const horasEfectivas = horasDelAtleta(athlete, pertenencia);
   const diasHorasOrigen: OrigenHerencia = pertenencia?.excepciones.diasHoras
     ? "excepcion"
     : diasEfectivos.origen === "grupo" || horasEfectivas.origen === "grupo"
@@ -212,7 +212,11 @@ export default async function AthleteProfilePage({
   const diasHorasFrase = grupoRef
     ? fraseDeHerencia(
         { origen: diasHorasOrigen, grupo: grupoRef },
-        `${textoDias(diasEfectivos.dias)} · ${textoHoras(horasEfectivas.horas)}`,
+        `${textoDias(diasEfectivos.dias)} · ${textoHoras(horasEfectivas.horas)}${
+          horasEfectivas.minimo != null || horasEfectivas.maximo != null
+            ? ` · ${textoDelRango(horasEfectivas.minimo, horasEfectivas.maximo)}`
+            : ""
+        }`,
       )
     : null;
   // Carreras que CUENTAN: las de su grupo ∪ las suyas (lib/carreras/), las

@@ -18,6 +18,13 @@ import {
 import { cn } from "@/lib/utils"
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format"
 import { OPCIONES_MODALIDAD_FICHA } from "@/lib/periodization/vocabulario-modalidad"
+import {
+  EditorDeHoras,
+  ETIQUETAS_DE_HORAS,
+  valoresDeHoras,
+  type CampoDeHoras,
+  type ValoresDeHoras,
+} from "@/components/athletes/editor-de-horas"
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -355,19 +362,21 @@ function AtpSection({
   minWeeklyHours: number | null
   maxWeeklyHours: number | null
 }) {
-  const [target, setTarget] = React.useState<string>(
-    weeklyHoursTarget != null ? String(weeklyHoursTarget) : "",
-  )
-  const [minH, setMinH] = React.useState<string>(
-    minWeeklyHours != null ? String(minWeeklyHours) : "",
-  )
-  const [maxH, setMaxH] = React.useState<string>(
-    maxWeeklyHours != null ? String(maxWeeklyHours) : "",
+  const [horas, setHoras] = React.useState<ValoresDeHoras>(() =>
+    valoresDeHoras({
+      weekly_hours_target: weeklyHoursTarget,
+      min_weekly_hours: minWeeklyHours,
+      max_weekly_hours: maxWeeklyHours,
+    }),
   )
 
-  const targetSaver = useDebouncedSave(athleteId, 500)
-  const minSaver = useDebouncedSave(athleteId, 500)
-  const maxSaver = useDebouncedSave(athleteId, 500)
+  // Un guardado con su propia espera por campo: escribir el máximo no cancela
+  // el guardado pendiente de la referencia.
+  const savers: Record<CampoDeHoras, ReturnType<typeof useDebouncedSave>> = {
+    weekly_hours_target: useDebouncedSave(athleteId, 500),
+    min_weekly_hours: useDebouncedSave(athleteId, 500),
+    max_weekly_hours: useDebouncedSave(athleteId, 500),
+  }
 
   return (
     <Card>
@@ -379,77 +388,14 @@ function AtpSection({
         </CardDescription>
       </CardHeader>
       <CardContent>
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-weekly-target">Horas semanales objetivo</Label>
-            <Input
-              id="profile-weekly-target"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              value={target}
-              onChange={(e) => {
-                const v = e.target.value
-                setTarget(v)
-                const parsed = parseFloatOrNull(v)
-                targetSaver.scheduleSave(
-                  "weekly_hours_target",
-                  parsed,
-                  "Horas objetivo",
-                )
-              }}
-              placeholder="p.ej. 8"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-min-hours">Mínimo (recovery week)</Label>
-            <Input
-              id="profile-min-hours"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              value={minH}
-              onChange={(e) => {
-                const v = e.target.value
-                setMinH(v)
-                const parsed = parseFloatOrNull(v)
-                minSaver.scheduleSave(
-                  "min_weekly_hours",
-                  parsed,
-                  "Mínimo semanal",
-                )
-              }}
-              placeholder="p.ej. 4"
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor="profile-max-hours">Máximo (peak week)</Label>
-            <Input
-              id="profile-max-hours"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              value={maxH}
-              onChange={(e) => {
-                const v = e.target.value
-                setMaxH(v)
-                const parsed = parseFloatOrNull(v)
-                maxSaver.scheduleSave(
-                  "max_weekly_hours",
-                  parsed,
-                  "Máximo semanal",
-                )
-              }}
-              placeholder="p.ej. 10"
-            />
-          </div>
-        </div>
+        <EditorDeHoras
+          idBase="profile"
+          valores={horas}
+          onCambio={(campo, valor) => {
+            setHoras((h) => ({ ...h, [campo]: valor }))
+            savers[campo].scheduleSave(campo, parseFloatOrNull(valor), ETIQUETAS_DE_HORAS[campo])
+          }}
+        />
         <p className="mt-2 text-[11px] text-muted-foreground">
           Los cambios se guardan automáticamente al dejar de escribir.
         </p>

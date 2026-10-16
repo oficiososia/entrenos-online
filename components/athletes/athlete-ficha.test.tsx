@@ -241,8 +241,8 @@ describe("AthleteFicha — todo a la vista", () => {
   it("un icono de historial por campo, pegado a SU etiqueta", () => {
     renderFicha();
     const botones = screen.getAllByRole("button", { name: /historial/i });
-    // nacimiento, peso, género, ciclo, modalidad, días, horas, más fácil, más
-    // difícil, ciclo de recuperación, fuerza y 3 limitadores. (El «nivel de
+    // nacimiento, peso, género, ciclo, modalidad, días, horas/semana, mínimo,
+    // máximo, ciclo de recuperación, fuerza y 3 limitadores. (El «nivel de
     // forma» salió el 12-oct: el nivel es el N1-N10 por disciplina.)
     expect(botones.length).toBe(14);
     for (const boton of botones) {
@@ -252,5 +252,14 @@ describe("AthleteFicha — todo a la vista", () => {
         `fila con varios «Historial»: ${grupo.parentElement?.textContent}`,
       ).toBe(1);
     }
+  });
+});
+
+describe("AthleteFicha — las horas con el editor compartido (el mismo del grupo)", () => {
+  it("referencia, mínimo y máximo con las etiquetas del editor", () => {
+    renderFicha();
+    expect(screen.getByLabelText("Horas/semana")).toHaveProperty("value", "10");
+    expect(screen.getByLabelText("Mínimo")).toHaveProperty("value", "6");
+    expect(screen.getByLabelText("Máximo")).toHaveProperty("value", "13");
   });
 });

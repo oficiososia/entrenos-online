@@ -31,12 +31,43 @@ describe("validarHerencia", () => {
   it("acepta lo que el grupo decide y deja null lo que no", () => {
     expect(validarHerencia({ recovery_cycle_weeks: 3, available_days: [5, 1, 3, 3], weekly_hours_target: "7,5" })).toEqual({
       ok: true,
-      herencia: { recovery_cycle_weeks: 3, available_days: [1, 3, 5], weekly_hours_target: 7.5 },
+      herencia: {
+        recovery_cycle_weeks: 3,
+        available_days: [1, 3, 5],
+        weekly_hours_target: 7.5,
+        min_weekly_hours: null,
+        max_weekly_hours: null,
+      },
     });
     expect(validarHerencia({})).toEqual({
       ok: true,
-      herencia: { recovery_cycle_weeks: null, available_days: null, weekly_hours_target: null },
+      herencia: {
+        recovery_cycle_weeks: null,
+        available_days: null,
+        weekly_hours_target: null,
+        min_weekly_hours: null,
+        max_weekly_hours: null,
+      },
     });
+  });
+
+  it("las horas del grupo con la MISMA forma que la ficha: referencia, mínimo y máximo", () => {
+    expect(validarHerencia({ weekly_hours_target: "15", min_weekly_hours: "12", max_weekly_hours: "17,5" })).toMatchObject({
+      ok: true,
+      herencia: { weekly_hours_target: 15, min_weekly_hours: 12, max_weekly_hours: 17.5 },
+    });
+    // La curva es LA de la ficha (validateAtpVolumeBand), mismos mensajes.
+    expect(validarHerencia({ weekly_hours_target: 15, max_weekly_hours: 13 })).toEqual({
+      ok: false,
+      error: "El máximo no puede ser menor que las horas/semana.",
+    });
+    expect(validarHerencia({ weekly_hours_target: 10, min_weekly_hours: 11 })).toEqual({
+      ok: false,
+      error: "El mínimo no puede superar a las horas/semana.",
+    });
+    // Un rango sin referencia no decide nada.
+    expect(validarHerencia({ max_weekly_hours: 13 }).ok).toBe(false);
+    expect(validarHerencia({ weekly_hours_target: 10, min_weekly_hours: 41 }).ok).toBe(false);
   });
 
   it("rechaza fuera de rango", () => {

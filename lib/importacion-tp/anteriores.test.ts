@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { leerImportacionesAnteriores, MAXIMO_DE_ANTERIORES } from "./anteriores";
 import { BdFalsa } from "./bd-falsa";
+import { deshacerImportacion } from "./deshacer-core";
 
 const COACH = "coach-1";
 
@@ -247,5 +248,86 @@ describe("leerImportacionesAnteriores · los días planificados que sigue tenien
     const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
     expect(r.estado === "ok" && [r.importaciones[0].sesiones, r.importaciones[0].planificadas]).toEqual([0, "no_comprobado"]);
     expect(console.error).toHaveBeenCalled();
+  });
+});
+
+describe("leerImportacionesAnteriores · las sesiones con potencia de sus ficheros de entreno (.FIT)", () => {
+  const sesion = (id: string, importacion: string) => ({ id, athlete_id: "a1", importacion_id: importacion, huella: id });
+  /** Una MMP guardada por la importación `importacion` (su sello), colgada de la sesión `actividad`. */
+  const mmp = (actividad: string, importacion: string) => ({ actividad_id: actividad, importacion_id: importacion, mmp: { "5": 400 } });
+  const cifras = async (bd: BdFalsa) => {
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    if (r.estado !== "ok") throw new Error(`se esperaba «ok» y salió «${r.estado}»`);
+    return Object.fromEntries(r.importaciones.map((i) => [i.id, [i.sesiones, i.planificadas, i.potencias]]));
+  };
+
+  it("solo .FIT: 0 sesiones y N con potencia, contadas por SU sello (sus sesiones son de otra importación)", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("csv", "2026-10-13T10:00:00Z"), fila("fit", "2026-10-14T10:00:00Z")],
+      trainingpeaks_activities: [sesion("s1", "csv"), sesion("s2", "csv"), sesion("s3", "csv")],
+      trainingpeaks_mmp: [mmp("s1", "fit"), mmp("s2", "fit")],
+    });
+    expect(await cifras(bd)).toEqual({ fit: [0, 0, 2], csv: [3, 0, 0] });
+    // Un recuento por importación y por sello, sin traer filas (el corte de 1.000 no lo toca).
+    const consultas = bd.hechas("select", "trainingpeaks_mmp");
+    expect(consultas.map((c) => c.filtros)).toEqual([[["eq", "importacion_id", "fit"]], [["eq", "importacion_id", "csv"]]]);
+  });
+
+  it("mixta: sus sesiones y la potencia que guardó, cada cifra con su recuento", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("mixta", "2026-10-14T10:00:00Z")],
+      trainingpeaks_activities: [sesion("s1", "mixta"), sesion("s2", "mixta"), sesion("s3", "mixta")],
+      corpus_sesiones: [{ id: "d1", perfil_id: "p1", importacion_id: "mixta", huella: "p1|d1" }],
+      trainingpeaks_mmp: [mmp("s1", "mixta"), mmp("s3", "mixta")],
+    });
+    expect(await cifras(bd)).toEqual({ mixta: [3, 1, 2] });
+  });
+
+  it("sin potencia: 0 de verdad (la tabla existe y no tiene ninguna suya), no null ni «no_comprobado»", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("csv", "2026-10-14T10:00:00Z")],
+      trainingpeaks_activities: [sesion("s1", "csv")],
+      trainingpeaks_mmp: [mmp("s1", "otra")],
+    });
+    expect(await cifras(bd)).toEqual({ csv: [1, 0, 0] });
+  });
+
+  it("si el recuento de la potencia falla: «no_comprobado» y anotado, NUNCA un 0; las otras cifras se cuentan igual", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [fila("fit", "2026-10-14T10:00:00Z")],
+      trainingpeaks_activities: [],
+      trainingpeaks_mmp: [mmp("s1", "fit")],
+    });
+    bd.fallar("trainingpeaks_mmp", "select", { code: "57014", message: "canceling statement due to statement timeout" });
+    expect(await cifras(bd)).toEqual({ fit: [0, 0, "no_comprobado"] });
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("la tabla de la potencia que falta es una avería (su migración está aplicada): «no_comprobado», no 0", async () => {
+    const bd = new BdFalsa({ tp_importaciones: [fila("fit", "2026-10-14T10:00:00Z")], trainingpeaks_activities: [] });
+    bd.ausentes.add("trainingpeaks_mmp");
+    expect((await cifras(bd)).fit[2]).toBe("no_comprobado");
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("deshecha: ya no se cuenta (null), y lo que quitó «Deshacer» queda en su resumen con la MISMA cifra que se contaba en pie", async () => {
+    const bd = new BdFalsa({
+      tp_importaciones: [
+        fila("csv", "2026-10-13T10:00:00Z", { atletas_creados: [], grupos_creados: [], pertenencias_antes: [] }),
+        fila("fit", "2026-10-14T10:00:00Z", { atletas_creados: [], grupos_creados: [], pertenencias_antes: [], resumen: { potencias: 2 } }),
+      ],
+      trainingpeaks_activities: [sesion("s1", "csv"), sesion("s2", "csv")],
+      trainingpeaks_mmp: [mmp("s1", "fit"), mmp("s2", "fit")],
+    });
+    const enPie = (await cifras(bd)).fit[2];
+    expect(enPie).toBe(2);
+
+    expect(await deshacerImportacion(bd.cliente(), COACH, "fit")).toMatchObject({ ok: true, potenciasBorradas: 2, sesionesBorradas: 0 });
+    const r = await leerImportacionesAnteriores(bd.cliente(), COACH);
+    const fit = r.estado === "ok" ? r.importaciones.find((i) => i.id === "fit") : undefined;
+    expect(fit).toMatchObject({ sesiones: null, planificadas: null, potencias: null });
+    expect(fit?.resumen).toMatchObject({ potencias: 2, potenciasBorradas: enPie, sesionesBorradas: 0 });
+    // La importación de las sesiones sigue en pie con las suyas, ya sin potencia.
+    expect(r.estado === "ok" && r.importaciones.find((i) => i.id === "csv")).toMatchObject({ sesiones: 2, potencias: 0 });
   });
 });

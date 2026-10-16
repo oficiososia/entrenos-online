@@ -90,6 +90,7 @@ import {
 import {
   entrenosAEnviar,
   pasadaDeEntrenos,
+  potenciasQueEntran,
   type DatosDeEntrenos,
   type EntrenosDeAtleta,
   type FicheroConEntrenos,
@@ -401,7 +402,7 @@ export function ImportarTp({
       ? [{ nombre: f.fichero.nombre, ficheros: f.fichero.entrenos.leidos.length }]
       : [],
   );
-  const potenciasNuevas = [...entrenos.values()].reduce((n, e) => n + (e?.aGuardar ?? 0), 0);
+  const potenciasNuevas = potenciasQueEntran(entrenos.values());
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
   const planificadasNuevas = pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0);
   const temporadasNuevas = temporadasConPlanificadas(pasada);
@@ -511,7 +512,7 @@ export function ImportarTp({
           grupoPorDefecto: nombreGrupoPorDefecto,
           gruposQueNoSeCrean: sinCrearVigentes,
           consentimiento: { declarado: consentimiento, version: CONSENTIMIENTO_VERSION },
-          resumen: { ...resumenDeLaPasada(pasada) },
+          resumen: { ...resumenDeLaPasada(pasada, entrenos.values()) },
           conFicheros: conFicheros || planDeEntrenos.length > 0,
         });
         setResultado(r);

@@ -142,6 +142,8 @@ export interface DuenoDelMapa {
   nombre: string;
   ciclo: number | null;
   horas: number | null;
+  /** Su máximo de horas/semana (`horasDelAtleta` o el del grupo); null/ausente = sin techo. */
+  horasMaximas?: number | null;
   forma?: AnclaDeForma | null;
   colocada?: CargaColocada | null;
 }
@@ -220,7 +222,7 @@ export function carreraDeReferencia(carreras: readonly CarreraMapa[], inicio: st
 export function entradaDelMapa(args: {
   borrador: BorradorDelMapa;
   atleta: AtletaParaElMapa | null;
-  grupo: Pick<DuenoDelMapa, "horas" | "ciclo" | "forma" | "colocada">;
+  grupo: Pick<DuenoDelMapa, "horas" | "horasMaximas" | "ciclo" | "forma" | "colocada">;
   carrerasDelGrupo: CarreraMapa[];
   mezclasPorBanda: MezclasPorBanda;
 }): EntradaMapaTemporada {
@@ -232,7 +234,7 @@ export function entradaDelMapa(args: {
     bloques: aBloquesDelMotor(borrador),
     carreras,
     horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
-    horas_maximas_semana: atleta?.horasMaximas ?? null,
+    horas_maximas_semana: atleta ? atleta.horasMaximas : (args.grupo.horasMaximas ?? null),
     ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
     ctl_inicial: atleta ? atleta.ctl : (args.grupo.forma?.ctl ?? null),
     ancla: atleta ? (atleta.forma ?? null) : (args.grupo.forma ?? null),

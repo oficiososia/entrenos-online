@@ -71,6 +71,33 @@ describe("atletaDelMapa", () => {
     expect(suyo).toMatchObject({ horas: 7.5, ciclo: 3 });
   });
 
+  it("el máximo del aviso es el de QUIEN MANDA, con su referencia (nunca grupo + ficha)", () => {
+    const enGrupo = (max: number | null, diasHoras = false): PertenenciaAGrupo => ({
+      grupo: { ...pertenencia().grupo, weekly_hours_target: 15, min_weekly_hours: null, max_weekly_hours: max },
+      excepciones: { ciclo: false, diasHoras },
+    });
+    const base = { id: "a1", ficha: FICHA, cicloDelPlan: null, ctl: null, niveles: {}, carreras: [], hoy: HOY };
+    // El 16-oct: 15 h del grupo con el máximo 12 de la ficha → «15 h/sem, máximo 12 h». Ya no.
+    expect(atletaDelMapa({ ...base, pertenencia: enGrupo(null) })).toMatchObject({ horas: 15, horasMaximas: null });
+    expect(atletaDelMapa({ ...base, pertenencia: enGrupo(17) })).toMatchObject({ horas: 15, horasMaximas: 17 });
+    expect(atletaDelMapa({ ...base, pertenencia: enGrupo(17, true) })).toMatchObject({ horas: 7.5, horasMaximas: 12 });
+    // La entrada del motor (de donde sale el aviso «N h/sem, máximo M h»):
+    // «ver como» un atleta, su máximo resuelto; «ver como» el grupo, el del grupo.
+    const entrada = (atleta: ReturnType<typeof atletaDelMapa> | null, grupoMax: number | null) =>
+      entradaDelMapa({
+        borrador: ok(borradorEnBlanco("2026-10-19", "2027-01-31")),
+        atleta,
+        grupo: { horas: 15, horasMaximas: grupoMax, ciclo: null },
+        carrerasDelGrupo: [],
+        mezclasPorBanda: {} as Parameters<typeof entradaDelMapa>[0]["mezclasPorBanda"],
+      });
+    expect(entrada(atletaDelMapa({ ...base, pertenencia: enGrupo(null) }), 17)).toMatchObject({
+      horas_semana_referencia: 15,
+      horas_maximas_semana: null,
+    });
+    expect(entrada(null, 17)).toMatchObject({ horas_semana_referencia: 15, horas_maximas_semana: 17 });
+  });
+
   it("sus carreras pasan al motor y se pintan con él como único que va", () => {
     const eventos = [carrera({ event_date: "2027-01-10", name: "Triatlón de Getxo" })];
     const a = atletaDelMapa({ id: "a1", ficha: FICHA, pertenencia: null, cicloDelPlan: null, ctl: 40, niveles: {}, carreras: eventos, hoy: HOY });

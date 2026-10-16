@@ -16,8 +16,9 @@
  *     (`leerCargaDeVentanas`, la MISMA lectura que su propio mapa): «ver como»
  *     un atleta da exactamente su forma;
  *   · la forma del GRUPO → la mediana de las de sus atletas el mismo día
- *     (`formaDelGrupo`), con lo puesto en sus huecos (`cargaDeLosHuecos`: el
- *     TSS de cada entreno de referencia) — «ver como» el grupo;
+ *     (`formaDelGrupo`), con lo puesto en sus huecos (`cargaDeLosHuecos`: la
+ *     duración de cada hueco, `duracionDelHueco` —la pedida si la hay—, con
+ *     la estructura de su entreno de referencia) — «ver como» el grupo;
  *   · carreras → `leerCarrerasEfectivasDeVarios` y `leerParticipaciones`
  *     (lib/carreras/leer-carreras.ts, el ÚNICO resolvedor), agrupadas para
  *     pintar por `carrerasDelMapa` (mapa-del-grupo.ts);
@@ -64,7 +65,7 @@ import {
   type ParticipacionLeida,
 } from "./mapa-del-grupo";
 import type { AtletaDelMapa, MezclasPorBanda } from "@/lib/periodization/mapa-temporada/fuente";
-import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import { columnasDelGrupo, conRangoDelGrupo, esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas } from "./plan-del-grupo-queries";
 import { leerPlanDelMapa, type PlanDelMapa } from "./bloques-del-plan-queries";
 
@@ -84,6 +85,8 @@ export type MapaDelGrupoLeido =
         nombre: string;
         ciclo: number | null;
         horas: number | null;
+        /** Su máximo de horas/semana (null = no lo fija): el techo del aviso del mapa «ver como» el grupo. */
+        horasMaximas: number | null;
         /** La forma del grupo: la mediana de la de sus atletas (`formaDelGrupo`); `null` = ninguno tiene ancla. */
         forma: AnclaDeForma | null;
         /** Lo puesto en sus huecos (`cargaDeLosHuecos`); `null` = no se pudo leer o no hay plan. */
@@ -114,7 +117,9 @@ export async function leerMapaDelGrupo(
   const avisosDeLectura: string[] = [];
   try {
     const [gRes, mRes, pRes] = await Promise.all([
-      supabase.from("athlete_groups").select("id, name, recovery_cycle_weeks, weekly_hours_target").eq("id", grupoId).maybeSingle(),
+      conRangoDelGrupo((conRango) =>
+        supabase.from("athlete_groups").select(columnasDelGrupo(conRango)).eq("id", grupoId).maybeSingle(),
+      ),
       supabase
         .from("athlete_group_members")
         .select(`athlete_id, athletes ( ${COLUMNAS_FICHA_DEL_MAPA} )`)
@@ -133,8 +138,20 @@ export async function leerMapaDelGrupo(
       return { estado: "error", mensaje: e?.message ?? "Error de lectura" };
     }
     if (!gRes.data) return { estado: "no_existe" };
-    const g = gRes.data as { id: string; name: string; recovery_cycle_weeks: number | null; weekly_hours_target: unknown };
-    const grupo = { id: g.id, nombre: g.name, ciclo: g.recovery_cycle_weeks ?? null, horas: num(g.weekly_hours_target) };
+    const g = gRes.data as {
+      id: string;
+      name: string;
+      recovery_cycle_weeks: number | null;
+      weekly_hours_target: unknown;
+      max_weekly_hours?: unknown;
+    };
+    const grupo = {
+      id: g.id,
+      nombre: g.name,
+      ciclo: g.recovery_cycle_weeks ?? null,
+      horas: num(g.weekly_hours_target),
+      horasMaximas: num(g.max_weekly_hours),
+    };
 
     const planes = (pRes.data ?? []) as Array<{
       id: string;

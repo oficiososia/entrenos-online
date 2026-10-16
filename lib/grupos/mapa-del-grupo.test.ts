@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
+import { medidaDeCarga, type AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
 import { borradorEnBlanco } from "@/lib/periodization/mapa-temporada/borrador";
+import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
 import {
   cargaDeLosHuecos,
   carreraDeReferencia,
@@ -11,6 +13,8 @@ import {
   formaDelGrupo,
   type ParticipacionLeida,
 } from "./mapa-del-grupo";
+import type { HuecoVista } from "./plan-del-grupo-queries";
+import { totalesComoAtleta, totalesDeHuecos } from "./semana-del-grupo";
 
 const conVentana = (p: ParticipacionLeida & { dias_afinamiento?: number | null }) => ({ ...p, ventana: ventanaDeCarrera(p) });
 
@@ -173,5 +177,70 @@ describe("la forma y la carga del GRUPO («ver como» el grupo)", () => {
     const comoAtleta = entradaDelMapa({ borrador: borrador as never, atleta, grupo, carrerasDelGrupo: [], mezclasPorBanda: { short: {}, long: {}, all: {} } });
     expect(comoAtleta.ancla).toBe(atleta.forma);
     expect(comoAtleta.carga_colocada).toBe(atleta.colocada);
+  });
+});
+
+describe("«2 h bici series Z4»: la duración PEDIDA cuenta igual en el mapa del mes, en el TOTAL y en «ver como»", () => {
+  // El entreno de referencia dura 1 h; él pidió 2 h al ponerlo (`duracion_pedida_s` = 7200).
+  const SERIES_Z4 = {
+    version: 1,
+    steps: [{ type: "interval", reps: 4, children: [{ type: "interval", duration_s: 480, target: { zone: "Z4" } }, { type: "rest", duration_s: 120 }] }],
+  };
+  const pedido = { weekStart: "2026-10-19", dia: 3, disciplina: "ciclismo", zona: "Z4", workoutId: 7, borrado: false, carreraId: null, duracionPedidaS: 7200 };
+  const vista = {
+    ...pedido,
+    id: "h-2h",
+    microcycleId: "m-1",
+    orden: 0,
+    hora: null,
+    familyId: null,
+    peldano: null,
+    nivelRef: 5,
+    titulo: null,
+    fijado: false,
+    notas: null,
+    revision: 1,
+    tituloVisible: "Series Z4",
+    escalera: null,
+    textoEscalera: null,
+    duracionS: 3600,
+    metros: null,
+  } satisfies HuecoVista;
+  /** La MISMA sesión puesta a un atleta por «Aplicar»: su `planned_duration_s` es la pedida. */
+  const delAtleta = (estructura: unknown): AsignacionConCarga =>
+    ({
+      scheduled_date: "2026-10-21",
+      planned_tss: null,
+      planned_duration_s: 7200,
+      session: null,
+      workout: { id: 7, structure: estructura, block: { id: 7, disc_code: "ciclismo", zone_code: "Z4", target_duration_seconds: 3600, target_volume_meters: null } },
+    }) as unknown as AsignacionConCarga;
+
+  it("el mapa del mes cuenta 2 h y el TSS de la sesión del atleta con `planned_duration_s` (sin estructura: duración × zona, escala)", () => {
+    const c = cargaDeLosHuecos([pedido], new Map([[7, { estructura: null, duracionS: 3600, zona: "Z4" }]]));
+    expect(c.porSemana["2026-10-19"]).toEqual({ conTss: 1, sinTss: 0, horas: 2 });
+    expect(c.porDia["2026-10-21"]).toBe(medidaDeCarga(delAtleta(null))!.tss);
+    expect(c.porDia["2026-10-21"]).toBe(computeZoneWeightedTss(2, [{ zone_code: "Z4", target_pct: 100 }]));
+    // Sin la pedida, la de su entreno de referencia: 1 h.
+    const sin = cargaDeLosHuecos([{ ...pedido, duracionPedidaS: null }], new Map([[7, { estructura: null, duracionS: 3600, zona: "Z4" }]]));
+    expect(sin.porSemana["2026-10-19"]?.horas).toBe(1);
+  });
+
+  it("con estructura, el mismo TSS que el camino del atleta (los dos por `tssDeTramo`) y las mismas 2 h", () => {
+    const c = cargaDeLosHuecos([pedido], new Map([[7, { estructura: SERIES_Z4, duracionS: 3600, zona: "Z4" }]]));
+    const atleta = medidaDeCarga(delAtleta(SERIES_Z4))!;
+    expect(c.porDia["2026-10-21"]).toBe(atleta.tss);
+    expect(c.porSemana["2026-10-19"]?.horas).toBe(atleta.horas);
+    expect(atleta.horas).toBe(2);
+  });
+
+  it("el TOTAL de la semana y «ver como Luis» (que a su nivel recibe un entreno de 45') cuentan las mismas 2 h", () => {
+    expect(totalesDeHuecos([vista]).ciclismo.duration).toBe(7200);
+    const luis = totalesComoAtleta(
+      [vista],
+      { "h-2h": { workoutId: 8, titulo: "Series Z4 N3", texto: null, nota: null, duracionS: 2700, metros: null, enSuPlan: null } },
+      new Map(),
+    );
+    expect(luis.ciclismo.duration).toBe(7200);
   });
 });

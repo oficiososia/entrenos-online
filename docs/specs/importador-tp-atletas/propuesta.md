@@ -776,7 +776,11 @@ se lee, con el avance mientras lee. En el paso 3, cada atleta lleva su bloque
 dice «Importar la potencia de N sesiones» si es lo único nuevo. El resultado
 cuenta lo guardado, para y deja reintentar donde se quedó, y «Deshacer» dice
 de cuántas sesiones quitó la potencia. Sin la migración, la pasada en seco da
-el error del registro (camino normal): no deja importar.
+el error del registro (camino normal): no deja importar. «Importaciones
+anteriores» cuenta las sesiones con potencia de cada sello (`contarPotencias`,
+el recuento de «Deshacer»; una solo de .FIT dice «N sesiones con potencia», no
+«0 sesiones»), y el `resumen` apuntado lleva la cifra del botón (`potencias`,
+`potenciasQueEntran`).
 
 Verificado con FIXTURES SINTÉTICOS (potencia conocida → MMP conocida:
 `tests/fixtures/fit-sintetico.ts`, un codificador de FIT propio, que no

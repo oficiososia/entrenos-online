@@ -22,14 +22,20 @@
  * columna nueva (los ids ya están apuntados). Una importación en pie no lo
  * calcula (`siguen: null`).
  *
- * ## Lo que sigue teniendo guardado (`sesiones`, `planificadas`)
+ * ## Lo que sigue teniendo guardado (`sesiones`, `planificadas`, `potencias`)
  *
  * De cada importación EN PIE se cuenta, contra la base, cuántas sesiones de
- * TrainingPeaks y cuántos días planificados del corpus llevan su sello (un
- * recuento por tabla e importación, sin traer filas). Una deshecha ya no tiene
- * ninguno: lo que borró queda en su `resumen` (`sesionesBorradas`,
- * `planificadasBorradas`). Si un recuento falla, `no_comprobado`: jamás un 0
- * que se confunda con «no guardó ninguna».
+ * TrainingPeaks, cuántos días planificados del corpus y cuántas MMP de sus
+ * ficheros de entreno (`trainingpeaks_mmp`) llevan su sello: un recuento por
+ * tabla e importación, sin traer filas, así que el corte de 1.000 de PostgREST
+ * no lo toca. La potencia se cuenta con `contarPotencias` (`entrenos-core.ts`),
+ * el mismo recuento con que «Deshacer» dice cuántas quitó. Una importación
+ * solo de .FIT tiene 0 sesiones y N potencias: la lista lo dice así.
+ *
+ * Una deshecha ya no tiene ninguno: lo que borró queda en su `resumen`
+ * (`sesionesBorradas`, `planificadasBorradas`, `potenciasBorradas`). Si un
+ * recuento falla (también una tabla que falta: la del .FIT está aplicada), es
+ * `no_comprobado`: jamás un 0 que se confunda con «no guardó ninguna».
  *
  * Una consulta por tabla para TODAS las importaciones a la vez, en trozos de
  * `TROZO` ids: así la URL no se alarga sin límite y, como `id` es la clave
@@ -43,6 +49,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
+import { contarPotencias } from "./entrenos-core";
 import { leerResumen, type ResumenGuardado } from "./resumen";
 
 /** Un atleta o un grupo creado por la importación que sigue en la lista. */
@@ -75,6 +82,8 @@ export interface ImportacionAnterior {
   sesiones: number | "no_comprobado" | null;
   /** Lo mismo con los días planificados que tiene en el corpus. */
   planificadas: number | "no_comprobado" | null;
+  /** Lo mismo con las sesiones a las que guardó la potencia de sus ficheros de entreno (.FIT). */
+  potencias: number | "no_comprobado" | null;
 }
 
 export type LecturaDeAnteriores =
@@ -87,8 +96,17 @@ export const MAXIMO_DE_ANTERIORES = 50;
 /** Ids por consulta al comprobar lo que sigue (ver la cabecera). */
 const TROZO = 100;
 
-/** Recuentos de sesiones a la vez (cada importación en pie es una consulta). */
+/** Importaciones en pie que se cuentan a la vez (cada una, una consulta por tabla). */
 const CONTEOS_A_LA_VEZ = 10;
+
+type Cuenta = number | "no_comprobado";
+
+/** Qué intentaba cada recuento, para el registro de errores. */
+const QUE_CUENTA = {
+  sesiones: "Contar las sesiones de TrainingPeaks de tus importaciones",
+  planificadas: "Contar los días planificados de tus importaciones",
+  potencias: "Contar las sesiones con potencia de tus importaciones",
+} as const;
 
 type Cliente = SupabaseClient<Database>;
 type Nombres = { ok: true; nombres: Map<string, string> } | { ok: false; error: string };
@@ -178,34 +196,34 @@ export async function leerImportacionesAnteriores(
           { evento: "importacion_tp.leer_anteriores.grupos", coachId, queIntentaba: "Comprobar qué grupos de tus importaciones deshechas siguen en tu lista" },
         );
 
-  // Cuántas sesiones y cuántos días planificados tiene guardados cada importación en pie.
-  const sesiones = new Map<string, number | "no_comprobado">();
-  const planificadas = new Map<string, number | "no_comprobado">();
-  const contar = async (
-    tabla: "trainingpeaks_activities" | "corpus_sesiones",
+  // Cuántas sesiones, días planificados y sesiones con potencia tiene guardados cada importación en pie.
+  const cuentas = { sesiones: new Map<string, Cuenta>(), planificadas: new Map<string, Cuenta>(), potencias: new Map<string, Cuenta>() };
+  const anotar = async (
+    que: keyof typeof cuentas,
     importacionId: string,
-    en: Map<string, number | "no_comprobado">,
+    leer: PromiseLike<{ count: number | null; error: unknown }>,
   ) => {
-    const { count, error: errCuenta } = await supabase
-      .from(tabla)
-      .select("id", { count: "exact", head: true })
-      .eq("importacion_id", importacionId);
-    if (!errCuenta) return void en.set(importacionId, count ?? 0);
-    registrarError(`importacion_tp.leer_anteriores.${tabla === "corpus_sesiones" ? "planificadas" : "sesiones"}`, errCuenta, {
-      userId: coachId,
-      queIntentaba:
-        tabla === "corpus_sesiones"
-          ? "Contar los días planificados de tus importaciones"
-          : "Contar las sesiones de TrainingPeaks de tus importaciones",
-    });
-    en.set(importacionId, "no_comprobado");
+    const { count, error: errCuenta } = await leer;
+    if (!errCuenta) return void cuentas[que].set(importacionId, count ?? 0);
+    registrarError(`importacion_tp.leer_anteriores.${que}`, errCuenta, { userId: coachId, queIntentaba: QUE_CUENTA[que] });
+    cuentas[que].set(importacionId, "no_comprobado");
+  };
+  const porSello = (tabla: "trainingpeaks_activities" | "corpus_sesiones", importacionId: string) =>
+    supabase.from(tabla).select("id", { count: "exact", head: true }).eq("importacion_id", importacionId);
+  const potenciasDe = async (importacionId: string) => {
+    const r = await contarPotencias(supabase, importacionId);
+    return r.ok ? { count: r.n, error: null } : { count: null, error: r.error };
   };
   const enPie = filas.filter((f) => !f.deshecha_at);
   for (let i = 0; i < enPie.length; i += CONTEOS_A_LA_VEZ) {
     await Promise.all(
       enPie
         .slice(i, i + CONTEOS_A_LA_VEZ)
-        .flatMap((f) => [contar("trainingpeaks_activities", f.id, sesiones), contar("corpus_sesiones", f.id, planificadas)]),
+        .flatMap((f) => [
+          anotar("sesiones", f.id, porSello("trainingpeaks_activities", f.id)),
+          anotar("planificadas", f.id, porSello("corpus_sesiones", f.id)),
+          anotar("potencias", f.id, potenciasDe(f.id)),
+        ]),
     );
   }
 
@@ -228,8 +246,9 @@ export async function leerImportacionesAnteriores(
         deshechaEn: f.deshecha_at,
         resumen: leerResumen(f.resumen),
         siguen,
-        sesiones: sesiones.get(f.id) ?? null,
-        planificadas: planificadas.get(f.id) ?? null,
+        sesiones: cuentas.sesiones.get(f.id) ?? null,
+        planificadas: cuentas.planificadas.get(f.id) ?? null,
+        potencias: cuentas.potencias.get(f.id) ?? null,
       };
     }),
   };

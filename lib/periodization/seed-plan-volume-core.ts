@@ -38,7 +38,7 @@ import {
   type Modality,
 } from "./discipline-volume";
 import { diasEfectivosDeEntreno, minimoDeGymPorSemana, sesionesDeGymPorSemana } from "./doctrina-gimnasio";
-import { diasDelAtleta, horasDelBloque } from "./horas-del-bloque";
+import { diasDelAtleta, horasDelAtleta, horasDelBloque } from "./horas-del-bloque";
 import {
   appendPlanWarning,
   trainingDaysCappedWarning,
@@ -362,7 +362,7 @@ export async function seedPlanVolumeCore(
   // modalidad se resolvía sin ella.
   const { data: ath } = await supabase
     .from("athletes")
-    .select("modality, weekly_hours_target, includes_gym, available_days, max_weekly_hours")
+    .select("modality, weekly_hours_target, includes_gym, available_days, min_weekly_hours, max_weekly_hours")
     .eq("id", athleteId)
     .maybeSingle();
   const athRow = ath as {
@@ -370,6 +370,7 @@ export async function seedPlanVolumeCore(
     weekly_hours_target: number | null;
     includes_gym: boolean | null;
     available_days: number[] | null;
+    min_weekly_hours?: number | null;
     max_weekly_hours: number | null;
   } | null;
 
@@ -410,16 +411,17 @@ export async function seedPlanVolumeCore(
   // `dias_horas_propios`): `horasDelBloque`/`diasDelAtleta` lo resuelven con
   // `quienManda`, el resolvedor único. Pertenencia fail-soft: sin grupos ⇒ null.
   const pertenencia = await fetchPertenencia(supabase, athleteId);
-  const horasDeLaFicha = athRow?.weekly_hours_target ?? null;
   const diasEfectivosDelAtleta = diasDelAtleta(athRow?.available_days, pertenencia).dias;
   const includesGym = athRow?.includes_gym ?? false;
-  // Techo declarado del atleta: la semana IMPACTO (rampa ×1.18) puede superar
-  // el target (es su semana pico), pero NUNCA el máximo que declaró (P2 it01:
-  // max_weekly_hours existía y nadie lo consultaba).
-  const maxWeeklyHours =
-    athRow?.max_weekly_hours != null && Number.isFinite(athRow.max_weekly_hours) && athRow.max_weekly_hours > 0
-      ? athRow.max_weekly_hours
-      : null;
+  // Techo declarado: la semana IMPACTO (rampa ×1.18) puede superar la
+  // referencia (es su semana pico), pero NUNCA el máximo (P2 it01:
+  // max_weekly_hours existía y nadie lo consultaba). El máximo de QUIEN MANDA,
+  // resuelto con su referencia (`horasDelAtleta`, los tres juntos): con grupo y
+  // sin excepción, el del grupo — hasta el 16-oct era el de la ficha aunque
+  // las horas fueran las del grupo (15 h del grupo recortadas a los 13 h de la
+  // ficha). Un 0 no es un techo (no se puede re-escalar a nada).
+  const maximoQueManda = horasDelAtleta(athRow, pertenencia).maximo;
+  const maxWeeklyHours = maximoQueManda != null && maximoQueManda > 0 ? maximoQueManda : null;
   // Capacidad real de la agenda: días disponibles × 2 (tope del scheduler).
   // El conteo de sesiones se capará a esto (capSessionsByDays) para que la
   // foto nunca prescriba más de lo colocable en el calendario (P1 it01).
@@ -460,7 +462,7 @@ export async function seedPlanVolumeCore(
   // distintos, se componen). Solo sobre horas DECLARADAS (ficha o bloque; sobre
   // el fallback prudente no se aplica). [heuristica] ±12% de ingeniería.
   const horasDeclaradasPorMeso = new Map(
-    mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, horasDeLaFicha, pertenencia).horas] as const),
+    mesoRows.map((m) => [m.id, horasDelBloque(m.weekly_hours_target, athRow, pertenencia).horas] as const),
   );
   let factorDialHoras = 1;
   if ([...horasDeclaradasPorMeso.values()].some((h) => h != null)) {

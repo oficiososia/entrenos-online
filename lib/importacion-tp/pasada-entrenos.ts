@@ -81,6 +81,18 @@ export interface EntrenosDeAtleta {
   sinCasar: number;
 }
 
+/**
+ * A cuántas sesiones se les guardará la potencia, sumando atletas (uno que aún
+ * se comprueba, `null`, no suma: con él el botón está apagado). UNA cuenta: la
+ * del botón («Importar la potencia de N sesiones») y la del resumen que queda
+ * apuntado en la importación (`resumen.ts`).
+ */
+export function potenciasQueEntran(entrenos: Iterable<EntrenosDeAtleta | null>): number {
+  let n = 0;
+  for (const e of entrenos) n += e?.aGuardar ?? 0;
+  return n;
+}
+
 /** Lo que viaja al servidor de cada fichero: lo que casa y su MMP. */
 export interface EntrenoAEnviar {
   dia: string;

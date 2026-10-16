@@ -125,7 +125,7 @@ describe("crearAtleta — lo que no se crea", () => {
     [{ first_name: "Ana", last_name: "Pérez", email: "no-es-un-email" }, "Email no válido"],
     [
       { first_name: "Ana", last_name: "Pérez", weekly_hours_target: "5", min_weekly_hours: "8" },
-      "La semana más fácil no puede superar a las horas objetivo.",
+      "El mínimo no puede superar a las horas/semana.",
     ],
   ])("datos inválidos %#: error claro y NADA escrito", async (datos, mensaje) => {
     const bd = new BdFalsa();
