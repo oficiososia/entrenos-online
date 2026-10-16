@@ -1,0 +1,170 @@
+/**
+ * buscar.ts — QUÉ ES «LO ENCONTRÓ»: de los peldaños de su biblioteca con la
+ * disciplina y la zona pedidas, los que encajan, en su orden. Puro. Propuesta §3.
+ *
+ * Encaja un peldaño con la zona de trabajo pedida, la forma pedida, la pieza si
+ * la escribió (misma `firmaExacta`) y que CABE con su marco (`marco.ts`). Uno
+ * que el lector no lee entero («subiendo puerto» a medias) no tiene total: va
+ * al final, «sin total», y no se descarta.
+ *
+ * Orden: con total antes que sin total → dentro de su banda de dosis (su
+ * histórico; `BANDAS_DE_DOSIS`, parámetro) → el contexto que pidió («en
+ * llano», «subiendo puerto») → suyo antes que de máquina (`esDelEntrenador`)
+ * → su nivel antes que bajado de N10 → el primero de su orden (en la semana 1
+ * así queda escalera delante) → id.
+ *
+ * Quién lo llama: `buscar-queries.ts`, que lee los candidatos de la base.
+ */
+
+import { firmaExacta } from "@/lib/library/firma-exacta";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import type { DisciplineCode } from "@/lib/workouts/parser";
+import type { Pedido } from "./leer-pedido";
+import { lineasDeLaSesion, marcoDeLaSesion, type Marco } from "./marco";
+import { medirPrincipal, pedidoEnSuUnidad, type MedidaDeLaPrincipal } from "./verificar";
+
+/* ========================================================================== */
+/* Parámetros                                                                   */
+/* ========================================================================== */
+
+export interface BandaDeDosis {
+  disciplina: DisciplineCode;
+  zona: string;
+  /** Para pedidos de esta duración (s), ambos incluidos. */
+  desdeS: number;
+  hastaS: number;
+  /** Volumen en zona (s) que él escribe en esas sesiones. */
+  min: number;
+  max: number;
+  fuente: string;
+}
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — cuánto volumen en zona escribe él en una sesión
+ * de esa duración. Medido: sus 19 bicis de ~2 h con Z4 llevan de 8' a 33' de Z4
+ * (corpus, propuesta §1.1). Donde no hay medida, no hay banda (no se inventa).
+ */
+export const BANDAS_DE_DOSIS: readonly BandaDeDosis[] = [
+  {
+    disciplina: "ciclismo",
+    zona: "Z4",
+    desdeS: 6300,
+    hastaS: 8100,
+    min: 480,
+    max: 1980,
+    fuente: "corpus_sesiones: 19 bicis de 1h48-2h12 con Z4, de 8' a 33' de Z4 (16-oct-2026)",
+  },
+];
+
+export function bandaDeDosis(p: Pick<Pedido, "disciplina" | "zona" | "duracionS">): BandaDeDosis | null {
+  if (!p.disciplina || !p.zona || p.duracionS == null) return null;
+  return (
+    BANDAS_DE_DOSIS.find(
+      (b) => b.disciplina === p.disciplina && b.zona === p.zona && p.duracionS! >= b.desdeS && p.duracionS! <= b.hastaS,
+    ) ?? null
+  );
+}
+
+/* ========================================================================== */
+/* Tipos                                                                        */
+/* ========================================================================== */
+
+/** Un peldaño de la base (o una bajada de uno de N10 a su nivel). */
+export interface Candidato {
+  /** `null` en una bajada: aún no está escrita. */
+  workout_id: number | null;
+  block_id: number | null;
+  nivel: number;
+  variation_index: number | null;
+  texto: string;
+  source: string | null;
+  objetivo: string;
+  /** Es la bajada a su nivel de un peldaño de N10 (`generarParaDiezNiveles`). */
+  bajadoDe?: { workout_id: number; nivel: number } | null;
+}
+
+export type OrigenDelEncontrado = "tuyo" | "maquina" | "bajado";
+
+export interface Encontrado extends Candidato {
+  origen: OrigenDelEncontrado;
+  medida: MedidaDeLaPrincipal;
+  marco: Marco | null;
+  sinTotal: boolean;
+  /** `null` = no hay banda medida para ese pedido. */
+  enBanda: boolean | null;
+  /** La sesión entera, una parte por línea. */
+  lineas: string[];
+}
+
+const PUERTO = /puerto|cuesta|subida|subiendo/i;
+
+function contextoCoincide(pedido: string | null, texto: string): boolean {
+  if (!pedido) return true;
+  const pidePuerto = PUERTO.test(pedido);
+  const llevaPuerto = PUERTO.test(texto);
+  if (pidePuerto) return llevaPuerto;
+  if (/llano/i.test(pedido)) return !llevaPuerto;
+  return texto.toLowerCase().includes(pedido.toLowerCase());
+}
+
+/* ========================================================================== */
+/* Buscar                                                                       */
+/* ========================================================================== */
+
+/**
+ * Los candidatos que encajan con el pedido, ordenados. `nivel` es el del
+ * atleta (o 10 para él). Necesita disciplina y zona en el pedido.
+ */
+export function buscarEnLaBiblioteca(pedido: Pedido, candidatos: readonly Candidato[], nivel: number): Encontrado[] {
+  const disciplina = pedido.disciplina;
+  const zona = pedido.zona;
+  if (!disciplina || !zona) return [];
+  const pedidoN = pedidoEnSuUnidad(pedido);
+  const banda = bandaDeDosis(pedido);
+  const firmaPieza = pedido.pieza ? firmaExacta(pedido.pieza, disciplina, zona) : null;
+
+  const out: Array<Encontrado & { ctx: boolean }> = [];
+  for (const c of candidatos) {
+    const texto = c.texto.trim();
+    if (!texto) continue;
+    const medida = medirPrincipal(texto, disciplina, zona);
+    if (!medida.structure) continue;
+    if (medida.zona && medida.zona.toUpperCase() !== zona) continue;
+    if (pedido.forma && medida.forma && medida.forma !== pedido.forma) continue;
+    if (firmaPieza && firmaExacta(texto, disciplina, zona) !== firmaPieza) continue;
+
+    const sinTotal = medida.total == null;
+    let marco: Marco | null = null;
+    if (!sinTotal && pedidoN != null) {
+      marco = marcoDeLaSesion({ disciplina, zona, nivel, principal: medida.total!, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto });
+      if (!marco.cabe) continue;
+    }
+    const enBanda =
+      banda == null || medida.volumen == null || medida.unidad !== "s" ? null : medida.volumen >= banda.min && medida.volumen <= banda.max;
+    const origen: OrigenDelEncontrado = c.bajadoDe ? "bajado" : esDelEntrenador(c.source) ? "tuyo" : "maquina";
+    out.push({
+      ...c,
+      origen,
+      medida,
+      marco,
+      sinTotal,
+      enBanda,
+      lineas: marco ? lineasDeLaSesion(marco, texto, null) : [texto],
+      ctx: contextoCoincide(pedido.contexto, texto),
+    });
+  }
+
+  const n = (b: boolean) => (b ? 0 : 1);
+  out.sort(
+    (a, b) =>
+      n(!a.sinTotal) - n(!b.sinTotal) ||
+      n(a.enBanda !== false) - n(b.enBanda !== false) ||
+      n(a.ctx) - n(b.ctx) ||
+      n(a.origen !== "maquina") - n(b.origen !== "maquina") ||
+      n(a.origen !== "bajado") - n(b.origen !== "bajado") ||
+      n(a.nivel === nivel) - n(b.nivel === nivel) ||
+      (a.variation_index ?? 99) - (b.variation_index ?? 99) ||
+      (a.workout_id ?? 0) - (b.workout_id ?? 0),
+  );
+  return out.map(({ ctx: _ctx, ...e }) => e);
+}
