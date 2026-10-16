@@ -30,11 +30,20 @@ vi.mock("@/app/(app)/library/cell-edit-impact-actions", () => ({
   medirImpactoDeEscribirCelda: (...a: unknown[]) => medirImpactoDeEscribirCelda(...a),
 }));
 
-const getAdaptPreview = vi.fn();
-const adaptToAllLevels = vi.fn();
-vi.mock("@/app/(app)/library/adapt-levels-actions", () => ({
-  getAdaptPreview: (...a: unknown[]) => getAdaptPreview(...a),
-  adaptToAllLevels: (...a: unknown[]) => adaptToAllLevels(...a),
+// Bajar a los otros niveles: la cadena de la rejilla derivada (P8), no `propagateFamily`.
+const previsualizarDiezNiveles = vi.fn();
+const generarDiezNiveles = vi.fn();
+vi.mock("@/app/(app)/library/generar-diez-niveles-actions", () => ({
+  previsualizarDiezNiveles: (...a: unknown[]) => previsualizarDiezNiveles(...a),
+  generarDiezNiveles: (...a: unknown[]) => generarDiezNiveles(...a),
+  deshacerGenerarDiezNiveles: vi.fn(),
+}));
+
+const descartarDerivada = vi.fn();
+const deshacerDescarte = vi.fn();
+vi.mock("@/app/(app)/library/rejilla-derivada-actions", () => ({
+  descartarDerivada: (...a: unknown[]) => descartarDerivada(...a),
+  deshacerDescarte: (...a: unknown[]) => deshacerDescarte(...a),
 }));
 
 // El micrófono tiene su propio test; aquí basta con que entregue un texto.
@@ -99,7 +108,17 @@ beforeEach(() => {
     },
   });
   deshacerEscribirEntreno.mockResolvedValue({ ok: true, data: undefined });
-  getAdaptPreview.mockImplementation(() => new Promise(() => {}));
+  previsualizarDiezNiveles.mockResolvedValue({
+    ok: true,
+    data: {
+      niveles: [
+        { nivel: 9, accion: "escribir", texto: "9x100Z4" },
+        { nivel: 10, accion: "semilla", texto: "10x100Z4" },
+      ],
+    },
+  });
+  descartarDerivada.mockResolvedValue({ ok: true, data: { block_id: 77, firma: "f" } });
+  deshacerDescarte.mockResolvedValue({ ok: true, data: undefined });
 });
 
 /** Tocar «tuyo» en la fila #3: editar ese peldaño. */
@@ -131,7 +150,7 @@ describe("EscribirEntrenoPanel — guardar escribe en el peldaño de la casilla 
       origen: "escrito",
     });
     // Nunca baja solo a otros niveles.
-    expect(adaptToAllLevels).not.toHaveBeenCalled();
+    expect(generarDiezNiveles).not.toHaveBeenCalled();
   });
 
   it("una derivada entra como peldaño NUEVO, firmada como propuesta, sin pisar nada", async () => {
@@ -208,7 +227,7 @@ describe("EscribirEntrenoPanel — la IA, solo con ámbar y solo con su clic", (
 });
 
 describe("EscribirEntrenoPanel — N10 y los otros niveles", () => {
-  it("guardar en N10 NO baja: lo OFRECE con un botón", async () => {
+  it("guardar en N10 NO baja: lo OFRECE con la vista previa de la cadena, ese peldaño", async () => {
     escribirEntreno.mockResolvedValue({
       ok: true,
       data: {
@@ -223,9 +242,11 @@ describe("EscribirEntrenoPanel — N10 y los otros niveles", () => {
     const onCerrar = pintar({ coordenada: { ...COORD_N5, nivel: 10 }, texto: "10x100Z4" });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
 
-    expect(await screen.findByText(/tu nivel de referencia/)).toBeTruthy();
-    expect(screen.getByRole("button", { name: /Bajar N10 a los otros niveles/ })).toBeTruthy();
-    expect(adaptToAllLevels).not.toHaveBeenCalled();
+    expect(await screen.findByTestId("diez-niveles")).toBeTruthy();
+    // La vista previa es la de ESE peldaño (no la del bloque entero), y no escribe.
+    await waitFor(() => expect(previsualizarDiezNiveles).toHaveBeenCalledWith(900));
+    expect(await screen.findByRole("button", { name: /Escribir en 1 nivel/ })).toBeTruthy();
+    expect(generarDiezNiveles).not.toHaveBeenCalled();
     expect(onCerrar).not.toHaveBeenCalled();
   });
 });
@@ -254,7 +275,7 @@ describe("EscribirEntrenoPanel — abierto desde la planificación («Escribir o
       nivel: 10,
     });
     expect(onCerrar).toHaveBeenCalled();
-    expect(screen.queryByText(/tu nivel de referencia/)).toBeNull();
+    expect(screen.queryByTestId("diez-niveles")).toBeNull();
   });
 
   it("nivel lleno: no escribe nada y enseña el error de siempre, sin devolver peldaño", async () => {
@@ -312,5 +333,123 @@ describe("EscribirEntrenoPanel — sin coordenada y varios de golpe", () => {
       texto: '8x100Z4 r=15"',
       piezas: { calentamiento: ["400Z1"], vuelta: ["200Z1"] },
     });
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Sus decisiones del 15-oct: la derivada va a ESTE nivel, «Descartar» y el tope */
+/* -------------------------------------------------------------------------- */
+
+const MENOS_VOL = {
+  eje: "−vol",
+  de: { indice: 3, texto: '8x100Z4 r=15"' },
+  delEje: ['7x100Z4 r=15"', '8x75Z4 r=15"'],
+  nuevas: ['7x100Z4 r=15"'],
+};
+
+describe("EscribirEntrenoPanel — una derivada tal cual", () => {
+  it("se guarda marcada como derivada (el servidor comprueba que cabe en el nivel)", async () => {
+    pintar({ coordenada: COORD_N5, casilla: MENOS_VOL, texto: '7x100Z4 r=15"', origen: "propuesta" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0]).toMatchObject({ derivada: true, origen: "propuesta", level_n: 5 });
+  });
+
+  it("si la toca, ya no es derivada: es suya y no se comprueba", async () => {
+    pintar({ coordenada: COORD_N5, casilla: MENOS_VOL, texto: '7x100Z4 r=15"', origen: "propuesta" });
+    fireEvent.change(caja(), { target: { value: '7x100Z4 r=20"' } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(1));
+    expect(escribirEntreno.mock.calls[0]![0].derivada).toBeUndefined();
+  });
+
+  it("«Descartar» veta su forma en el nivel, cierra, y «Deshacer» la devuelve", async () => {
+    const onGuardado = vi.fn();
+    const onCerrar = pintar({ coordenada: COORD_N5, casilla: MENOS_VOL, texto: '7x100Z4 r=15"', origen: "propuesta", onGuardado });
+    const boton = screen.getByRole("button", { name: "Descartar" });
+    expect(boton.className).toContain("pointer-coarse:min-h-11");
+    fireEvent.click(boton);
+    await waitFor(() => expect(descartarDerivada).toHaveBeenCalledTimes(1));
+    expect(descartarDerivada.mock.calls[0]![0]).toEqual({
+      discipline_code: "natacion",
+      zone_code: "Z4",
+      objective_code: "desarrollo_habilidad",
+      nivel: 5,
+      texto: '7x100Z4 r=15"',
+    });
+    await waitFor(() => expect(onCerrar).toHaveBeenCalled());
+    expect(onGuardado).toHaveBeenCalled();
+    const [, opciones] = avisos.success.mock.calls[0]!;
+    expect(opciones.action.label).toBe("Deshacer");
+    opciones.action.onClick();
+    await waitFor(() => expect(deshacerDescarte).toHaveBeenCalledWith({ block_id: 77, firma: "f" }));
+    expect(escribirEntreno).not.toHaveBeenCalled();
+  });
+
+  it("no se ofrece «Descartar» para lo ya guardado, ni en «tuyo», ni si la ha tocado", () => {
+    // '8x75Z4 r=15"' no es «nueva» (ya es un peldaño).
+    pintar({ coordenada: COORD_N5, casilla: MENOS_VOL, texto: '8x75Z4 r=15"', origen: "propuesta" });
+    expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: '7x100Z4 r=15"' }));
+    expect(screen.getByRole("button", { name: "Descartar" })).toBeTruthy();
+    fireEvent.change(caja(), { target: { value: '7x100Z4 r=20"' } });
+    expect(screen.queryByRole("button", { name: "Descartar" })).toBeNull();
+  });
+});
+
+describe("EscribirEntrenoPanel — nivel lleno: él elige cuál sustituir", () => {
+  const LLENO = {
+    ok: false,
+    error: "Este nivel ya tiene sus diez peldaños y son todos tuyos: elige cuál sustituir.",
+    nivel_lleno: {
+      nivel: 5,
+      motivo: "x",
+      suyos: [
+        { workout_id: 501, variation_index: 1, texto: "4x100Z4" },
+        { workout_id: 502, variation_index: 2, texto: "5x100Z4" },
+      ],
+      candidatos_maquina: [{ workout_id: 509, variation_index: 9, texto: "9x50Z4", source: "machine_generated", en_uso: true }],
+    },
+  };
+
+  it("enseña sus diez (≥44 px), sin texto explicativo; el de máquina en uso no se pulsa", async () => {
+    escribirEntreno.mockResolvedValueOnce(LLENO);
+    pintar({ coordenada: COORD_N5, texto: "12x100Z4" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const lista = await screen.findByTestId("nivel-lleno");
+    const botones = lista.querySelectorAll("button");
+    expect(botones).toHaveLength(3);
+    for (const b of botones) expect(b.className).toContain("min-h-11");
+    expect(lista.textContent).not.toMatch(/elige cuál/);
+    expect((botones[2] as HTMLButtonElement).disabled).toBe(true);
+    expect(botones[2]!.textContent).toContain("en uso");
+    expect(avisos.error).not.toHaveBeenCalled();
+  });
+
+  it("elegir uno suyo lo sustituye EN SU SITIO", async () => {
+    escribirEntreno.mockResolvedValueOnce(LLENO);
+    pintar({ coordenada: COORD_N5, texto: "12x100Z4" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const lista = await screen.findByTestId("nivel-lleno");
+    fireEvent.click(lista.querySelectorAll("button")[1]!);
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(2));
+    expect(escribirEntreno.mock.calls[1]![0]).toMatchObject({ destino: 2, texto: "12x100Z4" });
+    expect(escribirEntreno.mock.calls[1]![0].sustituir).toBeUndefined();
+  });
+
+  it("elegir uno de máquina libre lo sustituye archivándolo (`sustituir`)", async () => {
+    escribirEntreno.mockResolvedValueOnce({
+      ...LLENO,
+      nivel_lleno: {
+        ...LLENO.nivel_lleno,
+        candidatos_maquina: [{ workout_id: 509, variation_index: 9, texto: "9x50Z4", source: "machine_generated", en_uso: false }],
+      },
+    });
+    pintar({ coordenada: COORD_N5, texto: "12x100Z4" });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    const lista = await screen.findByTestId("nivel-lleno");
+    fireEvent.click(lista.querySelectorAll("button")[2]!);
+    await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(2));
+    expect(escribirEntreno.mock.calls[1]![0]).toMatchObject({ destino: "nuevo", sustituir: 509 });
   });
 });
