@@ -118,7 +118,12 @@ function Contenido({
 
   /** Pone el hueco y cierra; `true` si quedó puesto. «Deshacer» lo quita (y llama a `alDeshacer`). */
   async function poner(
-    entrada: { workoutId?: number | null; titulo?: string | null; disciplina?: DisciplinaDelHueco | null },
+    entrada: {
+      workoutId?: number | null;
+      titulo?: string | null;
+      disciplina?: DisciplinaDelHueco | null;
+      duracionPedidaS?: number | null;
+    },
     alDeshacer?: () => void,
   ): Promise<boolean> {
     const r = await ponerHuecoAction({ grupoId, planId, microcycleId: hueco.microcycleId, dia: hueco.dia, ...entrada });
@@ -197,9 +202,10 @@ function Contenido({
           paraQuien={paraElGrupo}
           bloque={bloqueDelHueco(datos?.semana)}
           // En N10: el hueco guarda su escalera y su peldaño (`nivel_ref` = 10)
-          // y cada atleta recibe el suyo al «Aplicar».
+          // y cada atleta recibe el suyo al «Aplicar», con la duración que
+          // pidió (`duracion_pedida_s` → su `planned_duration_s`).
           onPoner={async (e) => {
-            await poner({ workoutId: e.workout_id });
+            await poner({ workoutId: e.workout_id, ...(e.duracion_s != null ? { duracionPedidaS: Math.round(e.duracion_s) } : {}) });
           }}
         />
 

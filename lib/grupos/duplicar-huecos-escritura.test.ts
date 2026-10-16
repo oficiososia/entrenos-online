@@ -17,6 +17,9 @@
  *   · con «Progresar», lo que eliges en la tabla viaja a la vista previa y a
  *     la escritura igual, y si la biblioteca cambió entre medias, no escribe.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -706,5 +709,34 @@ describe("duplicarHuecos — «Progresar» con lo que eliges en la tabla", () =>
     if (!hecho.ok) throw new Error(hecho.error);
     const martesS2 = (await vivosDe(db, SEM[1]!)).find((f) => f.day_of_week === 2 && f.orden === 0)!;
     expect([martesS2.peldano, martesS2.workout_id]).toEqual([7, 560]);
+  });
+});
+
+describe("duplicarHuecos — la duración pedida («Pide un entreno»)", () => {
+  const MIGRACION_DURACION = readFileSync(
+    path.resolve(__dirname, "../../supabase/migrations/20261016200000_duracion_en_huecos_del_grupo.sql"),
+    "utf8",
+  );
+
+  it("con la migración, cada copia lleva la duración de su hueco de origen (y el que no la tenía, sin ella)", async () => {
+    await db.exec(MIGRACION_DURACION);
+    await db.exec(
+      `update public.group_plan_slots set duracion_pedida_s = 7200 where microcycle_id = '${SEM[0]}' and day_of_week = 2 and orden = 0`,
+    );
+    const hecho = await duplicarHuecos(clienteDe(db), { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: false, hoy: "2026-10-01" });
+    if (!hecho.ok) throw new Error(hecho.error);
+    for (const s of SEM.slice(1, 3)) {
+      const filas = (
+        await db.query<{ day_of_week: number; orden: number; duracion_pedida_s: number | null }>(
+          `select day_of_week, orden, duracion_pedida_s from public.group_plan_slots where microcycle_id = $1 order by day_of_week, orden`,
+          [s],
+        )
+      ).rows;
+      expect(filas.map((f) => [f.day_of_week, f.orden, f.duracion_pedida_s])).toEqual([
+        [2, 0, 7200],
+        [2, 1, null],
+        [6, 0, null],
+      ]);
+    }
   });
 });

@@ -54,6 +54,8 @@ import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-sch
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
+/** La duración pedida de un hueco (s): «Pide un entreno». Hasta 24 h. */
+const DURACION_PEDIDA = z.number().int().positive().max(86_400);
 const DECISIONES = z.record(z.string().max(80), z.enum(["adoptar", "mantener"])).optional();
 const SOLO = z.array(UUID).max(200).optional();
 
@@ -150,6 +152,7 @@ const ponerSchema = z.object({
   disciplina: z.enum(["natacion", "ciclismo", "carrera", "gimnasio"]).nullable().optional(),
   fijado: z.boolean().optional(),
   notas: z.string().max(2000).nullable().optional(),
+  duracionPedidaS: DURACION_PEDIDA.nullable().optional(),
 });
 
 export async function ponerHuecoAction(input: z.input<typeof ponerSchema>): Promise<Resultado<{ id: string }>> {
@@ -169,6 +172,7 @@ const cambiarSchema = z.object({
   fijado: z.boolean().optional(),
   notas: z.string().max(2000).nullable().optional(),
   carreraId: UUID.nullable().optional(),
+  duracionPedidaS: DURACION_PEDIDA.nullable().optional(),
 });
 
 export async function cambiarHuecoAction(

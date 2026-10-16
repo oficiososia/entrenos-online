@@ -62,7 +62,7 @@ describe("semanasSiguientes", () => {
 
 describe("planDeDuplicarHuecos", () => {
   it("copia el hueco ENTERO, tal cual, a cada semana vacía (mismo peldaño)", () => {
-    const origen = [hueco(), hueco({ id: "h2", dia: 2, orden: 1, disciplina: "gimnasio", workoutId: null, familyId: null, peldano: null, nivelRef: null, titulo: "Fuerza A", fijado: true, carreraId: null })];
+    const origen = [hueco({ duracionPedidaS: 5400 }), hueco({ id: "h2", dia: 2, orden: 1, disciplina: "gimnasio", workoutId: null, familyId: null, peldano: null, nivelRef: null, titulo: "Fuerza A", fijado: true, carreraId: null })];
     const plan = planDeDuplicarHuecos({
       origen: ORIGEN,
       huecosDelOrigen: origen,
@@ -90,6 +90,8 @@ describe("planDeDuplicarHuecos", () => {
       fijado: false,
       notas: "en pista",
       carreraId: "carrera-1",
+      // La duración que pidió («Pide un entreno») viaja con la copia.
+      duracionPedidaS: 5400,
       // Sin «Progresar» no se pregunta a la política.
       motivo: null,
     });
@@ -441,5 +443,19 @@ describe("filaDeHuecoNuevo", () => {
     const [conCarrera, sinCarrera] = plan.destinos[0]!.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
     expect(conCarrera).toMatchObject({ periodization_id: "plan-1", microcycle_id: "s2", day_of_week: 2, peldano: 3, workout_id: 501, carrera_id: "carrera-1" });
     expect(sinCarrera).not.toHaveProperty("carrera_id");
+  });
+
+  it("`duracion_pedida_s` solo si la lleva (sin la migración, la fila no la nombra)", () => {
+    const plan = planDeDuplicarHuecos({
+      origen: ORIGEN,
+      huecosDelOrigen: [hueco({ duracionPedidaS: 7200 }), hueco({ id: "h2" })],
+      destinos: [S2],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+    });
+    const [conDuracion, sinDuracion] = plan.destinos[0]!.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
+    expect(conDuracion).toMatchObject({ duracion_pedida_s: 7200 });
+    expect(sinDuracion).not.toHaveProperty("duracion_pedida_s");
   });
 });

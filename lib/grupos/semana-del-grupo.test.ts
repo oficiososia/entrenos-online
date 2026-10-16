@@ -147,6 +147,19 @@ describe("totalesDeHuecos — el total de la semana con la ÚNICA cuenta", () =>
   });
 });
 
+describe("la duración PEDIDA («Pide un entreno»: «2 h bici series Z4») cuenta en vez de la del entreno", () => {
+  it("en la tarjeta, en el TOTAL del grupo y en «ver como Luis» (le llega la misma)", () => {
+    const pedido = hueco({ id: "a", disciplina: "ciclismo", duracionS: 2400, duracionPedidaS: 7200 });
+    const libre = hueco({ id: "b", disciplina: "ciclismo", workoutId: null, titulo: "Bici", duracionS: null, duracionPedidaS: 3600 });
+    expect(tarjetaDeHueco(pedido, null, false).medida).toBe(formatDuration(7200));
+    expect(tarjetaDeHueco(pedido, recibe({ duracionS: 1800 }), true).medida).toBe(formatDuration(7200));
+    const t = totalesDeHuecos([pedido, libre, hueco({ id: "c", disciplina: "ciclismo", duracionS: 1800 })]);
+    expect(t.ciclismo).toEqual({ duration: 7200 + 3600 + 1800, volume: 0, sessions: 3, sinDuracion: 0 });
+    const luis = totalesComoAtleta([pedido], { a: recibe({ duracionS: 1800 }) }, new Map());
+    expect(luis.ciclismo.duration).toBe(7200);
+  });
+});
+
 describe("huecosPorDia — días dobles y triples en su orden", () => {
   it("reparte por día y ordena por `orden` (y el id para desempatar); ignora otras semanas", () => {
     const dias = huecosPorDia(

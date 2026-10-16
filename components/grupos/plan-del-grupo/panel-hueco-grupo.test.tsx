@@ -147,8 +147,16 @@ describe("PanelHuecoDelGrupo — el mismo diálogo, con los niveles del grupo", 
       ],
     });
     const onPoner = pide.props!.onPoner as (e: Record<string, unknown>) => Promise<void>;
+    // La duración que pidió viaja con el hueco (`duracion_pedida_s` → su `planned_duration_s` al «Aplicar»).
     await onPoner({ workout_id: 101, texto: "x", lineas: [], nivel: 10, duracion_s: 7200, origen: "tuyo" });
-    expect(ponerHuecoAction).toHaveBeenLastCalledWith({ grupoId: "g", planId: "p", microcycleId: HUECO.microcycleId, dia: 2, workoutId: 101 });
+    expect(ponerHuecoAction).toHaveBeenLastCalledWith({
+      grupoId: "g",
+      planId: "p",
+      microcycleId: HUECO.microcycleId,
+      dia: 2,
+      workoutId: 101,
+      duracionPedidaS: 7200,
+    });
     await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });
