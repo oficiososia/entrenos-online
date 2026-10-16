@@ -12,8 +12,11 @@
  *     (`resumen-de-la-semana.tsx`), por la ÚNICA cuenta
  *     (`totalesDeCargas`, lib/periodization/totales-por-disciplina.ts): cada
  *     hueco cuenta por su ENTRENO DE REFERENCIA (el `workout_id` que eligió al
- *     ponerlo, a su `nivel_ref`). Un hueco de texto libre no trae duración y
- *     se cuenta aparte, nunca como cero (la regla de la casa). Con «ver como
+ *     ponerlo, a su `nivel_ref`) — salvo que él PIDIERA una duración al
+ *     ponerlo («2 h bici series Z4»): entonces cuenta esa (`duracionDelHueco`),
+ *     que es la que le llega a cada atleta en `planned_duration_s`. Un hueco
+ *     de texto libre sin duración pedida no trae duración y se cuenta aparte,
+ *     nunca como cero (la regla de la casa). Con «ver como
  *     Luis», `totalesComoAtleta`: lo que RECIBE Luis, por la misma cuenta.
  *   · `huecosPorDia` — los siete días con sus huecos en el orden del día
  *     (`orden`): días dobles y triples.
@@ -29,6 +32,14 @@ import {
   type TotalesDeAsignaciones,
 } from "@/lib/periodization/totales-por-disciplina";
 import type { CambioVisible, HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
+
+/**
+ * La duración de un hueco: la que él pidió al ponerlo si la pidió (la que le
+ * llega a cada atleta), si no la de su entreno de referencia. PURA.
+ */
+export function duracionDelHueco(h: Pick<HuecoVista, "duracionS" | "duracionPedidaS">): number | null {
+  return h.duracionPedidaS ?? h.duracionS ?? null;
+}
 
 /** Lo que pinta la tarjeta de un hueco. */
 export interface TarjetaDelHueco {
@@ -57,7 +68,7 @@ export function tarjetaDeHueco(
   comoAtleta: boolean,
 ): TarjetaDelHueco {
   const suyo = comoAtleta && recibe ? recibe : null;
-  const duracionS = suyo ? (suyo.duracionS ?? null) : h.duracionS;
+  const duracionS = suyo ? (h.duracionPedidaS ?? suyo.duracionS ?? null) : duracionDelHueco(h);
   const metros = suyo ? (suyo.metros ?? null) : h.metros;
   return {
     disciplina: h.disciplina,
@@ -70,20 +81,20 @@ export function tarjetaDeHueco(
   };
 }
 
-/** La carga de un hueco para la cuenta de la semana: la de su entreno de referencia. PURA. */
-export function cargaDeHueco(h: Pick<HuecoVista, "disciplina" | "duracionS" | "metros">): CargaDeSesion {
+type CargaDelHueco = Pick<HuecoVista, "disciplina" | "duracionS" | "metros" | "duracionPedidaS">;
+
+/** La carga de un hueco para la cuenta de la semana: la pedida, si no la de su entreno de referencia. PURA. */
+export function cargaDeHueco(h: CargaDelHueco): CargaDeSesion {
   return {
     code: h.disciplina || null,
-    duration: h.duracionS ?? 0,
+    duration: duracionDelHueco(h) ?? 0,
     volume: h.metros ?? 0,
     fuerza: h.disciplina === "gimnasio",
   };
 }
 
 /** Lo que suman unos huecos, por disciplina (la misma cuenta que la semana del atleta). PURA. */
-export function totalesDeHuecos(
-  huecos: Iterable<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">>,
-): TotalesDeAsignaciones {
+export function totalesDeHuecos(huecos: Iterable<CargaDelHueco>): TotalesDeAsignaciones {
   return totalesDeCargas(Array.from(huecos, cargaDeHueco));
 }
 
@@ -95,11 +106,11 @@ export function totalesDeHuecos(
  * hueco). Por la MISMA cuenta que el grupo (`totalesDeHuecos`). PURA.
  */
 export function totalesComoAtleta(
-  huecos: Iterable<Pick<HuecoVista, "id" | "disciplina" | "duracionS" | "metros">>,
+  huecos: Iterable<CargaDelHueco & Pick<HuecoVista, "id">>,
   recibe: Readonly<Record<string, RecibeElAtleta>>,
   cambios: ReadonlyMap<string, Pick<CambioVisible, "carga">>,
 ): TotalesDeAsignaciones {
-  const cargas: Array<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">> = [];
+  const cargas: CargaDelHueco[] = [];
   for (const h of huecos) {
     const c = cambios.get(h.id)?.carga;
     if (c?.tipo === "ninguna") continue;
@@ -113,6 +124,8 @@ export function totalesComoAtleta(
       disciplina: h.disciplina,
       duracionS: r ? (r.duracionS ?? null) : h.duracionS,
       metros: r ? (r.metros ?? null) : h.metros,
+      // La pedida le llega igual (su `planned_duration_s`), sea cual sea su nivel.
+      duracionPedidaS: h.duracionPedidaS ?? null,
     });
   }
   return totalesDeHuecos(cargas);

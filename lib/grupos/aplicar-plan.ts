@@ -14,8 +14,11 @@
  *     (dia-del-hueco.ts, D8); si no entrena ese día, se mueve con su porqué
  *   · tiene la fila vinculada y sin tocar →
  *       – igual a lo que toca → nada
- *       – distinta (el grupo cambió el hueco, cambió su nivel, cambió el día) →
- *         se REEMPLAZA (mismo id de fila: se conservan sus mensajes)
+ *       – distinta (el grupo cambió el hueco, cambió su nivel, cambió el día,
+ *         o no le llegó la duración pedida del hueco) → se REEMPLAZA (mismo id
+ *         de fila: se conservan sus mensajes)
+ *     La duración pedida del hueco viaja en «crear» y «reemplazar» y acaba en
+ *     `planned_duration_s`: la misma semántica que el camino del atleta.
  *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
  *     se QUITA; si está tocada, es suya y se queda
  *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
@@ -68,6 +71,8 @@ export interface FilaDelAtleta {
   status: "planned" | "completed" | "skipped";
   groupSlotId: string | null;
   groupSlotRevision: number | null;
+  /** `planned_duration_s` de la fila (la duración pedida que le llegó del hueco). */
+  duracionS?: number | null;
 }
 
 /** Lo que el entrenador cambió a mano en este atleta sobre un hueco. */
@@ -150,6 +155,8 @@ export type AccionDeAplicar =
       weekStart: string;
       entreno: EntrenoResuelto;
       revision: number;
+      /** La duración pedida del hueco → `planned_duration_s` (null = no la dijo). */
+      duracionS: number | null;
       /** El porqué de algo que hay que revisar (día movido, sin equivalente…). */
       aviso: string | null;
       movidoA: number | null;
@@ -162,6 +169,7 @@ export type AccionDeAplicar =
       antes: { fecha: string; workoutId: number | null; titulo: string | null };
       entreno: EntrenoResuelto;
       revision: number;
+      duracionS: number | null;
       aviso: string | null;
       movidoA: number | null;
       /** El conflicto que el entrenador decidió adoptar (borra el override). */
@@ -462,15 +470,19 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const avisos = [dia.estado === "movido" ? dia.porque : null, entreno.nota].filter((x): x is string => !!x);
     const aviso = avisos.length > 0 ? avisos.join(" ") : null;
     const movidoA = dia.estado === "movido" ? dia.dia : null;
+    const duracionS = h.duracionPedidaS ?? null;
 
     if (!actual) {
-      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, aviso, movidoA });
+      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, aviso, movidoA });
     } else {
       const igual =
         !adoptado &&
         actual.fecha === fecha &&
         actual.workoutId === entreno.workoutId &&
         (entreno.workoutId != null || (actual.titulo ?? null) === (entreno.titulo ?? null)) &&
+        // La duración pedida que no le llegó (aplicada sin ella) es un cambio;
+        // un hueco sin duración no le quita la que tenga.
+        (duracionS == null || (actual.duracionS ?? null) === duracionS) &&
         (actual.groupSlotRevision ?? 0) >= h.revision;
       if (igual) {
         acciones.push({ ...base, tipo: "sin_cambio", assignmentId: actual.id });
@@ -484,6 +496,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
           antes: { fecha: actual.fecha, workoutId: actual.workoutId, titulo: actual.titulo },
           entreno,
           revision: h.revision,
+          duracionS,
           aviso,
           movidoA,
           adoptado,

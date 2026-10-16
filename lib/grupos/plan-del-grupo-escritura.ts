@@ -3,7 +3,10 @@
  *   · crear el plan del grupo con los bloques que el entrenador eligió en el
  *     mapa de temporada (nada se decide por él; ver `crearPlanDelGrupo`);
  *   · poner, cambiar, quitar y devolver huecos (cambiar sube la revisión;
- *     quitar y devolver no: el borrado es su propia señal);
+ *     quitar y devolver no: el borrado es su propia señal); el hueco guarda
+ *     la duración que pidió (`duracion_pedida_s`, si la migración
+ *     20261016200000 está; si no, se pone igual, sin ella) y «Aplicar» la
+ *     lleva a `planned_duration_s` de cada atleta;
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
  *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
@@ -53,8 +56,11 @@ import { estructuraParaElAtleta } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
+  anotarSinDuracionPedida,
   cargarParaAplicar,
   cargarTraducciones,
+  faltaLaDuracionPedida,
+  sinDuracionPedida,
   titulosDeEntrenos,
   type AtletaCargado,
   type DatosParaAplicar,
@@ -220,6 +226,39 @@ export interface HuecoNuevo {
   disciplina?: string | null;
   fijado?: boolean;
   notas?: string | null;
+  /**
+   * La duración que pidió («Pide un entreno»), en segundos; null/ausente = no
+   * la dijo. Se guarda en `duracion_pedida_s` y «Aplicar» la lleva a
+   * `planned_duration_s` de cada atleta. Sin la migración 20261016200000 se
+   * pone el hueco igual, sin ella (como antes).
+   */
+  duracionPedidaS?: number | null;
+}
+
+/** Una duración pedida válida (entero > 0) o null; `false` si la que llega no vale. */
+function duracionPedida(v: number | null | undefined): number | null | false {
+  if (v == null) return null;
+  return Number.isInteger(v) && v > 0 ? v : false;
+}
+
+/**
+ * Inserta en `group_plan_slots` con `duracion_pedida_s` si la lleva y la
+ * columna existe; si la base dice que falta (42703 / PGRST204), lo anota para
+ * este cliente y repite SIN ella (el hueco se pone como antes de la migración).
+ */
+async function insertarConDuracionPedida<T extends { error: { code?: string; message?: string } | null }>(
+  supabase: SupabaseLike,
+  fila: Record<string, unknown>,
+  insertar: (f: Record<string, unknown>) => PromiseLike<T>,
+): Promise<T> {
+  if (!("duracion_pedida_s" in fila)) return insertar(fila);
+  const sin = { ...fila };
+  delete sin.duracion_pedida_s;
+  if (sinDuracionPedida(supabase)) return insertar(sin);
+  const res = await insertar(fila);
+  if (!faltaLaDuracionPedida(res.error)) return res;
+  anotarSinDuracionPedida(supabase);
+  return insertar(sin);
 }
 
 async function semanaDelPlan(supabase: SupabaseLike, planId: string, microcycleId: string): Promise<boolean> {
@@ -248,6 +287,8 @@ async function coordenadaParaHueco(
 
 export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise<Resultado<{ id: string }>> {
   if (!Number.isInteger(h.dia) || h.dia < 1 || h.dia > 7) return { ok: false, error: "Día no válido." };
+  const duracion = duracionPedida(h.duracionPedidaS);
+  if (duracion === false) return { ok: false, error: "Duración no válida." };
   if (!(await semanaDelPlan(supabase, h.planId, h.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
   let fila: Record<string, unknown>;
   if (h.workoutId != null) {
@@ -266,9 +307,9 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
     .eq("microcycle_id", h.microcycleId)
     .eq("day_of_week", h.dia)
     .is("borrado_en", null);
-  const { data, error } = await supabase
-    .from("group_plan_slots")
-    .insert({
+  const { data, error } = await insertarConDuracionPedida(
+    supabase,
+    {
       ...fila,
       periodization_id: h.planId,
       microcycle_id: h.microcycleId,
@@ -276,9 +317,13 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
       orden: count ?? 0,
       fijado: h.fijado === true || h.workoutId == null,
       notas: h.notas?.trim() || null,
-    })
-    .select("id")
-    .single();
+      ...(duracion != null ? { duracion_pedida_s: duracion } : {}),
+    },
+    (f) => supabase.from("group_plan_slots").insert(f).select("id").single() as PromiseLike<{
+      data: unknown;
+      error: { code?: string; message?: string } | null;
+    }>,
+  );
   if (error || !data) return fallo(error, "poner el hueco");
   return { ok: true, data: { id: (data as { id: string }).id } };
 }
@@ -294,6 +339,13 @@ export interface CambiosDeHueco {
    * la revisión: al «Aplicar», a quien no va se le quita lo que tenía.
    */
   carreraId?: string | null;
+  /**
+   * La duración pedida (s); null = quitarla. Sube la revisión: al «Aplicar»,
+   * a cada atleta le llega la nueva en `planned_duration_s`. Sin la migración
+   * 20261016200000 no se guarda (y si era lo único que cambiaba, no se toca
+   * nada: no hay cambio que llevar a nadie).
+   */
+  duracionPedidaS?: number | null;
 }
 
 /** Cambia un hueco y sube su revisión (así «Aplicar» sabe que cambió). */
@@ -323,8 +375,31 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   if (c.fijado != null) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
-  const { error } = await supabase.from("group_plan_slots").update(patch).eq("id", slotId);
-  if (error) return fallo(error, "cambiar el hueco");
+  if (c.duracionPedidaS !== undefined) {
+    const d = duracionPedida(c.duracionPedidaS);
+    if (d === false) return { ok: false, error: "Duración no válida." };
+    patch.duracion_pedida_s = d;
+  }
+  // Sin la columna, la duración no se guarda; si era lo ÚNICO que cambiaba,
+  // no se toca nada (subir la revisión sin cambio reemplazaría a todos al
+  // «Aplicar»).
+  const soloDuracion = Object.keys(c).every((k) => k === "duracionPedidaS" || c[k as keyof CambiosDeHueco] === undefined);
+  const actualizar = (f: Record<string, unknown>) =>
+    supabase.from("group_plan_slots").update(f).eq("id", slotId) as PromiseLike<{ error: { code?: string; message?: string } | null }>;
+  const sinLaDuracion = () => {
+    const f = { ...patch };
+    delete f.duracion_pedida_s;
+    return f;
+  };
+  const llevaDuracion = "duracion_pedida_s" in patch;
+  if (llevaDuracion && sinDuracionPedida(supabase) && soloDuracion) return { ok: true, data: null };
+  let res = await actualizar(llevaDuracion && sinDuracionPedida(supabase) ? sinLaDuracion() : patch);
+  if (llevaDuracion && faltaLaDuracionPedida(res.error)) {
+    anotarSinDuracionPedida(supabase);
+    if (soloDuracion) return { ok: true, data: null };
+    res = await actualizar(sinLaDuracion());
+  }
+  if (res.error) return fallo(res.error, "cambiar el hueco");
   return { ok: true, data: null };
 }
 
@@ -544,8 +619,12 @@ export interface ResultadoAplicar {
   errores: Array<{ nombre: string; error: string }>;
 }
 
-/** Escribe lo que toca a UN atleta. Devuelve su lote y los overrides que cambió (para deshacer). */
-async function escribirAtleta(
+/**
+ * Escribe lo que toca a UN atleta. Devuelve su lote y los overrides que cambió
+ * (para deshacer). Exportada para su test contra Postgres (`duracion-en-huecos.test.ts`);
+ * en la app la llaman `aplicarPlanDelGrupo` y «Volver a lo del grupo».
+ */
+export async function escribirAtleta(
   supabase: SupabaseLike,
   datos: DatosParaAplicar,
   atleta: AtletaCargado,
@@ -628,6 +707,9 @@ async function escribirAtleta(
       group_slot_revision: a.revision,
       group_application_id: applicationId,
       grupo_aviso: a.aviso,
+      // La duración pedida del hueco, con la semántica del camino del atleta
+      // (el resto en Z1-Z2 lo añade `relleno.ts` al copiar). Solo si la hay.
+      ...(a.duracionS != null ? { planned_duration_s: a.duracionS } : {}),
     }))
     .filter((f) => f.microcycle_id != null);
   const creadas: string[] = [];
@@ -651,7 +733,7 @@ async function escribirAtleta(
         custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
         session_id: null,
         planned_tss: null,
-        planned_duration_s: null,
+        planned_duration_s: a.duracionS ?? null,
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
         is_manual_override: true,

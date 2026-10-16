@@ -32,6 +32,7 @@ import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estruct
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 
 export type { SupabaseLike };
 
@@ -43,15 +44,47 @@ export const COLUMNAS_HUECO =
   "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at, carrera_id";
 
 /**
+ * La duración pedida del hueco (`duracion_pedida_s`, migración
+ * 20261016200000). Sin ella, la columna no existe: el PRIMER 42703 (o
+ * PGRST204) de un cliente se anota y ese cliente ya no la pide ni la escribe
+ * —todo sigue como antes de la migración—. Por cliente (uno por petición en
+ * Next) y no por proceso: aplicada la migración, la siguiente petición la ve.
+ */
+const COLUMNA_DURACION = "duracion_pedida_s";
+const clientesSinDuracionPedida = new WeakSet<object>();
+
+/** ¿Este error es «no existe `duracion_pedida_s`»? */
+export function faltaLaDuracionPedida(error: { code?: string; message?: string } | null | undefined): boolean {
+  return isMissingColumnError(error as never) && (error?.message ?? "").includes(COLUMNA_DURACION);
+}
+
+/** ¿Ya sabemos que en esta base falta la columna? */
+export function sinDuracionPedida(supabase: SupabaseLike): boolean {
+  return clientesSinDuracionPedida.has(supabase);
+}
+
+/** Anota que en esta base falta la columna (no se vuelve a pedir con este cliente). */
+export function anotarSinDuracionPedida(supabase: SupabaseLike): void {
+  clientesSinDuracionPedida.add(supabase);
+}
+
+/**
  * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
- * el grupo). `construir` recibe la consulta ya con su `.select(...)` y le pone
- * los filtros.
+ * el grupo; y con `duracion_pedida_s` si la migración está). `construir`
+ * recibe la consulta ya con su `.select(...)` y le pone los filtros.
  */
 export async function leerHuecosDelGrupo(
   supabase: SupabaseLike,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
+  if (!sinDuracionPedida(supabase)) {
+    const r =
+      (await construir(supabase.from("group_plan_slots").select(`${COLUMNAS_HUECO}, ${COLUMNA_DURACION}`))) ??
+      { data: null, error: null };
+    if (!faltaLaDuracionPedida(r.error)) return r;
+    anotarSinDuracionPedida(supabase);
+  }
   return (await construir(supabase.from("group_plan_slots").select(COLUMNAS_HUECO))) ?? { data: null, error: null };
 }
 
@@ -74,6 +107,7 @@ interface FilaHueco {
   borrado_en: string | null;
   updated_at?: string | null;
   carrera_id?: string | null;
+  duracion_pedida_s?: number | null;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -98,6 +132,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     revision: r.revision ?? 1,
     borrado: r.borrado_en != null,
     carreraId: r.carrera_id ?? null,
+    duracionPedidaS: r.duracion_pedida_s ?? null,
   };
 }
 
@@ -755,7 +790,7 @@ function situarFila(
 }
 
 const SELECT_FILA =
-  "id, microcycle_id, scheduled_date, workout_id, session_id, custom_description, status, is_manual_override, generated_status, planned_tss, scheduled_time, override_warmup_session_id, override_cooldown_session_id, group_slot_id, group_slot_revision, workout_sessions!workout_assignments_session_id_fkey ( disciplines ( code ) )";
+  "id, microcycle_id, scheduled_date, workout_id, session_id, custom_description, status, is_manual_override, generated_status, planned_tss, scheduled_time, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, group_slot_id, group_slot_revision, workout_sessions!workout_assignments_session_id_fkey ( disciplines ( code ) )";
 
 /** Las filas de un plan de atleta (todas las semanas), paginadas. */
 async function filasDelPlan(
@@ -904,6 +939,7 @@ export async function cargarParaAplicar(
           status: (r.status as FilaDelAtleta["status"]) ?? "planned",
           groupSlotId: (r.group_slot_id as string | null) ?? null,
           groupSlotRevision: (r.group_slot_revision as number | null) ?? null,
+          duracionS: (r.planned_duration_s as number | null) ?? null,
         };
       });
     }

@@ -106,6 +106,8 @@ export interface HuecoNuevoDeCopia {
   fijado: boolean;
   notas: string | null;
   carreraId: string | null;
+  /** La duración que pidió en el hueco de origen (s); null/ausente = no la dijo. */
+  duracionPedidaS?: number | null;
   /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
   motivo: EstadoDelPeldano | null;
 }
@@ -292,6 +294,7 @@ export function planDeDuplicarHuecos(args: {
         fijado: h.fijado,
         notas: h.notas,
         carreraId: h.carreraId ?? null,
+        duracionPedidaS: h.duracionPedidaS ?? null,
         motivo,
       });
     }
@@ -504,9 +507,10 @@ export function lineasDelDestino(
 }
 
 /**
- * Un hueco nuevo como fila de `group_plan_slots`. `carrera_id` solo va si lo
- * lleva (la columna es de la migración de carreras: sin ella, un hueco de
- * todo el grupo se sigue copiando). PURA.
+ * Un hueco nuevo como fila de `group_plan_slots`. `carrera_id` y
+ * `duracion_pedida_s` solo van si los lleva (las columnas son de sus
+ * migraciones: sin ellas, un hueco de todo el grupo y sin duración se sigue
+ * copiando; y sin la de la duración, el hueco leído no la trae). PURA.
  */
 export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<string, unknown> {
   return {
@@ -525,5 +529,6 @@ export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<s
     fijado: h.fijado,
     notas: h.notas,
     ...(h.carreraId ? { carrera_id: h.carreraId } : {}),
+    ...(h.duracionPedidaS != null ? { duracion_pedida_s: h.duracionPedidaS } : {}),
   };
 }

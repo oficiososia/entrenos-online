@@ -66,6 +66,13 @@ export interface HuecoDelGrupo {
    * `aplicar-plan.ts`).
    */
   carreraId?: string | null;
+  /**
+   * La duración que pidió al ponerlo («Pide un entreno»: «2 h bici series
+   * Z4» = 7200 s); null = no la dijo, o falta la migración 20261016200000.
+   * «Aplicar» la lleva a `planned_duration_s` de cada atleta, como el camino
+   * del atleta (el resto en Z1-Z2 lo pone `lib/library/pedido/relleno.ts`).
+   */
+  duracionPedidaS?: number | null;
 }
 
 /** La escalera ordenada de una familia en un nivel (por `variation_index`). */
