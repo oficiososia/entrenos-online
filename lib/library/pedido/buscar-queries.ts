@@ -19,6 +19,7 @@ import type { Database } from "@/lib/database.types";
 import { generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { buscarEnLaBiblioteca, type Candidato, type Encontrado } from "./buscar";
 import type { Pedido } from "./leer-pedido";
 
@@ -36,6 +37,11 @@ export interface CandidatosDelPedido {
   candidatos: Candidato[];
   /** Por objetivo, sus peldaños de N10 (para elegir celda y para que la IA no los vea). */
   porObjetivo: Map<string, PeldanoComparable[]>;
+  /**
+   * SUS peldaños de N10 de esa disciplina·zona, de todos los objetivos
+   * (`esDelEntrenador`): el listón de «más dura que lo suyo» (`dureza.ts`).
+   */
+  suyosN10?: string[];
 }
 
 export type Lectura<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -89,6 +95,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
 
   const candidatos: Candidato[] = [];
   const porObjetivo = new Map<string, PeldanoComparable[]>();
+  const suyosN10: string[] = [];
   for (const w of filas ?? []) {
     const b = bloquePorId.get(w.block_id);
     if (!b) continue;
@@ -108,6 +115,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
       const lista = porObjetivo.get(objetivo) ?? [];
       lista.push({ workout_id: w.id, variation_index: c.variation_index!, texto: c.texto });
       porObjetivo.set(objetivo, lista);
+      if (esDelEntrenador(w.source) && c.texto) suyosN10.push(c.texto);
     }
   }
 
@@ -148,7 +156,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
       });
     }
   }
-  return { ok: true, data: { candidatos, porObjetivo } };
+  return { ok: true, data: { candidatos, porObjetivo, suyosN10 } };
 }
 
 /** Buscar = leer los candidatos y ordenarlos. */
@@ -156,10 +164,17 @@ export async function buscarPedido(
   supabase: Db,
   pedido: Pedido,
   nivel: number,
-): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoComparable[]> }>> {
+): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoComparable[]>; suyosN10?: string[] }>> {
   const r = await leerCandidatos(supabase, pedido, nivel);
   if (!r.ok) return r;
-  return { ok: true, data: { encontrados: buscarEnLaBiblioteca(pedido, r.data.candidatos, nivel), porObjetivo: r.data.porObjetivo } };
+  return {
+    ok: true,
+    data: {
+      encontrados: buscarEnLaBiblioteca(pedido, r.data.candidatos, nivel),
+      porObjetivo: r.data.porObjetivo,
+      suyosN10: r.data.suyosN10 ?? [],
+    },
+  };
 }
 
 /**

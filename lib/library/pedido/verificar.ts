@@ -6,7 +6,10 @@
  *   1. el lector la lee ENTERA (`parseWorkoutDescription` → `parsed`; el
  *      contexto «subiendo puerto» va aparte, si no la deja a medias);
  *   2. su zona de trabajo es la pedida;
- *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto;
+ *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto,
+ *      y su notación (nada de paréntesis que envuelvan UNA repetición);
+ *   3b. la serie que él dijo (`serie.ts`: repeticiones, de cuánto, y el
+ *      descanso REAL entre esfuerzos), si la dijo;
  *   4. CABE en lo pedido con su marco (`marco.ts`);
  *   5. tiene la forma pedida (series / continuo);
  *   6. no es ya un peldaño del nivel (`buscarDuplicado`, `firma-exacta.ts`):
@@ -20,12 +23,13 @@
 import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
 import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
 import { inferTargetZone } from "@/lib/workouts/hardness";
-import { esContextoDePuerto, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import { esContextoDePuerto, violacionesDeLaNotacion, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { Pedido } from "./leer-pedido";
 import { marcoDeLaSesion, type Marco } from "./marco";
+import { serieDeLaEstructura, violacionesDeLaSerie } from "./serie";
 
 export interface MedidaDeLaPrincipal {
   /** Lo leído entero. */
@@ -140,6 +144,12 @@ export function verificarPrincipal(args: {
     violaciones.push(
       ...violacionesDeLeyDura(medida.structure, disciplina, zona, { contextoDePuerto: esContextoDePuerto(args.contexto ?? pedido.contexto) }),
     );
+  }
+  violaciones.push(...violacionesDeLaNotacion(texto));
+
+  // 3b. La serie que él dijo («tres series de 5 minutos con dos de descanso»).
+  if (pedido.serie && medida.structure) {
+    violaciones.push(...violacionesDeLaSerie(pedido.serie, serieDeLaEstructura(medida.structure, zona), zona));
   }
 
   // 4. Cabe.

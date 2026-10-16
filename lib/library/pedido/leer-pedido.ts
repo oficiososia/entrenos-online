@@ -8,7 +8,9 @@
  * de `PALABRAS_DE_ZONA`), la forma («series» / «continuo»), la pieza si la
  * escribe (`4x12' PZ4`, leída con `parseWorkoutDescription`), el contexto
  * («en llano», «subiendo puerto»), el objetivo de su biblioteca si lo nombra y
- * la zona del resto («resto en Z2»). La duración pedida NO se redondea: su
+ * la zona del resto («resto en Z2») y la SERIE que dice («tres series de 5
+ * minutos con dos de descanso», «r=2'»: `serie.ts`; los números en palabra
+ * también). La duración pedida NO se redondea: su
  * grano (`roundCoachSessionMinutes`, coach-duration.ts) es para las dosis que
  * él ESCRIBE, no para lo que pide — «1h15» es 1h15 (16-oct). Lo que queda sin
  * leer se devuelve tal cual: la
@@ -21,7 +23,9 @@
  * el servidor: lo que decide no viaja del cliente).
  */
 
+import { inferTargetZone } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { descansoDeLaSerie, serieDeLaEstructura, type SerieDelPedido } from "./serie";
 
 /* ========================================================================== */
 /* Vocabulario (editable: son SUS palabras)                                     */
@@ -62,8 +66,27 @@ const OBJETIVOS: ReadonlyArray<[RegExp, string]> = [
 const CONTEXTOS = /\b(en llano|llano|subiendo (?:un |el )?puerto|en puerto|puerto|cuestas?|subidas?|en subida|rodillo|en pista|pista|circuito|en bajada)\b/;
 
 const NUMEROS: Readonly<Record<string, number>> = {
-  una: 1, un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6,
+  una: 1, un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10,
+  once: 11, doce: 12, quince: 15, veinte: 20, treinta: 30,
 };
+
+/** Un número en cifras o en palabra (`3`, «tres»). */
+const NUM = `(\\d{1,4}|${Object.keys(NUMEROS).sort((a, b) => b.length - a.length).join("|")})`;
+/** La unidad de una dosis dicha: minutos, segundos o metros. */
+const UNIDAD = `\\s*(minutos?|mins?|'|segundos?|segs?|"|metros|m)?`;
+
+function numero(t: string): number {
+  return /^\d+$/.test(t) ? Number(t) : (NUMEROS[t] ?? NaN);
+}
+
+/** Una dosis dicha en su unidad: s (minutos y segundos) o m. Sin unidad, la de por defecto. */
+function dosis(n: number, unidad: string | undefined, porDefecto: "min" | "s" | "m"): { valor: number; unidad: "s" | "m" } {
+  const u = unidad ?? "";
+  if (/^(metros|m)$/.test(u)) return { valor: n, unidad: "m" };
+  if (/^(segundos?|segs?|")$/.test(u)) return { valor: n, unidad: "s" };
+  if (u) return { valor: n * 60, unidad: "s" };
+  return porDefecto === "m" ? { valor: n, unidad: "m" } : { valor: porDefecto === "s" ? n : n * 60, unidad: "s" };
+}
 
 /** Palabras que no dicen nada del entreno. */
 const VACIAS = new Set([
@@ -96,6 +119,13 @@ export interface Pedido {
   objetivo: string | null;
   /** «resto en Z2»: la zona con la que se rellena hasta la duración. */
   zonaDelResto: string | null;
+  /**
+   * La serie que dice («tres series de 5 minutos con dos de descanso», o la
+   * de la pieza escrita): repeticiones, de cuánto y el descanso entre ellas.
+   * `null` si no dice nada de eso. La principal propuesta tiene que
+   * cumplirla (`verificar.ts`) y la búsqueda solo trae lo que encaja.
+   */
+  serie: SerieDelPedido | null;
   /** Lo que el lector no ha entendido, literal. Vacío = todo leído. */
   sinLeer: string;
   /** Lo que falta para buscar. */
@@ -145,6 +175,7 @@ export function leerPedido(
   let contexto: string | null = null;
   let objetivo: string | null = null;
   let zonaDelResto: string | null = null;
+  let serie: SerieDelPedido | null = null;
 
   // 1. El deporte (antes que la pieza: decide cómo se lee un `200` desnudo).
   for (const [re, d] of DEPORTES) {
@@ -178,8 +209,56 @@ export function leerPedido(
         forma = "series";
         const z = /p?z\s*([1-8])/i.exec(notacion);
         if (z) zona = `Z${z[1]}`;
+        // La serie de la pieza escrita: la propuesta la tiene que respetar.
+        const zonaDeLaPieza = zona ?? opciones.zona ?? inferTargetZone(leida.structure);
+        const s = zonaDeLaPieza ? serieDeLaEstructura(leida.structure, zonaDeLaPieza) : null;
+        if (s) {
+          const t = s.trabajos[0]!;
+          serie = {
+            repeticiones: s.repeticiones,
+            trabajo: s.trabajos.every((x) => x.valor === t.valor && x.unidad === t.unidad) ? t.valor : null,
+            unidadDelTrabajo: s.trabajos.every((x) => x.valor === t.valor && x.unidad === t.unidad) ? t.unidad : null,
+            descansoS: s.repeticiones > 1 ? descansoDeLaSerie(s) : null,
+          };
+        }
         break;
       }
+    }
+  }
+
+  // 3b. La serie DICHA: «tres series de 5 minutos», «con dos de descanso»,
+  // «descanso de 90 segundos», «r=2'». Sin unidad, minutos (en el agua, la
+  // dosis en metros y el descanso en segundos).
+  if (serie == null) {
+    const agua = disciplina === "natacion";
+    let repeticiones: number | null = null;
+    let trabajo: { valor: number; unidad: "s" | "m" } | null = null;
+    let descansoS: number | null = null;
+    const rd = tomar(new RegExp(`\\b${NUM}\\s+(?:series|repeticiones|reps|intervalos|bloques|tramos)(?:\\s+de\\s+${NUM}${UNIDAD})?(?=\\s|$|[,.;])`));
+    if (rd) {
+      repeticiones = numero(rd[1]!);
+      if (rd[2]) trabajo = dosis(numero(rd[2]), rd[3], agua ? "m" : "min");
+      forma ??= "series";
+    }
+    const conDescanso =
+      tomar(new RegExp(`\\b${NUM}${UNIDAD}\\s+de\\s+(?:descanso|recuperacion|rec)\\b`)) ??
+      tomar(new RegExp(`\\b(?:descanso|recuperacion|recuperando|recupera)\\s+(?:de\\s+)?${NUM}${UNIDAD}(?=\\s|$|[,.;])`));
+    if (conDescanso) {
+      const d = dosis(numero(conDescanso[1]!), conDescanso[2], agua ? "s" : "min");
+      if (d.unidad === "s") descansoS = d.valor;
+    } else {
+      const r = tomar(/\br\s*=\s*(\d{1,3})\s*(?:'(?:\s*(\d{1,2})\s*")?|(")|min\b|seg\b)/);
+      if (r) descansoS = r[3] ? Number(r[1]) : Number(r[1]) * 60 + (r[2] ? Number(r[2]) : 0);
+    }
+    if (repeticiones != null && !(repeticiones > 0)) repeticiones = null;
+    if (descansoS != null && !(descansoS > 0)) descansoS = null;
+    if (repeticiones != null || trabajo != null || descansoS != null) {
+      serie = {
+        repeticiones,
+        trabajo: trabajo && trabajo.valor > 0 ? trabajo.valor : null,
+        unidadDelTrabajo: trabajo && trabajo.valor > 0 ? trabajo.unidad : null,
+        descansoS,
+      };
     }
   }
 
@@ -253,5 +332,5 @@ export function leerPedido(
   if (duracionS == null && metros == null) falta.push("duracion");
   if (!zona) falta.push("zona");
 
-  return { texto: original, disciplina, duracionS, metros, zona, forma, pieza, contexto, objetivo, zonaDelResto, sinLeer, falta };
+  return { texto: original, disciplina, duracionS, metros, zona, forma, pieza, contexto, objetivo, zonaDelResto, serie, sinLeer, falta };
 }

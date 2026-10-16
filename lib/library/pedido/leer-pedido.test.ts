@@ -79,3 +79,43 @@ describe("dos maneras de pedir lo mismo", () => {
     expect(campos(leerPedido("dos horas de bici, series en zona 4"))).toEqual(campos(leerPedido("2 h bici series Z4")));
   });
 });
+
+describe("la serie que él dice (16-oct: «tres dos descanso» salían sin leer)", () => {
+  const SU_PEDIDO = "dos horas de bici con tres series de 5 minutos en z4 con dos de descanso";
+
+  it("su pedido se lee ENTERO: 3 repeticiones de 5’ con 2’ de descanso", () => {
+    const p = leerPedido(SU_PEDIDO);
+    expect(p).toMatchObject({ disciplina: "ciclismo", duracionS: 7200, zona: "Z4", forma: "series" });
+    expect(p.serie).toEqual({ repeticiones: 3, trabajo: 300, unidadDelTrabajo: "s", descansoS: 120 });
+    expect(p.sinLeer).toBe("");
+    expect(p.falta).toEqual([]);
+  });
+
+  it.each([
+    ["2h bici 3 series de 5' Z4 r=2'", { repeticiones: 3, trabajo: 300, unidadDelTrabajo: "s", descansoS: 120 }],
+    ["1h carrera cuatro series de 6 minutos z4 con 2 minutos de recuperación", { repeticiones: 4, trabajo: 360, unidadDelTrabajo: "s", descansoS: 120 }],
+    ["1h carrera diez repeticiones de 400 metros z5 descanso de 90 segundos", { repeticiones: 10, trabajo: 400, unidadDelTrabajo: "m", descansoS: 90 }],
+    ["2 h bici series Z4 con descanso de 3 minutos", { repeticiones: null, trabajo: null, unidadDelTrabajo: null, descansoS: 180 }],
+    ["2 h bici seis series z4", { repeticiones: 6, trabajo: null, unidadDelTrabajo: null, descansoS: null }],
+  ])("%s", (frase, serie) => {
+    const p = leerPedido(frase);
+    expect(p.serie).toEqual(serie);
+    expect(p.sinLeer).toBe("");
+    expect(p.zona).not.toBeNull();
+  });
+
+  it("la pieza escrita trae su serie (y su r=)", () => {
+    expect(leerPedido("120' bici 4x12' PZ4 r=4' PZ1").serie).toEqual({ repeticiones: 4, trabajo: 720, unidadDelTrabajo: "s", descansoS: 240 });
+  });
+
+  it("los minutos de la serie no se confunden con la duración", () => {
+    const p = leerPedido("bici tres series de 10 minutos z4");
+    expect(p.duracionS).toBeNull();
+    expect(p.serie?.trabajo).toBe(600);
+  });
+
+  it("sin serie dicha, `null`", () => {
+    expect(leerPedido("2 h bici series Z4").serie).toBeNull();
+    expect(leerPedido("1h30 rodaje Z2").serie).toBeNull();
+  });
+});
