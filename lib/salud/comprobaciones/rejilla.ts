@@ -21,7 +21,8 @@
  * leyes innegociables, las que no son «a calibrar»:
  *   · se lee entera (`parsed`) si su peldaño se lee entero;
  *   · menos de 30 repeticiones (`DEFAULT_MAX_REPS`);
- *   · −vol baja el volumen y +vol lo sube, sin saltar más de 1/3;
+ *   · −vol baja el volumen y +vol lo sube, sin saltar más que el `saltoMaximo`
+ *     del motor (`OPCIONES_POR_DEFECTO`, hoy 1/3: UN valor, no una copia);
  *   · no cambia la unidad;
  *   · en el agua, distancias múltiplo de 25;
  *   · nunca `1x…` con una recuperación detrás;
@@ -38,7 +39,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
-import { COLUMNAS, type Columna } from "@/lib/library/derivar-nivel";
+import { COLUMNAS, OPCIONES_POR_DEFECTO, type Columna } from "@/lib/library/derivar-nivel";
 import { rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
 import { DEFAULT_MAX_REPS } from "@/lib/workouts/grano";
 import type { DisciplineCode } from "@/lib/workouts/parser";
@@ -84,7 +85,7 @@ export function motivoDeRechazo(
     if (columna === "menos_vol" && !(d.volumen < o.volumen)) return "−vol que no baja el volumen";
     if (columna === "mas_vol" && !(d.volumen > o.volumen)) return "+vol que no sube el volumen";
     const dv = (d.volumen - o.volumen) / o.volumen;
-    if (Math.abs(dv) > 1 / 3 + 1e-9) return `salto de volumen del ${Math.round(dv * 100)} %`;
+    if (Math.abs(dv) > OPCIONES_POR_DEFECTO.saltoMaximo + 1e-9) return `salto de volumen del ${Math.round(dv * 100)} %`;
   }
   let motivo: string | null = null;
   recorrer(d.structure.steps, (s) => {

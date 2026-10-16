@@ -77,7 +77,10 @@ export const REGISTRO: ReadonlyArray<Comprobacion<Contexto>> = [
       "por la MISMA lectura que la pantalla, así que mide lo que ves tú.",
     clase: "lectura",
     costeEstimadoUsd: null,
-    tardaAprox: "un par de minutos",
+    // Medido el 16-oct: 97 ms por nivel de CPU (rejilla + verificador, 90
+    // niveles del fixture en 8,7 s) × 475 niveles con peldaños ≈ 46 s, más la
+    // lectura de las 52 celdas.
+    tardaAprox: "alrededor de un minuto",
     correr: (ctx) => medirRejilla(exigeBase(ctx)),
   },
   {

@@ -142,7 +142,8 @@ export interface OpcionesDeDerivacion {
   lejosDeSuNumero?: number;
 }
 
-const POR_DEFECTO: Required<OpcionesDeDerivacion> = {
+/** Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). */
+export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
   escalera: "todas",
   saltoMaximo: 1 / 3,
   diagonalMaxima: 0.15,
@@ -202,7 +203,7 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
   }
   return {
     celda,
-    opciones: { ...POR_DEFECTO, ...opciones },
+    opciones: { ...OPCIONES_POR_DEFECTO, ...opciones },
     medida,
     orden: frecuenciasDeCelda(medida),
     tabla: tablaDeSalidas(celda),
