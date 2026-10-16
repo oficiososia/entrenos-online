@@ -64,7 +64,7 @@ import {
 import { recordAiUsage, normalizeUsage } from "@/lib/ai/usage-recorder";
 import { computeCost, MODEL_KEY_FOR_TASK } from "@/lib/ai/pricing";
 import { firmaExacta } from "@/lib/library/firma-exacta";
-import type { Pedido } from "@/lib/library/pedido/leer-pedido";
+import { textoDeLoQueFalta, type Pedido } from "@/lib/library/pedido/leer-pedido";
 import { frasesDeLaSerie } from "@/lib/library/pedido/serie";
 import { calentamientoDeDoctrina, TOLERANCIA_DE_DURACION, VUELTA_A_LA_CALMA_S } from "@/lib/library/pedido/marco";
 import {
@@ -423,7 +423,7 @@ function costeDe(usage: UsoDeLlamada | undefined): number | null {
  */
 export async function proponerEntreno(entrada: EntradaDelPedido, deps: DependenciasDelPedido = {}): Promise<ResultadoDelPedido> {
   if (!entrada.pedido.disciplina || !entrada.pedido.zona) {
-    return { ok: false, propuesta: null, error: "Di el deporte y la zona.", intentos: 0, costeUsd: null };
+    return { ok: false, propuesta: null, error: textoDeLoQueFalta(entrada.pedido.falta) ?? "Di el deporte y la zona.", intentos: 0, costeUsd: null };
   }
   const generar = deps.generar ?? generateObjectGuarded;
   const registrarUso = deps.registrarUso ?? recordAiUsage;
