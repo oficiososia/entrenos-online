@@ -1,29 +1,56 @@
 import { describe, expect, it } from "vitest";
 
-import { estadoFrenteAlGrupo, fraseDeCambio, fundirCambio, nombreDeEntreno, tipoDeCambio } from "./cambios-del-atleta";
+import { estadoFrenteAlGrupo, fraseDeCambio, fundirCambio, hayDiferencia, nombreDeEntreno, tipoDeCambio } from "./cambios-del-atleta";
 
 const SERIES_MARTES = { fecha: "2026-10-20", titulo: null, workoutId: 702, disciplina: "carrera", zona: "Z5" };
 const RODAJE_MARTES = { fecha: "2026-10-20", titulo: null, workoutId: 261, disciplina: "carrera", zona: "Z2" };
 const SERIES_JUEVES = { ...SERIES_MARTES, fecha: "2026-10-22" };
 
-describe("la frase de un cambio individual — que se vea", () => {
-  it("cambiado: lo que tenía el grupo → lo que tiene ahora", () => {
+describe("la frase de un cambio individual — que se vea, corta y con solo lo que cambia", () => {
+  it("cambiado por otro entreno: lo que tenía el grupo → lo que tiene ahora", () => {
     expect(fraseDeCambio("Luis", { tipo: "cambiado", antes: SERIES_MARTES, despues: RODAJE_MARTES })).toBe(
-      "Cambiado para Luis: el grupo tenía Carrera Z5 el martes → ahora Carrera Z2 el martes",
+      "Luis · mar · Carrera Z5 → Carrera Z2",
     );
   });
   it("movido: mismo entreno, otro día", () => {
     expect(fraseDeCambio("Luis", { tipo: "movido", antes: SERIES_MARTES, despues: SERIES_JUEVES })).toBe(
-      "Movido para Luis: el grupo tenía Carrera Z5 el martes → ahora el jueves",
+      "Luis · Carrera Z5 · mar → jue",
     );
   });
   it("quitado (lápida)", () => {
-    expect(fraseDeCambio("Luis", { tipo: "quitado", antes: SERIES_MARTES, despues: null })).toBe(
-      "Quitado para Luis: el grupo tenía Carrera Z5 el martes",
+    expect(fraseDeCambio("Luis", { tipo: "quitado", antes: SERIES_MARTES, despues: null })).toBe("Luis · mar · Carrera Z5 · quitado");
+  });
+  it("misma disciplina y zona con otra notación: solo el trozo que cambia", () => {
+    const antes = { fecha: "2026-10-19", titulo: "10’PZ4/bajada; 7’ prog PZ4-PZ5/bajada; 5’PZ5/bajada; 1’all out", workoutId: 1153, disciplina: "ciclismo", zona: "Z6" };
+    const despues = { fecha: "2026-10-19", titulo: "10’PZ4/bajada; 5’ prog PZ4-PZ5/bajada; 5’PZ5/bajada; 1’all out", workoutId: 1017 };
+    expect(fraseDeCambio("Miguel", { tipo: "cambiado", antes, despues })).toBe(
+      "Miguel · lun · Bici Z6: 7’ prog PZ4-PZ5/bajada → 5’ prog PZ4-PZ5/bajada",
     );
+  });
+  it("solo el calentamiento", () => {
+    const antes = { ...SERIES_MARTES, calentamiento: null };
+    const despues = { ...SERIES_MARTES, calentamiento: "cal-1" };
+    expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues })).toBe("Luis · mar · calentamiento");
   });
   it("con título, usa su título", () => {
     expect(nombreDeEntreno({ fecha: "2026-10-20", titulo: "Series 6×1000", workoutId: 1 })).toBe("Series 6×1000");
+  });
+});
+
+describe("guardar sin cambiar nada no es un cambio individual (hayDiferencia)", () => {
+  it("la misma foto (lo que registró en producción un «guardar» sin tocar nada): no hay diferencia", () => {
+    const foto = { fecha: "2026-10-19", titulo: "10’PZ4/bajada; 1’all out", workoutId: 1153 };
+    expect(hayDiferencia({ tipo: "cambiado", antes: { ...foto, disciplina: "ciclismo", zona: "Z6" }, despues: foto })).toBe(false);
+    expect(hayDiferencia({ tipo: "movido", antes: SERIES_MARTES, despues: SERIES_MARTES })).toBe(false);
+  });
+  it("otro día, otro entreno, otro calentamiento o quitarlo: sí", () => {
+    expect(hayDiferencia({ tipo: "movido", antes: SERIES_MARTES, despues: SERIES_JUEVES })).toBe(true);
+    expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: RODAJE_MARTES })).toBe(true);
+    expect(hayDiferencia({ tipo: "cambiado", antes: { ...SERIES_MARTES, calentamiento: null }, despues: { ...SERIES_MARTES, calentamiento: "c" } })).toBe(true);
+    expect(hayDiferencia({ tipo: "quitado", antes: SERIES_MARTES, despues: null })).toBe(true);
+  });
+  it("una foto antigua sin calentamiento no cuenta como cambio de calentamiento", () => {
+    expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: { ...SERIES_MARTES, calentamiento: null } })).toBe(false);
   });
 });
 

@@ -394,16 +394,9 @@ export function DuplicateWeekDialog({
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-foreground">
-                Reemplazar lo que haya en el destino
-              </span>
-              <span className={replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-                {replace
-                  ? "Borra lo planificado del destino · lo tuyo se salta"
-                  : "Suma sin borrar"}
-              </span>
-            </div>
+            <span className="text-xs font-medium text-foreground">
+              Reemplazar lo que haya en el destino
+            </span>
             <Switch
               checked={replace}
               onCheckedChange={(v) => {
@@ -565,9 +558,8 @@ function ListaDeSemanas({
 }) {
   if (cargando) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin" aria-hidden />
-        Mirando las semanas destino…
+      <div className="flex items-center justify-center py-4" role="status" aria-label="Cargando">
+        <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
       </div>
     );
   }
@@ -584,22 +576,21 @@ function ListaDeSemanas({
   return (
     <ul className="flex flex-col gap-2" data-testid="duplicar-semanas-lista">
       {semanas.map((s) => {
-        let estado: string;
+        // Etiquetas cortas, las mismas palabras que el duplicado del grupo.
+        let estado: string | null = null;
         let tono = "text-foreground";
         const saltada = s.delEntrenador && replace && !reemplazarLoMio;
         if (s.vivida) {
-          estado = "ya pasó — no se toca";
+          estado = "pasada";
           tono = "text-muted-foreground";
         } else if (saltada) {
-          estado = `tiene ${s.existentes} entreno${s.existentes === 1 ? "" : "s"} tuyo${s.existentes === 1 ? "" : "s"} — se salta`;
+          estado = `${s.existentes} tuyo${s.existentes === 1 ? "" : "s"} · se salta`;
           tono = "text-amber-700 dark:text-amber-400";
         } else if (replace && s.borrables > 0) {
-          estado = `se borran ${s.borrables} y se pega`;
+          estado = `sustituye ${s.borrables}`;
           tono = s.delEntrenador ? "text-destructive" : "text-foreground";
         } else if (!replace && s.existentes > 0) {
-          estado = `ya tiene ${s.existentes} — se suman`;
-        } else {
-          estado = "vacía — se pega";
+          estado = `ya tiene ${s.existentes}`;
         }
         const p = !s.vivida && !saltada ? s.proyeccion : null;
         return (
@@ -609,7 +600,7 @@ function ListaDeSemanas({
           >
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${tono}`}>
               <span className="font-medium">Semana del {formatShortDate(s.weekStart)}</span>
-              <span>{estado}</span>
+              {estado ? <span>{estado}</span> : null}
               {p?.esDescarga ? <Badge variant="outline">descarga</Badge> : null}
             </div>
             {p && p.lineas.length > 0 ? (

@@ -168,6 +168,18 @@ describe("DuplicateWeekDialog · sin textos que expliquen la pantalla", () => {
     expect(screen.queryByText(/no cruza niveles/)).toBeNull()
     expect(screen.getByRole("switch", { name: "Progresar los entrenos" })).toBeTruthy()
   })
+
+  it("cada semana con una etiqueta corta: ni «Suma sin borrar» ni «— se suman»", async () => {
+    previewMock.mockImplementation(async (_src: string, destinos: string[]) => ({
+      ok: true,
+      data: { semanas: destinos.map((d) => ({ ...semana(d, "2026-10-26", 402), existentes: 2, proyeccion: null })), escaleras: {} },
+    }))
+    abrir(false)
+    expect(await screen.findByText("ya tiene 2")).toBeTruthy()
+    expect(screen.queryByText(/Suma sin borrar/)).toBeNull()
+    expect(screen.queryByText(/se suman/)).toBeNull()
+    expect(screen.queryByText(/se pega/)).toBeNull()
+  })
 })
 
 describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
