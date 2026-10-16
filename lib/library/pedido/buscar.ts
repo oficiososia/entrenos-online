@@ -11,7 +11,7 @@
  *
  * Orden: con total antes que sin total → dentro de su banda de dosis (su
  * histórico; `BANDAS_DE_DOSIS`, parámetro) → el contexto que pidió («en
- * llano», «subiendo puerto») → suyo antes que de máquina (`esDelEntrenador`)
+ * llano», «subiendo puerto»; sin decirlo, llano) → suyo antes que de máquina (`esDelEntrenador`)
  * → su nivel antes que bajado de N10 → el primero de su orden (en la semana 1
  * así queda escalera delante) → id.
  *
@@ -99,10 +99,59 @@ export interface Encontrado extends Candidato {
   lineas: string[];
 }
 
+/** SU notación de subida: «subiendo puerto», «cuesta 5%», «Puerto 4km». */
 const PUERTO = /puerto|cuesta|subida|subiendo/i;
+/** SU notación de llano: «16x1’ PZ4 en llano. R’:1’PZ1». */
+const LLANO = /llano/i;
+
+export type Terreno = "llano" | "subida";
+
+/**
+ * El terreno del pedido: subida solo si lo dice («puerto», «subida»,
+ * «subiendo», «cuesta»); todo lo demás —«en llano», «llano», «rodillo» o nada—
+ * es LLANO. 16-oct: «bici Z4» iba a su celda de puerto.
+ */
+export function terrenoDelPedido(contexto: string | null): Terreno {
+  return contexto && PUERTO.test(contexto) ? "subida" : "llano";
+}
+
+/**
+ * LA CELDA DE SU TERRENO, derivada de SU notación y no de una tabla: de sus
+ * peldaños de N10 de esa disciplina·zona (`esDelEntrenador`), por objetivo,
+ * qué parte escribe «en llano» y qué parte «subiendo puerto» / «cuesta».
+ * Llano → la que menos sube (y, a igualdad, la que más dice llano); subida →
+ * la que más sube. A igualdad, la de más peldaños y luego el código.
+ *
+ * Medido el 16-oct-2026 (sus peldaños de N10): bici·Z4 `desarrollo_activar`
+ * 10/10 «subiendo puerto» y `mantenimiento` 10/10 «en llano»; bici·Z5 solo
+ * `desarrollo_habilidad` (10/10 cuesta); bici·Z6 las tres celdas suben (8/10)
+ * y `mantenimiento` es la que más llano dice (2/10); carrera: 0 de sus
+ * peldaños dicen terreno, así que manda el desempate. `null` sin peldaños suyos.
+ */
+export function celdaDelTerreno(terreno: Terreno, suyosPorObjetivo: ReadonlyMap<string, readonly string[]>): string | null {
+  const celdas = [...suyosPorObjetivo]
+    .filter(([, textos]) => textos.length > 0)
+    .map(([objetivo, textos]) => ({
+      objetivo,
+      n: textos.length,
+      sube: textos.filter((t) => PUERTO.test(t)).length / textos.length,
+      llano: textos.filter((t) => LLANO.test(t)).length / textos.length,
+    }));
+  if (celdas.length === 0) return null;
+  const signo = terreno === "subida" ? -1 : 1;
+  celdas.sort(
+    (a, b) =>
+      signo * (a.sube - b.sube) ||
+      signo * (b.llano - a.llano) ||
+      b.n - a.n ||
+      a.objetivo.localeCompare(b.objetivo),
+  );
+  return celdas[0]!.objetivo;
+}
 
 function contextoCoincide(pedido: string | null, texto: string): boolean {
-  if (!pedido) return true;
+  // Sin terreno dicho, llano: lo que sube va detrás (`terrenoDelPedido`).
+  if (!pedido) return !PUERTO.test(texto);
   const pidePuerto = PUERTO.test(pedido);
   const llevaPuerto = PUERTO.test(texto);
   if (pidePuerto) return llevaPuerto;

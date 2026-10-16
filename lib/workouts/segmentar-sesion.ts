@@ -177,11 +177,24 @@ function boundaryPositions(text: string): number[] {
     while ((m = re.exec(text))) add(m.index + m[0].length);
   }
 
-  // (2) punto seguido de dígito o mayúscula (no ordinales "1º.")
+  // (2) punto seguido de dígito o mayúscula (no ordinales "1º."). Un punto
+  // antes de SU descanso («16x1’ PZ4 en llano. R’:1’PZ1») no corta si la serie
+  // de antes aún no tiene el suyo: ese descanso es de ella (16-oct: se guardaba
+  // sin él). Si ya lo tiene («2x30" al 100% R’=3’. R:5’Z1 + …»), el segundo es
+  // la pausa ENTRE series y sí corta.
   {
     const re = /(?<![0-9]\u00ba|[0-9]\u00b0)\.\s+(?=[0-9A-Z])/g;
+    const descanso = /^R\s*['’´]?\s*[:=]/;
+    const yaTieneDescanso = /\b[rR]\s*['’´]?\s*[:=]/;
     let m: RegExpExecArray | null;
-    while ((m = re.exec(text))) add(m.index + m[0].length);
+    while ((m = re.exec(text))) {
+      const tras = m.index + m[0].length;
+      if (descanso.test(text.slice(tras))) {
+        const inicio = Math.max(text.lastIndexOf(".", m.index - 1), text.lastIndexOf("+", m.index - 1), text.lastIndexOf(";", m.index - 1)) + 1;
+        if (!yaTieneDescanso.test(text.slice(inicio, m.index))) continue;
+      }
+      add(tras);
+    }
   }
 
   // (3) cabeza de set: "8x100", "3x(", "2x 800"

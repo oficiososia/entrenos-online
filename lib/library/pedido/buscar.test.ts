@@ -6,7 +6,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { buscarEnLaBiblioteca, type Candidato } from "@/lib/library/pedido/buscar";
+import { buscarEnLaBiblioteca, celdaDelTerreno, terrenoDelPedido, type Candidato } from "@/lib/library/pedido/buscar";
+import { objetivoDelPedido } from "@/lib/library/pedido/buscar-queries";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 
 const MANTENIMIENTO: Candidato[] = [
@@ -123,5 +124,76 @@ describe("buscar · el orden", () => {
       10,
     );
     expect(r.map((e) => e.workout_id)).toEqual([1]);
+  });
+});
+
+describe("la celda de su terreno (16-oct: «bici Z4» iba a «Activar», su celda de puerto)", () => {
+  // SUS bici·Z4 de N10, como están en la base: 10/10 «subiendo puerto» en
+  // activar y 10/10 «en llano» en mantenimiento.
+  const suyos = new Map([
+    ["desarrollo_activar", ACTIVAR.map((c) => c.texto)],
+    ["mantenimiento", MANTENIMIENTO.map((c) => c.texto)],
+  ]);
+  const comoPeldanos = (cs: Candidato[]) =>
+    cs.map((c) => ({ workout_id: c.workout_id!, variation_index: c.variation_index!, texto: c.texto, suyo: true }));
+  const porObjetivo = new Map([
+    ["desarrollo_activar", comoPeldanos(ACTIVAR)],
+    ["mantenimiento", comoPeldanos(MANTENIMIENTO)],
+  ]);
+
+  it("sin «puerto / subida / subiendo / cuesta» es llano; «en llano» y «llano» también", () => {
+    expect(terrenoDelPedido(null)).toBe("llano");
+    expect(terrenoDelPedido("en llano")).toBe("llano");
+    expect(terrenoDelPedido("llano")).toBe("llano");
+    expect(terrenoDelPedido("rodillo")).toBe("llano");
+    expect(terrenoDelPedido("subiendo puerto")).toBe("subida");
+    expect(terrenoDelPedido("cuestas")).toBe("subida");
+  });
+
+  it("llano → su celda de llano; subida → su celda de puerto", () => {
+    expect(celdaDelTerreno("llano", suyos)).toBe("mantenimiento");
+    expect(celdaDelTerreno("subida", suyos)).toBe("desarrollo_activar");
+  });
+
+  it("el pedido del validador cae en su celda de llano; con puerto, en la de puerto", () => {
+    expect(objetivoDelPedido(leerPedido("dos horas de bici con tres series de 5 minutos en z4"), porObjetivo)).toBe("mantenimiento");
+    expect(objetivoDelPedido(leerPedido("2 h bici series Z4 en llano"), porObjetivo)).toBe("mantenimiento");
+    expect(objetivoDelPedido(leerPedido("2h bici Z4 subiendo puerto"), porObjetivo)).toBe("desarrollo_activar");
+    expect(objetivoDelPedido(leerPedido("bici 2 h cuestas Z4"), porObjetivo)).toBe("desarrollo_activar");
+  });
+
+  it("lo que nombra o trae quien lo monta manda", () => {
+    expect(objetivoDelPedido(leerPedido("2 h bici Z4 activar"), porObjetivo)).toBe("desarrollo_activar");
+    expect(objetivoDelPedido(leerPedido("2 h bici Z4"), porObjetivo, "desarrollo_habilidad")).toBe("desarrollo_habilidad");
+  });
+
+  it("solo cuenta lo SUYO: lo de máquina no decide el terreno", () => {
+    const conMaquina = new Map([
+      ["desarrollo_activar", comoPeldanos(ACTIVAR)],
+      ["mantenimiento", comoPeldanos(MANTENIMIENTO).map((p) => ({ ...p, texto: "10x3' Z4 en llano", suyo: false }))],
+    ]);
+    // Mantenimiento solo tiene máquina: la única celda con peldaños suyos es activar.
+    expect(objetivoDelPedido(leerPedido("2 h bici Z4"), conMaquina)).toBe("desarrollo_activar");
+  });
+
+  it("bici·Z6: las tres celdas suben; para llano, la que más llano dice", () => {
+    const z6 = new Map([
+      ["desarrollo_activar", ["10x(60\"PZ6/20\"; 40\"PZ6/20\"; 20\"PZ6/20\")r’=5’ en llano", "20x1’ cuesta 5-7% PZ6 r’=1’ PZ2", "20x1’ cuesta 5-7% PZ6 r’=45\"PZ2", "13x1’30 cuesta 5-7%PZ6 r’=2’PZ2"]],
+      ["mantenimiento", ["5x(60\"PZ6/20\"; 40\"PZ6/20\"; 20\"PZ6/20\" r’=5’) en llano", "5x(60\"PZ6/20\"; 40\"PZ6/20\"; 20\"PZ6/20\")r’=3’ en llano", "10x1’ cuesta 5-7% PZ6 r’=1’ PZ2", "6x1’30 cuesta 5-7%PZ6 r’=2’PZ2"]],
+      ["desarrollo_habilidad", ["10x2’ cuesta 5-7% PZ6 r’=2’ PZ2", "20’ puerto progresivos PZ3 a PZ6", "7x3’ progresivo PZ5 a PZ6 cuesta 5-7% r= bajada", "10x2’ progresivo PZ5 a PZ6 cuesta 5-7% r= bajada"]],
+    ]);
+    expect(celdaDelTerreno("llano", z6)).toBe("mantenimiento");
+    expect(celdaDelTerreno("subida", z6)).toBe("desarrollo_habilidad");
+  });
+
+  it("sin terreno en su notación (carrera) desempata por peldaños; sin suyos, null", () => {
+    expect(celdaDelTerreno("llano", new Map([["mantenimiento", ["10x400 Z5"]], ["desarrollo_activar", ["8x400 Z5", "6x800 Z5"]]]))).toBe("desarrollo_activar");
+    expect(celdaDelTerreno("llano", new Map())).toBeNull();
+  });
+
+  it("en la búsqueda, sin terreno dicho, lo de puerto va detrás", () => {
+    const r = buscarEnLaBiblioteca(leerPedido("bici Z4"), [...ACTIVAR, ...MANTENIMIENTO], 10);
+    expect(r.length).toBeGreaterThan(0);
+    expect(r[0]!.objetivo).toBe("mantenimiento");
   });
 });

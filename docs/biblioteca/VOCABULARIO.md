@@ -50,6 +50,8 @@ PROGRESIÓN = varias CELDAS puestas en orden.
 | **progresión** | — | varias celdas ordenadas; sin entidad propia hoy |
 | — | **celda** | la coordenada disciplina × zona × objetivo (¡su «bloque»!) |
 | — | **`workout_blocks`** | **UN nivel** de su bloque, no el bloque entero |
+| **«en llano»** / **«subiendo puerto»**, **«cuesta 5%»** | **terreno** (`llano` / `subida`) | `terrenoDelPedido` y `celdaDelTerreno` (`lib/library/pedido/buscar.ts`): en bici·Z4 su llano es Mantenimiento y su puerto Activar; sin decirlo, llano |
+| **«R’:1’PZ1»** (tras un punto) | descanso de la serie (`rest`) | el punto antes no corta (`segmentar-sesion.ts`, regla 2) salvo que la serie ya tenga el suyo |
 
 ### Las tres colisiones, por orden de peligro
 
