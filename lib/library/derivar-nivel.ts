@@ -319,7 +319,8 @@ function sueloDelNivel(ctx: ContextoDeCelda, nivel: number, unidad: "m" | "s"): 
  * ¿CABE ESTE VOLUMEN EN EL NIVEL? — su decisión del 15-oct (2): las versiones
  * más fáciles y más difíciles se guardan en el MISMO nivel, como variantes
  * suyas, así que no pueden pasar del peldaño suyo más grande del nivel de
- * arriba ni quedarse por debajo del más pequeño del de abajo. Es la
+ * arriba ni quedarse por debajo del más pequeño del de abajo (el más cercano
+ * que tenga alguno suyo). Es la
  * comprobación de `rechazo` («pasa del volumen del nivel de arriba») con su
  * espejo, y vale también para la +vol, que `rechazo` no mide así porque la
  * cadena de los diez niveles la lleva HACIA arriba. La usan la rejilla antes
@@ -332,10 +333,21 @@ export function fueraDelNivel(
   volumen: number,
   unidad: "m" | "s",
 ): { motivo: "arriba" | "abajo"; limite: number; nivel: number } | null {
-  const techo = nivel < 10 ? techoDelNivel(ctx, nivel + 1, unidad) : null;
-  if (techo != null && volumen > techo + 1e-9) return { motivo: "arriba", limite: techo, nivel: nivel + 1 };
-  const suelo = nivel > 1 ? sueloDelNivel(ctx, nivel - 1, unidad) : null;
-  if (suelo != null && volumen < suelo - 1e-9) return { motivo: "abajo", limite: suelo, nivel: nivel - 1 };
+  // El vecino que manda es el MÁS CERCANO con algún peldaño suyo en esa unidad:
+  // si el de arriba (o el de abajo) no tiene ninguno, se mira el siguiente. N10
+  // no tiene techo y N1 no tiene suelo.
+  for (let n = nivel + 1; n <= 10; n++) {
+    const techo = techoDelNivel(ctx, n, unidad);
+    if (techo == null) continue;
+    if (volumen > techo + 1e-9) return { motivo: "arriba", limite: techo, nivel: n };
+    break;
+  }
+  for (let n = nivel - 1; n >= 1; n--) {
+    const suelo = sueloDelNivel(ctx, n, unidad);
+    if (suelo == null) continue;
+    if (volumen < suelo - 1e-9) return { motivo: "abajo", limite: suelo, nivel: n };
+    break;
+  }
   return null;
 }
 

@@ -95,6 +95,18 @@ describe("2 · lo que se guarda va al MISMO nivel: no se ofrece lo que no cabe e
     }
   });
 
+  it("si el nivel vecino no tiene nada suyo, manda el más cercano que tenga", () => {
+    // Sin sus peldaños de N3, el techo de N2 pasa a ser su N4 (más alto que el de N3).
+    const c = ACTIVAR();
+    const sinN3 = { ...c, peldanos: c.peldanos.filter((p) => !(p.nivel === 3)) };
+    expect(fueraDeSuNivel(c, 2, '23x400Z3 r=15"Z1')).toMatch(/N3/);
+    const conN4 = fueraDeSuNivel(sinN3, 2, '40x400Z3 r=15"Z1');
+    expect(conN4).toMatch(/N4/);
+    // N1 no tiene suelo y N10 no tiene techo.
+    expect(fueraDeSuNivel(c, 1, '5x100Z3 r=15"Z1')).toBeNull();
+    expect(fueraDeSuNivel(c, 10, '29x2000Z3 r=15"Z1')).toBeNull();
+  });
+
   it("antes de guardar, la misma comprobación: fuera dice por qué, dentro no dice nada", () => {
     expect(fueraDeSuNivel(ACTIVAR(), 2, '23x400Z3 r=15"Z1')).toMatch(/N3/);
     expect(fueraDeSuNivel(ACTIVAR(), 2, '27x250Z3 r=10"Z1')).toMatch(/N1/);
