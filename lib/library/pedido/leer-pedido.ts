@@ -8,8 +8,10 @@
  * de `PALABRAS_DE_ZONA`), la forma («series» / «continuo»), la pieza si la
  * escribe (`4x12' PZ4`, leída con `parseWorkoutDescription`), el contexto
  * («en llano», «subiendo puerto»), el objetivo de su biblioteca si lo nombra y
- * la zona del resto («resto en Z2»). La duración se redondea como él
- * (`roundCoachSessionMinutes`). Lo que queda sin leer se devuelve tal cual: la
+ * la zona del resto («resto en Z2»). La duración pedida NO se redondea: su
+ * grano (`roundCoachSessionMinutes`, coach-duration.ts) es para las dosis que
+ * él ESCRIBE, no para lo que pide — «1h15» es 1h15 (16-oct). Lo que queda sin
+ * leer se devuelve tal cual: la
  * pantalla ofrece entonces «Que lo lea la IA» (la IA TRADUCE la pieza a su
  * notación; este lector decide). Propuesta: `docs/specs/pide-un-entreno/
  * propuesta.md` §2.
@@ -19,7 +21,6 @@
  * el servidor: lo que decide no viaja del cliente).
  */
 
-import { roundCoachSessionMinutes } from "@/lib/workouts/coach-duration";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { firmaExacta } from "@/lib/library/firma-exacta";
 
@@ -82,7 +83,7 @@ export type CampoDelPedido = "disciplina" | "duracion" | "zona";
 export interface Pedido {
   texto: string;
   disciplina: DisciplineCode | null;
-  /** Duración total pedida, redondeada como él. */
+  /** Duración total pedida, tal cual la dijo (sin redondear a su grano). */
   duracionS: number | null;
   /** Metros pedidos (nado, o una tirada en km). */
   metros: number | null;
@@ -242,7 +243,7 @@ export function leerPedido(texto: string, opciones: { disciplina?: DisciplineCod
     .filter((x) => x.length > 0 && !VACIAS.has(x) && !/^\d+$/.test(x))
     .join(" ");
 
-  const duracionS = duracionMin != null && duracionMin > 0 ? roundCoachSessionMinutes(duracionMin) * 60 : null;
+  const duracionS = duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
   const falta: CampoDelPedido[] = [];
   if (!disciplina) falta.push("disciplina");
   if (duracionS == null && metros == null) falta.push("duracion");
@@ -252,7 +253,7 @@ export function leerPedido(texto: string, opciones: { disciplina?: DisciplineCod
 }
 
 /**
- * LA FIRMA DEL PEDIDO: disciplina | zona | forma | duración redondeada (o
+ * LA FIRMA DEL PEDIDO: disciplina | zona | forma | duración pedida (o
  * metros) | nivel | pieza (su firma exacta). Dos maneras de pedir lo mismo
  * firman igual; la usa la pantalla para no volver a pedir a la IA lo que ya
  * propuso en esta sesión.
