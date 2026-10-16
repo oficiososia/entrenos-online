@@ -6,8 +6,18 @@
  * filas = sus peldaños en SU orden (`variation_index`), los de máquina con su
  * marca; columnas −vol · −dens · tuyo · +dens · +vol. En cada casilla, la
  * derivada que va en ella (la primera del motor) con su referencia cuando
- * coincide con un peldaño suyo (`N9·#1`, o `#2` si es del mismo nivel) y, si
- * no, la marca «nueva». Una columna sin derivadas queda vacía. Puro: sin BD.
+ * coincide con un peldaño guardado (`#2` si está en ESTE nivel, o `N9·#1` si es
+ * uno suyo de otro) y, si no, la marca «nueva». Una columna sin derivadas queda
+ * vacía. Puro: sin BD.
+ *
+ * ── LA REFERENCIA SALE DE TODO EL NIVEL (su decisión del 15-oct) ────────────
+ * El motor solo busca entre SUS peldaños (`coincide_con`, el conjunto con el
+ * que también aprende). Aquí se mira además CADA peldaño guardado del nivel,
+ * sea de quien sea, por texto normalizado, y ése manda: una derivada se guarda
+ * en el nivel que se mira, así que lo que importa es si ya está en él. Sin
+ * esto, una derivada guardada seguía diciendo «nueva», no se podía encadenar
+ * en una progresión y un segundo guardado la duplicaba (la puerta,
+ * `escribirPeldanoCore`, ya se niega a duplicar).
  *
  * Quién lo llama: la acción `leerRejillaDerivada`
  * (`app/(app)/library/rejilla-derivada-actions.ts`), que lee la celda con
@@ -18,10 +28,10 @@
  * por la única puerta (`escribirPeldanoCore`, panel «Escribir un entreno»).
  */
 
-import { leerSesion } from "@/lib/workouts/sesion-leida";
-import type { CeldaDerivable } from "@/lib/library/derivar/celda";
+import { leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
+import { peldanosDelNivel, type CeldaDerivable, type PeldanoDeCelda } from "@/lib/library/derivar/celda";
 import { esDeMaquina } from "@/lib/library/version-lineage";
-import { COLUMNAS, derivarNivel, type Columna, type FilaDerivada } from "@/lib/library/derivar-nivel";
+import { COLUMNAS, contextoDeCelda, derivarNivel, type Columna } from "@/lib/library/derivar-nivel";
 
 /** Las cinco columnas en el orden de la pantalla. */
 export type ColumnaDeRejilla = Columna | "tuyo";
@@ -39,7 +49,7 @@ export const CABECERA_DE_COLUMNA: Readonly<Record<ColumnaDeRejilla, string>> = {
 /** Una derivada como se pinta y como se encadena. */
 export interface CasillaDerivada {
   texto: string;
-  /** El peldaño suyo con ese mismo texto: `N9·#1`, o `#2` si es del nivel que se mira. `null` = nueva. */
+  /** El peldaño guardado con ese mismo texto: `#2` si es del nivel que se mira (de quien sea), o `N9·#1` (suyo de otro nivel). `null` = nueva. */
   ref: string | null;
   /** El `workouts.id` de ese peldaño suyo, para encadenarlo en una progresión. */
   workout_id: number | null;
@@ -75,18 +85,23 @@ function referenciaDePeldano(donde: { nivel: number; variation_index: number }, 
   return donde.nivel === nivelALaVista ? `#${donde.variation_index}` : `N${donde.nivel}·#${donde.variation_index}`;
 }
 
-/**
- * La rejilla de un nivel. `filas` se puede pasar ya derivada (la acción y los
- * tests la calculan una vez); si no, se deriva aquí con las opciones por
- * defecto del motor.
- */
-export function rejillaDeNivel(
-  celda: CeldaDerivable,
-  nivel: number,
-  filas: FilaDerivada[] = derivarNivel(celda, nivel),
-): RejillaDerivadaVista {
+/** Lo que se guarda en el nivel que se mira, por texto normalizado (el primero en su orden). */
+function guardadosDelNivel(celda: CeldaDerivable, nivel: number): Map<string, PeldanoDeCelda> {
+  const out = new Map<string, PeldanoDeCelda>();
+  for (const p of peldanosDelNivel(celda, nivel)) {
+    const norm = normalizarTexto(p.texto);
+    if (norm && !out.has(norm)) out.set(norm, p);
+  }
+  return out;
+}
+
+/** La rejilla de un nivel, con las opciones por defecto del motor. */
+export function rejillaDeNivel(celda: CeldaDerivable, nivel: number): RejillaDerivadaVista {
+  const ctx = contextoDeCelda(celda);
+  const filas = derivarNivel(celda, nivel, {}, ctx);
   const idPorSitio = new Map(celda.peldanos.map((p) => [`${p.nivel}|${p.variation_index}`, p.workout_id]));
   const porId = new Map(celda.peldanos.map((p) => [p.workout_id, p]));
+  const enEsteNivel = guardadosDelNivel(celda, nivel);
 
   const unidades = new Map<"m" | "s", number>();
   const salida: FilaDeRejilla[] = [...filas]
@@ -97,16 +112,22 @@ export function rejillaDeNivel(
       const derivadas = Object.fromEntries(
         COLUMNAS.map((col) => [
           col,
-          f.derivadas[col].map<CasillaDerivada>((d) => ({
-            texto: d.texto,
-            ref: d.coincide_con ? referenciaDePeldano(d.coincide_con, nivel) : null,
-            workout_id: d.coincide_con
-              ? (idPorSitio.get(`${d.coincide_con.nivel}|${d.coincide_con.variation_index}`) ?? null)
-              : null,
-            nivel_ref: d.coincide_con?.nivel ?? null,
-            volumen: d.volumen,
-            unidad: d.unidad,
-          })),
+          f.derivadas[col].map<CasillaDerivada>((d) => {
+            const aqui = enEsteNivel.get(normalizarTexto(d.texto)) ?? null;
+            const donde = aqui ? { nivel, variation_index: aqui.variation_index } : d.coincide_con;
+            return {
+              texto: d.texto,
+              ref: donde ? referenciaDePeldano(donde, nivel) : null,
+              workout_id: aqui
+                ? aqui.workout_id
+                : donde
+                  ? (idPorSitio.get(`${donde.nivel}|${donde.variation_index}`) ?? null)
+                  : null,
+              nivel_ref: donde?.nivel ?? null,
+              volumen: d.volumen,
+              unidad: d.unidad,
+            };
+          }),
         ]),
       ) as Record<Columna, CasillaDerivada[]>;
       const fuente = porId.get(f.workout_id);

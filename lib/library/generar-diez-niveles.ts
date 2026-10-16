@@ -225,6 +225,9 @@ export async function generarParaDiezNiveles(
       n.texto,
       ORIGEN_DE_LAS_DERIVADAS,
     );
+    // Ese texto ya es otro peldaño de ese nivel: no se duplica (la puerta se
+    // niega) y la cadena sigue con los demás niveles.
+    if (!r.ok && r.duplicado) continue;
     if (!r.ok) return fallar(`N${n.nivel}: ${r.error}`);
     n.escrito = r.data;
     deshacer.escritos.push(r.data);

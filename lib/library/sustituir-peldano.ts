@@ -92,7 +92,7 @@ export interface Sustitucion {
 
 export type ResultadoSustitucion =
   | { ok: true; data: Sustitucion }
-  | { ok: false; error: string; motivo?: "en_uso" | "suyo" | "falta_migracion" | "cambio" };
+  | { ok: false; error: string; motivo?: "en_uso" | "suyo" | "falta_migracion" | "cambio" | "duplicado" };
 
 /**
  * Sustituye UN peldaño de máquina en su sitio. Comprueba de nuevo, en el
@@ -175,6 +175,7 @@ export async function sustituirEnSuSitio(
   );
   if (!w.ok || w.data.workout_id !== fila.id) {
     await tablaDeSustituidos(supabase).delete().eq("id", sustituidoId);
+    if (!w.ok && w.duplicado) return { ok: false, error: w.error, motivo: "duplicado" };
     return { ok: false, error: w.ok ? "El peldaño se ha escrito en otro sitio: no se sustituye." : w.error };
   }
   return { ok: true, data: { escrito: w.data, sustituido_id: sustituidoId } };

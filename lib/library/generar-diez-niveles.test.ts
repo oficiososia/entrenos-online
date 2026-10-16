@@ -140,6 +140,27 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(await fotoDeLaCelda(db, ids.zona, ids.objetivo)).toEqual(antes);
   });
 
+  it("si lo derivado para un nivel ya es OTRO peldaño de ese nivel, no se duplica: ese nivel se salta y los demás se escriben", async () => {
+    const previa = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!previa.ok) throw new Error(previa.error);
+    const texto5 = previa.data.niveles.find((n) => n.nivel === 5 && n.accion === "escribir")!.texto!;
+    // Su N5 lleno (#2…#10): el #10 pasa a ser ese mismo texto.
+    await db.query(`update public.workouts set description = $2 where block_id = $1 and variation_index = 10`, [
+      bloqueDe(HABILIDAD, 5),
+      texto5,
+    ]);
+    const otra = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!otra.ok) throw new Error(otra.error);
+    expect(otra.data.niveles.find((n) => n.nivel === 5)!.texto).toBe(texto5);
+    const r = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const filas = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    expect(filas.filter((f) => f.nivel === 5 && f.description === texto5)).toHaveLength(1);
+    expect(filas.find((f) => f.nivel === 5 && f.vi === 1)).toBeUndefined();
+    expect(r.data.deshacer!.escritos).toHaveLength(8);
+  });
+
   it("lo de máquina de antes NO se pisa al generar (eso es rehacer, que archiva)", async () => {
     await db.query(
       `insert into public.workouts (block_id, variation_index, description, source) values ($1, 1, '4x50Z6 C/1’', 'machine_generated')`,

@@ -181,6 +181,31 @@ describe("escribirPeldanoCore", () => {
     expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(800);
   });
 
+  it("sin duplicados: un texto que ya es otro peldaño del nivel no entra otra vez (su decisión del 15-oct)", async () => {
+    const { client, tablas } = conTresPeldanos();
+    // «8 x100Z4» es el #2 normalizado (espacios y mayúsculas no hacen otro entreno).
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "8 x100z4", "coach_approved");
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.duplicado).toEqual({ workout_id: 602, variation_index: 2 });
+    expect(r.error).toContain("#2");
+    expect(tablas.workouts).toHaveLength(3);
+  });
+
+  it("sustituir el #3 con el texto del #2 tampoco: serían dos iguales", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 3, "8x100Z4", "coach_approved");
+    expect(r.ok).toBe(false);
+    expect(tablas.workouts!.find((w) => w.variation_index === 3)!.description).toBe("12x100Z4");
+  });
+
+  it("reescribir el MISMO peldaño con su texto sí vale (aprobarlo en su sitio)", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, 2, "8x100Z4", "coach_approved");
+    expect(r.ok).toBe(true);
+    expect(tablas.workouts!.find((w) => w.variation_index === 2)!.source).toBe("coach_approved");
+  });
+
   it("no cabe un undécimo peldaño: lo dice y no escribe", async () => {
     const { client, tablas } = baseEnMemoria({
       workout_blocks: [{ id: 50, discipline_id: 1, zone_id: 1, objective_id: 1, level_id: 1, ...CABECERA }],

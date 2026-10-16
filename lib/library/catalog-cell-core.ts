@@ -20,6 +20,7 @@ import {
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { normalizarTexto } from "@/lib/workouts/sesion-leida";
 import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { Database } from "@/lib/database.types";
 
@@ -49,6 +50,13 @@ export type CoreResult<T = void> =
        * queda sin enterarse por no haber actualizado su código.
        */
       perdida?: PerdidaEstructura;
+      /**
+       * Presente SOLO cuando `escribirPeldanoCore` se ha negado porque ese mismo
+       * texto (normalizado) ya es otro peldaño del nivel: su decisión del
+       * 15-oct, «sin duplicados». Quien encadena escrituras (la cadena de los
+       * diez niveles, rehacer) lo salta en vez de fallar entero.
+       */
+      duplicado?: { workout_id: number; variation_index: number };
     };
 
 /** Opciones comunes de los caminos de escritura del catálogo. */
@@ -1307,6 +1315,35 @@ export async function escribirPeldanoCore(
   } else {
     indice = destino;
   }
+
+  // ── SIN DUPLICADOS EN EL NIVEL ──────────────────────────────────────────
+  // Su decisión del 15-oct: el mismo texto (normalizado: espacios, comillas)
+  // no entra dos veces en los diez de un nivel. Antes, guardar una derivada y
+  // volver a guardarla la metía en OTRO de los diez sitios. Reescribir el MISMO
+  // peldaño con su texto (aprobar uno de máquina en su sitio) sí vale.
+  if (bloque) {
+    const { data: espina, error: espinaErr } = await supabase
+      .from("workouts")
+      .select("id, variation_index, description")
+      .eq("block_id", bloque.id)
+      .not("variation_index", "is", null);
+    if (espinaErr) {
+      console.error("[escribirPeldanoCore] fallo leyendo los peldaños del nivel:", espinaErr);
+      return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
+    }
+    const norm = normalizarTexto(description);
+    const igual = (espina ?? []).find(
+      (w) => w.variation_index !== indice && normalizarTexto(w.description ?? "") === norm,
+    );
+    if (igual && igual.variation_index != null) {
+      return {
+        ok: false,
+        error: `Ya lo tienes en N${coord.level_n} como #${igual.variation_index}.`,
+        duplicado: { workout_id: igual.id, variation_index: igual.variation_index },
+      };
+    }
+  }
+
   if (!Number.isInteger(indice) || indice < 1 || indice > TOPE_ESPINA) {
     return { ok: false, error: `No cabe otro entreno en este nivel: ${PROCEDENCIA_TOPE_ESPINA}.` };
   }

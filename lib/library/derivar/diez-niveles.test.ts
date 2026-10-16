@@ -103,7 +103,10 @@ describe("el sitio de cada nivel (§8.4)", () => {
     if (n === 8) return { ocupante: { workout_id: 2, texto: "4x50Z6 C/1’", source: "unknown" }, nivelBloqueado: false };
     if (n === 7) return { ocupante: { workout_id: 3, texto: "4x50Z6 C/1’", source: "machine_composed" }, nivelBloqueado: false };
     if (n === 6) return { ocupante: null, nivelBloqueado: true };
-    if (n === 4) return { ocupante: { workout_id: 4, texto: "4x50Z6 C/1’", source: "coach_approved", peldano_locked: true }, nivelBloqueado: false };
+    // De máquina CON candado: el candado manda. (Era `coach_approved`, que desde
+    // su decisión del 15-oct es suyo y saldría «suyo» antes que «bloqueado».)
+    if (n === 4) return { ocupante: { workout_id: 4, texto: "4x50Z6 C/1’", source: "machine_generated", peldano_locked: true }, nivelBloqueado: false };
+    if (n === 3) return { ocupante: { workout_id: 5, texto: "3x50Z6 C/1’", source: "coach_approved" }, nivelBloqueado: false };
     return { ocupante: null, nivelBloqueado: false };
   };
 
@@ -118,6 +121,8 @@ describe("el sitio de cada nivel (§8.4)", () => {
       "escribir",
       "bloqueado",
     ]);
+    // Lo que guardó tal cual (`coach_approved`) es suyo: ni se pisa ni se rehace.
+    expect(accion(3)).toBe("suyo");
   });
 
   it("«sustituir» (rehacer los de máquina): se reescriben en su sitio, salvo el candado", () => {
@@ -131,6 +136,8 @@ describe("el sitio de cada nivel (§8.4)", () => {
       "escribir",
       "bloqueado",
     ]);
+    // Lo que guardó tal cual (`coach_approved`) es suyo: ni se pisa ni se rehace.
+    expect(accion(3)).toBe("suyo");
   });
 
   it("hacia ARRIBA de su peldaño más alto, el mismo motor (§8.3)", () => {

@@ -490,7 +490,7 @@ function gridLines(grid: LibraryGridContext): string[] {
   const lines = [
     `- REJILLA ABIERTA — el coach está viendo la rejilla de ${coord}${
       grid.name ? ` ("${grid.name}")` : ""
-    }, bloque #${grid.blockId}. Filas = SUS peldaños del nivel en su orden; columnas −vol · −dens · tuyo · +dens · +vol = versiones más fáciles y más difíciles de cada peldaño, derivadas de su texto. Lo derivado NO está guardado: solo existe lo que lleva referencia (= N9·#1).`,
+    }, bloque #${grid.blockId}. Filas = SUS peldaños del nivel en su orden; columnas −vol · −dens · tuyo · +dens · +vol = versiones más fáciles y más difíciles de cada peldaño, derivadas de su texto. Lo que lleva referencia YA es un peldaño guardado (= #2 en este nivel, = N9·#1 suyo en otro); lo "nueva" NO existe hasta que él lo guarde, y se guarda en ESTE nivel.`,
     `  El nivel tiene ${grid.peldanos} peldaños de ${grid.topeEspina} y quedan ${grid.plazasLibres} sitios libres.`,
   ];
 
