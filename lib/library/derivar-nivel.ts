@@ -40,7 +40,7 @@
  * umbrales son PARÁMETROS (`OpcionesDeDerivacion`), nunca constantes enterradas.
  */
 
-import { continuousCapFor, hasClimbContext } from "@/lib/ai/rung-generator";
+import { continuousCapFor, hasClimbContext } from "@/lib/workouts/tope-continuo";
 import { pisoDescansoDeCelda } from "@/lib/workouts/piso-descanso";
 import {
   DEFAULT_MAX_REPS,

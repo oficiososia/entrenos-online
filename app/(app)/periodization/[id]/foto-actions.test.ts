@@ -214,6 +214,15 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => makeSupabase(fx)),
 }));
 
+// El motor de la Foto es una función en reserva: sus escrituras solo pasan
+// encendida. Estos tests la encienden salvo en el bloque que prueba la puerta.
+let motorDeLaFotoEncendido = true;
+vi.mock("@/lib/ajustes/funciones-en-reserva-queries", () => ({
+  exigirFuncionEnReserva: vi.fn(async (clave: string) =>
+    clave === "motor_foto" && motorDeLaFotoEncendido ? null : `«${clave}» está en reserva`,
+  ),
+}));
+
 /* -------------------------------------------------------------------------- */
 /* Import under test                                                          */
 /* -------------------------------------------------------------------------- */
@@ -234,6 +243,40 @@ import {
 beforeEach(() => {
   fx = makeFixture();
   revalidatePathMock.mockClear();
+  motorDeLaFotoEncendido = true;
+});
+
+/**
+ * Con el motor de la Foto apagado (lo de siempre), ni la celda ni la tarjeta
+ * del copiloto escriben el tipo de semana ni las horas: la estructura del plan
+ * se edita en el mapa de temporada. La nota de la semana sí se escribe.
+ */
+describe("motor de la Foto en reserva (apagado)", () => {
+  it("upsertMicrocycleType no escribe microcycle_type", async () => {
+    motorDeLaFotoEncendido = false;
+    const r = await upsertMicrocycleType({ microcycleId: MICROCYCLE_UUID, type: "REC" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toContain("en reserva");
+    expect(fx.ops).toEqual([]);
+  });
+
+  it("upsertPlanVolume no escribe microcycle_plan_volume", async () => {
+    motorDeLaFotoEncendido = false;
+    const r = await upsertPlanVolume({
+      microcycleId: MICROCYCLE_UUID,
+      disciplineCode: "natacion",
+      payload: { planned_duration_s: 3600 },
+    });
+    expect(r.ok).toBe(false);
+    expect(fx.ops).toEqual([]);
+  });
+
+  it("la nota de la semana sí se guarda", async () => {
+    motorDeLaFotoEncendido = false;
+    const r = await upsertMicrocycleNote({ microcycleId: MICROCYCLE_UUID, note: "Viaje" });
+    expect(r.ok).toBe(true);
+    expect(fx.ops.map((o) => o.table)).toEqual(["microcycles"]);
+  });
 });
 
 describe("upsertMicrocycleType", () => {

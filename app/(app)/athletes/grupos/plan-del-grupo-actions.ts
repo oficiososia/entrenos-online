@@ -39,9 +39,9 @@ import {
   duplicarHuecos,
   previsualizarDuplicadoDeHuecos,
   type DuplicadoHecho,
+  type PrevisualizacionDeHuecos,
 } from "@/lib/grupos/duplicar-huecos-escritura";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
-import type { PlanDeDuplicado } from "@/lib/grupos/duplicar-huecos";
 import {
   antesDeDeshacerCreacion,
   deshacerCreacionDelPlan,
@@ -204,12 +204,17 @@ const duplicarSchema = z.object({
   progresar: z.boolean().optional(),
   /** La huella de la vista previa: con ella, la escritura no escribe otra cosa. */
   huella: z.string().max(40).optional(),
+  /** Con «Progresar»: lo que eligió en la tabla, semana × hueco origen. */
+  elecciones: z
+    .array(z.object({ semana: UUID, origen: UUID, workoutId: z.number().int().positive() }))
+    .max(MAX_SEMANAS_DUPLICAR * 40)
+    .optional(),
 });
 
 /** Lo que haría «Duplicar semana» en el plan del grupo, sin escribir nada. */
 export async function previsualizarDuplicadoDeHuecosAction(
   input: z.input<typeof duplicarSchema>,
-): Promise<Resultado<PlanDeDuplicado>> {
+): Promise<Resultado<PrevisualizacionDeHuecos>> {
   await requireUser();
   const p = duplicarSchema.safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };

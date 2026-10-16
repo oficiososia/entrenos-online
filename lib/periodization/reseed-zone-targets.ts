@@ -70,8 +70,9 @@ import {
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
 /**
- * Por qué una re-siembra no llegó a sembrar. Lo usa quien la cablea a una
- * acción del entrenador (`updatePeriodization`) para distinguir "aquí no había
+ * Por qué una re-siembra no llegó a sembrar. Sirve a quien la cablee a una
+ * acción del entrenador (hoy la llama `applyTemplateToAthlete`, de
+ * app/(app)/periodization/template-actions.ts) para distinguir "aquí no había
  * nada que sembrar" (`sin_mesociclos`/`sin_microciclos`: el plan es un
  * esqueleto sin semanas — no hay avería) de "la siembra se ha roto"
  * (`sin_plantillas`/`db`: eso SÍ se le cuenta al coach en vez de tragárselo).

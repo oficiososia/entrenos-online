@@ -16,6 +16,12 @@
  *
  * Acciones finas: el porqué (incluido por qué esto no es un cron) está en
  * lib/periodization/materializacion-automatica.ts.
+ *
+ * SE QUEDAN SIN LLAMANTE A PROPÓSITO (revisado el 16-oct-2026): son la única
+ * entrada de una función con interruptor —`MOTOR_HORIZONTE_MATERIALIZACION`,
+ * lib/periodization/doctrina-horizonte.ts—. Con él encendido el motor solo
+ * escribe las semanas del horizonte y alguien tiene que rellenar las que
+ * llegan: estas dos. Encenderlo exige antes darle sitio al aviso.
  */
 
 import { revalidatePath } from "next/cache";

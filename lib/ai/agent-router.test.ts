@@ -11,6 +11,10 @@ import {
   AGENT_META,
 } from "@/lib/ai/agent-router"
 import { chatTools } from "@/lib/ai/tools"
+import { TOOLS_EN_RESERVA } from "@/lib/ai/agent-tools"
+import { FUNCIONES_EN_RESERVA, esClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva"
+
+const TODAS_ENCENDIDAS = FUNCIONES_EN_RESERVA.map((f) => f.clave)
 
 /**
  * Solo probamos las ramas DETERMINISTAS (sin LLM). El único caso que llama a
@@ -339,9 +343,54 @@ describe("registro de agentes — la pantalla /agentes no puede mentir", () => {
     }
   })
 
-  it("no hay tools huérfanas: toda tool de chatTools la alcanza algún agente", () => {
-    const reachable = new Set(AGENT_IDS.flatMap((id) => agentToolNames(id)))
+  it("no hay tools huérfanas: toda tool de chatTools la alcanza algún agente (con la reserva encendida)", () => {
+    const reachable = new Set(AGENT_IDS.flatMap((id) => agentToolNames(id, TODAS_ENCENDIDAS)))
     const orphans = Object.keys(chatTools).filter((t) => !reachable.has(t))
     expect(orphans).toEqual([])
+  })
+})
+
+/**
+ * El copiloto NO escribe la estructura del plan por detrás del mapa de
+ * temporada: las tools que la escriben (`TOOLS_EN_RESERVA`) solo existen con
+ * su función en reserva encendida (16-oct-2026).
+ */
+describe("tools en reserva — la estructura del plan es del mapa", () => {
+  it("cada tool en reserva existe en chatTools y apunta a una función del catálogo", () => {
+    const registered = new Set(Object.keys(chatTools))
+    for (const [tool, clave] of Object.entries(TOOLS_EN_RESERVA)) {
+      expect(registered.has(tool), tool).toBe(true)
+      expect(esClaveFuncionEnReserva(clave), `${tool} → ${clave}`).toBe(true)
+    }
+  })
+
+  it("por defecto (nada encendido) ningún agente tiene una tool en reserva", () => {
+    for (const id of AGENT_IDS) {
+      const tools = agentToolNames(id)
+      expect(tools.filter((t) => t in TOOLS_EN_RESERVA), id).toEqual([])
+    }
+  })
+
+  it("el agente fijado «Planificación» sin reserva no tiene adjust_microcycle_load (tipo de semana)", () => {
+    expect(agentToolNames("planificacion", [])).not.toContain("adjust_microcycle_load")
+    expect(agentToolNames("planificacion", [])).toContain("propose_microcycle_plan")
+  })
+
+  it("encender una función devuelve SOLO sus tools", () => {
+    const conMotor = agentToolNames("planificacion", ["motor_foto"])
+    expect(conMotor).toEqual(
+      expect.arrayContaining([
+        "shape_foto_distribution",
+        "adjust_plan_volume",
+        "adjust_global_volume",
+        "adjust_microcycle_load",
+        "set_inverse",
+      ]),
+    )
+    expect(conMotor).not.toContain("set_period_objective")
+    expect(conMotor).not.toContain("compose_mesocycle")
+
+    expect(agentToolNames("planificacion", ["objetivos_periodo"])).toContain("set_period_objective")
+    expect(agentToolNames("planificacion", ["objetivos_bloques"])).toContain("compose_mesocycle")
   })
 })

@@ -24,6 +24,11 @@ import { distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import { sumarALoPuesto, tssDeTramo, type CargaColocada } from "@/lib/periodization/carga-del-plan";
+import { DISCIPLINAS_DE_RESISTENCIA } from "@/lib/periodization/totales-por-disciplina";
+import { shiftIso } from "@/lib/periodization/utils";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { HuecoDelGrupo } from "./hueco";
 
 export {
   carreraDeReferencia,
@@ -147,4 +152,76 @@ export function carrerasDelMapa(args: {
   return [...out.values()].sort(
     (a, b) => ORDEN_PRIORIDAD[a.prioridad] - ORDEN_PRIORIDAD[b.prioridad] || a.fecha.localeCompare(b.fecha),
   );
+}
+
+/* -------------------------------------------------------------------------- */
+/* La forma y la carga del GRUPO («ver como» el grupo)                        */
+/* -------------------------------------------------------------------------- */
+
+function mediana(xs: readonly number[]): number {
+  const o = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(o.length / 2);
+  return o.length % 2 === 1 ? o[m]! : (o[m - 1]! + o[m]!) / 2;
+}
+
+/**
+ * LA FORMA DEL GRUPO: la mediana del CTL y la del ATL de sus atletas EL MISMO
+ * DÍA (el de su ancla, hoy, y cada día de lo real de antes), de los que tienen
+ * ancla. La mediana y no la media: un atleta que entrena el triple no arrastra
+ * al grupo. `null` si ninguno tiene ancla. PURA.
+ */
+export function formaDelGrupo(anclas: ReadonlyArray<AnclaDeForma>): AnclaDeForma | null {
+  if (anclas.length === 0) return null;
+  const fecha = [...anclas.map((a) => a.fecha)].sort().at(-1)!;
+  const deHoy = anclas.filter((a) => a.fecha === fecha);
+  const porDia = new Map<string, Array<{ ctl: number; atl: number }>>();
+  for (const a of deHoy) {
+    for (const p of a.pasado ?? []) (porDia.get(p.fecha) ?? porDia.set(p.fecha, []).get(p.fecha)!).push(p);
+  }
+  const pasado = [...porDia]
+    .sort(([x], [y]) => x.localeCompare(y))
+    .map(([dia, ps]) => ({ fecha: dia, ctl: mediana(ps.map((p) => p.ctl)), atl: mediana(ps.map((p) => p.atl)) }));
+  return {
+    fecha,
+    ctl: mediana(deHoy.map((a) => a.ctl)),
+    atl: mediana(deHoy.map((a) => a.atl)),
+    ...(pasado.length > 0 ? { pasado } : {}),
+  };
+}
+
+/** Lo que la carga de un hueco necesita de su entreno de referencia. */
+export interface EntrenoDeReferencia {
+  estructura: unknown;
+  /** `workout_blocks.target_duration_seconds`. */
+  duracionS: number | null;
+  /** La zona de su bloque. */
+  zona: string | null;
+}
+
+/**
+ * LO PUESTO EN EL GRUPO: los huecos del plan del grupo (los de todo el grupo,
+ * no los de un subgrupo de carrera), cada uno con el TSS de su entreno de
+ * referencia en su día (`tssDeTramo`: su estructura o su duración y su zona,
+ * la misma cuenta que una sesión puesta a un atleta) y sus horas. La fuerza no
+ * suma; un hueco de resistencia sin entreno es «sin TSS» (no cero). PURA.
+ */
+export function cargaDeLosHuecos(
+  huecos: ReadonlyArray<Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId">>,
+  entrenos: ReadonlyMap<number, EntrenoDeReferencia>,
+): CargaColocada {
+  const c: CargaColocada = { porDia: {}, porSemana: {} };
+  for (const h of huecos) {
+    if (h.borrado || h.carreraId) continue;
+    if (!(DISCIPLINAS_DE_RESISTENCIA as readonly string[]).includes(h.disciplina)) continue;
+    const fecha = shiftIso(h.weekStart, h.dia - 1);
+    const e = h.workoutId != null ? entrenos.get(h.workoutId) : undefined;
+    if (!e) {
+      sumarALoPuesto(c, fecha, null, 0);
+      continue;
+    }
+    const segundos = e.duracionS != null && e.duracionS > 0 ? e.duracionS : null;
+    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e.estructura, zona: h.zona ?? e.zona });
+    sumarALoPuesto(c, fecha, tss, (segundos ?? 0) / 3600);
+  }
+  return c;
 }

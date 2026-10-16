@@ -200,10 +200,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
                 tuya
               </span>
             ) : assignment.autoria === "maquina" ? (
-              <span
-                className="rounded bg-sky-500/10 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300"
-                title="La puso un motor (Rellenar, Completar u horizonte). Si la tocas, pasa a ser tuya."
-              >
+              <span className="rounded bg-sky-500/10 px-1 py-px text-[10px] font-medium text-sky-700 dark:text-sky-300">
                 máquina
               </span>
             ) : null}
@@ -387,8 +384,11 @@ export function WorkoutCardBody({
         ) : null}
       </div>
       {/* Tres líneas: la descripción del entreno suelto es LA información de
-          la tarjeta, y a dos líneas se cortaba a media serie. */}
-      <p className="line-clamp-3 font-mono text-xs leading-tight text-foreground">
+          la tarjeta, y a dos líneas se cortaba a media serie. `wrap-anywhere`:
+          su notación trae tramos sin espacios («10’PZ4/bajada;») más anchos
+          que la columna de un día (76 px en el iPad), que se cortaban a media
+          palabra sin «…»; así parten de línea y el «…» lo pone el tope. */}
+      <p className="line-clamp-3 font-mono text-xs leading-tight text-foreground wrap-anywhere">
         {desc}
       </p>
       {/* SU notación se queda como la escribió, así que aquí hay DOS números y
@@ -516,7 +516,6 @@ function FeedbackDot() {
   return (
     <span
       aria-hidden="true"
-      title="El atleta ha dejado feedback"
       className="inline-block size-1.5 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400"
     />
   );

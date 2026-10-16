@@ -21,6 +21,8 @@ interface NewAthleteDialogProps {
   triggerLabel?: string;
   variant?: "default" | "outline";
   size?: "sm" | "default";
+  /** Clases del botón que abre el diálogo (p. ej., la altura de sus vecinos). */
+  triggerClassName?: string;
   /** Controlled open state. When set, no trigger button is rendered. */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -30,6 +32,7 @@ export function NewAthleteDialog({
   triggerLabel = "Nuevo atleta",
   variant = "default",
   size = "default",
+  triggerClassName,
   open: openProp,
   onOpenChange,
 }: NewAthleteDialogProps) {
@@ -72,7 +75,7 @@ export function NewAthleteDialog({
       {isControlled ? null : (
         <DialogTrigger
           render={
-            <Button variant={variant} size={size}>
+            <Button variant={variant} size={size} className={triggerClassName}>
               <Plus aria-hidden="true" />
               {triggerLabel}
             </Button>

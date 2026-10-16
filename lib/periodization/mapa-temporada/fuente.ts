@@ -19,6 +19,8 @@ import type { EventDistance, EventPriority } from "@/lib/planning/event-windows"
 import type { Modality } from "@/lib/periodization/discipline-volume";
 import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
+import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
+import type { AnclaDeForma } from "@/lib/strava/metrics";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { calcularMapaTemporada } from "./mapa-temporada";
@@ -68,7 +70,21 @@ export interface AtletaParaElMapa {
   horas: number | null;
   horasMaximas: number | null;
   ciclo: number | null;
+  /** El CTL de partida (el del ancla); `null` = sin ancla. */
   ctl: number | null;
+  /**
+   * El ancla de su forma (`formaDeHoy`: hoy, su CTL y su ATL y lo real de
+   * antes). La pone `atletaDelMapa`; `null`/ausente = no se proyecta forma.
+   */
+  forma?: AnclaDeForma | null;
+  /**
+   * Lo PUESTO a este atleta en cualquier plan suyo (`cargaColocada`), en la
+   * ventana del mapa y en los días entre hoy y él: con «ver como» él, su forma
+   * es la de su propio mapa. Ausente = solo estimación.
+   */
+  colocada?: CargaColocada | null;
+  /** La estimación del plan suyo que cubre los días entre hoy y el mapa (ver `EntradaMapaTemporada`). */
+  estimacionPrevia?: Record<string, EstimacionDelDia> | null;
   modalidad: Modality;
   edad: number | null;
   incluyeGimnasio: boolean;
@@ -111,10 +127,23 @@ export interface PlanDelMapa {
   casillasCompletas: boolean;
 }
 
+/**
+ * EL DUEÑO del plan, con lo que el mapa usa «viendo como» él: sus horas y su
+ * ciclo y, en el grupo, su forma (la MEDIANA de las de sus atletas el mismo
+ * día, `formaDelGrupo`) y lo puesto en sus huecos (`cargaDeLosHuecos`).
+ */
+export interface DuenoDelMapa {
+  nombre: string;
+  ciclo: number | null;
+  horas: number | null;
+  forma?: AnclaDeForma | null;
+  colocada?: CargaColocada | null;
+}
+
 export interface DatosDelMapa {
   hoy: string;
   /** El dueño del plan: el grupo, o el atleta en su plan individual. */
-  dueno: { nombre: string; ciclo: number | null; horas: number | null };
+  dueno: DuenoDelMapa;
   plan: PlanDelMapa | null;
   /** «CTL de»: los atletas con los que se puede calcular la forma. */
   atletas: AtletaDelMapa[];
@@ -177,14 +206,15 @@ export function carreraDeReferencia(carreras: readonly CarreraMapa[], inicio: st
 
 /**
  * La entrada de `calcularMapaTemporada` para un borrador, «viendo como» un
- * atleta (su CTL de partida, sus horas, su ciclo, sus carreras) o, sin atleta,
- * como el dueño (sus horas y su ciclo, sus carreras y sin CTL: el grupo no
- * tiene forma propia). PURA.
+ * atleta (su ancla de forma, lo puesto a él, sus horas, su ciclo y sus
+ * carreras: lo mismo que su propio mapa) o, sin atleta, como el dueño (sus
+ * horas y su ciclo, sus carreras y, en el grupo, su forma mediana y sus
+ * huecos). PURA.
  */
 export function entradaDelMapa(args: {
   borrador: BorradorDelMapa;
   atleta: AtletaParaElMapa | null;
-  grupo: { horas: number | null; ciclo: number | null };
+  grupo: Pick<DuenoDelMapa, "horas" | "ciclo" | "forma" | "colocada">;
   carrerasDelGrupo: CarreraMapa[];
   mezclasPorBanda: MezclasPorBanda;
 }): EntradaMapaTemporada {
@@ -198,7 +228,10 @@ export function entradaDelMapa(args: {
     horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
     horas_maximas_semana: atleta?.horasMaximas ?? null,
     ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
-    ctl_inicial: atleta?.ctl ?? null,
+    ctl_inicial: atleta ? atleta.ctl : (args.grupo.forma?.ctl ?? null),
+    ancla: atleta ? (atleta.forma ?? null) : (args.grupo.forma ?? null),
+    carga_colocada: atleta ? (atleta.colocada ?? null) : (args.grupo.colocada ?? null),
+    estimacion_previa: atleta ? (atleta.estimacionPrevia ?? null) : null,
     modalidad: atleta?.modalidad ?? "triathlon",
     nombre_atleta: atleta?.nombre ?? null,
     distancia_referencia: distancia,

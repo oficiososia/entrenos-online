@@ -15,6 +15,7 @@ import {
   Gauge,
   CalendarClock,
   WifiOff,
+  AlertTriangle,
 } from "lucide-react";
 
 import {
@@ -181,6 +182,7 @@ function syncBadge(days: number | null) {
  * §3.4: guardarraíl blando, patrón correlacional, no bloqueo).
  */
 const SIGNAL_ICON: Record<RiskSignalKind, React.ComponentType<{ className?: string }>> = {
+  lectura_fallida: AlertTriangle,
   tsb_very_negative: TrendingDown,
   ramp_high: TrendingUp,
   acwr_out_of_range: Gauge,
@@ -189,6 +191,7 @@ const SIGNAL_ICON: Record<RiskSignalKind, React.ComponentType<{ className?: stri
 };
 
 const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
+  lectura_fallida: "bg-muted text-muted-foreground",
   tsb_very_negative: "bg-destructive/10 text-destructive dark:bg-destructive/20",
   ramp_high: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   acwr_out_of_range: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
@@ -216,6 +219,7 @@ function signalHref(kind: RiskSignalKind, athleteId: string): string | null {
   switch (kind) {
     case "thresholds_stale":
       return `/athletes/${athleteId}?tab=zones`;
+    case "lectura_fallida":
     case "tsb_very_negative":
     case "ramp_high":
     case "acwr_out_of_range":

@@ -5,9 +5,10 @@
  * AQUÍ, de su biblioteca.
  *
  * Arriba, 2-5 sugerencias por disciplina (natación, carrera, bici, fuerza),
- * cada una con su POR QUÉ en una frase — salen de reglas sobre su biblioteca
- * y sus datos (lib/periodization/sugeridor-de-huecos.ts), sin LLM, al
- * instante. Cada una se despliega para ver el entreno ENTERO antes de
+ * cada una con su POR QUÉ en etiquetas cortas («martes pasado», «Foto 1/2»,
+ * «otra familia», «peldaño 2 de 10»), nunca en frases — salen de reglas sobre
+ * su biblioteca y sus datos (lib/periodization/sugeridor-de-huecos.ts), sin
+ * LLM, al instante. Cada una se despliega para ver el entreno ENTERO antes de
  * «Poner». Debajo, el buscador de toda su biblioteca a su nivel, y «Más
  * opciones…» (sesión completa, texto libre) en el sheet clásico.
  *
@@ -58,12 +59,6 @@ const NOMBRE: Record<string, string> = {
   carrera: "Carrera",
   ciclismo: "Bici",
   fuerza: "Fuerza",
-};
-
-const REGLA: Record<string, string> = {
-  semana_anterior: "Semana pasada",
-  fase_y_semana: "Lo que pide la semana",
-  nivel: "A su nivel",
 };
 
 /**
@@ -207,18 +202,15 @@ function ContenidoDelHueco({
       </SheetHeader>
 
       <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
-        <section aria-labelledby="sug-titulo" className="flex flex-col gap-3">
-          <h3 id="sug-titulo" className="text-sm font-semibold text-foreground">
-            De tu biblioteca, para este hueco
-          </h3>
-
+        {/* Sin subtítulo: cada disciplina dice cuántas sugerencias trae. */}
+        <section aria-label="Sugerencias" className="flex flex-col gap-3">
           {respuesta.tipo === "cargando" ? (
             <div className="flex items-center gap-2 py-6 text-xs text-muted-foreground">
               <Loader2 className="size-4 animate-spin" aria-hidden /> Buscando en tu biblioteca…
             </div>
           ) : respuesta.tipo === "error" ? (
             <p className="rounded-md border border-dashed border-border p-3 text-xs text-muted-foreground">
-              {respuesta.error} El buscador de abajo sigue funcionando.
+              {respuesta.error}
             </p>
           ) : (
             <>
@@ -299,9 +291,9 @@ export function SugerenciasDeDisciplina({
         {nivel != null ? <LevelBadge n={nivel} size="sm" /> : null}
         <span className="text-xs text-muted-foreground">
           {visibles.length} {visibles.length === 1 ? "sugerencia" : "sugerencias"}
+          {nota ? ` · ${nota}` : null}
         </span>
       </div>
-      {nota ? <p className="text-xs text-muted-foreground">{nota}</p> : null}
       <ul className="flex flex-col gap-1.5">
         {visibles.map((s) => (
           <TarjetaDeSugerencia
@@ -376,9 +368,23 @@ export function TarjetaDeSugerencia({
           <span className="line-clamp-2 font-mono text-xs leading-tight text-foreground">{s.descripcion || "—"}</span>
         </span>
       </button>
-      <p className="text-xs leading-snug text-muted-foreground">
-        <span className="font-medium text-foreground/80">{REGLA[s.regla] ?? s.regla}:</span> {s.porque}
-      </p>
+      {s.etiquetas.length > 0 ? (
+        <ul aria-label="Por qué" className="flex flex-wrap gap-1">
+          {s.etiquetas.map((e) => (
+            <li
+              key={e.texto}
+              className={cn(
+                "rounded px-1.5 py-0.5 text-[11px] leading-none",
+                e.aviso
+                  ? "bg-amber-500/15 text-amber-800 dark:text-amber-200"
+                  : "bg-muted text-muted-foreground",
+              )}
+            >
+              {e.texto}
+            </li>
+          ))}
+        </ul>
+      ) : null}
       {abierta ? (
         <div id={idDetalle}>
           <EntrenoEntero

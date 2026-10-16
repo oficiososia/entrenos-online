@@ -1,19 +1,5 @@
 import { describe, it, expect } from "vitest";
-import {
-  formatDuration,
-  formatHorasMinutos,
-  formatNumber,
-  formatPace,
-  formatCyclingPower,
-  formatVolume,
-  formatBlockTarget,
-  formatDays,
-  eventTypeLabel,
-  disciplineLabel,
-  MEDIDA_MINIMA_CREIBLE_M,
-  MEDIDA_MINIMA_CREIBLE_S,
-  WEEKDAY_LABELS,
-} from "@/lib/format";
+import { formatDuration, formatHorasMinutos, formatNumber, formatPace, formatCyclingPower, formatVolume, formatBlockTarget, formatDays, eventTypeLabel, disciplineLabel, MEDIDA_MINIMA_CREIBLE_M, MEDIDA_MINIMA_CREIBLE_S, WEEKDAY_LABELS, formatNumberConSigno } from "@/lib/format";
 
 describe("formatDuration", () => {
   it("devuelve '—' para valores nulos / 0 / NaN / negativos", () => {
@@ -295,5 +281,19 @@ describe("formatHorasMinutos", () => {
     expect(formatHorasMinutos(5400, foto)).toBe("1:30");
     // Sin opciones, lo de siempre.
     expect(formatHorasMinutos(-120)).toBe("—");
+  });
+});
+
+describe("formatNumberConSigno — el TSB y la rampa de la Foto y del mapa", () => {
+  it("coma decimal de la casa y signo: «+3,5», «-31», «0»", () => {
+    expect(formatNumberConSigno(3.46, 1)).toBe("+3,5");
+    expect(formatNumberConSigno(-31, 0)).toBe("-31");
+    expect(formatNumberConSigno(-0.8, 1)).toBe("-0,8");
+    expect(formatNumberConSigno(0, 0)).toBe("0");
+  });
+
+  it("lo que redondea a cero no lleva signo («0,0», nunca «-0,0» ni «+0,0»)", () => {
+    expect(formatNumberConSigno(-0.04, 1)).toBe("0,0");
+    expect(formatNumberConSigno(0.04, 1)).toBe("0,0");
   });
 });

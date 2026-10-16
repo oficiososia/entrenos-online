@@ -207,7 +207,14 @@ function Temporada({
         mapa={{
           datos: {
             hoy: mapa.hoy,
-            dueno: { nombre: mapa.grupo.nombre, ciclo: mapa.grupo.ciclo, horas: mapa.grupo.horas },
+            dueno: {
+              nombre: mapa.grupo.nombre,
+              ciclo: mapa.grupo.ciclo,
+              horas: mapa.grupo.horas,
+              // «Ver como» el grupo: su forma mediana y lo puesto en sus huecos.
+              forma: mapa.grupo.forma,
+              colocada: mapa.grupo.colocada,
+            },
             plan: mapa.plan,
             atletas: mapa.atletas,
             carrerasParaMotor: mapa.carrerasDelGrupoParaMotor,

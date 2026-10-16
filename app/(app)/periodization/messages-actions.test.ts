@@ -3,7 +3,7 @@
  * plan (F0 de docs/specs/comunicacion-coach-atleta/spec.md).
  *
  * Estrategia calcada de los tests hermanos de esta ruta
- * (coach-week-pattern-actions.test.ts): mock de `requireUser`, cliente
+ * (duplicate-week-actions.test.ts): mock de `requireUser`, cliente
  * Supabase falso inyectado por `@/lib/supabase/server` y aserciones sobre lo
  * leído/escrito y sobre las revalidaciones.
  *

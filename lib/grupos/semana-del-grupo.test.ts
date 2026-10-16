@@ -36,7 +36,7 @@ function hueco(over: Partial<HuecoVista> = {}): HuecoVista {
     carreraId: null,
     tituloVisible: "6×1000 Z4 r1'",
     escalera: "Series de umbral",
-    textoEscalera: "peldaño 3 de 8 · N5",
+    textoEscalera: "peldaño 3/8 · N5",
     duracionS: 3600,
     metros: null,
     ...over,
@@ -47,7 +47,7 @@ function recibe(over: Partial<RecibeElAtleta> = {}): RecibeElAtleta {
   return {
     workoutId: 777,
     titulo: "5×1000 Z4 r1'",
-    texto: "peldaño 3 de 8 · N3",
+    texto: "peldaño 3/8 · N3",
     nota: null,
     duracionS: 3000,
     metros: null,
@@ -57,15 +57,14 @@ function recibe(over: Partial<RecibeElAtleta> = {}): RecibeElAtleta {
 }
 
 describe("tarjetaDeHueco — el hueco con el aspecto de una sesión", () => {
-  it("vista del grupo: el entreno de referencia, su medida, su escalera y su peldaño", () => {
+  it("vista del grupo: el entreno de referencia, su medida y su peldaño", () => {
     const t = tarjetaDeHueco(hueco(), null, false);
     expect(t).toEqual({
       disciplina: "carrera",
       zona: "Z4",
       medida: formatDuration(3600),
       texto: "6×1000 Z4 r1'",
-      escalera: "Series de umbral",
-      peldano: "peldaño 3 de 8 · N5",
+      peldano: "peldaño 3/8 · N5",
       fijado: false,
       noLeLlega: false,
     });
@@ -86,23 +85,21 @@ describe("tarjetaDeHueco — el hueco con el aspecto de una sesión", () => {
     expect(t.texto).toBe("Fuerza A");
   });
 
-  it("«ver como Luis»: lo que RECIBE él, con su medida y sin la escalera del grupo", () => {
+  it("«ver como Luis»: lo que RECIBE él, con su medida", () => {
     const t = tarjetaDeHueco(hueco(), recibe(), true);
     expect(t.texto).toBe("5×1000 Z4 r1'");
-    expect(t.peldano).toBe("peldaño 3 de 8 · N3");
+    expect(t.peldano).toBe("peldaño 3/8 · N3");
     expect(t.medida).toBe(formatDuration(3000));
-    expect(t.escalera).toBeNull();
   });
 
   it("«ver como» un hueco de una carrera a la que no va: no le llega", () => {
     expect(tarjetaDeHueco(hueco(), recibe({ noLeLlega: true }), true).noLeLlega).toBe(true);
   });
 
-  it("«ver como» sin nada resuelto para él: lo del grupo, sin escalera ni peldaño", () => {
+  it("«ver como» sin nada resuelto para él: lo del grupo, sin peldaño", () => {
     const t = tarjetaDeHueco(hueco(), null, true);
     expect(t.texto).toBe("6×1000 Z4 r1'");
     expect(t.peldano).toBeNull();
-    expect(t.escalera).toBeNull();
   });
 });
 

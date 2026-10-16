@@ -92,7 +92,15 @@ describe("antesDeTocarFila — ¿esta fila es del grupo?", () => {
       athleteId: "luis",
       slotId: "h1",
       revision: 3,
-      foto: { fecha: "2026-10-20", titulo: "Series 6×1000", workoutId: 702, disciplina: "carrera", zona: "Z5" },
+      foto: {
+        fecha: "2026-10-20",
+        titulo: "Series 6×1000",
+        workoutId: 702,
+        disciplina: "carrera",
+        zona: "Z5",
+        calentamiento: null,
+        vueltaACalma: null,
+      },
     });
   });
 });
@@ -142,6 +150,44 @@ describe("registrarCambioIndividual — que se vea y no se pise (D3)", () => {
     );
     await registrarCambioIndividual(client, ANTES, "mover");
     expect(log.some((c) => c.op === "upsert")).toBe(false);
+  });
+
+  it("guardar sin cambiar nada (mismo día, mismo entreno, mismo calentamiento) no es un cambio", async () => {
+    const { client, log } = falso((c) =>
+      c.tabla === "workout_assignments"
+        ? {
+            data: {
+              scheduled_date: "2026-10-20",
+              workout_id: 702,
+              custom_description: null,
+              override_warmup_session_id: null,
+              override_cooldown_session_id: null,
+              workouts: { description: "Series 6×1000" },
+            },
+          }
+        : { data: null },
+    );
+    await registrarCambioIndividual(client, { ...ANTES, foto: { ...ANTES.foto, calentamiento: null, vueltaACalma: null } }, "editar");
+    expect(log.some((c) => c.op === "upsert")).toBe(false);
+  });
+
+  it("cambiar solo el calentamiento sí lo es", async () => {
+    const { client, log } = falso((c) =>
+      c.tabla === "workout_assignments"
+        ? {
+            data: {
+              scheduled_date: "2026-10-20",
+              workout_id: 702,
+              custom_description: null,
+              override_warmup_session_id: "cal-9",
+              override_cooldown_session_id: null,
+              workouts: { description: "Series 6×1000" },
+            },
+          }
+        : { data: null },
+    );
+    await registrarCambioIndividual(client, { ...ANTES, foto: { ...ANTES.foto, calentamiento: null, vueltaACalma: null } }, "editar");
+    expect(log.find((c) => c.op === "upsert")!.valor).toMatchObject({ tipo: "cambiado", despues: { calentamiento: "cal-9" } });
   });
 
   it("una fila que no es del grupo: no hace nada", async () => {

@@ -13,11 +13,14 @@
  *     Duplicar → Aplicar no le devuelve a nadie lo que le quitaste ni le dobla
  *     lo que le cambiaste;
  *   · si la segunda escritura falla, no queda nada a medias;
- *   · lo que ya pasó no se toca.
+ *   · lo que ya pasó no se toca;
+ *   · con «Progresar», lo que eliges en la tabla viaja a la vista previa y a
+ *     la escritura igual, y si la biblioteca cambió entre medias, no escribe.
  */
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it } from "vitest";
 
+import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { planificarAtleta, type AtletaParaAplicar, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
 import {
@@ -61,8 +64,20 @@ create table public.microcycles (
   week_start date not null,
   microcycle_type text
 );
-create table public.workouts (id integer primary key);
+create table public.workouts (id integer primary key, description text, source text);
 insert into public.workouts values (501), (502), (777);
+-- Su escalera de N5 del martes de series: p1..p6 = 510, 520, 501, 530, 540, 550; el p5 es de máquina.
+update public.workouts set description = '8x400 Z4', source = 'coach_authored' where id = 501;
+update public.workouts set description = 'Rodaje 50 min', source = 'coach_authored' where id = 502;
+insert into public.workouts values
+  (510, '6x400 Z4', 'coach_authored'), (520, '7x400 Z4', 'coach_authored'), (530, '9x400 Z4', 'coach_authored'),
+  (540, '10x400 Z4', 'machine_generated'), (550, '11x400 Z4', 'coach_authored');
+create table public.disciplines (id integer primary key, code text not null);
+insert into public.disciplines values (3, 'carrera');
+create table public.objectives (id integer primary key, code text not null);
+insert into public.objectives values (1, 'desarrollo_generico');
+create table public.athlete_levels (id integer primary key, n integer not null);
+insert into public.athlete_levels values (55, 5);
 create table public.group_plan_slots (
   id uuid primary key default gen_random_uuid(),
   periodization_id uuid not null references public.periodizations(id) on delete cascade,
@@ -546,5 +561,103 @@ describe("duplicarHuecos — lo que no se puede", () => {
     const muchas = await duplicarHuecos(cliente, { planId: PLAN, origenId: SEM[0]!, cuantas: 13, sustituir: false });
     expect(muchas.ok).toBe(false);
     expect(cliente.escrituras()).toBe(0);
+  });
+});
+
+describe("duplicarHuecos — «Progresar» con lo que eliges en la tabla", () => {
+  /** El índice de su biblioteca: la escalera del martes (familia FAMILIA × N5). */
+  const indice = (sinElPeldano?: number): CatalogBlockRow[] =>
+    [510, 520, 501, 530, 540, 550]
+      .map((workoutId, i) => ({
+        workoutId,
+        disciplineId: 3,
+        zoneId: 4,
+        zoneCode: "Z4",
+        objectiveId: 1,
+        levelId: 55,
+        estimatedTss: 50,
+        variationIndex: i + 1,
+        familyId: FAMILIA,
+        blockId: 70,
+        source: workoutId === 540 ? "machine_generated" : "coach_authored",
+      }))
+      .filter((r) => r.workoutId !== sinElPeldano);
+  const catalogo = (sinElPeldano?: number) => ({ index: indice(sinElPeldano), levelIdByN: new Map([[5, 55]]) });
+
+  async function idDelMartes(): Promise<string> {
+    const r = await db.query<{ id: string }>(
+      `select id from public.group_plan_slots where microcycle_id = $1 and day_of_week = 2 and orden = 0`,
+      [SEM[0]],
+    );
+    return r.rows[0]!.id;
+  }
+
+  it("la vista previa enseña la tabla con su elección (un peldaño de máquina, a mano) y la escritura escribe EXACTAMENTE eso", async () => {
+    const martes = await idDelMartes();
+    const elecciones = [{ semana: SEM[1]!, origen: martes, workoutId: 540 }];
+    const pedido = { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: false, progresar: true, hoy: "2026-10-01", elecciones };
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { ...pedido, catalogo: catalogo() });
+    if (!previa.ok) throw new Error(previa.error);
+    expect(cliente.escrituras()).toBe(0);
+
+    // La tabla de la semana 2: el martes con selector y su elección; el
+    // gimnasio fijado y el sábado sin escalera, con su texto y sin selector.
+    const tabla = previa.data.lineas[SEM[1]!]!;
+    expect(tabla.map((l) => [l.fecha, l.workoutId, l.motivo, l.escalera != null, l.titulo])).toEqual([
+      ["2026-10-27", 540, "elegido", true, null],
+      ["2026-10-27", null, "fijado", false, "Fuerza A"],
+      ["2026-10-31", 502, "sin_celda", false, "Rodaje 50 min"],
+    ]);
+    const escalera = previa.data.escaleras[tabla[0]!.escalera!]!;
+    expect(escalera.peldanos.map((p) => [p.workoutId, p.texto, p.maquina])).toEqual([
+      [510, "6x400 Z4", false],
+      [520, "7x400 Z4", false],
+      [501, "8x400 Z4", false],
+      [530, "9x400 Z4", false],
+      [540, "10x400 Z4", true],
+      [550, "11x400 Z4", false],
+    ]);
+    // La semana 3 sigue desde su elección por SUS peldaños: el p6.
+    expect(previa.data.lineas[SEM[2]!]![0]).toMatchObject({ workoutId: 550, motivo: "sube" });
+
+    const hecho = await duplicarHuecos(cliente, { ...pedido, catalogo: catalogo(), huella: previa.data.huella });
+    if (!hecho.ok) throw new Error(hecho.error);
+    const prometido = previa.data.destinos.flatMap((d) =>
+      d.nuevos.map((h) =>
+        huella({
+          microcycle_id: h.microcycleId,
+          day_of_week: h.dia,
+          orden: h.orden,
+          discipline: h.disciplina,
+          zone: h.zona,
+          peldano: h.peldano,
+          workout_id: h.workoutId,
+          titulo: h.titulo,
+          fijado: h.fijado,
+          notas: h.notas,
+        }),
+      ),
+    );
+    const escrito = (await Promise.all(SEM.slice(1, 3).map((s) => vivosDe(db, s)))).flat().map(huella);
+    expect(ordenar(escrito)).toEqual(ordenar(prometido));
+    const martesS2 = (await vivosDe(db, SEM[1]!)).find((f) => f.day_of_week === 2 && f.orden === 0)!;
+    expect([martesS2.peldano, martesS2.workout_id]).toEqual([5, 540]);
+  });
+
+  it("si la biblioteca cambió y su elección ya no es un peldaño de esa escalera, no escribe NADA y lo dice", async () => {
+    const martes = await idDelMartes();
+    const elecciones = [{ semana: SEM[1]!, origen: martes, workoutId: 540 }];
+    const pedido = { planId: PLAN, origenId: SEM[0]!, cuantas: 2, sustituir: false, progresar: true, hoy: "2026-10-01", elecciones };
+    const previa = await previsualizarDuplicadoDeHuecos(cliente, { ...pedido, catalogo: catalogo() });
+    if (!previa.ok) throw new Error(previa.error);
+
+    // Entre la vista previa y el clic, el peldaño 540 sale de su escalera.
+    const conHuella = await duplicarHuecos(cliente, { ...pedido, catalogo: catalogo(540), huella: previa.data.huella });
+    expect(conHuella).toEqual({ ok: false, error: MENSAJE_HA_CAMBIADO });
+    // Y aunque no llegue la huella: lo elegido se comprueba siempre.
+    const sinHuella = await duplicarHuecos(cliente, { ...pedido, catalogo: catalogo(540) });
+    expect(sinHuella).toEqual({ ok: false, error: MENSAJE_HA_CAMBIADO });
+    expect(cliente.escrituras()).toBe(0);
+    expect(await todasDe(db, SEM.slice(1))).toHaveLength(0);
   });
 });

@@ -143,18 +143,17 @@ export function ventanaDeCarrera(f: FilaParaVentana): VentanaDeCarrera {
 }
 
 /**
- * Lo que significa el defecto desde el 14-oct-2026 (decisión 1 del dueño):
- * solo cuenta si la carrera es la FINAL del plan; en una intermedia, sin días
- * fijados, la semana queda como está. La pantalla lo dice con estas palabras.
+ * «7 días · por defecto» / «4 días · fijado en la carrera» / «… · solo para
+ * este participante». Solo la etiqueta: lo que significa el defecto desde el
+ * 14-oct-2026 (decisión 1 del dueño: solo cuenta si la carrera es la FINAL del
+ * plan; en una intermedia, sin días fijados, la semana queda como está) vive
+ * en `diasQueCuentan`, no en la pantalla (16-oct: cero texto explicativo).
  */
-export const TEXTO_DEFECTO_SOLO_OBJETIVO = "solo si es la carrera final del plan; a mitad de plan, sin fijar, no recorta";
-
-/** «7 días · por defecto (…)» / «4 días · fijado en la carrera» / «… · solo para este participante». */
 export function textoDeDias(d: DiasDeVentana): string {
   const n = `${d.dias} ${d.dias === 1 ? "día" : "días"}`;
   if (d.origen === "participacion") return `${n} · solo para este participante`;
   if (d.origen === "carrera") return `${n} · fijado en la carrera`;
-  return `${n} · por defecto (${TEXTO_DEFECTO_SOLO_OBJETIVO})`;
+  return `${n} · por defecto`;
 }
 
 /**

@@ -11,6 +11,13 @@
  * Escribe en `group_plan_slots` y en nada más: los atletas no reciben nada
  * hasta «Aplicar», como cualquier hueco nuevo.
  *
+ * Con «Progresar», la vista previa trae además la TABLA del bloque (una línea
+ * por copia, `lineasDelDestino`) y las escaleras de su selector, leídas con LA
+ * lectura del selector (`cargarEscalerasParaElegir`, la misma del plan de un
+ * atleta). Lo que elige en ella (`elecciones`) viaja a la vista previa y a la
+ * escritura; si al escribir una elección ya no es un peldaño de la escalera de
+ * su hueco (la biblioteca cambió), no se escribe nada y se dice.
+ *
  * ── ESCRIBIR Y DESHACER, EXACTOS ────────────────────────────────────────────
  * No hay transacción para las escrituras del grupo (no hay ninguna RPC del
  * grupo; todo va por PostgREST), así que se escribe en DOS sentencias, cada
@@ -29,14 +36,24 @@
  */
 
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
-import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import {
+  cargarIndiceDelCatalogo,
+  eleccionesPorSemana,
+  type EleccionDeSesion,
+} from "@/lib/periodization/duplicar-semanas";
+import { cargarEscalerasParaElegir, claveDeLaEscalera } from "@/lib/periodization/escaleras-para-elegir";
+import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { todayIso } from "@/lib/periodization/utils";
 import {
+  eleccionesSiguenEnSuEscalera,
   filaDeHuecoNuevo,
+  lineasDelDestino,
   planDeDuplicarHuecos,
   progresionPorOrdenDelGrupo,
+  seEligePeldano,
   semanasSiguientes,
+  type EleccionesDelGrupo,
   type PlanDeDuplicado,
   type SemanaDelPlanDelGrupo,
 } from "./duplicar-huecos";
@@ -61,6 +78,8 @@ export interface PeticionDeDuplicado {
   progresar?: boolean;
   /** La huella de la vista previa (`PlanDeDuplicado.huella`): si el plan ya no la da, no se escribe. */
   huella?: string;
+  /** Con «Progresar»: lo que eligió en la tabla, semana × hueco origen (sin «Progresar» no cuenta). */
+  elecciones?: readonly EleccionDeSesion[];
   /** Hoy ISO (inyectable en tests). */
   hoy?: string;
   /** SOLO tests: el catálogo ya leído. Sin él, con «Progresar» se lee de la BD. */
@@ -84,6 +103,11 @@ interface Planificado {
   plan: PlanDeDuplicado;
   /** `updated_at` de cada hueco leído (para devolver lo sustituido exacto). */
   actualizadoDe: ReadonlyMap<string, string | null>;
+  /** Los huecos VIVOS de la semana origen. */
+  delOrigen: HuecoDelGrupo[];
+  /** Con «Progresar»: la política (y la escalera de cada hueco) y sus elecciones. */
+  progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null;
+  elecciones: EleccionesDelGrupo;
 }
 
 /** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
@@ -163,6 +187,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): 
   }
 
   let progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null = null;
+  const elecciones: EleccionesDelGrupo = p.progresar ? eleccionesPorSemana(p.elecciones) : new Map();
   if (p.progresar) {
     let catalogo = p.catalogo;
     if (!catalogo) {
@@ -170,7 +195,13 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): 
       catalogo = { index, levelIdByN: t.levelIdByN };
     }
     if (catalogo.index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca para progresar." };
-    progresion = progresionPorOrdenDelGrupo({ index: catalogo.index, levelIdByN: catalogo.levelIdByN, semanas, origen });
+    progresion = progresionPorOrdenDelGrupo({
+      index: catalogo.index,
+      levelIdByN: catalogo.levelIdByN,
+      semanas,
+      origen,
+      elecciones,
+    });
   }
 
   return {
@@ -188,17 +219,49 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): 
         referenciaEnPeldano: progresion?.referenciaEnPeldano,
       }),
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
+      delOrigen,
+      progresion,
+      elecciones,
     },
   };
+}
+
+/** La vista previa: el plan y, con «Progresar», la tabla del bloque. */
+export interface PrevisualizacionDeHuecos extends PlanDeDuplicado {
+  /** Por semana destino (`microcycleId`), lo que enseña su tabla. Vacío sin «Progresar». */
+  lineas: Record<string, LineaDeProyeccion[]>;
+  /** Las escaleras de sus selectores, por clave (`LineaDeProyeccion.escalera`). */
+  escaleras: EscalerasParaElegir;
 }
 
 /** Lo que haría «Duplicar», sin escribir nada. */
 export async function previsualizarDuplicadoDeHuecos(
   supabase: SupabaseLike,
   p: PeticionDeDuplicado,
-): Promise<Resultado<PlanDeDuplicado>> {
+): Promise<Resultado<PrevisualizacionDeHuecos>> {
   const r = await leerYPlanificar(supabase, p);
-  return r.ok ? { ok: true, data: r.data.plan } : r;
+  if (!r.ok) return r;
+  const { plan, progresion, delOrigen } = r.data;
+  if (!progresion) return { ok: true, data: { ...plan, lineas: {}, escaleras: {} } };
+
+  // La escalera de cada hueco que se elige (la MISMA que recorre la política)
+  // y el texto de lo que va sin selector (un fijado enseña su entreno).
+  const claveDe = new Map<string, string | null>();
+  const escaleras: CatalogBlockRow[][] = [];
+  for (const h of delOrigen) {
+    const escalera = seEligePeldano(h) ? progresion.escaleraDelHueco(h) : [];
+    claveDe.set(h.id, claveDeLaEscalera(escalera));
+    if (escalera.length > 0) escaleras.push(escalera);
+  }
+  const otros = plan.destinos.flatMap((d) => d.nuevos.flatMap((n) => (n.workoutId != null ? [n.workoutId] : [])));
+  const leido = await cargarEscalerasParaElegir(supabase, escaleras, otros);
+  if (!leido.ok) return leido;
+  const lineas: Record<string, LineaDeProyeccion[]> = {};
+  for (const d of plan.destinos) {
+    if (d.nuevos.length === 0) continue;
+    lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
+  }
+  return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras } };
 }
 
 export interface DuplicadoHecho {
@@ -217,7 +280,11 @@ export interface DuplicadoHecho {
 export async function duplicarHuecos(supabase: SupabaseLike, p: PeticionDeDuplicado): Promise<Resultado<DuplicadoHecho>> {
   const r = await leerYPlanificar(supabase, p);
   if (!r.ok) return r;
-  const { plan, actualizadoDe } = r.data;
+  const { plan, actualizadoDe, progresion, elecciones, delOrigen } = r.data;
+  // Lo que eligió tiene que seguir siendo un peldaño de la escalera de su hueco.
+  if (progresion && !eleccionesSiguenEnSuEscalera(elecciones, delOrigen, progresion.escaleraDelHueco)) {
+    return { ok: false, error: MENSAJE_HA_CAMBIADO };
+  }
   if (p.huella != null && p.huella !== plan.huella) return { ok: false, error: MENSAJE_HA_CAMBIADO };
   const filas = plan.destinos.flatMap((d) => d.nuevos.map((h) => filaDeHuecoNuevo(p.planId, h)));
   const aQuitar = plan.destinos.flatMap((d) => d.aQuitar);

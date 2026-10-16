@@ -25,14 +25,25 @@
  * · PROGRESIÓN: por defecto, ninguna (el mismo peldaño). Con «Progresar», la
  *   del entrenador (`progresionPorOrdenDelGrupo`: la MISMA política que el plan
  *   de un atleta, progresion-por-orden.ts, sobre la escalera del hueco). Solo
- *   se pregunta por huecos con escalera y peldaño que no estén fijados.
+ *   se pregunta por huecos con escalera y peldaño que no estén fijados
+ *   (`seEligePeldano`).
+ * · EL BLOQUE SE MOLDEA EN LA VISTA PREVIA, como en el plan de un atleta: cada
+ *   semana × hueco con escalera se puede cambiar por otro peldaño de SU nivel
+ *   (`elecciones`, en la MISMA tabla, `TablaDePeldanos`); lo que elige manda en
+ *   esa casilla y las semanas de carga siguientes del bloque siguen desde ahí.
+ *   Los de máquina solo entran eligiéndolos. Su elección es parte de la huella.
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
  */
 
 import { pasosRelativosDesdeLaBase } from "@/lib/periodization/duplicate-week";
-import { peldanoDeLaSemana } from "@/lib/periodization/progresion-por-orden";
+import {
+  peldanoDeLaSemana,
+  type DesdeSuEleccion,
+  type EstadoDelPeldano,
+} from "@/lib/periodization/progresion-por-orden";
+import type { LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
@@ -56,11 +67,26 @@ export interface SemanaDestino extends SemanaDelPlanDelGrupo {
   pasos: number;
 }
 
+/** Lo que decide la política para una copia: su peldaño (1-based) y por qué. */
+export interface PeldanoDeLaCopia {
+  peldano: number;
+  motivo: EstadoDelPeldano;
+}
+
 /**
  * EL ENCHUFE de la progresión: el peldaño (1-based) que lleva la copia de
- * `hueco` en `semanaDestino`. Sin él, el mismo peldaño.
+ * `hueco` en `semanaDestino` (o el peldaño y su motivo). Sin él, el mismo
+ * peldaño.
  */
-export type ElegirPeldano = (hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => number;
+export type ElegirPeldano = (hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => number | PeldanoDeLaCopia;
+
+/**
+ * ¿Se pregunta a la política por este hueco (y se le ofrece selector)? Solo
+ * con escalera y peldaño, y nunca fijado: «fijado» no se mueve. PURA.
+ */
+export function seEligePeldano(h: Pick<HuecoDelGrupo, "familyId" | "peldano" | "fijado">): boolean {
+  return h.familyId != null && h.peldano != null && !h.fijado;
+}
 
 /** Un hueco nuevo, listo para escribir (los nombres de `group_plan_slots` en `filaDeHuecoNuevo`). */
 export interface HuecoNuevoDeCopia {
@@ -80,6 +106,8 @@ export interface HuecoNuevoDeCopia {
   fijado: boolean;
   notas: string | null;
   carreraId: string | null;
+  /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
+  motivo: EstadoDelPeldano | null;
 }
 
 export type EstadoDelDestino =
@@ -230,15 +258,21 @@ export function planDeDuplicarHuecos(args: {
       }
       let peldano = h.peldano;
       let workoutId = h.workoutId;
+      let motivo: EstadoDelPeldano | null = null;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
-      if (args.elegirPeldano && h.familyId && h.peldano != null && !h.fijado) {
-        const elegido = args.elegirPeldano(h, destino);
+      if (args.elegirPeldano && seEligePeldano(h)) {
+        const r = args.elegirPeldano(h, destino);
+        const elegido = typeof r === "number" ? r : r.peldano;
+        motivo = typeof r === "number" ? null : r.motivo;
         if (Number.isInteger(elegido) && elegido >= 1 && elegido !== h.peldano) {
           const ref = args.referenciaEnPeldano?.(h, elegido) ?? null;
           if (ref != null) {
             peldano = elegido;
             workoutId = ref;
             progresados += 1;
+          } else {
+            // La escalera no tiene ese peldaño: se queda el de origen, sin motivo de la política.
+            motivo = null;
           }
         }
       }
@@ -258,6 +292,7 @@ export function planDeDuplicarHuecos(args: {
         fijado: h.fijado,
         notas: h.notas,
         carreraId: h.carreraId ?? null,
+        motivo,
       });
     }
     return {
@@ -297,7 +332,8 @@ export function huellaDelPlan(plan: Pick<PlanDeDuplicado, "origen" | "destinos">
       plan.destinos.map((d) => [
         d.microcycleId,
         d.estado,
-        d.nuevos.map((n) => [n.origenId, n.dia, n.orden, n.peldano, n.workoutId, n.fijado, n.titulo]),
+        // `motivo` lleva su elección («elegido»): la huella cubre lo que eligió.
+        d.nuevos.map((n) => [n.origenId, n.dia, n.orden, n.peldano, n.workoutId, n.fijado, n.titulo, n.motivo]),
         [...d.aQuitar].sort(),
         [...d.conservados].sort(),
       ]),
@@ -323,14 +359,24 @@ function resumen53(texto: string): string {
 /* «Progresar»: la política del entrenador, la misma que en el plan del atleta */
 /* -------------------------------------------------------------------------- */
 
+/** Las elecciones de la vista previa: semana destino → hueco origen → `workoutId`. */
+export type EleccionesDelGrupo = ReadonlyMap<string, ReadonlyMap<string, number>>;
+
 /**
  * La progresión del grupo: la de `peldanoDeLaSemana` (progresion-por-orden.ts:
  * por SU orden, solo por SUS peldaños; carga hacia delante, descarga uno por
- * debajo de la base, el bloque nuevo reinicia) sobre la escalera del hueco
- * (su familia × el nivel de su entreno de referencia, `escaleraDe`: el mismo
- * índice con el que el grupo resuelve los huecos). Los pasos los cuenta
- * `pasosRelativosDesdeLaBase` con las semanas del plan del grupo. Los fijados
- * no llegan aquí (`planDeDuplicarHuecos` no pregunta por ellos). PURA.
+ * debajo de la base, el bloque nuevo reinicia, lo que ÉL elige manda) sobre la
+ * escalera del hueco (su familia × el nivel de su entreno de referencia,
+ * `escaleraDe`: el mismo índice con el que el grupo resuelve los huecos). Los
+ * pasos los cuenta `pasosRelativosDesdeLaBase` con las semanas del plan del
+ * grupo. Los fijados no llegan aquí (`planDeDuplicarHuecos` no pregunta por
+ * ellos). PURA y sin estado: el orden de las preguntas no cambia la respuesta.
+ *
+ * `elecciones`: lo que eligió en la tabla. En SU semana manda (`elegido`); en
+ * las semanas de CARGA siguientes del MISMO bloque, la cadena sigue desde su
+ * última elección de carga (`desde`), igual que en el plan de un atleta
+ * (`proyectarDestinos`, duplicar-semanas.ts). Una elección que no es un peldaño
+ * de la escalera del hueco se ignora y decide la regla.
  */
 export function progresionPorOrdenDelGrupo(args: {
   index: readonly CatalogBlockRow[];
@@ -339,7 +385,13 @@ export function progresionPorOrdenDelGrupo(args: {
   /** TODAS las semanas del plan del grupo (con bloque y descarga). */
   semanas: readonly SemanaDelPlanDelGrupo[];
   origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
-}): { elegirPeldano: ElegirPeldano; referenciaEnPeldano: (hueco: HuecoDelGrupo, peldano: number) => number | null } {
+  elecciones?: EleccionesDelGrupo;
+}): {
+  elegirPeldano: ElegirPeldano;
+  referenciaEnPeldano: (hueco: HuecoDelGrupo, peldano: number) => number | null;
+  /** La escalera del hueco, en su orden: la que recorre la política y la que ofrece el selector. */
+  escaleraDelHueco: (hueco: HuecoDelGrupo) => CatalogBlockRow[];
+} {
   const plan = args.semanas.map((s) => ({
     id: s.id,
     week_start: s.weekStart,
@@ -357,6 +409,29 @@ export function progresionPorOrdenDelGrupo(args: {
     cache.set(h.id, escalera);
     return escalera;
   };
+  const pasosHasta = (weekStart: string) => pasosRelativosDesdeLaBase(plan, args.origen.weekStart, weekStart);
+  /** Su elección para `h` en la semana `semanaId`, si es un peldaño de su escalera. */
+  const suEleccion = (h: HuecoDelGrupo, semanaId: string, escalera: readonly CatalogBlockRow[]): number | null => {
+    const id = args.elecciones?.get(semanaId)?.get(h.id);
+    return id != null && escalera.some((r) => r.workoutId === id) ? id : null;
+  };
+  /** Su última elección en una semana de CARGA anterior del mismo bloque (la cadena). */
+  const desdeSuEleccion = (
+    h: HuecoDelGrupo,
+    destino: SemanaDestino,
+    escalera: readonly CatalogBlockRow[],
+  ): DesdeSuEleccion | null => {
+    if (!args.elecciones || args.elecciones.size === 0) return null;
+    const bloque = destino.mesocycleId ?? "";
+    let desde: DesdeSuEleccion | null = null;
+    for (const s of [...args.semanas].sort((a, b) => a.weekStart.localeCompare(b.weekStart))) {
+      if (s.weekStart <= args.origen.weekStart || s.weekStart >= destino.weekStart) continue;
+      if ((s.mesocycleId ?? "") !== bloque || s.descarga === true) continue;
+      const id = suEleccion(h, s.id, escalera);
+      if (id != null) desde = { workoutId: id, pasos: pasosHasta(s.weekStart) };
+    }
+    return desde;
+  };
   return {
     elegirPeldano: (h, destino) => {
       const escalera = escaleraDelHueco(h);
@@ -365,15 +440,67 @@ export function progresionPorOrdenDelGrupo(args: {
       const sel = peldanoDeLaSemana({
         escalera,
         base: base.workoutId,
-        pasos: pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart),
+        pasos: pasosHasta(destino.weekStart),
         descarga: destino.descarga === true,
         zona: base.zoneCode || h.zona,
+        elegido: suEleccion(h, destino.id, escalera),
+        desde: destino.descarga === true ? null : desdeSuEleccion(h, destino, escalera),
       });
       const i = sel ? escalera.findIndex((r) => r.workoutId === sel.workoutId) : -1;
-      return i >= 0 ? i + 1 : (h.peldano ?? 0);
+      return i >= 0 && sel ? { peldano: i + 1, motivo: sel.estado } : (h.peldano ?? 0);
     },
     referenciaEnPeldano: (h, peldano) => escaleraDelHueco(h)[peldano - 1]?.workoutId ?? null,
+    escaleraDelHueco,
   };
+}
+
+/**
+ * ¿Cada elección es todavía un peldaño de la escalera de su hueco origen, y ese
+ * hueco sigue admitiendo elegir (no fijado, con escalera)? Lo comprueba la
+ * escritura con la biblioteca que acaba de leer: si no, lo que se enseñó ya no
+ * es lo que se escribiría. PURA.
+ */
+export function eleccionesSiguenEnSuEscalera(
+  elecciones: EleccionesDelGrupo,
+  huecosDelOrigen: readonly HuecoDelGrupo[],
+  escaleraDelHueco: (hueco: HuecoDelGrupo) => readonly CatalogBlockRow[],
+): boolean {
+  const porId = new Map(huecosDelOrigen.map((h) => [h.id, h] as const));
+  for (const porHueco of elecciones.values()) {
+    for (const [origenId, workoutId] of porHueco) {
+      const h = porId.get(origenId);
+      if (!h || h.borrado || !seEligePeldano(h)) return false;
+      if (!escaleraDelHueco(h).some((r) => r.workoutId === workoutId)) return false;
+    }
+  }
+  return true;
+}
+
+/**
+ * Lo que enseña la tabla de UNA semana destino (`TablaDePeldanos`): una línea
+ * por copia, con su día, el peldaño que lleva y la clave de la escalera de la
+ * que se puede elegir otro (solo si `seEligePeldano`); un hueco fijado enseña su
+ * entreno y no se elige. PURA.
+ */
+export function lineasDelDestino(
+  d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos">,
+  /** La clave (en `EscalerasParaElegir`) de la escalera del hueco origen; null = sin escalera. */
+  claveDeEscalera: (origenId: string) => string | null,
+  /** El texto de cada entreno (`workouts.description`). */
+  textos: ReadonlyMap<number, string>,
+): LineaDeProyeccion[] {
+  return d.nuevos.map((n) => {
+    const escalera = seEligePeldano(n) && n.workoutId != null ? claveDeEscalera(n.origenId) : null;
+    const texto = n.workoutId != null ? textos.get(n.workoutId) || null : null;
+    return {
+      sourceId: n.origenId,
+      fecha: fechaDe(d.weekStart, n.dia),
+      motivo: n.fijado ? "fijado" : (n.motivo ?? (n.workoutId != null ? "sin_celda" : "no_es_de_catalogo")),
+      workoutId: n.workoutId,
+      escalera,
+      titulo: escalera == null ? (texto ?? n.titulo) : null,
+    };
+  });
 }
 
 /**

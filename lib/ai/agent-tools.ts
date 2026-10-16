@@ -10,7 +10,12 @@
  * Un nombre que se añada aquí sin tool en `chatTools` (o al revés) deja la
  * pantalla `/agentes` mintiendo sobre lo que el agente sabe hacer: lo cubre
  * `lib/ai/agent-router.test.ts`, que cruza los conjuntos contra `chatTools`.
+ *
+ * Y `TOOLS_EN_RESERVA` (abajo) dice qué tools solo existen con una función en
+ * reserva encendida (lib/ajustes/funciones-en-reserva.ts).
  */
+
+import type { ClaveFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva";
 
 export const PLANNING_ONLY_TOOLS = new Set([
   "get_active_methodology",
@@ -32,6 +37,46 @@ export const PLANNING_ONLY_TOOLS = new Set([
   "set_inverse",
   "compose_mesocycle",
 ]);
+
+/**
+ * Tools del copiloto que ESCRIBEN la estructura del plan —bloques, semanas,
+ * tipo de semana, horas y % por zona— por fuera del mapa de temporada, que es
+ * el único editor de bloques y semanas por defecto (`escribirCambiosDeBloques`,
+ * lib/periodization/mapa-temporada/escribir-cambios.ts). Cada una va detrás
+ * de la función en reserva de la pantalla que hace lo mismo; apagada (lo de
+ * siempre): el agente no la tiene (`agentToolNames`), `/agentes` no la enseña
+ * y la action que aplica su tarjeta la rechaza (`exigirFuncionEnReserva`,
+ * también para las tarjetas viejas que quedan en el historial del chat).
+ *
+ * Las demás tools de planificación no tocan la estructura: leen, o dejan
+ * PROPUESTAS de sesiones (`ai_workout_proposals`) que entran en las semanas
+ * que ya existen.
+ */
+export const TOOLS_EN_RESERVA: Readonly<Record<string, ClaveFuncionEnReserva>> = {
+  // Motor de la Foto: % por zona, horas por disciplina, ajuste global, tipo
+  // de semana (AJUSTE/CARGA/REC/IMPACTO/RECU en `microcycles.microcycle_type`,
+  // la misma columna que la fila «Tipo» del mapa) y periodización inversa.
+  shape_foto_distribution: "motor_foto",
+  adjust_plan_volume: "motor_foto",
+  adjust_global_volume: "motor_foto",
+  adjust_microcycle_load: "motor_foto",
+  set_inverse: "motor_foto",
+  // Un objetivo en texto libre por tramo de semanas (`period_objectives` y,
+  // al aceptarlo, los % por zona del tramo).
+  set_period_objective: "objetivos_periodo",
+  // Crea un BLOQUE nuevo con sus semanas: el «¿Te falta un bloque?» de
+  // Objetivos de los bloques.
+  compose_mesocycle: "objetivos_bloques",
+};
+
+/** ¿Puede tener el agente esta tool con lo que el entrenador ha encendido? */
+export function toolEncendida(
+  nombre: string,
+  encendidas: ReadonlySet<ClaveFuncionEnReserva>,
+): boolean {
+  const clave = TOOLS_EN_RESERVA[nombre];
+  return clave === undefined || encendidas.has(clave);
+}
 
 export const LIBRARY_ONLY_TOOLS = new Set([
   // «CRÉAME ESTO» abre el panel de escribir YA RELLENO: el copiloto no escribe

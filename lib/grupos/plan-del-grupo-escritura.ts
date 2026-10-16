@@ -48,7 +48,7 @@ import {
   type PlanDeAtleta,
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
-import { fundirCambio, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
+import { fundirCambio, hayDiferencia, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
 import { estructuraParaElAtleta } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
@@ -872,7 +872,7 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
     // se acaba (en silencio: es el estado esperado antes de aplicarla).
     const { data, error } = await supabase
       .from("workout_assignments")
-      .select("id, scheduled_date, workout_id, custom_description, group_slot_id")
+      .select("id, scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, group_slot_id")
       .eq("id", assignmentId)
       .maybeSingle();
     if (error) {
@@ -886,6 +886,8 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
       scheduled_date: string;
       workout_id: number | null;
       custom_description: string | null;
+      override_warmup_session_id: string | null;
+      override_cooldown_session_id: string | null;
       group_slot_id: string | null;
     } | null;
     if (!r?.group_slot_id) return null;
@@ -917,6 +919,8 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
         workoutId: r.workout_id,
         disciplina: hueco.discipline,
         zona: hueco.zone,
+        calentamiento: r.override_warmup_session_id ?? null,
+        vueltaACalma: r.override_cooldown_session_id ?? null,
       },
     };
   } catch {
@@ -928,13 +932,28 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
 async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise<FotoDeEntreno | null> {
   const { data } = await supabase
     .from("workout_assignments")
-    .select("scheduled_date, workout_id, custom_description, workouts ( description )")
+    .select(
+      "scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, workouts ( description )",
+    )
     .eq("id", assignmentId)
     .maybeSingle();
-  const r = data as { scheduled_date: string; workout_id: number | null; custom_description: string | null; workouts?: unknown } | null;
+  const r = data as {
+    scheduled_date: string;
+    workout_id: number | null;
+    custom_description: string | null;
+    override_warmup_session_id: string | null;
+    override_cooldown_session_id: string | null;
+    workouts?: unknown;
+  } | null;
   if (!r) return null;
   const w = (Array.isArray(r.workouts) ? r.workouts[0] : r.workouts) as { description?: string | null } | null;
-  return { fecha: r.scheduled_date, titulo: r.custom_description ?? w?.description ?? null, workoutId: r.workout_id };
+  return {
+    fecha: r.scheduled_date,
+    titulo: r.custom_description ?? w?.description ?? null,
+    workoutId: r.workout_id,
+    calentamiento: r.override_warmup_session_id ?? null,
+    vueltaACalma: r.override_cooldown_session_id ?? null,
+  };
 }
 
 /**
@@ -952,8 +971,9 @@ export async function registrarCambioIndividual(
   if (!antes) return;
   try {
     const despues = gesto === "quitar" ? null : await fotoActual(supabase, antes.assignmentId);
-    // Mover al MISMO día no es un cambio.
+    // Mover al MISMO día no es un cambio; guardar sin cambiar nada, tampoco.
     if (gesto === "mover" && despues && despues.fecha === antes.foto.fecha) return;
+    if (gesto === "editar" && despues && !hayDiferencia({ tipo: "cambiado", antes: antes.foto, despues })) return;
     const { data: prev } = await supabase
       .from("group_slot_overrides")
       .select("tipo, antes, despues, assignment_id, revision_vista")

@@ -2,7 +2,15 @@ import { describe, expect, it } from "vitest";
 
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 import { borradorEnBlanco } from "@/lib/periodization/mapa-temporada/borrador";
-import { carreraDeReferencia, carrerasDelMapa, carrerasParaElMotor, entradaDelMapa, type ParticipacionLeida } from "./mapa-del-grupo";
+import {
+  cargaDeLosHuecos,
+  carreraDeReferencia,
+  carrerasDelMapa,
+  carrerasParaElMotor,
+  entradaDelMapa,
+  formaDelGrupo,
+  type ParticipacionLeida,
+} from "./mapa-del-grupo";
 
 const conVentana = (p: ParticipacionLeida & { dias_afinamiento?: number | null }) => ({ ...p, ventana: ventanaDeCarrera(p) });
 
@@ -98,5 +106,72 @@ describe("la entrada del motor «viendo como»", () => {
     expect(carreraDeReferencia(cs, "2026-10-19", "2027-04-01")!.nombre).toBe("Liga · Duatlón Clubes");
     expect(carreraDeReferencia(cs, "2027-03-01", "2027-04-01")!.nombre).toBe("Cto. España Duatlón");
     expect(carreraDeReferencia(cs, "2027-06-01", "2027-07-01")).toBeNull();
+  });
+});
+
+describe("la forma y la carga del GRUPO («ver como» el grupo)", () => {
+  it("la forma del grupo es la MEDIANA de las de sus atletas el mismo día (CTL y ATL, y lo real de antes)", () => {
+    const f = formaDelGrupo([
+      { fecha: "2026-10-15", ctl: 10, atl: 5, pasado: [{ fecha: "2026-10-14", ctl: 9, atl: 4 }] },
+      { fecha: "2026-10-15", ctl: 40, atl: 30, pasado: [{ fecha: "2026-10-14", ctl: 41, atl: 31 }] },
+      // El que entrena el triple no arrastra al grupo.
+      { fecha: "2026-10-15", ctl: 120, atl: 150, pasado: [{ fecha: "2026-10-14", ctl: 119, atl: 149 }] },
+    ]);
+    expect(f).toEqual({ fecha: "2026-10-15", ctl: 40, atl: 30, pasado: [{ fecha: "2026-10-14", ctl: 41, atl: 31 }] });
+    expect(formaDelGrupo([{ fecha: "2026-10-15", ctl: 10, atl: 20 }, { fecha: "2026-10-15", ctl: 30, atl: 40 }])).toMatchObject({ ctl: 20, atl: 30 });
+    expect(formaDelGrupo([])).toBeNull();
+  });
+
+  it("lo puesto en el grupo son sus huecos: el TSS de su entreno de referencia en su día, sin fuerza ni subgrupos", () => {
+    const hora = { version: 1, steps: [{ type: "interval", duration_s: 3600, target: { zone: "Z2" } }] };
+    const c = cargaDeLosHuecos(
+      [
+        { weekStart: "2026-10-19", dia: 2, disciplina: "ciclismo", zona: "Z2", workoutId: 1, borrado: false, carreraId: null },
+        // Sin estructura: su duración y su zona (1 h Z4 = 77).
+        { weekStart: "2026-10-19", dia: 4, disciplina: "carrera", zona: "Z4", workoutId: 2, borrado: false, carreraId: null },
+        { weekStart: "2026-10-19", dia: 5, disciplina: "gimnasio", zona: null, workoutId: 3, borrado: false, carreraId: null },
+        { weekStart: "2026-10-19", dia: 6, disciplina: "carrera", zona: "Z2", workoutId: 2, borrado: false, carreraId: "mundial" },
+        { weekStart: "2026-10-19", dia: 7, disciplina: "natacion", zona: null, workoutId: null, borrado: false, carreraId: null },
+      ],
+      new Map([
+        [1, { estructura: hora, duracionS: 3600, zona: "Z2" }],
+        [2, { estructura: null, duracionS: 3600, zona: "Z3" }],
+        [3, { estructura: null, duracionS: 1800, zona: null }],
+      ]),
+    );
+    expect(c.porDia["2026-10-20"]).toBeCloseTo(49);
+    expect(c.porDia["2026-10-22"]).toBe(77);
+    expect(c.porDia["2026-10-23"]).toBeUndefined();
+    expect(c.porDia["2026-10-24"]).toBeUndefined();
+    // El nado sin entreno de referencia: «sin TSS», no cero.
+    expect(c.porSemana["2026-10-19"]).toEqual({ conTss: 2, sinTss: 1, horas: 2 });
+  });
+
+  it("«ver como» el grupo proyecta con SU forma y sus huecos; «ver como» un atleta, con los suyos", () => {
+    const borrador = { inicio: "2026-10-19", bloques: [{ clave: "b", id: null, semanas: 4, objetivo: null, horas_semana: 8, fase_sugerida: null, tipos: {}, patron: null }] };
+    const grupo = {
+      horas: 8,
+      ciclo: null,
+      forma: { fecha: "2026-10-15", ctl: 40, atl: 30 },
+      colocada: { porDia: { "2026-10-20": 100 }, porSemana: { "2026-10-19": { conTss: 1, sinTss: 0, horas: 2 } } },
+    };
+    const comoGrupo = entradaDelMapa({ borrador: borrador as never, atleta: null, grupo, carrerasDelGrupo: [], mezclasPorBanda: { short: {}, long: {}, all: {} } });
+    expect(comoGrupo.ancla).toBe(grupo.forma);
+    expect(comoGrupo.carga_colocada).toBe(grupo.colocada);
+    const atleta = {
+      horas: 8,
+      horasMaximas: null,
+      ciclo: null,
+      ctl: 20,
+      forma: { fecha: "2026-10-15", ctl: 20, atl: 25 },
+      colocada: { porDia: {}, porSemana: {} },
+      modalidad: "triathlon" as const,
+      edad: null,
+      incluyeGimnasio: true,
+      carreras: [],
+    };
+    const comoAtleta = entradaDelMapa({ borrador: borrador as never, atleta, grupo, carrerasDelGrupo: [], mezclasPorBanda: { short: {}, long: {}, all: {} } });
+    expect(comoAtleta.ancla).toBe(atleta.forma);
+    expect(comoAtleta.carga_colocada).toBe(atleta.colocada);
   });
 });
