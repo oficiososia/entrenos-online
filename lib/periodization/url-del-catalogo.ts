@@ -25,6 +25,8 @@ export interface PeticionAlCatalogo {
   q?: string;
   /** `Z1`…`Z8`, o `"all"`/vacío = sin filtro. */
   zona?: string | null;
+  /** `objectives.code` (el «tipo» del selector del hueco); vacío = sin filtro. */
+  objetivo?: string | null;
   /** Códigos de etiqueta: el bloque debe llevarlas TODAS. */
   etiquetas?: readonly string[];
   limite: number;
@@ -50,6 +52,7 @@ export function urlDelCatalogo(p: PeticionAlCatalogo): string {
   const q = p.q?.trim() ?? "";
   if (q) params.set("q", q);
   if (p.zona && p.zona !== "all") params.set("zone", p.zona);
+  if (p.objetivo) params.set("objective", p.objetivo);
   if (p.etiquetas && p.etiquetas.length > 0) params.set("tags", p.etiquetas.join(","));
   return `${RUTA}?${params.toString()}`;
 }

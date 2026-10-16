@@ -36,6 +36,13 @@ describe("urlDelCatalogo", () => {
     expect(p.has("niveles")).toBe(false);
     expect(p.has("q")).toBe(false);
     expect(p.has("zone")).toBe(false);
+    expect(p.has("objective")).toBe(false);
+  });
+
+  it("el tipo del selector del hueco viaja como `objective`", () => {
+    const p = params(urlDelCatalogo({ disciplina: "carrera", niveles: NIVELES, limite: 20, zona: "Z5", objetivo: "mantenimiento" }));
+    expect(p.get("objective")).toBe("mantenimiento");
+    expect(p.get("zone")).toBe("Z5");
   });
 });
 

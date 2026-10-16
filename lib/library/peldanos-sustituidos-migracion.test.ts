@@ -15,12 +15,10 @@
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Cada test levanta un Postgres en memoria: con la suite entera en paralelo, 5 s no bastan.
-vi.setConfig({ testTimeout: 60_000 });
-
 import type { PGlite } from "@electric-sql/pglite";
 
 import { CELDAS_ORACULO } from "@/lib/library/derivar/oraculo-fixture";
+import { TIEMPOS_PGLITE } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import {
   ATLETA,
   COACH,
@@ -30,6 +28,8 @@ import {
   catalogoEnMemoria,
   sembrarCelda,
 } from "./bd-catalogo-pglite";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MANTENIMIENTO = CELDAS_ORACULO.find((c) => c.disciplina === "natacion" && c.zona === "Z6" && c.objetivo === "mantenimiento")!;
 const HABILIDAD = CELDAS_ORACULO.find((c) => c.disciplina === "natacion" && c.zona === "Z6" && c.objetivo === "desarrollo_habilidad")!;

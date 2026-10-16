@@ -12,6 +12,8 @@
  *    camino que el resto del calendario;
  *  · lotes-deshacer.ts — quitar guardando la sesión y devolverla tal cual;
  *  · registro-de-sugerencias.ts — lo que vio y lo que hizo (sin la tabla, nada).
+ *  · selector-del-hueco(-datos).ts — el menú deporte → zona → tipo y la
+ *    celda elegida (`celdaParaElHueco`, también del diálogo del grupo).
  * Nada se escribe sin un clic suyo. Las llaman
  * components/periodization/panel-del-hueco.tsx y assignment-detail-sheet.tsx.
  */
@@ -34,6 +36,12 @@ import {
   type SugerenciasParaPantalla,
 } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { copiarSesionConProgresion } from "@/lib/periodization/duplicar-semanas";
+import type { MenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco";
+import {
+  cargarCeldaDelHueco,
+  cargarMenuDeLaBiblioteca,
+  type CeldaDelHueco,
+} from "@/lib/periodization/selector-del-hueco-datos";
 import {
   marcarDesenlace,
   marcarPorSesion,
@@ -59,7 +67,17 @@ export interface RespuestaDelHueco {
   /** `true` si el registro de decisiones está activo (la tabla existe). */
   registro: boolean;
   /** Para la cabecera del panel: «Base · semana 2 de 3 de carga». */
-  semana: { fase: string; weekInBlock: number; loadWeeksInBlock: number; deload: boolean; diaNombre: string };
+  semana: {
+    fase: string;
+    weekInBlock: number;
+    loadWeeksInBlock: number;
+    /** Semanas del bloque; `null` si no se sabe. */
+    weeksInBlock: number | null;
+    deload: boolean;
+    diaNombre: string;
+  };
+  /** Deporte → zonas → tipos de su biblioteca (el selector); `null` = no se pudo leer. */
+  menu: MenuDeLaBiblioteca | null;
 }
 
 /** Las sugerencias para un hueco. **Solo lee** (salvo el registro de lo mostrado). */
@@ -80,7 +98,12 @@ export async function sugerenciasParaElHueco(input: {
   const { ctx } = datos.data;
 
   const crudas = sugerirParaElHueco(ctx);
-  const porDisciplina = await adornarSugerencias(supabase, ctx, crudas);
+  const disciplinaPorId = new Map([...ctx.catalogo.disciplinaIdPorCodigo].map(([codigo, id]) => [id, codigo] as const));
+  const [porDisciplina, menu] = await Promise.all([
+    adornarSugerencias(supabase, ctx, crudas),
+    // Del MISMO índice que acaba de usar el sugeridor: no se relee el catálogo.
+    cargarMenuDeLaBiblioteca(supabase, ctx.index, disciplinaPorId),
+  ]);
 
   // El registro: una fila `mostrada` por sugerencia enseñada, en el mismo orden.
   const planas = porDisciplina.flatMap((d) => d.sugerencias);
@@ -111,11 +134,40 @@ export async function sugerenciasParaElHueco(input: {
         fase: ctx.semana.faseNombre,
         weekInBlock: ctx.semana.weekInBlock,
         loadWeeksInBlock: ctx.semana.loadWeeksInBlock,
+        weeksInBlock: ctx.semana.weeksInBlock ?? null,
         deload: ctx.semana.deload,
         diaNombre: ctx.diaNombre,
       },
+      menu,
     },
   };
+}
+
+/**
+ * La celda elegida en el selector (deporte → zona → tipo): sus diez niveles
+ * con sus peldaños y la ficha de cada uno (`cargarCeldaDelHueco`). La usan el
+ * diálogo del hueco del atleta y el del grupo. **Solo lee.**
+ */
+export async function celdaParaElHueco(input: {
+  disciplina: string;
+  zona: string;
+  objetivo: string;
+}): Promise<Resultado<CeldaDelHueco>> {
+  await requireUser();
+  const parsed = z
+    .object({
+      disciplina: z.enum(["natacion", "ciclismo", "carrera"]),
+      zona: z.string().regex(/^Z[1-8]$/),
+      objetivo: z.string().min(1).max(60),
+    })
+    .safeParse(input);
+  if (!parsed.success) return { ok: false, error: "Celda no válida." };
+  const supabase = await createClient();
+  return cargarCeldaDelHueco(supabase, {
+    discipline_code: parsed.data.disciplina,
+    zone_code: parsed.data.zona,
+    objective_code: parsed.data.objetivo,
+  });
 }
 
 /* -------------------------------------------------------------------------- */
@@ -130,6 +182,8 @@ const ponerSchema = z
     workoutId: z.number().int().positive().nullable(),
     copiarDe: UUID.nullable(),
     decisionId: UUID.nullable(),
+    /** La duración que pidió («Pide un entreno»): va a `planned_duration_s`. */
+    duracionS: z.number().int().positive().max(86_400).nullable().optional(),
   })
   .refine((v) => v.workoutId != null || v.copiarDe != null, { message: "Nada que poner." });
 
@@ -156,6 +210,7 @@ export async function ponerSugerencia(input: z.input<typeof ponerSchema>): Promi
       microcycle_id: v.microcycleId,
       scheduled_date: v.fecha,
       workout_id: v.workoutId,
+      planned_duration_s: v.duracionS ?? null,
     });
     if (!r.ok) return { ok: false, error: r.error };
     ids = r.data ? [r.data.id] : [];

@@ -22,6 +22,7 @@ import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
 import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
+import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
@@ -66,6 +67,14 @@ export interface OpcionesEscritura {
    * un guardado que reduzca la estructura guardada se para.
    */
   confirmarPerdida?: boolean;
+  /**
+   * EL SEGUNDO BLOQUE de un nivel (`workout_blocks.bloque_n`, migración
+   * `20261016180000_segundo_bloque_por_celda.sql`). Sin él, la escritura va al
+   * PRIMER bloque del nivel (el de id más bajo), con o sin la migración: es lo
+   * de siempre. Con él, solo después de comprobar que la migración está
+   * (`lib/library/segundo-bloque.ts`): la columna no existe sin ella.
+   */
+  bloqueN?: number;
 }
 
 export interface CellCoord {
@@ -225,6 +234,21 @@ export async function resolveCellIds(
 /* LA CABECERA DEL BLOQUE: crearlo con dueño, o tocar SOLO su cabecera          */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * EL BLOQUE de un nivel cuando puede haber dos (`bloque_n`, el segundo bloque
+ * por celda): con `bloqueN`, ése; sin él, el PRIMERO (id más bajo) — así una
+ * consulta por la coordenada nunca devuelve «varias filas» y lo de siempre
+ * sigue yendo al bloque de siempre, con o sin la migración.
+ */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function delBloque<Q extends { eq: (c: any, v: any) => Q; order: (c: any, o: { ascending: boolean }) => Q; limit: (n: number) => Q }>(
+  q: Q,
+  bloqueN: number | undefined,
+): Q {
+  if (bloqueN != null) return q.eq("bloque_n", bloqueN);
+  return q.order("id", { ascending: true }).limit(1);
+}
+
 /** Lo que una escritura pone en la cabecera de un bloque. */
 interface CabeceraNueva {
   /** Solo al CREAR el bloque, salvo `renombrar`. */
@@ -254,16 +278,18 @@ async function escribirCabeceraDelBloque(
   ids: CellIds,
   userId: string,
   cabecera: CabeceraNueva,
-  opciones: { renombrar?: boolean } = {},
+  opciones: { renombrar?: boolean; bloqueN?: number } = {},
 ): Promise<{ ok: true; id: number; creado: boolean } | { ok: false; error: string }> {
-  const { data: existe, error: leerErr } = await supabase
-    .from("workout_blocks")
-    .select("id, owner_user_id")
-    .eq("discipline_id", ids.discipline_id)
-    .eq("zone_id", ids.zone_id)
-    .eq("objective_id", ids.objective_id)
-    .eq("level_id", ids.level_id)
-    .maybeSingle();
+  const { data: existe, error: leerErr } = await delBloque(
+    supabase
+      .from("workout_blocks")
+      .select("id, owner_user_id")
+      .eq("discipline_id", ids.discipline_id)
+      .eq("zone_id", ids.zone_id)
+      .eq("objective_id", ids.objective_id)
+      .eq("level_id", ids.level_id),
+    opciones.bloqueN,
+  ).maybeSingle();
   if (leerErr) return { ok: false, error: readableSupabaseError(leerErr.message) };
 
   if (existe) {
@@ -295,6 +321,7 @@ async function escribirCabeceraDelBloque(
       target_volume_meters: cabecera.target_volume_meters,
       structure: cabecera.structure as never,
       owner_user_id: userId,
+      ...(opciones.bloqueN != null ? ({ bloque_n: opciones.bloqueN } as never) : {}),
     })
     .select("id");
   const fila = (creado as Array<{ id: number }> | null)?.[0];
@@ -337,6 +364,41 @@ async function espinaDelBloque(
       .filter((w) => w.variation_index != null)
       .map((w) => ({ workout_id: w.id, variation_index: w.variation_index!, texto: w.description ?? "" })),
   };
+}
+
+/**
+ * El duplicado en OTRO bloque del mismo nivel (el segundo bloque,
+ * segundo-bloque.ts), con su número en el nivel (#11…). `dup: null` si no hay
+ * otro bloque o no está. Los bloques del nivel se leen con UNA consulta de ids
+ * (sin `bloque_n`, que sin la migración no existe); solo con más de uno se
+ * leen sus espinas y sus números.
+ */
+async function duplicadoEnOtroBloque(
+  supabase: Db,
+  ids: CellIds,
+  esteBloque: number | null,
+  description: string,
+  coord: CellCoord,
+): Promise<{ ok: true; dup: PeldanoComparable | null } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select("id")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id);
+  if (error) return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
+  const todos = ((data ?? []) as Array<{ id: number }>).map((b) => b.id);
+  const otros = todos.filter((id) => id !== esteBloque);
+  if (otros.length === 0) return { ok: true, dup: null };
+  const bloqueN = await bloqueNDeLosNiveles(supabase, todos.map((id) => ({ id, nivel: "nivel" })));
+  for (const id of enOrdenDeBloque(otros.map((x) => ({ id: x })), bloqueN).map((b) => b.id)) {
+    const espina = await espinaDelBloque(supabase, id);
+    if (!espina.ok) return espina;
+    const dup = buscarDuplicado(description, null, espina.filas, coord.discipline_code, coord.zone_code);
+    if (dup) return { ok: true, dup: { ...dup, variation_index: posicionEnElNivel(nDelBloque(bloqueN, id), dup.variation_index) } };
+  }
+  return { ok: true, dup: null };
 }
 
 /** «Ya lo tienes en N5 como #2.» */
@@ -406,14 +468,16 @@ async function perdidaSiSeEscribe(
 
 /** El block que ya ocupa esta coordenada, o `null` si la celda está vacía. */
 async function findBlockIdByCoord(supabase: Db, ids: CellIds): Promise<number | null> {
-  const { data } = await supabase
-    .from("workout_blocks")
-    .select("id")
-    .eq("discipline_id", ids.discipline_id)
-    .eq("zone_id", ids.zone_id)
-    .eq("objective_id", ids.objective_id)
-    .eq("level_id", ids.level_id)
-    .maybeSingle();
+  const { data } = await delBloque(
+    supabase
+      .from("workout_blocks")
+      .select("id")
+      .eq("discipline_id", ids.discipline_id)
+      .eq("zone_id", ids.zone_id)
+      .eq("objective_id", ids.objective_id)
+      .eq("level_id", ids.level_id),
+    undefined,
+  ).maybeSingle();
   return data?.id ?? null;
 }
 
@@ -1136,13 +1200,11 @@ export async function clearCellCore(supabase: Db, coord: CellCoord): Promise<Cor
   const resolved = await resolveCellIds(supabase, coord);
   if (!resolved.ok) return resolved;
   const { ids } = resolved;
-  const { error } = await supabase
-    .from("workout_blocks")
-    .delete()
-    .eq("discipline_id", ids.discipline_id)
-    .eq("zone_id", ids.zone_id)
-    .eq("objective_id", ids.objective_id)
-    .eq("level_id", ids.level_id);
+  // Solo el PRIMER bloque del nivel: un segundo bloque (`bloque_n`) no se
+  // borra de rebote al vaciar la casilla.
+  const id = await findBlockIdByCoord(supabase, ids);
+  if (id == null) return { ok: true, data: undefined };
+  const { error } = await supabase.from("workout_blocks").delete().eq("id", id);
   if (error) return { ok: false, error: readableSupabaseError(error.message) };
   return { ok: true, data: undefined };
 }
@@ -1161,13 +1223,18 @@ export async function clearCellsBatchCore(
     const oid = maps.objId.get(cell.objective_code);
     const lid = maps.levelId.get(cell.level_n);
     if (zid == null || oid == null || lid == null) continue;
-    const { error } = await supabase
-      .from("workout_blocks")
-      .delete()
-      .eq("discipline_id", maps.discId)
-      .eq("zone_id", zid)
-      .eq("objective_id", oid)
-      .eq("level_id", lid);
+    // Solo el PRIMER bloque del nivel (ver `clearCellCore`).
+    const id = await findBlockIdByCoord(supabase, {
+      discipline_id: maps.discId,
+      zone_id: zid,
+      objective_id: oid,
+      level_id: lid,
+    });
+    if (id == null) {
+      count++;
+      continue;
+    }
+    const { error } = await supabase.from("workout_blocks").delete().eq("id", id);
     if (error) firstError ??= readableSupabaseError(error.message);
     else count++;
   }
@@ -1440,14 +1507,16 @@ export async function escribirPeldanoCore(
   if (!description) return { ok: false, error: "Escribe el entreno antes de guardarlo." };
   const p = parseCell(description, coord.discipline_code);
 
-  const { data: bloque, error: bloqueErr } = await supabase
-    .from("workout_blocks")
-    .select("id, structure, target_duration_seconds, target_volume_meters")
-    .eq("discipline_id", ids.discipline_id)
-    .eq("zone_id", ids.zone_id)
-    .eq("objective_id", ids.objective_id)
-    .eq("level_id", ids.level_id)
-    .maybeSingle();
+  const { data: bloque, error: bloqueErr } = await delBloque(
+    supabase
+      .from("workout_blocks")
+      .select("id, structure, target_duration_seconds, target_volume_meters")
+      .eq("discipline_id", ids.discipline_id)
+      .eq("zone_id", ids.zone_id)
+      .eq("objective_id", ids.objective_id)
+      .eq("level_id", ids.level_id),
+    opts?.bloqueN,
+  ).maybeSingle();
   if (bloqueErr) {
     console.error("[escribirPeldanoCore] fallo leyendo el bloque:", bloqueErr);
     return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
@@ -1486,6 +1555,15 @@ export async function escribirPeldanoCore(
     if (!espina.ok) return espina;
     const dup = buscarDuplicado(description, indice, espina.filas, coord.discipline_code, coord.zone_code);
     if (dup) return { ok: false, error: mensajeDeDuplicado(coord.level_n, dup), duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
+  }
+  // …y en los OTROS bloques del nivel (el segundo bloque, segundo-bloque.ts):
+  // los diez de un nivel son los de todos sus bloques. Sin un segundo bloque
+  // no hay ningún otro y no se lee nada más.
+  const enOtroBloque = await duplicadoEnOtroBloque(supabase, ids, bloque?.id ?? null, description, coord);
+  if (!enOtroBloque.ok) return enOtroBloque;
+  if (enOtroBloque.dup) {
+    const d = enOtroBloque.dup;
+    return { ok: false, error: mensajeDeDuplicado(coord.level_n, d), duplicado: { workout_id: d.workout_id, variation_index: d.variation_index } };
   }
 
   if (!Number.isInteger(indice) || indice < 1 || indice > TOPE_ESPINA) {
@@ -1533,12 +1611,18 @@ export async function escribirPeldanoCore(
         target_volume_meters: bloque.target_volume_meters,
       };
     }
-    const cab = await escribirCabeceraDelBloque(supabase, ids, userId, {
-      name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
-      target_duration_seconds: p.targetDurationSeconds,
-      target_volume_meters: p.targetVolumeMeters,
-      structure: p.structure,
-    });
+    const cab = await escribirCabeceraDelBloque(
+      supabase,
+      ids,
+      userId,
+      {
+        name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}${opts?.bloqueN != null && opts.bloqueN > 1 ? ` · ${opts.bloqueN}` : ""}`,
+        target_duration_seconds: p.targetDurationSeconds,
+        target_volume_meters: p.targetVolumeMeters,
+        structure: p.structure,
+      },
+      { bloqueN: opts?.bloqueN },
+    );
     if (!cab.ok) return cab;
     blockId = cab.id;
   } else {

@@ -301,6 +301,11 @@ describe("getPiezasDeCalentamiento · pagina, y un fallo se DICE", () => {
 /* no cuadra con lo que se ve» — que es literalmente lo que hace el corte.    */
 /* ========================================================================== */
 
+/**
+ * Bloques que respetan el UNIQUE de la coordenada: diez niveles por objetivo,
+ * cada bloque en su propio nivel. (Con todos en el mismo nivel, la hoja los
+ * uniría en una fila por nivel —el segundo bloque, segundo-bloque.ts—.)
+ */
 function bloquesDeHoja(n: number) {
   return Array.from({ length: n }, (_, i) => ({
     id: i + 1,
@@ -322,12 +327,12 @@ function bloquesDeHoja(n: number) {
     disciplines: { code: "natacion" },
     zones: { code: "Z6", order_index: 6 },
     objectives: {
-      code: "mantenimiento",
+      code: `mantenimiento-${Math.floor(i / 10)}`,
       name: "Mantenimiento",
       order_index: 1,
       parent_code: null,
     },
-    athlete_levels: { n: 10 },
+    athlete_levels: { n: (i % 10) + 1 },
     workouts: [],
   }));
 }

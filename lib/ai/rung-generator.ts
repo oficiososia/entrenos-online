@@ -64,6 +64,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { continuousCapFor, hasClimbContext } from "@/lib/workouts/tope-continuo";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import type { Database } from "@/lib/database.types";
 import { topeContinuidadZ1 } from "@/lib/periodization/doctrina-z1";
 import type { BaseFunction } from "@/lib/periodization/session-objective";
@@ -528,28 +529,41 @@ async function fetchCell(supabase: Db, coord: RungCoordinate): Promise<CellRow |
     .eq("discipline_id", ids.disciplineId)
     .eq("zone_id", ids.zoneId)
     .eq("objective_id", ids.objectiveId)
-    .eq("level_id", ids.levelId)
-    .maybeSingle();
-  if (error || !data) return null;
+    .eq("level_id", ids.levelId);
+  if (error || !data || data.length === 0) return null;
 
+  // EL SEGUNDO BLOQUE (lib/library/segundo-bloque.ts): el nivel puede tener
+  // dos bloques. Los hermanos son los de todos, numerados en el nivel (#11… el
+  // 2); el volumen de zona, el del primero. Antes, `maybeSingle` sobre dos
+  // filas daba error y la celda se leía como inexistente.
   // El tipado de Supabase para la relación inversa `workouts` (desde
   // workout_blocks) no siempre infiere bien el array anidado con este patrón
   // de select; se valida campo a campo, mismo patrón que
   // lib/planning/workout-selector.ts y scripts/eval/hardness-validate.ts.
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const row = data as any;
-  const workoutRows = (Array.isArray(row.workouts) ? row.workouts : []) as Array<{
-    id: number;
-    description: string | null;
-    structure: unknown;
-    variation_index: number | null;
-    source: string | null;
-  }>;
+  const filas = data as any[];
+  const bloqueN = await bloqueNDeLosNiveles(
+    supabase,
+    filas.map((f) => ({ id: f.id as number, nivel: "nivel" })),
+  );
+  const enOrden = enOrdenDeBloque(filas as Array<{ id: number }>, bloqueN);
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const row = enOrden[0] as any;
+  const workoutRows = enOrden.flatMap((b) =>
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    ((Array.isArray((b as any).workouts) ? (b as any).workouts : []) as Array<{
+      id: number;
+      description: string | null;
+      structure: unknown;
+      variation_index: number | null;
+      source: string | null;
+    }>).map((w) => ({ ...w, bloque_n: nDelBloque(bloqueN, b.id) })),
+  );
 
   const siblings: SiblingRow[] = workoutRows
     .map((w) => ({
       workoutId: w.id,
-      variationIndex: w.variation_index ?? null,
+      variationIndex: w.variation_index == null ? null : posicionEnElNivel(w.bloque_n, w.variation_index),
       description: (w.description ?? "").trim(),
       // Cast directo (no isValidStructure): measureHardness ya es defensivo
       // ante forma inesperada (mismo patrón que hardness-validate.ts) y esto

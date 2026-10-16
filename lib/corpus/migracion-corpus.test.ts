@@ -26,8 +26,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TIEMPOS_PGLITE, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MIGRACION = readFileSync(
   path.resolve(__dirname, "../../supabase/migrations/20261015090000_corpus_temporadas.sql"),
@@ -131,10 +135,8 @@ async function corpusDeAna(db: PGlite): Promise<void> {
 describe("migración 20261015090000 · el corpus histórico", () => {
   let db: PGlite;
   beforeEach(async () => {
-    db = new PGlite();
-    await db.exec(ESQUEMA);
-    await db.exec(MIGRACION);
-  }, 30_000);
+    db = await pgliteCon([ESQUEMA, MIGRACION]);
+  });
 
   it("es idempotente: aplicarla otra vez no falla ni toca lo que hay", async () => {
     await corpusDeAna(db);

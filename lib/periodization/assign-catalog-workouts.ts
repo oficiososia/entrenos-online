@@ -194,6 +194,7 @@ import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 import { repartirPresupuestoDeLaSemana, type SesionAlPresupuesto } from "./duracion-al-presupuesto";
 import type { EngineConstraints, RestrictionDiscipline } from "@/lib/athletes/injuries";
+import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1128,7 +1129,35 @@ export async function loadCatalogIndex(
     }
     if (batch.length < 1000) break;
   }
-  return index;
+  return numerarLosSegundosBloques(supabase, index);
+}
+
+/**
+ * EL SEGUNDO BLOQUE (`lib/library/segundo-bloque.ts`): un nivel con dos bloques
+ * es UNA escalera — los peldaños del 1 y luego los del 2 —, así que cada
+ * peldaño lleva su número en el nivel (`posicionEnElNivel`: #11… el bloque 2)
+ * como `variationIndex`. Sin eso, el #1 del bloque 2 se intercalaría con el #1
+ * del bloque 1 en todo lo que ordena por `variationIndex` (la escalera de
+ * «Progresar», el sugeridor, el selector). Sin niveles con dos bloques no se
+ * consulta nada y el índice sale tal cual.
+ */
+async function numerarLosSegundosBloques(
+  supabase: SupabaseLike,
+  index: CatalogBlockRow[],
+): Promise<CatalogBlockRow[]> {
+  const bloques = new Map<number, string>();
+  for (const r of index) {
+    if (r.blockId != null) bloques.set(r.blockId, `${r.disciplineId}|${r.zoneId}|${r.objectiveId}|${r.levelId}`);
+  }
+  const bloqueN = await bloqueNDeLosNiveles(
+    supabase,
+    [...bloques].map(([id, nivel]) => ({ id, nivel })),
+  );
+  if (bloqueN.size === 0) return index;
+  return index.map((r) => {
+    const n = r.blockId != null ? nDelBloque(bloqueN, r.blockId) : 1;
+    return n === 1 || r.variationIndex == null ? r : { ...r, variationIndex: posicionEnElNivel(n, r.variationIndex) };
+  });
 }
 
 /** Fila existente, con lo justo para decidir propiedad y ocupación de hueco. */

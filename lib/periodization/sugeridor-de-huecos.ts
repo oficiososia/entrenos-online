@@ -116,6 +116,8 @@ export interface SemanaDelHueco {
   phase: PlanPhase;
   loadWeeksInBlock: number;
   weekInBlock: number;
+  /** Semanas del bloque (carga y descarga); sin dato, ausente. */
+  weeksInBlock?: number;
   /** `pasosRelativosDesdeLaBase(semanaAnterior → esta)`: 1 dentro del bloque, reinicio al cambiar. */
   pasosDesdeLaAnterior: number;
   mismoBloqueQueLaAnterior: boolean;

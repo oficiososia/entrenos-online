@@ -54,7 +54,14 @@ export type AiTask =
    * (lib/ai/resumen-temporada-historica.ts). NO es `season_brief_interpretation`:
    * aquel traduce el relato del coach sobre un plan FUTURO.
    */
-  | "season_history_summary";
+  | "season_history_summary"
+  /**
+   * «Pide un entreno»: proponer UNA sesión (y en la semana 1 de un bloque, su
+   * escalera) cuando en su biblioteca no hay nada que encaje
+   * (lib/ai/pedido-de-entreno.ts). Poco anclada a propósito: el prompt lleva
+   * su notación, no sus peldaños.
+   */
+  | "workout_request";
 
 /**
  * Proveedores soportados por `resolveModel`. Solo "openai" está cableado en
@@ -188,6 +195,11 @@ const TASK_MODEL_SPEC = {
   // "texto final". `gpt-5` sería pagar precio de razonamiento profundo por un
   // párrafo. Si los borradores salen sosos, esto es lo que hay que subir.
   message_draft: { provider: "openai", modelId: "gpt-5-mini" },
+  // «Pide un entreno» (16-oct-2026). Él pidió «gpt 5.5 mini», que NO está en
+  // `ModelId` ni en `pricing.ts`: el mini configurado es gpt-5-mini
+  // (0,25/2 $ por M). Cambiar de modelo es cambiar ESTA línea (y, si es uno
+  // nuevo, darlo de alta en `ModelId` y en `MODEL_PRICING` con su tarifa).
+  workout_request: { provider: "openai", modelId: "gpt-5-mini" },
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },

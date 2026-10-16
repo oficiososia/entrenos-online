@@ -207,6 +207,7 @@ export async function cargarContextoDelHueco(
       phase: destino.phase,
       loadWeeksInBlock: destino.loadWeeksInBlock,
       weekInBlock: destino.weekInBlock,
+      weeksInBlock: destino.weeksInBlock,
       pasosDesdeLaAnterior: anterior
         ? pasosRelativosDesdeLaBase(ordenadas, anterior.week_start, m.week_start)
         : 0,

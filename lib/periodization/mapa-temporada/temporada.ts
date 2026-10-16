@@ -8,10 +8,16 @@
  * Y los MESES de la cabecera: tramos de semanas consecutivas con el lunes en
  * el mismo mes.
  *
+ * Y EL MES DEBAJO DEL MAPA (16-oct, «como la interfaz de TP»): las semanas de
+ * un mes del calendario (`lunesDelMes`), a qué mes salta al tocar una semana
+ * (`mesParaLaSemana`) y con qué semana y mes se abre (`aperturaDelMes`, la
+ * MISMA cuenta para la página del atleta —qué mes lee— y para el mapa —qué
+ * mes enseña—).
+ *
  * Puro (sin BD, sin reloj, sin React). Lo prueba `temporada.test.ts`.
  */
 
-import { formatDate, getISOWeekStart, parseDate, shiftIso } from "@/lib/periodization/utils";
+import { enumerateWeekStarts, formatDate, getISOWeekStart, parseDate, shiftIso } from "@/lib/periodization/utils";
 
 /** El lunes de la semana ISO de una fecha. */
 export function lunesDe(iso: string): string {
@@ -19,13 +25,96 @@ export function lunesDe(iso: string): string {
 }
 
 /**
- * La semana que se abre debajo del mapa si no se pide otra: la de hoy si el
- * plan la cubre; si no, la primera del plan. La usan el mapa (su estado
- * inicial) y la página del atleta (qué semana lee entera).
+ * La semana que se resalta debajo del mapa si no se pide otra: la de hoy si
+ * el plan la cubre; si no, la primera del plan. Su mes es el que se abre
+ * (`aperturaDelMes`).
  */
 export function semanaAbiertaPorDefecto(plan: { inicio: string; fin: string }, hoy: string): string {
   const lunes = lunesDe(hoy);
   return lunes >= plan.inicio && lunes <= plan.fin ? lunes : lunesDe(plan.inicio);
+}
+
+/* ------------------------- el MES debajo del mapa ------------------------- */
+
+/** Un mes del calendario es `YYYY-MM` (lo que lleva `?mes=`). */
+const RE_MES = /^\d{4}-(0[1-9]|1[0-2])$/;
+
+export function esMes(v: unknown): v is string {
+  return typeof v === "string" && RE_MES.test(v);
+}
+
+/** El mes (`YYYY-MM`) de una fecha `YYYY-MM-DD`. */
+export function mesDe(iso: string): string {
+  return iso.slice(0, 7);
+}
+
+/** `mes` movido `n` meses (hacia atrás si es negativo). */
+export function sumarMeses(mes: string, n: number): string {
+  const total = Number(mes.slice(0, 4)) * 12 + (Number(mes.slice(5, 7)) - 1) + n;
+  const ano = Math.floor(total / 12);
+  return `${String(ano).padStart(4, "0")}-${String(total - ano * 12 + 1).padStart(2, "0")}`;
+}
+
+/**
+ * LAS SEMANAS DE UN MES, como el calendario de TrainingPeaks: filas de lunes a
+ * domingo, desde la que tiene el día 1 hasta la que tiene el último. Las de
+ * los bordes son de dos meses (sus días del otro mes se pintan apagados), así
+ * que una semana partida sale en los dos meses.
+ */
+export function lunesDelMes(mes: string): string[] {
+  const ultimo = shiftIso(`${sumarMeses(mes, 1)}-01`, -1);
+  return enumerateWeekStarts(parseDate(`${mes}-01`), parseDate(ultimo)).map(formatDate);
+}
+
+/**
+ * El mes al que salta el calendario al tocar una semana en el mapa: el que se
+ * ve, si ya la tiene (una semana partida está en los dos: no se salta por
+ * nada); si no, el de su lunes —el mismo mes bajo el que la pone la cabecera
+ * del mapa—.
+ */
+export function mesParaLaSemana(lunes: string, mesVisible: string | null): string {
+  return mesVisible && lunesDelMes(mesVisible).includes(lunes) ? mesVisible : mesDe(lunes);
+}
+
+/**
+ * CON QUÉ SE ABRE el mes debajo del mapa: la semana resaltada y el mes que se
+ * ve. `semana` es la pedida ya comprobada (del plan) o nada; `mes`, el de la
+ * URL (`?mes=`), que manda si es válido. Sin mes pedido, el de la semana — y
+ * si esa semana es la de hoy, el mes de HOY (el 1-oct cae en la semana del
+ * 28-sep: se abre octubre, como en TP). Con un mes pedido y ninguna semana,
+ * no se resalta ninguna.
+ */
+export function aperturaDelMes(args: {
+  plan: { inicio: string; fin: string };
+  hoy: string;
+  semana?: string | null;
+  mes?: string | null;
+}): { semana: string | null; mes: string } {
+  const mes = esMes(args.mes) ? args.mes : null;
+  const semana = args.semana ?? (mes ? null : semanaAbiertaPorDefecto(args.plan, args.hoy));
+  if (mes) return { semana, mes };
+  if (!semana) return { semana, mes: mesDe(args.hoy) };
+  return { semana, mes: semana === lunesDe(args.hoy) ? mesDe(args.hoy) : mesDe(semana) };
+}
+
+const MESES_LARGOS = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+] as const;
+
+/** «Octubre 2026». */
+export function etiquetaDelMes(mes: string): string {
+  return `${MESES_LARGOS[Number(mes.slice(5, 7)) - 1]} ${mes.slice(0, 4)}`;
 }
 
 export interface SemanaDeTemporada {

@@ -1,0 +1,186 @@
+/**
+ * buscar-queries.ts — LEER LOS CANDIDATOS de un pedido: sus peldaños de la
+ * disciplina y zona pedidas (todas las celdas, todos los bloques) en el nivel
+ * del atleta y en N10, y, si en su nivel no hay nada de una celda, la BAJADA a
+ * su nivel de los de N10 que encajan (`generarParaDiezNiveles` en vista
+ * previa: no escribe). Lo ordena `buscar.ts`.
+ *
+ * Una consulta que falla es un fallo, nunca «no hay nada» (la lección de los
+ * errores tragados). Bici·Z4 entera son 20 filas: lejos del tope de 1.000.
+ *
+ * Quién lo llama: `app/(app)/library/pedido-actions.ts`. Recibe el cliente.
+ */
+
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database } from "@/lib/database.types";
+import { generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
+import type { PeldanoComparable } from "@/lib/library/firma-exacta";
+import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
+import { buscarEnLaBiblioteca, type Candidato, type Encontrado } from "./buscar";
+import type { Pedido } from "./leer-pedido";
+
+type Db = SupabaseClient<Database>;
+
+const FALLO = "No se ha podido leer tu biblioteca. La consulta falló.";
+
+/** Cuántas bajadas de N10 se calculan como mucho (cada una lee la celda). */
+export const BAJADAS_MAXIMAS = 5;
+
+/** El nivel de referencia: donde él escribe y desde donde se baja. */
+export const NIVEL_DE_REFERENCIA = 10;
+
+export interface CandidatosDelPedido {
+  candidatos: Candidato[];
+  /** Por objetivo, sus peldaños de N10 (para elegir celda y para que la IA no los vea). */
+  porObjetivo: Map<string, PeldanoComparable[]>;
+}
+
+export type Lectura<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number): Promise<Lectura<CandidatosDelPedido>> {
+  if (!pedido.disciplina || !pedido.zona) return { ok: true, data: { candidatos: [], porObjetivo: new Map() } };
+  const { data: disc, error: e1 } = await supabase.from("disciplines").select("id").eq("code", pedido.disciplina).maybeSingle();
+  if (e1) return { ok: false, error: FALLO };
+  if (!disc) return { ok: true, data: { candidatos: [], porObjetivo: new Map() } };
+  const { data: zona, error: e2 } = await supabase
+    .from("zones")
+    .select("id")
+    .eq("code", pedido.zona)
+    .eq("discipline_id", disc.id)
+    .maybeSingle();
+  if (e2) return { ok: false, error: FALLO };
+  if (!zona) return { ok: true, data: { candidatos: [], porObjetivo: new Map() } };
+  const [niv, obj] = await Promise.all([
+    supabase.from("athlete_levels").select("id, n"),
+    supabase.from("objectives").select("id, code"),
+  ]);
+  if (niv.error || obj.error) return { ok: false, error: FALLO };
+  const nDeLevel = new Map((niv.data ?? []).map((l) => [l.id, l.n]));
+  const codigoDeObjetivo = new Map((obj.data ?? []).map((o) => [o.id, o.code]));
+  const levels = (niv.data ?? []).filter((l) => l.n === nivel || l.n === NIVEL_DE_REFERENCIA).map((l) => l.id);
+
+  const { data: bloques, error: e3 } = await supabase
+    .from("workout_blocks")
+    .select("id, objective_id, level_id")
+    .eq("discipline_id", disc.id)
+    .eq("zone_id", zona.id)
+    .in("level_id", levels);
+  if (e3) return { ok: false, error: FALLO };
+  const bloquePorId = new Map((bloques ?? []).map((b) => [b.id, b]));
+  const ids = [...bloquePorId.keys()];
+  // Con un segundo bloque en un nivel (segundo-bloque.ts), cada peldaño lleva
+  // su NÚMERO en el nivel (#11… el 2): «en su orden» es el de los dos bloques.
+  const bloqueN = await bloqueNDeLosNiveles(
+    supabase,
+    (bloques ?? []).map((b) => ({ id: b.id, nivel: `${b.objective_id}|${b.level_id}` })),
+  );
+  const numero = (blockId: number, vi: number | null) => (vi == null ? null : posicionEnElNivel(nDelBloque(bloqueN, blockId), vi));
+  if (ids.length === 0) return { ok: true, data: { candidatos: [], porObjetivo: new Map() } };
+
+  const { data: filas, error: e4 } = await supabase
+    .from("workouts")
+    .select("id, block_id, variation_index, description, source")
+    .in("block_id", ids)
+    .not("variation_index", "is", null);
+  if (e4) return { ok: false, error: FALLO };
+
+  const candidatos: Candidato[] = [];
+  const porObjetivo = new Map<string, PeldanoComparable[]>();
+  for (const w of filas ?? []) {
+    const b = bloquePorId.get(w.block_id);
+    if (!b) continue;
+    const n = nDeLevel.get(b.level_id) ?? -1;
+    const objetivo = codigoDeObjetivo.get(b.objective_id) ?? "";
+    const c: Candidato = {
+      workout_id: w.id,
+      block_id: w.block_id,
+      nivel: n,
+      variation_index: numero(w.block_id, w.variation_index),
+      texto: (w.description ?? "").trim(),
+      source: w.source,
+      objetivo,
+    };
+    if (n === nivel) candidatos.push(c);
+    if (n === NIVEL_DE_REFERENCIA) {
+      const lista = porObjetivo.get(objetivo) ?? [];
+      lista.push({ workout_id: w.id, variation_index: c.variation_index!, texto: c.texto });
+      porObjetivo.set(objetivo, lista);
+    }
+  }
+
+  // Las bajadas: celdas sin nada en su nivel, desde los de N10 que encajan.
+  if (nivel !== NIVEL_DE_REFERENCIA) {
+    const conAlgoEnSuNivel = new Set(candidatos.map((c) => c.objetivo));
+    const deReferencia: Candidato[] = (filas ?? [])
+      .map((w) => {
+        const b = bloquePorId.get(w.block_id)!;
+        return {
+          workout_id: w.id,
+          block_id: w.block_id,
+          nivel: nDeLevel.get(b?.level_id ?? -1) ?? -1,
+          variation_index: numero(w.block_id, w.variation_index),
+          texto: (w.description ?? "").trim(),
+          source: w.source,
+          objetivo: codigoDeObjetivo.get(b?.objective_id ?? -1) ?? "",
+        };
+      })
+      .filter((c) => c.nivel === NIVEL_DE_REFERENCIA && !conAlgoEnSuNivel.has(c.objetivo));
+    const semillas = buscarEnLaBiblioteca(pedido, deReferencia, NIVEL_DE_REFERENCIA)
+      .filter((e) => !e.sinTotal)
+      .slice(0, BAJADAS_MAXIMAS);
+    for (const s of semillas) {
+      const r = await generarParaDiezNiveles(s.workout_id!, { supabase, userId: "", modo: "vista_previa" });
+      if (!r.ok) return { ok: false, error: r.error };
+      const enSuNivel = r.data.niveles.find((x) => x.nivel === nivel);
+      if (!enSuNivel?.texto) continue;
+      candidatos.push({
+        workout_id: null,
+        block_id: null,
+        nivel,
+        variation_index: s.variation_index,
+        texto: enSuNivel.texto,
+        source: "machine_generated",
+        objetivo: s.objetivo,
+        bajadoDe: { workout_id: s.workout_id!, nivel: NIVEL_DE_REFERENCIA },
+      });
+    }
+  }
+  return { ok: true, data: { candidatos, porObjetivo } };
+}
+
+/** Buscar = leer los candidatos y ordenarlos. */
+export async function buscarPedido(
+  supabase: Db,
+  pedido: Pedido,
+  nivel: number,
+): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoComparable[]> }>> {
+  const r = await leerCandidatos(supabase, pedido, nivel);
+  if (!r.ok) return r;
+  return { ok: true, data: { encontrados: buscarEnLaBiblioteca(pedido, r.data.candidatos, nivel), porObjetivo: r.data.porObjetivo } };
+}
+
+/**
+ * La celda donde se guarda lo que proponga la IA: el objetivo que nombró, el
+ * que trae quien lo monta, o el de la celda donde más escribe esa zona; si
+ * no escribe ninguna, «Desarrollo».
+ */
+export function objetivoDelPedido(
+  pedido: Pedido,
+  porObjetivo: ReadonlyMap<string, readonly PeldanoComparable[]>,
+  delAnfitrion?: string | null,
+): string {
+  if (pedido.objetivo) return pedido.objetivo;
+  if (delAnfitrion) return delAnfitrion;
+  let mejor: string | null = null;
+  let max = 0;
+  for (const [o, l] of porObjetivo) {
+    if (l.length > max) {
+      max = l.length;
+      mejor = o;
+    }
+  }
+  return mejor ?? "desarrollo_generico";
+}
