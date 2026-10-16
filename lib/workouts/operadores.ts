@@ -229,6 +229,9 @@ export function cambiarRepsYDosis(
 /** abrirSalida / cerrarSalida: la salida de una pieza pasa a `salida` (la SUYA). */
 export function cambiarSalida(s: SesionLeida, pieza: PiezaLeida, salida: number): Aplicado | null {
   if (!pieza.salida || pieza.salidaValor == null || !(salida > 0) || salida === pieza.salidaValor) return null;
+  // `reescribir` VUELVE A LEER el texto escrito y exige que la salida releída
+  // sea la pedida (si `35"` saliera como `35’`, serían 35 minutos y lo
+  // descarta): no hace falta otra comprobación aquí.
   return con(
     salida > pieza.salidaValor ? "abrirSalida" : "cerrarSalida",
     pieza.indice,

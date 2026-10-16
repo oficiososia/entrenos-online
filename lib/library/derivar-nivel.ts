@@ -77,7 +77,7 @@ import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import { SOURCE_FAMILY, asWorkoutSource, esDelEntrenador, type SourceFamily } from "@/lib/library/version-lineage";
 import { escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
 import { frecuenciasDeCelda, medirCelda, type Explicacion, type MedidaDeCelda } from "@/lib/library/derivar/oraculo";
-import { tablaDeSalidas, type TablaDeSalidas } from "@/lib/library/derivar/tabla-de-salidas";
+import { RITMO_DE_SALIDA, salidaPlausible, tablaDeSalidas, type TablaDeSalidas } from "@/lib/library/derivar/tabla-de-salidas";
 
 /* ========================================================================== */
 /* El contrato                                                                  */
@@ -140,6 +140,12 @@ export interface OpcionesDeDerivacion {
    * 0,20 → 99, con 0,25 → 101, con 0,34 → 93.
    */
   lejosDeSuNumero?: number;
+  /**
+   * El ritmo (s/100 m) que se cree para una salida `C/`: fuera de él no entra
+   * en su tabla ni se ofrece una derivada. Defecto `RITMO_DE_SALIDA`
+   * (40–360 s/100); ver su cabecera en `tabla-de-salidas.ts`.
+   */
+  ritmoDeSalida?: { min: number; max: number };
 }
 
 /** Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). */
@@ -150,6 +156,7 @@ export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
   pasoPorDefecto: 0.1,
   repsMaximas: DEFAULT_MAX_REPS,
   lejosDeSuNumero: 0.25,
+  ritmoDeSalida: RITMO_DE_SALIDA,
 };
 
 /* ========================================================================== */
@@ -178,6 +185,7 @@ const k = (nivel: number, vi: number) => `${nivel}|${vi}`;
 /** Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. */
 export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDerivacion = {}): ContextoDeCelda {
   const medida = medirCelda(celda);
+  const opcionesCompletas = { ...OPCIONES_POR_DEFECTO, ...opciones };
   const suyos = new Map<string, SesionLeida>();
   const porTexto = new Map<string, Array<{ nivel: number; variation_index: number }>>();
   const vocabulario = new Map<string, Set<number>>();
@@ -203,10 +211,10 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
   }
   return {
     celda,
-    opciones: { ...OPCIONES_POR_DEFECTO, ...opciones },
+    opciones: opcionesCompletas,
     medida,
     orden: frecuenciasDeCelda(medida),
-    tabla: tablaDeSalidas(celda),
+    tabla: tablaDeSalidas(celda, opcionesCompletas.ritmoDeSalida),
     suyos,
     porTexto,
     vocabulario: new Map([...vocabulario].map(([c, s]) => [c, [...s].sort((a, b) => a - b)])),
@@ -400,6 +408,15 @@ function rechazo(
     }
     if (s.type === "repeat" && s.reps === 1 && s.children?.some((x) => x.type === "rest")) {
       motivo = "n = 1 con recuperación detrás";
+    }
+    // Una salida que no se cree para su pieza (35 MINUTOS para un 25): fuera.
+    if (
+      (s.type === "interval" || s.type === "ramp") &&
+      s.distance_m !== undefined &&
+      s.send_off_s !== undefined &&
+      !salidaPlausible(s.distance_m, s.send_off_s, o.ritmoDeSalida)
+    ) {
+      motivo = `salida de ${s.send_off_s} s para ${s.distance_m} m`;
     }
     if (s.type === "rest" && piso != null && s.duration_s !== undefined && s.duration_s < piso && padre) {
       const enElOriginal = JSON.stringify(origen.structure).includes(`"duration_s":${s.duration_s}`);

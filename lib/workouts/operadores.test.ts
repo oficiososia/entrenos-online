@@ -195,3 +195,29 @@ describe("bajarTodasEnProporcion — la salida de una pieza que cambia de distan
     expect(bajarTodasEnProporcion("8x100 Z2", 0.75, "natacion", piscina)?.texto).toBe("8x75 Z2");
   });
 });
+
+describe("cambiarSalida — la salida nueva en SU notación, y releída da el número pedido", () => {
+  const leer = (t: string) => leerSesion(t, "natacion", { zonaDeCelda: "Z6" })!;
+  const releer = (t: string, i = 0) => leerSesion(t, "natacion", { zonaDeCelda: "Z6" })!.piezas[i]!.salidaValor;
+  const casos: Array<[string, number, number, string]> = [
+    // [su texto, pieza, salida pedida (s), lo que se escribe]
+    ['6x25Z6 C/45"', 0, 50, '6x25Z6 C/50"'], // segundos siguen en segundos
+    ['6x25Z6 C/45"', 0, 40, '6x25Z6 C/40"'],
+    ["3x50Z6 C/1’30", 0, 95, "3x50Z6 C/1’35"],
+    ["8x50 Z6 C/1’", 0, 65, "8x50 Z6 C/1’05"], // 1’ ↔ 1’05
+    ["8x50 Z6 C/1’", 0, 55, '8x50 Z6 C/55"'],
+    ['2x(4x50Z6 C/1’ + 4x25Z6 C/30")', 1, 35, '2x(4x50Z6 C/1’ + 4x25Z6 C/35")'], // nunca «35’»
+  ];
+  for (const [texto, i, salida, esperado] of casos) {
+    it(`${texto} → ${salida} s = ${esperado}`, () => {
+      const s = leer(texto);
+      const a = cambiarSalida(s, s.piezas[i]!, salida);
+      expect(a?.texto).toBe(esperado);
+      expect(releer(a!.texto, i)).toBe(salida);
+    });
+  }
+
+  it("el «§» no es una marca que el lector lea (0 filas en la base el 16-oct): no se deriva nada de él", () => {
+    expect(leerSesion("6x25Z6 C/45§", "natacion", { zonaDeCelda: "Z6" })).toBeNull();
+  });
+});

@@ -48,8 +48,37 @@ export interface TablaDeSalidas {
   unicaEnNivel(distancia: number, zona: string | null, nivel: number): number | null;
 }
 
+/**
+ * EL RITMO DE UNA SALIDA (s por 100 m) que se cree: ni más rápido que `min` ni
+ * más lento que `max`. Es un PARÁMETRO (`OpcionesDeDerivacion.ritmoDeSalida`).
+ *
+ * POR QUÉ (medido el 16-oct): su N8·#9 de natación·Z6·mantenimiento escribe
+ * «2x25Z6 C/35’». En su notación `’` es el minuto, así que el lector lo lee
+ * como 35 MINUTOS (2100 s, 8400 s/100) — casi seguro quería 35". Esa salida
+ * entraba en su tabla y la −dens de cada 25 m de la celda («la siguiente salida
+ * más lenta») la escribía: «6x25Z6 C/35’», 63 derivadas con una salida de 35
+ * minutos para 25 m. No era la notación (35" se reescribe «35"» y 1’ ↔ 1’05):
+ * era el número. Con este listón su `C/35’` no entra en la tabla, y la
+ * derivación rechaza cualquier salida fuera de él.
+ */
+export const RITMO_DE_SALIDA = { min: 40, max: 360 } as const;
+
+/** ¿Se cree una salida de `salida` s para `distancia` m? */
+export function salidaPlausible(
+  distancia: number,
+  salida: number,
+  ritmo: { min: number; max: number } = RITMO_DE_SALIDA,
+): boolean {
+  if (!(distancia > 0) || !(salida > 0)) return false;
+  const porCien = (salida / distancia) * 100;
+  return porCien >= ritmo.min && porCien <= ritmo.max;
+}
+
 /** La tabla de una celda, de SUS peldaños (`esDelEntrenador`). */
-export function tablaDeSalidas(celda: CeldaDerivable): TablaDeSalidas {
+export function tablaDeSalidas(
+  celda: CeldaDerivable,
+  ritmo: { min: number; max: number } = RITMO_DE_SALIDA,
+): TablaDeSalidas {
   const entradas: Entrada[] = [];
   const z = (zona: string | null) => (zona ?? celda.zona).toUpperCase();
   for (const p of celda.peldanos) {
@@ -58,6 +87,9 @@ export function tablaDeSalidas(celda: CeldaDerivable): TablaDeSalidas {
     if (!s) continue;
     for (const pz of s.piezas) {
       if (pz.salidaValor == null || pz.unidad !== "m") continue;
+      // Una salida que no se cree para su pieza (su «C/35’» en un 25) no es
+      // doctrina: es un número mal leído. No se aprende de ella.
+      if (!salidaPlausible(pz.valor, pz.salidaValor, ritmo)) continue;
       entradas.push({ distancia: pz.valor, zona: z(pz.zona), nivel: p.nivel, vi: p.variation_index, salida: pz.salidaValor });
     }
   }
