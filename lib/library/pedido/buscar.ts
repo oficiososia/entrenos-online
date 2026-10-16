@@ -20,6 +20,7 @@
 
 import { firmaExacta } from "@/lib/library/firma-exacta";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { esContextoDePuerto } from "@/lib/workouts/ley-dura";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { Pedido } from "./leer-pedido";
 import { lineasDeLaSesion, marcoDeLaSesion, type Marco } from "./marco";
@@ -99,8 +100,6 @@ export interface Encontrado extends Candidato {
   lineas: string[];
 }
 
-/** SU notación de subida: «subiendo puerto», «cuesta 5%», «Puerto 4km». */
-const PUERTO = /puerto|cuesta|subida|subiendo/i;
 /** SU notación de llano: «16x1’ PZ4 en llano. R’:1’PZ1». */
 const LLANO = /llano/i;
 
@@ -112,7 +111,7 @@ export type Terreno = "llano" | "subida";
  * es LLANO. 16-oct: «bici Z4» iba a su celda de puerto.
  */
 export function terrenoDelPedido(contexto: string | null): Terreno {
-  return contexto && PUERTO.test(contexto) ? "subida" : "llano";
+  return esContextoDePuerto(contexto) ? "subida" : "llano";
 }
 
 /**
@@ -134,7 +133,7 @@ export function celdaDelTerreno(terreno: Terreno, suyosPorObjetivo: ReadonlyMap<
     .map(([objetivo, textos]) => ({
       objetivo,
       n: textos.length,
-      sube: textos.filter((t) => PUERTO.test(t)).length / textos.length,
+      sube: textos.filter((t) => esContextoDePuerto(t)).length / textos.length,
       llano: textos.filter((t) => LLANO.test(t)).length / textos.length,
     }));
   if (celdas.length === 0) return null;
@@ -151,9 +150,9 @@ export function celdaDelTerreno(terreno: Terreno, suyosPorObjetivo: ReadonlyMap<
 
 function contextoCoincide(pedido: string | null, texto: string): boolean {
   // Sin terreno dicho, llano: lo que sube va detrás (`terrenoDelPedido`).
-  if (!pedido) return !PUERTO.test(texto);
-  const pidePuerto = PUERTO.test(pedido);
-  const llevaPuerto = PUERTO.test(texto);
+  if (!pedido) return !esContextoDePuerto(texto);
+  const pidePuerto = esContextoDePuerto(pedido);
+  const llevaPuerto = esContextoDePuerto(texto);
   if (pidePuerto) return llevaPuerto;
   if (/llano/i.test(pedido)) return !llevaPuerto;
   return texto.toLowerCase().includes(pedido.toLowerCase());

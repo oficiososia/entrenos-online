@@ -9,7 +9,8 @@
  *      cambios de ritmo»), piezas cortas de una zona más alta valen
  *      (`CAMBIO_DE_RITMO_MAXIMO_S`, `CAMBIOS_FRACCION_MAXIMA`) y tiene que
  *      haberlas: escritas en la MISMA zona no son cambios;
- *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto,
+ *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el terreno del PEDIDO
+ *      (nunca el que diga la IA: B1 de la revisión del 16-oct),
  *      y su notación (nada de paréntesis que envuelvan UNA repetición); y el
  *      techo de trabajo por sesión (`TECHO_DE_TRABAJO_S`, de la escalera);
  *   3b. la serie que él dijo (`serie.ts`: repeticiones, de cuánto, y el
@@ -28,6 +29,7 @@ import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exa
 import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
 import { inferTargetZone } from "@/lib/workouts/hardness";
 import { esContextoDePuerto, violacionesDeLaNotacion, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import { hasClimbContext } from "@/lib/workouts/tope-continuo";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -177,6 +179,7 @@ export function pedidoEnSuUnidad(p: Pick<Pedido, "disciplina" | "duracionS" | "m
 export function verificarPrincipal(args: {
   pedido: Pedido;
   principal: string;
+  /** El contexto que se ENSEÑA (el de la propuesta); el terreno de la ley sale SOLO de `pedido.contexto`. */
   contexto: string | null;
   nivel: number;
   espina?: readonly PeldanoComparable[];
@@ -195,6 +198,10 @@ export function verificarPrincipal(args: {
   }
   const violaciones: string[] = [];
   const texto = args.principal.trim();
+  // El terreno es el del PEDIDO, nunca el que diga la IA (`contexto`): un
+  // «subiendo puerto» suyo en un pedido en llano subía el tope de Z4 de 20’ a
+  // 60’ y pasaba (revisión de los motores, 16-oct, B1).
+  const subida = esContextoDePuerto(pedido.contexto);
   const medida = medirPrincipal(texto, disciplina, zona);
 
   // 1. Entera.
@@ -206,8 +213,13 @@ export function verificarPrincipal(args: {
   // 3. La ley dura.
   if (medida.structure) {
     violaciones.push(
-      ...violacionesDeLeyDura(medida.structure, disciplina, zona, { contextoDePuerto: esContextoDePuerto(args.contexto ?? pedido.contexto) }),
+      ...violacionesDeLeyDura(medida.structure, disciplina, zona, { contextoDePuerto: subida }),
     );
+    // Un puerto escrito DENTRO de la principal subiría el tope de bici·Z4 (la
+    // ley lo lee del texto): en un pedido en llano eso no vale.
+    if (!subida && hasClimbContext(medida.structure)) {
+      violaciones.push("se pidió en llano y la principal dice puerto o cuesta: escríbela en llano");
+    }
   }
   violaciones.push(...violacionesDeLaNotacion(texto));
   // El techo de trabajo en la zona por sesión (Z4 60’, Z5 24’: sus parámetros
