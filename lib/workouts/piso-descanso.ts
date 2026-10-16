@@ -14,7 +14,9 @@
  * guardarraíl de la salida), del lector de composiciones y del parser— hay UNA
  * definición. Hoy lo llama la rejilla derivada (`lib/library/derivar-nivel.ts`,
  * su rechazo «recuperación bajo el piso»); el generador y la matriz donde nació
- * se retiraron el 15-oct.
+ * se retiraron el 15-oct. El perdón a SU práctica («el piso desmentido por el
+ * entrenador», que vivía aquí para la matriz) lo hace hoy la propia rejilla:
+ * un descanso bajo el piso que ya estaba en su peldaño de origen no se rechaza.
  *
  * ── Las DOS notaciones del descanso, y por qué una estaba ciega ─────────────
  * Él escribe el descanso de dos maneras: recupero explícito (`r=8"`) y SALIDA
@@ -32,9 +34,8 @@ import {
   zoneRestFloorSeconds,
   type SendOffRestCheck,
 } from "@/lib/ai/swim/session-validity";
-import { readComposition, type Composition } from "@/lib/workouts/composition";
-import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
-import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+import type { Composition } from "@/lib/workouts/composition";
+import type { DisciplineCode } from "@/lib/workouts/parser";
 
 /**
  * Piso de descanso (s) de una celda del catálogo. **Única entrada** de todo el
@@ -135,55 +136,4 @@ export function salidasBajoPiso(
     }
   });
   return out;
-}
-
-/** El piso de una zona, desmentido por los entrenos que el entrenador escribe de verdad. */
-export interface PisoDesmentido {
-  /** El piso vigente (el de `pisoDescansoDeCelda`). */
-  piso: number;
-  /** El recupero MÁS CORTO que él mismo escribe por debajo del piso. */
-  menor: number;
-  /** Cómo lo escribe, para poder citarlo: `18x50 r=8"`. */
-  ejemplo: string;
-  /** El texto suyo del que sale. */
-  fuente: string;
-}
-
-/**
- * ¿Alguno de los textos DEL ENTRENADOR incumple el piso de esta zona?
- *
- * Medido: con el piso a 10 s, el modelo reescribió el `18x50Z4 r=8"` **del
- * propio entrenador** (workout 3578) como `r=10"`. Un invariante que corrige al
- * entrenador o está mal calibrado o no es un invariante. Cuando la referencia
- * suya de la celda cae por debajo del piso, el hallazgo deja de ser «la casilla
- * está mal» y pasa a ser «el parámetro está por encima de lo que él escribe» —
- * información, no error. `menor` impide que sea barra libre: se perdona hasta
- * donde llega SU práctica, no más abajo.
- */
-export function pisoDesmentidoPorElEntrenador(
-  textos: readonly string[],
-  discipline: DisciplineCode,
-  zone: string,
-): PisoDesmentido | null {
-  const piso = pisoDescansoDeCelda(discipline, zone);
-  if (piso === null) return null;
-
-  let mejor: PisoDesmentido | null = null;
-  for (const texto of textos) {
-    const parsed = parseWorkoutDescription(texto, discipline);
-    if (parsed.status !== "parsed" || !parsed.structure || !isValidStructure(parsed.structure)) continue;
-    const comp = readComposition(parsed.structure as WorkoutStructure, zone);
-    if (!comp) continue;
-    for (const p of partesBajoPiso(comp, piso)) {
-      if (mejor === null || p.restSeconds < mejor.menor) {
-        mejor = {
-          piso,
-          menor: p.restSeconds,
-          ejemplo: `${p.reps}x${p.piece} r=${p.restSeconds}"`,
-          fuente: texto,
-        };
-      }
-    }
-  }
-  return mejor;
 }
