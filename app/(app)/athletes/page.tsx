@@ -14,6 +14,7 @@ import { VistaDeAtletasConmutador } from "@/components/athletes/vista-de-atletas
 import { TablaDelEquipo } from "@/components/periodization/equipo/tabla-del-equipo";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { NewAthleteDialog } from "@/components/athletes/new-athlete-dialog";
+import { CuentaDeAtletas } from "@/components/athletes/cuenta-de-atletas";
 import { Button } from "@/components/ui/button";
 import { AthletesEmptyTrigger } from "@/components/athletes/athletes-empty-trigger";
 import { parseIncludeTestAthletes } from "@/lib/athletes/test-visibility";
@@ -26,6 +27,9 @@ import { FILTRO_SIN_GRUPO } from "@/lib/grupos/grupos";
 import { GruposSeccion, type EstadoSeccionGrupos } from "@/components/grupos/grupos-seccion";
 
 type RawSearchParams = Record<string, string | string[] | undefined>;
+
+/** Los botones de la cabecera de /athletes: los dos de 44 px. */
+const BOTON_DE_CABECERA = "min-h-11 px-3 text-sm";
 
 interface AthletesPageProps {
   searchParams: Promise<RawSearchParams>;
@@ -128,23 +132,15 @@ export default async function AthletesPage({
           <h1 className="text-2xl font-semibold tracking-tight text-foreground">
             Atletas
           </h1>
-          <p className="text-sm text-muted-foreground">
-            <span className="font-mono tabular-nums text-foreground">
-              {totalActive.toLocaleString("es-ES")}
-            </span>{" "}
-            atletas activos ·{" "}
-            <span className="font-mono tabular-nums">
-              {totalAll.toLocaleString("es-ES")}
-            </span>{" "}
-            total
-          </p>
+          <CuentaDeAtletas activos={totalActive} total={totalAll} />
         </div>
+        {/* Los dos a 44 px: uno al lado del otro no pueden medir distinto. */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" render={<Link href="/athletes/importar" />} className="min-h-11 px-3 text-sm">
+          <Button variant="outline" render={<Link href="/athletes/importar" />} className={BOTON_DE_CABECERA}>
             <Upload aria-hidden="true" />
             Importar de TrainingPeaks
           </Button>
-          <NewAthleteDialog />
+          <NewAthleteDialog triggerClassName={BOTON_DE_CABECERA} />
         </div>
       </div>
 
