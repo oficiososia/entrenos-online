@@ -19,7 +19,7 @@
  *
  * PURO. Lo llama `foto-del-plan.ts` (`cargarFotoDelPlan`, que lee las
  * asignaciones con `fetchAsignacionesDeSemanas` y rellena
- * `weeks[].plan_puesto`); lo pinta la Foto en modo `soloLectura`
+ * `weeks[].plan_puesto`); lo pinta la Foto
  * (`components/periodization/periodization-foto.tsx`); lo prueba
  * `foto-plan-puesto.test.ts`.
  */

@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  cicloOrigenLabel,
+  cicloValueLabel,
   describirCuandoEntraEnHorizonte,
   describirHorizonte,
   esEstadoAnomalo,
@@ -111,5 +113,24 @@ describe("Cuándo le toca a una semana prevista", () => {
   it("una semana vivida o en curso nunca «espera»", () => {
     expect(semanasHastaElHorizonte(0, 2)).toBe(0);
     expect(semanasHastaElHorizonte(-3, 2)).toBe(0);
+  });
+});
+
+describe("El ciclo de recuperación, con su origen", () => {
+  it("con ciclo: N+1 y su origen", () => {
+    expect(cicloValueLabel({ semanasDeCarga: 3, origen: "atleta" })).toBe("3+1");
+    expect(cicloOrigenLabel({ semanasDeCarga: 3, origen: "atleta" })).toBe("atleta");
+    expect(cicloOrigenLabel({ semanasDeCarga: 2, origen: "plan" })).toBe("este plan");
+    expect(cicloOrigenLabel({ semanasDeCarga: 2, origen: "excepcion" })).toBe("excepción del atleta");
+  });
+
+  it("si manda el grupo, se nombra", () => {
+    expect(cicloOrigenLabel({ semanasDeCarga: 3, origen: "grupo", grupo: "Élite" })).toBe("grupo Élite");
+    expect(cicloOrigenLabel({ semanasDeCarga: 3, origen: "grupo" })).toBe("grupo");
+  });
+
+  it("sin ciclo: la cadencia la decide la fase", () => {
+    expect(cicloValueLabel(null)).toBe("Por fase");
+    expect(cicloOrigenLabel(null)).toBe("doctrina");
   });
 });

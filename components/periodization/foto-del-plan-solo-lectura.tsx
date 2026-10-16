@@ -26,5 +26,5 @@ export function FotoDelPlanSoloLectura({ leida }: { leida: FotoDelPlanLeida }) {
       </div>
     );
   }
-  return <PeriodizationFotoView data={leida.foto} mostrarTest={leida.mostrarTest} soloLectura />;
+  return <PeriodizationFotoView data={leida.foto} mostrarTest={leida.mostrarTest} />;
 }

@@ -2,17 +2,18 @@
 
 /**
  * Server actions de la «foto» del plan (la vista de objetivos y reparto), en
- * grupos: tipo y ciclo de recuperación de microciclos; volumen del plan y ajuste
- * global; distribución de zonas y objetivos por zona; tests y notas del microciclo;
- * modo inverso; rellenado de la rejilla (fillFotoGrid, con «desde la semana X»
- * y las opciones de ese selector en fetchOpcionesRellenarDesde); y deriva del calendario
- * respecto a la foto (fetchCalendarDrift, resyncCalendarWithFoto).
+ * grupos: tipo de microciclo; volumen del plan y ajuste global; objetivos por
+ * zona; tests y notas del microciclo; modo inverso; rellenado de la rejilla
+ * (fillFotoGrid, con «desde la semana X» y las opciones de ese selector en
+ * fetchOpcionesRellenarDesde); y deriva del calendario respecto a la foto
+ * (fetchCalendarDrift, resyncCalendarWithFoto).
  *
  * Delega buena parte en lib/periodization (calendar-drift, foto-fill-core,
- * foto-copilot-helpers); contiene lógica propia de resolución de ids de disciplina y
- * zona y de revalidación por microciclo que no está en lib/.
- * Las llaman components/periodization/ (periodization-foto, coach-dials-panel,
- * inverse-toggle-card, adjust-plan-volume-card, entre otros). Test colocado: foto-actions.test.ts.
+ * foto-copilot-helpers); contiene lógica propia de resolución de ids de
+ * disciplina y de revalidación por microciclo que no está en lib/.
+ * Las llaman components/periodization/ (la nota y el test de periodization-foto,
+ * la barra del motor foto-fill-toolbar, coach-dials-panel, inverse-toggle-card,
+ * adjust-plan-volume-card, entre otros). Test colocado: foto-actions.test.ts.
  */
 
 import { revalidatePath } from "next/cache";
@@ -24,7 +25,6 @@ import { conLote } from "@/lib/periodization/lotes-deshacer";
 import { mensajeDeFormulario } from "@/lib/errores";
 import {
   fillFotoGridCore,
-  isMissingManualOverrideColumn,
   type FillFotoResult,
 } from "@/lib/periodization/foto-fill-core";
 import { renormalizeTo100 } from "@/lib/periodization/foto-copilot-helpers";
@@ -53,8 +53,8 @@ async function motorDeLaFotoApagado(): Promise<FotoActionResult | null> {
 }
 
 /**
- * Server actions used by the inline editors of the periodization "foto" pivot
- * table (Excel-like view).
+ * Server actions of the periodization "foto" (the Excel-like pivot table: its
+ * week note and test, the engine toolbar and the copilot cards).
  *
  * Each action:
  *  - calls `requireUser()` (RLS does the real auth check on the row)
@@ -98,8 +98,6 @@ const planVolumePayloadSchema = z.object({
   planned_sessions_count: z.number().int().nonnegative().nullable().optional(),
   notes: z.string().nullable().optional(),
 });
-
-const zoneCodeSchema = z.string().regex(/^Z[1-9]$/u, "Código de zona inválido.");
 
 /* -------------------------------------------------------------------------- */
 /* Helpers                                                                    */
@@ -155,22 +153,6 @@ async function resolveDisciplineId(
   return (data as { id: number }).id;
 }
 
-async function resolveZoneId(
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  supabase: any,
-  zoneCode: string,
-  disciplineId: number,
-): Promise<number | null> {
-  const { data, error } = await supabase
-    .from("zones")
-    .select("id")
-    .eq("code", zoneCode)
-    .eq("discipline_id", disciplineId)
-    .maybeSingle();
-  if (error || !data) return null;
-  return (data as { id: number }).id;
-}
-
 /* -------------------------------------------------------------------------- */
 /* upsertMicrocycleType                                                       */
 /* -------------------------------------------------------------------------- */
@@ -203,52 +185,6 @@ export async function upsertMicrocycleType(input: {
   }
 
   await revalidateFotoForMicrocycle(supabase, input.microcycleId);
-  return { ok: true };
-}
-
-/* -------------------------------------------------------------------------- */
-/* upsertRecoveryCycleOverride                                                */
-/* -------------------------------------------------------------------------- */
-
-/** Mismo rango que la ficha del atleta (`lib/athletes/field-actions.ts`): 2-8. */
-const recoveryCycleOverrideSchema = z.number().int().min(2).max(8).nullable();
-
-/**
- * Escribe `periodizations.recovery_cycle_weeks_override` — el nivel PLAN de la
- * cascada del ciclo de recuperación (plan → atleta → doctrina por fase, ver
- * `lib/periodization/ciclo-de-recuperacion.ts`). `null` = heredar del atleta.
- *
- * El campo se pintaba y se leía pero NO tenía escritor ni migración (hallazgo
- * C-5 del diseño D3); este action + la migración de regularización lo
- * convierten en un override real. Escribirlo NO regenera nada: la cadencia
- * nueva se aplica en el siguiente «Regenerar foto» — decisión deliberada,
- * un plan no se reescribe solo (R-6 del diseño D3).
- */
-export async function upsertRecoveryCycleOverride(input: {
-  periodizationId: string;
-  value: number | null;
-}): Promise<FotoActionResult> {
-  await requireUser();
-  const supabase = await createClient();
-
-  const idCheck = UUID.safeParse(input.periodizationId);
-  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
-  const valueCheck = recoveryCycleOverrideSchema.safeParse(input.value);
-  if (!valueCheck.success) {
-    return { ok: false, error: "El ciclo del plan debe ser un entero de 2 a 8 (o heredar)." };
-  }
-
-  const { error } = await supabase
-    .from("periodizations")
-    .update({ recovery_cycle_weeks_override: valueCheck.data })
-    .eq("id", input.periodizationId);
-
-  if (error) {
-    console.error("[upsertRecoveryCycleOverride]", error);
-    return { ok: false, error: error.message };
-  }
-
-  revalidatePath(`/periodization/${input.periodizationId}`, "page");
   return { ok: true };
 }
 
@@ -394,94 +330,6 @@ export async function applyGlobalVolumeAdjustment(
   }
 
   revalidatePath(`/periodization/${parsed.data.periodizationId}`, "page");
-  return { ok: true };
-}
-
-/* -------------------------------------------------------------------------- */
-/* upsertZoneDistribution                                                     */
-/* -------------------------------------------------------------------------- */
-
-export async function upsertZoneDistribution(input: {
-  microcycleId: string;
-  zoneCode: string;
-  disciplineCode: string;
-  sessions: number;
-}): Promise<FotoActionResult> {
-  await requireUser();
-  const supabase = await createClient();
-
-  const idCheck = UUID.safeParse(input.microcycleId);
-  if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
-
-  const zoneCheck = zoneCodeSchema.safeParse(input.zoneCode);
-  if (!zoneCheck.success) return { ok: false, error: mensajeDeFormulario(zoneCheck.error) };
-
-  const discCheck = disciplineCodeSchema.safeParse(input.disciplineCode);
-  if (!discCheck.success) return { ok: false, error: mensajeDeFormulario(discCheck.error) };
-
-  const sessionsCheck = z.number().int().nonnegative().safeParse(input.sessions);
-  if (!sessionsCheck.success) {
-    return { ok: false, error: mensajeDeFormulario(sessionsCheck.error) };
-  }
-
-  const disciplineId = await resolveDisciplineId(supabase, input.disciplineCode);
-  if (disciplineId === null) {
-    return { ok: false, error: `Disciplina '${input.disciplineCode}' no encontrada.` };
-  }
-  const zoneId = await resolveZoneId(supabase, input.zoneCode, disciplineId);
-  if (zoneId === null) {
-    return {
-      ok: false,
-      error: `Zona '${input.zoneCode}' no encontrada para disciplina '${input.disciplineCode}'.`,
-    };
-  }
-
-  const baseRow = {
-    microcycle_id: input.microcycleId,
-    zone_id: zoneId,
-    discipline_id: disciplineId,
-    planned_sessions_count: input.sessions,
-    updated_at: new Date().toISOString(),
-  };
-
-  // Edicion inline del coach (popover de la celda de zona de la foto) marca la
-  // fila como override manual, EXACTAMENTE igual que `upsertPlanVolume` con las
-  // horas: fillFotoGridCore en modo overwrite ("Regenerar") ni borra ni
-  // reescribe estas filas (ver migracion
-  // 20260809120000_zone_distribution_manual_override.sql). Antes de esa columna,
-  // "Regenerar" se llevaba por delante en silencio lo que el coach escribia aqui.
-  const { error } = await supabase
-    .from("microcycle_zone_distribution")
-    .upsert({ ...baseRow, is_manual_override: true }, {
-      onConflict: "microcycle_id,zone_id,discipline_id",
-    });
-
-  if (error) {
-    // DEGRADACION SUAVE: entre el deploy del codigo y la aplicacion MANUAL de la
-    // migracion, la columna no existe y PostgREST responde PGRST204 ("Could not
-    // find the 'is_manual_override' column … in the schema cache"). Guardar el
-    // numero sin marca es peor que con marca, pero infinitamente mejor que no
-    // guardar nada: se reintenta sin el campo y se avisa por log (mismo criterio
-    // fail-soft que `listStrengthExercises` con el catalogo sin desplegar).
-    if (isMissingManualOverrideColumn(error)) {
-      console.warn(
-        "[upsertZoneDistribution] microcycle_zone_distribution.is_manual_override no existe todavia (migracion 20260809120000 sin aplicar) — se guarda SIN marca manual: 'Regenerar' seguira rehaciendo esta celda",
-      );
-      const { error: retryErr } = await supabase
-        .from("microcycle_zone_distribution")
-        .upsert(baseRow, { onConflict: "microcycle_id,zone_id,discipline_id" });
-      if (retryErr) {
-        console.error("[upsertZoneDistribution] retry sin marca", retryErr);
-        return { ok: false, error: retryErr.message };
-      }
-      await revalidateFotoForMicrocycle(supabase, input.microcycleId);
-      return { ok: true };
-    }
-    console.error("[upsertZoneDistribution]", error);
-    return { ok: false, error: error.message };
-  }
-
-  await revalidateFotoForMicrocycle(supabase, input.microcycleId);
   return { ok: true };
 }
 

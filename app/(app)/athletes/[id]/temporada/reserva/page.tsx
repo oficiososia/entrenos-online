@@ -41,7 +41,7 @@ import { PeriodObjectivePending } from "@/components/periodization/period-object
 import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
 import { SeasonBriefCard } from "@/components/periodization/season-brief-card";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
-import { FotoFillToolbar } from "@/components/periodization/periodization-foto";
+import { FotoFillToolbar } from "@/components/periodization/foto-fill-toolbar";
 import { GenerateMesoWeeksButton } from "@/components/periodization/generate-meso-weeks-button";
 import { CoachingSuggestionsPanel } from "@/components/periodization/coaching-suggestions";
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";

@@ -9,10 +9,10 @@
  * (foto-fill-core.ts § CAPA 3 → `assignCatalogWorkouts`). Pero ese paso puede
  * quedarse corto o no correr, y cuando eso pasa NADIE se entera:
  *
- *  1. EDICIÓN DE UNA CELDA DE ZONA. `upsertZoneDistribution`
- *     (app/(app)/periodization/[id]/foto-actions.ts) escribe la celda y
- *     revalida — y NO toca el calendario. El coach sube una sesión de Z4 en la
- *     foto y el calendario se queda con el reparto viejo, en silencio.
+ *  1. EDICIÓN DE UNA CELDA DE ZONA. Hasta el 16-oct-2026 la Foto editable
+ *     escribía la celda (`upsertZoneDistribution`, retirado con ese modo) sin
+ *     tocar el calendario. Hoy no hay editor de celda, pero una rejilla ya
+ *     escrita así puede seguir por delante del calendario.
  *  2. CAPA 3 SILENCIADA. Todo el bloque de asignación de `fillFotoGridCore` vive
  *     dentro de un `try { … } catch { }` mudo y su resultado no llega al toast
  *     ("Foto rellenada: N semanas · M celdas" no dice NADA del calendario). Si
