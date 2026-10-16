@@ -11,6 +11,9 @@
  *   3. Una tanda de N atletas pide cada tabla UNA vez.
  *   4. Los días entre hoy y el plan: lo puesto en CUALQUIER plan y la
  *      estimación del plan que los cubra.
+ *   5. Unas mezclas de zonas que no se pudieron leer no son «sin mezclas»:
+ *      el mapa sigue, pero la forma lo dice (la Foto y el roster lo pintan
+ *      como «Forma a medias»).
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +21,7 @@ vi.mock("server-only", () => ({}));
 const estructuras = vi.hoisted(() => ({ fallaPara: new Set<string>(), pedidos: [] as string[][] }));
 const puesto = vi.hoisted(() => ({ pedidos: [] as unknown[] }));
 const carga = vi.hoisted(() => ({ falla: false, llamadas: 0 }));
+const mezclas = vi.hoisted(() => ({ falla: false }));
 
 vi.mock("@/lib/carreras/leer-carreras", () => ({
   leerCarrerasEfectivasDeVarios: vi.fn(async () => ({ porAtleta: new Map(), error: null })),
@@ -27,9 +31,15 @@ vi.mock("@/lib/grupos/plan-del-grupo-queries", () => ({
   cargarTraducciones: vi.fn(async () => ({ discCodigoPorId: new Map(), discIdPorCodigo: new Map(), levelIdByN: new Map(), nByLevelId: new Map() })),
   nivelesDeAtletas: vi.fn(async () => new Map()),
 }));
-vi.mock("./mezclas-queries", () => ({
-  leerMezclasDeZonas: vi.fn(async () => ({ mezclasPorBanda: { short: {}, long: {}, all: {} }, metodologia: null })),
-}));
+vi.mock("./mezclas-queries", async () => {
+  const real = await vi.importActual<typeof import("./mezclas-queries")>("./mezclas-queries");
+  return {
+    ...real,
+    leerMezclasDeZonas: vi.fn(async () =>
+      mezclas.falla ? { ok: false, error: "57014" } : { ok: true, mezclasPorBanda: { short: {}, long: {}, all: {} }, metodologia: null },
+    ),
+  };
+});
 vi.mock("./estructura-guardada-queries", () => ({
   leerEstructurasGuardadas: vi.fn(async (_s: unknown, planes: Array<{ id: string; start_date: string; end_date: string }>) => {
     estructuras.pedidos.push(planes.map((p) => p.id));
@@ -146,6 +156,7 @@ beforeEach(() => {
   puesto.pedidos.length = 0;
   carga.falla = false;
   carga.llamadas = 0;
+  mezclas.falla = false;
 });
 
 describe("un plan que no se pudo leer es ERROR, no «sin plan»", () => {
@@ -219,5 +230,40 @@ describe("los días entre hoy y el plan", () => {
     if (forma.estado !== "ok") throw new Error(forma.estado);
     expect(forma.mapa.carga_forma["2026-10-17"]).toBeGreaterThan(90);
     expect(forma.mapa.carga_forma["2026-10-16"]).toBeGreaterThan(0);
+  });
+});
+
+describe("las mezclas de zonas que no se pudieron leer", () => {
+  it("el mapa sigue, pero la forma lo dice: aviso de forma (la Foto y el roster: «Forma a medias»)", async () => {
+    mezclas.falla = true;
+    const { client } = cliente();
+    const leido = await leerMapaDelAtleta(client, "a1", { hoy: HOY, planId: "p-a1" });
+    if (leido.estado !== "ok") throw new Error(leido.estado);
+    const delPlan = leido.avisosDeForma?.filter((a) => a.startsWith("No se pudo leer el reparto de zonas")) ?? [];
+    expect(delPlan).toHaveLength(1);
+    expect(delPlan[0]).toContain("57014");
+    // El plan de antes, que cubre los días hasta este, también lo dice (con su nombre).
+    expect(leido.avisosDeForma?.some((a) => a.startsWith("Plan «p-a1-antes»: No se pudo leer el reparto de zonas"))).toBe(true);
+    // Y en el mapa: todo aviso de forma es también de lectura.
+    expect(leido.avisosDeLectura).toEqual(expect.arrayContaining(leido.avisosDeForma ?? []));
+    const forma = formaDelPlanLeido(leido);
+    if (forma.estado !== "ok") throw new Error(forma.estado);
+    expect(forma.avisos.some((a) => a.includes("reparto de zonas"))).toBe(true);
+  });
+
+  it("leídas, ningún aviso de mezclas", async () => {
+    const { client } = cliente();
+    const leido = await leerMapaDelAtleta(client, "a1", { hoy: HOY, planId: "p-a1" });
+    if (leido.estado !== "ok") throw new Error(leido.estado);
+    expect(leido.avisosDeLectura.some((a) => a.includes("reparto de zonas"))).toBe(false);
+  });
+
+  it("sin plan (borrador): se dice en el mapa, pero no toca a la forma (no hay plan que proyectar)", async () => {
+    mezclas.falla = true;
+    const { client } = makeFakeSupabase({ athletes: [ficha("a9")], periodizations: [] });
+    const leido = await leerMapaDelAtleta(client, "a9", { hoy: HOY });
+    if (leido.estado !== "ok") throw new Error(leido.estado);
+    expect(leido.avisosDeLectura.some((a) => a.includes("reparto de zonas"))).toBe(true);
+    expect(leido.avisosDeForma ?? []).toEqual([]);
   });
 });

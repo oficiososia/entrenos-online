@@ -380,9 +380,12 @@ function entrenosDeCatalogo(a: AssignmentRow): EntrenoDeCatalogo[] {
   return salida;
 }
 
+/** Lo único del bloque que la trayectoria usa: sus semanas con sus asignaciones. */
+export type BloqueConSemanas = Pick<MesocycleRow, "microcycles">;
+
 /** Semanas del plan, cronológicas: `microcycle_id -> nº de semana` (1-based). */
 export function semanasDelPlan(
-  mesocycles: readonly MesocycleRow[],
+  mesocycles: readonly BloqueConSemanas[],
 ): Map<string, number> {
   const micros = mesocycles
     .flatMap((m) => m.microcycles)
@@ -406,7 +409,7 @@ export function celdasDeSemanas(semanas: readonly Pick<MicrocycleRow, "assignmen
 }
 
 /** Todas las celdas que el plan referencia (para pedirle las escaleras a la BD). */
-export function celdasDelPlan(mesocycles: readonly MesocycleRow[]): number[] {
+export function celdasDelPlan(mesocycles: readonly BloqueConSemanas[]): number[] {
   return celdasDeSemanas(mesocycles.flatMap((meso) => meso.microcycles));
 }
 
@@ -432,7 +435,7 @@ function ordenZona(zona: string | null): number {
  * referencia — UNA consulta por plan, nunca una por sesión.
  */
 export function construirTrayectoriaDelPlan(args: {
-  mesocycles: readonly MesocycleRow[];
+  mesocycles: readonly BloqueConSemanas[];
   escaleras: EscalerasPorCelda;
 }): TrayectoriaDelPlan {
   const semanaPorMicro = semanasDelPlan(args.mesocycles);

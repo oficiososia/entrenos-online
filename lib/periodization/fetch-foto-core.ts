@@ -58,11 +58,6 @@ export type PeriodizationFoto = {
      * `coach_block_objective`).
      */
     ciclo_de_recuperacion?: CicloDeRecuperacion | null;
-    /**
-     * Lo que daría «Heredar» (sin override del plan): excepción → grupo →
-     * ficha. Para que el selector diga de dónde hereda. Opcional (fixtures).
-     */
-    ciclo_heredado?: CicloDeRecuperacion | null;
     athlete: {
       id: string;
       first_name: string;
@@ -854,11 +849,6 @@ export async function fetchPeriodizationFotoWithClient(
     { recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks },
     pertenencia,
   );
-  const cicloHeredado = resolverCicloDeRecuperacion(
-    null,
-    { recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks },
-    pertenencia,
-  );
 
   const derivedTypeByMicro = new Map<string, string>();
   try {
@@ -1250,7 +1240,6 @@ export async function fetchPeriodizationFotoWithClient(
       methodology_name: methodologyName,
       recovery_cycle_weeks_override: raw.recovery_cycle_weeks_override,
       ciclo_de_recuperacion: cicloDeRecuperacion,
-      ciclo_heredado: cicloHeredado,
       athlete: {
         id: raw.athletes.id,
         first_name: raw.athletes.first_name,

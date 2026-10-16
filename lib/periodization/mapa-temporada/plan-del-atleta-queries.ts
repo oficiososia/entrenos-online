@@ -24,6 +24,8 @@ export interface FilaDePlanDelAtleta {
   end_date: string;
   athlete_id: string | null;
   group_plan_id?: string | null;
+  /** Viene en `COLUMNAS_PLAN_DEL_ATLETA`; ausente = sin metodología. */
+  methodology_id?: string | null;
 }
 
 export const COLUMNAS_PLAN_DEL_ATLETA =
@@ -96,6 +98,7 @@ export function planDelAtletaEnElMapa(
     nombre: p.name,
     inicio: p.start_date,
     fin: p.end_date,
+    metodologiaId: p.methodology_id ?? null,
     guardado: est.guardado,
     trabajoPorSemana: Object.fromEntries(delPlan),
     bloquesAMano: est.bloquesAMano,

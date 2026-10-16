@@ -219,8 +219,9 @@ type ZoneOverrideRead =
   | { status: "error"; message: string };
 
 /**
- * Lee las celdas de la rejilla marcadas como override manual
- * (`upsertZoneDistribution`, el popover de la celda de la foto).
+ * Lee las celdas de la rejilla marcadas como override manual (las escribía el
+ * popover de la celda de la Foto editable, retirada el 16-oct-2026; las que
+ * queden en la BD se siguen respetando).
  *
  * DEGRADACIÓN SUAVE (mismo patrón que `listStrengthExercises` con el catálogo
  * sin desplegar): si la columna no existe todavía devuelve `sin-columna` y el

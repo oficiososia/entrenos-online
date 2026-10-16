@@ -176,6 +176,8 @@ export interface PlanDelAtletaEnElMapa {
   nombre: string;
   inicio: string;
   fin: string;
+  /** `periodizations.methodology_id` (null = sin metodología: no hay cumplimiento de zonas). */
+  metodologiaId: string | null;
   guardado: EstructuraGuardada;
   /** Semana (`microcycles.id`) → lo puesto en ella. Solo las que tienen algo. */
   trabajoPorSemana: Record<string, TrabajoDeSemana>;

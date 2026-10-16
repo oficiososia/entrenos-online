@@ -161,7 +161,8 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     const arbol = await render({ vista: "foto", plan: PLAN });
     const [cabecera] = buscar(arbol, PageHeader);
     expect((cabecera!.props as { title: string }).title).toBe("Foto · Ana");
-    expect(cargarAnalisis).toHaveBeenCalledWith(PLAN);
+    // Con el mapa ya leído: el plan y sus asignaciones no se leen otra vez.
+    expect(cargarAnalisis).toHaveBeenCalledWith(expect.objectContaining({ estado: "ok", plan: expect.objectContaining({ id: PLAN }) }));
     const [trayectoria] = buscar(arbol, TrayectoriaDelPlanView);
     expect((trayectoria!.props as { trayectoria: unknown }).trayectoria).toEqual({ celdas: [], sinCelda: [] });
     // Sin metodología no hay cumplimiento que enseñar: ni rótulo.

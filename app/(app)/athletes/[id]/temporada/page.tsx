@@ -102,7 +102,8 @@ export default async function TemporadaDelAtletaPage({
       : null,
     // El mapa ya está leído: la Foto saca de él su forma y lo puesto.
     planAbierto && vista === "foto" ? cargarFotoDelPlan(planAbierto.id, { mapa: leido }) : null,
-    planAbierto && vista === "foto" ? cargarAnalisisDelPlan(planAbierto.id) : null,
+    // Sus progresiones, con el plan y sus asignaciones del mapa (no se releen).
+    planAbierto && vista === "foto" ? cargarAnalisisDelPlan(leido) : null,
     planAbierto && vista === "mapa" ? fetchPendingProposalsByPeriodization(planAbierto.id) : [],
     planAbierto ? leerFuncionesEnReserva() : null,
   ]);

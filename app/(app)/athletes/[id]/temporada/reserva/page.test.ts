@@ -86,7 +86,7 @@ vi.mock("@/components/periodization/period-objective-pending", () => ({ PeriodOb
 vi.mock("@/components/periodization/coach-dials-panel", () => ({ CoachDialsPanel: () => null }));
 vi.mock("@/components/periodization/season-brief-card", () => ({ SeasonBriefCard: () => null }));
 vi.mock("@/components/periodization/validation-queue-panel", () => ({ ValidationQueuePanel: () => null }));
-vi.mock("@/components/periodization/periodization-foto", () => ({ FotoFillToolbar: () => null }));
+vi.mock("@/components/periodization/foto-fill-toolbar", () => ({ FotoFillToolbar: () => null }));
 vi.mock("@/components/periodization/generate-meso-weeks-button", () => ({ GenerateMesoWeeksButton: () => null }));
 vi.mock("@/components/periodization/coaching-suggestions", () => ({ CoachingSuggestionsPanel: () => null }));
 vi.mock("@/components/periodization/clone-periodization-dialog", () => ({ ClonePeriodizationDialog: () => null }));
@@ -97,7 +97,7 @@ import ReservaDelPlanPage from "./page";
 import { BlockObjectiveEditor } from "@/components/periodization/block-objective-editor";
 import { CoachDialsPanel } from "@/components/periodization/coach-dials-panel";
 import { ClonePeriodizationDialog } from "@/components/periodization/clone-periodization-dialog";
-import { FotoFillToolbar } from "@/components/periodization/periodization-foto";
+import { FotoFillToolbar } from "@/components/periodization/foto-fill-toolbar";
 import { ValidationQueuePanel } from "@/components/periodization/validation-queue-panel";
 
 /** Todos los elementos del árbol (también dentro de componentes de función locales). */

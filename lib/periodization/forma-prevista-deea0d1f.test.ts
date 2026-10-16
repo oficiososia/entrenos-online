@@ -190,6 +190,7 @@ function leido(conPuestos: boolean): Extract<MapaDelAtletaLeido, { estado: "ok" 
     nombre: "Adarraga",
     inicio: GUARDADO.inicio,
     fin: GUARDADO.fin,
+    metodologiaId: null,
     guardado: GUARDADO,
     trabajoPorSemana: {},
     bloquesAMano: {},
