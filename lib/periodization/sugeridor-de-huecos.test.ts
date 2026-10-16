@@ -102,6 +102,11 @@ function contexto(over: Partial<ContextoDelHueco> = {}): ContextoDelHueco {
   };
 }
 
+/** Los textos de sus etiquetas, en orden. */
+function textos(s: { etiquetas: Array<{ texto: string }> }): string[] {
+  return s.etiquetas.map((e) => e.texto);
+}
+
 const SERIES_DEL_MARTES = sesion({
   id: "a-martes",
   fecha: "2026-10-06",
@@ -121,7 +126,7 @@ describe("sugerirParaElHueco — (a) la semana anterior", () => {
     expect(primera.copiarDe).toBe("a-martes");
     expect(primera.workoutId).toBe(203);
     expect(primera.peldano).toEqual({ de: 2, a: 3, total: 6 });
-    expect(primera.porque).toBe("+1 peldaño sobre tu martes de la semana pasada (peldaño 2 → 3 de 6).");
+    expect(textos(primera)).toEqual(["martes pasado", "peldaño 2→3 de 6"]);
   });
 
   it("al entrar en un bloque nuevo vuelve a su peldaño (reinicia, como duplicar)", () => {
@@ -129,7 +134,7 @@ describe("sugerirParaElHueco — (a) la semana anterior", () => {
     ctx.semana = { ...ctx.semana, weekInBlock: 1, pasosDesdeLaAnterior: 0, mismoBloqueQueLaAnterior: false };
     const primera = sugerirParaElHueco(ctx)[0]!.sugerencias[0]!;
     expect(primera.workoutId).toBe(202);
-    expect(primera.porque).toMatch(/^Bloque nuevo/);
+    expect(textos(primera)).toEqual(["martes pasado", "bloque nuevo", "peldaño 2 de 6"]);
   });
 
   it("si lo que tenía es de otro nivel, lo dice y no lo cambia", () => {
@@ -138,7 +143,7 @@ describe("sugerirParaElHueco — (a) la semana anterior", () => {
     });
     const primera = sugerirParaElHueco(ctx)[0]!.sugerencias[0]!;
     expect(primera.nivel).toBe(3);
-    expect(primera.porque).toContain("es de N3 y su nivel en carrera es N4; el salto de nivel lo decides tú");
+    expect(primera.etiquetas).toContainEqual({ texto: "su nivel N4", aviso: true });
   });
 
   it("la fuerza del mismo día se copia con la dosis de la semana del bloque", () => {
@@ -148,7 +153,7 @@ describe("sugerirParaElHueco — (a) la semana anterior", () => {
     const f = r[0]!.sugerencias[0]!;
     expect(f.copiarDe).toBe("f-martes");
     expect(f.titulo).toMatch(/^Fuerza · /);
-    expect(f.porque).toContain("semana 2 del bloque");
+    expect(textos(f)).toEqual(["martes pasado", "semana 2 del bloque"]);
   });
 });
 
@@ -163,13 +168,16 @@ describe("sugerirParaElHueco — (b) lo que pide la Foto y (c) el nivel", () => 
     expect(foto.length).toBeGreaterThan(0);
     expect(foto[0]!.zona).toBe("Z2");
     expect(foto[0]!.nivel).toBe(4);
-    expect(foto[0]!.porque).toMatch(/^Tu Foto pide 2 de Z2 en natación esta semana y llevas 1; semana 2 de 3 de carga en Base \(N4[^)]*\)\./);
+    // «Foto 1/2»: lleva 1 de las 2 que pide. La fase y la semana del bloque
+    // las dice la cabecera del panel, no cada sugerencia.
+    expect(textos(foto[0]!)[0]).toBe("Foto 1/2");
+    expect(textos(foto[1]!)).toEqual(["Foto 1/2", "otra familia"]);
   });
 
   it("sin Foto, las zonas de su semana pasada; en descarga nunca por encima del tope", () => {
     const pasada = [sesion({ id: "p1", disciplina: "ciclismo", workoutId: 401, zona: "Z2" })];
     const bici = sugerirParaElHueco(contexto({ anteriorSemana: pasada })).find((d) => d.disciplina === "ciclismo")!;
-    expect(bici.sugerencias[0]!.porque).toMatch(/^Sin Foto esta semana: Z2 como en tu semana pasada de bici/);
+    expect(textos(bici.sugerencias[0]!)).toEqual(["semana pasada"]);
 
     const ctx = contexto({ anteriorSemana: [sesion({ id: "p2", disciplina: "carrera", workoutId: 202, zona: "Z5" })] });
     ctx.semana = { ...ctx.semana, deload: true };
@@ -201,8 +209,8 @@ describe("sugerirParaElHueco — el nivel se dice como es", () => {
     const car = sugerirParaElHueco(ctx).find((d) => d.disciplina === "carrera")!;
     const n3 = car.sugerencias.find((s) => s.nivel === 3);
     expect(n3).toBeDefined();
-    expect(n3!.porque).toContain("N3; su nivel es N4");
-    expect(n3!.porque).not.toContain("a su nivel, N3");
+    expect(n3!.etiquetas).toContainEqual({ texto: "su nivel N4", aviso: true });
+    expect(textos(n3!)).not.toContain("a su nivel");
   });
 });
 
@@ -213,7 +221,7 @@ describe("sugerirParaElHueco — (d) el historial", () => {
     const nat = sugerirParaElHueco(ctx).find((d) => d.disciplina === "natacion")!;
     const ultima = nat.sugerencias[nat.sugerencias.length - 1]!;
     expect(ultima.familia).toBe("fam:nat-z2");
-    expect(ultima.porque).toContain("Lo descartas a menudo en Base (3 veces): va el último.");
+    expect(ultima.etiquetas).toContainEqual({ texto: "descartado 3×", aviso: true });
   });
 
   it("lo que suele poner sube y lo dice", () => {
@@ -221,7 +229,7 @@ describe("sugerirParaElHueco — (d) el historial", () => {
     const ctx = contexto({ rejilla: [{ disciplina: "ciclismo", zona: "Z2", sesiones: 2 }], historial });
     const bici = sugerirParaElHueco(ctx).find((d) => d.disciplina === "ciclismo")!;
     expect(bici.sugerencias[0]!.familia).toBe("fam:bici-z2b");
-    expect(bici.sugerencias[0]!.porque).toContain("Lo has puesto 2 veces en Base.");
+    expect(textos(bici.sugerencias[0]!)).toContain("puesto 2×");
   });
 });
 
@@ -240,9 +248,30 @@ describe("sugerirParaElHueco — contrato", () => {
     }
   });
 
-  it("sin fuerza el día anterior, la fuerza dice por qué no hay", () => {
-    const fuerza = sugerirParaElHueco(contexto()).find((d) => d.disciplina === "fuerza")!;
+  it("sin fuerza el día anterior, la fuerza lo dice en una etiqueta; las demás disciplinas no llevan nota", () => {
+    const r = sugerirParaElHueco(contexto());
+    const fuerza = r.find((d) => d.disciplina === "fuerza")!;
     expect(fuerza.sugerencias).toEqual([]);
-    expect(fuerza.nota).toMatch(/^Sin fuerza el martes pasado/);
+    expect(fuerza.nota).toBe("sin fuerza el martes pasado");
+    for (const d of r.filter((x) => x.disciplina !== "fuerza")) expect(d.nota).toBeNull();
+  });
+
+  it("el porqué va en etiquetas cortas, nunca en frases (16-oct: cero texto explicativo)", () => {
+    const ctx = contexto({
+      anteriorMismoDia: [SERIES_DEL_MARTES],
+      anteriorSemana: [SERIES_DEL_MARTES, sesion({ id: "p1", disciplina: "ciclismo", workoutId: 401, zona: "Z2" })],
+      rejilla: [{ disciplina: "natacion", zona: "Z2", sesiones: 2 }],
+    });
+    const todas = sugerirParaElHueco(ctx).flatMap((d) => d.sugerencias);
+    expect(todas.length).toBeGreaterThan(3);
+    for (const s of todas) {
+      expect(s.etiquetas.length).toBeGreaterThan(0);
+      for (const e of s.etiquetas) {
+        // Pocas palabras, sin punto ni dos puntos de frase.
+        expect(e.texto.split(" ").length).toBeLessThanOrEqual(5);
+        expect(e.texto).not.toMatch(/[.:;]/);
+        expect(e.texto).not.toMatch(/Lo que pide la semana|Sin Foto|Otra familia para el mismo hueco/);
+      }
+    }
   });
 });

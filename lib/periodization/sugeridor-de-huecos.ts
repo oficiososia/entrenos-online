@@ -6,8 +6,11 @@
  *
  * Lo pide el «＋» de un día en la vista de semanas
  * (components/periodization/panel-del-hueco.tsx): 2-5 entrenos por
- * disciplina (natación, carrera, bici, fuerza), cada uno con su POR QUÉ en una
- * frase. El entrenador pone, descarta o ignora; nada se escribe sin su clic.
+ * disciplina (natación, carrera, bici, fuerza), cada uno con su POR QUÉ en
+ * ETIQUETAS cortas («martes pasado», «Foto 1/2», «otra familia», «peldaño 2 de
+ * 10»…), nunca en frases: la pantalla del iPad no lleva texto explicativo
+ * (decisión del dueño, 16-oct). El entrenador pone, descarta o ignora; nada se
+ * escribe sin su clic.
  *
  * ── NO ES UN MOTOR NUEVO: REUTILIZA LOS QUE YA HAY ──────────────────────────
  *  · El peldaño lo decide `proyectarFila` (proyectar-semana.ts), lo MISMO que
@@ -183,13 +186,22 @@ export interface ContextoDelHueco {
 
 export type ReglaSugerencia = "semana_anterior" | "fase_y_semana" | "nivel";
 
+/**
+ * Una etiqueta del porqué: dos o tres palabras o un número, nunca una frase.
+ * `aviso` = algo que mirar (otro nivel, sin nivel, lo descartas a menudo).
+ */
+export interface EtiquetaDeSugerencia {
+  texto: string;
+  aviso: boolean;
+}
+
 export interface Sugerencia {
   /** Estable entre llamadas con los mismos datos. */
   clave: string;
   disciplina: DisciplinaSugerible;
   regla: ReglaSugerencia;
-  /** Una frase: por qué esto, aquí. */
-  porque: string;
+  /** Por qué esto, aquí: en etiquetas cortas, en el orden en que se pintan. */
+  etiquetas: EtiquetaDeSugerencia[];
   puntos: number;
   /** «Poner» = asignar este entreno del catálogo. */
   workoutId: number | null;
@@ -211,20 +223,17 @@ export interface Sugerencia {
 export interface SugerenciasPorDisciplina {
   disciplina: DisciplinaSugerible;
   sugerencias: Sugerencia[];
-  /** Por qué no hay (o hay pocas), dicho para él. `null` si no hace falta. */
+  /**
+   * Una etiqueta cuando no hay ninguna y la cuenta («0 sugerencias») no basta
+   * para saber por qué: la fuerza solo sale del mismo día de la semana pasada.
+   * `null` en todo lo demás.
+   */
   nota: string | null;
 }
 
 /* -------------------------------------------------------------------------- */
 /* Utilidades                                                                  */
 /* -------------------------------------------------------------------------- */
-
-const NOMBRE_DISCIPLINA: Record<DisciplinaSugerible, string> = {
-  natacion: "natación",
-  carrera: "carrera",
-  ciclismo: "bici",
-  fuerza: "fuerza",
-};
 
 function aSugerible(s: SesionPuesta): DisciplinaSugerible | null {
   if (s.esFuerza) return "fuerza";
@@ -257,8 +266,16 @@ function semanaDestino(semana: SemanaDelHueco, pasos?: number): SemanaDestino {
 
 function peldanoTexto(de: number | null, a: number | null, total: number): string {
   if (a == null || total < 2) return "";
-  if (de != null && de !== a) return `peldaño ${de} → ${a} de ${total}`;
+  if (de != null && de !== a) return `peldaño ${de}→${a} de ${total}`;
   return `peldaño ${a} de ${total}`;
+}
+
+const dato = (texto: string): EtiquetaDeSugerencia => ({ texto, aviso: false });
+const aviso = (texto: string): EtiquetaDeSugerencia => ({ texto, aviso: true });
+
+/** Las etiquetas no vacías, en orden. */
+function etiquetas(...xs: Array<EtiquetaDeSugerencia | "" | null | false>): EtiquetaDeSugerencia[] {
+  return xs.filter((x): x is EtiquetaDeSugerencia => !!x && x.texto !== "");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -267,7 +284,8 @@ function peldanoTexto(de: number | null, a: number | null, total: number): strin
 
 function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia[] {
   const out: Sugerencia[] = [];
-  const dia = ctx.diaNombre;
+  // «martes pasado»: de dónde sale, la primera etiqueta de toda la regla (a).
+  const origen = dato(`${ctx.diaNombre} pasado`);
   for (const s of ctx.anteriorMismoDia) {
     const disciplina = aSugerible(s);
     if (!disciplina) continue;
@@ -278,7 +296,8 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
         clave: `semana_anterior:${s.id}`,
         disciplina,
         regla: "semana_anterior",
-        porque: `Tu fuerza del ${dia} pasado con la dosis de la semana ${ctx.semana.weekInBlock} del bloque, como al duplicar.`,
+        // La dosis ya va en el título; aquí, la semana del bloque que la manda.
+        etiquetas: etiquetas(origen, dato(`semana ${ctx.semana.weekInBlock} del bloque`)),
         puntos: p.puntosSemanaAnterior,
         workoutId: null,
         copiarDe: s.id,
@@ -296,7 +315,7 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
         clave: `semana_anterior:${s.id}`,
         disciplina,
         regla: "semana_anterior",
-        porque: `Tu ${dia} de la semana pasada, tal cual.`,
+        etiquetas: etiquetas(origen, dato("igual")),
         puntos: p.puntosSemanaAnterior,
         workoutId: null,
         copiarDe: s.id,
@@ -320,52 +339,38 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
     const destinoId = proy.workoutIdDestino ?? s.workoutId;
     const block = ctx.index.find((r) => r.workoutId === destinoId);
     const nivel = block ? (ctx.catalogo.nivelNPorId.get(block.levelId) ?? null) : null;
-    const pel = peldanoTexto(proy.peldanoOrigen, proy.peldanoDestino, proy.totalPeldanos);
+    const pel = dato(peldanoTexto(proy.peldanoOrigen, proy.peldanoDestino, proy.totalPeldanos));
 
-    let porque: string;
+    // El motivo, en una o dos palabras; el peldaño (de → a de total) ya dice
+    // si sube, se queda o es el último.
+    let motivo: EtiquetaDeSugerencia | null;
     switch (proy.motivo) {
-      case "sube": {
-        const n = (proy.peldanoDestino ?? 0) - (proy.peldanoOrigen ?? 0);
-        porque = `+${n > 0 ? n : 1} peldaño sobre tu ${dia} de la semana pasada (${pel}).`;
-        break;
-      }
       case "descarga":
-        porque = proy.cambia
-          ? `Semana de descarga: tu ${dia} pasado un peldaño más suave (${pel}).`
-          : `Semana de descarga: tu ${dia} pasado, que ya es el primero de su nivel (${pel}).`;
+        motivo = dato("descarga");
         break;
       case "base":
-        porque = ctx.semana.mismoBloqueQueLaAnterior
-          ? `Tu ${dia} de la semana pasada, en su mismo peldaño (${pel}).`
-          : `Bloque nuevo: tu ${dia} de la semana pasada en su mismo peldaño, como al duplicar.`;
+        motivo = ctx.semana.mismoBloqueQueLaAnterior ? null : dato("bloque nuevo");
+        break;
+      case "sube":
+        motivo = null;
         break;
       case "repite_fin_de_escalera":
-        porque =
-          proy.totalPeldanos > 1
-            ? `Tu ${dia} de la semana pasada; ya es el último de su nivel (${pel}).`
-            : `Tu ${dia} de la semana pasada, igual: su nivel solo tiene un peldaño.`;
-        break;
-      case "repite_por_diseno":
-        porque = `Tu ${dia} de la semana pasada, igual: ${proy.zona ?? "esa zona"} no lleva escalera, la dosis la mueve la semana.`;
-        break;
-      case "repite_sin_suyos":
-        porque = `Tu ${dia} de la semana pasada, igual: lo que sigue en su nivel no es tuyo (${pel}).`;
+        motivo = proy.totalPeldanos > 1 ? null : dato("igual");
         break;
       default:
-        porque = `Tu ${dia} de la semana pasada, tal cual.`;
+        // repite_por_diseno, repite_sin_suyos y cualquier otro: tal cual.
+        motivo = dato("igual");
     }
 
     // (c) Si lo que tenía es de OTRO nivel que el suyo, se dice — no se cambia.
     const nivelAtleta = s.disciplina ? ctx.niveles[s.disciplina] : undefined;
-    if (nivel != null && nivelAtleta != null && nivel !== nivelAtleta) {
-      porque += ` Ojo: es de N${nivel} y su nivel en ${NOMBRE_DISCIPLINA[disciplina]} es N${nivelAtleta}; el salto de nivel lo decides tú.`;
-    }
+    const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
 
     out.push({
       clave: `semana_anterior:${s.id}`,
       disciplina,
       regla: "semana_anterior",
-      porque,
+      etiquetas: etiquetas(origen, motivo, pel, otroNivel && aviso(`su nivel N${nivelAtleta}`)),
       puntos: p.puntosSemanaAnterior,
       workoutId: destinoId,
       copiarDe: s.id,
@@ -387,21 +392,20 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
 
 interface ZonaPedida {
   zona: string;
-  porque: string;
+  /**
+   * De dónde sale la zona: «Foto 1/2» (llevas 1 de las 2 que pide), «semana
+   * pasada» (sin Foto, la zona de su semana pasada) o «por defecto». La fase
+   * y la semana del bloque NO van aquí: las dice la cabecera del panel.
+   */
+  origen: EtiquetaDeSugerencia;
 }
 
-/** Las zonas que esta semana pide para `disciplina`, con el porqué de cada una. */
+/** Las zonas que esta semana pide para `disciplina`, con de dónde sale cada una. */
 function zonasQuePideLaSemana(
   ctx: ContextoDelHueco,
   disciplina: string,
   p: ParametrosSugeridor,
 ): ZonaPedida[] {
-  const fase = ctx.semana.faseNombre;
-  const tipoSemana = ctx.semana.deload
-    ? "semana de descarga"
-    : `semana ${ctx.semana.weekInBlock} de ${ctx.semana.loadWeeksInBlock} de carga`;
-  const nombre = NOMBRE_DISCIPLINA[disciplina as DisciplinaSugerible] ?? disciplina;
-
   if (ctx.rejilla) {
     const puestas = new Map<string, number>();
     for (const s of ctx.estaSemana) {
@@ -412,10 +416,7 @@ function zonasQuePideLaSemana(
       .map((c) => ({ c, llevas: puestas.get(c.zona) ?? 0 }))
       .filter((x) => x.c.sesiones > x.llevas)
       .sort((a, b) => b.c.sesiones - b.llevas - (a.c.sesiones - a.llevas) || a.c.zona.localeCompare(b.c.zona))
-      .map(({ c, llevas }) => ({
-        zona: c.zona,
-        porque: `Tu Foto pide ${c.sesiones} de ${c.zona} en ${nombre} esta semana y llevas ${llevas}; ${tipoSemana} en ${fase}.`,
-      }));
+      .map(({ c, llevas }) => ({ zona: c.zona, origen: dato(`Foto ${llevas}/${c.sesiones}`) }));
   }
 
   const tope = (z: string) => !ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga;
@@ -428,15 +429,9 @@ function zonasQuePideLaSemana(
   if (deLaPasada.size > 0) {
     return [...deLaPasada.entries()]
       .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-      .map(([zona]) => ({
-        zona,
-        porque: `Sin Foto esta semana: ${zona} como en tu semana pasada de ${nombre}; ${tipoSemana} en ${fase}.`,
-      }));
+      .map(([zona]) => ({ zona, origen: dato("semana pasada") }));
   }
-  return p.zonasPorDefecto.filter(tope).map((zona) => ({
-    zona,
-    porque: `Sin Foto ni semana pasada de ${nombre}: ${zona}, lo más prudente; ${tipoSemana} en ${fase}.`,
-  }));
+  return p.zonasPorDefecto.filter(tope).map((zona) => ({ zona, origen: dato("por defecto") }));
 }
 
 /**
@@ -502,13 +497,13 @@ function reglaFaseYNivel(
     if (s.familia) familias.add(s.familia);
   }
   const nivelAtleta = ctx.niveles[disciplina];
-  const nombre = NOMBRE_DISCIPLINA[disciplina];
-  const sinNivel = nivelAtleta == null ? ` Sin nivel declarado en ${nombre}: elige el nivel la regla del motor.` : "";
+  // Sin nivel declarado, el nivel lo elige la regla del motor: se avisa.
+  const sinNivel = nivelAtleta == null && aviso("sin nivel");
 
   const empujar = (
     zona: string,
     regla: ReglaSugerencia,
-    porqueBase: string,
+    origen: EtiquetaDeSugerencia[],
     puntos: number,
     semilla: number,
   ): boolean => {
@@ -516,26 +511,23 @@ function reglaFaseYNivel(
     if (!r) return false;
     const familia = familiaDe(r.block, r.block.workoutId);
     const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
-    const pel = r.peldano ? peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total) : "";
-    // El nivel se dice, y si NO es el suyo (la regla de nivel del motor cae
-    // a uno inferior cuando su nivel no tiene otra familia), se dice cuál es
-    // el suyo: nunca «a su nivel» sobre un entreno de otro nivel.
+    const pel = r.peldano ? dato(peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total)) : null;
+    // El nivel del entreno ya lo pinta su insignia (N8). Si NO es el suyo (la
+    // regla de nivel del motor cae a uno inferior cuando su nivel no tiene
+    // otra familia), se avisa con el suyo: nunca «a su nivel» sobre un
+    // entreno de otro nivel.
     const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
-    const nivelTxt =
-      nivel == null
-        ? ""
-        : otroNivel
-          ? `N${nivel}; su nivel es N${nivelAtleta}`
-          : regla === "nivel"
-            ? `a su nivel, N${nivel}`
-            : `N${nivel}`;
-    const detalle = [nivelTxt, pel].filter(Boolean).join(", ");
     out.push({
       clave: `${regla}:${r.block.workoutId}`,
       disciplina,
       regla,
-      // El detalle (nivel, peldaño) va DENTRO de la frase, antes del punto.
-      porque: `${porqueBase.replace(/\.$/, "")}${detalle ? ` (${detalle})` : ""}.${sinNivel}`,
+      etiquetas: etiquetas(
+        ...origen,
+        regla === "nivel" && nivelAtleta != null && !otroNivel && dato("a su nivel"),
+        pel,
+        otroNivel && aviso(`su nivel N${nivelAtleta}`),
+        sinNivel,
+      ),
       puntos,
       workoutId: r.block.workoutId,
       copiarDe: null,
@@ -554,13 +546,13 @@ function reglaFaseYNivel(
   // segunda familia de la primera zona (la que más falta).
   const pedidas = zonasQuePideLaSemana(ctx, disciplina, p);
   pedidas.forEach((z, i) => {
-    empujar(z.zona, "fase_y_semana", z.porque, p.puntosFotoDeLaSemana - i, ctx.semana.weekInBlock + i * 37);
+    empujar(z.zona, "fase_y_semana", [z.origen], p.puntosFotoDeLaSemana - i, ctx.semana.weekInBlock + i * 37);
   });
   if (pedidas[0] && yaSugeridos.length + out.length < p.maxPorDisciplina) {
     empujar(
       pedidas[0].zona,
       "fase_y_semana",
-      `Otra familia para el mismo hueco: ${pedidas[0].porque}`,
+      [pedidas[0].origen, dato("otra familia")],
       p.puntosFotoDeLaSemana - pedidas.length,
       ctx.semana.weekInBlock + 101,
     );
@@ -573,13 +565,8 @@ function reglaFaseYNivel(
   let intento = 0;
   while (yaSugeridos.length + out.length < p.minPorDisciplina && intento < zonasRelleno.length * 2) {
     const zona = zonasRelleno[intento % zonasRelleno.length]!;
-    empujar(
-      zona,
-      "nivel",
-      `De tu biblioteca en ${nombre}, ${zona}, para ${ctx.semana.deload ? "una semana de descarga" : "una semana de carga"}.`,
-      p.puntosNivel - intento,
-      ctx.semana.weekInBlock + 211 + intento * 13,
-    );
+    // La zona y el nivel ya los pintan sus insignias; la descarga, la cabecera.
+    empujar(zona, "nivel", [], p.puntosNivel - intento, ctx.semana.weekInBlock + 211 + intento * 13);
     intento += 1;
   }
   return out;
@@ -593,21 +580,22 @@ function aplicarHistorial(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSug
   if (!s.familia) return s;
   const h = ctx.historial.get(claveDeHistorial(ctx.semana.faseCodigo, s.disciplina, s.familia));
   if (!h) return s;
+  // Contado en esta fase (la de la cabecera): «puesto 2×», «descartado 3×».
   let puntos = s.puntos;
-  let porque = s.porque;
+  const mas: EtiquetaDeSugerencia[] = [];
   if (h.puestas > 0) {
     puntos += Math.min(h.puestas, p.topePuestas) * p.puntosPorPuesta;
-    porque += ` Lo has puesto ${h.puestas} ${h.puestas === 1 ? "vez" : "veces"} en ${ctx.semana.faseNombre}.`;
+    mas.push(dato(`puesto ${h.puestas}×`));
   }
   if (h.descartadas > 0) {
     puntos -= h.descartadas * p.puntosPorDescarte;
     if (h.descartadas >= p.descartesParaHundir) {
       // Al final, nunca oculto: él decide si lo vuelve a querer.
       puntos -= 1000;
-      porque += ` Lo descartas a menudo en ${ctx.semana.faseNombre} (${h.descartadas} veces): va el último.`;
+      mas.push(aviso(`descartado ${h.descartadas}×`));
     }
   }
-  return { ...s, puntos, porque };
+  return { ...s, puntos, etiquetas: [...s.etiquetas, ...mas] };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -640,15 +628,9 @@ export function sugerirParaElHueco(
       .sort((a, b) => b.puntos - a.puntos || a.clave.localeCompare(b.clave))
       .slice(0, p.maxPorDisciplina);
 
-    let nota: string | null = null;
-    if (todas.length === 0) {
-      nota =
-        disciplina === "fuerza"
-          ? `Sin fuerza el ${ctx.diaNombre} pasado. Ponla desde «Más opciones» o duplicando una semana que la tenga.`
-          : `Tu biblioteca no tiene ${NOMBRE_DISCIPLINA[disciplina]} para lo que pide esta semana. Búscalo abajo, sin filtro de zona.`;
-    } else if (todas.length < p.minPorDisciplina && disciplina !== "fuerza") {
-      nota = `Solo ${todas.length === 1 ? "una" : todas.length} a su nivel para lo que pide esta semana; el buscador de abajo tiene el resto.`;
-    }
+    // La cuenta («0 sugerencias», «1 sugerencia») ya dice cuántas hay; solo la
+    // fuerza vacía lleva su porqué, porque sale ÚNICAMENTE del mismo día pasado.
+    const nota = todas.length === 0 && disciplina === "fuerza" ? `sin fuerza el ${ctx.diaNombre} pasado` : null;
     return { disciplina, sugerencias: todas, nota };
   });
 }
