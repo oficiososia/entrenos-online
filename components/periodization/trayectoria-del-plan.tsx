@@ -30,9 +30,10 @@ import { isDisciplineCode } from "@/lib/workouts/codigos";
  * seguidos diciendo `p1` son la mejor prueba de que ahí no hay progresión), y
  * lleva su etiqueta de estado. Y hay tres etiquetas distintas, no una:
  *
- *   · "Un peldaño (por diseño)"  Z1/Z2 son rodajes — se definen por función y
+ *   · "1 peldaño"                Z1/Z2 son rodajes — se definen por función y
  *                                la dosis la pone la semana. NO es una carencia
- *                                y no se pinta como tal.
+ *                                y no se pinta como tal (gris, no ámbar; el
+ *                                porqué no va en pantalla: QA iPad 16-oct).
  *   · "Sin escalera todavía"     de Z3 para arriba: la celda existe y es plana.
  *                                Se arregla añadiendo peldaños a esa celda.
  *   · "Sin celda"                la coordenada NO existe en tu biblioteca: el
@@ -80,7 +81,7 @@ function ChipDeEstado({ celda }: { celda: TrayectoriaDeCelda }) {
   }
   if (celda.estado === "plana_por_diseno") {
     return (
-      <span className={cn(CHIP_BASE, CHIP_CALMA)}>Un peldaño (por diseño)</span>
+      <span className={cn(CHIP_BASE, CHIP_CALMA)}>1 peldaño</span>
     );
   }
   return (
@@ -95,20 +96,16 @@ function ChipDeEstado({ celda }: { celda: TrayectoriaDeCelda }) {
 /**
  * El recorrido: una parada por sesión, en su semana. Se pintan TODAS —también
  * las repetidas— porque ver ocho `p1` seguidos es exactamente lo que hace
- * visible que esa celda no sube.
+ * visible que esa celda no sube. Sin `title` (ni la leyenda «S = semana…» ni
+ * la fecha de cada parada): en el iPad no hay hover, y S y p ya se leen.
  */
 function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
   return (
-    <ol
-      className="flex flex-wrap items-stretch gap-1"
-      data-testid="trayectoria-paradas"
-      title="S = semana del plan · p = peldaño · debajo, dureza"
-    >
+    <ol className="flex flex-wrap items-stretch gap-1" data-testid="trayectoria-paradas">
       {celda.paradas.map((p) => (
         <li
           key={p.assignmentId + ":" + p.workoutId}
           className="flex min-w-11 flex-col items-center gap-0.5 rounded-md border border-border bg-card px-1.5 py-1"
-          title={`${p.scheduledDate}${p.esCopiaPropia ? " · tu copia" : ""}`}
         >
           <span className="font-mono text-[10px] leading-none text-muted-foreground">
             S{p.semana}
@@ -215,7 +212,7 @@ function resumenDeGrupo(g: {
   if (g.planasPorCarencia > 0)
     partes.push(`${g.planasPorCarencia} sin escalera todavía`);
   if (g.planasPorDiseno > 0)
-    partes.push(`${g.planasPorDiseno} de un peldaño por diseño`);
+    partes.push(`${g.planasPorDiseno} de un peldaño`);
   if (g.sinCelda.length > 0)
     partes.push(`${g.sinCelda.length} sin celda en tu biblioteca`);
   return partes.join(" · ");

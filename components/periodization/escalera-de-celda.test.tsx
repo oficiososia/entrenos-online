@@ -84,7 +84,7 @@ describe("EscaleraDeLaCelda", () => {
     expect(texto).not.toContain("por diseño");
   });
 
-  it("celda de UN peldaño en Z2: se dice POR DISEÑO, nunca como carencia", () => {
+  it("celda de UN peldaño en Z2: se cuenta, nunca como carencia (y sin explicar por qué)", () => {
     const { container } = pintar({
       escalera: esc([{ id: 1, vi: 1, h: 0.05 }]),
       zona: "Z2",
@@ -94,8 +94,8 @@ describe("EscaleraDeLaCelda", () => {
       container.querySelector('[data-estado="plana_por_diseno"]'),
     ).toBeTruthy();
     const texto = screen.getByTestId("escalera-plana").textContent ?? "";
-    expect(texto).toContain("por diseño");
-    expect(texto).toContain("Z1/Z2");
+    expect(texto).toContain("1 peldaño");
+    expect(texto).not.toContain("por diseño");
     expect(texto).not.toContain("sin escalera todavía");
   });
 

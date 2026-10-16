@@ -136,7 +136,9 @@ describe("TrayectoriaDelPlanView", () => {
     const porDiseno = document.querySelector(
       '[data-testid="trayectoria-celda"][data-estado="plana_por_diseno"]',
     )!;
-    expect(porDiseno.textContent).toContain("Un peldaño (por diseño)");
+    expect(porDiseno.textContent).toContain("1 peldaño");
+    // El porqué no va en pantalla (QA iPad 16-oct): ni «por diseño».
+    expect(porDiseno.textContent).not.toContain("por diseño");
     expect(porDiseno.textContent).not.toContain("Sin escalera todavía");
   });
 
@@ -159,7 +161,10 @@ describe("TrayectoriaDelPlanView", () => {
     const cuerpo = screen.getByTestId("trayectoria-del-plan").textContent ?? "";
     expect(cuerpo).toContain("Natación");
     expect(cuerpo).toContain("1 sin escalera todavía");
-    expect(cuerpo).toContain("1 de un peldaño por diseño");
+    expect(cuerpo).toContain("1 de un peldaño");
+    expect(cuerpo).not.toContain("por diseño");
+    // Nada solo con hover.
+    expect(screen.getByTestId("trayectoria-del-plan").querySelectorAll("[title]")).toHaveLength(0);
     expect(cuerpo).toContain("1 sin celda en tu biblioteca");
     expect(cuerpo).toContain("1 con escalera");
   });
