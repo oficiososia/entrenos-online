@@ -165,6 +165,37 @@ Se escribe **contigua, en su orden**: descarga, base, +1… (`"nuevo"` = último
 `catalog-cell-core.ts:1458`). Para que la recorra sola, tiene que contar como
 suya → §8.2.
 
+### Decisión 16-oct: progresión de la escalera
+
+**DOCTRINA** (él, 16-oct, tras el brief de literatura). Sustituye el «+15 % por
+paso» de arriba: la IA escribe solo la base y la escalera la **calcula la app**
+(`escaleraDesdeLaSemana1`, `pedido/escalera-del-bloque.ts`), editando su texto
+con los operadores del lector; `verificarEscalera` comprueba lo mismo en una
+escalera escrita a mano y **avisa, no bloquea**. Los números son ⚠️ parámetros.
+
+1. **Palanca**: +1 repetición o +1' por repetición, lo que cuadre mejor; siempre
+   enteros (nunca 5'30"). El **descanso no es palanca**: se queda fijo. En el
+   agua, solo +1 repetición.
+2. **Salto grande**: si +1 repetición sube el tiempo en zona más del **35 %**, se
+   alarga cada repetición +1' (o +2' si es de 8' o más): `2x8' → 2x9' → 2x10'`.
+   Regla de «cuadrar»: la primera palanca, en ese orden, que sube al menos un
+   10 % sin pasar el 35 %; si ninguna llega, la que más suba.
+3. **Techo** de trabajo por sesión: **Z4 60'**, **Z5 24'**; Z3 configurable sin
+   número. Si el paso siguiente lo pasa, se mantiene (la meseta no se escribe
+   dos veces).
+4. **Descarga**: la misma sesión y la misma intensidad con el **40-60 %** del
+   tiempo en zona de la semana de carga más alta, en repeticiones enteras:
+   `5x5'` → `2x5'` (`3x5'` es la base).
+
+Literatura: ningún estudio compara palancas; los ensayos mantienen el formato
+fijo y progresan por intensidad (Seiler 2013, *Scand J Med Sci Sports*
+23:74-83; Sylta 2016, *Med Sci Sports Exerc* 48:2165-74, el orden de las
+series no cambia el resultado); acortar el descanso baja la intensidad
+sostenible (Seiler & Hetlelid 2005, *Med Sci Sports Exerc* 37:1601-7); dosis
+útil ≥ 15' de trabajo con piezas ≥ 2' (Wen 2019, *J Sci Med Sport* 22:941-7);
+descarga extrapolada del taper, −41-60 % del volumen manteniendo la intensidad
+(Bosquet 2007, *Med Sci Sports Exerc* 39:1358-65).
+
 ## §5 · Niveles (PROPUESTA)
 
 Se genera **en N10** (*«él elige siempre en el nivel 10»*, 16-oct) y cada
