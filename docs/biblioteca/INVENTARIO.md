@@ -25,8 +25,8 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **212** |
-| Exports públicos | **1341** |
-| Con docblock propio | 775 (58 %) |
+| Exports públicos | **1348** |
+| Con docblock propio | 782 (58 %) |
 | Sin ningún llamante (bruto) | 417 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **13** |
 | · de esos, solo exportados de más (se usan dentro) | 62 |
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 66 | 620 | 5 | 82 |
-| `lib/workouts` | Modelo de entreno compartido | 45 | 344 | 5 | 39 |
+| `lib/workouts` | Modelo de entreno compartido | 45 | 351 | 5 | 39 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 136 | 1 | 11 |
 | `app/(app)/library` | Rutas y server actions | 41 | 185 | 2 | 5 |
@@ -2040,15 +2040,22 @@ EL TÍTULO ES LA COORDENADA — la gramática, y nada más.
 
 ABRIR EL ZIP DE "EXPORT DATA" DE TRAININGPEAKS.
 
-<sub>229 líneas · 5 exports · llamantes: 2 de app, 1 de test, 1 de script</sub>
+<sub>317 líneas · 12 exports · llamantes: 3 de app, 1 de test, 1 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `ZipIlegible` | clase | Lo que un ZIP ilegible cuenta de sí mismo. Nunca «no hay datos». | 2 | 1 | 0 |
 | `TextoNoEsUtf8` | clase | Un fichero que no está en UTF-8. Se para y se dice; no se adivina. | 2 | 1 | 0 |
 | `decodificarUtf8` | función | Bytes → texto, y **si no son UTF-8 se PARA**. | 2 | 1 | 0 |
-| `pareceZip` | función | ¿Estos bytes empiezan por la firma de un ZIP? | 2 | 1 | 0 |
-| `leerCsvDelZip` | función | Saca del ZIP el `workouts.csv` (o, si no está, el único CSV que haya). | 2 | 1 | 1 |
+| `pareceZip` | función | ¿Estos bytes empiezan por la firma de un ZIP? | 3 | 1 | 0 |
+| `esGzip` | función | ¿Estos bytes son un gzip (un `.fit.gz`, p. ej.)? | 1 | 0 | 0 |
+| `descomprimirGzip` | función | Un gzip → sus bytes. Lanza `ZipIlegible` si no se puede. | 1 | 0 | 0 |
+| `EntradaDeZip` | interfaz | Un fichero de dentro del ZIP, tal como lo dice su índice. | 1 | 0 | 0 |
+| `ZipAbierto` | interfaz | Un ZIP abierto: su índice y cómo sacar cada fichero. | 1 | 0 | 0 |
+| `abrirZip` | función | Abre un ZIP: lee su índice (el directorio central) y deja sacar cada fichero cuando se pida. Lanza `ZipIlegible` con el motivo si no puede. | 1 | 0 | 0 |
+| `elegirCsv` | función | Cuál es el CSV de resumen de entre los ficheros del ZIP: `workouts.csv` (el que baja «Export Data») o, si no está, el único CSV que haya. `null` si no hay ningún CSV. Con varios y ninguno que se llame así, se para y se dice (`ZipIlegible`)… | 1 | 0 | 0 |
+| `sinCsv` | función | «Dentro del ZIP no hay ningún CSV. Lo que hay es: …» | 1 | 0 | 0 |
+| `leerCsvDelZip` | función | Saca del ZIP el `workouts.csv` (o, si no está, el único CSV que haya). | 1 | 1 | 1 |
 
 #### `lib/workouts/trainingpeaks-format.ts`
 
