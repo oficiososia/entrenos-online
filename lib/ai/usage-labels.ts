@@ -74,6 +74,11 @@ export const TASK_META: Record<AiUsageTask, TaskMeta> = {
     hint: "Aplicar una instrucción libre del coach sobre un entreno existente.",
     group: "biblioteca",
   },
+  workout_request: {
+    label: "Pide un entreno",
+    hint: "Proponer una sesión (y su escalera del bloque) cuando la biblioteca no tiene nada que encaje.",
+    group: "biblioteca",
+  },
   workout_ladder: {
     label: "Escaleras de niveles",
     hint: "Generar los peldaños N1–N10 de una celda del catálogo.",

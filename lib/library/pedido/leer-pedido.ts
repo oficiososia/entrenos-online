@@ -1,0 +1,264 @@
+/**
+ * leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin
+ * IA. Puro y apto para el navegador.
+ *
+ * Saca del texto: el deporte (bici, rodillo, rodaje, tirada, piscina…; sobra
+ * si quien lo monta ya lo sabe), la duración (`2h`, `1h30`, `120'`, «dos
+ * horas y media») o los metros, la zona (`Z4`, `PZ4`, «zona 4» y las palabras
+ * de `PALABRAS_DE_ZONA`), la forma («series» / «continuo»), la pieza si la
+ * escribe (`4x12' PZ4`, leída con `parseWorkoutDescription`), el contexto
+ * («en llano», «subiendo puerto»), el objetivo de su biblioteca si lo nombra y
+ * la zona del resto («resto en Z2»). La duración se redondea como él
+ * (`roundCoachSessionMinutes`). Lo que queda sin leer se devuelve tal cual: la
+ * pantalla ofrece entonces «Que lo lea la IA» (la IA TRADUCE la pieza a su
+ * notación; este lector decide). Propuesta: `docs/specs/pide-un-entreno/
+ * propuesta.md` §2.
+ *
+ * Quién lo llama: `components/library/pide-un-entreno.tsx` (a cada tecla) y
+ * las acciones de `app/(app)/library/pedido-actions.ts` (lo vuelven a leer en
+ * el servidor: lo que decide no viaja del cliente).
+ */
+
+import { roundCoachSessionMinutes } from "@/lib/workouts/coach-duration";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
+import { firmaExacta } from "@/lib/library/firma-exacta";
+
+/* ========================================================================== */
+/* Vocabulario (editable: son SUS palabras)                                     */
+/* ========================================================================== */
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — palabra → zona. La propuesta (§2) midió que sin
+ * esta tabla fallan «umbral» y «aeróbico». La edita él.
+ */
+export const PALABRAS_DE_ZONA: Readonly<Record<string, string>> = {
+  regenerativo: "Z1",
+  regenerativa: "Z1",
+  recuperacion: "Z1",
+  suave: "Z1",
+  aerobico: "Z2",
+  aerobica: "Z2",
+  fondo: "Z2",
+  tempo: "Z3",
+  umbral: "Z4",
+  vo2: "Z5",
+  vo2max: "Z5",
+};
+
+const DEPORTES: ReadonlyArray<[RegExp, DisciplineCode]> = [
+  [/\b(bici|bicicleta|ciclismo|rodillo|mtb|carretera|btt)\b/, "ciclismo"],
+  [/\b(carrera|correr|corriendo|rodaje|tirada|trote|run|running|cinta)\b/, "carrera"],
+  [/\b(nado|nadar|natacion|piscina|agua|swim|crol)\b/, "natacion"],
+];
+
+const OBJETIVOS: ReadonlyArray<[RegExp, string]> = [
+  [/\bmantenimiento\b/, "mantenimiento"],
+  [/\bactivar\b|\bactivacion\b/, "desarrollo_activar"],
+  [/\bhabilidad\b/, "desarrollo_habilidad"],
+  [/\bprogresion\b/, "desarrollo_progresion"],
+  [/\bdesarrollo\b/, "desarrollo_generico"],
+];
+
+const CONTEXTOS = /\b(en llano|llano|subiendo (?:un |el )?puerto|en puerto|puerto|cuestas?|subidas?|en subida|rodillo|en pista|pista|circuito|en bajada)\b/;
+
+const NUMEROS: Readonly<Record<string, number>> = {
+  una: 1, un: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6,
+};
+
+/** Palabras que no dicen nada del entreno. */
+const VACIAS = new Set([
+  "de", "del", "con", "en", "a", "al", "y", "e", "la", "el", "los", "las", "un", "una", "unos", "unas",
+  "para", "por", "hacer", "quiero", "dame", "pon", "ponme", "me", "algo", "tipo", "sesion", "entreno",
+  "entrenamiento", "total", "aprox", "aproximadamente", "mas", "o", "menos", "que", "sea", "hoy", "manana",
+  "zona", "zonas", "trabajo", "minutos", "min", "horas", "hora", "h", "metros", "m", "km",
+]);
+
+/* ========================================================================== */
+/* Tipos                                                                        */
+/* ========================================================================== */
+
+export type CampoDelPedido = "disciplina" | "duracion" | "zona";
+
+export interface Pedido {
+  texto: string;
+  disciplina: DisciplineCode | null;
+  /** Duración total pedida, redondeada como él. */
+  duracionS: number | null;
+  /** Metros pedidos (nado, o una tirada en km). */
+  metros: number | null;
+  zona: string | null;
+  forma: "series" | "continuo" | null;
+  /** La pieza en SU notación, si la escribió y el lector la lee. */
+  pieza: string | null;
+  /** «en llano», «subiendo puerto»…, aparte de la pieza. */
+  contexto: string | null;
+  /** Código del objetivo de su biblioteca, si lo nombra. */
+  objetivo: string | null;
+  /** «resto en Z2»: la zona con la que se rellena hasta la duración. */
+  zonaDelResto: string | null;
+  /** Lo que el lector no ha entendido, literal. Vacío = todo leído. */
+  sinLeer: string;
+  /** Lo que falta para buscar. */
+  falta: CampoDelPedido[];
+}
+
+/* ========================================================================== */
+/* Lector                                                                       */
+/* ========================================================================== */
+
+/** Minúsculas y sin tildes, misma longitud que el original (para tachar lo leído). */
+function plano(t: string): string {
+  return t
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[̀-ͯ]/g, "")
+    .replace(/[’‘′`´]/g, "'")
+    .replace(/[”“″]/g, '"');
+}
+
+/**
+ * Lee el pedido. `disciplina` es la que ya trae quien lo monta (el pop-up de
+ * una sesión de bici): manda si el texto no nombra otro deporte.
+ */
+export function leerPedido(texto: string, opciones: { disciplina?: DisciplineCode | null } = {}): Pedido {
+  const original = texto.trim().normalize("NFC");
+  // `w` es el texto plano, con lo ya leído tachado con espacios (misma longitud).
+  let w = plano(original);
+  const tachar = (inicio: number, fin: number) => {
+    w = w.slice(0, inicio) + " ".repeat(fin - inicio) + w.slice(fin);
+  };
+  const tomar = (re: RegExp): RegExpExecArray | null => {
+    const m = re.exec(w);
+    if (m) tachar(m.index, m.index + m[0].length);
+    return m;
+  };
+
+  let disciplina: DisciplineCode | null = null;
+  let duracionMin: number | null = null;
+  let metros: number | null = null;
+  let zona: string | null = null;
+  let forma: Pedido["forma"] = null;
+  let pieza: string | null = null;
+  let contexto: string | null = null;
+  let objetivo: string | null = null;
+  let zonaDelResto: string | null = null;
+
+  // 1. El deporte (antes que la pieza: decide cómo se lee un `200` desnudo).
+  for (const [re, d] of DEPORTES) {
+    const m = re.exec(w);
+    if (m) {
+      disciplina ??= d;
+      if (m[1] === "rodaje" || m[1] === "tirada") forma ??= "continuo";
+      if (m[1] === "rodillo") contexto ??= "rodillo";
+      tachar(m.index, m.index + m[0].length);
+    }
+  }
+  disciplina ??= opciones.disciplina ?? null;
+
+  // 2. El resto: «resto en Z2», «relleno Z1».
+  const resto = tomar(/\b(?:el )?(?:resto|relleno)(?: en| a)?\s*p?z\s*([1-8])\b/);
+  if (resto) zonaDelResto = `Z${resto[1]}`;
+
+  // 3. La pieza en su notación: `NxM…` hasta una coma o el final.
+  const p = /\b\d+\s*x\s*[(\d][^,;]*/.exec(w);
+  if (p) {
+    // El trozo más largo (por palabras) que el lector lee ENTERO: lo que sigue
+    // («y el resto en Z2», «subiendo puerto») no es notación.
+    const crudo = original.slice(p.index, p.index + p[0].length);
+    const palabras = crudo.split(/(?<=\S)(?=\s)/);
+    for (let n = palabras.length; n >= 1; n--) {
+      const notacion = palabras.slice(0, n).join("").trim();
+      const leida = parseWorkoutDescription(notacion, disciplina ?? "ciclismo");
+      if (leida.structure && leida.status === "parsed") {
+        pieza = notacion;
+        tachar(p.index, p.index + palabras.slice(0, n).join("").length);
+        forma = "series";
+        const z = /p?z\s*([1-8])/i.exec(notacion);
+        if (z) zona = `Z${z[1]}`;
+        break;
+      }
+    }
+  }
+
+  // 4. La duración (o los metros).
+  const hm = tomar(/\b(\d{1,2})\s*(?:h|horas?|hrs?)\s*(?:y\s*)?(\d{1,2})?\s*(?:'|min(?:utos)?)?(?=\s|$|[,.;])/);
+  if (hm) duracionMin = Number(hm[1]) * 60 + (hm[2] ? Number(hm[2]) : 0);
+  if (duracionMin == null) {
+    const reloj = tomar(/\b(\d{1,2}):(\d{2})\b/);
+    if (reloj) duracionMin = Number(reloj[1]) * 60 + Number(reloj[2]);
+  }
+  if (duracionMin == null) {
+    const palabras = tomar(/\b(una|un|dos|tres|cuatro|cinco|seis)\s+horas?(\s+y\s+(media|cuarto))?\b/);
+    if (palabras) {
+      duracionMin = (NUMEROS[palabras[1]!] ?? 0) * 60 + (palabras[3] === "media" ? 30 : palabras[3] === "cuarto" ? 15 : 0);
+    } else if (tomar(/\bhora y media\b/)) duracionMin = 90;
+    else if (tomar(/\bmedia hora\b/)) duracionMin = 30;
+    else if (tomar(/\btres cuartos de hora\b/)) duracionMin = 45;
+  }
+  if (duracionMin == null) {
+    const min = tomar(/\b(\d{2,3})\s*(?:'|min(?:utos)?\b)/);
+    if (min) duracionMin = Number(min[1]);
+  }
+  const dist = tomar(/\b(\d+(?:[.,]\d+)?)\s*(km|k|kilometros|metros|m)\b/);
+  if (dist) {
+    const n = Number(dist[1]!.replace(".", "").replace(",", "."));
+    metros = dist[2] === "km" || dist[2] === "k" || dist[2] === "kilometros" ? Math.round(Number(dist[1]!.replace(",", ".")) * 1000) : n;
+  }
+
+  // 5. La zona.
+  if (zona == null) {
+    const z = tomar(/\b(?:p?z|zona)\s*([1-8])\b/);
+    if (z) zona = `Z${z[1]}`;
+  } else {
+    tomar(/\b(?:p?z|zona)\s*([1-8])\b/);
+  }
+  for (const [palabra, z] of Object.entries(PALABRAS_DE_ZONA)) {
+    const m = new RegExp(`\\b${palabra}\\b`).exec(w);
+    if (m) {
+      zona ??= z;
+      tachar(m.index, m.index + m[0].length);
+    }
+  }
+
+  // 6. La forma, el contexto y el objetivo.
+  if (tomar(/\b(series|serie|intervalos|repeticiones|fraccionado|fartlek)\b/)) forma ??= "series";
+  if (tomar(/\b(continuo|continua|seguido|seguida|sin parar)\b/)) forma ??= "continuo";
+  const ctx = CONTEXTOS.exec(w);
+  if (ctx) {
+    contexto = contexto ? `${contexto}, ${original.slice(ctx.index, ctx.index + ctx[0].length)}` : original.slice(ctx.index, ctx.index + ctx[0].length);
+    tachar(ctx.index, ctx.index + ctx[0].length);
+  }
+  for (const [re, codigo] of OBJETIVOS) {
+    const m = re.exec(w);
+    if (m) {
+      objetivo ??= codigo;
+      tachar(m.index, m.index + m[0].length);
+    }
+  }
+
+  // 7. Lo que queda: sin palabras vacías ni signos.
+  const sinLeer = w
+    .split(/[\s,.;:()+/-]+/)
+    .filter((x) => x.length > 0 && !VACIAS.has(x) && !/^\d+$/.test(x))
+    .join(" ");
+
+  const duracionS = duracionMin != null && duracionMin > 0 ? roundCoachSessionMinutes(duracionMin) * 60 : null;
+  const falta: CampoDelPedido[] = [];
+  if (!disciplina) falta.push("disciplina");
+  if (duracionS == null && metros == null) falta.push("duracion");
+  if (!zona) falta.push("zona");
+
+  return { texto: original, disciplina, duracionS, metros, zona, forma, pieza, contexto, objetivo, zonaDelResto, sinLeer, falta };
+}
+
+/**
+ * LA FIRMA DEL PEDIDO: disciplina | zona | forma | duración redondeada (o
+ * metros) | nivel | pieza (su firma exacta). Dos maneras de pedir lo mismo
+ * firman igual; la usa la pantalla para no volver a pedir a la IA lo que ya
+ * propuso en esta sesión.
+ */
+export function firmaDelPedido(p: Pedido, nivel: number): string {
+  const medida = p.duracionS != null ? `${p.duracionS}s` : p.metros != null ? `${p.metros}m` : "-";
+  const pieza = p.pieza && p.disciplina && p.zona ? firmaExacta(p.pieza, p.disciplina, p.zona) : "-";
+  return [p.disciplina ?? "-", p.zona ?? "-", p.forma ?? "-", medida, `N${nivel}`, p.contexto ?? "-", pieza].join("|");
+}
