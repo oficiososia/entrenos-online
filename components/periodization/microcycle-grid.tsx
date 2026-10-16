@@ -8,9 +8,12 @@
  * `SemanasConCabecera`, una vez por bloque.
  *
  * `SemanasConCabecera` es el marco que comparten todos los sitios que pintan
- * semanas: el desplazamiento horizontal y la cabecera de días, una vez por
- * bloque (la vista de semanas del plan) o una vez para la semana abierta del
- * mapa de temporada.
+ * semanas: el desplazamiento horizontal y la cabecera de días, una vez para
+ * el MES abierto debajo del mapa de temporada (sus semanas apiladas, como el
+ * calendario de TP). En el mes, cada fila apaga los días del mes de al lado
+ * (`mes`), se resalta si es la semana tocada en el mapa (`resaltada`, y se
+ * trae a la vista: `useFilaResaltada`), y una semana del mes que el plan no
+ * tiene es `SemanaFueraDelPlan`.
  *
  * La cabecera de la semana lleva TODO a la vista (nada en menús ni al pasar el
  * ratón): número y fechas, tipo de semana (carga / descarga…), cuántas
@@ -38,7 +41,7 @@ import {
 import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
-import { DayCell } from "./day-cell";
+import { DayCell, MarcoDelDia } from "./day-cell";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
 import {
@@ -108,6 +111,59 @@ export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: strin
  */
 const ACCIONES_DE_SEMANA =
   "flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:[&_button]:h-9";
+
+/**
+ * La fila de la semana tocada en el mapa: con su anillo y, cuando cambia el
+ * `salto` (un toque en la tabla o «Hoy»), traída a la vista sin mover la
+ * página si ya se ve. Con `salto` 0 (al entrar) no se desplaza nada. La
+ * comparten la fila del atleta y la del grupo.
+ */
+export function useFilaResaltada(resaltada: boolean, salto: number) {
+  const ref = React.useRef<HTMLDivElement>(null);
+  React.useEffect(() => {
+    if (!resaltada || salto === 0) return;
+    ref.current?.scrollIntoView?.({ block: "nearest", behavior: "smooth" });
+  }, [resaltada, salto]);
+  return ref;
+}
+
+/** La clase de una fila resaltable (`data-resaltada`). */
+export const CLASE_FILA_DE_SEMANA =
+  "flex flex-col gap-1 rounded-md transition-shadow data-[resaltada=true]:ring-2 data-[resaltada=true]:ring-primary/60 data-[resaltada=true]:ring-offset-2 data-[resaltada=true]:ring-offset-card";
+
+/** ¿Es ese día de otro mes que el que se ve? Sin mes (una semana suelta), nunca. */
+export function fueraDelMes(dia: string, mes: string | null | undefined): boolean {
+  return mes != null && dia.slice(0, 7) !== mes;
+}
+
+/**
+ * Una semana del mes que el plan NO tiene (antes de su inicio o tras su fin):
+ * su fecha y los siete días apagados, sin «＋».
+ */
+export function SemanaFueraDelPlan({ lunes, mes }: { lunes: string; mes?: string | null }) {
+  return (
+    <div data-semana-fuera-del-plan={lunes} className={COLUMNAS_SEMANA}>
+      <div className={cn(CLASE_CABECERA_DE_SEMANA, "bg-transparent")}>
+        <span className="font-mono tabular-nums text-muted-foreground">
+          {formatShortDate(lunes)}–{formatShortDate(formatDate(addDays(parseDate(lunes), 6)))}
+        </span>
+      </div>
+      {Array.from({ length: 7 }, (_, d) => {
+        const dia = formatDate(addDays(parseDate(lunes), d));
+        return (
+          <MarcoDelDia key={dia} date={dia} fueraDelPlan fueraDelMes={fueraDelMes(dia, mes)} abierto={false}>
+            {null}
+          </MarcoDelDia>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Una semana del mes que aún se está leyendo: su hueco, sin cifras que parezcan medidas. */
+export function SemanaCargando({ lunes }: { lunes: string }) {
+  return <div data-semana-cargando={lunes} aria-busy="true" className="h-24 animate-pulse rounded-md bg-muted/40" />;
+}
 
 /** Los botones pequeños de la cabecera (publicar y exportar): 24 px con ratón. */
 const BOTON_DE_SEMANA = "h-6 px-1.5 text-xs";
@@ -193,6 +249,12 @@ interface MicrocycleGridProps {
    * total de la semana dice «—» en vez de ceros que parecen medidos.
    */
   lecturaFallida?: boolean;
+  /** El mes que se ve (`YYYY-MM`): los días de los meses de al lado, apagados. Sin él, ninguno. */
+  mes?: string | null;
+  /** La semana tocada en el mapa: con su anillo. */
+  resaltada?: boolean;
+  /** Ver `useFilaResaltada`. */
+  salto?: number;
 }
 
 export function MicrocycleGrid({
@@ -209,7 +271,11 @@ export function MicrocycleGrid({
   puedeCompletar = true,
   horasObjetivo = null,
   lecturaFallida = false,
+  mes = null,
+  resaltada = false,
+  salto = 0,
 }: MicrocycleGridProps) {
+  const fila = useFilaResaltada(resaltada, salto);
   const start = parseDate(microcycle.week_start);
   const days: Array<{ iso: string; assignments: AssignmentRow[]; within: boolean }> = [];
   for (let i = 0; i < 7; i += 1) {
@@ -245,13 +311,7 @@ export function MicrocycleGrid({
   const muestraPrevista = esPrevista && resumenPrevisto != null && resumenPrevisto.tieneContenido;
 
   return (
-    <div
-      data-semana-fila={microcycle.id}
-      className={cn(
-        "flex flex-col gap-1 rounded-md transition-shadow",
-        "data-[resaltada=true]:ring-2 data-[resaltada=true]:ring-primary/50",
-      )}
-    >
+    <div ref={fila} data-semana-fila={microcycle.id} data-lunes={microcycle.week_start} data-resaltada={resaltada} className={CLASE_FILA_DE_SEMANA}>
       {anomalia || muestraPrevista ? (
         <div className="flex flex-col gap-1 pl-1">
           {anomalia ? <SemanaAnomaliaAviso estado={anomalia} /> : null}
@@ -342,6 +402,7 @@ export function MicrocycleGrid({
             date={day.iso}
             assignments={day.assignments}
             withinPeriodization={day.within}
+            fueraDelMes={fueraDelMes(day.iso, mes)}
           />
         ))}
       </div>

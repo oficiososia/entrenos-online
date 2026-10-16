@@ -1,14 +1,18 @@
 "use client";
 
 /**
- * semanas-del-grupo.tsx — UNA SEMANA del plan del grupo, la que se abre debajo
- * del mapa de temporada al tocarla. Es la MISMA fila que la semana de un
- * atleta (`microcycle-grid.tsx`): el marco con la cabecera de días
- * (`SemanasConCabecera`), la cabecera de la semana a la izquierda (número,
- * fechas, tipo, huecos y «Duplicar», y debajo el total de la semana:
- * `ResumenDeLaSemana`, con la cuenta de sus huecos y las horas que el mapa
- * prevé para la semana) y los siete días (`MarcoDelDia`, varias sesiones por
- * día en su `orden` y el «＋» siempre visible).
+ * semanas-del-grupo.tsx — LAS SEMANAS DEL MES abierto debajo del mapa de
+ * temporada del grupo, apiladas como el calendario de TP (16-oct). Cada una es
+ * la MISMA fila que la semana de un atleta (`microcycle-grid.tsx`): el marco
+ * con la cabecera de días (`SemanasConCabecera`, una vez para el mes), la
+ * cabecera de la semana a la izquierda (número, fechas, tipo, huecos y
+ * «Duplicar», y debajo el total de la semana: `ResumenDeLaSemana`, con la
+ * cuenta de sus huecos y las horas que el mapa prevé para ella) y los siete
+ * días (`MarcoDelDia`, varias sesiones por día en su `orden` y el «＋» siempre
+ * visible; los del mes de al lado, apagados). Una semana del mes que el plan
+ * no tiene sale apagada (`SemanaFueraDelPlan`); la tocada en el mapa, con su
+ * anillo (`useFilaResaltada`). El plan del grupo ya está leído entero: cambiar
+ * de mes no lee nada.
  *
  * Lo que hay en cada día son HUECOS del grupo (escalera + peldaño), pintados
  * con el cuerpo de la tarjeta de una sesión (`WorkoutCardBody`) a través de
@@ -29,9 +33,13 @@ import { formatShortDate, parseDate, shiftIso } from "@/lib/periodization/utils"
 import { huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
 import {
   CLASE_CABECERA_DE_SEMANA,
+  CLASE_FILA_DE_SEMANA,
   COLUMNAS_SEMANA,
   EtiquetaDeTipoDeSemana,
+  fueraDelMes,
+  SemanaFueraDelPlan,
   SemanasConCabecera,
+  useFilaResaltada,
 } from "@/components/periodization/microcycle-grid";
 import { MarcoDelDia } from "@/components/periodization/day-cell";
 import { CLASE_TARJETA_DE_SESION, WorkoutCardBody } from "@/components/periodization/assignment-card";
@@ -87,109 +95,176 @@ interface HuecoEnDetalle {
 export function SemanasDelGrupo({
   grupoId,
   plan,
-  semanaId,
+  lunes,
+  mes = null,
+  resaltada = null,
+  salto = 0,
   verComo,
   onAbrirHueco,
   huecoAbierto,
-  horasObjetivo = null,
+  horasDe,
 }: {
   grupoId: string;
   plan: Activo;
-  /** La semana (microciclo) que se pinta. */
-  semanaId: string;
-  /** athleteId a cuyo nivel se pinta, o null = el grupo. */
+  /** Los lunes de las semanas que se pintan, en orden (las del mes abierto). */
+  lunes: readonly string[];
+  /** El mes que se ve (`YYYY-MM`): los días de los meses de al lado, apagados. */
+  mes?: string | null;
+  /** El lunes de la semana tocada en el mapa (con su anillo), o null. */
+  resaltada?: string | null;
+  /** Ver `useFilaResaltada`. */
+  salto?: number;
+  /** athleteId a cuyo nivel se pinta (en TODAS las semanas), o null = el grupo. */
   verComo: string | null;
   onAbrirHueco: (h: HuecoAbiertoDelGrupo) => void;
   huecoAbierto: HuecoAbiertoDelGrupo | null;
-  /** Las horas que el mapa prevé para esta semana, si las conoce. */
-  horasObjetivo?: number | null;
+  /** Las horas que el mapa prevé para la semana de ese lunes, si las conoce. */
+  horasDe?: (lunes: string) => number | null;
 }) {
   const ordenadas = React.useMemo(() => [...plan.semanas].sort((a, b) => a.weekStart.localeCompare(b.weekStart)), [plan.semanas]);
-  const i = ordenadas.findIndex((s) => s.id === semanaId);
-  const s = i >= 0 ? ordenadas[i]! : null;
-  const deLaSemana = React.useMemo(() => plan.huecos.filter((h) => h.microcycleId === semanaId), [plan.huecos, semanaId]);
-  const dias = React.useMemo(() => huecosPorDia(deLaSemana, semanaId), [deLaSemana, semanaId]);
+  const porLunes = React.useMemo(() => new Map(ordenadas.map((s, i) => [s.weekStart, { s, i }] as const)), [ordenadas]);
   const recibe = verComo ? (plan.recibe[verComo] ?? {}) : null;
   // «Ver como Luis» enseña también lo que cambiaste a mano en Luis, en su hueco.
   const cambiosDe = React.useMemo(
     () => new Map(plan.cambios.filter((c) => c.athleteId === verComo).map((c) => [c.slotId, c] as const)),
     [plan.cambios, verComo],
   );
+  const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
+
+  return (
+    <>
+      <SemanasConCabecera>
+        {lunes.map((l) => {
+          const enPlan = porLunes.get(l);
+          if (!enPlan) return <SemanaFueraDelPlan key={l} lunes={l} mes={mes} />;
+          return (
+            <SemanaDelGrupoFila
+              key={enPlan.s.id}
+              grupoId={grupoId}
+              plan={plan}
+              semana={enPlan.s}
+              semanasDespues={ordenadas.length - enPlan.i - 1}
+              mes={mes}
+              resaltada={l === resaltada}
+              salto={salto}
+              recibe={recibe}
+              cambiosDe={cambiosDe}
+              onAbrirHueco={onAbrirHueco}
+              huecoAbierto={huecoAbierto}
+              horasObjetivo={horasDe ? horasDe(l) : null}
+              onVer={setDetalle}
+            />
+          );
+        })}
+      </SemanasConCabecera>
+      <EntrenoDelHueco detalle={detalle} onCerrar={() => setDetalle(null)} />
+    </>
+  );
+}
+
+/** UNA semana del grupo: su cabecera (con el total de lo que se ve debajo) y sus siete días. */
+function SemanaDelGrupoFila({
+  grupoId,
+  plan,
+  semana: s,
+  semanasDespues,
+  mes,
+  resaltada,
+  salto,
+  recibe,
+  cambiosDe,
+  onAbrirHueco,
+  huecoAbierto,
+  horasObjetivo,
+  onVer,
+}: {
+  grupoId: string;
+  plan: Activo;
+  semana: Activo["semanas"][number];
+  semanasDespues: number;
+  mes: string | null;
+  resaltada: boolean;
+  salto: number;
+  recibe: Record<string, RecibeElAtleta> | null;
+  cambiosDe: ReadonlyMap<string, CambioVisible>;
+  onAbrirHueco: (h: HuecoAbiertoDelGrupo) => void;
+  huecoAbierto: HuecoAbiertoDelGrupo | null;
+  horasObjetivo: number | null;
+  onVer: (d: HuecoEnDetalle) => void;
+}) {
+  const fila = useFilaResaltada(resaltada, salto);
+  const deLaSemana = React.useMemo(() => plan.huecos.filter((h) => h.microcycleId === s.id), [plan.huecos, s.id]);
+  const dias = React.useMemo(() => huecosPorDia(deLaSemana, s.id), [deLaSemana, s.id]);
   // El TOTAL es el de lo que se ve: el del grupo, o lo que recibe Luis.
   const totales = React.useMemo(
     () => (recibe ? totalesComoAtleta(deLaSemana, recibe, cambiosDe) : totalesDeHuecos(deLaSemana)),
     [deLaSemana, recibe, cambiosDe],
   );
-  const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
-
-  if (!s) return null;
   const domingo = shiftIso(s.weekStart, 6);
 
   return (
-    <>
-      <SemanasConCabecera>
-        <div data-semana-del-grupo={s.id} className={COLUMNAS_SEMANA}>
-          <div className={cn(CLASE_CABECERA_DE_SEMANA, s.descarga && "border-dashed")}>
-            <div className="flex flex-wrap items-baseline gap-x-1.5">
-              <span className="text-sm font-semibold text-foreground">Sem {s.numero}</span>
-              <span className="font-mono tabular-nums text-muted-foreground">
-                {formatShortDate(s.weekStart)}–{formatShortDate(domingo)}
-              </span>
-            </div>
-            {s.tipo ? (
-              <div className="flex flex-wrap items-center gap-1">
-                <EtiquetaDeTipoDeSemana etiqueta={s.tipo} descarga={s.descarga} />
-              </div>
-            ) : null}
-            <p className="text-muted-foreground">
-              <span className="font-mono tabular-nums text-foreground">{deLaSemana.length}</span>{" "}
-              {deLaSemana.length === 1 ? "hueco" : "huecos"}
-            </p>
-            <DuplicarSemanaDelGrupo
-              grupoId={grupoId}
-              planId={plan.plan.id}
-              semana={{ id: s.id, numero: s.numero, weekStart: s.weekStart }}
-              huecos={deLaSemana.length}
-              semanasDespues={ordenadas.length - i - 1}
-            />
-            <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
+    <div ref={fila} data-lunes={s.weekStart} data-resaltada={resaltada} className={CLASE_FILA_DE_SEMANA}>
+      <div data-semana-del-grupo={s.id} className={COLUMNAS_SEMANA}>
+        <div className={cn(CLASE_CABECERA_DE_SEMANA, s.descarga && "border-dashed")}>
+          <div className="flex flex-wrap items-baseline gap-x-1.5">
+            <span className="text-sm font-semibold text-foreground">Sem {s.numero}</span>
+            <span className="font-mono tabular-nums text-muted-foreground">
+              {formatShortDate(s.weekStart)}–{formatShortDate(domingo)}
+            </span>
           </div>
-          {dias.map((huecos, d) => {
-            const dia = d + 1;
-            const fecha = shiftIso(s.weekStart, d);
-            return (
-              <MarcoDelDia
-                key={dia}
-                date={fecha}
-                abierto={huecoAbierto?.microcycleId === s.id && huecoAbierto.dia === dia}
-                onAnadir={() =>
-                  onAbrirHueco({
-                    microcycleId: s.id,
-                    dia,
-                    fecha,
-                    etiquetaSemana: `Sem ${s.numero} · semana del ${formatShortDate(s.weekStart)}`,
-                  })
-                }
-              >
-                {huecos.map((h) => (
-                  <TarjetaDeHueco
-                    key={h.id}
-                    grupoId={grupoId}
-                    hueco={h}
-                    carreras={plan.carrerasDelPlan}
-                    recibe={recibe ? (recibe[h.id] ?? null) : null}
-                    verComoAtleta={recibe != null}
-                    cambio={cambiosDe.get(h.id) ?? null}
-                    onVer={setDetalle}
-                  />
-                ))}
-              </MarcoDelDia>
-            );
-          })}
+          {s.tipo ? (
+            <div className="flex flex-wrap items-center gap-1">
+              <EtiquetaDeTipoDeSemana etiqueta={s.tipo} descarga={s.descarga} />
+            </div>
+          ) : null}
+          <p className="text-muted-foreground">
+            <span className="font-mono tabular-nums text-foreground">{deLaSemana.length}</span>{" "}
+            {deLaSemana.length === 1 ? "hueco" : "huecos"}
+          </p>
+          <DuplicarSemanaDelGrupo
+            grupoId={grupoId}
+            planId={plan.plan.id}
+            semana={{ id: s.id, numero: s.numero, weekStart: s.weekStart }}
+            huecos={deLaSemana.length}
+            semanasDespues={semanasDespues}
+          />
+          <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
         </div>
-      </SemanasConCabecera>
-      <EntrenoDelHueco detalle={detalle} onCerrar={() => setDetalle(null)} />
-    </>
+        {dias.map((huecos, d) => {
+          const dia = d + 1;
+          const fecha = shiftIso(s.weekStart, d);
+          return (
+            <MarcoDelDia
+              key={dia}
+              date={fecha}
+              fueraDelMes={fueraDelMes(fecha, mes)}
+              abierto={huecoAbierto?.microcycleId === s.id && huecoAbierto.dia === dia}
+              onAnadir={() =>
+                onAbrirHueco({
+                  microcycleId: s.id,
+                  dia,
+                  fecha,
+                  etiquetaSemana: `Sem ${s.numero} · semana del ${formatShortDate(s.weekStart)}`,
+                })
+              }
+            >
+              {huecos.map((h) => (
+                <TarjetaDeHueco
+                  key={h.id}
+                  grupoId={grupoId}
+                  hueco={h}
+                  carreras={plan.carrerasDelPlan}
+                  recibe={recibe ? (recibe[h.id] ?? null) : null}
+                  verComoAtleta={recibe != null}
+                  cambio={cambiosDe.get(h.id) ?? null}
+                  onVer={onVer}
+                />
+              ))}
+            </MarcoDelDia>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 

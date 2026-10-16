@@ -1,12 +1,13 @@
 /**
- * semanas-del-atleta.ts — Lo PURO de la semana abierta debajo del mapa de
- * temporada de UN ATLETA: la forma de lo que viaja de la página (servidor) a
- * la semana editable (cliente) y el armado de los bloques con sus semanas.
- * Sin BD.
+ * semanas-del-atleta.ts — Lo PURO del MES abierto debajo del mapa de
+ * temporada de UN ATLETA (sus semanas apiladas, como el calendario de TP): la
+ * forma de lo que viaja de la página (servidor) a la semana editable
+ * (cliente), qué semanas del plan caen en el mes (las que se leen enteras) y
+ * el armado de los bloques con sus semanas. Sin BD.
  *
- * La semana que se abre es la MISMA que la de la vista de semanas de
- * `/periodization/[id]` (`components/periodization/semana-editable.tsx`): lo
- * único que cambia es de dónde salen los bloques — aquí, de los del mapa
+ * Cada semana del mes es la fila de siempre
+ * (`components/periodization/semana-editable.tsx` + `microcycle-grid.tsx`):
+ * lo único propio es de dónde salen los bloques — aquí, de los del mapa
  * (`EstructuraGuardada`), con las semanas y asignaciones que lee
  * `fetchAsignacionesDeSemanas`.
  *
@@ -24,6 +25,7 @@ import type { PeriodizationDataIssue, UserSessionSummary } from "@/lib/periodiza
 import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
+import { lunesDelMes } from "./temporada";
 
 /** Lo que la semana editable necesita además de las semanas (ver `ContextoDeSemana`). */
 export interface ContextoDeLaSemanaDelAtleta {
@@ -43,13 +45,13 @@ export type SemanasDelAtleta =
       estado: "ok";
       planId: string;
       /**
-       * El lunes de la semana que viene ENTERA (con sus asignaciones). Las demás
-       * semanas viajan en esqueleto (id, fecha, tipo; sin asignaciones): para
-       * pintar una semana basta con ella, y el plan entero pesaba demasiado.
-       * `null` = ninguna (el plan no tiene la semana pedida).
+       * El mes (`YYYY-MM`) cuyas semanas del plan vienen ENTERAS (con sus
+       * asignaciones). Las demás semanas viajan en esqueleto (id, fecha, tipo;
+       * sin asignaciones): para pintar un mes basta con las suyas, y el plan
+       * entero pesaba demasiado.
        */
-      abierta: string | null;
-      /** Los bloques del plan con sus semanas (solo `abierta` con asignaciones). */
+      mes: string;
+      /** Los bloques del plan con sus semanas (solo las de `mes` con asignaciones). */
       bloques: BloqueDeSemanas[];
       /** Semanas (`microcycles.id`) que la máquina puede completar: las que tienen objetivos de zona. */
       semanasQueSePuedenCompletar: string[];
@@ -86,9 +88,18 @@ export function bloquesConSemanas(
 }
 
 /**
+ * Las semanas del plan que salen en el mes (`lunesDelMes`: también las
+ * partidas con el mes de al lado): las que se leen ENTERAS, en UNA lectura.
+ */
+export function semanasDelPlanEnElMes<S extends { lunes: string }>(guardadas: readonly S[], mes: string): S[] {
+  const delMes = new Set(lunesDelMes(mes));
+  return guardadas.filter((s) => delMes.has(s.lunes));
+}
+
+/**
  * Las semanas del plan en esqueleto (de la estructura guardada: id, fecha y
- * tipo, sin asignaciones) con las `leidas` (la semana abierta, entera) en su
- * sitio. Lo que el resto de semanas aporta a la semana abierta es su nº y su
+ * tipo, sin asignaciones) con las `leidas` (las del mes abierto, enteras) en
+ * su sitio. Lo que el resto de semanas aporta al mes abierto es su nº y su
  * fecha (`indiceDeSemanas`), y para eso basta el esqueleto.
  */
 export function semanasEnEsqueleto(
