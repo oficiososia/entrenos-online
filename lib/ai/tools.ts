@@ -79,9 +79,9 @@ import { plannedEcoFromZonePct } from "@/lib/planning/eco-load"
 import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors"
 import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization/discipline-volume"
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
-import { diasDelAtleta, horasDelBloque } from "@/lib/periodization/horas-del-bloque"
+import { diasDelAtleta, horasDelAtleta, horasDelBloque, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque"
 import { fetchPertenencia } from "@/lib/grupos/pertenencia"
-import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras"
+import { leerObjetivosEfectivos, leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras"
 import {
   composeMesocycle,
   compositionToProposal,
@@ -263,6 +263,8 @@ const listMyAthletes = tool({
       return { error: "No hemos podido cargar los atletas.", athletes: [] };
     }
 
+    // Días y horas que MANDAN (excepción → grupo → ficha), no los de la ficha.
+    const pertenencias = await leerPertenenciasDeVarios(supabase, (data ?? []).map((a) => a.id));
     const athletes = (data ?? []).map((a) => {
       const levels = (
         a.athlete_discipline_levels as unknown as Array<{
@@ -281,8 +283,8 @@ const listMyAthletes = tool({
         first_name: a.first_name,
         last_name: a.last_name,
         email: a.email,
-        available_days: a.available_days,
-        weekly_hours_target: a.weekly_hours_target,
+        available_days: diasDelAtleta(a.available_days, pertenencias.get(a.id)).dias,
+        weekly_hours_target: horasDelAtleta(a.weekly_hours_target, pertenencias.get(a.id)).horas,
         levels,
       };
     });
@@ -331,6 +333,10 @@ const getAthleteProfile = tool({
     // estructurada, la MISMA que recorta el plan del motor. Sustituye al texto
     // libre `constraints_notes`, retirado el 12-oct.
     const fichaDeportiva = await fichaDeportivaParaPrompt(athlete_id);
+    // Días y horas que MANDAN (excepción → grupo → ficha, los tres números de
+    // las horas juntos): los que usa el motor, no los de la ficha.
+    const pertenencia = await fetchPertenencia(supabase, athlete_id);
+    const horasQueMandan = horasDelAtleta(data, pertenencia);
 
     const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
       years_experience: number | null;
@@ -365,6 +371,7 @@ const getAthleteProfile = tool({
       supabase,
       athlete_id,
       "event_date, priority, sport, distance, target_ctl, tsb_target_race_day",
+      { pertenencia },
     );
     const priorityAEvent = (
       [...(goalEvents ?? [])].sort((a, b) => String(a.event_date).localeCompare(String(b.event_date))) as Array<{
@@ -389,10 +396,11 @@ const getAthleteProfile = tool({
         // entrenador escribe hoy en la ficha).
         coach_notes: data.coach_notes,
         ficha_deportiva: fichaDeportiva,
-        available_days: data.available_days,
-        weekly_hours_target: data.weekly_hours_target,
-        min_weekly_hours: data.min_weekly_hours,
-        max_weekly_hours: data.max_weekly_hours,
+        available_days: diasDelAtleta(data.available_days, pertenencia).dias,
+        weekly_hours_target: horasQueMandan.horas,
+        min_weekly_hours: horasQueMandan.minimo,
+        max_weekly_hours: horasQueMandan.maximo,
+        weekly_hours_decided_by: origenDeHorasTexto(horasQueMandan),
         modality: data.modality,
         includes_gym: data.includes_gym,
         is_active: data.is_active,
@@ -1487,9 +1495,12 @@ const proposeMicrocyclePlan = tool({
     // Las del bloque, si no las del grupo (salvo excepción), si no las de la
     // ficha: la regla única (`horasDelBloque`) que usa el sembrado del motor.
     const pertenencia = await fetchPertenencia(supabase, athlete.id);
+    // Los tres números de QUIEN MANDA, juntos: la referencia y su rango (el
+    // mínimo y el máximo del grupo si manda el grupo, nunca los de la ficha).
+    const horasQueMandan = horasDelBloque(meso.weekly_hours_target, athlete, pertenencia);
     const hours =
       hours_target ??
-      horasDelBloque(meso.weekly_hours_target, athlete.weekly_hours_target, pertenencia).horas ??
+      horasQueMandan.horas ??
       fallbackWeeklyHours(modalidadDeFicha(athlete.modality) ?? MODALIDAD_ASUMIDA);
     // Sin días declarados se asumen los 7 (`availableDaysOrAssumed`), la misma
     // suposición que el motor determinista y con el mismo nombre — antes esto
@@ -1581,8 +1592,8 @@ const proposeMicrocyclePlan = tool({
         recentWorkoutIds,
         athleteLevelN,
         isDeloadWeek,
-        weeklyHoursMin: athlete.min_weekly_hours,
-        weeklyHoursMax: athlete.max_weekly_hours,
+        weeklyHoursMin: horasQueMandan.minimo,
+        weeklyHoursMax: horasQueMandan.maximo,
         athleteModality: athlete.modality,
         includesGym: athlete.includes_gym,
       },
@@ -2901,9 +2912,11 @@ const adjustPlanVolume = tool({
       .eq("id", athleteId)
       .maybeSingle();
 
-    const weeklyTarget = athleteData?.weekly_hours_target ?? null;
-    const weeklyMin = athleteData?.min_weekly_hours ?? null;
-    const weeklyMax = athleteData?.max_weekly_hours ?? null;
+    // Las de QUIEN MANDA (excepción → grupo → ficha, los tres juntos).
+    const horasQueMandan = horasDelAtleta(athleteData, await fetchPertenencia(supabase, athleteId));
+    const weeklyTarget = horasQueMandan.horas;
+    const weeklyMin = horasQueMandan.minimo;
+    const weeklyMax = horasQueMandan.maximo;
 
     // --- 3) Leer volumen actual de los microciclos -----------------------
     const { data: currentVolumeData } = await supabase

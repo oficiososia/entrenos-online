@@ -46,6 +46,7 @@ import {
   upsertMicrocycleNote,
 } from "@/app/(app)/periodization/[id]/foto-actions";
 import { cicloOrigenLabel, cicloValueLabel } from "@/lib/periodization/vocabulario-semanas";
+import { origenDeHorasTexto, textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { estimateLongSessionHours } from "@/lib/periodization/coach-metrics";
 import {
@@ -245,22 +246,19 @@ function AthleteContextCard({ data }: { data: PeriodizationFoto }) {
         </div>
       </div>
       <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+        {/* Horas/semana: las EFECTIVAS (excepción → grupo → ficha, los tres
+            números juntos, `horasDelAtleta`) con quién las decide, como el
+            ciclo. Hasta el 16-oct pintaba las de la ficha aunque mandara el
+            grupo. */}
         <ContextField
           label="Horas/sem"
           value={
-            a.weekly_hours_target != null
-              ? `${a.weekly_hours_target.toLocaleString("es-ES")} h`
+            a.horas?.horas != null
+              ? `${a.horas.horas.toLocaleString("es-ES")} h · ${origenDeHorasTexto(a.horas)}`
               : "—"
           }
         />
-        <ContextField
-          label="Rango"
-          value={
-            a.min_weekly_hours != null && a.max_weekly_hours != null
-              ? `${a.min_weekly_hours}–${a.max_weekly_hours} h`
-              : "—"
-          }
-        />
+        <ContextField label="Rango" value={textoDelRango(a.horas?.minimo, a.horas?.maximo)} />
         {/* «Nivel» = el N1-N10 por disciplina que usa el motor
             (athlete_discipline_levels). Hasta el 12-oct pintaba aquí
             `current_fitness_level` (weak/strong), otro concepto con el mismo

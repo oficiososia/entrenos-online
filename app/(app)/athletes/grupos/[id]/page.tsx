@@ -211,6 +211,7 @@ function Temporada({
               nombre: mapa.grupo.nombre,
               ciclo: mapa.grupo.ciclo,
               horas: mapa.grupo.horas,
+              horasMaximas: mapa.grupo.horasMaximas,
               // «Ver como» el grupo: su forma mediana y lo puesto en sus huecos.
               forma: mapa.grupo.forma,
               colocada: mapa.grupo.colocada,

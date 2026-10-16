@@ -13,7 +13,13 @@
  */
 
 import type { McpSupabase } from "@/lib/mcp/client";
-import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
+import {
+  leerCarrerasEfectivasDeVarios,
+  leerObjetivosEfectivos,
+  leerPertenenciasDeVarios,
+} from "@/lib/carreras/leer-carreras";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { diasDelAtleta, horasDelAtleta, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque";
 import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 import {
   clampLimit,
@@ -199,7 +205,7 @@ export async function listAthletes(
   const catalogs = await fetchCatalogs(supabase);
   if ("error" in catalogs) return catalogs;
 
-  const [levels, pmc, eventsRes] = await Promise.all([
+  const [levels, pmc, eventsRes, pertenencias] = await Promise.all([
     fetchLevelsByAthlete(supabase, ids, catalogs),
     fetchLatestPmc(supabase, ids),
     // Las carreras que CUENTAN (las de su grupo ∪ las suyas, lib/carreras/):
@@ -210,6 +216,8 @@ export async function listAthletes(
       "id, athlete_id, name, event_date, priority, distance, sport, target_ctl",
       { desde: hoy },
     ),
+    // Las horas que MANDAN (excepción → grupo → ficha), no las de la ficha.
+    leerPertenenciasDeVarios(supabase, ids),
   ]);
 
   // Primer evento A futuro de cada atleta.
@@ -228,7 +236,7 @@ export async function listAthletes(
       activo: a.is_active,
       es_test: a.is_test,
       niveles: levels.get(a.id) ?? {},
-      horas_semana_objetivo: a.weekly_hours_target,
+      horas_semana_objetivo: horasDelAtleta(a.weekly_hours_target, pertenencias.get(a.id)).horas,
       evento_a: eventoA.get(a.id) ?? null,
       ctl: snap?.ctl ?? null,
       tsb: snap?.tsb ?? null,
@@ -277,10 +285,15 @@ export interface AthleteContext {
   activo: boolean;
   niveles: Record<string, number>;
   dias_disponibles: number[] | null;
+  /**
+   * Las horas/semana que MANDAN (excepción → grupo → ficha, los tres juntos,
+   * `horasDelAtleta`) y quién las decide («atleta», «grupo Adarraga»…).
+   */
   horas_semana: {
     objetivo: number | null;
     minimo: number | null;
     maximo: number | null;
+    decide: string;
   };
   incluye_gimnasio: boolean;
   /**
@@ -342,6 +355,9 @@ export async function getAthleteContext(
   if ("error" in catalogs) return catalogs;
 
   const avisos: string[] = [];
+  // Su grupo (fail-soft: sin grupos ⇒ null): manda en días y horas salvo excepción.
+  const pertenencia = await fetchPertenencia(supabase, athleteId);
+  const horas = horasDelAtleta(athlete, pertenencia);
 
   const [levels, pmc, thresholdsRes, overridesRes, eventsRes, injuriesRes, yearsRes] =
     await Promise.all([
@@ -362,6 +378,7 @@ export async function getAthleteContext(
         supabase,
         athleteId,
         "id, name, event_date, priority, distance, sport, target_ctl",
+        { pertenencia },
       ).then((r) => ({
         data: r.data ? [...r.data].sort((x, y) => x.event_date.localeCompare(y.event_date)).slice(0, 20) : null,
         error: r.error,
@@ -429,11 +446,12 @@ export async function getAthleteContext(
     modalidad: athlete.modality,
     activo: athlete.is_active,
     niveles: levels.get(athleteId) ?? {},
-    dias_disponibles: athlete.available_days ?? null,
+    dias_disponibles: diasDelAtleta(athlete.available_days, pertenencia).dias,
     horas_semana: {
-      objetivo: athlete.weekly_hours_target,
-      minimo: athlete.min_weekly_hours,
-      maximo: athlete.max_weekly_hours,
+      objetivo: horas.horas,
+      minimo: horas.minimo,
+      maximo: horas.maximo,
+      decide: origenDeHorasTexto(horas),
     },
     incluye_gimnasio: athlete.includes_gym,
     anios_por_disciplina: aniosPorDisciplina,

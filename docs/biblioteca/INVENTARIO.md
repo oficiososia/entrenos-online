@@ -3327,7 +3327,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>545 líneas · 12 exports · llamantes: 4 de app, 1 de test, 0 de script · `use server`</sub>
+<sub>553 líneas · 12 exports · llamantes: 4 de app, 1 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
