@@ -119,7 +119,8 @@ export interface MedidaDeAsignacion {
   tramos: TramoMedido[];
 }
 
-function positivo(v: number | null | undefined): number | null {
+/** El número si es finito y > 0; si no, `null` (sin medir no es cero). Lo usa también lib/strava/volumenes.ts. */
+export function positivo(v: number | null | undefined): number | null {
   return v != null && Number.isFinite(v) && v > 0 ? v : null;
 }
 

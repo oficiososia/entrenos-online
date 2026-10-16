@@ -59,7 +59,7 @@ import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
 import { CurvaDePotenciaDelPeriodo } from "@/components/strava/curva-de-potencia";
 import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
 import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/strava/tabla-volumenes";
-import { leerAgrupacion } from "@/lib/strava/volumenes";
+import { conservarAlComparar, leerAgrupacion } from "@/lib/strava/volumenes";
 import { leerVolumenes } from "@/lib/strava/volumenes-queries";
 import { PaceCurveChart } from "@/components/strava/pace-curve-chart";
 import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
@@ -457,6 +457,7 @@ export default async function AthleteAnalysisPage({
             base={`/athletes/${id}/analysis`}
             periodo={periodoCurva}
             hoy={toIso}
+            conservarAlComparar={conservarAlComparar(sp)}
           />
 
           <Card>

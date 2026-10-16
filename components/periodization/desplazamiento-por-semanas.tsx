@@ -23,22 +23,18 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import { lunesDe, mesesDeLasSemanas, type MesDeTemporada } from "@/lib/periodization/mapa-temporada/temporada";
-
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+import { formatShortMonth } from "@/lib/periodization/utils";
 
 /** Ancho de una columna-semana: cabe «Base 1», «C» con su dedo y «+12». */
 export const SEMANA_PX = 64;
 
-/** «Oct» o «Oct 26» (con el año). `mes` es `YYYY-MM-01`. */
-export function nombreDeMes(mes: string, conAno: boolean): string {
-  const d = new Date(`${mes}T00:00:00Z`);
-  const m = MESES[d.getUTCMonth()]!;
-  return `${m.charAt(0).toUpperCase()}${m.slice(1)}${conAno ? ` ${String(d.getUTCFullYear()).slice(2)}` : ""}`;
-}
-
-/** El nombre del mes `k` de la cabecera: con año el primero y cada enero. */
+/**
+ * El nombre del mes `k` de la cabecera («oct», o «oct 26» el primero y cada
+ * enero): el de `formatShortMonth` (lib/periodization/utils.ts), el mismo de
+ * la tabla de volúmenes. Las cabeceras lo pintan en mayúsculas con CSS.
+ */
 export function etiquetaDeMes(mes: string, k: number): string {
-  return nombreDeMes(mes, k === 0 || mes.slice(5, 7) === "01");
+  return formatShortMonth(mes, k === 0 || mes.slice(5, 7) === "01");
 }
 
 export interface Desplazamiento {

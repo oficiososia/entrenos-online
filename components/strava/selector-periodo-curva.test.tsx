@@ -71,6 +71,19 @@ describe("SelectorPeriodoCurva", () => {
     expect(screen.getAllByRole("link", { name: "6 m" })[1].getAttribute("href")).toBe(`${BASE}?curva=6m&comparar=no`);
   });
 
+  it("«Comparar» CONSERVA la agrupación de volúmenes (`vol`); los botones de periodo no", () => {
+    render(
+      <SelectorPeriodoCurva
+        base={BASE}
+        periodo={leerPeriodoCurva({ curva: "90d" }, HOY)}
+        hoy={HOY}
+        conservarAlComparar={{ vol: "meses" }}
+      />,
+    );
+    expect(screen.getByRole("switch", { name: "Comparar" }).getAttribute("href")).toBe(`${BASE}?curva=90d&comparar=no&vol=meses`);
+    expect(screen.getByRole("link", { name: "1 año" }).getAttribute("href")).toBe(`${BASE}?curva=1a`);
+  });
+
   it("sin «Fechas» no hay formulario", () => {
     pintar({ curva: "6m" });
     expect(screen.queryByLabelText("Desde")).toBeNull();

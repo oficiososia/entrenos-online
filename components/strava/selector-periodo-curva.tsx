@@ -36,11 +36,18 @@ export function SelectorPeriodoCurva({
   base,
   periodo,
   hoy,
+  conservarAlComparar,
 }: {
   /** La ruta de la página (`/athletes/<id>/analysis`). */
   base: string;
   periodo: PeriodoCurva;
   hoy: string;
+  /**
+   * Lo que «Comparar» conserva de la URL (la agrupación de volúmenes, `vol`):
+   * poner o quitar el anterior no cambia el periodo. Los botones de periodo
+   * no lo conservan, a propósito.
+   */
+  conservarAlComparar?: Readonly<Record<string, string>>;
 }) {
   const opciones = opcionesDelSelector(hoy);
   const { preset, comparar } = periodo;
@@ -93,6 +100,7 @@ export function SelectorPeriodoCurva({
               comparar: !comparar,
               desde: periodo.fechasPedidas?.desde,
               hasta: periodo.fechasPedidas?.hasta,
+              extra: conservarAlComparar,
             })}
             scroll={false}
             role="switch"

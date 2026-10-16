@@ -363,7 +363,7 @@ export interface MesocycleRow {
  * fiar) que falló y degradó con gracia en vez de tumbar la carga entera.
  */
 export interface PeriodizationDataIssue {
-  query: "assignments" | "workouts" | "sessions";
+  query: "assignments" | "workouts" | "sessions" | "strength_items";
   /** Mensaje crudo de Postgres/PostgREST (logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }

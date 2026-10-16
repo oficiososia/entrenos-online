@@ -109,6 +109,18 @@ describe("anteriorDelPeriodo — con qué se compara cada periodo", () => {
     });
   });
 
+  it("la temporada por semanas (desde el lunes 29-jun): el anterior empieza el 29-jun de hace un año, con los MISMOS días", () => {
+    expect(anteriorDelPeriodo("temporada", { desde: "2026-06-29", hasta: "2026-10-16" })).toEqual({
+      desde: "2025-06-29",
+      hasta: "2025-10-16",
+    });
+    // Con un 29 de febrero en las filas, los mismos días acaban un día después del mismo día de calendario.
+    expect(anteriorDelPeriodo("temporada", { desde: "2027-07-01", hasta: "2028-03-10" })).toEqual({
+      desde: "2026-07-01",
+      hasta: "2027-03-11",
+    });
+  });
+
   it("el 1-jul (un día de temporada) contra el 1-jul de la pasada", () => {
     expect(anteriorDelPeriodo("temporada", { desde: "2026-07-01", hasta: "2026-07-01" })).toEqual({
       desde: "2025-07-01",

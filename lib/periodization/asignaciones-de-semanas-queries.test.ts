@@ -21,12 +21,16 @@ interface TableConfig {
   faltaColumna?: { columna: string; error: FakeError };
 }
 
-function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = []) {
+/** El tamaño de cada lista `.in()` pedida, por tabla (para ver los lotes). */
+type TamanosDeIn = Record<string, number[]>;
+
+function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = [], tamanos: TamanosDeIn = {}) {
   function builder(table: string) {
     llamadas.push(table);
     const cfg: TableConfig = tables[table] ?? { rows: [] };
     const inFilters: Array<{ col: string; vals: unknown[] }> = [];
     let columnas = "";
+    let rango: [number, number] | null = null;
     const api = {
       select(cols?: string) {
         columnas = cols ?? "";
@@ -34,14 +38,21 @@ function fakeClient(tables: Record<string, TableConfig>, llamadas: string[] = []
       },
       in(col: string, vals: unknown[]) {
         inFilters.push({ col, vals });
+        (tamanos[table] ??= []).push(vals.length);
         return api;
       },
       order() {
         return api;
       },
+      // Como PostgREST: devuelve solo el trozo pedido (y nunca más de 1.000).
+      range(desde: number, hasta: number) {
+        rango = [desde, hasta];
+        return api;
+      },
       then(onFulfilled?: (v: { data: unknown; error: unknown }) => unknown, onRejected?: (e: unknown) => unknown) {
         let rows = cfg.rows;
         for (const f of inFilters) rows = rows.filter((r) => f.vals.includes(r[f.col]));
+        rows = rango ? rows.slice(rango[0], Math.min(rango[1] + 1, rango[0] + 1000)) : rows.slice(0, 1000);
         const falta = cfg.faltaColumna && columnas.includes(cfg.faltaColumna.columna) ? cfg.faltaColumna.error : null;
         const res = cfg.error || falta ? { data: null, error: cfg.error ?? falta } : { data: rows, error: null };
         return Promise.resolve(res).then(onFulfilled, onRejected);
@@ -185,6 +196,50 @@ describe("fetchAsignacionesDeSemanas", () => {
     const r = await fetchAsignacionesDeSemanas(PLAN, [], { soloSemanas: ["s2"] });
     expect(r.semanas.map((s) => s.id)).toEqual(["s2"]);
     expect(r.semanas[0]!.assignments.map((a) => a.id)).toEqual(["a1"]);
+  });
+
+  it("las asignaciones PAGINAN: 40 semanas con más de 1.000 sesiones salen todas (PostgREST corta en 1.000 sin avisar)", async () => {
+    const muchas = Array.from({ length: 1250 }, (_, i) => ({
+      ...tablas().workout_assignments!.rows[0]!,
+      id: `a-${String(i).padStart(5, "0")}`,
+      microcycle_id: "s2",
+    }));
+    clientRef.client = fakeClient(tablas({ workout_assignments: { rows: muchas } }));
+    const r = await fetchAsignacionesDeSemanas(PLAN, ["b1"]);
+    expect(r.semanas.find((s) => s.id === "s2")!.assignments).toHaveLength(1250);
+    expect(r.dataIssues).toEqual([]);
+  });
+
+  it("las listas `.in()` van por LOTES acotados (cientos de uuids no caben en una URL)", async () => {
+    const tamanos: Record<string, number[]> = {};
+    const muchas = Array.from({ length: 250 }, (_, i) => ({
+      ...tablas().workout_assignments!.rows[0]!,
+      id: `a-${i}`,
+      workout_id: 1000 + i,
+      session_id: `ses-${i}`,
+    }));
+    clientRef.client = fakeClient(tablas({ workout_assignments: { rows: muchas } }), [], tamanos);
+    await fetchAsignacionesDeSemanas(PLAN, ["b1"]);
+    for (const tabla of ["strength_session_items", "workouts", "workout_sessions"]) {
+      expect(tamanos[tabla], tabla).toEqual([100, 100, 50]);
+    }
+  });
+
+  it("un fallo de los ítems de FUERZA ya no se traga: se declara (sin ellos, una sesión de fuerza puede dejar de contar)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    clientRef.client = fakeClient(
+      tablas({ strength_session_items: { rows: [], error: { code: "57014", message: "canceling statement due to statement timeout" } } }),
+    );
+    const r = await fetchAsignacionesDeSemanas(PLAN, ["b1"]);
+    expect(r.dataIssues).toEqual([
+      { query: "strength_items", message: "canceling statement due to statement timeout (código 57014)" },
+    ]);
+    // La tabla que aún no existe sigue siendo un aviso, no un fallo.
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    clientRef.client = fakeClient(
+      tablas({ strength_session_items: { rows: [], error: { code: "PGRST205", message: "Could not find the table" } } }),
+    );
+    expect((await fetchAsignacionesDeSemanas(PLAN, ["b1"])).dataIssues).toEqual([]);
   });
 
   it("con `soloSemanas` vacío no hace ni una consulta", async () => {

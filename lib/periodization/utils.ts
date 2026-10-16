@@ -152,10 +152,17 @@ export function formatShortDate(iso: string): string {
   return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
 }
 
-/** Mes corto con su año en dos cifras (e.g., "oct 26"): la fila de un mes. */
-export function formatShortMonth(iso: string): string {
+/**
+ * El mes corto, con su año en dos cifras si se pide: "oct" o "oct 26". EL
+ * nombre de mes de las tablas: la fila de un mes de la tabla de volúmenes y la
+ * cabecera de meses del mapa y de la tabla del equipo
+ * (`components/periodization/desplazamiento-por-semanas.tsx`, que lo pinta en
+ * mayúsculas con CSS).
+ */
+export function formatShortMonth(iso: string, conAno = true): string {
   const d = parseDate(iso);
-  return `${SHORT_MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear() % 100).padStart(2, "0")}`;
+  const mes = SHORT_MONTHS[d.getUTCMonth()]!;
+  return conAno ? `${mes} ${String(d.getUTCFullYear() % 100).padStart(2, "0")}` : mes;
 }
 
 export function formatLongDate(iso: string): string {

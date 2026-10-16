@@ -8,11 +8,13 @@ import path from "node:path";
  * Semanas, Meses, 90 d, 1 año, Todo y Comparar, en el iPad apaisado
  * (1366×1024) y vertical (1024×1366).
  *
- * Exige (y FALLA si no): un solo selector de periodo en la página, la tarjeta
- * «Volúmenes» la primera tras él, la cabecera de dos niveles, el número de
- * filas que toca a cada periodo, el plan de octubre en «Meses» (su plan empieza
- * el 19-oct, dentro del mes en curso), «Anterior» y «Δ» solo con «Comparar»,
- * el «—» del D+ que TrainingPeaks no trae, que el documento no desborde en
+ * Exige (y FALLA si no): que unas «Fechas» absurdas no tumben la ficha, un
+ * solo selector de periodo en la página, la tarjeta «Volúmenes» la primera
+ * tras él, la cabecera de dos niveles, las filas que tocan a cada periodo
+ * (calculadas con aritmética de fechas propia: no caducan), «plan» solo en las
+ * filas con algo puesto, «Anterior» y «Δ» solo con «Comparar» (que conserva
+ * Semanas | Meses), el Total sin plan cuando no todas las filas lo tienen, el
+ * «—» del D+ que TrainingPeaks no trae, que el documento no desborde en
  * horizontal (la tabla desplaza dentro de su caja) y CERO errores de consola.
  * Capturas en `.qa-shots/volumenes-*.png`.
  *
@@ -37,13 +39,6 @@ test.use({ navigationTimeout: 180_000, actionTimeout: 60_000 });
 function captura(nombre: string): string {
   fs.mkdirSync(OUT_DIR, { recursive: true });
   return path.join(OUT_DIR, `volumenes-${nombre}.png`);
-}
-
-/** Meses desde `desde` (AAAA-MM) hasta `hasta` (AAAA-MM), ambos incluidos. */
-function mesesEntre(desde: string, hasta: string): number {
-  const [a1, m1] = desde.split("-").map(Number);
-  const [a2, m2] = hasta.split("-").map(Number);
-  return (a2! - a1!) * 12 + (m2! - m1!) + 1;
 }
 
 async function tabla(page: Page) {
@@ -127,6 +122,57 @@ async function contraste(page: Page, selector: string): Promise<{ ratio: number;
   });
 }
 
+/* ---------------------------------------------------------------------------
+ * LO ESPERADO, con aritmética de fechas PROPIA del test (no con las funciones
+ * de la implementación): así el test no da por bueno lo que ella calcule mal,
+ * y no caduca (antes, «14 semanas» fallaba en domingo y las listas de meses
+ * dejaban de valer en noviembre). «Hoy» es el de la página: el día UTC.
+ * ------------------------------------------------------------------------- */
+
+const MES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+const DIA_MS = 86_400_000;
+
+function hoyUtc(): Date {
+  const d = new Date();
+  return new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()));
+}
+const masDias = (d: Date, n: number) => new Date(d.getTime() + n * DIA_MS);
+const lunesDe = (d: Date) => masDias(d, -((d.getUTCDay() + 6) % 7));
+const isoDe = (d: Date) => d.toISOString().slice(0, 10);
+/** Semanas ISO (de lunes) que tocan `[a, b]`. */
+const semanasEntre = (a: Date, b: Date) => Math.round((lunesDe(b).getTime() - lunesDe(a).getTime()) / (7 * DIA_MS)) + 1;
+/** «oct 26» de los meses que tocan `[a, b]`, del más reciente al más antiguo. */
+function mesesEntre(a: Date, b: Date): string[] {
+  const out: string[] = [];
+  for (let y = b.getUTCFullYear(), m = b.getUTCMonth(); y > a.getUTCFullYear() || (y === a.getUTCFullYear() && m >= a.getUTCMonth()); ) {
+    out.push(`${MES[m]} ${String(y % 100).padStart(2, "0")}`);
+    if (--m < 0) {
+      m = 11;
+      y -= 1;
+    }
+  }
+  return out;
+}
+/** El primer día de «1 año»: el mismo día de hace un año (o el último de ese mes) más uno. */
+function desdeDeUnAno(hoy: Date): Date {
+  const y = hoy.getUTCFullYear() - 1;
+  const m = hoy.getUTCMonth();
+  const ultimo = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
+  return masDias(new Date(Date.UTC(y, m, Math.min(hoy.getUTCDate(), ultimo))), 1);
+}
+/** Lo planificado al atleta de pruebas (DATO de la base, no fecha): ocho sesiones del 19-oct al 9-nov de 2026. */
+const LUNES_CON_PLAN = ["2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"];
+const MESES_CON_PLAN = ["oct 26", "nov 26"];
+/** La primera actividad del atleta de pruebas (DATO): julio de 2024 (TrainingPeaks). */
+const PRIMERA_ACTIVIDAD = new Date(Date.UTC(2024, 6, 1));
+
+/** Las filas que llevan «plan» en su etiqueta. */
+async function filasConPlan(page: Page): Promise<string[]> {
+  return (await tabla(page)).locator("tbody tr th").evaluateAll((ths) =>
+    ths.filter((th) => th.children[1]?.textContent === "plan").map((th) => (th.firstElementChild?.textContent ?? "").trim()),
+  );
+}
+
 test.describe("@devtest @auth-required tabla de volúmenes", () => {
   for (const vp of VIEWPORTS) {
     test(`Semanas, Meses, 90 d, 1 año, Todo y Comparar a ${vp.nombre}`, async ({ page }) => {
@@ -135,8 +181,18 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
         if (m.type() === "error") errores.push(m.text());
       });
       page.on("pageerror", (e) => errores.push(String(e)));
+      const hoy = hoyUtc();
 
       await page.setViewportSize({ width: vp.width, height: vp.height });
+
+      // ── Unas «Fechas» con un año absurdo NO tumban la ficha (era un 500) ──
+      await page.goto(`/athletes/${ATLETA}/analysis?curva=fechas&desde=1026-10-01&hasta=${isoDe(hoy)}&comparar=1`, {
+        waitUntil: "domcontentloaded",
+      });
+      await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
+      await expect(page.getByRole("alert").filter({ hasText: "«Desde» es anterior a 2000." })).toBeVisible();
+      await expect(page.getByTestId("tabla-volumenes")).toBeVisible();
+
       await page.goto(`/athletes/${ATLETA}/analysis?curva=90d`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
       // (Hay otra pestaña que contiene «carga»: «Análisis y carga», la de la ficha.)
@@ -169,40 +225,46 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
         "ses", "h:mm",
         "h:mm", "ses", "TSS",
       ]);
-      // 90 d desde el viernes 16-oct-2026: del lunes 13-jul al lunes 12-oct, 14 semanas.
+      // 90 d: las semanas ISO que tocan [hoy − 89, hoy], la más reciente arriba.
+      const desde90 = masDias(hoy, -89);
       const semanas = await etiquetasDeFila(page);
-      expect(semanas).toHaveLength(14);
-      expect(semanas[0]).toMatch(/^\d{1,2} [a-z]{3,4}$/);
+      expect(semanas).toHaveLength(semanasEntre(desde90, hoy));
+      expect(semanas[0]).toMatch(/^\d{1,2} [a-z]{3,4} \d{4}$/);
+      // Llevan «plan» justo las semanas con algo puesto (y solo esas).
+      const lunesFilas: string[] = [];
+      for (let l = lunesDe(desde90); l <= hoy; l = masDias(l, 7)) lunesFilas.push(isoDe(l));
+      expect((await filasConPlan(page)).length).toBe(lunesFilas.filter((l) => LUNES_CON_PLAN.includes(l)).length);
       expect(await pieDeTabla(page)).toEqual(["Total", "Media", "Anterior", "Δ"]);
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-90d-semanas`) });
 
-      // ── Meses (el mismo periodo): octubre trae el plan que empieza el 19 ──
+      // ── Meses (el mismo periodo) ──────────────────────────────────────────
       await tocar(page, "Agrupación", "Meses", /vol=meses/, "Mes");
       const meses90 = await etiquetasDeFila(page);
-      expect(meses90).toEqual(["oct 26", "sep 26", "ago 26", "jul 26"]);
-      const octubre = (await tabla(page)).locator("tbody tr").first().locator("th");
-      await expect(octubre).toContainText("plan");
+      expect(meses90).toEqual(mesesEntre(desde90, hoy));
+      expect(await filasConPlan(page)).toEqual(meses90.filter((m) => MESES_CON_PLAN.includes(m)));
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-90d-meses`) });
 
-      // ── Comparar fuera: sin «Anterior» ni «Δ» ─────────────────────────────
+      // ── Comparar fuera: sin «Anterior» ni «Δ», y SIGUE por meses ──────────
       await page.getByRole("switch", { name: "Comparar" }).click();
       await page.waitForURL(/comparar=no/, { timeout: 180_000 });
+      expect(page.url()).toContain("vol=meses");
       await expect.poll(() => pieDeTabla(page), { timeout: 180_000 }).toEqual(["Total", "Media"]);
+      await expect((await tabla(page)).locator("thead tr").first().locator("th").first()).toHaveText("Mes");
       await page.mouse.move(1, 1);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-90d-sin-comparar`) });
       await page.getByRole("switch", { name: "Comparar" }).click();
       await page.waitForURL((u) => !u.search.includes("comparar=no"), { timeout: 180_000 });
+      expect(page.url()).toContain("vol=meses");
       await expect.poll(() => pieDeTabla(page), { timeout: 180_000 }).toEqual(["Total", "Media", "Anterior", "Δ"]);
 
-      // ── 1 año: por meses (por defecto, > 26 semanas) ──────────────────────
+      // ── 1 año: por meses (por defecto, > 26 semanas); cambiar de periodo deja caer `vol` ──
       await tocar(page, "Periodo", "1 año", /curva=1a/, "Mes");
       expect(page.url()).not.toContain("vol=");
+      const desde1a = desdeDeUnAno(hoy);
       const meses1a = await etiquetasDeFila(page);
-      expect(meses1a).toHaveLength(13); // oct 25 … oct 26
-      expect(meses1a[0]).toBe("oct 26");
-      expect(meses1a.at(-1)).toBe("oct 25");
+      expect(meses1a).toEqual(mesesEntre(desde1a, hoy));
       // El D+ de las salidas de TrainingPeaks no existe: «—», no 0.
       const dPlus = await (await tabla(page)).locator("tbody tr").evaluateAll((trs) =>
         trs.map((tr) => (tr.querySelectorAll("td")[5]?.firstElementChild?.textContent ?? "").trim()),
@@ -214,35 +276,36 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       // 1 año por semanas, pedido a mano: la URL manda.
       await tocar(page, "Agrupación", "Semanas", /vol=semanas/, "Semana");
       const semanas1a = await etiquetasDeFila(page);
-      expect(semanas1a.length).toBeGreaterThanOrEqual(53);
-      // Las del año pasado llevan su año: «20 oct 25».
-      expect(semanas1a.at(-1)).toMatch(/ 25$/);
+      expect(semanas1a).toHaveLength(semanasEntre(desde1a, hoy));
+      // La más antigua lleva su año, el del lunes de su semana.
+      expect(semanas1a.at(-1)).toMatch(new RegExp(` ${lunesDe(desde1a).getUTCFullYear()}$`));
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-1a-semanas`) });
 
-      // ── Todo: por meses, desde la primera actividad (jul 24, TrainingPeaks) ─
+      // ── Todo: por meses, desde la primera actividad ───────────────────────
       await tocar(page, "Periodo", "Todo", /curva=todo/, "Mes");
       const todo = await etiquetasDeFila(page);
-      expect(todo[0]).toBe("oct 26");
-      expect(todo.at(-1)).toBe("jul 24");
-      expect(todo).toHaveLength(mesesEntre("2024-07", "2026-10"));
+      expect(todo).toEqual(mesesEntre(PRIMERA_ACTIVIDAD, hoy));
       // En «todo» no hay anterior.
       expect(await pieDeTabla(page)).toEqual(["Total", "Media"]);
-      // El plan solo existe en oct 26 y solo de nado y bici: en el Total y la
-      // Media, Carrera y Fuerza enseñan solo lo hecho (nada de «0:00» de plan).
+      // El plan no está en TODOS los meses: el Total y la Media enseñan solo lo
+      // hecho (una línea por celda), nada de un plan de unas filas contra lo
+      // hecho de todas, ni «0:00» de plan.
       for (const agregado of ["Total", "Media"]) {
         const n = await lineasDelPie(page, agregado);
+        expect(n.slice(0, 3), `${agregado}: Nado solo hecho`).toEqual([1, 1, 1]);
         expect(n.slice(7, 11), `${agregado}: Carrera solo hecho`).toEqual([1, 1, 1, 1]);
         expect(n.slice(11, 13), `${agregado}: Fuerza solo hecho`).toEqual([1, 1]);
-        expect(n.slice(0, 3), `${agregado}: Nado con su plan`).toEqual([2, 2, 2]);
+        expect(n.slice(13, 16), `${agregado}: Total solo hecho`).toEqual([1, 1, 1]);
       }
+      expect(await filasConPlan(page)).toEqual(todo.filter((m) => MESES_CON_PLAN.includes(m)));
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-todo`) });
       await page.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-todo-pantalla`) });
 
       // ── Vuelta a 90 d ─────────────────────────────────────────────────────
       await tocar(page, "Periodo", "90 d", /curva=90d/, "Semana");
-      expect(await etiquetasDeFila(page)).toHaveLength(14);
+      expect(await etiquetasDeFila(page)).toHaveLength(semanasEntre(desde90, hoy));
       // La curva de potencia sigue el periodo y ya no lleva selector dentro.
       const curva = page.locator('[data-slot="card"]').filter({ has: page.locator('[data-slot="card-title"]', { hasText: "Curva de potencia" }) });
       await expect(curva).toHaveCount(1);
@@ -291,15 +354,14 @@ test.describe("@devtest @auth-required tabla de volúmenes en claro", () => {
       await page.mouse.move(1, 1);
       await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-90d-semanas`) });
 
-      // Meses: octubre con su plan.
+      // Meses.
       await tocar(page, "Agrupación", "Meses", /vol=meses/, "Mes");
-      await medir("línea del plan", '[data-testid="tabla-volumenes"] tbody tr:first-child td > div:nth-child(2)');
-      await medir("etiqueta «plan»", '[data-testid="tabla-volumenes"] tbody tr:first-child th > div:nth-child(2)');
       await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-90d-meses`) });
 
-      // Todo por meses.
+      // Todo por meses: siempre incluye los meses con plan del atleta de pruebas (oct y nov 26).
       await tocar(page, "Periodo", "Todo", /curva=todo/, "Mes");
-      await medir("línea del plan en el Total", '[data-testid="tabla-volumenes"] tfoot tr:first-child td > div:nth-child(2)');
+      await medir("línea del plan", '[data-testid="tabla-volumenes"] tbody td > div:nth-child(2)');
+      await medir("etiqueta «plan»", '[data-testid="tabla-volumenes"] tbody th > div:nth-child(2)');
       await sinDesborde(page);
       await tarjeta.screenshot({ animations: "disabled", path: captura(`claro-${vp.nombre}-todo`) });
 

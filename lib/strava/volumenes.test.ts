@@ -14,8 +14,9 @@ import { leerPeriodoCurva } from "./periodo-curva";
 import {
   agrupacionPorDefecto,
   columnaDeLoHecho,
+  celdaVacia,
+  conservarAlComparar,
   etiquetaDeFila,
-  etiquetaDeRango,
   hrefDeAgrupacion,
   leerAgrupacion,
   muestraPlan,
@@ -158,14 +159,70 @@ describe("filas por semana y por mes — enteras, el borde de cada periodo", () 
     expect(leerAgrupacion({ vol: "meses" }, P90)).toBe("meses");
     expect(leerAgrupacion({ vol: "años" }, P90)).toBe("semanas");
     expect(hrefDeAgrupacion("/a", P90, "meses")).toBe("/a?curva=90d&vol=meses");
+    // «Comparar» conserva la agrupación pedida; sin pedirla, nada que conservar.
+    expect(conservarAlComparar({ curva: "90d", vol: "meses" })).toEqual({ vol: "meses" });
+    expect(conservarAlComparar({ curva: "90d" })).toEqual({});
   });
 
-  it("etiquetas: «13 oct» (otro año, «13 oct 25») y «oct 26»", () => {
-    expect(etiquetaDeFila({ inicio: "2026-10-12", fin: "2026-10-18" }, "semanas", HOY)).toBe("12 oct");
-    expect(etiquetaDeFila({ inicio: "2025-10-13", fin: "2025-10-19" }, "semanas", HOY)).toBe("13 oct 25");
-    expect(etiquetaDeFila({ inicio: "2026-10-01", fin: "2026-10-31" }, "meses", HOY)).toBe("oct 26");
-    expect(etiquetaDeRango({ desde: "2026-04-08", hasta: "2026-07-12" }, HOY)).toBe("8 abr – 12 jul");
-    expect(etiquetaDeRango({ desde: "2025-07-01", hasta: "2025-10-16" }, HOY)).toBe("1 jul 25 – 16 oct 25");
+  it("etiquetas con el formato de las fechas de la curva: «12 oct 2026»; el mes, «oct 26»; el anterior, su rango", () => {
+    expect(etiquetaDeFila({ inicio: "2026-10-12", fin: "2026-10-18" }, "semanas")).toBe("12 oct 2026");
+    expect(etiquetaDeFila({ inicio: "2025-10-13", fin: "2025-10-19" }, "semanas")).toBe("13 oct 2025");
+    expect(etiquetaDeFila({ inicio: "2026-10-01", fin: "2026-10-31" }, "meses")).toBe("oct 26");
+    expect(tabla({}).anterior!.etiqueta).toBe("8 abr 2026 – 12 jul 2026");
+  });
+});
+
+describe("la Media — sin la fila en curso", () => {
+  it("la semana de hoy (a medias) cuenta en el Total y no en la Media: 2 h en 13 semanas acabadas", () => {
+    const t = tabla({
+      actividades: [act("2026-10-05", "Ride", { moving_time_s: 7200 }), act("2026-10-14", "Ride", { moving_time_s: 3600 })],
+    });
+    expect(t.filas).toHaveLength(14);
+    expect(textoDeHoras(t.total.hecho.columnas.ciclismo.segundos)).toBe("3:00");
+    // 7200 s / 13 semanas = 554 s → «0:09» (con la de hoy serían 10800 / 14 → «0:13»).
+    expect(textoDeHoras(t.media!.hecho.columnas.ciclismo.segundos)).toBe("0:09");
+  });
+
+  it("sin ninguna fila acabada (solo la de hoy) no hay Media", () => {
+    const soloHoy = leerPeriodoCurva({ curva: "fechas", desde: "2026-10-13", hasta: HOY }, HOY);
+    expect(tabla({ periodo: soloHoy, actividades: [act("2026-10-14", "Ride")] }).media).toBeNull();
+  });
+
+  it("un periodo pasado (sin la fila de hoy) promedia todas sus filas", () => {
+    const pasado = leerPeriodoCurva({ curva: "fechas", desde: "2026-09-07", hasta: "2026-09-20" }, HOY);
+    const t = tabla({ periodo: pasado, actividades: [act("2026-09-08", "Ride", { moving_time_s: 7200 })] });
+    expect(t.filas).toHaveLength(2);
+    expect(textoDeHoras(t.media!.hecho.columnas.ciclismo.segundos)).toBe("1:00");
+  });
+});
+
+describe("el brick — las horas de carrera de una sesión de bici se ven en su columna", () => {
+  it("la carrera del brick no es una sesión de carrera, pero su celda no se oculta y lleva su plan", () => {
+    const brick = {
+      scheduled_date: "2026-10-14",
+      planned_tss: null,
+      generated_status: null,
+      workout: null,
+      session: {
+        id: "s-brick",
+        name: "Brick",
+        notes: null,
+        total_duration_estimate_s: null,
+        discipline: { id: 2, code: "ciclismo", name: "Ciclismo" },
+        segments: [
+          { id: "g1", position: 1, segment_kind: "main", workout: null, custom_description: null, duration_seconds: 3600, volume_meters: null, notes: null, discipline_code: "ciclismo" },
+          { id: "g2", position: 2, segment_kind: "main", workout: null, custom_description: null, duration_seconds: 1200, volume_meters: null, notes: null, discipline_code: "carrera" },
+        ],
+      },
+    } as unknown as AsignacionConCarga;
+    const t = tabla({ asignaciones: [brick] });
+    const plan = t.filas[0].plan!;
+    expect(plan.columnas.carrera.sesiones).toBe(0);
+    expect(textoDeHoras(plan.columnas.carrera.segundos)).toBe("0:20");
+    expect(muestraPlan(plan, "carrera")).toBe(true);
+    expect(celdaVacia(t.filas[0].hecho, plan, "carrera")).toBe(false);
+    // Sin nada de carrera a ningún lado, la celda sí se oculta.
+    expect(celdaVacia(t.filas[1].hecho, t.filas[1].plan, "carrera")).toBe(true);
   });
 });
 
@@ -387,7 +444,7 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
       expect(muestraPlan(fila.plan, "carrera")).toBe(false);
     }
     // Ni el Total ni la Media llevan plan en Carrera (ni en Bici ni en Fuerza); sí en Nado y en el grupo Total.
-    for (const agregado of [t.total.plan, t.media.plan]) {
+    for (const agregado of [t.total.plan, t.media!.plan]) {
       expect(muestraPlan(agregado, "carrera")).toBe(false);
       expect(muestraPlan(agregado, "ciclismo")).toBe(false);
       expect(muestraPlan(agregado, "fuerza")).toBe(false);
@@ -408,13 +465,13 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
     expect(unaSola.filas[0].plan!.sesiones).toBe(1);
     expect(unaSola.filas[1].plan).toBeNull();
     expect(unaSola.total.plan).toBeNull();
-    expect(unaSola.media.plan).toBeNull();
+    expect(unaSola.media!.plan).toBeNull();
     const lasDos = tabla({
       periodo: DOS_SEMANAS,
       asignaciones: [puesta("2026-10-06", "natacion", { metros: 2000 }), puesta("2026-10-13", "natacion", { metros: 3000 })],
     });
     expect(lasDos.total.plan!.sesiones).toBe(2);
-    expect(lasDos.media.plan).not.toBeNull();
+    expect(lasDos.media!.plan).not.toBeNull();
   });
 
   it("una fila sin nada puesto no tiene plan (solo lo hecho), y el plan que no se pudo leer tampoco", () => {

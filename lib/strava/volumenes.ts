@@ -36,7 +36,9 @@
  *   · «otros» se queda en su columna y no entra en el Total.
  *   · TSS: las reglas del PMC (solo las tres disciplinas, de por sí).
  * El Total y la Media llevan plan SOLO si TODAS las filas lo tienen: sumar el
- * plan de unas filas contra lo hecho de todas compara cosas distintas.
+ * plan de unas filas contra lo hecho de todas compara cosas distintas. La
+ * Media no cuenta la fila en curso (la semana o el mes de hoy, a medias, la
+ * bajaría); el Total sí.
  *
  * Filas: las semanas ISO (lunes) o los meses naturales que tocan el periodo,
  * ENTEROS. Lo planificado cubre la fila entera (también los días que faltan
@@ -48,19 +50,27 @@
  * ninguno lo traía, «—»; si unos sí y otros no, «≥» delante: es un mínimo.
  *
  * «Comparar»: lo hecho en `anteriorDelPeriodo` de los días que cubren las
- * filas (hasta hoy). Así el anterior tiene los mismos días que la tabla y no
- * pisa su primera fila.
+ * filas (hasta hoy): los MISMOS días, justo antes de la primera fila (la
+ * temporada en curso, el mismo tramo un año antes, ver `anteriorDelPeriodo`).
+ * Así no pisa su primera fila ni compara un trozo más corto.
  *
  * Puro (sin BD ni React). Lo prueba `volumenes.test.ts`.
  */
 import { formatHorasMinutos, formatNumber, formatNumberConSigno } from "@/lib/format";
 import type { Actividad } from "@/lib/actividades/fusion";
 import { lunesDe, medidaDeCarga, type AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
-import { totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
-import { daysBetween, formatDate, formatShortDate, formatShortMonth, parseDate, shiftIso } from "@/lib/periodization/utils";
+import { positivo, totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
+import { daysBetween, enumerateWeekStarts, formatDate, formatShortMonth, parseDate, shiftIso } from "@/lib/periodization/utils";
 import { esDeporteDeFuerza, sportToDiscipline } from "./discipline";
 import { cargaDiaria, type CorreccionDeCarga } from "./metrics";
-import { anteriorDelPeriodo, hrefDelPeriodo, type PeriodoCurva, type RangoDeDias } from "./periodo-curva";
+import {
+  anteriorDelPeriodo,
+  fechaCorta,
+  hrefDelPeriodo,
+  textoDelRango,
+  type PeriodoCurva,
+  type RangoDeDias,
+} from "./periodo-curva";
 
 /* ------------------------------------------------------------ Agrupación */
 
@@ -83,11 +93,27 @@ export function agrupacionPorDefecto(periodo: Pick<PeriodoCurva, "desde" | "hast
     : "meses";
 }
 
-/** La agrupación de la URL (`?vol=…`); sin ella, o si no se entiende, la de por defecto. */
-export function leerAgrupacion(sp: ParametrosUrl, periodo: Pick<PeriodoCurva, "desde" | "hasta">): Agrupacion {
+/** La agrupación que la URL pide EXPLÍCITAMENTE (`?vol=…`), o `null`. */
+export function agrupacionPedida(sp: ParametrosUrl): Agrupacion | null {
   const v = sp[PARAM_AGRUPACION];
   const pedido = Array.isArray(v) ? v[0] : v;
-  return pedido === "semanas" || pedido === "meses" ? pedido : agrupacionPorDefecto(periodo);
+  return pedido === "semanas" || pedido === "meses" ? pedido : null;
+}
+
+/** La agrupación de la URL (`?vol=…`); sin ella, o si no se entiende, la de por defecto. */
+export function leerAgrupacion(sp: ParametrosUrl, periodo: Pick<PeriodoCurva, "desde" | "hasta">): Agrupacion {
+  return agrupacionPedida(sp) ?? agrupacionPorDefecto(periodo);
+}
+
+/**
+ * Lo que «Comparar» conserva de la URL: la agrupación, si se pidió (poner o
+ * quitar el anterior no cambia el periodo, así que no hay por qué volver a la
+ * de por defecto). Cambiar de periodo sí la deja caer, a propósito: la de
+ * por defecto depende de lo largo que sea.
+ */
+export function conservarAlComparar(sp: ParametrosUrl): Record<string, string> {
+  const pedida = agrupacionPedida(sp);
+  return pedida ? { [PARAM_AGRUPACION]: pedida } : {};
 }
 
 /**
@@ -99,13 +125,13 @@ export function hrefDeAgrupacion(
   periodo: Pick<PeriodoCurva, "preset" | "comparar" | "fechasPedidas">,
   agrupacion: Agrupacion,
 ): string {
-  const href = hrefDelPeriodo(base, {
+  return hrefDelPeriodo(base, {
     preset: periodo.preset,
     comparar: periodo.comparar,
     desde: periodo.fechasPedidas?.desde,
     hasta: periodo.fechasPedidas?.hasta,
+    extra: { [PARAM_AGRUPACION]: agrupacion },
   });
-  return `${href}&${PARAM_AGRUPACION}=${agrupacion}`;
 }
 
 /* ----------------------------------------------------------------- Filas */
@@ -127,8 +153,18 @@ export function periodoDe(dia: string, agrupacion: Agrupacion): PeriodoDeFila {
   return { inicio, fin: formatDate(new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0, 12))) };
 }
 
-/** Las semanas o los meses ENTEROS que tocan `[desde, hasta]`, del más antiguo al más reciente. */
+/**
+ * Las semanas o los meses ENTEROS que tocan `[desde, hasta]`, del más antiguo
+ * al más reciente. Las semanas, de `enumerateWeekStarts` (los lunes ISO del
+ * dominio).
+ */
 export function periodosDelRango(desde: string, hasta: string, agrupacion: Agrupacion): PeriodoDeFila[] {
+  if (agrupacion === "semanas") {
+    return enumerateWeekStarts(parseDate(desde), parseDate(hasta)).map((l) => {
+      const lunes = formatDate(l);
+      return { inicio: lunes, fin: shiftIso(lunes, 6) };
+    });
+  }
   const out: PeriodoDeFila[] = [];
   for (let p = periodoDe(desde, agrupacion); p.inicio <= hasta; p = periodoDe(shiftIso(p.fin, 1), agrupacion)) {
     out.push(p);
@@ -136,20 +172,12 @@ export function periodosDelRango(desde: string, hasta: string, agrupacion: Agrup
   return out;
 }
 
-/** «13 oct»; de otro año que el de hoy, «13 oct 25». */
-function diaCorto(dia: string, hoy: string): string {
-  const texto = formatShortDate(dia);
-  return dia.slice(0, 4) === hoy.slice(0, 4) ? texto : `${texto} ${dia.slice(2, 4)}`;
-}
-
-/** «13 oct» (otro año: «13 oct 25») para una semana; «oct 26» para un mes. */
-export function etiquetaDeFila(p: PeriodoDeFila, agrupacion: Agrupacion, hoy: string): string {
-  return agrupacion === "meses" ? formatShortMonth(p.inicio) : diaCorto(p.inicio, hoy);
-}
-
-/** Los días de un rango, cortos: «8 abr – 12 jul» (otro año: «15 mar 25 – 30 jun 25»). */
-export function etiquetaDeRango(r: RangoDeDias, hoy: string): string {
-  return `${diaCorto(r.desde, hoy)} – ${diaCorto(r.hasta, hoy)}`;
+/**
+ * La etiqueta de una fila: el lunes con el formato de las fechas de la curva
+ * («13 oct 2026», `fechaCorta`) o el mes («oct 26», `formatShortMonth`).
+ */
+export function etiquetaDeFila(p: PeriodoDeFila, agrupacion: Agrupacion): string {
+  return agrupacion === "meses" ? formatShortMonth(p.inicio, true) : fechaCorta(p.inicio);
 }
 
 const menor = (a: string, b: string) => (a < b ? a : b);
@@ -232,10 +260,6 @@ export type ActividadDeVolumen = Pick<
 export function segundosDeLoHecho(a: Pick<ActividadDeVolumen, "sport_type" | "moving_time_s" | "elapsed_time_s">): number | null {
   if (columnaDeLoHecho(a.sport_type) === "natacion" && positivo(a.elapsed_time_s) != null) return a.elapsed_time_s;
   return positivo(a.moving_time_s);
-}
-
-function positivo(v: number | null | undefined): number | null {
-  return v != null && Number.isFinite(v) && v > 0 ? v : null;
 }
 
 /* ---------------------------------------------------------------- Sumas */
@@ -443,8 +467,11 @@ export interface TablaDeVolumenes {
   filas: FilaDeVolumenes[];
   /** La suma de las filas; el plan, solo si TODAS las filas tienen plan (si no, `null`). */
   total: { hecho: Volumenes; plan: Volumenes | null };
-  /** Por fila; el plan, con la misma regla que el Total. */
-  media: { hecho: Volumenes; plan: Volumenes | null };
+  /**
+   * Por fila ACABADA (sin la de hoy, a medias); el plan, con la misma regla
+   * que el Total. `null` si no hay ninguna fila acabada.
+   */
+  media: { hecho: Volumenes; plan: Volumenes | null } | null;
   /** Lo hecho en el periodo con que se compara (`null` sin «Comparar» o en «todo»), con sus días en corto. */
   anterior: { rango: RangoDeDias; etiqueta: string; hecho: Volumenes } | null;
   /** ¿Hay alguna actividad «otros» en las filas? (Si no, la columna no se pinta.) */
@@ -486,7 +513,7 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   const { sinTss, tssDelDia, carga } = reglasDelTss(e.actividades, e.correcciones);
   const filaDe = new Map<string, FilaDeVolumenes>();
   const filas: FilaDeVolumenes[] = periodos.map((p) => {
-    const fila: FilaDeVolumenes = { ...p, etiqueta: etiquetaDeFila(p, agrupacion, hoy), hecho: volumenesVacios(), plan: null };
+    const fila: FilaDeVolumenes = { ...p, etiqueta: etiquetaDeFila(p, agrupacion), hecho: volumenesVacios(), plan: null };
     filaDe.set(p.inicio, fila);
     return fila;
   });
@@ -495,7 +522,7 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
 
   // Lo hecho, actividad a actividad; el TSS, día a día (el del PMC).
   const anterior = ventana.anterior
-    ? { rango: ventana.anterior, etiqueta: etiquetaDeRango(ventana.anterior, hoy), hecho: volumenesVacios() }
+    ? { rango: ventana.anterior, etiqueta: textoDelRango(ventana.anterior), hecho: volumenesVacios() }
     : null;
   const enAnterior = (dia: string) => anterior != null && dia >= anterior.rango.desde && dia <= anterior.rango.hasta;
   for (const a of e.actividades) {
@@ -524,40 +551,67 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   // El Total y la Media llevan plan solo si TODAS las filas lo tienen: si no,
   // el plan sumaría unas filas y lo hecho todas (ver la cabecera).
   const todasConPlan = filas.length > 0 && filas.every((f) => f.plan != null);
-  let totalHecho = volumenesVacios();
-  let totalPlan: Volumenes | null = todasConPlan ? volumenesVacios() : null;
-  for (const f of filas) {
-    totalHecho = sumarVolumenes(totalHecho, f.hecho);
-    if (totalPlan && f.plan) totalPlan = sumarVolumenes(totalPlan, f.plan);
-  }
+  const total = sumaDeFilas(filas, todasConPlan);
+  // La Media, sin la fila EN CURSO (la semana o el mes de hoy, a medias): la
+  // bajaría. El Total sí la cuenta. Sin ninguna fila acabada, no hay Media.
+  const acabadas = filas.filter((f) => !(f.inicio <= hoy && hoy <= f.fin));
+  const sumaAcabadas = sumaDeFilas(acabadas, todasConPlan);
 
   return {
     agrupacion,
     filas: [...filas].reverse(),
-    total: { hecho: totalHecho, plan: totalPlan },
-    media: {
-      hecho: mediaDeVolumenes(totalHecho, filas.length),
-      plan: totalPlan ? mediaDeVolumenes(totalPlan, filas.length) : null,
-    },
+    total,
+    media:
+      acabadas.length > 0
+        ? {
+            hecho: mediaDeVolumenes(sumaAcabadas.hecho, acabadas.length),
+            plan: sumaAcabadas.plan ? mediaDeVolumenes(sumaAcabadas.plan, acabadas.length) : null,
+          }
+        : null,
     anterior,
     hayOtros: filas.some((f) => f.hecho.columnas.otros.sesiones > 0),
   };
 }
 
+/** Lo hecho y (si `conPlan`) lo planificado de unas filas, sumados. */
+function sumaDeFilas(filas: readonly FilaDeVolumenes[], conPlan: boolean): { hecho: Volumenes; plan: Volumenes | null } {
+  let hecho = volumenesVacios();
+  let plan: Volumenes | null = conPlan ? volumenesVacios() : null;
+  for (const f of filas) {
+    hecho = sumarVolumenes(hecho, f.hecho);
+    if (plan && f.plan) plan = sumarVolumenes(plan, f.plan);
+  }
+  return { hecho, plan };
+}
+
 /* ------------------------------------------------------- Lo que se pinta */
 
 /**
- * ¿Se pinta la línea del plan en un grupo de columnas? Solo si hay al menos
- * UNA sesión planificada de ese deporte en esa fila o agregado (`deporte`), o
- * al menos una en total (`deporte: null`, el grupo Total). Un plan de 0
- * sesiones no es un plan: debajo de 214 h de carrera hechas, un «0:00» de plan
- * se lee como un sobrecumplimiento que no existe. La misma regla en las
- * filas, el Total y la Media. La etiqueta «plan» de la fila sale si algún
- * grupo la pinta.
+ * ¿Hay algo de ese deporte? Sesiones, horas o distancia: en un brick, la
+ * carrera de una sesión de bici no es una sesión de carrera pero sí son horas
+ * de carrera.
+ */
+export function tieneVolumen(c: VolumenDeColumna): boolean {
+  return c.sesiones > 0 || c.segundos.conDato > 0 || c.metros.conDato > 0;
+}
+
+/**
+ * ¿Se pinta la línea del plan en un grupo de columnas? Solo si hay algo
+ * planificado de ese deporte en esa fila o agregado (`deporte`: sesiones,
+ * horas o distancia, `tieneVolumen`), o al menos una sesión en total
+ * (`deporte: null`, el grupo Total). Un plan de nada no es un plan: debajo de
+ * 214 h de carrera hechas, un «0:00» de plan se lee como un sobrecumplimiento
+ * que no existe. La misma regla en las filas, el Total y la Media. La
+ * etiqueta «plan» de la fila sale si algún grupo la pinta.
  */
 export function muestraPlan(plan: Volumenes | null, deporte: ColumnaDeVolumen | null): boolean {
   if (!plan) return false;
-  return (deporte == null ? plan.sesiones : plan.columnas[deporte].sesiones) > 0;
+  return deporte == null ? plan.sesiones > 0 : tieneVolumen(plan.columnas[deporte]);
+}
+
+/** ¿Va vacía la celda de un deporte? Nada de él (sesiones, horas ni distancia) ni hecho ni planificado. */
+export function celdaVacia(hecho: Volumenes, plan: Volumenes | null, deporte: ColumnaDeVolumen): boolean {
+  return !tieneVolumen(hecho.columnas[deporte]) && !muestraPlan(plan, deporte);
 }
 
 /** Una suma en texto: «—» si ningún sumando traía el dato, «≥» si solo algunos. */

@@ -12,6 +12,7 @@ import {
 import type { PeriodoCurva } from "@/lib/strava/periodo-curva";
 import type { LecturaDeVolumenes } from "@/lib/strava/volumenes-queries";
 import {
+  celdaVacia,
   hrefDeAgrupacion,
   muestraPlan,
   textoDeDelta,
@@ -181,10 +182,9 @@ function grupos(hayOtros: boolean): Grupo[] {
   return lista;
 }
 
-/** ¿Va vacía la celda? Ni sesiones hechas ni planificadas de ese deporte. */
+/** ¿Va vacía la celda? Nada de ese deporte (sesiones, horas ni distancia) a ningún lado (`celdaVacia`). */
 function vacia(g: Grupo, hecho: Volumenes, plan: Volumenes | null): boolean {
-  if (g.deporte == null) return false;
-  return hecho.columnas[g.deporte].sesiones === 0 && !muestraPlan(plan, g.deporte);
+  return g.deporte != null && celdaVacia(hecho, plan, g.deporte);
 }
 
 /** ¿Pinta esta columna la línea del plan? Si la tiene y su grupo tiene sesiones planificadas (`muestraPlan`). */
@@ -343,13 +343,15 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
                 lista={lista}
                 className="bg-muted/30 font-medium"
               />
-              <FilaDeDatos
-                etiqueta="Media"
-                hecho={tabla.media.hecho}
-                plan={tabla.media.plan}
-                modo="media"
-                lista={lista}
-              />
+              {tabla.media ? (
+                <FilaDeDatos
+                  etiqueta="Media"
+                  hecho={tabla.media.hecho}
+                  plan={tabla.media.plan}
+                  modo="media"
+                  lista={lista}
+                />
+              ) : null}
               {tabla.anterior ? (
                 <>
                   <FilaDeDatos

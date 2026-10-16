@@ -127,16 +127,23 @@ export function anteriorDe(rango: RangoDeDias): RangoDeDias {
 }
 
 /**
- * Con qué se compara cada periodo. La temporada en curso (del 1-jul a hoy) se
- * compara con el MISMO TRAMO de la temporada pasada (del 1-jul al mismo día),
- * no con los días justo antes —que serían el final de la temporada pasada, otra
- * fase del año—; el resto, con el periodo de igual duración justo antes.
+ * Con qué se compara cada periodo, SIEMPRE con los mismos días. La temporada
+ * en curso (del 1-jul a hoy) se compara con el MISMO TRAMO de la temporada
+ * pasada: los mismos días empezando un año antes, no los días justo antes
+ * —que serían el final de la temporada pasada, otra fase del año—. El resto,
+ * con el periodo de igual duración justo antes (`anteriorDe`).
+ *
+ * El rango no tiene por qué empezar el 1-jul: la tabla de volúmenes por
+ * semanas lo amplía al lunes (29-jun), y su anterior empieza el 29-jun de hace
+ * un año con los mismos días (antes empezaba el 1-jul: dos días menos). Con un
+ * 29 de febrero de por medio, el anterior acaba un día después del mismo día
+ * de calendario: lo que manda es contar los mismos días.
  */
 export function anteriorDelPeriodo(preset: PresetCurva, rango: RangoDeDias): RangoDeDias {
   if (preset === "temporada") {
-    // Del 1-jul de la temporada pasada al MISMO día de calendario de hace un año.
-    const pasada = temporadaDe(shiftIso(rango.desde, -1));
-    return { desde: pasada.inicio, hasta: mesesAntes(rango.hasta, 12) };
+    const dias = daysBetween(parseDate(rango.desde), parseDate(rango.hasta));
+    const desde = mesesAntes(rango.desde, 12);
+    return { desde, hasta: shiftIso(desde, dias - 1) };
   }
   return anteriorDe(rango);
 }
@@ -192,7 +199,14 @@ export function leerPeriodoCurva(sp: ParametrosUrl, hoy: string): PeriodoCurva {
  */
 export function hrefDelPeriodo(
   base: string,
-  p: { preset: PresetCurva; comparar: boolean; desde?: string | null; hasta?: string | null },
+  p: {
+    preset: PresetCurva;
+    comparar: boolean;
+    desde?: string | null;
+    hasta?: string | null;
+    /** Otros parámetros de la pestaña que el enlace conserva (la agrupación de volúmenes, `vol`). */
+    extra?: Readonly<Record<string, string>>;
+  },
 ): string {
   const q = new URLSearchParams();
   q.set(PARAMS_CURVA.preset, p.preset);
@@ -201,6 +215,7 @@ export function hrefDelPeriodo(
     if (p.hasta) q.set(PARAMS_CURVA.hasta, p.hasta);
   }
   if (!p.comparar) q.set(PARAMS_CURVA.comparar, "no");
+  for (const [k, v] of Object.entries(p.extra ?? {})) q.set(k, v);
   return `${base}?${q.toString()}`;
 }
 
