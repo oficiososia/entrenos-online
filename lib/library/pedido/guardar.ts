@@ -4,10 +4,12 @@
  * 16-oct.
  *
  * ── LO QUE ÉL GUARDA ES SUYO ────────────────────────────────────────────────
- * Lo propuesto por la IA que él guarda se escribe `coach_approved`: cuenta como
- * suyo (`esDelEntrenador`, `version-lineage.ts`) y «Duplicar y progresar»
- * (`progresion-por-orden.ts`) lo recorre solo. Lo que no guarda no se escribe
- * nunca. Los otros nueve niveles se escriben con la cadena de siempre
+ * Lo propuesto por la IA que él guarda tal cual se escribe `coach_approved`;
+ * lo que corrigió antes de guardar, `coach_authored` — paso a paso, lo decide
+ * `origenDelPaso` (`editar-propuesta.ts`) y llega aquí en `origenes`. Las dos
+ * cuentan como suyas (`esDelEntrenador`, `version-lineage.ts`) y «Duplicar y
+ * progresar» (`progresion-por-orden.ts`) las recorre solas. Lo que no guarda
+ * no se escribe nunca. Los otros nueve niveles se escriben con la cadena de siempre
  * (`generarParaDiezNiveles`, `machine_generated`), en el MISMO paso, y el
  * mismo «Deshacer» los quita.
  *
@@ -19,6 +21,13 @@
  *     (`escribirSemillaDelPlan`: sustituye a uno de máquina libre);
  *   · si no hay sitio (o es una escalera): SEGUNDO BLOQUE (`segundo-bloque.ts`)
  *     — y sin su migración se NIEGA antes de escribir nada.
+ *
+ * ── EL MISMO LECTOR QUE LO QUE ÉL ESCRIBE ───────────────────────────────────
+ * Cada paso pasa por `leerEntreno` antes de escribirse (como
+ * `escribirSemillaDelPlan` con lo que él teclea en el panel): se guarda la
+ * principal leída, y las filas salen de `escribirPeldanoCore`, la puerta de
+ * todas las escrituras de peldaños —mismas columnas que uno escrito a mano;
+ * solo cambian `source` y, si hay contexto, `execution_notes`—.
  *
  * ── EL CONTEXTO, APARTE ─────────────────────────────────────────────────────
  * La principal se guarda sola (el lector la lee entera); el contexto
@@ -40,6 +49,7 @@ import { leerCeldaDerivable, type CeldaDeBase, type CoordenadaDeCelda } from "@/
 import { contextoDeCelda } from "@/lib/library/derivar-nivel";
 import { planearDiezNiveles, type NivelPlaneado } from "@/lib/library/derivar/diez-niveles";
 import { buscarDuplicado } from "@/lib/library/firma-exacta";
+import { leerEntreno } from "@/lib/library/lectura-de-entreno";
 import {
   deshacerDiezNiveles,
   deshacerDiezNivelesSchema,
@@ -57,11 +67,32 @@ import {
 import { deshacerSustituciones, peldanoEscritoSchema, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { ORIGEN_DE_LO_APROBADO } from "./editar-propuesta";
 
 type Db = SupabaseClient<Database>;
 
-/** Lo que la IA propone y él guarda: suyo (su decisión del 16-oct). */
-export const ORIGEN_DE_LO_GUARDADO: WorkoutSource = "coach_approved";
+/** Lo que la IA propone y él guarda sin tocar: suyo (su decisión del 16-oct). Lo corregido, `ORIGEN_DE_LO_EDITADO`. */
+export const ORIGEN_DE_LO_GUARDADO: WorkoutSource = ORIGEN_DE_LO_APROBADO;
+
+/** Lo que se guarda: los pasos en su orden y, uno por paso, con qué origen (sin él, aprobado). */
+interface EntradaDeGuardar {
+  coord: CoordenadaDeCelda;
+  nivel: number;
+  pasos: readonly string[];
+  /** Uno por paso, alineado con `pasos`; sin él (o sin el suyo), `ORIGEN_DE_LO_GUARDADO`. */
+  origenes?: readonly WorkoutSource[] | null;
+  contexto: string | null;
+  bajar?: boolean;
+}
+
+/** Un paso a escribir con su origen. */
+interface PasoAGuardar {
+  /** La principal leída: lo que se escribe. */
+  texto: string;
+  /** Lo que llegó (para «ya lo tienes»: el lector puede quedarse con una parte). */
+  escrito: string;
+  origen: WorkoutSource;
+}
 
 /* ========================================================================== */
 /* Tipos                                                                        */
@@ -121,12 +152,18 @@ function ultimoBloque(bloques: readonly BloqueDeLaCelda[], levelId: number): num
  * `bajar`, los lleva a los otros nueve. Todo o nada: un fallo a medias deshace
  * lo escrito.
  */
-export async function guardarPropuesta(
-  supabase: Db,
-  userId: string,
-  entrada: { coord: CoordenadaDeCelda; nivel: number; pasos: readonly string[]; contexto: string | null; bajar?: boolean },
-): Promise<ResultadoGuardar> {
-  const pasos = entrada.pasos.map((p) => p.trim()).filter(Boolean);
+export async function guardarPropuesta(supabase: Db, userId: string, entrada: EntradaDeGuardar): Promise<ResultadoGuardar> {
+  // Cada paso lo lee el lector de la biblioteca (`leerEntreno`), el mismo que
+  // `escribirSemillaDelPlan` aplica a lo que él escribe a mano: se guarda SU
+  // principal leída, en la notación en que la biblioteca la escribe. Antes, la
+  // escalera iba cruda a `escribirPeldanoCore` y un paso suelto, leído.
+  const pasos: PasoAGuardar[] = [];
+  for (const [i, p] of entrada.pasos.entries()) {
+    const lectura = leerEntreno(p, entrada.coord.discipline_code);
+    if (lectura.estado === "vacio") continue;
+    if (lectura.estado === "varios") return { ok: false, error: `Hay ${lectura.cuantos} entrenos en «${p.trim()}»: escribe uno por paso.` };
+    pasos.push({ texto: lectura.principal, escrito: p.trim(), origen: entrada.origenes?.[i] ?? ORIGEN_DE_LO_GUARDADO });
+  }
   if (pasos.length === 0) return { ok: false, error: "No hay nada que guardar." };
   if (pasos.length > TOPE_ESPINA) return { ok: false, error: `Una escalera lleva como mucho ${TOPE_ESPINA} peldaños.` };
   const { coord, nivel } = entrada;
@@ -141,8 +178,10 @@ export async function guardarPropuesta(
   // «Ya lo tienes»: ninguno de los pasos puede ser ya un peldaño del nivel (en
   // ningún bloque). La búsqueda lo habría encontrado.
   const delNivel = leida.data.peldanos.filter((p) => p.nivel === nivel);
-  for (const t of pasos) {
-    const dup = buscarDuplicado(t, null, delNivel, coord.discipline_code, coord.zone_code);
+  for (const { texto, escrito } of pasos) {
+    const dup =
+      buscarDuplicado(escrito, null, delNivel, coord.discipline_code, coord.zone_code) ??
+      buscarDuplicado(texto, null, delNivel, coord.discipline_code, coord.zone_code);
     if (dup) return { ok: false, error: `Ya lo tienes en N${nivel} como #${dup.variation_index}: «${dup.texto}».` };
   }
 
@@ -171,7 +210,7 @@ export async function guardarPropuesta(
 
   if (pasos.length === 1 && (destino.tipo === "legado" || !destino.abre)) {
     // Un paso suelto: la regla del tope de diez de siempre.
-    const r = await escribirSemillaDelPlan(supabase, userId, coord, nivel, pasos[0]!, ORIGEN_DE_LO_GUARDADO, undefined, bloqueN);
+    const r = await escribirSemillaDelPlan(supabase, userId, coord, nivel, pasos[0]!.texto, pasos[0]!.origen, undefined, bloqueN);
     if (!r.ok) {
       // Lleno de los suyos: segundo bloque (con la migración) o se niega.
       if (!r.nivel_lleno) return { ok: false, error: r.error };
@@ -180,7 +219,7 @@ export async function guardarPropuesta(
     }
     deshacer.semillas.push(r.data);
     if (r.sustitucion) deshacer.sustitucion = r.sustitucion;
-    escritos.push({ workout_id: r.data.workout_id, variation_index: r.data.variation_index, block_id: r.data.block_id, texto: pasos[0]! });
+    escritos.push({ workout_id: r.data.workout_id, variation_index: r.data.variation_index, block_id: r.data.block_id, texto: pasos[0]!.texto });
   } else {
     return guardarEnBloque(supabase, userId, entrada, pasos, bloqueN, destino.tipo === "bloque" && destino.abre);
   }
@@ -193,7 +232,7 @@ async function guardarEnBloque(
   supabase: Db,
   userId: string,
   entrada: { coord: CoordenadaDeCelda; nivel: number; contexto: string | null; bajar?: boolean },
-  pasos: readonly string[],
+  pasos: readonly PasoAGuardar[],
   bloqueN: number | undefined,
   abre: boolean,
 ): Promise<ResultadoGuardar> {
@@ -204,14 +243,14 @@ async function guardarEnBloque(
     return { ok: false, error: r.ok ? `${error} No ha quedado nada escrito.` : `${error} Y al deshacer: ${r.error}`, deshecho: r.ok };
   };
   const escritos: PropuestaGuardada["escritos"] = [];
-  for (const t of pasos) {
+  for (const { texto: t, origen } of pasos) {
     const r = await escribirPeldanoCore(
       supabase,
       userId,
       { ...entrada.coord, level_n: entrada.nivel },
       "nuevo",
       t,
-      ORIGEN_DE_LO_GUARDADO,
+      origen,
       bloqueN != null ? { bloqueN } : undefined,
     );
     if (!r.ok) return fallar(r.error);

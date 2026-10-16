@@ -12,9 +12,13 @@
  *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
  *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
  *                            lector de reglas vuelve a leerlo en la pantalla.
+ *   `nivelesDelTextoCorregido` — «cómo le queda a cada nivel» de la principal
+ *                            que él corrige en la pantalla (`nivelesDeLaPropuesta`,
+ *                            la misma cadena que la de la IA). Solo lee.
  *   `guardarPropuestaEnLaBiblioteca` / `deshacerGuardarPropuesta` — lo que él
- *                            guarda (suyo, `coach_approved`), con los otros nueve
- *                            niveles y su «Deshacer».
+ *                            guarda (suyo: `coach_approved` lo que deja tal cual,
+ *                            `coach_authored` lo que corrigió —`origenDelPaso`—),
+ *                            con los otros nueve niveles y su «Deshacer».
  *
  * La bajada de uno de N10 a su nivel se guarda con `generarDiezNiveles`
  * (`generar-diez-niveles-actions.ts`), la de siempre.
@@ -36,8 +40,11 @@ import {
   deshacerPropuesta,
   deshacerPropuestaSchema,
   guardarPropuesta,
+  nivelesDeLaPropuesta,
   type DeshacerPropuesta,
+  type NivelDeLaPropuesta,
 } from "@/lib/library/pedido/guardar";
+import { origenDelPaso } from "@/lib/library/pedido/editar-propuesta";
 
 const DISCIPLINAS = ["natacion", "ciclismo", "carrera"] as const;
 
@@ -142,8 +149,10 @@ const guardarSchema = z.object({
   zona: z.string().regex(/^Z[1-8]$/),
   objetivo: z.string().min(1).max(60),
   nivel: z.number().int().min(1).max(10),
-  /** En su orden de guardado (descarga, base, +1…). */
+  /** En su orden de guardado (descarga, base, +1…), tal como están en la pantalla. */
   pasos: z.array(z.string().trim().min(1).max(500)).min(1).max(10),
+  /** Lo que propuso la IA, paso a paso: lo que difiera es suyo escrito. Sin él, todo aprobado. */
+  originales: z.array(z.string().max(500)).max(10).nullable().optional(),
   contexto: z.string().trim().max(200).nullable(),
 });
 
@@ -167,6 +176,7 @@ export async function guardarPropuestaEnLaBiblioteca(
       coord: { discipline_code: p.data.disciplina, zone_code: p.data.zona, objective_code: p.data.objetivo },
       nivel: p.data.nivel,
       pasos: p.data.pasos,
+      origenes: p.data.originales ? p.data.pasos.map((t, i) => origenDelPaso(p.data.originales![i], t)) : null,
       contexto: p.data.contexto,
     });
     revalidatePath("/library", "layout");
@@ -176,6 +186,33 @@ export async function guardarPropuestaEnLaBiblioteca(
   } catch (err) {
     console.error("[guardarPropuestaEnLaBiblioteca]", err);
     return { ok: false, error: "No se ha podido guardar. Inténtalo de nuevo." };
+  }
+}
+
+const nivelesSchema = z.object({
+  disciplina: z.enum(DISCIPLINAS),
+  zona: z.string().regex(/^Z[1-8]$/),
+  objetivo: z.string().min(1).max(60),
+  nivel: z.number().int().min(1).max(10),
+  texto: z.string().trim().min(1).max(500),
+});
+
+/** Cómo le queda a cada nivel la principal que él ha corregido. Sin escribir nada. */
+export async function nivelesDelTextoCorregido(input: z.input<typeof nivelesSchema>): Promise<Accion<NivelDeLaPropuesta[]>> {
+  await requireUser();
+  const p = nivelesSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Datos no válidos." };
+  try {
+    const supabase = await createClient();
+    return await nivelesDeLaPropuesta(
+      supabase,
+      { discipline_code: p.data.disciplina, zone_code: p.data.zona, objective_code: p.data.objetivo },
+      p.data.nivel,
+      p.data.texto,
+    );
+  } catch (err) {
+    console.error("[nivelesDelTextoCorregido]", err);
+    return { ok: false, error: "No se ha podido bajar a los niveles." };
   }
 }
 

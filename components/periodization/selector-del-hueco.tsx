@@ -353,6 +353,8 @@ export interface FilaDeNivel {
   /** Cómo queda en ese nivel; `null` = no existe («—»). */
   texto: string | null;
   maquina: boolean;
+  /** La cadena de los niveles no llega aquí (lo propuesto en «Pide un entreno»): en rojo, nunca «—» en silencio. */
+  sinDerivar?: boolean;
 }
 
 /**
@@ -372,7 +374,7 @@ export function TablaDeNiveles({ filas, etiqueta = "Niveles" }: { filas: readonl
               {f.nombres.length > 0 ? ` · ${f.nombres.join(", ")}` : ""}
             </th>
             <td className="py-1.5 align-top font-mono leading-tight text-foreground">
-              {f.texto || "—"}
+              {f.sinDerivar && !f.texto ? <span className="font-sans text-destructive">sin derivar</span> : f.texto || "—"}
               {f.maquina ? (
                 <span className="ml-1.5 inline-block align-middle">
                   <MarcaDeMaquina />
