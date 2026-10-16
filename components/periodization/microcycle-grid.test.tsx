@@ -340,3 +340,43 @@ describe("La FILA de la semana — todo a la vista", () => {
     expect(screen.queryByText("Completar")).toBeNull();
   });
 });
+
+/* -------------------------------------------------------------------------- */
+
+describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
+  const sesion = (over: Record<string, unknown> = {}) =>
+    ({
+      id: "a1",
+      microcycle_id: "mc-1",
+      scheduled_date: SEMANA_FUTURA_LEJOS,
+      scheduled_time: null,
+      status: "planned",
+      autoria: "tuya",
+      ...over,
+    }) as unknown as MicrocycleRow["assignments"][number];
+
+  it("el objetivo de TSS lleva su etiqueta a la vista, no en un `title`", () => {
+    const { container } = render(<MicrocycleGrid {...baseProps} microcycle={microciclo()} />);
+    expect(screen.getByLabelText("TSS obj.")).toBeTruthy();
+    expect(container.querySelector('[title="Objetivo de TSS de la semana"]')).toBeNull();
+  });
+
+  it("nada de la cabecera depende del hover: ningún `title`", () => {
+    const { container } = render(
+      <MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [sesion({ athlete_rpe: 7 })] })} />,
+    );
+    // El distintivo de feedback está, con su texto; y sin `title` detrás.
+    expect(screen.getByText(/1 con feedback/)).toBeTruthy();
+    expect(container.querySelectorAll("[title]")).toHaveLength(0);
+  });
+
+  it("las filas de acciones dan a cada botón 36 px a la vista y 8-12 px de hueco al tacto", () => {
+    render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ week_start: "2027-01-04", assignments: [sesion()] })} />);
+    for (const nombre of ["Duplicar", "Completar", "Publicar", "ZWO", "CSV"]) {
+      const fila = screen.getByRole("button", { name: nombre }).parentElement!;
+      expect(fila.className).toContain("pointer-coarse:[&_button]:h-9");
+      expect(fila.className).toContain("pointer-coarse:gap-x-2");
+      expect(fila.className).toContain("pointer-coarse:gap-y-3");
+    }
+  });
+});

@@ -22,7 +22,7 @@
  */
 
 import * as React from "react";
-import { Loader2, MessageCircle, Target } from "lucide-react";
+import { Loader2, MessageCircle } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -66,9 +66,10 @@ export const COLUMNAS_SEMANA =
 
 /**
  * La caja de la cabecera de una semana (la primera columna de la fila). En
- * iPad los botones de dentro ganan un área táctil de 44 px (`touch-target`,
- * 10 px por arriba y por abajo): con 6 px de hueco entre filas el de abajo se
- * comería el pie del de arriba. 12 px lo evita.
+ * iPad los botones de dentro ganan un área táctil de 44 px (`touch-target`):
+ * con 6 px de hueco entre filas el de abajo se comería el pie del de arriba.
+ * 12 px lo evita (con botones de 36 px, como los de `ACCIONES_DE_SEMANA`,
+ * quedan 4 px libres entre áreas).
  */
 export const CLASE_CABECERA_DE_SEMANA =
   "flex min-w-0 flex-col gap-1.5 rounded-md border border-border bg-muted/30 p-2 text-xs pointer-coarse:gap-3";
@@ -86,6 +87,19 @@ export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: strin
     </span>
   );
 }
+
+/**
+ * Una fila de acciones de la cabecera de la semana. En iPad cada botón se ve
+ * de 36 px de alto (su área táctil, `touch-target`, llega a 44 sin pisar la
+ * de la fila de al lado: 12 px de hueco) y con 8 px entre vecinos. El
+ * selector `[&_button]` alcanza también el disparador de «Duplicar semana»,
+ * que trae su tamaño de `duplicate-week-dialog.tsx`.
+ */
+const ACCIONES_DE_SEMANA =
+  "flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:[&_button]:h-9 pointer-coarse:[&_button]:px-2.5";
+
+/** Los botones pequeños de la cabecera (publicar y exportar): 24 px con ratón. */
+const BOTON_DE_SEMANA = "h-6 px-1.5 text-xs";
 
 const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as const;
 
@@ -257,16 +271,13 @@ export function MicrocycleGrid({
             {deMaquina > 0 ? <> · <span className="text-sky-700 dark:text-sky-300">{deMaquina} máquina</span></> : null}
           </p>
           {feedbackCount > 0 ? (
-            <span
-              className="inline-flex w-fit items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300"
-              title={`${feedbackCount} ${feedbackCount === 1 ? "sesión" : "sesiones"} con feedback del atleta`}
-            >
+            <span className="inline-flex w-fit items-center gap-1 rounded bg-blue-100 px-1.5 py-0.5 font-mono text-xs font-medium tabular-nums text-blue-700 dark:bg-blue-900/40 dark:text-blue-300">
               <MessageCircle className="size-3" aria-hidden="true" />
               {feedbackCount} con feedback
             </span>
           ) : null}
           <TargetTssInput microcycleId={microcycle.id} initialValue={microcycle.target_tss} />
-          <div className="flex flex-wrap gap-1 pointer-coarse:gap-y-3">
+          <div className={ACCIONES_DE_SEMANA}>
             <DuplicateWeekDialog
               sourceMicrocycleId={microcycle.id}
               sourceWeekStart={microcycle.week_start}
@@ -286,11 +297,11 @@ export function MicrocycleGrid({
             ) : null}
           </div>
           {total > 0 ? (
-            <div className="flex flex-wrap gap-1 pointer-coarse:gap-y-3">
+            <div className={ACCIONES_DE_SEMANA}>
               <PublishWeekButton
                 periodizationId={periodizationId}
                 microcycleId={microcycle.id}
-                className="h-6 px-1.5 text-xs"
+                className={BOTON_DE_SEMANA}
               />
               <ZwoExportButton
                 type="microcycle"
@@ -300,7 +311,7 @@ export function MicrocycleGrid({
                 icon="download"
                 variant="ghost"
                 size="sm"
-                className="h-6 px-1.5 text-xs"
+                className={BOTON_DE_SEMANA}
               />
               <CsvExportButton
                 type="microcycle"
@@ -310,7 +321,7 @@ export function MicrocycleGrid({
                 icon="download"
                 variant="ghost"
                 size="sm"
-                className="h-6 px-1.5 text-xs"
+                className={BOTON_DE_SEMANA}
               />
             </div>
           ) : null}
@@ -334,6 +345,8 @@ export function MicrocycleGrid({
 /**
  * Input numérico inline para target TSS de la semana. Vacío → null (no fijado).
  * Persiste con `useTransition` + Sonner toast. Sólo escribe en blur si cambió.
+ * Su etiqueta, «TSS obj.», a la vista (antes era un icono con `title`, que en
+ * el iPad no se ve).
  */
 function TargetTssInput({
   microcycleId,
@@ -383,11 +396,8 @@ function TargetTssInput({
   };
 
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded bg-muted/40 px-1 py-0.5"
-      title="Objetivo de TSS de la semana"
-    >
-      <Target className="size-3 text-muted-foreground" aria-hidden />
+    <label className="inline-flex w-fit items-center gap-1 rounded bg-muted/40 px-1 py-0.5">
+      <span className="text-muted-foreground">TSS obj.</span>
       <Input
         type="number"
         inputMode="numeric"
@@ -396,7 +406,7 @@ function TargetTssInput({
         step={10}
         disabled={pending}
         value={value}
-        placeholder="TSS"
+        placeholder="—"
         onChange={(e) => setValue(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
@@ -416,6 +426,6 @@ function TargetTssInput({
       {pending ? (
         <Loader2 className="size-3 animate-spin text-muted-foreground" aria-hidden />
       ) : null}
-    </span>
+    </label>
   );
 }
