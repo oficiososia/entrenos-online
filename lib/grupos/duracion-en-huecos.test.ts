@@ -408,9 +408,10 @@ describe("la migración y su ensayo", () => {
   });
 
   it("el ensayo lleva el cuerpo de la migración LITERAL", () => {
-    const cuerpo = MIGRACION.slice(MIGRACION.indexOf("alter table public.group_plan_slots\n  add column")).trim();
+    const sinCr = MIGRACION.replace(/\r\n/g, "\n");
+    const cuerpo = sinCr.slice(sinCr.indexOf("alter table public.group_plan_slots\n  add column")).trim();
     expect(cuerpo.length).toBeGreaterThan(100);
-    expect(ENSAYO.replace(/\r\n/g, "\n")).toContain(cuerpo.replace(/\r\n/g, "\n"));
+    expect(ENSAYO.replace(/\r\n/g, "\n")).toContain(cuerpo);
   });
 
   it("el ensayo termina en error con el resultado en el mensaje, y no deja NADA", async () => {
