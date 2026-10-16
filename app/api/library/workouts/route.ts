@@ -27,6 +27,7 @@ import { nivelesDeLaUrl } from "@/lib/periodization/url-del-catalogo";
  *                 filtrar después del `limit` hacía que "continuo" devolviera 0
  *                 con 94 entrenos en el catálogo que lo contienen.
  *   zone        — "Z1".."Z8"; también en la consulta, por el mismo motivo
+ *   objective   — `objectives.code` (el «tipo» del selector del hueco); en la consulta
  *   limit       — max results (default 60, max 200)
  *   tags        — CSV of tag codes; blocks must have ALL specified tags
  *
@@ -48,6 +49,7 @@ export async function GET(request: Request): Promise<Response> {
   // bajarlo aquí solo servía al filtro en JS que este endpoint ya no hace.
   const q = url.searchParams.get("q")?.trim() ?? "";
   const zone = url.searchParams.get("zone")?.trim() ?? "";
+  const objective = url.searchParams.get("objective")?.trim() ?? "";
   const limitParam = url.searchParams.get("limit");
   const tagsParam = url.searchParams.get("tags") ?? "";
 
@@ -70,6 +72,7 @@ export async function GET(request: Request): Promise<Response> {
     athleteLevels,
     disciplineCode: discipline === "all" ? null : discipline,
     zoneCode: zone === "" || zone === "all" ? null : zone,
+    objectiveCode: objective === "" ? null : objective,
     searchText: q === "" ? null : q,
     limit,
     tagCodes: tagCodes.length > 0 ? tagCodes : undefined,

@@ -134,9 +134,15 @@ export interface FichaDeEntreno {
   duracionS: number | null;
   /** `workout_blocks.target_volume_meters`. */
   metros: number | null;
+  /** `workout_blocks.estimated_tss` (numeric: puede llegar como texto). */
+  tss: number | null;
 }
 
-/** Ficha de entrenos (`workouts.description` + la medida de su bloque), por tramos. */
+/**
+ * Ficha de entrenos (`workouts.description` + la medida de su bloque), por
+ * tramos. La leen la semana del grupo y el detalle del peldaño del diálogo del
+ * hueco (`cargarCeldaDelHueco`, lib/periodization/selector-del-hueco-datos.ts).
+ */
 export async function fichasDeEntrenos(
   supabase: SupabaseLike,
   ids: readonly number[],
@@ -146,17 +152,19 @@ export async function fichasDeEntrenos(
   for (let i = 0; i < unicos.length; i += 200) {
     const { data } = await supabase
       .from("workouts")
-      .select("id, description, workout_blocks ( target_duration_seconds, target_volume_meters )")
+      .select("id, description, workout_blocks ( target_duration_seconds, target_volume_meters, estimated_tss )")
       .in("id", unicos.slice(i, i + 200));
     for (const w of (data ?? []) as Array<{ id: number; description: string | null; workout_blocks?: unknown }>) {
       const b = (Array.isArray(w.workout_blocks) ? w.workout_blocks[0] : w.workout_blocks) as
-        | { target_duration_seconds?: number | null; target_volume_meters?: number | null }
+        | { target_duration_seconds?: number | null; target_volume_meters?: number | null; estimated_tss?: number | string | null }
         | null
         | undefined;
+      const tss = b?.estimated_tss == null ? null : Number(b.estimated_tss);
       out.set(w.id, {
         titulo: w.description || null,
         duracionS: b?.target_duration_seconds ?? null,
         metros: b?.target_volume_meters ?? null,
+        tss: tss != null && Number.isFinite(tss) ? tss : null,
       });
     }
   }
