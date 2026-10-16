@@ -275,40 +275,79 @@ function mayorGranoComun(valores: readonly number[], unidad: "m" | "s"): number 
 }
 
 /**
- * EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona (ver
- * `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus
- * dosis de la banda en la celda; si la celda no tiene bastantes, las de su
- * disciplina·zona (solo en tiempo y fuera del agua). `null` si no hay
- * bastantes en ninguna.
+ * SUS DOSIS DE ESA MAGNITUD en esa zona: la muestra con la que `granoSuyo`
+ * mide su grano. Las de la banda (objetivo/`banda`…objetivo×`banda`) de la
+ * celda si hay al menos `minimo`; si no, las de su disciplina·zona
+ * (`SUS_DOSIS_EN_TIEMPO`, solo en tiempo y fuera del agua) más las de la
+ * celda: las de la banda o, si no llegan, las `minimo` más cercanas en
+ * proporción (`enBanda: false`). `null` si no hay bastantes en ninguna.
+ * Exportada para «Pide un entreno» (`lib/library/pedido/dosis.ts`), que lleva
+ * la pieza de la IA a la más cercana de las de la banda.
  */
-export function granoSuyo(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
+export function susDosisDeEsaMagnitud(
+  ctx: ContextoDeCelda,
+  pieza: PiezaLeida,
+  objetivo: number,
+): { valores: number[]; enBanda: boolean } | null {
   const { banda, minimo } = ctx.opciones.granoSuyo;
   const zona = (pieza.zona ?? ctx.celda.zona).toUpperCase();
   const enBanda = (v: number) => v >= objetivo / banda && v <= objetivo * banda;
   const deLaCelda = ctx.vocabulario.get(`${pieza.unidad}|${zona}`) ?? [];
   const suyas = deLaCelda.filter(enBanda);
-  if (suyas.length >= minimo) return mayorGranoComun(suyas, pieza.unidad);
+  if (suyas.length >= minimo) return { valores: suyas, enBanda: true };
   // La disciplina·zona: su vocabulario medido más el de la celda.
   const corpus = pieza.unidad === "s" ? SUS_DOSIS_EN_TIEMPO[ctx.celda.disciplina]?.[zona] : undefined;
   if (!corpus) return null;
   const todas = [...new Set([...corpus, ...deLaCelda])];
   if (todas.length < minimo) return null;
   const banda2 = todas.filter(enBanda);
+  if (banda2.length >= minimo) return { valores: banda2, enBanda: true };
   const lejania = (v: number) => Math.abs(Math.log(v / objetivo));
-  const muestra =
-    banda2.length >= minimo ? banda2 : [...todas].sort((a, b) => lejania(a) - lejania(b) || a - b).slice(0, minimo);
-  return mayorGranoComun(muestra, pieza.unidad);
+  return { valores: [...todas].sort((a, b) => lejania(a) - lejania(b) || a - b).slice(0, minimo), enBanda: false };
+}
+
+/**
+ * EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona (ver
+ * `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus
+ * dosis de esa magnitud (`susDosisDeEsaMagnitud`). `null` si no hay bastantes
+ * en ninguna.
+ */
+export function granoSuyo(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
+  const muestra = susDosisDeEsaMagnitud(ctx, pieza, objetivo);
+  return muestra ? mayorGranoComun(muestra.valores, pieza.unidad) : null;
 }
 
 /**
  * El grano SUYO para una dosis nueva de ese tamaño, si manda: lo hay y no es
  * más fino que el general (ni que la piscina). `null` = el general.
  */
-function granoQueManda(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
+export function granoQueManda(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
   const enAgua = pieza.unidad === "m" && ctx.celda.disciplina === "natacion";
   const general = enAgua ? 25 : granoDeDosis(objetivo, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S);
   const suyo = granoSuyo(ctx, pieza, objetivo);
   return suyo != null && suyo >= general ? suyo : null;
+}
+
+/**
+ * EL REDONDEO A SU GRANO de una dosis de la magnitud de `objetivo`: el grano
+ * suyo si manda (`granoQueManda`), la piscina en el agua y si no la rejilla
+ * general (`dosisEnSuRejilla`). Exportado para «Pide un entreno»
+ * (`lib/library/pedido/dosis.ts`); `porGrano` lo usa igual.
+ */
+export function redondeoDeSuGrano(
+  ctx: ContextoDeCelda,
+  pieza: PiezaLeida,
+  objetivo: number,
+): (v: number, modo: "techo" | "suelo" | "cercana") => number {
+  const enAgua = pieza.unidad === "m" && ctx.celda.disciplina === "natacion";
+  const g = granoQueManda(ctx, pieza, objetivo);
+  return (v, modo) => {
+    const f = modo === "techo" ? Math.ceil : modo === "suelo" ? Math.floor : Math.round;
+    if (g != null) return Math.max(g, f(v / g - (modo === "techo" ? 1e-9 : 0)) * g);
+    return enAgua
+      ? Math.max(25, f(v / 25) * 25)
+      : dosisEnSuRejilla(v, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S, modo);
+  };
 }
 
 /**
@@ -318,15 +357,7 @@ function granoQueManda(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number
  * que es lo que él hace.
  */
 function porGrano(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number, sentido: 1 | -1): number | null {
-  const enAgua = pieza.unidad === "m" && ctx.celda.disciplina === "natacion";
-  const g = granoQueManda(ctx, pieza, objetivo);
-  const redondear = (v: number, modo: "techo" | "suelo" | "cercana") => {
-    const f = modo === "techo" ? Math.ceil : modo === "suelo" ? Math.floor : Math.round;
-    if (g != null) return Math.max(g, f(v / g - (modo === "techo" ? 1e-9 : 0)) * g);
-    return enAgua
-      ? Math.max(25, f(v / 25) * 25)
-      : dosisEnSuRejilla(v, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S, modo);
-  };
+  const redondear = redondeoDeSuGrano(ctx, pieza, objetivo);
   let v = redondear(objetivo, "cercana");
   if (sentido < 0 && v >= pieza.valor) v = redondear(pieza.valor - 1, "suelo");
   if (sentido > 0 && v <= pieza.valor) v = redondear(pieza.valor + 1, "techo");
