@@ -285,14 +285,14 @@ Catalog MAP — la hoja del catálogo COLAPSADA por nivel.
 
 Catalog scaffold — single source of truth for the "Hoja del catálogo" grid.
 
-<sub>176 líneas · 12 exports · llamantes: 21 de app, 4 de test, 0 de script</sub>
+<sub>176 líneas · 12 exports · llamantes: 22 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `SCAFFOLD_ZONE_CODES` | const | *sin documentar* | 14 | 0 | 0 |
 | `ObjectiveParent` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `ScaffoldObjective` | interfaz | *sin documentar* | 2 | 0 | 0 |
-| `SCAFFOLD_OBJECTIVES` | const | The 5 canonical objectives, in display order: the four "Desarrollo" sub-codes first (grouped under one Desarrollo band), then "Mantenimiento". | 20 | 4 | 0 |
+| `SCAFFOLD_OBJECTIVES` | const | The 5 canonical objectives, in display order: the four "Desarrollo" sub-codes first (grouped under one Desarrollo band), then "Mantenimiento". | 21 | 4 | 0 |
 | `SCAFFOLD_LEVELS` | const | *sin documentar* | 14 | 0 | 0 |
 | `ScaffoldColumn` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `buildScaffoldColumns` | función | Full ordered list of columns: every zone × every objective. 8 zones × 5 objectives = 40 columns. | 1 | 0 | 0 |
@@ -417,30 +417,30 @@ DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más d
 
 LEER UNA CELDA DE LA BASE para derivarla: sus diez niveles (con el volumen de zona y el candado) y todos sus peldaños con `variation_index`, suyos y de máquina. Recibe el cliente de Supabase (el de la sesión o el de servicio).
 
-<sub>153 líneas · 6 exports · llamantes: 6 de app, 1 de test, 0 de script</sub>
+<sub>153 líneas · 6 exports · llamantes: 7 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `CoordenadaDeCelda` | interfaz | La coordenada de una celda: disciplina × zona × objetivo (su «bloque»). | 2 | 0 | 0 |
+| `CoordenadaDeCelda` | interfaz | La coordenada de una celda: disciplina × zona × objetivo (su «bloque»). | 3 | 0 | 0 |
 | `NivelDeBase` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `PeldanoDeBase` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `CeldaDeBase` | interfaz | La celda tal como está en la base, lista para derivar y para escribir. | 1 | 0 | 0 |
 | `LecturaDeCelda` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `leerCeldaDerivable` | función | *sin documentar* | 6 | 1 | 0 |
+| `leerCeldaDerivable` | función | *sin documentar* | 7 | 1 | 0 |
 
 #### `lib/library/derivar/celda.ts`
 
 LA CELDA QUE SE DERIVA — los datos de una coordenada disciplina × zona × objetivo (su «bloque») tal como los necesitan el oráculo, la derivación de un nivel y la generación para los diez niveles. Puro, sin BD.
 
-<sub>69 líneas · 6 exports · llamantes: 7 de app, 3 de test, 0 de script</sub>
+<sub>69 líneas · 6 exports · llamantes: 9 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `PeldanoDeCelda` | interfaz | *sin documentar* | 3 | 0 | 0 |
+| `PeldanoDeCelda` | interfaz | *sin documentar* | 4 | 1 | 0 |
 | `NivelDeCelda` | interfaz | *sin documentar* | 1 | 0 | 0 |
-| `CeldaDerivable` | interfaz | *sin documentar* | 7 | 2 | 0 |
-| `peldanosDelNivel` | función | Sus peldaños de un nivel, en SU orden. | 2 | 0 | 0 |
-| `peldanoEn` | función | El peldaño (nivel, variation_index), si existe. | 1 | 2 | 0 |
+| `CeldaDerivable` | interfaz | *sin documentar* | 9 | 3 | 0 |
+| `peldanosDelNivel` | función | Sus peldaños de un nivel, en SU orden. | 3 | 0 | 0 |
+| `peldanoEn` | función | El peldaño (nivel, variation_index), si existe. | 2 | 2 | 0 |
 | `escalon` | función | EL ESCALÓN entre dos niveles: volumen de zona del destino / el del origen (`zone_volume_*`, propuesta §2.2). Se usa la unidad que tengan LOS DOS niveles (metros si ambos la tienen; si no, segundos). `null` si no hay dato. | 1 | 0 | 0 |
 
 #### `lib/library/derivar/diez-niveles.ts`
@@ -1165,7 +1165,7 @@ Cache de variaciones de workout_blocks.
 
 PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
-<sub>266 líneas · 14 exports · llamantes: 17 de app, 2 de test, 0 de script</sub>
+<sub>266 líneas · 14 exports · llamantes: 19 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1174,7 +1174,7 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 | `SourceFamily` | tipo | Familias con las que se agrupa la procedencia de un vistazo. | 1 | 0 | 0 |
 | `SOURCE_FAMILY` | const | *sin documentar* | 1 | 1 | 0 |
 | `esDelEntrenador` | función | ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app. | 11 | 2 | 0 |
-| `esDeMaquina` | función | ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`): generado, compuesto, o sin origen. Es la marca «máquina» del selector de peldaños, lo que la progresión automática NO recorre y lo que un peldaño suyo nuevo puede… | 4 | 1 | 0 |
+| `esDeMaquina` | función | ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`): generado, compuesto, o sin origen. Es la marca «máquina» del selector de peldaños, lo que la progresión automática NO recorre y lo que un peldaño suyo nuevo puede… | 6 | 1 | 0 |
 | `LineageBadgeVariant` · | tipo | Variante visual del Badge del repo (components/ui/badge.tsx). | 0 | 0 | 0 |
 | `LineageBadge` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `LineageInput` | interfaz | Datos mínimos de un workout para calcular su linaje. | 0 | 1 | 0 |
@@ -1474,7 +1474,7 @@ coach-duration.ts — REDONDEO DE ENTRENADOR para duraciones de SESIÓN generada
 
 codigos.ts — Guardas de los dos códigos de dominio que viajan como `string` desde la base: la disciplina (`natacion` · `ciclismo` · `carrera`) y la zona (`Z1`…`Z8`).
 
-<sub>43 líneas · 6 exports · llamantes: 50 de app, 1 de test, 0 de script</sub>
+<sub>43 líneas · 6 exports · llamantes: 51 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1482,7 +1482,7 @@ codigos.ts — Guardas de los dos códigos de dominio que viajan como `string` d
 | `ZoneCode` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `isDisciplineCode` | función | ¿Es una de las tres disciplinas de resistencia? | 28 | 1 | 0 |
 | `asDisciplineCode` | función | La disciplina si lo es; `null` si no (vacío, nulo, `gimnasio`, basura). | 8 | 1 | 0 |
-| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 19 | 1 | 0 |
+| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 20 | 1 | 0 |
 | `asZoneCode` | función | La zona si lo es; `null` si no. | 6 | 1 | 0 |
 
 #### `lib/workouts/composition.ts`
