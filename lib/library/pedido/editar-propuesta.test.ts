@@ -72,7 +72,8 @@ describe("remedirPropuesta", () => {
     // Lo que él escribe se verifica tal cual: el paréntesis de una sola
     // repetición sale (la IA, en cambio, lo corrige antes: `descansos.ts`).
     expect(r.violaciones.join()).toMatch(/mete UNA sola repetición entre paréntesis/);
-    expect(deLaIA("3x(5' Z4 r=2' Z2) R=10' Z1").principal).toBe("3x5' Z4 r=2' Z2");
+    // (y la pieza va a sus números, `dosis.ts`)
+    expect(deLaIA("3x(5' Z4 r=2' Z2) R=10' Z1").principal).toMatch(/^3x\d+' Z4 r=2' Z2$/);
   });
 
   it("lo que falla se enseña EN SU PASO, y la escalera aparte", () => {

@@ -34,7 +34,8 @@
  *
  * ── LOS DESCANSOS, CON SU DOCTRINA; Y NADA MÁS DURO QUE LO SUYO ───────────
  * Antes de verificar, la principal pasa por `corregirLaPrincipal`
- * (`lib/library/pedido/descansos.ts`): sin paréntesis de una sola repetición,
+ * (`lib/library/pedido/descansos.ts`) y `corregirLasDosis` (`dosis.ts`: la
+ * pieza a SUS números, salvo la que él dijo): sin paréntesis de una sola repetición,
  * el descanso que él dijo si lo dijo, y si no, el de la IA acotado a sus
  * extremos (`repertorio-de-descanso.ts`). Y `contraLoSuyo` (`dureza.ts`)
  * la compara con sus peldaños de N10 de esa disciplina·zona: claramente más
@@ -83,6 +84,7 @@ import {
 } from "@/lib/library/pedido/escalera-del-bloque";
 import { remedirPropuesta } from "@/lib/library/pedido/editar-propuesta";
 import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
+import { corregirLasDosis } from "@/lib/library/pedido/dosis";
 import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import { bandaDeDosis } from "@/lib/library/pedido/buscar";
 import type { DisciplineCode } from "@/lib/workouts/parser";
@@ -350,7 +352,9 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   const z = pedido.zona!;
   // Su doctrina del descanso, antes de verificar (`descansos.ts`).
   const corregida = corregirLaPrincipal(o.principal, d, z, pedido.serie?.descansoS ?? null);
-  const principal = corregida.texto;
+  // Y sus dosis: la pieza de la IA, a SUS números (`dosis.ts`); la que él dijo no se toca.
+  const dosis = corregirLasDosis(corregida.texto, d, z, entrada.suyos, pedido);
+  const principal = dosis.texto;
   // La base, con TODO lo pedido (la serie que él dijo incluida) y su espina.
   const verificacion = verificarPrincipal({
     pedido,
@@ -413,7 +417,7 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
     zonaDelResto,
     verificacion,
     escalera,
-    correcciones: corregida.correcciones,
+    correcciones: [...corregida.correcciones, ...dosis.correcciones],
     violaciones,
     ok: violaciones.length === 0,
   };

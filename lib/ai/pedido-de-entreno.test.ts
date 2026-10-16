@@ -163,9 +163,10 @@ describe("proponerEntreno", () => {
 
   it("«2 h bici series Z4» sin descanso dicho: el de la IA se acota a sus extremos de ciclismo·Z4 (1’-2’)", async () => {
     const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
-    const r = await proponerEntreno(entrada, { generar: proveedor({ ...BUENA, principal: "5x6’ PZ4 r=4’ PZ1" }), registrarUso: vi.fn(async () => null) });
-    expect(r.ok && r.propuesta.principal).toBe("5x6’ PZ4 r=2’ PZ1");
-    expect(r.ok && r.propuesta.correcciones).toEqual(["r=4’ → r=2’: su techo en ciclismo·Z4"]);
+    const r = await proponerEntreno(entrada, { generar: proveedor({ ...BUENA, principal: "4x6’ PZ4 r=4’ PZ1" }), registrarUso: vi.fn(async () => null) });
+    // La pieza va además a SUS números (`dosis.ts`: 6’ → 7’ en bici·Z4).
+    expect(r.ok && r.propuesta.principal).toBe("4x7’ PZ4 r=2’ PZ1");
+    expect(r.ok && r.propuesta.correcciones?.[0]).toBe("r=4’ → r=2’: su techo en ciclismo·Z4");
   });
 
   it("claramente más dura que su peldaño más duro de N10: violación y reintento", async () => {
