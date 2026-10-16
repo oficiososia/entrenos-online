@@ -7,8 +7,9 @@
  * un «＋» SIEMPRE visible que abre el panel del hueco (sugerencias de su
  * biblioteca + buscador). Es zona de soltar para arrastrar sesiones.
  *
- * `MarcoDelDia` es la caja del día sin lo que lleva dentro: el número, «hoy»,
- * el «＋» y los estados (abierto, fuera del plan, soltando encima). La usan
+ * `MarcoDelDia` es la caja del día sin lo que lleva dentro: el número (con su
+ * mes el día 1), «hoy», el «＋» y los estados (abierto, fuera del plan, fuera
+ * del mes que se ve, soltando encima). La usan
  * este `DayCell` y el día de la semana del GRUPO
  * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`), así que los dos
  * días son el mismo por construcción.
@@ -19,7 +20,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { Plus } from "lucide-react";
 
 import { cn } from "@/lib/utils";
-import { dayInitial, parseDate, todayIso } from "@/lib/periodization/utils";
+import { dayInitial, formatShortDate, parseDate, todayIso } from "@/lib/periodization/utils";
 import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
 import { AssignmentCard } from "./assignment-card";
 import { useTimeline } from "./timeline-context";
@@ -30,9 +31,11 @@ interface DayCellProps {
   date: string; // YYYY-MM-DD
   assignments: AssignmentRow[];
   withinPeriodization: boolean;
+  /** De un mes de al lado del que se ve (la semana partida del mes): apagado, y se trabaja igual. */
+  fueraDelMes?: boolean;
 }
 
-export function DayCell({ microcycleId, date, assignments, withinPeriodization }: DayCellProps) {
+export function DayCell({ microcycleId, date, assignments, withinPeriodization, fueraDelMes = false }: DayCellProps) {
   const { openHueco, huecoAbierto } = useTimeline();
   const droppableId = `day:${microcycleId}:${date}`;
   const { setNodeRef, isOver } = useDroppable({
@@ -49,6 +52,7 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization }
       ref={setNodeRef}
       date={date}
       fueraDelPlan={!withinPeriodization}
+      fueraDelMes={fueraDelMes}
       encima={isOver}
       abierto={abierto}
       onAnadir={withinPeriodization ? () => openHueco(microcycleId, date) : undefined}
@@ -64,6 +68,7 @@ export function MarcoDelDia({
   ref,
   date,
   fueraDelPlan = false,
+  fueraDelMes = false,
   encima = false,
   abierto,
   onAnadir,
@@ -73,6 +78,8 @@ export function MarcoDelDia({
   date: string; // YYYY-MM-DD
   /** Fuera de las fechas del plan: atenuado y sin «＋». */
   fueraDelPlan?: boolean;
+  /** De un mes de al lado del que se ve: fondo apagado, con su «＋» y sus sesiones como siempre. */
+  fueraDelMes?: boolean;
   /** Algo se está soltando encima (arrastre). */
   encima?: boolean;
   /** Su panel del hueco está abierto. */
@@ -93,20 +100,30 @@ export function MarcoDelDia({
       data-day-cell
       className={cn(
         "relative flex min-h-[96px] min-w-0 flex-col gap-1 rounded-md border border-border bg-card p-1.5 transition-colors",
+        fueraDelMes && "bg-muted/50",
         fueraDelPlan && "bg-muted/40 opacity-50",
+        isToday && "border-primary/60 bg-primary/[0.05]",
         // El drop-target se marca con --primary (4.9:1 sobre la tarjeta en
         // oscuro), no con --accent: como borde se quedaba en 1.2:1.
         encima && "border-primary bg-primary/10 ring-2 ring-primary/40",
         abierto && "border-primary ring-2 ring-primary/30",
-        isToday && "border-foreground/40",
       )}
+      data-hoy={isToday || undefined}
+      data-fuera-del-mes={fueraDelMes || undefined}
     >
       {/* El nombre del día va en la cabecera de la columna; aquí, el número
           (y la inicial para lectores de pantalla y móvil). */}
       <div className="flex items-center justify-between text-xs text-muted-foreground">
         <span className="sr-only">{initial}</span>
-        <span className={cn("font-mono tabular-nums", isToday && "font-semibold text-foreground")}>
-          {dayNum}
+        <span
+          className={cn(
+            "font-mono tabular-nums",
+            fueraDelMes && "text-muted-foreground/70",
+            isToday && "font-semibold text-primary",
+          )}
+        >
+          {/* El día 1, con su mes: en una semana partida se ve dónde empieza el otro. */}
+          {dayNum === 1 ? formatShortDate(date) : dayNum}
           {isToday ? <span className="ml-1 font-sans text-[10px] uppercase tracking-wider">hoy</span> : null}
         </span>
       </div>

@@ -5,15 +5,17 @@
  * `/athletes/grupos/[id]`): EL MAPA DE TEMPORADA (`MapaDeTemporada`), único
  * sitio donde se planifica el grupo desde el 15-oct-2026 («el plan de
  * temporada y el mapa son prácticamente lo mismo: dejaría el mapa»), y DEBAJO
- * de su tabla la SEMANA que se toque: la misma fila que la semana de un atleta
- * con sus huecos y su total bajo la cabecera (`semanas-del-grupo.tsx`, para esa
- * semana, con las horas que el mapa prevé), «Añadir» (el panel del hueco),
- * «Ver como» cada atleta, «Aplicar a los atletas» con vista previa
- * (`aplicar-dialogo.tsx`), deshacer la última versión y los cambios
- * individuales de sus atletas con los conflictos para decidir.
+ * de su tabla un MES (16-oct, como el calendario de TP; el mes y la semana
+ * resaltada los lleva el mapa): sus semanas apiladas, cada una la misma fila
+ * que la semana de un atleta con sus huecos y su total bajo la cabecera
+ * (`semanas-del-grupo.tsx`, con las horas que el mapa prevé para cada una),
+ * «Añadir» (el panel del hueco), «Ver como» cada atleta (en todas las semanas
+ * del mes), «Aplicar a los atletas» con vista previa (`aplicar-dialogo.tsx`),
+ * deshacer la última versión y los cambios individuales de sus atletas con
+ * los conflictos para decidir.
  *
  * La lectura del plan (`leerPlanDelGrupo`) va aparte del mapa: si está
- * pendiente de activar o falla, se dice encima del mapa. La semana solo se
+ * pendiente de activar o falla, se dice encima del mapa. El mes solo se
  * abre si el mapa enseña ESE plan ya guardado (no un borrador nuevo).
  */
 
@@ -30,13 +32,17 @@ import {
   mantenerElMioAction,
   volverALoDelGrupoAction,
 } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
-import { MapaDeTemporada, type PropsDelMapa } from "@/components/periodization/mapa-temporada/mapa-de-temporada";
+import {
+  MapaDeTemporada,
+  type MesAbierto,
+  type PropsDelMapa,
+} from "@/components/periodization/mapa-temporada/mapa-de-temporada";
 import { AplicarDialogo } from "./aplicar-dialogo";
 import { PanelHuecoDelGrupo } from "./panel-hueco-grupo";
 import { SemanasDelGrupo, type HuecoAbiertoDelGrupo } from "./semanas-del-grupo";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
-type PropsDelMapaDelGrupo = Omit<PropsDelMapa, "debajoDeLaSemana">;
+type PropsDelMapaDelGrupo = Omit<PropsDelMapa, "filasDelMes">;
 
 export function PlanDelGrupo({
   grupoId,
@@ -55,7 +61,7 @@ export function PlanDelGrupo({
   claveDelMapa: string;
 }) {
   const activo = plan.estado === "activo" ? plan : null;
-  // La semana se abre solo sobre ESTE plan, ya guardado.
+  // El mes se abre solo sobre ESTE plan, ya guardado.
   const mismoPlan = activo != null && !mapa.nuevo && mapa.datos.plan?.id === activo.plan.id;
 
   return (
@@ -104,10 +110,9 @@ function ConPlan({
   const ultima = plan.ultimaAplicacion;
   const conflictos = plan.cambios.filter((c) => c.conflicto).length;
 
-  const debajoDeLaSemana = (lunes: string, horasDeLaSemana: number | null) => {
-    const semana = plan.semanas.find((s) => s.weekStart === lunes) ?? null;
+  const filasDelMes = (abierto: MesAbierto) => {
     return (
-      <section aria-label="Semana" data-semana-abierta={lunes} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-3">
+      <div className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center gap-2">
           {plan.miembros.length > 0 ? (
             <div role="group" aria-label="Ver como" className="mr-auto flex flex-wrap items-center gap-1.5">
@@ -174,26 +179,25 @@ function ConPlan({
 
         {plan.cambios.length > 0 ? <CambiosIndividuales cambios={plan.cambios} conflictos={conflictos} /> : null}
 
-        {semana ? (
-          <SemanasDelGrupo
-            grupoId={grupoId}
-            plan={plan}
-            semanaId={semana.id}
-            verComo={verComo}
-            onAbrirHueco={setHueco}
-            huecoAbierto={hueco}
-            horasObjetivo={horasDeLaSemana}
-          />
-        ) : (
-          <p className="text-sm text-muted-foreground">—</p>
-        )}
-      </section>
+        <SemanasDelGrupo
+          grupoId={grupoId}
+          plan={plan}
+          lunes={abierto.lunes}
+          mes={abierto.mes}
+          resaltada={abierto.resaltada}
+          salto={abierto.salto}
+          verComo={verComo}
+          onAbrirHueco={setHueco}
+          huecoAbierto={hueco}
+          horasDe={abierto.horasDe}
+        />
+      </div>
     );
   };
 
   return (
     <>
-      <MapaDeTemporada {...mapa} debajoDeLaSemana={debajoDeLaSemana} />
+      <MapaDeTemporada {...mapa} filasDelMes={filasDelMes} />
       <PanelHuecoDelGrupo hueco={hueco} onClose={() => setHueco(null)} grupoId={grupoId} planId={plan.plan.id} />
       <AplicarDialogo
         abierto={aplicar.abierto}

@@ -81,7 +81,7 @@ function plan(cambios: CambioVisible[] = []): Activo {
 }
 
 function total(p: Activo, verComo: string | null) {
-  render(<SemanasDelGrupo grupoId="g" plan={p} semanaId="s1" verComo={verComo} onAbrirHueco={() => {}} huecoAbierto={null} />);
+  render(<SemanasDelGrupo grupoId="g" plan={p} lunes={["2026-10-19"]} verComo={verComo} onAbrirHueco={() => {}} huecoAbierto={null} />);
   const t = screen.getByTestId("total");
   return { duracion: Number(t.dataset.duracion), sesiones: Number(t.dataset.sesiones) };
 }
@@ -90,7 +90,7 @@ afterEach(cleanup);
 
 describe("SemanasDelGrupo — el TOTAL de lo que se ve", () => {
   it("va debajo de la cabecera de la semana, a la izquierda: la fila son la cabecera y los siete días", () => {
-    render(<SemanasDelGrupo grupoId="g" plan={plan()} semanaId="s1" verComo="luis" onAbrirHueco={() => {}} huecoAbierto={null} />);
+    render(<SemanasDelGrupo grupoId="g" plan={plan()} lunes={["2026-10-19"]} verComo="luis" onAbrirHueco={() => {}} huecoAbierto={null} />);
     const cabecera = screen.getByTestId("total").parentElement!;
     const fila = cabecera.parentElement!;
     expect(fila.getAttribute("data-semana-del-grupo")).toBe("s1");
@@ -126,7 +126,7 @@ describe("SemanasDelGrupo — el TOTAL de lo que se ve", () => {
 describe("la tarjeta del hueco en iPad — todo a la vista, sin pasar el ratón", () => {
   function pintar(over: Partial<HuecoVista> = {}) {
     const p = { ...plan(), huecos: [hueco({ id: "a", textoEscalera: "peldaño 5/10 · N6", ...over })] };
-    render(<SemanasDelGrupo grupoId="g" plan={p} semanaId="s1" verComo={null} onAbrirHueco={() => {}} huecoAbierto={null} />);
+    render(<SemanasDelGrupo grupoId="g" plan={p} lunes={["2026-10-19"]} verComo={null} onAbrirHueco={() => {}} huecoAbierto={null} />);
   }
 
   it("el peldaño se lee entero: ni recortado ni escondido en un `title`", () => {
@@ -147,5 +147,108 @@ describe("la tarjeta del hueco en iPad — todo a la vista, sin pasar el ratón"
     expect(dias[1]!.getAttribute("aria-disabled") ?? dias[1]!.getAttribute("data-disabled")).not.toBeNull();
     const quitar = within(menu).getByRole("menuitem", { name: /Quitar del grupo/ });
     expect(quitar.previousElementSibling?.getAttribute("role")).toBe("separator");
+  });
+});
+
+describe("SemanasDelGrupo — el MES: sus semanas apiladas, como el calendario de TP", () => {
+  // Octubre de 2026: 28-sep, 5, 12, 19 y 26-oct. El plan tiene la del 19 (s1) y la del 26 (s2).
+  const OCTUBRE = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"];
+  function delMes(): Activo {
+    const p = plan();
+    return {
+      ...p,
+      semanas: [...p.semanas, { id: "s2", weekStart: "2026-10-26", descarga: true, numero: 2, mesocycleId: "m", tipo: "Descarga", fase: null }],
+      huecos: [...p.huecos, hueco({ id: "c", microcycleId: "s2", weekStart: "2026-10-26", dia: 7, duracionS: 1200 })],
+    };
+  }
+  function pintarMes(props: Partial<React.ComponentProps<typeof SemanasDelGrupo>> = {}) {
+    return render(
+      <SemanasDelGrupo
+        grupoId="g"
+        plan={delMes()}
+        lunes={OCTUBRE}
+        mes="2026-10"
+        verComo={null}
+        onAbrirHueco={() => {}}
+        huecoAbierto={null}
+        {...props}
+      />,
+    );
+  }
+
+  it("una fila por semana del mes, en orden: las del plan con sus huecos, las demás apagadas y sin «Añadir»", () => {
+    const { container } = pintarMes();
+    const filas = [...container.querySelectorAll("[data-semana-del-grupo], [data-semana-fuera-del-plan]")];
+    expect(filas.map((f) => f.getAttribute("data-semana-del-grupo") ?? f.getAttribute("data-semana-fuera-del-plan"))).toEqual([
+      "2026-09-28",
+      "2026-10-05",
+      "2026-10-12",
+      "s1",
+      "s2",
+    ]);
+    for (const f of container.querySelectorAll("[data-semana-fuera-del-plan]")) {
+      expect(within(f as HTMLElement).queryAllByRole("button", { name: /Añadir sesión/ })).toHaveLength(0);
+    }
+    const s2 = container.querySelector('[data-semana-del-grupo="s2"]') as HTMLElement;
+    expect(within(s2).getAllByRole("button", { name: /Añadir sesión/ })).toHaveLength(7);
+    // UNA cabecera de días para todo el mes.
+    expect(screen.getAllByText("Lun")).toHaveLength(1);
+  });
+
+  it("cada semana, su total; y «ver como Luis» vale en TODAS", () => {
+    const { unmount } = pintarMes();
+    expect(screen.getAllByTestId("total").map((t) => Number(t.dataset.duracion))).toEqual([6600, 1200]);
+    unmount();
+    const p = delMes();
+    pintarMes({ plan: { ...p, recibe: { luis: { ...p.recibe.luis, c: recibe(900) } } }, verComo: "luis" });
+    expect(screen.getAllByTestId("total").map((t) => Number(t.dataset.duracion))).toEqual([2400, 900]);
+  });
+
+  it("las horas que el mapa prevé, por semana", () => {
+    const horasDe = vi.fn((l: string) => (l === "2026-10-26" ? 7.5 : null));
+    pintarMes({ horasDe });
+    expect(horasDe.mock.calls.map((c) => c[0])).toEqual(["2026-10-19", "2026-10-26"]);
+  });
+
+  it("los días de los meses de al lado, apagados (28-30 sep y 1-nov); el 1-nov se trabaja igual", () => {
+    const { container } = pintarMes();
+    const fuera = [...container.querySelectorAll("[data-fuera-del-mes]")];
+    expect(fuera).toHaveLength(4);
+    const s2 = container.querySelector('[data-semana-del-grupo="s2"]') as HTMLElement;
+    const unoDeNov = within(s2).getByRole("button", { name: "Añadir sesión el 2026-11-01" }).closest("[data-day-cell]");
+    expect(unoDeNov?.hasAttribute("data-fuera-del-mes")).toBe(true);
+    expect(unoDeNov?.textContent).toContain("1 nov");
+  });
+
+  it("la semana tocada en el mapa, resaltada; se trae a la vista solo tras un toque (salto > 0)", () => {
+    const scroll = vi.fn();
+    Element.prototype.scrollIntoView = scroll;
+    const { container, rerender } = pintarMes({ resaltada: "2026-10-26", salto: 0 });
+    const fila = (l: string) => container.querySelector(`[data-lunes="${l}"]`)!;
+    expect(fila("2026-10-26").getAttribute("data-resaltada")).toBe("true");
+    expect(fila("2026-10-19").getAttribute("data-resaltada")).toBe("false");
+    expect(scroll).not.toHaveBeenCalled();
+    rerender(
+      <SemanasDelGrupo
+        grupoId="g"
+        plan={delMes()}
+        lunes={OCTUBRE}
+        mes="2026-10"
+        resaltada="2026-10-19"
+        salto={1}
+        verComo={null}
+        onAbrirHueco={() => {}}
+        huecoAbierto={null}
+      />,
+    );
+    expect(scroll).toHaveBeenCalledTimes(1);
+    expect(scroll.mock.contexts[0]).toBe(fila("2026-10-19"));
+  });
+
+  it("«Añadir» abre el hueco de ESA semana y ese día", () => {
+    const abrir = vi.fn();
+    pintarMes({ onAbrirHueco: abrir });
+    fireEvent.click(screen.getByRole("button", { name: "Añadir sesión el 2026-10-27" }));
+    expect(abrir).toHaveBeenCalledWith({ microcycleId: "s2", dia: 2, fecha: "2026-10-27", etiquetaSemana: "Sem 2 · semana del 26 oct" });
   });
 });

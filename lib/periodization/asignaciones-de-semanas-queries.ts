@@ -17,8 +17,9 @@
  * pantalla diga «no se pudo leer» en vez de pintar «cero entrenos».
  *
  * Lo llaman `fetchPeriodizationById` (queries.ts: el detalle del plan) y
- * `leerSemanasDelAtleta` (mapa-temporada/semanas-del-atleta-queries.ts: la
- * semana abierta debajo del mapa de temporada). Lo prueba `queries.test.ts`.
+ * `leerSemanasDelAtleta` (mapa-temporada/semanas-del-atleta-queries.ts: las
+ * semanas del mes abierto debajo del mapa de temporada, juntas). Lo prueba
+ * `queries.test.ts`.
  */
 import "server-only";
 
@@ -248,8 +249,8 @@ function throwOnQueryError(
  * Las semanas de los bloques `mesocycleIds` (del plan `planId`, que solo sirve
  * para decir de qué plan hablan los errores) con sus asignaciones resueltas.
  * Con `soloSemanas`, solo esas semanas (`microcycles.id`), sean del bloque
- * que sean: la semana abierta debajo del mapa del atleta lee UNA semana, no el
- * plan entero. Sin bloques ni semanas no hace ni una consulta.
+ * que sean: el mes abierto debajo del mapa del atleta lee SUS semanas (de una
+ * vez), no el plan entero. Sin bloques ni semanas no hace ni una consulta.
  */
 export async function fetchAsignacionesDeSemanas(
   planId: string,
