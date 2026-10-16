@@ -25,8 +25,8 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **225** |
-| Exports públicos | **1456** |
-| Con docblock propio | 844 (58 %) |
+| Exports públicos | **1458** |
+| Con docblock propio | 846 (58 %) |
 | Sin ningún llamante (bruto) | 445 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 73 |
@@ -38,7 +38,7 @@ Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 77 | 714 | 4 | 84 |
+| `lib/library` | Catálogo y piezas | 77 | 716 | 4 | 84 |
 | `lib/workouts` | Modelo de entreno compartido | 46 | 354 | 1 | 41 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 138 | 0 | 11 |
@@ -831,7 +831,7 @@ buscar.ts — QUÉ ES «LO ENCONTRÓ»: de los peldaños de su biblioteca con la
 
 editar-propuesta.ts — LO QUE ÉL CORRIGE de una propuesta de la IA antes de guardarla: la principal y cada paso de la escalera, en su notación. Puro: la pantalla lo llama en cada tecla (16-oct: «que se pueda editar, no solo ver»).
 
-<sub>215 líneas · 10 exports · llamantes: 3 de app, 3 de test, 0 de script</sub>
+<sub>247 líneas · 12 exports · llamantes: 4 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -845,6 +845,8 @@ editar-propuesta.ts — LO QUE ÉL CORRIGE de una propuesta de la IA antes de gu
 | `PasoRemedido` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `PropuestaRemedida` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `remedirPropuesta` | función | Vuelve a medir y verificar la propuesta con los `textos` de la pantalla (uno por paso, en el orden de `originales`: descarga, base, +1…). | 1 | 1 | 0 |
+| `nivelesSinDerivar` | función | Los niveles en los que la cadena de los diez niveles (`nivelesDeLaPropuesta`, `planearDiezNiveles`) no encuentra un paso: vienen SIN texto. Pasa, por ejemplo, con una principal más grande que lo más grande que él tiene en su nivel: la cade… | 2 | 1 | 0 |
+| `violacionSinDerivar` | función | Lo que falla si hay niveles sin derivar (en sus palabras), o `null`. | 2 | 1 | 0 |
 
 #### `lib/library/pedido/escalera-del-bloque.ts`
 
@@ -917,7 +919,7 @@ marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina + prin
 
 pedir.ts — EL FLUJO de «Pide un entreno» en el servidor, de punta a punta: leer el pedido (reglas) → buscar en su biblioteca → y, cuando él lo pulsa («Proponer uno nuevo», haya resultados o no), UNA propuesta de la IA (con su reintento, `lib/ai/pedido-de-entreno.ts`) y la tabla de cómo le queda a cada nivel. Propuesta §1-§6.
 
-<sub>181 líneas · 11 exports · llamantes: 2 de app, 3 de test, 0 de script</sub>
+<sub>194 líneas · 11 exports · llamantes: 2 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2859,7 +2861,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>835 líneas · 4 exports · llamantes: 3 de app, 1 de test, 0 de script · `use client`</sub>
+<sub>863 líneas · 4 exports · llamantes: 3 de app, 1 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
