@@ -57,7 +57,7 @@ vi.mock("@/components/export/export-buttons", () => ({
   ZwoExportButton: () => <button type="button">ZWO</button>,
 }));
 
-import { MicrocycleGrid } from "./microcycle-grid";
+import { ANCHO_MINIMO_SEMANAS, COLUMNAS_SEMANA, MicrocycleGrid } from "./microcycle-grid";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import { estadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import type { MicrocycleRow } from "@/lib/periodization/queries";
@@ -368,6 +368,17 @@ describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
     // El distintivo de feedback está, con su texto; y sin `title` detrás.
     expect(screen.getByText(/1 con feedback/)).toBeTruthy();
     expect(container.querySelectorAll("[title]")).toHaveLength(0);
+  });
+
+  it("la semana cabe sin desplazarse de lado en el iPad horizontal con el lateral abierto (1052 px)", () => {
+    const rem = (x: string) => Number(x.replace("rem", ""));
+    const cols = COLUMNAS_SEMANA.match(/grid-cols-\[(.+?)\]/)![1]!;
+    const minimos = [...cols.matchAll(/minmax\(([\d.]+rem)/g)].map((m) => rem(m[1]!));
+    // cabecera + 7 días (repeat) + total, y 8 huecos de gap-1 (0,25 rem).
+    const repeticiones = Number(cols.match(/repeat\((\d+)/)![1]);
+    const suma = minimos[0]! + repeticiones * minimos[1]! + minimos[2]! + 8 * 0.25;
+    expect(ANCHO_MINIMO_SEMANAS).toBe(`min-w-[${suma}rem]`);
+    expect(suma * 16).toBeLessThanOrEqual(1052);
   });
 
   it("las filas de acciones dan a cada botón 36 px a la vista y 8-12 px de hueco al tacto", () => {

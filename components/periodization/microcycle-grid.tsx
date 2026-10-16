@@ -60,9 +60,17 @@ import {
  * Rejilla de la fila: cabecera de semana + 7 días + resumen. La comparten la
  * cabecera de días y la fila de la semana del GRUPO
  * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`).
+ *
+ * Sus mínimos suman `ANCHO_MINIMO_SEMANAS` (9 + 7×6,5 + 9 + 8 huecos de
+ * 0,25 = 65,5 rem = 1048 px), y eso tiene que caber en el iPad horizontal
+ * (1366) con el lateral abierto: allí la semana del mapa tiene 1052 px. Con
+ * la cabecera a 9,5 rem eran 1056 y la semana se desplazaba 4 px de lado.
  */
 export const COLUMNAS_SEMANA =
-  "grid grid-cols-[minmax(9.5rem,11rem)_repeat(7,minmax(6.5rem,1fr))_minmax(9rem,11rem)] gap-1";
+  "grid grid-cols-[minmax(9rem,11rem)_repeat(7,minmax(6.5rem,1fr))_minmax(9rem,11rem)] gap-1";
+
+/** La suma de los mínimos de `COLUMNAS_SEMANA`: por debajo, la semana se desplaza. */
+export const ANCHO_MINIMO_SEMANAS = "min-w-[65.5rem]";
 
 /**
  * La caja de la cabecera de una semana (la primera columna de la fila). En
@@ -96,7 +104,7 @@ export function EtiquetaDeTipoDeSemana({ etiqueta, descarga }: { etiqueta: strin
  * que trae su tamaño de `duplicate-week-dialog.tsx`.
  */
 const ACCIONES_DE_SEMANA =
-  "flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:[&_button]:h-9 pointer-coarse:[&_button]:px-2.5";
+  "flex flex-wrap gap-1 pointer-coarse:gap-x-2 pointer-coarse:gap-y-3 pointer-coarse:[&_button]:h-9";
 
 /** Los botones pequeños de la cabecera (publicar y exportar): 24 px con ratón. */
 const BOTON_DE_SEMANA = "h-6 px-1.5 text-xs";
@@ -115,7 +123,7 @@ const DIAS_CABECERA = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"] as con
 export function SemanasConCabecera({ children }: { children: React.ReactNode }) {
   return (
     <div className="relative -mx-1 overflow-x-auto px-1 pb-1">
-      <div className="flex min-w-[66rem] flex-col gap-2">
+      <div className={cn("flex flex-col gap-2", ANCHO_MINIMO_SEMANAS)}>
         <div className={cn(COLUMNAS_SEMANA, "sticky top-0 z-[1]")} aria-hidden="true">
           <span className="px-2 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
             Semana
@@ -419,7 +427,7 @@ function TargetTssInput({
           }
         }}
         className={cn(
-          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1 pointer-coarse:h-11 pointer-coarse:w-20",
+          "h-5 w-14 border-none bg-transparent px-1 text-xs tabular-nums shadow-none focus-visible:bg-background focus-visible:ring-1 pointer-coarse:h-11 pointer-coarse:w-16",
           pending && "opacity-50",
         )}
       />
