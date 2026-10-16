@@ -8,7 +8,7 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { TotalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import type { CambioVisible, HuecoVista, PlanDelGrupoLeido, RecibeElAtleta } from "@/lib/grupos/plan-del-grupo-queries";
@@ -104,10 +104,37 @@ describe("SemanasDelGrupo — el TOTAL de lo que se ve", () => {
       slotId: "a",
       tipo: "quitado",
       conflicto: false,
-      frase: "Quitado para Luis",
+      frase: "Luis · mar · Carrera Z4 · quitado",
       fecha: "2026-10-20",
       carga: { tipo: "ninguna" },
     };
     expect(total(plan([quitado]), "luis")).toEqual({ duracion: 0, sesiones: 0 });
+  });
+});
+
+describe("la tarjeta del hueco en iPad — todo a la vista, sin pasar el ratón", () => {
+  function pintar(over: Partial<HuecoVista> = {}) {
+    const p = { ...plan(), huecos: [hueco({ id: "a", textoEscalera: "peldaño 5/10 · N6", ...over })] };
+    render(<SemanasDelGrupo grupoId="g" plan={p} semanaId="s1" verComo={null} onAbrirHueco={() => {}} huecoAbierto={null} />);
+  }
+
+  it("el peldaño se lee entero: ni recortado ni escondido en un `title`", () => {
+    pintar();
+    const peldano = screen.getByText("peldaño 5/10 · N6");
+    expect(peldano.getAttribute("title")).toBeNull();
+    expect(peldano.className).not.toMatch(/truncate/);
+  });
+
+  it("«…»: los días en una fila de siete (el suyo, apagado), ancho sin partir líneas, y «Quitar del grupo» separado", async () => {
+    pintar();
+    fireEvent.click(screen.getByRole("button", { name: /Acciones del hueco/ }));
+    const menu = await screen.findByTestId("acciones-del-hueco");
+    expect(menu.className).toMatch(/min-w-84/);
+    expect(menu.className).toMatch(/whitespace-nowrap/);
+    const dias = within(menu).getAllByRole("menuitem", { name: /^Pasar al / });
+    expect(dias.map((d) => d.textContent)).toEqual(["lun", "mar", "mié", "jue", "vie", "sáb", "dom"]);
+    expect(dias[1]!.getAttribute("aria-disabled") ?? dias[1]!.getAttribute("data-disabled")).not.toBeNull();
+    const quitar = within(menu).getByRole("menuitem", { name: /Quitar del grupo/ });
+    expect(quitar.previousElementSibling?.getAttribute("role")).toBe("separator");
   });
 });

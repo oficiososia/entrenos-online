@@ -28,7 +28,7 @@
  * de repertorio, se cambian aquí — el código no las recalibra solo.
  */
 
-import { descansoEnSuRejilla } from "@/lib/workouts/cell-matrix";
+import { descansoEnSuRejilla } from "@/lib/workouts/grano";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 
 /**

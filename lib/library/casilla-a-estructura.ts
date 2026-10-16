@@ -113,13 +113,11 @@
  */
 
 import {
-  ZONA_DE_RECUPERACION,
-  descansoEnSuRejilla,
   divideEnBloques,
   notacionDeCasilla,
   notacionDeDescanso,
-  notacionDeVolumen,
 } from "@/lib/workouts/cell-matrix";
+import { ZONA_DE_RECUPERACION, descansoEnSuRejilla, notacionDeVolumen } from "@/lib/workouts/grano";
 import {
   isValidStructure,
   type Step,

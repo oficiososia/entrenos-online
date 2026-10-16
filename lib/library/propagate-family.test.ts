@@ -43,8 +43,7 @@ vi.mock("@/lib/library/variation-cache", () => ({
 import {
   propagateFamily,
   previewPropagationDeletions,
-  esPeldanoDelEntrenador,
-} from "@/lib/library/propagate-family"
+} from "@/lib/library/propagate-family";
 import { defaultScalingRule } from "@/lib/library/default-scaling-rule"
 
 /* -------------------------------------------------------------------------- */
@@ -1151,11 +1150,10 @@ interface PeldanoDerivadoFixture {
   structure: unknown
   peldano_locked?: boolean
   /**
-   * QUIÉN ESCRIBIÓ ESTA FILA. En la base es NOT NULL y solo hay tres valores
-   * (`coach_imported`, `machine_generated`, `unknown`), así que un fixture que
-   * no lo diga se comporta como los dos que NO son de máquina: el motor lo
-   * trata como SUYO y no lo toca (ver `esPeldanoDelEntrenador`). Los tests que
-   * certifican la ESCRITURA lo dicen explícitamente.
+   * QUIÉN ESCRIBIÓ ESTA FILA. Un fixture que no lo diga es `unknown`, y desde
+   * el 15-oct-2026 eso es de MÁQUINA (`esDelEntrenador`, version-lineage.ts):
+   * el motor lo reescribe. Los tests que certifican que lo suyo se RESPETA
+   * dicen `coach_imported` explícitamente.
    */
   source?: string
 }
@@ -1547,7 +1545,7 @@ describe("propagateFamily — lo suyo se respeta sin candado", () => {
     expect(u!.data["description"]).toBe("10×5' Z4")
   })
 
-  it("`unknown` cuenta como suyo: la fila que no sabe decir quién la escribió no se pisa", async () => {
+  it("`unknown` NO es suyo (su regla del 15-oct): la fila que no sabe decir quién la escribió se reescribe", async () => {
     const { supabase, updates } = buildNotacionFake({
       derivados: [
         {
@@ -1559,6 +1557,32 @@ describe("propagateFamily — lo suyo se respeta sin candado", () => {
               description: "475m continuo Z4",
               structure: estructuraReps(6),
               source: "unknown",
+            },
+          ],
+        },
+      ],
+    })
+    const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
+    expect(result.ok).toBe(true)
+    if (!result.ok) return
+    // Las 22 filas `unknown` de natación·Z4 estaban en este caso: hasta el
+    // 15-oct la bajada las respetaba; ahora son de máquina (`esDelEntrenador`).
+    expect(updates.find((u) => u.id === 8005)).toBeDefined()
+    expect(result.peldanosDelEntrenador ?? 0).toBe(0)
+  })
+
+  it("y la misma fila con origen suyo SÍ se respeta (el contraste del anterior)", async () => {
+    const { supabase, updates } = buildNotacionFake({
+      derivados: [
+        {
+          levelN: 4,
+          peldanos: [
+            {
+              id: 8005,
+              variation_index: 1,
+              description: "475m continuo Z4",
+              structure: estructuraReps(6),
+              source: "coach_imported",
             },
           ],
         },
@@ -1605,27 +1629,6 @@ describe("propagateFamily — lo suyo se respeta sin candado", () => {
     expect(result.ok).toBe(true)
     if (!result.ok) return
     expect(result.notacionesDesfasadas).toBeUndefined()
-  })
-})
-
-describe("esPeldanoDelEntrenador — la señal, sus dos caras", () => {
-  it("con notación y no generado por máquina → suyo", () => {
-    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "coach_imported" })).toBe(true)
-    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "unknown" })).toBe(true)
-  })
-
-  it("vacío → NO es suyo, aunque `source` no sea de máquina: un hueco es un hueco", () => {
-    expect(esPeldanoDelEntrenador({ description: "", source: "coach_imported" })).toBe(false)
-    expect(esPeldanoDelEntrenador({ description: "   ", source: "coach_imported" })).toBe(false)
-    expect(esPeldanoDelEntrenador({ description: null, source: "coach_imported" })).toBe(false)
-  })
-
-  it("generado por máquina → NO es suyo, aunque tenga texto", () => {
-    expect(esPeldanoDelEntrenador({ description: "8x100 Z4", source: "machine_generated" })).toBe(false)
-  })
-
-  it("sin `source` → se trata como suyo (en la base la columna es NOT NULL)", () => {
-    expect(esPeldanoDelEntrenador({ description: "8x100 Z4" })).toBe(true)
   })
 })
 

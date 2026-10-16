@@ -8,13 +8,15 @@
  *
  * Lo que enseña ANTES de escribir (`previewDuplicateWeeks`, solo lee), semana
  * a semana: si ya pasó, si tiene entrenos suyos, cuántos borraría «Reemplazar»
- * y, con «Progresar», la TABLA del bloque: cada sesión de cada semana con el
- * peldaño que se va a escribir. Ahí se MOLDEA el bloque (decisión del
- * entrenador, 15-oct-2026): cada casilla tiene un selector con sus peldaños de
- * ese nivel, en su orden («máquina» marcado), y lo que elige manda en esa
- * casilla y en las semanas de carga siguientes del bloque. «Escribir otro» abre
+ * y, con «Progresar», la TABLA del bloque (`TablaDePeldanos`, la misma que en
+ * el plan del grupo): cada sesión de cada semana con el peldaño que se va a
+ * escribir. Ahí se MOLDEA el bloque (decisión del entrenador, 15-oct-2026):
+ * cada casilla tiene un selector con sus peldaños de ese nivel, en su orden
+ * («máquina» marcado), y lo que elige manda en esa casilla y en las semanas de
+ * carga siguientes del bloque. «Escribir otro» abre
  * el panel de la biblioteca (`EscribirEntrenoPanel`) en esa celda y ese nivel,
- * y el peldaño nuevo queda elegido para esa semana. Lo que se escribe es
+ * el peldaño nuevo queda elegido para esa semana y se ofrece llevarlo a los
+ * otros niveles con su vista previa (`DiezNivelesDelPeldano`). Lo que se escribe es
  * exactamente lo que enseña la tabla: el pegado recibe las mismas elecciones y
  * proyecta con la misma función. «Reemplazar» salta sus semanas; borrar
  * también lo suyo es otra opción con su propia confirmación. La lógica vive en
@@ -41,7 +43,6 @@ import {
   Select,
   SelectContent,
   SelectItem,
-  SelectSeparator,
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
@@ -50,7 +51,7 @@ import {
   EscribirEntrenoPanel,
   type PeldanoEscritoEnElPanel,
 } from "@/components/library/escribir-entreno-panel";
-import { dayInitial, formatShortDate, parseDate } from "@/lib/periodization/utils";
+import { formatShortDate } from "@/lib/periodization/utils";
 import { MAX_SEMANAS_DUPLICAR as MAX_SEMANAS, semanasSeguidas } from "@/lib/periodization/duplicate-week";
 import {
   duplicateMicrocycleAssignments,
@@ -60,31 +61,15 @@ import type {
   EleccionDeSesion,
   PrevisualizacionSemana,
 } from "@/lib/periodization/duplicar-semanas";
-import type {
-  CoordenadaDelNivel,
-  EscaleraParaElegir,
-  EscalerasParaElegir,
-  LineaDeProyeccion,
-} from "@/lib/periodization/proyectar-semana";
+import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { toastConDeshacer } from "./toast-con-deshacer";
+import { DiezNivelesDelPeldano } from "./diez-niveles-del-peldano";
+import { TablaDePeldanos, useEleccionesDePeldano, type CasillaAEscribir } from "./tabla-de-peldanos";
 
 /** Semana del plan candidata a destino — subconjunto de MicrocycleRow. */
 export interface DuplicateWeekTargetOption {
   id: string;
   week_start: string;
-}
-
-/** Valor del selector de peldaño que abre el panel de escribir. */
-const ESCRIBIR_OTRO = "__escribir_otro";
-
-/** Clave de una casilla de la tabla: semana destino × sesión de la semana base. */
-const claveDeCasilla = (semana: string, origen: string) => `${semana}|${origen}`;
-
-/** Lo que el panel tiene que saber para escribir en esa casilla. */
-interface CasillaAEscribir {
-  semana: string;
-  origen: string;
-  coordenada: CoordenadaDelNivel;
 }
 
 interface DuplicateWeekDialogProps {
@@ -127,12 +112,12 @@ export function DuplicateWeekDialog({
   const [confirmoLoMio, setConfirmoLoMio] = React.useState(false);
   const [progresar, setProgresar] = React.useState(initialProgresar);
   const [cuantas, setCuantas] = React.useState(initialCuantas);
-  /** Lo que ha elegido él en la tabla, por casilla (`claveDeCasilla`). */
-  const [elecciones, setElecciones] = React.useState<Record<string, number>>({});
   /** La casilla para la que está escribiendo un peldaño nuevo. */
   const [escribiendo, setEscribiendo] = React.useState<CasillaAEscribir | null>(null);
   /** Sube cuando la biblioteca cambia (peldaño nuevo o deshecho): se relee. */
   const [recarga, setRecarga] = React.useState(0);
+  /** El peldaño nuevo que se ofrece llevar a los otros niveles (`generarParaDiezNiveles`). */
+  const [paraLosDiez, setParaLosDiez] = React.useState<number | null>(null);
 
   // Cualquier semana del plan EXCEPTO la origen.
   const targets = React.useMemo(
@@ -164,25 +149,18 @@ export function DuplicateWeekDialog({
     [targets, effectiveTargetId, cuantasEfectivas],
   );
 
-  /** Las elecciones que cuentan: las de las semanas elegidas, y solo con «Progresar». */
-  const eleccionesVigentes = React.useMemo<EleccionDeSesion[]>(() => {
-    if (!progresar) return [];
-    const enDestino = new Set(destinos);
-    return Object.entries(elecciones)
-      .map(([clave, workoutId]) => {
-        const [semana = "", origen = ""] = clave.split("|");
-        return { semana, origen, workoutId };
-      })
-      .filter((e) => enDestino.has(e.semana))
-      .sort((a, b) => a.semana.localeCompare(b.semana) || a.origen.localeCompare(b.origen));
-  }, [elecciones, destinos, progresar]);
+  /** Lo que ha elegido él en la tabla: las de las semanas elegidas, y solo con «Progresar». */
+  const {
+    vigentes: eleccionesVigentes,
+    firma: firmaDeElecciones,
+    elegir,
+    limpiar: limpiarElecciones,
+  } = useEleccionesDePeldano(destinos, progresar);
 
   /** Qué se está enseñando: destinos y «Progresar» (sin las elecciones). */
   const claveBase = `${destinos.join(",")}|${progresar ? "p" : "-"}`;
   /** Y con las elecciones: lo que se va a escribir. */
-  const claveDestinos = `${claveBase}|${eleccionesVigentes
-    .map((e) => `${e.semana}:${e.origen}:${e.workoutId}`)
-    .join(",")}|${recarga}`;
+  const claveDestinos = `${claveBase}|${firmaDeElecciones}|${recarga}`;
 
   /**
    * El resumen previo, ETIQUETADO con la selección a la que corresponde: así
@@ -269,22 +247,21 @@ export function DuplicateWeekDialog({
     setConfirmoLoMio(false);
     setProgresar(initialProgresar);
     setCuantas(initialCuantas);
-    setElecciones({});
+    limpiarElecciones();
     setEscribiendo(null);
-  }
-
-  function elegir(semana: string, origen: string, workoutId: number) {
-    setElecciones((prev) => ({ ...prev, [claveDeCasilla(semana, origen)]: workoutId }));
+    setParaLosDiez(null);
   }
 
   /**
    * El panel de la biblioteca ha guardado un peldaño nuevo en esa celda y ese
-   * nivel: queda elegido para esa semana. Aquí es donde, cuando exista, se
-   * enchufará generarlo para los otros nueve niveles (`generarParaDiezNiveles`).
+   * nivel: queda elegido para esa semana, y se ofrece llevarlo a los otros
+   * nueve niveles con su vista previa (`generarParaDiezNiveles`); no se escribe
+   * nada hasta que lo pulse.
    */
   function alEscribirOtro(casilla: CasillaAEscribir, escrito: PeldanoEscritoEnElPanel) {
     elegir(casilla.semana, casilla.origen, escrito.workoutId);
     setRecarga((n) => n + 1);
+    setParaLosDiez(escrito.workoutId);
   }
 
   function handleConfirm() {
@@ -417,16 +394,9 @@ export function DuplicateWeekDialog({
           </div>
 
           <div className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2">
-            <div className="flex flex-col">
-              <span className="text-xs font-medium text-foreground">
-                Reemplazar lo que haya en el destino
-              </span>
-              <span className={replace ? "text-xs text-destructive" : "text-xs text-muted-foreground"}>
-                {replace
-                  ? "Borra lo planificado del destino · lo tuyo se salta"
-                  : "Suma sin borrar"}
-              </span>
-            </div>
+            <span className="text-xs font-medium text-foreground">
+              Reemplazar lo que haya en el destino
+            </span>
             <Switch
               checked={replace}
               onCheckedChange={(v) => {
@@ -501,6 +471,15 @@ export function DuplicateWeekDialog({
             onElegir={elegir}
             onEscribirOtro={setEscribiendo}
           />
+
+          {paraLosDiez != null ? (
+            <DiezNivelesDelPeldano
+              key={paraLosDiez}
+              workoutId={paraLosDiez}
+              onCerrar={() => setParaLosDiez(null)}
+              onCambio={() => setRecarga((n) => n + 1)}
+            />
+          ) : null}
         </div>
 
         <DialogFooter>
@@ -579,9 +558,8 @@ function ListaDeSemanas({
 }) {
   if (cargando) {
     return (
-      <div className="flex items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-2.5 py-2 text-xs text-muted-foreground">
-        <Loader2 className="size-3 animate-spin" aria-hidden />
-        Mirando las semanas destino…
+      <div className="flex items-center justify-center py-4" role="status" aria-label="Cargando">
+        <Loader2 className="size-4 animate-spin text-muted-foreground" aria-hidden />
       </div>
     );
   }
@@ -598,22 +576,21 @@ function ListaDeSemanas({
   return (
     <ul className="flex flex-col gap-2" data-testid="duplicar-semanas-lista">
       {semanas.map((s) => {
-        let estado: string;
+        // Etiquetas cortas, las mismas palabras que el duplicado del grupo.
+        let estado: string | null = null;
         let tono = "text-foreground";
         const saltada = s.delEntrenador && replace && !reemplazarLoMio;
         if (s.vivida) {
-          estado = "ya pasó — no se toca";
+          estado = "pasada";
           tono = "text-muted-foreground";
         } else if (saltada) {
-          estado = `tiene ${s.existentes} entreno${s.existentes === 1 ? "" : "s"} tuyo${s.existentes === 1 ? "" : "s"} — se salta`;
+          estado = `${s.existentes} tuyo${s.existentes === 1 ? "" : "s"} · se salta`;
           tono = "text-amber-700 dark:text-amber-400";
         } else if (replace && s.borrables > 0) {
-          estado = `se borran ${s.borrables} y se pega`;
+          estado = `sustituye ${s.borrables}`;
           tono = s.delEntrenador ? "text-destructive" : "text-foreground";
         } else if (!replace && s.existentes > 0) {
-          estado = `ya tiene ${s.existentes} — se suman`;
-        } else {
-          estado = "vacía — se pega";
+          estado = `ya tiene ${s.existentes}`;
         }
         const p = !s.vivida && !saltada ? s.proyeccion : null;
         return (
@@ -623,11 +600,11 @@ function ListaDeSemanas({
           >
             <div className={`flex flex-wrap items-center gap-x-2 gap-y-1 text-xs ${tono}`}>
               <span className="font-medium">Semana del {formatShortDate(s.weekStart)}</span>
-              <span>{estado}</span>
+              {estado ? <span>{estado}</span> : null}
               {p?.esDescarga ? <Badge variant="outline">descarga</Badge> : null}
             </div>
             {p && p.lineas.length > 0 ? (
-              <TablaDeLaSemana
+              <TablaDePeldanos
                 semana={s.microcycleId}
                 lineas={p.lineas}
                 escaleras={escaleras}
@@ -640,129 +617,5 @@ function ListaDeSemanas({
         );
       })}
     </ul>
-  );
-}
-
-/** «M 13»: inicial del día y número. */
-function diaCorto(fecha: string): string {
-  const d = parseDate(fecha);
-  return `${dayInitial(d)} ${d.getUTCDate()}`;
-}
-
-/** Una fila por sesión: el día y el peldaño que se escribe, con su selector. */
-function TablaDeLaSemana({
-  semana,
-  lineas,
-  escaleras,
-  deshabilitado,
-  onElegir,
-  onEscribirOtro,
-}: {
-  semana: string;
-  lineas: LineaDeProyeccion[];
-  escaleras: EscalerasParaElegir;
-  deshabilitado: boolean;
-  onElegir: (semana: string, origen: string, workoutId: number) => void;
-  onEscribirOtro: (casilla: CasillaAEscribir) => void;
-}) {
-  return (
-    <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
-      {lineas.map((l) => {
-        const escalera = l.escalera ? escaleras[l.escalera] : undefined;
-        return (
-          <React.Fragment key={l.sourceId}>
-            <span className="text-xs tabular-nums text-muted-foreground">{diaCorto(l.fecha)}</span>
-            {escalera && l.workoutId != null ? (
-              <SelectorDePeldano
-                linea={l}
-                escalera={escalera}
-                deshabilitado={deshabilitado}
-                onElegir={(workoutId) => onElegir(semana, l.sourceId, workoutId)}
-                onEscribirOtro={
-                  escalera.coordenada
-                    ? () => onEscribirOtro({ semana, origen: l.sourceId, coordenada: escalera.coordenada! })
-                    : null
-                }
-              />
-            ) : (
-              <span className="min-w-0 break-words py-1 font-mono text-xs text-foreground">
-                {l.titulo ?? "—"}
-              </span>
-            )}
-          </React.Fragment>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Etiqueta corta de por qué una casilla se queda donde está. */
-function marcaDelMotivo(l: LineaDeProyeccion): string | null {
-  if (l.motivo === "repite_fin_de_escalera") return "último";
-  if (l.motivo === "repite_por_diseno") return "único";
-  if (l.motivo === "repite_sin_suyos") return "sin tuyos";
-  return null;
-}
-
-/**
- * El selector de una casilla: sus peldaños de ese nivel, en su orden, con
- * «máquina» en los que no escribió él, y «Escribir otro» al final.
- */
-function SelectorDePeldano({
-  linea,
-  escalera,
-  deshabilitado,
-  onElegir,
-  onEscribirOtro,
-}: {
-  linea: LineaDeProyeccion;
-  escalera: EscaleraParaElegir;
-  deshabilitado: boolean;
-  onElegir: (workoutId: number) => void;
-  onEscribirOtro: (() => void) | null;
-}) {
-  const actual = escalera.peldanos.find((p) => p.workoutId === linea.workoutId);
-  const marca = marcaDelMotivo(linea);
-  return (
-    <Select
-      value={String(linea.workoutId)}
-      onValueChange={(v) => {
-        if (v === ESCRIBIR_OTRO) onEscribirOtro?.();
-        else if (v != null) onElegir(Number(v));
-      }}
-      disabled={deshabilitado}
-    >
-      <SelectTrigger
-        className="min-h-8 w-full py-1.5 whitespace-normal data-[size=default]:h-auto *:data-[slot=select-value]:line-clamp-none pointer-coarse:min-h-11"
-        aria-label={`Peldaño del ${diaCorto(linea.fecha)}`}
-        data-testid="selector-peldano"
-      >
-        <SelectValue>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5 text-left">
-            <span className="shrink-0 tabular-nums text-muted-foreground">{actual?.indice ?? "?"}</span>
-            <span className="min-w-0 break-words font-mono text-xs">{actual?.texto || "—"}</span>
-            {actual?.maquina ? <Badge variant="secondary">máquina</Badge> : null}
-            {marca ? <Badge variant="outline">{marca}</Badge> : null}
-          </span>
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent>
-        {escalera.peldanos.map((p) => (
-          <SelectItem key={p.workoutId} value={String(p.workoutId)}>
-            <span className="flex min-w-0 items-center gap-1.5 whitespace-normal">
-              <span className="shrink-0 tabular-nums text-muted-foreground">{p.indice}</span>
-              <span className="min-w-0 break-words font-mono text-xs">{p.texto || "—"}</span>
-              {p.maquina ? <Badge variant="secondary">máquina</Badge> : null}
-            </span>
-          </SelectItem>
-        ))}
-        {onEscribirOtro ? (
-          <>
-            <SelectSeparator />
-            <SelectItem value={ESCRIBIR_OTRO}>Escribir otro</SelectItem>
-          </>
-        ) : null}
-      </SelectContent>
-    </Select>
   );
 }

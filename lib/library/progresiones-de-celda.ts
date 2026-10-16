@@ -45,7 +45,7 @@
  * medido y se calla.
  */
 
-import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 
 /* -------------------------------------------------------------------------- */
 /* UN PASO                                                                     */

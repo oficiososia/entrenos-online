@@ -86,26 +86,39 @@ export const SOURCE_FAMILY: Readonly<Record<WorkoutSource, SourceFamily>> = {
 };
 
 /**
- * True cuando el contenido salió de la cabeza del entrenador — lo tecleó, lo
- * dictó o lo transcribimos de su material. NO incluye `coach_approved`: eso es
- * contenido de máquina que él dejó pasar, y esa diferencia es justo la que este
- * módulo existe para no perder.
+ * ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app.
+ *
+ * Su regla (15-oct-2026), textual: *«creados por el entrenador solo hay 10, el
+ * resto son variaciones hechas con IA, ojo»*. Es suyo lo que salió de su
+ * cabeza: lo tecleó (`coach_authored`), lo dictó (`coach_dictated`) o lo
+ * transcribimos de su material (`coach_imported`). NO lo es:
+ * `machine_generated` (y el viejo `llm_variation`), `machine_composed`,
+ * `unknown` y NULL —«no lo sé» nunca se pinta como suyo—, ni `coach_approved`:
+ * eso lo propuso la máquina y él lo dejó pasar, y no colapsar «lo revisé» con
+ * «lo escribí» es justo para lo que existe este módulo (cabecera, punto 1).
+ * Hoy (15-oct) hay 0 filas `coach_approved` y 0 NULL; `unknown` son 22, todas
+ * en natación·Z4 (`desarrollo_habilidad` y `desarrollo_progresion`).
+ *
+ * Lo leen: la progresión automática (solo recorre lo suyo), la bajada a los
+ * niveles (`propagateFamily` no pisa lo suyo con notación), la rejilla derivada
+ * (el oráculo y las derivadas aprenden solo de lo suyo; la cadena de los diez
+ * niveles se respeta y sigue desde lo suyo), el tope de 10 (lo de máquina no
+ * ocupa sitio) y los recuentos de procedencia. Antes había cuatro nombres
+ * (`isCoachOwn`, `esSuyo`, dos `esPeldanoDelEntrenador`) y uno de ellos daba
+ * `unknown` por suyo: el contrario que los otros tres.
  */
-export function isCoachOwn(source: string | null | undefined): boolean {
-  const s = asWorkoutSource(source);
-  return s !== null && SOURCE_FAMILY[s] === "suyo";
+export function esDelEntrenador(source: string | null | undefined): boolean {
+  return SOURCE_FAMILY[asWorkoutSource(source)] === "suyo";
 }
 
 /**
- * True cuando la variación la escribió o la montó la máquina, o no consta quién
- * (`unknown`/NULL: «no lo sé» nunca se pinta como suyo). Es la marca «máquina»
- * del selector de peldaños y lo que la progresión automática NO recorre
- * (progresion-por-orden.ts, decisión del dueño 15-oct-2026): ÚNICA definición.
- * `coach_approved` NO es de máquina aquí: él la dio por buena.
+ * ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`):
+ * generado, compuesto, aprobado sin escribirlo, o sin origen. Es la marca
+ * «máquina» del selector de peldaños, lo que la progresión automática NO
+ * recorre y lo que un peldaño suyo nuevo puede sustituir en un nivel lleno.
  */
 export function esDeMaquina(source: string | null | undefined): boolean {
-  const familia = SOURCE_FAMILY[asWorkoutSource(source)];
-  return familia === "maquina" || familia === "desconocido";
+  return !esDelEntrenador(source);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -238,6 +251,6 @@ export function resolveLineages(
  */
 export function hasVersionLineage(workouts: LineageInput[]): boolean {
   return workouts.some(
-    (w) => !isCoachOwn(w.source) || w.parent_workout_id != null,
+    (w) => esDeMaquina(w.source) || w.parent_workout_id != null,
   );
 }

@@ -52,7 +52,7 @@ import {
   type SaltoDeReloj,
   type SaltoDeVolumen,
 } from "@/lib/library/progresiones-de-celda";
-import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import { cn } from "@/lib/utils";
 
 export interface ProgresionBarraProps {

@@ -163,53 +163,15 @@
 import { formatNumber } from "@/lib/format";
 import { shapeContinuity } from "@/lib/workouts/hardness";
 import { LADDER_DOCTRINE } from "@/lib/workouts/ladder-grammar";
+import {
+  DEFAULT_MAX_REPS,
+  GRANO_DE_SALIDA_S,
+  ZONA_DE_RECUPERACION,
+  descansoEnSuRejilla,
+  notacionDeDosis,
+  notacionDeVolumen,
+} from "@/lib/workouts/grano";
 
-/**
- * UNA DOSIS EN LA NOTACIÓN DEL ENTRENADOR. Metros tal cual; segundos en minutos.
- *
- * ── Por qué en minutos y NUNCA en horas (medido, 2026-08-17) ────────────────
- * `lib/format.ts::formatDuration` —el formateador general de la casa— pasa a
- * horas al llegar a 3.600 s: `1h`, `1h 6'`. Su catálogo dice que él no escribe
- * así. Barrido sobre las descripciones de `workouts`:
- *
- *   notación con horas (`1h`, `1h30`)          0 entrenos
- *   minutos de 60 para arriba                  7 entrenos: `60'`, `68'`, `76'`,
- *                                              `80'`, `84'`, `85'`, `135'`
- *
- * El peldaño 10 del bloque 21 se llama literalmente `60' PZ4, subiendo puerto`.
- * Enseñarle `1h` sería enseñarle su propio catálogo en un idioma que no usa, así
- * que la rejilla se queda en minutos aunque pase de la hora.
- *
- * Vive AQUÍ y no en el panel porque los avisos que se pintan en pantalla se
- * escriben en `matriz-celda.ts` (que no puede importar un componente cliente) y
- * la rejilla los pinta al lado de las casillas: dos formateadores para la misma
- * unidad en la misma tabla es la divergencia silenciosa que este módulo ya pagó
- * con las dos tolerancias de volumen.
- *
- * Uno de los NUEVE «segundos → texto» del repo; el índice de los nueve, y
- * por qué NO se fusionan, está en `lib/format.ts`.
- */
-export function notacionDeDosis(valor: number, unidad: "m" | "s"): string {
-  if (unidad === "m") return String(valor);
-  const v = Math.round(valor);
-  const min = Math.floor(v / 60);
-  const seg = v % 60;
-  if (min === 0) return `${seg}"`;
-  return seg === 0 ? `${min}'` : `${min}'${String(seg).padStart(2, "0")}"`;
-}
-
-/**
- * UN VOLUMEN (el total de una columna o de una casilla), no una repetición.
- *
- * La única diferencia con `notacionDeDosis` es la unidad escrita. Dentro de una
- * casilla la repetición va pegada a la zona y sin unidad —`8x200Z4`, `16x1'Z4`,
- * como lo escribe él—, pero un total suelto («son 600 y la más próxima trae
- * 750») necesita decir de qué habla. En tiempo no hace falta: su propia notación
- * ya la lleva dentro y `48'` no se confunde con metros.
- */
-export function notacionDeVolumen(valor: number, unidad: "m" | "s"): string {
-  return unidad === "m" ? `${valor} m` : notacionDeDosis(valor, "s");
-}
 
 /** Una casilla del esqueleto: la FORMA, sin el descanso (que es doctrina). */
 export interface MatrixCell {
@@ -858,127 +820,8 @@ export function divideEnBloques(
 }
 
 /* ========================================================================== */
-/* LA SALIDA: EL DESCANSO DE NATACIÓN, ESCRITO COMO ÉL LO ESCRIBE            */
+/* LA SALIDA DE UNA CASILLA (los granos viven en lib/workouts/grano.ts)       */
 /* ========================================================================== */
-
-/**
- * LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos.
- *
- * ── De dónde sale (medido, `scripts/eval/_calidad-salida-por-pieza.ts` (archivo 2026-10-11-scripts-versionados) y el
- * barrido de salidas del 2026-08-21 sobre las 768 sesiones de nado del
- * catálogo) ────────────────────────────────────────────────────────────────
- *   · las **820** salidas `c/…` que él escribe en natación son múltiplo de 5",
- *     las 820, el **100%**;
- *   · de 15" lo son el 91,8% y de 30" el 64,8%, así que 5 es su GRANO real y
- *     no un redondeo elegido aquí: subirlo a 15 borraría sus `c/1'50"` y sus
- *     `c/110"`, que existen (32 veces).
- *
- * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica y se
- * dice de dónde sale. Sin redondear ninguno, la rejilla escribiría `C/29"`
- * donde él escribe `C/30"` — el número correcto en una notación que no es la
- * suya.
- */
-export const GRANO_DE_SALIDA_S = 5;
-
-/* ========================================================================== */
-/* LA RECUPERACIÓN: SU ZONA Y SU REJILLA DE VALORES                          */
-/* ========================================================================== */
-
-/**
- * LA ZONA EN LA QUE ÉL RECUPERA: **Z1**, siempre.
- *
- * ── De dónde sale (medido, `scripts/eval/_recup-cierres.ts`, 2026-08-29) ────
- * Barrido de las 3.416 filas del catálogo, paginado; se leen las **2.989** que
- * él escribió (`source = "coach_imported"`) y se saca del texto crudo cada
- * marca de recuperación con su zona pegada (`r=3’Z1`, `R=200Z1`):
- *
- *   marcas `r=`/`R=` que declaran zona       1.735
- *   de ésas, en Z1                           1.735 — el **100%**, sin una sola
- *                                            excepción, en las tres disciplinas
- *
- * No es «casi siempre». Es que la recuperación en otra zona no existe en su
- * catálogo. Y su queja del 2026-08-29 lo dice con sus palabras: *«la
- * recuperación de los escalones es en zona uno»*.
- *
- * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica y se
- * dice de dónde sale.
- *
- * ── LO QUE NO SE DEDUCE DE ESTO ────────────────────────────────────────────
- * Que la zona esté SIEMPRE escrita no lo dice el corpus: dentro de la serie, en
- * carrera, solo el 39,5% de sus marcas la llevan (779 de 1.974) y el resto son
- * un `r=2’` pelado. Escribirla siempre es una elección de la app —la que él
- * pidió— y es segura precisamente porque cuando la pone nunca es otra: añadir
- * `Z1` no puede contradecir ningún peldaño suyo.
- */
-export const ZONA_DE_RECUPERACION = "Z1";
-
-/**
- * LA REJILLA CON LA QUE ÉL ESCRIBE UNA RECUPERACIÓN EN TIEMPO: 5" por debajo de
- * los dos minutos, 30" a partir de ahí.
- *
- * ── De dónde sale (medido, `scripts/eval/_recup-grano.ts`, 2026-08-29) ──────
- * Las **2.390** recuperaciones en tiempo que él escribe DENTRO de una serie en
- * carrera y ciclismo (`r=`, `r:`, y la pieza en zona menor), del texto crudo de
- * sus 2.341 peldaños de esas dos disciplinas:
- *
- *   por debajo de 2'   899 marcas   múltiplo de  5" → **100%** (899/899)
- *   de 2' en adelante  1.491 marcas múltiplo de 30" → **100%** (1.491/1.491)
- *
- * Las dos bandas al 100%, y ninguna rejilla más gruesa aguanta: por debajo del
- * minuto escribe 15", 20", 45" y 50" (el 5" no se puede subir a 10" sin borrar
- * el 44,5% de esa banda), y por encima de 2' no escribe NUNCA un valor que no
- * sea medio minuto justo. Su repertorio entero ahí son 120, 150, 180, 210, 240,
- * 300 y 600 segundos.
- *
- * Y la misma rejilla vale para la recuperación ENTRE BLOQUES, que se comprobó
- * aparte por no extrapolar: sus **985** `R=` en tiempo de esas dos disciplinas
- * la cumplen **las 985** (valores 60, 90, 120, 180, 240, 300, 360, 420, 480 y
- * 600 — ni uno fuera de medio minuto).
- *
- * ── QUÉ ARREGLA ────────────────────────────────────────────────────────────
- * El descanso de una casilla sale de `descansoRelativo × piezaEfectiva`, o sea
- * de DESPEJAR un resto, y salía con segundos rotos: `r=4’53"`, `r=1’07"`,
- * `r=2’09"`. Él lo vio en su celda de carrera·Z3·N10 y lo llamó por su nombre —
- * *«los tiempos no cuadran»*. Con su rejilla salen `r=4’55"`, `r=1’05"`,
- * `r=2’10"`… y los de 2' para arriba caen redondos: 293" → `5’`.
- *
- * Es un PARÁMETRO DE DOCTRINA: el valor lo calibra él; aquí solo se aplica.
- *
- * ── LA RAZÓN QUE LO IMPEDÍA ERA FALSA (medido, `_recup-ocho-segundos.ts`) ──
- * Hasta hoy este descanso NO se redondeaba, y la razón escrita era literal:
- * «su `18x50Z4 r=8"` existe y redondearlo a 10" sería inventarle un descanso
- * que no puso». **Ese `r=8"` no es suyo.** En todo el catálogo aparece UNA vez,
- * en el entreno #3578, y esa fila tiene `source = "unknown"` — no
- * `coach_imported`. De sus 357 marcas «r=NN"» en segundos sueltos, las 357 son
- * múltiplo de 5". La rejilla no le borra ningún número suyo porque no hay
- * ninguno que borrar.
- *
- * ── LO QUE ESTO NO HACE ────────────────────────────────────────────────────
- * NO elige la magnitud. Un `r=36"` entre repeticiones de 1' en Z3 sale de `35"`
- * después de pasar por aquí, que es su rejilla pero no su repertorio (en Z3 él
- * escribe 2', 3' y 4'). La magnitud la fija el eje de DENSIDAD de la fila, que
- * es doctrina suya y no se relitiga desde una función de notación.
- */
-export const GRANO_DE_DESCANSO_S: {
-  readonly fino: number;
-  readonly grueso: number;
-  readonly umbral: number;
-} = { fino: 5, grueso: 30, umbral: 120 };
-
-/**
- * UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`.
- *
- * El grano se elige con el valor YA redondeado a la banda gruesa cuando el
- * original la alcanza, para que el umbral no baile: 118" cae en la banda fina y
- * sale 120"; 122" cae en la gruesa y sale 120" también. Los dos coinciden, que
- * es lo que él escribe.
- */
-export function descansoEnSuRejilla(segundos: number): number {
-  if (!(segundos > 0)) return 0;
-  const { fino, grueso, umbral } = GRANO_DE_DESCANSO_S;
-  const grano = segundos >= umbral ? grueso : fino;
-  return Math.max(grano, Math.round(segundos / grano) * grano);
-}
 
 /**
  * LA SALIDA DE CADA PARTE DE UNA CASILLA, en segundos — o `null` cuando esta
@@ -1484,7 +1327,6 @@ export interface BuildMatrixParams {
   };
 }
 
-export const DEFAULT_MAX_REPS = 29;
 
 /**
  * La rejilla de RELLENO. **No es el eje**: es lo que se pone donde sus peldaños

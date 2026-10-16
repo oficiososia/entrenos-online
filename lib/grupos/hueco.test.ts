@@ -152,8 +152,8 @@ describe("ajusteDeSemana / textoDeEscalera", () => {
     expect(ajusteDeSemana(false, true)).toBe(-1);
     expect(ajusteDeSemana(true, false)).toBe(1);
   });
-  it("«peldaño 3 de 6 · N5»", () => {
-    expect(textoDeEscalera(3, 6, 5)).toBe("peldaño 3 de 6 · N5");
+  it("«peldaño 3/6 · N5»", () => {
+    expect(textoDeEscalera(3, 6, 5)).toBe("peldaño 3/6 · N5");
     expect(textoDeEscalera(null, 0, null)).toBeNull();
   });
 });

@@ -15,7 +15,8 @@ import "dotenv/config";
 import { createClient } from "@supabase/supabase-js";
 
 import { construirMatrizCelda, type PeldanoDeCelda } from "@/lib/library/matriz-celda";
-import { notacionDeCasilla, notacionDeDosis, piezaEfectiva } from "@/lib/workouts/cell-matrix";
+import { notacionDeCasilla, piezaEfectiva } from "@/lib/workouts/cell-matrix";
+import { notacionDeDosis } from "@/lib/workouts/grano";
 import type { Database } from "@/lib/database.types";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 

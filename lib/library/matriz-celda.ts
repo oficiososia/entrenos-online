@@ -64,7 +64,6 @@
 
 import {
   COACH_CALENDAR_STEP_RATIO,
-  DEFAULT_MAX_REPS,
   DEFAULT_STEP_RATIO,
   DESCANSO_MATCH,
   FILAS_MINIMAS,
@@ -81,8 +80,6 @@ import {
   mismaFila,
   motivoDeHueco,
   notacionDeCasilla,
-  notacionDeDosis,
-  notacionDeVolumen,
   stepRatioForLevel,
   textoDeHueco,
   volumeSteps,
@@ -94,6 +91,7 @@ import {
   type StepRatioByLevel,
   type StepVolume,
 } from "@/lib/workouts/cell-matrix";
+import { DEFAULT_MAX_REPS, notacionDeDosis, notacionDeVolumen } from "@/lib/workouts/grano";
 import {
   DEFAULT_POOL_LENGTH_M,
   continuousCapFor,
@@ -104,7 +102,7 @@ import {
   repartoDeFormas,
   type RepartoDeFormas,
 } from "@/lib/library/anclas-de-celda";
-import { isCoachOwn } from "@/lib/library/version-lineage";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 import {
   procedenciaDeCelda,
   vozDeCelda,
@@ -310,7 +308,7 @@ export interface PeldanoMedido {
   /** `workouts.variation_index`, si se sabe. Solo para enlazar. */
   indice?: number | null;
   /**
-   * ¿LO ESCRIBIÓ ÉL? `isCoachOwn(source)` — tecleado, dictado o transcrito de
+   * ¿LO ESCRIBIÓ ÉL? `esDelEntrenador(source)` — tecleado, dictado o transcrito de
    * su material. `coach_approved` NO cuenta: eso es contenido de máquina que él
    * dejó pasar, y ésa es justo la distinción que `version-lineage.ts` existe
    * para no perder.
@@ -1296,7 +1294,7 @@ export function medirPeldanos(
       volumen: Math.round(m.zoneSeconds),
       continuidad: m.shapeContinuity,
       indice: p.indice ?? null,
-      suyo: isCoachOwn(p.source),
+      suyo: esDelEntrenador(p.source),
       rasgos: {
         continuidad: m.shapeContinuity,
         // El descanso que SÍ se ha podido contar. `measureHardness` solo suma
@@ -1504,7 +1502,7 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
   // Y APARTE, LA SEMILLA. Las frases que hablan del entreno del que sale la
   // columna base —«tu entreno lleva r=15"»— son sobre UNO, no sobre la celda: en
   // una celda mezclada puede ser suyo aunque el resto no lo sea, y al revés.
-  const semillaSuya = isCoachOwn(semilla.source);
+  const semillaSuya = esDelEntrenador(semilla.source);
   const vozSemilla = (suya: string, ajena: string) => (semillaSuya ? suya : ajena);
 
   // EL RITMO DE LA ZONA, en una variable y usado en TODAS las medidas de esta
@@ -2167,11 +2165,11 @@ export function construirMatrizCelda(entrada: EntradaMatrizCelda): MatrizCelda {
         // La procedencia SE CONSERVA también aquí: un peldaño que no se deja
         // medir sigue teniendo dueño, y la lista de los que no salen en la tabla
         // se pinta con estos mismos objetos.
-        suyo: isCoachOwn(p.source),
+        suyo: esDelEntrenador(p.source),
         casilla: null,
         codigo: "sin_medida" as const,
         motivo:
-          (isCoachOwn(p.source) ? `Tu «${p.texto}»` : `El «${p.texto}» propuesto por la IA`) +
+          (esDelEntrenador(p.source) ? `Tu «${p.texto}»` : `El «${p.texto}» propuesto por la IA`) +
           ` (workout ${p.id})` +
           (ajenas.length > 0
             ? ` tiene las series escritas en ${ajenas.join(" y ")} y esta ` +

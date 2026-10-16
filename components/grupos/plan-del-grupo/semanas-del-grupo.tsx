@@ -298,7 +298,8 @@ function TarjetaDeHueco({
             fijado
           </span>
         ) : t.peldano ? (
-          <span className="min-w-0 truncate font-mono text-[10px] tabular-nums text-muted-foreground" title={t.escalera ?? undefined}>
+          // Entero y sin pasar el ratón: «peldaño 3/8 · N5» parte en dos líneas si no cabe.
+          <span className="min-w-0 break-words font-mono text-[10px] leading-tight tabular-nums text-muted-foreground">
             {t.peldano}
           </span>
         ) : null}
@@ -321,23 +322,35 @@ function TarjetaDeHueco({
           >
             {pendiente ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" /> : <MoreHorizontal className="size-3.5" aria-hidden="true" />}
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            {DIAS_LARGOS.map((d, i) =>
-              i + 1 === hueco.dia ? null : (
-                <DropdownMenuItem
-                  key={d}
-                  onClick={() =>
-                    hacer(
-                      () => cambiarHuecoAction(grupoId, hueco.id, { dia: i + 1 }),
-                      `Pasado al ${d}`,
-                      () => cambiarHuecoAction(grupoId, hueco.id, { dia: hueco.dia }),
-                    )
-                  }
-                >
-                  Pasar al {d}
-                </DropdownMenuItem>
-              ),
-            )}
+          {/* Ancho para que nada se parta ni se esconda (iPad): los días en una
+              fila de 7 botones táctiles, y cada opción en una línea. */}
+          <DropdownMenuContent
+            align="end"
+            data-testid="acciones-del-hueco"
+            className="w-max min-w-84 max-w-[min(40rem,calc(100vw-2rem))] [&_[role=menuitem]]:whitespace-nowrap"
+          >
+            <DropdownMenuGroup>
+              <DropdownMenuLabel>Pasar al</DropdownMenuLabel>
+              <div className="grid grid-cols-7 gap-0.5">
+                {DIAS_LARGOS.map((d, i) => (
+                  <DropdownMenuItem
+                    key={d}
+                    disabled={i + 1 === hueco.dia}
+                    aria-label={`Pasar al ${d}`}
+                    className="min-h-9 justify-center px-0 data-disabled:bg-muted"
+                    onClick={() =>
+                      hacer(
+                        () => cambiarHuecoAction(grupoId, hueco.id, { dia: i + 1 }),
+                        `Pasado al ${d}`,
+                        () => cambiarHuecoAction(grupoId, hueco.id, { dia: hueco.dia }),
+                      )
+                    }
+                  >
+                    {d.slice(0, 3)}
+                  </DropdownMenuItem>
+                ))}
+              </div>
+            </DropdownMenuGroup>
             <DropdownMenuSeparator />
             {hueco.workoutId != null ? (
               <DropdownMenuItem
@@ -386,12 +399,14 @@ function TarjetaDeHueco({
                       }
                     >
                       <Trophy aria-hidden="true" />
-                      Solo los que van a {c.nombre} ({c.van.length})
+                      <span className="min-w-0 truncate">
+                        Solo los que van a {c.nombre} ({c.van.length})
+                      </span>
                     </DropdownMenuItem>
                   ))}
-                <DropdownMenuSeparator />
               </>
             ) : null}
+            <DropdownMenuSeparator />
             <DropdownMenuItem
               variant="destructive"
               onClick={() =>

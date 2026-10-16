@@ -39,9 +39,7 @@ export interface TarjetaDelHueco {
   medida: string | null;
   /** La notación del entreno, o el texto libre. */
   texto: string;
-  /** El nombre de la escalera; solo en la vista del grupo. */
-  escalera: string | null;
-  /** «peldaño 3 de 8 · N5» (o lo del atleta con «ver como»). */
+  /** «peldaño 3/8 · N5» (o lo del atleta con «ver como»). */
   peldano: string | null;
   fijado: boolean;
   /** «Ver como»: el hueco es de un subgrupo de carrera al que no va. */
@@ -66,7 +64,6 @@ export function tarjetaDeHueco(
     zona: h.zona,
     medida: formatBlockTarget({ target_duration_seconds: duracionS, target_volume_meters: metros }),
     texto: suyo ? suyo.titulo : h.tituloVisible,
-    escalera: comoAtleta ? null : h.escalera,
     peldano: comoAtleta ? (suyo?.texto ?? null) : h.textoEscalera,
     fijado: h.fijado,
     noLeLlega: suyo?.noLeLlega === true,

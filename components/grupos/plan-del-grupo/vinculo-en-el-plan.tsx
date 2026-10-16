@@ -4,8 +4,8 @@
  * vinculo-en-el-plan.tsx — LO DEL GRUPO en el plan de UN atleta, a la vista
  * (D3 + «que se vea»):
  *   · `VinculoDelGrupoAviso` — la franja encima de las semanas: de qué grupo
- *     recibe el plan, cada cambio tuyo con lo que tenía el grupo («Cambiado
- *     para Luis: el grupo tenía Series Z5 el martes → ahora Rodaje Z2»), las
+ *     recibe el plan, cada cambio tuyo con solo lo que cambia («Luis · mar ·
+ *     Carrera Z5 → Carrera Z2», `fraseDeCambio`), las
  *     lápidas (lo que quitaste, que ya no tiene tarjeta), los conflictos y lo
  *     que hay que revisar (días movidos con su porqué). Cada uno con su botón:
  *     «Volver a lo del grupo», «Mantener tu cambio», «Visto».

@@ -54,7 +54,7 @@ import {
   type CrecimientoPropuesto,
   type PlanDeCrecimiento,
 } from "@/app/(app)/library/cell-matrix-write-actions";
-import { notacionDeVolumen } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 
 /**
  * QUÉ CRECIMIENTO SE ESTÁ MIRANDO. Es la misma forma que aceptan las tres
