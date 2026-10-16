@@ -62,6 +62,12 @@ describe("leerPedido · lo que falta y lo que trae el pop-up", () => {
     expect(firmaDelPedido(leerPedido("1h15 bici Z2"), 10)).not.toBe(firmaDelPedido(leerPedido("1h20 bici Z2"), 10));
   });
 
+  it("la zona del pop-up manda solo si el texto no dice otra", () => {
+    expect(leerPedido("2 h series", { disciplina: "ciclismo", zona: "Z4" })).toMatchObject({ zona: "Z4", falta: [] });
+    expect(leerPedido("2 h series Z3", { disciplina: "ciclismo", zona: "Z4" }).zona).toBe("Z3");
+    expect(leerPedido("2 h umbral", { disciplina: "ciclismo", zona: "Z2" }).zona).toBe("Z4");
+  });
+
   it("lo que no entiende lo deja literal", () => {
     expect(leerPedido("2h bici Z4 con cadencia alta").sinLeer).toBe("cadencia alta");
   });

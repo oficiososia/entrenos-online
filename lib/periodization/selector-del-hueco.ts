@@ -23,6 +23,7 @@ import { peldanoEn, peldanosDelNivel, type CeldaDerivable, type PeldanoDeCelda }
 import { SCAFFOLD_OBJECTIVES } from "@/lib/library/catalog-scaffold";
 import { esDeMaquina } from "@/lib/library/version-lineage";
 import { zoneNumber } from "@/lib/zones";
+import { esPatronDeDescarga, type PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
 
 /* -------------------------------------------------------------------------- */
 /* El menú: lo que existe en su biblioteca                                     */
@@ -234,14 +235,56 @@ export function filasDelPeldano(
   indice: number,
   niveles: readonly NivelConNombres[],
 ): FilaDelPeldano[] {
+  return nivelesDeLaTabla(niveles).map(({ nivel, nombres }) => {
+    const peldano = peldanoEn(celda, nivel, indice);
+    return { nivel, nombres, peldano, maquina: peldano != null && esDeMaquina(peldano.source) };
+  });
+}
+
+/**
+ * Las filas de la tabla «nivel → texto»: N10 de referencia y los `niveles`
+ * pedidos, de mayor a menor, sin repetir (los nombres de un nivel repetido se
+ * juntan). La MISMA tabla para un peldaño de su biblioteca (`filasDelPeldano`)
+ * y para lo que propone «Pide un entreno».
+ */
+export function nivelesDeLaTabla(niveles: readonly NivelConNombres[]): NivelConNombres[] {
   const porNivel = new Map<number, string[]>([[NIVEL_DE_REFERENCIA, []]]);
   for (const n of niveles) porNivel.set(n.nivel, [...(porNivel.get(n.nivel) ?? []), ...n.nombres]);
-  return [...porNivel]
-    .sort(([a], [b]) => b - a)
-    .map(([nivel, nombres]) => {
-      const peldano = peldanoEn(celda, nivel, indice);
-      return { nivel, nombres, peldano, maquina: peldano != null && esDeMaquina(peldano.source) };
-    });
+  return [...porNivel].sort(([a], [b]) => b - a).map(([nivel, nombres]) => ({ nivel, nombres }));
+}
+
+/* -------------------------------------------------------------------------- */
+/* El bloque de la semana, para «Pide un entreno»                              */
+/* -------------------------------------------------------------------------- */
+
+/** El deporte elegido, como lo lee «Pide un entreno»: la fuerza no tiene catálogo (`null`). */
+export function disciplinaDelPedido(deporte: DeporteDelHueco | null): "natacion" | "ciclismo" | "carrera" | null {
+  return deporte === "natacion" || deporte === "ciclismo" || deporte === "carrera" ? deporte : null;
+}
+
+/** La semana del hueco tal como llega con las sugerencias. */
+export interface SemanaParaElBloque {
+  weekInBlock: number;
+  loadWeeksInBlock: number;
+  weeksInBlock?: number | null;
+}
+
+/**
+ * El bloque en el que cae el hueco, como lo pide «Pide un entreno» (en la
+ * semana 1, la IA escribe también la escalera): la semana, las semanas del
+ * bloque y su patrón. El patrón sale de la racha de carga: si el bloque tiene
+ * más semanas que la racha, es «N+1» (el vocabulario de `loading_pattern`);
+ * si no, «sin». Sin las semanas del bloque, la racha.
+ */
+export function bloqueDelHueco(
+  semana: SemanaParaElBloque | null | undefined,
+): { semana: number; semanas: number; patron: PatronDeDescarga | null } | null {
+  if (!semana || !(semana.weekInBlock >= 1)) return null;
+  const carga = Math.max(1, Math.floor(semana.loadWeeksInBlock || 1));
+  const semanas = Math.max(semana.weekInBlock, Math.floor(semana.weeksInBlock ?? carga));
+  const n = `${carga}+1`;
+  const patron: PatronDeDescarga | null = semanas > carga ? (esPatronDeDescarga(n) ? n : null) : "sin";
+  return { semana: Math.min(52, semana.weekInBlock), semanas: Math.min(52, semanas), patron };
 }
 
 /**

@@ -43,6 +43,8 @@ export interface EntradaDePedir {
   /** Nivel del atleta; sin atleta, 10 (él siempre elige en N10). */
   nivel?: number | null;
   disciplina?: DisciplineCode | null;
+  /** La zona si quien lo monta ya la sabe (el pop-up con la zona elegida). */
+  zona?: string | null;
   /** El objetivo de la celda si quien lo monta lo sabe. */
   objetivo?: string | null;
   bloque?: BloqueDelPedido | null;
@@ -63,7 +65,7 @@ function nivelDe(e: EntradaDePedir): number {
 
 /** Leer y buscar. Sin IA. */
 export async function buscar(supabase: Db, e: EntradaDePedir): Promise<Resultado<ResultadoDeBuscar>> {
-  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null });
+  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
   const nivel = nivelDe(e);
   if (pedido.falta.includes("disciplina") || pedido.falta.includes("zona")) {
     return { ok: true, data: { pedido, nivel, encontrados: [] } };
@@ -108,7 +110,7 @@ export async function proponer(
   e: EntradaDePedir,
   deps: DependenciasDePedir & { userId?: string | null } = {},
 ): Promise<Resultado<ResultadoDeProponer>> {
-  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null });
+  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
   const nivelDelAtleta = nivelDe(e);
   if (!pedido.disciplina || !pedido.zona) return { ok: false, error: "Di el deporte y la zona." };
   const b = await buscarPedido(supabase, pedido, nivelDelAtleta);

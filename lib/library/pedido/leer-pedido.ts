@@ -118,10 +118,13 @@ function plano(t: string): string {
 }
 
 /**
- * Lee el pedido. `disciplina` es la que ya trae quien lo monta (el pop-up de
- * una sesión de bici): manda si el texto no nombra otro deporte.
+ * Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el
+ * pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras.
  */
-export function leerPedido(texto: string, opciones: { disciplina?: DisciplineCode | null } = {}): Pedido {
+export function leerPedido(
+  texto: string,
+  opciones: { disciplina?: DisciplineCode | null; zona?: string | null } = {},
+): Pedido {
   const original = texto.trim().normalize("NFC");
   // `w` es el texto plano, con lo ya leído tachado con espacios (misma longitud).
   let w = plano(original);
@@ -220,6 +223,8 @@ export function leerPedido(texto: string, opciones: { disciplina?: DisciplineCod
       tachar(m.index, m.index + m[0].length);
     }
   }
+
+  if (zona == null && opciones.zona && /^Z[1-8]$/.test(opciones.zona)) zona = opciones.zona;
 
   // 6. La forma, el contexto y el objetivo.
   if (tomar(/\b(series|serie|intervalos|repeticiones|fraccionado|fartlek)\b/)) forma ??= "series";

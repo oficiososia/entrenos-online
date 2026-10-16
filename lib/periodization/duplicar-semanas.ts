@@ -368,6 +368,7 @@ export async function cargarEstructuraDelPlan(
         phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(target.mesocycle_id)),
         loadWeeksInBlock: pos.loadWeeks,
         weekInBlock: pos.weekInBlock,
+        weeksInBlock: pos.weeksInBlock,
         pasosDesdeLaBase: pasosRelativosDesdeLaBase(semanas, sourceWeekStart, target.week_start),
         bloqueId: target.mesocycle_id,
       };

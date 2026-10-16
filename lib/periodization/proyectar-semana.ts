@@ -54,6 +54,8 @@ export interface SemanaDestino {
   loadWeeksInBlock: number;
   /** Posición 1-based de la semana destino dentro de su mesociclo. */
   weekInBlock: number;
+  /** Semanas del mesociclo destino (carga y descarga). */
+  weeksInBlock?: number;
   /**
    * PASOS DESDE LA SEMANA BASE, contados por quien pega (opcional). Lo pone
    * «Duplicar a varias semanas» (`pasosRelativosDesdeLaBase`,

@@ -67,7 +67,15 @@ export function huecoComoSesion(h: HuecoDelGrupo, titulo: string | null): Sesion
 
 export interface SugerenciasDelGrupo {
   porDisciplina: SugerenciasParaPantalla[];
-  semana: { fase: string; weekInBlock: number; loadWeeksInBlock: number; deload: boolean; diaNombre: string };
+  semana: {
+    fase: string;
+    weekInBlock: number;
+    loadWeeksInBlock: number;
+    /** Semanas del bloque; `null` si no se sabe. */
+    weeksInBlock: number | null;
+    deload: boolean;
+    diaNombre: string;
+  };
   /** Nivel de referencia por disciplina con el que se sugiere. */
   niveles: Record<string, number>;
   /** Huecos de la semana pasada (para «copiar» sugerencias de la regla (a)). */
@@ -159,6 +167,7 @@ export async function sugerenciasParaHuecoDelGrupo(
       phase: destino.phase,
       loadWeeksInBlock: destino.loadWeeksInBlock,
       weekInBlock: destino.weekInBlock,
+      weeksInBlock: destino.weeksInBlock,
       pasosDesdeLaAnterior: anterior ? pasosRelativosDesdeLaBase(ordenadas, anterior.week_start, esta.week_start) : 0,
       mismoBloqueQueLaAnterior: anterior != null && anterior.mesocycle_id === esta.mesocycle_id,
       faseCodigo: fase.code,
@@ -197,6 +206,7 @@ export async function sugerenciasParaHuecoDelGrupo(
         fase: fase.name,
         weekInBlock: destino.weekInBlock,
         loadWeeksInBlock: destino.loadWeeksInBlock,
+        weeksInBlock: destino.weeksInBlock ?? null,
         deload: destino.deload,
         diaNombre: nombreDelDia(args.dia),
       },

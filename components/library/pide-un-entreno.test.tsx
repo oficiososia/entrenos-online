@@ -163,6 +163,29 @@ describe("PideUnEntreno", () => {
     expect((screen.getByRole("button", { name: "Guardar en la biblioteca" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it("en el grupo: busca en N10 con la zona del pop-up, y la tabla es LA de niveles, con los del grupo y sus nombres", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
+    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+    render(
+      <PideUnEntreno
+        disciplina="ciclismo"
+        zona="Z4"
+        paraQuien={() => ({ tipo: "grupo", niveles: [{ nivel: 7, nombres: ["Ana", "Luis"] }] })}
+        onPoner={vi.fn()}
+      />,
+    );
+    escribir("2 h series");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    await screen.findByText("IA · nueva");
+    expect(buscarEntreno).toHaveBeenCalledWith(expect.objectContaining({ nivel: 10, disciplina: "ciclismo", zona: "Z4" }));
+    const tabla = screen.getByRole("table", { name: "Cómo le queda a cada nivel" });
+    const filas = tabla.querySelectorAll("tr");
+    expect([...filas].map((f) => f.querySelector("th")?.textContent)).toEqual(["N10", "N7 · Ana, Luis"]);
+    expect(filas[0]!.querySelector("td")?.textContent).toBe("8x3’Z4 r=2’Z1");
+    expect(filas[1]!.querySelector("td")?.textContent).toBe("6x3’Z4 r=2’Z1máquina");
+  });
+
   it("en la biblioteca (sin onPoner) no hay «Poner»", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
     render(<PideUnEntreno />);

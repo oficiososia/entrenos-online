@@ -40,11 +40,20 @@ import {
 import { celdaParaElHueco } from "@/app/(app)/periodization/[id]/planificador-actions";
 import { PanelHuecoDelGrupo } from "./panel-hueco-grupo";
 
+// «Pide un entreno» tiene su propio test: aquí se mira QUÉ le pasa el diálogo.
+const pide = vi.hoisted(() => ({ props: null as null | Record<string, unknown> }));
+vi.mock("@/components/library/pide-un-entreno", () => ({
+  PideUnEntreno: (p: Record<string, unknown>) => {
+    pide.props = p;
+    return <input aria-label="Pide un entreno" />;
+  },
+}));
+
 afterEach(cleanup);
 
 const DATOS: SugerenciasDelGrupo = {
   porDisciplina: [],
-  semana: { fase: "Base", weekInBlock: 1, loadWeeksInBlock: 3, deload: false, diaNombre: "martes" },
+  semana: { fase: "Base", weekInBlock: 1, loadWeeksInBlock: 3, weeksInBlock: 4, deload: false, diaNombre: "martes" },
   niveles: { natacion: 7, carrera: 6, ciclismo: 6 },
   copiables: {},
   menu: { natacion: [{ zona: "Z2", tipos: [{ objetivo: "desarrollo_generico", nombre: "Desarrollo" }] }] },
@@ -122,5 +131,24 @@ describe("PanelHuecoDelGrupo — el mismo diálogo, con los niveles del grupo", 
       dia: 2,
       workoutId: 103,
     });
+  });
+
+  it("«Pide un entreno»: arriba, en N10 con los niveles del grupo, y su «Poner» pone el hueco", async () => {
+    const onClose = vi.fn();
+    render(<PanelHuecoDelGrupo hueco={HUECO} onClose={onClose} grupoId="g" planId="p" />);
+    await screen.findByText("Sem 1 · Base · semana 1 de 3 de carga");
+    expect(pide.props).toMatchObject({ disciplina: null, bloque: { semana: 1, semanas: 4, patron: "3+1" } });
+    const paraQuien = pide.props!.paraQuien as (d: string) => unknown;
+    expect(paraQuien("natacion")).toEqual({
+      tipo: "grupo",
+      niveles: [
+        { nivel: 7, nombres: ["Javi", "Miguel"] },
+        { nivel: 5, nombres: ["Ana"] },
+      ],
+    });
+    const onPoner = pide.props!.onPoner as (e: Record<string, unknown>) => Promise<void>;
+    await onPoner({ workout_id: 101, texto: "x", lineas: [], nivel: 10, duracion_s: 7200, origen: "tuyo" });
+    expect(ponerHuecoAction).toHaveBeenLastCalledWith({ grupoId: "g", planId: "p", microcycleId: HUECO.microcycleId, dia: 2, workoutId: 101 });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
   });
 });

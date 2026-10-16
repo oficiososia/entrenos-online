@@ -345,6 +345,47 @@ export function CeldaDelHuecoVista({
   );
 }
 
+/** Una fila de la tabla «nivel → texto». */
+export interface FilaDeNivel {
+  nivel: number;
+  /** Quién está en ese nivel (el grupo); vacío para un atleta. */
+  nombres: string[];
+  /** Cómo queda en ese nivel; `null` = no existe («—»). */
+  texto: string | null;
+  maquina: boolean;
+}
+
+/**
+ * LA tabla «nivel → texto»: cómo queda un entreno en cada nivel (N10 de
+ * referencia y los del atleta o del grupo, con sus nombres). La usan el
+ * detalle de un peldaño de su biblioteca y lo que propone «Pide un entreno»
+ * (`components/library/pide-un-entreno.tsx`): una sola tabla.
+ */
+export function TablaDeNiveles({ filas, etiqueta = "Niveles" }: { filas: readonly FilaDeNivel[]; etiqueta?: string }) {
+  return (
+    <table aria-label={etiqueta} className="w-full border-collapse text-xs">
+      <tbody>
+        {filas.map((f) => (
+          <tr key={f.nivel} className="border-t border-border">
+            <th scope="row" className="whitespace-nowrap py-1.5 pr-3 text-left align-top font-medium text-foreground">
+              N{f.nivel}
+              {f.nombres.length > 0 ? ` · ${f.nombres.join(", ")}` : ""}
+            </th>
+            <td className="py-1.5 align-top font-mono leading-tight text-foreground">
+              {f.texto || "—"}
+              {f.maquina ? (
+                <span className="ml-1.5 inline-block align-middle">
+                  <MarcaDeMaquina />
+                </span>
+              ) : null}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /**
  * El detalle de un peldaño #k, de solo lectura: la versión que se pone (la del
  * nivel del atleta; en el grupo, la de N10), su entreno entero, y la tabla
@@ -410,26 +451,7 @@ function DetalleDelPeldano({
           tss={null}
         />
       ) : null}
-      <table aria-label="Niveles" className="w-full border-collapse text-xs">
-        <tbody>
-          {filas.map((f) => (
-            <tr key={f.nivel} className="border-t border-border">
-              <th scope="row" className="whitespace-nowrap py-1.5 pr-3 text-left align-top font-medium text-foreground">
-                N{f.nivel}
-                {f.nombres.length > 0 ? ` · ${f.nombres.join(", ")}` : ""}
-              </th>
-              <td className="py-1.5 align-top font-mono leading-tight text-foreground">
-                {f.peldano ? f.peldano.texto || "—" : "—"}
-                {f.maquina ? (
-                  <span className="ml-1.5 inline-block align-middle">
-                    <MarcaDeMaquina />
-                  </span>
-                ) : null}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+      <TablaDeNiveles filas={filas.map((f) => ({ nivel: f.nivel, nombres: f.nombres, texto: f.peldano?.texto ?? null, maquina: f.maquina }))} />
       <Button
         type="button"
         className="min-h-11 self-start"

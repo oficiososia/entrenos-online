@@ -47,6 +47,7 @@ const pedidoSchema = z.object({
   texto: z.string().trim().min(1, "Escribe qué entreno quieres.").max(500),
   nivel: z.number().int().min(1).max(10).nullable().optional(),
   disciplina: z.enum(DISCIPLINAS).nullable().optional(),
+  zona: z.string().regex(/^Z[1-8]$/).nullable().optional(),
   objetivo: z.string().min(1).max(60).nullable().optional(),
   bloque: z
     .object({

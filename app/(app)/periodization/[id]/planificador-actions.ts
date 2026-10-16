@@ -67,7 +67,15 @@ export interface RespuestaDelHueco {
   /** `true` si el registro de decisiones está activo (la tabla existe). */
   registro: boolean;
   /** Para la cabecera del panel: «Base · semana 2 de 3 de carga». */
-  semana: { fase: string; weekInBlock: number; loadWeeksInBlock: number; deload: boolean; diaNombre: string };
+  semana: {
+    fase: string;
+    weekInBlock: number;
+    loadWeeksInBlock: number;
+    /** Semanas del bloque; `null` si no se sabe. */
+    weeksInBlock: number | null;
+    deload: boolean;
+    diaNombre: string;
+  };
   /** Deporte → zonas → tipos de su biblioteca (el selector); `null` = no se pudo leer. */
   menu: MenuDeLaBiblioteca | null;
 }
@@ -126,6 +134,7 @@ export async function sugerenciasParaElHueco(input: {
         fase: ctx.semana.faseNombre,
         weekInBlock: ctx.semana.weekInBlock,
         loadWeeksInBlock: ctx.semana.loadWeeksInBlock,
+        weeksInBlock: ctx.semana.weeksInBlock ?? null,
         deload: ctx.semana.deload,
         diaNombre: ctx.diaNombre,
       },
