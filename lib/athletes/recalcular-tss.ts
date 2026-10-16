@@ -3,6 +3,10 @@
  * sus umbrales (FTP, ritmo, CSS o FC umbral) y cuenta lo que pasó
  * (`TssRecalculo`, que el aviso de la ficha traduce con `mensajeUmbralGuardado`).
  *
+ * Cada actividad con los umbrales de SU día (el historial de fotos,
+ * `getUmbralesPorFecha` en `lib/strava/metrics-sql.ts`): lo hecho antes del
+ * cambio sale igual que antes.
+ *
  * Un recálculo fallido NO tumba el guardado: el umbral ya está bien; se dice
  * («fallido») para que el entrenador pulse «Recalcular TSS». Todas las
  * fuentes y sin `soloFuente`: cambia el umbral, cambia la carga de todo.

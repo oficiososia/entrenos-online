@@ -17,7 +17,7 @@ import {
   leerActividades,
 } from "@/lib/actividades/leer";
 import { computeTSS } from "./metrics";
-import { getAthleteThresholds } from "./metrics-sql";
+import { getUmbralesPorFecha } from "./metrics-sql";
 
 type SC = SupabaseClient<Database>;
 
@@ -71,9 +71,16 @@ function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
  * TSS se toma al leer de la carga de intervals.icu); si no, la de
  * TrainingPeaks (`trainingpeaks_activities.tss`).
  *
+ * CADA ACTIVIDAD CON LOS UMBRALES DE SU DÍA (2026-10-16): el del día local de
+ * `start_date_local` en el historial de fotos (`getUmbralesPorFecha`,
+ * migración 20261016150000). Una carrera hecha con 3:40 sigue con 3:40 aunque
+ * hoy el umbral sea 3:35: cambiar un umbral ya no reescribe el CTL pasado. Sin
+ * historial (tabla ausente o vacía), los umbrales actuales para todo, como
+ * antes; si el historial no se puede leer, no se recalcula nada.
+ *
  * Si `forceAll` es `true`, recalcula también las que ya tenían TSS
- * (útil cuando el atleta acaba de cambiar sus umbrales). `desde` (ISO) acota
- * a las que empezaron desde esa fecha.
+ * (útil cuando el atleta acaba de cambiar sus umbrales: cada una toma los de
+ * su día). `desde` (ISO) acota a las que empezaron desde esa fecha.
  *
  * `soloFuente: "trainingpeaks"` limita el recálculo a las actividades cuya fila
  * REPRESENTANTE es la de TrainingPeaks (las que van solas, sin gemela de Strava
@@ -97,8 +104,8 @@ export async function backfillTssForAthlete(
   athleteId: string,
   options: { forceAll?: boolean; desde?: string; soloFuente?: "trainingpeaks" } = {},
 ): Promise<BackfillResult> {
-  const [thresholds, lectura] = await Promise.all([
-    getAthleteThresholds(supabase, athleteId),
+  const [umbralesDelDia, lectura] = await Promise.all([
+    getUmbralesPorFecha(supabase, athleteId),
     leerActividades(supabase, {
       athleteIds: [athleteId],
       desde: options.desde,
@@ -106,6 +113,10 @@ export async function backfillTssForAthlete(
   ]);
   if (!lectura.ok) {
     console.error("[metrics-backfill]", lectura.error);
+    return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+  }
+  if (!umbralesDelDia) {
+    console.error("[metrics-backfill] sin el historial de umbrales no se recalcula: el pasado saldría con los de hoy");
     return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
   }
 
@@ -125,7 +136,7 @@ export async function backfillTssForAthlete(
   // listo o se contabiliza como "sin base" aquí mismo.
   const jobs: Trabajo[] = [];
   for (const a of actividades) {
-    const result = computeTSS(entradaTss(a), thresholds);
+    const result = computeTSS(entradaTss(a), umbralesDelDia(a.start_date_local.slice(0, 10)));
     if (result.tss == null) {
       unscored++;
       skipped++;
