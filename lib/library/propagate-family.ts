@@ -893,7 +893,12 @@ export async function propagateFamily(
        * Ahí quien avisa es el diálogo, que los enumera y exige confirmación
        * aparte — el camino silencioso de `catalog-cell-actions.ts` no.
        */
-      if (existing && (existing.description ?? "").trim().length > 0 && esDelEntrenador(existing.source)) {
+      // Puente (16-oct) hasta que este camino se retire por `generarParaDiezNiveles`:
+      // aquí las filas SIN origen (`unknown`/NULL) se siguen respetando como antes del
+      // 15-oct, para que «Bajar a todos los niveles» no reescriba en blanco las 22 de
+      // natación·Z4. El resto del motor sí las trata como de máquina.
+      const sinOrigen = existing != null && (existing.source == null || existing.source === "unknown")
+      if (existing && (existing.description ?? "").trim().length > 0 && (esDelEntrenador(existing.source) || sinOrigen)) {
         peldanosDelEntrenador++
         continue
       }

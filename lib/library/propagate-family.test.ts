@@ -1545,7 +1545,7 @@ describe("propagateFamily — lo suyo se respeta sin candado", () => {
     expect(u!.data["description"]).toBe("10×5' Z4")
   })
 
-  it("`unknown` NO es suyo (su regla del 15-oct): la fila que no sabe decir quién la escribió se reescribe", async () => {
+  it("puente (16-oct): este camino viejo NO reescribe una fila `unknown` — las 22 de natación·Z4 no se pisan en blanco", async () => {
     const { supabase, updates } = buildNotacionFake({
       derivados: [
         {
@@ -1565,10 +1565,10 @@ describe("propagateFamily — lo suyo se respeta sin candado", () => {
     const result = await propagateFamily(FAMILY_ID, supabase as unknown as PropagateParam)
     expect(result.ok).toBe(true)
     if (!result.ok) return
-    // Las 22 filas `unknown` de natación·Z4 estaban en este caso: hasta el
-    // 15-oct la bajada las respetaba; ahora son de máquina (`esDelEntrenador`).
-    expect(updates.find((u) => u.id === 8005)).toBeDefined()
-    expect(result.peldanosDelEntrenador ?? 0).toBe(0)
+    // Para el resto del motor `unknown` es de máquina (`esDelEntrenador`), pero
+    // este camino escribe notación en blanco: hasta que lo sustituya
+    // `generarParaDiezNiveles`, aquí la fila sin origen se respeta.
+    expect(updates.find((u) => u.id === 8005)).toBeUndefined()
   })
 
   it("y la misma fila con origen suyo SÍ se respeta (el contraste del anterior)", async () => {
