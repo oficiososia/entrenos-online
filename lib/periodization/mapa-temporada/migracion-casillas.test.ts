@@ -14,8 +14,12 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
-import { beforeEach, describe, expect, it } from "vitest";
+import type { PGlite } from "@electric-sql/pglite";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+
+import { TIEMPOS_PGLITE, pgliteCon } from "./bd-pglite";
+
+vi.setConfig(TIEMPOS_PGLITE);
 
 const MIGRACION = readFileSync(
   path.resolve(__dirname, "../../../supabase/migrations/20261014163000_mapa_temporada_casillas.sql"),
@@ -106,8 +110,7 @@ const CASILLA_GRUPO = `insert into public.mesocycle_discipline_intent (mesocycle
 describe("migración 20261014163000 · las casillas del mapa de temporada", () => {
   let db: PGlite;
   beforeEach(async () => {
-    db = new PGlite();
-    await db.exec(ESQUEMA);
+    db = await pgliteCon(ESQUEMA);
   });
 
   it("ANTES: el entrenador no podía escribir las casillas del plan de su grupo", async () => {

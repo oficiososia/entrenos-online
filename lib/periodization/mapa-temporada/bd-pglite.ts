@@ -14,9 +14,30 @@
  * `maybeSingle`. Los errores salen como PostgREST: `{ data: null, error }`.
  *
  * Ningún código de la app lo importa (lo vigila `git grep`): solo `*.test.ts`.
+ *
+ * ── CÓMO SE LEVANTA UN POSTGRES SIN TUMBAR LA SUITE (`pgliteCon`) ───────────
+ * Medido el 16-oct en este portátil, en reposo: un `new PGlite()` cuesta ~2 s
+ * (corre `initdb` entero cada vez) y cada instancia sin cerrar retiene ~190 MB
+ * (8 abiertas: +1,5 GB de RSS). Los tests creaban una por test y no cerraban
+ * ninguna: con la suite entera en paralelo, la máquina se quedaba sin memoria
+ * y los `beforeEach` pasaban de los 10 s. Ahora, por fichero de test:
+ *   · los módulos WebAssembly se compilan UNA vez;
+ *   · cada esquema se construye UNA vez y se guarda su volcado
+ *     (`dumpDataDir`); cada test arranca su propio Postgres desde ese volcado
+ *     (~0,25-0,4 s, sin `initdb`), así que sigue aislado del todo —filas,
+ *     secuencias, roles, políticas, y lo que la propia prueba migre—;
+ *   · y cada instancia se CIERRA sola al acabar su test (`onTestFinished`).
+ * Lo que cuesta, dicho: el primer test de cada fichero paga el `initdb` y el
+ * esquema, y eso en una máquina cargada puede pasar de los 10 s de vitest. Por
+ * eso cada fichero que usa esto pone `vi.setConfig(TIEMPOS_PGLITE)`.
  */
 
-import { PGlite } from "@electric-sql/pglite";
+import { readFile } from "node:fs/promises";
+import { createRequire } from "node:module";
+import path from "node:path";
+
+import { PGlite, type PGliteOptions, type ParserOptions } from "@electric-sql/pglite";
+import { onTestFinished } from "vitest";
 
 type Fila = Record<string, unknown>;
 type Op = "select" | "insert" | "update" | "delete" | "upsert";
@@ -28,11 +49,77 @@ function id(n: string): string {
   return `"${s}"`;
 }
 
-/** Un Postgres en memoria: fechas como texto 'YYYY-MM-DD' y numeric como número, igual que PostgREST. */
-export async function bdEnMemoria(esquema: string): Promise<PGlite> {
-  const db = new PGlite({ parsers: { 1082: (x: string) => x, 1700: (x: string) => Number(x) } });
-  await db.exec(esquema);
+/**
+ * Los tiempos de un fichero que levanta Postgres: el primer gancho paga el
+ * `initdb` y el esquema (~2-3 s en reposo; varias veces eso con la suite
+ * entera en paralelo). Se pasa a `vi.setConfig` al principio del fichero.
+ */
+export const TIEMPOS_PGLITE = { hookTimeout: 60_000, testTimeout: 60_000 } as const;
+
+type Modulos = Pick<PGliteOptions, "pgliteWasmModule" | "initdbWasmModule" | "fsBundle">;
+let modulos: Promise<Modulos> | null = null;
+
+/** Los dos WebAssembly y el sistema de ficheros de PGlite, leídos y compilados una vez. */
+function modulosDePglite(): Promise<Modulos> {
+  modulos ??= (async () => {
+    const dist = path.dirname(createRequire(import.meta.url).resolve("@electric-sql/pglite"));
+    const [pglite, initdb, datos] = await Promise.all(
+      ["pglite.wasm", "initdb.wasm", "pglite.data"].map((f) => readFile(path.join(dist, f))),
+    );
+    return {
+      pgliteWasmModule: await WebAssembly.compile(pglite!),
+      initdbWasmModule: await WebAssembly.compile(initdb!),
+      fsBundle: new Blob([datos!]),
+    };
+  })();
+  return modulos;
+}
+
+const volcados = new Map<string, Promise<Blob | File>>();
+
+/** El volcado de un Postgres recién hecho con esos guiones aplicados, en orden y por separado. */
+function volcadoDe(guiones: readonly string[]): Promise<Blob | File> {
+  const clave = JSON.stringify(guiones);
+  let v = volcados.get(clave);
+  if (!v) {
+    v = (async () => {
+      const db = new PGlite({ ...(await modulosDePglite()) });
+      try {
+        for (const g of guiones) await db.exec(g);
+        return await db.dumpDataDir("none");
+      } finally {
+        await db.close();
+      }
+    })();
+    // Un esquema que no compila falla en cada test que lo pida, no solo en el primero.
+    v.catch(() => volcados.delete(clave));
+    volcados.set(clave, v);
+  }
+  return v;
+}
+
+/**
+ * Un Postgres en memoria con `guiones` ya aplicados (cada uno con su `exec`,
+ * en orden), sacado del volcado de ese mismo esquema. Se cierra solo al acabar
+ * el test en el que se abre; fuera de un test (un `beforeAll`) lo cierra quien
+ * lo abre.
+ */
+export async function pgliteCon(guiones: string | readonly string[], parsers?: ParserOptions): Promise<PGlite> {
+  const lista = typeof guiones === "string" ? [guiones] : guiones;
+  const [m, volcado] = await Promise.all([modulosDePglite(), volcadoDe(lista)]);
+  const db = new PGlite({ ...m, loadDataDir: volcado, parsers });
+  await db.waitReady;
+  try {
+    onTestFinished(() => (db.closed ? undefined : db.close()));
+  } catch {
+    /* fuera de un test: `onTestFinished` no tiene a quién colgarse */
+  }
   return db;
+}
+
+/** Un Postgres en memoria: fechas como texto 'YYYY-MM-DD' y numeric como número, igual que PostgREST. */
+export function bdEnMemoria(esquema: string): Promise<PGlite> {
+  return pgliteCon(esquema, { 1082: (x: string) => x, 1700: (x: string) => Number(x) });
 }
 
 export interface ClienteDePrueba {

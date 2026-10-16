@@ -182,7 +182,7 @@ Las tres últimas columnas cuentan **ficheros distintos** que importan ese expor
 
 EL CATÁLOGO EN UN POSTGRES DE VERDAD, EN MEMORIA (PGlite) — SOLO PARA TESTS de las escrituras de la rejilla derivada (generar para los diez, rehacer los de máquina, el archivo de sustituidos).
 
-<sub>188 líneas · 10 exports · llamantes: 0 de app, 3 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>192 líneas · 10 exports · llamantes: 0 de app, 3 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|

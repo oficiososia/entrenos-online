@@ -14,14 +14,19 @@
  * Se habla con ella con `clienteDe` (bd-pglite.ts, la interfaz de PostgREST)
  * como superusuario —sin RLS—, salvo en el test de la migración, que cambia de
  * rol. Ningún código de la app lo importa: solo `*.test.ts`.
+ *
+ * Se levanta con `pgliteCon` (bd-pglite.ts): el esquema se construye una vez
+ * por fichero y cada test arranca desde su volcado y se cierra al acabar. Los
+ * ficheros que lo usan ponen `vi.setConfig(TIEMPOS_PGLITE)`.
  */
 
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import { PGlite } from "@electric-sql/pglite";
+import type { PGlite } from "@electric-sql/pglite";
 
 import type { CeldaFija } from "@/lib/library/derivar/oraculo-fixture";
+import { pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
 
 export const COACH = "00000000-0000-0000-0000-00000000c0ac";
 export const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
@@ -134,11 +139,10 @@ insert into public.athlete_levels select 100 + n, n from generate_series(1, 10) 
 `;
 
 /** Un catálogo vacío con su esquema; `conMigracion` aplica el archivo de sustituidos. */
-export async function catalogoEnMemoria(conMigracion = true): Promise<PGlite> {
-  const db = new PGlite({ parsers: { 1700: (x: string) => Number(x) } });
-  await db.exec(ESQUEMA_CATALOGO);
-  if (conMigracion) await db.exec(MIGRACION_SUSTITUIDOS);
-  return db;
+export function catalogoEnMemoria(conMigracion = true): Promise<PGlite> {
+  return pgliteCon(conMigracion ? [ESQUEMA_CATALOGO, MIGRACION_SUSTITUIDOS] : [ESQUEMA_CATALOGO], {
+    1700: (x: string) => Number(x),
+  });
 }
 
 export interface OpcionesDeSiembra {
