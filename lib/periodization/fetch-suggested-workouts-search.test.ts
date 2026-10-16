@@ -280,6 +280,19 @@ describe("fetchSuggestedWorkouts — el texto se filtra EN la consulta, no despu
     ).toBe(true);
   });
 
+  it("el tipo (objetivo) del selector del hueco también viaja a la consulta", async () => {
+    const mantenimiento = row(400, "8x400 Z5 r=1'");
+    mantenimiento.workout_blocks.objectives = { code: "mantenimiento", name: "Mantenimiento" };
+    fx.table = [...catalogo(), mantenimiento];
+
+    const res = await fetchSuggestedWorkouts({ athleteLevels: {}, objectiveCode: "mantenimiento", limit: LIMITE });
+
+    expect(res.map((w) => w.id)).toEqual([400]);
+    expect(
+      fx.predicates.some((p) => p.kind === "eq" && p.column === "workout_blocks.objectives.code" && p.value === "mantenimiento"),
+    ).toBe(true);
+  });
+
   it("las alternativas colgadas (variation_index null) siguen fuera, también buscando", async () => {
     fx.table = [
       ...catalogo(),

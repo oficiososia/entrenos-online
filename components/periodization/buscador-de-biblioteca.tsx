@@ -57,6 +57,12 @@ interface BuscadorDeBibliotecaProps {
    * pone un hueco). Da él sus avisos y su «Deshacer».
    */
   alElegir?: (workout: SuggestedWorkout) => Promise<void>;
+  /**
+   * El filtro del selector del diálogo del hueco (deporte → zona → tipo). Con
+   * él, el buscador no enseña sus propios chips de disciplina: manda el
+   * selector, y el catálogo y los recientes salen ya acotados.
+   */
+  filtro?: { disciplina: string | null; zona: string | null; objetivo: string | null };
 }
 
 type DiscFilter = DisciplineCode | "all";
@@ -88,12 +94,16 @@ export function BuscadorDeBiblioteca({
   athleteLevels,
   onPuesto,
   alElegir,
+  filtro,
 }: BuscadorDeBibliotecaProps) {
   const router = useRouter();
 
   const [query, setQuery] = React.useState("");
   const [debouncedQuery, setDebouncedQuery] = React.useState("");
-  const [selectedDisc, setSelectedDisc] = React.useState<DiscFilter>("all");
+  const [discPropia, setSelectedDisc] = React.useState<DiscFilter>("all");
+  const selectedDisc: string = filtro ? (filtro.disciplina ?? "all") : discPropia;
+  const zona = filtro?.zona ?? null;
+  const objetivo = filtro?.objetivo ?? null;
   const [pendingId, setPendingId] = React.useState<number | null>(null);
 
   const [recent, setRecent] = React.useState<SuggestedWorkout[]>([]);
@@ -136,7 +146,9 @@ export function BuscadorDeBiblioteca({
       setResultsLoading(true);
       setResultsError(false);
       try {
-        const res = await fetch(urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, limite: RESULTS_LIMIT }));
+        const res = await fetch(
+          urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, zona, objetivo, limite: RESULTS_LIMIT }),
+        );
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as { workouts: SuggestedWorkout[] };
         if (!cancelled) setResults(data.workouts);
@@ -153,11 +165,17 @@ export function BuscadorDeBiblioteca({
     return () => {
       cancelled = true;
     };
-  }, [selectedDisc, athleteLevels, debouncedQuery]);
+  }, [selectedDisc, athleteLevels, debouncedQuery, zona, objetivo]);
 
   const filteredRecent = React.useMemo(
-    () => (selectedDisc === "all" ? recent : recent.filter((w) => w.disc_code === selectedDisc)),
-    [recent, selectedDisc],
+    () =>
+      recent.filter(
+        (w) =>
+          (selectedDisc === "all" || w.disc_code === selectedDisc) &&
+          (zona == null || w.zone_code === zona) &&
+          (objetivo == null || w.obj_code === objetivo),
+      ),
+    [recent, selectedDisc, zona, objetivo],
   );
 
   const hasQuery = query.trim().length > 0;
@@ -235,22 +253,24 @@ export function BuscadorDeBiblioteca({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-1">
-        {DISCIPLINE_CHIPS.map((c) => (
-          <Button
-            key={c.code}
-            type="button"
-            variant={selectedDisc === c.code ? "default" : "outline"}
-            size="sm"
-            onClick={() => setSelectedDisc(c.code)}
-            className="h-6 px-2 text-xs pointer-coarse:h-11"
-            aria-pressed={selectedDisc === c.code}
-          >
-            {c.icon}
-            {c.label}
-          </Button>
-        ))}
-      </div>
+      {filtro ? null : (
+        <div className="flex flex-wrap gap-1">
+          {DISCIPLINE_CHIPS.map((c) => (
+            <Button
+              key={c.code}
+              type="button"
+              variant={selectedDisc === c.code ? "default" : "outline"}
+              size="sm"
+              onClick={() => setSelectedDisc(c.code)}
+              className="h-6 px-2 text-xs pointer-coarse:h-11"
+              aria-pressed={selectedDisc === c.code}
+            >
+              {c.icon}
+              {c.label}
+            </Button>
+          ))}
+        </div>
+      )}
 
       <div className="relative">
         <label htmlFor={inputId} className="sr-only">
