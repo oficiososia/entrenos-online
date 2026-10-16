@@ -1049,7 +1049,7 @@ UNA PROGRESIÓN SUYA: varias celdas puestas en el orden en que las pinchó.
 
 Motor de propagación de familia (F2).
 
-<sub>1181 líneas · 15 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>1186 líneas · 15 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2166,11 +2166,11 @@ REPARTO POR ZONA de un entreno estructurado (`WorkoutStructure`).
 
 Stringify PURO: `WorkoutStructure` → texto en la notación de Borja.
 
-<sub>371 líneas · 2 exports · llamantes: 18 de app, 1 de test, 0 de script</sub>
+<sub>371 líneas · 2 exports · llamantes: 19 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 10 | 0 | 0 |
+| `DisciplineCode` | tipo | *sin documentar* | 11 | 0 | 0 |
 | `stringifyStructure` | función | *sin documentar* | 10 | 1 | 0 |
 
 #### `lib/workouts/structure-loss.ts`
@@ -2208,7 +2208,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 100 de app, 54 de test, 7 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 101 de app, 54 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2233,9 +2233,9 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `stepTypeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 52 | 17 | 1 |
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 81 | 48 | 6 |
+| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 82 | 48 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
-| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 39 | 11 | 4 |
+| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 40 | 11 | 4 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
 
 #### `lib/workouts/tp-csv.ts`
