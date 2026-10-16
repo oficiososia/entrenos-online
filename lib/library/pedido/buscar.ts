@@ -168,3 +168,50 @@ export function buscarEnLaBiblioteca(pedido: Pedido, candidatos: readonly Candid
   );
   return out.map(({ ctx: _ctx, ...e }) => e);
 }
+
+/* ========================================================================== */
+/* Lo que viaja a la pantalla                                                   */
+/* ========================================================================== */
+
+/** Una fila de la lista de «Pide un entreno», sin la estructura (lo justo para pintar). */
+export interface FilaDelPedido {
+  clave: string;
+  origen: OrigenDelEncontrado | "propuesto";
+  /** El peldaño (para «Poner» y para desplegarlo con `EntrenoEntero`); `null` si aún no está escrito. */
+  workout_id: number | null;
+  /** En una bajada, el peldaño de N10 del que sale. */
+  semilla_id: number | null;
+  nivel: number;
+  objetivo: string;
+  variation_index: number | null;
+  texto: string;
+  lineas: string[];
+  /** Duración (s) o metros de la principal; `null` = sin total. */
+  principal: number | null;
+  resto: number | null;
+  unidad: "s" | "m";
+  /** Volumen de trabajo en la zona, en su unidad. */
+  volumen: number | null;
+  sin_total: boolean;
+  en_banda: boolean | null;
+}
+
+export function filaDelEncontrado(e: Encontrado): FilaDelPedido {
+  return {
+    clave: e.workout_id != null ? `w${e.workout_id}` : `b${e.bajadoDe?.workout_id ?? 0}-${e.nivel}`,
+    origen: e.origen,
+    workout_id: e.workout_id,
+    semilla_id: e.bajadoDe?.workout_id ?? null,
+    nivel: e.nivel,
+    objetivo: e.objetivo,
+    variation_index: e.variation_index,
+    texto: e.texto,
+    lineas: e.lineas,
+    principal: e.medida.total,
+    resto: e.marco?.resto ?? null,
+    unidad: e.marco?.unidad ?? (e.medida.unidad === "m" ? "m" : "s"),
+    volumen: e.medida.volumen,
+    sin_total: e.sinTotal,
+    en_banda: e.enBanda,
+  };
+}
