@@ -18,6 +18,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 import { generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
+import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import { buscarEnLaBiblioteca, type Candidato, type Encontrado } from "./buscar";
 import type { Pedido } from "./leer-pedido";
 
@@ -70,6 +71,13 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
   if (e3) return { ok: false, error: FALLO };
   const bloquePorId = new Map((bloques ?? []).map((b) => [b.id, b]));
   const ids = [...bloquePorId.keys()];
+  // Con un segundo bloque en un nivel (segundo-bloque.ts), cada peldaño lleva
+  // su NÚMERO en el nivel (#11… el 2): «en su orden» es el de los dos bloques.
+  const bloqueN = await bloqueNDeLosNiveles(
+    supabase,
+    (bloques ?? []).map((b) => ({ id: b.id, nivel: `${b.objective_id}|${b.level_id}` })),
+  );
+  const numero = (blockId: number, vi: number | null) => (vi == null ? null : posicionEnElNivel(nDelBloque(bloqueN, blockId), vi));
   if (ids.length === 0) return { ok: true, data: { candidatos: [], porObjetivo: new Map() } };
 
   const { data: filas, error: e4 } = await supabase
@@ -90,7 +98,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
       workout_id: w.id,
       block_id: w.block_id,
       nivel: n,
-      variation_index: w.variation_index,
+      variation_index: numero(w.block_id, w.variation_index),
       texto: (w.description ?? "").trim(),
       source: w.source,
       objetivo,
@@ -98,7 +106,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
     if (n === nivel) candidatos.push(c);
     if (n === NIVEL_DE_REFERENCIA) {
       const lista = porObjetivo.get(objetivo) ?? [];
-      lista.push({ workout_id: w.id, variation_index: w.variation_index!, texto: c.texto });
+      lista.push({ workout_id: w.id, variation_index: c.variation_index!, texto: c.texto });
       porObjetivo.set(objetivo, lista);
     }
   }
@@ -113,7 +121,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
           workout_id: w.id,
           block_id: w.block_id,
           nivel: nDeLevel.get(b?.level_id ?? -1) ?? -1,
-          variation_index: w.variation_index,
+          variation_index: numero(w.block_id, w.variation_index),
           texto: (w.description ?? "").trim(),
           source: w.source,
           objetivo: codigoDeObjetivo.get(b?.objective_id ?? -1) ?? "",

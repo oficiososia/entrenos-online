@@ -371,22 +371,32 @@ export async function generarNivelParaDiezNiveles(
     .sort((a, b) => a.variation_index - b.variation_index);
 
   if (modo === "vista_previa") {
-    const ctx = contextoDeCelda(celda.data, opciones.derivacion);
+    // Cada semilla se planea en la celda de SU bloque, como la escribirá
+    // `generarParaDiezNiveles` (segundo-bloque.ts). Con un bloque por nivel
+    // (sin la migración, o sin ningún segundo bloque) es la celda, sin leer más.
+    const hayVarios = celda.data.peldanos.some((p) => p.bloque_n > 1);
+    const bloques = hayVarios ? await bloquesDeLaCelda(supabase, celda.data.ids) : ({ ok: true, data: null } as const);
+    if (!bloques.ok) return bloques;
+    const celdaDe = (bn: number) => (bloques.data ? celdaDelBloque(celda.data, bloques.data, bn) : celda.data);
     return {
       ok: true,
       data: {
         coord,
         nivel,
-        peldanos: semillas.map((p) => ({
-          workout_id: p.workout_id,
-          variation_index: p.variation_index,
-          texto: p.texto,
-          niveles: planearDiezNiveles(
-            ctx,
-            { nivel, variation_index: p.variation_index, texto: p.texto, workout_id: p.workout_id },
-            ocupacionDe(celda.data, p.variation_index),
-          ),
-        })),
+        peldanos: semillas.map((p) => {
+          const suCelda = celdaDe(p.bloque_n);
+          const vi = bloques.data ? p.indice_del_bloque : p.variation_index;
+          return {
+            workout_id: p.workout_id,
+            variation_index: p.variation_index,
+            texto: p.texto,
+            niveles: planearDiezNiveles(
+              contextoDeCelda(suCelda, opciones.derivacion),
+              { nivel, variation_index: vi, texto: p.texto, workout_id: p.workout_id },
+              ocupacionDe(suCelda, vi),
+            ),
+          };
+        }),
       },
     };
   }
@@ -535,7 +545,7 @@ export async function escribirSemillaDelPlan(
     supabase,
     userId,
     coord,
-    { workout_id: elegido.workout_id, nivel, variation_index: elegido.variation_index },
+    { workout_id: elegido.workout_id, nivel, variation_index: elegido.variation_index, bloque_n: n ?? 1 },
     lectura.principal,
     source,
   );

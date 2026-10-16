@@ -152,19 +152,22 @@ function supabaseForCell(
     zones: idRow(10),
     objectives: idRow(100),
     athlete_levels: idRow(1000),
+    // Los bloques del nivel (una lista: con un segundo bloque, dos).
     workout_blocks: {
-      data: {
-        id: 999,
-        zone_volume_seconds: zoneVolumeSeconds,
-        zone_volume_meters: null,
-        workouts: siblings.map((s) => ({
-          id: s.id,
-          description: s.description,
-          structure: s.structure,
-          variation_index: s.variationIndex,
-          source: s.source,
-        })),
-      },
+      data: [
+        {
+          id: 999,
+          zone_volume_seconds: zoneVolumeSeconds,
+          zone_volume_meters: null,
+          workouts: siblings.map((s) => ({
+            id: s.id,
+            description: s.description,
+            structure: s.structure,
+            variation_index: s.variationIndex,
+            source: s.source,
+          })),
+        },
+      ],
       error: null,
     },
   }

@@ -405,8 +405,10 @@ describe("el bloque se MOLDEA en el resumen: sus elecciones, semana × sesión",
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const linea = r.data.semanas[0]!.proyeccion!.lineas[0]!;
-    expect(linea).toMatchObject({ sourceId: "src-mar", fecha: "2026-01-13", workoutId: 402, escalera: "b:40" });
-    const escalera = r.data.escaleras["b:40"]!;
+    // La clave de la escalera es el NIVEL (disciplina|zona|objetivo|nivel), no
+    // el bloque: un segundo bloque del nivel es la misma escalera (segundo-bloque.ts).
+    expect(linea).toMatchObject({ sourceId: "src-mar", fecha: "2026-01-13", workoutId: 402, escalera: "n:2|24|1|60" });
+    const escalera = r.data.escaleras["n:2|24|1|60"]!;
     expect(escalera.peldanos.map((p) => [p.indice, p.texto, p.maquina])).toEqual([
       [1, "3x400 Z4", false],
       [2, "4x400 Z4", false],

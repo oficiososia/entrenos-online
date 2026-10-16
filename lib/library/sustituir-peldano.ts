@@ -8,6 +8,8 @@
  * `peldanos_sustituidos` (migración `20261015170000_peldanos_sustituidos.sql`).
  * Su respuesta del 15-oct: lo de máquina se ARCHIVA al sustituirlo, no se
  * borra; y `workouts` no tiene archivo, así que el archivo es esa tabla.
+ * Con un SEGUNDO BLOQUE en el nivel (segundo-bloque.ts) escribe en el bloque
+ * del peldaño (`bloque_n` del sitio), nunca en la coordenada a secas.
  *
  * Lo que NUNCA hace:
  *  · sustituir un peldaño suyo (`esDelEntrenador`): lo comprueba aquí, no
@@ -35,6 +37,7 @@ import type { Database } from "@/lib/database.types";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { isMissingRelationError } from "@/lib/periodization/validation-queue";
 import { esDelEntrenador, type WorkoutSource } from "@/lib/library/version-lineage";
+import { faltaLaColumna } from "@/lib/library/segundo-bloque";
 import {
   deshacerPeldanoCore,
   escribirPeldanoCore,
@@ -89,6 +92,26 @@ export async function peldanosEnUso(
   };
 }
 
+/**
+ * El `bloque_n` de un bloque, o `n: null` si la columna no existe (sin la
+ * migración del segundo bloque: un bloque por nivel).
+ */
+async function bloqueNDeUnBloque(
+  supabase: Db,
+  blockId: number,
+): Promise<{ ok: true; n: number | null } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select("bloque_n" as never)
+    .eq("id", blockId)
+    .maybeSingle();
+  if (error) {
+    if (faltaLaColumna(error)) return { ok: true, n: null };
+    return { ok: false, error: "No se ha podido leer el bloque del peldaño. La consulta falló." };
+  }
+  return { ok: true, n: ((data as { bloque_n?: number | null } | null)?.bloque_n ?? 1) as number };
+}
+
 /** La coordenada de la celda (disciplina × zona × objetivo). */
 export interface CeldaDeLaSustitucion {
   discipline_code: DisciplineCode;
@@ -96,11 +119,19 @@ export interface CeldaDeLaSustitucion {
   objective_code: string;
 }
 
-/** Lo que se sustituye: el peldaño de máquina que ocupa el sitio. */
+/**
+ * Lo que se sustituye: el peldaño de máquina que ocupa el sitio. Su sitio es
+ * (nivel, `bloque_n`, `variation_index` DENTRO de su bloque, 1…10): con un
+ * segundo bloque en el nivel, la escritura va a ESE bloque y no a la
+ * coordenada a secas (segundo-bloque.ts). Quien tiene su número en el nivel
+ * (#11…) lo pasa por `sitioEnElNivel`.
+ */
 export interface Sustituible {
   workout_id: number;
   nivel: number;
   variation_index: number;
+  /** El bloque del nivel (ausente ≡ 1, el de siempre). */
+  bloque_n?: number;
 }
 
 /** Una sustitución hecha: lo escrito (con su foto para deshacer) y la fila del archivo. */
@@ -158,6 +189,13 @@ export async function sustituirEnSuSitio(
   ) {
     return { ok: false, error: "Ese peldaño no es de esa celda y ese nivel: no se sustituye.", motivo: "cambio" };
   }
+  // Su BLOQUE (segundo-bloque.ts): con la migración, la escritura va al bloque
+  // con su número; sin ella (42703) solo hay uno, el de la coordenada.
+  const bloqueN = await bloqueNDeUnBloque(supabase, bloque.id);
+  if (!bloqueN.ok) return bloqueN;
+  if ((bloqueN.n ?? 1) !== (objetivo.bloque_n ?? 1)) {
+    return { ok: false, error: "Ese peldaño ha cambiado desde la vista previa: vuelve a abrirla.", motivo: "cambio" };
+  }
   const uso = await peldanosEnUso(supabase, [fila.id]);
   if (!uso.ok) return uso;
   if (uso.data.has(fila.id)) {
@@ -190,7 +228,7 @@ export async function sustituirEnSuSitio(
     texto,
     source,
     // Lo que se sustituye ya está archivado: perderlo en `workouts` es lo pedido.
-    { confirmarPerdida: true },
+    { confirmarPerdida: true, ...(bloqueN.n != null ? { bloqueN: bloqueN.n } : {}) },
   );
   if (!w.ok || w.data.workout_id !== fila.id) {
     await tablaDeSustituidos(supabase).delete().eq("id", sustituidoId);
