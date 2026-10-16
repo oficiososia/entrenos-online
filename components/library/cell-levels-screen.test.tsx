@@ -386,7 +386,7 @@ describe("CellLevelsScreen — las tres disciplinas", () => {
  * La frase de la rejilla prometía «salvo los que hayas escrito tú a mano» y eso
  * solo era cierto con `peldano_locked` — 9 filas en toda la base, 0
  * `level_locked` (medido, `scripts/eval/_bajada-recuento.ts`). Desde el
- * 2026-09-15 el motor respeta todo lo suyo (`esPeldanoDelEntrenador`), así que
+ * 2026-09-15 el motor respeta todo lo suyo (hoy `esDelEntrenador`), así que
  * la mitad que faltaba vuelve a la frase Y el diálogo la dice con cifra ANTES
  * de escribir. Estos tests son el guardarraíl de que las dos digan lo mismo.
  */

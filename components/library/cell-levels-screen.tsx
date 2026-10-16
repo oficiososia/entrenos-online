@@ -455,7 +455,7 @@ export function CellLevelsScreen({
             Lo que ha cambiado es el punto 3: su decisión sobre este botón fue
             *«respetarlos — baja el N10 a los peldaños vacíos y a los generados,
             pero no pisa lo que escribiste tú»*, y el motor ya lo hace sin
-            depender del candado (`esPeldanoDelEntrenador` en
+            depender del candado (lo suyo, `esDelEntrenador`, en
             `lib/library/propagate-family.ts`). Por eso vuelve a la frase la
             mitad que faltaba: «y lo que hayas escrito tú se queda». Medido: de
             los 110, 43 son suyos y quedan protegidos; pulsar el botón antes les
