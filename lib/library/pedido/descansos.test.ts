@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
-import { masDuraQueLoSuyo } from "@/lib/library/pedido/dureza";
+import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import { sinParentesisDeUnaSola } from "@/lib/workouts/ley-dura";
 import { horquillaDeDescanso, REPERTORIO_DE_DESCANSO_M } from "@/lib/workouts/repertorio-de-descanso";
 import { descansoEnSuRejilla } from "@/lib/workouts/grano";
@@ -58,19 +58,19 @@ describe("corregirLaPrincipal", () => {
   });
 });
 
-describe("masDuraQueLoSuyo", () => {
+describe("contraLoSuyo", () => {
   const SUYOS = ["4x8’ PZ4 r=2’ PZ1", "3x10’ PZ4 r=2’ PZ1", "16x1’ PZ4 r=1’ PZ1"];
 
   it("lo que cabe en lo suyo no dice nada", () => {
-    expect(masDuraQueLoSuyo("5x6’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10)).toEqual([]);
+    expect(contraLoSuyo("5x6’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10)).toEqual([]);
   });
 
   it("mucho más trabajo en zona que su peldaño más grande: lo dice con las cifras", () => {
-    expect(masDuraQueLoSuyo("6x10’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10).join()).toMatch(/lleva 60’ de trabajo en Z4 y su peldaño más grande de N10 lleva 32’/);
+    expect(contraLoSuyo("6x10’ PZ4 r=2’ PZ1", SUYOS, "ciclismo", "Z4", 10).join()).toMatch(/lleva 60’ de trabajo en Z4 y su peldaño más grande de N10 lleva 32’/);
   });
 
   it("sin peldaños suyos, o en Z1-Z2, no se inventa listón", () => {
-    expect(masDuraQueLoSuyo("6x10’ PZ4 r=2’ PZ1", [], "ciclismo", "Z4", 10)).toEqual([]);
-    expect(masDuraQueLoSuyo("180’ Z2", ["60’ Z2"], "ciclismo", "Z2", 10)).toEqual([]);
+    expect(contraLoSuyo("6x10’ PZ4 r=2’ PZ1", [], "ciclismo", "Z4", 10)).toEqual([]);
+    expect(contraLoSuyo("180’ Z2", ["60’ Z2"], "ciclismo", "Z2", 10)).toEqual([]);
   });
 });

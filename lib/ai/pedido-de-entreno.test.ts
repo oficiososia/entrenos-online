@@ -64,7 +64,10 @@ describe("el prompt", () => {
   it("lleva el marco (lo que cabe) y la ley dura", () => {
     const { system, prompt } = construirPromptDelPedido({ ...CARRERA_Z4, pedido: leerPedido("2 h bici series Z4") });
     expect(prompt).toMatch(/20’ de calentamiento y 10’ de vuelta/);
-    expect(prompt).toMatch(/como mucho 102’/);
+    expect(prompt).toMatch(/La SESIÓN dura 120’/);
+    expect(prompt).toMatch(/La principal NO tiene que llenar la sesión/);
+    expect(prompt).toMatch(/nunca más de 102’/);
+    expect(prompt).toMatch(/el techo por sesión es 60’/);
     expect(system).toMatch(/menos de 30 repeticiones/);
     expect(system).toMatch(/por encima de 20’/);
   });

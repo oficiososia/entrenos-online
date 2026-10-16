@@ -36,7 +36,7 @@
  * Antes de verificar, la principal pasa por `corregirLaPrincipal`
  * (`lib/library/pedido/descansos.ts`): sin paréntesis de una sola repetición,
  * el descanso que él dijo si lo dijo, y si no, el de la IA acotado a sus
- * extremos (`repertorio-de-descanso.ts`). Y `masDuraQueLoSuyo` (`dureza.ts`)
+ * extremos (`repertorio-de-descanso.ts`). Y `contraLoSuyo` (`dureza.ts`)
  * la compara con sus peldaños de N10 de esa disciplina·zona: claramente más
  * dura es una violación (gasta el reintento).
  *
@@ -66,7 +66,14 @@ import { firmaExacta } from "@/lib/library/firma-exacta";
 import type { Pedido } from "@/lib/library/pedido/leer-pedido";
 import { frasesDeLaSerie } from "@/lib/library/pedido/serie";
 import { calentamientoDeDoctrina, TOLERANCIA_DE_DURACION, VUELTA_A_LA_CALMA_S } from "@/lib/library/pedido/marco";
-import { pedidoEnSuUnidad, verificarPrincipal, type Verificacion } from "@/lib/library/pedido/verificar";
+import {
+  CAMBIO_DE_RITMO_MAXIMO_S,
+  PIDE_CAMBIOS,
+  medirPrincipal,
+  pedidoEnSuUnidad,
+  verificarPrincipal,
+  type Verificacion,
+} from "@/lib/library/pedido/verificar";
 import {
   peldanosDelBloque,
   semanasDelBloque,
@@ -76,11 +83,11 @@ import {
   type PeldanosDelBloque,
 } from "@/lib/library/pedido/escalera-del-bloque";
 import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
-import { masDuraQueLoSuyo } from "@/lib/library/pedido/dureza";
+import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
-import { REPETICIONES_MAXIMAS } from "@/lib/workouts/ley-dura";
+import { REPETICIONES_MAXIMAS, techoDeTrabajo } from "@/lib/workouts/ley-dura";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 
 export const TAREA_DEL_PEDIDO = "workout_request" as const;
@@ -182,6 +189,12 @@ export function ejemplosParaElPrompt(entrada: EntradaDelPedido): string[] {
     .map((e) => e.texto);
 }
 
+/** El trabajo en zona de sus peldaños (de menos a más); `null` sin ninguno legible. */
+export function rangoDeLoSuyo(suyos: readonly string[], d: DisciplineCode, z: string): { min: number; max: number } | null {
+  const v = suyos.map((t) => medirPrincipal(t, d, z).volumen).filter((x): x is number => x != null && x > 0);
+  return v.length ? { min: Math.min(...v), max: Math.max(...v) } : null;
+}
+
 export function construirPromptDelPedido(
   entrada: EntradaDelPedido,
   reintento?: { anterior: PropuestaDeLaIA; violaciones: readonly string[] },
@@ -227,12 +240,33 @@ export function construirPromptDelPedido(
   if (total != null) {
     if (unidad === "s") {
       const maxPrincipal = Math.max(0, total * (1 + TOLERANCIA_DE_DURACION) - cal - vuelta);
+      // La duración es la de la SESIÓN, no la de la principal: la validación
+      // del 16-oct midió que con «la principal dura como mucho X’» la IA la
+      // llenaba entera (2 h Z4 → 8x10’ = 80’ de Z4).
       partes.push(
-        `Duración total: ${minutos(total)}. La app pone ${minutos(cal)} de calentamiento y ${minutos(vuelta)} de vuelta a la calma: la principal (con sus recuperaciones) dura como mucho ${minutos(maxPrincipal)}; el resto se rellena en Z1-Z2.`,
+        `La SESIÓN dura ${minutos(total)}; la app pone ${minutos(cal)} de calentamiento y ${minutos(vuelta)} de vuelta a la calma y rellena en Z1-Z2 lo que falte. ` +
+          `La principal NO tiene que llenar la sesión: dale el trabajo en ${z} que tiene sentido para la zona y el nivel (nunca más de ${minutos(maxPrincipal)} con sus recuperaciones).`,
       );
     } else {
-      partes.push(`Volumen total: ${total} m. La app pone ${cal} m de calentamiento: la principal mide como mucho ${Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal)} m.`);
+      partes.push(
+        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal)} m).`,
+      );
     }
+  }
+  // Su listón: el trabajo en zona de SUS peldaños de esa celda, y el techo de la ley dura.
+  const rango = rangoDeLoSuyo(entrada.suyos ?? [], d, z);
+  const techo = techoDeTrabajo(z, unidad);
+  if (rango || techo != null) {
+    const cifra = (v: number) => (unidad === "s" ? minutos(v) : `${Math.round(v)} m`);
+    partes.push(
+      `Trabajo en ${z}` +
+        (rango ? `: sus sesiones de N${nivel} llevan de ${cifra(rango.min)} a ${cifra(rango.max)}` : "") +
+        (techo != null ? `${rango ? ";" : ":"} el techo por sesión es ${cifra(techo)}` : "") +
+        ". No pases de ahí.",
+    );
+  }
+  if (PIDE_CAMBIOS.test(pedido.texto)) {
+    partes.push(`Los cambios de ritmo van en una zona MÁS ALTA que ${z} y son cortos (como mucho ${minutos(CAMBIO_DE_RITMO_MAXIMO_S)}); en ${z} no son cambios.`);
   }
   if (entrada.bloque) {
     const { pide, semanas, patron } = entrada.bloque;
@@ -313,7 +347,7 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   const violaciones = [...verificacion.violaciones];
   const igual = excluidoIgual(entrada, principal);
   if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
-  violaciones.push(...masDuraQueLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel));
+  violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel));
   let escalera: EscaleraVerificada | null = null;
   if (entrada.bloque && violaciones.length === 0) {
     // La escalera la CALCULA la app desde la base; cada paso, la misma
