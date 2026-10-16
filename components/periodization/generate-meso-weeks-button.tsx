@@ -13,8 +13,10 @@
  * con progreso visible por semana y CONTINUE-ON-ERROR (una semana que falla
  * no aborta las demás).
  *
- * Vive en la CABECERA de cada mesociclo (periodization-timeline.tsx, junto
- * al badge de modo). Es la ÚNICA puerta que queda a POST
+ * Función EN RESERVA («Generar semanas con IA»): vive en la sección
+ * `generar_semanas_ia` de `/athletes/[id]/temporada/reserva`, uno por bloque
+ * (antes, en la cabecera de cada mesociclo de la vista de semanas del plan).
+ * Es la ÚNICA puerta que queda a POST
  * /api/ai/generate-week-v2: la de cada semana se retiró el 12-oct-2026 (la
  * vista de semanas es de reglas, sin IA). La tercera —el
  * botón de la cabecera de la página, `ai-plan-trigger.tsx`— quedó retirada

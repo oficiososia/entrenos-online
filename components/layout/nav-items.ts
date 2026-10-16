@@ -7,7 +7,6 @@
  */
 import {
   Bot,
-  CalendarRange,
   LayoutDashboard,
   Library,
   LineChart,
@@ -37,10 +36,11 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   // responder a alguien es más urgente que diseñar un entreno.
   { href: "/mensajes", label: "Mensajes", icon: MessageCircle },
   { href: "/library", label: "Biblioteca", icon: Library },
-  // Junto a Periodización: las carreras son lo que ordena la temporada, y
-  // quién va a cada una (grupo y subgrupos) es lo que el plan del grupo usa.
+  // Las carreras ordenan la temporada, y quién va a cada una (grupo y
+  // subgrupos) es lo que el plan del grupo usa. No hay entrada «Periodización»
+  // (15-oct-2026): la temporada de cada atleta, de cada grupo y del equipo
+  // vive dentro de Atletas, y `/periodization` redirige allí.
   { href: "/carreras", label: "Carreras", icon: Trophy },
-  { href: "/periodization", label: "Periodización", icon: CalendarRange },
   { href: "/knowledge", label: "Base de Conocimiento", labelCorto: "Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
   { href: "/metodologias", label: "Metodologías", icon: FlaskConical, roles: ["coach", "admin"] },
   { href: "/agentes", label: "Agentes", icon: Bot, roles: ["coach", "admin"] },

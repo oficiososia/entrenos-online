@@ -57,8 +57,9 @@
  *   COLUMNAS DE TOTALES
  *  10. `lib/format.ts` → `formatHorasMinutos`
  *        `9:45` · `0:30`. Horas y minutos pegados, para sumas que se leen de
- *        un vistazo (el resumen de la semana). La Foto tiene el mismo texto en
- *        un `formatHHMM` privado (periodization-foto.tsx) que además se parsea.
+ *        un vistazo (el resumen de la semana) y las celdas h:mm de la Foto
+ *        (que lo vuelve a leer con su `parseHHMM`; allí sin valor es «» y un
+ *        negativo es «0:00», por sus opciones).
  * ==========================================================================*/
 
 export function formatDuration(seconds: number | null | undefined): string {
@@ -88,10 +89,19 @@ export function formatDuration(seconds: number | null | undefined): string {
  * una columna de totales. `null`, no finito o negativo → `"—"`; `0` → `"0:00"`
  * (un total de cero ES un total, a diferencia de `formatDuration`, que usa el
  * guion para «sin duración»).
+ *
+ * Opciones (las celdas h:mm de la Foto, que se editan y se vuelven a leer):
+ * `sinValor` es lo que se pinta sin dato (por defecto `"—"`) y
+ * `negativoComoCero` pinta un negativo como `"0:00"` en vez de «sin valor».
  */
-export function formatHorasMinutos(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "—";
-  const minutosTotales = Math.round(seconds / 60);
+export function formatHorasMinutos(
+  seconds: number | null | undefined,
+  opts: { sinValor?: string; negativoComoCero?: boolean } = {},
+): string {
+  const sinValor = opts.sinValor ?? "—";
+  if (seconds == null || !Number.isFinite(seconds)) return sinValor;
+  if (seconds < 0 && !opts.negativoComoCero) return sinValor;
+  const minutosTotales = Math.max(0, Math.round(seconds / 60));
   const h = Math.floor(minutosTotales / 60);
   const m = minutosTotales % 60;
   return `${h}:${String(m).padStart(2, "0")}`;

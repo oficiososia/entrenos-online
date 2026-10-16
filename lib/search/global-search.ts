@@ -10,7 +10,7 @@
  * reconoce por nombre:
  *
  *   - athletes        → first_name / last_name / email  → /athletes/[id]
- *   - periodizations  → name (+ atleta como sublabel)   → /periodization/[id]
+ *   - periodizations  → name (+ atleta como sublabel)   → su temporada (`rutaDelPlan`)
  *   - workouts        → workout_blocks.name             → /library/blocks/[blockId]
  *
  * DECISIONES:
@@ -35,6 +35,8 @@
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 
 // ---------------------------------------------------------------------------
 // Tipos públicos
@@ -178,6 +180,8 @@ interface PeriodizationRow {
   name: string;
   start_date: string | null;
   end_date: string | null;
+  athlete_id: string | null;
+  group_id: string | null;
   athletes:
     | { first_name: string; last_name: string }
     | Array<{ first_name: string; last_name: string }>
@@ -192,7 +196,7 @@ async function searchPeriodizations(
   // primero: al buscar, el plan vigente importa más que el histórico.
   const { data, error } = await supabase
     .from("periodizations")
-    .select("id, name, start_date, end_date, athletes!inner ( first_name, last_name )")
+    .select("id, name, start_date, end_date, athlete_id, group_id, athletes!inner ( first_name, last_name )")
     .ilike("name", pattern)
     .order("start_date", { ascending: false })
     .limit(GLOBAL_SEARCH_GROUP_LIMIT);
@@ -217,7 +221,7 @@ async function searchPeriodizations(
       id: String(row.id),
       label: row.name.trim().length > 0 ? row.name.trim() : "(sin nombre)",
       sublabel: sublabel.length > 0 ? sublabel : null,
-      href: `/periodization/${row.id}`,
+      href: rutaDelPlan({ id: String(row.id), athleteId: row.athlete_id, groupId: row.group_id }),
     };
   });
 }

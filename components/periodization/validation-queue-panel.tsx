@@ -13,6 +13,7 @@ import { formatAssignmentTarget } from "@/lib/workouts/assignment-duration";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AssignmentRow, MesocycleRow } from "@/lib/periodization/queries";
 import { isGeneratedPendingAssignment } from "@/lib/periodization/validation-queue";
+import { indiceDeSemanas } from "@/lib/periodization/indice-de-semanas";
 import {
   rejectGeneratedAssignment,
   acceptGeneratedAssignment,
@@ -271,15 +272,18 @@ export function ValidationQueuePanel({
   const [acceptUnavailable, setAcceptUnavailable] = React.useState(false);
 
   // Semana dentro del mesociclo (1-indexed), por assignment_id — la necesita
-  // AssignmentDetailSheet para resolver la progresión. Independiente de
-  // `groups` (que sí filtra por descartados/aceptados) para no perder el dato
-  // si el sheet sigue abierto justo cuando se resuelve otra fila.
+  // AssignmentDetailSheet para resolver la progresión. La cuenta es la de
+  // TODAS las vistas de semanas (`indiceDeSemanas`, por fecha desde el inicio
+  // del bloque), no la posición en la lista. Independiente de `groups` (que sí
+  // filtra por descartados/aceptados) para no perder el dato si el sheet sigue
+  // abierto justo cuando se resuelve otra fila.
   const weekInMesoById = React.useMemo(() => {
+    const { semanaEnElBloque } = indiceDeSemanas(mesocycles);
     const map = new Map<string, number>();
     for (const meso of mesocycles) {
-      meso.microcycles.forEach((mc, idx) => {
-        for (const a of mc.assignments) map.set(a.id, idx + 1);
-      });
+      for (const mc of meso.microcycles) {
+        for (const a of mc.assignments) map.set(a.id, semanaEnElBloque.get(mc.id) ?? 1);
+      }
     }
     return map;
   }, [mesocycles]);

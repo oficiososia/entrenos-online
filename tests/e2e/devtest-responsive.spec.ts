@@ -20,9 +20,8 @@ import path from "node:path";
 const ROUTES = [
   "/dashboard",
   "/athletes",
+  "/athletes?vista=temporada",
   "/library",
-  "/periodization",
-  "/periodization/nueva",
   "/agentes",
   "/metodologias",
   "/knowledge",

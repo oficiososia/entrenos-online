@@ -16,6 +16,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatDuration, formatVolume } from "@/lib/format";
 import type { SuggestedWorkout } from "@/lib/periodization/queries";
+import { urlDelCatalogo } from "@/lib/periodization/url-del-catalogo";
 import { assignWorkout } from "@/app/(app)/periodization/actions";
 import { deshacerPuesta } from "@/app/(app)/periodization/[id]/planificador-actions";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
@@ -74,19 +75,6 @@ const DISCIPLINE_CHIPS: Array<{
 const RESULTS_LIMIT = 20;
 const RECENT_LIMIT = 6;
 const SEARCH_DEBOUNCE_MS = 300;
-
-function buildSearchUrl(discipline: DiscFilter, athleteLevels: Record<string, number>, q: string): string {
-  const params = new URLSearchParams({ limit: String(RESULTS_LIMIT) });
-  if (discipline !== "all") {
-    params.set("discipline", discipline);
-    const lvl = athleteLevels[discipline];
-    if (typeof lvl === "number") params.set("level", String(lvl));
-  } else {
-    params.set("discipline", "all");
-  }
-  if (q.trim()) params.set("q", q.trim());
-  return `/api/library/workouts?${params.toString()}`;
-}
 
 function buildRecentUrl(periodizationId: string): string {
   const params = new URLSearchParams({ periodizationId, limit: String(RECENT_LIMIT) });
@@ -148,7 +136,7 @@ export function BuscadorDeBiblioteca({
       setResultsLoading(true);
       setResultsError(false);
       try {
-        const res = await fetch(buildSearchUrl(selectedDisc, athleteLevels, debouncedQuery));
+        const res = await fetch(urlDelCatalogo({ disciplina: selectedDisc, niveles: athleteLevels, q: debouncedQuery, limite: RESULTS_LIMIT }));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const data = (await res.json()) as { workouts: SuggestedWorkout[] };
         if (!cancelled) setResults(data.workouts);

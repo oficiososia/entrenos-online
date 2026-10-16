@@ -3,8 +3,7 @@
  * dejan el detalle en el log del servidor (la traducción pura está en
  * `lib/errores.ts`).
  *
- * Lo llaman `lib/ai/swim-tools.ts`, `app/api/chat/route.ts` y
- * `app/api/ai/suggest-methodology/route.ts`.
+ * Lo llaman `lib/ai/swim-tools.ts` y `app/api/chat/route.ts`.
  */
 import "server-only";
 

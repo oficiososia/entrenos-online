@@ -49,15 +49,24 @@ export interface ContextoDeSemana {
   vinculoDelGrupo: VinculoDelPlan;
 }
 
-interface FilaDePieza {
+/** Una pieza de calentamiento o vuelta a la calma tal como la lee `workout_sessions`. */
+export interface FilaDePieza {
   id: string;
   name: string;
   piece_kind?: string | null;
   total_duration_estimate_s: number | null;
+  /** `workout_sessions.historical_uses`, si se pidió. */
+  historical_uses?: number | null;
   disciplines: { code: string } | Array<{ code: string }> | null;
 }
 
-function aOpcion(row: FilaDePieza): WarmupCooldownOption {
+/**
+ * La fila de una pieza → la opción del selector. UNA vez: la usan la semana
+ * editable (aquí) y el detalle del bloque de la biblioteca
+ * (`app/(app)/library/blocks/[blockId]/page.tsx`, que además pide las veces
+ * que él la escribió).
+ */
+export function aOpcionDePieza(row: FilaDePieza): WarmupCooldownOption {
   const disc = Array.isArray(row.disciplines) ? (row.disciplines[0] ?? null) : row.disciplines;
   return {
     id: row.id,
@@ -65,6 +74,7 @@ function aOpcion(row: FilaDePieza): WarmupCooldownOption {
     piece_kind: row.piece_kind ?? null,
     discipline_code: disc?.code ?? "",
     total_duration_estimate_s: row.total_duration_estimate_s,
+    ...(row.historical_uses !== undefined ? { veces_escrita: row.historical_uses } : {}),
   };
 }
 
@@ -92,8 +102,8 @@ async function leerPiezasDeCalentamientoYVueltaALaCalma(): Promise<{
       .order("name"),
   ]);
   return {
-    warmupOptions: ((warmupRes.data ?? []) as FilaDePieza[]).map(aOpcion),
-    cooldownOptions: ((cooldownRes.data ?? []) as FilaDePieza[]).map(aOpcion),
+    warmupOptions: ((warmupRes.data ?? []) as FilaDePieza[]).map(aOpcionDePieza),
+    cooldownOptions: ((cooldownRes.data ?? []) as FilaDePieza[]).map(aOpcionDePieza),
   };
 }
 

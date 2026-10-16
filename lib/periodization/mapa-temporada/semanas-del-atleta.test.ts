@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bloquesConSemanas, nivelesCompletos } from "./semanas-del-atleta";
+import { bloquesConSemanas, nivelesCompletos, semanasEnEsqueleto } from "./semanas-del-atleta";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
 
@@ -41,5 +41,24 @@ describe("bloquesConSemanas", () => {
 describe("nivelesCompletos", () => {
   it("quita las disciplinas sin nivel", () => {
     expect(nivelesCompletos({ natacion: 5, ciclismo: undefined, carrera: 3 })).toEqual({ natacion: 5, carrera: 3 });
+  });
+});
+
+describe("semanasEnEsqueleto — solo la semana abierta viaja entera", () => {
+  const guardadas: EstructuraGuardada["semanas"] = [
+    { id: "s1", lunes: "2026-10-19", mesocycle_id: "b1", microcycle_type: "CARGA", huecos: 0 },
+    { id: "s2", lunes: "2026-10-26", mesocycle_id: "b1", microcycle_type: "REC", huecos: 0 },
+  ];
+
+  it("la leída va entera; las demás, con su id, fecha y tipo y sin asignaciones", () => {
+    const abierta = { ...semana("s2", "b1", "2026-10-26"), notes: "viaje", assignments: [{ id: "a1" } as never] };
+    const r = semanasEnEsqueleto(guardadas, [abierta]);
+    expect(r).toHaveLength(2);
+    expect(r[0]).toEqual({ id: "s1", mesocycle_id: "b1", week_start: "2026-10-19", notes: null, target_tss: null, microcycle_type: "CARGA", assignments: [] });
+    expect(r[1]).toBe(abierta);
+  });
+
+  it("sin semana leída, todas en esqueleto", () => {
+    expect(semanasEnEsqueleto(guardadas, []).every((s) => s.assignments.length === 0)).toBe(true);
   });
 });

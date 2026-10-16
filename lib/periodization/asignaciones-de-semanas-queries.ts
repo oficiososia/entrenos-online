@@ -247,23 +247,27 @@ function throwOnQueryError(
 /**
  * Las semanas de los bloques `mesocycleIds` (del plan `planId`, que solo sirve
  * para decir de qué plan hablan los errores) con sus asignaciones resueltas.
- * Sin bloques no hace ni una consulta.
+ * Con `soloSemanas`, solo esas semanas (`microcycles.id`), sean del bloque
+ * que sean: la semana abierta debajo del mapa del atleta lee UNA semana, no el
+ * plan entero. Sin bloques ni semanas no hace ni una consulta.
  */
 export async function fetchAsignacionesDeSemanas(
   planId: string,
   mesocycleIds: readonly string[],
+  opts: { soloSemanas?: readonly string[] } = {},
 ): Promise<AsignacionesDeSemanas> {
   const dataIssues: PeriodizationDataIssue[] = [];
-  if (mesocycleIds.length === 0) return { semanas: [], dataIssues };
+  const soloSemanas = opts.soloSemanas ?? null;
+  if (soloSemanas ? soloSemanas.length === 0 : mesocycleIds.length === 0) return { semanas: [], dataIssues };
 
   const supabase = await createClient();
 
-  // Q1c — microcycles.in(mesocycle_id) → microcycles_meso_idx.
-  const microcyclesResult = await supabase
-    .from("microcycles")
-    .select("id, mesocycle_id, week_start, notes, target_tss, microcycle_type")
-    .in("mesocycle_id", [...mesocycleIds])
-    .order("week_start", { ascending: true });
+  // Q1c — microcycles.in(mesocycle_id) → microcycles_meso_idx (o por id, la PK).
+  const q1c = supabase.from("microcycles").select("id, mesocycle_id, week_start, notes, target_tss, microcycle_type");
+  const microcyclesResult = await (soloSemanas ? q1c.in("id", [...soloSemanas]) : q1c.in("mesocycle_id", [...mesocycleIds])).order(
+    "week_start",
+    { ascending: true },
+  );
   throwOnQueryError("query1c (microciclos)", planId, microcyclesResult.error);
   const rawMicrocycles = (microcyclesResult.data ?? []) as unknown as RawMicro[];
   const allMicrocycleIds = rawMicrocycles.map((mc) => mc.id);

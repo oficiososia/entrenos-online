@@ -11,13 +11,17 @@ import { NextResponse } from "next/server";
 
 import { getCurrentUser } from "@/lib/auth";
 import { fetchSuggestedWorkouts } from "@/lib/periodization/queries";
+import { nivelesDeLaUrl } from "@/lib/periodization/url-del-catalogo";
 
 /**
  * GET /api/library/workouts
  *
  * Query params:
  *   discipline  — "natacion" | "ciclismo" | "carrera" | "all" (default "all")
- *   level       — numeric athlete level for the given discipline (optional)
+ *   niveles     — nivel del atleta POR disciplina, «natacion:8,ciclismo:6»: cada
+ *                 disciplina se filtra a su nivel, también con «all»
+ *                 (`urlDelCatalogo`, lib/periodization/url-del-catalogo.ts)
+ *   level       — (antiguo) nivel de la disciplina elegida
  *   q           — búsqueda libre sobre description / obj_name. SE APLICA EN LA
  *                 CONSULTA (ver fetchSuggestedWorkouts), no sobre lo ya traído:
  *                 filtrar después del `limit` hacía que "continuo" devolviera 0
@@ -40,7 +44,6 @@ export async function GET(request: Request): Promise<Response> {
 
   const url = new URL(request.url);
   const discipline = url.searchParams.get("discipline") ?? "all";
-  const levelParam = url.searchParams.get("level");
   // Sin `toLowerCase()`: el predicado es `ilike`, que ya ignora mayúsculas —
   // bajarlo aquí solo servía al filtro en JS que este endpoint ya no hace.
   const q = url.searchParams.get("q")?.trim() ?? "";
@@ -53,14 +56,9 @@ export async function GET(request: Request): Promise<Response> {
     Math.max(1, parseInt(limitParam ?? "60", 10) || 60),
   );
 
-  // Build the athleteLevels map from the query param
-  const athleteLevels: Record<string, number> = {};
-  if (levelParam !== null && discipline !== "all") {
-    const n = parseInt(levelParam, 10);
-    if (!isNaN(n)) {
-      athleteLevels[discipline] = n;
-    }
-  }
+  // El nivel de CADA disciplina (`niveles=`, y `level` de las llamadas
+  // antiguas): también con «Todas», cada disciplina a su nivel.
+  const athleteLevels = nivelesDeLaUrl(url.searchParams);
 
   // Parse tag codes CSV — e.g. "tempo,cuesta,fuerza_resistencia"
   const tagCodes = tagsParam

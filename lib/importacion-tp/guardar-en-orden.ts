@@ -22,6 +22,10 @@
  *     veces.
  *   · Las temporadas del corpus de cada atleta se UNEN entre trozos (dos
  *     trozos de la misma temporada son una temporada).
+ *   · «Ya estaban» EMPIEZA en lo que la pasada en seco ya sabía guardado y no
+ *     viaja (`yaEstabanSinViajar`, de `planDeGuardado`) y suma lo que el
+ *     servidor reconozca: el mismo número que la tarjeta de la pasada. Un
+ *     atleta del que no viaja nada sale completo, con esa cuenta y sin llamar.
  */
 
 import type { ResultadoCarga } from "./carga-core";
@@ -32,8 +36,10 @@ export interface TrabajoDeAtleta {
   nombre: string;
   /** El atleta se crea con esta misma importación. */
   nuevo: boolean;
-  /** Sus sesiones ya partidas en llamadas (`trocearSesiones`). */
+  /** Sus sesiones ya partidas en llamadas (`trocearSesiones`). Vacío si no viaja nada. */
   llamadas: SesionAGuardar[][];
+  /** Lo que ya estaba y no viaja (`planDeGuardado`): el servidor no lo ve, y el resultado lo cuenta desde aquí. */
+  yaEstabanSinViajar?: { hechas: number; planificadas: number };
 }
 
 export interface ResultadoDeAtleta extends CuentaDeGuardado {
@@ -90,16 +96,18 @@ export interface OpcionesDeGuardado {
   alProgresar?: (p: Progreso, porAtleta: readonly ResultadoDeAtleta[]) => void;
 }
 
-/** El resultado de un atleta al que aún no ha llegado nada. */
+/** El resultado de un atleta al que aún no ha llegado nada del servidor: solo lo que ya estaba sin viajar. */
 export const vacioDe = (t: TrabajoDeAtleta): ResultadoDeAtleta => ({
   atletaId: t.atletaId,
   nombre: t.nombre,
   nuevo: t.nuevo,
   ...CUENTA_VACIA,
+  yaEstaban: t.yaEstabanSinViajar?.hechas ?? 0,
+  planificadasYaEstaban: t.yaEstabanSinViajar?.planificadas ?? 0,
   temporadas: [],
   carga: null,
   errorDeCarga: null,
-  completo: false,
+  completo: t.llamadas.length === 0,
 });
 
 const filasDe = (llamadas: readonly SesionAGuardar[][]) => llamadas.reduce((n, l) => n + l.length, 0);

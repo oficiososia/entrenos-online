@@ -1,5 +1,6 @@
 import * as React from "react";
 import Link from "next/link";
+import { redirect } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
@@ -15,6 +16,9 @@ import {
 import { PeriodizationCompareTable } from "@/components/periodization/periodization-compare-table";
 import { PeriodizationComparePicker } from "@/components/periodization/periodization-compare-picker";
 import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
+import { esVisible } from "@/lib/ajustes/funciones-en-reserva";
+import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 
 /**
  * `/periodization/comparar?ids=a,b,c`: vista de varianza multi-atleta
@@ -24,6 +28,11 @@ import { TestAthletesToggle } from "@/components/athletes/test-athletes-toggle";
  * Sin `ids` en la query: muestra un picker con todas las periodizaciones del
  * coach para que elija cuales comparar (checkbox + submit por GET, sin JS
  * de formulario complejo: coherente con el resto de la app).
+ *
+ * Es una función EN RESERVA desde el 15-oct-2026 («Comparar atletas», Ajustes
+ * › En reserva): se llega por «Más» en la temporada de un atleta, con su plan
+ * ya elegido. Apagada, esta ruta lleva a la temporada del equipo. Es lo único
+ * que sigue pintando algo bajo `/periodization`.
  */
 
 interface ComparePageProps {
@@ -34,6 +43,7 @@ export default async function PeriodizationComparePage({
   searchParams,
 }: ComparePageProps) {
   const user = await requireUser();
+  if (!esVisible(await leerFuncionesEnReserva(), "comparar_atletas")) redirect(RUTA_TEMPORADA_DEL_EQUIPO);
   const raw = await searchParams;
   const ids = (raw.ids ?? "")
     .split(",")
@@ -67,11 +77,11 @@ export default async function PeriodizationComparePage({
         <Button
           variant="ghost"
           size="sm"
-          render={<Link href="/periodization" />}
-          className="-ml-2"
+          render={<Link href={RUTA_TEMPORADA_DEL_EQUIPO} />}
+          className="-ml-2 min-h-11"
         >
           <ArrowLeft aria-hidden="true" />
-          Volver a periodizaciones
+          Temporada del equipo
         </Button>
       </div>
 
@@ -103,15 +113,12 @@ export default async function PeriodizationComparePage({
         // Comparar») se contradecía con el «No hay periodizaciones todavía» que
         // pinta el picker justo encima, y mandaba a pulsar un botón que en esta
         // pantalla no existe: solo aparece cuando hay filas que marcar.
-        <div className="flex flex-col items-center gap-3 rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          <p>Sin periodizaciones</p>
-          <Button size="sm" render={<Link href="/periodization/nueva" />}>
-            Crear la primera periodización
-          </Button>
+        <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
+          Sin planes
         </div>
       ) : (
         <div className="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          Elige 2 o más periodizaciones
+          Elige 2 o más planes
         </div>
       )}
     </div>

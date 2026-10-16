@@ -23,6 +23,7 @@
  */
 
 import type { WeekPlan } from "@/lib/periodization/mesocycle-progression";
+import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
 export const PATRONES_DE_DESCARGA = ["sin", "1+1", "2+1", "3+1", "4+1"] as const;
 export type PatronDeDescarga = (typeof PATRONES_DE_DESCARGA)[number];
@@ -54,6 +55,20 @@ export function cicloDelPatron(
 /** ¿Es una semana de descarga? (REC, RECU y el afinamiento, AJUSTE.) */
 export function esSemanaDeDescarga(tipo: string | null | undefined): boolean {
   return tipo === "REC" || tipo === "RECU" || tipo === "AJUSTE";
+}
+
+/**
+ * El tipo de semana que enseña el mapa de una semana del motor
+ * (`SemanaMapa.tipos_de_semana`, uno por deporte): el del primer deporte que
+ * entra (nado, bici, carrera). `null` = ningún deporte entra esa semana. Es
+ * EL sitio donde se elige: lo usan la fila «Tipo» del mapa y la tabla del
+ * equipo (`lib/periodization/equipo/`), para que enseñen la misma letra.
+ */
+export function tipoDeSemanaDelMapa(
+  semana: { tipos_de_semana?: Partial<Record<string, MicrocycleType>> } | null | undefined,
+): MicrocycleType | null {
+  const tipos = Object.values(semana?.tipos_de_semana ?? {});
+  return tipos.length > 0 ? tipos[0]! : null;
 }
 
 /**

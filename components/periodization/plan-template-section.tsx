@@ -1,7 +1,8 @@
 "use client";
 
 /**
- * PlanTemplateSection — bloque "Plantillas" de /periodization (L1 de
+ * PlanTemplateSection — bloque "Plantillas" (función EN RESERVA: sección
+ * `plantillas` de /athletes/[id]/temporada/reserva; antes, en /periodization) (L1 de
  * diseno-plantilla-adaptador.md): las plantillas del coach como TABLA densa,
  * coherente con `periodization-list-table.tsx` (una fila por plantilla, las
  * señales que se necesitan antes de aplicar nada: nombre, metodología,

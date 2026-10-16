@@ -31,9 +31,8 @@
  */
 
 import * as React from "react";
-import { ChevronLeft, ChevronRight, GripVertical } from "lucide-react";
+import { GripVertical } from "lucide-react";
 
-import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
@@ -59,10 +58,9 @@ import {
   type DeporteDelMapa,
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
-import { carrilesDeCarreras, lunesDe, mesesDeLasSemanas, semanaDeFecha, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
+import { carrilesDeCarreras, lunesDe, semanaDeFecha, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
 import type { MapaTemporada, SemanaMapa } from "@/lib/periodization/mapa-temporada/tipos";
-import { esSemanaDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
-import type { MicrocycleType } from "@/lib/planning/peak-weeks";
+import { esSemanaDeDescarga, tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import {
   BLOCK_START_CLS,
@@ -73,15 +71,12 @@ import {
   ROW_LABEL_CLS,
   ZEBRA_ROW_CLS,
 } from "../estilo-tabla-de-semanas";
+import { SEMANA_PX, SaltosDeSemanas, etiquetaDeMes, useDesplazamientoPorSemanas } from "../desplazamiento-por-semanas";
 import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
 import { EditorDeBloque, EditorDeCasilla } from "./editor-de-bloque";
 import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
 
-const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
-
-/** Ancho de una columna-semana: cabe «Base 1», «C» con su dedo y «+12». */
-export const SEMANA_PX = 64;
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
 
@@ -106,17 +101,6 @@ type Tramo = { tipo: "bloque"; indice: number; desde: number; span: number } | {
 
 function signo(n: number): string {
   return n > 0 ? `+${formatNumber(n, 0)}` : formatNumber(n, 0);
-}
-
-function tipoDeSemana(s: SemanaMapa | undefined): MicrocycleType | null {
-  const tipos = Object.values(s?.tipos_de_semana ?? {});
-  return tipos.length > 0 ? tipos[0]! : null;
-}
-
-function nombreDeMes(mes: string, conAno: boolean): string {
-  const d = new Date(`${mes}T00:00:00Z`);
-  const m = MESES[d.getUTCMonth()]!;
-  return `${m.charAt(0).toUpperCase()}${m.slice(1)}${conAno ? ` ${String(d.getUTCFullYear()).slice(2)}` : ""}`;
 }
 
 export type SeleccionDelMapa = { bloque: number; deporte: DeporteDelMapa | null };
@@ -181,7 +165,6 @@ export function TablaDelMapa({
   );
   const lunes = React.useMemo(() => semanas.map((s) => s.lunes), [semanas]);
   const n = semanas.length;
-  const meses = mesesDeLasSemanas(lunes);
 
   const tramos = React.useMemo(() => {
     const out: Tramo[] = [];
@@ -225,54 +208,14 @@ export function TablaDelMapa({
 
   /* ---------------------------- scroll y saltos ---------------------------- */
 
-  const scroller = React.useRef<HTMLDivElement | null>(null);
-  const [mesVisible, setMesVisible] = React.useState<string | null>(null);
-  const centrado = React.useRef(false);
-  /** La semana en la que se centra al abrir (solo al abrir: después manda él): la abierta, hoy, o el inicio del plan. */
-  const [iInicial] = React.useState(() => {
-    for (const c of [semanaAbierta, lunesDe(hoy), vista.inicio]) {
-      const i = c ? lunes.indexOf(c) : -1;
-      if (i >= 0) return i;
-    }
-    return 0;
+  // La semana en la que se centra al abrir (solo al abrir: después manda él): la abierta, hoy, o el inicio del plan.
+  const desplazamiento = useDesplazamientoPorSemanas({
+    lunes,
+    etiquetaPx: ETIQUETA_PX,
+    hoy,
+    candidatosIniciales: [semanaAbierta, lunesDe(hoy), vista.inicio],
   });
-
-  const leerMes = React.useCallback(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const i = Math.min(n - 1, Math.max(0, Math.round(el.scrollLeft / SEMANA_PX)));
-    const l = lunes[i];
-    if (l) setMesVisible(`${l.slice(0, 7)}-01`);
-  }, [lunes, n]);
-
-  // Centrar al abrir. La tabla puede nacer oculta (otra pestaña de la ficha):
-  // se centra la primera vez que tiene ancho.
-  React.useEffect(() => {
-    const el = scroller.current;
-    if (!el) return;
-    const centrar = () => {
-      if (centrado.current || el.clientWidth === 0) return;
-      centrado.current = true;
-      const visibles = (el.clientWidth - ETIQUETA_PX) / SEMANA_PX;
-      el.scrollLeft = Math.max(0, (iInicial - Math.floor(visibles / 2) + 0.5) * SEMANA_PX);
-      leerMes();
-    };
-    centrar();
-    if (centrado.current) return;
-    const ro = new ResizeObserver(centrar);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, [iInicial, leerMes]);
-
-  const irASemana = (i: number) => {
-    scroller.current?.scrollTo({ left: Math.max(0, i * SEMANA_PX), behavior: "smooth" });
-  };
-  const iMes = meses.findIndex((m) => m.mes === mesVisible);
-  const primeraDelMes = (k: number) => meses.slice(0, k).reduce((s, m) => s + m.semanas, 0);
-  const irAMes = (k: number) => {
-    if (k < 0 || k >= meses.length) return;
-    irASemana(primeraDelMes(k));
-  };
+  const { scroller, leerMes, meses } = desplazamiento;
 
   /* ------------------------------- arrastre -------------------------------- */
 
@@ -349,43 +292,7 @@ export function TablaDelMapa({
     <div className="flex min-w-0 flex-col gap-1.5">
       {/* Saltos: ◀ mes ▶, y «CTL de» */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5">
-        <div role="group" aria-label="Ir a" className="flex items-center gap-1">
-          <Button variant="outline" size="icon" className="pointer-coarse:size-11" aria-label="Mes anterior" disabled={iMes <= 0} onClick={() => irAMes(iMes - 1)}>
-            <ChevronLeft aria-hidden="true" />
-          </Button>
-          <select
-            aria-label="Mes"
-            value={mesVisible ?? ""}
-            onChange={(e) => irAMes(meses.findIndex((m) => m.mes === e.target.value))}
-            className="h-8 rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11"
-          >
-            {meses.map((m, k) => (
-              <option key={m.mes} value={m.mes}>
-                {nombreDeMes(m.mes, k === 0 || m.mes.slice(5, 7) === "01")}
-              </option>
-            ))}
-          </select>
-          <Button
-            variant="outline"
-            size="icon"
-            className="pointer-coarse:size-11"
-            aria-label="Mes siguiente"
-            disabled={iMes < 0 || iMes >= meses.length - 1}
-            onClick={() => irAMes(iMes + 1)}
-          >
-            <ChevronRight aria-hidden="true" />
-          </Button>
-          <Button
-            variant="ghost"
-            className="pointer-coarse:min-h-11"
-            onClick={() => {
-              const i = lunes.indexOf(lunesDe(hoy));
-              irASemana(Math.max(0, (i >= 0 ? i : 0) - 1));
-            }}
-          >
-            Hoy
-          </Button>
-        </div>
+        <SaltosDeSemanas d={desplazamiento} />
         {barra}
       </div>
 
@@ -408,7 +315,7 @@ export function TablaDelMapa({
               <th className={cn(ROW_LABEL_CLS, "z-30")}>Mes</th>
               {meses.map((m, k) => (
                 <th key={m.mes} colSpan={m.semanas} className={cn(CELL_CLS, BLOCK_START_CLS, "truncate text-left text-xs font-semibold uppercase")}>
-                  <span className="sticky left-24 px-1">{nombreDeMes(m.mes, k === 0 || m.mes.slice(5, 7) === "01")}</span>
+                  <span className="sticky left-24 px-1">{etiquetaDeMes(m.mes, k)}</span>
                 </th>
               ))}
             </tr>
@@ -539,7 +446,7 @@ export function TablaDelMapa({
                 const semanasDelBloque = semanas
                   .filter((x) => x.bloque === t.indice)
                   .map((x) => {
-                    const tipo = tipoDeSemana(semanaDelMapa.get(x.lunes));
+                    const tipo = tipoDeSemanaDelMapa(semanaDelMapa.get(x.lunes));
                     return { lunes: x.lunes, tipo, aMano: borrador.semanas_a_mano?.[x.lunes] != null };
                   });
                 const avisos = avisosALaVista(mapa.avisos)
@@ -625,7 +532,7 @@ export function TablaDelMapa({
             <tr className={ZEBRA_ROW_CLS}>
               <td className={ROW_LABEL_CLS}>Tipo</td>
               {semanas.map((sem, i) => {
-                const t = tipoDeSemana(semanaDelMapa.get(sem.lunes));
+                const t = tipoDeSemanaDelMapa(semanaDelMapa.get(sem.lunes));
                 const aMano = borrador.semanas_a_mano?.[sem.lunes] != null;
                 if (sem.bloque == null || !t) {
                   return (

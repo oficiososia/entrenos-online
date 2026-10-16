@@ -36,6 +36,7 @@ import {
   type GlobalSearchResults,
 } from "@/lib/search/global-search";
 import { submitLogoutForm } from "@/lib/auth/logout-form";
+import { RUTA_TEMPORADA_DEL_EQUIPO, rutaDePlanNuevo } from "@/lib/periodization/ruta-del-plan";
 
 /**
  * Custom event used by sibling components (e.g. the header search button) to
@@ -65,7 +66,7 @@ const NAV_ITEMS: Array<{
   { label: "Ir a Atletas", href: "/athletes", icon: Users },
   { label: "Ir a Biblioteca", href: "/library", icon: Library },
   { label: "Ir a Carreras", href: "/carreras", icon: Trophy },
-  { label: "Ir a Periodización", href: "/periodization", icon: CalendarRange },
+  { label: "Ir a la temporada del equipo", href: RUTA_TEMPORADA_DEL_EQUIPO, icon: CalendarRange },
   { label: "Ir a Ajustes", href: "/settings", icon: Settings },
 ];
 
@@ -98,11 +99,12 @@ export default function CommandPalette() {
   // dentro del effect (regla react-hooks/set-state-in-effect).
   const [remoteFor, setRemoteFor] = React.useState("");
 
-  // Si el coach esta en la ficha de un atleta (/athletes/<id>), propagamos su
-  // athlete_id al alta de periodizacion para no perder el contexto.
+  // Un plan nuevo se empieza en el borrador del mapa del atleta: si el coach
+  // está en la ficha de uno (/athletes/<id>), ahí; si no, en la temporada del
+  // equipo, desde donde se elige atleta (`rutaDePlanNuevo`).
   const newPeriodizationHref = React.useMemo(() => {
-    const match = pathname?.match(/^\/athletes\/([^/]+)/);
-    return match ? `/periodization/nueva?athlete=${match[1]}` : "/periodization/nueva";
+    const match = pathname?.match(/^\/athletes\/([0-9a-f-]{36})(?:\/|$)/i);
+    return rutaDePlanNuevo(match ? match[1] : null);
   }, [pathname]);
 
   // Cierra y devuelve la paleta a su estado inicial (sin texto ni
@@ -220,7 +222,7 @@ export default function CommandPalette() {
       run: () => router.push("/library?new=1"),
     },
     {
-      label: "Nueva periodización",
+      label: "Plan nuevo",
       icon: CalendarRange,
       run: () => router.push(newPeriodizationHref),
     },
@@ -255,7 +257,7 @@ export default function CommandPalette() {
           { key: "athletes", heading: "Atletas", icon: User, items: remote.athletes },
           {
             key: "periodizations",
-            heading: "Periodizaciones",
+            heading: "Planes",
             icon: CalendarRange,
             items: remote.periodizations,
           },

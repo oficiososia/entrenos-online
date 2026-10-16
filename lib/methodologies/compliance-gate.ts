@@ -1,7 +1,8 @@
 /**
- * Gate + messaging for the "Cumplimiento" tab of /periodization/[id]
- * (components/periodization/periodization-detail-tabs.tsx via
- * app/(app)/periodization/[id]/page.tsx).
+ * Gate + messaging del «Cumplimiento» de un plan, que desde el 15-oct-2026 se
+ * pinta debajo de la Foto en `/athletes/[id]/temporada?vista=foto`
+ * (lib/periodization/analisis-del-plan.ts) — antes, la pestaña «Cumplimiento»
+ * de /periodization/[id]. Sin metodología no se pinta nada.
  *
  * Pure function — no I/O, no Next.js/React imports, fully testable.
  *
@@ -27,8 +28,7 @@
  * y `pending_meso_proposal` se han eliminado. Existían para mandar al coach a
  * "acepta la propuesta en el wizard Plan IA — fases", una pantalla que ya no
  * existe, y su fuente (`ai_plan_proposals`) se ha quedado sin escritores. El
- * camino vivo para llegar a tener semanas es `/periodization/[id]/objetivos`
- * seguido de "Rellenar foto".
+ * camino vivo para llegar a tener semanas es el mapa de temporada del atleta.
  */
 
 export type ComplianceEmptyReason = "no_methodology" | "no_microcycles";
@@ -51,8 +51,7 @@ export interface ComplianceGateResult {
 
 const MESSAGES: Record<ComplianceEmptyReason, string> = {
   // Etiquetas cortas (regla del entrenador, 14-oct: sin frases que expliquen
-  // la pantalla). El camino vivo a tener semanas es la pestaña Foto
-  // («Rellenar foto») y el enlace «Objetivos de los bloques» de la cabecera.
+  // la pantalla).
   no_methodology: "Sin metodología asignada",
   no_microcycles: "Sin semanas",
 };

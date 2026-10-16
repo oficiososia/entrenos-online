@@ -45,7 +45,7 @@ export interface ProposeAssignmentParams {
   athlete_id: string;
   /** YYYY-MM-DD. Debe caer dentro de una semana del plan del atleta. */
   fecha: string;
-  /** Por qué este entreno este día. Es lo que lee el coach en "Por validar". */
+  /** Por qué este entreno este día. Es lo que lee el coach en «Propuestas de IA». */
   nota: string;
   /** XOR con `descripcion_libre`. */
   workout_id?: number | null;
@@ -311,7 +311,7 @@ export async function proposeAssignment(
     tipo: tieneWorkout ? "catalogo" : "descripcion_libre",
     workout_id: tieneWorkout ? params.workout_id! : null,
     donde_lo_ve_el_coach:
-      "Pestaña 'Por validar' del plan (/periodization/[id]?tab=porValidar) y en el hilo del copiloto.",
+      "En la temporada del atleta (/athletes/[id]/temporada), en «Propuestas de IA pendientes» encima del mapa, y en el hilo del copiloto.",
     siguiente_paso:
       "La propuesta NO está en el calendario. Solo se materializa si el coach la acepta; puede editarla o rechazarla.",
   };

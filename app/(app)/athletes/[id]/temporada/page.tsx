@@ -7,11 +7,26 @@ import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
 import { datosDelMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
 import { leerSemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta-queries";
+import { hrefDeVistaDelAtleta, parseVistaDelAtleta } from "@/lib/periodization/mapa-temporada/vista-del-atleta";
+import { semanaAbiertaPorDefecto } from "@/lib/periodization/mapa-temporada/temporada";
+import { cargarFotoDelPlan } from "@/lib/periodization/foto-del-plan";
+import { cargarAnalisisDelPlan } from "@/lib/periodization/analisis-del-plan";
+import { entradasDelMas } from "@/lib/periodization/reserva-del-plan";
+import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
+import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
+import { FotoDelPlanSoloLectura } from "@/components/periodization/foto-del-plan-solo-lectura";
+import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-del-plan";
+import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
+import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
+import { MasDelPlan } from "@/components/periodization/mas-del-plan";
+import { EditarPlan } from "@/components/periodization/mapa-temporada/editar-plan";
+import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
+import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import {
   antesDeDeshacerCreacionDelAtletaAction,
   crearPlanDelAtletaAction,
@@ -24,9 +39,11 @@ import {
 const UUID = /^[0-9a-f-]{36}$/i;
 
 /**
- * `/athletes/[id]/temporada` — EL MAPA DE TEMPORADA del plan de UN ATLETA: el
- * mismo mapa que el del grupo (`/athletes/grupos/[id]?tab=temporada`), con él solo
- * en «CTL de». Los datos salen de `leerMapaDelAtleta`
+ * `/athletes/[id]/temporada` — LA TEMPORADA de UN ATLETA: el mismo mapa que el
+ * del grupo (`/athletes/grupos/[id]?tab=temporada`), con él solo en «CTL de».
+ * Es el sitio de sus planes desde el 15-oct-2026 (no hay pantalla de plan
+ * aparte: `/periodization/[id]` redirige aquí, vía `rutaDelPlan`). Los datos
+ * salen de `leerMapaDelAtleta`
  * (lib/periodization/mapa-temporada/fuente-del-atleta-queries.ts) y la
  * escritura está en `app/(app)/periodization/temporada-actions.ts`.
  *
@@ -35,18 +52,30 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * `?plan=<id>`) para cambiar sus bloques con vista previa y deshacer, y debajo
  * de la tabla la SEMANA que se toque, con sus días y sus entrenos editables
  * (`leerSemanasDelAtleta`, `components/periodization/mapa-temporada/mapa-del-atleta.tsx`).
- * `/periodization/[id]/temporada` trae aquí.
+ * Encima, si las hay, las propuestas de IA pendientes del plan (las del
+ * servidor MCP y las de «Generar semanas con IA»).
+ *
+ * «Mapa · Foto»: con un plan guardado, `?vista=foto&plan=<id>` enseña en su
+ * lugar la Foto de ese plan en SOLO LECTURA (`cargarFotoDelPlan` +
+ * `FotoDelPlanSoloLectura`) y debajo sus progresiones y su cumplimiento
+ * (`cargarAnalisisDelPlan`): es lo que abre tocar al atleta en la tabla del
+ * equipo (`/athletes?vista=temporada`). La vista va en la URL
+ * (`vista-del-atleta.ts`) y cada lado solo lee lo suyo.
+ *
+ * Cabecera, con un plan abierto: «Plan» (su nombre y borrarlo, lo único que
+ * el mapa no edita), exportar el plan (.zwo y CSV) y «Más», las funciones en
+ * reserva que el entrenador haya encendido (`lib/periodization/reserva-del-plan.ts`).
  */
 export default async function TemporadaDelAtletaPage({
   params,
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ plan?: string; nuevo?: string }>;
+  searchParams: Promise<{ plan?: string; nuevo?: string; vista?: string; semana?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { plan, nuevo } = await searchParams;
+  const { plan, nuevo, vista: vistaPedida, semana: semanaPedida } = await searchParams;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   const leido = await leerMapaDelAtleta(supabase, id, { planId: plan && UUID.test(plan) ? plan : null });
@@ -54,11 +83,31 @@ export default async function TemporadaDelAtletaPage({
 
   const esNuevo = nuevo === "1" || (leido.estado === "ok" && leido.plan == null);
   const ruta = `/athletes/${id}/temporada`;
-  // La semana abierta solo existe sobre un plan ya guardado (no un borrador nuevo).
-  const semanas =
-    leido.estado === "ok" && leido.plan && !esNuevo
-      ? await leerSemanasDelAtleta(leido.plan, { id, niveles: leido.atleta.niveles })
+  // El plan guardado abierto (no un borrador nuevo): el que tiene semana abierta y Foto.
+  const planAbierto = leido.estado === "ok" && leido.plan && !esNuevo ? leido.plan : null;
+  // «Mapa · Foto»: la Foto solo existe sobre un plan guardado.
+  const vista = planAbierto ? parseVistaDelAtleta(vistaPedida) : "mapa";
+  // La semana abierta debajo del mapa: la pedida (`?semana=<lunes>`, si es del
+  // plan) o la de por defecto. Es la ÚNICA que se lee entera.
+  const lunesAbierto =
+    planAbierto && leido.estado === "ok"
+      ? planAbierto.guardado.semanas.some((s) => s.lunes === semanaPedida)
+        ? semanaPedida!
+        : semanaAbiertaPorDefecto(planAbierto, leido.hoy)
       : null;
+  const [semanas, foto, analisis, propuestas, reserva] = await Promise.all([
+    // La semana abierta, debajo del mapa (no en la Foto).
+    planAbierto && lunesAbierto && vista === "mapa" && leido.estado === "ok"
+      ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, lunesAbierto)
+      : null,
+    planAbierto && vista === "foto" ? cargarFotoDelPlan(planAbierto.id) : null,
+    planAbierto && vista === "foto" ? cargarAnalisisDelPlan(planAbierto.id) : null,
+    planAbierto && vista === "mapa" ? fetchPendingProposalsByPeriodization(planAbierto.id) : [],
+    planAbierto ? leerFuncionesEnReserva() : null,
+  ]);
+  const nombre = leido.estado === "ok" ? leido.atleta.nombre : null;
+  const titulo = vista === "foto" ? `Foto · ${nombre ?? "Atleta"}` : nombre ? `Mapa de temporada · ${nombre}` : "Mapa de temporada";
+  const mas = planAbierto && reserva ? entradasDelMas(reserva.visibles, id, planAbierto.id) : [];
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-4 sm:px-6">
@@ -67,15 +116,21 @@ export default async function TemporadaDelAtletaPage({
           <ArrowLeft aria-hidden="true" />
           Ficha del atleta
         </Button>
-        {leido.estado === "ok" && leido.plan && !esNuevo ? (
-          <Button variant="ghost" size="sm" render={<Link href={`/periodization/${leido.plan.id}`} />} className="min-h-11">
-            Ver el plan
-          </Button>
+        {planAbierto ? (
+          <ConmutadorDeEnlaces
+            className="ml-auto"
+            opciones={(["mapa", "foto"] as const).map((v) => ({
+              clave: v,
+              etiqueta: v === "mapa" ? "Mapa" : "Foto",
+              href: hrefDeVistaDelAtleta(id, planAbierto.id, v),
+              actual: vista === v,
+            }))}
+          />
         ) : null}
       </div>
       <PageHeader
         className="mb-2"
-        title={leido.estado === "ok" ? `Mapa de temporada · ${leido.atleta.nombre}` : "Mapa de temporada"}
+        title={titulo}
         description={
           leido.estado === "ok"
             ? `${leido.carreras.length} ${leido.carreras.length === 1 ? "carrera" : "carreras"}${leido.grupo ? ` · ${leido.grupo.nombre}` : ""}`
@@ -99,6 +154,26 @@ export default async function TemporadaDelAtletaPage({
                   {p.nombre} ({formatShortDate(p.inicio)} – {formatShortDate(p.fin)})
                 </Button>
               ))}
+              {planAbierto ? (
+                <>
+                  <EditarPlan planId={planAbierto.id} athleteId={id} nombre={planAbierto.nombre} />
+                  <ZwoExportButton
+                    type="periodization"
+                    periodizationId={planAbierto.id}
+                    label="Exportar plan (.zwo)"
+                    size="default"
+                    className="min-h-11"
+                  />
+                  <CsvExportButton
+                    type="periodization"
+                    periodizationId={planAbierto.id}
+                    label="Exportar plan (CSV)"
+                    size="default"
+                    className="min-h-11"
+                  />
+                  <MasDelPlan entradas={mas} />
+                </>
+              ) : null}
             </div>
           ) : null
         }
@@ -108,19 +183,56 @@ export default async function TemporadaDelAtletaPage({
           <p className="font-medium text-destructive">No se pudo leer el mapa del atleta</p>
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({leido.mensaje})</p>
         </div>
+      ) : foto ? (
+        <>
+          <FotoDelPlanSoloLectura leida={foto} />
+          {analisis?.estado === "error" ? (
+            <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+              <p className="font-medium text-destructive">No se pudieron leer las progresiones del plan</p>
+              <p className="mt-1 text-muted-foreground">Recarga la página para reintentar. ({analisis.mensaje})</p>
+            </div>
+          ) : analisis?.estado === "ok" ? (
+            <>
+              <TrayectoriaDelPlanView trayectoria={analisis.trayectoria} />
+              {analisis.cumplimiento && analisis.cumplimiento.length > 0 ? (
+                <section aria-labelledby="cumplimiento-heading" className="flex flex-col gap-2">
+                  <h2
+                    id="cumplimiento-heading"
+                    className="text-xs font-medium uppercase tracking-wider text-muted-foreground"
+                  >
+                    Cumplimiento de zonas · % del plan
+                  </h2>
+                  {analisis.cumplimiento.map((s) => (
+                    <MethodologyCompliancePanel
+                      key={s.microcycleId}
+                      microcycleId={s.microcycleId}
+                      microcycleLabel={s.etiqueta}
+                      compliance={s.compliance}
+                      sessionTypeCounts={s.tiposDeSesion}
+                    />
+                  ))}
+                </section>
+              ) : null}
+            </>
+          ) : null}
+        </>
       ) : (
-        <MapaDelAtleta
-          key={esNuevo ? "nuevo" : (leido.plan?.id ?? "nuevo")}
-          mapa={{
-            datos: datosDelMapaDelAtleta(leido),
-            acciones: accionesDelAtleta(id),
-            nuevo: esNuevo,
-            ruta,
-            claveBorradorLocal: `mapa-temporada:atleta:${id}:borrador-nuevo`,
-            notaDeVistaPrevia: null,
-          }}
-          semanas={semanas}
-        />
+        <>
+          {propuestas.length > 0 ? <PeriodizationProposalsPanel proposals={propuestas} /> : null}
+          <MapaDelAtleta
+            key={esNuevo ? "nuevo" : (leido.plan?.id ?? "nuevo")}
+            mapa={{
+              datos: datosDelMapaDelAtleta(leido),
+              acciones: accionesDelAtleta(id),
+              nuevo: esNuevo,
+              ruta,
+              claveBorradorLocal: `mapa-temporada:atleta:${id}:borrador-nuevo`,
+              notaDeVistaPrevia: null,
+              semanaInicial: lunesAbierto,
+            }}
+            semanas={semanas}
+          />
+        </>
       )}
     </div>
   );

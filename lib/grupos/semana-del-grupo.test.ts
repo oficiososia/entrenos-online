@@ -121,7 +121,8 @@ describe("totalesDeHuecos — la columna de TOTAL con la ÚNICA cuenta", () => {
     expect(t.ciclismo.sessions).toBe(0);
     expect(t.duracionTotal).toBe(5400);
     expect(t.sesionesTotales).toBe(5);
-    expect(t.sinDuracionTotal).toBe(3);
+    // La fuerza nunca se mide en horas: no es un hueco de duración.
+    expect(t.sinDuracionTotal).toBe(2);
   });
 
   it("es la misma cuenta que la de un atleta: un hueco suma lo mismo que la asignación de su entreno", () => {

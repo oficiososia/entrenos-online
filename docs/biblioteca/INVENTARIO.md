@@ -31,7 +31,7 @@
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **12** |
 | · de esos, solo exportados de más (se usan dentro) | 63 |
 | · de esos, tipos e interfaces que nadie importa | 360 |
-| **Solo los llaman tests o `scripts/`** | **138** |
+| **Solo los llaman tests o `scripts/`** | **139** |
 | Módulos que no alcanza ninguna ruta de Next | 9 |
 
 Por carpeta:
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 67 | 624 | 5 | 79 |
-| `lib/workouts` | Modelo de entreno compartido | 44 | 342 | 5 | 37 |
+| `lib/workouts` | Modelo de entreno compartido | 44 | 342 | 5 | 38 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 59 | 144 | 0 | 13 |
 | `app/(app)/library` | Rutas y server actions | 43 | 198 | 2 | 5 |
@@ -118,7 +118,7 @@ Ningún fichero de `app/`, `components/` ni `lib/` los importa: solo los tocan s
 | `lib/workouts/descanso-derivado.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es método medido (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`. | 6 | 2 tests |
 | `lib/workouts/parser-catalogo-235-fixture.ts` | Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_status='partial'` (catálogo en vivo, Supabase nlxoxzvtykvjuzbwkubs, capturadas 2026-08-10 durante la ampliación de gramática del parser). NO son casos sintéticos — son el texto exacto del entrenador, con el `zone_amount` que ya tiene guardado como referencia (medido en `measure_unit`, escopado a la zona de SU celda del… | 2 | 1 test |
 
-### Exports sueltos sin enchufar (28)
+### Exports sueltos sin enchufar (29)
 
 Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadie — ni siquiera el resto de su propio fichero.
 
@@ -140,6 +140,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `strengthExerciseByCode` | `lib/strength/catalog.ts`:621 | Ejercicio por `code`, o `undefined` si no existe. | 2 tests |
 | `formatStrengthItem` | `lib/strength/session-plan.ts`:441 | Una linea en el formato del entrenador — la dosis va en el texto, como en su historico (`4 x 5 (10) ~80% 1RM. R:2m30`). | 1 test |
 | `strengthPhaseLabel` | `lib/strength/session-plan.ts`:202 | Etiqueta legible de una fase de fuerza (para titulos de sesion). | 1 test |
+| `segundosDelEntrenoDirecto` | `lib/workouts/assignment-duration.ts`:121 | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 tests |
 | `TRANSITION_COST` | `lib/workouts/brick-split.ts`:179 | *sin documentar* | 1 test |
 | `suggestVariation` | `lib/workouts/grid-autofill.ts`:810 | Sugiere en qué variación cae un entreno recién pegado, comparando su forma con la de las columnas que ya existen en la celda. Si su forma coincide con la de una columna, es esa columna; si no, es una columna NUEVA. | 1 test |
 | `ladderMechanicResultsEqual` | `lib/workouts/hardness-metrics.ts`:230 | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 1 test + 2 scripts |
@@ -1416,16 +1417,16 @@ LAS TRES VARIANTES DE UN MISMO CALENTAMIENTO — corta, media y larga.
 
 LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
-<sub>169 líneas · 6 exports · llamantes: 10 de app, 2 de test, 0 de script</sub>
+<sub>169 líneas · 6 exports · llamantes: 8 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `duracionQueManda` | función | LA REGLA. La duración del PLAN manda; sin ella, la del catálogo; sin ninguna, `0` («nadie ha guardado cuánto dura», que no es «dura cero» — quien lo pinte debe distinguirlo, ver `plan-totals.tsx`). | 2 | 1 | 0 |
+| `duracionQueManda` | función | LA REGLA. La duración del PLAN manda; sin ella, la del catálogo; sin ninguna, `0` («nadie ha guardado cuánto dura», que no es «dura cero» — quien lo pinte debe distinguirlo, ver `plan-totals.tsx`). | 3 | 1 | 0 |
 | `BloqueMedible` · | interfaz | Lo mínimo del bloque de catálogo que hace falta para medir una asignación. | 0 | 0 | 0 |
 | `AsignacionMedible` · | interfaz | Lo mínimo de una asignación para saber cuánto dura. Estructural a propósito: vale igual con un `AssignmentRow` completo, con la fila cruda de una consulta de export y con las construcciones parciales de los tests. | 0 | 0 | 0 |
-| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 | 2 | 0 |
-| `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 2 | 1 | 0 |
-| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 4 | 1 | 0 |
+| `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 0 | 2 | 0 |
+| `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 3 | 1 | 0 |
+| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 3 | 1 | 0 |
 
 #### `lib/workouts/assignment-prescription.ts`
 
@@ -1446,28 +1447,28 @@ EL TEXTO DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
 Puente PURO entre un `AssignmentRow` del dominio de periodización y la fuente única `lib/workouts/effective-segments.ts`.
 
-<sub>245 líneas · 3 exports · llamantes: 7 de app, 1 de test, 0 de script</sub>
+<sub>245 líneas · 3 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `AssignmentWithSegments` · | tipo | Lo mínimo que necesitamos de una asignación para resolver sus segmentos: la sesión y las dos piezas de override. Un `Pick` (y no `AssignmentRow` entero) para que valga igual con la fila completa que con una vista parcial. | 0 | 0 | 0 |
-| `assignmentEffectiveSegments` | función | Segmentos EFECTIVOS de la asignación, en orden y con `position` renumerada. | 7 | 1 | 0 |
+| `assignmentEffectiveSegments` | función | Segmentos EFECTIVOS de la asignación, en orden y con `position` renumerada. | 5 | 1 | 0 |
 | `SessionSummary` · | reexport (barril) | *sin documentar* | 0 | 0 | 0 |
 
 #### `lib/workouts/brick-split.ts`
 
 brick-split.ts — Reparto de un BRICK (transición) por disciplina.
 
-<sub>250 líneas · 11 exports · llamantes: 5 de app, 2 de test, 0 de script</sub>
+<sub>250 líneas · 11 exports · llamantes: 4 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `BrickSegmentInput` | interfaz | Lo MÍNIMO que necesitamos de un segmento para repartir por disciplina: - `disciplineCode` — la disciplina EFECTIVA del segmento. `null`/`undefined` ⇒ hereda la de la sesión (regla de la columna nullable). El llamante puede resolver la here… | 3 | 1 | 0 |
+| `BrickSegmentInput` | interfaz | Lo MÍNIMO que necesitamos de un segmento para repartir por disciplina: - `disciplineCode` — la disciplina EFECTIVA del segmento. `null`/`undefined` ⇒ hereda la de la sesión (regla de la columna nullable). El llamante puede resolver la here… | 2 | 1 | 0 |
 | `DisciplineDose` · | interfaz | Reparto de dosis de UNA disciplina dentro de un brick. | 0 | 0 | 0 |
 | `effectiveSegmentDiscipline` | función | Disciplina EFECTIVA de un segmento: la suya si la declara, si no la de la sesión (regla de `session_segments.discipline_id` nullable ⇒ hereda). Devuelve `null` sólo si ni el segmento ni la sesión resuelven una disciplina. | 1 | 1 | 0 |
 | `disciplinesPresent` | función | Disciplinas EFECTIVAS presentes entre los segmentos (heredando la de la sesión donde el segmento no declara una). Orden de PRIMERA APARICIÓN (útil para "líder = arranque" si el coach lo prefiere en el futuro). Segmentos sin disciplina reso… | 2 | 1 | 0 |
 | `isBrickSession` | función | ¿Es un BRICK? — hay ≥2 disciplinas EFECTIVAS distintas entre sus segmentos (definición de `is_brick` de la spec §3.1.3, sin materializar columna). Una sesión mono-disciplina (todos los segmentos heredan, o todos declaran la misma) devuelve… | 4 | 1 | 0 |
-| `sessionDisciplineSplit` | función | Reparte la DOSIS (segundos + metros) de los segmentos por su disciplina EFECTIVA. Para una sesión mono-disciplina devuelve UNA sola entrada con toda la dosis (idéntico a "todo cuenta como la disciplina de la sesión"); para un brick devuelv… | 2 | 1 | 0 |
+| `sessionDisciplineSplit` | función | Reparte la DOSIS (segundos + metros) de los segmentos por su disciplina EFECTIVA. Para una sesión mono-disciplina devuelve UNA sola entrada con toda la dosis (idéntico a "todo cuenta como la disciplina de la sesión"); para un brick devuelv… | 1 | 1 | 0 |
 | `TRANSITION_COST` | const | *sin documentar* | 0 | 1 | 0 |
 | `BRICK_HARDNESS_BUMP` · | const | (b) AGREGACIÓN DE DUREZA de un brick. Decisión del coach (2026-08-08): MÁXIMO de las mitades + un INCREMENTO por el cambio — un brick pesa MÁS que su tramo más duro porque el cambio de gesto (correr con piernas de bici) es lo duro. | 0 | 0 | 0 |
 | `aggregateBrickHardness` | función | *sin documentar* | 1 | 2 | 0 |
@@ -1906,14 +1907,14 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 
 REPARTO POR ZONA de un entreno estructurado (`WorkoutStructure`).
 
-<sub>196 líneas · 4 exports · llamantes: 6 de app, 2 de test, 0 de script</sub>
+<sub>196 líneas · 4 exports · llamantes: 7 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `RAMP_SPLIT_FRACTION` | const | CONVENCIÓN DE DOSIS DE RAMPA (elegida aquí, documentada para el resto del motor — `summarizeWorkload` en `progression.ts` la reusa): | 1 | 0 | 0 |
 | `ZoneSplitUnit` | tipo | Unidad en la que está expresado el reparto de una structure. | 1 | 0 | 0 |
 | `SessionZoneSplit` | interfaz | *sin documentar* | 2 | 0 | 0 |
-| `sessionZoneSplit` | función | Reparte la DOSIS de un entreno estructurado por zona. | 5 | 2 | 0 |
+| `sessionZoneSplit` | función | Reparte la DOSIS de un entreno estructurado por zona. | 6 | 2 | 0 |
 
 #### `lib/workouts/stringify.ts`
 
@@ -1961,7 +1962,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 96 de app, 52 de test, 7 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 97 de app, 52 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1988,7 +1989,7 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 77 | 48 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
-| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 34 | 9 | 4 |
+| `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 35 | 9 | 4 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
 
 #### `lib/workouts/tp-csv.ts`
@@ -2284,12 +2285,12 @@ TUS PELDAÑOS — lo que el entrenador escribió, tal como lo escribió.
 
 *Sin docblock de cabecera.*
 
-<sub>980 líneas · 4 exports · llamantes: 8 de app, 0 de test, 0 de script · `use client`</sub>
+<sub>980 líneas · 4 exports · llamantes: 7 de app, 0 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `WarmupSeriesPreview` | reexport (barril) | REEXPORT DE COMPATIBILIDAD. El tipo se mudó a `components/library/warmup-series-list.tsx` junto con la vista que lo pinta, y la ficha del bloque lo importa DESDE AQUÍ. Se reexporta en vez de tocar su import para que la mudanza no obligue a… | 1 | 0 | 0 |
-| `WarmupCooldownOption` | interfaz | *sin documentar* | 8 | 0 | 0 |
+| `WarmupCooldownOption` | interfaz | *sin documentar* | 7 | 0 | 0 |
 | `ScaledWarmupPreview` · | interfaz | Metraje/duración que se SIRVE realmente para este bloque, tras el escalado al tamaño del principal (`lib/library/warmup-cooldown-resolver.ts`) — vs. `original`, el de la pieza tal cual vive en el catálogo (la misma para los 10 niveles de l… | 0 | 0 | 0 |
 | `BlockWarmupCooldownPicker` | componente | *sin documentar* | 1 | 0 | 0 |
 
@@ -3002,7 +3003,7 @@ LAS SERIES DE UNA PIEZA, CON LAS QUE NO SE SIRVEN TACHADAS Y CON SU MOTIVO.
 
 Block detail page — server component.
 
-<sub>1377 líneas · 1 export · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
+<sub>1358 líneas · 1 export · llamantes: 0 de app, 0 de test, 0 de script · entrada de Next</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
