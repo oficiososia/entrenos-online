@@ -876,7 +876,7 @@ editar-propuesta.ts — LO QUE ÉL CORRIGE de una propuesta de la IA antes de gu
 
 escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su semana 1: cuántos peldaños hacen falta, en qué orden se guardan, CÓMO SE CALCULAN (su regla del 16-oct) y si una escalera dada la cumple. Puro. Propuesta §4.3 y «Decisión 16-oct: progresión de la escalera».
 
-<sub>612 líneas · 26 exports · llamantes: 5 de app, 3 de test, 0 de script</sub>
+<sub>612 líneas · 26 exports · llamantes: 4 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -892,9 +892,9 @@ escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su sem
 | `ParametrosDeEscalera` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `PARAMETROS_DE_ESCALERA` · | const | *sin documentar* | 0 | 0 | 0 |
 | `SemanaDelBloque` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `semanasDelBloque` | función | Las semanas de un bloque con su patrón. Sin patrón (o «sin»), todas de carga. `cicloDelPatron` dice cuántas de carga van antes de cada descarga. | 2 | 3 | 0 |
+| `semanasDelBloque` | función | Las semanas de un bloque con su patrón. Sin patrón (o «sin»), todas de carga. `cicloDelPatron` dice cuántas de carga van antes de cada descarga. | 1 | 3 | 0 |
 | `PeldanosDelBloque` | interfaz | *sin documentar* | 2 | 0 | 0 |
-| `peldanosDelBloque` | función | *sin documentar* | 2 | 3 | 0 |
+| `peldanosDelBloque` | función | *sin documentar* | 1 | 3 | 0 |
 | `Palanca` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `PasoDeEscalera` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `EscaleraPropuesta` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -905,7 +905,7 @@ escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su sem
 | `siguientePaso` | función | El paso de carga que sigue a `actual` con su regla (cabecera, 1-3). Sin palanca que valga, la meseta (`palanca: null`, el mismo texto). | 0 | 1 | 0 |
 | `descargaDesde` | función | La descarga desde la semana de carga más alta (regla 4). `null` si ninguna versión de la misma sesión cae en la banda por debajo de la base. | 0 | 1 | 0 |
 | `escaleraDesdeLaSemana1` | función | LA ESCALERA desde la principal de la semana 1, con su regla (cabecera). El `nivel` no cambia la regla (el nivel lo fija la base que llega); va en la firma para quien llama. `cabe` dice si un paso cabe en lo pedido. | 1 | 1 | 0 |
-| `verificarEscalera` | función | Verifica una escalera con su regla (cabecera; cada principal la verifica `verificarPrincipal` aparte) y la pone en su orden de guardado. AVISA, no bloquea. `pide` es lo que necesita el bloque (`peldanosDelBloque`). | 2 | 2 | 0 |
+| `verificarEscalera` | función | Verifica una escalera con su regla (cabecera; cada principal la verifica `verificarPrincipal` aparte) y la pone en su orden de guardado. AVISA, no bloquea. `pide` es lo que necesita el bloque (`peldanosDelBloque`). | 1 | 2 | 0 |
 
 #### `lib/library/pedido/guardar.ts`
 
@@ -929,20 +929,20 @@ guardar.ts — GUARDAR EN SU BIBLIOTECA lo que propuso la IA (o la bajada de uno
 
 leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin IA. Puro y apto para el navegador.
 
-<sub>337 líneas · 4 exports · llamantes: 9 de app, 7 de test, 0 de script</sub>
+<sub>337 líneas · 4 exports · llamantes: 8 de app, 7 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `PALABRAS_DE_ZONA` · | const | ⚠️ PARÁMETRO DE DOCTRINA — palabra → zona. La propuesta (§2) midió que sin esta tabla fallan «umbral» y «aeróbico». La edita él. | 0 | 0 | 0 |
 | `CampoDelPedido` | tipo | *sin documentar* | 1 | 0 | 0 |
 | `Pedido` | interfaz | *sin documentar* | 7 | 1 | 0 |
-| `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 3 | 7 | 0 |
+| `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 2 | 7 | 0 |
 
 #### `lib/library/pedido/marco.ts`
 
 marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina + principal + vuelta a la calma, y el RESTO hasta la duración que pidió. Puro.
 
-<sub>173 líneas · 11 exports · llamantes: 8 de app, 4 de test, 0 de script</sub>
+<sub>173 líneas · 11 exports · llamantes: 7 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -953,10 +953,10 @@ marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina + prin
 | `GRANO_DEL_MARCO_M` · | const | ⚠️ PARÁMETRO — el grano en el agua: 100 m. | 0 | 0 | 0 |
 | `ZONA_DEL_RESTO_POR_DEFECTO` | const | La zona del resto si él no dice otra. | 1 | 0 | 0 |
 | `Marco` | interfaz | *sin documentar* | 3 | 0 | 0 |
-| `calentamientoDeDoctrina` | función | Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). | 2 | 2 | 0 |
-| `marcoDeLaSesion` | función | El marco de una principal de `principal` (segundos, o metros en el agua) para un pedido de `pedido` en la misma unidad. | 5 | 4 | 0 |
+| `calentamientoDeDoctrina` | función | Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). | 1 | 2 | 0 |
+| `marcoDeLaSesion` | función | El marco de una principal de `principal` (segundos, o metros en el agua) para un pedido de `pedido` en la misma unidad. | 4 | 4 | 0 |
 | `textoDelResto` | función | El RESTO en su notación: lo que va antes del calentamiento y lo que va antes de la vuelta («28’ Z1-Z2»); `null` donde no hay. La misma línea en la pantalla (`lineasDeLaSesion`) y en lo que se copia (`relleno.ts`). | 1 | 0 | 0 |
-| `lineasDeLaSesion` | función | La sesión entera en su notación, una parte por línea: lo que se enseña al desplegar una propuesta y lo que se copia. La principal va tal cual; el contexto, aparte. | 4 | 3 | 0 |
+| `lineasDeLaSesion` | función | La sesión entera en su notación, una parte por línea: lo que se enseña al desplegar una propuesta y lo que se copia. La principal va tal cual; el contexto, aparte. | 3 | 3 | 0 |
 
 #### `lib/library/pedido/pedir.ts`
 
@@ -1011,7 +1011,7 @@ serie.ts — LA SERIE QUE ÉL DICE en el pedido («tres series de 5 minutos con 
 
 verificar.ts — LA VERIFICACIÓN de una principal propuesta para un pedido: seguridad, no ancla. Pura. Propuesta §4.2.
 
-<sub>251 líneas · 8 exports · llamantes: 7 de app, 2 de test, 0 de script</sub>
+<sub>251 líneas · 8 exports · llamantes: 6 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1022,7 +1022,7 @@ verificar.ts — LA VERIFICACIÓN de una principal propuesta para un pedido: seg
 | `PIDE_CAMBIOS` | const | ¿El pedido habla de cambios de ritmo? | 1 | 0 | 0 |
 | `Verificacion` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `pedidoEnSuUnidad` | función | Lo pedido en la unidad del marco (segundos, o metros en el agua). | 2 | 0 | 0 |
-| `verificarPrincipal` | función | Verifica una principal para un pedido con disciplina y zona. `espina` son los peldaños del nivel donde se guardaría (para «ya lo tienes»). | 3 | 2 | 0 |
+| `verificarPrincipal` | función | Verifica una principal para un pedido con disciplina y zona. `espina` son los peldaños del nivel donde se guardaría (para «ya lo tienes»). | 2 | 2 | 0 |
 
 #### `lib/library/peldanos-de-una-pieza.ts`
 
@@ -1834,7 +1834,7 @@ Generador PURO de explicaciones en lenguaje natural a partir de una `WorkoutStru
 
 LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 
-<sub>404 líneas · 14 exports · llamantes: 12 de app, 5 de test, 0 de script</sub>
+<sub>404 líneas · 14 exports · llamantes: 11 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1843,7 +1843,7 @@ LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 | `GRANO_DE_SALIDA_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos. | 1 | 0 | 0 |
 | `ZONA_DE_RECUPERACION` | const | LA ZONA EN LA QUE ÉL RECUPERA: **Z1**, siempre. | 1 | 0 | 0 |
 | `GRANO_DE_DESCANSO_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA RECUPERACIÓN EN TIEMPO: 5" por debajo de los dos minutos, 30" a partir de ahí. | 2 | 0 | 0 |
-| `descansoEnSuRejilla` | función | UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`. | 2 | 1 | 0 |
+| `descansoEnSuRejilla` | función | UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`. | 1 | 1 | 0 |
 | `DEFAULT_MAX_REPS` | const | LA LEY DE REPETICIONES: «&lt;30 repeticiones SIEMPRE» (doctrina §2.2). El máximo que se escribe es 29. Lo aplican la rejilla vieja y los rechazos de la derivada (`summarizeWorkload(...).total_reps`). | 2 | 0 | 0 |
 | `pasoDePiscina` | función | Paso de redondeo PREFERIDO para un conjunto de distancias. | 1 | 2 | 0 |
 | `redondearAPiscina` | función | Redondea al múltiplo válido, sin bajar de un largo. | 1 | 2 | 0 |
@@ -2037,15 +2037,15 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>3221 líneas · 5 exports · llamantes: 69 de app, 23 de test, 3 de script</sub>
+<sub>3221 líneas · 5 exports · llamantes: 67 de app, 23 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 54 | 2 | 3 |
+| `DisciplineCode` | tipo | *sin documentar* | 53 | 2 | 3 |
 | `FlattenedNote` · | interfaz | Una FORMA que el parser no supo representar y guardó como algo más simple. | 0 | 0 | 0 |
 | `ParseResult` | interfaz | *sin documentar* | 4 | 0 | 0 |
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
-| `parseWorkoutDescription` | función | *sin documentar* | 35 | 22 | 3 |
+| `parseWorkoutDescription` | función | *sin documentar* | 34 | 22 | 3 |
 
 #### `lib/workouts/piso-descanso.ts`
 
