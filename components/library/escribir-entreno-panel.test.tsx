@@ -90,7 +90,6 @@ beforeEach(() => {
     data: {
       puedesEscribir: true,
       motivo: null,
-      sabeBajarDeNivel: true,
       enElCalendario: 0,
       enElCalendarioOtrosNiveles: 0,
       proximaFecha: null,

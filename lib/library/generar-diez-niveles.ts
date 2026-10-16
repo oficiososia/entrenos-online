@@ -40,8 +40,18 @@
  *
  * Si una escritura falla a medias, se deshace lo escrito y se dice.
  *
+ * ── UN NIVEL ENTERO («Bajar N… a todos los niveles») ────────────────────────
+ * `generarNivelParaDiezNiveles` hace lo mismo con CADA peldaño de un nivel, uno
+ * detrás de otro, con una sola vista previa y un solo «Deshacer». Sustituye a
+ * `propagateFamily` (retirado el 16-oct): aquel escribía la notación en
+ * blanco, necesitaba una `scaling_rule` de familia y, con la definición única
+ * de «suyo», pisaba los 22 `unknown` de natación·Z4. Esto no pisa nada
+ * ocupado (suyo, de máquina o `unknown`): solo escribe los sitios vacíos.
+ *
  * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
- * diálogo «Duplicar semana», tras «Escribir otro»).
+ * diálogo «Duplicar semana», tras «Escribir otro»; el panel «Escribir un
+ * entreno» al guardar en N10; y «Bajar N… a todos los niveles» de la pantalla
+ * de la celda, `components/library/bajar-el-nivel.tsx`).
  */
 
 import "server-only";
@@ -291,6 +301,107 @@ export const deshacerDiezNivelesSchema = z.object({
   escritos: z.array(peldanoEscritoSchema).max(10),
   familia_ligada: z.array(z.number().int().positive()).max(10),
   family_id: z.string().uuid().nullable(),
+});
+
+/* ========================================================================== */
+/* Un nivel entero: cada peldaño, a los diez                                    */
+/* ========================================================================== */
+
+export interface PeldanoEnDiez {
+  workout_id: number;
+  variation_index: number;
+  texto: string;
+  niveles: NivelGenerado[];
+}
+
+export interface NivelEnDiez {
+  coord: CoordenadaDeCelda;
+  nivel: number;
+  peldanos: PeldanoEnDiez[];
+  /** Solo en `escribir`: un «Deshacer» por peldaño, en el orden en que se escribieron. */
+  deshacer?: DeshacerNivelEnDiez;
+}
+
+export interface DeshacerNivelEnDiez {
+  pasos: DeshacerDiezNiveles[];
+}
+
+export type ResultadoNivelEnDiez =
+  | { ok: true; data: NivelEnDiez }
+  | { ok: false; error: string; deshecho?: boolean };
+
+/**
+ * «Bajar N… a todos los niveles»: cada peldaño con notación del nivel, llevado a
+ * los diez con la cadena de la rejilla derivada. La vista previa planea todos
+ * con UNA lectura de la celda; escribir los hace de uno en uno con
+ * `generarParaDiezNiveles` (que vuelve a leer: se escribe lo de ahora) y, si
+ * uno falla, deshace los ya escritos.
+ */
+export async function generarNivelParaDiezNiveles(
+  coord: CoordenadaDeCelda,
+  nivel: number,
+  opciones: OpcionesDiezNiveles,
+): Promise<ResultadoNivelEnDiez> {
+  const { supabase, modo } = opciones;
+  const celda = await leerCeldaDerivable(supabase, coord);
+  if (!celda.ok) return celda;
+  const semillas = celda.data.peldanos
+    .filter((p) => p.nivel === nivel && p.texto.trim().length > 0)
+    .sort((a, b) => a.variation_index - b.variation_index);
+
+  if (modo === "vista_previa") {
+    const ctx = contextoDeCelda(celda.data, opciones.derivacion);
+    return {
+      ok: true,
+      data: {
+        coord,
+        nivel,
+        peldanos: semillas.map((p) => ({
+          workout_id: p.workout_id,
+          variation_index: p.variation_index,
+          texto: p.texto,
+          niveles: planearDiezNiveles(
+            ctx,
+            { nivel, variation_index: p.variation_index, texto: p.texto, workout_id: p.workout_id },
+            ocupacionDe(celda.data, p.variation_index),
+          ),
+        })),
+      },
+    };
+  }
+
+  const deshacer: DeshacerNivelEnDiez = { pasos: [] };
+  const peldanos: PeldanoEnDiez[] = [];
+  for (const p of semillas) {
+    const r = await generarParaDiezNiveles(p.workout_id, opciones);
+    if (!r.ok) {
+      const d = await deshacerNivelEnDiez(opciones.supabase, deshacer);
+      return {
+        ok: false,
+        error: d.ok ? `#${p.variation_index}: ${r.error} No ha quedado nada escrito.` : `#${p.variation_index}: ${r.error} Y al deshacer: ${d.error}`,
+        deshecho: d.ok,
+      };
+    }
+    peldanos.push({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto, niveles: r.data.niveles });
+    if (r.data.deshacer) deshacer.pasos.push(r.data.deshacer);
+  }
+  return { ok: true, data: { coord, nivel, peldanos, deshacer } };
+}
+
+/** Deshace `generarNivelParaDiezNiveles`: cada peldaño, en orden inverso. */
+export async function deshacerNivelEnDiez(
+  supabase: Db,
+  d: DeshacerNivelEnDiez,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  for (const paso of [...d.pasos].reverse()) {
+    const r = await deshacerDiezNiveles(supabase, paso);
+    if (!r.ok) return r;
+  }
+  return { ok: true };
+}
+
+export const deshacerNivelEnDiezSchema = z.object({
+  pasos: z.array(deshacerDiezNivelesSchema).max(10),
 });
 
 /* ========================================================================== */

@@ -1311,7 +1311,8 @@ export interface PeldanoEscrito {
  *   · `insertarPeldanos` solo inserta, y exige que el bloque ya exista.
  * Aquí: índice exacto, la cabecera solo cuando se escribe el peldaño 1 o el
  * bloque nace, y SIN propagar ni candar — bajar a otros niveles es un botón
- * suyo (`AdaptToLevelsDialog`), nunca un efecto del guardado.
+ * suyo con su vista previa (`BajarElNivel` / `DiezNivelesDelPeldano`, la
+ * cadena de la rejilla derivada), nunca un efecto del guardado.
  *
  * Devuelve la FOTO de lo que había para que el «Deshacer» sea exacto.
  */

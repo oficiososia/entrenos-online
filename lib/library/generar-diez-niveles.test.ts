@@ -26,7 +26,10 @@ import {
   ORIGEN_DE_LAS_DERIVADAS,
   deshacerDiezNiveles,
   deshacerDiezNivelesSchema,
+  deshacerNivelEnDiez,
+  deshacerNivelEnDiezSchema,
   escribirSemillaDelPlan,
+  generarNivelParaDiezNiveles,
   generarParaDiezNiveles,
 } from "./generar-diez-niveles";
 import { deshacerRehacer, previsualizarRehacer, rehacerMaquina } from "./rehacer-maquina";
@@ -172,6 +175,56 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(r.data.niveles.find((n) => n.nivel === 5)!.accion).toBe("ocupado_maquina");
     const n5 = (await fotoDeLaCelda(db, ids.zona, ids.objetivo)).find((f) => f.nivel === 5 && f.vi === 1)!;
     expect(n5.description).toBe("4x50Z6 C/1’");
+  });
+});
+
+/* ========================================================================== */
+/* «Bajar N… a todos los niveles»: el nivel entero (sustituye a propagateFamily)  */
+/* ========================================================================== */
+
+describe("generarNivelParaDiezNiveles — bajar un nivel entero", () => {
+  let db: PGlite;
+  let ids: { zona: number; objetivo: number };
+  beforeEach(async () => {
+    db = await catalogoEnMemoria();
+    // Su columna #1 escondida por debajo de N10, y en N5 #1 uno `unknown` (los 22 de natación·Z4 son así).
+    ids = await sembrarCelda(db, HABILIDAD, { filtro: (n, p) => !(p.vi === 1 && n < 10) });
+    await db.query(
+      `insert into public.workouts (block_id, variation_index, description, source) values ($1, 1, '4x50Z6 C/1’', 'unknown')`,
+      [bloqueDe(HABILIDAD, 5)],
+    );
+  }, 30_000);
+
+  it("vista previa sin escribir; escribe SU notación solo en los sitios vacíos (ni lo suyo ni el unknown); «Deshacer» exacto", async () => {
+    const antes = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    const c = clienteDe(db);
+    const previa = await generarNivelParaDiezNiveles(coordHabilidad, 10, { supabase: c as unknown as Cliente, userId: COACH, modo: "vista_previa" });
+    expect(previa.ok).toBe(true);
+    expect(c.escrituras()).toBe(0);
+    if (!previa.ok) return;
+    const uno = previa.data.peldanos.find((p) => p.variation_index === 1)!;
+    expect(uno.niveles.find((n) => n.nivel === 5)!.accion).toBe("ocupado_maquina");
+    // Los demás peldaños de N10 tienen su columna entera: nada que escribir.
+    for (const p of previa.data.peldanos.filter((x) => x.variation_index !== 1)) {
+      expect(p.niveles.filter((n) => n.accion === "escribir"), `#${p.variation_index}`).toEqual([]);
+    }
+
+    const r = await generarNivelParaDiezNiveles(coordHabilidad, 10, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const despues = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    const escritos = despues.filter((f) => !antes.some((a) => a.id === f.id));
+    expect(escritos.length).toBe(8);
+    for (const f of escritos) {
+      expect(f.description.trim().length, `N${f.nivel}`).toBeGreaterThan(0);
+      expect(f.source).toBe("machine_generated");
+    }
+    // El unknown de N5 y todo lo que ya había, intactos.
+    for (const a of antes) expect(despues.find((f) => f.id === a.id)).toEqual(a);
+
+    const token = deshacerNivelEnDiezSchema.parse(JSON.parse(JSON.stringify(r.data.deshacer)));
+    expect(await deshacerNivelEnDiez(cliente(db), token)).toEqual({ ok: true });
+    expect(await fotoDeLaCelda(db, ids.zona, ids.objetivo)).toEqual(antes);
   });
 });
 

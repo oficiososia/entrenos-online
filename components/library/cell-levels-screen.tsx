@@ -25,12 +25,13 @@
  * *«Que solo se generen en nivel 10, y luego bajar hacia abajo hasta los otros
  * niveles con otro botón de "bajar a todos los niveles".»*
  *
- * El botón vive aquí, pegado a la regla que lo explica, y NO trae un motor
- * nuevo: abre `AdaptToLevelsDialog`, que es el mismo camino
- * (`resolveOrCreateFamily` + `propagateFamily`) que ya existía en la ficha del
- * bloque. Lo único que aporta esta pantalla es DECIR DESDE QUÉ NIVEL se baja —
- * el que él está mirando— en vez de dejar que el motor lo deduzca de su ficha
- * de atleta y baje desde N8 por debajo de un rótulo que dice N10.
+ * El botón vive aquí, pegado a la regla que lo explica, y baja DESDE EL NIVEL
+ * QUE ÉL ESTÁ MIRANDO. Desde el 16-oct abre `BajarElNivel`: la cadena de la
+ * rejilla derivada para cada peldaño del nivel (`generarNivelParaDiezNiveles`),
+ * con vista previa, «Escribir» y «Deshacer», que escribe SU notación y solo en
+ * sitios vacíos. Antes abría `AdaptToLevelsDialog` → `propagateFamily`
+ * (retirados), que escribía la notación en blanco, pedía una regla de escalado
+ * de familia y pisaba los 22 `unknown` de natación·Z4.
  *
  * La lista que había debajo —los diez niveles con su texto, su curva y sus
  * botones— era justo lo que mezclaba. Lo que de verdad se hacía SOLO desde
@@ -47,7 +48,7 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { ArrowLeft, ExternalLink, MessagesSquare, PenLine, Trash2 } from "lucide-react";
 
-import { AdaptToLevelsDialog } from "@/components/library/adapt-to-levels-dialog";
+import { BajarElNivel } from "@/components/library/bajar-el-nivel";
 import { ZoneBadge, type ZoneCode } from "@/components/domain/zone-badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -419,51 +420,14 @@ export function CellLevelsScreen({
             un nivel, escrita como nota al pie. Sube aquí, pegada al selector
             que la ejecuta. Sigue siendo una línea: no empuja la rejilla.
 
-            ── LO QUE PROMETÍA NO SE CUMPLE CASI NUNCA (medido, 2026-08-30) ──
-            Ponía: «al guardarlo, los de debajo se copian de él, salvo los que
-            hayas escrito tú a mano». Guardar N10 SÍ dispara la propagación
-            (`catalog-cell-actions.ts`), pero de ahí en adelante la frase
-            promete tres cosas que no pasan:
-
-              1. **Casi siempre no escribe nada.** `propagateFamily` ABORTA sin
-                 tocar una fila cuando la familia no tiene regla de escalado
-                 calibrada: 30 de sus 44 familias. Y 114 de los 502 bloques no
-                 están en ninguna familia, así que ni llegan a intentarlo.
-              2. **No se «copian».** La propagación escala la ESTRUCTURA con la
-                 regla de la familia y NUNCA escribe la notación del peldaño
-                 derivado (ver «LA NOTACIÓN ES SUYA» en `propagate-family.ts`).
-                 Lo que baja son pasos para el reloj, no su texto.
-              3. **«Salvo los que hayas escrito tú» solo vale con candado.** Lo
-                 que se respeta es `peldano_locked` (9 peldaños hoy) y
-                 `level_locked` (0 bloques); a los demás les pisa la estructura
-                 y les pone `source: machine_generated`. Hoy hay 110 peldaños
-                 derivados con notación propia y sin candado.
-
-            Callarlo mientras el botón está al lado sería peor que antes: el
-            botón haría visible una promesa falsa. Así que la línea dice que la
-            bajada es un acto suyo —lo que él pidió— y el diálogo enseña lo que
-            de verdad va a pasar ANTES de escribir (incluido «esta familia no
-            tiene regla, así que no escribiría nada»).
-
-            ── LA TERCERA MITAD YA ES VERDAD (2026-09-15) ────────────────────
-            Las tres cifras de arriba se recontaron contra la base
-            (`scripts/eval/_bajada-recuento.ts`, paginado y contrastado con
-            `count: exact`) y salen EXACTAS: 30 de 44 familias sin regla, 114 de
-            502 bloques sin familia, 9 candados y 0 `level_locked`, 110 peldaños
-            derivados con notación y sin candado.
-
-            Lo que ha cambiado es el punto 3: su decisión sobre este botón fue
-            *«respetarlos — baja el N10 a los peldaños vacíos y a los generados,
-            pero no pisa lo que escribiste tú»*, y el motor ya lo hace sin
-            depender del candado (lo suyo, `esDelEntrenador`, en
-            `lib/library/propagate-family.ts`). Por eso vuelve a la frase la
-            mitad que faltaba: «y lo que hayas escrito tú se queda». Medido: de
-            los 110, 43 son suyos y quedan protegidos; pulsar el botón antes les
-            cambiaba la estructura a 17 de ellos y los marcaba de máquina.
-
-            Los puntos 1 y 2 siguen en pie y por eso la frase NO promete que se
-            «copien»: la bajada escala la estructura, no el texto, y en 30 de 44
-            familias no escribe nada. Eso lo dice el diálogo, con la cifra. */}
+            ── LO QUE PROMETE, Y AHORA ES VERDAD (16-oct) ─────────────────────
+            «Los de debajo salen de él, y lo que hayas escrito tú se queda»: la
+            bajada es un acto suyo (`BajarElNivel`), escribe su notación con la
+            cadena de la rejilla derivada y solo en sitios vacíos —lo suyo, lo
+            de máquina y lo `unknown` se quedan como están—, y la vista previa
+            enseña casilla a casilla lo que se escribiría ANTES de escribir. Lo
+            de antes (`propagateFamily`) escalaba la estructura sin escribir el
+            texto y en 30 de 44 familias no escribía nada por falta de regla. */}
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
           <p className="text-sm text-muted-foreground">
             N{nivelDeReferencia} es el nivel de referencia: los de debajo salen de él, y
@@ -473,10 +437,10 @@ export function CellLevelsScreen({
               semilla, y un botón que ya se sabe que no puede funcionar sigue
               siendo un botón. Mismo criterio que `PorQueNoCrece`. */}
           {filaDelNivel ? (
-            <AdaptToLevelsDialog
-              blockId={filaDelNivel.id}
-              anchorLevel={nivelDeLaMatriz}
-              triggerLabel={`Bajar N${nivelDeLaMatriz} a todos los niveles`}
+            <BajarElNivel
+              coordenada={{ disciplina: disc, zona: zone, objetivo: objective.code }}
+              nivel={nivelDeLaMatriz}
+              onCambio={() => setRecargaRejilla((n) => n + 1)}
             />
           ) : null}
         </div>

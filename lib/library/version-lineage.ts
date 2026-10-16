@@ -108,8 +108,7 @@ export const SOURCE_FAMILY: Readonly<Record<WorkoutSource, SourceFamily>> = {
  * Hoy (15-oct) hay 0 filas `coach_approved` y 0 NULL; `unknown` son 22, todas
  * en natación·Z4 (`desarrollo_habilidad` y `desarrollo_progresion`).
  *
- * Lo leen: la progresión automática (solo recorre lo suyo), la bajada a los
- * niveles (`propagateFamily` no pisa lo suyo con notación), la rejilla derivada
+ * Lo leen: la progresión automática (solo recorre lo suyo), la rejilla derivada
  * (el oráculo y las derivadas aprenden solo de lo suyo; la cadena de los diez
  * niveles se respeta y sigue desde lo suyo), el tope de 10 (lo de máquina no
  * ocupa sitio) y los recuentos de procedencia. Antes había cuatro nombres

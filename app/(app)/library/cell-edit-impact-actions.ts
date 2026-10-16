@@ -9,21 +9,17 @@
  * de la rejilla, y por eso vive en su propia acción de LECTURA: guardar ya
  * tiene la suya (`upsertCatalogCell`) y no debe medir nada por su cuenta.
  *
- * Tres preguntas, tres respuestas:
+ * Dos preguntas, dos respuestas:
  *   1. ¿Puede escribir aquí?          → la celda es suya, o es del catálogo base.
- *   2. ¿Baja a los demás niveles?     → ¿está dicho cómo cambia de nivel a nivel?
- *   3. ¿A quién le cambia el entreno? → cuántos hay ya puestos en el calendario.
+ *   2. ¿A quién le cambia el entreno? → cuántos hay ya puestos en el calendario.
+ * (Había una tercera, «¿baja a los demás niveles?», que leía la regla de
+ * escalado de la familia: la condición de `propagateFamily`, retirado el
+ * 16-oct. Bajar es ahora un botón suyo con su vista previa, sin regla.)
  *
  * NO ESCRIBE NADA. Ni marca, ni prepara, ni deja rastro: abrir el editor de una
  * casilla no puede tocar el catálogo, y por eso la medición no comparte fichero
  * con las acciones que sí escriben.
  *
- * Lo que NO se contesta desde aquí: en qué nivel ancla la propagación y qué
- * niveles existen ya. Eso lo sabe `getAdaptPreview`
- * (`app/(app)/library/adapt-levels-actions.ts`) y se le pregunta a él — la
- * pantalla llama a los dos en paralelo. Copiarlo aquí sería tener dos
- * mediciones del mismo nivel ancla que pueden divergir, que es exactamente el
- * defecto que este repositorio ya pagó con las dos tolerancias de volumen.
  */
 
 import { z } from "zod";
@@ -41,16 +37,6 @@ export interface ImpactoDeEscribirCelda {
    * Un botón apagado sin motivo es un botón roto.
    */
   motivo: string | null;
-  /**
-   * Está dicho cuánto cambia este entreno de un nivel al siguiente, así que al
-   * guardar en el nivel del entrenador el resto de niveles se rehacen solos.
-   *
-   * Sale de `workout_families.scaling_rule`: es la MISMA condición que hace
-   * abortar a `propagateFamily` (ver `NO_SCALING_RULE_MESSAGE`). Se lee antes
-   * para poder DECIRLO en la pantalla en vez de dejar que el guardado se quede
-   * a medias sin explicar por qué.
-   */
-  sabeBajarDeNivel: boolean;
   /**
    * Entrenos ya puestos en el calendario de algún atleta que salen de ESTE
    * nivel de la celda.
@@ -126,30 +112,15 @@ export async function medirImpactoDeEscribirCelda(
       objective_id: bloque.objective_id,
     };
 
-    const [familia, hermanos] = await Promise.all([
-      supabase
-        .from("workout_families")
-        .select("scaling_rule")
-        .eq("discipline_id", coordenada.discipline_id)
-        .eq("zone_id", coordenada.zone_id)
-        .eq("objective_id", coordenada.objective_id)
-        .eq("owner_user_id", user.id)
-        .maybeSingle(),
-      // Los bloques de ESTA MISMA celda en todos los niveles. Es el alcance
-      // real de lo que se toca al bajar de nivel.
-      supabase
-        .from("workout_blocks")
-        .select("id, level_id")
-        .eq("discipline_id", coordenada.discipline_id)
-        .eq("zone_id", coordenada.zone_id)
-        .eq("objective_id", coordenada.objective_id)
-        .eq("owner_user_id", user.id),
-    ]);
-
-    if (familia.error) {
-      console.error("[medirImpactoDeEscribirCelda] fallo leyendo la familia:", familia.error);
-    }
-    const sabeBajarDeNivel = familia.data?.scaling_rule != null;
+    // Los bloques de ESTA MISMA celda en todos los niveles. Es el alcance
+    // real de lo que se toca al bajar de nivel.
+    const hermanos = await supabase
+      .from("workout_blocks")
+      .select("id, level_id")
+      .eq("discipline_id", coordenada.discipline_id)
+      .eq("zone_id", coordenada.zone_id)
+      .eq("objective_id", coordenada.objective_id)
+      .eq("owner_user_id", user.id);
 
     const calendario = await contarEnElCalendario(
       supabase,
@@ -159,7 +130,7 @@ export async function medirImpactoDeEscribirCelda(
 
     return {
       ok: true,
-      data: { puedesEscribir, motivo, sabeBajarDeNivel, ...calendario },
+      data: { puedesEscribir, motivo, ...calendario },
     };
   } catch (err) {
     console.error("[medirImpactoDeEscribirCelda]", err);

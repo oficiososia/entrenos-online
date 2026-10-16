@@ -9,7 +9,7 @@
  * el comentario dentro— y delega la
  * clasificación en `computeLadderMechanic` (lib/workouts/hardness-metrics.ts —
  * la misma función pura que usa el backfill). Es BEST-EFFORT a propósito,
- * mismo patrón que `generateAllVariations` en propagate-family.ts: si algo
+ * mismo patrón que tenía `generateAllVariations` (la propagación de familia, retirada el 16-oct): si algo
  * falla (red, una tabla que en un entorno de test no soporta `.update()`,
  * etc.) se registra y NO se propaga — la escritura primaria (el/los peldaños)
  * ya se hizo y no debe deshacerse porque el AGREGADO derivado no pudo
@@ -18,7 +18,7 @@
  *
  * Quién la llama: lib/library/catalog-cell-core.ts (upsertCellCore,
  * upsertCellWithStructureCore, setLadderCore, applySwimVariationCore) y
- * lib/library/propagate-family.ts, una vez por block tocado — nunca dentro
+ * la propagación de familia (retirada el 16-oct), una vez por block tocado — nunca dentro
  * del bucle de escritura de CADA peldaño individual, para no multiplicar
  * lecturas. `upsertCellsBatchCore` (fill-down de hasta 400 celdas) y los
  * caminos que crean un block NUEVO de un solo peldaño (el RPC

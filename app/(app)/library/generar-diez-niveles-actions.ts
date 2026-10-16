@@ -4,9 +4,12 @@
  * Server actions de «Generar para los diez» (rejilla derivada, P8). FINAS:
  * validan, abren sesión y delegan en `lib/library/generar-diez-niveles.ts`.
  *
- * Las llama el diálogo «Duplicar semana» tras «Escribir otro»
- * (`components/periodization/duplicate-week-dialog.tsx`): vista previa, generar
- * y «Deshacer». La vista previa no escribe; generar escribe las derivadas como
+ * Las llaman el diálogo «Duplicar semana» tras «Escribir otro»
+ * (`components/periodization/duplicate-week-dialog.tsx`), el panel «Escribir
+ * un entreno» al guardar en N10 (las dos, por `DiezNivelesDelPeldano`) y «Bajar
+ * N… a todos los niveles» de la pantalla de la celda
+ * (`components/library/bajar-el-nivel.tsx`): vista previa, generar y
+ * «Deshacer». La vista previa no escribe; generar escribe las derivadas como
  * `machine_generated` y devuelve el «Deshacer», que vuelve validado.
  */
 
@@ -20,10 +23,14 @@ import { deshacerSustituciones } from "@/lib/library/sustituir-peldano";
 import {
   deshacerDiezNiveles,
   deshacerDiezNivelesSchema,
+  deshacerNivelEnDiez,
+  deshacerNivelEnDiezSchema,
   deshacerSemillaSchema,
   escribirSemillaDelPlan,
+  generarNivelParaDiezNiveles,
   generarParaDiezNiveles,
   type ResultadoDiezNiveles,
+  type ResultadoNivelEnDiez,
   type ResultadoSemilla,
 } from "@/lib/library/generar-diez-niveles";
 
@@ -93,4 +100,48 @@ export async function deshacerSemillaDelPlan(token: unknown): Promise<{ ok: true
     : await deshacerPeldanoCore(supabase, t.data.escrito, t.data.zona);
   revalidatePath("/library", "layout");
   return r.ok ? { ok: true } : { ok: false, error: r.error };
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Bajar N… a todos los niveles»: el nivel entero                              */
+/* -------------------------------------------------------------------------- */
+
+const nivelSchema = z.object({
+  discipline_code: z.enum(["natacion", "ciclismo", "carrera"]),
+  zone_code: z.string().regex(/^Z[1-8]$/),
+  objective_code: z.string().min(1).max(60),
+  nivel: z.number().int().min(1).max(10),
+});
+
+/** Lo que haría bajar cada peldaño del nivel a los diez, sin escribir nada. */
+export async function previsualizarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ResultadoNivelEnDiez> {
+  const user = await requireUser();
+  const p = nivelSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Nivel no válido." };
+  const { nivel, ...coord } = p.data;
+  const supabase = await createClient();
+  return generarNivelParaDiezNiveles(coord, nivel, { supabase, userId: user.id, modo: "vista_previa" });
+}
+
+/** Escribe la cadena de cada peldaño del nivel y devuelve su «Deshacer». */
+export async function generarNivelEnDiez(input: z.input<typeof nivelSchema>): Promise<ResultadoNivelEnDiez> {
+  const user = await requireUser();
+  const p = nivelSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: "Nivel no válido." };
+  const { nivel, ...coord } = p.data;
+  const supabase = await createClient();
+  const r = await generarNivelParaDiezNiveles(coord, nivel, { supabase, userId: user.id, modo: "escribir" });
+  revalidatePath("/library", "layout");
+  return r;
+}
+
+/** Deshace `generarNivelEnDiez`. El token se valida antes de tocar nada. */
+export async function deshacerNivelEnDiezAccion(token: unknown): Promise<{ ok: true } | { ok: false; error: string }> {
+  await requireUser();
+  const t = deshacerNivelEnDiezSchema.safeParse(token);
+  if (!t.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const supabase = await createClient();
+  const r = await deshacerNivelEnDiez(supabase, t.data);
+  revalidatePath("/library", "layout");
+  return r;
 }

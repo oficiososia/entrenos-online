@@ -23,7 +23,7 @@
  * Quién llama a esto con acceso a Supabase vive en
  * lib/library/block-hardness-sync.ts (workout_blocks) y en cada sitio de
  * escritura de `workouts` (lib/library/catalog-cell-core.ts,
- * lib/library/propagate-family.ts, server actions de app/(app)/library y
+ * la cadena de los diez niveles, server actions de app/(app)/library y
  * app/(app)/chat) — ver el informe de la tarea D4.3 para la lista completa.
  */
 

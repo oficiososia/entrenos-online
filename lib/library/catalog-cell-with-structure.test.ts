@@ -7,7 +7,7 @@
  * - INSERTA la structure DADA tal cual (no re-parsea), preservando metadatos.
  * - Si el block aún no tiene variaciones, arranca en variation_index=1.
  *
- * Fake Supabase chainable, al estilo de resolve-or-create-family.test.ts /
+ * Fake Supabase chainable, al estilo de los de la propagación de familia (retirada el 16-oct) /
  * catalog-cell-core-locks.test.ts.
  */
 

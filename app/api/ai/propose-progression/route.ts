@@ -432,8 +432,8 @@ async function fetchTagCodesForBlock(
  * 2. Lee los peldaños (`workouts`) de ese block canónico (o del propio
  *    `block_id` si no hay familia — block de catálogo standalone), ordenados
  *    por `variation_index`, y usa el primero con `structure` no nula — mismo
- *    criterio que `propagateFamily` usa para el peldaño "base" al calcular
- *    targets del block-nivel (ver `lib/library/propagate-family.ts`).
+ *    criterio que usaba `propagateFamily` (retirado el 16-oct) para el peldaño
+ *    "base" al calcular targets del block-nivel.
  * 3. Si cualquier paso falla o no hay peldaños con estructura, degrada a
  *    `block.structure` (comportamiento histórico) — nunca lanza.
  */
