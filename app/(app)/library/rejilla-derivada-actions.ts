@@ -1,25 +1,32 @@
 "use server";
 
 /**
- * LEER LA REJILLA DERIVADA DE UN NIVEL. **Solo lee.**
+ * LA REJILLA DERIVADA DE UN NIVEL: leerla, y descartar (o recuperar) una forma.
  *
  * Fina: valida la coordenada, lee la celda entera con `leerCeldaDerivable`
- * (sus diez niveles y todos sus peldaños, suyos y de máquina) y delega en
- * `rejillaDeNivel` (`lib/library/rejilla-derivada.ts`), que corre el motor
- * (`derivarNivel`) y lo deja listo para pintar. Diseño:
- * `docs/specs/rejilla-derivada/propuesta.md` §3.
+ * (sus diez niveles y todos sus peldaños, suyos y de máquina) y las formas que
+ * él ha descartado en ese nivel (`vetosDelNivel`), y delega en `rejillaDeNivel`
+ * (`lib/library/rejilla-derivada.ts`), que corre el motor (`derivarNivel`) y lo
+ * deja listo para pintar. Diseño: `docs/specs/rejilla-derivada/propuesta.md`
+ * §3, y sus decisiones del 15-oct.
+ *
+ * «Descartar» (su decisión 3) veta la FORMA de una derivada en ese nivel
+ * (`rejected_cell_shapes`) y devuelve lo necesario para el «Deshacer».
  *
  * La pinta `components/library/rejilla-derivada.tsx` en la pantalla de la
- * celda y en la ficha del nivel. Un fallo de lectura vuelve como fallo, nunca
- * como «no hay peldaños».
+ * celda y en la ficha del nivel; «Descartar» lo pulsa el panel «Escribir un
+ * entreno». Un fallo de lectura vuelve como fallo, nunca como «no hay
+ * peldaños» ni como «no has descartado nada».
  */
 
+import { revalidatePath } from "next/cache";
 import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
-import { rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
+import { firmaEnLaCelda, rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
+import { quitarVeto, vetarForma, vetosDelNivel } from "@/lib/library/vetos-de-forma";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
@@ -47,5 +54,72 @@ export async function leerRejillaDerivada(
     objective_code: parsed.data.objective_code,
   });
   if (!celda.ok) return { ok: false, error: celda.error };
-  return { ok: true, data: rejillaDeNivel(celda.data, parsed.data.nivel) };
+  const blockId = celda.data.niveles.find((n) => n.nivel === parsed.data.nivel)?.block_id ?? null;
+  let vetadas = new Set<string>();
+  if (blockId != null) {
+    const vetos = await vetosDelNivel(supabase, blockId);
+    if (!vetos.ok) return { ok: false, error: vetos.error };
+    vetadas = vetos.firmas;
+  }
+  return { ok: true, data: rejillaDeNivel(celda.data, parsed.data.nivel, { vetadas }) };
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Descartar» y su «Deshacer»                                                  */
+/* -------------------------------------------------------------------------- */
+
+const descartarSchema = entradaSchema.extend({
+  texto: z.string().trim().min(1).max(4000),
+});
+
+/** Lo que viaja al cliente para «Deshacer» un descarte. */
+export interface DescarteHecho {
+  block_id: number;
+  firma: string;
+}
+
+/** Veta en ese nivel la FORMA de una derivada: no vuelve a salir hasta que lo deshaga. */
+export async function descartarDerivada(
+  input: z.input<typeof descartarSchema>,
+): Promise<ActionResult<DescarteHecho>> {
+  const user = await requireUser();
+  const parsed = descartarSchema.safeParse(input);
+  if (!parsed.success) return { ok: false, error: parsed.error.issues[0]?.message ?? "Datos no válidos." };
+  const disciplina = asDisciplineCode(parsed.data.discipline_code);
+  if (!disciplina) return { ok: false, error: "Disciplina no válida." };
+
+  const firma = firmaEnLaCelda({ disciplina, zona: parsed.data.zone_code }, parsed.data.texto);
+  if (!firma) return { ok: false, error: "No se puede descartar: no se lee su forma." };
+
+  const supabase = await createClient();
+  const celda = await leerCeldaDerivable(supabase, {
+    discipline_code: disciplina,
+    zone_code: parsed.data.zone_code,
+    objective_code: parsed.data.objective_code,
+  });
+  if (!celda.ok) return { ok: false, error: celda.error };
+  const blockId = celda.data.niveles.find((n) => n.nivel === parsed.data.nivel)?.block_id ?? null;
+  if (blockId == null) return { ok: false, error: "Ese nivel no existe todavía." };
+
+  const r = await vetarForma(supabase, blockId, firma, parsed.data.texto, user.id);
+  if (!r.ok) return r;
+  revalidatePath("/library", "layout");
+  return { ok: true, data: { block_id: blockId, firma } };
+}
+
+const deshacerDescarteSchema = z.object({
+  block_id: z.number().int().positive(),
+  firma: z.string().min(1).max(2000),
+});
+
+/** El «Deshacer» de descartar: la forma vuelve a salir. */
+export async function deshacerDescarte(token: DescarteHecho): Promise<ActionResult> {
+  await requireUser();
+  const parsed = deshacerDescarteSchema.safeParse(token);
+  if (!parsed.success) return { ok: false, error: "No se puede deshacer: falta lo que había antes." };
+  const supabase = await createClient();
+  const r = await quitarVeto(supabase, parsed.data.block_id, parsed.data.firma);
+  if (!r.ok) return r;
+  revalidatePath("/library", "layout");
+  return { ok: true, data: undefined };
 }

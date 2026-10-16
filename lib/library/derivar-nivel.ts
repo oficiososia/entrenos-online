@@ -304,6 +304,40 @@ function techoDelNivel(ctx: ContextoDeCelda, nivel: number, unidad: "m" | "s"): 
   return max;
 }
 
+/** El volumen del peldaño suyo más pequeño de un nivel, en esa unidad (el espejo de `techoDelNivel`). */
+function sueloDelNivel(ctx: ContextoDeCelda, nivel: number, unidad: "m" | "s"): number | null {
+  let min: number | null = null;
+  for (const [clave, s] of ctx.suyos) {
+    if (Number(clave.split("|")[0]) !== nivel || s.unidad !== unidad || s.volumen <= 0) continue;
+    min = Math.min(min ?? Number.POSITIVE_INFINITY, s.volumen);
+  }
+  return min;
+}
+
+/**
+ * ¿CABE ESTE VOLUMEN EN EL NIVEL? — su decisión del 15-oct (2): las versiones
+ * más fáciles y más difíciles se guardan en el MISMO nivel, como variantes
+ * suyas, así que no pueden pasar del peldaño suyo más grande del nivel de
+ * arriba ni quedarse por debajo del más pequeño del de abajo. Es la
+ * comprobación de `rechazo` («pasa del volumen del nivel de arriba») con su
+ * espejo, y vale también para la +vol, que `rechazo` no mide así porque la
+ * cadena de los diez niveles la lleva HACIA arriba. La usan la rejilla antes
+ * de ofrecer (`rejilla-derivada.ts`) y la acción de guardar antes de escribir.
+ * `null` = cabe; si no, por qué (para decírselo).
+ */
+export function fueraDelNivel(
+  ctx: ContextoDeCelda,
+  nivel: number,
+  volumen: number,
+  unidad: "m" | "s",
+): { motivo: "arriba" | "abajo"; limite: number; nivel: number } | null {
+  const techo = nivel < 10 ? techoDelNivel(ctx, nivel + 1, unidad) : null;
+  if (techo != null && volumen > techo + 1e-9) return { motivo: "arriba", limite: techo, nivel: nivel + 1 };
+  const suelo = nivel > 1 ? sueloDelNivel(ctx, nivel - 1, unidad) : null;
+  if (suelo != null && volumen < suelo - 1e-9) return { motivo: "abajo", limite: suelo, nivel: nivel - 1 };
+  return null;
+}
+
 /** Por qué una derivada no vale (o `null` si vale). */
 function rechazo(
   ctx: ContextoDeCelda,

@@ -36,6 +36,7 @@ import { plazasLibres, TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { extractDisplayName } from "@/lib/library/display-name";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { rejillaDeNivel, type CasillaDerivada } from "@/lib/library/rejilla-derivada";
+import { vetosDelNivel } from "@/lib/library/vetos-de-forma";
 import type { LibraryGridCell, LibraryGridContext, LibraryGridRow } from "@/lib/ai/library-context";
 
 /** PostgREST devuelve las relaciones embebidas como objeto o como array. */
@@ -142,7 +143,11 @@ export async function getGridContext(
     // copiloto al defecto de natación por la puerta de atrás.
     if (!celda.ok) return { ...base, filas: [], motivoSinRejilla: celda.error };
 
-    const vista = rejillaDeNivel(celda.data, level);
+    // Lo que él ha descartado en este nivel tampoco lo ve el copiloto: la misma
+    // tabla que la pantalla. Un fallo de lectura se dice, no se traga.
+    const vetos = await vetosDelNivel(supabase, id);
+    if (!vetos.ok) return { ...base, filas: [], motivoSinRejilla: vetos.error };
+    const vista = rejillaDeNivel(celda.data, level, { vetadas: vetos.firmas });
     if (vista.filas.length === 0) {
       return {
         ...base,

@@ -19,6 +19,16 @@
  * en una progresión y un segundo guardado la duplicaba (la puerta,
  * `escribirPeldanoCore`, ya se niega a duplicar).
  *
+ * ── LO QUE NO SE OFRECE (sus decisiones del 15-oct, 2 y 3) ──────────────────
+ * Una derivada «nueva» se guarda en ESTE nivel, como variante suya; por eso
+ * no se ofrece si su volumen se sale del nivel —más que el peldaño suyo más
+ * grande del de arriba, o menos que el más pequeño del de abajo
+ * (`fueraDelNivel`, del motor)— ni si su FORMA está descartada en este nivel
+ * (`rejected_cell_shapes`, `firmaDeForma`). Lo que ya está guardado (lleva
+ * referencia) se enseña siempre: es suyo y se encadena. La casilla de una
+ * derivada que no se ofrece la ocupa la siguiente de su columna, si la hay;
+ * si no, queda vacía y muda.
+ *
  * Quién lo llama: la acción `leerRejillaDerivada`
  * (`app/(app)/library/rejilla-derivada-actions.ts`), que lee la celda con
  * `leerCeldaDerivable`, y el copiloto (`copilot-grid-actions.ts`), que le
@@ -29,9 +39,17 @@
  */
 
 import { leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
+import { firmaDeForma } from "@/lib/workouts/composition";
 import { peldanosDelNivel, type CeldaDerivable, type PeldanoDeCelda } from "@/lib/library/derivar/celda";
 import { esDeMaquina } from "@/lib/library/version-lineage";
-import { COLUMNAS, contextoDeCelda, derivarNivel, type Columna } from "@/lib/library/derivar-nivel";
+import {
+  COLUMNAS,
+  contextoDeCelda,
+  derivarNivel,
+  fueraDelNivel,
+  type Columna,
+  type ContextoDeCelda,
+} from "@/lib/library/derivar-nivel";
 
 /** Las cinco columnas en el orden de la pantalla. */
 export type ColumnaDeRejilla = Columna | "tuyo";
@@ -95,9 +113,46 @@ function guardadosDelNivel(celda: CeldaDerivable, nivel: number): Map<string, Pe
   return out;
 }
 
+/** La firma de FORMA de un texto en esta celda (la clave de «Descartar»). `null` si no se lee. */
+export function firmaEnLaCelda(celda: Pick<CeldaDerivable, "disciplina" | "zona">, texto: string): string | null {
+  const s = leerSesion(texto, celda.disciplina, { zonaDeCelda: celda.zona });
+  return s ? firmaDeForma(s.structure, celda.zona, s.unidad) : null;
+}
+
+/** Lo que dice el motor de un volumen que se sale del nivel, en su voz. */
+function motivoFueraDelNivel(ctx: ContextoDeCelda, nivel: number, volumen: number, unidad: "m" | "s"): string | null {
+  const f = fueraDelNivel(ctx, nivel, volumen, unidad);
+  if (!f) return null;
+  const cifra = unidad === "m" ? `${f.limite} m` : `${Math.round(f.limite / 60)}’`;
+  return f.motivo === "arriba"
+    ? `No cabe en N${nivel}: pasa de tu peldaño más largo de N${f.nivel} (${cifra}).`
+    : `No cabe en N${nivel}: se queda por debajo de tu peldaño más corto de N${f.nivel} (${cifra}).`;
+}
+
+/**
+ * ¿Cabe este texto en el nivel? La comprobación de guardar una derivada tal
+ * cual (`escribirEntreno`), la misma que la rejilla aplica antes de ofrecerla.
+ * `null` = cabe (o no se puede leer: entonces no se para nada).
+ */
+export function fueraDeSuNivel(celda: CeldaDerivable, nivel: number, texto: string): string | null {
+  const s = leerSesion(texto, celda.disciplina, { zonaDeCelda: celda.zona });
+  if (!s || s.volumen <= 0) return null;
+  return motivoFueraDelNivel(contextoDeCelda(celda), nivel, s.volumen, s.unidad);
+}
+
+export interface OpcionesDeRejilla {
+  /** Las formas descartadas en este nivel (`vetosDelNivel`). */
+  vetadas?: ReadonlySet<string>;
+}
+
 /** La rejilla de un nivel, con las opciones por defecto del motor. */
-export function rejillaDeNivel(celda: CeldaDerivable, nivel: number): RejillaDerivadaVista {
+export function rejillaDeNivel(
+  celda: CeldaDerivable,
+  nivel: number,
+  opciones: OpcionesDeRejilla = {},
+): RejillaDerivadaVista {
   const ctx = contextoDeCelda(celda);
+  const vetadas = opciones.vetadas ?? new Set<string>();
   const filas = derivarNivel(celda, nivel, {}, ctx);
   const idPorSitio = new Map(celda.peldanos.map((p) => [`${p.nivel}|${p.variation_index}`, p.workout_id]));
   const porId = new Map(celda.peldanos.map((p) => [p.workout_id, p]));
@@ -127,6 +182,14 @@ export function rejillaDeNivel(celda: CeldaDerivable, nivel: number): RejillaDer
               volumen: d.volumen,
               unidad: d.unidad,
             };
+          }).filter((c) => {
+            if (c.ref) return true; // ya guardado: se enseña siempre
+            if (motivoFueraDelNivel(ctx, nivel, c.volumen, c.unidad)) return false;
+            if (vetadas.size > 0) {
+              const firma = firmaEnLaCelda(celda, c.texto);
+              if (firma && vetadas.has(firma)) return false;
+            }
+            return true;
           }),
         ]),
       ) as Record<Columna, CasillaDerivada[]>;

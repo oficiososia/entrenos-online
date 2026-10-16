@@ -5,13 +5,16 @@
  *  1. Una derivada que guarda tal cual es SUYA: su casilla deja de decir
  *     «nueva» (lleva la referencia de lo guardado) y su fila no dice «máquina».
  *     La referencia sale de CADA peldaño guardado del nivel, de quien sea.
+ *  2. Lo que se guarda va al MISMO nivel: no se ofrece (ni se guarda tal cual)
+ *     una derivada que no cabe en él.
+ *  3. «Descartar» veta la FORMA en el nivel; quitar el veto la devuelve.
  */
 
 import { describe, expect, it } from "vitest";
 
 import { celdaFija } from "@/lib/library/derivar/oraculo-fixture";
 import type { CeldaDerivable } from "@/lib/library/derivar/celda";
-import { rejillaDeNivel } from "@/lib/library/rejilla-derivada";
+import { firmaEnLaCelda, fueraDeSuNivel, rejillaDeNivel } from "@/lib/library/rejilla-derivada";
 
 /** La celda con un peldaño más guardado en un nivel. */
 function conGuardado(celda: CeldaDerivable, nivel: number, texto: string, source: string): CeldaDerivable {
@@ -58,5 +61,68 @@ describe("1 · una derivada guardada tal cual es SUYA", () => {
     const v = rejillaDeNivel(conGuardado(CARRERA(), 10, "7x3'30 Z4  r=2'Z1", "coach_authored"), 10);
     const d = v.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens[0]!;
     expect(d.ref).toBe("#11");
+  });
+});
+
+describe("2 · lo que se guarda va al MISMO nivel: no se ofrece lo que no cabe en él", () => {
+  // carrera·Z3·desarrollo_activar: su N1 más corto mide 7000 y su N3 más largo 9000.
+  const ACTIVAR = () => celdaFija("carrera", "Z3", "desarrollo_activar");
+
+  it("una +vol que pasa del peldaño más largo del nivel de arriba no se ofrece (la casilla queda vacía)", () => {
+    const v = rejillaDeNivel(ACTIVAR(), 2);
+    const f2 = v.filas.find((f) => f.variation_index === 2)!;
+    expect(f2.derivadas.mas_vol.map((d) => d.texto)).not.toContain('23x400Z3 r=15"Z1');
+    expect(f2.derivadas.mas_vol.filter((d) => !d.ref)).toEqual([]);
+  });
+
+  it("una −vol por debajo del más corto del nivel de abajo deja su sitio a la siguiente de la columna", () => {
+    const v = rejillaDeNivel(ACTIVAR(), 2);
+    const f1 = v.filas.find((f) => f.variation_index === 1)!;
+    expect(f1.derivadas.menos_vol[0]!.texto).toBe('24x300Z3 r=10"Z1');
+    expect(f1.derivadas.menos_vol.map((d) => d.texto)).not.toContain('27x250Z3 r=10"Z1');
+  });
+
+  it("ninguna «nueva» del nivel se sale del rango [7000, 9000]", () => {
+    const v = rejillaDeNivel(ACTIVAR(), 2);
+    for (const f of v.filas) {
+      for (const col of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
+        for (const d of f.derivadas[col].filter((x) => !x.ref)) {
+          expect(d.volumen, `#${f.variation_index} ${col} ${d.texto}`).toBeGreaterThanOrEqual(7000);
+          expect(d.volumen, `#${f.variation_index} ${col} ${d.texto}`).toBeLessThanOrEqual(9000);
+        }
+      }
+    }
+  });
+
+  it("antes de guardar, la misma comprobación: fuera dice por qué, dentro no dice nada", () => {
+    expect(fueraDeSuNivel(ACTIVAR(), 2, '23x400Z3 r=15"Z1')).toMatch(/N3/);
+    expect(fueraDeSuNivel(ACTIVAR(), 2, '27x250Z3 r=10"Z1')).toMatch(/N1/);
+    expect(fueraDeSuNivel(ACTIVAR(), 2, '24x300Z3 r=10"Z1')).toBeNull();
+  });
+});
+
+describe("3 · «Descartar» veta la FORMA en el nivel; «Deshacer» la devuelve", () => {
+  it("la derivada vetada desaparece, entra la siguiente si la hay, y sin el veto vuelve", () => {
+    const celda = CARRERA();
+    const firma = firmaEnLaCelda(celda, MENOS_DENS_1)!;
+    expect(firma).toBeTruthy();
+    const conVeto = rejillaDeNivel(celda, 10, { vetadas: new Set([firma]) });
+    const col = conVeto.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens;
+    expect(col.map((d) => d.texto)).not.toContain(MENOS_DENS_1);
+    // Ninguna «nueva» del nivel con esa forma.
+    for (const f of conVeto.filas) {
+      for (const c of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
+        for (const d of f.derivadas[c].filter((x) => !x.ref)) expect(firmaEnLaCelda(celda, d.texto)).not.toBe(firma);
+      }
+    }
+    // «Deshacer» = quitar el veto: vuelve a su casilla.
+    const sinVeto = rejillaDeNivel(celda, 10, { vetadas: new Set() });
+    expect(sinVeto.filas.find((f) => f.variation_index === 1)!.derivadas.menos_dens[0]!.texto).toBe(MENOS_DENS_1);
+  });
+
+  it("la firma es la forma, no el texto: mover el descanso no esquiva el veto", () => {
+    const celda = CARRERA();
+    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).toBe(firmaEnLaCelda(celda, "7x3’30Z4 r=2’30Z1"));
+    expect(firmaEnLaCelda(celda, "7x3’30Z4 r=2’Z1")).not.toBe(firmaEnLaCelda(celda, "6x3’30Z4 r=2’Z1"));
   });
 });

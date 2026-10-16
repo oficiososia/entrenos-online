@@ -6,7 +6,8 @@
  * (`verificar-columna.ts`). Hasta el 15-oct esto también CONSTRUÍA casillas
  * compuestas para la matriz aritmética (`buildComposition`,
  * `compositionTemplate`, `formatComposition`); se retiraron con ella. Queda
- * la lectura.
+ * la lectura, y la firma de una forma (`firmaDeForma`), que es la clave del
+ * veto de «Descartar» en la rejilla derivada (`lib/library/vetos-de-forma.ts`).
  *
  * ── Por qué hace falta ──────────────────────────────────────────────────────
  * Una casilla de una sola forma (`14x100`, `4x350`) no puede representar lo
@@ -220,4 +221,48 @@ export function readComposition(
   const volume = parts.reduce((s, p) => s + p.reps * p.piece, 0);
   if (volume <= 0) return null;
   return { parts, volume, continuity: shapeContinuity(tramosDeComposicion(parts)) };
+}
+
+/* ========================================================================== */
+/* LA FIRMA DE UNA FORMA — la clave del veto de una forma                       */
+/* ========================================================================== */
+
+/** Cuántas recuperaciones lleva, expandiendo los `repeat` (`3x(… R=200Z1)` son tres). */
+function contarRecuperaciones(steps: readonly Step[], veces = 1): number {
+  let n = 0;
+  for (const s of steps) {
+    if (s.type === "rest" && ((s.distance_m ?? 0) > 0 || (s.duration_s ?? 0) > 0)) n += veces;
+    if (s.children) n += contarRecuperaciones(s.children, veces * (s.type === "repeat" ? (s.reps ?? 1) : 1));
+  }
+  return n;
+}
+
+/**
+ * FIRMA DE FORMA de una sesión ya leída: `volumen|reps x pieza + …|b{series}|r{recuperaciones}`
+ * en la zona. Es la clave de `rejected_cell_shapes` (migración
+ * `20260824145441_formas_vetadas.sql`): «Descartar» una derivada veta su FORMA
+ * en ese nivel, no su texto.
+ *
+ * Restaurada el 16-oct del `firmaDeForma` que vivía en el generador IA de
+ * casillas (retirado el 15-oct con la matriz aritmética), con la MISMA
+ * semántica: lleva la estructura (cuántas series enganchadas —cada trozo de
+ * primer nivel que no es descanso cuenta aparte, su regla— y cuántas
+ * recuperaciones) pero NO el tamaño del descanso ni la salida, para que mover
+ * el recupero no fabrique una forma «nueva» que esquive el veto. Un cambio: la
+ * pieza se mide en la unidad de la sesión (`unidad`), así que también firma
+ * las de tiempo de bici y carrera; la vieja leía siempre metros y en tiempo
+ * devolvía `null`. La sesión la lee quien llama (`leerSesion`), y aquí no se
+ * vuelve a parsear.
+ *
+ * `null` = no se puede firmar (no hay piezas en la zona): eso no se veta.
+ */
+export function firmaDeForma(
+  structure: WorkoutStructure | null | undefined,
+  zone: string,
+  unidad: UnidadDePieza,
+): string | null {
+  const comp = readComposition(structure, zone, unidad);
+  if (!comp || !structure) return null;
+  const series = Math.max(1, structure.steps.filter((s) => s.type !== "rest").length);
+  return `${comp.volume}|${comp.parts.map((p) => `${p.reps}x${p.piece}`).join("+")}|b${series}|r${contarRecuperaciones(structure.steps)}`;
 }
