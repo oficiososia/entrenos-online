@@ -15,13 +15,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 /**
  * La forma PREVISTA del plan (camino «previsto» de las señales) es la del mapa
- * de temporada: `leerFormaDelPlan`. Aquí se fija lo que devuelve.
+ * de temporada, leída en UNA tanda para todos (`leerFormasDePlanes`). Aquí se
+ * fija lo que devuelve para cada atleta pedido.
  */
 const formaDelPlan = vi.hoisted(() => ({ respuesta: null as unknown }));
 vi.mock("@/lib/periodization/forma-del-plan-queries", () => ({
-  leerFormaDelPlan: vi.fn(async () => formaDelPlan.respuesta),
+  leerFormasDePlanes: vi.fn(async (_s: unknown, pedidos: Array<{ athleteId: string }>) =>
+    new Map(pedidos.map((p) => [p.athleteId, formaDelPlan.respuesta])),
+  ),
 }));
-import { leerFormaDelPlan } from "@/lib/periodization/forma-del-plan-queries";
+import { leerFormasDePlanes } from "@/lib/periodization/forma-del-plan-queries";
 
 import type { Database } from "@/lib/database.types";
 import {
@@ -496,7 +499,9 @@ describe("fetchCoachRoster — señales de riesgo", () => {
       estado: "ok",
       planId: "p1",
       ancla: null,
+      formaDeHoy: { estado: "desconocido", razon: "sin_dato" },
       avisos: [],
+      puestoPorDia: {},
       mapa: {
         semanas: [4, 3, 2, 1, 0, -1].map((atras, i) => ({
           inicio: lunes(atras),
@@ -527,11 +532,16 @@ describe("fetchCoachRoster — señales de riesgo", () => {
         },
       ],
     });
-    vi.mocked(leerFormaDelPlan).mockClear();
+    vi.mocked(leerFormasDePlanes).mockClear();
     const rows = await fetchCoachRoster(supabase, "coach-1");
-    // Solo para quien la necesita: este atleta (sin real y con ancla).
-    expect(leerFormaDelPlan).toHaveBeenCalledTimes(1);
-    expect(vi.mocked(leerFormaDelPlan).mock.calls[0]![1]).toBe("a2");
+    // Solo para quien la necesita: este atleta (sin real y con ancla), en UNA
+    // tanda, con el PMC que el roster ya calculó (no se vuelve a leer la carga)
+    // y lo puesto solo en las semanas de las señales.
+    expect(leerFormasDePlanes).toHaveBeenCalledTimes(1);
+    const [, pedidos, opciones] = vi.mocked(leerFormasDePlanes).mock.calls[0]!;
+    expect(pedidos).toEqual([{ athleteId: "a2" }]);
+    expect(opciones?.ventanaDeLoPuesto).toBe("semanasHastaHoy");
+    expect(opciones?.pmcPorAtleta?.get("a2")?.global.length).toBeGreaterThan(400);
     const acwr = rows[0]?.riskSignals.find((s) => s.kind === "acwr_out_of_range");
     expect(acwr).toBeDefined();
     expect(acwr?.source).toBe("planned");
@@ -541,6 +551,65 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     expect(rows[0]?.riskSignals.some((s) => s.source === "real")).toBe(false);
     // Y el CTL que enseña el roster es el de hoy, no uno guardado.
     expect(rows[0]?.ctlNow).toBeGreaterThan(0);
+    expect(rows[0]?.riskSignals.some((s) => s.kind === "lectura_fallida")).toBe(false);
+  });
+
+  /** Un atleta sin real reciente y con ancla: cae al camino «previsto». */
+  function conAnclaSinReal(id = "a2") {
+    return {
+      data: Array.from({ length: 10 }, (_, i) => ({
+        athlete_id: id,
+        start_date_local: new Date(Date.now() - (60 + i) * 86_400_000).toISOString(),
+        sport_type: "Ride",
+        tss: 100,
+        matched_assignment_id: null,
+      })),
+      error: null,
+    };
+  }
+
+  it("si la forma del plan NO se pudo leer, lleva el chip «Forma sin leer» — no sale como un atleta sin riesgo", async () => {
+    // Antes: la lectura fallida se quedaba en el log y la fila salía SIN chips,
+    // igual que un atleta sano.
+    formaDelPlan.respuesta = { estado: "error", mensaje: "57014 statement timeout" };
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+      strava_activities: [{ data: [], error: null }, conAnclaSinReal()],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    const chip = rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida");
+    expect(chip?.label).toBe("Forma sin leer");
+    expect(chip?.detail).toContain("57014");
+    expect(rows[0]?.riskSignals[0]?.kind).toBe("lectura_fallida");
+    expect(rows[0]?.riskSignals.some((s) => s.source === "planned")).toBe(false);
+  });
+
+  it("la forma leída a medias (lo puesto no se pudo leer) lleva «Forma a medias» y sus señales", async () => {
+    formaDelPlan.respuesta = {
+      estado: "ok",
+      planId: "p1",
+      ancla: null,
+      formaDeHoy: { estado: "desconocido", razon: "sin_dato" },
+      avisos: ["No se pudieron leer los entrenos puestos (57014)."],
+      puestoPorDia: {},
+      mapa: { semanas: [] },
+    };
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+      strava_activities: [{ data: [], error: null }, conAnclaSinReal()],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    expect(rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida")?.label).toBe("Forma a medias");
+  });
+
+  it("si la CARGA del roster no se pudo leer, cada fila lleva «Carga sin leer» (no «sin datos» callado)", async () => {
+    const supabase = makeFakeSupabase({
+      athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
+      strava_activities: [{ data: [], error: null }, { data: null, error: { code: "57014", message: "statement timeout" } }],
+    });
+    const rows = await fetchCoachRoster(supabase, "coach-1");
+    expect(rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida")?.label).toBe("Carga sin leer");
+    expect(rows[0]?.ctlNow).toBeNull();
   });
 });
 
@@ -574,11 +643,11 @@ describe("fetchCoachRoster — sin carga que lo sostenga, NO hay ancla", () => {
         { data: [{ athlete_id: "a2", mesocycles: [{ microcycles }] }], error: null },
       ],
     });
-    vi.mocked(leerFormaDelPlan).mockClear();
+    vi.mocked(leerFormasDePlanes).mockClear();
     const rows = await fetchCoachRoster(supabase, "coach-1");
     expect(rows[0]?.riskSignals.some((s) => s.source === "planned")).toBe(false);
     expect(rows[0]?.ctlNow).toBeNull();
     // Sin ancla ni se lee la forma prevista.
-    expect(leerFormaDelPlan).not.toHaveBeenCalled();
+    expect(leerFormasDePlanes).not.toHaveBeenCalled();
   });
 });

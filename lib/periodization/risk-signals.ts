@@ -26,7 +26,7 @@
  *      la compuerta `resolveStartCtl`, ni `null` ni el centinela `0`) y un
  *      plan → se usa la forma PREVISTA de su plan hasta el domingo de esta
  *      semana (las semanas del mapa de temporada, `leerFormaDelPlan`: desde
- *      el ancla de hoy con lo puesto o la estimación de sus bloques), al
+ *      el ancla de hoy con lo puesto + la estimación de sus bloques para lo que falta), al
  *      menos `MIN_PLANNED_WEEKS` semanas (source: "planned"), etiquetado
  *      explícitamente como tal en el detalle del chip (nunca se presenta como
  *      si fuera real). Es el MISMO TSB que la Foto pinta en esa semana.
@@ -130,6 +130,8 @@ const RISK_RAMP_DISCIPLINE: RampDiscipline = "triathlon";
 /* -------------------------------------------------------------------------- */
 
 export type RiskSignalKind =
+  /** No se pudo leer lo que las señales necesitan: NO es «sin riesgo». */
+  | "lectura_fallida"
   | "tsb_very_negative"
   | "ramp_high"
   | "acwr_out_of_range"
@@ -177,6 +179,12 @@ export interface AthleteSignalContext {
    * hay "antigüedad" que avisar — ver `athlete-thresholds-card.tsx`, mismo
    * criterio: solo avisa si `updatedAt != null`). */
   latestThresholdUpdateAt: string | null;
+  /**
+   * Lo que no se pudo leer para las señales: la carga real (`carga`), la
+   * forma del plan (`forma`), o parte de ella (`forma_parcial`). Cada fallo es
+   * un chip: un atleta cuya lectura cayó no puede salir como uno sin riesgo.
+   */
+  lecturasFallidas?: Array<{ que: "carga" | "forma" | "forma_parcial"; mensaje: string }>;
   /** Inyectable para tests deterministas; por defecto `new Date()`. */
   now?: Date;
 }
@@ -186,6 +194,7 @@ export interface AthleteSignalContext {
 /* -------------------------------------------------------------------------- */
 
 const PRIORITY: Record<RiskSignalKind, number> = {
+  lectura_fallida: 0,
   tsb_very_negative: 1,
   ramp_high: 2,
   acwr_out_of_range: 3,
@@ -196,6 +205,7 @@ const PRIORITY: Record<RiskSignalKind, number> = {
 /** Peso para `riskSignalsScore` (orden por defecto del roster, no solo conteo:
  * un atleta con 1 señal grave pesa más que uno con 1 señal leve). */
 const SEVERITY_WEIGHT: Record<RiskSignalKind, number> = {
+  lectura_fallida: 1,
   tsb_very_negative: 4,
   ramp_high: 3,
   acwr_out_of_range: 2,
@@ -409,6 +419,27 @@ function thresholdsStaleSignal(
   };
 }
 
+const ETIQUETA_LECTURA: Record<NonNullable<AthleteSignalContext["lecturasFallidas"]>[number]["que"], string> = {
+  carga: "Carga sin leer",
+  forma: "Forma sin leer",
+  forma_parcial: "Forma a medias",
+};
+
+/** Un chip por lectura caída: lo que falta no se pinta como «sin señales». */
+function lecturaFallidaSignal(
+  lecturas: NonNullable<AthleteSignalContext["lecturasFallidas"]>,
+): RiskSignal | null {
+  if (lecturas.length === 0) return null;
+  const peor = lecturas.find((l) => l.que === "carga") ?? lecturas.find((l) => l.que === "forma") ?? lecturas[0]!;
+  return {
+    kind: "lectura_fallida",
+    label: ETIQUETA_LECTURA[peor.que],
+    detail: lecturas.map((l) => `${ETIQUETA_LECTURA[l.que]}: ${l.mensaje}`).join(" · "),
+    source: "n/a",
+    priority: PRIORITY.lectura_fallida,
+  };
+}
+
 function noSyncSignal(daysSinceSync: number | null): RiskSignal | null {
   // Mismo criterio que RiskRibbon/applyFilter (risk-ribbon.tsx,
   // athlete-roster-table.tsx): `null` (nunca sincronizado) NO cuenta aquí a
@@ -439,6 +470,9 @@ export function computeAthleteRiskSignals(
 ): RiskSignal[] {
   const now = ctx.now ?? new Date();
   const signals: RiskSignal[] = [];
+
+  const lectura = lecturaFallidaSignal(ctx.lecturasFallidas ?? []);
+  if (lectura) signals.push(lectura);
 
   const noSync = noSyncSignal(ctx.daysSinceSync);
   if (noSync) signals.push(noSync);

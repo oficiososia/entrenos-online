@@ -17,6 +17,7 @@ import {
   cargaDiaria,
   ctlDeHoyDeLaSerie,
   pmcDesdeElArranque,
+  type PmcPoint,
 } from "@/lib/strava/metrics";
 import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
 import {
@@ -33,10 +34,11 @@ import {
   RISK_SIGNALS_MAX_WEEKS,
   RISK_SIGNALS_WINDOW_DAYS,
   tieneRealSuficiente,
+  type AthleteSignalContext,
   type PlannedSignalInput,
   type RiskSignal,
 } from "@/lib/periodization/risk-signals";
-import { leerFormaDelPlan } from "@/lib/periodization/forma-del-plan-queries";
+import { leerFormasDePlanes } from "@/lib/periodization/forma-del-plan-queries";
 import { formatDate, getISOWeekStart, parseDate, todayIso } from "@/lib/periodization/utils";
 import { deporteEventoONull } from "@/lib/periodization/vocabulario-modalidad";
 
@@ -221,6 +223,17 @@ interface AthletePmcSeries {
   ctlAncla: number | null;
   /** Chronological (oldest → newest) daily points within the fetch window. */
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
+  /**
+   * La serie global entera (desde el arranque único): la que la forma
+   * prevista del plan reusa como ancla en vez de volver a leer la carga.
+   */
+  global: PmcPoint[];
+}
+
+/** El PMC del roster: por atleta, y el fallo de la lectura (un fallo NO es «sin datos»). */
+interface PmcDelRoster {
+  porAtleta: Map<string, AthletePmcSeries>;
+  error: string | null;
 }
 
 /**
@@ -235,17 +248,17 @@ interface AthletePmcSeries {
  * entrega SOLO su ventana (`RISK_SIGNALS_WINDOW_DAYS`): es lo que
  * `sampleWeeklyFromDaily` muestrea y lo que cuenta `MIN_REAL_ACTIVITY_DAYS`.
  *
- * Si la lectura falla, el mapa sale vacío y queda en el log: el dashboard
- * pinta «sin datos» para la carga, no un cero.
+ * Si la lectura falla, el mapa sale vacío con su `error`: cada fila lleva
+ * el chip «Carga sin leer» (no «sin riesgo») y el fallo queda en el log.
  */
 async function batchPmc(
   supabase: SC,
   athleteIds: string[],
-): Promise<Map<string, AthletePmcSeries>> {
+): Promise<PmcDelRoster> {
   const map = new Map<string, AthletePmcSeries>();
   const hoy = new Date().toISOString().slice(0, 10);
   const lote = await leerCargaDeAtletas(supabase, athleteIds, arranqueDelPmc(hoy));
-  if (!lote) return map;
+  if (!lote) return { porAtleta: map, error: "No se pudo leer la carga de los atletas." };
 
   for (const [aid, leida] of lote) {
     const global = pmcDesdeElArranque(
@@ -266,10 +279,11 @@ async function batchPmc(
         atl: p.atl,
         tsb: p.tsb,
       })),
+      global,
     });
   }
 
-  return map;
+  return { porAtleta: map, error: null };
 }
 
 /**
@@ -304,35 +318,67 @@ async function batchThresholdFreshness(
   return map;
 }
 
+/** La forma prevista de un atleta para sus señales, o lo que no se pudo leer. */
+interface FormaParaSenales {
+  planned: PlannedSignalInput | null;
+  lecturas: NonNullable<AthleteSignalContext["lecturasFallidas"]>;
+}
+
 /**
  * La forma PREVISTA del plan de cada atleta que la necesita para sus señales
  * de riesgo (`risk-signals.ts`, camino 2: historial real insuficiente y ancla
- * conocida): las semanas de su mapa de temporada (`leerFormaDelPlan`, el mismo
- * TSB que la Foto) hasta la de HOY, las últimas `RISK_SIGNALS_MAX_WEEKS`. Una
- * lectura por atleta y solo para esos: el resto del roster no la paga.
+ * conocida): las semanas de su mapa de temporada (`leerFormasDePlanes`, el
+ * mismo TSB que la Foto) hasta la de HOY, las últimas `RISK_SIGNALS_MAX_WEEKS`.
  *
- * Si la lectura falla, ese atleta se queda sin señales previstas (queda en el
- * log): «sin dato», nunca un número inventado.
+ * UNA tanda para todos (`leerMapasDeAtletas`: cada tabla una vez, `.in(...)`
+ * por trozos), con el PMC que `batchPmc` ya calculó (`pmcPorAtleta`: no se
+ * vuelve a leer la carga) y lo puesto solo en esas seis semanas. Antes era una
+ * lectura del mapa ENTERA por atleta en un `Promise.all` sin tope: ~22
+ * consultas × atleta.
+ *
+ * Si la lectura falla, el atleta lleva su chip «Forma sin leer» (y el log),
+ * nunca la ausencia de señales; si sale a medias, «Forma a medias».
  */
 async function formaPrevistaDeQuienLaNecesita(
   supabase: SC,
   athleteIds: string[],
   hoy: string,
-): Promise<Map<string, PlannedSignalInput>> {
+  pmc: ReadonlyMap<string, AthletePmcSeries>,
+): Promise<Map<string, FormaParaSenales>> {
+  const out = new Map<string, FormaParaSenales>();
+  if (athleteIds.length === 0) return out;
   const lunesDeHoy = formatDate(getISOWeekStart(parseDate(hoy)));
-  const out = new Map<string, PlannedSignalInput>();
-  await Promise.all(
-    athleteIds.map(async (id) => {
-      const forma = await leerFormaDelPlan(supabase, id, { hoy });
-      if (forma.estado === "error") console.error(`[roster.formaPrevista] atleta ${id}: ${forma.mensaje}`);
-      if (forma.estado !== "ok") return;
-      const semanas = forma.mapa.semanas
-        .filter((w) => w.inicio <= lunesDeHoy && w.ctl != null && w.atl != null && w.tsb != null)
-        .slice(-RISK_SIGNALS_MAX_WEEKS)
-        .map((w) => ({ ctl: w.ctl!, atl: w.atl!, tsb: w.tsb!, tss: w.tss_forma }));
-      out.set(id, { semanas });
-    }),
+  const formas = await leerFormasDePlanes(
+    supabase,
+    athleteIds.map((athleteId) => ({ athleteId })),
+    {
+      hoy,
+      pmcPorAtleta: new Map(athleteIds.map((id) => [id, pmc.get(id) ?? null] as const)),
+      ventanaDeLoPuesto: "semanasHastaHoy",
+    },
   );
+  for (const id of athleteIds) {
+    const forma = formas.get(id);
+    if (!forma || forma.estado === "error") {
+      const mensaje = forma?.estado === "error" ? forma.mensaje : "Error de lectura";
+      console.error(`[roster.formaPrevista] atleta ${id}: ${mensaje}`);
+      out.set(id, { planned: null, lecturas: [{ que: "forma", mensaje }] });
+      continue;
+    }
+    const lecturas: FormaParaSenales["lecturas"] = [];
+    if (forma.formaDeHoy.estado === "error") lecturas.push({ que: "forma", mensaje: forma.formaDeHoy.mensaje });
+    if (forma.avisos.length > 0) lecturas.push({ que: "forma_parcial", mensaje: forma.avisos.join(" · ") });
+    if (lecturas.length > 0) console.error(`[roster.formaPrevista] atleta ${id}: ${lecturas.map((l) => l.mensaje).join(" · ")}`);
+    if (forma.estado !== "ok") {
+      out.set(id, { planned: null, lecturas });
+      continue;
+    }
+    const semanas = forma.mapa.semanas
+      .filter((w) => w.inicio <= lunesDeHoy && w.ctl != null && w.atl != null && w.tsb != null)
+      .slice(-RISK_SIGNALS_MAX_WEEKS)
+      .map((w) => ({ ctl: w.ctl!, atl: w.atl!, tsb: w.tsb!, tss: w.tss_forma }));
+    out.set(id, { planned: { semanas }, lecturas });
+  }
   return out;
 }
 
@@ -708,7 +754,7 @@ export async function fetchCoachRoster(
   const [
     lastActivityMap,
     complianceMap,
-    pmcMap,
+    pmcDelRoster,
     goalEventsMap,
     thresholdFreshnessMap,
   ] = await Promise.all([
@@ -721,11 +767,12 @@ export async function fetchCoachRoster(
 
   // La forma prevista, solo para quien cae en el camino «previsto» de las
   // señales: sin historial real suficiente pero con ancla (`ctlAncla`).
+  const pmcMap = pmcDelRoster.porAtleta;
   const necesitanPrevista = athleteIds.filter((id) => {
     const pmc = pmcMap.get(id);
     return pmc != null && pmc.ctlAncla != null && !tieneRealSuficiente({ daily: pmc.daily });
   });
-  const formaPrevistaMap = await formaPrevistaDeQuienLaNecesita(supabase, necesitanPrevista, today);
+  const formaPrevistaMap = await formaPrevistaDeQuienLaNecesita(supabase, necesitanPrevista, today, pmcMap);
 
   return athletes.map((a): AthleteRosterRow => {
     const lastActivityAt = lastActivityMap.get(a.id) ?? null;
@@ -757,7 +804,12 @@ export async function fetchCoachRoster(
     // cuál. Ver GOTCHA real-vs-planeado documentado en `risk-signals.ts`.
     const riskSignals = computeAthleteRiskSignals({
       real: pmc ? { daily: pmc.daily } : null,
-      planned: formaPrevistaMap.get(a.id) ?? null,
+      planned: formaPrevistaMap.get(a.id)?.planned ?? null,
+      // Lo que no se pudo leer es un chip, no la ausencia de chips.
+      lecturasFallidas: [
+        ...(pmcDelRoster.error ? [{ que: "carga" as const, mensaje: pmcDelRoster.error }] : []),
+        ...(formaPrevistaMap.get(a.id)?.lecturas ?? []),
+      ],
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
     });
