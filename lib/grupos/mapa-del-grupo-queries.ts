@@ -22,6 +22,7 @@
  *     (lib/carreras/leer-carreras.ts, el ÚNICO resolvedor), agrupadas para
  *     pintar por `carrerasDelMapa` (mapa-del-grupo.ts);
  *   · mezclas de zonas → `leerMezclasDeZonas` (mapa-temporada/mezclas-queries.ts);
+ *     si no se pudieron leer, el mapa sigue (rodaje aeróbico) y lo dice;
  *   · el plan del grupo que ya exista → `leerPlanDelMapa` (sus mesociclos,
  *     semanas, huecos por semana y casillas).
  *
@@ -52,7 +53,7 @@ import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-s
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
 import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, nombreDeFicha, num, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
-import { leerMezclasDeZonas } from "@/lib/periodization/mapa-temporada/mezclas-queries";
+import { leerMezclasDeZonas, mezclasParaElMapa } from "@/lib/periodization/mapa-temporada/mezclas-queries";
 import {
   cargaDeLosHuecos,
   carrerasDelMapa,
@@ -253,8 +254,10 @@ export async function leerMapaDelGrupo(
     });
 
     // Mezclas de zonas: la metodología del plan o, sin ella, la de andamiaje
-    // (el mismo criterio que la siembra de objetivos de zona).
-    const { mezclasPorBanda, metodologia } = mezclas.get(elegido?.methodology_id ?? null) ?? { mezclasPorBanda: SIN_MEZCLAS, metodologia: null };
+    // (el mismo criterio que la siembra de objetivos de zona). Si no se
+    // pudieron leer, se dice: la carga sale como rodaje aeróbico.
+    const { mezclasPorBanda, metodologia, aviso: avisoDeMezclas } = mezclasParaElMapa(mezclas.get(elegido?.methodology_id ?? null));
+    if (avisoDeMezclas) avisosDeLectura.push(avisoDeMezclas);
 
     return {
       estado: "ok",
@@ -276,8 +279,6 @@ export async function leerMapaDelGrupo(
     return { estado: "error", mensaje: err instanceof Error ? err.message : "Error de lectura" };
   }
 }
-
-const SIN_MEZCLAS: MezclasPorBanda = { short: {}, long: {}, all: {} };
 
 type Embebido<T> = T | T[] | null | undefined;
 const uno = <T,>(v: Embebido<T>): T | null => (Array.isArray(v) ? (v[0] ?? null) : (v ?? null));
