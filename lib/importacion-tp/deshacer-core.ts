@@ -1,7 +1,8 @@
 /**
- * DESHACER UNA IMPORTACIÓN (F1 + F2b + F4a) — devuelve los grupos como estaban,
- * borra lo que la importación guardó (sesiones hechas y días planificados del
- * corpus), borra los atletas y grupos que creó SI siguen intactos, y marca la
+ * DESHACER UNA IMPORTACIÓN (F1 + F2b + F4a + F5) — devuelve los grupos como estaban,
+ * borra lo que la importación guardó (sesiones hechas, la potencia de sus
+ * ficheros de entreno y días planificados del corpus), borra los atletas y
+ * grupos que creó SI siguen intactos, y marca la
  * importación como deshecha. Lo que NO puede borrar sin llevarse trabajo del
  * entrenador lo deja y lo devuelve con su motivo.
  *
@@ -15,6 +16,11 @@
  *   2. `restaurarPertenencias`: los atletas que movió vuelven al grupo que
  *      tenían (los creados por ella, a ninguno). Si falla, para: no se borra
  *      nada con las pertenencias a medias.
+ *   2b. Borra la POTENCIA de los ficheros de entreno que guardó
+ *      (`trainingpeaks_mmp` con su `importacion_id`, `entrenos-core.ts`): puede
+ *      colgar de sesiones de OTRA importación, que se quedan. Va antes que las
+ *      sesiones para contarla entera (las de sus sesiones se irían en cascada
+ *      sin contarse). Si falla, para: no se borra nada más.
  *   3. Borra las SESIONES de TrainingPeaks que guardó (`trainingpeaks_activities`
  *      con su `importacion_id`), de TODOS los atletas a los que llegó —los
  *      que creó y los que ya existían—, y cuenta cuántas. Va ANTES de mirar si
@@ -92,6 +98,7 @@ import { leerTodas } from "@/lib/actividades/leer";
 import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
+import { borrarPotencias } from "./entrenos-core";
 import { borrarPlanificadas } from "./planificadas-core";
 import { registrarError } from "@/lib/errores-registro";
 
@@ -142,6 +149,8 @@ export type ResultadoDeshacer =
       importacionId: string;
       /** Sesiones de TrainingPeaks borradas (las que guardó la importación; 0 si no guardó ninguna). */
       sesionesBorradas: number;
+      /** Sesiones a las que se les ha quitado la potencia de su fichero de entreno (la que guardó la importación). */
+      potenciasBorradas: number;
       /** Días planificados borrados del corpus. */
       planificadasBorradas: number;
       /** Temporadas del corpus que se quedaron sin días y se borraron. */
@@ -297,6 +306,11 @@ export async function deshacerImportacion(
 
   const conservados: Conservado[] = [];
 
+  // 2b · La potencia de los ficheros de entreno que guardó (por SU sello).
+  const potencias = await borrarPotencias(supabase, coachId, importacionId);
+  if (!potencias.ok) return { ok: false, error: `${potencias.error} No se ha borrado ningún atleta.` };
+  const potenciasBorradas = potencias.borradas;
+
   // 3 · Las sesiones de TrainingPeaks que guardó (también las de atletas que ya existían).
   const sesiones = await borrarSesiones(supabase, coachId, importacionId);
   if (!sesiones.ok) return { ok: false, error: `${sesiones.error} No se ha borrado ningún atleta.` };
@@ -432,7 +446,10 @@ export async function deshacerImportacion(
     fila.resumen !== null && typeof fila.resumen === "object" && !Array.isArray(fila.resumen) ? fila.resumen : {};
   const { error: errMarcar } = await supabase
     .from("tp_importaciones")
-    .update({ deshecha_at: new Date().toISOString(), resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas } })
+    .update({
+      deshecha_at: new Date().toISOString(),
+      resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas, potenciasBorradas },
+    })
     .eq("id", importacionId);
   if (errMarcar) {
     return {
@@ -442,7 +459,7 @@ export async function deshacerImportacion(
           coachId,
           queIntentaba: "Marcar la importación como deshecha",
         }) +
-        ` Ya se ha borrado: ${sesionesBorradas} sesiones, ${planificadasBorradas} días planificados, ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
+        ` Ya se ha borrado: ${sesionesBorradas} sesiones, la potencia de ${potenciasBorradas}, ${planificadasBorradas} días planificados, ${atletasBorrados} atletas y ${gruposBorrados} grupos.`,
     };
   }
 
@@ -450,6 +467,7 @@ export async function deshacerImportacion(
     ok: true,
     importacionId,
     sesionesBorradas,
+    potenciasBorradas,
     planificadasBorradas,
     temporadasBorradas,
     atletasBorrados,

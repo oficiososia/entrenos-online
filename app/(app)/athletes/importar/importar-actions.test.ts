@@ -23,7 +23,7 @@ vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
 
-const { aplicarImportacionAction, cruceAction, guardarSesionesAction } = await import("./importar-actions");
+const { aplicarImportacionAction, cruceAction, guardarEntrenosAction, guardarSesionesAction } = await import("./importar-actions");
 
 const vacia = Object.fromEntries(COLUMNAS_TP.map((c) => [c, ""])) as Record<string, string>;
 const sesion = (dia: string, extra: Record<string, string> = {}) => ({
@@ -159,5 +159,32 @@ describe("aplicarImportacionAction", () => {
   it("sin `conFicheros`, la misma lista no tiene nada que crear", async () => {
     const r = await aplicarImportacionAction({ texto: "Ana;Muestra", grupoPorDefecto: null, gruposQueNoSeCrean: [], consentimiento });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("guardarEntrenosAction", () => {
+  const MMP = { "5": 400, "60": 320 };
+  const entreno = (dia: string, mmp: Record<string, number> | null = MMP) => ({ dia, deporte: "Run", duracionS: 3600, mmp });
+
+  it("casa en el servidor con las sesiones YA guardadas y guarda la potencia con el sello de la importación", async () => {
+    await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], false);
+    const r = await guardarEntrenosAction(IMP, ATLETA, [entreno("2026-03-01"), entreno("2026-03-09")]);
+    expect(r).toEqual({ ok: true, casan: 1, guardadas: 1, yaEstaban: 0, sinPotencia: 0, sinCasar: 1 });
+    const bd = estado.bd as BdFalsa;
+    expect(bd.filas("trainingpeaks_mmp")).toEqual([expect.objectContaining({ importacion_id: IMP, mmp: MMP })]);
+  });
+
+  it("el borde: ids sin forma, una MMP que no es segundos → vatios enteros, demasiados ficheros", async () => {
+    for (const r of [
+      await guardarEntrenosAction("x", ATLETA, [entreno("2026-03-01")]),
+      await guardarEntrenosAction(IMP, ATLETA, []),
+      await guardarEntrenosAction(IMP, ATLETA, [entreno("2026-03-01", { cinco: 400 })]),
+      await guardarEntrenosAction(IMP, ATLETA, [entreno("2026-03-01", { "5": 400.5 })]),
+      await guardarEntrenosAction(IMP, ATLETA, [{ ...entreno("2026-03-01"), dia: "1/3/2026" }]),
+      await guardarEntrenosAction(IMP, ATLETA, Array.from({ length: 2001 }, () => entreno("2026-03-01"))),
+    ]) {
+      expect(r).toMatchObject({ ok: false, guardadas: 0 });
+    }
+    expect((estado.bd as BdFalsa).consultas).toEqual([]);
   });
 });

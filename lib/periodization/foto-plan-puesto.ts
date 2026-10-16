@@ -8,7 +8,7 @@
  * NO CUENTA NADA POR SU CUENTA. Qué cuenta, cuánto dura, cuántos metros, la
  * fuerza, los bricks y las propuestas sin aceptar los decide
  * `totales-por-disciplina.ts` (`medirAsignacion`, `segundosPorZona`), la
- * misma cuenta que la columna TOTAL de cada semana y los «Totales del plan».
+ * misma cuenta que el total de cada semana y los «Totales del plan».
  * Esto solo lo traduce a la forma de la Foto:
  *   · `por_disciplina[code]`: los segundos y metros de cada tramo a su
  *     disciplina (`null` = ninguno de la semana trae esa medida, no «0») y

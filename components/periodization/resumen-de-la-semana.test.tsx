@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * La columna de resumen de la semana: números y nada más. Lo que importa es que
+ * El total de la semana (bajo su cabecera): números y nada más. Lo que importa es que
  * lo que no tiene duración no se lea como un cero (se cuenta aparte, con su
  * número) y que el total lleve las horas que el mapa prevé cuando las conoce.
  */
@@ -91,6 +91,14 @@ describe("ResumenDeLaSemana", () => {
     expect(items).toHaveLength(2);
     expect(items[0]!.textContent).toContain("Lun 26");
     expect(items[0]!.textContent).toMatch(/bloque \d+/);
+  });
+
+  it("en el iPad, el cronómetro tachado se acierta con el dedo (44 px de área táctil)", () => {
+    render(<ResumenDeLaSemana asignaciones={semana} />);
+    for (const boton of screen.getAllByRole("button", { name: "2 sin duración" })) {
+      expect(boton.className).toContain("touch-target");
+      expect(boton.getAttribute("title")).toBeNull();
+    }
   });
 
   it("con sesiones y ni un segundo medido, las horas son «—», no «0:00»", () => {

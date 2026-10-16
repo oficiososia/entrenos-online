@@ -65,6 +65,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
       ok: true,
       importacionId,
       sesionesBorradas: 0,
+      potenciasBorradas: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
       atletasBorrados: 4,
@@ -364,6 +365,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
       ok: true,
       importacionId,
       sesionesBorradas: 3,
+      potenciasBorradas: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
       atletasBorrados: 4,
@@ -404,7 +406,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     bd.tablas.tp_importaciones[0].resumen = { hechas: 12, ficheros: 2 };
     await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
     await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0 });
+    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0, potenciasBorradas: 0 });
   });
 
   it("una importación sin sesiones: 0, y no pregunta más de lo necesario", async () => {

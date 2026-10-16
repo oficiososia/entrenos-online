@@ -5,10 +5,10 @@
  * del mapa de temporada al tocarla. Es la MISMA fila que la semana de un
  * atleta (`microcycle-grid.tsx`): el marco con la cabecera de días
  * (`SemanasConCabecera`), la cabecera de la semana a la izquierda (número,
- * fechas, tipo, huecos y «Duplicar»), los siete días (`MarcoDelDia`, varias
- * sesiones por día en su `orden` y el «＋» siempre visible), y la columna de
- * TOTAL a la derecha (`ResumenDeLaSemana`, con la cuenta de sus huecos y las
- * horas que el mapa prevé para la semana).
+ * fechas, tipo, huecos y «Duplicar», y debajo el total de la semana:
+ * `ResumenDeLaSemana`, con la cuenta de sus huecos y las horas que el mapa
+ * prevé para la semana) y los siete días (`MarcoDelDia`, varias sesiones por
+ * día en su `orden` y el «＋» siempre visible).
  *
  * Lo que hay en cada día son HUECOS del grupo (escalera + peldaño), pintados
  * con el cuerpo de la tarjeta de una sesión (`WorkoutCardBody`) a través de
@@ -152,6 +152,7 @@ export function SemanasDelGrupo({
               huecos={deLaSemana.length}
               semanasDespues={ordenadas.length - i - 1}
             />
+            <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
           </div>
           {dias.map((huecos, d) => {
             const dia = d + 1;
@@ -185,7 +186,6 @@ export function SemanasDelGrupo({
               </MarcoDelDia>
             );
           })}
-          <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
         </div>
       </SemanasConCabecera>
       <EntrenoDelHueco detalle={detalle} onCerrar={() => setDetalle(null)} />

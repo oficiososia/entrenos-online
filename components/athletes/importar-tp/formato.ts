@@ -40,16 +40,19 @@ export function plural(n: number, uno: string, varios: string): string {
 /**
  * Lo que dice el botón de importar, con las cifras honestas: crea atletas, guarda
  * sesiones o las dos cosas. Si de los ficheros solo quedan días planificados por
- * guardar, los nombra a ellos. Sin nada que hacer dice «Crear 0 atletas» (el
+ * guardar, los nombra a ellos; si solo queda la potencia de los ficheros de
+ * entreno, la nombra a ella. Sin nada que hacer dice «Crear 0 atletas» (el
  * botón está apagado y su motivo lo explica).
  */
-export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas = 0): string {
+export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas = 0, potencias = 0): string {
   const queImporta =
     sesiones > 0
       ? plural(sesiones, "sesión", "sesiones")
       : planificadas > 0
         ? plural(planificadas, "día planificado", "días planificados")
-        : null;
+        : potencias > 0
+          ? `la potencia de ${plural(potencias, "sesión", "sesiones")}`
+          : null;
   if (atletas > 0 && queImporta) return `Crear ${plural(atletas, "atleta", "atletas")} e importar ${queImporta}`;
   if (queImporta) return `Importar ${queImporta}`;
   return `Crear ${plural(atletas, "atleta", "atletas")}`;

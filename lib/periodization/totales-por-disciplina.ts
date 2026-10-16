@@ -4,7 +4,7 @@
  * aportan horas porque nadie guardó cuánto duran. Es la ÚNICA cuenta del repo
  * y la usan, con las mismas reglas por construcción:
  *   · el resumen de cada semana (`components/periodization/resumen-de-la-semana.tsx`,
- *     la columna TOTAL a la derecha de los siete días);
+ *     el total bajo la cabecera de la semana, a la izquierda de los siete días);
  *   · la Foto de SOLO LECTURA (`foto-plan-puesto.ts`, que solo traduce estas
  *     medidas a sus filas PLAN y de zona);
  *   · los avisos de coaching (`lib/coaching/analysis-queries.ts`: la carga de

@@ -7,7 +7,7 @@
  * Lo puesto se lee con la lectura ÚNICA de las asignaciones de un plan
  * (`fetchAsignacionesDeSemanas`) y se cuenta con la cuenta única
  * (`totales-por-disciplina.ts`, vía `foto-plan-puesto.ts`): la Foto dice lo
- * mismo que la columna TOTAL de cada semana. Si esa lectura falla, las semanas
+ * mismo que el total de cada semana. Si esa lectura falla, las semanas
  * se quedan SIN `plan_puesto` y la Foto lleva el aviso `plan_puesto` en
  * `data_issues`: sus filas pintan «no disponible», nunca «0».
  *

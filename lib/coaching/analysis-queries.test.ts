@@ -240,7 +240,7 @@ describe("zoneDurationsOf — override de calentamiento / vuelta a la calma", ()
   });
 });
 
-/** La carga semanal de una asignación: la de la cuenta única (la columna TOTAL). */
+/** La carga semanal de una asignación: la de la cuenta única (el total de la semana). */
 function cargaSemanal(a: AssignmentRow) {
   const t = totalesDeAsignaciones([a]);
   return { volume_m: t.natacion.volume + t.ciclismo.volume + t.carrera.volume, duration_s: t.duracionTotal };

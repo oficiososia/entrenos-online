@@ -2,9 +2,9 @@
 
 /**
  * microcycle-grid.tsx — UNA SEMANA de la vista de semanas: una FILA con la
- * cabecera de la semana a la izquierda, sus siete días (lunes…domingo) y el
- * resumen de la semana a la derecha. Filas = semanas, columnas = días: la
- * estructura del boceto aprobado por el dueño. La cabecera de días la pinta
+ * cabecera de la semana a la izquierda —y debajo de ella, el total de la
+ * semana— y sus siete días (lunes…domingo). Filas = semanas, columnas = días:
+ * la estructura del boceto aprobado por el dueño. La cabecera de días la pinta
  * `SemanasConCabecera`, una vez por bloque.
  *
  * `SemanasConCabecera` es el marco que comparten todos los sitios que pintan
@@ -18,7 +18,10 @@
  * acciones — Duplicar (a una o varias semanas, con progresión), Completar /
  * Rellenar (la máquina pone solo en los días libres; deshacible), Publicar y
  * exportar. «Generar semana» con IA ya no vive aquí: esta vista es de reglas
- * (la puerta por bloque sigue en la cabecera del bloque).
+ * (la puerta por bloque sigue en la cabecera del bloque). Debajo, el total de
+ * la semana (`ResumenDeLaSemana`): por disciplina y en h:mm contra las horas
+ * del mapa. Antes era una novena columna a la derecha, casi vacía y alta; el
+ * dueño lo pidió aquí (16-oct) y los siete días se quedaron con su ancho.
  */
 
 import * as React from "react";
@@ -57,23 +60,23 @@ import {
 } from "./estado-semana";
 
 /**
- * Rejilla de la fila: cabecera de semana + 7 días + resumen. La comparten la
- * cabecera de días y la fila de la semana del GRUPO
+ * Rejilla de la fila: cabecera de semana (con el total debajo) + 7 días. La
+ * comparten la cabecera de días y la fila de la semana del GRUPO
  * (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`).
  *
- * Sus mínimos suman `ANCHO_MINIMO_SEMANAS` (9 + 7×6,5 + 9 + 8 huecos de
- * 0,25 = 65,5 rem = 1048 px), y eso tiene que caber en el iPad horizontal
- * (1366) con el lateral abierto: allí la semana del mapa tiene 1052 px. Con
- * la cabecera a 9,5 rem eran 1056 y la semana se desplazaba 4 px de lado.
+ * Sus mínimos suman `ANCHO_MINIMO_SEMANAS` (9 + 7×6,5 + 7 huecos de 0,25 =
+ * 56,25 rem = 900 px), y eso tiene que caber en el iPad horizontal (1366) con
+ * el lateral abierto: allí la semana del mapa tiene 1052 px. Lo que sobra va a
+ * los días (`1fr`), una vez la cabecera llega a sus 11 rem.
  */
-export const COLUMNAS_SEMANA =
-  "grid grid-cols-[minmax(9rem,11rem)_repeat(7,minmax(6.5rem,1fr))_minmax(9rem,11rem)] gap-1";
+export const COLUMNAS_SEMANA = "grid grid-cols-[minmax(9rem,11rem)_repeat(7,minmax(6.5rem,1fr))] gap-1";
 
 /** La suma de los mínimos de `COLUMNAS_SEMANA`: por debajo, la semana se desplaza. */
-export const ANCHO_MINIMO_SEMANAS = "min-w-[65.5rem]";
+export const ANCHO_MINIMO_SEMANAS = "min-w-[56.25rem]";
 
 /**
- * La caja de la cabecera de una semana (la primera columna de la fila). En
+ * La caja de la cabecera de una semana (la primera columna de la fila), con el
+ * total de la semana (`ResumenDeLaSemana`) al final. En
  * iPad los botones de dentro ganan un área táctil de 44 px (`touch-target`):
  * con 6 px de hueco entre filas el de abajo se comería el pie del de arriba.
  * 12 px lo evita (con botones de 36 px, como los de `ACCIONES_DE_SEMANA`,
@@ -136,9 +139,6 @@ export function SemanasConCabecera({ children }: { children: React.ReactNode }) 
               {d}
             </span>
           ))}
-          <span className="px-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
-            Total
-          </span>
         </div>
         {children}
       </div>
@@ -185,12 +185,12 @@ interface MicrocycleGridProps {
   puedeCompletar?: boolean;
   /**
    * Las horas que el mapa de temporada prevé para esta semana, si las conoce
-   * (el resumen las pone detrás del total: «9:45 / 10,5 h»). Sin ellas, solo el total.
+   * (el total de la cabecera las pone detrás: «9:45 / 10,5 h»). Sin ellas, solo el total.
    */
   horasObjetivo?: number | null;
   /**
    * Las asignaciones del plan no se pudieron leer enteras (`data_issues`): el
-   * resumen de la semana dice «—» en vez de ceros que parecen medidos.
+   * total de la semana dice «—» en vez de ceros que parecen medidos.
    */
   lecturaFallida?: boolean;
 }
@@ -333,6 +333,7 @@ export function MicrocycleGrid({
               />
             </div>
           ) : null}
+          <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
         </div>
         {days.map((day) => (
           <DayCell
@@ -343,7 +344,6 @@ export function MicrocycleGrid({
             withinPeriodization={day.within}
           />
         ))}
-        <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
       </div>
     </div>
   );

@@ -3717,6 +3717,42 @@ export type Database = {
           },
         ]
       }
+      trainingpeaks_mmp: {
+        Row: {
+          actividad_id: string
+          created_at: string
+          importacion_id: string
+          mmp: Json
+        }
+        Insert: {
+          actividad_id: string
+          created_at?: string
+          importacion_id: string
+          mmp: Json
+        }
+        Update: {
+          actividad_id?: string
+          created_at?: string
+          importacion_id?: string
+          mmp?: Json
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trainingpeaks_mmp_actividad_id_fkey"
+            columns: ["actividad_id"]
+            isOneToOne: true
+            referencedRelation: "trainingpeaks_activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trainingpeaks_mmp_importacion_id_fkey"
+            columns: ["importacion_id"]
+            isOneToOne: false
+            referencedRelation: "tp_importaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       workout_assignments: {
         Row: {
           actual_tss: number | null

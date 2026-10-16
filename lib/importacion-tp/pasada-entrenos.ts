@@ -1,0 +1,193 @@
+/**
+ * LA PASADA EN SECO DE LOS FICHEROS DE ENTRENO (.FIT) — paso 3 del importador:
+ * de cada atleta, cuántos de sus ficheros casan con una sesión de
+ * TrainingPeaks, cuántos traen potencia y se guardarán (su MMP, para la curva
+ * de potencia), cuántos ya estaban, de cuántas sesiones la curva ya tiene la
+ * potencia por Strava o intervals.icu y cuántos no casan con nada. Sin
+ * escribir nada.
+ *
+ * Lo llama la pantalla de importación. Puro: recibe los ficheros ya leídos
+ * (`fichero-de-entreno.ts`), los CSV del mismo atleta (sus sesiones NUEVAS
+ * también son candidatas: se guardan antes que la potencia) y lo que el atleta
+ * ya tiene (`cruce-core.ts`: sus sesiones de TrainingPeaks guardadas, con o sin
+ * potencia, y sus sesiones vivas).
+ *
+ * ## Las mismas reglas que el servidor
+ *
+ *   · Casar: `casarEntrenos` (que es `emparejarTp`), contra las sesiones
+ *     guardadas MÁS las nuevas de los CSV, sin repetir (por huella). Es lo que
+ *     casará `guardarEntrenos` en el servidor contra la base, cuando las
+ *     nuevas ya estén guardadas.
+ *   · Un mismo fichero en dos ZIP (una copia «(1)», dos descargas que se
+ *     solapan) es UNO: mismo comienzo y misma duración.
+ *   · «Ya con potencia por Strava o intervals.icu»: la sesión se funde con una
+ *     viva que trae vatios de potenciómetro (`emparejarTp` con las vivas,
+ *     como el cruce). Su MMP se guarda IGUAL —si mañana se borra lo de Strava
+ *     (su licencia lo exige al desconectar), la curva no pierde esa salida—,
+ *     pero la curva usa los streams mientras estén (`curva-de-potencia.ts`).
+ */
+
+import { columnasDeActividad } from "./actividad-de-fila";
+import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
+import { grupoDeViva, type VivaDelRango } from "./cruce";
+import type { EntrenoLeido } from "./fichero-de-entreno";
+import type { FilaTp } from "./filas";
+import { unirFicheros } from "./huella";
+import { emparejarTp } from "@/lib/actividades/fusion";
+
+/** Una sesión de TrainingPeaks ya GUARDADA, como la devuelve el cruce. */
+export interface SesionGuardada extends SesionACasar {
+  /** Su huella (la misma que calcula la pantalla para las filas del CSV). */
+  huella: string;
+  /** Ya tiene su MMP guardada (de una importación anterior). */
+  conPotencia: boolean;
+}
+
+/** Lo que se sabe de un atleta (del cruce). Para uno que aún no existe: nada guardado ni vivo. */
+export interface DatosDeEntrenos {
+  guardadas: readonly SesionGuardada[];
+  vivas: readonly VivaDelRango[];
+}
+
+/** Un fichero con sus entrenos ya leídos y su atleta. */
+export interface FicheroConEntrenos {
+  atletaRef: string | null;
+  entrenos: readonly EntrenoLeido[];
+}
+
+/** Un fichero de CSV del mismo atleta: sus sesiones hechas nuevas también son candidatas. */
+export interface FicheroCsvDelAtleta {
+  nombre: string;
+  atletaRef: string | null;
+  filas: readonly FilaTp[];
+}
+
+export interface EntrenosDeAtleta {
+  /** Ficheros de entreno distintos (sin las copias). */
+  ficheros: number;
+  /** Copias del mismo fichero en otro ZIP (mismo comienzo y duración): se descartan. */
+  repetidos: number;
+  /** Casan con una sesión de TrainingPeaks. */
+  casan: number;
+  /** De los que casan, los que traen potencia y se guardarán. */
+  aGuardar: number;
+  /** De esos, los de sesiones que ya tienen la potencia por Strava o intervals.icu. */
+  conPotenciaViva: number;
+  /** De los que casan, los de una sesión que ya tenía su potencia guardada. */
+  yaEstaban: number;
+  /** De los que casan, los que no traen potencia (carrera, nado, bici sin potenciómetro). */
+  sinPotencia: number;
+  /** No casan con ninguna sesión (otro día, otro deporte, otra duración, o la sesión no se importó). */
+  sinCasar: number;
+}
+
+/** Lo que viaja al servidor de cada fichero: lo que casa y su MMP. */
+export interface EntrenoAEnviar {
+  dia: string;
+  deporte: string | null;
+  duracionS: number | null;
+  mmp: EntrenoLeido["mmp"];
+}
+
+/** Los entrenos de un atleta sin las copias (mismo comienzo y duración), en el orden en que llegaron. */
+export function entrenosUnicos(ficheros: readonly FicheroConEntrenos[], atletaRef: string): { unicos: EntrenoLeido[]; repetidos: number } {
+  const vistos = new Set<string>();
+  const unicos: EntrenoLeido[] = [];
+  let repetidos = 0;
+  for (const f of ficheros) {
+    if (f.atletaRef !== atletaRef) continue;
+    for (const e of f.entrenos) {
+      const clave = `${e.inicioMs}|${e.duracionS ?? ""}`;
+      if (vistos.has(clave)) {
+        repetidos++;
+        continue;
+      }
+      vistos.add(clave);
+      unicos.push(e);
+    }
+  }
+  return { unicos, repetidos };
+}
+
+/** Lo que se manda al servidor de un atleta: TODOS sus entrenos distintos (el casado es uno a uno). */
+export function entrenosAEnviar(ficheros: readonly FicheroConEntrenos[], atletaRef: string): EntrenoAEnviar[] {
+  return entrenosUnicos(ficheros, atletaRef).unicos.map(({ dia, deporte, duracionS, mmp }) => ({ dia, deporte, duracionS, mmp }));
+}
+
+/** Las sesiones hechas de los CSV del atleta, sin repetir, con la forma que casa (id = huella). */
+function sesionesDeLosCsv(csv: readonly FicheroCsvDelAtleta[], atletaRef: string): SesionACasar[] {
+  const suyos = csv.filter((f) => f.atletaRef === atletaRef);
+  if (suyos.length === 0) return [];
+  const out: SesionACasar[] = [];
+  for (const { fila, huella } of unirFicheros(atletaRef, suyos.map((f) => ({ nombre: f.nombre, filas: f.filas }))).unicas) {
+    if (!fila.hecho) continue;
+    const columnas = columnasDeActividad({ ...fila, hecho: fila.hecho });
+    if (columnas) out.push({ id: huella, dia: columnas.workout_day, deporte: columnas.sport_type, duracionS: columnas.moving_time_s });
+  }
+  return out;
+}
+
+/**
+ * Las cifras de los ficheros de entreno de UN atleta, o `null` si todavía no
+ * se sabe lo que tiene (la pantalla dice que está comprobando, no inventa un
+ * cero).
+ */
+export function pasadaDeEntrenos(
+  atletaRef: string,
+  ficheros: readonly FicheroConEntrenos[],
+  csv: readonly FicheroCsvDelAtleta[],
+  datos: DatosDeEntrenos | null,
+): EntrenosDeAtleta | null {
+  if (!datos) return null;
+  const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
+
+  // Las guardadas y las nuevas de los CSV, cada huella una vez (la guardada sabe si ya tiene potencia).
+  const porHuella = new Map<string, SesionACasar & { conPotencia: boolean }>();
+  for (const s of datos.guardadas) porHuella.set(s.huella, { id: s.huella, dia: s.dia, deporte: s.deporte, duracionS: s.duracionS, conPotencia: s.conPotencia });
+  for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });
+  const sesiones = [...porHuella.values()];
+
+  // Qué sesiones se funden con una viva que ya trae potencia (la regla del cruce).
+  const conVivaConPotencia = new Set<string>();
+  if (datos.vivas.length > 0 && sesiones.length > 0) {
+    const pareja = emparejarTp(
+      datos.vivas.map(grupoDeViva),
+      sesiones.map((s) => ({
+        id: s.id,
+        athlete_id: "sesion",
+        workout_day: s.dia,
+        start_date_local: `${s.dia}T00:00:00+00:00`,
+        sport_type: s.deporte,
+        moving_time_s: s.duracionS,
+      })),
+    );
+    for (const [id, i] of pareja) if (i != null && datos.vivas[i].conPotencia) conVivaConPotencia.add(id);
+  }
+
+  const casados = casarEntrenos(unicos, sesiones);
+  const r: EntrenosDeAtleta = {
+    ficheros: unicos.length,
+    repetidos,
+    casan: 0,
+    aGuardar: 0,
+    conPotenciaViva: 0,
+    yaEstaban: 0,
+    sinPotencia: 0,
+    sinCasar: 0,
+  };
+  unicos.forEach((e, i) => {
+    const id = casados[i];
+    if (id == null) {
+      r.sinCasar++;
+      return;
+    }
+    r.casan++;
+    if (porHuella.get(id)?.conPotencia) r.yaEstaban++;
+    else if (!e.mmp) r.sinPotencia++;
+    else {
+      r.aGuardar++;
+      if (conVivaConPotencia.has(id)) r.conPotenciaViva++;
+    }
+  });
+  return r;
+}

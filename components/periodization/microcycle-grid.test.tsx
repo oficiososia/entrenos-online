@@ -57,7 +57,7 @@ vi.mock("@/components/export/export-buttons", () => ({
   ZwoExportButton: () => <button type="button">ZWO</button>,
 }));
 
-import { ANCHO_MINIMO_SEMANAS, COLUMNAS_SEMANA, MicrocycleGrid } from "./microcycle-grid";
+import { ANCHO_MINIMO_SEMANAS, COLUMNAS_SEMANA, MicrocycleGrid, SemanasConCabecera } from "./microcycle-grid";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import { estadoDeSemana } from "@/lib/periodization/plan-temporal-state";
 import type { MicrocycleRow } from "@/lib/periodization/queries";
@@ -374,9 +374,11 @@ describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
     const rem = (x: string) => Number(x.replace("rem", ""));
     const cols = COLUMNAS_SEMANA.match(/grid-cols-\[(.+?)\]/)![1]!;
     const minimos = [...cols.matchAll(/minmax\(([\d.]+rem)/g)].map((m) => rem(m[1]!));
-    // cabecera + 7 días (repeat) + total, y 8 huecos de gap-1 (0,25 rem).
+    // Cabecera (con el total debajo) + 7 días (repeat): ni una columna más.
+    expect(minimos).toHaveLength(2);
+    // Y 7 huecos de gap-1 (0,25 rem) entre las 8 columnas.
     const repeticiones = Number(cols.match(/repeat\((\d+)/)![1]);
-    const suma = minimos[0]! + repeticiones * minimos[1]! + minimos[2]! + 8 * 0.25;
+    const suma = minimos[0]! + repeticiones * minimos[1]! + repeticiones * 0.25;
     expect(ANCHO_MINIMO_SEMANAS).toBe(`min-w-[${suma}rem]`);
     expect(suma * 16).toBeLessThanOrEqual(1052);
   });
@@ -389,5 +391,66 @@ describe("La cabecera de la semana en el iPad (QA 16-oct)", () => {
       expect(fila.className).toContain("pointer-coarse:gap-x-2");
       expect(fila.className).toContain("pointer-coarse:gap-y-3");
     }
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+
+describe("El total, debajo de la semana a la izquierda (dueño, 16-oct)", () => {
+  const carrera = (id: string, segundos: number) =>
+    ({
+      id,
+      microcycle_id: "mc-1",
+      scheduled_date: SEMANA_FUTURA_LEJOS,
+      scheduled_time: null,
+      status: "planned",
+      autoria: "tuya",
+      session: null,
+      workout: {
+        id: 1,
+        description: "rodaje",
+        block: { id: 1, disc_code: "carrera", zone_code: "Z2", target_duration_seconds: segundos, target_volume_meters: null },
+      },
+    }) as unknown as MicrocycleRow["assignments"][number];
+
+  const totalDeLaSemana = () => document.querySelector("[data-resumen-total]") as HTMLElement;
+
+  it("va al final de la cabecera de la semana; la fila son la cabecera y los siete días, sin novena columna", () => {
+    render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [carrera("a1", 2700)] })} horasObjetivo={10} />);
+    const resumen = document.querySelector("[data-resumen-semana]") as HTMLElement;
+    const cabecera = resumen.parentElement!;
+    const fila = cabecera.parentElement!;
+    expect(cabecera.textContent).toContain("Sem 1");
+    expect(cabecera.lastElementChild).toBe(resumen);
+    expect(fila.firstElementChild).toBe(cabecera);
+    expect(fila.children).toHaveLength(8);
+    expect(totalDeLaSemana().textContent).toContain("0:45");
+    expect(totalDeLaSemana().textContent).toContain("/ 10 h");
+  });
+
+  it("la cabecera de días no tiene columna «Total»", () => {
+    const { container } = render(<SemanasConCabecera>{null}</SemanasConCabecera>);
+    const dias = container.querySelector('[aria-hidden="true"]')!;
+    expect(dias.children).toHaveLength(8);
+    expect(dias.textContent).not.toMatch(/total/i);
+  });
+
+  it("sigue a lo puesto: al poner, mover o quitar una sesión, el total se rehace con lo nuevo", () => {
+    const { rerender } = render(<MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [carrera("a1", 2700)] })} />);
+    expect(totalDeLaSemana().textContent).toContain("0:45");
+    rerender(
+      <MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [carrera("a1", 2700), carrera("a2", 3600)] })} />,
+    );
+    expect(totalDeLaSemana().textContent).toContain("1:45");
+    rerender(<MicrocycleGrid {...baseProps} microcycle={microciclo({ assignments: [] })} />);
+    expect(totalDeLaSemana().textContent).toContain("0:00");
+  });
+
+  it("si las asignaciones no se pudieron leer, el total dice «—»", () => {
+    render(<MicrocycleGrid {...baseProps} microcycle={microciclo()} horasObjetivo={10} lecturaFallida />);
+    const resumen = document.querySelector("[data-resumen-semana]") as HTMLElement;
+    expect(resumen.textContent).not.toContain("0:00");
+    expect(resumen.textContent).not.toContain("0 ses");
+    expect(totalDeLaSemana().textContent).toContain("—");
   });
 });

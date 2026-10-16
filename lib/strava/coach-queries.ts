@@ -28,7 +28,8 @@ import {
   type AggregateZoneRow,
   type ZoneMetric,
 } from "./zones-aggregate";
-import { curvaDelRango, type LecturaCurvaDePotencia } from "./curva-de-potencia";
+import { curvaDelRango, toMmpInputs, type LecturaCurvaDePotencia } from "./curva-de-potencia";
+import { leerMmpGuardada, type MmpGuardada } from "./mmp-guardada";
 import {
   computeBestEffortsAggregated,
   type AggregatedBestEffort,
@@ -37,7 +38,7 @@ import {
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
-import { leerActividades } from "@/lib/actividades/leer";
+import { esFaltaDeEsquema, leerActividades } from "@/lib/actividades/leer";
 
 export interface ActivityLite {
   /** Id canónico (lib/actividades): el de Strava en decimal, el de intervals.icu (`i…`) o el de TrainingPeaks (`tp-…`). */
@@ -326,10 +327,48 @@ export async function fetchAthleteZonesAggregate(
    Sigue patrón de `fetchAthleteZonesAggregate`.                               */
 /* -------------------------------------------------------------------------- */
 
+/** Ids por consulta a `trainingpeaks_mmp` (una URL con cientos de ids se pasa de largo). */
+const IDS_POR_CONSULTA_MMP = 100;
+
+/**
+ * La MMP guardada (de su fichero .FIT) de las sesiones de TrainingPeaks
+ * `ids`, por id. Si la tabla `trainingpeaks_mmp` no existe todavía (migración
+ * 20261015150000 sin aplicar), no hay ninguna guardada: el mapa sale vacío y
+ * la curva es la de siempre. Cualquier OTRO fallo es un error: una curva sin
+ * la potencia de TrainingPeaks diría «sin potencia» de salidas que la tienen.
+ */
+async function leerMmpDeTrainingPeaks(
+  supabase: SupabaseClient,
+  ids: readonly string[],
+): Promise<{ ok: true; mmp: Map<string, MmpGuardada> } | { ok: false; error: string }> {
+  const mmp = new Map<string, MmpGuardada>();
+  const trozos: string[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) trozos.push(ids.slice(i, i + IDS_POR_CONSULTA_MMP));
+  const respuestas = await Promise.all(
+    trozos.map((trozo) => supabase.from("trainingpeaks_mmp").select("actividad_id, mmp").in("actividad_id", trozo)),
+  );
+  for (const r of respuestas) {
+    if (r.error) {
+      if (esFaltaDeEsquema(r.error)) {
+        console.warn("[fetchAthleteMmp] trainingpeaks_mmp sin la migración 20261015150000: la curva va sin la potencia de TrainingPeaks.");
+        return { ok: true, mmp: new Map() };
+      }
+      return { ok: false, error: r.error.message };
+    }
+    for (const fila of (r.data ?? []) as Array<{ actividad_id: string; mmp: unknown }>) {
+      const m = leerMmpGuardada(fila.mmp);
+      if (m) mmp.set(fila.actividad_id, m);
+    }
+  }
+  return { ok: true, mmp };
+}
+
 /**
  * La curva de potencia (MMP) del atleta en un rango de días y, si se pide, en
  * el de comparación. UNA lectura de actividades con sus streams cubre los dos
  * (`leerActividades` pagina: «todo» no se corta en mil filas). Solo ciclismo.
+ * Las salidas de TrainingPeaks sin streams entran con la MMP de su fichero, si
+ * se guardó (`leerMmpDeTrainingPeaks`): solo se pregunta por esas.
  *
  * Un fallo de lectura es `ok: false`, NUNCA una curva vacía: la pantalla tiene
  * que poder decir «no se pudo leer» y no «no hay salidas con potencia».
@@ -351,11 +390,27 @@ export async function fetchAthleteMmp(
     console.error("[fetchAthleteMmp]", lectura.error);
     return { ok: false, error: lectura.error };
   }
+
+  const idsTp = lectura.actividades.flatMap((a) =>
+    a.trainingpeaks_id && sportToDiscipline(a.sport_type) === "ciclismo" && toMmpInputs([a]).length === 0
+      ? [a.trainingpeaks_id]
+      : [],
+  );
+  let mmpTp = new Map<string, MmpGuardada>();
+  if (idsTp.length > 0) {
+    const r = await leerMmpDeTrainingPeaks(supabase, idsTp);
+    if (!r.ok) {
+      console.error("[fetchAthleteMmp] trainingpeaks_mmp", r.error);
+      return { ok: false, error: r.error };
+    }
+    mmpTp = r.mmp;
+  }
+
   return {
     ok: true,
-    actual: curvaDelRango(lectura.actividades, rango.desde, rango.hasta),
+    actual: curvaDelRango(lectura.actividades, rango.desde, rango.hasta, mmpTp),
     anterior: rango.anterior
-      ? curvaDelRango(lectura.actividades, rango.anterior.desde, rango.anterior.hasta)
+      ? curvaDelRango(lectura.actividades, rango.anterior.desde, rango.anterior.hasta, mmpTp)
       : null,
   };
 }

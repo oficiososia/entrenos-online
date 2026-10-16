@@ -48,6 +48,7 @@ export function ResultadoDeCrear({
   sesiones = null,
   onReintentarSesiones = () => {},
   reintentando = false,
+  ademas = null,
 }: {
   resultado: ResultadoAplicar;
   grupos: readonly GrupoExistente[];
@@ -56,13 +57,20 @@ export function ResultadoDeCrear({
   sesiones?: EstadoDeSesiones | null;
   onReintentarSesiones?: () => void;
   reintentando?: boolean;
+  /**
+   * Lo que la importación guarda además, debajo de las sesiones (F5: la potencia
+   * de los ficheros de entreno, `potencia-importada.tsx`): cuenta para
+   * «Deshacer» y, mientras trabaja, el resultado sigue «guardando».
+   */
+  ademas?: { nodo: React.ReactNode; guardado: number; trabajando: boolean } | null;
 }) {
   const [deshecho, setDeshecho] = React.useState<DeshechoOk | null>(null);
   const creados = resultado.atletas;
   const guardadas = sesionesGuardadas(sesiones);
   const planificadas = planificadasGuardadas(sesiones);
-  const hayAlgo = creados.length > 0 || resultado.gruposCreados.length > 0 || guardadas > 0 || planificadas > 0;
-  const trabajando = sesiones?.fase === "trabajando";
+  const hayAlgo =
+    creados.length > 0 || resultado.gruposCreados.length > 0 || guardadas > 0 || planificadas > 0 || (ademas?.guardado ?? 0) > 0;
+  const trabajando = sesiones?.fase === "trabajando" || ademas?.trabajando === true;
   const parado = sesiones?.fase === "parado";
   const hecho = enumerar([
     ...(creados.length > 0 ? [plural(creados.length, "atleta creado", "atletas creados")] : []),
@@ -162,6 +170,7 @@ export function ResultadoDeCrear({
       {sesiones ? (
         <SesionesImportadas estado={sesiones} onReintentar={onReintentarSesiones} reintentando={reintentando} />
       ) : null}
+      {ademas?.nodo ?? null}
 
       <div className="flex flex-wrap items-start gap-3">
         {resultado.importacionId && hayAlgo && !trabajando ? (

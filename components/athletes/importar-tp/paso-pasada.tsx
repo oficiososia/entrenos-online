@@ -16,8 +16,14 @@
  * de hoy, con el porqué de las que no. Para un atleta que aún no existe no hay
  * umbrales: «sin carga hasta que tenga umbrales».
  *
+ * Los ficheros de entreno (.FIT) de cada atleta van en su tarjeta (o en una
+ * suya si no trae CSV): cuántos casan con su sesión, de cuántos se guardará la
+ * potencia para la curva (y cuántos de esos ya la tienen por Strava o
+ * intervals.icu), cuántos ya estaban y cuántos no casan (`pasada-entrenos.ts`).
+ *
  * El botón dice las cifras: «Crear N atletas e importar M sesiones» / «Importar
- * M sesiones» / «Importar P días planificados» / «Crear N atletas».
+ * M sesiones» / «Importar P días planificados» / «Importar la potencia de Q
+ * sesiones» / «Crear N atletas».
  *
  * Las cifras las calcula `pasadaEnSeco` (lib/importacion-tp); aquí solo se
  * pintan. El texto de la casilla es el de `consentimiento.ts`.
@@ -29,6 +35,7 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { CONSENTIMIENTO_TEXTO } from "@/lib/importacion-tp/consentimiento";
 import type { CruceDeAtleta, TssFrenteATp } from "@/lib/importacion-tp/cruce";
+import type { EntrenosDeAtleta } from "@/lib/importacion-tp/pasada-entrenos";
 import type { PasadaEnSeco, TarjetaDeAtleta } from "@/lib/importacion-tp/pasada-en-seco";
 import { Cartel, Etiqueta, Paso } from "./bloques";
 import { etiquetaDelBoton, fechaCorta, planificadasAlCorpus, plural, rangoCorto } from "./formato";
@@ -62,10 +69,23 @@ export interface PasoPasadaProps {
   onCrear: () => void;
   /** La lectura de lo que ya tienen los atletas que existen (el cruce). */
   lectura: { cargando: boolean; error: string | null; onReintentar: () => void };
+  /** Los ficheros de entreno de cada atleta que los trae (`null` = comprobando lo que ya tiene). */
+  entrenos?: ReadonlyMap<string, EntrenosDeAtleta | null>;
+  /** Sesiones a las que se guardará la potencia de su fichero (suma de los atletas). */
+  potenciasNuevas?: number;
+  /** ZIP con ficheros de entreno y sin atleta: no entran. */
+  entrenosSinAtleta?: ReadonlyArray<{ nombre: string; ficheros: number }>;
 }
+
+const SIN_ENTRENOS: ReadonlyMap<string, EntrenosDeAtleta | null> = new Map();
 
 export function PasoPasada(p: PasoPasadaProps) {
   const hayFicheros = p.pasada.atletas.length > 0;
+  const entrenos = p.entrenos ?? SIN_ENTRENOS;
+  const potenciasNuevas = p.potenciasNuevas ?? 0;
+  const entrenosSinAtleta = p.entrenosSinAtleta ?? [];
+  const conTarjeta = new Set(p.pasada.atletas.map((t) => t.atletaRef));
+  const soloEntrenos = [...entrenos.keys()].filter((ref) => !conTarjeta.has(ref));
   return (
     <Paso
       id="paso-pasada"
@@ -94,7 +114,7 @@ export function PasoPasada(p: PasoPasadaProps) {
               Se guardarán <strong className="font-medium">{plural(p.sesionesNuevas, "sesión hecha", "sesiones hechas")}</strong>
               , sin repetir lo que ya está.
             </>
-          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 ? (
+          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 && potenciasNuevas === 0 ? (
             <span className="text-muted-foreground">No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba.</span>
           ) : null}
           {p.planificadasNuevas > 0 ? (
@@ -104,6 +124,16 @@ export function PasoPasada(p: PasoPasadaProps) {
                 {planificadasAlCorpus(p.planificadasNuevas, p.temporadasNuevas)}
               </strong>
               .
+            </>
+          ) : null}
+          {potenciasNuevas > 0 ? (
+            <>
+              {" "}
+              Se guardará{" "}
+              <strong className="font-medium" data-testid="potencias-nuevas">
+                la potencia de {plural(potenciasNuevas, "sesión", "sesiones")}
+              </strong>{" "}
+              para la curva.
             </>
           ) : null}
         </p>
@@ -147,7 +177,7 @@ export function PasoPasada(p: PasoPasadaProps) {
             onClick={p.onCrear}
           >
             {p.creando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas)}
+            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas)}
           </Button>
           <p id="motivo-de-crear" className="text-sm text-muted-foreground" data-testid="motivo-de-crear">
             {p.motivoApagado ?? "Podrás deshacerlo."}
@@ -155,7 +185,7 @@ export function PasoPasada(p: PasoPasadaProps) {
         </div>
       </div>
 
-      {p.pasada.sinAsignar.length > 0 ? (
+      {p.pasada.sinAsignar.length > 0 || entrenosSinAtleta.length > 0 ? (
         <Cartel tono="aviso" titulo="Ficheros sin atleta: no entran" role="status" testId="sin-asignar">
           <ul className="mt-1 list-disc pl-5">
             {p.pasada.sinAsignar.map((f, i) => (
@@ -163,16 +193,30 @@ export function PasoPasada(p: PasoPasadaProps) {
                 {f.nombre} ({plural(f.filas, "fila", "filas")})
               </li>
             ))}
+            {entrenosSinAtleta.map((f, i) => (
+              <li key={`entrenos-${f.nombre}-${i}`} className="break-all">
+                {f.nombre} ({plural(f.ficheros, "fichero de entreno", "ficheros de entreno")})
+              </li>
+            ))}
           </ul>
           <p className="mt-1">Elige su atleta en el paso 2.</p>
         </Cartel>
       ) : null}
 
-      {p.pasada.atletas.length > 0 ? (
+      {p.pasada.atletas.length > 0 || soloEntrenos.length > 0 ? (
         <ul className="flex flex-col gap-3" data-testid="tarjetas-de-atletas">
           {p.pasada.atletas.map((t) => (
             <li key={t.atletaRef}>
-              <Tarjeta t={t} quien={p.nombres.get(t.atletaRef)} />
+              <Tarjeta
+                t={t}
+                quien={p.nombres.get(t.atletaRef)}
+                entrenos={entrenos.has(t.atletaRef) ? <Entrenos e={entrenos.get(t.atletaRef) ?? null} /> : null}
+              />
+            </li>
+          ))}
+          {soloEntrenos.map((ref) => (
+            <li key={ref}>
+              <TarjetaDeEntrenos quien={p.nombres.get(ref)} e={entrenos.get(ref) ?? null} />
             </li>
           ))}
         </ul>
@@ -181,7 +225,7 @@ export function PasoPasada(p: PasoPasadaProps) {
   );
 }
 
-function Tarjeta({ t, quien }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | undefined }) {
+function Tarjeta({ t, quien, entrenos }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | undefined; entrenos: React.ReactNode }) {
   return (
     <article
       aria-label={quien?.nombre ?? t.atletaRef}
@@ -217,6 +261,8 @@ function Tarjeta({ t, quien }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | und
           Comprobando lo que ya tiene en Strava, intervals.icu y TrainingPeaks…
         </p>
       ) : null}
+
+      {entrenos}
 
       {t.temporadas.length > 0 ? (
         <ul className="flex flex-col gap-0.5 text-sm" aria-label="Temporadas">
@@ -254,6 +300,59 @@ function Tarjeta({ t, quien }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | und
         </p>
       ) : null}
     </article>
+  );
+}
+
+/** La tarjeta de un atleta que solo trae ficheros de entreno (ningún CSV de resumen). */
+function TarjetaDeEntrenos({ quien, e }: { quien: NombreDeAtleta | undefined; e: EntrenosDeAtleta | null }) {
+  return (
+    <article
+      aria-label={quien?.nombre ?? "Atleta sin nombre"}
+      data-testid="tarjeta-de-atleta"
+      className="flex flex-col gap-3 rounded-lg border border-border p-3"
+    >
+      <header className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <h3 className="text-base font-medium">{quien?.nombre ?? "Atleta sin nombre"}</h3>
+        {quien ? (
+          <Etiqueta tono={quien.nueva ? "ok" : "neutro"}>{quien.nueva ? "Se creará" : "Ya está en tu lista"}</Etiqueta>
+        ) : null}
+      </header>
+      <Entrenos e={e} />
+    </article>
+  );
+}
+
+/** Los ficheros de entreno de un atleta: qué casa, qué potencia se guarda, qué no. */
+function Entrenos({ e }: { e: EntrenosDeAtleta | null }) {
+  if (!e) {
+    return (
+      <p className="text-sm text-muted-foreground" data-testid="entrenos-pendiente">
+        Comprobando con qué sesiones casan sus ficheros de entreno…
+      </p>
+    );
+  }
+  const aparte = [
+    e.sinPotencia > 0 ? plural(e.sinPotencia, "casa sin potencia (nada que guardar)", "casan sin potencia (nada que guardar)") : null,
+    e.repetidos > 0 ? `${plural(e.repetidos, "repetido entre ZIP", "repetidos entre ZIP")}: se descartan` : null,
+  ].filter(Boolean);
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3" data-testid="entrenos">
+      <p className="text-sm font-medium">
+        Ficheros de entreno → curva de potencia{" "}
+        <span className="font-normal text-muted-foreground">({plural(e.ficheros, "fichero", "ficheros")})</span>
+      </p>
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm sm:grid-cols-4">
+        <Cifra titulo="Casan con su sesión" valor={e.casan} />
+        <Cifra
+          titulo="Potencia nueva"
+          valor={e.aGuardar}
+          nota={e.conPotenciaViva > 0 ? `${e.conPotenciaViva.toLocaleString("es-ES")} ya con Strava / intervals.icu` : undefined}
+        />
+        <Cifra titulo="Potencia ya guardada" valor={e.yaEstaban} />
+        <Cifra titulo="Sin sesión con que casar" valor={e.sinCasar} nota={e.sinCasar > 0 ? "no se guardan" : undefined} />
+      </dl>
+      {aparte.length > 0 ? <p className="text-xs text-muted-foreground">{aparte.join(" · ")}</p> : null}
+    </div>
   );
 }
 

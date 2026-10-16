@@ -57,8 +57,8 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     // La #2 de Strava (enero) queda fuera del rango; la #1 y la i1 son UNA sesión; la i2 es otra.
     // (el orden no importa: `emparejarTp` reparte globalmente)
     expect([...a1.vivas].sort((x, y) => x.dia.localeCompare(y.dia))).toEqual([
-      { dia: "2026-04-02", deporte: "Run", duracionS: 3600 },
-      { dia: "2026-04-05", deporte: "Ride", duracionS: 5400 },
+      { dia: "2026-04-02", deporte: "Run", duracionS: 3600, conPotencia: false },
+      { dia: "2026-04-05", deporte: "Ride", duracionS: 5400, conPotencia: false },
     ]);
     expect(a1.huellas).toHaveLength(1);
     expect(a1.huellas[0]).toContain("a1|2026-03-01|run|rodaje|");
@@ -133,5 +133,45 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     expect(await leerCruce(bd.cliente(), COACH, [], "2026-03-01", "2026-04-30")).toEqual({ ok: true, atletas: [] });
     const r = await leerCruce(bd.cliente(), COACH, ["a2", "a2"], "2026-03-01", "2026-04-30");
     expect(r.ok && r.atletas).toHaveLength(1);
+  });
+});
+
+describe("leerCruce — con ficheros de entreno (.FIT)", () => {
+  it("de los que traen ficheros: sus sesiones de TrainingPeaks del rango, por huella, y cuáles tienen ya su potencia", async () => {
+    const bd = baseDeDatos();
+    await guardarSesiones(bd.cliente(), COACH, "imp-1", "a1", [sesion("2026-03-01"), sesion("2026-03-02")]);
+    const conPotencia = bd.filas("trainingpeaks_activities")[0];
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: conPotencia.id, importacion_id: "imp-1", mmp: { "5": 400 } }];
+
+    const r = await leerCruce(bd.cliente(), COACH, ["a1", "a2"], "2026-03-01", "2026-04-30", ["a1"]);
+    if (!r.ok) throw new Error(r.error);
+    const a1 = r.atletas.find((a) => a.atletaId === "a1")!;
+    expect(a1.sesionesTp?.map((s) => [s.dia, s.deporte, s.duracionS, s.conPotencia])).toEqual([
+      ["2026-03-01", "Run", 3600, true],
+      ["2026-03-02", "Run", 3600, false],
+    ]);
+    expect(a1.sesionesTp?.[0].huella).toBe(conPotencia.huella);
+    // Su id interno (`tp-…`) no viaja: la pantalla las conoce por la huella.
+    expect(JSON.stringify(a1.sesionesTp)).not.toContain(String(conPotencia.id));
+    // Quien no trae ficheros de entreno no lo pide (ni toca la tabla de la potencia por él).
+    expect(r.atletas.find((a) => a.atletaId === "a2")?.sesionesTp).toBeUndefined();
+  });
+
+  it("sin la tabla de la potencia (migración sin aplicar): se DICE por el camino normal, no «ninguna tiene potencia»", async () => {
+    const bd = baseDeDatos();
+    await guardarSesiones(bd.cliente(), COACH, "imp-1", "a1", [sesion("2026-03-01")]);
+    bd.ausentes.add("trainingpeaks_mmp");
+    const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30", ["a1"]);
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toMatch(/potencia/);
+    expect(console.error).toHaveBeenCalled();
+  });
+
+  it("un import solo de CSV no pregunta por la potencia (aunque la tabla no exista)", async () => {
+    const bd = baseDeDatos();
+    bd.ausentes.add("trainingpeaks_mmp");
+    const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");
+    expect(r.ok).toBe(true);
+    expect(bd.hechas("select", "trainingpeaks_mmp")).toHaveLength(0);
   });
 });

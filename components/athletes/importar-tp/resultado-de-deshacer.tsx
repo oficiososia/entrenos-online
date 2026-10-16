@@ -23,6 +23,11 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
     <div className="flex flex-col gap-2" data-testid="deshecho" role="status">
       <p className="text-sm font-medium">
         Deshecho: {plural(resultado.sesionesBorradas, "sesión borrada", "sesiones borradas")},{" "}
+        {resultado.potenciasBorradas > 0 ? (
+          <span data-testid="potencias-borradas">
+            la potencia de {plural(resultado.potenciasBorradas, "sesión", "sesiones")},{" "}
+          </span>
+        ) : null}
         <span data-testid="planificadas-borradas">
           {plural(resultado.planificadasBorradas, "día planificado borrado", "días planificados borrados")}
         </span>

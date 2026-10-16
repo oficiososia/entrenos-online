@@ -4,7 +4,7 @@
  * comprueba aquí es la TRADUCCIÓN a la forma de la Foto (por disciplina y por
  * zona); qué cuenta y cuánto lo decide la cuenta única
  * (`totales-por-disciplina.ts`), y por eso la Foto dice lo mismo que la
- * columna TOTAL de la semana.
+ * total de la semana.
  */
 import { describe, expect, it } from "vitest";
 
@@ -80,7 +80,7 @@ describe("lo puesto en una semana", () => {
     expect(m.get("s2")!.por_disciplina.carrera!.planned_duration_s).toBe(900);
   });
 
-  it("dice lo mismo que la columna TOTAL de la semana (la misma cuenta)", () => {
+  it("dice lo mismo que el total de la semana (la misma cuenta)", () => {
     const semana = [
       entreno({ disciplina: "ciclismo", zona: "Z2", durationS: 3600, planS: 3000 }),
       entreno({ disciplina: "natacion", zona: "Z2", volumeM: 2500 }),
