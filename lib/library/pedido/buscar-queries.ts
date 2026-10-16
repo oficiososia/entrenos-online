@@ -20,7 +20,7 @@ import { generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
-import { buscarEnLaBiblioteca, type Candidato, type Encontrado } from "./buscar";
+import { buscarEnLaBiblioteca, celdaDelTerreno, terrenoDelPedido, type Candidato, type Encontrado } from "./buscar";
 import type { Pedido } from "./leer-pedido";
 
 type Db = SupabaseClient<Database>;
@@ -33,10 +33,15 @@ export const BAJADAS_MAXIMAS = 5;
 /** El nivel de referencia: donde él escribe y desde donde se baja. */
 export const NIVEL_DE_REFERENCIA = 10;
 
+/** Un peldaño de N10 de una celda, con si es SUYO (`esDelEntrenador`): de lo suyo sale su terreno. */
+export interface PeldanoDeLaCelda extends PeldanoComparable {
+  suyo: boolean;
+}
+
 export interface CandidatosDelPedido {
   candidatos: Candidato[];
   /** Por objetivo, sus peldaños de N10 (para elegir celda y para que la IA no los vea). */
-  porObjetivo: Map<string, PeldanoComparable[]>;
+  porObjetivo: Map<string, PeldanoDeLaCelda[]>;
   /**
    * SUS peldaños de N10 de esa disciplina·zona, de todos los objetivos
    * (`esDelEntrenador`): el listón de «más dura que lo suyo» (`dureza.ts`).
@@ -94,7 +99,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
   if (e4) return { ok: false, error: FALLO };
 
   const candidatos: Candidato[] = [];
-  const porObjetivo = new Map<string, PeldanoComparable[]>();
+  const porObjetivo = new Map<string, PeldanoDeLaCelda[]>();
   const suyosN10: string[] = [];
   for (const w of filas ?? []) {
     const b = bloquePorId.get(w.block_id);
@@ -113,7 +118,7 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
     if (n === nivel) candidatos.push(c);
     if (n === NIVEL_DE_REFERENCIA) {
       const lista = porObjetivo.get(objetivo) ?? [];
-      lista.push({ workout_id: w.id, variation_index: c.variation_index!, texto: c.texto });
+      lista.push({ workout_id: w.id, variation_index: c.variation_index!, texto: c.texto, suyo: esDelEntrenador(w.source) });
       porObjetivo.set(objetivo, lista);
       if (esDelEntrenador(w.source) && c.texto) suyosN10.push(c.texto);
     }
@@ -164,7 +169,7 @@ export async function buscarPedido(
   supabase: Db,
   pedido: Pedido,
   nivel: number,
-): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoComparable[]>; suyosN10?: string[] }>> {
+): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoDeLaCelda[]>; suyosN10?: string[] }>> {
   const r = await leerCandidatos(supabase, pedido, nivel);
   if (!r.ok) return r;
   return {
@@ -179,16 +184,22 @@ export async function buscarPedido(
 
 /**
  * La celda donde se guarda lo que proponga la IA: el objetivo que nombró, el
- * que trae quien lo monta, o el de la celda donde más escribe esa zona; si
- * no escribe ninguna, «Desarrollo».
+ * que trae quien lo monta, o la celda de SU terreno (`celdaDelTerreno`: sin
+ * «puerto / subida / subiendo / cuesta», su celda de llano — 16-oct: «bici Z4»
+ * caía en su celda de puerto, «Activar»); sin peldaños suyos, la celda donde
+ * más se escribe esa zona; si no hay ninguna, «Desarrollo».
  */
 export function objetivoDelPedido(
   pedido: Pedido,
-  porObjetivo: ReadonlyMap<string, readonly PeldanoComparable[]>,
+  porObjetivo: ReadonlyMap<string, readonly (PeldanoComparable & { suyo?: boolean })[]>,
   delAnfitrion?: string | null,
 ): string {
   if (pedido.objetivo) return pedido.objetivo;
   if (delAnfitrion) return delAnfitrion;
+  const suyos = new Map<string, string[]>();
+  for (const [o, l] of porObjetivo) suyos.set(o, l.filter((p) => p.suyo === true).map((p) => p.texto));
+  const porTerreno = celdaDelTerreno(terrenoDelPedido(pedido.contexto), suyos);
+  if (porTerreno) return porTerreno;
   let mejor: string | null = null;
   let max = 0;
   for (const [o, l] of porObjetivo) {

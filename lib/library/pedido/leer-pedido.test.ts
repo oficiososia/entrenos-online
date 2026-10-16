@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
+import { leerPedido, textoDeLoQueFalta, type Pedido } from "@/lib/library/pedido/leer-pedido";
 
 type Esperado = Partial<Pick<Pedido, "disciplina" | "duracionS" | "metros" | "zona" | "forma" | "pieza" | "contexto" | "objetivo" | "zonaDelResto">>;
 
@@ -117,5 +117,57 @@ describe("la serie que él dice (16-oct: «tres dos descanso» salían sin leer)
   it("sin serie dicha, `null`", () => {
     expect(leerPedido("2 h bici series Z4").serie).toBeNull();
     expect(leerPedido("1h30 rodaje Z2").serie).toBeNull();
+  });
+});
+
+describe("16-oct · lo que encontró el validador con 14 pedidos reales", () => {
+  it("«carrera 10x400»: el deporte está leído, solo falta la zona; y la serie son 10 de 400 m", () => {
+    const p = leerPedido("carrera 10x400");
+    expect(p.disciplina).toBe("carrera");
+    expect(p.falta).toEqual(["zona"]);
+    expect(textoDeLoQueFalta(p.falta)).toBe("Di la zona.");
+    expect(p.serie).toMatchObject({ repeticiones: 10, trabajo: 400, unidadDelTrabajo: "m" });
+    expect(p.forma).toBe("series");
+  });
+
+  it("lo que falta, en una frase que solo pide eso", () => {
+    expect(textoDeLoQueFalta(leerPedido("2 h Z4").falta)).toBe("Di el deporte.");
+    expect(textoDeLoQueFalta(leerPedido("2 h series").falta)).toBe("Di el deporte y la zona.");
+    expect(textoDeLoQueFalta(leerPedido("2 h bici Z4").falta)).toBeNull();
+    // La duración no es imprescindible: no sale en la frase.
+    expect(textoDeLoQueFalta(leerPedido("bici Z4").falta)).toBeNull();
+    expect(leerPedido("bici Z4").falta).toEqual(["duracion"]);
+  });
+
+  it.each([
+    ["bici 2h40’ PZ2", 9600],
+    ["bici 2h40’PZ2", 9600],
+    ["bici 2 h 40 Z2", 9600],
+    ["bici 2h40 Z2", 9600],
+    ["bici 1h15 Z2", 4500],
+    ["bici 160’ PZ2", 9600],
+  ])("«%s» se lee entero (%i s)", (frase, s) => {
+    const p = leerPedido(frase);
+    expect(p.duracionS).toBe(s);
+    expect(p.zona).toBe("Z2");
+    expect(p.sinLeer).toBe("");
+    expect(p.falta).toEqual([]);
+  });
+
+  it("su notación «2h40’ PZ2» y «fondo» son un continuo, no 4x40’", () => {
+    expect(leerPedido("bici 2h40’ PZ2").forma).toBe("continuo");
+    expect(leerPedido("bici 160’ PZ2").forma).toBe("continuo");
+    expect(leerPedido("3 h bici fondo")).toMatchObject({ duracionS: 10800, zona: "Z2", forma: "continuo" });
+    // Con series dichas mandan las series.
+    expect(leerPedido("bici 2h40’ PZ2 con 3x10’ PZ4").forma).toBe("series");
+    // «2 h bici Z4» no dice forma.
+    expect(leerPedido("2 h bici Z4").forma).toBeNull();
+  });
+
+  it("«Z2 con cambios de ritmo»: pide cambios, y la zona sigue siendo la Z2", () => {
+    const p = leerPedido("1h30 carrera Z2 con cambios de ritmo");
+    expect(p).toMatchObject({ zona: "Z2", cambios: true, zonaDeLosCambios: null, sinLeer: "" });
+    expect(leerPedido("2 h bici Z2 con cambios a Z4")).toMatchObject({ zona: "Z2", cambios: true, zonaDeLosCambios: "Z4" });
+    expect(leerPedido("2 h bici Z2").cambios).toBe(false);
   });
 });

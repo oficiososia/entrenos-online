@@ -60,3 +60,26 @@ describe("leerEntreno", () => {
     expect(l.volumen).toBe("48'");
   });
 });
+
+describe("leerEntreno · el punto antes de SU descanso (16-oct: se guardaba «16x1' PZ4 en llano.»)", () => {
+  it.each([
+    ["16x1’ PZ4 en llano. R’:1’PZ1", "16x1' PZ4 en llano. R':1'PZ1", 60],
+    ["11x2’ PZ4 en llano. R’:2’PZ1", "11x2' PZ4 en llano. R':2'PZ1", 120],
+    ["10x2’ PZ5 cuesta 5%. R’:2’ activo", "10x2' PZ5 cuesta 5%. R':2' activo", 120],
+  ])("«%s» se lee entero, con su descanso", (texto, principal, descanso) => {
+    const l = leerEntreno(texto, "ciclismo");
+    if (l.estado !== "uno") throw new Error(l.estado);
+    expect(l.partes).toHaveLength(1);
+    expect(l.principal).toBe(principal);
+    expect(l.ambar).toBe(false);
+    const rep = l.estructura!.steps[0]!;
+    expect(rep.type).toBe("repeat");
+    expect(rep.children?.[1]).toMatchObject({ type: "rest", duration_s: descanso });
+  });
+
+  it("si la serie ya tiene su descanso, el segundo «R:» es la pausa entre series y sigue aparte", () => {
+    const l = leerEntreno("2x30\" al 100% R’=3’. R:5’Z1  + 3x20\" al 100% R’=2’", "ciclismo");
+    if (l.estado !== "uno") throw new Error(l.estado);
+    expect(l.principal).toBe("2x30\" al 100% R'=3'.");
+  });
+});

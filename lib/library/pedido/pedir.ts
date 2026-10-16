@@ -32,7 +32,7 @@ import type { Encontrado } from "./buscar";
 import { buscarPedido, objetivoDelPedido, NIVEL_DE_REFERENCIA } from "./buscar-queries";
 import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
 import { nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
-import { leerPedido, type Pedido } from "./leer-pedido";
+import { leerPedido, textoDeLoQueFalta, type Pedido } from "./leer-pedido";
 import { lineasDeLaSesion } from "./marco";
 import { nivelesSinDerivar, violacionSinDerivar } from "./editar-propuesta";
 
@@ -152,7 +152,7 @@ export async function proponer(
 ): Promise<Resultado<ResultadoDeProponer>> {
   const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
   const nivelDelAtleta = nivelDe(e);
-  if (!pedido.disciplina || !pedido.zona) return { ok: false, error: "Di el deporte y la zona." };
+  if (!pedido.disciplina || !pedido.zona) return { ok: false, error: textoDeLoQueFalta(pedido.falta) ?? "Di el deporte y la zona." };
   const b = await buscarPedido(supabase, pedido, nivelDelAtleta);
   if (!b.ok) return b;
   const busqueda: ResultadoDeBuscar = { pedido, nivel: nivelDelAtleta, encontrados: b.data.encontrados };

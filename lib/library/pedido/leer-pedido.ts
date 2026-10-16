@@ -9,8 +9,13 @@
  * escribe (`4x12' PZ4`, leída con `parseWorkoutDescription`), el contexto
  * («en llano», «subiendo puerto»), el objetivo de su biblioteca si lo nombra y
  * la zona del resto («resto en Z2») y la SERIE que dice («tres series de 5
- * minutos con dos de descanso», «r=2'»: `serie.ts`; los números en palabra
- * también). La duración pedida NO se redondea: su
+ * minutos con dos de descanso», «r=2'», o la de la pieza: «carrera 10x400» son
+ * 10 de 400 m aunque no diga zona: `serie.ts`; los números en palabra
+ * también), si pide CAMBIOS («Z2 con cambios de ritmo»: `cambios`, que
+ * `verificar.ts` deja pasar) y la forma que dice su notación: «fondo» y una
+ * duración pegada a su zona («2h40’ PZ2») son un continuo. Lo que falta
+ * (`falta`) es solo lo que no dijo, y `textoDeLoQueFalta` es la frase que lo
+ * pide. La duración pedida NO se redondea: su
  * grano (`roundCoachSessionMinutes`, coach-duration.ts) es para las dosis que
  * él ESCRIBE, no para lo que pide — «1h15» es 1h15 (16-oct). Lo que queda sin
  * leer se devuelve tal cual: la
@@ -48,6 +53,18 @@ export const PALABRAS_DE_ZONA: Readonly<Record<string, string>> = {
   vo2: "Z5",
   vo2max: "Z5",
 };
+
+/**
+ * Las palabras de `PALABRAS_DE_ZONA` que además dicen la FORMA: «fondo» es un
+ * continuo (16-oct: «3 h bici fondo» salía 4x40’).
+ */
+const PALABRAS_DE_CONTINUO: ReadonlySet<string> = new Set(["fondo"]);
+
+/** Una duración seguida de SU zona («2h40’ PZ2»): en su notación, un tramo continuo. */
+const PEGADA_A_SU_ZONA = /^\s*pz\s*[1-8]\b/;
+
+/** La zona con la que se mide la serie de una pieza que no dice zona («10x400»). */
+const PIEZA_SIN_ZONA = "SIN_ZONA";
 
 const DEPORTES: ReadonlyArray<[RegExp, DisciplineCode]> = [
   [/\b(bici|bicicleta|ciclismo|rodillo|mtb|carretera|btt)\b/, "ciclismo"],
@@ -126,10 +143,37 @@ export interface Pedido {
    * cumplirla (`verificar.ts`) y la búsqueda solo trae lo que encaja.
    */
   serie: SerieDelPedido | null;
+  /**
+   * «Z2 con cambios de ritmo»: pide cambios por ENCIMA de la zona dentro del
+   * continuo. Lo lee `verificar.ts` para permitirlos. Opcional en el tipo
+   * (quien monta un pedido a mano no tiene que decirlo); `leerPedido` lo da siempre.
+   */
+  cambios?: boolean;
+  /** «con cambios a Z4»: la zona de los cambios, si la dice. */
+  zonaDeLosCambios?: string | null;
   /** Lo que el lector no ha entendido, literal. Vacío = todo leído. */
   sinLeer: string;
-  /** Lo que falta para buscar. */
+  /**
+   * Lo que falta. Sin deporte o sin zona no se busca; la duración solo se
+   * pide si nada la dice: una pieza escrita o una serie entera
+   * («carrera 10x400») ya dicen cuánto trabajo es.
+   */
   falta: CampoDelPedido[];
+}
+
+/**
+ * Lo que se le dice cuando no se puede buscar ni proponer: SOLO lo que falta
+ * de lo imprescindible (deporte y zona), nunca lo que ya dijo. «carrera 10x400»
+ * → «Di la zona.» (16-oct: salía «Di el deporte y la zona.» con el deporte leído).
+ * `null` si no falta nada de eso.
+ */
+export function textoDeLoQueFalta(falta: readonly CampoDelPedido[]): string | null {
+  const deporte = falta.includes("disciplina");
+  const zona = falta.includes("zona");
+  if (deporte && zona) return "Di el deporte y la zona.";
+  if (deporte) return "Di el deporte.";
+  if (zona) return "Di la zona.";
+  return null;
 }
 
 /* ========================================================================== */
@@ -176,6 +220,12 @@ export function leerPedido(
   let objetivo: string | null = null;
   let zonaDelResto: string | null = null;
   let serie: SerieDelPedido | null = null;
+  let cambios = false;
+  let zonaDeLosCambios: string | null = null;
+  // La duración escrita pegada a SU zona («2h40’ PZ2», «160’ PZ2») es, en su
+  // notación, un tramo continuo; «fondo» también.
+  let duracionEnSuNotacion = false;
+  let palabraDeContinuo = false;
 
   // 1. El deporte (antes que la pieza: decide cómo se lee un `200` desnudo).
   for (const [re, d] of DEPORTES) {
@@ -192,6 +242,14 @@ export function leerPedido(
   // 2. El resto: «resto en Z2», «relleno Z1».
   const resto = tomar(/\b(?:el )?(?:resto|relleno)(?: en| a)?\s*p?z\s*([1-8])\b/);
   if (resto) zonaDelResto = `Z${resto[1]}`;
+
+  // 2b. Los cambios: «Z2 con cambios de ritmo», «con cambios a Z4». Antes que
+  // la zona: la de los cambios no es la del pedido.
+  const cb = tomar(/\b(?:con\s+)?cambios?(?:\s+de\s+(?:ritmo|zona|intensidad))?(?:\s+(?:a|en|de)\s+p?z\s*([1-8]))?\b/);
+  if (cb) {
+    cambios = true;
+    if (cb[1]) zonaDeLosCambios = `Z${cb[1]}`;
+  }
 
   // 3. La pieza en su notación: `NxM…` hasta una coma o el final.
   const p = /\b\d+\s*x\s*[(\d][^,;]*/.exec(w);
@@ -210,8 +268,10 @@ export function leerPedido(
         const z = /p?z\s*([1-8])/i.exec(notacion);
         if (z) zona = `Z${z[1]}`;
         // La serie de la pieza escrita: la propuesta la tiene que respetar.
-        const zonaDeLaPieza = zona ?? opciones.zona ?? inferTargetZone(leida.structure);
-        const s = zonaDeLaPieza ? serieDeLaEstructura(leida.structure, zonaDeLaPieza) : null;
+        // Sin zona («carrera 10x400»), los esfuerzos son los pasos SIN zona:
+        // `serieDeLaEstructura` da a cada paso sin zona la que recibe.
+        const zonaDeLaPieza = zona ?? opciones.zona ?? inferTargetZone(leida.structure) ?? PIEZA_SIN_ZONA;
+        const s = serieDeLaEstructura(leida.structure, zonaDeLaPieza);
         if (s) {
           const t = s.trabajos[0]!;
           serie = {
@@ -263,8 +323,11 @@ export function leerPedido(
   }
 
   // 4. La duración (o los metros).
-  const hm = tomar(/\b(\d{1,2})\s*(?:h|horas?|hrs?)\s*(?:y\s*)?(\d{1,2})?\s*(?:'|min(?:utos)?)?(?=\s|$|[,.;])/);
-  if (hm) duracionMin = Number(hm[1]) * 60 + (hm[2] ? Number(hm[2]) : 0);
+  const hm = tomar(/\b(\d{1,2})\s*(?:h|horas?|hrs?)\s*(?:y\s*)?(\d{1,2})?\s*(?:'|min(?:utos)?)?(?=\s|$|[,.;]|pz\s*[1-8])/);
+  if (hm) {
+    duracionMin = Number(hm[1]) * 60 + (hm[2] ? Number(hm[2]) : 0);
+    duracionEnSuNotacion = PEGADA_A_SU_ZONA.test(w.slice(hm.index + hm[0].length));
+  }
   if (duracionMin == null) {
     const reloj = tomar(/\b(\d{1,2}):(\d{2})\b/);
     if (reloj) duracionMin = Number(reloj[1]) * 60 + Number(reloj[2]);
@@ -279,7 +342,10 @@ export function leerPedido(
   }
   if (duracionMin == null) {
     const min = tomar(/\b(\d{2,3})\s*(?:'|min(?:utos)?\b)/);
-    if (min) duracionMin = Number(min[1]);
+    if (min) {
+      duracionMin = Number(min[1]);
+      duracionEnSuNotacion = PEGADA_A_SU_ZONA.test(w.slice(min.index + min[0].length));
+    }
   }
   const dist = tomar(/\b(\d+(?:[.,]\d+)?)\s*(km|k|kilometros|metros|m)\b/);
   if (dist) {
@@ -298,6 +364,7 @@ export function leerPedido(
     const m = new RegExp(`\\b${palabra}\\b`).exec(w);
     if (m) {
       zona ??= z;
+      if (PALABRAS_DE_CONTINUO.has(palabra)) palabraDeContinuo = true;
       tachar(m.index, m.index + m[0].length);
     }
   }
@@ -307,6 +374,8 @@ export function leerPedido(
   // 6. La forma, el contexto y el objetivo.
   if (tomar(/\b(series|serie|intervalos|repeticiones|fraccionado|fartlek)\b/)) forma ??= "series";
   if (tomar(/\b(continuo|continua|seguido|seguida|sin parar)\b/)) forma ??= "continuo";
+  // «3 h bici fondo», «2h40’ PZ2»: un continuo, no 4x40’ (16-oct).
+  if (palabraDeContinuo || duracionEnSuNotacion) forma ??= "continuo";
   const ctx = CONTEXTOS.exec(w);
   if (ctx) {
     contexto = contexto ? `${contexto}, ${original.slice(ctx.index, ctx.index + ctx[0].length)}` : original.slice(ctx.index, ctx.index + ctx[0].length);
@@ -329,8 +398,25 @@ export function leerPedido(
   const duracionS = duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
   const falta: CampoDelPedido[] = [];
   if (!disciplina) falta.push("disciplina");
-  if (duracionS == null && metros == null) falta.push("duracion");
+  const trabajoDicho = pieza != null || (serie?.repeticiones != null && serie.trabajo != null);
+  if (duracionS == null && metros == null && !trabajoDicho) falta.push("duracion");
   if (!zona) falta.push("zona");
 
-  return { texto: original, disciplina, duracionS, metros, zona, forma, pieza, contexto, objetivo, zonaDelResto, serie, sinLeer, falta };
+  return {
+    texto: original,
+    disciplina,
+    duracionS,
+    metros,
+    zona,
+    forma,
+    pieza,
+    contexto,
+    objetivo,
+    zonaDelResto,
+    serie,
+    cambios,
+    zonaDeLosCambios,
+    sinLeer,
+    falta,
+  };
 }
