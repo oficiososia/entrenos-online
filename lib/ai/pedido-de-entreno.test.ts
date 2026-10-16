@@ -16,6 +16,8 @@ import {
 } from "@/lib/ai/pedido-de-entreno";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { peldanosDelBloque, semanasDelBloque } from "@/lib/library/pedido/escalera-del-bloque";
+import { descansosSeguidosArriba, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 
 const USO = { inputTokens: 1300, outputTokens: 900, totalTokens: 2200 };
 
@@ -50,6 +52,16 @@ describe("el prompt", () => {
     expect(ejemplos.length).toBeLessThanOrEqual(3);
     for (const e of ejemplos) expect(system).toContain(e);
     expect(ejemplos.every((e) => EJEMPLOS_DE_NOTACION.some((x) => x.texto === e))).toBe(true);
+  });
+
+  it("ningún ejemplo enseña una r= pegada a una R= al mismo nivel (16-oct: «pone dos recuperaciones»)", () => {
+    const d = (x: string): DisciplineCode => (x === "natacion" ? "natacion" : x === "carrera" ? "carrera" : "ciclismo");
+    for (const e of EJEMPLOS_DE_NOTACION) {
+      const p = parseWorkoutDescription(e.texto, d(e.disciplina)).structure!;
+      expect(descansosSeguidosArriba(p), e.texto).toBeNull();
+      expect(violacionesDeLeyDura(p, d(e.disciplina), e.zona).join(" | "), e.texto).not.toMatch(/dos descansos seguidos/);
+    }
+    expect(construirPromptDelPedido(CARRERA_Z4).system).toMatch(/nunca una `r=` y una `R=` seguidas/);
   });
 
   it("«Proponer uno nuevo»: lo que no puede repetir va al prompt como lista; sin lista, nada", () => {

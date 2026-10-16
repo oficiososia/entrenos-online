@@ -122,6 +122,7 @@ export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number | null; di
 const REGLAS_DE_SINTAXIS = [
   "`NxM’ Zk`: N repeticiones de M minutos (’) o segundos (\") en la zona k; en bici, `PZk` (potencia).",
   "`r=…` recuperación entre repeticiones (`r=1’30\"Z1`); `R=…` entre series.",
+  "Un solo descanso entre dos esfuerzos: nunca una `r=` y una `R=` seguidas (`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1` está mal; es `4x8’ PZ4 r=2’ PZ2`). La `R=` solo va entre series.",
   "`Nx(… + …)` una serie compuesta; `C/…` salida (en el agua).",
   "Paréntesis solo para un grupo de VARIAS piezas: nunca `3x(5’ PZ4 r=2’)R=10’` (la r= de dentro no se hace nunca); eso se escribe `3x5’ PZ4 r=2’`.",
   "En el agua las distancias en metros sin unidad (`300Z5`), múltiplos de 25.",

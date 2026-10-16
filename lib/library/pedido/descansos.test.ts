@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
+import { corregirLaPrincipal, unirDescansosSeguidos } from "@/lib/library/pedido/descansos";
 import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import { sinParentesisDeUnaSola } from "@/lib/workouts/ley-dura";
 import { horquillaDeDescanso, REPERTORIO_DE_DESCANSO_M } from "@/lib/workouts/repertorio-de-descanso";
@@ -72,5 +72,20 @@ describe("contraLoSuyo", () => {
   it("sin peldaños suyos, o en Z1-Z2, no se inventa listón", () => {
     expect(contraLoSuyo("6x10’ PZ4 r=2’ PZ1", [], "ciclismo", "Z4", 10)).toEqual([]);
     expect(contraLoSuyo("180’ Z2", ["60’ Z2"], "ciclismo", "Z2", 10)).toEqual([]);
+  });
+});
+
+describe("unirDescansosSeguidos (arriba, fuera de grupos)", () => {
+  it("la R= colgando detrás de la serie se quita: «4x8' PZ4 r=2' PZ2 R=2' PZ1» → «4x8' PZ4 r=2' PZ2»", () => {
+    expect(unirDescansosSeguidos("4x8' PZ4 r=2' PZ2 R=2' PZ1", "ciclismo").texto).toBe("4x8' PZ4 r=2' PZ2");
+  });
+
+  it("dos sueltos pegados pasan a uno con la suma", () => {
+    expect(unirDescansosSeguidos("10' PZ4 r=2' PZ1 R=3' PZ1 10' PZ4", "ciclismo").texto).toBe("10' PZ4 r=5' PZ1 10' PZ4");
+  });
+
+  it("su R= entre series, con más trabajo detrás, no se toca", () => {
+    const t = "4x3' PZ4 r=1' R=4' 4x3' PZ4 r=1'";
+    expect(unirDescansosSeguidos(t, "ciclismo")).toEqual({ texto: t, correccion: null });
   });
 });

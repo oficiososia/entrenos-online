@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 import { construirPromptDelPedido, verificarPropuesta, type EntradaDelPedido } from "@/lib/ai/pedido-de-entreno";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { verificarPrincipal } from "@/lib/library/pedido/verificar";
-import { violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import { descansosSeguidosArriba, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 
 const ley = (t: string, d: "ciclismo" | "carrera" = "ciclismo", z = "Z4") => violacionesDeLeyDura(parseWorkoutDescription(t, d).structure!, d, z).join(" | ");
@@ -103,5 +103,32 @@ describe("la forma cuenta también las piezas de una zona más alta", () => {
     const t = ver("2 h bici series Z4", "3x5' PZ5 r=2' PZ1");
     expect(t).toMatch(/la zona de trabajo es Z5 y se pidió Z4/);
     expect(t).not.toMatch(/continuo/);
+  });
+});
+
+describe("16-oct, él en pantalla: «si te fijas pone dos recuperaciones» — «4x8' PZ4 r=2' PZ2 R=2' PZ1»", () => {
+  const VIVA = "4x8' PZ4 r=2' PZ2 R=2' PZ1";
+
+  it("la verificación lo caza ARRIBA (sin grupo): dos descansos seguidos", () => {
+    expect(ley(VIVA)).toMatch(/dos descansos seguidos/);
+    expect(ley("10' PZ4 r=2' R=3' 10' PZ4")).toMatch(/dos descansos seguidos/);
+    // Su descanso entre series, con más trabajo detrás, no.
+    expect(ley("4x3' PZ4 r=1' R=4' 4x3' PZ4 r=1'")).not.toMatch(/dos descansos seguidos/);
+    expect(ley("4x8' PZ4 r=2' PZ2")).toBe("");
+  });
+
+  it("a la pantalla llega UN solo descanso, el suyo de esa celda (bici·Z4: sus extremos 1’-2’)", () => {
+    const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
+    const v = verificarPropuesta(entrada, { principal: VIVA, contexto: null, zona_del_resto: null });
+    expect(v.principal).toBe("4x8' PZ4 r=2' PZ2");
+    expect(descansosSeguidosArriba(parseWorkoutDescription(v.principal, "ciclismo").structure!)).toBeNull();
+    expect(v.correcciones?.[0]).toMatch(/«R=2' PZ1» fuera/);
+    expect(v.violaciones.join(" | ")).not.toMatch(/dos descansos seguidos/);
+  });
+
+  it("y si sus extremos lo piden, el descanso que queda se acota: «4x8' PZ4 r=4' PZ2 R=2' PZ1» → r=2’", () => {
+    const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
+    const v = verificarPropuesta(entrada, { principal: "4x8' PZ4 r=4' PZ2 R=2' PZ1", contexto: null, zona_del_resto: null });
+    expect(v.principal).toBe("4x8' PZ4 r=2' PZ2");
   });
 });
