@@ -10,7 +10,7 @@
 
 import * as React from "react";
 import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { fireEvent, render, screen, within } from "@testing-library/react";
 
 vi.stubGlobal(
   "ResizeObserver",
@@ -117,5 +117,31 @@ describe("TablaDelEquipo", () => {
   it("es solo para mirar: ni un campo de texto", () => {
     const { container } = render(<TablaDelEquipo filas={[ANA, LUIS]} hoy={HOY} />);
     expect(container.querySelectorAll("input, textarea")).toHaveLength(0);
+  });
+
+  it("nada solo con hover: ni el nombre ni las celdas llevan `title`, y el nombre se ve entero en dos líneas", () => {
+    const larga = filaDelEquipo({ id: "a4", nombre: "Javi Campeonato (prueba)", grupo: null, planes: [plan("p2", 4)], hoy: HOY });
+    const { container } = render(<TablaDelEquipo filas={[larga]} hoy={HOY} />);
+    expect(container.querySelectorAll("[title]")).toHaveLength(0);
+    const nombre = screen.getByText("Javi Campeonato (prueba)");
+    expect(nombre.className).toContain("line-clamp-2");
+    expect(nombre.className).not.toContain("truncate");
+  });
+
+  it("la semana de hoy está aunque el plan empiece después, marcada; y ◀ se enciende si quedan semanas a la izquierda", () => {
+    // Hoy, viernes 16-oct (lunes 12); el plan de Ana empieza el 19.
+    const ana = filaDelEquipo({ id: "a1", nombre: "Ana Ruiz", grupo: null, planes: [plan("p1", 4)], hoy: "2026-10-16" });
+    const { container } = render(<TablaDelEquipo filas={[ana]} hoy="2026-10-16" />);
+    const lunesHoy = container.querySelector('th[data-lunes="2026-10-12"]') as HTMLElement;
+    expect(lunesHoy).toBeTruthy();
+    expect(lunesHoy.className).toContain("text-primary");
+    // Al abrir, en la primera columna: nada a la izquierda.
+    const anterior = screen.getByRole("button", { name: "Mes anterior" }) as HTMLButtonElement;
+    expect(anterior.disabled).toBe(true);
+    // Desplazada dos semanas (sigue en octubre): ya hay semanas antes.
+    const scroller = lunesHoy.closest("div") as HTMLDivElement;
+    scroller.scrollLeft = 128;
+    fireEvent.scroll(scroller);
+    expect(anterior.disabled).toBe(false);
   });
 });

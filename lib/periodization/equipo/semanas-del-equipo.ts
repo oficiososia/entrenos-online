@@ -180,12 +180,14 @@ export const SEMANAS_MINIMAS_DEL_EQUIPO = 26;
 /**
  * Las columnas: los lunes de la primera semana con plan a la última, y como
  * poco `SEMANAS_MINIMAS_DEL_EQUIPO` (sin ningún plan, desde la semana de hoy).
+ * La semana de HOY entra siempre, aunque los planes empiecen después o hayan
+ * acabado: es la referencia de la tabla (su columna va marcada).
  */
 export function columnasDelEquipo(filas: readonly FilaDelEquipo[], hoy: string): string[] {
-  const lunes = new Set<string>();
+  const lunes = new Set<string>([lunesDe(hoy)]);
   for (const f of filas) for (const l of Object.keys(f.celdas)) lunes.add(l);
   const ordenados = [...lunes].sort();
-  const desde = ordenados[0] ?? lunesDe(hoy);
+  const desde = ordenados[0]!;
   return semanasDeLaTemporada({
     semanasDelPlan: ordenados.map((l) => ({ lunes: l, bloque: 0 })),
     inicioDelPlan: desde,
