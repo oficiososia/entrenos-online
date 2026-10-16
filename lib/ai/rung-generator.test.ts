@@ -48,6 +48,7 @@ import {
 } from "@/lib/ai/rung-generator"
 import { measureHardness } from "@/lib/workouts/hardness"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
+import { TOPE_Z4_BICI_LLANO_S } from "@/lib/workouts/tope-continuo"
 import type { Database } from "@/lib/database.types"
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
 
@@ -285,11 +286,20 @@ describe("checkHardLaw", () => {
     expect(check.violations.some((v) => v.includes("40 repeticiones"))).toBe(true)
   })
 
-  it("rechaza un tramo continuo por encima del tope de la zona (bici Z4 llano = 120s)", () => {
-    const s = timeStructure(1, 300, 0, "Z4") // pieza única de 300s en Z4, sin contexto de puerto
+  it("rechaza un tramo continuo por encima del tope de la zona (bici Z4 llano = su 20', 16-oct)", () => {
+    const s = timeStructure(1, 1500, 0, "Z4") // pieza única de 25' en Z4, sin contexto de puerto
     const m = measureHardness(s, { targetZone: "Z4" })
     const check = checkHardLaw(s, m, { discipline_code: "ciclismo", zone_code: "Z4" }, "s")
-    expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
+    expect(check.violations.some((v) => v.includes("tramo continuo") && v.includes("corpus_sesiones"))).toBe(true)
+  })
+
+  it("su `2x16' Z4 en llano` ya no viola el tope (antes 2', hoy su tramo más largo)", () => {
+    const s = timeStructure(2, 960, 240, "Z4")
+    const m = measureHardness(s, { targetZone: "Z4" })
+    const check = checkHardLaw(s, m, { discipline_code: "ciclismo", zone_code: "Z4" }, "s")
+    expect(check.violations).toEqual([])
+    expect(continuousCapFor("ciclismo", "Z4", "s")?.cap).toBe(TOPE_Z4_BICI_LLANO_S)
+    expect(continuousCapFor("ciclismo", "Z4", "s", true)).toEqual({ cap: 3600, fuente: "doctrina §2.1" })
   })
 
   it("el contexto de puerto/cuesta sube el tope de Z4 bici (doctrina §2.1: 'el contexto manda')", () => {
