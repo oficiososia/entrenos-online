@@ -1,14 +1,14 @@
 // @vitest-environment jsdom
 
 /**
- * La Foto de SOLO LECTURA (`soloLectura`): lo que el entrenador quiere de cada
- * atleta, para mirar. Lo que se comprueba:
+ * La Foto es SOLO LECTURA (su único modo desde el 16-oct-2026): lo que el
+ * entrenador quiere de cada atleta, para mirar. Lo que se comprueba:
  *   · ni un campo de texto, ni la barra de relleno (Rellenar foto, «desde»,
  *     Regenerar, Ajustes del plan), ni el editor del ciclo, ni «Editar atleta»;
- *   · solo la «Nota de la semana» queda editable (un disparador por semana);
+ *   · solo la «Nota de la semana» queda editable (un disparador por semana),
+ *     y el «Test» cuando su función en reserva está encendida;
  *   · las filas PLAN y de zona salen de lo PUESTO en el calendario
- *     (`weeks[].plan_puesto`) y no de la rejilla del motor;
- *   · sin `soloLectura`, la Foto es la de siempre (campos y barra incluidos).
+ *     (`weeks[].plan_puesto`) y no de la rejilla del motor.
  */
 
 import * as React from "react";
@@ -30,24 +30,9 @@ vi.mock("next/navigation", () => ({
 }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn(), info: vi.fn(), warning: vi.fn() } }));
 vi.mock("@/app/(app)/periodization/[id]/foto-actions", () => ({
-  upsertMicrocycleType: vi.fn(),
-  upsertPlanVolume: vi.fn(),
-  upsertZoneDistribution: vi.fn(),
   upsertMicrocycleTest: vi.fn(),
   deleteMicrocycleTest: vi.fn(),
   upsertMicrocycleNote: vi.fn(),
-  upsertRecoveryCycleOverride: vi.fn(),
-  fillFotoGrid: vi.fn(),
-  fetchOpcionesRellenarDesde: vi.fn(async () => null),
-  fetchCalendarDrift: vi.fn(async () => ({ staleWeeks: 0, replaceable: 0, weekStarts: [] })),
-  resyncCalendarWithFoto: vi.fn(),
-}));
-vi.mock("@/app/(app)/periodization/[id]/mesocycle-mode-actions", () => ({ saveMesocycleBlockObjective: vi.fn() }));
-vi.mock("@/app/(app)/periodization/[id]/propose-actions", () => ({
-  fetchCapacidadesDelPlan: vi.fn(async () => null),
-  proposeGlobalVolume: vi.fn(),
-  proposeInverse: vi.fn(),
-  proposeZoneShape: vi.fn(),
 }));
 
 import type { PeriodizationFoto } from "@/lib/periodization/fetch-foto-core";
@@ -156,12 +141,12 @@ function fila(etiqueta: string | RegExp): HTMLElement {
 
 describe("Foto de solo lectura", () => {
   it("no hay campos de texto ni selectores: nada que escribir salvo la nota", () => {
-    const { container } = render(<PeriodizationFotoView data={FOTO} soloLectura />);
+    const { container } = render(<PeriodizationFotoView data={FOTO} />);
     expect(container.querySelectorAll("input, textarea, select")).toHaveLength(0);
   });
 
   it("no hay barra de relleno, ajustes del plan, editor del ciclo ni «Editar atleta»", () => {
-    render(<PeriodizationFotoView data={FOTO} soloLectura />);
+    render(<PeriodizationFotoView data={FOTO} />);
     expect(screen.queryByRole("button", { name: /Rellenar foto/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /Regenerar/ })).toBeNull();
     expect(screen.queryByText(/Ajustes del plan/)).toBeNull();
@@ -172,7 +157,7 @@ describe("Foto de solo lectura", () => {
   });
 
   it("solo la nota de la semana se puede tocar: un disparador por semana y ninguno más", () => {
-    const { container } = render(<PeriodizationFotoView data={FOTO} soloLectura />);
+    const { container } = render(<PeriodizationFotoView data={FOTO} />);
     const disparadores = container.querySelectorAll("[aria-haspopup]");
     expect(disparadores).toHaveLength(2);
     const notas = within(fila("Nota de la semana")).getAllByRole("button");
@@ -181,7 +166,7 @@ describe("Foto de solo lectura", () => {
   });
 
   it("las filas PLAN salen de lo puesto, no de la rejilla del motor", () => {
-    render(<PeriodizationFotoView data={FOTO} soloLectura />);
+    render(<PeriodizationFotoView data={FOTO} />);
     // Bici: 1:30 y 2 sesiones (lo puesto), no 99:00 ni 9 (la rejilla).
     expect(within(fila("PLAN Cic (h:mm)")).getByText("1:30")).toBeTruthy();
     expect(within(fila("PLAN Cic (h:mm)")).queryByText("99:00")).toBeNull();
@@ -198,7 +183,7 @@ describe("Foto de solo lectura", () => {
   });
 
   it("las filas de zona salen de lo puesto: sesiones por disciplina en cada zona", () => {
-    render(<PeriodizationFotoView data={FOTO} soloLectura />);
+    render(<PeriodizationFotoView data={FOTO} />);
     // Z2: 1 de bici y 1 de nado (la rejilla decía 9 de bici).
     const z2 = fila(/^Z2$/);
     expect(within(z2).getByText("1N·1B")).toBeTruthy();
@@ -214,7 +199,7 @@ describe("Foto de solo lectura", () => {
       weeks: FOTO.weeks.map(({ plan_puesto: _omitido, ...w }) => w),
       data_issues: [{ query: "plan_puesto", message: "57014" }],
     };
-    render(<PeriodizationFotoView data={sinLeer} soloLectura />);
+    render(<PeriodizationFotoView data={sinLeer} />);
     // Todas las filas que salen de lo puesto: ni un número, ni un «·» de vacío.
     for (const etiqueta of ["Nº ses Cic", "PLAN Cic (h:mm)", "Horas planeadas", "Sesiones totales", "Tirada larga (h)", "Rodaje largo (h)"]) {
       const f = fila(etiqueta);
@@ -222,14 +207,10 @@ describe("Foto de solo lectura", () => {
       expect(f.querySelectorAll('[title*="entrenos puestos"]').length, etiqueta).toBe(2);
     }
   });
-});
 
-describe("Foto editable (sin soloLectura)", () => {
-  it("sigue siendo la de siempre: barra de relleno y celdas con campo de texto", () => {
-    const { container } = render(<PeriodizationFotoView data={FOTO} />);
-    expect(screen.getByRole("button", { name: /Rellenar foto/ })).toBeTruthy();
-    expect(container.querySelectorAll("input").length).toBeGreaterThan(0);
-    // Y sigue enseñando la rejilla del motor.
-    expect(within(fila("PLAN Cic (h:mm)")).getAllByDisplayValue("99:00").length).toBeGreaterThan(0);
+  it("con la fila «Test» encendida, también es tocable: nota y test, un disparador de cada por semana", () => {
+    const { container } = render(<PeriodizationFotoView data={FOTO} mostrarTest />);
+    expect(container.querySelectorAll("[aria-haspopup]")).toHaveLength(4);
+    expect(within(fila(/^Test$/)).getAllByRole("button")).toHaveLength(2);
   });
 });

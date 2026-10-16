@@ -36,18 +36,10 @@ interface Op {
 
 interface Fx {
   disciplines: Array<{ id: number; code: string }>;
-  zones: Array<{ id: number; code: string; discipline_id: number }>;
   microcyclePeriodization: Map<string, string>;
   ops: Op[];
   forceUpdateError: string | null;
-  forceUpsertError: string | null;
   forceDeleteError: string | null;
-  /**
-   * Simula la BD SIN la migración 20260809120000 aplicada: cualquier upsert que
-   * traiga `is_manual_override` sobre `microcycle_zone_distribution` falla con el
-   * PGRST204 real de PostgREST ("column … in the schema cache").
-   */
-  missingOverrideColumn: boolean;
 }
 
 function makeFixture(): Fx {
@@ -58,18 +50,10 @@ function makeFixture(): Fx {
       { id: 3, code: "carrera" },
       { id: 4, code: "gimnasio" },
     ],
-    zones: [
-      { id: 1, code: "Z1", discipline_id: 1 },
-      { id: 2, code: "Z2", discipline_id: 1 },
-      { id: 4, code: "Z4", discipline_id: 1 },
-      { id: 14, code: "Z4", discipline_id: 2 },
-    ],
     microcyclePeriodization: new Map([[MICROCYCLE_UUID, PERIODIZATION_UUID]]),
     ops: [],
     forceUpdateError: null,
-    forceUpsertError: null,
     forceDeleteError: null,
-    missingOverrideColumn: false,
   };
 }
 
@@ -85,7 +69,6 @@ function makeSupabase(fx: Fx) {
 
     function readSelect(): Array<Record<string, unknown>> {
       if (table === "disciplines") return fx.disciplines as unknown as Array<Record<string, unknown>>;
-      if (table === "zones") return fx.zones as unknown as Array<Record<string, unknown>>;
       if (table === "microcycles") {
         // Special-case: select mesocycles!inner ( periodization_id )
         const out: Array<Record<string, unknown>> = [];
@@ -107,25 +90,6 @@ function makeSupabase(fx: Fx) {
 
     async function exec() {
       if (pendingUpsert !== null) {
-        if (fx.forceUpsertError) {
-          return { data: null, error: { message: fx.forceUpsertError } };
-        }
-        const values = pendingUpsert.values as Record<string, unknown> | null;
-        if (
-          fx.missingOverrideColumn &&
-          table === "microcycle_zone_distribution" &&
-          values !== null &&
-          "is_manual_override" in values
-        ) {
-          return {
-            data: null,
-            error: {
-              code: "PGRST204",
-              message:
-                "Could not find the 'is_manual_override' column of 'microcycle_zone_distribution' in the schema cache",
-            },
-          };
-        }
         fx.ops.push({
           table,
           kind: "upsert",
@@ -230,7 +194,6 @@ vi.mock("@/lib/ajustes/funciones-en-reserva-queries", () => ({
 import {
   upsertMicrocycleType,
   upsertPlanVolume,
-  upsertZoneDistribution,
   upsertMicrocycleTest,
   deleteMicrocycleTest,
   upsertMicrocycleNote,
@@ -430,112 +393,6 @@ describe("upsertPlanVolume", () => {
     expect(values.planned_distance_m).toBeNull();
     expect("notes" in values).toBe(true);
     expect(values.notes).toBeNull();
-  });
-});
-
-describe("upsertZoneDistribution", () => {
-  it("upserts the (mc,zone,discipline) triple and revalidates", async () => {
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: 2,
-    });
-    expect(r.ok).toBe(true);
-    const op = fx.ops.find(
-      (o) => o.table === "microcycle_zone_distribution",
-    );
-    expect(op).toBeDefined();
-    expect(op!.conflict).toBe("microcycle_id,zone_id,discipline_id");
-    expect(op!.values).toMatchObject({
-      microcycle_id: MICROCYCLE_UUID,
-      zone_id: 4,
-      discipline_id: 1,
-      planned_sessions_count: 2,
-    });
-    expect(revalidatePathMock).toHaveBeenCalled();
-  });
-
-  it("rejects an unknown zone for the given discipline", async () => {
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z9",
-      disciplineCode: "natacion",
-      sessions: 1,
-    });
-    expect(r.ok).toBe(false);
-  });
-
-  it("rejects a negative sessions count", async () => {
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: -3,
-    });
-    expect(r.ok).toBe(false);
-  });
-
-  it("accepts zero sessions (used to clear a cell)", async () => {
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: 0,
-    });
-    expect(r.ok).toBe(true);
-  });
-
-  /**
-   * EL FIX (review 03-periodizacion §3.B, issue #10): editar aquí es una
-   * edición DEL COACH, así que la fila se marca igual que en `upsertPlanVolume`
-   * — es lo único que hace que `fillFotoGridCore` en modo "Regenerar" no la
-   * borre. Sin esta marca, la celda se perdía en silencio.
-   */
-  it("marca la fila como override manual (igual que upsertPlanVolume con las horas)", async () => {
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: 2,
-    });
-    expect(r.ok).toBe(true);
-    const op = fx.ops.find((o) => o.table === "microcycle_zone_distribution");
-    expect(op!.values).toMatchObject({ is_manual_override: true });
-  });
-
-  it("DEGRADACIÓN SUAVE: sin la migración aplicada guarda igual, solo que sin marca", async () => {
-    fx.missingOverrideColumn = true;
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: 2,
-    });
-    // El número del coach SE GUARDA (fail-soft): perder la marca es malo,
-    // perder la edición entera lo es mucho más.
-    expect(r.ok).toBe(true);
-    const ops = fx.ops.filter((o) => o.table === "microcycle_zone_distribution");
-    expect(ops).toHaveLength(1);
-    expect(ops[0]!.values).toMatchObject({
-      microcycle_id: MICROCYCLE_UUID,
-      zone_id: 4,
-      discipline_id: 1,
-      planned_sessions_count: 2,
-    });
-    expect(ops[0]!.values as Record<string, unknown>).not.toHaveProperty("is_manual_override");
-    expect(revalidatePathMock).toHaveBeenCalled();
-  });
-
-  it("un error REAL de BD sí se propaga (no se confunde con la migración)", async () => {
-    fx.forceUpsertError = "RLS denied";
-    const r = await upsertZoneDistribution({
-      microcycleId: MICROCYCLE_UUID,
-      zoneCode: "Z4",
-      disciplineCode: "natacion",
-      sessions: 2,
-    });
-    expect(r.ok).toBe(false);
   });
 });
 

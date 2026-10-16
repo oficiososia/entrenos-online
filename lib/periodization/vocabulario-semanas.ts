@@ -1,7 +1,7 @@
 /**
  * vocabulario-semanas.ts — LAS PALABRAS con las que la interfaz nombra el
- * estado de una semana y el horizonte de materialización. Nada más: ni cálculo,
- * ni React, ni Supabase.
+ * estado de una semana, el horizonte de materialización y el ciclo de
+ * recuperación. Nada más: ni cálculo, ni React, ni Supabase.
  *
  * POR QUÉ UN MÓDULO SOLO PARA ESTO: el entrenador llama **«Prevista»** a lo que
  * el modelo llama `sembrada` (`plan-temporal-state.ts`), y esa palabra AÚN PUEDE
@@ -17,6 +17,7 @@
  * (Server Component) como el calendario ("use client").
  */
 
+import type { CicloDeRecuperacion, OrigenCiclo } from "./ciclo-de-recuperacion";
 import type { Horizonte, OrigenHorizonte } from "./doctrina-horizonte";
 import { ESTADOS_SEMANA_ANOMALOS, type EstadoSemana } from "./plan-temporal-state";
 
@@ -138,5 +139,33 @@ export function describirCuandoEntraEnHorizonte(
   if (faltan <= 0) return null;
   if (faltan === 1) return "Le toca la semana que viene";
   return `Le toca dentro de ${textoSemanas(faltan)}`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* El ciclo de recuperación, dicho con su origen                              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * De dónde sale el ciclo resuelto (`ciclo-de-recuperacion.ts`), en las
+ * palabras del coach. Mismo criterio que el horizonte: nunca el número sin su
+ * origen. La pinta la cabecera de la Foto (`periodization-foto.tsx`).
+ */
+const ETIQUETA_ORIGEN_CICLO: Record<OrigenCiclo, string> = {
+  plan: "este plan",
+  atleta: "atleta",
+  grupo: "grupo",
+  excepcion: "excepción del atleta",
+};
+
+/** «3+1» con ciclo; sin él, la cadencia la decide la fase: «Por fase». */
+export function cicloValueLabel(ciclo: CicloDeRecuperacion | null | undefined): string {
+  return ciclo ? `${ciclo.semanasDeCarga}+1` : "Por fase";
+}
+
+/** «grupo Élite» cuando manda el grupo; el resto, su etiqueta; sin ciclo, «doctrina». */
+export function cicloOrigenLabel(ciclo: CicloDeRecuperacion | null | undefined): string {
+  if (!ciclo) return "doctrina";
+  if (ciclo.origen === "grupo" && ciclo.grupo) return `grupo ${ciclo.grupo}`;
+  return ETIQUETA_ORIGEN_CICLO[ciclo.origen];
 }
 
