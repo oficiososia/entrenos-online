@@ -36,13 +36,14 @@
  * Antes de verificar, la principal pasa por `corregirLaPrincipal`
  * (`lib/library/pedido/descansos.ts`): sin paréntesis de una sola repetición,
  * el descanso que él dijo si lo dijo, y si no, el de la IA acotado a sus
- * extremos (`repertorio-de-descanso.ts`). Y `masDuraQueLoSuyo` (`dureza.ts`)
+ * extremos (`repertorio-de-descanso.ts`). Y `contraLoSuyo` (`dureza.ts`)
  * la compara con sus peldaños de N10 de esa disciplina·zona: claramente más
  * dura es una violación (gasta el reintento).
  *
  * ── DINERO ─────────────────────────────────────────────────────────────────
- * `PEDIDO_GUARDAS`: tope de salida 4.000 tokens, sin reintento del SDK, 60 s,
- * razonamiento bajo, y una salida sin principal es un FALLO con su coste. Cada
+ * `PEDIDO_GUARDAS`: tope de salida 600 tokens (solo la principal), sin
+ * reintento del SDK, 60 s, sin razonamiento, y una salida sin principal es un
+ * FALLO con su coste. Cada
  * intento —también el fallido (`usoDeLlamadaFallida`)— va a `ai_usage` con la
  * tarea `workout_request`. Modelo: `modelFor("workout_request")`
  * (`model-config.ts`, UNA línea para cambiarlo).
@@ -66,18 +67,23 @@ import { firmaExacta } from "@/lib/library/firma-exacta";
 import type { Pedido } from "@/lib/library/pedido/leer-pedido";
 import { frasesDeLaSerie } from "@/lib/library/pedido/serie";
 import { calentamientoDeDoctrina, TOLERANCIA_DE_DURACION, VUELTA_A_LA_CALMA_S } from "@/lib/library/pedido/marco";
-import { pedidoEnSuUnidad, verificarPrincipal, type Verificacion } from "@/lib/library/pedido/verificar";
 import {
-  peldanosDelBloque,
-  semanasDelBloque,
-  verificarEscalera,
-  type EscaleraPropuesta,
+  CAMBIO_DE_RITMO_MAXIMO_S,
+  PIDE_CAMBIOS,
+  medirPrincipal,
+  pedidoEnSuUnidad,
+  verificarPrincipal,
+  type Verificacion,
+} from "@/lib/library/pedido/verificar";
+import {
+  TECHO_DE_TRABAJO_S,
+  escaleraDesdeLaSemana1,
   type EscaleraVerificada,
   type PeldanosDelBloque,
 } from "@/lib/library/pedido/escalera-del-bloque";
+import { remedirPropuesta } from "@/lib/library/pedido/editar-propuesta";
 import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
-import { masDuraQueLoSuyo } from "@/lib/library/pedido/dureza";
-import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
+import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { REPETICIONES_MAXIMAS } from "@/lib/workouts/ley-dura";
@@ -87,9 +93,10 @@ export const TAREA_DEL_PEDIDO = "workout_request" as const;
 
 /** Las guardas de dinero y tiempo (`generateObjectGuarded`). */
 export const PEDIDO_GUARDAS = {
-  maxOutputTokens: 4_000,
+  // Solo la principal (sin escalera ni razonamiento): 600 sobran. Medido el
+  // 16-oct (engram ai/workout-request-latencia): sin razonamiento, ~1,2 s.
+  maxOutputTokens: 600,
   maxRetries: 0,
-  reasoningEffort: "low",
   timeoutMs: 60_000,
 } as const;
 
@@ -101,11 +108,14 @@ export const INTENTOS_MAXIMOS = 2;
  * 16-oct-2026; el lector los lee enteros). Se eligen los de OTRA zona que la
  * pedida y nunca uno de la celda pedida.
  */
-export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number; disciplina: string; zona: string; texto: string }> = [
+export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number | null; disciplina: string; zona: string; texto: string }> = [
   { workout_id: 683, disciplina: "ciclismo", zona: "Z6", texto: "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2" },
   { workout_id: 1387, disciplina: "carrera", zona: "Z4", texto: "10x2’Z4 r=1’30\"Z1" },
-  { workout_id: 2242, disciplina: "carrera", zona: "Z5", texto: "4x(3’Z5 r=1’ +1’Z5)R=3’" },
-  { workout_id: 1464, disciplina: "carrera", zona: "Z5", texto: "2x(5x300Z5 r=1’)r=5’Z1" },
+  // Planos, sin grupos: el `4x(3’Z5 r=1’ +1’Z5)R=3’` que había aquí inducía el
+  // `Nx(5’ r=2’)R=…` de una sola repetición (medido el 16-oct, engram
+  // ai/workout-request-latencia). Notación suya, sin peldaño de origen.
+  { workout_id: null, disciplina: "ciclismo", zona: "Z4", texto: "3x5’ PZ4 r=2’PZ2" },
+  { workout_id: null, disciplina: "carrera", zona: "Z5", texto: "5x3’Z5 r=3’Z1" },
   { workout_id: 1, disciplina: "natacion", zona: "Z6", texto: "3x(5x50Z6 C/1’30) R=100Z1" },
 ];
 
@@ -182,6 +192,12 @@ export function ejemplosParaElPrompt(entrada: EntradaDelPedido): string[] {
     .map((e) => e.texto);
 }
 
+/** El trabajo en zona de sus peldaños (de menos a más); `null` sin ninguno legible. */
+export function rangoDeLoSuyo(suyos: readonly string[], d: DisciplineCode, z: string): { min: number; max: number } | null {
+  const v = suyos.map((t) => medirPrincipal(t, d, z).volumen).filter((x): x is number => x != null && x > 0);
+  return v.length ? { min: Math.min(...v), max: Math.max(...v) } : null;
+}
+
 export function construirPromptDelPedido(
   entrada: EntradaDelPedido,
   reintento?: { anterior: PropuestaDeLaIA; violaciones: readonly string[] },
@@ -227,12 +243,33 @@ export function construirPromptDelPedido(
   if (total != null) {
     if (unidad === "s") {
       const maxPrincipal = Math.max(0, total * (1 + TOLERANCIA_DE_DURACION) - cal - vuelta);
+      // La duración es la de la SESIÓN, no la de la principal: la validación
+      // del 16-oct midió que con «la principal dura como mucho X’» la IA la
+      // llenaba entera (2 h Z4 → 8x10’ = 80’ de Z4).
       partes.push(
-        `Duración total: ${minutos(total)}. La app pone ${minutos(cal)} de calentamiento y ${minutos(vuelta)} de vuelta a la calma: la principal (con sus recuperaciones) dura como mucho ${minutos(maxPrincipal)}; el resto se rellena en Z1-Z2.`,
+        `La SESIÓN dura ${minutos(total)}; la app pone ${minutos(cal)} de calentamiento y ${minutos(vuelta)} de vuelta a la calma y rellena en Z1-Z2 lo que falte. ` +
+          `La principal NO tiene que llenar la sesión: dale el trabajo en ${z} que tiene sentido para la zona y el nivel (nunca más de ${minutos(maxPrincipal)} con sus recuperaciones).`,
       );
     } else {
-      partes.push(`Volumen total: ${total} m. La app pone ${cal} m de calentamiento: la principal mide como mucho ${Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal)} m.`);
+      partes.push(
+        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal)} m).`,
+      );
     }
+  }
+  // Su listón: el trabajo en zona de SUS peldaños de esa celda, y el techo de la ley dura.
+  const rango = rangoDeLoSuyo(entrada.suyos ?? [], d, z);
+  const techo = unidad === "s" ? (TECHO_DE_TRABAJO_S[z] ?? null) : null;
+  if (rango || techo != null) {
+    const cifra = (v: number) => (unidad === "s" ? minutos(v) : `${Math.round(v)} m`);
+    partes.push(
+      `Trabajo en ${z}` +
+        (rango ? `: sus sesiones de N${nivel} llevan de ${cifra(rango.min)} a ${cifra(rango.max)}` : "") +
+        (techo != null ? `${rango ? ";" : ":"} el techo por sesión es ${cifra(techo)}` : "") +
+        ". No pases de ahí.",
+    );
+  }
+  if (PIDE_CAMBIOS.test(pedido.texto)) {
+    partes.push(`Los cambios de ritmo van en una zona MÁS ALTA que ${z} y son cortos (como mucho ${minutos(CAMBIO_DE_RITMO_MAXIMO_S)}); en ${z} no son cambios.`);
   }
   if (entrada.bloque) {
     const { pide, semanas, patron } = entrada.bloque;
@@ -268,32 +305,6 @@ export interface PropuestaVerificada {
   ok: boolean;
 }
 
-// TODO: escaleraDesdeLaSemana1 — la pone `escalera-del-bloque.ts` con su regla
-// de progresión del 16-oct (otro encargo). Hasta que esté en main, este
-// adaptador con la misma firma: +1 repetición por semana de carga y la
-// descarga con una repetición menos que la base; lo juzga la verificación de
-// siempre (`verificarEscalera`).
-export function escaleraDesdeLaSemana1(a: {
-  principal: string;
-  disciplina: DisciplineCode;
-  zona: string;
-  nivel: number;
-  semanas: number;
-  patron: PatronDeDescarga | string | null;
-}): EscaleraPropuesta {
-  const pide = peldanosDelBloque(semanasDelBloque(a.semanas, a.patron as PatronDeDescarga | null));
-  const base = a.principal.trim();
-  const reps = /^(\s*)(\d+)(\s*[xX×])/;
-  const m = reps.exec(base);
-  const con = (n: number) => base.replace(reps, `$1${n}$3`);
-  const n = m ? Number(m[2]) : null;
-  return {
-    base,
-    siguientes: Array.from({ length: pide.siguientes }, (_, i) => (n != null ? con(n + i + 1) : base)),
-    descarga: pide.descarga && n != null && n > 2 ? con(n - 1) : null,
-  };
-}
-
 export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA): PropuestaVerificada {
   const contexto = o.contexto?.trim() || entrada.pedido.contexto || null;
   const zonaDelResto = o.zona_del_resto?.trim() || entrada.pedido.zonaDelResto || null;
@@ -303,6 +314,7 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   // Su doctrina del descanso, antes de verificar (`descansos.ts`).
   const corregida = corregirLaPrincipal(o.principal, d, z, pedido.serie?.descansoS ?? null);
   const principal = corregida.texto;
+  // La base, con TODO lo pedido (la serie que él dijo incluida) y su espina.
   const verificacion = verificarPrincipal({
     pedido,
     principal,
@@ -313,40 +325,45 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   const violaciones = [...verificacion.violaciones];
   const igual = excluidoIgual(entrada, principal);
   if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
-  violaciones.push(...masDuraQueLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel));
+  violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel));
+
   let escalera: EscaleraVerificada | null = null;
   if (entrada.bloque && violaciones.length === 0) {
-    // La escalera la CALCULA la app desde la base; cada paso, la misma
-    // verificación. La serie que él dijo vale para la semana 1: los pasos
-    // cambian repeticiones o minutos (el descanso se queda).
+    // La escalera la CALCULA la app desde la base (`escaleraDesdeLaSemana1`)
+    // y la mide `remedirPropuesta` (`editar-propuesta.ts`), la MISMA cuenta
+    // que cuando él la corrige en pantalla. La serie que él dijo vale para la
+    // semana 1: los pasos cambian repeticiones o minutos (el descanso se queda).
     const pedidoDeLosPasos = pedido.serie
       ? { ...pedido, serie: { ...pedido.serie, repeticiones: null, trabajo: null, unidadDelTrabajo: null } }
       : pedido;
-    escalera = verificarEscalera(
-      escaleraDesdeLaSemana1({
-        principal,
-        disciplina: d,
-        zona: z,
-        nivel: entrada.nivel,
-        semanas: entrada.bloque.semanas,
-        patron: entrada.bloque.patron,
-      }),
-      entrada.bloque.pide,
-      d,
-      z,
-    );
-    violaciones.push(...escalera.violaciones);
-    escalera.orden.forEach((paso, i) => {
-      if (paso.papel === "base") return;
-      // La descarga y los pasos: misma principal, misma ley; la descarga no tiene que tener la forma «series».
-      const v = verificarPrincipal({
-        pedido: paso.papel === "descarga" ? { ...pedidoDeLosPasos, forma: null } : pedidoDeLosPasos,
-        principal: paso.texto,
-        contexto,
-        nivel: entrada.nivel,
-      });
-      for (const x of v.violaciones) violaciones.push(`${paso.papel === "descarga" ? "descarga" : `paso ${i}`}: ${x}`);
+    const cabe = (t: string) => verificarPrincipal({ pedido: pedidoDeLosPasos, principal: t, contexto, nivel: entrada.nivel }).ok;
+    const calculada = escaleraDesdeLaSemana1({
+      principal,
+      disciplina: d,
+      zona: z,
+      nivel: entrada.nivel,
+      semanas: entrada.bloque.semanas,
+      patron: entrada.bloque.patron,
+      cabe,
     });
+    const originales = calculada.orden.map((x) => ({ papel: x.papel, texto: x.texto }));
+    const r = remedirPropuesta({
+      pedido: pedidoDeLosPasos,
+      nivel: entrada.nivel,
+      contexto,
+      zonaDelResto,
+      originales,
+      textos: originales.map((x) => x.texto),
+    });
+    violaciones.push(
+      ...r.violacionesDeLaEscalera,
+      ...r.pasos.flatMap((x, i) => (i === r.base ? [] : x.violaciones.map((v) => `${x.papel === "descarga" ? "descarga" : `paso ${i}`}: ${v}`))),
+    );
+    escalera = {
+      ok: r.violacionesDeLaEscalera.length === 0,
+      violaciones: r.violacionesDeLaEscalera,
+      orden: r.pasos.map((x) => ({ papel: x.papel, texto: x.texto, volumen: x.volumen, etiqueta: x.etiqueta })),
+    };
   }
   return {
     principal: principal.trim(),
@@ -370,6 +387,12 @@ export interface DependenciasDelPedido {
   /** El cliente de la request (para imputar el gasto); opcional en tests. */
   supabase?: Parameters<typeof recordAiUsage>[0]["supabase"];
   userId?: string | null;
+  /**
+   * ¿Baja a los diez niveles? (`violacionSinDerivar`, `editar-propuesta.ts`;
+   * lo pone `pedir.ts`, que lee la celda). Una principal que la cadena de los
+   * niveles no baja es una violación más, y gasta el reintento como las otras.
+   */
+  sinDerivar?: (principal: string) => Promise<string | null>;
 }
 
 export type ResultadoDelPedido =
@@ -454,6 +477,10 @@ export async function proponerEntreno(entrada: EntradaDelPedido, deps: Dependenc
     }
     ultima = verificarPropuesta(entrada, objeto);
     anterior = objeto;
+    if (ultima.ok && deps.sinDerivar) {
+      const sin = await deps.sinDerivar(ultima.principal);
+      if (sin) ultima = { ...ultima, violaciones: [...ultima.violaciones, sin], ok: false };
+    }
     if (ultima.ok) return { ok: true, propuesta: ultima, intentos: intento, costeUsd: coste };
   }
   return {

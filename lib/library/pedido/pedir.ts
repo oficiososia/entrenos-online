@@ -27,6 +27,7 @@ import type { Database } from "@/lib/database.types";
 import { proponerEntreno, type EntradaDelPedido, type ResultadoDelPedido } from "@/lib/ai/pedido-de-entreno";
 import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 import type { Encontrado } from "./buscar";
 import { buscarPedido, objetivoDelPedido, NIVEL_DE_REFERENCIA } from "./buscar-queries";
 import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
@@ -61,6 +62,17 @@ export interface EntradaDePedir {
 
 /** Tope de textos en la lista de lo que no se repite (tokens del prompt). */
 export const EXCLUSIONES_MAXIMAS = 30;
+
+/**
+ * El listón de «contra lo suyo» (`dureza.ts`): SUS peldaños de N10 de la celda
+ * donde se guarda (disciplina·zona·objetivo); si en esa celda no escribe
+ * ninguno, los suyos de esa disciplina·zona en cualquier objetivo.
+ */
+export function suyosDeLaCelda(celda: readonly Pick<PeldanoComparable, "texto">[], suyosN10: readonly string[]): string[] {
+  const suyos = new Set(suyosN10);
+  const deLaCelda = celda.map((p) => p.texto).filter((t) => suyos.has(t));
+  return deLaCelda.length > 0 ? deLaCelda : [...suyosN10];
+}
 
 /**
  * Lo que la IA no puede devolver: lo ya propuesto en la pantalla (primero: lo
@@ -157,18 +169,25 @@ export async function proponer(
       ? { semanas: e.bloque!.semanas, patron: e.bloque!.patron, pide: peldanosDelBloque(semanasDelBloque(e.bloque!.semanas, e.bloque!.patron)) }
       : null,
     excluir: exclusionesDelPedido(b.data.encontrados, e.excluir ?? []),
-    suyos: b.data.suyosN10 ?? [],
+    suyos: suyosDeLaCelda(b.data.porObjetivo.get(objetivo) ?? [], b.data.suyosN10 ?? []),
   };
-  const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null })))(entrada);
+  // Los diez niveles de cada principal, una vez: la comprobación de «baja a
+  // todos los niveles» va DENTRO del reintento de la IA, y aquí se reusa.
+  const coord = { discipline_code: pedido.disciplina, zone_code: pedido.zona, objective_code: objetivo };
+  const nivelesDe = new Map<string, ReturnType<typeof nivelesDeLaPropuesta>>();
+  const niveles10 = (principal: string) => {
+    if (!nivelesDe.has(principal)) nivelesDe.set(principal, nivelesDeLaPropuesta(supabase, coord, nivel, principal));
+    return nivelesDe.get(principal)!;
+  };
+  const sinDerivarDe = async (principal: string) => {
+    const n = await niveles10(principal);
+    return n.ok ? violacionSinDerivar(nivelesSinDerivar(n.data, nivel)) : null;
+  };
+  const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null, sinDerivar: sinDerivarDe })))(entrada);
   if (!r.propuesta) return { ok: true, data: { tipo: "fallo", busqueda, error: r.ok ? "" : r.error, propuesta: null } };
 
   const p = r.propuesta;
-  const niveles = await nivelesDeLaPropuesta(
-    supabase,
-    { discipline_code: pedido.disciplina, zone_code: pedido.zona, objective_code: objetivo },
-    nivel,
-    p.principal,
-  );
+  const niveles = await niveles10(p.principal);
   // Una propuesta que la cadena no baja a todos los niveles no se da por buena:
   // se enseña con lo que falla y «Guardar» apagado (él puede corregirla). Antes
   // la tabla de niveles salía vacía sin decir nada.

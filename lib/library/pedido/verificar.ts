@@ -5,9 +5,13 @@
  * En orden:
  *   1. el lector la lee ENTERA (`parseWorkoutDescription` → `parsed`; el
  *      contexto «subiendo puerto» va aparte, si no la deja a medias);
- *   2. su zona de trabajo es la pedida;
+ *   2. su zona de trabajo es la pedida; si pidió CAMBIOS DE RITMO («Z2 con
+ *      cambios de ritmo»), piezas cortas de una zona más alta valen
+ *      (`CAMBIO_DE_RITMO_MAXIMO_S`, `CAMBIOS_FRACCION_MAXIMA`) y tiene que
+ *      haberlas: escritas en la MISMA zona no son cambios;
  *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto,
- *      y su notación (nada de paréntesis que envuelvan UNA repetición);
+ *      y su notación (nada de paréntesis que envuelvan UNA repetición); y el
+ *      techo de trabajo por sesión (`TECHO_DE_TRABAJO_S`, de la escalera);
  *   3b. la serie que él dijo (`serie.ts`: repeticiones, de cuánto, y el
  *      descanso REAL entre esfuerzos), si la dijo;
  *   4. CABE en lo pedido con su marco (`marco.ts`);
@@ -30,6 +34,7 @@ import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { Pedido } from "./leer-pedido";
 import { marcoDeLaSesion, type Marco } from "./marco";
 import { serieDeLaEstructura, violacionesDeLaSerie } from "./serie";
+import { TECHO_DE_TRABAJO_S } from "./escalera-del-bloque";
 
 export interface MedidaDeLaPrincipal {
   /** Lo leído entero. */
@@ -59,7 +64,9 @@ function formaDe(structure: WorkoutStructure, zona: string | null): "series" | "
   const trabajo = (steps: readonly Step[], k: number): number =>
     steps.reduce((n, s) => {
       if (s.type === "repeat") return n + trabajo(s.children ?? [], k * (s.reps ?? 1));
-      if ((s.type === "interval" || s.type === "ramp") && (!zona || (s.target?.zone ?? zona).toUpperCase() === zona)) return n + k;
+      // Las piezas de la zona pedida y de las MÁS ALTAS: `3x(5' PZ5…)` en una
+      // celda Z4 son series, no «un continuo».
+      if ((s.type === "interval" || s.type === "ramp") && (!zona || numeroDeZona(s.target?.zone ?? zona) >= numeroDeZona(zona))) return n + k;
       return n;
     }, 0);
   return trabajo(structure.steps ?? [], 1) > 1 ? "series" : "continuo";
@@ -86,6 +93,65 @@ export function medirPrincipal(texto: string, disciplina: DisciplineCode, zona: 
     unidad: s?.unidad ?? null,
     forma: formaDe(p.structure, zona),
   };
+}
+
+/** ⚠️ PARÁMETRO — un cambio de ritmo es una pieza de una zona más alta de 2’ como mucho. */
+export const CAMBIO_DE_RITMO_MAXIMO_S = 120;
+
+/** ⚠️ PARÁMETRO — los cambios suman como mucho el 25 % del trabajo en la zona pedida. */
+export const CAMBIOS_FRACCION_MAXIMA = 0.25;
+
+/** ¿El pedido habla de cambios de ritmo? */
+export const PIDE_CAMBIOS = /cambios?\s+de\s+ritmo|\bcambios\b|fartlek|aceleraciones/i;
+
+function numeroDeZona(z: string | null | undefined): number {
+  return Number(/(\d)/.exec(z ?? "")?.[1] ?? 0);
+}
+
+/** El trabajo por zona (número de zona → total y pieza más larga), desplegado. */
+function trabajoPorZona(steps: readonly Step[], zona: string, k = 1, out = new Map<number, { total: number; pieza: number }>()) {
+  for (const s of steps) {
+    if (s.type === "repeat") {
+      trabajoPorZona(s.children ?? [], zona, k * Math.max(1, s.reps ?? 1), out);
+      continue;
+    }
+    if (s.type !== "interval" && s.type !== "ramp") continue;
+    const z = numeroDeZona((s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? zona);
+    const v = s.duration_s ?? s.distance_m ?? 0;
+    const e = out.get(z) ?? { total: 0, pieza: 0 };
+    e.total += v * k;
+    e.pieza = Math.max(e.pieza, v);
+    out.set(z, e);
+  }
+  return out;
+}
+
+/** La regla 2 (la zona), con los cambios de ritmo si el pedido los pide. */
+function violacionesDeLaZona(medida: MedidaDeLaPrincipal, zona: string, textoDelPedido: string): string[] {
+  const pedidaN = numeroDeZona(zona);
+  const pideCambios = PIDE_CAMBIOS.test(textoDelPedido);
+  const porZona = trabajoPorZona(medida.structure?.steps ?? [], zona);
+  const encima = [...porZona.entries()].filter(([n]) => n > pedidaN);
+  if (pideCambios) {
+    if (encima.length === 0) {
+      return [`se pidieron cambios de ritmo y no hay ninguno por encima de ${zona}: escríbelos en una zona más alta, cortos (en la misma zona no son cambios)`];
+    }
+    const enLaZona = porZona.get(pedidaN)?.total ?? 0;
+    const sumaCambios = encima.reduce((t, [, e]) => t + e.total, 0);
+    const piezaMasLarga = Math.max(...encima.map(([, e]) => e.pieza));
+    const fuera: string[] = [];
+    if (piezaMasLarga > CAMBIO_DE_RITMO_MAXIMO_S) {
+      fuera.push(`un cambio de ritmo dura como mucho ${Math.round(CAMBIO_DE_RITMO_MAXIMO_S / 60)}’ y hay una pieza más alta que ${zona} de ${Math.round(piezaMasLarga / 60)}’`);
+    }
+    if (enLaZona > 0 && sumaCambios > enLaZona * CAMBIOS_FRACCION_MAXIMA + 1e-9) {
+      fuera.push(`los cambios de ritmo suman más del ${Math.round(CAMBIOS_FRACCION_MAXIMA * 100)} % del trabajo en ${zona}`);
+    }
+    return fuera;
+  }
+  if (medida.zona && medida.zona.toUpperCase() !== zona.toUpperCase()) {
+    return [`la zona de trabajo es ${medida.zona} y se pidió ${zona}`];
+  }
+  return [];
 }
 
 export interface Verificacion {
@@ -134,10 +200,8 @@ export function verificarPrincipal(args: {
   // 1. Entera.
   if (!medida.entera) violaciones.push(`el lector no lee «${texto}» entero: escribe solo la serie, el contexto aparte`);
 
-  // 2. La zona.
-  if (medida.zona && medida.zona.toUpperCase() !== zona.toUpperCase()) {
-    violaciones.push(`la zona de trabajo es ${medida.zona} y se pidió ${zona}`);
-  }
+  // 2. La zona (con los cambios de ritmo, si los pidió).
+  if (medida.structure) violaciones.push(...violacionesDeLaZona(medida, zona, pedido.texto));
 
   // 3. La ley dura.
   if (medida.structure) {
@@ -146,6 +210,12 @@ export function verificarPrincipal(args: {
     );
   }
   violaciones.push(...violacionesDeLaNotacion(texto));
+  // El techo de trabajo en la zona por sesión (Z4 60’, Z5 24’: sus parámetros
+  // viven en `escalera-del-bloque.ts`, una vez).
+  const techo = medida.unidad === "s" ? (TECHO_DE_TRABAJO_S[zona.toUpperCase()] ?? null) : null;
+  if (techo != null && medida.volumen != null && medida.volumen > techo) {
+    violaciones.push(`${Math.round(medida.volumen / 60)}' de trabajo en ${zona}: el techo por sesión es ${Math.round(techo / 60)}'`);
+  }
 
   // 3b. La serie que él dijo («tres series de 5 minutos con dos de descanso»).
   if (pedido.serie && medida.structure) {

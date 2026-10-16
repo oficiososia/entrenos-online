@@ -17,7 +17,10 @@
  *     envuelvan UNA sola repetición (`3x(5'PZ4 r=2'PZ2)R=10'`: la `r=` de
  *     dentro no se hace nunca, va pegada a la `R=`, y el descanso real entre
  *     esfuerzos son 12'; él, 16-oct: «no tiene sentido»). El lector lo
- *     despliega igual que `3x5' r=2' + 10'`, así que solo el texto lo delata.
+ *     despliega igual que `3x5' r=2' + 10'`, así que solo el texto lo delata;
+ *   · dos descansos seguidos en el mismo grupo (`r=` pegada a una `R=`);
+ *   · la `R=` de una SERIE (un grupo con varias piezas o con otra serie
+ *     dentro) que pasa de `RECUPERACION_ENTRE_SERIES_MAXIMA` veces su trabajo.
  *
  * Quién lo llama: la verificación de «Pide un entreno»
  * (`lib/library/pedido/verificar.ts`). Usa las MISMAS piezas que el rechazo de
@@ -38,6 +41,12 @@ export const REPETICIONES_MAXIMAS = 29;
 
 /** La longitud de piscina con la que se mide el «múltiplo de». */
 export const PISCINA_M = 25;
+
+/**
+ * ⚠️ PARÁMETRO — la `R=` entre series no pasa de 2 veces el trabajo de UNA
+ * serie (validación del 16-oct: `3x(5' PZ4 r=2'PZ2)R=20'` pasaba).
+ */
+export const RECUPERACION_ENTRE_SERIES_MAXIMA = 2;
 
 export interface OpcionesDeLey {
   /** El contexto escrito aparte («subiendo puerto»): sube el tope de bici·Z4. */
@@ -89,14 +98,15 @@ export function gruposDeUnaSola(texto: string): GrupoDeUnaSola[] {
     if (cierra < 0 || n <= 1) continue;
     const dentro = texto.slice(abre + 1, cierra).trim();
     if (/\+/.test(dentro) || /\d+\s*[xX×]/.test(dentro)) continue;
-    const fuerte = /^\s*[rR]\s*[’']?\s*[=:]\s*(\S+)/.exec(texto.slice(cierra + 1));
+    // La `R=` de fuera con su zona, si la lleva (`R=10' Z1`).
+    const fuerte = /^\s*[rR]\s*[’']?\s*[=:]\s*(\S+?)(\s*P?Z\d(?:\s*-\s*P?Z?\d)?)?(?=\s|$|[,;+)])/.exec(texto.slice(cierra + 1));
     const fin = cierra + 1 + (fuerte ? fuerte[0].length : 0);
     const conR = /(^|[^a-z])r\s*[’']?\s*[=:]/i.test(dentro);
     out.push({
       inicio: m.index,
       fin,
       grupo: texto.slice(m.index, fin).trim(),
-      reescrito: conR || !fuerte ? `${n}x${dentro}` : `${n}x${dentro} r=${fuerte[1]}`,
+      reescrito: conR || !fuerte ? `${n}x${dentro}` : `${n}x${dentro} r=${fuerte[1]}${fuerte[2] ?? ""}`,
       conR,
     });
   }
@@ -117,6 +127,16 @@ export function violacionesDeLaNotacion(texto: string): string[] {
       ? `«${g.grupo}» mete UNA sola repetición entre paréntesis con su r=: esa r= no se hace nunca (va pegada a la R= de fuera) y el descanso real entre esfuerzos es otro; escribe «${g.reescrito}», sin paréntesis`
       : `«${g.grupo}»: paréntesis que envuelven una sola repetición; escribe «${g.reescrito}», sin paréntesis`,
   );
+}
+
+/** Segundos de trabajo (no descanso) de unos pasos, con sus repeticiones. */
+function segundosDeTrabajo(steps: readonly Step[]): number {
+  let t = 0;
+  for (const s of steps) {
+    if (s.type === "repeat") t += Math.max(1, s.reps ?? 1) * segundosDeTrabajo(s.children ?? []);
+    else if (s.type === "interval" || s.type === "ramp") t += s.duration_s ?? 0;
+  }
+  return t;
 }
 
 function recorrer(steps: readonly Step[], f: (s: Step, padre: Step | null) => void, padre: Step | null = null) {
@@ -181,6 +201,32 @@ export function violacionesDeLeyDura(
     }
     if (s.type === "repeat" && s.reps === 1 && s.children?.some((x) => x.type === "rest")) {
       una("1x con recuperación detrás");
+    }
+    if (s.type === "repeat" && s.children) {
+      const hijos = s.children;
+      // Dos descansos seguidos en el mismo grupo: `Nx(… r=…)R=…`.
+      for (let i = 1; i < hijos.length; i++) {
+        if (hijos[i - 1]!.type === "rest" && hijos[i]!.type === "rest") {
+          una("dos descansos seguidos (una r= pegada a una R=): un solo descanso entre esfuerzos");
+          break;
+        }
+      }
+      // La R= de una SERIE: lo que va detrás de su último trabajo.
+      const trabajos = hijos.filter((x) => x.type === "interval" || x.type === "ramp" || x.type === "repeat");
+      const esSerie = hijos.some((x) => x.type === "repeat") || trabajos.length >= 2;
+      if (esSerie && (s.reps ?? 1) > 1) {
+        let ultimo = -1;
+        hijos.forEach((x, i) => {
+          if (x.type !== "rest") ultimo = i;
+        });
+        const R = hijos.slice(ultimo + 1).reduce((t, x) => t + (x.duration_s ?? 0), 0);
+        const trabajo = segundosDeTrabajo(hijos.slice(0, ultimo + 1));
+        if (trabajo > 0 && R > trabajo * RECUPERACION_ENTRE_SERIES_MAXIMA) {
+          una(
+            `R=${minutos(R, "s")} entre series con ${minutos(trabajo, "s")} de trabajo por serie: como mucho ${RECUPERACION_ENTRE_SERIES_MAXIMA} veces el trabajo`,
+          );
+        }
+      }
     }
     if (s.type === "rest" && piso != null && padre && s.duration_s !== undefined && s.duration_s < piso) {
       una(`recuperación de ${s.duration_s}" bajo el piso de ${zona} (${piso}")`);
