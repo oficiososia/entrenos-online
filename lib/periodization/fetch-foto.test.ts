@@ -883,6 +883,7 @@ describe("fetchPeriodizationFotoWithClient - coach_metrics (Fase 7)", () => {
         nombre: "Test Plan",
         inicio: "2025-01-06",
         fin: "2025-02-02",
+        metodologiaId: null,
         guardado: {
           inicio: "2025-01-06",
           fin: "2025-02-02",
