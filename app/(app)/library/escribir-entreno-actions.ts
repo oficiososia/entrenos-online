@@ -53,6 +53,7 @@ import {
 import { escribirSemillaDelPlan, type NivelLleno } from "@/lib/library/generar-diez-niveles";
 import { deshacerSustituciones, sustitucionSchema, type Sustitucion } from "@/lib/library/sustituir-peldano";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
+import { BLOQUES_MAXIMOS, PELDANOS_POR_BLOQUE, sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import { fueraDeSuNivel } from "@/lib/library/rejilla-derivada";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { saveWarmupsToLibrary } from "@/app/(app)/library/warmup-save-actions";
@@ -118,8 +119,12 @@ const ORIGEN_A_SOURCE: Record<
 };
 
 const escribirSchema = coordSchema.extend({
-  /** Un peldaño EXACTO (la casilla tocada) o uno nuevo al final de la espina. */
-  destino: z.union([z.number().int().min(1).max(10), z.literal("nuevo")]),
+  /**
+   * Un peldaño EXACTO (la casilla tocada, por su número en el NIVEL: #11… es
+   * el segundo bloque, `lib/library/segundo-bloque.ts`) o uno nuevo al final
+   * de la espina.
+   */
+  destino: z.union([z.number().int().min(1).max(BLOQUES_MAXIMOS * PELDANOS_POR_BLOQUE), z.literal("nuevo")]),
   texto: z.string().trim().min(1, "Escribe el entreno antes de guardarlo.").max(4000),
   origen: z.enum(["escrito", "dictado", "pegado", "ia", "propuesta", "maquina", "copiloto"]),
   /** Las partes que él ha dejado marcadas para guardarse como piezas. */
@@ -224,14 +229,17 @@ export async function escribirEntreno(
       escrito = r.data;
       sustitucion = r.sustitucion;
     } else {
+      // Su sitio: el bloque del nivel y su `variation_index` dentro. El bloque 1
+      // va por la coordenada, como siempre; otro, por su número.
+      const sitio = sitioEnElNivel(destino);
       const out = await escribirPeldanoCore(
         supabase,
         user.id,
         coord,
-        destino,
+        sitio.variation_index,
         texto,
         ORIGEN_A_SOURCE[origen],
-        { confirmarPerdida: confirmar_perdida },
+        { confirmarPerdida: confirmar_perdida, ...(sitio.bloque_n > 1 ? { bloqueN: sitio.bloque_n } : {}) },
       );
       if (!out.ok) {
         return {

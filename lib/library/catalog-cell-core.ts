@@ -22,6 +22,7 @@ import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
 import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
 import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
+import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import type { Database } from "@/lib/database.types";
 
 type Db = SupabaseClient<Database>;
@@ -363,6 +364,41 @@ async function espinaDelBloque(
       .filter((w) => w.variation_index != null)
       .map((w) => ({ workout_id: w.id, variation_index: w.variation_index!, texto: w.description ?? "" })),
   };
+}
+
+/**
+ * El duplicado en OTRO bloque del mismo nivel (el segundo bloque,
+ * segundo-bloque.ts), con su número en el nivel (#11…). `dup: null` si no hay
+ * otro bloque o no está. Los bloques del nivel se leen con UNA consulta de ids
+ * (sin `bloque_n`, que sin la migración no existe); solo con más de uno se
+ * leen sus espinas y sus números.
+ */
+async function duplicadoEnOtroBloque(
+  supabase: Db,
+  ids: CellIds,
+  esteBloque: number | null,
+  description: string,
+  coord: CellCoord,
+): Promise<{ ok: true; dup: PeldanoComparable | null } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("workout_blocks")
+    .select("id")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id);
+  if (error) return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
+  const todos = ((data ?? []) as Array<{ id: number }>).map((b) => b.id);
+  const otros = todos.filter((id) => id !== esteBloque);
+  if (otros.length === 0) return { ok: true, dup: null };
+  const bloqueN = await bloqueNDeLosNiveles(supabase, todos.map((id) => ({ id, nivel: "nivel" })));
+  for (const id of enOrdenDeBloque(otros.map((x) => ({ id: x })), bloqueN).map((b) => b.id)) {
+    const espina = await espinaDelBloque(supabase, id);
+    if (!espina.ok) return espina;
+    const dup = buscarDuplicado(description, null, espina.filas, coord.discipline_code, coord.zone_code);
+    if (dup) return { ok: true, dup: { ...dup, variation_index: posicionEnElNivel(nDelBloque(bloqueN, id), dup.variation_index) } };
+  }
+  return { ok: true, dup: null };
 }
 
 /** «Ya lo tienes en N5 como #2.» */
@@ -1519,6 +1555,15 @@ export async function escribirPeldanoCore(
     if (!espina.ok) return espina;
     const dup = buscarDuplicado(description, indice, espina.filas, coord.discipline_code, coord.zone_code);
     if (dup) return { ok: false, error: mensajeDeDuplicado(coord.level_n, dup), duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
+  }
+  // …y en los OTROS bloques del nivel (el segundo bloque, segundo-bloque.ts):
+  // los diez de un nivel son los de todos sus bloques. Sin un segundo bloque
+  // no hay ningún otro y no se lee nada más.
+  const enOtroBloque = await duplicadoEnOtroBloque(supabase, ids, bloque?.id ?? null, description, coord);
+  if (!enOtroBloque.ok) return enOtroBloque;
+  if (enOtroBloque.dup) {
+    const d = enOtroBloque.dup;
+    return { ok: false, error: mensajeDeDuplicado(coord.level_n, d), duplicado: { workout_id: d.workout_id, variation_index: d.variation_index } };
   }
 
   if (!Number.isInteger(indice) || indice < 1 || indice > TOPE_ESPINA) {

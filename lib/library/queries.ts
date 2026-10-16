@@ -17,6 +17,7 @@ import {
   type ProgressionMechanic,
 } from "@/lib/workouts/hardness-metrics";
 import { splitSpineAndHanging } from "@/lib/library/hanging-alternatives";
+import { hojaPorNivel } from "@/lib/library/segundo-bloque";
 // Mismo helper que usan `lib/athletes/queries.ts` y `roster-queries.ts` para el
 // fallback 42703: es el precedente de los módulos de query.
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
@@ -1051,8 +1052,14 @@ async function getUserSessionsCached(
 export interface CatalogPeldano {
   /** workouts.id — necesario para `togglePeldanoLock`. */
   id: number;
-  /** variation_index. */
+  /**
+   * Su número en el nivel: el `variation_index` con un bloque por nivel; con
+   * un SEGUNDO BLOQUE, #11… para los del 2 (`posicionEnElNivel`,
+   * segundo-bloque.ts).
+   */
   idx: number;
+  /** El bloque del nivel al que pertenece (ausente ≡ 1, el de siempre). */
+  bloque_n?: number;
   text: string;
   /**
    * PROCEDENCIA cruda de `workouts.source`. Se normaliza con
@@ -1390,7 +1397,10 @@ export async function getCatalogSheetRaw(
       progression_semantics: parseProgressionSemantics(row.progression_semantics),
     };
   });
-  return { rows, readError: false };
+  // EL SEGUNDO BLOQUE (segundo-bloque.ts): una fila por NIVEL, con los peldaños
+  // de sus bloques en su orden (#11… el 2). Sin niveles con dos bloques no se
+  // consulta nada y las filas salen tal cual.
+  return { rows: await hojaPorNivel(client, rows), readError: false };
 }
 
 async function getCatalogSheetCached(

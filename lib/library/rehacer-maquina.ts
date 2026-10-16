@@ -32,6 +32,7 @@ import { contextoDeCelda } from "@/lib/library/derivar-nivel";
 import { leerCeldaDerivable, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { planearRehacer, type PlanDeRehacer } from "@/lib/library/derivar/maquina";
 import { esDeMaquina } from "@/lib/library/version-lineage";
+import { sitioEnElNivel } from "@/lib/library/segundo-bloque";
 import {
   comprobarArchivo,
   deshacerSustituciones,
@@ -98,11 +99,14 @@ export async function rehacerMaquina(
   const hechas: Sustitucion[] = [];
   for (const p of elegidos) {
     if (p.estado !== "rehacer" || !p.despues) continue;
+    // El plan habla en números del NIVEL (#11… el segundo bloque): el sitio es
+    // su bloque y su `variation_index` dentro (segundo-bloque.ts).
+    const sitio = sitioEnElNivel(p.variation_index);
     const r = await sustituirEnSuSitio(
       supabase,
       userId,
       coord,
-      { workout_id: p.workout_id, nivel: p.nivel, variation_index: p.variation_index },
+      { workout_id: p.workout_id, nivel: p.nivel, variation_index: sitio.variation_index, bloque_n: sitio.bloque_n },
       p.despues,
       "machine_generated",
     );

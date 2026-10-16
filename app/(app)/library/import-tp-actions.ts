@@ -28,6 +28,7 @@ import {
   SCAFFOLD_LEVELS,
 } from "@/lib/library/catalog-scaffold";
 import { setLadderCore, readableSupabaseError, type PeldanoInput } from "@/lib/library/catalog-cell-core";
+import { primerosBloques } from "@/lib/library/segundo-bloque";
 import { buildGrid, type GridAnchor, type GridProposal } from "@/lib/workouts/grid-autofill";
 import {
   normalizarSufijo,
@@ -128,7 +129,7 @@ export async function previewImportedGrid(
   const { data: rows, error } = await supabase
     .from("workout_blocks")
     .select(
-      "level_id, disciplines!inner(code), zones!inner(code), objectives!inner(code), workouts(variation_index, description)",
+      "id, level_id, disciplines!inner(code), zones!inner(code), objectives!inner(code), workouts(variation_index, description)",
     )
     .eq("disciplines.code", discipline_code)
     .eq("zones.code", zone_code)
@@ -136,11 +137,16 @@ export async function previewImportedGrid(
     .eq("owner_user_id", user.id);
   if (error) return { ok: false, error: readableSupabaseError(error.message) };
 
+  // Las columnas de la cuadrícula son los `variation_index` de UN bloque por
+  // nivel (el primero, el que la importación escribe): un segundo bloque
+  // (segundo-bloque.ts) no se cuela como columna hermana.
   const existing: GridAnchor[] = [];
-  for (const b of (rows ?? []) as unknown as Array<{
+  const bloques = (rows ?? []) as unknown as Array<{
+    id: number;
     level_id: number;
     workouts: Array<{ variation_index: number | null; description: string | null }> | null;
-  }>) {
+  }>;
+  for (const b of await primerosBloques(supabase, bloques, (f) => String(f.level_id))) {
     for (const w of b.workouts ?? []) {
       if (w.variation_index === null || !w.description) continue;
       existing.push({
@@ -402,28 +408,37 @@ async function leerCasillasDeCelda(
 ): Promise<ActionResult<CasillaGuardada[]>> {
   const out: CasillaGuardada[] = [];
   const TAM = 500;
+  type Fila = {
+    id: number;
+    level_id: number;
+    workouts: Array<{
+      variation_index: number | null;
+      description: string | null;
+      structure: unknown;
+    }> | null;
+  };
+  const todas: Fila[] = [];
   for (let desde = 0; ; desde += TAM) {
     const { data, error } = await supabase
       .from("workout_blocks")
       .select(
-        "level_id, disciplines!inner(code), zones!inner(code), objectives!inner(code), workouts(variation_index, description, structure)",
+        "id, level_id, disciplines!inner(code), zones!inner(code), objectives!inner(code), workouts(variation_index, description, structure)",
       )
       .eq("disciplines.code", disciplineCode)
       .eq("zones.code", zoneCode)
       .eq("objectives.code", objectiveCode)
       .order("level_id", { ascending: true })
+      .order("id", { ascending: true })
       .range(desde, desde + TAM - 1);
     if (error) return { ok: false, error: readableSupabaseError(error.message) };
-    const filas = (data ?? []) as unknown as Array<{
-      level_id: number;
-      workouts: Array<{
-        variation_index: number | null;
-        description: string | null;
-        structure: unknown;
-      }> | null;
-    }>;
-    for (const b of filas)
-      for (const w of b.workouts ?? []) {
+    const filas = (data ?? []) as unknown as Fila[];
+    todas.push(...filas);
+    if (filas.length < TAM) break;
+  }
+  // La escritura va por la coordenada, que es el PRIMER bloque de cada nivel:
+  // un segundo bloque (segundo-bloque.ts) no se mira ni se pisa.
+  for (const b of await primerosBloques(supabase, todas, (f) => String(f.level_id)))
+    for (const w of b.workouts ?? []) {
         if (w.variation_index === null || w.description === null) continue;
         out.push({
           disciplineCode,
@@ -436,8 +451,6 @@ async function leerCasillasDeCelda(
         estructuras.set(`${disciplineCode}|${zoneCode}|${objectiveCode}|${b.level_id}|${w.variation_index}`,
           (w.structure ?? null) as WorkoutStructure | null);
       }
-    if (filas.length < TAM) break;
-  }
   return { ok: true, data: out };
 }
 

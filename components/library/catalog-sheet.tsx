@@ -1386,7 +1386,9 @@ function CatalogCell({
             coord={coord}
             disc={disc}
             initialText={row?.description ?? ""}
-            initialPeldanos={row?.peldanos ?? []}
+            // El editor guarda por la coordenada, que es el PRIMER bloque del
+            // nivel: edita solo los suyos (un segundo bloque no se pisa).
+            initialPeldanos={(row?.peldanos ?? []).filter((p) => (p.bloque_n ?? 1) === 1)}
             colgadas={row?.colgadas ?? []}
             familySiblings={familySiblings}
             blockId={row?.id ?? null}
