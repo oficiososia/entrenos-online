@@ -3,8 +3,9 @@
 /**
  * «PIDE UN ENTRENO» — una línea donde escribe lo que quiere («2 h bici series
  * Z4») y una tabla con lo que hay en su biblioteca que encaja («tuyo»,
- * «máquina», «bajado a N7»). Debajo, SIEMPRE, «Proponer uno nuevo» (16-oct:
- * «¿cómo hago aquí un nuevo entreno?»): una propuesta de la IA por pulsación
+ * «máquina», «bajado a N7»). ENCIMA de la tabla, SIEMPRE, «Proponer uno nuevo»
+ * (16-oct: «¿cómo hago aquí un nuevo entreno?»; debajo no se veía con la lista
+ * larga, en la fila de las fichas sí): una propuesta de la IA por pulsación
  * que no repite nada de la tabla ni lo ya propuesto; cada una entra ARRIBA
  * como fila «IA · nueva». Cada fila se despliega entera (`EntrenoEntero`); lo
  * propuesto, además, con su escalera y cómo le queda a cada nivel. Propuesta:
@@ -257,16 +258,29 @@ export function PideUnEntreno({
         </Button>
       </form>
 
-      {texto.trim() && (pedido.falta.length > 0 || pedido.sinLeer) ? (
+      {(texto.trim() && (pedido.falta.length > 0 || pedido.sinLeer)) || sePuedeProponer ? (
         <div className="flex flex-wrap items-center gap-1.5">
-          {pedido.falta.flatMap((campo) =>
+          {sePuedeProponer ? (
+            <Button
+              type="button"
+              variant="outline"
+              className="min-h-11"
+              disabled={proponiendo}
+              aria-busy={proponiendo}
+              onClick={() => proponerUnoNuevo(busqueda)}
+            >
+              {proponiendo ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
+              Proponer uno nuevo
+            </Button>
+          ) : null}
+          {texto.trim() && pedido.falta.flatMap((campo) =>
             BOTONES_DE_LO_QUE_FALTA[campo].map(([etiqueta, palabra]) => (
               <Button key={`${campo}-${palabra}`} type="button" variant="outline" size="sm" className="min-h-11 min-w-11" onClick={() => completar(palabra)}>
                 {etiqueta}
               </Button>
             )),
           )}
-          {pedido.sinLeer ? (
+          {texto.trim() && pedido.sinLeer ? (
             <>
               <span className="rounded bg-amber-500/15 px-2 py-1 font-mono text-xs text-amber-700 dark:text-amber-300">{pedido.sinLeer}</span>
               {pedido.disciplina ? (
@@ -283,6 +297,12 @@ export function PideUnEntreno({
       {estado.fase === "error" ? (
         <p role="alert" className="text-sm text-destructive">
           {estado.mensaje}
+        </p>
+      ) : null}
+
+      {errorDeLaIA ? (
+        <p role="alert" className="text-sm text-destructive">
+          {errorDeLaIA}
         </p>
       ) : null}
 
@@ -321,26 +341,6 @@ export function PideUnEntreno({
             ))}
           </tbody>
         </table>
-      ) : null}
-
-      {sePuedeProponer ? (
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 self-start"
-          disabled={proponiendo}
-          aria-busy={proponiendo}
-          onClick={() => proponerUnoNuevo(busqueda)}
-        >
-          {proponiendo ? <Loader2 className="size-4 animate-spin" aria-hidden /> : <Sparkles className="size-4" aria-hidden />}
-          Proponer uno nuevo
-        </Button>
-      ) : null}
-
-      {errorDeLaIA ? (
-        <p role="alert" className="text-sm text-destructive">
-          {errorDeLaIA}
-        </p>
       ) : null}
     </div>
   );
