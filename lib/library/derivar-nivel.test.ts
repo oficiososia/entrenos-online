@@ -9,7 +9,8 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { celdaFija } from "./derivar/oraculo-fixture";
+import { CELDAS_ORACULO, celdaFija } from "./derivar/oraculo-fixture";
+import { leerSesion } from "@/lib/workouts/sesion-leida";
 import { contextoDeCelda, derivarNivel, derivarPeldano, type Columna, type FilaDerivada } from "./derivar-nivel";
 
 const carrera = celdaFija("carrera", "Z4", "desarrollo_progresion");
@@ -142,5 +143,78 @@ describe("derivarPeldano sobre un texto que no está guardado (lo que encadena P
     const d = derivarPeldano(ctx, { texto: "6x4’Z4 r=2’Z1", nivel: 10, variation_index: null, workout_id: null });
     expect(d.menos_vol.length).toBeGreaterThan(0);
     expect(d.menos_vol.every((x) => x.de_workout_id === null)).toBe(true);
+  });
+});
+
+describe("las salidas que se derivan son salidas que se creen (su «C/35’» del 16-oct)", () => {
+  it("su «2x25Z6 C/35’» (35 MINUTOS para un 25, casi seguro 35\") no entra en su tabla de salidas", () => {
+    const celda = celdaFija("natacion", "Z6", "mantenimiento");
+    const ctx = contextoDeCelda(celda);
+    expect(ctx.tabla.deLaPieza(25, "Z6")).not.toContain(2100);
+    expect(ctx.tabla.deLaPieza(25, "Z6").every((s) => s < 60)).toBe(true);
+  });
+
+  it("la −dens de «6x25Z6 C/45\"» ya no es «6x25Z6 C/35’»", () => {
+    const celda = celdaFija("natacion", "Z6", "mantenimiento");
+    const f = derivarNivel(celda, 2).find((x) => x.texto === '6x25Z6 C/45"')!;
+    expect(f.derivadas.menos_dens.map((d) => d.texto)).not.toContain("6x25Z6 C/35’");
+  });
+
+  it("el motor rechaza una salida imposible aunque se la pidan (35 min para 25 m)", () => {
+    const celda = celdaFija("natacion", "Z6", "mantenimiento");
+    const ctx = contextoDeCelda(celda, { ritmoDeSalida: { min: 40, max: 360 } });
+    // Un peldaño suyo con la salida mal leída: ninguna derivada la conserva.
+    const d = derivarPeldano(ctx, { texto: "3x25Z6 C/35’", nivel: 2, variation_index: null, workout_id: null });
+    for (const col of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
+      for (const x of d[col]) expect(x.texto, `${col} ${x.texto}`).not.toMatch(/C\/3\d’/);
+    }
+  });
+
+  it("barrido de las 9 celdas: ninguna derivada lleva una salida ≥ 10 minutos en una pieza ≤ 400 m", { timeout: 120_000 }, () => {
+    const malas: string[] = [];
+    for (const c of CELDAS_ORACULO) {
+      const celda = celdaFija(c.disciplina, c.zona, c.objetivo);
+      const ctx = contextoDeCelda(celda);
+      for (let n = 1; n <= 10; n++) {
+        for (const f of derivarNivel(celda, n, {}, ctx)) {
+          for (const col of ["menos_vol", "menos_dens", "mas_dens", "mas_vol"] as const) {
+            for (const d of f.derivadas[col]) {
+              const s = leerSesion(d.texto, celda.disciplina, { zonaDeCelda: celda.zona });
+              for (const pz of s?.piezas ?? []) {
+                if (pz.unidad === "m" && pz.valor <= 400 && pz.salidaValor != null && pz.salidaValor >= 600) {
+                  malas.push(`${c.zona}·${c.objetivo} N${n} ${col}: ${d.texto}`);
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    expect(malas).toEqual([]);
+  });
+});
+
+describe("la dosis nueva va en SU grano para piezas de esa magnitud (16-oct)", () => {
+  it("carrera·Z4·progresión N10 #10 «55’Z4»: la +vol es 60’ (sus continuos largos van de 5’ en 5’), no 61’", () => {
+    const celda = celdaFija("carrera", "Z4", "desarrollo_progresion");
+    const f = derivarNivel(celda, 10).find((x) => x.variation_index === 10)!;
+    expect(f.texto).toBe("55’Z4");
+    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["60’Z4"]);
+  });
+
+  it("natación: sus continuos de 1500·2000·2500 m van de 500 en 500 — la +vol de 2500 es 3000, no 2750", () => {
+    const celda = {
+      disciplina: "natacion" as const,
+      zona: "Z2",
+      objetivo: "desarrollo_generico",
+      niveles: [],
+      peldanos: [
+        { workout_id: 1, nivel: 8, variation_index: 1, texto: "1500m continuo Z2", source: "coach_authored" },
+        { workout_id: 2, nivel: 9, variation_index: 1, texto: "2000m continuo Z2", source: "coach_authored" },
+        { workout_id: 3, nivel: 10, variation_index: 1, texto: "2500m continuo Z2", source: "coach_authored" },
+      ],
+    };
+    const f = derivarNivel(celda, 10)[0]!;
+    expect(f.derivadas.mas_vol.map((d) => d.texto)).toEqual(["3000m continuo Z2"]);
   });
 });

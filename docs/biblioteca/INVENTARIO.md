@@ -24,9 +24,9 @@
 
 | | |
 |---|---:|
-| Módulos (sin contar ficheros de test) | **211** |
-| Exports públicos | **1335** |
-| Con docblock propio | 769 (58 %) |
+| Módulos (sin contar ficheros de test) | **212** |
+| Exports públicos | **1340** |
+| Con docblock propio | 774 (58 %) |
 | Sin ningún llamante (bruto) | 416 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **13** |
 | · de esos, solo exportados de más (se usan dentro) | 61 |
@@ -38,8 +38,8 @@ Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 66 | 617 | 5 | 82 |
-| `lib/workouts` | Modelo de entreno compartido | 44 | 341 | 5 | 40 |
+| `lib/library` | Catálogo y piezas | 66 | 619 | 5 | 82 |
+| `lib/workouts` | Modelo de entreno compartido | 45 | 344 | 5 | 40 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 136 | 1 | 11 |
 | `app/(app)/library` | Rutas y server actions | 41 | 185 | 2 | 5 |
@@ -173,7 +173,7 @@ Comprobación distinta de la de arriba, y más dura: un módulo puede tener llam
 
 ---
 
-## Módulos sin docblock de cabecera (91 de 211)
+## Módulos sin docblock de cabecera (91 de 212)
 
 Nadie puede saber para qué son sin leerlos enteros. Aquí no se rellena la descripción: se marca el hueco.
 
@@ -402,7 +402,7 @@ Regla de escalado determinista por (zona × metodología × fase).
 
 DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más difíciles, sacadas de SU estructura y con SUS números.
 
-<sub>728 líneas · 14 exports · llamantes: 6 de app, 2 de test, 0 de script</sub>
+<sub>745 líneas · 14 exports · llamantes: 6 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -495,7 +495,7 @@ FIXTURE DEL ORÁCULO — sus peldaños de nueve celdas, tal como están en la ba
 | `PeldanoFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `NivelFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `CeldaFija` | interfaz | *sin documentar* | 1 | 1 | 0 |
-| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 7 | 0 |
+| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 8 | 0 |
 | `celdaDeFixture` | función | La celda del fixture en la forma que leen el oráculo y la derivación. | 0 | 3 | 0 |
 | `celdaFija` | función | Una celda del fixture por su coordenada. | 0 | 7 | 0 |
 
@@ -519,11 +519,13 @@ EL ORÁCULO — qué operador usó él para bajar cada peldaño suyo un nivel.
 
 SU TABLA DE SALIDAS — la salida que él escribe para cada pieza en cada nivel.
 
-<sub>103 líneas · 2 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
+<sub>135 líneas · 4 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `TablaDeSalidas` | interfaz | *sin documentar* | 1 | 0 | 0 |
+| `RITMO_DE_SALIDA` | const | EL RITMO DE UNA SALIDA (s por 100 m) que se cree: ni más rápido que `min` ni más lento que `max`. Es un PARÁMETRO (`OpcionesDeDerivacion.ritmoDeSalida`). | 1 | 0 | 0 |
+| `salidaPlausible` | función | ¿Se cree una salida de `salida` s para `distancia` m? | 1 | 0 | 0 |
 | `tablaDeSalidas` | función | La tabla de una celda, de SUS peldaños (`esDelEntrenador`). | 2 | 0 | 0 |
 
 #### `lib/library/display-name.ts`
@@ -1727,7 +1729,7 @@ VOLUMEN entre NIVELES de una misma familia — eje NUEVO y DISTINTO del de `lib/
 
 LOS OPERADORES — cambiar NÚMEROS de una pieza o de una serie de SU texto, escritos como él los escribe, y nada más.
 
-<sub>356 líneas · 17 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
+<sub>359 líneas · 17 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1764,11 +1766,11 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>3221 líneas · 5 exports · llamantes: 52 de app, 18 de test, 3 de script</sub>
+<sub>3221 líneas · 5 exports · llamantes: 53 de app, 18 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 38 | 0 | 3 |
+| `DisciplineCode` | tipo | *sin documentar* | 39 | 0 | 3 |
 | `FlattenedNote` · | interfaz | Una FORMA que el parser no supo representar y guardó como algo más simple. | 0 | 0 | 0 |
 | `ParseResult` | interfaz | *sin documentar* | 4 | 0 | 0 |
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
@@ -1864,7 +1866,7 @@ SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / 
 
 LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 
-<sub>656 líneas · 20 exports · llamantes: 9 de app, 3 de test, 0 de script</sub>
+<sub>656 líneas · 20 exports · llamantes: 9 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1883,7 +1885,7 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 | `pasoEn` · | función | El paso de una ruta (`"0.2.1"`). | 0 | 0 | 0 |
 | `OpcionesDeLectura` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `volumenDeTrabajo` | función | Volumen de trabajo de una estructura (sin la recuperación activa). | 1 | 0 | 0 |
-| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 8 | 3 | 0 |
+| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 8 | 4 | 0 |
 | `CambioPedido` | interfaz | *sin documentar* | 3 | 0 | 0 |
 | `Reescrito` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `reescribir` | función | Cambia NÚMEROS en su texto y comprueba con el lector que solo ha cambiado lo pedido. `null` si: · se pide mover un número `fijo` (`R=`, `r=` en metros — §8.2); · un valor no se puede escribir como él lo escribe; · el texto nuevo no se lee,… | 3 | 1 | 0 |
@@ -1948,7 +1950,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 97 de app, 52 de test, 7 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 98 de app, 52 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1971,12 +1973,24 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `STEP_TYPES` | const | Tipo de paso: - `repeat` — bloque repetido N veces sobre `children` (anidamiento). - `interval` — esfuerzo (distancia XOR duración) con `target`. - `rest` — descanso/recuperación (distancia XOR duración). - `ramp` — rampa de intensidad de… | 0 | 1 | 0 |
 | `StepType` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `stepTypeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 50 | 16 | 1 |
+| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 51 | 16 | 1 |
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 77 | 48 | 6 |
+| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 78 | 48 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
 | `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 35 | 9 | 4 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
+
+#### `lib/workouts/tope-continuo.ts`
+
+tope-continuo.ts — el tope de TRAMO CONTINUO por disciplina y zona (ley dura §2.1 de su doctrina de escalera, y la Z1 por función de `doctrina-z1.ts`), y la detección de contexto de puerto que lo cambia en bici Z4.
+
+<sub>174 líneas · 3 exports · llamantes: 2 de app, 0 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `hasClimbContext` | función | ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4). | 2 | 0 | 0 |
+| `TopeContinuo` | interfaz | El tope de tramo continuo de una zona, con la fuente que lo respalda. | 1 | 0 | 0 |
+| `continuousCapFor` | función | EL LECTOR LIMPIO DE `CONTINUOUS_CAP` — el único, y ahora exportado. | 2 | 0 | 0 |
 
 #### `lib/workouts/tp-csv.ts`
 

@@ -11,7 +11,10 @@
  *     salida cuentan); quitar el veto la devuelve.
  */
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Cada rejilla corre el motor sobre la celda entera: con la suite en paralelo, 5 s no bastan.
+vi.setConfig({ testTimeout: 30_000 });
 
 import { celdaFija } from "@/lib/library/derivar/oraculo-fixture";
 import type { CeldaDerivable } from "@/lib/library/derivar/celda";

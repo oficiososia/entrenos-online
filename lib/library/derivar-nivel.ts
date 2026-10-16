@@ -48,6 +48,7 @@ import {
   GRANO_DE_DOSIS_S,
   GRANO_DE_DESCANSO_S,
   dosisEnSuRejilla,
+  granoDeDosis,
 } from "@/lib/workouts/grano";
 import {
   OPERADORES,
@@ -77,7 +78,7 @@ import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import { SOURCE_FAMILY, asWorkoutSource, esDelEntrenador, type SourceFamily } from "@/lib/library/version-lineage";
 import { escalon, peldanosDelNivel, type CeldaDerivable } from "@/lib/library/derivar/celda";
 import { frecuenciasDeCelda, medirCelda, type Explicacion, type MedidaDeCelda } from "@/lib/library/derivar/oraculo";
-import { tablaDeSalidas, type TablaDeSalidas } from "@/lib/library/derivar/tabla-de-salidas";
+import { RITMO_DE_SALIDA, salidaPlausible, tablaDeSalidas, type TablaDeSalidas } from "@/lib/library/derivar/tabla-de-salidas";
 
 /* ========================================================================== */
 /* El contrato                                                                  */
@@ -140,6 +141,22 @@ export interface OpcionesDeDerivacion {
    * 0,20 → 99, con 0,25 → 101, con 0,34 → 93.
    */
   lejosDeSuNumero?: number;
+  /**
+   * El ritmo (s/100 m) que se cree para una salida `C/`: fuera de él no entra
+   * en su tabla ni se ofrece una derivada. Defecto `RITMO_DE_SALIDA`
+   * (40–360 s/100); ver su cabecera en `tabla-de-salidas.ts`.
+   */
+  ritmoDeSalida?: { min: number; max: number };
+  /**
+   * EL GRANO SUYO de una dosis nueva cuando ni su columna ni su vocabulario
+   * tienen el número: el mayor grano que divide TODAS sus dosis de esa zona y
+   * de esa magnitud (entre objetivo/`banda` y objetivo×`banda`), si hay al
+   * menos `minimo`. Medido el 16-oct: en carrera·Z4·progresión sus continuos
+   * largos son 35’·40’·45’·50’·55’ (de 5’ en 5’) y la +vol de su 55’ salía
+   * «61’» con el grano general de 1’; con el suyo, 60’. Defecto banda 2,
+   * mínimo 3. Sin bastantes dosis suyas, el grano general (`grano.ts`).
+   */
+  granoSuyo?: { banda: number; minimo: number };
 }
 
 /** Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). */
@@ -150,6 +167,8 @@ export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
   pasoPorDefecto: 0.1,
   repsMaximas: DEFAULT_MAX_REPS,
   lejosDeSuNumero: 0.25,
+  ritmoDeSalida: RITMO_DE_SALIDA,
+  granoSuyo: { banda: 2, minimo: 3 },
 };
 
 /* ========================================================================== */
@@ -178,6 +197,7 @@ const k = (nivel: number, vi: number) => `${nivel}|${vi}`;
 /** Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. */
 export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDerivacion = {}): ContextoDeCelda {
   const medida = medirCelda(celda);
+  const opcionesCompletas = { ...OPCIONES_POR_DEFECTO, ...opciones };
   const suyos = new Map<string, SesionLeida>();
   const porTexto = new Map<string, Array<{ nivel: number; variation_index: number }>>();
   const vocabulario = new Map<string, Set<number>>();
@@ -203,10 +223,10 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
   }
   return {
     celda,
-    opciones: { ...OPCIONES_POR_DEFECTO, ...opciones },
+    opciones: opcionesCompletas,
     medida,
     orden: frecuenciasDeCelda(medida),
-    tabla: tablaDeSalidas(celda),
+    tabla: tablaDeSalidas(celda, opcionesCompletas.ritmoDeSalida),
     suyos,
     porTexto,
     vocabulario: new Map([...vocabulario].map(([c, s]) => [c, [...s].sort((a, b) => a - b)])),
@@ -235,13 +255,43 @@ function valoresDeColumna(ctx: ContextoDeCelda, vi: number, nivel: number, pieza
   return [...out].sort((a, b) => a - b);
 }
 
+/** Los granos que se prueban como «el suyo», de menor a mayor. */
+const GRANOS_CANDIDATOS: Readonly<Record<"m" | "s", readonly number[]>> = {
+  s: [5, 10, 15, 30, 60, 120, 300, 600, 900, 1800],
+  m: [25, 50, 100, 250, 500, 1000, 2000, 5000],
+};
+
+/**
+ * EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona de la celda (ver
+ * `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus
+ * dosis de la banda. `null` si no hay bastantes.
+ */
+export function granoSuyo(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
+  const { banda, minimo } = ctx.opciones.granoSuyo;
+  const zona = (pieza.zona ?? ctx.celda.zona).toUpperCase();
+  const suyas = (ctx.vocabulario.get(`${pieza.unidad}|${zona}`) ?? []).filter(
+    (v) => v >= objetivo / banda && v <= objetivo * banda,
+  );
+  if (suyas.length < minimo) return null;
+  let g: number | null = null;
+  for (const c of GRANOS_CANDIDATOS[pieza.unidad]) if (suyas.every((v) => v % c === 0)) g = c;
+  return g;
+}
+
 /** El grano de una dosis nueva, más allá del original, cerca del objetivo. */
 function porGrano(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number, sentido: 1 | -1): number | null {
   const enAgua = pieza.unidad === "m" && ctx.celda.disciplina === "natacion";
-  const redondear = (v: number, modo: "techo" | "suelo" | "cercana") =>
-    enAgua
-      ? Math.max(25, (modo === "techo" ? Math.ceil : modo === "suelo" ? Math.floor : Math.round)(v / 25) * 25)
+  const general = enAgua ? 25 : granoDeDosis(objetivo, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S);
+  // El suyo manda si lo hay y no es más fino que el general (ni que la piscina).
+  const suyo = granoSuyo(ctx, pieza, objetivo);
+  const g = suyo != null && suyo >= general ? suyo : null;
+  const redondear = (v: number, modo: "techo" | "suelo" | "cercana") => {
+    const f = modo === "techo" ? Math.ceil : modo === "suelo" ? Math.floor : Math.round;
+    if (g != null) return Math.max(g, f(v / g - (modo === "techo" ? 1e-9 : 0)) * g);
+    return enAgua
+      ? Math.max(25, f(v / 25) * 25)
       : dosisEnSuRejilla(v, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S, modo);
+  };
   let v = redondear(objetivo, "cercana");
   if (sentido < 0 && v >= pieza.valor) v = redondear(pieza.valor - 1, "suelo");
   if (sentido > 0 && v <= pieza.valor) v = redondear(pieza.valor + 1, "techo");
@@ -400,6 +450,15 @@ function rechazo(
     }
     if (s.type === "repeat" && s.reps === 1 && s.children?.some((x) => x.type === "rest")) {
       motivo = "n = 1 con recuperación detrás";
+    }
+    // Una salida que no se cree para su pieza (35 MINUTOS para un 25): fuera.
+    if (
+      (s.type === "interval" || s.type === "ramp") &&
+      s.distance_m !== undefined &&
+      s.send_off_s !== undefined &&
+      !salidaPlausible(s.distance_m, s.send_off_s, o.ritmoDeSalida)
+    ) {
+      motivo = `salida de ${s.send_off_s} s para ${s.distance_m} m`;
     }
     if (s.type === "rest" && piso != null && s.duration_s !== undefined && s.duration_s < piso && padre) {
       const enElOriginal = JSON.stringify(origen.structure).includes(`"duration_s":${s.duration_s}`);
