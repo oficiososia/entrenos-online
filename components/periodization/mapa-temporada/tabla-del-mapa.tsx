@@ -35,7 +35,7 @@ import { GripVertical } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatNumberConSigno } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
 import {
@@ -76,6 +76,7 @@ import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
 import { EditorDeBloque, EditorDeCasilla } from "./editor-de-bloque";
 import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
+import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
@@ -99,9 +100,8 @@ const RAYADO = "bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,
 
 type Tramo = { tipo: "bloque"; indice: number; desde: number; span: number } | { tipo: "sin_plan"; desde: number; span: number };
 
-function signo(n: number): string {
-  return n > 0 ? `+${formatNumber(n, 0)}` : formatNumber(n, 0);
-}
+/** El TSB y la rampa con su signo: el mismo formato que la Foto (`formatNumberConSigno`). */
+const signo = (n: number) => formatNumberConSigno(n, 0);
 
 export type SeleccionDelMapa = { bloque: number; deporte: DeporteDelMapa | null };
 
@@ -568,8 +568,11 @@ export function TablaDelMapa({
             {filaPorSemana("TSB", (_, s) => {
               const v = s?.tsb ?? null;
               if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
+              // «≈»: algo de la semana se proyecta con la estimación de su bloque (o se supone).
+              const estimada = s?.origen_forma === "prevista" && esEstimada(s.fuente_carga);
               return {
-                texto: signo(v),
+                texto: `${estimada ? "≈" : ""}${signo(v)}`,
+                titulo: s?.origen_forma === "prevista" ? `${s.fuente_carga} · ${s.tss_forma} TSS` : undefined,
                 cls: v < -20 ? "font-semibold text-red-700 dark:text-red-300" : v > 5 ? "font-semibold text-emerald-700 dark:text-emerald-300" : undefined,
               };
             })}

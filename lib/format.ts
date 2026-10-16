@@ -170,6 +170,18 @@ export function formatNumber(
 }
 
 /**
+ * Un número CON SU SIGNO y la coma decimal de la casa (`formatNumber`):
+ * `3.46` → `"+3,5"`, `-31` → `"-31"`, `0` → `"0"`. Lo usan el TSB y la rampa
+ * de la Foto y del mapa: la misma cifra se escribe igual en las dos.
+ */
+export function formatNumberConSigno(value: number, decimals = 0): string {
+  // Redondeado ANTES del signo: `-0,04` con un decimal es «0,0», no «-0,0».
+  const r = Number(value.toFixed(decimals));
+  if (r === 0) return formatNumber(0, decimals);
+  return r > 0 ? `+${formatNumber(r, decimals)}` : formatNumber(r, decimals);
+}
+
+/**
  * Tope de `decimals: "auto"`. Es el `maximumFractionDigits` que `Intl` usa por
  * defecto, así que cortar aquí no inventa un criterio nuevo: reproduce el que
  * ya aplicaría `toLocaleString` sin opciones.

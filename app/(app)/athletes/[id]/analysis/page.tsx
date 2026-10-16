@@ -30,7 +30,7 @@ import { AthleteAvatar } from "@/components/domain/athlete-avatar";
 import { AthleteAnalysisTabs } from "@/app/(app)/athletes/[id]/athlete-detail-tabs";
 import { fetchAthleteById } from "@/lib/athletes/queries";
 import {
-  getAthletePmcForecast,
+  getAthletePmcCompleto,
   getAthleteThresholds,
 } from "@/lib/strava/metrics-sql";
 import { CTL_WARMUP_DAYS, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
@@ -39,12 +39,11 @@ import { PmcChart } from "@/components/strava/pmc-chart";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
 import { ProyeccionAtpCard } from "@/components/athletes/proyeccion-atp-card";
-import { ctlAnclaDeHoy } from "@/lib/periodization/ctl-de-hoy";
+import { anclaDe, formaDeHoyDeLaSerie } from "@/lib/periodization/ctl-de-hoy";
+import { leerPrevisionDelPmc } from "@/lib/periodization/prevision-del-pmc-queries";
+import { pmcRangoDelCompleto } from "@/lib/planning/pmc-rango";
 import { fetchProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
-import {
-  fetchPmcRange,
-  fetchAssignmentsParaTss,
-} from "@/app/(app)/athletes/[id]/pmc-actions";
+import { fetchAssignmentsParaTss } from "@/app/(app)/athletes/[id]/pmc-actions";
 import {
   fetchAthleteAssignmentsRange,
   fetchAthleteRecentActivities,
@@ -112,6 +111,11 @@ export default async function AthleteAnalysisPage({
   const curvaEsLaDelModelo =
     periodoCurva.desde === rangoModelo.desde && periodoCurva.hasta === rangoModelo.hasta;
 
+  // EL PMC, UNA vez para toda la página: las cuatro series, la previsión, su
+  // ancla y la proyección ATP salen de este cálculo (antes se leía y calculaba
+  // cuatro veces). `null` = la carga no se pudo leer: cada panel lo dice.
+  const pmcCompletoPromise = getAthletePmcCompleto(supabase, id);
+
   const [
     assignments,
     pmc,
@@ -129,7 +133,16 @@ export default async function AthleteAnalysisPage({
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
     // `PMC_ARRANQUE_DIAS` (ver `lib/strava/metrics.ts`), pinte lo que pinte.
-    getAthletePmcForecast(supabase, id, CTL_WARMUP_DAYS, PROYECCION_DIAS),
+    // La previsión proyecta con la carga del plan —la misma de la Foto y el
+    // mapa— y lo puesto en cualquier plan después (`leerPrevisionDelPmc`).
+    pmcCompletoPromise.then((pmcCompleto) =>
+      leerPrevisionDelPmc(supabase, id, {
+        pmc: pmcCompleto,
+        hoy: toIso,
+        diasReales: CTL_WARMUP_DAYS,
+        diasPrevistos: PROYECCION_DIAS,
+      }),
+    ),
     fetchAthleteRecentActivities(id, 30),
     fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
     fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),
@@ -139,15 +152,20 @@ export default async function AthleteAnalysisPage({
       : fetchAthleteMmp(supabase, id, { ...rangoModelo, anterior: null }),
     fetchAthleteBestEfforts(supabase, id, 90),
     getAthleteThresholds(supabase, id),
-    fetchPmcRange({ athleteId: id, fromDate: pmcFromIso, toDate: toIso }),
+    pmcCompletoPromise.then((pmcCompleto) => (pmcCompleto ? pmcRangoDelCompleto(pmcCompleto, pmcFromIso, toIso) : null)),
     fetchAssignmentsParaTss({
       athleteId: id,
       fromDate: pmcFromIso,
       toDate: toIso,
     }),
-    ctlAnclaDeHoy(supabase, id).then((ctl) =>
-      fetchProyeccionAtp(supabase, id, toIso, ctl),
-    ),
+    // El CTL de partida, de la misma serie y con la misma compuerta. Una
+    // lectura fallida es un error dicho, no un «sin CTL».
+    pmcCompletoPromise.then((pmcCompleto) => {
+      const hoy = formaDeHoyDeLaSerie(pmcCompleto);
+      return hoy.estado === "error"
+        ? ({ estado: "error", mensaje: hoy.mensaje } as const)
+        : fetchProyeccionAtp(supabase, id, toIso, anclaDe(hoy)?.ctl ?? null);
+    }),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -363,6 +381,20 @@ export default async function AthleteAnalysisPage({
               </CardDescription>
             </CardHeader>
             <CardContent>
+              {/* Lo que la previsión no pudo leer, dicho: nunca una línea
+                  vacía ni otra carga en silencio. */}
+              {pmc.estado === "error" ? (
+                <p role="alert" className="mb-2 text-sm text-destructive">
+                  Previsión no disponible: {pmc.mensaje}
+                </p>
+              ) : pmc.estado === "sin_ancla" ? (
+                <p className="mb-2 text-sm text-muted-foreground">Sin previsión: CTL de partida desconocido.</p>
+              ) : null}
+              {pmc.avisos.length > 0 ? (
+                <p role="alert" className="mb-2 text-sm text-amber-700 dark:text-amber-400">
+                  Previsión a medias: {pmc.avisos.join(" · ")}
+                </p>
+              ) : null}
               <PmcChart
                 points={pmcPoints}
                 forecast={pmcForecast}

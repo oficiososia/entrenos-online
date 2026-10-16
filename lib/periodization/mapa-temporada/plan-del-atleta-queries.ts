@@ -13,7 +13,7 @@
  */
 
 import type { SupabaseLike } from "./casillas-queries";
-import { leerEstructuraGuardada } from "./estructura-guardada-queries";
+import { leerEstructuraGuardada, type EstructuraLeida } from "./estructura-guardada-queries";
 import type { PlanDelAtletaEnElMapa, TrabajoDeSemana, VinculoConElGrupo } from "./fuente-del-atleta";
 
 /** La fila del plan que hace falta. */
@@ -76,39 +76,59 @@ export async function leerVinculoConElGrupo(
   return vinculo;
 }
 
+/**
+ * El plan en la forma del mapa a partir de lo ya leído: su estructura, lo
+ * puesto en cada semana (de todas las semanas leídas: se queda con las suyas)
+ * y su vínculo con el grupo. PURA: la usan la lectura de uno
+ * (`leerPlanDelAtleta`) y la de muchos (`leerMapasDeAtletas`).
+ */
+export function planDelAtletaEnElMapa(
+  p: FilaDePlanDelAtleta,
+  est: EstructuraLeida,
+  trabajo: ReadonlyMap<string, TrabajoDeSemana>,
+  vinculo: VinculoConElGrupo | null,
+): PlanDelAtletaEnElMapa {
+  const suyas = new Set(est.guardado.semanas.map((s) => s.id));
+  const delPlan = [...trabajo].filter(([id]) => suyas.has(id));
+  const total = (k: keyof TrabajoDeSemana) => delPlan.reduce((s, [, t]) => s + t[k], 0);
+  return {
+    id: p.id,
+    nombre: p.name,
+    inicio: p.start_date,
+    fin: p.end_date,
+    guardado: est.guardado,
+    trabajoPorSemana: Object.fromEntries(delPlan),
+    bloquesAMano: est.bloquesAMano,
+    entrenos: total("entrenos"),
+    hechos: total("hechos"),
+    aMano: total("aMano"),
+    casillasCompletas: est.casillasCompletas,
+    vinculo,
+  };
+}
+
+/** Cuenta lo puesto en cada semana para `leerEstructuraGuardada(s)`, guardándolo en `destino`. */
+export function contarTrabajoEn(
+  supabase: SupabaseLike,
+  destino: Map<string, TrabajoDeSemana>,
+): (ids: readonly string[]) => Promise<{ porSemana: Map<string, number>; error: string | null }> {
+  return async (ids) => {
+    const r = await leerTrabajoPorSemana(supabase, ids);
+    for (const [id, t] of r.porSemana) destino.set(id, t);
+    return { porSemana: new Map([...r.porSemana].map(([id, t]) => [id, t.entrenos] as const)), error: r.error };
+  };
+}
+
 /** El plan del atleta en la forma del mapa. */
 export async function leerPlanDelAtleta(
   supabase: SupabaseLike,
   p: FilaDePlanDelAtleta,
 ): Promise<{ ok: true; data: PlanDelAtletaEnElMapa; avisos: string[] } | { ok: false; error: string }> {
-  let trabajo = new Map<string, TrabajoDeSemana>();
+  const trabajo = new Map<string, TrabajoDeSemana>();
   const [est, vinculo] = await Promise.all([
-    leerEstructuraGuardada(supabase, p, async (ids) => {
-      const r = await leerTrabajoPorSemana(supabase, ids);
-      trabajo = r.porSemana;
-      return { porSemana: new Map([...r.porSemana].map(([id, t]) => [id, t.entrenos] as const)), error: r.error };
-    }),
+    leerEstructuraGuardada(supabase, p, contarTrabajoEn(supabase, trabajo)),
     leerVinculoConElGrupo(supabase, p.group_plan_id),
   ]);
   if (!est.ok) return est;
-  const trabajoPorSemana = Object.fromEntries(trabajo);
-  const total = (k: keyof TrabajoDeSemana) => [...trabajo.values()].reduce((s, t) => s + t[k], 0);
-  return {
-    ok: true,
-    avisos: est.data.avisos,
-    data: {
-      id: p.id,
-      nombre: p.name,
-      inicio: p.start_date,
-      fin: p.end_date,
-      guardado: est.data.guardado,
-      trabajoPorSemana,
-      bloquesAMano: est.data.bloquesAMano,
-      entrenos: total("entrenos"),
-      hechos: total("hechos"),
-      aMano: total("aMano"),
-      casillasCompletas: est.data.casillasCompletas,
-      vinculo,
-    },
-  };
+  return { ok: true, avisos: est.data.avisos, data: planDelAtletaEnElMapa(p, est.data, trabajo, vinculo) };
 }

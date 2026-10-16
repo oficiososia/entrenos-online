@@ -2,7 +2,8 @@
  * Capa con base de datos de las métricas de `lib/strava/metrics.ts` (que es
  * pura): umbrales fisiológicos del atleta (`getAthleteThresholds`), el PMC
  * (`getAthletePMC`, `getAthletePmcPorDisciplina`), el CTL de hoy
- * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`).
+ * (`getCtlDeHoy`) y la previsión del PMC (`getAthletePmcForecast`, sobre
+ * `formaPrevista`).
  *
  * ES EL MISMO FICHERO EN LAS DOS APPS (entrenos-atleta lo copia literal,
  * cabecera ESPEJO idéntico). Desde el 2026-10-11 el CTL es un DERIVADO que se
@@ -24,11 +25,12 @@ import {
 import {
   arranqueDelPmc,
   cargaDiaria,
-  computePmcForecast,
   ctlDeHoyDeLaSerie,
   estimatePlannedTss,
+  formaPrevista,
   pmcDesdeElArranque,
   type ActividadConCarga,
+  type AnclaDeForma,
   type CorreccionDeCarga,
   type CtlDeHoy,
   type DisciplinaPmc,
@@ -189,6 +191,23 @@ export interface PmcCompleto {
 }
 
 /**
+ * Las cuatro series del PMC de una carga YA LEÍDA (`leerCargaDeAtletas`),
+ * desde el arranque único hasta `hoy`. Pura: la usan `getAthletePmcCompleto`
+ * y quien lee la carga de muchos atletas a la vez (el roster del entrenador).
+ */
+export function pmcCompletoDeLaCarga(leida: CargaLeida, hoy: string): PmcCompleto {
+  const carga = cargaDiaria(leida.actividades, leida.correcciones);
+  return {
+    global: pmcDesdeElArranque(carga, hoy),
+    porDisciplina: {
+      1: pmcDesdeElArranque(carga, hoy, 1),
+      2: pmcDesdeElArranque(carga, hoy, 2),
+      3: pmcDesdeElArranque(carga, hoy, 3),
+    },
+  };
+}
+
+/**
  * El PMC entero del atleta: global y por disciplina, desde
  * `PMC_ARRANQUE_DIAS` antes de hoy. `null` si no se ha podido leer la carga.
  */
@@ -199,15 +218,7 @@ export async function getAthletePmcCompleto(
   const hoy = todayIso();
   const leida = await leerCargaDelAtleta(supabase, athleteId, arranqueDelPmc(hoy));
   if (!leida) return null;
-  const carga = cargaDiaria(leida.actividades, leida.correcciones);
-  return {
-    global: pmcDesdeElArranque(carga, hoy),
-    porDisciplina: {
-      1: pmcDesdeElArranque(carga, hoy, 1),
-      2: pmcDesdeElArranque(carga, hoy, 2),
-      3: pmcDesdeElArranque(carga, hoy, 3),
-    },
-  };
+  return pmcCompletoDeLaCarga(leida, hoy);
 }
 
 /**
@@ -259,14 +270,34 @@ interface FutureAssignmentRow {
 }
 
 /**
+ * El PMC con su previsión: lo real y, si se pudo, la forma prevista. `estado`
+ * dice por qué no hay previsión: `error` = no se pudo leer la carga (lo real
+ * o lo puesto) — nunca se proyecta desde un CTL 0 inventado —; `sin_ancla` =
+ * no hay con qué anclarla (sin carga real, o la compuerta del llamante dijo
+ * que no).
+ */
+export interface PmcConPrevision {
+  estado: "ok" | "sin_ancla" | "error";
+  historical: PmcPoint[];
+  forecast: PmcPoint[];
+  /** El porqué de `error`. */
+  mensaje?: string;
+}
+
+/**
  * Devuelve histórico real (últimos `historicalDays`, calentados desde el
- * arranque único) + forecast futuro (`futureDays`) usando TSS planeado de los
- * `workout_assignments` futuros del atleta.
+ * arranque único) + la FORMA PREVISTA de los `futureDays` siguientes
+ * (`formaPrevista`, la misma proyección que la Foto y el mapa de temporada).
  *
- * Cadena: para cada assignment futuro lee `workouts.structure` y la
- * disciplina (workout_blocks.disciplines.code o workout_sessions.disciplines.code),
- * estima TSS via `estimatePlannedTss`, agrupa por fecha y delega a
- * `computePmcForecast` partiendo del último punto histórico.
+ *   · `opts.pmc`: el PMC ya calculado (`null` = su lectura falló). Ausente,
+ *     se calcula (`getAthletePmcCompleto`): quien ya lo tiene no lo repite.
+ *   · `opts.ancla`: el ancla YA pasada por la compuerta del llamante (en
+ *     entrenos-online, `formaDeHoy` con `resolveStartCtl`); `null` = no hay.
+ *     Ausente, el último punto real, siempre que haya carga real detrás.
+ *   · `opts.cargaPorDia`: la carga de cada día futuro (en entrenos-online, la
+ *     del mapa del plan: lo puesto en cualquier plan + la estimación de los
+ *     bloques). Ausente (la app del atleta, que no tiene el mapa), el TSS de
+ *     los `workout_assignments` futuros por `estimatePlannedTss`, sumado por fecha.
  *
  * RLS: filtra por la cadena `periodizations.athlete_id = athleteId` (no hay
  * `athlete_id` directo en `workout_assignments`).
@@ -276,17 +307,65 @@ export async function getAthletePmcForecast(
   athleteId: string,
   historicalDays = 30,
   futureDays = 60,
-): Promise<{ historical: PmcPoint[]; forecast: PmcPoint[] }> {
-  // Las TRES lecturas son independientes entre sí: se piden a la vez y se
-  // paga la más lenta, no la suma.
+  opts: {
+    pmc?: PmcCompleto | null;
+    ancla?: AnclaDeForma | null;
+    cargaPorDia?: ReadonlyMap<string, number> | null;
+  } = {},
+): Promise<PmcConPrevision> {
   const today = todayIso();
-  // Ventana futura: today+1 .. today+futureDays. Se filtra por atleta vía
-  // periodizations.athlete_id con el join embebido (`!inner`).
   const fromIso = addDaysIso(today, 1);
   const toIso = addDaysIso(today, futureDays);
+  const traida = opts.cargaPorDia ?? null;
 
-  const [historical, assignmentsRes, thresholds] = await Promise.all([
-    getAthletePMC(supabase, athleteId, historicalDays),
+  // Las lecturas son independientes entre sí: se piden a la vez y se paga la
+  // más lenta, no la suma.
+  const [pmc, plannedByDate] = await Promise.all([
+    opts.pmc !== undefined ? Promise.resolve(opts.pmc) : getAthletePmcCompleto(supabase, athleteId),
+    traida ? Promise.resolve(traida) : cargaDeLoPuesto(supabase, athleteId, fromIso, toIso),
+  ]);
+  if (!pmc) return { estado: "error", historical: [], forecast: [], mensaje: "No se pudo leer la carga del atleta." };
+  const historical = pmc.global.some((p) => p.tss > 0) ? pmc.global.slice(-historicalDays) : [];
+
+  const ultimo = pmc.global.at(-1) ?? null;
+  const ancla =
+    opts.ancla !== undefined
+      ? opts.ancla
+      : ultimo && historical.length > 0
+        ? { fecha: ultimo.date, ctl: ultimo.ctl, atl: ultimo.atl }
+        : null;
+  if (!ancla) return { estado: "sin_ancla", historical, forecast: [] };
+  if (!plannedByDate) {
+    return { estado: "error", historical, forecast: [], mensaje: "No se pudieron leer los entrenos puestos." };
+  }
+  if (!Number.isFinite(futureDays) || futureDays <= 0) return { estado: "ok", historical, forecast: [] };
+
+  const forecast = formaPrevista(ancla, plannedByDate, fromIso, toIso).map((p) => ({
+    date: p.fecha,
+    tss: r1(plannedByDate.get(p.fecha) ?? 0),
+    ctl: r1(p.ctl),
+    atl: r1(p.atl),
+    tsb: r1(p.tsb),
+  }));
+  return { estado: "ok", historical, forecast };
+}
+
+function r1(x: number): number {
+  return Math.round(x * 10) / 10;
+}
+
+/**
+ * El TSS estimado de lo puesto entre `fromIso` y `toIso`, por fecha (el camino
+ * sin `cargaPorDia` de `getAthletePmcForecast`). `null` si la lectura falla:
+ * sin la carga no hay previsión, no una previsión de descanso.
+ */
+async function cargaDeLoPuesto(
+  supabase: SC,
+  athleteId: string,
+  fromIso: string,
+  toIso: string,
+): Promise<Map<string, number> | null> {
+  const [assignmentsRes, thresholds] = await Promise.all([
     supabase
       .from("workout_assignments")
       .select(
@@ -314,19 +393,10 @@ export async function getAthletePmcForecast(
     getAthleteThresholds(supabase, athleteId),
   ]);
 
-  const lastH: PmcPoint =
-    historical.at(-1) ?? {
-      date: today,
-      tss: 0,
-      ctl: 0,
-      atl: 0,
-      tsb: 0,
-    };
-
   const { data, error } = assignmentsRes;
   if (error) {
     console.error("[metrics-sql.getAthletePmcForecast]", error);
-    return { historical, forecast: [] };
+    return null;
   }
 
   // Estimar TSS por assignment y agregar por fecha.
@@ -350,7 +420,5 @@ export async function getAthletePmcForecast(
     const date = row.scheduled_date.slice(0, 10);
     plannedByDate.set(date, (plannedByDate.get(date) ?? 0) + tss);
   }
-
-  const forecast = computePmcForecast(lastH, plannedByDate, today, futureDays);
-  return { historical, forecast };
+  return plannedByDate;
 }

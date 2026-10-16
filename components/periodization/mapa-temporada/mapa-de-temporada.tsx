@@ -327,25 +327,37 @@ export function MapaDeTemporada({
             </>
           )}
         </div>
-        <Button variant="outline" onClick={deshacerGesto} disabled={historial.length === 0}>
-          <Undo2 aria-hidden="true" />
-          Deshacer
-        </Button>
-        <Button variant="ghost" onClick={descartar} disabled={modo === "plan" && !sucio}>
-          <RotateCcw aria-hidden="true" />
-          {modo === "plan" ? "Descartar cambios" : "Empezar de nuevo"}
-        </Button>
+        {/* Solo lo que se puede hacer: sin cambios no hay botones apagados. */}
+        {historial.length > 0 ? (
+          <Button variant="outline" onClick={deshacerGesto}>
+            <Undo2 aria-hidden="true" />
+            Deshacer
+          </Button>
+        ) : null}
+        {modo === "plan" ? (
+          sucio ? (
+            <Button variant="ghost" onClick={descartar}>
+              <RotateCcw aria-hidden="true" />
+              Descartar cambios
+            </Button>
+          ) : null
+        ) : historial.length > 0 ? (
+          <Button variant="ghost" onClick={descartar}>
+            <RotateCcw aria-hidden="true" />
+            Empezar de nuevo
+          </Button>
+        ) : null}
         {modo === "borrador" ? (
           <Button onClick={() => setDialogo("crear")} disabled={errores.length > 0}>
             <CalendarRange aria-hidden="true" />
             Crear el plan…
           </Button>
-        ) : (
-          <Button onClick={() => setDialogo("guardar")} disabled={!sucio || errores.length > 0}>
+        ) : sucio ? (
+          <Button onClick={() => setDialogo("guardar")} disabled={errores.length > 0}>
             <Save aria-hidden="true" />
             Guardar cambios…
           </Button>
-        )}
+        ) : null}
       </section>
 
       {modo === "borrador" && !tocado && local && JSON.stringify(local.borrador) !== JSON.stringify(borrador) ? (
@@ -479,7 +491,15 @@ export function MapaDeTemporada({
         hoy={datos.hoy}
         semanaAbierta={semanaAbierta}
         onSemana={modo === "plan" && debajoDeLaSemana ? setSemanaAbierta : undefined}
-        barra={<VerComo atletas={datos.atletas} verComo={verComo} onCambiar={setVerComo} />}
+        barra={
+          <VerComo
+            atletas={datos.atletas}
+            verComo={verComo}
+            onCambiar={setVerComo}
+            // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
+            grupo={datos.dueno.forma ? { nombre: datos.dueno.nombre, ctl: datos.dueno.forma.ctl } : null}
+          />
+        }
       />
 
       {modo === "plan" && debajoDeLaSemana && semanaAbierta
