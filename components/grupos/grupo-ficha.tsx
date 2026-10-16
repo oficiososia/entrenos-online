@@ -19,10 +19,9 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Card, CardAction, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { DayToggles, OptionButton } from "@/components/athletes/athlete-fields";
+import { EditorDeHoras, errorDeHoras, valoresDeHoras, type ValoresDeHoras } from "@/components/athletes/editor-de-horas";
 import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes/athlete-goal-events-card";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
@@ -42,7 +41,10 @@ export interface GrupoDeLaFicha {
   color: string;
   recovery_cycle_weeks: number | null;
   available_days: number[] | null;
+  /** Horas/semana: referencia, mínimo y máximo — la misma forma que la ficha del atleta. */
   weekly_hours_target: number | null;
+  min_weekly_hours: number | null;
+  max_weekly_hours: number | null;
 }
 
 /** Nombre, cuántos atletas y «Renombrar o color»: en la fila de las pestañas. */
@@ -185,7 +187,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
   const [ciclo, setCiclo] = React.useState<number | null>(grupo.recovery_cycle_weeks);
   const [diasActivos, setDiasActivos] = React.useState(grupo.available_days != null);
   const [dias, setDias] = React.useState<number[]>(grupo.available_days ?? [1, 2, 3, 4, 5, 6]);
-  const [horas, setHoras] = React.useState(grupo.weekly_hours_target != null ? String(grupo.weekly_hours_target) : "");
+  const [horas, setHoras] = React.useState<ValoresDeHoras>(() => valoresDeHoras(grupo));
   const [error, setError] = React.useState<string | null>(null);
   const [isPending, startTransition] = React.useTransition();
 
@@ -194,7 +196,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
     startTransition(async () => {
       const r = await guardarHerenciaDelGrupoAction(
         grupo.id,
-        { recovery_cycle_weeks: ciclo, available_days: diasActivos ? dias : null, weekly_hours_target: horas || null },
+        { recovery_cycle_weeks: ciclo, available_days: diasActivos ? dias : null, ...horas },
         miembros,
       );
       if (!r.ok) {
@@ -255,21 +257,13 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
           ) : null}
         </div>
 
-        <div className="flex max-w-48 flex-col gap-1.5">
-          <Label htmlFor="grupo-horas">Horas/semana de referencia</Label>
-          <Input
-            id="grupo-horas"
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={40}
-            step={0.5}
-            placeholder="Sin fijar"
-            value={horas}
-            onChange={(e) => setHoras(e.target.value)}
-            disabled={isPending}
-          />
-        </div>
+        <EditorDeHoras
+          idBase="grupo-horas"
+          valores={horas}
+          onCambio={(campo, valor) => setHoras((h) => ({ ...h, [campo]: valor }))}
+          disabled={isPending}
+          className="max-w-md"
+        />
 
         {error ? (
           <p role="alert" className="text-xs text-destructive">
@@ -277,7 +271,7 @@ function LoQueDecide({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: str
           </p>
         ) : null}
         <div>
-          <Button onClick={guardar} disabled={isPending}>
+          <Button onClick={guardar} disabled={isPending || errorDeHoras(horas) != null}>
             {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
             Guardar
           </Button>

@@ -8,6 +8,7 @@
  * `components/grupos/` (formateo).
  */
 
+import { validateAtpVolumeBand } from "@/lib/schemas";
 import { esColorDeGrupo, type ColorDeGrupo } from "./colores";
 
 export const NOMBRE_GRUPO_MAX = 80;
@@ -38,12 +39,34 @@ export interface HerenciaDelGrupo {
   recovery_cycle_weeks: number | null;
   /** Días de referencia 1..7; null = el grupo no los decide. */
   available_days: number[] | null;
-  /** Horas/semana de referencia; null = el grupo no las decide. */
+  /**
+   * Horas/semana del grupo con la MISMA forma que la ficha del atleta:
+   * referencia, mínimo y máximo; null = el grupo no lo fija.
+   */
   weekly_hours_target: number | null;
+  min_weekly_hours: number | null;
+  max_weekly_hours: number | null;
+}
+
+/** Lo que llega del formulario del grupo (texto o número; vacío = sin fijar). */
+export interface HerenciaCruda {
+  recovery_cycle_weeks?: unknown;
+  available_days?: unknown;
+  weekly_hours_target?: unknown;
+  min_weekly_hours?: unknown;
+  max_weekly_hours?: unknown;
+}
+
+/** Unas horas/semana válidas (0–40, a la décima), null si vacías, o el error. */
+function horasDe(raw: unknown, que: string): { ok: true; h: number | null } | { ok: false; error: string } {
+  if (raw == null || raw === "") return { ok: true, h: null };
+  const h = Number(String(raw).replace(",", "."));
+  if (!Number.isFinite(h) || h < 0 || h > 40) return { ok: false, error: `${que} debe estar entre 0 y 40.` };
+  return { ok: true, h: Math.round(h * 10) / 10 };
 }
 
 export function validarHerencia(
-  raw: { recovery_cycle_weeks?: unknown; available_days?: unknown; weekly_hours_target?: unknown },
+  raw: HerenciaCruda,
 ): { ok: true; herencia: HerenciaDelGrupo } | { ok: false; error: string } {
   let ciclo: number | null = null;
   if (raw.recovery_cycle_weeks != null && raw.recovery_cycle_weeks !== "") {
@@ -63,16 +86,22 @@ export function validarHerencia(
     dias = limpios;
   }
 
-  let horas: number | null = null;
-  if (raw.weekly_hours_target != null && raw.weekly_hours_target !== "") {
-    const h = Number(String(raw.weekly_hours_target).replace(",", "."));
-    if (!Number.isFinite(h) || h < 0 || h > 40) {
-      return { ok: false, error: "Las horas/semana deben estar entre 0 y 40." };
-    }
-    horas = Math.round(h * 10) / 10;
+  const ref = horasDe(raw.weekly_hours_target, "Horas/semana");
+  if (!ref.ok) return ref;
+  const min = horasDe(raw.min_weekly_hours, "El mínimo");
+  if (!min.ok) return min;
+  const max = horasDe(raw.max_weekly_hours, "El máximo");
+  if (!max.ok) return max;
+  // Un rango sin referencia no decide nada que el motor pueda usar: el grupo
+  // fija las horas/semana y, si quiere, su mínimo y su máximo.
+  if (ref.h == null && (min.h != null || max.h != null)) {
+    return { ok: false, error: "Pon las horas/semana del grupo." };
   }
+  const horas = { weekly_hours_target: ref.h, min_weekly_hours: min.h, max_weekly_hours: max.h };
+  const curva = validateAtpVolumeBand(horas);
+  if (curva) return { ok: false, error: curva };
 
-  return { ok: true, herencia: { recovery_cycle_weeks: ciclo, available_days: dias, weekly_hours_target: horas } };
+  return { ok: true, herencia: { recovery_cycle_weeks: ciclo, available_days: dias, ...horas } };
 }
 
 /* -------------------------------------------------------------------------- */

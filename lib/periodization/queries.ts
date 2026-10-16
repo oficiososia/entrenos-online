@@ -20,6 +20,7 @@ import {
   type HorasDelBloque,
 } from "./horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { fetchAsignacionesDeSemanas } from "./asignaciones-de-semanas-queries";
@@ -550,8 +551,11 @@ export async function fetchPeriodizationsByCoach(): Promise<PeriodizationListRes
   }
 
   const today = todayIso();
-  const rows = (data as unknown as RawListRow[])
-    .filter((r) => r.athletes != null)
+  // Las horas que MANDAN (excepción → grupo → ficha) de cada atleta: con grupo,
+  // las del grupo, no las de su ficha. Fail-soft: sin grupos ⇒ la ficha.
+  const conAtleta = (data as unknown as RawListRow[]).filter((r) => r.athletes != null);
+  const pertenencias = await leerPertenenciasDeVarios(supabase, [...new Set(conAtleta.map((r) => r.athletes!.id))]);
+  const rows = conAtleta
     .map<PeriodizationListRow>((r) => {
       // Pick the mesocycle containing today, else the next one.
       let current = r.mesocycles.find(
@@ -581,6 +585,7 @@ export async function fetchPeriodizationsByCoach(): Promise<PeriodizationListRes
         weekly_hours_target: horasDelBloque(
           current?.weekly_hours_target,
           r.athletes!.weekly_hours_target,
+          pertenencias.get(r.athletes!.id),
         ).horas,
       };
     });
@@ -897,8 +902,11 @@ export async function fetchPeriodizationsByAthlete(
   }
 
   const today = todayIso();
-  const rows = (data as unknown as RawListRow[])
-    .filter((r) => r.athletes != null)
+  // Las horas que MANDAN (excepción → grupo → ficha) de cada atleta: con grupo,
+  // las del grupo, no las de su ficha. Fail-soft: sin grupos ⇒ la ficha.
+  const conAtleta = (data as unknown as RawListRow[]).filter((r) => r.athletes != null);
+  const pertenencias = await leerPertenenciasDeVarios(supabase, [...new Set(conAtleta.map((r) => r.athletes!.id))]);
+  const rows = conAtleta
     .map<PeriodizationListRow>((r) => {
       let current = r.mesocycles.find(
         (m) => today >= m.start_date && today <= m.end_date,
@@ -926,6 +934,7 @@ export async function fetchPeriodizationsByAthlete(
         weekly_hours_target: horasDelBloque(
           current?.weekly_hours_target,
           r.athletes!.weekly_hours_target,
+          pertenencias.get(r.athletes!.id),
         ).horas,
       };
     });

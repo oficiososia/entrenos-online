@@ -19,6 +19,8 @@ import {
 } from "@/lib/periodization/validation-queue";
 import { STRENGTH_REGIMENS, type StrengthRegimen } from "@/lib/strength/catalog";
 import { GYM_EQUIPMENT_FLAGS } from "@/lib/athletes/injuries";
+import { leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras";
+import { horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 
 /**
  * gym-catalog-actions.ts — CRUD del coach sobre `strength_exercises`, para
@@ -283,6 +285,12 @@ export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatal
             .map(([k]) => k);
           return flags.length === 0 ? null : ["ninguno", ...flags];
         };
+        // Las horas que MANDAN (excepción → grupo → ficha): el tope de días de
+        // gimnasio por horas es el que usaría el motor para ese atleta.
+        const pertenencias = await leerPertenenciasDeVarios(
+          supabase,
+          rows.filter((a) => a.includes_gym === true).map((a) => a.id),
+        );
         atletas = {
           ok: true,
           valor: {
@@ -296,7 +304,7 @@ export async function getGymCatalogSnapshot(): Promise<GymCatalogResult<GymCatal
                 id: a.id,
                 nombre: [a.first_name, a.last_name].filter(Boolean).join(" ").trim() || "Sin nombre",
                 material: materialDe(a.equipment_profile),
-                horasSemanales: a.weekly_hours_target,
+                horasSemanales: horasDelAtleta(a.weekly_hours_target, pertenencias.get(a.id)).horas,
                 pesoKg: a.body_weight_kg,
                 esDePrueba: a.is_test === true,
               }))

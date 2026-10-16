@@ -14,7 +14,13 @@
  */
 
 import { leerParticipaciones } from "@/lib/carreras/leer-carreras";
-import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import {
+  columnasDelGrupo,
+  conRangoDelGrupo,
+  esGruposSinActivar,
+  type PertenenciaAGrupo,
+  type SupabaseLike,
+} from "./pertenencia";
 import type { PertenenciaCruda } from "./grupos";
 
 export interface GrupoResumen {
@@ -23,7 +29,10 @@ export interface GrupoResumen {
   color: string;
   recovery_cycle_weeks: number | null;
   available_days: number[] | null;
+  /** Horas/semana: referencia, mínimo y máximo (null = no lo fija). */
   weekly_hours_target: number | null;
+  min_weekly_hours: number | null;
+  max_weekly_hours: number | null;
   /** Ids de sus atletas. */
   miembros: string[];
 }
@@ -38,7 +47,6 @@ export type GruposDelEntrenador =
   | { estado: "pendiente" }
   | { estado: "error"; mensaje: string };
 
-const COLUMNAS_GRUPO = "id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target";
 const COLUMNAS_MIEMBRO = "athlete_id, group_id, ciclo_propio, dias_horas_propios";
 
 interface FilaGrupo {
@@ -48,17 +56,27 @@ interface FilaGrupo {
   recovery_cycle_weeks: number | null;
   available_days: number[] | null;
   weekly_hours_target: number | string | null;
+  /** Ausentes sin la migración del rango. */
+  min_weekly_hours?: number | string | null;
+  max_weekly_hours?: number | string | null;
+}
+
+function horasONull(v: number | string | null | undefined): number | null {
+  if (v == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 function aResumen(g: FilaGrupo, miembros: string[]): GrupoResumen {
-  const horas = g.weekly_hours_target == null ? null : Number(g.weekly_hours_target);
   return {
     id: g.id,
     nombre: g.name,
     color: g.color ?? "gris",
     recovery_cycle_weeks: g.recovery_cycle_weeks ?? null,
     available_days: Array.isArray(g.available_days) && g.available_days.length > 0 ? g.available_days : null,
-    weekly_hours_target: Number.isFinite(horas) ? horas : null,
+    weekly_hours_target: horasONull(g.weekly_hours_target),
+    min_weekly_hours: horasONull(g.min_weekly_hours),
+    max_weekly_hours: horasONull(g.max_weekly_hours),
     miembros,
   };
 }
@@ -72,11 +90,41 @@ function aPertenencia(r: Record<string, unknown>): PertenenciaCruda {
   };
 }
 
+/**
+ * La pertenencia de un atleta en la forma de los resolvedores (`horasDelAtleta`,
+ * `diasDelAtleta`, `resolverCicloDeRecuperacion`) a partir de lo que ya trae
+ * `fetchGruposDelEntrenador`: la lista de atletas resuelve sin otra consulta.
+ * `null` = sin grupo (o su grupo no está en la lista). PURA.
+ */
+export function pertenenciaDesdeResumen(
+  grupos: readonly GrupoResumen[],
+  p: PertenenciaCruda | null | undefined,
+): PertenenciaAGrupo | null {
+  if (!p) return null;
+  const g = grupos.find((x) => x.id === p.group_id);
+  if (!g) return null;
+  return {
+    grupo: {
+      id: g.id,
+      nombre: g.nombre,
+      color: g.color,
+      recovery_cycle_weeks: g.recovery_cycle_weeks,
+      available_days: g.available_days,
+      weekly_hours_target: g.weekly_hours_target,
+      min_weekly_hours: g.min_weekly_hours,
+      max_weekly_hours: g.max_weekly_hours,
+    },
+    excepciones: { ciclo: p.ciclo_propio, diasHoras: p.dias_horas_propios },
+  };
+}
+
 /** Todos los grupos del entrenador y quién está en cada uno (RLS acota). */
 export async function fetchGruposDelEntrenador(supabase: SupabaseLike): Promise<GruposDelEntrenador> {
   try {
     const [gRes, mRes] = await Promise.all([
-      supabase.from("athlete_groups").select(COLUMNAS_GRUPO).order("name", { ascending: true }),
+      conRangoDelGrupo((conRango) =>
+        supabase.from("athlete_groups").select(columnasDelGrupo(conRango)).order("name", { ascending: true }),
+      ),
       supabase.from("athlete_group_members").select(COLUMNAS_MIEMBRO),
     ]);
     if (esGruposSinActivar(gRes.error) || esGruposSinActivar(mRes.error)) return { estado: "pendiente" };
@@ -145,7 +193,9 @@ export type GrupoConDetalle =
 export async function fetchGrupoConDetalle(supabase: SupabaseLike, grupoId: string): Promise<GrupoConDetalle> {
   try {
     const [gRes, mRes, cRes] = await Promise.all([
-      supabase.from("athlete_groups").select(COLUMNAS_GRUPO).eq("id", grupoId).maybeSingle(),
+      conRangoDelGrupo((conRango) =>
+        supabase.from("athlete_groups").select(columnasDelGrupo(conRango)).eq("id", grupoId).maybeSingle(),
+      ),
       supabase
         .from("athlete_group_members")
         .select(`${COLUMNAS_MIEMBRO}, athletes ( first_name, last_name, recovery_cycle_weeks )`)

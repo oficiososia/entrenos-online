@@ -23,9 +23,10 @@ import {
   validarHerencia,
   validarNombreGrupo,
   type CampoDeExcepcion,
+  type HerenciaCruda,
   type PertenenciaCruda,
 } from "./grupos";
-import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
+import { esGruposSinActivar, faltaElRangoDelGrupo, MIGRACION_RANGO_DEL_GRUPO, type SupabaseLike } from "./pertenencia";
 import { desvincularDelPlanDelGrupo, planDelGrupoVigente } from "./plan-del-grupo-escritura";
 
 export type Resultado = { ok: true } | { ok: false; error: string };
@@ -85,15 +86,29 @@ export async function actualizarGrupo(
   return { ok: true };
 }
 
-/** Lo que el grupo decide y sus atletas heredan (ciclo, días, horas). */
+export const FALTA_MIGRACION_RANGO_DEL_GRUPO =
+  `Falta aplicar la migración del mínimo y el máximo del grupo (${MIGRACION_RANGO_DEL_GRUPO}): sin ella el grupo solo guarda las horas/semana.`;
+
+/**
+ * Lo que el grupo decide y sus atletas heredan (ciclo, días y horas: referencia,
+ * mínimo y máximo). Sin la migración del rango, guarda lo demás si no se fija
+ * mínimo ni máximo; si se fija alguno, lo niega diciendo qué falta.
+ */
 export async function guardarHerenciaDelGrupo(
   supabase: SupabaseLike,
   grupoId: string,
-  raw: { recovery_cycle_weeks?: unknown; available_days?: unknown; weekly_hours_target?: unknown },
+  raw: HerenciaCruda,
 ): Promise<Resultado> {
   const v = validarHerencia(raw);
   if (!v.ok) return v;
   const { error } = await supabase.from("athlete_groups").update(v.herencia).eq("id", grupoId);
+  if (error && faltaElRangoDelGrupo(error)) {
+    const { min_weekly_hours, max_weekly_hours, ...sinRango } = v.herencia;
+    if (min_weekly_hours != null || max_weekly_hours != null) return { ok: false, error: FALTA_MIGRACION_RANGO_DEL_GRUPO };
+    const r = await supabase.from("athlete_groups").update(sinRango).eq("id", grupoId);
+    if (r.error) return fallo(r.error, "guardar lo que decide el grupo");
+    return { ok: true };
+  }
   if (error) return fallo(error, "guardar lo que decide el grupo");
   return { ok: true };
 }

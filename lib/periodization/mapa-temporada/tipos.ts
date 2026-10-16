@@ -164,7 +164,11 @@ export interface EntradaMapaTemporada {
    * dice: se asume `fallbackWeeklyHours(modalidad)` y se avisa.
    */
   horas_semana_referencia: number | null;
-  /** `athletes.max_weekly_hours`. `null` = sin tope (no se avisa). */
+  /**
+   * El máximo de horas/semana de quien manda, resuelto JUNTO a
+   * `horas_semana_referencia` (`horasDelAtleta`: excepción → grupo → ficha;
+   * el del grupo si el mapa es «ver como» el grupo). `null` = sin tope (no se avisa).
+   */
   horas_maximas_semana?: number | null;
   /**
    * N del ciclo N+1 (`resolverCicloDeRecuperacion`, ciclo-de-recuperacion.ts).
