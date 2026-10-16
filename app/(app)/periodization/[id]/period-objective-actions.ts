@@ -26,6 +26,7 @@ import { mensajeDeFormulario } from "@/lib/errores";
 import { fillFotoGridCore } from "@/lib/periodization/foto-fill-core";
 import type { ZoneTargets } from "@/lib/periodization/foto-copilot-helpers";
 import { aplicarDeltaDeObjetivo } from "@/lib/periodization/objetivo-de-periodo";
+import { exigirFuncionEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 
 const UUID = z.string().uuid({ message: "ID invalido." });
 
@@ -218,6 +219,11 @@ export async function acceptPeriodObjective(input: {
   periodizationId: string;
 }): Promise<PeriodObjectiveActionResult> {
   const { id: coachId } = await requireUser();
+  // Escribe los % por zona del tramo: es la función en reserva «Objetivos por
+  // periodo», y la tarjeta del copiloto (también las viejas del historial)
+  // llega aquí sin pasar por su pantalla.
+  const enReserva = await exigirFuncionEnReserva("objetivos_periodo");
+  if (enReserva) return { ok: false, error: enReserva };
 
   const idCheck = UUID.safeParse(input.objectiveId);
   if (!idCheck.success) return { ok: false, error: mensajeDeFormulario(idCheck.error) };
