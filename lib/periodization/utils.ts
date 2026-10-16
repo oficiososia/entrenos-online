@@ -47,12 +47,21 @@ export function parseDate(value: string): Date {
     throw new Error(`parseDate: fecha ISO inválida: ${JSON.stringify(value)} (se espera "YYYY-MM-DD")`);
   }
   const [y, m, d] = value.split("-").map((n) => Number.parseInt(n, 10));
-  return new Date(Date.UTC(y, m - 1, d, 12));
+  // `setUTCFullYear` y no `Date.UTC(y, …)`: éste lee los años 0-99 como
+  // 1900-1999, y «0026-09-14» volvía como 1926 (la ida y vuelta con
+  // `formatDate` no cerraba).
+  const fecha = new Date(Date.UTC(2000, 0, 1, 12));
+  fecha.setUTCFullYear(y, m - 1, d);
+  return fecha;
 }
 
-/** Format a Date to `YYYY-MM-DD` (UTC). */
+/**
+ * Format a Date to `YYYY-MM-DD` (UTC). El año va SIEMPRE con cuatro cifras:
+ * sin relleno, un año 26 salía «26-09-14», que `parseDate` rechaza (lanzaba
+ * dentro de la página de análisis con unas «Fechas» de un año absurdo).
+ */
 export function formatDate(date: Date): string {
-  const y = date.getUTCFullYear();
+  const y = String(date.getUTCFullYear()).padStart(4, "0");
   const m = String(date.getUTCMonth() + 1).padStart(2, "0");
   const d = String(date.getUTCDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
@@ -141,6 +150,19 @@ const SHORT_MONTHS = [
 export function formatShortDate(iso: string): string {
   const d = parseDate(iso);
   return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
+}
+
+/**
+ * El mes corto, con su año en dos cifras si se pide: "oct" o "oct 26". EL
+ * nombre de mes de las tablas: la fila de un mes de la tabla de volúmenes y la
+ * cabecera de meses del mapa y de la tabla del equipo
+ * (`components/periodization/desplazamiento-por-semanas.tsx`, que lo pinta en
+ * mayúsculas con CSS).
+ */
+export function formatShortMonth(iso: string, conAno = true): string {
+  const d = parseDate(iso);
+  const mes = SHORT_MONTHS[d.getUTCMonth()]!;
+  return conAno ? `${mes} ${String(d.getUTCFullYear() % 100).padStart(2, "0")}` : mes;
 }
 
 export function formatLongDate(iso: string): string {

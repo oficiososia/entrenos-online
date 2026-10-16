@@ -102,6 +102,13 @@ function fakeClient(tables: Tables) {
         void _n;
         return api;
       },
+      // Las asignaciones y los ítems de fuerza paginan (`leerTodas`): aquí
+      // caben en una página, así que basta con no romper la cadena.
+      range(_desde: number, _hasta: number) {
+        void _desde;
+        void _hasta;
+        return api;
+      },
       async single() {
         singleMode = "single";
         return exec();

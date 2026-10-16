@@ -10,7 +10,9 @@
  *   · los avisos de coaching (`lib/coaching/analysis-queries.ts`: la carga de
  *     cada semana y el pico de sesión por disciplina);
  *   · la semana del GRUPO, con sus huecos convertidos en cargas
- *     (`totalesDeCargas`, lib/grupos/semana-del-grupo.ts).
+ *     (`totalesDeCargas`, lib/grupos/semana-del-grupo.ts);
+ *   · lo planificado de la tabla de volúmenes del análisis
+ *     (`lib/strava/volumenes.ts`, por semana o por mes, frente a lo hecho).
  *
  * ── LAS REGLAS ──────────────────────────────────────────────────────────────
  * 1. **Lo que no está puesto no cuenta.** Las propuestas de IA pendientes o
@@ -117,7 +119,8 @@ export interface MedidaDeAsignacion {
   tramos: TramoMedido[];
 }
 
-function positivo(v: number | null | undefined): number | null {
+/** El número si es finito y > 0; si no, `null` (sin medir no es cero). Lo usa también lib/strava/volumenes.ts. */
+export function positivo(v: number | null | undefined): number | null {
   return v != null && Number.isFinite(v) && v > 0 ? v : null;
 }
 

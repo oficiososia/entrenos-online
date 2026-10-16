@@ -372,3 +372,71 @@ describe("leerGruposVivos — las fuentes vivas agrupadas, sin TrainingPeaks (la
     expect(r).toEqual({ ok: false, error: "statement timeout" });
   });
 });
+
+describe("leerActividades — paginar con empates no repite ni pierde filas", () => {
+  /**
+   * Un PostgREST falso que hace lo que hace Postgres: ordena por las columnas
+   * pedidas y, entre lo que sigue empatado, devuelve el orden que le da la gana
+   * (aquí, uno distinto en cada consulta), y corta en `range`. En
+   * TrainingPeaks TODAS las sesiones de un día empiezan a medianoche: con
+   * 1.500 sesiones empatadas, solo un desempate por `id` hace que la segunda
+   * página siga donde acabó la primera.
+   */
+  function clienteConEmpates(filasTp: Array<Record<string, unknown>>) {
+    let consulta = 0;
+    function from(tabla: string) {
+      const orden: Array<{ col: string; asc: boolean }> = [];
+      let rango: [number, number] | null = null;
+      const api = {
+        select: () => api,
+        in: () => api,
+        gte: () => api,
+        lte: () => api,
+        limit: () => api,
+        order(col: string, o: { ascending: boolean }) {
+          orden.push({ col, asc: o.ascending });
+          return api;
+        },
+        range(d: number, h: number) {
+          rango = [d, h];
+          return api;
+        },
+        then(ok?: (v: unknown) => unknown, ko?: (e: unknown) => unknown) {
+          const filas = tabla === "trainingpeaks_activities" ? [...filasTp] : [];
+          consulta += 1;
+          // El orden de los empates: un barajado distinto en cada consulta.
+          const azar = new Map(filas.map((f, i) => [f, ((i + 1) * 7919 * consulta) % 104729]));
+          filas.sort((a, b) => {
+            for (const { col, asc } of orden) {
+              const x = String(a[col]);
+              const y = String(b[col]);
+              if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1);
+            }
+            return azar.get(a)! - azar.get(b)!;
+          });
+          const data = rango ? filas.slice(rango[0], rango[1] + 1) : filas;
+          return Promise.resolve({ data, error: null }).then(ok, ko);
+        },
+      };
+      return api;
+    }
+    return { from } as unknown as ClienteActividades;
+  }
+
+  it("1.500 sesiones de TrainingPeaks el mismo día: salen las 1.500, cada una una vez", async () => {
+    const filas = Array.from({ length: 1500 }, (_, i) => ({
+      id: `tp-${String(i).padStart(8, "0")}-0000-0000-0000-000000000000`,
+      athlete_id: "a1",
+      workout_day: "2025-03-01",
+      start_date_local: "2025-03-01T00:00:00+00:00",
+      sport_type: "Run",
+      moving_time_s: 1800 + i,
+    }));
+    const r = await leerActividades(clienteConEmpates(filas), { athleteIds: ["a1"] });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const ids = r.actividades.map((a) => a.trainingpeaks_id);
+    expect(new Set(ids).size).toBe(1500);
+    expect(ids).toHaveLength(1500);
+  });
+});

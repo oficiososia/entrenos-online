@@ -1,8 +1,10 @@
 /**
- * EL PERIODO DE LA CURVA DE POTENCIA — qué días mira la curva MMP de la
- * pestaña «Carga» (`app/(app)/athletes/[id]/analysis/page.tsx`) y contra qué
- * días se compara. Vive en la URL (`?curva=…`), así el enlace se comparte y la
- * curva se pinta en el servidor.
+ * EL PERIODO DE LA PESTAÑA «CARGA» — qué días miran la tabla de volúmenes
+ * (`volumenes.ts`) y la curva MMP de la pestaña «Carga»
+ * (`app/(app)/athletes/[id]/analysis/page.tsx`), y contra qué días se
+ * comparan. Nació para la curva, de ahí los nombres (`?curva=…`): se quedan
+ * para no romper enlaces. Vive en la URL, así el enlace se comparte y todo se
+ * pinta en el servidor.
  *
  * Periodos: 30 d · 90 d (el de siempre, por defecto) · 6 meses · 1 año ·
  * temporada actual · temporada anterior · todo · fechas (desde–hasta). La
@@ -18,8 +20,8 @@
  * Unas fechas que no valen no rompen la pantalla: la curva cae a 90 d y el
  * motivo viaja en `aviso` para que el formulario lo diga.
  *
- * Puro (sin BD ni Next). Lo llaman la página de análisis y
- * `components/strava/selector-periodo-curva.tsx`.
+ * Puro (sin BD ni Next). Lo llaman la página de análisis,
+ * `components/strava/selector-periodo-curva.tsx` y `volumenes.ts`.
  */
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
 import { daysBetween, formatDate, parseDate, shiftIso } from "@/lib/periodization/utils";
@@ -125,24 +127,39 @@ export function anteriorDe(rango: RangoDeDias): RangoDeDias {
 }
 
 /**
- * Con qué se compara cada periodo. La temporada en curso (del 1-jul a hoy) se
- * compara con el MISMO TRAMO de la temporada pasada (del 1-jul al mismo día),
- * no con los días justo antes —que serían el final de la temporada pasada, otra
- * fase del año—; el resto, con el periodo de igual duración justo antes.
+ * Con qué se compara cada periodo, SIEMPRE con los mismos días. La temporada
+ * en curso (del 1-jul a hoy) se compara con el MISMO TRAMO de la temporada
+ * pasada: los mismos días empezando un año antes, no los días justo antes
+ * —que serían el final de la temporada pasada, otra fase del año—. El resto,
+ * con el periodo de igual duración justo antes (`anteriorDe`).
+ *
+ * El rango no tiene por qué empezar el 1-jul: la tabla de volúmenes por
+ * semanas lo amplía al lunes (29-jun), y su anterior empieza el 29-jun de hace
+ * un año con los mismos días (antes empezaba el 1-jul: dos días menos). Con un
+ * 29 de febrero de por medio, el anterior acaba un día después del mismo día
+ * de calendario: lo que manda es contar los mismos días.
  */
 export function anteriorDelPeriodo(preset: PresetCurva, rango: RangoDeDias): RangoDeDias {
   if (preset === "temporada") {
-    // Del 1-jul de la temporada pasada al MISMO día de calendario de hace un año.
-    const pasada = temporadaDe(shiftIso(rango.desde, -1));
-    return { desde: pasada.inicio, hasta: mesesAntes(rango.hasta, 12) };
+    const dias = daysBetween(parseDate(rango.desde), parseDate(rango.hasta));
+    const desde = mesesAntes(rango.desde, 12);
+    return { desde, hasta: shiftIso(desde, dias - 1) };
   }
   return anteriorDe(rango);
 }
+
+/**
+ * El primer día que se puede pedir en «Fechas» (el `min` de sus campos). Antes
+ * no hay actividades que mirar, y un año absurdo (1026) llevaba las cuentas
+ * del anterior a años de dos cifras y tumbaba la ficha entera.
+ */
+export const PRIMER_DIA_PEDIBLE = "2000-01-01";
 
 /** Por qué unas fechas «desde–hasta» no valen, o `null` si valen. */
 export function motivoFechasInvalidas(desde: string, hasta: string, hoy: string): string | null {
   if (!desde || !hasta) return "Faltan fechas.";
   if (!esDia(desde) || !esDia(hasta)) return "Fecha no válida.";
+  if (desde < PRIMER_DIA_PEDIBLE) return "«Desde» es anterior a 2000.";
   if (desde > hasta) return "«Desde» va después de «hasta».";
   if (desde > hoy) return "«Desde» es posterior a hoy.";
   return null;
@@ -182,7 +199,14 @@ export function leerPeriodoCurva(sp: ParametrosUrl, hoy: string): PeriodoCurva {
  */
 export function hrefDelPeriodo(
   base: string,
-  p: { preset: PresetCurva; comparar: boolean; desde?: string | null; hasta?: string | null },
+  p: {
+    preset: PresetCurva;
+    comparar: boolean;
+    desde?: string | null;
+    hasta?: string | null;
+    /** Otros parámetros de la pestaña que el enlace conserva (la agrupación de volúmenes, `vol`). */
+    extra?: Readonly<Record<string, string>>;
+  },
 ): string {
   const q = new URLSearchParams();
   q.set(PARAMS_CURVA.preset, p.preset);
@@ -191,6 +215,7 @@ export function hrefDelPeriodo(
     if (p.hasta) q.set(PARAMS_CURVA.hasta, p.hasta);
   }
   if (!p.comparar) q.set(PARAMS_CURVA.comparar, "no");
+  for (const [k, v] of Object.entries(p.extra ?? {})) q.set(k, v);
   return `${base}?${q.toString()}`;
 }
 

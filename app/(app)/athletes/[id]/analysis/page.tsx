@@ -12,6 +12,7 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
   Card,
+  CardAction,
   CardContent,
   CardDescription,
   CardHeader,
@@ -57,6 +58,9 @@ import { ActivitiesTable } from "@/components/strava/activities-table";
 import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
 import { CurvaDePotenciaDelPeriodo } from "@/components/strava/curva-de-potencia";
 import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
+import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/strava/tabla-volumenes";
+import { conservarAlComparar, leerAgrupacion } from "@/lib/strava/volumenes";
+import { leerVolumenes } from "@/lib/strava/volumenes-queries";
 import { PaceCurveChart } from "@/components/strava/pace-curve-chart";
 import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
 import { computeVerdict, type Verdict } from "@/lib/strava/match";
@@ -102,11 +106,15 @@ export default async function AthleteAnalysisPage({
   // la serie todavía está calentando.
   const pmcFromIso = isoDaysAgo(90);
 
-  // La curva de potencia mira el periodo de la URL (`?curva=…`). El modelo
-  // Monod-Scherrer NO lo sigue: es el estado de forma de AHORA y se compara con
-  // su FTP actual, así que se ajusta siempre sobre los últimos 90 días (mezclar
-  // un 5 min de hace tres años con un 20 min de ayer daría un modelo de nadie).
+  // EL PERIODO de la pestaña «Carga» vive en la URL (`?curva=…`, el nombre se
+  // quedó de cuando solo lo seguía la curva): lo siguen la tabla de volúmenes
+  // y la curva de potencia. El modelo Monod-Scherrer NO lo sigue: es el estado
+  // de forma de AHORA y se compara con su FTP actual, así que se ajusta siempre
+  // sobre los últimos 90 días (mezclar un 5 min de hace tres años con un 20 min
+  // de ayer daría un modelo de nadie). Las zonas y las mejores marcas tampoco:
+  // tienen su ventana fija en el título.
   const periodoCurva = leerPeriodoCurva(sp, toIso);
+  const agrupacion = leerAgrupacion(sp, periodoCurva);
   const rangoModelo = rangoDelPreset("90d", toIso);
   const curvaEsLaDelModelo =
     periodoCurva.desde === rangoModelo.desde && periodoCurva.hasta === rangoModelo.hasta;
@@ -129,6 +137,7 @@ export default async function AthleteAnalysisPage({
     pmcPorDisciplina,
     assignmentsTss,
     proyeccionAtp,
+    volumenes,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
@@ -166,6 +175,7 @@ export default async function AthleteAnalysisPage({
         ? ({ estado: "error", mensaje: hoy.mensaje } as const)
         : fetchProyeccionAtp(supabase, id, toIso, anclaDe(hoy)?.ctl ?? null);
     }),
+    leerVolumenes(supabase, id, periodoCurva, agrupacion, toIso),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -268,7 +278,7 @@ export default async function AthleteAnalysisPage({
         }
       />
 
-      {/* Un enlace con el periodo de la curva (`?curva=…`) abre en «Carga». */}
+      {/* Un enlace con el periodo de «Carga» (`?curva=…`) abre en «Carga». */}
       <Tabs defaultValue={urlPideLaCurva(sp) ? "carga" : "calendar"} className="w-full">
         <TabsList>
           <TabsTrigger value="calendar">
@@ -440,6 +450,32 @@ export default async function AthleteAnalysisPage({
         </TabsContent>
 
         <TabsContent value="carga" className="pt-4 space-y-4">
+          {/* UN periodo para la pestaña: lo siguen la tabla de volúmenes y la
+              curva de potencia (las tarjetas con ventana fija la dicen en su
+              título). */}
+          <SelectorPeriodoCurva
+            base={`/athletes/${id}/analysis`}
+            periodo={periodoCurva}
+            hoy={toIso}
+            conservarAlComparar={conservarAlComparar(sp)}
+          />
+
+          <Card>
+            <CardHeader>
+              <CardTitle>Volúmenes</CardTitle>
+              <CardAction>
+                <ConmutadorDeAgrupacion
+                  base={`/athletes/${id}/analysis`}
+                  periodo={periodoCurva}
+                  agrupacion={agrupacion}
+                />
+              </CardAction>
+            </CardHeader>
+            <CardContent>
+              <TablaVolumenes lectura={volumenes} />
+            </CardContent>
+          </Card>
+
           <div className="grid gap-4 lg:grid-cols-2">
             <Card>
               <CardHeader>
@@ -500,16 +536,11 @@ export default async function AthleteAnalysisPage({
           </div>
 
           <Card>
-            <CardHeader className="gap-2">
+            <CardHeader>
               <CardTitle>
                 Curva de potencia ·{" "}
                 {textoDelPeriodo(periodoCurva, curva.ok ? curva.actual.primera : null)}
               </CardTitle>
-              <SelectorPeriodoCurva
-                base={`/athletes/${id}/analysis`}
-                periodo={periodoCurva}
-                hoy={toIso}
-              />
             </CardHeader>
             <CardContent>
               <CurvaDePotenciaDelPeriodo

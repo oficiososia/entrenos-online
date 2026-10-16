@@ -17,7 +17,8 @@
  * (`lib/grupos/bloques-del-plan-queries.ts`, con sus huecos), el atleta
  * (`plan-del-atleta-queries.ts`, con sus entrenos) y, en tanda para muchos
  * planes (`leerEstructurasGuardadas`), la tabla del equipo
- * (`equipo/equipo-queries.ts`). Cliente estructural.
+ * (`equipo/equipo-queries.ts`) y las semanas cuyos entrenos lee la tabla de
+ * volúmenes (`lib/strava/volumenes-queries.ts`). Cliente estructural.
  */
 
 import type { EstructuraGuardada } from "./cambios-de-bloques";

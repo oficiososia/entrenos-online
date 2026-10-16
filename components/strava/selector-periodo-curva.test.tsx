@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * El selector del periodo de la curva: enlaces con el periodo en la URL, el
+ * El selector del periodo de la pestaña «Carga» (lo siguen la tabla de
+ * volúmenes y la curva): enlaces con el periodo en la URL, el
  * activo marcado, «Comparar» que se quita (y no existe en «todo») y el
  * formulario de fechas con su aviso.
  */
@@ -30,7 +31,7 @@ function pintar(sp: Record<string, string>) {
 describe("SelectorPeriodoCurva", () => {
   it("ocho periodos como enlaces; el de por defecto (90 d) marcado", () => {
     pintar({});
-    const nav = screen.getByRole("navigation", { name: "Periodo de la curva" });
+    const nav = screen.getByRole("navigation", { name: "Periodo" });
     const enlaces = Array.from(nav.querySelectorAll("a"));
     expect(enlaces.map((a) => a.textContent)).toEqual([
       "30 d", "90 d", "6 m", "1 año", "Temp. 26/27", "Temp. 25/26", "Todo", "Fechas",
@@ -70,6 +71,19 @@ describe("SelectorPeriodoCurva", () => {
     expect(screen.getAllByRole("link", { name: "6 m" })[1].getAttribute("href")).toBe(`${BASE}?curva=6m&comparar=no`);
   });
 
+  it("«Comparar» CONSERVA la agrupación de volúmenes (`vol`); los botones de periodo no", () => {
+    render(
+      <SelectorPeriodoCurva
+        base={BASE}
+        periodo={leerPeriodoCurva({ curva: "90d" }, HOY)}
+        hoy={HOY}
+        conservarAlComparar={{ vol: "meses" }}
+      />,
+    );
+    expect(screen.getByRole("switch", { name: "Comparar" }).getAttribute("href")).toBe(`${BASE}?curva=90d&comparar=no&vol=meses`);
+    expect(screen.getByRole("link", { name: "1 año" }).getAttribute("href")).toBe(`${BASE}?curva=1a`);
+  });
+
   it("sin «Fechas» no hay formulario", () => {
     pintar({ curva: "6m" });
     expect(screen.queryByLabelText("Desde")).toBeNull();
@@ -82,6 +96,8 @@ describe("SelectorPeriodoCurva", () => {
     expect(desde.value).toBe("2026-03-01");
     expect(hasta.value).toBe("2026-01-01");
     expect(desde.getAttribute("max")).toBe(HOY);
+    expect(desde.getAttribute("min")).toBe("2000-01-01");
+    expect(hasta.getAttribute("min")).toBe("2000-01-01");
     expect(screen.getByRole("alert").textContent).toBe("«Desde» va después de «hasta».");
     const form = desde.closest("form") as HTMLFormElement;
     expect(form.getAttribute("action")).toBe(BASE);

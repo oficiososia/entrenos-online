@@ -132,26 +132,11 @@ export async function leerCargaDeAtletas(
 
   const [act, cor] = await Promise.all([
     leerActividades(supabase, { athleteIds, desde: desdeIso }),
-    leerTodas<FilaCorreccion>((desde, hasta) =>
-      supabase
-        .from("workout_assignments")
-        .select(
-          `id, scheduled_date, actual_tss,
-           workouts ( workout_blocks ( discipline_id ) ),
-           microcycles!inner ( mesocycles!inner ( periodizations!inner ( athlete_id ) ) )`,
-        )
-        .in("microcycles.mesocycles.periodizations.athlete_id", athleteIds)
-        .eq("actual_tss_source", "coach")
-        .not("completed_at", "is", null)
-        .not("actual_tss", "is", null)
-        .gte("scheduled_date", desdeIso)
-        .order("scheduled_date", { ascending: true })
-        .range(desde, hasta),
-    ),
+    leerCorreccionesDeCarga(supabase, athleteIds, { desde: desdeIso }),
   ]);
 
-  if (!act.ok || cor.error) {
-    console.error("[metrics-sql.leerCargaDeAtletas]", act.ok ? cor.error : act.error);
+  if (!act.ok || !cor.ok) {
+    console.error("[metrics-sql.leerCargaDeAtletas]", act.ok ? (cor.ok ? null : cor.error) : act.error);
     return null;
   }
 
@@ -159,17 +144,55 @@ export async function leerCargaDeAtletas(
     if (a.tss == null) continue;
     out.get(a.athlete_id)?.actividades.push(a);
   }
+  for (const [atleta, suyas] of cor.porAtleta) out.get(atleta)?.correcciones.push(...suyas);
+  return out;
+}
+
+/**
+ * LAS CORRECCIONES A MANO del entrenador (`actual_tss_source = 'coach'`,
+ * sesión hecha) de varios atletas, por día de su sesión dentro de la ventana
+ * (los dos extremos opcionales e incluidos). Es la lectura que usa
+ * `leerCargaDeAtletas` para el PMC, y la tabla de volúmenes
+ * (`lib/strava/volumenes-queries.ts`) para que su TSS sea el mismo. Pagina
+ * (`leerTodas`): un corte sería un TSS falso.
+ */
+export async function leerCorreccionesDeCarga(
+  supabase: SC,
+  athleteIds: readonly string[],
+  ventana: { desde?: string | null; hasta?: string | null } = {},
+): Promise<{ ok: true; porAtleta: Map<string, CorreccionDeCarga[]> } | { ok: false; error: string }> {
+  const porAtleta = new Map<string, CorreccionDeCarga[]>();
+  if (athleteIds.length === 0) return { ok: true, porAtleta };
+  const cor = await leerTodas<FilaCorreccion>((desde, hasta) => {
+    let q = supabase
+      .from("workout_assignments")
+      .select(
+        `id, scheduled_date, actual_tss,
+         workouts ( workout_blocks ( discipline_id ) ),
+         microcycles!inner ( mesocycles!inner ( periodizations!inner ( athlete_id ) ) )`,
+      )
+      .in("microcycles.mesocycles.periodizations.athlete_id", [...athleteIds])
+      .eq("actual_tss_source", "coach")
+      .not("completed_at", "is", null)
+      .not("actual_tss", "is", null);
+    if (ventana.desde) q = q.gte("scheduled_date", ventana.desde);
+    if (ventana.hasta) q = q.lte("scheduled_date", ventana.hasta);
+    return q.order("scheduled_date", { ascending: true }).order("id", { ascending: true }).range(desde, hasta);
+  });
+  if (cor.error) return { ok: false, error: cor.error.message };
   for (const f of cor.filas) {
     const atleta = uno(uno(uno(f.microcycles)?.mesocycles)?.periodizations)?.athlete_id;
     if (!atleta) continue;
-    out.get(atleta)?.correcciones.push({
+    const suyas = porAtleta.get(atleta) ?? [];
+    suyas.push({
       assignment_id: f.id,
       scheduled_date: f.scheduled_date,
       discipline_id: uno(uno(f.workouts)?.workout_blocks)?.discipline_id ?? null,
       actual_tss: f.actual_tss,
     });
+    porAtleta.set(atleta, suyas);
   }
-  return out;
+  return { ok: true, porAtleta };
 }
 
 /** `leerCargaDeAtletas` de un solo atleta. */

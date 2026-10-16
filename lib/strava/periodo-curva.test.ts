@@ -109,6 +109,18 @@ describe("anteriorDelPeriodo — con qué se compara cada periodo", () => {
     });
   });
 
+  it("la temporada por semanas (desde el lunes 29-jun): el anterior empieza el 29-jun de hace un año, con los MISMOS días", () => {
+    expect(anteriorDelPeriodo("temporada", { desde: "2026-06-29", hasta: "2026-10-16" })).toEqual({
+      desde: "2025-06-29",
+      hasta: "2025-10-16",
+    });
+    // Con un 29 de febrero en las filas, los mismos días acaban un día después del mismo día de calendario.
+    expect(anteriorDelPeriodo("temporada", { desde: "2027-07-01", hasta: "2028-03-10" })).toEqual({
+      desde: "2026-07-01",
+      hasta: "2027-03-11",
+    });
+  });
+
   it("el 1-jul (un día de temporada) contra el 1-jul de la pasada", () => {
     expect(anteriorDelPeriodo("temporada", { desde: "2026-07-01", hasta: "2026-07-01" })).toEqual({
       desde: "2025-07-01",
@@ -181,6 +193,9 @@ describe("leerPeriodoCurva — de la URL al periodo", () => {
     [{ desde: "01/02/2026", hasta: "2026-03-01" }, "Fecha no válida."],
     [{ desde: "2026-03-01" }, "Faltan fechas."],
     [{ desde: "2026-11-01", hasta: "2026-12-01" }, "«Desde» es posterior a hoy."],
+    // Un año absurdo no llega a ninguna cuenta (antes tumbaba la ficha entera).
+    [{ desde: "1026-10-01", hasta: "2026-10-16" }, "«Desde» es anterior a 2000."],
+    [{ desde: "1999-12-31", hasta: "2026-10-16" }, "«Desde» es anterior a 2000."],
   ])("fechas inválidas %o: aviso y la curva cae a 90 d", (fechas, aviso) => {
     const p = leerPeriodoCurva({ curva: "fechas", ...fechas }, HOY);
     expect(p.preset).toBe("fechas");

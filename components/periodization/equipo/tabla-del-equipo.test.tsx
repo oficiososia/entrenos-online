@@ -98,7 +98,8 @@ describe("TablaDelEquipo", () => {
 
   it("arriba, los meses; y los controles de siempre (mes anterior/siguiente, Hoy)", () => {
     render(<TablaDelEquipo filas={[ANA]} hoy={HOY} />);
-    expect(screen.getAllByText("Oct 26").length).toBeGreaterThan(0);
+    // «oct 26» (`formatShortMonth`); la cabecera lo pinta en mayúsculas con CSS.
+    expect(screen.getAllByText("oct 26").length).toBeGreaterThan(0);
     // Sin fila «Bloque» de la mayoría: cada atleta tiene sus bloques.
     expect(screen.queryByRole("columnheader", { name: "Bloque" })).toBeNull();
     expect(screen.getByRole("button", { name: "Mes anterior" })).toBeTruthy();

@@ -45,6 +45,7 @@ const ETIQUETA_CONSULTA: Record<PeriodizationDataIssue["query"], string> = {
   assignments: "qué entreno hay puesto cada día",
   workouts: "los entrenos del catálogo que usa el plan",
   sessions: "las sesiones completas que usa el plan",
+  strength_items: "los ejercicios de las sesiones de fuerza",
 };
 
 export function PeriodizationDataIssuesBanner({

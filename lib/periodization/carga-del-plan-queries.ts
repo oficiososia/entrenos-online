@@ -14,8 +14,9 @@
  *
  * Si alguna consulta de un trozo falla —aunque sea a medias— los atletas de
  * ese trozo salen con `error`: con media carga la forma es falsa, no más baja.
- * Lo llaman `leerMapasDeAtletas` (mapa-temporada/fuente-del-atleta-queries.ts)
- * y el mapa del grupo (lib/grupos/mapa-del-grupo-queries.ts).
+ * Lo llaman `leerMapasDeAtletas` (mapa-temporada/fuente-del-atleta-queries.ts),
+ * el mapa del grupo (lib/grupos/mapa-del-grupo-queries.ts) y la tabla de
+ * volúmenes del análisis (lib/strava/volumenes-queries.ts).
  */
 import "server-only";
 

@@ -25,6 +25,7 @@ import "server-only";
 
 import type { PostgrestError } from "@supabase/supabase-js";
 
+import { leerTodas } from "@/lib/actividades/leer";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
@@ -39,6 +40,19 @@ import type {
   StrengthAssignmentItem,
   WorkoutSummary,
 } from "./queries";
+
+/**
+ * Cuántos ids van en cada `.in()`: una URL con cientos de uuids se pasa de
+ * largo (el mismo tope que `lib/actividades/leer.ts` para las asignaciones).
+ */
+export const IDS_POR_LOTE = 100;
+
+/** Los ids en lotes de `IDS_POR_LOTE`. */
+function enLotes<T>(ids: readonly T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_LOTE) out.push(ids.slice(i, i + IDS_POR_LOTE));
+  return out;
+}
 
 /** Una semana con sus asignaciones y el bloque (`mesocycles.id`) al que pertenece. */
 export interface SemanaConAsignaciones extends MicrocycleRow {
@@ -313,22 +327,38 @@ export async function fetchAsignacionesDeSemanas(
     let asgData: unknown[] | null;
     let asgError: Pick<PostgrestError, "code" | "message"> | null;
 
-    ({ data: asgData, error: asgError } = await supabase
-      .from("workout_assignments")
-      .select(`${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`)
-      .in("microcycle_id", allMicrocycleIds)
-      .order("scheduled_date", { ascending: true }));
+    // Por lotes de semanas y PAGINADO (`leerTodas`): 40 semanas de un plan con
+    // más de 25 sesiones por semana pasan de las 1.000 filas, y PostgREST corta
+    // sin avisar. Orden estable (día y luego id) para que las páginas no
+    // repitan ni pierdan filas.
+    const leerAsignaciones = async (columnas: string) => {
+      const filas: unknown[] = [];
+      for (const lote of enLotes(allMicrocycleIds)) {
+        const r = await leerTodas<unknown>((desde, hasta) =>
+          supabase
+            .from("workout_assignments")
+            .select(columnas)
+            .in("microcycle_id", lote)
+            .order("scheduled_date", { ascending: true })
+            .order("id", { ascending: true })
+            .range(desde, hasta),
+        );
+        if (r.error) return { data: null, error: r.error as Pick<PostgrestError, "code" | "message"> };
+        filas.push(...r.filas);
+      }
+      return { data: filas, error: null };
+    };
+
+    ({ data: asgData, error: asgError } = await leerAsignaciones(
+      `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`,
+    ));
 
     if (asgError && isMissingColumnError(asgError)) {
       console.warn(
         "[fetchAsignacionesDeSemanas] columna workout_assignments.generated_status no existe todavía (migración sin aplicar) — sirviendo asignaciones sin ese campo",
       );
       hasGeneratedStatusColumn = false;
-      ({ data: asgData, error: asgError } = await supabase
-        .from("workout_assignments")
-        .select(ASSIGNMENTS_SELECT_BASE)
-        .in("microcycle_id", allMicrocycleIds)
-        .order("scheduled_date", { ascending: true }));
+      ({ data: asgData, error: asgError } = await leerAsignaciones(ASSIGNMENTS_SELECT_BASE));
     }
 
     if (asgError) {
@@ -375,16 +405,33 @@ export async function fetchAsignacionesDeSemanas(
   const strengthItemsByAssignment = new Map<string, StrengthAssignmentItem[]>();
   const allAssignmentIds = allAssignments.map((a) => a.id);
   if (allAssignmentIds.length > 0) {
-    const { data: siData, error: siError } = await supabase
-      .from("strength_session_items")
-      .select(
-        `
-        id, assignment_id, ord, exercise_id, sets, reps, duration_s, pct_1rm, rest_s, principal, note,
-        strength_exercises ( code, name, pattern, regimen, note, media_url )
-      `,
-      )
-      .in("assignment_id", allAssignmentIds)
-      .order("ord", { ascending: true });
+    // Por LOTES de ids (una URL con cientos de uuids se pasa de largo: en
+    // «1 año» o «Todo» un trozo de 40 semanas trae cientos de asignaciones) y
+    // paginado, por si los ítems de un lote pasan de 1.000.
+    const siData: unknown[] = [];
+    let siError: Pick<PostgrestError, "code" | "message"> | null = null;
+    for (const lote of enLotes(allAssignmentIds)) {
+      const r = await leerTodas<unknown>((desde, hasta) =>
+        supabase
+          .from("strength_session_items")
+          .select(
+            `
+            id, assignment_id, ord, exercise_id, sets, reps, duration_s, pct_1rm, rest_s, principal, note,
+            strength_exercises ( code, name, pattern, regimen, note, media_url )
+          `,
+          )
+          .in("assignment_id", lote)
+          .order("assignment_id", { ascending: true })
+          .order("ord", { ascending: true })
+          .order("id", { ascending: true })
+          .range(desde, hasta),
+      );
+      if (r.error) {
+        siError = r.error as Pick<PostgrestError, "code" | "message">;
+        break;
+      }
+      siData.push(...r.filas);
+    }
 
     if (siError) {
       if (isMissingRelationError(siError)) {
@@ -392,8 +439,12 @@ export async function fetchAsignacionesDeSemanas(
           "[fetchAsignacionesDeSemanas] tabla strength_session_items no desplegada todavía — sirviendo asignaciones de fuerza sin detalle (texto libre)",
         );
       } else {
-        // Otro error (timeout, etc.): degrada igual, no tira el plan a 404.
+        // Otro error (timeout, etc.): degrada igual, no tira el plan a 404,
+        // pero SE COLECCIONA (regla 2): sin sus ítems, una sesión de fuerza
+        // escrita solo con ellos deja de contar como fuerza, y eso no puede
+        // leerse igual que «no había fuerza».
         console.error("[fetchAsignacionesDeSemanas] query2b (strength_items)", siError);
+        dataIssues.push({ query: "strength_items", message: describeQueryError(siError) });
       }
     } else {
       for (const raw of (siData ?? []) as unknown as RawStrengthItem[]) {
@@ -452,9 +503,23 @@ export async function fetchAsignacionesDeSemanas(
   const workoutMap = new Map<number, RawWorkoutFull>();
   const sessionMap = new Map<string, RawSessionFull>();
 
+  // Por LOTES de ids (`enLotes`): en un trozo largo pueden ser cientos.
+  const porLotes = async <T extends string | number>(
+    ids: readonly T[],
+    consulta: (lote: T[]) => PromiseLike<{ data: unknown; error: Pick<PostgrestError, "code" | "message"> | null }>,
+  ): Promise<{ data: unknown[]; error: Pick<PostgrestError, "code" | "message"> | null }> => {
+    const filas: unknown[] = [];
+    for (const lote of enLotes(ids)) {
+      const r = await consulta(lote);
+      if (r.error) return { data: filas, error: r.error };
+      filas.push(...((r.data ?? []) as unknown[]));
+    }
+    return { data: filas, error: null };
+  };
+
   const [workoutsResult, sessionsResult] = await Promise.all([
-    workoutIds.length > 0
-      ? supabase
+    porLotes(workoutIds, (lote) =>
+      supabase
           .from("workouts")
           .select(
             `
@@ -469,10 +534,10 @@ export async function fetchAsignacionesDeSemanas(
             )
           `,
           )
-          .in("id", workoutIds)
-      : Promise.resolve({ data: [], error: null }),
-    sessionIds.length > 0
-      ? supabase
+          .in("id", lote),
+    ),
+    porLotes(sessionIds, (lote) =>
+      supabase
           .from("workout_sessions")
           .select(
             `
@@ -496,8 +561,8 @@ export async function fetchAsignacionesDeSemanas(
             )
           `,
           )
-          .in("id", sessionIds)
-      : Promise.resolve({ data: [], error: null }),
+          .in("id", lote),
+    ),
   ]);
 
   if (workoutsResult.error) {
