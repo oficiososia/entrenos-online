@@ -171,16 +171,23 @@ export async function proponer(
     excluir: exclusionesDelPedido(b.data.encontrados, e.excluir ?? []),
     suyos: suyosDeLaCelda(b.data.porObjetivo.get(objetivo) ?? [], b.data.suyosN10 ?? []),
   };
-  const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null })))(entrada);
+  // Los diez niveles de cada principal, una vez: la comprobación de «baja a
+  // todos los niveles» va DENTRO del reintento de la IA, y aquí se reusa.
+  const coord = { discipline_code: pedido.disciplina, zone_code: pedido.zona, objective_code: objetivo };
+  const nivelesDe = new Map<string, ReturnType<typeof nivelesDeLaPropuesta>>();
+  const niveles10 = (principal: string) => {
+    if (!nivelesDe.has(principal)) nivelesDe.set(principal, nivelesDeLaPropuesta(supabase, coord, nivel, principal));
+    return nivelesDe.get(principal)!;
+  };
+  const sinDerivarDe = async (principal: string) => {
+    const n = await niveles10(principal);
+    return n.ok ? violacionSinDerivar(nivelesSinDerivar(n.data, nivel)) : null;
+  };
+  const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null, sinDerivar: sinDerivarDe })))(entrada);
   if (!r.propuesta) return { ok: true, data: { tipo: "fallo", busqueda, error: r.ok ? "" : r.error, propuesta: null } };
 
   const p = r.propuesta;
-  const niveles = await nivelesDeLaPropuesta(
-    supabase,
-    { discipline_code: pedido.disciplina, zone_code: pedido.zona, objective_code: objetivo },
-    nivel,
-    p.principal,
-  );
+  const niveles = await niveles10(p.principal);
   // Una propuesta que la cadena no baja a todos los niveles no se da por buena:
   // se enseña con lo que falla y «Guardar» apagado (él puede corregirla). Antes
   // la tabla de niveles salía vacía sin decir nada.

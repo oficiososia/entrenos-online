@@ -196,6 +196,33 @@ sostenible (Seiler & Hetlelid 2005, *Med Sci Sports Exerc* 37:1601-7); dosis
 descarga extrapolada del taper, −41-60 % del volumen manteniendo la intensidad
 (Bosquet 2007, *Med Sci Sports Exerc* 39:1358-65).
 
+### Decisión 16-oct: descansos, listón y lo que no se llena
+
+Él, 16-oct: lo de la IA salía «durísimo, mal enfocado». La validación lo midió
+(engram `validacion/pide-un-entreno-proponer`): el prompt decía «la principal
+dura como mucho X'» y la IA la llenaba (2 h Z4 → 8x10' = 80' de Z4).
+
+1. **La duración es la de la SESIÓN**, no la de la principal: el prompt lo dice
+   así, con su listón (el trabajo en zona de sus peldaños de la celda) y el
+   techo; el marco rellena en Z1-Z2 lo que falte. Cada pieza del marco, en
+   múltiplos de **5'** (`GRANO_DEL_MARCO_S`); el total que se enseña es la suma
+   real.
+2. **Sus descansos, no los de la IA** (`pedido/descansos.ts`, después de que
+   conteste): si él dijo el descanso («con dos de descanso»), ése; si no, el de
+   la IA se acota a sus extremos de esa disciplina·zona (su doctrina del 29-ago,
+   `lib/workouts/repertorio-de-descanso.ts`, retirada con la matriz el 15-oct y
+   de vuelta tal cual); en el agua, de su lista {50, 100, 200}. Y
+   `Nx(una sola repetición r=…)R=…` se escribe `NxM r=…`: la R= era el descanso
+   que se hacía de verdad.
+3. **Contra lo suyo** (`pedido/dureza.ts`): ni más dura ni con más trabajo en
+   zona que su peldaño más duro y más grande de la celda en N10, ni con menos
+   que el más pequeño ni piezas más cortas que las suyas. Y el techo por sesión
+   (Z4 60', Z5 24') en la verificación de cada principal.
+4. **La ley dura** suma: dos descansos seguidos en el mismo grupo y una R= de
+   serie de más de 2 veces su trabajo. Los **cambios de ritmo** («Z2 con cambios
+   de ritmo») son piezas de una zona más alta, cortas (≤ 2', ≤ 25 %); en la
+   misma zona no son cambios.
+
 ## §5 · Niveles (PROPUESTA)
 
 Se genera **en N10** (*«él elige siempre en el nivel 10»*, 16-oct) y cada

@@ -186,28 +186,28 @@ describe("proponerEntreno", () => {
     expect(registrarUso).toHaveBeenCalledWith(expect.objectContaining({ task: "workout_request", usage: USO }));
   });
 
-  it("la escalera de la semana 1 la calcula la app desde la base (adaptador): cada paso verificado y en su orden de guardado", async () => {
+  it("la escalera de la semana 1 la calcula la app desde la base (`escaleraDesdeLaSemana1`): cada paso verificado y en su orden de guardado", async () => {
     const pide = peldanosDelBloque(semanasDelBloque(4, "3+1"));
     const generar = proveedor({ principal: "8x3’Z4 r=2’Z1", contexto: null, zona_del_resto: null });
     const r = await proponerEntreno({ ...CARRERA_Z4, bloque: { semanas: 4, patron: "3+1", pide } }, { generar, registrarUso: vi.fn(async () => null) });
     expect(generar).toHaveBeenCalledTimes(1);
     expect(r.ok).toBe(true);
     expect(r.ok && r.propuesta.escalera?.orden.map((p) => p.texto)).toEqual([
-      "7x3’Z4 r=2’Z1",
+      "5x3’Z4 r=2’Z1",
       "8x3’Z4 r=2’Z1",
       "9x3’Z4 r=2’Z1",
       "10x3’Z4 r=2’Z1",
     ]);
   });
 
-  it("un paso de la escalera que no cabe tumba la propuesta", async () => {
+  it("un paso de la escalera que no cabe no se escribe: la escalera se queda donde cabe", async () => {
     const pide = peldanosDelBloque(semanasDelBloque(4, "3+1"));
     const llena: PropuestaDeLaIA = { principal: "10x4’ PZ4 r=2’ PZ1", contexto: null, zona_del_resto: null };
     const r = await proponerEntreno({ ...CARRERA_Z4, pedido: leerPedido("1h30 bici series Z4"), bloque: { semanas: 4, patron: "3+1", pide } }, {
       generar: proveedor(llena, llena),
       registrarUso: vi.fn(async () => null),
     });
-    expect(r.ok).toBe(false);
-    expect(r.propuesta?.violaciones.join(" | ")).toMatch(/paso \d: no cabe/);
+    expect(r.propuesta?.violaciones.join(" | ")).not.toMatch(/no cabe/);
+    expect(r.propuesta?.escalera?.orden.map((p) => p.texto)).not.toContain("12x4’ PZ4 r=2’ PZ1");
   });
 });

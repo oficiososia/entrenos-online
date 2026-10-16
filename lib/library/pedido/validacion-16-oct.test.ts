@@ -97,3 +97,11 @@ describe("los descansos de su doctrina (repertorio-de-descanso.ts) — y sus nú
     expect(horquillaDeDescanso("carrera", "Z3")).toMatchObject({ suelo: 120, techo: 240 });
   });
 });
+
+describe("la forma cuenta también las piezas de una zona más alta", () => {
+  it("«3x5' PZ5 r=2' PZ1» pedido en Z4 es otra zona, pero NO «un continuo»", () => {
+    const t = ver("2 h bici series Z4", "3x5' PZ5 r=2' PZ1");
+    expect(t).toMatch(/la zona de trabajo es Z5 y se pidió Z4/);
+    expect(t).not.toMatch(/continuo/);
+  });
+});

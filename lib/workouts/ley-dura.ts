@@ -18,9 +18,6 @@
  *     dentro no se hace nunca, va pegada a la `R=`, y el descanso real entre
  *     esfuerzos son 12'; él, 16-oct: «no tiene sentido»). El lector lo
  *     despliega igual que `3x5' r=2' + 10'`, así que solo el texto lo delata;
- *   · el TECHO de trabajo en la zona por sesión (`TECHO_DE_TRABAJO_S`: Z4 60’,
- *     Z5 24’; él, 16-oct; Z3 sin número). Vive AQUÍ, una vez: la escalera del
- *     bloque lo importa de aquí;
  *   · dos descansos seguidos en el mismo grupo (`r=` pegada a una `R=`);
  *   · la `R=` de una SERIE (un grupo con varias piezas o con otra serie
  *     dentro) que pasa de `RECUPERACION_ENTRE_SERIES_MAXIMA` veces su trabajo.
@@ -44,24 +41,6 @@ export const REPETICIONES_MAXIMAS = 29;
 
 /** La longitud de piscina con la que se mide el «múltiplo de». */
 export const PISCINA_M = 25;
-
-/**
- * ⚠️ PARÁMETRO — techo de trabajo en la zona por sesión (s), por zona. Él,
- * 16-oct (con el brief «progresión de series semana a semana»): Z4 60’, Z5
- * 24’. Z3 queda configurable y SIN número (`null` = sin techo). Solo en
- * tiempo: en metros no hay techo medido.
- */
-export const TECHO_DE_TRABAJO_S: Readonly<Record<string, number | null>> = {
-  Z3: null,
-  Z4: 3600,
-  Z5: 1440,
-};
-
-/** El techo de trabajo de una zona en esa unidad; `null` = sin techo. */
-export function techoDeTrabajo(zona: string, unidad: "s" | "m" | null): number | null {
-  if (unidad !== "s") return null;
-  return TECHO_DE_TRABAJO_S[zona.toUpperCase()] ?? null;
-}
 
 /**
  * ⚠️ PARÁMETRO — la `R=` entre series no pasa de 2 veces el trabajo de UNA
@@ -119,14 +98,15 @@ export function gruposDeUnaSola(texto: string): GrupoDeUnaSola[] {
     if (cierra < 0 || n <= 1) continue;
     const dentro = texto.slice(abre + 1, cierra).trim();
     if (/\+/.test(dentro) || /\d+\s*[xX×]/.test(dentro)) continue;
-    const fuerte = /^\s*[rR]\s*[’']?\s*[=:]\s*(\S+)/.exec(texto.slice(cierra + 1));
+    // La `R=` de fuera con su zona, si la lleva (`R=10' Z1`).
+    const fuerte = /^\s*[rR]\s*[’']?\s*[=:]\s*(\S+?)(\s*P?Z\d(?:\s*-\s*P?Z?\d)?)?(?=\s|$|[,;+)])/.exec(texto.slice(cierra + 1));
     const fin = cierra + 1 + (fuerte ? fuerte[0].length : 0);
     const conR = /(^|[^a-z])r\s*[’']?\s*[=:]/i.test(dentro);
     out.push({
       inicio: m.index,
       fin,
       grupo: texto.slice(m.index, fin).trim(),
-      reescrito: conR || !fuerte ? `${n}x${dentro}` : `${n}x${dentro} r=${fuerte[1]}`,
+      reescrito: conR || !fuerte ? `${n}x${dentro}` : `${n}x${dentro} r=${fuerte[1]}${fuerte[2] ?? ""}`,
       conR,
     });
   }
@@ -197,12 +177,6 @@ export function violacionesDeLeyDura(
     if (tope && m.longestBoutSeconds > tope.cap) {
       fuera.push(`tramo continuo de ${minutos(m.longestBoutSeconds, m.unit)} en ${zona}: el tope es ${minutos(tope.cap, m.unit)} (${tope.fuente})`);
     }
-  }
-
-  // El techo de trabajo en la zona por sesión.
-  const techo = techoDeTrabajo(zona, m.unit);
-  if (techo != null && m.zoneSeconds > techo) {
-    fuera.push(`${minutos(m.zoneSeconds, "s")} de trabajo en ${zona}: el techo por sesión es ${minutos(techo, "s")}`);
   }
 
   const piso = pisoDescansoDeCelda(disciplina, zona);

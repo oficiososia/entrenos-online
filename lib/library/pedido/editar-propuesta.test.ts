@@ -10,7 +10,6 @@ import { describe, expect, it } from "vitest";
 import { verificarPropuesta } from "@/lib/ai/pedido-de-entreno";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { leerPedido } from "./leer-pedido";
-import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
 import {
   ORIGEN_DE_LO_APROBADO,
   ORIGEN_DE_LO_EDITADO,
@@ -30,20 +29,20 @@ const ORIGINALES: Array<{ papel: PapelDelPaso; texto: string }> = [
 const remedir = (textos: string[]) =>
   remedirPropuesta({ pedido: PEDIDO, nivel: 10, contexto: null, zonaDelResto: null, originales: ORIGINALES, textos });
 
-/** Lo que diría la verificación de la IA de esos mismos textos. */
-function deLaIA(textos: string[]) {
-  return verificarPropuesta(
-    { pedido: PEDIDO, nivel: 10, peldanosDeLaCelda: [], bloque: { semanas: 4, patron: "3+1", pide: peldanosDelBloque(semanasDelBloque(4, "3+1")) } },
-    { principal: textos[1]!, contexto: null, zona_del_resto: null, progresion: { descarga: textos[0]!, siguientes: textos.slice(2) } },
-  );
+/**
+ * Lo que diría la verificación de la IA de la BASE. Desde el 16-oct la IA no
+ * escribe la escalera: `verificarPropuesta` la calcula y la mide con
+ * `remedirPropuesta` (esta misma función), así que lo que se compara es la base.
+ */
+function deLaIA(base: string) {
+  return verificarPropuesta({ pedido: PEDIDO, nivel: 10, peldanosDeLaCelda: [] }, { principal: base, contexto: null, zona_del_resto: null });
 }
 
 describe("remedirPropuesta", () => {
   it("sin tocar: mide lo mismo que la IA (✓, lo que se copia, la escalera) y no está editada", () => {
     const textos = ORIGINALES.map((o) => o.texto);
     const r = remedir(textos);
-    const ia = deLaIA(textos);
-    expect(r.violaciones).toEqual(ia.violaciones);
+    expect(r.pasos[r.base]!.violaciones).toEqual(deLaIA(textos[1]!).violaciones);
     expect(r.ok).toBe(true);
     expect(r.editada).toBe(false);
     expect(r.principal).toBe("8x3' Z4 r=2' Z1");
@@ -65,12 +64,15 @@ describe("remedirPropuesta", () => {
     expect(r.pasos[1]!.volumen).toBe(15 * 60);
     expect(r.lineas[2]).toBe("3x(5' Z4 r=2' Z2) R=10' Z1");
     expect(r.marco!.principal).toBe(r.medida.total);
-    // Lo que se copia cuadra con las 2 h pedidas: calentamiento + principal + vuelta + resto.
-    expect(r.marco!.calentamiento + r.marco!.principal + r.marco!.vuelta + r.marco!.resto).toBeCloseTo(7200, -2);
+    // Lo que se copia cuadra con las 2 h pedidas: calentamiento + principal + vuelta + resto,
+    // con las piezas del marco en múltiplos de 5’ (`GRANO_DEL_MARCO_S`): a menos de 2’30” de lo pedido.
+    expect(Math.abs(r.marco!.calentamiento + r.marco!.principal + r.marco!.vuelta + r.marco!.resto - 7200)).toBeLessThanOrEqual(150);
     // El TOTAL de la fila es esa suma real, vuelta a medir con la principal corregida.
     expect(r.total).toBe(r.marco!.calentamiento + r.marco!.principal + r.marco!.vuelta + r.marco!.resto);
-    // La misma verificación que la IA: las mismas violaciones, en el mismo formato.
-    expect(r.violaciones).toEqual(deLaIA(r.pasos.map((p) => p.texto)).violaciones);
+    // Lo que él escribe se verifica tal cual: el paréntesis de una sola
+    // repetición sale (la IA, en cambio, lo corrige antes: `descansos.ts`).
+    expect(r.violaciones.join()).toMatch(/mete UNA sola repetición entre paréntesis/);
+    expect(deLaIA("3x(5' Z4 r=2' Z2) R=10' Z1").principal).toBe("3x5' Z4 r=2' Z2");
   });
 
   it("lo que falla se enseña EN SU PASO, y la escalera aparte", () => {
@@ -80,7 +82,7 @@ describe("remedirPropuesta", () => {
     expect(r.pasos[1]!.violaciones).toEqual([]);
     expect(r.violacionesDeLaEscalera.join()).toMatch(/sube un/);
     expect(r.violaciones).toContain(`paso 2: ${r.pasos[2]!.violaciones[0]}`);
-    expect(r.violaciones).toEqual(deLaIA(r.pasos.map((p) => p.texto)).violaciones);
+    expect(r.pasos[r.base]!.violaciones).toEqual(deLaIA("8x3' Z4 r=2' Z1").violaciones);
   });
 
   it("un paso vacío se marca (no se puede guardar)", () => {

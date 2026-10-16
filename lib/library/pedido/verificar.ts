@@ -10,7 +10,8 @@
  *      (`CAMBIO_DE_RITMO_MAXIMO_S`, `CAMBIOS_FRACCION_MAXIMA`) y tiene que
  *      haberlas: escritas en la MISMA zona no son cambios;
  *   3. la ley dura (`lib/workouts/ley-dura.ts`), con el contexto de puerto,
- *      y su notación (nada de paréntesis que envuelvan UNA repetición);
+ *      y su notación (nada de paréntesis que envuelvan UNA repetición); y el
+ *      techo de trabajo por sesión (`TECHO_DE_TRABAJO_S`, de la escalera);
  *   3b. la serie que él dijo (`serie.ts`: repeticiones, de cuánto, y el
  *      descanso REAL entre esfuerzos), si la dijo;
  *   4. CABE en lo pedido con su marco (`marco.ts`);
@@ -33,6 +34,7 @@ import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { Pedido } from "./leer-pedido";
 import { marcoDeLaSesion, type Marco } from "./marco";
 import { serieDeLaEstructura, violacionesDeLaSerie } from "./serie";
+import { TECHO_DE_TRABAJO_S } from "./escalera-del-bloque";
 
 export interface MedidaDeLaPrincipal {
   /** Lo leído entero. */
@@ -62,7 +64,9 @@ function formaDe(structure: WorkoutStructure, zona: string | null): "series" | "
   const trabajo = (steps: readonly Step[], k: number): number =>
     steps.reduce((n, s) => {
       if (s.type === "repeat") return n + trabajo(s.children ?? [], k * (s.reps ?? 1));
-      if ((s.type === "interval" || s.type === "ramp") && (!zona || (s.target?.zone ?? zona).toUpperCase() === zona)) return n + k;
+      // Las piezas de la zona pedida y de las MÁS ALTAS: `3x(5' PZ5…)` en una
+      // celda Z4 son series, no «un continuo».
+      if ((s.type === "interval" || s.type === "ramp") && (!zona || numeroDeZona(s.target?.zone ?? zona) >= numeroDeZona(zona))) return n + k;
       return n;
     }, 0);
   return trabajo(structure.steps ?? [], 1) > 1 ? "series" : "continuo";
@@ -206,6 +210,12 @@ export function verificarPrincipal(args: {
     );
   }
   violaciones.push(...violacionesDeLaNotacion(texto));
+  // El techo de trabajo en la zona por sesión (Z4 60’, Z5 24’: sus parámetros
+  // viven en `escalera-del-bloque.ts`, una vez).
+  const techo = medida.unidad === "s" ? (TECHO_DE_TRABAJO_S[zona.toUpperCase()] ?? null) : null;
+  if (techo != null && medida.volumen != null && medida.volumen > techo) {
+    violaciones.push(`${Math.round(medida.volumen / 60)}' de trabajo en ${zona}: el techo por sesión es ${Math.round(techo / 60)}'`);
+  }
 
   // 3b. La serie que él dijo («tres series de 5 minutos con dos de descanso»).
   if (pedido.serie && medida.structure) {
