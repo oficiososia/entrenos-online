@@ -61,20 +61,19 @@ import { vetarForma, vetosDeLaCelda } from "@/lib/library/vetos-de-forma";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import {
-  PROCEDENCIA_TOPE_ESPINA,
-  TOPE_ESPINA,
   MAX_DOSIS_A_MANO,
   casillasDeColumna,
   casillasDeFila,
   dosisAMano,
   dosisDeColumnaNueva,
-  plazasLibres,
   type CasillaParaEscribir,
   type CasillaQueNoEntra,
 } from "@/lib/library/crecer-rejilla";
+import { PROCEDENCIA_TOPE_ESPINA, TOPE_ESPINA, plazasLibres } from "@/lib/library/tope-espina";
 import { insertarPeldanos } from "@/lib/library/insertar-peldanos";
 import type { MatrizCeldaOk } from "@/lib/library/matriz-celda";
-import { notacionDeVolumen, type MatrixCell } from "@/lib/workouts/cell-matrix";
+import type { MatrixCell } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import { proponerMatrizCelda, type CoordenadaDeCelda } from "@/app/(app)/library/cell-matrix-actions";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };

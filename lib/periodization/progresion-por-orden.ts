@@ -35,8 +35,9 @@
  *
  * ── SOLO SUS PELDAÑOS (decisión del dueño, 15-oct-2026) ────────────────────
  * Los pasos AUTOMÁTICOS (carga y descarga) recorren solo los peldaños del
- * entrenador; los de máquina (`esDeMaquina`, version-lineage.ts: generados,
- * compuestos, `unknown`/NULL) se saltan y solo entran si él los ELIGE en el
+ * entrenador (`esDelEntrenador`, version-lineage.ts, la única definición); los
+ * de máquina (generados, compuestos, aprobados sin escribirlos, `unknown`/NULL)
+ * se saltan y solo entran si él los ELIGE en el
  * selector (donde siguen marcados «máquina»). «Uno por debajo» en la descarga
  * es su peldaño anterior en el orden, desde la base ORIGINAL. Si por delante
  * (o por debajo) no queda ninguno suyo, la sesión se repite y se dice
@@ -48,7 +49,7 @@
  * enterradas: los valores de doctrina los calibra él.
  */
 
-import { esDeMaquina } from "@/lib/library/version-lineage";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 
 /* -------------------------------------------------------------------------- */
@@ -87,11 +88,6 @@ export interface PeldanoEnOrden {
   variationIndex?: number | null;
   /** `workouts.source`. Ausente o null = no consta = de máquina (no se recorre solo). */
   source?: string | null;
-}
-
-/** ¿Lo recorre la progresión automática? Solo si es del entrenador. PURA. */
-export function esPeldanoDelEntrenador(p: Pick<PeldanoEnOrden, "source">): boolean {
-  return !esDeMaquina(p.source);
 }
 
 /** Lo mínimo de una fila del índice del catálogo para saber de qué nivel es. */
@@ -225,7 +221,7 @@ export function peldanoDeLaSemana(args: {
   const pasos = saneado(args.pasos, 0);
   // Las posiciones (en la escalera entera) de SUS peldaños: lo único que se
   // recorre solo. Los de máquina solo entran eligiéndolos (paso 1).
-  const suyos = escalera.flatMap((p, i) => (esPeldanoDelEntrenador(p) ? [i] : []));
+  const suyos = escalera.flatMap((p, i) => (esDelEntrenador(p.source) ? [i] : []));
 
   // 3. Descarga: HACIA ATRÁS desde la base ORIGINAL, por sus peldaños; sin
   //    nada suyo debajo, la base (y si debajo solo hay de máquina, se dice).

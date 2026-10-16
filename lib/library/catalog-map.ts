@@ -23,7 +23,7 @@ import type { ZoneCode } from "@/components/domain/zone-badge";
 import type { CatalogSheetRow } from "@/lib/library/queries";
 import { summarizeLadder } from "@/lib/library/ladder-summary";
 import { unidadDelBloque } from "@/lib/library/catalog-volume";
-import { asWorkoutSource, isCoachOwn } from "@/lib/library/version-lineage";
+import { asWorkoutSource, esDelEntrenador } from "@/lib/library/version-lineage";
 import {
   SCAFFOLD_LEVELS,
   SCAFFOLD_OBJECTIVES,
@@ -136,7 +136,7 @@ export interface CellProvenance {
   total: number;
   /**
    * Peldaños que el entrenador NO escribió: máquina, aprobados por él, **y los
-   * de procedencia desconocida** — todo lo que `isCoachOwn` niega. Es decir,
+   * de procedencia desconocida** — todo lo que `esDelEntrenador` niega. Es decir,
    * los «propuestos» del vocabulario que él aprobó, ya sumados.
    */
   notCoach: number;
@@ -287,7 +287,7 @@ export function buildCatalogMap(rows: readonly CatalogSheetRow[]): CatalogMapCel
           provenance.total += 1;
           const s = asWorkoutSource(p.source);
           if (s === "unknown") provenance.unknown += 1;
-          if (!isCoachOwn(p.source)) provenance.notCoach += 1;
+          if (!esDelEntrenador(p.source)) provenance.notCoach += 1;
         }
       }
 

@@ -42,12 +42,12 @@
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { proponerMatrizCelda } from "@/app/(app)/library/cell-matrix-actions";
-import { plazasLibres, TOPE_ESPINA } from "@/lib/library/crecer-rejilla";
+import { plazasLibres, TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { extractDisplayName } from "@/lib/library/display-name";
 import {
   notacionDeCasilla,
-  notacionDeVolumen,
 } from "@/lib/workouts/cell-matrix";
+import { notacionDeVolumen } from "@/lib/workouts/grano";
 import type {
   LibraryGridCell,
   LibraryGridColumn,

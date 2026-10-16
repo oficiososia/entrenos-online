@@ -14,7 +14,8 @@
  * ese nivel, en su orden («máquina» marcado), y lo que elige manda en esa
  * casilla y en las semanas de carga siguientes del bloque. «Escribir otro» abre
  * el panel de la biblioteca (`EscribirEntrenoPanel`) en esa celda y ese nivel,
- * y el peldaño nuevo queda elegido para esa semana. Lo que se escribe es
+ * el peldaño nuevo queda elegido para esa semana y se ofrece llevarlo a los
+ * otros niveles con su vista previa (`DiezNivelesDelPeldano`). Lo que se escribe es
  * exactamente lo que enseña la tabla: el pegado recibe las mismas elecciones y
  * proyecta con la misma función. «Reemplazar» salta sus semanas; borrar
  * también lo suyo es otra opción con su propia confirmación. La lógica vive en
@@ -67,6 +68,7 @@ import type {
   LineaDeProyeccion,
 } from "@/lib/periodization/proyectar-semana";
 import { toastConDeshacer } from "./toast-con-deshacer";
+import { DiezNivelesDelPeldano } from "./diez-niveles-del-peldano";
 
 /** Semana del plan candidata a destino — subconjunto de MicrocycleRow. */
 export interface DuplicateWeekTargetOption {
@@ -133,6 +135,8 @@ export function DuplicateWeekDialog({
   const [escribiendo, setEscribiendo] = React.useState<CasillaAEscribir | null>(null);
   /** Sube cuando la biblioteca cambia (peldaño nuevo o deshecho): se relee. */
   const [recarga, setRecarga] = React.useState(0);
+  /** El peldaño nuevo que se ofrece llevar a los otros niveles (`generarParaDiezNiveles`). */
+  const [paraLosDiez, setParaLosDiez] = React.useState<number | null>(null);
 
   // Cualquier semana del plan EXCEPTO la origen.
   const targets = React.useMemo(
@@ -271,6 +275,7 @@ export function DuplicateWeekDialog({
     setCuantas(initialCuantas);
     setElecciones({});
     setEscribiendo(null);
+    setParaLosDiez(null);
   }
 
   function elegir(semana: string, origen: string, workoutId: number) {
@@ -279,12 +284,14 @@ export function DuplicateWeekDialog({
 
   /**
    * El panel de la biblioteca ha guardado un peldaño nuevo en esa celda y ese
-   * nivel: queda elegido para esa semana. Aquí es donde, cuando exista, se
-   * enchufará generarlo para los otros nueve niveles (`generarParaDiezNiveles`).
+   * nivel: queda elegido para esa semana, y se ofrece llevarlo a los otros
+   * nueve niveles con su vista previa (`generarParaDiezNiveles`); no se escribe
+   * nada hasta que lo pulse.
    */
   function alEscribirOtro(casilla: CasillaAEscribir, escrito: PeldanoEscritoEnElPanel) {
     elegir(casilla.semana, casilla.origen, escrito.workoutId);
     setRecarga((n) => n + 1);
+    setParaLosDiez(escrito.workoutId);
   }
 
   function handleConfirm() {
@@ -501,6 +508,15 @@ export function DuplicateWeekDialog({
             onElegir={elegir}
             onEscribirOtro={setEscribiendo}
           />
+
+          {paraLosDiez != null ? (
+            <DiezNivelesDelPeldano
+              key={paraLosDiez}
+              workoutId={paraLosDiez}
+              onCerrar={() => setParaLosDiez(null)}
+              onCambio={() => setRecarga((n) => n + 1)}
+            />
+          ) : null}
         </div>
 
         <DialogFooter>

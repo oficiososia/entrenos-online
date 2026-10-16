@@ -28,8 +28,8 @@ import { resolveOrCreateFamily } from "@/lib/library/resolve-or-create-family";
 import {
   propagateFamily,
   previewPropagationDeletions,
-  esPeldanoDelEntrenador,
 } from "@/lib/library/propagate-family";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
 
 type SupabaseServer = Awaited<ReturnType<typeof createClient>>;
 
@@ -124,7 +124,7 @@ export interface AdaptPreviewData {
    *
    * La frase de la pantalla prometía «salvo los que hayas escrito tú a mano» y
    * eso solo era cierto con `peldano_locked` — 9 filas en toda la base. Desde el
-   * 2026-09-15 el motor respeta todo lo suyo (`esPeldanoDelEntrenador`), y el
+   * 2026-09-15 el motor respeta todo lo suyo (con notación y `esDelEntrenador`), y el
    * diálogo lo dice de antemano en vez de dejarlo para el resultado: la promesa
    * y lo que pasa tienen que poder leerse en la misma pantalla.
    */
@@ -169,7 +169,7 @@ export interface AdaptResultData extends AdaptPreviewData {
      * Su regla: «baja el N10 a los peldaños vacíos y a los generados, pero no
      * pisa lo que escribiste tú». Un peldaño derivado con notación propia que no
      * generó la máquina es suyo, y ahora se salta entero
-     * (`esPeldanoDelEntrenador`). Va SEPARADO de `peldanos_intactos` porque el
+     * (con notación y `esDelEntrenador`). Va SEPARADO de `peldanos_intactos` porque el
      * candado es una decisión que él tomó y esto no: decir «9 con candado» donde
      * hay «9 con candado y 34 tuyos sin él» es contar la mitad.
      */
@@ -516,7 +516,7 @@ async function resolvePendingDeletions(
 /**
  * CUÁNTOS PELDAÑOS SUYOS VA A RESPETAR LA BAJADA — dry-run, sin escribir.
  *
- * Espejo del guardia `esPeldanoDelEntrenador` que `propagateFamily` aplica en su
+ * Espejo del guardia de lo suyo (con notación y `esDelEntrenador`) que `propagateFamily` aplica en su
  * paso 5e, calculado ANTES de pulsar para que el diálogo pueda prometer lo que
  * de verdad va a pasar. Cuenta los peldaños que viven en niveles DERIVADOS (≠
  * ancla), en bloques que no estén `level_locked` (esos se saltan enteros, así
@@ -572,7 +572,7 @@ async function contarPeldanosDelEntrenador(
   // Los que ya tienen candado se cuentan aparte (`peldanos_intactos`): meterlos
   // aquí sería contar dos veces la misma fila.
   return (peldanos ?? []).filter(
-    (p) => !p.peldano_locked && esPeldanoDelEntrenador(p),
+    (p) => !p.peldano_locked && (p.description ?? "").trim().length > 0 && esDelEntrenador(p.source),
   ).length;
 }
 

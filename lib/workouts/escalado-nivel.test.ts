@@ -1,12 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import { escalarANivel, type SerieEscalable } from "./escalado-nivel";
-import {
-  reescalarMetros,
-  reescalarDuraciones,
-  redondearAPiscina,
-  pasoDePiscina,
-} from "./rescale-notation";
+import { reescalarDuraciones } from "./rescale-notation";
+import { redondearAPiscina, pasoDePiscina } from "./grano";
 
 const nado = { measure: "meters" as const, discipline: "natacion" as const };
 const bici = { measure: "seconds" as const, discipline: "ciclismo" as const };
@@ -50,55 +46,42 @@ describe("redondearAPiscina — restricción DURA de su doctrina", () => {
 /* Mecánica (b) sobre su notación real                                        */
 /* ========================================================================== */
 
-describe("reescalarMetros — el ejemplo que él aprobó", () => {
-  it("8x100 → 8x75 conservando material, estilo y vocabulario", () => {
-    const original = '8x100/10" AL M/ESP/BR pies ondulatorios/CR';
-    const r = reescalarMetros(original, 0.75);
-    expect(r).not.toBeNull();
-    expect(r!.texto).toBe('8x75/10" AL M/ESP/BR pies ondulatorios/CR');
-    expect(r!.metros).toBe(600);
-  });
+describe("la (b) en proporción sobre su notación real (antes `reescalarMetros`, retirado el 15-oct)", () => {
+  // Sus ejemplos aprobados, ahora sobre la (b) ÚNICA que usa el escalado
+  // (`bajarTodasEnProporcion` vía `escalarANivel`).
+  const bajar = (texto: string, cantidad: number, objetivo: number) =>
+    escalarANivel({ series: [{ texto, cantidad }], objetivo, banda: banda(objetivo - 1, objetivo + 1), ...nado });
 
-  it("NO toca el descanso, ni las repeticiones, ni el material", () => {
-    const r = reescalarMetros('2x400/10" AL tubo', 0.75);
-    expect(r!.texto).toBe('2x300/10" AL tubo');
-    // El `/10"` sigue siendo 10", no 7,5".
-    expect(r!.texto).toContain('/10"');
-    expect(r!.texto).toContain("AL tubo");
-    expect(r!.texto.startsWith("2x")).toBe(true);
+  it("8x100 → 8x75 conservando material, estilo y vocabulario", () => {
+    const r = bajar('8x100/10" AL M/ESP/BR pies ondulatorios/CR', 800, 600);
+    expect(r.mecanica).toBe("bajar_dosis");
+    expect(r.series[0]!.texto).toBe('8x75/10" AL M/ESP/BR pies ondulatorios/CR');
+    expect(r.total).toBe(600);
   });
 
   it("el ejemplo literal de la doctrina: 10x400Z4 → 10x300Z4", () => {
-    const r = reescalarMetros("10x400Z4", 0.75);
-    expect(r!.texto).toBe("10x300Z4");
+    expect(bajar("10x400Z4", 4000, 3000).series[0]!.texto).toBe("10x300Z4");
   });
 
-  it("y el del redondeo imposible: 10x250 al 75% NUNCA da 10x187", () => {
-    const r = reescalarMetros("10x250Z4", 0.75);
-    expect(r).not.toBeNull();
-    expect(r!.texto).toMatch(/^10x(175|200)Z4$/);
-    expect(r!.texto).not.toContain("187");
+  it("y el del redondeo imposible: 10x250 al 75 % NUNCA da 10x187", () => {
+    const t = bajar("10x250Z4", 2500, 1875).series[0]!.texto;
+    expect(t).toMatch(/^10x(175|200)Z4$/);
+    expect(t).not.toContain("187");
   });
 
-  it("ABANDONA cuando la serie lleva dentro su propia composición", () => {
-    // `12x75 … 25Z1-25Z2-25Z1` — bajar el 75 y dejar los 25 sería incoherente.
-    expect(reescalarMetros('12x75/10" 6/Z1 6/25Z1-25Z2-25Z1 pa', 0.75)).toBeNull();
-    expect(reescalarMetros('4x200/20". 75Z1-25DESC.', 0.75)).toBeNull();
-  });
-
-  it("ABANDONA si no hay distancias que leer", () => {
-    expect(reescalarMetros("nadar suave un rato", 0.5)).toBeNull();
-    expect(reescalarMetros("", 0.5)).toBeNull();
-  });
-
-  it("nunca inventa: lo que devuelve lo vuelve a medir el parser", () => {
-    for (const t of ["10x400Z4", '2x400/10" AL tubo', "400/20\" TUBO PA Z1"]) {
-      const r = reescalarMetros(t, 0.5);
-      if (r === null) continue;
-      // El total declarado sale del RE-PARSEO del texto nuevo, no de una cuenta
-      // aparte: no puede haber número sin texto que lo respalde.
-      expect(r.metros).toBeGreaterThan(0);
-    }
+  it("una pieza EN SALIDA no baja de distancia sin SU salida (§8.5): un 50 no sale a C/1’30 siendo 25", () => {
+    // Sin celda (calentamientos) no hay su tabla de salidas: la (b) no se
+    // ofrece y se recurre a la (a), que no toca la salida.
+    // ×0,75 daría 6x75 = 450, dentro de la banda, pero saliendo a C/1’45, que
+    // es la salida de SU 100: no se ofrece.
+    const r = escalarANivel({
+      series: [{ texto: "6x100 Z6 C/1’45", cantidad: 600 }],
+      objetivo: 450,
+      banda: banda(400, 500),
+      ...nado,
+    });
+    expect(r.mecanica).not.toBe("bajar_dosis");
+    expect(r.series[0]!.texto).toBe("6x100 Z6 C/1’45");
   });
 });
 
