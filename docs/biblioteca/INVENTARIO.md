@@ -25,21 +25,21 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **229** |
-| Exports públicos | **1520** |
-| Con docblock propio | 898 (59 %) |
+| Exports públicos | **1522** |
+| Con docblock propio | 900 (59 %) |
 | Sin ningún llamante (bruto) | 480 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 96 |
 | · de esos, tipos e interfaces que nadie importa | 379 |
-| **Solo los llaman tests o `scripts/`** | **153** |
+| **Solo los llaman tests o `scripts/`** | **154** |
 | Módulos que no alcanza ninguna ruta de Next | 10 |
 
 Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 80 | 758 | 4 | 90 |
-| `lib/workouts` | Modelo de entreno compartido | 47 | 374 | 1 | 43 |
+| `lib/library` | Catálogo y piezas | 80 | 759 | 4 | 91 |
+| `lib/workouts` | Modelo de entreno compartido | 47 | 375 | 1 | 43 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 138 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 194 | 0 | 5 |
@@ -149,7 +149,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:104 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
 | `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:219 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 1 test |
 
-<sub>Los otros 122 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
+<sub>Los otros 123 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
 ---
 
@@ -835,10 +835,11 @@ buscar.ts — QUÉ ES «LO ENCONTRÓ»: de los peldaños de su biblioteca con la
 
 descansos.ts — LOS DESCANSOS DE LA PRINCIPAL PROPUESTA, puestos con SU doctrina y no con la de la IA. Puro. Su petición del 16-oct: las sesiones de la IA salían «durísimas, mal enfocadas» porque nadie aplicaba su doctrina del descanso (medida el 29-ago sobre 1.730 peldaños suyos).
 
-<sub>123 líneas · 2 exports · llamantes: 1 de app, 1 de test, 0 de script</sub>
+<sub>212 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
+| `unirDescansosSeguidos` | función | Une en UNO los dos descansos seguidos del primer nivel (`descansosSeguidosArriba`): la `R=` colgando detrás de la serie se quita; dos sueltos pegados pasan a uno con la suma. Si el lector no lee lo reescrito como se espera, no se toca. | 0 | 1 | 0 |
 | `PrincipalCorregida` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `corregirLaPrincipal` | función | *sin documentar* | 1 | 1 | 0 |
 
@@ -1986,7 +1987,7 @@ VOLUMEN entre NIVELES de una misma familia — eje NUEVO y DISTINTO del de `lib/
 
 ley-dura.ts — LA LEY DURA de su doctrina de escalera sobre UNA estructura escrita entera: lo que un entreno no puede llevar nunca, sea suyo, derivado o propuesto por la IA. Puro: sin BD, sin modelo, apto para el navegador.
 
-<sub>237 líneas · 10 exports · llamantes: 3 de app, 3 de test, 0 de script</sub>
+<sub>271 líneas · 11 exports · llamantes: 3 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1999,7 +2000,8 @@ ley-dura.ts — LA LEY DURA de su doctrina de escalera sobre UNA estructura escr
 | `gruposDeUnaSola` · | función | Los `Nx(…)` cuyo paréntesis envuelve UNA sola repetición (sin `+` ni otro `Mx` dentro), con N > 1 (`1x(…)` ya lo caza la ley de la estructura), y cómo se escriben sin paréntesis: con `r=` dentro, `Nx&lt;dentro>` y la `R=` de fuera se cae (era… | 0 | 0 | 0 |
 | `sinParentesisDeUnaSola` | función | El texto con cada `Nx(una sola)` escrito sin paréntesis (`gruposDeUnaSola`). | 1 | 1 | 0 |
 | `violacionesDeLaNotacion` | función | La violación literal de cada `Nx(una sola)`, con cómo escribirlo, para el reintento. | 1 | 0 | 0 |
-| `violacionesDeLeyDura` | función | Las violaciones de la ley dura, en palabras suyas. `[]` = la cumple. `zonaDeCelda` es la zona pedida (la del trabajo). | 1 | 2 | 0 |
+| `descansosSeguidosArriba` | función | Dos descansos seguidos en el PRIMER nivel (fuera de todo grupo), o `null`: · `colgando` — una serie que acaba en su `r=` y detrás una `R=` con la que no viene nada más (`4x8' PZ4 r=2' PZ2 R=2' PZ1`, 16-oct): esa `R=` no separa ningún esfue… | 1 | 2 | 0 |
+| `violacionesDeLeyDura` | función | Las violaciones de la ley dura, en palabras suyas. `[]` = la cumple. `zonaDeCelda` es la zona pedida (la del trabajo). | 1 | 3 | 0 |
 
 #### `lib/workouts/operadores.ts`
 
@@ -2042,15 +2044,15 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>3221 líneas · 5 exports · llamantes: 67 de app, 23 de test, 3 de script</sub>
+<sub>3221 líneas · 5 exports · llamantes: 67 de app, 24 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 53 | 2 | 3 |
+| `DisciplineCode` | tipo | *sin documentar* | 53 | 3 | 3 |
 | `FlattenedNote` · | interfaz | Una FORMA que el parser no supo representar y guardó como algo más simple. | 0 | 0 | 0 |
 | `ParseResult` | interfaz | *sin documentar* | 4 | 0 | 0 |
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
-| `parseWorkoutDescription` | función | *sin documentar* | 34 | 22 | 3 |
+| `parseWorkoutDescription` | función | *sin documentar* | 35 | 23 | 3 |
 
 #### `lib/workouts/piso-descanso.ts`
 
@@ -2247,7 +2249,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>368 líneas · 25 exports · llamantes: 100 de app, 53 de test, 7 de script</sub>
+<sub>368 líneas · 25 exports · llamantes: 101 de app, 53 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2270,7 +2272,7 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `STEP_TYPES` | const | Tipo de paso: - `repeat` — bloque repetido N veces sobre `children` (anidamiento). - `interval` — esfuerzo (distancia XOR duración) con `target`. - `rest` — descanso/recuperación (distancia XOR duración). - `ramp` — rampa de intensidad de… | 0 | 1 | 0 |
 | `StepType` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `stepTypeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 54 | 16 | 1 |
+| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 55 | 16 | 1 |
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 80 | 48 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
