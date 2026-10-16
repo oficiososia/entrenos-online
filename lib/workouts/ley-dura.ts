@@ -12,7 +12,12 @@
  *   · en el agua, metros múltiplos de 25;
  *   · nada de `1x(…)` con recuperación detrás (n = 1);
  *   · en el agua, ninguna recuperación bajo el piso de su zona
- *     (`pisoDescansoDeCelda`).
+ *     (`pisoDescansoDeCelda`);
+ *   · sobre el TEXTO (`violacionesDeLaNotacion`): nada de paréntesis que
+ *     envuelvan UNA sola repetición (`3x(5'PZ4 r=2'PZ2)R=10'`: la `r=` de
+ *     dentro no se hace nunca, va pegada a la `R=`, y el descanso real entre
+ *     esfuerzos son 12'; él, 16-oct: «no tiene sentido»). El lector lo
+ *     despliega igual que `3x5' r=2' + 10'`, así que solo el texto lo delata.
  *
  * Quién lo llama: la verificación de «Pide un entreno»
  * (`lib/library/pedido/verificar.ts`). Usa las MISMAS piezas que el rechazo de
@@ -44,6 +49,74 @@ const PUERTO = /puerto|cuesta|subida|subiendo|climb/i;
 /** ¿Un contexto escrito aparte habla de puerto o cuesta? */
 export function esContextoDePuerto(contexto: string | null | undefined): boolean {
   return contexto != null && PUERTO.test(contexto);
+}
+
+/** Un `Nx(…)` cuyo paréntesis envuelve UNA sola repetición. */
+export interface GrupoDeUnaSola {
+  /** Dónde empieza y acaba en el texto (con su `R=` detrás, si la lleva). */
+  inicio: number;
+  fin: number;
+  /** El trozo literal. */
+  grupo: string;
+  /** Cómo se escribe sin paréntesis. */
+  reescrito: string;
+  /** Lleva su `r=` dentro (la que no se hace nunca). */
+  conR: boolean;
+}
+
+/**
+ * Los `Nx(…)` cuyo paréntesis envuelve UNA sola repetición (sin `+` ni otro
+ * `Mx` dentro), con N > 1 (`1x(…)` ya lo caza la ley de la estructura), y cómo
+ * se escriben sin paréntesis: con `r=` dentro, `Nx<dentro>` y la `R=` de fuera
+ * se cae (era el descanso que no se hace); sin ella, la `R=` pasa a ser su `r=`.
+ */
+export function gruposDeUnaSola(texto: string): GrupoDeUnaSola[] {
+  const out: GrupoDeUnaSola[] = [];
+  const re = /(\d+)\s*[xX×]\s*\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(texto))) {
+    const n = Number(m[1]);
+    const abre = m.index + m[0].length - 1;
+    let prof = 0;
+    let cierra = -1;
+    for (let i = abre; i < texto.length; i++) {
+      if (texto[i] === "(") prof++;
+      else if (texto[i] === ")" && --prof === 0) {
+        cierra = i;
+        break;
+      }
+    }
+    if (cierra < 0 || n <= 1) continue;
+    const dentro = texto.slice(abre + 1, cierra).trim();
+    if (/\+/.test(dentro) || /\d+\s*[xX×]/.test(dentro)) continue;
+    const fuerte = /^\s*[rR]\s*[’']?\s*[=:]\s*(\S+)/.exec(texto.slice(cierra + 1));
+    const fin = cierra + 1 + (fuerte ? fuerte[0].length : 0);
+    const conR = /(^|[^a-z])r\s*[’']?\s*[=:]/i.test(dentro);
+    out.push({
+      inicio: m.index,
+      fin,
+      grupo: texto.slice(m.index, fin).trim(),
+      reescrito: conR || !fuerte ? `${n}x${dentro}` : `${n}x${dentro} r=${fuerte[1]}`,
+      conR,
+    });
+  }
+  return out;
+}
+
+/** El texto con cada `Nx(una sola)` escrito sin paréntesis (`gruposDeUnaSola`). */
+export function sinParentesisDeUnaSola(texto: string): string {
+  let t = texto;
+  for (const g of [...gruposDeUnaSola(texto)].reverse()) t = t.slice(0, g.inicio) + g.reescrito + t.slice(g.fin);
+  return t;
+}
+
+/** La violación literal de cada `Nx(una sola)`, con cómo escribirlo, para el reintento. */
+export function violacionesDeLaNotacion(texto: string): string[] {
+  return gruposDeUnaSola(texto).map((g) =>
+    g.conR
+      ? `«${g.grupo}» mete UNA sola repetición entre paréntesis con su r=: esa r= no se hace nunca (va pegada a la R= de fuera) y el descanso real entre esfuerzos es otro; escribe «${g.reescrito}», sin paréntesis`
+      : `«${g.grupo}»: paréntesis que envuelven una sola repetición; escribe «${g.reescrito}», sin paréntesis`,
+  );
 }
 
 function recorrer(steps: readonly Step[], f: (s: Step, padre: Step | null) => void, padre: Step | null = null) {

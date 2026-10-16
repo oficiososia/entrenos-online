@@ -16,13 +16,15 @@ describe("el marco", () => {
     expect(calentamientoDeDoctrina("ciclismo", "Z4", 10)).toBe(1200);
     const m = marcoDeLaSesion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: 32 * 60, pedido: 7200 });
     expect(m.cabe).toBe(true);
-    expect(m.resto).toBe(58 * 60);
+    // Faltan 58’: el resto va al grano de 5’ más cercano (60’), 30’ y 30’.
+    expect(m.resto).toBe(60 * 60);
     expect(m.restoAntes + m.restoDespues).toBe(m.resto);
+    expect(m.total).toBe(122 * 60);
     expect(lineasDeLaSesion(m, "16x1’ PZ4 en llano R’:1’PZ1", null)).toEqual([
-      "29’ Z1-Z2",
+      "30’ Z1-Z2",
       "20’ progresivo",
       "16x1’ PZ4 en llano R’:1’PZ1",
-      "29’ Z1-Z2",
+      "30’ Z1-Z2",
       "10’ Z1",
     ]);
   });
@@ -122,5 +124,43 @@ describe("la escalera del bloque", () => {
     expect(t).toMatch(/trae 2 pasos de carga y el bloque pide 3/);
     expect(t).toMatch(/falta la descarga/);
     expect(t).toMatch(/meseta entera/);
+  });
+});
+
+describe("su pedido del 16-oct: «tres series de 5 minutos con dos de descanso»", () => {
+  const SU_PEDIDO = leerPedido("dos horas de bici con tres series de 5 minutos en z4 con dos de descanso");
+
+  it("«3x(5'PZ4 r=2'PZ2)R=10'» no vale: UNA repetición entre paréntesis y 12’ de descanso real", () => {
+    const v = verificarPrincipal({ pedido: SU_PEDIDO, principal: "3x(5'PZ4 r=2'PZ2)R=10'", contexto: null, nivel: 10 });
+    const t = v.violaciones.join(" | ");
+    expect(t).toContain("«3x(5'PZ4 r=2'PZ2)R=10'» mete UNA sola repetición entre paréntesis con su r=");
+    expect(t).toContain("escribe «3x5'PZ4 r=2'PZ2», sin paréntesis");
+    expect(t).toContain("se pidió 2’ de descanso entre repeticiones y el descanso real entre un esfuerzo y el siguiente es 12’");
+    expect(v.ok).toBe(false);
+  });
+
+  it("lo que pidió, «3x5' PZ4 r=2' PZ2», pasa", () => {
+    const v = verificarPrincipal({ pedido: SU_PEDIDO, principal: "3x5' PZ4 r=2' PZ2", contexto: null, nivel: 10 });
+    expect(v.violaciones).toEqual([]);
+  });
+
+  it("otra cuenta de repeticiones, otra dosis u otro descanso: violación literal", () => {
+    const t = (principal: string) => verificarPrincipal({ pedido: SU_PEDIDO, principal, contexto: null, nivel: 10 }).violaciones.join(" | ");
+    expect(t("4x5' PZ4 r=2' PZ1")).toMatch(/se pidieron 3 repeticiones en Z4 y tiene 4/);
+    expect(t("3x6' PZ4 r=2' PZ1")).toMatch(/se pidieron repeticiones de 5’ y tiene una de 6’/);
+    expect(t("3x5' PZ4 r=4' PZ1")).toMatch(/se pidió 2’ de descanso .* es 4’/);
+    // Dentro del grano de su recuperación (30" de 2' para arriba), vale.
+    expect(t("3x5' PZ4 r=2'30\" PZ1")).not.toMatch(/descanso/);
+  });
+
+  it("paréntesis que envuelven una sola repetición, aunque no lleven r=: violación con cómo escribirlo", () => {
+    const v = verificarPrincipal({ pedido: DOS_HORAS_Z4, principal: "6x(5' PZ4)R=3'", contexto: null, nivel: 10 });
+    expect(v.violaciones.join()).toContain("«6x(5' PZ4)R=3'»: paréntesis que envuelven una sola repetición; escribe «6x5' PZ4 r=3'», sin paréntesis");
+  });
+
+  it("los grupos de verdad no se tocan: «4x(3’Z5 r=1’ +1’Z5)R=3’» y «2x(4x3' Z4 r=1' Z1)R=5' Z1»", () => {
+    const z5 = leerPedido("1h carrera series Z5");
+    expect(verificarPrincipal({ pedido: z5, principal: "4x(3’Z5 r=1’ +1’Z5)R=3’", contexto: null, nivel: 10 }).violaciones).toEqual([]);
+    expect(verificarPrincipal({ pedido: DOS_HORAS_Z4, principal: "2x(4x3' Z4 r=1' Z1)R=5' Z1", contexto: null, nivel: 10 }).violaciones).toEqual([]);
   });
 });

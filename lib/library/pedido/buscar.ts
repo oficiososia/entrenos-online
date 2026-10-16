@@ -3,7 +3,9 @@
  * disciplina y la zona pedidas, los que encajan, en su orden. Puro. Propuesta §3.
  *
  * Encaja un peldaño con la zona de trabajo pedida, la forma pedida, la pieza si
- * la escribió (misma `firmaExacta`) y que CABE con su marco (`marco.ts`). Uno
+ * la escribió (misma `firmaExacta`), la serie que dijo («tres series de 5’ con
+ * dos de descanso»: repeticiones, dosis y descanso real, `serie.ts`) y que
+ * CABE con su marco (`marco.ts`). Uno
  * que el lector no lee entero («subiendo puerto» a medias) no tiene total: va
  * al final, «sin total», y no se descarta.
  *
@@ -21,6 +23,7 @@ import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { Pedido } from "./leer-pedido";
 import { lineasDeLaSesion, marcoDeLaSesion, type Marco } from "./marco";
+import { encajaLaSerie, serieDeLaEstructura } from "./serie";
 import { medirPrincipal, pedidoEnSuUnidad, type MedidaDeLaPrincipal } from "./verificar";
 
 /* ========================================================================== */
@@ -132,6 +135,8 @@ export function buscarEnLaBiblioteca(pedido: Pedido, candidatos: readonly Candid
     if (medida.zona && medida.zona.toUpperCase() !== zona) continue;
     if (pedido.forma && medida.forma && medida.forma !== pedido.forma) continue;
     if (firmaPieza && firmaExacta(texto, disciplina, zona) !== firmaPieza) continue;
+    // La serie que él dijo («tres series de 5' con dos de descanso»): solo lo que la cumple.
+    if (pedido.serie && !encajaLaSerie(pedido.serie, serieDeLaEstructura(medida.structure, zona), zona)) continue;
 
     const sinTotal = medida.total == null;
     let marco: Marco | null = null;
@@ -189,6 +194,8 @@ export interface FilaDelPedido {
   /** Duración (s) o metros de la principal; `null` = sin total. */
   principal: number | null;
   resto: number | null;
+  /** La sesión entera con su marco, la SUMA REAL (`Marco.total`); `null` sin duración pedida o sin total. */
+  total?: number | null;
   unidad: "s" | "m";
   /** Volumen de trabajo en la zona, en su unidad. */
   volumen: number | null;
@@ -209,6 +216,7 @@ export function filaDelEncontrado(e: Encontrado): FilaDelPedido {
     lineas: e.lineas,
     principal: e.medida.total,
     resto: e.marco?.resto ?? null,
+    total: e.marco?.total ?? null,
     unidad: e.marco?.unidad ?? (e.medida.unidad === "m" ? "m" : "s"),
     volumen: e.medida.volumen,
     sin_total: e.sinTotal,

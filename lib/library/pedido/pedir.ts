@@ -102,6 +102,8 @@ export interface PropuestaParaEnsenar {
   contexto: string | null;
   /** La sesión entera, una parte por línea. */
   lineas: string[];
+  /** La sesión entera con su marco, la SUMA REAL (`Marco.total`); `null` sin duración pedida. */
+  total?: number | null;
   /** En su orden de guardado (descarga, base, +1…); solo la base si no hay escalera. */
   pasos: Array<{ papel: "descarga" | "base" | "carga"; texto: string; etiqueta: string | null }>;
   /** Cómo le queda a cada nivel (la base). */
@@ -147,6 +149,7 @@ export async function proponer(
       ? { semanas: e.bloque!.semanas, patron: e.bloque!.patron, pide: peldanosDelBloque(semanasDelBloque(e.bloque!.semanas, e.bloque!.patron)) }
       : null,
     excluir: exclusionesDelPedido(b.data.encontrados, e.excluir ?? []),
+    suyos: b.data.suyosN10 ?? [],
   };
   const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null })))(entrada);
   if (!r.propuesta) return { ok: true, data: { tipo: "fallo", busqueda, error: r.ok ? "" : r.error, propuesta: null } };
@@ -164,6 +167,7 @@ export async function proponer(
     principal: p.principal,
     contexto: p.contexto,
     lineas: p.verificacion.marco ? lineasDeLaSesion(p.verificacion.marco, p.principal, p.contexto) : [p.principal],
+    total: p.verificacion.marco?.total ?? null,
     pasos: p.escalera
       ? p.escalera.orden.map((x) => ({ papel: x.papel, texto: x.texto, etiqueta: x.etiqueta }))
       : [{ papel: "base", texto: p.principal, etiqueta: null }],
