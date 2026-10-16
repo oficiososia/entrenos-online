@@ -292,7 +292,8 @@ describe("PideUnEntreno", () => {
       // 15’ en zona; su escalera ya no cuadra (la descarga queda por encima): ✕, y lo dice.
       expect(corregida.textContent).toContain("15’ ✕");
       expect(screen.getByRole("list", { name: "Lo que falla" }).textContent).toMatch(/descarga no queda por debajo/);
-      expect(corregida.textContent).toMatch(/2 h · resto \d+’/);
+      // El TOTAL es la suma real (relleno en múltiplos de 5’): «2 h» o «2h01».
+      expect(corregida.textContent).toMatch(/2 ?h(\d\d)? · resto \d+’/);
       // Lo que se copia: el marco alrededor de SU principal.
       const copia = screen.getByText("Lo que se copia").nextElementSibling!.textContent!;
       expect(copia).toContain("20’ progresivo\n3x(5'PZ4 r=2'PZ2)R=10'");

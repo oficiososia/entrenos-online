@@ -10,6 +10,7 @@ import { MODEL_KEY_FOR_TASK as MODEL_KEY_FOR_TASK_FROM_CONFIG, type AiTask } fro
 export const MODEL_PRICING = {
   "openai/gpt-5": { input_per_m: 1.25, output_per_m: 10.0, cached_input_per_m: 0.125 },
   "openai/gpt-5-mini": { input_per_m: 0.25, output_per_m: 2.0, cached_input_per_m: 0.025 },
+  "openai/gpt-4.1-mini": { input_per_m: 0.4, output_per_m: 1.6, cached_input_per_m: 0.1 },
   // gpt-5-nano ($0.05/$0.40 por M, cached = 10% del input). FALTABA en esta
   // tabla: `workout_parse` (agent-router, dictado, pegado de natación) resuelve
   // a este modelo y `computeCost` devolvía 0 para todas sus llamadas — coste

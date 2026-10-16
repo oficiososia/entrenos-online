@@ -82,6 +82,9 @@ export type ModelId =
   // (scripts/eval/swim-model-ab.ts (archivo 2026-10-11-scripts-versionados), dump-generations.ts). NO es default de
   // ninguna tarea: promocionarlo = cambiar el modelId en TASK_MODEL_SPEC.
   | "gpt-5.6-sol"
+  // Sin razonamiento: «Pide un entreno» (16-oct-2026), medido 1,2 s y 12/12
+  // a la primera frente a 5-6 s de gpt-5-mini (engram ai/workout-request-latencia).
+  | "gpt-4.1-mini"
   // Nivel intermedio de la misma frontera ($2/$12 por M, ~6x más barato que
   // Sol y solo ~60% por encima de gpt-5). Elegido por el entrenador para el
   // generador de contenido del catálogo. OJO: por encima del tramo de
@@ -196,10 +199,11 @@ const TASK_MODEL_SPEC = {
   // párrafo. Si los borradores salen sosos, esto es lo que hay que subir.
   message_draft: { provider: "openai", modelId: "gpt-5-mini" },
   // «Pide un entreno» (16-oct-2026). Él pidió «gpt 5.5 mini», que NO está en
-  // `ModelId` ni en `pricing.ts`: el mini configurado es gpt-5-mini
-  // (0,25/2 $ por M). Cambiar de modelo es cambiar ESTA línea (y, si es uno
-  // nuevo, darlo de alta en `ModelId` y en `MODEL_PRICING` con su tarifa).
-  workout_request: { provider: "openai", modelId: "gpt-5-mini" },
+  // `ModelId`; se empezó con gpt-5-mini y tardaba 13-21 s (casi todo
+  // razonamiento). Medido el 16-oct: gpt-4.1-mini, sin razonamiento y
+  // escribiendo solo la principal, 1,2 s y 12/12 a la primera. Cambiar de
+  // modelo es cambiar ESTA línea (y darlo de alta en `ModelId` y `MODEL_PRICING`).
+  workout_request: { provider: "openai", modelId: "gpt-4.1-mini" },
 
   // ─── gpt-5-nano: parsing y tareas mecánicas ────────────────────────
   workout_parse: { provider: "openai", modelId: "gpt-5-nano" },
