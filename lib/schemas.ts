@@ -704,6 +704,8 @@ export const assignmentCreateSchema = z
       .optional()
       .transform((v) => (v === undefined ? null : v)),
     custom_description: optionalString,
+    /** La duración que pidió («Pide un entreno»): la sesión entera, no la principal. */
+    planned_duration_s: z.number().int().positive().max(86_400).nullable().optional(),
   })
   .refine(
     (v) =>

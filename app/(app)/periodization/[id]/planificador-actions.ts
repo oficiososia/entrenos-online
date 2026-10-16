@@ -173,6 +173,8 @@ const ponerSchema = z
     workoutId: z.number().int().positive().nullable(),
     copiarDe: UUID.nullable(),
     decisionId: UUID.nullable(),
+    /** La duración que pidió («Pide un entreno»): va a `planned_duration_s`. */
+    duracionS: z.number().int().positive().max(86_400).nullable().optional(),
   })
   .refine((v) => v.workoutId != null || v.copiarDe != null, { message: "Nada que poner." });
 
@@ -199,6 +201,7 @@ export async function ponerSugerencia(input: z.input<typeof ponerSchema>): Promi
       microcycle_id: v.microcycleId,
       scheduled_date: v.fecha,
       workout_id: v.workoutId,
+      planned_duration_s: v.duracionS ?? null,
     });
     if (!r.ok) return { ok: false, error: r.error };
     ids = r.data ? [r.data.id] : [];

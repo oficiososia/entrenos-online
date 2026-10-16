@@ -10,6 +10,8 @@
  *   · vuelta a la calma: 10' Z1 en bici y carrera (la pieza de 310 niveles del
  *     catálogo, `copiar-sesion-actions.ts`); en el agua no se cuenta (no hay
  *     una medida suya: la del nivel la añade `componerSesionParaCopiar`);
+ *     al copiar una sesión puesta con su duración, `componerSesionParaCopiar`
+ *     añade el resto con `relleno.ts` (la misma cuenta que aquí);
  *   · el resto, por defecto en Z1-Z2 ANTES y DESPUÉS de la principal (su
  *     decisión del 16-oct): la mitad alarga el inicio, la otra mitad va antes
  *     de la vuelta. Si él dice otra zona («resto en Z2»), ésa.
@@ -116,18 +118,28 @@ function medida(v: number, unidad: "s" | "m"): string {
 }
 
 /**
+ * El RESTO en su notación: lo que va antes del calentamiento y lo que va
+ * antes de la vuelta («28’ Z1-Z2»); `null` donde no hay. La misma línea en la
+ * pantalla (`lineasDeLaSesion`) y en lo que se copia (`relleno.ts`).
+ */
+export function textoDelResto(marco: Marco): { antes: string | null; despues: string | null } {
+  const linea = (v: number) => (v > 0 ? `${medida(v, marco.unidad)} ${marco.zonaDelResto}` : null);
+  return { antes: linea(marco.restoAntes), despues: linea(marco.restoDespues) };
+}
+
+/**
  * La sesión entera en su notación, una parte por línea: lo que se enseña al
  * desplegar una propuesta y lo que se copia. La principal va tal cual; el
  * contexto, aparte.
  */
 export function lineasDeLaSesion(marco: Marco, principal: string, contexto: string | null): string[] {
   const u = marco.unidad;
-  const zonaResto = marco.zonaDelResto;
+  const resto = textoDelResto(marco);
   const lineas: string[] = [];
-  if (marco.restoAntes > 0) lineas.push(`${medida(marco.restoAntes, u)} ${zonaResto}`);
+  if (resto.antes) lineas.push(resto.antes);
   lineas.push(`${medida(marco.calentamiento, u)} progresivo`);
   lineas.push(contexto ? `${principal} (${contexto})` : principal);
-  if (marco.restoDespues > 0) lineas.push(`${medida(marco.restoDespues, u)} ${zonaResto}`);
+  if (resto.despues) lineas.push(resto.despues);
   if (marco.vuelta > 0) lineas.push(`${medida(marco.vuelta, u)} Z1`);
   return lineas;
 }
