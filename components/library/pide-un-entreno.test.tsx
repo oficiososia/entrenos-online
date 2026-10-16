@@ -129,6 +129,21 @@ describe("PideUnEntreno", () => {
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, origen: "propuesto" })));
   });
 
+  it("el mismo pedido, escrito de otra manera, no vuelve a llamar a la IA en esta pantalla", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
+    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+    render(<PideUnEntreno />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    await screen.findByText("IA · nueva");
+    escribir("dos horas de bici, series en zona 4");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    await screen.findByText("IA · nueva");
+    expect(proponerConIA).toHaveBeenCalledTimes(1);
+  });
+
   it("una propuesta que no pasa la verificación se enseña con lo que falla y «Guardar» apagado", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
     proponerConIA.mockResolvedValue({

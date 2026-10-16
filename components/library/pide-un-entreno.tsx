@@ -33,7 +33,7 @@ import {
   type PropuestaGuardadaEnPantalla,
 } from "@/app/(app)/library/pedido-actions";
 import { generarDiezNiveles } from "@/app/(app)/library/generar-diez-niveles-actions";
-import { leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
+import { firmaDelPedido, leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
 import type { FilaDelPedido } from "@/lib/library/pedido/buscar";
 import type { PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
 import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
@@ -145,6 +145,9 @@ export function PideUnEntreno({
   const [abierta, setAbierta] = React.useState<string | null>(null);
   const [leyendo, setLeyendo] = React.useState(false);
   const pedido = React.useMemo(() => leerPedido(texto, { disciplina }), [texto, disciplina]);
+  // Lo que ya propuso la IA en esta pantalla, por la firma del pedido: el mismo
+  // pedido (escrito de otra manera) no vuelve a llamar.
+  const propuestas = React.useRef(new Map<string, PropuestaParaEnsenar>());
   const entrada = { texto, nivel, disciplina, objetivo, bloque };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
@@ -159,12 +162,19 @@ export function PideUnEntreno({
   }
 
   async function proponerLaIA(busqueda: BusquedaEnPantalla) {
+    const firma = firmaDelPedido(pedido, busqueda.nivel) + (bloque?.semana === 1 ? "|escalera" : "");
+    const ya = propuestas.current.get(firma);
+    if (ya) {
+      setAbierta("propuesta");
+      return setEstado({ fase: "propuesta", busqueda, propuesta: ya });
+    }
     setEstado({ fase: "proponiendo", busqueda });
     const r = await proponerConIA(entrada);
     if (!r.ok) return setEstado({ fase: "error", mensaje: r.error, busqueda });
     const d = r.data;
     if (d.tipo === "encontrado") return setEstado({ fase: "lista", busqueda: d.busqueda });
     if (d.propuesta) {
+      if (d.tipo === "propuesto") propuestas.current.set(firma, d.propuesta);
       setAbierta("propuesta");
       return setEstado({ fase: "propuesta", busqueda: d.busqueda, propuesta: d.propuesta });
     }
