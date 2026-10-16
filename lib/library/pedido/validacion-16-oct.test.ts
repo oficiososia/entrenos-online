@@ -6,6 +6,7 @@
 import { describe, expect, it } from "vitest";
 
 import { construirPromptDelPedido, verificarPropuesta, type EntradaDelPedido } from "@/lib/ai/pedido-de-entreno";
+import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { verificarPrincipal } from "@/lib/library/pedido/verificar";
 import { descansosSeguidosArriba, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
@@ -130,5 +131,35 @@ describe("16-oct, él en pantalla: «si te fijas pone dos recuperaciones» — �
     const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
     const v = verificarPropuesta(entrada, { principal: "4x8' PZ4 r=4' PZ2 R=2' PZ1", contexto: null, zona_del_resto: null });
     expect(v.principal).toBe("4x8' PZ4 r=2' PZ2");
+  });
+});
+
+describe("revisión de los motores de bici y carrera (16-oct)", () => {
+  it("B1: el terreno es el del PEDIDO; un «subiendo puerto» de la IA en llano no sube el tope de Z4", () => {
+    const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
+    const v = verificarPropuesta(entrada, { principal: "2x25' PZ4 r=2' PZ1", contexto: "subiendo puerto", zona_del_resto: null });
+    expect(v.violaciones.join(" | ")).toMatch(/tramo continuo de 25' en Z4: el tope es 20'/);
+    expect(v.violaciones.join(" | ")).toMatch(/se pidió en llano y la propuesta dice puerto/);
+    // Y escrito DENTRO de la principal, tampoco pasa (el lector no la lee entera, y si la leyera, el terreno es el del pedido).
+    expect(ver("2 h bici series Z4", "25' PZ4 subiendo puerto")).not.toBe("");
+    // Si él pide puerto, sí.
+    expect(ver("2 h bici Z4 subiendo puerto", "2x25' PZ4 r=2' PZ1")).not.toMatch(/tramo continuo/);
+  });
+
+  it("R1/R2: carrera en metros (Z6 400 m) y el techo por sesión solo en tiempo", () => {
+    const { system, prompt } = construirPromptDelPedido({ pedido: leerPedido("carrera 10x400 Z6"), nivel: 10, peldanosDeLaCelda: [] });
+    expect(system).toMatch(/ningún tramo continuo de Z6 por encima de 400 m/);
+    expect(prompt).not.toMatch(/techo por sesión/);
+    const z5 = construirPromptDelPedido({ pedido: leerPedido("1 h carrera series Z5"), nivel: 10, peldanosDeLaCelda: [] });
+    expect(z5.system).toMatch(/ningún tramo continuo de Z5 por encima de 5’/);
+    expect(z5.prompt).toMatch(/el techo por sesión es 24’/);
+  });
+
+  it("B4: sin peldaños suyos en la celda, su banda de 2 h de bici·Z4 (8’-33’) acota, en el prompt y en la verificación", () => {
+    const entrada: EntradaDelPedido = { pedido: leerPedido("2 h bici series Z4"), nivel: 10, peldanosDeLaCelda: [] };
+    expect(construirPromptDelPedido(entrada).prompt).toMatch(/Trabajo en Z4: en una sesión así él escribe de 8’ a 33’; el techo por sesión es 60’/);
+    const v = verificarPropuesta(entrada, { principal: "5x10' PZ4 r=2' PZ1", contexto: null, zona_del_resto: null });
+    expect(v.violaciones.join(" | ")).toMatch(/lleva 50’ de trabajo en Z4 y en una sesión así él escribe como mucho 33’/);
+    expect(contraLoSuyo("3x8' PZ4 r=2' PZ1", [], "ciclismo", "Z4", 10, { min: 480, max: 1980 })).toEqual([]);
   });
 });

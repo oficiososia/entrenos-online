@@ -57,9 +57,11 @@ describe("verificarPrincipal", () => {
     expect(v.violaciones.join()).toMatch(/tramo continuo de 30'/);
   });
 
-  it("...pero con «subiendo puerto» aparte, ese tramo vale", () => {
-    const v = verificarPrincipal({ pedido: DOS_HORAS_Z4, principal: "2x30' Z4 r=5' Z1", contexto: "subiendo puerto", nivel: 10 });
+  it("...pero si ÉL pide puerto, ese tramo vale; si solo lo dice la propuesta, no (B1)", () => {
+    const v = verificarPrincipal({ pedido: { ...DOS_HORAS_Z4, contexto: "subiendo puerto" }, principal: "2x30' Z4 r=5' Z1", contexto: "subiendo puerto", nivel: 10 });
     expect(v.violaciones).toEqual([]);
+    const ia = verificarPrincipal({ pedido: DOS_HORAS_Z4, principal: "2x30' Z4 r=5' Z1", contexto: "subiendo puerto", nivel: 10 });
+    expect(ia.violaciones.join()).toMatch(/tramo continuo de 30'/);
   });
 
   it("rechaza lo que no cabe en la duración", () => {

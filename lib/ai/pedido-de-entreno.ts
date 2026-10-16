@@ -84,9 +84,10 @@ import {
 import { remedirPropuesta } from "@/lib/library/pedido/editar-propuesta";
 import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
 import { contraLoSuyo } from "@/lib/library/pedido/dureza";
+import { bandaDeDosis } from "@/lib/library/pedido/buscar";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
-import { REPETICIONES_MAXIMAS } from "@/lib/workouts/ley-dura";
+import { REPETICIONES_MAXIMAS, esContextoDePuerto } from "@/lib/workouts/ley-dura";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 
 export const TAREA_DEL_PEDIDO = "workout_request" as const;
@@ -108,14 +109,13 @@ export const INTENTOS_MAXIMOS = 2;
  * 16-oct-2026; el lector los lee enteros). Se eligen los de OTRA zona que la
  * pedida y nunca uno de la celda pedida.
  */
-export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number | null; disciplina: string; zona: string; texto: string }> = [
+export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number; disciplina: string; zona: string; texto: string }> = [
   { workout_id: 683, disciplina: "ciclismo", zona: "Z6", texto: "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2" },
   { workout_id: 1387, disciplina: "carrera", zona: "Z4", texto: "10x2’Z4 r=1’30\"Z1" },
-  // Planos, sin grupos: el `4x(3’Z5 r=1’ +1’Z5)R=3’` que había aquí inducía el
-  // `Nx(5’ r=2’)R=…` de una sola repetición (medido el 16-oct, engram
-  // ai/workout-request-latencia). Notación suya, sin peldaño de origen.
-  { workout_id: null, disciplina: "ciclismo", zona: "Z4", texto: "3x5’ PZ4 r=2’PZ2" },
-  { workout_id: null, disciplina: "carrera", zona: "Z5", texto: "5x3’Z5 r=3’Z1" },
+  // Solo peldaños SUYOS (con `workout_id`): los dos inventados que había aquí
+  // (`3x5’ PZ4`, `5x3’Z5`) enseñaban lo que él no escribe —nunca 5’ en bici·Z4—
+  // (revisión de los motores, 16-oct, B3). Y planos: el `4x(3’Z5 r=1’ +1’Z5)R=3’`
+  // inducía el `Nx(5’ r=2’)R=…` de una sola repetición.
   { workout_id: 1, disciplina: "natacion", zona: "Z6", texto: "3x(5x50Z6 C/1’30) R=100Z1" },
 ];
 
@@ -193,10 +193,38 @@ export function ejemplosParaElPrompt(entrada: EntradaDelPedido): string[] {
     .map((e) => e.texto);
 }
 
-/** El trabajo en zona de sus peldaños (de menos a más); `null` sin ninguno legible. */
-export function rangoDeLoSuyo(suyos: readonly string[], d: DisciplineCode, z: string): { min: number; max: number } | null {
-  const v = suyos.map((t) => medirPrincipal(t, d, z).volumen).filter((x): x is number => x != null && x > 0);
-  return v.length ? { min: Math.min(...v), max: Math.max(...v) } : null;
+/** El trabajo en zona de sus peldaños (de menos a más), en la unidad que más escribe; `null` sin ninguno legible. */
+export function rangoDeLoSuyo(suyos: readonly string[], d: DisciplineCode, z: string): { min: number; max: number; unidad: "s" | "m" } | null {
+  const m = suyos.map((t) => medirPrincipal(t, d, z)).filter((x) => x.volumen != null && x.volumen > 0 && x.unidad);
+  if (m.length === 0) return null;
+  const enS = m.filter((x) => x.unidad === "s").length;
+  const unidad: "s" | "m" = enS >= m.length - enS ? "s" : "m";
+  const v = m.filter((x) => x.unidad === unidad).map((x) => x.volumen!);
+  return { min: Math.min(...v), max: Math.max(...v), unidad };
+}
+
+/**
+ * La unidad de las PIEZAS del pedido: la de la serie que dijo (`10x400` →
+ * metros), y si no la dijo, metros en el agua y tiempo fuera. Los topes y techos
+ * de carrera están en unidades mezcladas (Z4/Z6/Z8 solo en metros, Z5/Z7 solo
+ * en tiempo; el techo por sesión solo en tiempo): se usan en la de las piezas
+ * (revisión de los motores, 16-oct, R1/R2).
+ */
+export function unidadDeLasPiezas(pedido: Pedido): "s" | "m" {
+  return pedido.serie?.unidadDelTrabajo ?? (pedido.disciplina === "natacion" ? "m" : "s");
+}
+
+/** El tope de tramo continuo en la unidad de las piezas; si ahí no lo hay, en la otra (que también es suyo). */
+export function topeEnLaUnidadDeLasPiezas(pedido: Pedido): { cap: number; unidad: "s" | "m" } | null {
+  const d = pedido.disciplina!;
+  const z = pedido.zona!;
+  const puerto = esContextoDePuerto(pedido.contexto);
+  const u = unidadDeLasPiezas(pedido);
+  for (const unidad of [u, u === "s" ? "m" : "s"] as const) {
+    const t = continuousCapFor(d, z, unidad, puerto);
+    if (t) return { cap: t.cap, unidad };
+  }
+  return null;
 }
 
 export function construirPromptDelPedido(
@@ -210,7 +238,7 @@ export function construirPromptDelPedido(
   const cal = calentamientoDeDoctrina(d, z, nivel);
   const vuelta = d === "natacion" ? 0 : VUELTA_A_LA_CALMA_S;
   const unidad = d === "natacion" ? "m" : "s";
-  const tope = continuousCapFor(d, z, unidad, /puerto|cuesta|subida/i.test(pedido.contexto ?? ""));
+  const tope = topeEnLaUnidadDeLasPiezas(pedido);
 
   const system = [
     "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.",
@@ -220,7 +248,7 @@ export function construirPromptDelPedido(
     ...ejemplosParaElPrompt(entrada).map((e) => `  ${e}`),
     "Ley dura (innegociable):",
     `- menos de ${REPETICIONES_MAXIMAS + 1} repeticiones en total;`,
-    tope ? `- ningún tramo continuo de ${z} por encima de ${unidad === "s" ? minutos(tope.cap) : `${tope.cap} m`};` : "- tramos continuos razonables para la zona;",
+    tope ? `- ningún tramo continuo de ${z} por encima de ${tope.unidad === "s" ? minutos(tope.cap) : `${tope.cap} m`};` : "- tramos continuos razonables para la zona;",
     "- nada de `1x(…)` con recuperación detrás;",
     d === "natacion" ? "- metros múltiplos de 25;" : "",
     "Responde solo con el objeto pedido.",
@@ -258,14 +286,22 @@ export function construirPromptDelPedido(
     }
   }
   // Su listón: el trabajo en zona de SUS peldaños de esa celda, y el techo de la ley dura.
+  // Sin peldaños suyos en la celda, la banda de su corpus para esa duración (B4).
+  // Cada cifra en SU unidad: el techo existe solo en tiempo (R2).
   const rango = rangoDeLoSuyo(entrada.suyos ?? [], d, z);
-  const techo = unidad === "s" ? (TECHO_DE_TRABAJO_S[z] ?? null) : null;
-  if (rango || techo != null) {
-    const cifra = (v: number) => (unidad === "s" ? minutos(v) : `${Math.round(v)} m`);
+  const banda = rango ? null : bandaDeDosis(pedido);
+  const techo = unidadDeLasPiezas(pedido) === "s" ? (TECHO_DE_TRABAJO_S[z] ?? null) : null;
+  if (rango || banda || techo != null) {
+    const cifra = (v: number, u: "s" | "m") => (u === "s" ? minutos(v) : `${Math.round(v)} m`);
+    const dicho = rango
+      ? `sus sesiones de N${nivel} llevan de ${cifra(rango.min, rango.unidad)} a ${cifra(rango.max, rango.unidad)}`
+      : banda
+        ? `en una sesión así él escribe de ${cifra(banda.min, "s")} a ${cifra(banda.max, "s")}`
+        : null;
     partes.push(
       `Trabajo en ${z}` +
-        (rango ? `: sus sesiones de N${nivel} llevan de ${cifra(rango.min)} a ${cifra(rango.max)}` : "") +
-        (techo != null ? `${rango ? ";" : ":"} el techo por sesión es ${cifra(techo)}` : "") +
+        (dicho ? `: ${dicho}` : "") +
+        (techo != null ? `${dicho ? ";" : ":"} el techo por sesión es ${cifra(techo, "s")}` : "") +
         ". No pases de ahí.",
     );
   }
@@ -326,7 +362,12 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   const violaciones = [...verificacion.violaciones];
   const igual = excluidoIgual(entrada, principal);
   if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
-  violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel));
+  violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel, bandaDeDosis(pedido)));
+  // El terreno lo dice el PEDIDO: un «subiendo puerto» de la IA en un pedido
+  // en llano no sube ningún tope (B1) y no se enseña como si valiera.
+  if (!esContextoDePuerto(entrada.pedido.contexto) && esContextoDePuerto(o.contexto)) {
+    violaciones.push("se pidió en llano y la propuesta dice puerto o cuesta: escríbela en llano");
+  }
 
   let escalera: EscaleraVerificada | null = null;
   if (entrada.bloque && violaciones.length === 0) {

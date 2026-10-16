@@ -69,6 +69,22 @@ function cifra(v: number, unidad: "s" | "m"): string {
 }
 
 /**
+ * Sin peldaños suyos de N10 en la celda: la banda de su corpus para esa
+ * duración (`bandaDeDosis`, `buscar.ts`; bici·Z4 de 2 h: 8’-33’), en segundos.
+ * Sin banda, nada (no se inventa un listón). Revisión de los motores, 16-oct, B4.
+ */
+function fueraDeLaBanda(p: Medida, banda: { min: number; max: number } | null, zona: string): string[] {
+  if (!banda || p.unidad !== "s") return [];
+  if (p.volumen > banda.max + 1e-9) {
+    return [`lleva ${cifra(p.volumen, "s")} de trabajo en ${zona} y en una sesión así él escribe como mucho ${cifra(banda.max, "s")}: menos repeticiones o más cortas`];
+  }
+  if (p.volumen < banda.min - 1e-9) {
+    return [`lleva ${cifra(p.volumen, "s")} de trabajo en ${zona} y en una sesión así él escribe al menos ${cifra(banda.min, "s")}`];
+  }
+  return [];
+}
+
+/**
  * Lo que la deja fuera de lo suyo, literal; `[]` si cabe (o si no hay con qué
  * comparar). `suyos` = sus peldaños de esa disciplina·zona(·objetivo) en N10.
  */
@@ -78,13 +94,14 @@ export function contraLoSuyo(
   disciplina: DisciplineCode,
   zona: string,
   nivel: number,
+  banda: { min: number; max: number } | null = null,
 ): string[] {
   const n = Number(/(\d)/.exec(zona)?.[1] ?? 0);
   if (n < ZONA_MINIMA) return [];
   const p = medir(texto, disciplina, zona);
   if (!p) return [];
   const suyas = suyos.map((t) => medir(t, disciplina, zona)).filter((m): m is Medida => m != null && m.unidad === p.unidad);
-  if (suyas.length === 0) return [];
+  if (suyas.length === 0) return fueraDeLaBanda(p, banda, zona);
   const fuera: string[] = [];
   const u = p.unidad;
 
