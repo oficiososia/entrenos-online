@@ -27,7 +27,7 @@ import {
 import type { DiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { AccionDeNivel } from "@/lib/library/derivar/diez-niveles";
 
-const ESTADO: Record<AccionDeNivel, string> = {
+export const ESTADO_DE_NIVEL: Record<AccionDeNivel, string> = {
   semilla: "este",
   escribir: "nuevo",
   sustituir: "nuevo",
@@ -115,7 +115,7 @@ export function DiezNivelesDelPeldano({
               <tr key={n.nivel} className="border-t border-border/40 align-top">
                 <td className="w-10 py-1 pr-2 font-medium tabular-nums text-muted-foreground">N{n.nivel}</td>
                 <td className="py-1 pr-2 font-mono text-foreground">{n.texto ?? ""}</td>
-                <td className="w-16 py-1 text-right text-muted-foreground">{ESTADO[n.accion]}</td>
+                <td className="w-16 py-1 text-right text-muted-foreground">{ESTADO_DE_NIVEL[n.accion]}</td>
               </tr>
             ))}
           </tbody>

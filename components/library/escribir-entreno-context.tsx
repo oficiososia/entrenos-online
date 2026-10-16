@@ -6,7 +6,7 @@
  * El panel es UNO y vive aquí, montado en el layout de la biblioteca
  * (`app/(app)/library/layout.tsx`) por encima de la barra (+ Nuevo), de las
  * pantallas y del copiloto, que son sus cuatro puertas:
- *   · tocar una casilla de la rejilla [su «celda»] (`cell-matrix-panel.tsx`);
+ *   · tocar una casilla de la rejilla [su «celda»] (`rejilla-derivada.tsx`);
  *   · el botón «Escribir un entreno» del nivel (`cell-levels-screen.tsx`);
  *   · «+ Nuevo › Entreno» (`library-new-cta.tsx`), sin coordenada;
  *   · la tarjeta del copiloto cuando le piden «créame esto»

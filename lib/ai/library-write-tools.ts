@@ -1,7 +1,7 @@
 /**
  * Tools de escritura del copiloto de biblioteca (export `libraryWriteTools`): `abrir_escribir_entreno`,
- * `create_library_piece` (solo calentamiento / vuelta a la calma), `create_library_session`,
- * `edit_ladder` y `grow_cell_matrix`.
+ * `create_library_piece` (solo calentamiento / vuelta a la calma), `create_library_session`
+ * y `edit_ladder`.
  * Las monta lib/ai/tools.ts dentro de `chatTools`; el router las asigna según los conjuntos de lib/ai/agent-tools.ts.
  *
  * ── CREAR UN ENTRENO NO LO HACE EL COPILOTO (el entrenador, 2026-10-14) ─────
@@ -24,13 +24,6 @@ import { createPiece, type CreatePieceInput } from "@/app/(app)/library/new-piec
 import { createSession } from "@/app/(app)/sessions/actions";
 import type { CreateSessionInput } from "@/lib/schemas/sessions";
 import { setCatalogLadder } from "@/app/(app)/library/catalog-cell-actions";
-import {
-  escribirCrecimiento,
-  planDeCrecimiento,
-  proponerCrecimiento,
-  type EscribirCrecimientoInput,
-  type ProponerCrecimientoInput,
-} from "@/app/(app)/library/cell-matrix-write-actions";
 
 /* -------------------------------------------------------------------------- */
 /* create_library_piece                                                        */
@@ -498,285 +491,17 @@ const abrirEscribirEntreno = tool({
 });
 
 /* -------------------------------------------------------------------------- */
-/* grow_cell_matrix                                                            */
+/* (retirada) grow_cell_matrix                                                 */
 /* -------------------------------------------------------------------------- */
-
-/**
- * CRECER LA REJILLA desde el copiloto: una columna nueva (dosis) o una fila
- * progresada a lo largo del eje de volumen.
- *
- * ── NO HAY UN SEGUNDO GENERADOR AQUÍ, y es lo importante ───────────────────
- * Esta tool no escribe ni una casilla: llama a `planDeCrecimiento`,
- * `proponerCrecimiento` y `escribirCrecimiento`
- * (`app/(app)/library/cell-matrix-write-actions.ts`), que son EXACTAMENTE las
- * mismas tres que usa el cartel de «crecer la rejilla» en pantalla. Con ellas
- * vienen gratis las garantías que costaron sangre y que un motor paralelo
- * habría perdido en silencio:
- *   · el ESQUELETO lo pone la aritmética y el modelo solo pone el recupero
- *     (`lib/ai/cell-matrix-generator.ts`: su primera tirada libre falló en
- *     cuatro cosas y las cuatro eran aritméticas);
- *   · el volumen es la COLUMNA y el reparto la FILA — innegociables, y lo que
- *     no los respete no se escribe;
- *   · las formas se anclan en SUS peldaños de esa celda, no en un vocabulario
- *     inventado (de ahí salían los `24x25` que él señaló);
- *   · el tope de la espina (`workouts_variation_index_check`, 1..10) se
- *     comprueba antes de gastar un token, y se DICE;
- *   · escribe `insertarPeldanos`, que solo INSERTA: no toca `workout_blocks`,
- *     no pisa un peldaño suyo y no propaga a otros niveles.
- *
- * ── LA COMPUERTA ───────────────────────────────────────────────────────────
- * `confirm=false` (por defecto) planea y propone: se ven las casillas que
- * saldrían, con su verificación y sus avisos, y NO se escribe nada.
- * `confirm=true` vuelve a resolver el crecimiento contra la base, vuelve a
- * verificar cada texto y escribe. Su regla, literal: *«se propone y él
- * confirma»*.
- */
-const growCellMatrix = tool({
-  description:
-    "CRECER LA REJILLA de una celda del catálogo: añadir una columna nueva (una dosis de volumen) o " +
-    "progresar una fila entera a lo largo del eje de volumen. Úsala cuando el coach, mirando la " +
-    "REJILLA ABIERTA del contexto, pida \"añade una columna de 15 minutos\", \"otra dosis más larga/corta\", " +
-    "\"hazme una columna más\" o \"progresa la fila 3\". " +
-    "El esqueleto (cuántas repeticiones y de qué tamaño) lo pone la aritmética de la rejilla, no tú: " +
-    "no escribas los entrenos a mano ni uses edit_ladder para esto. " +
-    "SIEMPRE llama primero con confirm=false para enseñar la propuesta; usa confirm=true solo cuando el " +
-    "coach la apruebe explícitamente. " +
-    "Si la celda ya tiene sus 10 peldaños la rejilla NO puede crecer: díselo, no lo intentes.",
-  inputSchema: z.object({
-    block_id: z
-      .number()
-      .int()
-      .positive()
-      .describe(
-        "workout_blocks.id de la celda — es el `bloque #N` de la REJILLA ABIERTA del contexto. Nunca lo inventes.",
-      ),
-    modo: z
-      .enum(["columna", "columna_a_mano", "fila"])
-      .describe(
-        "columna = otra dosis en el sentido que diga `sentido`, elegida por el motor con el escalón del nivel. " +
-          "columna_a_mano = la dosis la da EL COACH (usa esto cuando diga una cantidad concreta: \"de 15 minutos\", \"de 2.400 m\"). " +
-          "fila = progresar una fila existente a lo largo del eje de volumen.",
-      ),
-    // ── LOS TRES CAMPOS DE MODO: SIEMPRE CON UN VALOR NEUTRO ────────────────
-    // Cada uno de estos tres solo aplica en UN modo, y en los otros dos el
-    // modelo tiene que poder decir «aquí no hay nada». `.nullable().optional()`
-    // le da DOS formas de decirlo (omitir el campo, o `null`) y —en los
-    // arrays— el `[]` también vale, porque ya no hay `minItems`.
-    //
-    // Aquí había un `.min(1)` sobre `volumenes`, que viajaba como
-    // `"minItems": 1`. Con `modo:"columna"` —que NO usa `volumenes`— el modelo
-    // abría el array para decir «vacío» y el esquema no admitía esa frase:
-    // `{"modo":"columna","sentido":"arriba","block_id":511,"volumenes":[]}`
-    // quedó congelado en `input-streaming` hasta el techo de 128k del modelo,
-    // dos veces, 46 y 25 minutos, $2,58 — el 44,3 % del gasto de la app en toda
-    // su vida. La restricción no protegía nada: el `execute` de abajo YA
-    // comprueba que `volumenes` venga poblado cuando el modo lo pide, y lo dice
-    // con la frase entera en vez de con un "Datos no válidos".
-    //
-    // La regla que sale de ahí, y que `lib/ai/tools-schema.test.ts` cobra a las
-    // 40: una restricción de cardinalidad sobre un campo OPCIONAL prohíbe el
-    // valor neutro justo en los modos donde el campo no aplica. El mínimo va en
-    // el `execute`, que sabe el modo; nunca en el tipo, que no lo sabe.
-    sentido: z
-      .enum(["arriba", "abajo"])
-      .nullable()
-      .optional()
-      .describe("Solo con modo=columna: hacia dónde crece el eje. Por defecto, arriba."),
-    volumenes: z
-      .array(z.number().positive())
-      .max(4)
-      .nullable()
-      .optional()
-      .describe(
-        "Solo con modo=columna_a_mano: las dosis que ha pedido el coach, EN LA UNIDAD DE LA CELDA " +
-          "(metros si la rejilla va en metros; SEGUNDOS si va en tiempo — \"15 minutos\" son 900). " +
-          "La unidad de la celda está en la REJILLA ABIERTA del contexto. " +
-          "En los demás modos, omítelo (o manda `null` o `[]`).",
-      ),
-    fila: z
-      .number()
-      .int()
-      .positive()
-      .nullable()
-      .optional()
-      .describe("Solo con modo=fila: la fila que se progresa, 1-indexada como se lee en pantalla."),
-    confirm: z
-      .boolean()
-      .default(false)
-      .describe("false = proponer sin escribir; true = escribir los peldaños que el coach ha aprobado."),
-  }),
-  execute: async ({ block_id, modo, sentido, volumenes, fila, confirm }) => {
-    // LA SEMILLA DEL BLOQUE, no la del modelo. Las tres acciones de crecimiento
-    // toman un `workout_id` (el peldaño del que nace la rejilla) y no un
-    // `block_id`, porque así resuelven la coordenada contra la base en vez de
-    // creérsela. El copiloto solo sabe del bloque —es lo que hay en el
-    // contexto—, así que la conversión se hace aquí, con la MISMA regla que la
-    // pantalla: el primero de la espina por `variation_index`.
-    const supabase = await createClient();
-    const { data: semilla, error } = await supabase
-      .from("workouts")
-      .select("id")
-      .eq("block_id", block_id)
-      .not("variation_index", "is", null)
-      .order("variation_index", { ascending: true })
-      .limit(1)
-      .maybeSingle();
-
-    if (error) {
-      console.error("[grow_cell_matrix] fallo leyendo la semilla:", error);
-      return { ok: false, error: "No se ha podido leer la celda. La consulta falló." };
-    }
-    if (!semilla) {
-      return {
-        ok: false,
-        error: `El bloque #${block_id} no tiene ningún peldaño: sin un entreno de partida no hay rejilla que hacer crecer.`,
-      };
-    }
-
-    // EL MODO SE ARMA AQUÍ, con sus campos obligatorios. Un `modo` sin lo que
-    // necesita es un error del modelo y hay que decírselo con la frase entera,
-    // no dejar que el zod de la acción devuelva "Datos no válidos".
-    let peticion:
-      | { modo: "columna"; sentido: "arriba" | "abajo" }
-      | { modo: "columna_a_mano"; volumenes: number[] }
-      | { modo: "fila"; fila: number };
-    if (modo === "columna_a_mano") {
-      if (!volumenes || volumenes.length === 0) {
-        return {
-          ok: false,
-          error:
-            "Con modo=columna_a_mano hay que pasar `volumenes` con la dosis que ha pedido el coach, en la unidad de la celda.",
-        };
-      }
-      peticion = { modo: "columna_a_mano", volumenes };
-    } else if (modo === "fila") {
-      // `== null` y no `=== undefined`: ahora `fila` también puede llegar como
-      // `null`, que es una de las formas que tiene el modelo de decir «vacío».
-      if (fila == null) {
-        return { ok: false, error: "Con modo=fila hay que decir qué `fila` se progresa." };
-      }
-      peticion = { modo: "fila", fila };
-    } else {
-      peticion = { modo: "columna", sentido: sentido ?? "arriba" };
-    }
-
-    const entrada = { workout_id: semilla.id, ...peticion } as ProponerCrecimientoInput;
-
-    /* ── PROPONER: ni una escritura ─────────────────────────────────────── */
-    if (!confirm) {
-      // El PLAN primero: es la cuenta que se puede enseñar sin gastar un token
-      // y la que dice «no cabe» con la frase entera cuando no cabe.
-      const plan = await planDeCrecimiento(entrada);
-      if (!plan.ok) return { ok: false, error: plan.error };
-
-      const propuesta = await proponerCrecimiento(entrada);
-      if (!propuesta.ok) return { ok: false, error: propuesta.error };
-
-      const p = propuesta.data;
-      logEvent({
-        event: "chat.library.grow_cell_matrix",
-        status: "ok",
-        phase: "propose",
-        block_id,
-        modo,
-        casillas: p.casillas.length,
-      });
-
-      return {
-        preview: true,
-        message:
-          "Propuesta (NO guardada). Enséñasela al coach con su notación y vuelve a llamar con confirm=true solo si la aprueba.",
-        block_id,
-        coordenada: `${p.coordenada.disciplina} / ${p.coordenada.zona} / ${p.coordenada.objetivo} / N${p.coordenada.nivel}`,
-        titulo: p.titulo,
-        unidad: p.unidad,
-        peldanos_actuales: p.peldanosActuales,
-        plazas_libres: p.plazasLibres,
-        // Solo lo aprobable: una casilla con violaciones NO se puede escribir y
-        // ofrecérsela sería ofrecerle un botón que ya se sabe que no funciona.
-        casillas: p.casillas.map((c) => ({
-          fila: c.fila,
-          col: c.col,
-          volumen: c.volumen,
-          forma: c.forma,
-          texto: c.texto,
-          escribible: c.violaciones.length === 0,
-          violaciones: c.violaciones,
-          avisos: c.avisos,
-        })),
-        fuera: p.fuera,
-        faltantes: p.faltantes,
-        avisos: [...p.avisos, ...plan.data.avisosDeLaDosis],
-        criterio: p.rationale,
-      };
-    }
-
-    /* ── ESCRIBIR: solo lo que él acaba de aprobar ──────────────────────── */
-    // Los textos NO viajan por el modelo. Se vuelve a proponer y se escribe lo
-    // que salga: si el modelo pudiera dictar el texto aquí, la compuerta de
-    // confirmación dejaría de proteger nada — él habría aprobado una cosa y se
-    // escribiría otra. Y `escribirCrecimiento` los verifica otra vez de todos
-    // modos, con la misma vara con la que se generaron.
-    const propuesta = await proponerCrecimiento(entrada);
-    if (!propuesta.ok) return { ok: false, error: propuesta.error };
-
-    const escribibles = propuesta.data.casillas.filter((c) => c.violaciones.length === 0);
-    if (escribibles.length === 0) {
-      return {
-        ok: false,
-        error:
-          "Ninguna de las casillas propuestas pasa la verificación, así que no hay nada que escribir. Dile al coach qué ha fallado.",
-        violaciones: propuesta.data.casillas.map((c) => ({
-          fila: c.fila,
-          col: c.col,
-          violaciones: c.violaciones,
-        })),
-      };
-    }
-
-    const escrito = await escribirCrecimiento({
-      workout_id: semilla.id,
-      ...peticion,
-      casillas: escribibles.map((c) => ({ fila: c.fila, col: c.col, texto: c.texto })),
-    } as EscribirCrecimientoInput);
-
-    if (!escrito.ok) {
-      logEvent({
-        event: "chat.library.grow_cell_matrix",
-        level: "warn",
-        status: "error",
-        phase: "write",
-        block_id,
-        modo,
-      });
-      return { ok: false, error: escrito.error };
-    }
-
-    logEvent({
-      event: "chat.library.grow_cell_matrix",
-      status: "ok",
-      phase: "write",
-      block_id,
-      modo,
-      escritas: escrito.data.escritas,
-    });
-
-    return {
-      ok: true,
-      written: true,
-      block_id,
-      titulo: propuesta.data.titulo,
-      escritas: escrito.data.escritas,
-      peldanos: escrito.data.peldanos,
-      rechazadas: escrito.data.rechazadas,
-    };
-  },
-});
+// Hacía crecer la matriz aritmética (columna nueva o fila progresada) con el
+// generador de casillas. La rejilla derivada del 15-oct la retiró entera: las
+// versiones más fáciles y más difíciles salen de SUS peldaños
+// (`lib/library/derivar-nivel.ts`) y se guardan, si él quiere, por
+// `abrir_escribir_entreno` → la única puerta.
 
 export const libraryWriteTools = {
   abrir_escribir_entreno: abrirEscribirEntreno,
   create_library_piece: createLibraryPiece,
   create_library_session: createLibrarySession,
   edit_ladder: editLadder,
-  grow_cell_matrix: growCellMatrix,
 } as const;

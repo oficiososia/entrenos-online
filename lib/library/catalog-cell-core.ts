@@ -20,6 +20,7 @@ import {
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { syncBlockLadderMechanic } from "@/lib/library/block-hardness-sync";
 import type { WorkoutSource } from "@/lib/library/version-lineage";
+import { buscarDuplicado, type PeldanoComparable } from "@/lib/library/firma-exacta";
 import { TOPE_ESPINA, PROCEDENCIA_TOPE_ESPINA } from "@/lib/library/tope-espina";
 import type { Database } from "@/lib/database.types";
 
@@ -49,6 +50,13 @@ export type CoreResult<T = void> =
        * queda sin enterarse por no haber actualizado su código.
        */
       perdida?: PerdidaEstructura;
+      /**
+       * Presente SOLO cuando `escribirPeldanoCore` se ha negado porque ese mismo
+       * texto (normalizado) ya es otro peldaño del nivel: su decisión del
+       * 15-oct, «sin duplicados». Quien encadena escrituras (la cadena de los
+       * diez niveles, rehacer) lo salta en vez de fallar entero.
+       */
+      duplicado?: { workout_id: number; variation_index: number };
     };
 
 /** Opciones comunes de los caminos de escritura del catálogo. */
@@ -70,6 +78,8 @@ export interface CellCoord {
 export interface PeldanoInput {
   peldano: number;
   text: string;
+  /** Su procedencia, si no es la de toda la escalera (la importación de TP mezcla suyos y de máquina). */
+  source?: WorkoutSource;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -209,6 +219,129 @@ export async function resolveCellIds(
       level_id: levelRow.id,
     },
   };
+}
+
+/* -------------------------------------------------------------------------- */
+/* LA CABECERA DEL BLOQUE: crearlo con dueño, o tocar SOLO su cabecera          */
+/* -------------------------------------------------------------------------- */
+
+/** Lo que una escritura pone en la cabecera de un bloque. */
+interface CabeceraNueva {
+  /** Solo al CREAR el bloque, salvo `renombrar`. */
+  name: string;
+  target_duration_seconds: number | null;
+  target_volume_meters: number | null;
+  structure: unknown;
+}
+
+/**
+ * El bloque de esa coordenada, con su cabecera escrita. Si no existe se CREA,
+ * y es suyo (`owner_user_id` = quien escribe). Si existe se actualiza SOLO la
+ * cabecera (estructura y objetivos) —y el nombre si se pide `renombrar`—:
+ * NUNCA su dueño.
+ *
+ * ── EL FALLO QUE ARREGLA (encontrado el 16-oct) ─────────────────────────────
+ * Las cinco puertas hacían `upsert` con `owner_user_id: userId` sobre el UNIQUE
+ * `(discipline_id, zone_id, objective_id, level_id)`, que no lleva dueño: al
+ * escribir el peldaño 1 de un bloque que ya existía le cambiaban el dueño (y el
+ * nombre), y el «Deshacer» no los devolvía. Un bloque sin dueño (130 de 502 el
+ * 16-oct) se queda sin dueño: el único reclamo del catálogo es la migración
+ * `20260620180000_claim_catalog_blocks_to_coach.sql`, de una vez y con un solo
+ * entrenador, no un efecto de guardar.
+ */
+async function escribirCabeceraDelBloque(
+  supabase: Db,
+  ids: CellIds,
+  userId: string,
+  cabecera: CabeceraNueva,
+  opciones: { renombrar?: boolean } = {},
+): Promise<{ ok: true; id: number; creado: boolean } | { ok: false; error: string }> {
+  const { data: existe, error: leerErr } = await supabase
+    .from("workout_blocks")
+    .select("id, owner_user_id")
+    .eq("discipline_id", ids.discipline_id)
+    .eq("zone_id", ids.zone_id)
+    .eq("objective_id", ids.objective_id)
+    .eq("level_id", ids.level_id)
+    .maybeSingle();
+  if (leerErr) return { ok: false, error: readableSupabaseError(leerErr.message) };
+
+  if (existe) {
+    const { data: tocadas, error } = await supabase
+      .from("workout_blocks")
+      .update({
+        target_duration_seconds: cabecera.target_duration_seconds,
+        target_volume_meters: cabecera.target_volume_meters,
+        structure: cabecera.structure as never,
+        ...(opciones.renombrar ? { name: cabecera.name } : {}),
+      })
+      .eq("id", existe.id)
+      .select("id");
+    if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    // CERO filas no es un éxito: la RLS se ha tragado el UPDATE (un nivel sin
+    // dueño sin su migración, o uno de otro entrenador) y PostgREST contesta 200.
+    if (!tocadas || tocadas.length === 0) {
+      return { ok: false, error: porQueNoSeEscribeLaCabecera(existe.owner_user_id ?? null, userId) };
+    }
+    return { ok: true, id: existe.id, creado: false };
+  }
+
+  const { data: creado, error: crearErr } = await supabase
+    .from("workout_blocks")
+    .insert({
+      ...ids,
+      name: cabecera.name,
+      target_duration_seconds: cabecera.target_duration_seconds,
+      target_volume_meters: cabecera.target_volume_meters,
+      structure: cabecera.structure as never,
+      owner_user_id: userId,
+    })
+    .select("id");
+  const fila = (creado as Array<{ id: number }> | null)?.[0];
+  if (crearErr || !fila) return { ok: false, error: readableSupabaseError(crearErr?.message) };
+  return { ok: true, id: fila.id, creado: true };
+}
+
+/** La migración que deja escribir la cabecera de un nivel sin dueño. */
+export const FALTA_MIGRACION_SIN_DUENO =
+  "Falta aplicar la migración de los niveles sin dueño (supabase/migrations/20261016120000_bloques_sin_dueno_cabecera.sql): sin ella no se puede escribir el peldaño 1 de un nivel del catálogo compartido.";
+
+/** Por qué la cabecera de un bloque no se ha escrito (la RLS ha cambiado 0 filas). */
+function porQueNoSeEscribeLaCabecera(dueno: string | null, userId: string | null): string {
+  if (dueno === null) return FALTA_MIGRACION_SIN_DUENO;
+  if (userId !== null && dueno !== userId) return "Este nivel es de otro entrenador: no se puede escribir su cabecera.";
+  return "No se ha podido escribir la cabecera del nivel.";
+}
+
+/* -------------------------------------------------------------------------- */
+/* «YA ESTÁ EN ESTE NIVEL» — la única comprobación, para todas las puertas      */
+/* -------------------------------------------------------------------------- */
+
+/** Los peldaños de la espina de un bloque, para comparar con `buscarDuplicado`. */
+async function espinaDelBloque(
+  supabase: Db,
+  blockId: number,
+): Promise<{ ok: true; filas: PeldanoComparable[] } | { ok: false; error: string }> {
+  const { data, error } = await supabase
+    .from("workouts")
+    .select("id, variation_index, description")
+    .eq("block_id", blockId)
+    .not("variation_index", "is", null);
+  if (error) {
+    console.error("[espinaDelBloque] fallo leyendo los peldaños del nivel:", error);
+    return { ok: false, error: "No se ha podido leer el nivel de la celda. La consulta falló." };
+  }
+  return {
+    ok: true,
+    filas: ((data ?? []) as Array<{ id: number; variation_index: number | null; description: string | null }>)
+      .filter((w) => w.variation_index != null)
+      .map((w) => ({ workout_id: w.id, variation_index: w.variation_index!, texto: w.description ?? "" })),
+  };
+}
+
+/** «Ya lo tienes en N5 como #2.» */
+function mensajeDeDuplicado(nivel: number, d: Pick<PeldanoComparable, "variation_index">): string {
+  return `Ya lo tienes en N${nivel} como #${d.variation_index}.`;
 }
 
 /**
@@ -529,26 +662,22 @@ async function insertNextVariation(
   structure: WorkoutStructure | null,
   cellZone: string | null,
   source: WorkoutSource,
+  disciplina: DisciplineCode,
   lineage?: VariationLineage,
 ): Promise<
-  { ok: true; variation_index: number; workout_id: number } | { ok: false; error: string }
+  | { ok: true; variation_index: number; workout_id: number }
+  | { ok: false; error: string; duplicado?: { workout_id: number; variation_index: number } }
 > {
-  // Siguiente variation_index libre (max+1; 1 si el block aún no tiene ninguna).
-  // Solo la ESPINA: con alternativas colgadas (variation_index NULL, migración
-  // 20260804193000) en el block, el ORDER BY ... DESC de Postgres pone los
-  // NULL PRIMERO — sin este filtro el "max" saldría NULL → nextIndex=1 →
-  // choque con el UNIQUE(block_id, variation_index).
-  const { data: existing, error: maxErr } = await supabase
-    .from("workouts")
-    .select("variation_index")
-    .eq("block_id", blockId)
-    .not("variation_index", "is", null)
-    .order("variation_index", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (maxErr) return { ok: false, error: readableSupabaseError(maxErr.message) };
+  // Siguiente variation_index libre (max+1; 1 si el block aún no tiene ninguna),
+  // de la ESPINA (las alternativas colgadas llevan variation_index NULL,
+  // migración 20260804193000), y la misma comprobación de duplicado que el
+  // resto de puertas.
+  const espina = await espinaDelBloque(supabase, blockId);
+  if (!espina.ok) return espina;
+  const dup = buscarDuplicado(description, null, espina.filas, disciplina, cellZone ?? "");
+  if (dup) return { ok: false, error: `Ya está en este nivel como #${dup.variation_index}.`, duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
 
-  const nextIndex = (existing?.variation_index ?? 0) + 1;
+  const nextIndex = Math.max(0, ...espina.filas.map((f) => f.variation_index)) + 1;
   const { data: inserted, error } = await supabase
     .from("workouts")
     .insert({
@@ -595,34 +724,32 @@ export async function upsertCellCore(
   const blockName =
     name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
 
-  // GUARDAR NO DESTRUYE — ANTES de tocar nada. El upsert de `workout_blocks`
-  // de aquí abajo también pisa `structure` y los `target_*` de la celda, así
-  // que dejar la comprobación solo en `writeBaseVariation` llegaría tarde: el
-  // block ya habría perdido su medida aunque el peldaño se salvara.
-  if (!opts?.confirmarPerdida) {
-    const existingBlockId = await findBlockIdByCoord(supabase, ids);
-    if (existingBlockId != null) {
-      const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
-      if (perdida) return bloqueoPorPerdida(perdida);
-    }
+  const existingBlockId = await findBlockIdByCoord(supabase, ids);
+  // SIN DUPLICADOS: el mismo entreno no entra dos veces en un nivel.
+  if (existingBlockId != null) {
+    const espina = await espinaDelBloque(supabase, existingBlockId);
+    if (!espina.ok) return espina;
+    const dup = buscarDuplicado(description, 1, espina.filas, coord.discipline_code, coord.zone_code);
+    if (dup) return { ok: false, error: mensajeDeDuplicado(coord.level_n, dup), duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
   }
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: blockName,
-        target_duration_seconds: p.targetDurationSeconds,
-        target_volume_meters: p.targetVolumeMeters,
-        structure: p.structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  // GUARDAR NO DESTRUYE — ANTES de tocar nada. La escritura de la cabecera de
+  // aquí abajo también pisa `structure` y los `target_*` de la celda, así que
+  // dejar la comprobación solo en `writeBaseVariation` llegaría tarde: el
+  // block ya habría perdido su medida aunque el peldaño se salvara.
+  if (!opts?.confirmarPerdida && existingBlockId != null) {
+    const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
+    if (perdida) return bloqueoPorPerdida(perdida);
+  }
+
+  const bloque = await escribirCabeceraDelBloque(supabase, ids, userId, {
+    name: blockName,
+    target_duration_seconds: p.targetDurationSeconds,
+    target_volume_meters: p.targetVolumeMeters,
+    structure: p.structure,
+  });
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
   const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, coord.zone_code, source, p.executionNotes, opts);
   if (w.perdida) return bloqueoPorPerdida(w.perdida);
@@ -690,24 +817,23 @@ export async function upsertCellWithStructureCore(
   const blockName =
     name?.trim() || `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`;
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: blockName,
-        target_duration_seconds: targetDurationSeconds,
-        target_volume_meters: targetVolumeMeters,
-        structure: structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  const bloque = await escribirCabeceraDelBloque(
+    supabase,
+    ids,
+    userId,
+    {
+      name: blockName,
+      target_duration_seconds: targetDurationSeconds,
+      target_volume_meters: targetVolumeMeters,
+      structure,
+    },
+    // Un nombre que él ha dado explícitamente sí se escribe; el de por defecto no.
+    { renombrar: Boolean(name?.trim()) },
+  );
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
-  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code, source);
+  const inserted = await insertNextVariation(supabase, blockRow.id, desc, status, structure, coord.zone_code, source, coord.discipline_code);
   if (!inserted.ok) return inserted;
 
   // D4.3: la nueva variación puede alargar (o crear) la escalera del block.
@@ -779,6 +905,10 @@ export async function applySwimVariationCore(
         description: desc,
         structure: structure as never,
         structure_status: "manual",
+        // Lo que queda es la variación del copiloto: de máquina, aunque el
+        // peldaño fuera suyo (su regla del 15-oct). Sin esto se quedaba el
+        // `source` de antes y lo de la IA pasaba por suyo.
+        source: "machine_generated",
         // D4.3: la estructura cambió → sus métricas de dureza también.
         ...computeWorkoutHardnessPatch(structure, { cellZone: cellZone ?? undefined }),
       })
@@ -790,11 +920,10 @@ export async function applySwimVariationCore(
 
   // mode === "variation": inserta una variación nueva ligada al original.
   //
-  // PROCEDENCIA `coach_approved`, no `machine_generated`: aquí el copiloto ya
-  // propuso y el entrenador PULSÓ APLICAR. El contenido es de la máquina, pero
-  // ha pasado por sus ojos — y esa es exactamente la distinción que el
-  // vocabulario nuevo existe para no perder. Lo que el copiloto genera y nadie
-  // acepta se cuelga por otra vía (`hangProposal`) y sí es `machine_generated`.
+  // PROCEDENCIA `machine_generated`: el copiloto propuso y él pulsó aplicar,
+  // pero el contenido es de la máquina. Era `coach_approved`, y desde el 15-oct
+  // eso cuenta como SUYO; su regla: «los creados por el entrenador son los 10;
+  // el resto son variaciones hechas con IA».
   const inserted = await insertNextVariation(
     supabase,
     target.block_id,
@@ -802,7 +931,8 @@ export async function applySwimVariationCore(
     "manual",
     structure,
     cellZone,
-    "coach_approved",
+    "machine_generated",
+    "natacion",
     { parent_workout_id: target.id },
   );
   if (!inserted.ok) return inserted;
@@ -863,7 +993,14 @@ export async function upsertCellsBatchCore(
   cells: BatchCell[],
   source: WorkoutSource,
   opts?: OpcionesEscritura,
-): Promise<CoreResult<{ count: number; omitidas?: PerdidaCelda[] }>> {
+): Promise<
+  CoreResult<{
+    count: number;
+    omitidas?: PerdidaCelda[];
+    /** Celdas que no se escriben porque ese entreno ya es otro peldaño de su nivel. */
+    duplicadas?: Array<{ zone_code: string; objective_code: string; level_n: number; variation_index: number }>;
+  }>
+> {
   const maps = await resolveIdMaps(supabase, disciplineCode);
   if (!maps) return { ok: false, error: "Disciplina no válida." };
 
@@ -879,6 +1016,7 @@ export async function upsertCellsBatchCore(
   const omitidas: PerdidaCelda[] = [];
   /** Celdas en las que se ha CONSERVADO la estructura guardada (texto sin cambiar). */
   let conservadas = 0;
+  const duplicadas: Array<{ zone_code: string; objective_code: string; level_n: number; variation_index: number }> = [];
   for (const cell of cells) {
     const zid = maps.zoneId.get(cell.zone_code);
     const oid = maps.objId.get(cell.objective_code);
@@ -889,13 +1027,31 @@ export async function upsertCellsBatchCore(
     }
     const description = cell.text.trim();
     const p = parseCell(description, disciplineCode);
+    const existingBlockId = await findBlockIdByCoord(supabase, {
+      discipline_id: maps.discId,
+      zone_id: zid,
+      objective_id: oid,
+      level_id: lid,
+    });
+    // SIN DUPLICADOS: el lote no se para por una; se salta y se cuenta.
+    if (existingBlockId != null) {
+      const espina = await espinaDelBloque(supabase, existingBlockId);
+      if (!espina.ok) {
+        firstError ??= espina.error;
+        continue;
+      }
+      const dup = buscarDuplicado(description, 1, espina.filas, disciplineCode, cell.zone_code);
+      if (dup) {
+        duplicadas.push({
+          zone_code: cell.zone_code,
+          objective_code: cell.objective_code,
+          level_n: cell.level_n,
+          variation_index: dup.variation_index,
+        });
+        continue;
+      }
+    }
     if (!opts?.confirmarPerdida) {
-      const existingBlockId = await findBlockIdByCoord(supabase, {
-        discipline_id: maps.discId,
-        zone_id: zid,
-        objective_id: oid,
-        level_id: lid,
-      });
       if (existingBlockId != null) {
         const perdida = await perdidaSiSeEscribe(supabase, existingBlockId, 1, p.structure);
         if (perdida) {
@@ -909,28 +1065,22 @@ export async function upsertCellsBatchCore(
         }
       }
     }
-    const { data: blockRow, error: blockErr } = await supabase
-      .from("workout_blocks")
-      .upsert(
-        {
-          discipline_id: maps.discId,
-          zone_id: zid,
-          objective_id: oid,
-          level_id: lid,
-          name: `${cell.zone_code} · ${cell.objective_code} · N${cell.level_n}`,
-          target_duration_seconds: p.targetDurationSeconds,
-          target_volume_meters: p.targetVolumeMeters,
-          structure: p.structure as never,
-          owner_user_id: userId,
-        },
-        { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-      )
-      .select("id")
-      .single();
-    if (blockErr || !blockRow) {
-      firstError ??= readableSupabaseError(blockErr?.message);
+    const bloque = await escribirCabeceraDelBloque(
+      supabase,
+      { discipline_id: maps.discId, zone_id: zid, objective_id: oid, level_id: lid },
+      userId,
+      {
+        name: `${cell.zone_code} · ${cell.objective_code} · N${cell.level_n}`,
+        target_duration_seconds: p.targetDurationSeconds,
+        target_volume_meters: p.targetVolumeMeters,
+        structure: p.structure,
+      },
+    );
+    if (!bloque.ok) {
+      firstError ??= bloque.error;
       continue;
     }
+    const blockRow = { id: bloque.id };
     const w = await writeBaseVariation(supabase, blockRow.id, 1, description, p.status, p.structure, cell.zone_code, source, p.executionNotes, opts);
     if (w.perdida) {
       omitidas.push({
@@ -959,10 +1109,14 @@ export async function upsertCellsBatchCore(
       perdida: omitidas[0]!.perdida,
     };
   }
-  if (count === 0) return { ok: false, error: firstError ?? "No se pudo guardar ninguna celda." };
+  if (count === 0 && duplicadas.length === 0) return { ok: false, error: firstError ?? "No se pudo guardar ninguna celda." };
   return {
     ok: true,
-    data: { count, omitidas: omitidas.length > 0 ? omitidas : undefined },
+    data: {
+      count,
+      omitidas: omitidas.length > 0 ? omitidas : undefined,
+      duplicadas: duplicadas.length > 0 ? duplicadas : undefined,
+    },
     ...(conservadas > 0
       ? {
           aviso:
@@ -1102,12 +1256,34 @@ export async function setLadderCore(
   peldanos: PeldanoInput[],
   source: WorkoutSource,
   opts?: OpcionesEscritura,
-): Promise<CoreResult<{ block_id: number; count: number }>> {
+): Promise<CoreResult<{ block_id: number; count: number; duplicados: number[] }>> {
   const resolved = await resolveCellIds(supabase, coord);
   if (!resolved.ok) return resolved;
   const { ids } = resolved;
+  const existingBlockId = await findBlockIdByCoord(supabase, ids);
 
-  const base = peldanos.find((p) => p.peldano === 1) ?? peldanos[0];
+  // SIN DUPLICADOS: un peldaño cuyo entreno ya es OTRO peldaño del nivel (o
+  // otro de esta misma escalera) no se escribe; se salta y se dice cuál. Las
+  // importaciones nunca fallan enteras por esto.
+  const espina = existingBlockId != null ? await espinaDelBloque(supabase, existingBlockId) : { ok: true as const, filas: [] };
+  if (!espina.ok) return espina;
+  const indices = new Set(peldanos.map((p) => p.peldano));
+  const otros: PeldanoComparable[] = espina.filas.filter((f) => !indices.has(f.variation_index));
+  const aceptados: PeldanoInput[] = [];
+  const duplicados: number[] = [];
+  for (const p of peldanos) {
+    if (buscarDuplicado(p.text, p.peldano, otros, coord.discipline_code, coord.zone_code)) {
+      duplicados.push(p.peldano);
+      continue;
+    }
+    aceptados.push(p);
+    otros.push({ workout_id: 0, variation_index: p.peldano, texto: p.text });
+  }
+  if (aceptados.length === 0) {
+    return { ok: true, data: { block_id: existingBlockId ?? 0, count: 0, duplicados } };
+  }
+
+  const base = aceptados.find((p) => p.peldano === 1) ?? aceptados[0]!;
   const baseParsed = parseCell(base.text, coord.discipline_code);
 
   // GUARDAR NO DESTRUYE — la escalera ENTERA, antes de escribir el primer
@@ -1115,9 +1291,8 @@ export async function setLadderCore(
   // sola cosa: dejarla escrita a medias porque el peldaño 6 perdía contenido la
   // rompería como escalera. O entra entera o no entra, y se dice por cuál.
   if (!opts?.confirmarPerdida) {
-    const existingBlockId = await findBlockIdByCoord(supabase, ids);
     if (existingBlockId != null) {
-      for (const p of peldanos) {
+      for (const p of aceptados) {
         const pp = parseCell(p.text, coord.discipline_code);
         const perdida = await perdidaSiSeEscribe(
           supabase,
@@ -1130,28 +1305,20 @@ export async function setLadderCore(
     }
   }
 
-  const { data: blockRow, error: blockErr } = await supabase
-    .from("workout_blocks")
-    .upsert(
-      {
-        ...ids,
-        name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
-        target_duration_seconds: baseParsed.targetDurationSeconds,
-        target_volume_meters: baseParsed.targetVolumeMeters,
-        structure: baseParsed.structure as never,
-        owner_user_id: userId,
-      },
-      { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-    )
-    .select("id")
-    .single();
-  if (blockErr || !blockRow) return { ok: false, error: readableSupabaseError(blockErr?.message) };
+  const bloque = await escribirCabeceraDelBloque(supabase, ids, userId, {
+    name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
+    target_duration_seconds: baseParsed.targetDurationSeconds,
+    target_volume_meters: baseParsed.targetVolumeMeters,
+    structure: baseParsed.structure,
+  });
+  if (!bloque.ok) return bloque;
+  const blockRow = { id: bloque.id };
 
   let count = 0;
   let firstError: string | null = null;
   /** Peldaños en los que se ha CONSERVADO la estructura guardada. */
   const conservados: number[] = [];
-  for (const p of peldanos) {
+  for (const p of aceptados) {
     const pp = parseCell(p.text, coord.discipline_code);
     const w = await writeBaseVariation(
       supabase,
@@ -1161,7 +1328,7 @@ export async function setLadderCore(
       pp.status,
       pp.structure,
       coord.zone_code,
-      source,
+      p.source ?? source,
       pp.executionNotes,
       opts,
     );
@@ -1187,7 +1354,7 @@ export async function setLadderCore(
 
   return {
     ok: true,
-    data: { block_id: blockRow.id, count },
+    data: { block_id: blockRow.id, count, duplicados },
     ...(conservados.length > 0
       ? {
           aviso:
@@ -1251,7 +1418,8 @@ export interface PeldanoEscrito {
  *   · `insertarPeldanos` solo inserta, y exige que el bloque ya exista.
  * Aquí: índice exacto, la cabecera solo cuando se escribe el peldaño 1 o el
  * bloque nace, y SIN propagar ni candar — bajar a otros niveles es un botón
- * suyo (`AdaptToLevelsDialog`), nunca un efecto del guardado.
+ * suyo con su vista previa (`BajarElNivel` / `DiezNivelesDelPeldano`, la
+ * cadena de la rejilla derivada), nunca un efecto del guardado.
  *
  * Devuelve la FOTO de lo que había para que el «Deshacer» sea exacto.
  */
@@ -1307,6 +1475,19 @@ export async function escribirPeldanoCore(
   } else {
     indice = destino;
   }
+
+  // ── SIN DUPLICADOS EN EL NIVEL ──────────────────────────────────────────
+  // Su decisión del 15-oct: el mismo entreno (su firma exacta, `firmaExacta`)
+  // no entra dos veces en los diez de un nivel. Antes, guardar una derivada y
+  // volver a guardarla la metía en OTRO de los diez sitios. Reescribir el MISMO
+  // peldaño con su texto (aprobar uno de máquina en su sitio) sí vale.
+  if (bloque) {
+    const espina = await espinaDelBloque(supabase, bloque.id);
+    if (!espina.ok) return espina;
+    const dup = buscarDuplicado(description, indice, espina.filas, coord.discipline_code, coord.zone_code);
+    if (dup) return { ok: false, error: mensajeDeDuplicado(coord.level_n, dup), duplicado: { workout_id: dup.workout_id, variation_index: dup.variation_index } };
+  }
+
   if (!Number.isInteger(indice) || indice < 1 || indice > TOPE_ESPINA) {
     return { ok: false, error: `No cabe otro entreno en este nivel: ${PROCEDENCIA_TOPE_ESPINA}.` };
   }
@@ -1352,23 +1533,14 @@ export async function escribirPeldanoCore(
         target_volume_meters: bloque.target_volume_meters,
       };
     }
-    const { data: fila, error } = await supabase
-      .from("workout_blocks")
-      .upsert(
-        {
-          ...ids,
-          name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
-          target_duration_seconds: p.targetDurationSeconds,
-          target_volume_meters: p.targetVolumeMeters,
-          structure: p.structure as never,
-          owner_user_id: userId,
-        },
-        { onConflict: "discipline_id,zone_id,objective_id,level_id" },
-      )
-      .select("id")
-      .single();
-    if (error || !fila) return { ok: false, error: readableSupabaseError(error?.message) };
-    blockId = fila.id;
+    const cab = await escribirCabeceraDelBloque(supabase, ids, userId, {
+      name: `${coord.zone_code} · ${coord.objective_code} · N${coord.level_n}`,
+      target_duration_seconds: p.targetDurationSeconds,
+      target_volume_meters: p.targetVolumeMeters,
+      structure: p.structure,
+    });
+    if (!cab.ok) return cab;
+    blockId = cab.id;
   } else {
     blockId = bloque.id;
   }
@@ -1461,15 +1633,20 @@ export async function deshacerPeldanoCore(
 
   if (escrito.cabecera_antes) {
     const c = escrito.cabecera_antes;
-    const { error } = await supabase
+    const { data: tocadas, error } = await supabase
       .from("workout_blocks")
       .update({
         structure: c.structure as never,
         target_duration_seconds: c.target_duration_seconds,
         target_volume_meters: c.target_volume_meters,
       })
-      .eq("id", escrito.block_id);
+      .eq("id", escrito.block_id)
+      .select("id");
     if (error) return { ok: false, error: readableSupabaseError(error.message) };
+    if (!tocadas || tocadas.length === 0) {
+      const { data: b } = await supabase.from("workout_blocks").select("owner_user_id").eq("id", escrito.block_id).maybeSingle();
+      return { ok: false, error: porQueNoSeEscribeLaCabecera(b?.owner_user_id ?? null, null) };
+    }
   }
 
   if (escrito.bloque_creado) {

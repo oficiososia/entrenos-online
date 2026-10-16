@@ -116,6 +116,13 @@ create table public.workout_assignments (
   check (workout_id is not null or custom_description is not null)
 );
 
+-- Los huecos del plan de un grupo (lo justo para «en uso»: el peldaño y si sigue vivo).
+create table public.group_plan_slots (
+  id uuid primary key default gen_random_uuid(),
+  workout_id integer references public.workouts(id) on delete set null,
+  borrado_en timestamptz
+);
+
 grant usage on schema public, auth to authenticated, anon;
 grant select, insert, update, delete on all tables in schema public to authenticated;
 grant execute on function auth.uid() to authenticated, anon;

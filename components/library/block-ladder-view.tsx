@@ -9,7 +9,7 @@
  * nueva rejilla — si pones la escalera y la rejilla, la escalera ya está dentro
  * de la rejilla». Y tiene razón en lo que dice: quién sube de quién, dónde está
  * el pico y cuánto sube cada paso lo cuenta la REJILLA
- * (`components/library/cell-matrix-panel.tsx`), que desde hoy va la primera.
+ * (`components/library/rejilla-derivada.tsx`), que va la primera.
  *
  * Lo que la rejilla NO cuenta —y por eso esto sigue vivo, debajo de ella— es SU
  * TEXTO. La rejilla escribe cada casilla en NUESTRO idioma (`22x400Z3 +
@@ -117,9 +117,9 @@
  * LOS BOTONES DE COPIAR, AL POSARSE (2026-08-18)
  * ---------------------------------------------------------------------------
  * Dos por fila × diez filas = **veinte botones permanentes** en una tabla que él
- * está LEYENDO. Ahora aparecen al pasar por encima de la fila, como ya se hacía
- * en la rejilla (`components/library/copiar-casilla.tsx`). `focus-within` no es
- * opcional: sin él, quien navegue con el tabulador no podría alcanzarlos nunca.
+ * está LEYENDO. Ahora aparecen al pasar por encima de la fila. `focus-within`
+ * no es opcional: sin él, quien navegue con el tabulador no podría alcanzarlos
+ * nunca.
  *
  * Lo que sí se conserva:
  * - Ancla `#peldano-N` por fila (los enlaces «derivado de #N» y el panel de
@@ -925,9 +925,8 @@ function LadderRungRow({
         </td>
       ) : null}
 
-      {/* Acciones — al posarse en la fila, no siempre. Mismo patrón que la
-          rejilla (`copiar-casilla.tsx`), `focus-within` incluido. En iPad no
-          hay hover: con puntero grueso se ven siempre. */}
+      {/* Acciones — al posarse en la fila, no siempre, `focus-within`
+          incluido. En iPad no hay hover: con puntero grueso se ven siempre. */}
       <td className={cn(CELL, "text-right")}>
         {copyDiscipline ? (
           <LadderCopyActions

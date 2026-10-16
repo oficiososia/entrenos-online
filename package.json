@@ -38,7 +38,6 @@
     "dureza:validar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/hardness-validate.ts",
     "dureza:verificar": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/verify-hardness-metrics.ts",
     "dureza:backfill": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/backfill-hardness-metrics.ts --dry-run",
-    "catalogo:celda": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/filas-celda.ts",
     "catalogo:procedencia": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/eval/procedencia-bloque.ts",
     "catalogo:drift-semantica": "npx dotenvx run -f .env.local --quiet -- npx tsx scripts/detector-drift-semantica.ts",
     "catalogo:reparsear": "npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.json scripts/reparse-workout-structures.ts",

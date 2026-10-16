@@ -197,7 +197,7 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
     if (!preview || !discipline) return;
     const cells = preview.proposal.cells
       .filter((c) => approved.has(keyOf(c)) && c.description)
-      .map((c) => ({ level: c.level, variation: c.variation, text: c.description! }));
+      .map((c) => ({ level: c.level, variation: c.variation, text: c.description!, ancla: c.confidence === "ancla" }));
     if (cells.length === 0) return;
     setSaving(true);
     const res = await saveApprovedCells({
@@ -212,7 +212,12 @@ export function ImportTpGrid({ disciplineCode }: { disciplineCode: string }) {
       return;
     }
     setSavedCount(res.data!.written);
-    toast.success(`${res.data!.written} casillas guardadas en el catálogo.`);
+    toast.success(
+      `${res.data!.written} casillas guardadas en el catálogo.` +
+        (res.data!.duplicados > 0
+          ? ` ${res.data!.duplicados} ya estaban en su nivel y no se han duplicado.`
+          : ""),
+    );
     if (res.data!.failed.length > 0)
       toast.error(`${res.data!.failed.length} no se pudieron guardar: ${res.data!.failed[0].error}`);
   }

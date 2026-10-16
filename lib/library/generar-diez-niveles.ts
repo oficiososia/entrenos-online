@@ -40,8 +40,18 @@
  *
  * Si una escritura falla a medias, se deshace lo escrito y se dice.
  *
+ * ── UN NIVEL ENTERO («Bajar N… a todos los niveles») ────────────────────────
+ * `generarNivelParaDiezNiveles` hace lo mismo con CADA peldaño de un nivel, uno
+ * detrás de otro, con una sola vista previa y un solo «Deshacer». Sustituye a
+ * `propagateFamily` (retirado el 16-oct): aquel escribía la notación en
+ * blanco, necesitaba una `scaling_rule` de familia y, con la definición única
+ * de «suyo», pisaba los 22 `unknown` de natación·Z4. Esto no pisa nada
+ * ocupado (suyo, de máquina o `unknown`): solo escribe los sitios vacíos.
+ *
  * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
- * diálogo «Duplicar semana», tras «Escribir otro»).
+ * diálogo «Duplicar semana», tras «Escribir otro»; el panel «Escribir un
+ * entreno» al guardar en N10; y «Bajar N… a todos los niveles» de la pantalla
+ * de la celda, `components/library/bajar-el-nivel.tsx`).
  */
 
 import "server-only";
@@ -225,6 +235,9 @@ export async function generarParaDiezNiveles(
       n.texto,
       ORIGEN_DE_LAS_DERIVADAS,
     );
+    // Ese texto ya es otro peldaño de ese nivel: no se duplica (la puerta se
+    // niega) y la cadena sigue con los demás niveles.
+    if (!r.ok && r.duplicado) continue;
     if (!r.ok) return fallar(`N${n.nivel}: ${r.error}`);
     n.escrito = r.data;
     deshacer.escritos.push(r.data);
@@ -291,14 +304,116 @@ export const deshacerDiezNivelesSchema = z.object({
 });
 
 /* ========================================================================== */
+/* Un nivel entero: cada peldaño, a los diez                                    */
+/* ========================================================================== */
+
+export interface PeldanoEnDiez {
+  workout_id: number;
+  variation_index: number;
+  texto: string;
+  niveles: NivelGenerado[];
+}
+
+export interface NivelEnDiez {
+  coord: CoordenadaDeCelda;
+  nivel: number;
+  peldanos: PeldanoEnDiez[];
+  /** Solo en `escribir`: un «Deshacer» por peldaño, en el orden en que se escribieron. */
+  deshacer?: DeshacerNivelEnDiez;
+}
+
+export interface DeshacerNivelEnDiez {
+  pasos: DeshacerDiezNiveles[];
+}
+
+export type ResultadoNivelEnDiez =
+  | { ok: true; data: NivelEnDiez }
+  | { ok: false; error: string; deshecho?: boolean };
+
+/**
+ * «Bajar N… a todos los niveles»: cada peldaño con notación del nivel, llevado a
+ * los diez con la cadena de la rejilla derivada. La vista previa planea todos
+ * con UNA lectura de la celda; escribir los hace de uno en uno con
+ * `generarParaDiezNiveles` (que vuelve a leer: se escribe lo de ahora) y, si
+ * uno falla, deshace los ya escritos.
+ */
+export async function generarNivelParaDiezNiveles(
+  coord: CoordenadaDeCelda,
+  nivel: number,
+  opciones: OpcionesDiezNiveles,
+): Promise<ResultadoNivelEnDiez> {
+  const { supabase, modo } = opciones;
+  const celda = await leerCeldaDerivable(supabase, coord);
+  if (!celda.ok) return celda;
+  const semillas = celda.data.peldanos
+    .filter((p) => p.nivel === nivel && p.texto.trim().length > 0)
+    .sort((a, b) => a.variation_index - b.variation_index);
+
+  if (modo === "vista_previa") {
+    const ctx = contextoDeCelda(celda.data, opciones.derivacion);
+    return {
+      ok: true,
+      data: {
+        coord,
+        nivel,
+        peldanos: semillas.map((p) => ({
+          workout_id: p.workout_id,
+          variation_index: p.variation_index,
+          texto: p.texto,
+          niveles: planearDiezNiveles(
+            ctx,
+            { nivel, variation_index: p.variation_index, texto: p.texto, workout_id: p.workout_id },
+            ocupacionDe(celda.data, p.variation_index),
+          ),
+        })),
+      },
+    };
+  }
+
+  const deshacer: DeshacerNivelEnDiez = { pasos: [] };
+  const peldanos: PeldanoEnDiez[] = [];
+  for (const p of semillas) {
+    const r = await generarParaDiezNiveles(p.workout_id, opciones);
+    if (!r.ok) {
+      const d = await deshacerNivelEnDiez(opciones.supabase, deshacer);
+      return {
+        ok: false,
+        error: d.ok ? `#${p.variation_index}: ${r.error} No ha quedado nada escrito.` : `#${p.variation_index}: ${r.error} Y al deshacer: ${d.error}`,
+        deshecho: d.ok,
+      };
+    }
+    peldanos.push({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto, niveles: r.data.niveles });
+    if (r.data.deshacer) deshacer.pasos.push(r.data.deshacer);
+  }
+  return { ok: true, data: { coord, nivel, peldanos, deshacer } };
+}
+
+/** Deshace `generarNivelParaDiezNiveles`: cada peldaño, en orden inverso. */
+export async function deshacerNivelEnDiez(
+  supabase: Db,
+  d: DeshacerNivelEnDiez,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  for (const paso of [...d.pasos].reverse()) {
+    const r = await deshacerDiezNiveles(supabase, paso);
+    if (!r.ok) return r;
+  }
+  return { ok: true };
+}
+
+export const deshacerNivelEnDiezSchema = z.object({
+  pasos: z.array(deshacerDiezNivelesSchema).max(10),
+});
+
+/* ========================================================================== */
 /* La semilla que llega del plan                                                */
 /* ========================================================================== */
 
 export interface NivelLleno {
   nivel: number;
-  /** Los de máquina del nivel; `en_uso` = alguna sesión puesta lo referencia y no se sustituye. */
+  /** Los de máquina del nivel; `en_uso` = alguna sesión puesta (o un hueco de grupo) lo referencia y no se sustituye. */
   candidatos_maquina: Array<{ workout_id: number; variation_index: number; texto: string; source: string | null; en_uso: boolean }>;
-  suyos: Array<{ workout_id: number; variation_index: number; texto: string }>;
+  /** Los suyos; también con `en_uso`, para que la pantalla no ofrezca pisar uno que está puesto. */
+  suyos: Array<{ workout_id: number; variation_index: number; texto: string; en_uso: boolean }>;
   motivo: string;
 }
 
@@ -349,7 +464,7 @@ export async function escribirSemillaDelPlan(
   }
 
   const maquina = delNivel.filter((p) => !esDelEntrenador(p.source));
-  const uso = await peldanosEnUso(supabase, maquina.map((p) => p.workout_id));
+  const uso = await peldanosEnUso(supabase, delNivel.map((p) => p.workout_id));
   if (!uso.ok) return uso;
   const libres = maquina.filter((p) => !uso.data.has(p.workout_id) && !p.peldano_locked);
   const elegido =
@@ -372,7 +487,12 @@ export async function escribirSemillaDelPlan(
         })),
         suyos: delNivel
           .filter((p) => esDelEntrenador(p.source))
-          .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto })),
+          .map((p) => ({
+            workout_id: p.workout_id,
+            variation_index: p.variation_index,
+            texto: p.texto,
+            en_uso: uso.data.has(p.workout_id),
+          })),
         motivo,
       },
     };

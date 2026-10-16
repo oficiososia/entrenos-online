@@ -103,8 +103,6 @@ import {
 } from "@/lib/library/warmup-picker";
 import { mainAmountForScaling } from "@/lib/library/catalog-volume";
 import { BlockLadderView, type LadderRung } from "@/components/library/block-ladder-view";
-import { EscaladoDeLaFamilia } from "@/components/library/family-scaling-rule-trigger";
-import type { ProgressionRules } from "@/lib/library/block-resolver";
 import type { StructureStatus } from "@/lib/workouts/structure";
 import {
   BlockWarmupCooldownPicker,
@@ -114,17 +112,11 @@ import {
 import { ExpertReviewButton } from "@/components/library/expert-review-button";
 import { WarmupAgentPanel } from "@/components/library/warmup-agent-panel";
 import { ReadErrorBanner } from "@/components/errores/read-error-banner";
-import { CellMatrixPanel } from "@/components/library/cell-matrix-panel";
+import { RejillaDerivada } from "@/components/library/rejilla-derivada";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 
 interface BlockDetailPageProps {
   params: Promise<{ blockId: string }>;
-}
-
-type ProposalSource = "coach" | "ai" | "imported" | null;
-function asProposalSource(v: string | null): ProposalSource {
-  if (v === "coach" || v === "ai" || v === "imported") return v;
-  return null;
 }
 
 /** Título pequeño de una pestaña del panel lateral. */
@@ -716,12 +708,6 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
     }
   }
 
-  // Se conservan SOLO estas dos de la vieja progresión: no pintan nada, se usan
-  // para saber si la regla de escalado de la familia está pendiente de revisar
-  // (`familyPendingReview`, más abajo). `progression_rules` en sí ya no se lee
-  // en esta pantalla desde la limpieza del 2026-08-16.
-  const source = asProposalSource(b.progression_proposal_source);
-  const acceptedAt = b.progression_rules_accepted_at;
 
   /* ── LA MEDIDA DE LA CABECERA MENTÍA (2026-08-19) ────────────────────────
      Antes se pintaban las dos columnas guardadas a pelo, sin preguntar si tenían
@@ -766,62 +752,11 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
       ? formatVolume(b.target_volume_meters)
       : "—";
 
-  // 3. Familia (Obj4/F10): si este bloque pertenece a una familia, cargar su
-  // scaling_rule + el estado "pending review" del bloque canónico (N10), para
-  // alimentar el disparador "Editar escalado de la familia"
-  // (components/library/family-scaling-rule-trigger.tsx → FamilyScalingRulePane).
-  // Antes: FamilyScalingRulePane existía pero era 100% huérfano (0 puntos de
-  // entrada en la UI) — ver docs/specs/gaps-ui-objetivos.md "Objetivo 4".
-  let family: {
-    id: string;
-    name: string | null;
-    scaling_rule: ProgressionRules | null;
-    canonical_block_id: number | null;
-    owner_user_id: string | null;
-  } | null = null;
-  let familyPendingReview = false;
-
-  if (b.family_id) {
-    const { data: familyRow } = await supabase
-      .from("workout_families")
-      .select("id, name, scaling_rule, canonical_block_id, owner_user_id")
-      .eq("id", b.family_id)
-      .maybeSingle();
-
-    if (familyRow) {
-      family = {
-        id: familyRow.id,
-        name: familyRow.name,
-        scaling_rule:
-          (familyRow.scaling_rule as ProgressionRules | null) ?? null,
-        canonical_block_id: familyRow.canonical_block_id,
-        owner_user_id: familyRow.owner_user_id,
-      };
-
-      // pendingReview se rastrea en el bloque CANÓNICO (N10) de la familia,
-      // no en el bloque que se esté viendo (mismo criterio que
-      // loadOwnedFamily en families/[familyId]/actions.ts).
-      if (family.scaling_rule !== null && family.canonical_block_id) {
-        if (family.canonical_block_id === b.id) {
-          // Viendo el propio canónico: reusar sus columnas ya cargadas.
-          familyPendingReview = source === "ai" && acceptedAt === null;
-        } else {
-          const { data: canonicalRow } = await supabase
-            .from("workout_blocks")
-            .select("progression_proposal_source, progression_rules_accepted_at")
-            .eq("id", family.canonical_block_id)
-            .maybeSingle();
-          familyPendingReview =
-            canonicalRow?.progression_proposal_source === "ai" &&
-            canonicalRow?.progression_rules_accepted_at === null;
-        }
-      }
-    }
-  }
-
-  // Editable solo si la familia tiene dueño (las familias seed/canónicas,
-  // owner_user_id NULL, son de solo lectura — mismo gate que loadOwnedFamily).
-  const familyIsEditable = family !== null && family.owner_user_id !== null;
+  // 3. La familia y su regla de escalado ya no se cargan aquí: alimentaban
+  // «Escalado de la familia» (calibrar / revisar / adaptar), que era la entrada
+  // a `propagateFamily`. Retirado el 16-oct: bajar a los otros niveles es la
+  // cadena de la rejilla derivada, que no necesita regla
+  // (`components/library/bajar-el-nivel.tsx` en la pantalla de la celda).
 
   // Las filas de piezas → opciones del selector: el mismo mapeo que la semana
   // editable (`aOpcionDePieza`), con las veces que él la escribió.
@@ -1124,35 +1059,9 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 no hace falta un botón gemelo en la cabecera.
                 Los dos operaban SIEMPRE sobre el peldaño 1 sin decirlo; ahora
                 se dice en el propio botón. */}
-            {(disc?.code === "natacion" && firstWorkout) || !isCanonical ? (
+            {disc?.code === "natacion" && firstWorkout ? (
               <div className="flex flex-wrap items-center gap-2">
-                {disc?.code === "natacion" && firstWorkout ? (
-                  <>
-                    <ExpertReviewButton workoutId={firstWorkout.id} />
-                  </>
-                ) : null}
-                {/* UN CONTROL, NO TRES. Aquí había, en fila: «Adaptar a todos
-                    los niveles», el rótulo «Sin regla — propagación bloqueada» y
-                    «Editar escalado de la familia». Es el paso 2, el estado del
-                    paso 1 y el paso 1, en ese orden y sin decir que uno depende
-                    del otro — con el remate de ofrecer adaptar cuando ya constaba
-                    que no escribiría nada.
-
-                    `EscaladoDeLaFamilia` enseña el estado en la propia palabra
-                    del botón y ofrece la acción que toca AHORA: calibrar si falta
-                    la regla, revisarla si es una propuesta sin aceptar, adaptar
-                    cuando ya está lista. La propagación ancla en el nivel del
-                    AUTOR, así que sigue sin ofrecerse en los canónicos. */}
-                {!isCanonical ? (
-                  <EscaladoDeLaFamilia
-                    blockId={blockId}
-                    familyId={family?.id ?? null}
-                    familyName={family?.name ?? null}
-                    scalingRule={family?.scaling_rule ?? null}
-                    pendingReview={familyPendingReview}
-                    familyIsEditable={familyIsEditable}
-                  />
-                ) : null}
+                <ExpertReviewButton workoutId={firstWorkout.id} />
               </div>
             ) : null}
           </div>
@@ -1259,20 +1168,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
               dentro de la rejilla». La misma razón por la que la lista de los
               diez niveles salió de la pantalla de la celda.
 
-              Lo que NO se va con ella, porque nunca estuvo en la rejilla, es SU
-              TEXTO: la rejilla escribe cada casilla en NUESTRO idioma
-              (`22x400Z3 + 1x200Z3`) y lo suyo —`22x400Z3 r=15"Z1 +200Z3`— solo
-              asoma al posar el ratón sobre un enlace. Por eso sus peldaños
-              siguen debajo, ya no como escalera sino como lo que son: lo que él
-              escribió, tal cual, con sus botones de copiar y con las anclas
-              `#peldano-N` a las que la rejilla enlaza. Se lee de arriba abajo:
-              primero dónde cae cada cosa, después qué dice cada una. */}
+              Desde el 15-oct la rejilla es la DERIVADA: sus peldaños en su
+              orden con sus versiones más fáciles y más difíciles. Sus peldaños
+              siguen debajo como lo que son: lo que él escribió, tal cual, con
+              sus botones de copiar y su calentamiento. */}
           <section className="min-w-0">
-            {firstWorkout ? (
+            {firstWorkout && disc?.code && isDisciplineCode(disc.code) && zone && objective && level ? (
               <section className="min-w-0">
-                {/* Sin párrafo de ejes: las cabeceras de la tabla ya dicen en
-                    cuántos trozos parte cada fila y cuánto volumen lleva cada
-                    columna. Explicárselo además al que escribió la doctrina era
+                {/* Sin párrafo de ejes: las filas son sus peldaños y las
+                    cabeceras (−vol · −dens · tuyo · +dens · +vol) dicen el resto.
+                    Explicárselo además al que escribió la doctrina era
                     justificar la rejilla, no ayudarle a elegir. */}
                 {/* «REJILLA DEL NIVEL», no «de la celda». Esta pantalla ES un
                     nivel (una fila de `workout_blocks`), y su modelo lo dice con
@@ -1285,7 +1190,16 @@ export default async function BlockDetailPage({ params }: BlockDetailPageProps) 
                 <h2 className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">
                   Rejilla del nivel
                 </h2>
-                <CellMatrixPanel workoutId={firstWorkout.id} />
+                <RejillaDerivada
+                  coordenada={{
+                    disciplina: disc.code,
+                    zona: zone.code,
+                    objetivo: objective.code,
+                    objetivoNombre: objective.name,
+                    nivel: level.n,
+                    blockId,
+                  }}
+                />
               </section>
             ) : null}
 

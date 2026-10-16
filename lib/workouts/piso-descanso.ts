@@ -11,10 +11,10 @@
  * ejecutarlo — el patrón exacto de la regla que existe y nadie aplica.
  *
  * Al vivir aquí —solo depende de `session-validity` (la tabla del piso y el
- * guardarraíl de la salida), del lector de composiciones y del parser— lo
- * importan las dos orillas sin peso muerto, y sigue habiendo UNA definición.
- * `cell-matrix-generator.ts` re-exporta estos nombres para sus consumidores
- * históricos.
+ * guardarraíl de la salida), del lector de composiciones y del parser— hay UNA
+ * definición. Hoy lo llama la rejilla derivada (`lib/library/derivar-nivel.ts`,
+ * su rechazo «recuperación bajo el piso»); el generador y la matriz donde nació
+ * se retiraron el 15-oct.
  *
  * ── Las DOS notaciones del descanso, y por qué una estaba ciega ─────────────
  * Él escribe el descanso de dos maneras: recupero explícito (`r=8"`) y SALIDA

@@ -585,10 +585,10 @@ saca 2.714 filas frente a 1.673, y baja las casillas con entrenos apilados del
 23,7% al 8,2%.
 
 **Y las 10 filas pasaron de techo a SUELO**: «esto tendría que tener 10 filas
-para todos los volúmenes, MÍNIMO, porque no aparecen» (él). Ojo: el módulo
-`lib/workouts/cell-matrix.ts` conserva escrito el criterio viejo («10 pero
-habitualmente serán menos») junto al nuevo, a propósito, para que se vea de
-dónde viene. Ver §5, A9.
+para todos los volúmenes, MÍNIMO, porque no aparecen» (él). (`lib/workouts/cell-matrix.ts`,
+que guardaba los dos criterios, se retiró el 2026-10-15: la rejilla de un nivel
+ya no son filas de volumen sino SUS peldaños con sus derivadas, ver
+`docs/specs/rejilla-derivada/propuesta.md`.) Ver §5, A9.
 
 ### Peldaño — **son DOS ejes, no uno**
 
@@ -1746,7 +1746,7 @@ ellos como documentación viva (§0.3).
 | Peldaño | `lib/periodization/select-rung-by-{hardness,semantics}.ts` | `workouts.variation_index` |
 | Semántica de progresión | `lib/periodization/progression-semantics.ts` | `workout_blocks.progression_semantics` |
 | Dureza | `lib/workouts/hardness.ts` | `workouts.hardness` |
-| Matriz de la celda | `lib/workouts/cell-matrix.ts` | — |
+| Rejilla de un nivel (derivada) | `lib/library/derivar-nivel.ts` + `lib/library/rejilla-derivada.ts` | — |
 | Escalado entre niveles | `lib/library/default-scaling-rule.ts` | `workout_families.scaling_rule` |
 | Reglas de colocación | `lib/periodization/session-scheduler.ts:213` | — |
 | Días pinchados | `lib/periodization/day-preferences.ts` | `periodization_day_preferences` |

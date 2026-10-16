@@ -337,7 +337,7 @@ export function perdidaAlGuardar(
  * dice 85' al lado de una de 170'. Crecer también es mentir.
  *
  * ── DÓNDE SE USA ─────────────────────────────────────────────────────────────
- * En la propagación de familia (`lib/library/propagate-family.ts`): antes de
+ * En la propagación de familia (retirada el 16-oct): antes de
  * escribir un peldaño derivado se compara la estructura que RESPALDA el texto
  * (la del nivel ancla, de la que ese texto es la lectura) con la estructura
  * ESCALADA que se va a escribir al lado. Si difieren, ese texto ya no describe

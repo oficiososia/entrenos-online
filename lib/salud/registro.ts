@@ -12,8 +12,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { medirDerivaDelCenso } from "./comprobaciones/deriva-inventario";
 import { medirDureza } from "./comprobaciones/dureza";
-import { COSTE_POR_COLUMNA_USD, medirListon } from "./comprobaciones/liston";
-import { medirRejilla, type ProponerRejilla } from "./comprobaciones/rejilla";
+import { medirRejilla } from "./comprobaciones/rejilla";
 import { medirReglasQueNoSeAplican } from "./comprobaciones/reglas-que-no-se-aplican";
 import type { Comprobacion } from "./tipos";
 
@@ -29,16 +28,6 @@ export interface Contexto {
   db: SupabaseClient | null;
   /** Permiso explícito para gastar dinero. Solo lo mira la clase `modelo`. */
   gastar: boolean;
-  /**
-   * Cómo reconstruir una rejilla EXACTAMENTE como la pantalla.
-   *
-   * Lo inyecta el guion porque vive en `app/`, y `lib/` no puede depender de
-   * `app/`. `null` = no se puede reproducir la pantalla, y entonces la
-   * comprobación sale ROTA: medir la rejilla por otro camino daría una
-   * población que no es la que él ve (pasó: 3.799 celdas de nado contadas
-   * donde la pantalla pinta bastantes menos).
-   */
-  proponerRejilla: ProponerRejilla | null;
 }
 
 function exigeBase(ctx: Contexto): SupabaseClient {
@@ -53,16 +42,6 @@ function exigeBase(ctx: Contexto): SupabaseClient {
     );
   }
   return ctx.db;
-}
-
-function exigeRejilla(ctx: Contexto): ProponerRejilla {
-  if (!ctx.proponerRejilla) {
-    throw new Error(
-      "no se ha podido cargar la puerta de la pantalla (`proponerMatrizCelda`). " +
-        "No se mide por otro camino: daría una población distinta de la que él ve.",
-    );
-  }
-  return ctx.proponerRejilla;
 }
 
 export const REGISTRO: ReadonlyArray<Comprobacion<Contexto>> = [
@@ -90,16 +69,19 @@ export const REGISTRO: ReadonlyArray<Comprobacion<Contexto>> = [
   },
   {
     clave: "rejilla-de-la-biblioteca",
-    titulo: "Lo que pinta la rejilla",
+    titulo: "Lo que ofrece la rejilla",
     caza:
-      "Que el descanso de nado vuelva a escribirse en metros donde tú lo escribes en " +
-      "tiempo, que dos celdas de la misma columna se pinten idénticas, y rejillas que " +
-      "la pantalla no puede enseñar. Rehace cada rejilla por la MISMA puerta que usa " +
-      "la pantalla, así que mide lo que ves tú.",
+      "Que la rejilla de un nivel te ofrezca una versión más fácil o más difícil que " +
+      "rompa una ley tuya: 30 repeticiones o más, un salto de volumen de más de un " +
+      "tercio, un 1x con recuperación, una r= o R= en metros movida. Rehace cada nivel " +
+      "por la MISMA lectura que la pantalla, así que mide lo que ves tú.",
     clase: "lectura",
     costeEstimadoUsd: null,
-    tardaAprox: "unos 3 minutos (168 s medidos)",
-    correr: (ctx) => medirRejilla(exigeBase(ctx), exigeRejilla(ctx)),
+    // Medido el 16-oct: 97 ms por nivel de CPU (rejilla + verificador, 90
+    // niveles del fixture en 8,7 s) × 475 niveles con peldaños ≈ 46 s, más la
+    // lectura de las 52 celdas.
+    tardaAprox: "alrededor de un minuto",
+    correr: (ctx) => medirRejilla(exigeBase(ctx)),
   },
   {
     clave: "dureza-del-catalogo",
@@ -111,17 +93,6 @@ export const REGISTRO: ReadonlyArray<Comprobacion<Contexto>> = [
     costeEstimadoUsd: null,
     tardaAprox: "un segundo",
     correr: (ctx) => medirDureza(exigeBase(ctx)),
-  },
-  {
-    clave: "liston-generador",
-    titulo: "El listón del generador",
-    caza:
-      "Cuántas casillas escritas por el modelo pasan la puerta innegociable — las que " +
-      "no habría que borrar.",
-    clase: "modelo",
-    costeEstimadoUsd: COSTE_POR_COLUMNA_USD,
-    tardaAprox: "un par de minutos",
-    correr: (ctx) => medirListon(ctx.raiz, ctx.gastar),
   },
 ];
 

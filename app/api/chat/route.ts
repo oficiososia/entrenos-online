@@ -406,10 +406,10 @@ export async function POST(req: Request) {
       typeof (libraryContext as { discipline?: unknown }).discipline === "string"
         ? ((libraryContext as { discipline: string }).discipline)
         : null;
-    // ¿Hay REJILLA abierta? El router la necesita para no mandar a Swim Pro un
-    // turno de rejilla de natación: `grow_cell_matrix` solo la tiene el agente
-    // de biblioteca y Swim Pro se quedaba sin la tool que la pantalla acababa
-    // de ofrecer en el chip «Añadir una columna».
+    // ¿Hay REJILLA abierta? El router la necesita para que un turno sobre la
+    // rejilla derivada lo lleve el agente de biblioteca, que es el que recibe
+    // la tabla del nivel (`copilot-grid-actions.ts`) y abre el panel de
+    // escribir con lo que él pida.
     const hasGrid =
       (libraryContext as { grid?: unknown } | null)?.grid != null;
     const agentId = await routeLibraryAgent({

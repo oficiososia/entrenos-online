@@ -53,7 +53,7 @@ const levelRuleSchema = z.object({
   increment: z.number().nonnegative(),
 });
 
-// P0 fix (mismo bug que en app/(app)/library/families/[familyId]/actions.ts):
+// P0 fix (el mismo bug que tenían las acciones de la regla de familia, retiradas el 16-oct):
 // sin `mode`, `acceptInputSchema.safeParse(input)` lo descartaba en silencio
 // (un z.object sin .passthrough() elimina claves no declaradas) antes de
 // persistir en `workout_blocks.progression_rules` — ver `update.progression_rules`

@@ -1,7 +1,7 @@
 /**
  * Búsqueda semántica en la base de conocimiento (`searchKnowledge`): embebe la consulta, filtra por categoría,
  * deporte y metodología (resuelta con resolveMethodologyCode) y devuelve `KnowledgeChunk` ordenados por similitud.
- * Lo llaman lib/ai/knowledge-tools.ts, lib/ai/catalog-generators.ts, lib/ai/cell-matrix-generator.ts y app/api/ai/generate-week-v2/route.ts.
+ * Lo llaman lib/ai/knowledge-tools.ts, lib/ai/catalog-generators.ts y app/api/ai/generate-week-v2/route.ts.
  */
 import { createClient } from '@/lib/supabase/server'
 import { embedText } from './embedder'

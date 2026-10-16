@@ -4,9 +4,9 @@
  * Viven APARTE del panel por una razón concreta: un chip es una PROMESA. Al
  * pulsarlo se manda un texto fijo, ese texto lo enruta `routeLibraryAgent` y el
  * agente que salga tiene que llevar la tool que hace lo que el chip dice. El
- * 27-ago esa cadena estaba rota en su último eslabón —el chip «Añadir una
- * columna», en una rejilla de NATACIÓN, enrutaba a Swim Pro, que no lleva
- * `grow_cell_matrix`— y el turno no podía terminar bien de ninguna manera.
+ * 27-ago esa cadena estaba rota en su último eslabón —un chip de la rejilla,
+ * en NATACIÓN, enrutaba a Swim Pro, que no llevaba la tool que el chip
+ * prometía— y el turno no podía terminar bien de ninguna manera.
  *
  * Sacados del `.tsx` para que `lib/ai/pantalla-vs-agente.test.ts` pueda cobrar
  * esa promesa SIN montar React: el test enruta cada chip en las tres
@@ -19,25 +19,24 @@ export interface QuickPrompt {
 }
 
 /**
- * Atajos de la REJILLA. El primero es literalmente lo que él pidió —*«que
- * añada una columna nueva de 15 minutos»*— y por eso está escrito como una
- * frase incompleta: la dosis la escribe él, que es de quien tiene que salir.
+ * Atajos de la REJILLA derivada (sus peldaños del nivel y sus versiones más
+ * fáciles y más difíciles). El primero acaba en la única puerta de escribir
+ * (`abrir_escribir_entreno`); el segundo solo lee.
  *
- * Los dos nombran la rejilla con SUS palabras («rejilla», «columna»,
- * «casillas»), que es justo lo que `GRID_OP_RE` reconoce para no dejar que el
- * turno se vaya a Swim Pro. No es casualidad y no se puede reescribir sin
- * mirar el test.
+ * Los dos nombran la rejilla con SUS palabras («rejilla», «peldaño»), que es
+ * justo lo que `GRID_OP_RE` reconoce para no dejar que el turno se vaya a Swim
+ * Pro. No es casualidad y no se puede reescribir sin mirar el test.
  */
 export const GRID_QUICK_PROMPTS: ReadonlyArray<QuickPrompt> = [
   {
-    label: "Añadir una columna",
+    label: "¿Cuál guardarías?",
     prompt:
-      "Añade una columna nueva a esta rejilla. Dime primero qué dosis propones y por qué encaja con las que ya hay, sin escribir nada todavía.",
+      "De esta rejilla, dime qué versión nueva de un peldaño guardarías en este nivel y por qué, y ábremela para escribirla. No guardes nada tú.",
   },
   {
     label: "¿Qué le falta?",
     prompt:
-      "Mira esta rejilla: dime qué casillas están en blanco, cuáles chocan con un tope y por dónde la harías crecer.",
+      "Mira esta rejilla: dime qué peldaños se quedan sin versión más fácil o más difícil y qué escribirías tú ahí.",
   },
 ];
 

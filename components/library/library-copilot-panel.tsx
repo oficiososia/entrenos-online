@@ -517,11 +517,9 @@ export function LibraryCopilotPanel({
                 <Badge variant="secondary" className="shrink-0 font-normal">
                   {gridCoordinate(grid)}
                 </Badge>
-                <span className="shrink-0 tabular-nums">
-                  {grid.filas.length > 0 && grid.columnas.length > 0
-                    ? `${grid.filas.length}×${grid.columnas.length} casillas`
-                    : "sin rejilla"}
-                </span>
+                {grid.filas.length === 0 ? (
+                  <span className="shrink-0">sin rejilla</span>
+                ) : null}
                 <span className="shrink-0 tabular-nums">
                   {grid.peldanos}/{grid.topeEspina} peldaños
                 </span>

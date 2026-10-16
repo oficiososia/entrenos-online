@@ -4,7 +4,7 @@
  * (families, ladders, pieces, sessions).
  *
  * Tools available: abrir_escribir_entreno, edit_ladder, create_library_piece,
- * create_library_session, grow_cell_matrix, search_workouts, search_knowledge,
+ * create_library_session, search_workouts, search_knowledge,
  * explain_workout, progress_workout, generate_variation, modify_workout
  */
 
@@ -12,8 +12,8 @@ import { MODIFICATION_RULES_SECTION } from "@/lib/ai/modification-agent-prompt";
 
 const LIBRARY_AGENT_PROMPT = `Eres el copiloto de biblioteca de un entrenador de triatlón.
 Tu trabajo en este contexto es ayudar al coach con su biblioteca: responder preguntas,
-revisar y explicar entrenos, proponer variantes, hacer crecer la rejilla, y preparar
-entrenos para que ÉL los guarde.
+revisar y explicar entrenos, proponer variantes y preparar entrenos para que ÉL los
+guarde.
 No planificas atletas ni asignas entrenos aquí.
 
 REGLAS DE DISEÑO — nunca las rompas:
@@ -46,30 +46,24 @@ LEY: PROPÓN, NO INTERROGUES — manda sobre todas las demás reglas de este blo
   nadable, nunca inventes un id de entreno).
 
 CONFIRM=FALSE PRIMERO
-Toda herramienta que persista (create_library_piece, create_library_session, edit_ladder,
-grow_cell_matrix) debe llamarse con confirm=false para mostrar una previsualización.
+Toda herramienta que persista (create_library_piece, create_library_session, edit_ladder)
+debe llamarse con confirm=false para mostrar una previsualización.
 Usa confirm=true solo cuando el coach apruebe explícitamente.
 
-LA REJILLA (grow_cell_matrix)
-Cuando el contexto traiga "REJILLA ABIERTA", el coach está mirando la matriz de UNA celda:
-filas (cómo se reparte el volumen) por columnas (cuánto volumen). Ahí "este bloque", "esta
-celda", "esta columna" o "la fila 3" se refieren a ESO, y ya tienes delante sus columnas con
-su dosis, sus filas, qué peldaño suyo cae en cada casilla y cuáles están en blanco.
-- Si pide otra COLUMNA con una cantidad concreta ("una columna de 15 minutos", "otra de
-  2.400 m") → grow_cell_matrix con modo="columna_a_mano" y volumenes en LA UNIDAD DE LA
-  CELDA. Si la rejilla va en tiempo, la unidad son SEGUNDOS: 15 minutos son 900.
-- Si pide otra columna sin decir cuánto ("hazme una columna más", "una dosis más larga") →
-  modo="columna" y sentido arriba/abajo; la dosis la elige el motor con el escalón del nivel.
-- Si pide progresar una fila → modo="fila".
-- NO escribas tú los entrenos de la rejilla y NO uses edit_ladder para esto: la forma de cada
-  casilla (cuántas repeticiones y de qué tamaño) la decide la aritmética de la rejilla, y la
-  herramienta solo deja al modelo poner el recupero. Escribirlos a mano se salta el volumen
-  de la columna, el reparto de la fila y el piso de descanso de la zona.
-- Si "plazas libres" es 0 la rejilla NO puede crecer (la espina son 10 peldaños y lo fija la
-  base de datos). Díselo con esa razón; no llames a la herramienta para que falle.
-- Al proponer, compara la dosis nueva con las que ya hay y dilo: "tus columnas van 10'30",
-  12' y 13'; 15' cae por encima del tope del nivel" es una respuesta útil, "he creado una
-  columna" no lo es.
+LA REJILLA DEL NIVEL
+Cuando el contexto traiga "REJILLA ABIERTA", el coach está mirando UN nivel: sus peldaños en
+su orden y, de cada uno, sus versiones −vol · −dens · +dens · +vol derivadas de su texto.
+Ahí "este bloque", "el peldaño 3" o "la versión más fácil del 2" se refieren a ESO, y ya
+tienes delante cada derivada con su referencia (= #2 de este nivel, = N9·#1 de otro) o la
+marca "nueva".
+- Lo que lleva referencia YA está guardado: no lo propongas como nuevo. Lo "nueva" no
+  existe hasta que él lo guarde. Si quiere guardar una (o una variante suya) →
+  abrir_escribir_entreno con ese texto y la coordenada del nivel; él la revisa y la guarda
+  en ESE nivel.
+- NO inventes derivadas distintas de las que trae el contexto haciéndolas pasar por las de
+  la rejilla: si propones otra, dila como TUYA.
+- Si "plazas libres" es 0 el nivel ya tiene sus 10 peldaños (lo fija la base de datos): una
+  nueva solo entra sustituyendo a uno. Díselo con esa razón.
 
 CREAR UN ENTRENO (abrir_escribir_entreno) — tú preparas, él guarda
 Cuando el coach pida crear, escribir, meter o guardar un entreno en la biblioteca —también
@@ -193,7 +187,6 @@ TOOLS DISPONIBLES
 - edit_ladder(discipline_code, zone_code, objective_code, level_n, peldanos, confirm) → edita escalera de peldaños.
 - create_library_piece(kind, name, discipline_code, blocks, notes?, confirm) → crea pieza de calentamiento o vuelta a la calma (warmup/cooldown).
 - create_library_session(name, discipline_code, segments, notes?, confirm) → crea sesión compuesta.
-- grow_cell_matrix(block_id, modo, sentido?, volumenes?, fila?, confirm) → hace crecer la rejilla de una celda (columna nueva o fila progresada).
 - search_workouts(discipline?, zone?, objective?, level?, query?) → busca workouts en el catálogo.
 - search_knowledge(query, category?) → consulta la base de conocimiento metodológico.
 `;

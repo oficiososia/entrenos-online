@@ -107,8 +107,9 @@ export async function rehacerMaquina(
       "machine_generated",
     );
     if (!r.ok) {
-      if (r.motivo === "en_uso" || r.motivo === "suyo") {
-        // Cambió entre la lectura y la escritura: se salta y se dice.
+      if (r.motivo === "en_uso" || r.motivo === "suyo" || r.motivo === "duplicado") {
+        // Cambió entre la lectura y la escritura, o ese texto ya es otro
+        // peldaño del nivel (sin duplicados): se salta y se dice.
         saltados.push({ workout_id: p.workout_id, nivel: p.nivel, variation_index: p.variation_index, estado: r.motivo });
         continue;
       }

@@ -27,7 +27,7 @@ import {
   SCAFFOLD_OBJECTIVES,
   SCAFFOLD_LEVELS,
 } from "@/lib/library/catalog-scaffold";
-import { setLadderCore, readableSupabaseError } from "@/lib/library/catalog-cell-core";
+import { setLadderCore, readableSupabaseError, type PeldanoInput } from "@/lib/library/catalog-cell-core";
 import { buildGrid, type GridAnchor, type GridProposal } from "@/lib/workouts/grid-autofill";
 import {
   normalizarSufijo,
@@ -78,6 +78,8 @@ const saveSchema = coordSchema.extend({
           .refine((n) => (SCAFFOLD_LEVELS as readonly number[]).includes(n)),
         variation: z.number().int().min(1).max(12),
         text: z.string().trim().min(1).max(4000),
+        /** Es su texto de TrainingPeaks (un ancla), no una casilla que ha rellenado la máquina. */
+        ancla: z.boolean().optional(),
       }),
     )
     .min(1)
@@ -175,6 +177,8 @@ export async function previewImportedGrid(
 
 export interface SaveApprovedResult {
   written: number;
+  /** Casillas que no se escriben porque ese entreno ya es otro peldaño de su nivel. */
+  duplicados: number;
   levels: number[];
   /** Casillas que no se pudieron escribir, con el motivo. */
   failed: Array<{ level: number; variation: number; error: string }>;
@@ -190,13 +194,24 @@ export async function saveApprovedCells(
 
   const supabase = await createClient();
 
-  const byLevel = new Map<number, Array<{ peldano: number; text: string }>>();
+  // Su texto de TrainingPeaks es SUYO (`coach_imported`); lo que ha rellenado
+  // la máquina (las «propuesta» de buildGrid, también las marcadas en bloque
+  // con «Marcar solo las de más confianza») es de máquina (`machine_generated`)
+  // aunque él lo apruebe: su regla del 15-oct, «los creados por el entrenador
+  // son los 10; el resto son variaciones hechas con IA». Era `coach_approved`,
+  // que desde ese día cuenta como suyo.
+  const byLevel = new Map<number, PeldanoInput[]>();
   for (const c of cells) {
     if (!byLevel.has(c.level)) byLevel.set(c.level, []);
-    byLevel.get(c.level)!.push({ peldano: c.variation, text: c.text });
+    byLevel.get(c.level)!.push({
+      peldano: c.variation,
+      text: c.text,
+      source: c.ancla ? "coach_imported" : "machine_generated",
+    });
   }
 
   let written = 0;
+  let duplicados = 0;
   const failed: SaveApprovedResult["failed"] = [];
   for (const [level_n, peldanos] of [...byLevel].sort((a, b) => a[0] - b[0])) {
     const res = await setLadderCore(
@@ -204,24 +219,22 @@ export async function saveApprovedCells(
       user.id,
       { discipline_code, zone_code, objective_code, level_n },
       peldanos,
-      // `coach_approved`, NO `coach_authored`: esto es la importación de
-      // TrainingPeaks. El texto lo trajo la máquina de su histórico y él ha
-      // pulsado "aprobar" sobre una cuadrícula ya rellena. Lo revisó; no lo
-      // escribió aquí. Colapsar las dos cosas en 'coach' es justo lo que hacía
-      // que, un mes después, «lo aprobé con prisa» se leyera como «lo escribí yo».
-      "coach_approved",
+      // Cada peldaño lleva su origen (arriba); éste es solo el de respaldo.
+      "machine_generated",
     );
-    if (res.ok) written += res.data.count;
-    else for (const p of peldanos) failed.push({ level: level_n, variation: p.peldano, error: res.error });
+    if (res.ok) {
+      written += res.data.count;
+      duplicados += res.data.duplicados.length;
+    } else for (const p of peldanos) failed.push({ level: level_n, variation: p.peldano, error: res.error });
   }
 
   revalidatePath("/library");
   revalidatePath(`/library/celda/${discipline_code}/${zone_code}/${objective_code}`);
 
-  if (written === 0) {
+  if (written === 0 && duplicados === 0) {
     return { ok: false, error: failed[0]?.error ?? "No se pudo guardar ninguna casilla." };
   }
-  return { ok: true, data: { written, levels: [...byLevel.keys()].sort((a, b) => a - b), failed } };
+  return { ok: true, data: { written, duplicados, levels: [...byLevel.keys()].sort((a, b) => a - b), failed } };
 }
 
 /* ========================================================================== */
@@ -443,6 +456,8 @@ export interface ImportacionHecha {
   escritas: number;
   pisadas: number;
   saltadas_identicas: number;
+  /** Las que no se escriben porque ese entreno ya es otro peldaño de su nivel. */
+  duplicadas: number;
   fallidas: Array<{ celda: string; level: number; error: string }>;
 }
 
@@ -473,6 +488,7 @@ export async function importarPorTitulo(
 
   let escritas = 0;
   let pisadas = 0;
+  let duplicadas = 0;
   let saltadas = 0;
   const fallidas: ImportacionHecha["fallidas"] = [];
 
@@ -517,6 +533,7 @@ export async function importarPorTitulo(
       );
       if (res.ok) {
         escritas += res.data.count;
+        duplicadas += res.data.duplicados.length;
         pisadas += peldanos.filter((p) =>
           celda.filas.some((f) => f.level === level_n && f.peldano === p.peldano && f.estado === "pisa"),
         ).length;
@@ -530,6 +547,6 @@ export async function importarPorTitulo(
   for (const celda of plan.celdas)
     revalidatePath(`/library/celda/${celda.disciplineCode}/${celda.zoneCode}/${celda.objectiveCode}`);
 
-  if (escritas === 0 && fallidas.length > 0) return { ok: false, error: fallidas[0].error };
-  return { ok: true, data: { escritas, pisadas, saltadas_identicas: saltadas, fallidas } };
+  if (escritas === 0 && duplicadas === 0 && fallidas.length > 0) return { ok: false, error: fallidas[0].error };
+  return { ok: true, data: { escritas, pisadas, saltadas_identicas: saltadas, duplicadas, fallidas } };
 }

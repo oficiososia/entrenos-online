@@ -142,7 +142,8 @@ export interface OpcionesDeDerivacion {
   lejosDeSuNumero?: number;
 }
 
-const POR_DEFECTO: Required<OpcionesDeDerivacion> = {
+/** Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). */
+export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
   escalera: "todas",
   saltoMaximo: 1 / 3,
   diagonalMaxima: 0.15,
@@ -202,7 +203,7 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
   }
   return {
     celda,
-    opciones: { ...POR_DEFECTO, ...opciones },
+    opciones: { ...OPCIONES_POR_DEFECTO, ...opciones },
     medida,
     orden: frecuenciasDeCelda(medida),
     tabla: tablaDeSalidas(celda),
@@ -302,6 +303,52 @@ function techoDelNivel(ctx: ContextoDeCelda, nivel: number, unidad: "m" | "s"): 
     max = Math.max(max ?? 0, s.volumen);
   }
   return max;
+}
+
+/** El volumen del peldaño suyo más pequeño de un nivel, en esa unidad (el espejo de `techoDelNivel`). */
+function sueloDelNivel(ctx: ContextoDeCelda, nivel: number, unidad: "m" | "s"): number | null {
+  let min: number | null = null;
+  for (const [clave, s] of ctx.suyos) {
+    if (Number(clave.split("|")[0]) !== nivel || s.unidad !== unidad || s.volumen <= 0) continue;
+    min = Math.min(min ?? Number.POSITIVE_INFINITY, s.volumen);
+  }
+  return min;
+}
+
+/**
+ * ¿CABE ESTE VOLUMEN EN EL NIVEL? — su decisión del 15-oct (2): las versiones
+ * más fáciles y más difíciles se guardan en el MISMO nivel, como variantes
+ * suyas, así que no pueden pasar del peldaño suyo más grande del nivel de
+ * arriba ni quedarse por debajo del más pequeño del de abajo (el más cercano
+ * que tenga alguno suyo). Es la
+ * comprobación de `rechazo` («pasa del volumen del nivel de arriba») con su
+ * espejo, y vale también para la +vol, que `rechazo` no mide así porque la
+ * cadena de los diez niveles la lleva HACIA arriba. La usan la rejilla antes
+ * de ofrecer (`rejilla-derivada.ts`) y la acción de guardar antes de escribir.
+ * `null` = cabe; si no, por qué (para decírselo).
+ */
+export function fueraDelNivel(
+  ctx: ContextoDeCelda,
+  nivel: number,
+  volumen: number,
+  unidad: "m" | "s",
+): { motivo: "arriba" | "abajo"; limite: number; nivel: number } | null {
+  // El vecino que manda es el MÁS CERCANO con algún peldaño suyo en esa unidad:
+  // si el de arriba (o el de abajo) no tiene ninguno, se mira el siguiente. N10
+  // no tiene techo y N1 no tiene suelo.
+  for (let n = nivel + 1; n <= 10; n++) {
+    const techo = techoDelNivel(ctx, n, unidad);
+    if (techo == null) continue;
+    if (volumen > techo + 1e-9) return { motivo: "arriba", limite: techo, nivel: n };
+    break;
+  }
+  for (let n = nivel - 1; n >= 1; n--) {
+    const suelo = sueloDelNivel(ctx, n, unidad);
+    if (suelo == null) continue;
+    if (volumen < suelo - 1e-9) return { motivo: "abajo", limite: suelo, nivel: n };
+    break;
+  }
+  return null;
 }
 
 /** Por qué una derivada no vale (o `null` si vale). */

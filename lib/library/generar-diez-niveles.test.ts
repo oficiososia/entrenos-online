@@ -26,7 +26,10 @@ import {
   ORIGEN_DE_LAS_DERIVADAS,
   deshacerDiezNiveles,
   deshacerDiezNivelesSchema,
+  deshacerNivelEnDiez,
+  deshacerNivelEnDiezSchema,
   escribirSemillaDelPlan,
+  generarNivelParaDiezNiveles,
   generarParaDiezNiveles,
 } from "./generar-diez-niveles";
 import { deshacerRehacer, previsualizarRehacer, rehacerMaquina } from "./rehacer-maquina";
@@ -140,6 +143,27 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(await fotoDeLaCelda(db, ids.zona, ids.objetivo)).toEqual(antes);
   });
 
+  it("si lo derivado para un nivel ya es OTRO peldaño de ese nivel, no se duplica: ese nivel se salta y los demás se escriben", async () => {
+    const previa = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!previa.ok) throw new Error(previa.error);
+    const texto5 = previa.data.niveles.find((n) => n.nivel === 5 && n.accion === "escribir")!.texto!;
+    // Su N5 lleno (#2…#10): el #10 pasa a ser ese mismo texto.
+    await db.query(`update public.workouts set description = $2 where block_id = $1 and variation_index = 10`, [
+      bloqueDe(HABILIDAD, 5),
+      texto5,
+    ]);
+    const otra = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    if (!otra.ok) throw new Error(otra.error);
+    expect(otra.data.niveles.find((n) => n.nivel === 5)!.texto).toBe(texto5);
+    const r = await generarParaDiezNiveles(semilla, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const filas = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    expect(filas.filter((f) => f.nivel === 5 && f.description === texto5)).toHaveLength(1);
+    expect(filas.find((f) => f.nivel === 5 && f.vi === 1)).toBeUndefined();
+    expect(r.data.deshacer!.escritos).toHaveLength(8);
+  });
+
   it("lo de máquina de antes NO se pisa al generar (eso es rehacer, que archiva)", async () => {
     await db.query(
       `insert into public.workouts (block_id, variation_index, description, source) values ($1, 1, '4x50Z6 C/1’', 'machine_generated')`,
@@ -151,6 +175,56 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
     expect(r.data.niveles.find((n) => n.nivel === 5)!.accion).toBe("ocupado_maquina");
     const n5 = (await fotoDeLaCelda(db, ids.zona, ids.objetivo)).find((f) => f.nivel === 5 && f.vi === 1)!;
     expect(n5.description).toBe("4x50Z6 C/1’");
+  });
+});
+
+/* ========================================================================== */
+/* «Bajar N… a todos los niveles»: el nivel entero (sustituye a propagateFamily)  */
+/* ========================================================================== */
+
+describe("generarNivelParaDiezNiveles — bajar un nivel entero", () => {
+  let db: PGlite;
+  let ids: { zona: number; objetivo: number };
+  beforeEach(async () => {
+    db = await catalogoEnMemoria();
+    // Su columna #1 escondida por debajo de N10, y en N5 #1 uno `unknown` (los 22 de natación·Z4 son así).
+    ids = await sembrarCelda(db, HABILIDAD, { filtro: (n, p) => !(p.vi === 1 && n < 10) });
+    await db.query(
+      `insert into public.workouts (block_id, variation_index, description, source) values ($1, 1, '4x50Z6 C/1’', 'unknown')`,
+      [bloqueDe(HABILIDAD, 5)],
+    );
+  }, 30_000);
+
+  it("vista previa sin escribir; escribe SU notación solo en los sitios vacíos (ni lo suyo ni el unknown); «Deshacer» exacto", async () => {
+    const antes = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    const c = clienteDe(db);
+    const previa = await generarNivelParaDiezNiveles(coordHabilidad, 10, { supabase: c as unknown as Cliente, userId: COACH, modo: "vista_previa" });
+    expect(previa.ok).toBe(true);
+    expect(c.escrituras()).toBe(0);
+    if (!previa.ok) return;
+    const uno = previa.data.peldanos.find((p) => p.variation_index === 1)!;
+    expect(uno.niveles.find((n) => n.nivel === 5)!.accion).toBe("ocupado_maquina");
+    // Los demás peldaños de N10 tienen su columna entera: nada que escribir.
+    for (const p of previa.data.peldanos.filter((x) => x.variation_index !== 1)) {
+      expect(p.niveles.filter((n) => n.accion === "escribir"), `#${p.variation_index}`).toEqual([]);
+    }
+
+    const r = await generarNivelParaDiezNiveles(coordHabilidad, 10, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const despues = await fotoDeLaCelda(db, ids.zona, ids.objetivo);
+    const escritos = despues.filter((f) => !antes.some((a) => a.id === f.id));
+    expect(escritos.length).toBe(8);
+    for (const f of escritos) {
+      expect(f.description.trim().length, `N${f.nivel}`).toBeGreaterThan(0);
+      expect(f.source).toBe("machine_generated");
+    }
+    // El unknown de N5 y todo lo que ya había, intactos.
+    for (const a of antes) expect(despues.find((f) => f.id === a.id)).toEqual(a);
+
+    const token = deshacerNivelEnDiezSchema.parse(JSON.parse(JSON.stringify(r.data.deshacer)));
+    expect(await deshacerNivelEnDiez(cliente(db), token)).toEqual({ ok: true });
+    expect(await fotoDeLaCelda(db, ids.zona, ids.objetivo)).toEqual(antes);
   });
 });
 
@@ -195,13 +269,36 @@ describe("escribirSemillaDelPlan — un peldaño suyo nuevo en un nivel con diez
     expect(await cuantas(db, `select 1 from public.peldanos_sustituidos`)).toBe(0);
   });
 
+  it("un hueco vivo del plan de un GRUPO también cuenta como «en uso» (no solo las asignaciones)", async () => {
+    // N7 son diez de máquina: el #10 en una asignación y el #9 solo en un hueco de grupo.
+    await db.query(`insert into public.workout_assignments (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 7, 10)]);
+    await db.query(`insert into public.group_plan_slots (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 7, 9)]);
+    // Y uno borrado no cuenta: el #8 estuvo en un hueco que ya no existe.
+    await db.query(`insert into public.group_plan_slots (workout_id, borrado_en) values ($1, now())`, [idEn(MANTENIMIENTO, 7, 8)]);
+    const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 7, texto);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.workout_id).toBe(idEn(MANTENIMIENTO, 7, 8));
+  });
+
   it("si los diez son SUYOS no toca nada: «nivel lleno» con la lista para preguntarle", async () => {
     const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 10, texto);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.nivel_lleno).toMatchObject({ nivel: 10, candidatos_maquina: [] });
     expect(r.nivel_lleno!.suyos).toHaveLength(10);
+    expect(r.nivel_lleno!.suyos.every((p) => p.en_uso === false)).toBe(true);
     expect(await cuantas(db, `select 1 from public.peldanos_sustituidos`)).toBe(0);
+  });
+
+  it("los SUYOS en uso salen marcados en la lista de «nivel lleno»", async () => {
+    await db.query(`insert into public.workout_assignments (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 10, 2)]);
+    await db.query(`insert into public.group_plan_slots (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 10, 5)]);
+    const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 10, texto);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    const enUso = r.nivel_lleno!.suyos.filter((p) => p.en_uso).map((p) => p.variation_index).sort();
+    expect(enUso).toEqual([2, 5]);
   });
 
   it("nunca uno suyo aunque se lo pidan por id", async () => {

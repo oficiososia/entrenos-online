@@ -5,8 +5,8 @@
  * - markBlockLevelLocked: ok:true cuando update OK, ok:false cuando error
  * - markPeldanoLocked: ok:true cuando update OK, ok:false cuando error
  *
- * Patrón de fake Supabase idéntico al usado en propagate-family.test.ts y
- * resolve-or-create-family.test.ts.
+ * Patrón de fake Supabase chainable (el de los tests de la propagación de
+ * familia, retirada el 16-oct).
  */
 
 import { describe, it, expect } from "vitest"
