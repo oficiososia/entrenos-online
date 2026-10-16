@@ -25,8 +25,8 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **224** |
-| Exports públicos | **1432** |
-| Con docblock propio | 822 (57 %) |
+| Exports públicos | **1433** |
+| Con docblock propio | 823 (57 %) |
 | Sin ningún llamante (bruto) | 441 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 72 |
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 76 | 692 | 4 | 81 |
-| `lib/workouts` | Modelo de entreno compartido | 46 | 353 | 1 | 41 |
+| `lib/workouts` | Modelo de entreno compartido | 46 | 354 | 1 | 41 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 138 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 193 | 0 | 5 |
@@ -394,25 +394,25 @@ Regla de escalado determinista por (zona × metodología × fase).
 
 DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más difíciles, sacadas de SU estructura y con SUS números.
 
-<sub>787 líneas · 15 exports · llamantes: 7 de app, 2 de test, 0 de script</sub>
+<sub>827 líneas · 15 exports · llamantes: 7 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `Columna` | tipo | Las cuatro columnas que no son «tuyo». | 2 | 1 | 0 |
-| `COLUMNAS` | const | *sin documentar* | 2 | 0 | 0 |
+| `COLUMNAS` | const | *sin documentar* | 2 | 1 | 0 |
 | `Derivada` | interfaz | Una derivada (contrato del §6). | 1 | 0 | 0 |
 | `FilaDerivada` | interfaz | Una fila de la rejilla: un peldaño suyo (o de máquina) y sus derivadas. | 0 | 1 | 0 |
 | `OpcionesDeDerivacion` | interfaz | Los parámetros de doctrina. Todos tienen valor por defecto; ninguno está enterrado. | 1 | 0 | 0 |
 | `OPCIONES_POR_DEFECTO` | const | Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). | 1 | 0 | 0 |
 | `ContextoDeCelda` | interfaz | *sin documentar* | 3 | 0 | 0 |
-| `contextoDeCelda` | función | Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. | 4 | 2 | 0 |
-| `granoSuyo` · | función | EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona de la celda (ver `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus dosis de la banda. `null` si no hay bastantes. | 0 | 0 | 0 |
+| `contextoDeCelda` | función | Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. | 4 | 3 | 0 |
+| `granoSuyo` · | función | EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona (ver `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus dosis de la banda en la celda; si la celda no tiene bastantes, las de su disciplina·zona (solo en ti… | 0 | 0 | 0 |
 | `elegirDosis` · | función | LA DOSIS NUEVA (§2.2): el valor más cercano a `dosis × escalón`, más allá del original, de (i) esa pieza en su columna, (ii) su vocabulario de la celda, (iii) el grano. `soloColumna` es la regla de `bajarTodas`: la pieza que está en el top… | 0 | 0 | 0 |
 | `fueraDelNivel` | función | ¿CABE ESTE VOLUMEN EN EL NIVEL? — su decisión del 15-oct (2): las versiones más fáciles y más difíciles se guardan en el MISMO nivel, como variantes suyas, así que no pueden pasar del peldaño suyo más grande del nivel de arriba ni quedarse… | 1 | 0 | 0 |
 | `dondeLoEscribe` | función | El peldaño suyo con ese texto, el más cercano al nivel de destino («N9·#1»). | 1 | 0 | 0 |
 | `PeldanoADerivar` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `derivarPeldano` | función | Las derivadas de UN peldaño (guardado o no), por columna, ordenadas: la primera es la de la casilla. Columnas vacías = ninguna derivada sobrevive a los rechazos (la casilla queda en blanco). | 1 | 1 | 0 |
-| `derivarNivel` | función | EL NIVEL: sus peldaños en SU orden (los de máquina también, con su procedencia) y las derivadas de cada uno (§3, layout A). | 1 | 1 | 0 |
+| `derivarNivel` | función | EL NIVEL: sus peldaños en SU orden (los de máquina también, con su procedencia) y las derivadas de cada uno (§3, layout A). | 1 | 2 | 0 |
 
 #### `lib/library/derivar/celda-queries.ts`
 
@@ -433,13 +433,13 @@ LEER UNA CELDA DE LA BASE para derivarla: sus diez niveles (con el volumen de zo
 
 LA CELDA QUE SE DERIVA — los datos de una coordenada disciplina × zona × objetivo (su «bloque») tal como los necesitan el oráculo, la derivación de un nivel y la generación para los diez niveles. Puro, sin BD.
 
-<sub>69 líneas · 6 exports · llamantes: 9 de app, 4 de test, 0 de script</sub>
+<sub>69 líneas · 6 exports · llamantes: 9 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `PeldanoDeCelda` | interfaz | *sin documentar* | 4 | 1 | 0 |
 | `NivelDeCelda` | interfaz | *sin documentar* | 1 | 0 | 0 |
-| `CeldaDerivable` | interfaz | *sin documentar* | 9 | 3 | 0 |
+| `CeldaDerivable` | interfaz | *sin documentar* | 9 | 4 | 0 |
 | `peldanosDelNivel` | función | Sus peldaños de un nivel, en SU orden. | 3 | 0 | 0 |
 | `peldanoEn` | función | El peldaño (nivel, variation_index), si existe. | 2 | 2 | 0 |
 | `escalon` | función | EL ESCALÓN entre dos niveles: volumen de zona del destino / el del origen (`zone_volume_*`, propuesta §2.2). Se usa la unidad que tengan LOS DOS niveles (metros si ambos la tienen; si no, segundos). `null` si no hay dato. | 1 | 0 | 0 |
@@ -448,7 +448,7 @@ LA CELDA QUE SE DERIVA — los datos de una coordenada disciplina × zona × obj
 
 EL PLAN DE «GENERAR PARA LOS DIEZ» — puro, sin base.
 
-<sub>326 líneas · 8 exports · llamantes: 4 de app, 1 de test, 0 de script</sub>
+<sub>326 líneas · 8 exports · llamantes: 4 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -459,7 +459,7 @@ EL PLAN DE «GENERAR PARA LOS DIEZ» — puro, sin base.
 | `Ocupacion` | tipo | Qué hay en el sitio (nivel, `variation_index` de la semilla). | 2 | 1 | 0 |
 | `OpcionesDeCadena` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `pesosDeNivel` · | función | LO QUE PESA CADA NIVEL de la celda, en la unidad de la semilla, como un índice relativo (el nivel 10 no tiene por qué valer 1). Paso a paso entre niveles vecinos: la razón de las medianas de SUS peldaños de los dos niveles si ambos tienen;… | 0 | 0 | 0 |
-| `planearDiezNiveles` | función | El plan de los diez niveles. `ocupacion` dice qué hay en cada sitio; el contexto trae la celda (sus peldaños, su tabla de salidas, su oráculo). | 3 | 1 | 0 |
+| `planearDiezNiveles` | función | El plan de los diez niveles. `ocupacion` dice qué hay en cada sitio; el contexto trae la celda (sus peldaños, su tabla de salidas, su oráculo). | 3 | 2 | 0 |
 
 #### `lib/library/derivar/maquina.ts`
 
@@ -481,15 +481,15 @@ LOS PELDAÑOS DE MÁQUINA DE UNA CELDA — la marca y qué se puede hacer con ca
 
 FIXTURE DEL ORÁCULO — sus peldaños de nueve celdas, tal como están en la base.
 
-<sub>842 líneas · 6 exports · llamantes: 1 de app, 14 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>842 líneas · 6 exports · llamantes: 1 de app, 15 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `PeldanoFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `NivelFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `CeldaFija` | interfaz | *sin documentar* | 1 | 2 | 0 |
-| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 9 | 0 |
-| `celdaDeFixture` | función | La celda del fixture en la forma que leen el oráculo y la derivación. | 0 | 3 | 0 |
+| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 10 | 0 |
+| `celdaDeFixture` | función | La celda del fixture en la forma que leen el oráculo y la derivación. | 0 | 4 | 0 |
 | `celdaFija` | función | Una celda del fixture por su coordenada. | 0 | 7 | 0 |
 
 #### `lib/library/derivar/oraculo.ts`
@@ -1330,7 +1330,7 @@ Cache de variaciones de workout_blocks.
 
 PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
-<sub>266 líneas · 14 exports · llamantes: 21 de app, 3 de test, 0 de script</sub>
+<sub>266 líneas · 14 exports · llamantes: 21 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1338,7 +1338,7 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 | `WorkoutSource` | tipo | *sin documentar* | 5 | 0 | 0 |
 | `SourceFamily` | tipo | Familias con las que se agrupa la procedencia de un vistazo. | 1 | 0 | 0 |
 | `SOURCE_FAMILY` | const | *sin documentar* | 1 | 1 | 0 |
-| `esDelEntrenador` | función | ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app. | 12 | 3 | 0 |
+| `esDelEntrenador` | función | ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app. | 12 | 4 | 0 |
 | `esDeMaquina` | función | ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`): generado, compuesto, o sin origen. Es la marca «máquina» del selector de peldaños, lo que la progresión automática NO recorre y lo que un peldaño suyo nuevo puede… | 6 | 1 | 0 |
 | `LineageBadgeVariant` · | tipo | Variante visual del Badge del repo (components/ui/badge.tsx). | 0 | 0 | 0 |
 | `LineageBadge` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -1737,7 +1737,7 @@ Generador PURO de explicaciones en lenguaje natural a partir de una `WorkoutStru
 
 LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 
-<sub>334 líneas · 12 exports · llamantes: 9 de app, 3 de test, 0 de script</sub>
+<sub>387 líneas · 13 exports · llamantes: 9 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1749,9 +1749,10 @@ LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 | `DEFAULT_MAX_REPS` | const | LA LEY DE REPETICIONES: «&lt;30 repeticiones SIEMPRE» (doctrina §2.2). El máximo que se escribe es 29. Lo aplican la rejilla vieja y los rechazos de la derivada (`summarizeWorkload(...).total_reps`). | 2 | 0 | 0 |
 | `pasoDePiscina` | función | Paso de redondeo PREFERIDO para un conjunto de distancias. | 1 | 2 | 0 |
 | `redondearAPiscina` | función | Redondea al múltiplo válido, sin bajar de un largo. | 1 | 2 | 0 |
-| `GRANO_DE_DOSIS_S` | const | LA REJILLA DE UNA DOSIS EN TIEMPO, por tramos. Lo que él escribe como `3’30`, `2’45"`, `17’` o `40"`. | 1 | 1 | 0 |
-| `GRANO_DE_DOSIS_M` | const | LA REJILLA DE UNA DOSIS EN METROS FUERA DEL AGUA (carrera, y la bici que va en metros). En natación manda la piscina (`pasoDePiscina`). | 1 | 1 | 0 |
-| `granoDeDosis` | función | El grano que toca a una dosis de ese tamaño en esa rejilla. | 1 | 1 | 0 |
+| `GRANO_DE_DOSIS_S` | const | LA REJILLA DE UNA DOSIS EN TIEMPO, por tramos. Lo que él escribe como `3’30`, `2’45"`, `17’` o `40"`. | 1 | 2 | 0 |
+| `GRANO_DE_DOSIS_M` | const | LA REJILLA DE UNA DOSIS EN METROS FUERA DEL AGUA (carrera, y la bici que va en metros). En natación manda la piscina (`pasoDePiscina`). | 1 | 2 | 0 |
+| `SUS_DOSIS_EN_TIEMPO` | const | SUS DOSIS EN TIEMPO DE CADA DISCIPLINA Y ZONA, fuera del agua: los valores (en segundos) que él escribe, todos los distintos. Es el vocabulario de la disciplina·zona, un escalón por encima del de la celda y por debajo de la rejilla general… | 1 | 1 | 0 |
+| `granoDeDosis` | función | El grano que toca a una dosis de ese tamaño en esa rejilla. | 1 | 2 | 0 |
 | `dosisEnSuRejilla` | función | UNA DOSIS LLEVADA A SU REJILLA, hacia arriba (`"techo"`), hacia abajo (`"suelo"`) o a la más cercana. Nunca por debajo de un grano. | 1 | 1 | 0 |
 
 #### `lib/workouts/grid-autofill.ts`
@@ -2031,7 +2032,7 @@ SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / 
 
 LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 
-<sub>656 líneas · 20 exports · llamantes: 10 de app, 4 de test, 0 de script</sub>
+<sub>656 líneas · 20 exports · llamantes: 10 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2050,7 +2051,7 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 | `pasoEn` · | función | El paso de una ruta (`"0.2.1"`). | 0 | 0 | 0 |
 | `OpcionesDeLectura` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `volumenDeTrabajo` | función | Volumen de trabajo de una estructura (sin la recuperación activa). | 1 | 0 | 0 |
-| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 9 | 4 | 0 |
+| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 9 | 5 | 0 |
 | `CambioPedido` | interfaz | *sin documentar* | 3 | 0 | 0 |
 | `Reescrito` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `reescribir` | función | Cambia NÚMEROS en su texto y comprueba con el lector que solo ha cambiado lo pedido. `null` si: · se pide mover un número `fijo` (`R=`, `r=` en metros — §8.2); · un valor no se puede escribir como él lo escribe; · el texto nuevo no se lee,… | 3 | 1 | 0 |
