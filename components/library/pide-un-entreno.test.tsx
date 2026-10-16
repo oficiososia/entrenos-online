@@ -15,12 +15,14 @@ const proponerConIA = vi.fn();
 const leerPedidoConIA = vi.fn();
 const guardarPropuestaEnLaBiblioteca = vi.fn();
 const deshacerGuardarPropuesta = vi.fn();
+const nivelesDelTextoCorregido = vi.fn();
 vi.mock("@/app/(app)/library/pedido-actions", () => ({
   buscarEntreno: (...a: unknown[]) => buscarEntreno(...a),
   proponerConIA: (...a: unknown[]) => proponerConIA(...a),
   leerPedidoConIA: (...a: unknown[]) => leerPedidoConIA(...a),
   guardarPropuestaEnLaBiblioteca: (...a: unknown[]) => guardarPropuestaEnLaBiblioteca(...a),
   deshacerGuardarPropuesta: (...a: unknown[]) => deshacerGuardarPropuesta(...a),
+  nivelesDelTextoCorregido: (...a: unknown[]) => nivelesDelTextoCorregido(...a),
 }));
 const generarDiezNiveles = vi.fn();
 vi.mock("@/app/(app)/library/generar-diez-niveles-actions", () => ({
@@ -60,6 +62,7 @@ const PROPUESTA: PropuestaParaEnsenar = {
   nivel: 10,
   principal: "8x3’Z4 r=2’Z1",
   contexto: null,
+  zonaDelResto: null,
   lineas: ["8x3’Z4 r=2’Z1"],
   pasos: [
     { papel: "descarga", texto: "6x3’Z4 r=2’Z1", etiqueta: null },
@@ -125,7 +128,8 @@ describe("PideUnEntreno", () => {
     fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
     await screen.findByRole("button", { name: "Deshacer" });
     expect(guardarPropuestaEnLaBiblioteca).toHaveBeenCalledWith(
-      expect.objectContaining({ pasos: ["6x3’Z4 r=2’Z1", "8x3’Z4 r=2’Z1", "9x3’Z4 r=2’Z1"], base: 1, nivel: 10, objetivo: "desarrollo_generico" }),
+      // Lo que se guarda, en la notación en que la biblioteca escribe (su lector, `leerEntreno`).
+      expect.objectContaining({ pasos: ["6x3'Z4 r=2'Z1", "8x3'Z4 r=2'Z1", "9x3'Z4 r=2'Z1"], base: 1, nivel: 10, objetivo: "desarrollo_generico" }),
     );
     fireEvent.click(screen.getByRole("button", { name: "Poner" }));
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, origen: "propuesto" })));
@@ -177,7 +181,7 @@ describe("PideUnEntreno", () => {
     expect(proponerConIA).toHaveBeenCalledTimes(2);
     expect(proponerConIA.mock.calls[1]![0]).toEqual(expect.objectContaining({ excluir: ["8x3’Z4 r=2’Z1"] }));
     const primera = screen.getAllByText("IA · nueva")[0]!.closest("tr")!;
-    expect(primera.textContent).toContain("5x6’Z4 r=3’Z1");
+    expect(primera.textContent).toContain("5x6'Z4 r=3'Z1");
   });
 
   it("si la IA falla sin propuesta: el motivo corto, sin fila nueva, y el botón vuelve", async () => {
@@ -255,5 +259,119 @@ describe("PideUnEntreno", () => {
     await screen.findByRole("button", { name: "Deshacer" });
     expect(onGuardado).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Poner" })).toBeNull();
+  });
+
+  describe("corregir lo propuesto antes de guardarlo", () => {
+    async function abrirPropuesta() {
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
+      proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+      nivelesDelTextoCorregido.mockResolvedValue({ ok: true, data: [{ nivel: 7, texto: "2x(5'PZ4 r=2'PZ2)R=10'" }, { nivel: 10, texto: "3x(5'PZ4 r=2'PZ2)R=10'" }] });
+      const onPoner = vi.fn();
+      render(<PideUnEntreno onPoner={onPoner} nivel={7} />);
+      escribir("2 h bici series Z4");
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
+      await screen.findByText("IA · nueva");
+      return onPoner;
+    }
+    function corregir(paso: string, texto: string) {
+      fireEvent.click(screen.getByRole("button", { name: new RegExp(`^${paso.replace("+", "\\+")}: `) }));
+      const campo = screen.getByRole("textbox", { name: paso });
+      fireEvent.change(campo, { target: { value: texto } });
+      fireEvent.keyDown(campo, { key: "Enter" });
+    }
+
+    it("tocar la principal la vuelve su campo; al corregirla se vuelve a medir: zona y ✓, lo que se copia y cómo le queda a cada nivel", async () => {
+      await abrirPropuesta();
+      const fila = screen.getByText("IA · nueva").closest("tr")!;
+      expect(fila.textContent).toContain("24’ ✓");
+      corregir("Semana 1", "3x(5'PZ4 r=2'PZ2)R=10'");
+      expect(screen.queryByRole("textbox", { name: "Semana 1" })).toBeNull();
+      const corregida = screen.getByText("IA · corregida").closest("tr")!;
+      expect(corregida.textContent).toContain("3x(5'PZ4 r=2'PZ2)R=10'");
+      // 15’ en zona; su escalera ya no cuadra (la descarga queda por encima): ✕, y lo dice.
+      expect(corregida.textContent).toContain("15’ ✕");
+      expect(screen.getByRole("list", { name: "Lo que falla" }).textContent).toMatch(/descarga no queda por debajo/);
+      expect(corregida.textContent).toMatch(/2 h · resto \d+’/);
+      // Lo que se copia: el marco alrededor de SU principal.
+      const copia = screen.getByText("Lo que se copia").nextElementSibling!.textContent!;
+      expect(copia).toContain("20’ progresivo\n3x(5'PZ4 r=2'PZ2)R=10'");
+      expect(copia).not.toContain("8x3'Z4");
+      // Cómo le queda a cada nivel: la misma cadena, con su texto.
+      await waitFor(() => expect(nivelesDelTextoCorregido).toHaveBeenCalledWith(expect.objectContaining({ texto: "3x(5'PZ4 r=2'PZ2)R=10'", nivel: 10, objetivo: "desarrollo_generico" })), { timeout: 2000 });
+      await waitFor(() => expect(screen.getByLabelText("Cómo le queda a cada nivel").textContent).toContain("2x(5'PZ4 r=2'PZ2)R=10'"));
+    });
+
+    it("lo que falla sale en rojo junto a SU paso y no impide guardar; Guardar manda lo de la pantalla y lo de la IA para decidir que es suyo; Poner usa lo corregido", async () => {
+      const onPoner = await abrirPropuesta();
+      guardarPropuestaEnLaBiblioteca.mockResolvedValue({ ok: true, data: { workout_ids: [5, 6, 7], base_id: 6, bloque_n: 1, deshacer: {} } });
+      corregir("+1", "9x3’Z5 r=2’Z1");
+      expect(screen.getByRole("note", { name: "Lo que falla en +1" }).textContent).toMatch(/zona de trabajo es Z5/);
+      expect(screen.queryByRole("note", { name: "Lo que falla en Semana 1" })).toBeNull();
+      expect(screen.getByText("IA · corregida").closest("tr")!.textContent).toContain("✕");
+      const guardar = screen.getByRole("button", { name: "Guardar en la biblioteca" }) as HTMLButtonElement;
+      expect(guardar.disabled).toBe(false);
+      corregir("Semana 1", "7x3’Z4 r=2’Z1");
+      fireEvent.click(guardar);
+      await screen.findByRole("button", { name: "Poner" });
+      expect(guardarPropuestaEnLaBiblioteca).toHaveBeenCalledWith(
+        expect.objectContaining({
+          pasos: ["6x3'Z4 r=2'Z1", "7x3'Z4 r=2'Z1", "9x3'Z5 r=2'Z1"],
+          originales: ["6x3'Z4 r=2'Z1", "8x3'Z4 r=2'Z1", "9x3'Z4 r=2'Z1"],
+          base: 1,
+        }),
+      );
+      // Guardado: ya no se corrige en su sitio.
+      expect(screen.queryByRole("button", { name: /^Semana 1: / })).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Poner" }));
+      await waitFor(() =>
+        expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, texto: "7x3'Z4 r=2'Z1", lineas: expect.arrayContaining(["7x3'Z4 r=2'Z1"]) })),
+      );
+    });
+
+    it("lo que escribe lo lee EL lector de la biblioteca: lo que no entiende sale en ámbar, como en el panel", async () => {
+      await abrirPropuesta();
+      fireEvent.click(screen.getByRole("button", { name: /^Semana 1: / }));
+      const campo = screen.getByRole("textbox", { name: "Semana 1" });
+      fireEvent.change(campo, { target: { value: "7x3’ Z4 r=2’ Z1 blabla" } });
+      expect(document.querySelector("[data-ambar]")?.textContent).toMatch(/Solo se ha podido leer una parte|No entiendo/);
+      fireEvent.change(campo, { target: { value: "7x3’ Z4 r=2’ Z1" } });
+      expect(document.querySelector("[data-ambar]")).toBeNull();
+      fireEvent.keyDown(campo, { key: "Escape" });
+      // Se ve como la biblioteca lo escribe: comillas rectas.
+      expect(screen.getByText("IA · corregida").closest("tr")!.textContent).toContain("7x3' Z4 r=2' Z1");
+    });
+
+    it("si la principal corregida no baja a algún nivel, la tabla lo dice en rojo («sin derivar») y no queda vacía; guardar sigue siendo suyo", async () => {
+      await abrirPropuesta();
+      nivelesDelTextoCorregido.mockResolvedValue({ ok: true, data: [{ nivel: 7, texto: null }, { nivel: 10, texto: "8x10' PZ4 r=2' PZ2" }] });
+      corregir("Semana 1", "8x10' PZ4 r=2' PZ2");
+      const tabla = await screen.findByRole("table", { name: "Cómo le queda a cada nivel" });
+      await waitFor(() => expect(tabla.textContent).toContain("sin derivar"), { timeout: 2000 });
+      const fila7 = [...tabla.querySelectorAll("tr")].find((f) => f.querySelector("th")?.textContent === "N7")!;
+      expect(fila7.querySelector(".text-destructive")?.textContent).toBe("sin derivar");
+      expect(screen.getByRole("list", { name: "Lo que falla" }).textContent).toMatch(/sin derivar en N7/);
+      expect(screen.getByText("IA · corregida").closest("tr")!.textContent).toContain("✕");
+      expect((screen.getByRole("button", { name: "Guardar en la biblioteca" }) as HTMLButtonElement).disabled).toBe(false);
+    });
+
+    it("Deshacer vuelve a lo de la IA; y guardado, lo quita de la biblioteca y vuelve también", async () => {
+      await abrirPropuesta();
+      expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
+      corregir("Semana 1", "7x3’Z4 r=2’Z1");
+      fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+      expect(screen.getByText("IA · nueva").closest("tr")!.textContent).toContain("8x3'Z4 r=2'Z1");
+      expect(screen.queryByRole("button", { name: "Deshacer" })).toBeNull();
+      expect(deshacerGuardarPropuesta).not.toHaveBeenCalled();
+
+      guardarPropuestaEnLaBiblioteca.mockResolvedValue({ ok: true, data: { workout_ids: [5, 6, 7], base_id: 6, bloque_n: 1, deshacer: { zona: "Z4" } } });
+      deshacerGuardarPropuesta.mockResolvedValue({ ok: true, data: null });
+      corregir("Semana 1", "7x3’Z4 r=2’Z1");
+      fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Deshacer" }));
+      await waitFor(() => expect(deshacerGuardarPropuesta).toHaveBeenCalledWith({ zona: "Z4" }));
+      await screen.findByText("IA · nueva");
+      expect(screen.getByRole("button", { name: "Semana 1: 8x3'Z4 r=2'Z1" })).toBeTruthy();
+    });
   });
 });

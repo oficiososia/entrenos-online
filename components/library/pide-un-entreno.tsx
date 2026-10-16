@@ -24,9 +24,20 @@
  *     guarda.
  * Cómo le queda a cada nivel lo pinta LA tabla del pop-up (`TablaDeNiveles`,
  * selector-del-hueco.tsx), no una propia.
- * Lo que propone la IA solo se escribe al pulsar «Guardar en la biblioteca»
- * (suyo, con los otros niveles) y tiene «Deshacer». Sin textos que expliquen;
- * todo lo que se toca mide 44 px o más (iPad).
+ * Lo propuesto se CORRIGE en su sitio antes de guardarlo (16-oct: «que se
+ * pueda editar, no solo ver»): la principal y cada paso de la escalera se
+ * tocan y son la caja del panel «Escribir un entreno», leída por SU lector
+ * (`leerEntreno`): se ve y se guarda en la notación en que la biblioteca
+ * escribe sus peldaños. Cada tecla vuelve a medir con lo mismo que lo de la IA
+ * (`remedirPropuesta`,
+ * `lib/library/pedido/editar-propuesta.ts`): la zona y su ✓, el TOTAL, «lo que
+ * se copia» y, con una pausa, cómo le queda a cada nivel (la misma cadena, en
+ * el servidor). Lo que falla sale en rojo junto a su paso y NO impide guardar.
+ * Lo que propone la IA solo se escribe al pulsar «Guardar en la biblioteca»:
+ * lo que hay en la pantalla, suyo (aprobado lo intacto, escrito por él lo
+ * corregido), con los otros niveles. «Deshacer» vuelve a lo de la IA (y, si
+ * estaba guardado, lo quita). Sin textos que expliquen; todo lo que se toca
+ * mide 44 px o más (iPad).
  */
 
 import * as React from "react";
@@ -43,11 +54,22 @@ import {
   deshacerGuardarPropuesta,
   guardarPropuestaEnLaBiblioteca,
   leerPedidoConIA,
+  nivelesDelTextoCorregido,
   proponerConIA,
   type BusquedaEnPantalla,
   type PropuestaGuardadaEnPantalla,
 } from "@/app/(app)/library/pedido-actions";
 import { generarDiezNiveles } from "@/app/(app)/library/generar-diez-niveles-actions";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  leerPaso,
+  nivelesSinDerivar,
+  pasoEditado,
+  remedirPropuesta,
+  violacionSinDerivar,
+  type LecturaDelPaso,
+  type PapelDelPaso,
+} from "@/lib/library/pedido/editar-propuesta";
 import { leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
 import type { FilaDelPedido } from "@/lib/library/pedido/buscar";
 import type { PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
@@ -115,6 +137,15 @@ function tiempo(s: number | null | undefined): string {
 function medida(v: number | null, unidad: "s" | "m"): string {
   if (v == null) return "—";
   return unidad === "m" ? `${Math.round(v)} m` : tiempo(v);
+}
+
+/**
+ * Lo que suma de verdad la sesión entera, si quien la midió lo trae (`total`,
+ * con el resto redondeado); si no, `null` y se enseña lo pedido.
+ */
+function totalDe(x: object): number | null {
+  const t = (x as { total?: number | null }).total;
+  return typeof t === "number" && t > 0 ? t : null;
 }
 
 const OBJETIVO_CORTO = new Map(SCAFFOLD_OBJECTIVES.map((o) => [o.code, o.short]));
@@ -403,7 +434,11 @@ function FilaEncontrada({
           <span className="block text-muted-foreground">{OBJETIVO_CORTO.get(fila.objetivo) ?? fila.objetivo}</span>
         </td>
         <td className="py-2 pr-2 font-mono text-xs tabular-nums">
-          {fila.sin_total ? "sin total" : pedidoS != null ? `${tiempo(pedidoS)} · resto ${medida(fila.resto, fila.unidad)}` : medida(fila.principal, fila.unidad)}
+          {fila.sin_total
+            ? "sin total"
+            : pedidoS != null
+              ? `${medida(totalDe(fila) ?? pedidoS, fila.unidad)} · resto ${medida(fila.resto, fila.unidad)}`
+              : medida(fila.principal, fila.unidad)}
         </td>
         <td className={cn("py-2 font-mono text-xs tabular-nums", fila.en_banda === false && "text-amber-700 dark:text-amber-300")}>
           {medida(fila.volumen, fila.unidad)}
@@ -444,6 +479,101 @@ function FilaEncontrada({
 /* La propuesta de la IA                                                        */
 /* ========================================================================== */
 
+/** El nombre de cada paso en la escalera (y de su campo al corregirlo). */
+function nombreDelPaso(papel: PapelDelPaso, i: number, base: number, conEscalera: boolean): string {
+  if (!conEscalera) return "Principal";
+  return papel === "descarga" ? "Descarga" : papel === "base" ? "Semana 1" : `+${i - base}`;
+}
+
+/**
+ * Un texto suyo que se corrige en su sitio: se toca y es la caja del panel
+ * «Escribir un entreno» (su texto, y debajo lo que entiende el lector de la
+ * biblioteca, `leerEntreno`, con el ámbar del panel); Intro, Esc o tocar fuera
+ * lo cierra.
+ */
+function TextoCorregible({
+  texto,
+  lectura,
+  nombre,
+  editando,
+  onEditar,
+  onCerrar,
+  onCambiar,
+  bloqueado,
+}: {
+  texto: string;
+  lectura: LecturaDelPaso;
+  nombre: string;
+  editando: boolean;
+  onEditar: () => void;
+  onCerrar: () => void;
+  onCambiar: (t: string) => void;
+  bloqueado: boolean;
+}) {
+  const caja = React.useRef<HTMLTextAreaElement>(null);
+  React.useEffect(() => {
+    const t = caja.current;
+    if (!editando || !t) return;
+    t.focus();
+    t.setSelectionRange(t.value.length, t.value.length);
+  }, [editando]);
+
+  // Lo que el lector no entiende, con las palabras del panel; y si se queda con
+  // una parte, lo que se guardaría.
+  const lectorDice = lectura.ambar ? (
+    <span className="block px-1 text-amber-700 dark:text-amber-500" data-ambar>
+      {lectura.atascoEn ? (
+        <>
+          No entiendo «<span className="font-mono">{lectura.atascoEn}</span>»
+        </>
+      ) : (
+        "Solo se ha podido leer una parte"
+      )}
+    </span>
+  ) : lectura.recortado && texto.trim() ? (
+    <span className="block px-1 text-muted-foreground">
+      Se guarda «<span className="font-mono">{lectura.leido}</span>»
+    </span>
+  ) : null;
+
+  if (bloqueado) return <span className="block py-1 font-mono">{lectura.leido || texto}</span>;
+  if (!editando) {
+    return (
+      <>
+        <button
+          type="button"
+          onClick={onEditar}
+          aria-label={`${nombre}: ${texto || "vacío"}`}
+          className="block min-h-11 w-full rounded px-1 text-left font-mono underline decoration-dotted decoration-muted-foreground/60 underline-offset-4 hover:bg-muted/60"
+        >
+          {texto || "—"}
+        </button>
+        {lectorDice}
+      </>
+    );
+  }
+  return (
+    <>
+      <Textarea
+        ref={caja}
+        value={texto}
+        onChange={(e) => onCambiar(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" || (e.key === "Enter" && !e.shiftKey)) {
+            e.preventDefault();
+            onCerrar();
+          }
+        }}
+        onBlur={onCerrar}
+        rows={2}
+        aria-label={nombre}
+        className={cn("min-h-11 font-mono text-sm leading-relaxed", lectura.ambar && texto.trim() && "border-amber-500 ring-1 ring-amber-500")}
+      />
+      {lectorDice}
+    </>
+  );
+}
+
 function FilaPropuesta({
   propuesta,
   busqueda,
@@ -465,36 +595,115 @@ function FilaPropuesta({
   const [guardado, setGuardado] = React.useState<PropuestaGuardadaEnPantalla | null>(null);
   const [trabajando, setTrabajando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // Lo que él corrige: un texto por paso, en el orden de la escalera.
+  // Lo que él corrige: un texto por paso, en el orden de la escalera, en la
+  // notación en que la biblioteca lo escribe (lo de la IA, leído por su lector).
+  const deLaIA = React.useMemo(
+    () => propuesta.pasos.map((p) => leerPaso(p.texto, busqueda.pedido.disciplina).leido),
+    [propuesta.pasos, busqueda.pedido.disciplina],
+  );
+  const [textos, setTextos] = React.useState<string[]>(deLaIA);
+  const [editando, setEditando] = React.useState<number | null>(null);
   const pedido = busqueda.pedido;
-  const base = Math.max(0, propuesta.pasos.findIndex((p) => p.papel === "base"));
+  const conEscalera = propuesta.pasos.length > 1;
+
+  // Cada tecla, LA MISMA medida y verificación que lo de la IA.
+  const r = React.useMemo(
+    () =>
+      remedirPropuesta({
+        pedido,
+        nivel: propuesta.nivel,
+        contexto: propuesta.contexto,
+        zonaDelResto: propuesta.zonaDelResto ?? null,
+        // Lo de la IA como lo lee la biblioteca: un recorte del lector no es una corrección suya.
+        originales: propuesta.pasos.map((p, i) => ({ papel: p.papel, texto: deLaIA[i] ?? p.texto })),
+        textos,
+      }),
+    [pedido, propuesta, textos, deLaIA],
+  );
+  const base = r.base;
+
+  // Cómo le queda a cada nivel: la de la IA, o —si corrigió la principal— la
+  // misma cadena con su texto (en el servidor, sin escribir).
+  const principalOriginal = deLaIA[base] ?? propuesta.principal;
+  const principalCorregida = pasoEditado(principalOriginal, r.principal) && r.principal.length > 0;
+  const [nivelesCorregidos, setNivelesCorregidos] = React.useState<{ texto: string; niveles: PropuestaParaEnsenar["niveles"] } | null>(null);
+  React.useEffect(() => {
+    if (!principalCorregida || !pedido.disciplina || !pedido.zona) return;
+    let vivo = true;
+    const t = setTimeout(async () => {
+      const x = await nivelesDelTextoCorregido({
+        disciplina: pedido.disciplina!,
+        zona: pedido.zona!,
+        objetivo: propuesta.objetivo,
+        nivel: propuesta.nivel,
+        texto: r.principal,
+      });
+      if (vivo && x.ok) setNivelesCorregidos({ texto: r.principal, niveles: x.data });
+    }, 400);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [principalCorregida, r.principal, pedido.disciplina, pedido.zona, propuesta.objetivo, propuesta.nivel]);
+  const nivelesAlDia = !principalCorregida || nivelesCorregidos?.texto === r.principal;
+  const nivelesEnsenados = principalCorregida ? (nivelesCorregidos?.niveles ?? propuesta.niveles) : propuesta.niveles;
+  // Lo que la cadena no baja (corregida o no): en rojo en la tabla y en lo que falla.
+  const sinDerivar = nivelesAlDia ? nivelesSinDerivar(nivelesEnsenados, propuesta.nivel) : [];
+  const lineaSinDerivar = r.editada ? violacionSinDerivar(sinDerivar) : null;
+
+  // Sin tocar, lo que dijo la verificación de la IA (incluye «ya lo tienes» y
+  // «sin derivar»); tocado, lo de ahora.
+  const ok = r.editada ? r.ok && lineaSinDerivar == null : propuesta.ok;
+  const sueltas = r.editada
+    ? [...r.violacionesDeLaEscalera, ...(lineaSinDerivar ? [lineaSinDerivar] : [])]
+    : propuesta.violaciones.filter((v) => !r.violaciones.includes(v) || r.violacionesDeLaEscalera.includes(v));
+
+  function corregir(i: number, t: string) {
+    setTextos((ts) => ts.map((x, k) => (k === i ? t : x)));
+  }
+
+  function volverALaDeLaIA() {
+    setTextos(deLaIA);
+    setEditando(null);
+    setNivelesCorregidos(null);
+  }
 
   async function guardar() {
     if (!pedido.disciplina || !pedido.zona) return;
+    setEditando(null);
     setTrabajando(true);
     setError(null);
-    const r = await guardarPropuestaEnLaBiblioteca({
+    const x = await guardarPropuestaEnLaBiblioteca({
       disciplina: pedido.disciplina,
       zona: pedido.zona,
       objetivo: propuesta.objetivo,
       nivel: propuesta.nivel,
-      pasos: propuesta.pasos.map((p) => p.texto),
+      // Lo que hay en la pantalla, como lo lee la biblioteca; lo que difiera de
+      // la IA se guarda como suyo escrito.
+      pasos: r.pasos.map((p) => p.lectura.leido),
+      originales: deLaIA,
       contexto: propuesta.contexto,
       base,
     });
     setTrabajando(false);
-    if (!r.ok) return setError(r.error);
-    setGuardado(r.data);
+    if (!x.ok) return setError(x.error);
+    setGuardado(x.data);
     onGuardado?.();
   }
 
+  /** «Deshacer»: vuelve a lo que propuso la IA; si estaba guardado, lo quita antes. */
   async function deshacer() {
-    if (!guardado) return;
-    setTrabajando(true);
-    const r = await deshacerGuardarPropuesta(guardado.deshacer);
-    setTrabajando(false);
-    if (!r.ok) return setError(r.error);
-    setGuardado(null);
-    onGuardado?.();
+    if (guardado) {
+      setTrabajando(true);
+      const x = await deshacerGuardarPropuesta(guardado.deshacer);
+      setTrabajando(false);
+      if (!x.ok) return setError(x.error);
+      setGuardado(null);
+      onGuardado?.();
+    }
+    setError(null);
+    volverALaDeLaIA();
   }
 
   async function poner() {
@@ -502,8 +711,8 @@ function FilaPropuesta({
     setTrabajando(true);
     await onPoner({
       workout_id: guardado.base_id,
-      texto: propuesta.principal,
-      lineas: propuesta.lineas,
+      texto: r.principal,
+      lineas: r.lineas,
       nivel: propuesta.nivel,
       duracion_s: pedido.duracionS,
       origen: "propuesto",
@@ -511,15 +720,17 @@ function FilaPropuesta({
     setTrabajando(false);
   }
 
-  const textoEn = new Map(propuesta.niveles.map((n) => [n.nivel, n.texto] as const));
-  textoEn.set(propuesta.nivel, textoEn.get(propuesta.nivel) ?? propuesta.principal);
+  const textoEn = new Map(nivelesEnsenados.map((n) => [n.nivel, n.texto] as const));
+  textoEn.set(propuesta.nivel, principalCorregida ? r.principal : (textoEn.get(propuesta.nivel) ?? propuesta.principal));
   const filasDeNiveles: FilaDeNivel[] = (
     niveles ? nivelesDeLaTabla(niveles) : [...textoEn.keys()].sort((a, b) => b - a).map((nivel) => ({ nivel, nombres: [] }))
   ).map(({ nivel, nombres }) => {
     const t = textoEn.get(nivel) ?? null;
     // Lo de N10 es suyo al guardarlo; los otros niveles, de máquina (§8.2).
-    return { nivel, nombres, texto: t, maquina: t != null && nivel !== propuesta.nivel };
+    return { nivel, nombres, texto: t, maquina: t != null && nivel !== propuesta.nivel, sinDerivar: sinDerivar.includes(nivel) };
   });
+  const unidad = r.medida.unidad ?? (pedido.disciplina === "natacion" ? "m" : "s");
+
   return (
     <>
       <tr className={cn("cursor-pointer border-b border-border/60 align-top", abierta && "bg-muted/40")} onClick={onAbrir}>
@@ -527,43 +738,71 @@ function FilaPropuesta({
           <span className="flex min-h-11 items-start gap-1">
             {abierta ? <ChevronDown className="mt-0.5 size-4 shrink-0" /> : <ChevronRight className="mt-0.5 size-4 shrink-0" />}
             <span className="font-mono text-xs leading-relaxed">
-              {propuesta.principal}
+              {r.principal || "—"}
               {propuesta.contexto ? <span className="block font-sans text-muted-foreground">{propuesta.contexto}</span> : null}
             </span>
           </span>
         </td>
         <td className="py-2 pr-2 text-xs">
-          IA · nueva
+          {r.editada ? "IA · corregida" : "IA · nueva"}
           <span className="block text-muted-foreground">{OBJETIVO_CORTO.get(propuesta.objetivo) ?? propuesta.objetivo}</span>
         </td>
-        <td className="py-2 pr-2 font-mono text-xs tabular-nums">{pedido.duracionS != null ? tiempo(pedido.duracionS) : "—"}</td>
-        <td className={cn("py-2 font-mono text-xs", !propuesta.ok && "text-destructive")}>{propuesta.ok ? "✓" : "✕"}</td>
+        <td className="py-2 pr-2 font-mono text-xs tabular-nums">
+          {pedido.duracionS != null
+            ? r.marco
+              ? `${medida((r.editada ? null : totalDe(propuesta)) ?? r.total ?? pedido.duracionS, r.marco.unidad)} · resto ${medida(r.marco.resto, r.marco.unidad)}`
+              : tiempo(pedido.duracionS)
+            : medida(r.medida.total, unidad)}
+        </td>
+        <td className={cn("py-2 font-mono text-xs tabular-nums", !ok && "text-destructive")}>
+          {medida(r.medida.volumen, unidad)} {ok ? "✓" : "✕"}
+        </td>
       </tr>
       {abierta ? (
         <tr className="border-b border-border/60">
           <td colSpan={4} className="pb-3">
             <div className="flex flex-col gap-2">
-              <EntrenoEntero workoutId={null} descripcion={propuesta.lineas.join("\n")} duracionS={null} volumenM={null} tss={null} />
+              <EntrenoEntero workoutId={null} descripcion={r.lineas.join("\n")} duracionS={null} volumenM={null} tss={null} />
 
-              {propuesta.pasos.length > 1 ? (
-                <table className="w-full border-collapse text-xs" aria-label="Escalera del bloque">
-                  <tbody>
-                    {propuesta.pasos.map((p, i) => (
-                      <tr key={i} className="border-b border-border/40">
-                        <td className="w-20 py-1 text-muted-foreground">{p.papel === "descarga" ? "Descarga" : p.papel === "base" ? "Semana 1" : `+${i - base}`}</td>
-                        <td className="py-1 font-mono">{p.texto}</td>
-                        <td className="py-1 text-right text-muted-foreground">{p.etiqueta ?? ""}</td>
+              <table className="w-full border-collapse text-xs" aria-label={conEscalera ? "Escalera del bloque" : "Principal"}>
+                <tbody>
+                  {r.pasos.map((p, i) => {
+                    const nombre = nombreDelPaso(p.papel, i, base, conEscalera);
+                    return (
+                      <tr key={i} className="border-b border-border/40 align-top">
+                        <td className="w-20 py-1 pt-3 text-muted-foreground">{nombre}</td>
+                        <td className="py-1">
+                          <TextoCorregible
+                            texto={p.texto}
+                            lectura={p.lectura}
+                            nombre={nombre}
+                            editando={editando === i}
+                            onEditar={() => setEditando(i)}
+                            onCerrar={() => setEditando((e) => (e === i ? null : e))}
+                            onCambiar={(t) => corregir(i, t)}
+                            bloqueado={guardado != null || trabajando}
+                          />
+                          {p.violaciones.length > 0 ? (
+                            <span className="block px-1 text-destructive" role="note" aria-label={`Lo que falla en ${nombre}`}>
+                              ✕ {p.violaciones.join(" · ")}
+                            </span>
+                          ) : null}
+                        </td>
+                        <td className="w-14 py-1 pt-3 text-right font-mono tabular-nums text-muted-foreground">{medida(p.volumen, p.unidad ?? unidad)}</td>
+                        <td className="w-28 py-1 pt-3 text-right text-muted-foreground">{p.etiqueta ?? ""}</td>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              ) : null}
+                    );
+                  })}
+                </tbody>
+              </table>
 
-              <TablaDeNiveles filas={filasDeNiveles} etiqueta="Cómo le queda a cada nivel" />
+              <div className={cn(!nivelesAlDia && "opacity-50")} aria-busy={!nivelesAlDia}>
+                <TablaDeNiveles filas={filasDeNiveles} etiqueta="Cómo le queda a cada nivel" />
+              </div>
 
-              {propuesta.violaciones.length > 0 ? (
+              {sueltas.length > 0 ? (
                 <ul className="flex flex-col gap-0.5 text-xs text-destructive" aria-label="Lo que falla">
-                  {propuesta.violaciones.map((v, i) => (
+                  {sueltas.map((v, i) => (
                     <li key={i}>✕ {v}</li>
                   ))}
                 </ul>
@@ -571,22 +810,28 @@ function FilaPropuesta({
 
               <div className="flex flex-wrap gap-2">
                 {guardado ? (
-                  <>
-                    {onPoner ? (
-                      <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando}>
-                        Poner
-                      </Button>
-                    ) : null}
-                    <Button type="button" variant="outline" className="min-h-11" onClick={deshacer} disabled={trabajando}>
-                      Deshacer
+                  onPoner ? (
+                    <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando}>
+                      Poner
                     </Button>
-                  </>
+                  ) : null
                 ) : (
-                  <Button type="button" className="min-h-11" onClick={guardar} disabled={!propuesta.ok || trabajando}>
+                  <Button
+                    type="button"
+                    className="min-h-11"
+                    onClick={guardar}
+                    // Lo corregido manda su palabra: lo que falla se enseña, no impide guardar.
+                    disabled={(!r.editada && !propuesta.ok) || r.conVacio || trabajando}
+                  >
                     {trabajando ? <Loader2 className="size-4 animate-spin" /> : null}
                     Guardar en la biblioteca
                   </Button>
                 )}
+                {guardado || r.editada ? (
+                  <Button type="button" variant="outline" className="min-h-11" onClick={deshacer} disabled={trabajando}>
+                    Deshacer
+                  </Button>
+                ) : null}
               </div>
               {error ? (
                 <p role="alert" className="text-sm text-destructive">
