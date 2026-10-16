@@ -1,8 +1,10 @@
 /**
- * EL PERIODO DE LA CURVA DE POTENCIA — qué días mira la curva MMP de la
- * pestaña «Carga» (`app/(app)/athletes/[id]/analysis/page.tsx`) y contra qué
- * días se compara. Vive en la URL (`?curva=…`), así el enlace se comparte y la
- * curva se pinta en el servidor.
+ * EL PERIODO DE LA PESTAÑA «CARGA» — qué días miran la tabla de volúmenes
+ * (`volumenes.ts`) y la curva MMP de la pestaña «Carga»
+ * (`app/(app)/athletes/[id]/analysis/page.tsx`), y contra qué días se
+ * comparan. Nació para la curva, de ahí los nombres (`?curva=…`): se quedan
+ * para no romper enlaces. Vive en la URL, así el enlace se comparte y todo se
+ * pinta en el servidor.
  *
  * Periodos: 30 d · 90 d (el de siempre, por defecto) · 6 meses · 1 año ·
  * temporada actual · temporada anterior · todo · fechas (desde–hasta). La
@@ -18,8 +20,8 @@
  * Unas fechas que no valen no rompen la pantalla: la curva cae a 90 d y el
  * motivo viaja en `aviso` para que el formulario lo diga.
  *
- * Puro (sin BD ni Next). Lo llaman la página de análisis y
- * `components/strava/selector-periodo-curva.tsx`.
+ * Puro (sin BD ni Next). Lo llaman la página de análisis,
+ * `components/strava/selector-periodo-curva.tsx` y `volumenes.ts`.
  */
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
 import { daysBetween, formatDate, parseDate, shiftIso } from "@/lib/periodization/utils";

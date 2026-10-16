@@ -1,9 +1,10 @@
 /**
  * Traduce el `sport_type` de Strava a la disciplina interna
- * (`sportToDiscipline`) y a una etiqueta legible (`sportLabel`).
+ * (`sportToDiscipline`), dice si es fuerza (`esDeporteDeFuerza`) y da una
+ * etiqueta legible (`sportLabel`).
  *
- * Lo llaman `lib/strava/coach-queries.ts`, `lib/strava/metrics.ts` y
- * `components/strava/activities-table.tsx`.
+ * Lo llaman `lib/strava/coach-queries.ts`, `lib/strava/metrics.ts`,
+ * `lib/strava/volumenes.ts` y `components/strava/activities-table.tsx`.
  */
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 
@@ -35,6 +36,22 @@ export function sportToDiscipline(
     default:
       return null;
   }
+}
+
+/**
+ * Los `sport_type` (vocabulario de Strava) que son FUERZA: el gimnasio hecho.
+ * `WeightTraining` es lo que guardan las tres fuentes (Strava; TrainingPeaks
+ * lo pone a su «Strength», `lib/importacion-tp/deporte.ts`, y a los .FIT de
+ * `strength_training`); `Crossfit` es la otra sesión de gimnasio de Strava.
+ * No tienen disciplina (`sportToDiscipline` → `null`): el PMC no los cuenta.
+ * Lo usa la tabla de volúmenes (`lib/strava/volumenes.ts`), que los pone en la
+ * misma columna que el `gimnasio` planificado.
+ */
+export const DEPORTES_DE_FUERZA: readonly string[] = ["WeightTraining", "Crossfit"];
+
+/** ¿Es una sesión de fuerza (gimnasio)? */
+export function esDeporteDeFuerza(sport: string | null | undefined): boolean {
+  return sport != null && DEPORTES_DE_FUERZA.includes(sport);
 }
 
 /** Etiqueta humana del sport_type de Strava (fallback). */

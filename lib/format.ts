@@ -93,13 +93,22 @@ export function formatDuration(seconds: number | null | undefined): string {
  * Opciones (las celdas h:mm de la Foto, que se editan y se vuelven a leer):
  * `sinValor` es lo que se pinta sin dato (por defecto `"—"`) y
  * `negativoComoCero` pinta un negativo como `"0:00"` en vez de «sin valor».
+ *
+ * `conSigno` es para una DIFERENCIA (la fila Δ de la tabla de volúmenes):
+ * `+3:20` · `-1:05` · `0:00`, con el mismo signo que `formatNumberConSigno`
+ * (redondeado al minuto ANTES del signo: −20 s es `0:00`, no `-0:00`).
  */
 export function formatHorasMinutos(
   seconds: number | null | undefined,
-  opts: { sinValor?: string; negativoComoCero?: boolean } = {},
+  opts: { sinValor?: string; negativoComoCero?: boolean; conSigno?: boolean } = {},
 ): string {
   const sinValor = opts.sinValor ?? "—";
   if (seconds == null || !Number.isFinite(seconds)) return sinValor;
+  if (opts.conSigno) {
+    const minutos = Math.round(seconds / 60);
+    if (minutos === 0) return formatHorasMinutos(0);
+    return `${minutos > 0 ? "+" : "-"}${formatHorasMinutos(Math.abs(minutos) * 60)}`;
+  }
   if (seconds < 0 && !opts.negativoComoCero) return sinValor;
   const minutosTotales = Math.max(0, Math.round(seconds / 60));
   const h = Math.floor(minutosTotales / 60);

@@ -230,9 +230,22 @@ function aplicarFiltro(q: Consulta, f: FiltroActividades): Consulta {
 }
 
 /**
+ * EL ORDEN DE LECTURA: por comienzo y, a igualdad, por `id` (la clave de cada
+ * tabla). Sin el desempate, paginar con `range` puede REPETIR o PERDER filas:
+ * Postgres no promete el mismo orden entre empates de una página a la
+ * siguiente, y en TrainingPeaks los empates son la norma (`start_date_local`
+ * es la medianoche de su día: dos sesiones el mismo día empatan siempre). Lo
+ * mismo que hace `lib/corpus/sesiones.ts` con su `huella`.
+ */
+function enOrdenEstable(q: Consulta, ascending: boolean): Consulta {
+  return q.order("start_date_local", { ascending }).order("id", { ascending });
+}
+
+/**
  * Lee filas de una tabla con el filtro dado: por asignaciones (en tramos de
  * 100 ids, que una URL con cientos de uuids se pasa de largo), las N más
- * recientes, o todas las de la ventana (paginando).
+ * recientes, o todas las de la ventana (paginando). Siempre en orden estable
+ * (`enOrdenEstable`): cada página sigue donde acabó la anterior.
  */
 async function leerTabla<T>(
   construir: () => Consulta,
@@ -243,7 +256,7 @@ async function leerTabla<T>(
     for (let i = 0; i < f.asignaciones.length; i += 100) {
       const parte = f.asignaciones.slice(i, i + 100);
       const r = await leerTodas<T>((desde, hasta) =>
-        aplicarFiltro(construir(), f).in("matched_assignment_id", parte).range(desde, hasta),
+        enOrdenEstable(aplicarFiltro(construir(), f).in("matched_assignment_id", parte), true).range(desde, hasta),
       );
       if (r.error) return r;
       filas.push(...r.filas);
@@ -251,14 +264,10 @@ async function leerTabla<T>(
     return { filas, error: null };
   }
   if (f.limite != null) {
-    const { data, error } = await aplicarFiltro(construir(), f)
-      .order("start_date_local", { ascending: false })
-      .limit(f.limite);
+    const { data, error } = await enOrdenEstable(aplicarFiltro(construir(), f), false).limit(f.limite);
     return { filas: (data ?? []) as T[], error };
   }
-  return leerTodas<T>((desde, hasta) =>
-    aplicarFiltro(construir(), f).order("start_date_local", { ascending: true }).range(desde, hasta),
-  );
+  return leerTodas<T>((desde, hasta) => enOrdenEstable(aplicarFiltro(construir(), f), true).range(desde, hasta));
 }
 
 async function leerStrava(

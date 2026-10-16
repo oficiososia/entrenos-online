@@ -15,14 +15,17 @@ import {
 } from "@/lib/strava/periodo-curva";
 
 /**
- * El periodo de la curva de potencia — server component, sin estado: cada
+ * El periodo de la pestaña «Carga» — UNO para la pestaña: lo siguen la tabla
+ * de volúmenes y la curva de potencia. Server component, sin estado: cada
  * botón es un enlace a la misma página con `?curva=…` (el periodo vive en la
- * URL, `lib/strava/periodo-curva.ts`). «Fechas» abre un formulario GET
- * (`next/form`: navega sin recargar) con desde–hasta. «Comparar» quita o pone
- * el periodo anterior; en «todo» no aparece.
+ * URL, `lib/strava/periodo-curva.ts`; el parámetro conserva su nombre para no
+ * romper enlaces). «Fechas» abre un formulario GET (`next/form`: navega sin
+ * recargar) con desde–hasta. «Comparar» quita o pone el periodo anterior; en
+ * «todo» no aparece.
  *
  * Táctil: `touch-target` lleva cada diana a 44 px con el dedo sin cambiar el
- * escritorio. Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * escritorio. Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`, al
+ * principio de la pestaña.
  */
 
 const SEGMENTO =
@@ -46,7 +49,7 @@ export function SelectorPeriodoCurva({
     <div className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center gap-2">
         <nav
-          aria-label="Periodo de la curva"
+          aria-label="Periodo"
           className="inline-flex flex-wrap overflow-hidden rounded-lg border border-border"
         >
           {opciones.map((o, i) => {

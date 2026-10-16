@@ -143,6 +143,12 @@ export function formatShortDate(iso: string): string {
   return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]}`;
 }
 
+/** Mes corto con su año en dos cifras (e.g., "oct 26"): la fila de un mes. */
+export function formatShortMonth(iso: string): string {
+  const d = parseDate(iso);
+  return `${SHORT_MONTHS[d.getUTCMonth()]} ${String(d.getUTCFullYear() % 100).padStart(2, "0")}`;
+}
+
 export function formatLongDate(iso: string): string {
   const d = parseDate(iso);
   return `${d.getUTCDate()} ${SHORT_MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`;

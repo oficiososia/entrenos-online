@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 
 /**
- * El selector del periodo de la curva: enlaces con el periodo en la URL, el
+ * El selector del periodo de la pestaña «Carga» (lo siguen la tabla de
+ * volúmenes y la curva): enlaces con el periodo en la URL, el
  * activo marcado, «Comparar» que se quita (y no existe en «todo») y el
  * formulario de fechas con su aviso.
  */
@@ -30,7 +31,7 @@ function pintar(sp: Record<string, string>) {
 describe("SelectorPeriodoCurva", () => {
   it("ocho periodos como enlaces; el de por defecto (90 d) marcado", () => {
     pintar({});
-    const nav = screen.getByRole("navigation", { name: "Periodo de la curva" });
+    const nav = screen.getByRole("navigation", { name: "Periodo" });
     const enlaces = Array.from(nav.querySelectorAll("a"));
     expect(enlaces.map((a) => a.textContent)).toEqual([
       "30 d", "90 d", "6 m", "1 año", "Temp. 26/27", "Temp. 25/26", "Todo", "Fechas",

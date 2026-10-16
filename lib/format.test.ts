@@ -282,6 +282,13 @@ describe("formatHorasMinutos", () => {
     // Sin opciones, lo de siempre.
     expect(formatHorasMinutos(-120)).toBe("—");
   });
+  it("con signo, para una diferencia (la fila Δ de volúmenes): «+3:20», «-1:05», «0:00»", () => {
+    expect(formatHorasMinutos(3 * 3600 + 20 * 60, { conSigno: true })).toBe("+3:20");
+    expect(formatHorasMinutos(-(65 * 60), { conSigno: true })).toBe("-1:05");
+    // Redondeado al minuto antes del signo: −20 s no es «-0:00».
+    expect(formatHorasMinutos(-20, { conSigno: true })).toBe("0:00");
+    expect(formatHorasMinutos(null, { conSigno: true })).toBe("—");
+  });
 });
 
 describe("formatNumberConSigno — el TSB y la rampa de la Foto y del mapa", () => {

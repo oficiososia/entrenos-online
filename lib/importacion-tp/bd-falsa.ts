@@ -219,7 +219,8 @@ export class BdFalsa {
     let modo: "single" | "maybe" | null = null;
     let desdeHasta: [number, number] | null = null;
     let limite: number | null = null;
-    let orden: { col: string; asc: boolean } | null = null;
+    // Como PostgREST: cada `.order()` AÑADE una clave (la segunda desempata a la primera).
+    const orden: Array<{ col: string; asc: boolean }> = [];
     let onConflict: string[] = [];
     let ignorarDuplicados = false;
 
@@ -276,9 +277,15 @@ export class BdFalsa {
       if (q.op === "select") {
         resultado = filas.filter(coincide).map((f) => ({ ...f }));
         if (contar) total = resultado.length;
-        if (orden) {
-          const { col, asc } = orden;
-          resultado.sort((a, c) => (String(a[col]) < String(c[col]) ? -1 : 1) * (asc ? 1 : -1));
+        if (orden.length > 0) {
+          resultado.sort((a, c) => {
+            for (const { col, asc } of orden) {
+              const x = String(a[col]);
+              const y = String(c[col]);
+              if (x !== y) return (x < y ? -1 : 1) * (asc ? 1 : -1);
+            }
+            return 0;
+          });
         }
         if (desdeHasta) resultado = resultado.slice(desdeHasta[0], desdeHasta[1] + 1);
         if (limite != null) resultado = resultado.slice(0, limite);
@@ -369,7 +376,7 @@ export class BdFalsa {
       gte: filtro("gte"),
       lt: filtro("lt"),
       lte: filtro("lte"),
-      order: (col: string, o?: { ascending?: boolean }) => ((orden = { col, asc: o?.ascending !== false }), b),
+      order: (col: string, o?: { ascending?: boolean }) => (orden.push({ col, asc: o?.ascending !== false }), b),
       limit: (n: number) => ((limite = n), b),
       range: (d: number, h: number) => ((desdeHasta = [d, h]), b),
       single: () => ((modo = "single"), b),
