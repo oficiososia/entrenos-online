@@ -3,8 +3,9 @@
 /**
  * PlanTemplateSaveDialog — "Guardar como plantilla" (L1 de
  * docs/specs/autoria-directa-entrenador/diseno-plantilla-adaptador.md: el
- * atajo de adopción desde un plan real). Vive en la cabecera de
- * `/periodization/[id]`, junto a "Clonar a otro atleta" — mismo idioma visual
+ * atajo de adopción desde un plan real). Función EN RESERVA (sección
+ * `plantillas` de `/athletes/[id]/temporada/reserva`), junto a "Clonar a otro
+ * atleta" — mismo idioma visual
  * (Button outline/sm + Dialog) que `ClonePeriodizationDialog`.
  *
  * A diferencia del clon (que produce OTRO plan real anclado a fechas), esto

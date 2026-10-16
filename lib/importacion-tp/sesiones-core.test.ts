@@ -10,6 +10,7 @@ import {
   leerHuellas,
   type SesionAGuardar,
 } from "./sesiones-core";
+import { CUENTA_VACIA } from "./sesiones";
 
 // Ids y nombres INVENTADOS.
 const COACH = "coach-1";
@@ -68,7 +69,7 @@ describe("guardarSesiones — escribe lo hecho en la tercera fuente", () => {
       sesion(1),
       sesion(1, { WorkoutDay: "2025-09-15", WorkoutType: "Run", Title: "Rodaje", DistanceInMeters: "10000", TimeTotalInHours: "1", VelocityAverage: "2.78" }),
     ]);
-    expect(r).toEqual({ ok: true, guardadas: 2, yaEstaban: 0, descartadas: 0 });
+    expect(r).toEqual({ ok: true, ...CUENTA_VACIA, guardadas: 2 });
 
     const filas = bd.filas("trainingpeaks_activities");
     expect(filas).toHaveLength(2);
@@ -97,16 +98,18 @@ describe("guardarSesiones — escribe lo hecho en la tercera fuente", () => {
     expect(Object.keys(filas[0].datos as object)).toHaveLength(45);
   });
 
-  it("solo viajan {orden, crudo}: lo planificado, un Day Off o una fila sin duración se descartan, y se cuentan", async () => {
+  it("solo viajan {orden, crudo}: un Day Off, una fecha ilegible o una fila sin nada hecho ni planificado se descartan, y se cuentan", async () => {
     const bd = baseDeDatos();
     const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [
       sesion(1),
-      sesion(1, { WorkoutDay: "2025-09-16", TimeTotalInHours: "", AthleteComments: "no pude" }), // planificada/sin hacer
+      sesion(1, { WorkoutDay: "2025-09-16", TimeTotalInHours: "", AthleteComments: "no pude" }), // ni hecha ni planificada
       sesion(1, { WorkoutDay: "2025-09-17", WorkoutType: "Day Off" }),
       sesion(1, { WorkoutDay: "17/09/2025" }), // fecha ilegible
       { orden: 0, crudo: sesion(1).crudo }, // orden inválido
     ]);
-    expect(r).toEqual({ ok: true, guardadas: 1, yaEstaban: 0, descartadas: 4 });
+    expect(r).toEqual({ ok: true, ...CUENTA_VACIA, guardadas: 1, descartadas: 4 });
+    // Sin nada planificado no se toca el corpus (ni se crea el seudónimo).
+    expect(bd.consultas.some((c) => c.tabla.startsWith("corpus_"))).toBe(false);
   });
 
   it("una columna que TP añada mañana NO se guarda", async () => {
@@ -133,7 +136,7 @@ describe("guardarSesiones — lo ya importado NUNCA se pisa", () => {
     const filas = [sesion(1), sesion(1, { WorkoutDay: "2025-09-15" })];
     await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, filas);
     const segunda = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, filas);
-    expect(segunda).toEqual({ ok: true, guardadas: 0, yaEstaban: 2, descartadas: 0 });
+    expect(segunda).toEqual({ ok: true, ...CUENTA_VACIA, yaEstaban: 2 });
     expect(bd.filas("trainingpeaks_activities")).toHaveLength(2);
     expect(bd.hechas("insert", "trainingpeaks_activities")).toHaveLength(1);
   });
@@ -221,7 +224,7 @@ describe("guardarSesiones — el UNIQUE por carrera no es un error", () => {
     } as unknown as SupabaseClient<Database>;
 
     const r = await guardarSesiones(cliente, COACH, IMP, ATLETA, [sesion(1), sesion(1, { WorkoutDay: "2025-09-15" })]);
-    expect(r).toEqual({ ok: true, guardadas: 1, yaEstaban: 1, descartadas: 0 });
+    expect(r).toEqual({ ok: true, ...CUENTA_VACIA, guardadas: 1, yaEstaban: 1 });
     expect(bd.filas("trainingpeaks_activities")).toHaveLength(2);
     // La que ya estaba conserva su sello: no se ha pisado.
     expect(bd.filas("trainingpeaks_activities").find((f) => f.id === "tp-otra")?.importacion_id).toBe("imp-ajena");

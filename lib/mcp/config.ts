@@ -9,7 +9,7 @@
  *    escribe en `workout_assignments`, `periodizations`, `mesocycles`,
  *    `microcycles` ni `workouts`. La única escritura de todo el servidor es
  *    un INSERT en `ai_workout_proposals` con `status='pending'` — la misma
- *    cola "Por validar" que ya usa el copiloto interno. Materializar es
+ *    cola «Propuestas de IA» que ya usa el copiloto interno. Materializar es
  *    decisión del coach, que pulsa Aceptar en la app y dispara la RPC
  *    atómica `accept_proposal_atomic`. Es la doctrina propone-no-pisa del
  *    proyecto, aplicada al pie de la letra: un modelo externo puede LEER

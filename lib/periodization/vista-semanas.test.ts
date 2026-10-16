@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   ordenarSesionesDelDia,
   resumenDeLoHecho,
-  semanaActivaPorDefecto,
-  semanasVaciasPorDelante,
 } from "./vista-semanas";
 
 describe("ordenarSesionesDelDia", () => {
@@ -43,54 +41,5 @@ describe("resumenDeLoHecho", () => {
     expect(resumenDeLoHecho({ status: "completed", actual_tss: null })).toEqual({ tipo: "hecho", texto: "Hecho" });
     expect(resumenDeLoHecho({ status: "skipped" })).toEqual({ tipo: "saltado", texto: "Saltado" });
     expect(resumenDeLoHecho({ status: "planned" })).toBeNull();
-  });
-});
-
-describe("semanasVaciasPorDelante", () => {
-  const semanas = [
-    { id: "s1", week_start: "2026-09-28", entrenos: 9 },
-    { id: "s2", week_start: "2026-10-05", entrenos: 12 },
-    { id: "s3", week_start: "2026-10-12", entrenos: 0 },
-    { id: "s4", week_start: "2026-10-19", entrenos: 0 },
-    { id: "s5", week_start: "2026-10-26", entrenos: 0 },
-  ];
-
-  it("las vacías dentro de las próximas N semanas y la última con entrenos antes de ellas", () => {
-    const r = semanasVaciasPorDelante(semanas, 2, "2026-10-12");
-    expect(r.vacias.map((s) => s.id)).toEqual(["s3", "s4"]);
-    expect(r.base).toEqual({ id: "s2", week_start: "2026-10-05", entrenos: 12 });
-  });
-
-  it("las vividas no cuentan, aunque estén vacías", () => {
-    const r = semanasVaciasPorDelante(
-      [
-        { id: "v", week_start: "2026-10-05", entrenos: 0 },
-        { id: "c", week_start: "2026-10-12", entrenos: 3 },
-      ],
-      2,
-      "2026-10-14",
-    );
-    expect(r.vacias).toEqual([]);
-    expect(r.base).toBeNull();
-  });
-
-  it("sin semana con entrenos antes, no hay base que duplicar", () => {
-    const r = semanasVaciasPorDelante([{ id: "a", week_start: "2026-10-12", entrenos: 0 }], 2, "2026-10-12");
-    expect(r.vacias.map((s) => s.id)).toEqual(["a"]);
-    expect(r.base).toBeNull();
-  });
-});
-
-describe("semanaActivaPorDefecto", () => {
-  const semanas = [
-    { id: "a", week_start: "2026-10-05" },
-    { id: "b", week_start: "2026-10-12" },
-    { id: "c", week_start: "2026-10-19" },
-  ];
-  it("la en curso; si no, la primera futura; si todo pasó, la última", () => {
-    expect(semanaActivaPorDefecto(semanas, "2026-10-14")).toBe("b");
-    expect(semanaActivaPorDefecto(semanas, "2026-09-01")).toBe("a");
-    expect(semanaActivaPorDefecto(semanas, "2027-01-01")).toBe("c");
-    expect(semanaActivaPorDefecto([], "2026-10-14")).toBeNull();
   });
 });

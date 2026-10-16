@@ -28,7 +28,7 @@ import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
 import { estadoFrenteAlGrupo, fraseDeCambio, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
-import { esDescarga, tiposDeSemana } from "./estructura-del-plan";
+import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
@@ -286,6 +286,35 @@ export interface CambioVisible {
   frase: string;
   /** Fecha del hueco en el grupo (para ordenar). */
   fecha: string;
+  /** Lo que tiene él en ese hueco tras su cambio (la cuenta de su semana con «ver como»). */
+  carga: CargaDelCambio;
+}
+
+/** Para la cuenta de la semana de un atleta: lo que le queda en un hueco que le cambiaste. */
+export type CargaDelCambio =
+  /** Lo quitaste: no tiene nada. */
+  | { tipo: "ninguna" }
+  /** Lo moviste de día: el mismo entreno que recibe. */
+  | { tipo: "la_que_recibe" }
+  /** Lo cambiaste por otro (medida de su bloque; null = no se mide así). */
+  | { tipo: "otra"; disciplina: string; duracionS: number | null; metros: number | null };
+
+/** La carga que le queda tras un cambio individual. PURA. */
+export function cargaDelCambio(
+  tipo: TipoDeCambio,
+  despues: FotoDeEntreno | null,
+  disciplinaDelHueco: string,
+  fichas: ReadonlyMap<number, Pick<FichaDeEntreno, "duracionS" | "metros">>,
+): CargaDelCambio {
+  if (tipo === "quitado" || !despues) return { tipo: "ninguna" };
+  if (tipo === "movido") return { tipo: "la_que_recibe" };
+  const f = despues.workoutId != null ? fichas.get(despues.workoutId) : undefined;
+  return {
+    tipo: "otra",
+    disciplina: despues.disciplina ?? disciplinaDelHueco,
+    duracionS: f?.duracionS ?? null,
+    metros: f?.metros ?? null,
+  };
 }
 
 export interface MiembroDelPlan {
@@ -452,6 +481,10 @@ export async function leerPlanDelGrupo(
       }
       recibeCrudo.set(m.athleteId, mapa);
     }
+    // Y lo que tiene cada atleta en los huecos que le cambiaste (su medida).
+    for (const o of (ovRes.error ? [] : (ovRes.data ?? [])) as Array<{ despues: FotoDeEntreno | null }>) {
+      if (o.despues?.workoutId != null) idsDeEntreno.push(o.despues.workoutId);
+    }
     const [fichas, familias] = await Promise.all([
       fichasDeEntrenos(supabase, idsDeEntreno),
       nombresDeFamilias(supabase, vivos.flatMap((h) => (h.familyId ? [h.familyId] : []))),
@@ -549,9 +582,11 @@ export async function leerPlanDelGrupo(
         nombre,
         slotId: o.slot_id,
         tipo: o.tipo,
-        conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.revision) === "conflicto",
+        // Un hueco quitado no tiene conflicto que decidir: lo cambiado es suyo (aplicar-plan.ts, paso 6).
+        conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.borrado ? null : h.revision) === "conflicto",
         frase: fraseDeCambio(nombre, { tipo: o.tipo, antes: o.antes, despues: o.despues }),
         fecha: shiftIso(h.weekStart, h.dia - 1),
+        carga: cargaDelCambio(o.tipo, o.despues, h.disciplina, fichas),
       });
     }
     cambios.sort((a, b) => a.fecha.localeCompare(b.fecha) || a.nombre.localeCompare(b.nombre, "es"));
@@ -639,16 +674,11 @@ export async function leerEstructura(
   if (sErr) return { ok: false, error: sErr.message ?? "No se pudieron leer las semanas." };
   const filas = ((micros ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>)
     .sort((a, b) => a.week_start.localeCompare(b.week_start));
-  const indiceDeBloque = new Map(bloques.map((b, i) => [b.id, i] as const));
-  const derivados = tiposDeSemana(
-    bloques.map((b) => ({ phase_id: b.phase_id })),
-    filas.map((f) => ({ bloque: indiceDeBloque.get(f.mesocycle_id) ?? 0, week_start: f.week_start })),
-    ciclo,
-  );
+  const tipos = tiposDeLasSemanasGuardadas(bloques, filas, ciclo);
   const semanas: SemanaDelGrupoVista[] = filas.map((f, i) => {
     const tp = bloques.find((b) => b.id === f.mesocycle_id)?.training_phases;
     const fase = (Array.isArray(tp) ? tp[0] : tp)?.name ?? null;
-    const tipo = f.microcycle_type ?? derivados[i] ?? null;
+    const tipo = tipos[i] ?? null;
     return {
       id: f.id,
       weekStart: f.week_start,
@@ -1069,7 +1099,7 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
       const h = huecos.get(f.group_slot_id);
       if (!h) continue;
       const o = ovPorHueco.get(f.group_slot_id);
-      const estado = estadoFrenteAlGrupo(o ? { revisionVista: o.revision_vista } : null, h.revision);
+      const estado = estadoFrenteAlGrupo(o ? { revisionVista: o.revision_vista } : null, h.borrado ? null : h.revision);
       marcas[f.id] = {
         estado,
         slotId: f.group_slot_id,
@@ -1083,7 +1113,7 @@ export async function leerVinculoDelPlanDelAtleta(supabase: SupabaseLike, planId
         return {
           slotId: o.slot_id,
           tipo: o.tipo,
-          conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.revision) === "conflicto",
+          conflicto: estadoFrenteAlGrupo({ revisionVista: o.revision_vista }, h.borrado ? null : h.revision) === "conflicto",
           frase: fraseDeCambio(nombre, { tipo: o.tipo, antes: o.antes, despues: o.despues }),
           fecha: shiftIso(h.weekStart, h.dia - 1),
           assignmentId: o.assignment_id,

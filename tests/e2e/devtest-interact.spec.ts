@@ -11,54 +11,41 @@ import { test, expect } from "@playwright/test";
  * Correr:  npx playwright test tests/e2e/devtest-interact.spec.ts --project=chromium
  */
 
-const DEMO_PLAN = "b57717bc-f094-4d43-a835-5ddb5f1811e0";
+/**
+ * Plan con una sesión de FUERZA sembrada en la semana que abre su temporada.
+ * `E2E_PLAN_FUERZA` lo cambia sin tocar el código (el plan demo de agosto ya
+ * no existe tras la limpieza de octubre).
+ */
+const DEMO_PLAN = process.env["E2E_PLAN_FUERZA"] ?? "b57717bc-f094-4d43-a835-5ddb5f1811e0";
 
 /**
  * Abre la ficha de la sesión de FUERZA del plan demo y devuelve el diálogo.
  *
- * Dos trampas que costaron un test verde-mentiroso durante semanas:
+ * Desde el 15-oct-2026 no hay pantalla de plan: `/periodization/<id>` lleva a
+ * la temporada de su atleta, y las sesiones se ven y se abren en la semana
+ * abierta DEBAJO del mapa (sin pestañas que activar).
  *
- * 1. El calendario NO está montado al cargar — la página abre en la pestaña
- *    «Resumen» y las tarjetas del microciclo no existen en el DOM hasta que
- *    se activa «Calendario». Buscar la tarjeta antes de eso no encuentra
- *    nada. Hay que ACTIVAR la pestaña a mano (ver la nota de abajo sobre el
- *    deep-link, que hoy no funciona en esta pantalla).
- *
- * 2. La tarjeta de fuerza NO dice "fuerza" en ninguna parte visible: es un
- *    `div[role=button]` cuyo cuerpo sólo pinta la dosis ("4 x 5 (10) ~80%
- *    1RM. R:2m30"). El badge "Fuerza" vive DENTRO del sheet. El único anclaje
- *    estable desde fuera es su `aria-label`
- *    ("Ver detalle del entrenamiento: …1RM…", ver `assignment-card.tsx`).
+ * La tarjeta de fuerza NO dice "fuerza" en ninguna parte visible: es un
+ * `div[role=button]` cuyo cuerpo sólo pinta la dosis ("4 x 5 (10) ~80%
+ * 1RM. R:2m30"). El badge "Fuerza" vive DENTRO del sheet. El único anclaje
+ * estable desde fuera es su `aria-label`
+ * ("Ver detalle del entrenamiento: …1RM…", ver `assignment-card.tsx`).
  *
  * Si la tarjeta no aparece se FALLA, no se hace `test.skip`: el plan demo
  * tiene esa sesión sembrada a propósito, así que su ausencia es un fallo real
  * (o de datos o de render), no un "aquí no aplica". Un skip lo escondería.
  */
 async function abrirFichaDeFuerza(page: import("@playwright/test").Page) {
-  await page.goto(`/periodization/${DEMO_PLAN}?tab=calendario`, {
+  await page.goto(`/periodization/${DEMO_PLAN}`, {
     waitUntil: "domcontentloaded",
     timeout: 90_000,
   });
+  await expect(page, "el plan se abre en la temporada de su atleta").toHaveURL(/\/athletes\/[0-9a-f-]{36}\/temporada/, {
+    timeout: 60_000,
+  });
 
-  // COMPROBADO EN VIVO (2026-08-09): el `?tab=calendario` de arriba HOY NO
-  // HACE NADA — las pestañas del plan, al contrario que las de la ficha del
-  // atleta (059743d), no leen el search param y la página se queda en
-  // «Resumen». Por eso se activa la pestaña a mano. Es un `role="tab"`
-  // (TabsTrigger), NO un `role="button"`: con button el click expiraba.
-  // Cuando el deep-link exista, este click seguirá siendo inofensivo.
-  // Con `if (await count())` esto NO funcionaba: se evalúa antes de que la
-  // pestaña exista (la página es pesada y aún no ha hidratado) → 0 → no se
-  // pulsaba y no había tarjetas. Hay que ESPERARLA.
-  const tabCalendario = page.getByRole("tab", { name: /^Semanas$/ }).first();
-  await expect(
-    tabCalendario,
-    "la pestaña Semanas debe existir en la ficha del plan",
-  ).toBeVisible({ timeout: 60_000 });
-  await tabCalendario.click();
-
-  // Sin `waitForTimeout` fijo: la página del plan es pesada (~12 queries en
-  // paralelo) y tarda lo que tarda. Se espera a la tarjeta, que es la señal
-  // real de que el calendario ya está pintado.
+  // Sin `waitForTimeout` fijo: se espera a la tarjeta, que es la señal real
+  // de que la semana abierta ya está pintada.
   const card = page.locator('[role="button"][aria-label*="1RM"]').first();
   await expect(
     card,
@@ -83,7 +70,7 @@ test.describe("@devtest @auth-required arreglos verificados en pantalla", () => 
     await page.waitForTimeout(1_500);
 
     // El shell del grupo (app) debe seguir ahí: navegación a las secciones.
-    const nav = page.getByRole("link", { name: /biblioteca|periodizaci|dashboard/i });
+    const nav = page.getByRole("link", { name: /biblioteca|atletas|inicio/i });
     const count = await nav.count();
     console.log(`[404] enlaces de navegación visibles: ${count}`);
     expect(count, "un 404 autenticado debe conservar la navegación").toBeGreaterThan(0);
@@ -236,33 +223,6 @@ test.describe("@devtest @auth-required arreglos verificados en pantalla", () => 
       trasReload,
       "el descanso editado debe sobrevivir a una recarga completa (si no, el guardado no llega a la BD)",
     ).toBe(nuevo);
-  });
-
-  test("copiloto de alta: saluda, no se queda mudo", async ({ page }) => {
-    // Regresión: `athleteProfile` usaba `null` tanto para "cargando" como para
-    // "falló la carga", así que el guard del saludo no se desbloqueaba nunca y
-    // el panel se quedaba en blanco. Debe haber SIEMPRE un mensaje visible.
-    await page.goto("/periodization/nueva", {
-      waitUntil: "domcontentloaded",
-      timeout: 90_000,
-    });
-    await page.waitForTimeout(6_000); // el saludo espera a la carga del perfil
-
-    // OJO: buscar /objetivo/ a secas matchea la etiqueta "EVENTO OBJETIVO
-    // (OPCIONAL)" del formulario y da un FALSO POSITIVO. Hay que buscar el
-    // saludo real, que es una frase del copiloto (con signo de interrogación).
-    const saludo = page.getByText(
-      /(planificamos|hacia qu[ée] prueba|hola[,.]|empezamos)/i,
-    );
-    const n = await saludo.count();
-    console.log(`[saludo] frases de bienvenida del copiloto: ${n}`);
-    for (let i = 0; i < Math.min(n, 3); i++) {
-      console.log(`[saludo] "${(await saludo.nth(i).innerText()).slice(0, 120)}"`);
-    }
-    expect(
-      n,
-      "el copiloto debe decir algo al abrir, nunca quedarse mudo",
-    ).toBeGreaterThan(0);
   });
 
   test("biblioteca en móvil: la hoja del catálogo es usable", async ({ page }) => {

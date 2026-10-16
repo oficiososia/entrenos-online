@@ -5,8 +5,7 @@
  *
  * Lo llaman `app/(app)/athletes/[id]/page.tsx`,
  * `app/(app)/athletes/[id]/injuries-actions.ts`,
- * `lib/periodization/calendar-drift.ts` y, para los copilotos,
- * `lib/ai/tools.ts` y `app/(app)/periodization/conversational-actions.ts`
+ * `lib/periodization/calendar-drift.ts` y, para el copiloto, `lib/ai/tools.ts`
  * (`fichaDeportivaParaPrompt`).
  */
 import "server-only";

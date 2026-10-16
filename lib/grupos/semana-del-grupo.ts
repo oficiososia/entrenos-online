@@ -13,7 +13,8 @@
  *     (`totalesDeCargas`, lib/periodization/totales-por-disciplina.ts): cada
  *     hueco cuenta por su ENTRENO DE REFERENCIA (el `workout_id` que eligió al
  *     ponerlo, a su `nivel_ref`). Un hueco de texto libre no trae duración y
- *     se cuenta aparte, nunca como cero (la regla de la casa).
+ *     se cuenta aparte, nunca como cero (la regla de la casa). Con «ver como
+ *     Luis», `totalesComoAtleta`: lo que RECIBE Luis, por la misma cuenta.
  *   · `huecosPorDia` — los siete días con sus huecos en el orden del día
  *     (`orden`): días dobles y triples.
  *
@@ -27,7 +28,7 @@ import {
   type CargaDeSesion,
   type TotalesDeAsignaciones,
 } from "@/lib/periodization/totales-por-disciplina";
-import type { HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
+import type { CambioVisible, HuecoVista, RecibeElAtleta } from "./plan-del-grupo-queries";
 
 /** Lo que pinta la tarjeta de un hueco. */
 export interface TarjetaDelHueco {
@@ -87,6 +88,37 @@ export function totalesDeHuecos(
   huecos: Iterable<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">>,
 ): TotalesDeAsignaciones {
   return totalesDeCargas(Array.from(huecos, cargaDeHueco));
+}
+
+/**
+ * Lo que suma la semana de UN atleta («ver como Luis»): lo que RECIBE en cada
+ * hueco (su entreno a su nivel), sin los huecos que no le llegan (subgrupo de
+ * una carrera a la que no va), y con lo que le cambiaste a mano: quitado,
+ * nada; cambiado, el suyo; movido, el mismo entreno (cuenta en la semana del
+ * hueco). Por la MISMA cuenta que el grupo (`totalesDeHuecos`). PURA.
+ */
+export function totalesComoAtleta(
+  huecos: Iterable<Pick<HuecoVista, "id" | "disciplina" | "duracionS" | "metros">>,
+  recibe: Readonly<Record<string, RecibeElAtleta>>,
+  cambios: ReadonlyMap<string, Pick<CambioVisible, "carga">>,
+): TotalesDeAsignaciones {
+  const cargas: Array<Pick<HuecoVista, "disciplina" | "duracionS" | "metros">> = [];
+  for (const h of huecos) {
+    const c = cambios.get(h.id)?.carga;
+    if (c?.tipo === "ninguna") continue;
+    if (c?.tipo === "otra") {
+      cargas.push({ disciplina: c.disciplina, duracionS: c.duracionS, metros: c.metros });
+      continue;
+    }
+    const r = recibe[h.id];
+    if (r?.noLeLlega) continue;
+    cargas.push({
+      disciplina: h.disciplina,
+      duracionS: r ? (r.duracionS ?? null) : h.duracionS,
+      metros: r ? (r.metros ?? null) : h.metros,
+    });
+  }
+  return totalesDeHuecos(cargas);
 }
 
 /**

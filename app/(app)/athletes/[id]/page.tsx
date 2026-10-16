@@ -43,6 +43,7 @@ import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
 import { FcDelHistoricoDeLaFicha } from "./fc-del-historico";
+import { TemporadasPasadasDeLaFicha } from "./temporadas-pasadas";
 import {
   computeAgeYears,
   fetchAthleteById,
@@ -74,6 +75,7 @@ import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import { diasDelAtleta, horasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
+import { rutaDePlanNuevo } from "@/lib/periodization/ruta-del-plan";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
 
@@ -703,6 +705,8 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
 
+            <TemporadasPasadasDeLaFicha athleteId={athlete.id} coachId={user.id} />
+
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="text-sm text-muted-foreground">
                 {periodizacionesRes.readError ? (
@@ -729,22 +733,18 @@ export default async function AthleteProfilePage({
                 <Button
                   variant="outline"
                   size="sm"
-                  render={
-                    <Link
-                      href={`/periodization/nueva?athlete=${encodeURIComponent(athlete.id)}`}
-                    />
-                  }
+                  render={<Link href={rutaDePlanNuevo(athlete.id)} />}
                 >
                   <CalendarRange aria-hidden="true" />
-                  Nueva periodización
+                  Plan nuevo
                 </Button>
               </div>
             </div>
             {/* «Sin periodizaciones todavía» SOLO cuando el vacío está
                 confirmado. Con la lectura caída ese cartel —y su «crea un
                 plan para empezar»— se lo dice a un atleta que quizá tiene el
-                plan en marcha; es la misma avería que la lista de
-                /periodization, un nivel más abajo. */}
+                plan en marcha; es la misma avería que tenía la lista de
+                planes, un nivel más abajo. */}
             {periodizacionesRes.readError ? (
               <ReadErrorBanner
                 titulo="No se pudieron leer sus periodizaciones"

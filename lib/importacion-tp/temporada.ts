@@ -11,7 +11,8 @@
  * `CORTE_DE_TEMPORADA` aquí y en ningún otro sitio.
  *
  * Lo llaman `pasada-en-seco.ts` (que cuenta las temporadas que salen de cada
- * atleta) y, en F4, el que corta las temporadas del resumen. Puro.
+ * atleta), `lib/corpus/temporadas-core.ts` (las `corpus_temporadas`) y
+ * `lib/corpus/leer.ts` (la etiqueta «24/25»). Puro.
  */
 
 /** Mes (1-12) y día en que empieza una temporada. */

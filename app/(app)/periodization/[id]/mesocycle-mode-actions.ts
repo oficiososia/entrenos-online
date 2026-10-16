@@ -47,6 +47,7 @@ import {
   type IntentDisciplineCode,
   type QualityBand,
 } from "@/lib/periodization/discipline-intent";
+import { guardarIntencionDeCalidad } from "@/lib/periodization/intencion-de-calidad-escritura";
 import { fetchCoachDials } from "./dial-actions";
 import type { BlockMode } from "@/lib/periodization/block-modes";
 
@@ -729,9 +730,11 @@ export async function fetchBlockDisciplineIntents(
  * inversa activa el recompute se saltaría TODOS los microciclos y se
  * persistirían modos sin efecto visible, en silencio.
  *
- * Semántica de `disciplines` (§3.1): es un REEMPLAZO del conjunto. Se hace
- * primero el upsert y DESPUÉS el borrado de las que ya no están, para que un
- * fallo a medias deje filas de más (recuperable) y nunca filas de menos.
+ * `disciplines` YA NO es un reemplazo del conjunto (15-oct-2026): el mapa de
+ * temporada es el único editor de qué deporte entra en un bloque, y sus filas
+ * son las mismas. Aquí solo se guardan énfasis y banda (y la frase de una fila
+ * que aún no existía); un deporte que falta NO se borra. Ver
+ * `guardarIntencionDeCalidad`.
  */
 export async function saveBlockIntents(
   periodizationId: string,
@@ -849,62 +852,41 @@ export async function saveBlockIntents(
     }
   }
 
-  // 2. Filas de intención por disciplina. UN upsert para TODOS los bloques.
+  // 2. Énfasis y banda por disciplina, SIN tocar la casilla del mapa y sin
+  //    borrar nunca una fila (lib/periodization/intencion-de-calidad-escritura.ts:
+  //    el mapa de temporada es el editor de qué deporte entra, su nota, fase,
+  //    zona y carga; antes este paso borraba los deportes que no venían y se
+  //    llevaba por delante lo que el mapa había escrito).
   const now = new Date().toISOString();
-  const blocksWithDisciplines = blocks.filter((b) => b.disciplines !== undefined);
-  const intentRows = blocksWithDisciplines.flatMap((block) =>
-    (block.disciplines ?? []).map((d) => ({
-      mesocycle_id: block.mesocycleId,
-      discipline_code: d.disciplineCode,
-      intent_text: normalizeIntentText(d.intentText),
-      quality_emphasis: clampQualityEmphasis(d.qualityEmphasis),
-      quality_band: d.qualityBand ?? null,
-      updated_at: now,
-    })),
-  );
+  const intentRows = blocks
+    .filter((b) => b.disciplines !== undefined)
+    .flatMap((block) =>
+      (block.disciplines ?? []).map((d) => ({
+        mesocycle_id: block.mesocycleId,
+        discipline_code: d.disciplineCode,
+        intent_text: normalizeIntentText(d.intentText),
+        quality_emphasis: clampQualityEmphasis(d.qualityEmphasis),
+        quality_band: d.qualityBand ?? null,
+      })),
+    );
 
-  if (intentRows.length > 0) {
-    const { error: upsertErr } = await supabase
-      .from("mesocycle_discipline_intent")
-      .upsert(intentRows, { onConflict: "mesocycle_id,discipline_code" });
-    if (upsertErr) {
-      if (isMissingRelationError(upsertErr)) {
-        // Entre deploy y migración: el modo/la frase SÍ se han guardado; la
-        // intención por disciplina no puede persistirse todavía. Se avisa al
-        // coach en vez de fingir que se guardó.
-        console.warn(
-          "[saveBlockIntents] la tabla mesocycle_discipline_intent no existe todavía (migración 20260722120000 sin aplicar)",
-        );
-        return {
-          ok: false,
-          error:
-            "Modo y objetivo guardados, pero la intención por disciplina aún no se puede guardar: falta aplicar la migración mesocycle_discipline_intent.",
-        };
-      }
-      console.error("[saveBlockIntents] upsert mesocycle_discipline_intent", upsertErr);
-      return { ok: false, error: `Falló al guardar la intención por disciplina: ${upsertErr.message}` };
-    }
-  }
-
-  // 3. Borrar las disciplinas DESELECCIONADAS. Va DESPUÉS del upsert a
-  //    propósito (ver docblock). Un delete por bloque: son borrados baratos,
-  //    y el coste que esta action evita es el del recompute, no el del viaje a
-  //    BD.
-  for (const block of blocksWithDisciplines) {
-    const kept = (block.disciplines ?? []).map((d) => d.disciplineCode);
-    const del = supabase
-      .from("mesocycle_discipline_intent")
-      .delete()
-      .eq("mesocycle_id", block.mesocycleId);
-    const { error: deleteErr } =
-      kept.length > 0 ? await del.not("discipline_code", "in", `(${kept.join(",")})`) : await del;
-    if (deleteErr && !isMissingRelationError(deleteErr)) {
-      console.error("[saveBlockIntents] delete mesocycle_discipline_intent", deleteErr);
+  const intencion = await guardarIntencionDeCalidad(supabase, intentRows, now);
+  if (!intencion.ok) {
+    if (intencion.tablaAusente) {
+      // Entre deploy y migración: el modo/la frase SÍ se han guardado; la
+      // intención por disciplina no puede persistirse todavía. Se avisa al
+      // coach en vez de fingir que se guardó.
+      console.warn(
+        "[saveBlockIntents] la tabla mesocycle_discipline_intent no existe todavía (migración 20260722120000 sin aplicar)",
+      );
       return {
         ok: false,
-        error: `Falló al quitar las disciplinas deseleccionadas: ${deleteErr.message}`,
+        error:
+          "Modo y objetivo guardados, pero la intención por disciplina aún no se puede guardar: falta aplicar la migración mesocycle_discipline_intent.",
       };
     }
+    console.error("[saveBlockIntents] mesocycle_discipline_intent", intencion.error);
+    return { ok: false, error: intencion.error };
   }
 
   // 4. UN SOLO recompute de todo el plan, con el estado RECIÉN persistido

@@ -3,8 +3,10 @@
 /**
  * coach-dials-panel.tsx - Fase 5: seccion de diales + objetivos activos +
  * ESTADO de la periodizacion inversa. Vivia dentro del panel del copiloto de
- * planificacion; desde el 11-oct (el copiloto queda solo en la biblioteca) es
- * la tarjeta «Individualización» de la pestaña Resumen del plan.
+ * planificacion; desde el 11-oct (el copiloto queda solo en la biblioteca) fue
+ * la tarjeta «Individualización» de la pestaña Resumen del plan, y desde el
+ * 15-oct es una función EN RESERVA: su sección `individualizacion` de
+ * `/athletes/[id]/temporada/reserva`.
  *
  * El formulario «Asignar objetivo» que habia aqui publicaba la frase en el
  * hilo del copiloto para que el agente propusiera el objetivo: sin hilo no

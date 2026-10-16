@@ -14,7 +14,8 @@ import { Button } from "@/components/ui/button";
  * IMPORTAR DE TRAININGPEAKS — alta de atletas en bloque y, con los ZIP de
  * «Export Data», la pasada en seco de lo que traerían y su importación: las
  * sesiones hechas se guardan como actividades (tercera fuente), se funden con
- * las de Strava e intervals.icu y se calcula su TSS.
+ * las de Strava e intervals.icu y se calcula su TSS; los días planificados van
+ * al corpus con sus temporadas. Sin párrafos que expliquen la pantalla.
  *
  * Tres pasos en UNA página (no un asistente de diálogos: en el iPad un diálogo
  * largo pierde el sitio). Diseño: `docs/specs/importador-tp-atletas/propuesta.md`
@@ -23,9 +24,9 @@ import { Button } from "@/components/ui/button";
  * (`?grupo=<id>`, que da ese grupo a las líneas que no traen uno).
  *
  * Aquí solo se LEE: el roster, los grupos, las importaciones anteriores y si se
- * puede leer la tabla de sesiones. Si una lectura falla se dice (nunca se pinta
- * como «no hay datos»); si no se puede leer la tabla de sesiones, el botón de
- * importar queda apagado cuando hay sesiones que guardar.
+ * pueden leer las tablas de sesiones y del corpus. Si una lectura falla se dice
+ * (nunca se pinta como «no hay datos»); si no se pueden leer esas tablas, el
+ * botón de importar queda apagado cuando hay filas que guardar.
  */
 export default async function ImportarPage({
   searchParams,
@@ -62,11 +63,6 @@ export default async function ImportarPage({
 
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Importar de TrainingPeaks</h1>
-        <p className="max-w-3xl text-sm text-muted-foreground">
-          Pega a tus atletas para crearlos de golpe y, con los ZIP de «Export Data» de TrainingPeaks, mira qué traería
-          cada uno: cuántas sesiones se funden con las que ya tiene en Strava o intervals.icu, cuántas entran solas y
-          cuántas tendrán carga. Al importar se guardan las sesiones hechas; los días planificados todavía no.
-        </p>
       </header>
 
       {contexto.ok ? (

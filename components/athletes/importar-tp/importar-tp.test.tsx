@@ -7,6 +7,8 @@ import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import type { ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
 import type { ImportacionAnterior, LecturaDeAnteriores } from "@/lib/importacion-tp/anteriores";
 import { CONSENTIMIENTO_TEXTO, CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
+import { CUENTA_VACIA } from "@/lib/importacion-tp/sesiones";
+import { temporadaDe } from "@/lib/importacion-tp/temporada";
 
 /**
  * LA PANTALLA DE IMPORTACIÓN, de punta a punta en jsdom: el cuadro de texto y el
@@ -99,6 +101,23 @@ const creadoOk = (extra: Partial<Extract<ResultadoAplicar, { ok: true }>> = {}):
 });
 
 const SIN_UMBRALES = { ftpWatts: null, thresholdHr: null, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
+
+/** Las cifras de una pasada en seco guardadas en la importación. */
+const RESUMEN = {
+  ficheros: 2,
+  atletasConFicheros: 1,
+  filasUnicas: 14,
+  hechas: 13,
+  planificadas: 12,
+  temporadas: 2,
+  repetidas: 1,
+  sinAsignar: 0,
+  yaEstaban: 0,
+  fundidas: 0,
+  solas: 0,
+  sesionesBorradas: 0,
+  planificadasBorradas: 0,
+};
 
 beforeEach(() => {
   aplicarAction.mockReset();
@@ -276,19 +295,26 @@ describe("paso 3 · la pasada en seco", () => {
     expect(within(tarjeta).getByText("Temporada 26/27")).toBeTruthy();
   });
 
-  it("dice lo que hace el botón (ya guarda sesiones; los días planificados todavía no) y, sin ficheros, el botón no promete sesiones", () => {
+  it("cifras y no párrafos: ni «qué hace el botón» ni «los días planificados todavía no se guardan»; sin ficheros, el botón no promete sesiones", () => {
     pintar();
     escribir("Ana;Muestra");
-    const aviso = screen.getByTestId("que-hace-esto").textContent ?? "";
-    expect(aviso).toMatch(/guarda las sesiones HECHAS de los ficheros como actividades/);
-    expect(aviso).toMatch(/se funde con ella y no cuenta dos veces/);
-    expect(aviso).toMatch(/Los días planificados todavía no se guardan/);
-    // El aviso viejo («se guardarán cuando esté la fase de carga») ya no está.
-    expect(document.body.textContent).not.toMatch(/fase de carga/);
+    expect(screen.queryByTestId("que-hace-esto")).toBeNull();
+    expect(document.body.textContent).not.toMatch(/todavía no se guardan|fase de carga/);
     expect(screen.queryByTestId("aviso-honestidad")).toBeNull();
     const boton = screen.getByTestId("boton-crear");
     expect(boton.textContent).toBe("Crear 1 atleta");
     expect(boton.textContent).not.toMatch(/sesion/i);
+    expect(screen.queryByTestId("planificadas-al-corpus")).toBeNull();
+  });
+
+  it("con ficheros dice «N días planificados → corpus · K temporadas»", async () => {
+    pintar();
+    escribir("Ana;Muestra");
+    await elegirFicheros(archivo(ZIP_1), archivo(ZIP_2));
+    // 12 días planificados distintos (7 en la 25/26 y 5 en la 26/27).
+    expect(screen.getByTestId("planificadas-al-corpus").textContent).toBe("12 días planificados → corpus · 2 temporadas");
+    const tarjeta = within(pasoPasada()).getByTestId("tarjeta-de-atleta");
+    expect(tarjeta.textContent).not.toMatch(/todavía no se guardan/);
   });
 
   it("el botón está apagado sin la casilla del consentimiento (con el texto de consentimiento.ts)", () => {
@@ -317,10 +343,12 @@ describe("paso 3 · la pasada en seco", () => {
     expect(screen.getByTestId("motivo-de-crear").textContent).toMatch(/todos ya están en tu lista/);
   });
 
-  it("sin ficheros se puede crear igualmente: la pantalla lo dice", () => {
+  it("sin ficheros se puede crear igualmente, sin un párrafo que lo explique", () => {
     pintar();
     escribir("Ana;Muestra");
-    expect(within(pasoPasada()).getByText(/Sin ficheros: solo se crearán los atletas del paso 1/)).toBeTruthy();
+    fireEvent.click(screen.getByTestId("casilla-consentimiento"));
+    expect((screen.getByTestId("boton-crear") as HTMLButtonElement).disabled).toBe(false);
+    expect(within(pasoPasada()).queryByText(/Sin ficheros: solo se crearán/)).toBeNull();
   });
 });
 
@@ -439,6 +467,8 @@ describe("Deshacer", () => {
       ok: true,
       importacionId: ID,
       sesionesBorradas: 5,
+      planificadasBorradas: 14,
+      temporadasBorradas: 2,
       atletasBorrados: 2,
       gruposBorrados: 1,
       conservados: [{ tipo: "atleta", id: "x", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -447,7 +477,9 @@ describe("Deshacer", () => {
     fireEvent.click(within(resultado).getByRole("button", { name: "Sí, deshacer" }));
     const hecho = await within(resultado).findByTestId("deshecho");
     expect(deshacerAction).toHaveBeenCalledWith(ID);
-    expect(hecho.textContent).toMatch(/5 sesiones borradas, 2 atletas borrados y 1 grupo borrado/);
+    expect(hecho.textContent).toMatch(
+      /5 sesiones borradas, 14 días planificados borrados \(2 temporadas del corpus\), 2 atletas borrados y 1 grupo borrado/,
+    );
     expect(within(hecho).getByTestId("conservados").textContent).toMatch(/Ana Muestra: ya tiene cuenta/);
   });
 
@@ -479,16 +511,17 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
       anteriores: {
         estado: "ok",
         importaciones: [
-          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null },
+          { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 3, gruposCreados: 1, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null },
           {
             id: "i2",
             creadaEn: "2026-10-01T09:00:00Z",
             atletasCreados: 2,
             gruposCreados: 0,
             deshechaEn: "2026-10-02T09:00:00Z",
-            resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0, yaEstaban: 0, fundidas: 0, solas: 0, sesionesBorradas: 13 },
+            resumen: { ...RESUMEN, sesionesBorradas: 13, planificadasBorradas: 12 },
             siguen: { estado: "ok", atletas: [], grupos: [] },
             sesiones: null,
+            planificadas: null,
           },
         ],
       },
@@ -499,8 +532,9 @@ describe("Importaciones anteriores — sus dos respuestas, nunca una lista vací
     expect(within(filas[0]).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
     expect(filas[1].getAttribute("data-deshecha")).toBe("si");
     expect(filas[1].textContent).toMatch(/Deshecha el/);
-    expect(filas[1].textContent).toMatch(/Al deshacerla se borraron 13 sesiones/);
-    expect(filas[1].textContent).toMatch(/13 sesiones hechas y 12 días planificados \(los días planificados todavía no se guardan\)/);
+    expect(filas[1].textContent).toMatch(/Al deshacerla se borraron 13 sesiones y 12 días planificados/);
+    expect(filas[1].textContent).toMatch(/13 sesiones hechas y 12 días planificados\./);
+    expect(filas[1].textContent).not.toMatch(/todavía no se guardan/);
     expect(within(filas[1]).queryByRole("button")).toBeNull();
   });
 });
@@ -510,7 +544,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   const deshechaCon = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null },
+      { id: "i2", creadaEn: "2026-10-01T09:00:00Z", atletasCreados: 2, gruposCreados: 1, deshechaEn: "2026-10-02T09:00:00Z", resumen: null, siguen, sesiones: null, planificadas: null },
     ],
   });
 
@@ -552,7 +586,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
     pintar({
       anteriores: {
         estado: "ok",
-        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null }],
+        importaciones: [{ id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null }],
       },
     });
     expect(within(region()).queryByTestId("siguen-en-la-lista")).toBeNull();
@@ -560,7 +594,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
   });
 
   describe("el resultado en vivo NO desaparece con el refresco del servidor", () => {
-    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null };
+    const base = { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 1, resumen: null, sesiones: null, planificadas: null };
     const enPie: LecturaDeAnteriores = { estado: "ok", importaciones: [{ ...base, deshechaEn: null, siguen: null }] };
     // Lo que llega cuando el servidor refresca tras deshacer: la misma fila, ya deshecha.
     const refrescada = (siguen: ImportacionAnterior["siguen"]): LecturaDeAnteriores => ({
@@ -573,6 +607,8 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
         ok: true,
         importacionId: "i1",
         sesionesBorradas: 0,
+        planificadasBorradas: 0,
+        temporadasBorradas: 0,
         atletasBorrados: 0,
         gruposBorrados: 1,
         conservados: [{ tipo: "atleta", id: "a-1", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -639,14 +675,23 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
 const ID_IMPORTACION = "11111111-1111-4111-8111-111111111111";
 const CARGA = { guardadas: 12, fundidas: 2, solas: 10, conTss: 8, sinTss: [{ motivo: "falta FC umbral", n: 2 }], bloqueadas: 0 };
 
-const guardaBien = async (_i: string, _a: string, filas: unknown[], ultimo: boolean) => ({
-  ok: true,
-  guardadas: filas.length,
-  yaEstaban: 0,
-  descartadas: 0,
-  carga: ultimo ? CARGA : null,
-  errorDeCarga: null,
-});
+/** Un servidor que guarda todo lo que le llega: lo hecho y lo planificado de cada fila, como `filaDeCrudo`. */
+const guardaBien = async (_i: string, _a: string, filas: Array<{ crudo: Record<string, string> }>, ultimo: boolean) => {
+  const n = (v: string | undefined) => Number(v ?? "") > 0;
+  const hechas = filas.filter((f) => n(f.crudo.TimeTotalInHours));
+  const planificadas = filas.filter(
+    (f) => n(f.crudo.PlannedDuration) || n(f.crudo.PlannedDistanceInMeters) || (f.crudo.WorkoutDescription ?? "").trim() !== "",
+  );
+  return {
+    ok: true,
+    ...CUENTA_VACIA,
+    guardadas: hechas.length,
+    planificadas: planificadas.length,
+    temporadas: [...new Set(planificadas.map((f) => temporadaDe(f.crudo.WorkoutDay).inicio))],
+    carga: ultimo ? CARGA : null,
+    errorDeCarga: null,
+  };
+};
 
 const boton = () => screen.getByTestId("boton-crear") as HTMLButtonElement;
 const consentir = () => fireEvent.click(screen.getByTestId("casilla-consentimiento"));
@@ -794,28 +839,37 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     expect(within(pasoPasada()).queryByTestId("error-del-cruce")).toBeNull();
   });
 
-  it("si TODO lo de los ficheros ya estaba guardado: no hay nada nuevo y lo dice", async () => {
-    // Las 9 huellas del ZIP_1 de Mario ya están: se pregunta una vez para saberlas y se devuelven todas.
+  // Las 9 huellas de lo HECHO del ZIP_1 de Mario y las 8 de lo PLANIFICADO (en el corpus).
+  const HECHAS_DEL_ZIP_1 = [
+    "r2|2025-07-02|swim|tecnica 1500|1",
+    "r2|2025-07-03|bike|rodaje z2|1",
+    "r2|2025-07-05|run|series 6x800|1",
+    "r2|2025-09-14|bike|larga|1",
+    "r2|2026-03-20|run|tempo|1",
+    "r2|2026-03-20|run|tempo|2",
+    "r2|2026-06-30|bike|rodaje|1",
+    "r2|2026-07-01|run|rodaje suave|1",
+    // La fuerza trae comas en la descripción; su título es «Fuerza A».
+    "r2|2025-08-10|strength|fuerza a|1",
+  ];
+  const PLANIFICADAS_DEL_ZIP_1 = [
+    "r2|2025-07-02|swim|tecnica 1500|1",
+    "r2|2025-07-03|bike|rodaje z2|1",
+    "r2|2025-07-05|run|series 6x800|1",
+    "r2|2025-08-10|strength|fuerza a|1",
+    "r2|2025-09-14|bike|larga|1",
+    "r2|2025-12-01|swim|resistencia|1",
+    "r2|2026-03-20|run|tempo|1",
+    "r2|2026-07-01|run|rodaje suave|1",
+  ];
+  const conLoGuardado = (huellas: string[], huellasPlanificadas: string[]) =>
     cruceAction.mockImplementation(async (ids: string[]) => ({
       ok: true,
-      atletas: ids.map((atletaId) => ({
-        atletaId,
-        vivas: [],
-        huellas: [
-          "r2|2025-07-02|swim|tecnica 1500|1",
-          "r2|2025-07-03|bike|rodaje z2|1",
-          "r2|2025-07-05|run|series 6x800|1",
-          "r2|2025-09-14|bike|larga|1",
-          "r2|2026-03-20|run|tempo|1",
-          "r2|2026-03-20|run|tempo|2",
-          "r2|2026-06-30|bike|rodaje|1",
-          "r2|2026-07-01|run|rodaje suave|1",
-          // La fuerza trae comas en la descripción; su título es «Fuerza A».
-          "r2|2025-08-10|strength|fuerza a|1",
-        ],
-        umbrales: SIN_UMBRALES,
-      })),
+      atletas: ids.map((atletaId) => ({ atletaId, vivas: [], huellas, huellasPlanificadas, umbrales: SIN_UMBRALES })),
     }));
+
+  it("si TODO lo de los ficheros ya estaba guardado (lo hecho y lo planificado): no hay nada nuevo y lo dice", async () => {
+    conLoGuardado(HECHAS_DEL_ZIP_1, PLANIFICADAS_DEL_ZIP_1);
     pintar();
     await elegirFicheros(archivo(ZIP_1));
     asignarA(ZIP_1, "r2");
@@ -824,6 +878,49 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     );
     expect(boton().disabled).toBe(true);
     expect(screen.getByTestId("resumen-de-crear").textContent).toMatch(/No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba/);
+    expect(screen.queryByTestId("planificadas-al-corpus")).toBeNull();
+  });
+
+  it("si lo hecho ya estaba pero lo planificado no: «Importar 8 días planificados», y de esas filas solo viajan sus 6 columnas planificadas", async () => {
+    conLoGuardado(HECHAS_DEL_ZIP_1, []);
+    aplicarAction.mockResolvedValue(creadoOk({ importacionId: ID_IMPORTACION, atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(boton().textContent).toBe("Importar 8 días planificados"));
+    expect(screen.getByTestId("planificadas-al-corpus").textContent).toBe("8 días planificados → corpus · 2 temporadas");
+    const tarjeta = within(pasoPasada()).getByTestId("tarjeta-de-atleta");
+    expect(tarjeta.textContent).toMatch(/9 ya estaban/);
+
+    consentir();
+    fireEvent.click(boton());
+    const total = await screen.findByTestId("total-de-sesiones");
+    const filas = guardarAction.mock.calls[0][2] as Array<{ crudo: Record<string, string> }>;
+    expect(filas).toHaveLength(8);
+    for (const f of filas) {
+      expect(Object.keys(f.crudo).sort()).toEqual(
+        ["PlannedDistanceInMeters", "PlannedDuration", "Title", "WorkoutDay", "WorkoutDescription", "WorkoutType"].sort(),
+      );
+    }
+    // Las 9 hechas no viajan, pero el resultado dice lo mismo que la tarjeta: «9 ya estaban», no «0».
+    expect(total.textContent).toMatch(/0 sesiones guardadas · 9 ya estaban y no se tocó/);
+    expect(screen.getByTestId("sesiones-de-atleta").textContent).toMatch(/0 guardadas · 9 ya estaban · 8 días planificados → corpus/);
+  });
+
+  it("lo planificado que ya está en el corpus cuenta como «ya estaban» en su tarjeta", async () => {
+    conLoGuardado([], PLANIFICADAS_DEL_ZIP_1.slice(0, 3));
+    pintar();
+    await elegirFicheros(archivo(ZIP_1));
+    asignarA(ZIP_1, "r2");
+    await waitFor(() => expect(boton().textContent).toBe("Importar 9 sesiones"));
+    const tarjeta = within(pasoPasada()).getByTestId("tarjeta-de-atleta");
+    const cifras = Object.fromEntries(
+      within(tarjeta)
+        .getAllByRole("term")
+        .map((dt) => [dt.textContent, dt.parentElement?.textContent]),
+    );
+    expect(cifras["Días planificados"]).toMatch(/^Días planificados53 ya estaban$/);
   });
 });
 
@@ -860,15 +957,21 @@ describe("importar — guardar las sesiones", () => {
     fireEvent.click(boton());
 
     const resultado = await screen.findByTestId("resultado-de-crear");
-    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado y 12 sesiones guardadas/));
+    await waitFor(() =>
+      expect(within(resultado).getByRole("heading").textContent).toMatch(
+        /Hecho: 1 atleta creado, 12 sesiones guardadas y 12 días planificados → corpus · 2 temporadas/,
+      ),
+    );
 
     expect(aplicarAction.mock.calls[0][0]).toMatchObject({ conFicheros: true });
+    expect(aplicarAction.mock.calls[0][0].resumen).toMatchObject({ hechas: 12, planificadas: 12, temporadas: 2 });
     expect(guardarAction).toHaveBeenCalledTimes(1);
     const [importacionId, atletaId, filas, ultimo] = guardarAction.mock.calls[0];
     expect(importacionId).toBe(ID_IMPORTACION);
     expect(atletaId).toBe("n1");
     expect(ultimo).toBe(true);
-    expect(filas).toHaveLength(12);
+    // 12 filas con sesión hecha + 2 que solo traen lo planificado.
+    expect(filas).toHaveLength(14);
     // Lo que viaja es {orden, crudo} y nada más: las columnas del CSV, no filas ya interpretadas.
     expect(Object.keys(filas[0]).sort()).toEqual(["crudo", "orden"]);
     expect(Object.keys(filas[0].crudo)).toContain("TimeTotalInHours");
@@ -880,7 +983,9 @@ describe("importar — guardar las sesiones", () => {
     expect(sesiones.textContent).toMatch(/2 fundidas con Strava o intervals\.icu \(no cuentan dos veces\)/);
     expect(sesiones.textContent).toMatch(/10 entran solas: 8 con TSS y 2 sin TSS/);
     expect(sesiones.textContent).toMatch(/falta FC umbral: 2 sesiones/);
+    expect(sesiones.textContent).toMatch(/12 días planificados → corpus · 2 temporadas/);
     expect(within(resultado).getByTestId("total-de-sesiones").textContent).toMatch(/12 sesiones guardadas/);
+    expect(within(resultado).getByTestId("total-planificadas").textContent).toBe("12 días planificados → corpus · 2 temporadas");
     // Y se puede deshacer, también las sesiones.
     expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
     expect(refresh).toHaveBeenCalled();
@@ -897,7 +1002,9 @@ describe("importar — guardar las sesiones", () => {
     fireEvent.click(boton());
 
     const resultado = await screen.findByTestId("resultado-de-crear");
-    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 9 sesiones guardadas/));
+    await waitFor(() =>
+      expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 9 sesiones guardadas y 8 días planificados → corpus · 2 temporadas/),
+    );
     expect(aplicarAction.mock.calls[0][0]).toMatchObject({ texto: "", conFicheros: true });
     expect(guardarAction.mock.calls[0][1]).toBe("r2");
     // Con sesiones guardadas hay algo que deshacer aunque no se haya creado ningún atleta.
@@ -915,25 +1022,26 @@ describe("importar — guardar las sesiones", () => {
     fireEvent.click(boton());
 
     const barra = await screen.findByRole("progressbar", { name: "Sesiones guardadas" });
-    expect(barra.getAttribute("aria-valuemax")).toBe("12");
+    // Las 14 filas que viajan: 12 con sesión hecha y 2 con solo lo planificado.
+    expect(barra.getAttribute("aria-valuemax")).toBe("14");
     expect(barra.getAttribute("aria-valuenow")).toBe("0");
-    expect(screen.getByTestId("progreso-de-sesiones").textContent).toMatch(/Guardando a Ana Muestra \(atleta 1 de 1, trozo 1 de 1\) · 0 de 12 sesiones/);
+    expect(screen.getByTestId("progreso-de-sesiones").textContent).toMatch(/Guardando a Ana Muestra \(atleta 1 de 1, trozo 1 de 1\) · 0 de 14 filas/);
     expect(boton().disabled).toBe(true);
     expect(boton().textContent).toBe("Importando…");
     expect(within(screen.getByTestId("resultado-de-crear")).getByRole("heading").textContent).toBe("Guardando las sesiones…");
     // Mientras guarda no se ofrece deshacer a medias.
     expect(within(screen.getByTestId("resultado-de-crear")).queryByRole("button", { name: "Deshacer esta importación" })).toBeNull();
 
-    terminar(await guardaBien("", "", new Array(12), true));
+    terminar(await guardaBien("", "", [], true));
     await waitFor(() => expect(screen.queryByRole("progressbar")).toBeNull());
   });
 
   it("varios atletas: uno tras otro, en orden; si una llamada falla PARA y dice cuál, y «Reintentar» sigue desde ahí sin repetir lo hecho", async () => {
     aplicarAction.mockResolvedValue(creadoConAna());
     let mariodebeFallar = true;
-    guardarAction.mockImplementation(async (i: string, a: string, filas: unknown[], ultimo: boolean) => {
+    guardarAction.mockImplementation(async (i: string, a: string, filas: Array<{ crudo: Record<string, string> }>, ultimo: boolean) => {
       if (a === "r2" && mariodebeFallar) {
-        return { ok: false, error: "La RLS no me deja.", guardadas: 0, yaEstaban: 0, descartadas: 0 };
+        return { ok: false, error: "La RLS no me deja.", ...CUENTA_VACIA };
       }
       return guardaBien(i, a, filas, ultimo);
     });
@@ -963,7 +1071,7 @@ describe("importar — guardar las sesiones", () => {
     // (el botón se apaga mientras la importación sigue «en curso»; en cuanto termina de parar, se enciende)
     await waitFor(() => expect(reintentar.disabled).toBe(false));
     fireEvent.click(reintentar);
-    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado y 13 sesiones guardadas/));
+    await waitFor(() => expect(within(resultado).getByRole("heading").textContent).toMatch(/Hecho: 1 atleta creado, 13 sesiones guardadas y /));
     expect(guardarAction.mock.calls.map((c) => c[1])).toEqual(["n1", "r2", "r2"]);
     expect(guardarAction.mock.calls[2][0]).toBe(ID_IMPORTACION);
     expect(aplicarAction).toHaveBeenCalledTimes(1);
@@ -1003,9 +1111,8 @@ describe("importar — guardar las sesiones", () => {
     aplicarAction.mockResolvedValue(creadoConAna());
     guardarAction.mockImplementation(async (_i: string, _a: string, filas: unknown[]) => ({
       ok: true,
+      ...CUENTA_VACIA,
       guardadas: filas.length,
-      yaEstaban: 0,
-      descartadas: 0,
       carga: null,
       errorDeCarga: "No he podido calcular la carga. Las sesiones están guardadas; puedes recalcular su carga con «Recalcular TSS».",
     }));
@@ -1054,20 +1161,29 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
   const una = (extra: Partial<ImportacionAnterior>): LecturaDeAnteriores => ({
     estado: "ok",
     importaciones: [
-      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, ...extra },
+      { id: "i1", creadaEn: "2026-10-14T10:30:00Z", atletasCreados: 1, gruposCreados: 0, deshechaEn: null, resumen: null, siguen: null, sesiones: null, planificadas: null, ...extra },
     ],
   });
 
-  it("una en pie dice cuántas sesiones tiene guardadas ahora", () => {
-    pintar({ anteriores: una({ sesiones: 634 }) });
-    expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Tiene guardadas 634 sesiones de TrainingPeaks/);
+  it("una en pie dice cuántas sesiones y cuántos días planificados tiene guardados ahora", () => {
+    pintar({ anteriores: una({ sesiones: 634, planificadas: 512 }) });
+    expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(
+      /Tiene guardadas 634 sesiones de TrainingPeaks y 512 días planificados en el corpus/,
+    );
   });
 
-  it("si no se pudo contar, lo dice (nunca un 0 que se lea como «no guardó ninguna»)", () => {
-    pintar({ anteriores: una({ sesiones: "no_comprobado" }) });
-    const texto = within(region()).getByTestId("importacion-anterior").textContent ?? "";
-    expect(texto).toMatch(/No he podido contar las sesiones que guardó/);
-    expect(texto).not.toMatch(/Tiene guardadas/);
+  it("si no se pudo contar (las sesiones o los días planificados), lo dice (nunca un 0 que se lea como «no guardó ninguna»)", () => {
+    const casos: Array<Partial<ImportacionAnterior>> = [
+      { sesiones: "no_comprobado", planificadas: 3 },
+      { sesiones: 3, planificadas: "no_comprobado" },
+    ];
+    for (const extra of casos) {
+      cleanup();
+      pintar({ anteriores: una(extra) });
+      const texto = within(region()).getByTestId("importacion-anterior").textContent ?? "";
+      expect(texto).toMatch(/No he podido contar lo que guardó/);
+      expect(texto).not.toMatch(/Tiene guardadas/);
+    }
   });
 
   it("una deshecha dice cuántas sesiones se borraron al deshacerla (también tras recargar)", () => {
@@ -1075,7 +1191,7 @@ describe("Importaciones anteriores — las sesiones que guardó cada una", () =>
       anteriores: una({
         deshechaEn: "2026-10-15T09:00:00Z",
         siguen: { estado: "ok", atletas: [], grupos: [] },
-        resumen: { ficheros: 2, atletasConFicheros: 1, filasUnicas: 14, hechas: 13, planificadas: 12, repetidas: 1, sinAsignar: 0, yaEstaban: 0, fundidas: 0, solas: 0, sesionesBorradas: 634 },
+        resumen: { ...RESUMEN, sesionesBorradas: 634 },
       }),
     });
     expect(within(region()).getByTestId("importacion-anterior").textContent).toMatch(/Al deshacerla se borraron 634 sesiones/);

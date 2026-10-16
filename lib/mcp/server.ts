@@ -314,7 +314,7 @@ export function buildMcpServer({ supabase, coachId }: BuildMcpServerDeps): McpSe
     {
       title: "Proponer un entreno para un día",
       description:
-        "Crea una PROPUESTA pendiente (nunca una asignación real) de un entreno para una fecha del plan de un atleta. El coach la ve en 'Por validar' y decide: al aceptar, la app crea el workout_assignment en una transacción atómica. Pasa workout_id (peldaño del catálogo) o descripcion_libre + disciplina + zona.",
+        "Crea una PROPUESTA pendiente (nunca una asignación real) de un entreno para una fecha del plan de un atleta. El coach la ve en «Propuestas de IA» de la temporada del atleta y decide: al aceptar, la app crea el workout_assignment en una transacción atómica. Pasa workout_id (peldaño del catálogo) o descripcion_libre + disciplina + zona.",
       inputSchema: z
         .object({
           athlete_id: uuidSchema,

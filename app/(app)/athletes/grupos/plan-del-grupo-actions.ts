@@ -35,12 +35,12 @@ import {
 } from "@/lib/grupos/plan-del-grupo-escritura";
 import { sugerenciasParaHuecoDelGrupo, type SugerenciasDelGrupo } from "@/lib/grupos/sugeridor-del-grupo";
 import {
-  MAX_SEMANAS_DUPLICAR,
   deshacerDuplicadoDeHuecos,
   duplicarHuecos,
   previsualizarDuplicadoDeHuecos,
   type DuplicadoHecho,
 } from "@/lib/grupos/duplicar-huecos-escritura";
+import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
 import type { PlanDeDuplicado } from "@/lib/grupos/duplicar-huecos";
 import {
   antesDeDeshacerCreacion,
@@ -201,6 +201,9 @@ const duplicarSchema = z.object({
   origenId: UUID,
   cuantas: z.number().int().min(1).max(MAX_SEMANAS_DUPLICAR),
   sustituir: z.boolean(),
+  progresar: z.boolean().optional(),
+  /** La huella de la vista previa: con ella, la escritura no escribe otra cosa. */
+  huella: z.string().max(40).optional(),
 });
 
 /** Lo que haría «Duplicar semana» en el plan del grupo, sin escribir nada. */
@@ -230,13 +233,17 @@ export async function duplicarHuecosAction(
 
 const IDS = z.array(UUID).max(1000);
 
-/** «Deshacer» del duplicado: quita las copias y devuelve lo sustituido. */
+const SUSTITUIDOS = z
+  .array(z.object({ id: UUID, actualizado: z.string().max(40).nullable() }))
+  .max(1000);
+
+/** «Deshacer» del duplicado: borra las copias y devuelve lo sustituido. */
 export async function deshacerDuplicadoDeHuecosAction(
   grupoId: string,
-  input: { planId: string; creados: string[]; quitados: string[] },
+  input: { planId: string; creados: string[]; quitados: Array<{ id: string; actualizado: string | null }> },
 ): Promise<Resultado<{ quitadas: number; devueltos: number }>> {
   await requireUser();
-  const p = z.object({ planId: UUID, creados: IDS, quitados: IDS }).safeParse(input);
+  const p = z.object({ planId: UUID, creados: IDS, quitados: SUSTITUIDOS }).safeParse(input);
   if (!p.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
   const r = await deshacerDuplicadoDeHuecos(supabase, p.data);

@@ -1202,7 +1202,8 @@ function UnavailableCell({ title }: { title: string }) {
 /**
  * La Foto de solo lectura (`soloLectura`) pinta cada celda como texto plano:
  * mismas alturas y mismos colores que las editables, sin popover, sin input y
- * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable.
+ * sin nada que tocar. SOLO la «Nota de la semana» sigue siendo editable (y la
+ * fila «Test», cuando la función en reserva está encendida).
  */
 
 
@@ -1236,19 +1237,6 @@ function TipoPlano({ currentType, isDerived }: { currentType: string | null; isD
   );
 }
 
-function TextoPlano({ text, title }: { text: string | null; title?: string }) {
-  return (
-    <span
-      title={title ?? text ?? undefined}
-      className={cn(
-        "flex h-6 pointer-coarse:h-11 w-full items-center truncate px-1 text-left text-xs",
-        text ? "font-medium text-foreground" : EMPTY_CELL_CLS,
-      )}
-    >
-      {text ?? "·"}
-    </span>
-  );
-}
 
 function ObjetivoPlano({ current }: { current: string | null }) {
   const hasObjective = current != null && current.trim().length > 0;
@@ -2294,22 +2282,22 @@ function FotoTable({
             ))}
           </tr>
 
-          {/* Test — función en reserva: solo si él la volvió a encender. */}
+          {/* Test — función en reserva: solo si él la volvió a encender, y
+              entonces se escribe aquí también en la Foto de solo lectura (como
+              la nota de la semana): es su único sitio desde que la pantalla
+              del plan se fue (15-oct-2026), y escribe `microcycle_tests`, no
+              el tipo de semana ni el presupuesto. */}
           {mostrarTest ? (
             <tr className={ZEBRA_ROW_CLS}>
               <td className={ROW_LABEL_CLS}>Test</td>
               {weeks.map((w, idx) => (
                 <td key={w.microcycle_id} className={cn(CELL_CLS, isBlockStart(idx) && BLOCK_START_CLS)}>
-                  {soloLectura ? (
-                    <TextoPlano text={w.test} />
-                  ) : (
-                    <TestCell
-                      microcycleId={w.microcycle_id}
-                      current={w.test}
-                      isPending={isPending}
-                      startAction={startAction}
-                    />
-                  )}
+                  <TestCell
+                    microcycleId={w.microcycle_id}
+                    current={w.test}
+                    isPending={isPending}
+                    startAction={startAction}
+                  />
                 </td>
               ))}
             </tr>

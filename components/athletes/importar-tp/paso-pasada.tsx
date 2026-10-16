@@ -6,18 +6,18 @@
  *
  * ## Qué dice y qué no
  *
- * Al pulsar el botón se crean los atletas nuevos y se GUARDAN las sesiones
- * hechas de los ficheros como actividades (la tercera fuente). Los días
- * planificados TODAVÍA no se guardan (llegan con el resumen de temporada): la
- * pantalla lo dice. Cada tarjeta enseña, además de lo que trae el fichero, el
- * CRUCE con lo que el atleta ya tiene: cuántas sesiones se funden con Strava o
- * intervals.icu (no cuentan dos veces), cuántas entran solas y cuántas de estas
- * tendrán TSS con los umbrales de hoy, con el porqué de las que no. Para un
- * atleta que aún no existe no hay umbrales: «sin carga hasta que tenga
- * umbrales».
+ * Al pulsar el botón se crean los atletas nuevos, se GUARDAN las sesiones
+ * hechas de los ficheros como actividades (la tercera fuente) y los días
+ * planificados van al corpus con sus temporadas: «N días planificados → corpus
+ * · K temporadas». Cifras, no párrafos que expliquen la pantalla. Cada tarjeta
+ * enseña, además de lo que trae el fichero, el CRUCE con lo que el atleta ya
+ * tiene: cuántas sesiones se funden con Strava o intervals.icu (no cuentan dos
+ * veces), cuántas entran solas y cuántas de estas tendrán TSS con los umbrales
+ * de hoy, con el porqué de las que no. Para un atleta que aún no existe no hay
+ * umbrales: «sin carga hasta que tenga umbrales».
  *
  * El botón dice las cifras: «Crear N atletas e importar M sesiones» / «Importar
- * M sesiones» / «Crear N atletas».
+ * M sesiones» / «Importar P días planificados» / «Crear N atletas».
  *
  * Las cifras las calcula `pasadaEnSeco` (lib/importacion-tp); aquí solo se
  * pintan. El texto de la casilla es el de `consentimiento.ts`.
@@ -31,7 +31,7 @@ import { CONSENTIMIENTO_TEXTO } from "@/lib/importacion-tp/consentimiento";
 import type { CruceDeAtleta, TssFrenteATp } from "@/lib/importacion-tp/cruce";
 import type { PasadaEnSeco, TarjetaDeAtleta } from "@/lib/importacion-tp/pasada-en-seco";
 import { Cartel, Etiqueta, Paso } from "./bloques";
-import { etiquetaDelBoton, fechaCorta, plural, rangoCorto } from "./formato";
+import { etiquetaDelBoton, fechaCorta, planificadasAlCorpus, plural, rangoCorto } from "./formato";
 
 export interface NombreDeAtleta {
   nombre: string;
@@ -50,6 +50,10 @@ export interface PasoPasadaProps {
   gruposNuevos: number;
   /** Sesiones hechas nuevas que se guardarán (suma de las tarjetas). */
   sesionesNuevas: number;
+  /** Días planificados nuevos que irán al corpus (suma de las tarjetas). */
+  planificadasNuevas: number;
+  /** Temporadas del corpus que recibirán esos días (sumadas entre atletas). */
+  temporadasNuevas: number;
   consentimiento: boolean;
   onConsentimiento: (declarado: boolean) => void;
   /** Por qué el botón está apagado, o null si se puede pulsar. */
@@ -61,13 +65,7 @@ export interface PasoPasadaProps {
 }
 
 export function PasoPasada(p: PasoPasadaProps) {
-  const ayudaDelBoton =
-    p.nuevas > 0 && p.sesionesNuevas > 0
-      ? "Se crean tus atletas y sus grupos y se guardan sus sesiones. Podrás deshacerlo."
-      : p.sesionesNuevas > 0
-        ? "Se guardan las sesiones de los atletas que ya tienes. Podrás deshacerlo."
-        : "Se crean tus atletas y sus grupos. Podrás deshacerlo.";
-
+  const hayFicheros = p.pasada.atletas.length > 0;
   return (
     <Paso
       id="paso-pasada"
@@ -75,12 +73,6 @@ export function PasoPasada(p: PasoPasadaProps) {
       titulo="Pasada en seco"
       ayuda="Nada se escribe hasta que pulses el botón de importar."
     >
-      <Cartel tono="info" titulo="Qué hace el botón" testId="que-hace-esto">
-        Crea los atletas nuevos y guarda las sesiones HECHAS de los ficheros como actividades. Si una sesión coincide el
-        mismo día con una de Strava o intervals.icu, se funde con ella y no cuenta dos veces. Se calcula el TSS de las
-        que entran solas con los umbrales de hoy. Los días planificados todavía no se guardan. Todo se puede deshacer.
-      </Cartel>
-
       <div className="flex flex-col gap-3 rounded-lg border border-border p-3" data-testid="panel-de-crear">
         <p className="text-sm" data-testid="resumen-de-crear">
           {p.nuevas > 0 ? (
@@ -102,8 +94,17 @@ export function PasoPasada(p: PasoPasadaProps) {
               Se guardarán <strong className="font-medium">{plural(p.sesionesNuevas, "sesión hecha", "sesiones hechas")}</strong>
               , sin repetir lo que ya está.
             </>
-          ) : p.pasada.atletas.length > 0 && !p.lectura.cargando ? (
+          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 ? (
             <span className="text-muted-foreground">No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba.</span>
+          ) : null}
+          {p.planificadasNuevas > 0 ? (
+            <>
+              {" "}
+              <strong className="font-medium" data-testid="planificadas-al-corpus">
+                {planificadasAlCorpus(p.planificadasNuevas, p.temporadasNuevas)}
+              </strong>
+              .
+            </>
           ) : null}
         </p>
 
@@ -146,20 +147,13 @@ export function PasoPasada(p: PasoPasadaProps) {
             onClick={p.onCrear}
           >
             {p.creando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas)}
+            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas)}
           </Button>
           <p id="motivo-de-crear" className="text-sm text-muted-foreground" data-testid="motivo-de-crear">
-            {p.motivoApagado ?? ayudaDelBoton}
+            {p.motivoApagado ?? "Podrás deshacerlo."}
           </p>
         </div>
       </div>
-
-      {p.pasada.atletas.length === 0 && p.pasada.sinAsignar.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
-          Sin ficheros: solo se crearán los atletas del paso 1. Si quieres importar el histórico, elige sus ZIP en el
-          paso 2 y verás aquí qué traería cada uno.
-        </p>
-      ) : null}
 
       {p.pasada.sinAsignar.length > 0 ? (
         <Cartel tono="aviso" titulo="Ficheros sin atleta: no entran" role="status" testId="sin-asignar">
@@ -210,7 +204,7 @@ function Tarjeta({ t, quien }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | und
         <Cifra
           titulo="Días planificados"
           valor={t.planificadasQueEntran}
-          nota={t.planificadasYaEstaban > 0 ? `${t.planificadasYaEstaban} ya estaban` : "todavía no se guardan"}
+          nota={t.planificadasYaEstaban > 0 ? `${t.planificadasYaEstaban} ya estaban` : undefined}
         />
         <Cifra titulo="Repetidas entre ZIP" valor={t.repetidasEntreZip} nota="se descartan" />
         <Cifra titulo="Filas distintas" valor={t.filasUnicas} nota={`de ${t.filasLeidas.toLocaleString("es-ES")} leídas`} />

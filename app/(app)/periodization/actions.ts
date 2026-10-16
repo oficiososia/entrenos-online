@@ -13,9 +13,12 @@
  * Contiene lógica propia que no está en lib/: la orquestación de createPeriodization
  * (unas 600 líneas de siembra y contexto del atleta) y moveAssignment. El resto
  * delega en lib/periodization.
- * Las llaman components/periodization/ (new-periodization-dialog, periodization-timeline,
+ * Las llaman components/periodization/ (la semana editable del mapa:
  * assignment-detail-sheet, duplicate-week-dialog, entre otros) y los hermanos
- * template-actions.ts, mesocycle-structure-actions.ts y edit-assignment-actions.ts.
+ * template-actions.ts y edit-assignment-actions.ts. Desde el 15-oct-2026 (la
+ * pantalla del plan y el alta conversacional se retiraron: un plan se crea,
+ * se fecha y se borra desde el mapa) `createPeriodization`,
+ * `updatePeriodization` y `deletePeriodization` no tienen llamante en la app.
  */
 
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
@@ -76,9 +79,11 @@ import { reseedPlanZoneTargets } from "@/lib/periodization/reseed-zone-targets";
 import {
   duplicarSemanas,
   previsualizarDuplicado,
+  type EleccionDeSesion,
   type PrevisualizacionSemana,
   type ResultadoDuplicado,
 } from "@/lib/periodization/duplicar-semanas";
+import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
@@ -1580,13 +1585,19 @@ export async function moveAssignment(
  * semanas seguidas). `opts.replace` borra antes lo planificado del destino,
  * pero NUNCA lo del entrenador salvo `opts.reemplazarLoMio` (la pantalla lo
  * envía solo tras confirmarlo); sus semanas se saltan y se devuelven en
- * `semanas` con `estado: "saltada_tuya"`. `opts.progresar` sube un peldaño por
- * semana de carga desde la semana origen, reiniciando en cada bloque nuevo.
+ * `semanas` con `estado: "saltada_tuya"`. `opts.progresar` sube un peldaño de
+ * SU orden por semana de carga desde la semana origen, reiniciando en cada
+ * bloque nuevo; `opts.elecciones` son los peldaños que eligió él en el resumen.
  */
 export async function duplicateMicrocycleAssignments(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
-  opts?: { replace?: boolean; progresar?: boolean; reemplazarLoMio?: boolean },
+  opts?: {
+    replace?: boolean;
+    progresar?: boolean;
+    reemplazarLoMio?: boolean;
+    elecciones?: readonly EleccionDeSesion[];
+  },
 ): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId"> & { loteId: string | null }>> {
   const supabase = await createClient();
   const pegar = () => duplicarSemanas(supabase, sourceMicrocycleId, targets, opts ?? {});
@@ -1607,13 +1618,14 @@ export async function duplicateMicrocycleAssignments(
 /**
  * Qué pasaría al duplicar, semana a semana: cuáles se saltarían (vividas o
  * con entrenos tuyos), qué se borraría con «Reemplazar» y, con `progresar`,
- * qué peldaño le toca a cada entreno. **No escribe nada.**
+ * qué peldaño le toca a cada entreno (con sus `elecciones`) y de qué peldaños
+ * suyos se puede elegir otro. **No escribe nada.**
  */
 export async function previewDuplicateWeeks(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
-  opts?: { progresar?: boolean },
-): Promise<ActionResult<{ semanas: PrevisualizacionSemana[] }>> {
+  opts?: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[] },
+): Promise<ActionResult<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
   const supabase = await createClient();
   const r = await previsualizarDuplicado(supabase, sourceMicrocycleId, targets, opts ?? {});
   if (!r.ok) return { ok: false, error: r.error };

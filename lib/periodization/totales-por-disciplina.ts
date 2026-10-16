@@ -4,12 +4,9 @@
  * aportan horas porque nadie guardó cuánto duran. Es la ÚNICA cuenta del repo
  * y la usan, con las mismas reglas por construcción:
  *   · el resumen de cada semana (`components/periodization/resumen-de-la-semana.tsx`,
- *     la columna TOTAL a la derecha de los siete días) y los «Totales del plan»
- *     (`plan-totals.tsx`);
+ *     la columna TOTAL a la derecha de los siete días);
  *   · la Foto de SOLO LECTURA (`foto-plan-puesto.ts`, que solo traduce estas
  *     medidas a sus filas PLAN y de zona);
- *   · «Real N» de la Foto editable y del Calendario por día
- *     (`app/(app)/periodization/[id]/page.tsx`, `plan-day-calendar.tsx`);
  *   · los avisos de coaching (`lib/coaching/analysis-queries.ts`: la carga de
  *     cada semana y el pico de sesión por disciplina);
  *   · la semana del GRUPO, con sus huecos convertidos en cargas

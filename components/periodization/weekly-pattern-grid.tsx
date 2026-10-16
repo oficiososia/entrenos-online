@@ -36,8 +36,9 @@
  * Semana tipo del COACH (default reutilizable): la MISMA rejilla sirve para
  * editar el patrón por defecto del coach (`coach_week_pattern`) pasando un
  * `persist` alternativo (las actions de coach-week-pattern-actions.ts) en vez
- * de `periodizationId` — ver el chip "Semana tipo" del lienzo de /nueva
- * (conversational-periodization.tsx). En ese modo el pie de "Rellenar/
+ * de `periodizationId` — lo usaba el chip "Semana tipo" del alta
+ * conversacional (/periodization/nueva, retirada el 15-oct-2026; hoy solo se
+ * usa con `periodizationId`, en «Objetivos de los bloques»). En ese modo el pie de "Rellenar/
  * Regenerar" no aplica; el caller lo sustituye vía `footnote`. El contrato
  * `WeeklyPatternPersist` se conserva: solo gana un `dayOfWeek` OPCIONAL en
  * `remove` (multi-calidad borra UN día); el dialog de /nueva pasa el item

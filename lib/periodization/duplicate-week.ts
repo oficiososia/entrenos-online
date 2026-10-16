@@ -203,6 +203,13 @@ export function buildDuplicatedAssignmentRows(args: {
 /* Duplicar a VARIAS semanas seguidas                                          */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * Tope de semanas de un «Duplicar»: un trimestre (más es casi siempre un error
+ * de dedo). EL ÚNICO: lo usan el del plan de un atleta (duplicar-semanas.ts y
+ * su diálogo) y el del plan del grupo (lib/grupos/duplicar-huecos.ts y el suyo).
+ */
+export const MAX_SEMANAS_DUPLICAR = 12;
+
 /** Una semana del plan, con lo justo para elegir destinos y contar pasos. */
 export interface SemanaDelPlanParaDuplicar {
   id: string;

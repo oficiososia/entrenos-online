@@ -1,27 +1,38 @@
 /**
  * Funciones EN RESERVA — el catálogo y sus reglas puras.
  *
- * Decisión del entrenador (12-oct-2026): cuatro funciones de planificación
- * construidas y nunca usadas (sus tablas, vacías: `ai_workout_proposals`,
+ * Decisión del entrenador (12-oct-2026): funciones de planificación
+ * construidas y sin uso se ARCHIVAN, no se borran. Salen de la vista diaria y
+ * Ajustes › En reserva las lista con un interruptor para volver a enseñar cada
+ * una. Su código servidor y sus tablas siguen en pie: ocultar es SOLO no
+ * pintar la entrada.
+ *
+ * Las cuatro primeras (12-oct; tablas vacías el 14-oct: `ai_workout_proposals`,
  * `plan_templates` + `template_blocks` + `template_week_pattern`,
- * `period_objectives` y `microcycle_tests`, 0 filas el 14-oct) se ARCHIVAN,
- * no se borran. Salen de la vista diaria y Ajustes › En reserva las lista con
- * un interruptor para volver a enseñar cada una donde estaba. Su código
- * servidor y sus tablas siguen en pie: ocultar es SOLO no pintar la entrada.
+ * `period_objectives`, `microcycle_tests`) vivían en la pantalla del plan
+ * (`/periodization/[id]`). El 15-oct esa pantalla desapareció («Periodización»
+ * sale del menú: todo vive en Atletas y se edita en el mapa de temporada) y
+ * sus piezas que no eran vistas puras entraron aquí también: objetivos de los
+ * bloques, individualización, «Cuéntame la temporada», «Por validar», el motor
+ * de la Foto, clonar, comparar y los avisos por semana.
  *
  * Por defecto TODAS ocultas: lo que se guarda es la lista de las que él ha
  * vuelto a encender (`profiles.funciones_en_reserva_visibles`, migración
- * 20261014120000). Sin la columna en la base, la lista vale vacía y todo sigue
- * oculto — la app funciona igual antes y después de aplicarla.
+ * 20261014120000). Sin la columna, la lista vale vacía y todo sigue oculto.
+ *
+ * Dónde aparece cada una encendida (`donde`): casi todas en el menú «Más» de
+ * la temporada del atleta (`components/periodization/mas-del-plan.tsx`), que
+ * lleva a su sección de `/athletes/[id]/temporada/reserva?plan=<id>`; la fila
+ * «Test», en la Foto del atleta (`periodization-foto.tsx`); y «Comparar
+ * atletas», también en `/periodization/comparar` (que sin ella redirige a la
+ * temporada del equipo).
  *
  * Este módulo es puro (cliente y servidor). La lectura y la escritura viven en
  * `funciones-en-reserva-queries.ts`; la pantalla, en
- * `components/settings/funciones-en-reserva-card.tsx`; y los puntos de
- * entrada que preguntan «¿se ve?» son: la cabecera de bloque de
- * `periodization-timeline.tsx` (generar semanas), `/periodization` y el plan
- * (plantillas), `coach-dials-panel.tsx` (objetivos por periodo) y la fila
- * «Test» de `periodization-foto.tsx` (semana de test).
+ * `components/settings/funciones-en-reserva-card.tsx`.
  */
+
+const EN_MAS = "Temporada del atleta › Más.";
 
 export const FUNCIONES_EN_RESERVA = [
   {
@@ -29,28 +40,77 @@ export const FUNCIONES_EN_RESERVA = [
     nombre: "Generar semanas con IA",
     queHace:
       "La IA propone los entrenos de todas las semanas de un bloque y los deja pendientes de que los revises.",
-    dondeEstaba: "Plan › Semanas, en la cabecera de cada bloque.",
+    donde: EN_MAS,
   },
   {
     clave: "plantillas",
     nombre: "Plantillas de plan",
     queHace:
       "Guarda los bloques y la semana tipo de un plan para aplicarlos después a otro atleta.",
-    dondeEstaba:
-      "Periodizaciones (sección «Plantillas» y «Desde plantilla») y el botón «Guardar como plantilla» de cada plan.",
+    donde: EN_MAS,
   },
   {
     clave: "objetivos_periodo",
     nombre: "Objetivos por periodo",
     queHace:
       "Un objetivo en texto libre para una disciplina y un tramo de semanas, traducido a un ajuste del reparto por zonas.",
-    dondeEstaba: "Plan › Resumen › Individualización, en «Objetivos activos».",
+    donde: "Temporada del atleta › Más › Individualización y Objetivos de los bloques.",
   },
   {
     clave: "semana_test",
     nombre: "Semana de test",
     queHace: "Apuntar en una semana qué test toca hacer (por ejemplo, FTP 20 min).",
-    dondeEstaba: "Plan › Foto, en la fila «Test».",
+    donde: "La Foto del atleta, en la fila «Test».",
+  },
+  {
+    clave: "objetivos_bloques",
+    nombre: "Objetivos de los bloques",
+    queHace:
+      "Modo, punto débil, frase y énfasis de calidad por deporte de cada bloque; el patrón semanal (qué día va la larga y la calidad); y componer un bloque nuevo desde un brief.",
+    donde: EN_MAS,
+  },
+  {
+    clave: "individualizacion",
+    nombre: "Individualización",
+    queHace: "Los diales de todo el plan (volumen frente a intensidad…) y el modo de cada bloque.",
+    donde: EN_MAS,
+  },
+  {
+    clave: "cuentame_temporada",
+    nombre: "Cuéntame la temporada",
+    queHace: "Cuentas la temporada con tus palabras y la IA la traduce a una propuesta sobre los bloques.",
+    donde: EN_MAS,
+  },
+  {
+    clave: "por_validar",
+    nombre: "Por validar",
+    queHace: "Los entrenos que el motor adaptó de una zona vecina, para aceptarlos, editarlos o descartarlos.",
+    donde: EN_MAS,
+  },
+  {
+    clave: "motor_foto",
+    nombre: "Motor de la Foto",
+    queHace:
+      "Rellenar la Foto, regenerar el calendario desde ella y sus ajustes (volumen global, periodización inversa).",
+    donde: EN_MAS,
+  },
+  {
+    clave: "avisos_por_semana",
+    nombre: "Avisos por semana",
+    queHace: "Los avisos del motor semana a semana: carga que sube de golpe, poca intensidad…",
+    donde: EN_MAS,
+  },
+  {
+    clave: "clonar_plan",
+    nombre: "Clonar a otro atleta",
+    queHace: "Copia un plan entero a otros atletas, adaptando el nivel de cada uno.",
+    donde: EN_MAS,
+  },
+  {
+    clave: "comparar_atletas",
+    nombre: "Comparar atletas",
+    queHace: "Los planes de varios atletas lado a lado: CTL objetivo, horas por deporte y rampa.",
+    donde: EN_MAS,
   },
 ] as const;
 

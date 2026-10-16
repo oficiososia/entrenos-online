@@ -9,7 +9,7 @@
  *
  * Lo que entiende el cliente: `select` (columnas sueltas, SIN embebidos; con
  * `{ count: "exact", head: true }`), `insert`, `update`, `delete` y `upsert`
- * (con `onConflict`), `.select()` tras escribir, `eq`, `in`, `is`, `gte`,
+ * (con `onConflict` e `ignoreDuplicates`), `.select()` tras escribir, `eq`, `in`, `is`, `gte`,
  * `lte`, `not(col, "in" | "is", …)`, `order`, `limit`, `single` y
  * `maybeSingle`. Los errores salen como PostgREST: `{ data: null, error }`.
  *
@@ -57,6 +57,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
   private soloCuenta = false;
   private valor: unknown;
   private conflicto: string[] = [];
+  private ignorarDuplicados = false;
   private filtros: Array<(p: unknown[]) => string> = [];
   private orden: string[] = [];
   private limite: number | null = null;
@@ -92,10 +93,11 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
     this.op = "delete";
     return this;
   }
-  upsert(v: unknown, o?: { onConflict?: string }) {
+  upsert(v: unknown, o?: { onConflict?: string; ignoreDuplicates?: boolean }) {
     this.op = "upsert";
     this.valor = v;
     this.conflicto = (o?.onConflict ?? "id").split(",").map((c) => c.trim());
+    this.ignorarDuplicados = o?.ignoreDuplicates === true;
     return this;
   }
   eq(c: string, v: unknown) {
@@ -186,7 +188,7 @@ class Consulta implements PromiseLike<{ data: unknown; error: { code?: string; m
     if (this.op === "upsert") {
       const resto = cols.filter((c) => !this.conflicto.includes(c));
       s += ` on conflict (${this.conflicto.map(id).join(", ")}) do ${
-        resto.length > 0 ? `update set ${resto.map((c) => `${id(c)} = excluded.${id(c)}`).join(", ")}` : "nothing"
+        resto.length > 0 && !this.ignorarDuplicados ? `update set ${resto.map((c) => `${id(c)} = excluded.${id(c)}`).join(", ")}` : "nothing"
       }`;
     }
     return { sql: s + ret, p };

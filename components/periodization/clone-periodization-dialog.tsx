@@ -9,7 +9,9 @@
  *
  * Historia (F1 "plantilla →
  * asignar", docs/specs/autoria-directa-entrenador/auditoria-plantillas-ui.md
- * §3/§5.3). Vive en la cabecera de `/periodization/[id]`, junto a
+ * §3/§5.3). Función EN RESERVA desde el 15-oct-2026 (sección `clonar_plan` de
+ * `/athletes/[id]/temporada/reserva`); antes vivía en la cabecera de
+ * `/periodization/[id]`, junto a
  * `EditPeriodizationDialog` — mismo idioma visual (Button outline/sm, mismos
  * primitivos de Dialog/Select que `DuplicateWeekDialog` y
  * `NewPeriodizationDialog`). Nada se escribe hasta que el coach confirma
@@ -49,6 +51,7 @@ import { Input } from "@/components/ui/input";
 import { hideTestAthletes } from "@/lib/athletes/test-visibility";
 import { todayIso } from "@/lib/periodization/utils";
 import { clonePeriodizationToAthletes } from "@/app/(app)/periodization/clone-periodization-actions";
+import { rutaDelPlan } from "@/lib/periodization/ruta-del-plan";
 import {
   fraseDeNiveles,
   leFaltaNivel,
@@ -183,7 +186,7 @@ export function ClonePeriodizationDialog({
                   <span className="font-medium text-foreground">
                     {r.nombre}:{" "}
                     {r.ok && r.planId ? (
-                      <Link className="underline" href={`/periodization/${r.planId}`}>
+                      <Link className="underline" href={rutaDelPlan({ id: r.planId, athleteId: r.athleteId })}>
                         plan creado
                       </Link>
                     ) : (

@@ -13,8 +13,7 @@ import { createClient } from "@/lib/supabase/server";
 // MethodologyCode — used by AI suggestion endpoint and UI component
 // ---------------------------------------------------------------------------
 // FUENTE ÚNICA de los códigos de metodología (tupla `as const` para poder
-// alimentar z.enum) — el tipo se DERIVA de ella. No dupliques esta lista: los
-// endpoints (suggest-methodology, refine-mesocycles) la importan de aquí.
+// alimentar z.enum) — el tipo se DERIVA de ella. No dupliques esta lista.
 export const METHODOLOGY_CODES = [
   "polarized_80_20",
   "threshold_sweet_spot",

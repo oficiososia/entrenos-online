@@ -1,6 +1,5 @@
 /**
- * estado-semana.tsx — Cómo SE VE el estado de una semana (`EstadoSemana`) y el
- * horizonte que lo produce.
+ * estado-semana.tsx — Cómo SE VE el estado de una semana (`EstadoSemana`).
  *
  * NO INVENTA LENGUAJE VISUAL. Sigue el precedente que ya existe en la página
  * para "avisar al coach de algo del plan":
@@ -23,16 +22,13 @@
  */
 
 import * as React from "react";
-import { AlertTriangle, CalendarClock } from "lucide-react";
+import { AlertTriangle } from "lucide-react";
 
 import { cn } from "@/lib/utils";
 import type { Horizonte } from "@/lib/periodization/doctrina-horizonte";
 import type { EstadoSemana } from "@/lib/periodization/plan-temporal-state";
 import {
-  contarEstadosDeSemana,
   describirCuandoEntraEnHorizonte,
-  describirHorizonte,
-  describirRecuentoSemanas,
   ETIQUETA_ESTADO_SEMANA,
   EXPLICACION_ESTADO_SEMANA,
   TONO_ESTADO_SEMANA,
@@ -255,43 +251,3 @@ export function SemanaPrevistaPanel({
   );
 }
 
-/* -------------------------------------------------------------------------- */
-/* El horizonte y su origen                                                   */
-/* -------------------------------------------------------------------------- */
-
-/**
- * La línea que le dice al coach DE DÓNDE sale el número de semanas y cómo queda
- * repartido su plan: «Entrenos puestos con 2 semanas de antelación (doctrina) ·
- * 38 semanas · 3 con entrenos · 35 previstas».
- *
- * Sólo se monta cuando el horizonte está ENCENDIDO — la página no la pinta si
- * `isHorizonteEnabled()` es false, porque sin horizonte no hay semanas previstas
- * de las que hablar y el plan se comporta exactamente como hoy.
- */
-export function HorizonteNota({
-  horizonte,
-  estados,
-  className,
-}: {
-  horizonte: Horizonte;
-  /** Los estados de TODAS las semanas del plan, para el recuento. */
-  estados: readonly EstadoSemana[];
-  className?: string;
-}) {
-  const recuento = contarEstadosDeSemana(estados);
-  return (
-    <p
-      className={cn(
-        "flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] text-muted-foreground",
-        className,
-      )}
-    >
-      <CalendarClock className="size-3.5 shrink-0" aria-hidden="true" />
-      <span>{describirHorizonte(horizonte)}</span>
-      <span aria-hidden="true">·</span>
-      <span className="font-mono tabular-nums">
-        {describirRecuentoSemanas(recuento)}
-      </span>
-    </p>
-  );
-}

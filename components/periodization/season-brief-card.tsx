@@ -1,8 +1,9 @@
 "use client";
 
 /**
- * season-brief-card.tsx — la caja "Cuéntame la temporada", arriba del paso
- * /periodization/[id]/objetivos.
+ * season-brief-card.tsx — la caja "Cuéntame la temporada". Función EN RESERVA
+ * desde el 15-oct-2026: su sección `cuentame_temporada` de
+ * `/athletes/[id]/temporada/reserva` (antes, arriba de /periodization/[id]/objetivos).
  *
  * FLUJO (propone-no-pisa estricto, misión autoría-directa-entrenador):
  *  1. El coach ESCRIBE o DICTA su temporada en lenguaje natural. El dictado

@@ -88,7 +88,8 @@ function Contenido({ hueco, grupoId, planId }: { hueco: HuecoAbiertoDelGrupo; gr
       toast.error(r.error);
       return false;
     }
-    toast.success("Hueco puesto", {
+    // La misma frase que el panel del atleta («Puesto el …»).
+    toast.success(`Puesto el ${formatLongDate(hueco.fecha)}.`, {
       description: "Pendiente de aplicar",
       duration: 15_000,
       action: {

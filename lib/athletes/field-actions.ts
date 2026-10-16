@@ -6,8 +6,7 @@
  * leer el atleta con el origen de cada campo (coach o atleta) y su historial de
  * cambios.
  *
- * Lo llaman `app/(app)/perfil/page.tsx`, `components/profile/profile-form.tsx` y
- * `app/(app)/periodization/conversational-actions.ts`.
+ * Lo llaman `app/(app)/perfil/page.tsx` y `components/profile/profile-form.tsx`.
  */
 
 import { revalidatePath } from "next/cache"
