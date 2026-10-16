@@ -449,7 +449,9 @@ export function RejillaDerivada({
         return;
       }
       const esTuyo = columna === "tuyo";
-      const origen: OrigenDelTexto = esTuyo ? (fila.maquina ? "propuesta" : "escrito") : "propuesta";
+      // Una derivada tal cual es SUYA (`propuesta`); un peldaño de máquina tal
+      // cual sigue siendo de máquina (`maquina`).
+      const origen: OrigenDelTexto = esTuyo ? (fila.maquina ? "maquina" : "escrito") : "propuesta";
       escribir?.abrir({
         coordenada: {
           disciplina,

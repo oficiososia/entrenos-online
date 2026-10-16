@@ -13,7 +13,8 @@
  * ── LA REFERENCIA SALE DE TODO EL NIVEL (su decisión del 15-oct) ────────────
  * El motor solo busca entre SUS peldaños (`coincide_con`, el conjunto con el
  * que también aprende). Aquí se mira además CADA peldaño guardado del nivel,
- * sea de quien sea, por texto normalizado, y ése manda: una derivada se guarda
+ * sea de quien sea, por su firma exacta (`firmaExacta`, la misma con la que
+ * la puerta se niega a duplicar), y ése manda: una derivada se guarda
  * en el nivel que se mira, así que lo que importa es si ya está en él. Sin
  * esto, una derivada guardada seguía diciendo «nueva», no se podía encadenar
  * en una progresión y un segundo guardado la duplicaba (la puerta,
@@ -38,8 +39,8 @@
  * por la única puerta (`escribirPeldanoCore`, panel «Escribir un entreno»).
  */
 
-import { leerSesion, normalizarTexto } from "@/lib/workouts/sesion-leida";
-import { stringifyStructure } from "@/lib/workouts/stringify";
+import { leerSesion } from "@/lib/workouts/sesion-leida";
+import { firmaExacta } from "@/lib/library/firma-exacta";
 import { peldanosDelNivel, type CeldaDerivable, type PeldanoDeCelda } from "@/lib/library/derivar/celda";
 import { esDeMaquina } from "@/lib/library/version-lineage";
 import {
@@ -103,12 +104,12 @@ function referenciaDePeldano(donde: { nivel: number; variation_index: number }, 
   return donde.nivel === nivelALaVista ? `#${donde.variation_index}` : `N${donde.nivel}·#${donde.variation_index}`;
 }
 
-/** Lo que se guarda en el nivel que se mira, por texto normalizado (el primero en su orden). */
+/** Lo que se guarda en el nivel que se mira, por su firma exacta (el primero en su orden). */
 function guardadosDelNivel(celda: CeldaDerivable, nivel: number): Map<string, PeldanoDeCelda> {
   const out = new Map<string, PeldanoDeCelda>();
   for (const p of peldanosDelNivel(celda, nivel)) {
-    const norm = normalizarTexto(p.texto);
-    if (norm && !out.has(norm)) out.set(norm, p);
+    const firma = firmaEnLaCelda(celda, p.texto);
+    if (firma && !out.has(firma)) out.set(firma, p);
   }
   return out;
 }
@@ -123,11 +124,11 @@ function guardadosDelNivel(celda: CeldaDerivable, nivel: number): Map<string, Pe
  * salida): su doctrina del 25-ago es que dos salidas distintas para la misma
  * pieza son A PROPÓSITO, sesiones distintas. Descartar la −dens que solo mueve
  * el descanso no puede llevarse por delante la variante con otra salida.
- * `null` si no se lee.
+ * Es `firmaExacta` (`lib/library/firma-exacta.ts`): la MISMA con la que todas
+ * las puertas se niegan a duplicar un peldaño en un nivel.
  */
-export function firmaEnLaCelda(celda: Pick<CeldaDerivable, "disciplina" | "zona">, texto: string): string | null {
-  const s = leerSesion(texto, celda.disciplina, { zonaDeCelda: celda.zona });
-  return s ? normalizarTexto(stringifyStructure(s.structure, celda.disciplina)) : null;
+export function firmaEnLaCelda(celda: Pick<CeldaDerivable, "disciplina" | "zona">, texto: string): string {
+  return firmaExacta(texto, celda.disciplina, celda.zona);
 }
 
 /** Lo que dice el motor de un volumen que se sale del nivel, en su voz. */
@@ -179,7 +180,7 @@ export function rejillaDeNivel(
         COLUMNAS.map((col) => [
           col,
           f.derivadas[col].map<CasillaDerivada>((d) => {
-            const aqui = enEsteNivel.get(normalizarTexto(d.texto)) ?? null;
+            const aqui = enEsteNivel.get(firmaEnLaCelda(celda, d.texto)) ?? null;
             const donde = aqui ? { nivel, variation_index: aqui.variation_index } : d.coincide_con;
             return {
               texto: d.texto,
@@ -197,8 +198,7 @@ export function rejillaDeNivel(
             if (c.ref) return true; // ya guardado: se enseña siempre
             if (motivoFueraDelNivel(ctx, nivel, c.volumen, c.unidad)) return false;
             if (vetadas.size > 0) {
-              const firma = firmaEnLaCelda(celda, c.texto);
-              if (firma && vetadas.has(firma)) return false;
+              if (vetadas.has(firmaEnLaCelda(celda, c.texto))) return false;
             }
             return true;
           }),

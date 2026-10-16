@@ -269,13 +269,36 @@ describe("escribirSemillaDelPlan — un peldaño suyo nuevo en un nivel con diez
     expect(await cuantas(db, `select 1 from public.peldanos_sustituidos`)).toBe(0);
   });
 
+  it("un hueco vivo del plan de un GRUPO también cuenta como «en uso» (no solo las asignaciones)", async () => {
+    // N7 son diez de máquina: el #10 en una asignación y el #9 solo en un hueco de grupo.
+    await db.query(`insert into public.workout_assignments (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 7, 10)]);
+    await db.query(`insert into public.group_plan_slots (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 7, 9)]);
+    // Y uno borrado no cuenta: el #8 estuvo en un hueco que ya no existe.
+    await db.query(`insert into public.group_plan_slots (workout_id, borrado_en) values ($1, now())`, [idEn(MANTENIMIENTO, 7, 8)]);
+    const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 7, texto);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.workout_id).toBe(idEn(MANTENIMIENTO, 7, 8));
+  });
+
   it("si los diez son SUYOS no toca nada: «nivel lleno» con la lista para preguntarle", async () => {
     const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 10, texto);
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.nivel_lleno).toMatchObject({ nivel: 10, candidatos_maquina: [] });
     expect(r.nivel_lleno!.suyos).toHaveLength(10);
+    expect(r.nivel_lleno!.suyos.every((p) => p.en_uso === false)).toBe(true);
     expect(await cuantas(db, `select 1 from public.peldanos_sustituidos`)).toBe(0);
+  });
+
+  it("los SUYOS en uso salen marcados en la lista de «nivel lleno»", async () => {
+    await db.query(`insert into public.workout_assignments (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 10, 2)]);
+    await db.query(`insert into public.group_plan_slots (workout_id) values ($1)`, [idEn(MANTENIMIENTO, 10, 5)]);
+    const r = await escribirSemillaDelPlan(cliente(db), COACH, coordMantenimiento, 10, texto);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    const enUso = r.nivel_lleno!.suyos.filter((p) => p.en_uso).map((p) => p.variation_index).sort();
+    expect(enUso).toEqual([2, 5]);
   });
 
   it("nunca uno suyo aunque se lo pidan por id", async () => {

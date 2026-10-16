@@ -91,7 +91,13 @@ function buildFake(opts: FakeOpts) {
         },
         update: (payload: unknown) => {
           escrituras.push({ tabla: "workout_blocks", op: "update", payload });
-          return { eq: () => Promise.resolve({ error: null }) };
+          const r = { data: [{ id: 555 }], error: null };
+          return {
+            eq: () => ({
+              select: () => Promise.resolve(r),
+              then: (ok: (v: unknown) => unknown) => Promise.resolve(r).then(ok),
+            }),
+          };
         },
         insert: (payload: unknown) => {
           escrituras.push({ tabla: "workout_blocks", op: "insert", payload });
@@ -121,6 +127,14 @@ function buildFake(opts: FakeOpts) {
               : null,
             error: null,
           }),
+        // La espina (`espinaDelBloque`): el peldaño 1 guardado, si lo hay.
+        then: (ok: (v: unknown) => unknown) =>
+          Promise.resolve({
+            data: opts.guardada
+              ? [{ id: 77, variation_index: 1, description: opts.descripcionGuardada ?? TEXTO }]
+              : [],
+            error: null,
+          }).then(ok),
       };
       return {
         select: () => chain,

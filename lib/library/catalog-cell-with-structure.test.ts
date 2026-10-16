@@ -141,6 +141,15 @@ function buildFake(opts: FakeOpts) {
                 error: null,
               });
             },
+            // La espina entera (`espinaDelBloque`): de ella salen el max y el duplicado.
+            then(ok: (v: unknown) => unknown) {
+              const filas = Array.from({ length: opts.existingMaxVariation ?? 0 }, (_, i) => ({
+                id: 100 + i,
+                variation_index: i + 1,
+                description: `${i + 1}x25Z1`,
+              }));
+              return Promise.resolve({ data: filas, error: null }).then(ok);
+            },
           };
           return chain;
         },
@@ -209,6 +218,22 @@ describe("upsertCellWithStructureCore", () => {
     expect(res.ok).toBe(true);
     if (res.ok) expect(res.data.variation_index).toBe(4);
     expect(fake.inserted[0].variation_index).toBe(4);
+  });
+
+  it("no duplica: si ese entreno ya es un peldaño del nivel, se niega y no inserta", async () => {
+    const fake = buildFake({ existingMaxVariation: 3 });
+    const res = await upsertCellWithStructureCore(
+      fake.client as unknown as Db,
+      "user-1",
+      COORD,
+      "2x25 Z1",
+      STRUCTURE,
+      "parsed",
+      "machine_generated",
+    );
+    expect(res.ok).toBe(false);
+    expect(!res.ok && res.error).toMatch(/#2/);
+    expect(fake.inserted).toHaveLength(0);
   });
 
   it("preserva la estructura DADA en el insert (no re-parsea)", async () => {

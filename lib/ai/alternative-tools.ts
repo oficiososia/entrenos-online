@@ -188,7 +188,7 @@ async function hangProposal(
       // `machine_generated`: alternativa COLGADA. La generó el copiloto y nadie
       // la ha aceptado todavía — por eso va con `variation_index: null`, fuera
       // de la espina. Si el entrenador la acepta, la ruta que la aplica
-      // (`applySwimVariationCore`) escribe `coach_approved`.
+      // (`applySwimVariationCore`) escribe `machine_generated`.
       source: "machine_generated",
       description: proposal.texto,
       structure: proposal.structure as unknown as Json,

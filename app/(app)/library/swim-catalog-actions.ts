@@ -110,10 +110,11 @@ export async function saveSwimBlockToCatalog(
     parsed.data.structure,
     // La pieza viene íntegramente estructurada por el copiloto → 'parsed'.
     "parsed",
-    // `coach_approved`: la pieza la generó el copiloto de natación entera; el
-    // entrenador pulsa "guardar en catálogo". Contenido de máquina, visto por
-    // él. Ojo: `source` va ANTES de `name`.
-    "coach_approved",
+    // `machine_generated`: la pieza la generó el copiloto de natación entera y
+    // él pulsa "guardar en catálogo". Su regla: «los creados por el entrenador
+    // son los 10; el resto son variaciones hechas con IA» — `coach_approved`
+    // contaría como suya. Ojo: `source` va ANTES de `name`.
+    "machine_generated",
     parsed.data.name,
   );
   // El core ya devuelve mensajes legibles (resolveCellIds o readableSupabaseError),

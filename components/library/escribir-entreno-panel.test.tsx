@@ -404,8 +404,9 @@ describe("EscribirEntrenoPanel — nivel lleno: él elige cuál sustituir", () =
       nivel: 5,
       motivo: "x",
       suyos: [
-        { workout_id: 501, variation_index: 1, texto: "4x100Z4" },
-        { workout_id: 502, variation_index: 2, texto: "5x100Z4" },
+        { workout_id: 501, variation_index: 1, texto: "4x100Z4", en_uso: false },
+        { workout_id: 502, variation_index: 2, texto: "5x100Z4", en_uso: false },
+        { workout_id: 503, variation_index: 3, texto: "6x100Z4", en_uso: true },
       ],
       candidatos_maquina: [{ workout_id: 509, variation_index: 9, texto: "9x50Z4", source: "machine_generated", en_uso: true }],
     },
@@ -417,11 +418,14 @@ describe("EscribirEntrenoPanel — nivel lleno: él elige cuál sustituir", () =
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     const lista = await screen.findByTestId("nivel-lleno");
     const botones = lista.querySelectorAll("button");
-    expect(botones).toHaveLength(3);
+    expect(botones).toHaveLength(4);
     for (const b of botones) expect(b.className).toContain("min-h-11");
     expect(lista.textContent).not.toMatch(/elige cuál/);
+    // Uno SUYO en uso tampoco se ofrece pisar.
     expect((botones[2] as HTMLButtonElement).disabled).toBe(true);
     expect(botones[2]!.textContent).toContain("en uso");
+    expect((botones[3] as HTMLButtonElement).disabled).toBe(true);
+    expect(botones[3]!.textContent).toContain("en uso");
     expect(avisos.error).not.toHaveBeenCalled();
   });
 
@@ -447,7 +451,7 @@ describe("EscribirEntrenoPanel — nivel lleno: él elige cuál sustituir", () =
     pintar({ coordenada: COORD_N5, texto: "12x100Z4" });
     fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
     const lista = await screen.findByTestId("nivel-lleno");
-    fireEvent.click(lista.querySelectorAll("button")[2]!);
+    fireEvent.click(lista.querySelectorAll("button")[3]!);
     await waitFor(() => expect(escribirEntreno).toHaveBeenCalledTimes(2));
     expect(escribirEntreno.mock.calls[1]![0]).toMatchObject({ destino: "nuevo", sustituir: 509 });
   });

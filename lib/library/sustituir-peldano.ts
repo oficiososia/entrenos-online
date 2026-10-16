@@ -12,7 +12,8 @@
  * Lo que NUNCA hace:
  *  · sustituir un peldaño suyo (`esDelEntrenador`): lo comprueba aquí, no
  *    solo quien llama;
- *  · sustituir uno EN USO —referenciado por alguna `workout_assignments`—:
+ *  · sustituir uno EN USO —referenciado por alguna `workout_assignments` o
+ *    algún hueco vivo de `group_plan_slots`—:
  *    mismo id, así que el atleta vería cambiar su sesión ya puesta. Se
  *    devuelve «en uso» y quien llama lo enseña;
  *  · escribir sin la tabla del archivo: si falta la migración (42P01 /
@@ -59,15 +60,33 @@ export async function comprobarArchivo(supabase: Db): Promise<{ ok: true } | { o
   return { ok: false, error: "No se ha podido leer el archivo de peldaños sustituidos. La consulta falló." };
 }
 
-/** Los peldaños de `ids` que alguna sesión puesta referencia («en uso»). */
+/**
+ * Los peldaños de `ids` que están EN USO: los referencia alguna sesión puesta
+ * a un atleta (`workout_assignments`) o algún hueco vivo del plan de un grupo
+ * (`group_plan_slots` sin `borrado_en`). Medido el 16-oct: el 2565 está en un
+ * hueco de grupo sin ninguna asignación, y mirar solo las asignaciones lo daba
+ * por libre.
+ */
 export async function peldanosEnUso(
   supabase: Db,
   ids: readonly number[],
 ): Promise<{ ok: true; data: Set<number> } | { ok: false; error: string }> {
   if (ids.length === 0) return { ok: true, data: new Set() };
-  const { data, error } = await supabase.from("workout_assignments").select("workout_id").in("workout_id", [...ids]);
-  if (error) return { ok: false, error: "No se ha podido comprobar qué peldaños están en uso. La consulta falló." };
-  return { ok: true, data: new Set((data ?? []).map((r) => r.workout_id).filter((x): x is number => x != null)) };
+  const [asignadas, deGrupo] = await Promise.all([
+    supabase.from("workout_assignments").select("workout_id").in("workout_id", [...ids]),
+    supabase.from("group_plan_slots").select("workout_id").in("workout_id", [...ids]).is("borrado_en", null),
+  ]);
+  if (asignadas.error || deGrupo.error) {
+    return { ok: false, error: "No se ha podido comprobar qué peldaños están en uso. La consulta falló." };
+  }
+  return {
+    ok: true,
+    data: new Set(
+      [...(asignadas.data ?? []), ...(deGrupo.data ?? [])]
+        .map((r) => r.workout_id)
+        .filter((x): x is number => x != null),
+    ),
+  };
 }
 
 /** La coordenada de la celda (disciplina × zona × objetivo). */

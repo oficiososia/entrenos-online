@@ -92,6 +92,15 @@ function buildFake(opts: FakeOpts) {
               error: null,
             });
           },
+          // La espina entera (`espinaDelBloque`): de ella salen el max y el duplicado.
+          then(ok: (v: unknown) => unknown) {
+            const filas = Array.from({ length: opts.existingMaxVariation ?? 0 }, (_, i) => ({
+              id: 100 + i,
+              variation_index: i + 1,
+              description: `${i + 1}x25Z1`,
+            }));
+            return Promise.resolve({ data: filas, error: null }).then(ok);
+          },
         };
         return chain;
       },
@@ -149,9 +158,9 @@ describe("applySwimVariationCore", () => {
     expect(ins.block_id).toBe(555);
     expect(ins.variation_index).toBe(4); // max+1, no pisa el canónico
     expect(ins.parent_workout_id).toBe(42); // ligado al original
-    // El coach PULSÓ aplicar: es contenido de máquina APROBADO por él, no
-    // máquina a secas. Ver lib/library/version-lineage.ts.
-    expect(ins.source).toBe("coach_approved");
+    // Contenido del copiloto: de máquina aunque él pulse aplicar (su regla del
+    // 15-oct; `coach_approved` contaría como suyo).
+    expect(ins.source).toBe("machine_generated");
     expect(ins.structure_status).toBe("manual");
     expect(ins.structure).toBe(STRUCTURE); // sin re-parsear
     expect(ins.description).toBe("8x100Z3");
@@ -198,6 +207,8 @@ describe("applySwimVariationCore", () => {
     expect(upd.id).toBe(42);
     expect(upd.payload.structure).toBe(STRUCTURE);
     expect(upd.payload.structure_status).toBe("manual");
+    // Pisar con la variación del copiloto la deja de máquina (no hereda «suyo»).
+    expect(upd.payload.source).toBe("machine_generated");
     expect(upd.payload.description).toBe("8x100Z3");
     // No toca variation_index ni block_id.
     expect(upd.payload).not.toHaveProperty("variation_index");

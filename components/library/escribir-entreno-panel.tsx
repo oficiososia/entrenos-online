@@ -88,12 +88,13 @@ import { cn } from "@/lib/utils";
 /* -------------------------------------------------------------------------- */
 
 /**
- * De dónde viene el texto. `propuesta` = lo propuso la máquina (una derivada de
- * la rejilla, o un peldaño de máquina) y él lo guarda tal cual: se firma
- * `coach_approved`, que desde el 15-oct cuenta como SUYO (`esDelEntrenador`).
- * Si lo toca, pasa a `escrito`.
+ * De dónde viene el texto. `propuesta` = una derivada de la REJILLA que él
+ * guarda tal cual: se firma `coach_approved`, que desde el 15-oct cuenta como
+ * SUYO (`esDelEntrenador`). `maquina` (un peldaño de máquina) y `copiloto` (lo
+ * que prepara el copiloto) guardados tal cual siguen siendo de máquina. Si lo
+ * toca, pasa a `escrito`.
  */
-export type OrigenDelTexto = "escrito" | "dictado" | "pegado" | "ia" | "propuesta";
+export type OrigenDelTexto = "escrito" | "dictado" | "pegado" | "ia" | "propuesta" | "maquina" | "copiloto";
 
 /** Disciplina · zona · objetivo · nivel: el bloque (su palabra) y el nivel. */
 export interface CoordenadaFija {
@@ -464,7 +465,8 @@ export function EscribirEntrenoPanel({
                   value={texto}
                   onChange={(e) => {
                     setTexto(e.target.value);
-                    if (origen === "ia" || origen === "propuesta") setOrigen("escrito");
+                    if (origen === "ia" || origen === "propuesta" || origen === "maquina" || origen === "copiloto")
+                      setOrigen("escrito");
                   }}
                   onPaste={() => setOrigen("pegado")}
                   rows={5}
@@ -925,8 +927,9 @@ function AlGuardar({
 /**
  * NIVEL LLENO: sus diez peldaños, para que elija cuál sustituir (≥44 px). Uno
  * suyo se sustituye en su sitio (con el freno de «guardar no destruye» y su
- * «Deshacer»); uno de máquina, archivándolo (`sustituir`). Los de máquina en
- * uso en alguna sesión puesta no se tocan: llevan «en uso» y no se pulsan.
+ * «Deshacer»); uno de máquina, archivándolo (`sustituir`). Los que están en uso
+ * (una sesión puesta o un hueco de grupo), suyos o de máquina, no se tocan:
+ * llevan «en uso» y no se pulsan.
  */
 function ElegirQueSustituir({
   lleno,
@@ -938,7 +941,7 @@ function ElegirQueSustituir({
   onElegir: (e: { destino?: number; sustituir?: number }) => void;
 }) {
   const filas = [
-    ...lleno.suyos.map((p) => ({ ...p, maquina: false, en_uso: false })),
+    ...lleno.suyos.map((p) => ({ ...p, maquina: false })),
     ...lleno.candidatos_maquina.map((p) => ({ ...p, maquina: true })),
   ].sort((a, b) => a.variation_index - b.variation_index);
   return (

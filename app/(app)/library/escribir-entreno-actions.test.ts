@@ -115,3 +115,19 @@ describe("escribirEntreno — el tope de diez", () => {
     expect(escribirSemillaDelPlan).not.toHaveBeenCalled();
   });
 });
+
+describe("escribirEntreno — de quién es lo que se guarda (su regla del 15-oct)", () => {
+  const casos: Array<[string, string]> = [
+    ["propuesta", "coach_approved"], // una derivada de la rejilla tal cual: SUYA
+    ["copiloto", "machine_generated"], // lo que prepara el copiloto, tal cual
+    ["maquina", "machine_generated"], // un peldaño de máquina, tal cual
+    ["ia", "coach_dictated"], // SU texto pasado a notación por la IA
+    ["escrito", "coach_authored"],
+  ];
+  for (const [origen, source] of casos) {
+    it(`${origen} → ${source}`, async () => {
+      await escribirEntreno({ ...N2, destino: "nuevo", texto: '24x300Z3 r=10"Z1', origen: origen as "escrito" });
+      expect(escribirSemillaDelPlan.mock.calls[0]![5]).toBe(source);
+    });
+  }
+});

@@ -14,12 +14,30 @@
 
 import { describe, expect, it } from "vitest";
 
-import { deshacerPeldanoCore, escribirPeldanoCore } from "@/lib/library/catalog-cell-core";
+import {
+  FALTA_MIGRACION_SIN_DUENO,
+  deshacerPeldanoCore,
+  escribirPeldanoCore,
+  setLadderCore,
+  upsertCellCore,
+  upsertCellsBatchCore,
+} from "@/lib/library/catalog-cell-core";
 
 type Fila = Record<string, unknown>;
 
 /** Una base mínima en memoria con la parte de PostgREST que usa el núcleo. */
-function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }) {
+/**
+ * La RLS de `workout_blocks` en UPDATE, como la de producción (pg_policies del
+ * 16-oct): solo el dueño; y, con la migración 20261016120000, también los sin
+ * dueño. Un UPDATE que la RLS no deja pasar cambia CERO filas y PostgREST
+ * contesta 200: es justo lo que el doble de antes no hacía.
+ */
+interface RlsDeBloques {
+  usuario: string;
+  sinDuenoEditable: boolean;
+}
+
+function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }, rls?: RlsDeBloques) {
   const tablas: Record<string, Fila[]> = {
     workout_blocks: inicial.workout_blocks.map((f) => ({ ...f })),
     workouts: inicial.workouts.map((f) => ({ ...f })),
@@ -28,11 +46,19 @@ function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }) {
 
   function from(tabla: string) {
     if (["disciplines", "zones", "objectives", "athlete_levels"].includes(tabla)) {
+      // Las listas que lee el lote (`resolveIdMaps`): una sola coordenada, id 1.
+      const lista: Record<string, Fila[]> = {
+        disciplines: [{ id: 1, code: "natacion" }],
+        zones: [{ id: 1, code: "Z4" }],
+        objectives: [{ id: 1, code: "desarrollo_habilidad" }],
+        athlete_levels: [{ id: 1, n: 5 }],
+      };
       const c = {
         select: () => c,
         eq: () => c,
         single: () => Promise.resolve({ data: { id: 1 }, error: null }),
         maybeSingle: () => Promise.resolve({ data: { id: 1 }, error: null }),
+        then: (ok: (v: unknown) => unknown) => Promise.resolve({ data: lista[tabla], error: null }).then(ok),
       };
       return c;
     }
@@ -52,7 +78,12 @@ function baseEnMemoria(inicial: { workout_blocks: Fila[]; workouts: Fila[] }) {
         return r;
       };
       const ejecutar = () => {
-        const r = aplicar();
+        let r = aplicar();
+        if (op.tipo === "update" && tabla === "workout_blocks" && rls) {
+          r = r.filter(
+            (f) => f.owner_user_id === rls.usuario || (f.owner_user_id === null && rls.sinDuenoEditable),
+          );
+        }
         if (op.tipo === "update") for (const f of r) Object.assign(f, op.payload);
         if (op.tipo === "delete") for (const f of r) filas.splice(filas.indexOf(f), 1);
         return r;
@@ -101,7 +132,7 @@ const COORD = { discipline_code: "natacion" as const, zone_code: "Z4", objective
 
 const CABECERA = { structure: { version: 1, steps: [] }, target_duration_seconds: null, target_volume_meters: 800 };
 
-function conTresPeldanos() {
+function conTresPeldanos(rls?: RlsDeBloques) {
   return baseEnMemoria({
     workout_blocks: [
       { id: 50, discipline_id: 1, zone_id: 1, objective_id: 1, level_id: 1, ...CABECERA, zones: { code: "Z4" } },
@@ -116,7 +147,7 @@ function conTresPeldanos() {
       source: "coach_imported",
       execution_notes: null,
     })),
-  });
+  }, rls);
 }
 
 describe("escribirPeldanoCore", () => {
@@ -171,17 +202,51 @@ describe("escribirPeldanoCore", () => {
     expect(tablas.workout_blocks).toHaveLength(0);
   });
 
-  it("escribir el peldaño 1 de un bloque que YA existe no le cambia el dueño ni el nombre", async () => {
-    const { client, tablas } = conTresPeldanos();
-    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: "otro", name: "Su nombre" });
+  it("escribir el peldaño 1 de SU bloque no le cambia el dueño ni el nombre", async () => {
+    const { client, tablas } = conTresPeldanos({ usuario: "u", sinDuenoEditable: false });
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: "u", name: "Su nombre" });
     const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
     expect(r.ok).toBe(true);
-    expect(tablas.workout_blocks![0]).toMatchObject({ owner_user_id: "otro", name: "Su nombre", target_volume_meters: 2000 });
-    // Y uno sin dueño se queda sin dueño: guardar no reclama el catálogo.
-    const sinDueno = conTresPeldanos();
-    Object.assign(sinDueno.tablas.workout_blocks![0]!, { owner_user_id: null });
-    await escribirPeldanoCore(sinDueno.client, "u", COORD, 1, "20x100Z4", "coach_authored");
-    expect(sinDueno.tablas.workout_blocks![0]!.owner_user_id).toBeNull();
+    expect(tablas.workout_blocks![0]).toMatchObject({ owner_user_id: "u", name: "Su nombre", target_volume_meters: 2000 });
+  });
+
+  it("un nivel SIN dueño sin su migración: la RLS cambia 0 filas y se DICE, sin escribir el peldaño", async () => {
+    const { client, tablas } = conTresPeldanos({ usuario: "u", sinDuenoEditable: false });
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: null });
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toBe(FALTA_MIGRACION_SIN_DUENO);
+    expect(tablas.workouts!.find((w) => w.variation_index === 1)!.description).toBe("4x100Z4");
+    expect(tablas.workout_blocks![0]!.target_volume_meters).toBe(800);
+  });
+
+  it("con la migración aplicada, escribe su cabecera y el nivel SIGUE sin dueño", async () => {
+    const { client, tablas } = conTresPeldanos({ usuario: "u", sinDuenoEditable: true });
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: null });
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    expect(r.ok).toBe(true);
+    expect(tablas.workout_blocks![0]).toMatchObject({ owner_user_id: null, target_volume_meters: 2000 });
+  });
+
+  it("el nivel de OTRO entrenador: se niega y lo dice (antes daba por bueno un UPDATE de 0 filas)", async () => {
+    const { client, tablas } = conTresPeldanos({ usuario: "u", sinDuenoEditable: true });
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: "otro" });
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.error).toMatch(/otro entrenador/);
+    expect(tablas.workouts!.find((w) => w.variation_index === 1)!.description).toBe("4x100Z4");
+  });
+
+  it("deshacer la cabecera de un nivel sin dueño sin la migración no se da por hecho", async () => {
+    const { client, tablas } = conTresPeldanos({ usuario: "u", sinDuenoEditable: true });
+    Object.assign(tablas.workout_blocks![0]!, { owner_user_id: null });
+    const r = await escribirPeldanoCore(client, "u", COORD, 1, "20x100Z4", "coach_authored");
+    if (!r.ok) throw new Error(r.error);
+    // La migración «desaparece» antes de deshacer: la cabecera ya no se puede devolver.
+    const sinPolitica = baseEnMemoria({ workout_blocks: tablas.workout_blocks!, workouts: tablas.workouts! }, { usuario: "u", sinDuenoEditable: false });
+    const d = await deshacerPeldanoCore(sinPolitica.client, r.data, "Z4");
+    expect(d.ok).toBe(false);
+    expect(!d.ok && d.error).toBe(FALTA_MIGRACION_SIN_DUENO);
   });
 
   it("un bloque que NACE con la escritura es de quien escribe", async () => {
@@ -226,6 +291,13 @@ describe("escribirPeldanoCore", () => {
     expect(tablas.workouts!.find((w) => w.variation_index === 2)!.source).toBe("coach_approved");
   });
 
+  it("la firma es EXACTA: otra salida u otro descanso no es duplicado", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", '8x100Z4 r=20"', "coach_authored");
+    expect(r.ok).toBe(true);
+    expect(tablas.workouts).toHaveLength(4);
+  });
+
   it("no cabe un undécimo peldaño: lo dice y no escribe", async () => {
     const { client, tablas } = baseEnMemoria({
       workout_blocks: [{ id: 50, discipline_id: 1, zone_id: 1, objective_id: 1, level_id: 1, ...CABECERA }],
@@ -234,5 +306,73 @@ describe("escribirPeldanoCore", () => {
     const r = await escribirPeldanoCore(client, "u", COORD, "nuevo", "2x100Z4", "coach_authored");
     expect(r.ok).toBe(false);
     expect(tablas.workouts).toHaveLength(10);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* La MISMA comprobación de duplicado en todas las puertas                     */
+/* -------------------------------------------------------------------------- */
+
+describe("sin duplicados — todas las puertas, la misma firma (firmaExacta)", () => {
+  it("setLadderCore (las importaciones) salta el duplicado, escribe el resto y dice cuál; nunca falla entero", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await setLadderCore(
+      client,
+      "u",
+      COORD,
+      [
+        { peldano: 4, text: "8 x100Z4" }, // = el #2
+        { peldano: 5, text: "16x100Z4" },
+        { peldano: 6, text: "16x100 Z4" }, // = el #5 de esta misma escalera
+      ],
+      "coach_imported",
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.count).toBe(1);
+    expect(r.data.duplicados).toEqual([4, 6]);
+    expect(tablas.workouts!.map((w) => w.variation_index).sort()).toEqual([1, 2, 3, 5]);
+  });
+
+  it("setLadderCore: si TODO es duplicado, sale bien con 0 escritas (no es un fallo de la importación)", async () => {
+    const { client } = conTresPeldanos();
+    const r = await setLadderCore(client, "u", COORD, [{ peldano: 4, text: "8x100Z4" }], "coach_imported");
+    expect(r).toMatchObject({ ok: true, data: { count: 0, duplicados: [4] } });
+  });
+
+  it("setLadderCore: cada peldaño puede llevar su origen (TP: lo suyo y lo de máquina)", async () => {
+    const { client, tablas } = conTresPeldanos();
+    await setLadderCore(
+      client,
+      "u",
+      COORD,
+      [
+        { peldano: 4, text: "16x100Z4", source: "coach_imported" },
+        { peldano: 5, text: "20x100Z4", source: "machine_generated" },
+      ],
+      "machine_generated",
+    );
+    expect(tablas.workouts!.find((w) => w.variation_index === 4)!.source).toBe("coach_imported");
+    expect(tablas.workouts!.find((w) => w.variation_index === 5)!.source).toBe("machine_generated");
+  });
+
+  it("upsertCellCore (el peldaño 1) se niega si ese entreno ya es otro peldaño del nivel", async () => {
+    const { client, tablas } = conTresPeldanos();
+    const r = await upsertCellCore(client, "u", COORD, "12x100Z4", "coach_authored");
+    expect(r.ok).toBe(false);
+    expect(!r.ok && r.duplicado).toEqual({ workout_id: 603, variation_index: 3 });
+    expect(tablas.workouts!.find((w) => w.variation_index === 1)!.description).toBe("4x100Z4");
+  });
+
+  it("upsertCellsBatchCore (el pegado en lote) salta la celda duplicada y la cuenta", async () => {
+    const { client } = conTresPeldanos();
+    const r = await upsertCellsBatchCore(
+      client,
+      "u",
+      "natacion",
+      [{ zone_code: "Z4", objective_code: "desarrollo_habilidad", level_n: 5, text: "12x100Z4" }],
+      "coach_authored",
+    );
+    expect(r).toMatchObject({ ok: true, data: { count: 0, duplicadas: [{ level_n: 5, variation_index: 3 }] } });
   });
 });

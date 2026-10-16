@@ -410,9 +410,10 @@ export const deshacerNivelEnDiezSchema = z.object({
 
 export interface NivelLleno {
   nivel: number;
-  /** Los de máquina del nivel; `en_uso` = alguna sesión puesta lo referencia y no se sustituye. */
+  /** Los de máquina del nivel; `en_uso` = alguna sesión puesta (o un hueco de grupo) lo referencia y no se sustituye. */
   candidatos_maquina: Array<{ workout_id: number; variation_index: number; texto: string; source: string | null; en_uso: boolean }>;
-  suyos: Array<{ workout_id: number; variation_index: number; texto: string }>;
+  /** Los suyos; también con `en_uso`, para que la pantalla no ofrezca pisar uno que está puesto. */
+  suyos: Array<{ workout_id: number; variation_index: number; texto: string; en_uso: boolean }>;
   motivo: string;
 }
 
@@ -463,7 +464,7 @@ export async function escribirSemillaDelPlan(
   }
 
   const maquina = delNivel.filter((p) => !esDelEntrenador(p.source));
-  const uso = await peldanosEnUso(supabase, maquina.map((p) => p.workout_id));
+  const uso = await peldanosEnUso(supabase, delNivel.map((p) => p.workout_id));
   if (!uso.ok) return uso;
   const libres = maquina.filter((p) => !uso.data.has(p.workout_id) && !p.peldano_locked);
   const elegido =
@@ -486,7 +487,12 @@ export async function escribirSemillaDelPlan(
         })),
         suyos: delNivel
           .filter((p) => esDelEntrenador(p.source))
-          .map((p) => ({ workout_id: p.workout_id, variation_index: p.variation_index, texto: p.texto })),
+          .map((p) => ({
+            workout_id: p.workout_id,
+            variation_index: p.variation_index,
+            texto: p.texto,
+            en_uso: uso.data.has(p.workout_id),
+          })),
         motivo,
       },
     };
