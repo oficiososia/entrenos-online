@@ -223,7 +223,10 @@ function FilaDeDatos({
       <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal")}>
         <div className="leading-tight">{etiqueta}</div>
         {segunda ? (
-          <div className={cn("max-w-36 text-[11px] leading-tight font-normal whitespace-normal", PLAN_CLS)}>{segunda}</div>
+          // Estrecha a propósito: el rango del anterior («8 abr 2026 – 12 jul
+          // 2026») parte en dos líneas en vez de ensanchar la columna fija, que
+          // a 1024 de ancho empujaba el TSS fuera de la pantalla.
+          <div className={cn("max-w-24 text-[11px] leading-tight font-normal whitespace-normal", PLAN_CLS)}>{segunda}</div>
         ) : null}
       </th>
       {lista.map((g) =>

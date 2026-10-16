@@ -229,7 +229,9 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       const desde90 = masDias(hoy, -89);
       const semanas = await etiquetasDeFila(page);
       expect(semanas).toHaveLength(semanasEntre(desde90, hoy));
-      expect(semanas[0]).toMatch(/^\d{1,2} [a-z]{3,4} \d{4}$/);
+      // «12 oct»: el día y el mes corto de las filas de mes (septiembre «sep», nunca «sept»), sin el año de hoy.
+      expect(semanas[0]).toBe(`${lunesDe(hoy).getUTCDate()} ${MES[lunesDe(hoy).getUTCMonth()]}`);
+      for (const s of semanas) expect(s).toMatch(/^\d{1,2} (ene|feb|mar|abr|may|jun|jul|ago|sep|oct|nov|dic)( \d{2})?$/);
       // Llevan «plan» justo las semanas con algo puesto (y solo esas).
       const lunesFilas: string[] = [];
       for (let l = lunesDe(desde90); l <= hoy; l = masDias(l, 7)) lunesFilas.push(isoDe(l));
@@ -277,8 +279,12 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       await tocar(page, "Agrupación", "Semanas", /vol=semanas/, "Semana");
       const semanas1a = await etiquetasDeFila(page);
       expect(semanas1a).toHaveLength(semanasEntre(desde1a, hoy));
-      // La más antigua lleva su año, el del lunes de su semana.
-      expect(semanas1a.at(-1)).toMatch(new RegExp(` ${lunesDe(desde1a).getUTCFullYear()}$`));
+      // La más antigua lleva su año (dos cifras) solo si no es el de hoy.
+      const lunesMasAntiguo = lunesDe(desde1a);
+      const anoAntiguo = lunesMasAntiguo.getUTCFullYear();
+      expect(semanas1a.at(-1)).toBe(
+        `${lunesMasAntiguo.getUTCDate()} ${MES[lunesMasAntiguo.getUTCMonth()]}${anoAntiguo === hoy.getUTCFullYear() ? "" : ` ${String(anoAntiguo % 100).padStart(2, "0")}`}`,
+      );
       await sinDesborde(page);
       await primeraTarjeta.screenshot({ animations: "disabled", path: captura(`${vp.nombre}-1a-semanas`) });
 

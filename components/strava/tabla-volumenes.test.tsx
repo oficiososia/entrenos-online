@@ -108,11 +108,11 @@ describe("TablaVolumenes — la línea del plan", () => {
 
   it("la fila con plan lo dice en su etiqueta; las de solo lo hecho, no", () => {
     render(<TablaVolumenes lectura={{ ok: true, tabla, errorDelPlan: null }} />);
-    const conPlan = filaDe("12 oct 2026");
-    expect(within(conPlan).getByRole("rowheader").textContent).toBe("12 oct 2026plan");
+    const conPlan = filaDe("12 oct");
+    expect(within(conPlan).getByRole("rowheader").textContent).toBe("12 octplan");
     expect(lineas(conPlan, "nado")).toEqual([2, 2, 2]);
-    const soloHecho = filaDe("5 oct 2026");
-    expect(within(soloHecho).getByRole("rowheader").textContent).toBe("5 oct 2026");
+    const soloHecho = filaDe("5 oct");
+    expect(within(soloHecho).getByRole("rowheader").textContent).toBe("5 oct");
     expect(lineas(soloHecho, "carrera")).toEqual([1, 1, 1, 1]);
   });
 });

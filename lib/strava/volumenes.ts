@@ -65,7 +65,6 @@ import { esDeporteDeFuerza, sportToDiscipline } from "./discipline";
 import { cargaDiaria, type CorreccionDeCarga } from "./metrics";
 import {
   anteriorDelPeriodo,
-  fechaCorta,
   hrefDelPeriodo,
   textoDelRango,
   type PeriodoCurva,
@@ -173,11 +172,15 @@ export function periodosDelRango(desde: string, hasta: string, agrupacion: Agrup
 }
 
 /**
- * La etiqueta de una fila: el lunes con el formato de las fechas de la curva
- * («13 oct 2026», `fechaCorta`) o el mes («oct 26», `formatShortMonth`).
+ * La etiqueta de una fila, con UN nombre de mes (`formatShortMonth`) para las
+ * semanas y los meses: el mes, «oct 26»; la semana, el día de su lunes delante
+ * del mismo mes, «12 oct», y el año solo si no es el de hoy, «13 oct 25» (el
+ * año en cada fila era ruido y ensanchaba la columna). El rango del anterior
+ * no va por aquí: es `textoDelRango`, el de la curva.
  */
-export function etiquetaDeFila(p: PeriodoDeFila, agrupacion: Agrupacion): string {
-  return agrupacion === "meses" ? formatShortMonth(p.inicio, true) : fechaCorta(p.inicio);
+export function etiquetaDeFila(p: PeriodoDeFila, agrupacion: Agrupacion, hoy: string): string {
+  if (agrupacion === "meses") return formatShortMonth(p.inicio, true);
+  return `${parseDate(p.inicio).getUTCDate()} ${formatShortMonth(p.inicio, p.inicio.slice(0, 4) !== hoy.slice(0, 4))}`;
 }
 
 const menor = (a: string, b: string) => (a < b ? a : b);
@@ -513,7 +516,7 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   const { sinTss, tssDelDia, carga } = reglasDelTss(e.actividades, e.correcciones);
   const filaDe = new Map<string, FilaDeVolumenes>();
   const filas: FilaDeVolumenes[] = periodos.map((p) => {
-    const fila: FilaDeVolumenes = { ...p, etiqueta: etiquetaDeFila(p, agrupacion), hecho: volumenesVacios(), plan: null };
+    const fila: FilaDeVolumenes = { ...p, etiqueta: etiquetaDeFila(p, agrupacion, hoy), hecho: volumenesVacios(), plan: null };
     filaDe.set(p.inicio, fila);
     return fila;
   });

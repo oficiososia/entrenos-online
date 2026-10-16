@@ -164,10 +164,12 @@ describe("filas por semana y por mes — enteras, el borde de cada periodo", () 
     expect(conservarAlComparar({ curva: "90d" })).toEqual({});
   });
 
-  it("etiquetas con el formato de las fechas de la curva: «12 oct 2026»; el mes, «oct 26»; el anterior, su rango", () => {
-    expect(etiquetaDeFila({ inicio: "2026-10-12", fin: "2026-10-18" }, "semanas")).toBe("12 oct 2026");
-    expect(etiquetaDeFila({ inicio: "2025-10-13", fin: "2025-10-19" }, "semanas")).toBe("13 oct 2025");
-    expect(etiquetaDeFila({ inicio: "2026-10-01", fin: "2026-10-31" }, "meses")).toBe("oct 26");
+  it("etiquetas con UN nombre de mes: «12 oct» (otro año, «13 oct 25»), «oct 26», septiembre «sep» en las dos; el anterior, el rango de la curva", () => {
+    expect(etiquetaDeFila({ inicio: "2026-10-12", fin: "2026-10-18" }, "semanas", HOY)).toBe("12 oct");
+    expect(etiquetaDeFila({ inicio: "2025-10-13", fin: "2025-10-19" }, "semanas", HOY)).toBe("13 oct 25");
+    expect(etiquetaDeFila({ inicio: "2026-09-28", fin: "2026-10-04" }, "semanas", HOY)).toBe("28 sep");
+    expect(etiquetaDeFila({ inicio: "2026-09-01", fin: "2026-09-30" }, "meses", HOY)).toBe("sep 26");
+    expect(etiquetaDeFila({ inicio: "2026-10-01", fin: "2026-10-31" }, "meses", HOY)).toBe("oct 26");
     expect(tabla({}).anterior!.etiqueta).toBe("8 abr 2026 – 12 jul 2026");
   });
 });
