@@ -940,7 +940,7 @@ leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin I
 | `PALABRAS_DE_ZONA` · | const | ⚠️ PARÁMETRO DE DOCTRINA — palabra → zona. La propuesta (§2) midió que sin esta tabla fallan «umbral» y «aeróbico». La edita él. | 0 | 0 | 0 |
 | `CampoDelPedido` | tipo | *sin documentar* | 1 | 0 | 0 |
 | `Pedido` | interfaz | *sin documentar* | 7 | 1 | 0 |
-| `textoDeLoQueFalta` | función | Lo que se le dice cuando no se puede buscar ni proponer: SOLO lo que falta de lo imprescindible (deporte y zona), nunca lo que ya dijo. «carrera 10x400» → «Di la zona.» (16-oct: salía «Di el deporte y la zona.» con el deporte leído). `null… | 1 | 1 | 0 |
+| `textoDeLoQueFalta` | función | Lo que se le dice cuando no se puede buscar ni proponer: SOLO lo que falta de lo imprescindible (deporte y zona), nunca lo que ya dijo. «carrera 10x400» → «Di la zona.» (16-oct: salía «Di el deporte y la zona.» con el deporte leído). `null… | 2 | 1 | 0 |
 | `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 2 | 7 | 0 |
 
 #### `lib/library/pedido/marco.ts`
