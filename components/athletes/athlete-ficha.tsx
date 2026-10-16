@@ -58,10 +58,8 @@ import {
   MODALITY_OPTIONS,
   OptionButton,
   PerformanceLimiterSelect,
-  parseFloatOrNull,
-  round1,
-  volumeBandError,
 } from "@/components/athletes/athlete-fields";
+import { EditorDeHoras, valoresDeHoras, type ValoresDeHoras } from "@/components/athletes/editor-de-horas";
 
 /* -------------------------------------------------------------------------- */
 /* Tipos                                                                       */
@@ -380,6 +378,24 @@ interface CampoProps {
   children: React.ReactNode;
 }
 
+/** La etiqueta pequeña con su historial (si lo tiene): la cabecera de `Campo`. */
+function CabeceraDeCampo({ label, htmlFor, field }: { label: string; htmlFor?: string; field?: string }) {
+  const { athleteId, fieldOrigins } = useFicha();
+  return (
+    <FieldHeader
+      field={field ?? ""}
+      label={label}
+      showHistory={field != null}
+      athleteId={athleteId}
+      origin={field ? fieldOrigins[field] : null}
+    >
+      <Label htmlFor={htmlFor} className="text-xs font-normal text-muted-foreground">
+        {label}
+      </Label>
+    </FieldHeader>
+  );
+}
+
 /** Etiqueta pequeña (con su historial, si lo tiene) + control + pista. */
 function Campo({
   label,
@@ -389,23 +405,9 @@ function Campo({
   className,
   children,
 }: CampoProps) {
-  const { athleteId, fieldOrigins } = useFicha();
   return (
     <div className={cn("flex min-w-0 flex-col gap-1", className)}>
-      <FieldHeader
-        field={field ?? ""}
-        label={label}
-        showHistory={field != null}
-        athleteId={athleteId}
-        origin={field ? fieldOrigins[field] : null}
-      >
-        <Label
-          htmlFor={htmlFor}
-          className="text-xs font-normal text-muted-foreground"
-        >
-          {label}
-        </Label>
-      </FieldHeader>
+      <CabeceraDeCampo label={label} htmlFor={htmlFor} field={field} />
       {children}
       {hint ? (
         <p className="text-[11px] leading-snug text-muted-foreground">{hint}</p>
@@ -625,17 +627,10 @@ function DisponibilidadCard({
   const [days, setDays] = React.useState<number[]>(
     dv.available_days.length > 0 ? dv.available_days : [1, 2, 3, 4, 5, 6, 7],
   );
-  const [target, setTarget] = React.useState(dv.weekly_hours_target);
-  const [minHours, setMinHours] = React.useState(dv.min_weekly_hours);
-  const [maxHours, setMaxHours] = React.useState(dv.max_weekly_hours);
+  const [horas, setHoras] = React.useState<ValoresDeHoras>(() => valoresDeHoras(dv));
   const [recoveryCycle, setRecoveryCycle] = React.useState(
     dv.recovery_cycle_weeks,
   );
-
-  const parsedTarget = parseFloatOrNull(target);
-  const minHint = parsedTarget != null ? round1(parsedTarget * 0.5) : null;
-  const maxHint = parsedTarget != null ? round1(parsedTarget * 1.3) : null;
-  const bandError = volumeBandError(target, minHours, maxHours);
 
   function toggleDay(d: number) {
     setDays((curr) =>
@@ -667,79 +662,20 @@ function DisponibilidadCard({
         ))}
       </Campo>
 
-      <div className="grid grid-cols-3 items-end gap-x-3 gap-y-2">
-        <Campo
-          label="Horas/semana"
-          htmlFor={`${formId}-weekly_hours_target`}
-          field="weekly_hours_target"
-        >
-          <Input
-            id={`${formId}-weekly_hours_target`}
-            name="weekly_hours_target"
-            form={formId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={40}
-            step={0.5}
-            placeholder="p.ej. 8"
-            value={target}
-            onChange={(e) => setTarget(e.target.value)}
-            disabled={disabled}
-          />
-        </Campo>
-        <Campo
-          label="Semana más fácil"
-          htmlFor={`${formId}-min_weekly_hours`}
-          field="min_weekly_hours"
-        >
-          <Input
-            id={`${formId}-min_weekly_hours`}
-            name="min_weekly_hours"
-            form={formId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={40}
-            step={0.5}
-            placeholder={minHint != null ? `Sugerido: ${minHint}` : "p.ej. 4"}
-            value={minHours}
-            onChange={(e) => setMinHours(e.target.value)}
-            disabled={disabled}
-            aria-invalid={bandError ? true : undefined}
-          />
-        </Campo>
-        <Campo
-          label="Semana más difícil"
-          htmlFor={`${formId}-max_weekly_hours`}
-          field="max_weekly_hours"
-        >
-          <Input
-            id={`${formId}-max_weekly_hours`}
-            name="max_weekly_hours"
-            form={formId}
-            type="number"
-            inputMode="decimal"
-            min={0}
-            max={40}
-            step={0.5}
-            placeholder={maxHint != null ? `Sugerido: ${maxHint}` : "p.ej. 10"}
-            value={maxHours}
-            onChange={(e) => setMaxHours(e.target.value)}
-            disabled={disabled}
-            aria-invalid={bandError ? true : undefined}
-          />
-        </Campo>
-      </div>
-      {bandError ? (
-        <p
-          role="alert"
-          className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive"
-        >
-          {bandError}
-        </p>
-      ) : null}
-
+      <EditorDeHoras
+        idBase={formId}
+        valores={horas}
+        onCambio={(campo, valor) => {
+          setHoras((h) => ({ ...h, [campo]: valor }));
+          markDirty();
+        }}
+        form={formId}
+        nombres
+        disabled={disabled}
+        cabecera={(campo, etiqueta, htmlFor) => (
+          <CabeceraDeCampo label={etiqueta} htmlFor={htmlFor} field={campo} />
+        )}
+      />
 
       <Campo
         label="Ciclo de recuperación"

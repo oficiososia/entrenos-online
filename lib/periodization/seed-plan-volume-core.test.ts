@@ -608,7 +608,8 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
   /** Segundos de carrera sembrados en la única semana del escenario base. */
   async function segundosDeCarrera(
     horasDelMesociclo: number | null,
-    grupo?: { horas: number; excepcion: boolean },
+    grupo?: { horas: number; excepcion: boolean; max?: number | null },
+    maxDeLaFicha: number | null = null,
   ): Promise<number> {
     const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
     const supabase = makeFakeSupabase({
@@ -628,6 +629,7 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
                     recovery_cycle_weeks: null,
                     available_days: null,
                     weekly_hours_target: grupo.horas,
+                    max_weekly_hours: grupo.max ?? null,
                   },
                 },
                 error: null,
@@ -640,7 +642,7 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
             weekly_hours_target: 6,
             includes_gym: false,
             available_days: [1, 2, 3, 4, 5, 6, 7],
-            max_weekly_hours: null,
+            max_weekly_hours: maxDeLaFicha,
           },
           error: null,
         },
@@ -673,5 +675,20 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
     expect(await segundosDeCarrera(null, { horas: 12, excepcion: true })).toBe(ficha);
     // El bloque sigue mandando sobre el grupo.
     expect(await segundosDeCarrera(6, { horas: 12, excepcion: false })).toBe(ficha);
+  });
+
+  it("el TECHO es el máximo de quien manda, con su referencia (16-oct: 15 h del grupo recortadas al máximo de la ficha)", async () => {
+    const ficha = await segundosDeCarrera(null);
+    // Grupo 12 h sin máximo; la ficha dice máximo 7: manda el grupo entero, sin techo de la ficha.
+    expect(await segundosDeCarrera(null, { horas: 12, excepcion: false }, 7)).toBeCloseTo(ficha * 2, -2);
+    // Con máximo del grupo, ese es el techo (5 h: por debajo de lo que siembra
+    // la fase base con 12 h, para que muerda).
+    const conTecho = await segundosDeCarrera(null, { horas: 12, excepcion: false, max: 5 }, 7);
+    expect(conTecho).toBeLessThan(ficha * 2 - 60);
+    expect(conTecho).toBeGreaterThan(ficha);
+    // Con la excepción, la ficha entera: sus 6 h con su techo de 7 (no recorta).
+    expect(await segundosDeCarrera(null, { horas: 12, excepcion: true, max: 5 }, 7)).toBe(ficha);
+    // Sin grupo, el techo de la ficha recorta como siempre.
+    expect(await segundosDeCarrera(12, undefined, 7)).toBeLessThan(ficha * 2 - 60);
   });
 });

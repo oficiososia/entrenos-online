@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { fetchPertenencia, parsearPertenencia } from "./pertenencia";
+import { fetchPertenencia, olvidarDeteccionDelRangoDelGrupo, parsearPertenencia } from "./pertenencia";
 import { resolverCicloDeRecuperacion, fetchCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 
 /** Mock por tabla: cada `from(tabla)` devuelve una cadena que resuelve `res`. */
@@ -52,6 +52,8 @@ describe("parsearPertenencia", () => {
         recovery_cycle_weeks: 2,
         available_days: [1, 3, 5],
         weekly_hours_target: 9.5,
+        min_weekly_hours: null,
+        max_weekly_hours: null,
       },
       excepciones: { ciclo: false, diasHoras: false },
     });
@@ -85,6 +87,55 @@ describe("fetchPertenencia — fail-soft", () => {
       "a1",
     );
     expect(p?.grupo.nombre).toBe("Élite");
+  });
+});
+
+describe("fetchPertenencia — el rango del grupo, con y sin su migración", () => {
+  /** Una BD que conoce (o no) `min/max_weekly_hours`; cuenta las selects. */
+  function bd(conRango: boolean) {
+    const selects: string[] = [];
+    const fila = { ...FILA_PERTENENCIA, athlete_groups: { ...FILA_PERTENENCIA.athlete_groups, ...(conRango ? { min_weekly_hours: 6, max_weekly_hours: "13" } : {}) } };
+    const cliente = {
+      from() {
+        let cols = "";
+        const cadena = {
+          select: (c: string) => {
+            cols = c;
+            selects.push(c);
+            return cadena;
+          },
+          eq: () => cadena,
+          maybeSingle: async () =>
+            !conRango && /min_weekly_hours/.test(cols)
+              ? { data: null, error: { code: "42703", message: "column athlete_groups_1.min_weekly_hours does not exist" } }
+              : { data: fila, error: null },
+        };
+        return cadena;
+      },
+    };
+    return { cliente, selects };
+  }
+
+  it("con la migración: trae mínimo y máximo", async () => {
+    olvidarDeteccionDelRangoDelGrupo();
+    const { cliente, selects } = bd(true);
+    const p = await fetchPertenencia(cliente, "a1");
+    expect(p?.grupo).toMatchObject({ weekly_hours_target: 9.5, min_weekly_hours: 6, max_weekly_hours: 13 });
+    expect(selects).toHaveLength(1);
+  });
+
+  it("sin ella: el grupo SIGUE estando (sin mínimo ni máximo), y el 42703 se detecta una sola vez", async () => {
+    olvidarDeteccionDelRangoDelGrupo();
+    const { cliente, selects } = bd(false);
+    const p = await fetchPertenencia(cliente, "a1");
+    expect(p?.grupo).toMatchObject({ nombre: "Élite", weekly_hours_target: 9.5, min_weekly_hours: null, max_weekly_hours: null });
+    expect(selects).toHaveLength(2);
+    const otra = await fetchPertenencia(cliente, "a1");
+    expect(otra?.grupo.nombre).toBe("Élite");
+    // La segunda lectura ya va directa sin el rango: una select más, no dos.
+    expect(selects).toHaveLength(3);
+    expect(selects[2]).not.toMatch(/min_weekly_hours/);
+    olvidarDeteccionDelRangoDelGrupo();
   });
 });
 

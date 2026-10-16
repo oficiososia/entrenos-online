@@ -33,10 +33,8 @@ import {
   MODALITY_OPTIONS,
   OptionButton,
   PerformanceLimiterSelect,
-  parseFloatOrNull,
-  round1,
-  volumeBandError,
 } from "@/components/athletes/athlete-fields";
+import { EditorDeHoras, valoresDeHoras, type ValoresDeHoras } from "@/components/athletes/editor-de-horas";
 
 export interface AthleteFormValues {
   first_name: string;
@@ -100,17 +98,15 @@ export function AthleteForm({
   }
 
   // ---- ATP — curva de volumen y recuperación ----
-  const [weeklyHoursTarget, setWeeklyHoursTarget] = React.useState<string>(
-    defaultValues?.weekly_hours_target ?? "",
+  const [horas, setHoras] = React.useState<ValoresDeHoras>(() =>
+    valoresDeHoras({
+      weekly_hours_target: defaultValues?.weekly_hours_target,
+      min_weekly_hours: defaultValues?.min_weekly_hours,
+      max_weekly_hours: defaultValues?.max_weekly_hours,
+    }),
   );
   const [recoveryCycle, setRecoveryCycle] = React.useState<string>(
     defaultValues?.recovery_cycle_weeks ?? "",
-  );
-  const [minHours, setMinHours] = React.useState<string>(
-    defaultValues?.min_weekly_hours ?? "",
-  );
-  const [maxHours, setMaxHours] = React.useState<string>(
-    defaultValues?.max_weekly_hours ?? "",
   );
 
   // ---- MM — modalidad / gimnasio ----
@@ -140,10 +136,6 @@ export function AthleteForm({
   const [menstrualCycleTracking, setMenstrualCycleTracking] =
     React.useState<boolean>(defaultValues?.menstrual_cycle_tracking ?? false);
 
-  const parsedTarget = parseFloatOrNull(weeklyHoursTarget);
-  const minHint = parsedTarget != null ? round1(parsedTarget * 0.5) : null;
-  const maxHint = parsedTarget != null ? round1(parsedTarget * 1.3) : null;
-  const bandError = volumeBandError(weeklyHoursTarget, minHours, maxHours);
 
   return (
     <div id={formId} className="flex flex-col gap-4">
@@ -295,25 +287,6 @@ export function AthleteForm({
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-weekly_hours_target`}>
-              Horas/semana objetivo
-            </Label>
-            <Input
-              id={`${formId}-weekly_hours_target`}
-              name="weekly_hours_target"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              placeholder="p.ej. 8"
-              value={weeklyHoursTarget}
-              onChange={(e) => setWeeklyHoursTarget(e.target.value)}
-              disabled={disabled}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5">
             <Label htmlFor={`${formId}-intervals_icu_athlete_id`}>
               Id de intervals.icu
             </Label>
@@ -368,55 +341,13 @@ export function AthleteForm({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-min_weekly_hours`}>
-              Semana más fácil (horas)
-            </Label>
-            <Input
-              id={`${formId}-min_weekly_hours`}
-              name="min_weekly_hours"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              placeholder={minHint != null ? `Sugerido: ${minHint}` : "p.ej. 4"}
-              value={minHours}
-              onChange={(e) => setMinHours(e.target.value)}
-              disabled={disabled}
-              aria-invalid={bandError ? true : undefined}
-            />
-          </div>
-          <div className="flex flex-col gap-1.5">
-            <Label htmlFor={`${formId}-max_weekly_hours`}>
-              Semana más difícil (horas)
-            </Label>
-            <Input
-              id={`${formId}-max_weekly_hours`}
-              name="max_weekly_hours"
-              type="number"
-              inputMode="decimal"
-              min={0}
-              max={40}
-              step={0.5}
-              placeholder={maxHint != null ? `Sugerido: ${maxHint}` : "p.ej. 10"}
-              value={maxHours}
-              onChange={(e) => setMaxHours(e.target.value)}
-              disabled={disabled}
-              aria-invalid={bandError ? true : undefined}
-            />
-          </div>
-        </div>
-
-        {bandError ? (
-          <p
-            role="alert"
-            className="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive"
-          >
-            {bandError}
-          </p>
-        ) : null}
+        <EditorDeHoras
+          idBase={formId}
+          valores={horas}
+          onCambio={(campo, valor) => setHoras((h) => ({ ...h, [campo]: valor }))}
+          nombres
+          disabled={disabled}
+        />
       </div>
 
       {/* ------- Vector rico del atleta (copiloto de individualización) ------- */}

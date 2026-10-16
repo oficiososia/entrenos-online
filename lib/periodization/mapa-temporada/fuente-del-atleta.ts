@@ -34,7 +34,7 @@ import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } fro
 
 /** Las columnas de `athletes` que el mapa necesita. */
 export const COLUMNAS_FICHA_DEL_MAPA =
-  "id, first_name, last_name, modality, weekly_hours_target, max_weekly_hours, includes_gym, birthdate, recovery_cycle_weeks";
+  "id, first_name, last_name, modality, weekly_hours_target, min_weekly_hours, max_weekly_hours, includes_gym, birthdate, recovery_cycle_weeks";
 
 /** La ficha del atleta tal como llega de `athletes`. */
 export interface FichaParaElMapa {
@@ -42,6 +42,7 @@ export interface FichaParaElMapa {
   last_name?: string | null;
   modality?: string | null;
   weekly_hours_target?: unknown;
+  min_weekly_hours?: unknown;
   max_weekly_hours?: unknown;
   includes_gym?: boolean | null;
   birthdate?: string | null;
@@ -96,7 +97,14 @@ export function atletaDelMapa(args: {
   hoy: string;
 }): AtletaDelMapa {
   const a = args.ficha;
-  const horas = horasDelAtleta(num(a.weekly_hours_target), args.pertenencia);
+  const horas = horasDelAtleta(
+    {
+      weekly_hours_target: num(a.weekly_hours_target),
+      min_weekly_hours: num(a.min_weekly_hours),
+      max_weekly_hours: num(a.max_weekly_hours),
+    },
+    args.pertenencia,
+  );
   const ciclo = resolverCicloDeRecuperacion(
     { recovery_cycle_weeks_override: args.cicloDelPlan },
     { recovery_cycle_weeks: a.recovery_cycle_weeks ?? null },
@@ -116,7 +124,11 @@ export function atletaDelMapa(args: {
     ...(args.estimacionPrevia ? { estimacionPrevia: args.estimacionPrevia } : {}),
     horas: horas.horas,
     origenHoras: horas.origen,
-    horasMaximas: num(a.max_weekly_hours),
+    // El máximo de QUIEN MANDA, con su referencia (`horasDelAtleta`, los tres
+    // juntos). Hasta el 16-oct era el de la ficha aunque mandara el grupo:
+    // «15 h/sem, máximo 13 h» mezclaba la referencia del grupo con el techo de
+    // la ficha.
+    horasMaximas: horas.maximo,
     incluyeGimnasio: a.includes_gym !== false,
     modalidad: modalidadDeFicha(a.modality ?? null) ?? "triathlon",
     edad: edadEn(a.birthdate, args.hoy),
@@ -241,7 +253,7 @@ export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estad
     // Sin `forma` ni `colocada`: son las del GRUPO («ver como» el grupo). En su
     // plan el atleta ya está en «CTL de» con las suyas; ponerlas aquí pintaba
     // su chip dos veces.
-    dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas },
+    dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas, horasMaximas: atleta.horasMaximas },
     plan: plan
       ? {
             id: plan.id,

@@ -36,6 +36,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { cn } from "@/lib/utils";
 import { FILTRO_SIN_GRUPO, textoBorrarGrupo, textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
+import { textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import type { GrupoResumen } from "@/lib/grupos/grupos-queries";
 import { borrarGrupoAction } from "@/app/(app)/athletes/grupos-actions";
 import { PuntoDeGrupo } from "@/components/grupos/grupo-chip";
@@ -173,6 +174,9 @@ export function GruposSeccion({
                       {g.available_days || g.weekly_hours_target != null ? (
                         <span className="text-[11px] text-muted-foreground">
                           Ref.: {textoDias(g.available_days)} · {textoHoras(g.weekly_hours_target)}
+                          {g.min_weekly_hours != null || g.max_weekly_hours != null
+                            ? ` · ${textoDelRango(g.min_weekly_hours, g.max_weekly_hours)}`
+                            : null}
                         </span>
                       ) : null}
                     </Link>

@@ -17,7 +17,8 @@
  */
 
 import {
-  COLUMNAS_PERTENENCIA,
+  columnasPertenencia,
+  conRangoDelGrupo,
   esGruposSinActivar,
   fetchPertenencia,
   parsearPertenencia,
@@ -276,10 +277,9 @@ export async function leerPertenenciasDeVariosConFallo(
   const porAtleta = new Map<string, PertenenciaAGrupo>();
   if (athleteIds.length === 0) return { porAtleta, error: null };
   try {
-    const { data, error } = await supabase
-      .from("athlete_group_members")
-      .select(COLUMNAS_PERTENENCIA)
-      .in("athlete_id", [...athleteIds]);
+    const { data, error } = await conRangoDelGrupo((conRango) =>
+      supabase.from("athlete_group_members").select(columnasPertenencia(conRango)).in("athlete_id", [...athleteIds]),
+    );
     if (error) {
       if (esGruposSinActivar(error)) return { porAtleta, error: null };
       console.warn("[carreras] no se pudieron leer los grupos:", error.message ?? error);

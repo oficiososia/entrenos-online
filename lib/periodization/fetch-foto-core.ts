@@ -19,6 +19,7 @@ import {
 } from "./ciclo-de-recuperacion";
 import { modulateZoneTargetsByType } from "./foto-fill";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { horasDelAtleta, type HorasDelBloque } from "./horas-del-bloque";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { leerFormaDelPlan } from "./forma-del-plan-queries";
 import { formaDelPlanLeido, type FormaDelPlanLeida } from "./forma-del-plan";
@@ -62,9 +63,13 @@ export type PeriodizationFoto = {
       id: string;
       first_name: string;
       last_name: string;
-      weekly_hours_target: number | null;
-      min_weekly_hours: number | null;
-      max_weekly_hours: number | null;
+      /**
+       * Horas/semana EFECTIVAS (referencia, mínimo y máximo de quien manda:
+       * excepción → grupo → ficha, `horasDelAtleta`) con su origen. La
+       * cabecera las pinta con «grupo Adarraga» como el ciclo; nunca las de la
+       * ficha cuando decide el grupo. Opcional para fixtures a mano.
+       */
+      horas?: HorasDelBloque;
       recovery_cycle_weeks: number | null;
       /**
        * NIVEL del atleta por disciplina (N1-N10 de `athlete_discipline_levels`,
@@ -1244,9 +1249,7 @@ export async function fetchPeriodizationFotoWithClient(
         id: raw.athletes.id,
         first_name: raw.athletes.first_name,
         last_name: raw.athletes.last_name,
-        weekly_hours_target: raw.athletes.weekly_hours_target,
-        min_weekly_hours: raw.athletes.min_weekly_hours,
-        max_weekly_hours: raw.athletes.max_weekly_hours,
+        horas: horasDelAtleta(raw.athletes, pertenencia),
         recovery_cycle_weeks: raw.athletes.recovery_cycle_weeks,
         niveles: nivelesPorDisciplina(raw.athletes.athlete_discipline_levels),
         current_ctl: ctlDeHoy,

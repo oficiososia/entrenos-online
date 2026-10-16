@@ -111,9 +111,7 @@ const FOTO: PeriodizationFoto = {
       id: "a-1",
       first_name: "Ana",
       last_name: "Ruiz",
-      weekly_hours_target: 10,
-      min_weekly_hours: null,
-      max_weekly_hours: null,
+      horas: { horas: 10, minimo: null, maximo: null, origen: "atleta", grupo: null },
       recovery_cycle_weeks: 3,
       current_ctl: null,
     },
@@ -212,5 +210,30 @@ describe("Foto de solo lectura", () => {
     const { container } = render(<PeriodizationFotoView data={FOTO} mostrarTest />);
     expect(container.querySelectorAll("[aria-haspopup]")).toHaveLength(4);
     expect(within(fila(/^Test$/)).getAllByRole("button")).toHaveLength(2);
+  });
+});
+
+describe("Foto de solo lectura · la cabecera enseña las horas que MANDAN (16-oct)", () => {
+  /** El valor de un `ContextField` por su etiqueta. */
+  function campo(etiqueta: string): string {
+    const e = screen.getByText(etiqueta);
+    return e.nextElementSibling?.textContent ?? "";
+  }
+  const conHoras = (horas: NonNullable<PeriodizationFoto["periodization"]["athlete"]["horas"]>): PeriodizationFoto => ({
+    ...FOTO,
+    periodization: { ...FOTO.periodization, athlete: { ...FOTO.periodization.athlete, horas } },
+  });
+  const ADARRAGA = { id: "g1", nombre: "Adarraga", color: "azul" };
+
+  it("manda el grupo: sus 15 h con «grupo Adarraga», y su rango (no el 6–13 de la ficha)", () => {
+    render(<PeriodizationFotoView data={conHoras({ horas: 15, minimo: null, maximo: null, origen: "grupo", grupo: ADARRAGA })} />);
+    expect(campo("Horas/sem")).toBe("15 h · grupo Adarraga");
+    expect(campo("Rango")).toBe("—");
+  });
+
+  it("con excepción o sin grupo: los de la ficha, y se dice", () => {
+    render(<PeriodizationFotoView data={conHoras({ horas: 9.5, minimo: 6, maximo: 13, origen: "excepcion", grupo: ADARRAGA })} />);
+    expect(campo("Horas/sem")).toBe("9,5 h · excepción del atleta");
+    expect(campo("Rango")).toBe("6–13 h");
   });
 });

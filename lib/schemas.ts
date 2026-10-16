@@ -201,9 +201,11 @@ const atpWeeklyHoursSchema = z.preprocess(
 );
 
 /**
- * Helper de validación cruzada para el bloque ATP (min ≤ target ≤ max).
- * Devuelve un mensaje de error o null si todo está bien. La UI también
- * comprueba esto inline para feedback inmediato; la DB tiene el mismo CHECK.
+ * LA regla de la curva de horas/semana (mínimo ≤ referencia ≤ máximo), la
+ * misma para la ficha del atleta y para el grupo: la usan el alta y la edición
+ * del atleta, `validarHerencia` (lib/grupos/grupos.ts) y, para avisar antes de
+ * enviar, el editor compartido (`components/athletes/editor-de-horas.tsx`). La
+ * BD tiene el mismo CHECK en las dos tablas. Devuelve el error o null.
  */
 export function validateAtpVolumeBand(input: {
   weekly_hours_target: number | null;
@@ -212,13 +214,13 @@ export function validateAtpVolumeBand(input: {
 }): string | null {
   const { weekly_hours_target: target, min_weekly_hours: min, max_weekly_hours: max } = input;
   if (min != null && target != null && min > target) {
-    return "La semana más fácil no puede superar a las horas objetivo.";
+    return "El mínimo no puede superar a las horas/semana.";
   }
   if (max != null && target != null && max < target) {
-    return "La semana más difícil no puede ser menor que las horas objetivo.";
+    return "El máximo no puede ser menor que las horas/semana.";
   }
   if (min != null && max != null && min > max) {
-    return "La semana más fácil no puede superar a la más difícil.";
+    return "El mínimo no puede superar al máximo.";
   }
   return null;
 }

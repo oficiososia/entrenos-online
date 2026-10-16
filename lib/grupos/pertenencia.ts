@@ -14,6 +14,14 @@
  * pertenencia (tabla sin aplicar 42P01/PGRST205, columna 42703, mock que no
  * la conoce, excepción) ⇒ `null` ⇒ «no está en ningún grupo» ⇒ el motor hace
  * exactamente lo de antes. Un fallo de lectura nunca inventa un grupo.
+ *
+ * ── EL RANGO DE HORAS DEL GRUPO (migración 20261016210000) ──────────────────
+ * El grupo decide las horas con la MISMA forma que la ficha: referencia,
+ * mínimo y máximo. Las columnas `min_weekly_hours`/`max_weekly_hours` pueden
+ * no estar aplicadas: `conRangoDelGrupo` las pide y, si la base responde 42703
+ * por ellas, lo recuerda (una vez por proceso) y lee sin ellas — el grupo
+ * queda «sin mínimo ni máximo», nunca «sin grupo». TODA lectura de
+ * `athlete_groups` con sus horas pasa por `columnasDelGrupo` + esa función.
  */
 
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
@@ -30,8 +38,13 @@ export interface GrupoHeredable extends GrupoRef {
   recovery_cycle_weeks: number | null;
   /** Días de referencia (1=lunes … 7=domingo). Los resuelve `diasDelAtleta` (horas-del-bloque.ts). */
   available_days: number[] | null;
-  /** Horas/semana de referencia. Las resuelve `horasDelBloque` (horas-del-bloque.ts). */
+  /**
+   * Horas/semana del grupo: referencia, mínimo y máximo (null = no lo fija).
+   * Las resuelve `horasDelAtleta` (horas-del-bloque.ts), los tres juntos.
+   */
   weekly_hours_target: number | null;
+  min_weekly_hours: number | null;
+  max_weekly_hours: number | null;
 }
 
 export interface PertenenciaAGrupo {
@@ -40,9 +53,57 @@ export interface PertenenciaAGrupo {
   excepciones: { ciclo: boolean; diasHoras: boolean };
 }
 
+/* -------------------------------------------------------------------------- */
+/* Columnas, con y sin el rango de horas                                       */
+/* -------------------------------------------------------------------------- */
+
+/** La migración que añade el mínimo y el máximo del grupo. */
+export const MIGRACION_RANGO_DEL_GRUPO = "supabase/migrations/20261016210000_horas_del_grupo_rango.sql";
+
+/** Lo que el grupo decide y sus atletas heredan, como columnas de `athlete_groups`. */
+export function columnasDelGrupo(conRango: boolean): string {
+  return `id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target${conRango ? ", min_weekly_hours, max_weekly_hours" : ""}`;
+}
+
 /** Columnas de la pertenencia + su grupo embebido (una consulta). */
-export const COLUMNAS_PERTENENCIA =
-  "athlete_id, group_id, ciclo_propio, dias_horas_propios, athlete_groups ( id, name, color, recovery_cycle_weeks, available_days, weekly_hours_target )";
+export function columnasPertenencia(conRango: boolean): string {
+  return `athlete_id, group_id, ciclo_propio, dias_horas_propios, athlete_groups ( ${columnasDelGrupo(conRango)} )`;
+}
+
+/** ¿Este error es «aún no existen el mínimo/máximo del grupo»? */
+export function faltaElRangoDelGrupo(error: { code?: string | null; message?: string | null } | null | undefined): boolean {
+  if (!error) return false;
+  const code = error.code ?? "";
+  return (code === "42703" || code === "PGRST204") && /(min|max)_weekly_hours/.test(error.message ?? "");
+}
+
+let rangoDelGrupoSinMigrar = false;
+
+/** Solo para tests: olvida lo detectado. */
+export function olvidarDeteccionDelRangoDelGrupo(): void {
+  rangoDelGrupoSinMigrar = false;
+}
+
+/**
+ * Hace la consulta pidiendo el rango del grupo; si la base no lo tiene (42703
+ * por esas columnas), lo recuerda y la repite sin él. Una vez detectado, las
+ * siguientes van directas sin el rango.
+ */
+export interface RespuestaDeLectura {
+  data: unknown;
+  error: { code?: string | null; message?: string | null } | null;
+}
+
+export async function conRangoDelGrupo(
+  consulta: (conRango: boolean) => PromiseLike<RespuestaDeLectura>,
+): Promise<RespuestaDeLectura> {
+  if (!rangoDelGrupoSinMigrar) {
+    const r = await consulta(true);
+    if (!faltaElRangoDelGrupo(r.error)) return r;
+    rangoDelGrupoSinMigrar = true;
+  }
+  return consulta(false);
+}
 
 /** ¿Este error significa «la migración de grupos no está aplicada»? */
 export function esGruposSinActivar(
@@ -84,6 +145,8 @@ export function parsearPertenencia(row: unknown): PertenenciaAGrupo | null {
       recovery_cycle_weeks: numeroONull(g.recovery_cycle_weeks),
       available_days: dias && dias.length > 0 ? dias : null,
       weekly_hours_target: numeroONull(g.weekly_hours_target),
+      min_weekly_hours: numeroONull(g.min_weekly_hours),
+      max_weekly_hours: numeroONull(g.max_weekly_hours),
     },
     excepciones: {
       ciclo: r.ciclo_propio === true,
@@ -102,11 +165,9 @@ export async function fetchPertenencia(
 ): Promise<PertenenciaAGrupo | null> {
   if (!athleteId) return null;
   try {
-    const { data, error } = await supabase
-      .from("athlete_group_members")
-      .select(COLUMNAS_PERTENENCIA)
-      .eq("athlete_id", athleteId)
-      .maybeSingle();
+    const { data, error } = await conRangoDelGrupo((conRango) =>
+      supabase.from("athlete_group_members").select(columnasPertenencia(conRango)).eq("athlete_id", athleteId).maybeSingle(),
+    );
     if (error) {
       if (!esGruposSinActivar(error)) {
         console.warn("[grupos] no se pudo leer la pertenencia; se resuelve sin grupo:", error.message ?? error);

@@ -31,6 +31,8 @@ const ADARRAGA: GrupoResumen = {
   recovery_cycle_weeks: null,
   available_days: null,
   weekly_hours_target: null,
+  min_weekly_hours: null,
+  max_weekly_hours: null,
   miembros: ["a1", "a2", "a3", "a4", "a5", "a6"],
 };
 

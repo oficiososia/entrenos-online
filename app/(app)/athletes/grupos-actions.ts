@@ -26,7 +26,7 @@ import {
   type Resultado,
   type ResultadoCon,
 } from "@/lib/grupos/grupos-escritura";
-import { esCampoDeExcepcion, type PertenenciaCruda } from "@/lib/grupos/grupos";
+import { esCampoDeExcepcion, type HerenciaCruda, type PertenenciaCruda } from "@/lib/grupos/grupos";
 
 function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
   revalidatePath("/athletes", "page");
@@ -56,7 +56,7 @@ export async function actualizarGrupoAction(
 
 export async function guardarHerenciaDelGrupoAction(
   grupoId: string,
-  herencia: { recovery_cycle_weeks: number | null; available_days: number[] | null; weekly_hours_target: string | number | null },
+  herencia: HerenciaCruda,
   miembros: readonly string[] = [],
 ): Promise<Resultado> {
   await requireUser();
