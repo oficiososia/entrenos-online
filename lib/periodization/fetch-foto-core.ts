@@ -327,7 +327,10 @@ export function mapPhaseCodeToLabel(code: string | null | undefined): string | n
   if (c === "base" || c === "build") return "PREPARATORIO";
   if (c === "peak") return "ESPECÍFICO";
   if (c === "race") return "COMP";
-  if (c === "transition" || c === "transicion" || c === "transición") return "TRANSICION";
+  if (c === "transition" || c === "transicion" || c === "transición") return "TRANSICIÓN";
+  // Los códigos de `training_phases` van sin tilde; lo que se lee, con ella.
+  if (c === "especifico" || c === "específico") return "ESPECÍFICO";
+  if (c === "competicion" || c === "competición") return "COMPETICIÓN";
   return code.toUpperCase();
 }
 

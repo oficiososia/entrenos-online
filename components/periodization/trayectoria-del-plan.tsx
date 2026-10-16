@@ -80,7 +80,7 @@ function ChipDeEstado({ celda }: { celda: TrayectoriaDeCelda }) {
   }
   if (celda.estado === "plana_por_diseno") {
     return (
-      <span className={cn(CHIP_BASE, CHIP_CALMA)}>Un peldaño (por diseño)</span>
+      <span className={cn(CHIP_BASE, CHIP_CALMA)}>1 peldaño</span>
     );
   }
   return (
@@ -99,16 +99,11 @@ function ChipDeEstado({ celda }: { celda: TrayectoriaDeCelda }) {
  */
 function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
   return (
-    <ol
-      className="flex flex-wrap items-stretch gap-1"
-      data-testid="trayectoria-paradas"
-      title="S = semana del plan · p = peldaño · debajo, dureza"
-    >
+    <ol className="flex flex-wrap items-stretch gap-1" data-testid="trayectoria-paradas">
       {celda.paradas.map((p) => (
         <li
           key={p.assignmentId + ":" + p.workoutId}
           className="flex min-w-11 flex-col items-center gap-0.5 rounded-md border border-border bg-card px-1.5 py-1"
-          title={`${p.scheduledDate}${p.esCopiaPropia ? " · tu copia" : ""}`}
         >
           <span className="font-mono text-[10px] leading-none text-muted-foreground">
             S{p.semana}
@@ -131,13 +126,8 @@ function Paradas({ celda }: { celda: TrayectoriaDeCelda }) {
 
 function pieDeCelda(celda: TrayectoriaDeCelda): string {
   const sesiones = `${celda.paradas.length} ${celda.paradas.length === 1 ? "sesión" : "sesiones"}`;
-  if (celda.estado === "escalera") {
-    return `${sesiones} · usa ${celda.peldanosUsados} de sus ${celda.peldanos.length} peldaños`;
-  }
-  if (celda.estado === "plana_por_diseno") {
-    return `${sesiones} · Z1/Z2 sin escalera`;
-  }
-  return `${sesiones} · un único peldaño`;
+  if (celda.estado === "escalera") return `${sesiones} · ${celda.peldanosUsados}/${celda.peldanos.length} peldaños`;
+  return sesiones;
 }
 
 function CeldaDeTrayectoria({ celda }: { celda: TrayectoriaDeCelda }) {
@@ -212,12 +202,9 @@ function resumenDeGrupo(g: {
 }): string {
   const partes: string[] = [];
   if (g.conEscalera > 0) partes.push(`${g.conEscalera} con escalera`);
-  if (g.planasPorCarencia > 0)
-    partes.push(`${g.planasPorCarencia} sin escalera todavía`);
-  if (g.planasPorDiseno > 0)
-    partes.push(`${g.planasPorDiseno} de un peldaño por diseño`);
-  if (g.sinCelda.length > 0)
-    partes.push(`${g.sinCelda.length} sin celda en tu biblioteca`);
+  if (g.planasPorCarencia > 0) partes.push(`${g.planasPorCarencia} sin escalera`);
+  if (g.planasPorDiseno > 0) partes.push(`${g.planasPorDiseno} de 1 peldaño`);
+  if (g.sinCelda.length > 0) partes.push(`${g.sinCelda.length} sin celda`);
   return partes.join(" · ");
 }
 

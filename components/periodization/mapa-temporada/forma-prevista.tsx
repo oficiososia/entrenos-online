@@ -14,7 +14,7 @@
  */
 
 import { ChartReadout } from "@/components/ui/chart-readout";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatNumberConSigno } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { SemanaMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { esEstimada } from "@/lib/periodization/carga-del-plan";
@@ -24,9 +24,8 @@ export const COLOR_CTL = "var(--primary)";
 export const COLOR_ATL = "#ef4444";
 export const COLOR_TSB_POSITIVO = "#10b981";
 
-function signo(n: number): string {
-  return n > 0 ? `+${formatNumber(n, 0)}` : formatNumber(n, 0);
-}
+/** El TSB y la rampa con su signo: el mismo formato que la Foto (`formatNumberConSigno`). */
+const signo = (n: number) => formatNumberConSigno(n, 0);
 
 export function FormaPrevista({
   semanas,

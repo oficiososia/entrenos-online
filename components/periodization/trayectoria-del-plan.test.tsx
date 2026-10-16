@@ -136,7 +136,8 @@ describe("TrayectoriaDelPlanView", () => {
     const porDiseno = document.querySelector(
       '[data-testid="trayectoria-celda"][data-estado="plana_por_diseno"]',
     )!;
-    expect(porDiseno.textContent).toContain("Un peldaño (por diseño)");
+    expect(porDiseno.textContent).toContain("1 peldaño");
+    expect(porDiseno.textContent).not.toContain("por diseño");
     expect(porDiseno.textContent).not.toContain("Sin escalera todavía");
   });
 
@@ -158,9 +159,11 @@ describe("TrayectoriaDelPlanView", () => {
     render(<TrayectoriaDelPlanView trayectoria={PLAN} />);
     const cuerpo = screen.getByTestId("trayectoria-del-plan").textContent ?? "";
     expect(cuerpo).toContain("Natación");
-    expect(cuerpo).toContain("1 sin escalera todavía");
-    expect(cuerpo).toContain("1 de un peldaño por diseño");
-    expect(cuerpo).toContain("1 sin celda en tu biblioteca");
+    expect(cuerpo).toContain("1 sin escalera");
+    expect(cuerpo).toContain("1 de 1 peldaño");
+    expect(cuerpo).toContain("1 sin celda");
+    // Sin frases que expliquen la pantalla (dueño, 16-oct): los números, sí.
+    expect(cuerpo).not.toMatch(/por diseño|de sus \d+ peldaños|Z1\/Z2 sin escalera|en tu biblioteca/);
     expect(cuerpo).toContain("1 con escalera");
   });
 

@@ -362,6 +362,9 @@ describe("mapPhaseCodeToLabel", () => {
   it("maps peak to ESPECÍFICO and race to COMP", () => {
     expect(mapPhaseCodeToLabel("peak")).toBe("ESPECÍFICO");
     expect(mapPhaseCodeToLabel("race")).toBe("COMP");
+    // Los códigos de `training_phases` van sin tilde; la etiqueta, con ella.
+    expect(mapPhaseCodeToLabel("especifico")).toBe("ESPECÍFICO");
+    expect(mapPhaseCodeToLabel("transicion")).toBe("TRANSICIÓN");
   });
 
   it("returns null for nullish input", () => {

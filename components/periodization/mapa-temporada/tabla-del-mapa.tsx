@@ -35,7 +35,7 @@ import { GripVertical } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatNumber } from "@/lib/format";
+import { formatNumber, formatNumberConSigno } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
 import {
@@ -100,9 +100,8 @@ const RAYADO = "bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,
 
 type Tramo = { tipo: "bloque"; indice: number; desde: number; span: number } | { tipo: "sin_plan"; desde: number; span: number };
 
-function signo(n: number): string {
-  return n > 0 ? `+${formatNumber(n, 0)}` : formatNumber(n, 0);
-}
+/** El TSB y la rampa con su signo: el mismo formato que la Foto (`formatNumberConSigno`). */
+const signo = (n: number) => formatNumberConSigno(n, 0);
 
 export type SeleccionDelMapa = { bloque: number; deporte: DeporteDelMapa | null };
 
