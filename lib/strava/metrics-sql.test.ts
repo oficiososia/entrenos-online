@@ -394,3 +394,40 @@ describe("getAthletePmcForecast — la estructura que vive solo en el bloque", (
     });
   });
 });
+
+describe("getAthletePmcForecast — sin carga leída no hay previsión, y nunca desde un CTL 0", () => {
+  it("si la carga real no se pudo leer: `error`, sin histórico ni previsión (antes: previsión desde CTL 0)", async () => {
+    const r = await getAthletePmcForecast(clienteFalso({ falla: "strava_activities" }).supabase, ATLETA, 90, 60);
+    expect(r.estado).toBe("error");
+    expect(r.historical).toEqual([]);
+    expect(r.forecast).toEqual([]);
+  });
+
+  it("sin ninguna carga real: `sin_ancla` (no se proyecta desde 0)", async () => {
+    const r = await getAthletePmcForecast(clienteFalso({ actividades: [] }).supabase, ATLETA, 90, 60);
+    expect(r.estado).toBe("sin_ancla");
+    expect(r.forecast).toEqual([]);
+  });
+
+  it("el ancla del llamante manda: `null` (su compuerta dijo que no) = sin previsión", async () => {
+    const r = await getAthletePmcForecast(clienteFalso().supabase, ATLETA, 90, 60, { ancla: null, cargaPorDia: new Map() });
+    expect(r.estado).toBe("sin_ancla");
+    expect(r.historical.length).toBe(90);
+  });
+
+  it("con el PMC traído no vuelve a leer la carga; un PMC traído `null` es error", async () => {
+    const { supabase, llamadas } = clienteFalso();
+    const pmc = await getAthletePmcCompleto(supabase, ATLETA);
+    const antes = llamadas.length;
+    const r = await getAthletePmcForecast(supabase, ATLETA, 90, 60, { pmc, cargaPorDia: new Map() });
+    expect(r.estado).toBe("ok");
+    expect(llamadas.length).toBe(antes);
+    expect((await getAthletePmcForecast(supabase, ATLETA, 90, 60, { pmc: null, cargaPorDia: new Map() })).estado).toBe("error");
+  });
+
+  it("si lo puesto no se pudo leer: `error`, no una previsión de descanso", async () => {
+    const r = await getAthletePmcForecast(clienteFalso({ falla: "workout_assignments" }).supabase, ATLETA, 90, 60);
+    expect(r.estado).toBe("error");
+    expect(r.forecast).toEqual([]);
+  });
+});
