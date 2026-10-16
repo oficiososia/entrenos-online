@@ -236,7 +236,10 @@ export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estad
   const { atleta, plan } = leido;
   return {
     hoy: leido.hoy,
-    dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas, forma: atleta.forma ?? null, colocada: atleta.colocada ?? null },
+    // Sin `forma` ni `colocada`: son las del GRUPO («ver como» el grupo). En su
+    // plan el atleta ya está en «CTL de» con las suyas; ponerlas aquí pintaba
+    // su chip dos veces.
+    dueno: { nombre: atleta.nombre, ciclo: atleta.ciclo, horas: atleta.horas },
     plan: plan
       ? {
             id: plan.id,

@@ -69,7 +69,7 @@ import { AvisosDelMapa } from "./avisos-del-mapa";
 import { GuardarDialogo } from "./guardar-dialogo";
 import { TablaDelMapa, type SeleccionDelMapa } from "./tabla-del-mapa";
 import { useBorradorSobreGuardado } from "./use-borrador-sobre-guardado";
-import { VerComo } from "./ver-como";
+import { opcionDelGrupo, VerComo } from "./ver-como";
 
 export type { DatosDelMapa };
 
@@ -497,7 +497,7 @@ export function MapaDeTemporada({
             verComo={verComo}
             onCambiar={setVerComo}
             // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
-            grupo={datos.dueno.forma ? { nombre: datos.dueno.nombre, ctl: datos.dueno.forma.ctl } : null}
+            grupo={opcionDelGrupo(datos.dueno, datos.atletas)}
           />
         }
       />
