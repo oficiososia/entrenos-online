@@ -106,6 +106,12 @@ export type BandaDeDistancia = "short" | "long" | "all";
 /** La mezcla de zonas por banda de distancia y fase (`mezclas-queries.ts`). */
 export type MezclasPorBanda = Record<BandaDeDistancia, Partial<Record<FourPhase, MezclaDeZonas>>>;
 
+/**
+ * Sin mezclas: el motor estima la carga como rodaje aeróbico (su IF por
+ * defecto) y no mueve ni las horas ni el tipo de semana.
+ */
+export const SIN_MEZCLAS: MezclasPorBanda = { short: {}, long: {}, all: {} };
+
 /* -------------------------------------------------------------------------- */
 /* El plan y los datos de la pantalla                                          */
 /* -------------------------------------------------------------------------- */

@@ -24,7 +24,8 @@
  *     el ÚNICO resolvedor: las de su grupo ∪ las suyas, con su ventana);
  *   · niveles → `cargarTraducciones` + `nivelesDeAtletas` (lib/grupos);
  *   · mezclas de zonas → `leerMezclasDeZonas` (la metodología del plan, o la
- *     de andamiaje), una vez por metodología;
+ *     de andamiaje), una vez por metodología; si no se pudieron leer, el
+ *     mapa sigue (rodaje aeróbico) y lo dice como aviso de forma;
  *   · el plan → `leerEstructurasGuardadas` (bloques, semanas, casillas) y, si
  *     no es solo para la forma, lo puesto por semana y el vínculo con el grupo.
  *
@@ -56,7 +57,7 @@ import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-s
 import { borradorDesdeGuardado } from "./cambios-de-bloques";
 import type { SupabaseLike } from "./casillas-queries";
 import { leerEstructurasGuardadas, type ResultadoEstructura } from "./estructura-guardada-queries";
-import { mapaDelBorrador, type MezclasPorBanda } from "./fuente";
+import { mapaDelBorrador } from "./fuente";
 import {
   atletaDelMapa,
   carrerasDelAtletaParaPintar,
@@ -67,7 +68,7 @@ import {
   type PlanDelAtletaEnElMapa,
   type TrabajoDeSemana,
 } from "./fuente-del-atleta";
-import { leerMezclasDeZonas } from "./mezclas-queries";
+import { leerMezclasDeZonas, mezclasParaElMapa, type MezclasLeidas } from "./mezclas-queries";
 import {
   COLUMNAS_PLAN_DEL_ATLETA,
   contarTrabajoEn,
@@ -216,7 +217,7 @@ export interface CargaDeLaVentana {
 export async function leerCargaDeVentanas(
   items: ReadonlyArray<{ athleteId: string; ventana: VentanaDeCarga; base: Parameters<typeof atletaDelMapa>[0] }>,
   estructuras: ReadonlyMap<string, ResultadoEstructura>,
-  mezclas: ReadonlyMap<string | null, { mezclasPorBanda: MezclasPorBanda }>,
+  mezclas: ReadonlyMap<string | null, MezclasLeidas>,
 ): Promise<Map<string, CargaDeLaVentana>> {
   const pedidos: LoPuestoPedido[] = [];
   for (const { athleteId, ventana: vc } of items) {
@@ -254,12 +255,14 @@ export async function leerCargaDeVentanas(
           continue;
         }
         const suyo = atletaDelMapa({ ...base, cicloDelPlan: otro.recovery_cycle_weeks_override ?? null, ctl: null, forma: null });
+        const mz = mezclasParaElMapa(mezclas.get(otro.methodology_id ?? null) ?? mezclas.get(null));
+        if (mz.aviso) avisos.push(`Plan «${otro.name}»: ${mz.aviso}`);
         const mapa = mapaDelBorrador({
           borrador: borradorDesdeGuardado(est.data.guardado, suyo.ciclo),
           atleta: suyo,
           grupo: { horas: suyo.horas, ciclo: suyo.ciclo },
           carrerasDelGrupo: suyo.carreras,
-          mezclasPorBanda: (mezclas.get(otro.methodology_id ?? null) ?? mezclas.get(null))?.mezclasPorBanda ?? SIN_MEZCLAS,
+          mezclasPorBanda: mz.mezclasPorBanda,
         });
         for (const d of mapa.dias) {
           if (d.fecha < hueco.desde || d.fecha > hueco.hasta || d.fecha < otro.start_date || d.fecha > otro.end_date) continue;
@@ -420,6 +423,13 @@ export async function leerMapasDeAtletas(
         plan = planDelAtletaEnElMapa(p.elegido, est.data, trabajo, vinculos.get(p.elegido.id) ?? null);
       }
 
+      // Las mezclas del plan (o, sin plan, las del borrador): sin ellas la
+      // carga del plan se estima como rodaje aeróbico.
+      const m = mezclasParaElMapa(mezclas.get(p.elegido?.methodology_id ?? null));
+      if (m.aviso) {
+        if (plan) deForma(m.aviso);
+        else avisosDeLectura.push(m.aviso);
+      }
       if (grupos.error) deForma(`No se pudo leer su grupo: horas, ciclo y carreras sin el grupo (${grupos.error}).`);
       if (efectivas.error) deForma(`No se pudieron leer las carreras del atleta (${efectivas.error.message}).`);
 
@@ -441,7 +451,6 @@ export async function leerMapasDeAtletas(
         colocada: carga?.colocada ?? null,
         estimacionPrevia: carga?.estimacionPrevia ?? null,
       });
-      const m = mezclas.get(p.elegido?.methodology_id ?? null) ?? { mezclasPorBanda: SIN_MEZCLAS, metodologia: null };
       const pertenencia = grupos.porAtleta.get(id) ?? null;
       out.set(id, {
         estado: "ok",
@@ -470,5 +479,3 @@ export async function leerMapasDeAtletas(
     return errorParaTodos(err instanceof Error ? err.message : "Error de lectura");
   }
 }
-
-const SIN_MEZCLAS: MezclasPorBanda = { short: {}, long: {}, all: {} };

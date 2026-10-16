@@ -31,7 +31,7 @@
 import { borradorDesdeGuardado, type EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { nombreDeBloque } from "@/lib/periodization/mapa-temporada/borrador";
 import { tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
-import { mapaDelBorrador, type AtletaParaElMapa, type MezclasPorBanda } from "@/lib/periodization/mapa-temporada/fuente";
+import { mapaDelBorrador, SIN_MEZCLAS, type AtletaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { lunesDe, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
@@ -76,8 +76,6 @@ export interface FilaDelEquipo {
   celdas: Record<string, CeldaDelEquipo>;
 }
 
-/** Las mezclas de zonas no mueven las horas ni el tipo: el motor acepta sin ellas. */
-const SIN_MEZCLAS: MezclasPorBanda = { short: {}, long: {}, all: {} };
 
 /**
  * Las celdas de UN plan del atleta: el mapa del plan (el mismo cálculo que
