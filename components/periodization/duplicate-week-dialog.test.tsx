@@ -81,63 +81,8 @@ const DIEZ = {
   ],
 }
 
-/**
- * El selector de Base UI no responde a clics sintéticos en jsdom (elige con
- * eventos de puntero que jsdom no emite). Se sustituye por uno mínimo con el
- * MISMO contrato (`value` + `onValueChange`), que es lo que el diálogo usa.
- */
-vi.mock("@/components/ui/select", async () => {
-  const R = await import("react")
-  type Ctx = { value?: string; onValueChange?: (v: string) => void; open: boolean; setOpen: (o: boolean) => void }
-  const SelectCtx = R.createContext<Ctx | null>(null)
-  function Select(p: { value?: string; onValueChange?: (v: string) => void; children?: React.ReactNode }) {
-    const [open, setOpen] = R.useState(false)
-    return (
-      <SelectCtx.Provider value={{ value: p.value, onValueChange: p.onValueChange, open, setOpen }}>
-        {p.children}
-      </SelectCtx.Provider>
-    )
-  }
-  function SelectTrigger({ children, size: _size, className: _c, ...rest }: Record<string, unknown> & { children?: React.ReactNode }) {
-    void _size
-    void _c
-    const c = R.useContext(SelectCtx)!
-    return (
-      <button
-        type="button"
-        role="combobox"
-        aria-controls="lista"
-        aria-expanded={c.open}
-        {...rest}
-        onClick={() => c.setOpen(!c.open)}
-      >
-        {children}
-      </button>
-    )
-  }
-  const SelectValue = ({ children }: { children?: React.ReactNode }) => <span>{children}</span>
-  function SelectContent({ children }: { children?: React.ReactNode }) {
-    const c = R.useContext(SelectCtx)!
-    return c.open ? <div role="listbox">{children}</div> : null
-  }
-  function SelectItem({ value, children }: { value: string; children?: React.ReactNode }) {
-    const c = R.useContext(SelectCtx)!
-    return (
-      <div
-        role="option"
-        aria-selected={c.value === value}
-        onClick={() => {
-          c.onValueChange?.(value)
-          c.setOpen(false)
-        }}
-      >
-        {children}
-      </div>
-    )
-  }
-  const SelectSeparator = () => <hr />
-  return { Select, SelectTrigger, SelectValue, SelectContent, SelectItem, SelectSeparator }
-})
+/** El selector de Base UI, sustituido por uno con el mismo contrato (jsdom no elige con él). */
+vi.mock("@/components/ui/select", () => import("./select-de-prueba"))
 
 import { DuplicateWeekDialog } from "./duplicate-week-dialog"
 
