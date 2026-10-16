@@ -22,7 +22,6 @@
  */
 
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
-import { firmaExacta } from "@/lib/library/firma-exacta";
 
 /* ========================================================================== */
 /* Vocabulario (editable: son SUS palabras)                                     */
@@ -255,16 +254,4 @@ export function leerPedido(
   if (!zona) falta.push("zona");
 
   return { texto: original, disciplina, duracionS, metros, zona, forma, pieza, contexto, objetivo, zonaDelResto, sinLeer, falta };
-}
-
-/**
- * LA FIRMA DEL PEDIDO: disciplina | zona | forma | duración pedida (o
- * metros) | nivel | pieza (su firma exacta). Dos maneras de pedir lo mismo
- * firman igual; la usa la pantalla para no volver a pedir a la IA lo que ya
- * propuso en esta sesión.
- */
-export function firmaDelPedido(p: Pedido, nivel: number): string {
-  const medida = p.duracionS != null ? `${p.duracionS}s` : p.metros != null ? `${p.metros}m` : "-";
-  const pieza = p.pieza && p.disciplina && p.zona ? firmaExacta(p.pieza, p.disciplina, p.zona) : "-";
-  return [p.disciplina ?? "-", p.zona ?? "-", p.forma ?? "-", medida, `N${nivel}`, p.contexto ?? "-", pieza].join("|");
 }

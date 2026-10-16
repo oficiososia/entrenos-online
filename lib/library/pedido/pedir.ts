@@ -1,13 +1,14 @@
 /**
  * pedir.ts — EL FLUJO de «Pide un entreno» en el servidor, de punta a punta:
- * leer el pedido (reglas) → buscar en su biblioteca → y SOLO si no encaja nada,
- * UNA propuesta de la IA (con su reintento, `lib/ai/pedido-de-entreno.ts`) y la
- * tabla de cómo le queda a cada nivel. Propuesta §1-§6.
+ * leer el pedido (reglas) → buscar en su biblioteca → y, cuando él lo pulsa
+ * («Proponer uno nuevo», haya resultados o no), UNA propuesta de la IA (con su
+ * reintento, `lib/ai/pedido-de-entreno.ts`) y la tabla de cómo le queda a cada
+ * nivel. Propuesta §1-§6.
  *
- * NO DUPLICA LLAMADAS: `proponer` vuelve a buscar antes de llamar. Lo que él
- * guardó de una propuesta anterior está en su biblioteca y la MISMA búsqueda lo
- * devuelve («encontrado»), así que el mismo pedido no vuelve a la IA. Sin
- * tabla nueva (§6).
+ * NO DEVUELVE UNO SUYO: `proponer` vuelve a buscar y manda a la IA, como lista
+ * de lo que no puede repetir, lo encontrado más lo ya propuesto en esa pantalla
+ * (`exclusionesDelPedido`); la verificación lo hace cumplir. Cada pulsación es
+ * una propuesta nueva: pulsar otra vez propone otra. Sin tabla nueva (§6).
  *
  * Quién lo llama: `app/(app)/library/pedido-actions.ts`. La llamada a la IA se
  * inyecta (`deps.proponer`) para que los tests no toquen ningún proveedor.
@@ -48,6 +49,24 @@ export interface EntradaDePedir {
   /** El objetivo de la celda si quien lo monta lo sabe. */
   objetivo?: string | null;
   bloque?: BloqueDelPedido | null;
+  /** Lo ya propuesto en esa pantalla (sus principales): la IA no lo repite. */
+  excluir?: readonly string[] | null;
+}
+
+/** Tope de textos en la lista de lo que no se repite (tokens del prompt). */
+export const EXCLUSIONES_MAXIMAS = 30;
+
+/**
+ * Lo que la IA no puede devolver: lo ya propuesto en la pantalla (primero: lo
+ * último que vio él) y lo encontrado en su biblioteca, sin repetidos y con tope.
+ */
+export function exclusionesDelPedido(encontrados: readonly Pick<Encontrado, "texto">[], previas: readonly string[] = []): string[] {
+  const out: string[] = [];
+  for (const t of [...previas, ...encontrados.map((x) => x.texto)]) {
+    const x = t.trim();
+    if (x && !out.includes(x)) out.push(x);
+  }
+  return out.slice(0, EXCLUSIONES_MAXIMAS);
 }
 
 export interface ResultadoDeBuscar {
@@ -93,7 +112,6 @@ export interface PropuestaParaEnsenar {
 }
 
 export type ResultadoDeProponer =
-  | { tipo: "encontrado"; busqueda: ResultadoDeBuscar }
   | { tipo: "propuesto"; busqueda: ResultadoDeBuscar; propuesta: PropuestaParaEnsenar }
   | { tipo: "fallo"; busqueda: ResultadoDeBuscar; error: string; propuesta: PropuestaParaEnsenar | null };
 
@@ -102,8 +120,8 @@ export interface DependenciasDePedir {
 }
 
 /**
- * Proponer con la IA. Vuelve a buscar: si ya encaja algo (también lo que él
- * guardó de una propuesta anterior), lo devuelve y NO llama.
+ * Proponer con la IA: UNA propuesta por llamada (con su reintento si no pasa
+ * la verificación). Vuelve a buscar para saber qué no repetir y dónde guardar.
  */
 export async function proponer(
   supabase: Db,
@@ -116,7 +134,6 @@ export async function proponer(
   const b = await buscarPedido(supabase, pedido, nivelDelAtleta);
   if (!b.ok) return b;
   const busqueda: ResultadoDeBuscar = { pedido, nivel: nivelDelAtleta, encontrados: b.data.encontrados };
-  if (b.data.encontrados.some((x) => !x.sinTotal)) return { ok: true, data: { tipo: "encontrado", busqueda } };
 
   // La celda de lo propuesto, siempre en N10.
   const objetivo = objetivoDelPedido(pedido, b.data.porObjetivo, e.objetivo);
@@ -129,6 +146,7 @@ export async function proponer(
     bloque: semanaUno
       ? { semanas: e.bloque!.semanas, patron: e.bloque!.patron, pide: peldanosDelBloque(semanasDelBloque(e.bloque!.semanas, e.bloque!.patron)) }
       : null,
+    excluir: exclusionesDelPedido(b.data.encontrados, e.excluir ?? []),
   };
   const r = await (deps.proponer ?? ((x) => proponerEntreno(x, { supabase, userId: deps.userId ?? null })))(entrada);
   if (!r.propuesta) return { ok: true, data: { tipo: "fallo", busqueda, error: r.ok ? "" : r.error, propuesta: null } };

@@ -4,7 +4,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { firmaDelPedido, leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
+import { leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
 
 type Esperado = Partial<Pick<Pedido, "disciplina" | "duracionS" | "metros" | "zona" | "forma" | "pieza" | "contexto" | "objetivo" | "zonaDelResto">>;
 
@@ -58,8 +58,8 @@ describe("leerPedido · lo que falta y lo que trae el pop-up", () => {
     expect(leerPedido("75' carrera Z2").duracionS).toBe(75 * 60);
   });
 
-  it("1h15 y 1h20 firman distinto: son dos pedidos", () => {
-    expect(firmaDelPedido(leerPedido("1h15 bici Z2"), 10)).not.toBe(firmaDelPedido(leerPedido("1h20 bici Z2"), 10));
+  it("1h15 y 1h20 son dos pedidos", () => {
+    expect(leerPedido("1h15 bici Z2").duracionS).not.toBe(leerPedido("1h20 bici Z2").duracionS);
   });
 
   it("la zona del pop-up manda solo si el texto no dice otra", () => {
@@ -73,11 +73,9 @@ describe("leerPedido · lo que falta y lo que trae el pop-up", () => {
   });
 });
 
-describe("firmaDelPedido", () => {
-  it("dos maneras de pedir lo mismo firman igual; otro nivel, distinto", () => {
-    const a = leerPedido("2 h bici series Z4");
-    const b = leerPedido("dos horas de bici, series en zona 4");
-    expect(firmaDelPedido(a, 10)).toBe(firmaDelPedido(b, 10));
-    expect(firmaDelPedido(a, 7)).not.toBe(firmaDelPedido(a, 10));
+describe("dos maneras de pedir lo mismo", () => {
+  it("se leen igual", () => {
+    const campos = (p: Pedido) => [p.disciplina, p.zona, p.forma, p.duracionS, p.metros, p.contexto, p.pieza];
+    expect(campos(leerPedido("dos horas de bici, series en zona 4"))).toEqual(campos(leerPedido("2 h bici series Z4")));
   });
 });

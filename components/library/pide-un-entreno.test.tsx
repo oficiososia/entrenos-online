@@ -84,7 +84,7 @@ beforeEach(() => {
 });
 
 describe("PideUnEntreno", () => {
-  it("busca, enseña lo suyo y no ofrece la IA si hay algo que encaja; Poner entrega su peldaño", async () => {
+  it("busca y enseña lo suyo, con «Proponer uno nuevo» debajo (44 px) sin llamar a la IA; Poner entrega su peldaño", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
     const onPoner = vi.fn();
     render(<PideUnEntreno onPoner={onPoner} />);
@@ -92,7 +92,9 @@ describe("PideUnEntreno", () => {
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     await screen.findByText("Tuyo · N10 #1");
     expect(buscarEntreno).toHaveBeenCalledWith(expect.objectContaining({ texto: "2 h bici series Z4" }));
-    expect(screen.queryByText(/Proponer con la IA/)).toBeNull();
+    const nuevo = screen.getByRole("button", { name: "Proponer uno nuevo" });
+    expect(nuevo.className).toContain("min-h-11");
+    expect(proponerConIA).not.toHaveBeenCalled();
     fireEvent.click(screen.getByText("16x1’ PZ4 en llano. R’:1’PZ1"));
     fireEvent.click(screen.getByRole("button", { name: "Poner" }));
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 1261, duracion_s: 7200, origen: "tuyo" })));
@@ -113,7 +115,7 @@ describe("PideUnEntreno", () => {
     render(<PideUnEntreno onPoner={onPoner} nivel={7} bloque={{ semana: 1, semanas: 4, patron: "3+1" }} />);
     escribir("2 h bici series Z4");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    const ia = await screen.findByRole("button", { name: /Proponer con la IA/ });
+    const ia = await screen.findByRole("button", { name: "Proponer uno nuevo" });
     expect(proponerConIA).not.toHaveBeenCalled();
     fireEvent.click(ia);
     await screen.findByText("IA · nueva");
@@ -129,19 +131,69 @@ describe("PideUnEntreno", () => {
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, origen: "propuesto" })));
   });
 
-  it("el mismo pedido, escrito de otra manera, no vuelve a llamar a la IA en esta pantalla", async () => {
-    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
-    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+  it("CON resultados: «Proponer uno nuevo» llama una vez, girando y apagado mientras tanto; la propuesta entra ARRIBA y se guarda y se pone", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
+    let responder!: (v: unknown) => void;
+    proponerConIA.mockReturnValue(new Promise((r) => (responder = r)));
+    guardarPropuestaEnLaBiblioteca.mockResolvedValue({ ok: true, data: { workout_ids: [5, 6, 7], base_id: 6, bloque_n: 2, deshacer: {} } });
+    const onPoner = vi.fn();
+    render(<PideUnEntreno onPoner={onPoner} />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await screen.findByText("Tuyo · N10 #1");
+    const nuevo = screen.getByRole("button", { name: "Proponer uno nuevo" });
+    fireEvent.click(nuevo);
+    await waitFor(() => expect((nuevo as HTMLButtonElement).disabled).toBe(true));
+    expect(nuevo.querySelector(".animate-spin")).not.toBeNull();
+    fireEvent.click(nuevo);
+    expect(proponerConIA).toHaveBeenCalledTimes(1);
+    expect(proponerConIA).toHaveBeenCalledWith(expect.objectContaining({ texto: "2 h bici series Z4", excluir: [] }));
+    responder({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: PROPUESTA } });
+    await screen.findByText("IA · nueva");
+    expect((nuevo as HTMLButtonElement).disabled).toBe(false);
+    // Arriba: la primera fila del cuerpo es la propuesta; debajo, lo suyo.
+    const cuerpo = screen.getByText("IA · nueva").closest("tbody")!;
+    expect(cuerpo.querySelector("tr")!.textContent).toContain("IA · nueva");
+    expect(screen.getByText("Tuyo · N10 #1")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
+    await screen.findByRole("button", { name: "Deshacer" });
+    fireEvent.click(screen.getByRole("button", { name: "Poner" }));
+    await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 6, origen: "propuesto", duracion_s: 7200 })));
+  });
+
+  it("pulsar otra vez propone OTRO: manda lo ya propuesto para excluirlo y el nuevo entra arriba", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
+    const OTRA = { ...PROPUESTA, principal: "5x6’Z4 r=3’Z1", pasos: [{ papel: "base" as const, texto: "5x6’Z4 r=3’Z1", etiqueta: null }] };
+    proponerConIA
+      .mockResolvedValueOnce({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: PROPUESTA } })
+      .mockResolvedValueOnce({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: OTRA } });
     render(<PideUnEntreno />);
     escribir("2 h bici series Z4");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
     await screen.findByText("IA · nueva");
-    escribir("dos horas de bici, series en zona 4");
+    fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+    await waitFor(() => expect(screen.getAllByText("IA · nueva")).toHaveLength(2));
+    expect(proponerConIA).toHaveBeenCalledTimes(2);
+    expect(proponerConIA.mock.calls[1]![0]).toEqual(expect.objectContaining({ excluir: ["8x3’Z4 r=2’Z1"] }));
+    const primera = screen.getAllByText("IA · nueva")[0]!.closest("tr")!;
+    expect(primera.textContent).toContain("5x6’Z4 r=3’Z1");
+  });
+
+  it("si la IA falla sin propuesta: el motivo corto, sin fila nueva, y el botón vuelve", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
+    proponerConIA.mockResolvedValue({
+      ok: true,
+      data: { tipo: "fallo", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, error: "La IA no ha devuelto un entreno. Inténtalo de nuevo.", propuesta: null },
+    });
+    render(<PideUnEntreno />);
+    escribir("2 h bici series Z4");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
-    await screen.findByText("IA · nueva");
-    expect(proponerConIA).toHaveBeenCalledTimes(1);
+    fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("La IA no ha devuelto un entreno. Inténtalo de nuevo.");
+    expect(screen.queryByText("IA · nueva")).toBeNull();
+    expect(screen.getByText("Tuyo · N10 #1")).toBeTruthy();
+    expect((screen.getByRole("button", { name: "Proponer uno nuevo" }) as HTMLButtonElement).disabled).toBe(false);
   });
 
   it("una propuesta que no pasa la verificación se enseña con lo que falla y «Guardar» apagado", async () => {
@@ -158,8 +210,9 @@ describe("PideUnEntreno", () => {
     render(<PideUnEntreno />);
     escribir("2 h bici series Z4");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
     await screen.findByText(/35 repeticiones/);
+    expect(screen.getByRole("alert").textContent).toBe("La propuesta no pasa la verificación.");
     expect((screen.getByRole("button", { name: "Guardar en la biblioteca" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
@@ -176,7 +229,7 @@ describe("PideUnEntreno", () => {
     );
     escribir("2 h series");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
-    fireEvent.click(await screen.findByRole("button", { name: /Proponer con la IA/ }));
+    fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
     await screen.findByText("IA · nueva");
     expect(buscarEntreno).toHaveBeenCalledWith(expect.objectContaining({ nivel: 10, disciplina: "ciclismo", zona: "Z4" }));
     const tabla = screen.getByRole("table", { name: "Cómo le queda a cada nivel" });
@@ -186,12 +239,21 @@ describe("PideUnEntreno", () => {
     expect(filas[1]!.querySelector("td")?.textContent).toBe("6x3’Z4 r=2’Z1máquina");
   });
 
-  it("en la biblioteca (sin onPoner) no hay «Poner»", async () => {
+  it("en la biblioteca (sin onPoner) no hay «Poner», pero sí «Proponer uno nuevo» y su «Guardar»", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
-    render(<PideUnEntreno />);
+    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: PROPUESTA } });
+    guardarPropuestaEnLaBiblioteca.mockResolvedValue({ ok: true, data: { workout_ids: [6], base_id: 6, bloque_n: 2, deshacer: {} } });
+    const onGuardado = vi.fn();
+    render(<PideUnEntreno onGuardado={onGuardado} />);
     escribir("2 h bici series Z4");
     fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
     fireEvent.click(await screen.findByText("16x1’ PZ4 en llano. R’:1’PZ1"));
+    expect(screen.queryByRole("button", { name: "Poner" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+    await screen.findByText("IA · nueva");
+    fireEvent.click(screen.getByRole("button", { name: "Guardar en la biblioteca" }));
+    await screen.findByRole("button", { name: "Deshacer" });
+    expect(onGuardado).toHaveBeenCalled();
     expect(screen.queryByRole("button", { name: "Poner" })).toBeNull();
   });
 });

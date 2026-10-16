@@ -52,6 +52,15 @@ describe("el prompt", () => {
     expect(ejemplos.every((e) => EJEMPLOS_DE_NOTACION.some((x) => x.texto === e))).toBe(true);
   });
 
+  it("«Proponer uno nuevo»: lo que no puede repetir va al prompt como lista; sin lista, nada", () => {
+    const sin = construirPromptDelPedido(CARRERA_Z4).prompt;
+    expect(sin).not.toMatch(/propón OTRO/);
+    const { prompt } = construirPromptDelPedido({ ...CARRERA_Z4, excluir: ["10x2’Z4 r=2’Z1", "6x4’Z4 r=2’Z1"] });
+    expect(prompt).toMatch(/propón OTRO, distinto de todos/);
+    expect(prompt).toContain("- 10x2’Z4 r=2’Z1");
+    expect(prompt).toContain("- 6x4’Z4 r=2’Z1");
+  });
+
   it("lleva el marco (lo que cabe) y la ley dura", () => {
     const { system, prompt } = construirPromptDelPedido({ ...CARRERA_Z4, pedido: leerPedido("2 h bici series Z4") });
     expect(prompt).toMatch(/20’ de calentamiento y 10’ de vuelta/);
@@ -100,6 +109,15 @@ describe("proponerEntreno", () => {
     const segundo = (generar.mock.calls[1] as unknown as [{ prompt: string }])[0].prompt;
     expect(segundo).toMatch(/35 repeticiones: menos de 30 siempre/);
     expect(segundo).toContain("35x1’Z4");
+  });
+
+  it("devolver uno excluido (aunque escrito de otra manera) es una violación: reintento con ella", async () => {
+    const generar = proveedor({ ...BUENA, principal: "8 x 3’ Z4 r=2’ Z1" }, { ...BUENA, principal: "6x4’Z4 r=2’Z1" });
+    const r = await proponerEntreno({ ...CARRERA_Z4, excluir: ["8x3’Z4 r=2’Z1"] }, { generar, registrarUso: vi.fn(async () => null) });
+    expect(r.intentos).toBe(2);
+    const segundo = (generar.mock.calls[1] as unknown as [{ prompt: string }])[0].prompt;
+    expect(segundo).toMatch(/es el mismo entreno que «8x3’Z4 r=2’Z1»/);
+    expect(r.ok && r.propuesta.principal).toBe("6x4’Z4 r=2’Z1");
   });
 
   it("si vuelve a fallar: se devuelve con lo que falla, y no hay tercera llamada", async () => {

@@ -25,20 +25,20 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **224** |
-| Exports públicos | **1444** |
-| Con docblock propio | 835 (58 %) |
+| Exports públicos | **1445** |
+| Con docblock propio | 836 (58 %) |
 | Sin ningún llamante (bruto) | 443 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 73 |
 | · de esos, tipos e interfaces que nadie importa | 365 |
-| **Solo los llaman tests o `scripts/`** | **142** |
+| **Solo los llaman tests o `scripts/`** | **144** |
 | Módulos que no alcanza ninguna ruta de Next | 10 |
 
 Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 76 | 703 | 4 | 81 |
+| `lib/library` | Catálogo y piezas | 76 | 704 | 4 | 83 |
 | `lib/workouts` | Modelo de entreno compartido | 46 | 354 | 1 | 41 |
 | `lib/strength` | Catálogo de gimnasio | 3 | 56 | 0 | 4 |
 | `components/library` | Pantallas | 57 | 138 | 0 | 11 |
@@ -149,7 +149,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:104 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
 | `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:219 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 1 test |
 
-<sub>Los otros 111 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
+<sub>Los otros 113 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
 ---
 
@@ -612,11 +612,11 @@ RAG retrieval para el AI Progression Proposer.
 
 LA FIRMA EXACTA DE UN ENTRENO — y la ÚNICA comprobación de «ya está en este nivel».
 
-<sub>55 líneas · 3 exports · llamantes: 8 de app, 0 de test, 0 de script</sub>
+<sub>55 líneas · 3 exports · llamantes: 7 de app, 0 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `firmaExacta` | función | La notación canónica de un texto en esa celda (disciplina y zona). | 4 | 0 | 0 |
+| `firmaExacta` | función | La notación canónica de un texto en esa celda (disciplina y zona). | 3 | 0 | 0 |
 | `PeldanoComparable` | interfaz | Un peldaño con el que comparar. | 4 | 0 | 0 |
 | `buscarDuplicado` | función | El peldaño de `otros` que es el MISMO entreno que `texto`, sin contar el que está en `indice` (reescribir un peldaño con su propio texto no es duplicarlo). `null` si no hay ninguno. | 3 | 0 | 0 |
 
@@ -867,7 +867,7 @@ guardar.ts — GUARDAR EN SU BIBLIOTECA lo que propuso la IA (o la bajada de uno
 
 leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin IA. Puro y apto para el navegador.
 
-<sub>271 líneas · 5 exports · llamantes: 7 de app, 5 de test, 0 de script</sub>
+<sub>258 líneas · 4 exports · llamantes: 7 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -875,7 +875,6 @@ leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin I
 | `CampoDelPedido` | tipo | *sin documentar* | 1 | 0 | 0 |
 | `Pedido` | interfaz | *sin documentar* | 6 | 1 | 0 |
 | `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 2 | 5 | 0 |
-| `firmaDelPedido` | función | LA FIRMA DEL PEDIDO: disciplina \| zona \| forma \| duración pedida (o metros) \| nivel \| pieza (su firma exacta). Dos maneras de pedir lo mismo firman igual; la usa la pantalla para no volver a pedir a la IA lo que ya propuso en esta sesión. | 1 | 1 | 0 |
 
 #### `lib/library/pedido/marco.ts`
 
@@ -897,21 +896,23 @@ marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina + prin
 
 #### `lib/library/pedido/pedir.ts`
 
-pedir.ts — EL FLUJO de «Pide un entreno» en el servidor, de punta a punta: leer el pedido (reglas) → buscar en su biblioteca → y SOLO si no encaja nada, UNA propuesta de la IA (con su reintento, `lib/ai/pedido-de-entreno.ts`) y la tabla de cómo le queda a cada nivel. Propuesta §1-§6.
+pedir.ts — EL FLUJO de «Pide un entreno» en el servidor, de punta a punta: leer el pedido (reglas) → buscar en su biblioteca → y, cuando él lo pulsa («Proponer uno nuevo», haya resultados o no), UNA propuesta de la IA (con su reintento, `lib/ai/pedido-de-entreno.ts`) y la tabla de cómo le queda a cada nivel. Propuesta §1-§6.
 
-<sub>160 líneas · 9 exports · llamantes: 2 de app, 2 de test, 0 de script</sub>
+<sub>178 líneas · 11 exports · llamantes: 2 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `BloqueDelPedido` · | interfaz | El bloque en el que cae la sesión (lo trae quien lo monta). | 0 | 0 | 0 |
 | `EntradaDePedir` · | interfaz | *sin documentar* | 0 | 0 | 0 |
+| `EXCLUSIONES_MAXIMAS` | const | Tope de textos en la lista de lo que no se repite (tokens del prompt). | 0 | 1 | 0 |
+| `exclusionesDelPedido` | función | Lo que la IA no puede devolver: lo ya propuesto en la pantalla (primero: lo último que vio él) y lo encontrado en su biblioteca, sin repetidos y con tope. | 0 | 1 | 0 |
 | `ResultadoDeBuscar` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `Resultado` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `buscar` | función | Leer y buscar. Sin IA. | 1 | 0 | 0 |
 | `PropuestaParaEnsenar` | interfaz | *sin documentar* | 2 | 1 | 0 |
 | `ResultadoDeProponer` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `DependenciasDePedir` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `proponer` | función | Proponer con la IA. Vuelve a buscar: si ya encaja algo (también lo que él guardó de una propuesta anterior), lo devuelve y NO llama. | 1 | 1 | 0 |
+| `proponer` | función | Proponer con la IA: UNA propuesta por llamada (con su reintento si no pasa la verificación). Vuelve a buscar para saber qué no repetir y dónde guardar. | 1 | 2 | 0 |
 
 #### `lib/library/pedido/relleno.ts`
 
@@ -2839,7 +2840,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>598 líneas · 4 exports · llamantes: 3 de app, 1 de test, 0 de script · `use client`</sub>
+<sub>618 líneas · 4 exports · llamantes: 3 de app, 1 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3422,7 +3423,7 @@ Block detail page — server component.
 
 *Sin docblock de cabecera.*
 
-<sub>195 líneas · 10 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
+<sub>196 líneas · 10 exports · llamantes: 1 de app, 0 de test, 0 de script · `use server`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|

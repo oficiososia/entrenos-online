@@ -148,8 +148,8 @@ describe("guardar una propuesta (sin la migración del segundo bloque)", () => {
   });
 });
 
-describe("el mismo pedido otra vez: lo encuentra y no llama a la IA", () => {
-  it("primero propone (una llamada), él guarda, y el segundo pedido igual sale «encontrado»", async () => {
+describe("el mismo pedido otra vez: lo encuentra, y «uno nuevo» no lo repite", () => {
+  it("primero propone (una llamada), él guarda; después la búsqueda lo encuentra y la segunda llamada lo lleva en `excluir`", async () => {
     const db = await catalogoEnMemoria(true);
     await db.exec(`
       insert into public.zones values (32, 'Z2', 3) on conflict do nothing;
@@ -184,9 +184,9 @@ describe("el mismo pedido otra vez: lo encuentra y no llama a la IA", () => {
     expect(g.ok).toBe(true);
 
     const dos = await proponer(cliente(db), entrada, { proponer: llamada });
-    expect(dos.ok && dos.data.tipo).toBe("encontrado");
     expect(dos.ok && dos.data.busqueda.encontrados[0]).toMatchObject({ texto: "3x15' Z2 r=2' Z1", origen: "tuyo", source: "coach_approved" });
-    expect(llamada).toHaveBeenCalledTimes(1);
+    expect(llamada).toHaveBeenCalledTimes(2);
+    expect((llamada.mock.calls[1] as unknown as [{ excluir: string[] }])[0].excluir).toContain("3x15' Z2 r=2' Z1");
   });
 });
 
