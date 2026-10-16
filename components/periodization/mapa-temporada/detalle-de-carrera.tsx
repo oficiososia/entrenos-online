@@ -15,6 +15,9 @@ import { cn } from "@/lib/utils";
 import { formatNumber } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { textoDeDias } from "@/lib/carreras/ventana-de-carrera";
+import { distanceLabel } from "@/lib/periodization/distance-options";
+import type { GoalDistance } from "@/lib/periodization/goal-events-queries";
+import { etiquetaDeporteEvento } from "@/lib/periodization/vocabulario-modalidad";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { CarreraEnMapa } from "@/lib/periodization/mapa-temporada/tipos";
 
@@ -42,8 +45,8 @@ export function DetalleDeCarrera({
           <p className="font-medium">{c.nombre}</p>
           <p className="text-xs text-muted-foreground">
             {formatShortDate(c.fecha)}
-            {c.distancia ? ` · ${c.distancia}` : ""}
-            {c.deporte ? ` · ${c.deporte}` : ""}
+            {c.distancia ? ` · ${distanceLabel(c.distancia as GoalDistance)}` : ""}
+            {c.deporte ? ` · ${etiquetaDeporteEvento(c.deporte)}` : ""}
             {c.delGrupo ? "" : " · subgrupo"}
           </p>
         </div>
