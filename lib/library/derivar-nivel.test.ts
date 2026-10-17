@@ -35,18 +35,21 @@ describe("carrera · Z4 · desarrollo_progresion · N10 (§4)", () => {
   });
 
   const tabla: Array<[number, Columna, string, string]> = [
-    [1, "menos_vol", "6x3’30Z4 r=2’Z1", "N8·#1"],
-    [1, "menos_dens", "7x3’30Z4 r=2’Z1", "nueva"],
-    [1, "mas_dens", "5x5’Z4 r=2’Z1", "N10·#2"],
-    [1, "mas_vol", "6x5’Z4 r=2’Z1", "nueva"],
-    [3, "menos_vol", "4x6’Z4 r=2’Z1", "N8·#3"],
-    [3, "menos_dens", "5x6’Z4 r=2’Z1", "nueva"],
-    [3, "mas_dens", "3x10’Z4 r=2’Z1", "nueva"],
-    [3, "mas_vol", "4x8’Z4 r=2’Z1", "nueva"],
-    [8, "menos_vol", "2x23’ Z4 r=5’ Z1", "N9·#8"],
-    [8, "menos_dens", "3x17’ Z4 r=5’ Z1", "nueva"],
+    // El descanso va al compás de la pieza (decisión del 17-oct): la relación
+    // trabajo:descanso que él escribió se mantiene, así que donde sus escaleras
+    // dejaban la `r=` fija ahora sale proporcional y la casilla es «nueva».
+    [1, "menos_vol", "6x3’30Z4 r=1’45Z1", "nueva"],
+    [1, "menos_dens", "7x3’30Z4 r=1’45Z1", "nueva"],
+    [1, "mas_dens", "5x5’Z4 r=2’30Z1", "nueva"],
+    [1, "mas_vol", "6x5’Z4 r=2’30Z1", "nueva"],
+    [3, "menos_vol", "4x6’Z4 r=1’45Z1", "nueva"],
+    [3, "menos_dens", "5x6’Z4 r=1’45Z1", "nueva"],
+    [3, "mas_dens", "3x10’Z4 r=3’Z1", "N10·#4"],
+    [3, "mas_vol", "4x8’Z4 r=2’30Z1", "nueva"],
+    [8, "menos_vol", "2x23’ Z4 r=4’30 Z1", "nueva"],
+    [8, "menos_dens", "3x17’ Z4 r=3’30 Z1", "nueva"],
     [8, "mas_dens", "2x25’ Z4 r=4’30 Z1", "nueva"],
-    [8, "mas_vol", "2x30’ Z4 r=5’ Z1", "nueva"],
+    [8, "mas_vol", "2x30’ Z4 r=6’ Z1", "nueva"],
   ];
   for (const [vi, col, texto, marca] of tabla) {
     it(`#${vi} ${col}: ${texto} (${marca})`, () => {
@@ -54,8 +57,8 @@ describe("carrera · Z4 · desarrollo_progresion · N10 (§4)", () => {
     });
   }
 
-  it("#3 +dens `3x10’ r=2’` NO es su #4 (`r=3’`): otro descanso, otra sesión", () => {
-    expect(casilla(filasCarrera, 3, "mas_dens")!.marca).toBe("nueva");
+  it("#3 +dens: concentrar `4x7’ r=2’` con el descanso al compás da `3x10’ r=3’`, que ES su #4", () => {
+    expect(casilla(filasCarrera, 3, "mas_dens")!.marca).toBe("N10·#4");
   });
 
   it("#8 −vol no es `1x25’ r=5’` (n = 1 con recuperación, −50 %)", () => {

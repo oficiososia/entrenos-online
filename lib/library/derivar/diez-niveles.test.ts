@@ -79,8 +79,12 @@ describe("la cadena sobre todas sus columnas completas de las nueve celdas", () 
     }
     console.log(`TOTAL ${iguales}/${total} = ${((100 * iguales) / total).toFixed(1)} %`);
     // Suelo medido el 15-oct: 150/288 con la cadena primera, 158/288 (54,9 %)
-    // con el objetivo de volumen. Si baja, la cadena ha empeorado.
-    expect(iguales).toBeGreaterThanOrEqual(158);
+    // con el objetivo de volumen. El 17-oct baja a 124/288 por DECISIÓN suya:
+    // el descanso va al compás de la pieza (derivar-nivel.ts,
+    // `recuperacionAlCompas`) y sus escaleras históricas lo dejaban fijo, así
+    // que esos textos ya no coinciden letra a letra. Si baja de aquí, la
+    // cadena ha empeorado.
+    expect(iguales).toBeGreaterThanOrEqual(124);
   }, 60_000);
 });
 
@@ -213,13 +217,16 @@ describe("COLUMNA ESCONDIDA: un peldaño nuevo, sin su columna (la revisión del
     }
   });
 
-  it("textos suyos exactos ≥ 100 de 288, y como mucho 8 niveles sin derivada", () => {
+  // Exactos: ≥ 100 el 15-oct; 71 desde el 17-oct, cuando el descanso pasa a ir
+  // al compás de la pieza (su decisión) y sus escaleras lo tenían fijo. El
+  // volumen (`dentro`) no cambia: el descanso no cuenta como trabajo.
+  it("textos suyos exactos ≥ 71 de 288, y como mucho 8 niveles sin derivada", () => {
     const e = exactos.reduce((a, b) => a + b, 0);
     const t = total.reduce((a, b) => a + b, 0);
     const dentro = razones.flat().filter((r) => Math.abs(r - 1) <= 0.1).length;
     console.log(`TOTAL exactos ${e}/${t} = ${((100 * e) / t).toFixed(1)} % · a ±10 %: ${dentro}/${razones.flat().length} · sin derivada ${sinDerivada}`);
     expect(t).toBe(288);
-    expect(e).toBeGreaterThanOrEqual(100);
+    expect(e).toBeGreaterThanOrEqual(71);
     expect(sinDerivada).toBeLessThanOrEqual(8);
     expect(dentro).toBeGreaterThanOrEqual(190);
   });

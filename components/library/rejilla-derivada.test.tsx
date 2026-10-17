@@ -68,12 +68,15 @@ describe("carrera · Z4 · desarrollo_progresion · N10 — la tabla del §4", (
 
   it("#1, casilla a casilla", () => {
     render(<TablaDerivada vista={carreraN10} onTocar={vi.fn()} />);
-    expect(casilla(1, "menos_vol").textContent).toBe("6x3’30Z4 r=2’Z1N8·#1");
-    expect(casilla(1, "menos_dens").textContent).toBe("7x3’30Z4 r=2’Z1nueva");
+    expect(casilla(1, "menos_vol").textContent).toBe("5x4’Z4 r=2’Z1N8·#2");
+    expect(casilla(1, "menos_dens").textContent).toBe("7x3’30Z4 r=1’45Z1nueva");
     expect(casilla(1, "tuyo").textContent).toBe("6x4’Z4 r=2’Z1");
-    // Coincide con un peldaño suyo DEL MISMO nivel: se pinta «#2», no «nueva».
-    expect(casilla(1, "mas_dens").textContent).toBe("5x5’Z4 r=2’Z1#2");
-    expect(casilla(1, "mas_vol").textContent).toBe("6x5’Z4 r=2’Z1nueva");
+    // El descanso va al compás de la pieza (17-oct): sus escaleras lo dejaban
+    // fijo, así que estas ya no coinciden con un peldaño suyo.
+    expect(casilla(1, "mas_dens").textContent).toBe("5x5’Z4 r=2’30Z1nueva");
+    expect(casilla(1, "mas_vol").textContent).toBe("6x5’Z4 r=2’30Z1nueva");
+    // Coincide con un peldaño suyo DEL MISMO nivel: se pinta «#4», no «nueva».
+    expect(casilla(3, "mas_dens").textContent).toBe("3x10’Z4 r=3’Z1#4");
   });
 
   it("cada casilla con algo es un botón (la diana táctil la pone la clase min-h-11)", () => {
@@ -129,15 +132,15 @@ describe("tocar abre «Escribir un entreno» — la única puerta", () => {
     fireEvent.click(within(casilla(1, "menos_dens")).getByRole("button"));
     expect(abrir).toHaveBeenCalledTimes(1);
     const peticion = abrir.mock.calls[0]![0];
-    expect(peticion.texto).toBe("7x3’30Z4 r=2’Z1");
+    expect(peticion.texto).toBe("7x3’30Z4 r=1’45Z1");
     expect(peticion.origen).toBe("propuesta");
     expect(peticion.coordenada).toMatchObject({ disciplina: "carrera", zona: "Z4", nivel: 10, blockId: 30 });
     expect(peticion.casilla.eje).toBe("−dens");
     expect(peticion.casilla.de).toEqual({ indice: 1, texto: "6x4’Z4 r=2’Z1" });
-    expect(peticion.casilla.delEje[0]).toBe("7x3’30Z4 r=2’Z1");
+    expect(peticion.casilla.delEje[0]).toBe("7x3’30Z4 r=1’45Z1");
     expect(peticion.casilla.delEje).toEqual(carreraN10.filas[0]!.derivadas.menos_dens.map((d) => d.texto));
     // Las «nuevas» (sin referencia) viajan aparte: solo ésas se pueden descartar.
-    expect(peticion.casilla.nuevas).toContain("7x3’30Z4 r=2’Z1");
+    expect(peticion.casilla.nuevas).toContain("7x3’30Z4 r=1’45Z1");
   });
 
   it("tocar «tuyo» abre SU texto para editarlo, firmado como suyo", async () => {
@@ -161,10 +164,10 @@ describe("tocar abre «Escribir un entreno» — la única puerta", () => {
       />,
     );
     await waitFor(() => expect(screen.getByTestId("rejilla-derivada")).toBeTruthy());
-    // −vol de #1 es su N8·#1: se encadena ESE peldaño, con su nivel.
-    fireEvent.click(within(casilla(1, "menos_vol")).getByRole("button"));
+    // +dens de #3 es su N10·#4: se encadena ESE peldaño, con su nivel.
+    fireEvent.click(within(casilla(3, "mas_dens")).getByRole("button"));
     expect(onEncadenar).toHaveBeenCalledTimes(1);
-    expect(onEncadenar.mock.calls[0]![0]).toMatchObject({ nivel: 8, texto: "6x3’30Z4 r=2’Z1" });
+    expect(onEncadenar.mock.calls[0]![0]).toMatchObject({ nivel: 10, texto: "3x10’Z4 r=3’Z1" });
     expect(abrir).not.toHaveBeenCalled();
     // Una «nueva» no es un peldaño: abre la puerta de escribir.
     fireEvent.click(within(casilla(1, "mas_vol")).getByRole("button"));

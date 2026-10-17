@@ -48,6 +48,7 @@ import {
   GRANO_DE_DOSIS_S,
   GRANO_DE_DESCANSO_S,
   SUS_DOSIS_EN_TIEMPO,
+  descansoEnSuRejilla,
   dosisEnSuRejilla,
   granoDeDosis,
 } from "@/lib/workouts/grano";
@@ -566,6 +567,49 @@ function salidasAlNivel(ctx: ContextoDeCelda, a: Aplicado, destino: number, orig
   return r ? { ...r, operador: a.operador, pieza: a.pieza } : a;
 }
 
+/** Los operadores que cambian la DOSIS de las piezas: la (b) y la diagonal. */
+const CAMBIAN_DOSIS: ReadonlySet<Operador> = new Set([
+  "bajarDosis",
+  "subirDosis",
+  "bajarTodas",
+  "subirTodas",
+  "trocear",
+  "concentrar",
+]);
+
+/**
+ * EL DESCANSO VA AL COMPÁS DE LA PIEZA (decisión del entrenador, 17-oct-2026:
+ * «el descanso debería ir en comparación al volumen… que sea igualitario»; «si
+ * lo pone el entrenador, tú mantienes el porcentaje para los demás niveles»,
+ * SIN tope por zona: una serie de 10’ de bici puede necesitar mucho). Si una
+ * derivada acorta o alarga una pieza EN TIEMPO (la (b) o la diagonal), su `r=`
+ * en tiempo cambia en la misma proporción, en la rejilla de descansos:
+ * `3x6’ r=4’` → `3x3’ r=2’`, no `3x3’ r=4’`. La relación trabajo:descanso que
+ * escribió él se mantiene en todos los niveles. Cambia lo que hacían sus
+ * escaleras (descanso fijo), y por eso los tests de columna escondida bajan:
+ * es la decisión, no una regresión. Base: docs/investigacion/
+ * descanso-entre-series-evidencia.md. No se tocan la `r=` en metros, la `R=`
+ * entre series (salen `fijo`) ni las piezas en metros, que van en salida.
+ */
+function recuperacionAlCompas(a: Aplicado, origen: SesionLeida): Aplicado {
+  if (!CAMBIAN_DOSIS.has(a.operador)) return a;
+  const s = leerSesion(a.texto, origen.disciplina, { zonaDeCelda: origen.zonaDeCelda });
+  if (!s || s.piezas.length !== origen.piezas.length) return a;
+  const cambios: CambioPedido[] = [];
+  for (const p of s.piezas) {
+    const antes = origen.piezas[p.indice];
+    const r = p.recuperacion;
+    if (!antes || !p.trabajo || p.unidad !== "s" || antes.unidad !== "s") continue;
+    if (!r || r.fijo || r.campo !== "duration_s" || !(antes.valor > 0) || antes.valor === p.valor) continue;
+    if (antes.recuperacion?.valor !== r.valor) continue; // ya la movió el operador
+    const nueva = descansoEnSuRejilla((r.valor * p.valor) / antes.valor);
+    if (nueva > 0 && nueva !== r.valor && !cambios.some((c) => c.numero === r)) cambios.push({ numero: r, valor: nueva });
+  }
+  if (cambios.length === 0) return a;
+  const r = reescribir(s, cambios);
+  return r ? { ...r, operador: a.operador, pieza: a.pieza } : a;
+}
+
 /** La salida de una pieza tras cambiarle la dosis: la SUYA, o `undefined` si no hace falta. */
 function salidaPara(ctx: ContextoDeCelda, pieza: PiezaLeida, dosis: number, nivel: number, vi: number | null): number | null | undefined {
   if (pieza.salidaValor == null) return undefined; // no lleva salida: nada que poner
@@ -666,7 +710,7 @@ function candidatasDeVolumen(
 
   return out
     .filter((a): a is Aplicado => a !== null)
-    .map((a) => ({ ...salidasAlNivel(ctx, a, destino, s), columna, destino }));
+    .map((a) => ({ ...salidasAlNivel(ctx, recuperacionAlCompas(a, s), destino, s), columna, destino }));
 }
 
 function candidatasDeDensidad(
@@ -715,6 +759,7 @@ function candidatasDeDensidad(
   const vistas = new Set<string>();
   return out
     .filter((a): a is Aplicado => a !== null)
+    .map((a) => recuperacionAlCompas(a, s))
     .filter((a) => (vistas.has(a.texto) ? false : (vistas.add(a.texto), true)))
     .map((a) => ({ ...a, columna, destino: nivel }));
 }
