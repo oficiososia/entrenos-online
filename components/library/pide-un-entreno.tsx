@@ -561,7 +561,7 @@ function FilaEncontrada({
         <td className="py-2 pr-2 font-mono text-xs tabular-nums">
           {fila.sin_total
             ? "sin total"
-            : pedidoS != null
+            : fila.resto != null
               ? `${medida(totalDe(fila) ?? pedidoS, fila.unidad)} · resto ${medida(fila.resto, fila.unidad)}`
               : medida(fila.principal, fila.unidad)}
         </td>
@@ -918,11 +918,13 @@ function FilaPropuesta({
           <span className="block text-muted-foreground">{OBJETIVO_CORTO.get(propuesta.objetivo) ?? propuesta.objetivo}</span>
         </td>
         <td className="py-2 pr-2 font-mono text-xs tabular-nums">
-          {pedido.duracionS != null
-            ? r.marco
-              ? `${medida((r.editada ? null : totalDe(propuesta)) ?? r.total ?? pedido.duracionS, r.marco.unidad)} · resto ${medida(r.marco.resto, r.marco.unidad)}`
-              : tiempo(pedido.duracionS)
-            : medida(r.medida.total, unidad)}
+          {/* Con marco, la sesión entera (lo que suma «lo que se copia»): también
+              en el agua, donde lo pedido son metros y no `duracionS` (17-oct). */}
+          {r.marco
+            ? `${medida((r.editada ? null : totalDe(propuesta)) ?? r.total ?? r.marco.pedido, r.marco.unidad)} · resto ${medida(r.marco.resto, r.marco.unidad)}`
+            : pedido.duracionS != null
+              ? tiempo(pedido.duracionS)
+              : medida(r.medida.total, unidad)}
         </td>
         <td className={cn("py-2 font-mono text-xs tabular-nums", !ok && "text-destructive")}>
           {medida(r.medida.volumen, unidad)} {ok ? "✓" : "✕"}

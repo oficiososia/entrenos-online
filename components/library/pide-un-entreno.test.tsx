@@ -36,6 +36,7 @@ import { PideUnEntreno } from "@/components/library/pide-un-entreno";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import type { FilaDelPedido } from "@/lib/library/pedido/buscar";
 import type { PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
+import { lineasDeLaSesion, marcoDeLaSesion } from "@/lib/library/pedido/marco";
 
 const PEDIDO = leerPedido("2 h bici series Z4");
 
@@ -478,6 +479,59 @@ describe("PideUnEntreno", () => {
       fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
       expect(cuadro().value.split("\n")).toContain("8x3'Z4 r=2'Z1");
       expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
+
+  describe("en el agua, el TOTAL es lo que suma «lo que se copia» (17-oct)", () => {
+    // Lo pedido en metros no es `duracionS`: el TOTAL enseñaba solo la principal
+    // (900 m) mientras «lo que se copia» sumaba la sesión entera (3000 m).
+    const NADO = leerPedido("natación 3000 m series Z6");
+    // Su peldaño de N10, natación·Z6 (workout 621).
+    const PRINCIPAL = "6x150/60\"Z6";
+    const marco = marcoDeLaSesion({ disciplina: "natacion", zona: "Z6", nivel: 10, principal: 900, pedido: 3000 });
+    const lineas = lineasDeLaSesion(marco, PRINCIPAL, null);
+    const sumaDeLoQueSeCopia = lineas.reduce((t, l) => t + (l === PRINCIPAL ? 900 : Number(/^\d+/.exec(l)![0])), 0);
+
+    it("la propuesta de la IA", async () => {
+      const propuesta: PropuestaParaEnsenar = {
+        ...PROPUESTA,
+        principal: PRINCIPAL,
+        lineas,
+        total: marco.total,
+        pasos: [{ papel: "base", texto: PRINCIPAL, etiqueta: null }],
+        niveles: [{ nivel: 10, texto: PRINCIPAL }],
+      };
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: NADO, nivel: 10, filas: [] } });
+      proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: NADO, nivel: 10, filas: [] }, propuesta } });
+      render(<PideUnEntreno />);
+      escribir(NADO.texto);
+      fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+      const fila = (await screen.findByText("IA · nueva")).closest("tr")!;
+      expect(sumaDeLoQueSeCopia).toBe(3000);
+      expect(fila.textContent).toContain(`${sumaDeLoQueSeCopia} m · resto ${marco.resto} m`);
+      expect(screen.getByText("Lo que se copia").nextElementSibling!.textContent).toBe(lineas.join("\n"));
+    });
+
+    it("lo encontrado en su biblioteca", async () => {
+      const fila: FilaDelPedido = {
+        ...SUYA,
+        clave: "w621",
+        workout_id: 621,
+        objetivo: "desarrollo_generico",
+        texto: PRINCIPAL,
+        lineas,
+        principal: 900,
+        resto: marco.resto,
+        total: marco.total,
+        unidad: "m",
+        volumen: 900,
+      };
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: NADO, nivel: 10, filas: [fila] } });
+      render(<PideUnEntreno />);
+      escribir(NADO.texto);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      const tr = (await screen.findByText("Tuyo · N10 #1")).closest("tr")!;
+      expect(tr.textContent).toContain(`${sumaDeLoQueSeCopia} m · resto ${marco.resto} m`);
     });
   });
 });
