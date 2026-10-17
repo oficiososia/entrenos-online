@@ -1,5 +1,5 @@
 -- =============================================================================
--- LOS PROBLEMAS DE TÉCNICA DE NATACIÓN DEL ATLETA Y DEL GRUPO (SIN APLICAR)
+-- LOS PROBLEMAS DE TÉCNICA DE NATACIÓN DEL ATLETA Y DEL GRUPO (APLICADA el 17-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 17-oct-2026: guardar los problemas de técnica de
