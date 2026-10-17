@@ -27,6 +27,7 @@ import {
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { AUTO_RAMP_SOURCE } from "@/lib/workouts/warmup-ramp";
+import { sesionConMarco } from "@/lib/workouts/marco-editado";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   resolveScaledWarmupSegments,
@@ -383,7 +384,11 @@ export function AssignmentDetailSheet({
   // (`lib/workouts/assignment-prescription.ts`): la ficha de detalle es el
   // desglose de esa tarjeta y no puede decir otra duración que ella.
   const servida = prescripcionServida(assignment);
-  const desc = servida.texto ?? "—";
+  // Con el marco que él editó en «Pide un entreno», la sesión entera: su antes,
+  // la principal de esta fila y su después.
+  const marcoEditado = assignment?.marco_editado ?? null;
+  const desc =
+    marcoEditado && servida.texto ? sesionConMarco(marcoEditado, servida.texto).join("\n") : (servida.texto ?? "—");
   const avisoDosis = avisoDeDosisDistinta(servida);
   // FUERZA (spec-v3 §2.1): una asignación sin workout ni sesión cuyo título es
   // una dosis de fuerza (`4 x 5 (10) ~80% 1RM`) O que trae `strength_items`. Va
@@ -933,6 +938,8 @@ function ExportSection({
       duracion_pedida_s: assignment.planned_duration_s ?? null,
       // Si viene de un hueco del grupo, el marco (calentar y soltar) es el común.
       assignment_id: assignment.id,
+      // El que él editó manda sobre el calculado.
+      marco_editado: assignment.marco_editado ?? null,
     })
       .then((res) => {
         if (!vivo) return;
@@ -959,6 +966,7 @@ function ExportSection({
     assignment.override_warmup_session_id,
     assignment.override_cooldown_session_id,
     assignment.planned_duration_s,
+    assignment.marco_editado,
   ]);
 
   const piezas = sesionCompleta.fase === "listo" ? sesionCompleta.datos : null;

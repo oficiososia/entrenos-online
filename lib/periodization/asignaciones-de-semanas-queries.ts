@@ -29,6 +29,8 @@ import { leerTodas } from "@/lib/actividades/leer";
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
 import { esFilaDelEntrenador } from "./semanas-del-entrenador";
+import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
+import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
 import type {
   AssignmentRow,
   GeneratedStatus,
@@ -89,6 +91,8 @@ interface RawAssignment {
   /** Ausentes con el SELECT de respaldo (mismo caso que `generated_status`). */
   is_manual_override?: boolean | null;
   actual_tss?: number | string | null;
+  /** Ausente sin la migración 20261017200000 (`marco_editado`). */
+  marco_editado?: unknown;
 }
 
 /**
@@ -349,9 +353,16 @@ export async function fetchAsignacionesDeSemanas(
       return { data: filas, error: null };
     };
 
+    // El marco editado («Pide un entreno», migración 20261017200000): si falta
+    // SU columna, se lee sin él y lo demás sigue igual.
     ({ data: asgData, error: asgError } = await leerAsignaciones(
-      `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`,
+      `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss, ${COLUMNA_MARCO_EDITADO}`,
     ));
+    if (asgError && faltaElMarcoEditado(asgError) && (asgError.message ?? "").includes(COLUMNA_MARCO_EDITADO)) {
+      ({ data: asgData, error: asgError } = await leerAsignaciones(
+        `${ASSIGNMENTS_SELECT_BASE}, generated_status, is_manual_override, actual_tss`,
+      ));
+    }
 
     if (asgError && isMissingColumnError(asgError)) {
       console.warn(
@@ -618,6 +629,7 @@ export async function fetchAsignacionesDeSemanas(
           override_cooldown_session_id: a.override_cooldown_session_id ?? null,
           planned_tss: a.planned_tss ?? null,
           planned_duration_s: a.planned_duration_s ?? null,
+          marco_editado: leerMarcoEditado(a.marco_editado),
           // Obj6 completo: `null` cuando la columna existe (fila normal,
           // sin valor); `undefined` cuando la consulta de arriba tuvo que
           // caer al SELECT sin `generated_status` (columna ausente,

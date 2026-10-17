@@ -394,4 +394,90 @@ describe("PideUnEntreno", () => {
       expect(screen.getByRole("button", { name: "Semana 1: 8x3'Z4 r=2'Z1" })).toBeTruthy();
     });
   });
+
+  describe("«lo que se copia» editable: la sesión entera en un cuadro", () => {
+    function cuadro() {
+      return screen.getByRole("textbox", { name: "Lo que se copia" }) as HTMLTextAreaElement;
+    }
+    function escribirEnElCuadro(lineas: string[]) {
+      fireEvent.change(cuadro(), { target: { value: lineas.join("\n"), selectionStart: 0 } });
+    }
+
+    async function abrirLaSuya() {
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
+      const onPoner = vi.fn();
+      render(<PideUnEntreno onPoner={onPoner} />);
+      escribir("2 h bici series Z4");
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.click(await screen.findByText("16x1’ PZ4 en llano. R’:1’PZ1"));
+      return onPoner;
+    }
+
+    it("en una encontrada: el cuadro trae la sesión entera; lo de antes y después se editan y «Poner» entrega el marco (44 px)", async () => {
+      const onPoner = await abrirLaSuya();
+      expect(cuadro().value).toBe(SUYA.lineas.join("\n"));
+      expect(cuadro().className).toContain("min-h-11");
+      escribirEnElCuadro(["30’ Z1-Z2", "15’ progresivo", SUYA.texto, "30’ Z1-Z2", "10’ Z1"]);
+      fireEvent.click(screen.getByRole("button", { name: "Poner" }));
+      await waitFor(() =>
+        expect(onPoner).toHaveBeenCalledWith(
+          expect.objectContaining({
+            workout_id: 1261,
+            marco: { antes: ["30’ Z1-Z2", "15’ progresivo"], despues: ["30’ Z1-Z2", "10’ Z1"] },
+          }),
+        ),
+      );
+    });
+
+    it("sin tocarlo, «Poner» no entrega marco (manda el calculado)", async () => {
+      const onPoner = await abrirLaSuya();
+      fireEvent.click(screen.getByRole("button", { name: "Poner" }));
+      await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 1261, marco: null })));
+    });
+
+    it("en una encontrada la principal guardada no se cambia: rojo junto al cuadro y sin «Poner»; «Deshacer» vuelve al calculado", async () => {
+      const onPoner = await abrirLaSuya();
+      escribirEnElCuadro(["29’ Z1-Z2", "20’ progresivo", "12x1’ PZ4 en llano. R’:1’PZ1", "29’ Z1-Z2", "10’ Z1"]);
+      expect(screen.getByRole("alert").textContent).toMatch(/La principal de un peldaño guardado no se cambia aquí/);
+      expect(screen.getByRole("alert").className).toContain("text-destructive");
+      expect((screen.getByRole("button", { name: "Poner" }) as HTMLButtonElement).disabled).toBe(true);
+      fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+      expect(cuadro().value).toBe(SUYA.lineas.join("\n"));
+      expect(screen.queryByRole("alert")).toBeNull();
+      expect(onPoner).not.toHaveBeenCalled();
+    });
+
+    it("sin la línea de la principal no se puede poner: dicho en rojo", async () => {
+      await abrirLaSuya();
+      escribirEnElCuadro(["29’ Z1-Z2", "20’ progresivo", "29’ Z1-Z2", "10’ Z1"]);
+      expect(screen.getByRole("alert").textContent).toMatch(/Sin la principal no se puede poner/);
+      expect((screen.getByRole("button", { name: "Poner" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("en una propuesta, cambiar la línea de la principal en el cuadro ES corregirla (se vuelve a medir); borrarla apaga «Guardar»", async () => {
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
+      proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+      nivelesDelTextoCorregido.mockResolvedValue({ ok: true, data: [] });
+      render(<PideUnEntreno onPoner={vi.fn()} nivel={7} />);
+      escribir("2 h bici series Z4");
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Proponer uno nuevo" }));
+      await screen.findByText("IA · nueva");
+      const lineas = cuadro().value.split("\n");
+      const i = lineas.indexOf("8x3'Z4 r=2'Z1");
+      expect(i).toBeGreaterThan(0);
+      escribirEnElCuadro(lineas.map((l, k) => (k === i ? "7x3'Z4 r=2'Z1" : l)));
+      const corregida = screen.getByText("IA · corregida").closest("tr")!;
+      expect(corregida.textContent).toContain("7x3'Z4 r=2'Z1");
+      expect(screen.getByRole("button", { name: "Semana 1: 7x3'Z4 r=2'Z1" })).toBeTruthy();
+      // Borrada: ni guardar ni poner, y lo dice.
+      escribirEnElCuadro(cuadro().value.split("\n").filter((l) => l !== "7x3'Z4 r=2'Z1"));
+      expect(screen.getByRole("alert").textContent).toMatch(/Sin la principal no se puede poner/);
+      expect((screen.getByRole("button", { name: "Guardar en la biblioteca" }) as HTMLButtonElement).disabled).toBe(true);
+      // «Deshacer» vuelve a lo de la IA y al marco calculado.
+      fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+      expect(cuadro().value.split("\n")).toContain("8x3'Z4 r=2'Z1");
+      expect(screen.queryByRole("alert")).toBeNull();
+    });
+  });
 });

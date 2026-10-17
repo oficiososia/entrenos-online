@@ -16,7 +16,7 @@
  * quepa, la forma) y la escalera, `verificarEscalera` (`escalera-del-bloque.ts`),
  * igual que `verificarPropuesta` (`lib/ai/pedido-de-entreno.ts`) hace con lo
  * que devuelve la IA —la descarga sin exigir la forma—. El marco y «lo que se
- * copia» salen de la principal corregida con `lineasDeLaSesion` (`marco.ts`).
+ * copia» salen de la principal corregida con `partesDeLaSesion` (`marco.ts`).
  * Lo que falla se ENSEÑA junto a su paso y NO impide guardar: manda su palabra.
  *
  * ── DE QUIÉN ES LO GUARDADO ─────────────────────────────────────────────────
@@ -36,7 +36,7 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { PeldanosDelBloque } from "./escalera-del-bloque";
 import { verificarEscalera } from "./escalera-del-bloque";
 import type { Pedido } from "./leer-pedido";
-import { lineasDeLaSesion, type Marco } from "./marco";
+import { partesDeLaSesion, type Marco } from "./marco";
 import { verificarPrincipal, type MedidaDeLaPrincipal } from "./verificar";
 
 /** Lo que propuso la IA y él guarda sin tocar: lo aprobó (suyo). */
@@ -114,6 +114,8 @@ export interface PropuestaRemedida {
   marco: Marco | null;
   /** «Lo que se copia»: la sesión entera, una parte por línea. */
   lineas: string[];
+  /** Lo mismo en tres trozos: antes de la principal, su línea y después (el marco calculado). */
+  partes: { antes: string[]; principal: string; despues: string[] };
   /** Lo que suma de verdad la sesión entera (calentamiento + principal + resto + vuelta), en la unidad del marco; `null` sin marco. */
   total: number | null;
   pasos: PasoRemedido[];
@@ -200,12 +202,14 @@ export function remedirPropuesta(args: {
 
   const principal = textos[base]!.trim();
   const marco = verificados[base]!.marco;
+  const partes = marco ? partesDeLaSesion(marco, principal, contexto) : { antes: [], principal, despues: [] };
   return {
     principal,
     base,
     medida: verificados[base]!.medida,
     marco,
-    lineas: marco ? lineasDeLaSesion(marco, principal, contexto) : [principal],
+    lineas: [...partes.antes, partes.principal, ...partes.despues],
+    partes,
     total: marco ? marco.calentamiento + marco.principal + marco.resto + marco.vuelta : null,
     pasos,
     violacionesDeLaEscalera,

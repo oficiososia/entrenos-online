@@ -44,6 +44,7 @@ import { LevelBadge } from "@/components/domain/level-badge";
 import { cn } from "@/lib/utils";
 import { formatLongDate } from "@/lib/periodization/utils";
 import { PideUnEntreno } from "@/components/library/pide-un-entreno";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 import type { SugerenciaParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import {
@@ -162,7 +163,13 @@ function ContenidoDelHueco({
 
   /** Pone en el día lo de la semana pasada (copiar) o un entreno del catálogo, y cierra. */
   async function poner(
-    que: { workoutId: number | null; copiarDe: string | null; decisionId: string | null; duracionS?: number | null },
+    que: {
+      workoutId: number | null;
+      copiarDe: string | null;
+      decisionId: string | null;
+      duracionS?: number | null;
+      marcoEditado?: MarcoEditado | null;
+    },
     alDeshacer?: () => void,
   ): Promise<boolean> {
     const r = await ponerSugerencia({
@@ -173,11 +180,13 @@ function ContenidoDelHueco({
       copiarDe: que.copiarDe,
       decisionId: que.decisionId,
       duracionS: que.duracionS ?? null,
+      marcoEditado: que.marcoEditado ?? null,
     });
     if (!r.ok) {
       toast.error(r.error);
       return false;
     }
+    if (r.data.aviso) toast.warning(r.data.aviso, { duration: 15_000 });
     const ids = r.data.ids;
     toast.success(`Puesto el ${formatLongDate(hueco.date)}.`, {
       duration: 15_000,
@@ -222,7 +231,7 @@ function ContenidoDelHueco({
           paraQuien={paraElAtleta}
           bloque={bloqueDelHueco(semana)}
           onPoner={async (e) => {
-            await poner({ workoutId: e.workout_id, copiarDe: null, decisionId: null, duracionS: e.duracion_s });
+            await poner({ workoutId: e.workout_id, copiarDe: null, decisionId: null, duracionS: e.duracion_s, marcoEditado: e.marco });
           }}
         />
 

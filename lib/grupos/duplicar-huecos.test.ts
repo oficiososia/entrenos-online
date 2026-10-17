@@ -92,6 +92,8 @@ describe("planDeDuplicarHuecos", () => {
       carreraId: "carrera-1",
       // La duración que pidió («Pide un entreno») viaja con la copia.
       duracionPedidaS: 5400,
+      // Y el marco que editó en «lo que se copia» (aquí, ninguno).
+      marcoEditado: null,
       // Sin «Progresar» no se pregunta a la política.
       motivo: null,
     });
@@ -488,5 +490,20 @@ describe("filaDeHuecoNuevo", () => {
     const [conDuracion, sinDuracion] = plan.destinos[0]!.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
     expect(conDuracion).toMatchObject({ duracion_pedida_s: 7200 });
     expect(sinDuracion).not.toHaveProperty("duracion_pedida_s");
+  });
+
+  it("`marco_editado` viaja con la copia, solo si lo lleva", () => {
+    const marco = { antes: ["30’ Z1-Z2", "15’ progresivo"], despues: ["10’ Z1"] };
+    const plan = planDeDuplicarHuecos({
+      origen: ORIGEN,
+      huecosDelOrigen: [hueco({ marcoEditado: marco }), hueco({ id: "h2" })],
+      destinos: [S2],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+    });
+    const [conMarco, sinMarco] = plan.destinos[0]!.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
+    expect(conMarco).toMatchObject({ marco_editado: marco });
+    expect(sinMarco).not.toHaveProperty("marco_editado");
   });
 });

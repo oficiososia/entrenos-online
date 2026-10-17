@@ -38,6 +38,12 @@
  * corregido), con los otros niveles. «Deshacer» vuelve a lo de la IA (y, si
  * estaba guardado, lo quita). Sin textos que expliquen; todo lo que se toca
  * mide 44 px o más (iPad).
+ * «Lo que se copia» es un CUADRO con la sesión entera, una parte por línea
+ * (17-oct: «poder editar TODO en ese mismo cuadro»; `SesionEditable`, partido
+ * por `lib/library/pedido/sesion-editable.ts`): lo de antes y lo de después de
+ * la principal son el MARCO que «Poner» entrega (solo si difiere del
+ * calculado); cambiar la línea de la principal en una propuesta es corregirla,
+ * en un peldaño ya guardado no se puede (rojo), y sin ella no se pone (rojo).
  */
 
 import * as React from "react";
@@ -71,6 +77,17 @@ import {
   type PapelDelPaso,
 } from "@/lib/library/pedido/editar-propuesta";
 import { leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
+import {
+  editarLaSesion,
+  leerLaSesion,
+  partirPorLaPrincipal,
+  sesionEnPantalla,
+  sinElContexto,
+  textoDeLaSesion,
+  type EdicionDeLaSesion,
+  type SesionPartida,
+} from "@/lib/library/pedido/sesion-editable";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import type { FilaDelPedido } from "@/lib/library/pedido/buscar";
 import type { PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
 import type { PatronDeDescarga } from "@/lib/periodization/mapa-temporada/descargas";
@@ -93,6 +110,13 @@ export interface EntrenoElegido {
   nivel: number;
   /** La duración pedida (s), para `planned_duration_s`; `null` si no la dijo. */
   duracion_s: number | null;
+  /**
+   * El MARCO que él editó en «lo que se copia» (lo de antes y lo de después de
+   * la principal), solo si difiere del calculado; `null` = el calculado. Se
+   * guarda en la fila (o en el hueco del grupo) y la principal sigue siendo la
+   * de cada nivel.
+   */
+  marco: MarcoEditado | null;
   origen: FilaDelPedido["origen"];
 }
 
@@ -395,6 +419,69 @@ export function PideUnEntreno({
 }
 
 /* ========================================================================== */
+/* «Lo que se copia», editable                                                  */
+/* ========================================================================== */
+
+/** Lo que el cuadro dice en rojo. */
+const NO_SE_PONE_SIN_PRINCIPAL = "Sin la principal no se puede poner";
+const PRINCIPAL_GUARDADA = "La principal de un peldaño guardado no se cambia aquí";
+
+/**
+ * La sesión entera en un cuadro, una parte por línea. Quien la monta lleva la
+ * edición (`EdicionDeLaSesion`) y decide qué pasa al cambiar la principal; el
+ * cuadro solo enseña, avisa en rojo y conserva el cursor.
+ */
+function SesionEditable({
+  texto,
+  onCambiar,
+  avisos,
+  bloqueado,
+}: {
+  texto: string;
+  onCambiar: (t: string) => void;
+  /** Lo que se dice en rojo junto al cuadro (la línea de la principal). */
+  avisos: string[];
+  bloqueado: boolean;
+}) {
+  const caja = React.useRef<HTMLTextAreaElement>(null);
+  const cursor = React.useRef<number | null>(null);
+  // Si el marco calculado cambia mientras escribe (otra principal, otro
+  // resto), el texto no es el tecleado: el cursor se queda donde estaba.
+  React.useLayoutEffect(() => {
+    const t = caja.current;
+    if (!t || cursor.current == null || document.activeElement !== t) return;
+    const c = Math.min(cursor.current, t.value.length);
+    if (t.selectionStart !== c) t.setSelectionRange(c, c);
+  }, [texto]);
+  return (
+    <div className="flex flex-col gap-0.5">
+      <span aria-hidden className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+        Lo que se copia
+      </span>
+      <Textarea
+        ref={caja}
+        value={texto}
+        onChange={(e) => {
+          cursor.current = e.target.selectionStart;
+          onCambiar(e.target.value);
+        }}
+        readOnly={bloqueado}
+        rows={Math.max(2, texto.split("\n").length)}
+        aria-label="Lo que se copia"
+        aria-invalid={avisos.length > 0 || undefined}
+        spellCheck={false}
+        className="min-h-11 font-mono text-xs leading-relaxed md:text-xs pointer-coarse:text-sm"
+      />
+      {avisos.map((a) => (
+        <span key={a} role="alert" className="px-1 text-xs text-destructive">
+          ✕ {a}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/* ========================================================================== */
 /* Una fila encontrada                                                          */
 /* ========================================================================== */
 
@@ -413,9 +500,22 @@ function FilaEncontrada({
 }) {
   const [poniendo, setPoniendo] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+  // «Lo que se copia», editable: el marco calculado y lo que él lleva tocado.
+  // La principal es un peldaño ya guardado: aquí no se cambia.
+  const calculada = React.useMemo<SesionPartida>(() => {
+    const p = partirPorLaPrincipal(fila.lineas, fila.texto);
+    return p.principal != null ? p : { antes: [], principal: fila.texto, despues: [] };
+  }, [fila.lineas, fila.texto]);
+  const [edicion, setEdicion] = React.useState<EdicionDeLaSesion | null>(null);
+  const enPantalla = sesionEnPantalla(calculada, edicion);
+  const sesion = leerLaSesion(enPantalla, calculada);
+  const avisos = [
+    ...(sesion.sinPrincipal ? [NO_SE_PONE_SIN_PRINCIPAL] : []),
+    ...(sesion.principalCambiada ? [`${PRINCIPAL_GUARDADA}: «${calculada.principal}»`] : []),
+  ];
 
   async function poner() {
-    if (!onPoner) return;
+    if (!onPoner || avisos.length > 0) return;
     setPoniendo(true);
     setError(null);
     let id = fila.workout_id;
@@ -433,7 +533,15 @@ function FilaEncontrada({
       setPoniendo(false);
       return setError("No se ha podido escribir en su nivel.");
     }
-    await onPoner({ workout_id: id, texto: fila.texto, lineas: fila.lineas, nivel: fila.nivel, duracion_s: pedidoS, origen: fila.origen });
+    await onPoner({
+      workout_id: id,
+      texto: fila.texto,
+      lineas: edicion ? textoDeLaSesion(enPantalla).split("\n").filter((l) => l.trim()) : fila.lineas,
+      nivel: fila.nivel,
+      duracion_s: pedidoS,
+      marco: sesion.marco,
+      origen: fila.origen,
+    });
     setPoniendo(false);
   }
 
@@ -465,19 +573,35 @@ function FilaEncontrada({
         <tr className="border-b border-border/60">
           <td colSpan={4} className="pb-3">
             <div className="flex flex-col gap-2">
-              <EntrenoEntero
-                workoutId={fila.workout_id}
-                descripcion={fila.workout_id != null ? fila.texto : fila.lineas.join("\n")}
-                duracionS={fila.unidad === "s" ? fila.principal : null}
-                volumenM={fila.unidad === "m" ? fila.principal : null}
-                tss={null}
-                duracionPedidaS={fila.unidad === "s" ? pedidoS : null}
-              />
               {onPoner ? (
-                <Button type="button" className="min-h-11 self-start" onClick={poner} disabled={poniendo}>
-                  {poniendo ? <Loader2 className="size-4 animate-spin" /> : null}
-                  Poner
-                </Button>
+                <SesionEditable
+                  texto={textoDeLaSesion(enPantalla)}
+                  onCambiar={(t) => setEdicion(editarLaSesion(calculada, edicion, t))}
+                  avisos={avisos}
+                  bloqueado={poniendo}
+                />
+              ) : (
+                <EntrenoEntero
+                  workoutId={fila.workout_id}
+                  descripcion={fila.workout_id != null ? fila.texto : fila.lineas.join("\n")}
+                  duracionS={fila.unidad === "s" ? fila.principal : null}
+                  volumenM={fila.unidad === "m" ? fila.principal : null}
+                  tss={null}
+                  duracionPedidaS={fila.unidad === "s" ? pedidoS : null}
+                />
+              )}
+              {onPoner ? (
+                <div className="flex flex-wrap gap-2">
+                  <Button type="button" className="min-h-11" onClick={poner} disabled={poniendo || avisos.length > 0}>
+                    {poniendo ? <Loader2 className="size-4 animate-spin" /> : null}
+                    Poner
+                  </Button>
+                  {edicion ? (
+                    <Button type="button" variant="outline" className="min-h-11" onClick={() => setEdicion(null)} disabled={poniendo}>
+                      Deshacer
+                    </Button>
+                  ) : null}
+                </div>
               ) : null}
               {error ? (
                 <p role="alert" className="text-sm text-destructive">
@@ -640,6 +764,31 @@ function FilaPropuesta({
   );
   const base = r.base;
 
+  // «Lo que se copia», editable: el marco calculado de SU principal y lo que él
+  // lleva tocado. Cambiar la línea de la principal, antes de guardar, es
+  // corregirla (lo mismo que en la escalera); guardada, ya no se cambia aquí.
+  const [edicion, setEdicion] = React.useState<EdicionDeLaSesion | null>(null);
+  const principalFija = guardado != null || trabajando;
+  const contextoDeLaLinea = r.marco ? (propuesta.contexto ?? pedido.contexto ?? null) : null;
+  const lineaEditada = edicion?.partida.principal ?? null;
+  // Si la principal se corrigió en la escalera, manda esa.
+  const principalAlDia = principalFija || lineaEditada == null || sinElContexto(lineaEditada, contextoDeLaLinea) === textos[base];
+  const enPantalla = sesionEnPantalla(r.partes, edicion, principalAlDia);
+  const sesion = leerLaSesion(enPantalla, r.partes);
+  const avisosDeLaSesion = [
+    ...(sesion.sinPrincipal ? [NO_SE_PONE_SIN_PRINCIPAL] : []),
+    ...(principalFija && sesion.principalCambiada ? [`${PRINCIPAL_GUARDADA}: «${r.partes.principal}»`] : []),
+  ];
+
+  function editarLoQueSeCopia(t: string) {
+    const e = editarLaSesion(r.partes, edicion, t, principalAlDia);
+    setEdicion(e);
+    const linea = e.partida.principal;
+    if (principalFija || linea == null || !linea.trim()) return;
+    const texto = sinElContexto(linea, contextoDeLaLinea);
+    if (texto !== textos[base]) corregir(base, texto);
+  }
+
   // Cómo le queda a cada nivel: la de la IA, o —si corrigió la principal— la
   // misma cadena con su texto (en el servidor, sin escribir).
   const principalOriginal = deLaIA[base] ?? propuesta.principal;
@@ -682,6 +831,7 @@ function FilaPropuesta({
 
   function volverALaDeLaIA() {
     setTextos(deLaIA);
+    setEdicion(null);
     setEditando(null);
     setNivelesCorregidos(null);
   }
@@ -706,6 +856,8 @@ function FilaPropuesta({
     setTrabajando(false);
     if (!x.ok) return setError(x.error);
     setGuardado(x.data);
+    // Guardada, la principal del cuadro es la que guardó la biblioteca (leída por su lector).
+    setEdicion((e) => (e && e.partida.principal != null ? { ...e, partida: { ...e.partida, principal: r.partes.principal } } : e));
     onGuardado?.();
   }
 
@@ -724,14 +876,15 @@ function FilaPropuesta({
   }
 
   async function poner() {
-    if (!onPoner || !guardado) return;
+    if (!onPoner || !guardado || avisosDeLaSesion.length > 0) return;
     setTrabajando(true);
     await onPoner({
       workout_id: guardado.base_id,
       texto: r.principal,
-      lineas: r.lineas,
+      lineas: sesion.marco ? [...sesion.marco.antes, r.partes.principal, ...sesion.marco.despues] : r.lineas,
       nivel: propuesta.nivel,
       duracion_s: pedido.duracionS,
+      marco: sesion.marco,
       origen: "propuesto",
     });
     setTrabajando(false);
@@ -779,7 +932,7 @@ function FilaPropuesta({
         <tr className="border-b border-border/60">
           <td colSpan={4} className="pb-3">
             <div className="flex flex-col gap-2">
-              <EntrenoEntero workoutId={null} descripcion={r.lineas.join("\n")} duracionS={null} volumenM={null} tss={null} />
+              <SesionEditable texto={textoDeLaSesion(enPantalla)} onCambiar={editarLoQueSeCopia} avisos={avisosDeLaSesion} bloqueado={trabajando} />
 
               <table className="w-full border-collapse text-xs" aria-label={conEscalera ? "Escalera del bloque" : "Principal"}>
                 <tbody>
@@ -828,7 +981,7 @@ function FilaPropuesta({
               <div className="flex flex-wrap gap-2">
                 {guardado ? (
                   onPoner ? (
-                    <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando}>
+                    <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando || avisosDeLaSesion.length > 0}>
                       Poner
                     </Button>
                   ) : null
@@ -838,13 +991,13 @@ function FilaPropuesta({
                     className="min-h-11"
                     onClick={guardar}
                     // Lo corregido manda su palabra: lo que falla se enseña, no impide guardar.
-                    disabled={(!r.editada && !propuesta.ok) || r.conVacio || trabajando}
+                    disabled={(!r.editada && !propuesta.ok) || r.conVacio || sesion.sinPrincipal || trabajando}
                   >
                     {trabajando ? <Loader2 className="size-4 animate-spin" /> : null}
                     Guardar en la biblioteca
                   </Button>
                 )}
-                {guardado || r.editada ? (
+                {guardado || r.editada || edicion ? (
                   <Button type="button" variant="outline" className="min-h-11" onClick={deshacer} disabled={trabajando}>
                     Deshacer
                   </Button>

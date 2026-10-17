@@ -18,7 +18,9 @@
  *         o no le llegó la duración pedida del hueco) → se REEMPLAZA (mismo id
  *         de fila: se conservan sus mensajes)
  *     La duración pedida del hueco viaja en «crear» y «reemplazar» y acaba en
- *     `planned_duration_s`: la misma semántica que el camino del atleta.
+ *     `planned_duration_s`: la misma semántica que el camino del atleta. Y
+ *     el marco editado del hueco (lo de antes y después de la principal),
+ *     igual, a `marco_editado`: la principal sigue siendo la de SU nivel.
  *   · el grupo BORRÓ el hueco → su fila vinculada, si no está tocada ni hecha,
  *     se QUITA; si está tocada, es suya y se queda
  *   · la semana no existe en su plan → «fuera de su plan» (se dice, no se crea)
@@ -39,6 +41,7 @@
 
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
+import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
 import { elegirDiaDelHueco, nombreDelDia, type SesionDeLaSemana } from "./dia-del-hueco";
 import {
   ajusteDeSemana,
@@ -73,6 +76,8 @@ export interface FilaDelAtleta {
   groupSlotRevision: number | null;
   /** `planned_duration_s` de la fila (la duración pedida que le llegó del hueco). */
   duracionS?: number | null;
+  /** `marco_editado` de la fila (el que le llegó del hueco); `undefined` = la base no tiene la columna. */
+  marcoEditado?: MarcoEditado | null;
 }
 
 /** Lo que el entrenador cambió a mano en este atleta sobre un hueco. */
@@ -157,6 +162,8 @@ export type AccionDeAplicar =
       revision: number;
       /** La duración pedida del hueco → `planned_duration_s` (null = no la dijo). */
       duracionS: number | null;
+      /** El marco editado del hueco → `marco_editado`, alrededor de la principal de SU nivel (null = el calculado). */
+      marcoEditado: MarcoEditado | null;
       /** El porqué de algo que hay que revisar (día movido, sin equivalente…). */
       aviso: string | null;
       movidoA: number | null;
@@ -170,6 +177,7 @@ export type AccionDeAplicar =
       entreno: EntrenoResuelto;
       revision: number;
       duracionS: number | null;
+      marcoEditado: MarcoEditado | null;
       aviso: string | null;
       movidoA: number | null;
       /** El conflicto que el entrenador decidió adoptar (borra el override). */
@@ -471,9 +479,10 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const aviso = avisos.length > 0 ? avisos.join(" ") : null;
     const movidoA = dia.estado === "movido" ? dia.dia : null;
     const duracionS = h.duracionPedidaS ?? null;
+    const marcoEditado = h.marcoEditado ?? null;
 
     if (!actual) {
-      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, aviso, movidoA });
+      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, marcoEditado, aviso, movidoA });
     } else {
       const igual =
         !adoptado &&
@@ -483,6 +492,9 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         // La duración pedida que no le llegó (aplicada sin ella) es un cambio;
         // un hueco sin duración no le quita la que tenga.
         (duracionS == null || (actual.duracionS ?? null) === duracionS) &&
+        // El marco editado que no le llegó, o otro, es un cambio (si su fila
+        // no dice nada de él —base sin la columna—, no se compara).
+        (actual.marcoEditado === undefined || mismoMarco(actual.marcoEditado, marcoEditado)) &&
         (actual.groupSlotRevision ?? 0) >= h.revision;
       if (igual) {
         acciones.push({ ...base, tipo: "sin_cambio", assignmentId: actual.id });
@@ -497,6 +509,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
           entreno,
           revision: h.revision,
           duracionS,
+          marcoEditado,
           aviso,
           movidoA,
           adoptado,

@@ -25,6 +25,7 @@ import { isMissingColumnError, isMissingRelationError } from "./validation-queue
 import { selectRecentDistinctWorkoutIds } from "./recent-workouts";
 import { fetchAsignacionesDeSemanas } from "./asignaciones-de-semanas-queries";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 
 export interface TrainingPhaseRow {
   id: number;
@@ -280,6 +281,15 @@ export interface AssignmentRow {
    * traen. Ausente y `null` significan lo mismo aquí — «hereda la del catálogo».
    */
   planned_duration_s?: number | null;
+  /**
+   * `workout_assignments.marco_editado` — el marco que él editó en «Pide un
+   * entreno» (lo de antes y lo de después de la principal,
+   * `lib/workouts/marco-editado.ts`). Al copiar, exportar y ver la sesión,
+   * manda sobre el marco calculado: `antes` + la principal de esta fila +
+   * `despues`. `null`/ausente = el calculado (o la migración 20261017200000
+   * sin aplicar).
+   */
+  marco_editado?: MarcoEditado | null;
   /**
    * Obj6 completo (workout_assignments.generated_status, supabase/migrations/
    * 20260718090000_workout_assignments_generated_status.sql):

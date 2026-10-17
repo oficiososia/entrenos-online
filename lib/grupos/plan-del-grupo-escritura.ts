@@ -6,7 +6,9 @@
  *     quitar y devolver no: el borrado es su propia señal); el hueco guarda
  *     la duración que pidió (`duracion_pedida_s`, si la migración
  *     20261016200000 está; si no, se pone igual, sin ella) y «Aplicar» la
- *     lleva a `planned_duration_s` de cada atleta;
+ *     lleva a `planned_duration_s` de cada atleta; y el marco que editó en
+ *     «lo que se copia» (`marco_editado`, migración 20261017200000; sin
+ *     ella, se pone igual y se avisa), que «Aplicar» lleva a cada atleta;
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
  *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
@@ -57,16 +59,20 @@ import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
   anotarSinDuracionPedida,
+  anotarSinMarcoEditado,
   cargarParaAplicar,
   cargarTraducciones,
   faltaLaDuracionPedida,
   sinDuracionPedida,
+  sinMarcoEditado,
   titulosDeEntrenos,
   type AtletaCargado,
   type DatosParaAplicar,
   type DestinoDelAtleta,
 } from "./plan-del-grupo-queries";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import { marcoEditadoSchema, type MarcoEditado } from "@/lib/workouts/marco-editado";
+import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
 
 export type Resultado<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -233,6 +239,20 @@ export interface HuecoNuevo {
    * pone el hueco igual, sin ella (como antes).
    */
   duracionPedidaS?: number | null;
+  /**
+   * El marco que editó en «lo que se copia» (`lib/workouts/marco-editado.ts`);
+   * null/ausente = el calculado. Se guarda en `marco_editado` y «Aplicar» lo
+   * lleva a cada atleta. Sin la migración 20261017200000 se pone el hueco
+   * igual, sin él, y se avisa.
+   */
+  marcoEditado?: MarcoEditado | null;
+}
+
+/** La fila sin `marco_editado` (la base no tiene la columna). */
+function sinElMarco<T extends Record<string, unknown>>(f: T): T {
+  const c = { ...f };
+  delete c.marco_editado;
+  return c;
 }
 
 /** Una duración pedida válida (entero > 0) o null; `false` si la que llega no vale. */
@@ -242,23 +262,34 @@ function duracionPedida(v: number | null | undefined): number | null | false {
 }
 
 /**
- * Inserta en `group_plan_slots` con `duracion_pedida_s` si la lleva y la
- * columna existe; si la base dice que falta (42703 / PGRST204), lo anota para
- * este cliente y repite SIN ella (el hueco se pone como antes de la migración).
+ * Inserta en `group_plan_slots` con `duracion_pedida_s` y `marco_editado` si
+ * los lleva y sus columnas existen; si la base dice que falta una (42703 /
+ * PGRST204), lo anota para este cliente y repite SIN ella (el hueco se pone
+ * como antes de su migración). `sinMarco` = llevaba marco y no se guardó.
  */
-async function insertarConDuracionPedida<T extends { error: { code?: string; message?: string } | null }>(
+async function insertarConOpcionales<T extends { error: { code?: string; message?: string } | null }>(
   supabase: SupabaseLike,
   fila: Record<string, unknown>,
   insertar: (f: Record<string, unknown>) => PromiseLike<T>,
-): Promise<T> {
-  if (!("duracion_pedida_s" in fila)) return insertar(fila);
-  const sin = { ...fila };
-  delete sin.duracion_pedida_s;
-  if (sinDuracionPedida(supabase)) return insertar(sin);
-  const res = await insertar(fila);
-  if (!faltaLaDuracionPedida(res.error)) return res;
-  anotarSinDuracionPedida(supabase);
-  return insertar(sin);
+): Promise<{ res: T; sinMarco: boolean }> {
+  const llevaMarco = "marco_editado" in fila;
+  let f = { ...fila };
+  if ("duracion_pedida_s" in f && sinDuracionPedida(supabase)) delete f.duracion_pedida_s;
+  if (llevaMarco && sinMarcoEditado(supabase)) f = sinElMarco(f);
+  for (let intento = 0; ; intento++) {
+    const res = await insertar(f);
+    if (intento < 2 && "duracion_pedida_s" in f && faltaLaDuracionPedida(res.error)) {
+      anotarSinDuracionPedida(supabase);
+      delete f.duracion_pedida_s;
+      continue;
+    }
+    if (intento < 2 && "marco_editado" in f && faltaElMarcoEditado(res.error)) {
+      anotarSinMarcoEditado(supabase);
+      f = sinElMarco(f);
+      continue;
+    }
+    return { res, sinMarco: llevaMarco && !("marco_editado" in f) };
+  }
 }
 
 async function semanaDelPlan(supabase: SupabaseLike, planId: string, microcycleId: string): Promise<boolean> {
@@ -285,10 +316,12 @@ async function coordenadaParaHueco(
   return { ok: true, data: { discipline, zone: c.zona, family_id: c.familyId, peldano: c.peldano, nivel_ref: c.nivel } };
 }
 
-export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise<Resultado<{ id: string }>> {
+export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise<Resultado<{ id: string; aviso: string | null }>> {
   if (!Number.isInteger(h.dia) || h.dia < 1 || h.dia > 7) return { ok: false, error: "Día no válido." };
   const duracion = duracionPedida(h.duracionPedidaS);
   if (duracion === false) return { ok: false, error: "Duración no válida." };
+  const marco = h.marcoEditado == null ? null : marcoEditadoSchema.safeParse(h.marcoEditado);
+  if (marco && !marco.success) return { ok: false, error: "Lo que se copia no es válido." };
   if (!(await semanaDelPlan(supabase, h.planId, h.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
   let fila: Record<string, unknown>;
   if (h.workoutId != null) {
@@ -307,7 +340,7 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
     .eq("microcycle_id", h.microcycleId)
     .eq("day_of_week", h.dia)
     .is("borrado_en", null);
-  const { data, error } = await insertarConDuracionPedida(
+  const { res, sinMarco } = await insertarConOpcionales(
     supabase,
     {
       ...fila,
@@ -318,14 +351,16 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
       fijado: h.fijado === true || h.workoutId == null,
       notas: h.notas?.trim() || null,
       ...(duracion != null ? { duracion_pedida_s: duracion } : {}),
+      ...(marco?.success ? { marco_editado: marco.data } : {}),
     },
     (f) => supabase.from("group_plan_slots").insert(f).select("id").single() as PromiseLike<{
       data: unknown;
       error: { code?: string; message?: string } | null;
     }>,
   );
+  const { data, error } = res;
   if (error || !data) return fallo(error, "poner el hueco");
-  return { ok: true, data: { id: (data as { id: string }).id } };
+  return { ok: true, data: { id: (data as { id: string }).id, aviso: sinMarco ? MENSAJE_MARCO_PENDIENTE : null } };
 }
 
 export interface CambiosDeHueco {
@@ -710,11 +745,18 @@ export async function escribirAtleta(
       // La duración pedida del hueco, con la semántica del camino del atleta
       // (el resto en Z1-Z2 lo añade `relleno.ts` al copiar). Solo si la hay.
       ...(a.duracionS != null ? { planned_duration_s: a.duracionS } : {}),
+      // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
+      ...(a.marcoEditado != null && !sinMarcoEditado(supabase) ? { marco_editado: a.marcoEditado } : {}),
     }))
     .filter((f) => f.microcycle_id != null);
   const creadas: string[] = [];
   for (let i = 0; i < nuevas.length; i += 200) {
-    const { data, error } = await supabase.from("workout_assignments").insert(nuevas.slice(i, i + 200)).select("id");
+    const lote = nuevas.slice(i, i + 200);
+    let { data, error } = await supabase.from("workout_assignments").insert(lote).select("id");
+    if (error && faltaElMarcoEditado(error)) {
+      anotarSinMarcoEditado(supabase);
+      ({ data, error } = await supabase.from("workout_assignments").insert(lote.map(sinElMarco)).select("id"));
+    }
     if (error) return fallo(error, `poner los entrenos de ${atleta.nombre}`);
     for (const r of (data ?? []) as Array<{ id: string }>) creadas.push(r.id);
   }
@@ -724,25 +766,32 @@ export async function escribirAtleta(
     if (a.tipo !== "reemplazar") continue;
     const microcycle_id = semanaIdPorLunes[a.weekStart];
     if (!microcycle_id) continue;
-    const { error } = await supabase
-      .from("workout_assignments")
-      .update({
-        microcycle_id,
-        scheduled_date: a.fecha,
-        workout_id: a.entreno.workoutId,
-        custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
-        session_id: null,
-        planned_tss: null,
-        planned_duration_s: a.duracionS ?? null,
-        override_warmup_session_id: null,
-        override_cooldown_session_id: null,
-        is_manual_override: true,
-        group_slot_revision: a.revision,
-        group_application_id: applicationId,
-        grupo_aviso: a.aviso,
-      })
-      .eq("id", a.assignmentId)
-      .eq("status", "planned");
+    const cambio: Record<string, unknown> = {
+      microcycle_id,
+      scheduled_date: a.fecha,
+      workout_id: a.entreno.workoutId,
+      custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
+      session_id: null,
+      planned_tss: null,
+      planned_duration_s: a.duracionS ?? null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      is_manual_override: true,
+      group_slot_revision: a.revision,
+      group_application_id: applicationId,
+      grupo_aviso: a.aviso,
+      // El marco del hueco (o ninguno: el calculado), si la base tiene la columna.
+      ...(sinMarcoEditado(supabase) ? {} : { marco_editado: a.marcoEditado ?? null }),
+    };
+    const reemplazar = (f: Record<string, unknown>) =>
+      supabase.from("workout_assignments").update(f).eq("id", a.assignmentId).eq("status", "planned") as PromiseLike<{
+        error: { code?: string; message?: string } | null;
+      }>;
+    let { error } = await reemplazar(cambio);
+    if (error && faltaElMarcoEditado(error)) {
+      anotarSinMarcoEditado(supabase);
+      ({ error } = await reemplazar(sinElMarco(cambio)));
+    }
     if (error) return fallo(error, `cambiar un entreno de ${atleta.nombre}`);
     creadas.push(a.assignmentId);
   }

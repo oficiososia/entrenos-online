@@ -36,6 +36,7 @@ import { type DisciplineKind } from "@/lib/zones";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
+import { piezasDelMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
 import {
   avisoDeDosisDistinta,
   prescripcionServida,
@@ -166,6 +167,27 @@ export interface ExportSegment {
   volumeMeters: number | null;
 }
 
+/**
+ * Los segmentos de un entreno suelto: su principal y, si él editó el marco en
+ * «Pide un entreno» (`marco_editado`), lo de antes como calentamiento y lo de
+ * después como vuelta a la calma, en texto (una parte por línea). Sin marco
+ * editado, la principal sola, como siempre.
+ */
+export function segmentosConMarco(principal: ExportSegment, marco: MarcoEditado | null | undefined): ExportSegment[] {
+  if (!marco) return [principal];
+  const p = piezasDelMarco(marco);
+  const pieza = (kind: ExportSegmentKind, description: string): ExportSegment => ({
+    kind,
+    description,
+    disciplineCode: principal.disciplineCode,
+    zoneCode: null,
+    objectiveName: null,
+    durationSeconds: null,
+    volumeMeters: null,
+  });
+  return [...(p.antes ? [pieza("warmup", p.antes)] : []), principal, ...(p.despues ? [pieza("cooldown", p.despues)] : [])];
+}
+
 /** Una sesión completa lista para exportar. */
 export interface ExportSession {
   /** Fecha programada del assignment, `YYYY-MM-DD`. */
@@ -253,6 +275,8 @@ export interface AssignmentLike {
    * «hereda la del catálogo».
    */
   planned_duration_s?: number | null;
+  /** `workout_assignments.marco_editado`: con él, la sesión es su antes + la principal + su después. */
+  marco_editado?: MarcoEditado | null;
   workout: AssignmentWorkoutLike | null;
   session: AssignmentSessionLike | null;
   /**
@@ -340,7 +364,7 @@ export function buildExportSessionFromAssignment(
       plannedTss: assignment.planned_tss ?? null,
       phaseName,
       objectiveName: objName,
-      segments: [
+      segments: segmentosConMarco(
         {
           kind: "main",
           description: textoServido,
@@ -353,7 +377,8 @@ export function buildExportSessionFromAssignment(
           durationSeconds: segundosDelEntrenoDirectoONull(assignment),
           volumeMeters: block?.target_volume_meters ?? null,
         },
-      ],
+        assignment.marco_editado,
+      ),
     };
   }
 

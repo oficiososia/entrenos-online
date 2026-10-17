@@ -36,6 +36,8 @@ import {
   type SugerenciasParaPantalla,
 } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { copiarSesionConProgresion } from "@/lib/periodization/duplicar-semanas";
+import { marcoEditadoSchema } from "@/lib/workouts/marco-editado";
+import { guardarMarcoEditado } from "@/lib/workouts/marco-editado-queries";
 import type { MenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco";
 import {
   cargarCeldaDelHueco,
@@ -184,6 +186,8 @@ const ponerSchema = z
     decisionId: UUID.nullable(),
     /** La duración que pidió («Pide un entreno»): va a `planned_duration_s`. */
     duracionS: z.number().int().positive().max(86_400).nullable().optional(),
+    /** El marco que editó en «lo que se copia» (solo si difiere del calculado): va a `marco_editado`. */
+    marcoEditado: marcoEditadoSchema.nullable().optional(),
   })
   .refine((v) => v.workoutId != null || v.copiarDe != null, { message: "Nada que poner." });
 
@@ -193,7 +197,9 @@ const ponerSchema = z
  * camino de siempre (`assignWorkout`). Las dos quedan como suyas
  * (`is_manual_override`) y devuelven los ids para «Deshacer».
  */
-export async function ponerSugerencia(input: z.input<typeof ponerSchema>): Promise<Resultado<{ ids: string[] }>> {
+export async function ponerSugerencia(
+  input: z.input<typeof ponerSchema>,
+): Promise<Resultado<{ ids: string[]; aviso?: string | null }>> {
   await requireUser();
   const parsed = ponerSchema.safeParse(input);
   if (!parsed.success) return { ok: false, error: "No sé qué poner." };
@@ -216,9 +222,17 @@ export async function ponerSugerencia(input: z.input<typeof ponerSchema>): Promi
     ids = r.data ? [r.data.id] : [];
   }
 
+  // El marco que editó en «lo que se copia»: sin la columna, la sesión queda
+  // puesta igual (con el marco calculado) y se avisa.
+  let aviso: string | null = null;
+  if (v.marcoEditado && ids[0] && !v.copiarDe) {
+    const m = await guardarMarcoEditado(supabase, "workout_assignments", ids[0], v.marcoEditado);
+    aviso = m.ok ? m.aviso : m.error;
+  }
+
   if (v.decisionId) await marcarDesenlace(supabase, v.decisionId, "puesta", ids[0] ?? null);
   revalidatePath(`/periodization/${v.periodizationId}`, "page");
-  return { ok: true, data: { ids } };
+  return { ok: true, data: { ids, aviso } };
 }
 
 /** «Descartar» una sugerencia: solo se registra (sin registro, no hace nada). */
