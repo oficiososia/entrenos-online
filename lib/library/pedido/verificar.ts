@@ -171,16 +171,6 @@ function hayTrabajoMudo(steps: readonly Step[]): boolean {
   );
 }
 
-/**
- * ⚠️ PARÁMETRO — A CALIBRAR POR EL ENTRENADOR. La horquilla de una SALIDA de
- * natación (`C/…`), en segundos por 100 m: fuera de ella no es una salida que
- * él escriba. Sale de su población (revisión del 17-oct, §3): todo su catálogo
- * de nado va de 80 s/100 m (`50 c/40"`, Z8) a 400 s/100 m (`75 c/5’`, Z7).
- * Es el mínimo que se comprueba siempre; con el ritmo de la zona del nivel,
- * además, el piso de descanso real (`salidasBajoPiso`, `piso-descanso.ts`).
- */
-export const SALIDA_S_POR_100_M = { min: 80, max: 400 } as const;
-
 function textoDeSegundos(s: number): string {
   const m = Math.floor(s / 60);
   const r = Math.round(s - m * 60);
@@ -188,42 +178,21 @@ function textoDeSegundos(s: number): string {
 }
 
 /**
- * 3c. Las SALIDAS en el agua: la horquilla de s/100 m siempre y, si quien
- * llama tiene el ritmo de la zona del nivel, el piso del descanso REAL que
- * deja la salida (`salidasBajoPiso`, el guardarraíl que ya existía y no
- * llamaba nadie). Sin ritmo, solo la horquilla: el piso no se puede saber y
- * no se finge.
+ * 3c. Las SALIDAS en el agua, contra SU RITMO: con el ritmo de la zona del
+ * nivel, el piso del descanso REAL que deja la salida (`salidasBajoPiso`,
+ * `piso-descanso.ts`): que dé tiempo a nadar la pieza y descansar lo mínimo
+ * de esa zona. SIN horquilla fija de s/100 m (él, 17-oct-2026: «400 segundos
+ * es mucho, no sé si hace falta horquilla»): lo que se comprueba es su ritmo,
+ * no un rango de catálogo. Sin ritmo no se comprueba nada: el piso no se
+ * puede saber y no se finge.
  */
 export function violacionesDeLasSalidas(structure: WorkoutStructure, zona: string, ritmoSegPor100: number | null): string[] {
-  const fuera: string[] = [];
-  const vistas = new Set<string>();
-  const visitar = (steps: readonly Step[]) => {
-    for (const s of steps) {
-      if (s.children?.length) visitar(s.children);
-      const salida = s.send_off_s;
-      const metros = s.distance_m;
-      if (s.type === "rest" || !salida || salida <= 0 || !metros || metros <= 0) continue;
-      const por100 = (salida * 100) / metros;
-      const clave = `${metros}|${salida}`;
-      if (vistas.has(clave)) continue;
-      vistas.add(clave);
-      if (por100 < SALIDA_S_POR_100_M.min || por100 > SALIDA_S_POR_100_M.max) {
-        fuera.push(
-          `salida C/${textoDeSegundos(salida)} en ${metros} m son ${Math.round(por100)} s por 100 m: fuera de sus salidas (de ${SALIDA_S_POR_100_M.min} a ${SALIDA_S_POR_100_M.max} s por 100 m)`,
-        );
-      }
-    }
-  };
-  visitar(structure.steps ?? []);
-  if (ritmoSegPor100 != null && fuera.length === 0) {
-    const comp = readComposition(structure, zona, "m");
-    if (comp) {
-      for (const v of salidasBajoPiso(comp, "natacion", zona, ritmoSegPor100).violaciones) {
-        fuera.push(`${v.reps}x${v.piece} C/${textoDeSegundos(v.sendOffSeconds)}: ${v.check.reason}`);
-      }
-    }
-  }
-  return fuera;
+  if (ritmoSegPor100 == null) return [];
+  const comp = readComposition(structure, zona, "m");
+  if (!comp) return [];
+  return salidasBajoPiso(comp, "natacion", zona, ritmoSegPor100).violaciones.map(
+    (v) => `${v.reps}x${v.piece} C/${textoDeSegundos(v.sendOffSeconds)}: ${v.check.reason}`,
+  );
 }
 
 export interface Verificacion {
@@ -256,7 +225,7 @@ export function verificarPrincipal(args: {
   /**
    * En el agua: el ritmo de la zona pedida en el nivel (s/100 m), si quien
    * llama lo tiene (`ritmoDeLaZonaN10`, `buscar-queries.ts`). Sin él, las
-   * salidas pasan solo la horquilla (`SALIDA_S_POR_100_M`).
+   * salidas no se comprueban.
    */
   ritmoSegPor100?: number | null;
 }): Verificacion {

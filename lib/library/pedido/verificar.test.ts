@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { calentamientoDeDoctrina, lineasDeLaSesion, marcoDeLaSesion } from "@/lib/library/pedido/marco";
-import { SALIDA_S_POR_100_M, verificarPrincipal } from "@/lib/library/pedido/verificar";
+import { verificarPrincipal } from "@/lib/library/pedido/verificar";
 import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import {
   peldanosDelBloque,
@@ -226,14 +226,15 @@ describe("los metros en el agua (sus peldaños reales)", () => {
   const BANDAS: Record<string, [number, number]> = { Z3: [0.85, 0.94], Z4: [0.94, 1.05], Z6: [1.12, 1.2], Z7: [1.2, 1.35], Z8: [1.35, 1.6] };
   const ritmo = (z: string) => zonePaceSecondsPer100({ thresholdPaceSeconds: 65, pctLow: BANDAS[z]![0], pctHigh: BANDAS[z]![1] });
 
-  it("una salida imposible para la distancia (8x100Z6 C/1’ = 60 s por 100 m) no pasa: fuera de su horquilla", () => {
-    expect(SALIDA_S_POR_100_M).toEqual({ min: 80, max: 400 });
+  it("una salida imposible para su ritmo (8x100Z6 C/1’) no pasa; sin ritmo no se finge ninguna horquilla (17-oct)", () => {
     const pedido = leerPedido("natación 3000 m Z6");
-    const v = verificarPrincipal({ pedido, principal: "8x100Z6 C/1’", contexto: null, nivel: 10 });
-    expect(v.violaciones.join(" | ")).toMatch(/salida C\/1’ en 100 m son 60 s por 100 m: fuera de sus salidas \(de 80 a 400 s por 100 m\)/);
-    // Por arriba también: 75 c/6’ son 480 s por 100 m.
-    const z7 = verificarPrincipal({ pedido: leerPedido("natación 3000 m Z7"), principal: "6x75 Z7 c/6’", contexto: null, nivel: 10 });
-    expect(z7.violaciones.join(" | ")).toMatch(/480 s por 100 m/);
+    const conRitmo = verificarPrincipal({ pedido, principal: "8x100Z6 C/1’", contexto: null, nivel: 10, ritmoSegPor100: ritmo("Z6") });
+    expect(conRitmo.violaciones.join(" | ")).toMatch(/8x100 C\/1’/);
+    const sinRitmo = verificarPrincipal({ pedido, principal: "8x100Z6 C/1’", contexto: null, nivel: 10 });
+    expect(sinRitmo.violaciones.join(" | ")).not.toMatch(/salida|C\/1’/);
+    // Ya no hay techo de 400 s por 100 m: una salida larga en Z7 no es un fallo.
+    const z7 = verificarPrincipal({ pedido: leerPedido("natación 3000 m Z7"), principal: "6x75 Z7 c/6’", contexto: null, nivel: 10, ritmoSegPor100: ritmo("Z7") });
+    expect(z7.violaciones.join(" | ")).not.toMatch(/por 100 m/);
   });
 
   it("con el ritmo de la zona del nivel, el piso de descanso real (`salidasBajoPiso`): 100 c/1’20 en Z3 deja ~7\" y el piso de Z3 son 10\"", () => {
