@@ -17,7 +17,12 @@
  *     de la vuelta. Si él dice otra zona («resto en Z2»), ésa.
  *
  * «Cabe» = calentamiento + principal + vuelta ≤ duración × 1,10: sus «2 h» van
- * de 1h48 a 2h12 (19 de 19). Todo número de aquí es parámetro.
+ * de 1h48 a 2h12 (19 de 19). EN EL AGUA, en metros (17-oct, decisión del
+ * entrenador): el total no pasa de lo pedido más que un grano de piscina
+ * (`TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS` × 25 o 50 m), en vez del 10 %
+ * —su `3x(6x50Z6 C/1’) R=200Z1` en 3.000 m daba 3.300 m—; y el resto se
+ * redondea hacia abajo si al más cercano se pasaría de eso (`topeDelTotal`).
+ * Todo número de aquí es parámetro.
  *
  * NÚMEROS REDONDOS (él, 16-oct: «19’ Z1-Z2» no; 20’ o 15’): en bici y carrera
  * cada pieza del marco —calentamiento, resto antes, resto después y vuelta—
@@ -26,7 +31,9 @@
  * dos trozos del grano: el total queda lo más cerca posible de lo pedido, y
  * puede pasarse o quedarse a unos minutos (la principal no es redonda). Por
  * eso `Marco.total` es la SUMA REAL y es lo que se enseña, nunca lo pedido.
- * En el agua el grano es 100 m (ya lo era).
+ * En el agua el grano es 100 m (ya lo era): calentamiento y resto salen
+ * múltiplos de 100, que lo son de 25 y de 50, así que con piscina de 50 ya
+ * van de 50 en 50 (lo comprueba un test con `pasoDePiscina`, grano.ts).
  *
  * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
  * (`components/library/pide-un-entreno.tsx`).
@@ -59,6 +66,28 @@ export const GRANO_DEL_MARCO_S = 300;
 /** ⚠️ PARÁMETRO — el grano en el agua: 100 m. */
 export const GRANO_DEL_MARCO_M = 100;
 
+/**
+ * ⚠️ PARÁMETRO — A CALIBRAR POR EL ENTRENADOR. En el agua el total se mide en
+ * metros: no pasa de lo pedido más que este número de largos de SU piscina
+ * (1 largo: 25 m en piscina de 25, 50 m en la de 50). Sustituye al 10 % de
+ * bici y carrera (`TOLERANCIA_DE_DURACION`), que en 3.000 m dejaba pasar 300.
+ */
+export const TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS = 1;
+
+/** La piscina si no se dice ninguna. */
+const PISCINA_POR_DEFECTO_M = 25;
+
+/**
+ * Lo más que puede sumar la sesión para lo pedido: en bici y carrera,
+ * pedido × (1 + `TOLERANCIA_DE_DURACION`); en el agua, pedido + un grano de
+ * piscina (`TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS`). Una cuenta para el
+ * marco, «no cabe» y el prompt (`lib/ai/pedido-de-entreno.ts`).
+ */
+export function topeDelTotal(disciplina: DisciplineCode, pedido: number, piscina?: 25 | 50 | null): number {
+  if (disciplina === "natacion") return pedido + TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS * (piscina ?? PISCINA_POR_DEFECTO_M);
+  return pedido * (1 + TOLERANCIA_DE_DURACION);
+}
+
 /** La zona del resto si él no dice otra. */
 export const ZONA_DEL_RESTO_POR_DEFECTO = "Z1-Z2";
 
@@ -80,7 +109,7 @@ export interface Marco {
    */
   total: number;
   unidad: "s" | "m";
-  /** calentamiento + principal + vuelta ≤ pedido × (1 + tolerancia). */
+  /** calentamiento + principal + vuelta ≤ `topeDelTotal` (el 10 %, o un largo en el agua). */
   cabe: boolean;
 }
 
@@ -114,6 +143,8 @@ export function marcoDeLaSesion(args: {
   principal: number;
   pedido: number;
   zonaDelResto?: string | null;
+  /** En el agua, la piscina (25 o 50 m) para la tolerancia del total; sin ella, 25. */
+  piscina?: 25 | 50 | null;
 }): Marco {
   const unidad: "s" | "m" = args.disciplina === "natacion" ? "m" : "s";
   const calentamiento = calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
@@ -121,7 +152,11 @@ export function marcoDeLaSesion(args: {
   const ocupado = calentamiento + args.principal + vuelta;
   // El resto entero, al grano más cercano a lo que falta (el total queda lo
   // más cerca posible de lo pedido); partido en dos trozos del mismo grano.
-  const resto = redondo(Math.max(0, args.pedido - ocupado), unidad);
+  const tope = topeDelTotal(args.disciplina, args.pedido, args.piscina);
+  let resto = redondo(Math.max(0, args.pedido - ocupado), unidad);
+  // En el agua el total no pasa de lo pedido más que un largo: si el resto al
+  // más cercano se pasa, un grano menos (bici y carrera, como estaban).
+  if (unidad === "m" && resto > 0 && ocupado + resto > tope) resto = Math.max(0, resto - GRANO_DEL_MARCO_M);
   const restoAntes = redondo(resto * PARTE_DEL_RESTO_ANTES, unidad);
   return {
     calentamiento,
@@ -134,7 +169,7 @@ export function marcoDeLaSesion(args: {
     pedido: args.pedido,
     total: ocupado + resto,
     unidad,
-    cabe: ocupado <= args.pedido * (1 + TOLERANCIA_DE_DURACION),
+    cabe: ocupado <= tope,
   };
 }
 

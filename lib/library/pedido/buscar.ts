@@ -189,7 +189,7 @@ export function buscarEnLaBiblioteca(pedido: Pedido, candidatos: readonly Candid
     const sinTotal = medida.total == null;
     let marco: Marco | null = null;
     if (!sinTotal && pedidoN != null) {
-      marco = marcoDeLaSesion({ disciplina, zona, nivel, principal: medida.total!, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto });
+      marco = marcoDeLaSesion({ disciplina, zona, nivel, principal: medida.total!, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto, piscina: pedido.piscina ?? null });
       if (!marco.cabe) continue;
     }
     const enBanda =

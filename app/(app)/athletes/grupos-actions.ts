@@ -28,6 +28,7 @@ import {
 } from "@/lib/grupos/grupos-escritura";
 import { esCampoDeExcepcion, type HerenciaCruda, type PertenenciaCruda } from "@/lib/grupos/grupos";
 import { guardarTecnicaNatacion, type TecnicaGuardada } from "@/lib/athletes/tecnica-natacion-queries";
+import { guardarPiscinaNatacion, type PiscinaGuardada } from "@/lib/athletes/piscina-natacion-queries";
 
 function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
   revalidatePath("/athletes", "page");
@@ -77,6 +78,16 @@ export async function guardarTecnicaDelGrupoAction(
   if (!grupoId) return { ok: false, error: "Falta el grupo." };
   const supabase = await createClient();
   const r = await guardarTecnicaNatacion(supabase, "athlete_groups", grupoId, entrada);
+  if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+/** La piscina del grupo (`athlete_groups.pool_length_m`: 25, 50 o `null`). */
+export async function guardarPiscinaDelGrupoAction(grupoId: string, piscina: 25 | 50 | null): Promise<PiscinaGuardada> {
+  await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await guardarPiscinaNatacion(supabase, "athlete_groups", grupoId, piscina);
   if (r.ok) revalidarGrupo(grupoId);
   return r;
 }

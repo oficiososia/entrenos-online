@@ -44,6 +44,36 @@ import {
 import { generateSwimTechniqueBlock } from "@/lib/ai/swim/technique-block";
 import { carenciaConGuardadas } from "@/lib/athletes/tecnica-natacion";
 import { leerTecnicaDelTurno } from "@/lib/athletes/tecnica-natacion-queries";
+import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
+
+/**
+ * LA PISCINA DEL TURNO (17-oct): la que diga el coach (`pool_length_m`)
+ * manda; si no dice ninguna y el turno es de un atleta o de un grupo con la
+ * piscina guardada (`athletes`/`athlete_groups.pool_length_m`), ésa; si no, 25.
+ * Sin la columna, 25 con aviso.
+ */
+async function piscinaParaElTurno(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  input: { pool_length_m?: 25 | 50; athlete_id?: string; group_id?: string },
+): Promise<{ piscina: 25 | 50; aviso: string | null }> {
+  if (input.pool_length_m) return { piscina: input.pool_length_m, aviso: null };
+  const r = await leerPiscinaDelTurno(supabase, { athleteId: input.athlete_id ?? null, groupId: input.group_id ?? null });
+  return { piscina: r.piscina ?? 25, aviso: r.aviso };
+}
+
+/** Los campos del turno para la piscina guardada (como en la técnica guardada). */
+const turnoParaLaPiscina = {
+  athlete_id: z
+    .string()
+    .uuid()
+    .optional()
+    .describe("Atleta del turno (del CONTEXTO o el que nombre el coach): si no se dice la piscina, se usa la suya guardada. Nunca lo inventes."),
+  group_id: z
+    .string()
+    .uuid()
+    .optional()
+    .describe("Grupo del turno, si es para un grupo: manda sobre athlete_id (se usa la piscina del GRUPO). Nunca lo inventes."),
+};
 import {
   SWIM_CARENCIAS,
   knownCarenciasLabel,
@@ -93,7 +123,8 @@ export const generateSwimSessionTool = tool({
     pool_length_m: z
       .union([z.literal(25), z.literal(50)])
       .optional()
-      .describe("Longitud de piscina (25 o 50). Default 25."),
+      .describe("Longitud de piscina (25 o 50). Si se omite: la guardada del atleta o grupo del turno; si no, 25."),
+    ...turnoParaLaPiscina,
     total_volume_m: z
       .number()
       .int()
@@ -142,12 +173,13 @@ export const generateSwimSessionTool = tool({
       if (!loaded.ok) return { error: loaded.error };
       seed = { description: loaded.description, structure: loaded.structure };
     }
+    const turnoPiscina = await piscinaParaElTurno(supabase, input);
 
     const params: SwimGenParams = {
       objective_code: input.objective_code,
       zone_code: input.zone_code,
       level_n: input.level_n,
-      pool_length_m: input.pool_length_m,
+      pool_length_m: turnoPiscina.piscina,
       total_volume_m: input.total_volume_m,
       equipment_available: input.equipment_available,
       stroke_focus: input.stroke_focus,
@@ -189,7 +221,7 @@ export const generateSwimSessionTool = tool({
       main_zone_volume_m: proposal.main_zone_volume_m,
       main_signature: proposal.main_signature,
       examples_used: proposal.examples_used,
-      warnings: proposal.warnings,
+      warnings: turnoPiscina.aviso ? [turnoPiscina.aviso, ...proposal.warnings] : proposal.warnings,
       citations: proposal.citations,
     };
   },
@@ -1141,7 +1173,10 @@ export const generateSwimTechniqueBlockTool = tool({
       .optional()
       .describe("MINUTOS del bloque, si el coach los dio en tiempo. Se convierten a metros con aviso."),
     level_n: z.number().int().min(1).max(10).optional().describe("Nivel del atleta N1..N10."),
-    pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    pool_length_m: z
+      .union([z.literal(25), z.literal(50)])
+      .optional()
+      .describe("Longitud de piscina (25 o 50). Si se omite: la guardada del atleta o grupo del turno; si no, 25."),
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
     drill_count: z
       .number()
@@ -1165,14 +1200,17 @@ export const generateSwimTechniqueBlockTool = tool({
     methodology_code: z.string().optional(),
   }),
   execute: async (input) => {
-    const poolLen = input.pool_length_m ?? 25;
+    // La piscina: la dicha, o la guardada del atleta o del grupo del turno, o 25.
+    const supabase = await createClient();
+    const turnoPiscina = await piscinaParaElTurno(supabase, input);
+    const poolLen = turnoPiscina.piscina;
 
     // Contexto de sesión: si el coach señala un entreno del catálogo, la zona y
     // el volumen salen de ahí en vez de adivinarse.
     let sessionMainZone: string | null = input.session_main_zone ?? null;
     let sessionVolumeM = 0;
     let blockPoolLen: 25 | 50 = poolLen;
-    const baseWarnings: string[] = [];
+    const baseWarnings: string[] = turnoPiscina.aviso ? [turnoPiscina.aviso] : [];
     // session_workout_id es SOLO un ancla opcional (zona/volumen de referencia):
     // el bloque de técnica se genera igual de bien sin ella. Si no resuelve (id
     // inventado, borrado, de otra disciplina...) NO abortamos el encargo entero
@@ -1194,7 +1232,6 @@ export const generateSwimTechniqueBlockTool = tool({
 
     // Lo GUARDADO del atleta o del grupo del turno: solo cuenta si el coach
     // no nombra la carencia (lo que dice manda; `carenciaConGuardadas`).
-    const supabase = await createClient();
     const turno = await leerTecnicaDelTurno(supabase, {
       athleteId: input.athlete_id ?? null,
       groupId: input.group_id ?? null,

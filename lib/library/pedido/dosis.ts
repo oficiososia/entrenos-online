@@ -27,6 +27,11 @@
  * Si su pedido DIJO la pieza («tres series de 5 minutos», o la pieza escrita
  * en su notación), manda lo que dijo y no se toca nada.
  *
+ * PISCINA DE 50 (17-oct, `pedido.piscina`, dicha o guardada): al final, cada
+ * distancia que no vaya de 50 en 50 se lleva a la más cercana con
+ * `redondearAPiscina(v, 50)` (grano.ts, «LA PISCINA MANDA»; no hay otra
+ * regla). Con 25, como estaba.
+ *
  * El número se cambia con `cambiarDosis` (`lib/workouts/operadores.ts`), que
  * re-lee el texto y comprueba que solo ha cambiado eso; nunca se compone a
  * mano. Si el lector no lo deja, la pieza se queda como estaba. Los descansos
@@ -36,7 +41,7 @@
  * detrás de `corregirLaPrincipal`.
  */
 
-import { notacionDeDosis, SUS_DOSIS_EN_TIEMPO } from "@/lib/workouts/grano";
+import { notacionDeDosis, pasoDePiscina, redondearAPiscina, SUS_DOSIS_EN_TIEMPO } from "@/lib/workouts/grano";
 import { cambiarDosis } from "@/lib/workouts/operadores";
 import { leerSesion, type PiezaLeida } from "@/lib/workouts/sesion-leida";
 import type { DisciplineCode } from "@/lib/workouts/parser";
@@ -105,7 +110,7 @@ export function corregirLasDosis(
   disciplina: DisciplineCode,
   zona: string,
   suyos?: readonly string[] | null,
-  pedido?: Pick<Pedido, "serie" | "pieza"> | null,
+  pedido?: (Pick<Pedido, "serie" | "pieza"> & Partial<Pick<Pedido, "piscina">>) | null,
 ): DosisCorregidas {
   const correcciones: string[] = [];
   let texto = principal.trim();
@@ -126,6 +131,18 @@ export function corregirLasDosis(
     if (!aplicado) continue;
     correcciones.push(`${notacionDeDosis(p.valor, p.unidad)} → ${notacionDeDosis(nuevo.valor, p.unidad)}: ${nuevo.porque}`);
     texto = aplicado.texto;
+  }
+  if (disciplina === "natacion" && pedido?.piscina === 50) {
+    for (let i = 0; i < leida.piezas.length; i++) {
+      const s = leerSesion(texto, disciplina, { zonaDeCelda: zona });
+      const p = s?.piezas[i];
+      if (!s || !p || !p.dosis || p.unidad !== "m" || pasoDePiscina([p.valor]) === 50) continue;
+      const valor = redondearAPiscina(p.valor, 50);
+      const aplicado = cambiarDosis(s, p, valor);
+      if (!aplicado) continue;
+      correcciones.push(`${p.valor} → ${valor}: piscina de 50`);
+      texto = aplicado.texto;
+    }
   }
   return { texto, correcciones };
 }

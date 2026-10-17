@@ -15,7 +15,15 @@
  * `verificar.ts` deja pasar) y la forma que dice su notación: «fondo» y una
  * duración pegada a su zona («2h40’ PZ2») son un continuo. Lo que falta
  * (`falta`) es solo lo que no dijo, y `textoDeLoQueFalta` es la frase que lo
- * pide. La duración pedida NO se redondea: su
+ * pide. EN EL AGUA SE PIDE EN METROS (el entrenador, 17-oct: «en natación,
+ * en vez de por tiempo, se mide por volumen de metros»): una duración en un
+ * pedido de natación no se lee como tiempo (`duracionS` = null, nunca se
+ * convierte con un ritmo inventado) y, sin metros, lo que falta es `metros`
+ * (la pantalla lo pregunta con botones); con las dos cosas mandan los metros.
+ * Y la PISCINA si la dice («piscina 50», «piscina de 25», «piscina larga», y
+ * en natación «en 50»): `piscina`, que manda sobre la guardada del atleta o
+ * del grupo (`piscinaQueManda`, lib/athletes/piscina-natacion.ts).
+ * La duración pedida NO se redondea: su
  * grano (`roundCoachSessionMinutes`, coach-duration.ts) es para las dosis que
  * él ESCRIBE, no para lo que pide — «1h15» es 1h15 (16-oct). Lo que queda sin
  * leer se devuelve tal cual: la
@@ -117,7 +125,7 @@ const VACIAS = new Set([
 /* Tipos                                                                        */
 /* ========================================================================== */
 
-export type CampoDelPedido = "disciplina" | "duracion" | "zona";
+export type CampoDelPedido = "disciplina" | "duracion" | "metros" | "zona";
 
 export interface Pedido {
   texto: string;
@@ -126,6 +134,13 @@ export interface Pedido {
   duracionS: number | null;
   /** Metros pedidos (nado, o una tirada en km). */
   metros: number | null;
+  /**
+   * La piscina (25 o 50 m) en el agua: la dicha en el pedido o, puesta por el
+   * servidor, la guardada del atleta o del grupo (la dicha manda). `null` o
+   * ausente = 25, como siempre. Opcional en el tipo (quien monta un pedido a
+   * mano no tiene que decirla); `leerPedido` la da siempre.
+   */
+  piscina?: 25 | 50 | null;
   zona: string | null;
   forma: "series" | "continuo" | null;
   /** La pieza en SU notación, si la escribió y el lector la lee. */
@@ -156,10 +171,25 @@ export interface Pedido {
   /**
    * Lo que falta. Sin deporte o sin zona no se busca; la duración solo se
    * pide si nada la dice: una pieza escrita o una serie entera
-   * («carrera 10x400») ya dicen cuánto trabajo es.
+   * («carrera 10x400») ya dicen cuánto trabajo es. En el agua, en vez de la
+   * duración, los `metros` (una duración dicha en natación no cuenta).
    */
   falta: CampoDelPedido[];
 }
+
+/**
+ * ⚠️ PARÁMETRO — los metros que se ofrecen con botones cuando un pedido de
+ * natación no los dice («natación 1h Z2»): en el agua se pide en metros.
+ */
+export const METROS_PARA_PREGUNTAR: readonly number[] = [2000, 2500, 3000, 4000];
+
+/** «2.000 m» (el `toLocaleString` de es-ES no agrupa los de cuatro cifras). */
+export function textoDeMetros(m: number): string {
+  return `${String(m).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} m`;
+}
+
+/** La pregunta cuando en el agua faltan los metros (no se convierte el tiempo). */
+export const PREGUNTA_DE_LOS_METROS = `En el agua se pide en metros: ¿cuántos? (${METROS_PARA_PREGUNTAR.map(textoDeMetros).join(" · ")})`;
 
 /**
  * Lo que se le dice cuando no se puede buscar ni proponer: SOLO lo que falta
@@ -222,10 +252,16 @@ export function leerPedido(
   let serie: SerieDelPedido | null = null;
   let cambios = false;
   let zonaDeLosCambios: string | null = null;
+  let piscina: 25 | 50 | null = null;
   // La duración escrita pegada a SU zona («2h40’ PZ2», «160’ PZ2») es, en su
   // notación, un tramo continuo; «fondo» también.
   let duracionEnSuNotacion = false;
   let palabraDeContinuo = false;
+
+  // 0. La piscina dicha con su palabra («piscina 50», «piscina de 25 m»,
+  // «piscina larga»): antes que el deporte, que lee «piscina» como natación.
+  const conPalabra = tomar(/\bpiscinas?\s+(?:de\s+)?(25|50|larga|corta)(?:\s*(?:m|metros)\b)?(?![\dx])/);
+  if (conPalabra) piscina = conPalabra[1] === "50" || conPalabra[1] === "larga" ? 50 : 25;
 
   // 1. El deporte (antes que la pieza: decide cómo se lee un `200` desnudo).
   for (const [re, d] of DEPORTES) {
@@ -237,7 +273,13 @@ export function leerPedido(
       tachar(m.index, m.index + m[0].length);
     }
   }
+  if (conPalabra) disciplina ??= "natacion";
   disciplina ??= opciones.disciplina ?? null;
+  // En el agua, «en 50» / «en 25» es la piscina (no «en 500», ni «en 50x…»).
+  if (piscina == null && disciplina === "natacion") {
+    const en = tomar(/\ben\s+(25|50)(?:\s*(?:m|metros)\b)?(?!\s*x|\d)/);
+    if (en) piscina = en[1] === "50" ? 50 : 25;
+  }
 
   // 2. El resto: «resto en Z2», «relleno Z1».
   const resto = tomar(/\b(?:el )?(?:resto|relleno)(?: en| a)?\s*p?z\s*([1-8])\b/);
@@ -395,11 +437,14 @@ export function leerPedido(
     .filter((x) => x.length > 0 && !VACIAS.has(x) && !/^\d+$/.test(x))
     .join(" ");
 
-  const duracionS = duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
+  // En el agua no hay tiempo: se pide y se mide en metros (17-oct). La
+  // duración dicha se lee (no queda «sin leer») pero no se usa.
+  const agua = disciplina === "natacion";
+  const duracionS = !agua && duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
   const falta: CampoDelPedido[] = [];
   if (!disciplina) falta.push("disciplina");
   const trabajoDicho = pieza != null || (serie?.repeticiones != null && serie.trabajo != null);
-  if (duracionS == null && metros == null && !trabajoDicho) falta.push("duracion");
+  if (duracionS == null && metros == null && !trabajoDicho) falta.push(agua ? "metros" : "duracion");
   if (!zona) falta.push("zona");
 
   return {
@@ -407,6 +452,7 @@ export function leerPedido(
     disciplina,
     duracionS,
     metros,
+    piscina,
     zona,
     forma,
     pieza,

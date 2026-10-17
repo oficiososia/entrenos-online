@@ -8,14 +8,22 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 const h = vi.hoisted(() => ({
   atleta: vi.fn(async () => ({ ok: true as const, tecnica: null })),
   grupo: vi.fn(async () => ({ ok: true as const, tecnica: null })),
+  piscinaAtleta: vi.fn(async (_id: string, p: 25 | 50 | null) => ({ ok: true as const, piscina: p })),
+  piscinaGrupo: vi.fn(async (_id: string, p: 25 | 50 | null) => ({ ok: true as const, piscina: p })),
 }));
-vi.mock("@/app/(app)/athletes/[id]/tecnica-natacion-actions", () => ({ guardarTecnicaDelAtletaAction: h.atleta }));
-vi.mock("@/app/(app)/athletes/grupos-actions", () => ({ guardarTecnicaDelGrupoAction: h.grupo }));
+vi.mock("@/app/(app)/athletes/[id]/tecnica-natacion-actions", () => ({
+  guardarTecnicaDelAtletaAction: h.atleta,
+  guardarPiscinaDelAtletaAction: h.piscinaAtleta,
+}));
+vi.mock("@/app/(app)/athletes/grupos-actions", () => ({
+  guardarTecnicaDelGrupoAction: h.grupo,
+  guardarPiscinaDelGrupoAction: h.piscinaGrupo,
+}));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
 const { TecnicaNatacionCard } = await import("@/components/athletes/tecnica-natacion-card");
@@ -25,6 +33,8 @@ afterEach(() => {
   cleanup();
   h.atleta.mockClear();
   h.grupo.mockClear();
+  h.piscinaAtleta.mockClear();
+  h.piscinaGrupo.mockClear();
 });
 
 describe("TecnicaNatacionCard", () => {
@@ -32,7 +42,7 @@ describe("TecnicaNatacionCard", () => {
     render(
       <TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={{ carencias: ["patada"], nota: "bilateral" }} />,
     );
-    const chips = screen.getAllByRole("button", { pressed: undefined }).filter((b) => b.hasAttribute("aria-pressed"));
+    const chips = within(screen.getByRole("group", { name: "Carencias de técnica" })).getAllByRole("button");
     expect(chips.map((c) => c.textContent)).toEqual(SWIM_CARENCIA_CODES.map((c) => SWIM_CARENCIAS[c].label));
     for (const c of chips) expect(c.className).toContain("min-h-11");
     expect(screen.getByRole("button", { name: "Patada" }).getAttribute("aria-pressed")).toBe("true");
@@ -71,5 +81,51 @@ describe("TecnicaNatacionCard", () => {
     render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} />);
     fireEvent.click(screen.getByRole("button", { name: "Guardar técnica" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "No se ha guardado la técnica");
+  });
+
+  describe("la piscina: dos chips, 25 y 50", () => {
+    it("sin la prop no salen (quien no la pasa, como antes)", () => {
+      render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} />);
+      expect(screen.queryByRole("group", { name: "Piscina" })).toBeNull();
+    });
+
+    it("dos chips de 44 px con la guardada marcada", () => {
+      render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} piscina={{ inicial: 50 }} />);
+      const chips = within(screen.getByRole("group", { name: "Piscina" })).getAllByRole("button");
+      expect(chips.map((c) => c.textContent)).toEqual(["25", "50"]);
+      for (const c of chips) expect(c.className).toContain("min-h-11");
+      expect(screen.getByRole("button", { name: "Piscina de 50 m" }).getAttribute("aria-pressed")).toBe("true");
+      expect(screen.getByRole("button", { name: "Piscina de 25 m" }).getAttribute("aria-pressed")).toBe("false");
+    });
+
+    it("en el atleta, tocar 50 la guarda con su acción; tocarla otra vez la quita", async () => {
+      render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} piscina={{ inicial: null }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Piscina de 50 m" }));
+      await waitFor(() => expect(h.piscinaAtleta).toHaveBeenCalledWith("a1", 50));
+      await waitFor(() => expect(screen.getByRole("button", { name: "Piscina de 50 m" }).getAttribute("aria-pressed")).toBe("true"));
+      fireEvent.click(screen.getByRole("button", { name: "Piscina de 50 m" }));
+      await waitFor(() => expect(h.piscinaAtleta).toHaveBeenLastCalledWith("a1", null));
+      expect(h.piscinaGrupo).not.toHaveBeenCalled();
+    });
+
+    it("en el grupo, con la acción del grupo", async () => {
+      render(<TecnicaNatacionCard destino={{ tipo: "grupo", id: "g1" }} inicial={null} piscina={{ inicial: 50 }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Piscina de 25 m" }));
+      await waitFor(() => expect(h.piscinaGrupo).toHaveBeenCalledWith("g1", 25));
+    });
+
+    it("sin la columna: aviso y chips apagados", () => {
+      render(<TecnicaNatacionCard destino={{ tipo: "grupo", id: "g1" }} inicial={null} piscina={{ inicial: null, pendiente: true }} />);
+      expect(screen.getByText(/20261017230000_piscina_natacion/)).toBeTruthy();
+      expect((screen.getByRole("button", { name: "Piscina de 50 m" }) as HTMLButtonElement).disabled).toBe(true);
+    });
+
+    it("si guardar falla, lo dice y vuelve a como estaba", async () => {
+      h.piscinaAtleta.mockResolvedValueOnce({ ok: false, error: "No se ha guardado la piscina" } as never);
+      render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} piscina={{ inicial: 25 }} />);
+      fireEvent.click(screen.getByRole("button", { name: "Piscina de 50 m" }));
+      expect(await screen.findByText("No se ha guardado la piscina")).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Piscina de 25 m" }).getAttribute("aria-pressed")).toBe("true");
+    });
   });
 });

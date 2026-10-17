@@ -203,6 +203,7 @@ function Contenido({
           zona={seleccion.zona}
           objetivo={seleccion.objetivo}
           paraQuien={paraElGrupo}
+          para={{ tipo: "grupo", id: grupoId }}
           bloque={bloqueDelHueco(datos?.semana)}
           // En N10: el hueco guarda su escalera y su peldaño (`nivel_ref` = 10)
           // y cada atleta recibe el suyo al «Aplicar», con la duración que

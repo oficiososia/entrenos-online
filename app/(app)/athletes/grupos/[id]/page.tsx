@@ -10,6 +10,7 @@ import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
 import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
 import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
+import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
@@ -95,12 +96,14 @@ export default async function GrupoPage({
   }
 
   // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
-  const [info, mapa, plan, tecnica] = await Promise.all([
+  const [info, mapa, plan, tecnica, piscina] = await Promise.all([
     infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)),
     leerMapaDelGrupo(supabase, id, { planId }),
     leerPlanDelGrupo(supabase, id, { planId }),
     // Lo que se trabaja en técnica (fail-soft: sin la columna, `pendiente`).
     leerTecnicaNatacion(supabase, "athlete_groups", id),
+    // Su piscina, 25 o 50 (fail-soft: sin la columna, `pendiente`).
+    leerPiscinaNatacion(supabase, "athlete_groups", id),
   ]);
 
   const grupo = res.grupo;
@@ -125,7 +128,7 @@ export default async function GrupoPage({
       <GrupoPestanas
         porDefecto={porDefecto}
         cabecera={<CabeceraDelGrupo grupo={grupo} atletas={res.miembros.length} />}
-        grupo={<PestanaGrupo grupo={grupo} miembros={res.miembros} tecnica={tecnica} />}
+        grupo={<PestanaGrupo grupo={grupo} miembros={res.miembros} tecnica={tecnica} piscina={piscina} />}
         carreras={
           <PestanaCarreras
             grupo={grupo}

@@ -229,6 +229,7 @@ function ContenidoDelHueco({
           zona={seleccion.zona}
           objetivo={seleccion.objetivo}
           paraQuien={paraElAtleta}
+          para={{ tipo: "plan", id: periodizationId }}
           bloque={bloqueDelHueco(semana)}
           onPoner={async (e) => {
             await poner({ workoutId: e.workout_id, copiarDe: null, decisionId: null, duracionS: e.duracion_s, marcoEditado: e.marco });

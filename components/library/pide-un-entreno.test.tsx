@@ -123,6 +123,29 @@ describe("PideUnEntreno", () => {
     expect(screen.queryByRole("button", { name: "Proponer uno nuevo" })).toBeNull();
   });
 
+  it("en el agua, una duración no vale: se preguntan los METROS con botones (y no se propone hasta tenerlos)", () => {
+    render(<PideUnEntreno />);
+    escribir("natación 1h Z2");
+    expect(screen.queryByRole("button", { name: "1 h" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Proponer uno nuevo" })).toBeNull();
+    for (const m of ["2.000 m", "2.500 m", "3.000 m", "4.000 m"]) {
+      expect(screen.getByRole("button", { name: m }).className).toContain("min-h-11");
+    }
+    fireEvent.click(screen.getByRole("button", { name: "3.000 m" }));
+    expect((screen.getByLabelText("Pide un entreno") as HTMLInputElement).value).toBe("natación 1h Z2 3000m");
+    // Con los metros, ya no se preguntan y se puede proponer.
+    expect(screen.queryByRole("button", { name: "2.000 m" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Proponer uno nuevo" })).toBeTruthy();
+  });
+
+  it("para quién se pide viaja al servidor (de ahí su piscina guardada)", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: leerPedido("natación 3000 m Z4"), nivel: 10, filas: [] } });
+    render(<PideUnEntreno para={{ tipo: "grupo", id: "g1" }} />);
+    escribir("natación 3000 m Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+    await waitFor(() => expect(buscarEntreno).toHaveBeenCalledWith(expect.objectContaining({ para: { tipo: "grupo", id: "g1" } })));
+  });
+
   it("lo que falta se pregunta con botones", () => {
     render(<PideUnEntreno />);
     escribir("2 h bici");

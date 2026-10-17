@@ -17,7 +17,11 @@
  *      descanso REAL entre esfuerzos), si la dijo;
  *   3c. en el agua, las SALIDAS (`violacionesDeLasSalidas`: horquilla de s/100 m
  *      y, con el ritmo del nivel, el piso de descanso de `salidasBajoPiso`);
- *   4. CABE en lo pedido con su marco (`marco.ts`);
+ *   3d. en el agua con PISCINA DE 50 (`pedido.piscina`, dicha o guardada),
+ *      las distancias de 50 en 50 (`violacionesDeLaPiscina`, con
+ *      `pasoDePiscina` de grano.ts; con 25 manda la ley dura, como hoy);
+ *   4. CABE en lo pedido con su marco (`marco.ts`; en el agua, el total en
+ *      metros con un largo de tolerancia);
  *   5. tiene la forma pedida (series / continuo);
  *   6. no es ya un peldaño del nivel (`buscarDuplicado`, `firma-exacta.ts`):
  *      eso no es un fallo, es «encontrado», y se devuelve aparte.
@@ -34,6 +38,7 @@ import { esContextoDePuerto, violacionesDeLaNotacion, violacionesDeLeyDura } fro
 import { hasClimbContext } from "@/lib/workouts/tope-continuo";
 import { readComposition } from "@/lib/workouts/composition";
 import { salidasBajoPiso } from "@/lib/workouts/piso-descanso";
+import { pasoDePiscina } from "@/lib/workouts/grano";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -195,6 +200,29 @@ export function violacionesDeLasSalidas(structure: WorkoutStructure, zona: strin
   );
 }
 
+/** Las distancias de trabajo (no los descansos) de una estructura, desplegadas. */
+function distanciasDe(steps: readonly Step[], out: number[] = []): number[] {
+  for (const s of steps) {
+    if (s.children?.length) distanciasDe(s.children, out);
+    if ((s.type === "interval" || s.type === "ramp") && s.distance_m != null && s.distance_m > 0) out.push(s.distance_m);
+  }
+  return out;
+}
+
+/**
+ * 3d. Con PISCINA DE 50, cada distancia de la principal va de 50 en 50: la
+ * regla es la de siempre, `pasoDePiscina` (grano.ts, «LA PISCINA MANDA»), que
+ * dice 50 solo si TODAS lo son. Con 25 (o sin piscina) no añade nada: el
+ * múltiplo de 25 ya lo exige la ley dura.
+ */
+export function violacionesDeLaPiscina(structure: WorkoutStructure, piscina: 25 | 50 | null | undefined): string[] {
+  if (piscina !== 50) return [];
+  const distancias = distanciasDe(structure.steps ?? []);
+  if (pasoDePiscina(distancias) === 50) return [];
+  const fuera = [...new Set(distancias.filter((d) => pasoDePiscina([d]) !== 50))];
+  return [`piscina de 50: las distancias van de 50 en 50 y ${fuera.map((d) => `${d}`).join(", ")} m no`];
+}
+
 export interface Verificacion {
   ok: boolean;
   /** Lo que falla, en palabras suyas (lo que se le manda a la IA en el reintento). */
@@ -277,6 +305,7 @@ export function verificarPrincipal(args: {
   // 3c. Las salidas en el agua.
   if (disciplina === "natacion" && medida.structure) {
     violaciones.push(...violacionesDeLasSalidas(medida.structure, zona, args.ritmoSegPor100 ?? null));
+    violaciones.push(...violacionesDeLaPiscina(medida.structure, pedido.piscina));
   }
 
   // 3b. La serie que él dijo («tres series de 5 minutos con dos de descanso»).
@@ -288,7 +317,15 @@ export function verificarPrincipal(args: {
   const pedidoN = pedidoEnSuUnidad(pedido);
   let marco: Marco | null = null;
   if (pedidoN != null && medida.total != null) {
-    marco = marcoDeLaSesion({ disciplina, zona, nivel: args.nivel, principal: medida.total, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto });
+    marco = marcoDeLaSesion({
+      disciplina,
+      zona,
+      nivel: args.nivel,
+      principal: medida.total,
+      pedido: pedidoN,
+      zonaDelResto: pedido.zonaDelResto,
+      piscina: pedido.piscina ?? null,
+    });
     if (!marco.cabe) {
       const u = marco.unidad === "s" ? "'" : " m";
       const k = marco.unidad === "s" ? 60 : 1;

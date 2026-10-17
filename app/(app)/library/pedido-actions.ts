@@ -34,7 +34,9 @@ import { splitDictatedWorkout } from "@/lib/ai/voice-workout-split";
 import { checkRateLimit } from "@/lib/rate-limit";
 import { PATRONES_DE_DESCARGA } from "@/lib/periodization/mapa-temporada/descargas";
 import { filaDelEncontrado, type FilaDelPedido } from "@/lib/library/pedido/buscar";
-import type { Pedido } from "@/lib/library/pedido/leer-pedido";
+import { leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
+import type { Piscina } from "@/lib/athletes/piscina-natacion";
+import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
 import { buscar, proponer, type PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
 import {
   deshacerPropuesta,
@@ -67,7 +69,34 @@ const pedidoSchema = z.object({
     .optional(),
   /** Lo ya propuesto en esa pantalla: la IA no lo repite. */
   excluir: z.array(z.string().trim().min(1).max(500)).max(20).nullable().optional(),
+  /**
+   * Para quién se pide: el atleta, el grupo, o el plan del atleta (el pop-up
+   * del atleta solo sabe su plan). De ahí, su piscina guardada.
+   */
+  para: z.object({ tipo: z.enum(["atleta", "grupo", "plan"]), id: z.string().uuid() }).nullable().optional(),
 });
+
+/**
+ * La piscina guardada del atleta o del grupo para el que se pide; sin
+ * `para`, o si no es natación, ni se lee. Sin la columna (42703), `null` con
+ * aviso en el registro: se planifica en 25, como siempre.
+ */
+async function piscinaGuardada(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  datos: z.output<typeof pedidoSchema>,
+): Promise<Piscina | null> {
+  if (!datos.para) return null;
+  if (leerPedido(datos.texto, { disciplina: datos.disciplina ?? null }).disciplina !== "natacion") return null;
+  let turno: { athleteId?: string | null; groupId?: string | null } =
+    datos.para.tipo === "grupo" ? { groupId: datos.para.id } : { athleteId: datos.para.id };
+  if (datos.para.tipo === "plan") {
+    const { data } = await supabase.from("periodizations").select("athlete_id").eq("id", datos.para.id).maybeSingle();
+    turno = { athleteId: (data as { athlete_id?: string | null } | null)?.athlete_id ?? null };
+  }
+  const r = await leerPiscinaDelTurno(supabase, turno);
+  if (r.aviso) console.warn("[pide-un-entreno]", r.aviso);
+  return r.piscina;
+}
 
 export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
 
@@ -85,7 +114,7 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
   try {
     const supabase = await createClient();
-    const r = await buscar(supabase, p.data);
+    const r = await buscar(supabase, { ...p.data, piscinaGuardada: await piscinaGuardada(supabase, p.data) });
     if (!r.ok) return r;
     return { ok: true, data: { pedido: r.data.pedido, nivel: r.data.nivel, filas: r.data.encontrados.map(filaDelEncontrado) } };
   } catch (err) {
@@ -106,7 +135,7 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
   try {
     const supabase = await createClient();
-    const r = await proponer(supabase, p.data, { userId: user.id });
+    const r = await proponer(supabase, { ...p.data, piscinaGuardada: await piscinaGuardada(supabase, p.data) }, { userId: user.id });
     if (!r.ok) return r;
     const d = r.data;
     const busqueda: BusquedaEnPantalla = {
