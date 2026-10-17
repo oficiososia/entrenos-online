@@ -20,6 +20,7 @@ import { generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
 import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import { buscarEnLaBiblioteca, celdaDelTerreno, terrenoDelPedido, type Candidato, type Encontrado } from "./buscar";
 import type { Pedido } from "./leer-pedido";
 
@@ -47,6 +48,33 @@ export interface CandidatosDelPedido {
    * (`esDelEntrenador`): el listón de «más dura que lo suyo» (`dureza.ts`).
    */
   suyosN10?: string[];
+  /**
+   * En el agua: el ritmo de la zona pedida en N10 (s/100 m), de
+   * `level_thresholds` + `zone_definitions` (`ritmoDeLaZonaN10`). `null` si
+   * no consta: las salidas pasan entonces solo la horquilla.
+   */
+  ritmoN10?: number | null;
+}
+
+/**
+ * El ritmo de la zona en N10 (s/100 m) en el agua, con `zonePaceSecondsPer100`
+ * (el mismo cálculo que el guardarraíl de la salida). Lo usa la verificación
+ * de las salidas (`violacionesDeLasSalidas`, `verificar.ts`). Una lectura que
+ * falla da `null` («no lo sé»), nunca un ritmo inventado: la horquilla sigue
+ * comprobándose igual.
+ */
+export async function ritmoDeLaZonaN10(supabase: Db, disciplinaId: number, levelIdN10: number | null, zona: string): Promise<number | null> {
+  if (levelIdN10 == null) return null;
+  const [umbral, banda] = await Promise.all([
+    supabase.from("level_thresholds").select("z4_pace_seconds").eq("discipline_id", disciplinaId).eq("level_id", levelIdN10).maybeSingle(),
+    supabase.from("zone_definitions").select("pct_low, pct_high").eq("discipline_id", disciplinaId).eq("zone_code", zona.toUpperCase()).maybeSingle(),
+  ]);
+  if (umbral.error || banda.error || !umbral.data || !banda.data) return null;
+  return zonePaceSecondsPer100({
+    thresholdPaceSeconds: Number(umbral.data.z4_pace_seconds),
+    pctLow: Number(banda.data.pct_low),
+    pctHigh: Number(banda.data.pct_high),
+  });
 }
 
 export type Lectura<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -161,7 +189,11 @@ export async function leerCandidatos(supabase: Db, pedido: Pedido, nivel: number
       });
     }
   }
-  return { ok: true, data: { candidatos, porObjetivo, suyosN10 } };
+  const ritmoN10 =
+    pedido.disciplina === "natacion"
+      ? await ritmoDeLaZonaN10(supabase, disc.id, (niv.data ?? []).find((l) => l.n === NIVEL_DE_REFERENCIA)?.id ?? null, pedido.zona)
+      : null;
+  return { ok: true, data: { candidatos, porObjetivo, suyosN10, ritmoN10 } };
 }
 
 /** Buscar = leer los candidatos y ordenarlos. */
@@ -169,7 +201,7 @@ export async function buscarPedido(
   supabase: Db,
   pedido: Pedido,
   nivel: number,
-): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoDeLaCelda[]>; suyosN10?: string[] }>> {
+): Promise<Lectura<{ encontrados: Encontrado[]; porObjetivo: Map<string, PeldanoDeLaCelda[]>; suyosN10?: string[]; ritmoN10?: number | null }>> {
   const r = await leerCandidatos(supabase, pedido, nivel);
   if (!r.ok) return r;
   return {
@@ -178,6 +210,7 @@ export async function buscarPedido(
       encontrados: buscarEnLaBiblioteca(pedido, r.data.candidatos, nivel),
       porObjetivo: r.data.porObjetivo,
       suyosN10: r.data.suyosN10 ?? [],
+      ritmoN10: r.data.ritmoN10 ?? null,
     },
   };
 }

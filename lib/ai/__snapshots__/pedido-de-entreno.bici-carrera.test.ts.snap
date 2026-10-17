@@ -1,0 +1,816 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`bici y carrera: el lector no cambia > 3x(5'PZ4 r=2'PZ2)R=10' 1`] = `
+{
+  "status": "parsed",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 300,
+            "target": {
+              "metric": "power",
+              "zone": "Z4",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 120,
+            "target": {
+              "metric": "power",
+              "zone": "Z2",
+            },
+            "type": "rest",
+          },
+          {
+            "duration_s": 600,
+            "type": "rest",
+          },
+        ],
+        "reps": 3,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 4x(3’Z5 r=1’ +1’Z5)R=3’ 1`] = `
+{
+  "status": "parsed",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 180,
+            "target": {
+              "zone": "Z5",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 60,
+            "type": "rest",
+          },
+          {
+            "duration_s": 60,
+            "target": {
+              "zone": "Z5",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 180,
+            "type": "rest",
+          },
+        ],
+        "reps": 4,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 6x1’ 1Z5-1Z2 r=1’ 1`] = `
+{
+  "status": "partial",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 60,
+            "type": "interval",
+          },
+        ],
+        "reps": 6,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2 1`] = `
+{
+  "status": "parsed",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 60,
+            "target": {
+              "metric": "power",
+              "modifier": "cuesta 5-7%",
+              "zone": "Z6",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 75,
+            "target": {
+              "metric": "power",
+              "zone": "Z2",
+            },
+            "type": "rest",
+          },
+        ],
+        "reps": 8,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 8x400 1Z4-1Z1 1`] = `
+{
+  "status": "partial",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "distance_m": 400,
+            "type": "interval",
+          },
+        ],
+        "reps": 8,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 10x2’Z4 r=1’30"Z1 1`] = `
+{
+  "status": "parsed",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 120,
+            "target": {
+              "zone": "Z4",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 90,
+            "target": {
+              "zone": "Z1",
+            },
+            "type": "rest",
+          },
+        ],
+        "reps": 10,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el lector no cambia > 16x1’ PZ4 en llano. R’:1’PZ1 1`] = `
+{
+  "status": "parsed",
+  "structure": {
+    "steps": [
+      {
+        "children": [
+          {
+            "duration_s": 60,
+            "target": {
+              "metric": "power",
+              "modifier": "en llano",
+              "zone": "Z4",
+            },
+            "type": "interval",
+          },
+          {
+            "duration_s": 60,
+            "target": {
+              "metric": "power",
+              "zone": "Z1",
+            },
+            "type": "rest",
+          },
+        ],
+        "reps": 16,
+        "type": "repeat",
+      },
+    ],
+    "version": 1,
+  },
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h bici Z2 con cambios de ritmo > ejemplos 1`] = `
+[
+  "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2",
+  "10x2’Z4 r=1’30"Z1",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h bici Z2 con cambios de ritmo > prompt 1`] = `
+{
+  "prompt": "Pedido: «1h bici Z2 con cambios de ritmo».
+Deporte: ciclismo. Zona de trabajo: Z2.
+Nivel: N10 de 10.
+La SESIÓN dura 60’; la app pone 10’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z2 que tiene sentido para la zona y el nivel (nunca más de 46’ con sus recuperaciones).
+Los cambios de ritmo van en una zona MÁS ALTA que Z2 y son cortos (como mucho 2’); en Z2 no son cambios.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- tramos continuos razonables para la zona;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h bici Z2 con cambios de ritmo > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «1h bici Z2 con cambios de ritmo».
+Deporte: ciclismo. Zona de trabajo: Z2.
+Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):
+- 6x4’Z4 r=2’Z1
+- 10x3’ PZ4 r=2’ PZ1
+- 6x4’Z4 r=2’Z1
+- 12x2’ PZ4 r=1’ PZ1
+Nivel: N10 de 10.
+La SESIÓN dura 60’; la app pone 10’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z2 que tiene sentido para la zona y el nivel (nunca más de 46’ con sus recuperaciones).
+Los cambios de ritmo van en una zona MÁS ALTA que Z2 y son cortos (como mucho 2’); en Z2 no son cambios.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- tramos continuos razonables para la zona;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h carrera series Z5 > ejemplos 1`] = `
+[
+  "10x2’Z4 r=1’30"Z1",
+  "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h carrera series Z5 > prompt 1`] = `
+{
+  "prompt": "Pedido: «1h carrera series Z5».
+Deporte: carrera. Zona de trabajo: Z5. Forma: series.
+Nivel: N10 de 10.
+La SESIÓN dura 60’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z5 que tiene sentido para la zona y el nivel (nunca más de 36’ con sus recuperaciones).
+Trabajo en Z5: el techo por sesión es 24’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  10x2’Z4 r=1’30"Z1
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z5 por encima de 5’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h carrera series Z5 > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «1h carrera series Z5».
+Deporte: carrera. Zona de trabajo: Z5. Forma: series.
+Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):
+- 6x4’Z4 r=2’Z1
+- 10x3’ PZ4 r=2’ PZ1
+- 6x4’Z4 r=2’Z1
+- 12x2’ PZ4 r=1’ PZ1
+Nivel: N10 de 10.
+La SESIÓN dura 60’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z5 que tiene sentido para la zona y el nivel (nunca más de 36’ con sus recuperaciones).
+Trabajo en Z5: el techo por sesión es 24’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  10x2’Z4 r=1’30"Z1
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z5 por encima de 5’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 bici Z6 > ejemplos 1`] = `
+[
+  "10x2’Z4 r=1’30"Z1",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 bici Z6 > prompt 1`] = `
+{
+  "prompt": "Pedido: «1h30 bici Z6».
+Deporte: ciclismo. Zona de trabajo: Z6.
+Nivel: N10 de 10.
+La SESIÓN dura 90’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z6 que tiene sentido para la zona y el nivel (nunca más de 69’ con sus recuperaciones).
+Trabajo en Z6: sus sesiones de N10 llevan de 8’ a 8’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z6 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 bici Z6 > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «1h30 bici Z6».
+Deporte: ciclismo. Zona de trabajo: Z6.
+Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):
+- 6x4’Z4 r=2’Z1
+- 10x3’ PZ4 r=2’ PZ1
+- 6x4’Z4 r=2’Z1
+- 12x2’ PZ4 r=1’ PZ1
+Nivel: N10 de 10.
+La SESIÓN dura 90’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z6 que tiene sentido para la zona y el nivel (nunca más de 69’ con sus recuperaciones).
+Trabajo en Z6: sus sesiones de N10 llevan de 8’ a 8’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z6 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 carrera series Z4 > ejemplos 1`] = `
+[
+  "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 carrera series Z4 > prompt 1`] = `
+{
+  "prompt": "Pedido: «1h30 carrera series Z4».
+Deporte: carrera. Zona de trabajo: Z4. Forma: series.
+Nivel: N10 de 10.
+La SESIÓN dura 90’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 69’ con sus recuperaciones).
+Trabajo en Z4: sus sesiones de N10 llevan de 20’ a 20’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 15000 m;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 1h30 carrera series Z4 > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «1h30 carrera series Z4».
+Deporte: carrera. Zona de trabajo: Z4. Forma: series.
+Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):
+- 6x4’Z4 r=2’Z1
+- 10x3’ PZ4 r=2’ PZ1
+- 6x4’Z4 r=2’Z1
+- 12x2’ PZ4 r=1’ PZ1
+Nivel: N10 de 10.
+La SESIÓN dura 90’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 69’ con sus recuperaciones).
+Trabajo en Z4: sus sesiones de N10 llevan de 20’ a 20’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 15000 m;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 2 h bici series Z4 > ejemplos 1`] = `
+[
+  "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2",
+  "10x2’Z4 r=1’30"Z1",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > 2 h bici series Z4 > prompt 1`] = `
+{
+  "prompt": "Pedido: «2 h bici series Z4».
+Deporte: ciclismo. Zona de trabajo: Z4. Forma: series.
+Nivel: N10 de 10.
+La SESIÓN dura 120’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 102’ con sus recuperaciones).
+Trabajo en Z4: sus sesiones de N10 llevan de 16’ a 30’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > 2 h bici series Z4 > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «2 h bici series Z4».
+Deporte: ciclismo. Zona de trabajo: Z4. Forma: series.
+Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):
+- 6x4’Z4 r=2’Z1
+- 10x3’ PZ4 r=2’ PZ1
+- 6x4’Z4 r=2’Z1
+- 12x2’ PZ4 r=1’ PZ1
+Nivel: N10 de 10.
+La SESIÓN dura 120’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 102’ con sus recuperaciones).
+Trabajo en Z4: sus sesiones de N10 llevan de 16’ a 30’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > dos horas de bici con tres series de 5 minutos en z4 con dos de descanso > ejemplos 1`] = `
+[
+  "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2",
+  "10x2’Z4 r=1’30"Z1",
+  "3x(5x50Z6 C/1’30) R=100Z1",
+]
+`;
+
+exports[`bici y carrera: el prompt no cambia > dos horas de bici con tres series de 5 minutos en z4 con dos de descanso > prompt 1`] = `
+{
+  "prompt": "Pedido: «dos horas de bici con tres series de 5 minutos en z4 con dos de descanso».
+Deporte: ciclismo. Zona de trabajo: Z4. Forma: series.
+La serie que pide: 3 repeticiones de 5’ con 2’ de descanso entre una y otra. Respétala tal cual.
+Nivel: N10 de 10.
+La SESIÓN dura 120’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 102’ con sus recuperaciones).
+Trabajo en Z4: en una sesión así él escribe de 8’ a 33’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: el prompt no cambia > dos horas de bici con tres series de 5 minutos en z4 con dos de descanso > prompt con excluir 1`] = `
+{
+  "prompt": "Pedido: «dos horas de bici con tres series de 5 minutos en z4 con dos de descanso».
+Deporte: ciclismo. Zona de trabajo: Z4. Forma: series.
+La serie que pide: 3 repeticiones de 5’ con 2’ de descanso entre una y otra. Respétala tal cual.
+Nivel: N10 de 10.
+La SESIÓN dura 120’; la app pone 20’ de calentamiento y 10’ de vuelta a la calma y rellena en Z1-Z2 lo que falte. La principal NO tiene que llenar la sesión: dale el trabajo en Z4 que tiene sentido para la zona y el nivel (nunca más de 102’ con sus recuperaciones).
+Trabajo en Z4: en una sesión así él escribe de 8’ a 33’; el techo por sesión es 60’. No pases de ahí.",
+  "system": "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.
+Su notación:
+- \`NxM’ Zk\`: N repeticiones de M minutos (’) o segundos (") en la zona k; en bici, \`PZk\` (potencia).
+- \`r=…\` recuperación entre repeticiones (\`r=1’30"Z1\`); \`R=…\` entre series.
+- Un solo descanso entre dos esfuerzos: nunca una \`r=\` y una \`R=\` seguidas (\`4x8’ PZ4 r=2’ PZ2 R=2’ PZ1\` está mal; es \`4x8’ PZ4 r=2’ PZ2\`). La \`R=\` solo va entre series.
+- \`Nx(… + …)\` una serie compuesta; \`C/…\` salida (en el agua).
+- Paréntesis solo para un grupo de VARIAS piezas: nunca \`3x(5’ PZ4 r=2’)R=10’\` (la r= de dentro no se hace nunca); eso se escribe \`3x5’ PZ4 r=2’\`.
+- En el agua las distancias en metros sin unidad (\`300Z5\`), múltiplos de 25.
+- Escribe SOLO la serie principal, en una línea; el contexto («subiendo puerto», «en llano») va en \`contexto\`, nunca dentro.
+- Sin calentamiento ni vuelta a la calma ni relleno: los pone la app.
+Ejemplos de su notación (de otras zonas; solo para la sintaxis):
+  8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2
+  10x2’Z4 r=1’30"Z1
+  3x(5x50Z6 C/1’30) R=100Z1
+Ley dura (innegociable):
+- menos de 30 repeticiones en total;
+- ningún tramo continuo de Z4 por encima de 20’;
+- nada de \`1x(…)\` con recuperación detrás;
+Responde solo con el objeto pedido.",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h carrera series Z5 · 4x(3’Z5 r=1’ +1’Z5)R=3’ 1`] = `
+{
+  "ok": true,
+  "total": 1920,
+  "violaciones": [],
+  "zona": "Z5",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h carrera series Z5 · 4x(3’Z5 r=1’ +1’Z5)R=3’ 2`] = `
+{
+  "correcciones": [],
+  "ok": true,
+  "principal": "4x(3’Z5 r=1’ +1’Z5)R=3’",
+  "violaciones": [],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h carrera series Z5 · 4x(3’Z5 r=1’ +1’Z5)R=3’ 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 6x1000Z4 r=2’Z1 1`] = `
+{
+  "ok": false,
+  "total": null,
+  "violaciones": [
+    "la principal no tiene un total que se pueda medir",
+  ],
+  "zona": "Z4",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 6x1000Z4 r=2’Z1 2`] = `
+{
+  "correcciones": [],
+  "ok": false,
+  "principal": "6x1000Z4 r=2’Z1",
+  "violaciones": [
+    "la principal no tiene un total que se pueda medir",
+  ],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 6x1000Z4 r=2’Z1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 8x3’Z4 r=1’30"Z1 1`] = `
+{
+  "ok": true,
+  "total": 2160,
+  "violaciones": [],
+  "zona": "Z4",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 8x3’Z4 r=1’30"Z1 2`] = `
+{
+  "correcciones": [],
+  "ok": true,
+  "principal": "8x3’Z4 r=1’30"Z1",
+  "violaciones": [],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 1h30 carrera series Z4 · 8x3’Z4 r=1’30"Z1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 2x30' Z4 r=5' Z1 1`] = `
+{
+  "ok": false,
+  "total": 4200,
+  "violaciones": [
+    "tramo continuo de 30' en Z4: el tope es 20' (su tramo más largo en llano: 20' Z4 (corpus_sesiones, 46 bicis con Z4, medido 16-oct-2026))",
+  ],
+  "zona": "Z4",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 2x30' Z4 r=5' Z1 2`] = `
+{
+  "correcciones": [
+    "r=5' → r=2': su techo en ciclismo·Z4",
+  ],
+  "ok": false,
+  "principal": "2x30' Z4 r=2' Z1",
+  "violaciones": [
+    "tramo continuo de 30' en Z4: el tope es 20' (su tramo más largo en llano: 20' Z4 (corpus_sesiones, 46 bicis con Z4, medido 16-oct-2026))",
+    "lleva 60’ de trabajo en Z4 y en una sesión así él escribe como mucho 33’: menos repeticiones o más cortas",
+  ],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 2x30' Z4 r=5' Z1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 5x6' Z5 r=3' Z1 1`] = `
+{
+  "ok": false,
+  "total": 2700,
+  "violaciones": [
+    "la zona de trabajo es Z5 y se pidió Z4",
+  ],
+  "zona": "Z5",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 5x6' Z5 r=3' Z1 2`] = `
+{
+  "correcciones": [
+    "r=3' → r=2': su techo en ciclismo·Z4",
+  ],
+  "ok": false,
+  "principal": "5x6' Z5 r=2' Z1",
+  "violaciones": [
+    "la zona de trabajo es Z5 y se pidió Z4",
+  ],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 5x6' Z5 r=3' Z1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 6x8’ PZ4 r=2’ PZ1 1`] = `
+{
+  "ok": true,
+  "total": 3600,
+  "violaciones": [],
+  "zona": "Z4",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 6x8’ PZ4 r=2’ PZ1 2`] = `
+{
+  "correcciones": [],
+  "ok": false,
+  "principal": "6x8’ PZ4 r=2’ PZ1",
+  "violaciones": [
+    "lleva 48’ de trabajo en Z4 y en una sesión así él escribe como mucho 33’: menos repeticiones o más cortas",
+  ],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 6x8’ PZ4 r=2’ PZ1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 8x4' r=2' Z1 1`] = `
+{
+  "ok": true,
+  "total": 2880,
+  "violaciones": [],
+  "zona": null,
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 8x4' r=2' Z1 2`] = `
+{
+  "correcciones": [
+    "4' → 2': lo más cercano de lo que él escribe en ciclismo·Z4",
+  ],
+  "ok": true,
+  "principal": "8x2' r=2' Z1",
+  "violaciones": [],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 8x4' r=2' Z1 3`] = `null`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 16x1’ PZ4 en llano R’:1’PZ1 1`] = `
+{
+  "ok": true,
+  "total": 1920,
+  "violaciones": [],
+  "zona": "Z4",
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 16x1’ PZ4 en llano R’:1’PZ1 2`] = `
+{
+  "correcciones": [],
+  "ok": true,
+  "principal": "16x1’ PZ4 en llano R’:1’PZ1",
+  "violaciones": [],
+}
+`;
+
+exports[`bici y carrera: la verificación no cambia > 2 h bici series Z4 · 16x1’ PZ4 en llano R’:1’PZ1 3`] = `null`;

@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { calentamientoDeDoctrina, lineasDeLaSesion, marcoDeLaSesion } from "@/lib/library/pedido/marco";
-import { verificarPrincipal } from "@/lib/library/pedido/verificar";
+import { SALIDA_S_POR_100_M, verificarPrincipal } from "@/lib/library/pedido/verificar";
+import { zonePaceSecondsPer100 } from "@/lib/ai/swim/session-validity";
 import {
   peldanosDelBloque,
   semanasDelBloque,
@@ -169,8 +170,8 @@ describe("su pedido del 16-oct: «tres series de 5 minutos con dos de descanso»
 
 /**
  * Los metros en el agua, con SUS peldaños de N10 de natación (workouts, leídos
- * el 17-oct-2026). Caracterización de lo que ya hace el camino de natación y,
- * en `it.todo`, de lo que todavía no comprueba (revisión del 17-oct:
+ * el 17-oct-2026). Caracterización de lo que hace el camino de natación, con
+ * las salidas y el contraste P11 ya cerrados (revisión del 17-oct:
  * `docs/specs/autoria-directa-entrenador/swim-pro-revision-2026-10-17.md`).
  */
 describe("los metros en el agua (sus peldaños reales)", () => {
@@ -217,6 +218,53 @@ describe("los metros en el agua (sus peldaños reales)", () => {
     expect(v.violaciones.join(" | ")).toMatch(/no cabe/);
   });
 
-  it.todo("una salida imposible para la distancia (8x100Z6 C/1’ = 60 s por 100 m) no pasa: hoy pasa");
-  it.todo("su contraste dentro de la serie (`12x50 (25X-25Z1)`, `8x100 1Z4-1Z1`) se lee entero: hoy el lector lo deja a medias");
+  /**
+   * Su N10 de natación en la BD (leído el 17-oct-2026): umbral 65 s/100 m
+   * (`level_thresholds`) y las bandas de `zone_definitions`. El ritmo de la
+   * zona, con `zonePaceSecondsPer100` (lo mismo que `ritmoDeLaZonaN10`).
+   */
+  const BANDAS: Record<string, [number, number]> = { Z3: [0.85, 0.94], Z4: [0.94, 1.05], Z6: [1.12, 1.2], Z7: [1.2, 1.35], Z8: [1.35, 1.6] };
+  const ritmo = (z: string) => zonePaceSecondsPer100({ thresholdPaceSeconds: 65, pctLow: BANDAS[z]![0], pctHigh: BANDAS[z]![1] });
+
+  it("una salida imposible para la distancia (8x100Z6 C/1’ = 60 s por 100 m) no pasa: fuera de su horquilla", () => {
+    expect(SALIDA_S_POR_100_M).toEqual({ min: 80, max: 400 });
+    const pedido = leerPedido("natación 3000 m Z6");
+    const v = verificarPrincipal({ pedido, principal: "8x100Z6 C/1’", contexto: null, nivel: 10 });
+    expect(v.violaciones.join(" | ")).toMatch(/salida C\/1’ en 100 m son 60 s por 100 m: fuera de sus salidas \(de 80 a 400 s por 100 m\)/);
+    // Por arriba también: 75 c/6’ son 480 s por 100 m.
+    const z7 = verificarPrincipal({ pedido: leerPedido("natación 3000 m Z7"), principal: "6x75 Z7 c/6’", contexto: null, nivel: 10 });
+    expect(z7.violaciones.join(" | ")).toMatch(/480 s por 100 m/);
+  });
+
+  it("con el ritmo de la zona del nivel, el piso de descanso real (`salidasBajoPiso`): 100 c/1’20 en Z3 deja ~7\" y el piso de Z3 son 10\"", () => {
+    const pedido = leerPedido("natación 3000 m Z3");
+    const sin = verificarPrincipal({ pedido, principal: "10x100Z3 C/1’20", contexto: null, nivel: 10 });
+    expect(sin.violaciones.join(" | ")).not.toMatch(/salida/);
+    const con = verificarPrincipal({ pedido, principal: "10x100Z3 C/1’20", contexto: null, nivel: 10, ritmoSegPor100: ritmo("Z3") });
+    expect(con.violaciones.join(" | ")).toMatch(/10x100 C\/1’20: la salida de 80s deja 7s de descanso real .* por debajo del piso de Z3 \(10s\)/);
+  });
+
+  it("sus salidas reales de N10 pasan, con y sin ritmo", () => {
+    for (const [, zona, texto] of SUYOS_N10) {
+      const pedido = leerPedido(`natación 4000 m ${zona}`);
+      for (const r of [null, ritmo(zona)]) {
+        const v = verificarPrincipal({ pedido, principal: texto, contexto: null, nivel: 10, ritmoSegPor100: r });
+        expect(v.violaciones.filter((x) => /salida/.test(x)), `${texto} (${r})`).toEqual([]);
+      }
+    }
+  });
+
+  it("su contraste dentro de la serie (P11) se lee entero y es trabajo en la zona pedida", () => {
+    for (const [texto, zona] of [
+      ["12x50 (25X-25Z1)", "Z6"],
+      ["8x100 1Z4-1Z1", "Z4"],
+      ["8x25/10\" 1Z4-1Z1", "Z4"],
+      ["4x50/10\" 25X-25Z1", "Z6"],
+    ] as const) {
+      const pedido = leerPedido(`natación 3000 m ${zona}`);
+      const v = verificarPrincipal({ pedido, principal: texto, contexto: null, nivel: 10 });
+      expect(v.medida.entera, texto).toBe(true);
+      expect(v.violaciones, texto).toEqual([]);
+    }
+  });
 });
