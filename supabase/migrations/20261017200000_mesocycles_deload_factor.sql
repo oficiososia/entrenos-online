@@ -1,5 +1,5 @@
 -- =============================================================================
--- PROFUNDIDAD DE LA DESCARGA POR BLOQUE: mesocycles.deload_factor (NO APLICADA)
+-- PROFUNDIDAD DE LA DESCARGA POR BLOQUE: mesocycles.deload_factor (APLICADA el 17-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 17-oct-2026: «la descarga quita demasiadas horas:

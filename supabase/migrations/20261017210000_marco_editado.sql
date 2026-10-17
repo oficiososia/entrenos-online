@@ -1,5 +1,5 @@
 -- =============================================================================
--- EL MARCO EDITADO DE UNA SESIÓN PEDIDA (PENDIENTE DE APLICAR)
+-- EL MARCO EDITADO DE UNA SESIÓN PEDIDA (APLICADA el 17-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 17-oct-2026: en «Pide un entreno» (el pop-up
