@@ -42,6 +42,7 @@ import {
   type PrevisualizacionDeHuecos,
 } from "@/lib/grupos/duplicar-huecos-escritura";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
+import { marcoEditadoSchema } from "@/lib/workouts/marco-editado";
 import {
   antesDeDeshacerCreacion,
   deshacerCreacionDelPlan,
@@ -153,9 +154,12 @@ const ponerSchema = z.object({
   fijado: z.boolean().optional(),
   notas: z.string().max(2000).nullable().optional(),
   duracionPedidaS: DURACION_PEDIDA.nullable().optional(),
+  marcoEditado: marcoEditadoSchema.nullable().optional(),
 });
 
-export async function ponerHuecoAction(input: z.input<typeof ponerSchema>): Promise<Resultado<{ id: string }>> {
+export async function ponerHuecoAction(
+  input: z.input<typeof ponerSchema>,
+): Promise<Resultado<{ id: string; aviso?: string | null }>> {
   await requireUser();
   const p = ponerSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Hueco no válido." };

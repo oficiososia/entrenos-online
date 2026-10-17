@@ -40,6 +40,7 @@ import type { PiezaDelEntreno, ParteDelEntreno } from "@/lib/publish/entreno-uni
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { lineasLimpias } from "@/lib/workouts/marco-editado";
 
 /** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
 export type NotacionesPorSesion = ReadonlyMap<string, readonly string[]>;
@@ -86,6 +87,8 @@ function parteDeSegmento(kind: string): ParteDelEntreno {
 export function sesionesPiezaDe(assignment: AssignmentRow): string[] {
   // Una sesión compuesta trae sus segmentos dentro: no hay nada que leer aparte.
   if (assignment.session) return [];
+  // Con el marco que él editó, las piezas son las suyas: tampoco.
+  if (assignment.marco_editado) return [];
   const bloque = assignment.workout?.block;
   const { warmup_session_id, cooldown_session_id } = resolveWarmupCooldown(
     assignment.override_warmup_session_id,
@@ -167,6 +170,16 @@ export function entrenoDeAsignacion(input: {
 
   const piezas: PiezaDelEntreno[] = [];
   const sesionesUsadas: string[] = [];
+
+  // EL MARCO QUE ÉL EDITÓ («Pide un entreno», `marco_editado`) manda sobre las
+  // piezas del bloque: su antes, la principal de esta fila y su después.
+  const marco = assignment.marco_editado;
+  if (marco) {
+    for (const notacion of lineasLimpias(marco.antes)) piezas.push({ parte: "warmup", notacion });
+    piezas.push({ parte: "main", notacion: w.description, structure: w.structure });
+    for (const notacion of lineasLimpias(marco.despues)) piezas.push({ parte: "cooldown", notacion });
+    return { titulo, discipline: bloque.disc_code, piezas, sesionesUsadas };
+  }
 
   function anadirPieza(parte: ParteDelEntreno, sessionId: string | null): void {
     if (!sessionId) return;

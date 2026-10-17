@@ -551,3 +551,42 @@ describe("buildExportSessionFromAssignment — texto conciliado con la duración
     expect(text).toContain("El plan fija 15'");
   });
 });
+
+describe("buildExportSessionFromAssignment — el marco editado («Pide un entreno»)", () => {
+  const MARCO = { antes: ["30’ Z1-Z2", "15’ progresivo"], despues: ["30’ Z1-Z2", "10’ Z1"] };
+  function fila(description: string, marco: AssignmentLike["marco_editado"]): AssignmentLike {
+    return {
+      scheduled_date: "2026-10-20",
+      custom_description: null,
+      planned_tss: null,
+      planned_duration_s: 7200,
+      marco_editado: marco,
+      session: null,
+      workout: {
+        id: 501,
+        description,
+        block: { target_duration_seconds: null, target_volume_meters: null, disc_code: "ciclismo", zone_code: "Z4", obj_name: "Desarrollo" },
+      },
+    };
+  }
+
+  it("con el marco: su antes, la principal de SU fila y su después; también en el texto entero", () => {
+    const s = buildExportSessionFromAssignment(fila("3x6' PZ4 r=4' PZ1", MARCO))!;
+    expect(s.segments.map((x) => [x.kind, x.description])).toEqual([
+      ["warmup", "30’ Z1-Z2\n15’ progresivo"],
+      ["main", "3x6' PZ4 r=4' PZ1"],
+      ["cooldown", "30’ Z1-Z2\n10’ Z1"],
+    ]);
+    const texto = sessionToPlainText({ session: s });
+    expect(texto).toContain("15’ progresivo");
+    expect(texto).toContain("3x6' PZ4 r=4' PZ1");
+    // Otro nivel, otra principal; el mismo marco.
+    const otro = buildExportSessionFromAssignment(fila("2x6' PZ4 r=4' PZ1", MARCO))!;
+    expect(otro.segments.map((x) => x.description)).toEqual(["30’ Z1-Z2\n15’ progresivo", "2x6' PZ4 r=4' PZ1", "30’ Z1-Z2\n10’ Z1"]);
+  });
+
+  it("sin el marco, la principal sola (como siempre)", () => {
+    const s = buildExportSessionFromAssignment(fila("3x6' PZ4 r=4' PZ1", null))!;
+    expect(s.segments.map((x) => x.kind)).toEqual(["main"]);
+  });
+});

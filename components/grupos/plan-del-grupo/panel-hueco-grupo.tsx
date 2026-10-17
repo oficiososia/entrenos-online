@@ -45,6 +45,7 @@ import {
 } from "@/components/periodization/selector-del-hueco";
 import { formatLongDate } from "@/lib/periodization/utils";
 import { PideUnEntreno } from "@/components/library/pide-un-entreno";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import {
   SIN_SELECCION,
   bloqueDelHueco,
@@ -123,6 +124,7 @@ function Contenido({
       titulo?: string | null;
       disciplina?: DisciplinaDelHueco | null;
       duracionPedidaS?: number | null;
+      marcoEditado?: MarcoEditado | null;
     },
     alDeshacer?: () => void,
   ): Promise<boolean> {
@@ -131,6 +133,7 @@ function Contenido({
       toast.error(r.error);
       return false;
     }
+    if (r.data.aviso) toast.warning(r.data.aviso, { duration: 15_000 });
     // La misma frase que el diálogo del atleta («Puesto el …»).
     toast.success(`Puesto el ${formatLongDate(hueco.fecha)}.`, {
       description: "Pendiente de aplicar",
@@ -203,9 +206,14 @@ function Contenido({
           bloque={bloqueDelHueco(datos?.semana)}
           // En N10: el hueco guarda su escalera y su peldaño (`nivel_ref` = 10)
           // y cada atleta recibe el suyo al «Aplicar», con la duración que
-          // pidió (`duracion_pedida_s` → su `planned_duration_s`).
+          // pidió (`duracion_pedida_s` → su `planned_duration_s`) y el marco que
+          // editó en «lo que se copia» (`marco_editado`, alrededor de SU principal).
           onPoner={async (e) => {
-            await poner({ workoutId: e.workout_id, ...(e.duracion_s != null ? { duracionPedidaS: Math.round(e.duracion_s) } : {}) });
+            await poner({
+              workoutId: e.workout_id,
+              ...(e.duracion_s != null ? { duracionPedidaS: Math.round(e.duracion_s) } : {}),
+              ...(e.marco ? { marcoEditado: e.marco } : {}),
+            });
           }}
         />
 

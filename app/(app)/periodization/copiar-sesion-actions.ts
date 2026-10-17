@@ -34,6 +34,13 @@
  * (nado; un bloque con otra duración, que ya reescala la principal) lo decide
  * ese módulo.
  *
+ * ── EL MARCO EDITADO (17-oct, «lo que se copia» editable) ───────────────────
+ * Si la fila lleva el marco que él editó en «Pide un entreno»
+ * (`marco_editado`: lo de antes y lo de después de la principal), la sesión
+ * es ESE marco + la principal de SU nivel, en vez del calculado: lo de antes
+ * va en el sitio del calentamiento, lo de después en el de la vuelta, y no
+ * hay resto aparte (ya lo dijo él). Sin él, todo como siempre.
+ *
  * ── LO QUE NO HACE, A PROPÓSITO ─────────────────────────────────────────────
  * No escribe NADA (ni en `workouts`, ni en `workout_assignments`, ni en
  * `session_segments`) y no publica nada en ningún destino externo: publicar es
@@ -64,6 +71,7 @@ import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { rellenoHastaLaDuracion, type RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
 import { medidaDelMarco, type MedidaDelMarco } from "@/lib/grupos/marco-del-grupo";
+import { marcoEditadoSchema, piezasDelMarco } from "@/lib/workouts/marco-editado";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -95,6 +103,24 @@ export interface SesionCompletaParaCopiar {
   relleno: RellenoDeLaSesion | null;
 }
 
+/**
+ * La sesión con el marco que él editó: lo de antes en el sitio del
+ * calentamiento y lo de después en el de la vuelta (texto, una parte por
+ * línea), sin resto aparte.
+ */
+function sesionConMarcoEditado(
+  base: SesionCompletaParaCopiar,
+  marco: z.infer<typeof marcoEditadoSchema>,
+): SesionCompletaParaCopiar {
+  const p = piezasDelMarco(marco);
+  return {
+    ...base,
+    calentamiento: p.antes ? { laps: p.antes, description: "" } : null,
+    vueltaALaCalma: p.despues ? { laps: p.despues, description: "" } : null,
+    relleno: null,
+  };
+}
+
 /** Pone `linea` delante de los laps de una pieza (o la crea si no la hay). */
 function conDelante(pieza: TrainingPeaksDual | null, linea: string | null): TrainingPeaksDual | null {
   if (!linea) return pieza;
@@ -116,6 +142,8 @@ const entradaSchema = z.object({
    * el resto salen del entreno de referencia del hueco (`marco-del-grupo.ts`).
    */
   assignment_id: z.string().uuid().nullable().optional(),
+  /** `workout_assignments.marco_editado`: el marco que él editó; manda sobre el calculado. */
+  marco_editado: marcoEditadoSchema.nullable().optional(),
 });
 
 export type ComponerSesionInput = z.input<typeof entradaSchema>;
@@ -312,6 +340,10 @@ export async function componerSesionParaCopiar(
   // Sin disciplina no se puede formatear ninguna pieza (fuerza, libre): se
   // devuelve el contexto y nada más, que es la verdad de lo que hay.
   if (!isDisciplineCode(disciplina)) return { ok: true, data: vacio };
+
+  // El marco que él editó manda sobre el calculado: su antes, la principal de
+  // ESTE peldaño (la de su nivel) y su después.
+  if (parsed.data.marco_editado) return { ok: true, data: sesionConMarcoEditado(vacio, parsed.data.marco_editado) };
 
   const [calRes, vueltaRes] = await Promise.all([
     resolucion.warmup_session_id

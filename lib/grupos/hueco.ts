@@ -31,6 +31,7 @@
 
 import { collectFamilyRungs } from "@/lib/periodization/assign-catalog-workouts";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 
 /** Un hueco del plan del grupo, tal como lo usa la lógica (ver `group_plan_slots`). */
 export interface HuecoDelGrupo {
@@ -73,6 +74,13 @@ export interface HuecoDelGrupo {
    * del atleta (el resto en Z1-Z2 lo pone `lib/library/pedido/relleno.ts`).
    */
   duracionPedidaS?: number | null;
+  /**
+   * El marco que editó en «lo que se copia» al ponerlo (lo de antes y lo de
+   * después de la principal; `lib/workouts/marco-editado.ts`); null = el
+   * calculado, o falta la migración 20261017200000. «Aplicar» lo lleva a
+   * `marco_editado` de cada atleta, alrededor de la principal de SU nivel.
+   */
+  marcoEditado?: MarcoEditado | null;
 }
 
 /** La escalera ordenada de una familia en un nivel (por `variation_index`). */

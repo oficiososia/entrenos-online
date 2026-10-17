@@ -155,18 +155,33 @@ export function textoDelResto(marco: Marco): { antes: string | null; despues: st
 }
 
 /**
+ * La sesión entera en TRES trozos: lo de antes de la principal (resto y
+ * calentamiento), la línea de la principal (con el contexto) y lo de después
+ * (resto y vuelta). Es lo que el cuadro editable parte y compara
+ * (`sesion-editable.ts`): el marco calculado.
+ */
+export function partesDeLaSesion(
+  marco: Marco,
+  principal: string,
+  contexto: string | null,
+): { antes: string[]; principal: string; despues: string[] } {
+  const u = marco.unidad;
+  const resto = textoDelResto(marco);
+  const antes: string[] = [];
+  const despues: string[] = [];
+  if (resto.antes) antes.push(resto.antes);
+  antes.push(`${medida(marco.calentamiento, u)} progresivo`);
+  if (resto.despues) despues.push(resto.despues);
+  if (marco.vuelta > 0) despues.push(`${medida(marco.vuelta, u)} Z1`);
+  return { antes, principal: contexto ? `${principal} (${contexto})` : principal, despues };
+}
+
+/**
  * La sesión entera en su notación, una parte por línea: lo que se enseña al
  * desplegar una propuesta y lo que se copia. La principal va tal cual; el
  * contexto, aparte.
  */
 export function lineasDeLaSesion(marco: Marco, principal: string, contexto: string | null): string[] {
-  const u = marco.unidad;
-  const resto = textoDelResto(marco);
-  const lineas: string[] = [];
-  if (resto.antes) lineas.push(resto.antes);
-  lineas.push(`${medida(marco.calentamiento, u)} progresivo`);
-  lineas.push(contexto ? `${principal} (${contexto})` : principal);
-  if (resto.despues) lineas.push(resto.despues);
-  if (marco.vuelta > 0) lineas.push(`${medida(marco.vuelta, u)} Z1`);
-  return lineas;
+  const p = partesDeLaSesion(marco, principal, contexto);
+  return [...p.antes, p.principal, ...p.despues];
 }

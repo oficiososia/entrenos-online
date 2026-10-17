@@ -33,6 +33,8 @@ import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
+import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
 
 export type { SupabaseLike };
 
@@ -69,21 +71,49 @@ export function anotarSinDuracionPedida(supabase: SupabaseLike): void {
 }
 
 /**
+ * El marco editado del hueco (`marco_editado`, migración 20261017200000), con
+ * el mismo trato que la duración: el PRIMER 42703 de un cliente se anota y ese
+ * cliente ya no la pide ni la escribe.
+ */
+const clientesSinMarcoEditado = new WeakSet<object>();
+
+/** ¿Ya sabemos que en esta base falta `marco_editado`? */
+export function sinMarcoEditado(supabase: SupabaseLike): boolean {
+  return clientesSinMarcoEditado.has(supabase);
+}
+
+/** Anota que en esta base falta `marco_editado`. */
+export function anotarSinMarcoEditado(supabase: SupabaseLike): void {
+  clientesSinMarcoEditado.add(supabase);
+}
+
+/**
  * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
- * el grupo; y con `duracion_pedida_s` si la migración está). `construir`
- * recibe la consulta ya con su `.select(...)` y le pone los filtros.
+ * el grupo; y con `duracion_pedida_s` y `marco_editado` si sus migraciones
+ * están). `construir` recibe la consulta ya con su `.select(...)` y le pone
+ * los filtros.
  */
 export async function leerHuecosDelGrupo(
   supabase: SupabaseLike,
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
-  if (!sinDuracionPedida(supabase)) {
-    const r =
-      (await construir(supabase.from("group_plan_slots").select(`${COLUMNAS_HUECO}, ${COLUMNA_DURACION}`))) ??
-      { data: null, error: null };
-    if (!faltaLaDuracionPedida(r.error)) return r;
-    anotarSinDuracionPedida(supabase);
+  for (let intento = 0; intento < 3; intento++) {
+    const opcionales = [
+      ...(sinDuracionPedida(supabase) ? [] : [COLUMNA_DURACION]),
+      ...(sinMarcoEditado(supabase) ? [] : [COLUMNA_MARCO_EDITADO]),
+    ];
+    const columnas = [COLUMNAS_HUECO, ...opcionales].join(", ");
+    const r = (await construir(supabase.from("group_plan_slots").select(columnas))) ?? { data: null, error: null };
+    if (opcionales.includes(COLUMNA_DURACION) && faltaLaDuracionPedida(r.error)) {
+      anotarSinDuracionPedida(supabase);
+      continue;
+    }
+    if (opcionales.includes(COLUMNA_MARCO_EDITADO) && faltaElMarcoEditado(r.error)) {
+      anotarSinMarcoEditado(supabase);
+      continue;
+    }
+    return r;
   }
   return (await construir(supabase.from("group_plan_slots").select(COLUMNAS_HUECO))) ?? { data: null, error: null };
 }
@@ -108,6 +138,7 @@ interface FilaHueco {
   updated_at?: string | null;
   carrera_id?: string | null;
   duracion_pedida_s?: number | null;
+  marco_editado?: unknown;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -133,6 +164,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     borrado: r.borrado_en != null,
     carreraId: r.carrera_id ?? null,
     duracionPedidaS: r.duracion_pedida_s ?? null,
+    marcoEditado: leerMarcoEditado(r.marco_editado),
   };
 }
 
@@ -801,12 +833,22 @@ async function filasDelPlan(
   const out: Array<Record<string, unknown>> = [];
   for (let i = 0; i < microIds.length; i += 20) {
     for (let page = 0; page < 20; page++) {
-      const { data, error } = await supabase
-        .from("workout_assignments")
-        .select(SELECT_FILA)
-        .in("microcycle_id", microIds.slice(i, i + 20))
-        .order("id")
-        .range(page * 1000, page * 1000 + 999);
+      const leer = (columnas: string) =>
+        supabase
+          .from("workout_assignments")
+          .select(columnas)
+          .in("microcycle_id", microIds.slice(i, i + 20))
+          .order("id")
+          .range(page * 1000, page * 1000 + 999);
+      // Con `marco_editado` si la migración 20261017200000 está; si no, sin él
+      // (la fila no lo trae y «Aplicar» no lo compara).
+      let { data, error } = sinMarcoEditado(supabase)
+        ? await leer(SELECT_FILA)
+        : await leer(`${SELECT_FILA}, ${COLUMNA_MARCO_EDITADO}`);
+      if (error && faltaElMarcoEditado(error)) {
+        anotarSinMarcoEditado(supabase);
+        ({ data, error } = await leer(SELECT_FILA));
+      }
       if (error) {
         console.error("[plan del grupo] leer filas del atleta", error.message);
         return null;
@@ -941,6 +983,8 @@ export async function cargarParaAplicar(
           groupSlotId: (r.group_slot_id as string | null) ?? null,
           groupSlotRevision: (r.group_slot_revision as number | null) ?? null,
           duracionS: (r.planned_duration_s as number | null) ?? null,
+          // `undefined` = la base no tiene la columna: no se compara.
+          ...(COLUMNA_MARCO_EDITADO in r ? { marcoEditado: leerMarcoEditado(r.marco_editado) } : {}),
         };
       });
     }

@@ -19,6 +19,7 @@ import {
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   rowsToCsv,
+  segmentosConMarco,
   sessionToTPRow,
   type ExportSegment,
   type ExportSession,
@@ -155,7 +156,8 @@ function assignmentToExportSession(
       plannedTss: assignment.planned_tss,
       phaseName,
       objectiveName: objName,
-      segments: [segment],
+      // Con el marco que él editó: su antes + la principal + su después.
+      segments: segmentosConMarco(segment, assignment.marco_editado),
     };
   }
 
