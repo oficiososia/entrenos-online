@@ -103,6 +103,25 @@ describe("PideUnEntreno", () => {
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 1261, duracion_s: 7200, origen: "tuyo" })));
   });
 
+  it("«Proponer uno nuevo» está sin haber buscado: busca primero y la propuesta entra en esa tabla", async () => {
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
+    proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: PROPUESTA } });
+    render(<PideUnEntreno />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+    await screen.findByText("IA · nueva");
+    expect(buscarEntreno).toHaveBeenCalledTimes(1);
+    expect(proponerConIA).toHaveBeenCalledTimes(1);
+    expect(proponerConIA).toHaveBeenCalledWith(expect.objectContaining({ texto: PEDIDO.texto, excluir: [] }));
+    expect(screen.getByText("Tuyo · N10 #1")).toBeTruthy();
+  });
+
+  it("sin deporte o sin zona no se ofrece «Proponer uno nuevo»", () => {
+    render(<PideUnEntreno />);
+    escribir("2 h bici");
+    expect(screen.queryByRole("button", { name: "Proponer uno nuevo" })).toBeNull();
+  });
+
   it("lo que falta se pregunta con botones", () => {
     render(<PideUnEntreno />);
     escribir("2 h bici");

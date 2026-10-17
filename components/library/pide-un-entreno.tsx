@@ -239,11 +239,27 @@ export function PideUnEntreno({
     setEstado(r.ok ? { fase: "lista", busqueda: r.data } : { fase: "error", mensaje: r.error });
   }
 
-  /** «Proponer uno nuevo»: UNA llamada por pulsación; no repite la tabla ni lo ya propuesto. */
-  async function proponerUnoNuevo(busqueda: BusquedaEnPantalla) {
+  /**
+   * «Proponer uno nuevo»: UNA llamada por pulsación; no repite la tabla ni lo
+   * ya propuesto. Sin búsqueda en pantalla, busca antes (la propuesta se
+   * enseña en la tabla de esa búsqueda y no debe repetir lo que ya tiene).
+   */
+  async function proponerUnoNuevo(enPantalla: BusquedaEnPantalla | undefined) {
     if (proponiendo) return;
     setProponiendo(true);
     setErrorDeLaIA(null);
+    let busqueda = enPantalla;
+    if (!busqueda) {
+      setEstado({ fase: "buscando" });
+      setAbierta(null);
+      const b = await buscarEntreno(entrada);
+      if (!b.ok) {
+        setProponiendo(false);
+        return setEstado({ fase: "error", mensaje: b.error });
+      }
+      setEstado({ fase: "lista", busqueda: b.data });
+      busqueda = b.data;
+    }
     const r = await proponerConIA({
       ...entrada,
       texto: busqueda.pedido.texto,
@@ -271,8 +287,9 @@ export function PideUnEntreno({
 
   const busqueda = "busqueda" in estado ? estado.busqueda : undefined;
   const filas = busqueda?.filas ?? [];
-  const sePuedeProponer = busqueda != null && busqueda.pedido.disciplina != null && busqueda.pedido.zona != null;
   const sePuedeBuscar = texto.trim().length > 0 && !pedido.falta.includes("disciplina") && !pedido.falta.includes("zona");
+  // Visible sin haber buscado: con deporte y zona en el texto ya se puede pedir.
+  const sePuedeProponer = busqueda != null ? busqueda.pedido.disciplina != null && busqueda.pedido.zona != null : sePuedeBuscar;
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
@@ -296,7 +313,7 @@ export function PideUnEntreno({
               type="button"
               variant="outline"
               className="min-h-11"
-              disabled={proponiendo}
+              disabled={proponiendo || estado.fase === "buscando"}
               aria-busy={proponiendo}
               onClick={() => proponerUnoNuevo(busqueda)}
             >
