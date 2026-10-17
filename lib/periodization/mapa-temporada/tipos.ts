@@ -15,7 +15,7 @@
  *   · tipo de bloque de fuerza: la fase de fuerza (`STRENGTH_PHASES`,
  *     lib/strength/catalog.ts: aa · mxs · conversion · mantenimiento);
  *   · zona de foco de una casilla: `ZoneCode` (lib/library/types.ts, Z1…Z8 —
- *     las mismas claves que `ZONE_IF`);
+ *     las mismas claves que `ZONE_IF`), una o varias (`ZonasDeFoco`);
  *   · prioridad y distancia de carrera: las de `event-windows.ts`;
  *   · tipo de semana: `MicrocycleType` (peak-weeks.ts);
  *   · gravedad del aviso: la de la proyección ATP (`proyeccion-atp.ts`).
@@ -25,7 +25,7 @@ import type { EventDistance, EventPriority } from "@/lib/planning/event-windows"
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 import type { RampDiscipline } from "@/lib/planning/ctl-objetivo";
 import type { AvisoProyeccion } from "@/lib/planning/proyeccion-atp";
-import type { ZoneCode } from "@/lib/library/types";
+import type { ZonasDeFoco } from "./zonas-de-foco";
 import type { StrengthPhase } from "@/lib/strength/catalog";
 import type { Discipline, Modality } from "@/lib/periodization/discipline-volume";
 import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map";
@@ -55,14 +55,16 @@ export type CargaDeCasilla = "normal" | "sin_carga";
  *   · `fase` — el tipo de bloque (`training_phases.code`). Sin ella, el cálculo
  *     usa `parametros.fase_si_en_blanco` y lo avisa (`carga_aproximada_sin_definir`);
  *   · `zona_foco` — la zona que se trabaja en ese deporte (`ZoneCode`, el
- *     vocabulario de la biblioteca): la carga se estima como rodaje + una parte
- *     (`pct_zona_foco`) en esa zona;
+ *     vocabulario de la biblioteca), o VARIAS («zona 5 y zona 7», 17-oct-2026:
+ *     `["Z5", "Z7"]`, ver `zonas-de-foco.ts`): la carga se estima como rodaje
+ *     + una parte (`pct_zona_foco`) en esa zona, repartida a partes iguales si
+ *     son varias;
  *   · `carga` — ver `CargaDeCasilla`;
  *   · `nota` — texto libre. No toca el cálculo: se devuelve tal cual.
  */
 export interface CasillaDeResistencia {
   fase?: TrainingPhaseCode | null;
-  zona_foco?: ZoneCode | null;
+  zona_foco?: ZonasDeFoco | null;
   carga?: CargaDeCasilla | null;
   nota?: string | null;
 }
@@ -343,7 +345,8 @@ export interface CasillaEnMapa {
   fase: TrainingPhaseCode | null;
   /** `true` = el entrenador no la puso: es `fase_si_en_blanco`. */
   fase_supuesta: boolean;
-  zona_foco: ZoneCode | null;
+  /** Una zona, varias (ordenadas) o ninguna: `zonasDeFoco` la da como lista. */
+  zona_foco: ZonasDeFoco | null;
   carga: CargaDeCasilla | null;
   /** Tal cual la escribió el entrenador. */
   nota: string | null;

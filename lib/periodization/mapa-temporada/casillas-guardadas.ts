@@ -8,7 +8,9 @@
  * existencia de la fila) y la frase libre del entrenador para ese deporte
  * (`intent_text` = la nota de la casilla). La migración
  * 20261014163000_mapa_temporada_casillas le añade `phase_code`, `focus_zone`
- * y `load_mode`.
+ * y `load_mode`. La zona de foco puede ser VARIAS («Z5 + Z7»): en `focus_zone`
+ * van unidas por comas («Z5,Z7»), lo que permite la migración
+ * 20261017120000_mapa_temporada_varias_zonas (`zonas-de-foco.ts`).
  *
  * LA REGLA de lectura (la misma que /periodization/[id]/objetivos):
  *   · un bloque SIN filas = los cuatro deportes entran EN BLANCO;
@@ -26,9 +28,9 @@
 
 import { isTrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASES, type StrengthPhase } from "@/lib/strength/catalog";
-import { VALID_ZONE_CODES, type ZoneCode } from "@/lib/library/types";
 import { DEPORTES_DEL_MAPA, estadoDeCasilla, notaDeCasilla, type DeporteDelMapa } from "./borrador";
 import type { CasillaDeFuerza, CasillaDeResistencia, TiposDeBloque } from "./tipos";
+import { zonaDeFoco, zonaDeFocoAColumna } from "./zonas-de-foco";
 
 /** Una fila de `mesocycle_discipline_intent` en lo que al mapa le importa. */
 export interface FilaDeCasilla {
@@ -42,10 +44,6 @@ export interface FilaDeCasilla {
 
 function esDeporte(v: unknown): v is DeporteDelMapa {
   return typeof v === "string" && (DEPORTES_DEL_MAPA as readonly string[]).includes(v);
-}
-
-function esZona(v: unknown): v is ZoneCode {
-  return typeof v === "string" && (VALID_ZONE_CODES as readonly string[]).includes(v);
 }
 
 function esFaseDeFuerza(v: unknown): v is StrengthPhase {
@@ -70,7 +68,7 @@ export function filasACasillas(filas: ReadonlyArray<Partial<FilaDeCasilla>>): Ti
       continue;
     }
     const fase = isTrainingPhaseCode(f.phase_code) ? f.phase_code : null;
-    const zona_foco = esZona(f.focus_zone) ? f.focus_zone : null;
+    const zona_foco = zonaDeFoco(f.focus_zone);
     const carga = f.load_mode === "sin_carga" ? "sin_carga" : null;
     tipos[d] =
       fase == null && zona_foco == null && carga == null && nota == null
@@ -108,7 +106,7 @@ export function casillasAFilas(mesocycleId: string, tipos: TiposDeBloque): FilaD
       discipline_code: d,
       intent_text: nota,
       phase_code: r.fase ?? null,
-      focus_zone: r.zona_foco ?? null,
+      focus_zone: zonaDeFocoAColumna(r.zona_foco),
       load_mode: r.carga === "sin_carga" ? "sin_carga" : null,
     });
   }
@@ -118,4 +116,14 @@ export function casillasAFilas(mesocycleId: string, tipos: TiposDeBloque): FilaD
 /** ¿Usan las filas algo que solo existe con la migración 20261014163000? */
 export function usaColumnasNuevas(filas: readonly FilaDeCasilla[]): boolean {
   return filas.some((f) => f.phase_code != null || f.focus_zone != null || f.load_mode != null);
+}
+
+/** ¿Lleva alguna fila varias zonas de foco (solo caben con la migración 20261017120000)? */
+export function usaVariasZonas(filas: readonly FilaDeCasilla[]): boolean {
+  return filas.some((f) => f.focus_zone != null && f.focus_zone.includes(","));
+}
+
+/** Las mismas filas con UNA zona de foco, la primera (para guardar sin la migración 20261017120000). */
+export function conLaPrimeraZona(filas: readonly FilaDeCasilla[]): FilaDeCasilla[] {
+  return filas.map((f) => (f.focus_zone?.includes(",") ? { ...f, focus_zone: f.focus_zone.split(",")[0]! } : f));
 }

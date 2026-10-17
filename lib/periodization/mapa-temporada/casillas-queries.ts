@@ -10,6 +10,9 @@
  *   · sin su política (el plan de un GRUPO no podía tener filas: 42501), no
  *     se guarda nada de las casillas y se devuelve el mismo aviso. Los
  *     bloques en sí (fechas, objetivo, horas) los guarda quien llama.
+ *   · sin la migración 20261017120000_mapa_temporada_varias_zonas, una
+ *     casilla con VARIAS zonas de foco choca con el CHECK de `focus_zone`
+ *     (23514): se guarda con la primera zona y se avisa.
  * Nunca lanza.
  *
  * Lo llaman la lectura del mapa del grupo (`lib/grupos/mapa-del-grupo-queries.ts`)
@@ -19,7 +22,14 @@
 
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 import { DEPORTES_DEL_MAPA } from "./borrador";
-import { casillasAFilas, filasACasillas, usaColumnasNuevas, type FilaDeCasilla } from "./casillas-guardadas";
+import {
+  casillasAFilas,
+  conLaPrimeraZona,
+  filasACasillas,
+  usaColumnasNuevas,
+  usaVariasZonas,
+  type FilaDeCasilla,
+} from "./casillas-guardadas";
 import type { TiposDeBloque } from "./tipos";
 
 export interface SupabaseLike {
@@ -31,6 +41,11 @@ export const MIGRACION_CASILLAS = "20261014163000_mapa_temporada_casillas";
 
 export const MENSAJE_CASILLAS_PENDIENTE =
   `Los bloques se han guardado, pero el tipo de bloque, la zona de foco y «sin carga» de cada deporte no: falta aplicar un cambio en la base de datos (${MIGRACION_CASILLAS}).`;
+
+export const MIGRACION_VARIAS_ZONAS = "20261017120000_mapa_temporada_varias_zonas";
+
+export const MENSAJE_VARIAS_ZONAS_PENDIENTE =
+  `Los bloques se han guardado, pero donde pusiste varias zonas de foco solo se ha guardado la primera: falta aplicar un cambio en la base de datos (${MIGRACION_VARIAS_ZONAS}).`;
 
 const COLUMNAS_BASE = "mesocycle_id, discipline_code, intent_text";
 const COLUMNAS_NUEVAS = "phase_code, focus_zone, load_mode";
@@ -104,6 +119,12 @@ export async function guardarCasillas(
               filas.map(({ mesocycle_id, discipline_code, intent_text }) => ({ mesocycle_id, discipline_code, intent_text })),
               { onConflict: "mesocycle_id,discipline_code" },
             ));
+        }
+        if (error && error.code === "23514" && usaVariasZonas(filas)) {
+          aviso ??= MENSAJE_VARIAS_ZONAS_PENDIENTE;
+          ({ error } = await supabase
+            .from("mesocycle_discipline_intent")
+            .upsert(conLaPrimeraZona(filas), { onConflict: "mesocycle_id,discipline_code" }));
         }
         if (error) {
           if (esSinPermiso(error) || isMissingRelationError(error)) return { ok: true, aviso: MENSAJE_CASILLAS_PENDIENTE };

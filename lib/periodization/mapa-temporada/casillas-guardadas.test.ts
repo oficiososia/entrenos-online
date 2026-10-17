@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { casillasAFilas, filasACasillas, usaColumnasNuevas } from "./casillas-guardadas";
+import { casillasAFilas, conLaPrimeraZona, filasACasillas, usaColumnasNuevas, usaVariasZonas } from "./casillas-guardadas";
 import type { TiposDeBloque } from "./tipos";
 
 describe("la casilla de cada deporte ↔ mesocycle_discipline_intent", () => {
@@ -40,6 +40,17 @@ describe("la casilla de cada deporte ↔ mesocycle_discipline_intent", () => {
     expect(vuelta.ciclismo).toBeNull();
     expect("carrera" in vuelta).toBe(false); // en blanco
     expect(vuelta.gimnasio).toEqual({ fase: "mxs", nota: "2 días" });
+  });
+
+  it("varias zonas de foco: «Z5,Z7» en la columna, y de vuelta la lista", () => {
+    const filas = casillasAFilas("m1", { carrera: { fase: "base", zona_foco: ["Z7", "Z5"] } });
+    const carrera = filas.find((f) => f.discipline_code === "carrera")!;
+    expect(carrera.focus_zone).toBe("Z5,Z7");
+    expect(usaVariasZonas(filas)).toBe(true);
+    expect(filasACasillas(filas).carrera).toEqual({ fase: "base", zona_foco: ["Z5", "Z7"], carga: null, nota: null });
+    // Sin la migración 20261017120000: la primera zona.
+    expect(conLaPrimeraZona(filas).find((f) => f.discipline_code === "carrera")!.focus_zone).toBe("Z5");
+    expect(usaVariasZonas(casillasAFilas("m1", { carrera: { zona_foco: "Z5" } }))).toBe(false);
   });
 
   it("solo una nota (sin la migración nueva) también se guarda y se lee", () => {

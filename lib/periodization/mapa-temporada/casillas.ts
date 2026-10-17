@@ -9,6 +9,7 @@
  */
 
 import type { ParametrosMapaTemporada } from "./parametros";
+import { zonaDeFoco, zonasDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
   CasillaDeFuerzaEnMapa,
@@ -36,7 +37,7 @@ export function resolverCasilla(
     return { estado: "no_entra", fase: null, fase_supuesta: false, zona_foco: null, carga: null, nota: null };
   }
   const fase = crudo?.fase ?? null;
-  const zona_foco = crudo?.zona_foco ?? null;
+  const zona_foco = zonaDeFoco(crudo?.zona_foco);
   const carga = crudo?.carga ?? null;
   const definida = fase != null || zona_foco != null || carga != null;
   return {
@@ -64,6 +65,10 @@ export function resolverCasillaDeFuerza(bloque: BloqueMapa): CasillaDeFuerzaEnMa
  *     foco si están las dos: es la orden más restrictiva, y se avisa
  *     (`zona_foco_sin_carga`);
  *   · `zona_foco` → `pct_zona_foco` en la zona y el resto en `zona_rodaje`.
+ *     Con VARIAS zonas («Z5 + Z7») ese `pct_zona_foco` se reparte a partes
+ *     iguales entre ellas (20 % → 10 % en Z5 y 10 % en Z7): elegir más zonas
+ *     no hace el bloque más duro, cambia dónde va la parte de calidad.
+ *     `[SUPOSICIÓN]` — si quiere otro reparto, lo dirá.
  * Se convierte en TSS con `computeZoneWeightedTss` y `ZONE_IF` (target-tss.ts).
  */
 export function mezclaDeCasilla(
@@ -71,11 +76,12 @@ export function mezclaDeCasilla(
   params: ParametrosMapaTemporada,
 ): Array<{ zone_code: string; target_pct: number }> | null {
   if (casilla.carga === "sin_carga") return [{ zone_code: params.zona_rodaje, target_pct: 100 }];
-  if (casilla.zona_foco != null) {
+  const zonas = zonasDeFoco(casilla.zona_foco);
+  if (zonas.length > 0) {
     const p = Math.min(100, Math.max(0, params.pct_zona_foco));
     return [
       { zone_code: params.zona_rodaje, target_pct: 100 - p },
-      { zone_code: casilla.zona_foco, target_pct: p },
+      ...zonas.map((z) => ({ zone_code: z, target_pct: p / zonas.length })),
     ];
   }
   return null;
