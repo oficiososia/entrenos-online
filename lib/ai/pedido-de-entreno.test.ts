@@ -183,6 +183,24 @@ describe("proponerEntreno", () => {
     expect(segundo).toMatch(/lleva 60’ de trabajo en Z4 y el peldaño más grande de N10 lleva 32’/);
   });
 
+  it("la serie que él DICTA manda: ni «más dura que lo suyo» ni «no repitas» la tumban (17-oct)", async () => {
+    const entrada: EntradaDelPedido = {
+      pedido: leerPedido("2 horas de bici con series en z4 tres series de 6 minutos con 4 de recuperacion"),
+      nivel: 10,
+      peldanosDeLaCelda: [],
+      suyos: ["4x2’ PZ4 r=2’ PZ1"],
+      // Lo ya propuesto en esa pantalla: al pulsar otra vez, la IA no debe inventarse otra serie.
+      excluir: ["3x6’ PZ4 r=4’ PZ1"],
+    };
+    const generar = proveedor({ ...BUENA, principal: "3x6’ PZ4 r=4’ PZ1" });
+    const r = await proponerEntreno(entrada, { generar, registrarUso: vi.fn(async () => null) });
+    expect(r.propuesta?.violaciones).toEqual([]);
+    expect(r.ok).toBe(true);
+    expect(generar).toHaveBeenCalledTimes(1);
+    const prompt = (generar.mock.calls[0] as unknown as [{ prompt: string }])[0].prompt;
+    expect(prompt).not.toMatch(/propón OTRO/);
+  });
+
   it("si vuelve a fallar: se devuelve con lo que falla, y no hay tercera llamada", async () => {
     const generar = proveedor(MALA, MALA, BUENA);
     const r = await proponerEntreno(CARRERA_Z4, { generar, registrarUso: vi.fn(async () => null) });

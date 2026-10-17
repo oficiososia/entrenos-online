@@ -165,8 +165,21 @@ export interface EntradaDelPedido {
   suyos?: readonly string[];
 }
 
+/**
+ * ¿Él DICTÓ la serie («tres series de 6 minutos con 4 de recuperación»)? Con
+ * repeticiones y lo que dura cada una no hay nada que inventar: la principal
+ * es la que pidió. Entonces ni «más dura que lo suyo» (`contraLoSuyo`) ni la
+ * lista de «no repitas» (`excluir`) la pueden tumbar: lo primero rechazaba su
+ * propia orden y lo segundo, al pulsar otra vez, le pedía a la vez «respeta
+ * 3x6’» y «no repitas 3x6’», y la IA se inventaba un 4x4’ (17-oct). PURA.
+ */
+export function serieDictada(pedido: Pick<EntradaDelPedido["pedido"], "serie">): boolean {
+  return pedido.serie != null && pedido.serie.repeticiones != null && pedido.serie.trabajo != null;
+}
+
 /** El texto excluido con el que coincide (misma `firmaExacta`), o `null`. */
 export function excluidoIgual(entrada: EntradaDelPedido, principal: string): string | null {
+  if (serieDictada(entrada.pedido)) return null;
   const lista = entrada.excluir ?? [];
   const d = entrada.pedido.disciplina;
   const z = entrada.pedido.zona;
@@ -264,7 +277,7 @@ export function construirPromptDelPedido(
   if (pedido.pieza) partes.push(`La pieza que quiere: ${pedido.pieza}.`);
   const serie = pedido.serie ? frasesDeLaSerie(pedido.serie) : null;
   if (serie) partes.push(`La serie que pide: ${serie}. Respétala tal cual.`);
-  if (entrada.excluir && entrada.excluir.length > 0) {
+  if (entrada.excluir && entrada.excluir.length > 0 && !serieDictada(pedido)) {
     partes.push(
       "Ya tiene estos; propón OTRO, distinto de todos (ni el mismo con otras palabras):\n" +
         entrada.excluir.map((x) => `- ${x}`).join("\n"),
@@ -366,7 +379,8 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
   const violaciones = [...verificacion.violaciones];
   const igual = excluidoIgual(entrada, principal);
   if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
-  violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel, bandaDeDosis(pedido)));
+  // La serie que él dictó es su orden: no se compara con lo suyo.
+  if (!serieDictada(pedido)) violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel, bandaDeDosis(pedido)));
   // El terreno lo dice el PEDIDO: un «subiendo puerto» de la IA en un pedido
   // en llano no sube ningún tope (B1) y no se enseña como si valiera.
   if (!esContextoDePuerto(entrada.pedido.contexto) && esContextoDePuerto(o.contexto)) {
