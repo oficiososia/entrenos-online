@@ -931,6 +931,8 @@ function ExportSection({
       override_cooldown_session_id: assignment.override_cooldown_session_id,
       // Puesta con su duración («Pide un entreno»): el resto en Z1-Z2 va dentro.
       duracion_pedida_s: assignment.planned_duration_s ?? null,
+      // Si viene de un hueco del grupo, el marco (calentar y soltar) es el común.
+      assignment_id: assignment.id,
     })
       .then((res) => {
         if (!vivo) return;
@@ -953,6 +955,7 @@ function ExportSection({
   }, [
     showCopyDual,
     workoutId,
+    assignment.id,
     assignment.override_warmup_session_id,
     assignment.override_cooldown_session_id,
     assignment.planned_duration_s,

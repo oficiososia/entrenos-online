@@ -63,6 +63,7 @@ import {
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { rellenoHastaLaDuracion, type RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
+import { medidaDelMarco, type MedidaDelMarco } from "@/lib/grupos/marco-del-grupo";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -109,6 +110,12 @@ const entradaSchema = z.object({
   override_cooldown_session_id: z.string().uuid().nullable().optional(),
   /** La duración con la que se puso (`planned_duration_s`): trae el resto en Z1-Z2. */
   duracion_pedida_s: z.number().int().positive().nullable().optional(),
+  /**
+   * `workout_assignments.id`, si se compone una fila concreta: si viene de un
+   * hueco del grupo (bici o carrera, con duración pedida), el calentamiento y
+   * el resto salen del entreno de referencia del hueco (`marco-del-grupo.ts`).
+   */
+  assignment_id: z.string().uuid().nullable().optional(),
 });
 
 export type ComponerSesionInput = z.input<typeof entradaSchema>;
@@ -145,6 +152,57 @@ const SELECT_SEGMENTOS =
  * biblioteca, para que la misma pieza copiada desde los dos sitios diga lo
  * mismo.
  */
+/**
+ * La medida del entreno de REFERENCIA del hueco del grupo del que viene la
+ * fila (`workout_assignments.group_slot_id` → `group_plan_slots.workout_id`),
+ * o `null` si la fila no viene de un hueco o el hueco no tiene entreno. Un
+ * fallo de lectura se registra y deja el marco del atleta: es la cuenta de
+ * siempre, no un «no hay datos» inventado.
+ */
+async function referenciaDelHueco(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  assignmentId: string,
+  measure: "meters" | "seconds",
+): Promise<(MedidaDelMarco & { disciplina: string | null }) | null> {
+  const fila = await supabase.from("workout_assignments").select("group_slot_id").eq("id", assignmentId).maybeSingle();
+  if (fila.error) {
+    console.error("[componerSesionParaCopiar] fallo leyendo la fila (marco del grupo):", fila.error);
+    return null;
+  }
+  const slotId = fila.data?.group_slot_id;
+  if (!slotId) return null;
+  const hueco = await supabase.from("group_plan_slots").select("workout_id").eq("id", slotId).maybeSingle();
+  if (hueco.error) {
+    console.error("[componerSesionParaCopiar] fallo leyendo el hueco del grupo:", hueco.error);
+    return null;
+  }
+  const refId = hueco.data?.workout_id;
+  if (refId == null) return null;
+  const ref = await supabase
+    .from("workouts")
+    .select("workout_blocks(target_duration_seconds, target_volume_meters, disciplines(code), athlete_levels(n))")
+    .eq("id", refId)
+    .maybeSingle();
+  if (ref.error) {
+    console.error("[componerSesionParaCopiar] fallo leyendo el entreno de referencia del hueco:", ref.error);
+    return null;
+  }
+  const b = pick(
+    ref.data?.workout_blocks as Embed<{
+      target_duration_seconds: number | null;
+      target_volume_meters: number | null;
+      disciplines: Embed<{ code: string }>;
+      athlete_levels: Embed<{ n: number }>;
+    }>,
+  );
+  if (!b) return null;
+  return {
+    disciplina: pick(b.disciplines)?.code ?? null,
+    tamanoPrincipal: (measure === "meters" ? b.target_volume_meters : b.target_duration_seconds) ?? null,
+    nivel: pick(b.athlete_levels)?.n ?? null,
+  };
+}
+
 function aSegmentosDePieza(
   filas: FilaSegmento[] | null,
   servidas?: Array<{ index: number; text: string }>,
@@ -184,7 +242,7 @@ export async function componerSesionParaCopiar(
   if (!parsed.success) {
     return { ok: false, error: "Petición inválida para componer la sesión." };
   }
-  const { workout_id, override_warmup_session_id, override_cooldown_session_id, duracion_pedida_s } = parsed.data;
+  const { workout_id, override_warmup_session_id, override_cooldown_session_id, duracion_pedida_s, assignment_id } = parsed.data;
 
   try {
     await requireUser();
@@ -295,8 +353,18 @@ export async function componerSesionParaCopiar(
      La vuelta a la calma NO se escala (no hay ratio calibrado para cooldown —
      mismo motivo que en la ficha del bloque). */
   const { config, measure } = scalingConfigForDiscipline(disciplina);
-  const tamanoPrincipal =
-    measure === "meters" ? bloque?.target_volume_meters : bloque?.target_duration_seconds;
+  // Una fila de un hueco del grupo (bici, carrera, con duración pedida): el
+  // marco es el de la referencia del hueco, igual para todos los subgrupos.
+  const marco = medidaDelMarco({
+    disciplina,
+    duracionPedidaS: duracion_pedida_s ?? null,
+    propia: {
+      tamanoPrincipal: (measure === "meters" ? bloque?.target_volume_meters : bloque?.target_duration_seconds) ?? null,
+      nivel: pick(bloque?.athlete_levels)?.n ?? null,
+    },
+    referencia: assignment_id && duracion_pedida_s ? await referenciaDelHueco(supabase, assignment_id, measure) : null,
+  });
+  const tamanoPrincipal = marco.tamanoPrincipal;
 
   /**
    * Entradas del escalado, o `null` si la pieza queda FUERA DE ALCANCE.
@@ -356,7 +424,7 @@ export async function componerSesionParaCopiar(
   const relleno = rellenoHastaLaDuracion({
     disciplina,
     zona: pick(bloque?.zones)?.code ?? null,
-    nivel: pick(bloque?.athlete_levels)?.n ?? null,
+    nivel: marco.nivel,
     principal: entrenoRes.data.description ?? "",
     duracionS: duracion_pedida_s ?? null,
     objetivoDelBloqueS: bloque?.target_duration_seconds ?? null,
