@@ -132,6 +132,8 @@ interface AthleteFichaProps {
   material: React.ReactNode;
   notasPrivadas: React.ReactNode;
   conexiones: React.ReactNode;
+  /** Problemas de técnica de natación (`TecnicaNatacionCard`), se guarda sola. */
+  tecnicaNatacion?: React.ReactNode;
   /**
    * Herencia del GRUPO del atleta (lib/grupos/quien-manda.ts), ya montada por
    * la página. `ciclo.nota` se pinta junto al ciclo de recuperación y, si
@@ -184,6 +186,7 @@ export function AthleteFicha({
   material,
   notasPrivadas,
   conexiones,
+  tecnicaNatacion,
   grupo,
 }: AthleteFichaProps) {
   const [isPending, startTransition] = React.useTransition();
@@ -265,6 +268,10 @@ export function AthleteFicha({
           <FichaCard title="Material y entorno">
             {material}
           </FichaCard>
+
+          {tecnicaNatacion ? (
+            <FichaCard title="Técnica de natación">{tecnicaNatacion}</FichaCard>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-3">

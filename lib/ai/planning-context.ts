@@ -35,6 +35,13 @@ export interface PlanningChatContext {
   athleteId?: string;
   /** Nombre legible del atleta (para que el agente lo cite sin otra llamada). */
   athleteName?: string;
+  /**
+   * GRUPO del turno, si el hilo es de un grupo (Swim Pro usa sus carencias de
+   * técnica guardadas: `generate_swim_technique_block` con `group_id`).
+   */
+  groupId?: string;
+  /** Nombre legible del grupo. */
+  groupName?: string;
   /** UUID de la periodización activa. */
   periodizationId?: string;
   /** UUID del microciclo activo (semana en curso o seleccionada). */
@@ -155,6 +162,12 @@ export function buildPlanningContextSection(context: unknown): string {
   } else if (context.surface === "chat") {
     // /chat: la pantalla no fija atleta. Que el copiloto LO SEPA y lo pida.
     lines.push(...buildNoAthleteLines(context));
+  }
+
+  const groupId = sanitizeLine(context.groupId, 64);
+  const groupName = sanitizeLine(context.groupName, 80);
+  if (groupId) {
+    lines.push(`- Grupo: ${groupName ?? "sin nombre"} (id: ${groupId}). Para técnica de natación del grupo, pasa group_id.`);
   }
 
   if (context.currentPhase) {

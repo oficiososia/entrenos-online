@@ -25,6 +25,8 @@ import { EditorDeHoras, errorDeHoras, valoresDeHoras, type ValoresDeHoras } from
 import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes/athlete-goal-events-card";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
+import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
+import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
 import { CICLOS_DE_GRUPO, textoCiclo } from "@/lib/grupos/grupos";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { MiembroDeGrupo } from "@/lib/grupos/grupos-queries";
@@ -63,15 +65,41 @@ export function CabeceraDelGrupo({ grupo, atletas }: { grupo: GrupoDeLaFicha; at
   );
 }
 
-/** Pestaña GRUPO: lo que decide y sus atletas. */
-export function PestanaGrupo({ grupo, miembros }: { grupo: GrupoDeLaFicha; miembros: MiembroDeGrupo[] }) {
+/** Pestaña GRUPO: lo que decide, lo que se trabaja en técnica y sus atletas. */
+export function PestanaGrupo({
+  grupo,
+  miembros,
+  tecnica,
+}: {
+  grupo: GrupoDeLaFicha;
+  miembros: MiembroDeGrupo[];
+  /** Lo que se trabaja en técnica de natación (`athlete_groups.tecnica_natacion`). */
+  tecnica?: TecnicaLeida;
+}) {
   return (
     <div className="flex flex-col gap-4">
       <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${grupo.id}`} />} className="min-h-11 self-start">
         Importar atletas a este grupo
       </Button>
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
+        <div className="flex flex-col gap-4">
+          <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
+          {tecnica ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Técnica de natación</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <TecnicaNatacionCard
+                  destino={{ tipo: "grupo", id: grupo.id }}
+                  inicial={tecnica.estado === "ok" ? tecnica.tecnica : null}
+                  pendiente={tecnica.estado === "pendiente"}
+                  errorDeLectura={tecnica.estado === "error"}
+                />
+              </CardContent>
+            </Card>
+          ) : null}
+        </div>
         <Miembros grupo={grupo} miembros={miembros} />
       </div>
     </div>

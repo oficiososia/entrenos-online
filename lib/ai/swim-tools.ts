@@ -42,9 +42,10 @@ import {
   missingMetersQuestion,
 } from "@/lib/ai/swim/warmup-proposals";
 import { generateSwimTechniqueBlock } from "@/lib/ai/swim/technique-block";
+import { carenciaConGuardadas } from "@/lib/athletes/tecnica-natacion";
+import { leerTecnicaDelTurno } from "@/lib/athletes/tecnica-natacion-queries";
 import {
   SWIM_CARENCIAS,
-  classifySwimCarencia,
   knownCarenciasLabel,
   missingTechniqueMetersQuestion,
 } from "@/lib/ai/swim/technique-drills";
@@ -1106,15 +1107,25 @@ export const proposeSwimWarmupsTool = tool({
  */
 export const generateSwimTechniqueBlockTool = tool({
   description:
-    "Crea un BLOQUE DE TÉCNICA de natación para corregir una CARENCIA concreta que el entrenador ha detectado en un atleta ('se le cae el codo en el agarre', 'necesita respiración bilateral', 'patada floja', 'se le va la cadera'). Devuelve ejercicios NOMBRADOS con su foco, sus cues y su material — nunca '4x50 técnica' a secas. Pásale la carencia EN LAS PALABRAS DEL ENTRENADOR, sin reformularla. METROS (ver LEY: PROPÓN, NO INTERROGUES): si el coach ha dicho los metros pásalos en meters_m; si ha dicho minutos, en duration_min. Si no ha dicho ninguna de las dos pero SÍ tienes contexto (la celda abierta, el entreno del que habláis), PROPÓN un tamaño razonable para un bloque de técnica y DECLÁRALO en tu respuesta ('asumo 600 m; dime si prefieres otro'). Omite ambos solo si no tienes con qué proponer: la tool devolverá status='faltan_metros'. Proponer declarándolo está bien; colar un número sin avisar de que es tuyo, no. NO persiste: el coach acepta en la card.",
+    "Crea un BLOQUE DE TÉCNICA de natación para corregir una CARENCIA concreta que el entrenador ha detectado en un atleta ('se le cae el codo en el agarre', 'necesita respiración bilateral', 'patada floja', 'se le va la cadera'). Devuelve ejercicios NOMBRADOS con su foco, sus cues y su material — nunca '4x50 técnica' a secas. Pásale la carencia EN LAS PALABRAS DEL ENTRENADOR, sin reformularla. TÉCNICA GUARDADA: si el turno es de un atleta (athlete_id) o de un grupo (group_id), pásalo; si el coach pide técnica SIN decir cuál ('mete técnica', 'un bloque de técnica para él'), omite carencia y la tool usa las carencias guardadas de ese atleta o de ese grupo (en el grupo, solo las del grupo). METROS (ver LEY: PROPÓN, NO INTERROGUES): si el coach ha dicho los metros pásalos en meters_m; si ha dicho minutos, en duration_min. Si no ha dicho ninguna de las dos pero SÍ tienes contexto (la celda abierta, el entreno del que habláis), PROPÓN un tamaño razonable para un bloque de técnica y DECLÁRALO en tu respuesta ('asumo 600 m; dime si prefieres otro'). Omite ambos solo si no tienes con qué proponer: la tool devolverá status='faltan_metros'. Proponer declarándolo está bien; colar un número sin avisar de que es tuyo, no. NO persiste: el coach acepta en la card.",
   inputSchema: z.object({
     carencia: z
       .string()
-      .min(3)
       .max(500)
+      .optional()
       .describe(
-        "La carencia EN PALABRAS DEL ENTRENADOR, literal ('se le cae el codo en el agarre'). No la reformules ni la traduzcas a jerga.",
+        "La carencia EN PALABRAS DEL ENTRENADOR, literal ('se le cae el codo en el agarre'). No la reformules ni la traduzcas a jerga. Omítela si pide técnica sin decir cuál: se usan las guardadas del atleta o del grupo.",
       ),
+    athlete_id: z
+      .string()
+      .uuid()
+      .optional()
+      .describe("Atleta del turno (del CONTEXTO o el que nombre el coach). Sus carencias guardadas se usan si no se dice cuál. Nunca lo inventes."),
+    group_id: z
+      .string()
+      .uuid()
+      .optional()
+      .describe("Grupo del turno, si se pide para un grupo. Manda sobre athlete_id: se usan las carencias del GRUPO (si no tiene, ninguna). Nunca lo inventes."),
     meters_m: z
       .number()
       .int()
@@ -1181,9 +1192,19 @@ export const generateSwimTechniqueBlockTool = tool({
       }
     }
 
+    // Lo GUARDADO del atleta o del grupo del turno: solo cuenta si el coach
+    // no nombra la carencia (lo que dice manda; `carenciaConGuardadas`).
+    const supabase = await createClient();
+    const turno = await leerTecnicaDelTurno(supabase, {
+      athleteId: input.athlete_id ?? null,
+      groupId: input.group_id ?? null,
+    });
+    if (turno.aviso) baseWarnings.push(turno.aviso);
+    const carenciaTexto = input.carencia?.trim() || "técnica";
+
     // La pregunta se resuelve AQUÍ, sin pagar una llamada al modelo para
     // devolver una pregunta (mismo criterio que `propose_swim_warmups`).
-    const match = classifySwimCarencia(input.carencia);
+    const match = carenciaConGuardadas(carenciaTexto, turno.tecnica, turno.de).match;
     if (!input.meters_m && !input.duration_min) {
       return {
         persisted: false,
@@ -1193,20 +1214,22 @@ export const generateSwimTechniqueBlockTool = tool({
         question: missingTechniqueMetersQuestion(
           match.code ? SWIM_CARENCIAS[match.code].label : null,
         ),
-        carencia: input.carencia,
+        carencia: carenciaTexto,
         carencia_code: match.code,
         carencia_label: match.code ? SWIM_CARENCIAS[match.code].label : null,
+        carencias_detectadas: match.all,
         carencias_conocidas: knownCarenciasLabel(),
         drills: [],
         warnings: baseWarnings,
       };
     }
 
-    const supabase = await createClient();
     let result;
     try {
       result = await generateSwimTechniqueBlock(supabase, {
-        carencia_text: input.carencia,
+        carencia_text: carenciaTexto,
+        tecnica_guardada: turno.tecnica,
+        tecnica_de: turno.de,
         meters_m: input.meters_m ?? null,
         duration_min: input.duration_min ?? null,
         level_n: input.level_n,

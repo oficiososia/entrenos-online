@@ -465,3 +465,48 @@ describe("buildTechniquePrompt", () => {
     expect(p).toMatch(/no te inventes un diagnóstico/i);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* 7. La técnica GUARDADA del atleta o del grupo (17-oct-2026)                 */
+/* -------------------------------------------------------------------------- */
+
+describe("carencias guardadas", () => {
+  const GUARDADA = { carencias: ["patada" as const, "respiracion" as const], nota: "respira solo a la derecha" };
+
+  it("si pide técnica SIN decir cuál, usa las guardadas y lo avisa", async () => {
+    const { fn, calls } = generatorReturning(GOOD_OUTPUT);
+    const res = await generateSwimTechniqueBlock(
+      fakeSupabase,
+      { carencia_text: "técnica", meters_m: 600, tecnica_guardada: GUARDADA, tecnica_de: "el grupo Máster" },
+      { generate: fn, search: searchOk },
+    );
+    // En el orden del repertorio, no en el que se guardaron.
+    expect(res.carencias_detected).toEqual(["respiracion", "patada"]);
+    expect(res.carencia_code).toBe("respiracion");
+    expect(res.warnings.join(" ")).toMatch(/uso lo guardado de el grupo Máster/);
+    expect(res.warnings.join(" ")).not.toMatch(/No he sabido identificar/);
+    expect(calls[0].prompt).toContain("respira solo a la derecha");
+  });
+
+  it("lo que dice el coach manda sobre lo guardado", async () => {
+    const { fn } = generatorReturning(GOOD_OUTPUT);
+    const res = await generateSwimTechniqueBlock(
+      fakeSupabase,
+      { carencia_text: "se le cae el codo en el agarre", meters_m: 600, tecnica_guardada: GUARDADA },
+      { generate: fn, search: searchOk },
+    );
+    expect(res.carencia_code).toBe("agarre_codo_caido");
+    expect(res.carencias_detected).not.toContain("patada");
+  });
+
+  it("sin guardadas, el bloque transversal de siempre", async () => {
+    const { fn } = generatorReturning(GOOD_OUTPUT);
+    const res = await generateSwimTechniqueBlock(
+      fakeSupabase,
+      { carencia_text: "técnica", meters_m: 600, tecnica_guardada: null },
+      { generate: fn, search: searchOk },
+    );
+    expect(res.carencia_code).toBeNull();
+    expect(res.warnings.join(" ")).toMatch(/No he sabido identificar/);
+  });
+});

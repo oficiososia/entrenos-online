@@ -89,6 +89,8 @@ import { availableDaysOrAssumed, fallbackWeeklyHours } from "@/lib/periodization
 import { MODALIDAD_ASUMIDA, modalidadDeFicha } from "@/lib/periodization/modalidad"
 import { diasDelAtleta, horasDelAtleta, horasDelBloque, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque"
 import { fetchPertenencia } from "@/lib/grupos/pertenencia"
+import { tecnicaParaElCopiloto } from "@/lib/athletes/tecnica-natacion";
+import { leerTecnicaNatacion, tecnicaOVacia } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerObjetivosEfectivos, leerPertenenciasDeVarios } from "@/lib/carreras/leer-carreras"
 import {
   composeMesocycle,
@@ -307,7 +309,7 @@ const listMyAthletes = tool({
 
 const getAthleteProfile = tool({
   description:
-    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, lesiones y material (ficha_deportiva), vector rico de individualizacion (limitador declarado por disciplina, genero, target_ctl/prioridad del evento A).",
+    "Recupera el perfil completo de un atleta concreto: niveles por disciplina, disponibilidad, notas, lesiones y material (ficha_deportiva), vector rico de individualizacion (limitador declarado por disciplina, carencias de técnica de natación guardadas, genero, target_ctl/prioridad del evento A).",
   inputSchema: z.object({ athlete_id: z.string().uuid() }),
   execute: async ({ athlete_id }) => {
     const supabase = await createClient();
@@ -345,6 +347,11 @@ const getAthleteProfile = tool({
     // las horas juntos): los que usa el motor, no los de la ficha.
     const pertenencia = await fetchPertenencia(supabase, athlete_id);
     const horasQueMandan = horasDelAtleta(data, pertenencia);
+    // Problemas de técnica de natación guardados (carencias del repertorio de
+    // Swim Pro + nota). Fail-soft: sin la columna, `null` y sigue.
+    const tecnicaNatacion = tecnicaParaElCopiloto(
+      tecnicaOVacia(await leerTecnicaNatacion(supabase, "athletes", athlete_id)),
+    );
 
     const disciplineLevels = data.athlete_discipline_levels as unknown as Array<{
       years_experience: number | null;
@@ -422,6 +429,9 @@ const getAthleteProfile = tool({
           ciclismo: data.performance_limiter_bike,
           carrera: data.performance_limiter_run,
         },
+        // Carencias de técnica de natación (claves de technique-drills.ts):
+        // generate_swim_technique_block las usa si se pide técnica sin decir cuál.
+        tecnica_natacion: tecnicaNatacion,
         gender: data.gender,
         menstrual_cycle_tracking: data.menstrual_cycle_tracking,
         years_experience_by_discipline: yearsExperienceByDiscipline,
