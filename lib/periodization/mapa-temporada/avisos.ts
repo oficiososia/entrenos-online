@@ -24,6 +24,7 @@ import { disciplineLabel } from "@/lib/format";
 import type { BloqueCalculado, DiaCarga, VentanaDeCarrera } from "./carga-prevista";
 import { DEPORTES_DE_RESISTENCIA, diasEntre, sumarDias } from "./carga-prevista";
 import type { ParametrosMapaTemporada } from "./parametros";
+import { textoDeZonasDeFoco } from "./zonas-de-foco";
 import type {
   AvisoMapa,
   BloqueMapa,
@@ -202,7 +203,7 @@ function avisosDeCasillas(ctx: ContextoAvisos): AvisoMapa[] {
         desde: b.bloque.inicio,
         hasta: b.bloque.fin,
         bloque: b.indice,
-        texto: `${mayuscula(nombre)}: ${listaDeDeportes([d])} ${c.zona_foco} sin carga, cuenta como ${ctx.params.zona_rodaje}`,
+        texto: `${mayuscula(nombre)}: ${listaDeDeportes([d])} ${textoDeZonasDeFoco(c.zona_foco)} sin carga, cuenta como ${ctx.params.zona_rodaje}`,
       });
     }
   }

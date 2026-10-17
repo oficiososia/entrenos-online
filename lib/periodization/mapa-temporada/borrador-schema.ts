@@ -14,11 +14,13 @@ import { NOTA_MAX, OBJETIVO_MAX, SEMANAS_MAX, type BorradorDelMapa } from "./bor
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const NOTA = z.string().max(NOTA_MAX).nullable().optional();
+const ZONA = z.enum(VALID_ZONE_CODES as [string, ...string[]]);
 
 const casillaDeResistencia = z
   .object({
     fase: z.enum(TRAINING_PHASE_CODES).nullable().optional(),
-    zona_foco: z.enum(VALID_ZONE_CODES as [string, ...string[]]).nullable().optional(),
+    // Una zona («Z5») o varias (["Z5", "Z7"], `zonas-de-foco.ts`).
+    zona_foco: z.union([ZONA, z.array(ZONA).max(VALID_ZONE_CODES.length)]).nullable().optional(),
     carga: z.enum(["normal", "sin_carga"]).nullable().optional(),
     nota: NOTA,
   })

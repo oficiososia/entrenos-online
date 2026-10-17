@@ -26,6 +26,11 @@ const MIGRACION = readFileSync(
   "utf8",
 );
 
+const MIGRACION_VARIAS_ZONAS = readFileSync(
+  path.resolve(__dirname, "../../../supabase/migrations/20261017120000_mapa_temporada_varias_zonas.sql"),
+  "utf8",
+);
+
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const OTRO = "00000000-0000-0000-0000-0000000000c2";
 const ANA = "10000000-0000-0000-0000-000000000001";
@@ -162,5 +167,36 @@ describe("migración 20261014163000 · las casillas del mapa de temporada", () =
     await db.exec(MIGRACION);
     await db.exec(MIGRACION);
     expect((await como(db, COACH, CASILLA_GRUPO)).ok).toBe(true);
+  });
+});
+
+describe("migración 20261017120000 · varias zonas de foco en una casilla", () => {
+  const zona = async (db: PGlite, codigo: string, foco: string) => {
+    try {
+      await db.exec(
+        `insert into public.mesocycle_discipline_intent (mesocycle_id, discipline_code, focus_zone) values ('${MESO_ANA}', '${codigo}', '${foco}')`,
+      );
+      await db.exec(`delete from public.mesocycle_discipline_intent`);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  it("antes, «Z5,Z7» no cabía; después sí, y una zona sigue valiendo", async () => {
+    const db = await pgliteCon(ESQUEMA);
+    await db.exec(MIGRACION);
+    expect(await zona(db, "carrera", "Z5,Z7")).toBe(false);
+    await db.exec(MIGRACION_VARIAS_ZONAS);
+    expect(await zona(db, "carrera", "Z5,Z7")).toBe(true);
+    expect(await zona(db, "natacion", "Z1,Z2,Z3,Z4,Z5,Z6,Z7,Z8")).toBe(true);
+    expect(await zona(db, "carrera", "Z5")).toBe(true);
+    expect(await zona(db, "carrera", "Z5,Z9")).toBe(false);
+    expect(await zona(db, "carrera", "Z5, Z7")).toBe(false);
+    expect(await zona(db, "carrera", "Z5,")).toBe(false);
+    expect(await zona(db, "gimnasio", "Z5,Z7")).toBe(false);
+    // Idempotente.
+    await db.exec(MIGRACION_VARIAS_ZONAS);
+    expect(await zona(db, "ciclismo", "Z4,Z6")).toBe(true);
   });
 });

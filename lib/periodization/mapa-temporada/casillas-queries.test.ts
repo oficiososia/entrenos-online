@@ -6,7 +6,7 @@
  */
 import { describe, expect, it } from "vitest";
 
-import { guardarCasillas, leerCasillas, MENSAJE_CASILLAS_PENDIENTE } from "./casillas-queries";
+import { guardarCasillas, leerCasillas, MENSAJE_CASILLAS_PENDIENTE, MENSAJE_VARIAS_ZONAS_PENDIENTE } from "./casillas-queries";
 
 interface Llamada {
   op: string;
@@ -68,6 +68,24 @@ describe("guardar las casillas", () => {
     expect(segundo.find((f) => f.discipline_code === "carrera")!.intent_text).toBe("pista");
   });
 
+  it("varias zonas sin la migración 20261017120000 (CHECK): guarda la primera y avisa", async () => {
+    let intentos = 0;
+    const c = cliente((l) =>
+      l.op === "upsert" && intentos++ === 0 ? { error: { code: "23514", message: 'violates check constraint "mdi_casilla_check"' } } : {},
+    );
+    const r = await guardarCasillas(c, [{ mesocycleId: "m1", tipos: { carrera: { zona_foco: ["Z5", "Z7"] } } }]);
+    expect(r).toEqual({ ok: true, aviso: MENSAJE_VARIAS_ZONAS_PENDIENTE });
+    const [primero, segundo] = c.llamadas.filter((l) => l.op === "upsert").map((l) => l.valor as Array<Record<string, unknown>>);
+    expect(primero!.find((f) => f.discipline_code === "carrera")!.focus_zone).toBe("Z5,Z7");
+    expect(segundo!.find((f) => f.discipline_code === "carrera")!.focus_zone).toBe("Z5");
+  });
+
+  it("un CHECK que no es de varias zonas sigue siendo un error", async () => {
+    const c = cliente((l) => (l.op === "upsert" ? { error: { code: "23514", message: "check" } } : {}));
+    const r = await guardarCasillas(c, [{ mesocycleId: "m1", tipos: { carrera: { zona_foco: "Z5" } } }]);
+    expect(r.ok).toBe(false);
+  });
+
   it("sin la política del plan del grupo (RLS): no rompe y avisa", async () => {
     const c = cliente((l) => (l.op === "upsert" ? { error: { code: "42501", message: "new row violates row-level security policy" } } : {}));
     const r = await guardarCasillas(c, [{ mesocycleId: "m1", tipos: { carrera: { zona_foco: "Z5" } } }]);
@@ -92,5 +110,13 @@ describe("leer las casillas", () => {
     expect(r.migracion).toBe(false);
     expect(r.porBloque.get("m1")).toEqual({ natacion: null, ciclismo: null, carrera: { fase: null, zona_foco: null, carga: null, nota: "pista" }, gimnasio: null });
     expect(r.porBloque.get("m2")).toEqual({});
+  });
+});
+
+describe("leer varias zonas", () => {
+  it("«Z5,Z7» en la columna se lee como dos zonas", async () => {
+    const c = cliente(() => ({ data: [{ mesocycle_id: "m1", discipline_code: "carrera", intent_text: null, phase_code: "base", focus_zone: "Z5,Z7", load_mode: null }] }));
+    const r = await leerCasillas(c, ["m1"]);
+    expect(r.porBloque.get("m1")!.carrera).toEqual({ fase: "base", zona_foco: ["Z5", "Z7"], carga: null, nota: null });
   });
 });

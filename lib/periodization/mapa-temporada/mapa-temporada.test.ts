@@ -541,6 +541,19 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
     }
   });
 
+  it("carrera con Z5 + Z7 de foco: el % de foco se reparte a partes iguales entre las dos", () => {
+    const dos = calcularMapaTemporada(entrada({ ...aMano, carrera: { fase: "mantenimiento", zona_foco: ["Z5", "Z7"] } }));
+    const porHora = (0.8 * ZONE_IF.Z2! ** 2 + 0.1 * ZONE_IF.Z5! ** 2 + 0.1 * ZONE_IF.Z7! ** 2) * 100;
+    for (let i = 0; i < 4; i++) {
+      const h = dos.semanas[i]!.horas.carrera;
+      expect(h).toBe(ref.semanas[i]!.horas.carrera);
+      expect(Math.abs(tssSemana(dos, i, "carrera") - h * porHora)).toBeLessThan(1.5);
+    }
+    expect(dos.bloques[0]!.casillas.carrera.zona_foco).toEqual(["Z5", "Z7"]);
+    const sinCarga = calcularMapaTemporada(entrada({ natacion: { zona_foco: ["Z4", "Z5"], carga: "sin_carga" } }));
+    expect(sinCarga.avisos.find((a) => a.codigo === "zona_foco_sin_carga")!.texto).toContain("natación Z4 + Z5 sin carga");
+  });
+
   it("la bici, que solo trae la fase, no cambia; y las horas que pierde la natación no se reparten", () => {
     for (let i = 0; i < 4; i++) {
       expect(m.semanas[i]!.horas.ciclismo).toBe(ref.semanas[i]!.horas.ciclismo);

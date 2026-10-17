@@ -38,6 +38,7 @@ import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
 import type { PatronDeDescarga, SemanaAMano } from "./descargas";
+import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
   CasillaDeFuerza,
@@ -178,7 +179,7 @@ export function estadoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): 
 }
 
 /**
- * Lo que dice la casilla, en sus palabras: «Específico · Z5 · sin carga» /
+ * Lo que dice la casilla, en sus palabras: «Específico · Z5 + Z7 · sin carga» /
  * «en blanco» / «no entra». La nota va aparte (`notaDeCasilla`).
  */
 export function textoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): string {
@@ -190,7 +191,8 @@ export function textoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): s
   if (fase) partes.push(fase);
   if (deporte !== "gimnasio") {
     const r = c as CasillaDeResistencia;
-    if (r.zona_foco) partes.push(r.zona_foco);
+    const zonas = textoDeZonasDeFoco(r.zona_foco);
+    if (zonas) partes.push(zonas);
     if (r.carga === "sin_carga") partes.push("sin carga, solo rodajes");
   }
   return partes.length > 0 ? partes.join(" · ") : "en blanco";
@@ -198,7 +200,8 @@ export function textoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): s
 
 /**
  * Lo que se lee en la CELDA de la tabla del mapa: vacío si está en blanco,
- * «—» si no entra, y si no lo elegido en corto («Específico · Z4 · sin carga»).
+ * «—» si no entra, y si no lo elegido en corto («Específico · Z4 · sin carga»,
+ * «Base · Z5 + Z7»).
  */
 export function textoCortoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMapa): string {
   const estado = estadoDeCasilla(tipos, deporte);
@@ -210,7 +213,8 @@ export function textoCortoDeCasilla(tipos: TiposDeBloque, deporte: DeporteDelMap
   if (fase) partes.push(fase);
   if (deporte !== "gimnasio") {
     const r = c as CasillaDeResistencia;
-    if (r.zona_foco) partes.push(r.zona_foco);
+    const zonas = textoDeZonasDeFoco(r.zona_foco);
+    if (zonas) partes.push(zonas);
     if (r.carga === "sin_carga") partes.push("sin carga");
   }
   return partes.join(" · ");
@@ -515,7 +519,7 @@ export function ponerCasilla(
     const c = casilla as CasillaDeResistencia;
     const limpia: CasillaDeResistencia = {
       fase: c.fase ?? null,
-      zona_foco: c.zona_foco ?? null,
+      zona_foco: zonaDeFoco(c.zona_foco),
       carga: c.carga === "sin_carga" ? "sin_carga" : null,
       nota: limpiarTexto(c.nota, NOTA_MAX),
     };

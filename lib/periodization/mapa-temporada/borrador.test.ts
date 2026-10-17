@@ -132,6 +132,18 @@ describe("el borrador del mapa: casillas", () => {
     expect("natacion" in vacia.bloques[0]!.tipos).toBe(false);
   });
 
+  it("varias zonas de foco: «Base · Z5 + Z7», ordenadas y sin repetir; una sola se guarda como siempre", () => {
+    let b = ok(ponerCasilla(BASE, 0, "carrera", { fase: "base", zona_foco: ["Z7", "Z5", "Z7"] }));
+    expect(b.bloques[0]!.tipos.carrera).toMatchObject({ zona_foco: ["Z5", "Z7"] });
+    expect(textoCortoDeCasilla(b.bloques[0]!.tipos, "carrera")).toBe("Base · Z5 + Z7");
+    expect(textoDeCasilla(b.bloques[0]!.tipos, "carrera")).toBe("Base · Z5 + Z7");
+    b = ok(ponerCasilla(b, 0, "carrera", { fase: "base", zona_foco: ["Z5"] }));
+    expect(b.bloques[0]!.tipos.carrera).toMatchObject({ zona_foco: "Z5" });
+    expect(textoCortoDeCasilla(b.bloques[0]!.tipos, "carrera")).toBe("Base · Z5");
+    b = ok(ponerCasilla(b, 0, "carrera", { zona_foco: [] }));
+    expect("carrera" in b.bloques[0]!.tipos).toBe(false);
+  });
+
   it("usar la fase sugerida la pone en los tres deportes de resistencia que entran, y conserva lo demás", () => {
     let b: BorradorDelMapa = { ...BASE, bloques: [{ ...BASE.bloques[0]!, fase_sugerida: "especifico" }] };
     b = ok(ponerCasilla(b, 0, "carrera", { zona_foco: "Z5" }));

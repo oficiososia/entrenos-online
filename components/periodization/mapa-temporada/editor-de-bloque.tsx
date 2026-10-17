@@ -4,9 +4,10 @@
  * editor-de-bloque.tsx — Los DOS pop-ups pequeños de la tabla del mapa de
  * temporada (`tabla-del-mapa.tsx`), anclados a la celda que se toca:
  *   · `EditorDeCasilla`: la celda de UN deporte en UN bloque — tipo de
- *     bloque, zona de foco, «sin carga», «no entra» y nota. Elegir algo ya lo
- *     deja puesto; tocar otra vez lo elegido lo quita; «Vaciar» la deja en
- *     blanco. Los tres estados del modelo (`TiposDeBloque`) se deducen.
+ *     bloque, zona de foco (una o VARIAS: cada zona se pone y se quita por
+ *     separado, `alternarZonaDeFoco`), «sin carga», «no entra» y nota. Elegir
+ *     algo ya lo deja puesto; tocar otra vez lo elegido lo quita; «Vaciar» la
+ *     deja en blanco. Los tres estados del modelo (`TiposDeBloque`) se deducen.
  *   · `EditorDeBloque`: la celda de la fila «Bloque» — semanas (mueve el
  *     límite), DESCARGA (sin descarga, 2+1, 3+1, 4+1 o la del grupo:
  *     `descargas.ts`), nombre, horas por semana, dividir, unir y la fase
@@ -55,17 +56,20 @@ import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 import { CLASE_TIPO_DE_SEMANA, LETRA_TIPO_DE_SEMANA } from "../estilo-tabla-de-semanas";
 import type { CasillaDeFuerza, CasillaDeResistencia } from "@/lib/periodization/mapa-temporada/tipos";
+import { alternarZonaDeFoco, zonasDeFoco, type ZonasDeFoco } from "@/lib/periodization/mapa-temporada/zonas-de-foco";
 
 function Chip({
   activo,
   onClick,
   children,
   etiqueta,
+  className,
 }: {
   activo: boolean;
   onClick: () => void;
   children: React.ReactNode;
   etiqueta?: string;
+  className?: string;
 }) {
   return (
     <button
@@ -76,6 +80,7 @@ function Chip({
       className={cn(
         "inline-flex min-h-8 items-center rounded border px-2 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-2.5",
         activo ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:bg-muted",
+        className,
       )}
     >
       {children}
@@ -120,7 +125,7 @@ const ETIQUETA = "text-[11px] font-medium uppercase tracking-wider text-foregrou
 /** La casilla de cualquier deporte, para el formulario (la fase es de resistencia o de fuerza según el deporte). */
 type CasillaSuelta = {
   fase?: TrainingPhaseCode | StrengthPhase | null;
-  zona_foco?: ZoneCode | null;
+  zona_foco?: ZonasDeFoco | null;
   carga?: CasillaDeResistencia["carga"];
   nota?: string | null;
 };
@@ -143,6 +148,7 @@ export function EditorDeCasilla({
   const estado = estadoDeCasilla(tipos, deporte);
   const fuerza = deporte === "gimnasio";
   const c = (casilla ?? {}) as CasillaSuelta;
+  const zonas = zonasDeFoco(c.zona_foco);
   const cambiar = (parcial: Partial<CasillaSuelta>) => onCambio({ ...c, ...parcial } as CasillaDeResistencia | CasillaDeFuerza);
   const nota = useTextoConfirmable(c.nota ?? "", (v) => cambiar({ nota: v }));
 
@@ -176,9 +182,10 @@ export function EditorDeCasilla({
               {VALID_ZONE_CODES.map((z: ZoneCode) => (
                 <Chip
                   key={z}
-                  activo={c.zona_foco === z}
+                  activo={zonas.includes(z)}
                   etiqueta={`${z} ${NOMBRE_DEL_DEPORTE[deporte].toLowerCase()}`}
-                  onClick={() => cambiar({ zona_foco: c.zona_foco === z ? null : z })}
+                  className="justify-center pointer-coarse:min-w-11"
+                  onClick={() => cambiar({ zona_foco: alternarZonaDeFoco(c.zona_foco, z) })}
                 >
                   {z}
                 </Chip>
