@@ -15,6 +15,12 @@
  * que lo más grande que él tiene en N10) vuelve como «fallo» con su línea roja,
  * nunca con la tabla de niveles vacía en silencio.
  *
+ * LA PISCINA: la que dice el pedido manda; si no dice ninguna, la guardada
+ * del atleta o del grupo para el que se pide (`piscinaGuardada`, la lee la
+ * acción), con `piscinaQueManda` (lib/athletes/piscina-natacion.ts). Va en
+ * `pedido.piscina`, así que la pantalla, que re-mide con el pedido devuelto,
+ * usa la misma.
+ *
  * Quién lo llama: `app/(app)/library/pedido-actions.ts`. La llamada a la IA se
  * inyecta (`deps.proponer`) para que los tests no toquen ningún proveedor.
  */
@@ -33,6 +39,7 @@ import { buscarPedido, objetivoDelPedido, NIVEL_DE_REFERENCIA } from "./buscar-q
 import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
 import { nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
 import { leerPedido, textoDeLoQueFalta, type Pedido } from "./leer-pedido";
+import { piscinaQueManda, type Piscina } from "@/lib/athletes/piscina-natacion";
 import { lineasDeLaSesion } from "./marco";
 import { nivelesSinDerivar, violacionSinDerivar } from "./editar-propuesta";
 
@@ -58,6 +65,14 @@ export interface EntradaDePedir {
   bloque?: BloqueDelPedido | null;
   /** Lo ya propuesto en esa pantalla (sus principales): la IA no lo repite. */
   excluir?: readonly string[] | null;
+  /** La piscina guardada del atleta o del grupo (la del pedido manda). */
+  piscinaGuardada?: Piscina | null;
+}
+
+/** El pedido leído con la piscina que manda (la dicha, o la guardada). */
+export function leerElPedido(e: EntradaDePedir): Pedido {
+  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
+  return { ...pedido, piscina: piscinaQueManda(pedido.piscina, e.piscinaGuardada) };
 }
 
 /** Tope de textos en la lista de lo que no se repite (tokens del prompt). */
@@ -102,7 +117,7 @@ function nivelDe(e: EntradaDePedir): number {
 
 /** Leer y buscar. Sin IA. */
 export async function buscar(supabase: Db, e: EntradaDePedir): Promise<Resultado<ResultadoDeBuscar>> {
-  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
+  const pedido = leerElPedido(e);
   const nivel = nivelDe(e);
   if (pedido.falta.includes("disciplina") || pedido.falta.includes("zona")) {
     return { ok: true, data: { pedido, nivel, encontrados: [] } };
@@ -150,7 +165,7 @@ export async function proponer(
   e: EntradaDePedir,
   deps: DependenciasDePedir & { userId?: string | null } = {},
 ): Promise<Resultado<ResultadoDeProponer>> {
-  const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
+  const pedido = leerElPedido(e);
   const nivelDelAtleta = nivelDe(e);
   if (!pedido.disciplina || !pedido.zona) return { ok: false, error: textoDeLoQueFalta(pedido.falta) ?? "Di el deporte y la zona." };
   const b = await buscarPedido(supabase, pedido, nivelDelAtleta);

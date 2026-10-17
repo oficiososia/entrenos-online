@@ -148,8 +148,8 @@ describe("lo que no cabe: se dice ANTES de llamar al modelo", () => {
   });
 
   it("«natación 2000 m Z6»: queda sitio, pero menos que su peldaño más pequeño", () => {
-    expect(noCabeLaPrincipal(entrada("natación 2000 m Z6", { suyos: SUYOS_Z6 }))).toMatch(/quedan 400 m para la principal .* lleva 900 m de trabajo/);
-    // Sin peldaños suyos, 400 m sí dejan sitio.
+    expect(noCabeLaPrincipal(entrada("natación 2000 m Z6", { suyos: SUYOS_Z6 }))).toMatch(/quedan 225 m para la principal .* lleva 900 m de trabajo/);
+    // Sin peldaños suyos, 225 m (2.000 + un largo − 1.800) sí dejan sitio.
     expect(noCabeLaPrincipal(entrada("natación 2000 m Z6"))).toBeNull();
     expect(noCabeLaPrincipal(entrada("natación 3000 m Z6", { suyos: SUYOS_Z6 }))).toBeNull();
   });

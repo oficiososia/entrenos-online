@@ -30,6 +30,12 @@
  * (`serieDictada`), ni palanca ni exclusión. Si lo pedido no deja sitio a una
  * principal (`noCabeLaPrincipal`), se dice sin llamar al modelo. Bici y
  * carrera no cambian (`pedido-de-entreno.bici-carrera.test.ts`).
+ * SIEMPRE EN METROS (el entrenador, 17-oct): un pedido de natación sin metros
+ * («natación 1h Z2») no se convierte con un ritmo inventado; se pregunta por
+ * ellos sin llamar al modelo (`faltanLosMetros`). El total no pasa de lo
+ * pedido más que un largo de su piscina (`topeDelTotal`, marco.ts), y con
+ * piscina de 50 (dicha o guardada, `pedido.piscina`) el prompt y la
+ * verificación piden las distancias de 50 en 50.
  *
  * ── VERIFICAR: SEGURIDAD, NO ANCLA ──────────────────────────────────────────
  * Lo que vuelve pasa `verificarPrincipal` (y `verificarEscalera` + la principal
@@ -75,9 +81,9 @@ import {
 import { recordAiUsage, normalizeUsage } from "@/lib/ai/usage-recorder";
 import { computeCost, MODEL_KEY_FOR_TASK } from "@/lib/ai/pricing";
 import { firmaExacta } from "@/lib/library/firma-exacta";
-import { textoDeLoQueFalta, type Pedido } from "@/lib/library/pedido/leer-pedido";
+import { PREGUNTA_DE_LOS_METROS, textoDeLoQueFalta, textoDeMetros, type Pedido } from "@/lib/library/pedido/leer-pedido";
 import { frasesDeLaSerie } from "@/lib/library/pedido/serie";
-import { calentamientoDeDoctrina, TOLERANCIA_DE_DURACION, VUELTA_A_LA_CALMA_S } from "@/lib/library/pedido/marco";
+import { calentamientoDeDoctrina, topeDelTotal, VUELTA_A_LA_CALMA_S } from "@/lib/library/pedido/marco";
 import {
   CAMBIO_DE_RITMO_MAXIMO_S,
   PIDE_CAMBIOS,
@@ -284,15 +290,24 @@ export function palancaDelPedido(entrada: EntradaDelPedido): Palanca | null {
  * llama al modelo (dos llamadas pagadas que iban a fallar «no cabe»: revisión
  * del 17-oct, §3 y §5.1). Fuera del agua, `null` (bici y carrera como estaban).
  */
+/**
+ * En el agua se pide en METROS (el entrenador, 17-oct): si el pedido de
+ * natación no los dice y tampoco dicta el trabajo (una pieza, una serie
+ * entera), la pregunta, y NO se llama al modelo ni se convierte el tiempo.
+ * Fuera del agua, `null`.
+ */
+export function faltanLosMetros(entrada: EntradaDelPedido): string | null {
+  return entrada.pedido.disciplina === "natacion" && entrada.pedido.falta.includes("metros") ? PREGUNTA_DE_LOS_METROS : null;
+}
+
 export function noCabeLaPrincipal(entrada: EntradaDelPedido): string | null {
   const { pedido, nivel } = entrada;
   if (pedido.disciplina !== "natacion" || !pedido.zona) return null;
   const total = pedidoEnSuUnidad(pedido);
   if (total == null) return null;
   const cal = calentamientoDeDoctrina("natacion", pedido.zona, nivel);
-  const sitio = Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal);
-  // «1.800 m» (el `toLocaleString` de es-ES no agrupa los de cuatro cifras).
-  const enM = (m: number) => `${String(m).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} m`;
+  const sitio = Math.round(topeDelTotal("natacion", total, pedido.piscina) - cal);
+  const enM = textoDeMetros;
   if (sitio <= 0) {
     return `En ${enM(total)} no cabe una principal: su calentamiento de N${nivel} son ${enM(cal)}. Pide más metros.`;
   }
@@ -369,6 +384,7 @@ export function construirPromptDelPedido(
   const vuelta = d === "natacion" ? 0 : VUELTA_A_LA_CALMA_S;
   const unidad = d === "natacion" ? "m" : "s";
   const tope = topeEnLaUnidadDeLasPiezas(pedido);
+  const piscina = d === "natacion" ? (pedido.piscina ?? 25) : null;
 
   const system = [
     "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.",
@@ -382,7 +398,7 @@ export function construirPromptDelPedido(
     `- menos de ${REPETICIONES_MAXIMAS + 1} repeticiones en total;`,
     tope ? `- ningún tramo continuo de ${z} por encima de ${tope.unidad === "s" ? minutos(tope.cap) : `${tope.cap} m`};` : "- tramos continuos razonables para la zona;",
     "- nada de `1x(…)` con recuperación detrás;",
-    d === "natacion" ? "- metros múltiplos de 25;" : "",
+    piscina != null ? `- metros múltiplos de ${piscina};` : "",
     "Responde solo con el objeto pedido.",
   ]
     .filter(Boolean)
@@ -391,6 +407,8 @@ export function construirPromptDelPedido(
   const partes: string[] = [];
   partes.push(`Pedido: «${pedido.texto}».`);
   partes.push(`Deporte: ${d}. Zona de trabajo: ${z}.${pedido.forma ? ` Forma: ${pedido.forma}.` : ""}${pedido.contexto ? ` Contexto: ${pedido.contexto}.` : ""}`);
+  // En el agua todo en metros; la piscina solo se dice si es de 50 (con 25, el prompt de siempre).
+  if (piscina === 50) partes.push("Piscina de 50 m: todas las distancias de 50 en 50 (nada de 25, 75, 125…).");
   if (pedido.pieza) partes.push(`La pieza que quiere: ${pedido.pieza}.`);
   const serie = pedido.serie ? frasesDeLaSerie(pedido.serie) : null;
   if (serie) partes.push(`La serie que pide: ${serie}. Respétala tal cual.`);
@@ -410,7 +428,7 @@ export function construirPromptDelPedido(
   partes.push(`Nivel: N${nivel} de 10.`);
   if (total != null) {
     if (unidad === "s") {
-      const maxPrincipal = Math.max(0, total * (1 + TOLERANCIA_DE_DURACION) - cal - vuelta);
+      const maxPrincipal = Math.max(0, topeDelTotal(d, total) - cal - vuelta);
       // La duración es la de la SESIÓN, no la de la principal: la validación
       // del 16-oct midió que con «la principal dura como mucho X’» la IA la
       // llenaba entera (2 h Z4 → 8x10’ = 80’ de Z4).
@@ -420,7 +438,7 @@ export function construirPromptDelPedido(
       );
     } else {
       partes.push(
-        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.max(0, Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal))} m).`,
+        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.max(0, Math.round(topeDelTotal(d, total, pedido.piscina) - cal))} m).`,
       );
     }
   }
@@ -615,7 +633,9 @@ export async function proponerEntreno(entrada: EntradaDelPedido, deps: Dependenc
   if (!entrada.pedido.disciplina || !entrada.pedido.zona) {
     return { ok: false, propuesta: null, error: textoDeLoQueFalta(entrada.pedido.falta) ?? "Di el deporte y la zona.", intentos: 0, costeUsd: null };
   }
-  // Lo que no cabe se dice ANTES de llamar al modelo: sin gasto.
+  // Lo que falta o no cabe se dice ANTES de llamar al modelo: sin gasto.
+  const sinMetros = faltanLosMetros(entrada);
+  if (sinMetros) return { ok: false, propuesta: null, error: sinMetros, intentos: 0, costeUsd: null };
   const noCabe = noCabeLaPrincipal(entrada);
   if (noCabe) return { ok: false, propuesta: null, error: noCabe, intentos: 0, costeUsd: null };
   const generar = deps.generar ?? generateObjectGuarded;

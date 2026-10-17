@@ -76,7 +76,7 @@ import {
   type LecturaDelPaso,
   type PapelDelPaso,
 } from "@/lib/library/pedido/editar-propuesta";
-import { leerPedido, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
+import { leerPedido, METROS_PARA_PREGUNTAR, textoDeMetros, type CampoDelPedido } from "@/lib/library/pedido/leer-pedido";
 import {
   editarLaSesion,
   leerLaSesion,
@@ -135,6 +135,11 @@ export interface PideUnEntrenoProps {
   zona?: string | null;
   /** El objetivo de la celda donde guardar lo propuesto, si se sabe. */
   objetivo?: string | null;
+  /**
+   * Para quién (el atleta, el grupo o el plan del atleta): el servidor lee su
+   * piscina guardada (25 o 50) para la natación; la dicha en el pedido manda.
+   */
+  para?: { tipo: "atleta" | "grupo" | "plan"; id: string } | null;
   /** La semana del bloque: en la 1, la IA propone también la escalera. */
   bloque?: { semana: number; semanas: number; patron: PatronDeDescarga | null } | null;
   /** «Poner». Sin él (la biblioteca) no hay botón. */
@@ -194,6 +199,8 @@ const BOTONES_DE_LO_QUE_FALTA: Record<CampoDelPedido, Array<[string, string]>> =
     ["2 h", "2h"],
     ["3 h", "3h"],
   ],
+  // En el agua se pide en metros (17-oct): nunca tiempo convertido.
+  metros: METROS_PARA_PREGUNTAR.map((m) => [textoDeMetros(m), `${m}m`] as [string, string]),
 };
 
 /* ========================================================================== */
@@ -219,6 +226,7 @@ export function PideUnEntreno({
   zona = null,
   objetivo = null,
   bloque = null,
+  para = null,
   onPoner,
   onGuardado,
   textoInicial = "",
@@ -248,7 +256,7 @@ export function PideUnEntreno({
   const [proponiendo, setProponiendo] = React.useState(false);
   const [errorDeLaIA, setErrorDeLaIA] = React.useState<string | null>(null);
   const siguienteId = React.useRef(1);
-  const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque };
+  const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque, para };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
 
@@ -313,7 +321,10 @@ export function PideUnEntreno({
   const filas = busqueda?.filas ?? [];
   const sePuedeBuscar = texto.trim().length > 0 && !pedido.falta.includes("disciplina") && !pedido.falta.includes("zona");
   // Visible sin haber buscado: con deporte y zona en el texto ya se puede pedir.
-  const sePuedeProponer = busqueda != null ? busqueda.pedido.disciplina != null && busqueda.pedido.zona != null : sePuedeBuscar;
+  // En el agua, además, con los metros (o el trabajo dicho): sin ellos se preguntan.
+  const sePuedeProponer =
+    !pedido.falta.includes("metros") &&
+    (busqueda != null ? busqueda.pedido.disciplina != null && busqueda.pedido.zona != null : sePuedeBuscar);
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>

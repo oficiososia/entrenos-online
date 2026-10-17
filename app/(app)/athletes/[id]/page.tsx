@@ -61,6 +61,7 @@ import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import { textosDeCambiosPrevios } from "@/lib/athletes/umbrales-con-fecha";
 import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
+import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
@@ -123,6 +124,7 @@ export default async function AthleteProfilePage({
     pertenencia,
     fotosDeUmbrales,
     tecnicaNatacion,
+    piscinaNatacion,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -181,6 +183,8 @@ export default async function AthleteProfilePage({
     createClient().then((supabase) => leerFotosDeUmbrales(supabase, id)),
     // Problemas de técnica de natación (fail-soft: sin la columna, `pendiente`).
     createClient().then((supabase) => leerTecnicaNatacion(supabase, "athletes", id)),
+    // Su piscina, 25 o 50 (fail-soft: sin la columna, `pendiente`).
+    createClient().then((supabase) => leerPiscinaNatacion(supabase, "athletes", id)),
   ]);
 
   const periodizations = periodizacionesRes.rows;
@@ -585,6 +589,11 @@ export default async function AthleteProfilePage({
                 inicial={tecnicaNatacion.estado === "ok" ? tecnicaNatacion.tecnica : null}
                 pendiente={tecnicaNatacion.estado === "pendiente"}
                 errorDeLectura={tecnicaNatacion.estado === "error"}
+                piscina={{
+                  inicial: piscinaNatacion.estado === "ok" ? piscinaNatacion.piscina : null,
+                  pendiente: piscinaNatacion.estado === "pendiente",
+                  errorDeLectura: piscinaNatacion.estado === "error",
+                }}
               />
             }
             notasPrivadas={

@@ -27,6 +27,7 @@ import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
 import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
+import type { PiscinaLeida } from "@/lib/athletes/piscina-natacion-queries";
 import { CICLOS_DE_GRUPO, textoCiclo } from "@/lib/grupos/grupos";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { MiembroDeGrupo } from "@/lib/grupos/grupos-queries";
@@ -70,11 +71,14 @@ export function PestanaGrupo({
   grupo,
   miembros,
   tecnica,
+  piscina,
 }: {
   grupo: GrupoDeLaFicha;
   miembros: MiembroDeGrupo[];
   /** Lo que se trabaja en técnica de natación (`athlete_groups.tecnica_natacion`). */
   tecnica?: TecnicaLeida;
+  /** Su piscina, 25 o 50 (`athlete_groups.pool_length_m`). */
+  piscina?: PiscinaLeida;
 }) {
   return (
     <div className="flex flex-col gap-4">
@@ -95,6 +99,15 @@ export function PestanaGrupo({
                   inicial={tecnica.estado === "ok" ? tecnica.tecnica : null}
                   pendiente={tecnica.estado === "pendiente"}
                   errorDeLectura={tecnica.estado === "error"}
+                  piscina={
+                    piscina
+                      ? {
+                          inicial: piscina.estado === "ok" ? piscina.piscina : null,
+                          pendiente: piscina.estado === "pendiente",
+                          errorDeLectura: piscina.estado === "error",
+                        }
+                      : null
+                  }
                 />
               </CardContent>
             </Card>
