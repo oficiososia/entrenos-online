@@ -1,0 +1,197 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">Dos reglas transversales</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        <strong class="font-medium text-foreground">El canto del control no es el canto de una tarjeta.</strong>
+        Todos usan <code class="font-mono text-xs">border-input</code>, no
+        <code class="font-mono text-xs">border-border</code>. En claro valen lo mismo, pero en oscuro
+        <code class="font-mono text-xs">--input</code> sube a blanco al 35 % para cumplir el 3:1 que WCAG exige a los
+        límites de un componente, mientras <code class="font-mono text-xs">--border</code> se queda en 18 % porque es
+        decorativo. Con el valor viejo, los campos tenían menos canto que un separador cualquiera.
+      </p>
+      <p class="text-sm text-pretty text-muted-foreground">
+        <strong class="font-medium text-foreground">El estado inválido no lleva clase.</strong> Lo dispara
+        <code class="font-mono text-xs">aria-invalid="true"</code> en el propio control, y cada componente trae ya sus
+        <code class="font-mono text-xs">aria-invalid:</code> preparados. La accesibilidad y lo visual entran por la
+        misma puerta, así que no se pueden desincronizar.
+      </p>
+    </div>
+
+    <ds-sec name="Input y Label" src="components/ui/input.tsx · label.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El campo empieza en <code class="font-mono text-xs">text-base</code> y baja a
+        <code class="font-mono text-xs">text-sm</code> a partir de <code class="font-mono text-xs">md:</code>. No es un
+        descuido: 16 px es el mínimo que evita que Safari en iPhone haga zoom al enfocar un campo. En móvil se paga
+        tamaño para no perder el encuadre.
+      </p>
+      <ds-both>
+        <div class="max-w-sm space-y-4">
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50">Nombre del atleta</label>
+            <input data-slot="input" type="text" value="Ana Lobato" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con marcador</label>
+            <input data-slot="input" type="text" placeholder="p. ej. 1:32/100" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con foco</label>
+            <input data-slot="input" type="text" value="enfocado" class="h-8 w-full min-w-0 rounded-lg border border-ring bg-transparent px-2.5 py-1 text-base ring-3 ring-ring/50 transition-colors outline-none md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Inválido · aria-invalid</label>
+            <input data-slot="input" type="text" value="—" aria-invalid="true" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none opacity-50">Desactivado</label>
+            <input data-slot="input" type="text" value="No editable" disabled class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80">
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        El campo inválido de arriba lleva <code class="font-mono">aria-invalid="true"</code> de verdad: lo que ves es
+        el CSS del componente reaccionando al atributo, no clases añadidas a mano.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Textarea" src="components/ui/textarea.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Mismas reglas que el campo, más <code class="font-mono text-xs">field-sizing-content</code>: el área
+        <strong class="font-medium text-foreground">crece con lo que escribes</strong> sin una línea de JavaScript, con
+        un suelo de <code class="font-mono text-xs">min-h-16</code>. Es CSS moderno, no un truco.
+      </p>
+      <ds-both>
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Notas de la sesión</label>
+          <textarea data-slot="textarea" rows="3" class="flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30">Mantener el ritmo por debajo del umbral. Si el pulso se dispara en la tercera serie, cortar.</textarea>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Select" src="components/ui/select.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Dos tamaños en el disparador, <code class="font-mono text-xs">default</code> (32 px) y
+        <code class="font-mono text-xs">sm</code> (28 px), y el pequeño además baja el radio con el mismo
+        <code class="font-mono text-xs">min()</code> de tope que los botones. Ojo con
+        <code class="font-mono text-xs">w-fit</code>: el selector
+        <strong class="font-medium text-foreground">se ajusta a su contenido</strong>, no ocupa el ancho disponible
+        como el campo de texto.
+      </p>
+      <ds-both>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-end gap-3">
+            <button data-slot="select-trigger" data-size="default" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Natación</span><ds-icon name="chevron-down" class="pointer-events-none size-4 text-muted-foreground"></ds-icon></button>
+            <button data-slot="select-trigger" data-size="sm" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Z4</span><ds-icon name="chevron-down" class="pointer-events-none size-4 text-muted-foreground"></ds-icon></button>
+          </div>
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Contenido desplegado</p>
+            <div data-slot="select-content" class="relative isolate w-56 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+              <div data-slot="select-group" class="scroll-my-1 p-1">
+                <div data-slot="select-label" class="px-1.5 py-1 text-xs text-muted-foreground">Disciplina</div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md bg-accent py-1 pr-8 pl-1.5 text-sm text-accent-foreground outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Natación</span><span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center"><ds-icon name="check"></ds-icon></span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Ciclismo</span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Carrera</span></div>
+                <div data-slot="select-separator" class="pointer-events-none -mx-1 my-1 h-px bg-border"></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm opacity-50 outline-hidden select-none"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Fuerza (no disponible)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        La opción resaltada usa <code class="font-mono">bg-accent</code>, la superficie de acento con el tono de marca y
+        croma mínima. Se ve como un levante del fondo, no como un realce de color: eso es deliberado.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Switch" src="components/ui/switch.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Dos tamaños, y con medidas <em>en píxeles fraccionarios</em>:
+        <code class="font-mono text-xs">h-[18.4px] w-[32px]</code> y
+        <code class="font-mono text-xs">h-[14px] w-[24px]</code>. Trae además un detalle de acierto táctil que no se
+        ve: <code class="font-mono text-xs">after:-inset-x-3 after:-inset-y-2</code> le pone
+        <strong class="font-medium text-foreground">un área de pulsación invisible más grande</strong> que el propio
+        dibujo, para que un interruptor de 18 px se pueda tocar con el dedo.
+      </p>
+      <ds-both>
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="default" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="default" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">default · marcado y sin marcar</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="sm" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="sm" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">sm</span>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Slider" src="components/ui/slider.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Sin variantes ni tamaños: carril de 6 px sobre <code class="font-mono text-xs">bg-muted</code>, recorrido en
+        <code class="font-mono text-xs">bg-primary</code> y tirador de 16 px con borde de marca. Es de los pocos sitios
+        del sistema que usan <code class="font-mono text-xs">shadow</code> a secas.
+      </p>
+      <ds-both>
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Intensidad percibida <span class="ml-auto font-mono text-xs text-muted-foreground">7 / 10</span></label>
+          <div data-slot="slider" class="relative flex w-full touch-none items-center py-1.5 select-none">
+            <div class="relative flex w-full items-center">
+              <div class="relative h-1.5 w-full grow rounded-full bg-muted">
+                <div class="absolute h-full rounded-full bg-primary" style="width:70%"></div>
+              </div>
+              <div data-slot="slider-thumb" class="absolute block size-4 shrink-0 rounded-full border border-primary bg-background shadow transition-colors outline-none" style="left:70%;transform:translateX(-50%)"></div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="InputGroup" src="components/ui/input-group.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El componente más listo del conjunto y el tercero con <code class="font-mono text-xs">cva</code>. Es un marco
+        que <strong class="font-medium text-foreground">le quita el canto al campo de dentro</strong> y lo asume él, de
+        modo que el foco y el estado inválido se pintan en el grupo entero. Sus complementos tienen cuatro
+        colocaciones, y las dos de bloque cambian la caja: el grupo pasa de
+        <code class="font-mono text-xs">h-8</code> fijo a <code class="font-mono text-xs">h-auto</code> y se apila en
+        columna.
+      </p>
+      <ds-both>
+        <div class="max-w-sm space-y-4">
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-start"</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-start]]:[&>input]:pl-1.5">
+              <div data-slot="input-group-addon" data-align="inline-start" class="order-first flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pl-2 text-sm font-medium text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4"><ds-icon name="search"></ds-icon></div>
+              <input data-slot="input-group-control" placeholder="Buscar sesión…" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent">
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-end" · con InputGroupButton</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-end]]:[&>input]:pr-1.5">
+              <input data-slot="input-group-control" value="2400" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none md:text-sm dark:bg-transparent">
+              <div data-slot="input-group-addon" data-align="inline-end" class="order-last flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pr-2 text-sm font-medium text-muted-foreground select-none has-[>button]:mr-[-0.3rem]"><span class="flex items-center gap-2 text-sm text-muted-foreground">m</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="block-end" · la caja cambia de forma</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-auto w-full min-w-0 flex-col items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30">
+              <textarea data-slot="input-group-control" rows="2" placeholder="Instrucciones para el atleta…" class="w-full flex-1 resize-none rounded-none border-0 bg-transparent px-2.5 py-2 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent"></textarea>
+              <div data-slot="input-group-addon" data-align="block-end" class="order-last flex h-auto w-full cursor-text items-center justify-start gap-2 px-2.5 pb-2 text-sm font-medium text-muted-foreground select-none">
+                <ds-btn variant="ghost" size="xs">Adjuntar</ds-btn>
+                <ds-btn variant="default" size="xs">Enviar</ds-btn>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        <code class="font-mono">InputGroupButton</code> tiene su propia tabla de tamaños —
+        <code class="font-mono">xs</code>, <code class="font-mono">sm</code>,
+        <code class="font-mono">icon-xs</code>, <code class="font-mono">icon-sm</code>— que
+        <strong class="font-medium text-foreground">no son los del botón</strong> y usan
+        <code class="font-mono">calc(var(--radius)-3px)</code> en vez del <code class="font-mono">min()</code>. Es la
+        única incoherencia de radio que hay en el sistema, y merece una decisión.
+      </p>
+    </ds-sec>

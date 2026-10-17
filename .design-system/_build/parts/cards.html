@@ -1,0 +1,127 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">La tarjeta se compone sola</h2>
+      <p class="text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">Card</code> no tiene variantes <code class="font-mono text-xs">cva</code>: tiene
+        una propiedad <code class="font-mono text-xs">size</code> que viaja como
+        <code class="font-mono text-xs">data-size</code>, y siete piezas que
+        <strong class="font-medium text-foreground">reaccionan a lo que hay dentro</strong>. Si metes un pie, la
+        tarjeta se quita el relleno de abajo; si metes una acción, la cabecera se pasa a dos columnas; si metes una
+        descripción, a dos filas. Nada de eso se pide: se detecta.
+      </p>
+    </div>
+
+    <ds-sec name="Card · las siete piezas" src="components/ui/card.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">Card</code>, <code class="font-mono text-xs">CardHeader</code>,
+        <code class="font-mono text-xs">CardTitle</code>, <code class="font-mono text-xs">CardDescription</code>,
+        <code class="font-mono text-xs">CardAction</code>, <code class="font-mono text-xs">CardContent</code> y
+        <code class="font-mono text-xs">CardFooter</code>. El pie invierte el relleno con márgenes negativos para
+        llegar a los cantos y se tiñe de <code class="font-mono text-xs">bg-muted/50</code> — el mismo recurso que usan
+        el pie del diálogo y el de la tabla.
+      </p>
+      <ds-both>
+        <div data-slot="card" data-size="default" class="group/card flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10 has-data-[slot=card-footer]:pb-0 has-[>img:first-child]:pt-0 data-[size=sm]:gap-3 data-[size=sm]:py-3 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl">
+          <div data-slot="card-header" class="group/card-header grid auto-rows-min items-start gap-1 rounded-t-xl px-4 group-data-[size=sm]/card:px-3 has-data-[slot=card-action]:grid-cols-[1fr_auto] has-data-[slot=card-description]:grid-rows-[auto_auto]">
+            <div data-slot="card-title" class="font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm">Bloque de umbral</div>
+            <div data-slot="card-description" class="text-sm text-muted-foreground">Miércoles · natación · 2 400 m</div>
+            <div data-slot="card-action" class="col-start-2 row-span-2 row-start-1 self-start justify-self-end">
+              <ds-btn variant="ghost" size="icon-sm"><ds-icon name="chevron-down"></ds-icon></ds-btn>
+            </div>
+          </div>
+          <div data-slot="card-content" class="px-4 group-data-[size=sm]/card:px-3">
+            <div class="flex flex-wrap gap-1.5">
+              <ds-badge variant="outline">Z4</ds-badge>
+              <ds-badge variant="secondary">4 × 400</ds-badge>
+              <ds-badge variant="secondary">r 30″</ds-badge>
+            </div>
+          </div>
+          <div data-slot="card-footer" class="flex items-center rounded-b-xl border-t bg-muted/50 p-4 group-data-[size=sm]/card:p-3">
+            <ds-btn variant="default" size="sm">Asignar</ds-btn>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        La cabecera de arriba está en dos columnas porque hay un
+        <code class="font-mono">CardAction</code>, y en dos filas porque hay una
+        <code class="font-mono">CardDescription</code>. Quita cualquiera de las dos y la rejilla se reconfigura sin que
+        toques nada.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Card · los dos tamaños" src="components/ui/card.tsx:9">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">default</code> y <code class="font-mono text-xs">sm</code>. El tamaño pequeño
+        no encoge sólo el relleno: también baja el título de <code class="font-mono text-xs">text-base</code> a
+        <code class="font-mono text-xs">text-sm</code>. Lo hace desde el padre, con
+        <code class="font-mono text-xs">group-data-[size=sm]/card:</code>, así que las piezas hijas no necesitan saber
+        en qué tamaño están.
+      </p>
+      <ds-both>
+        <div class="space-y-3">
+          <div data-slot="card" data-size="default" class="group/card flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10 data-[size=sm]:gap-3 data-[size=sm]:py-3">
+            <div class="grid auto-rows-min items-start gap-1 px-4 group-data-[size=sm]/card:px-3">
+              <div class="font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm">default</div>
+              <div class="text-sm text-muted-foreground">gap-4 · py-4 · px-4 · título text-base</div>
+            </div>
+          </div>
+          <div data-slot="card" data-size="sm" class="group/card flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10 data-[size=sm]:gap-3 data-[size=sm]:py-3">
+            <div class="grid auto-rows-min items-start gap-1 px-4 group-data-[size=sm]/card:px-3">
+              <div class="font-heading text-base leading-snug font-medium group-data-[size=sm]/card:text-sm">sm</div>
+              <div class="text-sm text-muted-foreground">gap-3 · py-3 · px-3 · título text-sm</div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Separator" src="components/ui/separator.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Sin variantes: una propiedad <code class="font-mono text-xs">orientation</code> que por defecto es horizontal.
+        Lo interesante es cómo se escribe — con las variantes propias
+        <code class="font-mono text-xs">data-horizontal:</code> y <code class="font-mono text-xs">data-vertical:</code>
+        declaradas en <code class="font-mono text-xs">globals.css:79-89</code>, no con
+        <code class="font-mono text-xs">data-[orientation=…]</code>. El vertical usa
+        <code class="font-mono text-xs">self-stretch</code> en vez de una altura, así que se estira solo hasta lo que
+        mida su hermano.
+      </p>
+      <ds-both>
+        <div class="space-y-4">
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">horizontal</p>
+            <div data-slot="separator" data-orientation="horizontal" class="shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch"></div>
+          </div>
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">vertical</p>
+            <div class="flex h-10 items-center gap-3 text-sm">
+              <span>Nadar</span>
+              <div data-slot="separator" data-orientation="vertical" class="shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch"></div>
+              <span>Rodar</span>
+              <div data-slot="separator" data-orientation="vertical" class="shrink-0 bg-border data-horizontal:h-px data-horizontal:w-full data-vertical:w-px data-vertical:self-stretch"></div>
+              <span>Correr</span>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Skeleton" src="components/ui/skeleton.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El componente más pequeño del sistema: trece líneas y tres utilidades,
+        <code class="font-mono text-xs">animate-pulse rounded-md bg-muted</code>. No tiene variantes ni tamaños — la
+        forma se la das tú con clases. No sabe de imágenes, ni de texto, ni de filas.
+      </p>
+      <ds-both>
+        <div class="flex items-center gap-3">
+          <div data-slot="skeleton" class="size-10 shrink-0 animate-pulse rounded-full bg-muted"></div>
+          <div class="flex-1 space-y-2">
+            <div data-slot="skeleton" class="h-4 w-2/5 animate-pulse rounded-md bg-muted"></div>
+            <div data-slot="skeleton" class="h-3 w-3/5 animate-pulse rounded-md bg-muted"></div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        El círculo de la izquierda lleva <code class="font-mono">rounded-full</code> pasado por
+        <code class="font-mono">className</code>: <code class="font-mono">tailwind-merge</code> lo hace ganar sobre el
+        <code class="font-mono">rounded-md</code> de la base. Así se sobrescribe cualquier utilidad en este sistema.
+      </p>
+    </ds-sec>

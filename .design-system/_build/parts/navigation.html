@@ -1,0 +1,140 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">El tercer y último cva</h2>
+      <p class="text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">tabsListVariants</code> cierra la lista: <code class="font-mono text-xs">Button</code>,
+        <code class="font-mono text-xs">Badge</code>, <code class="font-mono text-xs">InputGroup</code> y
+        <code class="font-mono text-xs">Tabs</code> son los cuatro ficheros que usan
+        <code class="font-mono text-xs">cva</code> en todo el sistema. Los otros diecinueve componentes resuelven sus
+        estados con atributos <code class="font-mono text-xs">data-*</code> y selectores, sin tabla de variantes.
+      </p>
+    </div>
+
+    <ds-sec name="Tabs · dos variantes" src="components/ui/tabs.tsx:26-40">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        <code class="font-mono text-xs">default</code> es el raíl relleno clásico: fondo apagado y la pestaña activa
+        levantada en <code class="font-mono text-xs">bg-background</code> con
+        <code class="font-mono text-xs">shadow-sm</code>. <code class="font-mono text-xs">line</code> quita todo el
+        relleno y marca la activa con un subrayado de 2 px hecho con un pseudo-elemento —
+        <code class="font-mono text-xs">after:</code> con <code class="font-mono text-xs">opacity-0</code> que sube a
+        <code class="font-mono text-xs">opacity-100</code> al activarse, para que la transición sea suave en vez de un
+        salto.
+      </p>
+      <ds-both>
+        <div class="space-y-6">
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">variant="default"</p>
+            <div data-slot="tabs" data-orientation="horizontal" class="group/tabs flex gap-2 data-horizontal:flex-col">
+              <div data-slot="tabs-list" data-variant="default" class="group/tabs-list inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8">
+                <button data-slot="tabs-trigger" data-active class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground data-active:bg-background data-active:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-sm dark:text-muted-foreground dark:data-active:border-input dark:data-active:bg-input/30 dark:data-active:text-foreground">Semana</button>
+                <button data-slot="tabs-trigger" class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground data-active:bg-background data-active:text-foreground dark:text-muted-foreground dark:hover:text-foreground">Mes</button>
+                <button data-slot="tabs-trigger" class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all hover:text-foreground data-active:bg-background data-active:text-foreground dark:text-muted-foreground dark:hover:text-foreground">Temporada</button>
+              </div>
+            </div>
+          </div>
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">variant="line"</p>
+            <div data-slot="tabs" data-orientation="horizontal" class="group/tabs flex gap-2 data-horizontal:flex-col">
+              <div data-slot="tabs-list" data-variant="line" class="group/tabs-list inline-flex w-fit items-center justify-center gap-1 rounded-none bg-transparent p-[3px] text-muted-foreground group-data-horizontal/tabs:h-8">
+                <button data-slot="tabs-trigger" data-active class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-[variant=line]/tabs-list:bg-transparent group-data-[variant=line]/tabs-list:data-active:bg-transparent group-data-[variant=line]/tabs-list:data-active:after:opacity-100 group-data-[variant=line]/tabs-list:data-active:shadow-none hover:text-foreground data-active:text-foreground dark:text-muted-foreground">Semana</button>
+                <button data-slot="tabs-trigger" class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-[variant=line]/tabs-list:bg-transparent hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground">Mes</button>
+                <button data-slot="tabs-trigger" class="relative inline-flex h-[calc(100%-1px)] flex-1 items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all after:absolute after:bg-foreground after:opacity-0 after:transition-opacity group-data-horizontal/tabs:after:inset-x-0 group-data-horizontal/tabs:after:bottom-[-5px] group-data-horizontal/tabs:after:h-0.5 group-data-[variant=line]/tabs-list:bg-transparent hover:text-foreground dark:text-muted-foreground dark:hover:text-foreground">Temporada</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        La pestaña inactiva va en <code class="font-mono">text-foreground/60</code> en claro pero en
+        <code class="font-mono">dark:text-muted-foreground</code> en oscuro: una opacidad del 60 % sobre fondo casi
+        negro no da suficiente contraste, así que en oscuro se cambia a un token medido.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Tabs · orientación vertical" src="components/ui/tabs.tsx:8-24">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        La raíz acepta <code class="font-mono text-xs">orientation="vertical"</code>, y todo lo demás se recoloca solo:
+        el raíl se apila en columna y a ancho automático, las pestañas se alinean a la izquierda, y el subrayado de la
+        variante <code class="font-mono text-xs">line</code> pasa de estar abajo a estar a la derecha.
+      </p>
+      <ds-both>
+        <div data-slot="tabs" data-orientation="vertical" class="group/tabs flex gap-2 data-horizontal:flex-col">
+          <div data-slot="tabs-list" data-variant="default" class="group/tabs-list inline-flex w-fit items-center justify-center rounded-lg bg-muted p-[3px] text-muted-foreground group-data-vertical/tabs:h-fit group-data-vertical/tabs:flex-col">
+            <button data-slot="tabs-trigger" data-active class="relative inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start data-active:bg-background data-active:text-foreground group-data-[variant=default]/tabs-list:data-active:shadow-sm dark:text-muted-foreground dark:data-active:bg-input/30">Natación</button>
+            <button data-slot="tabs-trigger" class="relative inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground dark:text-muted-foreground">Ciclismo</button>
+            <button data-slot="tabs-trigger" class="relative inline-flex items-center justify-center gap-1.5 rounded-md border border-transparent px-1.5 py-0.5 text-sm font-medium whitespace-nowrap text-foreground/60 transition-all group-data-vertical/tabs:w-full group-data-vertical/tabs:justify-start hover:text-foreground dark:text-muted-foreground">Carrera</button>
+          </div>
+          <div data-slot="tabs-content" class="flex-1 text-sm outline-none text-muted-foreground">Panel de la disciplina activa.</div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="DropdownMenu · siete tipos de fila" src="components/ui/dropdown-menu.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Rótulo de grupo, opción normal, opción destructiva, casilla, radio, disparador de submenú y separador — más el
+        atajo de teclado, que es un modificador. La opción destructiva es la
+        <strong class="font-medium text-foreground">única variante de este fichero</strong>, y tiñe a la vez el texto,
+        el icono y el fondo al enfocarse.
+      </p>
+      <ds-both>
+        <div data-slot="dropdown-menu-content" class="w-56 min-w-32 overflow-hidden rounded-lg bg-popover p-1 text-popover-foreground shadow-md ring-1 ring-foreground/10 outline-none">
+          <div data-slot="dropdown-menu-label" class="px-1.5 py-1 text-xs font-medium text-muted-foreground">Sesión del miércoles</div>
+          <div data-slot="dropdown-menu-item" data-variant="default" class="group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Editar</div>
+          <div data-slot="dropdown-menu-item" data-variant="default" class="group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md bg-accent px-1.5 py-1 text-sm text-accent-foreground outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Duplicar<span data-slot="dropdown-menu-shortcut" class="ml-auto text-xs tracking-widest text-muted-foreground">⌘D</span></div>
+          <div data-slot="dropdown-menu-checkbox-item" class="relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Fijada<span class="pointer-events-none absolute right-2 flex items-center justify-center"><ds-icon name="check"></ds-icon></span></div>
+          <div data-slot="dropdown-menu-radio-item" class="relative flex cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Por zona<span class="pointer-events-none absolute right-2 flex items-center justify-center"><ds-icon name="check"></ds-icon></span></div>
+          <div data-slot="dropdown-menu-sub-trigger" class="flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Mover a<ds-icon name="chevron-right" class="ml-auto size-4"></ds-icon></div>
+          <div data-slot="dropdown-menu-separator" class="-mx-1 my-1 h-px bg-border"></div>
+          <div data-slot="dropdown-menu-item" data-variant="destructive" class="group/dropdown-menu-item relative flex cursor-default items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-destructive outline-hidden select-none data-[variant=destructive]:text-destructive data-[variant=destructive]:*:[svg]:text-destructive [&_svg:not([class*='size-'])]:size-4"><ds-icon name="x"></ds-icon>Quitar del plan</div>
+          <div data-slot="dropdown-menu-label" data-inset="true" class="px-1.5 py-1 text-xs font-medium text-muted-foreground data-inset:pl-7">Con sangrado · data-inset</div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        El sangrado no es un margen: es <code class="font-mono">data-inset:pl-7</code>, que alinea el texto de una fila
+        sin icono con el de las filas que sí lo tienen. Lo llevan el rótulo, la opción, el disparador de submenú, la
+        casilla y el radio.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Command · el paletón" src="components/ui/command.tsx">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El único componente que no es de Base UI: va sobre <code class="font-mono text-xs">cmdk</code>. Se apoya en tres
+        componentes del propio sistema —<code class="font-mono text-xs">Dialog</code>,
+        <code class="font-mono text-xs">InputGroup</code> e <code class="font-mono text-xs">InputGroupAddon</code>— y su
+        campo reutiliza el grupo de entrada con el canto y el fondo rebajados a
+        <code class="font-mono text-xs">/30</code>. Su fila resaltada usa
+        <code class="font-mono text-xs">data-selected:bg-muted</code>, no
+        <code class="font-mono text-xs">bg-accent</code> como el menú: es la
+        <strong class="font-medium text-foreground">única inconsistencia de resalte</strong> del sistema.
+      </p>
+      <ds-both>
+        <div data-slot="command" class="flex size-full flex-col overflow-hidden rounded-xl bg-popover p-1 text-popover-foreground ring-1 ring-foreground/10">
+          <div data-slot="command-input-wrapper" class="p-1 pb-0">
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input/30 bg-input/30 transition-colors outline-none">
+              <input data-slot="command-input" placeholder="Buscar sesión, atleta o plan…" class="w-full flex-1 border-0 bg-transparent px-2.5 text-sm outline-hidden placeholder:text-muted-foreground">
+              <div data-slot="input-group-addon" data-align="inline-start" class="order-first flex h-auto items-center justify-center gap-2 py-1.5 pl-2 text-sm text-muted-foreground select-none"><ds-icon name="search" class="size-4 shrink-0 opacity-50"></ds-icon></div>
+            </div>
+          </div>
+          <div data-slot="command-list" class="no-scrollbar max-h-72 scroll-py-1 overflow-x-hidden overflow-y-auto outline-none">
+            <div data-slot="command-group" class="overflow-hidden p-1 text-foreground">
+              <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Sesiones</div>
+              <div data-slot="command-item" class="group/command-item relative flex cursor-default items-center gap-2 rounded-sm bg-muted px-2 py-1.5 text-sm text-foreground outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Series de umbral · 4 × 400<span data-slot="command-shortcut" class="ml-auto text-xs tracking-widest text-muted-foreground">↵</span></div>
+              <div data-slot="command-item" class="group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Rodaje suave Z2</div>
+              <div data-slot="command-item" class="group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Fuerza · tren inferior</div>
+            </div>
+            <div data-slot="command-separator" class="-mx-1 h-px bg-border"></div>
+            <div data-slot="command-group" class="overflow-hidden p-1 text-foreground">
+              <div class="px-2 py-1.5 text-xs font-medium text-muted-foreground">Atletas</div>
+              <div data-slot="command-item" class="group/command-item relative flex cursor-default items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4">Ana Lobato</div>
+            </div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Detalle que engaña al leer el código: en <code class="font-mono">command.tsx</code> la lupa se escribe
+        <em>después</em> del campo, pero sale a la izquierda. El complemento entra sin
+        <code class="font-mono">align</code>, así que toma el de por defecto —
+        <code class="font-mono">inline-start</code>—, y esa variante empieza por
+        <code class="font-mono">order-first</code>. En este sistema el orden visual de los complementos lo decide
+        <code class="font-mono">order-*</code>, no el orden del marcado.
+      </p>
+    </ds-sec>

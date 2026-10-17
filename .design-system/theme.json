@@ -1,0 +1,303 @@
+{
+  "$comment": "GENERADO desde app/globals.css. No editar a mano: se regenera y se pierde. Ver readme.md § Cómo se generó.",
+  "name": "Entrenos online",
+  "source": {
+    "tokens": "app/globals.css",
+    "fonts": "app/layout.tsx",
+    "components": "components/ui/ (23 componentes, sobre @base-ui/react 1.5)"
+  },
+  "themes": [
+    "light",
+    "dark"
+  ],
+  "darkSelector": ".dark",
+  "font": {
+    "sans": {
+      "token": "--font-sans",
+      "value": "var(--font-geist-sans)",
+      "family": "Geist",
+      "weights": [
+        400,
+        500,
+        600,
+        700
+      ]
+    },
+    "mono": {
+      "token": "--font-mono",
+      "value": "var(--font-geist-mono)",
+      "family": "Geist Mono",
+      "weights": [
+        400,
+        500,
+        600
+      ]
+    },
+    "heading": {
+      "token": "--font-heading",
+      "value": "var(--font-geist-sans)",
+      "family": "Geist",
+      "alias": "--font-sans"
+    },
+    "usedSizes": [
+      "text-xs",
+      "text-[0.8rem]",
+      "text-sm",
+      "text-base"
+    ],
+    "usedWeights": [
+      "font-medium"
+    ]
+  },
+  "radius": {
+    "base": "0.625rem",
+    "scale": {
+      "sm": "calc(0.625rem * 0.6)",
+      "md": "calc(0.625rem * 0.8)",
+      "lg": "0.625rem",
+      "xl": "calc(0.625rem * 1.4)",
+      "2xl": "calc(0.625rem * 1.8)",
+      "3xl": "calc(0.625rem * 2.2)",
+      "4xl": "calc(0.625rem * 2.6)"
+    }
+  },
+  "layout": {
+    "sidebarWidth": "240px",
+    "headerHeight": "56px"
+  },
+  "color": {
+    "background": {
+      "light": "oklch(1 0 0)",
+      "dark": "oklch(0.145 0 0)"
+    },
+    "foreground": {
+      "light": "oklch(0.145 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "card": {
+      "light": "oklch(1 0 0)",
+      "dark": "oklch(0.25 0 0)"
+    },
+    "card-foreground": {
+      "light": "oklch(0.145 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "popover": {
+      "light": "oklch(1 0 0)",
+      "dark": "oklch(0.25 0 0)"
+    },
+    "popover-foreground": {
+      "light": "oklch(0.145 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "primary": {
+      "light": "oklch(0.53 0.15 286)",
+      "dark": "oklch(0.66 0.16 286)"
+    },
+    "primary-foreground": {
+      "light": "oklch(0.985 0 0)",
+      "dark": "oklch(0.205 0 0)"
+    },
+    "secondary": {
+      "light": "oklch(0.97 0 0)",
+      "dark": "oklch(0.35 0 0)"
+    },
+    "secondary-foreground": {
+      "light": "oklch(0.205 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "muted": {
+      "light": "oklch(0.97 0 0)",
+      "dark": "oklch(0.305 0 0)"
+    },
+    "muted-foreground": {
+      "light": "oklch(0.52 0 0)",
+      "dark": "oklch(0.74 0 0)"
+    },
+    "accent": {
+      "light": "oklch(0.945 0.014 286)",
+      "dark": "oklch(0.32 0.035 286)"
+    },
+    "accent-foreground": {
+      "light": "oklch(0.205 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "destructive": {
+      "light": "oklch(0.577 0.245 27.325)",
+      "dark": "oklch(0.704 0.191 22.216)"
+    },
+    "border": {
+      "light": "oklch(0.922 0 0)",
+      "dark": "oklch(1 0 0 / 18%)"
+    },
+    "input": {
+      "light": "oklch(0.922 0 0)",
+      "dark": "oklch(1 0 0 / 35%)"
+    },
+    "ring": {
+      "light": "oklch(0.53 0.15 286)",
+      "dark": "oklch(0.66 0.16 286)"
+    },
+    "chart-1": {
+      "light": "oklch(0.87 0 0)",
+      "dark": "oklch(0.87 0 0)"
+    },
+    "chart-2": {
+      "light": "oklch(0.556 0 0)",
+      "dark": "oklch(0.556 0 0)"
+    },
+    "chart-3": {
+      "light": "oklch(0.439 0 0)",
+      "dark": "oklch(0.439 0 0)"
+    },
+    "chart-4": {
+      "light": "oklch(0.371 0 0)",
+      "dark": "oklch(0.371 0 0)"
+    },
+    "chart-5": {
+      "light": "oklch(0.269 0 0)",
+      "dark": "oklch(0.269 0 0)"
+    },
+    "sidebar": {
+      "light": "oklch(0.985 0 0)",
+      "dark": "oklch(0.205 0 0)"
+    },
+    "sidebar-foreground": {
+      "light": "oklch(0.145 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "sidebar-primary": {
+      "light": "oklch(0.53 0.15 286)",
+      "dark": "oklch(0.66 0.16 286)"
+    },
+    "sidebar-primary-foreground": {
+      "light": "oklch(0.985 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "sidebar-accent": {
+      "light": "oklch(0.945 0.014 286)",
+      "dark": "oklch(0.32 0.035 286)"
+    },
+    "sidebar-accent-foreground": {
+      "light": "oklch(0.205 0 0)",
+      "dark": "oklch(0.985 0 0)"
+    },
+    "sidebar-border": {
+      "light": "oklch(0.922 0 0)",
+      "dark": "oklch(1 0 0 / 18%)"
+    },
+    "sidebar-ring": {
+      "light": "oklch(0.53 0.15 286)",
+      "dark": "oklch(0.66 0.16 286)"
+    }
+  },
+  "domain": {
+    "$comment": "Paletas propias de esta app, no de shadcn. Zonas y fases valen igual en ambos temas salvo zone-z8.",
+    "discipline": {
+      "discipline-natacion": {
+        "light": "#0891B2",
+        "dark": "#22D3EE"
+      },
+      "discipline-ciclismo": {
+        "light": "#D97706",
+        "dark": "#FBBF24"
+      },
+      "discipline-carrera": {
+        "light": "#16A34A",
+        "dark": "#4ADE80"
+      }
+    },
+    "zone": {
+      "zone-z1": {
+        "light": "#94A3B8",
+        "dark": "#94A3B8"
+      },
+      "zone-z2": {
+        "light": "#60A5FA",
+        "dark": "#60A5FA"
+      },
+      "zone-z3": {
+        "light": "#22D3EE",
+        "dark": "#22D3EE"
+      },
+      "zone-z4": {
+        "light": "#34D399",
+        "dark": "#34D399"
+      },
+      "zone-z5": {
+        "light": "#FBBF24",
+        "dark": "#FBBF24"
+      },
+      "zone-z6": {
+        "light": "#FB923C",
+        "dark": "#FB923C"
+      },
+      "zone-z7": {
+        "light": "#F87171",
+        "dark": "#F87171"
+      },
+      "zone-z8": {
+        "light": "#E11D48",
+        "dark": "#F43F5E"
+      }
+    },
+    "phase": {
+      "phase-base": {
+        "light": "#94A3B8",
+        "dark": "#94A3B8"
+      },
+      "phase-build": {
+        "light": "#0EA5E9",
+        "dark": "#0EA5E9"
+      },
+      "phase-peak": {
+        "light": "#F59E0B",
+        "dark": "#F59E0B"
+      },
+      "phase-taper": {
+        "light": "#22C55E",
+        "dark": "#22C55E"
+      },
+      "phase-maintenance": {
+        "light": "#64748B",
+        "dark": "#64748B"
+      },
+      "phase-transition": {
+        "light": "#A78BFA",
+        "dark": "#A78BFA"
+      }
+    },
+    "agent": {
+      "agent-1": {
+        "light": "#6D5BD0",
+        "dark": "#A99BF5"
+      },
+      "agent-2": {
+        "light": "#0891B2",
+        "dark": "#22D3EE"
+      },
+      "agent-3": {
+        "light": "#BE185D",
+        "dark": "#F472B6"
+      },
+      "agent-4": {
+        "light": "#0F766E",
+        "dark": "#5EEAD4"
+      },
+      "agent-5": {
+        "light": "#475569",
+        "dark": "#94A3B8"
+      },
+      "agent-6": {
+        "light": "#15803D",
+        "dark": "#86EFAC"
+      }
+    }
+  },
+  "alias": {
+    "--color-brand": {
+      "$comment": "Sin valor propio: sólo existe en @theme inline como var(--primary) (globals.css:137).",
+      "value": "var(--primary)"
+    }
+  }
+}

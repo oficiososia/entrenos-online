@@ -1,0 +1,110 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">El tamaño no se pone, se hereda</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        Casi ningún icono de esta app lleva clase de tamaño. La impone el componente que lo contiene, con una regla
+        condicional que se lee así: <em>a todo SVG descendiente que no traiga ya una clase</em>
+        <code class="font-mono text-xs">size-</code><em>, ponle este tamaño</em>.
+      </p>
+      <pre class="overflow-x-auto rounded-lg bg-card p-3 font-mono text-xs ring-1 ring-foreground/10">[&amp;_svg:not([class*='size-'])]:size-4</pre>
+      <p class="mt-3 text-sm text-pretty text-muted-foreground">
+        El <code class="font-mono text-xs">:not([class*='size-'])</code> es la bisagra: deja pasar el tamaño por defecto
+        y a la vez permite que un icono concreto se salga de la norma poniéndose el suyo. Es una
+        <strong class="font-medium text-foreground">herencia con escape</strong>, no una imposición.
+      </p>
+    </div>
+
+    <ds-sec name="Los tres tamaños" src="components/ui/button.tsx:7,28-29 · badge.tsx:8">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El icono encoge con el control que lo lleva. La insignia es el único sitio que lo fuerza con
+        <code class="font-mono text-xs">!</code> (<code class="font-mono text-xs">[&amp;&gt;svg]:size-3!</code>): ahí no
+        hay escape, porque a 20 px de alto un icono de 16 px la reventaría.
+      </p>
+      <ds-both>
+        <div class="space-y-3">
+          <div class="flex items-center gap-3">
+            <ds-icon name="circle-check" class="size-3"></ds-icon>
+            <code class="font-mono text-xs">size-3</code>
+            <span class="text-xs text-muted-foreground">12 px — botón <code class="font-mono">xs</code> e <code class="font-mono">icon-xs</code>, insignia (forzado)</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <ds-icon name="circle-check" class="size-3.5"></ds-icon>
+            <code class="font-mono text-xs">size-3.5</code>
+            <span class="text-xs text-muted-foreground">14 px — botón <code class="font-mono">sm</code></span>
+          </div>
+          <div class="flex items-center gap-3">
+            <ds-icon name="circle-check" class="size-4"></ds-icon>
+            <code class="font-mono text-xs">size-4</code>
+            <span class="text-xs text-muted-foreground">16 px — el de por defecto, en todo lo demás</span>
+          </div>
+        </div>
+      </ds-both>
+    </ds-sec>
+
+    <ds-sec name="Los once que usa la capa ui/" src="components/ui/*.tsx · lucide-react 1.16.0">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        La biblioteca entera tiene más de mil, pero el sistema de diseño sólo importa once — y ocho de ellos son
+        estructurales: marcan estado o dirección, no decoran. La geometría de estos dibujos está leída del paquete
+        instalado, no redibujada.
+      </p>
+      <div class="rounded-xl border border-border bg-card p-5">
+        <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Estructurales</p>
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-4">
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="check" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">check</code><span class="text-[0.6875rem] text-muted-foreground">opción marcada</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="chevron-down" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-down</code><span class="text-[0.6875rem] text-muted-foreground">selector</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="chevron-up" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-up</code><span class="text-[0.6875rem] text-muted-foreground">subir lista</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="chevron-right" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">chevron-right</code><span class="text-[0.6875rem] text-muted-foreground">submenú</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="x" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">x</code><span class="text-[0.6875rem] text-muted-foreground">cerrar capa</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="search" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">search</code><span class="text-[0.6875rem] text-muted-foreground">paletón</span></div>
+        </div>
+      </div>
+      <div class="mt-3 rounded-xl border border-border bg-card p-5">
+        <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Los cinco avisos de Sonner</p>
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-5">
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="circle-check" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">circle-check</code><span class="text-[0.6875rem] text-muted-foreground">éxito</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="info" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">info</code><span class="text-[0.6875rem] text-muted-foreground">aviso</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="triangle-alert" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">triangle-alert</code><span class="text-[0.6875rem] text-muted-foreground">atención</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="octagon-x" class="size-5"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">octagon-x</code><span class="text-[0.6875rem] text-muted-foreground">error</span></div>
+          <div class="flex flex-col items-center gap-2 text-center"><ds-icon name="loader-2" class="size-5 animate-spin"></ds-icon><code class="font-mono text-[0.6875rem] text-muted-foreground">loader-2</code><span class="text-[0.6875rem] text-muted-foreground">cargando</span></div>
+        </div>
+        <p class="mt-4 text-xs text-pretty text-muted-foreground">
+          Estos cinco sí llevan su tamaño escrito (<code class="font-mono">size-4</code>), porque no viven dentro de un
+          componente que se lo imponga: se los pasa el avisador como propiedad. El de carga es el único con animación
+          del sistema, <code class="font-mono">animate-spin</code>.
+        </p>
+        <p class="mt-2 text-xs text-pretty text-muted-foreground">
+          Y uno de los cinco no es lo que parece: <code class="font-mono">Loader2Icon</code> es un
+          <strong class="font-medium text-foreground">alias</strong>. Su módulo no dibuja nada, sólo reexporta
+          <code class="font-mono">loader-circle</code>. Es un nombre heredado de versiones viejas de lucide que sigue
+          funcionando, pero el icono de verdad se llama de otra forma.
+        </p>
+      </div>
+    </ds-sec>
+
+    <ds-sec name="Cómo se dibujan" src="node_modules/lucide-react/dist/esm/defaultAttributes.mjs">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Todos comparten los mismos atributos de fábrica. Lo que importa para el sistema:
+        <code class="font-mono text-xs">stroke="currentColor"</code> —el icono
+        <strong class="font-medium text-foreground">toma el color del texto que lo rodea</strong>, por eso no hay
+        tokens de color de icono— y un grosor de trazo fijo de 2 sobre un lienzo de 24, que no se reescala al encoger:
+        un icono a 12 px tiene el trazo proporcionalmente más grueso que a 16.
+      </p>
+      <div class="overflow-x-auto rounded-xl border border-border bg-card p-4">
+        <pre class="font-mono text-xs leading-relaxed">viewBox        0 0 24 24
+fill           none
+stroke         currentColor
+stroke-width   2
+stroke-linecap round
+stroke-linejoin round</pre>
+      </div>
+      <div class="mt-3">
+        <ds-both>
+          <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">currentColor en acción — el mismo dibujo, cuatro tintas</p>
+          <div class="flex flex-wrap items-center gap-4">
+            <span class="text-foreground"><ds-icon name="circle-check" class="size-5"></ds-icon></span>
+            <span class="text-muted-foreground"><ds-icon name="circle-check" class="size-5"></ds-icon></span>
+            <span class="text-primary"><ds-icon name="circle-check" class="size-5"></ds-icon></span>
+            <span class="text-destructive"><ds-icon name="circle-check" class="size-5"></ds-icon></span>
+          </div>
+        </ds-both>
+      </div>
+    </ds-sec>

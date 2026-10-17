@@ -61,6 +61,20 @@
         "3005"
       ],
       "port": 3005
+    },
+    {
+      "name": "atleta-base",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "C:/Users/migue/AppData/Local/Temp/claude/C--Users-migue-Desktop-entrenos-online/9698d66c-97b9-4422-8684-87c4cd4c7987/scratchpad/base-atleta",
+        "run",
+        "dev",
+        "--",
+        "-p",
+        "3011"
+      ],
+      "port": 3011
     }
   ]
 }

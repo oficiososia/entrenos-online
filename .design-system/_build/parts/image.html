@@ -1,0 +1,95 @@
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">El sistema toca la imagen en dos sitios</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        No hay componente de imagen, ni de figura, ni de galería. Sólo hay dos reglas, y las dos viven dentro de otro
+        componente: el <strong class="font-medium text-foreground">recorte circular del avatar</strong> y la
+        <strong class="font-medium text-foreground">imagen a sangre de la tarjeta</strong>. Todo lo demás que la app
+        pinte con imágenes lo resuelve fuera de este sistema.
+      </p>
+      <p class="text-xs text-pretty text-muted-foreground">
+        Las imágenes de esta ficha son marcadores de posición en gris: no son tokens ni activos del sistema, sólo
+        relleno para que se vea qué hacen las reglas.
+      </p>
+    </div>
+
+    <ds-sec name="Imagen en tarjeta" src="components/ui/card.tsx:15">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        La tarjeta redondea la imagen <em>según su posición entre los hijos</em>, no según una clase que le pongas:
+        si es la primera, redondea arriba y quita el relleno superior para que llegue al canto; si es la última,
+        redondea abajo. Las tres reglas trabajan juntas.
+      </p>
+      <div class="mb-4 overflow-x-auto rounded-xl border border-border bg-card p-4">
+        <pre class="font-mono text-xs leading-relaxed">has-[&gt;img:first-child]:pt-0        ← si abre con imagen, sin relleno arriba
+*:[img:first-child]:rounded-t-xl   ← y esa imagen redondea sus dos esquinas de arriba
+*:[img:last-child]:rounded-b-xl    ← si cierra con imagen, redondea las de abajo</pre>
+      </div>
+      <ds-both>
+        <div class="flex flex-col gap-4 overflow-hidden rounded-xl bg-card py-4 text-sm text-card-foreground ring-1 ring-foreground/10 has-[>img:first-child]:pt-0 *:[img:first-child]:rounded-t-xl *:[img:last-child]:rounded-b-xl">
+          <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 400 160'%3E%3Crect width='400' height='160' fill='%23d4d4d4'/%3E%3Cpath d='M0 160 L120 60 L210 130 L280 80 L400 160 Z' fill='%23a3a3a3'/%3E%3Ccircle cx='320' cy='45' r='22' fill='%23bdbdbd'/%3E%3C/svg%3E" alt="Marcador de posición" class="w-full">
+          <div class="grid auto-rows-min items-start gap-1 px-4">
+            <div class="font-heading text-base leading-snug font-medium">Salida larga del domingo</div>
+            <div class="text-sm text-muted-foreground">Ciclismo · 95 km · 1 240 m de desnivel</div>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Fíjate en que la imagen llega al canto de la tarjeta sin margen y con las esquinas de arriba redondeadas al
+        mismo radio que el contenedor. Eso lo hacen las reglas de arriba solas: la etiqueta
+        <code class="font-mono">img</code> del ejemplo no lleva ninguna clase de redondeo.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Imagen en avatar" src="components/ui/avatar.tsx:20-55">
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El avatar recorta en círculo con <code class="font-mono text-xs">aspect-square object-cover</code>: la foto se
+        centra y se recorta, nunca se deforma. Encima lleva un detalle que se ve poco y explica mucho — un
+        pseudo-elemento con borde y
+        <strong class="font-medium text-foreground">mezcla de capas invertida por tema</strong>
+        (<code class="font-mono text-xs">mix-blend-darken</code> en claro,
+        <code class="font-mono text-xs">dark:after:mix-blend-lighten</code> en oscuro). Sirve para que el canto del
+        círculo se note sobre una foto clara y también sobre una oscura, sin pintar un aro sólido encima.
+      </p>
+      <ds-both>
+        <div class="flex flex-wrap items-end gap-5">
+          <div class="text-center">
+            <div class="group/avatar relative mx-auto flex size-6 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten">
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23c7c7c7'/%3E%3Ccircle cx='40' cy='30' r='14' fill='%238a8a8a'/%3E%3Cpath d='M12 80c0-17 12-26 28-26s28 9 28 26z' fill='%238a8a8a'/%3E%3C/svg%3E" alt="" class="aspect-square size-full rounded-full object-cover">
+            </div>
+            <code class="mt-2 block font-mono text-[0.6875rem] text-muted-foreground">sm · 24</code>
+          </div>
+          <div class="text-center">
+            <div class="group/avatar relative mx-auto flex size-8 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten">
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23c7c7c7'/%3E%3Ccircle cx='40' cy='30' r='14' fill='%238a8a8a'/%3E%3Cpath d='M12 80c0-17 12-26 28-26s28 9 28 26z' fill='%238a8a8a'/%3E%3C/svg%3E" alt="" class="aspect-square size-full rounded-full object-cover">
+            </div>
+            <code class="mt-2 block font-mono text-[0.6875rem] text-muted-foreground">default · 32</code>
+          </div>
+          <div class="text-center">
+            <div class="group/avatar relative mx-auto flex size-10 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten">
+              <img src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 80 80'%3E%3Crect width='80' height='80' fill='%23c7c7c7'/%3E%3Ccircle cx='40' cy='30' r='14' fill='%238a8a8a'/%3E%3Cpath d='M12 80c0-17 12-26 28-26s28 9 28 26z' fill='%238a8a8a'/%3E%3C/svg%3E" alt="" class="aspect-square size-full rounded-full object-cover">
+            </div>
+            <code class="mt-2 block font-mono text-[0.6875rem] text-muted-foreground">lg · 40</code>
+          </div>
+          <div class="text-center">
+            <div class="group/avatar relative mx-auto flex size-10 shrink-0 rounded-full select-none after:absolute after:inset-0 after:rounded-full after:border after:border-border after:mix-blend-darken dark:after:mix-blend-lighten">
+              <span class="flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground">MB</span>
+            </div>
+            <code class="mt-2 block font-mono text-[0.6875rem] text-muted-foreground">sin foto</code>
+          </div>
+        </div>
+      </ds-both>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        Cuando no hay foto no hay hueco gris: entra el respaldo con las iniciales sobre
+        <code class="font-mono">bg-muted</code>. Es el mismo componente, no un estado de error.
+      </p>
+    </ds-sec>
+
+    <ds-sec name="Lo que NO hay" src="Ausencias comprobadas en components/ui/">
+      <div class="rounded-xl border border-border bg-card p-5">
+        <ul class="space-y-2.5 text-sm text-muted-foreground">
+          <li class="flex gap-2.5"><span class="text-foreground">·</span><span>No hay componente <code class="font-mono text-xs">Image</code>, <code class="font-mono text-xs">Figure</code> ni <code class="font-mono text-xs">AspectRatio</code>. Las proporciones se resuelven con utilidades sueltas donde hagan falta.</span></li>
+          <li class="flex gap-2.5"><span class="text-foreground">·</span><span>No hay tratamiento de estado de carga para imagen: el <code class="font-mono text-xs">Skeleton</code> es genérico y no sabe de imágenes.</span></li>
+          <li class="flex gap-2.5"><span class="text-foreground">·</span><span>No hay tokens de imagen: ni proporción, ni superposición, ni tinte. El único color implicado es <code class="font-mono text-xs">--border</code>, en el canto del avatar.</span></li>
+          <li class="flex gap-2.5"><span class="text-foreground">·</span><span>No hay ilustración ni imagen de marca en la capa <code class="font-mono text-xs">ui/</code>. Si la app las usa, viven en los componentes de dominio, fuera de este paquete.</span></li>
+        </ul>
+      </div>
+    </ds-sec>

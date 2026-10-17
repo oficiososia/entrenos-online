@@ -1,0 +1,1839 @@
+<!-- @dsCard group="Components" name="Formularios" subtitle="Input, textarea, select, switch, slider e input-group con sus alineaciones" viewport="640x620" -->
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Formularios</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+/*! tailwindcss v4.3.0 | MIT License | https://tailwindcss.com */
+@layer properties;
+@layer theme, base, components, utilities;
+@layer theme {
+  :root, :host {
+    --spacing: 0.25rem;
+    --container-sm: 24rem;
+    --container-2xl: 42rem;
+    --container-5xl: 64rem;
+    --text-xs: 0.75rem;
+    --text-xs--line-height: calc(1 / 0.75);
+    --text-sm: 0.875rem;
+    --text-sm--line-height: calc(1.25 / 0.875);
+    --text-base: 1rem;
+    --text-base--line-height: calc(1.5 / 1);
+    --text-lg: 1.125rem;
+    --text-lg--line-height: calc(1.75 / 1.125);
+    --text-2xl: 1.5rem;
+    --text-2xl--line-height: calc(2 / 1.5);
+    --font-weight-medium: 500;
+    --tracking-tight: -0.025em;
+    --tracking-widest: 0.1em;
+    --radius-md: calc(var(--radius) * 0.8);
+    --default-transition-duration: 150ms;
+    --default-transition-timing-function: cubic-bezier(0.4, 0, 0.2, 1);
+    --default-font-family: var(--font-geist-sans);
+    --default-mono-font-family: var(--font-geist-mono);
+  }
+}
+@layer base {
+  *, ::after, ::before, ::backdrop, ::file-selector-button {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    border: 0 solid;
+  }
+  html, :host {
+    line-height: 1.5;
+    -webkit-text-size-adjust: 100%;
+    tab-size: 4;
+    font-family: var(--default-font-family, ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji");
+    font-feature-settings: var(--default-font-feature-settings, normal);
+    font-variation-settings: var(--default-font-variation-settings, normal);
+    -webkit-tap-highlight-color: transparent;
+  }
+  hr {
+    height: 0;
+    color: inherit;
+    border-top-width: 1px;
+  }
+  abbr:where([title]) {
+    -webkit-text-decoration: underline dotted;
+    text-decoration: underline dotted;
+  }
+  h1, h2, h3, h4, h5, h6 {
+    font-size: inherit;
+    font-weight: inherit;
+  }
+  a {
+    color: inherit;
+    -webkit-text-decoration: inherit;
+    text-decoration: inherit;
+  }
+  b, strong {
+    font-weight: bolder;
+  }
+  code, kbd, samp, pre {
+    font-family: var(--default-mono-font-family, ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace);
+    font-feature-settings: var(--default-mono-font-feature-settings, normal);
+    font-variation-settings: var(--default-mono-font-variation-settings, normal);
+    font-size: 1em;
+  }
+  small {
+    font-size: 80%;
+  }
+  sub, sup {
+    font-size: 75%;
+    line-height: 0;
+    position: relative;
+    vertical-align: baseline;
+  }
+  sub {
+    bottom: -0.25em;
+  }
+  sup {
+    top: -0.5em;
+  }
+  table {
+    text-indent: 0;
+    border-color: inherit;
+    border-collapse: collapse;
+  }
+  :-moz-focusring {
+    outline: auto;
+  }
+  progress {
+    vertical-align: baseline;
+  }
+  summary {
+    display: list-item;
+  }
+  ol, ul, menu {
+    list-style: none;
+  }
+  img, svg, video, canvas, audio, iframe, embed, object {
+    display: block;
+    vertical-align: middle;
+  }
+  img, video {
+    max-width: 100%;
+    height: auto;
+  }
+  button, input, select, optgroup, textarea, ::file-selector-button {
+    font: inherit;
+    font-feature-settings: inherit;
+    font-variation-settings: inherit;
+    letter-spacing: inherit;
+    color: inherit;
+    border-radius: 0;
+    background-color: transparent;
+    opacity: 1;
+  }
+  :where(select:is([multiple], [size])) optgroup {
+    font-weight: bolder;
+  }
+  :where(select:is([multiple], [size])) optgroup option {
+    padding-inline-start: 20px;
+  }
+  ::file-selector-button {
+    margin-inline-end: 4px;
+  }
+  ::placeholder {
+    opacity: 1;
+  }
+  @supports (not (-webkit-appearance: -apple-pay-button))  or (contain-intrinsic-size: 1px) {
+    ::placeholder {
+      color: currentcolor;
+      @supports (color: color-mix(in lab, red, red)) {
+        color: color-mix(in oklab, currentcolor 50%, transparent);
+      }
+    }
+  }
+  textarea {
+    resize: vertical;
+  }
+  ::-webkit-search-decoration {
+    -webkit-appearance: none;
+  }
+  ::-webkit-date-and-time-value {
+    min-height: 1lh;
+    text-align: inherit;
+  }
+  ::-webkit-datetime-edit {
+    display: inline-flex;
+  }
+  ::-webkit-datetime-edit-fields-wrapper {
+    padding: 0;
+  }
+  ::-webkit-datetime-edit, ::-webkit-datetime-edit-year-field, ::-webkit-datetime-edit-month-field, ::-webkit-datetime-edit-day-field, ::-webkit-datetime-edit-hour-field, ::-webkit-datetime-edit-minute-field, ::-webkit-datetime-edit-second-field, ::-webkit-datetime-edit-millisecond-field, ::-webkit-datetime-edit-meridiem-field {
+    padding-block: 0;
+  }
+  ::-webkit-calendar-picker-indicator {
+    line-height: 1;
+  }
+  :-moz-ui-invalid {
+    box-shadow: none;
+  }
+  button, input:where([type="button"], [type="reset"], [type="submit"]), ::file-selector-button {
+    appearance: button;
+  }
+  ::-webkit-inner-spin-button, ::-webkit-outer-spin-button {
+    height: auto;
+  }
+  [hidden]:where(:not([hidden="until-found"])) {
+    display: none !important;
+  }
+}
+@layer utilities {
+  .pointer-events-none {
+    pointer-events: none;
+  }
+  .absolute {
+    position: absolute;
+  }
+  .relative {
+    position: relative;
+  }
+  .right-2 {
+    right: calc(var(--spacing) * 2);
+  }
+  .isolate {
+    isolation: isolate;
+  }
+  .order-first {
+    order: -9999;
+  }
+  .order-last {
+    order: 9999;
+  }
+  .-mx-1 {
+    margin-inline: calc(var(--spacing) * -1);
+  }
+  .mx-auto {
+    margin-inline: auto;
+  }
+  .my-1 {
+    margin-block: calc(var(--spacing) * 1);
+  }
+  .mt-2 {
+    margin-top: calc(var(--spacing) * 2);
+  }
+  .mt-3 {
+    margin-top: calc(var(--spacing) * 3);
+  }
+  .mb-1\.5 {
+    margin-bottom: calc(var(--spacing) * 1.5);
+  }
+  .mb-2 {
+    margin-bottom: calc(var(--spacing) * 2);
+  }
+  .mb-3 {
+    margin-bottom: calc(var(--spacing) * 3);
+  }
+  .mb-4 {
+    margin-bottom: calc(var(--spacing) * 4);
+  }
+  .mb-8 {
+    margin-bottom: calc(var(--spacing) * 8);
+  }
+  .mb-12 {
+    margin-bottom: calc(var(--spacing) * 12);
+  }
+  .mb-14 {
+    margin-bottom: calc(var(--spacing) * 14);
+  }
+  .ml-auto {
+    margin-left: auto;
+  }
+  .block {
+    display: block;
+  }
+  .flex {
+    display: flex;
+  }
+  .grid {
+    display: grid;
+  }
+  .inline-flex {
+    display: inline-flex;
+  }
+  .field-sizing-content {
+    field-sizing: content;
+  }
+  .size-4 {
+    width: calc(var(--spacing) * 4);
+    height: calc(var(--spacing) * 4);
+  }
+  .h-1\.5 {
+    height: calc(var(--spacing) * 1.5);
+  }
+  .h-6 {
+    height: calc(var(--spacing) * 6);
+  }
+  .h-8 {
+    height: calc(var(--spacing) * 8);
+  }
+  .h-auto {
+    height: auto;
+  }
+  .h-full {
+    height: 100%;
+  }
+  .h-px {
+    height: 1px;
+  }
+  .min-h-16 {
+    min-height: calc(var(--spacing) * 16);
+  }
+  .w-56 {
+    width: calc(var(--spacing) * 56);
+  }
+  .w-fit {
+    width: fit-content;
+  }
+  .w-full {
+    width: 100%;
+  }
+  .max-w-2xl {
+    max-width: var(--container-2xl);
+  }
+  .max-w-5xl {
+    max-width: var(--container-5xl);
+  }
+  .max-w-sm {
+    max-width: var(--container-sm);
+  }
+  .min-w-0 {
+    min-width: calc(var(--spacing) * 0);
+  }
+  .flex-1 {
+    flex: 1;
+  }
+  .shrink-0 {
+    flex-shrink: 0;
+  }
+  .grow {
+    flex-grow: 1;
+  }
+  .cursor-default {
+    cursor: default;
+  }
+  .cursor-text {
+    cursor: text;
+  }
+  .touch-none {
+    touch-action: none;
+  }
+  .resize-none {
+    resize: none;
+  }
+  .scroll-my-1 {
+    scroll-margin-block: calc(var(--spacing) * 1);
+  }
+  .flex-col {
+    flex-direction: column;
+  }
+  .flex-wrap {
+    flex-wrap: wrap;
+  }
+  .items-baseline {
+    align-items: baseline;
+  }
+  .items-center {
+    align-items: center;
+  }
+  .items-end {
+    align-items: flex-end;
+  }
+  .justify-between {
+    justify-content: space-between;
+  }
+  .justify-center {
+    justify-content: center;
+  }
+  .justify-start {
+    justify-content: flex-start;
+  }
+  .gap-1 {
+    gap: calc(var(--spacing) * 1);
+  }
+  .gap-1\.5 {
+    gap: calc(var(--spacing) * 1.5);
+  }
+  .gap-2 {
+    gap: calc(var(--spacing) * 2);
+  }
+  .gap-3 {
+    gap: calc(var(--spacing) * 3);
+  }
+  .gap-4 {
+    gap: calc(var(--spacing) * 4);
+  }
+  .space-y-1\.5 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 1.5) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 1.5) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .space-y-4 {
+    :where(& > :not(:last-child)) {
+      --tw-space-y-reverse: 0;
+      margin-block-start: calc(calc(var(--spacing) * 4) * var(--tw-space-y-reverse));
+      margin-block-end: calc(calc(var(--spacing) * 4) * calc(1 - var(--tw-space-y-reverse)));
+    }
+  }
+  .gap-x-4 {
+    column-gap: calc(var(--spacing) * 4);
+  }
+  .gap-y-1 {
+    row-gap: calc(var(--spacing) * 1);
+  }
+  .overflow-y-auto {
+    overflow-y: auto;
+  }
+  .rounded-\[min\(var\(--radius-md\)\,10px\)\] {
+    border-radius: min(var(--radius-md), 10px);
+  }
+  .rounded-full {
+    border-radius: calc(infinity * 1px);
+  }
+  .rounded-lg {
+    border-radius: var(--radius);
+  }
+  .rounded-md {
+    border-radius: calc(var(--radius) * 0.8);
+  }
+  .rounded-none {
+    border-radius: 0;
+  }
+  .rounded-xl {
+    border-radius: calc(var(--radius) * 1.4);
+  }
+  .border {
+    border-style: var(--tw-border-style);
+    border-width: 1px;
+  }
+  .border-0 {
+    border-style: var(--tw-border-style);
+    border-width: 0px;
+  }
+  .border-b {
+    border-bottom-style: var(--tw-border-style);
+    border-bottom-width: 1px;
+  }
+  .border-border {
+    border-color: var(--border);
+  }
+  .border-input {
+    border-color: var(--input);
+  }
+  .border-primary {
+    border-color: var(--primary);
+  }
+  .border-ring {
+    border-color: var(--ring);
+  }
+  .border-transparent {
+    border-color: transparent;
+  }
+  .bg-accent {
+    background-color: var(--accent);
+  }
+  .bg-background {
+    background-color: var(--background);
+  }
+  .bg-border {
+    background-color: var(--border);
+  }
+  .bg-muted {
+    background-color: var(--muted);
+  }
+  .bg-muted\/40 {
+    background-color: var(--muted);
+    @supports (color: color-mix(in lab, red, red)) {
+      background-color: color-mix(in oklab, var(--muted) 40%, transparent);
+    }
+  }
+  .bg-popover {
+    background-color: var(--popover);
+  }
+  .bg-primary {
+    background-color: var(--primary);
+  }
+  .bg-transparent {
+    background-color: transparent;
+  }
+  .bg-clip-padding {
+    background-clip: padding-box;
+  }
+  .p-1 {
+    padding: calc(var(--spacing) * 1);
+  }
+  .p-5 {
+    padding: calc(var(--spacing) * 5);
+  }
+  .px-1\.5 {
+    padding-inline: calc(var(--spacing) * 1.5);
+  }
+  .px-2 {
+    padding-inline: calc(var(--spacing) * 2);
+  }
+  .px-2\.5 {
+    padding-inline: calc(var(--spacing) * 2.5);
+  }
+  .px-6 {
+    padding-inline: calc(var(--spacing) * 6);
+  }
+  .py-1 {
+    padding-block: calc(var(--spacing) * 1);
+  }
+  .py-1\.5 {
+    padding-block: calc(var(--spacing) * 1.5);
+  }
+  .py-2 {
+    padding-block: calc(var(--spacing) * 2);
+  }
+  .py-10 {
+    padding-block: calc(var(--spacing) * 10);
+  }
+  .pr-2 {
+    padding-right: calc(var(--spacing) * 2);
+  }
+  .pr-8 {
+    padding-right: calc(var(--spacing) * 8);
+  }
+  .pb-2 {
+    padding-bottom: calc(var(--spacing) * 2);
+  }
+  .pb-6 {
+    padding-bottom: calc(var(--spacing) * 6);
+  }
+  .pl-1\.5 {
+    padding-left: calc(var(--spacing) * 1.5);
+  }
+  .pl-2 {
+    padding-left: calc(var(--spacing) * 2);
+  }
+  .pl-2\.5 {
+    padding-left: calc(var(--spacing) * 2.5);
+  }
+  .text-left {
+    text-align: left;
+  }
+  .font-heading {
+    font-family: var(--font-geist-sans);
+  }
+  .font-mono {
+    font-family: var(--font-geist-mono);
+  }
+  .font-sans {
+    font-family: var(--font-geist-sans);
+  }
+  .text-2xl {
+    font-size: var(--text-2xl);
+    line-height: var(--tw-leading, var(--text-2xl--line-height));
+  }
+  .text-base {
+    font-size: var(--text-base);
+    line-height: var(--tw-leading, var(--text-base--line-height));
+  }
+  .text-lg {
+    font-size: var(--text-lg);
+    line-height: var(--tw-leading, var(--text-lg--line-height));
+  }
+  .text-sm {
+    font-size: var(--text-sm);
+    line-height: var(--tw-leading, var(--text-sm--line-height));
+  }
+  .text-xs {
+    font-size: var(--text-xs);
+    line-height: var(--tw-leading, var(--text-xs--line-height));
+  }
+  .text-\[0\.6875rem\] {
+    font-size: 0.6875rem;
+  }
+  .leading-none {
+    --tw-leading: 1;
+    line-height: 1;
+  }
+  .font-medium {
+    --tw-font-weight: var(--font-weight-medium);
+    font-weight: var(--font-weight-medium);
+  }
+  .tracking-tight {
+    --tw-tracking: var(--tracking-tight);
+    letter-spacing: var(--tracking-tight);
+  }
+  .tracking-widest {
+    --tw-tracking: var(--tracking-widest);
+    letter-spacing: var(--tracking-widest);
+  }
+  .text-pretty {
+    text-wrap: pretty;
+  }
+  .whitespace-nowrap {
+    white-space: nowrap;
+  }
+  .text-accent-foreground {
+    color: var(--accent-foreground);
+  }
+  .text-foreground {
+    color: var(--foreground);
+  }
+  .text-muted-foreground {
+    color: var(--muted-foreground);
+  }
+  .text-popover-foreground {
+    color: var(--popover-foreground);
+  }
+  .text-primary-foreground {
+    color: var(--primary-foreground);
+  }
+  .uppercase {
+    text-transform: uppercase;
+  }
+  .opacity-50 {
+    opacity: 50%;
+  }
+  .shadow {
+    --tw-shadow: 0 1px 3px 0 var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 1px 2px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-md {
+    --tw-shadow: 0 4px 6px -1px var(--tw-shadow-color, rgb(0 0 0 / 0.1)), 0 2px 4px -2px var(--tw-shadow-color, rgb(0 0 0 / 0.1));
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .shadow-none {
+    --tw-shadow: 0 0 #0000;
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-0 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(0px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-1 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(1px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-3 {
+    --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+    box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+  }
+  .ring-foreground\/10 {
+    --tw-ring-color: var(--foreground);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--foreground) 10%, transparent);
+    }
+  }
+  .ring-ring\/50 {
+    --tw-ring-color: var(--ring);
+    @supports (color: color-mix(in lab, red, red)) {
+      --tw-ring-color: color-mix(in oklab, var(--ring) 50%, transparent);
+    }
+  }
+  .outline-hidden {
+    --tw-outline-style: none;
+    outline-style: none;
+    @media (forced-colors: active) {
+      outline: 2px solid transparent;
+      outline-offset: 2px;
+    }
+  }
+  .transition-all {
+    transition-property: all;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-colors {
+    transition-property: color, background-color, border-color, outline-color, text-decoration-color, fill, stroke, --tw-gradient-from, --tw-gradient-via, --tw-gradient-to;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .transition-transform {
+    transition-property: transform, translate, scale, rotate;
+    transition-timing-function: var(--tw-ease, var(--default-transition-timing-function));
+    transition-duration: var(--tw-duration, var(--default-transition-duration));
+  }
+  .outline-none {
+    --tw-outline-style: none;
+    outline-style: none;
+  }
+  .select-none {
+    -webkit-user-select: none;
+    user-select: none;
+  }
+  .group-data-\[size\=default\]\/switch\:size-4 {
+    &:is(:where(.group\/switch)[data-size="default"] *) {
+      width: calc(var(--spacing) * 4);
+      height: calc(var(--spacing) * 4);
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:size-3 {
+    &:is(:where(.group\/switch)[data-size="sm"] *) {
+      width: calc(var(--spacing) * 3);
+      height: calc(var(--spacing) * 3);
+    }
+  }
+  .peer-disabled\:cursor-not-allowed {
+    &:is(:where(.peer):disabled ~ *) {
+      cursor: not-allowed;
+    }
+  }
+  .peer-disabled\:opacity-50 {
+    &:is(:where(.peer):disabled ~ *) {
+      opacity: 50%;
+    }
+  }
+  .placeholder\:text-muted-foreground {
+    &::placeholder {
+      color: var(--muted-foreground);
+    }
+  }
+  .after\:absolute {
+    &::after {
+      content: var(--tw-content);
+      position: absolute;
+    }
+  }
+  .after\:-inset-x-3 {
+    &::after {
+      content: var(--tw-content);
+      inset-inline: calc(var(--spacing) * -3);
+    }
+  }
+  .after\:-inset-y-2 {
+    &::after {
+      content: var(--tw-content);
+      inset-block: calc(var(--spacing) * -2);
+    }
+  }
+  .hover\:bg-muted {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--muted);
+      }
+    }
+  }
+  .hover\:bg-primary\/90 {
+    &:hover {
+      @media (hover: hover) {
+        background-color: var(--primary);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--primary) 90%, transparent);
+        }
+      }
+    }
+  }
+  .hover\:text-foreground {
+    &:hover {
+      @media (hover: hover) {
+        color: var(--foreground);
+      }
+    }
+  }
+  .focus-visible\:border-ring {
+    &:focus-visible {
+      border-color: var(--ring);
+    }
+  }
+  .focus-visible\:ring-3 {
+    &:focus-visible {
+      --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+  .focus-visible\:ring-ring\/50 {
+    &:focus-visible {
+      --tw-ring-color: var(--ring);
+      @supports (color: color-mix(in lab, red, red)) {
+        --tw-ring-color: color-mix(in oklab, var(--ring) 50%, transparent);
+      }
+    }
+  }
+  .active\:not-aria-\[haspopup\]\:translate-y-px {
+    &:active {
+      &:not(*[aria-haspopup]) {
+        --tw-translate-y: 1px;
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .disabled\:pointer-events-none {
+    &:disabled {
+      pointer-events: none;
+    }
+  }
+  .disabled\:cursor-not-allowed {
+    &:disabled {
+      cursor: not-allowed;
+    }
+  }
+  .disabled\:bg-input\/50 {
+    &:disabled {
+      background-color: var(--input);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--input) 50%, transparent);
+      }
+    }
+  }
+  .disabled\:opacity-50 {
+    &:disabled {
+      opacity: 50%;
+    }
+  }
+  .in-data-\[slot\=button-group\]\:rounded-lg {
+    :where(*[data-slot="button-group"]) & {
+      border-radius: var(--radius);
+    }
+  }
+  .has-data-\[icon\=inline-end\]\:pr-1\.5 {
+    &:has(*[data-icon="inline-end"]) {
+      padding-right: calc(var(--spacing) * 1.5);
+    }
+  }
+  .has-data-\[icon\=inline-start\]\:pl-1\.5 {
+    &:has(*[data-icon="inline-start"]) {
+      padding-left: calc(var(--spacing) * 1.5);
+    }
+  }
+  .has-\[\>button\]\:mr-\[-0\.3rem\] {
+    &:has(>button) {
+      margin-right: -0.3rem;
+    }
+  }
+  .aria-expanded\:bg-muted {
+    &[aria-expanded="true"] {
+      background-color: var(--muted);
+    }
+  }
+  .aria-expanded\:text-foreground {
+    &[aria-expanded="true"] {
+      color: var(--foreground);
+    }
+  }
+  .aria-invalid\:border-destructive {
+    &[aria-invalid="true"] {
+      border-color: var(--destructive);
+    }
+  }
+  .aria-invalid\:ring-3 {
+    &[aria-invalid="true"] {
+      --tw-ring-shadow: var(--tw-ring-inset,) 0 0 0 calc(3px + var(--tw-ring-offset-width)) var(--tw-ring-color, currentcolor);
+      box-shadow: var(--tw-inset-shadow), var(--tw-inset-ring-shadow), var(--tw-ring-offset-shadow), var(--tw-ring-shadow), var(--tw-shadow);
+    }
+  }
+  .aria-invalid\:ring-destructive\/20 {
+    &[aria-invalid="true"] {
+      --tw-ring-color: var(--destructive);
+      @supports (color: color-mix(in lab, red, red)) {
+        --tw-ring-color: color-mix(in oklab, var(--destructive) 20%, transparent);
+      }
+    }
+  }
+  .data-\[size\=default\]\:h-8 {
+    &[data-size="default"] {
+      height: calc(var(--spacing) * 8);
+    }
+  }
+  .data-\[size\=default\]\:h-\[18\.4px\] {
+    &[data-size="default"] {
+      height: 18.4px;
+    }
+  }
+  .data-\[size\=default\]\:w-\[32px\] {
+    &[data-size="default"] {
+      width: 32px;
+    }
+  }
+  .data-\[size\=sm\]\:h-7 {
+    &[data-size="sm"] {
+      height: calc(var(--spacing) * 7);
+    }
+  }
+  .data-\[size\=sm\]\:h-\[14px\] {
+    &[data-size="sm"] {
+      height: 14px;
+    }
+  }
+  .data-\[size\=sm\]\:w-\[24px\] {
+    &[data-size="sm"] {
+      width: 24px;
+    }
+  }
+  .data-\[size\=sm\]\:rounded-\[min\(var\(--radius-md\)\,10px\)\] {
+    &[data-size="sm"] {
+      border-radius: min(var(--radius-md), 10px);
+    }
+  }
+  .md\:text-sm {
+    @media (width >= 48rem) {
+      font-size: var(--text-sm);
+      line-height: var(--tw-leading, var(--text-sm--line-height));
+    }
+  }
+  .lg\:grid-cols-2 {
+    @media (width >= 64rem) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  .dark\:bg-input\/30 {
+    &:is(.dark *) {
+      background-color: var(--input);
+      @supports (color: color-mix(in lab, red, red)) {
+        background-color: color-mix(in oklab, var(--input) 30%, transparent);
+      }
+    }
+  }
+  .dark\:bg-transparent {
+    &:is(.dark *) {
+      background-color: transparent;
+    }
+  }
+  .dark\:hover\:bg-muted\/50 {
+    &:is(.dark *) {
+      &:hover {
+        @media (hover: hover) {
+          background-color: var(--muted);
+          @supports (color: color-mix(in lab, red, red)) {
+            background-color: color-mix(in oklab, var(--muted) 50%, transparent);
+          }
+        }
+      }
+    }
+  }
+  .dark\:disabled\:bg-input\/80 {
+    &:is(.dark *) {
+      &:disabled {
+        background-color: var(--input);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--input) 80%, transparent);
+        }
+      }
+    }
+  }
+  .dark\:aria-invalid\:border-destructive\/50 {
+    &:is(.dark *) {
+      &[aria-invalid="true"] {
+        border-color: var(--destructive);
+        @supports (color: color-mix(in lab, red, red)) {
+          border-color: color-mix(in oklab, var(--destructive) 50%, transparent);
+        }
+      }
+    }
+  }
+  .dark\:aria-invalid\:ring-destructive\/40 {
+    &:is(.dark *) {
+      &[aria-invalid="true"] {
+        --tw-ring-color: var(--destructive);
+        @supports (color: color-mix(in lab, red, red)) {
+          --tw-ring-color: color-mix(in oklab, var(--destructive) 40%, transparent);
+        }
+      }
+    }
+  }
+  .data-checked\:bg-primary {
+    &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+      background-color: var(--primary);
+    }
+  }
+  .group-data-\[size\=default\]\/switch\:data-checked\:translate-x-\[calc\(100\%-2px\)\] {
+    &:is(:where(.group\/switch)[data-size="default"] *) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        --tw-translate-x: calc(100% - 2px);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:data-checked\:translate-x-\[calc\(100\%-2px\)\] {
+    &:is(:where(.group\/switch)[data-size="sm"] *) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        --tw-translate-x: calc(100% - 2px);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .dark\:data-checked\:bg-foreground {
+    &:is(.dark *) {
+      &:where([data-state="checked"]), &:where([data-checked]:not([data-checked="false"])) {
+        background-color: var(--foreground);
+      }
+    }
+  }
+  .data-unchecked\:bg-input {
+    &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+      background-color: var(--input);
+    }
+  }
+  .group-data-\[size\=default\]\/switch\:data-unchecked\:translate-x-0 {
+    &:is(:where(.group\/switch)[data-size="default"] *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        --tw-translate-x: calc(var(--spacing) * 0);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .group-data-\[size\=sm\]\/switch\:data-unchecked\:translate-x-0 {
+    &:is(:where(.group\/switch)[data-size="sm"] *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        --tw-translate-x: calc(var(--spacing) * 0);
+        translate: var(--tw-translate-x) var(--tw-translate-y);
+      }
+    }
+  }
+  .dark\:data-unchecked\:bg-foreground {
+    &:is(.dark *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        background-color: var(--foreground);
+      }
+    }
+  }
+  .dark\:data-unchecked\:bg-input\/80 {
+    &:is(.dark *) {
+      &:where([data-state="unchecked"]), &:where([data-unchecked]:not([data-unchecked="false"])) {
+        background-color: var(--input);
+        @supports (color: color-mix(in lab, red, red)) {
+          background-color: color-mix(in oklab, var(--input) 80%, transparent);
+        }
+      }
+    }
+  }
+  .\[\&_svg\]\:pointer-events-none {
+    & svg {
+      pointer-events: none;
+    }
+  }
+  .\[\&_svg\]\:shrink-0 {
+    & svg {
+      flex-shrink: 0;
+    }
+  }
+  .\[\&_svg\:not\(\[class\*\=\'size-\'\]\)\]\:size-3 {
+    & svg:not([class*='size-']) {
+      width: calc(var(--spacing) * 3);
+      height: calc(var(--spacing) * 3);
+    }
+  }
+  .\[\&_svg\:not\(\[class\*\=\'size-\'\]\)\]\:size-4 {
+    & svg:not([class*='size-']) {
+      width: calc(var(--spacing) * 4);
+      height: calc(var(--spacing) * 4);
+    }
+  }
+  .has-\[\>\[data-align\=inline-end\]\]\:\[\&\>input\]\:pr-1\.5 {
+    &:has(>[data-align=inline-end]) {
+      &>input {
+        padding-right: calc(var(--spacing) * 1.5);
+      }
+    }
+  }
+  .has-\[\>\[data-align\=inline-start\]\]\:\[\&\>input\]\:pl-1\.5 {
+    &:has(>[data-align=inline-start]) {
+      &>input {
+        padding-left: calc(var(--spacing) * 1.5);
+      }
+    }
+  }
+  .\[\&\>svg\:not\(\[class\*\=\'size-\'\]\)\]\:size-4 {
+    &>svg:not([class*='size-']) {
+      width: calc(var(--spacing) * 4);
+      height: calc(var(--spacing) * 4);
+    }
+  }
+}
+@property --tw-animation-delay {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0s;
+}
+@property --tw-animation-direction {
+  syntax: "*";
+  inherits: false;
+  initial-value: normal;
+}
+@property --tw-animation-duration {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-animation-fill-mode {
+  syntax: "*";
+  inherits: false;
+  initial-value: none;
+}
+@property --tw-animation-iteration-count {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-blur {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-opacity {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-rotate {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-scale {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-enter-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-enter-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-blur {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-opacity {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-exit-rotate {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-scale {
+  syntax: "*";
+  inherits: false;
+  initial-value: 1;
+}
+@property --tw-exit-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-exit-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+:root {
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.145 0 0);
+  --card: oklch(1 0 0);
+  --card-foreground: oklch(0.145 0 0);
+  --popover: oklch(1 0 0);
+  --popover-foreground: oklch(0.145 0 0);
+  --primary: oklch(0.53 0.15 286);
+  --primary-foreground: oklch(0.985 0 0);
+  --secondary: oklch(0.97 0 0);
+  --secondary-foreground: oklch(0.205 0 0);
+  --muted: oklch(0.97 0 0);
+  --muted-foreground: oklch(0.52 0 0);
+  --accent: oklch(0.945 0.014 286);
+  --accent-foreground: oklch(0.205 0 0);
+  --destructive: oklch(0.577 0.245 27.325);
+  --border: oklch(0.922 0 0);
+  --input: oklch(0.922 0 0);
+  --ring: oklch(0.53 0.15 286);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --radius: 0.625rem;
+  --sidebar: oklch(0.985 0 0);
+  --sidebar-foreground: oklch(0.145 0 0);
+  --sidebar-primary: oklch(0.53 0.15 286);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.945 0.014 286);
+  --sidebar-accent-foreground: oklch(0.205 0 0);
+  --sidebar-border: oklch(0.922 0 0);
+  --sidebar-ring: oklch(0.53 0.15 286);
+  --sidebar-width: 240px;
+  --header-height: 56px;
+  --discipline-natacion: #0891B2;
+  --discipline-ciclismo: #D97706;
+  --discipline-carrera: #16A34A;
+  --zone-z1: #94A3B8;
+  --zone-z2: #60A5FA;
+  --zone-z3: #22D3EE;
+  --zone-z4: #34D399;
+  --zone-z5: #FBBF24;
+  --zone-z6: #FB923C;
+  --zone-z7: #F87171;
+  --zone-z8: #E11D48;
+  --phase-base: #94A3B8;
+  --phase-build: #0EA5E9;
+  --phase-peak: #F59E0B;
+  --phase-taper: #22C55E;
+  --phase-maintenance: #64748B;
+  --phase-transition: #A78BFA;
+  --agent-1: #6D5BD0;
+  --agent-2: #0891B2;
+  --agent-3: #BE185D;
+  --agent-4: #0F766E;
+  --agent-5: #475569;
+  --agent-6: #15803D;
+}
+.dark {
+  --background: oklch(0.145 0 0);
+  --foreground: oklch(0.985 0 0);
+  --card: oklch(0.25 0 0);
+  --card-foreground: oklch(0.985 0 0);
+  --popover: oklch(0.25 0 0);
+  --popover-foreground: oklch(0.985 0 0);
+  --primary: oklch(0.66 0.16 286);
+  --primary-foreground: oklch(0.205 0 0);
+  --secondary: oklch(0.35 0 0);
+  --secondary-foreground: oklch(0.985 0 0);
+  --muted: oklch(0.305 0 0);
+  --muted-foreground: oklch(0.74 0 0);
+  --accent: oklch(0.32 0.035 286);
+  --accent-foreground: oklch(0.985 0 0);
+  --destructive: oklch(0.704 0.191 22.216);
+  --border: oklch(1 0 0 / 18%);
+  --input: oklch(1 0 0 / 35%);
+  --ring: oklch(0.66 0.16 286);
+  --chart-1: oklch(0.87 0 0);
+  --chart-2: oklch(0.556 0 0);
+  --chart-3: oklch(0.439 0 0);
+  --chart-4: oklch(0.371 0 0);
+  --chart-5: oklch(0.269 0 0);
+  --sidebar: oklch(0.205 0 0);
+  --sidebar-foreground: oklch(0.985 0 0);
+  --sidebar-primary: oklch(0.66 0.16 286);
+  --sidebar-primary-foreground: oklch(0.985 0 0);
+  --sidebar-accent: oklch(0.32 0.035 286);
+  --sidebar-accent-foreground: oklch(0.985 0 0);
+  --sidebar-border: oklch(1 0 0 / 18%);
+  --sidebar-ring: oklch(0.66 0.16 286);
+  --discipline-natacion: #22D3EE;
+  --discipline-ciclismo: #FBBF24;
+  --discipline-carrera: #4ADE80;
+  --zone-z1: #94A3B8;
+  --zone-z2: #60A5FA;
+  --zone-z3: #22D3EE;
+  --zone-z4: #34D399;
+  --zone-z5: #FBBF24;
+  --zone-z6: #FB923C;
+  --zone-z7: #F87171;
+  --zone-z8: #F43F5E;
+  --agent-1: #A99BF5;
+  --agent-2: #22D3EE;
+  --agent-3: #F472B6;
+  --agent-4: #5EEAD4;
+  --agent-5: #94A3B8;
+  --agent-6: #86EFAC;
+}
+@layer base {
+  * {
+    border-color: var(--border);
+    outline-color: var(--ring);
+  }
+  *:focus-visible {
+    outline-width: 2px;
+    outline-style: solid;
+    outline-color: var(--ring);
+    outline-offset: 2px;
+  }
+  body {
+    background-color: var(--background);
+    color: var(--foreground);
+  }
+  button:not(:disabled), [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+  html {
+    font-family: var(--font-geist-sans);
+  }
+}
+@property --tw-space-y-reverse {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-border-style {
+  syntax: "*";
+  inherits: false;
+  initial-value: solid;
+}
+@property --tw-leading {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-font-weight {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-tracking {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-inset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-shadow-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-shadow-alpha {
+  syntax: "<percentage>";
+  inherits: false;
+  initial-value: 100%;
+}
+@property --tw-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-inset-ring-color {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-inset-ring-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-ring-inset {
+  syntax: "*";
+  inherits: false;
+}
+@property --tw-ring-offset-width {
+  syntax: "<length>";
+  inherits: false;
+  initial-value: 0px;
+}
+@property --tw-ring-offset-color {
+  syntax: "*";
+  inherits: false;
+  initial-value: #fff;
+}
+@property --tw-ring-offset-shadow {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0 0 #0000;
+}
+@property --tw-content {
+  syntax: "*";
+  initial-value: "";
+  inherits: false;
+}
+@property --tw-translate-x {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-y {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@property --tw-translate-z {
+  syntax: "*";
+  inherits: false;
+  initial-value: 0;
+}
+@layer properties {
+  @supports ((-webkit-hyphens: none) and (not (margin-trim: inline))) or ((-moz-orient: inline) and (not (color:rgb(from red r g b)))) {
+    *, ::before, ::after, ::backdrop {
+      --tw-space-y-reverse: 0;
+      --tw-border-style: solid;
+      --tw-leading: initial;
+      --tw-font-weight: initial;
+      --tw-tracking: initial;
+      --tw-shadow: 0 0 #0000;
+      --tw-shadow-color: initial;
+      --tw-shadow-alpha: 100%;
+      --tw-inset-shadow: 0 0 #0000;
+      --tw-inset-shadow-color: initial;
+      --tw-inset-shadow-alpha: 100%;
+      --tw-ring-color: initial;
+      --tw-ring-shadow: 0 0 #0000;
+      --tw-inset-ring-color: initial;
+      --tw-inset-ring-shadow: 0 0 #0000;
+      --tw-ring-inset: initial;
+      --tw-ring-offset-width: 0px;
+      --tw-ring-offset-color: #fff;
+      --tw-ring-offset-shadow: 0 0 #0000;
+      --tw-content: "";
+      --tw-translate-x: 0;
+      --tw-translate-y: 0;
+      --tw-translate-z: 0;
+      --tw-animation-delay: 0s;
+      --tw-animation-direction: normal;
+      --tw-animation-duration: initial;
+      --tw-animation-fill-mode: none;
+      --tw-animation-iteration-count: 1;
+      --tw-enter-blur: 0;
+      --tw-enter-opacity: 1;
+      --tw-enter-rotate: 0;
+      --tw-enter-scale: 1;
+      --tw-enter-translate-x: 0;
+      --tw-enter-translate-y: 0;
+      --tw-exit-blur: 0;
+      --tw-exit-opacity: 1;
+      --tw-exit-rotate: 0;
+      --tw-exit-scale: 1;
+      --tw-exit-translate-x: 0;
+      --tw-exit-translate-y: 0;
+    }
+  }
+}
+
+
+/* --------------------------------------------------------------------------
+   Lo único que NO sale de app/globals.css.
+   globals.css declara --font-sans: var(--font-geist-sans), pero esa variable
+   la inyecta next/font/google en runtime (app/layout.tsx:10-25). Aquí se
+   redeclara apuntando a las MISMAS familias y pesos que carga la app:
+   Geist 400/500/600/700 y Geist Mono 400/500/600.
+   -------------------------------------------------------------------------- */
+:root {
+  --font-geist-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-geist-mono: "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+  </style>
+</head>
+<body class="bg-background text-foreground font-sans">
+  <main class="mx-auto max-w-5xl px-6 py-10">
+    <header class="mb-8 border-b border-border pb-6">
+      <p class="mb-2 font-mono text-xs tracking-widest text-muted-foreground uppercase">Components</p>
+      <h1 class="font-heading text-2xl font-medium tracking-tight">Formularios</h1>
+      <p class="mt-2 max-w-2xl text-sm text-muted-foreground">Input, Textarea, Label, Select, Switch, Slider e InputGroup. El estado inválido es transversal: lo dispara aria-invalid, no una clase, y en oscuro el canto del control usa --input, no --border.</p>
+      <p class="mt-3 font-mono text-xs text-muted-foreground">Origen: components/ui/input.tsx · textarea.tsx · label.tsx · select.tsx · switch.tsx · slider.tsx · input-group.tsx</p>
+    </header>
+    <div class="mb-12 rounded-xl border border-border bg-muted/40 p-5">
+      <h2 class="mb-2 font-heading text-sm font-medium">Dos reglas transversales</h2>
+      <p class="mb-3 text-sm text-pretty text-muted-foreground">
+        <strong class="font-medium text-foreground">El canto del control no es el canto de una tarjeta.</strong>
+        Todos usan <code class="font-mono text-xs">border-input</code>, no
+        <code class="font-mono text-xs">border-border</code>. En claro valen lo mismo, pero en oscuro
+        <code class="font-mono text-xs">--input</code> sube a blanco al 35 % para cumplir el 3:1 que WCAG exige a los
+        límites de un componente, mientras <code class="font-mono text-xs">--border</code> se queda en 18 % porque es
+        decorativo. Con el valor viejo, los campos tenían menos canto que un separador cualquiera.
+      </p>
+      <p class="text-sm text-pretty text-muted-foreground">
+        <strong class="font-medium text-foreground">El estado inválido no lleva clase.</strong> Lo dispara
+        <code class="font-mono text-xs">aria-invalid="true"</code> en el propio control, y cada componente trae ya sus
+        <code class="font-mono text-xs">aria-invalid:</code> preparados. La accesibilidad y lo visual entran por la
+        misma puerta, así que no se pueden desincronizar.
+      </p>
+    </div>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Input y Label</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/input.tsx · label.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El campo empieza en <code class="font-mono text-xs">text-base</code> y baja a
+        <code class="font-mono text-xs">text-sm</code> a partir de <code class="font-mono text-xs">md:</code>. No es un
+        descuido: 16 px es el mínimo que evita que Safari en iPhone haga zoom al enfocar un campo. En móvil se paga
+        tamaño para no perder el encuadre.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="max-w-sm space-y-4">
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50">Nombre del atleta</label>
+            <input data-slot="input" type="text" value="Ana Lobato" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con marcador</label>
+            <input data-slot="input" type="text" placeholder="p. ej. 1:32/100" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con foco</label>
+            <input data-slot="input" type="text" value="enfocado" class="h-8 w-full min-w-0 rounded-lg border border-ring bg-transparent px-2.5 py-1 text-base ring-3 ring-ring/50 transition-colors outline-none md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Inválido · aria-invalid</label>
+            <input data-slot="input" type="text" value="—" aria-invalid="true" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none opacity-50">Desactivado</label>
+            <input data-slot="input" type="text" value="No editable" disabled class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80">
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="max-w-sm space-y-4">
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none peer-disabled:cursor-not-allowed peer-disabled:opacity-50">Nombre del atleta</label>
+            <input data-slot="input" type="text" value="Ana Lobato" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con marcador</label>
+            <input data-slot="input" type="text" placeholder="p. ej. 1:32/100" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Con foco</label>
+            <input data-slot="input" type="text" value="enfocado" class="h-8 w-full min-w-0 rounded-lg border border-ring bg-transparent px-2.5 py-1 text-base ring-3 ring-ring/50 transition-colors outline-none md:text-sm dark:bg-input/30">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Inválido · aria-invalid</label>
+            <input data-slot="input" type="text" value="—" aria-invalid="true" class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 md:text-sm dark:bg-input/30 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40">
+          </div>
+          <div class="space-y-1.5">
+            <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none opacity-50">Desactivado</label>
+            <input data-slot="input" type="text" value="No editable" disabled class="h-8 w-full min-w-0 rounded-lg border border-input bg-transparent px-2.5 py-1 text-base transition-colors outline-none disabled:pointer-events-none disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30 dark:disabled:bg-input/80">
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        El campo inválido de arriba lleva <code class="font-mono">aria-invalid="true"</code> de verdad: lo que ves es
+        el CSS del componente reaccionando al atributo, no clases añadidas a mano.
+      </p>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Textarea</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/textarea.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Mismas reglas que el campo, más <code class="font-mono text-xs">field-sizing-content</code>: el área
+        <strong class="font-medium text-foreground">crece con lo que escribes</strong> sin una línea de JavaScript, con
+        un suelo de <code class="font-mono text-xs">min-h-16</code>. Es CSS moderno, no un truco.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Notas de la sesión</label>
+          <textarea data-slot="textarea" rows="3" class="flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30">Mantener el ritmo por debajo del umbral. Si el pulso se dispara en la tercera serie, cortar.</textarea>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Notas de la sesión</label>
+          <textarea data-slot="textarea" rows="3" class="flex field-sizing-content min-h-16 w-full rounded-lg border border-input bg-transparent px-2.5 py-2 text-base transition-colors outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 disabled:cursor-not-allowed disabled:bg-input/50 disabled:opacity-50 md:text-sm dark:bg-input/30">Mantener el ritmo por debajo del umbral. Si el pulso se dispara en la tercera serie, cortar.</textarea>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Select</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/select.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Dos tamaños en el disparador, <code class="font-mono text-xs">default</code> (32 px) y
+        <code class="font-mono text-xs">sm</code> (28 px), y el pequeño además baja el radio con el mismo
+        <code class="font-mono text-xs">min()</code> de tope que los botones. Ojo con
+        <code class="font-mono text-xs">w-fit</code>: el selector
+        <strong class="font-medium text-foreground">se ajusta a su contenido</strong>, no ocupa el ancho disponible
+        como el campo de texto.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-end gap-3">
+            <button data-slot="select-trigger" data-size="default" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Natación</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none size-4 text-muted-foreground"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button data-slot="select-trigger" data-size="sm" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Z4</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none size-4 text-muted-foreground"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Contenido desplegado</p>
+            <div data-slot="select-content" class="relative isolate w-56 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+              <div data-slot="select-group" class="scroll-my-1 p-1">
+                <div data-slot="select-label" class="px-1.5 py-1 text-xs text-muted-foreground">Disciplina</div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md bg-accent py-1 pr-8 pl-1.5 text-sm text-accent-foreground outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Natación</span><span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Ciclismo</span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Carrera</span></div>
+                <div data-slot="select-separator" class="pointer-events-none -mx-1 my-1 h-px bg-border"></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm opacity-50 outline-hidden select-none"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Fuerza (no disponible)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-end gap-3">
+            <button data-slot="select-trigger" data-size="default" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Natación</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none size-4 text-muted-foreground"><path d="m6 9 6 6 6-6"/></svg></button>
+            <button data-slot="select-trigger" data-size="sm" class="flex w-fit items-center justify-between gap-1.5 rounded-lg border border-input bg-transparent py-2 pr-2 pl-2.5 text-sm whitespace-nowrap transition-colors outline-none select-none data-[size=default]:h-8 data-[size=sm]:h-7 data-[size=sm]:rounded-[min(var(--radius-md),10px)] dark:bg-input/30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"><span data-slot="select-value" class="flex flex-1 text-left">Z4</span><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="pointer-events-none size-4 text-muted-foreground"><path d="m6 9 6 6 6-6"/></svg></button>
+          </div>
+          <div>
+            <p class="mb-2 font-mono text-[0.6875rem] text-muted-foreground">Contenido desplegado</p>
+            <div data-slot="select-content" class="relative isolate w-56 overflow-y-auto rounded-lg bg-popover text-popover-foreground shadow-md ring-1 ring-foreground/10">
+              <div data-slot="select-group" class="scroll-my-1 p-1">
+                <div data-slot="select-label" class="px-1.5 py-1 text-xs text-muted-foreground">Disciplina</div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md bg-accent py-1 pr-8 pl-1.5 text-sm text-accent-foreground outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Natación</span><span class="pointer-events-none absolute right-2 flex size-4 items-center justify-center"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="M20 6 9 17l-5-5"/></svg></span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Ciclismo</span></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm outline-hidden select-none [&_svg:not([class*='size-'])]:size-4"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Carrera</span></div>
+                <div data-slot="select-separator" class="pointer-events-none -mx-1 my-1 h-px bg-border"></div>
+                <div data-slot="select-item" class="relative flex w-full cursor-default items-center gap-1.5 rounded-md py-1 pr-8 pl-1.5 text-sm opacity-50 outline-hidden select-none"><span class="flex flex-1 shrink-0 gap-2 whitespace-nowrap">Fuerza (no disponible)</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        La opción resaltada usa <code class="font-mono">bg-accent</code>, la superficie de acento con el tono de marca y
+        croma mínima. Se ve como un levante del fondo, no como un realce de color: eso es deliberado.
+      </p>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Switch</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/switch.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Dos tamaños, y con medidas <em>en píxeles fraccionarios</em>:
+        <code class="font-mono text-xs">h-[18.4px] w-[32px]</code> y
+        <code class="font-mono text-xs">h-[14px] w-[24px]</code>. Trae además un detalle de acierto táctil que no se
+        ve: <code class="font-mono text-xs">after:-inset-x-3 after:-inset-y-2</code> le pone
+        <strong class="font-medium text-foreground">un área de pulsación invisible más grande</strong> que el propio
+        dibujo, para que un interruptor de 18 px se pueda tocar con el dedo.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="default" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="default" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">default · marcado y sin marcar</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="sm" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="sm" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">sm</span>
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="space-y-4">
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="default" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-checked:translate-x-[calc(100%-2px)] group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="default" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=default]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">default · marcado y sin marcar</span>
+          </div>
+          <div class="flex flex-wrap items-center gap-4">
+            <span data-slot="switch" data-size="sm" data-state="checked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="checked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-checked:translate-x-[calc(100%-2px)] dark:data-checked:bg-foreground"></span></span>
+            <span data-slot="switch" data-size="sm" data-state="unchecked" class="peer group/switch relative inline-flex shrink-0 items-center rounded-full border border-transparent transition-all outline-none after:absolute after:-inset-x-3 after:-inset-y-2 data-[size=default]:h-[18.4px] data-[size=default]:w-[32px] data-[size=sm]:h-[14px] data-[size=sm]:w-[24px] data-checked:bg-primary data-unchecked:bg-input dark:data-unchecked:bg-input/80"><span data-slot="switch-thumb" data-state="unchecked" class="pointer-events-none block rounded-full bg-background ring-0 transition-transform group-data-[size=default]/switch:size-4 group-data-[size=sm]/switch:size-3 group-data-[size=sm]/switch:data-unchecked:translate-x-0 dark:data-unchecked:bg-foreground"></span></span>
+            <span class="font-mono text-xs text-muted-foreground">sm</span>
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">Slider</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/slider.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        Sin variantes ni tamaños: carril de 6 px sobre <code class="font-mono text-xs">bg-muted</code>, recorrido en
+        <code class="font-mono text-xs">bg-primary</code> y tirador de 16 px con borde de marca. Es de los pocos sitios
+        del sistema que usan <code class="font-mono text-xs">shadow</code> a secas.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Intensidad percibida <span class="ml-auto font-mono text-xs text-muted-foreground">7 / 10</span></label>
+          <div data-slot="slider" class="relative flex w-full touch-none items-center py-1.5 select-none">
+            <div class="relative flex w-full items-center">
+              <div class="relative h-1.5 w-full grow rounded-full bg-muted">
+                <div class="absolute h-full rounded-full bg-primary" style="width:70%"></div>
+              </div>
+              <div data-slot="slider-thumb" class="absolute block size-4 shrink-0 rounded-full border border-primary bg-background shadow transition-colors outline-none" style="left:70%;transform:translateX(-50%)"></div>
+            </div>
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="max-w-sm space-y-1.5">
+          <label data-slot="label" class="flex items-center gap-2 text-sm leading-none font-medium select-none">Intensidad percibida <span class="ml-auto font-mono text-xs text-muted-foreground">7 / 10</span></label>
+          <div data-slot="slider" class="relative flex w-full touch-none items-center py-1.5 select-none">
+            <div class="relative flex w-full items-center">
+              <div class="relative h-1.5 w-full grow rounded-full bg-muted">
+                <div class="absolute h-full rounded-full bg-primary" style="width:70%"></div>
+              </div>
+              <div data-slot="slider-thumb" class="absolute block size-4 shrink-0 rounded-full border border-primary bg-background shadow transition-colors outline-none" style="left:70%;transform:translateX(-50%)"></div>
+            </div>
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+    
+    </section>
+
+      <section class="mb-14">
+      <div class="mb-4 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1 border-b border-border pb-2">
+        <h2 class="font-heading text-lg font-medium tracking-tight">InputGroup</h2>
+        <code class="font-mono text-xs text-muted-foreground">components/ui/input-group.tsx</code>
+      </div>
+
+      <p class="mb-4 max-w-2xl text-sm text-pretty text-muted-foreground">
+        El componente más listo del conjunto y el tercero con <code class="font-mono text-xs">cva</code>. Es un marco
+        que <strong class="font-medium text-foreground">le quita el canto al campo de dentro</strong> y lo asume él, de
+        modo que el foco y el estado inválido se pintan en el grupo entero. Sus complementos tienen cuatro
+        colocaciones, y las dos de bloque cambian la caja: el grupo pasa de
+        <code class="font-mono text-xs">h-8</code> fijo a <code class="font-mono text-xs">h-auto</code> y se apila en
+        columna.
+      </p>
+            <div class="grid gap-3 lg:grid-cols-2">
+        <div class="rounded-xl border border-border bg-background p-5">
+          <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Claro</p>
+
+        <div class="max-w-sm space-y-4">
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-start"</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-start]]:[&>input]:pl-1.5">
+              <div data-slot="input-group-addon" data-align="inline-start" class="order-first flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pl-2 text-sm font-medium text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></div>
+              <input data-slot="input-group-control" placeholder="Buscar sesión…" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent">
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-end" · con InputGroupButton</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-end]]:[&>input]:pr-1.5">
+              <input data-slot="input-group-control" value="2400" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none md:text-sm dark:bg-transparent">
+              <div data-slot="input-group-addon" data-align="inline-end" class="order-last flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pr-2 text-sm font-medium text-muted-foreground select-none has-[>button]:mr-[-0.3rem]"><span class="flex items-center gap-2 text-sm text-muted-foreground">m</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="block-end" · la caja cambia de forma</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-auto w-full min-w-0 flex-col items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30">
+              <textarea data-slot="input-group-control" rows="2" placeholder="Instrucciones para el atleta…" class="w-full flex-1 resize-none rounded-none border-0 bg-transparent px-2.5 py-2 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent"></textarea>
+              <div data-slot="input-group-addon" data-align="block-end" class="order-last flex h-auto w-full cursor-text items-center justify-start gap-2 px-2.5 pb-2 text-sm font-medium text-muted-foreground select-none">
+                <button data-slot="button" class="group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3">Adjuntar</button>
+                <button data-slot="button" class="group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground hover:bg-primary/90 h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3">Enviar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      
+        </div>
+        <div class="dark">
+          <div class="h-full rounded-xl border border-border bg-background p-5 text-foreground">
+            <p class="mb-4 font-mono text-[0.6875rem] tracking-widest text-muted-foreground uppercase">Oscuro</p>
+
+        <div class="max-w-sm space-y-4">
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-start"</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-start]]:[&>input]:pl-1.5">
+              <div data-slot="input-group-addon" data-align="inline-start" class="order-first flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pl-2 text-sm font-medium text-muted-foreground select-none [&>svg:not([class*='size-'])]:size-4"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4"><path d="m21 21-4.34-4.34"/><circle cx="11" cy="11" r="8"/></svg></div>
+              <input data-slot="input-group-control" placeholder="Buscar sesión…" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent">
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="inline-end" · con InputGroupButton</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-8 w-full min-w-0 items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30 has-[>[data-align=inline-end]]:[&>input]:pr-1.5">
+              <input data-slot="input-group-control" value="2400" class="h-8 w-full min-w-0 flex-1 rounded-none border-0 bg-transparent px-2.5 py-1 text-base shadow-none outline-none md:text-sm dark:bg-transparent">
+              <div data-slot="input-group-addon" data-align="inline-end" class="order-last flex h-auto cursor-text items-center justify-center gap-2 py-1.5 pr-2 text-sm font-medium text-muted-foreground select-none has-[>button]:mr-[-0.3rem]"><span class="flex items-center gap-2 text-sm text-muted-foreground">m</span></div>
+            </div>
+          </div>
+          <div>
+            <p class="mb-1.5 font-mono text-[0.6875rem] text-muted-foreground">align="block-end" · la caja cambia de forma</p>
+            <div data-slot="input-group" role="group" class="group/input-group relative flex h-auto w-full min-w-0 flex-col items-center rounded-lg border border-input transition-colors outline-none dark:bg-input/30">
+              <textarea data-slot="input-group-control" rows="2" placeholder="Instrucciones para el atleta…" class="w-full flex-1 resize-none rounded-none border-0 bg-transparent px-2.5 py-2 text-base shadow-none outline-none placeholder:text-muted-foreground md:text-sm dark:bg-transparent"></textarea>
+              <div data-slot="input-group-addon" data-align="block-end" class="order-last flex h-auto w-full cursor-text items-center justify-start gap-2 px-2.5 pb-2 text-sm font-medium text-muted-foreground select-none">
+                <button data-slot="button" class="group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50 h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3">Adjuntar</button>
+                <button data-slot="button" class="group/button inline-flex shrink-0 items-center justify-center rounded-lg border border-transparent bg-clip-padding text-sm font-medium whitespace-nowrap transition-all outline-none select-none focus-visible:border-ring focus-visible:ring-3 focus-visible:ring-ring/50 active:not-aria-[haspopup]:translate-y-px disabled:pointer-events-none disabled:opacity-50 aria-invalid:border-destructive aria-invalid:ring-3 aria-invalid:ring-destructive/20 dark:aria-invalid:border-destructive/50 dark:aria-invalid:ring-destructive/40 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4 bg-primary text-primary-foreground hover:bg-primary/90 h-6 gap-1 rounded-[min(var(--radius-md),10px)] px-2 text-xs in-data-[slot=button-group]:rounded-lg has-data-[icon=inline-end]:pr-1.5 has-data-[icon=inline-start]:pl-1.5 [&_svg:not([class*='size-'])]:size-3">Enviar</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      
+          </div>
+        </div>
+      </div>
+      <p class="mt-3 text-xs text-pretty text-muted-foreground">
+        <code class="font-mono">InputGroupButton</code> tiene su propia tabla de tamaños —
+        <code class="font-mono">xs</code>, <code class="font-mono">sm</code>,
+        <code class="font-mono">icon-xs</code>, <code class="font-mono">icon-sm</code>— que
+        <strong class="font-medium text-foreground">no son los del botón</strong> y usan
+        <code class="font-mono">calc(var(--radius)-3px)</code> en vez del <code class="font-mono">min()</code>. Es la
+        única incoherencia de radio que hay en el sistema, y merece una decisión.
+      </p>
+    
+    </section>
+
+  </main>
+</body>
+</html>
