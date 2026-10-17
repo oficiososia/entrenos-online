@@ -1,5 +1,5 @@
 -- =============================================================================
--- MAPA DE TEMPORADA · VARIAS ZONAS DE FOCO EN UNA CASILLA (SIN APLICAR)
+-- MAPA DE TEMPORADA · VARIAS ZONAS DE FOCO EN UNA CASILLA (APLICADA el 17-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 17-oct-2026: «si quiero tocar varias zonas en
