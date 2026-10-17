@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * EL MARCO EDITADO en los huecos del grupo y en la fila del atleta (migración
- * 20261017200000_marco_editado.sql), contra un Postgres DE VERDAD en memoria
+ * 20261017210000_marco_editado.sql), contra un Postgres DE VERDAD en memoria
  * (PGlite) con las migraciones REALES del plan del grupo (20261013200100), de
  * la duración (20261016200000) y del marco encima de un esquema mínimo. Lo que
  * se exige:
@@ -39,7 +39,7 @@ vi.setConfig(TIEMPOS_PGLITE);
 const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../supabase/migrations", f), "utf8");
 const PLAN_DEL_GRUPO = migracion("20261013200100_plan_del_grupo.sql");
 const DURACION = migracion("20261016200000_duracion_en_huecos_del_grupo.sql");
-const MIGRACION = migracion("20261017200000_marco_editado.sql");
+const MIGRACION = migracion("20261017210000_marco_editado.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const GRUPO = "20000000-0000-0000-0000-000000000001";
@@ -324,7 +324,7 @@ describe("la fila del atleta guarda el marco", () => {
     );
     const res = await guardarMarcoEditado(clienteDe(db), "workout_assignments", r.rows[0]!.id, MARCO);
     expect(res).toEqual({ ok: true, aviso: MENSAJE_MARCO_PENDIENTE });
-    expect(MENSAJE_MARCO_PENDIENTE).toContain("20261017200000_marco_editado");
+    expect(MENSAJE_MARCO_PENDIENTE).toContain("20261017210000_marco_editado");
     expect(await filasDe(db, ANA)).toHaveLength(1);
   });
 });

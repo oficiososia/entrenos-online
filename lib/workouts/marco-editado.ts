@@ -11,7 +11,7 @@
  * marco calculado de `lib/library/pedido/marco.ts` y `relleno.ts`).
  *
  * Vive en la columna `marco_editado jsonb` de `workout_assignments` y de
- * `group_plan_slots` (migración 20261017200000_marco_editado). La forma se
+ * `group_plan_slots` (migración 20261017210000_marco_editado). La forma se
  * valida aquí con zod (`leerMarcoEditado`): lo que no la cumpla se lee como
  * «sin marco editado», nunca rompe una lectura.
  *

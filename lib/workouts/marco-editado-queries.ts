@@ -4,7 +4,7 @@
  * (`workout_assignments.marco_editado`) o en el hueco del grupo
  * (`group_plan_slots.marco_editado`).
  *
- * FAIL-SOFT con y sin la migración 20261017200000_marco_editado (el patrón de
+ * FAIL-SOFT con y sin la migración 20261017210000_marco_editado (el patrón de
  * `lib/periodization/mapa-temporada/casillas-queries.ts`): sin la columna
  * (42703 / PGRST204) la sesión queda puesta igual, sin el marco, y se
  * devuelve el aviso «falta aplicar un cambio» para que la pantalla lo diga.
@@ -28,7 +28,7 @@ export interface SupabaseLike {
 
 export const COLUMNA_MARCO_EDITADO = "marco_editado";
 
-export const MIGRACION_MARCO_EDITADO = "20261017200000_marco_editado";
+export const MIGRACION_MARCO_EDITADO = "20261017210000_marco_editado";
 
 export const MENSAJE_MARCO_PENDIENTE =
   `La sesión se ha puesto, pero sin lo que cambiaste en «lo que se copia» (lleva el marco calculado): falta aplicar un cambio en la base de datos (${MIGRACION_MARCO_EDITADO}).`;
