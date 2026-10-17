@@ -46,6 +46,7 @@ import {
 import type { LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
+import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
 /** Una semana del plan del grupo. */
@@ -379,7 +380,9 @@ export type EleccionesDelGrupo = ReadonlyMap<string, ReadonlyMap<string, number>
  * las semanas de CARGA siguientes del MISMO bloque, la cadena sigue desde su
  * última elección de carga (`desde`), igual que en el plan de un atleta
  * (`proyectarDestinos`, duplicar-semanas.ts). Una elección que no es un peldaño
- * de la escalera del hueco se ignora y decide la regla.
+ * de la escalera del hueco se ignora y decide la regla. Una semana de ENTRADA
+ * (`microcycleType = 'ENTRADA'`) reinicia como un bloque nuevo: en ella, el
+ * peldaño base; las de carga siguientes cuentan desde ella.
  */
 export function progresionPorOrdenDelGrupo(args: {
   index: readonly CatalogBlockRow[];
@@ -400,6 +403,7 @@ export function progresionPorOrdenDelGrupo(args: {
     week_start: s.weekStart,
     mesocycle_id: s.mesocycleId ?? "",
     deload: s.descarga === true,
+    entrada: esSemanaDeEntrada(s.microcycleType),
   }));
   const cache = new Map<string, CatalogBlockRow[]>();
   const escaleraDelHueco = (h: HuecoDelGrupo): CatalogBlockRow[] => {
@@ -427,8 +431,11 @@ export function progresionPorOrdenDelGrupo(args: {
     if (!args.elecciones || args.elecciones.size === 0) return null;
     const bloque = destino.mesocycleId ?? "";
     let desde: DesdeSuEleccion | null = null;
+    // Una semana de ENTRADA (la primera del ciclo siguiente) corta la cadena: lo de antes no pasa.
+    if (esSemanaDeEntrada(destino.microcycleType)) return null;
     for (const s of [...args.semanas].sort((a, b) => a.weekStart.localeCompare(b.weekStart))) {
       if (s.weekStart <= args.origen.weekStart || s.weekStart >= destino.weekStart) continue;
+      if (esSemanaDeEntrada(s.microcycleType)) desde = null;
       if ((s.mesocycleId ?? "") !== bloque || s.descarga === true) continue;
       const id = suEleccion(h, s.id, escalera);
       if (id != null) desde = { workoutId: id, pasos: pasosHasta(s.weekStart) };

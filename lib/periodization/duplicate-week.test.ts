@@ -423,3 +423,55 @@ describe("pasosRelativosDesdeLaBase — los peldaños reinician en cada bloque",
     expect(pasos("2026-01-12", "2026-01-12")).toBe(0);
   });
 });
+
+describe("pasosRelativosDesdeLaBase — una semana de ENTRADA reinicia la escalera (17-oct-2026)", () => {
+  // M1 sin descarga: su 4.ª semana (26-ene) es de ENTRADA, la primera del ciclo siguiente.
+  // M2: su 1.ª semana (2-feb) es de ENTRADA; su 3.ª, descarga.
+  const sem = (id: string, week_start: string, mesocycle_id: string, extra: Partial<SemanaDelPlanParaDuplicar> = {}): SemanaDelPlanParaDuplicar => ({
+    id,
+    week_start,
+    mesocycle_id,
+    deload: false,
+    ...extra,
+  });
+  const PLAN: SemanaDelPlanParaDuplicar[] = [
+    sem("a1", "2026-01-05", "M1"),
+    sem("a2", "2026-01-12", "M1"),
+    sem("a3", "2026-01-19", "M1"),
+    sem("a4", "2026-01-26", "M1", { entrada: true }),
+    sem("a5", "2026-02-02", "M1"),
+    sem("a6", "2026-02-09", "M1"),
+    sem("b1", "2026-02-16", "M2", { entrada: true }),
+    sem("b2", "2026-02-23", "M2"),
+    sem("b3", "2026-03-02", "M2", { deload: true }),
+    sem("b4", "2026-03-09", "M2"),
+  ];
+  const pasos = (base: string, destino: string) => pasosRelativosDesdeLaBase(PLAN, base, destino);
+
+  it("en la semana de ENTRADA, el peldaño base (k = 0), como la primera de un bloque nuevo", () => {
+    expect(pasos("2026-01-05", "2026-01-19")).toBe(2);
+    expect(pasos("2026-01-05", "2026-01-26")).toBe(0);
+    expect(pasos("2026-01-12", "2026-01-26")).toBe(0);
+  });
+
+  it("las semanas de carga siguientes cuentan desde ella", () => {
+    expect(pasos("2026-01-05", "2026-02-02")).toBe(1);
+    expect(pasos("2026-01-05", "2026-02-09")).toBe(2);
+  });
+
+  it("en un bloque nuevo que empieza en ENTRADA, lo mismo; la descarga sigue sin sumar", () => {
+    expect(pasos("2026-01-05", "2026-02-16")).toBe(0);
+    expect(pasos("2026-01-05", "2026-02-23")).toBe(1);
+    expect(pasos("2026-01-05", "2026-03-09")).toBe(2);
+  });
+
+  it("pegar DESDE la propia semana de ENTRADA cuenta como siempre desde la base", () => {
+    expect(pasos("2026-01-26", "2026-02-02")).toBe(1);
+    expect(pasos("2026-01-26", "2026-02-09")).toBe(2);
+  });
+
+  it("sin semanas de ENTRADA no cambia nada", () => {
+    const sinEntrada = PLAN.map((s) => ({ ...s, entrada: false }));
+    expect(pasosRelativosDesdeLaBase(sinEntrada, "2026-01-05", "2026-02-09")).toBe(5);
+  });
+});

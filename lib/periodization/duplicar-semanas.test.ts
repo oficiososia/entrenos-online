@@ -318,6 +318,27 @@ describe("el bloque se MOLDEA en el resumen: sus elecciones, semana × sesión",
     expect(de("mc6", "2026-02-10")).toBe(2);
   });
 
+  it("una semana de ENTRADA arranca la escalera en su peldaño base y corta su cadena; las de carga siguientes cuentan desde ella", async () => {
+    const tables = makeTables();
+    // M1 sin descarga: su 4.ª semana es de ENTRADA (la primera del ciclo siguiente) y el bloque sigue.
+    tables.microcycles = (tables.microcycles ?? []).map((m) =>
+      m.id === "mc4" ? { ...m, microcycle_type: "ENTRADA" } : m.id === "mc5" || m.id === "mc6" ? { ...m, mesocycle_id: "M1" } : m,
+    );
+    const r = await duplicarSemanas(cliente(tables), "mc1", DESTINOS, {
+      today: HOY,
+      progresar: true,
+      elecciones: [{ semana: "mc2", origen: "src-mar", workoutId: 404 }],
+    });
+    expect(r.ok).toBe(true);
+    const de = (mc: string, fecha: string) =>
+      PELDANOS.indexOf(filasDe(tables, mc).find((f) => f.scheduled_date === fecha)!.workout_id as number) + 1;
+    expect(de("mc3", "2026-01-20")).toBe(5); // sigue desde su elección
+    expect(de("mc4", "2026-01-27")).toBe(1); // ENTRADA: el peldaño base, sin su elección
+    expect(de("mc4", "2026-01-29")).toBe(1);
+    expect(de("mc5", "2026-02-03")).toBe(2); // +1 desde la ENTRADA
+    expect(de("mc6", "2026-02-12")).toBe(3); // +2
+  });
+
   it("un peldaño REAL de OTRO nivel: el resumen lo ignora (decide la regla) y el pegado se para y lo dice", async () => {
     const tables = makeTables();
     // El 601 existe en la biblioteca, pero es de otro nivel (bloque 41, N7).

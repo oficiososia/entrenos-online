@@ -68,6 +68,7 @@ const TYPE_COLOR: Record<string, string> = {
   REC: "text-blue-600 dark:text-blue-400",
   RECU: "text-blue-600 dark:text-blue-400",
   IMPACTO: "text-rose-600 dark:text-rose-400",
+  ENTRADA: "text-foreground",
 };
 
 /* -------------------------------------------------------------------------- */

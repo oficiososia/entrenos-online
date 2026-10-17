@@ -4,7 +4,9 @@
  * tabla del mapa de temporada (`mapa-temporada/tabla-del-mapa.tsx`). Un solo
  * sitio para que las dos se lean como la misma familia de pantalla y pinten
  * la misma semana igual. La PALABRA del tipo de semana vive en
- * `lib/periodization/microcycle-type-label.ts`.
+ * `lib/periodization/microcycle-type-label.ts`. ENTRADA (carga suave, la
+ * primera semana del ciclo siguiente) es «E»: el tono de la carga, más claro
+ * y con borde discontinuo, para que no se confunda con C, I ni D.
  */
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
@@ -20,7 +22,14 @@ export const BLOCK_START_CLS = "border-l-2 border-l-border";
 export const ZEBRA_ROW_CLS = "even:bg-muted/20";
 
 /** Una letra por tipo de semana, para las columnas estrechas (la palabra va en el título). */
-export const LETRA_TIPO_DE_SEMANA: Record<MicrocycleType, string> = { CARGA: "C", IMPACTO: "I", AJUSTE: "A", REC: "D", RECU: "R" };
+export const LETRA_TIPO_DE_SEMANA: Record<MicrocycleType, string> = {
+  CARGA: "C",
+  IMPACTO: "I",
+  AJUSTE: "A",
+  REC: "D",
+  RECU: "R",
+  ENTRADA: "E",
+};
 
 /** El color de cada tipo de semana (fila «Tipo»). */
 export const CLASE_TIPO_DE_SEMANA: Record<MicrocycleType, string> = {
@@ -29,4 +38,6 @@ export const CLASE_TIPO_DE_SEMANA: Record<MicrocycleType, string> = {
   AJUSTE: "bg-amber-100 text-amber-900 dark:bg-amber-900/30 dark:text-amber-200",
   REC: "bg-emerald-100 font-semibold text-emerald-900 ring-1 ring-inset ring-emerald-500/60 dark:bg-emerald-900/40 dark:text-emerald-200 dark:ring-emerald-400/50",
   RECU: "bg-sky-100 font-semibold text-sky-900 ring-1 ring-inset ring-sky-500/60 dark:bg-sky-900/40 dark:text-sky-200 dark:ring-sky-400/50",
+  ENTRADA:
+    "bg-orange-50 text-orange-900 outline-1 -outline-offset-2 outline-dashed outline-orange-500/70 dark:bg-orange-950/40 dark:text-orange-200 dark:outline-orange-400/60",
 };

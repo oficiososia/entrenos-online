@@ -60,7 +60,12 @@ import {
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { carrilesDeCarreras, lunesDe, semanaDeFecha, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
 import type { MapaTemporada, SemanaMapa } from "@/lib/periodization/mapa-temporada/tipos";
-import { esSemanaDeDescarga, tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
+import {
+  esSemanaDeDescarga,
+  siguienteSemanaAMano,
+  textoDeSemanaAMano,
+  tipoDeSemanaDelMapa,
+} from "@/lib/periodization/mapa-temporada/descargas";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import {
   BLOCK_START_CLS,
@@ -528,7 +533,7 @@ export function TablaDelMapa({
               })}
             </tr>
 
-            {/* Tipo de semana: tocar una semana del plan la pasa de carga a descarga o al revés */}
+            {/* Tipo de semana: tocar una semana recorre lo calculado → carga ↔ descarga → entrada → lo calculado */}
             <tr className={ZEBRA_ROW_CLS}>
               <td className={ROW_LABEL_CLS}>Tipo</td>
               {semanas.map((sem, i) => {
@@ -547,7 +552,7 @@ export function TablaDelMapa({
                     <button
                       type="button"
                       title={palabra}
-                      aria-label={`Semana del ${formatShortDate(sem.lunes)}: ${palabra.toLowerCase()}. Tocar: ${esSemanaDeDescarga(t) ? "carga" : "descarga"}.`}
+                      aria-label={`Semana del ${formatShortDate(sem.lunes)}: ${palabra.toLowerCase()}. Tocar: ${textoDeSemanaAMano(siguienteSemanaAMano(borrador.semanas_a_mano?.[sem.lunes], esSemanaDeDescarga(t)))}.`}
                       onClick={() => onCambio(alternarSemana(borrador, sem.lunes, esSemanaDeDescarga(t)))}
                       className={cn(
                         "block h-6 w-full font-mono text-xs pointer-coarse:h-11",

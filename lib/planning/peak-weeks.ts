@@ -170,8 +170,14 @@ export function computePeakWeeks(
 /* assignMicrocycleTypes — secuencia de tipos de microciclo para un mesociclo */
 /* -------------------------------------------------------------------------- */
 
-/** Tipos de microciclo que puede devolver assignMicrocycleTypes. */
-export type MicrocycleType = "CARGA" | "IMPACTO" | "REC" | "RECU" | "AJUSTE";
+/**
+ * Tipos de microciclo (`microcycles.microcycle_type`). `assignMicrocycleTypes`
+ * solo devuelve los cinco del motor; `ENTRADA` (17-oct-2026) solo lo pone el
+ * entrenador a mano desde la fila «Tipo» del mapa de temporada: la primera
+ * semana del ciclo siguiente, CARGA SUAVE (no descarga). Ver
+ * `lib/periodization/microcycle-type-factors.ts` (`FACTOR_SEMANA_DE_ENTRADA`).
+ */
+export type MicrocycleType = "CARGA" | "IMPACTO" | "REC" | "RECU" | "AJUSTE" | "ENTRADA";
 
 /**
  * Devuelve la secuencia de tipos de microciclo para un mesociclo.

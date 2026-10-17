@@ -24,8 +24,8 @@
  *     propuso el motor: se ENSEÑA como pista («el motor proponía Específico»)
  *     y nunca se mete sola en una casilla — eso lo hace él con un toque;
  *   · `patron` es `mesocycles.loading_pattern` («sin descarga», 3+1…; vacío =
- *     el ciclo del grupo) y `semanas_a_mano` las semanas que él pone en carga
- *     o descarga (`microcycles.microcycle_type`): ver `descargas.ts`.
+ *     el ciclo del grupo) y `semanas_a_mano` las semanas que él pone en carga,
+ *     descarga o ENTRADA (`microcycles.microcycle_type`): ver `descargas.ts`.
  *
  * Diferencia con `mesocycle-structure.ts`: aquel inserta, borra y permuta
  * mesociclos de un plan de atleta DESPLAZANDO lo que hay detrás (y sus
@@ -37,7 +37,7 @@ import { lunesDe, SEMANAS_MAX, codigoDeFaseDelMacro, estructuraDelPlanDelGrupo }
 import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
-import type { PatronDeDescarga, SemanaAMano } from "./descargas";
+import { siguienteSemanaAMano, type PatronDeDescarga, type SemanaAMano } from "./descargas";
 import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
@@ -589,15 +589,18 @@ export function ponerPatron(b: BorradorDelMapa, i: number, patron: PatronDeDesca
 }
 
 /**
- * Tocar una semana en la fila «Tipo»: si estaba puesta a mano, vuelve a lo que
- * salga del patrón; si no, se pone a mano en lo contrario de lo que se ve
- * (`esDescargaAhora`).
+ * Tocar una semana en la fila «Tipo» (`siguienteSemanaAMano`, descargas.ts):
+ * si no estaba a mano, se pone en lo contrario de lo que se ve
+ * (`esDescargaAhora`: carga ↔ descarga); si estaba en carga o descarga a mano,
+ * pasa a ENTRADA (carga suave, la primera semana del ciclo siguiente); si
+ * estaba en ENTRADA, vuelve a lo que salga del patrón.
  */
 export function alternarSemana(b: BorradorDelMapa, lunes: string, esDescargaAhora: boolean): Resultado<BorradorDelMapa> {
   if (!semanasDelBorrador(b).some((s) => s.lunes === lunes)) return { ok: false, error: "Esa semana no está en el plan." };
   const aMano = { ...(b.semanas_a_mano ?? {}) };
-  if (aMano[lunes]) delete aMano[lunes];
-  else aMano[lunes] = esDescargaAhora ? "CARGA" : "REC";
+  const siguiente = siguienteSemanaAMano(aMano[lunes], esDescargaAhora);
+  if (siguiente) aMano[lunes] = siguiente;
+  else delete aMano[lunes];
   return { ok: true, borrador: { ...b, semanas_a_mano: aMano } };
 }
 

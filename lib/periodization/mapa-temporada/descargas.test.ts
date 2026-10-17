@@ -4,8 +4,13 @@ import { shiftIso } from "@/lib/periodization/utils";
 import { mesocycleWeekPlan } from "@/lib/periodization/mesocycle-progression";
 import { alternarSemana, aBloquesDelMotor, borradorEnBlanco, ponerPatron, type BorradorDelMapa } from "./borrador";
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador, type EstructuraGuardada } from "./cambios-de-bloques";
+import { FACTOR_SEMANA_DE_ENTRADA } from "@/lib/periodization/microcycle-type-factors";
 import {
   aplicarSemanasAMano,
+  claseDeSemana,
+  esSemanaDeDescarga,
+  siguienteSemanaAMano,
+  textoDeSemanaAMano,
   cicloDelPatron,
   patronAGuardar,
   patronDesdeGuardado,
@@ -60,16 +65,66 @@ describe("el patrón de descarga del bloque", () => {
   });
 });
 
-describe("una semana puesta a mano en carga o descarga", () => {
-  it("tocarla la pasa a lo contrario; tocarla otra vez vuelve a lo del patrón", () => {
+describe("una semana puesta a mano en carga, descarga o entrada", () => {
+  it("tocarla recorre lo calculado → lo contrario → ENTRADA → lo calculado", () => {
     const lunes = shiftIso(OCHO.inicio, 7); // 2ª semana: carga
     const a = ok(alternarSemana(OCHO, lunes, false));
     expect(a.semanas_a_mano).toEqual({ [lunes]: "REC" });
     expect(tiposDelMapa(a, 3)[1]).toBe("REC");
     const b = ok(alternarSemana(a, lunes, true));
-    expect(b.semanas_a_mano).toEqual({});
-    expect(tiposDelMapa(b, 3)[1]).not.toBe("REC");
+    expect(b.semanas_a_mano).toEqual({ [lunes]: "ENTRADA" });
+    expect(tiposDelMapa(b, 3)[1]).toBe("ENTRADA");
+    const c = ok(alternarSemana(b, lunes, false));
+    expect(c.semanas_a_mano).toEqual({});
+    expect(tiposDelMapa(c, 3)[1]).toBe(tiposDelMapa(OCHO, 3)[1]);
     expect(alternarSemana(OCHO, "2027-05-03", false).ok).toBe(false);
+  });
+
+  it("desde una descarga calculada: carga → ENTRADA → la descarga", () => {
+    const rec = shiftIso(OCHO.inicio, 21); // 4ª: la descarga del 3+1
+    expect(siguienteSemanaAMano(null, true)).toBe("CARGA");
+    expect(siguienteSemanaAMano("CARGA", true)).toBe("ENTRADA");
+    expect(siguienteSemanaAMano("ENTRADA", true)).toBeNull();
+    const a = ok(alternarSemana(OCHO, rec, true));
+    const b = ok(alternarSemana(a, rec, true));
+    expect(tiposDelMapa(b, 3)[3]).toBe("ENTRADA");
+    expect(tiposDelMapa(ok(alternarSemana(b, rec, true)), 3)[3]).toBe("REC");
+  });
+
+  it("ENTRADA es carga suave, no descarga, y se nombra en sus palabras", () => {
+    expect(esSemanaDeDescarga("ENTRADA")).toBe(false);
+    expect(claseDeSemana("ENTRADA")).toBe("entrada");
+    expect(claseDeSemana("IMPACTO")).toBe("carga");
+    expect(claseDeSemana("AJUSTE")).toBe("descarga");
+    expect(textoDeSemanaAMano("ENTRADA")).toBe("entrada");
+    expect(textoDeSemanaAMano(null)).toBe("como sale del ciclo");
+  });
+
+  it("una semana de ENTRADA lleva el factor de ENTRADA (0,82): menos horas que la carga, más que la descarga", () => {
+    const horas = (b: BorradorDelMapa) =>
+      calcularMapaTemporada({
+        bloques: aBloquesDelMotor(b),
+        carreras: [],
+        horas_semana_referencia: 9,
+        ciclo_semanas_de_carga: 3,
+        ctl_inicial: 40,
+        modalidad: "triathlon",
+        distancia_referencia: "sprint",
+      }).semanas.map((s) => s.horas_total);
+    // «Sin descarga» y la 5ª semana en ENTRADA: la primera del ciclo siguiente.
+    const sin = ok(ponerPatron(OCHO, 0, "sin"));
+    const lunes = shiftIso(OCHO.inicio, 28);
+    const conEntrada = ok(alternarSemana(ok(alternarSemana(sin, lunes, false)), lunes, true));
+    expect(conEntrada.semanas_a_mano).toEqual({ [lunes]: "ENTRADA" });
+    expect(tiposDelMapa(conEntrada, 3)[4]).toBe("ENTRADA");
+    expect(tiposDelMapa(conEntrada, 3)).not.toContain("REC");
+    expect(horas(conEntrada)[4]!).toBeLessThan(horas(sin)[4]!);
+    const enDescarga = ok(alternarSemana(sin, lunes, false));
+    expect(horas(conEntrada)[4]!).toBeGreaterThan(horas(enDescarga)[4]!);
+    expect(aplicarSemanasAMano([{ type: "REC", hoursFactor: 0.55 }, { type: "CARGA", hoursFactor: 1.1 }], ["ENTRADA", "ENTRADA"])).toEqual([
+      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA },
+      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA },
+    ]);
   });
 
   it("baja las horas de esa semana (y las sube si se quita una descarga)", () => {
@@ -142,5 +197,25 @@ describe("guardar y volver a leer", () => {
     const g2: EstructuraGuardada = { ...g, semanas: g.semanas.map((s) => (s.lunes === lunes ? { ...s, microcycle_type: "REC" } : s)) };
     expect(borradorDesdeGuardado(g2, 3).semanas_a_mano).toEqual({ [lunes]: "REC" });
     expect(semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(BASE, 3), [{ lunes, tipo: "IMPACTO" }])).toEqual({});
+  });
+
+  it("una semana en ENTRADA se escribe como 'ENTRADA', se lee como a mano y quitarla vuelve a lo del ciclo", () => {
+    const g = guardado(BASE, 3);
+    const lunes = shiftIso(BASE.inicio, 7);
+    const b = ok(alternarSemana(ok(alternarSemana(borradorDesdeGuardado(g, 3), lunes, false)), lunes, true));
+    expect(tiposDeSemanaDelBorrador(b, 3).get(lunes)).toBe("ENTRADA");
+    const c = planificarCambios(g, b, 3);
+    expect(c.tiposDeSemana).toEqual([{ lunes, tipo: "ENTRADA" }]);
+    expect(c.frases).toContain("Semana del 26 oct: entrada.");
+    const g2: EstructuraGuardada = { ...g, semanas: g.semanas.map((s) => (s.lunes === lunes ? { ...s, microcycle_type: "ENTRADA" } : s)) };
+    const leido = borradorDesdeGuardado(g2, 3);
+    expect(leido.semanas_a_mano).toEqual({ [lunes]: "ENTRADA" });
+    expect(planificarCambios(g2, leido, 3).sinCambios).toBe(true);
+    // Un toque más: vuelve a lo que sale del ciclo, y eso se escribe.
+    const vuelta = planificarCambios(g2, ok(alternarSemana(leido, lunes, false)), 3);
+    expect(vuelta.tiposDeSemana).toEqual([{ lunes, tipo: tiposDeSemanaDelBorrador(BASE, 3).get(lunes) }]);
+    // ENTRADA sobre una descarga calculada también es a mano (no es descarga).
+    const rec = shiftIso(BASE.inicio, 21);
+    expect(semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(BASE, 3), [{ lunes: rec, tipo: "ENTRADA" }])).toEqual({ [rec]: "ENTRADA" });
   });
 });

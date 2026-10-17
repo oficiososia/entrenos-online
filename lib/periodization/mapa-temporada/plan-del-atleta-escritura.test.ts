@@ -16,6 +16,9 @@
  *   · si el plan viene del de un grupo, avisa y no escribe sin confirmar, y
  *     el vínculo sigue.
  */
+import { readFileSync } from "node:fs";
+import path from "node:path";
+
 import type { PGlite } from "@electric-sql/pglite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -33,7 +36,7 @@ import {
 } from "./borrador";
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador } from "./cambios-de-bloques";
 import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
-import { escribirCambiosDeBloques } from "./escribir-cambios";
+import { MENSAJE_ENTRADA_PENDIENTE, escribirCambiosDeBloques } from "./escribir-cambios";
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
 import {
   antesDeDeshacerCreacionDelAtleta,
@@ -416,6 +419,58 @@ describe("la descarga en el plan del atleta (el mismo escritor que el grupo)", (
     expect(r.ok).toBe(true);
     const [despues] = await filas<{ id: string; microcycle_type: string }>(db, `select id, microcycle_type from microcycles where id = '${antes!.id}'`);
     expect(despues!.microcycle_type).toBe(manual);
+  });
+});
+
+describe("la semana de ENTRADA (17-oct-2026): carga suave, guardada como 'ENTRADA'", () => {
+  /** El CHECK de la BD viva antes de 20261017180000_microcycle_type_entrada (leído el 17-oct-2026). */
+  const CHECK_SIN_ENTRADA = `alter table public.microcycles add constraint microcycles_microcycle_type_check check (
+    microcycle_type is null or microcycle_type = any (array['AJUSTE','CARGA','REC','IMPACTO','RECU']))`;
+  const MIGRACION_ENTRADA = readFileSync(
+    path.resolve(__dirname, "../../../supabase/migrations/20261017180000_microcycle_type_entrada.sql"),
+    "utf8",
+  );
+  const tipoDe = async (planId: string, lunes: string) =>
+    (
+      await filas<{ microcycle_type: string }>(
+        db,
+        `select mc.microcycle_type from microcycles mc join mesocycles m on m.id = mc.mesocycle_id
+         where m.periodization_id = '${planId}' and mc.week_start = '${lunes}'`,
+      )
+    )[0]!.microcycle_type;
+  /** La 2.ª semana de «Base» puesta a mano en ENTRADA (dos toques). */
+  const conEntrada = (b: BorradorDelMapa) => ok(alternarSemana(ok(alternarSemana(b, "2026-10-26", false)), "2026-10-26", true));
+
+  it("con la migración: se guarda 'ENTRADA', vuelve como semana a mano y sin aviso", async () => {
+    await db.exec(CHECK_SIN_ENTRADA);
+    await db.exec(MIGRACION_ENTRADA);
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: conEntrada(borradorDeAna()), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toBeNull();
+    expect(await tipoDe(r.data.planId, "2026-10-26")).toBe("ENTRADA");
+    expect((await borradorGuardado(r.data.planId)).semanas_a_mano).toEqual({ "2026-10-26": "ENTRADA" });
+  });
+
+  it("sin la migración (23514): se guarda como CARGA y se avisa; aplicada, se guarda ENTRADA", async () => {
+    await db.exec(CHECK_SIN_ENTRADA);
+    // Semana nueva (insert).
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: conEntrada(borradorDeAna()), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toContain(MENSAJE_ENTRADA_PENDIENTE);
+    expect(await tipoDe(r.data.planId, "2026-10-26")).toBe("CARGA");
+    // Semana que ya existe (update): lo mismo.
+    const leido = await borradorGuardado(r.data.planId);
+    expect(leido.semanas_a_mano ?? {}).toEqual({});
+    const otra = await guardarBloquesDelAtleta(sb, r.data.planId, conEntrada(leido));
+    if (!otra.ok) throw new Error(otra.error);
+    expect(otra.data.aviso).toBe(MENSAJE_ENTRADA_PENDIENTE);
+    expect(await tipoDe(r.data.planId, "2026-10-26")).toBe("CARGA");
+    // Con la migración aplicada, el mismo gesto la guarda como ENTRADA.
+    await db.exec(MIGRACION_ENTRADA);
+    const ya = await guardarBloquesDelAtleta(sb, r.data.planId, conEntrada(await borradorGuardado(r.data.planId)));
+    if (!ya.ok) throw new Error(ya.error);
+    expect(ya.data.aviso).toBeNull();
+    expect(await tipoDe(r.data.planId, "2026-10-26")).toBe("ENTRADA");
   });
 });
 

@@ -72,7 +72,7 @@ import { esEstimada } from "@/lib/periodization/carga-del-plan";
  * (lib/planning/peak-weeks.ts), que es lo que se guarda en
  * `microcycles.microcycle_type`.
  */
-type MicrocycleType = "CARGA" | "IMPACTO" | "AJUSTE" | "REC" | "RECU";
+type MicrocycleType = "CARGA" | "IMPACTO" | "AJUSTE" | "REC" | "RECU" | "ENTRADA";
 
 /**
  * La palabra del entrenador para un tipo de semana, de la fuente única. El
@@ -126,6 +126,11 @@ const MICROCYCLE_TYPE_META: Record<
     label: etiquetaDeTipo("RECU"),
     description: "Recuperación / transición: semana regenerativa, sin estímulo.",
     cls: CLASE_TIPO_DE_SEMANA.RECU,
+  },
+  ENTRADA: {
+    label: etiquetaDeTipo("ENTRADA"),
+    description: "Entrada: la primera semana del ciclo, carga suave.",
+    cls: CLASE_TIPO_DE_SEMANA.ENTRADA,
   },
 };
 

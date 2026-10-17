@@ -3610,6 +3610,8 @@ const MICROCYCLE_TYPE_LABELS: Record<string, string> = {
   REC: "Recuperacion (x0.5)",
   IMPACTO: "Impacto/sobrecarga (x1.1)",
   RECU: "Recuperacion profunda (x0.4)",
+  // Solo la pone el entrenador en el mapa de temporada; aquí, para nombrar el «antes».
+  ENTRADA: "Entrada, carga suave (x0.82)",
 };
 
 const adjustMicrocycleLoad = tool({
