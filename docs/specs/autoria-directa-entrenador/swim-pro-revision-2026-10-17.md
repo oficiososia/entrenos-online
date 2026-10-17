@@ -155,3 +155,23 @@ que ya había del componente siguen pasando). El textarea de «lo que se copia»
 - **Dos lecturas de TUBO:** la doctrina destilada (P9) dice «TUBO (pull)»; su glosario dictado
   dice `TUBO → snorkel` (y BR es el pull). Manda el glosario, pero conviene que él lo confirme
   antes de prescribir material por persona.
+
+## 7. Hecho el 17-oct (tarde), tras su «que use Swim Pro y lo que ya existe, que salga variado»
+
+Todo sobre lo existente; bici y carrera, iguales (`pedido-de-entreno.bici-carrera.test.ts`,
+snapshot sacado con el código de antes).
+
+| Propuesta | Hecho | Dónde |
+|---|---|---|
+| §5.2 ejemplos | 10 de natación más (11 en total) en `EJEMPLOS_DE_NOTACION`, al menos uno por zona, con cita (`workouts` suyos de N10; Z4 y Z5 del `corpus_sesiones`). Solo en pedidos de natación. El filtro de la celda sigue igual | `lib/ai/pedido-de-entreno.ts` |
+| §5.4 vocabulario | Líneas DERIVADAS de `GLOSARIO` + `MARCAS_DE_CARGA` (respiración, `RT200`, contraste: nuevo dato en el mismo fichero del glosario, con test de que el lector las lee). Solo entra lo que el lector lee entero (`N1BZ` se queda fuera solo) | `lib/library/pedido/natacion.ts`, `lib/workouts/vocabulario-natacion.ts` |
+| §5.5 variedad | Una palanca por pulsación (material → respiración → contraste → estilo → ritmo), determinista con `excluir`; la verificación rechaza la misma forma con otros números reutilizando `diferencias` (`sesion-leida.ts`). Con `serieDictada`, ni palanca ni forma | `natacion.ts`, `pedido-de-entreno.ts` |
+| §5.6 lector P11 | `1Z4-1Z1` pegado (= `1/ Z4 1/ Z1`) y la `X` de su contraste como marca SIN zona (no la ha dictado: la pieza hereda la zona de la celda). `3Z1-1EST` sigue `partial` | `lib/workouts/parser.ts`, `verificar.ts` (pieza muda = zona de la celda) |
+| §5.1 no cabe | Aviso ANTES de llamar al modelo (en el agua) y `Math.max(0, …)` | `pedido-de-entreno.ts` (`noCabeLaPrincipal`) |
+| §5.3 salidas | Horquilla `SALIDA_S_POR_100_M` = 80-400 s/100 m (⚠️ a calibrar por él) y, con el ritmo de N10 (`ritmoDeLaZonaN10`: `level_thresholds` + `zone_definitions`), `salidasBajoPiso` conectado | `verificar.ts`, `buscar-queries.ts`, `pedir.ts` |
+
+Sin hacer: los patrones de `main-patterns.ts` no entran en el prompt (escriben `r=15"` a
+máquina, que no es su notación, y arrastran `swim-generator`); §5.7 y §5.8 siguen para que él
+decida. **Calidad real sin probar contra el modelo** (no había clave de OpenAI): los tests
+prueban lo que se le pide, no lo que devuelve. Para que él confirme: qué es la `X` de
+`25X-25Z1`.
