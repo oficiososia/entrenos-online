@@ -71,8 +71,8 @@
  * zone-emphasis.ts (Cejuela/Esteve-Lanao; Munoz 2014; Selles-Perez 2019) y a la
  * teoria del taper (mantener intensidad, recortar volumen). Ningun rationale que
  * use estas magnitudes debe marcarlas como [evidencia]. EXCEPCION: el
- * DELOAD_HOURS_MULTIPLIER (0,67) y la postura de `descarga` SI son [evidencia]
- * -- son el dato medido del entrenador destinatario (P8), ver abajo.
+ * DELOAD_HOURS_MULTIPLIER y la postura de `descarga` -- el primero es el factor
+ * de descarga por defecto del motor (factor-de-descarga.ts, 0,70), ver abajo.
  */
 
 import {
@@ -88,6 +88,7 @@ import {
   type ApplyZoneEmphasisResult,
 } from "./zone-emphasis";
 import { motorPhaseFromTrainingPhaseCodeOrNull, type MotorPhase } from "./phase-map";
+import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
 
 // ---------------------------------------------------------------------------
 // Tipos y constantes
@@ -154,17 +155,16 @@ export type ZoneBandTarget = QualityBand | "low";
  * volumen (seed-plan-volume-core.ts): +12% base, -12% afinamiento (taper suave).
  * [heuristica] base y afinamiento.
  *
- * DELOAD_HOURS_MULTIPLIER = 0.67 [evidencia]: NO es una magnitud de ingenieria.
- * Es el volumen total medido en las 11 semanas de descarga del entrenador
- * destinatario (x0,67) -- docs/specs/importacion-historico-coach/
- * metodologia-destilada.md, principio P8. Coincide con el factor del microciclo
- * REC (microcycle-type-factors.ts), asi que los dos niveles (modo de bloque y
- * tipo de semana) recortan la MISMA cantidad y no se contradicen. Sigue siendo
- * claramente mas profundo que el taper (0,88).
+ * DELOAD_HOURS_MULTIPLIER = `FACTOR_DESCARGA_POR_DEFECTO` (0,70): desde el
+ * 17-oct-2026 lo LEE de factor-de-descarga.ts, la fuente unica de la
+ * profundidad de la descarga (antes 0,67, su dato medido P8). Es el mismo
+ * valor que el microciclo REC (microcycle-type-factors.ts), asi que los dos
+ * niveles (modo de bloque y tipo de semana) recortan la MISMA cantidad y no se
+ * contradicen. Sigue siendo claramente mas profundo que el taper (0,88).
  */
 export const BASE_HOURS_MULTIPLIER = 1.12;
 export const TAPER_HOURS_MULTIPLIER = 0.88;
-export const DELOAD_HOURS_MULTIPLIER = 0.67;
+export const DELOAD_HOURS_MULTIPLIER = FACTOR_DESCARGA_POR_DEFECTO;
 
 /**
  * Sesgo de calidad distance-aware. `band` es la banda que el modo quiere mover

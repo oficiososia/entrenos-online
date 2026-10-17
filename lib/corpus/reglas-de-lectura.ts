@@ -13,9 +13,11 @@
  *     P1-P14 y §2 «la escalera es el mesociclo».
  *   - `docs/specs/importacion-historico-coach/progresiones.md` — R1-R6.
  *
- * Lo que ya vive en código se CITA, no se copia: el recorte de la semana de
- * descarga es `MICROCYCLE_TYPE_FACTORS.REC` (P8). Si un día se recalibra
- * allí, el prompt cambia solo.
+ * Lo que ya vive en código se CITA, no se copia: el recorte MEDIDO de sus
+ * semanas de descarga es `VOLUMEN_DESCARGA_MEDIDO_P8` (P8). Es un hecho de su
+ * historia, no el factor del motor (`MICROCYCLE_TYPE_FACTORS.REC`, que desde
+ * el 17-oct-2026 lee `factor-de-descarga.ts`): recalibrar el motor no cambia
+ * lo que él hizo.
  *
  * `fuente` no viaja al modelo (son tokens que no le sirven para leer): está
  * para auditar de dónde sale cada frase y para el test que exige que ninguna
@@ -24,7 +26,7 @@
  * Puro. Lo llama `lib/ai/resumen-temporada-historica.ts`.
  */
 
-import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors";
+import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 
 export interface ReglaDeLectura {
   /** Identificador estable (para los tests y para citarla en un veredicto). */
@@ -36,7 +38,7 @@ export interface ReglaDeLectura {
 }
 
 /** «×0,67» — el recorte de la descarga, leído de su sitio (P8). */
-const RECORTE_DESCARGA = MICROCYCLE_TYPE_FACTORS.REC.toLocaleString("es-ES");
+const RECORTE_DESCARGA = VOLUMEN_DESCARGA_MEDIDO_P8.toLocaleString("es-ES");
 
 export const REGLAS_DE_LECTURA: readonly ReglaDeLectura[] = [
   {
@@ -93,7 +95,7 @@ export const REGLAS_DE_LECTURA: readonly ReglaDeLectura[] = [
       `En la semana de descarga recorta el volumen aeróbico (el total baja a ≈×${RECORTE_DESCARGA}) y ` +
       "conserva la calidad: una semana corta que sigue teniendo Z4-Z8 es descarga, no un bloque " +
       "nuevo. La única descarga total es la de Navidad.",
-    fuente: "metodologia-destilada.md P8 (10 de 11 descargas con Z4+); MICROCYCLE_TYPE_FACTORS.REC",
+    fuente: "metodologia-destilada.md P8 (10 de 11 descargas con Z4+); VOLUMEN_DESCARGA_MEDIDO_P8",
   },
   {
     id: "fuerza-declara-fase",

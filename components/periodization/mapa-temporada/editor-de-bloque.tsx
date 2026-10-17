@@ -10,8 +10,10 @@
  *     deja en blanco. Los tres estados del modelo (`TiposDeBloque`) se deducen.
  *   · `EditorDeBloque`: la celda de la fila «Bloque» — semanas (mueve el
  *     límite), DESCARGA (sin descarga, 2+1, 3+1, 4+1 o la del grupo:
- *     `descargas.ts`), nombre, horas por semana, dividir, unir y la fase
- *     sugerida.
+ *     `descargas.ts`) y su PORCENTAJE (las horas de la descarga respecto a la
+ *     media de las de carga: 60-90 %, con el de su ciclo marcado por defecto;
+ *     tocar el elegido vuelve al defecto, `factor-de-descarga.ts`), nombre,
+ *     horas por semana, dividir, unir y la fase sugerida.
  *
  * Cada cambio es un gesto del borrador (`borrador.ts`): nada se guarda aquí.
  * Los textos se confirman al salir del campo, con Intro o al cerrar el pop-up.
@@ -41,6 +43,7 @@ import {
   nombreDeBloque,
   nombreDeFase,
   ponerHoras,
+  ponerFactorDescarga,
   ponerObjetivo,
   ponerPatron,
   alternarSemana,
@@ -52,6 +55,11 @@ import {
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { PATRONES_EN_PANTALLA, esSemanaDeDescarga, textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
+import {
+  PORCENTAJES_DE_DESCARGA,
+  factorDeDescargaPorDefecto,
+  porcentajeDeFactor,
+} from "@/lib/periodization/factor-de-descarga";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 import { CLASE_TIPO_DE_SEMANA, LETRA_TIPO_DE_SEMANA } from "../estilo-tabla-de-semanas";
@@ -275,6 +283,12 @@ export function EditorDeBloque({
   });
   if (!b) return null;
   const total = borrador.bloques.length;
+  // Las cargas del primer ciclo del bloque (las semanas antes de su primera
+  // descarga): deciden el porcentaje por defecto. Sin descarga, no hay qué ajustar.
+  const primeraDescarga = semanas.findIndex((s) => esSemanaDeDescarga(s.tipo));
+  const pctPorDefecto = primeraDescarga >= 0 ? porcentajeDeFactor(factorDeDescargaPorDefecto(primeraDescarga)) : null;
+  const pctElegido = b.factor_descarga != null ? porcentajeDeFactor(b.factor_descarga) : null;
+  const pctActivo = pctElegido ?? pctPorDefecto;
   const intro = (confirmar: () => void) => (e: React.KeyboardEvent) => {
     if (e.key === "Enter") confirmar();
   };
@@ -314,6 +328,27 @@ export function EditorDeBloque({
           ))}
         </div>
       </div>
+
+      {pctPorDefecto != null ? (
+        <div className={FILA}>
+          <span className={ETIQUETA}>% descarga</span>
+          <div role="radiogroup" aria-label="Porcentaje de la descarga" className="flex flex-wrap gap-1">
+            {[...PORCENTAJES_DE_DESCARGA, ...(pctActivo != null && !(PORCENTAJES_DE_DESCARGA as readonly number[]).includes(pctActivo) ? [pctActivo] : [])].map((p) => (
+              <Chip
+                key={p}
+                activo={pctActivo === p}
+                etiqueta={`Descarga al ${p} %${p === pctPorDefecto ? " (por defecto)" : ""}`}
+                className={cn("justify-center min-w-11 min-h-11 tabular-nums", p === pctPorDefecto && "font-semibold")}
+                onClick={() =>
+                  onCambio(ponerFactorDescarga(borrador, indice, pctActivo === p || p === pctPorDefecto ? null : p / 100))
+                }
+              >
+                {p}
+              </Chip>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className={FILA}>
         <span className={ETIQUETA}>Tipo de semana</span>

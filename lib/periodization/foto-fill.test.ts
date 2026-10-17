@@ -12,6 +12,8 @@ import {
   aerobicSessionWeightFor,
   type FotoFillWeekInput,
 } from "./foto-fill";
+import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
+import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "./microcycle-type-factors";
 
 describe("modulateZoneTargetsByType (fila de zonas por tipo de semana, P2 it02)", () => {
   const phaseMix = [
@@ -199,8 +201,10 @@ describe("P8 — la descarga recorta volumen AERÓBICO, no calidad (doctrina med
   const rec = snapshot("REC");
   const recu = snapshot("RECU");
 
-  it("el volumen total cae ×0,67 (no ×0,5: la descarga del coach es menos profunda)", () => {
-    expect(rec.vol / carga.vol).toBeCloseTo(0.67, 2);
+  it("el volumen total cae ×0,70 (la descarga por defecto del motor; su medida P8 era ×0,67)", () => {
+    // 17-oct-2026, «la descarga quita demasiadas horas»: REC lee el factor por
+    // defecto (3+1) de factor-de-descarga.ts. Antes: ×0,67, su volumen medido.
+    expect(rec.vol / carga.vol).toBeCloseTo(FACTOR_DESCARGA_POR_DEFECTO, 2);
   });
 
   it("el NÚMERO de sesiones de calidad (Z4+) se CONSERVA (×0,94-1,04)", () => {
@@ -216,13 +220,21 @@ describe("P8 — la descarga recorta volumen AERÓBICO, no calidad (doctrina med
     );
   });
 
-  it("horas EN calidad ×0,84-0,93 y horas SIN calidad ×0,55-0,62", () => {
+  it("horas EN calidad ×0,84-0,95 y horas SIN calidad ×0,55-0,65", () => {
+    // Bandas medidas (P8): calidad ×0,84-0,93, aeróbico ×0,55-0,62, sobre una
+    // descarga total de ×0,67. Desde el 17-oct-2026 la descarga total es ×0,70
+    // (factor-de-descarga.ts) y la COMPOSICIÓN (`ZONE_TYPE_SHIFT.REC`) no se ha
+    // recalibrado a propósito —el reparto por zonas es doctrina suya—: las dos
+    // bandas suben en proporción (×0,70/0,67 ≈ 1,045), y el techo se abre lo
+    // justo para eso. Lo que se sigue exigiendo es la FORMA de P8: la calidad
+    // cae poco y el aeróbico mucho más.
     const hq = rec.hardHours / carga.hardHours;
     const ha = rec.aerobicHours / carga.aerobicHours;
     expect(hq).toBeGreaterThanOrEqual(0.84);
-    expect(hq).toBeLessThanOrEqual(0.93);
+    expect(hq).toBeLessThanOrEqual(0.95);
     expect(ha).toBeGreaterThanOrEqual(0.55);
-    expect(ha).toBeLessThanOrEqual(0.62);
+    expect(ha).toBeLessThanOrEqual(0.65);
+    expect(hq - ha).toBeGreaterThan(0.25);
   });
 
   it("el % de tiempo en zonas altas SUBE en la descarga (validación cruzada del histórico)", () => {
@@ -365,9 +377,11 @@ describe("foto de SESIONES vs fila de % de TIEMPO (caso real: REC ≡ CARGA)", (
       microcycleTypeZoneWeightFactor(type, "Z4") / microcycleTypeZoneWeightFactor(type, "Z1");
     // REC es el caso MEDIDO (P8) → se deriva, coincidencia exacta esperada.
     expect(tilt("REC")).toBeCloseTo(1.31 / 0.87, 5);
-    // Contraste independiente: conservar el nº de duras sobre un total ya
-    // cortado ×0,67 exige ~1/0,67. Las dos rutas coinciden al 1%.
-    expect(tilt("REC")).toBeCloseTo(1 / MICROCYCLE_TYPE_FACTORS.REC!, 1);
+    // Contraste independiente: conservar el nº de duras sobre un total cortado
+    // ×0,67 (su descarga MEDIDA, P8, de la que sale la composición) exige
+    // ~1/0,67. Las dos rutas coinciden al 1%. (Desde el 17-oct-2026 el REC del
+    // motor es 0,70, factor-de-descarga.ts; la composición sigue anclada a P8.)
+    expect(tilt("REC")).toBeCloseTo(1 / VOLUMEN_DESCARGA_MEDIDO_P8, 1);
     // CARGA es el neutro por definición.
     expect(tilt("CARGA")).toBe(1);
   });

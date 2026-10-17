@@ -24,7 +24,7 @@
 
 import type { EventPriority } from "@/lib/planning/event-windows";
 import type { ZoneCode } from "@/lib/library/types";
-import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors";
+import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { ZONE_IF } from "@/lib/periodization/target-tss";
 
@@ -58,7 +58,10 @@ export interface ParametrosMapaTemporada {
 
   /**
    * Factor de carga de los días de recuperación tras una carrera
-   * (`dias_transicion`). `MICROCYCLE_TYPE_FACTORS.REC` (0,67).
+   * (`dias_transicion`). `VOLUMEN_DESCARGA_MEDIDO_P8` (0,67). NO sigue al
+   * factor de descarga del motor (`factor-de-descarga.ts`, 0,70 desde el
+   * 17-oct-2026): la decisión del entrenador fue sobre la semana de descarga
+   * del bloque, no sobre la recuperación tras una carrera.
    * `[SUPOSICIÓN]` sobre un dato `[evidencia]`: el 0,67 es su descarga MEDIDA
    * (11 semanas de su histórico, P8); aplicarlo a los días posteriores a una
    * prueba es suponer que su recuperación post-carrera se parece a su
@@ -108,8 +111,10 @@ export interface ParametrosMapaTemporada {
 
   /**
    * Factor sobre las horas de un deporte con `carga: "sin_carga"`, encima del
-   * de su fase y su semana. Defecto `MICROCYCLE_TYPE_FACTORS.REC` (0,67), su
-   * descarga MEDIDA (P8): «sin carga» se lee como una semana de descarga de ese
+   * de su fase y su semana. Defecto `VOLUMEN_DESCARGA_MEDIDO_P8` (0,67), su
+   * descarga MEDIDA (P8; no sigue al factor de descarga del motor, que desde el
+   * 17-oct-2026 vive en `factor-de-descarga.ts`, para no cambiar lo que el
+   * entrenador no pidió): «sin carga» se lee como una semana de descarga de ese
    * deporte durante todo el bloque. Con `mantenimiento` (0,6) deja el deporte
    * en 0,40 de la referencia, el volumen de una transición (`phaseVolumeFactor`).
    * `[SUPOSICIÓN]`. Las horas que se quitan NO pasan a otros deportes: «sin
@@ -121,12 +126,12 @@ export interface ParametrosMapaTemporada {
 export const PARAMETROS_MAPA_POR_DEFECTO: ParametrosMapaTemporada = {
   rango_tsb_por_prioridad: {},
   if_sin_mezcla: ZONE_IF[ZONA_RODAJE_POR_DEFECTO]!,
-  factor_carga_transicion: MICROCYCLE_TYPE_FACTORS.REC!,
+  factor_carga_transicion: VOLUMEN_DESCARGA_MEDIDO_P8,
   prioridades_que_chocan: ["A"],
   fase_si_en_blanco: "base",
   zona_rodaje: ZONA_RODAJE_POR_DEFECTO,
   pct_zona_foco: 20,
-  factor_volumen_sin_carga: MICROCYCLE_TYPE_FACTORS.REC!,
+  factor_volumen_sin_carga: VOLUMEN_DESCARGA_MEDIDO_P8,
 };
 
 /** Los parámetros efectivos: los defectos con lo que pise el llamante encima. */

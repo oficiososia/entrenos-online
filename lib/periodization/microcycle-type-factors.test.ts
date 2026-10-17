@@ -76,7 +76,10 @@ describe("microcycleTypeFactor (sin cambios — comportamiento previo)", () => {
     expect(microcycleTypeFactor("QUIENSABE")).toBe(1);
   });
 
-  it("REC -> 0.67", () => {
-    expect(microcycleTypeFactor("REC")).toBe(0.67);
+  it("REC -> 0.70 (la descarga por defecto, 3+1, de factor-de-descarga.ts; antes 0,67)", () => {
+    // 17-oct-2026, «la descarga quita demasiadas horas»: el REC del tipo de
+    // semana lee el factor de descarga por defecto del motor, el mismo que da
+    // `mesocycleWeekPlan` a la descarga de un 3+1.
+    expect(microcycleTypeFactor("REC")).toBe(0.7);
   });
 });

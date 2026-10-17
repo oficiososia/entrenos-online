@@ -6,7 +6,14 @@
  * de TSS (seed-target-tss-core.ts) modulaban el volumen SOLO por
  * `MICROCYCLE_TYPE_FACTORS` (CARGA=1.0 plano), de forma que todas las semanas de
  * carga de un mesociclo salían idénticas (16.5h × 3, 19.5h × 6…). Un entrenador
- * progresa la carga dentro del bloque: 0.82 → 1.0 → 1.0 → 1.18(pico) → 0.59(REC).
+ * progresa la carga dentro del bloque: 0.82 → 1.0 → 1.18(pico) → 0.70(REC).
+ *
+ * LA DESCARGA (17-oct-2026, «la descarga quita demasiadas horas»): la semana
+ * REC de cada ciclo vale `factorDeDescarga(cargas del ciclo, ajuste del
+ * bloque)` × la media de las semanas de carga de ESE ciclo, después del
+ * re-anclaje (`fijarDescargas`). Fuente única: `factor-de-descarga.ts`
+ * (1+1 → 0,80 · 2+1 → 0,75 · 3+1 → 0,70 · 4+1 o más → 0,65; suelo 0,60,
+ * techo 0,95). Antes: 0,55 en el pico único y 0,59 en los ciclos N+1.
  *
  * FUENTE de la forma: `peak-weeks.ts` YA define esa progresión en
  * `intensity_multiplier` (modelo TrainingPeaks-ATP), pero solo alimentaba el
@@ -32,6 +39,7 @@ import {
   type MicrocycleType,
 } from "../planning/peak-weeks";
 import { esCicloUsable } from "./ciclo-de-recuperacion";
+import { CARGAS_POR_DEFECTO, factorDeDescarga } from "./factor-de-descarga";
 import type { PlanPhase } from "./discipline-volume";
 
 export interface WeekPlan {
@@ -99,6 +107,15 @@ function transitionWeekPlan(numWeeks: number): WeekPlan[] {
   }));
 }
 
+/**
+ * Carga cruda provisional de una semana de descarga: NO entra en la media de
+ * trabajo (`is_deload`) y `fijarDescargas` la sustituye por
+ * `factorDeDescarga(...)` × la media de las cargas de su ciclo. Se queda como
+ * marca por si un tileado la convierte en IMPACTO (los relabel de abajo miran
+ * `is_deload`, no este número).
+ */
+const DESCARGA_PROVISIONAL = 0;
+
 /** Slot interno: tipo + carga cruda (pre-reanclaje) + si es semana de descarga. */
 interface BlockSlot {
   type: MicrocycleType;
@@ -113,8 +130,10 @@ interface BlockSlot {
  * la REC sobre el tileado de peak-weeks (p.ej. [C,I,REC,C] → [C,I,I,REC]).
  * Doctrina Cejuela 2026: el penúltimo microciclo es el de mayor carga y el
  * bloque cierra con descarga. [heuristica] rampa 0.82→1.18 (la documentada
- * arriba); REC≈0.55 de la media (recorte ≈45%, dentro del 41-60% de
- * Bosquet/Mujika).
+ * arriba). La REC la fija `fijarDescargas` (factor-de-descarga.ts: un 3+1 de 4
+ * semanas → 0,70 de la media). Hasta el 17-oct-2026 era 0,55, justificado con
+ * el 41-60 % de Bosquet/Mujika, que es de AFINAMIENTO, no de descarga
+ * (docs/investigacion/descarga-volumen-evidencia.md §4).
  */
 function singlePeakBlockSlots(n: number, endsInImpact = false): BlockSlot[] {
   const LO = 0.82;
@@ -141,7 +160,7 @@ function singlePeakBlockSlots(n: number, endsInImpact = false): BlockSlot[] {
   if (n === 2)
     return [
       { type: "IMPACTO", is_deload: false, intensity_multiplier: 1.0 },
-      { type: "REC", is_deload: true, intensity_multiplier: 0.55 },
+      { type: "REC", is_deload: true, intensity_multiplier: DESCARGA_PROVISIONAL },
     ];
   const workingCount = n - 1; // semanas de trabajo antes de la REC final
   const slots: BlockSlot[] = [];
@@ -151,7 +170,7 @@ function singlePeakBlockSlots(n: number, endsInImpact = false): BlockSlot[] {
     const isPeak = j === workingCount - 1; // última de trabajo = penúltima del bloque
     slots.push({ type: isPeak ? "IMPACTO" : "CARGA", is_deload: false, intensity_multiplier: mult });
   }
-  slots.push({ type: "REC", is_deload: true, intensity_multiplier: 0.55 });
+  slots.push({ type: "REC", is_deload: true, intensity_multiplier: DESCARGA_PROVISIONAL });
   return slots;
 }
 
@@ -170,7 +189,8 @@ export const CICLO_ESTIRAMIENTO_MAX = 1;
 /**
  * Un ciclo del patrón del atleta: (size−1) cargas + 1 REC. Multiplicadores =
  * generalización EXACTA de `CYCLE_TEMPLATES` (peak-weeks.ts) a cualquier nº de
- * cargas: 1ª carga 0.7, intermedias 0.85, última carga = IMPACTO 1.0, REC 0.5.
+ * cargas: 1ª carga 0.7, intermedias 0.85, última carga = IMPACTO 1.0; la REC
+ * la fija `fijarDescargas` (antes 0,5 cruda = 0,59 de la media).
  * (Para size=2 sale [IMPACTO, REC] = el patrón 1+1 literal.) size=1 —solo
  * alcanzable si `CICLO_ESTIRAMIENTO_MAX` se calibrara a 0— emite una REC
  * suelta: nunca sobrecarga de más.
@@ -183,7 +203,7 @@ function cicloCycleSlots(size: number): BlockSlot[] {
     const mult = isLast ? 1.0 : j === 0 ? 0.7 : 0.85;
     out.push({ type: isLast ? "IMPACTO" : "CARGA", is_deload: false, intensity_multiplier: mult });
   }
-  out.push({ type: "REC", is_deload: true, intensity_multiplier: 0.5 });
+  out.push({ type: "REC", is_deload: true, intensity_multiplier: DESCARGA_PROVISIONAL });
   return out;
 }
 
@@ -247,7 +267,11 @@ function cicloBlockSlots(n: number, cargas: number, endsInImpact: boolean): Bloc
  *       · mesos largos (≥6) → tileado de `peak-weeks.ts` con descargas
  *         internas, forzando SIEMPRE una REC de cierre.
  * En todos se re-ancla el `intensity_multiplier` a media(no-deload)=1.0 para
- * preservar el presupuesto de horas del atleta.
+ * preservar el presupuesto de horas del atleta, y DESPUÉS cada REC queda en
+ * `factorDeDescarga(cargas del ciclo que cierra, opts.factorDescarga)` × la
+ * media de esas cargas (`fijarDescargas`, factor-de-descarga.ts).
+ * `opts.factorDescarga` es el ajuste del entrenador para ESTE bloque
+ * (`mesocycles.deload_factor`); null/ausente = la tabla por nº de cargas.
  * Taper y transición usan shapes propios (descendente / plano bajo) y NO
  * llevan patrón de carga: el ciclo del atleta no les aplica.
  *
@@ -267,7 +291,13 @@ function cicloBlockSlots(n: number, cargas: number, endsInImpact: boolean): Bloc
 export function mesocycleWeekPlan(
   numWeeks: number,
   phase: PlanPhase,
-  opts?: { endsInImpact?: boolean; cicloSemanasDeCarga?: number | null; sinDescarga?: boolean },
+  opts?: {
+    endsInImpact?: boolean;
+    cicloSemanasDeCarga?: number | null;
+    sinDescarga?: boolean;
+    /** Ajuste del entrenador de la profundidad de la descarga de este bloque (0,60-0,95). */
+    factorDescarga?: number | null;
+  },
 ): WeekPlan[] {
   const n = Math.max(0, Math.floor(numWeeks));
   if (n === 0) return [];
@@ -311,7 +341,7 @@ export function mesocycleWeekPlan(
       // REC de cierre (im-justo: 5,5 h < 6,1 h). Tipo y rampa se sincronizan
       // aquí: mismo suelo 1.15 que la rama endsInImpact, y doctrina Cejuela —
       // la penúltima es la de mayor carga del bloque.
-      slots[n - 1] = { type: "REC", is_deload: true, intensity_multiplier: 0.55 };
+      slots[n - 1] = { type: "REC", is_deload: true, intensity_multiplier: DESCARGA_PROVISIONAL };
       const pen = slots[n - 2]!;
       slots[n - 2] = {
         type: "IMPACTO",
@@ -329,10 +359,42 @@ export function mesocycleWeekPlan(
       ? working.reduce((acc, s) => acc + s.intensity_multiplier, 0) / working.length
       : 1;
 
-  return slots.map((s) => ({
+  const reanclados = slots.map((s) => ({
     type: s.type,
-    hoursFactor: mean > 0 ? Math.round((s.intensity_multiplier / mean) * 1000) / 1000 : 1,
+    is_deload: s.is_deload,
+    factor: mean > 0 ? s.intensity_multiplier / mean : 1,
   }));
+  return fijarDescargas(reanclados, opts?.factorDescarga ?? null).map((s) => ({
+    type: s.type,
+    hoursFactor: Math.round(s.factor * 1000) / 1000,
+  }));
+}
+
+/**
+ * Pone cada semana de descarga en `factorDeDescarga(cargas, ajuste)` × la
+ * media de las semanas de carga de SU ciclo: las que van desde la descarga
+ * anterior (o el inicio del bloque) hasta ella, ya re-ancladas. Una descarga
+ * sin cargas delante (solo posible con `CICLO_ESTIRAMIENTO_MAX` = 0) toma el
+ * factor del ciclo por defecto sobre la media del bloque (1,0).
+ */
+function fijarDescargas<T extends { is_deload: boolean; factor: number }>(
+  semanas: readonly T[],
+  ajuste: number | null,
+): T[] {
+  const out: T[] = [];
+  let cargas: number[] = [];
+  for (const s of semanas) {
+    if (!s.is_deload) {
+      cargas.push(s.factor);
+      out.push(s);
+      continue;
+    }
+    const media = cargas.length > 0 ? cargas.reduce((a, b) => a + b, 0) / cargas.length : 1;
+    const factor = factorDeDescarga(cargas.length > 0 ? cargas.length : CARGAS_POR_DEFECTO, ajuste) * media;
+    out.push({ ...s, factor });
+    cargas = [];
+  }
+  return out;
 }
 
 /**
@@ -413,6 +475,8 @@ export function resolveWeekPlansByMicrocycle(
     cicloSemanasDeCarga?: number | null;
     /** El bloque va sin descarga (ver `mesocycleWeekPlan`). */
     sinDescarga?: boolean;
+    /** Ajuste del entrenador de la profundidad de su descarga (`mesocycles.deload_factor`). */
+    factorDescarga?: number | null;
   }>,
   micros: Array<{ id: string; mesocycle_id: string; week_start: string | null }>,
   opts?: { cicloSemanasDeCarga?: number | null },
@@ -464,6 +528,7 @@ export function resolveWeekPlansByMicrocycle(
       cicloSemanasDeCarga:
         propio?.cicloSemanasDeCarga !== undefined ? propio.cicloSemanasDeCarga : (opts?.cicloSemanasDeCarga ?? null),
       sinDescarga: propio?.sinDescarga ?? false,
+      factorDescarga: propio?.factorDescarga ?? null,
     });
     const accum = accumByMeso.get(mesoId) ?? 1.0;
     sorted.forEach((mc, i) => {

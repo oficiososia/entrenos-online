@@ -4,7 +4,9 @@
  * plan del grupo). Solo forma y rangos; las reglas (semanas, deportes que
  * entran) están en `erroresDelBorrador` (borrador.ts), que se aplica después.
  *
- * Incluye la descarga (`descargas.ts`): el patrón de cada bloque y las semanas
+ * Incluye la descarga (`descargas.ts`): el patrón de cada bloque, la
+ * profundidad de su descarga (`factor_descarga`, 0,60-0,95,
+ * `factor-de-descarga.ts`) y las semanas
  * puestas a mano en carga, descarga o ENTRADA. Hasta el 17-oct-2026 no estaban
  * aquí y zod las quitaba al cruzar: lo que él ponía en la fila «Tipo» o en el
  * pop-up del bloque no llegaba a guardarse.
@@ -17,6 +19,7 @@ import { STRENGTH_PHASES } from "@/lib/strength/catalog";
 import { VALID_ZONE_CODES } from "@/lib/library/types";
 import { NOTA_MAX, OBJETIVO_MAX, SEMANAS_MAX, type BorradorDelMapa } from "./borrador";
 import { PATRONES_DE_DESCARGA, type SemanaAMano } from "./descargas";
+import { SUELO_FACTOR_DESCARGA, TECHO_FACTOR_DESCARGA } from "@/lib/periodization/factor-de-descarga";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const NOTA = z.string().max(NOTA_MAX).nullable().optional();
@@ -51,6 +54,7 @@ export const borradorSchema = z.object({
         horas_semana: z.number().min(0).max(40).nullable(),
         fase_sugerida: z.enum(TRAINING_PHASE_CODES).nullable(),
         patron: z.enum(PATRONES_DE_DESCARGA).nullable().optional(),
+        factor_descarga: z.number().min(SUELO_FACTOR_DESCARGA).max(TECHO_FACTOR_DESCARGA).nullable().optional(),
         tipos: z.object({
           natacion: casillaDeResistencia,
           ciclismo: casillaDeResistencia,

@@ -12,13 +12,16 @@
  * Pura (sin DB, sin server-only) — reutilizable en cliente, servidor y tests.
  */
 
+import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
+
 /**
  * Per-week load factor by microcycle type.
  *
  *   AJUSTE  0.8  — adjust week (slight unload before a race/test)
  *   CARGA   1.0  — reference load week
  *   IMPACTO 1.1  — overload/peak week
- *   REC     0.67 — recovery/deload week   [MEDIDO — ver P8 abajo]
+ *   REC     0.70 — recovery/deload week: el de un 3+1, LEÍDO de
+ *                  `factor-de-descarga.ts` (FACTOR_DESCARGA_POR_DEFECTO)
  *   RECU    0.4  — deep recovery week (descarga TOTAL, la excepción)
  *   ENTRADA 0.82 — semana de ENTRADA (17-oct-2026): la primera semana del
  *                  ciclo siguiente, CARGA SUAVE. NO es descarga
@@ -26,11 +29,15 @@
  *                  entrenador a mano en la fila «Tipo» del mapa de temporada.
  *                  Ver `FACTOR_SEMANA_DE_ENTRADA`.
  *
- * REC = 0.67 [evidencia — dato del entrenador destinatario, no heurística]:
- * medido sobre sus 11 semanas de descarga de 2 años, el volumen total cae
- * ×0,67 (antes teníamos 0,5, una descarga bastante más profunda que la suya).
- * Fuente: docs/specs/importacion-historico-coach/metodologia-destilada.md,
- * principio P8. Este factor es SOLO la MAGNITUD del recorte; DÓNDE cae lo
+ * REC = `FACTOR_DESCARGA_POR_DEFECTO` (0,70, 17-oct-2026): la descarga por
+ * defecto del motor (un 3+1) sale de UN sitio, `factor-de-descarga.ts`, que
+ * es también el que usa `mesocycleWeekPlan` para las horas; así la Foto, el
+ * TSS objetivo y el sembrador sin plan semanal no descargan distinto que el
+ * mapa. Hasta entonces valía 0,67, su dato MEDIDO (P8,
+ * docs/specs/importacion-historico-coach/metodologia-destilada.md: sus 11
+ * descargas de 2 años, volumen ×0,67), que sigue aquí como
+ * `VOLUMEN_DESCARGA_MEDIDO_P8` para quien hable de su historia (no del
+ * motor). Este factor es SOLO la MAGNITUD del recorte; DÓNDE cae lo
  * decide la composición por zonas (`ZONE_TYPE_SHIFT` en foto-fill.ts), y la
  * doctrina es tajante: cae en el aeróbico, no en la calidad.
  *
@@ -47,15 +54,24 @@
  * rampa de carga del bloque de pico único (`singlePeakBlockSlots`, LO = 0,82,
  * mesocycle-progression.ts), es decir, la primera semana de carga de un bloque
  * nuevo. [heuristica] Es carga suave: menos que una CARGA (1,0), más que una
- * descarga (REC 0,67).
+ * descarga (REC 0,70).
  */
 export const FACTOR_SEMANA_DE_ENTRADA = 0.82;
+
+/**
+ * [evidencia — dato del entrenador destinatario] Volumen de SUS semanas de
+ * descarga medido sobre 2 temporadas (P8): ×0,67. Es un HECHO de su historia
+ * (lo cita el corpus, `lib/corpus/reglas-de-lectura.ts`, y lo usan como factor
+ * de «solo rodajes» y de la transición tras una carrera, `mapa-temporada/parametros.ts`),
+ * no el factor de descarga del motor, que vive en `factor-de-descarga.ts`.
+ */
+export const VOLUMEN_DESCARGA_MEDIDO_P8 = 0.67;
 
 export const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
   AJUSTE: 0.8,
   CARGA: 1.0,
   IMPACTO: 1.1,
-  REC: 0.67,
+  REC: FACTOR_DESCARGA_POR_DEFECTO,
   RECU: 0.4,
   ENTRADA: FACTOR_SEMANA_DE_ENTRADA,
 };

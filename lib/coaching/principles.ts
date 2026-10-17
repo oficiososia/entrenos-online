@@ -371,15 +371,26 @@ const OVERLOAD_SOURCE =
   'Bompa & Haff, "Periodization" — regla del 10% de incremento semanal';
 
 /**
- * Recuperación / semana de descarga (Bompa & Haff; ACSM). Tras 3-4 semanas de
- * carga creciente conviene una semana de descarga con ~40-50% de reducción de
- * volumen para asimilar adaptaciones. Avisamos si llevamos >= 4 semanas sin una
- * descarga clara.
+ * Recuperación / semana de descarga. Tras 3-4 semanas de carga creciente
+ * conviene una semana de descarga para asimilar adaptaciones. Avisamos si
+ * llevamos >= 4 semanas sin una descarga clara.
+ *
+ * `RECOVERY_DELOAD_DROP = 0.3` (antes 0,4, el «~40-50 %» atribuido a Bompa &
+ * Haff que no se pudo verificar, docs/investigacion/descarga-volumen-evidencia.md
+ * §2.2): una semana cuenta como descarga si cae >= 30 % por debajo del PICO de
+ * la ventana. Desde el 17-oct-2026 la descarga del motor sale de
+ * `factor-de-descarga.ts` (3+1 → 0,70 de la media de carga, 4+1 → 0,65,
+ * 2+1 → 0,75) y el pico de la rampa es IMPACTO ≈ 1,18 de la media: una
+ * descarga de 3+1 queda un 41 % por debajo del pico, una de 4+1 un 45 % y una
+ * de 2+1 un 36 %. Con el corte del 40 % la del 3+1 quedaba justo en el límite
+ * y la del 2+1 se volvía invisible; con el 30 % se ven las tres, con margen
+ * frente al ruido de una semana con una sesión menos (≈ −10/−15 %).
+ * [heuristica de ingenieria] sobre esos factores.
  */
 const RECOVERY_BLOCK_WEEKS = 4;
-const RECOVERY_DELOAD_DROP = 0.4; // -40% de volumen cuenta como descarga
+const RECOVERY_DELOAD_DROP = 0.3; // -30% frente al pico de la ventana cuenta como descarga
 const RECOVERY_SOURCE =
-  'Bompa & Haff, "Periodization" — descarga cada 3-4 semanas (~40-50% menos volumen)';
+  "Sandbakk et al. 2025 (entrenadores noruegos de élite: descarga cada 3-4 semanas, −25-35 % de volumen) y la descarga medida del propio entrenador (×0,67)";
 
 /**
  * VALLE respecto a la SEMANA ANTERIOR: una caída >= 20% de una semana a la
@@ -387,12 +398,11 @@ const RECOVERY_SOURCE =
  *
  * Es el criterio de reserva de `referenceLoadForOverload` para los planes cuyo
  * `microcycle_type` no llega (planes viejos, o el batch de UPDATEs que se queda
- * a medias — se han visto planes con 19 de 28 semanas a NULL). El corte del
- * -40% frente al PICO de la ventana (`RECOVERY_DELOAD_DROP`, el de Bompa &
- * Haff) NO sirve para esto: la descarga real de este proyecto vale ×0,67
- * (`MICROCYCLE_TYPE_FACTORS`, medido sobre 2 años del entrenador destinatario),
- * o sea -33% respecto a una CARGA y -39% respecto a un IMPACTO — siempre por
- * dentro del umbral, siempre invisible. Medir la rampa desde ese valle es
+ * a medias — se han visto planes con 19 de 28 semanas a NULL). El corte
+ * frente al PICO de la ventana (`RECOVERY_DELOAD_DROP`) no basta para esto:
+ * una descarga suave (2+1 a 0,75-0,80 de la media, o la que el entrenador
+ * ajuste hasta 0,95 en el bloque, `factor-de-descarga.ts`) queda por dentro
+ * de ese corte frente a una CARGA. Medir la rampa desde ese valle es
  * exactamente el falso "+39%" del rebote post-descarga.
  *
  * `= 0.2` [heuristica de ingenieria]: por debajo del recorte más suave que este
@@ -666,9 +676,9 @@ function rulePolarization(
  *      ventana previa — el corte de Bompa & Haff, MISMO criterio que
  *      `ruleRecovery`;
  *   4. su carga cae >= `DELOAD_DROP_VS_PREVIOUS` respecto a la semana ANTERIOR
- *      a ella: el VALLE del patrón 3:1. Sin esto, la descarga propia de este
- *      proyecto (×0,67 → -33%) se cuela por debajo del corte del -40% y el
- *      rebote normal post-descarga se publica como "+39% brusco".
+ *      a ella: el VALLE del patrón 3:1. Sin esto, una descarga suave se cuela
+ *      por debajo del corte del pico y el rebote normal post-descarga se
+ *      publica como "+39% brusco".
  *
  * Retrocede saltándose descargas hasta la primera semana de carga real. Si
  * TODAS las semanas de la ventana son descarga, devuelve `null` y la regla SE
@@ -811,7 +821,7 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
   if (peak <= 0) return [];
   const deloadCeiling = peak * (1 - RECOVERY_DELOAD_DROP);
 
-  // ¿Alguna semana de la ventana es claramente de descarga (>= 40% por debajo
+  // ¿Alguna semana de la ventana es claramente de descarga (>= 30% por debajo
   // del pico)? Si la hay, no avisamos.
   if (metrics.some((m) => m <= deloadCeiling)) return [];
 
@@ -845,7 +855,7 @@ function ruleRecovery(input: MicrocycleAnalysisInput): CoachingSuggestion[] {
       principle: "recovery",
       severity: "info",
       title: `Sin semana de descarga en ${window.length} semanas`,
-      detail: `Llevas ${window.length} semanas sin una descarga clara —ninguna marcada como REC/RECU/AJUSTE en la fila TIPO ni con una bajada de ~40-50% del volumen—${aheadClause}. Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
+      detail: `Llevas ${window.length} semanas sin una descarga clara —ninguna marcada como REC/RECU/AJUSTE en la fila TIPO ni con una bajada de un 30 % o más del volumen—${aheadClause}. Programa una semana fácil para asimilar las adaptaciones y reducir el riesgo de sobreentrenamiento.`,
       source: RECOVERY_SOURCE,
     },
   ];

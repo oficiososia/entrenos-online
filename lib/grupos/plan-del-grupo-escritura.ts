@@ -42,6 +42,7 @@ import {
 import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { patronAGuardar } from "@/lib/periodization/mapa-temporada/descargas";
 import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
+import { guardarFactoresDeDescarga, leerFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
 import {
   claveDeConflicto,
   planificarAplicacion,
@@ -169,7 +170,18 @@ export async function crearPlanDelGrupo(
     await supabase.from("periodizations").delete().eq("id", planId);
     return c;
   }
-  return { ok: true, data: { planId, semanas: semanas.length, aviso: c.aviso } };
+  // La profundidad de la descarga que él ajustó (columna aparte: sin su
+  // migración se guarda lo demás y se avisa).
+  const conAjuste = b.bloques.flatMap((x, i) =>
+    x.factor_descarga != null ? [{ mesocycleId: r.data.mesoIdPorOrden[i]!, factor: x.factor_descarga }] : [],
+  );
+  const f = conAjuste.length > 0 ? await guardarFactoresDeDescarga(supabase, conAjuste) : ({ ok: true, aviso: null } as const);
+  if (!f.ok) {
+    await supabase.from("periodizations").delete().eq("id", planId);
+    return f;
+  }
+  const aviso = [c.aviso, f.aviso].filter((x): x is string => !!x).join(" ") || null;
+  return { ok: true, data: { planId, semanas: semanas.length, aviso } };
 }
 
 /** `training_phases.code` → id, leído de BD (nunca un id escrito a mano). */
@@ -670,6 +682,18 @@ export async function escribirAtleta(
     if (!r.ok) {
       await supabase.from("periodizations").delete().eq("id", athletePlanId);
       return r;
+    }
+    // La copia lleva también la profundidad de la descarga de cada bloque
+    // (mismos bloques, mismo orden). Fail-soft: sin la columna, no se copia.
+    const factores = await leerFactoresDeDescarga(supabase, bloques.map((b) => b.id));
+    const copia = bloques.flatMap((b, i) => {
+      const f = factores.porBloque.get(b.id);
+      const destino = r.data.mesoIdPorOrden[i];
+      return f != null && destino ? [{ mesocycleId: destino, factor: f }] : [];
+    });
+    if (copia.length > 0) {
+      const g = await guardarFactoresDeDescarga(supabase, copia);
+      if (!g.ok) console.error(`[aplicar] copiar la descarga a ${atleta.nombre}`, g.error);
     }
     semanaIdPorLunes = r.data.semanaIdPorLunes;
     planCreado = true;

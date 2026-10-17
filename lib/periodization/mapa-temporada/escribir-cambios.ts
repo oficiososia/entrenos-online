@@ -10,7 +10,11 @@
  * Orden de escritura (para que ningún `on delete cascade` se lleve nada):
  * bloques nuevos → bloques que siguen → semanas que cambian de bloque →
  * semanas nuevas → tipos de semana → semanas vacías que salen → bloques que
- * salen (ya sin semanas) → fechas del plan → casillas.
+ * salen (ya sin semanas) → fechas del plan → casillas. La profundidad de la
+ * descarga de cada bloque (`deload_factor`) se escribe aparte, tras los
+ * bloques (`guardarFactoresDeDescarga`): sin su migración
+ * (20261017200000_mesocycles_deload_factor) se guarda todo lo demás y se avisa
+ * con `MENSAJE_FACTOR_DESCARGA_PENDIENTE`.
  *
  * Crear un plan es este mismo camino desde un plan VACÍO (`ESTRUCTURA_VACIA`):
  * todos los bloques y semanas son nuevos. Así no hay un segundo escritor.
@@ -34,6 +38,7 @@ import { idsDeFase } from "@/lib/grupos/plan-del-grupo-escritura";
 import type { PlanDeCambios, EstructuraGuardada } from "./cambios-de-bloques";
 import { guardarCasillas, type SupabaseLike } from "./casillas-queries";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
+import { guardarFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
 
 export type ResultadoEscritura<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -133,6 +138,17 @@ export async function escribirCambiosDeBloques(
     if (error) return fallo(error, "cambiar un bloque");
   }
 
+  // 2b · Profundidad de la descarga (columna aparte: fail-soft sin su migración).
+  let avisoFactor: string | null = null;
+  if (c.factoresDeDescarga.length > 0) {
+    const g = await guardarFactoresDeDescarga(
+      supabase,
+      c.factoresDeDescarga.map((f) => ({ mesocycleId: idDe.get(f.clave) ?? f.clave, factor: f.factor })),
+    );
+    if (!g.ok) return g;
+    avisoFactor = g.aviso;
+  }
+
   const tipoDe = new Map(c.tiposDeSemana.map((t) => [t.lunes, t.tipo] as const));
   let entradaComoCarga = false;
   // 3 · Semanas que cambian de bloque (conservan su id: lo que cuelga de ellas —huecos del grupo, entrenos del atleta— va con ellas).
@@ -202,14 +218,14 @@ export async function escribirCambiosDeBloques(
 
   // 9 · Casillas.
   const avisoEntrada = entradaComoCarga ? MENSAJE_ENTRADA_PENDIENTE : null;
+  const juntar = (...avisos: Array<string | null>) => avisos.filter((x): x is string => !!x).join(" ") || null;
   if (c.casillas.length > 0) {
     const g = await guardarCasillas(
       supabase,
       c.casillas.map((x) => ({ mesocycleId: idDe.get(x.clave)!, tipos: x.tipos })),
     );
     if (!g.ok) return g;
-    const aviso = [g.aviso, avisoEntrada].filter((x): x is string => !!x).join(" ") || null;
-    return { ok: true, data: { aviso, idDeBloque: idDe } };
+    return { ok: true, data: { aviso: juntar(g.aviso, avisoEntrada, avisoFactor), idDeBloque: idDe } };
   }
-  return { ok: true, data: { aviso: avisoEntrada, idDeBloque: idDe } };
+  return { ok: true, data: { aviso: juntar(avisoEntrada, avisoFactor), idDeBloque: idDe } };
 }

@@ -25,7 +25,10 @@
  *     y nunca se mete sola en una casilla — eso lo hace él con un toque;
  *   · `patron` es `mesocycles.loading_pattern` («sin descarga», 3+1…; vacío =
  *     el ciclo del grupo) y `semanas_a_mano` las semanas que él pone en carga,
- *     descarga o ENTRADA (`microcycles.microcycle_type`): ver `descargas.ts`.
+ *     descarga o ENTRADA (`microcycles.microcycle_type`): ver `descargas.ts`;
+ *   · `factor_descarga` es `mesocycles.deload_factor`: la profundidad de su
+ *     descarga que él ajustó (0,60-0,95; vacío = la del ciclo,
+ *     `factor-de-descarga.ts`).
  *
  * Diferencia con `mesocycle-structure.ts`: aquel inserta, borra y permuta
  * mesociclos de un plan de atleta DESPLAZANDO lo que hay detrás (y sus
@@ -38,6 +41,7 @@ import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
 import { siguienteSemanaAMano, type PatronDeDescarga, type SemanaAMano } from "./descargas";
+import { acotarFactorDeDescarga, esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
 import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
@@ -77,6 +81,11 @@ export interface BloqueBorrador {
   tipos: TiposDeBloque;
   /** `loading_pattern`: «sin», «3+1»…; ausente o null = el ciclo del grupo. */
   patron?: PatronDeDescarga | null;
+  /**
+   * `deload_factor`: horas de la semana de descarga respecto a la media de las
+   * de carga de su ciclo (0,60-0,95); ausente o null = la del ciclo.
+   */
+  factor_descarga?: number | null;
 }
 
 export interface BorradorDelMapa {
@@ -309,6 +318,7 @@ export function borradorSinTrabajo(b: BorradorDelMapa): boolean {
       !x.objetivo?.trim() &&
       x.horas_semana == null &&
       x.patron == null &&
+      x.factor_descarga == null &&
       // Ausente = en blanco; `null` = «no entra», que ya es una decisión suya.
       Object.keys(x.tipos).length === 0,
   );
@@ -361,6 +371,7 @@ export function dividirBloque(b: BorradorDelMapa, i: number, semanasPrimero: num
     fase_sugerida: x.fase_sugerida,
     tipos: clonarTipos(x.tipos),
     patron: x.patron ?? null,
+    factor_descarga: x.factor_descarga ?? null,
   });
   const bloques = [...b.bloques];
   bloques.splice(i, 1, primero, segundo);
@@ -589,6 +600,21 @@ export function ponerPatron(b: BorradorDelMapa, i: number, patron: PatronDeDesca
 }
 
 /**
+ * La profundidad de la descarga del bloque `i` (`null` = la del ciclo,
+ * `factor-de-descarga.ts`). Se acota al suelo y al techo (0,60-0,95).
+ */
+export function ponerFactorDescarga(b: BorradorDelMapa, i: number, factor: number | null): Resultado<BorradorDelMapa> {
+  const x = b.bloques[i];
+  if (!x) return { ok: false, error: "Ese bloque no existe." };
+  if (factor != null && !esAjusteDeDescarga(factor)) return { ok: false, error: "Ese porcentaje de descarga no vale." };
+  const f = factor == null ? null : Math.round(acotarFactorDeDescarga(factor) * 100) / 100;
+  if ((x.factor_descarga ?? null) === f) return { ok: true, borrador: b };
+  const bloques = [...b.bloques];
+  bloques[i] = { ...x, factor_descarga: f };
+  return { ok: true, borrador: conBloques(b, bloques) };
+}
+
+/**
  * Tocar una semana en la fila «Tipo» (`siguienteSemanaAMano`, descargas.ts):
  * si no estaba a mano, se pone en lo contrario de lo que se ve
  * (`esDescargaAhora`: carga ↔ descarga); si estaba en carga o descarga a mano,
@@ -637,6 +663,7 @@ export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
       tipos: x.tipos,
       horas_semana: x.horas_semana,
       patron_de_descarga: x.patron ?? null,
+      factor_descarga: x.factor_descarga ?? null,
       semanas_a_mano: Array.from({ length: x.semanas }, (_, k) => aMano[shiftIso(inicio, 7 * k)] ?? null),
     };
   });

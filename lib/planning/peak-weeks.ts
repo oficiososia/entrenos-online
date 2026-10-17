@@ -20,6 +20,8 @@
  * Sin imports de servidor — reutilizable en cliente y servidor.
  */
 
+import { factorDeDescarga } from "@/lib/periodization/factor-de-descarga";
+
 export type LoadingPattern = "4+1" | "3+1" | "2+1" | "1+1" | "custom";
 
 /** Coincide con `microcycle_type` en la base de datos. */
@@ -38,7 +40,9 @@ export type WeekSlot = {
    *   - 0.7  → primera CARGA del ciclo
    *   - 0.85 → CARGA intermedia del ciclo
    *   - 1.0  → IMPACTO (pico)
-   *   - 0.5  → REC (deload)
+   *   - REC  → `factorDeDescarga(cargas del ciclo)` × la media de las cargas
+   *            del ciclo (3+1: 0,70 × 0,85 = 0,595). Hasta el 17-oct-2026 era
+   *            0,5 a secas (0,59 de la media); ver `factor-de-descarga.ts`.
    */
   intensity_multiplier: number;
   /** Índice del ciclo dentro del mesociclo (0-indexed). */
@@ -62,29 +66,43 @@ type CycleTemplate = {
   intensity_multiplier: number;
 }[];
 
-const CYCLE_TEMPLATES: Record<Exclude<LoadingPattern, "custom">, CycleTemplate> = {
+/**
+ * Las cargas de cada plantilla (sin la REC). La REC se añade con
+ * `conDescarga`: su multiplicador es `factorDeDescarga(nº de cargas)` × la
+ * media de las cargas, la MISMA regla que `mesocycleWeekPlan` aplica después
+ * del re-anclaje (lib/periodization/factor-de-descarga.ts, decisión del
+ * entrenador del 17-oct-2026: «la descarga quita demasiadas horas»).
+ */
+const CARGAS_DE_LA_PLANTILLA: Record<Exclude<LoadingPattern, "custom">, CycleTemplate> = {
   "4+1": [
     { type: "CARGA", intensity_multiplier: 0.7 },
     { type: "CARGA", intensity_multiplier: 0.85 },
     { type: "CARGA", intensity_multiplier: 0.85 },
     { type: "IMPACTO", intensity_multiplier: 1.0 },
-    { type: "REC", intensity_multiplier: 0.5 },
   ],
   "3+1": [
     { type: "CARGA", intensity_multiplier: 0.7 },
     { type: "CARGA", intensity_multiplier: 0.85 },
     { type: "IMPACTO", intensity_multiplier: 1.0 },
-    { type: "REC", intensity_multiplier: 0.5 },
   ],
   "2+1": [
     { type: "CARGA", intensity_multiplier: 0.7 },
     { type: "IMPACTO", intensity_multiplier: 1.0 },
-    { type: "REC", intensity_multiplier: 0.5 },
   ],
-  "1+1": [
-    { type: "IMPACTO", intensity_multiplier: 1.0 },
-    { type: "REC", intensity_multiplier: 0.5 },
-  ],
+  "1+1": [{ type: "IMPACTO", intensity_multiplier: 1.0 }],
+};
+
+function conDescarga(cargas: CycleTemplate): CycleTemplate {
+  const media = cargas.reduce((s, c) => s + c.intensity_multiplier, 0) / cargas.length;
+  const rec = Math.round(factorDeDescarga(cargas.length) * media * 1000) / 1000;
+  return [...cargas, { type: "REC", intensity_multiplier: rec }];
+}
+
+const CYCLE_TEMPLATES: Record<Exclude<LoadingPattern, "custom">, CycleTemplate> = {
+  "4+1": conDescarga(CARGAS_DE_LA_PLANTILLA["4+1"]),
+  "3+1": conDescarga(CARGAS_DE_LA_PLANTILLA["3+1"]),
+  "2+1": conDescarga(CARGAS_DE_LA_PLANTILLA["2+1"]),
+  "1+1": conDescarga(CARGAS_DE_LA_PLANTILLA["1+1"]),
 };
 
 const VALID_PATTERNS: readonly LoadingPattern[] = [

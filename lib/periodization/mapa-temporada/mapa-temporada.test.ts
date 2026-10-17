@@ -21,7 +21,8 @@ import { computeEventWindow, type EventDistance } from "@/lib/planning/event-win
 import { rampCapPerWeek } from "@/lib/planning/ctl-objetivo";
 import { planPhaseFromTrainingPhaseCode, phaseVolumeFactor } from "@/lib/periodization/discipline-volume";
 import { motorPhaseFromTrainingPhaseCode, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
-import { MICROCYCLE_TYPE_FACTORS, ZONE_IF } from "@/lib/periodization/target-tss";
+import { ZONE_IF } from "@/lib/periodization/target-tss";
+import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 import type { StrengthPhase } from "@/lib/strength/catalog";
 import { formaPrevista } from "@/lib/strava/metrics";
 import { PARAMETROS_MAPA_POR_DEFECTO } from "./parametros";
@@ -452,12 +453,19 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // mismos cinco escenarios. Cualquier cambio de un solo decimal las rompe.
   // Rehechas el 15-oct-2026 sin el TEXTO de los avisos (se acortó a datos),
   // con el código de antes de acortarlo: el cálculo no cambió.
+  // Rehechas el 17-oct-2026 por la decisión del entrenador «la descarga quita
+  // demasiadas horas» (factor-de-descarga.ts: la REC pasa de 0,55-0,59 a
+  // 0,65-0,80 de la media de carga de su ciclo). Antes de rehacerlas se
+  // comprobó, volcando las semanas con el código anterior y con el nuevo, que
+  // en los cinco escenarios los TIPOS de semana son idénticos y que las únicas
+  // horas que cambian son las de las semanas de descarga (39 · 39 · 39 · 3 · 26
+  // semanas-deporte); lo demás que cambia (TSS, CTL/ATL/TSB) es su consecuencia.
   const HUELLAS: Record<string, string> = {
-    adarraga: "ba5b4b21c2460d011dc87d9d52c916e020f72bab9f2b8e740bacdbfa9e2a4d78",
-    mezcla: "810426a6763bb59bf792f14f06a01319a432fc665ee58237cb92fa27e9be5682",
-    sin_ctl: "8485169ea31ad8a8dfb29b892641b3fef4c66bc0a08da0543bc24a2743495020",
-    sin_nado: "b3d7806fb89ed96d831443304e7fdc133bdbb7460161d684eb57b751152aff6e",
-    duatlon: "d08c4c5a969640a24fda4faca0104a83f77bad7031a7149a8132de14b9d49e9c",
+    adarraga: "dc14e94f1d4ae8891deda298303bc24b63467fed2545397cb9e6320e14ce0381",
+    mezcla: "41070a57b64cb3be47f6bfd956f57899397a2672a9e9ba0d76cb9bfc2d1e467a",
+    sin_ctl: "477b057869bfe72b607d565c56204828f1909b9edf4f96bdce9d7f9f97fec102",
+    sin_nado: "9c1370a33c58bff42b2bd8a9eafb8f0af9e773a7d516e35dcf53010631e0db14",
+    duatlon: "5666d84896e0368cf0985f91598a0bebc2879dbe81a86b8df02380a7a363fb7f",
   };
   const mezcla = [
     { zone_code: "Z1", target_pct: 60 },
@@ -522,7 +530,9 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
   const P = PARAMETROS_MAPA_POR_DEFECTO;
 
   it("natación sin carga: volumen × factor_volumen_sin_carga y todo a IF de rodaje", () => {
-    expect(P.factor_volumen_sin_carga).toBe(MICROCYCLE_TYPE_FACTORS.REC);
+    // Su descarga MEDIDA (P8, 0,67): «sin carga» no sigue al factor de descarga
+    // del motor, que desde el 17-oct-2026 es 0,70 (factor-de-descarga.ts).
+    expect(P.factor_volumen_sin_carga).toBe(VOLUMEN_DESCARGA_MEDIDO_P8);
     for (let i = 0; i < 4; i++) {
       const h = m.semanas[i]!.horas.natacion;
       expect(h).toBeCloseTo(ref.semanas[i]!.horas.natacion * P.factor_volumen_sin_carga, 1);

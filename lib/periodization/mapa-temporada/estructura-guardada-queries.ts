@@ -3,7 +3,10 @@
  * como están en BD (mesociclos, semanas y la casilla de cada deporte) en la
  * forma del mapa de temporada (`EstructuraGuardada`, cambios-de-bloques.ts),
  * con el patrón de descarga de cada bloque (`loading_pattern`) y el tipo de
- * cada semana (`microcycle_type`), que `descargas.ts` sabe leer.
+ * cada semana (`microcycle_type`), que `descargas.ts` sabe leer, y la
+ * profundidad de su descarga (`deload_factor`, en la MISMA consulta de los
+ * bloques; sin su migración —42703— se repite la consulta sin ella y todos
+ * quedan en «la del ciclo», 20261017200000_mesocycles_deload_factor).
  *
  * Lo que cuelga de cada semana (los huecos del plan de un grupo, los entrenos
  * del plan de un atleta) NO se decide aquí: lo cuenta quien llama
@@ -24,6 +27,8 @@
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { leerCasillas, type SupabaseLike } from "./casillas-queries";
 import { num, type BloqueAMano } from "./fuente-del-atleta";
+import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
 
 export interface EstructuraLeida {
   guardado: EstructuraGuardada;
@@ -65,6 +70,16 @@ interface MesoLeido {
   coach_block_mode: string | null;
   coach_limiter_discipline: string | null;
   coach_block_adjusted: boolean | null;
+  /** Ausente si falta la migración 20261017200000. */
+  deload_factor?: unknown;
+}
+
+const COLUMNAS_DEL_BLOQUE =
+  "id, periodization_id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted";
+
+function factorLeido(v: unknown): number | null {
+  const n = typeof v === "string" ? Number(v) : v;
+  return esAjusteDeDescarga(n) ? n : null;
 }
 
 /** La estructura del plan `p`. `contarPorSemana` da lo que cuelga de cada semana (id → n). */
@@ -99,12 +114,14 @@ export async function leerEstructurasGuardadas(
     Promise.all(
       trozos(planes.map((p) => p.id), IDS_POR_CONSULTA).map(async (ids) => ({
         ids,
-        r: await supabase
-          .from("mesocycles")
-          .select(
-            "id, periodization_id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted",
-          )
-          .in("periodization_id", ids),
+        r: await (async () => {
+          const conFactor = await supabase
+            .from("mesocycles")
+            .select(`${COLUMNAS_DEL_BLOQUE}, deload_factor`)
+            .in("periodization_id", ids);
+          if (!isMissingColumnError(conFactor.error)) return conFactor;
+          return supabase.from("mesocycles").select(COLUMNAS_DEL_BLOQUE).in("periodization_id", ids);
+        })(),
       })),
     ),
     supabase.from("training_phases").select("id, code"),
@@ -193,6 +210,7 @@ export async function leerEstructurasGuardadas(
           horas: num(m.weekly_hours_target),
           tipos: tiposPorBloque.get(m.id) ?? {},
           loading_pattern: m.loading_pattern ?? null,
+          deload_factor: factorLeido(m.deload_factor),
         })),
       semanas: semanas
         .filter((x) => suyos.has(x.mesocycle_id))

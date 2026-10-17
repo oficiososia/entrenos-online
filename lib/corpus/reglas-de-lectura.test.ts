@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { REGLAS_DE_LECTURA, textoDeLasReglas } from "@/lib/corpus/reglas-de-lectura";
-import { MICROCYCLE_TYPE_FACTORS } from "@/lib/periodization/microcycle-type-factors";
+import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 
 describe("las reglas de lectura de una temporada", () => {
   it("cada regla tiene id único, texto y procedencia (ninguna es nuestra sin decirlo)", () => {
@@ -9,7 +9,7 @@ describe("las reglas de lectura de una temporada", () => {
     expect(new Set(ids).size).toBe(ids.length);
     for (const r of REGLAS_DE_LECTURA) {
       expect(r.texto.trim().length, r.id).toBeGreaterThan(20);
-      expect(r.fuente, r.id).toMatch(/\.md|MICROCYCLE_TYPE_FACTORS/);
+      expect(r.fuente, r.id).toMatch(/\.md|VOLUMEN_DESCARGA_MEDIDO_P8/);
     }
   });
 
@@ -29,7 +29,9 @@ describe("las reglas de lectura de una temporada", () => {
 
   it("el recorte de la descarga se LEE de su sitio en el código, no se copia", () => {
     const descarga = REGLAS_DE_LECTURA.find((r) => r.id === "descarga-conserva-calidad")!;
-    expect(descarga.texto).toContain(`×${MICROCYCLE_TYPE_FACTORS.REC.toLocaleString("es-ES")}`);
+    // Su descarga MEDIDA (P8, ×0,67), no el factor del motor (0,70 desde el
+    // 17-oct-2026, factor-de-descarga.ts): es un hecho de su historia.
+    expect(descarga.texto).toContain(`×${VOLUMEN_DESCARGA_MEDIDO_P8.toLocaleString("es-ES")}`);
   });
 
   it("al prompt van numeradas y sin sus fuentes", () => {

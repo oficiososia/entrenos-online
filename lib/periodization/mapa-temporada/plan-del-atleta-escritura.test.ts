@@ -29,6 +29,7 @@ import {
   dividirBloque,
   moverLimite,
   ponerCasilla,
+  ponerFactorDescarga,
   ponerObjetivo,
   ponerPatron,
   unirConSiguiente,
@@ -37,6 +38,7 @@ import {
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador } from "./cambios-de-bloques";
 import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
 import { MENSAJE_ENTRADA_PENDIENTE, escribirCambiosDeBloques } from "./escribir-cambios";
+import { MENSAJE_FACTOR_DESCARGA_PENDIENTE } from "@/lib/periodization/factor-de-descarga-queries";
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
 import {
   antesDeDeshacerCreacionDelAtleta,
@@ -471,6 +473,53 @@ describe("la semana de ENTRADA (17-oct-2026): carga suave, guardada como 'ENTRAD
     if (!ya.ok) throw new Error(ya.error);
     expect(ya.data.aviso).toBeNull();
     expect(await tipoDe(r.data.planId, "2026-10-26")).toBe("ENTRADA");
+  });
+});
+
+describe("el porcentaje de la descarga por bloque (17-oct-2026): mesocycles.deload_factor", () => {
+  const MIGRACION_FACTOR = readFileSync(
+    path.resolve(__dirname, "../../../supabase/migrations/20261017200000_mesocycles_deload_factor.sql"),
+    "utf8",
+  );
+  const factores = async (planId: string) =>
+    (
+      await filas<{ f: string | null }>(db, `select deload_factor::text as f from mesocycles where periodization_id = '${planId}' order by start_date`)
+    ).map((x) => (x.f == null ? null : Number(x.f)));
+
+  it("con la migración: se guarda, se lee igual, y volver al defecto lo deja en null", async () => {
+    await db.exec(MIGRACION_FACTOR);
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: ok(ponerFactorDescarga(borradorDeAna(), 0, 0.8)), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toBeNull();
+    expect(await factores(r.data.planId)).toEqual([0.8, null, null]);
+    const leido = await borradorGuardado(r.data.planId);
+    expect(leido.bloques.map((x) => x.factor_descarga ?? null)).toEqual([0.8, null, null]);
+    // Cambiar el porcentaje no recalcula ningún tipo de semana: solo sus horas.
+    const tipos = () => filas(db, "select week_start::text, microcycle_type from microcycles order by week_start");
+    const tiposAntes = await tipos();
+    const g = await guardarBloquesDelAtleta(sb, r.data.planId, ok(ponerFactorDescarga(leido, 0, null)));
+    if (!g.ok) throw new Error(g.error);
+    expect(g.data.frases).toEqual(["«Base»: profundidad de la descarga 80 % → la del ciclo."]);
+    expect(await tipos()).toEqual(tiposAntes);
+    expect(await factores(r.data.planId)).toEqual([null, null, null]);
+    // El CHECK de la migración: fuera de 0,60-0,95 no entra.
+    await expect(db.exec(`update mesocycles set deload_factor = 0.5`)).rejects.toThrow();
+  });
+
+  it("sin la migración (42703): se guarda todo lo demás y se avisa; aplicada, se guarda", async () => {
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: ok(ponerFactorDescarga(borradorDeAna(), 1, 0.9)), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toContain(MENSAJE_FACTOR_DESCARGA_PENDIENTE);
+    expect(await filas(db, `select 1 from mesocycles where periodization_id = '${r.data.planId}'`)).toHaveLength(3);
+    expect(await filas(db, "select 1 from microcycles")).toHaveLength(12);
+    // Se lee sin la columna (todos «la del ciclo»), sin fallar.
+    const leido = await borradorGuardado(r.data.planId);
+    expect(leido.bloques.map((x) => x.factor_descarga ?? null)).toEqual([null, null, null]);
+    await db.exec(MIGRACION_FACTOR);
+    const ya = await guardarBloquesDelAtleta(sb, r.data.planId, ok(ponerFactorDescarga(leido, 1, 0.9)));
+    if (!ya.ok) throw new Error(ya.error);
+    expect(ya.data.aviso).toBeNull();
+    expect(await factores(r.data.planId)).toEqual([null, 0.9, null]);
   });
 });
 

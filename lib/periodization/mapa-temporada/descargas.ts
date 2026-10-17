@@ -33,6 +33,7 @@
  */
 
 import type { WeekPlan } from "@/lib/periodization/mesocycle-progression";
+import { CARGAS_POR_DEFECTO, factorDeDescarga } from "@/lib/periodization/factor-de-descarga";
 import { FACTOR_SEMANA_DE_ENTRADA, esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
@@ -114,28 +115,46 @@ export function tipoDeSemanaDelMapa(
 }
 
 /**
- * Factor de horas de una semana puesta a mano en DESCARGA cuando el bloque no
- * tiene ninguna de la que copiarlo: el de la REC del pico único
- * (`singlePeakBlockSlots`, 0,55 de la media de las de trabajo).
+ * Factor de horas de una semana puesta a mano en DESCARGA sin ninguna semana
+ * de carga delante en su bloque (la primera): el del ciclo por defecto (3+1,
+ * 0,70) sobre la media de las de trabajo (1,0) — `factorDeDescarga`, la MISMA
+ * función que usa `mesocycleWeekPlan` (antes, 0,55 copiado a mano).
  */
-export const FACTOR_DESCARGA_A_MANO = 0.55;
+export const FACTOR_DESCARGA_A_MANO = factorDeDescarga(CARGAS_POR_DEFECTO);
 
 /**
- * El plan semana a semana de un bloque con sus semanas puestas a mano: una
- * semana en DESCARGA toma el factor de la descarga del propio bloque (o
- * `FACTOR_DESCARGA_A_MANO`); una en CARGA, el de la media de las de trabajo
- * (1,0); una en ENTRADA, `FACTOR_SEMANA_DE_ENTRADA` (0,82, carga suave). Las
- * demás, como salen del patrón.
+ * El plan semana a semana de un bloque con sus semanas puestas a mano. Una
+ * semana en DESCARGA vale lo que valdría la REC de su ciclo:
+ * `factorDeDescarga(cargas, ajuste)` × la media de las semanas de carga que
+ * lleva delante desde la descarga anterior (o el inicio del bloque), contadas
+ * ya con lo puesto a mano; sin ninguna delante, `FACTOR_DESCARGA_A_MANO` (o el
+ * ajuste). Una en CARGA, la media de las de trabajo (1,0); una en ENTRADA,
+ * `FACTOR_SEMANA_DE_ENTRADA` (0,82, carga suave). Las demás, como salen del
+ * patrón. `factorDescarga` = el ajuste del entrenador para el bloque
+ * (`mesocycles.deload_factor`), el mismo que recibe `mesocycleWeekPlan`.
  */
-export function aplicarSemanasAMano(plan: readonly WeekPlan[], aMano: ReadonlyArray<SemanaAMano | null | undefined>): WeekPlan[] {
-  const factorDescarga = plan.find((w) => w.type === "REC")?.hoursFactor ?? FACTOR_DESCARGA_A_MANO;
-  return plan.map((w, i) => {
+export function aplicarSemanasAMano(
+  plan: readonly WeekPlan[],
+  aMano: ReadonlyArray<SemanaAMano | null | undefined>,
+  factorDescarga: number | null = null,
+): WeekPlan[] {
+  const out: WeekPlan[] = [];
+  let cargas: number[] = [];
+  plan.forEach((w, i) => {
     const m = aMano[i];
-    if (!m) return w;
-    if (m === "ENTRADA") return { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA };
-    if (m === "REC") return esSemanaDeDescarga(w.type) ? w : { type: "REC", hoursFactor: factorDescarga };
-    return esSemanaDeDescarga(w.type) ? { type: "CARGA", hoursFactor: 1 } : w;
+    let semana: WeekPlan = w;
+    if (m === "ENTRADA") semana = { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA };
+    else if (m === "CARGA" && esSemanaDeDescarga(w.type)) semana = { type: "CARGA", hoursFactor: 1 };
+    else if (m === "REC" && !esSemanaDeDescarga(w.type)) {
+      const media = cargas.length > 0 ? cargas.reduce((a, b) => a + b, 0) / cargas.length : 1;
+      const f = factorDeDescarga(cargas.length > 0 ? cargas.length : CARGAS_POR_DEFECTO, factorDescarga) * media;
+      semana = { type: "REC", hoursFactor: Math.round(f * 1000) / 1000 };
+    }
+    if (esSemanaDeDescarga(semana.type)) cargas = [];
+    else cargas.push(semana.hoursFactor);
+    out.push(semana);
   });
+  return out;
 }
 
 /** El `loading_pattern` que se guarda. */
