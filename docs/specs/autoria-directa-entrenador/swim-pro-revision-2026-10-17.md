@@ -141,6 +141,13 @@ que ya había del componente siguen pasando). El textarea de «lo que se copia»
 
 ## 6. Para «técnica adaptada a cada persona» (no entra ahora)
 
+> **17-oct-2026, construido lo mínimo:** `tecnica_natacion` (jsonb, claves de
+> `technique-drills.ts` + nota) en `athletes` y `athlete_groups` (migración
+> `20261017220000_tecnica_natacion`, SIN aplicar); chips en la ficha del atleta y
+> en la pestaña Grupo; `generate_swim_technique_block` con `athlete_id`/`group_id`
+> usa lo guardado si no se dice la carencia (en el grupo, solo las del grupo, sin
+> herencia). Modelo en `lib/athletes/tecnica-natacion.ts`.
+
 - **No hay dónde guardar los problemas de técnica de un atleta.** Lo más cercano es
   `athletes.performance_limiter_swim` (texto libre; lo lee el copiloto como contexto,
   `lib/ai/tools.ts:3983-3998`, y se edita en la ficha, `components/athletes/athlete-ficha.tsx:86`).

@@ -60,10 +60,10 @@ import {
   type SwimSegmentRole,
 } from "@/lib/ai/swim-generator";
 import { runExpertChecks } from "@/lib/ai/swim/expert-checks";
+import { carenciaConGuardadas, type TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { metersToleranceM, extractMetersFromText } from "@/lib/ai/swim/warmup-proposals";
 import {
   SWIM_CARENCIAS,
-  classifySwimCarencia,
   drillById,
   knownCarenciasLabel,
   matchDrillsInText,
@@ -145,6 +145,13 @@ export interface SwimTechniqueParams {
   sessionVolumeM?: number;
   /** Intentos máximos (1 + reintentos con la violación concreta). Default 2. */
   maxAttempts?: number;
+  /**
+   * Lo GUARDADO del atleta o del grupo del turno (`lib/athletes/tecnica-natacion.ts`).
+   * Solo se usa si el coach pide técnica SIN nombrar la carencia: lo que dice manda.
+   */
+  tecnica_guardada?: TecnicaNatacion | null;
+  /** De quién es lo guardado («Ana», «el grupo Máster»), para el aviso. */
+  tecnica_de?: string | null;
 }
 
 export interface TechniqueCheck {
@@ -512,8 +519,12 @@ export async function generateSwimTechniqueBlock(
   const warnings: string[] = [];
 
   /* ── 1. Leer la carencia en las palabras del coach ─────────────────────── */
-  const match = classifySwimCarencia(params.carencia_text);
+  // Si no nombra ninguna y hay carencias GUARDADAS (del atleta, o del grupo
+  // en un turno del grupo), se usan ésas y se dice.
+  const resuelta = carenciaConGuardadas(params.carencia_text, params.tecnica_guardada, params.tecnica_de ?? null);
+  const match = resuelta.match;
   const carenciaLabel = match.code ? SWIM_CARENCIAS[match.code].label : null;
+  if (resuelta.aviso) warnings.push(resuelta.aviso);
   if (!match.code) {
     warnings.push(
       `No he sabido identificar la carencia en "${params.carencia_text.trim()}", así que el bloque sale transversal (posición, agarre y rolido). Las carencias que sé atacar de forma específica son: ${knownCarenciasLabel()}.`,
@@ -672,7 +683,7 @@ export async function generateSwimTechniqueBlock(
       out = await generate({
         system: TECHNIQUE_SYSTEM,
         prompt: buildTechniquePrompt({
-          carenciaText: params.carencia_text,
+          carenciaText: resuelta.textoParaPrompt,
           carencia: match.code,
           drills: offered,
           metersM,

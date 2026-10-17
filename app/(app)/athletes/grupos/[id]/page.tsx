@@ -9,6 +9,7 @@ import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
 import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
 import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
 import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
+import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
@@ -30,7 +31,8 @@ const UUID = /^[0-9a-f-]{36}$/i;
 /**
  * Ficha de un GRUPO de atletas, en tres pestañas (decisión del entrenador,
  * 15-oct-2026; `?tab=grupo|carreras|temporada`):
- *   · GRUPO: lo que decide (ciclo, días y horas de referencia) y sus atletas
+ *   · GRUPO: lo que decide (ciclo, días y horas de referencia), lo que se
+ *     trabaja en técnica de natación, y sus atletas
  *     con sus excepciones;
  *   · CARRERAS: las del grupo (A/B/C) y las de sus subgrupos;
  *   · TEMPORADA: EL MAPA DE TEMPORADA, el único sitio donde se planifica el
@@ -93,10 +95,12 @@ export default async function GrupoPage({
   }
 
   // Lugar, enlace y con cuántos la comparte (sin la migración de carreras: vacío).
-  const [info, mapa, plan] = await Promise.all([
+  const [info, mapa, plan, tecnica] = await Promise.all([
     infoDeCarreras(supabase, res.carreras.map((c) => c.carrera_id)),
     leerMapaDelGrupo(supabase, id, { planId }),
     leerPlanDelGrupo(supabase, id, { planId }),
+    // Lo que se trabaja en técnica (fail-soft: sin la columna, `pendiente`).
+    leerTecnicaNatacion(supabase, "athlete_groups", id),
   ]);
 
   const grupo = res.grupo;
@@ -121,7 +125,7 @@ export default async function GrupoPage({
       <GrupoPestanas
         porDefecto={porDefecto}
         cabecera={<CabeceraDelGrupo grupo={grupo} atletas={res.miembros.length} />}
-        grupo={<PestanaGrupo grupo={grupo} miembros={res.miembros} />}
+        grupo={<PestanaGrupo grupo={grupo} miembros={res.miembros} tecnica={tecnica} />}
         carreras={
           <PestanaCarreras
             grupo={grupo}

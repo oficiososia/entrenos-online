@@ -441,7 +441,14 @@ export async function POST(req: Request) {
     // catálogo, así que antes devolvía prosa o "sin resultados". No le pasamos
     // libraryContext (no hay); el prompt de natación funciona sin él.
     agentMeta = AGENT_META.natacion;
-    systemPrompt = buildSwimAgentPrompt();
+    // Con atleta o grupo en pantalla, se le dice cuál: así pasa su id a
+    // generate_swim_technique_block y se usan sus carencias guardadas. Sin
+    // ninguno, el prompt de siempre (el roster de /chat le haría preguntar).
+    systemPrompt =
+      buildSwimAgentPrompt() +
+      (planningContext.athleteId || planningContext.groupId
+        ? buildPlanningContextSection(planningContext)
+        : "");
     activeTools = selectTools("natacion", encendidas);
   } else if (planningContext != null) {
     // Planning agent: coach is planning workouts for an athlete.

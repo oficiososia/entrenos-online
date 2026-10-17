@@ -27,6 +27,7 @@ import {
   type ResultadoCon,
 } from "@/lib/grupos/grupos-escritura";
 import { esCampoDeExcepcion, type HerenciaCruda, type PertenenciaCruda } from "@/lib/grupos/grupos";
+import { guardarTecnicaNatacion, type TecnicaGuardada } from "@/lib/athletes/tecnica-natacion-queries";
 
 function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
   revalidatePath("/athletes", "page");
@@ -64,6 +65,19 @@ export async function guardarHerenciaDelGrupoAction(
   const supabase = await createClient();
   const r = await guardarHerenciaDelGrupo(supabase, grupoId, herencia);
   if (r.ok) revalidarGrupo(grupoId, miembros);
+  return r;
+}
+
+/** Lo que se trabaja en técnica de natación en el grupo (`athlete_groups.tecnica_natacion`). */
+export async function guardarTecnicaDelGrupoAction(
+  grupoId: string,
+  entrada: { carencias: string[]; nota: string },
+): Promise<TecnicaGuardada> {
+  await requireUser();
+  if (!grupoId) return { ok: false, error: "Falta el grupo." };
+  const supabase = await createClient();
+  const r = await guardarTecnicaNatacion(supabase, "athlete_groups", grupoId, entrada);
+  if (r.ok) revalidarGrupo(grupoId);
   return r;
 }
 
