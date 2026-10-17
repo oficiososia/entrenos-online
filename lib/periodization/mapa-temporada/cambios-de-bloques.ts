@@ -22,6 +22,10 @@
  *   · ENTRADA (carga suave, la primera semana del ciclo siguiente) se guarda
  *     tal cual en `microcycles.microcycle_type = 'ENTRADA'`; el motor nunca la
  *     calcula, así que al leer es siempre una semana a mano;
+ *   · la profundidad de la descarga de un bloque (`deload_factor`,
+ *     `factor-de-descarga.ts`) no cambia el tipo de ninguna semana, solo sus
+ *     horas: va aparte (`factoresDeDescarga`) para que el escritor la guarde
+ *     sin tocar lo demás si falta su migración;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
  * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
@@ -39,6 +43,7 @@
 import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-progression";
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { formatShortDate } from "@/lib/periodization/utils";
+import { porcentajeDeFactor } from "@/lib/periodization/factor-de-descarga";
 import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import {
   DEPORTES_DEL_MAPA,
@@ -82,6 +87,8 @@ export interface EstructuraGuardada {
     tipos: TiposDeBloque;
     /** `mesocycles.loading_pattern` (ver `descargas.ts`). */
     loading_pattern?: string | null;
+    /** `mesocycles.deload_factor` (null = la del ciclo; ausente si falta su migración). */
+    deload_factor?: number | null;
   }>;
   semanas: Array<{ id: string; lunes: string; mesocycle_id: string; microcycle_type: string | null; huecos: number }>;
 }
@@ -98,6 +105,8 @@ export interface BloqueAEscribir {
   horas: number | null;
   /** Lo que se guarda en `loading_pattern`. */
   loading_pattern: string | null;
+  /** Lo que se guarda en `deload_factor` (null = la del ciclo). */
+  factor_descarga: number | null;
 }
 
 export interface PlanDeCambios {
@@ -115,6 +124,11 @@ export interface PlanDeCambios {
   tiposDeSemana: Array<{ lunes: string; tipo: string }>;
   /** Casillas a escribir, por clave de bloque (nuevos o cambiados). */
   casillas: Array<{ clave: string; tipos: TiposDeBloque }>;
+  /**
+   * Profundidad de la descarga a escribir en `deload_factor`, por clave de
+   * bloque: los nuevos con ajuste y los que cambian (null = vuelve a la del ciclo).
+   */
+  factoresDeDescarga: Array<{ clave: string; factor: number | null }>;
   /** La vista previa, en sus palabras. */
   frases: string[];
   /** Lo que impide guardar. */
@@ -189,6 +203,7 @@ export function planificarCambios(
       objetivo: x.objetivo,
       horas: x.horas_semana,
       loading_pattern: patronAGuardar(x.patron),
+      factor_descarga: x.factor_descarga ?? null,
     };
   });
   const quedan = new Set(bloques.filter((x) => x.existe).map((x) => x.clave));
@@ -222,6 +237,7 @@ export function planificarCambios(
 
   // Bloques que cambian: nuevos, con otras fechas, otra fase, otro objetivo, otras horas o casillas.
   const casillas: PlanDeCambios["casillas"] = [];
+  const factoresDeDescarga: PlanDeCambios["factoresDeDescarga"] = [];
   const clavesConTipoNuevo = new Set<string>();
   b.bloques.forEach((x, i) => {
     const w = bloques[i]!;
@@ -229,6 +245,10 @@ export function planificarCambios(
     if (!w.existe) {
       frases.push(`Nuevo bloque «${nombre}»: ${textoDeTramo(w.inicio, w.fin, x.semanas)}.`);
       clavesConTipoNuevo.add(w.clave);
+      if (w.factor_descarga != null) {
+        factoresDeDescarga.push({ clave: w.clave, factor: w.factor_descarga });
+        frases.push(`  Descarga: ${textoFactor(w.factor_descarga)} de la carga.`);
+      }
       if (estadoDeTodas(x.tipos) !== "todo_en_blanco") {
         casillas.push({ clave: w.clave, tipos: x.tipos });
         for (const d of DEPORTES_DEL_MAPA) {
@@ -266,6 +286,10 @@ export function planificarCambios(
     if ((patronAntes ?? null) !== (x.patron ?? null)) {
       frases.push(`«${nombre}»: descarga ${textoPatron(patronAntes)} → ${textoPatron(x.patron)}.`);
       clavesConTipoNuevo.add(w.clave);
+    }
+    if ((antes.deload_factor ?? null) !== w.factor_descarga) {
+      factoresDeDescarga.push({ clave: w.clave, factor: w.factor_descarga });
+      frases.push(`«${nombre}»: profundidad de la descarga ${textoFactor(antes.deload_factor ?? null)} → ${textoFactor(w.factor_descarga)}.`);
     }
     if (!mismasCasillas(antes.tipos, x.tipos)) {
       casillas.push({ clave: w.clave, tipos: x.tipos });
@@ -362,10 +386,16 @@ export function planificarCambios(
     semanasQueSeQuitan,
     tiposDeSemana,
     casillas,
+    factoresDeDescarga,
     frases,
     bloqueos,
     sinCambios,
   };
+}
+
+/** «70 %» / «la del ciclo». */
+function textoFactor(f: number | null): string {
+  return f == null ? "la del ciclo" : `${porcentajeDeFactor(f)} %`;
 }
 
 function estadoDeTodas(t: TiposDeBloque): "todo_en_blanco" | "algo" {
@@ -412,6 +442,7 @@ function bloquesDesdeGuardado(actual: EstructuraGuardada): BorradorDelMapa {
         m?.loading_pattern ?? null,
         actual.semanas.filter((x) => x.mesocycle_id === s.mesocycle_id).map((x) => x.microcycle_type),
       ),
+      factor_descarga: m?.deload_factor ?? null,
     });
   }
   return { inicio: semanas[0]?.lunes ?? actual.inicio, bloques };

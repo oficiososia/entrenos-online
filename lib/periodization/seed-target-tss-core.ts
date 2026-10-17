@@ -25,6 +25,7 @@ import { computeTargetTss, computeZoneWeightedTss, tssGuidancePhaseCandidates } 
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
 import { modulateZoneTargetsByType } from "./foto-fill";
 
 export interface SupabaseLike {
@@ -105,11 +106,15 @@ export async function seedTargetTssCore(
   // (posición en el mesociclo), no un factor plano por tipo — así "TSS PLANEADO"
   // deja de ser idéntico en todas las semanas de carga. Fuente única:
   // mesocycle-progression.ts (misma que seed-plan-volume-core.ts).
+  // La profundidad de la descarga, con el ajuste del entrenador por bloque
+  // (`mesocycles.deload_factor`, fail-soft): la MISMA que siembra las horas.
   const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
+  const mesosConFactor = await conFactoresDeDescarga(supabase, mesoRows);
   const weekPlans = resolveWeekPlansByMicrocycle(
-    mesoRows.map((m) => ({
+    mesosConFactor.map((m) => ({
       id: m.id,
       phase: planPhaseFromTrainingPhaseCode(phaseCodeById.get(m.phase_id)),
+      factorDescarga: m.factorDescarga,
     })),
     microRows,
     { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },

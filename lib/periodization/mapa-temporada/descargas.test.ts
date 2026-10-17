@@ -2,10 +2,21 @@ import { describe, expect, it } from "vitest";
 
 import { shiftIso } from "@/lib/periodization/utils";
 import { mesocycleWeekPlan } from "@/lib/periodization/mesocycle-progression";
-import { alternarSemana, aBloquesDelMotor, borradorEnBlanco, ponerPatron, type BorradorDelMapa } from "./borrador";
+import {
+  alternarSemana,
+  aBloquesDelMotor,
+  borradorEnBlanco,
+  borradorSinTrabajo,
+  dividirBloque,
+  ponerFactorDescarga,
+  ponerPatron,
+  type BorradorDelMapa,
+} from "./borrador";
+import { parsearBorrador } from "./borrador-schema";
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador, type EstructuraGuardada } from "./cambios-de-bloques";
 import { FACTOR_SEMANA_DE_ENTRADA } from "@/lib/periodization/microcycle-type-factors";
 import {
+  FACTOR_DESCARGA_A_MANO,
   aplicarSemanasAMano,
   claseDeSemana,
   esSemanaDeDescarga,
@@ -145,17 +156,28 @@ describe("una semana puesta a mano en carga, descarga o entrada", () => {
     expect(horas(ok(alternarSemana(OCHO, rec, true)))[3]!).toBeGreaterThan(antes[3]!);
   });
 
-  it("aplicarSemanasAMano copia el factor de la descarga del propio bloque", () => {
+  it("aplicarSemanasAMano: una descarga a mano vale lo que la REC de su ciclo (factorDeDescarga × media de las cargas de delante)", () => {
+    // Antes copiaba el factor de la REC del bloque (o 0,55). Desde el
+    // 17-oct-2026 usa la MISMA función que `mesocycleWeekPlan`
+    // (factor-de-descarga.ts): sin cargas delante, `FACTOR_DESCARGA_A_MANO`
+    // (0,70, el 3+1 por defecto); con N cargas delante, factorDeDescarga(N) ×
+    // su media.
     const plan = [
       { type: "CARGA" as const, hoursFactor: 0.9 },
       { type: "IMPACTO" as const, hoursFactor: 1.1 },
       { type: "REC" as const, hoursFactor: 0.5 },
     ];
+    expect(FACTOR_DESCARGA_A_MANO).toBe(0.7);
     expect(aplicarSemanasAMano(plan, ["REC", null, "CARGA"])).toEqual([
-      { type: "REC", hoursFactor: 0.5 },
+      { type: "REC", hoursFactor: 0.7 },
       { type: "IMPACTO", hoursFactor: 1.1 },
       { type: "CARGA", hoursFactor: 1 },
     ]);
+    // La IMPACTO a mano en descarga: 1 carga delante (0,9) → 1+1 → 0,80 × 0,9.
+    expect(aplicarSemanasAMano(plan, [null, "REC", null])[1]).toEqual({ type: "REC", hoursFactor: 0.72 });
+    // Con el ajuste del entrenador para el bloque (0,9), acotado a [0,60, 0,95].
+    expect(aplicarSemanasAMano(plan, [null, "REC", null], 0.9)[1]).toEqual({ type: "REC", hoursFactor: 0.81 });
+    expect(aplicarSemanasAMano(plan, ["REC", null, null], 0.3)[0]).toEqual({ type: "REC", hoursFactor: 0.6 });
   });
 });
 
@@ -217,5 +239,78 @@ describe("guardar y volver a leer", () => {
     // ENTRADA sobre una descarga calculada también es a mano (no es descarga).
     const rec = shiftIso(BASE.inicio, 21);
     expect(semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(BASE, 3), [{ lunes: rec, tipo: "ENTRADA" }])).toEqual({ [rec]: "ENTRADA" });
+  });
+});
+
+describe("el porcentaje de la descarga del bloque (17-oct-2026)", () => {
+  const horas = (b: BorradorDelMapa) =>
+    calcularMapaTemporada({
+      bloques: aBloquesDelMotor(b),
+      carreras: [],
+      horas_semana_referencia: 9,
+      ciclo_semanas_de_carga: 3,
+      ctl_inicial: 40,
+      modalidad: "triathlon",
+      distancia_referencia: "sprint",
+    }).semanas.map((s) => s.horas_total);
+
+  it("ponerFactorDescarga: lo pone acotado (0,60-0,95), null vuelve a la del ciclo, y lo raro no entra", () => {
+    expect(ok(ponerFactorDescarga(OCHO, 0, 0.8)).bloques[0]!.factor_descarga).toBe(0.8);
+    expect(ok(ponerFactorDescarga(OCHO, 0, 0.5)).bloques[0]!.factor_descarga).toBe(0.6);
+    expect(ok(ponerFactorDescarga(OCHO, 0, 1)).bloques[0]!.factor_descarga).toBe(0.95);
+    expect(ok(ponerFactorDescarga(ok(ponerFactorDescarga(OCHO, 0, 0.8)), 0, null)).bloques[0]!.factor_descarga).toBeNull();
+    expect(ponerFactorDescarga(OCHO, 0, Number.NaN).ok).toBe(false);
+    expect(ponerFactorDescarga(OCHO, 3, 0.8).ok).toBe(false);
+    // Sin cambio, el mismo borrador (no cuenta como gesto).
+    expect(ok(ponerFactorDescarga(OCHO, 0, null))).toBe(OCHO);
+  });
+
+  it("es trabajo suyo, viaja al dividir y cruza el borde (zod) dentro de 0,60-0,95", () => {
+    const con = ok(ponerFactorDescarga(OCHO, 0, 0.8));
+    expect(borradorSinTrabajo(OCHO)).toBe(true);
+    expect(borradorSinTrabajo(con)).toBe(false);
+    expect(ok(dividirBloque(con, 0, 4)).bloques.map((x) => x.factor_descarga)).toEqual([0.8, 0.8]);
+    const p = parsearBorrador(JSON.parse(JSON.stringify(con)));
+    expect(p.ok && p.borrador.bloques[0]!.factor_descarga).toBe(0.8);
+    const fuera = JSON.parse(JSON.stringify(con));
+    fuera.bloques[0].factor_descarga = 0.5;
+    expect(parsearBorrador(fuera).ok).toBe(false);
+    fuera.bloques[0].factor_descarga = 1;
+    expect(parsearBorrador(fuera).ok).toBe(false);
+  });
+
+  it("el mapa lo usa: solo cambian las horas de las semanas de descarga, en proporción", () => {
+    const def = horas(OCHO); // 3+1 del grupo en 8 semanas: descargas en la 4.ª y la 8.ª
+    const aj = horas(ok(ponerFactorDescarga(OCHO, 0, 0.9)));
+    expect(tiposDelMapa(ok(ponerFactorDescarga(OCHO, 0, 0.9)), 3)).toEqual(tiposDelMapa(OCHO, 3));
+    def.forEach((h, i) => {
+      if (i === 3 || i === 7) expect(aj[i]! / h).toBeCloseTo(0.9 / 0.7, 2);
+      else expect(aj[i]).toBe(h);
+    });
+  });
+
+  it("guardar: va aparte (factoresDeDescarga), no recalcula tipos, lo dice, y se relee", () => {
+    const BASE: BorradorDelMapa = { ...OCHO, bloques: [{ ...OCHO.bloques[0]!, id: "m1", clave: "m1", fase_sugerida: "base" }] };
+    const tipos = tiposDeSemanaDelBorrador(BASE, 3);
+    const g: EstructuraGuardada = {
+      inicio: BASE.inicio,
+      fin: "2026-12-13",
+      bloques: [{ id: "m1", inicio: BASE.inicio, fin: "2026-12-13", phase_code: "base", objetivo: null, horas: null, tipos: {}, loading_pattern: null }],
+      semanas: [...tipos.entries()].map(([lunes, t]) => ({ id: `s-${lunes}`, lunes, mesocycle_id: "m1", microcycle_type: t, huecos: 0 })),
+    };
+    const c = planificarCambios(g, ok(ponerFactorDescarga(borradorDesdeGuardado(g, 3), 0, 0.75)), 3);
+    expect(c.factoresDeDescarga).toEqual([{ clave: "m1", factor: 0.75 }]);
+    expect(c.bloques[0]!.factor_descarga).toBe(0.75);
+    expect(c.tiposDeSemana).toEqual([]);
+    expect(c.frases).toEqual(["«Bloque 1»: profundidad de la descarga la del ciclo → 75 %."]);
+    expect(c.sinCambios).toBe(false);
+    // Releído con la columna: sale en el borrador y sin cambios.
+    const g2: EstructuraGuardada = { ...g, bloques: [{ ...g.bloques[0]!, deload_factor: 0.75 }] };
+    const leido = borradorDesdeGuardado(g2, 3);
+    expect(leido.bloques[0]!.factor_descarga).toBe(0.75);
+    expect(planificarCambios(g2, leido, 3).sinCambios).toBe(true);
+    // Un bloque NUEVO con porcentaje también lo lleva.
+    const nuevo = planificarCambios({ inicio: BASE.inicio, fin: "2026-12-13", bloques: [], semanas: [] }, ok(ponerFactorDescarga(OCHO, 0, 0.8)), 3);
+    expect(nuevo.factoresDeDescarga).toEqual([{ clave: OCHO.bloques[0]!.clave, factor: 0.8 }]);
   });
 });

@@ -55,6 +55,7 @@ import {
 import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
 import { selectPlanTargetEvent } from "./resolve-target-event";
 import { resolverModalidad } from "./modalidad";
 import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
@@ -552,14 +553,17 @@ export async function seedPlanVolumeCore(
   }
 
   // RAMPA PROGRESIVA intra-mesociclo: factor de HORAS por semana según su
-  // posición en el bloque (0.82 → 1.0 → 1.18(pico) → 0.59(REC)), re-anclado a
-  // media(no-deload)=1.0 para preservar el presupuesto. Reemplaza el factor
-  // plano por tipo que hacía que todas las semanas de carga salieran idénticas.
-  // Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano [evidencia]
-  // Hellard 2017; deload 41-60% [evidencia] Bosquet/Mujika).
+  // posición en el bloque (0.82 → 1.0 → 1.18(pico) → 0.70(REC de un 3+1)),
+  // re-anclado a media(no-deload)=1.0 para preservar el presupuesto. Reemplaza
+  // el factor plano por tipo que hacía que todas las semanas de carga salieran
+  // idénticas. Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano
+  // [evidencia] Hellard 2017); la profundidad de la descarga, de
+  // factor-de-descarga.ts, con el ajuste del entrenador por bloque
+  // (`mesocycles.deload_factor`, fail-soft sin su migración).
   const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
+  const mesosConFactor = await conFactoresDeDescarga(supabase, mesoRows);
   const weekPlans = resolveWeekPlansByMicrocycle(
-    mesoRows.map((m) => ({ id: m.id, phase: phaseByMeso.get(m.id) ?? "base" })),
+    mesosConFactor.map((m) => ({ id: m.id, phase: phaseByMeso.get(m.id) ?? "base", factorDescarga: m.factorDescarga })),
     microRows,
     { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
   );

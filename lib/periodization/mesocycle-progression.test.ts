@@ -442,3 +442,105 @@ describe("mesocycleWeekPlan - endsInImpact (fusión con el taper)", () => {
     expect(plan[plan.length - 1]!.type).toBe("REC");
   });
 });
+
+/**
+ * LA DESCARGA (17-oct-2026, «la descarga quita demasiadas horas»): en TODAS las
+ * ramas, la REC vale `factorDeDescarga(cargas del ciclo que cierra, ajuste)` ×
+ * la media de las semanas de carga de ese ciclo, después del re-anclaje
+ * (factor-de-descarga.ts). Antes: 0,55 en el pico único y 0,588 en los ciclos
+ * N+1 y el tileado, igual para un 2+1 que para un 4+1.
+ */
+describe("mesocycleWeekPlan - profundidad de la descarga (factor-de-descarga.ts)", () => {
+  const recs = (plan: { type: string; hoursFactor: number }[]) => plan.filter((w) => w.type === "REC").map((w) => w.hoursFactor);
+  /** Para cada REC, su factor dividido por la media de las cargas de su ciclo (a 2 decimales). */
+  function relativas(plan: { type: string; hoursFactor: number }[]): number[] {
+    const out: number[] = [];
+    let cargas: number[] = [];
+    for (const w of plan) {
+      if (w.type === "REC") {
+        out.push(Math.round((w.hoursFactor / (cargas.reduce((a, b) => a + b, 0) / cargas.length)) * 100) / 100);
+        cargas = [];
+      } else cargas.push(w.hoursFactor);
+    }
+    return out;
+  }
+
+  it("el ejemplo del entrenador: 3+1 de 4 semanas con 12,8 h de media → 10,5 · 12,8 · 15,1 · 9,0 (antes 7,0)", () => {
+    const plan = mesocycleWeekPlan(4, "build");
+    expect(plan.map((w) => w.type)).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
+    expect(plan.map((w) => Math.round(12.8 * w.hoursFactor * 10) / 10)).toEqual([10.5, 12.8, 15.1, 9.0]);
+  });
+
+  it("pico único: 1+1 → 0,80 · 2+1 → 0,75 · 3+1 → 0,70 · 4+1 → 0,65 de la media de carga", () => {
+    expect(recs(mesocycleWeekPlan(2, "build"))).toEqual([0.8]);
+    expect(recs(mesocycleWeekPlan(3, "build"))).toEqual([0.75]);
+    expect(recs(mesocycleWeekPlan(4, "build"))).toEqual([0.7]);
+    expect(recs(mesocycleWeekPlan(5, "build"))).toEqual([0.65]);
+  });
+
+  it("ciclo N+1 del atleta: cada REC, factorDeDescarga(N) × la media de SU ciclo (estirado a 4+1 → 0,65)", () => {
+    // 3+1 en un bloque de 8: dos ciclos de 3 cargas.
+    expect(relativas(mesocycleWeekPlan(8, "base", { cicloSemanasDeCarga: 3 }))).toEqual([0.7, 0.7]);
+    // 3+1 en un bloque de 9: el último ciclo se estira a 4 cargas.
+    expect(relativas(mesocycleWeekPlan(9, "build", { cicloSemanasDeCarga: 3 }))).toEqual([0.7, 0.65]);
+    // 2+1 en un bloque de 6.
+    expect(relativas(mesocycleWeekPlan(6, "base", { cicloSemanasDeCarga: 2 }))).toEqual([0.75, 0.75]);
+  });
+
+  it("tileado de peak-weeks (sin ciclo, ≥6 semanas) y REC forzada de cierre: la misma regla", () => {
+    // base de 10 con 4+1: dos ciclos de 4 cargas → 0,65.
+    expect(relativas(mesocycleWeekPlan(10, "base"))).toEqual([0.65, 0.65]);
+    // base de 6: C C C I I REC (REC forzada) → un ciclo de 5 cargas → 0,65.
+    expect(relativas(mesocycleWeekPlan(6, "base"))).toEqual([0.65]);
+    // build de 8 con 3+1 → 0,70.
+    expect(relativas(mesocycleWeekPlan(8, "build"))).toEqual([0.7, 0.7]);
+  });
+
+  it("no cambia el nº de semanas, los tipos ni las semanas de carga: solo la REC", () => {
+    for (const phase of ["base", "build", "peak", "maintenance"] as const) {
+      for (let n = 1; n <= 12; n++) {
+        for (const ciclo of [null, 2, 3, 4]) {
+          const def = mesocycleWeekPlan(n, phase, { cicloSemanasDeCarga: ciclo });
+          const aj = mesocycleWeekPlan(n, phase, { cicloSemanasDeCarga: ciclo, factorDescarga: 0.9 });
+          expect(aj.map((w) => w.type)).toEqual(def.map((w) => w.type));
+          def.forEach((w, i) => {
+            if (w.type !== "REC") expect(aj[i]!.hoursFactor).toBe(w.hoursFactor);
+          });
+          expect(workingMean(def)).toBeCloseTo(1.0, 2);
+        }
+      }
+    }
+  });
+
+  it("el ajuste del entrenador manda en todas las ramas, acotado a 0,60-0,95", () => {
+    expect(recs(mesocycleWeekPlan(4, "build", { factorDescarga: 0.8 }))).toEqual([0.8]);
+    expect(relativas(mesocycleWeekPlan(9, "build", { cicloSemanasDeCarga: 3, factorDescarga: 0.8 }))).toEqual([0.8, 0.8]);
+    expect(relativas(mesocycleWeekPlan(10, "base", { factorDescarga: 0.8 }))).toEqual([0.8, 0.8]);
+    expect(recs(mesocycleWeekPlan(4, "build", { factorDescarga: 0.3 }))).toEqual([0.6]);
+    expect(recs(mesocycleWeekPlan(4, "build", { factorDescarga: 1.2 }))).toEqual([0.95]);
+    // null / no válido = la tabla.
+    expect(recs(mesocycleWeekPlan(4, "build", { factorDescarga: null }))).toEqual([0.7]);
+    expect(recs(mesocycleWeekPlan(4, "build", { factorDescarga: Number.NaN }))).toEqual([0.7]);
+  });
+
+  it("sin descarga y taper/transición no se tocan", () => {
+    expect(mesocycleWeekPlan(4, "build", { sinDescarga: true, factorDescarga: 0.6 })).toEqual(mesocycleWeekPlan(4, "build", { sinDescarga: true }));
+    expect(mesocycleWeekPlan(3, "taper", { factorDescarga: 0.6 })).toEqual(mesocycleWeekPlan(3, "taper"));
+    expect(mesocycleWeekPlan(3, "transition", { factorDescarga: 0.6 })).toEqual(mesocycleWeekPlan(3, "transition"));
+  });
+
+  it("resolveWeekPlansByMicrocycle pasa el ajuste de CADA bloque", () => {
+    const mesos = [
+      { id: "A", phase: "build" as PlanPhase, factorDescarga: 0.8 },
+      { id: "B", phase: "build" as PlanPhase },
+    ];
+    const micros = [
+      ...["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26"].map((w, i) => ({ id: `a${i}`, mesocycle_id: "A", week_start: w })),
+      ...["2026-02-02", "2026-02-09", "2026-02-16", "2026-02-23"].map((w, i) => ({ id: `b${i}`, mesocycle_id: "B", week_start: w })),
+    ];
+    const plans = resolveWeekPlansByMicrocycle(mesos, micros);
+    // Dos «build» seguidos: sobrecarga entre mesos 0,95 / 1,05 encima.
+    expect(plans.get("a3")).toEqual({ type: "REC", hoursFactor: Math.round(0.8 * 0.95 * 1000) / 1000 });
+    expect(plans.get("b3")).toEqual({ type: "REC", hoursFactor: Math.round(0.7 * 1.05 * 1000) / 1000 });
+  });
+});

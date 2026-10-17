@@ -121,6 +121,13 @@ export interface BloqueMapa {
    * `ciclo_semanas_de_carga` de la entrada (el del grupo).
    */
   patron_de_descarga?: PatronDeDescarga | null;
+  /**
+   * Profundidad de la descarga del bloque que ajustó el entrenador
+   * (`mesocycles.deload_factor`, 0,60-0,95): horas de la semana de descarga
+   * respecto a la media de las de carga de su ciclo. Ausente o `null` = la del
+   * ciclo (`factorDeDescarga`, factor-de-descarga.ts).
+   */
+  factor_descarga?: number | null;
   /** Semanas puestas a mano en carga o descarga, por posición en el bloque. */
   semanas_a_mano?: ReadonlyArray<SemanaAMano | null>;
 }

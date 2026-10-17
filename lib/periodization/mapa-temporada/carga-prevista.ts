@@ -21,8 +21,10 @@
  *     natación de un bloque de duatlón, sus horas van a bici y carrera — el
  *     presupuesto lo pone la semana («presupuesto + relleno»,
  *     duracion-al-presupuesto.ts), no la suma de lo que entra;
- *   · factor_semana_d — `mesocycleWeekPlan(semanas, fase_d, {ciclo, endsInImpact})`:
- *     la ondulación carga/descarga con el ciclo N+1 del atleta, y la última
+ *   · factor_semana_d — `mesocycleWeekPlan(semanas, fase_d, {ciclo, endsInImpact,
+ *     factorDescarga})`: la ondulación carga/descarga con el ciclo N+1 del
+ *     atleta, la profundidad de la descarga que él ajustó en el bloque
+ *     (`factor_descarga`; sin ajuste, la de `factor-de-descarga.ts`), y la última
  *     semana en IMPACTO si el bloque siguiente es descarga/transición para ese
  *     deporte (el mismo criterio que `resolveWeekPlansByMicrocycle`).
  *
@@ -197,8 +199,10 @@ export function calcularBloques(
             esDescargaOTransicion(resolverCasilla(siguiente, d, params).fase),
           cicloSemanasDeCarga: ciclo.cicloSemanasDeCarga,
           sinDescarga: ciclo.sinDescarga,
+          factorDescarga: bloque.factor_descarga ?? null,
         }),
         bloque.semanas_a_mano ?? [],
+        bloque.factor_descarga ?? null,
       );
       crudo[d] = timeShareFor(entrada.modalidad, entrada.distancia_referencia, fase)[d];
     }

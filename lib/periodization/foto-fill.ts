@@ -244,7 +244,12 @@ function weeklySessionsFor(
  *     mid  = 0,88 / 0,67 ≈ 1,31   (la calidad cae MENOS → sube su share)
  *     high = 0,88 / 0,67 ≈ 1,31
  * Multiplicado por el factor de volumen, el resultado reproduce las tres
- * proporciones medidas. NOTA: `allocateByWeights`/`modulateZoneTargetsByType`
+ * proporciones medidas. NOTA (17-oct-2026): `MICROCYCLE_TYPE_FACTORS.REC`
+ * vale ahora 0,70 (la descarga por defecto de `factor-de-descarga.ts`); la
+ * composición de esta tabla NO se ha recalibrado a propósito —el reparto por
+ * zonas de la descarga es doctrina suya y no entraba en la decisión—, así que
+ * el aeróbico queda ≈ 0,61 y la calidad ≈ 0,92 del volumen de carga, aún
+ * dentro de sus bandas medidas. NOTA: `allocateByWeights`/`modulateZoneTargetsByType`
  * renormalizan a 100, así que la proporción exacta que sale depende un poco de
  * lo aeróbica que sea la mezcla base (barrido: calidad 0,86-0,95, aeróbico
  * 0,57-0,63) — dentro o al borde de las bandas medidas en todos los casos.

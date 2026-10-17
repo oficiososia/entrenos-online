@@ -137,7 +137,10 @@ describe("computePeakWeeks — patrón 3+1", () => {
       duration_weeks: 4,
       loading_pattern: "3+1",
     });
-    expect(intensitiesOf(slots)).toEqual([0.7, 0.85, 1.0, 0.5]);
+    // La REC ya no es 0,5 a secas: `factorDeDescarga(3)` × la media de las
+    // cargas del ciclo = 0,70 × 0,85 = 0,595 (17-oct-2026, «la descarga quita
+    // demasiadas horas», lib/periodization/factor-de-descarga.ts).
+    expect(intensitiesOf(slots)).toEqual([0.7, 0.85, 1.0, 0.595]);
   });
 });
 
