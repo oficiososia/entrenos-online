@@ -44,7 +44,8 @@ describe("la palanca", () => {
     expect([...palancasDe("7x200/20\" BR PA Z2 7x200/20\" Z2")]).toEqual(["material"]);
     expect([...palancasDe("8x100Z4 RESP C3-C5 C/1’40")]).toEqual(["respiracion"]);
     expect([...palancasDe("8x25/10\" 1Z4-1Z1")]).toEqual(["contraste"]);
-    expect([...palancasDe("12x50 (25X-25Z1)")]).toEqual(["contraste"]);
+    // La X son ESTILOS (él, 17-oct): contraste y estilo a la vez.
+    expect([...palancasDe("12x50 (25X-25Z1)")]).toEqual(["contraste", "estilo"]);
     expect([...palancasDe("8x100Z4 espalda")]).toEqual(["estilo"]);
     expect([...palancasDe("8x100Z6 RT200 C/1’45")]).toEqual(["ritmo"]);
     expect([...palancasDe("3x(5x50Z6 C/1’30) R=100Z1")]).toEqual([]);

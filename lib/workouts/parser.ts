@@ -1243,18 +1243,18 @@ function extractSwimVocab(text: string): SwimVocab {
   }
   while (eat(/\bPROG(?:RESIV\w*)?\b/i)) out.prog = true
 
-  /* `X` — LA MITAD FUERTE DE SU CONTRASTE (P11, `metodologia-destilada.md`):
+  /* `X` = ESTILOS (él, 17-oct-2026: «la X son estilos, eso es importante»):
      `4x50/10" 25X-25Z1`, `4x100/10" 1-X 1-Z1`, `400/20" 100X-100Z1-…` en su
-     histórico de TrainingPeaks. Él NO ha dictado a qué zona va la `X`, así que
-     NO se traduce a ninguna: se reconoce como marca (literal en la nota, como
-     `TOPE`) y la pieza queda MUDA, que hereda la zona de la celda en la medida
-     (`canInheritZone`, `hardness.ts`). Solo la `X` MAYÚSCULA y suelta: el `x`
-     de `8x100` y el `2X` de una cabecera nunca llegan aquí con un dígito
-     delante, y por eso se exige que no lo tenga. */
+     histórico de TrainingPeaks. Es el mismo estilo que `EST`/`ESTILOS` del
+     glosario (`vocabulario-natacion.ts`), NO una zona: la pieza no lleva zona
+     escrita y hereda la de la celda en la medida (`canInheritZone`,
+     `hardness.ts`). Solo la `X` MAYÚSCULA y suelta: el `x` de `8x100` y el
+     `2X` de una cabecera nunca llegan aquí con un dígito delante, y por eso
+     se exige que no lo tenga. */
   for (let vuelta = 0; vuelta < 4; vuelta++) {
     const xM = rest.match(/(?<![\dA-Za-zÁÉÍÓÚÜÑáéíóúüñ])X(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ\d])/)
     if (!xM) break
-    out.marks.push("X")
+    if (!out.stroke) out.stroke = "estilos"
     rest = `${rest.slice(0, xM.index)} ${rest.slice(xM.index! + 1)}`
   }
 

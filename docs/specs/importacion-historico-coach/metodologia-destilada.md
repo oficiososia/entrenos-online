@@ -126,7 +126,7 @@ Volumen ×0,67 · sesiones de calidad ×0,94-1,04 · **horas sin calidad ×0,55-
 Navidad (descarga total, contextual).
 
 ### P9 — En natación, el material y la respiración son variables de carga
-`AL` (aletas), `PA` (palas), `TUBO` (pull), `PN` (pies), `BR` (brazos) — y combinados
+`AL` (aletas), `PA` (palas), `TUBO` (snorkel; corregido por él el 17-oct-2026: no es pull), `PN` (pies), `BR` (brazos) — y combinados
 (`AL PA`). La respiración se prescribe como estímulo: `RESP C3`, `C5`, `C3-C5` (tolerancia
 al CO₂). No son adornos: son la forma de modular la carga sin tocar la zona, que es
 justo lo que P1 exige.

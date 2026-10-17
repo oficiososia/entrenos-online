@@ -135,7 +135,7 @@ export const REGLAS_DE_LECTURA: readonly ReglaDeLectura[] = [
     id: "material-es-carga",
     texto:
       "En natación el material y la respiración son carga, no adorno: AL aletas, PA palas, TUBO " +
-      "pull, PN pies, BR brazos, RESP C3/C5. Cambiarlos es progresar sin tocar la zona. El " +
+      "snorkel, PN pies, BR brazos, RESP C3/C5. Cambiarlos es progresar sin tocar la zona. El " +
       "calentamiento de natación es trabajo técnico, no relleno.",
     fuente: "metodologia-destilada.md P9 y P3",
   },

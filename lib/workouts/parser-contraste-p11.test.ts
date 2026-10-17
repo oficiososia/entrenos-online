@@ -30,11 +30,11 @@ describe("natación: su contraste dentro de la serie (P11)", () => {
     expect(summarizeWorkload(r.structure!).total_distance_m).toBe(200);
   });
 
-  it("`12x50 (25X-25Z1)`: la X es marca (no se le inventa zona) y la serie se lee entera", () => {
+  it("`12x50 (25X-25Z1)`: la X son ESTILOS (no una zona) y la serie se lee entera", () => {
     const r = parseWorkoutDescription("12x50 (25X-25Z1)", "natacion");
     expect(r.status).toBe("parsed");
     const hijos = r.structure!.steps[0]!.children!;
-    expect(hijos[0]).toEqual({ type: "interval", distance_m: 25, note: "X" });
+    expect(hijos[0]).toEqual({ type: "interval", distance_m: 25, stroke: "estilos" });
     expect(hijos[1]!.target?.zone).toBe("Z1");
     expect(parseWorkoutDescription("4x100/10\" 1-X 1-Z1", "natacion").status).toBe("parsed");
   });
@@ -52,6 +52,6 @@ describe("natación: su contraste dentro de la serie (P11)", () => {
     // La x de las repeticiones y el `2X` de una cabecera no son la X del contraste.
     const cab = parseWorkoutDescription("2X 6x25/10\" PN tabla", "natacion");
     expect(cab.status).toBe("parsed");
-    expect(JSON.stringify(cab.structure)).not.toMatch(/"note":"X"/);
+    expect(JSON.stringify(cab.structure)).not.toMatch(/"stroke":"estilos"/);
   });
 });
