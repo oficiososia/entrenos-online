@@ -1,5 +1,5 @@
 -- =============================================================================
--- TIPO DE SEMANA «ENTRADA» (NO APLICADA)
+-- TIPO DE SEMANA «ENTRADA» (APLICADA el 17-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 17-oct-2026: la semana de descarga se queda como
