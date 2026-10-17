@@ -21,6 +21,16 @@
  * puede devolver, y la verificación lo hace cumplir: una principal con la
  * misma `firmaExacta` que una excluida es una violación (y gasta el reintento).
  *
+ * ── EN EL AGUA (17-oct: «que salga variado», con lo que ya hay) ─────────────
+ * Ejemplos de natación por zona (`EJEMPLOS_DE_NOTACION`, sus textos con cita);
+ * su vocabulario en las reglas, DERIVADO del glosario; y en cada «Proponer uno
+ * nuevo», UNA palanca (material / respiración / contraste / estilo / ritmo)
+ * elegida con lo ya propuesto, y la verificación rechaza la misma forma con
+ * otros números (`lib/library/pedido/natacion.ts`). Con la serie dictada
+ * (`serieDictada`), ni palanca ni exclusión. Si lo pedido no deja sitio a una
+ * principal (`noCabeLaPrincipal`), se dice sin llamar al modelo. Bici y
+ * carrera no cambian (`pedido-de-entreno.bici-carrera.test.ts`).
+ *
  * ── VERIFICAR: SEGURIDAD, NO ANCLA ──────────────────────────────────────────
  * Lo que vuelve pasa `verificarPrincipal` (y `verificarEscalera` + la principal
  * de cada paso). Si falla, UN reintento con las violaciones literales; si
@@ -87,6 +97,13 @@ import { corregirLaPrincipal } from "@/lib/library/pedido/descansos";
 import { corregirLasDosis } from "@/lib/library/pedido/dosis";
 import { contraLoSuyo } from "@/lib/library/pedido/dureza";
 import { bandaDeDosis } from "@/lib/library/pedido/buscar";
+import {
+  instruccionDePalanca,
+  mismaFormaQue,
+  palancaParaElPedido,
+  reglasDeVocabularioDeNatacion,
+  type Palanca,
+} from "@/lib/library/pedido/natacion";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { REPETICIONES_MAXIMAS, esContextoDePuerto } from "@/lib/workouts/ley-dura";
@@ -110,8 +127,30 @@ export const INTENTOS_MAXIMOS = 2;
  * Su sintaxis, con ejemplos SUYOS de su biblioteca (`workouts`, leídos el
  * 16-oct-2026; el lector los lee enteros). Se eligen los de OTRA zona que la
  * pedida y nunca uno de la celda pedida.
+ *
+ * Natación (17-oct): UNO O MÁS POR ZONA, para que al quitar los de la zona
+ * pedida ninguna se quede sin ejemplos de natación (en natación·Z6, donde más
+ * escribe, la IA no veía ninguno). Salen de sus peldaños de N10 (`workouts`,
+ * `source` suyo) y, donde su biblioteca no tiene (Z4: sus 22 peldaños son
+ * `source = 'unknown'`; Z5: no escribe la zona), de su histórico planificado de
+ * TrainingPeaks (`corpus_sesiones`, `tipo = 'Swim'`): una serie de su sesión,
+ * tal cual, con la cita. Llevan `soloEnElAgua`: en bici y carrera no entran, y
+ * su prompt queda exactamente como estaba (lo fotografía
+ * `pedido-de-entreno.bici-carrera.test.ts`).
  */
-export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number; disciplina: string; zona: string; texto: string }> = [
+export interface EjemploDeNotacion {
+  /** El peldaño suyo de `workouts` del que sale. */
+  workout_id?: number;
+  /** O la sesión de su histórico (`corpus_sesiones.id`, día) de la que sale la serie. */
+  corpus?: { id: string; dia: string };
+  disciplina: string;
+  zona: string;
+  texto: string;
+  /** Solo para pedidos de natación (los de bici y carrera no cambian). */
+  soloEnElAgua?: true;
+}
+
+export const EJEMPLOS_DE_NOTACION: ReadonlyArray<EjemploDeNotacion> = [
   { workout_id: 683, disciplina: "ciclismo", zona: "Z6", texto: "8x1’ cuesta 5-7% PZ6 r’=1’15 PZ2" },
   { workout_id: 1387, disciplina: "carrera", zona: "Z4", texto: "10x2’Z4 r=1’30\"Z1" },
   // Solo peldaños SUYOS (con `workout_id`): los dos inventados que había aquí
@@ -119,6 +158,29 @@ export const EJEMPLOS_DE_NOTACION: ReadonlyArray<{ workout_id: number; disciplin
   // (revisión de los motores, 16-oct, B3). Y planos: el `4x(3’Z5 r=1’ +1’Z5)R=3’`
   // inducía el `Nx(5’ r=2’)R=…` de una sola repetición.
   { workout_id: 1, disciplina: "natacion", zona: "Z6", texto: "3x(5x50Z6 C/1’30) R=100Z1" },
+  // ── Natación, por zona (17-oct). El orden importa: los tres primeros que no
+  //    sean de la zona pedida van al prompt, y así salen material, contraste y
+  //    una compuesta en casi cualquier zona.
+  // workouts 2593 (natación·Z2·N10, suyo): «7x200/20" BR PA Z2 7x200/20" Z2».
+  { workout_id: 2593, disciplina: "natacion", zona: "Z2", texto: "7x200/20\" BR PA Z2 7x200/20\" Z2", soloEnElAgua: true },
+  // corpus_sesiones 34b73d82…, 28-dic-2024: «… 8x25/10" 1Z4-1Z1 …» (su contraste P11).
+  { corpus: { id: "34b73d82-736f-4a21-bc7e-1281c3dafc4a", dia: "2024-12-28" }, disciplina: "natacion", zona: "Z4", texto: "8x25/10\" 1Z4-1Z1", soloEnElAgua: true },
+  // corpus_sesiones b27ab47d…, 4-ago-2025: «… 8x50/10" 25 Z8 - 25Z1 …».
+  { corpus: { id: "b27ab47d-40c6-4f57-8791-3da40177aa5c", dia: "2025-08-04" }, disciplina: "natacion", zona: "Z8", texto: "8x50/10\" 25 Z8 - 25Z1", soloEnElAgua: true },
+  // corpus_sesiones 15a09742…, 8-ene-2026: «… 800/20" AL PA Z1 …».
+  { corpus: { id: "15a09742-6705-400d-8803-f77c9a8dc830", dia: "2026-01-08" }, disciplina: "natacion", zona: "Z1", texto: "800/20\" AL PA Z1", soloEnElAgua: true },
+  // workouts 2704 (natación·Z3·N10, suyo).
+  { workout_id: 2704, disciplina: "natacion", zona: "Z3", texto: "14x100Z3 c/1'30\"", soloEnElAgua: true },
+  // corpus_sesiones 46c8759f…, 28-may-2026: «… 2x200/20" Z4 BR PA …».
+  { corpus: { id: "46c8759f-729b-415c-b52d-5aaa3c89c9d0", dia: "2026-05-28" }, disciplina: "natacion", zona: "Z4", texto: "2x200/20\" Z4 BR PA", soloEnElAgua: true },
+  // corpus_sesiones 3d5fb326…, 3-sep-2025: «… 6x100/1' Z5».
+  { corpus: { id: "3d5fb326-b919-4c0b-9649-72a8ab0f0a38", dia: "2025-09-03" }, disciplina: "natacion", zona: "Z5", texto: "6x100/1' Z5", soloEnElAgua: true },
+  // workouts 589 (natación·Z7·N10, suyo).
+  { workout_id: 589, disciplina: "natacion", zona: "Z7", texto: "2x(3x75 Z7 r’:1’30\") R’:3’ o 200Z1", soloEnElAgua: true },
+  // workouts 582 (natación·Z8·N10, suyo).
+  { workout_id: 582, disciplina: "natacion", zona: "Z8", texto: "4x50 c/1:45 Z8", soloEnElAgua: true },
+  // corpus_sesiones 7c8b1d3c…, 11-ago-2025: «… 4x100/15" 25prog Z6 - 75Z1 …».
+  { corpus: { id: "7c8b1d3c-d7ac-4ade-b1ce-ce7be7e201a2", dia: "2025-08-11" }, disciplina: "natacion", zona: "Z6", texto: "4x100/15\" 25prog Z6 - 75Z1", soloEnElAgua: true },
 ];
 
 const REGLAS_DE_SINTAXIS = [
@@ -163,6 +225,12 @@ export interface EntradaDelPedido {
   excluir?: readonly string[];
   /** SUS peldaños de N10 de esa disciplina·zona: el listón de «más dura que lo suyo». */
   suyos?: readonly string[];
+  /**
+   * En el agua: el ritmo de la zona pedida en N10 (s/100 m), para el piso de
+   * descanso de las salidas (`violacionesDeLasSalidas`, `verificar.ts`). Sin
+   * él, solo la horquilla de s/100 m.
+   */
+  ritmoSegPor100?: number | null;
 }
 
 /**
@@ -189,6 +257,52 @@ export function excluidoIgual(entrada: EntradaDelPedido, principal: string): str
   return lista.find((x) => x.trim() === t || firmaExacta(x, d, z) === firma) ?? null;
 }
 
+/**
+ * En el agua: el texto excluido con la MISMA FORMA y otros números
+ * (`mismaFormaQue`, `natacion.ts`), o `null`. Con la serie dictada, nunca.
+ * Fuera del agua no se aplica (bici y carrera quedan como estaban).
+ */
+export function excluidoConLaMismaForma(entrada: EntradaDelPedido, principal: string): string | null {
+  if (entrada.pedido.disciplina !== "natacion" || serieDictada(entrada.pedido)) return null;
+  const lista = entrada.excluir ?? [];
+  return lista.length === 0 ? null : mismaFormaQue(principal, lista);
+}
+
+/**
+ * En el agua, la palanca de esta pulsación (`palancaParaElPedido`): con la
+ * serie dictada no hay palanca (manda su serie).
+ */
+export function palancaDelPedido(entrada: EntradaDelPedido): Palanca | null {
+  if (entrada.pedido.disciplina !== "natacion" || serieDictada(entrada.pedido)) return null;
+  return palancaParaElPedido(entrada.excluir ?? []);
+}
+
+/**
+ * ¿Cabe una principal? En el agua: lo pedido (con su tolerancia) menos el
+ * calentamiento de su doctrina tiene que dejar sitio, y al menos el trabajo de
+ * su peldaño más pequeño de N10 (`rangoDeLoSuyo`). Si no, el mensaje, y NO se
+ * llama al modelo (dos llamadas pagadas que iban a fallar «no cabe»: revisión
+ * del 17-oct, §3 y §5.1). Fuera del agua, `null` (bici y carrera como estaban).
+ */
+export function noCabeLaPrincipal(entrada: EntradaDelPedido): string | null {
+  const { pedido, nivel } = entrada;
+  if (pedido.disciplina !== "natacion" || !pedido.zona) return null;
+  const total = pedidoEnSuUnidad(pedido);
+  if (total == null) return null;
+  const cal = calentamientoDeDoctrina("natacion", pedido.zona, nivel);
+  const sitio = Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal);
+  // «1.800 m» (el `toLocaleString` de es-ES no agrupa los de cuatro cifras).
+  const enM = (m: number) => `${String(m).replace(/\B(?=(\d{3})+(?!\d))/g, ".")} m`;
+  if (sitio <= 0) {
+    return `En ${enM(total)} no cabe una principal: su calentamiento de N${nivel} son ${enM(cal)}. Pide más metros.`;
+  }
+  const rango = rangoDeLoSuyo(entrada.suyos ?? [], "natacion", pedido.zona);
+  if (rango && rango.unidad === "m" && rango.min > sitio) {
+    return `En ${enM(total)} quedan ${enM(sitio)} para la principal (su calentamiento de N${nivel} son ${enM(cal)}) y su peldaño más pequeño de ${pedido.zona} lleva ${enM(Math.round(rango.min))} de trabajo. Pide más metros.`;
+  }
+  return null;
+}
+
 function minutos(s: number): string {
   return `${Math.round(s / 60)}’`;
 }
@@ -200,6 +314,7 @@ export function ejemplosParaElPrompt(entrada: EntradaDelPedido): string[] {
   const z = pedido.zona ?? "";
   const firmasDeLaCelda = new Set(entrada.peldanosDeLaCelda.map((p) => firmaExacta(p.texto, d, z)));
   return [...EJEMPLOS_DE_NOTACION]
+    .filter((e) => !e.soloEnElAgua || d === "natacion")
     .filter((e) => !(e.disciplina === d && e.zona === z))
     .filter((e) => !entrada.peldanosDeLaCelda.some((p) => p.texto.trim() === e.texto.trim()))
     .filter((e) => !firmasDeLaCelda.has(firmaExacta(e.texto, d, z)))
@@ -259,6 +374,8 @@ export function construirPromptDelPedido(
     "Eres el ayudante de un entrenador de triatlón. Propones UNA serie principal en SU notación, sensata para el pedido.",
     "Su notación:",
     ...REGLAS_DE_SINTAXIS.map((r) => `- ${r}`),
+    // En el agua, su vocabulario DERIVADO del glosario (`natacion.ts`); fuera, nada.
+    ...(d === "natacion" ? reglasDeVocabularioDeNatacion().map((r) => `- ${r}`) : []),
     "Ejemplos de su notación (de otras zonas; solo para la sintaxis):",
     ...ejemplosParaElPrompt(entrada).map((e) => `  ${e}`),
     "Ley dura (innegociable):",
@@ -283,6 +400,13 @@ export function construirPromptDelPedido(
         entrada.excluir.map((x) => `- ${x}`).join("\n"),
     );
   }
+  const palanca = palancaDelPedido(entrada);
+  if (palanca) {
+    partes.push(instruccionDePalanca(palanca, z));
+    if (entrada.excluir && entrada.excluir.length > 0) {
+      partes.push("Tampoco vale la MISMA FORMA con otros números que uno de esos (mismas partes y mismas repeticiones): cambia la forma o la palanca.");
+    }
+  }
   partes.push(`Nivel: N${nivel} de 10.`);
   if (total != null) {
     if (unidad === "s") {
@@ -296,7 +420,7 @@ export function construirPromptDelPedido(
       );
     } else {
       partes.push(
-        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal)} m).`,
+        `La SESIÓN mide ${total} m; la app pone ${cal} m de calentamiento. La principal no tiene que llenarla (nunca más de ${Math.max(0, Math.round(total * (1 + TOLERANCIA_DE_DURACION) - cal))} m).`,
       );
     }
   }
@@ -375,10 +499,15 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
     contexto,
     nivel: entrada.nivel,
     espina: entrada.peldanosDeLaCelda,
+    ritmoSegPor100: entrada.ritmoSegPor100 ?? null,
   });
   const violaciones = [...verificacion.violaciones];
   const igual = excluidoIgual(entrada, principal);
   if (igual) violaciones.push(`es el mismo entreno que «${igual}», que ya tiene: propón otro distinto`);
+  const mismaForma = igual ? null : excluidoConLaMismaForma(entrada, principal);
+  if (mismaForma) {
+    violaciones.push(`es la misma forma que «${mismaForma}», que ya tiene, con otros números: cambia la forma o la palanca`);
+  }
   // La serie que él dictó es su orden: no se compara con lo suyo.
   if (!serieDictada(pedido)) violaciones.push(...contraLoSuyo(principal, entrada.suyos ?? [], d, z, entrada.nivel, bandaDeDosis(pedido)));
   // El terreno lo dice el PEDIDO: un «subiendo puerto» de la IA en un pedido
@@ -396,7 +525,8 @@ export function verificarPropuesta(entrada: EntradaDelPedido, o: PropuestaDeLaIA
     const pedidoDeLosPasos = pedido.serie
       ? { ...pedido, serie: { ...pedido.serie, repeticiones: null, trabajo: null, unidadDelTrabajo: null } }
       : pedido;
-    const cabe = (t: string) => verificarPrincipal({ pedido: pedidoDeLosPasos, principal: t, contexto, nivel: entrada.nivel }).ok;
+    const cabe = (t: string) =>
+      verificarPrincipal({ pedido: pedidoDeLosPasos, principal: t, contexto, nivel: entrada.nivel, ritmoSegPor100: entrada.ritmoSegPor100 ?? null }).ok;
     const calculada = escaleraDesdeLaSemana1({
       principal,
       disciplina: d,
@@ -485,6 +615,9 @@ export async function proponerEntreno(entrada: EntradaDelPedido, deps: Dependenc
   if (!entrada.pedido.disciplina || !entrada.pedido.zona) {
     return { ok: false, propuesta: null, error: textoDeLoQueFalta(entrada.pedido.falta) ?? "Di el deporte y la zona.", intentos: 0, costeUsd: null };
   }
+  // Lo que no cabe se dice ANTES de llamar al modelo: sin gasto.
+  const noCabe = noCabeLaPrincipal(entrada);
+  if (noCabe) return { ok: false, propuesta: null, error: noCabe, intentos: 0, costeUsd: null };
   const generar = deps.generar ?? generateObjectGuarded;
   const registrarUso = deps.registrarUso ?? recordAiUsage;
   let ultima: PropuestaVerificada | null = null;

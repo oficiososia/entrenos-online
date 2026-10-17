@@ -244,8 +244,11 @@ describe("proponerEntreno", () => {
 });
 
 describe("los ejemplos de notación (revisión de los motores, B3)", () => {
-  it("todos son peldaños SUYOS (con workout_id), ninguno inventado", () => {
-    for (const e of EJEMPLOS_DE_NOTACION) expect(Number.isInteger(e.workout_id) && e.workout_id > 0, e.texto).toBe(true);
+  it("todos son textos SUYOS (un peldaño con workout_id o una serie de su histórico con su id), ninguno inventado", () => {
+    for (const e of EJEMPLOS_DE_NOTACION) {
+      const suyo = (e.workout_id != null && Number.isInteger(e.workout_id) && e.workout_id > 0) || (e.corpus != null && /^[0-9a-f-]{36}$/.test(e.corpus.id));
+      expect(suyo, e.texto).toBe(true);
+    }
     expect(EJEMPLOS_DE_NOTACION.some((e) => /3x5’ PZ4/.test(e.texto))).toBe(false);
   });
 });

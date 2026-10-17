@@ -1243,6 +1243,21 @@ function extractSwimVocab(text: string): SwimVocab {
   }
   while (eat(/\bPROG(?:RESIV\w*)?\b/i)) out.prog = true
 
+  /* `X` — LA MITAD FUERTE DE SU CONTRASTE (P11, `metodologia-destilada.md`):
+     `4x50/10" 25X-25Z1`, `4x100/10" 1-X 1-Z1`, `400/20" 100X-100Z1-…` en su
+     histórico de TrainingPeaks. Él NO ha dictado a qué zona va la `X`, así que
+     NO se traduce a ninguna: se reconoce como marca (literal en la nota, como
+     `TOPE`) y la pieza queda MUDA, que hereda la zona de la celda en la medida
+     (`canInheritZone`, `hardness.ts`). Solo la `X` MAYÚSCULA y suelta: el `x`
+     de `8x100` y el `2X` de una cabecera nunca llegan aquí con un dígito
+     delante, y por eso se exige que no lo tenga. */
+  for (let vuelta = 0; vuelta < 4; vuelta++) {
+    const xM = rest.match(/(?<![\dA-Za-zÁÉÍÓÚÜÑáéíóúüñ])X(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ\d])/)
+    if (!xM) break
+    out.marks.push("X")
+    rest = `${rest.slice(0, xM.index)} ${rest.slice(xM.index! + 1)}`
+  }
+
   const zoneM = rest.match(/\bp?\s*z\s*([1-8])\b/i)
   if (zoneM) {
     out.zone = `Z${zoneM[1]}`
@@ -2611,6 +2626,33 @@ const SWIM_ORDINAL_MARKER_RE =
  */
 const SWIM_ALT_COUNTED_MARKER_RE = /(?:^|\s)[1-9]\s*-(?:\s+|(?=[a-záéíóúñü]))/gi
 
+/**
+ * SU CONTRASTE PEGADO (P11): `8x100 1Z4-1Z1`, `8x25/10" 1Z4-1Z1`,
+ * `4x200 Z4 /50" 1Z4-1Z5` (histórico de TrainingPeaks). Es la misma
+ * alternancia por repetición que `1- Z4 1- Z1`, escrita sin el espacio: la
+ * cuenta (UN dígito) pegada a la zona, y el guion entre las dos mitades. Se
+ * reescribe a la forma con barra (`1/ Z4 1/ Z1`, que admite cualquier tamaño
+ * de grupo) SOLO para reconocerla; el texto original no se toca, y si la
+ * región no pasa el candado de `tryParseSwimAlternation` sigue el camino de
+ * siempre con su texto intacto.
+ *
+ * Los candados: la cuenta es de UN dígito y no lleva otro dígito delante (así
+ * `25Z6-25Z1`, que son metros, no muerde), y las dos mitades son una zona o la
+ * `X` de su contraste. `3Z1-1EST` (zona contra estilo) NO entra: ésa sigue
+ * siendo no representable, como dice `parseSegment`.
+ */
+const SWIM_CONTRASTE_PEGADO_RE =
+  /(?<![\d.,'’"])([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X)\s*[-–—]\s*([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X)(?![\d\w])/g
+
+function normalizarContrastePegado(text: string): string {
+  SWIM_CONTRASTE_PEGADO_RE.lastIndex = 0
+  return text.replace(
+    SWIM_CONTRASTE_PEGADO_RE,
+    (_s, a: string, za: string, b: string, zb: string) =>
+      ` ${a}/ ${za.replace(/\s+/g, "")} ${b}/ ${zb.replace(/\s+/g, "")}`,
+  )
+}
+
 /** Cuántas marcas de alternancia con cuenta lleva un fragmento. */
 function countSwimCountedAltMarks(text: string): number {
   SWIM_ALT_COUNTED_MARKER_RE.lastIndex = 0
@@ -2707,7 +2749,7 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
   const reps = Number(h[1])
   const distM = Number(h[2])
   const restRaw = h[3]?.trim()
-  const body = region.slice(h[0].length)
+  const body = normalizarContrastePegado(region.slice(h[0].length))
 
   const marcas = findSwimAltMarkers(body)
   if (marcas.length < 2) return null
@@ -2723,6 +2765,10 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
   // Lo que va entre la cabecera y la primera marca es vocabulario común a
   // todos los grupos (`8x75/10" AL pa 1- … 1- …`, `12x50/10" TCA 1- … 1- …`).
   const comun = extractSwimVocab(body.slice(0, marcas[0]!.at))
+  /* Contraste pegado con una zona común delante (`4x200 Z4 /50" 1Z4-1Z5`):
+     la común pisaría la de cada mitad (el `1Z5` saldría Z4). No se adivina
+     cuál manda: la región sigue el camino de siempre. */
+  if (comun.zone && body !== region.slice(h[0].length)) return null
   if (comun.remainder) ctx.degraded = true
 
   /* El descanso de la cabecera (`/10"`) va DENTRO del grupo, una vez por
@@ -2803,7 +2849,7 @@ function splitSwimAlternationRegions(
     const desde = cabeceras[i]!
     const hasta = i + 1 < cabeceras.length ? cabeceras[i + 1]! : text.length
     const region = text.slice(desde, hasta)
-    if (findSwimAltMarkers(region).length < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
+    if (findSwimAltMarkers(normalizarContrastePegado(region)).length < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
     const antes = text.slice(plano, desde).trim()
     if (antes) out.push({ alt: false, text: antes })
     out.push({ alt: true, text: region.trim() })

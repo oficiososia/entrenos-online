@@ -170,6 +170,8 @@ export async function proponer(
       : null,
     excluir: exclusionesDelPedido(b.data.encontrados, e.excluir ?? []),
     suyos: suyosDeLaCelda(b.data.porObjetivo.get(objetivo) ?? [], b.data.suyosN10 ?? []),
+    // En el agua, el ritmo de la zona en N10: el piso de descanso de las salidas.
+    ritmoSegPor100: b.data.ritmoN10 ?? null,
   };
   // Los diez niveles de cada principal, una vez: la comprobación de «baja a
   // todos los niveles» va DENTRO del reintento de la IA, y aquí se reusa.

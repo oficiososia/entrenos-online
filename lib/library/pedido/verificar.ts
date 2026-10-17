@@ -15,6 +15,8 @@
  *      techo de trabajo por sesión (`TECHO_DE_TRABAJO_S`, de la escalera);
  *   3b. la serie que él dijo (`serie.ts`: repeticiones, de cuánto, y el
  *      descanso REAL entre esfuerzos), si la dijo;
+ *   3c. en el agua, las SALIDAS (`violacionesDeLasSalidas`: horquilla de s/100 m
+ *      y, con el ritmo del nivel, el piso de descanso de `salidasBajoPiso`);
  *   4. CABE en lo pedido con su marco (`marco.ts`);
  *   5. tiene la forma pedida (series / continuo);
  *   6. no es ya un peldaño del nivel (`buscarDuplicado`, `firma-exacta.ts`):
@@ -30,6 +32,8 @@ import { tiempoDeLaEstructura } from "@/lib/library/tiempo-de-la-sesion";
 import { inferTargetZone } from "@/lib/workouts/hardness";
 import { esContextoDePuerto, violacionesDeLaNotacion, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
 import { hasClimbContext } from "@/lib/workouts/tope-continuo";
+import { readComposition } from "@/lib/workouts/composition";
+import { salidasBajoPiso } from "@/lib/workouts/piso-descanso";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -151,9 +155,75 @@ function violacionesDeLaZona(medida: MedidaDeLaPrincipal, zona: string, textoDel
     return fuera;
   }
   if (medida.zona && medida.zona.toUpperCase() !== zona.toUpperCase()) {
+    // Una pieza MUDA (sin zona escrita) hereda la de la celda, como en la
+    // medida (`canInheritZone`, `hardness.ts`): su contraste `12x50 (25X-25Z1)`
+    // es trabajo en la zona pedida contra Z1, no «una serie en Z1».
+    if (numeroDeZona(medida.zona) < pedidaN && hayTrabajoMudo(medida.structure?.steps ?? [])) return [];
     return [`la zona de trabajo es ${medida.zona} y se pidió ${zona}`];
   }
   return [];
+}
+
+/** ¿Hay alguna pieza de trabajo sin zona escrita? */
+function hayTrabajoMudo(steps: readonly Step[]): boolean {
+  return steps.some((s) =>
+    s.type === "repeat" ? hayTrabajoMudo(s.children ?? []) : (s.type === "interval" || s.type === "ramp") && !s.target?.zone && !(s.type === "ramp" && s.ramp_to?.zone),
+  );
+}
+
+/**
+ * ⚠️ PARÁMETRO — A CALIBRAR POR EL ENTRENADOR. La horquilla de una SALIDA de
+ * natación (`C/…`), en segundos por 100 m: fuera de ella no es una salida que
+ * él escriba. Sale de su población (revisión del 17-oct, §3): todo su catálogo
+ * de nado va de 80 s/100 m (`50 c/40"`, Z8) a 400 s/100 m (`75 c/5’`, Z7).
+ * Es el mínimo que se comprueba siempre; con el ritmo de la zona del nivel,
+ * además, el piso de descanso real (`salidasBajoPiso`, `piso-descanso.ts`).
+ */
+export const SALIDA_S_POR_100_M = { min: 80, max: 400 } as const;
+
+function textoDeSegundos(s: number): string {
+  const m = Math.floor(s / 60);
+  const r = Math.round(s - m * 60);
+  return m > 0 ? `${m}’${r > 0 ? String(r).padStart(2, "0") : ""}` : `${r}"`;
+}
+
+/**
+ * 3c. Las SALIDAS en el agua: la horquilla de s/100 m siempre y, si quien
+ * llama tiene el ritmo de la zona del nivel, el piso del descanso REAL que
+ * deja la salida (`salidasBajoPiso`, el guardarraíl que ya existía y no
+ * llamaba nadie). Sin ritmo, solo la horquilla: el piso no se puede saber y
+ * no se finge.
+ */
+export function violacionesDeLasSalidas(structure: WorkoutStructure, zona: string, ritmoSegPor100: number | null): string[] {
+  const fuera: string[] = [];
+  const vistas = new Set<string>();
+  const visitar = (steps: readonly Step[]) => {
+    for (const s of steps) {
+      if (s.children?.length) visitar(s.children);
+      const salida = s.send_off_s;
+      const metros = s.distance_m;
+      if (s.type === "rest" || !salida || salida <= 0 || !metros || metros <= 0) continue;
+      const por100 = (salida * 100) / metros;
+      const clave = `${metros}|${salida}`;
+      if (vistas.has(clave)) continue;
+      vistas.add(clave);
+      if (por100 < SALIDA_S_POR_100_M.min || por100 > SALIDA_S_POR_100_M.max) {
+        fuera.push(
+          `salida C/${textoDeSegundos(salida)} en ${metros} m son ${Math.round(por100)} s por 100 m: fuera de sus salidas (de ${SALIDA_S_POR_100_M.min} a ${SALIDA_S_POR_100_M.max} s por 100 m)`,
+        );
+      }
+    }
+  };
+  visitar(structure.steps ?? []);
+  if (ritmoSegPor100 != null && fuera.length === 0) {
+    const comp = readComposition(structure, zona, "m");
+    if (comp) {
+      for (const v of salidasBajoPiso(comp, "natacion", zona, ritmoSegPor100).violaciones) {
+        fuera.push(`${v.reps}x${v.piece} C/${textoDeSegundos(v.sendOffSeconds)}: ${v.check.reason}`);
+      }
+    }
+  }
+  return fuera;
 }
 
 export interface Verificacion {
@@ -183,6 +253,12 @@ export function verificarPrincipal(args: {
   contexto: string | null;
   nivel: number;
   espina?: readonly PeldanoComparable[];
+  /**
+   * En el agua: el ritmo de la zona pedida en el nivel (s/100 m), si quien
+   * llama lo tiene (`ritmoDeLaZonaN10`, `buscar-queries.ts`). Sin él, las
+   * salidas pasan solo la horquilla (`SALIDA_S_POR_100_M`).
+   */
+  ritmoSegPor100?: number | null;
 }): Verificacion {
   const { pedido } = args;
   const disciplina = pedido.disciplina;
@@ -227,6 +303,11 @@ export function verificarPrincipal(args: {
   const techo = medida.unidad === "s" ? (TECHO_DE_TRABAJO_S[zona.toUpperCase()] ?? null) : null;
   if (techo != null && medida.volumen != null && medida.volumen > techo) {
     violaciones.push(`${Math.round(medida.volumen / 60)}' de trabajo en ${zona}: el techo por sesión es ${Math.round(techo / 60)}'`);
+  }
+
+  // 3c. Las salidas en el agua.
+  if (disciplina === "natacion" && medida.structure) {
+    violaciones.push(...violacionesDeLasSalidas(medida.structure, zona, args.ritmoSegPor100 ?? null));
   }
 
   // 3b. La serie que él dijo («tres series de 5 minutos con dos de descanso»).

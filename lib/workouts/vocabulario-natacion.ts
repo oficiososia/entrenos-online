@@ -222,3 +222,44 @@ export function traduceSigla(sigla: string): SiglaTraducida | null {
 
 /** Las siglas que la app SÍ sabe traducir. Lo que no esté aquí se le pregunta. */
 export const SIGLAS_TRADUCIDAS: ReadonlySet<string> = new Set(POR_SIGLA.keys());
+
+/* ========================================================================== */
+/* Su notación de CARGA (P9-P11): no son siglas, son formas de escribir        */
+/* ========================================================================== */
+
+/** De qué palanca de carga es una marca suya. */
+export type ClaseDeMarcaDeCarga = "respiracion" | "ritmo" | "contraste";
+
+export interface MarcaDeCarga {
+  clase: ClaseDeMarcaDeCarga;
+  /** Cómo la escribe él, tal cual (es lo que se enseña). */
+  ejemplo: string;
+  /** Qué dice, en castellano. */
+  etiqueta: string;
+  /** De dónde sale. */
+  procedencia: string;
+}
+
+/**
+ * LAS MARCAS DE CARGA QUE EL LECTOR YA LEE. La respiración (`RESP C3-C5`) ya
+ * estaba arriba, en `SWIM_MARK_PATTERNS`, pero solo como patrón y comentario;
+ * el ritmo de una distancia (`RT200`) vive en el lector (`SWIM_RT_RE`,
+ * `parser.ts`); y el contraste dentro de la serie es notación de repetición,
+ * no sigla. Aquí ascienden a DATO, igual que `EJERCICIOS`, para que quien
+ * enseñe su vocabulario (el prompt de natación de «Pide un entreno»,
+ * `lib/library/pedido/natacion.ts`) lo DERIVE de este fichero y no lo copie.
+ *
+ * **No es una segunda tabla**: un test comprueba que cada `ejemplo`, dentro
+ * de una serie, sale `parsed` del lector. Lo que el lector no lee entero no
+ * entra (p. ej. `N1BZ` con zona, o `prog 1-3`: revisión del 17-oct, §2.4).
+ */
+export const MARCAS_DE_CARGA: readonly MarcaDeCarga[] = [
+  // P9 (`metodologia-destilada.md`): «la respiración se prescribe como estímulo».
+  { clase: "respiracion", ejemplo: "RESP C3", etiqueta: "respirar cada 3", procedencia: "P9; su corpus de TrainingPeaks (`600 AL PA VML resp C3`, 24-jun-2025)" },
+  { clase: "respiracion", ejemplo: "RESP C3-C5", etiqueta: "respiración cada 3 a cada 5", procedencia: "P9; `SWIM_MARK_PATTERNS` («respiración cada 3 a cada 5»)" },
+  // P10: «el ritmo objetivo de una distancia».
+  { clase: "ritmo", ejemplo: "RT200", etiqueta: "a ritmo de 200", procedencia: "P10; su corpus (`3x 4x50 rt200 c/1'`, 3-feb-2026)" },
+  // P11: «contrasta dentro del set».
+  { clase: "contraste", ejemplo: "1Z4-1Z1", etiqueta: "una repetición en una zona y la siguiente en otra", procedencia: "P11; su corpus (`8x25/10\" 1Z4-1Z1`, 28-dic-2024)" },
+  { clase: "contraste", ejemplo: "(25Z8-25Z1)", etiqueta: "dentro de cada repetición, un trozo fuerte y otro suave", procedencia: "P11; su corpus (`8x50/10\" 25 Z8 - 25Z1`, 4-ago-2025)" },
+];

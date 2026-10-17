@@ -62,6 +62,15 @@ describe("proponer", () => {
     expect(r.ok && r.data.tipo === "propuesto" && r.data.propuesta.principal).toBe("6x4’ PZ4 r=2’ PZ1");
   });
 
+  it("en el agua le pasa a la verificación el ritmo de la zona en N10 (las salidas); sin él, null", async () => {
+    const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: false, propuesta: null, error: "x", intentos: 1, costeUsd: null }));
+    buscarPedido.mockResolvedValueOnce({ ok: true, data: { encontrados: [], porObjetivo: new Map(), ritmoN10: 56 } });
+    await proponer({} as never, { texto: "natación 3000 m Z6" }, { proponer: ia });
+    expect((ia.mock.calls[0] as unknown as [EntradaDelPedido])[0].ritmoSegPor100).toBe(56);
+    await proponer({} as never, { texto: "2 h bici series Z4" }, { proponer: ia });
+    expect((ia.mock.calls[1] as unknown as [EntradaDelPedido])[0].ritmoSegPor100).toBeNull();
+  });
+
   it("si la IA falla sin propuesta, devuelve el motivo corto", async () => {
     const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: false, propuesta: null, error: "La IA no ha devuelto un entreno. Inténtalo de nuevo.", intentos: 1, costeUsd: null }));
     const r = await proponer({} as never, { texto: "2 h bici series Z4" }, { proponer: ia });
