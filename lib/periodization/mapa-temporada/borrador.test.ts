@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import {
   aBloquesDelMotor,
+  baseDeLaPropuesta,
+  borradorSinTrabajo,
   borradorEnBlanco,
   cambiarFin,
   cambiarInicio,
@@ -172,6 +174,36 @@ describe("la propuesta del motor como borrador", () => {
     expect(p.bloques.every((b) => Object.keys(b.tipos).length === 0)).toBe(true);
     expect(p.bloques.every((b) => b.fase_sugerida != null)).toBe(true);
     expect(p.bloques[p.bloques.length - 1]!.fase_sugerida).toBe("descarga");
+  });
+});
+
+describe("«Proponer bloques» solo sobre un mapa sin trabajo suyo", () => {
+  it("en blanco o recién propuesto: sin trabajo", () => {
+    expect(borradorSinTrabajo(BASE)).toBe(true);
+    expect(borradorSinTrabajo(ok(proponerBorrador({ inicio: "2026-10-19", fin: "2027-01-31", ciclo: 3 })))).toBe(true);
+  });
+
+  it("una casilla, un «no entra», un nombre, horas, una descarga o una semana a mano ya son trabajo", () => {
+    const x = BASE.bloques[0]!;
+    expect(borradorSinTrabajo(ok(ponerCasilla(BASE, 0, "carrera", { zona_foco: "Z5" })))).toBe(false);
+    expect(borradorSinTrabajo(ok(ponerCasilla(BASE, 0, "gimnasio", null)))).toBe(false);
+    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, objetivo: "Base 1" }] })).toBe(false);
+    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, objetivo: "   " }] })).toBe(true);
+    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, horas_semana: 10 }] })).toBe(false);
+    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, patron: "3+1" }] })).toBe(false);
+    expect(borradorSinTrabajo({ ...BASE, semanas_a_mano: { "2026-10-26": "REC" } })).toBe(false);
+  });
+
+  it("dice en qué se basa antes de pulsar", () => {
+    expect(
+      baseDeLaPropuesta({ carrera: { nombre: "Liga · Cto. España Duatlón", fecha: "2027-01-25" }, ciclo: 3, diasAfinamiento: 14 }),
+    ).toMatch(/^Para Liga · Cto\. España Duatlón \(A · .+\) · ciclo 3\+1 · afinamiento de 14 días$/);
+    expect(baseDeLaPropuesta({ carrera: { nombre: "X", fecha: "2027-01-25" }, ciclo: null, diasAfinamiento: null })).toMatch(
+      /ciclo por defecto · afinamiento de la doctrina$/,
+    );
+    expect(baseDeLaPropuesta({ carrera: null, ciclo: 4, diasAfinamiento: null })).toBe(
+      "Sin carrera A al final: base → específico → pico → descarga · ciclo 4+1",
+    );
   });
 });
 

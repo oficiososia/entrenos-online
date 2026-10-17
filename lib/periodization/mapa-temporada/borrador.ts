@@ -289,6 +289,49 @@ export function proponerBorrador(args: {
   return { ok: true, borrador: { inicio: est.start_date, bloques: bloques.filter((b) => b.semanas > 0) } };
 }
 
+/**
+ * ¿El borrador está SIN TRABAJO suyo? Ningún bloque con nombre, horas,
+ * descarga propia ni casillas (tampoco un «no entra»), y ninguna semana puesta
+ * a mano. Solo entonces
+ * se ofrece «Proponer bloques» (17-oct: «ese botón borra todo»): proponer
+ * sustituye el borrador entero por bloques en blanco. Los límites solos no
+ * cuentan como trabajo: proponer otra vez sobre bloques vacíos no pierde nada
+ * que no se recupere con «Deshacer». PURA.
+ */
+export function borradorSinTrabajo(b: BorradorDelMapa): boolean {
+  if (Object.keys(b.semanas_a_mano ?? {}).length > 0) return false;
+  return b.bloques.every(
+    (x) =>
+      !x.objetivo?.trim() &&
+      x.horas_semana == null &&
+      x.patron == null &&
+      // Ausente = en blanco; `null` = «no entra», que ya es una decisión suya.
+      Object.keys(x.tipos).length === 0,
+  );
+}
+
+/**
+ * En qué se basa «Proponer bloques», con sus palabras: la carrera A que cierra
+ * la temporada (si la hay), el ciclo y el afinamiento. Es lo que recibe
+ * `proponerBorrador`, dicho antes de pulsar. PURA.
+ */
+export function baseDeLaPropuesta(args: {
+  carrera: { nombre: string; fecha: string } | null;
+  ciclo: number | null;
+  diasAfinamiento: number | null;
+}): string {
+  const partes = [
+    args.carrera
+      ? `Para ${args.carrera.nombre} (A · ${formatShortDate(args.carrera.fecha)})`
+      : "Sin carrera A al final: base → específico → pico → descarga",
+    args.ciclo != null ? `ciclo ${args.ciclo}+1` : "ciclo por defecto",
+  ];
+  if (args.carrera) {
+    partes.push(args.diasAfinamiento != null ? `afinamiento de ${args.diasAfinamiento} días` : "afinamiento de la doctrina");
+  }
+  return partes.join(" · ");
+}
+
 /* -------------------------------------------------------------------------- */
 /* Gestos sobre los límites                                                    */
 /* -------------------------------------------------------------------------- */

@@ -65,6 +65,8 @@ import {
   finEnCarrera,
   inicioTrasCarrera,
   proponerBorrador,
+  baseDeLaPropuesta,
+  borradorSinTrabajo,
   semanasTotales,
   type BorradorDelMapa,
   type Resultado,
@@ -348,6 +350,20 @@ export function MapaDeTemporada({
 
   const fin = finDelBorrador(borrador);
   const carrerasParaLimites = datos.carreras.filter((c) => c.fecha >= shiftIso(datos.hoy, -365)).sort((a, b) => a.fecha.localeCompare(b.fecha));
+  // Lo que recibe «Proponer bloques», y cómo se dice antes de pulsar: la carrera
+  // A que cierra la temporada, su afinamiento si él lo puso y el ciclo.
+  const carreraDeLaPropuesta = datos.carreras
+    .filter((c) => c.prioridad === "A" && c.fecha >= borrador.inicio && finEnCarrera(c.fecha) === fin)
+    .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
+  const afinamientoDeLaPropuesta =
+    carreraDeLaPropuesta?.afinamiento && carreraDeLaPropuesta.afinamiento.origen !== "prioridad"
+      ? carreraDeLaPropuesta.afinamiento.dias
+      : null;
+  const baseDeLaPropuestaTexto = baseDeLaPropuesta({
+    carrera: carreraDeLaPropuesta ?? null,
+    ciclo: datos.dueno.ciclo,
+    diasAfinamiento: afinamientoDeLaPropuesta,
+  });
 
   return (
     <div className="flex flex-col gap-4">
@@ -493,28 +509,32 @@ export function MapaDeTemporada({
               />
             </label>
           ) : null}
-          <Button
-            variant="outline"
-            onClick={() => {
-              const ref = datos.carreras
-                .filter((c) => c.prioridad === "A" && c.fecha >= borrador.inicio && finEnCarrera(c.fecha) === fin)
-                .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-              const ok = aplicar(
-                proponerBorrador({
-                  inicio: borrador.inicio,
-                  fin,
-                  distancia: ref?.distancia ?? null,
-                  prioridad: "A",
-                  ciclo: datos.dueno.ciclo,
-                  diasAfinamiento: ref?.afinamiento && ref.afinamiento.origen !== "prioridad" ? ref.afinamiento.dias : null,
-                }),
-              );
-              if (ok) toast.message("Bloques propuestos.");
-            }}
-          >
-            <Sparkles aria-hidden="true" />
-            Proponer bloques
-          </Button>
+          {/* Solo sobre un mapa sin trabajo suyo: proponer sustituye el borrador
+              entero por bloques en blanco (17-oct, «ese botón borra todo»). */}
+          {borradorSinTrabajo(borrador) ? (
+            <>
+              <Button
+                variant="outline"
+                onClick={() => {
+                  const ok = aplicar(
+                    proponerBorrador({
+                      inicio: borrador.inicio,
+                      fin,
+                      distancia: carreraDeLaPropuesta?.distancia ?? null,
+                      prioridad: "A",
+                      ciclo: datos.dueno.ciclo,
+                      diasAfinamiento: afinamientoDeLaPropuesta,
+                    }),
+                  );
+                  if (ok) toast.message("Bloques propuestos.", { description: baseDeLaPropuestaTexto });
+                }}
+              >
+                <Sparkles aria-hidden="true" />
+                Proponer bloques
+              </Button>
+              <p className="text-xs text-muted-foreground">{baseDeLaPropuestaTexto}</p>
+            </>
+          ) : null}
         </div>
       </section>
 
