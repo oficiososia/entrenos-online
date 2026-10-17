@@ -166,3 +166,57 @@ describe("su pedido del 16-oct: «tres series de 5 minutos con dos de descanso»
     expect(verificarPrincipal({ pedido: DOS_HORAS_Z4, principal: "2x(4x3' Z4 r=1' Z1)R=5' Z1", contexto: null, nivel: 10 }).violaciones).toEqual([]);
   });
 });
+
+/**
+ * Los metros en el agua, con SUS peldaños de N10 de natación (workouts, leídos
+ * el 17-oct-2026). Caracterización de lo que ya hace el camino de natación y,
+ * en `it.todo`, de lo que todavía no comprueba (revisión del 17-oct:
+ * `docs/specs/autoria-directa-entrenador/swim-pro-revision-2026-10-17.md`).
+ */
+describe("los metros en el agua (sus peldaños reales)", () => {
+  const SUYOS_N10: ReadonlyArray<[number, string, string]> = [
+    [568, "Z6", "3x(10x50Z6 C/1’) R=200Z1"],
+    [585, "Z6", "3x(6x50Z6 C/1’) R=200Z1"],
+    [621, "Z6", "6x150/60\"Z6"],
+    [637, "Z6", "6x200/90\"Z6"],
+    [643, "Z6", "3x(5x100Z6 C/1’45)R=200Z1"],
+    [647, "Z7", "9x100 Z7 c/4’"],
+    [582, "Z8", "4x50 c/1:45 Z8"],
+  ];
+
+  it("lo que se copia (las líneas del marco) suma lo mismo que el TOTAL; el marco, a 100 m", () => {
+    for (const [, zona, texto] of SUYOS_N10) {
+      for (const metros of [2500, 3000, 4000]) {
+        const pedido = leerPedido(`natación ${metros} m ${zona}`);
+        const v = verificarPrincipal({ pedido, principal: texto, contexto: null, nivel: 10 });
+        expect(v.medida.entera).toBe(true);
+        const m = v.marco!;
+        for (const pieza of [m.calentamiento, m.restoAntes, m.restoDespues]) expect(pieza % 100).toBe(0);
+        const lineas = lineasDeLaSesion(m, texto, null);
+        const suma = lineas.reduce((t, l) => t + (l === texto ? v.medida.total! : Number(/^\d+/.exec(l)![0])), 0);
+        expect(suma).toBe(m.total);
+        // Cuando cabe: con resto, el total queda a medio grano (50 m) o menos de
+        // lo pedido; sin resto, puede pasarse hasta la tolerancia (10 %): su
+        // 3x(6x50Z6 C/1’) R=200Z1 (1500 m) en 3000 m da 1800 + 1500 = 3300 m.
+        if (m.cabe && m.resto > 0) expect(Math.abs(m.total - metros)).toBeLessThanOrEqual(50);
+        if (m.cabe) expect(m.total).toBeLessThanOrEqual(metros * 1.1);
+      }
+    }
+  });
+
+  it("una principal que no es múltiplo de 25 no pasa (ley dura)", () => {
+    const pedido = leerPedido("natación 3000 m Z6");
+    const v = verificarPrincipal({ pedido, principal: "8x110Z6 C/1’45", contexto: null, nivel: 10 });
+    expect(v.violaciones.join(" | ")).toMatch(/110 m no es múltiplo de 25/);
+  });
+
+  it("su calentamiento de N10 son 1.800 m: en 1.500 m no cabe ninguna principal", () => {
+    expect(calentamientoDeDoctrina("natacion", "Z6", 10)).toBe(1800);
+    const pedido = leerPedido("natación 1500 m Z6");
+    const v = verificarPrincipal({ pedido, principal: "6x150/60\"Z6", contexto: null, nivel: 10 });
+    expect(v.violaciones.join(" | ")).toMatch(/no cabe/);
+  });
+
+  it.todo("una salida imposible para la distancia (8x100Z6 C/1’ = 60 s por 100 m) no pasa: hoy pasa");
+  it.todo("su contraste dentro de la serie (`12x50 (25X-25Z1)`, `8x100 1Z4-1Z1`) se lee entero: hoy el lector lo deja a medias");
+});
