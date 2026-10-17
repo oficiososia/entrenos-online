@@ -316,7 +316,7 @@ export function EditorDeBloque({
       </div>
 
       <div className={FILA}>
-        <span className={ETIQUETA}>Carga / descarga</span>
+        <span className={ETIQUETA}>Tipo de semana</span>
         <div className="flex flex-wrap gap-1">
           {semanas.map((s) => (
             <button

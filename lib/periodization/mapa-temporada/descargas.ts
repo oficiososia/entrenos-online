@@ -7,11 +7,21 @@
  *     de `mesocycles.loading_pattern` (y del ciclo de recuperación,
  *     `ciclo-de-recuperacion.ts`: N = semanas de carga antes de la descarga).
  *     Sin patrón = el ciclo del grupo, como siempre;
- *   · una SEMANA puesta a mano en carga o en descarga (la fila «Tipo» de la
- *     tabla): se guarda en `microcycles.microcycle_type`, la MISMA columna que
- *     edita la fila «Tipo» de la Foto. No hay columna nueva: al leer, una
- *     semana es «a mano» si lo guardado no coincide (carga vs descarga) con lo
- *     que sale del patrón (`semanasAManoDesdeGuardado`).
+ *   · una SEMANA puesta a mano en carga, en descarga o en ENTRADA (la fila
+ *     «Tipo» de la tabla): se guarda en `microcycles.microcycle_type`, la
+ *     MISMA columna que edita la fila «Tipo» de la Foto. No hay columna nueva:
+ *     al leer, una semana es «a mano» si lo guardado no coincide (carga,
+ *     descarga o entrada: `claseDeSemana`) con lo que sale del patrón
+ *     (`semanasAManoDesdeGuardado`).
+ *
+ * ENTRADA (17-oct-2026, petición del entrenador): la primera semana del ciclo
+ * siguiente, que empieza más suave. NO es descarga (`esSemanaDeDescarga` →
+ * false): es CARGA SUAVE, con el factor de horas `FACTOR_SEMANA_DE_ENTRADA`
+ * (microcycle-type-factors.ts). Así puede quitar la descarga de un bloque y
+ * que la primera semana del siguiente sea de entrada. El motor nunca la
+ * calcula: solo existe puesta a mano. Tocar la celda «Tipo» recorre lo
+ * calculado → lo contrario (carga ↔ descarga) → ENTRADA → lo calculado
+ * (`siguienteSemanaAMano`).
  *
  * «Sin descarga» se guarda como `loading_pattern = 'custom'` (el CHECK de la
  * columna no admite otro valor, y `custom` ya significa «patrón irregular»):
@@ -23,6 +33,7 @@
  */
 
 import type { WeekPlan } from "@/lib/periodization/mesocycle-progression";
+import { FACTOR_SEMANA_DE_ENTRADA, esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
 export const PATRONES_DE_DESCARGA = ["sin", "1+1", "2+1", "3+1", "4+1"] as const;
@@ -31,7 +42,7 @@ export type PatronDeDescarga = (typeof PATRONES_DE_DESCARGA)[number];
 /** Lo que se ofrece en el pop-up del bloque (el 1+1 solo si ya lo tiene). */
 export const PATRONES_EN_PANTALLA: readonly PatronDeDescarga[] = ["sin", "2+1", "3+1", "4+1"];
 
-export type SemanaAMano = "CARGA" | "REC";
+export type SemanaAMano = "CARGA" | "REC" | "ENTRADA";
 
 export function esPatronDeDescarga(v: unknown): v is PatronDeDescarga {
   return typeof v === "string" && (PATRONES_DE_DESCARGA as readonly string[]).includes(v);
@@ -52,9 +63,40 @@ export function cicloDelPatron(
   return { cicloSemanasDeCarga: cicloPorDefecto, sinDescarga: false };
 }
 
-/** ¿Es una semana de descarga? (REC, RECU y el afinamiento, AJUSTE.) */
+/** ¿Es una semana de descarga? (REC, RECU y el afinamiento, AJUSTE; ENTRADA no.) */
 export function esSemanaDeDescarga(tipo: string | null | undefined): boolean {
   return tipo === "REC" || tipo === "RECU" || tipo === "AJUSTE";
+}
+
+/**
+ * La CLASE de una semana para lo que se pone a mano: descarga, entrada o carga
+ * (CARGA e IMPACTO, y lo desconocido). Una semana guardada es «a mano» si su
+ * clase no es la que sale del patrón.
+ */
+export type ClaseDeSemana = "descarga" | "entrada" | "carga";
+export function claseDeSemana(tipo: string | null | undefined): ClaseDeSemana {
+  if (esSemanaDeDescarga(tipo)) return "descarga";
+  if (esSemanaDeEntrada(tipo)) return "entrada";
+  return "carga";
+}
+
+/**
+ * Lo que queda puesto a mano al tocar la celda «Tipo» de una semana: lo
+ * calculado (`null`) → lo contrario de lo que sale del patrón (carga ↔
+ * descarga) → ENTRADA → otra vez lo calculado.
+ */
+/** «carga» · «descarga» · «entrada»; `null` = «como sale del ciclo». */
+export function textoDeSemanaAMano(m: SemanaAMano | null | undefined): string {
+  if (m === "REC") return "descarga";
+  if (m === "ENTRADA") return "entrada";
+  if (m === "CARGA") return "carga";
+  return "como sale del ciclo";
+}
+
+export function siguienteSemanaAMano(actual: SemanaAMano | null | undefined, esDescargaCalculada: boolean): SemanaAMano | null {
+  if (!actual) return esDescargaCalculada ? "CARGA" : "REC";
+  if (actual === "ENTRADA") return null;
+  return "ENTRADA";
 }
 
 /**
@@ -82,13 +124,15 @@ export const FACTOR_DESCARGA_A_MANO = 0.55;
  * El plan semana a semana de un bloque con sus semanas puestas a mano: una
  * semana en DESCARGA toma el factor de la descarga del propio bloque (o
  * `FACTOR_DESCARGA_A_MANO`); una en CARGA, el de la media de las de trabajo
- * (1,0). Las demás, como salen del patrón.
+ * (1,0); una en ENTRADA, `FACTOR_SEMANA_DE_ENTRADA` (0,82, carga suave). Las
+ * demás, como salen del patrón.
  */
 export function aplicarSemanasAMano(plan: readonly WeekPlan[], aMano: ReadonlyArray<SemanaAMano | null | undefined>): WeekPlan[] {
   const factorDescarga = plan.find((w) => w.type === "REC")?.hoursFactor ?? FACTOR_DESCARGA_A_MANO;
   return plan.map((w, i) => {
     const m = aMano[i];
     if (!m) return w;
+    if (m === "ENTRADA") return { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA };
     if (m === "REC") return esSemanaDeDescarga(w.type) ? w : { type: "REC", hoursFactor: factorDescarga };
     return esSemanaDeDescarga(w.type) ? { type: "CARGA", hoursFactor: 1 } : w;
   });
@@ -107,9 +151,10 @@ export function patronDesdeGuardado(loadingPattern: string | null | undefined, t
 }
 
 /**
- * Las semanas «a mano» de un plan guardado: las que, en carga o descarga, no
- * coinciden con lo que sale del patrón de su bloque. `calculado` y
- * `guardado`: lunes → tipo.
+ * Las semanas «a mano» de un plan guardado: las que, en carga, descarga o
+ * entrada (`claseDeSemana`), no coinciden con lo que sale del patrón de su
+ * bloque. Una ENTRADA guardada lo es siempre (el patrón nunca la da).
+ * `calculado` y `guardado`: lunes → tipo.
  */
 export function semanasAManoDesdeGuardado(
   calculado: ReadonlyMap<string, string>,
@@ -120,8 +165,9 @@ export function semanasAManoDesdeGuardado(
     if (g.tipo == null) continue;
     const c = calculado.get(g.lunes);
     if (c == null) continue;
-    const dGuardado = esSemanaDeDescarga(g.tipo);
-    if (dGuardado !== esSemanaDeDescarga(c)) out[g.lunes] = dGuardado ? "REC" : "CARGA";
+    const clase = claseDeSemana(g.tipo);
+    if (clase === claseDeSemana(c)) continue;
+    out[g.lunes] = clase === "descarga" ? "REC" : clase === "entrada" ? "ENTRADA" : "CARGA";
   }
   return out;
 }

@@ -1,6 +1,8 @@
 /**
  * Lógica pura de duplicar una semana: mapea cada asignación al mismo día de la semana destino
  * (`buildDuplicatedAssignmentRows`, `mapDateToTargetWeek`).
+ * Y cuántos peldaños sube cada semana destino al progresar (`pasosRelativosDesdeLaBase`:
+ * reinicia en cada bloque y en cada semana de ENTRADA, la primera del ciclo siguiente).
  * Lo llaman app/(app)/periodization/actions.ts y lib/periodization/clone-periodization.ts.
  * Es módulo plano, sin server-only, para testearlo sin Supabase.
  */
@@ -219,6 +221,12 @@ export interface SemanaDelPlanParaDuplicar {
   mesocycle_id: string;
   /** ¿Es semana de descarga? (REC/RECU/AJUSTE, persistido o derivado.) */
   deload: boolean;
+  /**
+   * ¿Es semana de ENTRADA? (`microcycle_type = 'ENTRADA'`, puesta a mano en el
+   * mapa de temporada: la primera semana del ciclo siguiente, carga suave). La
+   * escalera vuelve a arrancar en ella. Ausente = no.
+   */
+  entrada?: boolean;
 }
 
 /**
@@ -256,7 +264,12 @@ export function semanasSeguidas(
  *    primera semana, +1 en la segunda de carga, +2 en la tercera…
  * Una descarga en medio no suma paso (en la descarga manda su propia garantía,
  * que BAJA desde el peldaño de la base) y la semana de carga que sigue retoma
- * la cuenta donde iba. El TECHO no se decide aquí: lo pone la escalera
+ * la cuenta donde iba.
+ *  - Semana de ENTRADA (17-oct-2026: la primera semana del ciclo siguiente,
+ *    carga suave, puesta a mano en el mapa): reinicia como un bloque nuevo.
+ *    En ella, +0 (el peldaño base); las semanas de carga que siguen cuentan
+ *    desde ella: +1, +2… Manda la más reciente entre ella y el inicio del
+ *    bloque del destino. El TECHO no se decide aquí: lo pone la escalera
  * (`stepLadderByIndex` acota al último peldaño de la familia; la rampa por
  * dureza, a la ventana de la fase).
  *
@@ -274,21 +287,25 @@ export function pasosRelativosDesdeLaBase(
   const destino = semanas.find((s) => s.week_start === targetWeekStart);
   if (!origen || !destino) return 0;
 
-  // Mismo bloque: lo que hay entre la base (excluida) y el destino (incluido).
-  if (origen.mesocycle_id === destino.mesocycle_id) {
-    return semanas.filter(
-      (s) =>
-        s.mesocycle_id === origen.mesocycle_id &&
-        s.week_start > sourceWeekStart &&
-        s.week_start <= targetWeekStart &&
-        !s.deload,
-    ).length;
+  // Desde dónde se cuenta (excluido): la base, en el mismo bloque; la primera
+  // semana del bloque del destino, si es otro (reinicia); y, si hay una semana
+  // de ENTRADA más reciente entre la base y el destino, ella (reinicia también).
+  let ancla = sourceWeekStart;
+  if (origen.mesocycle_id !== destino.mesocycle_id) {
+    ancla = semanas
+      .filter((s) => s.mesocycle_id === destino.mesocycle_id)
+      .reduce((min, s) => (s.week_start < min ? s.week_start : min), destino.week_start);
   }
-
-  // Bloque nuevo: se reinicia. La primera semana del bloque es el peldaño base.
-  const bloque = semanas.filter((s) => s.mesocycle_id === destino.mesocycle_id);
-  const primera = bloque.reduce((min, s) => (s.week_start < min ? s.week_start : min), destino.week_start);
-  return bloque.filter(
-    (s) => s.week_start > primera && s.week_start <= targetWeekStart && !s.deload,
+  for (const s of semanas) {
+    if (s.entrada === true && s.week_start > ancla && s.week_start > sourceWeekStart && s.week_start <= targetWeekStart) {
+      ancla = s.week_start;
+    }
+  }
+  return semanas.filter(
+    (s) =>
+      s.mesocycle_id === destino.mesocycle_id &&
+      s.week_start > ancla &&
+      s.week_start <= targetWeekStart &&
+      !s.deload,
   ).length;
 }

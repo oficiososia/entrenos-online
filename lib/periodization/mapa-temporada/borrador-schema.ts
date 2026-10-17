@@ -3,6 +3,11 @@
  * temporada cuando cruza de la pantalla al servidor (las server actions del
  * plan del grupo). Solo forma y rangos; las reglas (semanas, deportes que
  * entran) están en `erroresDelBorrador` (borrador.ts), que se aplica después.
+ *
+ * Incluye la descarga (`descargas.ts`): el patrón de cada bloque y las semanas
+ * puestas a mano en carga, descarga o ENTRADA. Hasta el 17-oct-2026 no estaban
+ * aquí y zod las quitaba al cruzar: lo que él ponía en la fila «Tipo» o en el
+ * pop-up del bloque no llegaba a guardarse.
  */
 
 import { z } from "zod";
@@ -11,10 +16,12 @@ import { TRAINING_PHASE_CODES } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASES } from "@/lib/strength/catalog";
 import { VALID_ZONE_CODES } from "@/lib/library/types";
 import { NOTA_MAX, OBJETIVO_MAX, SEMANAS_MAX, type BorradorDelMapa } from "./borrador";
+import { PATRONES_DE_DESCARGA, type SemanaAMano } from "./descargas";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const NOTA = z.string().max(NOTA_MAX).nullable().optional();
 const ZONA = z.enum(VALID_ZONE_CODES as [string, ...string[]]);
+const SEMANAS_A_MANO = ["CARGA", "REC", "ENTRADA"] as const satisfies readonly SemanaAMano[];
 
 const casillaDeResistencia = z
   .object({
@@ -43,6 +50,7 @@ export const borradorSchema = z.object({
         objetivo: z.string().max(OBJETIVO_MAX).nullable(),
         horas_semana: z.number().min(0).max(40).nullable(),
         fase_sugerida: z.enum(TRAINING_PHASE_CODES).nullable(),
+        patron: z.enum(PATRONES_DE_DESCARGA).nullable().optional(),
         tipos: z.object({
           natacion: casillaDeResistencia,
           ciclismo: casillaDeResistencia,
@@ -53,6 +61,10 @@ export const borradorSchema = z.object({
     )
     .min(1, "El plan necesita al menos un bloque.")
     .max(SEMANAS_MAX),
+  semanas_a_mano: z
+    .record(FECHA, z.enum(SEMANAS_A_MANO))
+    .refine((r) => Object.keys(r).length <= SEMANAS_MAX, "Demasiadas semanas a mano.")
+    .optional(),
 });
 
 /**

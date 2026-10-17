@@ -1,6 +1,8 @@
 import { describe, it, expect } from "vitest";
 
 import {
+  FACTOR_SEMANA_DE_ENTRADA,
+  esSemanaDeEntrada,
   isDeloadMicrocycleType,
   microcycleTypeFactor,
   MICROCYCLE_TYPE_FACTORS,
@@ -39,10 +41,28 @@ describe("isDeloadMicrocycleType", () => {
     expect(isDeloadMicrocycleType("recupera")).toBe(false); // ídem
   });
 
-  it("todo tipo con factor de carga < 1.0 en MICROCYCLE_TYPE_FACTORS es descarga, y viceversa", () => {
+  it("todo tipo con factor de carga < 1.0 en MICROCYCLE_TYPE_FACTORS es descarga, y viceversa — salvo ENTRADA, carga suave", () => {
     for (const [type, factor] of Object.entries(MICROCYCLE_TYPE_FACTORS)) {
+      if (type === "ENTRADA") continue;
       expect(isDeloadMicrocycleType(type)).toBe(factor < 1.0);
     }
+  });
+});
+
+describe("ENTRADA — la primera semana del ciclo siguiente (17-oct-2026)", () => {
+  it("no es descarga: es carga suave", () => {
+    expect(isDeloadMicrocycleType("ENTRADA")).toBe(false);
+    expect(esSemanaDeEntrada("ENTRADA")).toBe(true);
+    expect(esSemanaDeEntrada("entrada")).toBe(true);
+    expect(esSemanaDeEntrada("CARGA")).toBe(false);
+    expect(esSemanaDeEntrada(null)).toBe(false);
+  });
+
+  it("su factor es el parámetro con nombre: por defecto 0,82, el escalón más bajo de la rampa; entre la descarga y la carga", () => {
+    expect(FACTOR_SEMANA_DE_ENTRADA).toBe(0.82);
+    expect(microcycleTypeFactor("ENTRADA")).toBe(FACTOR_SEMANA_DE_ENTRADA);
+    expect(MICROCYCLE_TYPE_FACTORS.ENTRADA).toBeGreaterThan(MICROCYCLE_TYPE_FACTORS.REC!);
+    expect(MICROCYCLE_TYPE_FACTORS.ENTRADA).toBeLessThan(MICROCYCLE_TYPE_FACTORS.CARGA!);
   });
 });
 

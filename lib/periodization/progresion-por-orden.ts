@@ -28,7 +28,9 @@
  *    la base.
  *  · Nivel de UN solo peldaño en Z1/Z2 → ese (`repite_por_diseno`: no tienen
  *    escalera de catálogo por doctrina, `esZonaSinEscaleraPorDiseno`).
- *  · `k = 0` (la primera semana de un bloque nuevo) → la base, tal cual.
+ *  · `k = 0` (la primera semana de un bloque nuevo, o una semana de ENTRADA:
+ *    la primera del ciclo siguiente, carga suave puesta a mano en el mapa) →
+ *    la base, tal cual. Tras una ENTRADA, `k` cuenta desde ella.
  *  · Lo que ÉL elige en el selector manda (`elegido`), y las semanas de carga
  *    siguientes del mismo bloque siguen desde ahí (`desde`): si salta del 2 al
  *    6, la semana siguiente es el 7 y no el 4.

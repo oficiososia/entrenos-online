@@ -285,6 +285,9 @@ const ZONE_TYPE_SHIFT: Record<string, { low: number; mid: number; high: number }
   IMPACTO: { low: 0.9, mid: 1.1, high: 1.28 },
   REC: { low: 0.87, mid: 1.31, high: 1.31 },
   RECU: { low: 1.42, mid: 0.55, high: 0.28 },
+  // ENTRADA (carga suave, la primera semana del ciclo siguiente): reparto de
+  // CARGA; lo que la hace suave es su factor de volumen, no la composición.
+  ENTRADA: { low: 1.0, mid: 1.0, high: 1.0 },
 };
 
 /** Z1-Z2 = baja (fácil); Z3-Z4 = media (tempo/umbral); Z5-Z8 = alta (HIT). */
@@ -504,6 +507,7 @@ const QUALITY_FRACTION_BY_TYPE: Record<string, number> = {
   // esos factores ya divergió en silencio una vez (ver su docstring).
   REC: ZONE_TYPE_SHIFT.REC.mid / ZONE_TYPE_SHIFT.REC.low,
   RECU: 0.2,
+  ENTRADA: 1.0,
 };
 
 /** Tope realista de sesiones de calidad por disciplina/semana + default. [heuristica] */
@@ -955,7 +959,7 @@ function allocateSessionsByZone(
   const wantsVo2Floor =
     enforceVo2Floor &&
     wantsHardFloor &&
-    (microcycleType === "CARGA" || microcycleType === "IMPACTO");
+    (microcycleType === "CARGA" || microcycleType === "IMPACTO" || microcycleType === "ENTRADA");
   let vo2Code: string | null = null;
   let lowestHardCode: string | null = null;
   if (wantsVo2Floor) {
@@ -1243,7 +1247,7 @@ export function computeZoneDistribution(
       enforceShortVo2Floor &&
       week.phase != null &&
       HARD_FLOOR_PHASES.has(week.phase) &&
-      (week.microcycle_type === "CARGA" || week.microcycle_type === "IMPACTO");
+      (week.microcycle_type === "CARGA" || week.microcycle_type === "IMPACTO" || week.microcycle_type === "ENTRADA");
     let vo2ProtectedCode: string | null = null;
     if (vo2GuardActive) {
       for (const z of activeZones) {

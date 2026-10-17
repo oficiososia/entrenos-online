@@ -3,7 +3,7 @@
  * mapa de temporada: escribe en BD un `PlanDeCambios` (cambios-de-bloques.ts)
  * sobre CUALQUIER plan, del grupo o de un atleta: mesociclos (con su patrón de
  * descarga, `loading_pattern`), semanas, tipo de semana (`microcycle_type`,
- * carga/descarga, `descargas.ts`), fechas del plan y casillas. No decide nada: lo que se escribe es
+ * carga/descarga/entrada, `descargas.ts`), fechas del plan y casillas. No decide nada: lo que se escribe es
  * exactamente lo que `planificarCambios` dice, y lo que no se puede tocar ya
  * llegó como bloqueo.
  *
@@ -14,6 +14,13 @@
  *
  * Crear un plan es este mismo camino desde un plan VACÍO (`ESTRUCTURA_VACIA`):
  * todos los bloques y semanas son nuevos. Así no hay un segundo escritor.
+ *
+ * ENTRADA SIN SU MIGRACIÓN: mientras no esté aplicada
+ * 20261017180000_microcycle_type_entrada, `microcycles_microcycle_type_check`
+ * no admite 'ENTRADA' y la escritura choca (23514). Entonces esa semana se
+ * guarda como CARGA (lo más parecido: es carga suave) y se avisa con
+ * `MENSAJE_ENTRADA_PENDIENTE`, el mismo patrón que las varias zonas de foco
+ * (`MENSAJE_VARIAS_ZONAS_PENDIENTE`, casillas-queries.ts).
  *
  * Lo propio de cada dueño llega por opciones: `antesDeQuitarSemanas` (el plan
  * de un atleta tiene entrenos colgando de sus semanas y, entre la vista previa
@@ -26,10 +33,26 @@
 import { idsDeFase } from "@/lib/grupos/plan-del-grupo-escritura";
 import type { PlanDeCambios, EstructuraGuardada } from "./cambios-de-bloques";
 import { guardarCasillas, type SupabaseLike } from "./casillas-queries";
+import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 
 export type ResultadoEscritura<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
 type ErrorBD = { code?: string; message?: string } | null | undefined;
+
+export const MIGRACION_ENTRADA = "20261017180000_microcycle_type_entrada";
+
+export const MENSAJE_ENTRADA_PENDIENTE =
+  `Los bloques se han guardado, pero las semanas de entrada se han guardado como carga: falta aplicar un cambio en la base de datos (${MIGRACION_ENTRADA}).`;
+
+/** ¿Choca con el CHECK de `microcycle_type` una escritura que lleva ENTRADA? */
+function chocaLaEntrada(error: ErrorBD, tipos: ReadonlyArray<string | null | undefined>): boolean {
+  return error?.code === "23514" && tipos.some((t) => esSemanaDeEntrada(t));
+}
+
+/** El mismo tipo, con ENTRADA guardada como CARGA (sin la migración). */
+function sinEntrada<T extends string | null | undefined>(t: T): T | "CARGA" {
+  return esSemanaDeEntrada(t) ? "CARGA" : t;
+}
 
 function fallo(error: ErrorBD, donde: string): { ok: false; error: string } {
   console.error(`[bloques del plan] ${donde}`, error);
@@ -111,6 +134,7 @@ export async function escribirCambiosDeBloques(
   }
 
   const tipoDe = new Map(c.tiposDeSemana.map((t) => [t.lunes, t.tipo] as const));
+  let entradaComoCarga = false;
   // 3 · Semanas que cambian de bloque (conservan su id: lo que cuelga de ellas —huecos del grupo, entrenos del atleta— va con ellas).
   const movidas = new Set<string>();
   for (const s of c.semanasQueSeMueven) {
@@ -119,15 +143,25 @@ export async function escribirCambiosDeBloques(
       cambios.microcycle_type = tipoDe.get(s.lunes);
       movidas.add(s.lunes);
     }
-    const { error } = await supabase.from("microcycles").update(cambios).eq("id", s.id);
+    let { error } = await supabase.from("microcycles").update(cambios).eq("id", s.id);
+    if (chocaLaEntrada(error, [cambios.microcycle_type as string | undefined])) {
+      entradaComoCarga = true;
+      ({ error } = await supabase
+        .from("microcycles")
+        .update({ ...cambios, microcycle_type: "CARGA" })
+        .eq("id", s.id));
+    }
     if (error) return fallo(error, "mover una semana de bloque");
   }
 
   // 4 · Semanas nuevas.
   if (c.semanasNuevas.length > 0) {
-    const { error } = await supabase.from("microcycles").insert(
-      c.semanasNuevas.map((s) => ({ mesocycle_id: idDe.get(s.a), week_start: s.lunes, microcycle_type: tipoDe.get(s.lunes) ?? null })),
-    );
+    const filas = c.semanasNuevas.map((s) => ({ mesocycle_id: idDe.get(s.a), week_start: s.lunes, microcycle_type: tipoDe.get(s.lunes) ?? null }));
+    let { error } = await supabase.from("microcycles").insert(filas);
+    if (chocaLaEntrada(error, filas.map((f) => f.microcycle_type))) {
+      entradaComoCarga = true;
+      ({ error } = await supabase.from("microcycles").insert(filas.map((f) => ({ ...f, microcycle_type: sinEntrada(f.microcycle_type) }))));
+    }
     if (error) return fallo(error, "añadir semanas");
     for (const s of c.semanasNuevas) movidas.add(s.lunes);
   }
@@ -137,11 +171,13 @@ export async function escribirCambiosDeBloques(
   if (restantes.length > 0) {
     const ids = [...idDe.values()];
     for (const t of restantes) {
-      const { error } = await supabase
-        .from("microcycles")
-        .update({ microcycle_type: t.tipo })
-        .eq("week_start", t.lunes)
-        .in("mesocycle_id", ids);
+      const escribir = (tipo: string) =>
+        supabase.from("microcycles").update({ microcycle_type: tipo }).eq("week_start", t.lunes).in("mesocycle_id", ids);
+      let { error } = await escribir(t.tipo);
+      if (chocaLaEntrada(error, [t.tipo])) {
+        entradaComoCarga = true;
+        ({ error } = await escribir("CARGA"));
+      }
       if (error) return fallo(error, "cambiar el tipo de una semana");
     }
   }
@@ -165,13 +201,15 @@ export async function escribirCambiosDeBloques(
   if (pErr) return fallo(pErr, "cambiar las fechas del plan");
 
   // 9 · Casillas.
+  const avisoEntrada = entradaComoCarga ? MENSAJE_ENTRADA_PENDIENTE : null;
   if (c.casillas.length > 0) {
     const g = await guardarCasillas(
       supabase,
       c.casillas.map((x) => ({ mesocycleId: idDe.get(x.clave)!, tipos: x.tipos })),
     );
     if (!g.ok) return g;
-    return { ok: true, data: { aviso: g.aviso, idDeBloque: idDe } };
+    const aviso = [g.aviso, avisoEntrada].filter((x): x is string => !!x).join(" ") || null;
+    return { ok: true, data: { aviso, idDeBloque: idDe } };
   }
-  return { ok: true, data: { aviso: null, idDeBloque: idDe } };
+  return { ok: true, data: { aviso: avisoEntrada, idDeBloque: idDe } };
 }

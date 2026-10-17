@@ -413,6 +413,7 @@ const NOMBRE_TIPO: Record<string, string> = {
   REC: "Descarga",
   RECU: "Descarga",
   AJUSTE: "Ajuste",
+  ENTRADA: "Entrada",
 };
 
 function nombreDeAtleta(a: { first_name?: string | null; last_name?: string | null } | null | undefined): string {

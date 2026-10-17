@@ -415,6 +415,37 @@ describe("«Progresar» en el grupo: la política del entrenador sobre la escale
     });
   });
 
+  it("una semana de ENTRADA (la primera del ciclo siguiente) vuelve a su peldaño y corta la cadena de lo que eligió", () => {
+    const CON_ENTRADA: SemanaDelPlanDelGrupo[] = [
+      { id: "s1", weekStart: "2026-10-19", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+      { id: "s2", weekStart: "2026-10-26", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+      { id: "s3", weekStart: "2026-11-02", microcycleType: "ENTRADA", mesocycleId: "M1", descarga: false },
+      { id: "s4", weekStart: "2026-11-09", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+      { id: "s5", weekStart: "2026-11-16", microcycleType: "CARGA", mesocycleId: "M1", descarga: false },
+    ];
+    const plan = planDeDuplicarHuecos({
+      origen: CON_ENTRADA[0]!,
+      huecosDelOrigen: [hueco({ id: "series", familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5 })],
+      destinos: CON_ENTRADA.slice(1),
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      ...progresionPorOrdenDelGrupo({
+        index: indice,
+        levelIdByN: new Map([[5, NIVEL_5]]),
+        semanas: CON_ENTRADA,
+        origen: CON_ENTRADA[0]!,
+        elecciones: new Map([["s2", new Map([["series", 704]])]]),
+      }),
+    });
+    expect(plan.destinos.map((d) => [d.nuevos[0]!.peldano, d.nuevos[0]!.workoutId])).toEqual([
+      [4, 704], // elegido
+      [2, 702], // ENTRADA: su peldaño base
+      [3, 703], // +1 desde la ENTRADA, no desde lo elegido
+      [4, 704], // +2
+    ]);
+  });
+
   it("la huella cambia si cambia lo que se escribiría, y es la misma con los mismos datos", () => {
     const huecos = [hueco({ id: "series", familyId: "fam", peldano: 2, workoutId: 702, nivelRef: 5 })];
     expect(duplicar(huecos).huella).toBe(duplicar(huecos).huella);

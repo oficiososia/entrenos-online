@@ -20,6 +20,10 @@
  *     duplicate-week.ts). Los peldaños se recorren en SU orden de la
  *     biblioteca, no por dureza (decisión del 15-oct; progresion-por-orden.ts):
  *     al final de su escalera se repite el último y la descarga baja uno.
+ *     Una semana de ENTRADA (17-oct: `microcycle_type = 'ENTRADA'`, la primera
+ *     del ciclo siguiente, carga suave puesta a mano en el mapa) reinicia como
+ *     un bloque nuevo: en ella el peldaño base (k = 0), las de carga
+ *     siguientes cuentan desde ella y sus elecciones anteriores no pasan.
  *  2b. EL BLOQUE SE MOLDEA EN EL RESUMEN. Cada semana × sesión se puede cambiar
  *     por otro peldaño SUYO de ese nivel (`elecciones`); su elección manda en
  *     esa casilla y las semanas de carga siguientes del bloque siguen desde
@@ -79,6 +83,7 @@ import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { isMissingColumnError } from "./validation-queue";
 import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
+import { esSemanaDeEntrada } from "./microcycle-type-factors";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -353,6 +358,7 @@ export async function cargarEstructuraDelPlan(
       week_start: m.week_start,
       mesocycle_id: m.mesocycle_id,
       deload: deloadByMicro.get(m.id) === true,
+      entrada: esSemanaDeEntrada(m.microcycle_type),
     }))
     .sort((a, b) => a.week_start.localeCompare(b.week_start));
   const microById = new Map(micros.map((m) => [m.id, m] as const));
@@ -371,6 +377,7 @@ export async function cargarEstructuraDelPlan(
         weeksInBlock: pos.weeksInBlock,
         pasosDesdeLaBase: pasosRelativosDesdeLaBase(semanas, sourceWeekStart, target.week_start),
         bloqueId: target.mesocycle_id,
+        entrada: esSemanaDeEntrada(target.microcycle_type),
       };
     },
   };
@@ -480,6 +487,8 @@ function proyectarDestinos(
     const semana = estructura.destino(target.id, source.week_start);
     if (!semana) continue;
 
+    // Una semana de ENTRADA arranca el ciclo siguiente: lo que eligió antes no pasa.
+    if (semana.entrada === true) cadena.clear();
     const desde = new Map<string, DesdeSuEleccion>();
     for (const [sourceId, d] of cadena) {
       if (d.bloqueId === semana.bloqueId) desde.set(sourceId, { workoutId: d.workoutId, pasos: d.pasos });

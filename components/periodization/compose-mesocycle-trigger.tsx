@@ -100,6 +100,7 @@ const TIPO_ETIQUETA: Record<string, string> = {
   REC: "Recuperación",
   RECU: "Recuperación profunda",
   AJUSTE: "Ajuste",
+  ENTRADA: "Entrada",
 };
 
 /* -------------------------------------------------------------------------- */

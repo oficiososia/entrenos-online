@@ -33,7 +33,7 @@ import {
   type BorradorDelMapa,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { formatShortDate } from "@/lib/periodization/utils";
-import { textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
+import { textoDeSemanaAMano, textoDelPatron } from "@/lib/periodization/mapa-temporada/descargas";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 
 const SIN_CONEXION = "No se pudo comparar con lo guardado. Vuelve a intentarlo.";
@@ -234,6 +234,6 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
     }
   });
   const aMano = Object.keys(b.semanas_a_mano ?? {}).filter((l) => l >= b.inicio && l <= finDelBorrador(b)).sort();
-  for (const l of aMano) frases.push(`Semana del ${formatShortDate(l)}: ${b.semanas_a_mano![l] === "REC" ? "descarga" : "carga"}.`);
+  for (const l of aMano) frases.push(`Semana del ${formatShortDate(l)}: ${textoDeSemanaAMano(b.semanas_a_mano![l])}.`);
   return frases;
 }

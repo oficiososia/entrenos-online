@@ -9,7 +9,9 @@ import type { MicrocycleType } from "@/lib/planning/peak-weeks";
  * microcycle-type-label.ts — LA PALABRA DEL ENTRENADOR para el tipo de semana.
  *
  * `microcycles.microcycle_type` guarda los códigos del motor
- * (`CARGA · IMPACTO · AJUSTE · REC · RECU`, ver `lib/planning/peak-weeks.ts`).
+ * (`CARGA · IMPACTO · AJUSTE · REC · RECU`, ver `lib/planning/peak-weeks.ts`)
+ * y `ENTRADA` (17-oct-2026: la primera semana del ciclo siguiente, carga
+ * suave, que solo pone el entrenador a mano en el mapa de temporada).
  * Dos de ellos son abreviaturas internas que no son de esta casa: `REC` y
  * `RECU`, además de parecerse tanto entre sí que ni leídos despacio se
  * distinguen. La Foto ya los traducía a las palabras del entrenador
@@ -31,6 +33,7 @@ const MICROCYCLE_TYPE_LABEL: Record<MicrocycleType, string> = {
   AJUSTE: "AJUSTE",
   REC: "DESCARGA",
   RECU: "RECUPERA",
+  ENTRADA: "ENTRADA",
 };
 
 /**

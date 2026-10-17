@@ -20,6 +20,11 @@
  *   IMPACTO 1.1  — overload/peak week
  *   REC     0.67 — recovery/deload week   [MEDIDO — ver P8 abajo]
  *   RECU    0.4  — deep recovery week (descarga TOTAL, la excepción)
+ *   ENTRADA 0.82 — semana de ENTRADA (17-oct-2026): la primera semana del
+ *                  ciclo siguiente, CARGA SUAVE. NO es descarga
+ *                  (`isDeloadMicrocycleType` → false). Solo la pone el
+ *                  entrenador a mano en la fila «Tipo» del mapa de temporada.
+ *                  Ver `FACTOR_SEMANA_DE_ENTRADA`.
  *
  * REC = 0.67 [evidencia — dato del entrenador destinatario, no heurística]:
  * medido sobre sus 11 semanas de descarga de 2 años, el volumen total cae
@@ -36,12 +41,23 @@
  *
  * Null/unknown types should fall back to 1.0 — no modulation.
  */
+/**
+ * PARÁMETRO DE DOCTRINA · factor de horas de una semana de ENTRADA — A
+ * CALIBRAR POR EL ENTRENADOR. Por defecto 0,82: el escalón más bajo de la
+ * rampa de carga del bloque de pico único (`singlePeakBlockSlots`, LO = 0,82,
+ * mesocycle-progression.ts), es decir, la primera semana de carga de un bloque
+ * nuevo. [heuristica] Es carga suave: menos que una CARGA (1,0), más que una
+ * descarga (REC 0,67).
+ */
+export const FACTOR_SEMANA_DE_ENTRADA = 0.82;
+
 export const MICROCYCLE_TYPE_FACTORS: Record<string, number> = {
   AJUSTE: 0.8,
   CARGA: 1.0,
   IMPACTO: 1.1,
   REC: 0.67,
   RECU: 0.4,
+  ENTRADA: FACTOR_SEMANA_DE_ENTRADA,
 };
 
 /**
@@ -59,7 +75,8 @@ export function microcycleTypeFactor(
 /**
  * Tipos de microciclo que son DESCARGA/reducción de volumen A PROPÓSITO —
  * "esta semana el volumen baja a propósito" (REC/RECU son descarga real,
- * AJUSTE es la semana recortada del taper). CARGA/IMPACTO nunca lo son.
+ * AJUSTE es la semana recortada del taper). CARGA/IMPACTO nunca lo son, ni
+ * ENTRADA (carga suave: la primera semana del ciclo siguiente, no descarga).
  *
  * FUENTE ÚNICA (audit motores-duplicados, 2026-08-11): antes había 4 copias
  * de este mismo criterio — `assign-catalog-workouts.ts::isDeloadWeekType`,
@@ -89,4 +106,15 @@ export function isDeloadMicrocycleType(
   if (microcycleType == null) return false;
   const t = microcycleType.trim().toUpperCase();
   return t === "REC" || t === "RECU" || t === "AJUSTE";
+}
+
+/**
+ * ¿Es una semana de ENTRADA? (la primera semana del ciclo siguiente, carga
+ * suave, puesta a mano en el mapa de temporada). Para quien tenga que decidir
+ * algo propio de ella —«Duplicar y progresar» arranca la escalera en ella
+ * (`pasosRelativosDesdeLaBase`, duplicate-week.ts)—; para todo lo demás es una
+ * semana de carga. Tolerante a mayúsculas, como `isDeloadMicrocycleType`.
+ */
+export function esSemanaDeEntrada(microcycleType: string | null | undefined): boolean {
+  return microcycleType != null && microcycleType.trim().toUpperCase() === "ENTRADA";
 }

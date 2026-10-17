@@ -70,6 +70,13 @@ export interface SemanaDestino {
    * MISMO bloque y no a las del siguiente, que reinicia en su peldaño.
    */
   bloqueId?: string;
+  /**
+   * ¿Semana de ENTRADA? (la primera del ciclo siguiente, carga suave, puesta a
+   * mano en el mapa). Se proyecta como una de carga en la que la escalera
+   * vuelve a arrancar (`pasosDesdeLaBase` = 0) y corta la cadena de sus
+   * elecciones anteriores: las semanas de carga que siguen cuentan desde ella.
+   */
+  entrada?: boolean;
 }
 
 /* -------------------------------------------------------------------------- */

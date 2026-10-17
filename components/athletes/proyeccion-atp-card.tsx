@@ -75,6 +75,11 @@ const MICROCICLO: Record<
     larga: "Ajuste",
     clase: "bg-muted text-muted-foreground border-border",
   },
+  ENTRADA: {
+    corta: "E",
+    larga: "Entrada",
+    clase: "bg-primary/5 text-foreground border-dashed border-primary/30",
+  },
 };
 
 const GRAVEDAD: Record<AvisoProyeccion["gravedad"], string> = {
