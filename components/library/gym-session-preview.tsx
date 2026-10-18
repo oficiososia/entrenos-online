@@ -132,7 +132,7 @@ export function GymSessionPreview({
                       {pat != null ? STRENGTH_PATTERN_LABELS[pat].toLowerCase() : "—"} ·{" "}
                       {item.regimen !== "carga"
                         ? `va por ${item.regimen}, no lleva %`
-                        : item.principal && vista.peldano.pct1rm === item.pct1rm
+                        : vista.peldano.pct1rm === item.pct1rm
                           ? "toma la escalera medida del entrenador"
                           : vista.bandaAccesorios != null && item.pct1rm === vista.bandaAccesorios.max
                             ? `toma la banda doctrinal de la fase (${vista.bandaAccesorios.min}-${vista.bandaAccesorios.max} %), por arriba`
@@ -160,6 +160,14 @@ export function GymSessionPreview({
             })}
           </ol>
         )}
+
+        {vista.sesion.length > 0 ? (
+          <div className="rounded-lg border bg-muted/30 px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">Así la escribiría él</p>
+            <p className="mt-1 font-mono text-sm tabular-nums">{vista.titulo}</p>
+            <p className="mt-0.5 text-sm leading-relaxed">{vista.descripcion}</p>
+          </div>
+        ) : null}
 
         {vista.patronesSinLlenar.length > 0 ? (
           <p className="text-xs leading-relaxed text-amber-600 dark:text-amber-400">

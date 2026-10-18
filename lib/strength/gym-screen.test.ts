@@ -42,34 +42,43 @@ function filasComoLaBase(over?: Partial<GymExerciseRowLike>[]): GymExerciseRowLi
   return base;
 }
 
+// Recontados al ejecutar el motor con su estructura (2026-10-18).
+const LLEVAN_MXS = 30;
+const ELEGIBLES_MXS = 21;
+const ELEGIBLES_RODILLA_MXS = 5;
+
 describe("componerVistaGimnasio — las tres poblaciones no son la misma", () => {
   it("fuerza máxima: llevan la fase > elegibles > los que coloca", () => {
     const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex: 2 });
-    expect(v.poblaciones.total).toBe(39);
-    // Medido contra la base el 2026-08-26 y contra el motor ejecutado.
-    expect(v.poblaciones.llevanLaFase).toBe(22);
-    expect(v.poblaciones.elegibles).toBe(16);
-    expect(v.poblaciones.coloca).toBe(4);
+    // 39 medidos contra la base el 2026-08-26 + los 11 de su corpus (2026-10-18).
+    expect(v.poblaciones.total).toBe(50);
+    expect(v.poblaciones.llevanLaFase).toBe(LLEVAN_MXS);
+    expect(v.poblaciones.elegibles).toBe(ELEGIBLES_MXS);
+    // Su sesion tipo: cinco ejercicios.
+    expect(v.poblaciones.coloca).toBe(5);
     expect(v.poblaciones.llevanLaFase).toBeGreaterThan(v.poblaciones.elegibles);
     expect(v.poblaciones.elegibles).toBeGreaterThan(v.poblaciones.coloca);
   });
 });
 
 describe("componerVistaGimnasio — el papel sale del motor, no de la prioridad", () => {
-  it("en fuerza máxima el principal es la sentadilla y el peso muerto es accesorio", () => {
-    const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex: 2 });
+  it("en fuerza máxima el principal es la sentadilla y la cargada es accesorio", () => {
+    const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex: 0 });
     const todas = v.grupos.flatMap((g) => g.filas);
     const sentadilla = todas.find((f) => f.ex.code === "sentadilla_trasera")!;
-    const pesoMuerto = todas.find((f) => f.ex.code === "peso_muerto")!;
+    const cargada = todas.find((f) => f.ex.code === "cargada")!;
+    const dominada = todas.find((f) => f.ex.code === "dominada")!;
     expect(sentadilla.papel.kind).toBe("principal");
-    expect(pesoMuerto.papel.kind).toBe("accesorio");
+    expect(cargada.papel.kind).toBe("accesorio");
+    // Desde su estructura (2026-10-18) la tracción SÍ entra en fuerza máxima.
+    expect(dominada.papel.kind).toBe("accesorio");
   });
 
-  it("la dominada declara fuerza máxima pero esa fase no llena tracción: no entra", () => {
+  it("la plancha declara fuerza máxima pero esa fase ya no pide core: no entra", () => {
     const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex: 2 });
-    const dominada = v.grupos.flatMap((g) => g.filas).find((f) => f.ex.code === "dominada")!;
-    expect(dominada.ex.phases).toContain("mxs");
-    expect(dominada.papel).toEqual({ kind: "no-entra", motivo: "patron-fuera-de-la-fase" });
+    const plancha = v.grupos.flatMap((g) => g.filas).find((f) => f.ex.code === "plancha_frontal")!;
+    expect(plancha.ex.phases).toContain("mxs");
+    expect(plancha.papel).toEqual({ kind: "no-entra", motivo: "patron-fuera-de-la-fase" });
   });
 
   it("un P3 que declara la fase y cuyo patrón sí entra queda como «solo a mano»", () => {
@@ -88,7 +97,7 @@ describe("componerVistaGimnasio — el papel sale del motor, no de la prioridad"
     expect(suplentes).toEqual([...suplentes].sort((a, b) => a - b));
     expect(suplentes[0]).toBe(2);
     expect(rodilla.coloca).toBe(1);
-    expect(rodilla.elegibles).toBe(4);
+    expect(rodilla.elegibles).toBe(ELEGIBLES_RODILLA_MXS);
   });
 });
 
@@ -96,7 +105,8 @@ describe("componerVistaGimnasio — la dosis NO se inventa", () => {
   it("el principal trae la dosis del motor y está marcada como suya", () => {
     const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex: 2 });
     const sentadilla = v.grupos.flatMap((g) => g.filas).find((f) => f.ex.code === "sentadilla_trasera")!;
-    expect(sentadilla.dosis).toEqual({ texto: "4 × 5 · 80 % 1RM · R 2m30", pct1rm: 80, esLaSuya: true });
+    // 4x6 va en circuito: 25" entre ejercicios.
+    expect(sentadilla.dosis).toEqual({ texto: "4 × 6 · 75 % 1RM · R 25s", pct1rm: 75, esLaSuya: true });
   });
 
   it("un suplente con el mismo régimen copia la casilla; nunca se marca como suya", () => {
@@ -104,7 +114,7 @@ describe("componerVistaGimnasio — la dosis NO se inventa", () => {
     const prensa = v.grupos.flatMap((g) => g.filas).find((f) => f.ex.code === "prensa_piernas")!;
     expect(prensa.papel.kind).toBe("suplente");
     expect(prensa.dosis?.esLaSuya).toBe(false);
-    expect(prensa.dosis?.texto).toBe("4 × 5 · 80 % 1RM · R 2m30");
+    expect(prensa.dosis?.texto).toBe("4 × 6 · 75 % 1RM · R 25s");
   });
 
   it("un ejercicio que no entra no lleva dosis ninguna", () => {
@@ -125,11 +135,13 @@ describe("componerVistaGimnasio — la dosis NO se inventa", () => {
 });
 
 describe("componerVistaGimnasio — el accesorio más pesado que el principal", () => {
-  it("se marca en las TRES semanas de la escalera, que es lo que produce el motor hoy", () => {
-    for (const stepIndex of [0, 1, 2]) {
+  it("con su estructura ya no pasa en ninguna semana: toda la sesión va a la dosis del título", () => {
+    // Hasta 2026-10-18 el peso muerto accesorio (banda 80-85 %) iba más pesado
+    // que la sentadilla principal en las tres semanas de la escalera.
+    for (const stepIndex of [0, 1, 2, 3]) {
       const v = componerVistaGimnasio(filasComoLaBase(), { phase: "mxs", stepIndex });
-      const pesoMuerto = v.grupos.flatMap((g) => g.filas).find((f) => f.ex.code === "peso_muerto")!;
-      expect(pesoMuerto.masPesadoQueElPrincipal).toBe(true);
+      const marcados = v.grupos.flatMap((g) => g.filas).filter((f) => f.masPesadoQueElPrincipal);
+      expect(marcados).toEqual([]);
     }
   });
 
@@ -141,15 +153,16 @@ describe("componerVistaGimnasio — el accesorio más pesado que el principal", 
 });
 
 describe("componerVistaGimnasio — el hueco de conversión", () => {
-  it("conversión pide 4 patrones y solo llena 3: core se queda sin nadie", () => {
+  it("conversión ya no tiene hueco: saltos de longitud + su estructura de cinco", () => {
+    // Hasta 2026-10-18 pedía core y no lo llenaba nadie (4 patrones, 3 llenos).
     const v = componerVistaGimnasio(filasComoLaBase(), { phase: "conversion", stepIndex: 0 });
-    expect(v.patronesDeLaFase).toHaveLength(4);
-    expect(v.sesion).toHaveLength(3);
-    expect(v.patronesSinLlenar).toEqual(["core"]);
+    expect(v.patronesDeLaFase).toEqual(["pliometria", "cadera_dominante", "empuje", "rodilla_dominante", "traccion"]);
+    expect(v.sesion).toHaveLength(6);
+    expect(v.patronesSinLlenar).toEqual([]);
   });
 
-  it("las otras tres fases llenan todo lo que piden", () => {
-    for (const phase of ["aa", "mxs", "mantenimiento"] as const) {
+  it("las cuatro fases llenan todo lo que piden", () => {
+    for (const phase of ["aa", "mxs", "conversion", "mantenimiento"] as const) {
       const v = componerVistaGimnasio(filasComoLaBase(), { phase, stepIndex: 0 });
       expect(v.patronesSinLlenar).toEqual([]);
     }
@@ -164,7 +177,8 @@ describe("componerVistaGimnasio — el material del atleta", () => {
       stepIndex: 0,
       availableEquipment: ["mancuernas"],
     });
-    expect(completo.sesion.length).toBe(7);
+    // Su estructura de cinco + core al final.
+    expect(completo.sesion.length).toBe(6);
     expect(mancuernas.sesion.length).toBeLessThan(completo.sesion.length);
     expect(mancuernas.patronesSinLlenar.length).toBeGreaterThan(0);
   });
@@ -183,10 +197,15 @@ describe("componerVistaGimnasio — el material del atleta", () => {
 describe("calcularCobertura", () => {
   it("marca hueco solo donde la fase lo PIDE y no hay nadie", () => {
     const c = calcularCobertura(filasComoLaBase());
-    const coreConversion = c.casillas.find((x) => x.pattern === "core" && x.phase === "conversion")!;
-    expect(coreConversion.laFaseLoPide).toBe(true);
-    expect(coreConversion.elegibles).toBe(0);
-    expect(coreConversion.hueco).toBe(true);
+    // El único hueco que había (core en conversión) se cerró: conversión ya no
+    // pide core. Si la base pierde a todos los de un patrón pedido, vuelve.
+    expect(c.casillas.filter((x) => x.hueco)).toEqual([]);
+    const sinTraccion = calcularCobertura(
+      filasComoLaBase().filter((r) => r.pattern !== "traccion"),
+    );
+    const traccionMxs = sinTraccion.casillas.find((x) => x.pattern === "traccion" && x.phase === "mxs")!;
+    expect(traccionMxs.laFaseLoPide).toBe(true);
+    expect(traccionMxs.hueco).toBe(true);
 
     // Pliometría en fuerza máxima tiene 0 elegibles pero la fase NO la pide:
     // no es un hueco, es que ahí no va.
@@ -200,9 +219,9 @@ describe("calcularCobertura", () => {
     expect(c.patronesQueNadieColoca).toContain("natacion_seco");
   });
 
-  it("por fase: conversión llena 3 de 4 y el resto lo llena todo", () => {
+  it("por fase: todas llenan lo que piden (conversión, 5 de 5)", () => {
     const c = calcularCobertura(filasComoLaBase());
-    expect(c.porFase.conversion).toEqual({ pide: 4, llena: 3, sinLlenar: ["core"] });
+    expect(c.porFase.conversion).toEqual({ pide: 5, llena: 5, sinLlenar: [] });
     expect(c.porFase.aa.llena).toBe(c.porFase.aa.pide);
     expect(c.porFase.mxs.llena).toBe(c.porFase.mxs.pide);
     expect(c.porFase.mantenimiento.llena).toBe(c.porFase.mantenimiento.pide);
@@ -239,12 +258,12 @@ describe("divergenciasConElCodigo", () => {
 describe("resumirCatalogo", () => {
   it("cuenta lo que la cabecera afirma, sin literales", () => {
     const r = resumirCatalogo(filasComoLaBase());
-    expect(r.total).toBe(39);
-    expect(r.conMedia).toBe(36);
+    expect(r.total).toBe(50);
+    expect(r.conMedia).toBe(47);
     expect(r.porConfirmar).toBe(6);
     expect(r.sinFotoExplicada).toBe(3);
     expect(r.sinFotoSinExplicar).toBe(0);
-    expect(r.autoPrescribibles + r.soloAMano).toBe(39);
+    expect(r.autoPrescribibles + r.soloAMano).toBe(50);
   });
 
   it("una foto nueva que aparezca sin explicación se cuenta aparte, no se esconde", () => {

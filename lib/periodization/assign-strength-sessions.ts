@@ -22,7 +22,8 @@
  *      ni `level_id`: una sesion de fuerza no tiene coordenada de catalogo.
  *
  * La dosis progresa por la escalera INVERSA de P12 (`strengthDoseForStep`):
- * peldano = semana dentro del mesociclo.
+ * peldano = semana dentro del mesociclo. El titulo lo da
+ * `buildStrengthSessionPlan` (dosis + notacion del descanso de SU formato).
  *
  * Tampoco se suma encima del entrenador: una semana con algun entreno suyo
  * (semanas-del-entrenador.ts) no recibe fuerza del motor.
@@ -40,7 +41,6 @@
 import {
   isStrengthDoseTitle,
   placeStrengthSessions,
-  strengthDoseForStep,
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
@@ -55,7 +55,11 @@ import {
   type PlacedSession,
   type PlacementBreaches,
 } from "./session-scheduler";
-import { buildStrengthSession, strengthPhaseForMotorPhase } from "../strength/session-plan";
+import {
+  buildStrengthSession,
+  buildStrengthSessionPlan,
+  strengthPhaseForMotorPhase,
+} from "../strength/session-plan";
 import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
 import { diasDelAtleta } from "./horas-del-bloque";
@@ -438,7 +442,6 @@ export async function assignStrengthSessions(
     }
 
     const step = stepByMicro.get(micro.id) ?? 0;
-    const dose = strengthDoseForStep(step);
     const phase = strengthPhaseByMeso.get(micro.mesocycle_id) ?? "aa";
     // Tope compartido dia/sesiones (fix "fuerza apilada" — ver docblock de
     // placeStrengthSessions): MISMO umbral que capSessionsByDays aplica a
@@ -558,6 +561,15 @@ export async function assignStrengthSessions(
       // entre rodilla y cadera dominante: el entrenador no hace sentadilla
       // pesada dos dias seguidos.
       planByKey.set(key, { phase, step, sessionIdx, availableEquipment });
+      // El TITULO sale de la sesion entera y no solo del peldano: en circuito
+      // el entrenador escribe `R:25"/3m00`, en acumulado `R:1m30` (corpus
+      // 2024-26). Mismo calculo puro que `insertStrengthItems`, asi que
+      // titulo y ejercicios no pueden contarse cosas distintas.
+      const sessionTitle = buildStrengthSessionPlan(phase, {
+        stepIndex: step,
+        sessionIndexInWeek: sessionIdx,
+        availableEquipment,
+      }).title;
       sessionIdx += 1;
       rows.push({
         microcycle_id: micro.id,
@@ -570,7 +582,7 @@ export async function assignStrengthSessions(
         // mismo (ver queries.ts, contrato de planned_tss).
         planned_tss: null,
         planned_duration_s: null,
-        custom_description: dose.title,
+        custom_description: sessionTitle,
         // La fuerza es contenido prescrito por el entrenador (la dosis sale
         // de su escalera P12) -- nunca algo que el motor deba regenerar.
         is_manual_override: true,
@@ -733,16 +745,19 @@ async function insertStrengthItems(
       sessionIndexInWeek: plan.sessionIdx,
       availableEquipment: plan.availableEquipment,
     });
+    let ord = 0;
     for (const item of session) {
       const exerciseId = idByCode.get(item.exerciseCode);
-      // Un code del catalogo TS que no esta en BD significa seed desactualizado.
-      // Se salta la linea en vez de romper: mejor una sesion incompleta que un
-      // plan sin fuerza.
+      // Un code del catalogo TS que no esta en BD significa seed desactualizado
+      // (p. ej. la cargada antes de aplicar 20261018200000). Se salta la linea
+      // en vez de romper: mejor una sesion incompleta que un plan sin fuerza.
+      // `ord` se RENUMERA sobre lo que queda para no dejar huecos.
       if (exerciseId == null) continue;
+      ord += 1;
       itemRows.push({
         assignment_id: row.id,
         exercise_id: exerciseId,
-        ord: item.ord,
+        ord,
         sets: item.sets,
         reps: item.reps,
         duration_s: item.durationS,

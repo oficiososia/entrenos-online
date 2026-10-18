@@ -6,6 +6,7 @@ import {
   isStrengthDoseTitle,
   placeStrengthSessions,
   strengthDoseForStep,
+  formatCoachRest,
   strengthSessionsForPhase,
   type StrengthPlacementDay,
 } from "./strength-volume";
@@ -123,17 +124,27 @@ describe("strengthSessionsForPhase — opts.isMaintenancePhase (fix motores-dupl
 // ---------------------------------------------------------------------------
 
 describe("STRENGTH_LADDER — monotonia INVERSA (P12, la propiedad que la define)", () => {
-  it("las REPETICIONES bajan estrictamente peldano a peldano", () => {
+  it("las REPETICIONES no suben nunca (primero suben las series: 3x8 → 4x8)", () => {
     const reps = STRENGTH_LADDER.map((r) => r.reps);
-    expect(reps).toEqual([8, 6, 5]);
+    expect(reps).toEqual([8, 8, 6, 5]);
+    expect(STRENGTH_LADDER.map((r) => r.sets)).toEqual([3, 4, 4, 4]);
     for (let i = 1; i < reps.length; i++) {
-      expect(reps[i]!).toBeLessThan(reps[i - 1]!);
+      expect(reps[i]!).toBeLessThanOrEqual(reps[i - 1]!);
     }
+  });
+
+  it("el caracter del esfuerzo (reps posibles) baja con el %1RM: 20 → 16 → 12 → 10", () => {
+    expect(STRENGTH_LADDER.map((r) => r.titleParen)).toEqual([20, 16, 12, 10]);
+  });
+
+  it("formato por defecto: acumulado en los peldanos ligeros, circuito en los pesados", () => {
+    expect(STRENGTH_LADDER.map((r) => r.format)).toEqual(["acumulado", "acumulado", "circuito", "circuito"]);
+    expect(STRENGTH_LADDER.map((r) => r.circuitRestS)).toEqual([20, 20, 25, 25]);
   });
 
   it("el %1RM sube estrictamente peldano a peldano", () => {
     const pct = STRENGTH_LADDER.map((r) => r.pct1rm);
-    expect(pct).toEqual([65, 75, 80]);
+    expect(pct).toEqual([65, 70, 75, 80]);
     for (let i = 1; i < pct.length; i++) {
       expect(pct[i]!).toBeGreaterThan(pct[i - 1]!);
     }
@@ -145,7 +156,7 @@ describe("STRENGTH_LADDER — monotonia INVERSA (P12, la propiedad que la define
     for (let i = 1; i < STRENGTH_LADDER.length; i++) {
       const prev = strengthDoseForStep(i - 1);
       const next = strengthDoseForStep(i);
-      expect(next.reps).toBeLessThan(prev.reps);
+      expect(next.reps).toBeLessThanOrEqual(prev.reps);
       expect(next.pct1rm).toBeGreaterThan(prev.pct1rm);
     }
   });
@@ -186,13 +197,27 @@ describe("strengthDoseForStep — titulo literal del entrenador y acotado", () =
     expect(strengthDoseForStep(0).title).toBe("3 x 8 (20) ~65% 1RM. R:1m30");
   });
 
-  it("peldano 1 y 2 → los otros dos titulos medidos", () => {
-    expect(strengthDoseForStep(1).title).toBe("4 x 6 (12) ~75% 1RM. R:2m");
-    expect(strengthDoseForStep(2).title).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+  it("peldanos 1-3 → los otros titulos de su corpus, con SU notacion de descanso", () => {
+    expect(strengthDoseForStep(1).title).toBe("4 x 8 (16) ~70% 1RM. R:1m30");
+    expect(strengthDoseForStep(2).title).toBe('4 x 6 (12) ~75% 1RM. R:25"/3m00');
+    expect(strengthDoseForStep(3).title).toBe('4 x 5 (10) ~80% 1RM. R:25"/3m00');
+  });
+
+  it("el formato cambia SOLO la notacion del descanso", () => {
+    expect(strengthDoseForStep(0, "circuito").title).toBe('3 x 8 (20) ~65% 1RM. R:20"/3m00');
+    expect(strengthDoseForStep(2, "acumulado").title).toBe("4 x 6 (12) ~75% 1RM. R:2m00");
+    expect(strengthDoseForStep(3, "acumulado").title).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+  });
+
+  it("formatCoachRest escribe siempre los segundos, como el", () => {
+    expect(formatCoachRest(90)).toBe("1m30");
+    expect(formatCoachRest(120)).toBe("2m00");
+    expect(formatCoachRest(180)).toBe("3m00");
+    expect(formatCoachRest(25)).toBe('25"');
   });
 
   it("por encima del ultimo peldano se ACOTA (no cicla ni retrocede a 3x8)", () => {
-    expect(strengthDoseForStep(3)).toEqual(strengthDoseForStep(2));
+    expect(strengthDoseForStep(4)).toEqual(strengthDoseForStep(3));
     expect(strengthDoseForStep(99).stepIndex).toBe(STRENGTH_LADDER.length - 1);
   });
 

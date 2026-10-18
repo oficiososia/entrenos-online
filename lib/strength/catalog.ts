@@ -186,10 +186,27 @@ export interface StrengthExercise {
   phases: readonly StrengthPhase[];
   /** Aviso de ejecucion del entrenador. Solo cuando aporta algo. */
   note?: string;
+  /**
+   * Otros nombres con los que el entrenador lo escribe (su TrainingPeaks:
+   * «Dorsal remo», «paso profundo», «Sentadillas»…). Solo TS: sirven para
+   * reconocer su texto (`strengthExerciseByName`), no van a la base.
+   */
+  aliases?: readonly string[];
+  /**
+   * Referencia OPCIONAL a una libreria externa de ejercicios (p. ej. el id de
+   * ExerciseDB), para cuando se puedan traer media o instrucciones de fuera.
+   * Hoy vacio en TODOS: la red del entorno bloquea esas APIs y no se inventa
+   * ningun id. Sin columna en la base todavia.
+   */
+  externalRef?: string;
 }
 
 /**
- * El catalogo: 39 ejercicios (9 P1, 15 P2, 15 P3).
+ * El catalogo: 50 ejercicios (10 P1, 21 P2, 19 P3). Los 11 anadidos el
+ * 2026-10-18 (y los nombres «Sentadilla», «Press de banca», «Press de hombro»,
+ * «Dominadas», «Remo dorsal», «Pasos profundos») salen del corpus de
+ * TrainingPeaks del entrenador: son los que el manda de verdad, con SU nombre.
+ * En la base entran con `20261018200000_gimnasio_ejercicios_del_entrenador.sql`.
  *
  * Aviso de granularidad: las FASES de cada ejercicio son interpretacion de la
  * doctrina, no medicion — el historico del entrenador no registra que ejercicio
@@ -203,7 +220,8 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "sentadilla_trasera",
-    name: "Sentadilla trasera",
+    name: "Sentadilla",
+    aliases: ["Sentadilla trasera", "Sentadillas"],
     pattern: "rodilla_dominante",
     priority: 1,
     equipment: "barra",
@@ -252,12 +270,38 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "zancada_caminando",
-    name: "Zancada caminando",
+    name: "Pasos profundos",
+    aliases: ["Paso profundo", "Zancada caminando", "Zancada trasera", "Zancadas"],
     pattern: "rodilla_dominante",
     priority: 2,
     equipment: "mancuernas",
     regimen: "carga",
-    phases: ["aa", "conversion"],
+    // mxs y mantenimiento desde 2026-10-18: en su historico los pasos
+    // profundos alternan con la sentadilla en sesiones al 65-80 %.
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Caminando hacia delante, paso largo y rodilla de atrás casi al suelo.",
+  },
+  {
+    code: "zancada_trasera_kb_cabeza",
+    name: "Zancada trasera con kettlebell sobre la cabeza",
+    aliases: ["Zancada trasera con kettlebell encima de la cabeza"],
+    pattern: "rodilla_dominante",
+    priority: 2,
+    equipment: "mancuernas",
+    regimen: "reps",
+    phases: ["conversion", "mantenimiento"],
+    note: "Kettlebell bloqueada con el brazo estirado: estabilidad de hombro y tronco en cada zancada.",
+  },
+  {
+    code: "sentadilla_sin_carga",
+    name: "Sentadilla sin carga",
+    aliases: ["Sentadilla con peso corporal"],
+    pattern: "rodilla_dominante",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "La de las autocargas: sin material, a ritmo.",
   },
   {
     code: "step_up_cajon",
@@ -276,6 +320,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   {
     code: "peso_muerto",
     name: "Peso muerto",
+    aliases: ["Pesos muertos"],
     pattern: "cadera_dominante",
     priority: 1,
     equipment: "barra",
@@ -296,12 +341,27 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   {
     code: "hip_thrust",
     name: "Hip thrust",
+    aliases: ["Empuje de cadera"],
     pattern: "cadera_dominante",
     priority: 1,
     equipment: "barra",
     regimen: "carga",
     phases: ["aa", "mxs", "conversion", "mantenimiento"],
     note: "Extensión de cadera con poca carga lumbar: entra bien en semanas de mucho volumen aeróbico.",
+  },
+  {
+    // Tiron olimpico: el ejercicio que mas repite en su historico (32 de 83
+    // sesiones). Va con la cadera porque es una extension de cadera explosiva;
+    // detras de los otros P1 para no cambiar lo que elige el motor por patron.
+    code: "cargada",
+    name: "Cargada",
+    aliases: ["Cargada de potencia", "Power clean"],
+    pattern: "cadera_dominante",
+    priority: 1,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Extensión explosiva de cadera y recepción en cuarto de sentadilla. La técnica manda sobre la carga.",
   },
   {
     code: "peso_muerto_una_pierna",
@@ -425,6 +485,17 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     note: "La entrada más barata a la pliometría: rigidez de tobillo con carga baja.",
   },
   {
+    code: "saltos_longitud_max",
+    name: "Saltos de longitud máxima",
+    aliases: ["Saltos máxima longitud", "Salto de longitud"],
+    pattern: "pliometria",
+    priority: 2,
+    equipment: "ninguno",
+    regimen: "contactos",
+    phases: ["aa", "conversion", "mantenimiento"],
+    note: "Máxima intención en cada salto, de 2 en 2 (4 × 2 por serie), con recuperación completa.",
+  },
+  {
     code: "skipping_alto",
     name: "Skipping alto",
     pattern: "pliometria",
@@ -440,7 +511,8 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "press_banca",
-    name: "Press banca",
+    name: "Press de banca",
+    aliases: ["Press banca"],
     pattern: "empuje",
     priority: 2,
     equipment: "barra",
@@ -449,16 +521,30 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "press_militar",
-    name: "Press militar",
+    name: "Press de hombro",
+    aliases: ["Press militar", "Press hombro"],
     pattern: "empuje",
     priority: 2,
     equipment: "barra",
     regimen: "carga",
-    phases: ["aa", "mxs", "mantenimiento"],
+    // conversion desde 2026-10-18: va en todas sus sesiones de circuito.
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+  },
+  {
+    code: "press_banca_velocidad",
+    name: "Press de banca a máxima velocidad",
+    aliases: ["Press banca buscando máxima velocidad en la subida"],
+    pattern: "empuje",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["conversion", "mantenimiento"],
+    note: "Carga moderada (en su histórico, 50 kg): lo que manda es la velocidad de la subida.",
   },
   {
     code: "flexiones",
     name: "Flexiones",
+    aliases: ["Flexiones con rodillas"],
     pattern: "empuje",
     priority: 3,
     equipment: "ninguno",
@@ -480,22 +566,35 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "dominada",
-    name: "Dominada",
+    name: "Dominadas",
+    aliases: ["Dominada", "Dominadas lastradas", "Dominada lastrada"],
+    pattern: "traccion",
+    priority: 2,
+    equipment: "barra_fija",
+    regimen: "reps",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "En fuerza máxima y mantenimiento se LASTRA; ahí el %1RM se calcula sobre peso corporal + lastre.",
+  },
+  {
+    code: "remo_barra",
+    name: "Remo dorsal",
+    aliases: ["Remo con barra", "Dorsal remo"],
+    pattern: "traccion",
+    priority: 2,
+    equipment: "barra",
+    regimen: "carga",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+  },
+  {
+    code: "dominada_asistida",
+    name: "Dominadas asistidas",
+    aliases: ["Dominada asistida"],
     pattern: "traccion",
     priority: 2,
     equipment: "barra_fija",
     regimen: "reps",
     phases: ["aa", "mxs", "mantenimiento"],
-    note: "En fuerza máxima y mantenimiento se LASTRA; ahí el %1RM se calcula sobre peso corporal + lastre.",
-  },
-  {
-    code: "remo_barra",
-    name: "Remo con barra",
-    pattern: "traccion",
-    priority: 2,
-    equipment: "barra",
-    regimen: "carga",
-    phases: ["aa", "mxs", "mantenimiento"],
+    note: "Con goma o máquina: el paso previo a la dominada completa.",
   },
   {
     code: "remo_mancuerna",
@@ -505,6 +604,17 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     equipment: "mancuernas",
     regimen: "carga",
     phases: ["aa", "mxs"],
+  },
+  {
+    code: "remo_valla",
+    name: "Remo en valla",
+    aliases: ["Remo dorsal agarrado a una valla"],
+    pattern: "traccion",
+    priority: 3,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Agarrado a una valla horizontal, cuerpo en tabla: la tracción de las autocargas.",
   },
   {
     code: "jalon_pecho",
@@ -560,6 +670,27 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     phases: ["aa"],
   },
   {
+    code: "plancha_rodilla_codo",
+    name: "Plancha con rodilla a codo",
+    aliases: ["Planchas abdominales rodillas a codos alternos"],
+    pattern: "core",
+    priority: 2,
+    equipment: "ninguno",
+    regimen: "reps",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "Rodilla al codo contrario, alternando, sin que suba la cadera.",
+  },
+  {
+    code: "circuito_core",
+    name: "Circuito de core",
+    aliases: ["Circuito CORE", "Core"],
+    pattern: "core",
+    priority: 2,
+    equipment: "ninguno",
+    regimen: "tiempo",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+  },
+  {
     code: "rueda_abdominal",
     name: "Rueda abdominal",
     pattern: "core",
@@ -612,6 +743,27 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     phases: ["aa"],
     note: "Preventivo de manguito rotador. Carga mínima, control máximo.",
   },
+  {
+    code: "aperturas_hombro",
+    name: "Aperturas de hombro",
+    aliases: ["Aperturas de hombros"],
+    pattern: "natacion_seco",
+    priority: 3,
+    equipment: "gomas",
+    regimen: "reps",
+    phases: ["aa", "conversion", "mantenimiento"],
+  },
+  {
+    code: "gomas_prevencion_hombro",
+    name: "Gomas de prevención de hombro",
+    aliases: ["Gomas", "Prevención de hombros con gomas"],
+    pattern: "natacion_seco",
+    priority: 3,
+    equipment: "gomas",
+    regimen: "tiempo",
+    phases: ["aa", "mxs", "conversion", "mantenimiento"],
+    note: "10' antes de nadar, con goma ligera.",
+  },
 ] as const;
 
 /** Indice por code. El catalogo es pequeno y estable: se construye una vez. */
@@ -620,6 +772,33 @@ const BY_CODE = new Map(STRENGTH_CATALOG.map((e) => [e.code, e]));
 /** Ejercicio por `code`, o `undefined` si no existe. */
 export function strengthExerciseByCode(code: string): StrengthExercise | undefined {
   return BY_CODE.get(code);
+}
+
+/** Minusculas, sin tildes y con los espacios colapsados: «Press de Hombro» = «press de hombro». */
+export function normalizeStrengthName(text: string): string {
+  return text
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+const BY_NAME = new Map<string, StrengthExercise>();
+for (const e of STRENGTH_CATALOG) {
+  for (const n of [e.name, ...(e.aliases ?? [])]) {
+    const key = normalizeStrengthName(n);
+    if (!BY_NAME.has(key)) BY_NAME.set(key, e);
+  }
+}
+
+/**
+ * Ejercicio por NOMBRE o ALIAS, tal y como lo escribe el entrenador
+ * («Dorsal remo», «paso profundo», «Press de Hombro»). Ignora mayusculas,
+ * tildes y espacios; `undefined` si no lo reconoce.
+ */
+export function strengthExerciseByName(name: string): StrengthExercise | undefined {
+  return BY_NAME.get(normalizeStrengthName(name));
 }
 
 /**

@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import {
   STRENGTH_CATALOG,
   STRENGTH_PHASES,
+  normalizeStrengthName,
   strengthExerciseByCode,
+  strengthExerciseByName,
   strengthExercisesForPhase,
 } from "./catalog";
 
@@ -84,5 +86,76 @@ describe("strengthExercisesForPhase", () => {
     const core = strengthExercisesForPhase("aa", { pattern: "core" });
     expect(core.length).toBeGreaterThan(0);
     for (const e of core) expect(e.pattern).toBe("core");
+  });
+});
+
+// ---------------------------------------------------------------------------
+// Su vocabulario (corpus TrainingPeaks 2024-26)
+// ---------------------------------------------------------------------------
+
+describe("catalogo — los ejercicios que el entrenador manda, con SU nombre", () => {
+  /** Cada termino tal y como aparece en sus descripciones → code y patron. */
+  const SU_VOCABULARIO: ReadonlyArray<[string, string, string]> = [
+    ["Cargada", "cargada", "cadera_dominante"],
+    ["Press de banca", "press_banca", "empuje"],
+    ["press banca", "press_banca", "empuje"],
+    ["paso profundo", "zancada_caminando", "rodilla_dominante"],
+    ["Pasos profundos", "zancada_caminando", "rodilla_dominante"],
+    ["Press de Hombro", "press_militar", "empuje"],
+    ["press hombro", "press_militar", "empuje"],
+    ["Dominadas", "dominada", "traccion"],
+    ["Dominada", "dominada", "traccion"],
+    ["dominadas asistidas", "dominada_asistida", "traccion"],
+    ["Peso muerto", "peso_muerto", "cadera_dominante"],
+    ["Sentadillas", "sentadilla_trasera", "rodilla_dominante"],
+    ["sentadilla", "sentadilla_trasera", "rodilla_dominante"],
+    ["Dorsal remo", "remo_barra", "traccion"],
+    ["remo dorsal", "remo_barra", "traccion"],
+    ["hip thrust", "hip_thrust", "cadera_dominante"],
+    ["zancada trasera con kettlebell encima de la cabeza", "zancada_trasera_kb_cabeza", "rodilla_dominante"],
+    ["aperturas de hombros", "aperturas_hombro", "natacion_seco"],
+    ["saltos máxima longitud", "saltos_longitud_max", "pliometria"],
+    ["press banca buscando máxima velocidad en la subida", "press_banca_velocidad", "empuje"],
+    ["flexiones", "flexiones", "empuje"],
+    ["planchas abdominales rodillas a codos alternos", "plancha_rodilla_codo", "core"],
+    ["remo en valla", "remo_valla", "traccion"],
+    ["gomas", "gomas_prevencion_hombro", "natacion_seco"],
+    ["circuito CORE", "circuito_core", "core"],
+  ];
+
+  for (const [termino, code, pattern] of SU_VOCABULARIO) {
+    it(`«${termino}» → ${code} (${pattern})`, () => {
+      const e = strengthExerciseByName(termino);
+      expect(e?.code).toBe(code);
+      expect(e?.pattern).toBe(pattern);
+    });
+  }
+
+  it("ignora mayusculas, tildes y espacios de mas", () => {
+    expect(strengthExerciseByName("  PRESS   DE  BANCA ")?.code).toBe("press_banca");
+    expect(strengthExerciseByName("saltos de longitud maxima")?.code).toBe("saltos_longitud_max");
+    expect(strengthExerciseByName("no existe")).toBeUndefined();
+  });
+
+  it("ningun nombre ni alias apunta a dos ejercicios distintos", () => {
+    const seen = new Map<string, string>();
+    for (const e of STRENGTH_CATALOG) {
+      for (const n of [e.name, ...(e.aliases ?? [])]) {
+        const key = normalizeStrengthName(n);
+        const prev = seen.get(key);
+        expect(prev == null || prev === e.code, `«${n}» en ${prev} y ${e.code}`).toBe(true);
+        seen.set(key, e.code);
+      }
+    }
+  });
+
+  it("la referencia externa es opcional y hoy esta vacia en todos (no se inventa)", () => {
+    expect(STRENGTH_CATALOG.every((e) => e.externalRef == null)).toBe(true);
+  });
+
+  it("la cargada es un tiron de cadera con carga y sirve a las fases de su sesion tipo", () => {
+    const c = strengthExerciseByCode("cargada")!;
+    expect(c).toMatchObject({ pattern: "cadera_dominante", regimen: "carga", equipment: "barra" });
+    expect(c.phases).toEqual(expect.arrayContaining(["mxs", "conversion"]));
   });
 });

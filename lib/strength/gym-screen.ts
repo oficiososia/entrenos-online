@@ -55,7 +55,7 @@ import {
   type StrengthRegimen,
 } from "./catalog";
 import {
-  buildStrengthSession,
+  buildStrengthSessionPlan,
   strengthPhaseShape,
   type StrengthSessionItem,
 } from "./session-plan";
@@ -281,6 +281,10 @@ export interface VistaGimnasio {
   poblaciones: Poblaciones;
   /** La sesión que el motor compone con estos parámetros. */
   sesion: StrengthSessionItem[];
+  /** Título a su manera: `4 x 6 (12) ~75% 1RM. R:25"/3m00`. */
+  titulo: string;
+  /** Descripción a su manera: `Trabajo en circuito: Cargada, Press de banca, …`. */
+  descripcion: string;
   /** Patrones que la fase pide, en orden. */
   patronesDeLaFase: readonly StrengthPattern[];
   /** Patrones que la fase pide y NO puede llenar. El hallazgo de conversión. */
@@ -329,11 +333,12 @@ export function componerVistaGimnasio(
   const { phase, stepIndex, sessionIndexInWeek = 0, availableEquipment } = opts;
   const shape = strengthPhaseShape(phase);
 
-  const sesion = buildStrengthSession(phase, {
+  const plan = buildStrengthSessionPlan(phase, {
     stepIndex,
     sessionIndexInWeek,
     ...(availableEquipment != null ? { availableEquipment } : {}),
   });
+  const sesion = plan.items;
   const colocadosPorCodigo = new Map(sesion.map((i) => [i.exerciseCode, i]));
   const principal = sesion.find((i) => i.principal);
   const pctPrincipal = principal?.pct1rm ?? null;
@@ -465,6 +470,8 @@ export function componerVistaGimnasio(
       total: rows.length,
     },
     sesion,
+    titulo: plan.title,
+    descripcion: plan.description,
     patronesDeLaFase: shape.patterns,
     patronesSinLlenar: [...patronesSinLlenar],
     peldano: {

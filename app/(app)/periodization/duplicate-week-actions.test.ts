@@ -762,7 +762,9 @@ describe("duplicateMicrocycleAssignments — los ejercicios de fuerza viajan", (
  * que la arregla es RE-DERIVAR la dosis, no quitar la marca.
  */
 describe("duplicateMicrocycleAssignments — la dosis de fuerza deja de congelarse", () => {
-  it("con `progresar`, la semana 3 del bloque recibe 4x5 @80% y no el 3x8 @65% de la semana 1", async () => {
+  // Desde 2026-10-18 la escalera tiene 4 peldaños (3x8 → 4x8 → 4x6 → 4x5, su
+  // corpus 2024-26): la semana 3 es el 4x6 @75%, que él manda en circuito.
+  it("con `progresar`, la semana 3 del bloque recibe 4x6 @75% y no el 3x8 @65% de la semana 1", async () => {
     fx.sourceAssignments = [FILA_DE_FUERZA];
     fx.strengthItems = ITEMS_DE_FUERZA;
     fx.catalog = CATALOGO;
@@ -774,16 +776,16 @@ describe("duplicateMicrocycleAssignments — la dosis de fuerza deja de congelar
 
     // El TÍTULO es la dosis en su sistema: es lo que el atleta lee.
     const asigs = insertadoEn("workout_assignments");
-    expect(asigs[0]!.custom_description).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+    expect(asigs[0]!.custom_description).toBe('4 x 6 (12) ~75% 1RM. R:25"/3m00');
 
     // Los EJERCICIOS son suyos; lo que sube es la dosis del PRINCIPAL, que es
     // el único que toma la escalera (`buildStrengthSession`).
     const items = insertadoEn("strength_session_items");
     expect(items.find((i) => i.principal)).toMatchObject({
       sets: 4,
-      reps: 5,
-      pct_1rm: 80,
-      rest_s: 150,
+      reps: 6,
+      pct_1rm: 75,
+      rest_s: 120,
       exercise_id: 1,
       note: "sentadilla",
     });
@@ -944,7 +946,7 @@ describe("previewDuplicateWeekProgression — qué va a pasar, sin escribir nada
       ["src-fuerza", "no_es_de_catalogo", null],
     ]);
     // La fuerza enseña la dosis que se va a ESCRIBIR, no la de la semana base.
-    expect(r.data!.lineas[2]!.titulo).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+    expect(r.data!.lineas[2]!.titulo).toBe('4 x 6 (12) ~75% 1RM. R:25"/3m00');
     expect(r.data!.semanaDelBloque).toBe(3);
     expect(r.data!.semanasDeCarga).toBe(3);
     expect(r.data!.esDescarga).toBe(false);
@@ -1077,7 +1079,7 @@ describe("duplicateMicrocycleAssignments — un principal de TIEMPO no puede vac
     const sentadilla = insertadoEn("strength_session_items").find(
       (i) => i.exercise_id === 1,
     )!;
-    expect(sentadilla).toMatchObject({ sets: 4, reps: 5, pct_1rm: 80, rest_s: 150 });
+    expect(sentadilla).toMatchObject({ sets: 4, reps: 6, pct_1rm: 75, rest_s: 120 });
   });
 });
 
