@@ -1,6 +1,6 @@
 -- =============================================================================
 -- LAS HORAS DE UNA SEMANA SUELTA, PUESTAS A MANO: microcycles.planned_hours_override
--- (NO APLICADA)
+-- (APLICADA el 18-oct-2026)
 -- =============================================================================
 --
 -- Lo pidió el entrenador el 18-oct-2026: «poder editar las horas de una semana
