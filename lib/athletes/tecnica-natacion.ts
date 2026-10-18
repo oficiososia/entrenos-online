@@ -21,6 +21,9 @@
  *   · Swim Pro: `generate_swim_technique_block` (`lib/ai/swim-tools.ts`) y
  *     `generateSwimTechniqueBlock` (`lib/ai/swim/technique-block.ts`), vía
  *     `carenciaConGuardadas`, cuando se pide técnica sin decir cuál;
+ *   · Swim Pro, en SESIONES y BLOQUES (18-oct-2026): `generate_swim_session` /
+ *     `generate_swim_block` dirigen sus ejercicios de técnica a lo guardado
+ *     (`techniqueTargetFor` en `lib/ai/swim-generator.ts`, mismo aviso);
  *   · el copiloto (`get_athlete_profile` y el objetivo de periodo,
  *     `lib/ai/tools.ts`), vía `textoDeTecnica`;
  *   · la pantalla (`components/athletes/tecnica-natacion-card.tsx`).

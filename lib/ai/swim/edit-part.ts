@@ -395,15 +395,21 @@ async function regeneratePart(
       zone,
       poolLenM: poolLengthM,
       targetVolumeM: metersM,
+      // «Cámbiame el main» tiene que CAMBIARLO: antes el patrón era fijo por
+      // nivel+objetivo+zona y, con los mismos metros, devolvía la misma serie.
+      // Se evita la notación (y la forma, si la trae) del main que había.
+      avoidTexts: [target.segment.text],
+      avoidForms: target.segment.main_form ? [target.segment.main_form] : [],
     });
     return {
       segment: {
         role: "main",
         text: pattern.text,
         stroke: target.segment.stroke,
-        mode: target.segment.mode,
-        equipment: target.segment.equipment,
+        mode: pattern.mode ?? target.segment.mode,
+        equipment: pattern.equipment ?? target.segment.equipment,
         note: pattern.note ?? target.segment.note,
+        main_form: pattern.formId,
       },
       rationale:
         wantsZoneChange && requestedZone

@@ -33,7 +33,17 @@ import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { GRANO_DE_SALIDA_S } from "@/lib/workouts/grano";
 import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
-import { mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
+import { avoidFromSignatures, mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
+import {
+  drillIdsInSegments,
+  enforceRepertoireDrills,
+  isTechniqueSegment,
+  keepTechniqueOutOfMain,
+  techniqueMenuFor,
+  techniqueMenuPromptSection,
+} from "@/lib/ai/swim/session-drills";
+import type { SwimCarenciaCode, SwimDrill } from "@/lib/ai/swim/technique-drills";
+import { carenciaConGuardadas, type TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { instruccionDeSeries } from "@/lib/ai/swim/warmup-series";
 import {
   WARMUP_VOLUME_FLOOR_M,
@@ -251,6 +261,16 @@ export interface SwimGenParams {
   methodologyCode?: string;
   /** Entreno semilla/plantilla: genera uno NUEVO inspirado en él (no lo ata). */
   seed?: SwimSeed;
+  /** Semilla de la VARIEDAD (forma del main y menú de técnica). Sin ella: la
+   *  forma por defecto de nivel+objetivo salvo lo que haya que evitar. */
+  variety_seed?: number | string;
+  /** Técnica GUARDADA del atleta o del grupo/mesociclo del turno: la técnica
+   *  de la sesión va dirigida a sus carencias si el coach no nombra otras. */
+  tecnica_guardada?: TecnicaNatacion | null;
+  /** De quién es lo guardado («Ana», «el grupo Máster»), para el aviso. */
+  tecnica_de?: string | null;
+  /** Memoria: ids de ejercicios de técnica usados hace poco (se evitan). */
+  avoid_drill_ids?: string[];
 }
 
 export interface SwimSegmentMeta {
@@ -260,6 +280,8 @@ export interface SwimSegmentMeta {
   mode?: string;
   equipment?: SwimEquipment[];
   note?: string;
+  /** Solo en el main construido: id de la FORMA (`MainPattern.formId`). Va en la firma. */
+  main_form?: string;
 }
 
 export interface SwimSessionProposal {
@@ -274,6 +296,10 @@ export interface SwimSessionProposal {
   main_zone_volume_m: number;
   /** Firma del main (para alimentar anti-repetición en la siguiente llamada). */
   main_signature: string;
+  /** Ids de los ejercicios de técnica del repertorio que lleva (memoria para la
+   *  siguiente). Opcional: las propuestas que no salen de `generateSwimSession`
+   *  (transformar, editar una parte, tests) no lo dan. */
+  drill_ids?: string[];
   /** Avisos no bloqueantes (volumen fuera de rango, segmento sin parsear...). */
   warnings: string[];
   examples_used: number;
@@ -331,6 +357,7 @@ interface SwimAssembleInput {
     mode?: SwimMode | null;
     equipment?: SwimEquipment[] | null;
     note?: string | null;
+    main_form?: string | null;
   }>;
 }
 
@@ -660,12 +687,20 @@ function zoneVolume(structure: WorkoutStructure, zoneCode: string): number {
 export function mainSignature(segments: SwimSegmentMeta[]): string {
   return segments
     .filter((s) => s.role === "main")
-    .map((s) =>
-      [s.text.replace(/\s+/g, "").toLowerCase(), s.stroke ?? "", s.mode ?? ""]
-        .filter(Boolean)
-        .join("|"),
-    )
+    .map((s) => segmentSignature(s))
     .join("+");
+}
+
+/**
+ * Firma de un segmento: notación normalizada | estilo | modo | forma. La
+ * `forma=<id>` (solo en el main construido) es lo que deja EVITAR la misma
+ * forma en la siguiente petición aunque cambien los metros
+ * (`avoidFromSignatures` en `main-patterns.ts`).
+ */
+function segmentSignature(s: SwimSegmentMeta): string {
+  return [s.text.replace(/\s+/g, "").toLowerCase(), s.stroke ?? "", s.mode ?? "", s.main_form ? `forma=${s.main_form}` : ""]
+    .filter(Boolean)
+    .join("|");
 }
 
 export interface AssembledSwim {
@@ -689,6 +724,7 @@ function toSegmentMeta(seg: SwimAssembleInput["segments"][number]): SwimSegmentM
     mode: seg.mode ?? undefined,
     equipment: seg.equipment ?? undefined,
     note: seg.note ?? undefined,
+    ...(seg.main_form ? { main_form: seg.main_form } : {}),
   };
 }
 
@@ -1429,6 +1465,7 @@ REGLAS:
   El sistema puede sustituir tu serie principal por una ya CONSTRUIDA siguiendo este vocabulario (no la reescribas si llega así); si no llega construida, escribe tú una serie principal con una de estas formas — nunca un recto plano en niveles N7+.
 - TEMPO (Z3) — DESCANSO POR RATIO, NUNCA SALIDA COPIADA DE UN RITMO DE UMBRAL (docs/metodologias/umbral-natacion-z4.md §5): en Z3 el descanso va 10-20" a 100 m (ratio ≈4:1-7:1) — PISO DURO 10", nunca por debajo. Si derivas la salida "c/" a partir de un ritmo, comprueba que deje ese descanso: una salida calculada desde el ritmo de UMBRAL (Z4) aplicada a una repetición de Z3 deja descanso NEGATIVO o CERO en niveles altos — es el bug real que rompió la escalera de Z3 del catálogo. Ante la duda usa "r=" (descanso explícito) en vez de "c/" (salida) en Z3.
 - UMBRAL (Z4) — LÍMITES DEL SISTEMA (coach validado, docs/metodologias/umbral-natacion-z4.md §4): el volumen EN Z4 escala con el nivel en perfil TRIATLETA (de ~400-550 m en N1 a ~1800-2000 m en N10); TOPE ~2000 m en Z4, nunca lo superes. El umbral se entrena FRACCIONADO: PROHIBIDO un tramo CONTINUO en Z4 (o superior) de más de 800 m seguidos — si necesitas ese volumen, FRACCIÓNALO en repeticiones de 200-400 m (p.ej. "4x400Z4 r=30\"", nunca "1x1600Z4" continuo). El descanso escala con la distancia de cada repetición: 100→10-20" · 200→15-25" · 400→25-35" · 600→40-45".
+- TÉCNICA FUERA DEL PRINCIPAL (regla del entrenador): los ejercicios de técnica van en el CALENTAMIENTO o en el bloque de técnica/pre-serie ANTES de la serie principal, NUNCA dentro de ella ni después: en la parte fuerte el nadador no hace técnica. La serie principal va en mode "nado" (o "brazada"/"patada" si lleva material) y sin ejercicios en su "note"; material sí puede llevar (palas, aletas, tubo).
 - El volumen total de la sesión debe acercarse al objetivo dado (±10%).
 - Imita el estilo de notación de los ejemplos reales del coach.
 - rationale en español, 1-2 frases. Si te apoyas en el CONOCIMIENTO METODOLÓGICO DE REFERENCIA que se te dé, CÍTALO de forma natural y textual en el rationale: nombra la fuente entre corchetes tal cual aparece en su encabezado (p.ej. "según [Título · Heading]…") o entrecomilla la frase clave. NUNCA inventes fuentes ni cites nada que no esté en esa sección; si no usaste ese conocimiento, no añadas citas.`;
@@ -1439,6 +1476,8 @@ export function buildSwimPrompt(
   poolLen: number,
   examples: SwimExample[],
   ragResults: RagReference[],
+  /** Sección del menú de técnica (`techniqueMenuPromptSection`); vacía = sin menú. */
+  techniqueSection = "",
 ): string {
   const examplesSection =
     examples.length === 0
@@ -1482,6 +1521,8 @@ export function buildSwimPrompt(
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 
   prompt += buildReferenceSection(ragResults);
+
+  prompt += techniqueSection;
 
   prompt += `\n\n## Tarea
 Genera la sesión completa como segmentos (warmup → drill/preset → main → cooldown según se pida), con stroke/mode/equipment estructurados y notación numérica limpia en "text". Volumen total ≈ ${volumeTarget} m. La vuelta a la calma debe ser ${cooldownRequirementForZone(p.zone_code)}.${
@@ -1537,7 +1578,17 @@ const SWIM_USE_MAIN_PATTERNS = true;
  *    usarlo como objetivo del main lo inflaría hasta comerse la sesión. El
  *    volumen total de sesión ya se impone después con `enforceVolumeRange`.
  */
-function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?: string | null }>(
+export function applyMainPattern<
+  T extends {
+    role: SwimSegmentRole;
+    text: string;
+    note?: string | null;
+    /** `SwimMode`; texto porque `SwimSegmentMeta.mode` lo es. */
+    mode?: string | null;
+    equipment?: SwimEquipment[] | null;
+    main_form?: string | null;
+  },
+>(
   segments: T[],
   ctx: {
     levelN: number;
@@ -1545,25 +1596,69 @@ function applyMainPattern<T extends { role: SwimSegmentRole; text: string; note?
     zone: string;
     poolLenM: number;
     targetVolumeM?: number;
+    /** Firmas de mains ya propuestos (`main_signature`/`signature`): su forma y su notación se evitan. */
+    avoidSignatures?: string[];
+    /** Semilla de la rotación entre las formas que quedan. */
+    seed?: number | string;
+    equipmentAvailable?: SwimEquipment[];
+    strokeFocus?: SwimStroke;
   },
 ): T[] {
   if (!SWIM_USE_MAIN_PATTERNS) return segments;
   const idx = segments.findIndex((s) => s.role === "main");
   if (idx === -1) return segments;
 
+  // VARIEDAD (18-oct-2026): antes `avoid_signatures` solo llegaba al PROMPT y
+  // este paso sobrescribía el texto con la forma fija de nivel+objetivo, así
+  // que «otra distinta» devolvía la misma serie. Ahora lo ya propuesto se
+  // EVITA aquí, donde se decide la forma.
+  const avoid = avoidFromSignatures(ctx.avoidSignatures);
   const built = mainPatternForLevel({
     levelN: ctx.levelN,
     objective: ctx.objectiveCode,
     zone: ctx.zone,
     poolLenM: ctx.poolLenM,
     targetVolumeM: ctx.targetVolumeM,
+    avoidForms: avoid.forms,
+    avoidTexts: avoid.texts,
+    seed: ctx.seed,
+    equipmentAvailable: ctx.equipmentAvailable,
+    strokeFocus: ctx.strokeFocus,
   });
 
   const original = segments[idx];
   const nextNote = built.note ? (original.note ? `${original.note} · ${built.note}` : built.note) : original.note;
   const next = [...segments];
-  next[idx] = { ...original, text: built.text, note: nextNote } as T;
+  next[idx] = {
+    ...original,
+    text: built.text,
+    note: nextNote,
+    main_form: built.formId,
+    // Las formas CON MATERIAL (palas, aletas) lo imponen; las demás respetan
+    // lo que puso el modelo.
+    ...(built.equipment ? { equipment: built.equipment } : {}),
+    ...(built.mode ? { mode: built.mode } : {}),
+  } as T;
   return next;
+}
+
+/**
+ * Carencias a las que va DIRIGIDA la técnica de una sesión/bloque: las que el
+ * coach nombra en sus notas mandan; si no nombra ninguna, las GUARDADAS del
+ * atleta o del grupo/mesociclo (con el MISMO aviso que el bloque de técnica,
+ * `carenciaConGuardadas`); si no hay nada, ninguna (menú variado).
+ */
+export function techniqueTargetFor(
+  notes: string | null | undefined,
+  guardada: TecnicaNatacion | null | undefined,
+  de: string | null | undefined,
+): { carencias: SwimCarenciaCode[]; origen: string | null; aviso: string | null } {
+  const r = carenciaConGuardadas(notes ?? "", guardada, de ?? null);
+  if (r.origen === "dicha") return { carencias: r.match.all, origen: "las que dicen las notas", aviso: null };
+  if (r.origen === "guardada") {
+    return { carencias: r.match.all, origen: `guardadas${de ? ` de ${de}` : ""}`, aviso: r.aviso };
+  }
+  return { carencias: [], origen: null, aviso: null };
 }
 
 /* ========================================================================== */
@@ -1595,7 +1690,26 @@ export async function generateSwimSession(
   const citations = buildCitations(ragChunks);
 
   const model = opts.modelId ? openai(opts.modelId) : modelFor("swim_session");
-  const prompt = buildSwimPrompt(params, volumeTarget, poolLen, examples, ragChunks);
+
+  // TÉCNICA (18-oct-2026): el menú de ejercicios del repertorio se elige AQUÍ,
+  // antes del modelo — dirigido a las carencias (notas del coach o lo guardado
+  // del atleta/grupo) y evitando los usados hace poco — y después se CIERRA
+  // (`enforceRepertoireDrills`): nada de ejercicios inventados en la sesión.
+  const technique = techniqueTargetFor(params.notes, params.tecnica_guardada, params.tecnica_de);
+  const techniqueMenu: SwimDrill[] = techniqueMenuFor({
+    carencias: technique.carencias,
+    equipmentAvailable: params.equipment_available,
+    avoidIds: params.avoid_drill_ids,
+    seed: params.variety_seed,
+  });
+  const prompt = buildSwimPrompt(
+    params,
+    volumeTarget,
+    poolLen,
+    examples,
+    ragChunks,
+    techniqueMenuPromptSection(techniqueMenu, technique.carencias, technique.origen),
+  );
 
   // UN intento = una llamada al modelo + ensamblado determinista. Devuelve la
   // propuesta si el main parseó (mainZone>0), o `null` si salió inválida (para
@@ -1622,6 +1736,12 @@ export async function generateSwimSession(
     // El LLM puede ignorar la piscina pedida; la forzamos a la del coach.
     object.pool_length_m = poolLen;
 
+    // La técnica NO va en el principal (decisión del entrenador, 18-oct-2026):
+    // antes de construir el main, se le quita cualquier ejercicio y la técnica
+    // que el modelo dejara detrás se coloca delante.
+    const outOfMain = keepTechniqueOutOfMain(object.segments);
+    object.segments = outOfMain.segments;
+
     // F1 (entrenos-complejos): el main se CONSTRUYE (roto/pirámide/compuesto/
     // progresivo por nivel+objetivo), no se le pide en prosa al LLM.
     object.segments = applyMainPattern(object.segments, {
@@ -1629,7 +1749,22 @@ export async function generateSwimSession(
       objectiveCode: params.objective_code,
       zone: params.zone_code,
       poolLenM: poolLen,
+      avoidSignatures: params.avoid_signatures,
+      seed: params.variety_seed,
+      equipmentAvailable: params.equipment_available,
+      strokeFocus: params.stroke_focus,
     });
+
+    // Cierre de la técnica: solo ejercicios del repertorio (y dirigidos a las
+    // carencias, si las hay); lo que no, se sustituye y se avisa.
+    const drills = enforceRepertoireDrills(object.segments, {
+      offered: techniqueMenu,
+      carencias: technique.carencias,
+      equipmentAvailable: params.equipment_available,
+      avoidIds: params.avoid_drill_ids,
+      seed: params.variety_seed,
+    });
+    object.segments = drills.segments;
 
     const assembled = assembleSwimStructure(object);
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
@@ -1651,12 +1786,20 @@ export async function generateSwimSession(
     const recapped = capContinuousUmbral(volumeFixed.structure, poolLen);
     const structure = recapped.structure;
     const warnings = [
+      ...(technique.aviso ? [technique.aviso] : []),
+      ...outOfMain.warnings,
+      ...drills.warnings,
       ...assembled.warnings,
       ...capped.warnings,
       ...warmupFixed.warnings,
       ...volumeFixed.warnings,
       ...recapped.warnings,
     ];
+    if (technique.carencias.length > 0 && !object.segments.some(isTechniqueSegment)) {
+      warnings.push(
+        "La sesión no trae ningún segmento de técnica para las carencias a trabajar: pídeme la técnica aparte (bloque de técnica) o regenera la parte de técnica.",
+      );
+    }
     const accepted = assembled.accepted;
     const summary = summarizeWorkload(structure);
     const total = summary.total_distance_m;
@@ -1694,6 +1837,7 @@ export async function generateSwimSession(
       total_volume_m: total,
       main_zone_volume_m: mainZone,
       main_signature: mainSignature(segments),
+      drill_ids: drillIdsInSegments(segments),
       warnings,
       examples_used: examples.length,
       citations,
@@ -1967,6 +2111,13 @@ export interface SwimBlockParams {
   methodologyCode?: string;
   /** Entreno semilla/plantilla: genera uno NUEVO inspirado en él (no lo ata). */
   seed?: SwimSeed;
+  /** Semilla de la VARIEDAD (forma del main, menú de técnica). Ver `SwimGenParams`. */
+  variety_seed?: number | string;
+  /** Técnica GUARDADA del atleta o del grupo/mesociclo del turno. Ver `SwimGenParams`. */
+  tecnica_guardada?: TecnicaNatacion | null;
+  tecnica_de?: string | null;
+  /** Memoria: ids de ejercicios de técnica usados hace poco (se evitan). */
+  avoid_drill_ids?: string[];
 }
 
 export interface SwimBlockProposal {
@@ -1980,6 +2131,8 @@ export interface SwimBlockProposal {
   total_volume_m: number;
   /** Firma del bloque (alimenta anti-repetición de la siguiente llamada). */
   signature: string;
+  /** Ids de los ejercicios de técnica del repertorio que lleva (memoria). Opcional: los generadores inyectados en tests no lo dan. */
+  drill_ids?: string[];
   warnings: string[];
   examples_used: number;
   /** Citas verificables del RAG que respaldan la generación (Fuentes). */
@@ -1998,13 +2151,7 @@ export interface SwimBlockProposal {
  * `mainSignature`, usa TODOS los segmentos del bloque (no filtra por rol main).
  */
 export function blockSignature(segments: SwimSegmentMeta[]): string {
-  return segments
-    .map((s) =>
-      [s.text.replace(/\s+/g, "").toLowerCase(), s.stroke ?? "", s.mode ?? ""]
-        .filter(Boolean)
-        .join("|"),
-    )
-    .join("+");
+  return segments.map((s) => segmentSignature(s)).join("+");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -2229,6 +2376,7 @@ NOTACIÓN ACEPTADA (emítela SIEMPRE así; el parser la exige):
 
 REGLAS DE CALIDAD:
 - Calentamiento y vuelta a la calma SIEMPRE suaves (Z1-Z2), sin material de carga (nada de palas/paracaídas).
+- Si la pieza es la SERIE PRINCIPAL (main): NADA de ejercicios de técnica dentro (regla del entrenador: en la parte fuerte no se hace técnica). mode "nado" (o "brazada"/"patada" con su material) y la "note" sin ejercicios; la técnica va en un bloque de técnica o en el calentamiento.
 - MATERIAL COHERENTE (máx. 2 equipos por serie): kick → tabla; pull → pull_buoy. PROHIBIDO palas+snorkel, palas+tabla, pull_buoy+tabla, y ≥3 equipos. Si pones equipment, pon el mode acorde (no equipment sin mode). Brazada+palas (sin pull_buoy) es legítimo.
 - Respeta el MATERIAL DISPONIBLE: no uses material fuera de la lista si se da una.
 - send-off "c/" SIEMPRE mayor que el tiempo de nado del intervalo (un 50 NUNCA sale c/0'20). Descansos cortos van con "r=" (descanso), no con "c/" (salida). PISO POR ZONA — nunca lo cruces (docs/metodologias/umbral-natacion-z4.md §5): Z3 no baja de 10" reales de descanso, Z4 no baja de ~10-15" según la distancia de la repe. Prescribe el descanso primero y DERIVA "c/" de él, no al revés: una salida copiada de un ritmo de umbral (Z4) y aplicada a una repetición de Z3 es exactamente el bug que dejó descanso negativo en una escalera real del catálogo.
@@ -2243,6 +2391,8 @@ export function buildSwimBlockPrompt(
   poolLen: number,
   examples: SwimExample[],
   ragResults: RagReference[],
+  /** Sección del menú de técnica (`techniqueMenuPromptSection`); vacía = sin menú. */
+  techniqueSection = "",
 ): string {
   const examplesSection =
     examples.length === 0
@@ -2282,6 +2432,8 @@ export function buildSwimBlockPrompt(
   prompt += `\n\n## Sets reales del coach (imita su estilo de notación)\n${examplesSection}`;
 
   prompt += buildReferenceSection(ragResults);
+
+  prompt += techniqueSection;
 
   // La FORMA depende del PAPEL. Un calentamiento suyo son varias series
   // ENCADENADAS (medido: 93% llevan 2+, mediana 2-3 — ver `warmup-series.ts`);
@@ -2344,12 +2496,31 @@ export async function generateSwimBlock(
   ]);
   const citations = buildCitations(ragChunks);
 
+  // TÉCNICA: mismo menú + cierre que la sesión (ver `generateSwimSession`). El
+  // menú solo va al prompt en las piezas que llevan técnica (técnica y
+  // calentamiento); el cierre se aplica a cualquier segmento técnico.
+  const technique = techniqueTargetFor(params.notes, params.tecnica_guardada, params.tecnica_de);
+  const techniqueMenu: SwimDrill[] = techniqueMenuFor({
+    carencias: technique.carencias,
+    equipmentAvailable: params.equipment_available,
+    avoidIds: params.avoid_drill_ids,
+    seed: params.variety_seed,
+  });
+  const withTechnique = params.role === "drill" || params.role === "warmup";
+
   {
     const { object, usage } = await generateSwimObject({
       model: opts.modelId ? openai(opts.modelId) : modelFor("swim_session"),
       schema: SwimSessionOutputSchema,
       system: SWIM_BLOCK_SYSTEM,
-      prompt: buildSwimBlockPrompt(params, volumeTarget, poolLen, examples, ragChunks),
+      prompt: buildSwimBlockPrompt(
+        params,
+        volumeTarget,
+        poolLen,
+        examples,
+        ragChunks,
+        withTechnique ? techniqueMenuPromptSection(techniqueMenu, technique.carencias, technique.origen) : "",
+      ),
       timeoutMs: opts.timeoutMs,
     });
 
@@ -2372,6 +2543,9 @@ export async function generateSwimBlock(
     // la notación libre del LLM). Ver `enforceSingleSeriesPerBlock`.
     const singleSeries = enforceSingleSeriesPerBlock(object.segments, params.role);
     object.segments = singleSeries.segments;
+    // La técnica NO va en el principal (ver `generateSwimSession`).
+    const outOfMain = keepTechniqueOutOfMain(object.segments);
+    object.segments = outOfMain.segments;
 
     // F1 (entrenos-complejos): si el bloque pedido ES la serie principal, se
     // CONSTRUYE (roto/pirámide/compuesto/progresivo por nivel+objetivo) en vez
@@ -2389,14 +2563,34 @@ export async function generateSwimBlock(
         // sin objetivo del coach queda `undefined` y `mainPatternForLevel`
         // sigue derivándolo de `mainVolumeForLevel` (comportamiento previo).
         targetVolumeM: params.total_volume_m,
+        avoidSignatures: params.avoid_signatures,
+        seed: params.variety_seed,
+        equipmentAvailable: params.equipment_available,
+        strokeFocus: params.stroke_focus,
       });
     }
+
+    const drills = enforceRepertoireDrills(object.segments, {
+      offered: techniqueMenu,
+      carencias: technique.carencias,
+      equipmentAvailable: params.equipment_available,
+      avoidIds: params.avoid_drill_ids,
+      seed: params.variety_seed,
+    });
+    object.segments = drills.segments;
 
     const assembled = assembleSwimBlock(object, params.role);
     // Tope de continuo en Z4+ (§4): ningún tirón >800 m sobrevive al ensamblado.
     const capped = capContinuousUmbral(assembled.structure, poolLen);
     const structure = capped.structure;
-    const warnings = [...singleSeries.warnings, ...assembled.warnings, ...capped.warnings];
+    const warnings = [
+      ...(technique.aviso && withTechnique ? [technique.aviso] : []),
+      ...singleSeries.warnings,
+      ...outOfMain.warnings,
+      ...drills.warnings,
+      ...assembled.warnings,
+      ...capped.warnings,
+    ];
     const accepted = assembled.accepted;
     const total = summarizeWorkload(structure).total_distance_m;
 
@@ -2418,6 +2612,7 @@ export async function generateSwimBlock(
       rationale: object.rationale,
       total_volume_m: total,
       signature: blockSignature(segments),
+      drill_ids: drillIdsInSegments(segments),
       warnings,
       examples_used: examples.length,
       citations,

@@ -81,6 +81,29 @@ import {
 } from "@/lib/ai/swim/technique-drills";
 import { editSwimPart } from "@/lib/ai/swim/edit-part";
 
+/**
+ * MEMORIA de técnica entre llamadas de la conversación: los `drill_ids` que
+ * devolvieron las cards anteriores. Se evitan mientras haya otros ejercicios
+ * para la misma carencia (`pickDrills`).
+ */
+const avoidDrillIdsField = z
+  .array(z.string().max(60))
+  .max(40)
+  .optional()
+  .describe(
+    "Ids de ejercicios de técnica ya usados en esta conversación (los drill_ids que devolvieron las propuestas anteriores): se evitan para variar. Omítelo si no hay.",
+  );
+
+/**
+ * Semilla de la variedad de una llamada (forma del main, menú de técnica). Se
+ * fija AQUÍ, en el borde: todo lo de `lib/ai/swim/` es determinista con ella
+ * (y los tests la pasan fija). Sin esto, dos conversaciones nuevas con la
+ * misma petición recibirían exactamente la misma serie principal.
+ */
+function semillaDeVariedad(): number {
+  return Date.now();
+}
+
 const objectiveEnum = z.enum([
   "mantenimiento",
   "desarrollo_activar",
@@ -145,7 +168,8 @@ export const generateSwimSessionTool = tool({
     avoid_signatures: z
       .array(z.string())
       .optional()
-      .describe("Firmas de mains recientes a evitar (variedad)."),
+      .describe("Firmas (main_signature) de las sesiones ya propuestas en la conversación: su FORMA de serie principal se evita (variedad real)."),
+    avoid_drill_ids: avoidDrillIdsField,
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
     methodology_code: z
       .string()
@@ -174,6 +198,12 @@ export const generateSwimSessionTool = tool({
       seed = { description: loaded.description, structure: loaded.structure };
     }
     const turnoPiscina = await piscinaParaElTurno(supabase, input);
+    // La técnica GUARDADA del atleta o del grupo (la del mesociclo vigente si
+    // la tiene): la técnica de la sesión va dirigida a esas carencias.
+    const turnoTecnica = await leerTecnicaDelTurno(supabase, {
+      athleteId: input.athlete_id ?? null,
+      groupId: input.group_id ?? null,
+    });
 
     const params: SwimGenParams = {
       objective_code: input.objective_code,
@@ -186,6 +216,10 @@ export const generateSwimSessionTool = tool({
       include_warmup: input.include_warmup,
       include_cooldown: input.include_cooldown,
       avoid_signatures: input.avoid_signatures,
+      avoid_drill_ids: input.avoid_drill_ids,
+      tecnica_guardada: turnoTecnica.tecnica,
+      tecnica_de: turnoTecnica.de,
+      variety_seed: semillaDeVariedad(),
       notes: input.notes,
       methodologyCode: input.methodology_code,
       seed,
@@ -220,8 +254,13 @@ export const generateSwimSessionTool = tool({
       total_volume_m: proposal.total_volume_m,
       main_zone_volume_m: proposal.main_zone_volume_m,
       main_signature: proposal.main_signature,
+      drill_ids: proposal.drill_ids ?? [],
       examples_used: proposal.examples_used,
-      warnings: turnoPiscina.aviso ? [turnoPiscina.aviso, ...proposal.warnings] : proposal.warnings,
+      warnings: [
+        ...(turnoPiscina.aviso ? [turnoPiscina.aviso] : []),
+        ...(turnoTecnica.aviso ? [turnoTecnica.aviso] : []),
+        ...proposal.warnings,
+      ],
       citations: proposal.citations,
     };
   },
@@ -405,7 +444,8 @@ export const generateSwimBlockTool = tool({
     pool_length_m: z
       .union([z.literal(25), z.literal(50)])
       .optional()
-      .describe("Longitud de piscina (25 o 50). Default 25."),
+      .describe("Longitud de piscina (25 o 50). Si se omite: la guardada del atleta o grupo del turno; si no, 25."),
+    ...turnoParaLaPiscina,
     total_volume_m: z
       .number()
       .int()
@@ -421,7 +461,8 @@ export const generateSwimBlockTool = tool({
     avoid_signatures: z
       .array(z.string())
       .optional()
-      .describe("Firmas de bloques recientes a evitar (variedad)."),
+      .describe("Firmas (signature) de los bloques ya propuestos en la conversación: en una serie principal su FORMA se evita (variedad real)."),
+    avoid_drill_ids: avoidDrillIdsField,
     notes: z.string().max(500).optional().describe("Instrucciones libres del coach."),
     methodology_code: z
       .string()
@@ -450,16 +491,26 @@ export const generateSwimBlockTool = tool({
       seed = { description: loaded.description, structure: loaded.structure };
     }
 
+    const turnoPiscina = await piscinaParaElTurno(supabase, input);
+    const turnoTecnica = await leerTecnicaDelTurno(supabase, {
+      athleteId: input.athlete_id ?? null,
+      groupId: input.group_id ?? null,
+    });
+
     const params: SwimBlockParams = {
       role: input.role,
       zone_code: input.zone_code,
       objective_code: input.objective_code,
       level_n: input.level_n,
-      pool_length_m: input.pool_length_m,
+      pool_length_m: turnoPiscina.piscina,
       total_volume_m: input.total_volume_m,
       equipment_available: input.equipment_available,
       stroke_focus: input.stroke_focus,
       avoid_signatures: input.avoid_signatures,
+      avoid_drill_ids: input.avoid_drill_ids,
+      tecnica_guardada: turnoTecnica.tecnica,
+      tecnica_de: turnoTecnica.de,
+      variety_seed: semillaDeVariedad(),
       notes: input.notes,
       methodologyCode: input.methodology_code,
       seed,
@@ -503,8 +554,13 @@ export const generateSwimBlockTool = tool({
       rationale: proposal.rationale,
       total_volume_m: proposal.total_volume_m,
       signature: proposal.signature,
+      drill_ids: proposal.drill_ids ?? [],
       examples_used: proposal.examples_used,
-      warnings: proposal.warnings,
+      warnings: [
+        ...(turnoPiscina.aviso ? [turnoPiscina.aviso] : []),
+        ...(turnoTecnica.aviso ? [turnoTecnica.aviso] : []),
+        ...proposal.warnings,
+      ],
       citations: proposal.citations,
     };
   },
@@ -1197,6 +1253,7 @@ export const generateSwimTechniqueBlockTool = tool({
       .string()
       .optional()
       .describe("Zona de la serie principal de la sesión donde encaja ('Z4'), si se conoce."),
+    avoid_drill_ids: avoidDrillIdsField,
     methodology_code: z.string().optional(),
   }),
   execute: async (input) => {
@@ -1276,6 +1333,8 @@ export const generateSwimTechniqueBlockTool = tool({
         drill_count: input.drill_count,
         sessionMainZone,
         sessionVolumeM,
+        avoid_drill_ids: input.avoid_drill_ids,
+        variety_seed: semillaDeVariedad(),
       });
     } catch (err) {
       return {
@@ -1316,6 +1375,8 @@ export const generateSwimTechniqueBlockTool = tool({
       // Los ejercicios con su foco y sus cues: es lo que hace que esto valga
       // más que una notación suelta.
       drills: result.drills,
+      // Memoria para la siguiente llamada (avoid_drill_ids).
+      drill_ids: result.drills.map((d) => d.id),
       segments: result.segments,
       structure: result.structure,
       text: result.text,

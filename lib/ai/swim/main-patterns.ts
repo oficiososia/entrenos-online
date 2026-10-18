@@ -20,8 +20,12 @@
  * - COMPUESTO   — `Nx(Mx D)Zn`                    (buildCompoundSet)
  * - PIRÁMIDE    — `D1+D2+...+Dn Zn` asc/desc/diamante (buildPyramid)
  * - PROGRESIVO  — igual forma que recto + nota de ritmo ascendente (buildProgressiveSet)
+ * - (18-oct-2026) DESCENDENTE por series, MIXTO ritmo+suave, ESCALERA repetida,
+ *   con PALAS / con ALETAS, mixto de ESTILOS y recto con otra distancia — ver
+ *   «Formas NUEVAS» y el catálogo `MAIN_FORMS`.
  *
- * Selección por nivel+objetivo: `mainPatternForLevel`.
+ * Selección por nivel+objetivo+zona, con VARIEDAD determinista (evitar lo ya
+ * propuesto + semilla): `mainPatternForLevel`.
  *
  * GOTCHA verificado empíricamente contra el parser real (no asumido de la
  * prosa de la doctrina): el propio ejemplo canónico de la doctrina para "roto"
@@ -54,6 +58,8 @@ import {
   defaultVolumeForLevel,
 } from "@/lib/ai/swim-generator";
 import { restSecondsForRep } from "@/lib/ai/swim/session-validity";
+import { seedHash } from "@/lib/ai/swim/technique-drills";
+import type { SwimEquipment, SwimMode, SwimStroke } from "@/lib/workouts/structure";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 
@@ -67,7 +73,17 @@ export { restSecondsForRep } from "@/lib/ai/swim/session-validity";
 /* Tipos                                                                      */
 /* ========================================================================== */
 
-export type MainPatternKind = "recto" | "roto" | "compuesto" | "piramide" | "progresivo";
+export type MainPatternKind =
+  | "recto"
+  | "roto"
+  | "compuesto"
+  | "piramide"
+  | "progresivo"
+  | "descendente"
+  | "mixto"
+  | "escalera"
+  | "material"
+  | "estilos";
 
 export type PyramidShape = "asc" | "desc" | "diamante";
 
@@ -77,7 +93,16 @@ export interface MainPattern {
    *  de un segmento "main" (`SwimSegmentMeta`/`SwimAssembleInput`). */
   text: string;
   pattern: MainPatternKind;
+  /** Id ESTABLE de la forma en el catálogo `MAIN_FORMS` ("piramide_asc",
+   *  "mixto", …). Viaja en la firma del main (`mainSignature`) para que la
+   *  siguiente petición pueda EVITAR la misma forma aunque cambien los metros.
+   *  Los builders sueltos lo rellenan con el tipo (`pattern`). */
+  formId: string;
   zone: string;
+  /** Material que la forma PIDE (solo las formas "con material": palas, aletas). */
+  equipment?: SwimEquipment[];
+  /** Modo que la forma impone (p.ej. "brazada" en la de palas). */
+  mode?: SwimMode;
   /** Volumen total (m) VERIFICADO reparseando `text` — fuente de verdad, no
    *  el volumen pedido (puede diferir ligeramente por redondeo a piscina). */
   totalVolumeM: number;
@@ -121,7 +146,7 @@ function finalizePattern(
   // seguridad y para que los tests lo verifiquen explícitamente.
   const capped = capContinuousUmbral(parsed.structure, poolLenM);
   const totalVolumeM = summarizeWorkload(capped.structure).total_distance_m;
-  return { text, pattern, zone, totalVolumeM, note, guardWarnings: capped.warnings };
+  return { text, pattern, formId: pattern, zone, totalVolumeM, note, guardWarnings: capped.warnings };
 }
 
 /** Tope DURO de cualquier tramo continuo en zona Z4+ (doctrina §4: "un tramo
@@ -381,7 +406,13 @@ const PYRAMID_LADDER: readonly number[] = [1200, 1000, 800, 600, 400, 300, 200, 
  * por construcción — ver doctrina: "una pirámide en Z4 no puede ser
  * 1000/800/600/400").
  */
-function pickPyramidLadder(targetVolumeM: number, zone: string, steps: number, poolLenM: number): number[] {
+function pickPyramidLadder(
+  targetVolumeM: number,
+  zone: string,
+  steps: number,
+  poolLenM: number,
+  totalOf: (window: number[]) => number = (w) => w.reduce((a, b) => a + b, 0),
+): number[] {
   const unit = poolLenM === 50 ? 50 : 25;
   const maxLeg = isHighIntensityZone(zone) ? 800 : 1200;
   const ladder = PYRAMID_LADDER.filter((d) => d <= maxLeg && d % unit === 0);
@@ -392,6 +423,9 @@ function pickPyramidLadder(targetVolumeM: number, zone: string, steps: number, p
   for (let start = 0; start + steps <= pool.length; start++) {
     const window = pool.slice(start, start + steps);
     const sum = window.reduce((a, b) => a + b, 0);
+    // Tope de doctrina en Z4+: nunca más de 2000 m en zona (antes una N10 en
+    // Z4 podía salir 800+600+400+300 = 2100 m).
+    if (isHighIntensityZone(zone) && totalOf(window) > 2000) continue;
     const diff = Math.abs(sum - targetVolumeM);
     if (diff < bestDiff) {
       bestDiff = diff;
@@ -428,7 +462,9 @@ export function buildPyramid(
   // El diamante tiene ~2x tramos que una escalera simple (sube+pico+baja):
   // busca una ventana que sume ~la mitad del volumen objetivo.
   const windowTarget = shape === "diamante" ? targetVolumeM / 2 : targetVolumeM;
-  const descLegs = pickPyramidLadder(windowTarget, zone, steps, poolLenM);
+  const descLegs = pickPyramidLadder(windowTarget, zone, steps, poolLenM, (w) =>
+    shapePyramidLegs(w, shape).reduce((a, b) => a + b, 0),
+  );
   const legs = shapePyramidLegs(descLegs, shape);
   const peak = Math.max(...legs);
   const restS = restSecondsForRep(peak, zone);
@@ -437,16 +473,196 @@ export function buildPyramid(
   return finalizePattern(text, "piramide", zone, poolLenM, PYRAMID_NOTE[shape]);
 }
 
+
 /* ========================================================================== */
-/* Selección de patrón por NIVEL + OBJETIVO                                    */
+/* Formas NUEVAS (18-oct-2026): más repertorio de calidad, mismas guardas       */
+/* ========================================================================== */
+
+/*
+ * Por qué hay más formas: el entrenador pidió entrenos de calidad VARIADOS y
+ * el main salía siempre igual — `mainPatternForLevel` era determinista por
+ * (nivel, objetivo, zona) y elegía UNA forma. Cada forma de abajo se construye
+ * con los MISMOS ladrillos que las de arriba (`restSecondsForRep`,
+ * `clampLegDistance`, `finalizePattern`), así que hereda sus garantías: parsea
+ * limpio, distancias de piscina, ningún tramo continuo >800 m en Z4+ y
+ * descansos de la tabla de `session-validity.ts` (entre el piso de la zona y
+ * el techo de 60 s). Las que vienen de su histórico lo dicen con el ejemplo.
+ */
+
+/**
+ * DESCENDENTE POR SERIES — `3x(Mx D Zn r=…)R=…`. Misma notación que el
+ * compuesto (la zona es fija por regla del sistema: el descenso de ritmo es
+ * nota de coaching, como en el progresivo) pero con 3 series fijas, que es lo
+ * que da sentido a «cada serie más rápida que la anterior».
+ */
+export function buildDescendingSeries(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  // 3 series fijas: se busca la (distancia, repes por serie ≥2) que más se
+  // acerque al objetivo SIN pasarse más de un 10% (con 3 series fijas, el
+  // redondeo del compuesto genérico podía irse un 20% por encima).
+  const unit = poolLenM === 50 ? 50 : 25;
+  const cands = (ZONE_REP_CANDIDATES_M[zone] ?? ZONE_REP_CANDIDATES_M.Z4).filter(
+    (d) => d % unit === 0 && clampLegDistance(d, zone) === d,
+  );
+  let best = { d: cands[0] ?? unit * 4, k: 2, diff: Infinity };
+  for (const d of cands.length > 0 ? cands : [unit * 4]) {
+    for (let k = 2; k <= 8; k++) {
+      const total = 3 * k * d;
+      if (total > targetVolumeM * 1.1) break;
+      const diff = Math.abs(total - targetVolumeM);
+      if (diff < best.diff) best = { d, k, diff };
+    }
+  }
+  const built = buildCompoundSet(targetVolumeM, zone, poolLenM, {
+    outerReps: 3,
+    innerReps: best.k,
+    innerDistanceM: best.d,
+  });
+  return {
+    ...built,
+    pattern: "descendente",
+    formId: "descendente",
+    note: "Descendente por series: la 1ª serie controlada y cada serie un poco más rápida que la anterior; la última, al ritmo objetivo de la zona.",
+  };
+}
+
+/**
+ * MIXTO RITMO / RECUPERACIÓN ACTIVA — `Nx(A Zn+B Z1)R=…`. Cada repetición es
+ * un tramo a ritmo y un tramo suave. Es SUYA: «8x50/10" 25 Z8 - 25Z1»,
+ * «4x100/15" 25prog Z6 - 75Z1», «8x25/10" 1Z4-1Z1» (ejemplos de su histórico
+ * en `lib/ai/pedido-de-entreno.ts`). El tramo en Z1 es recuperación activa: el
+ * volumen EN la zona del main es solo el de los tramos A (la serie sigue
+ * atacando la zona pedida), y el descanso entre repes es el de la tabla para
+ * el tramo A en esa zona (no se recorta por llevar recuperación nadada).
+ */
+export function buildMixedPaceSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const unit = poolLenM === 50 ? 50 : 25;
+  const legA = clampLegDistance(pickRepDistance(zone, targetVolumeM, poolLenM), zone);
+  // Z6+ a mitades iguales (su «25 Z8 - 25Z1»); Z4-Z5, el suave la mitad del rápido.
+  const zn = Number(zone.replace(/\D/g, "")) || 4;
+  const legB = zn >= 6 ? legA : Math.max(unit, Math.round(legA / 2 / unit) * unit);
+  const reps = Math.max(3, Math.round(targetVolumeM / (legA + legB)));
+  const restS = restSecondsForRep(legA, zone);
+  const text = `${reps}x(${legA}${zone}+${legB}Z1)R=${restS}"`;
+  return {
+    ...finalizePattern(
+      text,
+      "mixto",
+      zone,
+      poolLenM,
+      `Mixto ritmo + suave: cada repe, ${legA} m a ritmo de ${zone} y ${legB} m suaves en Z1 (recuperación activa, no cuenta como serie).`,
+    ),
+    formId: "mixto",
+  };
+}
+
+/**
+ * ESCALERA REPETIDA — `Nx(L1 Zn r=a+L2 Zn r=b+L3 Zn)R=c`. Una mini-pirámide
+ * ascendente que se repite: más corta y más «de serie» que la pirámide
+ * entera, por eso entra antes (N5+). El descanso tras cada escalón es el de su
+ * distancia en la tabla; el de serie, el del escalón mayor.
+ */
+export function buildLadderRepeat(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const zn = Number(zone.replace(/\D/g, "")) || 4;
+  const long = zn <= 4 && targetVolumeM >= 1000;
+  const legs = (long ? [100, 200, 300] : [50, 100, 150]).map((d) => clampLegDistance(d, zone));
+  const sum = legs.reduce((a, b) => a + b, 0);
+  const reps = Math.max(2, Math.round(targetVolumeM / sum));
+  const inner = legs
+    .map((d, i) => (i < legs.length - 1 ? `${d}${zone} r=${restSecondsForRep(d, zone)}"` : `${d}${zone}`))
+    .join("+");
+  const outerRest = restSecondsForRep(Math.max(...legs), zone);
+  return {
+    ...finalizePattern(
+      `${reps}x(${inner})R=${outerRest}"`,
+      "escalera",
+      zone,
+      poolLenM,
+      `Escalera ${legs.join("-")} repetida: mismo ritmo en los tres escalones; el largo es el que manda.`,
+    ),
+    formId: "escalera",
+  };
+}
+
+/**
+ * CON PALAS (brazos) — `Nx D Zn` con `mode:"brazada"` y palas. SUYA: «2x200/20"
+ * Z4 BR PA», «7x200/20" BR PA Z2». Volumen acotado a 1000 m: las palas cargan
+ * hombro y dorsal (`technique-drills.ts`, ejercicio `palas_longitud`, doctrina
+ * del RAG «Palas y Paletas de Natación»).
+ */
+export function buildPaddlesSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  const vol = Math.min(targetVolumeM, 1000);
+  const dist = vol / 200 >= 3 ? 200 : 100;
+  return {
+    ...buildStraightSet(vol, zone, poolLenM, dist),
+    pattern: "material",
+    formId: "palas",
+    equipment: ["palas"],
+    mode: "brazada",
+    note: "Brazos con palas (BR PA): brazada larga y frecuencia controlada; si la pala patina, el codo se ha caído.",
+  };
+}
+
+/**
+ * CON ALETAS (sobre-velocidad) — `Nx 50 Zn` con aletas, en Z6-Z7. `[heuristica]`:
+ * no hay ejemplo suyo de aletas en un main de velocidad (sí «800/20" AL PA Z1»);
+ * se apoya en la doctrina del RAG de aletas cortas (tempo competitivo sin
+ * desvirtuar el gesto). Si el entrenador no la quiere, se quita de `MAIN_FORMS`.
+ */
+export function buildFinsSpeedSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  return {
+    ...buildStraightSet(targetVolumeM, zone, poolLenM, 50),
+    pattern: "material",
+    formId: "aletas",
+    equipment: ["aletas"],
+    note: "Con aletas cortas (AL): sobre-velocidad con la técnica intacta; si la brazada se rompe, fuera aletas.",
+  };
+}
+
+/**
+ * MIXTO DE ESTILOS — `Nx100 Zn` con impares a crol y pares a X (estilos, 25 de
+ * cada). Solo en zonas donde los estilos no rompen el sentido de la serie
+ * (Z2, Z3, Z5) y repe de 100 (la unidad natural del X).
+ */
+export function buildStrokesMixSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
+  return {
+    ...buildStraightSet(targetVolumeM, zone, poolLenM, 100),
+    pattern: "estilos",
+    formId: "estilos",
+    note: "Impares a crol, pares a X (estilos: 25 de cada) — mismo esfuerzo de zona en las dos.",
+  };
+}
+
+/**
+ * RECTO CON OTRA DISTANCIA — misma forma recta pero con la otra distancia «de
+ * coach» de la zona (p.ej. en Z4, 4x200 en vez de 8x100). `null` si la zona no
+ * tiene alternativa que deje un nº de repeticiones razonable (3-20).
+ */
+export function buildAltDistanceStraightSet(
+  targetVolumeM: number,
+  zone: string,
+  poolLenM = 25,
+): MainPattern | null {
+  const unit = poolLenM === 50 ? 50 : 25;
+  const base = pickRepDistance(zone, targetVolumeM, poolLenM);
+  const alt = (ZONE_REP_CANDIDATES_M[zone] ?? ZONE_REP_CANDIDATES_M.Z4).find((d) => {
+    if (d === base || d % unit !== 0 || clampLegDistance(d, zone) !== d) return false;
+    const reps = Math.round(targetVolumeM / d);
+    return reps >= 3 && reps <= 20;
+  });
+  if (alt === undefined) return null;
+  return { ...buildStraightSet(targetVolumeM, zone, poolLenM, alt), formId: "recto_distancia" };
+}
+
+/* ========================================================================== */
+/* Catálogo de FORMAS + selección por NIVEL + OBJETIVO + ZONA (con variedad)    */
 /* ========================================================================== */
 
 /**
  * Familia de formas por nivel (techo de complejidad estructural — brief
  * `openswim-inspiracion.md` §4.2): N1-N3 solo recto; N4-N6 roto/progresivo;
- * N7-N10 compuesto/pirámide. El objetivo (abajo) elige DENTRO de esta familia
- * (o, para `desarrollo_progresion`, añade "progresivo" como opción siempre
- * disponible — no aumenta la complejidad de la notación, solo el matiz de ritmo).
+ * N7-N10 compuesto/pirámide. Es la elección POR DEFECTO (la primera forma
+ * candidata, ver `mainPatternForLevel`); el catálogo `MAIN_FORMS` añade, por
+ * nivel mínimo, las demás formas entre las que se rota cuando hay que variar.
  */
 export function familyForLevel(levelN: number): MainPatternKind[] {
   const n = Math.max(1, Math.min(10, Math.round(levelN)));
@@ -454,6 +670,46 @@ export function familyForLevel(levelN: number): MainPatternKind[] {
   if (n <= 6) return ["roto", "progresivo"];
   return ["compuesto", "piramide"];
 }
+
+const ALL_ZONES = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
+
+export interface MainForm {
+  /** Id estable (va en la firma del main). */
+  id: string;
+  kind: MainPatternKind;
+  /** Nivel mínimo (techo de complejidad: un N2 no recibe un compuesto). */
+  minLevel: number;
+  zones: readonly string[];
+  /** Material OBLIGATORIO de la forma (se descarta si el coach no lo tiene). */
+  equipment?: SwimEquipment;
+  /** Objetivos del catálogo a los que la forma sirve mejor (orden de preferencia). */
+  affinity: readonly string[];
+  build: (targetVolumeM: number, zone: string, poolLenM: number) => MainPattern | null;
+}
+
+const withForm = (p: MainPattern, formId: string): MainPattern => ({ ...p, formId });
+
+/**
+ * EL REPERTORIO DE FORMAS DEL MAIN. Legible y editable por el entrenador: si
+ * una forma no le convence se quita de aquí y deja de salir; si falta una
+ * suya, se añade con un builder de este fichero.
+ */
+export const MAIN_FORMS: readonly MainForm[] = [
+  { id: "recto", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_activar", "mantenimiento"], build: (v, z, p) => buildStraightSet(v, z, p) },
+  { id: "recto_distancia", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: buildAltDistanceStraightSet },
+  { id: "progresivo", kind: "progresivo", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => buildProgressiveSet(v, z, p) },
+  { id: "roto", kind: "roto", minLevel: 4, zones: ALL_ZONES, affinity: ["desarrollo_habilidad"], build: (v, z, p) => buildBrokenSet(v, z, p) },
+  { id: "descendente", kind: "descendente", minLevel: 4, zones: ["Z2", "Z3", "Z4", "Z5", "Z6"], affinity: ["desarrollo_progresion", "desarrollo_habilidad"], build: buildDescendingSeries },
+  { id: "mixto", kind: "mixto", minLevel: 4, zones: ["Z4", "Z5", "Z6", "Z7", "Z8"], affinity: ["desarrollo_activar", "desarrollo_habilidad"], build: buildMixedPaceSet },
+  { id: "palas", kind: "material", minLevel: 4, zones: ["Z2", "Z3", "Z4"], equipment: "palas", affinity: ["desarrollo_habilidad", "mantenimiento"], build: buildPaddlesSet },
+  { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3", "Z5"], affinity: ["mantenimiento", "desarrollo_habilidad"], build: buildStrokesMixSet },
+  { id: "escalera", kind: "escalera", minLevel: 5, zones: ["Z2", "Z3", "Z4", "Z5"], affinity: ["desarrollo_progresion", "mantenimiento"], build: buildLadderRepeat },
+  { id: "aletas", kind: "material", minLevel: 5, zones: ["Z6", "Z7"], equipment: "aletas", affinity: ["desarrollo_activar"], build: buildFinsSpeedSet },
+  { id: "compuesto", kind: "compuesto", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: (v, z, p) => buildCompoundSet(v, z, p) },
+  { id: "piramide_desc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") },
+  { id: "piramide_asc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "asc"), "piramide_asc") },
+  { id: "piramide_diamante", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "diamante"), "piramide_diamante") },
+];
 
 export interface MainPatternForLevelParams {
   levelN: number;
@@ -465,47 +721,118 @@ export interface MainPatternForLevelParams {
   poolLenM?: number;
   /** Volumen objetivo del MAIN (m). Si se omite, se deriva de `mainVolumeForLevel`. */
   targetVolumeM?: number;
-  /** Patrones recientes a evitar (variedad). El cableado actual (F1) no
-   *  deriva esto automáticamente de `avoid_signatures` (serían firmas de
-   *  TEXTO, no de tipo de patrón) — queda listo/testeado para cuando se
-   *  extienda `mainSignature`/`blockSignature` a capturar el tipo de patrón
-   *  (ver `openswim-inspiracion.md` §4.2, marcado ahí como refinamiento futuro). */
+  /** TIPOS de forma a evitar (p.ej. "roto": evita también sus variantes). */
   avoidPatterns?: MainPatternKind[];
+  /** Ids de forma a evitar (`MainPattern.formId`, los que viajan en la firma). */
+  avoidForms?: string[];
+  /** Notaciones de main ya propuestas (se comparan sin espacios ni mayúsculas). */
+  avoidTexts?: string[];
+  /**
+   * Semilla de la rotación entre las formas válidas que quedan tras evitar.
+   * Sin semilla se toma la PRIMERA (la elección histórica por nivel+objetivo
+   * si no se evita): mismo resultado que antes de existir la variedad.
+   */
+  seed?: number | string;
+  /** Material disponible: una forma con material que no está se descarta.
+   *  Sin lista, se asume piscina equipada (mismo criterio que `drillIsAvailable`). */
+  equipmentAvailable?: readonly SwimEquipment[];
+  /** Énfasis de estilo del coach: con uno que no sea "estilos", fuera el mixto de estilos. */
+  strokeFocus?: SwimStroke;
+}
+
+/** Notación normalizada para comparar mains (mismo criterio que `mainSignature`). */
+export function normalizeMainText(text: string): string {
+  return text.replace(/\s+/g, "").toLowerCase();
 }
 
 /**
- * Elige la forma del MAIN por nivel+objetivo y la CONSTRUYE dentro del volumen
- * objetivo y las guardas. Es el punto de entrada que cablea `swim-generator.ts`.
+ * Lo que hay que EVITAR, leído de las firmas que devuelven las tools
+ * (`main_signature` / `signature`): el id de forma (`forma=…`) y la notación
+ * (primer campo de cada firma). Así el agente solo tiene que pasar las firmas
+ * de lo que ya propuso, sin saber nada de formas.
  */
-export function mainPatternForLevel(params: MainPatternForLevelParams): MainPattern {
-  const { levelN, objective, zone } = params;
-  const poolLenM = params.poolLenM ?? 25;
-  const family = familyForLevel(levelN);
-  const avoid = new Set(params.avoidPatterns ?? []);
+export function avoidFromSignatures(signatures: readonly string[] | null | undefined): {
+  forms: string[];
+  texts: string[];
+} {
+  const forms = new Set<string>();
+  const texts = new Set<string>();
+  for (const sig of signatures ?? []) {
+    if (!sig) continue;
+    for (const m of sig.matchAll(/forma=([a-z_]+)/g)) forms.add(m[1]);
+    const first = sig.split("|")[0]?.trim();
+    if (first && !first.startsWith("forma=")) texts.add(normalizeMainText(first));
+  }
+  return { forms: [...forms], texts: [...texts] };
+}
 
+/** Forma POR DEFECTO de nivel+objetivo (la lógica histórica, intacta). */
+function legacyFormId(levelN: number, objective: string, avoidKinds: ReadonlySet<string>): string {
+  const family = familyForLevel(levelN);
   let chosen: MainPatternKind;
   if (objective === "desarrollo_progresion") {
     // La serie DEBE construir (doctrina §6): pirámide ascendente si el nivel
-    // ya la tiene en su familia (N7-N10); si no, progresivo (disponible en
-    // cualquier nivel sin subir la complejidad de la notación).
+    // ya la tiene en su familia (N7-N10); si no, progresivo.
     chosen = family.includes("piramide") ? "piramide" : "progresivo";
   } else if (objective === "desarrollo_habilidad") {
-    // Sostener el ritmo con calidad favorece el roto (doctrina §3, "broken
-    // threshold"); si el nivel no lo tiene en su familia, cae al default.
+    // Sostener el ritmo con calidad favorece el roto (doctrina §3).
     chosen = family.includes("roto") ? "roto" : family[0];
   } else if (objective === "mantenimiento") {
-    // Variedad: prefiere el primer patrón de la familia que NO esté en la
-    // lista a evitar.
-    chosen = family.find((p) => !avoid.has(p)) ?? family[0];
+    chosen = family.find((p) => !avoidKinds.has(p)) ?? family[0];
   } else {
-    // desarrollo_activar u otros códigos: el default de la familia del nivel.
     chosen = family[0];
   }
-
-  // Esquiva la lista a evitar si hay alternativa real en la familia del nivel.
-  if (avoid.has(chosen) && family.length > 1) {
+  if (avoidKinds.has(chosen) && family.length > 1) {
     chosen = family.find((p) => p !== chosen) ?? chosen;
   }
+  if (chosen === "piramide") return objective === "desarrollo_progresion" ? "piramide_asc" : "piramide_desc";
+  return chosen;
+}
+
+/**
+ * Formas VÁLIDAS para (nivel, zona, material, estilo), en orden de
+ * preferencia: primero la forma por defecto de nivel+objetivo, luego las
+ * afines al objetivo y después el resto, en el orden del catálogo.
+ */
+export function mainFormsFor(params: MainPatternForLevelParams): MainForm[] {
+  const n = Math.max(1, Math.min(10, Math.round(params.levelN)));
+  const eq = params.equipmentAvailable;
+  const eligible = MAIN_FORMS.filter(
+    (f) =>
+      f.minLevel <= n &&
+      f.zones.includes(params.zone) &&
+      (!f.equipment || !eq || eq.length === 0 || eq.includes(f.equipment)) &&
+      !(f.kind === "estilos" && params.strokeFocus && params.strokeFocus !== "estilos"),
+  );
+  const legacy = legacyFormId(n, params.objective, new Set(params.avoidPatterns ?? []));
+  const rank = (f: MainForm) => {
+    if (f.id === legacy) return 0;
+    const i = f.affinity.indexOf(params.objective);
+    return i === -1 ? 10 : 1 + i;
+  };
+  return eligible
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => rank(a.f) - rank(b.f) || a.i - b.i)
+    .map(({ f }) => f);
+}
+
+/**
+ * Elige la FORMA del MAIN y la CONSTRUYE dentro del volumen objetivo y las
+ * guardas. Es el punto de entrada que cablean `swim-generator.ts` y
+ * `edit-part.ts`.
+ *
+ * VARIEDAD (18-oct-2026): ya no hay una sola forma por (nivel, objetivo,
+ * zona). Entre las formas válidas (`mainFormsFor`) se descartan las que hay
+ * que evitar — por tipo (`avoidPatterns`), por id (`avoidForms`) o porque su
+ * notación ya se propuso (`avoidTexts`) — y de las que quedan se toma la
+ * primera, o la que diga la semilla. Orden de preferencia: forma y notación
+ * nuevas → forma nueva aunque la notación coincida con una ya salida (p.ej.
+ * progresivo tras recto: misma notación, otra nota) → todas (repetir es mejor
+ * que no devolver nada). Determinista: misma entrada, mismo main.
+ */
+export function mainPatternForLevel(params: MainPatternForLevelParams): MainPattern {
+  const { levelN, zone } = params;
+  const poolLenM = params.poolLenM ?? 25;
 
   // Volumen: ancla Z4-doctrina (mainVolumeForLevel) acotada a lo sumo al 70%
   // del volumen TOTAL de sesión de ese nivel (defaultVolumeForLevel) — evita
@@ -516,25 +843,25 @@ export function mainPatternForLevel(params: MainPatternForLevelParams): MainPatt
     Math.round(defaultVolumeForLevel(levelN) * 0.7),
   );
 
-  switch (chosen) {
-    case "recto":
-      return buildStraightSet(targetVolumeM, zone, poolLenM);
-    case "progresivo":
-      return buildProgressiveSet(targetVolumeM, zone, poolLenM);
-    case "roto":
-      return buildBrokenSet(targetVolumeM, zone, poolLenM);
-    case "compuesto":
-      return buildCompoundSet(targetVolumeM, zone, poolLenM);
-    case "piramide":
-      return buildPyramid(
-        targetVolumeM,
-        zone,
-        poolLenM,
-        objective === "desarrollo_progresion" ? "asc" : "desc",
-      );
-    default: {
-      const _exhaustive: never = chosen;
-      return buildStraightSet(targetVolumeM, zone, poolLenM);
-    }
+  const avoidKinds = new Set<string>(params.avoidPatterns ?? []);
+  const avoidForms = new Set(params.avoidForms ?? []);
+  const avoidTexts = new Set((params.avoidTexts ?? []).map(normalizeMainText));
+
+  const built: MainPattern[] = [];
+  for (const form of mainFormsFor(params)) {
+    const p = form.build(targetVolumeM, zone, poolLenM);
+    if (p) built.push(p.formId === form.id ? p : { ...p, formId: form.id });
   }
+  if (built.length === 0) return buildStraightSet(targetVolumeM, zone, poolLenM); // no debería pasar: "recto" vale siempre
+
+  const avoidedByForm = (p: MainPattern) => avoidKinds.has(p.pattern) || avoidForms.has(p.formId);
+  // Una forma evitada «arrastra» su notación: recto y progresivo (o recto con
+  // otra distancia y aletas) pueden escribirse IGUAL y diferir solo en la nota;
+  // si ya salió una, la otra no cuenta como variedad mientras quede otra cosa.
+  for (const p of built) if (avoidedByForm(p)) avoidTexts.add(normalizeMainText(p.text));
+  const notAvoided = built.filter((p) => !avoidedByForm(p));
+  const free = notAvoided.filter((p) => !avoidTexts.has(normalizeMainText(p.text)));
+  const pool = free.length > 0 ? free : notAvoided.length > 0 ? notAvoided : built;
+  const idx = params.seed === undefined ? 0 : seedHash(params.seed) % pool.length;
+  return pool[idx];
 }

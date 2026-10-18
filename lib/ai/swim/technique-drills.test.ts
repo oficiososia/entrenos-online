@@ -288,3 +288,81 @@ describe("missingTechniqueMetersQuestion", () => {
     expect(missingTechniqueMetersQuestion(null)).toMatch(/cuántos metros/i);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* 6. Memoria y semilla de pickDrills (18-oct-2026)                            */
+/* -------------------------------------------------------------------------- */
+
+describe("pickDrills — memoria y semilla", () => {
+  it("con la misma semilla elige lo mismo (determinista en tests)", () => {
+    const a = pickDrills(["agarre_codo_caido", "respiracion"], { count: 3, seed: 11 }).map((d) => d.id);
+    const b = pickDrills(["agarre_codo_caido", "respiracion"], { count: 3, seed: 11 }).map((d) => d.id);
+    expect(a).toEqual(b);
+  });
+
+  it("semillas distintas varían la elección", () => {
+    const sets = new Set(
+      Array.from({ length: 10 }, (_, i) => pickDrills(["agarre_codo_caido"], { count: 2, seed: i }).map((d) => d.id).join()),
+    );
+    expect(sets.size).toBeGreaterThan(1);
+  });
+
+  it("evita los ejercicios usados hace poco mientras la carencia tenga otros", () => {
+    const usados = pickDrills(["agarre_codo_caido"], { count: 3, seed: 1 }).map((d) => d.id);
+    const ahora = pickDrills(["agarre_codo_caido"], { count: 3, seed: 1, avoidIds: usados }).map((d) => d.id);
+    expect(ahora.length).toBeGreaterThan(0);
+    for (const id of ahora) expect(usados).not.toContain(id);
+  });
+
+  it("si la carencia SOLO tiene ejercicios ya usados, repite antes que dejarla sin atender", () => {
+    const todos = drillsForCarencia("entrada_mano").map((d) => d.id);
+    const picked = pickDrills(["entrada_mano"], { count: 1, seed: 2, avoidIds: todos });
+    expect(picked).toHaveLength(1);
+    expect(picked[0].carencias).toContain("entrada_mano");
+  });
+
+  it("dos peticiones seguidas por la misma carencia, pasando lo de la primera, no repiten", () => {
+    const primera = pickDrills(["patada"], { count: 2, seed: "conv-1" });
+    const segunda = pickDrills(["patada"], { count: 2, seed: "conv-1", avoidIds: primera.map((d) => d.id) });
+    expect(segunda.map((d) => d.id).some((id) => primera.some((p) => p.id === id))).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* 7. Revisión del repertorio y del verificador (18-oct-2026)                  */
+/* -------------------------------------------------------------------------- */
+
+describe("repertorio — correcciones del 18-oct", () => {
+  it("«entrada de mano» ya NO devuelve el punto muerto (catch-up): sus ejercicios hablan de la entrada", () => {
+    expect(drillById("catch_up")!.carencias).not.toContain("entrada_mano");
+    for (let i = 0; i < 20; i++) {
+      for (const d of pickDrills(["entrada_mano"], { count: 3, seed: i })) expect(d.id).not.toBe("catch_up");
+    }
+  });
+
+  it("el vocabulario del entrenador identifica sus ejercicios: PM, puntos muertos, PUÑOS, N1BZ, TUBO", () => {
+    expect(matchDrillsInText("4x50 PM").map((d) => d.id)).toEqual(["catch_up"]);
+    expect(matchDrillsInText("4x50 puntos muertos").map((d) => d.id)).toEqual(["catch_up"]);
+    expect(matchDrillsInText("4x25 PUÑOS").map((d) => d.id)).toEqual(["puno_cerrado"]);
+    expect(matchDrillsInText("4x50 N1BZ").map((d) => d.id)).toEqual(["un_brazo"]);
+    expect(matchDrillsInText("técnica con tubo").map((d) => d.id)).toEqual(["respiracion_snorkel_progresiva"]);
+  });
+
+  it("`PMD` (punto muerto DOBLE) es otro ejercicio suyo: no se lee como catch-up", () => {
+    expect(matchDrillsInText("4x75 25 PUÑOS - 25 PMD - 25 PROG").map((d) => d.id)).toEqual(["puno_cerrado"]);
+    expect(matchDrillsInText("punto muerto doble")).toEqual([]);
+  });
+
+  it("gana la coincidencia más larga: «rolido con snorkel» no cuenta además como «técnica con snorkel»", () => {
+    expect(matchDrillsInText("6x50 rolido con snorkel").map((d) => d.id)).toEqual(["rolido_snorkel"]);
+  });
+
+  it("un FOCO no es un ejercicio: «foco en el rolido» no cuela «rolido con snorkel»", () => {
+    expect(matchDrillsInText("6-1-6 alternando — foco en codo alto y rolido").map((d) => d.id)).toEqual(["seis_uno_seis"]);
+  });
+
+  it("palabra completa: un alias no muerde dentro de otra palabra", () => {
+    expect(matchDrillsInText("pmd")).toEqual([]);
+    expect(matchDrillsInText("tablas de multiplicar")).toEqual([]);
+  });
+});
