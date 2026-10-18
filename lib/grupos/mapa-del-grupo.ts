@@ -24,7 +24,7 @@ import { distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { sumarALoPuesto, tssDeTramo, type CargaColocada, type PedidoDeLaSesion } from "@/lib/periodization/carga-del-plan";
+import { sumarALoPuesto, sumarZonasALoPuesto, tssDeTramo, type CargaColocada, type PedidoDeLaSesion } from "@/lib/periodization/carga-del-plan";
 import { DISCIPLINAS_DE_RESISTENCIA, positivo } from "@/lib/periodization/totales-por-disciplina";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
@@ -216,7 +216,9 @@ export interface EntrenoDeReferencia {
  * duración × zona. Con duración pedida, la estructura (solo la principal)
  * suma el TSS de su resto con el MISMO pedido que le llega al atleta
  * (`PedidoDeLaSesion`: la pedida es su `planned_duration_s`). La fuerza no suma; un hueco de resistencia sin nada con
- * qué estimar es «sin TSS» (no cero). PURA.
+ * qué estimar es «sin TSS» (no cero). Lleva además lo puesto POR ZONA
+ * (`sumarZonasALoPuesto`, el mismo tramo), con lo que el mapa deduce una
+ * casilla en blanco. PURA.
  */
 export function cargaDeLosHuecos(
   huecos: ReadonlyArray<
@@ -235,8 +237,11 @@ export function cargaDeLosHuecos(
       h.duracionPedidaS != null && e
         ? { duracionS: h.duracionPedidaS, principal: e.principal ?? null, nivel: e.nivel ?? null, objetivoDelBloqueS: e.duracionS }
         : null;
-    const tss = tssDeTramo({ code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null }, pedido);
+    const tramo = { code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null };
+    const tss = tssDeTramo(tramo, pedido);
     sumarALoPuesto(c, fecha, tss, (segundos ?? 0) / 3600);
+    // Y por zona: de aquí deduce el mapa la casilla en blanco (casilla-deducida.ts).
+    sumarZonasALoPuesto(c, fecha, [tramo]);
   }
   return c;
 }

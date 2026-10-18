@@ -229,6 +229,8 @@ function Temporada({
             carreras: mapa.carreras,
             mezclasPorBanda: mapa.mezclasPorBanda,
             avisosDeLectura: mapa.avisosDeLectura,
+            // Lo puesto en sus huecos: de ahí deduce la tabla las casillas en blanco.
+            loPuestoDelPlan: mapa.grupo.colocada,
           },
           acciones: accionesDelGrupo(grupoId),
           nuevo: esNuevo,

@@ -8,6 +8,9 @@
  *     separado, `alternarZonaDeFoco`), «sin carga», «no entra» y nota. Elegir
  *     algo ya lo deja puesto; tocar otra vez lo elegido lo quita; «Vaciar» la
  *     deja en blanco. Los tres estados del modelo (`TiposDeBloque`) se deducen.
+ *     Si la casilla está en blanco y lo puesto en el bloque deja deducir su
+ *     zona (`casilla-deducida.ts`), esa zona sale PROPUESTA (borde de
+ *     puntos): tocarla la pone como cualquier otra.
  *   · `EditorDeBloque`: la celda de la fila «Bloque» — semanas (mueve el
  *     límite), DESCARGA (sin descarga, 2+1, 3+1, 4+1 o la del grupo:
  *     `descargas.ts`) y su PORCENTAJE (las horas de la descarga respecto a la
@@ -72,12 +75,15 @@ function Chip({
   children,
   etiqueta,
   className,
+  propuesta = false,
 }: {
   activo: boolean;
   onClick: () => void;
   children: React.ReactNode;
   etiqueta?: string;
   className?: string;
+  /** Propuesta (lo deducido de lo puesto), aún no elegida. */
+  propuesta?: boolean;
 }) {
   return (
     <button
@@ -85,9 +91,14 @@ function Chip({
       onClick={onClick}
       aria-pressed={activo}
       aria-label={etiqueta}
+      data-propuesta={propuesta && !activo ? "" : undefined}
       className={cn(
         "inline-flex min-h-8 items-center rounded border px-2 text-xs font-medium pointer-coarse:min-h-11 pointer-coarse:px-2.5",
-        activo ? "border-primary bg-primary/10 text-primary" : "border-border bg-background hover:bg-muted",
+        activo
+          ? "border-primary bg-primary/10 text-primary"
+          : propuesta
+            ? "border-dashed border-primary/70 bg-background italic text-primary hover:bg-muted"
+            : "border-border bg-background hover:bg-muted",
         className,
       )}
     >
@@ -144,6 +155,7 @@ export function EditorDeCasilla({
   casilla,
   onCambio,
   casillasCompletas,
+  zonaPropuesta = null,
 }: {
   deporte: DeporteDelMapa;
   /** El bloque: «Base 1 · 3 nov – 30 nov». */
@@ -151,6 +163,8 @@ export function EditorDeCasilla({
   casilla: CasillaDeResistencia | CasillaDeFuerza | null | undefined;
   onCambio: (c: CasillaDeResistencia | CasillaDeFuerza | null | undefined) => void;
   casillasCompletas: boolean;
+  /** La zona (o zonas) deducida de lo puesto, para una casilla en blanco (`casilla-deducida.ts`). */
+  zonaPropuesta?: readonly ZoneCode[] | null;
 }) {
   const tipos = { [deporte]: casilla } as Parameters<typeof estadoDeCasilla>[0];
   const estado = estadoDeCasilla(tipos, deporte);
@@ -191,6 +205,7 @@ export function EditorDeCasilla({
                 <Chip
                   key={z}
                   activo={zonas.includes(z)}
+                  propuesta={estado === "en_blanco" && (zonaPropuesta?.includes(z) ?? false)}
                   etiqueta={`${z} ${NOMBRE_DEL_DEPORTE[deporte].toLowerCase()}`}
                   className="justify-center pointer-coarse:min-w-11"
                   onClick={() => cambiar({ zona_foco: alternarZonaDeFoco(c.zona_foco, z) })}

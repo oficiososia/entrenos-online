@@ -61,6 +61,7 @@ import {
   medirAsignacion,
   segundosPorZona,
   type AsignacionContable,
+  type DisciplinaDeResistencia,
   type TramoMedido,
 } from "./totales-por-disciplina";
 
@@ -84,12 +85,33 @@ export interface PuestoDeSemana {
   horas: number;
 }
 
+/**
+ * Lo puesto en UNA zona de una disciplina un día: sus segundos (los de la
+ * cuenta única repartidos por `segundosPorZona`; 0 si nadie guardó la
+ * duración, como casi toda la natación) y su peso en SESIONES (cada tramo
+ * reparte 1 entre sus zonas con la misma proporción), para que lo no medido
+ * en tiempo también se vea.
+ */
+export interface ZonaPuesta {
+  segundos: number;
+  sesiones: number;
+}
+
+/** Día → disciplina de resistencia → zona («Z5») → lo puesto en ella. */
+export type LoPuestoPorZona = Record<string, Partial<Record<DisciplinaDeResistencia, Record<string, ZonaPuesta>>>>;
+
 /** Lo puesto, en TSS. Serializable (viaja al navegador). */
 export interface CargaColocada {
   /** TSS por día (`YYYY-MM-DD`) de las sesiones puestas que tienen TSS. */
   porDia: Record<string, number>;
   /** Por lunes ISO, solo las semanas con alguna sesión de resistencia puesta. */
   porSemana: Record<string, PuestoDeSemana>;
+  /**
+   * Lo puesto por día, disciplina y zona (`sumarZonasALoPuesto`): de aquí
+   * deduce el mapa la zona de una casilla en blanco
+   * (`mapa-temporada/casilla-deducida.ts`). Ausente = nada puesto con zona.
+   */
+  porZona?: LoPuestoPorZona;
 }
 
 export const CARGA_COLOCADA_VACIA: CargaColocada = { porDia: {}, porSemana: {} };
@@ -271,6 +293,35 @@ export function sumarALoPuesto(c: CargaColocada, fecha: string, tss: number | nu
   c.porDia[dia] = (c.porDia[dia] ?? 0) + tss;
 }
 
+/**
+ * Suma los tramos de UNA sesión a lo puesto por zona (`porZona`), con la
+ * cuenta única: el reparto por zona de `segundosPorZona` (la estructura si la
+ * hay; si no, la zona titular). Solo resistencia y solo zonas con nombre.
+ * Lo usan lo puesto al atleta (`cargaColocada`) y los huecos del grupo
+ * (`cargaDeLosHuecos`). Muta `c`.
+ */
+export function sumarZonasALoPuesto(
+  c: CargaColocada,
+  fecha: string,
+  tramos: ReadonlyArray<Pick<TramoMedido, "code" | "segundos" | "estructura" | "zona">>,
+): void {
+  const dia = fecha.slice(0, 10);
+  for (const t of tramos) {
+    if (!esDeResistencia(t.code)) continue;
+    const code = t.code as DisciplinaDeResistencia;
+    const total = t.segundos != null && t.segundos > 0 ? t.segundos : 0;
+    // El reparto con 1 «segundo»: la proporción de cada zona en la sesión.
+    for (const r of segundosPorZona({ segundos: 1, estructura: t.estructura, zona: t.zona })) {
+      const zona = r.zona?.trim().toUpperCase();
+      if (!zona || !(r.segundos > 0)) continue;
+      const porDisciplina = ((c.porZona ??= {})[dia] ??= {});
+      const z = ((porDisciplina[code] ??= {})[zona] ??= { segundos: 0, sesiones: 0 });
+      z.sesiones += r.segundos;
+      z.segundos += r.segundos * total;
+    }
+  }
+}
+
 /** Lo puesto, día a día y en TSS (paso 1). `desde`/`hasta` acotan las fechas (incluidas). */
 export function cargaColocada(
   asignaciones: Iterable<AsignacionConCarga>,
@@ -284,6 +335,7 @@ export function cargaColocada(
     const m = medidaDeCarga(a);
     if (m === undefined) continue;
     sumarALoPuesto(c, fecha, m.tss, m.horas);
+    sumarZonasALoPuesto(c, fecha, medirAsignacion(a)?.tramos ?? []);
   }
   return c;
 }
