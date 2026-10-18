@@ -1,0 +1,49 @@
+# Pendientes
+
+Lista viva de lo que queda por hacer, acordado con el entrenador. Se tacha (o se
+borra) al cerrarlo. Última revisión: 18-oct-2026.
+
+## Bloqueado (necesita una acción fuera del código)
+
+- **Migración `20261018190000_semana_tipo_y_tecnica_por_mesociclo`** sin aplicar
+  en producción (el intento del 18-oct se canceló; verificado que no se aplicó).
+  Sin ella, la semana tipo y la técnica por mesociclo no se pueden guardar y todo
+  hereda la del grupo.
+- **Librería de ejercicios ExerciseDB (AscendAPI)** — la red del entorno de
+  Claude Code no deja salir a `oss.exercisedb.dev`, `static.exercisedb.dev` ni
+  `ascendapi.com`, y el entrenador no ha podido añadirlos a los dominios
+  permitidos. Plan acordado cuando haya acceso (o con el JSON descargado):
+  - Los ejercicios y los nombres del entrenador mandan (`lib/strength/catalog.ts`);
+    cada uno lleva solo una referencia OPCIONAL a su ficha de ExerciseDB (id,
+    músculos, GIF 180p). No se copian las ~1.500 fichas.
+  - Licencia: gratis solo para uso personal/no comercial, con mención a
+    AscendAPI obligatoria; comercial/SaaS exige plan de pago en RapidAPI. Hoy la
+    app es para uso propio del entrenador; si se comercializa, se quita la
+    referencia (decisión del entrenador, 18-oct-2026).
+- **Claves para probar en vivo** (`OPENAI_API_KEY`, Supabase, usuario E2E) como
+  secretos del entorno: sin ellas no se ha probado la IA ni la app real.
+- **500 en el despliegue de Preview de Vercel** — hipótesis sin verificar: faltan
+  variables de entorno en Preview.
+
+## En curso (18-oct-2026)
+
+- **Swim Pro**: principal variado (más formas, sin repetir), ejercicios de técnica
+  solo del repertorio también en sesiones y bloques, carencias guardadas en la
+  sesión completa, memoria para no repetir ejercicios, revisión del repertorio.
+- **Fuerza según el corpus del entrenador** (83 sesiones 2024-26): ejercicios con
+  sus nombres, peldaño 4x8(16)@70%, formatos circuito y acumulado, rotación de
+  variantes, texto «4 x 6 (12) ~75% 1RM. R:25"/3m00».
+
+## Por hacer
+
+- Swim Pro y cálculo de niveles: respetar la piscina de 50 m (hoy solo lo hace
+  «Pide un entreno»).
+- «Pide un entreno»: llevar la técnica también al calentamiento (hoy solo a la
+  serie principal).
+- Revisar con el entrenador los emparejamientos carencia → material deducidos del
+  repertorio (p. ej. «entrada de mano» → PM/PMD).
+- «＋» del calendario del atleta: usar la semana tipo de su grupo por mesociclo.
+- Editor de técnica por mesociclo: avisar o guardar al cambiar de chip con cambios
+  sin guardar.
+- Fuerza en «Pide un entreno» (hoy no reconoce gimnasio) y 1RM por atleta para
+  dar kilos.
