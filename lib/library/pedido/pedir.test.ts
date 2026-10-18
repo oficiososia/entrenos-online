@@ -71,6 +71,26 @@ describe("proponer", () => {
     expect((ia.mock.calls[1] as unknown as [EntradaDelPedido])[0].ritmoSegPor100).toBeNull();
   });
 
+  it("en el agua pasa la técnica a la IA y la propuesta lleva su línea; fuera del agua, ni una cosa ni otra", async () => {
+    const propuesta = {
+      principal: "8x100Z2 PL TABLA",
+      contexto: null,
+      zonaDelResto: null,
+      verificacion: { ok: true, violaciones: [], medida: {} as never, marco: null, duplicadoDe: null },
+      escalera: null,
+      violaciones: [],
+      ok: true,
+    };
+    const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: true, intentos: 1, costeUsd: null, propuesta }));
+    const tecnica = { grupo: { nombre: "Máster", tecnica: { carencias: ["patada" as const], nota: null }, delMesociclo: true }, atleta: null };
+    const r = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica }, { proponer: ia });
+    expect((ia.mock.calls[0] as unknown as [EntradaDelPedido])[0].tecnica).toEqual(tecnica);
+    expect(r.ok && r.data.propuesta?.tecnica).toBe("Técnica: grupo Máster, este mesociclo (Patada)");
+    const b = await proponer({} as never, { texto: "2 h bici series Z4", tecnica }, { proponer: ia });
+    expect((ia.mock.calls[1] as unknown as [EntradaDelPedido])[0].tecnica).toBeUndefined();
+    expect(b.ok && b.data.propuesta && "tecnica" in b.data.propuesta).toBe(false);
+  });
+
   it("si la IA falla sin propuesta, devuelve el motivo corto", async () => {
     const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: false, propuesta: null, error: "La IA no ha devuelto un entreno. Inténtalo de nuevo.", intentos: 1, costeUsd: null }));
     const r = await proponer({} as never, { texto: "2 h bici series Z4" }, { proponer: ia });

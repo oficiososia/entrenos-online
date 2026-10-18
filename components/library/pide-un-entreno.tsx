@@ -18,7 +18,9 @@
  *     baldosas de deporte: con lo elegido (`disciplina`, `zona`, `objetivo`),
  *     `paraQuien` (el nivel del atleta, o los niveles del grupo con N10 de
  *     referencia), `bloque` de la semana y `onPoner`, que pone la sesión en su
- *     hueco como el «Poner» del pop-up;
+ *     hueco como el «Poner» del pop-up; `para` y `fecha` (el día del hueco)
+ *     dicen al servidor de quién leer la piscina y, en natación, la técnica
+ *     que rige, y la propuesta enseña una línea «Técnica: …» si la hubo;
  *   · la biblioteca (`PideUnEntrenoEnLaBiblioteca`, en la cabecera del
  *     catálogo, app/(app)/library/page.tsx): sin `onPoner`, solo busca y
  *     guarda.
@@ -140,6 +142,8 @@ export interface PideUnEntrenoProps {
    * piscina guardada (25 o 50) para la natación; la dicha en el pedido manda.
    */
   para?: { tipo: "atleta" | "grupo" | "plan"; id: string } | null;
+  /** El día del hueco (YYYY-MM-DD): en natación, el mesociclo cuya técnica rige. */
+  fecha?: string | null;
   /** La semana del bloque: en la 1, la IA propone también la escalera. */
   bloque?: { semana: number; semanas: number; patron: PatronDeDescarga | null } | null;
   /** «Poner». Sin él (la biblioteca) no hay botón. */
@@ -227,6 +231,7 @@ export function PideUnEntreno({
   objetivo = null,
   bloque = null,
   para = null,
+  fecha = null,
   onPoner,
   onGuardado,
   textoInicial = "",
@@ -256,7 +261,7 @@ export function PideUnEntreno({
   const [proponiendo, setProponiendo] = React.useState(false);
   const [errorDeLaIA, setErrorDeLaIA] = React.useState<string | null>(null);
   const siguienteId = React.useRef(1);
-  const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque, para };
+  const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque, para, fecha };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
 
@@ -945,6 +950,7 @@ function FilaPropuesta({
         <tr className="border-b border-border/60">
           <td colSpan={4} className="pb-3">
             <div className="flex flex-col gap-2">
+              {propuesta.tecnica ? <p className="text-xs text-muted-foreground">{propuesta.tecnica}</p> : null}
               <SesionEditable texto={textoDeLaSesion(enPantalla)} onCambiar={editarLoQueSeCopia} avisos={avisosDeLaSesion} bloqueado={trabajando} />
 
               <table className="w-full border-collapse text-xs" aria-label={conEscalera ? "Escalera del bloque" : "Principal"}>

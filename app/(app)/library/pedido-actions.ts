@@ -8,7 +8,9 @@
  *   `proponerConIA`        — «Proponer uno nuevo»: una propuesta de la IA por
  *                            pulsación (con su reintento), verificada, que no
  *                            repite lo encontrado ni lo ya propuesto (`excluir`).
- *                            Con tope de llamadas por minuto.
+ *                            Con tope de llamadas por minuto. En natación, con
+ *                            la técnica guardada que rige para quien se pide y
+ *                            el día del hueco (`leerTecnicaDelPedido`).
  *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
  *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
  *                            lector de reglas vuelve a leerlo en la pantalla.
@@ -37,6 +39,8 @@ import { filaDelEncontrado, type FilaDelPedido } from "@/lib/library/pedido/busc
 import { leerPedido, type Pedido } from "@/lib/library/pedido/leer-pedido";
 import type { Piscina } from "@/lib/athletes/piscina-natacion";
 import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
+import { leerTecnicaDelPedido } from "@/lib/library/pedido/tecnica-queries";
+import type { TecnicaDelPedido } from "@/lib/library/pedido/tecnica";
 import { buscar, proponer, type PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
 import {
   deshacerPropuesta,
@@ -74,7 +78,13 @@ const pedidoSchema = z.object({
    * del atleta solo sabe su plan). De ahí, su piscina guardada.
    */
   para: z.object({ tipo: z.enum(["atleta", "grupo", "plan"]), id: z.string().uuid() }).nullable().optional(),
+  /** El día del hueco (YYYY-MM-DD): de ahí, el mesociclo cuya técnica rige. */
+  fecha: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().optional(),
 });
+
+function esDeNatacion(datos: z.output<typeof pedidoSchema>): boolean {
+  return leerPedido(datos.texto, { disciplina: datos.disciplina ?? null }).disciplina === "natacion";
+}
 
 /**
  * La piscina guardada del atleta o del grupo para el que se pide; sin
@@ -86,7 +96,7 @@ async function piscinaGuardada(
   datos: z.output<typeof pedidoSchema>,
 ): Promise<Piscina | null> {
   if (!datos.para) return null;
-  if (leerPedido(datos.texto, { disciplina: datos.disciplina ?? null }).disciplina !== "natacion") return null;
+  if (!esDeNatacion(datos)) return null;
   let turno: { athleteId?: string | null; groupId?: string | null } =
     datos.para.tipo === "grupo" ? { groupId: datos.para.id } : { athleteId: datos.para.id };
   if (datos.para.tipo === "plan") {
@@ -96,6 +106,20 @@ async function piscinaGuardada(
   const r = await leerPiscinaDelTurno(supabase, turno);
   if (r.aviso) console.warn("[pide-un-entreno]", r.aviso);
   return r.piscina;
+}
+
+/**
+ * La técnica de natación que rige para quien se pide (foco del grupo +
+ * adaptaciones del atleta); sin `para`, o si no es natación, ni se lee.
+ * Fail-soft: si no se puede leer, se pide sin técnica.
+ */
+async function tecnicaDelPedido(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  datos: z.output<typeof pedidoSchema>,
+): Promise<TecnicaDelPedido | null> {
+  if (!datos.para || !esDeNatacion(datos)) return null;
+  return leerTecnicaDelPedido(supabase, userId, datos.para, datos.fecha ?? null);
 }
 
 export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
@@ -135,7 +159,8 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
   try {
     const supabase = await createClient();
-    const r = await proponer(supabase, { ...p.data, piscinaGuardada: await piscinaGuardada(supabase, p.data) }, { userId: user.id });
+    const [piscina, tecnica] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaDelPedido(supabase, user.id, p.data)]);
+    const r = await proponer(supabase, { ...p.data, piscinaGuardada: piscina, tecnica }, { userId: user.id });
     if (!r.ok) return r;
     const d = r.data;
     const busqueda: BusquedaEnPantalla = {
