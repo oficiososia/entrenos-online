@@ -272,6 +272,8 @@ export function datosDelMapaDelAtleta(leido: Extract<MapaDelAtletaLeido, { estad
     carreras: leido.carreras,
     mezclasPorBanda: leido.mezclasPorBanda,
     avisosDeLectura: leido.avisosDeLectura,
+    // Lo puesto a él: de ahí deduce la tabla las casillas en blanco.
+    loPuestoDelPlan: atleta.colocada ?? null,
   };
 }
 

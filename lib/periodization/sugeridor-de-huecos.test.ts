@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
+import { reglaDelRegistro } from "./registro-de-sugerencias";
 import {
+  casillasParaElSugeridor,
   claveDeHistorial,
   sugerirParaElHueco,
   type ContextoDelHueco,
@@ -273,5 +275,107 @@ describe("sugerirParaElHueco — contrato", () => {
         expect(e.texto).not.toMatch(/Lo que pide la semana|Sin Foto|Otra familia para el mismo hueco/);
       }
     }
+  });
+});
+
+describe("sugerirParaElHueco — (0) el mapa del bloque manda", () => {
+  const conZ7 = [...INDEX, ...escalera("car-z7", 3, 7, 14, 501, 3)];
+  const deCarrera = (ctx: ContextoDelHueco) => sugerirParaElHueco(ctx).find((d) => d.disciplina === "carrera")!.sugerencias;
+
+  it("con una zona de foco, su entreno de esa zona va PRIMERO, a su nivel, con «mapa: Z5»", () => {
+    const s = deCarrera(contexto({ mapaDelBloque: { carrera: { zonas: ["Z5"], sinCarga: false } } }));
+    const primera = s[0]!;
+    expect(primera.regla).toBe("mapa_del_bloque");
+    expect(primera.zona).toBe("Z5");
+    expect(primera.nivel).toBe(4);
+    expect(primera.workoutId).toBeGreaterThanOrEqual(201);
+    expect(primera.workoutId).toBeLessThanOrEqual(206);
+    expect(textos(primera)[0]).toBe("mapa: Z5");
+    expect(primera.peldano?.total).toBe(6);
+  });
+
+  it("gana a lo del mismo día de la semana pasada", () => {
+    const s = deCarrera(
+      contexto({
+        index: conZ7,
+        anteriorMismoDia: [SERIES_DEL_MARTES],
+        anteriorSemana: [SERIES_DEL_MARTES],
+        mapaDelBloque: { carrera: { zonas: ["Z7"], sinCarga: false } },
+      }),
+    );
+    expect(s[0]!.regla).toBe("mapa_del_bloque");
+    expect(s[1]!.regla).toBe("semana_anterior");
+  });
+
+  it("con dos zonas («Z5,Z7»), una sugerencia por zona, en orden", () => {
+    const s = deCarrera(contexto({ index: conZ7, mapaDelBloque: { carrera: { zonas: ["Z5", "Z7"], sinCarga: false } } }));
+    expect(s.slice(0, 2).map((x) => [x.regla, x.zona, textos(x)[0]])).toEqual([
+      ["mapa_del_bloque", "Z5", "mapa: Z5"],
+      ["mapa_del_bloque", "Z7", "mapa: Z7"],
+    ]);
+  });
+
+  it("«sin carga»: ninguna regla sugiere calidad en esa disciplina (ni el mapa, ni la Foto, ni la semana pasada)", () => {
+    const s = deCarrera(
+      contexto({
+        anteriorMismoDia: [SERIES_DEL_MARTES],
+        anteriorSemana: [SERIES_DEL_MARTES],
+        rejilla: [
+          { disciplina: "carrera", zona: "Z5", sesiones: 1 },
+          { disciplina: "carrera", zona: "Z2", sesiones: 2 },
+        ],
+        mapaDelBloque: { carrera: { zonas: ["Z5"], sinCarga: true } },
+      }),
+    );
+    expect(s.length).toBeGreaterThan(0);
+    expect(s.every((x) => x.regla !== "mapa_del_bloque")).toBe(true);
+    expect(s.every((x) => Number(x.zona?.slice(1)) < 3)).toBe(true);
+  });
+
+  it("en descarga se respeta lo de siempre: el foco por encima del tope no se sugiere", () => {
+    const base = contexto();
+    base.semana = { ...base.semana, deload: true };
+    const conMapa = { ...base, mapaDelBloque: { carrera: { zonas: ["Z5"], sinCarga: false } } };
+    expect(sugerirParaElHueco(conMapa)).toEqual(sugerirParaElHueco(base));
+  });
+
+  it("en descarga, un foco dentro del tope sí sale", () => {
+    const base = contexto();
+    base.semana = { ...base.semana, deload: true };
+    const s = deCarrera({ ...base, mapaDelBloque: { carrera: { zonas: ["Z2"], sinCarga: false } } });
+    expect(s[0]!.regla).toBe("mapa_del_bloque");
+    expect(s[0]!.zona).toBe("Z2");
+  });
+
+  it("sin casilla (o sin poder leerla) todo es como hoy", () => {
+    const conLaPasada = { anteriorMismoDia: [SERIES_DEL_MARTES], anteriorSemana: [SERIES_DEL_MARTES] };
+    const hoy = sugerirParaElHueco(contexto(conLaPasada));
+    expect(sugerirParaElHueco(contexto({ ...conLaPasada, mapaDelBloque: null }))).toEqual(hoy);
+    // La casilla de OTRA disciplina no toca a la carrera.
+    const otra = sugerirParaElHueco(contexto({ ...conLaPasada, mapaDelBloque: { natacion: { zonas: ["Z1"], sinCarga: false } } }));
+    expect(otra.find((d) => d.disciplina === "carrera")).toEqual(hoy.find((d) => d.disciplina === "carrera"));
+  });
+});
+
+describe("casillasParaElSugeridor", () => {
+  it("traduce las casillas del bloque: zonas (una o varias) y «sin carga»; lo demás no cuenta", () => {
+    expect(
+      casillasParaElSugeridor({
+        carrera: { fase: "base", zona_foco: ["Z5", "Z7"] },
+        natacion: { carga: "sin_carga" },
+        ciclismo: { fase: "base" },
+        gimnasio: { fase: "mxs" },
+      }),
+    ).toEqual({ carrera: { zonas: ["Z5", "Z7"], sinCarga: false }, natacion: { zonas: [], sinCarga: true } });
+    expect(casillasParaElSugeridor({})).toBeNull();
+    expect(casillasParaElSugeridor(null)).toBeNull();
+    expect(casillasParaElSugeridor({ carrera: null })).toBeNull();
+  });
+});
+
+describe("reglaDelRegistro", () => {
+  it("la regla del mapa se registra como «fase_y_semana» (el CHECK del registro no la admite); las demás, tal cual", () => {
+    expect(reglaDelRegistro("mapa_del_bloque")).toBe("fase_y_semana");
+    expect(reglaDelRegistro("semana_anterior")).toBe("semana_anterior");
   });
 });

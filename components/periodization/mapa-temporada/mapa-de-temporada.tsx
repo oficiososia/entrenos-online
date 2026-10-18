@@ -548,6 +548,7 @@ export function MapaDeTemporada({
         horasDeReferencia={atleta?.horas ?? datos.dueno.horas}
         cicloPorDefecto={datos.dueno.ciclo}
         casillasCompletas={plan ? plan.casillasCompletas : true}
+        loPuesto={datos.loPuestoDelPlan?.porZona ?? null}
         verComoNombre={atleta?.nombre ?? null}
         hoy={datos.hoy}
         semanaAbierta={semanaAbierta}

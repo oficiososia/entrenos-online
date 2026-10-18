@@ -161,6 +161,13 @@ export interface DatosDelMapa {
   mezclasPorBanda: MezclasPorBanda;
   /** Avisos de lectura que no tumban la pantalla. */
   avisosDeLectura: string[];
+  /**
+   * Lo PUESTO en el calendario del dueño (en el grupo, sus huecos; en el plan
+   * de un atleta, lo suyo), la MISMA carga que alimenta la forma: con su
+   * `porZona` la tabla deduce las casillas en blanco y marca las que no
+   * cuadran (`casilla-deducida.ts`). Ausente o `null` = no se deduce nada.
+   */
+  loPuestoDelPlan?: CargaColocada | null;
 }
 
 /** Lo que devuelve la vista previa de guardar. */

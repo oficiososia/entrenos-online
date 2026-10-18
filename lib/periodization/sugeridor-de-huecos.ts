@@ -27,6 +27,17 @@
  *    que ya calcula el motor por fase y tipo de semana (carga/descarga).
  *
  * ── LAS REGLAS (en orden de peso) ────────────────────────────────────────────
+ *  (0) `mapa_del_bloque` — EL MAPA MANDA (decisión del entrenador, 18-oct-2026:
+ *      «conectar los dos sistemas»). Si la casilla del mapa de temporada del
+ *      bloque de esta semana, para esa disciplina, tiene zona(s) de foco, se
+ *      sugieren PRIMERO sus entrenos de esa zona, con la celda a su nivel y el
+ *      peldaño de su semana: el mismo camino que (b) (`celdaASuNivel`). Una
+ *      por zona («Z5,Z7» → dos), etiqueta «mapa: Z5». Si la casilla dice «sin
+ *      carga», NINGUNA regla sugiere calidad (zona ≥ Z3) en esa disciplina. En
+ *      descarga, lo de siempre: el foco solo se sugiere si no pasa de
+ *      `zonaMaxEnDescarga`. Sin casilla (o sin leerla), todo como antes. La
+ *      casilla la lee el cargador (`leerCasillas`) y la traduce
+ *      `casillasParaElSugeridor`.
  *  (a) `semana_anterior` — lo que tenía ESE MISMO DÍA la semana pasada, en su
  *      misma familia, con el peldaño que toca esta semana (+1 dentro del
  *      bloque; mismo peldaño al empezar bloque; baja en descarga). Vale para
@@ -57,6 +68,9 @@ import type { PlanPhase } from "./discipline-volume";
 import { proyectarFila, tituloDeDosisDeFuerza, type SemanaDestino } from "./proyectar-semana";
 import { resolveCatalogWorkout, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { zoneNumber } from "@/lib/zones";
+import { ZONA_MINIMA_DE_CALIDAD } from "./mapa-temporada/casilla-deducida";
+import type { TiposDeBloque } from "./mapa-temporada/tipos";
+import { zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -71,7 +85,8 @@ export interface ParametrosSugeridor {
   maxPorDisciplina: number;
   /** Mínimo al que se intenta llegar rellenando con la regla de nivel. */
   minPorDisciplina: number;
-  /** Peso de base de cada regla. */
+  /** Peso de base de cada regla. La (0), la del mapa, por encima de todas. */
+  puntosMapaDelBloque: number;
   puntosSemanaAnterior: number;
   puntosFotoDeLaSemana: number;
   puntosNivel: number;
@@ -88,12 +103,15 @@ export interface ParametrosSugeridor {
   zonasPorDefecto: string[];
   /** Zonas que la regla de nivel usa para rellenar en semana de carga. */
   zonasDeRelleno: string[];
+  /** Zona más baja que es CALIDAD: lo que «sin carga» en el mapa no deja sugerir. */
+  zonaMinimaDeCalidad: number;
 }
 
 export const PARAMETROS_SUGERIDOR: ParametrosSugeridor = {
   disciplinas: ["natacion", "carrera", "ciclismo", "fuerza"],
   maxPorDisciplina: 5,
   minPorDisciplina: 2,
+  puntosMapaDelBloque: 120,
   puntosSemanaAnterior: 100,
   puntosFotoDeLaSemana: 70,
   puntosNivel: 40,
@@ -104,6 +122,7 @@ export const PARAMETROS_SUGERIDOR: ParametrosSugeridor = {
   zonaMaxEnDescarga: 2,
   zonasPorDefecto: ["Z2", "Z1"],
   zonasDeRelleno: ["Z2", "Z1", "Z3"],
+  zonaMinimaDeCalidad: ZONA_MINIMA_DE_CALIDAD,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -147,6 +166,33 @@ export interface CasillaDeLaFoto {
   sesiones: number;
 }
 
+/** La casilla del mapa de temporada de una disciplina, en lo que al sugeridor le importa. */
+export interface CasillaDelMapaParaSugerir {
+  /** Sus zonas de foco, de Z1 a Z8 (vacío = ninguna). */
+  zonas: string[];
+  /** «sin carga, solo rodajes»: no se sugiere calidad. */
+  sinCarga: boolean;
+}
+
+export type CasillasDelMapa = Partial<Record<Exclude<DisciplinaSugerible, "fuerza">, CasillaDelMapaParaSugerir>>;
+
+/**
+ * Las casillas del bloque (`TiposDeBloque`, leídas con `leerCasillas`) → lo
+ * que usa la regla (0). Solo las que dicen zona o «sin carga». PURA.
+ */
+export function casillasParaElSugeridor(tipos: TiposDeBloque | null | undefined): CasillasDelMapa | null {
+  if (!tipos) return null;
+  const out: CasillasDelMapa = {};
+  for (const d of ["natacion", "ciclismo", "carrera"] as const) {
+    const c = tipos[d];
+    if (!c) continue;
+    const zonas = zonasDeFoco(c.zona_foco);
+    const sinCarga = c.carga === "sin_carga";
+    if (zonas.length > 0 || sinCarga) out[d] = { zonas, sinCarga };
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export interface HistorialDeFamilia {
   puestas: number;
   descartadas: number;
@@ -180,13 +226,19 @@ export interface ContextoDelHueco {
   };
   /** Clave `fase|disciplina|familia` → lo que hizo con ella. Vacío sin registro. */
   historial: ReadonlyMap<string, HistorialDeFamilia>;
+  /**
+   * La casilla del mapa de temporada del bloque de esta semana, por
+   * disciplina (regla 0). `null`/ausente = sin casilla o no se pudo leer:
+   * todo como antes.
+   */
+  mapaDelBloque?: CasillasDelMapa | null;
 }
 
 /* -------------------------------------------------------------------------- */
 /* La salida                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type ReglaSugerencia = "semana_anterior" | "fase_y_semana" | "nivel";
+export type ReglaSugerencia = "mapa_del_bloque" | "semana_anterior" | "fase_y_semana" | "nivel";
 
 /**
  * Una etiqueta del porqué: dos o tres palabras o un número, nunca una frase.
@@ -273,6 +325,16 @@ function peldanoTexto(de: number | null, a: number | null, total: number): strin
 }
 
 const dato = (texto: string): EtiquetaDeSugerencia => ({ texto, aviso: false });
+
+/** ¿Es calidad (zona ≥ `zonaMinimaDeCalidad`)? */
+function esCalidad(zona: string | null, p: ParametrosSugeridor): boolean {
+  return (zoneNumber(zona) ?? 0) >= p.zonaMinimaDeCalidad;
+}
+
+/** ¿Dice el mapa «sin carga» para esta disciplina? Entonces no se sugiere calidad. */
+function sinCargaEnElMapa(ctx: ContextoDelHueco, disciplina: DisciplinaSugerible): boolean {
+  return disciplina !== "fuerza" && ctx.mapaDelBloque?.[disciplina]?.sinCarga === true;
+}
 const aviso = (texto: string): EtiquetaDeSugerencia => ({ texto, aviso: true });
 
 /** Las etiquetas no vacías, en orden. */
@@ -544,9 +606,25 @@ function reglaFaseYNivel(
     return true;
   };
 
+  // «sin carga» en el mapa: ninguna regla sugiere calidad en esta disciplina.
+  const sinCarga = sinCargaEnElMapa(ctx, disciplina);
+  const permitida = (z: string) => !sinCarga || !esCalidad(z, p);
+
+  // (0) el mapa manda: una por zona de foco de su casilla, con la celda a su
+  // nivel y el peldaño de su semana (el mismo camino que (b)). En descarga, lo
+  // de siempre: nada por encima de `zonaMaxEnDescarga`.
+  const casilla = ctx.mapaDelBloque?.[disciplina];
+  if (casilla && !sinCarga) {
+    casilla.zonas
+      .filter((z) => !ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga)
+      .forEach((z, i) => {
+        empujar(z, "mapa_del_bloque", [dato(`mapa: ${z}`)], p.puntosMapaDelBloque - i, ctx.semana.weekInBlock + 53 + i * 37);
+      });
+  }
+
   // (b) lo que pide la semana: una por zona pedida; si sobra hueco, una
   // segunda familia de la primera zona (la que más falta).
-  const pedidas = zonasQuePideLaSemana(ctx, disciplina, p);
+  const pedidas = zonasQuePideLaSemana(ctx, disciplina, p).filter((z) => permitida(z.zona));
   pedidas.forEach((z, i) => {
     empujar(z.zona, "fase_y_semana", [z.origen], p.puntosFotoDeLaSemana - i, ctx.semana.weekInBlock + i * 37);
   });
@@ -562,7 +640,7 @@ function reglaFaseYNivel(
 
   // (c) relleno a su nivel hasta el mínimo.
   const zonasRelleno = p.zonasDeRelleno.filter(
-    (z) => !ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga,
+    (z) => (!ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga) && permitida(z),
   );
   let intento = 0;
   while (yaSugeridos.length + out.length < p.minPorDisciplina && intento < zonasRelleno.length * 2) {
@@ -623,7 +701,9 @@ export function sugerirParaElHueco(
   ];
 
   return orden.map((disciplina) => {
-    const deAqui = anterior.filter((s) => s.disciplina === disciplina);
+    // «sin carga» en el mapa: tampoco la calidad de la semana pasada.
+    const sinCarga = sinCargaEnElMapa(ctx, disciplina);
+    const deAqui = anterior.filter((s) => s.disciplina === disciplina && !(sinCarga && esCalidad(s.zona, p)));
     const resto = disciplina === "fuerza" ? [] : reglaFaseYNivel(ctx, disciplina, deAqui, p);
     const todas = [...deAqui, ...resto]
       .map((s) => aplicarHistorial(s, ctx, p))

@@ -47,6 +47,7 @@ import {
 import {
   marcarDesenlace,
   marcarPorSesion,
+  reglaDelRegistro,
   registrarMostradas,
   type FilaDeDecision,
 } from "@/lib/periodization/registro-de-sugerencias";
@@ -117,7 +118,7 @@ export async function sugerenciasParaElHueco(input: {
     dia_semana: datos.data.diaSemana,
     disciplina: s.disciplina,
     fase: ctx.semana.faseCodigo,
-    regla: s.regla,
+    regla: reglaDelRegistro(s.regla),
     workout_id: s.workoutId,
     familia: s.familia,
     copiar_de: s.copiarDe,

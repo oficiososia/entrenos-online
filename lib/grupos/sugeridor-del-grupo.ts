@@ -13,6 +13,8 @@
  *     hueco guarda la escalera y el peldaño; cada atleta lo recibirá a su
  *     nivel al aplicar, así que el nivel de referencia solo elige qué entreno
  *     ve el entrenador al ponerlo;
+ *   · la casilla del MAPA del bloque (regla 0, el mapa manda): la del plan
+ *     del grupo, con el mismo cargador que el atleta (`cargarCasillasDelBloque`);
  *   · sin Foto (el plan del grupo no tiene rejilla) y sin historial de
  *     decisiones (el registro es por atleta).
  * Devuelve además el menú del selector del diálogo (deporte → zona → tipo,
@@ -28,7 +30,11 @@ import {
   type ContextoDelHueco,
   type SesionPuesta,
 } from "@/lib/periodization/sugeridor-de-huecos";
-import { adornarSugerencias, type SugerenciasParaPantalla } from "@/lib/periodization/sugeridor-de-huecos-datos";
+import {
+  adornarSugerencias,
+  cargarCasillasDelBloque,
+  type SugerenciasParaPantalla,
+} from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { MenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco";
 import { cargarMenuDeLaBiblioteca } from "@/lib/periodization/selector-del-hueco-datos";
@@ -101,7 +107,7 @@ export async function sugerenciasParaHuecoDelGrupo(
   if (!destino) return { ok: false, error: "No he podido situar la semana en su bloque." };
 
   const microIds = anterior ? [esta.id, anterior.id] : [esta.id];
-  const [index, t, hRes, mRes, faseRes] = await Promise.all([
+  const [index, t, hRes, mRes, faseRes, mapaDelBloque] = await Promise.all([
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
     leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", microIds).is("borrado_en", null)),
@@ -111,6 +117,7 @@ export async function sugerenciasParaHuecoDelGrupo(
       .select("mesocycles ( training_phases ( code, name ) )")
       .eq("id", esta.id)
       .maybeSingle(),
+    cargarCasillasDelBloque(supabase, esta.mesocycle_id),
   ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
@@ -186,6 +193,7 @@ export async function sugerenciasParaHuecoDelGrupo(
       nivelNPorId: t.nByLevelId,
     },
     historial: new Map(),
+    mapaDelBloque,
   };
 
   const crudas = sugerirParaElHueco(ctx);

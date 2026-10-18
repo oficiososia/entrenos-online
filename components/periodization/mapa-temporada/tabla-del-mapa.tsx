@@ -19,7 +19,10 @@
  * en la semana abierta, en hoy o en el inicio del plan.
  *
  * Gestos (los decide `mapa-de-temporada.tsx` con `onCambio`):
- *   · tocar la celda de un deporte → pop-up SOLO de ese deporte;
+ *   · tocar la celda de un deporte → pop-up SOLO de ese deporte. Si está en
+ *     blanco y en el bloque hay calidad puesta, enseña la zona deducida de lo
+ *     puesto («Z5 · puesto», `casilla-deducida.ts`, `contenido-de-casilla.tsx`)
+ *     y el pop-up la propone; si es suya y no cuadra, lleva un punto;
  *   · tocar la del bloque → el de sus semanas, descarga, nombre y horas;
  *   · ARRASTRAR el asa del límite de un bloque (dedo o ratón, 44 px, por
  *     semanas) → el mismo cambio que «semanas − N +» del pop-up
@@ -85,7 +88,9 @@ import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
 import { EditorDeBloque, EditorDeCasilla, EditorDeHorasDeSemana } from "./editor-de-bloque";
 import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
-import { esEstimada } from "@/lib/periodization/carga-del-plan";
+import { esEstimada, type LoPuestoPorZona } from "@/lib/periodization/carga-del-plan";
+import { claveDeLectura, lecturasDelBorrador } from "@/lib/periodization/mapa-temporada/casilla-deducida";
+import { ContenidoDeCasilla, etiquetaDeLectura } from "./contenido-de-casilla";
 
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
@@ -127,6 +132,7 @@ export function TablaDelMapa({
   horasDeReferencia,
   cicloPorDefecto,
   casillasCompletas,
+  loPuesto = null,
   verComoNombre,
   hoy,
   semanaAbierta,
@@ -142,6 +148,8 @@ export function TablaDelMapa({
   horasDeReferencia: number | null;
   cicloPorDefecto: number | null;
   casillasCompletas: boolean;
+  /** Lo puesto en el calendario del dueño, por zona: deduce las casillas en blanco. */
+  loPuesto?: LoPuestoPorZona | null;
   verComoNombre: string | null;
   hoy: string;
   /** Lunes de la semana abierta debajo (o null). */
@@ -175,6 +183,7 @@ export function TablaDelMapa({
     [vista, carreras],
   );
   const lunes = React.useMemo(() => semanas.map((s) => s.lunes), [semanas]);
+  const lecturas = React.useMemo(() => lecturasDelBorrador(vista, loPuesto), [vista, loPuesto]);
   const n = semanas.length;
 
   const tramos = React.useMemo(() => {
@@ -396,6 +405,7 @@ export function TablaDelMapa({
                   const estado = estadoDeCasilla(b.tipos, d);
                   const texto = textoCortoDeCasilla(b.tipos, d);
                   const nota = notaDeCasilla(b.tipos, d);
+                  const lectura = lecturas.get(claveDeLectura(t.indice, d));
                   const abierto = seleccion?.bloque === t.indice && seleccion.deporte === d;
                   const titulo = `${nombreDeBloque(vista, t.indice)} · ${textoDeTramo(inicioDeBloque(vista, t.indice), finDeBloque(vista, t.indice), b.semanas)}`;
                   return (
@@ -408,18 +418,15 @@ export function TablaDelMapa({
                               title={[texto, nota].filter(Boolean).join(" · ") || undefined}
                               aria-label={`${NOMBRE_DEL_DEPORTE[d]}, ${nombreDeBloque(vista, t.indice)}: ${
                                 estado === "no_entra" ? "no entra" : texto || "vacío"
-                              }${nota ? `. Nota: ${nota}` : ""}`}
+                              }${nota ? `. Nota: ${nota}` : ""}${etiquetaDeLectura(lectura)}`}
                               className={cn(
-                                "flex min-h-11 w-full items-center justify-center overflow-hidden px-1 text-center text-xs leading-tight",
+                                "relative flex min-h-11 w-full items-center justify-center overflow-hidden px-1 text-center text-xs leading-tight",
                                 estado === "a_mano" && TINTE[d],
                                 estado === "no_entra" && cn(RAYADO, EMPTY_CELL_CLS),
                                 abierto && "outline-2 -outline-offset-2 outline-primary",
                               )}
                             >
-                              <span className="line-clamp-2 break-words">
-                                {texto}
-                                {nota ? <sup className="ml-px text-primary">•</sup> : null}
-                              </span>
+                              <ContenidoDeCasilla texto={texto} nota={nota} lectura={lectura} />
                             </button>
                           }
                         />
@@ -431,6 +438,7 @@ export function TablaDelMapa({
                             casilla={b.tipos[d]}
                             onCambio={(c) => onCambio(ponerCasilla(borrador, t.indice, d, c))}
                             casillasCompletas={casillasCompletas}
+                            zonaPropuesta={lectura?.tipo === "deducida" ? lectura.zonas : null}
                           />
                         </PopoverContent>
                       </Popover>
