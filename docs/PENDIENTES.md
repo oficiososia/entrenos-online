@@ -34,12 +34,15 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   sus nombres, peldaño 4x8(16)@70%, formatos circuito y acumulado, rotación de
   variantes, texto «4 x 6 (12) ~75% 1RM. R:25"/3m00».
 
+- **Técnica en el CALENTAMIENTO** (decisión del entrenador, «muy importante»):
+  la técnica va casi siempre en el calentamiento, nunca en el principal fuerte
+  («en fuerte no la van a hacer»). Se aplica a Swim Pro y a «Pide un entreno»
+  (que hasta ahora la metía en el prompt de la serie principal).
+
 ## Por hacer
 
 - Swim Pro y cálculo de niveles: respetar la piscina de 50 m (hoy solo lo hace
   «Pide un entreno»).
-- «Pide un entreno»: llevar la técnica también al calentamiento (hoy solo a la
-  serie principal).
 - Revisar con el entrenador los emparejamientos carencia → material deducidos del
   repertorio (p. ej. «entrada de mano» → PM/PMD).
 - «＋» del calendario del atleta: usar la semana tipo de su grupo por mesociclo.
