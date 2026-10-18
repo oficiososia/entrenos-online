@@ -289,7 +289,8 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "puno_cerrado",
     name: "puño cerrado",
-    aka: ["fist drill", "puños cerrados", "nado con puño"],
+    // «PUÑOS» es como lo escribe el entrenador (glosario, `vocabulario-natacion.ts`).
+    aka: ["fist drill", "puños cerrados", "nado con puño", "puños"],
     carencias: ["agarre_codo_caido", "deslizamiento"],
     focus: "traccionar con el antebrazo cuando la mano no está disponible",
     cues: ["cierra el puño y no lo abras", "busca la pared de agua con el antebrazo", "al abrir la mano, todo debe sentirse enorme"],
@@ -392,7 +393,8 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "respiracion_snorkel_progresiva",
     name: "técnica con snorkel",
-    aka: ["snorkel", "nado con snorkel", "tubo frontal"],
+    // «TUBO» es como llama el entrenador al snorkel (glosario).
+    aka: ["snorkel", "nado con snorkel", "tubo frontal", "técnica con tubo", "nado con tubo"],
     carencias: ["respiracion", "posicion_cuerpo", "agarre_codo_caido"],
     focus: "brazada limpia con la cabeza fuera de la ecuación",
     cues: ["cabeza neutra, mirada al fondo", "sin girar el cuello en ningún momento", "nota la simetría de los dos brazos"],
@@ -481,7 +483,8 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "un_brazo",
     name: "nado a un brazo",
-    aka: ["single arm", "un solo brazo", "brazo único"],
+    // `N1BZ` = «nado a un brazo», sigla dictada por el entrenador (glosario).
+    aka: ["single arm", "un solo brazo", "brazo único", "n1bz", "nado a 1 brazo"],
     carencias: ["rolido_cadera", "agarre_codo_caido"],
     focus: "el giro que hace falta cuando solo tira un lado",
     cues: ["el brazo que no trabaja, estirado delante", "gira la cadera con cada brazada", "cambia de brazo cada largo"],
@@ -495,7 +498,12 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "rolido_snorkel",
     name: "rolido con snorkel",
-    aka: ["rolido", "rotación con snorkel", "giro con snorkel"],
+    // CORREGIDO (18-oct-2026): «rolido» a secas NO es alias — es un FOCO, no
+    // un ejercicio. Con él, «6-1-6 — foco en codo alto y rolido» (el ejemplo
+    // BUENO del propio prompt de técnica) contaba también como «rolido con
+    // snorkel», un ejercicio con material que nadie había prescrito. Mismo
+    // criterio que «streamline» más abajo: un alias identifica, no sugiere.
+    aka: ["rotación con snorkel", "giro con snorkel", "rolido con tubo"],
     carencias: ["rolido_cadera"],
     focus: "rotar el eje entero sin que la cabeza participe",
     cues: ["cabeza absolutamente quieta", "el giro empieza en la cadera", "mismo ángulo a los dos lados"],
@@ -574,8 +582,18 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "catch_up",
     name: "catch-up",
-    aka: ["catch up", "relevo", "nado en relevo", "punto muerto"],
-    carencias: ["deslizamiento", "entrada_mano"],
+    // «Punto muerto» (`PM`) es el nombre del entrenador para este ejercicio
+    // (glosario, `vocabulario-natacion.ts`). OJO: «punto muerto DOBLE» (`PMD`)
+    // es OTRO ejercicio suyo y no es alias de éste — `matchDrillsInText` lo
+    // tapa con `NOT_IN_REPERTOIRE` para que «PMD» no se lea como catch-up.
+    aka: ["catch up", "relevo", "nado en relevo", "punto muerto", "puntos muertos", "pm"],
+    // CORREGIDO (18-oct-2026): estaba también en `entrada_mano`. Su foco, sus
+    // cues y su porqué hablan de terminar la brazada y separar los brazos en el
+    // tiempo (distancia por ciclo), ni una palabra de la entrada; y por esa
+    // asignación, pedir técnica «de entrada de mano» devolvía un punto muerto.
+    // La entrada ya tiene sus tres ejercicios propios (arrastre de dedos,
+    // cremallera, entrada con pausa delante).
+    carencias: ["deslizamiento"],
     focus: "una brazada cada vez, terminada entera",
     cues: ["las manos se tocan delante en cada ciclo", "no arranques hasta que llegue la otra", "termina el empuje en el muslo"],
     equipment: [],
@@ -676,8 +694,44 @@ export interface DrillPickOptions {
   equipmentAvailable?: readonly SwimEquipment[];
   /** Cuántos ejercicios como mucho. Default 3. */
   count?: number;
-  /** Rotación del punto de entrada, para que dos peticiones iguales varíen. */
+  /** Rotación del punto de entrada, para que dos peticiones iguales varíen. Manda sobre `seed`. */
   rng?: () => number;
+  /**
+   * Semilla de la rotación: con la misma semilla, la misma elección (tests y
+   * reproducibilidad). Sin `rng` ni `seed`, la rotación es `Math.random`
+   * (comportamiento histórico).
+   */
+  seed?: number | string;
+  /**
+   * MEMORIA: ids de ejercicios usados hace poco (en la conversación, en la
+   * sesión anterior…). Se evitan mientras la carencia tenga otros; si una
+   * carencia solo tiene ejercicios ya usados, se repite antes que dejarla sin
+   * atender — la carencia manda sobre la variedad.
+   */
+  avoidIds?: readonly string[];
+}
+
+/** Hash FNV-1a de 32 bits: semilla estable a partir de un número o un texto. */
+export function seedHash(seed: number | string): number {
+  const text = String(seed);
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) {
+    h ^= text.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** PRNG determinista (mulberry32) sembrado con `seedHash`. */
+export function seededRng(seed: number | string): () => number {
+  let a = seedHash(seed);
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
 }
 
 /** Ejercicios del repertorio que atacan una carencia. */
@@ -702,10 +756,11 @@ export function drillIsAvailable(
 }
 
 /**
- * Elige los ejercicios del bloque. Rota el punto de entrada con `rng` para que
- * dos peticiones seguidas por la misma carencia no devuelvan siempre los
- * mismos —el coach quiere variedad real, igual que en los calentamientos—, y
- * respeta el material disponible.
+ * Elige los ejercicios del bloque. Rota el punto de entrada con `rng` (o con
+ * `seed`, determinista) para que dos peticiones seguidas por la misma carencia
+ * no devuelvan siempre los mismos —el coach quiere variedad real, igual que en
+ * los calentamientos—, evita los usados hace poco (`avoidIds`) y respeta el
+ * material disponible.
  *
  * Si hay varias carencias detectadas, entran ejercicios de todas empezando por
  * la dominante: un atleta al que se le cae el codo Y respira mal necesita las
@@ -716,7 +771,8 @@ export function pickDrills(
   opts: DrillPickOptions = {},
 ): SwimDrill[] {
   const count = Math.max(1, Math.min(5, opts.count ?? 3));
-  const rng = opts.rng ?? Math.random;
+  const rng = opts.rng ?? (opts.seed !== undefined ? seededRng(opts.seed) : Math.random);
+  const avoid = new Set(opts.avoidIds ?? []);
   const picked: SwimDrill[] = [];
   const seen = new Set<string>();
 
@@ -733,9 +789,12 @@ export function pickDrills(
     let addedThisRound = false;
     for (const code of codes) {
       if (picked.length >= count) break;
-      const pool = drillsForCarencia(code).filter(
+      const available = drillsForCarencia(code).filter(
         (d) => !seen.has(d.id) && drillIsAvailable(d, opts.equipmentAvailable),
       );
+      // Memoria: primero los NO usados hace poco; los usados solo si no queda otro.
+      const fresh = available.filter((d) => !avoid.has(d.id));
+      const pool = fresh.length > 0 ? fresh : available;
       if (pool.length === 0) continue;
       const offset = Math.floor(rng() * pool.length) % pool.length;
       const drill = pool[(offset + round) % pool.length];
@@ -751,6 +810,11 @@ export function pickDrills(
   return picked;
 }
 
+/** La nota con la que un ejercicio del repertorio entra en un segmento: nombre exacto + foco. */
+export function drillNote(drill: SwimDrill): string {
+  return `${drill.name} — ${drill.focus}`;
+}
+
 /* ========================================================================== */
 /* Verificación: que no se inventen ejercicios                                 */
 /* ========================================================================== */
@@ -761,19 +825,61 @@ export function drillAliases(drill: SwimDrill): string[] {
 }
 
 /**
+ * Nombres de ejercicios del ENTRENADOR que NO están en el repertorio pero que
+ * contienen dentro el nombre de uno que sí: «punto muerto DOBLE» (`PMD`,
+ * glosario dictado el 2026-08-28) no es «punto muerto» (catch-up). Se buscan
+ * como un ejercicio más para que TAPEN la coincidencia corta que llevan dentro
+ * (ver `matchDrillsInText`) — no cuentan como ejercicio del repertorio.
+ */
+const NOT_IN_REPERTOIRE: readonly string[] = ["punto muerto doble", "puntos muertos dobles", "pmd"];
+
+/** Apariciones de `alias` en `hay` como palabra(s) completa(s): [inicio, fin). */
+function aliasSpans(hay: string, alias: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
+  if (!alias) return out;
+  const isWordChar = (ch: string | undefined) => !!ch && /[a-z0-9]/.test(ch);
+  let from = 0;
+  while (from <= hay.length - alias.length) {
+    const at = hay.indexOf(alias, from);
+    if (at === -1) break;
+    const end = at + alias.length;
+    if (!isWordChar(hay[at - 1]) && !isWordChar(hay[end])) out.push([at, end]);
+    from = at + 1;
+  }
+  return out;
+}
+
+/**
  * Ejercicios del repertorio nombrados en un texto. La verificación que impide
  * que el modelo cuele un drill inventado: si escribe "6x50 técnica de
  * hipopresivos acuáticos", esto devuelve vacío y el motor lo trata como
  * violación.
+ *
+ * Dos reglas para que una coincidencia IDENTIFIQUE y no solo sugiera:
+ *  · palabra completa: «pm» no muerde en «pmd», «tabla» no en «tablas» de
+ *    otra cosa (antes era subcadena pura).
+ *  · gana la coincidencia más larga: en «rolido con snorkel» el «snorkel»
+ *    que lleva dentro NO cuenta además como «técnica con snorkel», y en
+ *    «punto muerto doble» el «punto muerto» no cuenta como catch-up.
  */
 export function matchDrillsInText(text: string | null | undefined): SwimDrill[] {
   const hay = normalizeForMatch(text ?? "");
   if (!hay) return [];
-  const found: SwimDrill[] = [];
+  const spans: Array<{ id: string | null; start: number; end: number }> = [];
   for (const drill of SWIM_DRILL_REPERTOIRE) {
-    if (drillAliases(drill).some((alias) => hay.includes(alias))) found.push(drill);
+    for (const alias of drillAliases(drill)) {
+      for (const [start, end] of aliasSpans(hay, alias)) spans.push({ id: drill.id, start, end });
+    }
   }
-  return found;
+  for (const name of NOT_IN_REPERTOIRE) {
+    for (const [start, end] of aliasSpans(hay, normalizeForMatch(name))) spans.push({ id: null, start, end });
+  }
+  const survives = (s: { id: string | null; start: number; end: number }) =>
+    !spans.some(
+      (o) => o.id !== s.id && o.start <= s.start && o.end >= s.end && o.end - o.start > s.end - s.start,
+    );
+  const ids = new Set(spans.filter((s) => s.id !== null && survives(s)).map((s) => s.id as string));
+  return SWIM_DRILL_REPERTOIRE.filter((d) => ids.has(d.id));
 }
 
 /**

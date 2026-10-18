@@ -583,3 +583,25 @@ describe("cortes de seguridad", () => {
     expect(res.segments.map((s) => s.text)).toEqual(SESSION.map((s) => s.text));
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Variedad: «cámbiame el main» lo CAMBIA aunque ya fuera el determinista      */
+/* -------------------------------------------------------------------------- */
+
+describe("regenerar el main da OTRA serie (18-oct-2026)", () => {
+  it("regenerar dos veces seguidas no devuelve la misma serie principal", async () => {
+    const primera = await editSwimPart(
+      fakeSupabase,
+      { baseSegments: SESSION, part: { role: "main" }, action: "regenerate", level_n: 6 },
+      DEPS,
+    );
+    const segunda = await editSwimPart(
+      fakeSupabase,
+      { baseSegments: primera.segments, part: { role: "main" }, action: "regenerate", level_n: 6 },
+      DEPS,
+    );
+    expect(segunda.status).toBe("ok");
+    expect(segunda.part_after!.text).not.toBe(primera.part_after!.text);
+    expect(segunda.part_after!.zone).toBe("Z3");
+  });
+});

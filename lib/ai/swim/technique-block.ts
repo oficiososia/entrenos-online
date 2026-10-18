@@ -152,6 +152,10 @@ export interface SwimTechniqueParams {
   tecnica_guardada?: TecnicaNatacion | null;
   /** De quién es lo guardado («Ana», «el grupo Máster»), para el aviso. */
   tecnica_de?: string | null;
+  /** Memoria: ids de ejercicios usados hace poco (conversación, sesión anterior); se evitan si hay otros. */
+  avoid_drill_ids?: string[];
+  /** Semilla de la rotación del repertorio (determinista). `deps.rng` manda sobre ella. */
+  variety_seed?: number | string;
 }
 
 export interface TechniqueCheck {
@@ -578,6 +582,8 @@ export async function generateSwimTechniqueBlock(
     equipmentAvailable: params.equipment_available,
     count: params.drill_count ?? 3,
     rng: deps.rng,
+    seed: params.variety_seed,
+    avoidIds: params.avoid_drill_ids,
   });
 
   /* ── 4. RAG: la doctrina de material que respalda esos ejercicios ──────── */
