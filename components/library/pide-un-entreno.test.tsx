@@ -117,6 +117,28 @@ describe("PideUnEntreno", () => {
     expect(screen.getByText("Tuyo · N10 #1")).toBeTruthy();
   });
 
+  it("la propuesta dice qué técnica se tuvo en cuenta (solo si la hubo) y el día del hueco va al servidor", async () => {
+    const LINEA = "Técnica: grupo Máster, este mesociclo (Patada)";
+    buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [] } });
+    proponerConIA.mockResolvedValueOnce({
+      ok: true,
+      data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: { ...PROPUESTA, tecnica: LINEA } },
+    });
+    const { unmount } = render(<PideUnEntreno para={{ tipo: "grupo", id: "g1" }} fecha="2026-11-10" />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+    await screen.findByText(LINEA);
+    expect(proponerConIA).toHaveBeenCalledWith(expect.objectContaining({ para: { tipo: "grupo", id: "g1" }, fecha: "2026-11-10" }));
+    unmount();
+
+    proponerConIA.mockResolvedValueOnce({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [] }, propuesta: PROPUESTA } });
+    render(<PideUnEntreno />);
+    escribir("2 h bici series Z4");
+    fireEvent.click(screen.getByRole("button", { name: "Proponer uno nuevo" }));
+    await screen.findByText("IA · nueva");
+    expect(screen.queryByText(/^Técnica:/)).toBeNull();
+  });
+
   it("sin deporte o sin zona no se ofrece «Proponer uno nuevo»", () => {
     render(<PideUnEntreno />);
     escribir("2 h bici");

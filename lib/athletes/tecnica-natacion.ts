@@ -24,7 +24,9 @@
  *   · el copiloto (`get_athlete_profile` y el objetivo de periodo,
  *     `lib/ai/tools.ts`), vía `textoDeTecnica`;
  *   · la pantalla (`components/athletes/tecnica-natacion-card.tsx`).
- *   · `carenciasDe(atleta | grupo)` queda expuesta para «Pide un entreno».
+ *   · «Pide un entreno» en natación (18-oct-2026): el foco del grupo + las
+ *     adaptaciones del atleta, `lib/library/pedido/tecnica.ts`;
+ *   · `carenciasDe(atleta | grupo)` queda expuesta para otras pantallas.
  *   · el MESOCICLO del plan del grupo (18-oct-2026): `mesocycles.tecnica_natacion`,
  *     misma forma, NULL = hereda la del grupo (lib/grupos/por-mesociclo*.ts).
  */

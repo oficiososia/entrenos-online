@@ -162,3 +162,36 @@ describe("lo que no cabe: se dice ANTES de llamar al modelo", () => {
     expect(noCabeLaPrincipal(entrada("20 min bici series Z4"))).toBeNull();
   });
 });
+
+describe("la técnica guardada (18-oct)", () => {
+  const TECNICA = {
+    grupo: { nombre: "Máster", tecnica: { carencias: ["patada" as const], nota: null }, delMesociclo: true },
+    atleta: { nombre: "Ana", tecnica: { carencias: ["respiracion" as const], nota: null } },
+  };
+
+  it("con técnica, el prompt de natación lleva el foco del grupo y las adaptaciones del atleta", () => {
+    const { system, prompt } = construirPromptDelPedido(entrada("natación 3000 m Z2", { tecnica: TECNICA }));
+    expect(prompt).toMatch(/el grupo Máster en este mesociclo \(el foco común\): Patada/);
+    expect(prompt).toMatch(/Adaptaciones de Ana sobre ese foco: Respiración/);
+    // El system (sintaxis, ley dura, piscina) no cambia.
+    expect(system).toBe(construirPromptDelPedido(entrada("natación 3000 m Z2")).system);
+  });
+
+  it("sin técnica, el prompt queda exactamente como estaba", () => {
+    const sin = construirPromptDelPedido(entrada("natación 3000 m Z2"));
+    expect(sin.prompt).not.toMatch(/Técnica de natación|Adaptaciones/);
+    expect(construirPromptDelPedido(entrada("natación 3000 m Z2", { tecnica: null }))).toEqual(sin);
+  });
+
+  it("fuera del agua no entra", () => {
+    const bici = construirPromptDelPedido(entrada("2 h bici series Z4", { tecnica: TECNICA }));
+    expect(bici).toEqual(construirPromptDelPedido(entrada("2 h bici series Z4")));
+  });
+
+  it("no añade nada a la verificación: la misma propuesta pasa igual con y sin técnica", () => {
+    const o = { principal: "8x100Z2 PL TABLA", contexto: null, zona_del_resto: null };
+    const con = verificarPropuesta(entrada("natación 3000 m Z2", { tecnica: TECNICA }), o);
+    const sin = verificarPropuesta(entrada("natación 3000 m Z2"), o);
+    expect(con.violaciones).toEqual(sin.violaciones);
+  });
+});
