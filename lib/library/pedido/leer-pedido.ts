@@ -39,6 +39,7 @@
 import { inferTargetZone } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { descansoDeLaSerie, serieDeLaEstructura, type SerieDelPedido } from "./serie";
+import type { TecnicaEnElPedido } from "./tecnica-en-el-calentamiento";
 
 /* ========================================================================== */
 /* Vocabulario (editable: son SUS palabras)                                     */
@@ -141,6 +142,13 @@ export interface Pedido {
    * mano no tiene que decirla); `leerPedido` la da siempre.
    */
   piscina?: 25 | 50 | null;
+  /**
+   * En el agua, la técnica que rige para quien se pide (sus carencias y la
+   * semilla de la elección), puesta por el servidor (`leerElPedido`, pedir.ts):
+   * va dentro del CALENTAMIENTO del marco (`tecnica-en-el-calentamiento.ts`),
+   * nunca a la principal. Ausente o `null` = el calentamiento de siempre.
+   */
+  tecnica?: TecnicaEnElPedido | null;
   zona: string | null;
   forma: "series" | "continuo" | null;
   /** La pieza en SU notación, si la escribió y el lector la lee. */

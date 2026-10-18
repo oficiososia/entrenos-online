@@ -11,7 +11,11 @@
  * que eligió al ponerlo): mismo calentamiento para todos, y el resto en Z1-Z2
  * absorbe la diferencia de la principal hasta la misma duración.
  *
- * En el agua NO (él, 17-oct: «nadando no»): cada calle va a sus metros.
+ * En el agua NO (él, 17-oct: «nadando no»): cada calle va a sus metros. La
+ * técnica de natación que rige va en el CALENTAMIENTO que calcula «Pide un
+ * entreno» (`lib/library/pedido/tecnica-en-el-calentamiento.ts`, 18-oct) y
+ * llega al hueco como su marco editado; un marco que él ya editó manda y nada
+ * de aquí ni de allí lo pisa.
  *
  * Puro. Lo llama `componerSesionParaCopiar`
  * (app/(app)/periodization/copiar-sesion-actions.ts).

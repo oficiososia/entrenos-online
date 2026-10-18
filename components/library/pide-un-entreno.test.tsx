@@ -104,6 +104,37 @@ describe("PideUnEntreno", () => {
     await waitFor(() => expect(onPoner).toHaveBeenCalledWith(expect.objectContaining({ workout_id: 1261, duracion_s: 7200, origen: "tuyo" })));
   });
 
+  it("en el agua, con la técnica en el calentamiento, «Poner» entrega el marco aunque no lo toque (18-oct)", async () => {
+    const NADO = leerPedido("natación 3000 m Z2");
+    const CAL = "1400 progresivo + 4x50 PIES TABLA + 4x50 PIES";
+    const fila = (tecnica: boolean): FilaDelPedido => ({
+      ...SUYA,
+      clave: tecnica ? "w9" : "w8",
+      workout_id: tecnica ? 9 : 8,
+      texto: "8x100Z2",
+      lineas: ["300 Z1-Z2", tecnica ? CAL : "1800 progresivo", "8x100Z2", "300 Z1-Z2"],
+      principal: 800,
+      resto: 600,
+      unidad: "m",
+      volumen: 800,
+      ...(tecnica ? { tecnica_en_el_calentamiento: true } : {}),
+    });
+    for (const tecnica of [true, false]) {
+      buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: NADO, nivel: 10, filas: [fila(tecnica)] } });
+      const onPoner = vi.fn();
+      const { unmount } = render(<PideUnEntreno onPoner={onPoner} />);
+      escribir(NADO.texto);
+      fireEvent.click(screen.getByRole("button", { name: "Buscar" }));
+      fireEvent.click(await screen.findByText("8x100Z2"));
+      fireEvent.click(screen.getByRole("button", { name: "Poner" }));
+      await waitFor(() => expect(onPoner).toHaveBeenCalledTimes(1));
+      const marco = (onPoner.mock.calls[0]![0] as { marco: unknown }).marco;
+      if (tecnica) expect(marco).toEqual({ antes: ["300 Z1-Z2", CAL], despues: ["300 Z1-Z2"] });
+      else expect(marco).toBeNull();
+      unmount();
+    }
+  });
+
   it("«Proponer uno nuevo» está sin haber buscado: busca primero y la propuesta entra en esa tabla", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
     proponerConIA.mockResolvedValue({ ok: true, data: { tipo: "propuesto", busqueda: { pedido: PEDIDO, nivel: 10, filas: [SUYA] }, propuesta: PROPUESTA } });

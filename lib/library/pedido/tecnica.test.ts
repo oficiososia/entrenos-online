@@ -1,13 +1,12 @@
 /**
  * La técnica que tiene en cuenta «Pide un entreno» (`tecnica.ts`): qué rige
- * (grupo, mesociclo, atleta), cómo se combina, la línea de la pantalla y lo
- * que va al prompt. Puro.
+ * (grupo, mesociclo, atleta), cómo se combina y la línea de la pantalla. Lo
+ * que va al calentamiento, en `tecnica-en-el-calentamiento.test.ts`. Puro.
  */
 
 import { describe, expect, it } from "vitest";
 
-import { parseWorkoutDescription } from "@/lib/workouts/parser";
-import { instruccionDeTecnica, lineaDeLaTecnica, resolverTecnicaDelPedido, vocabularioParaLaCarencia } from "./tecnica";
+import { lineaDeLaTecnica, resolverTecnicaDelPedido } from "./tecnica";
 
 const PATADA = { carencias: ["patada" as const], nota: null };
 const AGARRE = { carencias: ["agarre_codo_caido" as const], nota: null };
@@ -70,37 +69,19 @@ describe("lineaDeLaTecnica", () => {
     expect(lineaDeLaTecnica(r)).toBe("Técnica: grupo Máster, este mesociclo (Patada) · adaptaciones de Ana (Respiración)");
     expect(lineaDeLaTecnica({ grupo: null, atleta: { nombre: "Ana", tecnica: PATADA } })).toBe("Técnica: Ana (Patada)");
   });
-});
 
-describe("vocabularioParaLaCarencia", () => {
-  it("sale de su vocabulario y el lector lo lee entero dentro de una serie", () => {
-    const patada = vocabularioParaLaCarencia("patada");
-    expect(patada.join(" ")).toMatch(/pies/);
-    expect(patada.join(" ")).toMatch(/TABLA/);
-    expect(vocabularioParaLaCarencia("respiracion").join(" ")).toMatch(/RESP C3/);
-    for (const linea of [...patada, ...vocabularioParaLaCarencia("agarre_codo_caido")]) {
-      const sigla = linea.replace(/`/g, "").split(/[ /(]/)[0]!;
-      expect(parseWorkoutDescription(`6x200Z2 ${sigla}`, "natacion").status, sigla).toBe("parsed");
-    }
-  });
-});
-
-describe("instruccionDeTecnica", () => {
-  it("sin técnica, nada", () => {
-    expect(instruccionDeTecnica(null)).toBeNull();
-  });
-
-  it("foco del grupo en el mesociclo, adaptaciones del atleta y su vocabulario; nada inventado", () => {
-    const t = resolverTecnicaDelPedido({
-      grupo: { nombre: "Máster", base: null, mesociclo: { valor: PATADA } },
-      atleta: { nombre: "Ana", tecnica: { carencias: ["respiracion"], nota: "respira solo a la derecha" } },
-    });
-    const s = instruccionDeTecnica(t)!;
-    expect(s).toMatch(/el grupo Máster en este mesociclo \(el foco común\): Patada/);
-    expect(s).toMatch(/Adaptaciones de Ana sobre ese foco: Respiración .*respira solo a la derecha/);
-    expect(s).toMatch(/RESP C3/);
-    expect(s).toMatch(/Nada fuera de ese vocabulario/);
-    expect(s).not.toMatch(/serie que pide/);
-    expect(instruccionDeTecnica(t, { serieDictada: true })).toMatch(/sin cambiar la serie que pide/);
+  it("con el calentamiento que la lleva, dice que va en el calentamiento y con qué ejercicios", () => {
+    const t = { grupo: { nombre: "Máster", tecnica: PATADA, delMesociclo: true }, atleta: null };
+    const enElCalentamiento = {
+      ejercicios: [
+        { id: "patada_tabla", nombre: "patada con tabla", escritura: "PIES TABLA", repeticiones: 4 },
+        { id: "patada_lado", nombre: "patada de lado", escritura: "PIES", repeticiones: 4 },
+      ],
+    };
+    expect(lineaDeLaTecnica(t, enElCalentamiento)).toBe(
+      "Técnica en el calentamiento: grupo Máster, este mesociclo (Patada) — patada con tabla, patada de lado",
+    );
+    // Sin calentamiento con técnica (no cupo, o no hay marco), la línea de antes.
+    expect(lineaDeLaTecnica(t, null)).toBe("Técnica: grupo Máster, este mesociclo (Patada)");
   });
 });
