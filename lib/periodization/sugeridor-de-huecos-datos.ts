@@ -12,7 +12,9 @@
  *  · `cargarHistorial` (registro-de-sugerencias.ts) para la regla (d);
  *  · `leerCasillas` (mapa-temporada/casillas-queries.ts) para la regla (0):
  *    la casilla del mapa del bloque de la semana (`cargarCasillasDelBloque`,
- *    fail-soft: si no se puede leer, no se inventa nada).
+ *    fail-soft: si no se puede leer, no se inventa nada);
+ *  · `leerDayPreferences` (day-preferences.ts) para la regla (S): la semana
+ *    tipo del plan, qué es este día (`cargarSemanaTipoDelDia`, fail-soft).
  *
  * Lo llama la acción `sugerenciasParaElHueco`
  * (app/(app)/periodization/[id]/planificador-actions.ts).
@@ -23,9 +25,12 @@ import { dayOffsetInWeek, pasosRelativosDesdeLaBase } from "./duplicate-week";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarHistorial } from "./registro-de-sugerencias";
 import { leerCasillas } from "./mapa-temporada/casillas-queries";
+import { leerDayPreferences } from "./day-preferences";
 import {
   casillasParaElSugeridor,
+  diaDeLaSemanaTipo,
   type CasillasDelMapa,
+  type DiaDeLaSemanaTipo,
 } from "./sugeridor-de-huecos";
 import type {
   CasillaDeLaFoto,
@@ -93,6 +98,25 @@ export async function cargarCasillasDelBloque(
 }
 
 /**
+ * Qué es el día `dia` (1 = lunes) en la semana tipo del plan, para la regla
+ * (S) del sugeridor. FAIL-SOFT: si la lectura falla, `null` (se sugiere como
+ * sin semana tipo; no se inventa). La usan el atleta (aquí) y el grupo
+ * (lib/grupos/sugeridor-del-grupo.ts).
+ */
+export async function cargarSemanaTipoDelDia(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  dia: number,
+): Promise<DiaDeLaSemanaTipo | null> {
+  const r = await leerDayPreferences(supabase, periodizationId);
+  if (!r.ok) {
+    console.error("[cargarSemanaTipoDelDia]", r.error);
+    return null;
+  }
+  return diaDeLaSemanaTipo(r.prefs, dia);
+}
+
+/**
  * Todo lo que hace falta para sugerir en (`microcycleId`, `fecha`). Error
  * legible si la semana no es de ese plan o la fecha no cae en ella.
  */
@@ -134,7 +158,7 @@ export async function cargarContextoDelHueco(
   // 3. Lecturas en paralelo: catálogo, traducciones, fase, Foto, niveles,
   //    sesiones de esta semana y de la anterior, historial.
   const microIds = anterior ? [m.id, anterior.id] : [m.id];
-  const [index, discRes, zonasRes, nivelesRes, faseRes, rejillaRes, nivelesAtletaRes, asigRes, historial, mapaDelBloque] =
+  const [index, discRes, zonasRes, nivelesRes, faseRes, rejillaRes, nivelesAtletaRes, asigRes, historial, mapaDelBloque, semanaTipo] =
     await Promise.all([
       cargarIndiceDelCatalogo(supabase),
       supabase.from("disciplines").select("id, code"),
@@ -154,6 +178,7 @@ export async function cargarContextoDelHueco(
         .in("microcycle_id", microIds),
       cargarHistorial(supabase),
       cargarCasillasDelBloque(supabase, m.mesocycle_id),
+      cargarSemanaTipoDelDia(supabase, args.periodizationId, offset + 1),
     ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (asigRes.error) return { ok: false, error: "No he podido leer lo que ya hay puesto." };
@@ -252,6 +277,7 @@ export async function cargarContextoDelHueco(
     catalogo: { disciplinaIdPorCodigo, zonaIdPorCodigo, nivelIdPorN, nivelNPorId },
     historial,
     mapaDelBloque,
+    semanaTipo,
   };
 
   return {

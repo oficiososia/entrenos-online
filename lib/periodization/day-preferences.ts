@@ -23,6 +23,11 @@
  * así que "23505 habiendo ya pines de otros días" ⇒ esquema viejo → mensaje
  * claro pidiendo la migración (la página degrada a 1 pin, nunca rompe).
  *
+ * La semana tipo del GRUPO (18-oct-2026) usa esta misma tabla en el plan del
+ * grupo, con estos mismos escritores (lib/grupos/semana-tipo-del-grupo-queries.ts),
+ * y el «＋» del calendario la lee (`leerDayPreferences` →
+ * `cargarSemanaTipoDelDia`, sugeridor-de-huecos-datos.ts).
+ *
  * Dos superficies:
  *  - CRUD (fetch/upsert/delete): las usa la server action
  *    (app/(app)/periodization/[id]/day-preferences-actions.ts), que solo
@@ -137,23 +142,31 @@ export interface DayPreferenceItem {
   dayOfWeek: number;
 }
 
-/** Lee el patrón semanal completo de un plan (una fila por pin activo). */
-export async function fetchDayPreferences(
+/** Lectura del patrón de un plan que DISTINGUE el fallo del vacío. */
+export type DayPreferencesLeidas = { ok: true; prefs: DayPreferenceItem[] } | { ok: false; error: string };
+
+/**
+ * Lee el patrón semanal completo de un plan (una fila por pin activo) y dice
+ * si falló: un fallo de lectura NO es «sin pines» (la semana tipo del grupo,
+ * `lib/grupos/semana-tipo-del-grupo-queries.ts`, y el sugeridor de huecos lo
+ * necesitan para no pintar ni proponer sobre un vacío inventado).
+ */
+export async function leerDayPreferences(
   supabase: SupabaseLike,
   periodizationId: string,
-): Promise<DayPreferenceItem[]> {
+): Promise<DayPreferencesLeidas> {
   const { data, error } = await supabase
     .from("periodization_day_preferences")
     .select("slot_kind, day_of_week, disciplines(code)")
     .eq("periodization_id", periodizationId);
-  if (error || !data) return [];
+  if (error) return { ok: false, error: error.message ?? "Error de lectura" };
   type Row = {
     slot_kind: string;
     day_of_week: number;
     disciplines: { code: string } | Array<{ code: string }> | null;
   };
   const out: DayPreferenceItem[] = [];
-  for (const row of data as Row[]) {
+  for (const row of (data ?? []) as Row[]) {
     const disc = Array.isArray(row.disciplines) ? (row.disciplines[0] ?? null) : row.disciplines;
     if (!disc?.code) continue;
     if (!(SLOT_KINDS as readonly string[]).includes(row.slot_kind)) continue;
@@ -167,7 +180,20 @@ export async function fetchDayPreferences(
       a.slotKind.localeCompare(b.slotKind) ||
       a.dayOfWeek - b.dayOfWeek,
   );
-  return out;
+  return { ok: true, prefs: out };
+}
+
+/**
+ * Lee el patrón semanal completo de un plan; ante error, `[]` (contrato de
+ * la siembra y de la rejilla de la reserva). Quien deba distinguir el fallo
+ * del vacío usa `leerDayPreferences`.
+ */
+export async function fetchDayPreferences(
+  supabase: SupabaseLike,
+  periodizationId: string,
+): Promise<DayPreferenceItem[]> {
+  const r = await leerDayPreferences(supabase, periodizationId);
+  return r.ok ? r.prefs : [];
 }
 
 /**
@@ -181,7 +207,8 @@ export async function resolveDisciplineId(supabase: SupabaseLike, code: string):
   return (data as { id: number }).id;
 }
 
-export type DayPreferenceWriteResult = { ok: true } | { ok: false; error: string };
+/** `code` = el SQLSTATE crudo, si lo hubo (p. ej. 42501: la RLS no deja escribir). */
+export type DayPreferenceWriteResult = { ok: true } | { ok: false; error: string; code?: string };
 
 /**
  * Resultado de los núcleos genéricos de escritura: como
@@ -321,7 +348,7 @@ export async function upsertDayPreference(
     dayOfWeek: input.dayOfWeek,
     legacyUniqueMessage: MULTI_QUALITY_MIGRATION_PENDING_MESSAGE,
   });
-  return result.ok ? { ok: true } : { ok: false, error: result.error };
+  return result.ok ? { ok: true } : { ok: false, error: result.error, code: result.code };
 }
 
 /**
@@ -349,5 +376,69 @@ export async function deleteDayPreference(
     slotKind: input.slotKind,
     dayOfWeek: input.dayOfWeek,
   });
-  return result.ok ? { ok: true } : { ok: false, error: result.error };
+  return result.ok ? { ok: true } : { ok: false, error: result.error, code: result.code };
+}
+
+/**
+ * Escribe de una vez varios pines en un plan SIN PISAR nada (ON CONFLICT DO
+ * NOTHING: lo que el plan ya tenga gana). La usan la siembra del alta
+ * (`seedDayPreferencesFromCoachPattern`, coach-week-pattern.ts) y la semana
+ * tipo del grupo al guardar la propuesta del entrenador
+ * (lib/grupos/semana-tipo-del-grupo-queries.ts). No filtra ni deduplica: el
+ * caller trae los pines ya normalizados (`mergeDefaultsIntoPlan`).
+ *
+ * Árbitro del ON CONFLICT = el UNIQUE multi-calidad
+ * (…,slot_kind,day_of_week; migración 20260803150000). Si esa migración AÚN no
+ * está aplicada, Postgres responde 42P10 ("no matching constraint") y se
+ * reintenta con el árbitro VIEJO de 3 columnas: el DO NOTHING degrada entonces
+ * a UN pin por par (el primero), avisado por consola.
+ */
+export async function sembrarPinesEnElPlan(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  items: readonly DayPreferenceItem[],
+): Promise<{ ok: true; seeded: number } | { ok: false; error: string; code?: string }> {
+  if (items.length === 0) return { ok: true, seeded: 0 };
+
+  // discipline code → id en UNA consulta (la siembra es por lote).
+  const codes = [...new Set(items.map((r) => r.disciplineCode))];
+  const { data: discRows, error: discErr } = await supabase
+    .from("disciplines")
+    .select("id, code")
+    .in("code", codes);
+  if (discErr || !discRows) {
+    return { ok: false, error: discErr?.message ?? "No se pudieron leer las disciplinas.", code: discErr?.code };
+  }
+  const idByCode = new Map((discRows as Array<{ id: number; code: string }>).map((d) => [d.code, d.id]));
+
+  const rows = items.flatMap((r) => {
+    const disciplineId = idByCode.get(r.disciplineCode);
+    if (disciplineId == null) return [];
+    return [
+      {
+        periodization_id: periodizationId,
+        discipline_id: disciplineId,
+        slot_kind: r.slotKind,
+        day_of_week: r.dayOfWeek,
+      },
+    ];
+  });
+  if (rows.length === 0) return { ok: true, seeded: 0 };
+
+  const { error: insertErr } = await supabase.from("periodization_day_preferences").upsert(rows, {
+    onConflict: "periodization_id,discipline_id,slot_kind,day_of_week",
+    ignoreDuplicates: true, // ON CONFLICT DO NOTHING: lo explícito gana
+  });
+  if (!insertErr) return { ok: true, seeded: rows.length };
+  if (insertErr.code !== "42P10") return { ok: false, error: insertErr.message, code: insertErr.code };
+
+  console.warn(
+    "[sembrarPinesEnElPlan] migración multi-calidad pendiente: siembra degradada a 1 pin de calidad por disciplina (árbitro UNIQUE viejo).",
+  );
+  const { error: legacyErr } = await supabase.from("periodization_day_preferences").upsert(rows, {
+    onConflict: "periodization_id,discipline_id,slot_kind",
+    ignoreDuplicates: true,
+  });
+  if (legacyErr) return { ok: false, error: legacyErr.message, code: legacyErr.code };
+  return { ok: true, seeded: rows.length };
 }

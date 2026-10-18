@@ -30,13 +30,17 @@
  * `deleteCoachWeekPatternPin` y las actions de
  * `coach-week-pattern-actions.ts`) se retiraron sin llamante. Queda la
  * LECTURA y la siembra, que corre en `createPeriodization` (plantillas de
- * plan y el arnés `npm run eval:build-plans`).
+ * plan y el arnés `npm run eval:build-plans`). Desde el 18-oct-2026 también
+ * la lee la semana tipo del GRUPO (`leerCoachWeekPattern`, en
+ * lib/grupos/semana-tipo-del-grupo-queries.ts): es la propuesta con la que
+ * arranca la tarjeta si el plan del grupo aún no tiene la suya.
  */
 
 import {
   MAX_QUALITY_PINS_PER_DISCIPLINE,
   SLOT_KINDS,
   fetchDayPreferences,
+  sembrarPinesEnElPlan,
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
@@ -135,26 +139,27 @@ interface SupabaseLike {
 }
 
 /**
- * Lee el patrón del coach AUTENTICADO (RLS `coach_id = auth.uid()` filtra; no
- * hace falta pasar el id para leer). Devuelve:
- *  - `CoachWeekPatternItem[]` (posiblemente vacío) si la tabla existe;
- *  - `null` si la tabla aún no está desplegada (42P01/PGRST205) o ante
- *    cualquier otro error — la UI solo muestra la feature con un estado
- *    POSITIVO, nunca sobre un error transitorio.
+ * El patrón del coach AUTENTICADO, en tres estados: `ok` (posiblemente
+ * vacío), `sin_tabla` (42P01/PGRST205: la tabla aún no está desplegada) y
+ * `error` (cualquier otro fallo: se dice, no se pinta como vacío). La usa la
+ * semana tipo del grupo para arrancar con su propuesta.
  */
-export async function fetchCoachWeekPattern(
-  supabase: SupabaseLike,
-): Promise<CoachWeekPatternItem[] | null> {
+export type CoachWeekPatternLeido =
+  | { estado: "ok"; items: CoachWeekPatternItem[] }
+  | { estado: "sin_tabla" }
+  | { estado: "error"; mensaje: string };
+
+export async function leerCoachWeekPattern(supabase: SupabaseLike): Promise<CoachWeekPatternLeido> {
+  // RLS `coach_id = auth.uid()` filtra; no hace falta pasar el id para leer.
   const { data, error } = await supabase
     .from("coach_week_pattern")
     .select("slot_kind, day_of_week, disciplines(code)");
   if (error) {
-    if (!isMissingRelationError(error)) {
-      console.error("[fetchCoachWeekPattern]", error);
-    }
-    return null;
+    if (isMissingRelationError(error)) return { estado: "sin_tabla" };
+    console.error("[leerCoachWeekPattern]", error);
+    return { estado: "error", mensaje: error.message ?? "Error de lectura" };
   }
-  if (!data) return null;
+  if (!data) return { estado: "error", mensaje: "Sin respuesta" };
 
   type Row = {
     slot_kind: string;
@@ -173,7 +178,21 @@ export async function fetchCoachWeekPattern(
       dayOfWeek: row.day_of_week,
     });
   }
-  return out;
+  return { estado: "ok", items: out };
+}
+
+/**
+ * Lee el patrón del coach AUTENTICADO. Devuelve:
+ *  - `CoachWeekPatternItem[]` (posiblemente vacío) si la tabla existe;
+ *  - `null` si la tabla aún no está desplegada (42P01/PGRST205) o ante
+ *    cualquier otro error — la siembra solo actúa con un estado POSITIVO,
+ *    nunca sobre un error transitorio.
+ */
+export async function fetchCoachWeekPattern(
+  supabase: SupabaseLike,
+): Promise<CoachWeekPatternItem[] | null> {
+  const r = await leerCoachWeekPattern(supabase);
+  return r.estado === "ok" ? r.items : null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -222,67 +241,14 @@ export async function seedDayPreferencesFromCoachPattern(
     });
     if (toSeed.length === 0) return { seeded: 0 };
 
-    // discipline code → id en UNA consulta (la siembra es por lote).
-    const codes = [...new Set(toSeed.map((r) => r.disciplineCode))];
-    const { data: discRows, error: discErr } = await supabase
-      .from("disciplines")
-      .select("id, code")
-      .in("code", codes);
-    if (discErr || !discRows) {
-      console.warn("[seedDayPreferencesFromCoachPattern] disciplinas (non-fatal)", discErr);
+    // La escritura (disciplinas en una consulta, ON CONFLICT DO NOTHING y el
+    // reintento con el árbitro viejo ante 42P10) es la de day-preferences.ts.
+    const r = await sembrarPinesEnElPlan(supabase, input.periodizationId, toSeed);
+    if (!r.ok) {
+      console.warn("[seedDayPreferencesFromCoachPattern] siembra (non-fatal)", r);
       return { seeded: 0 };
     }
-    const idByCode = new Map(
-      (discRows as Array<{ id: number; code: string }>).map((d) => [d.code, d.id]),
-    );
-
-    const rows = toSeed.flatMap((r) => {
-      const disciplineId = idByCode.get(r.disciplineCode);
-      if (disciplineId == null) return [];
-      return [
-        {
-          periodization_id: input.periodizationId,
-          discipline_id: disciplineId,
-          slot_kind: r.slotKind,
-          day_of_week: r.dayOfWeek,
-        },
-      ];
-    });
-    if (rows.length === 0) return { seeded: 0 };
-
-    // Árbitro del ON CONFLICT = el UNIQUE multi-calidad
-    // (…,slot_kind,day_of_week; migración 20260803150000). Si esa migración
-    // AÚN no está aplicada, Postgres responde 42P10 ("no matching constraint")
-    // y se reintenta con el árbitro VIEJO de 3 columnas: el DO NOTHING degrada
-    // entonces los defaults multi-calidad a UN pin por par (el primero) — el
-    // fail-soft acordado, avisado por consola, jamás rompe el alta.
-    const { error: insertErr } = await supabase
-      .from("periodization_day_preferences")
-      .upsert(rows, {
-        onConflict: "periodization_id,discipline_id,slot_kind,day_of_week",
-        ignoreDuplicates: true, // ON CONFLICT DO NOTHING: lo explícito gana
-      });
-    if (insertErr) {
-      if (insertErr.code === "42P10") {
-        console.warn(
-          "[seedDayPreferencesFromCoachPattern] migración multi-calidad pendiente: siembra degradada a 1 pin de calidad por disciplina (árbitro UNIQUE viejo).",
-        );
-        const { error: legacyErr } = await supabase
-          .from("periodization_day_preferences")
-          .upsert(rows, {
-            onConflict: "periodization_id,discipline_id,slot_kind",
-            ignoreDuplicates: true,
-          });
-        if (legacyErr) {
-          console.warn("[seedDayPreferencesFromCoachPattern] siembra (non-fatal)", legacyErr);
-          return { seeded: 0 };
-        }
-        return { seeded: rows.length };
-      }
-      console.warn("[seedDayPreferencesFromCoachPattern] siembra (non-fatal)", insertErr);
-      return { seeded: 0 };
-    }
-    return { seeded: rows.length };
+    return { seeded: r.seeded };
   } catch (err) {
     console.warn("[seedDayPreferencesFromCoachPattern] fallo inesperado (non-fatal)", err);
     return { seeded: 0 };

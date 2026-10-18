@@ -1,0 +1,185 @@
+"use client";
+
+/**
+ * semana-tipo-card.tsx — «Semana tipo» del grupo, en la pestaña Grupo
+ * (decisión del entrenador, 18-oct-2026): por deporte, el día de la LARGA
+ * (uno) y los de CALIDAD (hasta `MAX_QUALITY_PINS_PER_DISCIPLINE`), con chips
+ * L M X J V S D de 44 px y sin textos explicativos. Guarda en
+ * `periodization_day_preferences` del plan del grupo
+ * (`cambiarDiaDeLaSemanaTipoAction` → lib/grupos/semana-tipo-del-grupo-queries.ts),
+ * y de ahí la lee el «＋» del calendario del grupo (sugeridor de huecos).
+ *
+ * Estados: sin plan (se dice, no se guarda nada), error de lectura (se dice,
+ * nunca «vacío»), y las preferencias. Si el plan no tiene las suyas, arranca
+ * con la semana tipo del entrenador marcada «Propuesta»: el primer toque la
+ * guarda entera junto con el cambio; nunca pisa una suya. El gesto es optimista
+ * y se revierte si falla. La lógica del gesto es pura (`alternarDia`).
+ *
+ * La monta `PestanaGrupo` (components/grupos/grupo-ficha.tsx).
+ */
+
+import * as React from "react";
+import Link from "next/link";
+import { toast } from "sonner";
+
+import { Badge } from "@/components/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { cn } from "@/lib/utils";
+import { WEEKDAY_LABELS, WEEKDAYS, disciplineLabel } from "@/lib/format";
+import { MAX_QUALITY_PINS_PER_DISCIPLINE, type DayPreferenceItem, type SlotKind } from "@/lib/periodization/day-preferences";
+import { DEPORTES_DE_LA_SEMANA_TIPO, alternarDia, diasMarcados } from "@/lib/grupos/semana-tipo-del-grupo";
+import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
+import { cambiarDiaDeLaSemanaTipoAction } from "@/app/(app)/athletes/grupos/semana-tipo-actions";
+
+const NOMBRE_DIA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
+const TIPOS: Array<{ tipo: SlotKind; nombre: string }> = [
+  { tipo: "larga", nombre: "Larga" },
+  { tipo: "calidad", nombre: "Calidad" },
+];
+
+export function SemanaTipoCard({ grupoId, leida }: { grupoId: string; leida: SemanaTipoDelGrupoLeida }) {
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>Semana tipo</CardTitle>
+      </CardHeader>
+      <CardContent>
+        {leida.estado === "sin_plan" ? (
+          <p role="status" className="text-sm text-muted-foreground">
+            El grupo aún no tiene plan ·{" "}
+            <Link
+              href={`/athletes/grupos/${grupoId}?tab=temporada`}
+              className="underline underline-offset-2 pointer-coarse:inline-flex pointer-coarse:min-h-11 pointer-coarse:items-center"
+            >
+              Temporada
+            </Link>
+          </p>
+        ) : leida.estado === "error" ? (
+          <p role="alert" className="text-sm text-destructive">
+            No se pudo leer la semana tipo del grupo. Recarga la página para reintentar.
+          </p>
+        ) : (
+          <Editor
+            grupoId={grupoId}
+            planId={leida.planId}
+            inicial={leida.prefs}
+            esPropuesta={leida.propuesta}
+            propuestaNoLeida={leida.propuestaNoLeida}
+          />
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
+function Editor({
+  grupoId,
+  planId,
+  inicial,
+  esPropuesta,
+  propuestaNoLeida,
+}: {
+  grupoId: string;
+  planId: string;
+  inicial: DayPreferenceItem[];
+  esPropuesta: boolean;
+  propuestaNoLeida: boolean;
+}) {
+  const [prefs, setPrefs] = React.useState<DayPreferenceItem[]>(inicial);
+  const [propuesta, setPropuesta] = React.useState(esPropuesta);
+  const [guardando, setGuardando] = React.useState(false);
+  const [error, setError] = React.useState<string | null>(null);
+
+  async function tocar(disciplina: string, tipo: SlotKind, dia: number) {
+    // Un gesto a la vez: el siguiente espera a que el anterior se guarde.
+    if (guardando) return;
+    const gesto = alternarDia(prefs, { disciplina, tipo, dia });
+    if (!gesto.ok) return;
+    const antes = prefs;
+    setPrefs(gesto.prefs);
+    setGuardando(true);
+    setError(null);
+    const r = await cambiarDiaDeLaSemanaTipoAction({
+      grupoId,
+      planId,
+      disciplina,
+      tipo,
+      dia,
+      activar: gesto.activar,
+      // La propuesta del entrenador viaja SOLO hasta el primer guardado.
+      propuesta: propuesta ? antes : null,
+    });
+    setGuardando(false);
+    if (!r.ok) {
+      setPrefs(antes);
+      setError(r.error);
+      toast.error(r.error);
+      return;
+    }
+    setPrefs(r.prefs);
+    setPropuesta(false);
+  }
+
+  return (
+    <div className="flex flex-col gap-4" aria-busy={guardando}>
+      {propuestaNoLeida ? (
+        <p role="alert" className="text-xs text-destructive">
+          No se pudo leer tu semana tipo.
+        </p>
+      ) : null}
+      {propuesta ? (
+        <Badge variant="outline" className="self-start">
+          Propuesta
+        </Badge>
+      ) : null}
+      {DEPORTES_DE_LA_SEMANA_TIPO.map((disciplina) => (
+        <div key={disciplina} role="group" aria-label={disciplineLabel(disciplina)} className="flex flex-col gap-2">
+          <span className="text-sm font-medium">{disciplineLabel(disciplina)}</span>
+          {TIPOS.map(({ tipo, nombre }) => {
+            const marcados = diasMarcados(prefs, disciplina, tipo);
+            const lleno = tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE;
+            return (
+              <div key={tipo} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                <span className="w-16 text-xs text-muted-foreground">{nombre}</span>
+                <div className="flex flex-wrap gap-1">
+                  {WEEKDAYS.map((dia) => {
+                    const activo = marcados.includes(dia);
+                    return (
+                      <button
+                        key={dia}
+                        type="button"
+                        aria-pressed={activo}
+                        aria-label={`${nombre} de ${disciplineLabel(disciplina)}, ${NOMBRE_DIA[dia - 1]}`}
+                        disabled={lleno && !activo}
+                        onClick={() => tocar(disciplina, tipo, dia)}
+                        className={cn(
+                          // Diana de 44 px: el iPad del entrenador.
+                          "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                          // Color Y forma: larga redonda, calidad cuadrada.
+                          tipo === "larga" ? "rounded-full" : "rounded-md",
+                          activo
+                            ? tipo === "larga"
+                              ? "border-sky-500/50 bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                              : "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-200"
+                            : "border-border bg-background text-muted-foreground hover:text-foreground",
+                          "disabled:cursor-not-allowed disabled:opacity-50",
+                        )}
+                      >
+                        {WEEKDAY_LABELS[dia - 1]}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ))}
+      {error ? (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </div>
+  );
+}

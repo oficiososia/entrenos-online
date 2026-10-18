@@ -5,6 +5,7 @@ import { reglaDelRegistro } from "./registro-de-sugerencias";
 import {
   casillasParaElSugeridor,
   claveDeHistorial,
+  diaDeLaSemanaTipo,
   sugerirParaElHueco,
   type ContextoDelHueco,
   type SesionPuesta,
@@ -377,5 +378,122 @@ describe("reglaDelRegistro", () => {
   it("la regla del mapa se registra como «fase_y_semana» (el CHECK del registro no la admite); las demás, tal cual", () => {
     expect(reglaDelRegistro("mapa_del_bloque")).toBe("fase_y_semana");
     expect(reglaDelRegistro("semana_anterior")).toBe("semana_anterior");
+  });
+});
+
+describe("sugerirParaElHueco — (S) la semana tipo", () => {
+  const de = (ctx: ContextoDelHueco, d: string) => sugerirParaElHueco(ctx).find((x) => x.disciplina === d)!.sugerencias;
+  const RODAJE_DEL_MARTES = sesion({ id: "a-rodaje", disciplina: "carrera", workoutId: 101, zona: "Z2", titulo: "Rodaje" });
+  const FOTO = [
+    { disciplina: "carrera", zona: "Z2", sesiones: 2 },
+    { disciplina: "carrera", zona: "Z5", sesiones: 1 },
+  ];
+
+  it("diaDeLaSemanaTipo: las preferencias del plan → el papel del día por disciplina", () => {
+    const prefs = [
+      { disciplineCode: "carrera", slotKind: "calidad" as const, dayOfWeek: 2 },
+      { disciplineCode: "carrera", slotKind: "calidad" as const, dayOfWeek: 4 },
+      { disciplineCode: "ciclismo", slotKind: "larga" as const, dayOfWeek: 7 },
+      { disciplineCode: "gimnasio", slotKind: "calidad" as const, dayOfWeek: 2 },
+    ];
+    expect(diaDeLaSemanaTipo(prefs, 2)).toEqual({ carrera: { larga: false, calidad: true } });
+    expect(diaDeLaSemanaTipo(prefs, 7)).toEqual({ ciclismo: { larga: true, calidad: false } });
+    expect(diaDeLaSemanaTipo(prefs, 3)).toBeNull();
+  });
+
+  it("día de CALIDAD: la calidad sube por encima del rodaje de la semana pasada, con «día de calidad»", () => {
+    const base = { anteriorMismoDia: [RODAJE_DEL_MARTES], anteriorSemana: [RODAJE_DEL_MARTES], rejilla: FOTO };
+    expect(de(contexto(base), "carrera")[0]!.regla).toBe("semana_anterior");
+    const s = de(contexto({ ...base, semanaTipo: { carrera: { larga: false, calidad: true } } }), "carrera");
+    expect(s[0]!.zona).toBe("Z5");
+    expect(textos(s[0]!)[0]).toBe("día de calidad");
+    // El rodaje sigue ahí, sin la etiqueta.
+    const rodaje = s.find((x) => x.regla === "semana_anterior")!;
+    expect(textos(rodaje)).not.toContain("día de calidad");
+  });
+
+  it("día de CALIDAD sin calidad a la vista: propone la zona de calidad de su semana pasada", () => {
+    const jueves = sesion({ id: "a-jueves", fecha: "2026-10-08", disciplina: "carrera", workoutId: 203, zona: "Z5" });
+    const soloZ2 = [{ disciplina: "carrera", zona: "Z2", sesiones: 2 }];
+    const sin = de(contexto({ anteriorSemana: [RODAJE_DEL_MARTES], rejilla: soloZ2 }), "carrera");
+    expect(sin.every((x) => Number(x.zona?.slice(1)) < 3)).toBe(true);
+    const s = de(
+      contexto({
+        anteriorSemana: [RODAJE_DEL_MARTES, jueves],
+        rejilla: soloZ2,
+        semanaTipo: { carrera: { larga: false, calidad: true } },
+      }),
+      "carrera",
+    );
+    expect(s[0]!.zona).toBe("Z5");
+    expect(s[0]!.nivel).toBe(4);
+    expect(textos(s[0]!)[0]).toBe("día de calidad");
+  });
+
+  it("día de CALIDAD: el mapa sigue mandando", () => {
+    const conZ7 = [...INDEX, ...escalera("car-z7", 3, 7, 14, 501, 3)];
+    const s = de(
+      contexto({
+        index: conZ7,
+        anteriorMismoDia: [SERIES_DEL_MARTES],
+        anteriorSemana: [SERIES_DEL_MARTES],
+        mapaDelBloque: { carrera: { zonas: ["Z7"], sinCarga: false } },
+        semanaTipo: { carrera: { larga: false, calidad: true } },
+      }),
+      "carrera",
+    );
+    expect(s[0]!.regla).toBe("mapa_del_bloque");
+    expect(textos(s[0]!)).toEqual(expect.arrayContaining(["día de calidad", "mapa: Z7"]));
+    expect(s[1]!.regla).toBe("semana_anterior");
+  });
+
+  it("día de CALIDAD con «sin carga» en el mapa: ninguna calidad", () => {
+    const s = de(
+      contexto({
+        anteriorSemana: [SERIES_DEL_MARTES],
+        rejilla: FOTO,
+        mapaDelBloque: { carrera: { zonas: [], sinCarga: true } },
+        semanaTipo: { carrera: { larga: false, calidad: true } },
+      }),
+      "carrera",
+    );
+    expect(s.length).toBeGreaterThan(0);
+    expect(s.every((x) => Number(x.zona?.slice(1)) < 3)).toBe(true);
+  });
+
+  it("día de la LARGA: su sesión larga en Z1-Z2 de su biblioteca, la escalera más larga, primera y con «día de larga»", () => {
+    const larga = escalera("bici-larga", 2, 2, 14, 451, 3).map((r, i) => ({ ...r, objectiveId: 7, targetDurationS: 3 * 3600 + i * 900 }));
+    const corta = escalera("bici-corta", 2, 2, 14, 461, 3).map((r) => ({ ...r, objectiveId: 8, targetDurationS: 3600 }));
+    const index = [...INDEX, ...larga, ...corta];
+    const s = de(contexto({ index, semanaTipo: { ciclismo: { larga: true, calidad: false } } }), "ciclismo");
+    expect(s[0]!.workoutId).toBeGreaterThanOrEqual(451);
+    expect(s[0]!.workoutId).toBeLessThanOrEqual(453);
+    expect(s[0]!.zona).toBe("Z2");
+    expect(textos(s[0]!)[0]).toBe("día de larga");
+    expect(s[0]!.peldano?.total).toBe(3);
+    // Sin semana tipo, no hay «día de larga».
+    expect(de(contexto({ index }), "ciclismo").some((x) => textos(x).includes("día de larga"))).toBe(false);
+  });
+
+  it("día de la LARGA: si ese día la semana pasada ya era Z1-Z2, esa es su larga y no se propone otra", () => {
+    const larga = escalera("bici-larga", 2, 2, 14, 451, 3).map((r) => ({ ...r, objectiveId: 7, targetDurationS: 4 * 3600 }));
+    const domingo = sesion({ id: "a-domingo", disciplina: "ciclismo", workoutId: 401, zona: "Z2", titulo: "Fondo" });
+    const s = de(
+      contexto({
+        index: [...INDEX, ...larga],
+        anteriorMismoDia: [domingo],
+        anteriorSemana: [domingo],
+        semanaTipo: { ciclismo: { larga: true, calidad: false } },
+      }),
+      "ciclismo",
+    );
+    expect(s[0]!.copiarDe).toBe("a-domingo");
+    expect(textos(s[0]!)[0]).toBe("día de larga");
+    expect(s.filter((x) => textos(x).includes("día de larga"))).toHaveLength(1);
+  });
+
+  it("sin semana tipo (o sin leerla) todo es como hoy", () => {
+    const base = { anteriorMismoDia: [SERIES_DEL_MARTES], anteriorSemana: [SERIES_DEL_MARTES], rejilla: FOTO };
+    expect(sugerirParaElHueco(contexto({ ...base, semanaTipo: null }))).toEqual(sugerirParaElHueco(contexto(base)));
   });
 });
