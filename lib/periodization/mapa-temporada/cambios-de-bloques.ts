@@ -26,6 +26,9 @@
  *     `factor-de-descarga.ts`) no cambia el tipo de ninguna semana, solo sus
  *     horas: va aparte (`factoresDeDescarga`) para que el escritor la guarde
  *     sin tocar lo demás si falta su migración;
+ *   · las horas de una semana suelta puestas a mano (`horas_a_mano`,
+ *     `microcycles.planned_hours_override`, `horas-a-mano.ts`) tampoco cambian
+ *     su tipo: van aparte (`horasAMano`), por lunes, con el mismo fail-soft;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
  * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
@@ -90,7 +93,15 @@ export interface EstructuraGuardada {
     /** `mesocycles.deload_factor` (null = la del ciclo; ausente si falta su migración). */
     deload_factor?: number | null;
   }>;
-  semanas: Array<{ id: string; lunes: string; mesocycle_id: string; microcycle_type: string | null; huecos: number }>;
+  semanas: Array<{
+    id: string;
+    lunes: string;
+    mesocycle_id: string;
+    microcycle_type: string | null;
+    huecos: number;
+    /** `microcycles.planned_hours_override` (null = las calculadas; ausente si falta su migración). */
+    horas_a_mano?: number | null;
+  }>;
 }
 
 export interface BloqueAEscribir {
@@ -129,6 +140,11 @@ export interface PlanDeCambios {
    * bloque: los nuevos con ajuste y los que cambian (null = vuelve a la del ciclo).
    */
   factoresDeDescarga: Array<{ clave: string; factor: number | null }>;
+  /**
+   * Horas a mano a escribir en `planned_hours_override`, por lunes: las
+   * semanas nuevas con horas y las que cambian (null = vuelve a las calculadas).
+   */
+  horasAMano: Array<{ lunes: string; horas: number | null }>;
   /** La vista previa, en sus palabras. */
   frases: string[];
   /** Lo que impide guardar. */
@@ -353,6 +369,21 @@ export function planificarCambios(
       );
     }
   }
+  // Horas a mano de cada semana (no tocan su tipo).
+  const horasAMano: PlanDeCambios["horasAMano"] = [];
+  const horasBorrador = b.horas_a_mano ?? {};
+  for (const s of semanasBorrador) {
+    const nueva = horasBorrador[s.lunes] ?? null;
+    const antes = semanaActualPorLunes.get(s.lunes)?.horas_a_mano ?? null;
+    if (nueva === antes) continue;
+    horasAMano.push({ lunes: s.lunes, horas: nueva });
+    frases.push(
+      nueva == null
+        ? `Semana del ${formatShortDate(s.lunes)}: vuelve a las horas calculadas.`
+        : `Semana del ${formatShortDate(s.lunes)}: ${horasTxtSemana(nueva)} a mano${antes != null ? ` (antes ${horasTxtSemana(antes)})` : ""}.`,
+    );
+  }
+
   const recalculadas = tiposDeSemana.filter((t) => {
     const ya = semanaActualPorLunes.get(t.lunes);
     return ya != null && clavesConTipoNuevo.has(claveDeLunes.get(t.lunes) ?? "");
@@ -374,7 +405,8 @@ export function planificarCambios(
     semanasNuevas.length === 0 &&
     semanasQueSeQuitan.length === 0 &&
     bloquesQueSeQuitan.length === 0 &&
-    tiposDeSemana.length === 0;
+    tiposDeSemana.length === 0 &&
+    horasAMano.length === 0;
 
   return {
     inicio: b.inicio,
@@ -387,10 +419,16 @@ export function planificarCambios(
     tiposDeSemana,
     casillas,
     factoresDeDescarga,
+    horasAMano,
     frases,
     bloqueos,
     sinCambios,
   };
+}
+
+/** «7,5 h». */
+function horasTxtSemana(h: number): string {
+  return `${String(h).replace(".", ",")} h`;
 }
 
 /** «70 %» / «la del ciclo». */
@@ -408,13 +446,20 @@ function estadoDeTodas(t: TiposDeBloque): "todo_en_blanco" | "algo" {
  * El borrador de un plan guardado: un bloque por cada racha de semanas del
  * mismo mesociclo, en orden de fecha, con su patrón de descarga; y las semanas
  * cuyo tipo guardado no coincide (carga, descarga o entrada) con el que sale
- * del patrón, como semanas a mano (`descargas.ts`). `ciclo` = el del grupo. PURA.
+ * del patrón, como semanas a mano (`descargas.ts`); y las horas puestas a mano
+ * en cada semana (`horas_a_mano`). `ciclo` = el del grupo. PURA.
  */
 export function borradorDesdeGuardado(actual: EstructuraGuardada, ciclo: number | null = null): BorradorDelMapa {
   const base = bloquesDesdeGuardado(actual);
   const guardados = actual.semanas.map((s) => ({ lunes: s.lunes, tipo: s.microcycle_type }));
   const semanas_a_mano = semanasAManoDesdeGuardado(tiposDeSemanaDelBorrador(base, ciclo), guardados);
-  return Object.keys(semanas_a_mano).length > 0 ? { ...base, semanas_a_mano } : base;
+  const horas_a_mano: Record<string, number> = {};
+  for (const s of actual.semanas) if (s.horas_a_mano != null) horas_a_mano[s.lunes] = s.horas_a_mano;
+  return {
+    ...base,
+    ...(Object.keys(semanas_a_mano).length > 0 ? { semanas_a_mano } : {}),
+    ...(Object.keys(horas_a_mano).length > 0 ? { horas_a_mano } : {}),
+  };
 }
 
 function bloquesDesdeGuardado(actual: EstructuraGuardada): BorradorDelMapa {

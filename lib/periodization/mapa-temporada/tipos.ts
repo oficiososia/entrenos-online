@@ -130,6 +130,12 @@ export interface BloqueMapa {
   factor_descarga?: number | null;
   /** Semanas puestas a mano en carga o descarga, por posición en el bloque. */
   semanas_a_mano?: ReadonlyArray<SemanaAMano | null>;
+  /**
+   * Horas de cada semana puestas a mano por el entrenador, por posición en el
+   * bloque (`microcycles.planned_hours_override`; null = las calculadas):
+   * mandan sobre lo calculado (`horas-a-mano.ts`).
+   */
+  horas_a_mano?: ReadonlyArray<number | null>;
 }
 
 /**

@@ -692,3 +692,48 @@ describe("seedPlanVolumeCore — horas del BLOQUE: override de la ficha, vacío 
     expect(await segundosDeCarrera(12, undefined, 7)).toBeLessThan(ficha * 2 - 60);
   });
 });
+
+describe("seedPlanVolumeCore — las horas de una semana puestas a mano (18-oct-2026)", () => {
+  type Fila = { discipline_id: number; planned_duration_s: number | null };
+  const resistencia = (rows: Fila[]) =>
+    rows.filter((r) => r.discipline_id <= 3).reduce((s, r) => s + (r.planned_duration_s ?? 0), 0) / 3600;
+  async function sembrar(micro: Record<string, unknown>, athletes?: Record<string, unknown>): Promise<Fila[]> {
+    const rpc = vi.fn().mockResolvedValue({ data: 1, error: null });
+    const supabase = makeFakeSupabase({
+      tables: baseTables({
+        microcycles: {
+          data: [{ id: "micro-1", mesocycle_id: "meso-1", microcycle_type: "CARGA", week_start: "2026-01-05", ...micro }],
+          error: null,
+        },
+        ...(athletes
+          ? {
+              athletes: {
+                data: { weekly_hours_target: 6, includes_gym: false, available_days: [1, 2, 3, 4, 5, 6, 7], ...athletes },
+                error: null,
+              },
+            }
+          : {}),
+      }),
+      rpc,
+    });
+    const r = await seedPlanVolumeCore(supabase, "peri-1", "coach-1");
+    expect(r.ok).toBe(true);
+    return (rpc.mock.calls[0]![1] as { p_rows: Fila[] }).p_rows;
+  }
+
+  it("la semana suma EXACTAMENTE las horas puestas, por encima de lo calculado", async () => {
+    const calculado = resistencia(await sembrar({}));
+    expect(Math.abs(calculado - 9)).toBeGreaterThan(0.5);
+    expect(resistencia(await sembrar({ planned_hours_override: 9 }))).toBeCloseTo(9, 2);
+  });
+
+  it("numeric llega como texto: también vale; y manda sobre el techo declarado", async () => {
+    expect(resistencia(await sembrar({ planned_hours_override: "4.5" }))).toBeCloseTo(4.5, 2);
+    const conTecho = resistencia(await sembrar({ planned_hours_override: 9 }, { max_weekly_hours: 5 }));
+    expect(conTecho).toBeCloseTo(9, 2);
+  });
+
+  it("sin horas a mano (o sin la columna), lo de siempre", async () => {
+    expect(resistencia(await sembrar({ planned_hours_override: null }))).toBeCloseTo(resistencia(await sembrar({})), 5);
+  });
+});

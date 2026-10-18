@@ -235,5 +235,7 @@ export function frasesDeCreacion(b: BorradorDelMapa, nombre: string): string[] {
   });
   const aMano = Object.keys(b.semanas_a_mano ?? {}).filter((l) => l >= b.inicio && l <= finDelBorrador(b)).sort();
   for (const l of aMano) frases.push(`Semana del ${formatShortDate(l)}: ${textoDeSemanaAMano(b.semanas_a_mano![l])}.`);
+  const conHoras = Object.keys(b.horas_a_mano ?? {}).filter((l) => l >= b.inicio && l <= finDelBorrador(b)).sort();
+  for (const l of conHoras) frases.push(`Semana del ${formatShortDate(l)}: ${String(b.horas_a_mano![l]).replace(".", ",")} h a mano.`);
   return frases;
 }

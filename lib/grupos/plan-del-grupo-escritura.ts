@@ -45,6 +45,7 @@ import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cam
 import { patronAGuardar } from "@/lib/periodization/mapa-temporada/descargas";
 import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { guardarFactoresDeDescarga, leerFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
+import { copiarHorasAMano, guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 import {
   claveDeConflicto,
   planificarAplicacion,
@@ -186,7 +187,17 @@ export async function crearPlanDelGrupo(
     await supabase.from("periodizations").delete().eq("id", planId);
     return f;
   }
-  const aviso = [c.aviso, f.aviso].filter((x): x is string => !!x).join(" ") || null;
+  // Las horas que él puso a mano en alguna semana (columna aparte, el mismo fail-soft).
+  const conHoras = Object.entries(b.horas_a_mano ?? {}).flatMap(([lunes, horas]) => {
+    const microcycleId = r.data.semanaIdPorLunes[lunes];
+    return microcycleId ? [{ microcycleId, horas }] : [];
+  });
+  const h = conHoras.length > 0 ? await guardarHorasAMano(supabase, conHoras) : ({ ok: true, aviso: null } as const);
+  if (!h.ok) {
+    await supabase.from("periodizations").delete().eq("id", planId);
+    return h;
+  }
+  const aviso = [c.aviso, f.aviso, h.aviso].filter((x): x is string => !!x).join(" ") || null;
   return { ok: true, data: { planId, semanas: semanas.length, aviso } };
 }
 
@@ -694,7 +705,7 @@ export async function escribirAtleta(
     );
     const { data: micros } = await supabase
       .from("microcycles")
-      .select("mesocycle_id, week_start, microcycle_type")
+      .select("id, mesocycle_id, week_start, microcycle_type")
       .in("mesocycle_id", bloques.map((b) => b.id));
     const idx = new Map(bloques.map((b, i) => [b.id, i] as const));
     const estGrupo = {
@@ -730,6 +741,9 @@ export async function escribirAtleta(
       const g = await guardarFactoresDeDescarga(supabase, copia);
       if (!g.ok) console.error(`[aplicar] copiar la descarga a ${atleta.nombre}`, g.error);
     }
+    // Y las horas puestas a mano en alguna semana (mismo lunes). Fail-soft igual.
+    const h = await copiarHorasAMano(supabase, (micros ?? []) as Array<{ id: string; week_start: string }>, r.data.semanaIdPorLunes);
+    if (!h.ok) console.error(`[aplicar] copiar las horas a mano a ${atleta.nombre}`, h.error);
     semanaIdPorLunes = r.data.semanaIdPorLunes;
     planCreado = true;
   } else {

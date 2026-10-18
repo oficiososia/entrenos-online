@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import {
   aBloquesDelMotor,
+  alternarSemana,
   baseDeLaPropuesta,
   borradorSinTrabajo,
   borradorEnBlanco,
@@ -19,6 +20,7 @@ import {
   inicioTrasCarrera,
   moverLimite,
   ponerCasilla,
+  ponerHorasDeSemana,
   proponerBorrador,
   semanasEntre,
   semanasTotales,
@@ -28,7 +30,7 @@ import {
   usarFaseSugerida,
   type BorradorDelMapa,
 } from "./borrador";
-import { calcularMapaTemporada } from "./mapa-temporada";
+import { calcularMapaTemporada, type EntradaMapaTemporada } from "./mapa-temporada";
 
 function ok<T>(r: { ok: true; borrador: T } | { ok: false; error: string }): T {
   if (!r.ok) throw new Error(r.error);
@@ -241,5 +243,92 @@ describe("el borrador entra en el motor tal cual", () => {
     expect(mapa.bloques[1]!.casillas.carrera).toMatchObject({ estado: "definida", fase: "especifico", zona_foco: "Z5" });
     expect(mapa.bloques[0]!.casillas.ciclismo.estado).toBe("en_blanco");
     expect(mapa.semanas.every((s) => s.ctl != null)).toBe(true);
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* Horas de una semana suelta, a mano (18-oct-2026)                            */
+/* -------------------------------------------------------------------------- */
+
+describe("horas de una semana suelta puestas a mano", () => {
+  // 8 semanas en un bloque de base, 3+1 del grupo: la 4.ª y la 8.ª son descarga.
+  const OCHO = ok(borradorEnBlanco("2026-10-19", "2026-12-13"));
+  const LUNES = Array.from({ length: 8 }, (_, k) => {
+    const d = new Date(Date.UTC(2026, 9, 19 + 7 * k, 12));
+    return d.toISOString().slice(0, 10);
+  });
+  const mapaDe = (b: BorradorDelMapa, extra: Partial<EntradaMapaTemporada> = {}) =>
+    calcularMapaTemporada({
+      bloques: aBloquesDelMotor(b),
+      carreras: [],
+      horas_semana_referencia: 10,
+      ciclo_semanas_de_carga: 3,
+      ctl_inicial: 40,
+      ancla: { fecha: "2026-10-18", ctl: 40, atl: 40 },
+      modalidad: "triathlon",
+      distancia_referencia: "olympic",
+      ...extra,
+    });
+  const tipo = (m: ReturnType<typeof mapaDe>, i: number) => Object.values(m.semanas[i]!.tipos_de_semana)[0];
+
+  it("mandan sobre lo calculado (también sobre la descarga) y no cambian el tipo de semana", () => {
+    const antes = mapaDe(OCHO);
+    expect(tipo(antes, 3)).toBe("REC");
+    const b = ok(ponerHorasDeSemana(OCHO, LUNES[3]!, 12));
+    expect(b.horas_a_mano).toEqual({ [LUNES[3]!]: 12 });
+    expect(aBloquesDelMotor(b)[0]!.horas_a_mano).toEqual([null, null, null, 12, null, null, null, null]);
+    const m = mapaDe(b);
+    expect(m.semanas[3]!.horas_total).toBe(12);
+    expect(tipo(m, 3)).toBe("REC");
+    // La proporción entre deportes es la de lo calculado.
+    const r = (s: (typeof m.semanas)[number]) => s.horas.ciclismo / s.horas_total;
+    expect(r(m.semanas[3]!)).toBeCloseTo(r(antes.semanas[3]!), 2);
+    // Las demás semanas, igual que antes.
+    expect(m.semanas[2]!.horas_total).toBe(antes.semanas[2]!.horas_total);
+  });
+
+  it("mandan sobre la ENTRADA puesta a mano", () => {
+    let b = ok(alternarSemana(OCHO, LUNES[4]!, false)); // carga → descarga a mano
+    b = ok(alternarSemana(b, LUNES[4]!, true)); // → ENTRADA
+    expect(tipo(mapaDe(b), 4)).toBe("ENTRADA");
+    const m = mapaDe(ok(ponerHorasDeSemana(b, LUNES[4]!, 6.5)));
+    expect(m.semanas[4]!.horas_total).toBe(6.5);
+    expect(tipo(m, 4)).toBe("ENTRADA");
+  });
+
+  it("CTL y TSB se recalculan con esas horas desde esa semana (y no antes)", () => {
+    const antes = mapaDe(OCHO);
+    const m = mapaDe(ok(ponerHorasDeSemana(OCHO, LUNES[1]!, 20)));
+    expect(m.semanas[0]!.ctl).toBe(antes.semanas[0]!.ctl);
+    expect(m.semanas[1]!.ctl!).toBeGreaterThan(antes.semanas[1]!.ctl!);
+    expect(m.semanas[1]!.tsb!).toBeLessThan(antes.semanas[1]!.tsb!);
+    expect(m.semanas[1]!.tss).toBeGreaterThan(antes.semanas[1]!.tss);
+    expect(m.semanas[5]!.ctl!).toBeGreaterThan(antes.semanas[5]!.ctl!);
+  });
+
+  it("vaciar vuelve a lo calculado", () => {
+    const con = ok(ponerHorasDeSemana(OCHO, LUNES[2]!, 3));
+    const sin = ok(ponerHorasDeSemana(con, LUNES[2]!, null));
+    expect(sin.horas_a_mano).toEqual({});
+    expect(mapaDe(sin).semanas).toEqual(mapaDe(OCHO).semanas);
+  });
+
+  it("las carreras no recortan una semana con las horas puestas a mano", () => {
+    // Domingo 29-nov: su afinamiento cae en la semana del 23-nov (LUNES[5]).
+    const carreras = [{ nombre: "Liga", fecha: "2026-11-29", prioridad: "A" as const, distancia: "sprint" as const }];
+    const sinMano = mapaDe(OCHO, { carreras });
+    expect(sinMano.semanas[5]!.horas_total).toBeLessThan(mapaDe(OCHO).semanas[5]!.horas_total);
+    const m = mapaDe(ok(ponerHorasDeSemana(OCHO, LUNES[5]!, 9)), { carreras });
+    expect(m.semanas[5]!.horas_total).toBe(9);
+  });
+
+  it("rango de 0 a 40, a una décima; solo semanas del plan; cuenta como trabajo suyo", () => {
+    expect(ponerHorasDeSemana(OCHO, LUNES[0]!, 41).ok).toBe(false);
+    expect(ponerHorasDeSemana(OCHO, LUNES[0]!, -1).ok).toBe(false);
+    expect(ponerHorasDeSemana(OCHO, "2027-03-01", 8).ok).toBe(false);
+    expect(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 7.26)).horas_a_mano).toEqual({ [LUNES[0]!]: 7.3 });
+    expect(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 0)).horas_a_mano).toEqual({ [LUNES[0]!]: 0 });
+    expect(borradorSinTrabajo(OCHO)).toBe(true);
+    expect(borradorSinTrabajo(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 8)))).toBe(false);
   });
 });

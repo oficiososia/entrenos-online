@@ -30,6 +30,7 @@ import {
   moverLimite,
   ponerCasilla,
   ponerFactorDescarga,
+  ponerHorasDeSemana,
   ponerObjetivo,
   ponerPatron,
   unirConSiguiente,
@@ -39,6 +40,7 @@ import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador } fr
 import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "./bd-pglite";
 import { MENSAJE_ENTRADA_PENDIENTE, escribirCambiosDeBloques } from "./escribir-cambios";
 import { MENSAJE_FACTOR_DESCARGA_PENDIENTE } from "@/lib/periodization/factor-de-descarga-queries";
+import { MENSAJE_HORAS_A_MANO_PENDIENTE } from "@/lib/periodization/horas-a-mano-queries";
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
 import {
   antesDeDeshacerCreacionDelAtleta,
@@ -520,6 +522,78 @@ describe("el porcentaje de la descarga por bloque (17-oct-2026): mesocycles.delo
     if (!ya.ok) throw new Error(ya.error);
     expect(ya.data.aviso).toBeNull();
     expect(await factores(r.data.planId)).toEqual([null, 0.9, null]);
+  });
+});
+
+describe("las horas de una semana suelta a mano (18-oct-2026): microcycles.planned_hours_override", () => {
+  const MIGRACION_HORAS = readFileSync(
+    path.resolve(__dirname, "../../../supabase/migrations/20261018120000_microcycles_planned_hours_override.sql"),
+    "utf8",
+  );
+  const horas = async (planId: string) =>
+    Object.fromEntries(
+      (
+        await filas<{ l: string; h: string | null }>(
+          db,
+          `select mc.week_start::text as l, mc.planned_hours_override::text as h from microcycles mc join mesocycles m on m.id = mc.mesocycle_id
+           where m.periodization_id = '${planId}' and mc.planned_hours_override is not null order by mc.week_start`,
+        )
+      ).map((x) => [x.l, Number(x.h)]),
+    );
+  const tipos = () => filas(db, "select week_start::text, microcycle_type from microcycles order by week_start");
+
+  it("con la migración: se guardan, se leen igual, no tocan el tipo y vaciar las deja en null", async () => {
+    await db.exec(MIGRACION_HORAS);
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: ok(ponerHorasDeSemana(borradorDeAna(), "2026-11-09", 12.5)), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toBeNull();
+    expect(await horas(r.data.planId)).toEqual({ "2026-11-09": 12.5 });
+    const leido = await borradorGuardado(r.data.planId);
+    expect(leido.horas_a_mano).toEqual({ "2026-11-09": 12.5 });
+    const tiposAntes = await tipos();
+    // Otra semana (en otro bloque) y la primera de vuelta a lo calculado.
+    let b = ok(ponerHorasDeSemana(leido, "2026-11-30", 6));
+    b = ok(ponerHorasDeSemana(b, "2026-11-09", null));
+    const g = await guardarBloquesDelAtleta(sb, r.data.planId, b);
+    if (!g.ok) throw new Error(g.error);
+    expect(g.data.frases).toEqual([
+      "Semana del 9 nov: vuelve a las horas calculadas.",
+      "Semana del 30 nov: 6 h a mano.",
+    ]);
+    expect(await tipos()).toEqual(tiposAntes);
+    expect(await horas(r.data.planId)).toEqual({ "2026-11-30": 6 });
+    // Sin tocar nada, no hay cambios.
+    const otra = await guardarBloquesDelAtleta(sb, r.data.planId, await borradorGuardado(r.data.planId));
+    if (!otra.ok) throw new Error(otra.error);
+    expect(otra.data.frases).toEqual([]);
+    // El CHECK de la migración: fuera de 0-40 no entra.
+    await expect(db.exec(`update microcycles set planned_hours_override = 41`)).rejects.toThrow();
+    await expect(db.exec(`update microcycles set planned_hours_override = -1`)).rejects.toThrow();
+  });
+
+  it("mover un límite conserva las horas de la semana (va con ella)", async () => {
+    await db.exec(MIGRACION_HORAS);
+    const planId = await crear(ok(ponerHorasDeSemana(borradorDeAna(), "2026-11-16", 9)));
+    const g = await guardarBloquesDelAtleta(sb, planId, ok(moverLimite(await borradorGuardado(planId), 0, -1)));
+    if (!g.ok) throw new Error(g.error);
+    expect(await horas(planId)).toEqual({ "2026-11-16": 9 });
+  });
+
+  it("sin la migración (42703): se guarda todo lo demás y se avisa; aplicada, se guardan", async () => {
+    const r = await crearPlanDelAtleta(sb, ANA, { borrador: ok(ponerHorasDeSemana(borradorDeAna(), "2026-10-26", 8)), nombre: "Ana 26-27" });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.aviso).toContain(MENSAJE_HORAS_A_MANO_PENDIENTE);
+    expect(await filas(db, `select 1 from mesocycles where periodization_id = '${r.data.planId}'`)).toHaveLength(3);
+    expect(await filas(db, "select 1 from microcycles")).toHaveLength(12);
+    // Se lee sin la columna (todas calculadas), sin fallar.
+    const leido = await borradorGuardado(r.data.planId);
+    expect(leido.horas_a_mano).toBeUndefined();
+    expect(leido.bloques).toHaveLength(3);
+    await db.exec(MIGRACION_HORAS);
+    const ya = await guardarBloquesDelAtleta(sb, r.data.planId, ok(ponerHorasDeSemana(leido, "2026-10-26", 8)));
+    if (!ya.ok) throw new Error(ya.error);
+    expect(ya.data.aviso).toBeNull();
+    expect(await horas(r.data.planId)).toEqual({ "2026-10-26": 8 });
   });
 });
 

@@ -25,9 +25,12 @@
  *     semanas) → el mismo cambio que «semanas − N +» del pop-up
  *     (`cambiarSemanas` del borrador): se ve al momento y se guarda con
  *     «Guardar cambios…»;
- *   · tocar el lunes de una semana (o sus horas, CTL o TSB) → abre esa semana
+ *   · tocar el lunes de una semana (o su CTL o TSB) → abre esa semana
  *     debajo (`onSemana`, si la pantalla tiene vista de semana);
- *   · tocar el tipo de una semana → carga ↔ descarga.
+ *   · tocar el tipo de una semana → carga ↔ descarga;
+ *   · tocar sus HORAS → un campo pequeño anclado a la celda para ponerlas a
+ *     mano (`ponerHorasDeSemana`, `horas-a-mano.ts`; vacío = lo calculado).
+ *     La celda con horas a mano va subrayada, como el tipo a mano.
  */
 
 import * as React from "react";
@@ -50,6 +53,7 @@ import {
   nombreDeBloque,
   notaDeCasilla,
   ponerCasilla,
+  ponerHorasDeSemana,
   semanasDelBorrador,
   semanasTotales,
   textoCortoDeCasilla,
@@ -79,7 +83,7 @@ import {
 import { SEMANA_PX, SaltosDeSemanas, etiquetaDeMes, useDesplazamientoPorSemanas } from "../desplazamiento-por-semanas";
 import { DetalleDeCarrera } from "./detalle-de-carrera";
 import { avisosALaVista } from "./avisos-del-mapa";
-import { EditorDeBloque, EditorDeCasilla } from "./editor-de-bloque";
+import { EditorDeBloque, EditorDeCasilla, EditorDeHorasDeSemana } from "./editor-de-bloque";
 import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma-prevista";
 import { esEstimada } from "@/lib/periodization/carga-del-plan";
 
@@ -149,6 +153,8 @@ export function TablaDelMapa({
 }) {
   const [carreraAbierta, setCarreraAbierta] = React.useState<string | null>(null);
   const [arrastre, setArrastre] = React.useState<Arrastre | null>(null);
+  /** Lunes de la semana con el campo de horas abierto. */
+  const [horasAbiertas, setHorasAbiertas] = React.useState<string | null>(null);
 
   // Mientras se arrastra un límite, la tabla pinta el borrador con el límite
   // ya movido (el mismo gesto que se aplicará al soltar).
@@ -566,9 +572,56 @@ export function TablaDelMapa({
                 );
               })}
             </tr>
-            {filaPorSemana("Horas", (_, s) =>
-              s ? { texto: formatNumber(s.horas_total, 1), titulo: `${formatNumber(s.horas_total, 1)} h` } : { texto: "·", cls: EMPTY_CELL_CLS },
-            )}
+            {/* Horas: tocar una semana abre su campo para ponerlas a mano */}
+            <tr className={ZEBRA_ROW_CLS}>
+              <td className={ROW_LABEL_CLS}>Horas</td>
+              {semanas.map((sem, i) => {
+                const s = semanaDelMapa.get(sem.lunes);
+                if (sem.bloque == null || !s) {
+                  return (
+                    <td key={sem.lunes} className={columna(i, EMPTY_CELL_CLS)}>
+                      ·
+                    </td>
+                  );
+                }
+                const aMano = borrador.horas_a_mano?.[sem.lunes] ?? null;
+                const texto = formatNumber(s.horas_total, 1);
+                const abierta = horasAbiertas === sem.lunes && !arrastre;
+                return (
+                  <td key={sem.lunes} className={columna(i, "p-0")}>
+                    <Popover open={abierta} onOpenChange={(o) => setHorasAbiertas(o ? sem.lunes : null)}>
+                      <PopoverTrigger
+                        render={
+                          <button
+                            type="button"
+                            data-horas-semana={sem.lunes}
+                            title={`${texto} h`}
+                            aria-label={`Horas de la semana del ${formatShortDate(sem.lunes)}: ${texto}${aMano != null ? ", a mano" : ""}`}
+                            className={cn(
+                              "block min-h-11 w-full font-sans text-xs tabular-nums",
+                              aMano != null && "font-semibold underline decoration-2 underline-offset-2",
+                              abierta && "outline-2 -outline-offset-2 outline-primary",
+                            )}
+                          >
+                            {texto}
+                          </button>
+                        }
+                      />
+                      <PopoverContent className="w-44">
+                        <EditorDeHorasDeSemana
+                          key={`${sem.lunes}|${aMano ?? ""}`}
+                          lunes={sem.lunes}
+                          horas={aMano}
+                          calculadas={aMano == null ? s.horas_total : null}
+                          onCambio={(h) => onCambio(ponerHorasDeSemana(borrador, sem.lunes, h))}
+                          onCerrar={() => setHorasAbiertas(null)}
+                        />
+                      </PopoverContent>
+                    </Popover>
+                  </td>
+                );
+              })}
+            </tr>
             {filaPorSemana("CTL", (_, s) => (s?.ctl != null ? { texto: formatNumber(s.ctl, 0) } : { texto: "·", cls: EMPTY_CELL_CLS }))}
             {filaPorSemana("TSB", (_, s) => {
               const v = s?.tsb ?? null;

@@ -6,7 +6,10 @@
  * cada semana (`microcycle_type`), que `descargas.ts` sabe leer, y la
  * profundidad de su descarga (`deload_factor`, en la MISMA consulta de los
  * bloques; sin su migración —42703— se repite la consulta sin ella y todos
- * quedan en «la del ciclo», 20261017200000_mesocycles_deload_factor).
+ * quedan en «la del ciclo», 20261017200000_mesocycles_deload_factor), y las
+ * horas puestas a mano en cada semana (`planned_hours_override`, en la MISMA
+ * consulta de las semanas, con la misma vuelta atrás sin su migración:
+ * 20261018120000_microcycles_planned_hours_override).
  *
  * Lo que cuelga de cada semana (los huecos del plan de un grupo, los entrenos
  * del plan de un atleta) NO se decide aquí: lo cuenta quien llama
@@ -29,6 +32,7 @@ import { leerCasillas, type SupabaseLike } from "./casillas-queries";
 import { num, type BloqueAMano } from "./fuente-del-atleta";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
+import { horasAManoLeidas } from "@/lib/periodization/horas-a-mano";
 
 export interface EstructuraLeida {
   guardado: EstructuraGuardada;
@@ -76,6 +80,8 @@ interface MesoLeido {
 
 const COLUMNAS_DEL_BLOQUE =
   "id, periodization_id, start_date, end_date, order_index, phase_id, coach_block_objective, weekly_hours_target, loading_pattern, coach_block_mode, coach_limiter_discipline, coach_block_adjusted";
+
+const COLUMNAS_DE_LA_SEMANA = "id, mesocycle_id, week_start, microcycle_type";
 
 function factorLeido(v: unknown): number | null {
   const n = typeof v === "string" ? Number(v) : v;
@@ -148,13 +154,27 @@ export async function leerEstructurasGuardadas(
     Promise.all(
       trozos(mesoIds, IDS_POR_CONSULTA).map(async (ids) => ({
         ids,
-        r: await supabase.from("microcycles").select("id, mesocycle_id, week_start, microcycle_type").in("mesocycle_id", ids),
+        r: await (async () => {
+          const conHoras = await supabase
+            .from("microcycles")
+            .select(`${COLUMNAS_DE_LA_SEMANA}, planned_hours_override`)
+            .in("mesocycle_id", ids);
+          if (!isMissingColumnError(conHoras.error)) return conHoras;
+          return supabase.from("microcycles").select(COLUMNAS_DE_LA_SEMANA).in("mesocycle_id", ids);
+        })(),
       })),
     ),
     Promise.all(trozos(mesoIds, IDS_POR_CONSULTA).map(async (ids) => ({ ids, c: await leerCasillas(supabase, ids) }))),
   ]);
 
-  const semanas: Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }> = [];
+  const semanas: Array<{
+    id: string;
+    mesocycle_id: string;
+    week_start: string;
+    microcycle_type: string | null;
+    /** Ausente si falta la migración 20261018120000. */
+    planned_hours_override?: unknown;
+  }> = [];
   for (const { ids, r } of sResList) {
     if (r.error) {
       for (const m of ids) ponFallo(planDelMeso.get(m) ?? "", `No se pudieron leer las semanas del plan (${r.error.message ?? "error"}).`);
@@ -220,6 +240,7 @@ export async function leerEstructurasGuardadas(
           mesocycle_id: x.mesocycle_id,
           microcycle_type: x.microcycle_type,
           huecos: cuenta.porSemana.get(x.id) ?? 0,
+          horas_a_mano: horasAManoLeidas(x.planned_hours_override),
         })),
     };
     out.set(p.id, { ok: true, data: { guardado, bloquesAMano, casillasCompletas, avisos: avisosDelPlan.get(p.id) ?? [] } });
