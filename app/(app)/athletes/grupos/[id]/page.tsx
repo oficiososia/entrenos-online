@@ -12,6 +12,7 @@ import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { leerSemanaTipoDelGrupo, type SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
+import { leerMesociclosDelPlan, type MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
@@ -109,13 +110,12 @@ export default async function GrupoPage({
   ]);
 
   // La semana tipo del plan abierto (sin plan: la tarjeta lo dice; plan
-  // ilegible: error, nunca «vacío»).
-  const semanaTipo: SemanaTipoDelGrupoLeida =
+  // ilegible: error, nunca «vacío») y sus mesociclos, cada uno con su semana
+  // tipo y su técnica propias si las tiene (sin la migración: todos heredan).
+  const [semanaTipo, mesociclos]: [SemanaTipoDelGrupoLeida, MesociclosLeidos | undefined] =
     plan.estado === "activo"
-      ? await leerSemanaTipoDelGrupo(supabase, plan.plan.id)
-      : plan.estado === "error"
-        ? { estado: "error", mensaje: plan.mensaje }
-        : { estado: "sin_plan" };
+      ? await Promise.all([leerSemanaTipoDelGrupo(supabase, plan.plan.id), leerMesociclosDelPlan(supabase, plan.plan.id)])
+      : [plan.estado === "error" ? { estado: "error", mensaje: plan.mensaje } : { estado: "sin_plan" }, undefined];
 
   const grupo = res.grupo;
   const subgrupos: CarreraDeSubgrupo[] | null =
@@ -140,7 +140,14 @@ export default async function GrupoPage({
         porDefecto={porDefecto}
         cabecera={<CabeceraDelGrupo grupo={grupo} atletas={res.miembros.length} />}
         grupo={
-          <PestanaGrupo grupo={grupo} miembros={res.miembros} tecnica={tecnica} piscina={piscina} semanaTipo={semanaTipo} />
+          <PestanaGrupo
+            grupo={grupo}
+            miembros={res.miembros}
+            tecnica={tecnica}
+            piscina={piscina}
+            semanaTipo={semanaTipo}
+            mesociclos={mesociclos}
+          />
         }
         carreras={
           <PestanaCarreras
