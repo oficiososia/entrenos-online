@@ -1,4 +1,5 @@
 import { cookies } from "next/headers";
+import Link from "next/link";
 import { AlertTriangle, CheckCircle2, Lock, Route } from "lucide-react";
 
 import { getCurrentProfile, requireUser } from "@/lib/auth";
@@ -18,22 +19,7 @@ import {
 } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { PageHeader } from "@/components/layout/page-header";
-
-/* -------------------------------------------------------------------------- */
-/* Types                                                                       */
-/* -------------------------------------------------------------------------- */
-
-interface KnowledgeDocRow {
-  id: string;
-  title: string;
-  category: string;
-  methodology_code: string | null;
-  sport_code: string | null;
-}
-
-interface DocWithChunks extends KnowledgeDocRow {
-  chunkCount: number;
-}
+import { AgentesIaTabs } from "@/components/layout/agentes-ia-tabs";
 
 /* -------------------------------------------------------------------------- */
 /* Agent definitions                                                           */
@@ -59,37 +45,6 @@ function agentesCon(encendidas: readonly ClaveFuncionEnReserva[]) {
     identity: resolveAgentIdentity(id)!,
     tools: agentToolNames(id, encendidas),
   }));
-}
-
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                     */
-/* -------------------------------------------------------------------------- */
-
-function getScopeBadge(
-  doc: KnowledgeDocRow,
-): { label: string; locked: boolean } {
-  if (doc.methodology_code) {
-    return { label: `metodología: ${doc.methodology_code}`, locked: true };
-  }
-  if (doc.sport_code) {
-    return { label: `deporte: ${doc.sport_code}`, locked: true };
-  }
-  return { label: "transversal", locked: false };
-}
-
-function getCategoryBadgeVariant(
-  category: string,
-): "default" | "secondary" | "outline" {
-  switch (category) {
-    case "periodization":
-    case "methodology":
-      return "default";
-    case "physiology":
-    case "zones":
-      return "secondary";
-    default:
-      return "outline";
-  }
 }
 
 /* -------------------------------------------------------------------------- */
@@ -124,31 +79,14 @@ export default async function AgentesPage() {
   const esCoach = profile?.role === "coach" || profile?.role === "admin";
   const mcp = describeMcpConfig();
 
-  // Fetch knowledge documents with chunk counts
+  // Solo los totales: la lista de documentos vive en la pestaña Conocimiento.
   const { data: rawDocs } = await supabase
     .from("knowledge_documents")
-    .select(
-      "id, title, category, methodology_code, sport_code, knowledge_chunks(id)",
-    )
-    .order("created_at", { ascending: false });
+    .select("id, knowledge_chunks(id)");
 
-  type RawDoc = {
-    id: string;
-    title: string;
-    category: string;
-    methodology_code: string | null;
-    sport_code: string | null;
-    knowledge_chunks: { id: string }[] | { id: string } | null;
-  };
-  const docs: DocWithChunks[] = ((rawDocs ?? []) as RawDoc[]).map((doc) => ({
-    id: doc.id,
-    title: doc.title,
-    category: doc.category,
-    methodology_code: doc.methodology_code ?? null,
-    sport_code: doc.sport_code ?? null,
-    chunkCount: Array.isArray(doc.knowledge_chunks)
-      ? doc.knowledge_chunks.length
-      : 0,
+  type RawDoc = { id: string; knowledge_chunks: { id: string }[] | { id: string } | null };
+  const docs = ((rawDocs ?? []) as RawDoc[]).map((doc) => ({
+    chunkCount: Array.isArray(doc.knowledge_chunks) ? doc.knowledge_chunks.length : 0,
   }));
 
   const totalChunks = docs.reduce((sum, d) => sum + d.chunkCount, 0);
@@ -160,7 +98,7 @@ export default async function AgentesPage() {
     <div className="w-full h-full flex flex-col min-h-0 px-4 py-4 sm:px-6 overflow-y-auto">
       {/* Header */}
       <PageHeader
-        title="Agentes de IA"
+        title="Agentes IA"
         description={
           <>
             {agentes.length} agentes especializados &middot;{" "}
@@ -169,6 +107,7 @@ export default async function AgentesPage() {
           </>
         }
       />
+      <AgentesIaTabs activa="agentes" />
 
       {/* Puerta externa (MCP) — chequeo de configuración, solo para el coach */}
       {esCoach &&
@@ -286,73 +225,24 @@ export default async function AgentesPage() {
         </div>
       </section>
 
-      {/* Knowledge base (RAG) */}
+      {/* Base de conocimiento: resumen; se gestiona en su pestaña */}
       <section>
         <h2 className="text-base font-semibold text-foreground mb-1">
           Base de conocimiento (RAG)
         </h2>
-        <p className="text-sm text-muted-foreground mb-3">
-          {docs.length} documentos &middot; {totalChunks} fragmentos indexados
+        <p className="text-sm text-muted-foreground">
+          {docs.length} documentos &middot; {totalChunks} fragmentos indexados,
+          compartidos por todos los agentes. Se consultan, se filtran por
+          alcance y se editan en la pestaña{" "}
+          <Link href="/knowledge" className="font-medium text-foreground underline underline-offset-4">
+            Conocimiento
+          </Link>
+          ; las reglas fijas de cada metodología, en{" "}
+          <Link href="/metodologias" className="font-medium text-foreground underline underline-offset-4">
+            Metodologías
+          </Link>
+          .
         </p>
-
-        {docs.length === 0 ? (
-          <div className="rounded-lg border bg-card/50 p-6 text-center text-sm text-muted-foreground">
-            No hay documentos en la base de conocimiento.
-          </div>
-        ) : (
-          <div className="rounded-lg border overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">
-                    Documento
-                  </th>
-                  <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">
-                    Categoría
-                  </th>
-                  <th className="px-4 py-2.5 text-right font-medium text-muted-foreground">
-                    Fragmentos
-                  </th>
-                  <th className="px-4 py-2.5 text-left font-medium text-muted-foreground">
-                    Alcance
-                  </th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-border">
-                {docs.map((doc) => {
-                  const scope = getScopeBadge(doc);
-                  return (
-                    <tr key={doc.id} className="hover:bg-muted/25 transition-colors">
-                      <td className="px-4 py-2.5 text-foreground font-medium">
-                        {doc.title}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          variant={getCategoryBadgeVariant(doc.category)}
-                          className="text-xs"
-                        >
-                          {doc.category}
-                        </Badge>
-                      </td>
-                      <td className="px-4 py-2.5 text-right tabular-nums text-muted-foreground">
-                        {doc.chunkCount}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <Badge
-                          variant={scope.locked ? "outline" : "secondary"}
-                          className="text-xs gap-1"
-                        >
-                          {scope.locked && <Lock className="h-3 w-3" />}
-                          {scope.label}
-                        </Badge>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
       </section>
     </div>
   );

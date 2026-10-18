@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 
 import { cn } from "@/lib/utils";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import type { NavItem } from "@/components/layout/nav-items";
+import { esEntradaActiva, type NavItem } from "@/components/layout/nav-items";
 
 interface SidebarNavProps {
   items: NavItem[];
@@ -33,8 +33,7 @@ function NavLink({
 }) {
   const pathname = usePathname();
   const Icon = item.icon;
-  const isActive =
-    pathname === item.href || pathname.startsWith(`${item.href}/`);
+  const isActive = esEntradaActiva(item, pathname);
 
   return (
     <li>
