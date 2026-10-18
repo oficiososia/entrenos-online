@@ -25,6 +25,8 @@
  *     `lib/ai/tools.ts`), vía `textoDeTecnica`;
  *   · la pantalla (`components/athletes/tecnica-natacion-card.tsx`).
  *   · `carenciasDe(atleta | grupo)` queda expuesta para «Pide un entreno».
+ *   · el MESOCICLO del plan del grupo (18-oct-2026): `mesocycles.tecnica_natacion`,
+ *     misma forma, NULL = hereda la del grupo (lib/grupos/por-mesociclo*.ts).
  */
 
 import { z } from "zod";

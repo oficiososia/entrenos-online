@@ -16,6 +16,8 @@
  */
 
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
+import { todayIso } from "@/lib/periodization/utils";
+import { leerTecnicaDelMesocicloVigente } from "@/lib/grupos/por-mesociclo-queries";
 import { leerTecnica, tecnicaParaGuardar, type TecnicaNatacion } from "./tecnica-natacion";
 
 export interface SupabaseLike {
@@ -113,16 +115,26 @@ export interface TecnicaDelTurno {
  * Lo guardado para el TURNO de Swim Pro: si el turno es de un GRUPO, lo del
  * grupo (si no tiene, nada: no se mezclan las de sus atletas); si es de un
  * ATLETA, lo suyo. Sin ninguno de los dos, nada.
+ *
+ * Del GRUPO (18-oct-2026): si el mesociclo de su plan en el que cae `fecha`
+ * (hoy, si no se dice) tiene técnica PROPIA, manda la suya
+ * (`leerTecnicaDelMesocicloVigente`, lib/grupos/por-mesociclo-queries.ts); si
+ * hereda —o falta su migración—, la del grupo, como siempre.
  */
 export async function leerTecnicaDelTurno(
   supabase: SupabaseLike,
-  turno: { athleteId?: string | null; groupId?: string | null },
+  turno: { athleteId?: string | null; groupId?: string | null; fecha?: string | null },
 ): Promise<TecnicaDelTurno> {
   const tabla: TablaConTecnica | null = turno.groupId ? "athlete_groups" : turno.athleteId ? "athletes" : null;
   const id = turno.groupId ?? turno.athleteId ?? null;
   if (!tabla || !id) return { tecnica: null, de: null, aviso: null };
 
-  const leida = await leerTecnicaNatacion(supabase, tabla, id);
+  const delMesociclo = turno.groupId
+    ? await leerTecnicaDelMesocicloVigente(supabase, turno.groupId, turno.fecha ?? todayIso())
+    : null;
+  const leida: TecnicaLeida = delMesociclo
+    ? { estado: "ok", tecnica: delMesociclo.tecnica }
+    : await leerTecnicaNatacion(supabase, tabla, id);
   if (leida.estado === "pendiente") {
     return { tecnica: null, de: null, aviso: `No he podido leer la técnica guardada: falta aplicar ${MIGRACION_TECNICA_NATACION}.` };
   }
@@ -141,6 +153,7 @@ export async function leerTecnicaDelTurno(
       de = n || null;
     } else {
       de = fila?.name ? `el grupo ${fila.name}` : "el grupo";
+      if (delMesociclo) de += " en este mesociclo";
     }
   } catch {
     de = tabla === "athletes" ? null : "el grupo";

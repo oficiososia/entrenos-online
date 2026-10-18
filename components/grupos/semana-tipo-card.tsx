@@ -15,6 +15,14 @@
  * guarda entera junto con el cambio; nunca pisa una suya. El gesto es optimista
  * y se revierte si falla. La lógica del gesto es pura (`alternarDia`).
  *
+ * POR MESOCICLO (18-oct-2026): arriba, «Temporada» (lo de siempre, la base) y
+ * un chip por mesociclo del plan del grupo (`SelectorDeMesociclo`). Un
+ * mesociclo sin la suya enseña la de la temporada; el primer toque en él copia
+ * la de la temporada y aplica el cambio sobre la copia (la base y los otros
+ * mesociclos no se tocan: `primerToqueDeLaSemanaTipo`,
+ * lib/grupos/por-mesociclo.ts); con la suya, «Usar la de la temporada» la
+ * quita. El «＋» del calendario del grupo lee la del mesociclo del día.
+ *
  * La monta `PestanaGrupo` (components/grupos/grupo-ficha.tsx).
  */
 
@@ -23,13 +31,21 @@ import Link from "next/link";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { WEEKDAY_LABELS, WEEKDAYS, disciplineLabel } from "@/lib/format";
 import { MAX_QUALITY_PINS_PER_DISCIPLINE, type DayPreferenceItem, type SlotKind } from "@/lib/periodization/day-preferences";
 import { DEPORTES_DE_LA_SEMANA_TIPO, alternarDia, diasMarcados } from "@/lib/grupos/semana-tipo-del-grupo";
 import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
-import { cambiarDiaDeLaSemanaTipoAction } from "@/app/(app)/athletes/grupos/semana-tipo-actions";
+import { primerToqueDeLaSemanaTipo, semanaTipoQueRige, type MesocicloDelGrupo } from "@/lib/grupos/por-mesociclo";
+import type { MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
+import {
+  cambiarDiaDeLaSemanaTipoAction,
+  cambiarDiaDeLaSemanaTipoDelMesocicloAction,
+  usarLaSemanaTipoDeLaTemporadaAction,
+} from "@/app/(app)/athletes/grupos/semana-tipo-actions";
+import { SelectorDeMesociclo, type Seleccion } from "./selector-de-mesociclo";
 
 const NOMBRE_DIA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 const TIPOS: Array<{ tipo: SlotKind; nombre: string }> = [
@@ -37,7 +53,16 @@ const TIPOS: Array<{ tipo: SlotKind; nombre: string }> = [
   { tipo: "calidad", nombre: "Calidad" },
 ];
 
-export function SemanaTipoCard({ grupoId, leida }: { grupoId: string; leida: SemanaTipoDelGrupoLeida }) {
+export function SemanaTipoCard({
+  grupoId,
+  leida,
+  mesociclos,
+}: {
+  grupoId: string;
+  leida: SemanaTipoDelGrupoLeida;
+  /** Los mesociclos del plan del grupo, con su semana tipo propia si la tienen. */
+  mesociclos?: MesociclosLeidos;
+}) {
   return (
     <Card>
       <CardHeader>
@@ -65,6 +90,8 @@ export function SemanaTipoCard({ grupoId, leida }: { grupoId: string; leida: Sem
             inicial={leida.prefs}
             esPropuesta={leida.propuesta}
             propuestaNoLeida={leida.propuestaNoLeida}
+            mesosIniciales={mesociclos?.estado === "ok" ? mesociclos.mesos : []}
+            mesosNoLeidos={mesociclos?.estado === "error"}
           />
         )}
       </CardContent>
@@ -78,21 +105,77 @@ function Editor({
   inicial,
   esPropuesta,
   propuestaNoLeida,
+  mesosIniciales,
+  mesosNoLeidos,
 }: {
   grupoId: string;
   planId: string;
   inicial: DayPreferenceItem[];
   esPropuesta: boolean;
   propuestaNoLeida: boolean;
+  mesosIniciales: MesocicloDelGrupo[];
+  mesosNoLeidos: boolean;
 }) {
+  // `prefs` es SIEMPRE la de la temporada (la base); la de cada mesociclo va en `mesos`.
   const [prefs, setPrefs] = React.useState<DayPreferenceItem[]>(inicial);
   const [propuesta, setPropuesta] = React.useState(esPropuesta);
+  const [mesos, setMesos] = React.useState<MesocicloDelGrupo[]>(mesosIniciales);
+  const [seleccion, setSeleccion] = React.useState<Seleccion>("temporada");
   const [guardando, setGuardando] = React.useState(false);
   const [error, setError] = React.useState<string | null>(null);
+
+  const meso = seleccion === "temporada" ? null : (mesos.find((m) => m.id === seleccion) ?? null);
+  const visibles = meso ? semanaTipoQueRige(prefs, meso).prefs : prefs;
+
+  function cambiarMeso(id: string, cambio: Partial<MesocicloDelGrupo>) {
+    setMesos((cur) => cur.map((m) => (m.id === id ? { ...m, ...cambio } : m)));
+  }
+
+  async function tocarEnMeso(m: MesocicloDelGrupo, disciplina: string, tipo: SlotKind, dia: number) {
+    const gesto = primerToqueDeLaSemanaTipo(prefs, m, { disciplina, tipo, dia });
+    if (!gesto.ok) return;
+    const antes = { semanaTipoPropia: m.semanaTipoPropia, prefs: m.prefs };
+    cambiarMeso(m.id, { semanaTipoPropia: true, prefs: gesto.prefs });
+    setGuardando(true);
+    setError(null);
+    const r = await cambiarDiaDeLaSemanaTipoDelMesocicloAction({
+      grupoId,
+      planId,
+      mesocicloId: m.id,
+      disciplina,
+      tipo,
+      dia,
+      activar: gesto.activar,
+    });
+    setGuardando(false);
+    if (!r.ok) {
+      cambiarMeso(m.id, antes);
+      setError(r.error);
+      toast.error(r.error);
+      return;
+    }
+    cambiarMeso(m.id, { semanaTipoPropia: true, prefs: r.prefs });
+  }
+
+  async function usarLaDeLaTemporada(m: MesocicloDelGrupo) {
+    if (guardando) return;
+    const antes = { semanaTipoPropia: m.semanaTipoPropia, prefs: m.prefs };
+    cambiarMeso(m.id, { semanaTipoPropia: false, prefs: [] });
+    setGuardando(true);
+    setError(null);
+    const r = await usarLaSemanaTipoDeLaTemporadaAction({ grupoId, planId, mesocicloId: m.id });
+    setGuardando(false);
+    if (!r.ok) {
+      cambiarMeso(m.id, antes);
+      setError(r.error);
+      toast.error(r.error);
+    }
+  }
 
   async function tocar(disciplina: string, tipo: SlotKind, dia: number) {
     // Un gesto a la vez: el siguiente espera a que el anterior se guarde.
     if (guardando) return;
+    if (meso) return tocarEnMeso(meso, disciplina, tipo, dia);
     const gesto = alternarDia(prefs, { disciplina, tipo, dia });
     if (!gesto.ok) return;
     const antes = prefs;
@@ -122,15 +205,43 @@ function Editor({
 
   return (
     <div className="flex flex-col gap-2" aria-busy={guardando}>
+      {mesos.length > 0 ? (
+        <SelectorDeMesociclo
+          etiqueta="Semana tipo de"
+          mesos={mesos}
+          valor={seleccion}
+          onCambiar={(s) => {
+            setSeleccion(s);
+            setError(null);
+          }}
+          propio={(m) => m.semanaTipoPropia}
+        />
+      ) : null}
+      {mesosNoLeidos ? (
+        <p role="alert" className="text-xs text-destructive">
+          No se pudieron leer los mesociclos.
+        </p>
+      ) : null}
       {propuestaNoLeida ? (
         <p role="alert" className="text-xs text-destructive">
           No se pudo leer tu semana tipo.
         </p>
       ) : null}
-      {propuesta ? (
+      {propuesta && (!meso || !meso.semanaTipoPropia) ? (
         <Badge variant="outline" className="self-start">
           Propuesta
         </Badge>
+      ) : null}
+      {meso?.semanaTipoPropia ? (
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-h-11 self-start"
+          disabled={guardando}
+          onClick={() => usarLaDeLaTemporada(meso)}
+        >
+          Usar la de la temporada
+        </Button>
       ) : null}
       {/* Compacta: el deporte a la izquierda abarca sus dos filas (larga y calidad). */}
       <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2 gap-y-1">
@@ -138,7 +249,7 @@ function Editor({
           <div key={disciplina} role="group" aria-label={disciplineLabel(disciplina)} className="contents">
             <span className={cn("row-span-2 text-sm font-medium", i > 0 && "pt-2")}>{disciplineLabel(disciplina)}</span>
             {TIPOS.map(({ tipo, nombre }, j) => {
-              const marcados = diasMarcados(prefs, disciplina, tipo);
+              const marcados = diasMarcados(visibles, disciplina, tipo);
               const lleno = tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE;
               const separa = i > 0 && j === 0;
               return (

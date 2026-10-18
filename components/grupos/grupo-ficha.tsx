@@ -26,10 +26,11 @@ import { EditorDeHoras, errorDeHoras, valoresDeHoras, type ValoresDeHoras } from
 import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes/athlete-goal-events-card";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
-import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
+import { TecnicaDelGrupoCard } from "@/components/grupos/tecnica-del-grupo-card";
 import { SemanaTipoCard } from "@/components/grupos/semana-tipo-card";
 import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
+import type { MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
 import type { PiscinaLeida } from "@/lib/athletes/piscina-natacion-queries";
 import { CICLOS_DE_GRUPO, textoCiclo } from "@/lib/grupos/grupos";
 import { formatShortDate } from "@/lib/periodization/utils";
@@ -76,11 +77,14 @@ export function PestanaGrupo({
   tecnica,
   piscina,
   semanaTipo,
+  mesociclos,
 }: {
   grupo: GrupoDeLaFicha;
   miembros: MiembroDeGrupo[];
   /** La semana tipo del plan del grupo (larga y calidad por deporte). */
   semanaTipo?: SemanaTipoDelGrupoLeida;
+  /** Los mesociclos del plan del grupo, con su semana tipo y su técnica propias (18-oct-2026). */
+  mesociclos?: MesociclosLeidos;
   /** Lo que se trabaja en técnica de natación (`athlete_groups.tecnica_natacion`). */
   tecnica?: TecnicaLeida;
   /** Su piscina, 25 o 50 (`athlete_groups.pool_length_m`). */
@@ -99,8 +103,11 @@ export function PestanaGrupo({
                 <CardTitle>Técnica de natación</CardTitle>
               </CardHeader>
               <CardContent>
-                <TecnicaNatacionCard
-                  destino={{ tipo: "grupo", id: grupo.id }}
+                <TecnicaDelGrupoCard
+                  grupoId={grupo.id}
+                  planId={semanaTipo?.estado === "ok" ? semanaTipo.planId : null}
+                  mesociclos={mesociclos?.estado === "ok" ? mesociclos.mesos : []}
+                  mesosNoLeidos={mesociclos?.estado === "error"}
                   inicial={tecnica.estado === "ok" ? tecnica.tecnica : null}
                   pendiente={tecnica.estado === "pendiente"}
                   errorDeLectura={tecnica.estado === "error"}
@@ -117,7 +124,7 @@ export function PestanaGrupo({
               </CardContent>
             </Card>
           ) : null}
-          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} /> : null}
+          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} mesociclos={mesociclos} /> : null}
         </div>
       ) : null}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

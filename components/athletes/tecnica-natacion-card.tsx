@@ -38,6 +38,13 @@ export interface TecnicaNatacionCardProps {
   errorDeLectura?: boolean;
   /** La piscina guardada (25 | 50 | null); sin esta prop no se pintan sus chips. */
   piscina?: { inicial: Piscina | null; pendiente?: boolean; errorDeLectura?: boolean } | null;
+  /**
+   * Guardar en otro sitio que la fila del destino: la técnica de un MESOCICLO
+   * del plan del grupo (`components/grupos/tecnica-del-grupo-card.tsx`).
+   */
+  alGuardar?: (entrada: { carencias: string[]; nota: string }) => Promise<{ ok: true; tecnica: TecnicaNatacion | null } | { ok: false; error: string }>;
+  /** Avisa de lo guardado (quien la monta lleva la cuenta de lo que rige). */
+  onGuardada?: (tecnica: TecnicaNatacion | null) => void;
 }
 
 const CHIP =
@@ -120,6 +127,8 @@ export function TecnicaNatacionCard({
   pendiente = false,
   errorDeLectura = false,
   piscina = null,
+  alGuardar,
+  onGuardada,
 }: TecnicaNatacionCardProps) {
   const [carencias, setCarencias] = React.useState<SwimCarenciaCode[]>(inicial?.carencias ?? []);
   const [nota, setNota] = React.useState(inicial?.nota ?? "");
@@ -136,8 +145,9 @@ export function TecnicaNatacionCard({
     setError(null);
     startTransition(async () => {
       const entrada = { carencias, nota };
-      const r =
-        destino.tipo === "atleta"
+      const r = alGuardar
+        ? await alGuardar(entrada)
+        : destino.tipo === "atleta"
           ? await guardarTecnicaDelAtletaAction(destino.id, entrada)
           : await guardarTecnicaDelGrupoAction(destino.id, entrada);
       if (!r.ok) {
@@ -145,6 +155,7 @@ export function TecnicaNatacionCard({
         toast.error(r.error);
         return;
       }
+      onGuardada?.(r.tecnica);
       toast.success("Técnica guardada");
     });
   }

@@ -14,7 +14,8 @@
  *    la casilla del mapa del bloque de la semana (`cargarCasillasDelBloque`,
  *    fail-soft: si no se puede leer, no se inventa nada);
  *  · `leerDayPreferences` (day-preferences.ts) para la regla (S): la semana
- *    tipo del plan, qué es este día (`cargarSemanaTipoDelDia`, fail-soft).
+ *    tipo del plan, qué es este día (`cargarSemanaTipoDelDia`, fail-soft) —
+ *    o la del mesociclo si tiene la suya (el grupo, `leerSemanaTipoDelMesociclo`).
  *
  * Lo llama la acción `sugerenciasParaElHueco`
  * (app/(app)/periodization/[id]/planificador-actions.ts).
@@ -26,6 +27,7 @@ import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarHistorial } from "./registro-de-sugerencias";
 import { leerCasillas } from "./mapa-temporada/casillas-queries";
 import { leerDayPreferences } from "./day-preferences";
+import { leerSemanaTipoDelMesociclo } from "@/lib/grupos/por-mesociclo-queries";
 import {
   casillasParaElSugeridor,
   diaDeLaSemanaTipo,
@@ -102,12 +104,26 @@ export async function cargarCasillasDelBloque(
  * (S) del sugeridor. FAIL-SOFT: si la lectura falla, `null` (se sugiere como
  * sin semana tipo; no se inventa). La usan el atleta (aquí) y el grupo
  * (lib/grupos/sugeridor-del-grupo.ts).
+ *
+ * Con `mesocycleId` (el grupo, 18-oct-2026): si ese mesociclo tiene semana
+ * tipo PROPIA, rige la suya (`leerSemanaTipoDelMesociclo`,
+ * lib/grupos/por-mesociclo-queries.ts); si hereda —o falta su migración—, la
+ * del plan, como siempre.
  */
 export async function cargarSemanaTipoDelDia(
   supabase: SupabaseLike,
   periodizationId: string,
   dia: number,
+  mesocycleId?: string | null,
 ): Promise<DiaDeLaSemanaTipo | null> {
+  if (mesocycleId) {
+    const delMeso = await leerSemanaTipoDelMesociclo(supabase, mesocycleId);
+    if (!delMeso.ok) {
+      console.error("[cargarSemanaTipoDelDia]", delMeso.error);
+      return null;
+    }
+    if (delMeso.prefs) return diaDeLaSemanaTipo(delMeso.prefs, dia);
+  }
   const r = await leerDayPreferences(supabase, periodizationId);
   if (!r.ok) {
     console.error("[cargarSemanaTipoDelDia]", r.error);

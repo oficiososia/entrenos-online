@@ -17,7 +17,8 @@
  *     del grupo, con el mismo cargador que el atleta (`cargarCasillasDelBloque`);
  *   · la SEMANA TIPO del grupo (regla S: día de calidad y día de la larga),
  *     de las preferencias de su plan, que se editan en su pestaña Grupo
- *     (`cargarSemanaTipoDelDia`, el mismo cargador que el atleta);
+ *     (`cargarSemanaTipoDelDia`, el mismo cargador que el atleta) — la del
+ *     MESOCICLO de la semana si tiene la suya (lib/grupos/por-mesociclo.ts);
  *   · sin Foto (el plan del grupo no tiene rejilla) y sin historial de
  *     decisiones (el registro es por atleta).
  * Devuelve además el menú del selector del diálogo (deporte → zona → tipo,
@@ -123,7 +124,8 @@ export async function sugerenciasParaHuecoDelGrupo(
       .maybeSingle(),
     cargarCasillasDelBloque(supabase, esta.mesocycle_id),
     // La semana tipo del grupo (su pestaña Grupo): qué es este día (regla S).
-    cargarSemanaTipoDelDia(supabase, args.planId, args.dia),
+    // La del MESOCICLO de esta semana si tiene la suya; si no, la de la temporada.
+    cargarSemanaTipoDelDia(supabase, args.planId, args.dia, esta.mesocycle_id),
   ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };

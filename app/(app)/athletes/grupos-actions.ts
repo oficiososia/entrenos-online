@@ -29,6 +29,12 @@ import {
 import { esCampoDeExcepcion, type HerenciaCruda, type PertenenciaCruda } from "@/lib/grupos/grupos";
 import { guardarTecnicaNatacion, type TecnicaGuardada } from "@/lib/athletes/tecnica-natacion-queries";
 import { guardarPiscinaNatacion, type PiscinaGuardada } from "@/lib/athletes/piscina-natacion-queries";
+import {
+  guardarTecnicaDelMesociclo,
+  usarLaTecnicaDeLaTemporada,
+  type TecnicaDelMesocicloGuardada,
+  type VueltaATemporada,
+} from "@/lib/grupos/por-mesociclo-queries";
 
 function revalidarGrupo(grupoId?: string | null, atletas: readonly string[] = []): void {
   revalidatePath("/athletes", "page");
@@ -79,6 +85,33 @@ export async function guardarTecnicaDelGrupoAction(
   const supabase = await createClient();
   const r = await guardarTecnicaNatacion(supabase, "athlete_groups", grupoId, entrada);
   if (r.ok) revalidarGrupo(grupoId);
+  return r;
+}
+
+/** La técnica PROPIA de un mesociclo del plan del grupo (`mesocycles.tecnica_natacion`, 18-oct-2026). */
+export async function guardarTecnicaDelMesocicloAction(
+  destino: { grupoId: string; planId: string; mesocicloId: string },
+  entrada: { carencias: string[]; nota: string },
+): Promise<TecnicaDelMesocicloGuardada> {
+  await requireUser();
+  if (!destino.grupoId || !destino.planId || !destino.mesocicloId) return { ok: false, error: "Falta el mesociclo." };
+  const supabase = await createClient();
+  const r = await guardarTecnicaDelMesociclo(supabase, { ...destino, entrada });
+  if (r.ok) revalidarGrupo(destino.grupoId);
+  return r;
+}
+
+/** «Usar la de la temporada»: el mesociclo vuelve a heredar la técnica del grupo. */
+export async function usarLaTecnicaDeLaTemporadaAction(destino: {
+  grupoId: string;
+  planId: string;
+  mesocicloId: string;
+}): Promise<VueltaATemporada> {
+  await requireUser();
+  if (!destino.grupoId || !destino.planId || !destino.mesocicloId) return { ok: false, error: "Falta el mesociclo." };
+  const supabase = await createClient();
+  const r = await usarLaTecnicaDeLaTemporada(supabase, destino);
+  if (r.ok) revalidarGrupo(destino.grupoId);
   return r;
 }
 
