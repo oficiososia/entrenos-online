@@ -121,7 +121,7 @@ function Editor({
   }
 
   return (
-    <div className="flex flex-col gap-4" aria-busy={guardando}>
+    <div className="flex flex-col gap-2" aria-busy={guardando}>
       {propuestaNoLeida ? (
         <p role="alert" className="text-xs text-destructive">
           No se pudo leer tu semana tipo.
@@ -132,49 +132,53 @@ function Editor({
           Propuesta
         </Badge>
       ) : null}
-      {DEPORTES_DE_LA_SEMANA_TIPO.map((disciplina) => (
-        <div key={disciplina} role="group" aria-label={disciplineLabel(disciplina)} className="flex flex-col gap-2">
-          <span className="text-sm font-medium">{disciplineLabel(disciplina)}</span>
-          {TIPOS.map(({ tipo, nombre }) => {
-            const marcados = diasMarcados(prefs, disciplina, tipo);
-            const lleno = tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE;
-            return (
-              <div key={tipo} className="flex flex-wrap items-center gap-x-2 gap-y-1">
-                <span className="w-16 text-xs text-muted-foreground">{nombre}</span>
-                <div className="flex flex-wrap gap-1">
-                  {WEEKDAYS.map((dia) => {
-                    const activo = marcados.includes(dia);
-                    return (
-                      <button
-                        key={dia}
-                        type="button"
-                        aria-pressed={activo}
-                        aria-label={`${nombre} de ${disciplineLabel(disciplina)}, ${NOMBRE_DIA[dia - 1]}`}
-                        disabled={lleno && !activo}
-                        onClick={() => tocar(disciplina, tipo, dia)}
-                        className={cn(
-                          // Diana de 44 px: el iPad del entrenador.
-                          "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
-                          // Color Y forma: larga redonda, calidad cuadrada.
-                          tipo === "larga" ? "rounded-full" : "rounded-md",
-                          activo
-                            ? tipo === "larga"
-                              ? "border-sky-500/50 bg-sky-500/20 text-sky-800 dark:text-sky-200"
-                              : "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-200"
-                            : "border-border bg-background text-muted-foreground hover:text-foreground",
-                          "disabled:cursor-not-allowed disabled:opacity-50",
-                        )}
-                      >
-                        {WEEKDAY_LABELS[dia - 1]}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      ))}
+      {/* Compacta: el deporte a la izquierda abarca sus dos filas (larga y calidad). */}
+      <div className="grid grid-cols-[auto_auto_1fr] items-center gap-x-2 gap-y-1">
+        {DEPORTES_DE_LA_SEMANA_TIPO.map((disciplina, i) => (
+          <div key={disciplina} role="group" aria-label={disciplineLabel(disciplina)} className="contents">
+            <span className={cn("row-span-2 text-sm font-medium", i > 0 && "pt-2")}>{disciplineLabel(disciplina)}</span>
+            {TIPOS.map(({ tipo, nombre }, j) => {
+              const marcados = diasMarcados(prefs, disciplina, tipo);
+              const lleno = tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE;
+              const separa = i > 0 && j === 0;
+              return (
+                <React.Fragment key={tipo}>
+                  <span className={cn("text-xs text-muted-foreground", separa && "pt-2")}>{nombre}</span>
+                  <div className={cn("flex flex-wrap gap-1", separa && "pt-2")}>
+                    {WEEKDAYS.map((dia) => {
+                      const activo = marcados.includes(dia);
+                      return (
+                        <button
+                          key={dia}
+                          type="button"
+                          aria-pressed={activo}
+                          aria-label={`${nombre} de ${disciplineLabel(disciplina)}, ${NOMBRE_DIA[dia - 1]}`}
+                          disabled={lleno && !activo}
+                          onClick={() => tocar(disciplina, tipo, dia)}
+                          className={cn(
+                            // Diana de 44 px: el iPad del entrenador.
+                            "inline-flex size-11 cursor-pointer items-center justify-center border text-sm font-medium outline-none transition-colors duration-150 focus-visible:ring-2 focus-visible:ring-ring",
+                            // Color Y forma: larga redonda, calidad cuadrada.
+                            tipo === "larga" ? "rounded-full" : "rounded-md",
+                            activo
+                              ? tipo === "larga"
+                                ? "border-sky-500/50 bg-sky-500/20 text-sky-800 dark:text-sky-200"
+                                : "border-amber-500/50 bg-amber-500/20 text-amber-800 dark:text-amber-200"
+                              : "border-border bg-background text-muted-foreground hover:text-foreground",
+                            "disabled:cursor-not-allowed disabled:opacity-50",
+                          )}
+                        >
+                          {WEEKDAY_LABELS[dia - 1]}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </React.Fragment>
+              );
+            })}
+          </div>
+        ))}
+      </div>
       {error ? (
         <p role="alert" className="text-xs text-destructive">
           {error}

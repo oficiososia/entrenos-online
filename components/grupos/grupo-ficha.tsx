@@ -91,10 +91,8 @@ export function PestanaGrupo({
       <Button variant="outline" size="sm" render={<Link href={`/athletes/importar?grupo=${grupo.id}`} />} className="min-h-11 self-start">
         Importar atletas a este grupo
       </Button>
-      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
-        <div className="flex flex-col gap-4">
-          <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
-          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} /> : null}
+      {tecnica || semanaTipo ? (
+        <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
           {tecnica ? (
             <Card>
               <CardHeader>
@@ -119,7 +117,11 @@ export function PestanaGrupo({
               </CardContent>
             </Card>
           ) : null}
+          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} /> : null}
         </div>
+      ) : null}
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
+        <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
         <Miembros grupo={grupo} miembros={miembros} />
       </div>
     </div>
