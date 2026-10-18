@@ -94,3 +94,5 @@ create policy mesocycle_day_preferences_owner on public.mesocycle_day_preference
   to authenticated
   using (public.fn_mesocycle_managed_by_coach(mesocycle_id))
   with check (public.fn_mesocycle_managed_by_coach(mesocycle_id));
+
+grant select, insert, update, delete on table public.mesocycle_day_preferences to authenticated;
