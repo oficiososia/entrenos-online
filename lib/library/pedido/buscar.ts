@@ -189,7 +189,17 @@ export function buscarEnLaBiblioteca(pedido: Pedido, candidatos: readonly Candid
     const sinTotal = medida.total == null;
     let marco: Marco | null = null;
     if (!sinTotal && pedidoN != null) {
-      marco = marcoDeLaSesion({ disciplina, zona, nivel, principal: medida.total!, pedido: pedidoN, zonaDelResto: pedido.zonaDelResto, piscina: pedido.piscina ?? null });
+      marco = marcoDeLaSesion({
+        disciplina,
+        zona,
+        nivel,
+        principal: medida.total!,
+        pedido: pedidoN,
+        zonaDelResto: pedido.zonaDelResto,
+        piscina: pedido.piscina ?? null,
+        // En el agua, la técnica que rige va dentro del calentamiento.
+        tecnica: pedido.tecnica ?? null,
+      });
       if (!marco.cabe) continue;
     }
     const enBanda =
@@ -249,6 +259,12 @@ export interface FilaDelPedido {
   volumen: number | null;
   sin_total: boolean;
   en_banda: boolean | null;
+  /**
+   * En el agua: su calentamiento lleva la técnica que rige (`Marco.tecnica`).
+   * Entonces «Poner» guarda el marco aunque no lo toque (si no, al copiar
+   * saldría el calentamiento del catálogo, sin la técnica).
+   */
+  tecnica_en_el_calentamiento?: boolean;
 }
 
 export function filaDelEncontrado(e: Encontrado): FilaDelPedido {
@@ -269,5 +285,6 @@ export function filaDelEncontrado(e: Encontrado): FilaDelPedido {
     volumen: e.medida.volumen,
     sin_total: e.sinTotal,
     en_banda: e.enBanda,
+    ...(e.marco?.tecnica ? { tecnica_en_el_calentamiento: true } : {}),
   };
 }

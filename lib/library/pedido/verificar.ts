@@ -325,6 +325,7 @@ export function verificarPrincipal(args: {
       pedido: pedidoN,
       zonaDelResto: pedido.zonaDelResto,
       piscina: pedido.piscina ?? null,
+      tecnica: pedido.tecnica ?? null,
     });
     if (!marco.cabe) {
       const u = marco.unidad === "s" ? "'" : " m";

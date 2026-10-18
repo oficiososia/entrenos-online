@@ -15,31 +15,26 @@
  * Una técnica propia del mesociclo VACÍA manda igual (el entrenador la vació
  * a propósito para ese mesociclo): ese día no hay foco del grupo.
  *
- * ── CÓMO LLEGA A LA IA ─────────────────────────────────────────────────────
- * La IA de «Pide un entreno» escribe SOLO la principal (calentamiento y resto
- * los pone el marco, `marco.ts`), y la verificación tumba lo que el lector no
- * lee entero. Por eso `instruccionDeTecnica` no le pide ejercicios con nombre
- * («sculling frontal» no se lee dentro de una serie): le dice qué carencias
- * trabajar (etiqueta y objetivo del repertorio, `SWIM_CARENCIAS`) y, para cada
- * una, el vocabulario SUYO que la aborda, DERIVADO: de los ejercicios del
- * repertorio para esa carencia (`drillsForCarencia`, technique-drills.ts) se
- * toma su material y su modo (pies, brazos) y los ejercicios de su glosario
- * que nombran (`PUÑOS` ↔ «puño cerrado»), y solo si están en el vocabulario
- * que el lector lee (`vocabularioDeNatacion`, natacion.ts); la respiración,
- * con sus marcas de respiración (P9: «la respiración se prescribe como
- * estímulo»). Nada se inventa: ni material ni ejercicios fuera de ahí. No
- * añade ninguna regla a la verificación: no puede tumbar una propuesta.
+ * ── VA EN EL CALENTAMIENTO, NO EN LA PRINCIPAL (18-oct, el entrenador, «muy
+ * importante») ─────────────────────────────────────────────────────────────
+ * «En la parte fuerte el nadador no la va a hacer»: la técnica NO va al prompt
+ * de la principal (la IA de «Pide un entreno» no recibe carencias ni
+ * vocabulario técnico: la zona, los metros y la piscina mandan). Va dentro del
+ * CALENTAMIENTO del marco, escrita por la app de forma determinista
+ * (`tecnica-en-el-calentamiento.ts`: «1400 progresivo + 4x50 TEC PUÑOS + …»,
+ * ejercicios del repertorio dirigidos a estas carencias). Aquí solo se decide
+ * QUÉ rige y se escribe la línea de la pantalla, que dice que va en el
+ * calentamiento y con qué ejercicios.
  *
- * Quién lo llama: `tecnica-queries.ts` (resuelve con lo leído),
- * `lib/ai/pedido-de-entreno.ts` (el prompt de natación) y `pedir.ts` (la
- * línea que enseña la pantalla, `lineaDeLaTecnica`).
+ * Quién lo llama: `tecnica-queries.ts` (resuelve con lo leído), `pedir.ts`
+ * (la línea que enseña la pantalla, `lineaDeLaTecnica`) y
+ * `tecnica-en-el-calentamiento.ts` (`tecnicaParaElPedido`: sus carencias).
  */
 
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { tecnicaQueRige } from "@/lib/grupos/por-mesociclo";
-import { SWIM_CARENCIAS, drillAliases, drillsForCarencia, normalizeForMatch, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
-import { SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
-import { vocabularioDeNatacion, type GrupoDeVocabulario } from "./natacion";
+import { SWIM_CARENCIAS } from "@/lib/ai/swim/technique-drills";
+import type { CalentamientoConTecnica } from "./tecnica-en-el-calentamiento";
 
 /** La técnica que se tiene en cuenta en un pedido. */
 export interface TecnicaDelPedido {
@@ -88,10 +83,15 @@ function etiquetas(t: TecnicaNatacion): string {
 }
 
 /**
- * La línea de la pantalla: «Técnica: grupo Máster, este mesociclo (Patada) ·
- * adaptaciones de Ana (Respiración)». `null` sin técnica. PURA.
+ * La línea de la pantalla. Con el calentamiento que la lleva: «Técnica en el
+ * calentamiento: grupo Máster, este mesociclo (Patada) · adaptaciones de Ana
+ * (Respiración) — patada con tabla, bilateral cada 3»; sin él (no cupo, o no
+ * hay marco), «Técnica: …» como antes. `null` sin técnica. PURA.
  */
-export function lineaDeLaTecnica(t: TecnicaDelPedido | null | undefined): string | null {
+export function lineaDeLaTecnica(
+  t: TecnicaDelPedido | null | undefined,
+  enElCalentamiento?: Pick<CalentamientoConTecnica, "ejercicios"> | null,
+): string | null {
   if (!t || (!t.grupo && !t.atleta)) return null;
   const partes: string[] = [];
   if (t.grupo) {
@@ -104,88 +104,7 @@ export function lineaDeLaTecnica(t: TecnicaDelPedido | null | undefined): string
     const que = etiquetas(t.atleta.tecnica);
     partes.push(que ? `${quien} (${que})` : quien);
   }
-  return `Técnica: ${partes.join(" · ")}`;
-}
-
-/* ========================================================================== */
-/* Su vocabulario para cada carencia (derivado, nunca escrito a mano)           */
-/* ========================================================================== */
-
-type Entrada = GrupoDeVocabulario["entradas"][number];
-
-function textoDeEntrada(e: Entrada): string {
-  return `${e.siglas.join("/")} (${e.etiqueta})`;
-}
-
-/**
- * Su vocabulario (que el lector lee) que aborda una carencia: el material y el
- * modo de los ejercicios del repertorio para ella, los ejercicios de su
- * glosario que nombran, y en la respiración sus marcas de respiración. PURA.
- */
-export function vocabularioParaLaCarencia(code: SwimCarenciaCode): string[] {
-  const v = vocabularioDeNatacion();
-  const porSigla = new Map<string, Entrada>();
-  for (const g of v.grupos) for (const e of g.entradas) for (const s of e.siglas) porSigla.set(s, e);
-  const entradaDe = (f: (x: (typeof SWIM_VOCAB)[string]) => boolean): Entrada | null => {
-    for (const [sigla, x] of Object.entries(SWIM_VOCAB)) if (f(x) && porSigla.has(sigla)) return porSigla.get(sigla)!;
-    return null;
-  };
-  const out: Entrada[] = [];
-  const meter = (e: Entrada | null) => {
-    if (e && !out.includes(e)) out.push(e);
-  };
-  const drills = drillsForCarencia(code);
-  const ejercicios = v.grupos.find((g) => g.titulo === "ejercicios")?.entradas ?? [];
-  for (const d of drills) {
-    const alias = drillAliases(d);
-    for (const e of ejercicios) {
-      const n = normalizeForMatch(e.etiqueta);
-      if (n && alias.some((a) => a.includes(n) || n.includes(a))) meter(e);
-    }
-  }
-  for (const d of drills) {
-    for (const eq of d.equipment) meter(entradaDe((x) => x.equipment === eq));
-    if (d.mode === "patada" || d.mode === "brazada") meter(entradaDe((x) => x.mode === d.mode));
-  }
-  const lineas = out.map(textoDeEntrada);
-  if (code === "respiracion") lineas.unshift(...v.marcas.respiracion.map((m) => `\`${m.ejemplo}\` (${m.etiqueta})`));
-  return lineas;
-}
-
-function carenciasConObjetivo(t: TecnicaNatacion): string {
-  const lista = t.carencias.map((c) => `${SWIM_CARENCIAS[c].label} (${SWIM_CARENCIAS[c].objetivo})`).join("; ");
-  return [lista, t.nota ? `nota del entrenador: ${t.nota}` : ""].filter(Boolean).join("; ");
-}
-
-/**
- * Lo que se le dice a la IA de natación de la técnica: el foco del grupo, las
- * adaptaciones del atleta y, por carencia, su vocabulario que la aborda.
- * `null` sin técnica. PURA.
- */
-export function instruccionDeTecnica(t: TecnicaDelPedido | null | undefined, opciones: { serieDictada?: boolean } = {}): string | null {
-  if (!t || (!t.grupo && !t.atleta)) return null;
-  const lineas: string[] = [];
-  if (t.grupo) {
-    const quien = `${t.grupo.nombre ? `el grupo ${t.grupo.nombre}` : "el grupo"}${t.grupo.delMesociclo ? " en este mesociclo" : ""}`;
-    lineas.push(`Técnica de natación que trabaja ${quien} (el foco común): ${carenciasConObjetivo(t.grupo.tecnica)}.`);
-  }
-  if (t.atleta) {
-    const quien = t.atleta.nombre ?? "el atleta";
-    lineas.push(
-      t.grupo
-        ? `Adaptaciones de ${quien} sobre ese foco: ${carenciasConObjetivo(t.atleta.tecnica)}.`
-        : `Técnica de natación de ${quien}: ${carenciasConObjetivo(t.atleta.tecnica)}.`,
-    );
-  }
-  const codigos = [...(t.grupo?.tecnica.carencias ?? []), ...(t.atleta?.tecnica.carencias ?? [])];
-  const pistas = codigos
-    .map((c) => ({ c, v: vocabularioParaLaCarencia(c) }))
-    .filter((x) => x.v.length > 0)
-    .map((x) => `${SWIM_CARENCIAS[x.c].label}: ${x.v.join(", ")}`);
-  lineas.push(
-    `Si encaja con la zona y los metros, que la serie lo aborde con SU vocabulario de arriba${pistas.length ? ` (${pistas.join("; ")})` : ""}` +
-      `${opciones.serieDictada ? ", sin cambiar la serie que pide" : ""}. ` +
-      "Nada fuera de ese vocabulario: ni ejercicios con otro nombre ni otro material. La zona, los metros y la piscina mandan.",
-  );
-  return lineas.join("\n");
+  const ejercicios = enElCalentamiento?.ejercicios.map((e) => e.nombre) ?? [];
+  if (ejercicios.length === 0) return `Técnica: ${partes.join(" · ")}`;
+  return `Técnica en el calentamiento: ${partes.join(" · ")} — ${ejercicios.join(", ")}`;
 }

@@ -524,7 +524,8 @@ function FilaEncontrada({
   }, [fila.lineas, fila.texto]);
   const [edicion, setEdicion] = React.useState<EdicionDeLaSesion | null>(null);
   const enPantalla = sesionEnPantalla(calculada, edicion);
-  const sesion = leerLaSesion(enPantalla, calculada);
+  // Con la técnica en el calentamiento, «Poner» guarda el marco aunque no lo toque.
+  const sesion = leerLaSesion(enPantalla, calculada, { guardarElMarco: fila.tecnica_en_el_calentamiento === true });
   const avisos = [
     ...(sesion.sinPrincipal ? [NO_SE_PONE_SIN_PRINCIPAL] : []),
     ...(sesion.principalCambiada ? [`${PRINCIPAL_GUARDADA}: «${calculada.principal}»`] : []),
@@ -790,7 +791,8 @@ function FilaPropuesta({
   // Si la principal se corrigió en la escalera, manda esa.
   const principalAlDia = principalFija || lineaEditada == null || sinElContexto(lineaEditada, contextoDeLaLinea) === textos[base];
   const enPantalla = sesionEnPantalla(r.partes, edicion, principalAlDia);
-  const sesion = leerLaSesion(enPantalla, r.partes);
+  // Con la técnica en el calentamiento, «Poner» guarda el marco aunque no lo toque.
+  const sesion = leerLaSesion(enPantalla, r.partes, { guardarElMarco: r.marco?.tecnica != null });
   const avisosDeLaSesion = [
     ...(sesion.sinPrincipal ? [NO_SE_PONE_SIN_PRINCIPAL] : []),
     ...(principalFija && sesion.principalCambiada ? [`${PRINCIPAL_GUARDADA}: «${r.partes.principal}»`] : []),

@@ -35,6 +35,13 @@
  * múltiplos de 100, que lo son de 25 y de 50, así que con piscina de 50 ya
  * van de 50 en 50 (lo comprueba un test con `pasoDePiscina`, grano.ts).
  *
+ * LA TÉCNICA EN EL CALENTAMIENTO (18-oct, decisión del entrenador): en el
+ * agua, con técnica que rige (`pedido.tecnica`), el calentamiento se escribe
+ * «1400 progresivo + 4x50 TEC PUÑOS + 4x50 PIES TABLA»
+ * (`calentamientoConTecnica`, tecnica-en-el-calentamiento.ts, en
+ * `Marco.tecnica`). MIDE LO MISMO: la técnica sale del progresivo, así que
+ * calentamiento, resto, total y «cabe» no cambian. Sin técnica, como estaba.
+ *
  * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
  * (`components/library/pide-un-entreno.tsx`).
  */
@@ -46,6 +53,7 @@ import {
   factorNivelCalentamiento,
 } from "@/lib/library/warmup-doctrine";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import { calentamientoConTecnica, type CalentamientoConTecnica, type TecnicaEnElPedido } from "./tecnica-en-el-calentamiento";
 
 /** ⚠️ PARÁMETRO — sus «2 h» van de 1h48 a 2h12 (corpus, 19/19). */
 export const TOLERANCIA_DE_DURACION = 0.1;
@@ -111,6 +119,11 @@ export interface Marco {
   unidad: "s" | "m";
   /** calentamiento + principal + vuelta ≤ `topeDelTotal` (el 10 %, o un largo en el agua). */
   cabe: boolean;
+  /**
+   * En el agua con técnica que rige: el calentamiento repartido en progresivo
+   * + técnica (mide `calentamiento`, ni un metro más). `null`/ausente = «N progresivo».
+   */
+  tecnica?: CalentamientoConTecnica | null;
 }
 
 /** Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). */
@@ -145,6 +158,8 @@ export function marcoDeLaSesion(args: {
   zonaDelResto?: string | null;
   /** En el agua, la piscina (25 o 50 m) para la tolerancia del total; sin ella, 25. */
   piscina?: 25 | 50 | null;
+  /** En el agua, la técnica que rige (`pedido.tecnica`): va dentro del calentamiento. */
+  tecnica?: TecnicaEnElPedido | null;
 }): Marco {
   const unidad: "s" | "m" = args.disciplina === "natacion" ? "m" : "s";
   const calentamiento = calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
@@ -170,6 +185,7 @@ export function marcoDeLaSesion(args: {
     total: ocupado + resto,
     unidad,
     cabe: ocupado <= tope,
+    tecnica: unidad === "m" ? calentamientoConTecnica({ calentamiento, tecnica: args.tecnica, piscina: args.piscina }) : null,
   };
 }
 
@@ -205,7 +221,7 @@ export function partesDeLaSesion(
   const antes: string[] = [];
   const despues: string[] = [];
   if (resto.antes) antes.push(resto.antes);
-  antes.push(`${medida(marco.calentamiento, u)} progresivo`);
+  antes.push(marco.tecnica?.texto ?? `${medida(marco.calentamiento, u)} progresivo`);
   if (resto.despues) despues.push(resto.despues);
   if (marco.vuelta > 0) despues.push(`${medida(marco.vuelta, u)} Z1`);
   return { antes, principal: contexto ? `${principal} (${contexto})` : principal, despues };

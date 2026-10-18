@@ -18,6 +18,7 @@ vi.mock("./guardar", () => ({
 
 import { EXCLUSIONES_MAXIMAS, exclusionesDelPedido, proponer } from "@/lib/library/pedido/pedir";
 import type { EntradaDelPedido, ResultadoDelPedido } from "@/lib/ai/pedido-de-entreno";
+import { verificarPrincipal } from "@/lib/library/pedido/verificar";
 
 const SUYOS = [{ texto: "16x1’ PZ4 en llano. R’:1’PZ1", sinTotal: false }, { texto: "15x2’ PZ4 en llano. R’:1’PZ1", sinTotal: false }];
 
@@ -71,24 +72,50 @@ describe("proponer", () => {
     expect((ia.mock.calls[1] as unknown as [EntradaDelPedido])[0].ritmoSegPor100).toBeNull();
   });
 
-  it("en el agua pasa la técnica a la IA y la propuesta lleva su línea; fuera del agua, ni una cosa ni otra", async () => {
-    const propuesta = {
-      principal: "8x100Z2 PL TABLA",
-      contexto: null,
-      zonaDelResto: null,
-      verificacion: { ok: true, violaciones: [], medida: {} as never, marco: null, duplicadoDe: null },
-      escalera: null,
-      violaciones: [],
-      ok: true,
-    };
-    const ia = vi.fn(async (): Promise<ResultadoDelPedido> => ({ ok: true, intentos: 1, costeUsd: null, propuesta }));
+  it("en el agua la técnica va en el calentamiento (pedido.tecnica), NO a la IA, y la propuesta lo dice; fuera del agua, nada", async () => {
+    // La IA falsa devuelve su principal con la verificación de verdad (el marco sale del pedido que recibe).
+    const ia = vi.fn(async (x: EntradaDelPedido): Promise<ResultadoDelPedido> => {
+      const principal = x.pedido.disciplina === "natacion" ? "8x100Z2 PL TABLA" : "6x4’ PZ4 r=2’ PZ1";
+      const verificacion = verificarPrincipal({ pedido: x.pedido, principal, contexto: null, nivel: x.nivel });
+      return {
+        ok: true,
+        intentos: 1,
+        costeUsd: null,
+        propuesta: { principal, contexto: null, zonaDelResto: null, verificacion, escalera: null, violaciones: [], ok: true },
+      };
+    });
     const tecnica = { grupo: { nombre: "Máster", tecnica: { carencias: ["patada" as const], nota: null }, delMesociclo: true }, atleta: null };
-    const r = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica }, { proponer: ia });
-    expect((ia.mock.calls[0] as unknown as [EntradaDelPedido])[0].tecnica).toEqual(tecnica);
-    expect(r.ok && r.data.propuesta?.tecnica).toBe("Técnica: grupo Máster, este mesociclo (Patada)");
-    const b = await proponer({} as never, { texto: "2 h bici series Z4", tecnica }, { proponer: ia });
-    expect((ia.mock.calls[1] as unknown as [EntradaDelPedido])[0].tecnica).toBeUndefined();
+    const r = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica, fecha: "2026-11-10" }, { proponer: ia });
+    const entrada = (ia.mock.calls[0] as unknown as [EntradaDelPedido])[0];
+    // La IA no recibe la técnica: ni campo propio, ni en el prompt (pedido-de-entreno.natacion.test.ts).
+    expect("tecnica" in entrada).toBe(false);
+    expect(entrada.pedido.tecnica).toEqual({ carencias: ["patada"], semilla: "2026-11-10" });
+    const p = r.ok ? r.data.propuesta : null;
+    expect(p?.lineas.find((l) => /progresivo/.test(l))).toMatch(/^1400 progresivo \+ \d+x50 PIES/);
+    expect(p?.tecnica).toMatch(/^Técnica en el calentamiento: grupo Máster, este mesociclo \(Patada\) — patada/);
+    // El total no cambia: el calentamiento mide lo mismo.
+    expect(p?.total).toBe(3000);
+    // La búsqueda se hace con el mismo pedido (lo encontrado lleva el mismo calentamiento).
+    expect((buscarPedido.mock.calls[0] as unknown as [unknown, { tecnica?: unknown }])[1].tecnica).toEqual({ carencias: ["patada"], semilla: "2026-11-10" });
+
+    const b = await proponer({} as never, { texto: "2 h bici series Z4", tecnica, fecha: "2026-11-10" }, { proponer: ia });
+    const deBici = (ia.mock.calls[1] as unknown as [EntradaDelPedido])[0];
+    expect("tecnica" in deBici).toBe(false);
+    expect(deBici.pedido.tecnica).toBeUndefined();
     expect(b.ok && b.data.propuesta && "tecnica" in b.data.propuesta).toBe(false);
+  });
+
+  it("sin técnica guardada (o solo una nota sin carencia que se lea), el calentamiento de siempre", async () => {
+    const ia = vi.fn(async (x: EntradaDelPedido): Promise<ResultadoDelPedido> => {
+      const verificacion = verificarPrincipal({ pedido: x.pedido, principal: "8x100Z2", contexto: null, nivel: x.nivel });
+      return { ok: true, intentos: 1, costeUsd: null, propuesta: { principal: "8x100Z2", contexto: null, zonaDelResto: null, verificacion, escalera: null, violaciones: [], ok: true } };
+    });
+    const r = await proponer({} as never, { texto: "natación 3000 m Z2" }, { proponer: ia });
+    expect(r.ok && r.data.propuesta?.lineas).toContain("1800 progresivo");
+    const nota = { grupo: null, atleta: { nombre: "Ana", tecnica: { carencias: [], nota: "que disfrute" } } };
+    const n = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica: nota }, { proponer: ia });
+    expect(n.ok && n.data.propuesta?.lineas).toContain("1800 progresivo");
+    expect(n.ok && n.data.propuesta?.tecnica).toBe("Técnica: Ana");
   });
 
   it("si la IA falla sin propuesta, devuelve el motivo corto", async () => {

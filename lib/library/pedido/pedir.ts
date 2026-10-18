@@ -23,8 +23,14 @@
  *
  * LA TÉCNICA (18-oct): en natación, la técnica guardada que rige para quien
  * se pide (`e.tecnica`, la lee la acción con `leerTecnicaDelPedido`,
- * `tecnica-queries.ts`) va a la IA, y la propuesta lleva la línea que lo dice
- * (`lineaDeLaTecnica`, `tecnica.ts`). Fuera del agua no se usa.
+ * `tecnica-queries.ts`) va en el CALENTAMIENTO, no en la principal (decisión
+ * del entrenador: «en la parte fuerte el nadador no la va a hacer»):
+ * `leerElPedido` la pone en `pedido.tecnica` (sus carencias y la semilla, el
+ * día del hueco: `tecnicaParaElPedido`) y el marco la escribe dentro del
+ * calentamiento (`tecnica-en-el-calentamiento.ts`), como la piscina: la
+ * búsqueda, la verificación y la pantalla, que re-mide con el pedido
+ * devuelto, dicen lo mismo. La IA NO la recibe. La propuesta lleva la línea
+ * que lo dice (`lineaDeLaTecnica`, `tecnica.ts`). Fuera del agua no se usa.
  *
  * Quién lo llama: `app/(app)/library/pedido-actions.ts`. La llamada a la IA se
  * inyecta (`deps.proponer`) para que los tests no toquen ningún proveedor.
@@ -48,6 +54,7 @@ import { piscinaQueManda, type Piscina } from "@/lib/athletes/piscina-natacion";
 import { lineasDeLaSesion } from "./marco";
 import { nivelesSinDerivar, violacionSinDerivar } from "./editar-propuesta";
 import { lineaDeLaTecnica, type TecnicaDelPedido } from "./tecnica";
+import { tecnicaParaElPedido } from "./tecnica-en-el-calentamiento";
 
 type Db = SupabaseClient<Database>;
 
@@ -73,14 +80,22 @@ export interface EntradaDePedir {
   excluir?: readonly string[] | null;
   /** La piscina guardada del atleta o del grupo (la del pedido manda). */
   piscinaGuardada?: Piscina | null;
-  /** La técnica de natación guardada que rige (foco del grupo + adaptaciones del atleta). */
+  /** La técnica de natación guardada que rige (foco del grupo + adaptaciones del atleta): va en el calentamiento. */
   tecnica?: TecnicaDelPedido | null;
+  /** El día del hueco (YYYY-MM-DD): la semilla de los ejercicios de técnica del calentamiento. */
+  fecha?: string | null;
 }
 
-/** El pedido leído con la piscina que manda (la dicha, o la guardada). */
+/**
+ * El pedido leído con la piscina que manda (la dicha, o la guardada) y, en el
+ * agua, la técnica que rige para su calentamiento (semilla: el día del hueco;
+ * sin él, el texto del pedido).
+ */
 export function leerElPedido(e: EntradaDePedir): Pedido {
   const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
-  return { ...pedido, piscina: piscinaQueManda(pedido.piscina, e.piscinaGuardada) };
+  const conPiscina: Pedido = { ...pedido, piscina: piscinaQueManda(pedido.piscina, e.piscinaGuardada) };
+  const tecnica = pedido.disciplina === "natacion" ? tecnicaParaElPedido(e.tecnica, e.fecha ?? e.texto) : null;
+  return tecnica ? { ...conPiscina, tecnica } : conPiscina;
 }
 
 /** Tope de textos en la lista de lo que no se repite (tokens del prompt). */
@@ -154,7 +169,7 @@ export interface PropuestaParaEnsenar {
   ok: boolean;
   violaciones: string[];
   costeUsd: number | null;
-  /** «Técnica: grupo Máster, este mesociclo (Patada) · …»: solo si se tuvo en cuenta alguna. */
+  /** «Técnica en el calentamiento: grupo Máster, este mesociclo (Patada) · … — patada con tabla, …»: solo si la hubo. */
   tecnica?: string | null;
 }
 
@@ -198,9 +213,8 @@ export async function proponer(
     // En el agua, el ritmo de la zona en N10: el piso de descanso de las salidas.
     ritmoSegPor100: b.data.ritmoN10 ?? null,
   };
-  // En el agua, la técnica guardada que rige; fuera, nada.
+  // En el agua, la técnica guardada que rige: va en el calentamiento (`pedido.tecnica`), NO a la IA.
   const tecnica = pedido.disciplina === "natacion" ? (e.tecnica ?? null) : null;
-  if (tecnica) entrada.tecnica = tecnica;
   // Los diez niveles de cada principal, una vez: la comprobación de «baja a
   // todos los niveles» va DENTRO del reintento de la IA, y aquí se reusa.
   const coord = { discipline_code: pedido.disciplina, zone_code: pedido.zona, objective_code: objetivo };
@@ -239,7 +253,7 @@ export async function proponer(
     ok,
     violaciones,
     costeUsd: r.costeUsd,
-    ...(tecnica ? { tecnica: lineaDeLaTecnica(tecnica) } : {}),
+    ...(tecnica ? { tecnica: lineaDeLaTecnica(tecnica, p.verificacion.marco?.tecnica ?? null) } : {}),
   };
   if (!r.ok) return { ok: true, data: { tipo: "fallo", busqueda, error: r.error, propuesta: ensenar } };
   if (!ok) return { ok: true, data: { tipo: "fallo", busqueda, error: "La propuesta no baja a todos los niveles.", propuesta: ensenar } };

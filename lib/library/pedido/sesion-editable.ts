@@ -20,6 +20,13 @@
  *   · lo de antes y lo de después es el MARCO editado (`marcoSiDifiere`,
  *     `lib/workouts/marco-editado.ts`), lo que entrega «Poner».
  *
+ * LA TÉCNICA EN EL CALENTAMIENTO (18-oct): si el marco calculado lleva la
+ * técnica dentro del calentamiento (`Marco.tecnica`, marco.ts), «Poner» guarda
+ * el marco AUNQUE NO LO TOQUE (`guardarElMarco`): sin marco guardado, al
+ * copiar saldría el calentamiento del catálogo y la técnica se perdería. Lo
+ * que él editó manda igual que siempre (`sesionEnPantalla`: lo tocado se
+ * queda como lo dejó aunque cambie el calculado).
+ *
  * Quién lo llama: `components/library/pide-un-entreno.tsx` (`SesionEditable`).
  */
 
@@ -148,11 +155,21 @@ export interface LecturaDeLaSesion {
   marco: MarcoEditado | null;
 }
 
-export function leerLaSesion(enPantalla: SesionPartida, calculada: SesionPartida): LecturaDeLaSesion {
+/**
+ * `guardarElMarco`: el calculado lleva algo que sin marco guardado se perdería
+ * al copiar (la técnica en el calentamiento): el marco se guarda tal cual
+ * esté en la pantalla, lo haya tocado o no.
+ */
+export function leerLaSesion(
+  enPantalla: SesionPartida,
+  calculada: SesionPartida,
+  opciones: { guardarElMarco?: boolean } = {},
+): LecturaDeLaSesion {
   return {
     sinPrincipal: enPantalla.principal == null || !enPantalla.principal.trim(),
     principalCambiada:
       enPantalla.principal != null && calculada.principal != null && pasoEditado(calculada.principal, enPantalla.principal),
-    marco: marcoSiDifiere(enPantalla, calculada),
+    // Contra un marco vacío, todo lo que haya «difiere»: se guarda tal cual.
+    marco: marcoSiDifiere(enPantalla, opciones.guardarElMarco ? { antes: [], despues: [] } : calculada),
   };
 }

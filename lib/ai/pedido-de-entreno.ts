@@ -36,11 +36,13 @@
  * pedido más que un largo de su piscina (`topeDelTotal`, marco.ts), y con
  * piscina de 50 (dicha o guardada, `pedido.piscina`) el prompt y la
  * verificación piden las distancias de 50 en 50.
- * LA TÉCNICA GUARDADA (18-oct): en un hueco del grupo o de un atleta, el foco
- * del grupo (la del mesociclo si tiene propia) y las adaptaciones del atleta
- * (`entrada.tecnica`, lib/library/pedido/tecnica.ts) van al prompt de natación
- * con el vocabulario SUYO que las aborda (`instruccionDeTecnica`). No añade
- * nada a la verificación. Sin técnica, el prompt queda como estaba.
+ * LA TÉCNICA GUARDADA NO VIENE AQUÍ (18-oct, decisión del entrenador, «muy
+ * importante»: «en la parte fuerte el nadador no la va a hacer»): el foco del
+ * grupo y las adaptaciones del atleta van en el CALENTAMIENTO que pone la app
+ * (`pedido.tecnica` → `Marco.tecnica`, lib/library/pedido/tecnica-en-el-calentamiento.ts),
+ * que mide lo mismo que el de siempre. El prompt de la principal no lleva ni
+ * carencias ni vocabulario técnico: la zona, los metros y la piscina mandan
+ * (lo comprueba `pedido-de-entreno.natacion.test.ts`).
  *
  * ── VERIFICAR: SEGURIDAD, NO ANCLA ──────────────────────────────────────────
  * Lo que vuelve pasa `verificarPrincipal` (y `verificarEscalera` + la principal
@@ -115,7 +117,6 @@ import {
   reglasDeVocabularioDeNatacion,
   type Palanca,
 } from "@/lib/library/pedido/natacion";
-import { instruccionDeTecnica, type TecnicaDelPedido } from "@/lib/library/pedido/tecnica";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { REPETICIONES_MAXIMAS, esContextoDePuerto } from "@/lib/workouts/ley-dura";
@@ -243,12 +244,6 @@ export interface EntradaDelPedido {
    * él, solo la horquilla de s/100 m.
    */
   ritmoSegPor100?: number | null;
-  /**
-   * En el agua: la técnica guardada que rige (foco del grupo + adaptaciones
-   * del atleta, `tecnica.ts`). Sin ella (la biblioteca, o nada guardado), el
-   * prompt de siempre.
-   */
-  tecnica?: TecnicaDelPedido | null;
 }
 
 /**
@@ -437,9 +432,6 @@ export function construirPromptDelPedido(
       partes.push("Tampoco vale la MISMA FORMA con otros números que uno de esos (mismas partes y mismas repeticiones): cambia la forma o la palanca.");
     }
   }
-  // En el agua, la técnica guardada que rige (foco del grupo + adaptaciones del atleta).
-  const tecnica = d === "natacion" ? instruccionDeTecnica(entrada.tecnica, { serieDictada: serieDictada(pedido) }) : null;
-  if (tecnica) partes.push(tecnica);
   partes.push(`Nivel: N${nivel} de 10.`);
   if (total != null) {
     if (unidad === "s") {

@@ -8,9 +8,10 @@
  *   `proponerConIA`        — «Proponer uno nuevo»: una propuesta de la IA por
  *                            pulsación (con su reintento), verificada, que no
  *                            repite lo encontrado ni lo ya propuesto (`excluir`).
- *                            Con tope de llamadas por minuto. En natación, con
- *                            la técnica guardada que rige para quien se pide y
- *                            el día del hueco (`leerTecnicaDelPedido`).
+ *                            Con tope de llamadas por minuto.
+ *   En natación, las dos leen la técnica guardada que rige para quien se pide y
+ *   el día del hueco (`leerTecnicaDelPedido`): va en el CALENTAMIENTO del marco
+ *   (`lib/library/pedido/tecnica-en-el-calentamiento.ts`), nunca a la IA.
  *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
  *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
  *                            lector de reglas vuelve a leerlo en la pantalla.
@@ -110,7 +111,8 @@ async function piscinaGuardada(
 
 /**
  * La técnica de natación que rige para quien se pide (foco del grupo +
- * adaptaciones del atleta); sin `para`, o si no es natación, ni se lee.
+ * adaptaciones del atleta): va en el CALENTAMIENTO del marco, no a la IA; sin
+ * `para`, o si no es natación, ni se lee.
  * Fail-soft: si no se puede leer, se pide sin técnica.
  */
 async function tecnicaDelPedido(
@@ -133,12 +135,14 @@ export interface BusquedaEnPantalla {
 }
 
 export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<Accion<BusquedaEnPantalla>> {
-  await requireUser();
+  const user = await requireUser();
   const p = pedidoSchema.safeParse(input);
   if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
   try {
     const supabase = await createClient();
-    const r = await buscar(supabase, { ...p.data, piscinaGuardada: await piscinaGuardada(supabase, p.data) });
+    // La técnica también al buscar: lo encontrado lleva el mismo calentamiento (con su técnica) que lo propuesto.
+    const [piscina, tecnica] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaDelPedido(supabase, user.id, p.data)]);
+    const r = await buscar(supabase, { ...p.data, piscinaGuardada: piscina, tecnica });
     if (!r.ok) return r;
     return { ok: true, data: { pedido: r.data.pedido, nivel: r.data.nivel, filas: r.data.encontrados.map(filaDelEncontrado) } };
   } catch (err) {
