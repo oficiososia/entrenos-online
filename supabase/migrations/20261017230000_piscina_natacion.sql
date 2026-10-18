@@ -1,5 +1,5 @@
 -- =============================================================================
--- LA PISCINA DEL ATLETA Y DEL GRUPO: 25 o 50 m (SIN APLICAR, 17-oct-2026)
+-- LA PISCINA DEL ATLETA Y DEL GRUPO: 25 o 50 m (APLICADA el 18-oct-2026)
 -- =============================================================================
 --
 -- Decisión del entrenador (17-oct-2026): «en natación, en vez de por tiempo, se
