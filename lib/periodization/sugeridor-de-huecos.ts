@@ -38,6 +38,24 @@
  *      `zonaMaxEnDescarga`. Sin casilla (o sin leerla), todo como antes. La
  *      casilla la lee el cargador (`leerCasillas`) y la traduce
  *      `casillasParaElSugeridor`.
+ *  (S) LA SEMANA TIPO (decisión del entrenador, 18-oct-2026): el día de la
+ *      larga y los de calidad de cada disciplina, de las preferencias del
+ *      plan (`periodization_day_preferences`: la del grupo se edita en su
+ *      pestaña Grupo; la del atleta es la de su plan). La lee el cargador
+ *      (`cargarSemanaTipoDelDia`) y la traduce `diaDeLaSemanaTipo`.
+ *      · DÍA DE CALIDAD de esa disciplina: la calidad (zona ≥ Z3) sube
+ *        `puntosDiaDeCalidad`, con la etiqueta «día de calidad». Lo del mapa
+ *        sube lo mismo aunque no sea calidad: el mapa sigue mandando. Si
+ *        ninguna regla trae calidad, se propone una de la zona de calidad de
+ *        su semana pasada (o de `zonasDeCalidadPorDefecto`). «Sin carga» en
+ *        el mapa y el tope de la descarga mandan sobre esto.
+ *      · DÍA DE LA LARGA: su sesión larga en Z1-Z2 (`zonasDeLarga`) de su
+ *        biblioteca —la escalera más larga a su nivel, con el peldaño de su
+ *        semana— a `puntosDiaDeLarga` (debajo del mapa), etiqueta «día de
+ *        larga». Si lo que tenía ese día la semana pasada ya era Z1-Z2, esa
+ *        es su larga: sube ella y no se propone otra.
+ *      Sin preferencias (o sin leerlas), todo como antes. En el registro de
+ *      decisiones va como `fase_y_semana` (su CHECK no admite otra regla).
  *  (a) `semana_anterior` — lo que tenía ESE MISMO DÍA la semana pasada, en su
  *      misma familia, con el peldaño que toca esta semana (+1 dentro del
  *      bloque; mismo peldaño al empezar bloque; baja en descarga). Vale para
@@ -71,6 +89,8 @@ import { zoneNumber } from "@/lib/zones";
 import { ZONA_MINIMA_DE_CALIDAD } from "./mapa-temporada/casilla-deducida";
 import type { TiposDeBloque } from "./mapa-temporada/tipos";
 import { zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
+import type { DayPreferenceItem } from "./day-preferences";
+import { claveDelNivel } from "./progresion-por-orden";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -105,6 +125,14 @@ export interface ParametrosSugeridor {
   zonasDeRelleno: string[];
   /** Zona más baja que es CALIDAD: lo que «sin carga» en el mapa no deja sugerir. */
   zonaMinimaDeCalidad: number;
+  /** (S) Cuánto sube la calidad (y lo del mapa) en un día de calidad de la semana tipo. */
+  puntosDiaDeCalidad: number;
+  /** (S) Zonas de calidad a proponer en su día si no hay ninguna de su semana pasada. */
+  zonasDeCalidadPorDefecto: string[];
+  /** (S) Puntos de su sesión larga en el día de la larga (debajo del mapa). */
+  puntosDiaDeLarga: number;
+  /** (S) Zonas de la sesión larga, en orden de preferencia. */
+  zonasDeLarga: string[];
 }
 
 export const PARAMETROS_SUGERIDOR: ParametrosSugeridor = {
@@ -123,6 +151,10 @@ export const PARAMETROS_SUGERIDOR: ParametrosSugeridor = {
   zonasPorDefecto: ["Z2", "Z1"],
   zonasDeRelleno: ["Z2", "Z1", "Z3"],
   zonaMinimaDeCalidad: ZONA_MINIMA_DE_CALIDAD,
+  puntosDiaDeCalidad: 40,
+  zonasDeCalidadPorDefecto: ["Z4", "Z3"],
+  puntosDiaDeLarga: 110,
+  zonasDeLarga: ["Z2", "Z1"],
 };
 
 /* -------------------------------------------------------------------------- */
@@ -193,6 +225,33 @@ export function casillasParaElSugeridor(tipos: TiposDeBloque | null | undefined)
   return Object.keys(out).length > 0 ? out : null;
 }
 
+/** Lo que la semana tipo dice de ESTE día para una disciplina. */
+export interface PapelDelDia {
+  larga: boolean;
+  calidad: boolean;
+}
+
+export type DiaDeLaSemanaTipo = Partial<Record<Exclude<DisciplinaSugerible, "fuerza">, PapelDelDia>>;
+
+/**
+ * Las preferencias del plan (`DayPreferenceItem`, día 1 = lunes … 7 =
+ * domingo) → el papel de `dia` para cada disciplina. `null` si el día no es
+ * de larga ni de calidad de ninguna. PURA.
+ */
+export function diaDeLaSemanaTipo(prefs: readonly DayPreferenceItem[], dia: number): DiaDeLaSemanaTipo | null {
+  const out: DiaDeLaSemanaTipo = {};
+  for (const p of prefs) {
+    if (p.dayOfWeek !== dia) continue;
+    const d = p.disciplineCode;
+    if (d !== "natacion" && d !== "ciclismo" && d !== "carrera") continue;
+    const papel = out[d] ?? { larga: false, calidad: false };
+    if (p.slotKind === "larga") papel.larga = true;
+    if (p.slotKind === "calidad") papel.calidad = true;
+    out[d] = papel;
+  }
+  return Object.keys(out).length > 0 ? out : null;
+}
+
 export interface HistorialDeFamilia {
   puestas: number;
   descartadas: number;
@@ -232,6 +291,11 @@ export interface ContextoDelHueco {
    * todo como antes.
    */
   mapaDelBloque?: CasillasDelMapa | null;
+  /**
+   * Qué es este día en la semana tipo del plan, por disciplina (regla S).
+   * `null`/ausente = sin preferencias o no se pudieron leer: todo como antes.
+   */
+  semanaTipo?: DiaDeLaSemanaTipo | null;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -525,7 +589,18 @@ function celdaASuNivel(
   }
   const base = resolveCatalogWorkout([...ctx.index], discId, zonaId, levelId, null, semilla, excluidos);
   if (!base || excluidos.has(base.workoutId)) return null;
+  return peldanoDeSuSemana(ctx, base, excluir);
+}
 
+/**
+ * El peldaño de la familia de `base` que toca a esta semana del bloque (desde
+ * el primero, como siembra el motor). `null` si ese peldaño está excluido.
+ */
+function peldanoDeSuSemana(
+  ctx: ContextoDelHueco,
+  base: CatalogBlockRow,
+  excluir: ReadonlySet<number>,
+): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
   const rungs = collectFamilyRungs(ctx.index, base).sort(
     (a, b) => (a.variationIndex ?? 0) - (b.variationIndex ?? 0) || a.workoutId - b.workoutId,
   );
@@ -544,6 +619,61 @@ function celdaASuNivel(
     block: elegido,
     peldano: { de: null, a: proy.peldanoDestino, total: proy.totalPeldanos },
   };
+}
+
+/**
+ * (S) Su sesión LARGA de `disciplina` en su biblioteca: entre sus entrenos de
+ * `zonasDeLarga` a su nivel (sin ese nivel, el más alto por debajo; si
+ * tampoco, el más bajo por encima; sin nivel declarado, cualquiera), la
+ * ESCALERA más larga (duración de su peldaño más largo; desempate por TSS y
+ * por la clave: determinista), con el peldaño de su semana.
+ */
+function largaDeSuBiblioteca(
+  ctx: ContextoDelHueco,
+  disciplina: string,
+  excluir: ReadonlySet<number>,
+  familiasExcluidas: ReadonlySet<string>,
+  p: ParametrosSugeridor,
+): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
+  const discId = ctx.catalogo.disciplinaIdPorCodigo.get(disciplina);
+  if (discId == null) return null;
+  const candidatas = ctx.index.filter((r) => {
+    if (r.disciplineId !== discId || !p.zonasDeLarga.includes(r.zoneCode) || excluir.has(r.workoutId)) return false;
+    const f = familiaDe(r, r.workoutId);
+    return !(f && familiasExcluidas.has(f));
+  });
+  if (candidatas.length === 0) return null;
+
+  const nDe = (r: CatalogBlockRow) => ctx.catalogo.nivelNPorId.get(r.levelId) ?? null;
+  const n = ctx.niveles[disciplina];
+  let delNivel = candidatas;
+  if (n != null) {
+    const niveles = [...new Set(candidatas.map(nDe).filter((x): x is number => x != null))];
+    const debajo = niveles.filter((x) => x <= n).sort((a, b) => b - a);
+    const encima = niveles.filter((x) => x > n).sort((a, b) => a - b);
+    const elegido = debajo[0] ?? encima[0];
+    if (elegido != null) delNivel = candidatas.filter((r) => nDe(r) === elegido);
+  }
+
+  // Por ESCALERA de su nivel (la misma clave con la que `proyectarFila` sube
+  // de peldaño: coordenada × nivel), no por familia suelta.
+  const porFamilia = new Map<string, { base: CatalogBlockRow; dur: number; tss: number }>();
+  for (const r of delNivel) {
+    const f = claveDelNivel(r) ?? familiaDe(r, r.workoutId) ?? `w:${r.workoutId}`;
+    const dur = r.targetDurationS ?? 0;
+    const tss = r.estimatedTss ?? 0;
+    const cur = porFamilia.get(f);
+    porFamilia.set(f, cur ? { base: cur.base, dur: Math.max(cur.dur, dur), tss: Math.max(cur.tss, tss) } : { base: r, dur, tss });
+  }
+  const [mejor] = [...porFamilia.entries()].sort(
+    (a, b) => b[1].dur - a[1].dur || b[1].tss - a[1].tss || a[0].localeCompare(b[0]),
+  );
+  return mejor ? peldanoDeSuSemana(ctx, mejor[1].base, excluir) : null;
+}
+
+/** ¿Es una zona de la sesión larga (Z1-Z2 por defecto)? */
+function esDeLarga(zona: string | null, p: ParametrosSugeridor): boolean {
+  return zona != null && p.zonasDeLarga.includes(zona);
 }
 
 function reglaFaseYNivel(
@@ -622,6 +752,41 @@ function reglaFaseYNivel(
       });
   }
 
+  // (S) el día de la LARGA: su sesión larga en Z1-Z2 — salvo que lo de ese
+  // día la semana pasada ya lo fuera (entonces es su larga y sube ella,
+  // `aplicarSemanaTipo`).
+  const papel = ctx.semanaTipo?.[disciplina];
+  if (papel?.larga && !yaSugeridos.some((s) => esDeLarga(s.zona, p))) {
+    const r = largaDeSuBiblioteca(ctx, disciplina, excluir, familias, p);
+    if (r) {
+      const familia = familiaDe(r.block, r.block.workoutId);
+      const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
+      const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
+      out.push({
+        clave: `fase_y_semana:larga:${r.block.workoutId}`,
+        disciplina,
+        // En el registro es «lo que pide la semana»; la etiqueta dice de dónde sale.
+        regla: "fase_y_semana",
+        etiquetas: etiquetas(
+          dato("día de larga"),
+          r.peldano ? dato(peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total)) : null,
+          otroNivel && aviso(`su nivel N${nivelAtleta}`),
+          sinNivel,
+        ),
+        puntos: p.puntosDiaDeLarga,
+        workoutId: r.block.workoutId,
+        copiarDe: null,
+        familia,
+        zona: r.block.zoneCode,
+        nivel,
+        peldano: r.peldano,
+        titulo: null,
+      });
+      excluir.add(r.block.workoutId);
+      if (familia) familias.add(familia);
+    }
+  }
+
   // (b) lo que pide la semana: una por zona pedida; si sobra hueco, una
   // segunda familia de la primera zona (la que más falta).
   const pedidas = zonasQuePideLaSemana(ctx, disciplina, p).filter((z) => permitida(z.zona));
@@ -636,6 +801,22 @@ function reglaFaseYNivel(
       p.puntosFotoDeLaSemana - pedidas.length,
       ctx.semana.weekInBlock + 101,
     );
+  }
+
+  // (S) el día de CALIDAD sin ninguna calidad a la vista: una de la zona de
+  // calidad de su semana pasada (o la de por defecto). «Sin carga» y el tope
+  // de la descarga mandan sobre esto.
+  if (papel?.calidad && ![...yaSugeridos, ...out].some((s) => esCalidad(s.zona, p))) {
+    const deLaPasada = ctx.anteriorSemana
+      .filter((s) => s.disciplina === disciplina && s.zona != null && esCalidad(s.zona, p))
+      .map((s) => s.zona as string)
+      .sort();
+    const zonas = [...new Set([...deLaPasada, ...p.zonasDeCalidadPorDefecto])].filter(
+      (z) => permitida(z) && (!ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga),
+    );
+    for (const [i, z] of zonas.entries()) {
+      if (empujar(z, "fase_y_semana", [], p.puntosFotoDeLaSemana - 1, ctx.semana.weekInBlock + 307 + i * 17)) break;
+    }
   }
 
   // (c) relleno a su nivel hasta el mínimo.
@@ -655,6 +836,32 @@ function reglaFaseYNivel(
 /* -------------------------------------------------------------------------- */
 /* (d) el historial                                                            */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * (S) La semana tipo sobre lo ya sugerido. Día de CALIDAD: la calidad sube, y
+ * lo del mapa también (el mapa sigue mandando), con «día de calidad» solo en
+ * lo que es calidad. Día de la LARGA: lo que tenía ese día la semana pasada
+ * en Z1-Z2 es su larga y sube a `puntosDiaDeLarga`, con «día de larga».
+ */
+function aplicarSemanaTipo(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia {
+  if (s.disciplina === "fuerza") return s;
+  const papel = ctx.semanaTipo?.[s.disciplina];
+  if (!papel) return s;
+  let puntos = s.puntos;
+  const mas: EtiquetaDeSugerencia[] = [];
+  if (papel.calidad) {
+    const calidad = esCalidad(s.zona, p);
+    if (calidad || s.regla === "mapa_del_bloque") puntos += p.puntosDiaDeCalidad;
+    if (calidad) mas.push(dato("día de calidad"));
+  }
+  if (papel.larga && s.regla === "semana_anterior" && esDeLarga(s.zona, p)) {
+    puntos = Math.max(puntos, p.puntosDiaDeLarga);
+    mas.push(dato("día de larga"));
+  }
+  if (puntos === s.puntos && mas.length === 0) return s;
+  // La etiqueta del día va primero: es lo que la hace subir.
+  return { ...s, puntos, etiquetas: [...mas, ...s.etiquetas] };
+}
 
 function aplicarHistorial(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia {
   if (!s.familia) return s;
@@ -706,6 +913,7 @@ export function sugerirParaElHueco(
     const deAqui = anterior.filter((s) => s.disciplina === disciplina && !(sinCarga && esCalidad(s.zona, p)));
     const resto = disciplina === "fuerza" ? [] : reglaFaseYNivel(ctx, disciplina, deAqui, p);
     const todas = [...deAqui, ...resto]
+      .map((s) => aplicarSemanaTipo(s, ctx, p))
       .map((s) => aplicarHistorial(s, ctx, p))
       .sort((a, b) => b.puntos - a.puntos || a.clave.localeCompare(b.clave))
       .slice(0, p.maxPorDisciplina);

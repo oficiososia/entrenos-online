@@ -4,7 +4,8 @@
  * grupo-ficha.tsx — Las piezas de la ficha de un GRUPO, una por pestaña
  * (`grupo-pestanas.tsx`): la cabecera (nombre, cuántos y «Renombrar»), la
  * pestaña GRUPO —lo que decide (ciclo de recuperación, días y horas de
- * referencia) y quién está con qué excepciones— y la pestaña CARRERAS —las
+ * referencia), su semana tipo (`semana-tipo-card.tsx`) y quién está con qué
+ * excepciones— y la pestaña CARRERAS —las
  * del grupo (con el MISMO formulario que las de un atleta,
  * `AthleteGoalEventsCard`) y las de sus subgrupos—. La TEMPORADA es el mapa
  * (`plan-del-grupo/plan-del-grupo.tsx`). Las monta
@@ -26,6 +27,8 @@ import { AthleteGoalEventsCard, type GoalEventLike } from "@/components/athletes
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { GrupoDialogo } from "@/components/grupos/grupo-dialogo";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
+import { SemanaTipoCard } from "@/components/grupos/semana-tipo-card";
+import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import type { TecnicaLeida } from "@/lib/athletes/tecnica-natacion-queries";
 import type { PiscinaLeida } from "@/lib/athletes/piscina-natacion-queries";
 import { CICLOS_DE_GRUPO, textoCiclo } from "@/lib/grupos/grupos";
@@ -72,9 +75,12 @@ export function PestanaGrupo({
   miembros,
   tecnica,
   piscina,
+  semanaTipo,
 }: {
   grupo: GrupoDeLaFicha;
   miembros: MiembroDeGrupo[];
+  /** La semana tipo del plan del grupo (larga y calidad por deporte). */
+  semanaTipo?: SemanaTipoDelGrupoLeida;
   /** Lo que se trabaja en técnica de natación (`athlete_groups.tecnica_natacion`). */
   tecnica?: TecnicaLeida;
   /** Su piscina, 25 o 50 (`athlete_groups.pool_length_m`). */
@@ -88,6 +94,7 @@ export function PestanaGrupo({
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">
         <div className="flex flex-col gap-4">
           <LoQueDecide grupo={grupo} miembros={miembros.map((m) => m.athleteId)} />
+          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} /> : null}
           {tecnica ? (
             <Card>
               <CardHeader>

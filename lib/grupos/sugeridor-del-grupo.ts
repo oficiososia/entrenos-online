@@ -15,6 +15,9 @@
  *     ve el entrenador al ponerlo;
  *   · la casilla del MAPA del bloque (regla 0, el mapa manda): la del plan
  *     del grupo, con el mismo cargador que el atleta (`cargarCasillasDelBloque`);
+ *   · la SEMANA TIPO del grupo (regla S: día de calidad y día de la larga),
+ *     de las preferencias de su plan, que se editan en su pestaña Grupo
+ *     (`cargarSemanaTipoDelDia`, el mismo cargador que el atleta);
  *   · sin Foto (el plan del grupo no tiene rejilla) y sin historial de
  *     decisiones (el registro es por atleta).
  * Devuelve además el menú del selector del diálogo (deporte → zona → tipo,
@@ -33,6 +36,7 @@ import {
 import {
   adornarSugerencias,
   cargarCasillasDelBloque,
+  cargarSemanaTipoDelDia,
   type SugerenciasParaPantalla,
 } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { shiftIso } from "@/lib/periodization/utils";
@@ -107,7 +111,7 @@ export async function sugerenciasParaHuecoDelGrupo(
   if (!destino) return { ok: false, error: "No he podido situar la semana en su bloque." };
 
   const microIds = anterior ? [esta.id, anterior.id] : [esta.id];
-  const [index, t, hRes, mRes, faseRes, mapaDelBloque] = await Promise.all([
+  const [index, t, hRes, mRes, faseRes, mapaDelBloque, semanaTipo] = await Promise.all([
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
     leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", microIds).is("borrado_en", null)),
@@ -118,6 +122,8 @@ export async function sugerenciasParaHuecoDelGrupo(
       .eq("id", esta.id)
       .maybeSingle(),
     cargarCasillasDelBloque(supabase, esta.mesocycle_id),
+    // La semana tipo del grupo (su pestaña Grupo): qué es este día (regla S).
+    cargarSemanaTipoDelDia(supabase, args.planId, args.dia),
   ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
@@ -194,6 +200,7 @@ export async function sugerenciasParaHuecoDelGrupo(
     },
     historial: new Map(),
     mapaDelBloque,
+    semanaTipo,
   };
 
   const crudas = sugerirParaElHueco(ctx);

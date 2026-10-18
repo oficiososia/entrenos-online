@@ -262,7 +262,7 @@ describe("upsertDayPreference — calidad (multi-pin, hasta 3)", () => {
       },
     });
     const result = await upsert(fx, "calidad", 4);
-    expect(result).toEqual({ ok: false, error: MULTI_QUALITY_MIGRATION_PENDING_MESSAGE });
+    expect(result).toEqual({ ok: false, error: MULTI_QUALITY_MIGRATION_PENDING_MESSAGE, code: "23505" });
   });
 
   it("un 23505 SIN pines previos (carrera de escrituras) devuelve el error crudo, no el de migración", async () => {
