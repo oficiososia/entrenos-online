@@ -26,6 +26,7 @@ import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
+import { leerHorasAMano } from "./horas-a-mano-queries";
 import { modulateZoneTargetsByType } from "./foto-fill";
 
 export interface SupabaseLike {
@@ -136,6 +137,9 @@ export async function seedTargetTssCore(
       (hoursByMicro.get(r.microcycle_id) ?? 0) + (r.planned_duration_s ?? 0) / 3600,
     );
   }
+  // Horas puestas a mano en una semana (`planned_hours_override`): mandan sobre
+  // las sembradas (que pueden ser de antes, porque la siembra no pisa). Fail-soft.
+  const horasAManoPorMicro = (await leerHorasAMano(supabase, microIds)).porSemana;
   const zonesByMicro = new Map<
     string,
     Array<{ zone_code: string; target_pct: number; is_manual_override: boolean }>
@@ -171,7 +175,7 @@ export async function seedTargetTssCore(
     // TIPO de semana (REC/AJUSTE fácil) → el TSS de una descarga refleja su
     // intensidad real, coherente con la fila de zonas de la foto (P2 it02).
     const mix = modulateZoneTargetsByType(zonesByMicro.get(mc.id) ?? [], mc.microcycle_type);
-    let value = computeZoneWeightedTss(hoursByMicro.get(mc.id), mix);
+    let value = computeZoneWeightedTss(horasAManoPorMicro.get(mc.id) ?? hoursByMicro.get(mc.id), mix);
     if (value == null) {
       // Fallback (sin horas/zonas sembradas): midpoint de la metodología con la
       // rampa por semana — comportamiento previo.

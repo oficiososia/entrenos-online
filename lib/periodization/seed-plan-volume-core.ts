@@ -9,7 +9,11 @@
  *   • HOURS — duration/discipline (resolveDisciplineHours): the weekly-hours
  *     budget of the BLOCK (mesocycles.weekly_hours_target, NULL = inherits the
  *     group's, then athletes.weekly_hours_target — horasDelBloque) split by the %-time table per phase,
- * each scaled by the microcycle type factor. Computes the rows here (resolver in
+ * each scaled by the microcycle type factor. A week whose hours the coach set
+ * by hand (`microcycles.planned_hours_override`, horas-a-mano.ts; fail-soft
+ * without its migration) gets EXACTLY those hours, split in the same
+ * proportion — over the ramp, the deload, the races and the declared max.
+ * Computes the rows here (resolver in
  * TS = single source of truth) and writes them via the SECURITY DEFINER RPC
  * seed_microcycle_plan_volume, which re-checks ownership and does a fill-empty
  * upsert privileged — fast, never clobbers coach edits, and needs NO service_role
@@ -33,6 +37,7 @@ import {
   resolveEffectiveLimiterDiscipline,
   fallbackWeeklyHours,
   topeSesionesDurasPorAgenda,
+  timeShareFor,
   type EventDistance,
   type Discipline,
   type Modality,
@@ -56,6 +61,8 @@ import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
+import { leerHorasAMano } from "./horas-a-mano-queries";
+import { horasALaSemana } from "./horas-a-mano";
 import { selectPlanTargetEvent } from "./resolve-target-event";
 import { resolverModalidad } from "./modalidad";
 import { resolveLevelN } from "@/lib/orchestrator/resolve-athlete-context";
@@ -567,6 +574,10 @@ export async function seedPlanVolumeCore(
     microRows,
     { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
   );
+  // HORAS A MANO de una semana suelta (la celda «Horas» del mapa de temporada,
+  // `microcycles.planned_hours_override`): mandan sobre lo calculado.
+  // Fail-soft: sin la columna, ninguna.
+  const horasAManoPorMicro = (await leerHorasAMano(supabase, microRows.map((m) => m.id))).porSemana;
 
   // 4. Resolve per microcycle (phase × type factor) → desired rows.
   //    FREQUENCY: planned_sessions_count (sessions resolver).
@@ -641,9 +652,21 @@ export async function seedPlanVolumeCore(
       limiter_discipline: limiterByMeso.get(mc.mesocycle_id) ?? declaredLimiter,
       levels_by_discipline: disciplineLevels,
     });
+    // Horas puestas a mano para ESTA semana: la semana suma esas, en la misma
+    // proporción entre disciplinas (sesgo del limitador incluido). Mandan sobre
+    // la rampa, la descarga, las carreras y el techo declarado: las fijó él.
+    const horasAMano = horasAManoPorMicro.get(mc.id);
+    if (horasAMano != null) {
+      const escaladas = horasALaSemana(
+        Object.fromEntries(DISCIPLINES.map((d) => [d, hours[d] ?? 0])) as Record<Discipline, number>,
+        horasAMano,
+        timeShareFor(modality, distance, phase),
+      );
+      for (const d of DISCIPLINES) hours[d] = escaladas[d];
+    }
     // Clamp al techo declarado: si la semana (rampa incluida) supera
     // max_weekly_hours, se re-escala TODO el reparto proporcionalmente.
-    if (maxWeeklyHours != null) {
+    if (maxWeeklyHours != null && horasAMano == null) {
       const weekTotal = DISCIPLINES.reduce((a, d) => a + (hours[d] ?? 0), 0);
       if (weekTotal > maxWeeklyHours) {
         const scale = maxWeeklyHours / weekTotal;

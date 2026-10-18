@@ -14,7 +14,10 @@
  * descarga de cada bloque (`deload_factor`) se escribe aparte, tras los
  * bloques (`guardarFactoresDeDescarga`): sin su migración
  * (20261017200000_mesocycles_deload_factor) se guarda todo lo demás y se avisa
- * con `MENSAJE_FACTOR_DESCARGA_PENDIENTE`.
+ * con `MENSAJE_FACTOR_DESCARGA_PENDIENTE`. Igual las horas puestas a mano en
+ * una semana (`planned_hours_override`, `guardarHorasAMano`), tras las semanas:
+ * sin su migración (20261018120000) se guarda lo demás y se avisa con
+ * `MENSAJE_HORAS_A_MANO_PENDIENTE`.
  *
  * Crear un plan es este mismo camino desde un plan VACÍO (`ESTRUCTURA_VACIA`):
  * todos los bloques y semanas son nuevos. Así no hay un segundo escritor.
@@ -39,6 +42,7 @@ import type { PlanDeCambios, EstructuraGuardada } from "./cambios-de-bloques";
 import { guardarCasillas, type SupabaseLike } from "./casillas-queries";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import { guardarFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
+import { guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 
 export type ResultadoEscritura<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -198,6 +202,18 @@ export async function escribirCambiosDeBloques(
     }
   }
 
+  // 5b · Horas a mano de cada semana (columna aparte: fail-soft sin su migración).
+  let avisoHoras: string | null = null;
+  if (c.horasAMano.length > 0) {
+    const g = await guardarHorasAMano(
+      supabase,
+      c.horasAMano.map((h) => ({ lunes: h.lunes, horas: h.horas })),
+      { mesocycleIds: [...idDe.values()] },
+    );
+    if (!g.ok) return g;
+    avisoHoras = g.aviso;
+  }
+
   // 6 · Semanas vacías que salen del plan.
   if (c.semanasQueSeQuitan.length > 0) {
     const parada = opts.antesDeQuitarSemanas ? await opts.antesDeQuitarSemanas(c.semanasQueSeQuitan) : null;
@@ -225,7 +241,7 @@ export async function escribirCambiosDeBloques(
       c.casillas.map((x) => ({ mesocycleId: idDe.get(x.clave)!, tipos: x.tipos })),
     );
     if (!g.ok) return g;
-    return { ok: true, data: { aviso: juntar(g.aviso, avisoEntrada, avisoFactor), idDeBloque: idDe } };
+    return { ok: true, data: { aviso: juntar(g.aviso, avisoEntrada, avisoFactor, avisoHoras), idDeBloque: idDe } };
   }
-  return { ok: true, data: { aviso: juntar(avisoEntrada, avisoFactor), idDeBloque: idDe } };
+  return { ok: true, data: { aviso: juntar(avisoEntrada, avisoFactor, avisoHoras), idDeBloque: idDe } };
 }

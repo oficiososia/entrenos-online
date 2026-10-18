@@ -28,7 +28,11 @@
  *     descarga o ENTRADA (`microcycles.microcycle_type`): ver `descargas.ts`;
  *   · `factor_descarga` es `mesocycles.deload_factor`: la profundidad de su
  *     descarga que él ajustó (0,60-0,95; vacío = la del ciclo,
- *     `factor-de-descarga.ts`).
+ *     `factor-de-descarga.ts`);
+ *   · `horas_a_mano` son las horas de una semana suelta que él puso tocando
+ *     la celda «Horas» (`microcycles.planned_hours_override`, 0-40, por
+ *     lunes): mandan sobre lo calculado y no cambian el tipo de semana
+ *     (`horas-a-mano.ts`).
  *
  * Diferencia con `mesocycle-structure.ts`: aquel inserta, borra y permuta
  * mesociclos de un plan de atleta DESPLAZANDO lo que hay detrás (y sus
@@ -42,6 +46,7 @@ import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } fr
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
 import { siguienteSemanaAMano, type PatronDeDescarga, type SemanaAMano } from "./descargas";
 import { acotarFactorDeDescarga, esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
+import { esHorasAMano, redondearHorasAMano, SUELO_HORAS_A_MANO, TECHO_HORAS_A_MANO } from "@/lib/periodization/horas-a-mano";
 import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
@@ -94,6 +99,8 @@ export interface BorradorDelMapa {
   bloques: BloqueBorrador[];
   /** Semanas puestas a mano en carga o descarga, por lunes (`descargas.ts`). */
   semanas_a_mano?: Record<string, SemanaAMano>;
+  /** Horas de una semana suelta puestas a mano, por lunes (`horas-a-mano.ts`). */
+  horas_a_mano?: Record<string, number>;
 }
 
 export type Resultado<T> = { ok: true; borrador: T } | { ok: false; error: string };
@@ -313,6 +320,7 @@ export function proponerBorrador(args: {
  */
 export function borradorSinTrabajo(b: BorradorDelMapa): boolean {
   if (Object.keys(b.semanas_a_mano ?? {}).length > 0) return false;
+  if (Object.keys(b.horas_a_mano ?? {}).length > 0) return false;
   return b.bloques.every(
     (x) =>
       !x.objetivo?.trim() &&
@@ -630,6 +638,24 @@ export function alternarSemana(b: BorradorDelMapa, lunes: string, esDescargaAhor
   return { ok: true, borrador: { ...b, semanas_a_mano: aMano } };
 }
 
+/**
+ * Las horas de la semana `lunes` puestas a mano (la celda «Horas»): mandan
+ * sobre lo calculado y no cambian su tipo. `null` = vuelve a lo calculado.
+ * De 0 a 40, a una décima.
+ */
+export function ponerHorasDeSemana(b: BorradorDelMapa, lunes: string, horas: number | null): Resultado<BorradorDelMapa> {
+  if (!semanasDelBorrador(b).some((s) => s.lunes === lunes)) return { ok: false, error: "Esa semana no está en el plan." };
+  if (horas != null && !esHorasAMano(horas)) {
+    return { ok: false, error: `Las horas de una semana van de ${SUELO_HORAS_A_MANO} a ${TECHO_HORAS_A_MANO}.` };
+  }
+  const aMano = { ...(b.horas_a_mano ?? {}) };
+  const h = horas == null ? null : redondearHorasAMano(horas);
+  if ((aMano[lunes] ?? null) === h) return { ok: true, borrador: b };
+  if (h == null) delete aMano[lunes];
+  else aMano[lunes] = h;
+  return { ok: true, borrador: { ...b, horas_a_mano: aMano } };
+}
+
 /* -------------------------------------------------------------------------- */
 /* Validar y traducir                                                          */
 /* -------------------------------------------------------------------------- */
@@ -653,6 +679,7 @@ export function erroresDelBorrador(b: BorradorDelMapa): string[] {
 /** Los bloques en la forma que lee el motor (`calcularMapaTemporada`). */
 export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
   const aMano = b.semanas_a_mano ?? {};
+  const horasAMano = b.horas_a_mano ?? {};
   return b.bloques.map((x, i) => {
     const inicio = inicioDeBloque(b, i);
     return {
@@ -665,6 +692,7 @@ export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
       patron_de_descarga: x.patron ?? null,
       factor_descarga: x.factor_descarga ?? null,
       semanas_a_mano: Array.from({ length: x.semanas }, (_, k) => aMano[shiftIso(inicio, 7 * k)] ?? null),
+      horas_a_mano: Array.from({ length: x.semanas }, (_, k) => horasAMano[shiftIso(inicio, 7 * k)] ?? null),
     };
   });
 }

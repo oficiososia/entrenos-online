@@ -1,7 +1,7 @@
 "use client";
 
 /**
- * editor-de-bloque.tsx — Los DOS pop-ups pequeños de la tabla del mapa de
+ * editor-de-bloque.tsx — Los pop-ups pequeños de la tabla del mapa de
  * temporada (`tabla-del-mapa.tsx`), anclados a la celda que se toca:
  *   · `EditorDeCasilla`: la celda de UN deporte en UN bloque — tipo de
  *     bloque, zona de foco (una o VARIAS: cada zona se pone y se quita por
@@ -13,7 +13,9 @@
  *     `descargas.ts`) y su PORCENTAJE (las horas de la descarga respecto a la
  *     media de las de carga: 60-90 %, con el de su ciclo marcado por defecto;
  *     tocar el elegido vuelve al defecto, `factor-de-descarga.ts`), nombre,
- *     horas por semana, dividir, unir y la fase sugerida.
+ *     horas por semana, dividir, unir y la fase sugerida;
+ *   · `EditorDeHorasDeSemana`: la celda «Horas» de UNA semana — sus horas a
+ *     mano (`ponerHorasDeSemana`, `horas-a-mano.ts`); vacío = lo calculado.
  *
  * Cada cambio es un gesto del borrador (`borrador.ts`): nada se guarda aquí.
  * Los textos se confirman al salir del campo, con Intro o al cerrar el pop-up.
@@ -463,5 +465,53 @@ export function EditorDeBloque({
         </ul>
       ) : null}
     </div>
+  );
+}
+
+/**
+ * Las horas de UNA semana (la celda «Horas»): un campo numérico que se
+ * confirma al salir, con Intro (y cierra) o al cerrar el pop-up. Vacío = lo
+ * calculado (`onCambio(null)`).
+ */
+export function EditorDeHorasDeSemana({
+  lunes,
+  horas,
+  calculadas,
+  onCambio,
+  onCerrar,
+}: {
+  lunes: string;
+  /** Las puestas a mano (null = ninguna). */
+  horas: number | null;
+  /** Lo que sale ahora en la celda: va de pista en el campo vacío. */
+  calculadas: number | null;
+  onCambio: (horas: number | null) => void;
+  onCerrar?: () => void;
+}) {
+  const campo = useTextoConfirmable(horas != null ? String(horas).replace(".", ",") : "", (v) => {
+    const t = v.trim().replace(",", ".");
+    const n = t === "" ? null : Number(t);
+    if (n !== null && !Number.isFinite(n)) return;
+    onCambio(n);
+  });
+  return (
+    <label className={FILA}>
+      <span className={ETIQUETA}>Horas · {formatShortDate(lunes)}</span>
+      <Input
+        autoFocus
+        inputMode="decimal"
+        aria-label={`Horas de la semana del ${formatShortDate(lunes)}`}
+        className="min-h-11 font-mono tabular-nums"
+        value={campo.valor}
+        placeholder={calculadas != null ? formatNumber(calculadas, 1) : ""}
+        onChange={(e) => campo.setValor(e.target.value)}
+        onBlur={campo.confirmarYa}
+        onKeyDown={(e) => {
+          if (e.key !== "Enter") return;
+          campo.confirmarYa();
+          onCerrar?.();
+        }}
+      />
+    </label>
   );
 }

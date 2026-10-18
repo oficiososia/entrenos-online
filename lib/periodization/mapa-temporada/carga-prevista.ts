@@ -34,6 +34,13 @@
  *
  * Casilla `sin_carga`: horas × `factor_volumen_sin_carga` (y no se reparten).
  *
+ * HORAS A MANO de una semana (`bloque.horas_a_mano`, la celda «Horas» del
+ * mapa; `horas-a-mano.ts`): mandan sobre todo lo de arriba — la semana suma
+ * ESAS horas, repartidas entre los deportes en la proporción que traía lo
+ * calculado (`horasALaSemana`) — y sobre el afinamiento y la recuperación de
+ * las carreras (el entrenador ya decidió esa semana). El tipo de semana no
+ * cambia. El TSS sale de esas horas, y con él CTL/ATL/TSB.
+ *
  * TSS = `computeZoneWeightedTss(horas, mezcla de la metodología)` (target-tss.ts,
  * la vía principal del «TSS PLANEADO» de la Foto); sin mezcla, horas × IF² × 100
  * con `if_sin_mezcla`. Si la casilla trae zona de foco o «sin carga», la
@@ -71,6 +78,7 @@ import {
 import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { mezclaDeCasilla, resolverCasilla, resolverCasillaDeFuerza } from "./casillas";
+import { esHorasAMano, horasALaSemana } from "@/lib/periodization/horas-a-mano";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type {
   BloqueMapa,
@@ -294,6 +302,8 @@ export interface DiaCarga {
   horas: Record<DeporteDeResistencia, number>;
   tss: Record<DeporteDeResistencia, number>;
   modificador: ModificadorDia | null;
+  /** ¿Su semana tiene las horas puestas a mano? (las carreras no la recortan). */
+  horas_a_mano?: boolean;
 }
 
 /** La carga del mapa día a día, y las fases (de 4) que se estimaron sin mezcla. */
@@ -338,6 +348,36 @@ export function cargaPrevista(
   const total = diasEntre(inicio, fin) + 1;
   const sinMezcla = new Set<FourPhase>();
 
+  /** Las horas a mano de la semana `semana` del bloque `k` (null = las calculadas). */
+  const horasAManoDe = (k: number, semana: number): number | null => {
+    const h = bloques[k]!.bloque.horas_a_mano?.[semana];
+    return esHorasAMano(h) ? h : null;
+  };
+
+  // Horas de la semana por deporte: lo calculado o, si él las puso a mano,
+  // esas repartidas en la misma proporción.
+  const memoHoras = new Map<string, Record<DeporteDeResistencia, number>>();
+  const horasDe = (k: number, semana: number) => {
+    const clave = `${k}|${semana}`;
+    const hit = memoHoras.get(clave);
+    if (hit) return hit;
+    const b = bloques[k]!;
+    const calculado = ceros();
+    for (const d of DEPORTES_DE_RESISTENCIA) {
+      const fase = b.fases[d];
+      const plan = b.planes[d];
+      const casilla = b.casillas[d];
+      if (fase == null || !plan || casilla.fase == null) continue;
+      const factor = plan[Math.min(semana, plan.length - 1)]?.hoursFactor ?? 1;
+      const sinCarga = casilla.carga === "sin_carga" ? params.factor_volumen_sin_carga : 1;
+      calculado[d] = b.horas * phaseVolumeFactor(fase) * b.reparto[d] * factor * sinCarga;
+    }
+    const aMano = horasAManoDe(k, semana);
+    const valor = aMano == null ? calculado : horasALaSemana(calculado, aMano, b.reparto);
+    memoHoras.set(clave, valor);
+    return valor;
+  };
+
   // TSS semanal por (bloque, semana, deporte), memorizado: la mezcla es por
   // semana, no por día (`computeZoneWeightedTss` redondea la semana).
   const memo = new Map<string, { horas: number; tss: number }>();
@@ -346,15 +386,11 @@ export function cargaPrevista(
     const hit = memo.get(clave);
     if (hit) return hit;
     const b = bloques[k]!;
-    const fase = b.fases[d];
-    const plan = b.planes[d];
     const casilla = b.casillas[d];
     const code = casilla.fase;
     let valor = { horas: 0, tss: 0 };
-    if (fase != null && plan && code != null) {
-      const factor = plan[Math.min(semana, plan.length - 1)]?.hoursFactor ?? 1;
-      const sinCarga = casilla.carga === "sin_carga" ? params.factor_volumen_sin_carga : 1;
-      const horas = b.horas * phaseVolumeFactor(fase) * b.reparto[d] * factor * sinCarga;
+    if (b.fases[d] != null && b.planes[d] && code != null) {
+      const horas = horasDe(k, semana)[d];
       valor = { horas, tss: tssDeHoras(horas, casilla, code, entrada, params, sinMezcla) };
     }
     memo.set(clave, valor);
@@ -371,15 +407,17 @@ export function cargaPrevista(
     const k = duenos[0] ?? null;
     const horas = ceros();
     const tss = ceros();
+    let aMano = false;
     if (k != null) {
       const semana = Math.floor(diasEntre(bloques[k]!.bloque.inicio, fecha) / 7);
+      aMano = horasAManoDe(k, semana) != null;
       for (const d of DEPORTES_DE_RESISTENCIA) {
         const s = semanaDe(k, semana, d);
         horas[d] = s.horas / 7;
         tss[d] = s.tss / 7;
       }
     }
-    dias.push({ fecha, bloque: k, solapados: duenos.slice(1), horas, tss, modificador: null });
+    dias.push({ fecha, bloque: k, solapados: duenos.slice(1), horas, tss, modificador: null, ...(aMano ? { horas_a_mano: true } : {}) });
   }
 
   aplicarCarreras(dias, inicio, bloques, carreras, params);
@@ -404,6 +442,7 @@ function aplicarCarreras(
     if (actual == null || PRECEDENCIA[m] > PRECEDENCIA[actual]) dias[i]!.modificador = m;
   };
   const recorta = (i: number, factor: number, protege: "taper" | "transition") => {
+    if (dias[i]!.horas_a_mano) return; // sus horas las puso él a mano
     const k = dias[i]!.bloque;
     for (const d of DEPORTES_DE_RESISTENCIA) {
       const fase = k != null ? bloques[k]!.fases[d] : undefined;

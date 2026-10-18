@@ -36,3 +36,19 @@ describe("parsearBorrador — la descarga del mapa", () => {
     expect(parsearBorrador({ inicio: "2026-10-19", bloques: [{ ...BLOQUE, patron: "5+1" }] }).ok).toBe(false);
   });
 });
+
+describe("parsearBorrador — horas de una semana a mano", () => {
+  it("las conserva por lunes", () => {
+    const r = parsearBorrador({ inicio: "2026-10-19", bloques: [BLOQUE], horas_a_mano: { "2026-10-26": 7.5, "2026-11-02": 0 } });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.borrador.horas_a_mano).toEqual({ "2026-10-26": 7.5, "2026-11-02": 0 });
+  });
+
+  it("rechaza fuera de 0-40, no números y claves que no son fechas", () => {
+    expect(parsearBorrador({ inicio: "2026-10-19", bloques: [BLOQUE], horas_a_mano: { "2026-10-26": 41 } }).ok).toBe(false);
+    expect(parsearBorrador({ inicio: "2026-10-19", bloques: [BLOQUE], horas_a_mano: { "2026-10-26": -1 } }).ok).toBe(false);
+    expect(parsearBorrador({ inicio: "2026-10-19", bloques: [BLOQUE], horas_a_mano: { "2026-10-26": "8" } }).ok).toBe(false);
+    expect(parsearBorrador({ inicio: "2026-10-19", bloques: [BLOQUE], horas_a_mano: { lunes: 8 } }).ok).toBe(false);
+  });
+});
