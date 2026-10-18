@@ -14,8 +14,6 @@ import {
   Settings,
   Trophy,
   Users,
-  BookOpen,
-  FlaskConical,
   type LucideIcon,
 } from "lucide-react";
 
@@ -26,6 +24,18 @@ export interface NavItem {
   /** Rótulo bajo el icono en el carril plegado, si el entero no cabe. */
   labelCorto?: string;
   roles?: string[];
+  /**
+   * Otras rutas que son pestañas de esta misma sección: estando en ellas, la
+   * entrada sigue marcada como activa.
+   */
+  rutasHermanas?: string[];
+}
+
+/** ¿Está el entrenador en esta sección? La ruta, sus subrutas o una hermana. */
+export function esEntradaActiva(item: NavItem, pathname: string): boolean {
+  return [item.href, ...(item.rutasHermanas ?? [])].some(
+    (ruta) => pathname === ruta || pathname.startsWith(`${ruta}/`),
+  );
 }
 
 export const PRIMARY_NAV_ITEMS: NavItem[] = [
@@ -41,9 +51,18 @@ export const PRIMARY_NAV_ITEMS: NavItem[] = [
   // (15-oct-2026): la temporada de cada atleta, de cada grupo y del equipo
   // vive dentro de Atletas, y `/periodization` redirige allí.
   { href: "/carreras", label: "Carreras", icon: Trophy },
-  { href: "/knowledge", label: "Base de Conocimiento", labelCorto: "Conocimiento", icon: BookOpen, roles: ["coach", "admin"] },
-  { href: "/metodologias", label: "Metodologías", icon: FlaskConical, roles: ["coach", "admin"] },
-  { href: "/agentes", label: "Agentes", icon: Bot, roles: ["coach", "admin"] },
+  // Una sola entrada para lo que la IA usa (18-oct-2026): los agentes, las
+  // reglas fijas de cada metodología y la base de conocimiento RAG eran tres
+  // entradas sueltas. Ahora son pestañas de una sección (`AgentesIaTabs`); las
+  // URLs no cambian porque las citas del copiloto enlazan a `/knowledge/{id}`.
+  {
+    href: "/agentes",
+    label: "Agentes IA",
+    labelCorto: "Agentes",
+    icon: Bot,
+    roles: ["coach", "admin"],
+    rutasHermanas: ["/metodologias", "/knowledge"],
+  },
 ];
 
 export const SECONDARY_NAV_ITEMS: NavItem[] = [
