@@ -292,11 +292,14 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
 
     const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
     const w2 = inserted.filter((r) => r.microcycle_id === MICRO_2);
-    expect(w1.every((r) => r.custom_description === strengthDoseForStep(0).title)).toBe(true);
-    expect(w2.every((r) => r.custom_description === strengthDoseForStep(1).title)).toBe(true);
+    // Base temprana = adaptación anatómica, que va siempre en CIRCUITO: el
+    // título lleva su descanso de circuito (20" entre ejercicios / 3' entre
+    // vueltas). El peldaño 1 es el 4x8 que se añadió con su corpus 2024-26.
+    expect(w1.every((r) => r.custom_description === strengthDoseForStep(0, "circuito").title)).toBe(true);
+    expect(w2.every((r) => r.custom_description === strengthDoseForStep(1, "circuito").title)).toBe(true);
     // Y es literalmente el título del entrenador.
-    expect(w1[0]!.custom_description).toBe("3 x 8 (20) ~65% 1RM. R:1m30");
-    expect(w2[0]!.custom_description).toBe("4 x 6 (12) ~75% 1RM. R:2m");
+    expect(w1[0]!.custom_description).toBe('3 x 8 (20) ~65% 1RM. R:20"/3m00');
+    expect(w2[0]!.custom_description).toBe('4 x 8 (16) ~70% 1RM. R:20"/3m00');
   });
 
   it("NO coloca la fuerza en los días duros del endurance (Robineau 2016)", async () => {

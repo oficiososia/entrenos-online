@@ -274,10 +274,12 @@ describe("redosificarFuerza — el gimnasio ya sabe progresar solo", () => {
    * entregaba `3×8 @65 %` donde la escalera pedía `4×5 @80 %`, y ahí se quedaba
    * (assignStrengthSessions nunca reescribe un día que ya tiene título de dosis).
    */
-  it("semana 3 del bloque: el PRINCIPAL sube a 4x5 @80% y el título lo dice", () => {
-    const r = redosificarFuerza(items, 3);
-    expect(r.paso).toBe(2);
-    expect(r.titulo).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+  it("semana 4 del bloque: el PRINCIPAL sube a 4x5 @80% y el título lo dice", () => {
+    // Desde 2026-10-18 la escalera tiene 4 peldaños (3x8 → 4x8 → 4x6 → 4x5):
+    // el 4x5 llega en la semana 4, y su título va en circuito, como lo manda él.
+    const r = redosificarFuerza(items, 4);
+    expect(r.paso).toBe(3);
+    expect(r.titulo).toBe('4 x 5 (10) ~80% 1RM. R:25"/3m00');
     const principal = r.items.find((i) => i.principal)!;
     expect(principal.sets).toBe(4);
     expect(principal.reps).toBe(5);
@@ -299,8 +301,8 @@ describe("redosificarFuerza — el gimnasio ya sabe progresar solo", () => {
   });
 
   it("más allá del último peldaño se ACOTA arriba: nunca vuelve a 3x8 a mitad de bloque", () => {
-    expect(redosificarFuerza(items, 9).paso).toBe(2);
-    expect(redosificarFuerza(items, 9).titulo).toBe("4 x 5 (10) ~80% 1RM. R:2m30");
+    expect(redosificarFuerza(items, 9).paso).toBe(3);
+    expect(redosificarFuerza(items, 9).titulo).toBe('4 x 5 (10) ~80% 1RM. R:25"/3m00');
   });
 
   it("semana 1: el peldaño es el suyo, exacto — la semana base no se toca", () => {
@@ -382,7 +384,7 @@ describe("redosificarFuerza — un principal que NO puede tomar la escalera", ()
     // Y el de carga SÍ la toma.
     const carga = redosificarFuerza(
       [{ ...flexiones, exercise_id: 1 }],
-      3,
+      4,
       new Map([[1, "carga" as const]]),
     );
     expect(carga.items[0]!.pct_1rm).toBe(80);
@@ -390,7 +392,7 @@ describe("redosificarFuerza — un principal que NO puede tomar la escalera", ()
   });
 
   it("un principal de CARGA sigue tomando la escalera y sale sin duración", () => {
-    const r = redosificarFuerza([{ ...sentadilla, principal: true }], 3);
+    const r = redosificarFuerza([{ ...sentadilla, principal: true }], 4);
     expect(r.items[0]).toMatchObject({ sets: 4, reps: 5, pct_1rm: 80, duration_s: null });
     expect(r.principalesSinEscalera).toBe(0);
   });

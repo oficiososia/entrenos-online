@@ -201,15 +201,36 @@ export interface StrengthRung {
   restS: number;
   /**
    * Numero entre parentesis del titulo LITERAL del entrenador (`3 x 8 (20)`,
-   * `4 x 6 (12)`, `4 x 5 (10)`). El historico NO documenta que mide, y dos
-   * hipotesis quedan descartadas por los propios datos: no son kg (bajarian
-   * mientras sube el %1RM, imposible para el mismo ejercicio) ni el total de
-   * repeticiones (3x8 = 24, no 20). Se reproduce VERBATIM porque el titulo es
-   * del entrenador, no nuestro; cuando se sepa que mide, se le pone nombre.
+   * `4 x 8 (16)`, `4 x 6 (12)`, `4 x 5 (10)`). Es el CARACTER DEL ESFUERZO:
+   * repeticiones POSIBLES con esa carga (lectura del entrenador al importar su
+   * TrainingPeaks, 2026-10-18). Los datos ya descartaban las otras dos
+   * hipotesis: no son kg (bajarian mientras sube el %1RM) ni el total de
+   * repeticiones (3x8 = 24, no 20). Se reproduce VERBATIM.
    * Fuente: docs/specs/importacion-historico-coach/progresiones.md §6.
    */
   titleParen: number;
+  /**
+   * FORMATO con el que el entrenador manda este peldano por defecto (corpus
+   * TrainingPeaks oct-2024 → jun-2026, `docs/metodologias/fuerza-resistencia.md`
+   * § «Cómo la manda el entrenador»): los peldanos ligeros (3x8, 4x8) van casi
+   * siempre en trabajo ACUMULADO y los pesados (4x6, 4x5) en CIRCUITO. El
+   * formato decide la notacion del descanso del titulo.
+   */
+  format: StrengthLadderFormat;
+  /** Descanso ENTRE EJERCICIOS del circuito, en segundos (`R:25"/3m00` → 25). */
+  circuitRestS: number;
 }
+
+/**
+ * Los dos formatos del entrenador. `acumulado` = series seguidas de cada
+ * ejercicio (o por pares), con `restS` entre series; `circuito` = una pasada
+ * por todos los ejercicios con `circuitRestS` entre ellos y
+ * `STRENGTH_CIRCUIT_ROUND_REST_S` entre vueltas.
+ */
+export type StrengthLadderFormat = "acumulado" | "circuito";
+
+/** Descanso ENTRE VUELTAS del circuito: el `3m00` de todos sus circuitos. */
+export const STRENGTH_CIRCUIT_ROUND_REST_S = 180;
 
 /**
  * P12 — «La fuerza es un bloque de transicion y progresa AL REVES»
@@ -217,9 +238,25 @@ export interface StrengthRung {
  *
  * Escalera MEDIDA sobre dos anos del historico del entrenador:
  *
- *   3 x 8 ~65 % 1RM  ->  4 x 6 ~75 %  ->  4 x 5 ~80 %
+ *   3 x 8 ~65 % 1RM  ->  4 x 8 ~70 %  ->  4 x 6 ~75 %  ->  4 x 5 ~80 %
  *
- * Las repeticiones BAJAN mientras el %1RM SUBE. Es la TERCERA mecanica de
+ * El peldano `4 x 8 (16) ~70% 1RM. R:1m30` se anadio el 2026-10-18 al importar
+ * un ano suyo de TrainingPeaks (`corpus_sesiones`, 83 sesiones Strength): son
+ * 13 sesiones y faltaba entre 3x8 y 4x6. Primero suben las SERIES (3 -> 4) con
+ * las mismas repeticiones; despues las repeticiones BAJAN mientras el %1RM
+ * SUBE. Las repeticiones nunca suben.
+ *
+ * El NUMERO ENTRE PARENTESIS (`titleParen`) es el CARACTER DEL ESFUERZO: las
+ * repeticiones que se PODRIAN hacer con esa carga (8 hechas de 20 posibles al
+ * 65 %, 5 de 10 al 80 %). Cuadra con las dos hipotesis que los datos ya
+ * descartaban (no son kg ni el total de repeticiones) y con la regla de la
+ * doctrina de no ir al fallo.
+ *
+ * Los descansos de `restS` son los del formato ACUMULADO (`R:1m30` en 3x8 y
+ * 4x8, `R:2m00` en 4x6 —corpus—; `R:2m30` en 4x5, heredado de la escalera
+ * anterior: el corpus solo trae 4x5 en circuito). En CIRCUITO el titulo lleva
+ * `R:20"/3m00` (3x8) o `R:25"/3m00` (4x6, 4x5): `circuitRestS` entre ejercicios
+ * y `STRENGTH_CIRCUIT_ROUND_REST_S` entre vueltas. Es la TERCERA mecanica de
  * peldano del motor —tras la de VOLUMEN y la de DENSIDAD (P5)— y la unica que
  * progresa en sentido CONTRARIO a la resistencia. Por eso no cabe en
  * `progression.ts`, que solo sabe sumar `delta` a `repeat.reps`: sumar ahi
@@ -236,9 +273,10 @@ export interface StrengthRung {
  * fuerza.md §8.4); generalizar "peldano = bloque" es el arco de P4/P5.
  */
 export const STRENGTH_LADDER: readonly StrengthRung[] = [
-  { sets: 3, reps: 8, pct1rm: 65, restS: 90,  titleParen: 20 },
-  { sets: 4, reps: 6, pct1rm: 75, restS: 120, titleParen: 12 },
-  { sets: 4, reps: 5, pct1rm: 80, restS: 150, titleParen: 10 },
+  { sets: 3, reps: 8, pct1rm: 65, restS: 90,  titleParen: 20, format: "acumulado", circuitRestS: 20 },
+  { sets: 4, reps: 8, pct1rm: 70, restS: 90,  titleParen: 16, format: "acumulado", circuitRestS: 20 },
+  { sets: 4, reps: 6, pct1rm: 75, restS: 120, titleParen: 12, format: "circuito", circuitRestS: 25 },
+  { sets: 4, reps: 5, pct1rm: 80, restS: 150, titleParen: 10, format: "circuito", circuitRestS: 25 },
 ] as const;
 
 /** La dosis de fuerza de una semana: el peldano + su titulo listo para escribir. */
@@ -259,9 +297,10 @@ export interface StrengthDose extends StrengthRung {
  * Descanso en la notacion del entrenador: 90 -> `1m30`, 120 -> `2m`,
  * 150 -> `2m30`, 45 -> `45s`. Puro.
  *
- * OJO: esto va en el TITULO de la dosis de fuerza, que se guarda en BD y que
- * relee la regex `isStrengthDoseTitle` para decidir si el sembrado ya estaba.
- * Cambiar su forma resiembra duplicados.
+ * Desde 2026-10-18 el TITULO de la dosis usa `formatCoachRest` (`2m00`,
+ * `25"/3m00`, como en su TrainingPeaks); esta queda para las lineas de
+ * ejercicio y las pantallas. La idempotencia no depende de ninguna de las dos:
+ * `isStrengthDoseTitle` solo mira `N x N … 1RM`.
  *
  * Uno de los NUEVE "segundos -> texto" del repo; el indice de los nueve, y
  * por que NO se fusionan, esta en `lib/format.ts`.
@@ -284,20 +323,45 @@ export function formatStrengthRest(restS: number): string {
  *
  * @example
  * strengthDoseForStep(0).title // "3 x 8 (20) ~65% 1RM. R:1m30"
- * strengthDoseForStep(1).title // "4 x 6 (12) ~75% 1RM. R:2m"
- * strengthDoseForStep(2).title // "4 x 5 (10) ~80% 1RM. R:2m30"
+ * strengthDoseForStep(1).title // "4 x 8 (16) ~70% 1RM. R:1m30"
+ * strengthDoseForStep(2).title // "4 x 6 (12) ~75% 1RM. R:25"/3m00"
+ * strengthDoseForStep(2, "acumulado").title // "4 x 6 (12) ~75% 1RM. R:2m00"
+ * strengthDoseForStep(3).title // "4 x 5 (10) ~80% 1RM. R:25"/3m00"
  */
-export function strengthDoseForStep(stepIndex: number): StrengthDose {
+export function strengthDoseForStep(
+  stepIndex: number,
+  /** Formato de la sesion. Ausente = el formato por defecto del peldano. */
+  format?: StrengthLadderFormat,
+): StrengthDose {
   const last = STRENGTH_LADDER.length - 1;
   const idx = Number.isFinite(stepIndex)
     ? Math.min(last, Math.max(0, Math.floor(stepIndex)))
     : 0;
   const rung = STRENGTH_LADDER[idx]!;
+  const fmt = format ?? rung.format;
+  const rest =
+    fmt === "circuito"
+      ? `${rung.circuitRestS}"/${formatCoachRest(STRENGTH_CIRCUIT_ROUND_REST_S)}`
+      : formatCoachRest(rung.restS);
   return {
     ...rung,
     stepIndex: idx,
-    title: `${rung.sets} x ${rung.reps} (${rung.titleParen}) ~${rung.pct1rm}% 1RM. R:${formatStrengthRest(rung.restS)}`,
+    title: `${rung.sets} x ${rung.reps} (${rung.titleParen}) ~${rung.pct1rm}% 1RM. R:${rest}`,
   };
+}
+
+/**
+ * Descanso en la notacion de los TITULOS del entrenador, que siempre escribe
+ * los segundos: 90 -> `1m30`, 120 -> `2m00`, 180 -> `3m00`; por debajo del
+ * minuto, `25"`. Distinta de `formatStrengthRest` (`2m`), que sigue siendo la
+ * de las lineas de ejercicio y de las pantallas.
+ */
+export function formatCoachRest(restS: number): string {
+  const total = Math.max(0, Math.round(restS));
+  const m = Math.floor(total / 60);
+  const s = total % 60;
+  if (m === 0) return `${s}"`;
+  return `${m}m${String(s).padStart(2, "0")}`;
 }
 
 /**

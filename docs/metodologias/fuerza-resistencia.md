@@ -114,6 +114,56 @@ Vie: Fuerza/conversión
 Una sesión pesada corta de mantenimiento (carga alta, 1-3 series), lejos de la competición.
 ```
 
+## Cómo la manda el entrenador (corpus 2024-26)
+
+Evidencia: un año suyo de TrainingPeaks importado a `corpus_sesiones` (tipo Strength, 83
+sesiones, oct-2024 → jun-2026), agrupado por descripción. En su sistema el **título es la
+dosis** y la **descripción, los ejercicios**.
+
+| veces | título (prescripción) | descripción (ejercicios) |
+|---|---|---|
+| 19 | «4 x 5 (10) ~80% 1RM. R:25"/3m00» y «4 x 6 (12) ~75% 1RM. R:25"/3m00» | Trabajo en circuito: Cargada, Press de banca, paso profundo, Press de Hombro, Dominadas |
+| 13 | «4 x 8 (16) ~70% 1RM. R:1m30» | Trabajo acumulado: Peso muerto, Press de banca, Sentadillas, Dominada |
+| 12 | (sin título) | 4x8 zancada trasera con kettlebell encima de la cabeza · 4x8 aperturas de hombros · 4x3 dominadas con 5 kg · 4 (4x2 saltos máxima longitud) · 3x8 press banca buscando máxima velocidad en la subida 50 kg |
+| 8 | «gomas» (0,17 h) | 10' de ejercicios de prevención de hombros con gomas antes de nadar |
+| 8 | «3 x 8 (20) ~65% 1RM. R:1m30» | Trabajo acumulado: Cargada, Press de banca, Sentadillas, Press de Hombro, Dorsal remo |
+| 4 | «3 x 8 (20) ~65% 1RM. R:1m30» / «4 x 6 (12) ~75% 1RM. R:2m00» | Trabajo acumulado: hip thrust, Press de banca, Sentadillas, Press de Hombro, Dorsal remo |
+| 3 | «3 x 8 (20) ~65% 1RM. R:1m30» | Trabajo acumulado por pares: 1º cargada + press banca · 2º sentadillas + press hombro · 3º pasos profundos + remo dorsal |
+| 3 | «3 x 8 (20) ~65% 1RM. R:20"/3m00» | Trabajo en circuito: Hip thrust, Press de banca, Pasos profundos, Press de Hombro, remo dorsal |
+| 3 | (0,33 h) | circuito CORE |
+| 2 | «3 x 8 (20) ~65% 1RM. R:20"/3m00» | Trabajo en circuito: peso muerto, press banca, pasos profundos, press hombro, dominadas asistidas |
+| 3 | «Autocargas» (0,5 h) | 3 bloques (3-4 reps por ejercicio) de 30" trabajo/15" descanso: flexiones (pueden ser con rodillas), sentadillas, remo dorsal (agarrado a una valla horizontal), pasos profundos (caminando hacia delante), planchas abdominales (rodillas a codos alternos) |
+| 2 | «4 x 8 (20) ~65% 1RM. R:1m30» | Trabajo acumulado (por pares): cargada + press banca · sentadilla + remo dorsal |
+
+Lectura:
+
+- **Notación**: `series x reps (reps posibles) ~%1RM. R:descanso`. El número entre paréntesis es
+  el **carácter del esfuerzo** (8 hechas de 20 posibles): nunca al fallo.
+- **Progresión** (escalera `STRENGTH_LADDER`): 3x8(20) @65 % → 4x8(16) @70 % → 4x6(12) @75 % →
+  4x5(10) @80 %. Primero suben las series y después bajan las repeticiones mientras sube el %.
+- **Dos formatos**: **circuito** (`R:20-25"/3m00`: 20-25" entre ejercicios, 3' entre vueltas) y
+  **acumulado** (`R:1m30`-`R:2m00` entre series), seguido o **por pares** (1º/2º/3º). Los peldaños
+  ligeros van sobre todo en acumulado y los pesados en circuito.
+- **Estructura tipo**, 4-5 ejercicios de cuerpo entero a la misma dosis: tirón olímpico o bisagra
+  (cargada, peso muerto o hip thrust) + empuje horizontal (press de banca) + rodilla dominante
+  (sentadilla o pasos profundos) + empuje vertical (press de hombro) + tracción (dominadas o remo
+  dorsal).
+- **Complementos**: gomas de prevención de hombro (10' antes de nadar), circuito de core,
+  autocargas sin material (3 bloques de 30"/15") y una sesión de potencia (saltos de longitud
+  máxima, press de banca a máxima velocidad, zancada con kettlebell sobre la cabeza).
+- **Lo que no cuadra del todo**: la última fila trae `4 x 8 (20) ~65%`, que mezcla el 4x8 con el
+  paréntesis y el % del 3x8 (se lee como un 3x8 con una serie más, no como peldaño propio); el
+  4x5 solo aparece en circuito, así que su descanso de acumulado (`R:2m30`) es el heredado de la
+  escalera anterior, no del corpus; y el corpus no trae sesiones de adaptación anatómica (nada
+  por debajo del 65 %) ni de taper.
+
+En el código: catálogo con sus nombres y alias (`lib/strength/catalog.ts`), su sesión tipo con
+rotación determinista de variantes por semana y sesión y sus dos formatos
+(`buildStrengthSessionPlan`, `lib/strength/session-plan.ts`) y los cuatro complementos como
+plantillas (`lib/strength/plantillas-complementarias.ts`; hoy no los coloca ningún motor).
+Adaptación anatómica conserva la dosis de doctrina (circuito 40-60 %) y mantenimiento su forma
+corta.
+
 ## Fuentes y referencias (verificadas)
 
 - Llanos-Lagos et al. (2024). Strength training and running performance (metaanálisis, 38 estudios). *Sports Medicine* 54(7):1801-1833. DOI: 10.1007/s40279-024-02018-z
@@ -140,8 +190,8 @@ Una sesión pesada corta de mantenimiento (carga alta, 1-3 series), lejos de la 
   intensidad, y (d) solo entonces baja la frecuencia de resistencia. Nunca se añade un día de
   entreno ni se alargan las sesiones sin freno. Cada cesión aplicada genera su aviso en el plan.
 - Es **transversal**: se combina con cualquier metodología de zonas de resistencia.
-- La estructura concreta de cada sesión (series/reps/%1RM, ejercicios) y un catálogo de fuerza son
-  trabajo posterior; esta metodología fija **cuándo y cuánta** fuerza, no el detalle de cada sesión.
+- Esta metodología fija **cuándo y cuánta** fuerza; el detalle de cada sesión (series/reps/%1RM,
+  ejercicios) sigue la forma del entrenador descrita en «Cómo la manda el entrenador (corpus 2024-26)».
 - Honestidad de evidencia: el **efecto** (mejora de economía/rendimiento) es robusto; el **modelo
   de fases** es marco doctrinal; las **asignaciones exactas de sesiones/semana** son síntesis
   anclada en las frecuencias medidas en los estudios, no cifras copiadas de un único ensayo.
