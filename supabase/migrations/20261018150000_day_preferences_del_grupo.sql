@@ -1,7 +1,7 @@
 -- =============================================================================
 -- LA SEMANA TIPO DEL GRUPO: la RLS de periodization_day_preferences aprende
 -- que un plan puede ser de un GRUPO
--- (NO APLICADA)
+-- (APLICADA el 18-oct-2026)
 -- =============================================================================
 --
 -- Decisión del entrenador, 18-oct-2026: la semana tipo (qué día va la larga y
