@@ -57,6 +57,7 @@ export async function leerPrevisionDelPmc(
   const ancla = forma.formaDeHoy.estado === "ok" ? forma.formaDeHoy.ancla : null;
   const r = await getAthletePmcForecast(supabase, athleteId, opts.diasReales, opts.diasPrevistos, {
     pmc,
+    hoy,
     ancla,
     cargaPorDia: cargaParaLaPrevision(forma, desde, hasta),
   });

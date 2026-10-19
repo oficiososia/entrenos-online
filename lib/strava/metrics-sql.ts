@@ -44,6 +44,10 @@ import {
   type WorkoutStructure,
 } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
+// UN solo «hoy» en la app (fecha local): aquí había otro en UTC y, entre las
+// 00:00 y las 02:00 de España, la previsión del PMC arrancaba un día antes
+// (19-oct-2026).
+import { todayIso } from "@/lib/periodization/utils";
 
 type SC = SupabaseClient<Database>;
 
@@ -52,10 +56,6 @@ function asDiscipline(code: string | null | undefined): DisciplineCode | null {
   return code && (DISCIPLINES as string[]).includes(code)
     ? (code as DisciplineCode)
     : null;
-}
-
-function todayIso(): string {
-  return new Date().toISOString().slice(0, 10);
 }
 
 function addDaysIso(iso: string, days: number): string {
@@ -438,9 +438,15 @@ export async function getAthletePmcForecast(
     pmc?: PmcCompleto | null;
     ancla?: AnclaDeForma | null;
     cargaPorDia?: ReadonlyMap<string, number> | null;
+    /**
+     * El «hoy» del que parte la previsión (`YYYY-MM-DD`). Quien llama con un
+     * PMC ya calculado lo pasa: así el primer día previsto es SIEMPRE el
+     * siguiente a SU hoy. Sin él, `todayIso()` (fecha local, la de toda la app).
+     */
+    hoy?: string;
   } = {},
 ): Promise<PmcConPrevision> {
-  const today = todayIso();
+  const today = opts.hoy ?? todayIso();
   const fromIso = addDaysIso(today, 1);
   const toIso = addDaysIso(today, futureDays);
   const traida = opts.cargaPorDia ?? null;

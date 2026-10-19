@@ -7,7 +7,7 @@
  * leer, la previsión CAMBIABA EN SILENCIO a otra carga (lo puesto), y sin carga
  * real proyectaba desde un CTL 0.
  */
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 const forma = vi.hoisted(() => ({ respuesta: null as unknown, llamadas: 0 }));
@@ -24,7 +24,9 @@ import { formaPrevista, type PmcPoint } from "@/lib/strava/metrics";
 import { leerPrevisionDelPmc } from "./prevision-del-pmc-queries";
 import { shiftIso, todayIso } from "./utils";
 
-const HOY = todayIso();
+// `HOY` se fija por test (los 7 días de la semana, a las 00:30 LOCAL: ahí el día
+// local y el UTC difieren en España, que es donde se rompió).
+let HOY = todayIso();
 const sb = { from: () => null } as unknown as SupabaseClient<Database>;
 
 function pmc(): { global: PmcPoint[]; porDisciplina: Record<1 | 2 | 3, PmcPoint[]> } {
@@ -37,11 +39,15 @@ function pmc(): { global: PmcPoint[]; porDisciplina: Record<1 | 2 | 3, PmcPoint[
   }));
   return { global, porDisciplina: { 1: [], 2: [], 3: [] } };
 }
-const ANCLA = { fecha: HOY, ctl: 30, atl: 40 };
+const anclaDeHoy = () => ({ fecha: HOY, ctl: 30, atl: 40 });
 const opts = (p: ReturnType<typeof pmc> | null) => ({ pmc: p, hoy: HOY, diasReales: 30, diasPrevistos: 20 });
 
 beforeEach(() => {
   forma.llamadas = 0;
+  HOY = todayIso();
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe("leerPrevisionDelPmc", () => {
@@ -65,7 +71,15 @@ describe("leerPrevisionDelPmc", () => {
     expect(r.forecast).toEqual([]);
   });
 
-  it("dentro del mapa, la carga del mapa; después de su último domingo, lo puesto en cualquier plan", async () => {
+  // 2026-10-19 es lunes: 7 días consecutivos = los 7 días de la semana.
+  it.each(Array.from({ length: 7 }, (_, i) => shiftIso("2026-10-19", i)))(
+    "dentro del mapa, la carga del mapa; después de su último domingo, lo puesto en cualquier plan (hoy = %s, 00:30 local)",
+    async (dia) => {
+    const [y, m, d] = dia.split("-").map(Number);
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(y, m - 1, d, 0, 30));
+    HOY = todayIso();
+    expect(HOY).toBe(dia);
     const finDelPlan = shiftIso(HOY, 5);
     const domingo = (() => {
       const d = new Date(`${finDelPlan}T00:00:00Z`);
@@ -77,8 +91,8 @@ describe("leerPrevisionDelPmc", () => {
     forma.respuesta = {
       estado: "ok",
       planId: "p1",
-      ancla: ANCLA,
-      formaDeHoy: { estado: "ok", ancla: ANCLA },
+      ancla: anclaDeHoy(),
+      formaDeHoy: { estado: "ok", ancla: anclaDeHoy() },
       avisos: ["No se pudieron leer las carreras del atleta (x)."],
       // Lo puesto fuera del mapa: un día después de su último domingo.
       puestoPorDia: { [despues]: 120, [shiftIso(HOY, 1)]: 999 },
@@ -95,7 +109,8 @@ describe("leerPrevisionDelPmc", () => {
     expect(tss.get(shiftIso(domingo, 1))).toBe(0);
     // Y la curva es `formaPrevista` desde el ancla con esa carga.
     const carga = new Map([...tss].filter(([, v]) => v > 0));
-    const ultimo = formaPrevista(ANCLA, carga, shiftIso(HOY, 1), shiftIso(HOY, 20)).at(-1)!;
+    const ultimo = formaPrevista(anclaDeHoy(), carga, shiftIso(HOY, 1), shiftIso(HOY, 20)).at(-1)!;
     expect(r.forecast.at(-1)!.ctl).toBe(Math.round(ultimo.ctl * 10) / 10);
-  });
+    },
+  );
 });
