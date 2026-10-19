@@ -18,6 +18,7 @@ import {
 } from "@/lib/periodization/queries";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
+  conLineaPrevia,
   rowsToCsv,
   segmentosConMarco,
   sessionToTPRow,
@@ -34,6 +35,7 @@ import {
 import { getZoneDefinitions } from "@/lib/export/zone-defs-query";
 import { weekCsvFilename } from "@/lib/export/plan-layout";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
+import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
 
 /** Resultado de un export: filas + zonas usadas + metadatos para el filename. */
 export interface ExportResult {
@@ -99,7 +101,13 @@ function segmentFromWorkout(
 function assignmentToExportSession(
   assignment: AssignmentRow,
   phaseName: string | null,
+  /** Todas las asignaciones del plan (o de la semana): de ellas sale si le toca la línea de gomas. */
+  delDia: readonly AssignmentRow[] = [],
 ): ExportSession | null {
+  return conLineaPrevia(sesionDeAsignacion(assignment, phaseName), lineaDeGomasDelDia(assignment, delDia));
+}
+
+function sesionDeAsignacion(assignment: AssignmentRow, phaseName: string | null): ExportSession | null {
   // 1. Sesión compuesta.
   if (assignment.session) {
     const session = assignment.session;
@@ -201,12 +209,13 @@ function collectSessions(
   predicate?: (microcycleId: string) => boolean,
 ): ExportSession[] {
   const sessions: ExportSession[] = [];
+  const todas = periodization.mesocycles.flatMap((m) => m.microcycles.flatMap((mc) => mc.assignments));
   for (const meso of periodization.mesocycles) {
     const phaseName = meso.phase?.name ?? null;
     for (const mc of meso.microcycles) {
       if (predicate && !predicate(mc.id)) continue;
       for (const a of mc.assignments) {
-        const es = assignmentToExportSession(a, phaseName);
+        const es = assignmentToExportSession(a, phaseName, todas);
         if (es) sessions.push(es);
       }
     }
@@ -291,12 +300,13 @@ export async function getSessionExport(
   if (!periodization) return null;
   const definitions = await getZoneDefinitions();
 
+  const todas = periodization.mesocycles.flatMap((m) => m.microcycles.flatMap((mc) => mc.assignments));
   for (const meso of periodization.mesocycles) {
     const phaseName = meso.phase?.name ?? null;
     for (const mc of meso.microcycles) {
       const assignment = mc.assignments.find((a) => a.id === assignmentId);
       if (assignment) {
-        const es = assignmentToExportSession(assignment, phaseName);
+        const es = assignmentToExportSession(assignment, phaseName, todas);
         if (!es) return null;
         return build([es], definitions, `entrenos-sesion-${isoToday()}.csv`);
       }

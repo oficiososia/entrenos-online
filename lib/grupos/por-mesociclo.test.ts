@@ -96,6 +96,7 @@ describe("primerToqueDeLaSemanaTipo", () => {
     expect(r.prefs).toEqual([
       { disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 2 },
       { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
     ]);
     expect(base).toEqual(BASE);
   });

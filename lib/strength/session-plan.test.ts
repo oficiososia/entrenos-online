@@ -394,3 +394,18 @@ describe("strengthPhaseShape — los patrones que la fase pide, sin repetir", ()
     ]);
   });
 });
+
+describe("buildStrengthSessionPlan — rotationWeek (la descarga vuelve al peldaño 0 pero rota por su semana real)", () => {
+  it("sin rotationWeek es idéntico a antes (rota por stepIndex)", () => {
+    const a = buildStrengthSessionPlan("mxs", { stepIndex: 1, sessionIndexInWeek: 0 });
+    const b = buildStrengthSessionPlan("mxs", { stepIndex: 1, rotationWeek: 1, sessionIndexInWeek: 0 });
+    expect(b.items.map((i) => i.exerciseCode)).toEqual(a.items.map((i) => i.exerciseCode));
+    expect(b.title).toBe(a.title);
+  });
+
+  it("el peldaño (título) sale de stepIndex y no de rotationWeek", () => {
+    const plan = buildStrengthSessionPlan("mxs", { stepIndex: 0, rotationWeek: 3, sessionIndexInWeek: 0 });
+    expect(plan.stepIndex).toBe(0);
+    expect(plan.title).toBe(buildStrengthSessionPlan("mxs", { stepIndex: 0 }).title);
+  });
+});

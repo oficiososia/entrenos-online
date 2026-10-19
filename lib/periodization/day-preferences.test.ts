@@ -1,6 +1,6 @@
 /**
  * Tests de day-preferences.ts — el patrón semanal por plan en su modelo
- * MULTI-CALIDAD (larga única por disciplina; calidad hasta 3 días).
+ * MULTI-DÍA (larga hasta 2 por disciplina; calidad hasta 3 días).
  *
  * Lo PURO (toPinnedDays) se testea sin mocks. La escritura usa un supabase
  * falso mínimo por fixture (mismo estilo que coach-week-pattern.test.ts), con
@@ -10,9 +10,12 @@
  * a 1 pin, jamás romper la página.
  */
 
-import { describe, it, expect } from "vitest";
+import { describe, it, expect, vi } from "vitest";
 
 import {
+  LARGA_DOBLE_MIGRATION_PENDING_MESSAGE,
+  sembrarPinesEnElPlan,
+  MAX_LONG_PINS_PER_DISCIPLINE,
   MAX_QUALITY_PINS_PER_DISCIPLINE,
   MULTI_QUALITY_MIGRATION_PENDING_MESSAGE,
   deleteDayPreference,
@@ -185,32 +188,54 @@ function upsert(fx: Fx, slotKind: "larga" | "calidad", dayOfWeek: number) {
   });
 }
 
-describe("upsertDayPreference — larga (única por disciplina)", () => {
-  it("con pin existente: MUEVE el día vía UPDATE (un solo statement, sin insert)", async () => {
-    const fx = makeFixture({ updateAffected: 1 });
-    const result = await upsert(fx, "larga", 6);
-    expect(result).toEqual({ ok: true });
-    const writes = fx.ops.filter((o) => o.table === "periodization_day_preferences");
-    expect(writes).toHaveLength(1);
-    expect(writes[0]).toMatchObject({
-      type: "update",
-      values: { day_of_week: 6 },
-      filters: { periodization_id: PLAN_ID, discipline_id: 3, slot_kind: "larga" },
-    });
-  });
-
-  it("sin pin previo: el UPDATE no toca filas y cae al INSERT", async () => {
-    const fx = makeFixture({ updateAffected: 0 });
+describe("upsertDayPreference — larga (hasta 2 por disciplina)", () => {
+  it("sin larga previa: INSERT directo", async () => {
+    const fx = makeFixture({ qualityDays: [] });
     const result = await upsert(fx, "larga", 7);
     expect(result).toEqual({ ok: true });
-    const writes = fx.ops.filter((o) => o.table === "periodization_day_preferences");
-    expect(writes.map((o) => o.type)).toEqual(["update", "insert"]);
-    expect(writes[1]!.values).toEqual({
+    const writes = fx.ops.filter((o) => o.table === "periodization_day_preferences" && o.type !== "select");
+    expect(writes.map((o) => o.type)).toEqual(["insert"]);
+    expect(writes[0]!.values).toEqual({
       periodization_id: PLAN_ID,
       discipline_id: 3,
       slot_kind: "larga",
       day_of_week: 7,
     });
+  });
+
+  it("con una larga previa: la 2ª AÑADE un día (ya no mueve)", async () => {
+    const fx = makeFixture({ qualityDays: [7] });
+    const result = await upsert(fx, "larga", 6);
+    expect(result).toEqual({ ok: true });
+    expect(fx.ops.filter((o) => o.type === "update")).toHaveLength(0);
+    expect(fx.ops.find((o) => o.type === "insert")?.values).toMatchObject({ slot_kind: "larga", day_of_week: 6 });
+  });
+
+  it("el mismo día otra vez: idempotente, sin escribir", async () => {
+    const fx = makeFixture({ qualityDays: [7] });
+    expect(await upsert(fx, "larga", 7)).toEqual({ ok: true });
+    expect(fx.ops.filter((o) => o.type === "insert")).toHaveLength(0);
+  });
+
+  it(`tope de ${MAX_LONG_PINS_PER_DISCIPLINE}: el 3er día se rechaza con mensaje legible, sin tocar la BD`, async () => {
+    const fx = makeFixture({ qualityDays: [6, 7] });
+    const result = await upsert(fx, "larga", 3);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toMatch(/Máximo 2 días de larga/);
+    expect(fx.ops.filter((o) => o.type === "insert")).toHaveLength(0);
+  });
+
+  it("FAIL-SOFT índice viejo (20261019120000 sin aplicar): la 2ª larga choca con 23505 → mensaje de migración pendiente", async () => {
+    const fx = makeFixture({
+      qualityDays: [7],
+      insertError: { code: "23505", message: 'duplicate key value violates unique constraint "periodization_day_preferences_larga_unica_idx"' },
+    });
+    const result = await upsert(fx, "larga", 6);
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.error).toBe(LARGA_DOBLE_MIGRATION_PENDING_MESSAGE);
+    expect(result.error).toMatch(/20261019120000_larga_hasta_dos/);
   });
 });
 
@@ -326,5 +351,43 @@ describe("disciplina desconocida", () => {
     });
     expect(del).toMatchObject({ ok: false });
     expect(fx.ops.filter((o) => o.type !== "select")).toHaveLength(0);
+  });
+});
+
+describe("sembrarPinesEnElPlan — 2ª larga y esquema viejo", () => {
+  function fakeSiembra(erroresDelUpsert: Array<{ code: string; message: string } | null>) {
+    const upserts: Array<Array<{ slot_kind: string; day_of_week: number; discipline_id: number }>> = [];
+    const supabase = {
+      from(table: string) {
+        if (table === "disciplines") {
+          return { select: () => ({ in: async () => ({ data: [{ id: 2, code: "ciclismo" }], error: null }) }) };
+        }
+        return {
+          upsert: async (rows: Array<{ slot_kind: string; day_of_week: number; discipline_id: number }>) => {
+            upserts.push(rows);
+            return { error: erroresDelUpsert.shift() ?? null };
+          },
+        };
+      },
+    };
+    return { supabase, upserts };
+  }
+  const dos = [
+    { disciplineCode: "ciclismo", slotKind: "larga" as const, dayOfWeek: 7 },
+    { disciplineCode: "ciclismo", slotKind: "larga" as const, dayOfWeek: 6 },
+    { disciplineCode: "ciclismo", slotKind: "calidad" as const, dayOfWeek: 2 },
+  ];
+
+  it("con el esquema nuevo siembra las dos largas de una vez", async () => {
+    const { supabase, upserts } = fakeSiembra([null]);
+    expect(await sembrarPinesEnElPlan(supabase, PLAN_ID, dos)).toEqual({ ok: true, seeded: 3 });
+    expect(upserts).toHaveLength(1);
+  });
+
+  it("FAIL-SOFT índice viejo: el 23505 reintenta con UNA larga por disciplina (la del primer día) y la calidad intacta", async () => {
+    const { supabase, upserts } = fakeSiembra([{ code: "23505", message: "larga_unica_idx" }, null]);
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    expect(await sembrarPinesEnElPlan(supabase, PLAN_ID, dos)).toEqual({ ok: true, seeded: 2 });
+    expect(upserts[1]!.map((r) => `${r.slot_kind}:${r.day_of_week}`).sort()).toEqual(["calidad:2", "larga:6"]);
   });
 });

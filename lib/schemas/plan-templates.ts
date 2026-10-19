@@ -8,7 +8,7 @@
  */
 import { z } from "zod";
 
-import { MAX_QUALITY_PINS_PER_DISCIPLINE, SLOT_KINDS } from "@/lib/periodization/day-preferences";
+import { SLOT_KINDS, maxPinsPorTipo, type SlotKind } from "@/lib/periodization/day-preferences";
 import {
   MAX_TEMPLATE_BLOCKS,
   MAX_TEMPLATE_BLOCK_WEEKS,
@@ -125,11 +125,11 @@ export const templateBlockListSchema = z
 
 /**
  * Techo defensivo de pines de la semana tipo: el catálogo real de disciplinas
- * es de un puñado (natación/ciclismo/carrera/gimnasio) × (1 larga + hasta
- * MAX_QUALITY_PINS_PER_DISCIPLINE calidades) — 16 = 4×(1+3) exacto, sin
- * aceptar arrays basura.
+ * es de un puñado (natación/ciclismo/carrera/gimnasio) × (hasta
+ * MAX_LONG_PINS_PER_DISCIPLINE largas + hasta MAX_QUALITY_PINS_PER_DISCIPLINE
+ * calidades) — 20 = 4×(2+3) exacto, sin aceptar arrays basura.
  */
-export const MAX_TEMPLATE_WEEK_PATTERN_SLOTS = 16;
+export const MAX_TEMPLATE_WEEK_PATTERN_SLOTS = 20;
 
 export const templateWeekPatternInputSchema = z.object({
   discipline_id: z.number().int().positive("Disciplina no válida."),
@@ -145,43 +145,31 @@ export const templateWeekPatternListSchema = z
   .array(templateWeekPatternInputSchema)
   .max(MAX_TEMPLATE_WEEK_PATTERN_SLOTS, "Demasiados pines en la semana tipo.")
   .superRefine((rows, ctx) => {
-    // Espejo del modelo MULTI-CALIDAD de la tabla (20260803120000): la LARGA
-    // es única por disciplina (índice parcial); la CALIDAD admite varios días
-    // por disciplina — sin repetir día (UNIQUE con day_of_week) y con tope de
-    // MAX_QUALITY_PINS_PER_DISCIPLINE (que en SQL no existe: aquí es donde se
+    // Espejo del modelo MULTI-DÍA de la tabla: la LARGA y la CALIDAD admiten
+    // varios días por disciplina — sin repetir día (UNIQUE con day_of_week) y
+    // con el tope de `maxPinsPorTipo` (que en SQL no existe: aquí es donde se
     // impone). Mejor un mensaje claro aquí que un error opaco de constraint.
-    const seenLarga = new Set<number>();
-    const seenQualityDay = new Set<string>();
-    const qualityCount = new Map<number, number>();
+    const seenDay = new Set<string>();
+    const count = new Map<string, number>();
     for (const [idx, r] of rows.entries()) {
-      if (r.slot_kind === "larga") {
-        if (seenLarga.has(r.discipline_id)) {
-          ctx.addIssue({
-            code: z.ZodIssueCode.custom,
-            path: [idx],
-            message: "Cada disciplina solo puede fijar UN día de sesión larga.",
-          });
-        }
-        seenLarga.add(r.discipline_id);
-        continue;
-      }
-      const dayKey = `${r.discipline_id}|${r.day_of_week}`;
-      if (seenQualityDay.has(dayKey)) {
+      const dayKey = `${r.discipline_id}|${r.slot_kind}|${r.day_of_week}`;
+      if (seenDay.has(dayKey)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [idx],
-          message: "Esa disciplina ya tiene fijada la calidad ese mismo día.",
+          message: `Esa disciplina ya tiene fijada la ${r.slot_kind} ese mismo día.`,
         });
         continue;
       }
-      seenQualityDay.add(dayKey);
-      const count = (qualityCount.get(r.discipline_id) ?? 0) + 1;
-      qualityCount.set(r.discipline_id, count);
-      if (count > MAX_QUALITY_PINS_PER_DISCIPLINE) {
+      seenDay.add(dayKey);
+      const pairKey = `${r.discipline_id}|${r.slot_kind}`;
+      const n = (count.get(pairKey) ?? 0) + 1;
+      count.set(pairKey, n);
+      if (n > maxPinsPorTipo(r.slot_kind as SlotKind)) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [idx],
-          message: `Máximo ${MAX_QUALITY_PINS_PER_DISCIPLINE} días de calidad por disciplina.`,
+          message: `Máximo ${maxPinsPorTipo(r.slot_kind as SlotKind)} días de ${r.slot_kind} por disciplina.`,
         });
       }
     }

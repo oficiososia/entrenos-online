@@ -1,15 +1,24 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_QUALITY_PINS_PER_DISCIPLINE, type DayPreferenceItem } from "@/lib/periodization/day-preferences";
+import { MAX_LONG_PINS_PER_DISCIPLINE, MAX_QUALITY_PINS_PER_DISCIPLINE, type DayPreferenceItem } from "@/lib/periodization/day-preferences";
 import { alternarDia, diasMarcados, propuestaDelEntrenador } from "./semana-tipo-del-grupo";
 
 const larga = (d: string, dia: number): DayPreferenceItem => ({ disciplineCode: d, slotKind: "larga", dayOfWeek: dia });
 const calidad = (d: string, dia: number): DayPreferenceItem => ({ disciplineCode: d, slotKind: "calidad", dayOfWeek: dia });
 
 describe("alternarDia — el gesto de un chip de la semana tipo", () => {
-  it("la larga es UNA por deporte: marcar otro día la mueve", () => {
-    const r = alternarDia([larga("ciclismo", 6)], { disciplina: "ciclismo", tipo: "larga", dia: 7 });
-    expect(r).toEqual({ ok: true, activar: true, prefs: [larga("ciclismo", 7)] });
+  it("la larga admite hasta MAX_LONG_PINS_PER_DISCIPLINE días: marcar otro AÑADE, el tercero no entra y quitar sí", () => {
+    const dos = alternarDia([larga("ciclismo", 6)], { disciplina: "ciclismo", tipo: "larga", dia: 7 });
+    expect(dos).toEqual({ ok: true, activar: true, prefs: [larga("ciclismo", 6), larga("ciclismo", 7)] });
+    expect(MAX_LONG_PINS_PER_DISCIPLINE).toBe(2);
+    const llenas = dos.ok ? dos.prefs : [];
+    expect(alternarDia(llenas, { disciplina: "ciclismo", tipo: "larga", dia: 3 })).toEqual({ ok: false, motivo: "tope" });
+    expect(alternarDia(llenas, { disciplina: "carrera", tipo: "larga", dia: 3 }).ok).toBe(true);
+    expect(alternarDia(llenas, { disciplina: "ciclismo", tipo: "larga", dia: 6 })).toEqual({
+      ok: true,
+      activar: false,
+      prefs: [larga("ciclismo", 7)],
+    });
   });
 
   it("la calidad AÑADE días y tocar uno marcado lo quita", () => {
@@ -34,10 +43,11 @@ describe("alternarDia — el gesto de un chip de la semana tipo", () => {
 });
 
 describe("propuestaDelEntrenador — su semana tipo como propuesta del grupo", () => {
-  it("solo los tres deportes, la larga única y la calidad hasta el máximo", () => {
+  it("solo los tres deportes, la larga y la calidad hasta su máximo", () => {
     const p = propuestaDelEntrenador([
       larga("ciclismo", 7),
       larga("ciclismo", 6),
+      larga("ciclismo", 5),
       calidad("carrera", 2),
       calidad("carrera", 2),
       calidad("carrera", 4),
@@ -45,7 +55,7 @@ describe("propuestaDelEntrenador — su semana tipo como propuesta del grupo", (
       calidad("carrera", 6),
       calidad("gimnasio", 1),
     ]);
-    expect(diasMarcados(p, "ciclismo", "larga")).toEqual([7]);
+    expect(diasMarcados(p, "ciclismo", "larga")).toEqual([6, 7]);
     expect(diasMarcados(p, "carrera", "calidad")).toHaveLength(MAX_QUALITY_PINS_PER_DISCIPLINE);
     expect(p.some((x) => x.disciplineCode === "gimnasio")).toBe(false);
   });

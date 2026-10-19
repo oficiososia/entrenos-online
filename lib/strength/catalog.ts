@@ -193,10 +193,11 @@ export interface StrengthExercise {
    */
   aliases?: readonly string[];
   /**
-   * Referencia OPCIONAL a una libreria externa de ejercicios (p. ej. el id de
-   * ExerciseDB), para cuando se puedan traer media o instrucciones de fuera.
-   * Hoy vacio en TODOS: la red del entorno bloquea esas APIs y no se inventa
-   * ningun id. Sin columna en la base todavia.
+   * Id de la ficha en ExerciseDB (AscendAPI), para enlazar su GIF y su ficha.
+   * OPCIONAL: solo lo llevan los ejercicios con equivalente fiel (35 de 50);
+   * el resto queda sin enlace a proposito. NO sustituye al ejercicio ni a su
+   * nombre: los del entrenador mandan, esto solo apunta fuera. Las URLs y la
+   * licencia viven en `exercisedb.ts`. Sin columna en la base todavia.
    */
   externalRef?: string;
 }
@@ -220,6 +221,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "sentadilla_trasera",
+    externalRef: "qXTaZnJ",
     name: "Sentadilla",
     aliases: ["Sentadilla trasera", "Sentadillas"],
     pattern: "rodilla_dominante",
@@ -231,6 +233,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "prensa_piernas",
+    externalRef: "2Qh2J1e",
     name: "Prensa de piernas",
     pattern: "rodilla_dominante",
     priority: 1,
@@ -241,6 +244,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "sentadilla_goblet",
+    externalRef: "yn8yg1r",
     name: "Sentadilla goblet",
     pattern: "rodilla_dominante",
     priority: 2,
@@ -251,6 +255,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "sentadilla_frontal",
+    externalRef: "zG0zs85",
     name: "Sentadilla frontal",
     pattern: "rodilla_dominante",
     priority: 2,
@@ -260,6 +265,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "sentadilla_bulgara",
+    externalRef: "qx4fgX7",
     name: "Sentadilla búlgara",
     pattern: "rodilla_dominante",
     priority: 2,
@@ -270,6 +276,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "zancada_caminando",
+    externalRef: "IZVHb27",
     name: "Pasos profundos",
     aliases: ["Paso profundo", "Zancada caminando", "Zancada trasera", "Zancadas"],
     pattern: "rodilla_dominante",
@@ -294,6 +301,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "sentadilla_sin_carga",
+    externalRef: "6YUfHPL",
     name: "Sentadilla sin carga",
     aliases: ["Sentadilla con peso corporal"],
     pattern: "rodilla_dominante",
@@ -305,6 +313,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "step_up_cajon",
+    externalRef: "aXtJhlg",
     name: "Step-up al cajón",
     pattern: "rodilla_dominante",
     priority: 3,
@@ -319,6 +328,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "peso_muerto",
+    externalRef: "ila4NZS",
     name: "Peso muerto",
     aliases: ["Pesos muertos"],
     pattern: "cadera_dominante",
@@ -330,6 +340,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "peso_muerto_rumano",
+    externalRef: "o6LqKKP",
     name: "Peso muerto rumano",
     pattern: "cadera_dominante",
     priority: 1,
@@ -340,6 +351,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "hip_thrust",
+    externalRef: "qg2PGl6",
     name: "Hip thrust",
     aliases: ["Empuje de cadera"],
     pattern: "cadera_dominante",
@@ -354,6 +366,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
     // sesiones). Va con la cadera porque es una extension de cadera explosiva;
     // detras de los otros P1 para no cambiar lo que elige el motor por patron.
     code: "cargada",
+    externalRef: "SiWCcTN",
     name: "Cargada",
     aliases: ["Cargada de potencia", "Power clean"],
     pattern: "cadera_dominante",
@@ -365,6 +378,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "peso_muerto_una_pierna",
+    externalRef: "gKozT8X",
     name: "Peso muerto a una pierna",
     pattern: "cadera_dominante",
     priority: 2,
@@ -374,6 +388,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "puente_gluteo",
+    externalRef: "u0cNiij",
     name: "Puente de glúteo",
     pattern: "cadera_dominante",
     priority: 3,
@@ -399,6 +414,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "elevacion_talones_pie",
+    externalRef: "8ozhUIZ",
     name: "Elevación de talones de pie",
     pattern: "tobillo",
     priority: 2,
@@ -409,6 +425,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "elevacion_talones_sentado",
+    externalRef: "bOOdeyc",
     name: "Elevación de talones sentado",
     pattern: "tobillo",
     priority: 3,
@@ -419,6 +436,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "elevacion_talones_una_pierna",
+    externalRef: "1kB3Wmk",
     name: "Elevación de talones a una pierna",
     pattern: "tobillo",
     priority: 3,
@@ -476,6 +494,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "salto_comba",
+    externalRef: "e1e76I2",
     name: "Salto a la comba",
     pattern: "pliometria",
     priority: 2,
@@ -486,6 +505,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "saltos_longitud_max",
+    externalRef: "uZKq7lo",
     name: "Saltos de longitud máxima",
     aliases: ["Saltos máxima longitud", "Salto de longitud"],
     pattern: "pliometria",
@@ -511,6 +531,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "press_banca",
+    externalRef: "EIeI8Vf",
     name: "Press de banca",
     aliases: ["Press banca"],
     pattern: "empuje",
@@ -521,6 +542,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "press_militar",
+    externalRef: "kTbSH9h",
     name: "Press de hombro",
     aliases: ["Press militar", "Press hombro"],
     pattern: "empuje",
@@ -532,6 +554,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "press_banca_velocidad",
+    externalRef: "EIeI8Vf",
     name: "Press de banca a máxima velocidad",
     aliases: ["Press banca buscando máxima velocidad en la subida"],
     pattern: "empuje",
@@ -543,6 +566,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "flexiones",
+    externalRef: "I4hDWkc",
     name: "Flexiones",
     aliases: ["Flexiones con rodillas"],
     pattern: "empuje",
@@ -566,6 +590,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   // -------------------------------------------------------------------------
   {
     code: "dominada",
+    externalRef: "Qqi7bko",
     name: "Dominadas",
     aliases: ["Dominada", "Dominadas lastradas", "Dominada lastrada"],
     pattern: "traccion",
@@ -577,6 +602,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "remo_barra",
+    externalRef: "eZyBC3j",
     name: "Remo dorsal",
     aliases: ["Remo con barra", "Dorsal remo"],
     pattern: "traccion",
@@ -587,6 +613,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "dominada_asistida",
+    externalRef: "5ipN0iE",
     name: "Dominadas asistidas",
     aliases: ["Dominada asistida"],
     pattern: "traccion",
@@ -598,6 +625,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "remo_mancuerna",
+    externalRef: "C0MA9bC",
     name: "Remo con mancuerna",
     pattern: "traccion",
     priority: 3,
@@ -607,6 +635,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "remo_valla",
+    externalRef: "1YUWDNZ",
     name: "Remo en valla",
     aliases: ["Remo dorsal agarrado a una valla"],
     pattern: "traccion",
@@ -618,6 +647,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "jalon_pecho",
+    externalRef: "eYnzaCm",
     name: "Jalón al pecho",
     pattern: "traccion",
     priority: 3,
@@ -642,6 +672,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "plancha_lateral",
+    externalRef: "RKjH6Lt",
     name: "Plancha lateral",
     pattern: "core",
     priority: 1,
@@ -652,6 +683,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "pallof_press",
+    externalRef: "9pa4H5m",
     name: "Pallof press",
     pattern: "core",
     priority: 2,
@@ -662,6 +694,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "dead_bug",
+    externalRef: "iny3m5y",
     name: "Dead bug",
     pattern: "core",
     priority: 2,
@@ -692,6 +725,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "rueda_abdominal",
+    externalRef: "NAgVB3t",
     name: "Rueda abdominal",
     pattern: "core",
     priority: 3,
@@ -726,6 +760,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "pull_over_mancuerna",
+    externalRef: "9XjtHvS",
     name: "Pull-over con mancuerna",
     pattern: "natacion_seco",
     priority: 3,
@@ -735,6 +770,7 @@ export const STRENGTH_CATALOG: readonly StrengthExercise[] = [
   },
   {
     code: "rotacion_externa_hombro",
+    externalRef: "FWdVhcW",
     name: "Rotación externa de hombro",
     pattern: "natacion_seco",
     priority: 3,

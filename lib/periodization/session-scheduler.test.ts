@@ -232,6 +232,63 @@ describe("scheduleWeek — patrón semanal del coach (pinnedDays)", () => {
     expect(longDay).toBe(2);
   });
 
+  it("DOS días de larga y UNA larga: gana el primero (por día) sin avisar; el segundo no hace nada", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      sess("carrera", "Z2"),
+    ];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 6 },
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+      ],
+    });
+    expect(days.filter((d) => d.sessions.some((s) => s.isLong)).map((d) => d.day)).toEqual([6]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("DOS días de larga y el primero no está disponible: la larga pasa al segundo SIN aviso (acabó en un día marcado)", () => {
+    const sessions: PrescribedSession[] = [{ discipline: "ciclismo", zone: "Z2", isLong: true }, sess("carrera", "Z2")];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 7], // sin sábado
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 6 },
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+      ],
+    });
+    expect(days.filter((d) => d.sessions.some((s) => s.isLong)).map((d) => d.day)).toEqual([7]);
+    expect(warnings).toEqual([]);
+  });
+
+  it("DOS días de larga y NINGUNO libre: se avisa de ambos y la larga cae con el reparto automático", () => {
+    const sessions: PrescribedSession[] = [{ discipline: "ciclismo", zone: "Z2", isLong: true }];
+    const { days, warnings } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 6 },
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+      ],
+    });
+    expect(warnings).toHaveLength(2);
+    expect(days.some((d) => d.sessions.some((s) => s.isLong))).toBe(true);
+  });
+
+  it("DOS días de larga y DOS largas esa semana: una por día marcado", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "ciclismo", zone: "Z2", isLong: true },
+      { discipline: "ciclismo", zone: "Z1", isLong: true },
+    ];
+    const { days } = scheduleWeek(sessions, {
+      availableDays: [1, 2, 3, 4, 5, 6, 7],
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 3 },
+        { discipline: "ciclismo", kind: "long", dayOfWeek: 7 },
+      ],
+    });
+    expect(days.filter((d) => d.sessions.some((s) => s.isLong)).map((d) => d.day)).toEqual([3, 7]);
+  });
+
   it("un pin de CALIDAD fija su día entre semana", () => {
     const sessions = [sess("carrera", "Z4"), sess("carrera", "Z2"), sess("ciclismo", "Z2")];
     const { days } = scheduleWeek(sessions, {

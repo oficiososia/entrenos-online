@@ -47,9 +47,10 @@ export async function fetchDayPreferences(periodizationId: string): Promise<DayP
 }
 
 /**
- * Fija un día del patrón: la larga MUEVE su día único; la calidad AÑADE un
- * día (hasta 3 por disciplina — multi-calidad; con la migración 20260803150000
- * sin aplicar, el 2º día devuelve un error legible, ver day-preferences.ts).
+ * Fija un día del patrón: la larga (hasta 2) y la calidad (hasta 3) AÑADEN un
+ * día por disciplina; con la migración 20260803150000 (calidad) o
+ * 20261019120000 (2ª larga) sin aplicar, el 2º día devuelve un error legible,
+ * ver day-preferences.ts.
  */
 export async function upsertDayPreference(input: {
   periodizationId: string;

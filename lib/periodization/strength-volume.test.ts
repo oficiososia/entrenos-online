@@ -6,6 +6,7 @@ import {
   isStrengthDoseTitle,
   placeStrengthSessions,
   strengthDoseForStep,
+  strengthStepForWeek,
   formatCoachRest,
   strengthSessionsForPhase,
   type StrengthPlacementDay,
@@ -413,5 +414,29 @@ describe("placeStrengthSessions — maxSessionsPerDay: no apila sobre un dia ya 
     ];
     const days = placeStrengthSessions(semanaDuraConHueco, 1, [1, 2], 2);
     expect(days).toEqual([2]);
+  });
+});
+
+describe("strengthStepForWeek — la descarga vuelve al primer peldaño (entrenador, 2026-10-19)", () => {
+  it("sin descarga es la POSICIÓN de la semana (sin acotar)", () => {
+    expect([0, 1, 2, 3, 5].map((w) => strengthStepForWeek(w))).toEqual([0, 1, 2, 3, 5]);
+  });
+
+  it("la 4.ª semana de un 3+1 en descarga → peldaño 0 (3x8 ~65%), no el 4x5 @80%", () => {
+    expect(strengthStepForWeek(3)).toBe(3);
+    const paso = strengthStepForWeek(3, { deload: true });
+    expect(paso).toBe(0);
+    expect(strengthDoseForStep(paso).title).toBe(strengthDoseForStep(0).title);
+    expect(strengthDoseForStep(paso)).toMatchObject({ sets: 3, reps: 8, pct1rm: 65 });
+  });
+
+  it("en MANTENIMIENTO (taper/carrera) la descarga NO baja la carga", () => {
+    expect(strengthStepForWeek(3, { deload: true, mantenimiento: true })).toBe(3);
+  });
+
+  it("`deload: false` y valores raros no cambian nada", () => {
+    expect(strengthStepForWeek(2, { deload: false })).toBe(2);
+    expect(strengthStepForWeek(-4)).toBe(0);
+    expect(strengthStepForWeek(Number.NaN, { deload: false })).toBe(0);
   });
 });

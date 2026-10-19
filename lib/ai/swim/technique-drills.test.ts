@@ -92,6 +92,9 @@ describe("normalizeForMatch", () => {
 /* 2. Salud del repertorio                                                     */
 /* -------------------------------------------------------------------------- */
 
+/** Ejercicios suyos de los que no ha descrito la ejecución (19-oct-2026): sin cues, no se inventan. */
+const EJECUCION_SIN_DESCRIBIR = ["punto_muerto_doble", "gambrill", "virajes_muy_largos"];
+
 describe("SWIM_DRILL_REPERTOIRE", () => {
   it("no tiene ids repetidos", () => {
     const ids = SWIM_DRILL_REPERTOIRE.map((d) => d.id);
@@ -118,9 +121,14 @@ describe("SWIM_DRILL_REPERTOIRE", () => {
   it("todo ejercicio trae foco, cues y porqué (nada de nombres sueltos)", () => {
     for (const d of SWIM_DRILL_REPERTOIRE) {
       expect(d.focus.length, d.id).toBeGreaterThan(10);
-      expect(d.cues.length, d.id).toBeGreaterThanOrEqual(1);
+      if (!EJECUCION_SIN_DESCRIBIR.includes(d.id)) expect(d.cues.length, d.id).toBeGreaterThanOrEqual(1);
       expect(d.why.length, d.id).toBeGreaterThan(20);
     }
+  });
+
+  it("solo PMD, GAMBRILL y VML van sin cues: el entrenador no ha descrito su ejecución y no se inventa", () => {
+    const sinCues = SWIM_DRILL_REPERTOIRE.filter((d) => d.cues.length === 0).map((d) => d.id);
+    expect(sinCues.sort()).toEqual([...EJECUCION_SIN_DESCRIBIR].sort());
   });
 
   it("toda carencia declarada por un ejercicio existe en el catálogo", () => {
@@ -348,9 +356,30 @@ describe("repertorio — correcciones del 18-oct", () => {
     expect(matchDrillsInText("técnica con tubo").map((d) => d.id)).toEqual(["respiracion_snorkel_progresiva"]);
   });
 
-  it("`PMD` (punto muerto DOBLE) es otro ejercicio suyo: no se lee como catch-up", () => {
-    expect(matchDrillsInText("4x75 25 PUÑOS - 25 PMD - 25 PROG").map((d) => d.id)).toEqual(["puno_cerrado"]);
-    expect(matchDrillsInText("punto muerto doble")).toEqual([]);
+  it("`PMD` (punto muerto DOBLE) es otro ejercicio suyo: no se lee como catch-up, ni PM como PMD", () => {
+    expect(matchDrillsInText("4x75 25 PUÑOS - 25 PMD - 25 PROG").map((d) => d.id)).toEqual(["puno_cerrado", "punto_muerto_doble"]);
+    expect(matchDrillsInText("punto muerto doble").map((d) => d.id)).toEqual(["punto_muerto_doble"]);
+    expect(matchDrillsInText("puntos muertos dobles").map((d) => d.id)).toEqual(["punto_muerto_doble"]);
+    expect(matchDrillsInText("4x50 PM").map((d) => d.id)).toEqual(["catch_up"]);
+    expect(matchDrillsInText("4x50 PM - 4x50 PMD").map((d) => d.id).sort()).toEqual(["catch_up", "punto_muerto_doble"]);
+  });
+
+  it("GAMBRILL y VML (sus siglas y sus nombres) se leen como ejercicios del repertorio", () => {
+    expect(matchDrillsInText("8x50 (25 GAMBRILL - 25Z2)").map((d) => d.id)).toEqual(["gambrill"]);
+    expect(matchDrillsInText("600 AL PA VML resp C3").map((d) => d.id)).toEqual(["virajes_muy_largos"]);
+    expect(matchDrillsInText("virajes muy largos").map((d) => d.id)).toEqual(["virajes_muy_largos"]);
+  });
+
+  it("carencias dictadas el 19-oct-2026: PMD, GAMBRILL y VML", () => {
+    const c = (id: string) => [...drillById(id)!.carencias].sort();
+    expect(c("punto_muerto_doble")).toEqual(["deslizamiento", "entrada_mano", "posicion_cuerpo", "rolido_cadera"]);
+    expect(c("gambrill")).toEqual(["patada", "rolido_cadera"]);
+    expect(c("virajes_muy_largos")).toEqual(["deslizamiento", "patada", "posicion_cuerpo", "respiracion"]);
+  });
+
+  it("el snorkel quita la respiración, no la entrena: sin `respiracion`", () => {
+    expect([...drillById("respiracion_snorkel_progresiva")!.carencias].sort()).toEqual(["agarre_codo_caido", "posicion_cuerpo"]);
+    expect(drillsForCarencia("respiracion").map((d) => d.id)).not.toContain("respiracion_snorkel_progresiva");
   });
 
   it("gana la coincidencia más larga: «rolido con snorkel» no cuenta además como «técnica con snorkel»", () => {
@@ -362,7 +391,7 @@ describe("repertorio — correcciones del 18-oct", () => {
   });
 
   it("palabra completa: un alias no muerde dentro de otra palabra", () => {
-    expect(matchDrillsInText("pmd")).toEqual([]);
+    expect(matchDrillsInText("pmdx")).toEqual([]);
     expect(matchDrillsInText("tablas de multiplicar")).toEqual([]);
   });
 });

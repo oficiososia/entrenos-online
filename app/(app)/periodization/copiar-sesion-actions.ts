@@ -72,6 +72,8 @@ import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { rellenoHastaLaDuracion, type RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
 import { medidaDelMarco, type MedidaDelMarco } from "@/lib/grupos/marco-del-grupo";
 import { marcoEditadoSchema, piezasDelMarco } from "@/lib/workouts/marco-editado";
+import { esPrimeraSesionDeNado, textoDeLaLineaDeGomas, yaLlevaGomas } from "@/lib/publish/linea-de-gomas";
+import { leerAsignacionesDelDia } from "@/lib/publish/gomas-del-dia-queries";
 
 export type ActionResult<T = void> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -101,6 +103,14 @@ export interface SesionCompletaParaCopiar {
    * `null` = no hay resto.
    */
   relleno: RellenoDeLaSesion | null;
+  /**
+   * La línea de gomas de hombro que ya va DENTRO de `calentamiento` (delante):
+   * la primera sesión de nado del día la lleva (decisión del entrenador,
+   * 19-oct-2026; `lib/publish/linea-de-gomas.ts`). Derivada al leer, no se
+   * guarda. `null` = no le toca, o ya la tenía escrita. Aparte para quien
+   * compone el texto de la sesión por otro camino (la ficha) y quiere la misma.
+   */
+  lineaDeGomas?: string | null;
 }
 
 /**
@@ -119,6 +129,21 @@ function sesionConMarcoEditado(
     vueltaALaCalma: p.despues ? { laps: p.despues, description: "" } : null,
     relleno: null,
   };
+}
+
+/**
+ * La línea de gomas delante del calentamiento, salvo que el entrenador ya
+ * escribiera las gomas (en la principal o en el calentamiento): sin doble línea.
+ */
+function conLaLineaDeGomas(
+  sesion: SesionCompletaParaCopiar,
+  linea: string | null,
+  principal: string | null,
+): SesionCompletaParaCopiar {
+  if (!linea || yaLlevaGomas([principal, sesion.calentamiento?.laps, sesion.calentamiento?.description])) {
+    return { ...sesion, lineaDeGomas: null };
+  }
+  return { ...sesion, calentamiento: conDelante(sesion.calentamiento, linea), lineaDeGomas: linea };
 }
 
 /** Pone `linea` delante de los laps de una pieza (o la crea si no la hay). */
@@ -343,7 +368,29 @@ export async function componerSesionParaCopiar(
 
   // El marco que él editó manda sobre el calculado: su antes, la principal de
   // ESTE peldaño (la de su nivel) y su después.
-  if (parsed.data.marco_editado) return { ok: true, data: sesionConMarcoEditado(vacio, parsed.data.marco_editado) };
+  // LA LÍNEA DE GOMAS (19-oct): solo en nado y solo en la PRIMERA sesión de
+  // nado de su día. Hace falta saber las otras asignaciones del día, y esta
+  // acción solo trae una: se leen aquí (una lectura plana, solo en nado).
+  let lineaDeGomas: string | null = null;
+  if (disciplina === "natacion" && assignment_id) {
+    const dia = await leerAsignacionesDelDia(supabase, assignment_id);
+    if (!dia.ok) {
+      console.error("[componerSesionParaCopiar] fallo leyendo las sesiones del día (gomas):", dia.error);
+      return { ok: false, error: "No se pudo comprobar si es la primera sesión de nado del día." };
+    }
+    if (esPrimeraSesionDeNado(dia.propia, dia.delDia)) lineaDeGomas = textoDeLaLineaDeGomas();
+  }
+
+  if (parsed.data.marco_editado) {
+    return {
+      ok: true,
+      data: conLaLineaDeGomas(
+        sesionConMarcoEditado(vacio, parsed.data.marco_editado),
+        lineaDeGomas,
+        entrenoRes.data.description,
+      ),
+    };
+  }
 
   const [calRes, vueltaRes] = await Promise.all([
     resolucion.warmup_session_id
@@ -464,11 +511,15 @@ export async function componerSesionParaCopiar(
 
   return {
     ok: true,
-    data: {
-      ...vacio,
-      calentamiento: conDelante(calentamiento, relleno?.antes ?? null),
-      vueltaALaCalma: conDelante(vueltaALaCalma, relleno?.despues ?? null),
-      relleno,
-    },
+    data: conLaLineaDeGomas(
+      {
+        ...vacio,
+        calentamiento: conDelante(calentamiento, relleno?.antes ?? null),
+        vueltaALaCalma: conDelante(vueltaALaCalma, relleno?.despues ?? null),
+        relleno,
+      },
+      lineaDeGomas,
+      entrenoRes.data.description,
+    ),
   };
 }

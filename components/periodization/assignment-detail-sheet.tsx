@@ -888,16 +888,8 @@ function ExportSection({
   assignment: AssignmentRow;
   periodizationId: string;
 }) {
-  const exportSession = React.useMemo(
-    () => buildExportSessionFromAssignment(assignment),
-    [assignment],
-  );
-  const plainText = React.useMemo(() => {
-    if (!exportSession) return "";
-    // Intensidad como zona + % del umbral (DEFAULT_ZONE_DEFINITIONS). El ritmo
-    // absoluto del atleta NO se exporta: TP lo calcula desde su perfil en TP.
-    return sessionToPlainText({ session: exportSession });
-  }, [exportSession]);
+  // (La línea de gomas de los días de nado se declara más abajo: la decide la
+  // acción que compone la sesión, que es quien lee las otras sesiones del día.)
 
   // Predicción PURA (sin round-trip) de si esta sesión sale como .zwo o texto,
   // para etiquetar el botón y avisar de la cobertura con honestidad.
@@ -970,6 +962,21 @@ function ExportSection({
   ]);
 
   const piezas = sesionCompleta.fase === "listo" ? sesionCompleta.datos : null;
+
+  // La línea de gomas de hombro de los días de nado (19-oct): la decide la
+  // acción de arriba (lee las otras sesiones del día) y el texto entero de la
+  // sesión lleva la MISMA que el botón de copiar. Hasta que llega, sale sin ella.
+  const lineaDeGomas = piezas?.lineaDeGomas ?? null;
+  const exportSession = React.useMemo(
+    () => buildExportSessionFromAssignment(assignment, null, lineaDeGomas),
+    [assignment, lineaDeGomas],
+  );
+  const plainText = React.useMemo(() => {
+    if (!exportSession) return "";
+    // Intensidad como zona + % del umbral (DEFAULT_ZONE_DEFINITIONS). El ritmo
+    // absoluto del atleta NO se exporta: TP lo calcula desde su perfil en TP.
+    return sessionToPlainText({ session: exportSession });
+  }, [exportSession]);
 
   // Aviso honesto cuando NO hay .zwo (natación / sin estructura estructurable).
   // "Copiar" es la alternativa real (pega texto en TP); el CSV NO lo es — ver

@@ -91,7 +91,7 @@
 import type { GoalDistance } from "./goal-events-queries";
 
 import {
-  MAX_QUALITY_PINS_PER_DISCIPLINE,
+  maxPinsPorTipo,
   SLOT_KINDS,
   type DayPreferenceRow,
   type SlotKind,
@@ -278,10 +278,10 @@ function coerceObjective(value: string | null | undefined): string | null {
  * Sanea el patrón semanal (modelo MULTI-CALIDAD, el de day-preferences.ts):
  * filas con disciplina/slot/día fuera de dominio se DESCARTAN (defensivo, no
  * debería pasar con los CHECKs de la tabla — mismo criterio y misma
- * justificación que toPinnedDays). La LARGA es única por disciplina (la
- * primera fila gana); la CALIDAD admite varios días por disciplina — se
- * deduplica el MISMO día repetido y se recorta a
- * MAX_QUALITY_PINS_PER_DISCIPLINE conservando el orden de aparición (los
+ * justificación que toPinnedDays). La LARGA (hasta MAX_LONG_PINS_PER_DISCIPLINE)
+ * y la CALIDAD (hasta MAX_QUALITY_PINS_PER_DISCIPLINE) admiten varios días por
+ * disciplina — se deduplica el MISMO día repetido y se recorta al tope
+ * (`maxPinsPorTipo`) conservando el orden de aparición (los
  * UNIQUEs de BD ya impiden los duplicados; esto solo defiende de inputs en
  * memoria). Orden final determinista (disciplina, slot, día) para que ningún
  * consumidor dependa del orden de llegada de PostgREST.
@@ -289,25 +289,20 @@ function coerceObjective(value: string | null | undefined): string | null {
 function sanitizeWeekPattern(
   rows: readonly DayPreferenceRow[] | undefined,
 ): TemplateWeekPatternSpec[] {
-  const seenLarga = new Set<number>();
-  const seenQualityDay = new Set<string>();
-  const qualityCount = new Map<number, number>();
+  const seenDay = new Set<string>();
+  const count = new Map<string, number>();
   const out: TemplateWeekPatternSpec[] = [];
   for (const r of rows ?? []) {
     if (!Number.isInteger(r.discipline_id) || r.discipline_id <= 0) continue;
     if (!(SLOT_KINDS as readonly string[]).includes(r.slot_kind)) continue;
     if (!Number.isInteger(r.day_of_week) || r.day_of_week < 1 || r.day_of_week > 7) continue;
-    if (r.slot_kind === "larga") {
-      if (seenLarga.has(r.discipline_id)) continue;
-      seenLarga.add(r.discipline_id);
-    } else {
-      const dayKey = `${r.discipline_id}|${r.day_of_week}`;
-      if (seenQualityDay.has(dayKey)) continue;
-      const count = qualityCount.get(r.discipline_id) ?? 0;
-      if (count >= MAX_QUALITY_PINS_PER_DISCIPLINE) continue;
-      seenQualityDay.add(dayKey);
-      qualityCount.set(r.discipline_id, count + 1);
-    }
+    const dayKey = `${r.discipline_id}|${r.slot_kind}|${r.day_of_week}`;
+    if (seenDay.has(dayKey)) continue;
+    const pairKey = `${r.discipline_id}|${r.slot_kind}`;
+    const n = count.get(pairKey) ?? 0;
+    if (n >= maxPinsPorTipo(r.slot_kind as SlotKind)) continue;
+    seenDay.add(dayKey);
+    count.set(pairKey, n + 1);
     out.push({
       discipline_id: r.discipline_id,
       slot_kind: r.slot_kind as SlotKind,

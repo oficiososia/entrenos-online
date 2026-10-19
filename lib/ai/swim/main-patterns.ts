@@ -603,25 +603,9 @@ export function buildPaddlesSet(targetVolumeM: number, zone: string, poolLenM = 
 }
 
 /**
- * CON ALETAS (sobre-velocidad) — `Nx 50 Zn` con aletas, en Z6-Z7. `[heuristica]`:
- * no hay ejemplo suyo de aletas en un main de velocidad (sí «800/20" AL PA Z1»);
- * se apoya en la doctrina del RAG de aletas cortas (tempo competitivo sin
- * desvirtuar el gesto). Si el entrenador no la quiere, se quita de `MAIN_FORMS`.
- */
-export function buildFinsSpeedSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
-  return {
-    ...buildStraightSet(targetVolumeM, zone, poolLenM, 50),
-    pattern: "material",
-    formId: "aletas",
-    equipment: ["aletas"],
-    note: "Con aletas cortas (AL): sobre-velocidad con la técnica intacta; si la brazada se rompe, fuera aletas.",
-  };
-}
-
-/**
  * MIXTO DE ESTILOS — `Nx100 Zn` con impares a crol y pares a X (estilos, 25 de
  * cada). Solo en zonas donde los estilos no rompen el sentido de la serie
- * (Z2, Z3, Z5) y repe de 100 (la unidad natural del X).
+ * (Z2, Z3) y repe de 100 (la unidad natural del X).
  */
 export function buildStrokesMixSet(targetVolumeM: number, zone: string, poolLenM = 25): MainPattern {
   return {
@@ -695,6 +679,8 @@ const withForm = (p: MainPattern, formId: string): MainPattern => ({ ...p, formI
  * suya, se añade con un builder de este fichero.
  */
 export const MAIN_FORMS: readonly MainForm[] = [
+  // 19-oct-2026 (entrenador): FUERA la forma `aletas` (Z6-Z7, sin ejemplo suyo en
+  // su histórico) y FUERA Z5 de `estilos` (sin respaldo): quedan Z2 y Z3.
   { id: "recto", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_activar", "mantenimiento"], build: (v, z, p) => buildStraightSet(v, z, p) },
   { id: "recto_distancia", kind: "recto", minLevel: 1, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: buildAltDistanceStraightSet },
   { id: "progresivo", kind: "progresivo", minLevel: 1, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => buildProgressiveSet(v, z, p) },
@@ -702,9 +688,8 @@ export const MAIN_FORMS: readonly MainForm[] = [
   { id: "descendente", kind: "descendente", minLevel: 4, zones: ["Z2", "Z3", "Z4", "Z5", "Z6"], affinity: ["desarrollo_progresion", "desarrollo_habilidad"], build: buildDescendingSeries },
   { id: "mixto", kind: "mixto", minLevel: 4, zones: ["Z4", "Z5", "Z6", "Z7", "Z8"], affinity: ["desarrollo_activar", "desarrollo_habilidad"], build: buildMixedPaceSet },
   { id: "palas", kind: "material", minLevel: 4, zones: ["Z2", "Z3", "Z4"], equipment: "palas", affinity: ["desarrollo_habilidad", "mantenimiento"], build: buildPaddlesSet },
-  { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3", "Z5"], affinity: ["mantenimiento", "desarrollo_habilidad"], build: buildStrokesMixSet },
+  { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3"], affinity: ["mantenimiento", "desarrollo_habilidad"], build: buildStrokesMixSet },
   { id: "escalera", kind: "escalera", minLevel: 5, zones: ["Z2", "Z3", "Z4", "Z5"], affinity: ["desarrollo_progresion", "mantenimiento"], build: buildLadderRepeat },
-  { id: "aletas", kind: "material", minLevel: 5, zones: ["Z6", "Z7"], equipment: "aletas", affinity: ["desarrollo_activar"], build: buildFinsSpeedSet },
   { id: "compuesto", kind: "compuesto", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: (v, z, p) => buildCompoundSet(v, z, p) },
   { id: "piramide_desc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") },
   { id: "piramide_asc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "asc"), "piramide_asc") },

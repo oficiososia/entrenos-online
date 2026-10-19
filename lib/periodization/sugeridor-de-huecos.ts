@@ -83,7 +83,12 @@
 
 import { collectFamilyRungs } from "./assign-catalog-workouts";
 import type { PlanPhase } from "./discipline-volume";
-import { proyectarFila, tituloDeDosisDeFuerza, type SemanaDestino } from "./proyectar-semana";
+import {
+  opcionesDePasoDeFuerzaDeLaSemana,
+  proyectarFila,
+  tituloDeDosisDeFuerza,
+  type SemanaDestino,
+} from "./proyectar-semana";
 import { resolveCatalogWorkout, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { zoneNumber } from "@/lib/zones";
 import { ZONA_MINIMA_DE_CALIDAD } from "./mapa-temporada/casilla-deducida";
@@ -419,7 +424,7 @@ function reglaSemanaAnterior(ctx: ContextoDelHueco, p: ParametrosSugeridor): Sug
     if (!disciplina) continue;
 
     if (s.esFuerza) {
-      const titulo = `Fuerza · ${tituloDeDosisDeFuerza(ctx.semana.weekInBlock)}`;
+      const titulo = `Fuerza · ${tituloDeDosisDeFuerza(ctx.semana.weekInBlock, opcionesDePasoDeFuerzaDeLaSemana(ctx.semana))}`;
       out.push({
         clave: `semana_anterior:${s.id}`,
         disciplina,

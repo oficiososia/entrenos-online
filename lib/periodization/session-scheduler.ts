@@ -81,10 +81,22 @@ export interface ScheduleConstraints {
    * F1 autoría-directa-entrenador): "la larga de bici va el domingo", "la
    * calidad de carrera martes Y jueves". Cada pin RECLAMA su día ANTES que
    * cualquier heurística de las de abajo — `kind: "long"` fija LA sesión
-   * LARGA (isLong) de esa disciplina (un pin por disciplina); `kind: "hard"`
+   * LARGA (isLong) de esa disciplina; `kind: "hard"`
    * fija UNA de sus sesiones DURAS (Z4+) y una disciplina puede traer VARIOS
    * pins de calidad (multi-calidad, hasta 3 en el modelo de datos): las duras
    * de esa disciplina se colocan en los días clavados EN EL ORDEN del array.
+   *
+   * LARGA CON DOS DÍAS (19-oct-2026, `MAX_LONG_PINS_PER_DISCIPLINE`): el
+   * entrenador puede marcar hasta 2 días de larga por disciplina «por si
+   * acaso». El motor sigue generando UNA larga por disciplina y semana (su
+   * volumen, `resolveLongSessionDuration`, es de una sola; partirla en dos
+   * es una decisión de doctrina pendiente, docs/PENDIENTES.md). Cada pin toma
+   * la SIGUIENTE larga sin fijar, así que con una sola larga gana el PRIMER
+   * día marcado (por día de la semana) que esté libre: si el primero no cabe
+   * (no disponible, reclamado, víspera…), pasa al segundo sin avisar de que
+   * el primero falló, porque la larga acabó en un día marcado. Si hay dos
+   * largas esa semana, cada una va a un día marcado. El pin sobrante no hace
+   * nada (como un pin de calidad sin dura que fijar).
    * Si hay más duras que pines, las demás se empaquetan alrededor de TODOS
    * los días fijados respetando `minRestDaysBetweenHard`; si hay menos, se
    * usan los primeros pines que alcancen (los sobrantes no hacen nada).
@@ -471,6 +483,10 @@ export function scheduleWeek(
   // empaqueta las duras restantes alrededor de TODAS.
   const pinnedHardAnchors = new Map<string, number[]>();
   const claimedByPin = new Set<number>();
+  // Pines de LARGA que no cupieron: su aviso se decide al final (si otro pin de
+  // larga de la misma disciplina colocó la larga, el que falló era un día de
+  // reserva y no hay nada que avisar).
+  const largasQueNoCupieron: Array<{ discipline: string; aviso: string }> = [];
   for (const pin of constraints.pinnedDays ?? []) {
     const pool = pin.kind === "long" ? longs : hard;
     // Multi-pin: cada pin de calidad toma la SIGUIENTE dura sin fijar de su
@@ -514,9 +530,9 @@ export function scheduleWeek(
                 ? `ese día es de transición de una carrera que marcaste «baja volumen e intensidad»: nada por encima de Z${TRANSICION_ZONA_MAX}`
                 : "el día ya está reclamado por otra sesión fijada del patrón semanal";
       const tipo = pin.kind === "long" ? "la sesión larga" : "la sesión de calidad";
-      warnings.push(
-        `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`,
-      );
+      const aviso = `No se pudo fijar el día ${DAY_NAMES[day - 1] ?? day} para ${tipo} de ${pin.discipline} (patrón semanal del coach): ${razon}. Se coloca con el reparto automático.`;
+      if (pin.kind === "long") largasQueNoCupieron.push({ discipline: pin.discipline, aviso });
+      else warnings.push(aviso);
       continue;
     }
     byDay.get(day)!.push(target);
@@ -530,6 +546,11 @@ export function scheduleWeek(
       if (anchors) anchors.push(day);
       else pinnedHardAnchors.set(pin.discipline, [day]);
     }
+  }
+
+  for (const f of largasQueNoCupieron) {
+    const sigueSinFijar = longs.some((l) => l.discipline === f.discipline && !pinnedSessions.has(l));
+    if (sigueSinFijar) warnings.push(f.aviso);
   }
 
   // 0b. Recuperación entre PINES de la misma disciplina: dos días clavados a

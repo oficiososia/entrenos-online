@@ -16,8 +16,10 @@ import { leerPedido, type Pedido } from "./leer-pedido";
 import { calentamientoDeDoctrina, marcoDeLaSesion, partesDeLaSesion } from "./marco";
 import { editarLaSesion, leerLaSesion, sesionEnPantalla, textoDeLaSesion, type SesionPartida } from "./sesion-editable";
 import {
-  METROS_DE_TECNICA,
-  REPETICION_DE_TECNICA_M,
+  BANDA_DE_EJERCICIOS,
+  BANDA_DE_METROS_DE_TECNICA,
+  REPETICIONES_DE_TECNICA_M,
+  REPETICIONES_MAXIMAS_POR_EJERCICIO,
   calentamientoConTecnica,
   escrituraDelEjercicio,
   tecnicaParaElPedido,
@@ -99,12 +101,12 @@ describe("calentamientoConTecnica", () => {
       const d = drillById(e.id)!;
       expect(d, e.id).toBeTruthy();
       expect(d.carencias.some((x) => AGARRE_Y_RESP.carencias.includes(x)), e.id).toBe(true);
-      expect(c.texto).toContain(`x${REPETICION_DE_TECNICA_M} ${e.escritura}`);
+      expect(c.texto).toContain(`x${c.repeticionM} ${e.escritura}`);
     }
     // La carencia dominante (la primera) tiene su ejercicio.
     expect(c.ejercicios.some((e) => drillById(e.id)!.carencias.includes("agarre_codo_caido"))).toBe(true);
     expect(c.ejercicios.some((e) => drillById(e.id)!.carencias.includes("respiracion"))).toBe(true);
-    expect(c.texto).toMatch(/^1400 progresivo \+ /);
+    expect(c.texto).toMatch(/^\d+ progresivo \+ /);
     expect(parseWorkoutDescription(c.texto, "natacion").status).toBe("parsed");
     expect(metrosLeidos(c.texto)).toBe(1800);
     const l = leerEntreno(c.texto, "natacion");
@@ -128,7 +130,8 @@ describe("calentamientoConTecnica", () => {
       const cal = calentamientoDeDoctrina("natacion", "Z4", nivel);
       const c = calentamientoConTecnica({ calentamiento: cal, tecnica: PATADA })!;
       expect(c.progresivo + c.metros, `N${nivel}`).toBe(cal);
-      expect(c.metros).toBe(METROS_DE_TECNICA);
+      expect(c.metros).toBeGreaterThanOrEqual(BANDA_DE_METROS_DE_TECNICA.min);
+      expect(c.metros).toBeLessThanOrEqual(BANDA_DE_METROS_DE_TECNICA.max);
       expect(c.progresivo).toBeGreaterThanOrEqual(WARMUP_VOLUME_FLOOR_M);
       expect(metrosLeidos(c.texto)).toBe(cal);
     }
@@ -158,6 +161,79 @@ describe("calentamientoConTecnica", () => {
     expect(corto.progresivo).toBe(WARMUP_VOLUME_FLOOR_M);
     expect(corto.metros).toBe(200);
     expect(calentamientoConTecnica({ calentamiento: WARMUP_VOLUME_FLOOR_M, tecnica: PATADA })).toBeNull();
+  });
+});
+
+describe("el bloque VARÍA (19-oct-2026: «calentamientos dinámicos»)", () => {
+  const semillas = Array.from({ length: 60 }, (_, i) => `2026-${String(11 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
+  const bloques = (piscina: 25 | 50, tecnica = PATADA) =>
+    semillas.map((semilla) => calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...tecnica, semilla }, piscina })!);
+
+  it("varía el total, la repetición, el nº de ejercicios y las repeticiones de cada uno (piscina de 25)", () => {
+    const bs = bloques(25, { carencias: ["patada"], semilla: "" });
+    expect(new Set(bs.map((b) => b.metros)).size).toBeGreaterThan(2);
+    expect(new Set(bs.map((b) => b.repeticionM))).toEqual(new Set(REPETICIONES_DE_TECNICA_M));
+    expect(new Set(bs.map((b) => b.ejercicios.length)).size).toBeGreaterThan(1);
+    expect(bs.some((b) => new Set(b.ejercicios.map((e) => e.repeticiones)).size > 1)).toBe(true);
+  });
+
+  it("siempre dentro de la banda, con el tope por ejercicio, uno por carencia y el calentamiento intacto", () => {
+    for (const piscina of [25, 50] as const) {
+      for (const t of [PATADA, AGARRE_Y_RESP]) {
+        for (const b of bloques(piscina, t)) {
+          expect(b.metros).toBeGreaterThanOrEqual(BANDA_DE_METROS_DE_TECNICA.min);
+          expect(b.metros).toBeLessThanOrEqual(BANDA_DE_METROS_DE_TECNICA.max);
+          expect(b.metros % BANDA_DE_METROS_DE_TECNICA.paso).toBe(0);
+          expect(b.progresivo + b.metros).toBe(1800);
+          expect(b.ejercicios.length).toBeGreaterThanOrEqual(Math.min(t.carencias.length, BANDA_DE_EJERCICIOS.max));
+          expect(b.ejercicios.length).toBeLessThanOrEqual(BANDA_DE_EJERCICIOS.max);
+          expect(b.ejercicios.reduce((a, e) => a + e.repeticiones, 0) * b.repeticionM).toBe(b.metros);
+          for (const e of b.ejercicios) {
+            expect(e.repeticiones).toBeGreaterThanOrEqual(1);
+            expect(e.repeticiones).toBeLessThanOrEqual(REPETICIONES_MAXIMAS_POR_EJERCICIO);
+          }
+          expect(b.progresivo % piscina).toBe(0);
+          expect(b.repeticionM % piscina).toBe(0);
+          expect(b.texto).toMatch(/^1\d{3} progresivo \+ /);
+          expect(metrosLeidos(b.texto), b.texto).toBe(1800);
+        }
+      }
+    }
+  });
+
+  it("en piscina de 50 m la repetición es siempre de 50", () => {
+    expect(new Set(bloques(50).map((b) => b.repeticionM))).toEqual(new Set([50]));
+  });
+
+  it("mismo hueco, mismo bloque; otro día, otro (sin Math.random)", () => {
+    const azar = vi.spyOn(Math, "random");
+    const a = calentamientoConTecnica({ calentamiento: 1800, tecnica: PATADA, piscina: 25 });
+    expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA }, piscina: 25 })).toEqual(a);
+    expect(new Set(bloques(25).map((b) => b.texto)).size).toBeGreaterThan(10);
+    expect(azar).not.toHaveBeenCalled();
+  });
+
+  it("el bloque va detrás del progresivo", () => {
+    for (const b of bloques(25)) expect(b.texto.startsWith(`${b.progresivo} progresivo + `)).toBe(true);
+  });
+
+  it("PMD, GAMBRILL y VML entran en el bloque con SU abreviatura y el lector los lee", () => {
+    const vistos = new Set<string>();
+    for (const code of SWIM_CARENCIA_CODES) {
+      for (const semilla of semillas) {
+        const b = calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [code], semilla }, piscina: 25 })!;
+        for (const e of b.ejercicios) if (["punto_muerto_doble", "gambrill", "virajes_muy_largos"].includes(e.id)) vistos.add(`${e.id}=${e.escritura}`);
+        expect(parseWorkoutDescription(b.texto, "natacion").status, b.texto).toBe("parsed");
+      }
+    }
+    expect([...vistos].sort()).toEqual(["gambrill=TEC GAMBRILL", "punto_muerto_doble=TEC PMD", "virajes_muy_largos=VML"]);
+  });
+
+  it("escritura: PMD no se escribe como PM (el más largo gana) y VML se nada, sin TEC", () => {
+    expect(escrituraDelEjercicio(drillById("punto_muerto_doble")!)).toBe("TEC PMD");
+    expect(escrituraDelEjercicio(drillById("catch_up")!)).toBe("TEC PM");
+    expect(escrituraDelEjercicio(drillById("gambrill")!)).toBe("TEC GAMBRILL");
+    expect(escrituraDelEjercicio(drillById("virajes_muy_largos")!)).toBe("VML");
   });
 });
 
@@ -195,7 +271,7 @@ describe("la verificación y la pantalla", () => {
       const sin = verificarPrincipal({ pedido: pedido(null, piscina), principal: "8x100Z2", contexto: null, nivel: 10 });
       expect(con.violaciones).toEqual(sin.violaciones);
       expect(con.ok).toBe(true);
-      expect(con.marco?.tecnica?.texto).toMatch(/^1400 progresivo \+ \d+x50 PIES/);
+      expect(con.marco?.tecnica?.texto).toMatch(/^\d+ progresivo \+ \d+x(25|50) \S+/);
     }
   });
 
@@ -208,7 +284,7 @@ describe("la verificación y la pantalla", () => {
       originales: [{ papel: "base", texto: "8x100Z2" }],
       textos: ["6x150Z2"],
     });
-    expect(r.partes.antes.at(-1)).toMatch(/^1400 progresivo \+ /);
+    expect(r.partes.antes.at(-1)).toMatch(/^\d+ progresivo \+ /);
     expect(r.total).toBe(r.marco!.total);
     expect(r.ok).toBe(true);
   });

@@ -277,7 +277,8 @@ describe("planToTemplate", () => {
     const plan = canonicalPlan();
     plan.day_preferences = [
       { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
-      { discipline_id: 2, slot_kind: "larga", day_of_week: 3 }, // larga dup → fuera (única por disciplina, gana la primera)
+      { discipline_id: 2, slot_kind: "larga", day_of_week: 3 }, // 2ª larga → se conserva (hasta 2 por disciplina)
+      { discipline_id: 2, slot_kind: "larga", day_of_week: 5 }, // 3ª larga → fuera (tope 2, ganan las primeras)
       { discipline_id: 1, slot_kind: "calidad", day_of_week: 2 },
       { discipline_id: 3, slot_kind: "largo", day_of_week: 1 }, // slot desconocido → fuera
       { discipline_id: 3, slot_kind: "calidad", day_of_week: 9 }, // día fuera de rango → fuera
@@ -288,6 +289,7 @@ describe("planToTemplate", () => {
     if (!res.ok) return;
     expect(res.template.week_pattern).toEqual([
       { discipline_id: 1, slot_kind: "calidad", day_of_week: 2 },
+      { discipline_id: 2, slot_kind: "larga", day_of_week: 3 },
       { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
     ]);
   });
@@ -564,7 +566,8 @@ describe("templateToPlanDraft (orden, saneos y errores)", () => {
         ],
         week_pattern: [
           { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
-          { discipline_id: 2, slot_kind: "larga", day_of_week: 3 }, // dup
+          { discipline_id: 2, slot_kind: "larga", day_of_week: 3 }, // 2ª larga: cabe
+          { discipline_id: 2, slot_kind: "larga", day_of_week: 5 }, // 3ª: fuera (tope 2)
           { discipline_id: 9, slot_kind: "sprint", day_of_week: 1 }, // slot inválido
         ],
       },
@@ -579,6 +582,7 @@ describe("templateToPlanDraft (orden, saneos y errores)", () => {
     expect(m.coach_block_objective).toBeNull();
     expect(res.draft.event_distance).toBeNull();
     expect(res.draft.day_preferences).toEqual([
+      { discipline_id: 2, slot_kind: "larga", day_of_week: 3 },
       { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
     ]);
   });

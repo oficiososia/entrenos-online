@@ -17,11 +17,21 @@
  *                          maxima y press banca a maxima velocidad.
  *
  * Son PLANTILLAS: el titulo, la descripcion y los ejercicios con su dosis, en
- * su vocabulario. HOY NO LAS COLOCA NINGUN MOTOR (`assignStrengthSessions`
- * solo siembra la sesion del titulo): engancharlas pide decidir con el
- * entrenador cuando van (¿las gomas en todo dia de natacion?) y su titulo no
- * casa con `isStrengthDoseTitle`, que es la idempotencia del sembrado. Quien
- * las llame hoy: los tests y quien quiera ensenarlas en pantalla.
+ * su vocabulario. NINGUN MOTOR LAS SIEMBRA COMO SESION (`assignStrengthSessions`
+ * solo siembra la sesion del titulo) y su titulo no casa con
+ * `isStrengthDoseTitle`, que es la idempotencia del sembrado.
+ *
+ * DECISION DEL ENTRENADOR (19-oct-2026):
+ *  - GOMAS: ya NO estan «sin colocar». Van en TODO dia de natacion como una
+ *    LINEA dentro de la sesion de nado (la primera del dia), derivada al leer:
+ *    nada se guarda y no es una sesion de gimnasio. El texto sale de aqui
+ *    (`description` de `gomas_hombro`) y lo pone `lib/publish/linea-de-gomas.ts`
+ *    en lo que copia el entrenador, en intervals.icu (y .zwo) y en la
+ *    exportacion a TrainingPeaks. La app del atleta, de momento no.
+ *  - CORE, AUTOCARGAS y POTENCIA siguen A MANO: el entrenador las pone cuando
+ *    quiere y ningun motor las coloca.
+ * Quien las llama: `linea-de-gomas.ts` (gomas), los tests y quien quiera
+ * ensenarlas en pantalla.
  *
  * Puro (sin BD, sin LLM, determinista).
  */

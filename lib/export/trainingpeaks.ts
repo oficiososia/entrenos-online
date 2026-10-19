@@ -311,7 +311,41 @@ function segmentFromAssignmentSegment(s: AssignmentSegmentLike): ExportSegment {
 export function buildExportSessionFromAssignment(
   assignment: AssignmentLike,
   phaseName: string | null = null,
+  /**
+   * Línea que va la PRIMERA del calentamiento (la de gomas de hombro de los
+   * días de nado, `lineaDeGomasDelDia`): quien llama sabe las otras sesiones
+   * del día, esta función solo ve una asignación.
+   */
+  lineaPrevia: string | null = null,
 ): ExportSession | null {
+  return conLineaPrevia(sesionDeAsignacion(assignment, phaseName), lineaPrevia);
+}
+
+/**
+ * Pone `linea` delante de todo lo demás, como primera línea del calentamiento
+ * (se suma al calentamiento que ya haya; si no lo hay, lo crea). Es texto: no
+ * lleva duración ni metros, así que no cambia ningún total.
+ */
+export function conLineaPrevia(session: ExportSession | null, linea: string | null | undefined): ExportSession | null {
+  if (!session || !linea?.trim()) return session;
+  const [primero, ...resto] = session.segments;
+  if (primero?.kind === "warmup") {
+    const description = [linea, primero.description].filter((t) => t && t.trim()).join("\n");
+    return { ...session, segments: [{ ...primero, description }, ...resto] };
+  }
+  const pieza: ExportSegment = {
+    kind: "warmup",
+    description: linea,
+    disciplineCode: session.disciplineCode || null,
+    zoneCode: null,
+    objectiveName: null,
+    durationSeconds: null,
+    volumeMeters: null,
+  };
+  return { ...session, segments: [pieza, ...session.segments] };
+}
+
+function sesionDeAsignacion(assignment: AssignmentLike, phaseName: string | null): ExportSession | null {
   if (assignment.session) {
     const session = assignment.session;
     // Fuente ÚNICA: exportamos el calentamiento / la vuelta a la calma

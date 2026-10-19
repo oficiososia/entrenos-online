@@ -175,11 +175,16 @@ describe("cambiarDiaDeLaSemanaTipo", () => {
     ]);
   });
 
-  it("la larga se mueve y quitar un día lo borra (los escritores de day-preferences)", async () => {
+  it("la larga admite una segunda y un tercer día no entra; quitar un día lo borra (los escritores de day-preferences)", async () => {
     const db = base({ prefs: [pin(2, "larga", 6), pin(3, "calidad", 2)] });
     await cambiarDiaDeLaSemanaTipo(db, { ...gesto, disciplina: "ciclismo", tipo: "larga", dia: 7 });
+    const tercera = await cambiarDiaDeLaSemanaTipo(db, { ...gesto, disciplina: "ciclismo", tipo: "larga", dia: 3 });
+    expect(tercera).toEqual({ ok: false, error: expect.stringMatching(/Máximo 2 días de larga/) });
     const r = await cambiarDiaDeLaSemanaTipo(db, { ...gesto, dia: 2, activar: false });
-    expect(r.ok && r.prefs).toEqual([{ disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 }]);
+    expect(r.ok && r.prefs).toEqual([
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
+    ]);
   });
 
   it("el máximo de días de calidad lo impone también la escritura", async () => {

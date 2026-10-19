@@ -126,15 +126,20 @@ describe("mergeDefaultsIntoPlan", () => {
     ]);
   });
 
-  it("la LARGA sigue única por disciplina: un duplicado de larga conserva la primera aparición", () => {
+  it("la LARGA admite hasta 2 días por disciplina: la 3ª se recorta (primeras apariciones) y el día repetido se descarta", () => {
     const rows = mergeDefaultsIntoPlan({
       coachDefaults: [
         { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
+        { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
         { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+        { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 3 },
       ],
       planDisciplines: ["ciclismo"],
     });
-    expect(rows).toEqual([{ disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 }]);
+    expect(rows).toEqual([
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
+    ]);
   });
 
   it("un pin explícito de calidad en el plan bloquea el PAR entero: no se le añaden más días de calidad del default", () => {

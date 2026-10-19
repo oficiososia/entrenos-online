@@ -33,7 +33,7 @@ import {
   type EstadoDelPeldano,
   type PasosPorOrden,
 } from "./progresion-por-orden";
-import { STRENGTH_LADDER, strengthDoseForStep } from "./strength-volume";
+import { STRENGTH_LADDER, strengthDoseForStep, strengthStepForWeek } from "./strength-volume";
 
 /* -------------------------------------------------------------------------- */
 /* La semana destino                                                           */
@@ -367,9 +367,35 @@ export interface ResumenPrevioDeProyeccion {
  * `strengthDoseForStep` ya ACOTA a los extremos: la semana 5+ de un mesociclo
  * se queda en el peldaño más alto en vez de volver a `3×8`, que sería
  * retroceder a mitad de bloque.
+ *
+ * EXCEPCIÓN (decisión del entrenador, 19-oct-2026): en la semana de DESCARGA la
+ * fuerza vuelve al peldaño 0 (`strengthStepForWeek`), salvo en mantenimiento
+ * (taper/carrera: «no se baja la carga, se baja el volumen»). El MISMO criterio
+ * que `assignStrengthSessions`, para que pegar una semana y rellenarla den la
+ * misma dosis.
  */
-export function pasoDeFuerzaDeLaSemana(weekInBlock: number): number {
-  return Math.max(0, Math.floor(weekInBlock) - 1);
+export function pasoDeFuerzaDeLaSemana(
+  weekInBlock: number,
+  opts?: OpcionesDePasoDeFuerza,
+): number {
+  return strengthStepForWeek(Math.max(0, Math.floor(weekInBlock) - 1), opts);
+}
+
+/** Lo que cambia el peldaño de fuerza de una semana (ver `strengthStepForWeek`). */
+export interface OpcionesDePasoDeFuerza {
+  deload?: boolean;
+  mantenimiento?: boolean;
+}
+
+/**
+ * Las opciones de peldaño de una semana DESTINO. `mantenimiento` es la fase de
+ * fuerza de taper/carrera, que en BD es `training_phases.code = descarga`
+ * (`PlanPhase` «taper»): `phase-map.ts` la manda a motor «taper».
+ */
+export function opcionesDePasoDeFuerzaDeLaSemana(
+  semana: Pick<SemanaDestino, "deload" | "phase">,
+): OpcionesDePasoDeFuerza {
+  return { deload: semana.deload, mantenimiento: semana.phase === "taper" };
 }
 
 /**
@@ -379,8 +405,11 @@ export function pasoDeFuerzaDeLaSemana(weekInBlock: number): number {
  * escribe en `workout_assignments.custom_description`
  * (assign-strength-sessions.ts hace lo mismo con `dose.title`).
  */
-export function tituloDeDosisDeFuerza(weekInBlock: number): string {
-  return strengthDoseForStep(pasoDeFuerzaDeLaSemana(weekInBlock)).title;
+export function tituloDeDosisDeFuerza(
+  weekInBlock: number,
+  opts?: OpcionesDePasoDeFuerza,
+): string {
+  return strengthDoseForStep(pasoDeFuerzaDeLaSemana(weekInBlock, opts)).title;
 }
 
 /** Un `strength_session_items` tal y como viaja entre semanas. */
@@ -481,8 +510,10 @@ export function redosificarFuerza(
    * por la forma del dato (ver `tomaLaEscalera`), que cubre el caso FATAL.
    */
   regimenPorEjercicio?: ReadonlyMap<number, RegimenDeEjercicio>,
+  /** Descarga / mantenimiento de la semana destino (ver `pasoDeFuerzaDeLaSemana`). */
+  opcionesDePaso?: OpcionesDePasoDeFuerza,
 ): FuerzaRedosificada {
-  const paso = pasoDeFuerzaDeLaSemana(weekInBlockDestino);
+  const paso = pasoDeFuerzaDeLaSemana(weekInBlockDestino, opcionesDePaso);
   const dosis = strengthDoseForStep(paso);
   const rung = STRENGTH_LADDER[dosis.stepIndex]!;
   let principalesSinEscalera = 0;

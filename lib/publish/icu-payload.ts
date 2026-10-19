@@ -89,6 +89,7 @@ import {
   type MedirNotacion,
 } from "@/lib/publish/entreno-unificado";
 import { ficheroDeEntreno } from "@/lib/publish/fichero-entreno";
+import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { Step } from "@/lib/workouts/structure";
@@ -132,6 +133,13 @@ export interface OpcionesDeEvento {
    * `medirNotacion` (`lib/publish/medir-notacion.ts`).
    */
   medir?: (discipline: DisciplineCode) => MedirNotacion;
+  /**
+   * Las asignaciones entre las que se decide la línea de gomas de los días de
+   * nado (`lineaDeGomasDelDia`): hacen falta las del MISMO día. Sin ellas no
+   * hay línea (no se sabe si es la primera del día). `weekToIcuEvents` las
+   * pasa solo: son las de la semana.
+   */
+  delDia?: ReadonlyArray<AssignmentRow>;
 }
 
 /** Prefijo de nuestros `external_id`, para no chocar con los de otras apps. */
@@ -203,10 +211,11 @@ export function assignmentToIcuEvent(
   phaseName: string | null = null,
   opciones: OpcionesDeEvento = {},
 ): IcuEvent | null {
-  const meta = buildExportSessionFromAssignment(assignment, phaseName);
-  if (!meta) return null;
+  const { notacionesPorSesion, medir, delDia } = opciones;
+  const lineaPrevia = delDia ? lineaDeGomasDelDia(assignment, delDia) : null;
 
-  const { notacionesPorSesion, medir } = opciones;
+  const meta = buildExportSessionFromAssignment(assignment, phaseName, lineaPrevia);
+  if (!meta) return null;
 
   const evento: IcuEvent = {
     category: "WORKOUT",
@@ -216,7 +225,7 @@ export function assignmentToIcuEvent(
     name: meta.name,
   };
 
-  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion });
+  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion, lineaPrevia });
 
   if (entreno) {
     const unificado = unificarEntreno({
@@ -286,7 +295,7 @@ export function weekToIcuEvents(
   return assignments
     .slice()
     .sort((a, b) => a.scheduled_date.localeCompare(b.scheduled_date))
-    .map((a) => assignmentToIcuEvent(a, phaseName, opciones))
+    .map((a) => assignmentToIcuEvent(a, phaseName, { delDia: assignments, ...opciones }))
     .filter((e): e is IcuEvent => e !== null);
 }
 

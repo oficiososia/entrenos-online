@@ -126,12 +126,26 @@ describe("planTemplateCreateSchema", () => {
 });
 
 describe("templateWeekPatternListSchema", () => {
-  it("la LARGA sigue única por disciplina: dos largas de la misma disciplina se rechazan", () => {
-    const res = templateWeekPatternListSchema.safeParse([
-      { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
-      { discipline_id: 2, slot_kind: "larga", day_of_week: 3 },
-    ]);
-    expect(res.success).toBe(false);
+  it("la LARGA admite hasta 2 días por disciplina: dos se aceptan, tres o el mismo día repetido se rechazan", () => {
+    expect(
+      templateWeekPatternListSchema.safeParse([
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 3 },
+      ]).success,
+    ).toBe(true);
+    expect(
+      templateWeekPatternListSchema.safeParse([
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 3 },
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 5 },
+      ]).success,
+    ).toBe(false);
+    expect(
+      templateWeekPatternListSchema.safeParse([
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
+        { discipline_id: 2, slot_kind: "larga", day_of_week: 7 },
+      ]).success,
+    ).toBe(false);
   });
 
   it("MULTI-CALIDAD: hasta 3 días de calidad por disciplina se aceptan; el 4º se rechaza", () => {

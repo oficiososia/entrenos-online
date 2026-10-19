@@ -161,6 +161,7 @@ describe("cambiarDiaDeLaSemanaTipoDelMesociclo", () => {
       prefs: [
         { disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 2 },
         { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+        { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
       ],
     });
     expect(db.tablas.mesocycles!.find((m) => m.id === "m2")!.semana_tipo_propia).toBe(true);

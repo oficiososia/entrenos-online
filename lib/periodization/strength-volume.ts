@@ -314,12 +314,36 @@ export function formatStrengthRest(restS: number): string {
 }
 
 /**
+ * PELDANO de fuerza de una semana. Por defecto la POSICION de la semana dentro
+ * de su mesociclo (0-based: el contrato de fase 2b), con UNA excepcion — la
+ * DECISION DEL ENTRENADOR (2026-10-19): en la semana de DESCARGA de un
+ * mesociclo (3+1) la fuerza vuelve al PRIMER peldano de la escalera medida
+ * (`STRENGTH_LADDER[0]`, 3x8 ~65%) en vez de tomar el de su posicion (que en la
+ * 4.a semana era 4x5 @80%).
+ *
+ * `mantenimiento` (fase de fuerza de taper/carrera) queda FUERA de la regla:
+ * ahi rige «no se baja la carga, se baja el volumen» (`PHASE_SHAPES.
+ * mantenimiento`, lib/strength/session-plan.ts) y la descarga conserva el
+ * peldano de su posicion.
+ *
+ * No acota (eso lo hace `strengthDoseForStep`): devuelve la posicion sin
+ * acotar para quien la use como clave de rotacion.
+ */
+export function strengthStepForWeek(
+  weekIndexInMesocycle: number,
+  opts?: { deload?: boolean; mantenimiento?: boolean },
+): number {
+  if (opts?.deload === true && opts.mantenimiento !== true) return 0;
+  return Number.isFinite(weekIndexInMesocycle) ? Math.max(0, Math.floor(weekIndexInMesocycle)) : 0;
+}
+
+/**
  * Dosis de fuerza del peldano `stepIndex` (0-based). Fuera de rango se ACOTA a
  * los extremos —nunca falla ni cicla—: una semana 4+ de un mesociclo se queda
  * en el peldano mas alto en vez de volver a 3x8, que seria retroceder a mitad
- * de bloque. Coherente con P8 (la descarga recorta volumen aerobico y CONSERVA
- * la calidad): en una semana REC la fuerza baja de FRECUENCIA
- * (`strengthSessionsForPhase`, -1 sesion) pero no de dosis.
+ * de bloque. OJO: esta funcion solo ACOTA; que la semana de DESCARGA vuelva al
+ * peldano 0 lo decide `strengthStepForWeek` (decision del entrenador
+ * 2026-10-19), que es quien debe llamar a esta con el peldano de la semana.
  *
  * @example
  * strengthDoseForStep(0).title // "3 x 8 (20) ~65% 1RM. R:1m30"

@@ -46,15 +46,29 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   sale y la sesión de fuerza queda con 4 ejercicios).
 - Fuerza en la semana de descarga: hoy le toca el peldaño más alto (4x5@80%) en
   mesociclos 3+1 (ya pasaba antes). ¿Bajarla?
-- Plantillas complementarias (gomas de hombro 10', core, autocargas, potencia)
-  hechas pero sin colocar: ¿gomas todos los días de natación?
-- PMD, GAMBRILL y VML no están en el repertorio de técnica: ¿qué trabaja cada uno?
-- «Técnica con snorkel» asignada a respiración (la quita, no la entrena) y «banda
-  de tobillos» en agarre: ¿reasignar?
-- Formas de principal sin respaldo en su histórico: aletas en Z6-Z7, mixto de
-  estilos en Z5. ¿Quitarlas?
-- Bloque de técnica del calentamiento: 400 m en 50 m, 2-3 ejercicios, tras el
-  progresivo. ¿Tamaño correcto?
+- Resuelta el 19-oct-2026 (su respuesta): gomas de hombro = una LÍNEA en la
+  primera sesión de nado de cada día (copiar, intervals.icu/.zwo y TP; app del
+  atleta no, de momento); core, autocargas y potencia siguen a mano.
+- ¿Cómo se ejecutan PMD, GAMBRILL y VML? Están en el repertorio de técnica con
+  sus carencias (19-oct) pero SIN cues: no ha descrito la ejecución y no se
+  inventa (`technique-drills.ts`, ids `punto_muerto_doble`, `gambrill`,
+  `virajes_muy_largos`). Al dictarla se rellenan `cues`/`focus`/`why`.
+- Resueltas el 19-oct-2026 (su respuesta): PMD = deslizamiento, entrada de mano,
+  rolido de cadera, posición del cuerpo · GAMBRILL = rolido de cadera, patada ·
+  VML = posición del cuerpo, deslizamiento, respiración, patada · snorkel sin
+  «respiración» (la quita) y banda de tobillos se queda · fuera la forma de
+  principal con aletas y fuera Z5 del mixto de estilos · el bloque de técnica
+  del calentamiento varía («calentamientos dinámicos»): 200-500 m, repetición de
+  25 o 50, 1-3 ejercicios (banda propuesta nuestra, parámetros con nombre en
+  `tecnica-en-el-calentamiento.ts`: ¿la banda es la que quiere?).
+- Dos días de larga por disciplina (19-oct-2026, «por si acaso»): ya se pueden
+  marcar (tope `MAX_LONG_PINS_PER_DISCIPLINE` = 2; migración
+  `20261019120000_larga_hasta_dos`, sin aplicar). Hoy el motor sigue generando
+  UNA larga por disciplina y semana, así que usa el PRIMER día marcado libre
+  (por día de la semana); el segundo queda guardado y el «＋» lo trata como día
+  de larga. Si algún día quiere dos largas en la semana hay que decidir: ¿cuánto
+  dura cada una (partir la duración de la única o dos completas)?, ¿cuánto pesa
+  la semana?, ¿en qué fases?
 
 ## Por hacer
 

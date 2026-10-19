@@ -171,8 +171,7 @@ import {
 } from "./doctrina-dia-de-carrera";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { isDeloadMicrocycleType } from "./microcycle-type-factors";
-import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
-import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
+import { resolveDeloadByMicrocycle } from "./deload-by-microcycle";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { LEVEL_GAP_MIN, type LevelGapCoord } from "./plan-warnings";
 import {
@@ -1593,35 +1592,17 @@ export async function assignCatalogWorkouts(
   const weekIndexByMicro = new Map<string, number>();
   [...micros].sort((a, b) => a.week_start.localeCompare(b.week_start)).forEach((m, i) => weekIndexByMicro.set(m.id, i));
 
-  // ¿QUÉ SEMANAS SON DE DESCARGA? El valor PERSISTIDO en
-  // `microcycles.microcycle_type` manda; las semanas a NULL se DERIVAN con la
-  // misma función pura que sembró las horas (`resolveWeekPlansByMicrocycle`),
-  // exactamente como hace `fetch-foto-core.ts` — el tipado se escribe con
-  // UPDATEs sueltos que pueden quedarse a medias (se han visto planes con 19 de
-  // 28 semanas a NULL), y sin esta derivación la escalera no bajaría nunca en
-  // esos planes. No bloquea nada: si la derivación falla, se cae al valor
-  // persistido (o a "no es descarga").
-  const deloadByMicro = new Map<string, boolean>();
-  for (const m of micros) deloadByMicro.set(m.id, isDeloadWeekType(m.microcycle_type));
-  try {
-    // El ciclo de recuperación del atleta (cascada plan→atleta, fail-soft):
-    // la MISMA cadencia con la que foto-fill/seed-* tipan y siembran, para que
-    // la escalera baje exactamente en las semanas que el resto del motor
-    // considera de descarga.
-    const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
-    const plans = resolveWeekPlansByMicrocycle(
-      mesos.map((m) => ({ id: m.id, phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(m.id)) })),
-      micros.map((m) => ({ id: m.id, mesocycle_id: m.mesocycle_id, week_start: m.week_start })),
-      { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
-    );
-    for (const m of micros) {
-      if (m.microcycle_type != null) continue; // el persistido SIEMPRE manda
-      const derived = plans.get(m.id)?.type;
-      if (derived) deloadByMicro.set(m.id, isDeloadWeekType(derived));
-    }
-  } catch (err) {
-    console.error("[assignCatalogWorkouts] derivar el tipo de microciclo para la escalera", err);
-  }
+  // ¿QUÉ SEMANAS SON DE DESCARGA? Una sola respuesta para todo el motor
+  // (`resolveDeloadByMicrocycle`, deload-by-microcycle.ts): el tipo PERSISTIDO
+  // manda y las semanas a NULL se derivan, fail-soft. Sin esa derivación la
+  // escalera no bajaría nunca en los planes con el tipado a medias.
+  const deloadByMicro = await resolveDeloadByMicrocycle(
+    supabase,
+    periodizationId,
+    mesos.map((m) => ({ id: m.id, phaseCode: phaseByMeso.get(m.id) })),
+    micros,
+    "assignCatalogWorkouts",
+  );
   // POSICIÓN EN EL MESOCICLO + SEMANAS DE CARGA del bloque: el denominador del
   // paso de dureza (`selectRungByHardness` reparte el recorrido de la ventana
   // entre las semanas de carga). Se deriva del MISMO `deloadByMicro` que decide

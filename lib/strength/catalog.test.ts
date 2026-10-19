@@ -149,8 +149,8 @@ describe("catalogo — los ejercicios que el entrenador manda, con SU nombre", (
     }
   });
 
-  it("la referencia externa es opcional y hoy esta vacia en todos (no se inventa)", () => {
-    expect(STRENGTH_CATALOG.every((e) => e.externalRef == null)).toBe(true);
+  it("la referencia externa es opcional: solo la llevan los 35 enlazados (ver exercisedb.test.ts)", () => {
+    expect(STRENGTH_CATALOG.filter((e) => e.externalRef != null)).toHaveLength(35);
   });
 
   it("la cargada es un tiron de cadera con carga y sirve a las fases de su sesion tipo", () => {

@@ -257,7 +257,7 @@ export function drillMenuMd(drills: readonly SwimDrill[]): string {
       return [
         `### ${d.name}  (drill_id: "${d.id}")`,
         `- foco: ${d.focus}`,
-        `- cues: ${d.cues.join(" · ")}`,
+        ...(d.cues.length > 0 ? [`- cues: ${d.cues.join(" · ")}`] : []),
         `- material: ${material}`,
         `- mode: ${d.mode}${d.stroke ? ` · stroke: ${d.stroke}` : ""}`,
         `- distancia típica de repe: ${d.repHintM} m · tope de zona: ${d.zoneMax}`,

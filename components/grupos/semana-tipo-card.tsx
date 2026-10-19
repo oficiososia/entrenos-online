@@ -3,7 +3,8 @@
 /**
  * semana-tipo-card.tsx — «Semana tipo» del grupo, en la pestaña Grupo
  * (decisión del entrenador, 18-oct-2026): por deporte, el día de la LARGA
- * (uno) y los de CALIDAD (hasta `MAX_QUALITY_PINS_PER_DISCIPLINE`), con chips
+ * (normalmente uno, hasta `MAX_LONG_PINS_PER_DISCIPLINE`) y los de CALIDAD (hasta
+ * `MAX_QUALITY_PINS_PER_DISCIPLINE`), con chips
  * L M X J V S D de 44 px y sin textos explicativos. Guarda en
  * `periodization_day_preferences` del plan del grupo
  * (`cambiarDiaDeLaSemanaTipoAction` → lib/grupos/semana-tipo-del-grupo-queries.ts),
@@ -35,7 +36,7 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { cn } from "@/lib/utils";
 import { WEEKDAY_LABELS, WEEKDAYS, disciplineLabel } from "@/lib/format";
-import { MAX_QUALITY_PINS_PER_DISCIPLINE, type DayPreferenceItem, type SlotKind } from "@/lib/periodization/day-preferences";
+import { maxPinsPorTipo, type DayPreferenceItem, type SlotKind } from "@/lib/periodization/day-preferences";
 import { DEPORTES_DE_LA_SEMANA_TIPO, alternarDia, diasMarcados } from "@/lib/grupos/semana-tipo-del-grupo";
 import type { SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import { primerToqueDeLaSemanaTipo, semanaTipoQueRige, type MesocicloDelGrupo } from "@/lib/grupos/por-mesociclo";
@@ -250,7 +251,7 @@ function Editor({
             <span className={cn("row-span-2 text-sm font-medium", i > 0 && "pt-2")}>{disciplineLabel(disciplina)}</span>
             {TIPOS.map(({ tipo, nombre }, j) => {
               const marcados = diasMarcados(visibles, disciplina, tipo);
-              const lleno = tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE;
+              const lleno = marcados.length >= maxPinsPorTipo(tipo);
               const separa = i > 0 && j === 0;
               return (
                 <React.Fragment key={tipo}>

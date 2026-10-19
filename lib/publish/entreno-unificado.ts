@@ -100,6 +100,13 @@ export interface PiezaDelEntreno {
   notacion: string | null | undefined;
   /** `workouts.structure` en crudo (jsonb), si esta pieza tiene árbol guardado. */
   structure?: unknown;
+  /**
+   * Pieza de SOLO TEXTO: su notación viaja entera a la descripción pero nunca
+   * se mide, aunque haya `medir`. Es la de la línea de gomas de los días de
+   * nado (`linea-de-gomas.ts`): «10' de ejercicios…» se leería como un paso de
+   * diez minutos y le cambiaría el tiempo al nado.
+   */
+  sinMedir?: boolean;
 }
 
 /** De dónde salieron los pasos de una pieza. Se devuelve para poder enseñarlo. */
@@ -167,7 +174,7 @@ export function unificarEntreno(input: {
     // 1. La estructura guardada manda. 2. Si no, se mide la notación.
     let suyos = pasosGuardados(pieza.structure);
     let origen: OrigenDeLaMedida = suyos ? "estructura" : "ninguna";
-    if (!suyos && notacion && medir) {
+    if (!suyos && notacion && medir && !pieza.sinMedir) {
       const medidos = medir(notacion);
       if (medidos && medidos.length > 0) {
         suyos = medidos;

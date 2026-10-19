@@ -10,10 +10,10 @@
  * ScheduleConstraints.pinnedDays) lo obedece en el PRÓXIMO Rellenar/Regenerar
  * — esta pantalla no dispara nada por sí sola.
  *
- * MULTI-CALIDAD (rediseño 2026-08-03): la larga sigue siendo ÚNICA por
- * disciplina (fijar otro día la MUEVE); la calidad admite hasta
- * MAX_QUALITY_PINS_PER_DISCIPLINE días por disciplina (fijar otro día AÑADE
- * un pin; clic sobre un día activo lo QUITA). Objetivo de UX: "martes+jueves
+ * MULTI-DÍA (rediseño 2026-08-03; la larga desde el 19-oct-2026): la larga
+ * (hasta MAX_LONG_PINS_PER_DISCIPLINE, lo normal es 1) y la calidad (hasta
+ * MAX_QUALITY_PINS_PER_DISCIPLINE) admiten varios días por disciplina (fijar
+ * otro día AÑADE un pin; clic sobre un día activo lo QUITA). Objetivo de UX: "martes+jueves
  * calidad de carrera" en 2 clics. Decisiones de la pasada de diseño
  * (skill ui-ux-pro-max, estilo data-dense dashboard):
  *  - celdas generosas (chips de 32×24px, área clicable real), cursor-pointer
@@ -50,7 +50,9 @@ import {
   deleteDayPreference,
 } from "@/app/(app)/periodization/[id]/day-preferences-actions";
 import {
+  MAX_LONG_PINS_PER_DISCIPLINE,
   MAX_QUALITY_PINS_PER_DISCIPLINE,
+  maxPinsPorTipo,
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
@@ -64,7 +66,7 @@ interface WeeklyPatternGridProps {
 }
 
 /**
- * La = larga (1 día por disciplina, redonda cielo) · Ca = calidad (hasta
+ * La = larga (hasta MAX_LONG_PINS_PER_DISCIPLINE días, redonda cielo) · Ca = calidad (hasta
  * MAX_QUALITY_PINS_PER_DISCIPLINE días, cuadrada ámbar). Color Y forma:
  * distinguibles también sin percepción de color.
  */
@@ -123,7 +125,7 @@ export function WeeklyPatternGrid({
   const [prefs, setPrefs] = React.useState<DayPreferenceItem[]>(initialPreferences);
   const [pendingKey, setPendingKey] = React.useState<string | null>(null);
 
-  /** Días activos de (disciplina, slot) — la larga tendrá 0 o 1; la calidad 0..3. */
+  /** Días activos de (disciplina, slot) — la larga 0..2; la calidad 0..3. */
   const daysFor = React.useCallback(
     (disc: string, kind: SlotKind): number[] =>
       prefs
@@ -138,11 +140,11 @@ export function WeeklyPatternGrid({
     const isActive = activeDays.includes(day);
     const prevPrefs = prefs;
 
-    // Tope de calidad: corta ANTES de tocar la red, con un mensaje que dice
-    // cómo seguir (quitar un día). La larga nunca pasa por aquí (mueve).
-    if (kind === "calidad" && !isActive && activeDays.length >= MAX_QUALITY_PINS_PER_DISCIPLINE) {
+    // Tope por tipo: corta ANTES de tocar la red, con un mensaje que dice
+    // cómo seguir (quitar un día).
+    if (!isActive && activeDays.length >= maxPinsPorTipo(kind)) {
       toast.error(
-        `Máximo ${MAX_QUALITY_PINS_PER_DISCIPLINE} días de calidad para ${disciplineLabel(disc)}. Quita uno (clic sobre un día activo) antes de fijar otro.`,
+        `Máximo ${maxPinsPorTipo(kind)} días de ${kind} para ${disciplineLabel(disc)}. Quita uno (clic sobre un día activo) antes de fijar otro.`,
       );
       return;
     }
@@ -167,14 +169,8 @@ export function WeeklyPatternGrid({
         onChange?.(next);
       }
     } else {
-      // Fijar: la larga MUEVE su único día; la calidad AÑADE uno más.
-      const next =
-        kind === "larga"
-          ? [
-              ...prefs.filter((p) => !(p.disciplineCode === disc && p.slotKind === kind)),
-              { disciplineCode: disc, slotKind: kind, dayOfWeek: day },
-            ]
-          : [...prefs, { disciplineCode: disc, slotKind: kind, dayOfWeek: day }];
+      // Fijar: AÑADE un día (larga y calidad, hasta su tope).
+      const next = [...prefs, { disciplineCode: disc, slotKind: kind, dayOfWeek: day }];
       setPrefs(next);
       const result = await upsertDayPreference({
         periodizationId,
@@ -261,7 +257,7 @@ export function WeeklyPatternGrid({
             className="inline-block size-3 rounded-full bg-sky-500/20 ring-1 ring-inset ring-sky-500/40"
             aria-hidden="true"
           />
-          La = larga · 1 día
+          La = larga · hasta {MAX_LONG_PINS_PER_DISCIPLINE} días
         </span>
         <span className="inline-flex items-center gap-1">
           <span

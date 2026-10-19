@@ -81,6 +81,7 @@ import {
   type Divergencia,
   type FilaGimnasio,
 } from "@/lib/strength/gym-screen";
+import { GymExerciseDb } from "@/components/library/gym-exercisedb";
 import { GYM_EQUIPMENT_FLAGS } from "@/lib/athletes/injuries";
 import {
   removeGymExerciseMedia,
@@ -425,6 +426,8 @@ function FichaCuerpo({
             {GYM_MEDIA_PROCEDENCIA}
           </p>
         </section>
+
+        <GymExerciseDb code={ex.code} name={ex.name} />
 
         {/* ── DÓNDE SE USA ─────────────────────────────────────────────── */}
         <section className="flex flex-col gap-1.5">

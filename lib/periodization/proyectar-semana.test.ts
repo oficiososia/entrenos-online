@@ -3,7 +3,9 @@ import { describe, expect, it } from "vitest";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import {
   aplicarProyeccion,
+  opcionesDePasoDeFuerzaDeLaSemana,
   pasoDeFuerzaDeLaSemana,
+  tituloDeDosisDeFuerza,
   pasosDesdeElAncla,
   proyectarFila,
   proyectarSemana,
@@ -267,6 +269,30 @@ describe("redosificarFuerza — el gimnasio ya sabe progresar solo", () => {
     expect(pasoDeFuerzaDeLaSemana(1)).toBe(0);
     expect(pasoDeFuerzaDeLaSemana(3)).toBe(2);
     expect(pasoDeFuerzaDeLaSemana(0)).toBe(0);
+  });
+
+  it("la semana de DESCARGA vuelve al peldaño 0 — el mismo criterio que el motor (19-oct-2026)", () => {
+    expect(pasoDeFuerzaDeLaSemana(4)).toBe(3);
+    expect(pasoDeFuerzaDeLaSemana(4, { deload: true })).toBe(0);
+    expect(tituloDeDosisDeFuerza(4, { deload: true })).toBe(tituloDeDosisDeFuerza(1));
+    // En mantenimiento (taper) la carga no baja.
+    expect(pasoDeFuerzaDeLaSemana(4, { deload: true, mantenimiento: true })).toBe(3);
+  });
+
+  it("de una SemanaDestino, mantenimiento = fase taper", () => {
+    expect(opcionesDePasoDeFuerzaDeLaSemana({ deload: true, phase: "build" })).toEqual({ deload: true, mantenimiento: false });
+    expect(opcionesDePasoDeFuerzaDeLaSemana({ deload: true, phase: "taper" })).toEqual({ deload: true, mantenimiento: true });
+  });
+
+  it("redosificarFuerza en una semana de descarga re-deriva el peldaño 0", () => {
+    const principal: ItemDeFuerza = {
+      exercise_id: 1, ord: 1, sets: 4, reps: 5, duration_s: null, pct_1rm: 80, rest_s: 150, principal: true, note: null,
+    };
+    const re = redosificarFuerza([principal], 4, undefined, { deload: true });
+    expect(re.paso).toBe(0);
+    expect(re.items[0]).toMatchObject({ sets: 3, reps: 8, pct_1rm: 65 });
+    const carga = redosificarFuerza([principal], 4);
+    expect(carga.paso).toBe(3);
   });
 
   /**

@@ -2,7 +2,7 @@
 
 /**
  * Tests de WeeklyPatternGrid — la rejilla del patrón semanal en su modelo
- * MULTI-CALIDAD (larga única que se mueve; calidad hasta 3 días que se
+ * MULTI-DÍA (larga hasta 2 días y calidad hasta 3 días que se
  * añaden/quitan por clic).
  *
  * Cubre el PEGAMENTO de UI (la escritura real tiene su test en
@@ -12,7 +12,7 @@
  *  2. Toggle-off: clic sobre un día activo llama a remove CON ese dayOfWeek
  *     (no borra el par entero).
  *  3. Tope de 3: el 4º día ni llama a la red y muestra un toast legible.
- *  4. La larga sigue siendo única: fijar otro día la MUEVE (un solo pin activo).
+ *  4. La larga admite hasta 2 días: fijar otro día AÑADE; el tercero se corta.
  *  5. Fail-soft: si la action devuelve error (p. ej. migración pendiente), se
  *     muestra el toast y el optimista se revierte — la página no rompe.
  *
@@ -117,7 +117,7 @@ describe("WeeklyPatternGrid — multi-calidad", () => {
     expect(toastErrorMock).toHaveBeenCalledWith(expect.stringMatching(/Máximo 3 días de calidad/));
   });
 
-  it("la LARGA sigue única: fijar otro día la MUEVE (un solo pin activo tras el clic)", async () => {
+  it("la LARGA admite 2 días: fijar otro día AÑADE (los dos quedan activos) y el tercero se corta con aviso", async () => {
     const initial: DayPreferenceItem[] = [
       { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
     ];
@@ -127,9 +127,14 @@ describe("WeeklyPatternGrid — multi-calidad", () => {
     await waitFor(() => expect(upsertMock).toHaveBeenCalledTimes(1));
     expect(upsertMock.mock.calls[0]![0]).toMatchObject({ slotKind: "larga", dayOfWeek: 6 });
 
-    // Solo el sábado queda activo: el domingo dejó de estar fijado.
+    // Sábado Y domingo quedan fijados.
     expect(chip(/Larga de Ciclismo — S \(fijado/).getAttribute("aria-pressed")).toBe("true");
-    expect(chip(/^Larga de Ciclismo — D$/).getAttribute("aria-pressed")).toBe("false");
+    expect(chip(/Larga de Ciclismo — D \(fijado/).getAttribute("aria-pressed")).toBe("true");
+
+    // Un tercer día: tope, sin llamar a la action.
+    fireEvent.click(chip(/^Larga de Ciclismo — L$/));
+    expect(upsertMock).toHaveBeenCalledTimes(1);
+    expect(toastErrorMock).toHaveBeenCalledWith(expect.stringMatching(/Máximo 2 días de larga/));
   });
 
   it("FAIL-SOFT: si la action falla (migración pendiente), toast + revert del optimista — la rejilla no rompe", async () => {

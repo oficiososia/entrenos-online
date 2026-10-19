@@ -56,19 +56,19 @@ import {
 } from "./duplicate-week";
 import { assignmentNaturalKey, correlateInsertedRows } from "./clone-periodization";
 import {
-  isDeloadWeekType,
   loadCatalogIndex,
   mesocycleWeekPositions,
 } from "./assign-catalog-workouts";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
-import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
-import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
+import { resolveDeloadByMicrocycle } from "./deload-by-microcycle";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import {
   aplicarProyeccion,
   pasosDesdeElAncla,
   proyectarSemana,
   redosificarFuerza,
+  opcionesDePasoDeFuerzaDeLaSemana,
+  type OpcionesDePasoDeFuerza,
   tituloDeDosisDeFuerza,
   type EscalerasParaElegir,
   type ItemDeFuerza,
@@ -333,23 +333,13 @@ export async function cargarEstructuraDelPlan(
     mesos.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? "base"] as const),
   );
 
-  const deloadByMicro = new Map<string, boolean>();
-  for (const m of micros) deloadByMicro.set(m.id, isDeloadWeekType(m.microcycle_type));
-  try {
-    const ciclo = await fetchCicloDeRecuperacion(supabase, periodizationId);
-    const plans = resolveWeekPlansByMicrocycle(
-      mesos.map((m) => ({ id: m.id, phase: planPhaseFromTrainingPhaseCode(phaseByMeso.get(m.id)) })),
-      micros.map((m) => ({ id: m.id, mesocycle_id: m.mesocycle_id, week_start: m.week_start })),
-      { cicloSemanasDeCarga: ciclo?.semanasDeCarga ?? null },
-    );
-    for (const m of micros) {
-      if (m.microcycle_type != null) continue; // el persistido SIEMPRE manda
-      const derived = plans.get(m.id)?.type;
-      if (derived) deloadByMicro.set(m.id, isDeloadWeekType(derived));
-    }
-  } catch (err) {
-    console.error("[duplicarSemanas] derivar el tipo de las semanas", err);
-  }
+  const deloadByMicro = await resolveDeloadByMicrocycle(
+    supabase,
+    periodizationId,
+    mesos.map((m) => ({ id: m.id, phaseCode: phaseByMeso.get(m.id) })),
+    micros,
+    "duplicarSemanas",
+  );
 
   const posiciones = mesocycleWeekPositions(micros, deloadByMicro);
   const semanas: SemanaDelPlanParaDuplicar[] = micros
@@ -518,7 +508,7 @@ function proyectarDestinos(
         }
       }
     }
-    const tituloFuerza = tituloDeDosisDeFuerza(semana.weekInBlock);
+    const tituloFuerza = tituloDeDosisDeFuerza(semana.weekInBlock, opcionesDePasoDeFuerzaDeLaSemana(semana));
     const filas = aplicarProyeccion(vigentes, proyeccion).map((a) =>
       esFuerzaNuestra(a) ? { ...a, custom_description: tituloFuerza } : a,
     );
@@ -689,6 +679,7 @@ export async function duplicarSemanas(
         insertadas.data,
         // El paso de fuerza de la semana destino, SOLO si se pidió progresar.
         semanaDestino?.weekInBlock ?? null,
+        semanaDestino ? opcionesDePasoDeFuerzaDeLaSemana(semanaDestino) : undefined,
       );
     }
 
@@ -789,7 +780,13 @@ export async function copiarSesionConProgresion(
 
   const insertadas = await insertarCopias(supabase, rows.map((r) => r.row));
   if (!insertadas.ok) return { ok: false, error: "No he podido poner la sesión." };
-  await duplicarEjerciciosDeFuerza(supabase, rows, insertadas.data, semana?.weekInBlock ?? null);
+  await duplicarEjerciciosDeFuerza(
+    supabase,
+    rows,
+    insertadas.data,
+    semana?.weekInBlock ?? null,
+    semana ? opcionesDePasoDeFuerzaDeLaSemana(semana) : undefined,
+  );
 
   return {
     ok: true,
@@ -867,6 +864,7 @@ async function duplicarEjerciciosDeFuerza(
   plan: ReadonlyArray<{ sourceId: string; row: DuplicatedAssignmentRow }>,
   inserted: readonly InsertedAssignmentRow[],
   weekInBlockDestino: number | null,
+  opcionesDePaso?: OpcionesDePasoDeFuerza,
 ): Promise<number> {
   if (plan.length === 0 || inserted.length === 0) return 0;
 
@@ -943,7 +941,7 @@ async function duplicarEjerciciosDeFuerza(
     if (!nuevoId) continue;
     let finales: ItemDeFuerza[] = propios;
     if (weekInBlockDestino != null && conDosisNuestra.has(sourceId)) {
-      const re = redosificarFuerza(propios, weekInBlockDestino, regimenPorEjercicio);
+      const re = redosificarFuerza(propios, weekInBlockDestino, regimenPorEjercicio, opcionesDePaso);
       finales = re.items;
       sinEscalera += re.principalesSinEscalera;
     }
@@ -1021,7 +1019,7 @@ function lineasDeLaSemana(
   index: readonly CatalogBlockRow[],
   textos: ReadonlyMap<number, string>,
 ): LineaDeProyeccion[] {
-  const tituloFuerza = tituloDeDosisDeFuerza(d.semana.weekInBlock);
+  const tituloFuerza = tituloDeDosisDeFuerza(d.semana.weekInBlock, opcionesDePasoDeFuerzaDeLaSemana(d.semana));
   return d.proyeccion.map((p, i) => {
     const fila = d.vigentes[i]!;
     const delIndice = p.workoutIdOrigen == null ? undefined : index.find((r) => r.workoutId === p.workoutIdOrigen);

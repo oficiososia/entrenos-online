@@ -344,13 +344,15 @@ export function strengthSessionFormat(
   phase: StrengthPhase,
   stepIndex = 0,
   sessionIndexInWeek = 0,
+  /** Semana REAL del mesociclo para la rotacion; ausente = `stepIndex`. */
+  rotationWeek?: number,
 ): StrengthSessionFormat {
   const shape = PHASE_SHAPES[phase];
   if (shape.format != null) return shape.format;
   const step = clampStep(stepIndex);
   const rung = STRENGTH_LADDER[step]!;
   if (rung.format === "circuito") return "circuito";
-  const k = rotationKey(stepIndex, sessionIndexInWeek);
+  const k = rotationKey(rotationWeek ?? stepIndex, sessionIndexInWeek);
   return k % 2 === 1 ? "acumulado_pares" : "acumulado";
 }
 
@@ -521,6 +523,14 @@ export interface BuildStrengthSessionOpts {
    * (semana + sesion): las dos sesiones de una semana no salen iguales.
    */
   sessionIndexInWeek?: number;
+  /**
+   * Semana REAL del mesociclo (0-based, sin acotar) para la ROTACION de
+   * variantes y de formato. Ausente = `stepIndex`. Hace falta cuando el peldano
+   * NO es la posicion de la semana: en la DESCARGA el peldano vuelve a 0
+   * (`strengthStepForWeek`), pero la rotacion sigue la semana real para que la
+   * sesion no repita las variantes de la semana 1.
+   */
+  rotationWeek?: number;
   /** Material del atleta. Ausente = sin restriccion (hoy es siempre el caso). */
   availableEquipment?: readonly StrengthEquipment[];
   /** Prioridad maxima a prescribir. Por defecto 2: los P3 no se auto-prescriben. */
@@ -577,8 +587,9 @@ export function buildStrengthSessionPlan(
   // Rotacion del principal: par -> rodilla dominante, impar -> cadera.
   const sessionIdx = Math.max(0, Math.floor(opts?.sessionIndexInWeek ?? 0));
   const rotateToHip = sessionIdx % 2 === 1;
-  const rotation = rotationKey(rawStep, sessionIdx);
-  const format = strengthSessionFormat(phase, rawStep, sessionIdx);
+  const rotationWeek = opts?.rotationWeek ?? rawStep;
+  const rotation = rotationKey(rotationWeek, sessionIdx);
+  const format = strengthSessionFormat(phase, rawStep, sessionIdx, rotationWeek);
 
   // Plan de relleno: cada entrada es un patron suelto o un hueco de su
   // estructura. En `acumulado_pares` la estructura son sus seis en tres pares.

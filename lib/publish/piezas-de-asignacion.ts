@@ -41,6 +41,7 @@ import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { lineasLimpias } from "@/lib/workouts/marco-editado";
+import { yaLlevaGomas } from "@/lib/publish/linea-de-gomas";
 
 /** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
 export type NotacionesPorSesion = ReadonlyMap<string, readonly string[]>;
@@ -107,6 +108,29 @@ export function sesionesPiezaDe(assignment: AssignmentRow): string[] {
  * `sessionToPlainText`.
  */
 export function entrenoDeAsignacion(input: {
+  assignment: AssignmentRow;
+  notacionesPorSesion?: NotacionesPorSesion;
+  /**
+   * La línea de gomas de hombro que le toca a esta asignación
+   * (`lineaDeGomasDelDia`, `linea-de-gomas.ts`): quien llama sabe cuáles son
+   * las otras asignaciones del día; este módulo no. Va la primera del
+   * calentamiento, como texto sin pasos, y solo si ninguna pieza ya trae las
+   * gomas escritas por el entrenador.
+   */
+  lineaPrevia?: string | null;
+}): EntrenoDeAsignacion | null {
+  const entreno = entrenoSinLineaPrevia(input);
+  return entreno ? conLineaDeGomas(entreno, input.lineaPrevia) : null;
+}
+
+/** Pone la línea de gomas delante del calentamiento de un entreno de natación, si no está ya. */
+function conLineaDeGomas(entreno: EntrenoDeAsignacion, linea: string | null | undefined): EntrenoDeAsignacion {
+  if (!linea?.trim() || entreno.discipline !== "natacion") return entreno;
+  if (yaLlevaGomas(entreno.piezas.map((p) => p.notacion))) return entreno;
+  return { ...entreno, piezas: [{ parte: "warmup", notacion: linea, sinMedir: true }, ...entreno.piezas] };
+}
+
+function entrenoSinLineaPrevia(input: {
   assignment: AssignmentRow;
   notacionesPorSesion?: NotacionesPorSesion;
 }): EntrenoDeAsignacion | null {

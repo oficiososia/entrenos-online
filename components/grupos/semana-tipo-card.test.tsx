@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 /**
- * «Semana tipo» del grupo (pestaña Grupo): marcar la larga (una) y la calidad
+ * «Semana tipo» del grupo (pestaña Grupo): marcar la larga (hasta dos) y la calidad
  * (hasta el máximo), la diana de 44 px, la propuesta del entrenador cuando el
  * plan no tiene la suya (se guarda al primer toque), y los estados sin plan y
  * de error de lectura, que se dicen. Y POR MESOCICLO: el selector
@@ -55,12 +55,17 @@ describe("SemanaTipoCard", () => {
     expect(boton("Larga de Ciclismo, domingo").textContent).toBe("D");
   });
 
-  it("marcar la larga: una por deporte, otro día la mueve", async () => {
-    ultimoEstado = [{ disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 }];
+  it("marcar la larga: otro día AÑADE una segunda; con dos, lleno", async () => {
+    ultimoEstado = [
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
+      { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
+    ];
     render(<SemanaTipoCard grupoId="g1" leida={ok([{ disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 }])} />);
     fireEvent.click(boton("Larga de Ciclismo, domingo"));
     await waitFor(() => expect(boton("Larga de Ciclismo, domingo").getAttribute("aria-pressed")).toBe("true"));
-    expect(boton("Larga de Ciclismo, sábado").getAttribute("aria-pressed")).toBe("false");
+    expect(boton("Larga de Ciclismo, sábado").getAttribute("aria-pressed")).toBe("true");
+    expect((boton("Larga de Ciclismo, lunes") as HTMLButtonElement).disabled).toBe(true);
+    expect((boton("Larga de Carrera, lunes") as HTMLButtonElement).disabled).toBe(false);
     expect(cambiar).toHaveBeenCalledWith({
       grupoId: "g1",
       planId: "plan-g",

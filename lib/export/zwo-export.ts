@@ -47,6 +47,7 @@ import {
   type NotacionesPorSesion,
 } from "@/lib/publish/piezas-de-asignacion";
 import { unificarEntreno } from "@/lib/publish/entreno-unificado";
+import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
 import { cargarNotacionesDePiezas } from "@/lib/publish/notaciones-de-piezas";
 import { medirNotacion } from "@/lib/publish/medir-notacion";
 import { ficheroDeEntreno, type FicheroDeEntreno } from "@/lib/publish/fichero-entreno";
@@ -131,8 +132,14 @@ function sesionesPiezaDelLote(items: readonly AssignmentWithPhase[]): string[] {
 function ficheroDeAsignacion(
   assignment: AssignmentRow,
   notacionesPorSesion: NotacionesPorSesion,
+  /** Las asignaciones del plan (o del lote): de ellas sale si le toca la línea de gomas. */
+  delDia: readonly AssignmentRow[] = [],
 ): { fichero: FicheroDeEntreno; titulo: string } | null {
-  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion });
+  const entreno = entrenoDeAsignacion({
+    assignment,
+    notacionesPorSesion,
+    lineaPrevia: lineaDeGomasDelDia(assignment, delDia),
+  });
   if (!entreno) return null;
 
   const unificado = unificarEntreno({
@@ -260,7 +267,8 @@ export async function getAssignmentZwo(
   // El calentamiento y la vuelta a la calma que el bloque declara viven en otra
   // tabla: hay que leerlos ANTES de componer, o el fichero sale sin ellos.
   const notaciones = await cargarNotacionesDePiezas(sesionesPiezaDe(assignment));
-  const compuesto = ficheroDeAsignacion(assignment, notaciones);
+  const delDia = periodization.mesocycles.flatMap((m) => m.microcycles.flatMap((mc) => mc.assignments));
+  const compuesto = ficheroDeAsignacion(assignment, notaciones, delDia);
 
   if (compuesto) {
     const { fichero } = compuesto;
@@ -329,8 +337,9 @@ function buildBatch(
   const counts = { zwo: 0, text: 0 };
   const weeks = new Set<number>();
 
+  const delLote = items.map((i) => i.assignment);
   for (const { assignment, phaseName, week } of items) {
-    const compuesto = ficheroDeAsignacion(assignment, notaciones);
+    const compuesto = ficheroDeAsignacion(assignment, notaciones, delLote);
     const date = assignment.scheduled_date;
 
     // Metadatos legibles (nombre de la sesión, disciplina) para el índice.

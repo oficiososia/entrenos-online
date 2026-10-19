@@ -234,7 +234,11 @@ export interface SwimDrill {
   carencias: readonly SwimCarenciaCode[];
   /** El foco, en una línea: qué hay que mirar mientras se hace. */
   focus: string;
-  /** Cues del entrenador (1-3). Lo que se le dice al atleta en el bordillo. */
+  /**
+   * Cues del entrenador (1-3). Lo que se le dice al atleta en el bordillo.
+   * VACÍO solo si él no ha descrito la ejecución (PMD, GAMBRILL, VML): no se
+   * inventa.
+   */
   cues: readonly string[];
   /** Material que APORTA de verdad (vacío = sin material). */
   equipment: readonly SwimEquipment[];
@@ -395,7 +399,10 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     name: "técnica con snorkel",
     // «TUBO» es como llama el entrenador al snorkel (glosario).
     aka: ["snorkel", "nado con snorkel", "tubo frontal", "técnica con tubo", "nado con tubo"],
-    carencias: ["respiracion", "posicion_cuerpo", "agarre_codo_caido"],
+    // 19-oct-2026 (entrenador): SIN `respiracion`. El snorkel la QUITA, no la
+    // entrena; pedir técnica de respiración no debe devolver éste. El id sigue
+    // llamándose `respiracion_snorkel_progresiva` a propósito (ver más abajo).
+    carencias: ["posicion_cuerpo", "agarre_codo_caido"],
     focus: "brazada limpia con la cabeza fuera de la ecuación",
     cues: ["cabeza neutra, mirada al fondo", "sin girar el cuello en ningún momento", "nota la simetría de los dos brazos"],
     equipment: ["snorkel"],
@@ -584,8 +591,8 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     name: "catch-up",
     // «Punto muerto» (`PM`) es el nombre del entrenador para este ejercicio
     // (glosario, `vocabulario-natacion.ts`). OJO: «punto muerto DOBLE» (`PMD`)
-    // es OTRO ejercicio suyo y no es alias de éste — `matchDrillsInText` lo
-    // tapa con `NOT_IN_REPERTOIRE` para que «PMD» no se lea como catch-up.
+    // es OTRO ejercicio suyo (`punto_muerto_doble`) y no es alias de éste —
+    // `matchDrillsInText` deja ganar la coincidencia más larga.
     aka: ["catch up", "relevo", "nado en relevo", "punto muerto", "puntos muertos", "pm"],
     // CORREGIDO (18-oct-2026): estaba también en `entrada_mano`. Su foco, sus
     // cues y su porqué hablan de terminar la brazada y separar los brazos en el
@@ -603,6 +610,58 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     zoneMax: "Z2",
     why: "separa los dos brazos en el tiempo para que cada brazada se complete, en vez de solaparse a medias como pasa cuando la frecuencia se dispara",
   },
+  // ── Ejercicios SUYOS cuya EJECUCIÓN no ha descrito (19-oct-2026) ───────────
+  // El entrenador dictó solo a qué carencias van (PMD, GAMBRILL, VML); NO ha
+  // dicho cómo se hacen. Por eso `cues` va vacío y `focus`/`why` se limitan a
+  // lo dictado: inventar la ejecución sería poner palabras en su boca. Cuando
+  // las dicte, se rellenan aquí (y desaparece la duda de docs/PENDIENTES.md).
+  // Notación y material, del corpus: `8x50 (25 PMD - 25Z2)`, `8x50 (25 GAMBRILL
+  // - 25Z2)`, `600 AL PA VML resp C3` (el VML se nada, con o sin material).
+  {
+    id: "punto_muerto_doble",
+    name: "punto muerto doble",
+    // «PMD» es SU sigla (dictado 2026-08-28). Ojo: «punto muerto» a secas (`PM`)
+    // es el catch-up y es otro ejercicio; `matchDrillsInText` deja ganar al más largo.
+    aka: ["pmd", "puntos muertos dobles"],
+    carencias: ["deslizamiento", "entrada_mano", "rolido_cadera", "posicion_cuerpo"],
+    focus: "ejercicio suyo (PMD); carencias: deslizamiento, entrada de mano, rolido de cadera y posición del cuerpo",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+  },
+  {
+    id: "gambrill",
+    name: "gambrill",
+    aka: ["gambril"],
+    carencias: ["rolido_cadera", "patada"],
+    focus: "ejercicio suyo (GAMBRILL); carencias: rolido de cadera y patada",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+  },
+  {
+    id: "virajes_muy_largos",
+    name: "virajes muy largos",
+    aka: ["vml"],
+    carencias: ["posicion_cuerpo", "deslizamiento", "respiracion", "patada"],
+    focus: "ejercicio suyo (VML); carencias: posición del cuerpo, deslizamiento, respiración y patada",
+    cues: [],
+    equipment: [],
+    mode: "nado",
+    stroke: "crol",
+    repHintM: 50,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+  },
+
   {
     id: "conteo_brazadas",
     name: "conteo de brazadas",
@@ -824,15 +883,6 @@ export function drillAliases(drill: SwimDrill): string[] {
   return [drill.name, ...drill.aka].map(normalizeForMatch);
 }
 
-/**
- * Nombres de ejercicios del ENTRENADOR que NO están en el repertorio pero que
- * contienen dentro el nombre de uno que sí: «punto muerto DOBLE» (`PMD`,
- * glosario dictado el 2026-08-28) no es «punto muerto» (catch-up). Se buscan
- * como un ejercicio más para que TAPEN la coincidencia corta que llevan dentro
- * (ver `matchDrillsInText`) — no cuentan como ejercicio del repertorio.
- */
-const NOT_IN_REPERTOIRE: readonly string[] = ["punto muerto doble", "puntos muertos dobles", "pmd"];
-
 /** Apariciones de `alias` en `hay` como palabra(s) completa(s): [inicio, fin). */
 function aliasSpans(hay: string, alias: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
@@ -860,25 +910,23 @@ function aliasSpans(hay: string, alias: string): Array<[number, number]> {
  *    otra cosa (antes era subcadena pura).
  *  · gana la coincidencia más larga: en «rolido con snorkel» el «snorkel»
  *    que lleva dentro NO cuenta además como «técnica con snorkel», y en
- *    «punto muerto doble» el «punto muerto» no cuenta como catch-up.
+ *    «punto muerto doble» el «punto muerto» no cuenta como catch-up (el
+ *    punto muerto doble es SU ejercicio propio, `punto_muerto_doble`).
  */
 export function matchDrillsInText(text: string | null | undefined): SwimDrill[] {
   const hay = normalizeForMatch(text ?? "");
   if (!hay) return [];
-  const spans: Array<{ id: string | null; start: number; end: number }> = [];
+  const spans: Array<{ id: string; start: number; end: number }> = [];
   for (const drill of SWIM_DRILL_REPERTOIRE) {
     for (const alias of drillAliases(drill)) {
       for (const [start, end] of aliasSpans(hay, alias)) spans.push({ id: drill.id, start, end });
     }
   }
-  for (const name of NOT_IN_REPERTOIRE) {
-    for (const [start, end] of aliasSpans(hay, normalizeForMatch(name))) spans.push({ id: null, start, end });
-  }
-  const survives = (s: { id: string | null; start: number; end: number }) =>
+  const survives = (s: { id: string; start: number; end: number }) =>
     !spans.some(
       (o) => o.id !== s.id && o.start <= s.start && o.end >= s.end && o.end - o.start > s.end - s.start,
     );
-  const ids = new Set(spans.filter((s) => s.id !== null && survives(s)).map((s) => s.id as string));
+  const ids = new Set(spans.filter(survives).map((s) => s.id));
   return SWIM_DRILL_REPERTOIRE.filter((d) => ids.has(d.id));
 }
 

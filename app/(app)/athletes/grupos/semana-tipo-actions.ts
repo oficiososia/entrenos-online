@@ -15,6 +15,7 @@ import { requireUser } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
 import {
+  MAX_LONG_PINS_PER_DISCIPLINE,
   MAX_QUALITY_PINS_PER_DISCIPLINE,
   SLOT_KINDS,
   type DayPreferenceItem,
@@ -42,8 +43,11 @@ const entrada = z.object({
   tipo: z.enum(SLOT_KINDS),
   dia: z.number().int().min(1).max(7),
   activar: z.boolean(),
-  // Larga (una por deporte) + calidad (hasta el máximo) de tres deportes.
-  propuesta: z.array(pin).max(DEPORTES_DE_LA_SEMANA_TIPO.length * (1 + MAX_QUALITY_PINS_PER_DISCIPLINE)).nullish(),
+  // Larga y calidad (hasta su máximo cada una) de tres deportes.
+  propuesta: z
+    .array(pin)
+    .max(DEPORTES_DE_LA_SEMANA_TIPO.length * (MAX_LONG_PINS_PER_DISCIPLINE + MAX_QUALITY_PINS_PER_DISCIPLINE))
+    .nullish(),
 });
 
 export async function cambiarDiaDeLaSemanaTipoAction(input: {

@@ -77,6 +77,8 @@ interface FakeOptions {
   availableDays?: number[] | null;
   /** `athletes.equipment_profile` (JSONB) — material del atleta (v3). */
   equipmentProfile?: Record<string, unknown> | null;
+  /** `microcycles.microcycle_type` persistido por semana (ausente = NULL). */
+  microcycleTypes?: Partial<Record<string, string>>;
   /** Asignaciones planificadas que ya existen en BD. */
   existing?: FakeExistingRow[];
   /** El catálogo de fuerza (v2) todavía no está desplegado en esta BD. */
@@ -169,8 +171,18 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
         case "microcycles":
           return makeChain({
             data: [
-              { id: MICRO_1, week_start: WEEK_1, mesocycle_id: MESO_ID },
-              { id: MICRO_2, week_start: WEEK_2, mesocycle_id: MESO_ID },
+              {
+                id: MICRO_1,
+                week_start: WEEK_1,
+                mesocycle_id: MESO_ID,
+                microcycle_type: opts.microcycleTypes?.[MICRO_1] ?? null,
+              },
+              {
+                id: MICRO_2,
+                week_start: WEEK_2,
+                mesocycle_id: MESO_ID,
+                microcycle_type: opts.microcycleTypes?.[MICRO_2] ?? null,
+              },
             ],
             error: null,
           });
@@ -287,7 +299,9 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
   });
 
   it("la dosis PROGRESA por la escalera inversa: semana 1 → peldaño 0, semana 2 → peldaño 1", async () => {
-    const { supabase, inserted } = makeFakeSupabase();
+    // Las dos semanas son de CARGA (tipo persistido): sin tipar, la 2.ª de un
+    // mesociclo de solo 2 semanas se derivaría como descarga y volvería al 0.
+    const { supabase, inserted } = makeFakeSupabase({ microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" } });
     await assignStrengthSessions(supabase, PERIO_ID);
 
     const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
@@ -341,6 +355,62 @@ describe("assignStrengthSessions — la fuerza llega al calendario (fase 2b)", (
     for (const row of inserted) {
       expect(row.is_manual_override).toBe(true);
     }
+  });
+});
+
+describe("assignStrengthSessions — la DESCARGA vuelve al primer peldaño (decisión del entrenador 2026-10-19)", () => {
+  it("semana REC de un mesociclo de carga → peldaño 0 (3x8 ~65%) en vez del de su posición", async () => {
+    const { supabase, inserted } = makeFakeSupabase({ microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "REC" } });
+    await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1);
+    const w2 = inserted.filter((r) => r.microcycle_id === MICRO_2);
+    // La 2.ª semana ocupa la posición 1 (4x8 sin la regla); como es REC vuelve al 3x8.
+    expect(w1.every((r) => r.custom_description === strengthDoseForStep(0, "circuito").title)).toBe(true);
+    expect(w2.every((r) => r.custom_description === strengthDoseForStep(0, "circuito").title)).toBe(true);
+    expect(w2[0]!.custom_description).toBe('3 x 8 (20) ~65% 1RM. R:20"/3m00');
+  });
+
+  it("título y ejercicios usan el MISMO peldaño: el principal de la semana REC lleva 3x8 al 65%", async () => {
+    // En «específico» (mxs) el principal sí toma la escalera medida (en
+    // adaptación anatómica lleva su banda de fase). Control: la misma semana
+    // en carga lleva el peldaño 1 (4x8 al 70%).
+    const rec = makeFakeSupabase({ phaseCode: "especifico", microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "REC" } });
+    await assignStrengthSessions(rec.supabase, PERIO_ID);
+    const carga = makeFakeSupabase({ phaseCode: "especifico", microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" } });
+    await assignStrengthSessions(carga.supabase, PERIO_ID);
+
+    const principalRec = rec.items.filter((i) => i.principal && i.assignment_id.includes(MICRO_2));
+    const principalCarga = carga.items.filter((i) => i.principal && i.assignment_id.includes(MICRO_2));
+    expect(principalRec.length).toBeGreaterThan(0);
+    for (const it of principalRec) expect([it.sets, it.reps, it.pct_1rm]).toEqual([3, 8, 65]);
+    expect(principalCarga.length).toBeGreaterThan(0);
+    for (const it of principalCarga) expect([it.sets, it.reps, it.pct_1rm]).toEqual([4, 8, 70]);
+  });
+
+  it("el tipo AJUSTE también es descarga", async () => {
+    const { supabase, inserted } = makeFakeSupabase({ microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "AJUSTE" } });
+    await assignStrengthSessions(supabase, PERIO_ID);
+    const w2 = inserted.filter((r) => r.microcycle_id === MICRO_2);
+    expect(w2[0]!.custom_description).toBe(strengthDoseForStep(0, "circuito").title);
+  });
+
+  it("semana REC en MANTENIMIENTO (taper/carrera) → sin cambio: no se baja la carga", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      phaseCode: "descarga",
+      microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "REC" },
+    });
+    await assignStrengthSessions(supabase, PERIO_ID);
+    const w2 = inserted.filter((r) => r.microcycle_id === MICRO_2);
+    // Mantenimiento es acumulado: el peldaño de la posicion 1 (4x8 ~70%), intacto.
+    expect(w2[0]!.custom_description).toBe(strengthDoseForStep(1, "acumulado").title);
+  });
+
+  it("una semana de CARGA con tipo persistido no se toca (la 2.ª sigue en el peldaño 1)", async () => {
+    const { supabase, inserted } = makeFakeSupabase({ microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" } });
+    await assignStrengthSessions(supabase, PERIO_ID);
+    const w2 = inserted.filter((r) => r.microcycle_id === MICRO_2);
+    expect(w2[0]!.custom_description).toBe(strengthDoseForStep(1, "circuito").title);
   });
 });
 

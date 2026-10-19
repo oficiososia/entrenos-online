@@ -12,6 +12,7 @@ import {
   pickRepDistance,
   familyForLevel,
   mainFormsFor,
+  MAIN_FORMS,
   avoidFromSignatures,
   normalizeMainText,
   buildPaddlesSet,
@@ -596,13 +597,31 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
     }
   })
 
-  it("las formas nuevas existen donde deben: pirámides, descendente, mixto, escalera, palas, estilos, aletas", () => {
+  it("las formas nuevas existen donde deben: pirámides, descendente, mixto, escalera, palas, estilos", () => {
     const z4n8 = mainFormsFor({ levelN: 8, objective: "mantenimiento", zone: "Z4" }).map((f) => f.id)
     for (const id of ["piramide_desc", "piramide_asc", "piramide_diamante", "descendente", "mixto", "escalera", "palas", "roto", "compuesto"]) {
       expect(z4n8).toContain(id)
     }
-    expect(mainFormsFor({ levelN: 6, objective: "mantenimiento", zone: "Z5" }).map((f) => f.id)).toContain("estilos")
-    expect(mainFormsFor({ levelN: 6, objective: "mantenimiento", zone: "Z6" }).map((f) => f.id)).toContain("aletas")
+    for (const zone of ["Z2", "Z3"]) {
+      expect(mainFormsFor({ levelN: 6, objective: "mantenimiento", zone }).map((f) => f.id), zone).toContain("estilos")
+    }
+  })
+
+  it("19-oct-2026: sin respaldo en su histórico, no existen la forma `aletas` ni `estilos` en Z5", () => {
+    expect(MAIN_FORMS.map((f) => f.id)).not.toContain("aletas")
+    expect(MAIN_FORMS.find((f) => f.id === "estilos")!.zones).toEqual(["Z2", "Z3"])
+    for (const zone of ["Z5", "Z6", "Z7"]) {
+      for (let n = 1; n <= 10; n++) {
+        const ids = mainFormsFor({ levelN: n, objective: "desarrollo_activar", zone }).map((f) => f.id)
+        expect(ids, `${zone} N${n}`).not.toContain("aletas")
+        if (zone === "Z5") expect(ids, `${zone} N${n}`).not.toContain("estilos")
+      }
+    }
+    // Ningún main generado en Z6-Z7 lleva aletas.
+    for (let seed = 0; seed < 30; seed++) {
+      const p = mainPatternForLevel({ levelN: 8, objective: "desarrollo_activar", zone: "Z6", seed })
+      expect(p.equipment ?? []).not.toContain("aletas")
+    }
   })
 
   it("el techo de complejidad se respeta: un N2 no recibe compuesto, pirámide, roto, mixto ni escalera", () => {

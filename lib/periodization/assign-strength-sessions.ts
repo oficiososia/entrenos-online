@@ -22,8 +22,15 @@
  *      ni `level_id`: una sesion de fuerza no tiene coordenada de catalogo.
  *
  * La dosis progresa por la escalera INVERSA de P12 (`strengthDoseForStep`):
- * peldano = semana dentro del mesociclo. El titulo lo da
- * `buildStrengthSessionPlan` (dosis + notacion del descanso de SU formato).
+ * peldano = semana dentro del mesociclo (`strengthStepForWeek`), CON UNA
+ * EXCEPCION (decision del entrenador, 19-oct-2026): en la semana de DESCARGA de
+ * un mesociclo (3+1) la fuerza vuelve al PRIMER peldano (3x8 ~65%), salvo en
+ * mantenimiento (taper/carrera: «no se baja la carga, se baja el volumen»).
+ * Que semana es de descarga lo decide `resolveDeloadByMicrocycle`, la MISMA
+ * respuesta que usa la escalera de resistencia. La ROTACION de variantes sigue
+ * la semana REAL (`rotationWeek`) para que la descarga no repita la semana 1.
+ * El titulo lo da `buildStrengthSessionPlan` (dosis + notacion del descanso de
+ * SU formato).
  *
  * Tampoco se suma encima del entrenador: una semana con algun entreno suyo
  * (semanas-del-entrenador.ts) no recibe fuerza del motor.
@@ -44,6 +51,8 @@ import {
   type StrengthPlacementDay,
 } from "./strength-volume";
 import { motorPhaseFromTrainingPhaseCode, type MotorPhase } from "./phase-map";
+import { resolveDeloadByMicrocycle } from "./deload-by-microcycle";
+import { strengthStepForWeek } from "./strength-volume";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
 import { shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
@@ -227,13 +236,18 @@ export async function assignStrengthSessions(
   const mesoIds = mesos.map((m) => m.id);
   if (mesoIds.length === 0) return { ok: false, error: "El plan no tiene mesociclos." };
 
-  const { strengthPhaseByMeso, motorPhaseByMeso } = await resolveStrengthPhases(supabase, mesos);
+  const { strengthPhaseByMeso, motorPhaseByMeso, phaseCodeByMeso } = await resolveStrengthPhases(supabase, mesos);
 
   const { data: microRows } = await supabase
     .from("microcycles")
-    .select("id, week_start, mesocycle_id")
+    .select("id, week_start, mesocycle_id, microcycle_type")
     .in("mesocycle_id", mesoIds);
-  const micros = (microRows ?? []) as Array<{ id: string; week_start: string; mesocycle_id: string }>;
+  const micros = (microRows ?? []) as Array<{
+    id: string;
+    week_start: string;
+    mesocycle_id: string;
+    microcycle_type: string | null;
+  }>;
   if (micros.length === 0) return { ok: false, error: "El plan no tiene microciclos." };
   const microIds = micros.map((m) => m.id);
 
@@ -313,7 +327,10 @@ export async function assignStrengthSessions(
   // 5. PELDANO = semana dentro del mesociclo (0-based, por fecha). Es el
   //    contrato de fase 2b: la escalera de fuerza avanza con la semana del
   //    bloque y se acota arriba (strengthDoseForStep) en los mesociclos largos.
-  const stepByMicro = new Map<string, number>();
+  //    `weekIndexByMicro` es esa POSICION real; el peldano de cada semana sale
+  //    mas abajo de `strengthStepForWeek`, que la manda al peldano 0 en la
+  //    DESCARGA (decision del entrenador 2026-10-19).
+  const weekIndexByMicro = new Map<string, number>();
   const byMeso = new Map<string, typeof micros>();
   for (const m of micros) {
     const arr = byMeso.get(m.mesocycle_id);
@@ -323,8 +340,17 @@ export async function assignStrengthSessions(
   for (const arr of byMeso.values()) {
     [...arr]
       .sort((a, b) => a.week_start.localeCompare(b.week_start))
-      .forEach((m, i) => stepByMicro.set(m.id, i));
+      .forEach((m, i) => weekIndexByMicro.set(m.id, i));
   }
+  // ¿Que semanas son de descarga? La MISMA respuesta que la escalera de
+  // resistencia (tipo persistido, o derivado si esta a NULL; fail-soft).
+  const deloadByMicro = await resolveDeloadByMicrocycle(
+    supabase,
+    periodizationId,
+    mesos.map((m) => ({ id: m.id, phaseCode: phaseCodeByMeso.get(m.id) })),
+    micros,
+    "assignStrengthSessions",
+  );
 
   // 6. Fuerza que YA existe: (microciclo, fecha) que no hay que volver a crear.
   //    Solo cuentan las filas que son de fuerza de VERDAD — sin workout, sin
@@ -405,6 +431,7 @@ export async function assignStrengthSessions(
     {
       phase: StrengthPhase;
       step: number;
+      rotationWeek: number;
       sessionIdx: number;
       availableEquipment: StrengthEquipment[] | undefined;
     }
@@ -441,8 +468,14 @@ export async function assignStrengthSessions(
       continue;
     }
 
-    const step = stepByMicro.get(micro.id) ?? 0;
     const phase = strengthPhaseByMeso.get(micro.mesocycle_id) ?? "aa";
+    // Posicion REAL de la semana (rota las variantes) y peldano de la dosis:
+    // en la DESCARGA vuelve al primero, salvo en mantenimiento.
+    const weekIdx = weekIndexByMicro.get(micro.id) ?? 0;
+    const step = strengthStepForWeek(weekIdx, {
+      deload: deloadByMicro.get(micro.id) === true,
+      mantenimiento: phase === "mantenimiento",
+    });
     // Tope compartido dia/sesiones (fix "fuerza apilada" — ver docblock de
     // placeStrengthSessions): MISMO umbral que capSessionsByDays aplica a
     // natacion/ciclismo/carrera al sembrar la foto (seed-plan-volume-core.ts:
@@ -560,13 +593,14 @@ export async function assignStrengthSessions(
       // El indice de sesion DENTRO de la semana rota el movimiento principal
       // entre rodilla y cadera dominante: el entrenador no hace sentadilla
       // pesada dos dias seguidos.
-      planByKey.set(key, { phase, step, sessionIdx, availableEquipment });
+      planByKey.set(key, { phase, step, rotationWeek: weekIdx, sessionIdx, availableEquipment });
       // El TITULO sale de la sesion entera y no solo del peldano: en circuito
       // el entrenador escribe `R:25"/3m00`, en acumulado `R:1m30` (corpus
       // 2024-26). Mismo calculo puro que `insertStrengthItems`, asi que
       // titulo y ejercicios no pueden contarse cosas distintas.
       const sessionTitle = buildStrengthSessionPlan(phase, {
         stepIndex: step,
+        rotationWeek: weekIdx,
         sessionIndexInWeek: sessionIdx,
         availableEquipment,
       }).title;
@@ -655,9 +689,15 @@ export async function assignStrengthSessions(
 async function resolveStrengthPhases(
   supabase: SupabaseLike,
   mesos: ReadonlyArray<{ id: string; phase_id: number | null; order_index: number | null }>,
-): Promise<{ strengthPhaseByMeso: Map<string, StrengthPhase>; motorPhaseByMeso: Map<string, MotorPhase> }> {
+): Promise<{
+  strengthPhaseByMeso: Map<string, StrengthPhase>;
+  motorPhaseByMeso: Map<string, MotorPhase>;
+  /** `training_phases.code` de cada mesociclo (para derivar la descarga). */
+  phaseCodeByMeso: Map<string, string | null>;
+}> {
   const strengthPhaseByMeso = new Map<string, StrengthPhase>();
   const motorPhaseByMeso = new Map<string, MotorPhase>();
+  const phaseCodeByMeso = new Map<string, string | null>();
 
   const { data: phaseRows } = await supabase.from("training_phases").select("id, code");
   const codeById = new Map(
@@ -685,10 +725,11 @@ async function resolveStrengthPhases(
       m.phase_id != null ? codeById.get(m.phase_id) : null,
     );
     motorPhaseByMeso.set(m.id, motor);
+    phaseCodeByMeso.set(m.id, m.phase_id != null ? (codeById.get(m.phase_id) ?? null) : null);
     strengthPhaseByMeso.set(m.id, strengthPhaseForMotorPhase(motor, runIndex));
   }
 
-  return { strengthPhaseByMeso, motorPhaseByMeso };
+  return { strengthPhaseByMeso, motorPhaseByMeso, phaseCodeByMeso };
 }
 
 /**
@@ -709,6 +750,7 @@ async function insertStrengthItems(
     {
       phase: StrengthPhase;
       step: number;
+      rotationWeek: number;
       sessionIdx: number;
       availableEquipment: StrengthEquipment[] | undefined;
     }
@@ -742,6 +784,7 @@ async function insertStrengthItems(
     if (!plan) continue;
     const session = buildStrengthSession(plan.phase, {
       stepIndex: plan.step,
+      rotationWeek: plan.rotationWeek,
       sessionIndexInWeek: plan.sessionIdx,
       availableEquipment: plan.availableEquipment,
     });

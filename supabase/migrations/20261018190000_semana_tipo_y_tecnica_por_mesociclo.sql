@@ -28,11 +28,13 @@
 --     propia vacía se guarda como {"carencias": [], "nota": null}.
 --   · `mesocycle_day_preferences` — los días de la semana tipo propia de un
 --     mesociclo, con las MISMAS reglas que la tabla base tras
---     20260803161121_day_preferences_multi_quality: la larga ÚNICA por
---     disciplina (índice único parcial) y la calidad una fila por día (UNIQUE
---     con day_of_week; el tope de MAX_QUALITY_PINS_PER_DISCIPLINE lo imponen el
---     código y zod, como en la base). Cuelga del mesociclo con ON DELETE
---     CASCADE: si el mapa quita un bloque, se va su semana tipo.
+--     20260803161121_day_preferences_multi_quality y 20261019120000_larga_hasta_dos:
+--     la larga y la calidad, una fila por día (UNIQUE con day_of_week); los
+--     topes (MAX_LONG_PINS_PER_DISCIPLINE = 2 de larga,
+--     MAX_QUALITY_PINS_PER_DISCIPLINE = 3 de calidad) los imponen el código y
+--     zod, como en la base. SIN índice de «larga única»: el entrenador pidió
+--     poder marcar hasta 2 días de larga (19-oct-2026). Cuelga del mesociclo
+--     con ON DELETE CASCADE: si el mapa quita un bloque, se va su semana tipo.
 --   · RLS: `fn_mesocycle_managed_by_coach(mesocycle_id)`, el helper SECURITY
 --     DEFINER que ya usan las otras tablas hijas de `mesocycles`
 --     (`mesocycle_discipline_intent`, 20261014163000): resuelve mesociclo →
@@ -78,13 +80,8 @@ create table if not exists public.mesocycle_day_preferences (
   constraint mesocycle_day_preferences_pin_day_key unique (mesocycle_id, discipline_id, slot_kind, day_of_week)
 );
 
--- La LARGA, única por (mesociclo, disciplina): mismo criterio y nombre-espejo que la base.
-create unique index if not exists mesocycle_day_preferences_larga_unica_idx
-  on public.mesocycle_day_preferences (mesocycle_id, discipline_id)
-  where slot_kind = 'larga';
-
 comment on table public.mesocycle_day_preferences is
-  'Semana tipo PROPIA de un mesociclo (18-oct-2026): qué día va la larga (única por disciplina) y qué días —hasta 3, una fila por día— la calidad de cada disciplina. Solo cuenta si mesocycles.semana_tipo_propia; si no, rige la del plan (periodization_day_preferences).';
+  'Semana tipo PROPIA de un mesociclo (18-oct-2026): qué días van la larga (normalmente 1, hasta 2 por disciplina) y qué días —hasta 3— la calidad de cada disciplina, una fila por día; topes en código/zod, no en SQL. Solo cuenta si mesocycles.semana_tipo_propia; si no, rige la del plan (periodization_day_preferences).';
 
 alter table public.mesocycle_day_preferences enable row level security;
 

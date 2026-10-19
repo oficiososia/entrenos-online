@@ -5,8 +5,9 @@
  * PLAN A PLAN en `periodization_day_preferences`; esta pieza permite
  * declararlo UNA vez por coach (`coach_week_pattern`, migración
  * 20260803110000) y que cada plan nuevo NAZCA con él sembrado. Modelo
- * MULTI-CALIDAD (el de day-preferences.ts): larga única por disciplina,
- * calidad hasta MAX_QUALITY_PINS_PER_DISCIPLINE días por disciplina.
+ * MULTI-CALIDAD (el de day-preferences.ts): larga hasta
+ * MAX_LONG_PINS_PER_DISCIPLINE días por disciplina (lo normal es 1) y calidad
+ * hasta MAX_QUALITY_PINS_PER_DISCIPLINE.
  *
  * Contrato default → plan:
  *  - El default se COPIA al crear el plan (createPeriodization →
@@ -37,7 +38,7 @@
  */
 
 import {
-  MAX_QUALITY_PINS_PER_DISCIPLINE,
+  maxPinsPorTipo,
   SLOT_KINDS,
   fetchDayPreferences,
   sembrarPinesEnElPlan,
@@ -76,10 +77,10 @@ export type CoachWeekPatternItem = DayPreferenceItem;
  *    se omite (si el coach ya clavó "calidad de carrera el jueves" en este
  *    plan, la siembra no le añade más días de calidad de carrera: la
  *    preferencia explícita gana el par completo).
- *  - MULTI-CALIDAD: la larga sigue única por disciplina (primera aparición
- *    gana); la calidad admite hasta MAX_QUALITY_PINS_PER_DISCIPLINE días por
- *    disciplina — se deduplican días repetidos y se recorta al tope
- *    conservando el orden de aparición.
+ *  - MULTI-DÍA: la larga admite hasta MAX_LONG_PINS_PER_DISCIPLINE días por
+ *    disciplina y la calidad hasta MAX_QUALITY_PINS_PER_DISCIPLINE (`maxPinsPorTipo`)
+ *    — se deduplican días repetidos y se recorta al tope conservando el orden
+ *    de aparición.
  *  - Defensivo con datos crudos: slot_kind fuera de dominio o día fuera de
  *    1-7 se descartan.
  *  - Orden determinista (disciplina, slot_kind, día), mismo criterio que
@@ -95,9 +96,8 @@ export function mergeDefaultsIntoPlan(args: {
     (args.existingPlanPreferences ?? []).map((p) => `${p.disciplineCode}::${p.slotKind}`),
   );
 
-  const seenLarga = new Set<string>(); // disciplina — la larga sigue única
-  const seenQualityDay = new Set<string>(); // disciplina::día — sin días repetidos
-  const qualityCount = new Map<string, number>(); // disciplina → nº de pines de calidad
+  const seenDay = new Set<string>(); // disciplina::tipo::día — sin días repetidos
+  const count = new Map<string, number>(); // disciplina::tipo → nº de pines
 
   const out: CoachWeekPatternItem[] = [];
   for (const d of args.coachDefaults) {
@@ -106,17 +106,13 @@ export function mergeDefaultsIntoPlan(args: {
     if (!Number.isInteger(d.dayOfWeek) || d.dayOfWeek < 1 || d.dayOfWeek > 7) continue;
     if (takenPairs.has(`${d.disciplineCode}::${d.slotKind}`)) continue;
 
-    if (d.slotKind === "larga") {
-      if (seenLarga.has(d.disciplineCode)) continue;
-      seenLarga.add(d.disciplineCode);
-    } else {
-      const dayKey = `${d.disciplineCode}::${d.dayOfWeek}`;
-      if (seenQualityDay.has(dayKey)) continue;
-      const count = qualityCount.get(d.disciplineCode) ?? 0;
-      if (count >= MAX_QUALITY_PINS_PER_DISCIPLINE) continue;
-      seenQualityDay.add(dayKey);
-      qualityCount.set(d.disciplineCode, count + 1);
-    }
+    const dayKey = `${d.disciplineCode}::${d.slotKind}::${d.dayOfWeek}`;
+    if (seenDay.has(dayKey)) continue;
+    const pairKey = `${d.disciplineCode}::${d.slotKind}`;
+    const n = count.get(pairKey) ?? 0;
+    if (n >= maxPinsPorTipo(d.slotKind)) continue;
+    seenDay.add(dayKey);
+    count.set(pairKey, n + 1);
     out.push({ disciplineCode: d.disciplineCode, slotKind: d.slotKind, dayOfWeek: d.dayOfWeek });
   }
 

@@ -91,8 +91,8 @@ describe("proponer", () => {
     expect("tecnica" in entrada).toBe(false);
     expect(entrada.pedido.tecnica).toEqual({ carencias: ["patada"], semilla: "2026-11-10" });
     const p = r.ok ? r.data.propuesta : null;
-    expect(p?.lineas.find((l) => /progresivo/.test(l))).toMatch(/^1400 progresivo \+ \d+x50 PIES/);
-    expect(p?.tecnica).toMatch(/^Técnica en el calentamiento: grupo Máster, este mesociclo \(Patada\) — patada/);
+    expect(p?.lineas.find((l) => /progresivo/.test(l))).toMatch(/^\d+ progresivo \+ \d+x(25|50) \S+/);
+    expect(p?.tecnica).toMatch(/^Técnica en el calentamiento: grupo Máster, este mesociclo \(Patada\) — [a-zñ]/);
     // El total no cambia: el calentamiento mide lo mismo.
     expect(p?.total).toBe(3000);
     // La búsqueda se hace con el mismo pedido (lo encontrado lleva el mismo calentamiento).

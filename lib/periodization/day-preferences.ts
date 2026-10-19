@@ -8,8 +8,14 @@
  * MODELO MULTI-CALIDAD (mismo contrato en las 3 tablas hermanas —
  * periodization_day_preferences / coach_week_pattern / template_week_pattern):
  *
- *  - 'larga'   → sigue siendo ÚNICA por disciplina (índice único parcial sobre
- *                slot_kind='larga'): fijar otro día MUEVE el pin.
+ *  - 'larga'   → lo normal es UNA por disciplina, pero admite hasta
+ *                MAX_LONG_PINS_PER_DISCIPLINE (2, decisión del entrenador
+ *                19-oct-2026: «por si acaso en algún momento»). Fijar otro día
+ *                AÑADE un pin, como en la calidad; con el tope, quita uno antes.
+ *                Hasta 20261019120000_larga_hasta_dos el índice único parcial
+ *                `periodization_day_preferences_larga_unica_idx` la limitaba a
+ *                1: sin esa migración la 2ª larga se rechaza con
+ *                LARGA_DOBLE_MIGRATION_PENDING_MESSAGE (fail-soft).
  *  - 'calidad' → hasta MAX_QUALITY_PINS_PER_DISCIPLINE días por disciplina
  *                (UNIQUE por …+day_of_week). Fijar otro día AÑADE un pin; el
  *                tope de 3 lo imponen zod/estas funciones, no SQL (un CHECK
@@ -55,6 +61,36 @@ export type SlotKind = (typeof SLOT_KINDS)[number];
  * disciplina que además el scheduler separa ≥48h) no da para más de 3.
  */
 export const MAX_QUALITY_PINS_PER_DISCIPLINE = 3;
+
+/**
+ * Tope de días de LARGA por (scope, disciplina). Lo normal sigue siendo 1; el
+ * entrenador pidió poder marcar 2 «por si acaso» (19-oct-2026). Parámetro con
+ * nombre, no un 2 suelto: el tope vive aquí y en los zod, no en SQL (mismo
+ * criterio que la calidad). Qué hace el motor con la 2ª larga: ver la cabecera
+ * de `ScheduleConstraints.pinnedDays` (session-scheduler.ts).
+ */
+export const MAX_LONG_PINS_PER_DISCIPLINE = 2;
+
+/** Tope de días marcados de un tipo de slot por disciplina (la única fuente). */
+export function maxPinsPorTipo(slotKind: SlotKind): number {
+  return slotKind === "larga" ? MAX_LONG_PINS_PER_DISCIPLINE : MAX_QUALITY_PINS_PER_DISCIPLINE;
+}
+
+/** Nombre humano del tipo para los mensajes («larga» / «calidad»). */
+const NOMBRE_DEL_TIPO: Record<SlotKind, string> = { larga: "larga", calidad: "calidad" };
+
+/** Mensaje de tope alcanzado, el mismo para el servidor y para la tarjeta. */
+export function mensajeDeTope(slotKind: SlotKind): string {
+  return `Máximo ${maxPinsPorTipo(slotKind)} días de ${NOMBRE_DEL_TIPO[slotKind]} por disciplina. Quita uno antes de fijar otro.`;
+}
+
+/**
+ * Mensaje honesto cuando el INSERT de la 2ª larga choca con el índice único
+ * VIEJO (BD sin la migración 20261019120000_larga_hasta_dos aplicada). La
+ * página nunca rompe: la 2ª larga no se guarda y el aviso dice por qué.
+ */
+export const LARGA_DOBLE_MIGRATION_PENDING_MESSAGE =
+  "Este entorno aún permite una sola larga por disciplina: falta aplicar la migración pendiente (20261019120000_larga_hasta_dos). Quita la larga actual para moverla, o aplica la migración para marcar hasta 2 días.";
 
 /**
  * Mensaje honesto cuando el INSERT del 2º pin de calidad choca con el UNIQUE
@@ -221,17 +257,17 @@ export type PinWriteOutcome = { ok: true } | { ok: false; error: string; code?: 
 /**
  * Núcleo genérico "fijar pin" sobre cualquiera de las tablas hermanas de
  * patrón semanal. `scope` son las columnas de dueño (`{periodization_id}` en
- * la tabla del plan, `{coach_id}` en la del coach). Semántica por slot:
+ * la tabla del plan, `{mesocycle_id}` en la del mesociclo). Semántica, igual
+ * para los dos tipos de slot (la larga dejó de ser «mover» el 19-oct-2026):
+ * AÑADE un día hasta `maxPinsPorTipo(slotKind)`.
  *
- *  - 'larga' (única por disciplina): UPDATE del día si ya hay fila (un solo
- *    statement, atómico — sin ventana borrar-e-insertar) e INSERT si no.
- *  - 'calidad' (hasta MAX_QUALITY_PINS_PER_DISCIPLINE): AÑADE un día.
- *    · día ya fijado → `{ok: true}` idempotente (la rejilla resuelve el
- *      toggle-off con `removePinCore`, no aquí);
- *    · tope alcanzado → error legible sin tocar la BD;
- *    · 23505 con OTROS días ya fijados → `legacyUniqueMessage` (esquema viejo
- *      de 3 columnas; ver cabecera del módulo — con el esquema nuevo ese
- *      23505 es imposible porque el día repetido se corta antes).
+ *  - día ya fijado → `{ok: true}` idempotente (la rejilla resuelve el
+ *    toggle-off con `removePinCore`, no aquí);
+ *  - tope alcanzado → error legible sin tocar la BD;
+ *  - 23505 con OTROS días ya fijados → esquema VIEJO: `legacyUniqueMessage`
+ *    (calidad: UNIQUE de 3 columnas) o `legacyLargaMessage` (larga: índice
+ *    único parcial). Con el esquema nuevo ese 23505 es imposible porque el
+ *    día repetido se corta antes.
  */
 export async function addOrMovePinCore(
   supabase: SupabaseLike,
@@ -241,8 +277,10 @@ export async function addOrMovePinCore(
     disciplineId: number;
     slotKind: SlotKind;
     dayOfWeek: number;
-    /** Mensaje para el choque con el UNIQUE viejo (solo alcanzable en la tabla del plan). */
+    /** Mensaje para el choque con el UNIQUE viejo de la calidad (solo alcanzable en la tabla del plan). */
     legacyUniqueMessage: string;
+    /** Ídem para el índice único viejo de la larga; por defecto `legacyUniqueMessage`. */
+    legacyLargaMessage?: string;
   },
 ): Promise<PinWriteOutcome> {
   const baseRow = {
@@ -251,27 +289,8 @@ export async function addOrMovePinCore(
     slot_kind: args.slotKind,
   };
 
-  if (args.slotKind === "larga") {
-    // MOVER si existe: un UPDATE es un statement único (sin ventana en la que
-    // el pin "desaparezca" si la 2ª mitad falla, a diferencia de delete+insert)
-    // y funciona idéntico con el esquema viejo y el nuevo. El scope (dueño) se
-    // aplica PRIMERO — mismo orden de filtros que las escrituras previas.
-    let update = supabase.from(args.table).update({ day_of_week: args.dayOfWeek });
-    for (const [col, val] of Object.entries(args.scope)) update = update.eq(col, val);
-    update = update.eq("discipline_id", args.disciplineId).eq("slot_kind", args.slotKind);
-    const { data: moved, error: moveError } = await update.select("id");
-    if (moveError) return { ok: false, error: moveError.message, code: moveError.code };
-    if (((moved ?? []) as unknown[]).length > 0) return { ok: true };
-
-    const { error: insertError } = await supabase
-      .from(args.table)
-      .insert({ ...baseRow, day_of_week: args.dayOfWeek });
-    if (insertError) return { ok: false, error: insertError.message, code: insertError.code };
-    return { ok: true };
-  }
-
-  // 'calidad': leer los días ya fijados — sirve para el toggle idempotente,
-  // para el tope de 3 y para interpretar un 23505 sin mirar constraints.
+  // Leer los días ya fijados — sirve para el toggle idempotente, para el tope
+  // y para interpretar un 23505 sin mirar constraints.
   let query = supabase.from(args.table).select("day_of_week");
   for (const [col, val] of Object.entries(args.scope)) query = query.eq(col, val);
   query = query.eq("discipline_id", args.disciplineId).eq("slot_kind", args.slotKind);
@@ -280,11 +299,8 @@ export async function addOrMovePinCore(
 
   const days = ((existing ?? []) as Array<{ day_of_week: number }>).map((r) => r.day_of_week);
   if (days.includes(args.dayOfWeek)) return { ok: true };
-  if (days.length >= MAX_QUALITY_PINS_PER_DISCIPLINE) {
-    return {
-      ok: false,
-      error: `Máximo ${MAX_QUALITY_PINS_PER_DISCIPLINE} días de calidad por disciplina. Quita uno antes de fijar otro.`,
-    };
+  if (days.length >= maxPinsPorTipo(args.slotKind)) {
+    return { ok: false, error: mensajeDeTope(args.slotKind) };
   }
 
   const { error: insertError } = await supabase
@@ -292,9 +308,11 @@ export async function addOrMovePinCore(
     .insert({ ...baseRow, day_of_week: args.dayOfWeek });
   if (insertError) {
     if (insertError.code === "23505" && days.length > 0) {
-      // Esquema VIEJO (UNIQUE sin day_of_week): el modelo nuevo no puede
-      // producir este 23505 (día repetido → salida idempotente de arriba).
-      return { ok: false, error: args.legacyUniqueMessage, code: insertError.code };
+      // Esquema VIEJO: el modelo nuevo no puede producir este 23505 (día
+      // repetido → salida idempotente de arriba).
+      const legacy =
+        args.slotKind === "larga" ? (args.legacyLargaMessage ?? args.legacyUniqueMessage) : args.legacyUniqueMessage;
+      return { ok: false, error: legacy, code: insertError.code };
     }
     return { ok: false, error: insertError.message, code: insertError.code };
   }
@@ -303,9 +321,8 @@ export async function addOrMovePinCore(
 
 /**
  * Núcleo genérico "quitar pin". `dayOfWeek` acota el borrado a UN día (el
- * toggle-off de un pin de calidad concreto); sin él cae el par
- * (disciplina, slot) completo — el único caso legítimo hoy es la larga (única)
- * y el botón "limpiar disciplina" si algún día existe.
+ * toggle-off de un pin concreto); sin él cae el par (disciplina, slot)
+ * completo — el botón "limpiar disciplina" si algún día existe.
  */
 export async function removePinCore(
   supabase: SupabaseLike,
@@ -327,10 +344,9 @@ export async function removePinCore(
 }
 
 /**
- * Fija el pin de `disciplineCode`+`slotKind` en el día indicado.
- * 'larga' MUEVE (única por disciplina); 'calidad' AÑADE (hasta 3 días por
- * disciplina, ver `addOrMovePinCore` para la semántica completa y el
- * fail-soft del esquema viejo).
+ * Fija el pin de `disciplineCode`+`slotKind` en el día indicado: AÑADE un
+ * día (larga hasta 2, calidad hasta 3 por disciplina; ver `addOrMovePinCore`
+ * para la semántica completa y el fail-soft del esquema viejo).
  */
 export async function upsertDayPreference(
   supabase: SupabaseLike,
@@ -347,6 +363,7 @@ export async function upsertDayPreference(
     slotKind: input.slotKind,
     dayOfWeek: input.dayOfWeek,
     legacyUniqueMessage: MULTI_QUALITY_MIGRATION_PENDING_MESSAGE,
+    legacyLargaMessage: LARGA_DOBLE_MIGRATION_PENDING_MESSAGE,
   });
   return result.ok ? { ok: true } : { ok: false, error: result.error, code: result.code };
 }
@@ -430,6 +447,29 @@ export async function sembrarPinesEnElPlan(
     ignoreDuplicates: true, // ON CONFLICT DO NOTHING: lo explícito gana
   });
   if (!insertErr) return { ok: true, seeded: rows.length };
+  if (insertErr.code === "23505") {
+    // Índice único VIEJO de la larga (sin 20261019120000_larga_hasta_dos): una
+    // 2ª larga de la misma disciplina choca. Se reintenta con SOLO la primera
+    // larga (por día) de cada disciplina; lo demás se siembra igual.
+    console.warn(
+      "[sembrarPinesEnElPlan] migración de la 2ª larga pendiente: la siembra se queda con 1 larga por disciplina.",
+    );
+    const vistas = new Set<number>();
+    const unaLarga = [...rows]
+      .sort((a, b) => a.day_of_week - b.day_of_week)
+      .filter((r) => {
+        if (r.slot_kind !== "larga") return true;
+        if (vistas.has(r.discipline_id)) return false;
+        vistas.add(r.discipline_id);
+        return true;
+      });
+    const { error: retryErr } = await supabase.from("periodization_day_preferences").upsert(unaLarga, {
+      onConflict: "periodization_id,discipline_id,slot_kind,day_of_week",
+      ignoreDuplicates: true,
+    });
+    if (retryErr) return { ok: false, error: retryErr.message, code: retryErr.code };
+    return { ok: true, seeded: unaLarga.length };
+  }
   if (insertErr.code !== "42P10") return { ok: false, error: insertErr.message, code: insertErr.code };
 
   console.warn(

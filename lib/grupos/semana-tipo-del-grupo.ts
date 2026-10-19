@@ -2,10 +2,10 @@
  * semana-tipo-del-grupo.ts — LA SEMANA TIPO DEL GRUPO, lo puro (decisión del
  * entrenador, 18-oct-2026): qué día va la LARGA y qué días la CALIDAD de cada
  * deporte, en el plan del grupo. Mismo modelo que el plan de un atleta
- * (`lib/periodization/day-preferences.ts`): la larga es única por disciplina
- * (marcar otro día la MUEVE) y la calidad admite hasta
- * `MAX_QUALITY_PINS_PER_DISCIPLINE` días (marcar otro la AÑADE; tocar uno
- * marcado lo QUITA).
+ * (`lib/periodization/day-preferences.ts`): la larga admite hasta
+ * `MAX_LONG_PINS_PER_DISCIPLINE` días (lo normal es 1) y la calidad hasta
+ * `MAX_QUALITY_PINS_PER_DISCIPLINE` (marcar otro AÑADE; tocar uno marcado lo
+ * QUITA).
  *
  *   · `alternarDia` — el gesto de un chip: el estado siguiente y si se activa
  *     o se quita (lo que la escritura tiene que hacer), o `tope` si ya hay el
@@ -21,7 +21,7 @@
 
 import { mergeDefaultsIntoPlan, type CoachWeekPatternItem } from "@/lib/periodization/coach-week-pattern";
 import {
-  MAX_QUALITY_PINS_PER_DISCIPLINE,
+  maxPinsPorTipo,
   type DayPreferenceItem,
   type SlotKind,
 } from "@/lib/periodization/day-preferences";
@@ -54,8 +54,8 @@ function ordenar(prefs: DayPreferenceItem[]): DayPreferenceItem[] {
 /**
  * Tocar el chip (disciplina, tipo, día). PURA.
  *  · día marcado → se quita (`activar: false`);
- *  · larga sin marcar → se mueve a ese día (la larga es única);
- *  · calidad sin marcar → se añade, salvo que ya haya el máximo (`tope`).
+ *  · sin marcar → se añade, salvo que ya haya el máximo del tipo (`tope`:
+ *    2 de larga, 3 de calidad).
  */
 export function alternarDia(
   prefs: readonly DayPreferenceItem[],
@@ -68,20 +68,19 @@ export function alternarDia(
   if (marcados.includes(dia)) {
     return { ok: true, activar: false, prefs: prefs.filter((p) => !(esDeEste(p) && p.dayOfWeek === dia)) };
   }
-  if (tipo === "calidad" && marcados.length >= MAX_QUALITY_PINS_PER_DISCIPLINE) {
+  if (marcados.length >= maxPinsPorTipo(tipo)) {
     return { ok: false, motivo: "tope" };
   }
-  const base = tipo === "larga" ? prefs.filter((p) => !esDeEste(p)) : [...prefs];
   return {
     ok: true,
     activar: true,
-    prefs: ordenar([...base, { disciplineCode: disciplina, slotKind: tipo, dayOfWeek: dia }]),
+    prefs: ordenar([...prefs, { disciplineCode: disciplina, slotKind: tipo, dayOfWeek: dia }]),
   };
 }
 
 /**
  * La semana tipo del entrenador como propuesta para el grupo: solo las tres
- * disciplinas, larga única, calidad hasta el máximo y sin días repetidos (las
+ * disciplinas, larga y calidad hasta su máximo y sin días repetidos (las
  * reglas de `mergeDefaultsIntoPlan`, sin preferencias del plan). PURA.
  */
 export function propuestaDelEntrenador(items: readonly CoachWeekPatternItem[]): DayPreferenceItem[] {
