@@ -26,6 +26,7 @@ function fila(input: {
   id: string;
   date?: string;
   time?: string | null;
+  status?: AssignmentRow["status"];
   disc?: string;
   description?: string;
   marcoAntes?: string[];
@@ -39,7 +40,7 @@ function fila(input: {
     workout_id: 1,
     session_id: null,
     custom_description: null,
-    status: "planned",
+    status: input.status ?? "planned",
     athlete_feedback: null,
     athlete_rpe: null,
     athlete_feeling: null,
@@ -140,6 +141,32 @@ describe("lineaDeGomasDelDia · solo nado, solo la primera del día", () => {
     expect(esPrimeraSesionDeNado(hoy, [hoy, manana])).toBe(true);
     expect(esPrimeraSesionDeNado(manana, [hoy, manana])).toBe(true);
     expect(asignacionesDelDia([hoy, manana], "2026-10-21").map((a) => a.id)).toEqual(["m"]);
+  });
+
+  it("si se salta el primer nado del día, la línea pasa al siguiente (19-oct)", () => {
+    const primera = fila({ id: "p", time: "07:00:00", status: "skipped" });
+    const segunda = fila({ id: "s", time: "18:00:00" });
+    const dia = [primera, segunda];
+    expect(lineaDeGomasDelDia(primera, dia)).toBeNull();
+    expect(lineaDeGomasDelDia(segunda, dia)).toBe(LINEA);
+  });
+
+  it("si están saltadas las dos, ninguna lleva la línea", () => {
+    const a = fila({ id: "a", time: "07:00:00", status: "skipped" });
+    const b = fila({ id: "b", time: "18:00:00", status: "skipped" });
+    expect(lineaDeGomasDelDia(a, [a, b])).toBeNull();
+    expect(lineaDeGomasDelDia(b, [a, b])).toBeNull();
+  });
+
+  it("completada o planificada sigue contando; sin estado se comporta como antes", () => {
+    const hecha = fila({ id: "h", time: "07:00:00", status: "completed" });
+    const otra = fila({ id: "o", time: "18:00:00" });
+    expect(lineaDeGomasDelDia(hecha, [hecha, otra])).toBe(LINEA);
+    expect(lineaDeGomasDelDia(otra, [hecha, otra])).toBeNull();
+    const x: AsignacionParaGomas = { id: "x", scheduled_date: "2026-10-20", scheduled_time: "07:00:00", session: { discipline: { code: "natacion" } } };
+    const y: AsignacionParaGomas = { id: "y", scheduled_date: "2026-10-20", scheduled_time: "18:00:00", session: { discipline: { code: "natacion" } } };
+    expect(lineaDeGomasDelDia(x, [x, y])).toBe(LINEA);
+    expect(lineaDeGomasDelDia(y, [x, y])).toBeNull();
   });
 
   it("sirve una sesión compuesta de nado", () => {

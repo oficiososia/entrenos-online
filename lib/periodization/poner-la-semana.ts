@@ -58,6 +58,7 @@ import {
   type SesionTipo,
   type TipoDeSesion,
 } from "./mini-semana";
+import { zonasEnOrdenDelMotor } from "./motor-de-la-mini-semana";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { celdaASuNivel, largaDeSuBiblioteca, peldanoDeSuSemana, type CatalogoDeCeldas } from "./celda-a-su-nivel";
 import type { MotivoDeProyeccion, SemanaDestino } from "./proyectar-semana";
@@ -208,6 +209,8 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
   const excluir = new Set<number>();
   const enVispera = new Map<number, number>();
   const sesionesDeVispera = (d: number) => enVispera.get(d) ?? 0;
+  // Multi-zona: el orden de zonas que el motor le daría (misma regla de reparto).
+  const ordenDelMotor = zonasEnOrdenDelMotor(e.sesiones);
 
   return enOrden(e.sesiones).map((s, i): LineaDePoner => {
     const fecha = shiftIso(e.weekStart, s.dia - 1);
@@ -262,10 +265,17 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
     const intencion = (motivo: MotivoDeIntencion): LineaDePoner => ({ ...base, estado: "intencion", motivo, duracionS });
     if (zonas.length === 0) return intencion("sin_zona");
     const semilla = e.semana.weekInBlock + SEMILLA_BASE + i * SEMILLA_PASO;
-    const hallado =
-      s.tipo === "larga"
-        ? largaDeSuBiblioteca(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, zonas, excluir)
-        : celdaASuNivel(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, zonas, excluir, semilla);
+    // Prueba sus zonas en el orden del motor y toma la primera con entreno suyo.
+    const zonasAProbar = zonas.length > 1 ? (ordenDelMotor.get(s.id) ?? zonas) : zonas;
+    let hallado: ReturnType<typeof celdaASuNivel> = null;
+    if (s.tipo === "larga") {
+      for (const z of zonasAProbar) {
+        hallado = largaDeSuBiblioteca(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, [z], excluir);
+        if (hallado) break;
+      }
+    } else {
+      hallado = celdaASuNivel(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, zonasAProbar, excluir, semilla);
+    }
     if (!hallado) return intencion("sin_entreno");
 
     const p = peldanoDeSuSemana(e.catalogo.index, e.semana, hallado.block, s.id, e.elecciones?.get(s.id));

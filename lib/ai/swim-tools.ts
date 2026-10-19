@@ -45,6 +45,7 @@ import { generateSwimTechniqueBlock } from "@/lib/ai/swim/technique-block";
 import { carenciaConGuardadas } from "@/lib/athletes/tecnica-natacion";
 import { leerTecnicaDelTurno } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
+import { piscinaQueManda } from "@/lib/athletes/piscina-natacion";
 
 /**
  * LA PISCINA DEL TURNO (17-oct): la que diga el coach (`pool_length_m`)
@@ -55,10 +56,11 @@ import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
 async function piscinaParaElTurno(
   supabase: Awaited<ReturnType<typeof createClient>>,
   input: { pool_length_m?: 25 | 50; athlete_id?: string; group_id?: string },
-): Promise<{ piscina: 25 | 50; aviso: string | null }> {
-  if (input.pool_length_m) return { piscina: input.pool_length_m, aviso: null };
+): Promise<{ piscina: 25 | 50; aviso: string | null; /** ¿la dijo el coach o la tiene guardada? (si no, es el 25 por defecto) */ definida: boolean }> {
+  if (input.pool_length_m) return { piscina: input.pool_length_m, aviso: null, definida: true };
   const r = await leerPiscinaDelTurno(supabase, { athleteId: input.athlete_id ?? null, groupId: input.group_id ?? null });
-  return { piscina: r.piscina ?? 25, aviso: r.aviso };
+  const manda = piscinaQueManda(null, r.piscina);
+  return { piscina: manda ?? 25, aviso: r.aviso, definida: manda != null };
 }
 
 /** Los campos del turno para la piscina guardada (como en la técnica guardada). */
@@ -352,6 +354,7 @@ export const varySwimSessionTool = tool({
       .describe("Debilidad/foco a trabajar (p.ej. 'arrastra las piernas', 'respiración', 'mala posición')."),
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    ...turnoParaLaPiscina,
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
     methodology_code: z
       .string()
@@ -365,6 +368,8 @@ export const varySwimSessionTool = tool({
     focus,
     level_n,
     pool_length_m,
+    athlete_id,
+    group_id,
     equipment_available,
     methodology_code,
   }) => {
@@ -372,6 +377,9 @@ export const varySwimSessionTool = tool({
     if (!loaded.ok) return { error: loaded.error };
 
     const supabase = await createClient();
+    // Piscina: la dicha, la guardada del atleta/grupo, la del entreno de origen, 25.
+    const turno = await piscinaParaElTurno(supabase, { pool_length_m, athlete_id, group_id });
+    const poolDeLaVariacion = turno.definida ? turno.piscina : loaded.structure.pool_length_m === 50 ? 50 : 25;
     let proposal;
     try {
       proposal = await generateSwimVariation(
@@ -381,7 +389,7 @@ export const varySwimSessionTool = tool({
           baseDescription: loaded.description,
           focus,
           level_n,
-          pool_length_m,
+          pool_length_m: poolDeLaVariacion,
           equipment_available,
           methodologyCode: methodology_code,
         },
@@ -413,7 +421,7 @@ export const varySwimSessionTool = tool({
       rationale: proposal.rationale,
       total_volume_m: proposal.total_volume_m,
       examples_used: proposal.examples_used,
-      warnings: proposal.warnings,
+      warnings: [...(turno.aviso ? [turno.aviso] : []), ...proposal.warnings],
       citations: proposal.citations,
     };
   },
@@ -600,6 +608,7 @@ export const varySwimBlockTool = tool({
       .describe("Notación del bloque base inline (si no hay workout_id), p.ej. '6x50Z2 r=20\"'."),
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    ...turnoParaLaPiscina,
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
     // Coordenada de catálogo (opcional): si el coach quiere PODER GUARDAR la
     // variante como pieza reutilizable, pásala. La variación no la deriva sola
@@ -627,6 +636,8 @@ export const varySwimBlockTool = tool({
       base_text,
       level_n,
       pool_length_m,
+      athlete_id,
+      group_id,
       equipment_available,
       zone_code,
       objective_code,
@@ -657,6 +668,9 @@ export const varySwimBlockTool = tool({
     }
 
     const supabase = await createClient();
+    // Piscina: la dicha, la guardada del atleta/grupo, la del bloque de origen, 25.
+    const turno = await piscinaParaElTurno(supabase, { pool_length_m, athlete_id, group_id });
+    const poolDelBloque = turno.definida ? turno.piscina : baseStructure.pool_length_m === 50 ? 50 : 25;
     let proposal;
     try {
       proposal = await generateSwimBlockVariation(
@@ -667,7 +681,7 @@ export const varySwimBlockTool = tool({
           role,
           focus,
           level_n,
-          pool_length_m,
+          pool_length_m: poolDelBloque,
           equipment_available,
           methodologyCode: methodology_code,
         },
@@ -709,7 +723,7 @@ export const varySwimBlockTool = tool({
       total_volume_m: proposal.total_volume_m,
       signature: proposal.signature,
       examples_used: proposal.examples_used,
-      warnings: proposal.warnings,
+      warnings: [...(turno.aviso ? [turno.aviso] : []), ...proposal.warnings],
       citations: proposal.citations,
     };
   },
@@ -744,7 +758,8 @@ export const generateSwimLadderTool = tool({
     pool_length_m: z
       .union([z.literal(25), z.literal(50)])
       .optional()
-      .describe("Longitud de piscina (25 o 50). Default 25."),
+      .describe("Longitud de piscina (25 o 50). Si se omite: la guardada del atleta o grupo del turno; si no, 25."),
+    ...turnoParaLaPiscina,
     methodology_code: z
       .string()
       .optional()
@@ -752,6 +767,7 @@ export const generateSwimLadderTool = tool({
   }),
   execute: async (input) => {
     const supabase = await createClient();
+    const turno = await piscinaParaElTurno(supabase, input);
     let proposal;
     try {
       proposal = await generateSwimLadder(
@@ -762,7 +778,7 @@ export const generateSwimLadderTool = tool({
           level_n: input.level_n,
           target_text: input.target_text,
           count: input.count,
-          pool_length_m: input.pool_length_m,
+          pool_length_m: turno.piscina,
           methodologyCode: input.methodology_code,
         },
         { usageTool: "generate_swim_ladder" },
@@ -782,13 +798,13 @@ export const generateSwimLadderTool = tool({
       zone_code: input.zone_code,
       objective_code: input.objective_code,
       level_n: input.level_n,
-      pool_length_m: input.pool_length_m ?? 25,
+      pool_length_m: turno.piscina,
       // Peldaños ya saneados (distancias nadables): { peldano, text, volume_m }.
       peldanos: proposal.peldanos,
       target_volume_m: proposal.target_volume_m,
       rationale: proposal.rationale,
       examples_used: proposal.examples_used,
-      warnings: proposal.warnings,
+      warnings: [...(turno.aviso ? [turno.aviso] : []), ...proposal.warnings],
       citations: proposal.citations,
     };
   },
@@ -844,7 +860,8 @@ export const transformSwimWorkoutTool = tool({
     pool_length_m: z
       .union([z.literal(25), z.literal(50)])
       .optional()
-      .describe("Longitud de piscina (25 o 50). Default 25."),
+      .describe("Longitud de piscina (25 o 50). Si se omite: la guardada del atleta o grupo del turno; si no, 25."),
+    ...turnoParaLaPiscina,
     level_n: z
       .number()
       .int()
@@ -862,7 +879,8 @@ export const transformSwimWorkoutTool = tool({
       .describe("Código de la metodología activa del atleta (ancla el RAG). Opcional."),
   }),
   execute: async (input) => {
-    const poolLen = input.pool_length_m ?? 25;
+    const turno = await piscinaParaElTurno(await createClient(), input);
+    const poolLen = turno.piscina;
 
     // ── Base: entreno del catálogo (por id) o texto pegado ──────────────────
     let baseSegments;
@@ -870,7 +888,7 @@ export const transformSwimWorkoutTool = tool({
     let baseMainZone: string | null = null;
     let targetWorkoutId: number | null = null;
     let targetStructureStatus: string | null = null;
-    const parseWarnings: string[] = [];
+    const parseWarnings: string[] = turno.aviso ? [turno.aviso] : [];
 
     if (input.workout_id != null) {
       const loaded = await loadSwimWorkout(input.workout_id);
@@ -1044,6 +1062,7 @@ export const proposeSwimWarmupsTool = tool({
       .describe("Cuántas propuestas variadas (2-3). Default 3."),
     level_n: z.number().int().min(1).max(10).optional().describe("Nivel del atleta N1..N10."),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    ...turnoParaLaPiscina,
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
     avoid_signatures: z
       .array(z.string())
@@ -1053,21 +1072,23 @@ export const proposeSwimWarmupsTool = tool({
   }),
   execute: async (input) => {
     const kind = input.kind ?? "warmup";
-    const poolLen = input.pool_length_m ?? 25;
+    // Piscina: la dicha, la guardada del atleta/grupo, la del entreno de origen, 25.
+    const turno = await piscinaParaElTurno(await createClient(), input);
+    const poolLen = turno.piscina;
 
     // ── Entreno principal: del catálogo o pegado ────────────────────────────
     let mainZone: string | null = null;
     let mainVolumeM = 0;
     // La piscina del entreno de origen manda sobre el default (si la trae).
     let blockPoolLen: 25 | 50 = poolLen;
-    const baseWarnings: string[] = [];
+    const baseWarnings: string[] = turno.aviso ? [turno.aviso] : [];
 
     if (input.workout_id != null) {
       const loaded = await loadSwimWorkout(input.workout_id);
       if (!loaded.ok) return { error: loaded.error };
       mainZone = dominantZone(loaded.structure);
       mainVolumeM = summarizeWorkload(loaded.structure).total_distance_m;
-      blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
+      if (!turno.definida) blockPoolLen = loaded.structure.pool_length_m === 50 ? 50 : 25;
     } else if (input.workout_text) {
       const parsed = await parsePastedSwimWorkout(input.workout_text, {
         poolLengthM: poolLen,
@@ -1484,13 +1505,15 @@ export const editSwimPartTool = tool({
       ),
     level_n: z.number().int().min(1).max(10).optional(),
     pool_length_m: z.union([z.literal(25), z.literal(50)]).optional(),
+    ...turnoParaLaPiscina,
     equipment_available: z.array(z.enum(SWIM_EQUIPMENT)).optional(),
     objective_code: objectiveEnum.optional(),
     methodology_code: z.string().optional(),
   }),
   execute: async (input) => {
-    const poolLen = input.pool_length_m ?? 25;
-    const baseWarnings: string[] = [];
+    const turno = await piscinaParaElTurno(await createClient(), input);
+    const poolLen = turno.piscina;
+    const baseWarnings: string[] = turno.aviso ? [turno.aviso] : [];
 
     // ── La sesión: estructurada de la card, o pegada ────────────────────────
     let baseSegments;

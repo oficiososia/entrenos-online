@@ -25,12 +25,19 @@
  * se pide (`e.tecnica`, la lee la acción con `leerTecnicaDelPedido`,
  * `tecnica-queries.ts`) va en el CALENTAMIENTO, no en la principal (decisión
  * del entrenador: «en la parte fuerte el nadador no la va a hacer»):
- * `leerElPedido` la pone en `pedido.tecnica` (sus carencias y la semilla, el
- * día del hueco: `tecnicaParaElPedido`) y el marco la escribe dentro del
+ * `leerElPedido` la pone en `pedido.tecnica` (sus carencias, la semilla —el
+ * día del hueco—, y del bloque del hueco la FASE, que da la banda de metros, y
+ * la VENTANA del foco: `tecnicaParaElPedido`, 19-oct; el bloque lo lee la
+ * acción con `leerBloqueDelHueco`) y el marco la escribe dentro del
  * calentamiento (`tecnica-en-el-calentamiento.ts`), como la piscina: la
  * búsqueda, la verificación y la pantalla, que re-mide con el pedido
  * devuelto, dicen lo mismo. La IA NO la recibe. La propuesta lleva la línea
  * que lo dice (`lineaDeLaTecnica`, `tecnica.ts`). Fuera del agua no se usa.
+ *
+ * LA FUERZA (19-oct): «gimnasio», «fuerza», «core»… no pasa por la biblioteca
+ * ni por la IA: `proponerFuerza` la saca del código (`fuerza.ts`: fase de
+ * fuerza del bloque + peldaño de la semana, o la plantilla por su nombre).
+ * `buscar` y `proponer` la rechazan sin tocar nada.
  *
  * Quién lo llama: `app/(app)/library/pedido-actions.ts`. La llamada a la IA se
  * inyecta (`deps.proponer`) para que los tests no toquen ningún proveedor.
@@ -52,9 +59,10 @@ import { nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
 import { leerPedido, textoDeLoQueFalta, type Pedido } from "./leer-pedido";
 import { piscinaQueManda, type Piscina } from "@/lib/athletes/piscina-natacion";
 import { lineasDeLaSesion } from "./marco";
+import { propuestaDeFuerza, type BloqueDeFuerza, type PropuestaDeFuerza } from "./fuerza";
 import { nivelesSinDerivar, violacionSinDerivar } from "./editar-propuesta";
 import { lineaDeLaTecnica, type TecnicaDelPedido } from "./tecnica";
-import { tecnicaParaElPedido } from "./tecnica-en-el-calentamiento";
+import { tecnicaParaElPedido, type BloqueDeLaTecnica } from "./tecnica-en-el-calentamiento";
 
 type Db = SupabaseClient<Database>;
 
@@ -84,17 +92,22 @@ export interface EntradaDePedir {
   tecnica?: TecnicaDelPedido | null;
   /** El día del hueco (YYYY-MM-DD): la semilla de los ejercicios de técnica del calentamiento. */
   fecha?: string | null;
+  /** El bloque del plan del hueco (fase, mesociclo, semana): la banda y el foco de la técnica; sin él, la banda media. */
+  bloqueDelHueco?: BloqueDeLaTecnica | null;
+  /** El bloque de fuerza del hueco (fase y semana), si se pide fuerza; sin él, lo más conservador. */
+  fuerza?: BloqueDeFuerza | null;
 }
 
 /**
  * El pedido leído con la piscina que manda (la dicha, o la guardada) y, en el
  * agua, la técnica que rige para su calentamiento (semilla: el día del hueco;
- * sin él, el texto del pedido).
+ * sin él, el texto del pedido; la fase y el foco, del bloque del hueco).
  */
 export function leerElPedido(e: EntradaDePedir): Pedido {
   const pedido = leerPedido(e.texto, { disciplina: e.disciplina ?? null, zona: e.zona ?? null });
   const conPiscina: Pedido = { ...pedido, piscina: piscinaQueManda(pedido.piscina, e.piscinaGuardada) };
-  const tecnica = pedido.disciplina === "natacion" ? tecnicaParaElPedido(e.tecnica, e.fecha ?? e.texto) : null;
+  const tecnica =
+    pedido.disciplina === "natacion" ? tecnicaParaElPedido(e.tecnica, e.fecha ?? e.texto, e.bloqueDelHueco ?? null, e.fecha ?? null) : null;
   return tecnica ? { ...conPiscina, tecnica } : conPiscina;
 }
 
@@ -142,6 +155,8 @@ function nivelDe(e: EntradaDePedir): number {
 export async function buscar(supabase: Db, e: EntradaDePedir): Promise<Resultado<ResultadoDeBuscar>> {
   const pedido = leerElPedido(e);
   const nivel = nivelDe(e);
+  // La fuerza no se busca en la biblioteca (no tiene celdas): `proponerFuerza`.
+  if (pedido.fuerza) return { ok: true, data: { pedido, nivel, encontrados: [] } };
   if (pedido.falta.includes("disciplina") || pedido.falta.includes("zona")) {
     return { ok: true, data: { pedido, nivel, encontrados: [] } };
   }
@@ -192,6 +207,7 @@ export async function proponer(
 ): Promise<Resultado<ResultadoDeProponer>> {
   const pedido = leerElPedido(e);
   const nivelDelAtleta = nivelDe(e);
+  if (pedido.fuerza) return { ok: false, error: "La fuerza no la propone la IA: sale de la sesión de gimnasio del plan." };
   if (!pedido.disciplina || !pedido.zona) return { ok: false, error: textoDeLoQueFalta(pedido.falta) ?? "Di el deporte y la zona." };
   const b = await buscarPedido(supabase, pedido, nivelDelAtleta);
   if (!b.ok) return b;
@@ -258,4 +274,15 @@ export async function proponer(
   if (!r.ok) return { ok: true, data: { tipo: "fallo", busqueda, error: r.error, propuesta: ensenar } };
   if (!ok) return { ok: true, data: { tipo: "fallo", busqueda, error: "La propuesta no baja a todos los niveles.", propuesta: ensenar } };
   return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: ensenar } };
+}
+
+/**
+ * La sesión de FUERZA que pide el texto (`pedido.fuerza`), del código: sin
+ * biblioteca ni IA. `e.fuerza` es el bloque del hueco (lo lee la acción); sin
+ * él, la fase más conservadora y el primer peldaño (`sinBloque`).
+ */
+export function proponerFuerza(e: EntradaDePedir): Resultado<PropuestaDeFuerza> {
+  const pedido = leerElPedido(e);
+  if (!pedido.fuerza) return { ok: false, error: "Eso no es una sesión de fuerza. Pide «gimnasio», «fuerza» o una plantilla (core, autocargas, potencia)." };
+  return { ok: true, data: propuestaDeFuerza(pedido.fuerza, e.fuerza ?? null) };
 }

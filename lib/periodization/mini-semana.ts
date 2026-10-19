@@ -26,10 +26,8 @@
  *     (zona de la larga heredada, días de entreno sin aviso, paso de duración).
  *
  *   Lo que RIGE (motores, «＋», «Poner la semana», mapa, MCP)
- *   · `pinesDeLaMiniSemana(sesiones)` — los días de LARGA y de CALIDAD
- *     DERIVADOS (los mismos `DayPreferenceItem` de la semana tipo). Hoy solo
- *     lo llaman sus tests: el «＋» lee las sesiones del día del bloque
- *     (`cargarReglasDelDia`) y no pasa por los pines;
+ *   · (los días de larga y de calidad ya no se derivan en una función: el «＋» lee
+ *     las sesiones del día del bloque, `cargarReglasDelDia`);
  *   · `esSesionDeCalidad(s)` — `series` con zona ≥ Z3, o sin zona aún;
  *   · `sesionesDelDia(sesiones, dia, disciplina?)` — las de un día, en orden;
  *   · `textoDeLaSesion(s)` — «Nado · larga · Z2 · 1h30» (título de un hueco
@@ -193,27 +191,16 @@ export function zonasEfectivas(s: Pick<SesionTipo, "tipo" | "zonas">): ZoneCode[
 }
 
 /**
- * Los días de LARGA y de CALIDAD que DERIVAN de la mini semana, en la forma
- * de la semana tipo (`DayPreferenceItem`): larga = un día con una sesión
- * `larga` de ese deporte; calidad = un día con una sesión de calidad
- * (`esSesionDeCalidad`). Sin gimnasio (la semana tipo no lo tiene). Sin topes:
- * es lo que él puso. Orden determinista (deporte, tipo, día). PURA.
+ * Cómo se REPARTE una sesión entre sus zonas efectivas: a partes iguales (1/n
+ * cada una; una sola zona = 1). Decisión del entrenador, 19-oct-2026: «Z4 + Z6»
+ * no es una sesión en Z4, es media en Z4 y media en Z6. LA regla única — la usan
+ * la mezcla del mapa (`mezclaDeLaMiniSemana`, ponderada por duración) y la Foto
+ * del motor (`fotoDeLaMiniSemana`): un concepto, un sitio. `[A CALIBRAR]` con él
+ * si algún día quiere pesos desiguales. PURA.
  */
-export function pinesDeLaMiniSemana(sesiones: readonly SesionTipo[]): DayPreferenceItem[] {
-  const vistos = new Set<string>();
-  const out: DayPreferenceItem[] = [];
-  for (const s of sesiones) {
-    if (s.disciplina === "gimnasio") continue;
-    const slotKind = s.tipo === "larga" ? "larga" : esSesionDeCalidad(s) ? "calidad" : null;
-    if (!slotKind) continue;
-    const k = `${s.disciplina}|${slotKind}|${s.dia}`;
-    if (vistos.has(k)) continue;
-    vistos.add(k);
-    out.push({ disciplineCode: s.disciplina, slotKind, dayOfWeek: s.dia });
-  }
-  return out.sort(
-    (a, b) => a.disciplineCode.localeCompare(b.disciplineCode) || a.slotKind.localeCompare(b.slotKind) || a.dayOfWeek - b.dayOfWeek,
-  );
+export function repartoPorZona(s: Pick<SesionTipo, "tipo" | "zonas">): Array<{ zona: ZoneCode; fraccion: number }> {
+  const zonas = zonasEfectivas(s);
+  return zonas.map((zona) => ({ zona, fraccion: 1 / zonas.length }));
 }
 
 /** «1h30», «45'», «2h». PURA. */

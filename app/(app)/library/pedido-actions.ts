@@ -10,8 +10,13 @@
  *                            repite lo encontrado ni lo ya propuesto (`excluir`).
  *                            Con tope de llamadas por minuto.
  *   En natación, las dos leen la técnica guardada que rige para quien se pide y
- *   el día del hueco (`leerTecnicaDelPedido`): va en el CALENTAMIENTO del marco
+ *   el día del hueco (`leerTecnicaDelPedido`) y, con ella, el bloque del plan
+ *   del hueco (`leerBloqueDelHueco`: la fase da los metros y la semana del
+ *   bloque el foco): va en el CALENTAMIENTO del marco
  *   (`lib/library/pedido/tecnica-en-el-calentamiento.ts`), nunca a la IA.
+ *   `proponerFuerza`       — «gimnasio», «fuerza», «core»…: la sesión de fuerza del
+ *                            CÓDIGO (fase del bloque + peldaño de la semana; sin
+ *                            IA ni biblioteca), `lib/library/pedido/fuerza.ts`.
  *   `leerPedidoConIA`      — «Que lo lea la IA»: la IA TRADUCE la pieza a su
  *                            notación (`splitDictatedWorkout`, gpt-5-nano); el
  *                            lector de reglas vuelve a leerlo en la pantalla.
@@ -42,7 +47,11 @@ import type { Piscina } from "@/lib/athletes/piscina-natacion";
 import { leerPiscinaDelTurno } from "@/lib/athletes/piscina-natacion-queries";
 import { leerTecnicaDelPedido } from "@/lib/library/pedido/tecnica-queries";
 import type { TecnicaDelPedido } from "@/lib/library/pedido/tecnica";
-import { buscar, proponer, type PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
+import { buscar, proponer, proponerFuerza as proponerFuerzaDelCodigo, type PropuestaParaEnsenar } from "@/lib/library/pedido/pedir";
+import type { PropuestaDeFuerza } from "@/lib/library/pedido/fuerza";
+import { leerBloqueDeFuerza } from "@/lib/library/pedido/fuerza-del-hueco-queries";
+import { leerBloqueDelHueco } from "@/lib/library/pedido/bloque-del-hueco-queries";
+import type { BloqueDeLaTecnica } from "@/lib/library/pedido/tecnica-en-el-calentamiento";
 import {
   deshacerPropuesta,
   deshacerPropuestaSchema,
@@ -124,6 +133,20 @@ async function tecnicaDelPedido(
   return leerTecnicaDelPedido(supabase, userId, datos.para, datos.fecha ?? null);
 }
 
+/**
+ * La técnica que rige y, si la hay, el bloque del plan del hueco (su fase y su
+ * semana: los metros y el foco de la técnica). Fail-soft: sin bloque, la banda media.
+ */
+async function tecnicaYBloque(
+  supabase: Awaited<ReturnType<typeof createClient>>,
+  userId: string,
+  datos: z.output<typeof pedidoSchema>,
+): Promise<{ tecnica: TecnicaDelPedido | null; bloqueDelHueco: BloqueDeLaTecnica | null }> {
+  const tecnica = await tecnicaDelPedido(supabase, userId, datos);
+  const bloqueDelHueco = tecnica ? await leerBloqueDelHueco(supabase, datos.para, datos.fecha) : null;
+  return { tecnica, bloqueDelHueco };
+}
+
 export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
 
 export type Accion<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -141,8 +164,8 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
   try {
     const supabase = await createClient();
     // La técnica también al buscar: lo encontrado lleva el mismo calentamiento (con su técnica) que lo propuesto.
-    const [piscina, tecnica] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaDelPedido(supabase, user.id, p.data)]);
-    const r = await buscar(supabase, { ...p.data, piscinaGuardada: piscina, tecnica });
+    const [piscina, t] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaYBloque(supabase, user.id, p.data)]);
+    const r = await buscar(supabase, { ...p.data, piscinaGuardada: piscina, ...t });
     if (!r.ok) return r;
     return { ok: true, data: { pedido: r.data.pedido, nivel: r.data.nivel, filas: r.data.encontrados.map(filaDelEncontrado) } };
   } catch (err) {
@@ -163,8 +186,8 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
   try {
     const supabase = await createClient();
-    const [piscina, tecnica] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaDelPedido(supabase, user.id, p.data)]);
-    const r = await proponer(supabase, { ...p.data, piscinaGuardada: piscina, tecnica }, { userId: user.id });
+    const [piscina, t] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaYBloque(supabase, user.id, p.data)]);
+    const r = await proponer(supabase, { ...p.data, piscinaGuardada: piscina, ...t }, { userId: user.id });
     if (!r.ok) return r;
     const d = r.data;
     const busqueda: BusquedaEnPantalla = {
@@ -177,6 +200,21 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   } catch (err) {
     console.error("[proponerConIA]", err);
     return { ok: false, error: "La IA no ha podido proponer nada. Inténtalo de nuevo." };
+  }
+}
+
+/** Fuerza: del código, sin IA (por eso sin tope de llamadas). El bloque lo lee el servidor. */
+export async function proponerFuerza(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaDeFuerza>> {
+  await requireUser();
+  const p = pedidoSchema.safeParse(input);
+  if (!p.success) return { ok: false, error: p.error.issues[0]?.message ?? "Pedido no válido." };
+  try {
+    const supabase = await createClient();
+    const fuerza = await leerBloqueDeFuerza(supabase, p.data.para, p.data.fecha);
+    return proponerFuerzaDelCodigo({ ...p.data, fuerza });
+  } catch (err) {
+    console.error("[proponerFuerza]", err);
+    return { ok: false, error: "No se ha podido montar la sesión de fuerza. Inténtalo de nuevo." };
   }
 }
 

@@ -44,7 +44,15 @@ vi.mock("./duplicar-semanas", () => ({
 vi.mock("./mapa-temporada/estructura-guardada-queries", () => ({
   leerEstructuraGuardada: async () => ({ ok: true, data: { guardado: { inicio: "2026-11-02", fin: "2026-11-08", bloques: [], semanas: [] } } }),
 }));
-vi.mock("./horas-de-poner-la-semana", () => ({ horasDeLaSemana: () => horasFalsas }));
+const horasDeLaSemana = vi.fn((_e: { carreras?: ReadonlyArray<{ nombre: string; distancia?: string | null }> }) => horasFalsas);
+vi.mock("./horas-de-poner-la-semana", () => ({ horasDeLaSemana: (e: Parameters<typeof horasDeLaSemana>[0]) => horasDeLaSemana(e) }));
+/** Lo que leen las carreras del dueño (`null` = la lectura falla: fail-soft). */
+let carrerasDelAtleta: Array<Record<string, unknown>> | null = [];
+let carrerasDelGrupo: Array<Record<string, unknown>> | null = [];
+vi.mock("@/lib/carreras/leer-carreras", () => ({
+  leerObjetivosEfectivos: async () => (carrerasDelAtleta ? { data: carrerasDelAtleta.map((c) => ({ ...c, ventana: { afinamiento: { origen: "prioridad", dias: 7 }, transicion: { origen: "prioridad", dias: 3 } } })), error: null } : { data: null, error: { message: "boom" } }),
+  leerParticipaciones: async () => (carrerasDelGrupo ? { data: carrerasDelGrupo, error: null } : { data: null, error: { message: "boom" } }),
+}));
 vi.mock("./mini-semana-queries", () => ({
   leerMiniSemanaDelMesociclo: async () => ({ ok: true, miniSemana: sesionesDeLaMiniSemana.length ? { sesiones: sesionesDeLaMiniSemana } : null }),
 }));
@@ -150,6 +158,9 @@ beforeEach(() => {
   borrados = [];
   yaHayEnElAtleta = [];
   horasFalsas = null;
+  horasDeLaSemana.mockClear();
+  carrerasDelAtleta = [];
+  carrerasDelGrupo = [];
   sesionesDeLaMiniSemana = [sesion()];
 });
 
@@ -176,6 +187,36 @@ describe("el resumen no escribe", () => {
   it("una semana de otro bloque no vale", async () => {
     const r = await previsualizarPonerLaSemana(fake(false), { ...PETICION, mesocicloId: "otro" });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("la carrera objetivo del reparto de horas", () => {
+  const media = { name: "70.3 Vitoria", event_date: "2026-12-10", priority: "A", distance: "70.3", sport: "triathlon" };
+  const carreraPasada = () => horasDeLaSemana.mock.calls[0]![0].carreras;
+
+  it("atleta: lee sus carreras y se las pasa al reparto con su distancia", async () => {
+    carrerasDelAtleta = [media];
+    const r = await previsualizarPonerLaSemana(fake(false), PETICION);
+    expect(r.ok).toBe(true);
+    expect(carreraPasada()).toMatchObject([{ nombre: "70.3 Vitoria", distancia: "70.3", prioridad: "A" }]);
+  });
+
+  it("grupo: usa las carreras del grupo", async () => {
+    carrerasDelGrupo = [media];
+    const r = await previsualizarPonerLaSemana(fake(true), PETICION);
+    expect(r.ok).toBe(true);
+    expect(carreraPasada()).toMatchObject([{ distancia: "70.3" }]);
+  });
+
+  it("fail-soft: si no se pueden leer, el reparto sigue sin carreras (olímpica) y la vista previa no se rompe", async () => {
+    carrerasDelAtleta = null;
+    carrerasDelGrupo = null;
+    for (const grupo of [false, true]) {
+      horasDeLaSemana.mockClear();
+      const r = await previsualizarPonerLaSemana(fake(grupo), PETICION);
+      expect(r.ok).toBe(true);
+      expect(carreraPasada()).toEqual([]);
+    }
   });
 });
 

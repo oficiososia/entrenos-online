@@ -148,9 +148,9 @@ export async function cargarReglasDelDia(
   return { miniSemanaDelDia: null, semanaTipo: await cargarSemanaTipoDelDia(supabase, periodizationId, dia) };
 }
 
-/** Lo que «Pide un entreno» arranca escrito por cada sesión tipo del día (sin gimnasio: no lo reconoce). */
+/** Lo que «Pide un entreno» arranca escrito por cada sesión tipo del día (el gimnasio como «fuerza», el deporte del selector del hueco). */
 export interface PedidoDelDia {
-  /** `natacion` · `ciclismo` · `carrera`. */
+  /** `natacion` · `ciclismo` · `carrera` · `fuerza` (el gimnasio de la mini semana: el deporte del selector del hueco). */
   disciplina: string;
   /** Como lo lee «Pide un entreno» (`pedidoDeLaSesionTipo`): «natación continuo Z2 1h30». */
   texto: string;
@@ -161,7 +161,7 @@ export function pedidosDeLaMiniSemanaDelDia(sesiones: readonly SesionTipo[] | nu
   const out: PedidoDelDia[] = [];
   for (const x of sesiones ?? []) {
     const texto = pedidoDeLaSesionTipo(x);
-    if (texto) out.push({ disciplina: x.disciplina, texto });
+    if (texto) out.push({ disciplina: x.disciplina === "gimnasio" ? "fuerza" : x.disciplina, texto });
   }
   return out;
 }

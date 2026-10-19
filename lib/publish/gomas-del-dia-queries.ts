@@ -35,6 +35,7 @@ interface FilaAsignacion {
   id: string;
   scheduled_date: string;
   scheduled_time: string | null;
+  status: string | null;
   workout_id: number | null;
   session_id: string | null;
 }
@@ -53,7 +54,7 @@ export async function leerAsignacionesDelDia(
 
   const filasRes = await supabase
     .from("workout_assignments")
-    .select("id, scheduled_date, scheduled_time, workout_id, session_id")
+    .select("id, scheduled_date, scheduled_time, status, workout_id, session_id")
     .eq("microcycle_id", propia.data.microcycle_id)
     .eq("scheduled_date", propia.data.scheduled_date);
   if (filasRes.error) return { ok: false, error: filasRes.error.message };
@@ -94,6 +95,7 @@ export async function leerAsignacionesDelDia(
       id: f.id,
       scheduled_date: f.scheduled_date,
       scheduled_time: f.scheduled_time,
+      status: f.status,
       session: sesion ? { discipline: { code: sesion } } : null,
       workout: workout ? { block: { disc_code: workout } } : null,
     };

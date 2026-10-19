@@ -38,7 +38,9 @@ describe("pedidoDeLaSesionTipo", () => {
     expect(p).toMatchObject({ disciplina: "carrera", zona: "Z2", duracionS: 5400, forma: "continuo" });
   });
 
-  it("el gimnasio no se pide (no lo reconoce)", () => {
-    expect(pedidoDeLaSesionTipo(ses({ disciplina: "gimnasio", tipo: "gym" }))).toBeNull();
+  it("el gimnasio se pide como «gimnasio» y el lector lo lee como fuerza, sin nada sin leer", () => {
+    const t = pedidoDeLaSesionTipo(ses({ disciplina: "gimnasio", tipo: "gym" }));
+    expect(t).toBe("gimnasio");
+    expect(leerPedido(t!)).toMatchObject({ fuerza: { plantilla: null }, sinLeer: "", falta: [] });
   });
 });

@@ -54,8 +54,11 @@ describe("TecnicaNatacionCard", () => {
     fireEvent.click(screen.getByRole("button", { name: "Patada" }));
     fireEvent.click(screen.getByRole("button", { name: "Agarre / codo caído" }));
     fireEvent.change(screen.getByLabelText("Nota"), { target: { value: "sobre todo al respirar" } });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar técnica" }));
-    await waitFor(() => expect(h.atleta).toHaveBeenCalled());
+    fireEvent.blur(screen.getByLabelText("Nota"));
+    await waitFor(() => expect(h.atleta).toHaveBeenLastCalledWith("a1", {
+      carencias: ["agarre_codo_caido", "patada"],
+      nota: "sobre todo al respirar",
+    }));
     expect(h.atleta).toHaveBeenCalledWith("a1", {
       carencias: ["agarre_codo_caido", "patada"],
       nota: "sobre todo al respirar",
@@ -66,20 +69,35 @@ describe("TecnicaNatacionCard", () => {
   it("en el grupo, guarda con la del grupo; desmarcar quita", async () => {
     render(<TecnicaNatacionCard destino={{ tipo: "grupo", id: "g1" }} inicial={{ carencias: ["respiracion"], nota: null }} />);
     fireEvent.click(screen.getByRole("button", { name: "Respiración" }));
-    fireEvent.click(screen.getByRole("button", { name: "Guardar técnica" }));
     await waitFor(() => expect(h.grupo).toHaveBeenCalledWith("g1", { carencias: [], nota: "" }));
+    expect(screen.queryByRole("button", { name: "Guardar técnica" })).toBeNull();
+  });
+
+  it("cada toque se guarda al momento, sin botón; uno tras otro y con lo último", async () => {
+    render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} />);
+    fireEvent.click(screen.getByRole("button", { name: "Patada" }));
+    fireEvent.click(screen.getByRole("button", { name: "Respiración" }));
+    await waitFor(() => expect(h.atleta).toHaveBeenLastCalledWith("a1", { carencias: ["respiracion", "patada"], nota: "" }));
+  });
+
+  it("la nota a medias se guarda al desmontar la tarjeta (cambiar de chip de mesociclo)", async () => {
+    const { unmount } = render(<TecnicaNatacionCard destino={{ tipo: "grupo", id: "g1" }} inicial={null} />);
+    fireEvent.change(screen.getByLabelText("Nota"), { target: { value: "bilateral" } });
+    expect(h.grupo).not.toHaveBeenCalled();
+    unmount();
+    await waitFor(() => expect(h.grupo).toHaveBeenCalledWith("g1", { carencias: [], nota: "bilateral" }));
   });
 
   it("sin la columna: aviso y nada que guardar", () => {
     render(<TecnicaNatacionCard destino={{ tipo: "grupo", id: "g1" }} inicial={null} pendiente />);
     expect(screen.getByRole("status").textContent).toMatch(/20261017220000_tecnica_natacion/);
-    expect((screen.getByRole("button", { name: "Guardar técnica" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((screen.getByRole("button", { name: "Patada" }) as HTMLButtonElement).disabled).toBe(true);
   });
 
   it("si guardar falla, lo dice", async () => {
     h.atleta.mockResolvedValueOnce({ ok: false, error: "No se ha guardado la técnica" } as never);
     render(<TecnicaNatacionCard destino={{ tipo: "atleta", id: "a1" }} inicial={null} />);
-    fireEvent.click(screen.getByRole("button", { name: "Guardar técnica" }));
+    fireEvent.click(screen.getByRole("button", { name: "Patada" }));
     expect(await screen.findByRole("alert")).toHaveProperty("textContent", "No se ha guardado la técnica");
   });
 

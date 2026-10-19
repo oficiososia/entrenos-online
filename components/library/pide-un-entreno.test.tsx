@@ -119,7 +119,7 @@ describe("PideUnEntreno", () => {
 
   it("en el agua, con la técnica en el calentamiento, «Poner» entrega el marco aunque no lo toque (18-oct)", async () => {
     const NADO = leerPedido("natación 3000 m Z2");
-    const CAL = "1400 progresivo + 4x50 PIES TABLA + 4x50 PIES";
+    const CAL = "1000 Z1 + 4x100 25 PIES TABLA-75 Z1 + 4x50 PROG 1-4";
     const fila = (tecnica: boolean): FilaDelPedido => ({
       ...SUYA,
       clave: tecnica ? "w9" : "w8",

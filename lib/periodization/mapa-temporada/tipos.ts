@@ -283,6 +283,12 @@ export interface SemanaMapa {
   tss: number;
   /** Tipo de microciclo de cada deporte esa semana (ausente si no entra). */
   tipos_de_semana: Partial<Record<DeporteDeResistencia, MicrocycleType>>;
+  /**
+   * Factor de rampa intra-bloque de cada deporte esa semana (el `hoursFactor`
+   * de su plan: 0,82→1,18→descarga). Con él la larga de «Poner la semana» y de
+   * la celda «Horas» sube dentro del bloque como la del motor. Ausente = 1.
+   */
+  factor_horas?: Partial<Record<DeporteDeResistencia, number>>;
   tipo_gimnasio: StrengthPhase | null;
   /**
    * De dónde sale la carga con la que se proyecta la semana
@@ -397,6 +403,12 @@ export interface BloqueEnMapa {
 }
 
 export interface MapaTemporada {
+  /**
+   * La distancia de la carrera objetivo con la que se calculó (la de
+   * `EntradaMapaTemporada.distancia_referencia`): la larga de la mini semana
+   * escala con ella. Ausente = `custom` (el neutro, olímpico).
+   */
+  distancia_referencia?: EventDistance;
   inicio: string | null;
   fin: string | null;
   /** Bloques válidos ordenados por inicio, con lo escrito y lo supuesto. */

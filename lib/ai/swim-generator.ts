@@ -31,6 +31,7 @@ import { searchKnowledge } from "@/lib/knowledge/search";
 import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { GRANO_DE_SALIDA_S } from "@/lib/workouts/grano";
+import { alinearEstructuraAPiscina } from "@/lib/workouts/piscina";
 import { isHighIntensityZone } from "@/lib/zones";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { avoidFromSignatures, mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
@@ -759,6 +760,7 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
   const warnings: string[] = [];
   const accepted: SwimSegmentMeta[] = [];
   const poolLen = out.pool_length_m;
+  const piscina = poolLen === 50 ? 50 : 25;
 
   const parsedOk = (x: ReturnType<typeof parseWorkoutDescription>) =>
     x.status === "parsed" &&
@@ -795,7 +797,10 @@ export function assembleSwimStructure(out: SwimAssembleInput): AssembledSwim {
       warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
     }
-    const segSteps = r.structure.steps;
+    // PISCINA DE 50 (17-oct): TODA distancia del segmento —calentamiento,
+    // técnica, principal, vuelta a la calma— de 50 en 50. El texto solo se
+    // redondea si lleva zona (`roundSwimDistancesToPool`); esto cierra el resto.
+    const segSteps = alinearEstructuraAPiscina(r.structure.steps, piscina).steps;
     injectSwimMeta(segSteps, {
       stroke: seg.stroke ?? undefined,
       mode: seg.mode ?? undefined,
@@ -899,7 +904,7 @@ export function assembleSwimVariation(
       warnings.push(`Segmento "${seg.role}" no parseable: "${seg.text}" (revisa la notación).`);
       continue;
     }
-    const segSteps = r.structure.steps;
+    const segSteps = alinearEstructuraAPiscina(r.structure.steps, out.pool_length_m === 50 ? 50 : 25).steps;
     injectSwimMeta(segSteps, {
       stroke: seg.stroke ?? undefined,
       mode: seg.mode ?? undefined,
@@ -1784,8 +1789,14 @@ export async function generateSwimSession(
     // `capContinuousUmbral`). Se recomprueba el mismo tope que ya se aplicó
     // tras ensamblar, igual que hace `main-patterns.ts` en `finalizePattern`.
     const recapped = capContinuousUmbral(volumeFixed.structure, poolLen);
-    const structure = recapped.structure;
+    // Red final de la piscina de 50: los reescalados de arriba trabajan en
+    // unidades de piscina, así que no debería mover nada; si lo hace, se dice.
+    const enPiscina = alinearEstructuraAPiscina(recapped.structure.steps, poolLen === 50 ? 50 : 25);
+    const structure: WorkoutStructure = { ...recapped.structure, steps: enPiscina.steps };
     const warnings = [
+      ...(enPiscina.movidas.length > 0
+        ? [`Piscina de 50: ${enPiscina.movidas.map(([a, b]) => `${a} → ${b} m`).join(", ")}.`]
+        : []),
       ...(technique.aviso ? [technique.aviso] : []),
       ...outOfMain.warnings,
       ...drills.warnings,

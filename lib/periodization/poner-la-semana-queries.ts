@@ -29,11 +29,19 @@
  *     la piscina y las carreras son de cada atleta y las aplica «Aplicar»;
  *   · si no se pueden leer las carreras del atleta, se pone sin esa guarda (como
  *     hace el motor, `cargarReservasDeCarrera` es fail-soft por contrato);
+ *   · la LARGA de las horas escala con la distancia de la carrera objetivo: la
+ *     del atleta (`leerObjetivosEfectivos`: las suyas ∪ las de su grupo) o, en
+ *     un plan de GRUPO, las del grupo (`athlete_goal_events.group_id`). Si no se
+ *     pueden leer o no hay ninguna dentro del plan, se reparte con la olímpica
+ *     (fail-soft, `resolverLasCarreras`);
  *   · el grupo escribe hueco a hueco (`ponerHueco`): si uno falla, quita los que
  *     acababa de poner y lo dice — nunca queda media semana.
  */
 
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
+import { leerObjetivosEfectivos, leerParticipaciones } from "@/lib/carreras/leer-carreras";
+import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
+import { carrerasParaElMotor, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { ponerHueco, quitarHueco } from "@/lib/grupos/plan-del-grupo-escritura";
 import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas, situarFila } from "@/lib/grupos/plan-del-grupo-queries";
@@ -44,6 +52,7 @@ import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
 import { diasDelAtleta, horasDelAtleta } from "./horas-del-bloque";
 import { horasDeLaSemana, type HorasDeLaSemana } from "./horas-de-poner-la-semana";
 import { leerEstructuraGuardada } from "./mapa-temporada/estructura-guardada-queries";
+import type { CarreraMapa } from "./mapa-temporada/tipos";
 import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
 import { isWeekLived } from "./plan-temporal-state";
 import { escaleraDelNivel } from "./progresion-por-orden";
@@ -149,6 +158,38 @@ interface Cargado {
   horas: HorasDeLaSemana | null;
 }
 
+const COLUMNAS_CARRERA_REPARTO = "id, name, event_date, priority, distance, sport";
+
+/**
+ * Las carreras de quien manda en la forma del motor, para que el reparto de las
+ * horas use la distancia de la OBJETIVO (la referencia la elige el mapa:
+ * `carreraDeReferencia`). Atleta: sus carreras efectivas (las suyas ∪ las de
+ * su grupo). Grupo: las del grupo. FAIL-SOFT: cualquier fallo es `[]` (sin
+ * carrera → distancia olímpica, como antes).
+ */
+async function resolverLasCarreras(
+  supabase: SupabaseLike,
+  a: { destino: DestinoDePoner; atletaId: string | null; grupoId: string | null },
+): Promise<CarreraMapa[]> {
+  try {
+    if (a.destino === "atleta" && a.atletaId) {
+      const r = await leerObjetivosEfectivos<ParticipacionLeida>(supabase, a.atletaId, COLUMNAS_CARRERA_REPARTO);
+      if (r.error || !r.data) return [];
+      return carrerasParaElMotor(r.data);
+    }
+    if (a.destino === "grupo" && a.grupoId) {
+      const r = await leerParticipaciones<ParticipacionLeida>(supabase, COLUMNAS_CARRERA_REPARTO, (q) =>
+        q.eq("group_id", a.grupoId!).order("event_date", { ascending: true }),
+      );
+      if (r.error || !r.data) return [];
+      return carrerasParaElMotor(r.data.map((f) => ({ ...f, ventana: ventanaDeCarrera(f as Parameters<typeof ventanaDeCarrera>[0]) })));
+    }
+  } catch {
+    // fail-soft
+  }
+  return [];
+}
+
 /**
  * Las horas de la semana y su reparto entre las sesiones tipo (ver
  * `horas-de-poner-la-semana.ts`). FAIL-SOFT: lo que no se pueda leer o calcular
@@ -164,6 +205,7 @@ async function resolverLasHoras(
     cicloDeQuienManda: number | null;
     descarga: boolean;
     loadWeeksInBlock: number;
+    carreras: readonly CarreraMapa[];
   },
 ): Promise<HorasDeLaSemana | null> {
   try {
@@ -187,6 +229,7 @@ async function resolverLasHoras(
       ciclo: plan.recovery_cycle_weeks_override ?? a.cicloDeQuienManda,
       descarga: a.descarga,
       loadWeeksInBlock: a.loadWeeksInBlock,
+      carreras: a.carreras,
     });
   } catch {
     return null;
@@ -347,6 +390,7 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
     cicloDeQuienManda,
     descarga: sitio.deload,
     loadWeeksInBlock: sitio.loadWeeksInBlock,
+    carreras: await resolverLasCarreras(supabase, { destino, atletaId, grupoId }),
   });
   const entrada: EntradaDePoner = {
     sesiones: mini.miniSemana.sesiones,

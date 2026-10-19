@@ -168,6 +168,57 @@ describe("I5 — nunca se inventa un entreno", () => {
   });
 });
 
+describe("multi-zona: el orden y el reparto del motor", () => {
+  const catalogoCon = (filas: CatalogBlockRow[]): EntradaDePoner["catalogo"] => ({
+    ...CATALOGO,
+    index: filas,
+    zonaIdPorCodigo: new Map([...Object.entries(ZONA_ID), ["carrera|Z6", 36]]),
+  });
+  const z6 = escalera({ disciplineId: CARRERA, zoneId: 36, zoneCode: "Z6", idBase: 6000, familyId: "r6" });
+  const z4a = escalera({ disciplineId: CARRERA, zoneId: 34, zoneCode: "Z4", idBase: 5000, familyId: "r4" });
+  const z4b = escalera({ disciplineId: CARRERA, zoneId: 34, zoneCode: "Z4", idBase: 5100, familyId: "r4b", objectiveId: 2 });
+
+  it("Z4+Z6 sin entreno en Z4 toma el de Z6", () => {
+    const cat = catalogoCon(z6);
+    const l = una(entrada([ses({ dia: 3, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] })], { catalogo: cat }));
+    expect(l).toMatchObject({ estado: "poner", zona: "Z6" });
+  });
+
+  it("Z4+Z6 sin entreno en ninguna: intención, nunca se inventa", () => {
+    const cat = catalogoCon([]);
+    const l = una(entrada([ses({ dia: 3, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] })], { catalogo: cat }));
+    expect(l).toMatchObject({ estado: "intencion", motivo: "sin_entreno", workoutId: null });
+  });
+
+  it("dos Z4+Z6 de la misma disciplina se reparten como el motor: una en Z4 y otra en Z6", () => {
+    const cat = catalogoCon([...z4a, ...z4b, ...z6]);
+    const ls = planDePonerLaSemana(
+      entrada(
+        [
+          ses({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] }),
+          ses({ dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] }),
+        ],
+        { catalogo: cat },
+      ),
+    );
+    expect(ls.map((l) => l.zona)).toEqual(["Z4", "Z6"]);
+  });
+
+  it("la de una sola zona se queda su celda y la multi-zona va a la otra", () => {
+    const cat = catalogoCon([...z4a, ...z4b, ...z6]);
+    const ls = planDePonerLaSemana(
+      entrada(
+        [
+          ses({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] }),
+          ses({ dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4"] }),
+        ],
+        { catalogo: cat },
+      ),
+    );
+    expect(ls.map((l) => l.zona)).toEqual(["Z6", "Z4"]);
+  });
+});
+
 describe("I2 — nunca en lo vivido ni encima de lo suyo", () => {
   it("una semana que ya pasó entera no se toca", () => {
     const l = una(entrada([ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] })], { hoy: "2026-11-16" }));

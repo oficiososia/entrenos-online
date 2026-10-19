@@ -4,6 +4,7 @@ import { resolveLongSessionDuration } from "./discipline-volume";
 import { horasDeLaSemana } from "./horas-de-poner-la-semana";
 import type { EstructuraGuardada } from "./mapa-temporada/cambios-de-bloques";
 import type { DisciplinaDeLaMiniSemana, SesionTipo, TipoDeSesion } from "./mini-semana";
+import type { CarreraMapa } from "./mapa-temporada/tipos";
 import { shiftIso } from "./utils";
 
 const H = 3600;
@@ -94,5 +95,40 @@ describe("las horas de «Poner la semana»", () => {
   it("fail-soft: sin sesiones de resistencia o sin esa semana en el mapa, devuelve null", () => {
     expect(horasDeLaSemana({ ...base, sesiones: [ses("gimnasio", "gym")], guardado: guardado(2, 10), horasDeReferencia: null })).toBeNull();
     expect(horasDeLaSemana({ ...base, weekStart: "2030-01-07", sesiones: [ses("carrera", "suave")], guardado: guardado(2, 10), horasDeReferencia: null })).toBeNull();
+  });
+
+  describe("la carrera objetivo y la rampa del bloque (decisión del entrenador, 19-oct)", () => {
+    const media: CarreraMapa = { nombre: "70.3 X", fecha: "2026-12-10", prioridad: "A", distancia: "70.3" };
+    const larga = () => ses("ciclismo", "larga");
+    const suave = () => ses("ciclismo", "suave");
+    const largaDe = (r: NonNullable<ReturnType<typeof horasDeLaSemana>>, id: string) => r.duracionPorSesion.get(id)!;
+
+    it("un atleta con una media distancia tiene una larga (y unas horas) distintas a las de la olímpica", () => {
+      const l = larga();
+      const s = suave();
+      const args = { ...base, sesiones: [l, s], guardado: guardado(6, 30, "build"), horasDeReferencia: null };
+      const sin = horasDeLaSemana(args)!;
+      const con = horasDeLaSemana({ ...args, carreras: [media] })!;
+      expect(largaDe(con, l.id)).not.toBe(largaDe(sin, l.id));
+      expect(con.duracionPorSesion.get(s.id)).not.toBe(sin.duracionPorSesion.get(s.id));
+    });
+
+    it("fail-soft: sin carreras, o con una fuera del plan, es la olímpica de siempre", () => {
+      const l = larga();
+      const s = suave();
+      const args = { ...base, sesiones: [l, s], guardado: guardado(6, 30, "build"), horasDeReferencia: null };
+      const sin = horasDeLaSemana(args)!;
+      expect(largaDe(horasDeLaSemana({ ...args, carreras: [] })!, l.id)).toBe(largaDe(sin, l.id));
+      expect(largaDe(horasDeLaSemana({ ...args, carreras: [{ ...media, fecha: "2031-01-01" }] })!, l.id)).toBe(largaDe(sin, l.id));
+    });
+
+    it("la rampa: la larga de la semana 3 del bloque supera a la de la 1", () => {
+      const l = larga();
+      const s = suave();
+      const args = { ...base, sesiones: [l, s], guardado: guardado(6, 30, "build"), horasDeReferencia: null, carreras: [media] };
+      const sem1 = horasDeLaSemana({ ...args, weekStart: LUNES })!;
+      const sem3 = horasDeLaSemana({ ...args, weekStart: shiftIso(LUNES, 14) })!;
+      expect(largaDe(sem3, l.id)).toBeGreaterThan(largaDe(sem1, l.id));
+    });
   });
 });

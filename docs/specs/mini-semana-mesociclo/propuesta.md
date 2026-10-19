@@ -433,6 +433,7 @@ Hoy en reserva (§1.3). Cuando un bloque tiene mini semana, en ese bloque:
    (`lib/periodization/factor-de-descarga.ts`), el peldaño un paso atrás
    (`progresion-por-orden.ts`), la fuerza al primer peldaño (decisión del
    19-oct, cabecera de `lib/periodization/assign-strength-sessions.ts`).
+   - **19-oct-2026 · varias zonas:** una sesión con varias zonas («Z4 + Z6») no cuenta como una sesión en la primera: la Foto la REPARTE entre las suyas a partes iguales (`repartoPorZona`, la misma regla que `mezclaDeLaMiniSemana`), redondeada por restos mayores a sesiones enteras; sigue siendo UNA sesión, un día, un pin exacto (en la zona de la celda que la Foto le dejó) y nunca se inventa un entreno (I5). Detalle en la cabecera de `lib/periodization/motor-de-la-mini-semana.ts`.
 
 ## 5.2 «Poner la semana» — el acto nuevo (el consumidor principal)
 

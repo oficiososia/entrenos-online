@@ -188,7 +188,7 @@ describe("la técnica guardada va en el calentamiento, no en la principal (18-oc
     const mc = con.verificacion.marco!;
     const ms = sin.verificacion.marco!;
     expect(ms.tecnica ?? null).toBeNull();
-    expect(mc.tecnica?.texto).toMatch(/^\d+ progresivo \+ \d+x50 /);
+    expect(mc.tecnica?.texto).toMatch(/^\d+ Z1 \+ \d+x(25|50|100) .* \+ 4x50 PROG 1-4$/);
     expect({ ...mc, tecnica: null }).toEqual({ ...ms, tecnica: null });
   });
 });

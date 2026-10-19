@@ -64,9 +64,11 @@ import {
   leerPedidoConIA,
   nivelesDelTextoCorregido,
   proponerConIA,
+  proponerFuerza,
   type BusquedaEnPantalla,
   type PropuestaGuardadaEnPantalla,
 } from "@/app/(app)/library/pedido-actions";
+import type { PropuestaDeFuerza } from "@/lib/library/pedido/fuerza";
 import { generarDiezNiveles } from "@/app/(app)/library/generar-diez-niveles-actions";
 import { Textarea } from "@/components/ui/textarea";
 import {
@@ -270,6 +272,8 @@ export function PideUnEntreno({
   const [proponiendo, setProponiendo] = React.useState(false);
   const [errorDeLaIA, setErrorDeLaIA] = React.useState<string | null>(null);
   const siguienteId = React.useRef(1);
+  // «gimnasio», «fuerza», «core»…: la sesión sale del código (sin biblioteca ni IA).
+  const [sesionDeFuerza, setSesionDeFuerza] = React.useState<PropuestaDeFuerza | null>(null);
   const entrada = { texto, nivel, disciplina, zona: zona && /^Z[1-8]$/.test(zona) ? zona : null, objetivo, bloque, para, fecha };
 
   const completar = (palabra: string) => setTexto((t) => `${t.trim()} ${palabra}`.trim());
@@ -277,12 +281,29 @@ export function PideUnEntreno({
   async function buscar(e?: React.FormEvent) {
     e?.preventDefault();
     if (!texto.trim()) return;
+    if (pedido.fuerza) return pedirFuerza();
+    setSesionDeFuerza(null);
     setEstado({ fase: "buscando" });
     setAbierta(null);
     setPropuestas([]);
     setErrorDeLaIA(null);
     const r = await buscarEntreno(entrada);
     setEstado(r.ok ? { fase: "lista", busqueda: r.data } : { fase: "error", mensaje: r.error });
+  }
+
+  async function pedirFuerza() {
+    setEstado({ fase: "buscando" });
+    setAbierta(null);
+    setPropuestas([]);
+    setErrorDeLaIA(null);
+    const r = await proponerFuerza(entrada);
+    if (r.ok) {
+      setSesionDeFuerza(r.data);
+      setEstado({ fase: "quieto" });
+    } else {
+      setSesionDeFuerza(null);
+      setEstado({ fase: "error", mensaje: r.error });
+    }
   }
 
   /**
@@ -337,6 +358,7 @@ export function PideUnEntreno({
   // Visible sin haber buscado: con deporte y zona en el texto ya se puede pedir.
   // En el agua, además, con los metros (o el trabajo dicho): sin ellos se preguntan.
   const sePuedeProponer =
+    !pedido.fuerza &&
     !pedido.falta.includes("metros") &&
     (busqueda != null ? busqueda.pedido.disciplina != null && busqueda.pedido.zona != null : sePuedeBuscar);
 
@@ -401,6 +423,34 @@ export function PideUnEntreno({
         <p role="alert" className="text-sm text-destructive">
           {errorDeLaIA}
         </p>
+      ) : null}
+
+      {pedido.fuerza && sesionDeFuerza ? (
+        <table className="w-full table-fixed border-collapse text-sm" aria-label="Sesión de fuerza">
+          <thead>
+            <tr className="border-b border-border text-left text-[11px] uppercase tracking-wider text-muted-foreground">
+              <th className="w-[46%] py-1 font-medium">Fuerza</th>
+              <th className="py-1 font-medium">Origen</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr className="border-b border-border/60 align-top">
+              <td className="py-2 pr-2 font-mono text-xs leading-relaxed">
+                {sesionDeFuerza.titulo}
+                <span className="block font-sans text-muted-foreground">{sesionDeFuerza.descripcion}</span>
+                {sesionDeFuerza.lineas.map((l, i) => (
+                  <span key={i} className="block">
+                    {l}
+                  </span>
+                ))}
+              </td>
+              <td className="py-2 pr-2 text-xs">
+                Código
+                <span className="block text-muted-foreground">{sesionDeFuerza.etiqueta}{sesionDeFuerza.sinBloque && sesionDeFuerza.tipo === "sesion" ? " · sin bloque" : ""}</span>
+              </td>
+            </tr>
+          </tbody>
+        </table>
       ) : null}
 
       {busqueda ? (

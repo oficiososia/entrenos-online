@@ -185,12 +185,17 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
       const primero = carga.dias[idx[0]!]!;
       const kb = primero.bloque;
       const tipos_de_semana: SemanaMapa["tipos_de_semana"] = {};
+      const factor_horas: NonNullable<SemanaMapa["factor_horas"]> = {};
       if (kb != null) {
         const b = bloques[kb]!;
         const semanaDelBloque = Math.floor(diasEntre(b.bloque.inicio, primero.fecha) / 7);
         for (const k of DEPORTES_DE_RESISTENCIA) {
           const plan = b.planes[k];
-          if (plan && plan.length > 0) tipos_de_semana[k] = plan[Math.min(semanaDelBloque, plan.length - 1)]!.type;
+          if (plan && plan.length > 0) {
+            const wp = plan[Math.min(semanaDelBloque, plan.length - 1)]!;
+            tipos_de_semana[k] = wp.type;
+            factor_horas[k] = wp.hoursFactor;
+          }
         }
       }
       // La semana se lee en su DOMINGO; la rampa, contra el domingo anterior,
@@ -209,6 +214,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
         horas_total: r2(horas.natacion + horas.ciclismo + horas.carrera),
         tss: Math.round(tss),
         tipos_de_semana,
+        factor_horas,
         tipo_gimnasio: kb == null ? null : bloques[kb]!.gimnasio.fase,
         fuente_carga: fuente,
         tss_forma: Math.round(deLaCarga?.tss ?? 0),
@@ -259,6 +265,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
   });
 
   return {
+    distancia_referencia: entrada.distancia_referencia,
     inicio: carga?.inicio ?? null,
     fin: carga?.fin ?? null,
     bloques: bloques.map((b) => ({

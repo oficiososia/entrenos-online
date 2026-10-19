@@ -51,6 +51,7 @@ import {
   descansoEnSuRejilla,
   dosisEnSuRejilla,
   granoDeDosis,
+  pasoDePiscina,
 } from "@/lib/workouts/grano";
 import {
   OPERADORES,
@@ -130,6 +131,14 @@ export interface OpcionesDeDerivacion {
   diagonalMaxima?: number;
   /** Escalón cuando la celda no trae `zone_volume_*`. Defecto 0,10. */
   pasoPorDefecto?: number;
+  /**
+   * LA PISCINA de natación (17-oct, decisión del entrenador: «hay que tener en
+   * cuenta para qué piscina se planifica, de 25 o 50»). Con 50 toda distancia
+   * derivada es múltiplo de 50; con 25, de 25. Sin decirla, la que ya usa la
+   * celda: 50 si TODAS las distancias de sus peldaños suyos van de 50 en 50
+   * (`pasoDePiscina`, grano.ts), si no 25. Fuera del agua no hace nada.
+   */
+  piscina?: 25 | 50;
   /** Repeticiones máximas (<30 SIEMPRE). Defecto `DEFAULT_MAX_REPS`. */
   repsMaximas?: number;
   /**
@@ -167,7 +176,7 @@ export interface OpcionesDeDerivacion {
 }
 
 /** Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). */
-export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
+export const OPCIONES_POR_DEFECTO: Readonly<Required<Omit<OpcionesDeDerivacion, "piscina">>> = {
   escalera: "todas",
   saltoMaximo: 1 / 3,
   diagonalMaxima: 0.15,
@@ -184,7 +193,9 @@ export const OPCIONES_POR_DEFECTO: Readonly<Required<OpcionesDeDerivacion>> = {
 
 export interface ContextoDeCelda {
   celda: CeldaDerivable;
-  opciones: Required<OpcionesDeDerivacion>;
+  opciones: Required<Omit<OpcionesDeDerivacion, "piscina">>;
+  /** La piscina que manda en el agua (`OpcionesDeDerivacion.piscina`): 25 o 50. */
+  piscina: 25 | 50;
   medida: MedidaDeCelda;
   /** Mecánicas de la más usada a la menos (criterio (2)). */
   orden: Mecanica[];
@@ -204,7 +215,8 @@ const k = (nivel: number, vi: number) => `${nivel}|${vi}`;
 /** Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. */
 export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDerivacion = {}): ContextoDeCelda {
   const medida = medirCelda(celda);
-  const opcionesCompletas = { ...OPCIONES_POR_DEFECTO, ...opciones };
+  const { piscina: piscinaDicha, ...demas } = opciones;
+  const opcionesCompletas = { ...OPCIONES_POR_DEFECTO, ...demas };
   const suyos = new Map<string, SesionLeida>();
   const porTexto = new Map<string, Array<{ nivel: number; variation_index: number }>>();
   const vocabulario = new Map<string, Set<number>>();
@@ -228,9 +240,19 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
       tramoMasLargo.set(t, Math.max(tramoMasLargo.get(t) ?? 0, pz.valor));
     }
   }
+  // La piscina: la dicha, o la que ya usa la celda (50 solo si TODA distancia
+  // suya va de 50 en 50). Fuera del agua no se mira.
+  const piscina: 25 | 50 =
+    piscinaDicha ??
+    (celda.disciplina === "natacion"
+      ? pasoDePiscina(
+          [...suyos.values()].flatMap((x) => x.piezas.filter((pz) => pz.unidad === "m").map((pz) => pz.valor)),
+        )
+      : 25);
   return {
     celda,
     opciones: opcionesCompletas,
+    piscina,
     medida,
     orden: frecuenciasDeCelda(medida),
     tabla: tablaDeSalidas(celda, opcionesCompletas.ritmoDeSalida),
@@ -324,7 +346,7 @@ export function granoSuyo(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: num
  */
 export function granoQueManda(ctx: ContextoDeCelda, pieza: PiezaLeida, objetivo: number): number | null {
   const enAgua = pieza.unidad === "m" && ctx.celda.disciplina === "natacion";
-  const general = enAgua ? 25 : granoDeDosis(objetivo, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S);
+  const general = enAgua ? ctx.piscina : granoDeDosis(objetivo, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S);
   const suyo = granoSuyo(ctx, pieza, objetivo);
   return suyo != null && suyo >= general ? suyo : null;
 }
@@ -346,7 +368,7 @@ export function redondeoDeSuGrano(
     const f = modo === "techo" ? Math.ceil : modo === "suelo" ? Math.floor : Math.round;
     if (g != null) return Math.max(g, f(v / g - (modo === "techo" ? 1e-9 : 0)) * g);
     return enAgua
-      ? Math.max(25, f(v / 25) * 25)
+      ? Math.max(ctx.piscina, f(v / ctx.piscina) * ctx.piscina)
       : dosisEnSuRejilla(v, pieza.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S, modo);
   };
 }
@@ -508,7 +530,7 @@ function rechazo(
       const zona = (s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? ctx.celda.zona;
       const unidad = s.distance_m !== undefined ? "m" : "s";
       const valor = s.distance_m ?? s.duration_s ?? 0;
-      if (ctx.celda.disciplina === "natacion" && unidad === "m" && valor % 25 !== 0) motivo = "no es múltiplo de 25";
+      if (ctx.celda.disciplina === "natacion" && unidad === "m" && valor % ctx.piscina !== 0) motivo = `no es múltiplo de ${ctx.piscina}`;
       if (zona.toUpperCase() !== "Z1") {
         const tope = continuousCapFor(ctx.celda.disciplina, zona, unidad, climb);
         const suyo = ctx.tramoMasLargo.get(`${zona.toUpperCase()}|${unidad}`) ?? 0;
@@ -737,7 +759,7 @@ function candidatasDeDensidad(
           g != null
             ? Math.max(g, Math.ceil(v / g - 1e-9) * g)
             : enAgua
-              ? Math.ceil(v / 25 - 1e-9) * 25
+              ? Math.ceil(v / ctx.piscina - 1e-9) * ctx.piscina
               : dosisEnSuRejilla(v, p.unidad === "m" ? GRANO_DE_DOSIS_M : GRANO_DE_DOSIS_S, "techo");
         const salida = dosis === p.valor ? undefined : salidaPara(ctx, p, dosis, nivel, vi);
         if (salida !== null) out.push(cambiarRepsYDosis(s, p, n, dosis, salida));

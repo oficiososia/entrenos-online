@@ -5,7 +5,8 @@
  * ATLETA (su ficha) o lo que se trabaja en técnica en un GRUPO (pestaña
  * Grupo): chips con las carencias del repertorio de Swim Pro
  * (`SWIM_CARENCIAS`, lib/ai/swim/technique-drills.ts) y una nota libre. Se
- * guarda sola. El modelo, en `lib/athletes/tecnica-natacion.ts`.
+ * guarda al momento (cada chip al tocarlo, la nota al salir de
+ * ella). El modelo, en `lib/athletes/tecnica-natacion.ts`.
  *
  * Y LA PISCINA (17-oct, «hay que tener en cuenta para qué piscina se
  * planifica, de 25 o 50»): dos chips, 25 y 50, que se guardan al tocarlos
@@ -17,7 +18,6 @@ import * as React from "react";
 import { Loader2 } from "lucide-react";
 import { toast } from "sonner";
 
-import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import { SWIM_CARENCIA_CODES, SWIM_CARENCIAS, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
@@ -133,31 +133,73 @@ export function TecnicaNatacionCard({
   const [carencias, setCarencias] = React.useState<SwimCarenciaCode[]>(inicial?.carencias ?? []);
   const [nota, setNota] = React.useState(inicial?.nota ?? "");
   const [error, setError] = React.useState<string | null>(null);
-  const [isPending, startTransition] = React.useTransition();
+  const [guardando, setGuardando] = React.useState(false);
   const idNota = `tecnica-nota-${destino.tipo}-${destino.id}`;
-  const bloqueado = isPending || pendiente || errorDeLectura;
+  const bloqueado = pendiente || errorDeLectura;
+
+  // Se guarda al momento (19-oct, «cada toque se guarda al momento»): cada chip
+  // al tocarlo, la nota al salir de ella y, si se deja la tarjeta con la nota
+  // a medias (otro chip de mesociclo), al desmontarla. Las escrituras van de
+  // una en una y siempre con lo último; lo que falla se queda sin guardar.
+  const ultimo = React.useRef({ carencias, nota });
+  const guardado = React.useRef(JSON.stringify({ carencias, nota }));
+  const enVuelo = React.useRef(false);
+  const fallo = React.useRef(false);
+  const vivo = React.useRef(true);
+  const props = React.useRef({ destino, alGuardar, onGuardada, bloqueado });
+  props.current = { destino, alGuardar, onGuardada, bloqueado };
+
+  const guardar = React.useCallback(async () => {
+    if (enVuelo.current) return;
+    enVuelo.current = true;
+    try {
+      while (!props.current.bloqueado && JSON.stringify(ultimo.current) !== guardado.current) {
+        const entrada = ultimo.current;
+        const { destino: d, alGuardar: otro } = props.current;
+        if (vivo.current) setGuardando(true);
+        const r = otro
+          ? await otro(entrada)
+          : d.tipo === "atleta"
+            ? await guardarTecnicaDelAtletaAction(d.id, entrada)
+            : await guardarTecnicaDelGrupoAction(d.id, entrada);
+        if (!r.ok) {
+          fallo.current = true;
+          if (vivo.current) setError(r.error);
+          toast.error(r.error);
+          return;
+        }
+        fallo.current = false;
+        guardado.current = JSON.stringify(entrada);
+        if (vivo.current) setError(null);
+        props.current.onGuardada?.(r.tecnica);
+        toast.success("Técnica guardada");
+      }
+    } finally {
+      enVuelo.current = false;
+      if (vivo.current) setGuardando(false);
+    }
+  }, []);
+
+  React.useEffect(() => {
+    vivo.current = true;
+    return () => {
+      vivo.current = false;
+      if (!fallo.current) void guardar();
+    };
+  }, [guardar]);
 
   function alternar(c: SwimCarenciaCode) {
-    setCarencias((cur) => (cur.includes(c) ? cur.filter((x) => x !== c) : SWIM_CARENCIA_CODES.filter((x) => x === c || cur.includes(x))));
+    const nuevas = carencias.includes(c) ? carencias.filter((x) => x !== c) : SWIM_CARENCIA_CODES.filter((x) => x === c || carencias.includes(x));
+    setCarencias(nuevas);
+    ultimo.current = { carencias: nuevas, nota };
+    fallo.current = false;
+    void guardar();
   }
 
-  function guardar() {
-    setError(null);
-    startTransition(async () => {
-      const entrada = { carencias, nota };
-      const r = alGuardar
-        ? await alGuardar(entrada)
-        : destino.tipo === "atleta"
-          ? await guardarTecnicaDelAtletaAction(destino.id, entrada)
-          : await guardarTecnicaDelGrupoAction(destino.id, entrada);
-      if (!r.ok) {
-        setError(r.error);
-        toast.error(r.error);
-        return;
-      }
-      onGuardada?.(r.tecnica);
-      toast.success("Técnica guardada");
-    });
+  function cambiarNota(v: string) {
+    setNota(v);
+    ultimo.current = { carencias, nota: v };
+    fallo.current = false;
   }
 
   return (
@@ -198,7 +240,8 @@ export function TecnicaNatacionCard({
           id={idNota}
           value={nota}
           maxLength={500}
-          onChange={(e) => setNota(e.target.value)}
+          onChange={(e) => cambiarNota(e.target.value)}
+          onBlur={() => void guardar()}
           disabled={bloqueado}
           className="min-h-16 resize-y text-sm"
         />
@@ -208,12 +251,12 @@ export function TecnicaNatacionCard({
           {error}
         </p>
       ) : null}
-      <div>
-        <Button onClick={guardar} disabled={bloqueado} className="min-h-11">
-          {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : null}
-          Guardar técnica
-        </Button>
-      </div>
+      {guardando ? (
+        <p role="status" className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+          Guardando
+        </p>
+      ) : null}
     </div>
   );
 }

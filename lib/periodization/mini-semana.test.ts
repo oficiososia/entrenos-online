@@ -16,7 +16,6 @@ import {
   disciplinaParaAnadir,
   esSesionDeCalidad,
   moverSesion,
-  pinesDeLaMiniSemana,
   puntoDePartida,
   quitarSesion,
   resumenDeLaMiniSemana,
@@ -24,6 +23,7 @@ import {
   sesionesDesdeLosPines,
   textoDeLaSesion,
   validarMiniSemana,
+  repartoPorZona,
   zonasEfectivas,
   type SesionTipo,
 } from "./mini-semana";
@@ -44,27 +44,12 @@ const SU_EJEMPLO: SesionTipo[] = [
   s({ id: "e", dia: 2, orden: 1, tipo: "series", zonas: ["Z6"], caracter: "base" }),
 ];
 
-describe("pinesDeLaMiniSemana", () => {
-  it("su ejemplo: larga de nado el lunes; calidad de bici y de nado el martes (las dos el mismo día)", () => {
-    expect(pinesDeLaMiniSemana(SU_EJEMPLO)).toEqual([
-      { disciplineCode: "ciclismo", slotKind: "calidad", dayOfWeek: 2 },
-      { disciplineCode: "natacion", slotKind: "calidad", dayOfWeek: 2 },
-      { disciplineCode: "natacion", slotKind: "larga", dayOfWeek: 1 },
-    ]);
-  });
-  it("series en Z2 no es calidad; series sin zona sí (la heredada); gimnasio nunca", () => {
+describe("esSesionDeCalidad", () => {
+  it("series en Z2 no es calidad; series sin zona sí (la heredada)", () => {
     expect(esSesionDeCalidad({ tipo: "series", zonas: ["Z2"] })).toBe(false);
     expect(esSesionDeCalidad({ tipo: "series", zonas: ["Z2", "Z3"] })).toBe(true);
     expect(esSesionDeCalidad({ tipo: "series", zonas: [] })).toBe(true);
     expect(esSesionDeCalidad({ tipo: "suave", zonas: ["Z5"] })).toBe(false);
-    expect(pinesDeLaMiniSemana([s({ id: "g", dia: 3, disciplina: "gimnasio", tipo: "gym" })])).toEqual([]);
-  });
-  it("dos sesiones del mismo papel el mismo día dan un solo pin", () => {
-    const dos = [s({ id: "x", dia: 4, tipo: "series", zonas: ["Z4"] }), s({ id: "y", dia: 4, orden: 1, tipo: "series", zonas: ["Z5"] })];
-    expect(pinesDeLaMiniSemana(dos)).toEqual([{ disciplineCode: "natacion", slotKind: "calidad", dayOfWeek: 4 }]);
-  });
-  it("vacía: sin pines (una propia vacía no hereda nada)", () => {
-    expect(pinesDeLaMiniSemana([])).toEqual([]);
   });
 });
 
@@ -80,11 +65,6 @@ describe("herencia (decisión 8)", () => {
       [6, 0, "ciclismo", "larga", ["Z2"]],
       [6, 1, "carrera", "series", []],
     ]);
-  });
-  it("y vuelve a dar los mismos pines", () => {
-    expect(pinesDeLaMiniSemana(sesionesDesdeLosPines(TEMPORADA, nuevoId))).toEqual(
-      [...TEMPORADA].sort((a, b) => a.disciplineCode.localeCompare(b.disciplineCode) || a.slotKind.localeCompare(b.slotKind) || a.dayOfWeek - b.dayOfWeek),
-    );
   });
   it("punto de partida: la suya; si no, la del bloque anterior (copiada, ids nuevos); si no, la temporada", () => {
     const suya = { propia: true, sesiones: [SU_EJEMPLO[0]!] };
@@ -209,5 +189,16 @@ describe("textos y resumen", () => {
     expect(r.duracionS).toBe(5400 + 5 * 1800);
     expect(r.diasDeEntreno).toBe(7);
     expect(r.diasDeMas).toBe(2);
+  });
+});
+
+describe("repartoPorZona — la regla única del reparto (19-oct-2026)", () => {
+  it("a partes iguales entre sus zonas efectivas; una zona = 1", () => {
+    expect(repartoPorZona({ tipo: "series", zonas: ["Z4", "Z6"] })).toEqual([
+      { zona: "Z4", fraccion: 0.5 },
+      { zona: "Z6", fraccion: 0.5 },
+    ]);
+    expect(repartoPorZona({ tipo: "suave", zonas: [] })).toEqual([{ zona: "Z2", fraccion: 1 }]);
+    expect(repartoPorZona({ tipo: "series", zonas: [] })).toEqual([]);
   });
 });

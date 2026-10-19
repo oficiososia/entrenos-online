@@ -7,6 +7,7 @@ import {
   fotoDeLaMiniSemana,
   fotoDelPlanConLasMiniSemanas,
   zonaDelMotor,
+  zonasEnOrdenDelMotor,
 } from "./motor-de-la-mini-semana";
 import type { PrescribedSession } from "./session-scheduler";
 
@@ -29,7 +30,7 @@ function suEjemplo(): SesionTipo[] {
 
 describe("zonaDelMotor", () => {
   it("la primera de sus zonas; la de su tipo si no puso; nada para gimnasio ni series sin zona", () => {
-    expect(zonaDelMotor(st({ dia: 1, disciplina: "ciclismo", tipo: "series", zonas: ["Z4", "Z6"] }))).toBe("Z4");
+    expect(zonaDelMotor(st({ dia: 1, disciplina: "ciclismo", tipo: "series", zonas: ["Z4", "Z6"] }))).toBe("Z4"); // la principal; el reparto lo hace la Foto
     expect(zonaDelMotor(st({ dia: 1, disciplina: "carrera", tipo: "suave" }))).toBe("Z2");
     expect(zonaDelMotor(st({ dia: 1, disciplina: "ciclismo", tipo: "series" }))).toBeNull();
     expect(zonaDelMotor(st({ dia: 1, disciplina: "gimnasio", tipo: "gym" }))).toBeNull();
@@ -93,6 +94,57 @@ describe("fotoDelPlanConLasMiniSemanas", () => {
     const mini = new Map([["m-con", [st({ dia: 1, disciplina: "carrera", tipo: "suave", zonas: ["Z2"] })]]]);
     const out = fotoDelPlanConLasMiniSemanas([], semanas, mini);
     expect(out).toEqual([{ microcycle_id: "w1", discipline_code: "carrera", zone_code: "Z2", sessions: 1 }]);
+  });
+});
+
+describe("varias zonas («Z4 + Z6») — se REPARTEN (decisión del 19-oct-2026)", () => {
+  it("una sesión Z4+Z6 sola: media y media, redondeada por restos a UNA sesión entera (no dos, no cero)", () => {
+    const foto = fotoDeLaMiniSemana([st({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4", "Z6"] })]);
+    expect(foto.reduce((n, f) => n + f.count, 0)).toBe(1);
+    expect(foto).toHaveLength(1);
+  });
+
+  it("con otra Z4 sola, la multi-zona cubre la Z6: la Foto es Z4×1 + Z6×1 (la disciplina suma sus 2 sesiones)", () => {
+    const foto = fotoDeLaMiniSemana([
+      st({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] }),
+      st({ dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4"] }),
+    ]);
+    expect(foto.sort((a, b) => a.zone.localeCompare(b.zone))).toEqual([
+      { discipline: "carrera", zone: "Z4", count: 1 },
+      { discipline: "carrera", zone: "Z6", count: 1 },
+    ]);
+  });
+
+  it("dos Z4+Z6 son una Z4 y una Z6 enteras; el total nunca se infla", () => {
+    const foto = fotoDeLaMiniSemana([
+      st({ dia: 2, disciplina: "natacion", tipo: "series", zonas: ["Z4", "Z6"] }),
+      st({ dia: 5, disciplina: "natacion", tipo: "series", zonas: ["Z4", "Z6"] }),
+    ]);
+    expect(foto.sort((a, b) => a.zone.localeCompare(b.zone))).toEqual([
+      { discipline: "natacion", zone: "Z4", count: 1 },
+      { discipline: "natacion", zone: "Z6", count: 1 },
+    ]);
+  });
+
+  it("casar: la sesión multi-zona toma la celda libre de las suyas y su pin lleva ESA zona; sigue siendo un solo pin", () => {
+    const sessions: PrescribedSession[] = [
+      { discipline: "carrera", zone: "Z4" },
+      { discipline: "carrera", zone: "Z6" },
+    ];
+    const pins = casarConLaMiniSemana(sessions, [
+      st({ id: "multi", dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] }),
+      st({ id: "sola", dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4"] }),
+    ]);
+    expect(pins.map((p) => [p.sesionTipoId, p.dayOfWeek, p.zone])).toEqual([
+      ["multi", 2, "Z6"],
+      ["sola", 4, "Z4"],
+    ]);
+    expect(sessions.map((x) => x.sesionTipoId).sort()).toEqual(["multi", "sola"]);
+  });
+
+  it("casar: si la Foto (editada a mano) no trae ninguna de sus zonas, no hay pin (I5: no se inventa nada)", () => {
+    const sessions: PrescribedSession[] = [{ discipline: "carrera", zone: "Z2" }];
+    expect(casarConLaMiniSemana(sessions, [st({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] })])).toEqual([]);
   });
 });
 
@@ -169,5 +221,24 @@ describe("duracionesDeLaMiniSemana (§5.8)", () => {
       descarga: { factor: 0.7 },
     });
     expect(r.porSesion.get("fija")).toBe(2520);
+  });
+});
+
+describe("zonasEnOrdenDelMotor", () => {
+  it("dos Z4+Z6 de la misma disciplina: la primera Z4 primero, la segunda Z6 primero (como casa el motor)", () => {
+    const a = st({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] });
+    const b = st({ dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] });
+    const o = zonasEnOrdenDelMotor([a, b]);
+    expect(o.get(a.id)).toEqual(["Z4", "Z6"]);
+    expect(o.get(b.id)).toEqual(["Z6", "Z4"]);
+  });
+  it("una sesión de una sola zona le quita la celda a la multi-zona", () => {
+    const a = st({ dia: 2, disciplina: "carrera", tipo: "series", zonas: ["Z4", "Z6"] });
+    const b = st({ dia: 4, disciplina: "carrera", tipo: "series", zonas: ["Z4"] });
+    expect(zonasEnOrdenDelMotor([a, b]).get(a.id)).toEqual(["Z6", "Z4"]);
+  });
+  it("gimnasio y series sin zona no salen", () => {
+    const g = st({ dia: 1, disciplina: "gimnasio", tipo: "gym" });
+    expect(zonasEnOrdenDelMotor([g]).size).toBe(0);
   });
 });

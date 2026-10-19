@@ -1,5 +1,7 @@
 /**
- * La técnica va en el CALENTAMIENTO (decisión del entrenador, 18-oct-2026):
+ * La técnica va en el CALENTAMIENTO (decisión del entrenador, 18-oct-2026; y
+ * las cuatro del 19-oct: ORDEN suave → técnica → activación, FORMA embebida y
+ * suelta, VOLUMEN según fase, VARIACIÓN con foco fijo que rota o cada sesión):
  * ejercicios del repertorio dirigidos a sus carencias, en su escritura, que el
  * lector lee entera; los metros del calentamiento no cambian (se reparten), en
  * piscina de 25 y de 50; sin técnica, como siempre; lo que él editó manda.
@@ -7,7 +9,7 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { SWIM_CARENCIA_CODES, SWIM_DRILL_REPERTOIRE, drillById } from "@/lib/ai/swim/technique-drills";
+import { SWIM_CARENCIA_CODES, SWIM_DRILL_REPERTOIRE, drillById, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
 import { WARMUP_VOLUME_FLOOR_M } from "@/lib/ai/swim/session-validity";
 import { leerEntreno } from "@/lib/library/lectura-de-entreno";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
@@ -16,23 +18,77 @@ import { leerPedido, type Pedido } from "./leer-pedido";
 import { calentamientoDeDoctrina, marcoDeLaSesion, partesDeLaSesion } from "./marco";
 import { editarLaSesion, leerLaSesion, sesionEnPantalla, textoDeLaSesion, type SesionPartida } from "./sesion-editable";
 import {
+  ACTIVACION_FINAL,
   BANDA_DE_EJERCICIOS,
-  BANDA_DE_METROS_DE_TECNICA,
-  REPETICIONES_DE_TECNICA_M,
+  BANDA_DE_METROS_POR_FASE,
+  EJERCICIOS_DEL_FOCO,
+  FASE_SIN_DATO,
+  FORMAS_EMBEBIDAS,
+  MODO_DE_VARIACION_POR_DEFECTO,
+  PASO_DE_METROS_DE_TECNICA,
   REPETICIONES_MAXIMAS_POR_EJERCICIO,
+  SEMANAS_CON_EL_MISMO_FOCO,
   calentamientoConTecnica,
   escrituraDelEjercicio,
+  faseDeLaTecnica,
+  seLeeIgualEmbebido,
   tecnicaParaElPedido,
+  ventanaDelFoco,
+  type CalentamientoConTecnica,
+  type FaseDeLaTecnica,
+  type ModoDeVariacion,
   type TecnicaEnElPedido,
 } from "./tecnica-en-el-calentamiento";
 import { medirPrincipal, verificarPrincipal } from "./verificar";
 
 const PATADA: TecnicaEnElPedido = { carencias: ["patada"], semilla: "2026-11-10" };
 const AGARRE_Y_RESP: TecnicaEnElPedido = { carencias: ["agarre_codo_caido", "respiracion"], semilla: "2026-11-10" };
+const ACTIVACION_TEXTO = `${ACTIVACION_FINAL.repeticiones}x${ACTIVACION_FINAL.largoM} ${ACTIVACION_FINAL.marca}`;
+const FASES: FaseDeLaTecnica[] = ["base", "especifico", "puesta_a_punto"];
 
 /** Los metros que el lector lee en una línea (natación). */
 function metrosLeidos(texto: string): number | null {
   return medirPrincipal(texto, "natacion", null).total;
+}
+
+/** Días seguidos desde el 2-nov-2026 (lunes). */
+function dia(n: number): string {
+  return new Date(Date.UTC(2026, 10, 2) + n * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** Lo que el lector reconoce de un paso: todo menos la distancia. */
+function sinDistancia(p: unknown): string {
+  const resto: Record<string, unknown> = { ...(p as Record<string, unknown>) };
+  delete resto.distance_m;
+  return JSON.stringify(resto);
+}
+
+function pasos(texto: string) {
+  const r = parseWorkoutDescription(texto, "natacion");
+  expect(r.status, texto).toBe("parsed");
+  return r.status === "parsed" ? r.structure!.steps : [];
+}
+
+/** Las invariantes de cualquier calentamiento con técnica. */
+function cumple(c: CalentamientoConTecnica, cal: number, piscina: 25 | 50) {
+  expect(c.suave + c.metros + c.activacion, c.texto).toBe(cal);
+  expect(c.suave + c.activacion).toBeGreaterThanOrEqual(WARMUP_VOLUME_FLOOR_M);
+  expect(c.suave % piscina).toBe(0);
+  expect(c.metros % PASO_DE_METROS_DE_TECNICA[piscina]).toBe(0);
+  expect(c.ejercicios.reduce((a, e) => a + e.metros, 0)).toBe(c.metros);
+  for (const e of c.ejercicios) {
+    expect(e.repeticiones).toBeGreaterThanOrEqual(1);
+    expect(e.repeticiones).toBeLessThanOrEqual(REPETICIONES_MAXIMAS_POR_EJERCICIO);
+    expect(e.repeticiones * e.largoM).toBe(e.metros);
+    expect(metrosLeidos(e.texto), e.texto).toBe(e.metros);
+  }
+  // Ninguna repetición, ni ninguna parte, parte la piscina.
+  for (const m of c.texto.matchAll(/(\d+)x(\d+)/g)) expect(Number(m[2]) % piscina, c.texto).toBe(0);
+  for (const m of c.texto.matchAll(/(?:^|[\s-])(\d+) (?:TEC|PIES|BR|VML|Z1)/g)) expect(Number(m[1]) % piscina, c.texto).toBe(0);
+  expect(parseWorkoutDescription(c.texto, "natacion").status, c.texto).toBe("parsed");
+  expect(metrosLeidos(c.texto), c.texto).toBe(cal);
+  const l = leerEntreno(c.texto, "natacion");
+  expect(l.estado === "uno" && l.ambar, c.texto).toBe(false);
 }
 
 afterEach(() => vi.restoreAllMocks());
@@ -54,6 +110,62 @@ describe("tecnicaParaElPedido", () => {
     const conNota = (nota: string) => ({ grupo: null, atleta: { nombre: "Ana", tecnica: { carencias: [], nota } } });
     expect(tecnicaParaElPedido(conNota("respira siempre a la derecha"), "s")?.carencias).toContain("respiracion");
     expect(tecnicaParaElPedido(conNota("que disfrute"), "s")).toBeNull();
+  });
+
+  it("con el bloque del hueco: la fase (su banda) y la ventana del foco viajan en el pedido", () => {
+    const t = { grupo: { nombre: "Máster", tecnica: { carencias: ["patada" as const], nota: null }, delMesociclo: false }, atleta: null };
+    expect(tecnicaParaElPedido(t, "2026-11-10", { fase: "build", bloqueId: "m1", semana: 2 }, "2026-11-10")).toEqual({
+      carencias: ["patada"],
+      semilla: "2026-11-10",
+      fase: "especifico",
+      ventana: "m1:0",
+    });
+    // Sin bloque, con fecha: sin fase (la banda media) y la ventana por semanas del año.
+    const sinBloque = tecnicaParaElPedido(t, "2026-11-10", null, "2026-11-10")!;
+    expect(sinBloque.fase).toBeUndefined();
+    expect(sinBloque.ventana).toMatch(/^s\d+$/);
+  });
+});
+
+describe("la fase del bloque da la banda (19-oct: «según fase»)", () => {
+  it("base, mantenimiento y transición → base; específico → específico; pico y descarga → puesta a punto; sin fase, nada", () => {
+    expect(faseDeLaTecnica("base")).toBe("base");
+    expect(faseDeLaTecnica("maintenance")).toBe("base");
+    expect(faseDeLaTecnica("transition")).toBe("base");
+    expect(faseDeLaTecnica("build")).toBe("especifico");
+    expect(faseDeLaTecnica("peak")).toBe("puesta_a_punto");
+    expect(faseDeLaTecnica("taper")).toBe("puesta_a_punto");
+    expect(faseDeLaTecnica(null)).toBeNull();
+  });
+
+  it("las bandas: más en base (hasta 600), menos en específico, mínimo en puesta a punto; sin fase, la media", () => {
+    expect(BANDA_DE_METROS_POR_FASE.base.max).toBe(600);
+    expect(BANDA_DE_METROS_POR_FASE.base.min).toBeGreaterThan(BANDA_DE_METROS_POR_FASE.especifico.min);
+    expect(BANDA_DE_METROS_POR_FASE.especifico.max).toBeGreaterThan(BANDA_DE_METROS_POR_FASE.puesta_a_punto.max);
+    expect(FASE_SIN_DATO).toBe("especifico");
+  });
+
+  it("cada calentamiento cae en la banda de su fase, y la media de base > específico > puesta a punto (25 y 50)", () => {
+    for (const piscina of [25, 50] as const) {
+      const media: Record<string, number> = {};
+      for (const fase of [...FASES, null]) {
+        const ms: number[] = [];
+        for (let i = 0; i < 40; i++) {
+          const c = calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...AGARRE_Y_RESP, semilla: dia(i), fase }, piscina, zona: "Z4" })!;
+          const banda = BANDA_DE_METROS_POR_FASE[fase ?? FASE_SIN_DATO];
+          expect(c.metros, `${fase} ${c.texto}`).toBeGreaterThanOrEqual(banda.min);
+          expect(c.metros, `${fase} ${c.texto}`).toBeLessThanOrEqual(banda.max);
+          expect(c.fase).toBe(fase);
+          cumple(c, 1800, piscina);
+          ms.push(c.metros);
+        }
+        media[String(fase)] = ms.reduce((a, b) => a + b, 0) / ms.length;
+      }
+      expect(media.base).toBeGreaterThan(media.especifico!);
+      expect(media.especifico).toBeGreaterThan(media.puesta_a_punto!);
+      expect(media.null).toBeGreaterThan(media.puesta_a_punto!);
+      expect(media.null).toBeLessThan(media.base!);
+    }
   });
 });
 
@@ -86,6 +198,78 @@ describe("su escritura de cada ejercicio", () => {
     expect(escrituraDelEjercicio(drillById("banda_tobillos")!)).toBeNull();
     expect(escrituraDelEjercicio(drillById("pull_buoy_alineacion")!)).toBeNull();
   });
+
+  it("escritura: PMD no se escribe como PM (el más largo gana) y VML se nada, sin TEC", () => {
+    expect(escrituraDelEjercicio(drillById("punto_muerto_doble")!)).toBe("TEC PMD");
+    expect(escrituraDelEjercicio(drillById("catch_up")!)).toBe("TEC PM");
+    expect(escrituraDelEjercicio(drillById("gambrill")!)).toBe("TEC GAMBRILL");
+    expect(escrituraDelEjercicio(drillById("virajes_muy_largos")!)).toBe("VML");
+  });
+});
+
+describe("la FORMA: embebida con nado completo detrás, o suelta (19-oct: «mezcla de las dos»)", () => {
+  it("el lector lee el ejercicio embebido IGUAL que suelto (mismo modo, ejercicio y material), y el nado en Z1", () => {
+    const escrituras = [...new Set(SWIM_DRILL_REPERTOIRE.map(escrituraDelEjercicio).filter((e): e is string => e != null))];
+    for (const piscina of [25, 50] as const) {
+      let iguales = 0;
+      for (const e of escrituras) {
+        for (const f of FORMAS_EMBEBIDAS[piscina]) {
+          if (!seLeeIgualEmbebido(e, f)) continue;
+          iguales++;
+          const [rep] = pasos(`4x${f.ejercicio + f.nado} ${f.ejercicio} ${e}-${f.nado} Z1`);
+          const [suelto] = pasos(`4x50 ${e}`);
+          expect(rep!.type).toBe("repeat");
+          if (rep!.type !== "repeat" || suelto!.type !== "repeat") continue;
+          expect(sinDistancia(rep.children?.[0]), e).toBe(sinDistancia(suelto.children?.[0]));
+          expect(rep.children?.[1]).toMatchObject({ distance_m: f.nado, target: { zone: "Z1" } });
+        }
+      }
+      // Casi todo su repertorio escrito se lee embebido.
+      expect(iguales, `piscina ${piscina}`).toBeGreaterThan(escrituras.length * FORMAS_EMBEBIDAS[piscina].length * 0.7);
+    }
+  });
+
+  it("el ejercicio va DELANTE del nado: detrás («75 Z1-25 TEC PUÑOS») el lector lo pierde", () => {
+    const [detras] = pasos("4x100 75 Z1-25 TEC PUÑOS");
+    expect(detras!.type === "repeat" && detras!.children?.[1]).not.toMatchObject({ mode: "tecnica" });
+    const [delante] = pasos("4x100 25 TEC PUÑOS-75 Z1");
+    expect(delante!.type === "repeat" && delante!.children?.[0]).toMatchObject({ distance_m: 25, mode: "tecnica", note: "PUÑOS" });
+  });
+
+  it("salen las dos formas, la embebida más que la suelta, y cada serie se lee con sus metros y su ejercicio", () => {
+    for (const piscina of [25, 50] as const) {
+      const cuenta = { embebida: 0, suelta: 0 };
+      for (const code of SWIM_CARENCIA_CODES) {
+        for (let i = 0; i < 40; i++) {
+          const c = calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [code], semilla: dia(i), ventana: `v${i}` }, piscina, zona: "Z4" });
+          if (!c) continue;
+          for (const e of c.ejercicios) {
+            cuenta[e.forma]++;
+            const [paso] = pasos(e.texto);
+            const [suelto] = pasos(`4x50 ${e.escritura}`);
+            expect(paso!.type).toBe("repeat");
+            if (paso!.type !== "repeat" || suelto!.type !== "repeat") continue;
+            expect(paso.reps).toBe(e.repeticiones);
+            // El ejercicio se reconoce igual que escrito suelto.
+            expect(sinDistancia(paso.children?.[0]), e.texto).toBe(sinDistancia(suelto.children?.[0]));
+            expect(paso.children?.[0]).toMatchObject({ distance_m: e.ejercicioM });
+            if (e.forma === "embebida") {
+              expect(e.repeticiones).toBeGreaterThanOrEqual(2);
+              expect(paso.children ?? []).toHaveLength(2);
+              expect(e.ejercicioM).toBe(piscina);
+              expect(e.texto).toMatch(new RegExp(`^\\d+x${e.largoM} ${e.ejercicioM} .+-${e.largoM - e.ejercicioM} Z1$`));
+            } else {
+              expect(paso.children ?? []).toHaveLength(1);
+              expect(e.texto).toBe(`${e.repeticiones}x${e.largoM} ${e.escritura}`);
+            }
+          }
+        }
+      }
+      expect(cuenta.embebida, `piscina ${piscina}`).toBeGreaterThan(0);
+      expect(cuenta.suelta, `piscina ${piscina}`).toBeGreaterThan(0);
+      expect(cuenta.embebida, `piscina ${piscina}`).toBeGreaterThan(cuenta.suelta);
+    }
+  });
 });
 
 describe("calentamientoConTecnica", () => {
@@ -94,146 +278,164 @@ describe("calentamientoConTecnica", () => {
     expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [], semilla: "x" } })).toBeNull();
   });
 
+  it("el ORDEN: suave → técnica → activación corta, que cierra justo antes de la serie", () => {
+    for (const piscina of [25, 50] as const) {
+      for (let i = 0; i < 20; i++) {
+        const c = calentamientoConTecnica({ calentamiento: 1600, tecnica: { ...AGARRE_Y_RESP, semilla: dia(i) }, piscina, zona: "Z5" })!;
+        expect(c.texto.startsWith(`${c.suave} Z1 + `), c.texto).toBe(true);
+        expect(c.texto.endsWith(` + ${ACTIVACION_TEXTO}`), c.texto).toBe(true);
+        expect(c.texto).toBe([`${c.suave} Z1`, ...c.ejercicios.map((e) => e.texto), ACTIVACION_TEXTO].join(" + "));
+        const p = pasos(c.texto);
+        expect(p[0]).toMatchObject({ type: "interval", distance_m: c.suave, target: { zone: "Z1" } });
+        expect(p.at(-1)).toMatchObject({ type: "repeat", reps: ACTIVACION_FINAL.repeticiones, progression: { kind: "autorregulada" } });
+        expect(p).toHaveLength(c.ejercicios.length + 2);
+        expect(c.texto).not.toMatch(/progresivo/);
+      }
+    }
+  });
+
   it("ejercicios del repertorio dirigidos a sus carencias, en una línea que el lector lee entera", () => {
-    const c = calentamientoConTecnica({ calentamiento: 1800, tecnica: AGARRE_Y_RESP })!;
+    const c = calentamientoConTecnica({ calentamiento: 1800, tecnica: AGARRE_Y_RESP, zona: "Z4" })!;
     expect(c.ejercicios.length).toBeGreaterThanOrEqual(2);
     for (const e of c.ejercicios) {
       const d = drillById(e.id)!;
       expect(d, e.id).toBeTruthy();
       expect(d.carencias.some((x) => AGARRE_Y_RESP.carencias.includes(x)), e.id).toBe(true);
-      expect(c.texto).toContain(`x${c.repeticionM} ${e.escritura}`);
+      expect(c.texto).toContain(e.texto);
     }
-    // La carencia dominante (la primera) tiene su ejercicio.
+    // Cada carencia tiene su ejercicio.
     expect(c.ejercicios.some((e) => drillById(e.id)!.carencias.includes("agarre_codo_caido"))).toBe(true);
     expect(c.ejercicios.some((e) => drillById(e.id)!.carencias.includes("respiracion"))).toBe(true);
-    expect(c.texto).toMatch(/^\d+ progresivo \+ /);
-    expect(parseWorkoutDescription(c.texto, "natacion").status).toBe("parsed");
-    expect(metrosLeidos(c.texto)).toBe(1800);
-    const l = leerEntreno(c.texto, "natacion");
-    expect(l.estado === "uno" && l.ambar).toBe(false);
+    cumple(c, 1800, 25);
   });
 
-  it("determinista: misma semilla, mismos ejercicios; otro día, puede cambiar; nunca Math.random", () => {
+  it("determinista: misma semilla, mismo calentamiento; nunca Math.random", () => {
     const azar = vi.spyOn(Math, "random");
-    const a = calentamientoConTecnica({ calentamiento: 1800, tecnica: PATADA });
-    const b = calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA } });
-    expect(a).toEqual(b);
-    const textos = new Set(
-      Array.from({ length: 20 }, (_, i) => calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA, semilla: `2026-11-${10 + i}` } })!.texto),
-    );
-    expect(textos.size).toBeGreaterThan(1);
+    for (const modo of ["foco_fijo", "cada_sesion"] as const) {
+      const a = calentamientoConTecnica({ calentamiento: 1800, tecnica: PATADA, zona: "Z4", modo });
+      expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA }, zona: "Z4", modo })).toEqual(a);
+    }
     expect(azar).not.toHaveBeenCalled();
   });
 
-  it("los metros: el calentamiento no crece, se reparte (progresivo + técnica = el de su doctrina)", () => {
+  it("los metros: el calentamiento no crece, se reparte (suave + técnica + activación = el de su doctrina)", () => {
     for (const nivel of [1, 4, 7, 10]) {
-      const cal = calentamientoDeDoctrina("natacion", "Z4", nivel);
-      const c = calentamientoConTecnica({ calentamiento: cal, tecnica: PATADA })!;
-      expect(c.progresivo + c.metros, `N${nivel}`).toBe(cal);
-      expect(c.metros).toBeGreaterThanOrEqual(BANDA_DE_METROS_DE_TECNICA.min);
-      expect(c.metros).toBeLessThanOrEqual(BANDA_DE_METROS_DE_TECNICA.max);
-      expect(c.progresivo).toBeGreaterThanOrEqual(WARMUP_VOLUME_FLOOR_M);
-      expect(metrosLeidos(c.texto)).toBe(cal);
+      for (const fase of [...FASES, null]) {
+        const cal = calentamientoDeDoctrina("natacion", "Z4", nivel);
+        const c = calentamientoConTecnica({ calentamiento: cal, tecnica: { ...PATADA, fase }, zona: "Z4" })!;
+        cumple(c, cal, 25);
+      }
     }
   });
 
-  it("piscina de 25 y de 50: todo múltiplo del largo, para cada carencia, nivel y semilla", () => {
+  it("piscina de 25 y de 50: todo múltiplo del largo, para cada carencia, nivel, fase, modo y semilla", () => {
     for (const piscina of [25, 50] as const) {
       for (const code of SWIM_CARENCIA_CODES) {
         for (const nivel of [1, 10]) {
-          for (const semilla of ["2026-11-10", "2026-11-11", "2026-12-01"]) {
-            const cal = calentamientoDeDoctrina("natacion", "Z2", nivel);
-            const c = calentamientoConTecnica({ calentamiento: cal, tecnica: { carencias: [code], semilla }, piscina });
-            expect(c, `${code} ${piscina}`).not.toBeNull();
-            expect(c!.progresivo % piscina).toBe(0);
-            expect(c!.metros % piscina).toBe(0);
-            for (const m of c!.texto.matchAll(/(\d+)x(\d+)/g)) expect(Number(m[2]) % piscina, c!.texto).toBe(0);
-            expect(parseWorkoutDescription(c!.texto, "natacion").status, c!.texto).toBe("parsed");
-            expect(metrosLeidos(c!.texto), c!.texto).toBe(cal);
+          for (const fase of [...FASES, null]) {
+            for (const modo of ["foco_fijo", "cada_sesion"] as const) {
+              for (const semilla of ["2026-11-10", "2026-11-11", "2026-12-01"]) {
+                const cal = calentamientoDeDoctrina("natacion", "Z2", nivel);
+                const c = calentamientoConTecnica({ calentamiento: cal, tecnica: { carencias: [code], semilla, fase }, piscina, zona: "Z2", modo });
+                expect(c, `${code} ${piscina}`).not.toBeNull();
+                cumple(c!, cal, piscina);
+                if (piscina === 50) for (const e of c!.ejercicios) expect(e.ejercicioM).toBe(50);
+              }
+            }
           }
         }
       }
     }
   });
 
-  it("si el progresivo bajaría del piso, la técnica encoge; si no cabe nada, el de siempre", () => {
+  it("si lo que no es técnica bajaría del piso, la técnica encoge; si no cabe nada, el de siempre", () => {
     const corto = calentamientoConTecnica({ calentamiento: 600, tecnica: PATADA })!;
-    expect(corto.progresivo).toBe(WARMUP_VOLUME_FLOOR_M);
+    expect(corto.suave + corto.activacion).toBe(WARMUP_VOLUME_FLOOR_M);
     expect(corto.metros).toBe(200);
     expect(calentamientoConTecnica({ calentamiento: WARMUP_VOLUME_FLOOR_M, tecnica: PATADA })).toBeNull();
   });
-});
 
-describe("el bloque VARÍA (19-oct-2026: «calentamientos dinámicos»)", () => {
-  const semillas = Array.from({ length: 60 }, (_, i) => `2026-${String(11 + Math.floor(i / 28)).padStart(2, "0")}-${String(1 + (i % 28)).padStart(2, "0")}`);
-  const bloques = (piscina: 25 | 50, tecnica = PATADA) =>
-    semillas.map((semilla) => calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...tecnica, semilla }, piscina })!);
-
-  it("varía el total, la repetición, el nº de ejercicios y las repeticiones de cada uno (piscina de 25)", () => {
-    const bs = bloques(25, { carencias: ["patada"], semilla: "" });
-    expect(new Set(bs.map((b) => b.metros)).size).toBeGreaterThan(2);
-    expect(new Set(bs.map((b) => b.repeticionM))).toEqual(new Set(REPETICIONES_DE_TECNICA_M));
-    expect(new Set(bs.map((b) => b.ejercicios.length)).size).toBeGreaterThan(1);
-    expect(bs.some((b) => new Set(b.ejercicios.map((e) => e.repeticiones)).size > 1)).toBe(true);
-  });
-
-  it("siempre dentro de la banda, con el tope por ejercicio, uno por carencia y el calentamiento intacto", () => {
-    for (const piscina of [25, 50] as const) {
-      for (const t of [PATADA, AGARRE_Y_RESP]) {
-        for (const b of bloques(piscina, t)) {
-          expect(b.metros).toBeGreaterThanOrEqual(BANDA_DE_METROS_DE_TECNICA.min);
-          expect(b.metros).toBeLessThanOrEqual(BANDA_DE_METROS_DE_TECNICA.max);
-          expect(b.metros % BANDA_DE_METROS_DE_TECNICA.paso).toBe(0);
-          expect(b.progresivo + b.metros).toBe(1800);
-          expect(b.ejercicios.length).toBeGreaterThanOrEqual(Math.min(t.carencias.length, BANDA_DE_EJERCICIOS.max));
-          expect(b.ejercicios.length).toBeLessThanOrEqual(BANDA_DE_EJERCICIOS.max);
-          expect(b.ejercicios.reduce((a, e) => a + e.repeticiones, 0) * b.repeticionM).toBe(b.metros);
-          for (const e of b.ejercicios) {
-            expect(e.repeticiones).toBeGreaterThanOrEqual(1);
-            expect(e.repeticiones).toBeLessThanOrEqual(REPETICIONES_MAXIMAS_POR_EJERCICIO);
-          }
-          expect(b.progresivo % piscina).toBe(0);
-          expect(b.repeticionM % piscina).toBe(0);
-          expect(b.texto).toMatch(/^1\d{3} progresivo \+ /);
-          expect(metrosLeidos(b.texto), b.texto).toBe(1800);
-        }
+  it("uno por carencia hasta el tope, y nunca más de 3 ejercicios", () => {
+    const tres: TecnicaEnElPedido = { carencias: ["patada", "respiracion", "rolido_cadera"], semilla: "" };
+    for (let i = 0; i < 30; i++) {
+      for (const t of [PATADA, AGARRE_Y_RESP, tres]) {
+        const c = calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...t, semilla: dia(i) }, zona: "Z4" })!;
+        expect(c.ejercicios.length).toBeGreaterThanOrEqual(Math.min(t.carencias.length, BANDA_DE_EJERCICIOS.max));
+        expect(c.ejercicios.length).toBeLessThanOrEqual(BANDA_DE_EJERCICIOS.max);
       }
     }
   });
+});
 
-  it("en piscina de 50 m la repetición es siempre de 50", () => {
-    expect(new Set(bloques(50).map((b) => b.repeticionM))).toEqual(new Set([50]));
+describe("la VARIACIÓN (19-oct: «las dos»): foco fijo que rota, o cada sesión", () => {
+  const mismoFoco = (modo: ModoDeVariacion, carencias: SwimCarenciaCode[], ventana: string | null, zona = "Z4", semanas = SEMANAS_CON_EL_MISMO_FOCO) =>
+    // Dos sesiones por semana del mismo tipo (martes y jueves) durante la ventana.
+    Array.from({ length: semanas * 2 }, (_, i) => dia(Math.floor(i / 2) * 7 + (i % 2 === 0 ? 1 : 3))).map(
+      (semilla) => calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias, semilla, ventana, fase: "especifico" }, zona, modo })!,
+    );
+
+  it("el modo por defecto es el foco fijo", () => {
+    expect(MODO_DE_VARIACION_POR_DEFECTO).toBe("foco_fijo");
+    expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: PATADA })!.modo).toBe("foco_fijo");
   });
 
-  it("mismo hueco, mismo bloque; otro día, otro (sin Math.random)", () => {
-    const azar = vi.spyOn(Math, "random");
-    const a = calentamientoConTecnica({ calentamiento: 1800, tecnica: PATADA, piscina: 25 });
-    expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA }, piscina: 25 })).toEqual(a);
-    expect(new Set(bloques(25).map((b) => b.texto)).size).toBeGreaterThan(10);
-    expect(azar).not.toHaveBeenCalled();
+  it("foco fijo: durante la ventana, los ejercicios salen siempre del mismo foco (como mucho EJERCICIOS_DEL_FOCO) y ROTAN entre sesiones", () => {
+    let rotaAlguna = false;
+    for (const code of SWIM_CARENCIA_CODES) {
+      const bs = mismoFoco("foco_fijo", [code], "m1:0");
+      const usados = new Set(bs.flatMap((b) => b.ejercicios.map((e) => e.id)));
+      expect(usados.size, code).toBeLessThanOrEqual(EJERCICIOS_DEL_FOCO);
+      const combinaciones = new Set(bs.map((b) => b.ejercicios.map((e) => e.id).sort().join(",")));
+      if (combinaciones.size > 1) rotaAlguna = true;
+    }
+    expect(rotaAlguna).toBe(true);
   });
 
-  it("el bloque va detrás del progresivo", () => {
-    for (const b of bloques(25)) expect(b.texto.startsWith(`${b.progresivo} progresivo + `)).toBe(true);
+  it("foco fijo: sesiones consecutivas del mismo tipo no repiten siempre lo mismo (rotación con el día)", () => {
+    const bs = mismoFoco("foco_fijo", ["agarre_codo_caido"], "m1:0");
+    expect(new Set(bs.map((b) => b.texto)).size).toBeGreaterThan(1);
   });
 
-  it("PMD, GAMBRILL y VML entran en el bloque con SU abreviatura y el lector los lee", () => {
+  it("foco fijo: otra ventana (o otro tipo de sesión), otro foco; la misma ventana, el mismo", () => {
+    const focoDe = (ventana: string, zona = "Z4") =>
+      [...new Set(mismoFoco("foco_fijo", ["agarre_codo_caido"], ventana, zona).flatMap((b) => b.ejercicios.map((e) => e.id)))].sort().join(",");
+    expect(focoDe("m1:0")).toBe(focoDe("m1:0"));
+    const ventanas = new Set(Array.from({ length: 12 }, (_, i) => focoDe(`m${i}:0`)));
+    expect(ventanas.size).toBeGreaterThan(1);
+    const tipos = new Set(["Z2", "Z3", "Z4", "Z5", "Z6", "Z8"].map((z) => focoDe("m1:0", z)));
+    expect(tipos.size).toBeGreaterThan(1);
+  });
+
+  it("la ventana: las semanas 1-4 del bloque comparten foco y la 5 empieza otro; sin bloque, por semanas del año", () => {
+    const v = (semana: number) => ventanaDelFoco({ fase: "base", bloqueId: "m1", semana }, null);
+    expect(new Set([1, 2, 3, 4].map(v)).size).toBe(1);
+    expect(v(5)).not.toBe(v(4));
+    expect(ventanaDelFoco({ fase: "base", bloqueId: "m2", semana: 1 }, null)).not.toBe(v(1));
+    expect(ventanaDelFoco(null, "2026-11-10")).toBe(ventanaDelFoco(null, "2026-11-12"));
+    expect(ventanaDelFoco(null, "2026-11-10")).not.toBe(ventanaDelFoco(null, "2027-03-10"));
+    expect(ventanaDelFoco(null, null)).toBeNull();
+    expect(ventanaDelFoco(null, "natación 3000 m Z2")).toBeNull();
+  });
+
+  it("cada sesión (el modo alternativo): más variedad que el foco fijo en la misma ventana", () => {
+    for (const code of ["patada", "agarre_codo_caido"] as const) {
+      const fijo = new Set(mismoFoco("foco_fijo", [code], "m1:0").flatMap((b) => b.ejercicios.map((e) => e.id)));
+      const cada = new Set(mismoFoco("cada_sesion", [code], "m1:0", "Z4", 8).flatMap((b) => b.ejercicios.map((e) => e.id)));
+      expect(cada.size, code).toBeGreaterThan(fijo.size);
+    }
+    expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA, modo: "cada_sesion" } })!.modo).toBe("cada_sesion");
+  });
+
+  it("cada sesión: PMD, GAMBRILL y VML entran en el bloque con SU abreviatura y el lector los lee", () => {
     const vistos = new Set<string>();
     for (const code of SWIM_CARENCIA_CODES) {
-      for (const semilla of semillas) {
-        const b = calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [code], semilla }, piscina: 25 })!;
+      for (let i = 0; i < 60; i++) {
+        const b = calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [code], semilla: dia(i) }, piscina: 25, zona: "Z4", modo: "cada_sesion" })!;
         for (const e of b.ejercicios) if (["punto_muerto_doble", "gambrill", "virajes_muy_largos"].includes(e.id)) vistos.add(`${e.id}=${e.escritura}`);
         expect(parseWorkoutDescription(b.texto, "natacion").status, b.texto).toBe("parsed");
       }
     }
     expect([...vistos].sort()).toEqual(["gambrill=TEC GAMBRILL", "punto_muerto_doble=TEC PMD", "virajes_muy_largos=VML"]);
-  });
-
-  it("escritura: PMD no se escribe como PM (el más largo gana) y VML se nada, sin TEC", () => {
-    expect(escrituraDelEjercicio(drillById("punto_muerto_doble")!)).toBe("TEC PMD");
-    expect(escrituraDelEjercicio(drillById("catch_up")!)).toBe("TEC PM");
-    expect(escrituraDelEjercicio(drillById("gambrill")!)).toBe("TEC GAMBRILL");
-    expect(escrituraDelEjercicio(drillById("virajes_muy_largos")!)).toBe("VML");
   });
 });
 
@@ -245,6 +447,8 @@ describe("en el marco de la sesión", () => {
       const con = marcoDeLaSesion({ ...args, tecnica: PATADA });
       expect({ ...con, tecnica: null }).toEqual({ ...sin, tecnica: null });
       expect(sin.tecnica).toBeNull();
+      // El tipo de sesión es la zona de la principal.
+      expect(con.tecnica).toEqual(calentamientoConTecnica({ calentamiento: sin.calentamiento, tecnica: PATADA, piscina, zona: "Z2" }));
       const partes = partesDeLaSesion(con, "8x100Z2", null);
       const antes = partes.antes;
       expect(antes.at(-1)).toBe(con.tecnica!.texto);
@@ -271,7 +475,7 @@ describe("la verificación y la pantalla", () => {
       const sin = verificarPrincipal({ pedido: pedido(null, piscina), principal: "8x100Z2", contexto: null, nivel: 10 });
       expect(con.violaciones).toEqual(sin.violaciones);
       expect(con.ok).toBe(true);
-      expect(con.marco?.tecnica?.texto).toMatch(/^\d+ progresivo \+ \d+x(25|50) \S+/);
+      expect(con.marco?.tecnica?.texto).toMatch(/^\d+ Z1 \+ \d+x(25|50|100) \S+.* \+ 4x50 PROG 1-4$/);
     }
   });
 
@@ -284,22 +488,22 @@ describe("la verificación y la pantalla", () => {
       originales: [{ papel: "base", texto: "8x100Z2" }],
       textos: ["6x150Z2"],
     });
-    expect(r.partes.antes.at(-1)).toMatch(/^\d+ progresivo \+ /);
+    expect(r.partes.antes.at(-1)).toMatch(/^\d+ Z1 \+ .* \+ 4x50 PROG 1-4$/);
     expect(r.total).toBe(r.marco!.total);
     expect(r.ok).toBe(true);
   });
 
   it("«Poner» guarda el marco con la técnica aunque no lo toque; sin técnica, como siempre (el calculado)", () => {
-    const calculada: SesionPartida = { antes: ["1400 progresivo + 4x50 PIES TABLA + 4x50 PIES"], principal: "8x100Z2", despues: ["600 Z1-Z2"] };
+    const calculada: SesionPartida = { antes: ["1000 Z1 + 4x100 25 PIES TABLA-75 Z1 + 4x50 PROG 1-4"], principal: "8x100Z2", despues: ["600 Z1-Z2"] };
     expect(leerLaSesion(calculada, calculada).marco).toBeNull();
     expect(leerLaSesion(calculada, calculada, { guardarElMarco: true }).marco).toEqual({ antes: calculada.antes, despues: calculada.despues });
   });
 
   it("el marco que él editó manda: aunque el calculado cambie (otra técnica, otra principal), lo suyo se queda", () => {
-    const calculada: SesionPartida = { antes: ["1400 progresivo + 4x50 PIES TABLA + 4x50 PIES"], principal: "8x100Z2", despues: [] };
+    const calculada: SesionPartida = { antes: ["1000 Z1 + 4x100 25 PIES TABLA-75 Z1 + 4x50 PROG 1-4"], principal: "8x100Z2", despues: [] };
     const editada = editarLaSesion(calculada, null, ["1000 suave + 8x50 PUÑOS", "8x100Z2"].join("\n"));
     expect(editada.antesTocado).toBe(true);
-    const otraCalculada: SesionPartida = { antes: ["1400 progresivo + 4x50 TEC TUBO + 4x50 TEC PM"], principal: "8x100Z2", despues: [] };
+    const otraCalculada: SesionPartida = { antes: ["1000 Z1 + 3x50 TEC TUBO + 4x50 TEC PM + 4x50 PROG 1-4"], principal: "8x100Z2", despues: [] };
     const enPantalla = sesionEnPantalla(otraCalculada, editada);
     expect(textoDeLaSesion(enPantalla)).toBe("1000 suave + 8x50 PUÑOS\n8x100Z2");
     expect(leerLaSesion(enPantalla, otraCalculada, { guardarElMarco: true }).marco?.antes).toEqual(["1000 suave + 8x50 PUÑOS"]);

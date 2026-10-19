@@ -21,7 +21,7 @@
  * de la principal (la IA de «Pide un entreno» no recibe carencias ni
  * vocabulario técnico: la zona, los metros y la piscina mandan). Va dentro del
  * CALENTAMIENTO del marco, escrita por la app de forma determinista
- * (`tecnica-en-el-calentamiento.ts`: «1400 progresivo + 4x50 TEC PUÑOS + …»,
+ * (`tecnica-en-el-calentamiento.ts`: «1000 Z1 + 4x100 25 TEC PUÑOS-75 Z1 + … + 4x50 PROG 1-4»,
  * ejercicios del repertorio dirigidos a estas carencias). Aquí solo se decide
  * QUÉ rige y se escribe la línea de la pantalla, que dice que va en el
  * calentamiento y con qué ejercicios.
@@ -34,7 +34,7 @@
 import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { tecnicaQueRige } from "@/lib/grupos/por-mesociclo";
 import { SWIM_CARENCIAS } from "@/lib/ai/swim/technique-drills";
-import type { CalentamientoConTecnica } from "./tecnica-en-el-calentamiento";
+import type { EjercicioDelCalentamiento } from "./tecnica-en-el-calentamiento";
 
 /** La técnica que se tiene en cuenta en un pedido. */
 export interface TecnicaDelPedido {
@@ -90,7 +90,7 @@ function etiquetas(t: TecnicaNatacion): string {
  */
 export function lineaDeLaTecnica(
   t: TecnicaDelPedido | null | undefined,
-  enElCalentamiento?: Pick<CalentamientoConTecnica, "ejercicios"> | null,
+  enElCalentamiento?: { ejercicios: ReadonlyArray<Pick<EjercicioDelCalentamiento, "nombre">> } | null,
 ): string | null {
   if (!t || (!t.grupo && !t.atleta)) return null;
   const partes: string[] = [];

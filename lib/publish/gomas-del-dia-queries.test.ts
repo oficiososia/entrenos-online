@@ -35,9 +35,9 @@ function falso(respuestas: { asignaciones: Resp[]; workouts?: Resp; sesiones?: R
 }
 
 const FILAS = [
-  { id: "a2", scheduled_date: "2026-10-20", scheduled_time: "18:00:00", workout_id: 2, session_id: null },
-  { id: "a1", scheduled_date: "2026-10-20", scheduled_time: "07:00:00", workout_id: 1, session_id: null },
-  { id: "a3", scheduled_date: "2026-10-20", scheduled_time: null, workout_id: null, session_id: "s1" },
+  { id: "a2", scheduled_date: "2026-10-20", scheduled_time: "18:00:00", status: "planned", workout_id: 2, session_id: null },
+  { id: "a1", scheduled_date: "2026-10-20", scheduled_time: "07:00:00", status: "planned", workout_id: 1, session_id: null },
+  { id: "a3", scheduled_date: "2026-10-20", scheduled_time: null, status: "planned", workout_id: null, session_id: "s1" },
 ];
 
 describe("leerAsignacionesDelDia", () => {
@@ -66,6 +66,27 @@ describe("leerAsignacionesDelDia", () => {
     expect(lineaDeGomasDelDia(sesionDeNado, r.delDia)).toBeNull();
     const bici = r.delDia.find((a) => a.id === "a2")!;
     expect(lineaDeGomasDelDia(bici, r.delDia)).toBeNull();
+  });
+
+  it("lleva el estado: con el nado de las 07:00 saltado, la línea pasa a la sesión de nado siguiente", async () => {
+    const filas = FILAS.map((f) => (f.id === "a1" ? { ...f, status: "skipped" } : f));
+    const supabase = falso({
+      asignaciones: [
+        { data: { microcycle_id: "mc", scheduled_date: "2026-10-20" }, error: null },
+        { data: filas, error: null },
+      ],
+      workouts: {
+        data: [
+          { id: 1, workout_blocks: { disciplines: { code: "natacion" } } },
+          { id: 2, workout_blocks: [{ disciplines: [{ code: "ciclismo" }] }] },
+        ],
+        error: null,
+      },
+      sesiones: { data: [{ id: "s1", disciplines: { code: "natacion" } }], error: null },
+    });
+    const r = await leerAsignacionesDelDia(supabase, "a3");
+    if (!r.ok) throw new Error(r.error);
+    expect(lineaDeGomasDelDia(r.propia, r.delDia)).toBe(textoDeLaLineaDeGomas());
   });
 
   it("un fallo de lectura se devuelve como error, no como «no hay más nados»", async () => {

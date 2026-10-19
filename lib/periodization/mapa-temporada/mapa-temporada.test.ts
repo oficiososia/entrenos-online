@@ -499,7 +499,10 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
       // Los campos que nacieron con la forma prevista única (15-oct-2026: de
       // dónde sale la carga y con cuál se proyecta) no estaban en la huella: se
       // quitan para medir que TODO lo de antes sale idéntico.
-      const semanas = conForma.map(({ fuente_carga, tss_forma, origen_forma, ...antes }) => {
+      // `factor_horas` (la rampa intra-bloque por deporte, 19-oct) tampoco: es
+      // lo que ya multiplicaba las horas, ahora a la vista.
+      const semanas = conForma.map(({ fuente_carga, tss_forma, origen_forma, factor_horas, ...antes }) => {
+        void factor_horas;
         void fuente_carga;
         void tss_forma;
         void origen_forma;

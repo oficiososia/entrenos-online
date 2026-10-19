@@ -5,9 +5,10 @@
  * Grupo, POR MESOCICLO (decisión del entrenador, 18-oct-2026): arriba,
  * «Temporada» (lo de siempre: `athlete_groups.tecnica_natacion`, con la
  * piscina) y un chip por mesociclo del plan del grupo (`SelectorDeMesociclo`).
- * Un mesociclo sin la suya enseña la de la temporada; «Guardar técnica» en él
- * guarda una copia con el cambio solo en ese mesociclo
- * (`mesocycles.tecnica_natacion`); con la suya, «Usar la de la temporada» la
+ * Un mesociclo sin la suya enseña la de la temporada; tocar un chip en él
+ * guarda al momento una copia con el cambio solo en ese mesociclo
+ * (`mesocycles.tecnica_natacion`; la nota, al salir de ella o al cambiar de
+ * chip de mesociclo: no se pierde nada sin guardar); con la suya, «Usar la de la temporada» la
  * quita. La de cada atleta (su ficha) no cambia: es su adaptación individual.
  *
  * El editor es el MISMO del atleta (`TecnicaNatacionCard`); aquí solo se elige

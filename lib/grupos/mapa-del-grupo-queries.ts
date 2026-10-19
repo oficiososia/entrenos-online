@@ -48,6 +48,7 @@ import {
   ventanaDeCarga,
   type PlanDeLaVentana,
 } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
+import { leerMiniSemanasParaElMapa } from "@/lib/periodization/mini-semana-queries";
 import { COLUMNAS_PLAN_DEL_ATLETA } from "@/lib/periodization/mapa-temporada/plan-del-atleta-queries";
 import { arranqueDelPmc, type AnclaDeForma } from "@/lib/strava/metrics";
 import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-sql";
@@ -231,11 +232,17 @@ export async function leerMapaDelGrupo(
       carreras: efectivas.porAtleta.get(m.athleteId) ?? [],
       hoy,
     }));
+    // Las mini semanas de los planes del hueco (fail-soft): el TSS de esos días cuadra con el mapa de ese plan.
+    const planesDelHueco = new Set<string>();
+    for (const v of ventanas.values()) for (const p of v.delHueco) planesDelHueco.add(p.id);
     const [cargas, huecos] = await Promise.all([
-      leerCargaDeVentanas(
-        bases.map((b) => ({ athleteId: b.id, ventana: ventanas.get(b.id)!, base: b })),
-        estructuras,
-        mezclas,
+      leerMiniSemanasParaElMapa(supabase, [...planesDelHueco]).then((miniSemanas) =>
+        leerCargaDeVentanas(
+          bases.map((b) => ({ athleteId: b.id, ventana: ventanas.get(b.id)!, base: b })),
+          estructuras,
+          mezclas,
+          miniSemanas,
+        ),
       ),
       plan && elegido ? leerCargaDeLosHuecos(supabase, elegido.id, plan) : Promise.resolve(null),
     ]);

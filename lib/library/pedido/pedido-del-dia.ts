@@ -17,9 +17,9 @@ import { textoDeDuracion, zonasEfectivas, type SesionTipo } from "@/lib/periodiz
 
 const PALABRA_DEL_DEPORTE = { natacion: "natación", ciclismo: "bici", carrera: "carrera" } as const;
 
-/** «bici series Z4 1h», «natación continuo Z2 1h30»; `null` en gimnasio (el lector no lo reconoce). */
+/** «bici series Z4 1h», «natación continuo Z2 1h30»; «gimnasio» en la sesión de gym (el lector lo reconoce como fuerza). */
 export function pedidoDeLaSesionTipo(s: SesionTipo): string | null {
-  if (s.disciplina === "gimnasio") return null;
+  if (s.disciplina === "gimnasio") return "gimnasio";
   return [
     PALABRA_DEL_DEPORTE[s.disciplina],
     s.tipo === "series" ? "series" : s.tipo === "larga" ? "continuo" : null,

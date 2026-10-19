@@ -35,12 +35,14 @@
  * múltiplos de 100, que lo son de 25 y de 50, así que con piscina de 50 ya
  * van de 50 en 50 (lo comprueba un test con `pasoDePiscina`, grano.ts).
  *
- * LA TÉCNICA EN EL CALENTAMIENTO (18-oct, decisión del entrenador): en el
- * agua, con técnica que rige (`pedido.tecnica`), el calentamiento se escribe
- * «1400 progresivo + 4x50 TEC PUÑOS + 4x50 PIES TABLA»
- * (`calentamientoConTecnica`, tecnica-en-el-calentamiento.ts, en
- * `Marco.tecnica`). MIDE LO MISMO: la técnica sale del progresivo, así que
- * calentamiento, resto, total y «cabe» no cambian. Sin técnica, como estaba.
+ * LA TÉCNICA EN EL CALENTAMIENTO (18-oct, decisión del entrenador; orden,
+ * forma, fase y variación del 19-oct): en el agua, con técnica que rige
+ * (`pedido.tecnica`), el calentamiento se escribe suave → técnica →
+ * activación, «1000 Z1 + 4x100 25 TEC PUÑOS-75 Z1 + 3x50 PIES TABLA + 4x50
+ * PROG 1-4» (`calentamientoConTecnica`, tecnica-en-el-calentamiento.ts, en
+ * `Marco.tecnica`; la zona de la principal es el TIPO de sesión que mantiene
+ * su foco). MIDE LO MISMO: la técnica sale del suave, así que calentamiento,
+ * resto, total y «cabe» no cambian. Sin técnica, como estaba.
  *
  * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
  * (`components/library/pide-un-entreno.tsx`).
@@ -185,7 +187,8 @@ export function marcoDeLaSesion(args: {
     total: ocupado + resto,
     unidad,
     cabe: ocupado <= tope,
-    tecnica: unidad === "m" ? calentamientoConTecnica({ calentamiento, tecnica: args.tecnica, piscina: args.piscina }) : null,
+    tecnica:
+      unidad === "m" ? calentamientoConTecnica({ calentamiento, tecnica: args.tecnica, piscina: args.piscina, zona: args.zona }) : null,
   };
 }
 

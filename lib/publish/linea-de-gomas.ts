@@ -42,6 +42,8 @@ export interface AsignacionParaGomas {
   id: string;
   scheduled_date: string;
   scheduled_time?: string | null;
+  /** `workout_assignments.status`: 'planned' | 'completed' | 'skipped'. Ausente = como si no estuviera saltada. */
+  status?: string | null;
   custom_description?: string | null;
   marco_editado?: { antes: readonly string[] } | null;
   session?: {
@@ -63,6 +65,9 @@ export interface AsignacionParaGomas {
 }
 
 const NATACION = "natacion";
+
+/** Valor de `workout_assignments.status` de una sesión que el atleta se salta. */
+const SALTADA = "skipped";
 
 /** El texto de la línea: el de la plantilla `gomas_hombro`. */
 export function textoDeLaLineaDeGomas(): string {
@@ -128,11 +133,16 @@ export function asignacionesDelDia<T extends { scheduled_date: string }>(todas: 
  * que tienen hora, antes que las que no) y, a igualdad o sin hora, por `id`:
  * determinista, no depende del orden en que lleguen. `delDia` puede traer la
  * propia asignación o no, y otros días: se acota por fecha.
+ *
+ * Decisión del entrenador (19-oct-2026): si el atleta SE SALTA el primer nado
+ * del día, la línea pasa al SIGUIENTE. Una asignación `skipped` no cuenta como
+ * nado del día (ni ella lleva la línea ni se la quita a otra). Sin `status`,
+ * se comporta como antes.
  */
 export function esPrimeraSesionDeNado(a: AsignacionParaGomas, delDia: readonly AsignacionParaGomas[]): boolean {
-  if (disciplinaDe(a) !== NATACION) return false;
+  if (disciplinaDe(a) !== NATACION || a.status === SALTADA) return false;
   const nados = [a, ...delDia.filter((o) => o.id !== a.id)]
-    .filter((o) => o.scheduled_date === a.scheduled_date && disciplinaDe(o) === NATACION)
+    .filter((o) => o.scheduled_date === a.scheduled_date && disciplinaDe(o) === NATACION && o.status !== SALTADA)
     .sort((x, y) => {
       const hx = x.scheduled_time ?? null;
       const hy = y.scheduled_time ?? null;

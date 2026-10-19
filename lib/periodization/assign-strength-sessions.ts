@@ -780,7 +780,7 @@ export async function assignStrengthSessions(
  * son los valores mas conservadores. Nunca prescribe pesado ni recorta el
  * tope de sesiones por error.
  */
-async function resolveStrengthPhases(
+export async function resolveStrengthPhases(
   supabase: SupabaseLike,
   mesos: ReadonlyArray<{ id: string; phase_id: number | null; order_index: number | null }>,
 ): Promise<{

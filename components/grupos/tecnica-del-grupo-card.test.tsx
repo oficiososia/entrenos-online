@@ -77,7 +77,6 @@ describe("TecnicaDelGrupoCard", () => {
     expect(boton("Patada").getAttribute("aria-pressed")).toBe("true");
     expect(screen.queryByRole("group", { name: "Piscina" })).toBeNull();
     fireEvent.click(boton("Respiración"));
-    fireEvent.click(boton("Guardar técnica"));
     await waitFor(() => expect(h.meso).toHaveBeenCalledTimes(1));
     expect(h.meso).toHaveBeenCalledWith(
       { grupoId: "g1", planId: "plan-g", mesocicloId: "m1" },
@@ -85,6 +84,20 @@ describe("TecnicaDelGrupoCard", () => {
     );
     expect(h.grupo).not.toHaveBeenCalled();
     await waitFor(() => expect(boton("Bloque 1, 5 oct – 1 nov, propia")).toBeTruthy());
+  });
+
+  it("cambiar de chip con la nota a medias la guarda en el mesociclo que se deja", async () => {
+    pinta();
+    fireEvent.click(boton("Bloque 1, 5 oct – 1 nov"));
+    fireEvent.change(screen.getByLabelText("Nota"), { target: { value: "bilateral" } });
+    fireEvent.click(boton("Temporada"));
+    await waitFor(() =>
+      expect(h.meso).toHaveBeenCalledWith(
+        { grupoId: "g1", planId: "plan-g", mesocicloId: "m1" },
+        { carencias: ["patada"], nota: "bilateral" },
+      ),
+    );
+    expect(h.grupo).not.toHaveBeenCalled();
   });
 
   it("propia vacía: nada marcado; «Usar la de la temporada» vuelve a la del grupo", async () => {

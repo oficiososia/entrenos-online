@@ -43,7 +43,7 @@ import { GripVertical } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { cn } from "@/lib/utils";
-import { formatNumber, formatNumberConSigno } from "@/lib/format";
+import { formatHorasMinutos, formatNumber, formatNumberConSigno } from "@/lib/format";
 import { microcycleTypeLabel } from "@/lib/periodization/microcycle-type-label";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
 import {
@@ -76,6 +76,7 @@ import {
   tipoDeSemanaDelMapa,
 } from "@/lib/periodization/mapa-temporada/descargas";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import { horasFrenteAlMapa } from "@/lib/periodization/mapa-temporada/horas-de-la-mini-semana";
 import {
   BLOCK_START_CLS,
   CELL_CLS,
@@ -212,6 +213,11 @@ export function TablaDelMapa({
         ? { ...vista, bloques: vista.bloques.map((b) => ({ ...b, tipos: tiposConMiniSemana(b.tipos, sesionesDeLaMiniSemana(b.id)) })) }
         : vista,
     [vista, miniSemanas, sesionesDeLaMiniSemana],
+  );
+  // Horas de la mini semana frente al mapa: solo el número, en los bloques que la tienen propia.
+  const frenteAlMapa = React.useMemo(
+    () => (miniSemanas ? horasFrenteAlMapa(mapa, borrador, sesionesDeLaMiniSemana) : new Map<string, { excesoS: number; holguraS: number }>()),
+    [mapa, borrador, miniSemanas, sesionesDeLaMiniSemana],
   );
   const lecturas = React.useMemo(() => lecturasDelBorrador(vistaPintada, loPuesto), [vistaPintada, loPuesto]);
   const n = semanas.length;
@@ -643,6 +649,8 @@ export function TablaDelMapa({
                 const aMano = borrador.horas_a_mano?.[sem.lunes] ?? null;
                 const texto = formatNumber(s.horas_total, 1);
                 const abierta = horasAbiertas === sem.lunes && !arrastre;
+                const frente = frenteAlMapa.get(sem.lunes);
+                const dif = frente ? (frente.excesoS > 0 ? `+${formatHorasMinutos(frente.excesoS)}` : `-${formatHorasMinutos(frente.holguraS)}`) : null;
                 return (
                   <td key={sem.lunes} className={columna(i, "p-0")}>
                     <Popover open={abierta} onOpenChange={(o) => setHorasAbiertas(o ? sem.lunes : null)}>
@@ -652,7 +660,7 @@ export function TablaDelMapa({
                             type="button"
                             data-horas-semana={sem.lunes}
                             title={`${texto} h`}
-                            aria-label={`Horas de la semana del ${formatShortDate(sem.lunes)}: ${texto}${aMano != null ? ", a mano" : ""}`}
+                            aria-label={`Horas de la semana del ${formatShortDate(sem.lunes)}: ${texto}${aMano != null ? ", a mano" : ""}${dif ? `, mini semana ${dif}` : ""}`}
                             className={cn(
                               "block min-h-11 w-full font-sans text-xs tabular-nums",
                               aMano != null && "font-semibold underline decoration-2 underline-offset-2",
@@ -660,6 +668,14 @@ export function TablaDelMapa({
                             )}
                           >
                             {texto}
+                            {dif ? (
+                              <span
+                                data-horas-frente-al-mapa={frente!.excesoS > 0 ? "exceso" : "holgura"}
+                                className={cn("block text-[10px] leading-none", frente!.excesoS > 0 ? "font-semibold text-red-700 dark:text-red-300" : "text-muted-foreground")}
+                              >
+                                {dif}
+                              </span>
+                            ) : null}
                           </button>
                         }
                       />

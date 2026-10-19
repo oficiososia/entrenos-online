@@ -15,7 +15,8 @@
  * y sobre ellas, lo propio de la mini semana:
  *   · la larga sin duración de un deporte, la del motor
  *     (`resolveLongSessionDuration`, capada por las horas del deporte);
- *   · `repartirLasHoras` (`mini-semana-horas.ts`): reparte lo que queda, cede
+ *   · `repartoDeLaSemana` (`reparto-de-la-semana.ts`, la cuenta única que también
+ *     lee la celda «Horas» del mapa) → `repartirLasHoras`: reparte lo que queda, cede
  *     en el orden aprobado y dice cuánto se pasa (`excesoS`) o sobra
  *     (`holguraS`) respecto al mapa. Las duraciones que él fijó mandan; en una
  *     semana de descarga el factor las baja (decisión 6, a calibrar).
@@ -23,20 +24,21 @@
  * El gimnasio no entra: «Poner la semana» no lo pone (lo siembra la fuerza) y
  * las horas del mapa son las de resistencia.
  *
- * LÍMITES CONOCIDOS: sin las carreras del dueño el reparto de tiempo es el de
- * la distancia olímpica (el neutro del motor), y la larga no lleva el factor de
- * rampa intra-bloque. PURO: sin BD ni reloj. Fail-soft por contrato: lo que no
+ * La larga escala con la DISTANCIA de la carrera objetivo (`carreras`, las del
+ * dueño: la referencia es la del mapa, `carreraDeReferencia`) y sube con la
+ * rampa intra-bloque de la semana (`SemanaMapa.factor_horas`), como la del
+ * motor. LÍMITE CONOCIDO: sin carreras (o sin ninguna dentro del plan) el
+ * reparto es el de la distancia olímpica (el neutro del motor). PURO: sin BD ni reloj. Fail-soft por contrato: lo que no
  * se pueda resolver devuelve `null` y quien llama deja la duración como estaba.
  */
 
-import { planPhaseFromTrainingPhaseCode, resolveLongSessionDuration, type Discipline } from "./discipline-volume";
-import { factorDeDescarga } from "./factor-de-descarga";
+import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { borradorDesdeGuardado, type EstructuraGuardada } from "./mapa-temporada/cambios-de-bloques";
 import { mapaDelBorrador, SIN_MEZCLAS } from "./mapa-temporada/fuente";
-import { repartirLasHoras, type RepartoDeHoras } from "./mini-semana-horas";
-import type { DisciplinaDeLaMiniSemana, SesionTipo } from "./mini-semana";
-
-const DEPORTES: readonly Discipline[] = ["natacion", "ciclismo", "carrera"];
+import type { CarreraMapa } from "./mapa-temporada/tipos";
+import type { RepartoDeHoras } from "./mini-semana-horas";
+import type { SesionTipo } from "./mini-semana";
+import { repartoDeLaSemana } from "./reparto-de-la-semana";
 
 export interface EntradaHorasDePoner {
   /** La mini semana del bloque. */
@@ -53,6 +55,12 @@ export interface EntradaHorasDePoner {
   descarga: boolean;
   /** Semanas de carga del bloque (para el factor de descarga que baja sus duraciones). */
   loadWeeksInBlock: number;
+  /**
+   * Las carreras de quien manda (del atleta; en el grupo, las del grupo) en la
+   * forma del motor (`carrerasParaElMotor`). Ausente o vacío = sin carrera
+   * leída: la distancia olímpica de siempre.
+   */
+  carreras?: readonly CarreraMapa[];
 }
 
 export interface HorasDeLaSemana {
@@ -75,7 +83,7 @@ export function horasDeLaSemana(e: EntradaHorasDePoner): HorasDeLaSemana | null 
     borrador: borradorDesdeGuardado(e.guardado, e.ciclo),
     atleta: null,
     grupo: { horas: e.horasDeReferencia, ciclo: e.ciclo },
-    carrerasDelGrupo: [],
+    carrerasDelGrupo: [...(e.carreras ?? [])],
     mezclasPorBanda: SIN_MEZCLAS,
   });
   const semana = mapa.semanas.find((s) => s.inicio === e.weekStart);
@@ -83,37 +91,16 @@ export function horasDeLaSemana(e: EntradaHorasDePoner): HorasDeLaSemana | null 
 
   const bloque = e.guardado.semanas.find((s) => s.lunes === e.weekStart);
   const meso = bloque ? e.guardado.bloques.find((b) => b.id === bloque.mesocycle_id) : undefined;
-  const fase = planPhaseFromTrainingPhaseCode(meso?.phase_code);
-
-  const presupuestoPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>> = {};
-  const largaPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>> = {};
-  for (const d of DEPORTES) {
-    const h = semana.horas[d];
-    if (!(h > 0)) continue;
-    presupuestoPorDeporteS[d] = Math.round(h * 3600);
-    const delDeporte = sesiones.filter((s) => s.disciplina === d);
-    if (!delDeporte.some((s) => s.tipo === "larga" && s.duracionS == null)) continue;
-    const larga = resolveLongSessionDuration({
-      modality: "triathlon",
-      distance: "custom",
-      discipline: d,
-      phase: fase,
-      weekly_discipline_hours: h,
-      weekly_sessions: delDeporte.length,
-    });
-    if (larga > 0) largaPorDeporteS[d] = larga;
-  }
-
-  const presupuestoTotalS = Math.round(semana.horas_total * 3600);
-  if (!(presupuestoTotalS > 0)) return null;
-
-  const reparto = repartirLasHoras({
+  const reparto = repartoDeLaSemana({
     sesiones,
-    presupuestoTotalS,
-    presupuestoPorDeporteS,
-    largaPorDeporteS,
-    descarga: e.descarga ? { factor: factorDeDescarga(e.loadWeeksInBlock, meso?.deload_factor ?? null) } : null,
+    semana,
+    distancia: mapa.distancia_referencia ?? null,
+    fase: planPhaseFromTrainingPhaseCode(meso?.phase_code),
+    descarga: e.descarga,
+    loadWeeksInBlock: e.loadWeeksInBlock,
+    ajusteDeDescarga: meso?.deload_factor ?? null,
   });
+  if (!reparto) return null;
   return {
     duracionPorSesion: new Map(reparto.sesiones.map((x) => [x.id, x.duracionS] as const)),
     excesoS: reparto.excesoS,

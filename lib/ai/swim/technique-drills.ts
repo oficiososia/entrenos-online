@@ -236,8 +236,9 @@ export interface SwimDrill {
   focus: string;
   /**
    * Cues del entrenador (1-3). Lo que se le dice al atleta en el bordillo.
-   * VACÍO solo si él no ha descrito la ejecución (PMD, GAMBRILL, VML): no se
-   * inventa.
+   * VACÍO solo en PMD, GAMBRILL y VML: son ejercicios suyos que se nombran y
+   * se asignan a carencias, sin indicaciones de ejecución (no hacen falta,
+   * 19-oct-2026); no se inventan.
    */
   cues: readonly string[];
   /** Material que APORTA de verdad (vacío = sin material). */
@@ -610,11 +611,10 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     zoneMax: "Z2",
     why: "separa los dos brazos en el tiempo para que cada brazada se complete, en vez de solaparse a medias como pasa cuando la frecuencia se dispara",
   },
-  // ── Ejercicios SUYOS cuya EJECUCIÓN no ha descrito (19-oct-2026) ───────────
-  // El entrenador dictó solo a qué carencias van (PMD, GAMBRILL, VML); NO ha
-  // dicho cómo se hacen. Por eso `cues` va vacío y `focus`/`why` se limitan a
-  // lo dictado: inventar la ejecución sería poner palabras en su boca. Cuando
-  // las dicte, se rellenan aquí (y desaparece la duda de docs/PENDIENTES.md).
+  // ── Ejercicios SUYOS sin indicaciones de ejecución (19-oct-2026) ───────────
+  // El entrenador dictó a qué carencias van (PMD, GAMBRILL, VML) y resolvió que
+  // NO hacen falta indicaciones de ejecución. Por eso `cues` va vacío y
+  // `focus`/`why` se limitan a lo dictado: no se inventa cómo se hacen.
   // Notación y material, del corpus: `8x50 (25 PMD - 25Z2)`, `8x50 (25 GAMBRILL
   // - 25Z2)`, `600 AL PA VML resp C3` (el VML se nada, con o sin material).
   {
@@ -631,7 +631,7 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     stroke: "crol",
     repHintM: 25,
     zoneMax: "Z2",
-    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); sin indicaciones de ejecución, no hacen falta",
   },
   {
     id: "gambrill",
@@ -645,7 +645,7 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     stroke: "crol",
     repHintM: 25,
     zoneMax: "Z2",
-    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); sin indicaciones de ejecución, no hacen falta",
   },
   {
     id: "virajes_muy_largos",
@@ -659,7 +659,7 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     stroke: "crol",
     repHintM: 50,
     zoneMax: "Z2",
-    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); su ejecución no está descrita todavía",
+    why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); sin indicaciones de ejecución, no hacen falta",
   },
 
   {

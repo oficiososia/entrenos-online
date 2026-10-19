@@ -27,12 +27,24 @@
  * se cuentan aquí: es `resumenDeLaMiniSemana(...).diasDeMas` (mini-semana.ts),
  * el mismo número que el pie del panel — un concepto, un sitio.
  *
- * La zona con la que una sesión entra en el motor es la PRIMERA de las suyas
- * (`zonasEfectivas`, ascendentes): la misma que «Poner la semana» intenta
- * primero (`celdaASuNivel`). Una sesión con dos zonas («Z4 + Z6») es UNA
- * sesión, contada en la primera — A CALIBRAR con él si la Foto debe repartirla.
- * Una `series` sin zona todavía no entra (no hay celda que buscar, I5) y el
- * gimnasio tampoco: su día lo pone la fuerza (F5, `assign-strength-sessions.ts`).
+ * VARIAS ZONAS («Z4 + Z6») — DECISIÓN DEL ENTRENADOR, 19-oct-2026: una sesión
+ * con dos zonas ya NO cuenta como una sesión en la primera; se REPARTE entre
+ * las suyas, a partes iguales (`repartoPorZona`, la misma regla que la mezcla
+ * del mapa, `mezclaDeLaMiniSemana`). Pero la sesión sigue siendo UNA: un día,
+ * un pin exacto, un entreno (I5: nunca se inventa uno) — y la Foto guarda
+ * sesiones ENTERAS (`planned_sessions_count` es entero y el scheduler expande
+ * una `PrescribedSession` por cada una). Así que el reparto se hace sobre el
+ * total de la disciplina: cada zona recibe lo que le toca (media Z4 + media Z6
+ * = 0,5 y 0,5) y las fracciones se redondean por restos mayores (el empate lo
+ * gana la zona con menos sesiones enteras, luego la más baja), de modo que las
+ * sesiones de la disciplina suman SIEMPRE las que él puso. Al casar, una
+ * sesión multi-zona toma la celda de las suyas que la Foto le dejó libre
+ * (`casarConLaMiniSemana`); su pin lleva esa zona. Las de una sola zona no
+ * cambian nada. Una `series` sin zona todavía no entra (no hay celda que
+ * buscar, I5) y el gimnasio tampoco: su día lo pone la fuerza (F5,
+ * `assign-strength-sessions.ts`). «Poner la semana» sigue buscando por la
+ * PRIMERA zona (`celdaASuNivel`): llevarlo a la que case con su biblioteca es
+ * un paso aparte.
  *
  * LO QUE NO SE RETIRA (decisión 17): mientras haya bloques sin mini semana, el
  * motor los sigue llevando con lo de siempre — qué disciplinas llevan larga
@@ -45,25 +57,27 @@
  * (duraciones) y `foto-fill-core.ts` (la Foto derivada).
  */
 
-import { zonasEfectivas, type SesionTipo } from "./mini-semana";
+import { repartoPorZona, zonasEfectivas, type SesionTipo } from "./mini-semana";
 import { repartirLasHoras, type EntradaDeHoras } from "./mini-semana-horas";
 import type { ExactDayPin, PrescribedSession } from "./session-scheduler";
 
 /** Los deportes que el motor de resistencia coloca (el gimnasio va por la fuerza). */
 const DEPORTES_DEL_MOTOR = new Set(["natacion", "ciclismo", "carrera"]);
 
-/** La zona con la que la sesión tipo entra en el motor, o `null` si no entra (gimnasio, `series` sin zona). PURA. */
+/** Las zonas con las que la sesión tipo entra en el motor (vacío si no entra: gimnasio, `series` sin zona). PURA. */
+function zonasDelMotor(s: Pick<SesionTipo, "disciplina" | "tipo" | "zonas">): string[] {
+  if (!DEPORTES_DEL_MOTOR.has(s.disciplina) || s.tipo === "gym") return [];
+  return zonasEfectivas(s);
+}
+
+/** La zona PRINCIPAL (la primera) de la sesión tipo, o `null` si no entra en el motor. Solo marca «entra»; el reparto lo hace la Foto. PURA. */
 export function zonaDelMotor(s: Pick<SesionTipo, "disciplina" | "tipo" | "zonas">): string | null {
-  if (!DEPORTES_DEL_MOTOR.has(s.disciplina) || s.tipo === "gym") return null;
-  return zonasEfectivas(s)[0] ?? null;
+  return zonasDelMotor(s)[0] ?? null;
 }
 
 /** Las sesiones tipo que el motor de resistencia ve, en orden de día y de orden. PURA. */
-function sesionesDelMotor(sesiones: readonly SesionTipo[]): Array<{ s: SesionTipo; zona: string }> {
-  return [...sesiones]
-    .sort((a, b) => a.dia - b.dia || a.orden - b.orden)
-    .map((s) => ({ s, zona: zonaDelMotor(s) }))
-    .filter((x): x is { s: SesionTipo; zona: string } => x.zona != null);
+function sesionesDelMotor(sesiones: readonly SesionTipo[]): SesionTipo[] {
+  return [...sesiones].sort((a, b) => a.dia - b.dia || a.orden - b.orden).filter((s) => zonaDelMotor(s) != null);
 }
 
 /**
@@ -74,19 +88,42 @@ export function deportesDeLaMiniSemana(sesiones: readonly SesionTipo[] | null | 
   return new Set((sesiones ?? []).filter((s) => DEPORTES_DEL_MOTOR.has(s.disciplina)).map((s) => s.disciplina));
 }
 
-/** La Foto que DICE la mini semana: sesiones por disciplina × zona. PURA. */
+/**
+ * La Foto que DICE la mini semana: sesiones ENTERAS por disciplina × zona. Una
+ * sesión de varias zonas se reparte entre ellas (`repartoPorZona`) y las
+ * fracciones de cada disciplina se redondean por restos mayores, así que la
+ * disciplina suma exactamente sus sesiones. Sin multi-zona, una sesión = una
+ * celda. PURA.
+ */
 export function fotoDeLaMiniSemana(
   sesiones: readonly SesionTipo[],
 ): Array<{ discipline: string; zone: string; count: number }> {
-  const cuenta = new Map<string, number>();
-  for (const { s, zona } of sesionesDelMotor(sesiones)) {
-    const k = `${s.disciplina}|${zona}`;
-    cuenta.set(k, (cuenta.get(k) ?? 0) + 1);
+  const porDisciplina = new Map<string, { n: number; cuota: Map<string, number> }>();
+  for (const s of sesionesDelMotor(sesiones)) {
+    const d = porDisciplina.get(s.disciplina) ?? { n: 0, cuota: new Map<string, number>() };
+    d.n += 1;
+    for (const { zona, fraccion } of repartoPorZona(s)) d.cuota.set(zona, (d.cuota.get(zona) ?? 0) + fraccion);
+    porDisciplina.set(s.disciplina, d);
   }
-  return [...cuenta.entries()].map(([k, count]) => {
-    const [discipline, zone] = k.split("|") as [string, string];
-    return { discipline, zone, count };
-  });
+  const out: Array<{ discipline: string; zone: string; count: number }> = [];
+  for (const [discipline, { n, cuota }] of porDisciplina) {
+    const filas = [...cuota.entries()].map(([zone, q]) => ({ zone, base: Math.floor(q + 1e-9), resto: q - Math.floor(q + 1e-9) }));
+    let faltan = n - filas.reduce((x, f) => x + f.base, 0);
+    const porResto = [...filas];
+    // Restos mayores; empate (±1e-9): menos sesiones enteras, luego la zona más baja.
+    porResto.sort((a, b) =>
+      Math.abs(a.resto - b.resto) > 1e-9 ? b.resto - a.resto : a.base - b.base || a.zone.localeCompare(b.zone),
+    );
+    for (const f of porResto) {
+      if (faltan <= 0) break;
+      if (f.resto > 1e-9) {
+        f.base += 1;
+        faltan -= 1;
+      }
+    }
+    for (const f of filas) if (f.base > 0) out.push({ discipline, zone: f.zone, count: f.base });
+  }
+  return out;
 }
 
 /**
@@ -116,26 +153,77 @@ export function fotoDeLaSemanaConLaMiniSemana<C extends { discipline_code: strin
  * Lo que la Foto trae DE MÁS queda sin casar y va con la heurística.
  */
 export function casarConLaMiniSemana(sessions: PrescribedSession[], sesiones: readonly SesionTipo[]): ExactDayPin[] {
-  const pins: ExactDayPin[] = [];
-  for (const { s, zona } of sesionesDelMotor(sesiones)) {
-    const target = sessions.find((x) => x.sesionTipoId == null && x.discipline === s.disciplina && x.zone === zona);
-    if (!target) continue;
+  const delMotor = sesionesDelMotor(sesiones);
+  const pinDe = new Map<SesionTipo, ExactDayPin>();
+  asignarCeldas(delMotor, (s, z) => {
+    const target = sessions.find((x) => x.sesionTipoId == null && x.discipline === s.disciplina && x.zone === z);
+    if (!target) return false;
     const larga = s.tipo === "larga";
     target.sesionTipoId = s.id;
     target.tipo = s.tipo;
     target.caracter = s.caracter;
     target.isLong = larga;
-    pins.push({
+    pinDe.set(s, {
       discipline: s.disciplina,
       kind: "exact",
       dayOfWeek: s.dia,
-      zone: zona,
+      zone: z,
       orden: s.orden,
       isLong: larga,
       sesionTipoId: s.id,
     });
+    return true;
+  });
+  return delMotor.flatMap((s) => pinDe.get(s) ?? []);
+}
+
+/**
+ * LA regla de reparto de celdas entre sesiones tipo (una sola, la usan
+ * `casarConLaMiniSemana` y `zonasEnOrdenDelMotor`): primero las de UNA zona (no
+ * tienen elección); después las multi-zona, cada una en la primera de sus zonas
+ * (la más baja primero) para la que `tomar` consigue celda. `tomar` devuelve
+ * true si la celda existía y la ha ocupado. Devuelve la zona que tomó cada una.
+ */
+function asignarCeldas(delMotor: readonly SesionTipo[], tomar: (s: SesionTipo, zona: string) => boolean): Map<SesionTipo, string> {
+  const turnos = [...delMotor.filter((s) => zonasDelMotor(s).length === 1), ...delMotor.filter((s) => zonasDelMotor(s).length > 1)];
+  const zonaDe = new Map<SesionTipo, string>();
+  for (const s of turnos) {
+    for (const z of zonasDelMotor(s)) {
+      if (tomar(s, z)) {
+        zonaDe.set(s, z);
+        break;
+      }
+    }
   }
-  return pins;
+  return zonaDe;
+}
+
+/**
+ * En qué ORDEN debe probar el «Poner la semana» las zonas de cada sesión tipo
+ * para repartirse como el motor: la zona que el motor le daría (con la Foto de
+ * la mini semana, `fotoDeLaMiniSemana`, y `asignarCeldas`) primero y las demás
+ * de la sesión detrás, en su orden, por si en la biblioteca no hay entreno en
+ * la primera. Dos sesiones multi-zona de una disciplina que comparten zonas
+ * no piden la misma celda. Solo las sesiones del motor; el resto no sale. PURA.
+ */
+export function zonasEnOrdenDelMotor(sesiones: readonly SesionTipo[]): Map<string, string[]> {
+  const delMotor = sesionesDelMotor(sesiones);
+  const libres = new Map<string, number>();
+  for (const f of fotoDeLaMiniSemana(sesiones)) libres.set(`${f.discipline}|${f.zone}`, f.count);
+  const zonaDe = asignarCeldas(delMotor, (s, z) => {
+    const k = `${s.disciplina}|${z}`;
+    const n = libres.get(k) ?? 0;
+    if (n <= 0) return false;
+    libres.set(k, n - 1);
+    return true;
+  });
+  const out = new Map<string, string[]>();
+  for (const s of delMotor) {
+    const zonas = zonasDelMotor(s);
+    const primera = zonaDe.get(s);
+    out.set(s.id, primera ? [primera, ...zonas.filter((z) => z !== primera)] : zonas);
+  }
+  return out;
 }
 
 /**

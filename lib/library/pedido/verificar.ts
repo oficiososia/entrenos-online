@@ -38,7 +38,7 @@ import { esContextoDePuerto, violacionesDeLaNotacion, violacionesDeLeyDura } fro
 import { hasClimbContext } from "@/lib/workouts/tope-continuo";
 import { readComposition } from "@/lib/workouts/composition";
 import { salidasBajoPiso } from "@/lib/workouts/piso-descanso";
-import { pasoDePiscina } from "@/lib/workouts/grano";
+import { violacionesDeLaPiscina } from "@/lib/workouts/piscina";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
@@ -200,28 +200,13 @@ export function violacionesDeLasSalidas(structure: WorkoutStructure, zona: strin
   );
 }
 
-/** Las distancias de trabajo (no los descansos) de una estructura, desplegadas. */
-function distanciasDe(steps: readonly Step[], out: number[] = []): number[] {
-  for (const s of steps) {
-    if (s.children?.length) distanciasDe(s.children, out);
-    if ((s.type === "interval" || s.type === "ramp") && s.distance_m != null && s.distance_m > 0) out.push(s.distance_m);
-  }
-  return out;
-}
-
 /**
- * 3d. Con PISCINA DE 50, cada distancia de la principal va de 50 en 50: la
- * regla es la de siempre, `pasoDePiscina` (grano.ts, «LA PISCINA MANDA»), que
- * dice 50 solo si TODAS lo son. Con 25 (o sin piscina) no añade nada: el
- * múltiplo de 25 ya lo exige la ley dura.
+ * 3d. Con PISCINA DE 50, cada distancia de la principal va de 50 en 50. La
+ * regla vive en `lib/workouts/piscina.ts` (la usa también Swim Pro); se
+ * re-exporta aquí porque es lo que importan los tests y la pantalla de este
+ * módulo.
  */
-export function violacionesDeLaPiscina(structure: WorkoutStructure, piscina: 25 | 50 | null | undefined): string[] {
-  if (piscina !== 50) return [];
-  const distancias = distanciasDe(structure.steps ?? []);
-  if (pasoDePiscina(distancias) === 50) return [];
-  const fuera = [...new Set(distancias.filter((d) => pasoDePiscina([d]) !== 50))];
-  return [`piscina de 50: las distancias van de 50 en 50 y ${fuera.map((d) => `${d}`).join(", ")} m no`];
-}
+export { violacionesDeLaPiscina };
 
 export interface Verificacion {
   ok: boolean;

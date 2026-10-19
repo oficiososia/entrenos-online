@@ -20,6 +20,8 @@
  * pedido de natación no se lee como tiempo (`duracionS` = null, nunca se
  * convierte con un ritmo inventado) y, sin metros, lo que falta es `metros`
  * (la pantalla lo pregunta con botones); con las dos cosas mandan los metros.
+ * Y la FUERZA («gimnasio», «fuerza», «core»…: `fuerza`, ver
+ * `PALABRAS_DE_GIMNASIO`; su sesión sale del código, `fuerza.ts`).
  * Y la PISCINA si la dice («piscina 50», «piscina de 25», «piscina larga», y
  * en natación «en 50»): `piscina`, que manda sobre la guardada del atleta o
  * del grupo (`piscinaQueManda`, lib/athletes/piscina-natacion.ts).
@@ -39,6 +41,7 @@
 import { inferTargetZone } from "@/lib/workouts/hardness";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { descansoDeLaSerie, serieDeLaEstructura, type SerieDelPedido } from "./serie";
+import type { StrengthComplementaryKind } from "@/lib/strength/plantillas-complementarias";
 import type { TecnicaEnElPedido } from "./tecnica-en-el-calentamiento";
 
 /* ========================================================================== */
@@ -79,6 +82,24 @@ const DEPORTES: ReadonlyArray<[RegExp, DisciplineCode]> = [
   [/\b(bici|bicicleta|ciclismo|rodillo|mtb|carretera|btt)\b/, "ciclismo"],
   [/\b(carrera|correr|corriendo|rodaje|tirada|trote|run|running|cinta)\b/, "carrera"],
   [/\b(nado|nadar|natacion|piscina|agua|swim|crol)\b/, "natacion"],
+];
+
+/**
+ * FUERZA («gimnasio», «gym», «pesas»…): no es una disciplina del catálogo (no
+ * tiene zonas ni celdas) y su sesión sale del CÓDIGO (`fuerza.ts`), no de la
+ * IA. «gimnasio» y compañía la piden siempre; «fuerza» solo si el texto no
+ * nombra un deporte («fuerza en bici» es de la bici). Las plantillas
+ * complementarias, por su nombre, solo sin deporte («core», «autocargas»,
+ * «potencia»: «bici potencia» es otra cosa; «gomas» sí es de natación, por
+ * eso también exige no nombrarlo).
+ */
+const PALABRAS_DE_GIMNASIO = /\b(gimnasio|gym|pesas|musculacion|strength)\b/;
+const PALABRA_DE_FUERZA = /\bfuerza\b/;
+const PLANTILLAS_POR_NOMBRE: ReadonlyArray<[RegExp, StrengthComplementaryKind]> = [
+  [/\b(?:gomas?|prevencion de hombros?)\b/, "gomas_hombro"],
+  [/\bcore\b/, "core"],
+  [/\bautocargas?\b/, "autocargas"],
+  [/\b(?:potencia|pliometria|pliometricos?)\b/, "potencia"],
 ];
 
 const OBJETIVOS: ReadonlyArray<[RegExp, string]> = [
@@ -126,6 +147,12 @@ const VACIAS = new Set([
 /* Tipos                                                                        */
 /* ========================================================================== */
 
+/** Lo que el lector entiende de un pedido de fuerza. */
+export interface PedidoDeFuerza {
+  /** La plantilla complementaria si la pide por nombre; `null` = la sesión de la fase. */
+  plantilla: StrengthComplementaryKind | null;
+}
+
 export type CampoDelPedido = "disciplina" | "duracion" | "metros" | "zona";
 
 export interface Pedido {
@@ -149,6 +176,13 @@ export interface Pedido {
    * nunca a la principal. Ausente o `null` = el calentamiento de siempre.
    */
   tecnica?: TecnicaEnElPedido | null;
+  /**
+   * «gimnasio», «fuerza», «core»…: pide una sesión de fuerza. Entonces
+   * `disciplina` y `zona` son `null` y `falta` vacío (no hay nada que
+   * preguntar); la sesión sale de `fuerza.ts`, sin IA. Opcional en el tipo
+   * (quien monta un pedido a mano no tiene que decirlo); `leerPedido` lo da siempre.
+   */
+  fuerza?: PedidoDeFuerza | null;
   zona: string | null;
   forma: "series" | "continuo" | null;
   /** La pieza en SU notación, si la escribió y el lector la lee. */
@@ -282,7 +316,18 @@ export function leerPedido(
     }
   }
   if (conPalabra) disciplina ??= "natacion";
-  disciplina ??= opciones.disciplina ?? null;
+  // La fuerza (gimnasio): ver `PALABRAS_DE_GIMNASIO`. Con ella, el deporte que
+  // trae quien monta el pedido (el pop-up) no cuenta: no es de bici ni de nado.
+  const sinDeporteDicho = disciplina == null;
+  const dePesas = tomar(PALABRAS_DE_GIMNASIO);
+  let fuerza: PedidoDeFuerza | null = null;
+  if (dePesas || sinDeporteDicho) {
+    const dichaFuerza = tomar(PALABRA_DE_FUERZA);
+    let plantilla: StrengthComplementaryKind | null = null;
+    for (const [re, k] of PLANTILLAS_POR_NOMBRE) if (tomar(re)) plantilla ??= k;
+    if (dePesas || dichaFuerza || plantilla) fuerza = { plantilla };
+  }
+  if (!fuerza) disciplina ??= opciones.disciplina ?? null;
   // En el agua, «en 50» / «en 25» es la piscina (no «en 500», ni «en 50x…»).
   if (piscina == null && disciplina === "natacion") {
     const en = tomar(/\ben\s+(25|50)(?:\s*(?:m|metros)\b)?(?!\s*x|\d)/);
@@ -450,10 +495,10 @@ export function leerPedido(
   const agua = disciplina === "natacion";
   const duracionS = !agua && duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
   const falta: CampoDelPedido[] = [];
-  if (!disciplina) falta.push("disciplina");
+  if (!disciplina && !fuerza) falta.push("disciplina");
   const trabajoDicho = pieza != null || (serie?.repeticiones != null && serie.trabajo != null);
-  if (duracionS == null && metros == null && !trabajoDicho) falta.push(agua ? "metros" : "duracion");
-  if (!zona) falta.push("zona");
+  if (!fuerza && duracionS == null && metros == null && !trabajoDicho) falta.push(agua ? "metros" : "duracion");
+  if (!zona && !fuerza) falta.push("zona");
 
   return {
     texto: original,
@@ -461,7 +506,8 @@ export function leerPedido(
     duracionS,
     metros,
     piscina,
-    zona,
+    fuerza,
+    zona: fuerza ? null : zona,
     forma,
     pieza,
     contexto,

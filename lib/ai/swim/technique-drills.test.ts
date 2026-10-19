@@ -92,7 +92,7 @@ describe("normalizeForMatch", () => {
 /* 2. Salud del repertorio                                                     */
 /* -------------------------------------------------------------------------- */
 
-/** Ejercicios suyos de los que no ha descrito la ejecución (19-oct-2026): sin cues, no se inventan. */
+/** Ejercicios suyos sin indicaciones de ejecución (no hacen falta, 19-oct-2026): sin cues, no se inventan. */
 const EJECUCION_SIN_DESCRIBIR = ["punto_muerto_doble", "gambrill", "virajes_muy_largos"];
 
 describe("SWIM_DRILL_REPERTOIRE", () => {
@@ -126,7 +126,7 @@ describe("SWIM_DRILL_REPERTOIRE", () => {
     }
   });
 
-  it("solo PMD, GAMBRILL y VML van sin cues: el entrenador no ha descrito su ejecución y no se inventa", () => {
+  it("solo PMD, GAMBRILL y VML van sin cues: sin indicaciones de ejecución (no hacen falta) y no se inventa", () => {
     const sinCues = SWIM_DRILL_REPERTOIRE.filter((d) => d.cues.length === 0).map((d) => d.id);
     expect(sinCues.sort()).toEqual([...EJECUCION_SIN_DESCRIBIR].sort());
   });

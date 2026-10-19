@@ -23,7 +23,7 @@
  */
 
 import type { ZoneCode } from "@/lib/library/types";
-import { zonasEfectivas, type SesionTipo } from "@/lib/periodization/mini-semana";
+import { repartoPorZona, zonasEfectivas, type SesionTipo } from "@/lib/periodization/mini-semana";
 import { zoneNumber } from "@/lib/zones";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type { CasillaDeResistencia, DeporteDeResistencia, TiposDeBloque } from "./tipos";
@@ -83,7 +83,7 @@ export function estaDerivadaDeLaMiniSemana(sesiones: readonly SesionTipo[] | nul
  * la mini semana (§5.7): cada sesión pesa por su duración si la tiene y, las
  * que no, como la media de las que sí (todas por igual si ninguna la tiene);
  * el peso de cada sesión se reparte a partes iguales entre sus zonas
- * efectivas. `[A CALIBRAR]` con él. `sin_carga` = todo en `zona_rodaje`, como
+ * efectivas (`repartoPorZona`, la misma regla que la Foto del motor). `[A CALIBRAR]` con él. `sin_carga` = todo en `zona_rodaje`, como
  * hoy. `null` si ninguna sesión trae zona (manda entonces la metodología). PURA.
  */
 export function mezclaDeLaMiniSemana(
@@ -96,10 +96,8 @@ export function mezclaDeLaMiniSemana(
   const media = conDuracion.length > 0 ? conDuracion.reduce((n, s) => n + (s.duracionS ?? 0), 0) / conDuracion.length : 1;
   const peso = new Map<string, number>();
   for (const s of delDeporte) {
-    const zonas = zonasEfectivas(s);
-    if (zonas.length === 0) continue;
     const w = s.duracionS != null && s.duracionS > 0 ? s.duracionS : media;
-    for (const z of zonas) peso.set(z, (peso.get(z) ?? 0) + w / zonas.length);
+    for (const { zona, fraccion } of repartoPorZona(s)) peso.set(zona, (peso.get(zona) ?? 0) + w * fraccion);
   }
   const total = [...peso.values()].reduce((n, w) => n + w, 0);
   if (!(total > 0)) return null;

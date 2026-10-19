@@ -85,18 +85,22 @@ describe("proponer", () => {
       };
     });
     const tecnica = { grupo: { nombre: "Máster", tecnica: { carencias: ["patada" as const], nota: null }, delMesociclo: true }, atleta: null };
-    const r = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica, fecha: "2026-11-10" }, { proponer: ia });
+    const bloqueDelHueco = { fase: "taper" as const, bloqueId: "m1", semana: 2 };
+    const r = await proponer({} as never, { texto: "natación 3000 m Z2", tecnica, fecha: "2026-11-10", bloqueDelHueco }, { proponer: ia });
     const entrada = (ia.mock.calls[0] as unknown as [EntradaDelPedido])[0];
     // La IA no recibe la técnica: ni campo propio, ni en el prompt (pedido-de-entreno.natacion.test.ts).
     expect("tecnica" in entrada).toBe(false);
-    expect(entrada.pedido.tecnica).toEqual({ carencias: ["patada"], semilla: "2026-11-10" });
+    // La fase del bloque del hueco (descarga → puesta a punto: la banda mínima) y la ventana del foco viajan en el pedido.
+    const enElPedido = { carencias: ["patada"], semilla: "2026-11-10", fase: "puesta_a_punto", ventana: "m1:0" };
+    expect(entrada.pedido.tecnica).toEqual(enElPedido);
     const p = r.ok ? r.data.propuesta : null;
-    expect(p?.lineas.find((l) => /progresivo/.test(l))).toMatch(/^\d+ progresivo \+ \d+x(25|50) \S+/);
+    // Suave → técnica → activación.
+    expect(p?.lineas.find((l) => /PROG 1-4/.test(l))).toMatch(/^\d+ Z1 \+ \d+x(25|50|100) \S+.* \+ 4x50 PROG 1-4$/);
     expect(p?.tecnica).toMatch(/^Técnica en el calentamiento: grupo Máster, este mesociclo \(Patada\) — [a-zñ]/);
     // El total no cambia: el calentamiento mide lo mismo.
     expect(p?.total).toBe(3000);
     // La búsqueda se hace con el mismo pedido (lo encontrado lleva el mismo calentamiento).
-    expect((buscarPedido.mock.calls[0] as unknown as [unknown, { tecnica?: unknown }])[1].tecnica).toEqual({ carencias: ["patada"], semilla: "2026-11-10" });
+    expect((buscarPedido.mock.calls[0] as unknown as [unknown, { tecnica?: unknown }])[1].tecnica).toEqual(enElPedido);
 
     const b = await proponer({} as never, { texto: "2 h bici series Z4", tecnica, fecha: "2026-11-10" }, { proponer: ia });
     const deBici = (ia.mock.calls[1] as unknown as [EntradaDelPedido])[0];

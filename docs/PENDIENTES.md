@@ -1,71 +1,63 @@
 # Pendientes
 
 Lista viva de lo que queda por hacer, acordado con el entrenador. Se tacha (o se
-borra) al cerrarlo. Última revisión: 18-oct-2026.
+borra) al cerrarlo. Última revisión: 19-oct-2026.
 
 ## Bloqueado (necesita una acción fuera del código)
 
-- **Migración `20261018190000_semana_tipo_y_tecnica_por_mesociclo`** sin aplicar
-  en producción (el intento del 18-oct se canceló; verificado el 19-oct que no se
-  aplicó). Reescrita el 19-oct antes de aplicarse: ya no trae la semana tipo de
-  días por mesociclo sino la MINI SEMANA de cada bloque (`mesocycle_week_sessions`,
-  docs/specs/mini-semana-mesociclo/propuesta.md). Sin ella, la mini semana y la
-  técnica por mesociclo no se pueden guardar y todo usa lo de la temporada.
-- **Librería de ejercicios ExerciseDB (AscendAPI)** — la red del entorno de
-  Claude Code no deja salir a `oss.exercisedb.dev`, `static.exercisedb.dev` ni
-  `ascendapi.com`, y el entrenador no ha podido añadirlos a los dominios
-  permitidos. Plan acordado cuando haya acceso (o con el JSON descargado):
-  - Los ejercicios y los nombres del entrenador mandan (`lib/strength/catalog.ts`);
-    cada uno lleva solo una referencia OPCIONAL a su ficha de ExerciseDB (id,
-    músculos, GIF 180p). No se copian las ~1.500 fichas.
-  - Licencia: gratis solo para uso personal/no comercial, con mención a
-    AscendAPI obligatoria; comercial/SaaS exige plan de pago en RapidAPI. Hoy la
-    app es para uso propio del entrenador; si se comercializa, se quita la
-    referencia (decisión del entrenador, 18-oct-2026).
-- **Claves para probar en vivo** (`OPENAI_API_KEY`, Supabase, usuario E2E) como
-  secretos del entorno: sin ellas no se ha probado la IA ni la app real.
+- **Prueba en vivo** de lo hecho el 19-oct (mini semana, «Poner la semana»,
+  técnica del calentamiento, fuerza en «Pide un entreno», piscina de 50 m): las
+  claves locales existen, falta iniciar sesión en la app.
 - **500 en el despliegue de Preview de Vercel** — hipótesis sin verificar: faltan
   variables de entorno en Preview.
+- **Propiedad**: los repos pasaron a `oficiososia` (19-oct; colaborador con push,
+  sin admin) y el proyecto de Supabase salió de la org de Miguel.
 
-## En curso (18-oct-2026)
+## Pendiente a propósito
 
-- **Swim Pro**: principal variado (más formas, sin repetir), ejercicios de técnica
-  solo del repertorio también en sesiones y bloques, carencias guardadas en la
-  sesión completa, memoria para no repetir ejercicios, revisión del repertorio.
-- **Fuerza según el corpus del entrenador** (83 sesiones 2024-26): ejercicios con
-  sus nombres, peldaño 4x8(16)@70%, formatos circuito y acumulado, rotación de
-  variantes, texto «4 x 6 (12) ~75% 1RM. R:25"/3m00».
-
-- **Técnica en el CALENTAMIENTO** (decisión del entrenador, «muy importante»):
-  la técnica va casi siempre en el calentamiento, nunca en el principal fuerte
-  («en fuerte no la van a hacer»). Se aplica a Swim Pro y a «Pide un entreno»
-  (que hasta ahora la metía en el prompt de la serie principal).
+- **Reglamentos en la app del atleta** (19-oct-2026: «ponerlo como pending»).
+  Diseño hecho en `docs/specs/reglamentos-carrera/propuesta.md` (FETRI general +
+  específico por carrera; ficha resumida revisada por el entrenador + pregunta
+  con artículo citado; 11 decisiones abiertas). Antes de construir: aplicar
+  `20261019180000_conocimiento_solo_entrenadores`.
 
 ## Dudas para el entrenador (19-oct-2026)
 
-- Migraciones sin aplicar: `20261018190000_semana_tipo_y_tecnica_por_mesociclo`
-  y `20261018200000_gimnasio_ejercicios_del_entrenador` (sin esta, la cargada no
-  sale y la sesión de fuerza queda con 4 ejercicios).
-- Fuerza en la semana de descarga: hoy le toca el peldaño más alto (4x5@80%) en
-  mesociclos 3+1 (ya pasaba antes). ¿Bajarla?
+- Migración SIN APLICAR (lleva `drop policy`, el MCP no la aplica: SQL Editor):
+  `20261019180000_conocimiento_solo_entrenadores` — hoy cualquier usuario con
+  sesión, atletas incluidos, puede leer `knowledge_documents`/`knowledge_chunks`
+  por la API (comprobado en `pg_policies` el 19-oct). Aplicadas el 19-oct:
+  gimnasio, mini semana (`20261018190000`) y larga hasta dos.
+- Resuelta el 19-oct-2026: fuerza en la semana de descarga → primer peldaño
+  (3x8 ~65%) salvo en mantenimiento, en el motor, al duplicar y en el «＋».
 - Resuelta el 19-oct-2026 (su respuesta): gomas de hombro = una LÍNEA en la
   primera sesión de nado de cada día (copiar, intervals.icu/.zwo y TP; app del
   atleta no, de momento); core, autocargas y potencia siguen a mano.
-- ¿Cómo se ejecutan PMD, GAMBRILL y VML? Están en el repertorio de técnica con
-  sus carencias (19-oct) pero SIN cues: no ha descrito la ejecución y no se
-  inventa (`technique-drills.ts`, ids `punto_muerto_doble`, `gambrill`,
-  `virajes_muy_largos`). Al dictarla se rellenan `cues`/`focus`/`why`.
 - Resueltas el 19-oct-2026 (su respuesta): PMD = deslizamiento, entrada de mano,
   rolido de cadera, posición del cuerpo · GAMBRILL = rolido de cadera, patada ·
   VML = posición del cuerpo, deslizamiento, respiración, patada · snorkel sin
   «respiración» (la quita) y banda de tobillos se queda · fuera la forma de
-  principal con aletas y fuera Z5 del mixto de estilos · el bloque de técnica
-  del calentamiento varía («calentamientos dinámicos»): 200-500 m, repetición de
-  25 o 50, 1-3 ejercicios (banda propuesta nuestra, parámetros con nombre en
-  `tecnica-en-el-calentamiento.ts`: ¿la banda es la que quiere?).
+  principal con aletas y fuera Z5 del mixto de estilos · PMD/GAMBRILL/VML
+  sin indicaciones de ejecución: no hacen falta (19-oct).
+- Resuelta el 19-oct-2026 (su respuesta, tras los dos informes de
+  `docs/investigacion/tecnica-en-el-calentamiento-*.md`): el bloque de técnica
+  del calentamiento va suave → técnica → activación corta (`4x50 PROG 1-4`);
+  mezcla de forma embebida («4x100 25 TEC PUÑOS-75 Z1») y suelta («3x50 TEC
+  PUÑOS»); metros según la fase del mesociclo (base 300-600, específico 200-400,
+  puesta a punto 100-200, sin fase la media) y foco fijo 4 semanas por tipo de
+  sesión rotando 3 ejercicios, o «cada sesión». Todo parámetro con nombre en
+  `tecnica-en-el-calentamiento.ts`, a calibrar por él.
+- **¿Qué es DESC?** Sale en 26 de sus sesiones (`4x150 50Z1-25 DESC-50Z1-25ESP`,
+  `75Z1-25DESC`) y no está en el glosario (`vocabulario-natacion.ts`). No se le
+  ha dado significado: el informe lo LEE como «descompensado» por su lista
+  «25 tocando agua - 25 descompensado - 25 gambrill», sin confirmar. Ojo: hoy el
+  lector lo trata como un tramo de RECUPERACIÓN nadado (`lib/workouts/parser.ts`:
+  «se nada, a ritmo de recuperación»; `4x150 50Z1-25 DESC-…` sale con un tramo de
+  descanso de 25 m y en ámbar), que no es lo mismo que un ejercicio. Hasta que
+  lo diga, el generador del calentamiento no lo escribe.
 - Dos días de larga por disciplina (19-oct-2026, «por si acaso»): ya se pueden
   marcar (tope `MAX_LONG_PINS_PER_DISCIPLINE` = 2; migración
-  `20261019120000_larga_hasta_dos`, sin aplicar). Hoy el motor sigue generando
+  `20261019120000_larga_hasta_dos`, aplicada el 19-oct). Hoy el motor sigue generando
   UNA larga por disciplina y semana, así que usa el PRIMER día marcado libre
   (por día de la semana); el segundo queda guardado y el «＋» lo trata como día
   de larga. Si algún día quiere dos largas en la semana hay que decidir: ¿cuánto
@@ -84,21 +76,13 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   mini semana con deporte pero sin ninguna `series` = «sin carga» en ese
   deporte; (3) el gym de la mini semana entra aunque el mapa no sembrara gym
   en ese bloque (y manda sobre lo que pondría la doctrina por horas y fase, con
-  aviso); (4) la descarga baja también sus duraciones fijadas. «Poner la semana»
-  reparte las horas con la distancia olímpica (sin las carreras del dueño) y
-  sin el factor de rampa intra-bloque en la larga: ¿le vale?
+  aviso); (4) la descarga baja también sus duraciones fijadas.
 
 ## Por hacer
 
-- Swim Pro y cálculo de niveles: respetar la piscina de 50 m (hoy solo lo hace
-  «Pide un entreno»).
 - Revisar con el entrenador los emparejamientos carencia → material deducidos del
   repertorio (p. ej. «entrada de mano» → PM/PMD).
-- Editor de técnica por mesociclo: avisar o guardar al cambiar de chip con cambios
-  sin guardar.
-- Fuerza en «Pide un entreno» (hoy no reconoce gimnasio) y 1RM por atleta para
-  dar kilos.
-- Mini semana, lo que falta: la celda «Horas» del mapa debería leer `excesoS`/`holguraS`
-  de `repartirLasHoras` (hoy solo los enseña el diálogo de «Poner la semana»);
-  F6 (motor en reserva) sigue pendiente; `pinesDeLaMiniSemana` ya solo lo llaman
-  sus tests (retirar con ellos si nadie lo pide).
+- 1RM por atleta para dar kilos en la fuerza: «Pide un entreno» ya la reconoce y
+  la saca del código (fase del bloque + peldaño), pero la carga sigue en %1RM
+  porque no existe 1RM medido en ninguna parte. Tampoco se puede «Poner» esa
+  sesión en el hueco desde el pop-up (solo se enseña).
