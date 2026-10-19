@@ -15,6 +15,7 @@ import { entradasDelMas } from "@/lib/periodization/reserva-del-plan";
 import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/queries";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
+import { leerMiniSemanasDelPlan } from "@/lib/periodization/mini-semana-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
@@ -35,6 +36,7 @@ import {
   vistaPreviaDeBloquesDelAtletaAction,
   vistaPreviaDeCreacionAction,
 } from "@/app/(app)/periodization/temporada-actions";
+import { guardarMiniSemanaAction, usarLaSemanaTipoDeLaTemporadaAction } from "@/app/(app)/periodization/mini-semana-actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -102,7 +104,7 @@ export default async function TemporadaDelAtletaPage({
           mes: mesPedido,
         })
       : null;
-  const [semanas, foto, analisis, propuestas, reserva] = await Promise.all([
+  const [semanas, foto, analisis, propuestas, reserva, miniSemanas] = await Promise.all([
     // El mes abierto, debajo del mapa (no en la Foto).
     planAbierto && apertura && vista === "mapa" && leido.estado === "ok"
       ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, apertura.mes)
@@ -113,6 +115,8 @@ export default async function TemporadaDelAtletaPage({
     planAbierto && vista === "foto" ? cargarAnalisisDelPlan(leido) : null,
     planAbierto && vista === "mapa" ? fetchPendingProposalsByPeriodization(planAbierto.id) : [],
     planAbierto ? leerFuncionesEnReserva() : null,
+    // La mini semana de cada bloque, bajo la tabla al tocar el bloque (19-oct-2026).
+    planAbierto && vista === "mapa" ? leerMiniSemanasDelPlan(supabase, planAbierto.id) : null,
   ]);
   const nombre = leido.estado === "ok" ? leido.atleta.nombre : null;
   const titulo = vista === "foto" ? `Foto · ${nombre ?? "Atleta"}` : nombre ? `Mapa de temporada · ${nombre}` : "Mapa de temporada";
@@ -231,7 +235,7 @@ export default async function TemporadaDelAtletaPage({
           <MapaDelAtleta
             key={esNuevo ? "nuevo" : (leido.plan?.id ?? "nuevo")}
             mapa={{
-              datos: datosDelMapaDelAtleta(leido),
+              datos: { ...datosDelMapaDelAtleta(leido), miniSemanas },
               acciones: accionesDelAtleta(id),
               nuevo: esNuevo,
               ruta,
@@ -256,5 +260,6 @@ function accionesDelAtleta(athleteId: string): AccionesDelMapa {
     guardar: guardarBloquesDelAtletaAction,
     antesDeDeshacerCreacion: antesDeDeshacerCreacionDelAtletaAction,
     deshacerCreacion: deshacerCreacionDelAtletaAction,
+    miniSemana: { guardar: guardarMiniSemanaAction, usarLaDeLaTemporada: usarLaSemanaTipoDeLaTemporadaAction },
   };
 }

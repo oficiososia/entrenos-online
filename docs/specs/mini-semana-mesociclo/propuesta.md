@@ -1,5 +1,7 @@
 # Mini semana por mesociclo
 
+> **19-oct-2026 · APROBADO**: el entrenador aceptó todas las recomendaciones de §8 (I1-I5 y decisiones 0-18, cada una con la opción marcada **(rec.)**).
+
 > **Qué es esto.** El diseño de lo que el entrenador pidió el 19-oct-2026 con
 > estas palabras:
 >
@@ -639,8 +641,8 @@ viejo **en el mismo paso**, con prueba (`git grep` a cero), nunca por fecha.
 
 | Fase | Qué entrega | Qué se retira en el mismo paso |
 |---|---|---|
-| **F0 · La migración, antes de aplicarse** | `20261018190000` reescrita (§3.2): fuera `mesocycle_day_preferences`, dentro `mesocycle_week_sessions`. Tipos y lectura fail-soft (42P01/42703, el patrón de `por-mesociclo-queries.ts`). **Solo si la decisión 0 es sí** | La tabla en la migración; `TABLA`/lectura y escritura de semana tipo por mesociclo en `por-mesociclo-queries.ts`; `primerToqueDeLaSemanaTipo` (`por-mesociclo.ts:119`); el caso de la tabla en `por-mesociclo-migracion.test.ts`; la línea `:60` y la mención `:17-18` de `20261019120000` |
-| **F1 · El modelo y el panel** | Lo puro (`lib/periodization/mini-semana.ts`: gestos, topes, `pinesDeLaMiniSemana`, herencia y copia del bloque anterior), su lectura y escritura (`-queries.ts`), acciones finas, y el panel bajo el mapa (§6) para grupo y atleta. `cargarSemanaTipoDelDia` pasa a leer los pines **derivados**: el «＋» sigue igual sin saberlo | La parte «por mesociclo» de `SemanaTipoCard` y su selector en esa tarjeta (la de «Temporada» se queda); la rama `mesocycleId` de `cargarSemanaTipoDelDia` que leía `mesocycle_day_preferences` (`sugeridor-de-huecos-datos.ts:119-125`) |
+| **F0 · La migración, antes de aplicarse** · ✅ HECHA 19-oct | `20261018190000` reescrita (§3.2): fuera `mesocycle_day_preferences`, dentro `mesocycle_week_sessions`. Tipos y lectura fail-soft (42P01/42703, el patrón de `por-mesociclo-queries.ts`). **Solo si la decisión 0 es sí** | La tabla en la migración; `TABLA`/lectura y escritura de semana tipo por mesociclo en `por-mesociclo-queries.ts`; `primerToqueDeLaSemanaTipo` (`por-mesociclo.ts:119`); el caso de la tabla en `por-mesociclo-migracion.test.ts`; la línea `:60` y la mención `:17-18` de `20261019120000` |
+| **F1 · El modelo y el panel** · ✅ HECHA 19-oct | Lo puro (`lib/periodization/mini-semana.ts`: gestos, topes, `pinesDeLaMiniSemana`, herencia y copia del bloque anterior), su lectura y escritura (`-queries.ts`), acciones finas, y el panel bajo el mapa (§6) para grupo y atleta. `cargarSemanaTipoDelDia` pasa a leer los pines **derivados**: el «＋» sigue igual sin saberlo | La parte «por mesociclo» de `SemanaTipoCard` y su selector en esa tarjeta (la de «Temporada» se queda); la rama `mesocycleId` de `cargarSemanaTipoDelDia` que leía `mesocycle_day_preferences` (`sugeridor-de-huecos-datos.ts:119-125`) |
 | **F2 · El «＋» y «Pide un entreno»** | Regla (M) del sugeridor; el atleta lee la del bloque de su plan o su grupo (H15); `textoInicial` desde el día (H16) | La regla (S) **en los bloques con mini semana** (queda para los que no). El «Por hacer» del «＋» del atleta en `docs/PENDIENTES.md` |
 | **F3 · «Poner la semana»** | El acto de §5.2 con su resumen, para grupo (huecos) y atleta (asignaciones) | Nada que retirar: es una entrada nueva sobre `proyectarFila` y `resolveCatalogWorkout`, sin regla de elección propia |
 | **F4 · El mapa** | Zona de foco y «sin carga» **derivadas** en la casilla (§4.7) y mezcla del TSS previsto desde la mini semana (§5.7) | La edición de zona de foco de `EditorDeCasilla` **en los bloques con mini semana** (el chip queda pintado, sin gesto); `mezclaDeCasilla` deja de llamarse para esos |

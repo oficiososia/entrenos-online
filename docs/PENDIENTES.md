@@ -6,9 +6,11 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
 ## Bloqueado (necesita una acción fuera del código)
 
 - **Migración `20261018190000_semana_tipo_y_tecnica_por_mesociclo`** sin aplicar
-  en producción (el intento del 18-oct se canceló; verificado que no se aplicó).
-  Sin ella, la semana tipo y la técnica por mesociclo no se pueden guardar y todo
-  hereda la del grupo.
+  en producción (el intento del 18-oct se canceló; verificado el 19-oct que no se
+  aplicó). Reescrita el 19-oct antes de aplicarse: ya no trae la semana tipo de
+  días por mesociclo sino la MINI SEMANA de cada bloque (`mesocycle_week_sessions`,
+  docs/specs/mini-semana-mesociclo/propuesta.md). Sin ella, la mini semana y la
+  técnica por mesociclo no se pueden guardar y todo usa lo de la temporada.
 - **Librería de ejercicios ExerciseDB (AscendAPI)** — la red del entorno de
   Claude Code no deja salir a `oss.exercisedb.dev`, `static.exercisedb.dev` ni
   `ascendapi.com`, y el entrenador no ha podido añadirlos a los dominios

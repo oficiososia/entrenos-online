@@ -38,8 +38,6 @@ const meso = (over: Partial<MesocicloDelGrupo>): MesocicloDelGrupo => ({
   nombre: null,
   inicio: "2026-10-05",
   fin: "2026-11-01",
-  semanaTipoPropia: false,
-  prefs: [],
   tecnica: null,
   ...over,
 });

@@ -35,6 +35,13 @@
  * Tocar una semana en la tabla la RESALTA y salta a su mes (si no se ve ya:
  * `mesParaLaSemana`). El mapa guarda el mes y la semana resaltada; cada fila
  * la pinta el dueño.
+ *
+ * LA MINI SEMANA DEL BLOQUE (19-oct-2026): con un plan guardado y si el dueño
+ * la da (`datos.miniSemanas` + `acciones.miniSemana`), tocar un bloque abre su
+ * mini semana entre la tabla y el mes (`mini-semana-del-bloque.tsx`). Se
+ * guarda a cada toque, aparte de «Guardar cambios…» (no cambia bloques ni
+ * fechas). El mapa guarda el estado de todas para que «‹anterior› ▸» y el
+ * punto de partida vean lo último.
  */
 
 import * as React from "react";
@@ -67,7 +74,11 @@ import {
   proponerBorrador,
   baseDeLaPropuesta,
   borradorSinTrabajo,
+  finDeBloque,
+  inicioDeBloque,
+  nombreDeBloque,
   semanasTotales,
+  textoDeTramo,
   type BorradorDelMapa,
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
@@ -87,6 +98,9 @@ import { GuardarDialogo } from "./guardar-dialogo";
 import { TablaDelMapa, type SeleccionDelMapa } from "./tabla-del-mapa";
 import { useBorradorSobreGuardado } from "./use-borrador-sobre-guardado";
 import { opcionDelGrupo, VerComo } from "./ver-como";
+import { PanelDeLaMiniSemana } from "./mini-semana-del-bloque";
+import { bloqueAnterior, type MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
+import type { MiniSemanasDelPlanLeidas } from "@/lib/periodization/mini-semana-queries";
 
 export type { DatosDelMapa };
 
@@ -274,6 +288,26 @@ export function MapaDeTemporada({
   );
 
   const errores = erroresDelBorrador(borrador);
+
+  // La mini semana: el estado de todos los bloques (lo leído, y lo que el panel va guardando).
+  const leidas = modo === "plan" && acciones.miniSemana ? (datos.miniSemanas ?? null) : null;
+  const [miniSemanas, setMiniSemanas] = React.useState<MiniSemanasDelPlanLeidas | null>(leidas);
+  const [leidasAntes, setLeidasAntes] = React.useState(leidas);
+  if (leidas !== leidasAntes) {
+    // Lo leído de nuevo (un refresco de la página) manda.
+    setLeidasAntes(leidas);
+    setMiniSemanas(leidas);
+  }
+  const [miniAbierta, setMiniAbierta] = React.useState<string | null>(null);
+  const abrirMiniSemana = (i: number) => {
+    const id = borrador.bloques[i]?.id;
+    if (id) setMiniAbierta(id);
+  };
+  const cambiarMiniSemana = React.useCallback((b: MiniSemanaDelBloque) => {
+    setMiniSemanas((m) =>
+      m?.estado === "ok" ? { ...m, bloques: m.bloques.map((x) => (x.mesocicloId === b.mesocicloId ? b : x)) } : m,
+    );
+  }, []);
 
   function aplicar(r: Resultado<BorradorDelMapa>) {
     if (!r.ok) {
@@ -553,6 +587,7 @@ export function MapaDeTemporada({
         hoy={datos.hoy}
         semanaAbierta={semanaAbierta}
         onSemana={modo === "plan" && filasDelMes ? tocarSemana : undefined}
+        onBloque={leidas ? abrirMiniSemana : undefined}
         barra={
           <VerComo
             atletas={datos.atletas}
@@ -563,6 +598,19 @@ export function MapaDeTemporada({
           />
         }
       />
+
+      {miniAbierta && plan && acciones.miniSemana ? (
+        <MiniSemanaAbierta
+          planId={plan.id}
+          mesocicloId={miniAbierta}
+          leidas={miniSemanas}
+          borrador={borrador}
+          semanasDelMapa={mapa.semanas}
+          acciones={acciones.miniSemana}
+          onCambio={cambiarMiniSemana}
+          onCerrar={() => setMiniAbierta(null)}
+        />
+      ) : null}
 
       {modo === "plan" && filasDelMes ? (
         <section
@@ -635,6 +683,58 @@ export function MapaDeTemporada({
         }}
       />
     </div>
+  );
+}
+
+/** El panel del bloque abierto, con su anterior, su título y sus horas (las de su semana más cargada). */
+function MiniSemanaAbierta({
+  planId,
+  mesocicloId,
+  leidas,
+  borrador,
+  semanasDelMapa,
+  acciones,
+  onCambio,
+  onCerrar,
+}: {
+  planId: string;
+  mesocicloId: string;
+  leidas: MiniSemanasDelPlanLeidas | null;
+  borrador: BorradorDelMapa;
+  semanasDelMapa: ReadonlyArray<{ inicio: string; horas_total: number }>;
+  acciones: NonNullable<AccionesDelMapa["miniSemana"]>;
+  onCambio: (b: MiniSemanaDelBloque) => void;
+  onCerrar: () => void;
+}) {
+  if (leidas?.estado !== "ok") {
+    return (
+      <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+        No se pudo leer la mini semana. Recarga la página para reintentar.
+      </p>
+    );
+  }
+  const bloque = leidas.bloques.find((b) => b.mesocicloId === mesocicloId);
+  if (!bloque) return null;
+  const anterior = bloqueAnterior(leidas.bloques, mesocicloId);
+  const i = borrador.bloques.findIndex((b) => b.id === mesocicloId);
+  const iAnterior = anterior ? borrador.bloques.findIndex((b) => b.id === anterior.mesocicloId) : -1;
+  const nombre = i >= 0 ? nombreDeBloque(borrador, i) : "Bloque";
+  const titulo = i >= 0 ? `${nombre} · ${textoDeTramo(inicioDeBloque(borrador, i), finDeBloque(borrador, i), borrador.bloques[i]!.semanas)}` : nombre;
+  const horas = semanasDelMapa.filter((s) => s.inicio >= bloque.inicio && s.inicio <= bloque.fin).map((s) => s.horas_total);
+  return (
+    <PanelDeLaMiniSemana
+      key={mesocicloId}
+      planId={planId}
+      bloque={bloque}
+      anterior={anterior}
+      pinesDeLaTemporada={leidas.pinesDeLaTemporada}
+      titulo={titulo}
+      nombreDelAnterior={iAnterior >= 0 ? nombreDeBloque(borrador, iAnterior) : anterior ? "Anterior" : null}
+      horasDelBloque={horas.length > 0 ? Math.max(...horas) : null}
+      acciones={acciones}
+      onCambio={onCambio}
+      onCerrar={onCerrar}
+    />
   );
 }
 

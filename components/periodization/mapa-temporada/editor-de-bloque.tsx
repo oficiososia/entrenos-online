@@ -71,7 +71,7 @@ import { CLASE_TIPO_DE_SEMANA, LETRA_TIPO_DE_SEMANA } from "../estilo-tabla-de-s
 import type { CasillaDeFuerza, CasillaDeResistencia } from "@/lib/periodization/mapa-temporada/tipos";
 import { alternarZonaDeFoco, zonasDeFoco, type ZonasDeFoco } from "@/lib/periodization/mapa-temporada/zonas-de-foco";
 
-function Chip({
+export function Chip({
   activo,
   onClick,
   children,
@@ -113,7 +113,7 @@ function Chip({
  * Un texto que se confirma al salir del campo, con Intro o al desmontarse (el
  * pop-up se cierra tocando fuera): nunca se pierde lo escrito.
  */
-function useTextoConfirmable(inicial: string, confirmar: (v: string) => void) {
+export function useTextoConfirmable(inicial: string, confirmar: (v: string) => void) {
   const [valor, setValor] = React.useState(inicial);
   /** Lo escrito y aún no confirmado (null = nada pendiente). Solo se toca en eventos y efectos. */
   const pendiente = React.useRef<string | null>(null);

@@ -23,7 +23,9 @@
  *     blanco y en el bloque hay calidad puesta, enseña la zona deducida de lo
  *     puesto («Z5 · puesto», `casilla-deducida.ts`, `contenido-de-casilla.tsx`)
  *     y el pop-up la propone; si es suya y no cuadra, lleva un punto;
- *   · tocar la del bloque → el de sus semanas, descarga, nombre y horas;
+ *   · tocar la del bloque → el de sus semanas, descarga, nombre y horas, y
+ *     además abre su MINI SEMANA debajo de la tabla (`onBloque`, si la
+ *     pantalla la tiene: `mini-semana-del-bloque.tsx`);
  *   · ARRASTRAR el asa del límite de un bloque (dedo o ratón, 44 px, por
  *     semanas) → el mismo cambio que «semanas − N +» del pop-up
  *     (`cambiarSemanas` del borrador): se ve al momento y se guarda con
@@ -137,6 +139,7 @@ export function TablaDelMapa({
   hoy,
   semanaAbierta,
   onSemana,
+  onBloque,
   barra,
 }: {
   borrador: BorradorDelMapa;
@@ -156,6 +159,8 @@ export function TablaDelMapa({
   semanaAbierta: string | null;
   /** Abrir una semana debajo; sin él, las semanas no se abren. */
   onSemana?: (lunes: string) => void;
+  /** Tocar un bloque (además de su pop-up): abre su mini semana debajo. */
+  onBloque?: (indice: number) => void;
   /** Lo que va en la fila de los saltos, a su derecha («CTL de»). */
   barra?: React.ReactNode;
 }) {
@@ -474,7 +479,13 @@ export function TablaDelMapa({
                 const nombre = nombreDeBloque(vista, t.indice);
                 return (
                   <td key={b.clave} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "relative p-0")}>
-                    <Popover open={abierto && !arrastre} onOpenChange={(o) => onSeleccionar(o ? { bloque: t.indice, deporte: null } : null)}>
+                    <Popover
+                      open={abierto && !arrastre}
+                      onOpenChange={(o) => {
+                        onSeleccionar(o ? { bloque: t.indice, deporte: null } : null);
+                        if (o) onBloque?.(t.indice);
+                      }}
+                    >
                       <PopoverTrigger
                         render={
                           <button

@@ -14,8 +14,6 @@
 --   · coach_week_pattern            (20260803161009)  — la semana tipo del
 --     entrenador (la propuesta con la que arranca el grupo);
 --   · template_week_pattern         (20260803161058)  — la de las plantillas.
--- (La de mesocycle_day_preferences, 20261018190000, nace ya sin él: editada
--- antes de aplicarse.)
 --
 -- El UNIQUE (…, slot_kind, day_of_week) de cada tabla se queda: el mismo día
 -- no se repite. El TOPE de 2 largas por disciplina no está en SQL (como el de
@@ -48,16 +46,11 @@
 --   create unique index if not exists template_week_pattern_larga_unica_idx
 --     on public.template_week_pattern (template_id, discipline_id)
 --     where slot_kind = 'larga';
---   create unique index if not exists mesocycle_day_preferences_larga_unica_idx
---     on public.mesocycle_day_preferences (mesocycle_id, discipline_id)
---     where slot_kind = 'larga';
 -- =============================================================================
 
 drop index if exists public.periodization_day_preferences_larga_unica_idx;
 drop index if exists public.coach_week_pattern_larga_unica_idx;
 drop index if exists public.template_week_pattern_larga_unica_idx;
--- Por si el 20261018190000 se aplicó ANTES de editarse (con el índice):
-drop index if exists public.mesocycle_day_preferences_larga_unica_idx;
 
 comment on table public.periodization_day_preferences is
   'Patrón semanal declarado por el coach POR PLAN: qué días van la sesión larga (normalmente 1, hasta 2 por disciplina desde 20261019120000) y qué días —hasta 3, una fila por día— la calidad de cada disciplina. El scheduler (session-scheduler.ts, ScheduleConstraints.pinnedDays) lo obedece ANTES de sus heurísticas de reparto de días; si un día no está disponible o choca con otro pin, cae a la heurística y lo reporta como aviso (calendario_ajustado, canal ya existente de plan_warnings); dos pines de calidad de la misma disciplina a <48h se respetan (el pin del coach manda) pero también se avisan. Con una sola larga en la semana, gana el primer día de larga marcado que esté libre. No dispara regeneración por sí sola: se aplica en el siguiente Rellenar/Regenerar de la foto.';

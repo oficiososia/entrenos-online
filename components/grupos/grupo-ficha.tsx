@@ -83,7 +83,7 @@ export function PestanaGrupo({
   miembros: MiembroDeGrupo[];
   /** La semana tipo del plan del grupo (larga y calidad por deporte). */
   semanaTipo?: SemanaTipoDelGrupoLeida;
-  /** Los mesociclos del plan del grupo, con su semana tipo y su técnica propias (18-oct-2026). */
+  /** Los mesociclos del plan del grupo, con su técnica propia (18-oct-2026). */
   mesociclos?: MesociclosLeidos;
   /** Lo que se trabaja en técnica de natación (`athlete_groups.tecnica_natacion`). */
   tecnica?: TecnicaLeida;
@@ -124,7 +124,7 @@ export function PestanaGrupo({
               </CardContent>
             </Card>
           ) : null}
-          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} mesociclos={mesociclos} /> : null}
+          {semanaTipo ? <SemanaTipoCard grupoId={grupo.id} leida={semanaTipo} /> : null}
         </div>
       ) : null}
       <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-2">

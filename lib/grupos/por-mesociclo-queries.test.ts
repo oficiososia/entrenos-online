@@ -1,24 +1,19 @@
 /**
- * La semana tipo y la técnica del grupo POR MESOCICLO contra una base en
- * memoria: la lectura (heredan, propia, propia vacía, sin la migración), el
- * primer toque (copia la base y aplica el cambio sobre la copia; la base y los
- * otros mesociclos no se tocan), volver a heredar, la técnica propia, y los
- * puentes con el «＋» (`cargarSemanaTipoDelDia`) y con Swim Pro
- * (`leerTecnicaDelTurno`). Sin la migración, todo como hasta hoy y guardar lo dice.
+ * La técnica del grupo POR MESOCICLO contra una base en memoria: la lectura
+ * (heredan, propia, propia vacía, sin la migración), la técnica propia,
+ * volver a heredar, y el puente con Swim Pro (`leerTecnicaDelTurno`). Sin la
+ * migración, todo como hasta hoy y guardar lo dice. (La semana tipo por
+ * mesociclo se sustituyó por la mini semana: lib/periodization/mini-semana*.)
  */
 
 import { describe, expect, it } from "vitest";
 
-import { cargarSemanaTipoDelDia } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { leerTecnicaDelTurno } from "@/lib/athletes/tecnica-natacion-queries";
 import {
   MENSAJE_POR_MESOCICLO_PENDIENTE,
-  cambiarDiaDeLaSemanaTipoDelMesociclo,
   guardarTecnicaDelMesociclo,
   leerMesociclosDelPlan,
-  leerSemanaTipoDelMesociclo,
   leerTecnicaDelMesocicloVigente,
-  usarLaSemanaTipoDeLaTemporada,
   usarLaTecnicaDeLaTemporada,
 } from "./por-mesociclo-queries";
 
@@ -29,26 +24,22 @@ const DISCIPLINAS = [
   { id: 2, code: "ciclismo" },
   { id: 3, code: "carrera" },
 ];
-const COLUMNAS_NUEVAS = ["semana_tipo_propia", "tecnica_natacion"];
+const COLUMNAS_NUEVAS = ["tecnica_natacion"];
 
 /** Base en memoria: select/eq/in/lte/gte/order/limit/maybeSingle, insert, update, delete; sin la migración, 42703/42P01. */
-function base(opts: { prefs?: Fila[]; mesos?: Fila[]; mesoPrefs?: Fila[]; sinMigracion?: boolean; grupo?: Fila } = {}) {
+function base(opts: { mesos?: Fila[]; sinMigracion?: boolean; grupo?: Fila } = {}) {
   const tablas: Record<string, Fila[]> = {
     periodizations: [{ id: "plan-g", group_id: "g1", start_date: "2026-10-05", end_date: "2027-06-27" }],
-    periodization_day_preferences: opts.prefs ?? [],
-    coach_week_pattern: [],
     disciplines: DISCIPLINAS,
     athlete_groups: [opts.grupo ?? { id: "g1", name: "Adarraga", tecnica_natacion: { carencias: ["patada"], nota: null } }],
     mesocycles: opts.mesos ?? [
-      { id: "m1", periodization_id: "plan-g", order_index: 0, start_date: "2026-10-05", end_date: "2026-11-01", coach_block_objective: null, semana_tipo_propia: false, tecnica_natacion: null },
-      { id: "m2", periodization_id: "plan-g", order_index: 1, start_date: "2026-11-02", end_date: "2026-11-29", coach_block_objective: "Fuerza", semana_tipo_propia: false, tecnica_natacion: null },
+      { id: "m1", periodization_id: "plan-g", order_index: 0, start_date: "2026-10-05", end_date: "2026-11-01", coach_block_objective: null, tecnica_natacion: null },
+      { id: "m2", periodization_id: "plan-g", order_index: 1, start_date: "2026-11-02", end_date: "2026-11-29", coach_block_objective: "Fuerza", tecnica_natacion: null },
     ],
-    mesocycle_day_preferences: opts.mesoPrefs ?? [],
   };
   let siguiente = 1;
   const falta = (tabla: string, cols: string[]) => {
     if (!opts.sinMigracion) return null;
-    if (tabla === "mesocycle_day_preferences") return { code: "42P01", message: 'relation "public.mesocycle_day_preferences" does not exist' };
     const col = cols.find((c) => tabla === "mesocycles" && COLUMNAS_NUEVAS.includes(c));
     return col ? { code: "42703", message: `column mesocycles.${col} does not exist` } : null;
   };
@@ -108,20 +99,6 @@ function base(opts: { prefs?: Fila[]; mesos?: Fila[]; mesoPrefs?: Fila[]; sinMig
   };
 }
 
-const pinBase = (discipline_id: number, slot_kind: string, day_of_week: number) => ({
-  id: `b${discipline_id}${slot_kind}${day_of_week}`,
-  periodization_id: "plan-g",
-  discipline_id,
-  slot_kind,
-  day_of_week,
-});
-const pinMeso = (mesocycle_id: string, discipline_id: number, slot_kind: string, day_of_week: number) => ({
-  id: `m${mesocycle_id}${discipline_id}${slot_kind}${day_of_week}`,
-  mesocycle_id,
-  discipline_id,
-  slot_kind,
-  day_of_week,
-});
 const gesto = { grupoId: "g1", planId: "plan-g", mesocicloId: "m2" };
 
 describe("leerMesociclosDelPlan", () => {
@@ -129,96 +106,26 @@ describe("leerMesociclosDelPlan", () => {
     const r = await leerMesociclosDelPlan(base(), "plan-g");
     expect(r).toMatchObject({ estado: "ok", pendiente: false });
     if (r.estado !== "ok") return;
-    expect(r.mesos.map((m) => [m.id, m.orden, m.nombre, m.semanaTipoPropia, m.tecnica])).toEqual([
-      ["m1", 0, null, false, null],
-      ["m2", 1, "Fuerza", false, null],
+    expect(r.mesos.map((m) => [m.id, m.orden, m.nombre, m.tecnica])).toEqual([
+      ["m1", 0, null, null],
+      ["m2", 1, "Fuerza", null],
     ]);
   });
 
-  it("propia (con días o vacía) y técnica propia (con algo o vacía)", async () => {
-    const db = base({ mesoPrefs: [pinMeso("m1", 3, "calidad", 4)] });
-    Object.assign(db.tablas.mesocycles![0]!, { semana_tipo_propia: true, tecnica_natacion: { carencias: [], nota: null } });
-    Object.assign(db.tablas.mesocycles![1]!, { semana_tipo_propia: true, tecnica_natacion: { carencias: ["respiracion"], nota: "bilateral" } });
+  it("técnica propia (con algo o vacía)", async () => {
+    const db = base();
+    Object.assign(db.tablas.mesocycles![0]!, { tecnica_natacion: { carencias: [], nota: null } });
+    Object.assign(db.tablas.mesocycles![1]!, { tecnica_natacion: { carencias: ["respiracion"], nota: "bilateral" } });
     const r = await leerMesociclosDelPlan(db, "plan-g");
     if (r.estado !== "ok") throw new Error("debía leer");
-    expect(r.mesos[0]).toMatchObject({ semanaTipoPropia: true, prefs: [{ disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 4 }], tecnica: { valor: null } });
-    expect(r.mesos[1]).toMatchObject({ semanaTipoPropia: true, prefs: [], tecnica: { valor: { carencias: ["respiracion"], nota: "bilateral" } } });
+    expect(r.mesos[0]).toMatchObject({ tecnica: { valor: null } });
+    expect(r.mesos[1]).toMatchObject({ tecnica: { valor: { carencias: ["respiracion"], nota: "bilateral" } } });
   });
 
   it("sin la migración: todos heredan, `pendiente`", async () => {
     const r = await leerMesociclosDelPlan(base({ sinMigracion: true }), "plan-g");
     expect(r).toMatchObject({ estado: "ok", pendiente: true });
-    if (r.estado === "ok") expect(r.mesos.every((m) => !m.semanaTipoPropia && m.tecnica == null)).toBe(true);
-  });
-});
-
-describe("cambiarDiaDeLaSemanaTipoDelMesociclo", () => {
-  it("primer toque: copia la base en ESE mesociclo y aplica el cambio sobre la copia; la base y el otro, intactos", async () => {
-    const db = base({ prefs: [pinBase(2, "larga", 7), pinBase(3, "calidad", 2)] });
-    const r = await cambiarDiaDeLaSemanaTipoDelMesociclo(db, { ...gesto, disciplina: "ciclismo", tipo: "larga", dia: 6, activar: true });
-    expect(r).toEqual({
-      ok: true,
-      prefs: [
-        { disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 2 },
-        { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 6 },
-        { disciplineCode: "ciclismo", slotKind: "larga", dayOfWeek: 7 },
-      ],
-    });
-    expect(db.tablas.mesocycles!.find((m) => m.id === "m2")!.semana_tipo_propia).toBe(true);
-    expect(db.tablas.mesocycles!.find((m) => m.id === "m1")!.semana_tipo_propia).toBe(false);
-    expect(db.tablas.mesocycle_day_preferences!.every((p) => p.mesocycle_id === "m2")).toBe(true);
-    expect(db.tablas.periodization_day_preferences!.map((p) => p.day_of_week)).toEqual([7, 2]);
-  });
-
-  it("ya propia: no vuelve a copiar la base; quitar el último día deja una propia VACÍA", async () => {
-    const db = base({ prefs: [pinBase(2, "larga", 7)], mesoPrefs: [pinMeso("m2", 3, "calidad", 4)] });
-    db.tablas.mesocycles![1]!.semana_tipo_propia = true;
-    const r = await cambiarDiaDeLaSemanaTipoDelMesociclo(db, { ...gesto, disciplina: "carrera", tipo: "calidad", dia: 4, activar: false });
-    expect(r).toEqual({ ok: true, prefs: [] });
-    expect((await leerSemanaTipoDelMesociclo(db, "m2"))).toEqual({ ok: true, prefs: [] });
-  });
-
-  it("el mesociclo tiene que ser de ese plan, y el plan de ese grupo", async () => {
-    const db = base();
-    expect(await cambiarDiaDeLaSemanaTipoDelMesociclo(db, { ...gesto, grupoId: "otro", disciplina: "carrera", tipo: "calidad", dia: 2, activar: true })).toEqual({
-      ok: false,
-      error: "Ese plan no es de este grupo.",
-    });
-    expect(await cambiarDiaDeLaSemanaTipoDelMesociclo(db, { ...gesto, mesocicloId: "mX", disciplina: "carrera", tipo: "calidad", dia: 2, activar: true })).toEqual({
-      ok: false,
-      error: "Ese mesociclo no es de este plan.",
-    });
-  });
-
-  it("sin la migración: dice que falta y no toca nada", async () => {
-    const db = base({ sinMigracion: true, prefs: [pinBase(2, "larga", 7)] });
-    const r = await cambiarDiaDeLaSemanaTipoDelMesociclo(db, { ...gesto, disciplina: "ciclismo", tipo: "larga", dia: 6, activar: true });
-    expect(r).toEqual({ ok: false, error: MENSAJE_POR_MESOCICLO_PENDIENTE });
-    expect(db.tablas.periodization_day_preferences!.map((p) => p.day_of_week)).toEqual([7]);
-  });
-});
-
-describe("usarLaSemanaTipoDeLaTemporada", () => {
-  it("quita la marca y sus días: vuelve a heredar", async () => {
-    const db = base({ mesoPrefs: [pinMeso("m2", 3, "calidad", 4), pinMeso("m1", 1, "larga", 6)] });
-    db.tablas.mesocycles![1]!.semana_tipo_propia = true;
-    expect(await usarLaSemanaTipoDeLaTemporada(db, gesto)).toEqual({ ok: true });
-    expect(db.tablas.mesocycles![1]!.semana_tipo_propia).toBe(false);
-    expect(db.tablas.mesocycle_day_preferences!.map((p) => p.mesocycle_id)).toEqual(["m1"]);
-    expect(await leerSemanaTipoDelMesociclo(db, "m2")).toEqual({ ok: true, prefs: null });
-  });
-});
-
-describe("el «＋» del grupo lee la del mesociclo del día", () => {
-  it("propia: la suya; hereda: la de la temporada; sin la migración: la de la temporada", async () => {
-    const db = base({ prefs: [pinBase(3, "calidad", 2)], mesoPrefs: [pinMeso("m2", 3, "calidad", 4)] });
-    db.tablas.mesocycles![1]!.semana_tipo_propia = true;
-    const calidad = { carrera: { larga: false, calidad: true } };
-    expect(await cargarSemanaTipoDelDia(db, "plan-g", 4, "m2")).toEqual(calidad);
-    expect(await cargarSemanaTipoDelDia(db, "plan-g", 2, "m2")).toBeNull();
-    expect(await cargarSemanaTipoDelDia(db, "plan-g", 2, "m1")).toEqual(calidad);
-    const sin = base({ sinMigracion: true, prefs: [pinBase(3, "calidad", 2)] });
-    expect(await cargarSemanaTipoDelDia(sin, "plan-g", 2, "m2")).toEqual(calidad);
+    if (r.estado === "ok") expect(r.mesos.every((m) => m.tecnica == null)).toBe(true);
   });
 });
 

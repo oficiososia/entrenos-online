@@ -13,6 +13,7 @@ import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { leerSemanaTipoDelGrupo, type SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import { leerMesociclosDelPlan, type MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
+import { leerMiniSemanasDelPlan, type MiniSemanasDelPlanLeidas } from "@/lib/periodization/mini-semana-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
@@ -28,6 +29,7 @@ import {
   guardarBloquesAction,
   vistaPreviaDeBloquesAction,
 } from "../plan-del-grupo-actions";
+import { guardarMiniSemanaAction, usarLaSemanaTipoDeLaTemporadaAction } from "@/app/(app)/periodization/mini-semana-actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -110,12 +112,20 @@ export default async function GrupoPage({
   ]);
 
   // La semana tipo del plan abierto (sin plan: la tarjeta lo dice; plan
-  // ilegible: error, nunca «vacío») y sus mesociclos, cada uno con su semana
-  // tipo y su técnica propias si las tiene (sin la migración: todos heredan).
-  const [semanaTipo, mesociclos]: [SemanaTipoDelGrupoLeida, MesociclosLeidos | undefined] =
-    plan.estado === "activo"
-      ? await Promise.all([leerSemanaTipoDelGrupo(supabase, plan.plan.id), leerMesociclosDelPlan(supabase, plan.plan.id)])
-      : [plan.estado === "error" ? { estado: "error", mensaje: plan.mensaje } : { estado: "sin_plan" }, undefined];
+  // ilegible: error, nunca «vacío») y sus mesociclos, cada uno con su técnica
+  // propia si la tiene (sin la migración: todos heredan). Y la mini semana de
+  // cada bloque del plan que abre el mapa (19-oct-2026).
+  const planDelMapa = mapa.estado === "ok" && mapa.plan && nuevo !== "1" ? mapa.plan.id : null;
+  const [[semanaTipo, mesociclos], miniSemanas]: [[SemanaTipoDelGrupoLeida, MesociclosLeidos | undefined], MiniSemanasDelPlanLeidas | null] =
+    await Promise.all([
+      plan.estado === "activo"
+        ? Promise.all([leerSemanaTipoDelGrupo(supabase, plan.plan.id), leerMesociclosDelPlan(supabase, plan.plan.id)])
+        : Promise.resolve<[SemanaTipoDelGrupoLeida, undefined]>([
+            plan.estado === "error" ? { estado: "error", mensaje: plan.mensaje } : { estado: "sin_plan" },
+            undefined,
+          ]),
+      planDelMapa ? leerMiniSemanasDelPlan(supabase, planDelMapa) : Promise.resolve(null),
+    ]);
 
   const grupo = res.grupo;
   const subgrupos: CarreraDeSubgrupo[] | null =
@@ -168,7 +178,7 @@ export default async function GrupoPage({
             }))}
           />
         }
-        temporada={<Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} />}
+        temporada={<Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} miniSemanas={miniSemanas} />}
       />
     </div>
   );
@@ -181,12 +191,14 @@ function Temporada({
   plan,
   nuevo,
   alta,
+  miniSemanas,
 }: {
   grupoId: string;
   mapa: MapaDelGrupoLeido;
   plan: Awaited<ReturnType<typeof leerPlanDelGrupo>>;
   nuevo: boolean;
   alta: string[];
+  miniSemanas: MiniSemanasDelPlanLeidas | null;
 }) {
   if (mapa.estado === "pendiente") {
     return (
@@ -251,6 +263,8 @@ function Temporada({
             avisosDeLectura: mapa.avisosDeLectura,
             // Lo puesto en sus huecos: de ahí deduce la tabla las casillas en blanco.
             loPuestoDelPlan: mapa.grupo.colocada,
+            // La mini semana de cada bloque, bajo la tabla al tocar el bloque.
+            miniSemanas,
           },
           acciones: accionesDelGrupo(grupoId),
           nuevo: esNuevo,
@@ -272,5 +286,6 @@ function accionesDelGrupo(grupoId: string): AccionesDelMapa {
     guardar: guardarBloquesAction.bind(null, grupoId),
     antesDeDeshacerCreacion: antesDeDeshacerCreacionAction,
     deshacerCreacion: deshacerCreacionAction.bind(null, grupoId),
+    miniSemana: { guardar: guardarMiniSemanaAction, usarLaDeLaTemporada: usarLaSemanaTipoDeLaTemporadaAction },
   };
 }

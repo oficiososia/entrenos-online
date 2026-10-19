@@ -21,6 +21,8 @@ import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { SesionTipo } from "@/lib/periodization/mini-semana";
+import type { MiniSemanaGuardada, MiniSemanasDelPlanLeidas, VueltaALaTemporada } from "@/lib/periodization/mini-semana-queries";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import { calcularMapaTemporada } from "./mapa-temporada";
@@ -168,6 +170,14 @@ export interface DatosDelMapa {
    * cuadran (`casilla-deducida.ts`). Ausente o `null` = no se deduce nada.
    */
   loPuestoDelPlan?: CargaColocada | null;
+  /**
+   * La MINI SEMANA de cada bloque del plan abierto y la semana tipo de la
+   * temporada de la que heredan (`leerMiniSemanasDelPlan`,
+   * lib/periodization/mini-semana-queries.ts). Con ella y con
+   * `AccionesDelMapa.miniSemana`, tocar un bloque abre su mini semana debajo
+   * de la tabla. Ausente o `null` = no se enseña.
+   */
+  miniSemanas?: MiniSemanasDelPlanLeidas | null;
 }
 
 /** Lo que devuelve la vista previa de guardar. */
@@ -202,6 +212,14 @@ export interface AccionesDelMapa {
   /** `huecos`: los del plan del grupo que se irían con él (el de un atleta no tiene). */
   antesDeDeshacerCreacion: (planId: string) => Promise<Resultado<{ huecos?: number; nombre: string }>>;
   deshacerCreacion: (planId: string) => Promise<Resultado<{ nombre: string }>>;
+  /** Las escrituras de la mini semana de un bloque (las mismas para grupo y atleta). Sin ellas, no se enseña. */
+  miniSemana?: AccionesDeLaMiniSemana;
+}
+
+/** Escribir la mini semana de un bloque (`app/(app)/periodization/mini-semana-actions.ts`). */
+export interface AccionesDeLaMiniSemana {
+  guardar: (input: { planId: string; mesocicloId: string; sesiones: SesionTipo[] }) => Promise<MiniSemanaGuardada>;
+  usarLaDeLaTemporada: (input: { planId: string; mesocicloId: string }) => Promise<VueltaALaTemporada>;
 }
 
 /* -------------------------------------------------------------------------- */

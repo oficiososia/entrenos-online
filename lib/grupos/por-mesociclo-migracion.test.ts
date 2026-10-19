@@ -6,18 +6,16 @@
  * `disciplines` y `fn_mesocycle_managed_by_coach` como la dejó
  * 20261013200100) y el `auth.uid()` de Supabase.
  *
- * Comprueba: las dos columnas de `mesocycles` (la marca, falsa por defecto, y
- * la técnica, nula = hereda); las reglas de `mesocycle_day_preferences` (la
- * larga y la calidad, una fila por día y sin «larga única»: hasta 2 días de
- * larga por decisión del 19-oct-2026, el tope vive en el código) y su cascada con el
- * mesociclo; la RLS (el entrenador del grupo sí, otro no, el plan de un atleta
- * igual); que es idempotente; y que el código, contra los errores REALES de
- * Postgres, lee y guarda sin ella (todos heredan, guardar lo dice) y con ella.
+ * Comprueba lo de la TÉCNICA por mesociclo: las dos columnas de `mesocycles`
+ * (la marca, falsa por defecto, y la técnica, nula = hereda); que es
+ * idempotente; y que el código, contra los errores REALES de Postgres, lee y
+ * guarda sin ella (todos heredan, guardar lo dice) y con ella. La tabla de la
+ * MINI SEMANA (`mesocycle_week_sessions`) se prueba en
+ * lib/periodization/mini-semana-migracion.test.ts.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
 
-import type { PGlite } from "@electric-sql/pglite";
 import { describe, expect, it, vi } from "vitest";
 
 import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe } from "@/lib/periodization/mapa-temporada/bd-pglite";
@@ -31,7 +29,6 @@ const MIGRACION = readFileSync(
 );
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
-const OTRO = "00000000-0000-0000-0000-0000000000c2";
 const ANA = "10000000-0000-0000-0000-000000000001";
 const GRUPO = "20000000-0000-0000-0000-000000000001";
 const PLAN_GRUPO = "30000000-0000-0000-0000-000000000001";
@@ -89,30 +86,6 @@ insert into public.mesocycles values
   ('${MESO_ANA}', '${PLAN_ANA}', 0, '2026-10-05', '2026-11-01', null);
 `;
 
-async function como(db: PGlite, usuario: string, sql: string): Promise<{ ok: boolean; error?: string; filas: number }> {
-  try {
-    await db.exec(`select set_config('request.jwt.claim.sub', '${usuario}', false); set role authenticated;`);
-    const r = await db.query(sql);
-    return { ok: true, filas: r.rows.length || (r.affectedRows ?? 0) };
-  } catch (e) {
-    return { ok: false, error: e instanceof Error ? e.message : String(e), filas: 0 };
-  } finally {
-    await db.exec("reset role;");
-  }
-}
-
-async function intenta(db: PGlite, sql: string): Promise<string> {
-  try {
-    await db.query(sql);
-    return "permitido";
-  } catch {
-    return "bloqueado";
-  }
-}
-
-const pin = (meso: string, disc: number, tipo: string, dia: number) =>
-  `insert into public.mesocycle_day_preferences (mesocycle_id, discipline_id, slot_kind, day_of_week) values ('${meso}', ${disc}, '${tipo}', ${dia}) returning id`;
-
 describe("migración 20261018190000 · semana tipo y técnica por mesociclo", () => {
   it("añade la marca (falsa) y la técnica (nula) a los mesociclos que ya había", async () => {
     const db = await bdEnMemoria(ESQUEMA);
@@ -126,42 +99,13 @@ describe("migración 20261018190000 · semana tipo y técnica por mesociclo", ()
     ]);
   });
 
-  it("la larga y la calidad, una fila por día (2ª larga permitida); y se va con su mesociclo", async () => {
-    const db = await bdEnMemoria(ESQUEMA);
-    await db.exec(MIGRACION);
-    expect(await intenta(db, pin(MESO_GRUPO, 2, "larga", 7))).toBe("permitido");
-    // Sin índice de «larga única»: otro día de larga sí; el mismo día repetido no.
-    expect(await intenta(db, pin(MESO_GRUPO, 2, "larga", 6))).toBe("permitido");
-    expect(await intenta(db, pin(MESO_GRUPO, 2, "larga", 6))).toBe("bloqueado");
-    expect(await intenta(db, pin(MESO_GRUPO, 3, "calidad", 2))).toBe("permitido");
-    expect(await intenta(db, pin(MESO_GRUPO, 3, "calidad", 4))).toBe("permitido");
-    expect(await intenta(db, pin(MESO_GRUPO, 3, "calidad", 4))).toBe("bloqueado");
-    expect(await intenta(db, pin(MESO_GRUPO, 3, "tempo", 5))).toBe("bloqueado");
-    expect(await intenta(db, pin(MESO_GRUPO, 3, "calidad", 8))).toBe("bloqueado");
-    expect(await intenta(db, pin(MESO_ANA, 2, "larga", 6))).toBe("permitido");
-    await db.query(`delete from public.mesocycles where id = '${MESO_GRUPO}'`);
-    const r = await db.query(`select mesocycle_id from public.mesocycle_day_preferences`);
-    expect(r.rows).toEqual([{ mesocycle_id: MESO_ANA }]);
-  });
-
-  it("RLS: el entrenador del grupo escribe y lee lo de su mesociclo; otro entrenador no ve ni escribe nada", async () => {
-    const db = await bdEnMemoria(ESQUEMA);
-    await db.exec(MIGRACION);
-    expect((await como(db, COACH, pin(MESO_GRUPO, 3, "calidad", 2))).ok).toBe(true);
-    expect((await como(db, COACH, pin(MESO_ANA, 3, "calidad", 2))).ok).toBe(true);
-    const otro = await como(db, OTRO, pin(MESO_GRUPO, 1, "larga", 6));
-    expect(otro.ok).toBe(false);
-    expect(otro.error).toMatch(/row-level security/);
-    expect((await como(db, OTRO, "select * from public.mesocycle_day_preferences")).filas).toBe(0);
-    expect((await como(db, COACH, "select * from public.mesocycle_day_preferences")).filas).toBe(2);
-  });
-
   it("es idempotente", async () => {
     const db = await bdEnMemoria(ESQUEMA);
     await db.exec(MIGRACION);
-    await db.query(pin(MESO_GRUPO, 2, "larga", 7));
+    await db.query(`update public.mesocycles set tecnica_natacion = '{"carencias": ["patada"], "nota": null}'::jsonb where id = '${MESO_GRUPO}'`);
     await db.exec(MIGRACION);
-    expect((await db.query(`select * from public.mesocycle_day_preferences`)).rows).toHaveLength(1);
+    const r = await db.query<{ tecnica_natacion: unknown }>(`select tecnica_natacion from public.mesocycles where id = '${MESO_GRUPO}'`);
+    expect(r.rows[0]!.tecnica_natacion).toEqual({ carencias: ["patada"], nota: null });
   });
 
   it("el código SIN la migración: todos heredan y guardar dice que falta; CON ella, guarda en ese mesociclo", async () => {
