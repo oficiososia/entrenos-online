@@ -39,6 +39,23 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   («en fuerte no la van a hacer»). Se aplica a Swim Pro y a «Pide un entreno»
   (que hasta ahora la metía en el prompt de la serie principal).
 
+## Dudas para el entrenador (19-oct-2026)
+
+- Migraciones sin aplicar: `20261018190000_semana_tipo_y_tecnica_por_mesociclo`
+  y `20261018200000_gimnasio_ejercicios_del_entrenador` (sin esta, la cargada no
+  sale y la sesión de fuerza queda con 4 ejercicios).
+- Fuerza en la semana de descarga: hoy le toca el peldaño más alto (4x5@80%) en
+  mesociclos 3+1 (ya pasaba antes). ¿Bajarla?
+- Plantillas complementarias (gomas de hombro 10', core, autocargas, potencia)
+  hechas pero sin colocar: ¿gomas todos los días de natación?
+- PMD, GAMBRILL y VML no están en el repertorio de técnica: ¿qué trabaja cada uno?
+- «Técnica con snorkel» asignada a respiración (la quita, no la entrena) y «banda
+  de tobillos» en agarre: ¿reasignar?
+- Formas de principal sin respaldo en su histórico: aletas en Z6-Z7, mixto de
+  estilos en Z5. ¿Quitarlas?
+- Bloque de técnica del calentamiento: 400 m en 50 m, 2-3 ejercicios, tras el
+  progresivo. ¿Tamaño correcto?
+
 ## Por hacer
 
 - Swim Pro y cálculo de niveles: respetar la piscina de 50 m (hoy solo lo hace
