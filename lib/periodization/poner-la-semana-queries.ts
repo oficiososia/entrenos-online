@@ -1,0 +1,474 @@
+/**
+ * poner-la-semana-queries.ts — «PONER LA SEMANA», lo que lee y escribe (la
+ * lógica pura, en `poner-la-semana.ts`; diseño en
+ * docs/specs/mini-semana-mesociclo/propuesta.md §5.2 y decisión 15). Vale para
+ * los dos dueños de un plan: el de un GRUPO (escribe HUECOS, `group_plan_slots`,
+ * por `ponerHueco`) y el de un ATLETA (escribe ASIGNACIONES,
+ * `workout_assignments`, como las del «Poner» del «＋»: `is_manual_override`,
+ * autoría suya). Quién es lo dice el plan (`periodizations.group_id`).
+ *
+ * QUÉ EXPORTA, Y PARA QUIÉN:
+ *   · `semanasDelBloque(supabase, { planId, mesocicloId })` — las semanas del
+ *     bloque (cuál es de descarga, cuáles ya pasaron) para elegir la que se pone;
+ *   · `previsualizarPonerLaSemana(supabase, petición)` — el resumen: una línea
+ *     por sesión tipo (se pone / intención / se omite y por qué), la tabla de
+ *     peldaños y la `firma` de lo enseñado. **NO ESCRIBE**;
+ *   · `ponerLaSemana(supabase, petición + firma)` — lo escribe, tras comprobar
+ *     que sigue siendo lo enseñado (`MSG_HA_CAMBIADO`); devuelve los ids para
+ *     «Deshacer»;
+ *   · `deshacerPonerLaSemana(supabase, { destino, ids })`.
+ *
+ * Reutiliza, sin reescribirlo: la estructura del plan y el índice del
+ * catálogo de «Duplicar» (`cargarEstructuraDelPlan`, `cargarIndiceDelCatalogo`),
+ * los días del atleta (`diasDelAtleta` + pertenencia), la piscina de su ficha
+ * (`loadEngineConstraints`), las carreras (`cargarReservasDeCarrera`, J1) y la
+ * lectura del selector de peldaños (`cargarEscalerasParaElegir`).
+ *
+ * LÍMITES CONOCIDOS (a decir, no a fingir):
+ *   · en el GRUPO solo guardan los días del grupo (`athlete_groups.available_days`):
+ *     la piscina y las carreras son de cada atleta y las aplica «Aplicar»;
+ *   · si no se pueden leer las carreras del atleta, se pone sin esa guarda (como
+ *     hace el motor, `cargarReservasDeCarrera` es fail-soft por contrato);
+ *   · el grupo escribe hueco a hueco (`ponerHueco`): si uno falla, quita los que
+ *     acababa de poner y lo dice — nunca queda media semana.
+ */
+
+import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
+import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { ponerHueco, quitarHueco } from "@/lib/grupos/plan-del-grupo-escritura";
+import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas, situarFila } from "@/lib/grupos/plan-del-grupo-queries";
+import { nivelDeReferencia } from "@/lib/grupos/sugeridor-del-grupo";
+import { dayOffsetInWeek } from "./duplicate-week";
+import { cargarEstructuraDelPlan, cargarIndiceDelCatalogo } from "./duplicar-semanas";
+import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
+import { diasDelAtleta } from "./horas-del-bloque";
+import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
+import { isWeekLived } from "./plan-temporal-state";
+import { escaleraDelNivel } from "./progresion-por-orden";
+import {
+  planDePonerLaSemana,
+  resumenDePoner,
+  type EntradaDePoner,
+  type LineaDePoner,
+  type ResumenDePoner,
+} from "./poner-la-semana";
+import type { EscalerasParaElegir, LineaDeProyeccion } from "./proyectar-semana";
+import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
+import { todayIso } from "./utils";
+
+export interface SupabaseLike {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  from: (table: string) => any;
+}
+
+export type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export const MSG_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
+export const MSG_SIN_MINI_SEMANA = "Este bloque no tiene mini semana propia.";
+export const MSG_MINI_SEMANA_VACIA = "La mini semana de este bloque no tiene sesiones.";
+const MSG_NO_ES_DEL_PLAN = "Esa semana no es de este bloque.";
+
+export type DestinoDePoner = "grupo" | "atleta";
+
+type Embed<T> = T | T[] | null | undefined;
+function pick<T>(e: Embed<T>): T | null {
+  if (e == null) return null;
+  return Array.isArray(e) ? (e[0] ?? null) : e;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Las semanas del bloque                                                      */
+/* -------------------------------------------------------------------------- */
+
+export interface SemanaParaPoner {
+  microcycleId: string;
+  weekStart: string;
+  /** 1-based dentro del bloque. */
+  semanaDelBloque: number;
+  descarga: boolean;
+  /** Ya pasó entera: no se toca. */
+  vivida: boolean;
+}
+
+/** Las semanas del bloque `mesocicloId` del plan `planId`, por fecha. */
+export async function semanasDelBloque(
+  supabase: SupabaseLike,
+  args: { planId: string; mesocicloId: string; hoy?: string },
+): Promise<Resultado<SemanaParaPoner[]>> {
+  const estructura = await cargarEstructuraDelPlan(supabase, args.planId);
+  if (!estructura) return { ok: false, error: "No he podido situar las semanas del bloque." };
+  const hoy = args.hoy ?? todayIso();
+  const { data: meso, error } = await supabase
+    .from("mesocycles")
+    .select("id")
+    .eq("id", args.mesocicloId)
+    .eq("periodization_id", args.planId)
+    .maybeSingle();
+  if (error || !meso) return { ok: false, error: "Ese bloque no es de este plan." };
+  const delBloque = estructura.semanas.filter((s) => s.mesocycle_id === args.mesocicloId);
+  const out: SemanaParaPoner[] = [];
+  for (const [i, s] of delBloque.entries()) {
+    const destino = estructura.destino(s.id, s.week_start);
+    out.push({
+      microcycleId: s.id,
+      weekStart: s.week_start,
+      semanaDelBloque: destino?.weekInBlock ?? i + 1,
+      descarga: s.deload,
+      vivida: isWeekLived(s.week_start, hoy),
+    });
+  }
+  return { ok: true, data: out };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cargar lo que hace falta para planear                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface PeticionDePoner {
+  planId: string;
+  mesocicloId: string;
+  microcycleId: string;
+  /** Lo que eligió en la tabla de peldaños: sesión tipo → entreno de su escalera. */
+  elecciones?: ReadonlyArray<{ sesionId: string; workoutId: number }>;
+  /** «Hoy» `YYYY-MM-DD`, SOLO para tests. */
+  hoy?: string;
+}
+
+interface Cargado {
+  destino: DestinoDePoner;
+  planId: string;
+  entrada: EntradaDePoner;
+  index: Awaited<ReturnType<typeof cargarIndiceDelCatalogo>>;
+  semanaDelBloque: number;
+  esDescarga: boolean;
+}
+
+function eleccionesAMapa(e: PeticionDePoner["elecciones"]): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const x of (e ?? []).slice(0, 80)) {
+    if (x && typeof x.sesionId === "string" && Number.isInteger(x.workoutId) && x.workoutId > 0) out.set(x.sesionId, x.workoutId);
+  }
+  return out;
+}
+
+async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resultado<Cargado>> {
+  // 1. La semana, su bloque y de quién es el plan.
+  const { data: micro, error: mErr } = await supabase
+    .from("microcycles")
+    .select("id, week_start, mesocycle_id, mesocycles ( periodization_id, periodizations ( athlete_id, group_id ) )")
+    .eq("id", p.microcycleId)
+    .maybeSingle();
+  if (mErr) return { ok: false, error: "No he podido leer la semana." };
+  const m = micro as {
+    id: string;
+    week_start: string;
+    mesocycle_id: string;
+    mesocycles: Embed<{ periodization_id: string; periodizations: Embed<{ athlete_id: string | null; group_id: string | null }> }>;
+  } | null;
+  const meso = pick(m?.mesocycles);
+  if (!m || !meso || meso.periodization_id !== p.planId || m.mesocycle_id !== p.mesocicloId) {
+    return { ok: false, error: MSG_NO_ES_DEL_PLAN };
+  }
+  const plan = pick(meso.periodizations);
+  const grupoId = plan?.group_id ?? null;
+  const atletaId = plan?.athlete_id ?? null;
+  const destino: DestinoDePoner = grupoId ? "grupo" : "atleta";
+  if (destino === "atleta" && !atletaId) return { ok: false, error: "No encuentro el atleta del plan." };
+
+  // 2. Su mini semana (propia): sin ella no hay nada que poner.
+  const mini = await leerMiniSemanaDelMesociclo(supabase, p.mesocicloId);
+  if (!mini.ok) return { ok: false, error: "No he podido leer la mini semana del bloque." };
+  if (!mini.miniSemana) return { ok: false, error: MSG_SIN_MINI_SEMANA };
+  if (mini.miniSemana.sesiones.length === 0) return { ok: false, error: MSG_MINI_SEMANA_VACIA };
+
+  // 3. Su sitio en el bloque — el cálculo de «Duplicar» —, sin pasos desde la
+  //    base: el peldaño es el de la semana del bloque, como en el «＋».
+  const estructura = await cargarEstructuraDelPlan(supabase, p.planId);
+  if (!estructura) return { ok: false, error: "No he podido situar la semana en su bloque." };
+  const sitio = estructura.destino(m.id, m.week_start);
+  if (!sitio) return { ok: false, error: "No he podido situar la semana en su bloque." };
+  const semana = { deload: sitio.deload, phase: sitio.phase, loadWeeksInBlock: sitio.loadWeeksInBlock, weekInBlock: sitio.weekInBlock };
+
+  // 4. Catálogo, traducciones, niveles y lo ya puesto, en paralelo.
+  const [index, t] = await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
+  if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
+  const zonaIdPorCodigo = new Map<string, number>();
+  for (const r of index) {
+    const dc = t.discCodigoPorId.get(r.disciplineId);
+    if (dc && r.zoneCode) zonaIdPorCodigo.set(`${dc}|${r.zoneCode}`, r.zoneId);
+  }
+
+  let niveles: Partial<Record<string, number>> = {};
+  let diasEntrenables: number[] | null = null;
+  let diasDePiscina: number[] | null = null;
+  let reserva: EntradaDePoner["reserva"] = null;
+  let yaPuesto: EntradaDePoner["yaPuesto"] = [];
+
+  if (destino === "atleta") {
+    const [nv, ath, pert, restr, asig] = await Promise.all([
+      nivelesDeAtletas(supabase, [atletaId!], t),
+      supabase.from("athletes").select("available_days").eq("id", atletaId!).maybeSingle(),
+      fetchPertenencia(supabase, atletaId),
+      loadEngineConstraints(supabase, atletaId!),
+      supabase
+        .from("workout_assignments")
+        .select(
+          "id, scheduled_date, workout_id, session_id, custom_description, workout_sessions!workout_assignments_session_id_fkey ( disciplines ( code ) )",
+        )
+        .eq("microcycle_id", m.id),
+    ]);
+    if (ath.error) return { ok: false, error: "No he podido leer los días del atleta." };
+    if (asig.error) return { ok: false, error: "No he podido leer lo que ya hay puesto." };
+    // La piscina viene de su ficha: no leerla NO es «sin restricciones».
+    if (restr.status === "unknown") return { ok: false, error: "No he podido leer la ficha del atleta." };
+    niveles = nv.get(atletaId!) ?? {};
+    const dias = diasDelAtleta((ath.data as { available_days: number[] | null } | null)?.available_days, pert).dias;
+    diasEntrenables = dias ? dias.filter((d) => d >= 1 && d <= 7) : null;
+    diasDePiscina = restr.status === "ok" ? (restr.constraints.poolDays ?? null) : null;
+    const reservas = await cargarReservasDeCarrera(
+      supabase,
+      atletaId,
+      p.planId,
+      estructura.semanas.map((s) => ({ id: s.id, week_start: s.week_start })),
+    );
+    reserva = reservas.get(m.id) ?? null;
+    const bloquePorWorkout = new Map(index.map((r) => [r.workoutId, r] as const));
+    yaPuesto = ((asig.data ?? []) as Array<{
+      scheduled_date: string;
+      workout_id: number | null;
+      session_id: string | null;
+      custom_description: string | null;
+      workout_sessions?: unknown;
+    }>).map((a) => ({
+      dia: dayOffsetInWeek(m.week_start, a.scheduled_date) + 1,
+      disciplina: situarFila(a, bloquePorWorkout, t).disciplina,
+    }));
+  } else {
+    const [miembros, grupo, huecos] = await Promise.all([
+      supabase.from("athlete_group_members").select("athlete_id").eq("group_id", grupoId!),
+      supabase.from("athlete_groups").select("available_days").eq("id", grupoId!).maybeSingle(),
+      leerHuecosDelGrupo(supabase, (q) => q.eq("microcycle_id", m.id).is("borrado_en", null)),
+    ]);
+    if (miembros.error) return { ok: false, error: "No he podido leer los atletas del grupo." };
+    if (grupo.error) return { ok: false, error: "No he podido leer los días del grupo." };
+    if (huecos.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
+    // El nivel de referencia del grupo (la mediana de los suyos, como el «＋» del grupo).
+    const ids = ((miembros.data ?? []) as Array<{ athlete_id: string }>).map((x) => x.athlete_id);
+    const porAtleta = await nivelesDeAtletas(supabase, ids, t);
+    const porDisciplina = new Map<string, number[]>();
+    for (const nv of porAtleta.values()) {
+      for (const [dc, n] of Object.entries(nv)) if (typeof n === "number") porDisciplina.set(dc, [...(porDisciplina.get(dc) ?? []), n]);
+    }
+    for (const d of ["natacion", "ciclismo", "carrera"]) niveles[d] = nivelDeReferencia(porDisciplina.get(d) ?? []);
+    const dias = (grupo.data as { available_days: number[] | null } | null)?.available_days;
+    diasEntrenables = Array.isArray(dias) && dias.length > 0 ? dias.filter((d) => d >= 1 && d <= 7) : null;
+    const semanaPorId = new Map(estructura.semanas.map((s) => [s.id, s.week_start] as const));
+    yaPuesto = ((huecos.data ?? []) as Parameters<typeof aHueco>[0][])
+      .map((r) => aHueco(r, semanaPorId))
+      .filter((h): h is NonNullable<ReturnType<typeof aHueco>> => h != null)
+      .map((h) => ({ dia: h.dia, disciplina: h.disciplina }));
+  }
+
+  const entrada: EntradaDePoner = {
+    sesiones: mini.miniSemana.sesiones,
+    weekStart: m.week_start,
+    semana,
+    hoy: p.hoy ?? todayIso(),
+    diasEntrenables,
+    diasDePiscina,
+    reserva,
+    yaPuesto,
+    catalogo: {
+      index,
+      disciplinaIdPorCodigo: t.discIdPorCodigo,
+      zonaIdPorCodigo,
+      nivelIdPorN: t.levelIdByN,
+      nivelNPorId: t.nByLevelId,
+    },
+    niveles,
+    elecciones: eleccionesAMapa(p.elecciones),
+  };
+  return { ok: true, data: { destino, planId: p.planId, entrada, index, semanaDelBloque: sitio.weekInBlock, esDescarga: sitio.deload } };
+}
+
+/** Lo enseñado, resumido en una cadena: si cambia, lo escrito no sería lo prometido. */
+export function firmaDeLasLineas(lineas: readonly LineaDePoner[]): string {
+  return lineas.map((l) => `${l.sesionId}:${l.estado}:${l.workoutId ?? ""}:${l.duracionS ?? ""}`).join("|");
+}
+
+/* -------------------------------------------------------------------------- */
+/* El resumen (no escribe)                                                     */
+/* -------------------------------------------------------------------------- */
+
+export interface PrevisualizacionDePoner {
+  destino: DestinoDePoner;
+  microcycleId: string;
+  weekStart: string;
+  semanaDelBloque: number;
+  esDescarga: boolean;
+  lineas: LineaDePoner[];
+  /** Las que se ponen, en la forma de la `TablaDePeldanos` de «Duplicar». */
+  proyeccion: LineaDeProyeccion[];
+  escaleras: EscalerasParaElegir;
+  resumen: ResumenDePoner;
+  /** Se manda de vuelta al poner: lo escrito es lo enseñado. */
+  firma: string;
+}
+
+export async function previsualizarPonerLaSemana(
+  supabase: SupabaseLike,
+  p: PeticionDePoner,
+): Promise<Resultado<PrevisualizacionDePoner>> {
+  const c = await cargar(supabase, p);
+  if (!c.ok) return c;
+  const { entrada, index, destino } = c.data;
+  const lineas = planDePonerLaSemana(entrada);
+
+  const aPoner = lineas.filter((l) => l.estado === "poner" && l.workoutId != null);
+  const detalle = await cargarEscalerasParaElegir(
+    supabase,
+    aPoner.map((l) => escaleraDelNivel(index, l.workoutId!)),
+    aPoner.map((l) => l.workoutId!),
+  );
+  if (!detalle.ok) return detalle;
+  const proyeccion: LineaDeProyeccion[] = aPoner.map((l) => ({
+    sourceId: l.sesionId,
+    fecha: l.fecha,
+    motivo: l.motivoDelPeldano ?? "base",
+    workoutId: l.workoutId,
+    escalera: l.claveEscalera && detalle.data.escaleras[l.claveEscalera] ? l.claveEscalera : null,
+    titulo: detalle.data.textos.get(l.workoutId!) || l.texto,
+  }));
+  return {
+    ok: true,
+    data: {
+      destino,
+      microcycleId: p.microcycleId,
+      weekStart: entrada.weekStart,
+      semanaDelBloque: c.data.semanaDelBloque,
+      esDescarga: c.data.esDescarga,
+      lineas,
+      proyeccion,
+      escaleras: detalle.data.escaleras,
+      resumen: resumenDePoner(lineas),
+      firma: firmaDeLasLineas(lineas),
+    },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Poner                                                                       */
+/* -------------------------------------------------------------------------- */
+
+export interface SemanaPuesta {
+  destino: DestinoDePoner;
+  /** Ids de lo escrito: asignaciones (atleta) o huecos (grupo), para «Deshacer». */
+  ids: string[];
+  puestas: number;
+  /** Huecos sin entreno que se han escrito (solo el grupo). */
+  intenciones: number;
+  /** Sin entreno en el atleta: no se escribe, queda en el resumen. */
+  intencionesSinEscribir: number;
+  omitidas: number;
+  resumen: ResumenDePoner;
+}
+
+export async function ponerLaSemana(
+  supabase: SupabaseLike,
+  p: PeticionDePoner & { firma: string },
+): Promise<Resultado<SemanaPuesta>> {
+  const c = await cargar(supabase, p);
+  if (!c.ok) return c;
+  const lineas = planDePonerLaSemana(c.data.entrada);
+  // Lo prometido es lo escrito: si la semana o la biblioteca se movieron, se vuelve a revisar.
+  if (firmaDeLasLineas(lineas) !== p.firma) return { ok: false, error: MSG_HA_CAMBIADO };
+
+  const resumen = resumenDePoner(lineas);
+  const aPoner = lineas.filter((l) => l.estado === "poner" && l.workoutId != null);
+  const intenciones = lineas.filter((l) => l.estado === "intencion");
+  const base = { destino: c.data.destino, omitidas: resumen.omitidas, resumen };
+
+  if (c.data.destino === "atleta") {
+    if (aPoner.length === 0) {
+      return { ok: true, data: { ...base, ids: [], puestas: 0, intenciones: 0, intencionesSinEscribir: intenciones.length } };
+    }
+    const filas = aPoner.map((l) => ({
+      microcycle_id: p.microcycleId,
+      scheduled_date: l.fecha,
+      workout_id: l.workoutId,
+      planned_duration_s: l.duracionS,
+      // Autoría directa del coach: la protege de «Rellenar foto» / «Regenerar».
+      is_manual_override: true,
+    }));
+    const { data, error } = await supabase.from("workout_assignments").insert(filas).select("id");
+    if (error || !data) {
+      console.error("[ponerLaSemana] insertar asignaciones", error);
+      return { ok: false, error: "No he podido poner la semana." };
+    }
+    const ids = (data as Array<{ id: string }>).map((r) => r.id);
+    return { ok: true, data: { ...base, ids, puestas: ids.length, intenciones: 0, intencionesSinEscribir: intenciones.length } };
+  }
+
+  // El grupo: hueco a hueco, en el orden de la mini semana (`ponerHueco` da el
+  // `orden` por lo que ya hay ese día). Si uno falla, se quitan los puestos.
+  const ids: string[] = [];
+  for (const l of lineas.filter((x) => x.estado === "poner" || x.estado === "intencion")) {
+    const r =
+      l.estado === "poner"
+        ? await ponerHueco(supabase, {
+            planId: p.planId,
+            microcycleId: p.microcycleId,
+            dia: l.dia,
+            workoutId: l.workoutId,
+            duracionPedidaS: l.duracionS,
+          })
+        : await ponerHueco(supabase, {
+            planId: p.planId,
+            microcycleId: p.microcycleId,
+            dia: l.dia,
+            titulo: l.texto,
+            disciplina: l.disciplina,
+          });
+    if (!r.ok) {
+      for (const id of ids) await quitarHueco(supabase, id);
+      return { ok: false, error: r.error };
+    }
+    ids.push(r.data.id);
+  }
+  return {
+    ok: true,
+    data: { ...base, ids, puestas: aPoner.length, intenciones: intenciones.length, intencionesSinEscribir: 0 },
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Deshacer                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Quita lo que acaba de poner: las asignaciones (solo si siguen planificadas —
+ * lo que el atleta ya hizo se queda) o los huecos (borrado en blando).
+ */
+export async function deshacerPonerLaSemana(
+  supabase: SupabaseLike,
+  args: { destino: DestinoDePoner; ids: readonly string[] },
+): Promise<Resultado<{ quitadas: number }>> {
+  if (args.ids.length === 0) return { ok: true, data: { quitadas: 0 } };
+  if (args.destino === "atleta") {
+    const { data, error } = await supabase
+      .from("workout_assignments")
+      .delete()
+      .in("id", [...args.ids])
+      .eq("status", "planned")
+      .select("id");
+    if (error) return { ok: false, error: "No he podido deshacerlo." };
+    return { ok: true, data: { quitadas: (data ?? []).length } };
+  }
+  let quitadas = 0;
+  for (const id of args.ids) {
+    const r = await quitarHueco(supabase, id);
+    if (!r.ok) return { ok: false, error: r.error };
+    quitadas += 1;
+  }
+  return { ok: true, data: { quitadas } };
+}

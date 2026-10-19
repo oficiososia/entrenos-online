@@ -88,6 +88,19 @@ beforeEach(() => {
 });
 
 describe("PideUnEntreno", () => {
+  it("el texto inicial llega escrito (H16) y, si llega tarde, lo sustituye solo mientras él no lo haya tocado", () => {
+    const campo = () => screen.getByRole("textbox") as HTMLInputElement | HTMLTextAreaElement;
+    const { rerender } = render(<PideUnEntreno textoInicial="" />);
+    expect(campo().value).toBe("");
+    rerender(<PideUnEntreno textoInicial="natación continuo Z2 1h30" />);
+    expect(campo().value).toBe("natación continuo Z2 1h30");
+    rerender(<PideUnEntreno textoInicial="carrera Z2 45'" />);
+    expect(campo().value).toBe("carrera Z2 45'");
+    escribir("carrera Z2 45' con cuestas");
+    rerender(<PideUnEntreno textoInicial="bici series Z4 1h" />);
+    expect(campo().value).toBe("carrera Z2 45' con cuestas");
+  });
+
   it("busca y enseña lo suyo, con «Proponer uno nuevo» debajo (44 px) sin llamar a la IA; Poner entrega su peldaño", async () => {
     buscarEntreno.mockResolvedValue({ ok: true, data: { pedido: PEDIDO, nivel: 10, filas: [SUYA] } });
     const onPoner = vi.fn();

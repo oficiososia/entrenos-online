@@ -47,6 +47,7 @@ import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
 import { siguienteSemanaAMano, type PatronDeDescarga, type SemanaAMano } from "./descargas";
 import { acotarFactorDeDescarga, esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
 import { esHorasAMano, redondearHorasAMano, SUELO_HORAS_A_MANO, TECHO_HORAS_A_MANO } from "@/lib/periodization/horas-a-mano";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
@@ -677,9 +678,14 @@ export function erroresDelBorrador(b: BorradorDelMapa): string[] {
 }
 
 /** Los bloques en la forma que lee el motor (`calcularMapaTemporada`). */
-export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
+export function aBloquesDelMotor(b: BorradorDelMapa, miniSemanas?: ReadonlyArray<MiniSemanaDelBloque> | null): BloqueMapa[] {
   const aMano = b.semanas_a_mano ?? {};
   const horasAMano = b.horas_a_mano ?? {};
+  /** La mini semana PROPIA del bloque con ese id (con sesiones), o null. */
+  const propia = (id: string | null) => {
+    const m = id ? miniSemanas?.find((x) => x.mesocicloId === id) : null;
+    return m?.propia && m.sesiones.length > 0 ? m.sesiones : null;
+  };
   return b.bloques.map((x, i) => {
     const inicio = inicioDeBloque(b, i);
     return {
@@ -693,6 +699,7 @@ export function aBloquesDelMotor(b: BorradorDelMapa): BloqueMapa[] {
       factor_descarga: x.factor_descarga ?? null,
       semanas_a_mano: Array.from({ length: x.semanas }, (_, k) => aMano[shiftIso(inicio, 7 * k)] ?? null),
       horas_a_mano: Array.from({ length: x.semanas }, (_, k) => horasAMano[shiftIso(inicio, 7 * k)] ?? null),
+      ...(propia(x.id) ? { mini_semana: propia(x.id) } : {}),
     };
   });
 }

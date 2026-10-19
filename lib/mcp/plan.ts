@@ -22,6 +22,11 @@ import { horasDelBloque, type OrigenHorasDelBloque } from "@/lib/periodization/h
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { resolveEffectiveLimiterDiscipline, type Discipline } from "@/lib/periodization/discipline-volume";
 import { limitadorDeLaFicha } from "@/lib/periodization/seed-plan-volume-core";
+import {
+  leerMiniSemanasDelPlan,
+  MENSAJE_MINI_SEMANA_PENDIENTE,
+} from "@/lib/periodization/mini-semana-queries";
+import { sesionesDesdeLosPines, textoDeLaSesion } from "@/lib/periodization/mini-semana";
 import type { McpSupabase } from "@/lib/mcp/client";
 import {
   dbError,
@@ -34,6 +39,17 @@ import {
 /* -------------------------------------------------------------------------- */
 /* Tipos de salida                                                            */
 /* -------------------------------------------------------------------------- */
+
+/**
+ * La semana tipo que rige en un bloque, en texto (una línea por sesión, p. ej.
+ * «Natación · larga · Z2 · base · 1h30»). `propia` = el bloque tiene SU mini
+ * semana; `temporada` = hereda la semana tipo de la temporada (solo sus días
+ * de larga y de calidad: es lo que la temporada define).
+ */
+export interface PlanMiniSemana {
+  origen: "propia" | "temporada";
+  sesiones: string[];
+}
 
 export interface PlanMesocycle {
   id: string;
@@ -66,6 +82,11 @@ export interface PlanMesocycle {
   semanas: number;
   /** true si HOY cae dentro de este bloque. */
   actual: boolean;
+  /**
+   * La semana tipo que rige en el bloque. `null` solo si no se pudo leer
+   * (la nota de `notas` lo dice); sin la migración es siempre «temporada».
+   */
+  mini_semana: PlanMiniSemana | null;
 }
 
 export interface PlanCurrentWeek {
@@ -235,6 +256,26 @@ export async function getPlanState(
   const limitadorFicha = limitadorDeLaFicha(ficha);
   // Con grupo, sus horas de referencia mandan sobre la ficha (salvo excepción).
   const pertenencia = await fetchPertenencia(supabase, plan.athlete_id);
+  // La mini semana de cada bloque (fail-soft: sin la migración, todos heredan
+  // la de la temporada y no se tumba el estado del plan).
+  const miniPorBloque = new Map<string, PlanMiniSemana>();
+  const miniLeida = await leerMiniSemanasDelPlan(supabase, plan.id);
+  if (miniLeida.estado === "ok") {
+    if (miniLeida.pendiente) {
+      notas.push(`Mini semana por bloque no disponible en esta base de datos: todos los bloques usan la de la temporada. ${MENSAJE_MINI_SEMANA_PENDIENTE}`);
+    }
+    const textoTemporada = sesionesDesdeLosPines(miniLeida.pinesDeLaTemporada, () => "").map(textoDeLaSesion);
+    for (const b of miniLeida.bloques) {
+      miniPorBloque.set(
+        b.mesocicloId,
+        b.propia
+          ? { origen: "propia", sesiones: b.sesiones.map(textoDeLaSesion) }
+          : { origen: "temporada", sesiones: textoTemporada },
+      );
+    }
+  } else {
+    notas.push(`No se pudo leer la mini semana de los bloques: ${miniLeida.mensaje}`);
+  }
   const phaseById = new Map(
     (phasesRes.data ?? []).map((p) => [p.id, p.code] as const),
   );
@@ -264,6 +305,7 @@ export async function getPlanState(
       // lunes al domingo 27 días después: (27+1)/7 = 4.
       semanas: weeksBetweenInclusive(m.start_date, m.end_date),
       actual: hoy >= m.start_date && hoy <= m.end_date,
+      mini_semana: miniPorBloque.get(m.id) ?? null,
     };
   });
 

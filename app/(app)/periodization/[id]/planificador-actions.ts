@@ -33,6 +33,8 @@ import { sugerirParaElHueco } from "@/lib/periodization/sugeridor-de-huecos";
 import {
   adornarSugerencias,
   cargarContextoDelHueco,
+  pedidosDeLaMiniSemanaDelDia,
+  type PedidoDelDia,
   type SugerenciasParaPantalla,
 } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { copiarSesionConProgresion } from "@/lib/periodization/duplicar-semanas";
@@ -81,6 +83,8 @@ export interface RespuestaDelHueco {
   };
   /** Deporte → zonas → tipos de su biblioteca (el selector); `null` = no se pudo leer. */
   menu: MenuDeLaBiblioteca | null;
+  /** Lo que la mini semana del bloque dice de este día: con qué arranca «Pide un entreno». */
+  pedidosDelDia: PedidoDelDia[];
 }
 
 /** Las sugerencias para un hueco. **Solo lee** (salvo el registro de lo mostrado). */
@@ -142,6 +146,7 @@ export async function sugerenciasParaElHueco(input: {
         diaNombre: ctx.diaNombre,
       },
       menu,
+      pedidosDelDia: pedidosDeLaMiniSemanaDelDia(ctx.miniSemanaDelDia),
     },
   };
 }

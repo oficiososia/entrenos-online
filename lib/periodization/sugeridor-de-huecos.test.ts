@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
+import type { SesionTipo } from "./mini-semana";
 import { reglaDelRegistro } from "./registro-de-sugerencias";
 import {
   casillasParaElSugeridor,
@@ -377,6 +378,7 @@ describe("casillasParaElSugeridor", () => {
 describe("reglaDelRegistro", () => {
   it("la regla del mapa se registra como «fase_y_semana» (el CHECK del registro no la admite); las demás, tal cual", () => {
     expect(reglaDelRegistro("mapa_del_bloque")).toBe("fase_y_semana");
+    expect(reglaDelRegistro("mini_semana")).toBe("fase_y_semana");
     expect(reglaDelRegistro("semana_anterior")).toBe("semana_anterior");
   });
 });
@@ -495,5 +497,138 @@ describe("sugerirParaElHueco — (S) la semana tipo", () => {
   it("sin semana tipo (o sin leerla) todo es como hoy", () => {
     const base = { anteriorMismoDia: [SERIES_DEL_MARTES], anteriorSemana: [SERIES_DEL_MARTES], rejilla: FOTO };
     expect(sugerirParaElHueco(contexto({ ...base, semanaTipo: null }))).toEqual(sugerirParaElHueco(contexto(base)));
+  });
+});
+
+describe("sugerirParaElHueco — (M) la mini semana del bloque manda", () => {
+  const de = (ctx: ContextoDelHueco, d: string) => sugerirParaElHueco(ctx).find((x) => x.disciplina === d)!.sugerencias;
+  const tipo = (o: Partial<SesionTipo> & { id: string }): SesionTipo => ({
+    dia: 2,
+    orden: 0,
+    disciplina: "carrera",
+    tipo: "series",
+    zonas: [],
+    caracter: null,
+    duracionS: null,
+    nota: null,
+    ...o,
+  });
+  const conZ7 = [...INDEX, ...escalera("car-z7", 3, 7, 14, 501, 3)];
+  const FOTO = [
+    { disciplina: "carrera", zona: "Z2", sesiones: 2 },
+    { disciplina: "carrera", zona: "Z5", sesiones: 1 },
+  ];
+
+  it("su sesión del día va PRIMERA, con su zona, a su nivel, el peldaño de su semana y «mini semana»", () => {
+    const s = de(contexto({ miniSemanaDelDia: [tipo({ id: "m1", zonas: ["Z5"], caracter: "especifico" })] }), "carrera");
+    expect(s[0]!.regla).toBe("mini_semana");
+    expect(s[0]!.zona).toBe("Z5");
+    expect(s[0]!.nivel).toBe(4);
+    expect(s[0]!.peldano?.total).toBe(6);
+    expect(textos(s[0]!).slice(0, 2)).toEqual(["mini semana", "específico"]);
+  });
+
+  it("manda sobre el mapa; lo del mismo día de la semana pasada, si ya era su zona, sube y es ella", () => {
+    const s = de(
+      contexto({
+        index: conZ7,
+        anteriorMismoDia: [SERIES_DEL_MARTES],
+        anteriorSemana: [SERIES_DEL_MARTES],
+        mapaDelBloque: { carrera: { zonas: ["Z7"], sinCarga: false } },
+        miniSemanaDelDia: [tipo({ id: "m1", zonas: ["Z5"] })],
+      }),
+      "carrera",
+    );
+    // Lo del martes pasado YA era esa zona: ESO es su sesión de la mini semana
+    // (sube, con su etiqueta) y no se propone otra al lado.
+    expect(s[0]!.regla).toBe("semana_anterior");
+    expect(s[0]!.zona).toBe("Z5");
+    expect(textos(s[0]!)[0]).toBe("mini semana");
+    expect(s.filter((x) => x.zona === "Z5" && x.regla === "mini_semana")).toHaveLength(0);
+    expect(s.map((x) => x.regla)).toContain("mapa_del_bloque");
+  });
+
+  it("el mapa no repite la zona que la mini semana ya trae", () => {
+    const s = de(
+      contexto({
+        index: conZ7,
+        mapaDelBloque: { carrera: { zonas: ["Z5", "Z7"], sinCarga: false } },
+        miniSemanaDelDia: [tipo({ id: "m1", zonas: ["Z5"] })],
+      }),
+      "carrera",
+    );
+    expect(s.filter((x) => x.zona === "Z5" && x.regla === "mapa_del_bloque")).toHaveLength(0);
+    expect(s.filter((x) => x.regla === "mapa_del_bloque").map((x) => x.zona)).toEqual(["Z7"]);
+  });
+
+  it("sin zona escrita, `suave` entiende Z2; `series` sin zona usa la calidad de su semana pasada o la de por defecto", () => {
+    const suave = de(contexto({ miniSemanaDelDia: [tipo({ id: "m1", tipo: "suave" })] }), "carrera");
+    expect(suave[0]!.regla).toBe("mini_semana");
+    expect(suave[0]!.zona).toBe("Z2");
+    const jueves = sesion({ id: "a-jueves", fecha: "2026-10-08", disciplina: "carrera", workoutId: 203, zona: "Z5" });
+    const series = de(contexto({ anteriorSemana: [jueves], miniSemanaDelDia: [tipo({ id: "m1" })] }), "carrera");
+    expect(series[0]!.regla).toBe("mini_semana");
+    expect(series[0]!.zona).toBe("Z5");
+  });
+
+  it("la `larga` es la escalera más larga de su biblioteca en su zona", () => {
+    const larga = escalera("bici-larga", 2, 2, 14, 451, 3).map((r, i) => ({ ...r, objectiveId: 7, targetDurationS: 3 * 3600 + i * 900 }));
+    const corta = escalera("bici-corta", 2, 2, 14, 461, 3).map((r) => ({ ...r, objectiveId: 8, targetDurationS: 3600 }));
+    const s = de(
+      contexto({
+        index: [...INDEX, ...larga, ...corta],
+        miniSemanaDelDia: [tipo({ id: "m1", disciplina: "ciclismo", tipo: "larga", zonas: ["Z2"] })],
+      }),
+      "ciclismo",
+    );
+    expect(s[0]!.regla).toBe("mini_semana");
+    expect(s[0]!.workoutId).toBeGreaterThanOrEqual(451);
+    expect(s[0]!.workoutId).toBeLessThanOrEqual(453);
+    expect(textos(s[0]!)[0]).toBe("mini semana");
+  });
+
+  it("solo sugiere de las sesiones de ESA disciplina; el gimnasio no es de catálogo", () => {
+    const ctx = contexto({
+      miniSemanaDelDia: [tipo({ id: "m1", disciplina: "ciclismo", tipo: "suave" }), tipo({ id: "m2", disciplina: "gimnasio", tipo: "gym", orden: 1 })],
+    });
+    expect(de(ctx, "carrera").some((x) => x.regla === "mini_semana")).toBe(false);
+    expect(de(ctx, "ciclismo")[0]!.regla).toBe("mini_semana");
+    expect(de(ctx, "fuerza").some((x) => x.regla === "mini_semana")).toBe(false);
+  });
+
+  it("«sin carga» en el mapa: su sesión de calidad no se sugiere; la descarga topa la zona", () => {
+    const sinCarga = de(
+      contexto({
+        mapaDelBloque: { carrera: { zonas: [], sinCarga: true } },
+        miniSemanaDelDia: [tipo({ id: "m1", zonas: ["Z5"] })],
+      }),
+      "carrera",
+    );
+    expect(sinCarga.some((x) => x.regla === "mini_semana")).toBe(false);
+    const descarga = de(
+      contexto({
+        semana: { ...contexto().semana, deload: true },
+        miniSemanaDelDia: [tipo({ id: "m1", zonas: ["Z5"] })],
+      }),
+      "carrera",
+    );
+    expect(descarga.some((x) => x.regla === "mini_semana")).toBe(false);
+  });
+
+  it("EN ESE BLOQUE la semana tipo no se evalúa; sin mini semana, sí", () => {
+    const semanaTipo = { carrera: { larga: false, calidad: true } };
+    const base = { anteriorSemana: [SERIES_DEL_MARTES], rejilla: FOTO, semanaTipo };
+    const conMini = de(contexto({ ...base, miniSemanaDelDia: [tipo({ id: "m1", tipo: "suave" })] }), "carrera");
+    expect(conMini.some((x) => textos(x).includes("día de calidad"))).toBe(false);
+    const sinMini = de(contexto({ ...base, miniSemanaDelDia: null }), "carrera");
+    expect(sinMini.some((x) => textos(x).includes("día de calidad"))).toBe(true);
+  });
+
+  it("una mini semana propia con ese día VACÍO no cambia lo demás (y `null` es como hoy)", () => {
+    const base = { anteriorMismoDia: [SERIES_DEL_MARTES], anteriorSemana: [SERIES_DEL_MARTES], rejilla: FOTO };
+    expect(sugerirParaElHueco(contexto({ ...base, miniSemanaDelDia: null }))).toEqual(sugerirParaElHueco(contexto(base)));
+    expect(sugerirParaElHueco(contexto({ ...base, miniSemanaDelDia: [] })).flatMap((d) => d.sugerencias)).toEqual(
+      sugerirParaElHueco(contexto(base)).flatMap((d) => d.sugerencias),
+    );
   });
 });

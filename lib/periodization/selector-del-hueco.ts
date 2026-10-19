@@ -262,6 +262,21 @@ export function disciplinaDelPedido(deporte: DeporteDelHueco | null): "natacion"
   return deporte === "natacion" || deporte === "ciclismo" || deporte === "carrera" ? deporte : null;
 }
 
+/**
+ * Con qué arranca escrito «Pide un entreno» (H16): lo que la mini semana del
+ * bloque dice de este día. Con un deporte elegido, su sesión; sin él, la
+ * primera del día. `""` si ese día no hay sesión tipo (o el deporte elegido no
+ * tiene) — el campo arranca en blanco, como siempre. PURA.
+ */
+export function textoInicialDelDia(
+  pedidos: readonly { disciplina: string; texto: string }[] | null | undefined,
+  deporte: DeporteDelHueco | null,
+): string {
+  const lista = pedidos ?? [];
+  if (deporte == null) return lista[0]?.texto ?? "";
+  return lista.find((x) => x.disciplina === deporte)?.texto ?? "";
+}
+
 /** La semana del hueco tal como llega con las sugerencias. */
 export interface SemanaParaElBloque {
   weekInBlock: number;

@@ -78,6 +78,7 @@ import {
 import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { mezclaDeCasilla, resolverCasilla, resolverCasillaDeFuerza } from "./casillas";
+import { mezclaDeLaMiniSemana } from "./mini-semana-del-mapa";
 import { esHorasAMano, horasALaSemana } from "@/lib/periodization/horas-a-mano";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type {
@@ -324,8 +325,9 @@ function tssDeHoras(
 ): number {
   if (horas <= 0) return 0;
   // La casilla escrita a mano (zona de foco, sin carga) manda sobre la mezcla
-  // de la metodología para ESE deporte.
-  const propia = mezclaDeCasilla(casilla, params);
+  // de la metodología para ESE deporte. Con mini semana en el bloque, la mezcla
+  // sale de sus sesiones (§5.7) y `mezclaDeCasilla` no se llama.
+  const propia = casilla.mini_semana ? mezclaDeLaMiniSemana(casilla.mini_semana, params) : mezclaDeCasilla(casilla, params);
   const conPropia = propia ? computeZoneWeightedTss(horas, propia) : null;
   if (conPropia != null) return conPropia;
   const fase4 = fourPhaseFromMotorPhase(motorPhaseFromTrainingPhaseCode(code));

@@ -56,6 +56,7 @@ const DATOS: SugerenciasDelGrupo = {
   semana: { fase: "Base", weekInBlock: 1, loadWeeksInBlock: 3, weeksInBlock: 4, deload: false, diaNombre: "martes" },
   niveles: { natacion: 7, carrera: 6, ciclismo: 6 },
   copiables: {},
+  pedidosDelDia: [{ disciplina: "natacion", texto: "natación continuo Z2 1h30" }],
   menu: { natacion: [{ zona: "Z2", tipos: [{ objetivo: "desarrollo_generico", nombre: "Desarrollo" }] }] },
   miembros: [
     { nombre: "Miguel", niveles: { natacion: 7 } },
@@ -138,6 +139,8 @@ describe("PanelHuecoDelGrupo — el mismo diálogo, con los niveles del grupo", 
     render(<PanelHuecoDelGrupo hueco={HUECO} onClose={onClose} grupoId="g" planId="p" />);
     await screen.findByText("Sem 1 · Base · semana 1 de 3 de carga");
     expect(pide.props).toMatchObject({ disciplina: null, bloque: { semana: 1, semanas: 4, patron: "3+1" } });
+    // H16: el día ya sabe qué pedir (la mini semana del bloque).
+    expect(pide.props).toMatchObject({ textoInicial: "natación continuo Z2 1h30" });
     const paraQuien = pide.props!.paraQuien as (d: string) => unknown;
     expect(paraQuien("natacion")).toEqual({
       tipo: "grupo",

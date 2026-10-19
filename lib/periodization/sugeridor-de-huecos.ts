@@ -27,6 +27,17 @@
  *    que ya calcula el motor por fase y tipo de semana (carga/descarga).
  *
  * ── LAS REGLAS (en orden de peso) ────────────────────────────────────────────
+ *  (M) `mini_semana` — LA MINI SEMANA DEL BLOQUE MANDA (19-oct-2026, decisión
+ *      del entrenador; docs/specs/mini-semana-mesociclo/propuesta.md §5.3). Si
+ *      el bloque de esta semana tiene mini semana propia y ese día tiene
+ *      sesiones tipo de esa disciplina, se sugieren PRIMERO esas: su zona (las
+ *      suyas o las de su tipo por defecto, `zonasEfectivas`), con la celda a
+ *      su nivel y el peldaño de su semana (el camino de `celdaASuNivel`); la
+ *      `larga`, su larga de la biblioteca (`largaDeSuBiblioteca`). Etiqueta
+ *      «mini semana». «Sin carga» en el mapa y el tope de la descarga mandan
+ *      sobre ella. EN ESE BLOQUE la regla (S) NO se evalúa (sus pines saldrían
+ *      de esta misma mini semana: contaría dos veces) y la (0) no repite una
+ *      zona que (M) ya trae. Un bloque sin mini semana propia sigue con (S).
  *  (0) `mapa_del_bloque` — EL MAPA MANDA (decisión del entrenador, 18-oct-2026:
  *      «conectar los dos sistemas»). Si la casilla del mapa de temporada del
  *      bloque de esta semana, para esa disciplina, tiene zona(s) de foco, se
@@ -38,7 +49,8 @@
  *      `zonaMaxEnDescarga`. Sin casilla (o sin leerla), todo como antes. La
  *      casilla la lee el cargador (`leerCasillas`) y la traduce
  *      `casillasParaElSugeridor`.
- *  (S) LA SEMANA TIPO (decisión del entrenador, 18-oct-2026): el día de la
+ *  (S) LA SEMANA TIPO — SOLO EN LOS BLOQUES SIN MINI SEMANA (decisión del
+ *      entrenador, 18-oct-2026): el día de la
  *      larga y los de calidad de cada disciplina, de las preferencias del
  *      plan (`periodization_day_preferences`: la del grupo se edita en su
  *      pestaña Grupo; la del atleta es la de su plan). La lee el cargador
@@ -95,6 +107,8 @@ import { ZONA_MINIMA_DE_CALIDAD } from "./mapa-temporada/casilla-deducida";
 import type { TiposDeBloque } from "./mapa-temporada/tipos";
 import { zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 import type { DayPreferenceItem } from "./day-preferences";
+import type { ZoneCode } from "@/lib/library/types";
+import { zonasEfectivas, type SesionTipo } from "./mini-semana";
 import { claveDelNivel } from "./progresion-por-orden";
 
 /* -------------------------------------------------------------------------- */
@@ -112,6 +126,8 @@ export interface ParametrosSugeridor {
   minPorDisciplina: number;
   /** Peso de base de cada regla. La (0), la del mapa, por encima de todas. */
   puntosMapaDelBloque: number;
+  /** (M) La mini semana del bloque, por encima del mapa. A calibrar con él. */
+  puntosMiniSemana: number;
   puntosSemanaAnterior: number;
   puntosFotoDeLaSemana: number;
   puntosNivel: number;
@@ -145,6 +161,7 @@ export const PARAMETROS_SUGERIDOR: ParametrosSugeridor = {
   maxPorDisciplina: 5,
   minPorDisciplina: 2,
   puntosMapaDelBloque: 120,
+  puntosMiniSemana: 130,
   puntosSemanaAnterior: 100,
   puntosFotoDeLaSemana: 70,
   puntosNivel: 40,
@@ -301,13 +318,20 @@ export interface ContextoDelHueco {
    * `null`/ausente = sin preferencias o no se pudieron leer: todo como antes.
    */
   semanaTipo?: DiaDeLaSemanaTipo | null;
+  /**
+   * Las sesiones tipo de ESTE día en la mini semana PROPIA del bloque (regla
+   * M), en su orden. `null`/ausente = el bloque no tiene mini semana propia
+   * (rige `semanaTipo`); `[]` = la tiene y ese día no hay nada. Con ella
+   * puesta, la regla (S) no se evalúa.
+   */
+  miniSemanaDelDia?: readonly SesionTipo[] | null;
 }
 
 /* -------------------------------------------------------------------------- */
 /* La salida                                                                   */
 /* -------------------------------------------------------------------------- */
 
-export type ReglaSugerencia = "mapa_del_bloque" | "semana_anterior" | "fase_y_semana" | "nivel";
+export type ReglaSugerencia = "mini_semana" | "mapa_del_bloque" | "semana_anterior" | "fase_y_semana" | "nivel";
 
 /**
  * Una etiqueta del porqué: dos o tres palabras o un número, nunca una frase.
@@ -741,9 +765,91 @@ function reglaFaseYNivel(
     return true;
   };
 
+  /** Su sesión larga de la biblioteca como sugerencia; devuelve su zona si la puso. */
+  const ponerLarga = (
+    clave: string,
+    regla: ReglaSugerencia,
+    origen: EtiquetaDeSugerencia[],
+    puntos: number,
+    pp: ParametrosSugeridor,
+  ): string | null => {
+    const r = largaDeSuBiblioteca(ctx, disciplina, excluir, familias, pp);
+    if (!r) return null;
+    const familia = familiaDe(r.block, r.block.workoutId);
+    const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
+    const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
+    out.push({
+      clave: `${clave}:${r.block.workoutId}`,
+      disciplina,
+      regla,
+      etiquetas: etiquetas(
+        ...origen,
+        r.peldano ? dato(peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total)) : null,
+        otroNivel && aviso(`su nivel N${nivelAtleta}`),
+        sinNivel,
+      ),
+      puntos,
+      workoutId: r.block.workoutId,
+      copiarDe: null,
+      familia,
+      zona: r.block.zoneCode,
+      nivel,
+      peldano: r.peldano,
+      titulo: null,
+    });
+    excluir.add(r.block.workoutId);
+    if (familia) familias.add(familia);
+    return r.block.zoneCode;
+  };
+
   // «sin carga» en el mapa: ninguna regla sugiere calidad en esta disciplina.
   const sinCarga = sinCargaEnElMapa(ctx, disciplina);
   const permitida = (z: string) => !sinCarga || !esCalidad(z, p);
+
+  // (M) la mini semana del bloque manda: cada sesión tipo de este día y de
+  // esta disciplina, con su zona, la celda a su nivel y el peldaño de su
+  // semana. La `larga` es su larga de la biblioteca. «Sin carga» y el tope de
+  // la descarga mandan sobre ella.
+  const zonasDeM = new Set<string>();
+  (ctx.miniSemanaDelDia ?? [])
+    .filter((x) => x.disciplina === disciplina)
+    .forEach((ses, k) => {
+      const origen = [
+        dato("mini semana"),
+        ses.caracter ? dato(ses.caracter === "especifico" ? "específico" : "base") : null,
+      ].filter((x): x is EtiquetaDeSugerencia => x != null);
+      const puntos = p.puntosMiniSemana - k * 2;
+      const efectivas = zonasEfectivas(ses);
+      const admitida = (z: string) => permitida(z) && (!ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga);
+      if (ses.tipo === "larga") {
+        const zl = efectivas.filter(admitida);
+        if (zl.length === 0) return;
+        // Lo de este día la semana pasada ya es su larga: sube ella (`aplicarMiniSemana`).
+        if (yaSugeridos.some((x) => x.regla === "semana_anterior" && x.zona != null && zl.includes(x.zona as ZoneCode))) return;
+        const r = ponerLarga(`mini_semana:larga:${ses.id}`, "mini_semana", origen, puntos, { ...p, zonasDeLarga: zl });
+        if (r) zonasDeM.add(r);
+        return;
+      }
+      // `series` sin zona aún: la de calidad de su semana pasada o la de por defecto.
+      const deLaPasada = ctx.anteriorSemana
+        .filter((x) => x.disciplina === disciplina && x.zona != null && esCalidad(x.zona, p))
+        .map((x) => x.zona as string)
+        .sort();
+      const candidatas =
+        efectivas.length > 0 ? efectivas : [...new Set([...deLaPasada, ...p.zonasDeCalidadPorDefecto])];
+      const zonas = candidatas.filter(admitida);
+      for (const [i, z] of zonas.entries()) {
+        // Lo de este día la semana pasada ya es de esa zona: sube ello (`aplicarMiniSemana`).
+        if (yaSugeridos.some((x) => x.regla === "semana_anterior" && x.zona === z)) {
+          zonasDeM.add(z);
+          continue;
+        }
+        const puesta = empujar(z, "mini_semana", origen, puntos - i, ctx.semana.weekInBlock + 401 + k * 29 + i * 7);
+        if (puesta) zonasDeM.add(z);
+        // Sin zona escrita, con una basta.
+        if (puesta && efectivas.length === 0) break;
+      }
+    });
 
   // (0) el mapa manda: una por zona de foco de su casilla, con la celda a su
   // nivel y el peldaño de su semana (el mismo camino que (b)). En descarga, lo
@@ -751,45 +857,20 @@ function reglaFaseYNivel(
   const casilla = ctx.mapaDelBloque?.[disciplina];
   if (casilla && !sinCarga) {
     casilla.zonas
+      .filter((z) => !zonasDeM.has(z))
       .filter((z) => !ctx.semana.deload || (zoneNumber(z) ?? 99) <= p.zonaMaxEnDescarga)
       .forEach((z, i) => {
         empujar(z, "mapa_del_bloque", [dato(`mapa: ${z}`)], p.puntosMapaDelBloque - i, ctx.semana.weekInBlock + 53 + i * 37);
       });
   }
 
-  // (S) el día de la LARGA: su sesión larga en Z1-Z2 — salvo que lo de ese
-  // día la semana pasada ya lo fuera (entonces es su larga y sube ella,
-  // `aplicarSemanaTipo`).
-  const papel = ctx.semanaTipo?.[disciplina];
+  // (S) el día de la LARGA — SOLO en un bloque sin mini semana: su sesión
+  // larga en Z1-Z2, salvo que lo de ese día la semana pasada ya lo fuera
+  // (entonces es su larga y sube ella, `aplicarSemanaTipo`).
+  const papel = ctx.miniSemanaDelDia ? undefined : ctx.semanaTipo?.[disciplina];
   if (papel?.larga && !yaSugeridos.some((s) => esDeLarga(s.zona, p))) {
-    const r = largaDeSuBiblioteca(ctx, disciplina, excluir, familias, p);
-    if (r) {
-      const familia = familiaDe(r.block, r.block.workoutId);
-      const nivel = ctx.catalogo.nivelNPorId.get(r.block.levelId) ?? null;
-      const otroNivel = nivel != null && nivelAtleta != null && nivel !== nivelAtleta;
-      out.push({
-        clave: `fase_y_semana:larga:${r.block.workoutId}`,
-        disciplina,
-        // En el registro es «lo que pide la semana»; la etiqueta dice de dónde sale.
-        regla: "fase_y_semana",
-        etiquetas: etiquetas(
-          dato("día de larga"),
-          r.peldano ? dato(peldanoTexto(r.peldano.de, r.peldano.a, r.peldano.total)) : null,
-          otroNivel && aviso(`su nivel N${nivelAtleta}`),
-          sinNivel,
-        ),
-        puntos: p.puntosDiaDeLarga,
-        workoutId: r.block.workoutId,
-        copiarDe: null,
-        familia,
-        zona: r.block.zoneCode,
-        nivel,
-        peldano: r.peldano,
-        titulo: null,
-      });
-      excluir.add(r.block.workoutId);
-      if (familia) familias.add(familia);
-    }
+    // En el registro es «lo que pide la semana»; la etiqueta dice de dónde sale.
+    ponerLarga("fase_y_semana:larga", "fase_y_semana", [dato("día de larga")], p.puntosDiaDeLarga, p);
   }
 
   // (b) lo que pide la semana: una por zona pedida; si sobra hueco, una
@@ -850,7 +931,8 @@ function reglaFaseYNivel(
  */
 function aplicarSemanaTipo(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia {
   if (s.disciplina === "fuerza") return s;
-  const papel = ctx.semanaTipo?.[s.disciplina];
+  // En un bloque con mini semana la regla (S) no se evalúa (cuenta dos veces).
+  const papel = ctx.miniSemanaDelDia ? undefined : ctx.semanaTipo?.[s.disciplina];
   if (!papel) return s;
   let puntos = s.puntos;
   const mas: EtiquetaDeSugerencia[] = [];
@@ -866,6 +948,24 @@ function aplicarSemanaTipo(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSu
   if (puntos === s.puntos && mas.length === 0) return s;
   // La etiqueta del día va primero: es lo que la hace subir.
   return { ...s, puntos, etiquetas: [...mas, ...s.etiquetas] };
+}
+
+/**
+ * (M) La mini semana sobre lo ya sugerido: lo que tenía ESTE día la semana
+ * pasada, si es de una zona que la mini semana pide ese día (o, en una sesión
+ * de series sin zona aún, cualquier calidad), ES su sesión de la mini semana:
+ * sube a `puntosMiniSemana` con «mini semana» — no se propone otra al lado.
+ */
+function aplicarMiniSemana(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia {
+  if (s.disciplina === "fuerza" || s.regla !== "semana_anterior" || !ctx.miniSemanaDelDia) return s;
+  const cubre = ctx.miniSemanaDelDia.some((x) => {
+    if (x.disciplina !== s.disciplina) return false;
+    if (x.tipo === "series" && x.zonas.length === 0) return esCalidad(s.zona, p);
+    if (x.tipo === "larga") return s.zona != null && zonasEfectivas(x).includes(s.zona as ZoneCode) && esDeLarga(s.zona, p);
+    return s.zona != null && zonasEfectivas(x).includes(s.zona as ZoneCode);
+  });
+  if (!cubre) return s;
+  return { ...s, puntos: Math.max(s.puntos, p.puntosMiniSemana), etiquetas: [dato("mini semana"), ...s.etiquetas] };
 }
 
 function aplicarHistorial(s: Sugerencia, ctx: ContextoDelHueco, p: ParametrosSugeridor): Sugerencia {
@@ -918,6 +1018,7 @@ export function sugerirParaElHueco(
     const deAqui = anterior.filter((s) => s.disciplina === disciplina && !(sinCarga && esCalidad(s.zona, p)));
     const resto = disciplina === "fuerza" ? [] : reglaFaseYNivel(ctx, disciplina, deAqui, p);
     const todas = [...deAqui, ...resto]
+      .map((s) => aplicarMiniSemana(s, ctx, p))
       .map((s) => aplicarSemanaTipo(s, ctx, p))
       .map((s) => aplicarHistorial(s, ctx, p))
       .sort((a, b) => b.puntos - a.puntos || a.clave.localeCompare(b.clave))

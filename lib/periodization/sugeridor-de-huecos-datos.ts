@@ -13,10 +13,10 @@
  *  · `leerCasillas` (mapa-temporada/casillas-queries.ts) para la regla (0):
  *    la casilla del mapa del bloque de la semana (`cargarCasillasDelBloque`,
  *    fail-soft: si no se puede leer, no se inventa nada);
- *  · `pinesQueRigenEnElBloque` (mini-semana-queries.ts) para la regla (S): qué
- *    es este día (`cargarSemanaTipoDelDia`, fail-soft) en la semana tipo de la
- *    temporada o, si el bloque tiene MINI SEMANA propia, en los días de larga y
- *    calidad DERIVADOS de ella (`pinesDeLaMiniSemana`).
+ *  · `cargarReglasDelDia` (fail-soft): si el bloque tiene MINI SEMANA propia
+ *    (`leerMiniSemanaDelMesociclo`, mini-semana-queries.ts), las sesiones tipo
+ *    de ese día para la regla (M) y NADA para la (S); si no, qué es el día en
+ *    la semana tipo de la temporada (`cargarSemanaTipoDelDia`) para la (S).
  *
  * Lo llama la acción `sugerenciasParaElHueco`
  * (app/(app)/periodization/[id]/planificador-actions.ts).
@@ -27,7 +27,10 @@ import { dayOffsetInWeek, pasosRelativosDesdeLaBase } from "./duplicate-week";
 import { isStrengthDoseTitle } from "./strength-volume";
 import { cargarHistorial } from "./registro-de-sugerencias";
 import { leerCasillas } from "./mapa-temporada/casillas-queries";
-import { pinesQueRigenEnElBloque } from "./mini-semana-queries";
+import { leerDayPreferences } from "./day-preferences";
+import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
+import { sesionesDelDia, type SesionTipo } from "./mini-semana";
+import { pedidoDeLaSesionTipo } from "@/lib/library/pedido/pedido-del-dia";
 import {
   casillasParaElSugeridor,
   diaDeLaSemanaTipo,
@@ -100,29 +103,67 @@ export async function cargarCasillasDelBloque(
 }
 
 /**
- * Qué es el día `dia` (1 = lunes) en la semana tipo del plan, para la regla
- * (S) del sugeridor. FAIL-SOFT: si la lectura falla, `null` (se sugiere como
- * sin semana tipo; no se inventa). La usan el atleta (aquí) y el grupo
- * (lib/grupos/sugeridor-del-grupo.ts).
- *
- * Con `mesocycleId`: si ese bloque tiene MINI SEMANA propia, rigen los días
- * de larga y calidad DERIVADOS de ella (`pinesQueRigenEnElBloque`,
- * lib/periodization/mini-semana-queries.ts — 19-oct-2026); si no —o falta su
- * migración—, la semana tipo del plan, como siempre. El «＋» no sabe de dónde
- * salen.
+ * Qué es el día `dia` (1 = lunes) en la semana tipo de la TEMPORADA del plan,
+ * para la regla (S) del sugeridor. FAIL-SOFT: si la lectura falla, `null` (se
+ * sugiere como sin semana tipo; no se inventa). Un bloque con mini semana
+ * propia NO pasa por aquí (`cargarReglasDelDia`).
  */
 export async function cargarSemanaTipoDelDia(
   supabase: SupabaseLike,
   periodizationId: string,
   dia: number,
-  mesocycleId?: string | null,
 ): Promise<DiaDeLaSemanaTipo | null> {
-  const r = await pinesQueRigenEnElBloque(supabase, { periodizationId, mesocycleId });
+  const r = await leerDayPreferences(supabase, periodizationId);
   if (!r.ok) {
     console.error("[cargarSemanaTipoDelDia]", r.error);
     return null;
   }
   return diaDeLaSemanaTipo(r.prefs, dia);
+}
+
+/**
+ * Lo que manda en el día `dia` del bloque `mesocycleId`: SU mini semana si el
+ * bloque la tiene propia (regla M: sus sesiones de ese día; `[]` si ese día no
+ * hay ninguna) y entonces NO se lee la semana tipo de la temporada (la regla
+ * (S) no se evalúa en ese bloque); si no —o sin bloque, o sin la migración—, la
+ * semana tipo de la temporada, como siempre. FAIL-SOFT: un fallo de lectura
+ * sugiere como sin reglas. La usan el atleta (aquí) y el grupo
+ * (lib/grupos/sugeridor-del-grupo.ts); el atleta y el grupo leen la MISMA mini
+ * semana: cuelga del bloque, sea de quien sea el plan (propuesta §4.6, H15).
+ */
+export async function cargarReglasDelDia(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  dia: number,
+  mesocycleId: string | null | undefined,
+): Promise<{ miniSemanaDelDia: SesionTipo[] | null; semanaTipo: DiaDeLaSemanaTipo | null }> {
+  if (mesocycleId) {
+    const m = await leerMiniSemanaDelMesociclo(supabase, mesocycleId);
+    if (!m.ok) {
+      console.error("[cargarReglasDelDia]", m.error);
+      return { miniSemanaDelDia: null, semanaTipo: null };
+    }
+    if (m.miniSemana) return { miniSemanaDelDia: sesionesDelDia(m.miniSemana.sesiones, dia), semanaTipo: null };
+  }
+  return { miniSemanaDelDia: null, semanaTipo: await cargarSemanaTipoDelDia(supabase, periodizationId, dia) };
+}
+
+/** Lo que «Pide un entreno» arranca escrito por cada sesión tipo del día (sin gimnasio: no lo reconoce). */
+export interface PedidoDelDia {
+  /** `natacion` · `ciclismo` · `carrera`. */
+  disciplina: string;
+  /** Como lo lee «Pide un entreno» (`pedidoDeLaSesionTipo`): «natación continuo Z2 1h30». */
+  texto: string;
+}
+
+/** Las sesiones tipo del día como pedidos, en su orden. PURA. */
+export function pedidosDeLaMiniSemanaDelDia(sesiones: readonly SesionTipo[] | null | undefined): PedidoDelDia[] {
+  const out: PedidoDelDia[] = [];
+  for (const x of sesiones ?? []) {
+    const texto = pedidoDeLaSesionTipo(x);
+    if (texto) out.push({ disciplina: x.disciplina, texto });
+  }
+  return out;
 }
 
 /**
@@ -167,7 +208,7 @@ export async function cargarContextoDelHueco(
   // 3. Lecturas en paralelo: catálogo, traducciones, fase, Foto, niveles,
   //    sesiones de esta semana y de la anterior, historial.
   const microIds = anterior ? [m.id, anterior.id] : [m.id];
-  const [index, discRes, zonasRes, nivelesRes, faseRes, rejillaRes, nivelesAtletaRes, asigRes, historial, mapaDelBloque, semanaTipo] =
+  const [index, discRes, zonasRes, nivelesRes, faseRes, rejillaRes, nivelesAtletaRes, asigRes, historial, mapaDelBloque, reglasDelDia] =
     await Promise.all([
       cargarIndiceDelCatalogo(supabase),
       supabase.from("disciplines").select("id, code"),
@@ -187,7 +228,8 @@ export async function cargarContextoDelHueco(
         .in("microcycle_id", microIds),
       cargarHistorial(supabase),
       cargarCasillasDelBloque(supabase, m.mesocycle_id),
-      cargarSemanaTipoDelDia(supabase, args.periodizationId, offset + 1),
+      // H15: la mini semana es del BLOQUE, también en el plan del atleta.
+      cargarReglasDelDia(supabase, args.periodizationId, offset + 1, m.mesocycle_id),
     ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (asigRes.error) return { ok: false, error: "No he podido leer lo que ya hay puesto." };
@@ -286,7 +328,8 @@ export async function cargarContextoDelHueco(
     catalogo: { disciplinaIdPorCodigo, zonaIdPorCodigo, nivelIdPorN, nivelNPorId },
     historial,
     mapaDelBloque,
-    semanaTipo,
+    semanaTipo: reglasDelDia.semanaTipo,
+    miniSemanaDelDia: reglasDelDia.miniSemanaDelDia,
   };
 
   return {

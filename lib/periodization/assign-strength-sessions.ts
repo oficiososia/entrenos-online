@@ -32,6 +32,17 @@
  * El titulo lo da `buildStrengthSessionPlan` (dosis + notacion del descanso de
  * SU formato).
  *
+ * MINI SEMANA DEL BLOQUE (F5, propuesta §5.4, decisiones 13 e I4): en las
+ * semanas de un bloque cuya mini semana PROPIA tiene sesiones `gym`, los DIAS de
+ * gimnasio son esos (mandan sus dias, aunque superen lo que la doctrina pondria
+ * por horas y fase) y `placeStrengthSessions` NO se llama. Solo manda el DIA y
+ * el NUMERO: el peldano, la dosis, la rotacion y el titulo siguen siendo los de
+ * arriba (I4), descarga incluida. Siguen por encima de la mini semana (I3/J1):
+ * los dias que el atleta no puede entrenar y los de carrera reservados; un dia
+ * de gym de la mini semana que cae ahi no se coloca y se cuenta en
+ * `gymDeLaMiniSemanaVetados`. Bloques sin mini semana propia (o si no se puede
+ * leer: fail-soft): la colocacion de siempre.
+ *
  * Tampoco se suma encima del entrenador: una semana con algun entreno suyo
  * (semanas-del-entrenador.ts) no recibe fuerza del motor.
  *
@@ -73,6 +84,8 @@ import type { StrengthEquipment, StrengthPhase } from "../strength/catalog";
 import { availableGymEquipment, parseEquipmentProfile, type EngineConstraints } from "../athletes/injuries";
 import { diasDelAtleta } from "./horas-del-bloque";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
+import type { SesionTipo } from "./mini-semana";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -136,8 +149,50 @@ export type StrengthAssignResult =
        * dos cosas, en silencio. Aqui se cuentan para que el coach las vea.
        */
       placementBreaches: PlacementBreaches;
+      /**
+       * MINI SEMANA (F5): semanas cuyo gym lo pusieron los dias de la mini
+       * semana del bloque (no `placeStrengthSessions`).
+       */
+      semanasConGymDeLaMiniSemana?: number;
+      /**
+       * MINI SEMANA (F5, decision 13): semanas en que sus sesiones de gym
+       * superan las que pondria la doctrina por horas y fase (el aviso: se
+       * respeta lo suyo).
+       */
+      semanasConGymSobreElTope?: number;
+      /**
+       * MINI SEMANA (F5): dias de gym de la mini semana que NO se colocaron por
+       * caer en un dia vetado (el atleta no entrena / carrera reservada).
+       */
+      gymDeLaMiniSemanaVetados?: number;
     }
   | { ok: false; error: string };
+
+/**
+ * Los dias de gimnasio de una mini semana, ordenados (repetidos si pone dos
+ * el mismo dia). Vacio = no hay gym en ella → rige la colocacion de siempre.
+ * Pura.
+ */
+export function diasDeGymDeLaMiniSemana(sesiones: readonly Pick<SesionTipo, "disciplina" | "tipo" | "dia">[]): number[] {
+  return sesiones
+    .filter((s) => s.disciplina === "gimnasio" || s.tipo === "gym")
+    .map((s) => s.dia)
+    .filter((d) => Number.isInteger(d) && d >= 1 && d <= 7)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * Los dias de gym que quedan de los de la mini semana tras quitar los vetados
+ * (atleta que no entrena, carrera reservada). Pura.
+ */
+export function colocarGymDeLaMiniSemana(
+  diasDeLaMiniSemana: readonly number[],
+  diasPosibles: readonly number[],
+): { dias: number[]; vetados: number } {
+  const ok = new Set(diasPosibles);
+  const dias = diasDeLaMiniSemana.filter((d) => ok.has(d));
+  return { dias, vetados: diasDeLaMiniSemana.length - dias.length };
+}
 
 
 /**
@@ -266,6 +321,22 @@ export async function assignStrengthSessions(
     if (r.discipline_id !== gymId) continue;
     const n = r.planned_sessions_count ?? 0;
     if (n > 0) gymSessionsByMicro.set(r.microcycle_id, n);
+  }
+
+  // 3b. MINI SEMANA (F5): dias de gym que ponen las mini semanas PROPIAS de los
+  //     bloques. Fail-soft: si no se puede leer, rige la colocacion de siempre.
+  const gymMiniPorMeso = new Map<string, number[]>();
+  const gymSembradoPorMicro = new Map(gymSessionsByMicro);
+  for (const m of mesos) {
+    const r = await leerMiniSemanaDelMesociclo(supabase, m.id).catch(() => null);
+    if (!r || !r.ok || !r.miniSemana) continue;
+    const dias = diasDeGymDeLaMiniSemana(r.miniSemana.sesiones);
+    if (dias.length > 0) gymMiniPorMeso.set(m.id, dias);
+  }
+  // Una semana de gym de la mini semana cuenta aunque la foto no sembrara gym.
+  for (const micro of micros) {
+    const dias = gymMiniPorMeso.get(micro.mesocycle_id);
+    if (dias) gymSessionsByMicro.set(micro.id, dias.length);
   }
   if (gymSessionsByMicro.size === 0) return empty;
 
@@ -438,6 +509,10 @@ export async function assignStrengthSessions(
   >();
   let skipped = 0;
   let weeks = 0;
+  /** MINI SEMANA (F5) — ver StrengthAssignResult. */
+  let semanasConGymDeLaMiniSemana = 0;
+  let semanasConGymSobreElTope = 0;
+  let gymDeLaMiniSemanaVetados = 0;
   /** GUARDA DEL PASADO — ver StrengthAssignResult. */
   let semanasVividasExcluidas = 0;
   const diasVividosSet = new Set<string>();
@@ -496,13 +571,26 @@ export async function assignStrengthSessions(
       ? availableDays.filter((d) => !diasVetadosPorCarrera.has(d))
       : availableDays
     ).filter((d) => !completandoEsta || !diasOcupadosCompletar!.has(d));
-    const days = placeStrengthSessions(
-      enduranceDays,
-      // Completar: solo la que falta; la que ya puso él descuenta.
-      completandoEsta ? nGym - already : nGym,
-      weekDays,
-      maxSessionsPerDay,
-    );
+    // MINI SEMANA (F5, decision 13): si el bloque tiene gym en su mini semana,
+    // SUS dias son los de gimnasio y el colocador no se llama. Lo vetado por el
+    // atleta o por la carrera reservada (I3) no se coloca y se cuenta.
+    const diasDeLaMiniSemana = gymMiniPorMeso.get(micro.mesocycle_id);
+    let days: number[];
+    if (diasDeLaMiniSemana) {
+      const colocados = colocarGymDeLaMiniSemana(diasDeLaMiniSemana, weekDays);
+      days = colocados.dias;
+      gymDeLaMiniSemanaVetados += colocados.vetados;
+      semanasConGymDeLaMiniSemana += 1;
+      if (diasDeLaMiniSemana.length > (gymSembradoPorMicro.get(micro.id) ?? 0)) semanasConGymSobreElTope += 1;
+    } else {
+      days = placeStrengthSessions(
+        enduranceDays,
+        // Completar: solo la que falta; la que ya puso él descuenta.
+        completandoEsta ? nGym - already : nGym,
+        weekDays,
+        maxSessionsPerDay,
+      );
+    }
     // AUDITORIA: la semana COMPLETA (endurance + la fuerza que se acaba de
     // colocar). `placeStrengthSessions` solo PREFIERE esquivar el dia duro y
     // solo PREFIERE respetar el tope: cuando no puede, lo rompe — y hasta
@@ -635,6 +723,9 @@ export async function assignStrengthSessions(
       semanasDelEntrenadorExcluidas,
       diasVividosExcluidos: diasVividosSet.size,
       placementBreaches,
+      semanasConGymDeLaMiniSemana,
+      semanasConGymSobreElTope,
+      gymDeLaMiniSemanaVetados,
     };
 
   let created = 0;
@@ -666,6 +757,9 @@ export async function assignStrengthSessions(
     semanasDelEntrenadorExcluidas,
     diasVividosExcluidos: diasVividosSet.size,
     placementBreaches,
+    semanasConGymDeLaMiniSemana,
+    semanasConGymSobreElTope,
+    gymDeLaMiniSemanaVetados,
   };
 }
 

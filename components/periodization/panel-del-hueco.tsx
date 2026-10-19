@@ -53,6 +53,7 @@ import {
   celdaElegida,
   deporteConCatalogo,
   disciplinaDelPedido,
+  textoInicialDelDia,
   sugerenciasDeLaSeleccion,
   tiposDeLaZona,
   type SeleccionDelHueco,
@@ -225,6 +226,7 @@ function ContenidoDelHueco({
       />
       <CuerpoDelHueco>
         <PideUnEntreno
+          textoInicial={textoInicialDelDia(respuesta.tipo === "ok" ? respuesta.data.pedidosDelDia : null, seleccion.deporte)}
           disciplina={disciplinaDelPedido(seleccion.deporte)}
           zona={seleccion.zona}
           objetivo={seleccion.objetivo}

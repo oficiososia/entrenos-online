@@ -33,6 +33,7 @@ import type { ParametrosMapaTemporada } from "./parametros";
 import type { PatronDeDescarga, SemanaAMano } from "./descargas";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
 import type { CargaColocada, EstimacionDelDia, FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
+import type { SesionTipo } from "@/lib/periodization/mini-semana";
 
 /** Los tres deportes que suman carga (TSS). El gimnasio no: ver `TiposDeBloque`. */
 export type DeporteDeResistencia = Discipline;
@@ -136,6 +137,13 @@ export interface BloqueMapa {
    * mandan sobre lo calculado (`horas-a-mano.ts`).
    */
   horas_a_mano?: ReadonlyArray<number | null>;
+  /**
+   * Las sesiones de la MINI SEMANA PROPIA del bloque (`mini-semana.ts`).
+   * Presente = en los deportes que tienen sesiones en ella, la zona de foco y
+   * «sin carga» se derivan de la mini semana y la mezcla del TSS sale de sus
+   * sesiones (`mini-semana-del-mapa.ts`). Ausente o `null` = como siempre.
+   */
+  mini_semana?: ReadonlyArray<SesionTipo> | null;
 }
 
 /**
@@ -363,6 +371,12 @@ export interface CasillaEnMapa {
   carga: CargaDeCasilla | null;
   /** Tal cual la escribió el entrenador. */
   nota: string | null;
+  /**
+   * Las sesiones de este deporte en la mini semana del bloque, si la casilla
+   * se deriva de ella (`zona_foco` y `carga` ya son lo derivado, y el TSS usa
+   * su mezcla). Ausente = la casilla manda como siempre.
+   */
+  mini_semana?: ReadonlyArray<SesionTipo>;
 }
 
 export interface CasillaDeFuerzaEnMapa {

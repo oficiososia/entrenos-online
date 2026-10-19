@@ -38,7 +38,9 @@ calendario. Materializar una propuesta es siempre un clic del coach en la app
 
 ## Jerarquía del plan (de arriba abajo)
 athletes -> periodizations (plan con fechas y metodología)
-  -> mesocycles (bloque de 3-6 semanas, con FASE y "modo del coach")
+  -> mesocycles (bloque de 3-6 semanas, con FASE, "modo del coach" y su MINI
+     SEMANA: mesocycle_week_sessions si el bloque tiene la suya; si no, rige la
+     semana tipo de la temporada, periodization_day_preferences)
     -> microcycles (semana; week_start SIEMPRE lunes)
       -> workout_assignments (sesión colocada en un día)
 Toda la cadena hereda la propiedad de athletes.coach_id.

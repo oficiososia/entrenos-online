@@ -33,7 +33,7 @@ import {
   usarLaSemanaTipoDeLaTemporada,
   type SupabaseLike,
 } from "./mini-semana-queries";
-import { cargarSemanaTipoDelDia } from "./sugeridor-de-huecos-datos";
+import { cargarReglasDelDia } from "./sugeridor-de-huecos-datos";
 
 vi.setConfig(TIEMPOS_PGLITE);
 
@@ -260,13 +260,17 @@ describe("mini-semana-queries contra Postgres", () => {
       expect(r.bloques.find((b) => b.mesocicloId === MESO_2)).toMatchObject({ propia: true, sesiones: suya });
     }
 
-    // El «＋» del grupo, el día 2 del bloque 2: calidad de bici y de nado (derivada); el 2 del bloque 1: la temporada.
-    expect(await cargarSemanaTipoDelDia(c, PLAN_GRUPO, 2, MESO_2)).toEqual({
-      ciclismo: { larga: false, calidad: true },
-      natacion: { larga: false, calidad: true },
+    // El «＋» (grupo y atleta leen lo mismo), el día 2 del bloque 2: sus sesiones
+    // (regla M) y NADA de la temporada (la regla S no se evalúa); el 2 del bloque 1: la temporada.
+    const m2d2 = await cargarReglasDelDia(c, PLAN_GRUPO, 2, MESO_2);
+    expect(m2d2.semanaTipo).toBeNull();
+    expect(m2d2.miniSemanaDelDia?.map((x) => [x.disciplina, x.tipo])).toEqual([["ciclismo", "series"], ["natacion", "series"]]);
+    expect((await cargarReglasDelDia(c, PLAN_GRUPO, 1, MESO_2)).miniSemanaDelDia?.map((x) => x.tipo)).toEqual(["larga", "gym"]);
+    expect(await cargarReglasDelDia(c, PLAN_GRUPO, 3, MESO_2)).toEqual({ miniSemanaDelDia: [], semanaTipo: null });
+    expect(await cargarReglasDelDia(c, PLAN_GRUPO, 2, MESO_1)).toEqual({
+      miniSemanaDelDia: null,
+      semanaTipo: { carrera: { larga: false, calidad: true } },
     });
-    expect(await cargarSemanaTipoDelDia(c, PLAN_GRUPO, 1, MESO_2)).toEqual({ natacion: { larga: true, calidad: false } });
-    expect(await cargarSemanaTipoDelDia(c, PLAN_GRUPO, 2, MESO_1)).toEqual({ carrera: { larga: false, calidad: true } });
 
     // Intercambiar las dos del martes y quitar el gym: una sola pasada.
     const despues = [suya[0]!, { ...suya[2]!, orden: 1 }, { ...suya[3]!, orden: 0 }];
@@ -279,11 +283,14 @@ describe("mini-semana-queries contra Postgres", () => {
 
     // Propia VACÍA: no hereda la temporada.
     expect(await guardarMiniSemana(c, { ...plan, sesiones: [] })).toEqual({ ok: true, sesiones: [] });
-    expect(await cargarSemanaTipoDelDia(c, PLAN_GRUPO, 2, MESO_2)).toBeNull();
+    expect(await cargarReglasDelDia(c, PLAN_GRUPO, 2, MESO_2)).toEqual({ miniSemanaDelDia: [], semanaTipo: null });
 
     expect(await usarLaSemanaTipoDeLaTemporada(c, plan)).toEqual({ ok: true });
     expect(await leerMiniSemanaDelMesociclo(c, MESO_2)).toEqual({ ok: true, miniSemana: null });
-    expect(await cargarSemanaTipoDelDia(c, PLAN_GRUPO, 2, MESO_2)).toEqual({ carrera: { larga: false, calidad: true } });
+    expect(await cargarReglasDelDia(c, PLAN_GRUPO, 2, MESO_2)).toEqual({
+      miniSemanaDelDia: null,
+      semanaTipo: { carrera: { larga: false, calidad: true } },
+    });
   });
 
   it("el bloque tiene que ser de ese plan; y lo que no valida no se escribe", async () => {

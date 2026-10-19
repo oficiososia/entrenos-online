@@ -21,7 +21,7 @@ import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
-import type { SesionTipo } from "@/lib/periodization/mini-semana";
+import type { MiniSemanaDelBloque, SesionTipo } from "@/lib/periodization/mini-semana";
 import type { MiniSemanaGuardada, MiniSemanasDelPlanLeidas, VueltaALaTemporada } from "@/lib/periodization/mini-semana-queries";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
@@ -250,13 +250,20 @@ export function entradaDelMapa(args: {
   grupo: Pick<DuenoDelMapa, "horas" | "horasMaximas" | "ciclo" | "forma" | "colocada">;
   carrerasDelGrupo: CarreraMapa[];
   mezclasPorBanda: MezclasPorBanda;
+  /**
+   * Los bloques con su mini semana (`DatosDelMapa.miniSemanas`, ya sin el
+   * envoltorio): en los que la tienen propia, zona de foco, «sin carga» y
+   * mezcla del TSS se derivan de ella (`mini-semana-del-mapa.ts`). Ausente =
+   * todo como hasta hoy.
+   */
+  miniSemanas?: ReadonlyArray<MiniSemanaDelBloque> | null;
 }): EntradaMapaTemporada {
   const { borrador, atleta } = args;
   const carreras = atleta ? atleta.carreras : args.carrerasDelGrupo;
   const ref = carreraDeReferencia(carreras, borrador.inicio, finDelBorrador(borrador));
   const distancia: EventDistance = ref?.distancia ?? "custom";
   return {
-    bloques: aBloquesDelMotor(borrador),
+    bloques: aBloquesDelMotor(borrador, args.miniSemanas),
     carreras,
     horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
     horas_maximas_semana: atleta ? atleta.horasMaximas : (args.grupo.horasMaximas ?? null),

@@ -15,6 +15,8 @@ import { describe, it, expect, vi } from "vitest";
 
 import type { McpSupabase } from "./client";
 import { getPlanState } from "./plan";
+import { filaASesion, type FilaDeSesionTipo } from "@/lib/periodization/mini-semana-queries";
+import { textoDeLaSesion } from "@/lib/periodization/mini-semana";
 
 interface RecordedCall {
   method: string;
@@ -26,20 +28,25 @@ interface Builder {
   [key: string]: unknown;
 }
 
-function chainable(response: unknown): Builder {
+/** Una respuesta fija, o una función del texto del `select` (para distinguir columnas). */
+type Respuesta = unknown | ((select: string) => unknown);
+
+function chainable(response: Respuesta): Builder {
   const calls: RecordedCall[] = [];
   const obj: Builder = { calls };
+  let select = "";
   for (const m of ["select", "eq", "in", "is", "gte", "lte", "order", "limit"]) {
     obj[m] = (...args: unknown[]) => {
       calls.push({ method: m, args });
+      if (m === "select") select = String(args[0] ?? "");
       return obj;
     };
   }
+  const resuelve = () => (typeof response === "function" ? (response as (s: string) => unknown)(select) : response);
   for (const m of ["maybeSingle", "single"]) {
-    obj[m] = () => Promise.resolve(response);
+    obj[m] = () => Promise.resolve(resuelve());
   }
-  obj["then"] = (resolve: (v: unknown) => unknown) =>
-    Promise.resolve(response).then(resolve);
+  obj["then"] = (resolve: (v: unknown) => unknown) => Promise.resolve(resuelve()).then(resolve);
   return obj;
 }
 
@@ -250,5 +257,112 @@ describe("getPlanState", () => {
 
     // Retirada del wizard D4.3: `ai_plan_proposals` ya no se lee aquí.
     expect(callsOf("ai_plan_proposals")).toHaveLength(0);
+  });
+
+  describe("mini semana de cada bloque (fail-soft)", () => {
+    const mesosBase = (baseResponses().mesocycles as { data: Array<Record<string, unknown>> }).data;
+    const fila: FilaDeSesionTipo = {
+      id: "s1",
+      mesocycle_id: "meso-2",
+      day_of_week: 6,
+      orden: 1,
+      discipline: "natacion",
+      tipo: "larga",
+      zonas: null,
+      caracter: "base",
+      duracion_s: 5400,
+      nota: null,
+    };
+
+    it("un bloque con mini semana propia la lista como texto; el otro hereda la de la temporada", async () => {
+      const { supabase } = makeSupabase(
+        baseResponses({
+          mesocycles: (sel: string) => ({
+            data: mesosBase.map((m) => (sel.includes("semana_tipo_propia") ? { ...m, semana_tipo_propia: m.id === "meso-2" } : m)),
+            error: null,
+          }),
+          mesocycle_week_sessions: { data: [fila], error: null },
+        }),
+      );
+      const res = await getPlanState(supabase, COACH, { periodization_id: "per-1" }, HOY);
+      expect("error" in res).toBe(false);
+      if ("error" in res) return;
+      const esperada = filaASesion(fila);
+      expect(esperada).not.toBeNull();
+      expect(res.mesociclos[1].mini_semana).toEqual({
+        origen: "propia",
+        sesiones: [textoDeLaSesion(esperada!)],
+      });
+      expect(res.mesociclos[0].mini_semana).toEqual({ origen: "temporada", sesiones: [] });
+      expect(res.notas).toEqual([]);
+    });
+
+    it("la semana tipo de la temporada se muestra como sesiones de larga y calidad", async () => {
+      const { supabase } = makeSupabase(
+        baseResponses({
+          periodization_day_preferences: {
+            data: [{ slot_kind: "larga", day_of_week: 6, disciplines: { code: "ciclismo" } }],
+            error: null,
+          },
+        }),
+      );
+      const res = await getPlanState(supabase, COACH, { periodization_id: "per-1" }, HOY);
+      expect("error" in res).toBe(false);
+      if ("error" in res) return;
+      expect(res.mesociclos[0].mini_semana?.origen).toBe("temporada");
+      expect(res.mesociclos[0].mini_semana?.sesiones).toHaveLength(1);
+    });
+
+    it("sin la columna semana_tipo_propia (migración pendiente): todos heredan la temporada y se avisa", async () => {
+      const { supabase } = makeSupabase(
+        baseResponses({
+          mesocycles: (sel: string) =>
+            sel.includes("semana_tipo_propia")
+              ? { data: null, error: { code: "42703", message: 'column "semana_tipo_propia" does not exist' } }
+              : { data: mesosBase, error: null },
+        }),
+      );
+      const res = await getPlanState(supabase, COACH, { periodization_id: "per-1" }, HOY);
+      expect("error" in res).toBe(false);
+      if ("error" in res) return;
+      expect(res.mesociclos).toHaveLength(2);
+      expect(res.mesociclos.every((m) => m.mini_semana?.origen === "temporada")).toBe(true);
+      expect(res.notas.join(" ")).toMatch(/Mini semana por bloque no disponible/u);
+    });
+
+    it("sin la tabla mesocycle_week_sessions no falla: la propia cae a la de la temporada", async () => {
+      const { supabase } = makeSupabase(
+        baseResponses({
+          mesocycles: (sel: string) => ({
+            data: mesosBase.map((m) => (sel.includes("semana_tipo_propia") ? { ...m, semana_tipo_propia: true } : m)),
+            error: null,
+          }),
+          mesocycle_week_sessions: { data: null, error: { code: "42P01", message: 'relation "mesocycle_week_sessions" does not exist' } },
+        }),
+      );
+      const res = await getPlanState(supabase, COACH, { periodization_id: "per-1" }, HOY);
+      expect("error" in res).toBe(false);
+      if ("error" in res) return;
+      expect(res.mesociclos.every((m) => m.mini_semana?.origen === "temporada")).toBe(true);
+      expect(res.semana_actual).not.toBeNull();
+    });
+
+    it("un fallo de lectura de las sesiones deja mini_semana null y una nota, sin tumbar el plan", async () => {
+      const { supabase } = makeSupabase(
+        baseResponses({
+          mesocycles: (sel: string) => ({
+            data: mesosBase.map((m) => (sel.includes("semana_tipo_propia") ? { ...m, semana_tipo_propia: true } : m)),
+            error: null,
+          }),
+          mesocycle_week_sessions: { data: null, error: { code: "XX000", message: "boom" } },
+        }),
+      );
+      const res = await getPlanState(supabase, COACH, { periodization_id: "per-1" }, HOY);
+      expect("error" in res).toBe(false);
+      if ("error" in res) return;
+      expect(res.mesociclos.every((m) => m.mini_semana === null)).toBe(true);
+      expect(res.notas.join(" ")).toMatch(/No se pudo leer la mini semana/u);
+      expect(res.mesociclos).toHaveLength(2);
+    });
   });
 });

@@ -799,7 +799,7 @@ export interface DatosParaAplicar {
 }
 
 /** Disciplina y zona de una fila del atleta, con las mismas fuentes que el motor. */
-function situarFila(
+export function situarFila(
   a: {
     workout_id: number | null;
     session_id: string | null;

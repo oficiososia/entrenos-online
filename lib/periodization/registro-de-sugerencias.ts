@@ -51,11 +51,12 @@ export interface FilaDeDecision {
  * La regla tal como cabe en el registro: su CHECK (migración 20261012100000)
  * solo admite `semana_anterior` · `fase_y_semana` · `nivel`. La regla del mapa
  * (`mapa_del_bloque`) es «lo que pide la semana» dicho por el mapa: se guarda
- * como `fase_y_semana`, y su porqué («mapa: Z5») dice de dónde salió. Así no
+ * como `fase_y_semana`, y su porqué («mapa: Z5») dice de dónde salió. Lo mismo
+ * la mini semana del bloque (`mini_semana`, porqué «mini semana»). Así no
  * hace falta migración y el registro no falla entero por una fila. PURA.
  */
 export function reglaDelRegistro(regla: string): string {
-  return regla === "mapa_del_bloque" ? "fase_y_semana" : regla;
+  return regla === "mapa_del_bloque" || regla === "mini_semana" ? "fase_y_semana" : regla;
 }
 
 function avisar(donde: string, error: { code?: string; message?: string } | null | undefined): void {

@@ -150,7 +150,7 @@ export interface PideUnEntrenoProps {
   onPoner?: (e: EntrenoElegido) => void | Promise<void>;
   /** Se ha guardado (o deshecho) algo en la biblioteca: quien lo monta relee. */
   onGuardado?: () => void;
-  /** Texto inicial. */
+  /** Texto con el que arranca el campo (se renueva mientras él no lo toque). */
   textoInicial?: string;
   className?: string;
 }
@@ -238,6 +238,15 @@ export function PideUnEntreno({
   className,
 }: PideUnEntrenoProps) {
   const [texto, setTexto] = React.useState(textoInicial);
+  // El texto inicial puede llegar DESPUÉS (el panel del hueco lo lee de la
+  // mini semana mientras ya está abierto): solo lo sustituye si él aún no ha
+  // tocado el campo, es decir, si sigue siendo el inicial anterior.
+  const inicialAnterior = React.useRef(textoInicial);
+  React.useEffect(() => {
+    const anterior = inicialAnterior.current;
+    inicialAnterior.current = textoInicial;
+    if (anterior !== textoInicial) setTexto((t) => (t === anterior ? textoInicial : t));
+  }, [textoInicial]);
   const [estado, setEstado] = React.useState<Estado>({ fase: "quieto" });
   const [abierta, setAbierta] = React.useState<string | null>(null);
   const [leyendo, setLeyendo] = React.useState(false);

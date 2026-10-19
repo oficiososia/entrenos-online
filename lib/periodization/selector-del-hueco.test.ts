@@ -25,6 +25,7 @@ import {
   tiposDeLaZona,
   versionAPoner,
   zonasDelDeporte,
+  textoInicialDelDia,
 } from "./selector-del-hueco";
 
 /* ------------------------------------------------------------------ menú -- */
@@ -250,5 +251,20 @@ describe("la tabla «nivel → texto» y el bloque del hueco (para «Pide un ent
     expect(bloqueDelHueco({ weekInBlock: 3, loadWeeksInBlock: 3, weeksInBlock: 3 })).toEqual({ semana: 3, semanas: 3, patron: "sin" });
     expect(bloqueDelHueco({ weekInBlock: 1, loadWeeksInBlock: 7, weeksInBlock: 8 })?.patron).toBeNull();
     expect(bloqueDelHueco(null)).toBeNull();
+  });
+});
+
+describe("textoInicialDelDia", () => {
+  const pedidos = [
+    { disciplina: "natacion", texto: "natación continuo Z2 1h30" },
+    { disciplina: "carrera", texto: "carrera Z2 45'" },
+  ];
+  it("sin deporte, la primera del día; con deporte, la suya; sin nada, en blanco", () => {
+    expect(textoInicialDelDia(pedidos, null)).toBe("natación continuo Z2 1h30");
+    expect(textoInicialDelDia(pedidos, "carrera")).toBe("carrera Z2 45'");
+    expect(textoInicialDelDia(pedidos, "ciclismo")).toBe("");
+    expect(textoInicialDelDia(pedidos, "fuerza")).toBe("");
+    expect(textoInicialDelDia([], null)).toBe("");
+    expect(textoInicialDelDia(null, null)).toBe("");
   });
 });

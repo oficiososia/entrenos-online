@@ -9,6 +9,7 @@
  */
 
 import type { ParametrosMapaTemporada } from "./parametros";
+import { sesionesDelDeporte, tiposConMiniSemana } from "./mini-semana-del-mapa";
 import { zonaDeFoco, zonasDeFoco } from "./zonas-de-foco";
 import type {
   BloqueMapa,
@@ -32,7 +33,11 @@ export function resolverCasilla(
   deporte: DeporteDeResistencia,
   params: ParametrosMapaTemporada,
 ): CasillaEnMapa {
-  const crudo: CasillaDeResistencia | null | undefined = bloque?.tipos?.[deporte];
+  // En un bloque con mini semana propia, la zona de foco y «sin carga» de los
+  // deportes que tienen sesiones en ella son lo DERIVADO (§4.7); la fase, no.
+  const tipos = bloque?.tipos && bloque.mini_semana ? tiposConMiniSemana(bloque.tipos, bloque.mini_semana) : bloque?.tipos;
+  const crudo: CasillaDeResistencia | null | undefined = tipos?.[deporte];
+  const derivadas = bloque?.mini_semana ? sesionesDelDeporte(bloque.mini_semana, deporte) : [];
   if (crudo === null) {
     return { estado: "no_entra", fase: null, fase_supuesta: false, zona_foco: null, carga: null, nota: null };
   }
@@ -47,6 +52,7 @@ export function resolverCasilla(
     zona_foco,
     carga,
     nota: texto(crudo?.nota),
+    ...(derivadas.length > 0 ? { mini_semana: derivadas } : {}),
   };
 }
 

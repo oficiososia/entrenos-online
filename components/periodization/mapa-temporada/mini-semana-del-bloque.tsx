@@ -26,6 +26,10 @@
  * se pinta ya y se guarda la mini semana entera; si llegan gestos mientras se
  * guarda, se guarda el último al acabar. Si falla, vuelve a lo último guardado
  * y lo dice. La monta `mapa-de-temporada.tsx`.
+ *
+ * «PONER LA SEMANA» (F3, `poner-la-semana.tsx`): con la mini semana propia, el
+ * botón de la cabecera elige una semana del bloque y pone en ella sus
+ * sesiones (huecos en el grupo, asignaciones en el atleta), con su resumen.
  */
 
 import * as React from "react";
@@ -63,6 +67,7 @@ import {
 } from "@/lib/periodization/mini-semana";
 import type { AccionesDeLaMiniSemana } from "@/lib/periodization/mapa-temporada/fuente";
 import { Chip, useTextoConfirmable } from "./editor-de-bloque";
+import { PonerLaSemana } from "./poner-la-semana";
 
 const NOMBRE_DIA = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
@@ -241,6 +246,10 @@ export function PanelDeLaMiniSemana({
           <Button variant="outline" size="sm" className="pointer-coarse:min-h-11" onClick={() => void usarLaDeLaTemporada()}>
             Temporada
           </Button>
+        ) : null}
+        {/* «Poner la semana» (F3): solo con la mini semana propia y alguna sesión que no sea gym. */}
+        {bloque.propia && sesiones.some((s) => s.disciplina !== "gimnasio") ? (
+          <PonerLaSemana planId={planId} mesocicloId={bloque.mesocicloId} titulo={titulo} />
         ) : null}
         <Button variant="ghost" size="icon" aria-label="Cerrar la mini semana" className="pointer-coarse:size-11" onClick={onCerrar}>
           <X />

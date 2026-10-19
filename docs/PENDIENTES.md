@@ -78,7 +78,6 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   «Pide un entreno»).
 - Revisar con el entrenador los emparejamientos carencia → material deducidos del
   repertorio (p. ej. «entrada de mano» → PM/PMD).
-- «＋» del calendario del atleta: usar la semana tipo de su grupo por mesociclo.
 - Editor de técnica por mesociclo: avisar o guardar al cambiar de chip con cambios
   sin guardar.
 - Fuerza en «Pide un entreno» (hoy no reconoce gimnasio) y 1RM por atleta para

@@ -136,6 +136,10 @@ describe("SugerenciasDeDisciplina — el porqué en etiquetas", () => {
 
 const RESPUESTA: RespuestaDelHueco = {
   registro: false,
+  pedidosDelDia: [
+    { disciplina: "natacion", texto: "natación continuo Z2 1h30" },
+    { disciplina: "carrera", texto: "carrera Z2 45'" },
+  ],
   semana: { fase: "Base", weekInBlock: 2, loadWeeksInBlock: 3, weeksInBlock: 4, deload: false, diaNombre: "martes" },
   porDisciplina: [
     {
@@ -249,8 +253,12 @@ describe("PanelDelHueco — un diálogo centrado con el selector de tres pasos",
     const deportes = within(dialogo).getByRole("group", { name: "Deporte" });
     expect(caja.compareDocumentPosition(deportes) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pide.props).toMatchObject({ disciplina: null, zona: null, bloque: { semana: 2, semanas: 4, patron: "3+1" } });
-
+    // H16: el día ya sabe qué pedir (la mini semana del bloque); con un deporte, el de ese deporte.
+    expect(pide.props).toMatchObject({ textoInicial: "natación continuo Z2 1h30" });
+    fireEvent.click(screen.getByRole("button", { name: "Carrera" }));
+    expect(pide.props).toMatchObject({ textoInicial: "carrera Z2 45'" });
     fireEvent.click(screen.getByRole("button", { name: "Natación" }));
+    expect(pide.props).toMatchObject({ textoInicial: "natación continuo Z2 1h30" });
     fireEvent.click(screen.getByRole("button", { name: "Z2" }));
     expect(pide.props).toMatchObject({ disciplina: "natacion", zona: "Z2" });
     const paraQuien = pide.props!.paraQuien as (d: string) => unknown;

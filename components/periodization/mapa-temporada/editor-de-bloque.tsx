@@ -158,6 +158,8 @@ export function EditorDeCasilla({
   onCambio,
   casillasCompletas,
   zonaPropuesta = null,
+  derivada = null,
+  onAbrirMiniSemana,
 }: {
   deporte: DeporteDelMapa;
   /** El bloque: «Base 1 · 3 nov – 30 nov». */
@@ -167,6 +169,14 @@ export function EditorDeCasilla({
   casillasCompletas: boolean;
   /** La zona (o zonas) deducida de lo puesto, para una casilla en blanco (`casilla-deducida.ts`). */
   zonaPropuesta?: readonly ZoneCode[] | null;
+  /**
+   * La zona de foco y «sin carga» DERIVADAS de la mini semana del bloque
+   * (`mini-semana-del-mapa.ts`): la casilla las pinta sin gesto, y tocarlas abre
+   * la mini semana (`onAbrirMiniSemana`). `null` = el bloque no la tiene (o el
+   * deporte no tiene sesiones en ella): la zona se edita aquí, como siempre.
+   */
+  derivada?: { zonas: readonly ZoneCode[]; sinCarga: boolean } | null;
+  onAbrirMiniSemana?: () => void;
 }) {
   const tipos = { [deporte]: casilla } as Parameters<typeof estadoDeCasilla>[0];
   const estado = estadoDeCasilla(tipos, deporte);
@@ -198,7 +208,32 @@ export function EditorDeCasilla({
               ))}
         </div>
       </div>
-      {!fuerza ? (
+      {!fuerza && derivada ? (
+        derivada.zonas.length > 0 || derivada.sinCarga ? (
+          <div className={FILA}>
+            <span className={ETIQUETA}>Zona</span>
+            <div className="flex flex-wrap gap-1" data-derivada="">
+              {derivada.zonas.map((z) => (
+                <Chip
+                  key={z}
+                  activo
+                  etiqueta={`${z} ${NOMBRE_DEL_DEPORTE[deporte].toLowerCase()}`}
+                  className="justify-center pointer-coarse:min-w-11"
+                  onClick={() => onAbrirMiniSemana?.()}
+                >
+                  {z}
+                </Chip>
+              ))}
+              {derivada.sinCarga ? (
+                <Chip activo onClick={() => onAbrirMiniSemana?.()}>
+                  Sin carga
+                </Chip>
+              ) : null}
+            </div>
+          </div>
+        ) : null
+      ) : null}
+      {!fuerza && !derivada ? (
         <>
           <div className={FILA}>
             <span className={ETIQUETA}>Zona</span>

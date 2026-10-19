@@ -37,7 +37,9 @@ import {
 import {
   adornarSugerencias,
   cargarCasillasDelBloque,
-  cargarSemanaTipoDelDia,
+  cargarReglasDelDia,
+  pedidosDeLaMiniSemanaDelDia,
+  type PedidoDelDia,
   type SugerenciasParaPantalla,
 } from "@/lib/periodization/sugeridor-de-huecos-datos";
 import { shiftIso } from "@/lib/periodization/utils";
@@ -93,6 +95,8 @@ export interface SugerenciasDelGrupo {
   copiables: Record<string, { workoutId: number | null; titulo: string | null; disciplina: string }>;
   /** Deporte → zonas → tipos de su biblioteca (el selector); `null` = no se pudo leer. */
   menu: MenuDeLaBiblioteca | null;
+  /** Lo que la mini semana del bloque dice de este día: con qué arranca «Pide un entreno». */
+  pedidosDelDia: PedidoDelDia[];
   /** Sus atletas, por nombre de pila, con su nivel por disciplina: las filas del detalle del peldaño. */
   miembros: Array<{ nombre: string; niveles: Partial<Record<string, number>> }>;
 }
@@ -112,7 +116,7 @@ export async function sugerenciasParaHuecoDelGrupo(
   if (!destino) return { ok: false, error: "No he podido situar la semana en su bloque." };
 
   const microIds = anterior ? [esta.id, anterior.id] : [esta.id];
-  const [index, t, hRes, mRes, faseRes, mapaDelBloque, semanaTipo] = await Promise.all([
+  const [index, t, hRes, mRes, faseRes, mapaDelBloque, reglasDelDia] = await Promise.all([
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
     leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", microIds).is("borrado_en", null)),
@@ -123,9 +127,9 @@ export async function sugerenciasParaHuecoDelGrupo(
       .eq("id", esta.id)
       .maybeSingle(),
     cargarCasillasDelBloque(supabase, esta.mesocycle_id),
-    // La semana tipo del grupo (su pestaña Grupo): qué es este día (regla S).
-    // La del MESOCICLO de esta semana si tiene la suya; si no, la de la temporada.
-    cargarSemanaTipoDelDia(supabase, args.planId, args.dia, esta.mesocycle_id),
+    // La mini semana del bloque de esta semana (regla M) o, si no la tiene, la
+    // semana tipo del grupo (su pestaña Grupo): qué es este día (regla S).
+    cargarReglasDelDia(supabase, args.planId, args.dia, esta.mesocycle_id),
   ]);
   if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
@@ -202,7 +206,8 @@ export async function sugerenciasParaHuecoDelGrupo(
     },
     historial: new Map(),
     mapaDelBloque,
-    semanaTipo,
+    semanaTipo: reglasDelDia.semanaTipo,
+    miniSemanaDelDia: reglasDelDia.miniSemanaDelDia,
   };
 
   const crudas = sugerirParaElHueco(ctx);
@@ -230,6 +235,7 @@ export async function sugerenciasParaHuecoDelGrupo(
       niveles,
       copiables,
       menu,
+      pedidosDelDia: pedidosDeLaMiniSemanaDelDia(ctx.miniSemanaDelDia),
       miembros,
     },
   };

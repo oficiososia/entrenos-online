@@ -1,0 +1,98 @@
+"use server";
+
+/**
+ * poner-la-semana-actions.ts — las server actions de «PONER LA SEMANA» (el
+ * botón del panel de la mini semana de un bloque,
+ * `components/periodization/mapa-temporada/mini-semana-del-bloque.tsx`),
+ * FINAS: autentican, validan el borde con zod y delegan en
+ * `lib/periodization/poner-la-semana-queries.ts`. Valen para el plan de un
+ * grupo (escriben huecos) y el de un atleta (escriben asignaciones): lo decide
+ * el plan, y la RLS decide quién puede. Nada se escribe sin su clic y sin
+ * haber visto el resumen (`firma`).
+ */
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import { requireUser } from "@/lib/auth";
+import { mensajeDeFormulario } from "@/lib/errores";
+import { createClient } from "@/lib/supabase/server";
+import {
+  deshacerPonerLaSemana,
+  ponerLaSemana,
+  previsualizarPonerLaSemana,
+  semanasDelBloque,
+  type PrevisualizacionDePoner,
+  type Resultado,
+  type SemanaParaPoner,
+  type SemanaPuesta,
+} from "@/lib/periodization/poner-la-semana-queries";
+
+const UUID = z.string().uuid({ message: "ID inválido." });
+
+const delBloque = z.object({ planId: UUID, mesocicloId: UUID });
+const peticion = delBloque.extend({
+  microcycleId: UUID,
+  elecciones: z
+    .array(z.object({ sesionId: UUID, workoutId: z.number().int().positive() }))
+    .max(80)
+    .optional(),
+});
+const poner = peticion.extend({ firma: z.string().max(20_000) });
+const deshacer = z.object({ destino: z.enum(["grupo", "atleta"]), ids: z.array(UUID).min(1).max(80) });
+
+/** Las semanas del bloque, para elegir cuál se pone. */
+export async function semanasParaPonerAction(input: { planId: string; mesocicloId: string }): Promise<Resultado<SemanaParaPoner[]>> {
+  await requireUser();
+  const parsed = delBloque.safeParse(input);
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
+  return semanasDelBloque(await createClient(), parsed.data);
+}
+
+/** El resumen de lo que se pondría en esa semana. **No escribe.** */
+export async function previsualizarPonerLaSemanaAction(input: {
+  planId: string;
+  mesocicloId: string;
+  microcycleId: string;
+  elecciones?: Array<{ sesionId: string; workoutId: number }>;
+}): Promise<Resultado<PrevisualizacionDePoner>> {
+  await requireUser();
+  const parsed = peticion.safeParse(input);
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
+  return previsualizarPonerLaSemana(await createClient(), parsed.data);
+}
+
+/** Pone la semana (la misma que enseñó el resumen: si cambió, lo dice y no escribe). */
+export async function ponerLaSemanaAction(input: {
+  planId: string;
+  mesocicloId: string;
+  microcycleId: string;
+  elecciones?: Array<{ sesionId: string; workoutId: number }>;
+  firma: string;
+}): Promise<Resultado<SemanaPuesta>> {
+  await requireUser();
+  const parsed = poner.safeParse(input);
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
+  const r = await ponerLaSemana(await createClient(), parsed.data);
+  if (r.ok) alRefrescar(parsed.data.planId);
+  return r;
+}
+
+/** Deshace lo que acaba de poner. */
+export async function deshacerPonerLaSemanaAction(input: {
+  planId: string;
+  destino: "grupo" | "atleta";
+  ids: string[];
+}): Promise<Resultado<{ quitadas: number }>> {
+  await requireUser();
+  const parsed = deshacer.extend({ planId: UUID }).safeParse(input);
+  if (!parsed.success) return { ok: false, error: mensajeDeFormulario(parsed.error) };
+  const r = await deshacerPonerLaSemana(await createClient(), parsed.data);
+  if (r.ok) alRefrescar(parsed.data.planId);
+  return r;
+}
+
+function alRefrescar(planId: string) {
+  revalidatePath(`/periodization/${planId}`, "page");
+  revalidatePath("/athletes/grupos/[id]", "page");
+}

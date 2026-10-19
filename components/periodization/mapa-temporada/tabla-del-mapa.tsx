@@ -93,6 +93,8 @@ import { COLOR_ATL, COLOR_CTL, COLOR_TSB_POSITIVO, FormaPrevista } from "./forma
 import { esEstimada, type LoPuestoPorZona } from "@/lib/periodization/carga-del-plan";
 import { claveDeLectura, lecturasDelBorrador } from "@/lib/periodization/mapa-temporada/casilla-deducida";
 import { ContenidoDeCasilla, etiquetaDeLectura } from "./contenido-de-casilla";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
+import { focoDeLaMiniSemana, sesionesDelDeporte, tiposConMiniSemana } from "@/lib/periodization/mapa-temporada/mini-semana-del-mapa";
 
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
@@ -140,6 +142,7 @@ export function TablaDelMapa({
   semanaAbierta,
   onSemana,
   onBloque,
+  miniSemanas = null,
   barra,
 }: {
   borrador: BorradorDelMapa;
@@ -161,6 +164,12 @@ export function TablaDelMapa({
   onSemana?: (lunes: string) => void;
   /** Tocar un bloque (además de su pop-up): abre su mini semana debajo. */
   onBloque?: (indice: number) => void;
+  /**
+   * La mini semana de cada bloque: en los que la tienen propia, la zona de foco
+   * y «sin carga» de cada casilla son lo derivado de ella (solo lectura; tocar
+   * la zona abre la mini semana), no lo que él escribió.
+   */
+  miniSemanas?: ReadonlyArray<MiniSemanaDelBloque> | null;
   /** Lo que va en la fila de los saltos, a su derecha («CTL de»). */
   barra?: React.ReactNode;
 }) {
@@ -188,7 +197,23 @@ export function TablaDelMapa({
     [vista, carreras],
   );
   const lunes = React.useMemo(() => semanas.map((s) => s.lunes), [semanas]);
-  const lecturas = React.useMemo(() => lecturasDelBorrador(vista, loPuesto), [vista, loPuesto]);
+  /** Las sesiones de la mini semana PROPIA de un bloque (por su id), o null. */
+  const sesionesDeLaMiniSemana = React.useCallback(
+    (id: string | null) => {
+      const m = id ? miniSemanas?.find((x) => x.mesocicloId === id) : null;
+      return m?.propia && m.sesiones.length > 0 ? m.sesiones : null;
+    },
+    [miniSemanas],
+  );
+  // Lo que se PINTA: con mini semana, la zona de foco y «sin carga» derivadas; lo escrito sigue en `vista`.
+  const vistaPintada = React.useMemo(
+    () =>
+      miniSemanas
+        ? { ...vista, bloques: vista.bloques.map((b) => ({ ...b, tipos: tiposConMiniSemana(b.tipos, sesionesDeLaMiniSemana(b.id)) })) }
+        : vista,
+    [vista, miniSemanas, sesionesDeLaMiniSemana],
+  );
+  const lecturas = React.useMemo(() => lecturasDelBorrador(vistaPintada, loPuesto), [vistaPintada, loPuesto]);
   const n = semanas.length;
 
   const tramos = React.useMemo(() => {
@@ -407,9 +432,12 @@ export function TablaDelMapa({
                     return <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, RAYADO)} />;
                   }
                   const b = vista.bloques[t.indice]!;
-                  const estado = estadoDeCasilla(b.tipos, d);
-                  const texto = textoCortoDeCasilla(b.tipos, d);
-                  const nota = notaDeCasilla(b.tipos, d);
+                  const pintada = vistaPintada.bloques[t.indice]!.tipos;
+                  const estado = estadoDeCasilla(pintada, d);
+                  const texto = textoCortoDeCasilla(pintada, d);
+                  const nota = notaDeCasilla(pintada, d);
+                  const delasSesiones = d === "gimnasio" ? [] : sesionesDelDeporte(sesionesDeLaMiniSemana(b.id), d);
+                  const derivada = delasSesiones.length > 0 ? focoDeLaMiniSemana(delasSesiones) : null;
                   const lectura = lecturas.get(claveDeLectura(t.indice, d));
                   const abierto = seleccion?.bloque === t.indice && seleccion.deporte === d;
                   const titulo = `${nombreDeBloque(vista, t.indice)} · ${textoDeTramo(inicioDeBloque(vista, t.indice), finDeBloque(vista, t.indice), b.semanas)}`;
@@ -444,6 +472,15 @@ export function TablaDelMapa({
                             onCambio={(c) => onCambio(ponerCasilla(borrador, t.indice, d, c))}
                             casillasCompletas={casillasCompletas}
                             zonaPropuesta={lectura?.tipo === "deducida" ? lectura.zonas : null}
+                            derivada={derivada}
+                            onAbrirMiniSemana={
+                              derivada && onBloque
+                                ? () => {
+                                    onSeleccionar(null);
+                                    onBloque(t.indice);
+                                  }
+                                : undefined
+                            }
                           />
                         </PopoverContent>
                       </Popover>

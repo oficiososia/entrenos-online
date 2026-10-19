@@ -213,7 +213,7 @@ export function buildMcpServer({ supabase, coachId }: BuildMcpServerDeps): McpSe
     {
       title: "Estado del plan",
       description:
-        "Estructura del plan (mesociclos con fase, modo del coach y fechas), semana actual con horas/ECO planificados y reparto de zonas, avisos del plan y cuántas cosas quedan por validar.",
+        "Estructura del plan (mesociclos con fase, modo del coach, fechas y la mini semana de cada bloque: sus sesiones, o la semana tipo de la temporada si el bloque no tiene la suya), semana actual con horas/ECO planificados y reparto de zonas, avisos del plan y cuántas cosas quedan por validar.",
       inputSchema: z
         .object({
           periodization_id: uuidSchema.optional(),

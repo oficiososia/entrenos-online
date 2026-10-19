@@ -52,6 +52,7 @@ import {
   celdaElegida,
   deporteConCatalogo,
   disciplinaDelPedido,
+  textoInicialDelDia,
   nivelesDelGrupo,
   sugerenciasDeLaSeleccion,
   tiposDeLaZona,
@@ -199,6 +200,7 @@ function Contenido({
       />
       <CuerpoDelHueco>
         <PideUnEntreno
+          textoInicial={textoInicialDelDia(datos?.pedidosDelDia, seleccion.deporte)}
           disciplina={disciplinaDelPedido(seleccion.deporte)}
           zona={seleccion.zona}
           objetivo={seleccion.objetivo}

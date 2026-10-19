@@ -275,18 +275,6 @@ export function MapaDeTemporada({
   const [verComo, setVerComo] = React.useState<string | null>(porDefecto);
   const atleta = datos.atletas.find((a) => a.id === verComo) ?? null;
 
-  const mapa = React.useMemo(
-    () =>
-      mapaDelBorrador({
-        borrador,
-        atleta,
-        grupo: datos.dueno,
-        carrerasDelGrupo: datos.carrerasParaMotor,
-        mezclasPorBanda: datos.mezclasPorBanda,
-      }),
-    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda],
-  );
-
   const errores = erroresDelBorrador(borrador);
 
   // La mini semana: el estado de todos los bloques (lo leído, y lo que el panel va guardando).
@@ -299,6 +287,20 @@ export function MapaDeTemporada({
     setMiniSemanas(leidas);
   }
   const [miniAbierta, setMiniAbierta] = React.useState<string | null>(null);
+  // El mapa deriva la zona de foco, «sin carga» y la mezcla del TSS de los bloques con mini semana propia.
+  const bloquesConMiniSemana = miniSemanas?.estado === "ok" ? miniSemanas.bloques : null;
+  const mapa = React.useMemo(
+    () =>
+      mapaDelBorrador({
+        borrador,
+        atleta,
+        grupo: datos.dueno,
+        carrerasDelGrupo: datos.carrerasParaMotor,
+        mezclasPorBanda: datos.mezclasPorBanda,
+        miniSemanas: bloquesConMiniSemana,
+      }),
+    [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda, bloquesConMiniSemana],
+  );
   const abrirMiniSemana = (i: number) => {
     const id = borrador.bloques[i]?.id;
     if (id) setMiniAbierta(id);
@@ -588,6 +590,7 @@ export function MapaDeTemporada({
         semanaAbierta={semanaAbierta}
         onSemana={modo === "plan" && filasDelMes ? tocarSemana : undefined}
         onBloque={leidas ? abrirMiniSemana : undefined}
+        miniSemanas={bloquesConMiniSemana}
         barra={
           <VerComo
             atletas={datos.atletas}

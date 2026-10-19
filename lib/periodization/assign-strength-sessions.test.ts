@@ -2,6 +2,8 @@ import { describe, it, expect, beforeEach, afterEach, vi } from "vitest";
 
 import {
   assignStrengthSessions,
+  diasDeGymDeLaMiniSemana,
+  colocarGymDeLaMiniSemana,
   type SupabaseLike,
   type WeekSchedule,
 } from "./assign-strength-sessions";
@@ -69,6 +71,8 @@ const DISC_CARRERA = 3;
 const DISC_GYM = 4;
 
 interface FakeOptions {
+  /** Mini semana PROPIA del bloque: sus sesiones de gym caen en estos días (F5). */
+  miniSemanaGymDias?: number[];
   /** Sesiones de gym sembradas por semana. Por defecto 2 en la 1ª, 1 en la 2ª. */
   gymSessions?: Partial<Record<string, number>>;
   /** El despliegue no tiene la disciplina `gimnasio`. */
@@ -162,8 +166,32 @@ function makeFakeSupabase(opts: FakeOptions = {}): {
         case "mesocycles":
           // `phase_id`/`order_index` alimentan la fase de FUERZA (v2): fase 1 =
           // `base`, primer mesociclo del plan -> adaptación anatómica.
-          return makeChain({
+        {
+          const chain = makeChain({
             data: [{ id: MESO_ID, phase_id: 1, order_index: 0 }],
+            error: null,
+          });
+          // F5: `leerMiniSemanaDelMesociclo` pide `maybeSingle` (id + bandera).
+          if (opts.miniSemanaGymDias) {
+            chain.maybeSingle = () =>
+              Promise.resolve({ data: { id: MESO_ID, semana_tipo_propia: true }, error: null });
+          }
+          return chain;
+        }
+        case "mesocycle_week_sessions":
+          return makeChain({
+            data: (opts.miniSemanaGymDias ?? []).map((d, i) => ({
+              id: `50000000-0000-4000-8000-00000000000${i}`,
+              mesocycle_id: MESO_ID,
+              day_of_week: d,
+              orden: 0,
+              discipline: "gimnasio",
+              tipo: "gym",
+              zonas: null,
+              caracter: null,
+              duracion_s: null,
+              nota: null,
+            })),
             error: null,
           });
         case "training_phases":
@@ -967,5 +995,71 @@ describe("J1 · la fuerza también respeta el día de carrera reservado y la ví
     expect(r2).toEqual(r1);
     expect(conTablaVacia.inserted).toEqual(sinTabla.inserted);
     expect(sinTabla.inserted.length).toBeGreaterThan(0);
+  });
+});
+
+describe("assignStrengthSessions — F5: los días de gym los pone la mini semana (decisión 13)", () => {
+  it("usa SUS días y no llama al colocador: dos de gym en lunes y viernes aunque haya duras", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      miniSemanaGymDias: [1, 5],
+      microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" },
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID, HARD_TUE_THU);
+    const w1 = inserted.filter((r) => r.microcycle_id === MICRO_1).map((r) => r.scheduled_date).sort();
+    expect(w1).toEqual([dateOf(WEEK_1, 1), dateOf(WEEK_1, 5)]);
+    expect(res.ok && res.semanasConGymDeLaMiniSemana).toBe(2);
+  });
+
+  it("manda sobre el número del sistema y avisa si lo supera (la 2.ª semana siembra 1 y ella pone 2)", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      miniSemanaGymDias: [2, 6],
+      microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" },
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.filter((r) => r.microcycle_id === MICRO_2)).toHaveLength(2);
+    expect(res.ok && res.semanasConGymSobreElTope).toBe(1);
+  });
+
+  it("I4: el peldaño y la dosis NO los toca: sigue la escalera (semana 1 → peldaño 0, 2 → peldaño 1)", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      miniSemanaGymDias: [1, 5],
+      microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" },
+    });
+    await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.find((r) => r.microcycle_id === MICRO_1)!.custom_description).toBe('3 x 8 (20) ~65% 1RM. R:20"/3m00');
+    expect(inserted.find((r) => r.microcycle_id === MICRO_2)!.custom_description).toBe('4 x 8 (16) ~70% 1RM. R:20"/3m00');
+  });
+
+  it("I3: un día de gym de la mini semana que el atleta no entrena no se coloca y se cuenta", async () => {
+    const { supabase, inserted } = makeFakeSupabase({
+      miniSemanaGymDias: [1, 5],
+      availableDays: [1, 2, 3],
+      microcycleTypes: { [MICRO_1]: "C", [MICRO_2]: "C" },
+    });
+    const res = await assignStrengthSessions(supabase, PERIO_ID);
+    expect(inserted.filter((r) => r.microcycle_id === MICRO_1)).toHaveLength(1);
+    expect(res.ok && res.gymDeLaMiniSemanaVetados).toBe(2);
+  });
+
+  it("sin mini semana propia: la colocación de siempre (nada cambia)", async () => {
+    const { supabase } = makeFakeSupabase();
+    const res = await assignStrengthSessions(supabase, PERIO_ID);
+    expect(res.ok && res.semanasConGymDeLaMiniSemana).toBe(0);
+  });
+});
+
+describe("diasDeGymDeLaMiniSemana / colocarGymDeLaMiniSemana (puras)", () => {
+  it("solo gym, ordenados, y repite el día si pone dos", () => {
+    expect(
+      diasDeGymDeLaMiniSemana([
+        { disciplina: "gimnasio", tipo: "gym", dia: 5 },
+        { disciplina: "carrera", tipo: "suave", dia: 2 },
+        { disciplina: "gimnasio", tipo: "gym", dia: 1 },
+        { disciplina: "gimnasio", tipo: "gym", dia: 1 },
+      ]),
+    ).toEqual([1, 1, 5]);
+  });
+  it("quita los vetados y cuenta cuántos", () => {
+    expect(colocarGymDeLaMiniSemana([1, 5], [1, 2, 3])).toEqual({ dias: [1], vetados: 1 });
   });
 });

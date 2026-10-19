@@ -17,6 +17,14 @@ import type { MiniSemanaDelBloque, SesionTipo } from "@/lib/periodization/mini-s
 import type { AccionesDeLaMiniSemana } from "@/lib/periodization/mapa-temporada/fuente";
 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn(), message: vi.fn() } }));
+// «Poner la semana» (su botón vive en la cabecera del panel): su test está en poner-la-semana.test.tsx.
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn(), replace: vi.fn() }) }));
+vi.mock("@/app/(app)/periodization/poner-la-semana-actions", () => ({
+  semanasParaPonerAction: vi.fn(),
+  previsualizarPonerLaSemanaAction: vi.fn(),
+  ponerLaSemanaAction: vi.fn(),
+  deshacerPonerLaSemanaAction: vi.fn(),
+}));
 
 const { PanelDeLaMiniSemana } = await import("./mini-semana-del-bloque");
 
@@ -127,6 +135,21 @@ describe("PanelDeLaMiniSemana", () => {
     expect(copia[0]!.id).not.toBe("x");
     fireEvent.click(screen.getByRole("button", { name: "Temporada" }));
     await waitFor(() => expect(acciones.usarLaDeLaTemporada).toHaveBeenCalledWith({ planId: "plan", mesocicloId: "m2" }));
+  });
+
+  it("«Poner la semana» solo con la mini semana propia y alguna sesión que no sea gym", () => {
+    const { unmount } = render(<Montado acciones={devuelveLoPedido()} />);
+    expect(screen.queryByRole("button", { name: "Poner la semana" })).toBeNull(); // propuesta
+    unmount();
+    const propia = { ...BLOQUE, propia: true };
+    const u2 = render(<Montado inicial={{ ...propia, sesiones: [] }} acciones={devuelveLoPedido()} />);
+    expect(screen.queryByRole("button", { name: "Poner la semana" })).toBeNull(); // vacía
+    u2.unmount();
+    const u3 = render(<Montado inicial={{ ...propia, sesiones: [ses({ id: "g", dia: 2, disciplina: "gimnasio", tipo: "gym" })] }} acciones={devuelveLoPedido()} />);
+    expect(screen.queryByRole("button", { name: "Poner la semana" })).toBeNull(); // solo gym
+    u3.unmount();
+    render(<Montado inicial={{ ...propia, sesiones: [ses({ id: "n", dia: 1 })] }} acciones={devuelveLoPedido()} />);
+    expect(screen.getByRole("button", { name: "Poner la semana" })).toBeTruthy();
   });
 
   it("pie: los días de más y las horas que se pasan, en aviso", () => {
