@@ -7,8 +7,9 @@
  * existe). Lo pidió el entrenador el 19-oct-2026.
  *
  * NO HAY REGLA DE ELECCIÓN PROPIA. Para cada sesión tipo se hace lo que hace el
- * «＋» del día (`sugeridor-de-huecos.ts`, `celdaASuNivel` / `peldanoDeSuSemana`
- * / `largaDeSuBiblioteca`): la celda (disciplina, zona) A SU NIVEL con
+ * «＋» del día, con las MISMAS funciones (`celda-a-su-nivel.ts`: `celdaASuNivel`,
+ * `peldanoDeSuSemana`, `largaDeSuBiblioteca`, que el sugeridor también llama):
+ * la celda (disciplina, zona) A SU NIVEL con
  * `resolveCatalogWorkout` y el peldaño de ESA semana del bloque con
  * `proyectarFila` (el mismo que «Duplicar y progresar»). Lo enseñado en el
  * resumen y lo escrito salen de la MISMA función (`planDePonerLaSemana`).
@@ -31,13 +32,13 @@
  *       decide su orden de la biblioteca, no la mini semana. El gimnasio NO se
  *       pone aquí (`gimnasio`): lo siembra la fuerza (`assign-strength-sessions`).
  *
- * ── LAS DURACIONES: EL PUNTO DE ENGANCHE ────────────────────────────────────
- * Hoy: la de la sesión tipo si la trae; si no, `null` y manda lo que ya hace el
- * camino existente (la medida del entreno de su biblioteca). El reparto de las
- * horas del bloque entre las sesiones sin duración (decisión 4 y §5.8) es de
- * otra fase (`mini-semana-horas.ts`, F5): cuando exista, se pasa como
- * `EntradaDePoner.duracionDe` y nada más cambia. La activación de la víspera se
- * recorta siempre a `VISPERA_ACTIVACION_TOPE_MIN`.
+ * ── LAS DURACIONES ──────────────────────────────────────────────────────────
+ * La de la sesión tipo si la trae; si no, `EntradaDePoner.duracionDe` (el
+ * reparto de las horas del bloque, `horas-de-poner-la-semana.ts` →
+ * `repartirLasHoras`, que `poner-la-semana-queries.ts` resuelve por semana:
+ * las que fijó él mandan). Sin él, `null` y manda la medida del entreno de su
+ * biblioteca. La activación de la víspera se recorta siempre a
+ * `VISPERA_ACTIVACION_TOPE_MIN`.
  *
  * PURO: sin BD, sin reloj (el «hoy» entra), sin LLM. Lo carga
  * `poner-la-semana-queries.ts`; lo llaman las acciones de
@@ -58,9 +59,9 @@ import {
   type TipoDeSesion,
 } from "./mini-semana";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
-import { claveDelNivel, escaleraDelNivel } from "./progresion-por-orden";
-import { proyectarFila, type MotivoDeProyeccion, type SemanaDestino } from "./proyectar-semana";
-import { resolveCatalogWorkout, type CatalogBlockRow } from "./resolve-catalog-workout";
+import { celdaASuNivel, largaDeSuBiblioteca, peldanoDeSuSemana, type CatalogoDeCeldas } from "./celda-a-su-nivel";
+import type { MotivoDeProyeccion, SemanaDestino } from "./proyectar-semana";
+import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import { shiftIso } from "./utils";
 
 /* -------------------------------------------------------------------------- */
@@ -157,22 +158,15 @@ export interface EntradaDePoner {
   } | null;
   /** Lo que ya hay (día × disciplina) en la semana, de cualquier origen. */
   yaPuesto: ReadonlyArray<{ dia: number; disciplina: string | null }>;
-  catalogo: {
-    index: readonly CatalogBlockRow[];
-    disciplinaIdPorCodigo: ReadonlyMap<string, number>;
-    /** Clave `disciplina|Zx` → `zones.id`. */
-    zonaIdPorCodigo: ReadonlyMap<string, number>;
-    nivelIdPorN: ReadonlyMap<number, number>;
-    nivelNPorId: ReadonlyMap<number, number>;
-  };
+  catalogo: CatalogoDeCeldas & { index: readonly CatalogBlockRow[] };
   /** Nivel N por disciplina (sin entrada = no declarado: decide la regla del motor). */
   niveles: Partial<Record<string, number>>;
   /** Lo que eligió él en la tabla de peldaños: sesión tipo → entreno de SU escalera. */
   elecciones?: ReadonlyMap<string, number>;
   /**
-   * PUNTO DE ENGANCHE de las horas (F5, decisión 4 / §5.8): la duración de
-   * cada sesión tipo si el reparto de las horas del bloque la decide. Sin él,
-   * la que trae la sesión (o `null`: la del entreno).
+   * La duración de cada sesión tipo según el reparto de las horas de la semana
+   * (F5, decisión 4 / §5.8; `horas-de-poner-la-semana.ts`). Sin él, la que trae
+   * la sesión (o `null`: la del entreno).
    */
   duracionDe?: (s: SesionTipo) => number | null;
 }
@@ -188,104 +182,6 @@ export interface EntradaDePoner {
  */
 const SEMILLA_BASE = 53;
 const SEMILLA_PASO = 37;
-
-type Hallado = { block: CatalogBlockRow; zona: string };
-
-/**
- * La celda (disciplina, zona) a su nivel — `resolveCatalogWorkout`, la regla de
- * nivel del motor — probando las zonas de la sesión en su orden. `null` = no
- * hay entreno suyo. Misma llamada que `celdaASuNivel` del sugeridor.
- */
-function celdaASuNivel(
-  e: EntradaDePoner,
-  disciplina: string,
-  zonas: readonly string[],
-  excluir: ReadonlySet<number>,
-  semilla: number,
-): Hallado | null {
-  const discId = e.catalogo.disciplinaIdPorCodigo.get(disciplina);
-  if (discId == null) return null;
-  const n = e.niveles[disciplina];
-  const levelId = n != null ? (e.catalogo.nivelIdPorN.get(n) ?? null) : null;
-  for (const zona of zonas) {
-    const zonaId = e.catalogo.zonaIdPorCodigo.get(`${disciplina}|${zona}`);
-    if (zonaId == null) continue;
-    const base = resolveCatalogWorkout([...e.catalogo.index], discId, zonaId, levelId, null, semilla, excluir);
-    if (base && !excluir.has(base.workoutId)) return { block: base, zona };
-  }
-  return null;
-}
-
-/**
- * La sesión LARGA de su biblioteca: entre sus entrenos de las zonas de la
- * sesión, a su nivel (sin él, el más alto por debajo; si tampoco, el más bajo
- * por encima), la ESCALERA más larga (duración de su peldaño más largo; luego
- * TSS; luego la clave: determinista). Misma elección que `largaDeSuBiblioteca`
- * del sugeridor.
- */
-function largaDeSuBiblioteca(
-  e: EntradaDePoner,
-  disciplina: string,
-  zonas: readonly string[],
-  excluir: ReadonlySet<number>,
-): Hallado | null {
-  const discId = e.catalogo.disciplinaIdPorCodigo.get(disciplina);
-  if (discId == null) return null;
-  const candidatas = e.catalogo.index.filter(
-    (r) => r.disciplineId === discId && zonas.includes(r.zoneCode) && !excluir.has(r.workoutId),
-  );
-  if (candidatas.length === 0) return null;
-  const nDe = (r: CatalogBlockRow) => e.catalogo.nivelNPorId.get(r.levelId) ?? null;
-  const n = e.niveles[disciplina];
-  let delNivel = candidatas;
-  if (n != null) {
-    const niveles = [...new Set(candidatas.map(nDe).filter((x): x is number => x != null))];
-    const debajo = niveles.filter((x) => x <= n).sort((a, b) => b - a);
-    const encima = niveles.filter((x) => x > n).sort((a, b) => a - b);
-    const elegido = debajo[0] ?? encima[0];
-    if (elegido != null) delNivel = candidatas.filter((r) => nDe(r) === elegido);
-  }
-  const porEscalera = new Map<string, { base: CatalogBlockRow; dur: number; tss: number }>();
-  for (const r of delNivel) {
-    const k = claveDelNivel(r) ?? `w:${r.workoutId}`;
-    const dur = r.targetDurationS ?? 0;
-    const tss = r.estimatedTss ?? 0;
-    const cur = porEscalera.get(k);
-    porEscalera.set(k, cur ? { base: cur.base, dur: Math.max(cur.dur, dur), tss: Math.max(cur.tss, tss) } : { base: r, dur, tss });
-  }
-  const [mejor] = [...porEscalera.entries()].sort(
-    (a, b) => b[1].dur - a[1].dur || b[1].tss - a[1].tss || a[0].localeCompare(b[0]),
-  );
-  return mejor ? { block: mejor[1].base, zona: mejor[1].base.zoneCode } : null;
-}
-
-/**
- * El peldaño de ESA semana del bloque, desde el primero de su escalera y por SU
- * orden (`proyectarFila`): lo mismo que escribe «Duplicar y progresar» y que
- * enseña el «＋». Una elección suya (de su escalera) manda.
- */
-function peldanoDeSuSemana(e: EntradaDePoner, base: CatalogBlockRow, sesionId: string) {
-  const escalera = escaleraDelNivel(e.catalogo.index, base.workoutId);
-  const primero = escalera[0]?.workoutId ?? base.workoutId;
-  const elegido = e.elecciones?.get(sesionId);
-  const proy = proyectarFila({
-    sourceId: sesionId,
-    workoutId: primero,
-    index: e.catalogo.index,
-    semana: e.semana,
-    elegido: elegido != null && escalera.some((r) => r.workoutId === elegido) ? elegido : null,
-  });
-  const workoutId = proy.workoutIdDestino ?? base.workoutId;
-  return {
-    workoutId,
-    escalera: proy.escalera,
-    claveEscalera: escalera[0] ? claveDelNivel(escalera[0]) : null,
-    motivo: proy.motivo,
-    peldano: proy.peldanoDestino,
-    total: proy.totalPeldanos,
-    zona: e.catalogo.index.find((r) => r.workoutId === workoutId)?.zoneCode ?? base.zoneCode,
-  };
-}
 
 /* -------------------------------------------------------------------------- */
 /* La entrada                                                                  */
@@ -368,11 +264,11 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
     const semilla = e.semana.weekInBlock + SEMILLA_BASE + i * SEMILLA_PASO;
     const hallado =
       s.tipo === "larga"
-        ? largaDeSuBiblioteca(e, s.disciplina, zonas, excluir)
-        : celdaASuNivel(e, s.disciplina, zonas, excluir, semilla);
+        ? largaDeSuBiblioteca(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, zonas, excluir)
+        : celdaASuNivel(e.catalogo.index, e.catalogo, e.niveles, s.disciplina, zonas, excluir, semilla);
     if (!hallado) return intencion("sin_entreno");
 
-    const p = peldanoDeSuSemana(e, hallado.block, s.id);
+    const p = peldanoDeSuSemana(e.catalogo.index, e.semana, hallado.block, s.id, e.elecciones?.get(s.id));
     excluir.add(hallado.block.workoutId);
     excluir.add(p.workoutId);
     if (blindados.has(s.dia)) enVispera.set(s.dia, sesionesDeVispera(s.dia) + 1);

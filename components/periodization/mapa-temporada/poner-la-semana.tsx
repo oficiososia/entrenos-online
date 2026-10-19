@@ -37,7 +37,7 @@ import {
   previsualizarPonerLaSemanaAction,
   semanasParaPonerAction,
 } from "@/app/(app)/periodization/poner-la-semana-actions";
-import { WEEKDAY_LABELS } from "@/lib/format";
+import { WEEKDAY_LABELS, formatHorasMinutos } from "@/lib/format";
 import { ETIQUETA_DEL_MOTIVO } from "@/lib/periodization/poner-la-semana";
 import type { PrevisualizacionDePoner, SemanaParaPoner } from "@/lib/periodization/poner-la-semana-queries";
 import { formatShortDate } from "@/lib/periodization/utils";
@@ -216,6 +216,13 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
                 </span>
                 {plan.resumen.intencion > 0 ? <span>{plan.resumen.intencion} sin entreno</span> : null}
                 {plan.resumen.omitidas > 0 ? <span>{plan.resumen.omitidas} sin poner</span> : null}
+                {plan.horas && (plan.horas.excesoS > 0 || plan.horas.holguraS > 0) ? (
+                  <span aria-label="Horas frente al mapa" className={plan.horas.excesoS > 0 ? "text-destructive" : undefined}>
+                    {plan.horas.excesoS > 0
+                      ? `+${formatHorasMinutos(plan.horas.excesoS)}`
+                      : `-${formatHorasMinutos(plan.horas.holguraS)}`}
+                  </span>
+                ) : null}
               </p>
 
               {plan.proyeccion.length > 0 ? (

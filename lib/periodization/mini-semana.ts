@@ -27,8 +27,9 @@
  *
  *   Lo que RIGE (motores, «＋», «Poner la semana», mapa, MCP)
  *   · `pinesDeLaMiniSemana(sesiones)` — los días de LARGA y de CALIDAD
- *     DERIVADOS (los mismos `DayPreferenceItem` de la semana tipo): así quien
- *     ya lee pines (el «＋», `cargarSemanaTipoDelDia`) sigue igual sin saberlo;
+ *     DERIVADOS (los mismos `DayPreferenceItem` de la semana tipo). Hoy solo
+ *     lo llaman sus tests: el «＋» lee las sesiones del día del bloque
+ *     (`cargarReglasDelDia`) y no pasa por los pines;
  *   · `esSesionDeCalidad(s)` — `series` con zona ≥ Z3, o sin zona aún;
  *   · `sesionesDelDia(sesiones, dia, disciplina?)` — las de un día, en orden;
  *   · `textoDeLaSesion(s)` — «Nado · larga · Z2 · 1h30» (título de un hueco
@@ -61,7 +62,7 @@
  * Lo leen y escriben `mini-semana-queries.ts` (BD), las acciones
  * `app/(app)/periodization/mini-semana-actions.ts`, el panel
  * `components/periodization/mapa-temporada/mini-semana-del-bloque.tsx` y el
- * «＋» (`cargarSemanaTipoDelDia`, sugeridor-de-huecos-datos.ts). PURO: sin BD.
+ * «＋» (`cargarReglasDelDia`, sugeridor-de-huecos-datos.ts). PURO: sin BD.
  */
 
 import { VALID_ZONE_CODES, type ZoneCode } from "@/lib/library/types";

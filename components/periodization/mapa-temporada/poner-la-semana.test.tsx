@@ -72,6 +72,7 @@ const PLAN: PrevisualizacionDePoner = {
     },
   },
   resumen: { poner: 1, intencion: 1, omitidas: 1, porMotivo: { sin_piscina: 1 } },
+  horas: { excesoS: 2400, holguraS: 0 },
   firma: "FIRMA-1",
 };
 
@@ -112,6 +113,8 @@ describe("PonerLaSemana", () => {
     abrir();
     expect((await screen.findByLabelText("Resumen")).textContent).toContain("1 a poner");
     expect(screen.getByLabelText("Resumen").textContent).toContain("1 sin entreno");
+    // Las horas frente al mapa: solo el número, sin leyenda.
+    expect(screen.getByLabelText("Horas frente al mapa").textContent).toBe("+0:40");
     expect(screen.getByTestId("selector-peldano")).toBeTruthy();
     const sinPoner = screen.getByRole("list", { name: "Sin poner" });
     expect(within(sinPoner).getByText("Carrera · suave").closest("li")!.getAttribute("data-estado")).toBe("intencion");

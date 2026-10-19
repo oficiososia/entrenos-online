@@ -16,6 +16,8 @@ import type { CatalogBlockRow } from "./resolve-catalog-workout";
 const ponerHueco = vi.fn();
 const quitarHueco = vi.fn();
 let sesionesDeLaMiniSemana: SesionTipo[] = [];
+/** Lo que resuelve el reparto de las horas (`null` = no se pudo: fail-soft). */
+let horasFalsas: { duracionPorSesion: Map<string, number>; excesoS: number; holguraS: number } | null = null;
 let yaHayEnElAtleta: Array<{ scheduled_date: string; workout_id: number | null }> = [];
 
 const INDEX: CatalogBlockRow[] = [1, 2, 3].map((i) => ({
@@ -39,6 +41,10 @@ vi.mock("./duplicar-semanas", () => ({
   }),
   cargarIndiceDelCatalogo: async () => INDEX,
 }));
+vi.mock("./mapa-temporada/estructura-guardada-queries", () => ({
+  leerEstructuraGuardada: async () => ({ ok: true, data: { guardado: { inicio: "2026-11-02", fin: "2026-11-08", bloques: [], semanas: [] } } }),
+}));
+vi.mock("./horas-de-poner-la-semana", () => ({ horasDeLaSemana: () => horasFalsas }));
 vi.mock("./mini-semana-queries", () => ({
   leerMiniSemanaDelMesociclo: async () => ({ ok: true, miniSemana: sesionesDeLaMiniSemana.length ? { sesiones: sesionesDeLaMiniSemana } : null }),
 }));
@@ -143,6 +149,7 @@ beforeEach(() => {
   insertados = [];
   borrados = [];
   yaHayEnElAtleta = [];
+  horasFalsas = null;
   sesionesDeLaMiniSemana = [sesion()];
 });
 
@@ -169,6 +176,36 @@ describe("el resumen no escribe", () => {
   it("una semana de otro bloque no vale", async () => {
     const r = await previsualizarPonerLaSemana(fake(false), { ...PETICION, mesocicloId: "otro" });
     expect(r.ok).toBe(false);
+  });
+});
+
+describe("las horas del reparto", () => {
+  it("las sesiones sin duración toman la que reparte la semana; las suyas mandan; el resumen lleva el exceso", async () => {
+    sesionesDeLaMiniSemana = [sesion({ duracionS: null }), sesion({ id: "22222222-2222-4222-8222-222222222222", dia: 4, duracionS: 3600 })];
+    horasFalsas = {
+      duracionPorSesion: new Map([
+        ["11111111-1111-4111-8111-111111111111", 4200],
+        ["22222222-2222-4222-8222-222222222222", 3600],
+      ]),
+      excesoS: 600,
+      holguraS: 0,
+    };
+    const prev = await previsualizarPonerLaSemana(fake(false), PETICION);
+    if (!prev.ok) throw new Error("preview");
+    expect(prev.data.horas).toEqual({ excesoS: 600, holguraS: 0 });
+    expect(prev.data.lineas.map((l) => l.duracionS)).toEqual([4200, 3600]);
+    const r = await ponerLaSemana(fake(false), { ...PETICION, firma: prev.data.firma });
+    expect(r.ok).toBe(true);
+    expect((insertados[0]!.filas as Array<{ planned_duration_s: number }>).map((x) => x.planned_duration_s)).toEqual([4200, 3600]);
+  });
+
+  it("si no se pueden resolver las horas, como antes: la suya o la del entreno (null), y sin cifra en el resumen", async () => {
+    sesionesDeLaMiniSemana = [sesion({ duracionS: null })];
+    horasFalsas = null;
+    const prev = await previsualizarPonerLaSemana(fake(false), PETICION);
+    if (!prev.ok) throw new Error("preview");
+    expect(prev.data.horas).toBeNull();
+    expect(prev.data.lineas[0]!.duracionS).toBeNull();
   });
 });
 
@@ -223,7 +260,7 @@ describe("el grupo: huecos", () => {
     expect(prev.data.destino).toBe("grupo");
     const r = await ponerLaSemana(fake(true), { ...PETICION, firma: prev.data.firma });
     expect(r.ok && r.data).toMatchObject({ puestas: 1, intenciones: 1, ids: ["h1", "h2"], destino: "grupo" });
-    expect(ponerHueco).toHaveBeenNthCalledWith(1, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 2, workoutId: 3102, duracionPedidaS: 5400 });
+    expect(ponerHueco).toHaveBeenNthCalledWith(1, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 2, workoutId: 3102, duracionPedidaS: 5400, catalogo: { index: expect.any(Array), traducciones: expect.anything() } });
     expect(ponerHueco).toHaveBeenNthCalledWith(2, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 4, titulo: "Bici · suave · Z2", disciplina: "ciclismo" });
   });
 

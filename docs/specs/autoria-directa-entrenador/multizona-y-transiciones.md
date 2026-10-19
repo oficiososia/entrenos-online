@@ -158,7 +158,7 @@ trata esto** — resuelve qué disciplinas entran en el reparto semanal según e
   `count` se expande en `count` objetos `{ discipline, zone }` **independientes**.
   `session-scheduler.ts:28-39`: `PrescribedSession = { discipline; zone; … }` → una disciplina,
   una zona; `isHardZone` (:87) decide con una sola. Dos hallazgos que **facilitan** la propuesta:
-  `allowSameDayCrossDisciplineHard` (:49) está **declarado y nunca leído** (flag muerto), y
+  `allowSameDayCrossDisciplineHard` (:49) estaba **declarado y nunca leído** (flag muerto; retirado el 19-oct-2026 en la F6 de la mini semana, lo sustituye el pin exacto), y
   `usedHardDays` (:303) es **un único `Set` compartido entre disciplinas** → hoy nunca se colocan
   dos duras el mismo día. Pero el aviso de `<48 h` es **por disciplina** (:345-350):
   *"Cross-disciplina contiguas NO generan aviso"*. Hoy un brick no tiene camino: mono-disciplina,

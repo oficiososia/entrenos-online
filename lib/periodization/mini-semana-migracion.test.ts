@@ -29,7 +29,7 @@ import {
   guardarMiniSemana,
   leerMiniSemanaDelMesociclo,
   leerMiniSemanasDelPlan,
-  pinesQueRigenEnElBloque,
+  leerMiniSemanasParaElMapa,
   usarLaSemanaTipoDeLaTemporada,
   type SupabaseLike,
 } from "./mini-semana-queries";
@@ -230,7 +230,8 @@ describe("mini-semana-queries contra Postgres", () => {
     expect(r).toMatchObject({ estado: "ok", pendiente: true, pinesDeLaTemporada: TEMPORADA });
     if (r.estado === "ok") expect(r.bloques.map((b) => [b.mesocicloId, b.propia])).toEqual([[MESO_1, false], [MESO_2, false]]);
     expect(await leerMiniSemanaDelMesociclo(c, MESO_1)).toEqual({ ok: true, miniSemana: null });
-    expect(await pinesQueRigenEnElBloque(c, { periodizationId: PLAN_GRUPO, mesocycleId: MESO_1 })).toMatchObject({ ok: true, prefs: TEMPORADA });
+    // Para el mapa: sin la migración, fail-soft y sin mini semanas (el mapa de siempre).
+    expect((await leerMiniSemanasParaElMapa(c, [PLAN_GRUPO, PLAN_ANA])).size).toBe(0);
     const g = await guardarMiniSemana(c, { planId: PLAN_GRUPO, mesocicloId: MESO_1, sesiones: [ses({ id: uid(1), dia: 1 })] });
     expect(g).toEqual({ ok: false, error: MENSAJE_MINI_SEMANA_PENDIENTE });
     expect(await usarLaSemanaTipoDeLaTemporada(c, { planId: PLAN_GRUPO, mesocicloId: MESO_1 })).toEqual({
@@ -271,6 +272,11 @@ describe("mini-semana-queries contra Postgres", () => {
       miniSemanaDelDia: null,
       semanaTipo: { carrera: { larga: false, calidad: true } },
     });
+
+    // Para el mapa: solo los planes con alguna mini semana propia, con sus bloques.
+    const paraElMapa = await leerMiniSemanasParaElMapa(c, [PLAN_GRUPO, PLAN_ANA]);
+    expect([...paraElMapa.keys()]).toEqual([PLAN_GRUPO]);
+    expect(paraElMapa.get(PLAN_GRUPO)!.find((b) => b.mesocicloId === MESO_2)).toMatchObject({ propia: true, sesiones: suya });
 
     // Intercambiar las dos del martes y quitar el gym: una sola pasada.
     const despues = [suya[0]!, { ...suya[2]!, orden: 1 }, { ...suya[3]!, orden: 0 }];

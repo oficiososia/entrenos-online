@@ -18,9 +18,10 @@
  * es PURO — sin BD, sin supabase, sin `server-only`: quien lo llame le pasa los
  * números ya resueltos.
  *
- * Quién lo llama: nadie todavía en producción. «Poner la semana» (F3,
- * `poner-la-semana.ts`) lo engancha con `repartirLasHoras` (ver el informe de
- * la fase F5); la celda «Horas» del mapa lee `excesoS`/`holguraS`.
+ * Quién lo llama: `horas-de-poner-la-semana.ts` (las horas y la larga del mapa →
+ * `repartirLasHoras`), que `poner-la-semana-queries.ts` engancha como
+ * `EntradaDePoner.duracionDe`; el diálogo de «Poner la semana» enseña
+ * `excesoS`/`holguraS` (solo el número). La celda «Horas» del mapa aún no los lee.
  *
  * DESCARGA (decisión 6): las mismas sesiones; bajan las horas (el mapa ya trae
  * el presupuesto de descarga: `factor-de-descarga.ts`), el peldaño y la fuerza

@@ -354,6 +354,11 @@ interface FakeSupabaseOptions {
     periodization_id: string | null;
     created_at: string;
   }>;
+  /**
+   * F6 · la MINI SEMANA propia del bloque (filas de `mesocycle_week_sessions`).
+   * Ausente = el bloque usa la semana tipo de la temporada (como siempre).
+   */
+  miniSemana?: Array<Record<string, unknown>>;
 }
 
 function makeFakeSupabase(
@@ -419,7 +424,18 @@ function makeFakeSupabase(
             error: null,
           });
         case "mesocycles":
-          return makeChain({ data: [{ id: MESO_ID, phase_id: PHASE_ID }], error: null });
+          return makeChain({
+            data: [
+              {
+                id: MESO_ID,
+                phase_id: PHASE_ID,
+                ...(opts.miniSemana ? { start_date: "2026-01-05", end_date: "2026-02-01", order_index: 0, semana_tipo_propia: true } : {}),
+              },
+            ],
+            error: null,
+          });
+        case "mesocycle_week_sessions":
+          return makeChain({ data: opts.miniSemana ?? [], error: null });
         case "training_phases":
           // "especifico" → planPhaseFromTrainingPhaseCode → "build" (discipline-volume.ts).
           return makeChain({ data: [{ id: PHASE_ID, code: "especifico" }], error: null });
@@ -2914,5 +2930,79 @@ describe("assignDays — desborde y días de transición suave", () => {
   it("si TODOS los días son suaves, la fila necesita fecha: cae igual (y se avisa aguas arriba)", () => {
     const out = assignDays([], [{ discipline: "carrera", zone: "Z4" }], [1, 2], { softDays: [1, 2] });
     expect([1, 2]).toContain(out[0]);
+  });
+});
+
+describe("assignDays — la larga se queda en SU día (F6)", () => {
+  it("una larga y un rodaje de la misma disciplina y zona no se cambian el día", () => {
+    // El scheduler puso el rodaje el martes y la larga el domingo; la larga
+    // llega PRIMERO en el orden de las sesiones (así la marca buildWeekSchedule).
+    const out = assignDays(
+      [
+        { day: 2, sessions: [{ discipline: "carrera", zone: "Z1" }] },
+        { day: 7, sessions: [{ discipline: "carrera", zone: "Z1", isLong: true }] },
+      ],
+      [
+        { discipline: "carrera", zone: "Z1", isLong: true },
+        { discipline: "carrera", zone: "Z1" },
+      ],
+      [1, 2, 3, 4, 5, 6, 7],
+    );
+    expect(out).toEqual([7, 2]);
+  });
+
+  it("con mini semana, cada sesión tipo a su día aunque compartan disciplina y zona", () => {
+    const out = assignDays(
+      [
+        { day: 2, sessions: [{ discipline: "ciclismo", zone: "Z4", sesionTipoId: "mar" }] },
+        { day: 4, sessions: [{ discipline: "ciclismo", zone: "Z4", sesionTipoId: "jue" }] },
+      ],
+      [
+        { discipline: "ciclismo", zone: "Z4", sesionTipoId: "jue" },
+        { discipline: "ciclismo", zone: "Z4", sesionTipoId: "mar" },
+      ],
+      [1, 2, 3, 4, 5, 6, 7],
+    );
+    expect(out).toEqual([4, 2]);
+  });
+});
+
+describe("assignCatalogWorkouts — con la MINI SEMANA del bloque (F6, §5.1)", () => {
+  const fila = (p: Record<string, unknown>) => ({
+    mesocycle_id: MESO_ID,
+    orden: 0,
+    discipline: "carrera",
+    caracter: null,
+    duracion_s: null,
+    nota: null,
+    ...p,
+  });
+
+  it("cada sesión a SU día (la larga el miércoles, no el finde) y con SU duración", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase({
+      miniSemana: [
+        fila({ id: "mar", day_of_week: 2, tipo: "series", zonas: "Z4" }),
+        fila({ id: "mie", day_of_week: 3, tipo: "larga", zonas: "Z2", duracion_s: 5400 }),
+      ],
+    });
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const z4 = insertedRows.find((r) => r.workout_id === WORKOUT_Z4)!;
+    const z2 = insertedRows.find((r) => r.workout_id === WORKOUT_Z2)!;
+    expect(z4.scheduled_date).toBe("2026-01-06"); // martes
+    expect(z2.scheduled_date).toBe("2026-01-07"); // miércoles
+    expect(z2.planned_duration_s).toBe(5400);
+    expect(result.miniSemana).toEqual({ semanas: 1, semanasConDiasDeMas: 0, semanasQueSePasanDelMapa: 0 });
+  });
+
+  it("SABOTAJE — sin la mini semana, la misma Foto pone la larga en el finde (la heurística de siempre)", async () => {
+    const { supabase, insertedRows } = makeFakeSupabase();
+    const result = await assignCatalogWorkouts(supabase, PERIO_ID, 6);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const z2 = insertedRows.find((r) => r.workout_id === WORKOUT_Z2)!;
+    expect(z2.scheduled_date).not.toBe("2026-01-07");
+    expect(result.miniSemana).toBeUndefined();
   });
 });

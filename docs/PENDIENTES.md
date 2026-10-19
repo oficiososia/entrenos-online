@@ -71,6 +71,22 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   de larga. Si algún día quiere dos largas en la semana hay que decidir: ¿cuánto
   dura cada una (partir la duración de la única o dos completas)?, ¿cuánto pesa
   la semana?, ¿en qué fases?
+- Mini semana del bloque (19-oct-2026), cifras a calibrar e interpretaciones a
+  validar con el entrenador. **Cifras** (no están en el doc aprobado; variables
+  con nombre): `PARAMETROS_HORAS_MINI_SEMANA` (`mini-semana-horas.ts`: mínimo de
+  una suave sin duración 30', mínimo de series/técnica sin duración 30', gym
+  por defecto 60' y mínimo 40', recorte máximo de una suave con duración 20 %,
+  pesos por tipo —la técnica 0,6—, redondeo a 5', y que la descarga baje
+  también las duraciones que él fijó) y `puntosMiniSemana` = 130
+  (`sugeridor-de-huecos.ts`: cuánto sube en el «＋» lo que dice la mini semana
+  frente a las demás reglas). **Interpretaciones**: (1) un deporte SIN sesiones
+  en la mini semana no se deriva: su casilla del mapa manda como antes; (2) una
+  mini semana con deporte pero sin ninguna `series` = «sin carga» en ese
+  deporte; (3) el gym de la mini semana entra aunque el mapa no sembrara gym
+  en ese bloque (y manda sobre lo que pondría la doctrina por horas y fase, con
+  aviso); (4) la descarga baja también sus duraciones fijadas. «Poner la semana»
+  reparte las horas con la distancia olímpica (sin las carreras del dueño) y
+  sin el factor de rampa intra-bloque en la larga: ¿le vale?
 
 ## Por hacer
 
@@ -82,3 +98,7 @@ borra) al cerrarlo. Última revisión: 18-oct-2026.
   sin guardar.
 - Fuerza en «Pide un entreno» (hoy no reconoce gimnasio) y 1RM por atleta para
   dar kilos.
+- Mini semana, lo que falta: la celda «Horas» del mapa debería leer `excesoS`/`holguraS`
+  de `repartirLasHoras` (hoy solo los enseña el diálogo de «Poner la semana»);
+  F6 (motor en reserva) sigue pendiente; `pinesDeLaMiniSemana` ya solo lo llaman
+  sus tests (retirar con ellos si nadie lo pide).

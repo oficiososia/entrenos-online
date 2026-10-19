@@ -12,11 +12,21 @@
  * `(disciplina, zona, objetivo, nivel)` — lista para traer el entreno real de la
  * biblioteca (o ≈ si la celda está vacía).
  *
+ * CON MINI SEMANA (F6, `miniSemana`): las sesiones de los deportes de los que
+ * la mini semana habla se CASAN con sus sesiones tipo (`casarConLaMiniSemana`,
+ * motor-de-la-mini-semana.ts): la larga es la que él marcó (en cualquier
+ * disciplina y en su zona — sin H1 ni H3), el objetivo toma su tipo y su
+ * carácter, y cada una va a SU día con un pin exacto (sin los pines de la
+ * semana tipo de la temporada). Los deportes de los que no habla siguen con lo
+ * de siempre. Sin mini semana, todo exactamente como antes (decisión 17).
+ *
  * Puro (sin DB, sin IA): el llamador hace el fetch de la distribución y persiste/
  * muestra el resultado.
  */
 
 import { ORDEN_ZONA_SESION_LARGA } from "./doctrina-z1";
+import type { SesionTipo } from "./mini-semana";
+import { casarConLaMiniSemana, deportesDeLaMiniSemana } from "./motor-de-la-mini-semana";
 import { deriveSessionObjective } from "./session-objective";
 import {
   scheduleWeek,
@@ -71,6 +81,13 @@ export interface BuildWeekInput {
    * `scheduleWeek` — ver `ScheduleConstraints.softDays`.
    */
   softDays?: readonly number[];
+  /**
+   * F6 · LA MINI SEMANA PROPIA del bloque de esta semana (`null`/ausente = el
+   * bloque usa la semana tipo de la temporada y todo va como siempre). Con
+   * ella, sus sesiones van con pin EXACTO y los `pinnedDays` de la temporada
+   * solo quedan para los deportes de los que la mini semana no dice nada.
+   */
+  miniSemana?: readonly SesionTipo[] | null;
 }
 
 export interface BuiltWeek extends ScheduleResult {
@@ -83,7 +100,9 @@ export interface BuiltWeek extends ScheduleResult {
  * zonas de un microciclo.
  */
 export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
-  const longSet = new Set(input.longDisciplines ?? ["ciclismo", "carrera"]);
+  // Los deportes de los que la mini semana habla: su larga la dice ella.
+  const deportesMini = deportesDeLaMiniSemana(input.miniSemana);
+  const longSet = new Set((input.longDisciplines ?? ["ciclismo", "carrera"]).filter((d) => !deportesMini.has(d)));
 
   // 1. Expandir la distribución en sesiones individuales. Las de NATACIÓN
   //    llevan `allowedDays` cuando la ficha del atleta acota los días de
@@ -114,6 +133,10 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
   //
   //    El orden es un parámetro de doctrina (`ORDEN_ZONA_SESION_LARGA`), no un
   //    literal: si él lo recalibra, se cambia allí y no aquí.
+  //
+  //    F6: con mini semana, ANTES se casan sus sesiones (y sus largas, las que
+  //    él marcó); esta regla solo queda para los deportes de los que no habla.
+  const exactPins = deportesMini.size > 0 ? casarConLaMiniSemana(sessions, input.miniSemana!) : [];
   for (const disc of longSet) {
     const aerobic = sessions.filter(
       (s) => s.discipline === disc && (s.zone === "Z1" || s.zone === "Z2") && !s.isLong,
@@ -133,6 +156,9 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
       microcycleType: input.microcycleType,
       levelN: input.levelN,
       isLong: s.isLong,
+      // F6: el tipo y el carácter de su sesión tipo (ausentes sin mini semana).
+      tipo: s.tipo,
+      caracter: s.caracter,
     });
     s.objectiveCode = obj.objectiveCode;
     s.levelN = obj.levelN;
@@ -143,9 +169,15 @@ export function buildWeekSchedule(input: BuildWeekInput): BuiltWeek {
   }
 
   // 4. Repartir en los días de la semana.
+  //    F6: con mini semana, sus pines exactos SUSTITUYEN a los de la semana
+  //    tipo de la temporada en los deportes de los que ella habla (§4.5); un
+  //    deporte del que no dice nada conserva los suyos, como hoy.
   const sched = scheduleWeek(sessions, {
     availableDays: input.availableDays,
-    pinnedDays: input.pinnedDays,
+    pinnedDays:
+      deportesMini.size > 0
+        ? [...exactPins, ...(input.pinnedDays ?? []).filter((p) => !deportesMini.has(p.discipline))]
+        : input.pinnedDays,
     shieldedDays: input.shieldedDays,
     softDays: input.softDays,
   });

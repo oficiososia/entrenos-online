@@ -29,6 +29,7 @@ import type { EstructuraGuardada } from "./cambios-de-bloques";
 import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
 import type { FormaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import type { AnclaDeForma } from "@/lib/strava/metrics";
 import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } from "./fuente";
 
@@ -239,6 +240,13 @@ export type MapaDelAtletaLeido =
        * pudieron leer; ausente = no se leyeron (sin plan, o otra ventana).
        */
       asignacionesDelPlan?: SemanaConAsignaciones[] | null;
+      /**
+       * Las mini semanas de los bloques del plan abierto (`leerMiniSemanasParaElMapa`,
+       * fail-soft): con ellas el mapa que se calcula desde esta lectura (la forma
+       * del plan) da el mismo TSS previsto que el mapa de la pantalla. Ausente =
+       * sin mini semanas (o no se pudieron leer).
+       */
+      miniSemanas?: MiniSemanaDelBloque[] | null;
     };
 
 /**

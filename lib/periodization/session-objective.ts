@@ -16,6 +16,15 @@
  *     Progresión / Desarrollo / Mantenimiento), elegidos por FASE (pirámide→
  *     polarizado). [heuristica] el mapeo fase→objetivo; el coach lo calibra.
  *
+ * CON MINI SEMANA (F6, docs/specs/mini-semana-mesociclo/propuesta.md §5.1.5):
+ * la sesión trae su `tipo` y su `caracter` y el objetivo los TOMA en vez de
+ * inferirlos: `larga` → salida larga en CUALQUIER disciplina (natación
+ * incluida, H1) y en la zona que él puso (H3); `tecnica` → función `tecnica`
+ * (que hasta hoy nunca se producía, H12); `series` → el objetivo de calidad de
+ * SU carácter (base/específico) en vez del de la fase del bloque (H9). Sin
+ * tipo (bloques sin mini semana, decisión 17) todo sigue exactamente como
+ * antes: por eso `QUALITY_OBJECTIVE_BY_PHASE` NO se retira.
+ *
  * Pura (sin DB, sin IA): fuente única, testeable, reusable.
  */
 
@@ -67,7 +76,31 @@ export interface DeriveObjectiveInput {
   microcycleType?: string | null;
   levelN: number;
   isLong?: boolean;
+  /**
+   * F6 · MINI SEMANA: el tipo de la sesión tipo (`suave · larga · series ·
+   * tecnica`). Ausente = se infiere como siempre (zona + `isLong`).
+   */
+  tipo?: "suave" | "larga" | "series" | "tecnica" | "gym" | null;
+  /**
+   * F6 · MINI SEMANA: el carácter de ESA sesión (`base · especifico`). Entra
+   * por la misma puerta que la fase (`QUALITY_OBJECTIVE_BY_PHASE`), con la
+   * fase de la sesión en vez de la del bloque (§4.2). `null`/ausente = la fase
+   * del bloque.
+   */
+  caracter?: "base" | "especifico" | null;
 }
+
+/**
+ * La fase con la que entra el CARÁCTER de una sesión en
+ * `QUALITY_OBJECTIVE_BY_PHASE` (§4.2): base → la fase base, específico → la de
+ * construcción. Es la misma traducción que `planPhaseFromTrainingPhaseCode`
+ * (discipline-volume.ts) hace de los códigos `base`/`especifico`; aquí va
+ * literal para no arrastrar ese módulo a esta función pura.
+ */
+const FASE_DEL_CARACTER: Record<"base" | "especifico", string> = {
+  base: "base",
+  especifico: "build",
+};
 
 /** Z1/Z2 son la base aeróbica (macro-Z1 de Cejuela); Z3+ es calidad. */
 function isAerobicBaseZone(zone: string): boolean {
@@ -108,8 +141,12 @@ const QUALITY_LABEL: Record<QualityObjective, string> = {
  * de semana × nivel). Devuelve la coordenada del scaffold + etiqueta legible.
  */
 export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObjective {
-  const { discipline, zone, phase, microcycleType, levelN } = input;
-  const isLong = !!input.isLong;
+  const { discipline, zone, microcycleType, levelN } = input;
+  const tipo = input.tipo ?? null;
+  // Con tipo, la larga la dice él (`larga`), no un marcador inferido.
+  const isLong = tipo != null ? tipo === "larga" : !!input.isLong;
+  // El carácter de la sesión, si lo puso, manda sobre la fase del bloque.
+  const phase = input.caracter ? FASE_DEL_CARACTER[input.caracter] : input.phase;
 
   // BASE (Z1/Z2) — por función. La LARGA prioriza (puede ser Z1 o Z2).
   // `baseFunction` va SIEMPRE, además de en `objectiveCode`: es el campo que
@@ -123,6 +160,16 @@ export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObje
         isLong: true,
         label: LONG_LABEL_BY_DISCIPLINE[discipline] ?? "Sesión larga",
         baseFunction: "salida_larga",
+      };
+    }
+    if (tipo === "tecnica") {
+      return {
+        zone,
+        objectiveCode: "tecnica",
+        levelN,
+        isLong: false,
+        label: "Técnica",
+        baseFunction: "tecnica",
       };
     }
     if (zone === "Z1") {
@@ -151,12 +198,14 @@ export function deriveSessionObjective(input: DeriveObjectiveInput): SessionObje
   const objectiveCode: QualityObjective =
     microcycleType === "REC" || microcycleType === "RECU" ? "desarrollo_activar" : byPhase;
 
-  // Calidad: no hay función de base. `null` explícito, no un hueco.
+  // Calidad: no hay función de base. `null` explícito, no un hueco. Una
+  // `larga` que él puso por encima de Z2 sigue siendo SU larga (`isLong`, la
+  // duración de la larga), con el objetivo de calidad de su carácter.
   return {
     zone,
     objectiveCode,
     levelN,
-    isLong: false,
+    isLong: tipo === "larga",
     label: QUALITY_LABEL[objectiveCode],
     baseFunction: null,
   };

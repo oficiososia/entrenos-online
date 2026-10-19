@@ -34,6 +34,7 @@ import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/est
 import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, nombreDeFicha, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
 import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
+import { leerMiniSemanasParaElMapa } from "@/lib/periodization/mini-semana-queries";
 import { construirEquipo, type AtletaConPlanes, type FilaDelEquipo, type PlanParaElEquipo } from "./semanas-del-equipo";
 
 const COLUMNAS_CARRERA = "name, event_date, priority, distance, sport";
@@ -101,10 +102,12 @@ export async function leerEquipo(
     const planes = (pRes.error ? [] : ((pRes.data ?? []) as FilaDePlanLeida[])).filter((p) => p.athlete_id != null);
     const desde = planes.reduce((m, p) => (p.start_date < m ? p.start_date : m), shiftIso(hoy, -7));
 
-    const [grupos, efectivas, estructuras] = await Promise.all([
+    const [grupos, efectivas, estructuras, miniSemanas] = await Promise.all([
       leerPertenenciasDeVariosConFallo(supabase, ids),
       leerCarrerasEfectivasDeVarios<ParticipacionLeida>(supabase, ids, COLUMNAS_CARRERA, { desde }),
       leerEstructurasGuardadas(supabase, planes, async () => ({ porSemana: new Map<string, number>(), error: null })),
+      // Fail-soft: sin sus mini semanas el TSS de la celda es el de siempre.
+      leerMiniSemanasParaElMapa(supabase, planes.map((p) => p.id)),
     ]);
     const pertenencias = grupos.porAtleta;
     if (grupos.error) lecturasCaidas.push("Los grupos de tus atletas");
@@ -127,6 +130,7 @@ export async function leerEquipo(
         inicio: plan.start_date,
         fin: plan.end_date,
         guardado: lectura.data.guardado,
+        miniSemanas: miniSemanas.get(plan.id) ?? null,
         atleta: atletaDelMapa({
           id: plan.athlete_id,
           ficha,

@@ -59,6 +59,8 @@ export function formaDelPlanLeido(leido: MapaDelAtletaLeido): FormaDelPlanLeida 
     grupo: datos.dueno,
     carrerasDelGrupo: datos.carrerasParaMotor,
     mezclasPorBanda: datos.mezclasPorBanda,
+    // Las mini semanas del plan (fail-soft): su TSS previsto es el del mapa del plan.
+    miniSemanas: leido.miniSemanas ?? null,
   });
   return {
     estado: "ok",

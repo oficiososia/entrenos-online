@@ -13,6 +13,7 @@ import {
   buildClonedManualPlanVolumeRows,
   buildClonedStrengthItemRows,
   buildClonedDisciplineIntentRows,
+  buildClonedMiniSemanas,
   countUnavailableDayAssignments,
   type SourceMesocycleRow,
   type SourceMicrocycleRow,
@@ -631,5 +632,45 @@ describe("buildClonedManualPlanVolumeRows", () => {
       oldMicroIdToNewMicroId,
     );
     expect(rows).toEqual([]);
+  });
+});
+
+describe("buildClonedMiniSemanas (F6 · clonar copia la mini semana)", () => {
+  const sesion = {
+    id: "viejo-1",
+    dia: 2,
+    orden: 0,
+    disciplina: "ciclismo" as const,
+    tipo: "series" as const,
+    zonas: ["Z4" as const],
+    caracter: "base" as const,
+    duracionS: 3600,
+    nota: "sus series",
+  };
+  const mapa = new Map([
+    ["m1", "n1"],
+    ["m2", "n2"],
+  ]);
+
+  it("copia la de cada bloque que la tenía PROPIA, con ids nuevos y el resto igual", () => {
+    let k = 0;
+    const out = buildClonedMiniSemanas(
+      [
+        { mesocicloId: "m1", propia: true, sesiones: [sesion] },
+        { mesocicloId: "m2", propia: false, sesiones: [] },
+      ],
+      mapa,
+      () => `nuevo-${++k}`,
+    );
+    expect(out).toEqual([{ mesocicloId: "n1", sesiones: [{ ...sesion, id: "nuevo-1" }] }]);
+  });
+
+  it("una propia VACÍA también se copia (es la suya, no la de la temporada)", () => {
+    const out = buildClonedMiniSemanas([{ mesocicloId: "m2", propia: true, sesiones: [] }], mapa, () => "x");
+    expect(out).toEqual([{ mesocicloId: "n2", sesiones: [] }]);
+  });
+
+  it("un bloque que no está en el mapa se omite", () => {
+    expect(buildClonedMiniSemanas([{ mesocicloId: "otro", propia: true, sesiones: [sesion] }], mapa, () => "x")).toEqual([]);
   });
 });

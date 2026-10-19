@@ -17,10 +17,12 @@
  *     necesite el plan entero («Poner la semana», el mapa, el motor);
  *   · `leerMiniSemanaDelMesociclo(supabase, mesocycleId)` — la PROPIA de un
  *     bloque, o `null` si usa la de la temporada (o falta la migración);
- *   · `pinesQueRigenEnElBloque(supabase, { periodizationId, mesocycleId })` —
- *     los días de larga y calidad que rigen en el bloque: DERIVADOS de su mini
- *     semana si la tiene; si no, los de la temporada. Es lo que lee el «＋»
- *     (`cargarSemanaTipoDelDia`, sugeridor-de-huecos-datos.ts);
+ *   · `leerMiniSemanasParaElMapa(supabase, planIds)` — lo mismo, en tanda y
+ *     fail-soft, para los llamadores del mapa que no la pintan (la forma del
+ *     plan, la tabla del equipo, el plan del hueco);
+ *   · el «＋» NO pasa por aquí para los pines: lee las sesiones del día del
+ *     bloque con `leerMiniSemanaDelMesociclo` (`cargarReglasDelDia`,
+ *     sugeridor-de-huecos-datos.ts);
  *   · `guardarMiniSemana(supabase, { planId, mesocicloId, sesiones })` — la
  *     mini semana ENTERA del bloque tras un gesto (decisión 18: cada toque se
  *     guarda); al primer toque la deja como propia;
@@ -43,14 +45,13 @@
 
 import { VALID_ZONE_CODES } from "@/lib/library/types";
 import { isMissingColumnError, isMissingRelationError } from "./validation-queue";
-import { leerDayPreferences, type DayPreferenceItem, type DayPreferencesLeidas } from "./day-preferences";
+import { leerDayPreferences, type DayPreferenceItem } from "./day-preferences";
 import { zonaDeFocoAColumna, zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 import {
   CARACTERES_DE_SESION,
   DISCIPLINAS_DE_LA_MINI_SEMANA,
   TIPOS_DE_SESION,
   ordenarSesiones,
-  pinesDeLaMiniSemana,
   validarMiniSemana,
   type CaracterDeSesion,
   type DisciplinaDeLaMiniSemana,
@@ -211,6 +212,44 @@ export async function leerMiniSemanasDelPlan(supabase: SupabaseLike, planId: str
 }
 
 /**
+ * Las mini semanas de VARIOS planes para el MAPA (plan → bloques con su mini
+ * semana), en tanda y FAIL-SOFT: lo que no se pueda leer (tabla o columna sin
+ * migrar, un plan que falla) no aparece, y el mapa sigue como hasta ahora (la
+ * zona de foco y la mezcla de la casilla). Solo se leen a fondo los planes con
+ * algún bloque de mini semana propia. Lo usan los llamadores del mapa que no
+ * la pintan (la forma del plan, la tabla del equipo, el plan del hueco): para
+ * que su TSS previsto cuadre con el del mapa del plan. Nunca lanza.
+ */
+export async function leerMiniSemanasParaElMapa(
+  supabase: SupabaseLike,
+  planIds: readonly string[],
+): Promise<Map<string, MiniSemanaDelBloque[]>> {
+  const out = new Map<string, MiniSemanaDelBloque[]>();
+  const ids = [...new Set(planIds)];
+  try {
+    const conPropia = new Set<string>();
+    for (let i = 0; i < ids.length; i += 40) {
+      const { data, error } = await supabase
+        .from("mesocycles")
+        .select("id, periodization_id")
+        .in("periodization_id", ids.slice(i, i + 40))
+        .eq("semana_tipo_propia", true);
+      if (error) return out;
+      for (const f of (data ?? []) as Array<{ periodization_id: string }>) conPropia.add(f.periodization_id);
+    }
+    await Promise.all(
+      [...conPropia].map(async (planId) => {
+        const r = await leerMiniSemanasDelPlan(supabase, planId);
+        if (r.estado === "ok") out.set(planId, r.bloques);
+      }),
+    );
+  } catch {
+    // fail-soft: el mapa sin mini semanas es el de siempre.
+  }
+  return out;
+}
+
+/**
  * La mini semana PROPIA del bloque, o `miniSemana: null` si usa la de la
  * temporada (o si falta la migración: entonces rige la de la temporada, como
  * hasta hoy). Un fallo de lectura es `ok: false`.
@@ -229,25 +268,6 @@ export async function leerMiniSemanaDelMesociclo(
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : "Error de lectura" };
   }
-}
-
-/**
- * Los días de LARGA y CALIDAD que rigen en el bloque `mesocycleId` del plan
- * `periodizationId`: derivados de su mini semana si la tiene
- * (`pinesDeLaMiniSemana`); si no —o sin bloque, o sin la migración—, los de
- * la semana tipo de la temporada (`leerDayPreferences`).
- */
-export async function pinesQueRigenEnElBloque(
-  supabase: SupabaseLike,
-  args: { periodizationId: string; mesocycleId?: string | null },
-): Promise<DayPreferencesLeidas & { origen?: "mini_semana" | "temporada" }> {
-  if (args.mesocycleId) {
-    const m = await leerMiniSemanaDelMesociclo(supabase, args.mesocycleId);
-    if (!m.ok) return m;
-    if (m.miniSemana) return { ok: true, prefs: pinesDeLaMiniSemana(m.miniSemana.sesiones), origen: "mini_semana" };
-  }
-  const r = await leerDayPreferences(supabase, args.periodizationId);
-  return r.ok ? { ...r, origen: "temporada" } : r;
 }
 
 /** Que el bloque es de ESE plan (y visible para quien escribe: la RLS de `mesocycles`). */

@@ -56,6 +56,9 @@ import { isStrengthDoseTitle } from "./strength-volume";
 import { computeRestrictionWarnings, ENGINE_ENFORCED_RESTRICTION_KINDS, type EngineConstraints } from "@/lib/athletes/injuries";
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
 import { ctlAnclaDeHoy } from "./ctl-de-hoy";
+import { leerMiniSemanasDelPlan } from "./mini-semana-queries";
+import type { SesionTipo } from "./mini-semana";
+import { fotoDelPlanConLasMiniSemanas } from "./motor-de-la-mini-semana";
 
 export type FillFotoMode = "fill-empty" | "overwrite";
 
@@ -1069,7 +1072,23 @@ export async function fillFotoGridCore(
   // [it03: reducirlo por banda rompía esa coincidencia; la Z4 de carrera en
   //  corta la cubre el opener del taper — G3.]
   const longDayReservations = disciplines.filter((d) => d === "ciclismo" || d === "carrera").length;
-  const cells = computeZoneDistribution(weeks, {
+  // F6 · LA FOTO DERIVADA DE LA MINI SEMANA (propuesta mini-semana-mesociclo
+  // §5.1.1): en las semanas de un bloque con mini semana PROPIA, las celdas de
+  // los deportes de los que ella habla salen de sus sesiones (una sesión tipo
+  // = una sesión en su disciplina × zona), no de la doctrina — así no hay dos
+  // Fotos. Las celdas editadas a mano (`is_manual_override`) siguen mandando:
+  // las protege el paso 8, igual que siempre. FAIL-SOFT: sin la migración, o si
+  // no se puede leer, ningún bloque la tiene y la Foto es la de siempre.
+  const miniPorMeso = new Map<string, SesionTipo[]>();
+  {
+    const r = await leerMiniSemanasDelPlan(supabase, periodizationId);
+    if (r.estado === "error") {
+      console.error("[fillFotoGridCore] mini semanas sin leer — la Foto sale de la doctrina en todos los bloques", r.mensaje);
+    } else {
+      for (const b of r.bloques) if (b.propia && b.sesiones.length > 0) miniPorMeso.set(b.mesocicloId, b.sesiones);
+    }
+  }
+  const cellsDeLaDoctrina = computeZoneDistribution(weeks, {
     disciplines: [...disciplines],
     availableDaysCount,
     longDayReservations,
@@ -1080,6 +1099,11 @@ export async function fillFotoGridCore(
     disciplineZoneBias: intentHooks.disciplineZoneBias,
     disciplineQualityFreq: intentHooks.disciplineQualityFreq,
   });
+  const cells = fotoDelPlanConLasMiniSemanas(
+    cellsDeLaDoctrina,
+    microRows.filter((m) => computeSet.has(m.id)).map((m) => ({ microcycle_id: m.id, mesocycle_id: m.mesocycle_id })),
+    miniPorMeso,
+  );
 
   // 7. Map cells → rows (resolve discipline-specific zone_id).
   const now = new Date().toISOString();

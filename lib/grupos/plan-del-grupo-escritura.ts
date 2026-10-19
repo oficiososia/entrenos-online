@@ -269,6 +269,18 @@ export interface HuecoNuevo {
    * igual, sin él, y se avisa.
    */
   marcoEditado?: MarcoEditado | null;
+  /**
+   * El catálogo y sus traducciones YA leídos, para quien pone varios huecos de
+   * una vez («Poner la semana» del grupo): sin él, cada `ponerHueco` los lee
+   * otra vez para sacar la coordenada del entreno.
+   */
+  catalogo?: CatalogoPrecargado;
+}
+
+/** El índice del catálogo y las traducciones de `cargarTraducciones`, leídos una vez. */
+export interface CatalogoPrecargado {
+  index: Awaited<ReturnType<typeof cargarIndiceDelCatalogo>>;
+  traducciones: Awaited<ReturnType<typeof cargarTraducciones>>;
 }
 
 /** La fila sin `marco_editado` (la base no tiene la columna). */
@@ -330,8 +342,11 @@ async function semanaDelPlan(supabase: SupabaseLike, planId: string, microcycleI
 async function coordenadaParaHueco(
   supabase: SupabaseLike,
   workoutId: number,
+  precargado?: CatalogoPrecargado,
 ): Promise<Resultado<{ discipline: string; zone: string | null; family_id: string | null; peldano: number | null; nivel_ref: number | null }>> {
-  const [index, t] = await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
+  const [index, t] = precargado
+    ? [precargado.index, precargado.traducciones]
+    : await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
   const c = coordenadaDeEntreno(index, workoutId, t);
   if (!c) return { ok: false, error: "Ese entreno no está en tu biblioteca de escaleras." };
   const discipline = t.discCodigoPorId.get(c.disciplineId);
@@ -348,7 +363,7 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
   if (!(await semanaDelPlan(supabase, h.planId, h.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
   let fila: Record<string, unknown>;
   if (h.workoutId != null) {
-    const c = await coordenadaParaHueco(supabase, h.workoutId);
+    const c = await coordenadaParaHueco(supabase, h.workoutId, h.catalogo);
     if (!c.ok) return c;
     fila = { ...c.data, workout_id: h.workoutId, titulo: null };
   } else {

@@ -875,3 +875,122 @@ describe("softDays — transición «baja volumen e intensidad» (nada por encim
     expect(vacio).toEqual(sin);
   });
 });
+
+describe("scheduleWeek — PINES EXACTOS de la mini semana (F6, §5.1)", () => {
+  type S = PrescribedSession;
+  const exact = (s: S, day: number, orden = 0) => ({
+    discipline: s.discipline,
+    kind: "exact" as const,
+    dayOfWeek: day,
+    zone: s.zone,
+    orden,
+    sesionTipoId: s.sesionTipoId,
+  });
+  const dayOf = (r: ReturnType<typeof scheduleWeek>, s: S) => r.days.find((d) => d.sessions.includes(s))?.day;
+
+  it("dos duras de deportes distintos el mismo día: se respetan y NO se avisa (decisión 10, H4, H5)", () => {
+    const bici: S = { discipline: "ciclismo", zone: "Z4", sesionTipoId: "b" };
+    const nado: S = { discipline: "natacion", zone: "Z6", sesionTipoId: "n" };
+    const r = scheduleWeek([bici, nado], { pinnedDays: [exact(bici, 2, 0), exact(nado, 2, 1)] });
+    expect(dayOf(r, bici)).toBe(2);
+    expect(dayOf(r, nado)).toBe(2);
+    expect(r.warnings).toEqual([]);
+    // En SU orden dentro del día.
+    expect(r.days.find((d) => d.day === 2)!.sessions).toEqual([bici, nado]);
+  });
+
+  it("su orden del día manda sobre «la dura primero»", () => {
+    const suave: S = { discipline: "natacion", zone: "Z2", sesionTipoId: "a" };
+    const dura: S = { discipline: "carrera", zone: "Z5", sesionTipoId: "b" };
+    const r = scheduleWeek([dura, suave], { pinnedDays: [exact(suave, 3, 0), exact(dura, 3, 1)] });
+    expect(r.days.find((d) => d.day === 3)!.sessions).toEqual([suave, dura]);
+  });
+
+  it("dos duras del MISMO deporte a menos de 48 h: se respetan las dos y se avisa", () => {
+    const a: S = { discipline: "carrera", zone: "Z4", sesionTipoId: "a" };
+    const b: S = { discipline: "carrera", zone: "Z5", sesionTipoId: "b" };
+    const r = scheduleWeek([a, b], { pinnedDays: [exact(a, 2), exact(b, 3)] });
+    expect([dayOf(r, a), dayOf(r, b)]).toEqual([2, 3]);
+    expect(r.warnings.some((w) => w.includes("carrera") && w.includes("<2 días"))).toBe(true);
+  });
+
+  it("sin tope de sesiones por día: nado + carrera + bici el lunes (decisión 11, H6)", () => {
+    const s3: S[] = [
+      { discipline: "natacion", zone: "Z2", sesionTipoId: "1" },
+      { discipline: "carrera", zone: "Z1", sesionTipoId: "2" },
+      { discipline: "ciclismo", zone: "Z2", sesionTipoId: "3" },
+    ];
+    const r = scheduleWeek(s3, { pinnedDays: s3.map((s, i) => exact(s, 1, i)) });
+    expect(r.days.find((d) => d.day === 1)!.sessions).toEqual(s3);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("los 7 días con entreno se respetan (decisión 12: no se quita ninguno)", () => {
+    const s7: S[] = [1, 2, 3, 4, 5, 6, 7].map((d) => ({ discipline: "carrera", zone: "Z2", sesionTipoId: `d${d}` }));
+    const r = scheduleWeek(s7, { pinnedDays: s7.map((s, i) => exact(s, i + 1)) });
+    expect(s7.map((s) => dayOf(r, s))).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("dos largas del mismo deporte van cada una a su día; y la larga de natación existe (decisión 14, H1, H2)", () => {
+    const sab: S = { discipline: "ciclismo", zone: "Z2", isLong: true, sesionTipoId: "sab" };
+    const dom: S = { discipline: "ciclismo", zone: "Z2", isLong: true, sesionTipoId: "dom" };
+    const nado: S = { discipline: "natacion", zone: "Z2", isLong: true, sesionTipoId: "nado" };
+    const r = scheduleWeek([sab, dom, nado], { pinnedDays: [exact(sab, 6), exact(dom, 7), exact(nado, 1)] });
+    expect([dayOf(r, sab), dayOf(r, dom), dayOf(r, nado)]).toEqual([6, 7, 1]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("las guardas NO se relajan: día no disponible, sin piscina, víspera y transición ceden con aviso", () => {
+    const fuera: S = { discipline: "carrera", zone: "Z2", sesionTipoId: "fuera" };
+    const sinPiscina: S = { discipline: "natacion", zone: "Z2", allowedDays: [1, 3], sesionTipoId: "pisc" };
+    const enVispera: S = { discipline: "ciclismo", zone: "Z4", sesionTipoId: "visp" };
+    const enTransicion: S = { discipline: "carrera", zone: "Z5", sesionTipoId: "trans" };
+    const r = scheduleWeek([fuera, sinPiscina, enVispera, enTransicion], {
+      availableDays: [1, 2, 3, 4, 5, 6],
+      shieldedDays: [6],
+      softDays: [5],
+      pinnedDays: [exact(fuera, 7), exact(sinPiscina, 2), exact(enVispera, 6), exact(enTransicion, 5)],
+    });
+    expect(dayOf(r, fuera)).not.toBe(7);
+    expect(dayOf(r, sinPiscina)).not.toBe(2);
+    expect(dayOf(r, enVispera)).not.toBe(6);
+    expect(dayOf(r, enTransicion)).not.toBe(5);
+    expect(r.warnings.filter((w) => w.includes("mini semana del bloque"))).toHaveLength(4);
+  });
+
+  it("lo que la Foto trae de más va con la heurística y no pisa sus días con otra dura", () => {
+    const suya: S = { discipline: "ciclismo", zone: "Z4", sesionTipoId: "suya" };
+    const deMas: S = { discipline: "carrera", zone: "Z5" };
+    const r = scheduleWeek([suya, deMas], { pinnedDays: [exact(suya, 3)] });
+    expect(dayOf(r, suya)).toBe(3);
+    expect(dayOf(r, deMas)).not.toBe(3);
+  });
+
+  it("sin pines exactos, el mismo resultado que antes (decisión 17)", () => {
+    const sessions = [sess("carrera", "Z4"), sess("carrera", "Z2"), sess("ciclismo", "Z5"), sess("natacion", "Z2")];
+    const a = scheduleWeek(sessions.map((s) => ({ ...s })));
+    const b = scheduleWeek(sessions.map((s) => ({ ...s })), { pinnedDays: [] });
+    expect(b).toEqual(a);
+  });
+});
+
+describe("countPlacementBreaches — lo que puso su mini semana (F6)", () => {
+  it("dos duras de deportes distintos fijadas por él no cuentan; del mismo deporte, sí", () => {
+    const distintas = countPlacementBreaches([
+      { discipline: "ciclismo", zone: "Z4", day: 2, fijadaPorLaMiniSemana: true },
+      { discipline: "natacion", zone: "Z6", day: 2, fijadaPorLaMiniSemana: true },
+    ]);
+    expect(distintas.twoHardSameDay).toBe(0);
+    const mismas = countPlacementBreaches([
+      { discipline: "carrera", zone: "Z4", day: 2, fijadaPorLaMiniSemana: true },
+      { discipline: "carrera", zone: "Z5", day: 2, fijadaPorLaMiniSemana: true },
+    ]);
+    expect(mismas.twoHardSameDay).toBe(1);
+  });
+
+  it("tres sesiones suyas en un día no pasan el tope; con una del motor encima, sí", () => {
+    const tres = [1, 2, 3].map(() => ({ discipline: "carrera", zone: "Z2", day: 1, fijadaPorLaMiniSemana: true }));
+    expect(countPlacementBreaches(tres).overCapacity).toBe(0);
+    expect(countPlacementBreaches([...tres, { discipline: "natacion", zone: "Z2", day: 1 }]).overCapacity).toBe(1);
+  });
+});

@@ -69,6 +69,7 @@ import {
   buildClonedManualPlanVolumeRows,
   buildClonedStrengthItemRows,
   buildClonedDisciplineIntentRows,
+  buildClonedMiniSemanas,
   countUnavailableDayAssignments,
   correlateInsertedRows,
   microcycleKey,
@@ -108,6 +109,8 @@ import {
   type ParteNoCopiada,
 } from "@/lib/periodization/plan-warnings";
 import { registrarError } from "@/lib/errores-registro";
+import { guardarMiniSemana, leerMiniSemanasDelPlan } from "@/lib/periodization/mini-semana-queries";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import {
   clonarAVarios,
   nivelesUsados,
@@ -379,6 +382,20 @@ export async function clonePeriodizationToAthlete(
     sourceDisciplineIntents = (mdiRows ?? []) as SourceDisciplineIntentRow[];
   }
 
+  // 9b. La MINI SEMANA de cada bloque (F6, propuesta mini-semana-mesociclo
+  // §5.9): sin esto el clon la perdía en silencio. NO fatal: sin la
+  // migración todos los bloques usan la de la temporada (que ya se copia, paso
+  // de la semana tipo) y no hay nada que copiar; un fallo de lectura se anota.
+  let sourceMiniSemanas: MiniSemanaDelBloque[] = [];
+  {
+    const r = await leerMiniSemanasDelPlan(supabase, sourceId);
+    if (r.estado === "error") {
+      anota("la mini semana de cada bloque", "periodizacion.clonar.leer_mini_semana", r.mensaje);
+    } else {
+      sourceMiniSemanas = r.bloques;
+    }
+  }
+
   // 10. Detalle de fuerza (strength_session_items) — segunda pérdida
   // silenciosa: hoy solo sobrevive el `custom_description` resumen porque la
   // FK es dura a `workout_assignments.id` (el id VIEJO). Se leen ahora
@@ -634,6 +651,20 @@ export async function clonePeriodizationToAthlete(
           { filas: intentRows.length },
         );
       }
+    }
+  }
+
+  // La MINI SEMANA de cada bloque que la tenía propia (F6): con ids nuevos y
+  // por el mismo escritor del panel (`guardarMiniSemana`: valida y deja la
+  // marca `semana_tipo_propia`). Antes de cualquier resembrado del plan, para
+  // que la Foto de esos bloques salga de ella.
+  for (const m of buildClonedMiniSemanas(sourceMiniSemanas, oldMesoIdToNewMesoId, () => crypto.randomUUID())) {
+    const g = await guardarMiniSemana(supabase, { planId: newPeriodizationId, mesocicloId: m.mesocicloId, sesiones: m.sesiones });
+    if (!g.ok) {
+      anota("la mini semana de cada bloque", "periodizacion.clonar.escribir_mini_semana", g.error, {
+        mesocycle_id: m.mesocicloId,
+        sesiones: m.sesiones.length,
+      });
     }
   }
 

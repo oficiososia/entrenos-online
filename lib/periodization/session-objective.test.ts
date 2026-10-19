@@ -53,3 +53,42 @@ describe("deriveSessionObjective — calidad (Z3-Z8) por fase", () => {
     expect(deriveSessionObjective({ discipline: "carrera", zone: "Z5", phase: "build", levelN: 8 }).levelN).toBe(8);
   });
 });
+
+describe("deriveSessionObjective — con la mini semana (F6: tipo y carácter)", () => {
+  it("larga → salida larga en CUALQUIER disciplina, natación incluida (H1)", () => {
+    const o = deriveSessionObjective({ discipline: "natacion", zone: "Z2", phase: "build", levelN: 5, tipo: "larga" });
+    expect(o).toMatchObject({ objectiveCode: "salida_larga", isLong: true, baseFunction: "salida_larga", label: "Nado largo continuo" });
+  });
+
+  it("el tipo manda sobre el marcador inferido: una suave no es la larga aunque llegue marcada", () => {
+    const o = deriveSessionObjective({ discipline: "ciclismo", zone: "Z2", levelN: 5, isLong: true, tipo: "suave" });
+    expect(o).toMatchObject({ objectiveCode: "base_aerobica", isLong: false });
+  });
+
+  it("técnica → la función técnica (que hasta hoy nunca se producía, H12)", () => {
+    const o = deriveSessionObjective({ discipline: "natacion", zone: "Z1", levelN: 5, tipo: "tecnica" });
+    expect(o).toMatchObject({ objectiveCode: "tecnica", baseFunction: "tecnica", isLong: false });
+  });
+
+  it("series: el carácter de la sesión manda sobre la fase del bloque (§4.2)", () => {
+    const base = deriveSessionObjective({ discipline: "ciclismo", zone: "Z4", phase: "build", levelN: 5, tipo: "series", caracter: "base" });
+    const esp = deriveSessionObjective({ discipline: "ciclismo", zone: "Z4", phase: "base", levelN: 5, tipo: "series", caracter: "especifico" });
+    expect(base.objectiveCode).toBe("desarrollo_progresion");
+    expect(esp.objectiveCode).toBe("desarrollo_generico");
+  });
+
+  it("sin carácter, la fase del bloque; y la descarga sigue aligerando a Activar (decisión 6)", () => {
+    expect(deriveSessionObjective({ discipline: "carrera", zone: "Z5", phase: "peak", levelN: 5, tipo: "series" }).objectiveCode).toBe(
+      "desarrollo_habilidad",
+    );
+    expect(
+      deriveSessionObjective({ discipline: "carrera", zone: "Z5", phase: "base", levelN: 5, tipo: "series", caracter: "base", microcycleType: "REC" })
+        .objectiveCode,
+    ).toBe("desarrollo_activar");
+  });
+
+  it("una larga que él puso por encima de Z2 sigue siendo SU larga, con objetivo de calidad", () => {
+    const o = deriveSessionObjective({ discipline: "ciclismo", zone: "Z3", phase: "base", levelN: 5, tipo: "larga" });
+    expect(o).toMatchObject({ isLong: true, objectiveCode: "desarrollo_progresion", baseFunction: null });
+  });
+});

@@ -334,3 +334,20 @@ describe("plan deea0d1f, semanas 1-4: Foto, mapa y análisis dicen el MISMO TSB"
     expect(Math.abs(Math.round(reiniciado.tsb * 10) / 10 - tsb1)).toBeGreaterThan(0.5);
   });
 });
+
+describe("las mini semanas del plan entran en la forma", () => {
+  it("el TSS previsto es el del mapa CON sus mini semanas (un bloque de solo suaves es «sin carga»)", () => {
+    const sin = formaDelPlanLeido(leido(false));
+    const suaves = (["natacion", "ciclismo", "carrera"] as const).map((disciplina, i) => ({
+      id: `s${i}`, dia: i + 1, orden: 0, disciplina, tipo: "suave" as const, zonas: [], caracter: null, duracionS: null, nota: null,
+    }));
+    const con = formaDelPlanLeido({
+      ...leido(false),
+      miniSemanas: [{ mesocicloId: "d45b6be6", inicio: "2026-10-19", fin: "2026-11-15", propia: true, sesiones: suaves }],
+    });
+    if (sin.estado !== "ok" || con.estado !== "ok") throw new Error("plan");
+    expect(con.mapa.semanas[0]!.tss).toBeLessThan(sin.mapa.semanas[0]!.tss);
+    // Los bloques sin mini semana propia no cambian.
+    expect(con.mapa.semanas[5]!.tss).toBe(sin.mapa.semanas[5]!.tss);
+  });
+});

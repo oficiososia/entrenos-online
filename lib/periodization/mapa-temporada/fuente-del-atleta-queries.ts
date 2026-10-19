@@ -56,6 +56,8 @@ import { arranqueDelPmc } from "@/lib/strava/metrics";
 import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-sql";
 import { borradorDesdeGuardado } from "./cambios-de-bloques";
 import type { SupabaseLike } from "./casillas-queries";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
+import { leerMiniSemanasParaElMapa } from "@/lib/periodization/mini-semana-queries";
 import { leerEstructurasGuardadas, type ResultadoEstructura } from "./estructura-guardada-queries";
 import { mapaDelBorrador } from "./fuente";
 import {
@@ -218,6 +220,8 @@ export async function leerCargaDeVentanas(
   items: ReadonlyArray<{ athleteId: string; ventana: VentanaDeCarga; base: Parameters<typeof atletaDelMapa>[0] }>,
   estructuras: ReadonlyMap<string, ResultadoEstructura>,
   mezclas: ReadonlyMap<string | null, MezclasLeidas>,
+  /** Las mini semanas de los planes del hueco (plan → bloques), si se leyeron: el TSS de esos días cuadra con el mapa de ese plan. */
+  miniSemanasPorPlan: ReadonlyMap<string, MiniSemanaDelBloque[]> = new Map(),
 ): Promise<Map<string, CargaDeLaVentana>> {
   const pedidos: LoPuestoPedido[] = [];
   for (const { athleteId, ventana: vc } of items) {
@@ -263,6 +267,7 @@ export async function leerCargaDeVentanas(
           grupo: { horas: suyo.horas, ciclo: suyo.ciclo },
           carrerasDelGrupo: suyo.carreras,
           mezclasPorBanda: mz.mezclasPorBanda,
+          miniSemanas: miniSemanasPorPlan.get(otro.id) ?? null,
         });
         for (const d of mapa.dias) {
           if (d.fecha < hueco.desde || d.fecha > hueco.hasta || d.fecha < otro.start_date || d.fecha > otro.end_date) continue;
@@ -360,7 +365,10 @@ export async function leerMapasDeAtletas(
     const desdeCarreras = preparados.reduce((m, p) => (p.desdeCarreras < m ? p.desdeCarreras : m), preparados[0]!.desdeCarreras);
     const pmcPedidos = conFicha.filter((id) => !opts.pmcPorAtleta?.has(id));
 
-    const [grupos, efectivas, cargaLeida, t, mezclasLeidas, estructuras, vinculos] = await Promise.all([
+    // Las mini semanas del plan abierto y de los del hueco (fail-soft): su TSS previsto cuadra con el mapa.
+    const planesConMini = new Set<string>();
+    for (const p of preparados) for (const plan of [p.elegido, ...p.delHueco]) if (plan) planesConMini.add(plan.id);
+    const [grupos, efectivas, cargaLeida, t, mezclasLeidas, estructuras, vinculos, miniSemanas] = await Promise.all([
       leerPertenenciasDeVariosConFallo(supabase, conFicha),
       leerCarrerasEfectivasDeVarios<ParticipacionLeida>(supabase, conFicha, COLUMNAS_CARRERA, { desde: desdeCarreras }),
       pmcPedidos.length > 0 ? leerCargaDeAtletas(supabase as SupabaseClient<Database>, pmcPedidos, arranqueDelPmc(hoy)) : Promise.resolve(null),
@@ -372,6 +380,7 @@ export async function leerMapasDeAtletas(
         : Promise.all(preparados.map(async (p) => [p.elegido?.id ?? "", await leerVinculoConElGrupo(supabase, p.elegido?.group_plan_id)] as const)).then(
             (xs) => new Map(xs),
           ),
+      leerMiniSemanasParaElMapa(supabase, [...planesConMini]),
     ]);
     const niveles = await nivelesDeAtletas(supabase, conFicha, t);
     const mezclas = new Map(mezclasLeidas);
@@ -398,6 +407,7 @@ export async function leerMapasDeAtletas(
       preparados.map((p) => ({ athleteId: p.pedido.athleteId, ventana: p, base: baseDe(p) })),
       estructuras,
       mezclas,
+      miniSemanas,
     );
 
     /* ── Cada atleta ─────────────────────────────────────────────────────── */
@@ -467,6 +477,7 @@ export async function leerMapasDeAtletas(
         avisosDeLectura,
         forma,
         avisosDeForma,
+        ...(p.elegido && miniSemanas.has(p.elegido.id) ? { miniSemanas: miniSemanas.get(p.elegido.id)! } : {}),
         // Las del plan entero solo con la ventana del plan (la del roster es un trozo).
         ...(plan && opts.ventanaDeLoPuesto !== "semanasHastaHoy" && leidoPuesto
           ? { asignacionesDelPlan: leidoPuesto.ok ? (leidoPuesto.porPlan.get(plan.id) ?? []) : null }

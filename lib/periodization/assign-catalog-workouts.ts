@@ -194,6 +194,11 @@ import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 import { repartirPresupuestoDeLaSemana, type SesionAlPresupuesto } from "./duracion-al-presupuesto";
 import type { EngineConstraints, RestrictionDiscipline } from "@/lib/athletes/injuries";
 import { bloqueNDeLosNiveles, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
+import { leerMiniSemanasDelPlan } from "./mini-semana-queries";
+import { resumenDeLaMiniSemana, type SesionTipo } from "./mini-semana";
+import { duracionesDeLaMiniSemana } from "./motor-de-la-mini-semana";
+import { leerFactoresDeDescarga } from "./factor-de-descarga-queries";
+import { factorDeDescarga } from "./factor-de-descarga";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -527,6 +532,16 @@ export type AssignResult =
         avisosTransicionSuave: string[];
       };
       /**
+       * F6 · MINI SEMANA (docs/specs/mini-semana-mesociclo/propuesta.md §5.1):
+       * semanas del alcance cuyo bloque tiene mini semana PROPIA (van con pines
+       * exactos, objetivo por tipo/carácter y duraciones de `repartirLasHoras`);
+       * de ellas, las que entrenan más días de los que la doctrina deja sin
+       * marcar (decisión 12: se respetan y se marcan), y las que se pasan de
+       * las horas del mapa sin poder ceder más (`excesoS` > 0, §5.8).
+       * Ausente = ninguna semana del alcance tenía mini semana.
+       */
+      miniSemana?: { semanas: number; semanasConDiasDeMas: number; semanasQueSePasanDelMapa: number };
+      /**
        * BRECHA DE NIVEL, agregada por (disciplina, zona, nivel entregado): las
        * coordenadas del ALCANCE cuya biblioteca no tenía el nivel del atleta y
        * que `resolveCatalogWorkout` sirvió con otro (sus dos últimos tiers no
@@ -691,8 +706,11 @@ export interface AssignDaysOptions {
  * `plan_warnings` con el día y el motivo.
  */
 export function assignDays(
-  scheduleDays: Array<{ day: number; sessions: Array<{ discipline: string; zone: string }> }>,
-  sessions: Array<{ discipline: string; zone: string; isLong?: boolean }>,
+  scheduleDays: Array<{
+    day: number;
+    sessions: Array<{ discipline: string; zone: string; isLong?: boolean; sesionTipoId?: string }>;
+  }>,
+  sessions: Array<{ discipline: string; zone: string; isLong?: boolean; sesionTipoId?: string }>,
   availableDays: number[],
   options?: AssignDaysOptions,
 ): number[] {
@@ -706,9 +724,15 @@ export function assignDays(
   const load = new Map<number, number>();
   const hardDays = new Set<number>();
   const daysByDisc = new Map<string, number[]>();
+  // La clave lleva si es LA LARGA (y, con mini semana, QUÉ sesión tipo es):
+  // sin eso, una larga y un rodaje de la misma disciplina y zona se cambiaban
+  // el día por orden de aparición — la larga fijada el domingo acababa
+  // escrita el martes con la duración de la larga, y el rodaje el domingo.
+  const keyOf = (s: { discipline: string; zone: string; isLong?: boolean; sesionTipoId?: string }): string =>
+    `${s.discipline}|${s.zone}|${s.isLong === true ? "L" : ""}|${s.sesionTipoId ?? ""}`;
   for (const d of scheduleDays) {
     for (const s of d.sessions) {
-      const k = `${s.discipline}|${s.zone}`;
+      const k = keyOf(s);
       const q = queue.get(k);
       if (q) q.push(d.day);
       else queue.set(k, [d.day]);
@@ -730,7 +754,7 @@ export function assignDays(
 
   const out: number[] = [];
   sessions.forEach((s, i) => {
-    const q = queue.get(`${s.discipline}|${s.zone}`);
+    const q = queue.get(keyOf(s));
     if (q && q.length > 0) {
       out.push(q.shift()!);
       return;
@@ -1524,6 +1548,30 @@ export async function assignCatalogWorkouts(
   const phaseCodeById = new Map<number, string>(((phaseRows ?? []) as Array<{ id: number; code: string }>).map((p) => [p.id, p.code]));
   const phaseByMeso = new Map(mesos.map((m) => [m.id, phaseCodeById.get(m.phase_id) ?? "base"] as const));
 
+  // F6 · LA MINI SEMANA DE CADA BLOQUE (mini-semana-queries.ts): solo los
+  // bloques con la suya PROPIA; los demás usan la semana tipo de la temporada
+  // (`pinnedDays`, arriba) y todo lo de siempre (decisión 17). FAIL-SOFT: sin
+  // la migración, o si no se puede leer, ningún bloque la tiene — se dice en
+  // el log y el motor sigue como hasta hoy (nunca escribe con una mini semana
+  // a medio leer). Con alguna, se lee también el ajuste de la descarga de esos
+  // bloques: baja SUS duraciones en la semana de descarga (decisión 6).
+  const miniPorMeso = new Map<string, SesionTipo[]>();
+  {
+    const r = await leerMiniSemanasDelPlan(supabase, periodizationId);
+    if (r.estado === "error") {
+      console.error("[assignCatalogWorkouts] mini semanas sin leer — el motor sigue con la semana tipo de la temporada", r.mensaje);
+    } else {
+      for (const b of r.bloques) if (b.propia && b.sesiones.length > 0) miniPorMeso.set(b.mesocicloId, b.sesiones);
+    }
+  }
+  const ajusteDeDescargaPorMeso =
+    miniPorMeso.size > 0 ? (await leerFactoresDeDescarga(supabase, [...miniPorMeso.keys()])).porBloque : new Map<string, number>();
+  const discIdByCode = new Map<string, number>();
+  for (const [id, code] of discCodeById) discIdByCode.set(code, id);
+  let semanasConMiniSemana = 0;
+  let semanasConDiasDeMas = 0;
+  let semanasQueSePasanDelMapa = 0;
+
   const { data: microRows } = await supabase
     .from("microcycles")
     .select("id, week_start, microcycle_type, mesocycle_id, target_tss")
@@ -1961,6 +2009,8 @@ export async function assignCatalogWorkouts(
       const zone = zoneCodeById.get(c.zone_id);
       if (disc && zone) zoneCounts.push({ discipline: disc, zone, count: c.planned_sessions_count });
     }
+    // F6 · la mini semana propia del bloque de esta semana (o ninguna).
+    const miniSemana = miniPorMeso.get(micro.mesocycle_id) ?? null;
     const built = buildWeekSchedule({
       zoneCounts,
       phase,
@@ -1968,6 +2018,7 @@ export async function assignCatalogWorkouts(
       levelN: repLevelN,
       availableDays: weekAvailableDays,
       pinnedDays,
+      miniSemana,
       // F1 · LESIÓN/MATERIAL: días de piscina de la ficha — solo afecta a la
       // colocación de las sesiones de natación (ver build-week-schedule.ts).
       poolDays: poolDaysForSwim,
@@ -1985,7 +2036,7 @@ export async function assignCatalogWorkouts(
 
     // Orden canónico de sesiones (el mismo en que se crean) → coordenada + semilla.
     const weekIndex = weekIndexByMicro.get(microId) ?? 0;
-    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number; isLong: boolean; baseFunction: BaseFunction | null }> = [];
+    const order: Array<{ c: (typeof cells)[number]; zoneCode: string; discCode: string; objectiveId: number | null; seed: number; isLong: boolean; baseFunction: BaseFunction | null; sesionTipoId?: string }> = [];
     // Contador plano alineado con built.sessions: buildWeekSchedule expande
     // `zoneCounts` (que viene de este MISMO `cells`, mismo orden, mismo conteo
     // por celda — ver zoneCounts arriba) en sesiones 1:1, así que el índice
@@ -2025,7 +2076,13 @@ export async function assignCatalogWorkouts(
         // de conocer `isLong`, así que nunca podía producir `salida_larga` — la
         // función se perdía aquí incluso antes de llegar al catálogo.
         const baseFunction = bs?.baseFunction ?? null;
-        order.push({ c, zoneCode, discCode, objectiveId, seed: weekIndex + sessionIdx * 37, isLong, baseFunction });
+        // F6 · una sesión de la mini semana trae SU objetivo (tipo + carácter,
+        // derivado en `buildWeekSchedule`), no el de la celda; las demás, el
+        // de siempre (decisión 17).
+        const sesionTipoId = bs?.sesionTipoId != null && bs.discipline === discCode && bs.zone === zoneCode ? bs.sesionTipoId : undefined;
+        const objectiveIdDeLaSesion =
+          sesionTipoId != null && bs?.objectiveCode ? (objectiveIdByCode.get(bs.objectiveCode) ?? null) : objectiveId;
+        order.push({ c, zoneCode, discCode, objectiveId: objectiveIdDeLaSesion, seed: weekIndex + sessionIdx * 37, isLong, baseFunction, sesionTipoId });
         sessionIdx++;
       }
     }
@@ -2045,6 +2102,8 @@ export async function assignCatalogWorkouts(
       restrictionCapped: boolean;
       day: number;
       isLong: boolean;
+      /** F6 · la sesión tipo de la mini semana de la que sale (ausente = sin mini semana). */
+      sesionTipoId?: string;
       /**
        * Dosis EN TIEMPO de la pieza servida (`workout_blocks.
        * target_duration_seconds`). `null` = se mide en metros o es generada.
@@ -2155,6 +2214,7 @@ export async function assignCatalogWorkouts(
           restrictionCapped: false,
           day: 0,
           isLong: o.isLong,
+          sesionTipoId: o.sesionTipoId,
           catalogDurationS: null,
           generatedSession: res.generatedSession,
         });
@@ -2328,6 +2388,7 @@ export async function assignCatalogWorkouts(
         restrictionCapped,
         day: 0,
         isLong: o.isLong,
+        sesionTipoId: o.sesionTipoId,
         catalogDurationS: block.targetDurationS ?? null,
         // J5: si el nivel entregado quedó por encima del tope, la nota de
         // abajo lo cuenta con el nivel REAL del bloque, no con la zona.
@@ -2367,7 +2428,7 @@ export async function assignCatalogWorkouts(
     );
     const days = assignDays(
       built.days,
-      placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode, isLong: p.isLong })),
+      placed.map((p) => ({ discipline: p.discCode, zone: p.zoneCode, isLong: p.isLong, sesionTipoId: p.sesionTipoId })),
       // J1: el pool del desborde son los días de la semana SIN los reservados
       // — el día del evento no existe ni para el desborde.
       weekAvailableDays,
@@ -2416,11 +2477,16 @@ export async function assignCatalogWorkouts(
     // AUDITORÍA DEL RESULTADO (no de la intención): qué reglas quedan rotas en
     // los días que de verdad se van a escribir. Sustituye al recuento mudo de
     // "semanas con aviso": aquí ya se sabe el día y el motivo.
+    // F6: lo que su mini semana puso en ese día (y allí quedó) no cuenta como
+    // regla rota por juntar duras de deportes distintos ni por pasar del tope
+    // de sesiones (decisiones 10 y 11); lo del mismo deporte, sí.
+    const diaDeLaSesionTipo = new Map((miniSemana ?? []).map((s) => [s.id, s.dia] as const));
     const weekPlaced: PlacedSession[] = placed.map((p, k) => ({
       discipline: p.discCode,
       zone: p.zoneCode,
       day: p.day,
       allowedDays: allowedDaysBySession[k],
+      fijadaPorLaMiniSemana: p.sesionTipoId != null && diaDeLaSesionTipo.get(p.sesionTipoId) === p.day,
     }));
     const weekBreaches = countPlacementBreaches(weekPlaced, {
       maxSessionsPerDay: DEFAULT_MAX_SESSIONS_PER_DAY,
@@ -2465,6 +2531,41 @@ export async function assignCatalogWorkouts(
     //     queda. Lo que el entrenador ya tenía en la semana (completar)
     //     también ocupa presupuesto.
     const plannedDurationByIdx = new Map<number, number | null>();
+    // F6 · LAS DURACIONES DE LA MINI SEMANA (§5.8, `repartirLasHoras`): las
+    // suyas mandan (bajadas por la descarga, decisión 6), las que no tienen las
+    // reparte el sistema con las horas del mapa de esta semana. Entran como
+    // FIJAS en el reparto de abajo: lo que la Foto traiga de más se ajusta a lo
+    // que quede.
+    const duracionMini = new Map<string, number>();
+    if (miniSemana) {
+      semanasConMiniSemana += 1;
+      if (resumenDeLaMiniSemana(miniSemana).diasDeMas > 0) semanasConDiasDeMas += 1;
+      const presupuestoPorDeporteS: Partial<Record<"natacion" | "ciclismo" | "carrera", number>> = {};
+      const largaPorDeporteS: Partial<Record<"natacion" | "ciclismo" | "carrera", number>> = {};
+      let presupuestoTotalS: number | undefined = 0;
+      for (const d of ["natacion", "ciclismo", "carrera"] as const) {
+        if (!miniSemana.some((s) => s.disciplina === d)) continue;
+        const discId = discIdByCode.get(d);
+        const b = discId != null ? budgetSByMicroDisc.get(`${microId}|${discId}`) : undefined;
+        if (b != null) {
+          presupuestoPorDeporteS[d] = b;
+          if (presupuestoTotalS != null) presupuestoTotalS += b;
+        } else presupuestoTotalS = undefined; // Sin horas de un deporte no se comprueba el tope.
+        const larga = longTargetIndex.get(`${microId}|${d}`);
+        if (larga != null && larga > 0) largaPorDeporteS[d] = larga;
+      }
+      const d = duracionesDeLaMiniSemana({
+        sesiones: miniSemana,
+        presupuestoTotalS: presupuestoTotalS != null && presupuestoTotalS > 0 ? presupuestoTotalS : undefined,
+        presupuestoPorDeporteS,
+        largaPorDeporteS,
+        descarga: isDeloadWeek
+          ? { factor: factorDeDescarga(pos.loadWeeks, ajusteDeDescargaPorMeso.get(micro.mesocycle_id) ?? null) }
+          : null,
+      });
+      for (const [id, s] of d.porSesion) duracionMini.set(id, s);
+      if (d.excesoS > 0) semanasQueSePasanDelMapa += 1;
+    }
     {
       const idxByDisc = new Map<number, number[]>();
       placed.forEach((p, k) => {
@@ -2475,6 +2576,7 @@ export async function assignCatalogWorkouts(
       const existentesSemana = microId === completarId ? completarExistentes : [];
       for (const [discId, idxs] of idxByDisc) {
         const vispera = new Map<number, number>();
+        const deLaMiniPorIdx = new Map<number, number>();
         const sesiones: SesionAlPresupuesto[] = idxs.map((k) => {
           const p = placed[k]!;
           const longS = resolveLongDurationOverride(p.isLong, microId, p.discCode, longTargetIndex);
@@ -2486,6 +2588,12 @@ export async function assignCatalogWorkouts(
             const topeS = Math.min(longS ?? VISPERA_ACTIVACION_TOPE_MIN * 60, VISPERA_ACTIVACION_TOPE_MIN * 60);
             vispera.set(k, topeS);
             return { papel: "fija", segundos: topeS };
+          }
+          // F6: la de su mini semana es fija (la suya o la que repartió el sistema).
+          const deLaMini = p.sesionTipoId != null ? duracionMini.get(p.sesionTipoId) : undefined;
+          if (deLaMini != null) {
+            deLaMiniPorIdx.set(k, deLaMini);
+            return { papel: "fija", segundos: deLaMini };
           }
           if (longS != null) {
             return {
@@ -2507,7 +2615,7 @@ export async function assignCatalogWorkouts(
           [...sesiones, ...yaPuestas],
         );
         idxs.forEach((k, j) => {
-          plannedDurationByIdx.set(k, vispera.get(k) ?? reparto[j] ?? null);
+          plannedDurationByIdx.set(k, vispera.get(k) ?? deLaMiniPorIdx.get(k) ?? reparto[j] ?? null);
         });
       }
     }
@@ -2695,6 +2803,9 @@ export async function assignCatalogWorkouts(
     restrictedZoneCapGapCount,
     schedWarningWeeks,
     reservaDeCarrera: { semanasConDiaReservado, avisosVisperaIntermedia, avisosTransicionSuave },
+    ...(semanasConMiniSemana > 0
+      ? { miniSemana: { semanas: semanasConMiniSemana, semanasConDiasDeMas, semanasQueSePasanDelMapa } }
+      : {}),
     placementBreaches,
     deleted: engineOwned.length,
     preserved: survivors.length,

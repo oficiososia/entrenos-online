@@ -41,7 +41,9 @@ import { nivelDeReferencia } from "@/lib/grupos/sugeridor-del-grupo";
 import { dayOffsetInWeek } from "./duplicate-week";
 import { cargarEstructuraDelPlan, cargarIndiceDelCatalogo } from "./duplicar-semanas";
 import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
-import { diasDelAtleta } from "./horas-del-bloque";
+import { diasDelAtleta, horasDelAtleta } from "./horas-del-bloque";
+import { horasDeLaSemana, type HorasDeLaSemana } from "./horas-de-poner-la-semana";
+import { leerEstructuraGuardada } from "./mapa-temporada/estructura-guardada-queries";
 import { leerMiniSemanaDelMesociclo } from "./mini-semana-queries";
 import { isWeekLived } from "./plan-temporal-state";
 import { escaleraDelNivel } from "./progresion-por-orden";
@@ -139,8 +141,56 @@ interface Cargado {
   planId: string;
   entrada: EntradaDePoner;
   index: Awaited<ReturnType<typeof cargarIndiceDelCatalogo>>;
+  /** Las traducciones ya leídas: el grupo las pasa a `ponerHueco` para no releer el catálogo en cada hueco. */
+  traducciones: Awaited<ReturnType<typeof cargarTraducciones>>;
   semanaDelBloque: number;
   esDescarga: boolean;
+  /** Lo que el reparto de las horas dice de la semana; `null` = no se pudo resolver (se pone como antes). */
+  horas: HorasDeLaSemana | null;
+}
+
+/**
+ * Las horas de la semana y su reparto entre las sesiones tipo (ver
+ * `horas-de-poner-la-semana.ts`). FAIL-SOFT: lo que no se pueda leer o calcular
+ * es `null` y las duraciones quedan como estaban (la suya o la del entreno).
+ */
+async function resolverLasHoras(
+  supabase: SupabaseLike,
+  a: {
+    planId: string;
+    weekStart: string;
+    sesiones: EntradaDePoner["sesiones"];
+    horasDeReferencia: number | null;
+    cicloDeQuienManda: number | null;
+    descarga: boolean;
+    loadWeeksInBlock: number;
+  },
+): Promise<HorasDeLaSemana | null> {
+  try {
+    const { data, error } = await supabase
+      .from("periodizations")
+      .select("start_date, end_date, recovery_cycle_weeks_override")
+      .eq("id", a.planId)
+      .maybeSingle();
+    const plan = data as { start_date: string; end_date: string; recovery_cycle_weeks_override: number | null } | null;
+    if (error || !plan) return null;
+    const est = await leerEstructuraGuardada(supabase, { id: a.planId, start_date: plan.start_date, end_date: plan.end_date }, async () => ({
+      porSemana: new Map<string, number>(),
+      error: null,
+    }));
+    if (!est.ok) return null;
+    return horasDeLaSemana({
+      sesiones: a.sesiones,
+      guardado: est.data.guardado,
+      weekStart: a.weekStart,
+      horasDeReferencia: a.horasDeReferencia,
+      ciclo: plan.recovery_cycle_weeks_override ?? a.cicloDeQuienManda,
+      descarga: a.descarga,
+      loadWeeksInBlock: a.loadWeeksInBlock,
+    });
+  } catch {
+    return null;
+  }
 }
 
 function eleccionesAMapa(e: PeticionDePoner["elecciones"]): Map<string, number> {
@@ -203,6 +253,8 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
   let diasDePiscina: number[] | null = null;
   let reserva: EntradaDePoner["reserva"] = null;
   let yaPuesto: EntradaDePoner["yaPuesto"] = [];
+  let horasDeReferencia: number | null = null;
+  let cicloDeQuienManda: number | null = null;
 
   if (destino === "atleta") {
     const [nv, ath, pert, restr, asig] = await Promise.all([
@@ -222,6 +274,15 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
     // La piscina viene de su ficha: no leerla NO es «sin restricciones».
     if (restr.status === "unknown") return { ok: false, error: "No he podido leer la ficha del atleta." };
     niveles = nv.get(atletaId!) ?? {};
+    // Sus horas por defecto (grupo → ficha): fail-soft, la ficha se lee aparte para no tumbar lo demás.
+    try {
+      const f = await supabase.from("athletes").select("weekly_hours_target").eq("id", atletaId!).maybeSingle();
+      const h = (f.data as { weekly_hours_target: unknown } | null)?.weekly_hours_target;
+      horasDeReferencia = horasDelAtleta(typeof h === "string" ? Number(h) : (h as number | null | undefined), pert).horas;
+      cicloDeQuienManda = pert?.grupo.recovery_cycle_weeks ?? null;
+    } catch {
+      horasDeReferencia = null;
+    }
     const dias = diasDelAtleta((ath.data as { available_days: number[] | null } | null)?.available_days, pert).dias;
     diasEntrenables = dias ? dias.filter((d) => d >= 1 && d <= 7) : null;
     diasDePiscina = restr.status === "ok" ? (restr.constraints.poolDays ?? null) : null;
@@ -260,6 +321,15 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
       for (const [dc, n] of Object.entries(nv)) if (typeof n === "number") porDisciplina.set(dc, [...(porDisciplina.get(dc) ?? []), n]);
     }
     for (const d of ["natacion", "ciclismo", "carrera"]) niveles[d] = nivelDeReferencia(porDisciplina.get(d) ?? []);
+    try {
+      const g = await supabase.from("athlete_groups").select("weekly_hours_target, recovery_cycle_weeks").eq("id", grupoId!).maybeSingle();
+      const gd = g.data as { weekly_hours_target: unknown; recovery_cycle_weeks: number | null } | null;
+      const h = typeof gd?.weekly_hours_target === "string" ? Number(gd.weekly_hours_target) : (gd?.weekly_hours_target as number | null | undefined);
+      horasDeReferencia = h != null && Number.isFinite(h) && h > 0 ? h : null;
+      cicloDeQuienManda = gd?.recovery_cycle_weeks ?? null;
+    } catch {
+      horasDeReferencia = null;
+    }
     const dias = (grupo.data as { available_days: number[] | null } | null)?.available_days;
     diasEntrenables = Array.isArray(dias) && dias.length > 0 ? dias.filter((d) => d >= 1 && d <= 7) : null;
     const semanaPorId = new Map(estructura.semanas.map((s) => [s.id, s.week_start] as const));
@@ -269,6 +339,15 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
       .map((h) => ({ dia: h.dia, disciplina: h.disciplina }));
   }
 
+  const horas = await resolverLasHoras(supabase, {
+    planId: p.planId,
+    weekStart: m.week_start,
+    sesiones: mini.miniSemana.sesiones,
+    horasDeReferencia,
+    cicloDeQuienManda,
+    descarga: sitio.deload,
+    loadWeeksInBlock: sitio.loadWeeksInBlock,
+  });
   const entrada: EntradaDePoner = {
     sesiones: mini.miniSemana.sesiones,
     weekStart: m.week_start,
@@ -287,8 +366,10 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
     },
     niveles,
     elecciones: eleccionesAMapa(p.elecciones),
+    // Las que fijó él mandan; el resto, lo que reparte el mapa. Sin horas resueltas, como antes.
+    ...(horas ? { duracionDe: (s: EntradaDePoner["sesiones"][number]) => horas.duracionPorSesion.get(s.id) ?? s.duracionS } : {}),
   };
-  return { ok: true, data: { destino, planId: p.planId, entrada, index, semanaDelBloque: sitio.weekInBlock, esDescarga: sitio.deload } };
+  return { ok: true, data: { destino, planId: p.planId, entrada, index, traducciones: t, semanaDelBloque: sitio.weekInBlock, esDescarga: sitio.deload, horas } };
 }
 
 /** Lo enseñado, resumido en una cadena: si cambia, lo escrito no sería lo prometido. */
@@ -311,6 +392,8 @@ export interface PrevisualizacionDePoner {
   proyeccion: LineaDeProyeccion[];
   escaleras: EscalerasParaElegir;
   resumen: ResumenDePoner;
+  /** Lo que la semana pasa (`excesoS`) o deja (`holguraS`) respecto al mapa, en segundos; `null` = sin horas resueltas. */
+  horas: { excesoS: number; holguraS: number } | null;
   /** Se manda de vuelta al poner: lo escrito es lo enseñado. */
   firma: string;
 }
@@ -351,6 +434,7 @@ export async function previsualizarPonerLaSemana(
       proyeccion,
       escaleras: detalle.data.escaleras,
       resumen: resumenDePoner(lineas),
+      horas: c.data.horas ? { excesoS: c.data.horas.excesoS, holguraS: c.data.horas.holguraS } : null,
       firma: firmaDeLasLineas(lineas),
     },
   };
@@ -412,6 +496,8 @@ export async function ponerLaSemana(
   // El grupo: hueco a hueco, en el orden de la mini semana (`ponerHueco` da el
   // `orden` por lo que ya hay ese día). Si uno falla, se quitan los puestos.
   const ids: string[] = [];
+  // El catálogo ya está leído: se pasa a cada hueco en vez de releerlo diez veces.
+  const catalogo = { index: c.data.index, traducciones: c.data.traducciones };
   for (const l of lineas.filter((x) => x.estado === "poner" || x.estado === "intencion")) {
     const r =
       l.estado === "poner"
@@ -421,6 +507,7 @@ export async function ponerLaSemana(
             dia: l.dia,
             workoutId: l.workoutId,
             duracionPedidaS: l.duracionS,
+            catalogo,
           })
         : await ponerHueco(supabase, {
             planId: p.planId,

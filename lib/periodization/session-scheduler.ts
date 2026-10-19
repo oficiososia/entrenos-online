@@ -21,6 +21,22 @@
  * Si no se pueden cumplir, NO falla: coloca lo mejor posible y devuelve
  * `warnings` explícitos (nunca truncado en silencio).
  *
+ * PINES EXACTOS — LA MINI SEMANA DEL BLOQUE (F6,
+ * docs/specs/mini-semana-mesociclo/propuesta.md §5.1). En un bloque con mini
+ * semana propia cada sesión tipo llega como un pin `kind: "exact"` (día +
+ * disciplina + zona + su orden en el día) y se queda SU día ANTES que
+ * cualquier heurística: sin `claimedByPin` (dos sesiones fijadas el mismo día
+ * se respetan, H4), sin «≤1 dura por día» entre disciplinas (decisión 10, H5),
+ * sin tope de sesiones por día (decisión 11, H6), y dos largas del mismo
+ * deporte son dos sesiones (decisión 14). Lo ÚNICO que se avisa es lo del
+ * MISMO deporte a < `minRestDaysBetweenHard` (la fase 0b de siempre). Las
+ * guardas que NO se relajan (DOCTRINA del juez, innegociable): días fuera de
+ * `availableDays`, días sin piscina (`allowedDays`), víspera blindada y
+ * transición suave — un pin exacto que choque CEDE al reparto con aviso, como
+ * cualquier pin. Los bloques SIN mini semana (decisión 17) siguen con los
+ * pines `long`/`hard` y TODAS las heurísticas de abajo (H1, H3, H8): por eso
+ * ninguna se retira.
+ *
  * Puro (sin DB, sin IA): fuente única, testeable, reusable en cliente/servidor.
  */
 
@@ -65,6 +81,38 @@ export interface PrescribedSession {
    * scheduler, nunca en silencio (ver `daysFor` más abajo).
    */
   allowedDays?: number[];
+  /**
+   * F6 · MINI SEMANA: la sesión tipo de la que sale esta sesión (su id), su
+   * tipo y su carácter. Los pone `buildWeekSchedule` al casar la Foto con la
+   * mini semana; el pin exacto la busca por este id. Ausentes = sesión de un
+   * bloque sin mini semana (o una de más que la Foto trae a mano).
+   */
+  sesionTipoId?: string;
+  tipo?: "suave" | "larga" | "series" | "tecnica" | "gym" | null;
+  caracter?: "base" | "especifico" | null;
+}
+
+/** Pin `long`/`hard`: la semana tipo de la temporada (bloques sin mini semana). */
+export interface DayPin {
+  discipline: string;
+  kind: "long" | "hard";
+  dayOfWeek: number;
+}
+
+/**
+ * Pin EXACTO: una sesión tipo de la mini semana del bloque (F6). Fija ESA
+ * sesión —la de `sesionTipoId` si viene; si no, la primera sin fijar de esa
+ * disciplina, zona y (si se dice) larga o no— en `dayOfWeek`, en la posición
+ * `orden` del día. Ver la cabecera para lo que se relaja y lo que no.
+ */
+export interface ExactDayPin {
+  discipline: string;
+  kind: "exact";
+  dayOfWeek: number;
+  zone: string;
+  orden?: number;
+  isLong?: boolean;
+  sesionTipoId?: string;
 }
 
 export interface ScheduleConstraints {
@@ -74,8 +122,6 @@ export interface ScheduleConstraints {
   maxSessionsPerDay?: number;
   /** Mín. días de separación entre sesiones DURAS (Z4+). Por defecto 2 (≈48h). */
   minRestDaysBetweenHard?: number;
-  /** Permitir dos duras de distinta disciplina el mismo día. Por defecto false. */
-  allowSameDayCrossDisciplineHard?: boolean;
   /**
    * Patrón semanal declarado por el coach (tabla `periodization_day_preferences`,
    * F1 autoría-directa-entrenador): "la larga de bici va el domingo", "la
@@ -117,7 +163,7 @@ export interface ScheduleConstraints {
    * gana un empate de día (primero-en-la-lista se lo queda); el caller debe
    * pasarlo en un orden determinista (ver `toPinnedDays`).
    */
-  pinnedDays?: Array<{ discipline: string; kind: "long" | "hard"; dayOfWeek: number }>;
+  pinnedDays?: Array<DayPin | ExactDayPin>;
   /**
    * J1 · VÍSPERA DEL EVENTO OBJETIVO BLINDADA (`reserva-dia-de-carrera.ts`):
    * días (1..7) donde solo cabe UNA sesión de ACTIVACIÓN (Z1/Z2, no larga) —
@@ -203,6 +249,13 @@ export interface PlacedSession {
   strength?: boolean;
   /** Días permitidos para ESTA sesión (p.ej. días de piscina). */
   allowedDays?: readonly number[] | null;
+  /**
+   * F6 · la puso SU mini semana en ese día (pin exacto). Un día donde todo lo
+   * que choca lo puso él no cuenta como regla rota: dos duras de deportes
+   * distintos (decisión 10) ni más de `maxSessionsPerDay` (decisión 11). Lo
+   * del MISMO deporte (dos duras el mismo día o a <48 h) se sigue contando.
+   */
+  fijadaPorLaMiniSemana?: boolean;
 }
 
 /** Recuento de reglas ROTAS en un reparto ya cerrado. */
@@ -261,13 +314,19 @@ export function countPlacementBreaches(
   for (const day of [...byDay.keys()].sort((a, b) => a - b)) {
     const its = byDay.get(day)!;
     const hards = its.filter(isHard);
-    if (hards.length >= 2) {
+    // F6: si todas las duras del día las puso él y son de deportes distintos,
+    // lo que él junta, junto queda (decisión 10): no es una regla rota.
+    const durasSuyasDeDeportesDistintos =
+      hards.every((h) => h.fijadaPorLaMiniSemana === true) &&
+      new Set(hards.map((h) => h.discipline)).size === hards.length;
+    if (hards.length >= 2 && !durasSuyasDeDeportesDistintos) {
       out.twoHardSameDay += 1;
       out.details.push(
         `${DAY_NAMES[day - 1] ?? day}: ${hards.map((h) => `${h.discipline} ${h.zone}`).join(" + ")} (dos sesiones duras el mismo día)`,
       );
     }
-    if (its.length > maxPerDay) {
+    // F6: las sesiones del día que puso él no tienen tope (decisión 11).
+    if (its.length > maxPerDay && !its.every((x) => x.fijadaPorLaMiniSemana === true)) {
       out.overCapacity += 1;
       out.details.push(
         `${DAY_NAMES[day - 1] ?? day}: ${its.length} sesiones en un día (tope ${maxPerDay})`,
@@ -487,7 +546,67 @@ export function scheduleWeek(
   // larga de la misma disciplina colocó la larga, el que falló era un día de
   // reserva y no hay nada que avisar).
   const largasQueNoCupieron: Array<{ discipline: string; aviso: string }> = [];
+
+  // 0-EXACTO. LA MINI SEMANA (ver la cabecera): cada sesión tipo a SU día, en
+  // SU orden. Sin `claimedByPin`, sin tope de sesiones por día y sin «≤1 dura
+  // por día» — lo que él junta, junto queda (H4, H5, H6). Solo las guardas
+  // innegociables lo hacen ceder, con aviso.
+  const exactOrder = new Map<PrescribedSession, number>();
+  const exactDays = new Set<number>();
+  const pinsExactos = (constraints.pinnedDays ?? []).filter((p): p is ExactDayPin => p.kind === "exact");
+  for (const pin of pinsExactos) {
+    const target = sessions.find(
+      (s) =>
+        !pinnedSessions.has(s) &&
+        (pin.sesionTipoId != null
+          ? s.sesionTipoId === pin.sesionTipoId
+          : s.discipline === pin.discipline &&
+            s.zone === pin.zone &&
+            (pin.isLong == null || (s.isLong === true) === pin.isLong)),
+    );
+    if (!target) continue; // La Foto de esta semana no trae esa sesión: nada que fijar.
+    const day = pin.dayOfWeek;
+    const dayInRange = Number.isInteger(day) && day >= 1 && day <= 7;
+    const allowedForTarget = target.allowedDays == null || target.allowedDays.includes(day);
+    // La víspera blindada sigue siendo UNA activación: ni otra cosa ni dos.
+    const allowedForShield =
+      !shielded.has(day) ||
+      (esActivacionDeVispera(target.zone, target.isLong === true) &&
+        (byDay.get(day)?.length ?? 0) < capFor(day));
+    const allowedForSoft = !soft.has(day) || cabeEnDiaDeTransicionSuave(target.zone);
+    if (!(dayInRange && availableDays.includes(day) && allowedForTarget && allowedForShield && allowedForSoft)) {
+      const razon =
+        !dayInRange || !availableDays.includes(day)
+          ? "ese día no está entre los disponibles del atleta"
+          : !allowedForTarget
+            ? "ese día no está entre los días permitidos para esa disciplina en la ficha del atleta (p.ej. días con piscina)"
+            : !allowedForShield
+              ? "ese día es la víspera del evento objetivo del plan y está blindado: solo cabe una activación corta en Z1/Z2"
+              : `ese día es de transición de una carrera que marcaste «baja volumen e intensidad»: nada por encima de Z${TRANSICION_ZONA_MAX}`;
+      warnings.push(
+        `No se pudo poner el ${DAY_NAMES[day - 1] ?? day} la sesión de ${pin.discipline} ${zoneLabel(target.zone)} de la mini semana del bloque: ${razon}. Se coloca con el reparto automático.`,
+      );
+      continue;
+    }
+    byDay.get(day)!.push(target);
+    pinnedSessions.add(target);
+    exactOrder.set(target, pin.orden ?? 0);
+    exactDays.add(day);
+    if (target.isLong) longDay.add(day);
+    if (isHardZone(target.zone)) {
+      hardDay.add(day);
+      const anchors = pinnedHardAnchors.get(target.discipline);
+      if (anchors) anchors.push(day);
+      else pinnedHardAnchors.set(target.discipline, [day]);
+    }
+  }
+  // Lo que la Foto trae DE MÁS sobre la mini semana (una celda editada a mano)
+  // va con la heurística de siempre, pero sin pisar sus días con otra larga ni
+  // con otra dura (las fáciles sí pueden compartir día, como hoy).
+  for (const d of exactDays) claimedByPin.add(d);
+
   for (const pin of constraints.pinnedDays ?? []) {
+    if (pin.kind === "exact") continue;
     const pool = pin.kind === "long" ? longs : hard;
     // Multi-pin: cada pin de calidad toma la SIGUIENTE dura sin fijar de su
     // disciplina — así "martes y jueves" coloca la 1ª dura el martes y la 2ª
@@ -692,6 +811,7 @@ export function scheduleWeek(
   // 2b. FÁCILES: repartir CADA disciplina en días no consecutivos (nado L-X-V,
   //     no L-M-X). Score: (a) día más vacío; (b) más lejos de la misma disciplina.
   for (const s of normals) {
+    if (pinnedSessions.has(s)) continue; // Ya colocada por un pin exacto (fase 0-exacto).
     const dayPool = daysFor(s);
     // `capFor`: en la víspera blindada solo cabe UNA sesión (la activación) —
     // el resto de días conserva el tope general de siempre.
@@ -722,9 +842,14 @@ export function scheduleWeek(
 
   const days: ScheduledDay[] = availableDays.map((d) => ({
     day: d,
-    // Dentro del día: la dura primero (en fresco), luego las fáciles.
+    // Dentro del día: lo de la mini semana primero y EN SU ORDEN (el suyo,
+    // H4); después, la dura primero (en fresco), luego las fáciles. Sin pines
+    // exactos es exactamente el orden de siempre.
     sessions: [...byDay.get(d)!].sort(
-      (a, b) => Number(isHardZone(b.zone)) - Number(isHardZone(a.zone)),
+      (a, b) =>
+        Number(!exactOrder.has(a)) - Number(!exactOrder.has(b)) ||
+        (exactOrder.get(a) ?? 0) - (exactOrder.get(b) ?? 0) ||
+        Number(isHardZone(b.zone)) - Number(isHardZone(a.zone)),
     ),
   }));
 

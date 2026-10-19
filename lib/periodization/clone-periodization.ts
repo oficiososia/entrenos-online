@@ -6,6 +6,7 @@
  */
 import { addDays, formatDate, getISOWeekStart, isoDayOfWeek, parseDate } from "./utils";
 import { dayOffsetInWeek, type CopyableAssignmentFields } from "./duplicate-week";
+import { copiarSesiones, type MiniSemanaDelBloque, type SesionTipo } from "./mini-semana";
 
 /**
  * clone-periodization.ts — lógica PURA de "Clonar periodización a otro
@@ -702,6 +703,37 @@ export function buildClonedDisciplineIntentRows(
       quality_emphasis: r.quality_emphasis,
       quality_band: r.quality_band,
     });
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* 9b. La MINI SEMANA de cada bloque (mesocycle_week_sessions +               */
+/*     mesocycles.semana_tipo_propia) — F6 de docs/specs/mini-semana-          */
+/*     mesociclo/propuesta.md §5.9: sin esto el clon la perdía en silencio,    */
+/*     la misma «pérdida silenciosa» que este fichero documenta para la fuerza */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Las mini semanas a escribir en el plan clonado: una por cada bloque ORIGEN
+ * que la tiene PROPIA (aunque esté vacía: «la suya, vacía» no es «la de la
+ * temporada»), con sus sesiones copiadas con ids nuevos (`copiarSesiones`).
+ * Las sesiones tipo no llevan fechas (día de la semana + orden), así que no
+ * hay nada que remapear: el lunes sigue siendo lunes, como en `remapPlanDates`.
+ * Bloques que no aparecen en el mapa se OMITEN (defensivo, como el resto de
+ * builders). PURA.
+ */
+export function buildClonedMiniSemanas(
+  bloques: readonly Pick<MiniSemanaDelBloque, "mesocicloId" | "propia" | "sesiones">[],
+  oldMesoIdToNewMesoId: ReadonlyMap<string, string>,
+  nuevoId: () => string,
+): Array<{ mesocicloId: string; sesiones: SesionTipo[] }> {
+  const out: Array<{ mesocicloId: string; sesiones: SesionTipo[] }> = [];
+  for (const b of bloques) {
+    if (!b.propia) continue;
+    const mesocicloId = oldMesoIdToNewMesoId.get(b.mesocicloId);
+    if (!mesocicloId) continue;
+    out.push({ mesocicloId, sesiones: copiarSesiones(b.sesiones, nuevoId) });
   }
   return out;
 }

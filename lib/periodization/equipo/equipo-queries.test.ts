@@ -4,7 +4,10 @@
  * se ocultan; y un fallo de lectura va a `lecturasCaidas` (nunca se confunde
  * con «no tiene plan»).
  */
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// Las mini semanas son otra lectura (fail-soft, con su test); aquí se cuenta la estructura.
+vi.mock("@/lib/periodization/mini-semana-queries", () => ({ leerMiniSemanasParaElMapa: async () => new Map() }));
 
 import { shiftIso } from "@/lib/periodization/utils";
 import { leerEquipo } from "./equipo-queries";

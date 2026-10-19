@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   antesDeTocarFila,
   desvincularDelPlanDelGrupo,
+  ponerHueco,
   registrarCambioIndividual,
   type FilaDelGrupoAntes,
 } from "./plan-del-grupo-escritura";
@@ -226,5 +227,36 @@ describe("desvincularDelPlanDelGrupo — al salir del grupo, lo futuro se queda 
   it("sin la migración: no hace nada y no lanza", async () => {
     const { client } = falso(() => ({ error: SIN_COLUMNA }));
     expect(await desvincularDelPlanDelGrupo(client, ["luis"], "grupo-1")).toEqual({ entrenos: 0 });
+  });
+});
+
+describe("ponerHueco — con el catálogo ya leído no lo relee", () => {
+  const index = [
+    { workoutId: 501, disciplineId: 2, zoneId: 24, zoneCode: "Z4", objectiveId: 1, levelId: 7, estimatedTss: 50, variationIndex: 1, familyId: "c4", blockId: 5, source: "coach_authored" },
+  ];
+  const traducciones = {
+    discCodigoPorId: new Map([[2, "ciclismo"]]),
+    discIdPorCodigo: new Map([["ciclismo", 2]]),
+    levelIdByN: new Map([[6, 7]]),
+    nByLevelId: new Map([[7, 6]]),
+  };
+
+  it("con `catalogo` guarda la coordenada del entreno sin tocar el catálogo ni las traducciones; sin él, lo lee", async () => {
+    const respuesta = (c: Consulta) => {
+      if (c.tabla === "microcycles") return { data: { id: "mc", mesocycles: { periodization_id: "plan" } } };
+      if (c.tabla === "group_plan_slots" && c.op === "insert") return { data: { id: "h1" } };
+      return { data: [], count: 0 };
+    };
+    const con = falso(respuesta);
+    const r = await ponerHueco(con.client as never, { planId: "plan", microcycleId: "mc", dia: 2, workoutId: 501, catalogo: { index: index as never, traducciones } });
+    expect(r.ok).toBe(true);
+    const insert = con.log.find((c) => c.tabla === "group_plan_slots" && c.op === "insert");
+    expect(insert?.valor).toMatchObject({ workout_id: 501, discipline: "ciclismo", zone: "Z4", family_id: "c4" });
+    expect(con.log.some((c) => ["disciplines", "athlete_levels", "zones", "workouts"].includes(c.tabla))).toBe(false);
+
+    const sin = falso(respuesta);
+    // (el cliente falso no sabe paginar el catálogo: basta con ver que lo pide)
+    await ponerHueco(sin.client as never, { planId: "plan", microcycleId: "mc", dia: 2, workoutId: 501 }).catch(() => null);
+    expect(sin.log.some((c) => c.tabla === "zones")).toBe(true);
   });
 });

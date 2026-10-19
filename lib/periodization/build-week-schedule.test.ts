@@ -1,6 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { buildWeekSchedule, type ZoneCount } from "./build-week-schedule";
 import { isHardZone } from "./session-scheduler";
+import type { SesionTipo } from "./mini-semana";
 
 const baseWeek: ZoneCount[] = [
   { discipline: "carrera", zone: "Z1", count: 2 },
@@ -171,5 +172,75 @@ describe("buildWeekSchedule — poolDays (días de piscina)", () => {
     const totalSwim = days.reduce((n, d) => n + d.sessions.filter((s) => s.discipline === "natacion").length, 0);
     expect(totalSwim).toBe(0);
     expect(warnings.length).toBeGreaterThan(0);
+  });
+});
+
+describe("buildWeekSchedule — con la MINI SEMANA del bloque (F6, §5.1)", () => {
+  const st = (p: Partial<SesionTipo> & Pick<SesionTipo, "id" | "dia" | "disciplina" | "tipo">): SesionTipo => ({
+    orden: 0,
+    zonas: [],
+    caracter: null,
+    duracionS: null,
+    nota: null,
+    ...p,
+  });
+  // Su ejemplo: «lunes suave largo nadando y carrera fácil; martes series bici Z4 con nadar Z6».
+  const mini: SesionTipo[] = [
+    st({ id: "lun-nado", dia: 1, orden: 0, disciplina: "natacion", tipo: "larga", zonas: ["Z2"] }),
+    st({ id: "lun-carrera", dia: 1, orden: 1, disciplina: "carrera", tipo: "suave", zonas: ["Z1"] }),
+    st({ id: "mar-bici", dia: 2, orden: 0, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"], caracter: "base" }),
+    st({ id: "mar-nado", dia: 2, orden: 1, disciplina: "natacion", tipo: "series", zonas: ["Z6"], caracter: "especifico" }),
+  ];
+  const foto: ZoneCount[] = [
+    { discipline: "natacion", zone: "Z2", count: 1 },
+    { discipline: "natacion", zone: "Z6", count: 1 },
+    { discipline: "carrera", zone: "Z1", count: 1 },
+    { discipline: "ciclismo", zone: "Z4", count: 1 },
+  ];
+
+  it("cada sesión a SU día y en su orden; martes bici Z4 + nado Z6 juntos (H4, H5)", () => {
+    const r = buildWeekSchedule({ zoneCounts: foto, phase: "build", levelN: 5, miniSemana: mini });
+    const dia = (d: number) => r.days.find((x) => x.day === d)!.sessions.map((s) => s.sesionTipoId);
+    expect(dia(1)).toEqual(["lun-nado", "lun-carrera"]);
+    expect(dia(2)).toEqual(["mar-bici", "mar-nado"]);
+    expect(r.warnings).toEqual([]);
+  });
+
+  it("la larga es la que él marcó, aunque sea de natación y aunque bici/carrera no tengan (H1, H3)", () => {
+    const r = buildWeekSchedule({ zoneCounts: foto, phase: "build", levelN: 5, miniSemana: mini });
+    const largas = r.sessions.filter((s) => s.isLong);
+    expect(largas.map((s) => s.sesionTipoId)).toEqual(["lun-nado"]);
+    expect(largas[0]).toMatchObject({ objectiveCode: "salida_larga", baseFunction: "salida_larga" });
+  });
+
+  it("el objetivo de las series sale de SU carácter, no de la fase del bloque", () => {
+    const r = buildWeekSchedule({ zoneCounts: foto, phase: "build", levelN: 5, miniSemana: mini });
+    const de = (id: string) => r.sessions.find((s) => s.sesionTipoId === id)!;
+    expect(de("mar-bici").objectiveCode).toBe("desarrollo_progresion"); // base, en un bloque de construcción
+    expect(de("mar-nado").objectiveCode).toBe("desarrollo_generico"); // específico
+  });
+
+  it("los pines de la temporada no rigen en los deportes de los que habla; en los demás, sí", () => {
+    const soloBici = [st({ id: "b", dia: 3, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] })];
+    const r = buildWeekSchedule({
+      zoneCounts: [
+        { discipline: "ciclismo", zone: "Z4", count: 1 },
+        { discipline: "carrera", zone: "Z4", count: 1 },
+      ],
+      levelN: 5,
+      miniSemana: soloBici,
+      pinnedDays: [
+        { discipline: "ciclismo", kind: "hard", dayOfWeek: 5 },
+        { discipline: "carrera", kind: "hard", dayOfWeek: 6 },
+      ],
+    });
+    const diaDe = (disc: string) => r.days.find((d) => d.sessions.some((s) => s.discipline === disc))!.day;
+    expect(diaDe("ciclismo")).toBe(3); // su mini semana, no el viernes de la temporada
+    expect(diaDe("carrera")).toBe(6); // la carrera no está en su mini semana: la temporada manda
+  });
+
+  it("sin mini semana, exactamente como antes (decisión 17)", () => {
+    const input = { zoneCounts: foto, phase: "build", levelN: 5 };
+    expect(buildWeekSchedule({ ...input, miniSemana: null })).toEqual(buildWeekSchedule(input));
   });
 });

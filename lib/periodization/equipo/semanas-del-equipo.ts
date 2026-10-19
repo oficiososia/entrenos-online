@@ -33,6 +33,7 @@ import { nombreDeBloque } from "@/lib/periodization/mapa-temporada/borrador";
 import { tipoDeSemanaDelMapa } from "@/lib/periodization/mapa-temporada/descargas";
 import { mapaDelBorrador, SIN_MEZCLAS, type AtletaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { lunesDe, semanasDeLaTemporada } from "@/lib/periodization/mapa-temporada/temporada";
+import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 
 /** Un plan del atleta tal como lo necesita la tabla. */
@@ -49,6 +50,8 @@ export interface PlanParaElEquipo {
    * así que hay uno por plan.
    */
   atleta: AtletaParaElMapa;
+  /** Las mini semanas de sus bloques (fail-soft): para que el TSS previsto cuadre con el mapa del plan. */
+  miniSemanas?: ReadonlyArray<MiniSemanaDelBloque> | null;
 }
 
 export interface CeldaDelEquipo {
@@ -90,6 +93,7 @@ export function celdasDelPlan(plan: PlanParaElEquipo): CeldaDelEquipo[] {
     grupo: { horas: atleta.horas, ciclo: atleta.ciclo },
     carrerasDelGrupo: atleta.carreras,
     mezclasPorBanda: SIN_MEZCLAS,
+    miniSemanas: plan.miniSemanas ?? null,
   });
   const out: CeldaDelEquipo[] = [];
   let previo: number | null = null;

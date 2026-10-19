@@ -20,7 +20,7 @@
  *  · Los pasos entre la semana anterior y esta los cuenta
  *    `pasosRelativosDesdeLaBase` (duplicate-week.ts): +1 dentro del bloque y
  *    REINICIO al entrar en uno nuevo (decisión del entrenador, 12-oct).
- *  · La celda a su nivel la resuelve `resolveCatalogWorkout`
+ *  · La celda a su nivel la resuelve `celda-a-su-nivel.ts` (`resolveCatalogWorkout`
  *    (resolve-catalog-workout.ts), con la regla de nivel del entrenador
  *    (nivel exacto → inferiores → +1), la misma que usa el motor.
  *  · Lo que la semana PIDE sale de la Foto (`microcycle_zone_distribution`),
@@ -101,7 +101,7 @@ import {
   tituloDeDosisDeFuerza,
   type SemanaDestino,
 } from "./proyectar-semana";
-import { resolveCatalogWorkout, type CatalogBlockRow } from "./resolve-catalog-workout";
+import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import { zoneNumber } from "@/lib/zones";
 import { ZONA_MINIMA_DE_CALIDAD } from "./mapa-temporada/casilla-deducida";
 import type { TiposDeBloque } from "./mapa-temporada/tipos";
@@ -109,7 +109,11 @@ import { zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 import type { DayPreferenceItem } from "./day-preferences";
 import type { ZoneCode } from "@/lib/library/types";
 import { zonasEfectivas, type SesionTipo } from "./mini-semana";
-import { claveDelNivel } from "./progresion-por-orden";
+import {
+  celdaASuNivel as celdaASuNivelComun,
+  largaDeSuBiblioteca as largaComun,
+  peldanoDeSuSemana as peldanoDelBloque,
+} from "./celda-a-su-nivel";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
@@ -594,7 +598,9 @@ function zonasQuePideLaSemana(
 /**
  * La celda a su nivel para (disciplina, zona) y el peldaño que toca a esta
  * semana del bloque (desde el primer peldaño, como siembra el motor).
- * `excluir` = workouts que no se quieren (ya puestos, ya sugeridos).
+ * `excluir` = workouts que no se quieren (ya puestos, ya sugeridos). Las tres
+ * elecciones viven en `celda-a-su-nivel.ts` (las comparte «Poner la semana»);
+ * aquí se añade la variedad por FAMILIA.
  */
 function celdaASuNivel(
   ctx: ContextoDelHueco,
@@ -604,25 +610,38 @@ function celdaASuNivel(
   familiasExcluidas: ReadonlySet<string>,
   semilla: number,
 ): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
-  const discId = ctx.catalogo.disciplinaIdPorCodigo.get(disciplina);
-  const zonaId = ctx.catalogo.zonaIdPorCodigo.get(`${disciplina}|${zona}`);
-  if (discId == null || zonaId == null) return null;
-  const n = ctx.niveles[disciplina];
-  const levelId = n != null ? (ctx.catalogo.nivelIdPorN.get(n) ?? null) : null;
+  const hallado = celdaASuNivelComun(
+    ctx.index,
+    ctx.catalogo,
+    ctx.niveles,
+    disciplina,
+    [zona],
+    sinLasFamilias(ctx, excluir, familiasExcluidas),
+    semilla,
+  );
+  if (!hallado) return null;
+  return peldanoDeSuSemana(ctx, hallado.block, excluir);
+}
 
-  // Excluir familias enteras ya sugeridas: la variedad es de FAMILIA, no de peldaño.
+/**
+ * Excluir familias enteras ya sugeridas: la variedad es de FAMILIA, no de
+ * peldaño. Devuelve `excluir` más todos los entrenos de esas familias.
+ */
+function sinLasFamilias(
+  ctx: ContextoDelHueco,
+  excluir: ReadonlySet<number>,
+  familiasExcluidas: ReadonlySet<string>,
+): Set<number> {
   const excluidos = new Set<number>(excluir);
   for (const r of ctx.index) {
     const f = familiaDe(r, r.workoutId);
     if (f && familiasExcluidas.has(f)) excluidos.add(r.workoutId);
   }
-  const base = resolveCatalogWorkout([...ctx.index], discId, zonaId, levelId, null, semilla, excluidos);
-  if (!base || excluidos.has(base.workoutId)) return null;
-  return peldanoDeSuSemana(ctx, base, excluir);
+  return excluidos;
 }
 
 /**
- * El peldaño de la familia de `base` que toca a esta semana del bloque (desde
+ * El peldaño de la escalera de `base` que toca a esta semana del bloque (desde
  * el primero, como siembra el motor). `null` si ese peldaño está excluido.
  */
 function peldanoDeSuSemana(
@@ -630,32 +649,22 @@ function peldanoDeSuSemana(
   base: CatalogBlockRow,
   excluir: ReadonlySet<number>,
 ): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
-  const rungs = collectFamilyRungs(ctx.index, base).sort(
-    (a, b) => (a.variationIndex ?? 0) - (b.variationIndex ?? 0) || a.workoutId - b.workoutId,
-  );
-  if (rungs.length < 2) {
-    return { block: base, peldano: rungs.length === 1 ? { de: null, a: 1, total: 1 } : null };
+  // Una familia de un solo peldaño no progresa (la variedad del «＋» es por familia).
+  const deLaFamilia = collectFamilyRungs(ctx.index, base).length;
+  if (deLaFamilia < 2) {
+    return { block: base, peldano: deLaFamilia === 1 ? { de: null, a: 1, total: 1 } : null };
   }
-  const proy = proyectarFila({
-    sourceId: `celda:${base.workoutId}`,
-    workoutId: rungs[0]!.workoutId,
-    index: ctx.index,
-    semana: semanaDestino(ctx.semana),
-  });
-  const elegido = ctx.index.find((r) => r.workoutId === proy.workoutIdDestino) ?? base;
+  const p = peldanoDelBloque(ctx.index, semanaDestino(ctx.semana), base, `celda:${base.workoutId}`);
+  const elegido = ctx.index.find((r) => r.workoutId === p.workoutId) ?? base;
   if (excluir.has(elegido.workoutId)) return null;
-  return {
-    block: elegido,
-    peldano: { de: null, a: proy.peldanoDestino, total: proy.totalPeldanos },
-  };
+  return { block: elegido, peldano: p.total > 0 ? { de: null, a: p.peldano, total: p.total } : null };
 }
 
 /**
  * (S) Su sesión LARGA de `disciplina` en su biblioteca: entre sus entrenos de
- * `zonasDeLarga` a su nivel (sin ese nivel, el más alto por debajo; si
- * tampoco, el más bajo por encima; sin nivel declarado, cualquiera), la
- * ESCALERA más larga (duración de su peldaño más largo; desempate por TSS y
- * por la clave: determinista), con el peldaño de su semana.
+ * `zonasDeLarga` a su nivel, la ESCALERA más larga (`largaDeSuBiblioteca` de
+ * `celda-a-su-nivel.ts`; sin escalera de nivel, por familia), con el peldaño
+ * de su semana.
  */
 function largaDeSuBiblioteca(
   ctx: ContextoDelHueco,
@@ -664,40 +673,16 @@ function largaDeSuBiblioteca(
   familiasExcluidas: ReadonlySet<string>,
   p: ParametrosSugeridor,
 ): { block: CatalogBlockRow; peldano: Sugerencia["peldano"] } | null {
-  const discId = ctx.catalogo.disciplinaIdPorCodigo.get(disciplina);
-  if (discId == null) return null;
-  const candidatas = ctx.index.filter((r) => {
-    if (r.disciplineId !== discId || !p.zonasDeLarga.includes(r.zoneCode) || excluir.has(r.workoutId)) return false;
-    const f = familiaDe(r, r.workoutId);
-    return !(f && familiasExcluidas.has(f));
-  });
-  if (candidatas.length === 0) return null;
-
-  const nDe = (r: CatalogBlockRow) => ctx.catalogo.nivelNPorId.get(r.levelId) ?? null;
-  const n = ctx.niveles[disciplina];
-  let delNivel = candidatas;
-  if (n != null) {
-    const niveles = [...new Set(candidatas.map(nDe).filter((x): x is number => x != null))];
-    const debajo = niveles.filter((x) => x <= n).sort((a, b) => b - a);
-    const encima = niveles.filter((x) => x > n).sort((a, b) => a - b);
-    const elegido = debajo[0] ?? encima[0];
-    if (elegido != null) delNivel = candidatas.filter((r) => nDe(r) === elegido);
-  }
-
-  // Por ESCALERA de su nivel (la misma clave con la que `proyectarFila` sube
-  // de peldaño: coordenada × nivel), no por familia suelta.
-  const porFamilia = new Map<string, { base: CatalogBlockRow; dur: number; tss: number }>();
-  for (const r of delNivel) {
-    const f = claveDelNivel(r) ?? familiaDe(r, r.workoutId) ?? `w:${r.workoutId}`;
-    const dur = r.targetDurationS ?? 0;
-    const tss = r.estimatedTss ?? 0;
-    const cur = porFamilia.get(f);
-    porFamilia.set(f, cur ? { base: cur.base, dur: Math.max(cur.dur, dur), tss: Math.max(cur.tss, tss) } : { base: r, dur, tss });
-  }
-  const [mejor] = [...porFamilia.entries()].sort(
-    (a, b) => b[1].dur - a[1].dur || b[1].tss - a[1].tss || a[0].localeCompare(b[0]),
+  const hallado = largaComun(
+    ctx.index,
+    ctx.catalogo,
+    ctx.niveles,
+    disciplina,
+    p.zonasDeLarga,
+    sinLasFamilias(ctx, excluir, familiasExcluidas),
+    (r) => familiaDe(r, r.workoutId),
   );
-  return mejor ? peldanoDeSuSemana(ctx, mejor[1].base, excluir) : null;
+  return hallado ? peldanoDeSuSemana(ctx, hallado.block, excluir) : null;
 }
 
 /** ¿Es una zona de la sesión larga (Z1-Z2 por defecto)? */
