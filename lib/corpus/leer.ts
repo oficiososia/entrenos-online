@@ -65,7 +65,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { leerTodas } from "@/lib/actividades/leer";
 import type { Database, Json } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { temporadaDe } from "@/lib/importacion-tp/temporada";
+import { etiquetaDeTemporada } from "@/lib/importacion-tp/temporada";
 import { leerPalabrasDelRoster, taparNombres } from "./nombres-del-roster";
 import { perfilDelAtleta, perfilEntoncesSeguro, type PerfilEntonces } from "./perfil";
 import { COLUMNAS_DE_TEMPORADA, numeroONulo, type TemporadaDeCorpus } from "./sesiones";
@@ -135,7 +135,7 @@ const veredictoDe = (v: string): Veredicto => (v === "confirmado" || v === "corr
 function comoPropia(f: FilaTemporada): TemporadaPropia {
   return {
     id: f.id,
-    temporada: temporadaDe(f.desde).etiqueta,
+    temporada: etiquetaDeTemporada(f.desde, f.hasta),
     desde: f.desde,
     hasta: f.hasta,
     perfilEntonces: perfilEntoncesSeguro(f.perfil_entonces),
@@ -346,7 +346,7 @@ export async function paraAtleta(supabase: Cliente, atletaId: string): Promise<L
   if (!roster.ok) return fallo("corpus.leer.roster", roster.error, "Leer tus atletas para anonimizar el corpus", coachId);
 
   const precedentes: Precedente[] = ajenas.map((f) => ({
-    temporada: temporadaDe(f.desde).etiqueta,
+    temporada: etiquetaDeTemporada(f.desde, f.hasta),
     perfil: perfilComoPrecedente(f.perfil_entonces, roster.palabras),
     resumen: anonimizarResumen(f.resumen, roster.palabras),
     veredicto: veredictoDe(f.veredicto),

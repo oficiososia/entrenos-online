@@ -34,11 +34,11 @@ describe("SelectorPeriodoCurva", () => {
     const nav = screen.getByRole("navigation", { name: "Periodo" });
     const enlaces = Array.from(nav.querySelectorAll("a"));
     expect(enlaces.map((a) => a.textContent)).toEqual([
-      "30 d", "90 d", "6 m", "1 año", "Temp. 26/27", "Temp. 25/26", "Todo", "Fechas",
+      "30 d", "90 d", "6 m", "1 año", "Temp. 25/26", "Temp. 24/25", "Todo", "Fechas",
     ]);
     expect(enlaces.filter((a) => a.getAttribute("aria-current") === "page").map((a) => a.textContent)).toEqual(["90 d"]);
     expect(screen.getByRole("link", { name: "1 año" }).getAttribute("href")).toBe(`${BASE}?curva=1a`);
-    expect(screen.getByRole("link", { name: "Temp. 25/26" }).getAttribute("href")).toBe(
+    expect(screen.getByRole("link", { name: "Temp. 24/25" }).getAttribute("href")).toBe(
       `${BASE}?curva=temporada-anterior`,
     );
   });
@@ -46,7 +46,7 @@ describe("SelectorPeriodoCurva", () => {
   it("«Fechas» parte del periodo que se ve", () => {
     pintar({ curva: "temporada" });
     expect(screen.getByRole("link", { name: "Fechas" }).getAttribute("href")).toBe(
-      `${BASE}?curva=fechas&desde=2026-07-01&hasta=2026-10-15`,
+      `${BASE}?curva=fechas&desde=2025-11-01&hasta=2026-10-15`,
     );
   });
 

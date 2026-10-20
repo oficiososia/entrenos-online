@@ -5,7 +5,7 @@
  * Una tarjeta por atleta con cifras: sesiones hechas que entran, días
  * planificados que irían al corpus, lo repetido entre ZIP (descartado), lo que
  * ya estaba de una importación anterior, el rango que cubre y las temporadas
- * que salen al cortar el 1-jul (`temporada.ts`, decisión B).
+ * que salen al cortar por `CORTE_DE_TEMPORADA` (`temporada.ts`, hoy el 1-nov).
  *
  * Lo llama la pantalla de importación. Puro: recibe los ficheros ya leídos
  * (`filas.ts`) y las huellas ya importadas; no toca BD.

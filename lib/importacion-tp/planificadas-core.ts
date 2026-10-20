@@ -35,7 +35,10 @@
  *
  * ## Las temporadas
  *
- * Tras escribir, `asegurarTemporadas` (lib/corpus/temporadas-core.ts) con los
+ * Antes de escribir, `comprobarQueNoPisan`: si una temporada de estos días
+ * pisaría otra ya guardada con otro corte (las del 1-jul de antes del 20-oct),
+ * para sin escribir nada del corpus y dice que hay que recalcularlas. Tras
+ * escribir, `asegurarTemporadas` (lib/corpus/temporadas-core.ts) con los
  * días de TODAS las filas planificadas de la llamada —las nuevas y las que ya
  * estaban—: crea las que falten y devuelve a pendiente las que tenían un
  * resumen que ya no está al día.
@@ -45,7 +48,8 @@
  * Borra por `importacion_id`, perfil a perfil (cuenta antes y después: la RLS
  * puede dejar un DELETE en cero filas sin error); la fila de la importación NO
  * se borra, así que la cascada no salta y esto es lo que borra. Después, por
- * perfil, las temporadas tocadas (`ajustarTemporadasTrasBorrar`) y, si el
+ * perfil, las temporadas que contienen los días borrados, sea cual sea su
+ * corte (`ajustarTemporadasTrasBorrar`) y, si el
  * perfil se queda sin nada, se olvida (`olvidarPerfilSiVacio`).
  *
  * ## Cuando la base falla
@@ -60,7 +64,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { leerTodas } from "@/lib/actividades/leer";
 import { asegurarPerfil, olvidarPerfilSiVacio, perfilDelAtleta } from "@/lib/corpus/perfil";
 import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
-import { ajustarTemporadasTrasBorrar, asegurarTemporadas } from "@/lib/corpus/temporadas-core";
+import { ajustarTemporadasTrasBorrar, asegurarTemporadas, comprobarQueNoPisan } from "@/lib/corpus/temporadas-core";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import type { FilaTp, Planificado } from "./filas";
@@ -173,6 +177,10 @@ export async function guardarPlanificadas(
     });
   }
 
+  // Si sus temporadas pisarían otras guardadas con otro corte, se para ANTES de escribir nada del corpus.
+  const sinChoque = await comprobarQueNoPisan(supabase, coachId, perfilId, preparadas.map((p) => p.dia));
+  if (!sinChoque.ok) return parar(sinChoque.error);
+
   const leidas = await leerHuellasDelPerfil(supabase, perfilId);
   if (!leidas.ok) {
     return parar(
@@ -271,11 +279,12 @@ export async function borrarPlanificadas(
   if (filas.error) {
     return fallo("importacion_tp.deshacer.leer_planificadas", filas.error, "Comprobar qué días planificados guardó la importación");
   }
-  const tocadas = new Map<string, Set<string>>(); // perfil → inicios de temporada
+  // perfil → días borrados (las temporadas se buscan por solape: también las de otro corte).
+  const tocadas = new Map<string, Set<string>>();
   for (const f of filas.filas) {
-    const inicios = tocadas.get(f.perfil_id) ?? new Set<string>();
-    inicios.add(temporadaDe(f.workout_day).inicio);
-    tocadas.set(f.perfil_id, inicios);
+    const dias = tocadas.get(f.perfil_id) ?? new Set<string>();
+    dias.add(f.workout_day);
+    tocadas.set(f.perfil_id, dias);
   }
   if (tocadas.size === 0) return { ok: true, borradas: 0, temporadasBorradas: 0, perfilesOlvidados: 0 };
 
@@ -304,8 +313,8 @@ export async function borrarPlanificadas(
 
   let temporadasBorradas = 0;
   let perfilesOlvidados = 0;
-  for (const [perfilId, inicios] of tocadas) {
-    const t = await ajustarTemporadasTrasBorrar(supabase, perfilId, inicios);
+  for (const [perfilId, dias] of tocadas) {
+    const t = await ajustarTemporadasTrasBorrar(supabase, perfilId, dias);
     if (!t.ok) return fallo(t.evento, t.error, "Ajustar las temporadas del corpus tras borrar sus días planificados");
     temporadasBorradas += t.borradas;
     const o = await olvidarPerfilSiVacio(supabase, perfilId);

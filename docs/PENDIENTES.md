@@ -38,7 +38,12 @@ borra) al cerrarlo. Última revisión: 19-oct-2026.
   VML = posición del cuerpo, deslizamiento, respiración, patada · snorkel sin
   «respiración» (la quita) y banda de tobillos se queda · fuera la forma de
   principal con aletas y fuera Z5 del mixto de estilos · PMD/GAMBRILL/VML
-  sin indicaciones de ejecución: no hacen falta (19-oct).
+  sin indicaciones de ejecución: no hacen falta (19-oct) · **DESC = DESCOMPENSADO**
+  (20-oct): ejercicio de técnica de natación que trabaja la patada y la posición
+  del cuerpo; sin indicaciones de ejecución. Sale en 26 de sus sesiones. Ya está
+  en el glosario, el lector lo lee como ejercicio (antes lo trataba como tramo
+  de recuperación) y el generador del calentamiento lo escribe («DESC», sin
+  TEC delante).
 - Resuelta el 19-oct-2026 (su respuesta, tras los dos informes de
   `docs/investigacion/tecnica-en-el-calentamiento-*.md`): el bloque de técnica
   del calentamiento va suave → técnica → activación corta (`4x50 PROG 1-4`);
@@ -47,14 +52,6 @@ borra) al cerrarlo. Última revisión: 19-oct-2026.
   puesta a punto 100-200, sin fase la media) y foco fijo 4 semanas por tipo de
   sesión rotando 3 ejercicios, o «cada sesión». Todo parámetro con nombre en
   `tecnica-en-el-calentamiento.ts`, a calibrar por él.
-- **¿Qué es DESC?** Sale en 26 de sus sesiones (`4x150 50Z1-25 DESC-50Z1-25ESP`,
-  `75Z1-25DESC`) y no está en el glosario (`vocabulario-natacion.ts`). No se le
-  ha dado significado: el informe lo LEE como «descompensado» por su lista
-  «25 tocando agua - 25 descompensado - 25 gambrill», sin confirmar. Ojo: hoy el
-  lector lo trata como un tramo de RECUPERACIÓN nadado (`lib/workouts/parser.ts`:
-  «se nada, a ritmo de recuperación»; `4x150 50Z1-25 DESC-…` sale con un tramo de
-  descanso de 25 m y en ámbar), que no es lo mismo que un ejercicio. Hasta que
-  lo diga, el generador del calentamiento no lo escribe.
 - Dos días de larga por disciplina (19-oct-2026, «por si acaso»): ya se pueden
   marcar (tope `MAX_LONG_PINS_PER_DISCIPLINE` = 2; migración
   `20261019120000_larga_hasta_dos`, aplicada el 19-oct). Hoy el motor sigue generando

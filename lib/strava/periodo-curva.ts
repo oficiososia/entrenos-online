@@ -8,9 +8,10 @@
  *
  * Periodos: 30 d · 90 d (el de siempre, por defecto) · 6 meses · 1 año ·
  * temporada actual · temporada anterior · todo · fechas (desde–hasta). La
- * temporada es la de `lib/importacion-tp/temporada.ts` (corte FIJO el 1-jul):
- * no hay otra. Todos los rangos son de días enteros, ambos extremos incluidos,
- * y ninguno pasa de hoy (la temporada actual va del 1-jul a hoy).
+ * temporada es la de `lib/importacion-tp/temporada.ts` (`CORTE_DE_TEMPORADA`,
+ * hoy el 1-nov): no hay otra. Todos los rangos son de días enteros, ambos
+ * extremos incluidos, y ninguno pasa de hoy (la temporada actual va del día
+ * del corte a hoy).
  *
  * Comparación (`anteriorDelPeriodo`): la temporada en curso, con el mismo tramo
  * de la temporada pasada; el resto, con el periodo de la MISMA duración justo
@@ -128,14 +129,14 @@ export function anteriorDe(rango: RangoDeDias): RangoDeDias {
 
 /**
  * Con qué se compara cada periodo, SIEMPRE con los mismos días. La temporada
- * en curso (del 1-jul a hoy) se compara con el MISMO TRAMO de la temporada
+ * en curso (del día del corte a hoy) se compara con el MISMO TRAMO de la temporada
  * pasada: los mismos días empezando un año antes, no los días justo antes
  * —que serían el final de la temporada pasada, otra fase del año—. El resto,
  * con el periodo de igual duración justo antes (`anteriorDe`).
  *
- * El rango no tiene por qué empezar el 1-jul: la tabla de volúmenes por
- * semanas lo amplía al lunes (29-jun), y su anterior empieza el 29-jun de hace
- * un año con los mismos días (antes empezaba el 1-jul: dos días menos). Con un
+ * El rango no tiene por qué empezar el día del corte: la tabla de volúmenes
+ * por semanas lo amplía al lunes (con el corte del 1-jul de 2026, el 29-jun), y
+ * su anterior empieza ese mismo día de hace un año con los mismos días. Con un
  * 29 de febrero de por medio, el anterior acaba un día después del mismo día
  * de calendario: lo que manda es contar los mismos días.
  */

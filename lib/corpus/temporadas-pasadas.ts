@@ -15,6 +15,12 @@
  * «Días planificados» cuenta FILAS planificadas, como el importador («N días
  * planificados → corpus»): el mismo número en las dos pantallas.
  *
+ * Y las FRONTERAS entre temporadas consecutivas (`coserTemporadas`,
+ * `continuidad.ts`): cómo acaba una y empieza la siguiente —carga a los dos
+ * lados, el bloque que cierra y el que abre, progresiones que siguen—, para
+ * que los resúmenes no se lean como islas. Salen de las MISMAS filas y
+ * resúmenes ya leídos: ni una consulta más.
+ *
  * Un fallo de lectura es un error dicho, nunca «no hay temporadas». Un atleta
  * sin corpus (nunca importado) devuelve `filas: []` y la ficha no pinta la
  * sección.
@@ -35,8 +41,9 @@ import {
   type ResumenTemporada,
 } from "@/lib/ai/resumen-temporada-historica";
 import { registrarError } from "@/lib/errores-registro";
+import { coserTemporadas, type Frontera } from "@/lib/corpus/continuidad";
 import { temporadasPropias, type EstadoDelResumen, type Veredicto } from "@/lib/corpus/leer";
-import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
+import { leerSesionesDelPerfil, numeroONulo } from "@/lib/corpus/sesiones";
 
 export interface FilaDeTemporadaPasada {
   id: string;
@@ -60,7 +67,14 @@ export interface FilaDeTemporadaPasada {
   citadas: Record<string, { dia: string; titulo: string }>;
 }
 
-export type LecturaDeTemporadasPasadas = { ok: true; filas: FilaDeTemporadaPasada[] } | { ok: false; mensaje: string };
+export type LecturaDeTemporadasPasadas =
+  | {
+      ok: true;
+      filas: FilaDeTemporadaPasada[];
+      /** Las fronteras entre temporadas consecutivas, de la más antigua a la más reciente. */
+      fronteras: Frontera[];
+    }
+  | { ok: false; mensaje: string };
 
 /** Las temporadas pasadas de un atleta, listas para pintar (la más reciente arriba). */
 export async function leerTemporadasPasadas(
@@ -70,14 +84,15 @@ export async function leerTemporadasPasadas(
   // 1. Sus temporadas, por la puerta única (el paso atleta → seudónimo es el suyo).
   const propias = await temporadasPropias(supabase, athleteId, coachId);
   if (!propias.ok) return { ok: false, mensaje: propias.error };
-  if (propias.perfilId === null || propias.propias.length === 0) return { ok: true, filas: [] };
+  if (propias.perfilId === null || propias.propias.length === 0) return { ok: true, filas: [], fronteras: [] };
 
-  // 2. Lo planificado: día y título (contar los días y nombrar las evidencias).
-  const sesiones = await leerSesionesDelPerfil<{ id: string; workout_day: string; titulo: string | null }>(
-    supabase,
-    propias.perfilId,
-    "id, workout_day, titulo",
-  );
+  // 2. Lo planificado: día, título y duración (contar los días, nombrar las evidencias y la carga de las fronteras).
+  const sesiones = await leerSesionesDelPerfil<{
+    id: string;
+    workout_day: string;
+    titulo: string | null;
+    duracion_planificada_h: number | string | null;
+  }>(supabase, propias.perfilId, "id, workout_day, titulo, duracion_planificada_h");
   if (sesiones.error) {
     return {
       ok: false,
@@ -114,5 +129,10 @@ export async function leerTemporadasPasadas(
     };
   });
 
-  return { ok: true, filas };
+  const fronteras = coserTemporadas(
+    filas.map((f) => ({ id: f.id, desde: f.desde, hasta: f.hasta, etiqueta: f.etiqueta, resumen: f.resumen })),
+    sesiones.filas.map((s) => ({ workout_day: s.workout_day, duracion_planificada_h: numeroONulo(s.duracion_planificada_h) })),
+  );
+
+  return { ok: true, filas, fronteras };
 }

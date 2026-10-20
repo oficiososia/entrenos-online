@@ -56,7 +56,7 @@ beforeEach(() => {
 describe("leerTemporadasPasadas", () => {
   it("un atleta sin corpus no tiene temporadas (y la ficha no pinta nada)", async () => {
     const bd = new BdFalsa({ corpus_identidad: [] });
-    expect(await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH })).toEqual({ ok: true, filas: [] });
+    expect(await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH })).toEqual({ ok: true, filas: [], fronteras: [] });
   });
 
   it("un fallo de lectura (o una tabla que no se puede leer) es un error, no un atleta sin histórico", async () => {
@@ -113,5 +113,9 @@ describe("leerTemporadasPasadas", () => {
     // Un resumen que no cumple el esquema de hoy se lee como «no hay», no revienta la ficha.
     expect(t25!.resumen).toBeNull();
     expect(t25!.dias).toBe(1);
+    // Una fila guardada con el corte del 1-jul sigue diciendo de qué años es (la etiqueta sale de sus fechas).
+    // Y la frontera entre las dos, con la carga de sus filas.
+    expect(r.fronteras.map((f) => [f.antes.etiqueta, f.despues.etiqueta, f.diasEntreMedias])).toEqual([["24/25", "25/26", 0]]);
+    expect(r.fronteras[0]!.semanas.find((s) => s.lado === "partida")).toMatchObject({ lunes: "2025-06-30", sesiones: 1 });
   });
 });

@@ -296,8 +296,9 @@ describe("paso 3 · la pasada en seco", () => {
     expect(cifras["Repetidas entre ZIP"]).toBe("1");
     // 9 hechas + 4 hechas, menos la del día frontera que sale en las dos.
     expect(cifras["Sesiones hechas"]).toBe("12");
+    // Corte del 1-nov: de julio a octubre de 2025 es la 24/25; lo demás, la 25/26.
+    expect(within(tarjeta).getByText("Temporada 24/25")).toBeTruthy();
     expect(within(tarjeta).getByText("Temporada 25/26")).toBeTruthy();
-    expect(within(tarjeta).getByText("Temporada 26/27")).toBeTruthy();
   });
 
   it("cifras y no párrafos: ni «qué hace el botón» ni «los días planificados todavía no se guardan»; sin ficheros, el botón no promete sesiones", () => {

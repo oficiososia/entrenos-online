@@ -47,7 +47,7 @@ import {
 import { leerPalabrasDelRoster } from "@/lib/corpus/nombres-del-roster";
 import { sesionesDeTemporada } from "@/lib/corpus/sesiones";
 import { costeDeUso, resumirTemporada } from "@/lib/corpus/resumen-core";
-import { temporadaDe } from "@/lib/importacion-tp/temporada";
+import { etiquetaDeTemporada } from "@/lib/importacion-tp/temporada";
 
 const db = createClient<Database>(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -111,7 +111,7 @@ async function main() {
       continue;
     }
     const { temporada, sesiones } = lectura;
-    const etiqueta = temporadaDe(temporada.desde).etiqueta;
+    const etiqueta = etiquetaDeTemporada(temporada.desde, temporada.hasta);
     const semanas = lunesDeLaTemporada(temporada.desde, temporada.hasta).length;
     const est = estimarCosteDeResumen(sesiones.length, semanas);
     console.log(

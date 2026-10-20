@@ -76,12 +76,13 @@ describe("pasadaEnSeco", () => {
     expect(t.dayOff).toBe(1);
   });
 
-  it("el rango y las temporadas cortadas el 1-jul: el día 1-jul abre la siguiente", () => {
+  it("el rango y las temporadas cortadas el 1-nov (aunque las descargas vayan de julio a julio)", () => {
     const [t] = pasadaEnSeco([f("24-25.zip", "a1", temporada2425), f("25-26.zip", "a1", temporada2526)]).atletas;
     expect(t.rango).toEqual({ desde: "2024-07-01", hasta: "2026-02-03" });
     expect(t.temporadas.map((x) => [x.etiqueta, x.inicio, x.fin, x.hechas, x.planificadas])).toEqual([
-      ["24/25", "2024-07-01", "2025-06-30", 3, 4],
-      ["25/26", "2025-07-01", "2026-06-30", 2, 3],
+      ["23/24", "2023-11-01", "2024-10-31", 1, 1],
+      ["24/25", "2024-11-01", "2025-10-31", 4, 5],
+      ["25/26", "2025-11-01", "2026-10-31", 0, 1],
     ]);
   });
 

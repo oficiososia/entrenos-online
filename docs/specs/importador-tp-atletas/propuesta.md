@@ -94,8 +94,9 @@ Nada de scraping ni de API de TrainingPeaks.
 
 1. Cuenta del atleta → *Settings* → *Export Data* (atleta por atleta: TP no
    tiene export de roster).
-2. Rango **1-jul → 1-jul** (≤ 12 meses; el mismo corte que él ya usó). Dos o
-   tres descargas por atleta: **20-90 en total**.
+2. Rango **1-nov → 31-oct** (≤ 12 meses; corte revisado el 20-oct, ver §6 B y
+   la guía [`../../importar-trainingpeaks.md`](../../importar-trainingpeaks.md)).
+   Dos o tres descargas por atleta: **20-90 en total**.
 3. Elegir el **CSV de resumen de entrenos** y, para la curva de potencia, también
    los **ficheros de actividad** (.FIT): pesan, pero se leen en el navegador y
    no se suben (F5). Pueden ir en el mismo ZIP o en otro.
@@ -864,6 +865,14 @@ métricas. El peso se pone a mano en la ficha, como hoy (`athletes.body_weight_k
 **B · Corte de temporada → 1-jul fijo.** La fecha de sus propias descargas
 (1-jul → 1-jul). El día 1-jul abre la temporada nueva: la temporada 24/25 es
 2024-07-01 → 2025-06-30. No se deduce por carrera A.
+**Revisada el 20-oct-2026 por el entrenador**: su temporada real suele ir de
+**noviembre a octubre** y las fechas de corte son arbitrarias. El corte es
+ahora el parámetro `CORTE_DE_TEMPORADA` (por defecto **1-nov**; la 24/25 es
+2024-11-01 → 2025-10-31) en `lib/importacion-tp/temporada.ts`, y las
+temporadas ya guardadas con el 1-jul se recalculan con el SQL de
+[`../../importar-trainingpeaks.md`](../../importar-trainingpeaks.md) §5. Cómo
+se cosen los resúmenes de dos temporadas seguidas:
+[`../corpus-historico/continuidad-entre-temporadas.md`](../corpus-historico/continuidad-entre-temporadas.md).
 
 **C · Confidencialidad → §3.6 aprobada tal cual.** Precedentes de otros
 atletas solo anónimos, solo para el entrenador, y nunca en nada que llegue al

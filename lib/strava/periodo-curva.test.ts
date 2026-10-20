@@ -39,25 +39,25 @@ describe("rangoDelPreset — días enteros que acaban hoy", () => {
   });
 });
 
-describe("la temporada — corte fijo el 1-jul (lib/importacion-tp/temporada.ts)", () => {
-  it("la actual va del 1-jul a hoy; la anterior es la temporada entera de antes", () => {
-    expect(rangoDelPreset("temporada", HOY)).toEqual({ desde: "2026-07-01", hasta: HOY });
-    expect(rangoDelPreset("temporada-anterior", HOY)).toEqual({ desde: "2025-07-01", hasta: "2026-06-30" });
+describe("la temporada — el corte de lib/importacion-tp/temporada.ts (1-nov)", () => {
+  it("la actual va del 1-nov a hoy; la anterior es la temporada entera de antes", () => {
+    expect(rangoDelPreset("temporada", HOY)).toEqual({ desde: "2025-11-01", hasta: HOY });
+    expect(rangoDelPreset("temporada-anterior", HOY)).toEqual({ desde: "2024-11-01", hasta: "2025-10-31" });
   });
 
-  it("el 30-jun aún es la temporada que acaba", () => {
-    expect(rangoDelPreset("temporada", "2026-06-30")).toEqual({ desde: "2025-07-01", hasta: "2026-06-30" });
-    expect(rangoDelPreset("temporada-anterior", "2026-06-30")).toEqual({
-      desde: "2024-07-01",
-      hasta: "2025-06-30",
+  it("el 31-oct aún es la temporada que acaba", () => {
+    expect(rangoDelPreset("temporada", "2026-10-31")).toEqual({ desde: "2025-11-01", hasta: "2026-10-31" });
+    expect(rangoDelPreset("temporada-anterior", "2026-10-31")).toEqual({
+      desde: "2024-11-01",
+      hasta: "2025-10-31",
     });
   });
 
-  it("el 1-jul abre la temporada nueva (un día) y la que acaba pasa a ser la anterior", () => {
-    expect(rangoDelPreset("temporada", "2026-07-01")).toEqual({ desde: "2026-07-01", hasta: "2026-07-01" });
-    expect(rangoDelPreset("temporada-anterior", "2026-07-01")).toEqual({
-      desde: "2025-07-01",
-      hasta: "2026-06-30",
+  it("el 1-nov abre la temporada nueva (un día) y la que acaba pasa a ser la anterior", () => {
+    expect(rangoDelPreset("temporada", "2026-11-01")).toEqual({ desde: "2026-11-01", hasta: "2026-11-01" });
+    expect(rangoDelPreset("temporada-anterior", "2026-11-01")).toEqual({
+      desde: "2025-11-01",
+      hasta: "2026-10-31",
     });
   });
 
@@ -66,8 +66,8 @@ describe("la temporada — corte fijo el 1-jul (lib/importacion-tp/temporada.ts)
     expect(o.map((x) => x.preset)).toEqual([
       "30d", "90d", "6m", "1a", "temporada", "temporada-anterior", "todo", "fechas",
     ]);
-    expect(o.find((x) => x.preset === "temporada")?.corta).toBe("Temp. 26/27");
-    expect(o.find((x) => x.preset === "temporada-anterior")?.corta).toBe("Temp. 25/26");
+    expect(o.find((x) => x.preset === "temporada")?.corta).toBe("Temp. 25/26");
+    expect(o.find((x) => x.preset === "temporada-anterior")?.corta).toBe("Temp. 24/25");
   });
 });
 
@@ -98,13 +98,13 @@ describe("anteriorDe — la misma duración, justo antes", () => {
 });
 
 describe("anteriorDelPeriodo — con qué se compara cada periodo", () => {
-  it("la temporada en curso contra el MISMO tramo de la temporada pasada (del 1-jul al mismo día)", () => {
+  it("la temporada en curso contra el MISMO tramo de la temporada pasada (del día del corte al mismo día)", () => {
     expect(anteriorDelPeriodo("temporada", { desde: "2026-07-01", hasta: HOY })).toEqual({
       desde: "2025-07-01",
       hasta: "2025-10-15",
     });
     expect(leerPeriodoCurva({ curva: "temporada" }, HOY).anterior).toEqual({
-      desde: "2025-07-01",
+      desde: "2024-11-01",
       hasta: "2025-10-15",
     });
   });

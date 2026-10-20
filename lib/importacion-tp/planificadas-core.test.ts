@@ -87,7 +87,7 @@ describe("guardarSesiones — lo planificado va al corpus en la MISMA pasada", (
   it("lo hecho a trainingpeaks_activities y lo planificado a corpus_sesiones: las 6 columnas, el sello y la huella del SEUDÓNIMO", async () => {
     const bd = baseDeDatos();
     const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [fila("2025-09-14")]);
-    expect(r).toMatchObject({ ok: true, guardadas: 1, yaEstaban: 0, planificadas: 1, planificadasYaEstaban: 0, temporadas: ["2025-07-01"] });
+    expect(r).toMatchObject({ ok: true, guardadas: 1, yaEstaban: 0, planificadas: 1, planificadasYaEstaban: 0, temporadas: ["2024-11-01"] });
     expect(bd.filas("trainingpeaks_activities")).toHaveLength(1);
 
     // El seudónimo: un perfil del entrenador y su identidad, la ÚNICA unión con el atleta.
@@ -129,13 +129,13 @@ describe("guardarSesiones — lo planificado va al corpus en la MISMA pasada", (
     for (const ejecutado of ["Piernas duras", "Bien llevado", "141", "61000", "2.1"]) expect(corpus).not.toContain(ejecutado);
   });
 
-  it("la temporada (corte 1-jul) entra pendiente, con la foto ANÓNIMA de hoy: niveles, horas, días y limitador; sin nombre ni email", async () => {
+  it("la temporada (corte 1-nov) entra pendiente, con la foto ANÓNIMA de hoy: niveles, horas, días y limitador; sin nombre ni email", async () => {
     const bd = baseDeDatos();
     await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [fila("2025-09-14")]);
     const [t] = bd.filas("corpus_temporadas");
     expect(t).toMatchObject({
-      desde: "2025-07-01",
-      hasta: "2026-06-30",
+      desde: "2024-11-01",
+      hasta: "2025-10-31",
       estado: "pendiente",
       resumen: null,
       veredicto: "pendiente",
@@ -174,13 +174,13 @@ describe("guardarSesiones — lo planificado va al corpus en la MISMA pasada", (
     expect(bd.filas("trainingpeaks_activities")).toHaveLength(0);
   });
 
-  it("dos temporadas: el 30-jun cierra la 24/25 y el 1-jul abre la 25/26", async () => {
+  it("dos temporadas: el 31-oct cierra la 24/25 y el 1-nov abre la 25/26", async () => {
     const bd = baseDeDatos();
-    const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-06-30"), soloPlan("2025-07-01")]);
-    expect(r).toMatchObject({ ok: true, planificadas: 2, temporadas: ["2024-07-01", "2025-07-01"] });
+    const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-10-31"), soloPlan("2025-11-01")]);
+    expect(r).toMatchObject({ ok: true, planificadas: 2, temporadas: ["2024-11-01", "2025-11-01"] });
     expect(bd.filas("corpus_temporadas").map((t) => [t.desde, t.hasta]).sort()).toEqual([
-      ["2024-07-01", "2025-06-30"],
-      ["2025-07-01", "2026-06-30"],
+      ["2024-11-01", "2025-10-31"],
+      ["2025-11-01", "2026-10-31"],
     ]);
   });
 });
@@ -274,8 +274,8 @@ describe("guardarSesiones — el resumen viejo de una temporada no se queda como
     await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-09-14")]);
     generada(bd, "2026-10-14T11:00:00.000Z");
     bd.ahora = "2026-10-15T09:00:00.000Z";
-    const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-11-02")]);
-    expect(r).toMatchObject({ ok: true, planificadas: 1, temporadas: ["2025-07-01"] });
+    const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-10-12")]);
+    expect(r).toMatchObject({ ok: true, planificadas: 1, temporadas: ["2024-11-01"] });
     expect(bd.filas("corpus_temporadas")[0]).toMatchObject({
       estado: "pendiente",
       resumen: null,
@@ -302,11 +302,11 @@ describe("guardarSesiones — el resumen viejo de una temporada no se queda como
     bd.ahora = "2026-10-15T09:00:00.000Z";
     // Falla el UPDATE que la devolvería a pendiente…
     bd.fallar("corpus_temporadas", "update", { code: "XX000", message: "boom" }, { veces: 1 });
-    const primera = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-11-02")]);
+    const primera = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-10-12")]);
     expect(primera.ok).toBe(false);
     expect(bd.filas("corpus_temporadas")[0].estado).toBe("generado");
     // …y al reintentar, aunque el día ya «estaba», la temporada vuelve a pendiente.
-    const otra = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-11-02")]);
+    const otra = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [soloPlan("2025-10-12")]);
     expect(otra).toMatchObject({ ok: true, planificadas: 0, planificadasYaEstaban: 1 });
     expect(bd.filas("corpus_temporadas")[0]).toMatchObject({ estado: "pendiente", veredicto: "pendiente", veredicto_at: null });
   });
