@@ -4,7 +4,11 @@
  * El `workouts.csv` de «Export Data» NO dice de quién es, pero el ZIP que lo
  * trae sí: TrainingPeaks lo llama
  * `WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` (fechas ISO), y el
- * navegador añade « (1)», « (2)»… si ya había uno igual en Descargas. Ese
+ * de los ficheros de actividad (.FIT) `WorkoutFileExport-…` con el mismo
+ * resto; el navegador añade « (1)», « (2)»… si ya había uno igual en
+ * Descargas. Los dos se leen igual: el ZIP de ficheros de una persona va al
+ * mismo atleta que su resumen (lo que trae dentro lo decide
+ * `leer-fichero.ts` por los bytes, no por este prefijo). Ese
  * nombre es la ÚNICA señal de pertenencia que existe, y por eso el emparejado
  * (`emparejar.ts`) se apoya en él y se lo enseña al entrenador en vez de
  * fiarse en silencio.
@@ -14,9 +18,11 @@
  * ## Lo que se tolera, y lo que no se sabe
  *
  * Medido el 14-oct sobre los exports reales: cada nombre trae dos palabras
- * (apellido y nombre) separadas por guion. Lo que NO se ha podido medir es
- * cómo codifica TP un nombre con espacios (apellidos compuestos, dos nombres)
- * o con tildes, así que el lector acepta todas las formas razonables: guion,
+ * (apellido y nombre) separadas por guion. Medido el 20-oct con otro atleta:
+ * un apellido compuesto sale con ESPACIO dentro y guion antes del nombre
+ * (`WorkoutFileExport-<Apellido1> <Apellido2>-<Nombre>-…`). Lo que NO se ha
+ * podido medir es cómo codifica TP las tildes, así que el lector acepta todas
+ * las formas razonables: guion,
  * guion bajo, espacio o `+` entre palabras, `%20`/`%C3%B1` en estilo URL, y
  * tildes compuestas o descompuestas (los nombres que salen de macOS/iPadOS
  * vienen descompuestos). Devuelve las PALABRAS, no «apellido» y «nombre»:
@@ -47,9 +53,9 @@ export interface NombreDelZip {
 }
 
 const FECHA = String.raw`\d{4}-\d{2}-\d{2}`;
-// Tras «WorkoutExport» y su separador: [palabras del nombre y separador]
+// Tras «WorkoutExport» (o «WorkoutFileExport») y su separador: [palabras del nombre y separador]
 // seguidas de las dos fechas. El nombre es opcional (ZIP sin nombre).
-const PATRON = new RegExp(String.raw`^WorkoutExport[-_\s+]+(?:(.*?)[-_\s+]+)?(${FECHA})-(${FECHA})$`, "i");
+const PATRON = new RegExp(String.raw`^Workout(?:File)?Export[-_\s+]+(?:(.*?)[-_\s+]+)?(${FECHA})-(${FECHA})$`, "i");
 
 /** ¿`AAAA-MM-DD` es un día del calendario? (`2025-02-30` no lo es). */
 function esDiaReal(iso: string): boolean {
@@ -68,7 +74,7 @@ function decodificar(s: string): string {
 
 /**
  * Lee el nombre de un fichero que el entrenador ha elegido. `null` si no es un
- * ZIP de «Export Data» de TrainingPeaks.
+ * ZIP de «Export Data» de TrainingPeaks (resumen o ficheros de actividad).
  */
 export function leerNombreDelZip(nombre: string): NombreDelZip | null {
   // Solo el nombre, sin la ruta que algunos navegadores dejan delante.

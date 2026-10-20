@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { leerAlta, lineasDesdeZips, type AtletaDelRoster } from "./alta-en-bloque";
+import { asignarFichero, candidatos } from "./asignar-ficheros";
 import { leerNombreDelZip } from "./nombre-del-fichero";
 
 // Nombres INVENTADOS: los reales son datos personales y no van en el repo.
@@ -92,5 +94,61 @@ describe("leerNombreDelZip", () => {
 
   it("un rango de un solo día es válido", () => {
     expect(leerNombreDelZip("WorkoutExport-Garrido-Lucia-2026-08-10-2026-08-10.zip")?.desde).toBe("2026-08-10");
+  });
+
+  it("el ZIP de ficheros de actividad («WorkoutFileExport-…») se lee igual que el del resumen", () => {
+    expect(leerNombreDelZip("WorkoutFileExport-Garrido-Lucia-2024-11-01-2025-10-31.zip")).toEqual({
+      palabras: ["Garrido", "Lucia"],
+      desde: "2024-11-01",
+      hasta: "2025-10-31",
+      copia: false,
+    });
+    expect(leerNombreDelZip("WorkoutFileExport-Garrido-Lucia-2024-11-01-2025-10-31 (1).zip")?.copia).toBe(true);
+    expect(leerNombreDelZip("workoutfileexport-Garrido-Lucia-2024-11-01-2025-10-31.zip")?.palabras).toEqual(["Garrido", "Lucia"]);
+    expect(leerNombreDelZip("WorkoutFileExport-2024-11-01-2025-10-31.zip")?.palabras).toEqual([]);
+    expect(leerNombreDelZip("WorkoutFileExport-Garrido-Lucia-2024-11-01-2025-10-31.csv")).toBeNull();
+    expect(leerNombreDelZip("WorkoutFilesExport-Garrido-Lucia-2024-11-01-2025-10-31.zip")).toBeNull();
+  });
+
+  it("apellido compuesto con ESPACIO y guion antes del nombre (la forma medida el 20-oct)", () => {
+    for (const prefijo of ["WorkoutExport", "WorkoutFileExport"]) {
+      expect(leerNombreDelZip(`${prefijo}-Ortiz Zarate-Mario-2025-11-01-2026-10-31.zip`), prefijo).toEqual({
+        palabras: ["Ortiz", "Zarate", "Mario"],
+        desde: "2025-11-01",
+        hasta: "2026-10-31",
+        copia: false,
+      });
+    }
+  });
+});
+
+describe("el resumen y los ficheros de actividad de una persona van al MISMO atleta", () => {
+  // Nombres INVENTADOS.
+  const roster: AtletaDelRoster[] = [
+    { id: "r1", nombre: "Mario", apellidos: "Ortiz Zarate", email: null },
+    { id: "r2", nombre: "Mario", apellidos: "Ortiz", email: null },
+  ];
+  const zips = [
+    "WorkoutExport-Ortiz Zarate-Mario-2024-11-01-2025-10-31.zip",
+    "WorkoutExport-Ortiz Zarate-Mario-2025-11-01-2026-10-31.zip",
+    "WorkoutFileExport-Ortiz Zarate-Mario-2024-11-01-2025-10-31.zip",
+    "WorkoutFileExport-Ortiz Zarate-Mario-2025-11-01-2026-10-31.zip",
+  ];
+
+  it("los cuatro ZIP se proponen para el mismo atleta del roster (exacta, no el homónimo parcial)", () => {
+    const lista = candidatos(roster, []);
+    for (const z of zips) {
+      const leido = leerNombreDelZip(z);
+      const a = asignarFichero(leido?.palabras ?? null, { tipo: "propuesta" }, lista);
+      expect(a, z).toMatchObject({ ref: "r1", como: "propuesta" });
+      expect(a.emparejado?.coincidencia, z).toBe("exacta");
+    }
+  });
+
+  it("si el atleta es nuevo, los cuatro ZIP dan UNA línea del paso 1, y esa línea se lee", () => {
+    const lineas = lineasDesdeZips(zips);
+    expect(lineas).toEqual([{ nombre: "Mario", apellidos: "Ortiz Zarate", email: "", grupo: "" }]);
+    const [l] = leerAlta("Mario;Ortiz Zarate", { roster: [], grupos: [] });
+    expect(l).toMatchObject({ estado: "nueva", nombre: "Mario", apellidos: "Ortiz Zarate" });
   });
 });

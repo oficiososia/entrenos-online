@@ -37,13 +37,18 @@ Para **dos temporadas completas** (23/24 y 24/25): dos descargas, *1 nov 2023 �
   Export»: el resumen de entrenos admite «12 meses o menos») y lo verificamos
   con sus propias descargas: TP aceptó *2024-07-01 → 2025-07-01* y
   *2025-07-01 → 2026-07-01* (366 días contando los dos extremos) y los dos
-  días extremos salen en el fichero. Una temporada de 1-nov a 31-oct son 365
-  días (366 si lleva un 29 de febrero, como la 23/24): cabe. *No verificado*
-  con una temporada bisiesta concreta; si TP la rechazase, partirla en dos
+  días extremos salen en el fichero. Y el 20-oct-2026 TP aceptó dos
+  temporadas de 1-nov a 31-oct (*2024-11-01 → 2025-10-31* y
+  *2025-11-01 → 2026-10-31*, 365 días cada una), tanto del resumen como de los
+  ficheros de actividad. La 23/24 trae un 29 de febrero (366 días): son los
+  mismos 366 que ya aceptó en julio; si aun así la rechazase, partirla en dos
   (1 nov → 30 abr y 1 may → 31 oct).
 - **El resumen (`workouts.csv`)**: un trozo por temporada basta (pesa 25-40 KB
   por año).
-- **Los ficheros de actividad (.FIT)**: pesan cientos de MB por año y la
+- **Los ficheros de actividad (.FIT)**: van en un ZIP aparte,
+  `WorkoutFileExport-<Apellido(s)>-<Nombre>-<desde>-<hasta>.zip`, con un
+  `.FIT.gz` por sesión (medido el 20-oct: 40-46 MB y ~380-400 ficheros por
+  temporada de un triatleta). Pueden pesar cientos de MB por año y la
   ayuda de TP avisa de que exportar mucho de una vez puede cortar el
   navegador. Si la descarga de 12 meses falla, pedirlos por **trimestres**
   (nov-ene, feb-abr, may-jul, ago-oct). Pueden ir en ZIP distintos del
@@ -58,8 +63,11 @@ Pasos en TP (atleta por atleta: TP no exporta el roster entero):
 3. Marcar **el resumen de entrenos** y, si se quiere la curva de potencia,
    también **los ficheros de actividad**.
 4. Descargar. **No renombrar ni abrir el ZIP**: su nombre
-   (`WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip`) es lo que dice de
-   quién es. En iPad, dejarlo en Archivos › Descargas sin tocarlo (si se toca,
+   (`WorkoutExport-<Apellido>-<Nombre>-<desde>-<hasta>.zip` el del resumen,
+   `WorkoutFileExport-…` el de los ficheros de actividad; con dos apellidos TP
+   los separa con un espacio: `WorkoutExport-<Apellido1> <Apellido2>-<Nombre>-…`)
+   es lo que dice de quién es, y los dos ZIP de la misma persona van al mismo
+   atleta. En iPad, dejarlo en Archivos › Descargas sin tocarlo (si se toca,
    Archivos lo descomprime y el `workouts.csv` suelto ya no dice de quién es).
    Las copias «… (1).zip» no molestan.
 
