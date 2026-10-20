@@ -40,11 +40,12 @@ const QUITADO_EN_V3 = ["weekly_hours_target", "min_weekly_hours", "max_weekly_ho
 /* ── El consentimiento de datos de salud ─────────────────────────────────── */
 
 /**
- * Quién responde de los datos. VACÍO A PROPÓSITO hasta que el dueño lo dé:
- * mientras lo esté, el entrenador no puede crear ni compartir enlaces
- * (`altaDisponible`) y `/alta/<código>` no enseña el formulario.
+ * Quién responde de los datos: el entrenador (decisión del 20-oct-2026), con
+ * el correo de contacto que dio el dueño. Si se vacía, el entrenador no puede
+ * crear ni compartir enlaces (`altaDisponible`) y `/alta/<código>` no enseña
+ * el formulario.
  */
-export const RESPONSABLE_DE_LOS_DATOS = "";
+export const RESPONSABLE_DE_LOS_DATOS = "mi entrenador (contacto: miguelbenito2003@gmail.com)";
 
 /** La política de privacidad (página pública de la app del atleta). */
 export const URL_PRIVACIDAD = "/privacidad";
@@ -53,7 +54,7 @@ export const URL_PRIVACIDAD = "/privacidad";
  * La versión del texto que se acepta: se guarda con cada alta
  * (`altas_pendientes.consentimiento_version`). Cambia el texto ⇒ cambia esto.
  */
-export const CONSENTIMIENTO_VERSION = "salud-2026-10-20.2";
+export const CONSENTIMIENTO_VERSION = "salud-2026-10-20.3";
 
 /** Por debajo de esta edad acepta su madre, padre o tutor. */
 export const EDAD_MINIMA_SIN_TUTOR = 14;
