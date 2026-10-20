@@ -1,7 +1,8 @@
 // @vitest-environment node
 /**
  * Las migraciones del alta —20261020120000_alta_de_atletas.sql y, encima,
- * 20261020200000_alta_de_atletas_auditoria.sql—, ejecutadas DE VERDAD sobre
+ * 20261020200000_alta_de_atletas_auditoria.sql y
+ * 20261020220000_alta_completar_y_grupo.sql—, ejecutadas DE VERDAD sobre
  * un Postgres en memoria (PGlite) con lo mínimo de lo que toca (athletes,
  * athlete_groups) y el `auth` de Supabase (`auth.uid()` lee
  * `request.jwt.claim.sub`). Las pruebas de permisos cambian de ROL (`anon`,
@@ -15,8 +16,11 @@
  * entrenador ve solo lo suyo y no reescribe lo que mandó el atleta, que
  * resolver un alta usa la invitación y no tiene vuelta atrás, que la prueba
  * del consentimiento (fecha, versión, tutor) sobrevive a vaciar los datos y no
- * se puede borrar, que la reserva de «Crear atleta» es de uno solo, y que es
- * idempotente.
+ * se puede borrar, que la reserva de «Crear atleta» es de uno solo, que un
+ * enlace de grupo sirve a muchos (una alta por envío, con su límite, su
+ * caducidad y su revocación) sin dejar de ser de un uso el individual, que el
+ * enlace para completar enseña solo nombre, apellidos y email de SU ficha, y
+ * que es idempotente.
  */
 import { readFileSync } from "node:fs";
 import path from "node:path";
@@ -37,6 +41,10 @@ const AUDITORIA = readFileSync(
   path.resolve(__dirname, "../../supabase/migrations/20261020200000_alta_de_atletas_auditoria.sql"),
   "utf8",
 );
+const GRUPO_Y_COMPLETAR = readFileSync(
+  path.resolve(__dirname, "../../supabase/migrations/20261020220000_alta_completar_y_grupo.sql"),
+  "utf8",
+);
 const VERSION = "salud-2026-10-20";
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
@@ -44,6 +52,7 @@ const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
 const GRUPO = "20000000-0000-0000-0000-000000000001";
 const GRUPO_AJENO = "20000000-0000-0000-0000-000000000002";
 const ATLETA = "10000000-0000-0000-0000-000000000001";
+const ATLETA_AJENO = "10000000-0000-0000-0000-000000000002";
 const VIGENTE = "a1b2c3d4e5f6";
 const CADUCADO = "0000aaaa1111";
 const AJENO = "bbbb22223333";
@@ -61,7 +70,8 @@ create table public.athletes (
   id uuid primary key default gen_random_uuid(),
   coach_id uuid not null references auth.users(id),
   first_name text not null,
-  last_name text not null
+  last_name text not null,
+  email text
 );
 create table public.athlete_groups (
   id uuid primary key default gen_random_uuid(),
@@ -78,7 +88,9 @@ create policy g_sel on public.athlete_groups for select using (coach_id = auth.u
 
 insert into auth.users values ('${COACH}'), ('${OTRO_COACH}');
 insert into public.athlete_groups values ('${GRUPO}', '${COACH}', 'Adarraga'), ('${GRUPO_AJENO}', '${OTRO_COACH}', 'Otro');
-insert into public.athletes values ('${ATLETA}', '${COACH}', 'Ana', 'Ruiz');
+insert into public.athletes values
+  ('${ATLETA}', '${COACH}', 'Ana', 'Ruiz', 'ana@example.com'),
+  ('${ATLETA_AJENO}', '${OTRO_COACH}', 'Eva', 'Sanz', 'eva@example.com');
 `;
 
 const INVITACIONES = `
@@ -91,7 +103,7 @@ insert into public.alta_invitaciones (codigo, coach_id, grupo_id, caduca_en) val
 const DATOS = { version: 1, first_name: "Luis", last_name: "Gómez", email: "luis@example.com" };
 
 function nuevaBase(): Promise<PGlite> {
-  return pgliteCon([ESQUEMA, MIGRACION, AUDITORIA, INVITACIONES]);
+  return pgliteCon([ESQUEMA, MIGRACION, AUDITORIA, GRUPO_Y_COMPLETAR, INVITACIONES]);
 }
 
 async function como(db: PGlite, rol: "anon" | "authenticated", sub: string | null = null): Promise<void> {
@@ -352,6 +364,111 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     expect(a!.reservada).toBe(false);
   });
 
+  describe("el enlace de grupo", () => {
+    const GRUPAL = "9999aaaa0000";
+    async function enlaceDeGrupo(extra = ""): Promise<void> {
+      await db.exec("reset role");
+      await db.exec(
+        `insert into public.alta_invitaciones (codigo, coach_id, grupo_id, tipo, caduca_en${extra ? ", " + extra.split("=")[0] : ""})
+         values ('${GRUPAL}', '${COACH}', '${GRUPO}', 'grupo', now() + interval '7 days'${extra ? ", " + extra.split("=")[1] : ""})`,
+      );
+    }
+
+    it("dos atletas con el mismo enlace: dos altas, cada una con su invitación hija y el grupo", async () => {
+      await enlaceDeGrupo();
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, { ...DATOS, first_name: "Luis" })).toBe("enviada");
+      expect(await enviar(db, GRUPAL, { ...DATOS, first_name: "Marta" })).toBe("enviada");
+      expect((await db.query<{ r: string }>("select public.validar_codigo_alta($1) as r", [GRUPAL])).rows[0]!.r).toBe("vigente");
+      await db.exec("reset role");
+      const r = (
+        await db.query<{ n: string; grupo: string; padre: string; usada: boolean }>(
+          `select a.datos->>'first_name' as n, i.grupo_id as grupo, p.codigo as padre, i.usada_en is not null as usada
+             from public.altas_pendientes a join public.alta_invitaciones i on i.id = a.invitacion_id
+             join public.alta_invitaciones p on p.id = i.padre_id order by n`,
+        )
+      ).rows;
+      expect(r).toEqual([
+        { n: "Luis", grupo: GRUPO, padre: GRUPAL, usada: false },
+        { n: "Marta", grupo: GRUPO, padre: GRUPAL, usada: false },
+      ]);
+      const [g] = (await db.query<{ usos: number; usada: boolean }>(
+        `select usos, usada_en is not null as usada from public.alta_invitaciones where codigo = '${GRUPAL}'`,
+      )).rows;
+      expect(g).toEqual({ usos: 2, usada: false });
+
+      // Crear a uno usa SU invitación hija, no el enlace del grupo.
+      await como(db, "authenticated", COACH);
+      await db.query(
+        `update public.altas_pendientes set estado = 'creado', athlete_id = '${ATLETA}' where datos->>'first_name' = 'Luis'`,
+      );
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, { ...DATOS, first_name: "Iker" })).toBe("enviada");
+    });
+
+    it("con límite de usos, el siguiente no entra", async () => {
+      await enlaceDeGrupo("usos_maximos=1");
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, DATOS)).toBe("enviada");
+      expect(await enviar(db, GRUPAL, DATOS)).toBe("usada");
+      expect(await cuantas(db)).toBe(1);
+    });
+
+    it("revocado o caducado, no entra nadie; el entrenador lo revoca o lo amplía en un toque", async () => {
+      await enlaceDeGrupo();
+      await como(db, "authenticated", COACH);
+      await db.query(`update public.alta_invitaciones set revocada_en = now() where codigo = '${GRUPAL}'`);
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, DATOS)).toBe("revocada");
+      await como(db, "authenticated", COACH);
+      await db.query(
+        `update public.alta_invitaciones set revocada_en = null, caduca_en = now() - interval '1 minute' where codigo = '${GRUPAL}'`,
+      );
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, DATOS)).toBe("caducada");
+      await como(db, "authenticated", COACH);
+      await db.query(`update public.alta_invitaciones set caduca_en = now() + interval '30 days' where codigo = '${GRUPAL}'`);
+      await como(db, "anon");
+      expect(await enviar(db, GRUPAL, DATOS)).toBe("enviada");
+      // Lo que el entrenador no toca de una invitación: su tipo, sus usos.
+      await como(db, "authenticated", COACH);
+      await expect(db.query(`update public.alta_invitaciones set usos = 0`)).rejects.toThrow(/permission denied/);
+    });
+
+    it("el individual sigue siendo de un uso", async () => {
+      await como(db, "anon");
+      expect(await enviar(db, VIGENTE, DATOS)).toBe("enviada");
+      expect(await enviar(db, VIGENTE, DATOS)).toBe("ya_enviada");
+      expect(await cuantas(db)).toBe(1);
+    });
+  });
+
+  describe("el enlace para completar", () => {
+    const COMPLETAR = "cccc11112222";
+
+    it("enseña nombre, apellidos y email de SU ficha, y solo con un enlace para completar vigente", async () => {
+      await como(db, "authenticated", COACH);
+      await db.query(
+        `insert into public.alta_invitaciones (codigo, tipo, athlete_id) values ('${COMPLETAR}', 'completar', '${ATLETA}')`,
+      );
+      await como(db, "anon");
+      const datos = async (c: string) =>
+        (await db.query<{ r: unknown }>("select public.datos_para_completar($1) as r", [c])).rows[0]!.r;
+      expect(await datos(COMPLETAR)).toEqual({ first_name: "Ana", last_name: "Ruiz", email: "ana@example.com" });
+      expect(await datos(VIGENTE)).toBeNull();
+      expect(await datos("ffffffffffff")).toBeNull();
+      expect(await enviar(db, COMPLETAR, DATOS)).toBe("enviada");
+      expect(await datos(COMPLETAR)).toBeNull();
+    });
+
+    it("no se puede apuntar a la ficha de otro entrenador", async () => {
+      await como(db, "authenticated", COACH);
+      await expect(
+        db.query(`insert into public.alta_invitaciones (tipo, athlete_id) values ('completar', '${ATLETA_AJENO}')`),
+      ).rejects.toThrow(/row-level security/);
+    });
+  });
+
   it("es idempotente: aplicarla otra vez no cambia nada", async () => {
     await como(db, "anon");
     await enviar(db, VIGENTE, DATOS);
@@ -359,12 +476,13 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     const antes = (await db.query("select id, codigo, usada_en from public.alta_invitaciones order by codigo")).rows;
     await db.exec(MIGRACION);
     await db.exec(AUDITORIA);
+    await db.exec(GRUPO_Y_COMPLETAR);
     const despues = (await db.query("select id, codigo, usada_en from public.alta_invitaciones order by codigo")).rows;
     expect(despues).toEqual(antes);
     expect(await cuantas(db)).toBe(1);
     const pol = await db.query<{ n: number }>(
       "select count(*)::int as n from pg_policies where tablename in ('alta_invitaciones', 'altas_pendientes')",
     );
-    expect(pol.rows[0]!.n).toBe(7);
+    expect(pol.rows[0]!.n).toBe(9);
   });
 });

@@ -14,12 +14,15 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 
+import { COLUMNAS_FICHA_PARA_COMPLETAR, type FichaParaCompletar } from "./completar-ficha";
 import { leerCuestionario, type Cuestionario } from "./cuestionario";
 
 type Cliente = SupabaseClient<Database>;
 
-export const MIGRACION_ALTAS = "20261020200000_alta_de_atletas_auditoria";
+export const MIGRACION_ALTAS = "20261020220000_alta_completar_y_grupo";
 export const MENSAJE_ALTAS_PENDIENTE = `Falta aplicar la migración ${MIGRACION_ALTAS} en la base de datos.`;
+
+type Hecho = { ok: true } | { ok: false; error: string };
 
 export type EstadoDelAlta = "pendiente" | "creado" | "descartado";
 
@@ -40,7 +43,13 @@ export interface AltaDeLaBandeja {
   tutor: string | null;
   /** Los datos se vaciaron (queda la prueba). */
   datosBorrados: boolean;
+  /** Llegó por un enlace «para completar»: la ficha que completa (o `null` si ya no existe). */
+  completa: FichaParaCompletar | null;
+  /** Llegó por un enlace para completar, aunque su ficha ya no exista. */
+  esCompletar: boolean;
 }
+
+export type TipoDeInvitacion = "individual" | "grupo" | "completar";
 
 export interface InvitacionDeLaBandeja {
   id: string;
@@ -52,6 +61,13 @@ export interface InvitacionDeLaBandeja {
   caducada: boolean;
   /** Ya hay un alta enviada con este código. */
   conAlta: boolean;
+  tipo: TipoDeInvitacion;
+  /** La ficha que completa (tipo «completar»). */
+  athleteId: string | null;
+  /** Cuántos han enviado con él (enlace de grupo) y su tope, si lo tiene. */
+  usos: number;
+  usosMaximos: number | null;
+  revocada: boolean;
 }
 
 export type LecturaDeLaBandeja =
@@ -68,7 +84,10 @@ export function faltanLasAltas(e: ErrorBD | null | undefined): boolean {
   if (e.code === "42P01" || e.code === "PGRST205") return true;
   const m = e.message ?? "";
   // Columnas de la auditoría (20261020200000) sin aplicar: 42703 / PGRST204.
-  if ((e.code === "42703" || e.code === "PGRST204") && /reabierta|reservada_en|consentimiento_version|tutor_nombre|datos_borrados_en/.test(m)) {
+  if (
+    (e.code === "42703" || e.code === "PGRST204") &&
+    /reabierta|reservada_en|consentimiento_version|tutor_nombre|datos_borrados_en|tipo|usos|revocada_en|padre_id/.test(m)
+  ) {
     return true;
   }
   return /alta_invitaciones|altas_pendientes/.test(m) && /does not exist|schema cache/.test(m);
@@ -83,7 +102,7 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
   const [inv, altas] = await Promise.all([
     supabase
       .from("alta_invitaciones")
-      .select("id, codigo, para, grupo_id, caduca_en, usada_en")
+      .select("id, codigo, para, grupo_id, caduca_en, usada_en, tipo, athlete_id, padre_id, usos, usos_maximos, revocada_en")
       .order("creada_en", { ascending: false })
       .limit(200),
     supabase
@@ -99,6 +118,17 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
 
   const porId = new Map((inv.data ?? []).map((i) => [i.id, i]));
   const ahora = Date.now();
+
+  // Las fichas que se completan, en una sola lectura (la RLS deja solo las suyas).
+  const idsACompletar = [
+    ...new Set((inv.data ?? []).filter((i) => i.tipo === "completar" && i.athlete_id).map((i) => i.athlete_id!)),
+  ];
+  const fichas = new Map<string, FichaParaCompletar>();
+  if (idsACompletar.length > 0) {
+    const f = await supabase.from("athletes").select(COLUMNAS_FICHA_PARA_COMPLETAR).in("id", idsACompletar);
+    if (f.error) return fallo(f.error, "leer las fichas que se completan");
+    for (const a of (f.data ?? []) as unknown as FichaParaCompletar[]) fichas.set(a.id, a);
+  }
   const conAlta = new Set((altas.data ?? []).map((a) => a.invitacion_id));
   return {
     ok: true,
@@ -115,8 +145,11 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       consentimientoVersion: a.consentimiento_version,
       tutor: a.tutor_nombre,
       datosBorrados: a.datos_borrados_en != null,
+      completa: fichas.get(porId.get(a.invitacion_id)?.athlete_id ?? "") ?? null,
+      esCompletar: porId.get(a.invitacion_id)?.tipo === "completar",
     })),
-    invitaciones: (inv.data ?? []).map((i) => ({
+    // Las hijas de un enlace de grupo (una por envío) no son enlaces que compartir.
+    invitaciones: (inv.data ?? []).filter((i) => !i.padre_id).map((i) => ({
       id: i.id,
       codigo: i.codigo,
       para: i.para,
@@ -125,32 +158,77 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       usada: i.usada_en != null,
       caducada: new Date(i.caduca_en).getTime() <= ahora,
       conAlta: conAlta.has(i.id),
+      tipo: i.tipo as TipoDeInvitacion,
+      athleteId: i.athlete_id,
+      usos: i.usos,
+      usosMaximos: i.usos_maximos,
+      revocada: i.revocada_en != null,
     })),
   };
 }
 
+/** Días que dura un enlace por defecto: el de grupo, corto (lo puede reenviar cualquiera). */
+export const DIAS_POR_DEFECTO: Record<TipoDeInvitacion, number> = { individual: 30, grupo: 7, completar: 30 };
+
+export type NuevaInvitacion =
+  | { tipo: "individual"; grupoId: string | null; para: string | null }
+  | { tipo: "grupo"; grupoId: string; dias: number; usosMaximos: number | null }
+  | { tipo: "completar"; athleteId: string };
+
 export async function crearInvitacion(
   supabase: Cliente,
-  entrada: { grupoId: string | null; para: string | null },
+  entrada: NuevaInvitacion,
 ): Promise<{ ok: true; codigo: string } | { ok: false; error: string; pendiente: boolean }> {
-  const para = entrada.para?.trim().slice(0, 80) || null;
+  const dias = entrada.tipo === "grupo" ? entrada.dias : DIAS_POR_DEFECTO[entrada.tipo];
+  const fila = {
+    tipo: entrada.tipo,
+    caduca_en: new Date(Date.now() + dias * 86_400_000).toISOString(),
+    grupo_id: entrada.tipo === "completar" ? null : entrada.grupoId,
+    para: entrada.tipo === "individual" ? entrada.para?.trim().slice(0, 80) || null : null,
+    athlete_id: entrada.tipo === "completar" ? entrada.athleteId : null,
+    usos_maximos: entrada.tipo === "grupo" ? entrada.usosMaximos : null,
+  };
   const { data, error } = await supabase
     .from("alta_invitaciones")
-    .insert({ grupo_id: entrada.grupoId, para })
+    .insert(fila)
     .select("codigo")
     .single();
   if (error || !data) return fallo(error ?? {}, "crear la invitación");
   return { ok: true, codigo: data.codigo };
 }
 
-/** Lee UN alta pendiente con su grupo (para crearla). */
+/** Revoca un enlace (deja de valer al instante) o lo amplía `dias` desde hoy. */
+export async function revocarInvitacion(supabase: Cliente, invitacionId: string): Promise<Hecho> {
+  const { data, error } = await supabase
+    .from("alta_invitaciones")
+    .update({ revocada_en: new Date().toISOString() })
+    .eq("id", invitacionId)
+    .select("id");
+  if (error) return fallo(error, "revocar el enlace");
+  return data && data.length > 0 ? { ok: true } : { ok: false, error: "No encuentro ese enlace." };
+}
+
+export async function ampliarInvitacion(supabase: Cliente, invitacionId: string, dias: number): Promise<Hecho> {
+  const { data, error } = await supabase
+    .from("alta_invitaciones")
+    .update({ caduca_en: new Date(Date.now() + dias * 86_400_000).toISOString(), revocada_en: null })
+    .eq("id", invitacionId)
+    .select("id");
+  if (error) return fallo(error, "ampliar el enlace");
+  return data && data.length > 0 ? { ok: true } : { ok: false, error: "No encuentro ese enlace." };
+}
+
+/** Lee UN alta pendiente con su grupo y, si completa una ficha, cuál (para crearla o volcarla). */
 export async function leerAltaPendiente(
   supabase: Cliente,
   altaId: string,
-): Promise<{ ok: true; cuestionario: Cuestionario; grupoId: string | null } | { ok: false; error: string }> {
+): Promise<
+  | { ok: true; cuestionario: Cuestionario; grupoId: string | null; completaId: string | null; esCompletar: boolean }
+  | { ok: false; error: string }
+> {
   const { data, error } = await supabase
     .from("altas_pendientes")
-    .select("estado, datos, alta_invitaciones(grupo_id)")
+    .select("estado, datos, alta_invitaciones(grupo_id, tipo, athlete_id)")
     .eq("id", altaId)
     .maybeSingle();
   if (error) return fallo(error, "leer el alta");
@@ -158,9 +236,16 @@ export async function leerAltaPendiente(
   if (data.estado !== "pendiente") return { ok: false, error: "Esa alta ya está resuelta." };
   const cuestionario = leerCuestionario(data.datos);
   if (!cuestionario) return { ok: false, error: "El cuestionario de esa alta no se puede leer." };
-  const inv = data.alta_invitaciones as { grupo_id: string | null } | { grupo_id: string | null }[] | null;
-  const grupoId = (Array.isArray(inv) ? inv[0]?.grupo_id : inv?.grupo_id) ?? null;
-  return { ok: true, cuestionario, grupoId };
+  type Inv = { grupo_id: string | null; tipo: string; athlete_id: string | null };
+  const crudo = data.alta_invitaciones as Inv | Inv[] | null;
+  const inv = Array.isArray(crudo) ? crudo[0] : crudo;
+  return {
+    ok: true,
+    cuestionario,
+    grupoId: inv?.grupo_id ?? null,
+    completaId: inv?.athlete_id ?? null,
+    esCompletar: inv?.tipo === "completar",
+  };
 }
 
 /** Cierra un alta pendiente. La invitación queda usada (lo hace la base). */
@@ -179,8 +264,6 @@ export async function cerrarAlta(
   if (!data || data.length === 0) return { ok: false, error: "Esa alta ya está resuelta." };
   return { ok: true };
 }
-
-type Hecho = { ok: true } | { ok: false; error: string };
 
 /**
  * La RESERVA de «Crear atleta»: marca el alta antes de crear nada, con un

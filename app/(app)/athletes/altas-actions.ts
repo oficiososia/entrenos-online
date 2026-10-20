@@ -28,7 +28,9 @@ import { z } from "zod";
 import { crearAtleta } from "@/lib/athletes/alta";
 import { guardarPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { requireUser } from "@/lib/auth";
+import { MENSAJE_EMAIL_REPETIDO } from "@/lib/athletes/alta";
 import {
+  ampliarInvitacion,
   borrarDatosDelAlta,
   cerrarAlta,
   crearInvitacion,
@@ -36,8 +38,15 @@ import {
   leerBandeja,
   reabrirAlta,
   reservarAlta,
+  revocarInvitacion,
   soltarAlta,
 } from "@/lib/altas/bandeja-queries";
+import {
+  CAMPOS_A_COMPLETAR,
+  COLUMNAS_FICHA_PARA_COMPLETAR,
+  cambiosAlCompletar,
+  type FichaParaCompletar,
+} from "@/lib/altas/completar-ficha";
 import { BOM, csvDeAltas } from "@/lib/altas/csv-de-altas";
 import { altaDisponible } from "@/lib/altas/cuestionario";
 import { planDeCreacion } from "@/lib/altas/de-alta-a-atleta";
@@ -55,13 +64,21 @@ function enlaceDe(codigo: string): string {
   return `${athleteAppUrl()}/alta/${codigo}`;
 }
 
-export async function crearInvitacionAction(entrada: {
-  grupoId: string | null;
-  para: string | null;
-}): Promise<{ ok: true; codigo: string; enlace: string } | { ok: false; error: string }> {
-  const v = z
-    .object({ grupoId: z.string().uuid().nullable(), para: z.string().max(80).nullable() })
-    .safeParse(entrada);
+const NuevaInvitacionSchema = z.discriminatedUnion("tipo", [
+  z.object({ tipo: z.literal("individual"), grupoId: z.string().uuid().nullable(), para: z.string().max(80).nullable() }),
+  z.object({
+    tipo: z.literal("grupo"),
+    grupoId: z.string().uuid(),
+    dias: z.number().int().min(1).max(90),
+    usosMaximos: z.number().int().min(1).max(500).nullable(),
+  }),
+  z.object({ tipo: z.literal("completar"), athleteId: z.string().uuid() }),
+]);
+
+export async function crearInvitacionAction(
+  entrada: unknown,
+): Promise<{ ok: true; codigo: string; enlace: string } | { ok: false; error: string }> {
+  const v = NuevaInvitacionSchema.safeParse(entrada);
   if (!v.success) return { ok: false, error: "Datos no válidos." };
   if (!altaDisponible()) return { ok: false, error: "Falta el responsable de los datos." };
   await requireUser();
@@ -70,6 +87,26 @@ export async function crearInvitacionAction(entrada: {
   if (!r.ok) return r;
   revalidatePath(RUTA, "page");
   return { ok: true, codigo: r.codigo, enlace: enlaceDe(r.codigo) };
+}
+
+/** Revocar: el enlace deja de valer al instante (el de grupo lo puede reenviar cualquiera). */
+export async function revocarInvitacionAction(id: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!z.string().uuid().safeParse(id).success) return { ok: false, error: "Datos no válidos." };
+  await requireUser();
+  const r = await revocarInvitacion(await createClient(), id);
+  if (r.ok) revalidatePath(RUTA, "page");
+  return r;
+}
+
+/** Ampliar: vale `dias` más desde hoy (y, si estaba revocado, vuelve a valer). */
+export async function ampliarInvitacionAction(id: string, dias: number): Promise<{ ok: true } | { ok: false; error: string }> {
+  if (!z.string().uuid().safeParse(id).success || !z.number().int().min(1).max(90).safeParse(dias).success) {
+    return { ok: false, error: "Datos no válidos." };
+  }
+  await requireUser();
+  const r = await ampliarInvitacion(await createClient(), id, dias);
+  if (r.ok) revalidatePath(RUTA, "page");
+  return r;
 }
 
 const nivel = z.number().int().min(1).max(10).nullable();
@@ -94,6 +131,7 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
   const supabase = await createClient();
   const alta = await leerAltaPendiente(supabase, altaId);
   if (!alta.ok) return alta;
+  if (alta.esCompletar) return { ok: false, error: "Esta alta completa una ficha que ya existe." };
 
   const reserva = await reservarAlta(supabase, altaId);
   if (!reserva.ok) return reserva;
@@ -141,6 +179,83 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
 
   revalidatePath(RUTA, "page");
   return { ok: true, athleteId: id, nombre: creado.nombre, noGuardado: [...new Set(noGuardado)] };
+}
+
+const EleccionesSchema = z.record(z.enum(CAMPOS_A_COMPLETAR), z.enum(["antes", "nuevo"]));
+
+export type CompletadoDesdeAlta =
+  | { ok: true; athleteId: string; nombre: string; noGuardado: string[] }
+  | { ok: false; error: string };
+
+/**
+ * «Completar ficha»: vuelca un alta que llegó por un enlace «para completar»
+ * en SU ficha, sin crear otra y sin pisar (`cambiosAlCompletar`): lo vacío se
+ * rellena, lo distinto solo si el entrenador eligió «nuevo», el material se
+ * suma, las lesiones se añaden y las notas van debajo de las suyas. Misma
+ * reserva atómica que «Crear atleta».
+ */
+export async function completarFichaDesdeAlta(altaId: string, elecciones: unknown): Promise<CompletadoDesdeAlta> {
+  if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
+  const e = EleccionesSchema.safeParse(elecciones ?? {});
+  if (!e.success) return { ok: false, error: "Datos no válidos." };
+
+  await requireUser();
+  const supabase = await createClient();
+  const alta = await leerAltaPendiente(supabase, altaId);
+  if (!alta.ok) return alta;
+  if (!alta.esCompletar || !alta.completaId) return { ok: false, error: "La ficha que completaba esta alta ya no existe." };
+
+  const { data: ficha, error: fErr } = await supabase
+    .from("athletes")
+    .select(COLUMNAS_FICHA_PARA_COMPLETAR)
+    .eq("id", alta.completaId)
+    .maybeSingle();
+  if (fErr) return { ok: false, error: "No se ha podido leer la ficha." };
+  if (!ficha) return { ok: false, error: "La ficha que completaba esta alta ya no existe." };
+  const f = ficha as unknown as FichaParaCompletar;
+
+  const reserva = await reservarAlta(supabase, altaId);
+  if (!reserva.ok) return reserva;
+
+  const cambios = cambiosAlCompletar(alta.cuestionario, f, e.data, new Date().toISOString().slice(0, 10));
+  if (Object.keys(cambios.athletes).length > 0) {
+    const { error } = await supabase.from("athletes").update(cambios.athletes as never).eq("id", f.id);
+    if (error) {
+      await soltarAlta(supabase, altaId);
+      if (error.code === "23505" && /athletes_email_unico/.test(error.message ?? "")) {
+        return { ok: false, error: MENSAJE_EMAIL_REPETIDO };
+      }
+      return { ok: false, error: "No se ha podido completar la ficha. Inténtalo de nuevo." };
+    }
+  }
+
+  const noGuardado: string[] = [];
+  const cerrada = await cerrarAlta(supabase, altaId, { estado: "creado", athleteId: f.id });
+  if (!cerrada.ok) noGuardado.push("el cierre del alta (sigue en «Por verificar»: descártala)");
+  if (cambios.piscina != null) {
+    const r = await guardarPiscinaNatacion(supabase, "athletes", f.id, cambios.piscina);
+    if (!r.ok) noGuardado.push("la piscina");
+  }
+  if (cambios.equipamiento) {
+    const r = await saveAthleteEquipmentProfile(f.id, cambios.equipamiento);
+    if (!r.ok) noGuardado.push("el material");
+  }
+  for (const l of cambios.lesiones) {
+    const r = await createAthleteInjury({ athleteId: f.id, ...l } as InjuryInput);
+    if (!r.ok) noGuardado.push("una lesión");
+  }
+  if (cambios.notas) {
+    const r = await saveCoachNotes(f.id, cambios.notas);
+    if (!r.ok) noGuardado.push("las notas");
+  }
+  if (alta.grupoId) {
+    const r = await moverAtletas(supabase, [f.id], alta.grupoId);
+    if (!r.ok) noGuardado.push("el grupo");
+  }
+
+  revalidatePath(RUTA, "page");
+  revalidatePath(`/athletes/${f.id}`, "page");
+  return { ok: true, athleteId: f.id, nombre: `${f.first_name} ${f.last_name}`, noGuardado: [...new Set(noGuardado)] };
 }
 
 export async function reabrirAltaAction(altaId: string): Promise<{ ok: true } | { ok: false; error: string }> {

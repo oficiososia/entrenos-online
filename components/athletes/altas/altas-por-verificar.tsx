@@ -111,7 +111,15 @@ export function AltasPorVerificar({
                 {a.reabierta ? <span className="ml-2 text-xs font-normal text-muted-foreground">reabierta</span> : null}
               </span>
               <span className="block truncate text-xs text-muted-foreground">
-                {[fechaCorta(a.enviadaEn), a.grupoId ? nombreDelGrupo.get(a.grupoId) : null].filter(Boolean).join(" · ")}
+                {[
+                  a.esCompletar
+                    ? `completar a ${a.completa ? `${a.completa.first_name} ${a.completa.last_name}` : "una ficha borrada"}`
+                    : null,
+                  fechaCorta(a.enviadaEn),
+                  a.grupoId ? nombreDelGrupo.get(a.grupoId) : null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
               </span>
             </button>
           </li>

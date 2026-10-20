@@ -288,6 +288,12 @@ export type Database = {
           id: string
           para: string | null
           usada_en: string | null
+          athlete_id: string | null
+          padre_id: string | null
+          revocada_en: string | null
+          tipo: string
+          usos: number
+          usos_maximos: number | null
         }
         Insert: {
           caduca_en?: string
@@ -298,6 +304,12 @@ export type Database = {
           id?: string
           para?: string | null
           usada_en?: string | null
+          athlete_id?: string | null
+          padre_id?: string | null
+          revocada_en?: string | null
+          tipo?: string
+          usos?: number
+          usos_maximos?: number | null
         }
         Update: {
           caduca_en?: string
@@ -308,6 +320,12 @@ export type Database = {
           id?: string
           para?: string | null
           usada_en?: string | null
+          athlete_id?: string | null
+          padre_id?: string | null
+          revocada_en?: string | null
+          tipo?: string
+          usos?: number
+          usos_maximos?: number | null
         }
         Relationships: [
           {
@@ -4793,6 +4811,7 @@ export type Database = {
           workout_id: number
         }[]
       }
+      datos_para_completar: { Args: { p_codigo: string }; Returns: Json }
       enviar_alta:
         | {
             Args: { p_codigo: string; p_consentimiento: boolean; p_datos: Json }

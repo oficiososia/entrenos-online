@@ -68,7 +68,7 @@ export default async function AthletesPage({
   const filters = parseSearchParams(raw);
   const vista = parseVistaDeAtletas(raw);
 
-  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altas] = await Promise.all([
+  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altas, roster] = await Promise.all([
     fetchAthletesList(filters),
     createClient().then((supabase) => fetchGruposDelEntrenador(supabase)),
     // La temporada del equipo (una fila por atleta, una columna por semana) solo
@@ -85,6 +85,10 @@ export default async function AthletesPage({
       : Promise.resolve(null),
     // El alta por cuestionario: «Invitar» y «Por verificar» (sin la migración, ninguno de los dos).
     createClient().then((supabase) => leerBandeja(supabase)),
+    // Para «Completar ficha»: a quién se le puede mandar el enlace.
+    createClient().then((supabase) =>
+      supabase.from("athletes").select("id, first_name, last_name").eq("is_active", true).order("first_name"),
+    ),
   ]);
 
   // Grupos: la sección siempre a la vista; la tabla los usa solo si están
@@ -157,6 +161,7 @@ export default async function AthletesPage({
           {altas.ok ? (
             <InvitarAtleta
               grupos={gruposDelAlta}
+              atletas={(roster.data ?? []).map((a) => ({ id: a.id, nombre: `${a.first_name} ${a.last_name}` }))}
               invitaciones={altas.invitaciones}
               baseDelEnlace={`${athleteAppUrl()}/alta/`}
               triggerClassName={BOTON_DE_CABECERA}
