@@ -12,18 +12,26 @@
  * tras guardar un resumen). Recibe el cliente del entrenador: la RLS decide qué
  * es suyo.
  *
- * ## El corte
+ * ## El corte, y la línea continua
  *
- * El de `temporadaDe` (lib/importacion-tp/temporada.ts, `CORTE_DE_TEMPORADA`,
- * hoy el 1-nov): el corte vive allí y en ningún otro sitio. Una temporada es
- * una fila por (perfil, primer día): `desde`/`hasta` salen de `temporadaDe`.
+ * El histórico de un atleta es UNA LÍNEA CONTINUA de días (`corpus_sesiones`
+ * cuelga del perfil y de su `workout_day`, sin clave hacia ninguna
+ * temporada). Una temporada es solo un RANGO de fechas sobre esa línea, la
+ * ventana que se resume; nunca una frontera que pare o parta datos (decisión
+ * del entrenador, 20-oct-2026: «entenderlo todo como algo CONSTANTE»).
  *
- * Las temporadas de un perfil se leen por SOLAPE con los días tocados, no por
- * su primer día: así una fila guardada con otro corte (las del 1-jul, antes
- * del 20-oct) no se queda fuera. Y si al crear una temporada ya hay otra
- * guardada que la PISA con otras fechas (otro corte), se para y se dice: dos
- * temporadas solapadas del mismo atleta no se crean en silencio; antes hay
- * que recalcular las guardadas (SQL en `docs/importar-trainingpeaks.md`).
+ * Por eso, al recibir días (`temporadasPorCrear`, pura):
+ *   · un día que ya cae en una temporada guardada, con el corte que sea (las
+ *     del 1-jul de antes del 20-oct, las del 1-nov), es de ESA: no se crea
+ *     nada;
+ *   · un día que no cae en ninguna va a la temporada del corte de hoy
+ *     (`temporadaDe`, `CORTE_DE_TEMPORADA`) RECORTADA para no pisar las
+ *     guardadas: el trozo entre la guardada anterior y la siguiente.
+ * Así ninguna temporada se solapa con otra, ningún día se queda sin la suya
+ * y nada se para por el corte. Las guardadas no se recalculan ni se borran.
+ *
+ * Las temporadas de un perfil se leen por SOLAPE con el rango tocado, no por
+ * su primer día.
  *
  * ## Crear sin pisar
  *
@@ -63,7 +71,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { temporadaDe, type Temporada } from "@/lib/importacion-tp/temporada";
+import { etiquetaDeTemporada, temporadaDe, type Temporada } from "@/lib/importacion-tp/temporada";
 import { comoJson, leerFotoAnonima, type PerfilEntonces } from "./perfil";
 
 type Cliente = SupabaseClient<Database>;
@@ -96,7 +104,7 @@ interface TemporadaGuardada {
 const esFotoVacia = (v: unknown) =>
   v === null || (typeof v === "object" && !Array.isArray(v) && Object.keys(v as object).length === 0);
 
-/** Las temporadas distintas de unos días, por su primer día. Pura. */
+/** Las temporadas distintas de unos días con el corte de hoy, por su primer día (sin mirar las guardadas). Pura. */
 export function temporadasDeLosDias(dias: Iterable<string>): Map<string, Temporada> {
   const out = new Map<string, Temporada>();
   for (const d of dias) {
@@ -106,20 +114,56 @@ export function temporadasDeLosDias(dias: Iterable<string>): Map<string, Tempora
   return out;
 }
 
+/** Un rango de días guardado (`desde`/`hasta` incluidos). */
+export interface RangoGuardado {
+  desde: string;
+  hasta: string;
+}
+
+/** Un día más o menos, `AAAA-MM-DD`. */
+function moverDia(dia: string, n: number): string {
+  const d = new Date(`${dia}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+const contiene = (t: RangoGuardado, dia: string) => dia >= t.desde && dia <= t.hasta;
+
 /**
- * Las temporadas guardadas del perfil que contienen alguno de `dias`, sea cual
- * sea el corte con que se guardaron (por solape, no por su primer día). Un
- * perfil tiene pocas (una por año): se acota por el rango y se filtra aquí.
+ * Las temporadas que hay que CREAR para que cada uno de `dias` tenga la suya
+ * sin pisar las `guardadas` (ver la cabecera, «la línea continua»): por cada
+ * día que no cae en ninguna guardada, la temporada del corte de hoy recortada
+ * entre la guardada anterior y la siguiente. Una por primer día, en orden.
+ * Pura.
  */
-async function leerTemporadasQueTocan(
+export function temporadasPorCrear(dias: Iterable<string>, guardadas: readonly RangoGuardado[]): Temporada[] {
+  const out = new Map<string, Temporada>();
+  for (const dia of new Set(dias)) {
+    if (guardadas.some((g) => contiene(g, dia))) continue;
+    if ([...out.values()].some((t) => dia >= t.inicio && dia <= t.fin)) continue;
+    const natural = temporadaDe(dia);
+    let inicio = natural.inicio;
+    let fin = natural.fin;
+    for (const g of guardadas) {
+      if (g.hasta < dia && g.hasta >= inicio) inicio = moverDia(g.hasta, 1);
+      if (g.desde > dia && g.desde <= fin) fin = moverDia(g.desde, -1);
+    }
+    out.set(inicio, { inicio, fin, etiqueta: etiquetaDeTemporada(inicio, fin) });
+  }
+  return [...out.values()].sort((a, b) => a.inicio.localeCompare(b.inicio));
+}
+
+/**
+ * Las temporadas guardadas del perfil que se solapan con `[primero, ultimo]`,
+ * sea cual sea el corte con que se guardaron. Un perfil tiene pocas (una por
+ * año): se acota por el rango.
+ */
+async function leerTemporadasDelRango(
   supabase: Cliente,
   perfilId: string,
-  dias: readonly string[],
+  primero: string,
+  ultimo: string,
 ): Promise<{ ok: true; filas: TemporadaGuardada[] } | { ok: false; error: ErrorPg }> {
-  if (dias.length === 0) return { ok: true, filas: [] };
-  const ordenados = [...dias].sort();
-  const primero = ordenados[0]!;
-  const ultimo = ordenados[ordenados.length - 1]!;
   const { data, error } = await supabase
     .from("corpus_temporadas")
     .select("id, desde, hasta, estado, generado_at, perfil_entonces")
@@ -127,12 +171,21 @@ async function leerTemporadasQueTocan(
     .lte("desde", ultimo)
     .gte("hasta", primero);
   if (error) return { ok: false, error };
-  const filas = ((data ?? []) as TemporadaGuardada[]).filter((t) => ordenados.some((d) => d >= t.desde && d <= t.hasta));
-  return { ok: true, filas };
+  return { ok: true, filas: (data ?? []) as TemporadaGuardada[] };
 }
 
-/** ¿Se pisan dos rangos de días (incluidos los extremos)? */
-const sePisan = (a: { desde: string; hasta: string }, b: { inicio: string; fin: string }) => a.desde <= b.fin && b.inicio <= a.hasta;
+/** Las temporadas guardadas del perfil que contienen alguno de `dias` (por solape, con el corte que sea). */
+async function leerTemporadasQueTocan(
+  supabase: Cliente,
+  perfilId: string,
+  dias: readonly string[],
+): Promise<{ ok: true; filas: TemporadaGuardada[] } | { ok: false; error: ErrorPg }> {
+  if (dias.length === 0) return { ok: true, filas: [] };
+  const ordenados = [...dias].sort();
+  const r = await leerTemporadasDelRango(supabase, perfilId, ordenados[0]!, ordenados[ordenados.length - 1]!);
+  if (!r.ok) return r;
+  return { ok: true, filas: r.filas.filter((t) => ordenados.some((d) => contiene(t, d))) };
+}
 
 /** ¿Hay sesiones de la temporada guardadas DESPUÉS de su resumen? */
 async function tieneSesionesPosteriores(
@@ -152,73 +205,28 @@ async function tieneSesionesPosteriores(
   return { ok: true, si: (count ?? 0) > 0 };
 }
 
-interface Choque {
-  nueva: Temporada;
-  guardada: TemporadaGuardada;
-}
-
-/** La primera temporada por crear que pisa una guardada con otras fechas; `null` si ninguna. */
-function choqueDeCorte(faltan: readonly Temporada[], guardadas: readonly TemporadaGuardada[]): Choque | null {
-  for (const nueva of faltan) {
-    const guardada = guardadas.find((g) => sePisan(g, nueva));
-    if (guardada) return { nueva, guardada };
-  }
-  return null;
-}
-
-/** Lo que se dice (y se anota) cuando una temporada nueva pisaría una guardada con otro corte. */
-function avisarDelChoque({ nueva, guardada }: Choque, coachId: string, perfilId: string): string {
-  const mensaje =
-    `Este atleta ya tiene en el corpus la temporada ${guardada.desde} → ${guardada.hasta}, cortada con otra fecha, ` +
-    `y la de ${nueva.inicio} → ${nueva.fin} la pisaría. Antes de importar más días planificados suyos hay que ` +
-    "recalcular sus temporadas guardadas con el corte de hoy (docs/importar-trainingpeaks.md, «Temporadas ya guardadas»).";
-  registrarError("corpus.temporadas.otro_corte", { message: mensaje }, {
-    userId: coachId,
-    queIntentaba: "Crear las temporadas del atleta en el corpus",
-    contexto: { perfil_id: perfilId, guardada: `${guardada.desde}..${guardada.hasta}`, nueva: `${nueva.inicio}..${nueva.fin}` },
-  });
-  return mensaje;
-}
-
-/** Las temporadas por crear de unos días, y las guardadas que los tocan (o tocan esas temporadas). */
+/**
+ * Las guardadas que contienen alguno de los días y las que faltan por crear.
+ * Se lee UNA vez el rango entero de las temporadas naturales de los días: una
+ * guardada que no contiene ningún día pero cae dentro de esa temporada natural
+ * también recorta la nueva.
+ */
 async function leerLoQueHayYLoQueFalta(
   supabase: Cliente,
   perfilId: string,
   dias: readonly string[],
-): Promise<{ ok: true; tocadas: Map<string, Temporada>; ya: TemporadaGuardada[]; faltan: Temporada[] } | { ok: false; error: ErrorPg }> {
-  const tocadas = temporadasDeLosDias(dias);
-  if (tocadas.size === 0) return { ok: true, tocadas, ya: [], faltan: [] };
-  const rangos = [...tocadas.values()].flatMap((t) => [t.inicio, t.fin]);
-  const leidas = await leerTemporadasQueTocan(supabase, perfilId, [...dias, ...rangos]);
+): Promise<{ ok: true; ya: TemporadaGuardada[]; faltan: Temporada[] } | { ok: false; error: ErrorPg }> {
+  const naturales = [...temporadasDeLosDias(dias).values()];
+  if (naturales.length === 0) return { ok: true, ya: [], faltan: [] };
+  const primero = naturales.map((t) => t.inicio).sort()[0]!;
+  const ultimo = naturales.map((t) => t.fin).sort().at(-1)!;
+  const leidas = await leerTemporadasDelRango(supabase, perfilId, primero, ultimo);
   if (!leidas.ok) return leidas;
-  const desdes = new Set(leidas.filas.map((t) => t.desde));
-  return { ok: true, tocadas, ya: leidas.filas, faltan: [...tocadas.values()].filter((t) => !desdes.has(t.inicio)) };
-}
-
-/**
- * ANTES de guardar días planificados: ¿alguna de sus temporadas pisaría una
- * guardada con otro corte? Así el aviso llega sin haber escrito nada del
- * corpus (lo llama `planificadas-core.ts`). `asegurarTemporadas` lo vuelve a
- * comprobar al crear.
- */
-export async function comprobarQueNoPisan(
-  supabase: Cliente,
-  coachId: string,
-  perfilId: string,
-  dias: Iterable<string>,
-): Promise<{ ok: true } | { ok: false; error: string }> {
-  const r = await leerLoQueHayYLoQueFalta(supabase, perfilId, [...new Set(dias)]);
-  if (!r.ok) {
-    return {
-      ok: false,
-      error: registrarError("corpus.temporadas.leer", r.error, {
-        userId: coachId,
-        queIntentaba: "Leer las temporadas del atleta en el corpus",
-      }).mensaje,
-    };
-  }
-  const choque = choqueDeCorte(r.faltan, r.ya);
-  return choque ? { ok: false, error: avisarDelChoque(choque, coachId, perfilId) } : { ok: true };
+  return {
+    ok: true,
+    ya: leidas.filas.filter((t) => dias.some((d) => contiene(t, d))),
+    faltan: temporadasPorCrear(dias, leidas.filas),
+  };
 }
 
 export type ResultadoTemporadas =
@@ -228,6 +236,8 @@ export type ResultadoTemporadas =
       creadas: number;
       /** Temporadas generadas cuyo resumen se ha quedado viejo y vuelven a «pendiente». */
       aPendiente: number;
+      /** Las temporadas (guardadas o recién creadas) de las que cuelgan los días, en orden. */
+      rangos: RangoGuardado[];
     }
   | { ok: false; error: string };
 
@@ -248,14 +258,12 @@ export async function asegurarTemporadas(
     error: registrarError(evento, error, { userId: coachId, queIntentaba }).mensaje,
   });
 
-  const r = await leerLoQueHayYLoQueFalta(supabase, perfilId, [...new Set(dias)]);
+  const lista = [...new Set(dias)];
+  if (lista.length === 0) return { ok: true, creadas: 0, aPendiente: 0, rangos: [] };
+  const r = await leerLoQueHayYLoQueFalta(supabase, perfilId, lista);
   if (!r.ok) return fallo("corpus.temporadas.leer", r.error, "Leer las temporadas del atleta en el corpus");
-  if (r.tocadas.size === 0) return { ok: true, creadas: 0, aPendiente: 0 };
   const { ya: guardadas, faltan } = r;
 
-  // Una que falta y que PISA una guardada con otras fechas (otro corte): no se crea en silencio.
-  const choque = choqueDeCorte(faltan, guardadas);
-  if (choque) return { ok: false, error: avisarDelChoque(choque, coachId, perfilId) };
   const sinFoto = guardadas.filter((t) => esFotoVacia(t.perfil_entonces));
 
   // La foto de hoy, solo si hace falta.
@@ -303,7 +311,11 @@ export async function asegurarTemporadas(
     if (error) return fallo("corpus.temporadas.a_pendiente", error, "Marcar como pendiente el resumen de una temporada con sesiones nuevas");
   }
 
-  return { ok: true, creadas, aPendiente: viejas.length };
+  const rangos = [
+    ...guardadas.map((t) => ({ desde: t.desde, hasta: t.hasta })),
+    ...faltan.map((t) => ({ desde: t.inicio, hasta: t.fin })),
+  ].sort((a, b) => a.desde.localeCompare(b.desde));
+  return { ok: true, creadas, aPendiente: viejas.length, rangos };
 }
 
 /**

@@ -868,9 +868,12 @@ métricas. El peso se pone a mano en la ficha, como hoy (`athletes.body_weight_k
 **Revisada el 20-oct-2026 por el entrenador**: su temporada real suele ir de
 **noviembre a octubre** y las fechas de corte son arbitrarias. El corte es
 ahora el parámetro `CORTE_DE_TEMPORADA` (por defecto **1-nov**; la 24/25 es
-2024-11-01 → 2025-10-31) en `lib/importacion-tp/temporada.ts`, y las
-temporadas ya guardadas con el 1-jul se recalculan con el SQL de
-[`../../importar-trainingpeaks.md`](../../importar-trainingpeaks.md) §5. Cómo
+2024-11-01 → 2025-10-31) en `lib/importacion-tp/temporada.ts`. Las
+temporadas ya guardadas con el 1-jul **no se recalculan**: el histórico es una
+línea continua y la temporada solo una ventana para resumir (decisión del
+entrenador del mismo 20-oct, [`../../importar-trainingpeaks.md`](../../importar-trainingpeaks.md)
+§5); un día nuevo va a la guardada que lo contiene o, si no hay, a la del
+corte de hoy recortada para no pisar ninguna. Cómo
 se cosen los resúmenes de dos temporadas seguidas:
 [`../corpus-historico/continuidad-entre-temporadas.md`](../corpus-historico/continuidad-entre-temporadas.md).
 

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BdFalsa } from "@/lib/importacion-tp/bd-falsa";
-import { ajustarTemporadasTrasBorrar, asegurarTemporadas, comprobarQueNoPisan, temporadasDeLosDias } from "./temporadas-core";
+import { ajustarTemporadasTrasBorrar, asegurarTemporadas, temporadasDeLosDias, temporadasPorCrear } from "./temporadas-core";
 
 // Ids y nombres INVENTADOS.
 const COACH = "coach-1";
@@ -80,7 +80,15 @@ describe("asegurarTemporadas", () => {
   it("crea las que faltan, pendientes, con la foto anónima de hoy; repetir no crea nada ni pisa", async () => {
     const bd = base();
     const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-01-01", "2026-02-01", "2026-11-02"]);
-    expect(r).toEqual({ ok: true, creadas: 2, aPendiente: 0 });
+    expect(r).toEqual({
+      ok: true,
+      creadas: 2,
+      aPendiente: 0,
+      rangos: [
+        { desde: "2025-11-01", hasta: "2026-10-31" },
+        { desde: "2026-11-01", hasta: "2027-10-31" },
+      ],
+    });
     expect(bd.filas("corpus_temporadas").map((t) => [t.desde, t.hasta, t.estado, t.veredicto])).toEqual([
       ["2025-11-01", "2026-10-31", "pendiente", "pendiente"],
       ["2026-11-01", "2027-10-31", "pendiente", "pendiente"],
@@ -88,7 +96,7 @@ describe("asegurarTemporadas", () => {
     expect(bd.filas("corpus_temporadas")[0].perfil_entonces).toEqual({ niveles: { ciclismo: 5 }, horas_semana: 7, dias_semana: 3 });
 
     const otra = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-01-01"]);
-    expect(otra).toEqual({ ok: true, creadas: 0, aPendiente: 0 });
+    expect(otra).toMatchObject({ ok: true, creadas: 0, aPendiente: 0 });
     expect(bd.filas("corpus_temporadas")).toHaveLength(2);
   });
 
@@ -111,7 +119,7 @@ describe("asegurarTemporadas", () => {
       },
     } as unknown as ReturnType<BdFalsa["cliente"]>;
     const r = await asegurarTemporadas(cliente, COACH, PERFIL, ATLETA, ["2026-01-01"]);
-    expect(r).toEqual({ ok: true, creadas: 0, aPendiente: 0 });
+    expect(r).toMatchObject({ ok: true, creadas: 0, aPendiente: 0 });
     expect(bd.filas("corpus_temporadas")).toEqual([expect.objectContaining({ id: "t-otra", perfil_entonces: { horas_semana: 3 } })]);
   });
 
@@ -131,7 +139,7 @@ describe("asegurarTemporadas", () => {
     bd.tablas.corpus_temporadas.push(generada("t1", "2025-11-01", "2026-10-31", "2026-10-14T11:00:00.000Z"));
     bd.tablas.corpus_sesiones.push(sesion("s1", "2026-01-01"), sesion("s2", "2026-02-01", "2026-10-15T09:00:00.000Z"));
     const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-02-01"]);
-    expect(r).toEqual({ ok: true, creadas: 0, aPendiente: 1 });
+    expect(r).toMatchObject({ ok: true, creadas: 0, aPendiente: 1 });
     expect(bd.filas("corpus_temporadas")[0]).toMatchObject({
       estado: "pendiente",
       resumen: null,
@@ -152,7 +160,7 @@ describe("asegurarTemporadas", () => {
     // Una posterior, pero de OTRA temporada: no cuenta.
     bd.tablas.corpus_sesiones.push(sesion("s2", "2026-12-01", "2026-10-15T09:00:00.000Z"));
     const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-01-01"]);
-    expect(r).toEqual({ ok: true, creadas: 0, aPendiente: 0 });
+    expect(r).toMatchObject({ ok: true, creadas: 0, aPendiente: 0 });
     expect(bd.filas("corpus_temporadas")[0]).toMatchObject({ estado: "generado", veredicto: "corregido" });
   });
 
@@ -197,33 +205,75 @@ describe("ajustarTemporadasTrasBorrar — deshacer", () => {
   });
 });
 
-describe("temporadas guardadas con OTRO corte (las del 1-jul de antes del 20-oct)", () => {
-  it("crear una temporada que pisaría una guardada con otras fechas se niega en voz alta, sin escribir nada", async () => {
+describe("temporadasPorCrear — la línea continua (pura)", () => {
+  const julio = [
+    { desde: "2024-07-01", hasta: "2025-06-30" },
+    { desde: "2025-07-01", hasta: "2026-06-30" },
+    { desde: "2026-07-01", hasta: "2027-06-30" },
+  ];
+
+  it("un día dentro de una guardada (con el corte que sea) no crea nada", () => {
+    expect(temporadasPorCrear(["2024-11-01", "2025-10-31", "2026-08-01", "2027-06-30"], julio)).toEqual([]);
+  });
+
+  it("un día fuera de todas va a la del corte de hoy RECORTADA entre la guardada anterior y la siguiente", () => {
+    // Antes de la primera de julio: la 23/24 de noviembre, recortada al 30-jun.
+    // Después de la última: la 26/27 de noviembre, recortada desde el 1-jul.
+    expect(temporadasPorCrear(["2023-11-05", "2024-06-30", "2027-07-01", "2027-10-31", "2027-11-01"], julio)).toEqual([
+      { inicio: "2023-11-01", fin: "2024-06-30", etiqueta: "23/24" },
+      { inicio: "2027-07-01", fin: "2027-10-31", etiqueta: "2027" },
+      { inicio: "2027-11-01", fin: "2028-10-31", etiqueta: "27/28" },
+    ]);
+  });
+
+  it("un hueco entre dos guardadas se llena con el trozo justo, sin solapar ninguna", () => {
+    const conHueco = [
+      { desde: "2024-11-01", hasta: "2025-01-31" },
+      { desde: "2025-06-01", hasta: "2025-10-31" },
+    ];
+    expect(temporadasPorCrear(["2025-03-15", "2025-04-01"], conHueco)).toEqual([{ inicio: "2025-02-01", fin: "2025-05-31", etiqueta: "2025" }]);
+  });
+
+  it("sin nada guardado: la temporada entera del corte de hoy", () => {
+    expect(temporadasPorCrear(["2026-01-01"], [])).toEqual([{ inicio: "2025-11-01", fin: "2026-10-31", etiqueta: "25/26" }]);
+  });
+});
+
+describe("temporadas guardadas con OTRO corte (las del 1-jul de antes del 20-oct) — nada se para", () => {
+  it("un día fuera de la de julio crea solo el trozo que no la pisa; uno dentro, ninguna", async () => {
     const bd = base();
     bd.tablas.corpus_temporadas.push(generada("t-julio", "2025-07-01", "2026-06-30", "2026-10-14T11:00:00.000Z"));
-    // 2026-08-01: fuera de la de julio, dentro de la 25/26 de noviembre (2025-11-01 → 2026-10-31), que la pisa.
-    const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-08-01"]);
-    expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/2025-07-01 → 2026-06-30.*cortada con otra fecha/);
-    expect(bd.filas("corpus_temporadas")).toHaveLength(1);
-    expect(bd.hechas("upsert", "corpus_temporadas")).toHaveLength(0);
-
-    const c = await comprobarQueNoPisan(bd.cliente(), COACH, PERFIL, ["2026-08-01"]);
-    expect(c.ok).toBe(false);
+    // 2026-08-01: fuera de la de julio, dentro de la 25/26 de noviembre (2025-11-01 → 2026-10-31).
+    const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-01-15", "2026-08-01"]);
+    expect(r).toEqual({
+      ok: true,
+      creadas: 1,
+      aPendiente: 0,
+      rangos: [
+        { desde: "2025-07-01", hasta: "2026-06-30" },
+        { desde: "2026-07-01", hasta: "2026-10-31" },
+      ],
+    });
+    expect(bd.filas("corpus_temporadas").map((t) => [t.id === "t-julio" ? "julio" : "nueva", t.desde, t.hasta])).toEqual([
+      ["julio", "2025-07-01", "2026-06-30"],
+      ["nueva", "2026-07-01", "2026-10-31"],
+    ]);
+    // La guardada ni se recalcula ni se borra.
+    expect(bd.filas("corpus_temporadas")[0]).toMatchObject({ estado: "generado", veredicto: "corregido" });
+    // Repetir no crea nada (idempotente).
+    const otra = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2026-01-15", "2026-08-01"]);
+    expect(otra).toMatchObject({ ok: true, creadas: 0 });
+    expect(bd.filas("corpus_temporadas")).toHaveLength(2);
   });
 
-  it("un día que cae DENTRO de una guardada con otro corte no crea otra encima (también se niega)", async () => {
+  it("una guardada que no contiene ningún día pero cae en la temporada natural también la recorta", async () => {
     const bd = base();
-    bd.tablas.corpus_temporadas.push(generada("t-julio", "2024-07-01", "2025-06-30", "2026-10-14T11:00:00.000Z"));
-    const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2025-01-15"]);
-    expect(r.ok).toBe(false);
-    expect(bd.filas("corpus_temporadas")).toHaveLength(1);
-  });
-
-  it("sin nada guardado que choque, comprobarQueNoPisan deja pasar", async () => {
-    const bd = base();
-    bd.tablas.corpus_temporadas.push(generada("t-nov", "2025-11-01", "2026-10-31", "2026-10-14T11:00:00.000Z"));
-    expect(await comprobarQueNoPisan(bd.cliente(), COACH, PERFIL, ["2026-01-01", "2026-12-01"])).toEqual({ ok: true });
+    bd.tablas.corpus_temporadas.push(generada("t-corta", "2025-03-01", "2025-04-30", "2026-10-14T11:00:00.000Z"));
+    const r = await asegurarTemporadas(bd.cliente(), COACH, PERFIL, ATLETA, ["2025-01-10", "2025-09-10"]);
+    expect(r.ok && r.rangos).toEqual([
+      { desde: "2024-11-01", hasta: "2025-02-28" },
+      { desde: "2025-05-01", hasta: "2025-10-31" },
+    ]);
   });
 
   it("deshacer encuentra la guardada con el corte viejo por solape: vacía se borra, con parte vuelve a pendiente", async () => {

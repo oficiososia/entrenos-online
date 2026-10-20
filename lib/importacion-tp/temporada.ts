@@ -8,9 +8,10 @@
  * Por eso el corte por defecto es el **1 de noviembre**: la 24/25 es
  * 2024-11-01 → 2025-10-31. (Hasta el 20-oct era el 1-jul, decisión B del
  * 14-oct, `docs/specs/importador-tp-atletas/propuesta.md` §6, la fecha de sus
- * primeras descargas; las temporadas que se guardaron con aquel corte se
- * recalculan con el SQL de `docs/importar-trainingpeaks.md` §«Temporadas ya
- * guardadas».)
+ * primeras descargas. Las temporadas que se guardaron con aquel corte NO se
+ * recalculan: el histórico es una línea continua y la temporada una ventana;
+ * `lib/corpus/temporadas-core.ts` cuelga cada día de la guardada que lo
+ * contiene y recorta las nuevas para no pisarlas.)
  *
  * Todo el código que agrupa por temporada pasa por `temporadaDe`; quien
  * necesite otro corte (un atleta con otra temporada, un informe) lo pasa como
@@ -22,8 +23,9 @@
  * una fila guardada con otro corte seguiría diciendo bien de qué años es.
  *
  * Lo llaman `pasada-en-seco.ts` (las temporadas que salen de cada atleta),
- * `planificadas-core.ts` (las temporadas que reciben días),
- * `lib/corpus/temporadas-core.ts` (las `corpus_temporadas`),
+ * `planificadas-core.ts` (las temporadas que reciben días, antes de saber
+ * las guardadas), `lib/corpus/temporadas-core.ts` (las `corpus_temporadas`
+ * que faltan, recortadas),
  * `lib/corpus/leer.ts` y `scripts/eval/resumen-temporada-ab.ts` (la
  * etiqueta «24/25», con `etiquetaDeTemporada`) y `lib/strava/periodo-curva.ts`
  * (los periodos «Temporada actual/anterior» de la curva de potencia). Puro.

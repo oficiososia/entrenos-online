@@ -35,13 +35,14 @@
  *
  * ## Las temporadas
  *
- * Antes de escribir, `comprobarQueNoPisan`: si una temporada de estos días
- * pisaría otra ya guardada con otro corte (las del 1-jul de antes del 20-oct),
- * para sin escribir nada del corpus y dice que hay que recalcularlas. Tras
- * escribir, `asegurarTemporadas` (lib/corpus/temporadas-core.ts) con los
- * días de TODAS las filas planificadas de la llamada —las nuevas y las que ya
- * estaban—: crea las que falten y devuelve a pendiente las que tenían un
- * resumen que ya no está al día.
+ * Lo planificado es una LÍNEA CONTINUA por atleta: las filas cuelgan del
+ * perfil y de su día, no de una temporada, y la temporada es solo un rango
+ * para resumir. Nada aquí se para por el corte de temporada. Tras escribir,
+ * `asegurarTemporadas` (lib/corpus/temporadas-core.ts) con los días de TODAS
+ * las filas planificadas de la llamada —las nuevas y las que ya estaban—: el
+ * día que cae en una temporada guardada (con el corte que sea) es de esa; el
+ * que no, de la del corte de hoy recortada para no pisar ninguna; y devuelve a
+ * pendiente las que tenían un resumen que ya no está al día.
  *
  * ## Deshacer
  *
@@ -64,7 +65,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { leerTodas } from "@/lib/actividades/leer";
 import { asegurarPerfil, olvidarPerfilSiVacio, perfilDelAtleta } from "@/lib/corpus/perfil";
 import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
-import { ajustarTemporadasTrasBorrar, asegurarTemporadas, comprobarQueNoPisan } from "@/lib/corpus/temporadas-core";
+import { ajustarTemporadasTrasBorrar, asegurarTemporadas } from "@/lib/corpus/temporadas-core";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import type { FilaTp, Planificado } from "./filas";
@@ -124,7 +125,7 @@ export type ResultadoPlanificadas =
       ok: true;
       guardadas: number;
       yaEstaban: number;
-      /** Las temporadas (su primer día) que han recibido días nuevos. */
+      /** Las temporadas (su primer día guardado, con el corte que tengan) que han recibido días nuevos. */
       temporadas: string[];
     }
   | { ok: false; error: string; guardadas: number; yaEstaban: number; temporadas: string[] };
@@ -177,10 +178,6 @@ export async function guardarPlanificadas(
     });
   }
 
-  // Si sus temporadas pisarían otras guardadas con otro corte, se para ANTES de escribir nada del corpus.
-  const sinChoque = await comprobarQueNoPisan(supabase, coachId, perfilId, preparadas.map((p) => p.dia));
-  if (!sinChoque.ok) return parar(sinChoque.error);
-
   const leidas = await leerHuellasDelPerfil(supabase, perfilId);
   if (!leidas.ok) {
     return parar(
@@ -224,6 +221,10 @@ export async function guardarPlanificadas(
     preparadas.map((p) => p.dia),
   );
   if (!t.ok) return parar(t.error);
+  // Las temporadas de verdad de las que cuelgan los días nuevos (guardadas con su corte, o recién creadas).
+  cuenta.temporadas = t.rangos
+    .filter((g) => r.escritas.some((p) => p.dia >= g.desde && p.dia <= g.hasta))
+    .map((g) => g.desde);
 
   return { ok: true, ...cuenta };
 }

@@ -5,6 +5,11 @@
 > **la capa determinista está construida** (`lib/corpus/continuidad.ts`, con
 > tests, y servida por `leerTemporadasPasadas`); **falta pintarla** en
 > «Temporadas pasadas» y quedan **tres decisiones suyas** (§4).
+>
+> **Decisión del entrenador, 20-oct-2026**: «no es recalcular, es entenderlo
+> todo como algo CONSTANTE y ver en base a los cálculos cómo quedan las
+> cosas». El histórico es UNA LÍNEA CONTINUA por atleta y la temporada solo
+> una ventana para resumir (§2 bis).
 
 ## 1 · El problema
 
@@ -36,12 +41,37 @@ consecutivas del atleta, una frontera con:
 | Progresiones: **sigue** (misma disciplina y zona a ±21 días del corte a los dos lados), **se corta**, **empieza** — con sus peldaños en su notación | Los dos resúmenes |
 | Competiciones a ±21 días del corte, con su lado | Los dos resúmenes |
 | El calendario del club si llega al final de una o arranca al principio de la otra | Los dos resúmenes |
-| Días entre medias (0 = seguidas; >0 hueco; <0 solape de cortes distintos) | Las fechas |
+| Días entre medias (0 = seguidas; >0 hueco; <0 solape, que con la línea continua ya no se crea) | Las fechas |
 
 Reglas que respeta: **nada que no esté citado** (todo sale de un resumen con su
 procedencia o de las filas); una temporada sin resumen aporta solo su carga;
 la frontera es un **parámetro** (la del corte que tenga cada temporada guardada,
 y `SEMANAS_A_CADA_LADO = 6`).
+
+## 2 bis · La línea continua: cortes mezclados y huecos
+
+Las filas de `corpus_sesiones` cuelgan del perfil y de su fecha, sin clave
+hacia ninguna temporada; una temporada es un rango `desde`/`hasta`. Al
+importar (`temporadasPorCrear`, `lib/corpus/temporadas-core.ts`), un día que
+cae en una temporada guardada es de esa, con el corte que tenga (las del 1-jul
+de antes del 20-oct siguen ahí, sin recalcular); uno que no cae en ninguna va
+a la del corte de hoy recortada entre la guardada anterior y la siguiente.
+Nunca hay dos solapadas ni un día sin temporada, y nada se para por el corte.
+
+La frontera se calcula sobre las FECHAS reales de las dos temporadas, no
+sobre su etiqueta ni el corte de hoy:
+
+| Entre medias | Las semanas que se miran |
+|---|---|
+| 0 días (seguidas, aunque sean de cortes distintos: jul → trozo jul-oct → nov) o solape | Alrededor del primer día de la de después; la semana que parte, una vez y entera |
+| Hueco (> 0) | Las N que ACABAN con el último día de la de antes y las N que EMPIEZAN con el primero de la de después; el hueco no tiene filas y no se mide |
+
+A través de un hueco el bloque no se da por «partido», y a través de uno de
+más de 21 días (`DIAS_DE_FRONTERA`) ninguna progresión «sigue»: la de antes se
+corta y la de después empieza.
+
+Un trozo recortado que empieza y acaba el mismo año se etiqueta con el año
+(«2027»), por `etiquetaDeTemporada` (sale de sus fechas).
 
 ## 3 · Lo que NO cose (y por qué)
 

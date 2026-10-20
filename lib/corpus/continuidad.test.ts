@@ -151,3 +151,64 @@ describe("coserTemporadas — lo que dicen los resúmenes a los dos lados", () =
     expect(coserTemporadas([T2425()], [])).toEqual([]);
   });
 });
+
+describe("coserTemporadas — la línea continua: cortes mezclados y huecos, por las FECHAS", () => {
+  // Las del 1-jul guardadas antes del 20-oct, el trozo recortado jul-oct y la de noviembre.
+  const julio: TemporadaParaCoser = { id: "jul", desde: "2025-07-01", hasta: "2026-06-30", etiqueta: "25/26", resumen: null };
+  const trozo: TemporadaParaCoser = { id: "trozo", desde: "2026-07-01", hasta: "2026-10-31", etiqueta: "2026", resumen: null };
+  const nov: TemporadaParaCoser = { id: "nov", desde: "2026-11-01", hasta: "2027-10-31", etiqueta: "26/27", resumen: null };
+
+  it("cortes mezclados seguidos: cada frontera en el primer día real de la de después, sin hueco ni solape", () => {
+    const filas = [fila("2026-06-29", 2), fila("2026-07-01", 1), fila("2026-10-30", 3), fila("2026-11-02", 1)];
+    const f = coserTemporadas([nov, julio, trozo], filas, 1);
+    expect(f.map((x) => [x.antes.id, x.despues.id, x.diasEntreMedias])).toEqual([
+      ["jul", "trozo", 0],
+      ["trozo", "nov", 0],
+    ]);
+    // 2026-07-01 es miércoles: la semana del lunes 29-jun la parte el corte, y sale UNA vez con sus dos lados.
+    expect(f[0].semanas.map((s) => [s.lunes, s.lado, s.horas])).toEqual([
+      ["2026-06-22", "antes", 0],
+      ["2026-06-29", "partida", 3],
+      ["2026-07-06", "despues", 0],
+    ]);
+    // 2026-11-01 es domingo: la semana del lunes 26-oct la parte.
+    expect(f[1].semanas.find((s) => s.lado === "partida")).toMatchObject({ lunes: "2026-10-26", horas: 3, sesiones: 1 });
+    expect(f[1].semanas.find((s) => s.lunes === "2026-11-02")).toMatchObject({ lado: "despues", horas: 1 });
+  });
+
+  it("con hueco: la carga de antes ACABA con la de antes y la de después EMPIEZA con la de después (no se mide el hueco)", () => {
+    const a: TemporadaParaCoser = { id: "a", desde: "2024-07-01", hasta: "2025-06-30", etiqueta: "24/25", resumen: null };
+    const filas = [fila("2025-06-23", 2), fila("2025-06-30", 1), fila("2025-11-03", 4)];
+    const [f] = coserTemporadas([a, T2526()], filas, 2);
+    expect(f.diasEntreMedias).toBe(123);
+    expect(f.semanas.map((s) => [s.lunes, s.lado, s.horas])).toEqual([
+      ["2025-06-23", "antes", 2],
+      ["2025-06-30", "antes", 1],
+      ["2025-10-27", "despues", 0],
+      ["2025-11-03", "despues", 4],
+    ]);
+    expect(f.horasPorSemana).toEqual({ antes: 1.5, despues: 2 });
+  });
+
+  it("a través de un hueco largo ni el bloque se da por partido ni la progresión «sigue»", () => {
+    const a: TemporadaParaCoser = {
+      id: "a",
+      desde: "2024-07-01",
+      hasta: "2025-06-30",
+      etiqueta: "24/25",
+      resumen: resumen({
+        bloques: [{ desde: "2025-05-01", hasta: "2025-06-30", fase: "base", foco: "x", cierre: null, citas: SIN_CITAS }],
+        progresiones: [{ disciplina: "natacion", zona: "Z6", peldanos: "a", desde: "2025-05-01", hasta: "2025-06-29", citas: SIN_CITAS }],
+      }),
+    };
+    const b = T2526(
+      resumen({
+        bloques: [{ desde: "2025-11-01", hasta: "2025-12-14", fase: "base", foco: "x", cierre: null, citas: SIN_CITAS }],
+        progresiones: [{ disciplina: "natacion", zona: "Z6", peldanos: "b", desde: "2025-11-03", hasta: "2025-11-30", citas: SIN_CITAS }],
+      }),
+    );
+    const [f] = coserTemporadas([a, b], []);
+    expect(f.bloquePartido).toBe(false);
+    expect(f.progresiones.map((p) => p.estado)).toEqual(["se_corta", "empieza"]);
+  });
+});

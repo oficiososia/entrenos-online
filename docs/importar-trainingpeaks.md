@@ -101,71 +101,41 @@ la ficha.
    tu veredicto (confirmado / corregido): sin él, es una interpretación, no tu
    doctrina.
 
-## 5 · Temporadas ya guardadas con el corte viejo (1-jul) — para el dueño
+## 5 · El histórico es una línea continua (y las temporadas del 1-jul)
 
-Hasta el 20-oct-2026 el corte era el 1-jul. En producción hay **1 perfil con 3
-temporadas** cortadas así (`2024-07-01→2025-06-30` y `2025-07-01→2026-06-30`
-con resumen generado, veredicto pendiente, 0,106 $ y 0,103 $; y
-`2026-07-01→2027-06-30` con 1 sola fila, pendiente) y 1.010 filas
-planificadas. **Mientras sigan ahí, importar más días planificados de ESE
-atleta se para** con un aviso («cortada con otra fecha… hay que recalcular»):
-dos temporadas solapadas no se crean en silencio. Los demás atletas importan
-sin problema. Deshacer sí funciona con ellas (busca por solape).
+**El modelo, en tres líneas.** Lo planificado de cada atleta es UNA LÍNEA
+CONTINUA de días (cada fila cuelga del atleta y de su fecha, no de una
+temporada). La temporada es solo una VENTANA de fechas para resumir: nunca
+para una importación ni parte datos. Con cada importación nueva se ve cómo
+quedan las cosas sobre esa línea; no hay nada que recalcular.
 
-Recalcular = borrar esas filas de `corpus_temporadas` y crear las del corte
-nuevo con las mismas filas planificadas (que no se tocan). **Los dos resúmenes
-se pierden** (citan semanas de la temporada vieja y no se pueden trasladar): hay
-que regenerarlos (≈ 0,10 $ cada uno). Su veredicto está pendiente, así que no
-se pierde nada del entrenador. Con los datos de hoy saldrían 23/24 (180 filas,
-solo jul-oct de 2024: **incompleta**), 24/25 (506 filas) y 25/26 (324 filas,
-nov-2025 a jul-2026: incompleta hasta importar ago-oct de 2026).
+Al importar, cada día planificado va a la temporada guardada que ya lo
+contiene, con el corte que tenga; un día que no cae en ninguna va a la del
+corte de hoy (1-nov) **recortada** para no pisar las guardadas. Ninguna fila
+se queda fuera ni se duplica (la huella), y dos temporadas del mismo atleta no
+se solapan nunca. Las fronteras entre temporadas («Temporadas pasadas») se
+calculan sobre sus fechas reales: valen igual con cortes mezclados y con
+huecos.
 
-```sql
--- 0 · Vista previa (solo lee): las temporadas que saldrían con el corte del 1-nov.
-with s as (
-  select perfil_id,
-         case when (extract(month from workout_day), extract(day from workout_day)) >= (11, 1)
-              then extract(year from workout_day)::int else extract(year from workout_day)::int - 1 end as a
-  from public.corpus_sesiones)
-select perfil_id, make_date(a, 11, 1) as desde, make_date(a + 1, 10, 31) as hasta, count(*) as filas
-from s group by perfil_id, a order by perfil_id, a;
+**Lo que hay hoy en producción** (comprobado el 20-oct-2026, solo lectura): 1
+perfil con 3 temporadas cortadas el 1-jul (`2024-07-01→2025-06-30`, 541 filas,
+y `2025-07-01→2026-06-30`, 468 filas, con resumen generado y veredicto
+pendiente; `2026-07-01→2027-06-30`, 1 fila, pendiente) y 0 filas sin
+temporada. **Se quedan como están.** Si a ese atleta se le importa una
+descarga de noviembre a octubre, sus días entran en esas tres y solo se crean
+los trozos de fuera (p. ej. `2023-11-01→2024-06-30` antes, o
+`2027-07-01→2027-10-31` después). Las que reciben días nuevos vuelven a
+«pendiente» (su resumen ya no describe lo que hay): «Generar resumen» de
+nuevo cuando esté lo que les falta.
 
--- 1 · Recalcular (en el editor SQL, de una vez).
-begin;
-
--- Copia de lo que se borra, fuera del esquema público (PostgREST no la expone).
-create table private.corpus_temporadas_corte_1jul_20261020 as
-  select * from public.corpus_temporadas
-  where (extract(month from desde), extract(day from desde)) <> (11, 1);
-
-delete from public.corpus_temporadas
-  where (extract(month from desde), extract(day from desde)) <> (11, 1);
-
-insert into public.corpus_temporadas (perfil_id, desde, hasta, perfil_entonces)
-select s.perfil_id, make_date(s.a, 11, 1), make_date(s.a + 1, 10, 31),
-       coalesce((select c.perfil_entonces from private.corpus_temporadas_corte_1jul_20261020 c
-                 where c.perfil_id = s.perfil_id order by c.desde desc limit 1), '{}'::jsonb)
-from (select distinct perfil_id,
-             case when (extract(month from workout_day), extract(day from workout_day)) >= (11, 1)
-                  then extract(year from workout_day)::int else extract(year from workout_day)::int - 1 end as a
-      from public.corpus_sesiones) s
-on conflict (perfil_id, desde) do nothing;
-
--- Comprobación: ninguna fila planificada sin temporada, ninguna temporada solapada.
-select count(*) as filas_sin_temporada from public.corpus_sesiones s
-  where not exists (select 1 from public.corpus_temporadas t
-                    where t.perfil_id = s.perfil_id and s.workout_day between t.desde and t.hasta);
-select count(*) as solapes from public.corpus_temporadas a join public.corpus_temporadas b
-  on a.perfil_id = b.perfil_id and a.id < b.id and a.desde <= b.hasta and b.desde <= a.hasta;
-
-commit;  -- o rollback; si alguna de las dos cuentas no es 0
-```
-
-La copia `private.corpus_temporadas_corte_1jul_20261020` se puede borrar
-cuando estén regenerados los resúmenes (`drop table …`). Tras aplicarlo: en la
-ficha del atleta, «Generar resumen» de nuevo en la 24/25 (completa); las
-incompletas, mejor después de importar lo que les falta.
+*Opción no recomendada:* volver a cortar las del 1-jul por el 1-nov. No hace
+falta para nada, y se perderían los dos resúmenes generados (citan semanas de
+la temporada vieja). Si un día se quisiera, es borrar esas filas de
+`corpus_temporadas` (las filas planificadas no se tocan) y volver a crearlas
+con el corte de hoy; no se deja el SQL aquí a propósito, para que no parezca
+un paso de la guía.
 
 Nada más guarda la temporada en la base: el resto del código (la pasada en
-seco, la curva de potencia, «Temporada actual/anterior») la calcula al vuelo y
-ya usa el corte nuevo.
+seco, la curva de potencia, «Temporada actual/anterior») la calcula al vuelo
+con el corte de hoy. La pasada en seco enseña las temporadas que salen con
+ese corte, aunque el atleta tenga guardadas otras: es una vista previa.

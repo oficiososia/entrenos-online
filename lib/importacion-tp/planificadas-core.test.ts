@@ -368,3 +368,100 @@ describe("huellasPlanificadasDelAtleta — para la pasada en seco", () => {
     expect((await huellasPlanificadasDelAtleta(bd.cliente(), ATLETA)).ok).toBe(false);
   });
 });
+
+describe("guardarSesiones — la línea continua: temporadas del 1-jul guardadas + importación que cruza el 1-nov", () => {
+  const PERFIL = "perfil-jul";
+  const julio = (id: string, desde: string, hasta: string, extra: Record<string, unknown> = {}) => ({
+    id,
+    perfil_id: PERFIL,
+    desde,
+    hasta,
+    perfil_entonces: { horas_semana: 6 },
+    estado: "pendiente",
+    resumen: null,
+    modelo: null,
+    coste_usd: null,
+    error_mensaje: null,
+    generado_at: null,
+    veredicto: "pendiente",
+    veredicto_texto: null,
+    veredicto_at: null,
+    ...extra,
+  });
+  /** El atleta de producción (20-oct-2026): 3 temporadas cortadas el 1-jul, dos con resumen generado. */
+  function conTemporadasDeJulio(): BdFalsa {
+    const bd = baseDeDatos();
+    bd.tablas.corpus_perfiles = [{ id: PERFIL, coach_id: COACH }];
+    bd.tablas.corpus_identidad = [{ perfil_id: PERFIL, athlete_id: ATLETA }];
+    bd.tablas.corpus_sesiones = [];
+    const generada = { estado: "generado", resumen: { idea: "x" }, modelo: "gpt-5", generado_at: "2026-10-14T11:00:00.000Z" };
+    bd.tablas.corpus_temporadas = [
+      julio("t-2425", "2024-07-01", "2025-06-30", generada),
+      julio("t-2526", "2025-07-01", "2026-06-30", generada),
+      julio("t-2627", "2026-07-01", "2027-06-30"),
+    ];
+    return bd;
+  }
+  // Una descarga de TP 1-nov → 31-oct que no cuadra con las de julio, más días antes y después de todas ellas.
+  const dias = ["2024-05-10", "2024-10-31", "2024-11-01", "2025-06-30", "2025-07-01", "2025-10-31", "2025-11-01", "2026-10-31", "2026-11-01", "2027-08-01"];
+
+  it("no se para: todas las filas entran UNA vez, cada una en su temporada, y ninguna temporada se solapa", async () => {
+    const bd = conTemporadasDeJulio();
+    bd.ahora = "2026-10-20T09:00:00.000Z";
+    const r = await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, dias.map((d, i) => soloPlan(d, { Title: `S${i}` })));
+    expect(r).toMatchObject({ ok: true, planificadas: dias.length, planificadasYaEstaban: 0 });
+    if (!r.ok) return;
+    // Las temporadas de verdad que recibieron días: las de julio y los dos trozos nuevos.
+    expect(r.temporadas).toEqual(["2023-11-01", "2024-07-01", "2025-07-01", "2026-07-01", "2027-07-01"]);
+
+    const temporadas = bd.filas("corpus_temporadas").map((t) => ({ id: String(t.id), desde: String(t.desde), hasta: String(t.hasta), estado: t.estado }));
+    // Las de julio siguen ahí, con sus fechas; solo se crean los trozos que no las pisan.
+    expect(temporadas.map((t) => [t.desde, t.hasta]).sort()).toEqual([
+      ["2023-11-01", "2024-06-30"],
+      ["2024-07-01", "2025-06-30"],
+      ["2025-07-01", "2026-06-30"],
+      ["2026-07-01", "2027-06-30"],
+      ["2027-07-01", "2027-10-31"],
+    ]);
+    // Las generadas que recibieron días nuevos vuelven a pendiente (su resumen ya no describe lo que hay).
+    expect(temporadas.filter((t) => t.id.startsWith("t-")).map((t) => t.estado)).toEqual(["pendiente", "pendiente", "pendiente"]);
+    // Ningún solape.
+    const orden = [...temporadas].sort((a, b) => a.desde.localeCompare(b.desde));
+    for (let i = 1; i < orden.length; i++) expect(orden[i]!.desde > orden[i - 1]!.hasta).toBe(true);
+    // Cada fila en exactamente UNA temporada.
+    const sesiones = bd.filas("corpus_sesiones");
+    expect(sesiones).toHaveLength(dias.length);
+    for (const s of sesiones) {
+      expect(temporadas.filter((t) => String(s.workout_day) >= t.desde && String(s.workout_day) <= t.hasta)).toHaveLength(1);
+    }
+
+    // Idempotente: repetir la importación no duplica filas ni temporadas.
+    const otra = await guardarSesiones(bd.cliente(), COACH, "imp-2", ATLETA, dias.map((d, i) => soloPlan(d, { Title: `S${i}` })));
+    expect(otra).toMatchObject({ ok: true, planificadas: 0, planificadasYaEstaban: dias.length, temporadas: [] });
+    expect(bd.filas("corpus_sesiones")).toHaveLength(dias.length);
+    expect(bd.filas("corpus_temporadas")).toHaveLength(5);
+  });
+
+  it("las lecturas cuadran: «Temporadas pasadas» cuenta cada fila una vez y cose las fronteras por las fechas reales", async () => {
+    const bd = conTemporadasDeJulio();
+    await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, dias.map((d, i) => soloPlan(d, { Title: `S${i}` })));
+    const { leerTemporadasPasadas } = await import("@/lib/corpus/temporadas-pasadas");
+    const l = await leerTemporadasPasadas(bd.cliente(), { athleteId: ATLETA, coachId: COACH });
+    expect(l.ok).toBe(true);
+    if (!l.ok) return;
+    expect(l.filas.map((f) => [f.etiqueta, f.desde, f.hasta, f.dias])).toEqual([
+      ["2027", "2027-07-01", "2027-10-31", 1],
+      ["26/27", "2026-07-01", "2027-06-30", 2],
+      ["25/26", "2025-07-01", "2026-06-30", 3],
+      ["24/25", "2024-07-01", "2025-06-30", 3],
+      ["23/24", "2023-11-01", "2024-06-30", 1],
+    ]);
+    expect(l.filas.reduce((n, f) => n + f.dias, 0)).toBe(dias.length);
+    expect(l.fronteras.map((f) => [f.antes.hasta, f.despues.desde, f.diasEntreMedias])).toEqual([
+      ["2024-06-30", "2024-07-01", 0],
+      ["2025-06-30", "2025-07-01", 0],
+      ["2026-06-30", "2026-07-01", 0],
+      ["2027-06-30", "2027-07-01", 0],
+    ]);
+  });
+});

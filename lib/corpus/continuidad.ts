@@ -20,6 +20,20 @@
  *     los dos lados) o que empiezan;
  *   · las COMPETICIONES cerca del corte y el calendario del CLUB si lo cruza.
  *
+ * La continuidad se calcula sobre las FECHAS reales de cada temporada, no
+ * sobre su etiqueta ni sobre el corte de hoy: el histórico es una línea
+ * continua (decisión del entrenador, 20-oct-2026) y una temporada es solo la
+ * ventana que se resume. Por eso valen igual temporadas de cortes mezclados
+ * (las del 1-jul guardadas antes del 20-oct, las del 1-nov, los trozos
+ * recortados entre ellas) y temporadas con HUECO entre medias:
+ *   · seguidas (`diasEntreMedias` = 0) o solapadas (< 0): la frontera es el
+ *     primer día de la de después, y la semana que parte, una vez y entera;
+ *   · con hueco (> 0): la carga de antes son las N semanas que ACABAN con el
+ *     último día de la de antes, y la de después las N que EMPIEZAN con el
+ *     primero de la de después (el hueco no tiene filas: no se inventa); un
+ *     bloque no se da por «partido» y una progresión no «sigue» a través de un
+ *     hueco de más de `DIAS_DE_FRONTERA` días.
+ *
  * Todo sale de lo que ya está guardado y citado (los resúmenes con su
  * procedencia y las filas planificadas): nada se infiere aquí que no esté en
  * un resumen o en las filas. Una temporada sin resumen aporta solo su carga.
@@ -110,11 +124,8 @@ const redondear = (n: number) => Math.round(n * 100) / 100;
 /** ¿La fecha `f` está a `dias` o menos del día `dia`? */
 const cerca = (f: string, dia: string, dias: number) => Math.abs(diasEntre(dia, f)) <= dias;
 
-function semanasDeLaFrontera(
-  corte: string,
-  filas: readonly FilaParaCoser[],
-  semanasALado: number,
-): SemanaDeLaFrontera[] {
+/** Las semanas de una frontera sin hueco: la del corte `corte` (el primer día de la de después) en medio. */
+function lunesAlrededorDelCorte(corte: string, semanasALado: number): Array<{ lunes: string; lado: SemanaDeLaFrontera["lado"] }> {
   const lunesDelCorte = lunesDe(corte);
   const partida = lunesDelCorte !== corte;
   // Antes: las N semanas enteras anteriores a la del corte. Después: la del corte (si empieza en lunes) y las siguientes.
@@ -123,6 +134,31 @@ function semanasDeLaFrontera(
   if (partida) lunes.push({ lunes: lunesDelCorte, lado: "partida" });
   const primeraDespues = partida ? shiftIso(lunesDelCorte, 7) : lunesDelCorte;
   for (let i = 0; i < semanasALado; i++) lunes.push({ lunes: shiftIso(primeraDespues, 7 * i), lado: "despues" });
+  return lunes;
+}
+
+/**
+ * Las semanas de la frontera entre una temporada que acaba en `finAntes` y
+ * otra que empieza en `inicioDespues`, por sus fechas reales (ver la
+ * cabecera): sin hueco, alrededor del corte; con hueco, las N que acaban con
+ * la de antes y las N que empiezan con la de después.
+ */
+function semanasDeLaFrontera(
+  finAntes: string,
+  inicioDespues: string,
+  filas: readonly FilaParaCoser[],
+  semanasALado: number,
+): SemanaDeLaFrontera[] {
+  const ultimaAntes = lunesDe(finAntes);
+  const primeraDespues = lunesDe(inicioDespues);
+  const hueco = diasEntre(finAntes, inicioDespues) > 1;
+  const lunes: Array<{ lunes: string; lado: SemanaDeLaFrontera["lado"] }> = [];
+  if (!hueco || ultimaAntes === primeraDespues) {
+    lunes.push(...lunesAlrededorDelCorte(inicioDespues, semanasALado));
+  } else {
+    for (let i = semanasALado - 1; i >= 0; i--) lunes.push({ lunes: shiftIso(ultimaAntes, -7 * i), lado: "antes" });
+    for (let i = 0; i < semanasALado; i++) lunes.push({ lunes: shiftIso(primeraDespues, 7 * i), lado: "despues" });
+  }
 
   const porLunes = new Map(lunes.map((l) => [l.lunes, { ...l, horas: 0, sesiones: 0 }]));
   for (const f of filas) {
@@ -161,11 +197,13 @@ function progresionesDeLaFrontera(
 ): ProgresionEnLaFrontera[] {
   const queAcaban = (antes?.progresiones ?? []).filter((p) => cerca(p.hasta, finAntes, DIAS_DE_FRONTERA));
   const queEmpiezan = (despues?.progresiones ?? []).filter((p) => cerca(p.desde, inicioDespues, DIAS_DE_FRONTERA));
+  // A través de un hueco largo nada «sigue»: lo de antes se corta y lo de después empieza.
+  const puedeSeguir = diasEntre(finAntes, inicioDespues) - 1 <= DIAS_DE_FRONTERA;
   const sinPareja = new Set(queEmpiezan);
   const out: ProgresionEnLaFrontera[] = [];
   const tramo = (p: Progresion) => ({ peldanos: p.peldanos, desde: p.desde, hasta: p.hasta });
   for (const a of queAcaban) {
-    const pareja = queEmpiezan.find((d) => sinPareja.has(d) && claveDeProgresion(d) === claveDeProgresion(a));
+    const pareja = puedeSeguir ? queEmpiezan.find((d) => sinPareja.has(d) && claveDeProgresion(d) === claveDeProgresion(a)) : undefined;
     if (pareja) sinPareja.delete(pareja);
     out.push({
       disciplina: a.disciplina,
@@ -196,12 +234,14 @@ export function coserTemporadas(
   for (let i = 1; i < ordenadas.length; i++) {
     const a = ordenadas[i - 1]!;
     const b = ordenadas[i]!;
-    const semanas = semanasDeLaFrontera(b.desde, filas, semanasALado);
+    const diasEntreMedias = diasEntre(a.hasta, b.desde) - 1;
+    const semanas = semanasDeLaFrontera(a.hasta, b.desde, filas, semanasALado);
     const cierra = ultimoBloque(a.resumen);
     const abre = primerBloque(b.resumen);
     const ultimaSemanaDeA = lunesDe(a.hasta);
     const primeraSemanaDeB = lunesDe(b.desde);
     const bloquePartido =
+      diasEntreMedias <= 0 &&
       cierra !== null &&
       abre !== null &&
       cierra.cierre === null &&
@@ -220,7 +260,7 @@ export function coserTemporadas(
     fronteras.push({
       antes: { id: a.id, etiqueta: a.etiqueta, hasta: a.hasta },
       despues: { id: b.id, etiqueta: b.etiqueta, desde: b.desde },
-      diasEntreMedias: diasEntre(a.hasta, b.desde) - 1,
+      diasEntreMedias,
       semanas,
       horasPorSemana: { antes: media(semanas, "antes"), despues: media(semanas, "despues") },
       bloqueQueCierra: cierra,
