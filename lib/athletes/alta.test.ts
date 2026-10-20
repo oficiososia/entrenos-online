@@ -146,7 +146,7 @@ describe("crearAtleta — lo que no se crea", () => {
     const bd = new BdFalsa();
     await crearAtleta(bd.cliente(), COACH, { first_name: "Ana", last_name: "Pérez", email: "Padre@Ejemplo.test" });
     const r = await crearAtleta(bd.cliente(), COACH, { first_name: "Bea", last_name: "Pérez", email: "padre@ejemplo.test" });
-    expect(r.ok).toBe(false);
+    expect(r).toEqual({ ok: false, campo: "email", error: "Ese correo ya lo tiene otro atleta. Corrígelo." });
     expect(bd.filas("athletes")).toHaveLength(1);
   });
 

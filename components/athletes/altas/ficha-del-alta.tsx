@@ -1,17 +1,20 @@
 "use client";
 
 /**
- * La FICHA DE REVISIÓN de un alta: lo que mandó el atleta por secciones
- * (`seccionesDelAlta`, lo vacío no sale), el nivel por disciplina que pone el
- * entrenador (opcional; de él cuelgan los años) y «Crear atleta» /
- * «Descartar». Va dentro de la hoja lateral de `altas-por-verificar.tsx`.
+ * La FICHA DE REVISIÓN de un alta pendiente: lo que mandó el atleta por
+ * secciones (`seccionesDelAlta`, lo vacío no sale), los avisos que hay que
+ * mirar antes de crear (`avisosAntesDeCrear`), el correo (editable: es único en
+ * toda la base y puede chocar), el nivel por disciplina (opcional; de él
+ * cuelgan los años) y «Crear atleta» / «Reabrir» / «Descartar». Un alta que no
+ * se puede leer (otra versión del cuestionario, datos rotos) solo se descarta.
+ * Va dentro de la hoja lateral de `altas-por-verificar.tsx`.
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { crearAtletaDesdeAlta, descartarAltaAction } from "@/app/(app)/athletes/altas-actions";
+import { crearAtletaDesdeAlta, descartarAltaAction, reabrirAltaAction } from "@/app/(app)/athletes/altas-actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -23,27 +26,54 @@ import {
   AlertDialogTrigger,
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import type { AltaDeLaBandeja } from "@/lib/altas/bandeja-queries";
-import { seccionesDelAlta } from "@/lib/altas/campos-del-alta";
+import { fechaCorta, seccionesDelAlta } from "@/lib/altas/campos-del-alta";
 import { DISCIPLINAS_ALTA, DISCIPLINA_ETIQUETA, type DisciplinaAlta } from "@/lib/altas/cuestionario";
+import { avisosAntesDeCrear } from "@/lib/altas/de-alta-a-atleta";
 
 const NIVELES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
+function Descartar({ nombre, disabled, onDescartar }: { nombre: string; disabled: boolean; onDescartar: () => void }) {
+  return (
+    <AlertDialog>
+      <AlertDialogTrigger render={<Button variant="outline" className="min-h-11" disabled={disabled} />}>
+        Descartar
+      </AlertDialogTrigger>
+      <AlertDialogContent>
+        <AlertDialogHeader>
+          <AlertDialogTitle>¿Descartar el alta de {nombre}?</AlertDialogTitle>
+        </AlertDialogHeader>
+        <AlertDialogFooter>
+          <AlertDialogCancel className="min-h-11">Cancelar</AlertDialogCancel>
+          <AlertDialogAction className="min-h-11" onClick={onDescartar}>
+            Descartar
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
+  );
+}
+
 export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCerrada: () => void }) {
   const router = useRouter();
+  const c = alta.cuestionario;
   const [niveles, setNiveles] = React.useState<Record<DisciplinaAlta, number | null>>({
     natacion: null,
     ciclismo: null,
     carrera: null,
   });
+  const [email, setEmail] = React.useState(c?.email ?? "");
+  const [errorEmail, setErrorEmail] = React.useState<string | null>(null);
   const [pendiente, startTransition] = React.useTransition();
-  const c = alta.cuestionario;
 
   const crear = () =>
     startTransition(async () => {
-      const r = await crearAtletaDesdeAlta(alta.id, { niveles });
+      setErrorEmail(null);
+      const r = await crearAtletaDesdeAlta(alta.id, { niveles, email });
       if (!r.ok) {
-        toast.error(r.error);
+        if (r.campo === "email") setErrorEmail(r.error);
+        else toast.error(r.error);
         return;
       }
       if (r.noGuardado.length > 0) {
@@ -67,14 +97,45 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
       router.refresh();
     });
 
+  const reabrir = () =>
+    startTransition(async () => {
+      const r = await reabrirAltaAction(alta.id);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Reabierta: puede volver a enviarlo");
+      router.refresh();
+    });
+
+  const consentimiento = (
+    <p className="text-xs text-muted-foreground">
+      {[
+        `Consentimiento ${fechaCorta(alta.consentimientoEn)}`,
+        alta.consentimientoVersion,
+        alta.tutor ? `tutor: ${alta.tutor}` : null,
+      ]
+        .filter(Boolean)
+        .join(" · ")}
+    </p>
+  );
+
   if (!c) {
-    return <p className="text-sm text-destructive">Este cuestionario no se puede leer.</p>;
+    return (
+      <div className="flex flex-col gap-4">
+        <p className="text-sm text-destructive">Este cuestionario no se puede leer.</p>
+        {consentimiento}
+        <Descartar nombre={alta.para ?? "este atleta"} disabled={pendiente} onDescartar={descartar} />
+      </div>
+    );
   }
+
+  const avisos = avisosAntesDeCrear(c);
 
   return (
     <div className="flex flex-col gap-5">
       {seccionesDelAlta(c).map((s) => {
-        const campos = s.campos.filter((x) => x.valor !== "");
+        const campos = s.campos.filter((x) => x.valor !== "" && x.clave !== "email");
         if (campos.length === 0) return null;
         return (
           <section key={s.titulo} className="flex flex-col gap-1">
@@ -90,55 +151,69 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
           </section>
         );
       })}
+      {consentimiento}
 
-      <>
-          <section className="flex flex-col gap-2">
-            <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Nivel</h3>
-            <div className="grid grid-cols-3 gap-2">
-              {DISCIPLINAS_ALTA.map((d) => (
-                <label key={d} className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
-                  {DISCIPLINA_ETIQUETA[d]}
-                  <select
-                    value={niveles[d] ?? ""}
-                    onChange={(e) => setNiveles((n) => ({ ...n, [d]: e.target.value ? Number(e.target.value) : null }))}
-                    className="h-11 rounded-lg border border-input bg-background px-3 text-base text-foreground md:text-sm"
-                  >
-                    <option value="">—</option>
-                    {NIVELES.map((n) => (
-                      <option key={n} value={n}>
-                        N{n}
-                      </option>
-                    ))}
-                  </select>
-                </label>
-              ))}
-            </div>
-          </section>
+      {avisos.length > 0 ? (
+        <ul className="flex flex-col gap-1 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-200">
+          {avisos.map((a) => (
+            <li key={a}>{a}</li>
+          ))}
+        </ul>
+      ) : null}
 
-          <div className="flex flex-wrap gap-2">
-            <Button className="min-h-11 flex-1" disabled={pendiente} onClick={crear}>
-              Crear atleta
-            </Button>
-            <AlertDialog>
-              <AlertDialogTrigger render={<Button variant="outline" className="min-h-11" disabled={pendiente} />}>
-                Descartar
-              </AlertDialogTrigger>
-              <AlertDialogContent>
-                <AlertDialogHeader>
-                  <AlertDialogTitle>
-                    ¿Descartar el alta de {c.first_name} {c.last_name}?
-                  </AlertDialogTitle>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="min-h-11">Cancelar</AlertDialogCancel>
-                  <AlertDialogAction className="min-h-11" onClick={descartar}>
-                    Descartar
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
-          </div>
-      </>
+      <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+        Correo
+        <Input
+          type="email"
+          value={email}
+          maxLength={200}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrorEmail(null);
+          }}
+          aria-invalid={errorEmail ? true : undefined}
+          aria-describedby={errorEmail ? "alta-email-error" : undefined}
+          className="h-11 text-base md:text-sm"
+        />
+        {errorEmail ? (
+          <span id="alta-email-error" className="text-sm font-normal text-destructive">
+            {errorEmail}
+          </span>
+        ) : null}
+      </label>
+
+      <section className="flex flex-col gap-2">
+        <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Nivel</h3>
+        <div className="grid grid-cols-3 gap-2">
+          {DISCIPLINAS_ALTA.map((d) => (
+            <label key={d} className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
+              {DISCIPLINA_ETIQUETA[d]}
+              <select
+                value={niveles[d] ?? ""}
+                onChange={(e) => setNiveles((n) => ({ ...n, [d]: e.target.value ? Number(e.target.value) : null }))}
+                className="h-11 rounded-lg border border-input bg-background px-3 text-base text-foreground md:text-sm"
+              >
+                <option value="">—</option>
+                {NIVELES.map((n) => (
+                  <option key={n} value={n}>
+                    N{n}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ))}
+        </div>
+      </section>
+
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-11 flex-1" disabled={pendiente} onClick={crear}>
+          Crear atleta
+        </Button>
+        <Button variant="outline" className="min-h-11" disabled={pendiente || alta.reabierta} onClick={reabrir}>
+          {alta.reabierta ? "Reabierta" : "Reabrir"}
+        </Button>
+        <Descartar nombre={`${c.first_name} ${c.last_name}`} disabled={pendiente} onDescartar={descartar} />
+      </div>
     </div>
   );
 }

@@ -1,7 +1,9 @@
 /**
  * EL CSV DE LAS ALTAS: una fila por alta, una columna por campo de
  * `seccionesDelAlta` (las mismas para todas: un alta que no dijo algo deja la
- * celda vacía). PURO; el escapado es el de `lib/export/csv.ts`.
+ * celda vacía), más la prueba del consentimiento (fecha y versión). PURO; el
+ * escapado es el de `lib/export/csv.ts`, CON la defensa contra fórmulas: lo
+ * escribe el atleta y lo abre el entrenador en Excel.
  *
  * Lo descarga «Exportar CSV» de `components/athletes/altas/altas-por-verificar.tsx`.
  * Un alta cuyo `datos` no cuadra con el esquema sale con estado y fecha y el
@@ -16,6 +18,8 @@ import { cuestionarioVacio, type Cuestionario } from "./cuestionario";
 export interface AltaParaCsv {
   estado: string;
   enviadaEn: string;
+  consentimientoEn: string;
+  consentimientoVersion: string | null;
   cuestionario: Cuestionario | null;
 }
 
@@ -23,7 +27,7 @@ export interface AltaParaCsv {
 export const BOM = "﻿";
 
 export function csvDeAltas(altas: readonly AltaParaCsv[]): string {
-  const plantilla = seccionesDelAlta({ ...cuestionarioVacio(), gender: "prefer_not_to_say" }).flatMap((s) => s.campos);
+  const plantilla = seccionesDelAlta({ ...cuestionarioVacio(), gender: "prefer_not_to_say", modality: "triathlon", body_weight_kg: 0 }).flatMap((s) => s.campos);
   // La columna del ciclo solo sale en mujeres: en el CSV va siempre.
   const claves = [...plantilla.map((c) => c.clave)];
   if (!claves.includes("ciclo")) claves.splice(claves.indexOf("gimnasio") + 1, 0, "ciclo");
@@ -31,7 +35,13 @@ export function csvDeAltas(altas: readonly AltaParaCsv[]): string {
     const campos = new Map(
       (a.cuestionario ? seccionesDelAlta(a.cuestionario).flatMap((s) => s.campos) : []).map((c) => [c.clave, c.valor]),
     );
-    return [a.estado, a.enviadaEn.slice(0, 10), ...claves.map((k) => campos.get(k) ?? "")];
+    return [
+      a.estado,
+      a.enviadaEn.slice(0, 10),
+      a.consentimientoEn.slice(0, 10),
+      a.consentimientoVersion ?? "",
+      ...claves.map((k) => campos.get(k) ?? ""),
+    ];
   });
-  return toCsv(["estado", "enviada", ...claves], filas);
+  return toCsv(["estado", "enviada", "consentimiento", "version_consentimiento", ...claves], filas, { contraFormulas: true });
 }

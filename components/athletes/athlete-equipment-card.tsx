@@ -6,19 +6,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
 import { WEEKDAYS, WEEKDAY_LABELS } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   EQUIPMENT_FLAGS,
   GYM_EQUIPMENT_FLAGS,
-  POOL_LENGTHS_M,
   type EquipmentProfile,
 } from "@/lib/athletes/injuries";
 import { saveAthleteEquipmentProfile } from "@/app/(app)/athletes/[id]/injuries-actions";
@@ -27,10 +19,11 @@ import { saveAthleteEquipmentProfile } from "@/app/(app)/athletes/[id]/injuries-
  * Card «Material y entorno» de la ficha del atleta (F0 de
  * `docs/specs/ficha-deportiva-adaptador/spec.md` §2.3).
  *
- * De lo que aquí se declara, `pool_days` y `pool_length_m` son los únicos con
- * efecto MECÁNICO previsto (F1: el nado solo cae en días de piscina; el
- * generador de nado redondea al largo real). El resto es contexto para el
- * Adaptador y los copilotos.
+ * De lo que aquí se declara, `pool_days` es el único con efecto MECÁNICO
+ * previsto (F1: el nado solo cae en días de piscina). El resto es contexto para
+ * el Adaptador y los copilotos. El LARGO de la piscina (25 o 50 m) no se
+ * edita aquí: es la columna `athletes.pool_length_m`, que escribe la tarjeta de
+ * Técnica de natación (`tecnica-natacion-card.tsx`).
  *
  * La experiencia por disciplina vivía también aquí, con un «Guardar» por
  * fila; ahora es el bloque «Experiencia» de la ficha (`athlete-form.tsx`) y se
@@ -47,7 +40,6 @@ interface AthleteEquipmentCardProps {
   equipmentAvailable: boolean;
 }
 
-const POOL_CLEAR = "__none__";
 
 export function AthleteEquipmentCard({
   athleteId,
@@ -96,9 +88,6 @@ function EquipmentEditor({
   });
   const [poolDays, setPoolDays] = React.useState<number[]>(profile.pool_days ?? []);
   const [gymDays, setGymDays] = React.useState<number[]>(profile.gym_dias ?? []);
-  const [poolLength, setPoolLength] = React.useState<string>(
-    profile.pool_length_m != null ? String(profile.pool_length_m) : "",
-  );
   const [isPending, startTransition] = React.useTransition();
   const [dirty, setDirty] = React.useState(false);
 
@@ -118,9 +107,6 @@ function EquipmentEditor({
         ...flags,
         pool_days: poolDays,
         gym_dias: gymDays,
-        ...(poolLength
-          ? { pool_length_m: Number(poolLength) as 25 | 33 | 50 }
-          : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -196,42 +182,6 @@ function EquipmentEditor({
           </p>
         </div>
 
-        <div className="flex flex-col gap-1">
-          <Label
-            htmlFor="pool-length"
-            className="text-xs font-normal text-muted-foreground"
-          >
-            Largo de piscina
-          </Label>
-          <Select
-            value={poolLength === "" ? POOL_CLEAR : poolLength}
-            onValueChange={(v: string | null) => {
-              setDirty(true);
-              setPoolLength(!v || v === POOL_CLEAR ? "" : v);
-            }}
-            disabled={isPending}
-          >
-            <SelectTrigger id="pool-length" size="sm" className="w-full max-w-48">
-              <SelectValue placeholder="Sin especificar">
-                {poolLength ? (
-                  `${poolLength} m`
-                ) : (
-                  <span className="text-muted-foreground">Sin especificar</span>
-                )}
-              </SelectValue>
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value={POOL_CLEAR}>
-                <span className="text-muted-foreground">Sin especificar</span>
-              </SelectItem>
-              {POOL_LENGTHS_M.map((m) => (
-                <SelectItem key={m} value={String(m)}>
-                  {m} m
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </div>
       </div>
 
       <div className="flex flex-wrap items-end justify-between gap-2">

@@ -14,6 +14,7 @@ import {
   DISCIPLINA_ETIQUETA,
   ESTADO_LESION_ETIQUETA,
   GENERO_ETIQUETA,
+  MODALIDAD_ETIQUETA,
   LADO_LESION_ETIQUETA,
   MATERIAL_ETIQUETA,
   MATERIAL_GYM_ETIQUETA,
@@ -78,6 +79,8 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
         { clave: "nacimiento", etiqueta: "Nacimiento", valor: fechaCorta(c.birthdate) },
         { clave: "genero", etiqueta: "Género", valor: GENERO_ETIQUETA[c.gender] },
         { clave: "peso_kg", etiqueta: "Peso", valor: num(c.body_weight_kg, " kg") },
+        { clave: "deporte", etiqueta: "Deporte", valor: MODALIDAD_ETIQUETA[c.modality] },
+        { clave: "tutor", etiqueta: "Tutor", valor: c.tutor?.nombre ?? "" },
       ],
     },
     {
@@ -127,6 +130,7 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
         { clave: "marcas", etiqueta: "Marcas", valor: c.marcas ?? "" },
         { clave: "reloj", etiqueta: "Reloj", valor: c.reloj ?? "" },
         { clave: "plataformas", etiqueta: "Plataformas", valor: lista(c.plataformas, PLATAFORMA_ETIQUETA) },
+        { clave: "intervals_icu", etiqueta: "intervals.icu", valor: c.intervals_icu_athlete_id ?? "" },
       ],
     },
     {

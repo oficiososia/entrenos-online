@@ -30,7 +30,43 @@
 
 import { z } from "zod";
 
-export const VERSION_CUESTIONARIO = 1 as const;
+export const VERSION_CUESTIONARIO = 2 as const;
+
+/* ── El consentimiento de datos de salud ─────────────────────────────────── */
+
+/**
+ * Quién responde de los datos. VACÍO A PROPÓSITO hasta que el dueño lo dé:
+ * mientras lo esté, el entrenador no puede crear ni compartir enlaces
+ * (`altaDisponible`) y `/alta/<código>` no enseña el formulario.
+ */
+export const RESPONSABLE_DE_LOS_DATOS = "";
+
+/** La política de privacidad (página pública de la app del atleta). */
+export const URL_PRIVACIDAD = "/privacidad";
+
+/**
+ * La versión del texto que se acepta: se guarda con cada alta
+ * (`altas_pendientes.consentimiento_version`). Cambia el texto ⇒ cambia esto.
+ */
+export const CONSENTIMIENTO_VERSION = "salud-2026-10-20";
+
+/** Por debajo de esta edad acepta su madre, padre o tutor. */
+export const EDAD_MINIMA_SIN_TUTOR = 14;
+
+export function altaDisponible(): boolean {
+  return RESPONSABLE_DE_LOS_DATOS.trim() !== "";
+}
+
+/** El texto de la casilla, con o sin tutor. */
+export function textoDelConsentimiento(conTutor: boolean): string {
+  const quien = conTutor ? "Como su madre, padre o tutor, acepto" : "Acepto";
+  const de = conTutor ? "sus" : "mis";
+  return (
+    `${quien} que ${RESPONSABLE_DE_LOS_DATOS || "…"} trate ${de} datos de salud ` +
+    "(lesiones, pulso, peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. " +
+    "Se puede retirar en cualquier momento pidiéndoselo al entrenador."
+  );
+}
 
 /* ── Vocabularios ─────────────────────────────────────────────────────────── */
 
@@ -52,6 +88,25 @@ export const DIA_ETIQUETA: Record<(typeof DIAS)[number], string> = {
   5: "V",
   6: "S",
   7: "D",
+};
+
+/** Los de `MODALIDADES_FICHA` (`lib/periodization/vocabulario-modalidad.ts`, el CHECK de `athletes.modality`). */
+export const MODALIDADES = ["triathlon", "running_only", "cycling_only", "swimming_only"] as const;
+export const MODALIDAD_ETIQUETA: Record<(typeof MODALIDADES)[number], string> = {
+  triathlon: "Triatlón",
+  running_only: "Carrera",
+  cycling_only: "Ciclismo",
+  swimming_only: "Natación",
+};
+
+export const DIA_NOMBRE: Record<(typeof DIAS)[number], string> = {
+  1: "Lunes",
+  2: "Martes",
+  3: "Miércoles",
+  4: "Jueves",
+  5: "Viernes",
+  6: "Sábado",
+  7: "Domingo",
 };
 
 export const PISCINAS_ALTA = [25, 50] as const;
@@ -164,6 +219,18 @@ const fecha = z
   .regex(/^\d{4}-\d{2}-\d{2}$/u, "Fecha no válida")
   .refine(esFechaReal, "Fecha no válida");
 
+/** Años cumplidos el día `hoyIso` (YYYY-MM-DD). */
+export function edadEn(nacimiento: string, hoyIso: string): number {
+  const [a, m, d] = nacimiento.split("-").map(Number);
+  const [ha, hm, hd] = hoyIso.split("-").map(Number);
+  return ha! - a! - (hm! < m! || (hm === m && hd! < d!) ? 1 : 0);
+}
+
+const hoy = () => new Date().toISOString().slice(0, 10);
+
+/** Entre 1920 y hace cinco años. */
+const nacimiento = fecha.refine((s) => s >= "1920-01-01" && edadEn(s, hoy()) >= 5, "Fecha no válida");
+
 const entero = (min: number, max: number, msg: string) => z.number().int(msg).min(min, msg).max(max, msg);
 const horas = z.number().min(0, "Horas no válidas").max(40, "Máximo 40 h").nullable();
 const sinRepetidos = <T>(xs: readonly T[]) => new Set(xs).size === xs.length;
@@ -199,9 +266,12 @@ export const cuestionarioSchema = z
     first_name: texto(80).min(1, "Pon tu nombre"),
     last_name: texto(120).min(1, "Pon tus apellidos"),
     email: z.string().trim().max(200).email("Correo no válido"),
-    birthdate: fecha,
+    birthdate: nacimiento,
     gender: z.enum(GENEROS, "Elige una opción"),
-    body_weight_kg: z.number().min(25, "Peso no válido").max(200, "Peso no válido").nullable(),
+    body_weight_kg: z.number("Pon tu peso").min(25, "Peso no válido").max(200, "Peso no válido"),
+    modality: z.enum(MODALIDADES, "Elige tu deporte"),
+    /** Solo si es menor de `EDAD_MINIMA_SIN_TUTOR`: quien acepta por él. */
+    tutor: z.strictObject({ nombre: texto(120).min(2, "Pon el nombre de tu madre, padre o tutor") }).nullable(),
     // Disponibilidad
     available_days: dias.min(1, "Marca al menos un día"),
     weekly_hours_target: horas,
@@ -231,6 +301,13 @@ export const cuestionarioSchema = z
     marcas: textoOpcional(1000),
     reloj: textoOpcional(80),
     plataformas: z.array(z.enum(PLATAFORMAS)).refine(sinRepetidos),
+    /** Como `athletes.intervals_icu_athlete_id`: el número de su perfil, con o sin «i». */
+    intervals_icu_athlete_id: z
+      .string()
+      .trim()
+      .max(32)
+      .regex(/^i?\d+$/u, "Es el número de tu perfil, p. ej. i664334")
+      .nullable(),
     // Salud
     lesiones: z.array(lesionSchema).max(MAX_LESIONES, `Como mucho ${MAX_LESIONES} lesiones`),
     salud_notas: textoOpcional(1000),
@@ -250,6 +327,18 @@ export const cuestionarioSchema = z
     if (c.menstrual_cycle_tracking && c.gender !== "female") {
       ctx.addIssue({ code: "custom", path: ["menstrual_cycle_tracking"], message: "Solo si eres mujer" });
     }
+    if (c.intervals_icu_athlete_id && !c.plataformas.includes("intervals_icu")) {
+      ctx.addIssue({ code: "custom", path: ["intervals_icu_athlete_id"], message: "Solo si usas intervals.icu" });
+    }
+    if (esFechaReal(c.birthdate)) {
+      const menor = edadEn(c.birthdate, hoy()) < EDAD_MINIMA_SIN_TUTOR;
+      if (menor && !c.tutor) {
+        ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Pon el nombre de tu madre, padre o tutor" });
+      }
+      if (!menor && c.tutor) {
+        ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Solo para menores de 14" });
+      }
+    }
     if (!c.includes_gym && c.material_gym.length > 0) {
       ctx.addIssue({ code: "custom", path: ["material_gym"], message: "Sin gimnasio no hay material de gimnasio" });
     }
@@ -267,10 +356,15 @@ export const envioAltaSchema = z.strictObject({
     .regex(/^[a-z0-9]{8,32}$/u, "Código no válido"),
   datos: cuestionarioSchema,
   consentimiento: z.literal(true, "Marca la casilla para enviar"),
+  version_consentimiento: z.literal(CONSENTIMIENTO_VERSION),
 });
 
-/** Lo que el formulario tiene a medias: igual, salvo el género, que empieza sin elegir. */
-export type BorradorDeCuestionario = Omit<Cuestionario, "gender"> & { gender: Cuestionario["gender"] | null };
+/** Lo que el formulario tiene a medias: igual, salvo lo que empieza sin elegir. */
+export type BorradorDeCuestionario = Omit<Cuestionario, "gender" | "modality" | "body_weight_kg"> & {
+  gender: Cuestionario["gender"] | null;
+  modality: Cuestionario["modality"] | null;
+  body_weight_kg: number | null;
+};
 
 /** El cuestionario vacío del que arranca el formulario. */
 export function cuestionarioVacio(): BorradorDeCuestionario {
@@ -282,6 +376,8 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
     birthdate: "",
     gender: null,
     body_weight_kg: null,
+    modality: null,
+    tutor: null,
     available_days: [],
     weekly_hours_target: null,
     min_weekly_hours: null,
@@ -298,6 +394,7 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
     marcas: null,
     reloj: null,
     plataformas: [],
+    intervals_icu_athlete_id: null,
     lesiones: [],
     salud_notas: null,
   };
@@ -317,12 +414,17 @@ export function primerError(error: z.ZodError): { campo: string; mensaje: string
 
 /* ── Ritmos: «4:30» ↔ 270 s ───────────────────────────────────────────────── */
 
-/** «4:30» → 270; «» → null; cualquier otra cosa → NaN (lo rechaza el esquema). */
+/**
+ * «4:30», «4.30», «4,30», «4'30» o «430» → 270; «» → null; lo demás → NaN (lo
+ * rechaza el esquema). El teclado numérico del iPhone no tiene «:», así que
+ * vale cualquier separador o ninguno (los dos últimos dígitos son segundos).
+ */
 export function minSegASegundos(s: string): number | null {
   const t = s.trim();
   if (t === "") return null;
-  const m = /^(\d{1,2}):([0-5]\d)$/u.exec(t);
-  return m ? Number(m[1]) * 60 + Number(m[2]) : Number.NaN;
+  const m = /^(\d{1,2})[:.,'’](\d{2})$/u.exec(t) ?? /^(\d{1,2})(\d{2})$/u.exec(t);
+  if (!m || Number(m[2]) > 59) return Number.NaN;
+  return Number(m[1]) * 60 + Number(m[2]);
 }
 
 /** 270 → «4:30». */

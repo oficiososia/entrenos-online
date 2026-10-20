@@ -10,6 +10,8 @@ export function cuestionarioDePrueba(cambios: Partial<Cuestionario> = {}): Cuest
     birthdate: "1990-03-12",
     gender: "male",
     available_days: [1, 3, 5],
+    modality: "triathlon",
+    body_weight_kg: 70,
     ...cambios,
   };
 }

@@ -18,7 +18,7 @@ import { leerCuestionario, type Cuestionario } from "./cuestionario";
 
 type Cliente = SupabaseClient<Database>;
 
-export const MIGRACION_ALTAS = "20261020120000_alta_de_atletas";
+export const MIGRACION_ALTAS = "20261020200000_alta_de_atletas_auditoria";
 export const MENSAJE_ALTAS_PENDIENTE = `Falta aplicar la migración ${MIGRACION_ALTAS} en la base de datos.`;
 
 export type EstadoDelAlta = "pendiente" | "creado" | "descartado";
@@ -28,10 +28,18 @@ export interface AltaDeLaBandeja {
   estado: EstadoDelAlta;
   enviadaEn: string;
   athleteId: string | null;
-  /** `null` = lo guardado no cuadra con el esquema (se enseña, no se crea). */
+  /** `null` = lo guardado no cuadra con el esquema (no se crea; se puede descartar). */
   cuestionario: Cuestionario | null;
   grupoId: string | null;
   para: string | null;
+  /** El atleta puede volver a enviarlo (lo reabrió el entrenador). */
+  reabierta: boolean;
+  /** La prueba del consentimiento: cuándo y qué texto. */
+  consentimientoEn: string;
+  consentimientoVersion: string | null;
+  tutor: string | null;
+  /** Los datos se vaciaron (queda la prueba). */
+  datosBorrados: boolean;
 }
 
 export interface InvitacionDeLaBandeja {
@@ -59,6 +67,10 @@ export function faltanLasAltas(e: ErrorBD | null | undefined): boolean {
   if (!e) return false;
   if (e.code === "42P01" || e.code === "PGRST205") return true;
   const m = e.message ?? "";
+  // Columnas de la auditoría (20261020200000) sin aplicar: 42703 / PGRST204.
+  if ((e.code === "42703" || e.code === "PGRST204") && /reabierta|reservada_en|consentimiento_version|tutor_nombre|datos_borrados_en/.test(m)) {
+    return true;
+  }
   return /alta_invitaciones|altas_pendientes/.test(m) && /does not exist|schema cache/.test(m);
 }
 
@@ -76,7 +88,9 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       .limit(200),
     supabase
       .from("altas_pendientes")
-      .select("id, invitacion_id, estado, creada_en, actualizada_en, athlete_id, datos")
+      .select(
+        "id, invitacion_id, estado, creada_en, actualizada_en, athlete_id, datos, reabierta, consentimiento_salud_en, consentimiento_version, tutor_nombre, datos_borrados_en",
+      )
       .order("actualizada_en", { ascending: false })
       .limit(200),
   ]);
@@ -96,6 +110,11 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       cuestionario: leerCuestionario(a.datos),
       grupoId: porId.get(a.invitacion_id)?.grupo_id ?? null,
       para: porId.get(a.invitacion_id)?.para ?? null,
+      reabierta: a.reabierta,
+      consentimientoEn: a.consentimiento_salud_en,
+      consentimientoVersion: a.consentimiento_version,
+      tutor: a.tutor_nombre,
+      datosBorrados: a.datos_borrados_en != null,
     })),
     invitaciones: (inv.data ?? []).map((i) => ({
       id: i.id,
@@ -161,3 +180,50 @@ export async function cerrarAlta(
   return { ok: true };
 }
 
+type Hecho = { ok: true } | { ok: false; error: string };
+
+/**
+ * La RESERVA de «Crear atleta»: marca el alta antes de crear nada, con un
+ * UPDATE condicional (pendiente y sin reservar, o reserva de hace más de 5
+ * minutos —una petición que murió—). Dos peticiones a la vez: solo una la
+ * consigue; la otra sale sin crear una segunda ficha.
+ */
+export async function reservarAlta(supabase: Cliente, altaId: string): Promise<Hecho> {
+  const hace5 = new Date(Date.now() - 5 * 60_000).toISOString();
+  const { data, error } = await supabase
+    .from("altas_pendientes")
+    .update({ reservada_en: new Date().toISOString() })
+    .eq("id", altaId)
+    .eq("estado", "pendiente")
+    .or(`reservada_en.is.null,reservada_en.lt.${hace5}`)
+    .select("id");
+  if (error) return fallo(error, "reservar el alta");
+  if (!data || data.length === 0) return { ok: false, error: "Este atleta ya se está creando o ya está creado." };
+  return { ok: true };
+}
+
+/** Suelta la reserva cuando la ficha no llegó a nacer (para corregir y reintentar). */
+export async function soltarAlta(supabase: Cliente, altaId: string): Promise<void> {
+  await supabase.from("altas_pendientes").update({ reservada_en: null }).eq("id", altaId).eq("estado", "pendiente");
+}
+
+/** Deja al atleta volver a enviar el cuestionario (corrige lo suyo). */
+export async function reabrirAlta(supabase: Cliente, altaId: string): Promise<Hecho> {
+  const { data, error } = await supabase
+    .from("altas_pendientes")
+    .update({ reabierta: true })
+    .eq("id", altaId)
+    .eq("estado", "pendiente")
+    .select("id");
+  if (error) return fallo(error, "reabrir el alta");
+  if (!data || data.length === 0) return { ok: false, error: "Esa alta ya está resuelta." };
+  return { ok: true };
+}
+
+/** Vacía los datos de un alta resuelta; la prueba del consentimiento se queda. */
+export async function borrarDatosDelAlta(supabase: Cliente, altaId: string): Promise<Hecho> {
+  const { data, error } = await supabase.rpc("borrar_datos_alta", { p_alta: altaId });
+  if (error) return fallo(error, "borrar los datos");
+  if (data === "borrados") return { ok: true };
+  return { ok: false, error: data === "pendiente" ? "Primero créala o descártala." : "No encuentro esa alta." };
+}

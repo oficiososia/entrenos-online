@@ -546,7 +546,7 @@ describe("getGymCatalogSnapshot", () => {
                 first_name: "Sin",
                 last_name: "Material",
                 includes_gym: true,
-                equipment_profile: { pool_length_m: 50 },
+                equipment_profile: { rodillo: true },
                 body_weight_kg: null,
                 weekly_hours_target: 6,
                 is_test: true,

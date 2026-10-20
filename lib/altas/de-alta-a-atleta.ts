@@ -17,10 +17,17 @@
  *   · `notas`         → `saveCoachNotes` (`athletes.coach_notes`): lo que no
  *                       tiene columna (marcas, reloj, plataformas, notas de
  *                       salud y material) y lo que no se pudo colocar (años sin
- *                       nivel, FTP sin peso).
+ *                       nivel, FTP fuera de 0,5-8 W/kg).
  *
  * El FTP: el umbral de bici se guarda en W/kg (ancla de zonas) con los vatios
- * para el TSS, así que hace falta el peso. Sin peso no se inventa: va a las notas.
+ * para el TSS (`upsertAthleteThreshold` espeja los vatios a
+ * `athlete_physiology.ftp_watts`); el peso es obligatorio en el cuestionario.
+ * Fuera de 0,5-8 W/kg (lo que admite `athleteThresholdSchema`) no se guarda
+ * como umbral: va a las notas, y la ficha de revisión lo avisa ANTES de crear
+ * (`avisosAntesDeCrear`).
+ *
+ * Con grupo, los días y las horas del GRUPO mandan (`quienManda`); lo que dijo
+ * el atleta se guarda igual en su ficha.
  */
 
 import { DISCIPLINAS_ALTA, DISCIPLINA_ETIQUETA, PLATAFORMA_ETIQUETA, type Cuestionario, type DisciplinaAlta } from "./cuestionario";
@@ -33,6 +40,29 @@ export const ID_DISCIPLINA: Record<DisciplinaAlta, number> = { natacion: 1, cicl
 export interface DecisionesAlCrear {
   /** Nivel 1-10 por disciplina; `null` = sin nivel todavía. */
   niveles: Record<DisciplinaAlta, number | null>;
+  /** El correo, si el entrenador lo corrigió en la revisión. */
+  email?: string;
+}
+
+/** W/kg admitidos como umbral de bici (`optionalThresholdCycling`, `lib/schemas.ts`). */
+export const WKG_MIN = 0.5;
+export const WKG_MAX = 8;
+
+export function wkgDe(c: Cuestionario): number | null {
+  const ftp = c.umbrales.ftp_watts;
+  return ftp == null ? null : Math.round((ftp / c.body_weight_kg) * 100) / 100;
+}
+
+/** Lo que el entrenador debe mirar ANTES de pulsar «Crear atleta». */
+export function avisosAntesDeCrear(c: Cuestionario): string[] {
+  const wkg = wkgDe(c);
+  const avisos: string[] = [];
+  if (wkg != null && (wkg < WKG_MIN || wkg > WKG_MAX)) {
+    avisos.push(
+      `FTP ${c.umbrales.ftp_watts} W con ${String(c.body_weight_kg).replace(".", ",")} kg = ${String(wkg).replace(".", ",")} W/kg: no se guarda como umbral, va a las notas.`,
+    );
+  }
+  return avisos;
 }
 
 export interface UmbralAGuardar {
@@ -58,7 +88,9 @@ export interface PlanDeCreacion {
     email: string;
     birthdate: string;
     gender: string;
-    body_weight_kg: number | null;
+    body_weight_kg: number;
+    modality: string;
+    intervals_icu_athlete_id: string | null;
     available_days: number[];
     weekly_hours_target: number | null;
     min_weekly_hours: number | null;
@@ -86,15 +118,12 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
   if (u.css_swim_s_per_100m != null) {
     umbrales.push({ disciplineId: ID_DISCIPLINA.natacion, thresholdPaceSeconds: u.css_swim_s_per_100m });
   }
-  if (u.ftp_watts != null) {
-    if (c.body_weight_kg != null) {
-      umbrales.push({
-        disciplineId: ID_DISCIPLINA.ciclismo,
-        thresholdCyclingDecimal: Math.round((u.ftp_watts / c.body_weight_kg) * 100) / 100,
-        cyclingWatts: u.ftp_watts,
-      });
+  const wkg = wkgDe(c);
+  if (u.ftp_watts != null && wkg != null) {
+    if (wkg >= WKG_MIN && wkg <= WKG_MAX) {
+      umbrales.push({ disciplineId: ID_DISCIPLINA.ciclismo, thresholdCyclingDecimal: wkg, cyclingWatts: u.ftp_watts });
     } else {
-      notas.push(`FTP: ${u.ftp_watts} W (sin peso para pasarlo a W/kg)`);
+      notas.push(`FTP: ${u.ftp_watts} W (${String(wkg).replace(".", ",")} W/kg, fuera de rango)`);
     }
   }
   if (u.threshold_pace_s_per_km != null) {
@@ -113,6 +142,7 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
   if (c.marcas) notas.push(`Marcas: ${c.marcas}`);
   if (c.reloj) notas.push(`Reloj: ${c.reloj}`);
   if (c.plataformas.length > 0) notas.push(`Plataformas: ${c.plataformas.map((p) => PLATAFORMA_ETIQUETA[p]).join(", ")}`);
+  if (c.tutor) notas.push(`Tutor: ${c.tutor.nombre}`);
   if (c.salud_notas) notas.push(`Salud: ${c.salud_notas}`);
   if (c.material_notas) notas.push(`Material: ${c.material_notas}`);
 
@@ -128,10 +158,12 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
     datosAlta: {
       first_name: c.first_name,
       last_name: c.last_name,
-      email: c.email,
+      email: decisiones.email?.trim() || c.email,
       birthdate: c.birthdate,
       gender: c.gender,
       body_weight_kg: c.body_weight_kg,
+      modality: c.modality,
+      intervals_icu_athlete_id: c.plataformas.includes("intervals_icu") ? c.intervals_icu_athlete_id : null,
       available_days: [...c.available_days].sort((a, b) => a - b),
       weekly_hours_target: c.weekly_hours_target,
       min_weekly_hours: c.min_weekly_hours,

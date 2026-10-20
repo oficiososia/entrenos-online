@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * La migración 20261020120000_alta_de_atletas.sql, ejecutada DE VERDAD sobre
+ * Las migraciones del alta —20261020120000_alta_de_atletas.sql y, encima,
+ * 20261020200000_alta_de_atletas_auditoria.sql—, ejecutadas DE VERDAD sobre
  * un Postgres en memoria (PGlite) con lo mínimo de lo que toca (athletes,
  * athlete_groups) y el `auth` de Supabase (`auth.uid()` lee
  * `request.jwt.claim.sub`). Las pruebas de permisos cambian de ROL (`anon`,
@@ -9,9 +10,12 @@
  * Comprueba: que el atleta sin sesión solo entra por las dos funciones (no lee
  * ni escribe las tablas), que un código vigente admite el alta y la deja
  * corregir mientras esté pendiente, que caducado / usado / inexistente / sin
- * consentimiento / demasiado grande se rechazan sin escribir, que cada
+ * consentimiento / demasiado grande / sin versión se rechazan sin escribir,
+ * que lo enviado no se pisa salvo que el entrenador lo reabra, que cada
  * entrenador ve solo lo suyo y no reescribe lo que mandó el atleta, que
- * resolver un alta usa la invitación y no tiene vuelta atrás, y que es
+ * resolver un alta usa la invitación y no tiene vuelta atrás, que la prueba
+ * del consentimiento (fecha, versión, tutor) sobrevive a vaciar los datos y no
+ * se puede borrar, que la reserva de «Crear atleta» es de uno solo, y que es
  * idempotente.
  */
 import { readFileSync } from "node:fs";
@@ -28,6 +32,12 @@ const MIGRACION = readFileSync(
   path.resolve(__dirname, "../../supabase/migrations/20261020120000_alta_de_atletas.sql"),
   "utf8",
 );
+
+const AUDITORIA = readFileSync(
+  path.resolve(__dirname, "../../supabase/migrations/20261020200000_alta_de_atletas_auditoria.sql"),
+  "utf8",
+);
+const VERSION = "salud-2026-10-20";
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const OTRO_COACH = "00000000-0000-0000-0000-0000000000c2";
@@ -81,18 +91,25 @@ insert into public.alta_invitaciones (codigo, coach_id, grupo_id, caduca_en) val
 const DATOS = { version: 1, first_name: "Luis", last_name: "Gómez", email: "luis@example.com" };
 
 function nuevaBase(): Promise<PGlite> {
-  return pgliteCon([ESQUEMA, MIGRACION, INVITACIONES]);
+  return pgliteCon([ESQUEMA, MIGRACION, AUDITORIA, INVITACIONES]);
 }
 
 async function como(db: PGlite, rol: "anon" | "authenticated", sub: string | null = null): Promise<void> {
   await db.exec(`reset role; select set_config('request.jwt.claim.sub', '${sub ?? ""}', false); set role ${rol};`);
 }
 
-async function enviar(db: PGlite, codigo: string, datos: unknown, consentimiento = true): Promise<string> {
-  const r = await db.query<{ r: string }>("select public.enviar_alta($1, $2::jsonb, $3) as r", [
+async function enviar(
+  db: PGlite,
+  codigo: string,
+  datos: unknown,
+  consentimiento = true,
+  version: string | null = VERSION,
+): Promise<string> {
+  const r = await db.query<{ r: string }>("select public.enviar_alta($1, $2::jsonb, $3, $4) as r", [
     codigo,
     datos == null ? null : JSON.stringify(datos),
     consentimiento,
+    version,
   ]);
   return r.rows[0]!.r;
 }
@@ -143,17 +160,57 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     await expect(db.query("select public.fn_estado_codigo_alta($1)", [VIGENTE])).rejects.toThrow(/permission denied/);
   });
 
-  it("un código vigente admite el alta, para SU entrenador, y la deja corregir mientras está pendiente", async () => {
+  it("un código vigente admite el alta para SU entrenador, con la versión del texto y el tutor", async () => {
     await como(db, "anon");
-    expect(await enviar(db, VIGENTE, DATOS)).toBe("enviada");
-    expect(await enviar(db, VIGENTE, { ...DATOS, first_name: "Luís" })).toBe("enviada");
+    expect(await enviar(db, VIGENTE, { ...DATOS, tutor: { nombre: " Marta Gómez " } })).toBe("enviada");
     expect(await cuantas(db)).toBe(1);
     const [a] = (
-      await db.query<{ coach_id: string; nombre: string; consentimiento_salud: boolean; estado: string }>(
-        "select coach_id, datos->>'first_name' as nombre, consentimiento_salud, estado from public.altas_pendientes",
+      await db.query<Record<string, unknown>>(
+        `select coach_id, datos->>'first_name' as nombre, consentimiento_salud, estado,
+                consentimiento_version, tutor_nombre from public.altas_pendientes`,
       )
     ).rows;
-    expect(a).toEqual({ coach_id: COACH, nombre: "Luís", consentimiento_salud: true, estado: "pendiente" });
+    expect(a).toEqual({
+      coach_id: COACH,
+      nombre: "Luis",
+      consentimiento_salud: true,
+      estado: "pendiente",
+      consentimiento_version: VERSION,
+      tutor_nombre: "Marta Gómez",
+    });
+  });
+
+  it("lo enviado no se pisa: el enlace dice «enviada» hasta que el entrenador lo reabre", async () => {
+    const estado = async () =>
+      (await db.query<{ r: string }>("select public.validar_codigo_alta($1) as r", [VIGENTE])).rows[0]!.r;
+    await como(db, "anon");
+    expect(await enviar(db, VIGENTE, DATOS)).toBe("enviada");
+    expect(await estado()).toBe("enviada");
+    expect(await enviar(db, VIGENTE, { ...DATOS, first_name: "Pisado" })).toBe("ya_enviada");
+
+    await como(db, "authenticated", COACH);
+    await db.query("update public.altas_pendientes set reabierta = true");
+    await como(db, "anon");
+    expect(await estado()).toBe("vigente");
+    expect(await enviar(db, VIGENTE, { ...DATOS, first_name: "Luís" })).toBe("enviada");
+    expect(await enviar(db, VIGENTE, { ...DATOS, first_name: "Otra" })).toBe("ya_enviada");
+    await db.exec("reset role");
+    const [a] = (
+      await db.query<{ n: string; reabierta: boolean }>("select datos->>'first_name' as n, reabierta from public.altas_pendientes")
+    ).rows;
+    expect(a).toEqual({ n: "Luís", reabierta: false });
+  });
+
+  it("la app del atleta anterior (3 argumentos, sin versión) ya no da altas", async () => {
+    await como(db, "anon");
+    const r = await db.query<{ r: string }>("select public.enviar_alta($1, $2::jsonb, true) as r", [
+      VIGENTE,
+      JSON.stringify(DATOS),
+    ]);
+    expect(r.rows[0]!.r).toBe("version_no_valida");
+    expect(await enviar(db, VIGENTE, DATOS, true, null)).toBe("version_no_valida");
+    expect(await enviar(db, VIGENTE, DATOS, true, "Salud v1!")).toBe("version_no_valida");
+    expect(await cuantas(db)).toBe(0);
   });
 
   it("rechaza sin escribir: caducado, inexistente, sin consentimiento, sin nombre, demasiado grande", async () => {
@@ -179,9 +236,9 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     expect(altas.map((x) => x.n)).toEqual(["Luis"]);
     const inv = (await db.query<{ codigo: string }>("select codigo from public.alta_invitaciones order by codigo")).rows;
     expect(inv.map((x) => x.codigo)).toEqual([CADUCADO, VIGENTE]);
-    // Lo ajeno ni se borra ni se cambia (0 filas tocadas).
-    const borradas = await db.query(`delete from public.alta_invitaciones where codigo = '${AJENO}'`);
-    expect(borradas.affectedRows).toBe(0);
+    // Lo ajeno no se cambia (0 filas tocadas).
+    const tocadas = await db.query(`update public.alta_invitaciones set para = 'x' where codigo = '${AJENO}'`);
+    expect(tocadas.affectedRows).toBe(0);
   });
 
   it("el entrenador no inventa altas ni reescribe lo que mandó el atleta", async () => {
@@ -244,12 +301,64 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     expect(await enviar(db, VIGENTE, DATOS)).toBe("usada");
   });
 
+  it("la prueba del consentimiento no se borra; los datos de un alta resuelta, sí", async () => {
+    await como(db, "anon");
+    await enviar(db, VIGENTE, { ...DATOS, tutor: { nombre: "Marta" } });
+    await como(db, "authenticated", COACH);
+    await expect(db.query("delete from public.altas_pendientes")).rejects.toThrow(/permission denied/);
+    await expect(db.query("delete from public.alta_invitaciones")).rejects.toThrow(/permission denied/);
+    const borrar = async () =>
+      (await db.query<{ r: string }>("select public.borrar_datos_alta(id) as r from public.altas_pendientes")).rows[0]!.r;
+    expect(await borrar()).toBe("pendiente");
+    await db.query("update public.altas_pendientes set estado = 'descartado'");
+    expect(await borrar()).toBe("borrados");
+    await db.exec("reset role");
+    const [a] = (
+      await db.query<Record<string, unknown>>(
+        `select datos, consentimiento_salud_en is not null as fecha, consentimiento_version, tutor_nombre,
+                datos_borrados_en is not null as borrados from public.altas_pendientes`,
+      )
+    ).rows;
+    expect(a).toEqual({ datos: {}, fecha: true, consentimiento_version: VERSION, tutor_nombre: "Marta", borrados: true });
+  });
+
+  it("otro entrenador no vacía lo ajeno", async () => {
+    await como(db, "anon");
+    await enviar(db, VIGENTE, DATOS);
+    await db.exec("reset role");
+    await db.query("update public.altas_pendientes set estado = 'descartado'");
+    const id = (await db.query<{ id: string }>("select id from public.altas_pendientes")).rows[0]!.id;
+    await como(db, "authenticated", OTRO_COACH);
+    expect((await db.query<{ r: string }>("select public.borrar_datos_alta($1) as r", [id])).rows[0]!.r).toBe("no_existe");
+  });
+
+  it("la reserva de «Crear atleta» es de UNO: la segunda petición no la consigue", async () => {
+    await como(db, "anon");
+    await enviar(db, VIGENTE, DATOS);
+    await como(db, "authenticated", COACH);
+    const reservar = () =>
+      db.query(
+        `update public.altas_pendientes set reservada_en = now()
+          where estado = 'pendiente' and (reservada_en is null or reservada_en < now() - interval '5 minutes')
+          returning id`,
+      );
+    expect((await reservar()).rows).toHaveLength(1);
+    expect((await reservar()).rows).toHaveLength(0);
+    await db.query(`update public.altas_pendientes set estado = 'creado', athlete_id = '${ATLETA}'`);
+    await db.exec("reset role");
+    const [a] = (
+      await db.query<{ reservada: boolean }>("select reservada_en is not null as reservada from public.altas_pendientes")
+    ).rows;
+    expect(a!.reservada).toBe(false);
+  });
+
   it("es idempotente: aplicarla otra vez no cambia nada", async () => {
     await como(db, "anon");
     await enviar(db, VIGENTE, DATOS);
     await db.exec("reset role");
     const antes = (await db.query("select id, codigo, usada_en from public.alta_invitaciones order by codigo")).rows;
     await db.exec(MIGRACION);
+    await db.exec(AUDITORIA);
     const despues = (await db.query("select id, codigo, usada_en from public.alta_invitaciones order by codigo")).rows;
     expect(despues).toEqual(antes);
     expect(await cuantas(db)).toBe(1);

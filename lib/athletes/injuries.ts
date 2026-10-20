@@ -163,9 +163,10 @@ export interface AthleteInjuryRow {
  * Claves v1 de `athletes.equipment_profile` (todas opcionales). Documentado en
  * `docs/bd/JSONB_SCHEMAS.md`.
  *
- * `pool_days` y `pool_length_m` son los dos con efecto MECÁNICO en F1 (el nado
- * solo cae en días de piscina; el redondeo del generador de nado usa el largo
- * real). El resto es contexto para el Adaptador y los copilotos.
+ * `pool_days` es la de efecto MECÁNICO en F1 (el nado solo cae en días de
+ * piscina). El resto es contexto para el Adaptador y los copilotos. El LARGO de
+ * la piscina NO es una clave de aquí: vive en la columna `athletes.pool_length_m`
+ * (`lib/athletes/piscina-natacion.ts`), la única fuente.
  */
 export interface EquipmentProfile {
   /** Tiene rodillo/turbo (puede hacer bici indoor). */
@@ -178,8 +179,6 @@ export interface EquipmentProfile {
   cinta?: boolean;
   /** Días ISO (1=lunes…7=domingo) con acceso a piscina. Ausente = todos. */
   pool_days?: number[];
-  /** Largo de la piscina en metros: 25 | 33 | 50. */
-  pool_length_m?: number;
   /** `false` = vive en llano, sin cuestas reales disponibles. */
   entorno_cuestas?: boolean;
   /** Días ISO de gimnasio (afina `athletes.includes_gym`, que sigue siendo el flag). */
@@ -207,9 +206,6 @@ export interface EquipmentProfile {
   /** Rueda abdominal. */
   rueda?: boolean;
 }
-
-/** Largos de piscina admitidos (los que sabe redondear el generador de nado). */
-export const POOL_LENGTHS_M = [25, 33, 50] as const;
 
 /** Claves booleanas del perfil de material, con su etiqueta de coach. */
 export const EQUIPMENT_FLAGS: ReadonlyArray<{
@@ -309,9 +305,6 @@ export function parseEquipmentProfile(raw: unknown): EquipmentProfile {
   if (pool) out.pool_days = pool;
   const gym = days(src.gym_dias);
   if (gym) out.gym_dias = gym;
-
-  const len = typeof src.pool_length_m === "number" ? src.pool_length_m : Number(src.pool_length_m);
-  if ((POOL_LENGTHS_M as readonly number[]).includes(len)) out.pool_length_m = len;
 
   return out;
 }
@@ -621,8 +614,6 @@ export interface EngineConstraints {
   noStrength: boolean;
   /** `equipment_profile.pool_days`. `null` = sin restricción de piscina. */
   poolDays: number[] | null;
-  /** Largo de piscina declarado (redondeo del generador de nado). */
-  poolLengthM: number | null;
   /** Lo que el motor NO impone: se avisa y viaja al Adaptador como contexto. */
   adviceOnly: AdviceOnlyRestriction[];
   /** Restricción (código) → lesión de la que sale. */
@@ -685,7 +676,6 @@ export function parseRestrictions(
     continuousBoutCapS: new Map(),
     noStrength: false,
     poolDays: null,
-    poolLengthM: null,
     adviceOnly: [],
     provenance: new Map(),
     appliedInjuries: [],
@@ -771,7 +761,6 @@ export function parseRestrictions(
   if (eq.pool_days && eq.pool_days.length > 0 && eq.pool_days.length < 7) {
     out.poolDays = eq.pool_days;
   }
-  if (eq.pool_length_m != null) out.poolLengthM = eq.pool_length_m;
 
   return out;
 }
@@ -1055,6 +1044,8 @@ export function formatDays(days: readonly number[]): string {
 export function describeFichaForPrompt(
   injuries: readonly AthleteInjuryRow[],
   equipment: EquipmentProfile | null | undefined,
+  /** Largo de la piscina (`athletes.pool_length_m`); `null`/ausente = no dicho. */
+  piscinaM?: number | null,
 ): string {
   const lines: string[] = [];
 
@@ -1091,7 +1082,7 @@ export function describeFichaForPrompt(
   const gym = GYM_EQUIPMENT_FLAGS.filter(({ key }) => eq[key] === true).map((f) => f.label);
   if (gym.length > 0) material.push(`Gimnasio (material): ${gym.join(", ")}`);
   if (eq.pool_days) material.push(`Piscina: ${formatDays(eq.pool_days)}`);
-  if (eq.pool_length_m) material.push(`Largo de piscina: ${eq.pool_length_m} m`);
+  if (piscinaM) material.push(`Largo de piscina: ${piscinaM} m`);
   if (eq.gym_dias) material.push(`Gimnasio: ${formatDays(eq.gym_dias)}`);
   if (material.length > 0) lines.push(`- Material y entorno: ${material.join(" · ")}.`);
 

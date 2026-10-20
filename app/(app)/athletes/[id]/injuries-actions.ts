@@ -299,7 +299,6 @@ const EquipmentPayload = z
     entorno_cuestas: z.boolean(),
     pool_days: DayList,
     gym_dias: DayList,
-    pool_length_m: z.union([z.literal(25), z.literal(33), z.literal(50)]),
     // Material de gimnasio (v3): 9 flags 1:1 con StrengthEquipment (todos
     // menos `ninguno`). El motor de fuerza los lee para filtrar el catálogo.
     barra: z.boolean(),

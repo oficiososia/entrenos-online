@@ -5,14 +5,27 @@
  * mandado su cuestionario de alta y aún no tienen ficha. Tocar uno abre lo
  * que mandó en una hoja lateral (`ficha-del-alta.tsx`), donde el entrenador le
  * pone nivel y lo crea —y aterriza en su ficha, con todo lo de siempre— o lo
- * descarta. Con «Exportar CSV». No sale si no hay ninguno.
+ * descarta. Con «Exportar CSV» y, si hay altas ya resueltas que aún guardan
+ * sus datos, «Resueltas» para BORRARLOS (queda la prueba del consentimiento).
+ * No sale si no hay nada que verificar ni que borrar.
  */
 
 import * as React from "react";
+import { useRouter } from "next/navigation";
 import { Download } from "lucide-react";
 import { toast } from "sonner";
 
-import { exportarAltasCsvAction } from "@/app/(app)/athletes/altas-actions";
+import { borrarDatosDelAltaAction, exportarAltasCsvAction } from "@/app/(app)/athletes/altas-actions";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  AlertDialogTrigger,
+} from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
 import type { AltaDeLaBandeja } from "@/lib/altas/bandeja-queries";
@@ -28,14 +41,29 @@ export function AltasPorVerificar({
   altas,
   grupos,
 }: {
-  /** Solo las pendientes. */
   altas: AltaDeLaBandeja[];
   grupos: Array<{ id: string; nombre: string }>;
 }) {
+  const router = useRouter();
   const [abierta, setAbierta] = React.useState<string | null>(null);
+  const [verResueltas, setVerResueltas] = React.useState(false);
   const [exportando, startTransition] = React.useTransition();
+  const [borrando, startBorrar] = React.useTransition();
   const nombreDelGrupo = new Map(grupos.map((g) => [g.id, g.nombre]));
-  const alta = altas.find((a) => a.id === abierta) ?? null;
+  const pendientes = altas.filter((a) => a.estado === "pendiente");
+  const conDatos = altas.filter((a) => a.estado !== "pendiente" && !a.datosBorrados);
+  const alta = pendientes.find((a) => a.id === abierta) ?? null;
+
+  const borrar = (id: string) =>
+    startBorrar(async () => {
+      const r = await borrarDatosDelAltaAction(id);
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      toast.success("Datos borrados");
+      router.refresh();
+    });
 
   const exportar = () =>
     startTransition(async () => {
@@ -52,26 +80,36 @@ export function AltasPorVerificar({
       URL.revokeObjectURL(url);
     });
 
-  if (altas.length === 0) return null;
+  if (pendientes.length === 0 && conDatos.length === 0) return null;
 
   return (
     <section className="flex flex-col gap-2">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-base font-semibold text-foreground">Por verificar · {altas.length}</h2>
-        <Button variant="outline" className="min-h-11" disabled={exportando} onClick={exportar}>
-          <Download aria-hidden="true" />
-          Exportar CSV
-        </Button>
+        <h2 className="text-base font-semibold text-foreground">Por verificar · {pendientes.length}</h2>
+        <div className="flex flex-wrap gap-2">
+          {conDatos.length > 0 ? (
+            <Button variant="outline" className="min-h-11" onClick={() => setVerResueltas(true)}>
+              Resueltas · {conDatos.length}
+            </Button>
+          ) : null}
+          <Button variant="outline" className="min-h-11" disabled={exportando} onClick={exportar}>
+            <Download aria-hidden="true" />
+            Exportar CSV
+          </Button>
+        </div>
       </div>
       <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-        {altas.map((a) => (
+        {pendientes.map((a) => (
           <li key={a.id}>
             <button
               type="button"
               onClick={() => setAbierta(a.id)}
               className="flex min-h-14 w-full flex-col justify-center rounded-lg border border-dashed border-border bg-card px-4 py-2 text-left active:bg-muted"
             >
-              <span className="block truncate font-medium text-foreground">{nombreDe(a)}</span>
+              <span className="block truncate font-medium text-foreground">
+                {nombreDe(a)}
+                {a.reabierta ? <span className="ml-2 text-xs font-normal text-muted-foreground">reabierta</span> : null}
+              </span>
               <span className="block truncate text-xs text-muted-foreground">
                 {[fechaCorta(a.enviadaEn), a.grupoId ? nombreDelGrupo.get(a.grupoId) : null].filter(Boolean).join(" · ")}
               </span>
@@ -92,6 +130,42 @@ export function AltasPorVerificar({
               </div>
             </>
           ) : null}
+        </SheetContent>
+      </Sheet>
+
+      <Sheet open={verResueltas} onOpenChange={setVerResueltas}>
+        <SheetContent className="w-full overflow-y-auto sm:max-w-lg">
+          <SheetHeader>
+            <SheetTitle>Resueltas</SheetTitle>
+          </SheetHeader>
+          <ul className="flex flex-col gap-2 px-4 pb-6">
+            {conDatos.map((a) => (
+              <li key={a.id} className="flex min-h-14 items-center gap-3 rounded-lg border border-border px-3 py-2">
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate font-medium text-foreground">{nombreDe(a)}</span>
+                  <span className="block truncate text-xs text-muted-foreground">
+                    {a.estado === "creado" ? "Creado" : "Descartado"} · {fechaCorta(a.enviadaEn)}
+                  </span>
+                </span>
+                <AlertDialog>
+                  <AlertDialogTrigger render={<Button variant="outline" className="min-h-11" disabled={borrando} />}>
+                    Borrar datos
+                  </AlertDialogTrigger>
+                  <AlertDialogContent>
+                    <AlertDialogHeader>
+                      <AlertDialogTitle>¿Borrar el cuestionario de {nombreDe(a)}?</AlertDialogTitle>
+                    </AlertDialogHeader>
+                    <AlertDialogFooter>
+                      <AlertDialogCancel className="min-h-11">Cancelar</AlertDialogCancel>
+                      <AlertDialogAction className="min-h-11" onClick={() => borrar(a.id)}>
+                        Borrar
+                      </AlertDialogAction>
+                    </AlertDialogFooter>
+                  </AlertDialogContent>
+                </AlertDialog>
+              </li>
+            ))}
+          </ul>
         </SheetContent>
       </Sheet>
     </section>

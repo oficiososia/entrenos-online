@@ -203,21 +203,20 @@ describe("parseEquipmentProfile", () => {
         rodillo: true,
         potenciometro: "sí", // tipo inválido → fuera
         pool_days: [4, 2, 2, 9, 6],
-        pool_length_m: 25,
+        pool_length_m: 25, // retirada: el largo vive en la COLUMNA, no en el JSON
         gym_dias: [1, 3],
         clave_inventada: 1,
       }),
     ).toEqual({
       rodillo: true,
       pool_days: [2, 4, 6],
-      pool_length_m: 25,
       gym_dias: [1, 3],
     });
   });
 
-  it("un largo de piscina fuera de {25,33,50} se descarta", () => {
-    expect(parseEquipmentProfile({ pool_length_m: 30 })).toEqual({});
-    expect(parseEquipmentProfile({ pool_length_m: 50 })).toEqual({ pool_length_m: 50 });
+  it("el largo de piscina ya no es del JSON: la clave se descarta (vive en athletes.pool_length_m)", () => {
+    expect(parseEquipmentProfile({ pool_length_m: 25 })).toEqual({});
+    expect(parseEquipmentProfile({ pool_length_m: 50 })).toEqual({});
   });
 
   it("no rompe con null/array/string (el JSONB es opaco)", () => {
@@ -365,10 +364,10 @@ describe("parseRestrictions (ficha → contrato del motor)", () => {
     expect(c.poolDays).toBeNull();
   });
 
-  it("pool_days acotados sí llegan al contrato, junto al largo de piscina", () => {
-    const c = parseRestrictions([], { pool_days: [2, 4, 6], pool_length_m: 33 });
+  it("pool_days acotados sí llegan al contrato; el contrato ya no lleva largo de piscina", () => {
+    const c = parseRestrictions([], { pool_days: [2, 4, 6] });
     expect(c.poolDays).toEqual([2, 4, 6]);
-    expect(c.poolLengthM).toBe(33);
+    expect("poolLengthM" in c).toBe(false);
   });
 
   it("un código desconocido en BD se ignora sin tumbar la generación", () => {
@@ -608,6 +607,13 @@ describe("describeFichaForPrompt", () => {
     expect(text).toContain("Hombro");
     expect(text).toContain("Rodillo: sí");
     expect(text).toContain("martes y jueves");
+  });
+
+  it("el largo de piscina sale del valor que se le pasa (la columna), no del JSON", () => {
+    expect(describeFichaForPrompt([], {}, 50)).toContain("Largo de piscina: 50 m");
+    // la clave vieja del JSON ya no cuenta
+    expect(describeFichaForPrompt([], { pool_length_m: 25 } as never, null)).toBe("");
+    expect(describeFichaForPrompt([], { rodillo: true }, null)).not.toContain("Largo de piscina");
   });
 
   it("una lesión sin restricciones lo dice en vez de callarlo", () => {

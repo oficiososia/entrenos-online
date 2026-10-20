@@ -171,7 +171,7 @@ export default async function AthletesPage({
       </div>
 
       {altas.ok ? (
-        <AltasPorVerificar altas={altas.altas.filter((a) => a.estado === "pendiente")} grupos={gruposDelAlta} />
+        <AltasPorVerificar altas={altas.altas} grupos={gruposDelAlta} />
       ) : altas.pendiente ? null : (
         <ReadErrorBanner
           titulo="No se pudieron leer los atletas por verificar"

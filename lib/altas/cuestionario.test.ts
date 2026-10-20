@@ -2,14 +2,23 @@ import { describe, expect, it } from "vitest";
 
 import { BODY_ZONES, EQUIPMENT_FLAGS, GYM_EQUIPMENT_FLAGS, INJURY_SIDES, INJURY_STATUSES } from "@/lib/athletes/injuries";
 
+import { MODALIDADES_FICHA } from "@/lib/periodization/vocabulario-modalidad";
+
 import {
+  CONSENTIMIENTO_VERSION,
   ESTADOS_LESION,
   LADOS_LESION,
   MATERIAL,
   MATERIAL_GYM,
+  MODALIDADES,
+  RESPONSABLE_DE_LOS_DATOS,
   ZONAS_LESION,
+  altaDisponible,
   cuestionarioSchema,
+  edadEn,
   envioAltaSchema,
+  textoDelConsentimiento,
+  type Cuestionario,
   leerCuestionario,
   minSegASegundos,
   primerError,
@@ -84,12 +93,66 @@ describe("el cuestionario de alta", () => {
     expect(leerCuestionario({ ...cuestionarioDePrueba(), is_test: true })).toBeNull();
   });
 
-  it("el envío exige la casilla y normaliza el código", () => {
+  it("el envío exige la casilla y la versión del texto, y normaliza el código", () => {
     const datos = cuestionarioDePrueba();
-    expect(envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: false }).success).toBe(false);
-    const r = envioAltaSchema.safeParse({ codigo: " A1B2C3D4E5F6 ", datos, consentimiento: true });
+    const v = CONSENTIMIENTO_VERSION;
+    expect(
+      envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: false, version_consentimiento: v }).success,
+    ).toBe(false);
+    expect(envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: true }).success).toBe(false);
+    expect(
+      envioAltaSchema.safeParse({ codigo: "A1B2C3D4E5F6", datos, consentimiento: true, version_consentimiento: "otra" }).success,
+    ).toBe(false);
+    const r = envioAltaSchema.safeParse({ codigo: " A1B2C3D4E5F6 ", datos, consentimiento: true, version_consentimiento: v });
     expect(r.success && r.data.codigo).toBe("a1b2c3d4e5f6");
-    expect(envioAltaSchema.safeParse({ codigo: "../x", datos, consentimiento: true }).success).toBe(false);
+    expect(
+      envioAltaSchema.safeParse({ codigo: "../x", datos, consentimiento: true, version_consentimiento: v }).success,
+    ).toBe(false);
+  });
+
+  it("peso y deporte son obligatorios; el deporte, con los valores de athletes.modality", () => {
+    expect(MODALIDADES).toEqual(MODALIDADES_FICHA);
+    const fallo = (c: unknown) => {
+      const r = cuestionarioSchema.safeParse(c);
+      return r.success ? null : primerError(r.error).campo;
+    };
+    expect(fallo({ ...cuestionarioDePrueba(), body_weight_kg: null })).toBe("body_weight_kg");
+    expect(fallo({ ...cuestionarioDePrueba(), modality: null })).toBe("modality");
+    expect(fallo({ ...cuestionarioDePrueba(), modality: "duathlon" })).toBe("modality");
+  });
+
+  it("menor de 14: hace falta su tutor; mayor, no se admite", () => {
+    const hace = (anos: number) => `${new Date().getUTCFullYear() - anos}-01-01`;
+    const r = (c: Partial<Cuestionario>) => cuestionarioSchema.safeParse(cuestionarioDePrueba(c));
+    expect(r({ birthdate: hace(10) }).success).toBe(false);
+    expect(r({ birthdate: hace(10), tutor: { nombre: "Marta Gómez" } }).success).toBe(true);
+    expect(r({ birthdate: hace(30), tutor: { nombre: "Marta Gómez" } }).success).toBe(false);
+    expect(edadEn("2012-10-21", "2026-10-20")).toBe(13);
+    expect(edadEn("2012-10-20", "2026-10-20")).toBe(14);
+  });
+
+  it("fecha de nacimiento entre 1920 y hace cinco años", () => {
+    const r = (birthdate: string) => cuestionarioSchema.safeParse(cuestionarioDePrueba({ birthdate })).success;
+    expect(r("1919-12-31")).toBe(false);
+    expect(r(`${new Date().getUTCFullYear() - 2}-01-01`)).toBe(false);
+    expect(r("1950-06-15")).toBe(true);
+  });
+
+  it("el id de intervals.icu solo si dice que lo usa, y con su forma", () => {
+    const r = (c: Partial<Cuestionario>) => cuestionarioSchema.safeParse(cuestionarioDePrueba(c)).success;
+    expect(r({ plataformas: ["intervals_icu"], intervals_icu_athlete_id: "i664334" })).toBe(true);
+    expect(r({ plataformas: ["intervals_icu"], intervals_icu_athlete_id: "https://intervals.icu/x" })).toBe(false);
+    expect(r({ plataformas: [], intervals_icu_athlete_id: "i664334" })).toBe(false);
+  });
+
+  it("el texto del consentimiento nombra todo lo de salud que se recoge", () => {
+    for (const t of [textoDelConsentimiento(false), textoDelConsentimiento(true)]) {
+      for (const dato of ["lesiones", "pulso", "peso", "ciclo menstrual", "notas de salud", "retirar"]) {
+        expect(t).toContain(dato);
+      }
+    }
+    expect(textoDelConsentimiento(true)).toContain("tutor");
+    expect(altaDisponible()).toBe(RESPONSABLE_DE_LOS_DATOS.trim() !== "");
   });
 
   it("ritmos «m:ss» ↔ segundos", () => {
@@ -97,6 +160,16 @@ describe("el cuestionario de alta", () => {
     expect(minSegASegundos(" 1:35 ")).toBe(95);
     expect(minSegASegundos("")).toBeNull();
     expect(minSegASegundos("4:75")).toBeNaN();
+    // El teclado numérico del iPhone no tiene «:».
+    expect(minSegASegundos("430")).toBe(270);
+    expect(minSegASegundos("4.30")).toBe(270);
+    expect(minSegASegundos("4,30")).toBe(270);
+    expect(minSegASegundos("4'30")).toBe(270);
+    expect(minSegASegundos("135")).toBe(95);
+    expect(minSegASegundos("1230")).toBe(750);
+    expect(minSegASegundos("475")).toBeNaN();
+    expect(minSegASegundos("95")).toBeNaN();
+    expect(minSegASegundos("4:3")).toBeNaN();
     expect(segundosAMinSeg(255)).toBe("4:15");
     expect(segundosAMinSeg(null)).toBe("");
   });

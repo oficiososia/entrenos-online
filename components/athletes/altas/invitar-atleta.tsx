@@ -4,7 +4,9 @@
  * «Invitar», en la cabecera de `/athletes` junto a «Nuevo atleta»: crea el
  * enlace del cuestionario de alta (`/alta/<código>` en la app del atleta),
  * con grupo opcional, para copiar o compartir; y debajo, los enlaces que aún
- * no se han usado. Lo que el atleta mande sale en «Por verificar».
+ * no se han usado. Lo que el atleta mande sale en «Por verificar». Mientras
+ * falte `RESPONSABLE_DE_LOS_DATOS` (`lib/altas/cuestionario.ts`), el botón
+ * está apagado y lo dice: sin responsable no se recogen datos de salud.
  */
 
 import * as React from "react";
@@ -18,6 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Input } from "@/components/ui/input";
 import type { InvitacionDeLaBandeja } from "@/lib/altas/bandeja-queries";
 import { fechaCorta } from "@/lib/altas/campos-del-alta";
+import { altaDisponible } from "@/lib/altas/cuestionario";
 
 interface Grupo {
   id: string;
@@ -75,6 +78,15 @@ export function InvitarAtleta({
   const [pendiente, startTransition] = React.useTransition();
   const nombreDelGrupo = new Map(grupos.map((g) => [g.id, g.nombre]));
   const abiertas = invitaciones.filter((i) => !i.usada && !i.conAlta && !i.caducada);
+
+  if (!altaDisponible()) {
+    return (
+      <Button variant="outline" className={triggerClassName} disabled>
+        <Send aria-hidden="true" />
+        Invitar · falta el responsable de los datos
+      </Button>
+    );
+  }
 
   const crear = () =>
     startTransition(async () => {

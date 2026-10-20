@@ -20,6 +20,17 @@ export function escapeCsvField(value: string): string {
 }
 
 /**
+ * Neutraliza una celda que una hoja de cálculo ejecutaría como fórmula
+ * (empieza por `=`, `+`, `-`, `@`, tabulador o retorno de carro): le antepone
+ * un apóstrofo. Es la defensa de OWASP contra la «CSV injection». Opcional
+ * (`contraFormulas`): el CSV de TrainingPeaks lo lee TP, no Excel, y ahí un
+ * apóstrofo de más sí cambiaría el dato.
+ */
+export function sinFormula(value: string): string {
+  return /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+}
+
+/**
  * Serializa cabecera + filas a CSV RFC 4180. Usa CRLF entre registros
  * (recomendado por el RFC); los campos multilínea quedan entrecomillados y
  * conservan sus saltos de línea internos.
@@ -27,10 +38,12 @@ export function escapeCsvField(value: string): string {
 export function toCsv(
   header: ReadonlyArray<string>,
   rows: ReadonlyArray<ReadonlyArray<string>>,
+  opciones: { contraFormulas?: boolean } = {},
 ): string {
+  const celda = opciones.contraFormulas ? (v: string) => escapeCsvField(sinFormula(v)) : escapeCsvField;
   const lines: string[] = [header.join(",")];
   for (const row of rows) {
-    lines.push(row.map(escapeCsvField).join(","));
+    lines.push(row.map(celda).join(","));
   }
   return lines.join("\r\n");
 }

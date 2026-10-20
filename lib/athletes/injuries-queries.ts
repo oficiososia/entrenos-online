@@ -12,6 +12,7 @@ import "server-only";
 
 import { createClient } from "@/lib/supabase/server";
 import { isMissingColumnError } from "@/lib/athletes/test-visibility";
+import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import {
   describeFichaForPrompt,
   parseEquipmentProfile,
@@ -212,14 +213,22 @@ export async function fetchYearsExperience(
  * atleta lesionado no puede leerse como sano por un timeout—.
  */
 export async function fichaDeportivaParaPrompt(athleteId: string): Promise<string | null> {
-  const [injuries, equipment] = await Promise.all([
+  const supabase = await createClient();
+  const [injuries, equipment, piscina] = await Promise.all([
     fetchAthleteInjuries(athleteId),
     fetchAthleteEquipment(athleteId),
+    // El largo de la piscina vive en UNA columna (`athletes.pool_length_m`).
+    // Fail-soft: sin la columna o con error, la línea simplemente no sale.
+    leerPiscinaNatacion(supabase, "athletes", athleteId),
   ]);
   if (injuries.readError) {
     return "Ficha deportiva: NO se han podido leer las lesiones del atleta; pregúntale al entrenador antes de asumir que no tiene ninguna.";
   }
-  return describeFichaForPrompt(injuries.rows, equipment.profile) || null;
+  return describeFichaForPrompt(
+    injuries.rows,
+    equipment.profile,
+    piscina.estado === "ok" ? piscina.piscina : null,
+  ) || null;
 }
 
 /** Ficha completa para la página del atleta. Una llamada, tres consultas en paralelo. */

@@ -332,6 +332,11 @@ export type Database = {
           id: string
           invitacion_id: string
           resuelta_en: string | null
+          consentimiento_version: string | null
+          datos_borrados_en: string | null
+          reabierta: boolean
+          reservada_en: string | null
+          tutor_nombre: string | null
         }
         Insert: {
           actualizada_en?: string
@@ -345,6 +350,11 @@ export type Database = {
           id?: string
           invitacion_id: string
           resuelta_en?: string | null
+          consentimiento_version?: string | null
+          datos_borrados_en?: string | null
+          reabierta?: boolean
+          reservada_en?: string | null
+          tutor_nombre?: string | null
         }
         Update: {
           actualizada_en?: string
@@ -358,6 +368,11 @@ export type Database = {
           id?: string
           invitacion_id?: string
           resuelta_en?: string | null
+          consentimiento_version?: string | null
+          datos_borrados_en?: string | null
+          reabierta?: boolean
+          reservada_en?: string | null
+          tutor_nombre?: string | null
         }
         Relationships: [
           {
@@ -4747,6 +4762,7 @@ export type Database = {
         Args: { p_activity_id: string }
         Returns: undefined
       }
+      borrar_datos_alta: { Args: { p_alta: string }; Returns: string }
       coach_inbox_summary: {
         Args: never
         Returns: {
@@ -4777,10 +4793,15 @@ export type Database = {
           workout_id: number
         }[]
       }
-      enviar_alta: {
-        Args: { p_codigo: string; p_consentimiento: boolean; p_datos: Json }
-        Returns: string
-      }
+      enviar_alta:
+        | {
+            Args: { p_codigo: string; p_consentimiento: boolean; p_datos: Json }
+            Returns: string
+          }
+        | {
+            Args: { p_codigo: string; p_consentimiento: boolean; p_datos: Json; p_version: string }
+            Returns: string
+          }
       filter_workouts: {
         Args: {
           p_disc?: string[]

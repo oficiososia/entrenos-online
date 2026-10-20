@@ -74,11 +74,16 @@ export interface DatosAlta {
   intervals_icu_athlete_id?: unknown;
 }
 
+/** El correo ya lo tiene otro atleta (de cualquier entrenador). */
+export const MENSAJE_EMAIL_REPETIDO = "Ese correo ya lo tiene otro atleta. Corrígelo.";
+
 export type ResultadoAlta =
   | { ok: true; id: string; nombre: string }
   | {
       ok: false;
       error: string;
+      /** El campo que hay que corregir (hoy, solo el correo repetido). */
+      campo?: "email";
       /**
        * Solo en el único caso en que queda una fila suelta: los niveles
        * fallaron Y no se pudo borrar el atleta. Quien llama refresca la lista
@@ -213,6 +218,11 @@ export async function crearAtleta(
 
   if (insertErr || !created) {
     console.error("[crearAtleta] insert", insertErr);
+    // El correo es único en TODA la base (`athletes_email_unico`, sobre
+    // lower(email)), no por entrenador: puede chocar con un atleta que él no ve.
+    if (insertErr?.code === "23505" && /athletes_email_unico/.test(insertErr.message ?? "")) {
+      return { ok: false, campo: "email", error: MENSAJE_EMAIL_REPETIDO };
+    }
     return {
       ok: false,
       error: "No hemos podido crear el atleta. Inténtalo de nuevo.",

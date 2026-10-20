@@ -323,20 +323,28 @@ describe("saveAthleteEquipmentProfile", () => {
 
   it("FALLBACK: si la RPC de auditoría no conoce el campo, se escribe directo", async () => {
     upsertFieldMock.mockResolvedValue({ ok: false, error: "Campo no editable o valor inválido." });
-    const r = await saveAthleteEquipmentProfile(ATH, { pool_length_m: 25 });
+    const r = await saveAthleteEquipmentProfile(ATH, { rodillo: true });
     expect(r.ok).toBe(true);
     expect(lastWrite("athletes")).toMatchObject({
       op: "update",
-      payload: { equipment_profile: { pool_length_m: 25 } },
+      payload: { equipment_profile: { rodillo: true } },
     });
   });
 
-  it("rechaza un largo de piscina fuera de {25,33,50}", async () => {
+  it("el largo de piscina ya no se guarda en el JSON (vive en athletes.pool_length_m)", async () => {
+    upsertFieldMock.mockResolvedValue({ ok: false, error: "x" });
     const r = await saveAthleteEquipmentProfile(ATH, {
-      // @ts-expect-error probando el guard de zod a propósito
-      pool_length_m: 30,
+      rodillo: true,
+      // @ts-expect-error la clave ya no existe en el payload; zod la descarta
+      pool_length_m: 50,
     });
-    expect(r.ok).toBe(false);
+    expect(r.ok).toBe(true);
+    expect(lastWrite("athletes")).toMatchObject({
+      payload: { equipment_profile: { rodillo: true } },
+    });
+    const escrito = (lastWrite("athletes") as { payload: { equipment_profile: Record<string, unknown> } }).payload
+      .equipment_profile;
+    expect(escrito).not.toHaveProperty("pool_length_m");
   });
 
   it("rechaza días fuera de 1-7", async () => {
