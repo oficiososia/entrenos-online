@@ -34,7 +34,7 @@
 -- argumentos, que no existe: el atleta ve «No se ha podido enviar». La bandeja
 -- del entrenador lee columnas que no existen y avisa de que falta la migración.
 --
--- NO APLICADA. Sin `drop`; idempotente (lo prueba lib/altas/migracion-altas.test.ts).
+-- APLICADA en producción el 20-oct-2026 (MCP; comprobado: permisos, CHECK y funciones). Sin `drop`; idempotente (lo prueba lib/altas/migracion-altas.test.ts).
 --
 -- VUELTA ATRÁS (a mano):
 --   drop function if exists public.enviar_alta(text, jsonb, boolean, text);

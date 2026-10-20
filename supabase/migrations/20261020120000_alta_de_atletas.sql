@@ -37,7 +37,7 @@
 -- `/alta/<código>` (la RPC no existe) y en `/athletes` no salen ni «Invitar»
 -- ni «Por verificar». Nada más se rompe: ninguna otra pantalla lee estas tablas.
 --
--- NO APLICADA. Se escribe sin `drop` (el MCP de Supabase los rechaza) y es
+-- APLICADA en producción el 20-oct-2026 (MCP). Se escribe sin `drop` (el MCP de Supabase los rechaza) y es
 -- idempotente: aplicarla dos veces no cambia nada (lo prueba
 -- `lib/altas/migracion-altas.test.ts` sobre PGlite).
 --

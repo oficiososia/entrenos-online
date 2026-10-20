@@ -36,7 +36,7 @@
 -- completar (las columnas no existen) y lo dice; el enlace individual y todo
 -- lo demás siguen como con 20261020200000.
 --
--- NO APLICADA. Sin `drop`; idempotente (lib/altas/migracion-altas.test.ts).
+-- APLICADA en producción el 20-oct-2026 (MCP; comprobado: permisos, CHECK y funciones). Sin `drop`; idempotente (lib/altas/migracion-altas.test.ts).
 --
 -- VUELTA ATRÁS (a mano):
 --   drop function if exists public.datos_para_completar(text);
