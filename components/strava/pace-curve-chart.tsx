@@ -116,7 +116,7 @@ export function PaceCurveChart({
                 x2={WIDTH - PAD_RIGHT}
                 y1={y}
                 y2={y}
-                stroke="hsl(var(--border))"
+                stroke="var(--border)"
                 strokeWidth="0.5"
                 strokeDasharray="2 3"
               />
@@ -125,7 +125,7 @@ export function PaceCurveChart({
                 y={y + 3}
                 textAnchor="end"
                 fontSize="10"
-                fill="hsl(var(--muted-foreground))"
+                fill="var(--muted-foreground)"
               >
                 {fmtTime(s)}
               </text>
@@ -138,7 +138,7 @@ export function PaceCurveChart({
           x2={WIDTH - PAD_RIGHT}
           y1={HEIGHT - PAD_BOTTOM}
           y2={HEIGHT - PAD_BOTTOM}
-          stroke="hsl(var(--border))"
+          stroke="var(--border)"
           strokeWidth="1"
         />
         {xTicks.map((e) => {
@@ -150,7 +150,7 @@ export function PaceCurveChart({
                 x2={x}
                 y1={HEIGHT - PAD_BOTTOM}
                 y2={HEIGHT - PAD_BOTTOM + 4}
-                stroke="hsl(var(--border))"
+                stroke="var(--border)"
                 strokeWidth="1"
               />
               <text
@@ -158,7 +158,7 @@ export function PaceCurveChart({
                 y={HEIGHT - PAD_BOTTOM + 16}
                 textAnchor="middle"
                 fontSize="10"
-                fill="hsl(var(--muted-foreground))"
+                fill="var(--muted-foreground)"
               >
                 {fmtDistance(e.distance_m)}
               </text>
@@ -166,7 +166,7 @@ export function PaceCurveChart({
           );
         })}
 
-        <path d={d} fill="none" stroke="hsl(var(--primary))" strokeWidth="2" />
+        <path d={d} fill="none" stroke="var(--primary)" strokeWidth="2" />
 
         {efforts.map((e) => {
           const cx = xOf(e.distance_m);
@@ -178,8 +178,8 @@ export function PaceCurveChart({
               cx={cx}
               cy={cy}
               r="4"
-              fill="hsl(var(--primary))"
-              stroke="hsl(var(--background))"
+              fill="var(--primary)"
+              stroke="var(--background)"
               strokeWidth="1.5"
             >
               <title>{tooltip}</title>

@@ -23,6 +23,15 @@
  *     solo `{ dia, deporte, duracionS, mmp }` por fichero (los ficheros se
  *     leen en el navegador); el servidor los casa con sus sesiones guardadas y
  *     guarda la potencia (`entrenos-core.ts`).
+ *   · `guardarCompeticionesAction`: las competiciones detectadas de UN atleta
+ *     (las seguras y las que el entrenador marcó en la pasada), como
+ *     `{ dia, tipo, duracionMin, tramos, confianza }`; el servidor las guarda
+ *     como carreras suyas sin repetir las que ya tiene ese día
+ *     (`competiciones-core.ts`).
+ *   · `calcularUmbralesDelImportadoAction`: AL TERMINAR de importar a un atleta,
+ *     calcula los umbrales de cada temporada de su histórico (la misma función
+ *     que el botón «Calcular» de la ficha) y recalcula su TSS. Una petición
+ *     aparte por atleta, fail-soft (`umbrales-core.ts`).
  *   · `deshacerImportacionAction`: borra por sello.
  */
 
@@ -33,10 +42,12 @@ import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { aplicarImportacion, type ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-core";
+import { guardarCompeticiones, type ResultadoGuardarCompeticiones } from "@/lib/importacion-tp/competiciones-core";
 import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
 import { CUENTA_DE_ENTRENOS_VACIA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEntrenos } from "@/lib/importacion-tp/entrenos";
 import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
+import { calcularUmbralesDelImportado, type ResultadoUmbralesDelImportado } from "@/lib/importacion-tp/umbrales-core";
 import type { EntrenoAEnviar } from "@/lib/importacion-tp/pasada-entrenos";
 import { leerMmpGuardada } from "@/lib/strava/mmp-guardada";
 import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
@@ -227,6 +238,87 @@ export async function guardarEntrenosAction(
   }
   const supabase = await createClient();
   return guardarEntrenos(supabase, user.id, valida.data.importacionId, valida.data.atletaId, conMmp);
+}
+
+/* ------------------------------------------------------------------ */
+/* Las competiciones detectadas                                        */
+/* ------------------------------------------------------------------ */
+
+/** Más que esto en una importación de UN atleta no son competiciones: es un error. */
+const MAX_COMPETICIONES = 200;
+
+const competicion = z.object({
+  dia,
+  tipo: z.enum(["triatlon", "duatlon", "carrera_a_pie"]),
+  duracionMin: z.number().int().min(0).max(7 * 24 * 60),
+  tramos: z.string().regex(/^[NBC](-[NBC]){0,9}$/),
+  confianza: z.enum(["alta", "media", "baja"]),
+});
+
+const entradaCompeticiones = z.object({
+  importacionId: z.uuid(),
+  atletaId: z.uuid(),
+  competiciones: z.array(competicion).min(1).max(MAX_COMPETICIONES),
+});
+
+/**
+ * Guarda las competiciones detectadas de UN atleta como carreras suyas
+ * (prioridad C), sin repetir las que ya tiene ese día. Va DESPUÉS de sus
+ * sesiones. Reintentar no duplica.
+ */
+export async function guardarCompeticionesAction(
+  importacionId: string,
+  atletaId: string,
+  competiciones: z.input<typeof competicion>[],
+): Promise<ResultadoGuardarCompeticiones> {
+  const user = await requireUser();
+  const valida = entradaCompeticiones.safeParse({ importacionId, atletaId, competiciones });
+  if (!valida.success) {
+    return {
+      ok: false,
+      error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página.",
+      guardadas: 0,
+      yaEstaban: 0,
+    };
+  }
+  const supabase = await createClient();
+  const r = await guardarCompeticiones(supabase, user.id, valida.data.importacionId, valida.data.atletaId, valida.data.competiciones);
+  if (r.guardadas > 0) {
+    revalidatePath("/carreras", "page");
+    revalidatePath("/athletes/[id]", "page");
+  }
+  return r;
+}
+
+/* ------------------------------------------------------------------ */
+/* Los umbrales del histórico recién importado                         */
+/* ------------------------------------------------------------------ */
+
+const entradaUmbrales = z.object({ importacionId: z.uuid(), atletaId: z.uuid() });
+
+/**
+ * Calcula los umbrales de cada temporada del histórico de UN atleta y recalcula
+ * su TSS (`umbrales-core.ts`, que llama a la misma función que el botón
+ * «Calcular» de la ficha). Va DESPUÉS de sus sesiones, su potencia y sus
+ * competiciones. No pisa lo que el entrenador corrigió a mano. Si falla,
+ * devuelve el error (la importación sigue siendo buena).
+ */
+export async function calcularUmbralesDelImportadoAction(
+  importacionId: string,
+  atletaId: string,
+): Promise<ResultadoUmbralesDelImportado> {
+  const user = await requireUser();
+  const valida = entradaUmbrales.safeParse({ importacionId, atletaId });
+  if (!valida.success) {
+    return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Recarga la página." };
+  }
+  const supabase = await createClient();
+  const r = await calcularUmbralesDelImportado(supabase, user.id, valida.data.importacionId, valida.data.atletaId);
+  if (r.ok) {
+    revalidatePath(`/athletes/${valida.data.atletaId}`, "page");
+    revalidatePath(`/athletes/${valida.data.atletaId}/analysis`, "page");
+  }
+  return r;
 }
 
 export async function deshacerImportacionAction(importacionId: string): Promise<ResultadoDeshacer> {

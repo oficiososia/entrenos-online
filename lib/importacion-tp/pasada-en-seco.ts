@@ -44,11 +44,31 @@
  * La unidad es la fila del CSV (sin los Day Off). Una fila puede ser hecha,
  * planificada, las dos o ninguna (`filas.ts`), así que `hechasQueEntran` y
  * `planificadasQueEntran` no suman `filasUnicas`.
+ *
+ * ## La misma sesión en dos filas (F1)
+ *
+ * Tras quitar lo repetido entre ZIP se quitan los DUPLICADOS: dos filas hechas
+ * del mismo día, deporte, duración y distancia (`duplicados.ts`). Entra una
+ * (la planificada) y la otra ni se cuenta ni viaja: `duplicadas` las enseña.
+ * Si la descartada ya estaba guardada de una importación anterior (de antes
+ * de esta regla), la parte hecha de la que se queda cuenta como «ya estaba»:
+ * la sesión ya está en la carga y no entra otra vez.
+ *
+ * ## Las competiciones probables (F2)
+ *
+ * Con los ficheros .FIT de cada atleta (`entrenos`) y sus filas, la tarjeta
+ * lleva las competiciones que detecta `competiciones.ts`, cada una con
+ * `entraSola` (confianza alta: se guarda sola al importar; decisión del
+ * entrenador, 20-oct-2026: «entran las seguras») y `yaEstaba` (el atleta ya
+ * tiene una carrera ese día: `fechasDeCarreras` de lo ya guardado). Las demás
+ * esperan a que el entrenador las marque. Nada se escribe aquí.
  */
 
+import { detectarCompeticiones, type Competicion, type FicheroParaDetectar } from "./competiciones";
 import { cruzar, type CruceDeAtleta, type DatosDelCruce, type SesionNueva } from "./cruce";
+import { quitarDuplicados } from "./duplicados";
 import { soloLoPlanificado, type FilaTp } from "./filas";
-import { unirFicheros } from "./huella";
+import { unirFicheros, type FilaUnica } from "./huella";
 import type { SesionAGuardar } from "./sesiones";
 import { temporadaDe } from "./temporada";
 
@@ -67,6 +87,16 @@ export interface FicheroLeido {
 export interface HuellasYaImportadas {
   hechas: ReadonlySet<string>;
   planificadas: ReadonlySet<string>;
+  /** Los días en que el atleta ya tiene una carrera (suya o de su grupo, también una baja); sin dato, ninguno. */
+  fechasDeCarreras?: ReadonlySet<string>;
+}
+
+/** Una competición probable tal como la enseña la tarjeta. */
+export interface CompeticionEnLaPasada extends Competicion {
+  /** Confianza alta: se guarda sola al importar. Las demás, solo si el entrenador las marca. */
+  entraSola: boolean;
+  /** El atleta ya tiene una carrera ese día: no se guarda otra. */
+  yaEstaba: boolean;
 }
 
 export interface TemporadaCortada {
@@ -86,6 +116,8 @@ export interface TarjetaDeAtleta {
   repetidasEntreZip: number;
   /** Filas distintas tras quitar las repetidas. */
   filasUnicas: number;
+  /** La misma sesión en dos filas (`duplicados.ts`): de cada par entra una; estas son las que no. */
+  duplicadas: Array<{ dia: string; tipo: string }>;
   /** Sesiones hechas que entrarían como actividades. */
   hechasQueEntran: number;
   /** Sesiones hechas que ya estaban de una importación anterior (no se pisan). */
@@ -107,6 +139,8 @@ export interface TarjetaDeAtleta {
    * atleta (la pantalla dice que está comprobando).
    */
   cruce: CruceDeAtleta | null;
+  /** Las competiciones probables (de sus filas y sus ficheros .FIT), en orden de fecha. */
+  competiciones: CompeticionEnLaPasada[];
 }
 
 export interface PasadaEnSeco {
@@ -134,10 +168,30 @@ function unionDe(atletaRef: string, suyos: readonly FicheroLeido[]) {
   );
 }
 
+/**
+ * Las filas que cuentan de un atleta: sin repetidas entre ZIP y sin
+ * duplicados, y las huellas de las que se quedan cuya parte hecha ya está
+ * guardada por su pareja descartada (ver la cabecera).
+ */
+function filasQueCuentan(atletaRef: string, suyos: readonly FicheroLeido[], ya: HuellasYaImportadas) {
+  const union = unionDe(atletaRef, suyos);
+  const sinDup = quitarDuplicados(union.unicas);
+  const hechaCubierta = new Set<string>();
+  for (const d of sinDup.duplicados) {
+    if (ya.hechas.has(d.descartada.huella)) hechaCubierta.add(d.conservada.huella);
+  }
+  return { union, unicas: sinDup.unicas, duplicados: sinDup.duplicados, hechaCubierta };
+}
+
+const hechaYaGuardada = (u: FilaUnica<FilaTp>, ya: HuellasYaImportadas, cubierta: ReadonlySet<string>) =>
+  ya.hechas.has(u.huella) || cubierta.has(u.huella);
+
 export function pasadaEnSeco(
   ficheros: readonly FicheroLeido[],
   yaImportadas: ReadonlyMap<string, HuellasYaImportadas> = new Map(),
   cruces: ReadonlyMap<string, DatosDelCruce> = new Map(),
+  /** Los ficheros .FIT de cada atleta (para la cadena multideporte del detector). */
+  entrenos: ReadonlyMap<string, readonly FicheroParaDetectar[]> = new Map(),
 ): PasadaEnSeco {
   const sinAsignar = ficheros
     .filter((f) => f.atletaRef === null)
@@ -146,7 +200,7 @@ export function pasadaEnSeco(
   const atletas: TarjetaDeAtleta[] = [];
   for (const [atletaRef, suyos] of porAtleta(ficheros)) {
     const ya = yaImportadas.get(atletaRef) ?? VACIAS;
-    const union = unionDe(atletaRef, suyos);
+    const { union, unicas, duplicados, hechaCubierta } = filasQueCuentan(atletaRef, suyos, ya);
     const nuevas: SesionNueva[] = [];
 
     let hechasQueEntran = 0;
@@ -158,7 +212,8 @@ export function pasadaEnSeco(
     let hasta: string | null = null;
     const temporadas = new Map<string, TemporadaCortada>();
 
-    for (const { fila, huella } of union.unicas) {
+    for (const u of unicas) {
+      const { fila, huella } = u;
       if (desde === null || fila.dia < desde) desde = fila.dia;
       if (hasta === null || fila.dia > hasta) hasta = fila.dia;
 
@@ -168,7 +223,7 @@ export function pasadaEnSeco(
 
       if (!fila.hecho && !fila.planificado) sinContenido++;
       if (fila.hecho) {
-        if (ya.hechas.has(huella)) hechasYaEstaban++;
+        if (hechaYaGuardada(u, ya, hechaCubierta)) hechasYaEstaban++;
         else {
           hechasQueEntran++;
           tarjeta.hechas++;
@@ -190,6 +245,7 @@ export function pasadaEnSeco(
       filasLeidas: suyos.reduce((n, f) => n + f.filas.length, 0),
       repetidasEntreZip: union.repetidas,
       filasUnicas: union.unicas.length,
+      duplicadas: duplicados.map((d) => ({ dia: d.descartada.fila.dia, tipo: d.descartada.fila.tipo })),
       hechasQueEntran,
       hechasYaEstaban,
       planificadasQueEntran,
@@ -200,6 +256,11 @@ export function pasadaEnSeco(
       rango: desde !== null && hasta !== null ? { desde, hasta } : null,
       temporadas: [...temporadas.values()].sort((a, b) => a.inicio.localeCompare(b.inicio)),
       cruce: cruces.has(atletaRef) ? cruzar(nuevas, cruces.get(atletaRef)!) : null,
+      // Con TODAS sus filas: la copia de una sesión duplicada es la que va sin plan.
+      competiciones: detectarCompeticiones(
+        union.unicas.map((x) => x.fila),
+        entrenos.get(atletaRef) ?? [],
+      ).map((c) => ({ ...c, entraSola: c.confianza === "alta", yaEstaba: ya.fechasDeCarreras?.has(c.dia) ?? false })),
     });
   }
 
@@ -239,8 +300,10 @@ export function planDeGuardado(
     const ya = yaImportadas.get(atletaRef) ?? VACIAS;
     const sesiones: SesionAGuardar[] = [];
     const sinViajar = { hechas: 0, planificadas: 0 };
-    for (const { fila, huella, orden } of unionDe(atletaRef, suyos).unicas) {
-      const hechaYaEstaba = fila.hecho !== null && ya.hechas.has(huella);
+    const { unicas, hechaCubierta } = filasQueCuentan(atletaRef, suyos, ya);
+    for (const u of unicas) {
+      const { fila, huella, orden } = u;
+      const hechaYaEstaba = fila.hecho !== null && hechaYaGuardada(u, ya, hechaCubierta);
       const planificadaYaEstaba = fila.planificado !== null && ya.planificadas.has(huella);
       if (hechaYaEstaba) sinViajar.hechas++;
       if (fila.hecho !== null && !hechaYaEstaba) {
@@ -264,4 +327,18 @@ export function planDeGuardado(
  */
 export function temporadasConPlanificadas(pasada: PasadaEnSeco): number {
   return pasada.atletas.reduce((n, a) => n + a.temporadas.filter((t) => t.planificadas > 0).length, 0);
+}
+
+/** La clave con que la pantalla recuerda que el entrenador ha marcado una competición. */
+export function claveDeCompeticion(atletaRef: string, dia: string): string {
+  return `${atletaRef}|${dia}`;
+}
+
+/**
+ * Las competiciones de una tarjeta que se GUARDAN al importar: las de confianza
+ * alta siempre (entran solas) y las demás solo si el entrenador las ha marcado
+ * (`marcadas`, claves de `claveDeCompeticion`); nunca las que ya estaban.
+ */
+export function competicionesQueEntran(t: TarjetaDeAtleta, marcadas: ReadonlySet<string>): CompeticionEnLaPasada[] {
+  return t.competiciones.filter((c) => !c.yaEstaba && (c.entraSola || marcadas.has(claveDeCompeticion(t.atletaRef, c.dia))));
 }

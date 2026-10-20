@@ -13,8 +13,9 @@
  * enseña, además de lo que trae el fichero, el CRUCE con lo que el atleta ya
  * tiene: cuántas sesiones se funden con Strava o intervals.icu (no cuentan dos
  * veces), cuántas entran solas y cuántas de estas tendrán TSS con los umbrales
- * de hoy, con el porqué de las que no. Para un atleta que aún no existe no hay
- * umbrales: «sin carga hasta que tenga umbrales».
+ * de hoy, con el porqué de las que no. Un atleta sin umbrales (nuevo, o sin
+ * ninguno) los tendrá al terminar —se calculan de su histórico—: la cuenta usa
+ * esos previstos (`conPrevistos`), no «sin carga».
  *
  * Los ficheros de entreno (.FIT) de cada atleta van en su tarjeta (o en una
  * suya si no trae CSV): cuántos casan con su sesión, de cuántos se guardará la
@@ -24,6 +25,11 @@
  * El botón dice las cifras: «Crear N atletas e importar M sesiones» / «Importar
  * M sesiones» / «Importar P días planificados» / «Importar la potencia de Q
  * sesiones» / «Crear N atletas».
+ *
+ * Cada tarjeta lleva además las sesiones DUPLICADAS (la misma en dos filas:
+ * entra una) y una tabla de COMPETICIONES probables (`competiciones.ts`): las de
+ * confianza alta se guardan solas al importar; las demás, solo con su casilla
+ * marcada; las que ya tenía ese día, no.
  *
  * Las cifras las calcula `pasadaEnSeco` (lib/importacion-tp); aquí solo se
  * pintan. El texto de la casilla es el de `consentimiento.ts`.
@@ -36,7 +42,13 @@ import { Button } from "@/components/ui/button";
 import { CONSENTIMIENTO_TEXTO } from "@/lib/importacion-tp/consentimiento";
 import type { CruceDeAtleta, TssFrenteATp } from "@/lib/importacion-tp/cruce";
 import type { EntrenosDeAtleta } from "@/lib/importacion-tp/pasada-entrenos";
-import type { PasadaEnSeco, TarjetaDeAtleta } from "@/lib/importacion-tp/pasada-en-seco";
+import type { TipoDeCompeticion } from "@/lib/importacion-tp/competiciones";
+import {
+  claveDeCompeticion,
+  type CompeticionEnLaPasada,
+  type PasadaEnSeco,
+  type TarjetaDeAtleta,
+} from "@/lib/importacion-tp/pasada-en-seco";
 import { Cartel, Etiqueta, Paso } from "./bloques";
 import { etiquetaDelBoton, fechaCorta, planificadasAlCorpus, plural, rangoCorto } from "./formato";
 
@@ -75,7 +87,14 @@ export interface PasoPasadaProps {
   potenciasNuevas?: number;
   /** ZIP con ficheros de entreno y sin atleta: no entran. */
   entrenosSinAtleta?: ReadonlyArray<{ nombre: string; ficheros: number }>;
+  /** Competiciones que se guardarán (las seguras + las marcadas, sin las que ya estaban). */
+  competicionesNuevas?: number;
+  /** Las competiciones no seguras que el entrenador ha marcado (`claveDeCompeticion`). */
+  competicionesMarcadas?: ReadonlySet<string>;
+  onMarcarCompeticion?: (clave: string, marcada: boolean) => void;
 }
+
+const SIN_MARCAR: ReadonlySet<string> = new Set();
 
 const SIN_ENTRENOS: ReadonlyMap<string, EntrenosDeAtleta | null> = new Map();
 
@@ -84,6 +103,7 @@ export function PasoPasada(p: PasoPasadaProps) {
   const entrenos = p.entrenos ?? SIN_ENTRENOS;
   const potenciasNuevas = p.potenciasNuevas ?? 0;
   const entrenosSinAtleta = p.entrenosSinAtleta ?? [];
+  const competicionesNuevas = p.competicionesNuevas ?? 0;
   const conTarjeta = new Set(p.pasada.atletas.map((t) => t.atletaRef));
   const soloEntrenos = [...entrenos.keys()].filter((ref) => !conTarjeta.has(ref));
   return (
@@ -136,6 +156,16 @@ export function PasoPasada(p: PasoPasadaProps) {
               para la curva.
             </>
           ) : null}
+          {competicionesNuevas > 0 ? (
+            <>
+              {" "}
+              Se guardarán{" "}
+              <strong className="font-medium" data-testid="competiciones-nuevas">
+                {plural(competicionesNuevas, "competición", "competiciones")}
+              </strong>{" "}
+              en sus carreras (prioridad C).
+            </>
+          ) : null}
         </p>
 
         {p.lectura.cargando ? (
@@ -177,7 +207,7 @@ export function PasoPasada(p: PasoPasadaProps) {
             onClick={p.onCrear}
           >
             {p.creando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas)}
+            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas, competicionesNuevas)}
           </Button>
           <p id="motivo-de-crear" className="text-sm text-muted-foreground" data-testid="motivo-de-crear">
             {p.motivoApagado ?? "Podrás deshacerlo."}
@@ -211,6 +241,17 @@ export function PasoPasada(p: PasoPasadaProps) {
                 t={t}
                 quien={p.nombres.get(t.atletaRef)}
                 entrenos={entrenos.has(t.atletaRef) ? <Entrenos e={entrenos.get(t.atletaRef) ?? null} /> : null}
+                competiciones={
+                  t.competiciones.length > 0 ? (
+                    <Competiciones
+                      atletaRef={t.atletaRef}
+                      lista={t.competiciones}
+                      marcadas={p.competicionesMarcadas ?? SIN_MARCAR}
+                      onMarcar={p.onMarcarCompeticion}
+                      apagadas={p.creando}
+                    />
+                  ) : null
+                }
               />
             </li>
           ))}
@@ -225,7 +266,17 @@ export function PasoPasada(p: PasoPasadaProps) {
   );
 }
 
-function Tarjeta({ t, quien, entrenos }: { t: TarjetaDeAtleta; quien: NombreDeAtleta | undefined; entrenos: React.ReactNode }) {
+function Tarjeta({
+  t,
+  quien,
+  entrenos,
+  competiciones,
+}: {
+  t: TarjetaDeAtleta;
+  quien: NombreDeAtleta | undefined;
+  entrenos: React.ReactNode;
+  competiciones: React.ReactNode;
+}) {
   return (
     <article
       aria-label={quien?.nombre ?? t.atletaRef}
@@ -254,6 +305,17 @@ function Tarjeta({ t, quien, entrenos }: { t: TarjetaDeAtleta; quien: NombreDeAt
         <Cifra titulo="Filas distintas" valor={t.filasUnicas} nota={`de ${t.filasLeidas.toLocaleString("es-ES")} leídas`} />
       </dl>
 
+      {t.duplicadas.length > 0 ? (
+        <p className="text-sm" data-testid="duplicadas">
+          <span className="font-medium">
+            {plural(t.duplicadas.length, "sesión duplicada", "sesiones duplicadas")} (mismo día, deporte, duración y distancia):
+          </span>{" "}
+          <span className="text-muted-foreground">
+            entra una de cada par · {t.duplicadas.map((d) => `${fechaCorta(d.dia)} (${d.tipo})`).join(" · ")}
+          </span>
+        </p>
+      ) : null}
+
       {t.cruce ? (
         <Cruce c={t.cruce} />
       ) : quien && !quien.nueva ? (
@@ -263,6 +325,8 @@ function Tarjeta({ t, quien, entrenos }: { t: TarjetaDeAtleta; quien: NombreDeAt
       ) : null}
 
       {entrenos}
+
+      {competiciones}
 
       {t.temporadas.length > 0 ? (
         <ul className="flex flex-col gap-0.5 text-sm" aria-label="Temporadas">
@@ -300,6 +364,95 @@ function Tarjeta({ t, quien, entrenos }: { t: TarjetaDeAtleta; quien: NombreDeAt
         </p>
       ) : null}
     </article>
+  );
+}
+
+const NOMBRE_DE_PRUEBA: Readonly<Record<TipoDeCompeticion, string>> = {
+  triatlon: "Triatlón",
+  duatlon: "Duatlón",
+  carrera_a_pie: "Carrera a pie",
+};
+
+const NOMBRE_DE_SENAL: Readonly<Record<CompeticionEnLaPasada["senales"][number], string>> = {
+  cadena_multideporte: "cadena",
+  carrera_rapida_sin_plan: "rápida sin plan",
+};
+
+function duracion(min: number): string {
+  return min >= 60 ? `${Math.floor(min / 60)} h ${String(min % 60).padStart(2, "0")}` : `${min} min`;
+}
+
+/** Las competiciones probables de un atleta: una fila cada una, con su casilla. */
+function Competiciones({
+  atletaRef,
+  lista,
+  marcadas,
+  onMarcar,
+  apagadas,
+}: {
+  atletaRef: string;
+  lista: readonly CompeticionEnLaPasada[];
+  marcadas: ReadonlySet<string>;
+  onMarcar?: (clave: string, marcada: boolean) => void;
+  apagadas: boolean;
+}) {
+  const solas = lista.filter((c) => c.entraSola && !c.yaEstaba).length;
+  return (
+    <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3" data-testid="competiciones">
+      <p className="text-sm font-medium">
+        {plural(lista.length, "competición probable", "competiciones probables")}{" "}
+        <span className="font-normal text-muted-foreground">· {plural(solas, "entra sola", "entran solas")}</span>
+      </p>
+      <div className="overflow-x-auto">
+        <table className="w-full text-sm tabular-nums">
+          <thead className="text-left text-xs text-muted-foreground">
+            <tr>
+              <th className="py-1 pr-3 font-normal">Día</th>
+              <th className="py-1 pr-3 font-normal">Prueba</th>
+              <th className="py-1 pr-3 font-normal">Tramos</th>
+              <th className="py-1 pr-3 font-normal">Duración</th>
+              <th className="py-1 pr-3 font-normal">Señal</th>
+              <th className="py-1 pr-3 font-normal">Confianza</th>
+              <th className="py-1 font-normal">Guardar</th>
+            </tr>
+          </thead>
+          <tbody>
+            {lista.map((c) => {
+              const clave = claveDeCompeticion(atletaRef, c.dia);
+              return (
+                <tr key={c.dia} className="border-t border-border" data-testid="competicion" data-confianza={c.confianza}>
+                  <td className="py-1 pr-3 whitespace-nowrap">{fechaCorta(c.dia)}</td>
+                  <td className="py-1 pr-3">{NOMBRE_DE_PRUEBA[c.tipo]}</td>
+                  <td className="py-1 pr-3 font-mono">{c.tramos}</td>
+                  <td className="py-1 pr-3 whitespace-nowrap">{duracion(c.duracionMin)}</td>
+                  <td className="py-1 pr-3">{c.senales.map((s) => NOMBRE_DE_SENAL[s]).join(" + ")}</td>
+                  <td className="py-1 pr-3">{c.confianza}</td>
+                  <td className="py-1">
+                    {c.yaEstaba ? (
+                      <span className="text-muted-foreground">ya estaba</span>
+                    ) : c.entraSola ? (
+                      <span>sola</span>
+                    ) : (
+                      <label className="inline-flex min-h-11 cursor-pointer items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="size-5"
+                          checked={marcadas.has(clave)}
+                          disabled={apagadas || !onMarcar}
+                          onChange={(e) => onMarcar?.(clave, e.target.checked)}
+                          aria-label={`Guardar la competición del ${fechaCorta(c.dia)}`}
+                          data-testid="casilla-competicion"
+                        />
+                      </label>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+    </div>
   );
 }
 
@@ -367,29 +520,30 @@ function Cruce({ c }: { c: CruceDeAtleta }) {
       </dl>
 
       {c.solas > 0 ? (
-        c.sinUmbrales ? (
-          <p className="text-sm text-muted-foreground" data-testid="sin-carga">
-            Sin carga hasta que tenga umbrales: este atleta aún no existe, así que sus {plural(c.solas, "sesión entra", "sesiones entran")} sin TSS.
-            Cuando tenga FC umbral, FTP o ritmo umbral, se calcula.
+        <div className="text-sm" data-testid="carga-del-cruce">
+          <p>
+            {c.conPrevistos
+              ? `Con los umbrales que se calcularán de su histórico al terminar (${plural(c.temporadasPrevistas, "temporada", "temporadas")}), `
+              : "Con los umbrales de hoy, "}
+            <strong className="font-medium">{c.conTss.toLocaleString("es-ES")}</strong> de las {c.solas.toLocaleString("es-ES")} que entran
+            solas tendrán TSS
+            {c.sinTss.length > 0 ? " y estas no:" : "."}
           </p>
-        ) : (
-          <div className="text-sm" data-testid="carga-del-cruce">
-            <p>
-              Con los umbrales de hoy, <strong className="font-medium">{c.conTss.toLocaleString("es-ES")}</strong> de las{" "}
-              {c.solas.toLocaleString("es-ES")} que entran solas tendrán TSS
-              {c.sinTss.length > 0 ? " y estas no:" : "."}
+          {c.sinTss.length > 0 ? (
+            <ul className="mt-0.5 list-disc pl-5 text-muted-foreground">
+              {c.sinTss.map((m) => (
+                <li key={m.motivo}>
+                  {m.motivo}: {plural(m.n, "sesión", "sesiones")}
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          {c.conPrevistos ? (
+            <p className="mt-0.5 text-xs text-muted-foreground" data-testid="carga-prevista">
+              Previsión por lo bajo: la potencia de los ficheros de entreno y de Strava mejora el FTP al calcular.
             </p>
-            {c.sinTss.length > 0 ? (
-              <ul className="mt-0.5 list-disc pl-5 text-muted-foreground">
-                {c.sinTss.map((m) => (
-                  <li key={m.motivo}>
-                    {m.motivo}: {plural(m.n, "sesión", "sesiones")}
-                  </li>
-                ))}
-              </ul>
-            ) : null}
-          </div>
-        )
+          ) : null}
+        </div>
       ) : null}
 
       {c.porDisciplina.length > 0 ? (

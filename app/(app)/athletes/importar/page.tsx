@@ -11,6 +11,14 @@ import { ImportarTp } from "@/components/athletes/importar-tp/importar-tp";
 import { Button } from "@/components/ui/button";
 
 /**
+ * Las server actions de esta pantalla cuelgan de esta ruta: el cálculo de los
+ * umbrales al terminar (`calcularUmbralesDelImportadoAction`) lee el histórico
+ * entero de un atleta (~1.400 actividades con streams) y no cabe en el límite
+ * por defecto.
+ */
+export const maxDuration = 300;
+
+/**
  * IMPORTAR DE TRAININGPEAKS — alta de atletas en bloque y, con los ZIP de
  * «Export Data», la pasada en seco de lo que traerían y su importación: las
  * sesiones hechas se guardan como actividades (tercera fuente), se funden con

@@ -33,6 +33,11 @@
  *      que se queda sin nada (`planificadas-core.ts`). La fila de la
  *      importación no se borra, así que la cascada de la FK no salta: lo borra
  *      este paso. Si falla, para igual que el 3.
+ *   3c. Borra las COMPETICIONES que guardó (`carreras` con su sello en
+ *      `alta_detalle`, y con ellas su participación: `competiciones-core.ts`),
+ *      salvo las que el entrenador ya ha usado (un plan, más gente apuntada),
+ *      que se quedan con su motivo. Va antes del 4: una participación en
+ *      `athlete_goal_events` bloquearía al atleta creado. Si falla, para.
  *   4. Borra los atletas creados que SIGUEN INTACTOS (ver abajo).
  *   5. Borra los grupos creados que quedaron vacíos y sin tocar.
  *   6. Marca `deshecha_at` y deja `sesionesBorradas` y `planificadasBorradas`
@@ -98,6 +103,7 @@ import { leerTodas } from "@/lib/actividades/leer";
 import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
+import { borrarCompeticiones } from "./competiciones-core";
 import { borrarPotencias } from "./entrenos-core";
 import { borrarPlanificadas } from "./planificadas-core";
 import { registrarError } from "@/lib/errores-registro";
@@ -137,7 +143,7 @@ export const TABLAS_DEL_ATLETA: readonly string[] = [
 ];
 
 export interface Conservado {
-  tipo: "atleta" | "grupo";
+  tipo: "atleta" | "grupo" | "carrera";
   id: string;
   nombre: string;
   motivo: string;
@@ -155,6 +161,8 @@ export type ResultadoDeshacer =
       planificadasBorradas: number;
       /** Temporadas del corpus que se quedaron sin días y se borraron. */
       temporadasBorradas: number;
+      /** Competiciones detectadas que guardó como carreras y se han borrado. */
+      competicionesBorradas: number;
       atletasBorrados: number;
       gruposBorrados: number;
       /** Lo que se ha quedado, cada cosa con su porqué. */
@@ -321,6 +329,14 @@ export async function deshacerImportacion(
   if (!planificadas.ok) return { ok: false, error: `${planificadas.error} No se ha borrado ningún atleta.` };
   const { borradas: planificadasBorradas, temporadasBorradas } = planificadas;
 
+  // 3c · Las competiciones que guardó como carreras (las que nadie ha usado).
+  const competiciones = await borrarCompeticiones(supabase, coachId, importacionId);
+  if (!competiciones.ok) return { ok: false, error: `${competiciones.error} No se ha borrado ningún atleta.` };
+  const competicionesBorradas = competiciones.borradas;
+  for (const c of competiciones.conservadas) {
+    conservados.push({ tipo: "carrera", id: `${c.fecha}|${c.nombre}`, nombre: `${c.nombre} (${c.fecha})`, motivo: c.motivo });
+  }
+
   // 4 · Los atletas creados que siguen intactos.
   const borrables = new Set<string>();
   const nombreDe = new Map<string, string>();
@@ -448,7 +464,7 @@ export async function deshacerImportacion(
     .from("tp_importaciones")
     .update({
       deshecha_at: new Date().toISOString(),
-      resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas, potenciasBorradas },
+      resumen: { ...resumenPrevio, sesionesBorradas, planificadasBorradas, potenciasBorradas, competicionesBorradas },
     })
     .eq("id", importacionId);
   if (errMarcar) {
@@ -470,6 +486,7 @@ export async function deshacerImportacion(
     potenciasBorradas,
     planificadasBorradas,
     temporadasBorradas,
+    competicionesBorradas,
     atletasBorrados,
     gruposBorrados,
     conservados,

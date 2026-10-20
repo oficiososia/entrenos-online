@@ -25,14 +25,21 @@
  * cálculo del TSS es `computeTSS` sobre la actividad que `fusionar` saca de una
  * sesión que va sola: lo que hará `backfillTssForAthlete` después.
  *
- * ## Un atleta que aún no existe
+ * ## Un atleta sin umbrales (aún no existe, o existe y no tiene ninguno)
  *
- * No tiene sesiones vivas ni umbrales (`umbrales: null`): nada se funde y no
- * hay carga posible hasta que los tenga. Sale `sinUmbrales: true` y la pantalla
- * dice «sin carga hasta que tenga umbrales», nunca un CTL de cero a secas.
+ * Sin umbrales hoy (`umbrales: null`, o los cinco a `null`) sale
+ * `sinUmbrales: true`. Pero al terminar la importación SE CALCULAN los de cada
+ * temporada del histórico (`calcularUmbralesDelImportadoAction`, la MISMA
+ * función que el botón «Calcular» de la ficha: `umbralesPorTemporada`), así que
+ * la pasada los PREVÉ con esa misma función sobre las sesiones que entran y
+ * cuenta el TSS con ellos (`conPrevistos: true`). Es una previsión por lo bajo:
+ * el CSV no trae streams ni la potencia de los .FIT, así que el FTP (y con él el
+ * TSS de la bici) sale de menos que el real; y el sexo no se conoce. Nunca un
+ * CTL de cero a secas.
  */
 
 import { emparejarTp, entradaTss, fusionar, type GrupoDeFuentes } from "@/lib/actividades/fusion";
+import { umbralesPorTemporada, type UmbralesDeTemporada } from "@/lib/athletes/umbrales-por-temporada";
 import { sportToDiscipline } from "@/lib/strava/discipline";
 import { computeTSS, type PhysiologyThresholds } from "@/lib/strava/metrics";
 import { columnasDeActividad, filaParaLaFusion } from "./actividad-de-fila";
@@ -119,8 +126,15 @@ export interface CruceDeAtleta {
   conTss: number;
   /** De las que entran solas, las que no, agrupadas por motivo (más frecuente primero). */
   sinTss: Array<{ motivo: string; n: number }>;
-  /** Atleta sin umbrales (aún no existe): no se calcula carga hasta que los tenga. */
+  /** Hoy no tiene umbrales (aún no existe, o existe sin ninguno). */
   sinUmbrales: boolean;
+  /**
+   * `conTss`/`sinTss` están contados con los umbrales de cada temporada que se
+   * CALCULARÁN al terminar (solo con `sinUmbrales`), no con los de hoy.
+   */
+  conPrevistos: boolean;
+  /** Cuántas temporadas tendrán umbrales previstos (0 si no se prevén). */
+  temporadasPrevistas: number;
   /** Nuestro TSS frente al de TrainingPeaks, por disciplina (solo para mirar). */
   porDisciplina: TssFrenteATp[];
 }
@@ -131,6 +145,33 @@ export interface SesionNueva {
 }
 
 const ORDEN_DISCIPLINAS: DisciplinaDelCruce[] = ["natacion", "ciclismo", "carrera", "otras"];
+
+const SIN_UMBRALES: PhysiologyThresholds = {
+  ftpWatts: null,
+  thresholdHr: null,
+  maxHr: null,
+  thresholdPaceSPerKm: null,
+  cssSwimSPer100m: null,
+};
+
+/** ¿Ningún umbral hoy? (atleta que aún no existe, o que existe con los cinco vacíos). */
+export function sinNingunUmbral(u: PhysiologyThresholds | null): boolean {
+  return u === null || Object.values(u).every((v) => v == null);
+}
+
+/** Los umbrales de `dia` con la temporada prevista que lo cubra encima, valor a valor (como `conLaTemporada`). */
+function conLaPrevista(base: PhysiologyThresholds, previstas: readonly UmbralesDeTemporada[], dia: string): PhysiologyThresholds {
+  const t = previstas.find((x) => x.desde <= dia && dia <= x.hasta);
+  if (!t) return base;
+  const v = t.valores;
+  return {
+    ftpWatts: v.ftp_watts ?? base.ftpWatts,
+    thresholdHr: v.threshold_hr ?? base.thresholdHr,
+    maxHr: v.max_hr ?? base.maxHr,
+    thresholdPaceSPerKm: v.threshold_pace_s_per_km ?? base.thresholdPaceSPerKm,
+    cssSwimSPer100m: v.css_swim_s_per_100m ?? base.cssSwimSPer100m,
+  };
+}
 
 export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): CruceDeAtleta {
   const tp = nuevas.flatMap((n) => {
@@ -144,6 +185,22 @@ export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): Cr
     tp.map((t) => t.fuente),
   );
 
+  // Sin umbrales hoy: los de cada temporada que se calcularán al terminar (la misma función que el botón).
+  const sinUmbrales = sinNingunUmbral(datos.umbrales);
+  const previstas: UmbralesDeTemporada[] | null =
+    sinUmbrales && tp.length > 0
+      ? umbralesPorTemporada({
+          actividades: tp.map((t) => fusionar({ strava: null, intervals: null, tp: t.fuente })),
+          ifTp: new Map(
+            tp.flatMap((t) =>
+              t.columnas.if_tp != null && sportToDiscipline(t.columnas.sport_type) === "natacion" ? [[t.huella, t.columnas.if_tp] as const] : [],
+            ),
+          ),
+          sexo: null,
+        })
+      : null;
+  const base = datos.umbrales ?? SIN_UMBRALES;
+
   let fundidas = 0;
   let solas = 0;
   let conTss = 0;
@@ -156,13 +213,13 @@ export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): Cr
       continue;
     }
     solas++;
-    if (datos.umbrales === null) continue;
 
     // Lo que hará `backfillTssForAthlete`: el TSS de la actividad que va sola.
     const entrada = entradaTss(fusionar({ strava: null, intervals: null, tp: t.fuente }));
-    const r = computeTSS(entrada, datos.umbrales);
+    const umbrales = previstas ? conLaPrevista(base, previstas, t.columnas.workout_day) : base;
+    const r = computeTSS(entrada, umbrales);
     if (r.tss == null) {
-      const motivo = motivoSinTss(entrada, datos.umbrales) ?? "no se puede calcular";
+      const motivo = motivoSinTss(entrada, umbrales) ?? "no se puede calcular";
       motivos.set(motivo, (motivos.get(motivo) ?? 0) + 1);
       continue;
     }
@@ -184,7 +241,9 @@ export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): Cr
     sinTss: [...motivos.entries()]
       .map(([motivo, n]) => ({ motivo, n }))
       .sort((a, b) => b.n - a.n || a.motivo.localeCompare(b.motivo, "es")),
-    sinUmbrales: datos.umbrales === null,
+    sinUmbrales,
+    conPrevistos: previstas !== null,
+    temporadasPrevistas: previstas?.length ?? 0,
     porDisciplina: ORDEN_DISCIPLINAS.flatMap((d) => {
       const f = disciplinas.get(d);
       return f ? [{ ...f, nuestro: Math.round(f.nuestro * 10) / 10, tp: Math.round(f.tp * 10) / 10 }] : [];

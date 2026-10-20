@@ -9,6 +9,9 @@ import {
   getCtlDeHoy,
   getUmbralesPorFecha,
   leerFotosDeUmbrales,
+  leerUmbralesDeTemporadas,
+  conLaTemporada,
+  type UmbralesDeUnaTemporada,
   umbralesVigentes,
   type FotoDeUmbrales,
 } from "@/lib/strava/metrics-sql";
@@ -455,12 +458,15 @@ describe("los umbrales de cada día (athlete_physiology_history)", () => {
   });
 
   /** Cliente mínimo: la fila de hoy y la lectura del historial. */
-  function cliente(historial: { data: unknown[] | null; error: { code: string; message: string } | null }) {
+  function cliente(
+    historial: { data: unknown[] | null; error: { code: string; message: string } | null },
+    temporadas: { data: unknown[] | null; error: { code: string; message: string } | null } = { data: [], error: null },
+  ) {
     function from(tabla: string) {
       const api = {
         select: () => api,
         eq: () => api,
-        order: () => Promise.resolve(historial),
+        order: () => Promise.resolve(tabla === "athlete_physiology_temporadas" ? temporadas : historial),
         maybeSingle: () =>
           Promise.resolve({
             data:
@@ -499,6 +505,47 @@ describe("los umbrales de cada día (athlete_physiology_history)", () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     const sb = cliente({ data: null, error: { code: "57014", message: "timeout" } });
     expect(await getUmbralesPorFecha(sb, ATLETA)).toBeNull();
+    error.mockRestore();
+  });
+
+  /* ------------------------------- Los umbrales de cada temporada --- */
+
+  const T2425: UmbralesDeUnaTemporada = {
+    desde: "2024-11-01",
+    hasta: "2025-10-31",
+    ftpWatts: 290,
+    thresholdHr: null,
+    maxHr: null,
+    thresholdPaceSPerKm: 200,
+    cssSwimSPer100m: 92,
+  };
+
+  it("en la ventana de una temporada mandan sus valores; los que no tiene caen a las fotos", () => {
+    const u = conLaTemporada(HOY_UMBRALES, [T2425], "2025-03-10");
+    expect(u).toEqual({ ftpWatts: 290, thresholdHr: 170, maxHr: 190, thresholdPaceSPerKm: 200, cssSwimSPer100m: 92 });
+  });
+
+  it("fuera de la ventana, los de las fotos tal cual (los de hoy no se tocan)", () => {
+    expect(conLaTemporada(HOY_UMBRALES, [T2425], "2025-11-01")).toEqual(HOY_UMBRALES);
+    expect(conLaTemporada(HOY_UMBRALES, [T2425], "2024-10-31")).toEqual(HOY_UMBRALES);
+  });
+
+  it("getUmbralesPorFecha pone la temporada encima de las fotos", async () => {
+    const sb = cliente(
+      { data: [], error: null },
+      { data: [{ desde: "2024-11-01", hasta: "2025-10-31", ftp_watts: 290, threshold_hr: null, max_hr: null, threshold_pace_s_per_km: 200, css_swim_s_per_100m: 92 }], error: null },
+    );
+    const delDia = await getUmbralesPorFecha(sb, ATLETA);
+    expect(delDia?.("2025-03-10")).toMatchObject({ ftpWatts: 290, thresholdPaceSPerKm: 200, thresholdHr: 170 });
+    expect(delDia?.("2026-03-10")).toEqual(HOY_UMBRALES);
+  });
+
+  it("sin la tabla de temporadas no es un fallo; un fallo de verdad es `null`", async () => {
+    const sinTabla = cliente({ data: [], error: null }, { data: null, error: { code: "42P01", message: "relation does not exist" } });
+    expect(await leerUmbralesDeTemporadas(sinTabla, ATLETA)).toEqual({ ok: true, temporadas: [] });
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const roto = cliente({ data: [], error: null }, { data: null, error: { code: "57014", message: "timeout" } });
+    expect(await getUmbralesPorFecha(roto, ATLETA)).toBeNull();
     error.mockRestore();
   });
 });

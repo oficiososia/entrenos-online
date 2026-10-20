@@ -95,6 +95,8 @@ export class BdFalsa {
     "corpus_perfiles",
     "corpus_sesiones",
     "corpus_temporadas",
+    "carreras",
+    "athlete_goal_events",
   ]);
   private readonly porDefecto: Record<string, (fila: Fila) => Fila> = {
     athletes: () => ({ user_id: null, photo_path: null, coach_notes: null }),
@@ -152,6 +154,8 @@ export class BdFalsa {
       ["corpus_sesiones", "importacion_id"],
     ],
     trainingpeaks_activities: [["trainingpeaks_mmp", "actividad_id"]],
+    // La carrera se lleva a quien iba (`athlete_goal_events.carrera_id`, on delete cascade).
+    carreras: [["athlete_goal_events", "carrera_id"]],
     corpus_perfiles: [
       ["corpus_identidad", "perfil_id"],
       ["corpus_sesiones", "perfil_id"],

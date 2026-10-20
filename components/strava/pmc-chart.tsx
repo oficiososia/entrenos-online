@@ -1,428 +1,276 @@
-import { formatNumber } from "@/lib/format";
-import { ChartReadout } from "@/components/ui/chart-readout";
+import { formatNumber, formatNumberConSigno } from "@/lib/format";
+import { ChartReadout, type LecturaDePunto } from "@/components/ui/chart-readout";
+import { fechaLarga, marcasDeFechas, marcasDelEje } from "@/lib/strava/ejes-de-grafica";
 import type { PmcPoint } from "@/lib/strava/metrics";
 
 /**
- * Performance Management Chart (PMC) — inline SVG, no chart lib.
+ * LA CURVA DE CARGA (PMC) — SVG propio, sin librería de gráficas (no hay
+ * ninguna en el repo y esta no la justifica).
  *
- * Copied from `entrenos-atleta/components/strava/pmc-chart.tsx` and adapted to
- * shadcn / Tailwind v4 design tokens (--primary, --foreground, --border…).
- * See `lib/strava/discipline.ts` re: cross-repo code duplication.
+ * Dos paneles con el mismo eje de fechas: arriba la carga (TSS del día en
+ * barras, CTL y ATL en líneas, eje izquierdo «TSS/d»); abajo la forma (TSB en
+ * área, verde por encima de 0 y roja por debajo, eje derecho). Cada serie con
+ * SU color fijo de toda la app (`--carga-*`, `app/globals.css`, claro y
+ * oscuro). La previsión, discontinua sobre fondo sombreado desde «hoy». Las
+ * carreras (`marcas`), una línea vertical; la activa, más gruesa.
  *
- * Forecast (A3): si se pasa `forecast`, se concatena al histórico y se
- * representan las líneas futuras con stroke-dasharray, un sombreado de
- * fondo y una línea vertical "hoy".
+ * Con el ratón encima o con el dedo (arrastrable), `ChartReadout` pinta la
+ * guía, un punto en cada serie y la etiqueta con la fecha y los valores
+ * EXACTOS del día: CTL · ATL · TSB · TSS.
+ *
+ * El SVG se estira a lo ancho (`preserveAspectRatio="none"`) con el alto fijo
+ * en píxeles: las líneas no se deforman (`vector-effect`) y los textos de los
+ * ejes son HTML, así que nunca salen estirados.
  */
+
+const ALTO = 300;
+const CARGA = { arriba: 8, abajo: 196 };
+const FORMA = { arriba: 214, abajo: 292 };
+const ANCHO = 1000;
+
 export function PmcChart({
   points,
   forecast,
   variant = "full",
   className,
+  marcas,
 }: {
   points: PmcPoint[];
   forecast?: PmcPoint[];
   variant?: "full" | "mini";
   className?: string;
+  /** Días marcados con una línea vertical (las carreras); la `activa`, más fuerte. */
+  marcas?: ReadonlyArray<{ date: string; activa: boolean; nombre?: string }>;
 }) {
   if (points.length === 0) {
     return (
-      <div
-        className={
-          "rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground " +
-          (className ?? "")
-        }
-      >
-        Sin datos de carga todavía. El atleta necesita umbrales fisiológicos
-        configurados y actividades sincronizadas.
+      <div className={"rounded-md border border-border bg-muted/30 p-6 text-center text-sm text-muted-foreground " + (className ?? "")}>
+        Sin carga todavía.
       </div>
     );
   }
 
   const histN = points.length;
-  const futN = forecast?.length ?? 0;
-  const all: PmcPoint[] = futN > 0 ? [...points, ...forecast!] : points;
+  const todos: PmcPoint[] = forecast && forecast.length > 0 ? [...points, ...forecast] : points;
+  const n = todos.length;
+  const xDe = (i: number) => (n === 1 ? ANCHO / 2 : (i / (n - 1)) * ANCHO);
+  const anchoBarra = Math.max(1, (ANCHO / n) * 0.7);
 
-  const W = 720;
-  const H = variant === "mini" ? 140 : 220;
-  const padL = variant === "mini" ? 24 : 36;
-  const padR = variant === "mini" ? 24 : 36;
-  const padT = 12;
-  const padB = variant === "mini" ? 18 : 32;
+  const ejeCarga = marcasDelEje(Math.max(50, ...todos.map((p) => Math.max(p.tss, p.ctl, p.atl))), 4);
+  const yCarga = (v: number) => CARGA.abajo - (Math.max(0, v) / ejeCarga.tope) * (CARGA.abajo - CARGA.arriba);
+  const ejeForma = marcasDelEje(Math.max(10, ...todos.map((p) => Math.abs(p.tsb))), 2);
+  const ceroForma = (FORMA.arriba + FORMA.abajo) / 2;
+  const yForma = (v: number) => ceroForma - (v / ejeForma.tope) * ((FORMA.abajo - FORMA.arriba) / 2);
 
-  const innerW = W - padL - padR;
-  const innerH = H - padT - padB;
-
-  const n = all.length;
-  const xStep = innerW / Math.max(1, n - 1);
-  const xFor = (i: number) => padL + i * xStep;
-  const barW = Math.max(1.5, (innerW / n) * 0.6);
-
-  const maxLoad = Math.max(
-    100,
-    ...all.map((p) => Math.max(p.tss, p.ctl, p.atl)),
-  );
-  const yLoadFor = (v: number) => padT + innerH - (v / maxLoad) * innerH;
-
-  const maxAbsTsb = Math.max(25, ...all.map((p) => Math.abs(p.tsb)));
-  const yTsbFor = (v: number) =>
-    padT + innerH / 2 - (v / maxAbsTsb) * (innerH / 2);
-
-  // X del separador "hoy": último punto histórico.
-  const todayX = xFor(histN - 1);
-
-  // Paths separados para histórico (sólido) y forecast (dashed).
-  // El forecast empieza en el último histórico para que la línea no se rompa.
-  const histPoints = all.slice(0, histN);
-  const forecastBridge = futN > 0 ? all.slice(histN - 1) : []; // incluye el último histórico
-
-  const ctlHistPath = histPoints
-    .map(
-      (p, i) =>
-        `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yLoadFor(p.ctl).toFixed(1)}`,
-    )
-    .join(" ");
-  const atlHistPath = histPoints
-    .map(
-      (p, i) =>
-        `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yLoadFor(p.atl).toFixed(1)}`,
-    )
-    .join(" ");
-
-  const ctlFutPath = forecastBridge
-    .map((p, i) => {
-      const absIdx = histN - 1 + i;
-      return `${i === 0 ? "M" : "L"}${xFor(absIdx).toFixed(1)},${yLoadFor(p.ctl).toFixed(1)}`;
-    })
-    .join(" ");
-  const atlFutPath = forecastBridge
-    .map((p, i) => {
-      const absIdx = histN - 1 + i;
-      return `${i === 0 ? "M" : "L"}${xFor(absIdx).toFixed(1)},${yLoadFor(p.atl).toFixed(1)}`;
-    })
-    .join(" ");
-
-  // Aliases para los bloques originales que aún referencian ctlPath/atlPath.
-  const ctlPath = ctlHistPath;
-  const atlPath = atlHistPath;
-
-  const tsbZero = yTsbFor(0);
-  const tsbAreaPath = (() => {
-    const top = all
-      .map(
-        (p, i) =>
-          `${i === 0 ? "M" : "L"}${xFor(i).toFixed(1)},${yTsbFor(p.tsb).toFixed(1)}`,
-      )
+  const linea = (desde: number, hasta: number, y: (p: PmcPoint) => number) =>
+    todos
+      .slice(desde, hasta)
+      .map((p, k) => `${k === 0 ? "M" : "L"}${xDe(desde + k).toFixed(2)},${y(p).toFixed(2)}`)
       .join(" ");
-    return `${top} L${xFor(n - 1).toFixed(1)},${tsbZero.toFixed(1)} L${xFor(0).toFixed(1)},${tsbZero.toFixed(1)} Z`;
+  const finHist = histN; // [0, histN) real; [histN-1, n) previsión (enlazada).
+  const area = (() => {
+    const top = todos.map((p, i) => `${i === 0 ? "M" : "L"}${xDe(i).toFixed(2)},${yForma(p.tsb).toFixed(2)}`).join(" ");
+    return `${top} L${xDe(n - 1).toFixed(2)},${ceroForma} L${xDe(0).toFixed(2)},${ceroForma} Z`;
   })();
+  const xHoy = xDe(histN - 1);
+  const hayPrevision = n > histN;
 
-  const tickEvery = Math.max(1, Math.floor(n / 8));
-  const xTicks = all
-    .map((p, i) => ({ i, p }))
-    .filter(({ i }) => i % tickEvery === 0 || i === n - 1);
+  const fechas = todos.map((p) => p.date);
+  const marcasX = marcasDeFechas(fechas, variant === "mini" ? 4 : 8);
+  const hoy = points[histN - 1];
+  const nombreDe = new Map((marcas ?? []).map((m) => [m.date, m.nombre]));
 
-  const yTickValues = (() => {
-    const step = maxLoad <= 100 ? 25 : maxLoad <= 200 ? 50 : 100;
-    const ticks: number[] = [];
-    for (let v = 0; v <= maxLoad; v += step) ticks.push(v);
-    return ticks;
-  })();
-
-  // "last" para la leyenda numérica = último histórico (CTL/ATL/TSB de HOY).
-  const last = points[histN - 1];
-
-  // Lectura con el dedo (iPad): una línea por día, la misma que el <title> de
-  // las barras pero también para los días sin carga.
-  const textosDia =
-    variant === "full"
-      ? all.map(
-          (p, i) =>
-            `${p.date}${i >= histN ? " (plan)" : ""} — TSS ${p.tss} · CTL ${p.ctl} · ATL ${p.atl} · TSB ${p.tsb}`,
-        )
-      : [];
-  const xsDia = all.map((_, i) => xFor(i) / W);
+  const lecturas: LecturaDePunto[] = todos.map((p, i) => {
+    const carrera = nombreDe.get(p.date);
+    return {
+      titulo: `${fechaLarga(p.date)}${i >= histN ? " · plan" : ""}${carrera ? ` · ${carrera}` : ""}`,
+      valores: [
+        { nombre: "CTL", valor: formatNumber(p.ctl, 1), color: "var(--carga-ctl)" },
+        { nombre: "ATL", valor: formatNumber(p.atl, 1), color: "var(--carga-atl)" },
+        { nombre: "TSB", valor: formatNumberConSigno(p.tsb, 1), color: p.tsb >= 0 ? "var(--carga-tsb)" : "var(--carga-tsb-neg)" },
+        { nombre: "TSS", valor: formatNumber(p.tss), color: "var(--carga-tss)" },
+      ],
+      ys: [
+        { y: yCarga(p.ctl) / ALTO, color: "var(--carga-ctl)" },
+        { y: yCarga(p.atl) / ALTO, color: "var(--carga-atl)" },
+        { y: yForma(p.tsb) / ALTO, color: p.tsb >= 0 ? "var(--carga-tsb)" : "var(--carga-tsb-neg)" },
+      ],
+    };
+  });
+  const xs = todos.map((_, i) => xDe(i) / ANCHO);
+  const NS = { vectorEffect: "non-scaling-stroke" as const };
 
   return (
-    <div className={className}>
-      <ChartReadout textos={textosDia} xs={xsDia}>
-      <svg
-        viewBox={`0 0 ${W} ${H}`}
-        preserveAspectRatio="none"
-        className="w-full text-foreground"
-        style={{ height: variant === "mini" ? 140 : 220 }}
-        role="img"
-        aria-label={`Curva de carga (PMC). CTL actual ${last.ctl}, ATL ${last.atl}, TSB ${last.tsb}.`}
-      >
-        <defs>
-          <clipPath id="pmc-clip-pos">
-            <rect
-              x={padL}
-              y={padT}
-              width={innerW}
-              height={tsbZero - padT}
-            />
-          </clipPath>
-          <clipPath id="pmc-clip-neg">
-            <rect
-              x={padL}
-              y={tsbZero}
-              width={innerW}
-              height={padT + innerH - tsbZero}
-            />
-          </clipPath>
-        </defs>
-        <g opacity={0.18}>
-          <path d={tsbAreaPath} fill="#10b981" clipPath="url(#pmc-clip-pos)" />
-          <path d={tsbAreaPath} fill="#ef4444" clipPath="url(#pmc-clip-neg)" />
-        </g>
-
-        {variant === "full" &&
-          yTickValues.map((v) => (
-            <g key={`yl-${v}`}>
-              <line
-                x1={padL}
-                x2={W - padR}
-                y1={yLoadFor(v)}
-                y2={yLoadFor(v)}
-                stroke="currentColor"
-                strokeOpacity={v === 0 ? 0.35 : 0.1}
-                strokeDasharray={v === 0 ? undefined : "2 3"}
-              />
-              <text
-                x={padL - 6}
-                y={yLoadFor(v) + 3}
-                fontSize="9"
-                textAnchor="end"
-                fill="currentColor"
-                opacity={0.55}
-              >
-                {v}
-              </text>
-            </g>
-          ))}
-
-        {variant === "full" && (
-          <>
-            <line
-              x1={padL}
-              x2={W - padR}
-              y1={tsbZero}
-              y2={tsbZero}
-              stroke="currentColor"
-              strokeOpacity={0.25}
-              strokeDasharray="2 4"
-            />
-            <text
-              x={W - padR + 4}
-              y={tsbZero + 3}
-              fontSize="9"
-              textAnchor="start"
-              fill="currentColor"
-              opacity={0.55}
-            >
-              TSB 0
-            </text>
-          </>
-        )}
-
-        {/* Sombreado de la zona futura (forecast). */}
-        {futN > 0 && (
-          <rect
-            x={todayX}
-            y={padT}
-            width={Math.max(0, W - padR - todayX)}
-            height={innerH}
-            fill="currentColor"
-            opacity={0.04}
+    <div className={className} data-testid="pmc-chart">
+      {variant === "full" ? (
+        <div className="mb-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+          <Leyenda color="var(--carga-ctl)" forma="linea" nombre="CTL" valor={formatNumber(hoy.ctl, 1)} />
+          <Leyenda color="var(--carga-atl)" forma="linea" nombre="ATL" valor={formatNumber(hoy.atl, 1)} />
+          <Leyenda
+            color={hoy.tsb >= 0 ? "var(--carga-tsb)" : "var(--carga-tsb-neg)"}
+            forma="area"
+            nombre="TSB"
+            valor={formatNumberConSigno(hoy.tsb, 1)}
           />
-        )}
-
-        {all.map((p, i) => {
-          if (p.tss <= 0) return null;
-          const isFuture = i >= histN;
-          const y = yLoadFor(p.tss);
-          const h = padT + innerH - y;
-          return (
-            <rect
-              key={`b-${p.date}-${i}`}
-              x={xFor(i) - barW / 2}
-              y={y}
-              width={barW}
-              height={Math.max(1, h)}
-              fill="currentColor"
-              opacity={isFuture ? 0.10 : 0.22}
-            >
-              {/* UN SOLO string, no varios hijos. React 19 vacía en silencio
-                  cualquier <title> cuyos `children` sean un array: escrito
-                  como `{p.date}{cond}— TSS {p.tss}…` esto renderizaba
-                  `<title></title>`, sin texto. El tooltip del PMC llevaba
-                  tiempo sin decir nada a NADIE — ni con ratón ni con lector de
-                  pantalla — y el aviso de React se perdía entre el ruido de la
-                  consola. Reproducido con react-dom/server antes de tocarlo. */}
-              <title>{`${p.date}${isFuture ? " (plan)" : ""} — TSS ${p.tss} · CTL ${p.ctl} · ATL ${p.atl} · TSB ${p.tsb}`}</title>
-            </rect>
-          );
-        })}
-
-        {/* Histórico sólido */}
-        <path
-          d={ctlPath}
-          fill="none"
-          stroke="var(--primary)"
-          strokeWidth={2}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-        />
-        <path
-          d={atlPath}
-          fill="none"
-          stroke="#ef4444"
-          strokeWidth={1.5}
-          strokeLinejoin="round"
-          strokeLinecap="round"
-          strokeDasharray="3 2"
-        />
-
-        {/* Forecast (dashed) */}
-        {futN > 0 && (
-          <>
-            <path
-              d={ctlFutPath}
-              fill="none"
-              stroke="var(--primary)"
-              strokeWidth={2}
-              strokeOpacity={0.85}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              strokeDasharray="4 3"
-            />
-            <path
-              d={atlFutPath}
-              fill="none"
-              stroke="#ef4444"
-              strokeWidth={1.5}
-              strokeOpacity={0.85}
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              strokeDasharray="4 3"
-            />
-            {/* Separador "hoy" */}
-            <line
-              x1={todayX}
-              x2={todayX}
-              y1={padT}
-              y2={padT + innerH}
-              stroke="currentColor"
-              strokeOpacity={0.45}
-              strokeDasharray="2 2"
-            />
-            {variant === "full" && (
-              <text
-                x={todayX + 4}
-                y={padT + 10}
-                fontSize="9"
-                fill="currentColor"
-                opacity={0.6}
-              >
-                hoy
-              </text>
-            )}
-          </>
-        )}
-
-        {variant === "full" &&
-          xTicks.map(({ i, p }) => (
-            <text
-              key={`xt-${p.date}`}
-              x={xFor(i)}
-              y={H - padB + 14}
-              fontSize="9"
-              textAnchor="middle"
-              fill="currentColor"
-              opacity={0.55}
-            >
-              {p.date.slice(5)}
-            </text>
-          ))}
-
-        {variant === "full" && (
-          <g transform={`translate(${W - padR - 200}, ${padT + 4})`}>
-            <rect
-              width={200}
-              height={20}
-              fill="var(--card)"
-              opacity={0.7}
-              rx={4}
-            />
-            <g transform="translate(8, 13)" fontSize="10" fill="currentColor">
-              <line
-                x1={0}
-                x2={14}
-                y1={-3}
-                y2={-3}
-                stroke="var(--primary)"
-                strokeWidth={2}
-              />
-              <text x={18} y={0}>
-                CTL
-              </text>
-              <line
-                x1={50}
-                x2={64}
-                y1={-3}
-                y2={-3}
-                stroke="#ef4444"
-                strokeWidth={1.5}
-                strokeDasharray="3 2"
-              />
-              <text x={68} y={0}>
-                ATL
-              </text>
-              <rect
-                x={102}
-                y={-7}
-                width={10}
-                height={8}
-                fill="currentColor"
-                opacity={0.22}
-              />
-              <text x={116} y={0}>
-                TSS
-              </text>
-              <rect
-                x={144}
-                y={-7}
-                width={10}
-                height={8}
-                fill="#10b981"
-                opacity={0.4}
-              />
-              <text x={158} y={0}>
-                TSB
-              </text>
-            </g>
-          </g>
-        )}
-      </svg>
-      </ChartReadout>
-
-      {variant === "full" && (
-        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums text-muted-foreground">
-          <span>
-            CTL <b className="text-foreground">{formatNumber(last.ctl, 1)}</b>
-          </span>
-          <span>
-            ATL <b className="text-foreground">{formatNumber(last.atl, 1)}</b>
-          </span>
-          <span>
-            TSB{" "}
-            <b className={last.tsb >= 0 ? "text-emerald-600" : "text-red-600"}>
-              {last.tsb >= 0 ? "+" : ""}
-              {formatNumber(last.tsb, 1)}
-            </b>
-          </span>
+          <Leyenda color="var(--carga-tss)" forma="barra" nombre="TSS" valor={formatNumber(hoy.tss)} />
+          {marcas && marcas.length > 0 ? <Leyenda color="var(--carga-carrera)" forma="marca" nombre="Carrera" /> : null}
+          {hayPrevision ? <Leyenda color="var(--muted-foreground)" forma="discontinua" nombre="Plan" /> : null}
         </div>
-      )}
+      ) : null}
+
+      <div className="flex">
+        {variant === "full" ? (
+          <div className="relative w-9 shrink-0 text-[10px] tabular-nums text-muted-foreground" style={{ height: ALTO + 20 }}>
+            {ejeCarga.valores.map((v) => (
+              <span key={v} className="absolute right-1.5 -translate-y-1/2" style={{ top: yCarga(v) }}>
+                {formatNumber(v)}
+              </span>
+            ))}
+            <span className="absolute right-1.5" style={{ top: ALTO + 5 }}>
+              TSS/d
+            </span>
+          </div>
+        ) : null}
+
+        <div className="relative min-w-0 flex-1">
+          <ChartReadout lecturas={lecturas} xs={xs} marcoClassName="[&>svg]:block">
+            <svg
+              viewBox={`0 0 ${ANCHO} ${ALTO}`}
+              preserveAspectRatio="none"
+              className="w-full"
+              style={{ height: ALTO }}
+              role="img"
+              aria-label={`Curva de carga. Hoy: CTL ${formatNumber(hoy.ctl, 1)}, ATL ${formatNumber(hoy.atl, 1)}, TSB ${formatNumberConSigno(hoy.tsb, 1)}.`}
+            >
+              {/* Rejilla discreta. */}
+              {ejeCarga.valores.map((v) => (
+                <line key={`g${v}`} x1={0} x2={ANCHO} y1={yCarga(v)} y2={yCarga(v)} stroke="var(--border)" strokeWidth={v === 0 ? 1 : 0.75} {...NS} />
+              ))}
+              {[-ejeForma.tope, 0, ejeForma.tope].map((v) => (
+                <line key={`f${v}`} x1={0} x2={ANCHO} y1={yForma(v)} y2={yForma(v)} stroke="var(--border)" strokeWidth={v === 0 ? 1 : 0.75} {...NS} />
+              ))}
+              {marcasX.map((m) => (
+                <line key={`x${m.i}`} x1={xDe(m.i)} x2={xDe(m.i)} y1={CARGA.arriba} y2={FORMA.abajo} stroke="var(--border)" strokeWidth={0.75} strokeDasharray="2 4" {...NS} />
+              ))}
+
+              {hayPrevision ? (
+                <rect x={xHoy} y={0} width={Math.max(0, ANCHO - xHoy)} height={ALTO} fill="var(--muted-foreground)" opacity={0.07} />
+              ) : null}
+
+              {/* TSS del día. */}
+              {todos.map((p, i) =>
+                p.tss > 0 ? (
+                  <rect
+                    key={`b${i}`}
+                    x={xDe(i) - anchoBarra / 2}
+                    y={yCarga(p.tss)}
+                    width={anchoBarra}
+                    height={Math.max(0.5, CARGA.abajo - yCarga(p.tss))}
+                    fill="var(--carga-tss)"
+                    opacity={i >= histN ? 0.25 : 0.45}
+                  />
+                ) : null,
+              )}
+
+              {/* TSB: área verde arriba de 0, roja abajo. */}
+              <defs>
+                <clipPath id="pmc-forma-pos">
+                  <rect x={0} y={FORMA.arriba - 4} width={ANCHO} height={ceroForma - FORMA.arriba + 4} />
+                </clipPath>
+                <clipPath id="pmc-forma-neg">
+                  <rect x={0} y={ceroForma} width={ANCHO} height={FORMA.abajo - ceroForma + 4} />
+                </clipPath>
+              </defs>
+              <path d={area} fill="var(--carga-tsb)" opacity={0.35} clipPath="url(#pmc-forma-pos)" />
+              <path d={area} fill="var(--carga-tsb-neg)" opacity={0.35} clipPath="url(#pmc-forma-neg)" />
+
+              {/* CTL y ATL: lo real sólido, la previsión discontinua. */}
+              <path d={linea(0, finHist, (p) => yCarga(p.atl))} fill="none" stroke="var(--carga-atl)" strokeWidth={1.5} {...NS} />
+              <path d={linea(0, finHist, (p) => yCarga(p.ctl))} fill="none" stroke="var(--carga-ctl)" strokeWidth={2.25} {...NS} />
+              {hayPrevision ? (
+                <>
+                  <path d={linea(histN - 1, n, (p) => yCarga(p.atl))} fill="none" stroke="var(--carga-atl)" strokeWidth={1.5} strokeDasharray="5 4" {...NS} />
+                  <path d={linea(histN - 1, n, (p) => yCarga(p.ctl))} fill="none" stroke="var(--carga-ctl)" strokeWidth={2.25} strokeDasharray="5 4" {...NS} />
+                  <line x1={xHoy} x2={xHoy} y1={0} y2={ALTO} stroke="var(--foreground)" strokeOpacity={0.45} strokeDasharray="3 3" {...NS} />
+                </>
+              ) : null}
+
+              {/* Las carreras. */}
+              {marcas?.map((m) => {
+                const i = fechas.indexOf(m.date);
+                if (i < 0) return null;
+                return (
+                  <line
+                    key={`m-${m.date}`}
+                    data-marca={m.date}
+                    x1={xDe(i)}
+                    x2={xDe(i)}
+                    y1={0}
+                    y2={ALTO}
+                    stroke="var(--carga-carrera)"
+                    strokeWidth={m.activa ? 2.5 : 1.25}
+                    strokeOpacity={m.activa ? 1 : 0.7}
+                    {...NS}
+                  />
+                );
+              })}
+            </svg>
+          </ChartReadout>
+
+          {variant === "full" ? (
+            <div className="relative h-5 text-[10px] tabular-nums text-muted-foreground">
+              {marcasX.map((m) => (
+                <span key={m.i} className="absolute top-1 -translate-x-1/2 whitespace-nowrap" style={{ left: `${(xDe(m.i) / ANCHO) * 100}%` }}>
+                  {m.etiqueta}
+                </span>
+              ))}
+            </div>
+          ) : null}
+        </div>
+
+        {variant === "full" ? (
+          <div className="relative w-9 shrink-0 text-[10px] tabular-nums text-muted-foreground" style={{ height: ALTO }}>
+            {[ejeForma.tope, 0, -ejeForma.tope].map((v) => (
+              <span key={v} className="absolute left-1.5 -translate-y-1/2" style={{ top: yForma(v) }}>
+                {v === 0 ? "0" : formatNumberConSigno(v)}
+              </span>
+            ))}
+            <span className="absolute left-1.5 -translate-y-full" style={{ top: FORMA.arriba - 6 }}>
+              TSB
+            </span>
+          </div>
+        ) : null}
+      </div>
     </div>
+  );
+}
+
+function Leyenda({
+  color,
+  forma,
+  nombre,
+  valor,
+}: {
+  color: string;
+  forma: "linea" | "area" | "barra" | "marca" | "discontinua";
+  nombre: string;
+  valor?: string;
+}) {
+  const muestra =
+    forma === "linea" ? (
+      <span className="inline-block h-0.5 w-4 rounded-full" style={{ backgroundColor: color }} />
+    ) : forma === "discontinua" ? (
+      <span className="inline-block w-4 border-t-2 border-dashed" style={{ borderColor: color }} />
+    ) : forma === "marca" ? (
+      <span className="inline-block h-3 w-0.5" style={{ backgroundColor: color }} />
+    ) : (
+      <span className="inline-block size-2.5 rounded-sm" style={{ backgroundColor: color, opacity: forma === "area" ? 0.6 : 0.7 }} />
+    );
+  return (
+    <span className="flex items-center gap-1.5">
+      {muestra}
+      <span className="text-muted-foreground">{nombre}</span>
+      {valor != null ? <b className="font-semibold text-foreground">{valor}</b> : null}
+    </span>
   );
 }

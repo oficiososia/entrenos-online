@@ -174,23 +174,95 @@ export function umbralesVigentes(
 /** Los umbrales con los que se calcula el TSS de una actividad de ese día. */
 export type UmbralesDelDia = (dia: string) => PhysiologyThresholds;
 
+/* ------------------------------------------ Los umbrales de cada temporada --- */
+
+/**
+ * Los umbrales de UNA TEMPORADA del histórico (`athlete_physiology_temporadas`,
+ * migración 20261020230000): calculados del propio histórico de esa temporada
+ * (o corregidos a mano por el entrenador), vigentes en `[desde, hasta]`. Van
+ * ENCIMA de las fotos: en su ventana, cada valor que tienen manda; el que no
+ * tienen (null) cae al de las fotos. Fuera de su ventana no cuentan: los
+ * umbrales de hoy no se tocan. Los escribe `lib/athletes/umbrales-por-temporada-queries.ts`
+ * (entrenos-online); aquí solo se leen.
+ */
+export interface UmbralesDeUnaTemporada extends PhysiologyThresholds {
+  desde: string;
+  hasta: string;
+}
+
+export type LecturaDeTemporadas =
+  | { ok: true; temporadas: UmbralesDeUnaTemporada[] }
+  | { ok: false; error: string };
+
+/** Las temporadas con umbrales del atleta. Sin la tabla (migración sin aplicar): ninguna. */
+export async function leerUmbralesDeTemporadas(
+  supabase: SC,
+  athleteId: string,
+): Promise<LecturaDeTemporadas> {
+  // La tabla no está en los tipos generados hasta que se aplique la migración.
+  const { data, error } = await (supabase as unknown as SupabaseClient)
+    .from("athlete_physiology_temporadas")
+    .select("desde, hasta, ftp_watts, threshold_hr, max_hr, threshold_pace_s_per_km, css_swim_s_per_100m")
+    .eq("athlete_id", athleteId)
+    .order("desde", { ascending: true });
+  if (error) {
+    if (esFaltaDeEsquema(error)) return { ok: true, temporadas: [] };
+    console.error("[metrics-sql.leerUmbralesDeTemporadas]", error);
+    return { ok: false, error: error.message };
+  }
+  const temporadas = ((data ?? []) as Array<Record<string, unknown>>).map((t) => ({
+    desde: String(t.desde).slice(0, 10),
+    hasta: String(t.hasta).slice(0, 10),
+    ftpWatts: (t.ftp_watts as number | null) ?? null,
+    thresholdHr: (t.threshold_hr as number | null) ?? null,
+    maxHr: (t.max_hr as number | null) ?? null,
+    thresholdPaceSPerKm: (t.threshold_pace_s_per_km as number | null) ?? null,
+    cssSwimSPer100m: (t.css_swim_s_per_100m as number | null) ?? null,
+  }));
+  return { ok: true, temporadas };
+}
+
+/**
+ * Los umbrales de `dia` con la temporada que lo cubra encima: valor a valor, el
+ * de la temporada si lo tiene; si no, el de `base` (las fotos). Sin temporada
+ * que lo cubra, `base` tal cual. Pura.
+ */
+export function conLaTemporada(
+  base: PhysiologyThresholds,
+  temporadas: readonly UmbralesDeUnaTemporada[],
+  dia: string,
+): PhysiologyThresholds {
+  const t = temporadas.find((x) => x.desde <= dia && dia <= x.hasta);
+  if (!t) return base;
+  return {
+    ftpWatts: t.ftpWatts ?? base.ftpWatts,
+    thresholdHr: t.thresholdHr ?? base.thresholdHr,
+    maxHr: t.maxHr ?? base.maxHr,
+    thresholdPaceSPerKm: t.thresholdPaceSPerKm ?? base.thresholdPaceSPerKm,
+    cssSwimSPer100m: t.cssSwimSPer100m ?? base.cssSwimSPer100m,
+  };
+}
+
 /**
  * Los umbrales DE CADA DÍA del atleta: una actividad hecha con 3:40 sigue con
  * 3:40 aunque hoy su umbral sea 3:35. Sin historial (tabla ausente o vacía),
- * los actuales para todo, como siempre. `null` si el historial no se pudo
- * leer: entonces no se recalcula nada.
+ * los actuales para todo, como siempre. En la ventana de una temporada con
+ * umbrales del histórico, los suyos (`conLaTemporada`). `null` si el historial
+ * o las temporadas no se pudieron leer: entonces no se recalcula nada.
  */
 export async function getUmbralesPorFecha(
   supabase: SC,
   athleteId: string,
 ): Promise<UmbralesDelDia | null> {
-  const [actuales, lectura] = await Promise.all([
+  const [actuales, lectura, deTemporadas] = await Promise.all([
     getAthleteThresholds(supabase, athleteId),
     leerFotosDeUmbrales(supabase, athleteId),
+    leerUmbralesDeTemporadas(supabase, athleteId),
   ]);
-  if (!lectura.ok) return null;
+  if (!lectura.ok || !deTemporadas.ok) return null;
   const { fotos } = lectura;
-  return (dia) => umbralesVigentes(fotos, dia, actuales);
+  const { temporadas } = deTemporadas;
+  return (dia) => conLaTemporada(umbralesVigentes(fotos, dia, actuales), temporadas, dia);
 }
 
 /* ------------------------------------------------------- La carga (leer) --- */

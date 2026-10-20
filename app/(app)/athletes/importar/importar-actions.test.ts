@@ -14,16 +14,20 @@ const COACH = "coach-1";
 const ATLETA = "11111111-1111-4111-8111-111111111111";
 const IMP = "22222222-2222-4222-8222-222222222222";
 
-const { revalidatePathMock, estado } = vi.hoisted(() => ({
+const { revalidatePathMock, calcularUmbralesMock, estado } = vi.hoisted(() => ({
   revalidatePathMock: vi.fn(),
+  calcularUmbralesMock: vi.fn(),
   estado: { bd: null as unknown as { cliente: () => unknown } },
 }));
 
+vi.mock("@/lib/athletes/umbrales-por-temporada-queries", () => ({ calcularUmbralesPorTemporada: calcularUmbralesMock }));
 vi.mock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "coach-1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => estado.bd.cliente()) }));
 
-const { aplicarImportacionAction, cruceAction, guardarEntrenosAction, guardarSesionesAction } = await import("./importar-actions");
+const { aplicarImportacionAction, calcularUmbralesDelImportadoAction, cruceAction, guardarCompeticionesAction, guardarEntrenosAction, guardarSesionesAction } = await import(
+  "./importar-actions"
+);
 
 const vacia = Object.fromEntries(COLUMNAS_TP.map((c) => [c, ""])) as Record<string, string>;
 const sesion = (dia: string, extra: Record<string, string> = {}) => ({
@@ -186,5 +190,70 @@ describe("guardarEntrenosAction", () => {
       expect(r).toMatchObject({ ok: false, guardadas: 0 });
     }
     expect((estado.bd as BdFalsa).consultas).toEqual([]);
+  });
+});
+
+describe("guardarCompeticionesAction", () => {
+  const diezK = { dia: "2026-06-07", tipo: "carrera_a_pie" as const, duracionMin: 32, tramos: "C", confianza: "alta" as const };
+
+  it("guarda como carrera del atleta (prioridad C) y revalida el calendario y su ficha", async () => {
+    const r = await guardarCompeticionesAction(IMP, ATLETA, [diezK]);
+    expect(r).toEqual({ ok: true, guardadas: 1, yaEstaban: 0 });
+    const bd = estado.bd as BdFalsa;
+    expect(bd.filas("carreras")).toEqual([expect.objectContaining({ fecha: "2026-06-07", alta: "importacion", coach_id: COACH })]);
+    expect(bd.filas("athlete_goal_events")).toEqual([expect.objectContaining({ athlete_id: ATLETA, priority: "C" })]);
+    expect(revalidatePathMock).toHaveBeenCalledWith("/carreras", "page");
+  });
+
+  it("el borde: un tipo, unos tramos o una fecha que no son, nada", async () => {
+    for (const mala of [
+      { ...diezK, tipo: "maraton" },
+      { ...diezK, tramos: "C; drop table" },
+      { ...diezK, dia: "7-6-2026" },
+    ]) {
+      const r = await guardarCompeticionesAction(IMP, ATLETA, [mala as never]);
+      expect(r.ok).toBe(false);
+    }
+    expect((await guardarCompeticionesAction(IMP, ATLETA, [])).ok).toBe(false);
+    expect((estado.bd as BdFalsa).filas("carreras")).toEqual([]);
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+});
+
+describe("calcularUmbralesDelImportadoAction", () => {
+  beforeEach(() => calcularUmbralesMock.mockReset());
+
+  it("delega en la función del botón de la ficha y revalida la ficha y el análisis del atleta", async () => {
+    const tss = { estado: "recalculado", actualizadas: 3, sinBase: 0, bloqueadas: 0 };
+    calcularUmbralesMock.mockResolvedValue({ ok: true, temporadas: 1, tss });
+    const r = await calcularUmbralesDelImportadoAction(IMP, ATLETA);
+    expect(r).toEqual({ ok: true, temporadas: 1, tss });
+    expect(calcularUmbralesMock).toHaveBeenCalledTimes(1);
+    expect(calcularUmbralesMock.mock.calls[0][1]).toBe(ATLETA);
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}/analysis`, "page");
+  });
+
+  it("fail-soft: si el cálculo falla devuelve el error y no revalida", async () => {
+    calcularUmbralesMock.mockResolvedValue({ ok: false, error: "No hay actividades de las que sacar umbrales." });
+    const r = await calcularUmbralesDelImportadoAction(IMP, ATLETA);
+    expect(r).toEqual({ ok: false, error: "No hay actividades de las que sacar umbrales." });
+    expect(revalidatePathMock).not.toHaveBeenCalled();
+  });
+
+  it("el borde: ids sin forma no llegan al cálculo", async () => {
+    expect((await calcularUmbralesDelImportadoAction("no-es-uuid", ATLETA)).ok).toBe(false);
+    expect((await calcularUmbralesDelImportadoAction(IMP, "tampoco")).ok).toBe(false);
+    expect(calcularUmbralesMock).not.toHaveBeenCalled();
+  });
+
+  it("una importación que no es de este entrenador: nada se calcula", async () => {
+    estado.bd = new BdFalsa({
+      athletes: [{ id: ATLETA, coach_id: COACH, first_name: "Ana", last_name: "Muestra", email: null }],
+      tp_importaciones: [{ id: IMP, coach_id: "otro", deshecha_at: null }],
+    });
+    const r = await calcularUmbralesDelImportadoAction(IMP, ATLETA);
+    expect(r.ok).toBe(false);
+    expect(calcularUmbralesMock).not.toHaveBeenCalled();
   });
 });

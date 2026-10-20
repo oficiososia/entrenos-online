@@ -127,7 +127,7 @@ const STALE_THRESHOLD_DAYS = 56;
 /* -------------------------------------------------------------------------- */
 
 /** segundos → "m:ss" (vacío si null). Ej 90 → "1:30". */
-function secondsToMmss(seconds: number | null): string {
+export function secondsToMmss(seconds: number | null): string {
   if (seconds == null || seconds <= 0) return "";
   const mm = Math.floor(seconds / 60);
   const ss = Math.round(seconds % 60);
@@ -138,7 +138,7 @@ function secondsToMmss(seconds: number | null): string {
  * "m:ss" | "mm:ss" → segundos. Devuelve null si está vacío, "invalid" si no
  * parsea. Acepta también "ss" suelto (sin minutos) por comodidad.
  */
-function mmssToSeconds(value: string): number | null | "invalid" {
+export function mmssToSeconds(value: string): number | null | "invalid" {
   const trimmed = value.trim();
   if (trimmed === "") return null;
   const parts = trimmed.split(":");

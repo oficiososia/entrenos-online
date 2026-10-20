@@ -25,6 +25,8 @@ import {
   tablaDeVolumenes,
   textoDeDelta,
   textoDeDeltaHoras,
+  conUnidad,
+  textoDePctDelta,
   textoDeDeltaSesiones,
   textoDeHoras,
   textoDeKm,
@@ -481,5 +483,18 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
     expect(t.filas[1].plan).toBeNull();
     expect(tabla({ asignaciones: null }).total.plan).toBeNull();
     expect(tabla({ asignaciones: null }).filas.every((f) => f.plan === null)).toBe(true);
+  });
+});
+
+describe("la fila Δ — cada diferencia con la unidad de su columna y su %", () => {
+  it("unidad pegada al número; «—» se queda solo", () => {
+    expect(conUnidad("-17:28", "h")).toBe("-17:28 h");
+    expect(conUnidad("-80", "km")).toBe("-80 km");
+    expect(conUnidad("—", "km")).toBe("—");
+  });
+  it("el % frente al anterior; sin base, nada", () => {
+    expect(textoDePctDelta(79229, 159560)).toBe("-50 %");
+    expect(textoDePctDelta(12, 10)).toBe("+20 %");
+    expect(textoDePctDelta(5, 0)).toBe("");
   });
 });

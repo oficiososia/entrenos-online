@@ -38,8 +38,13 @@
  *   5. Con las sesiones ya guardadas, la potencia de los ficheros de entreno
  *      (`guardarEntrenosEnOrden`): el servidor casa cada fichero con su sesión
  *      GUARDADA. Si las sesiones se paran, la potencia espera.
+ *   5b. Con las sesiones guardadas, las COMPETICIONES detectadas
+ *      (`guardarCompeticionesEnOrden`): las de confianza alta y las que el
+ *      entrenador marcó en la pasada, atleta a atleta, como carreras suyas.
+ *      Si las sesiones se paran, esperan.
  *   6. Al terminar (o parar), se vuelve a leer el cruce: las huellas guardadas
- *      (las de lo hecho y las del corpus) ya cuentan como «ya estaban».
+ *      (las de lo hecho y las del corpus) ya cuentan como «ya estaban», y las
+ *      competiciones guardadas, como «ya estaba».
  *
  * «Ya estaban» del resultado es el de la tarjeta: lo que ya estaba no viaja, y
  * cada atleta empieza el resultado con esa cuenta (`planDeGuardado`).
@@ -82,6 +87,7 @@ import {
 import { guardarEnOrden, vacioDe, type OpcionesDeGuardado, type TrabajoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
 import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
 import {
+  competicionesQueEntran,
   pasadaEnSeco,
   planDeGuardado,
   temporadasConPlanificadas,
@@ -96,13 +102,22 @@ import {
   type FicheroConEntrenos,
 } from "@/lib/importacion-tp/pasada-entrenos";
 import { resumenDeLaPasada } from "@/lib/importacion-tp/resumen";
+import type { FicheroParaDetectar } from "@/lib/importacion-tp/competiciones";
+import {
+  guardarCompeticionesEnOrden,
+  type TrabajoDeCompeticiones,
+} from "@/lib/importacion-tp/competiciones-en-orden";
 import { trocearSesiones } from "@/lib/importacion-tp/sesiones";
 import type { EstadoDeLaTablaDeSesiones } from "@/lib/importacion-tp/sesiones-core";
 import {
   aplicarImportacionAction,
+  calcularUmbralesDelImportadoAction,
+  guardarCompeticionesAction,
   guardarEntrenosAction,
   guardarSesionesAction,
 } from "@/app/(app)/athletes/importar/importar-actions";
+import { CompeticionesGuardadas, competicionesGuardadas, type EstadoDeCompeticiones } from "./competiciones-guardadas";
+import { UmbralesCalculados, type EstadoDeUmbrales } from "./umbrales-calculados";
 import { ImportacionesAnteriores } from "./importaciones-anteriores";
 import { PasoAtletas } from "./paso-atletas";
 import { PasoFicheros, type FicheroConAsignacion, type FicheroEnPantalla } from "./paso-ficheros";
@@ -148,13 +163,16 @@ interface TrabajoEnCurso {
   trabajos: TrabajoDeAtleta[];
   /** La potencia de los ficheros de entreno, que va DESPUÉS de las sesiones. */
   entrenos: TrabajoDeEntrenos[];
+  /** Las competiciones detectadas que se guardan, DESPUÉS de las sesiones. */
+  competiciones: TrabajoDeCompeticiones[];
   avisos: string[];
 }
 
 /** Por dónde seguir al reintentar: las sesiones (y luego la potencia) o solo la potencia. */
 type Reanudar =
   | { sesiones: NonNullable<OpcionesDeGuardado["reanudar"]> }
-  | { entrenos: { porAtleta: readonly EntrenosDeAtletaGuardados[]; atleta: number; llamada: number } };
+  | { entrenos: { porAtleta: readonly EntrenosDeAtletaGuardados[]; atleta: number; llamada: number } }
+  | { competiciones: true };
 
 export function ImportarTp({
   roster,
@@ -181,6 +199,10 @@ export function ImportarTp({
   const [resultado, setResultado] = React.useState<ResultadoAplicar | null>(null);
   const [guardado, setGuardado] = React.useState<EstadoDeSesiones | null>(null);
   const [potencia, setPotencia] = React.useState<EstadoDePotencia | null>(null);
+  const [competiciones, setCompeticiones] = React.useState<EstadoDeCompeticiones | null>(null);
+  const [umbrales, setUmbrales] = React.useState<EstadoDeUmbrales | null>(null);
+  /** Las competiciones no seguras que el entrenador ha marcado para guardar (`claveDeCompeticion`). */
+  const [marcadas, setMarcadas] = React.useState<ReadonlySet<string>>(() => new Set());
   const [creando, empezarACrear] = React.useTransition();
   const zonaDelResultado = React.useRef<HTMLDivElement>(null);
   const trabajoEnCurso = React.useRef<TrabajoEnCurso | null>(null);
@@ -350,7 +372,15 @@ export function ImportarTp({
     () =>
       new Map(
         [...cruces.datos].map(
-          ([id, c]) => [id, { hechas: new Set(c.huellas), planificadas: new Set(c.huellasPlanificadas) }] as const,
+          ([id, c]) =>
+            [
+              id,
+              {
+                hechas: new Set(c.huellas),
+                planificadas: new Set(c.huellasPlanificadas),
+                fechasDeCarreras: new Set(c.fechasDeCarreras ?? []),
+              },
+            ] as const,
         ),
       ),
     [cruces.datos],
@@ -368,12 +398,6 @@ export function ImportarTp({
     return m;
   }, [ficherosLeidos, cruces.datos]);
 
-  const pasada = React.useMemo(
-    () => pasadaEnSeco(ficherosLeidos, yaImportadas, datosDelCruce),
-    [ficherosLeidos, yaImportadas, datosDelCruce],
-  );
-  const aGuardar = React.useMemo(() => planDeGuardado(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
-
   // Los ficheros de entreno (.FIT): de quién son y qué pasará con ellos.
   const ficherosConEntrenos = React.useMemo<FicheroConEntrenos[]>(
     () =>
@@ -384,6 +408,21 @@ export function ImportarTp({
       ),
     [ficheros, refsDeLaClave],
   );
+  // Los mismos, por atleta, para la cadena multideporte del detector de competiciones.
+  const ficherosParaDetectar = React.useMemo(() => {
+    const m = new Map<string, FicheroParaDetectar[]>();
+    for (const f of ficherosConEntrenos) {
+      if (!f.atletaRef) continue;
+      m.set(f.atletaRef, [...(m.get(f.atletaRef) ?? []), ...f.entrenos]);
+    }
+    return m;
+  }, [ficherosConEntrenos]);
+
+  const pasada = React.useMemo(
+    () => pasadaEnSeco(ficherosLeidos, yaImportadas, datosDelCruce, ficherosParaDetectar),
+    [ficherosLeidos, yaImportadas, datosDelCruce, ficherosParaDetectar],
+  );
+  const aGuardar = React.useMemo(() => planDeGuardado(ficherosLeidos, yaImportadas), [ficherosLeidos, yaImportadas]);
   const entrenos = React.useMemo(() => {
     const m = new Map<string, EntrenosDeAtleta | null>();
     for (const ref of new Set(ficherosConEntrenos.flatMap((f) => (f.atletaRef ? [f.atletaRef] : [])))) {
@@ -406,8 +445,9 @@ export function ImportarTp({
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
   const planificadasNuevas = pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0);
   const temporadasNuevas = temporadasConPlanificadas(pasada);
+  const competicionesNuevas = pasada.atletas.reduce((n, a) => n + competicionesQueEntran(a, marcadas).length, 0);
   const hayFilasNuevas = sesionesNuevas > 0 || planificadasNuevas > 0;
-  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0;
+  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0 || competicionesNuevas > 0;
 
   const nombres = React.useMemo(() => {
     const m = new Map<string, NombreDeAtleta>();
@@ -446,10 +486,13 @@ export function ImportarTp({
    */
   async function guardarLasSesiones(trabajo: TrabajoEnCurso, reanudar?: Reanudar) {
     trabajoEnCurso.current = trabajo;
-    const { importacionId, trabajos, entrenos: deEntrenos, avisos } = trabajo;
+    const { importacionId, trabajos, entrenos: deEntrenos, competiciones: deCompeticiones, avisos } = trabajo;
 
     let parado = false;
-    if (trabajos.length > 0 && !(reanudar && "entrenos" in reanudar)) {
+    // Los atletas a los que esta importación ha guardado algo: al terminar, sus umbrales.
+    const tocados = new Map<string, string>();
+    const soloCompeticiones = reanudar !== undefined && "competiciones" in reanudar;
+    if (trabajos.length > 0 && !(reanudar && "entrenos" in reanudar) && !soloCompeticiones) {
       const desde = reanudar && "sesiones" in reanudar ? reanudar.sesiones : undefined;
       setGuardado({
         fase: "trabajando",
@@ -471,9 +514,10 @@ export function ImportarTp({
         avisos,
       });
       parado = salida.parada !== null;
+      for (const a of salida.porAtleta) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
     }
 
-    if (!parado && deEntrenos.length > 0) {
+    if (!parado && deEntrenos.length > 0 && !soloCompeticiones) {
       const desde = reanudar && "entrenos" in reanudar ? reanudar.entrenos : undefined;
       setPotencia({ fase: "trabajando", porAtleta: desde ? [...desde.porAtleta] : deEntrenos.map(entrenosVaciosDe), parada: null });
       const salida = await guardarEntrenosEnOrden(importacionId, deEntrenos, guardarEntrenosAction, {
@@ -481,6 +525,41 @@ export function ImportarTp({
         alProgresar: (porAtleta) => setPotencia({ fase: "trabajando", porAtleta: [...porAtleta], parada: null }),
       });
       setPotencia({ fase: salida.parada ? "parado" : "terminado", porAtleta: salida.porAtleta, parada: salida.parada });
+      for (const a of salida.porAtleta) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
+    }
+
+    // Las competiciones, con las sesiones ya guardadas (reintentar no duplica: casan por fecha).
+    if (!parado && deCompeticiones.length > 0) {
+      setCompeticiones({ fase: "trabajando", porAtleta: [], parada: null });
+      const salida = await guardarCompeticionesEnOrden(importacionId, deCompeticiones, guardarCompeticionesAction);
+      setCompeticiones({ fase: salida.parada ? "parado" : "terminado", porAtleta: salida.porAtleta, parada: salida.parada });
+      if (salida.parada) parado = true;
+    }
+
+    // Los umbrales de cada temporada de su histórico (la misma función que el botón «Calcular» de la ficha) y
+    // el TSS con ellos. Uno a uno y solo si nada se paró; si uno falla, se dice y la importación sigue siendo buena.
+    if (!parado) {
+      // Al reanudar solo la potencia o solo las competiciones, lo ya guardado antes está en el estado de la pantalla.
+      if (reanudar && ("entrenos" in reanudar || soloCompeticiones)) {
+        for (const a of guardado?.porAtleta ?? []) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
+      }
+      if (soloCompeticiones) {
+        for (const a of potencia?.porAtleta ?? []) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
+      }
+    }
+    if (!parado && tocados.size > 0) {
+      const porAtleta: EstadoDeUmbrales["porAtleta"] = [];
+      for (const [atletaId, nombre] of tocados) {
+        setUmbrales({ fase: "trabajando", enCurso: nombre, porAtleta: [...porAtleta] });
+        let resultado: Awaited<ReturnType<typeof calcularUmbralesDelImportadoAction>>;
+        try {
+          resultado = await calcularUmbralesDelImportadoAction(importacionId, atletaId);
+        } catch (e) {
+          resultado = { ok: false, error: e instanceof Error ? e.message : "no he podido hablar con el servidor" };
+        }
+        porAtleta.push({ atletaId, nombre, resultado });
+      }
+      setUmbrales({ fase: "terminado", enCurso: null, porAtleta });
     }
 
     // Las huellas guardadas cuentan ya como «ya estaban», y las listas del servidor cambian.
@@ -502,10 +581,26 @@ export function ImportarTp({
     const planDeEntrenos = [...entrenos]
       .filter(([, e]) => (e?.aGuardar ?? 0) > 0)
       .map(([ref]) => ({ ref, entrenos: entrenosAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
-    const conFicheros = plan.some((p) => p.sesiones.length > 0);
+    // Las competiciones que se guardan: las seguras y las marcadas, tal como están AHORA.
+    const planDeCompeticiones = pasada.atletas
+      .map((t) => ({
+        ref: t.atletaRef,
+        nombre: nombres.get(t.atletaRef)?.nombre ?? "Atleta",
+        competiciones: competicionesQueEntran(t, marcadas).map(({ dia, tipo, duracionMin, tramos, confianza }) => ({
+          dia,
+          tipo,
+          duracionMin,
+          tramos,
+          confianza,
+        })),
+      }))
+      .filter((p) => p.competiciones.length > 0);
+    const conFicheros = plan.some((p) => p.sesiones.length > 0) || planDeCompeticiones.length > 0;
     empezarACrear(async () => {
       setGuardado(null);
       setPotencia(null);
+      setCompeticiones(null);
+      setUmbrales(null);
       try {
         const r = await aplicarImportacionAction({
           texto,
@@ -518,7 +613,7 @@ export function ImportarTp({
         setResultado(r);
         // Lo declarado vale para esta importación: otra pide su propia casilla.
         if (r.ok || r.importacionId) setConsentimiento(false);
-        if (!r.ok || (plan.length === 0 && planDeEntrenos.length === 0)) return;
+        if (!r.ok || (plan.length === 0 && planDeEntrenos.length === 0 && planDeCompeticiones.length === 0)) return;
 
         // Las líneas nuevas ya tienen id: se traducen sus referencias.
         const idDeLinea = new Map(r.atletas.map((a) => [a.linea, a.id]));
@@ -551,14 +646,32 @@ export function ImportarTp({
           }
           deEntrenos.push({ atletaId, nombre: p.nombre, llamadas: trocearEntrenos(p.entrenos) });
         }
-        if (trabajos.length === 0 && deEntrenos.length === 0) {
+        const deCompeticiones: TrabajoDeCompeticiones[] = [];
+        for (const p of planDeCompeticiones) {
+          const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
+          if (!atletaId) {
+            avisos.push(
+              `No he guardado las competiciones de ${p.nombre}: al crear los atletas esa línea ya existía. Elige su atleta en el paso 2 e importa de nuevo.`,
+            );
+            continue;
+          }
+          deCompeticiones.push({ atletaId, nombre: p.nombre, competiciones: p.competiciones });
+        }
+        if (trabajos.length === 0 && deEntrenos.length === 0 && deCompeticiones.length === 0) {
           setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
           return;
         }
         if (trabajos.length === 0 && avisos.length > 0) {
           setGuardado({ fase: "terminado", progreso: null, porAtleta: [], parada: null, avisos });
         }
-        await guardarLasSesiones({ importacionId: r.importacionId, trabajos, entrenos: deEntrenos, avisos });
+        setMarcadas(new Set());
+        await guardarLasSesiones({
+          importacionId: r.importacionId,
+          trabajos,
+          entrenos: deEntrenos,
+          competiciones: deCompeticiones,
+          avisos,
+        });
       } catch (err) {
         setResultado({
           ok: false,
@@ -594,6 +707,14 @@ export function ImportarTp({
     });
   }
 
+  function reintentarLasCompeticiones() {
+    const trabajo = trabajoEnCurso.current;
+    if (!trabajo || competiciones?.fase !== "parado") return;
+    empezarACrear(async () => {
+      await guardarLasSesiones(trabajo, { competiciones: true });
+    });
+  }
+
   function empezarDeNuevo() {
     setTexto("");
     setSinCrear([]);
@@ -604,6 +725,9 @@ export function ImportarTp({
     setResultado(null);
     setGuardado(null);
     setPotencia(null);
+    setCompeticiones(null);
+    setUmbrales(null);
+    setMarcadas(new Set());
     trabajoEnCurso.current = null;
     olvidarCruces();
   }
@@ -674,6 +798,16 @@ export function ImportarTp({
         entrenos={entrenos}
         potenciasNuevas={potenciasNuevas}
         entrenosSinAtleta={entrenosSinAtleta}
+        competicionesNuevas={competicionesNuevas}
+        competicionesMarcadas={marcadas}
+        onMarcarCompeticion={(clave, marcada) =>
+          setMarcadas((antes) => {
+            const nuevo = new Set(antes);
+            if (marcada) nuevo.add(clave);
+            else nuevo.delete(clave);
+            return nuevo;
+          })
+        }
       />
 
       {resultado ? (
@@ -686,11 +820,26 @@ export function ImportarTp({
             onReintentarSesiones={reintentarLasSesiones}
             reintentando={creando}
             ademas={
-              potencia
+              potencia || competiciones || umbrales
                 ? {
-                    nodo: <PotenciaImportada estado={potencia} onReintentar={reintentarLaPotencia} reintentando={creando} />,
-                    guardado: potenciasGuardadas(potencia),
-                    trabajando: potencia.fase === "trabajando",
+                    nodo: (
+                      <>
+                        {potencia ? (
+                          <PotenciaImportada estado={potencia} onReintentar={reintentarLaPotencia} reintentando={creando} />
+                        ) : null}
+                        {competiciones ? (
+                          <CompeticionesGuardadas
+                            estado={competiciones}
+                            onReintentar={reintentarLasCompeticiones}
+                            reintentando={creando}
+                          />
+                        ) : null}
+                        {umbrales ? <UmbralesCalculados estado={umbrales} /> : null}
+                      </>
+                    ),
+                    guardado: potenciasGuardadas(potencia) + competicionesGuardadas(competiciones),
+                    trabajando:
+                      potencia?.fase === "trabajando" || competiciones?.fase === "trabajando" || umbrales?.fase === "trabajando",
                   }
                 : null
             }

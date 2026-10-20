@@ -665,3 +665,19 @@ export function textoDeDelta(actual: Suma, anterior: Suma, unidad: "m" | "km" = 
 export function textoDeDeltaSesiones(actual: number, anterior: number): string {
   return formatNumberConSigno(actual - anterior);
 }
+
+/**
+ * El Δ con su unidad («−17:28 h», «−80,3 km», «+2 ses»): la fila Δ va al pie
+ * de la tabla, lejos de su cabecera, y un número suelto no se lee («−79.488»
+ * eran metros de nado). «—» se queda solo.
+ */
+export function conUnidad(texto: string, unidad: string): string {
+  return texto === "—" || texto === "" ? texto : `${texto} ${unidad}`;
+}
+
+/** El Δ en %, frente al anterior («−50 %»); «» si el anterior es 0 (no hay base). */
+export function textoDePctDelta(actual: number, anterior: number): string {
+  if (!Number.isFinite(actual) || !Number.isFinite(anterior) || anterior <= 0) return "";
+  const pct = Math.round(((actual - anterior) / anterior) * 100);
+  return pct === 0 ? "0 %" : `${formatNumberConSigno(pct)} %`;
+}

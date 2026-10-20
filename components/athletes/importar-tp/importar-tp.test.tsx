@@ -7,6 +7,7 @@ import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
 import type { ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
 import type { ImportacionAnterior, LecturaDeAnteriores } from "@/lib/importacion-tp/anteriores";
 import { CONSENTIMIENTO_TEXTO, CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
+import { COLUMNAS_TP } from "@/lib/importacion-tp/filas";
 import { CUENTA_VACIA } from "@/lib/importacion-tp/sesiones";
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
 import { escalon, fitSintetico, gz, zipCon } from "@/tests/fixtures/fit-sintetico";
@@ -26,7 +27,9 @@ const aplicarAction = vi.fn();
 const deshacerAction = vi.fn();
 const guardarAction = vi.fn();
 const guardarEntrenosAction = vi.fn();
+const guardarCompeticionesAction = vi.fn();
 const cruceAction = vi.fn();
+const calcularUmbralesAction = vi.fn();
 const refresh = vi.fn();
 
 vi.mock("@/app/(app)/athletes/importar/importar-actions", () => ({
@@ -34,7 +37,9 @@ vi.mock("@/app/(app)/athletes/importar/importar-actions", () => ({
   deshacerImportacionAction: (...a: unknown[]) => deshacerAction(...a),
   guardarSesionesAction: (...a: unknown[]) => guardarAction(...a),
   guardarEntrenosAction: (...a: unknown[]) => guardarEntrenosAction(...a),
+  guardarCompeticionesAction: (...a: unknown[]) => guardarCompeticionesAction(...a),
   cruceAction: (...a: unknown[]) => cruceAction(...a),
+  calcularUmbralesDelImportadoAction: (...a: unknown[]) => calcularUmbralesAction(...a),
 }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh }) }));
 
@@ -129,6 +134,12 @@ beforeEach(() => {
   deshacerAction.mockReset();
   guardarAction.mockReset();
   cruceAction.mockReset();
+  calcularUmbralesAction.mockReset();
+  calcularUmbralesAction.mockResolvedValue({
+    ok: true,
+    temporadas: 2,
+    tss: { estado: "recalculado", actualizadas: 840, sinBase: 3, bloqueadas: 0 },
+  });
   refresh.mockReset();
   // Por defecto, un atleta que existe no tiene nada importado ni vivo ni umbrales.
   cruceAction.mockImplementation(async (ids: string[]) => ({
@@ -476,6 +487,7 @@ describe("Deshacer", () => {
       potenciasBorradas: 0,
       planificadasBorradas: 14,
       temporadasBorradas: 2,
+      competicionesBorradas: 0,
       atletasBorrados: 2,
       gruposBorrados: 1,
       conservados: [{ tipo: "atleta", id: "x", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -618,6 +630,7 @@ describe("Importaciones anteriores — lo que SIGUE en tu lista tras deshacer (s
         potenciasBorradas: 0,
         planificadasBorradas: 0,
         temporadasBorradas: 0,
+        competicionesBorradas: 0,
         atletasBorrados: 0,
         gruposBorrados: 1,
         conservados: [{ tipo: "atleta", id: "a-1", nombre: "Ana Muestra", motivo: "ya tiene cuenta (se registró con su email)" }],
@@ -822,12 +835,13 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     expect(within(tarjeta).queryByTestId("tss-frente-a-tp")).toBeNull();
   });
 
-  it("un atleta NUEVO: sin carga hasta que tenga umbrales, y no se pregunta nada al servidor", async () => {
+  it("un atleta NUEVO: la carga se cuenta con los umbrales que se calcularán al terminar, y no se pregunta nada al servidor", async () => {
     pintar();
     escribir("Ana;Muestra");
     await elegirFicheros(archivo(ZIP_1));
     const tarjeta = within(pasoPasada()).getByTestId("tarjeta-de-atleta");
-    expect(within(tarjeta).getByTestId("sin-carga").textContent).toMatch(/Sin carga hasta que tenga umbrales/);
+    expect(within(tarjeta).getByTestId("carga-del-cruce").textContent).toMatch(/umbrales que se calcularán de su histórico al terminar/);
+    expect(within(tarjeta).getByTestId("carga-prevista")).toBeTruthy();
     expect(within(tarjeta).getByTestId("cruce").textContent).toMatch(/Entran solas9/);
     expect(cruceAction).not.toHaveBeenCalled();
   });
@@ -1405,5 +1419,161 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
     // Solo se vuelve a mandar la potencia: la importación no se vuelve a crear.
     expect(guardarEntrenosAction).toHaveBeenCalledTimes(2);
     expect(aplicarAction).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("competiciones probables (F2 + F3): en la pasada y al importar", () => {
+  const ZIP_CSV = "WorkoutExport-Ortiz-Mario-2025-10-01-2026-06-30.zip";
+
+  /** Un workouts.csv INVENTADO: 30 rodajes planificados, un 10K sin plan (32 min) y un 5K sin plan (15 min). */
+  function zipDeResumen(): File {
+    const fila = (dia: string, titulo: string, horas: number, metros: number, plan: boolean) => {
+      const c: Record<string, string> = Object.fromEntries(COLUMNAS_TP.map((k) => [k, ""]));
+      Object.assign(c, { WorkoutDay: dia, WorkoutType: "Run", Title: titulo, TimeTotalInHours: String(horas), DistanceInMeters: String(metros) });
+      if (plan) c.PlannedDuration = String(horas);
+      return COLUMNAS_TP.map((k) => c[k]).join(",");
+    };
+    const lineas = [
+      COLUMNAS_TP.join(","),
+      ...Array.from({ length: 30 }, (_, i) => fila(`2025-10-${String(1 + i).padStart(2, "0")}`, "Rodaje", 50 / 60, 8000 + (i % 5) * 500, true)),
+      fila("2026-06-07", "Running", 32 / 60, 10_000, false),
+      fila("2026-02-08", "Running", 15 / 60, 4500, false),
+    ];
+    const bytes = zipCon([{ nombre: "workouts.csv", bytes: lineas.join("\n") }]);
+    const f = new File([bytes.slice().buffer], ZIP_CSV);
+    if (typeof f.arrayBuffer !== "function") {
+      Object.defineProperty(f, "arrayBuffer", { value: async () => bytes.slice().buffer });
+    }
+    return f;
+  }
+
+  beforeEach(() => {
+    guardarCompeticionesAction.mockReset();
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      atletas: ids.map((atletaId) => ({ atletaId, vivas: [], huellas: [], huellasPlanificadas: [], umbrales: SIN_UMBRALES, fechasDeCarreras: [] })),
+    }));
+  });
+
+  it("la tarjeta las enseña: la segura «sola», la otra con su casilla", async () => {
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    const tabla = await within(pasoPasada()).findByTestId("competiciones");
+    expect(tabla.textContent).toMatch(/2 competiciones probables · 1 entra sola/);
+    const filas = within(tabla).getAllByTestId("competicion");
+    expect(filas.map((f) => f.getAttribute("data-confianza"))).toEqual(["media", "alta"]);
+    expect(filas[1].textContent).toMatch(/7 jun 2026.*Carrera a pie.*32 min.*rápida sin plan.*alta.*sola/);
+    expect(within(filas[0]).getByTestId("casilla-competicion")).toBeTruthy();
+  });
+
+  it("importar guarda la segura y la marcada, después de las sesiones; el resultado lo cuenta", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    guardarCompeticionesAction.mockResolvedValue({ ok: true, guardadas: 2, yaEstaban: 0 });
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    const tabla = await within(pasoPasada()).findByTestId("competiciones");
+    fireEvent.click(within(tabla).getByTestId("casilla-competicion"));
+    expect(screen.getByTestId("competiciones-nuevas").textContent).toMatch(/2 competiciones/);
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+
+    await waitFor(() => expect(guardarCompeticionesAction).toHaveBeenCalledTimes(1));
+    expect(guardarAction).toHaveBeenCalled();
+    const [importacionId, atletaId, enviadas] = guardarCompeticionesAction.mock.calls[0];
+    expect([importacionId, atletaId]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
+    expect(enviadas).toEqual([
+      { dia: "2026-02-08", tipo: "carrera_a_pie", duracionMin: 15, tramos: "C", confianza: "media" },
+      { dia: "2026-06-07", tipo: "carrera_a_pie", duracionMin: 32, tramos: "C", confianza: "alta" },
+    ]);
+    const total = await screen.findByTestId("total-de-competiciones");
+    expect(total.textContent).toMatch(/2 competiciones guardadas/);
+  });
+
+  it("sin marcar la dudosa solo viaja la segura; la que ya tiene carrera ese día no viaja", async () => {
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      atletas: ids.map((atletaId) => ({ atletaId, vivas: [], huellas: [], huellasPlanificadas: [], umbrales: SIN_UMBRALES, fechasDeCarreras: ["2026-06-07"] })),
+    }));
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    const tabla = await within(pasoPasada()).findByTestId("competiciones");
+    await waitFor(() => expect(tabla.textContent).toMatch(/ya estaba/));
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+    await waitFor(() => expect(guardarAction).toHaveBeenCalled());
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(guardarCompeticionesAction).not.toHaveBeenCalled();
+  });
+
+  it("al terminar calcula los umbrales de cada atleta guardado (después de las competiciones) y lo cuenta en una línea", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    guardarCompeticionesAction.mockResolvedValue({ ok: true, guardadas: 1, yaEstaban: 0 });
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    await within(pasoPasada()).findByTestId("competiciones");
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+
+    const linea = await screen.findByTestId("umbrales-de-atleta");
+    expect(calcularUmbralesAction).toHaveBeenCalledTimes(1);
+    expect(calcularUmbralesAction.mock.calls[0]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
+    expect(guardarCompeticionesAction.mock.invocationCallOrder[0]).toBeLessThan(calcularUmbralesAction.mock.invocationCallOrder[0]);
+    expect(linea.textContent).toMatch(/Umbrales de 2 temporadas calculados de su histórico · TSS recalculado en 840 sesiones · 3 sesiones sin base/);
+  });
+
+  it("si el cálculo de umbrales falla, la importación sigue siendo buena y la línea lo dice (con el camino a la ficha)", async () => {
+    calcularUmbralesAction.mockResolvedValue({ ok: false, error: "No hay actividades de las que sacar umbrales." });
+    guardarCompeticionesAction.mockResolvedValue({ ok: true, guardadas: 1, yaEstaban: 0 });
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    await within(pasoPasada()).findByTestId("competiciones");
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+
+    const linea = await screen.findByTestId("umbrales-de-atleta");
+    expect(linea.textContent).toMatch(/No he podido calcular sus umbrales \(No hay actividades de las que sacar umbrales\)/);
+    expect(linea.textContent).toMatch(/Las sesiones están guardadas.*«Calcular» en su ficha/);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(screen.queryByTestId("error-de-crear")).toBeNull();
+  });
+
+  it("si el servidor revienta (excepción), tampoco se traga: la línea sale y la importación termina", async () => {
+    calcularUmbralesAction.mockRejectedValue(new Error("fetch failed"));
+    guardarCompeticionesAction.mockResolvedValue({ ok: true, guardadas: 1, yaEstaban: 0 });
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockImplementation(guardaBien);
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    await within(pasoPasada()).findByTestId("competiciones");
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+    const linea = await screen.findByTestId("umbrales-de-atleta");
+    expect(linea.textContent).toMatch(/fetch failed/);
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+  });
+
+  it("si las sesiones se paran a medias, NO se calculan umbrales", async () => {
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarAction.mockResolvedValue({ ok: false, error: "se cortó", guardadas: 0, yaEstaban: 0, descartadas: 0, planificadas: 0, planificadasYaEstaban: 0, temporadas: [] });
+    pintar();
+    await elegirFicheros(zipDeResumen());
+    await within(pasoPasada()).findByTestId("competiciones");
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+    await waitFor(() => expect(guardarAction).toHaveBeenCalled());
+    await waitFor(() => expect(refresh).toHaveBeenCalled());
+    expect(calcularUmbralesAction).not.toHaveBeenCalled();
   });
 });

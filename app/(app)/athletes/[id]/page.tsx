@@ -60,6 +60,8 @@ import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposa
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import { textosDeCambiosPrevios } from "@/lib/athletes/umbrales-con-fecha";
 import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
+import { leerUmbralesPorTemporada } from "@/lib/athletes/umbrales-por-temporada-queries";
+import { UmbralesPorTemporada } from "@/components/athletes/umbrales-por-temporada";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
@@ -125,6 +127,7 @@ export default async function AthleteProfilePage({
     fotosDeUmbrales,
     tecnicaNatacion,
     piscinaNatacion,
+    umbralesPorTemporada,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -185,6 +188,8 @@ export default async function AthleteProfilePage({
     createClient().then((supabase) => leerTecnicaNatacion(supabase, "athletes", id)),
     // Su piscina, 25 o 50 (fail-soft: sin la columna, `pendiente`).
     createClient().then((supabase) => leerPiscinaNatacion(supabase, "athletes", id)),
+    // Los umbrales de cada temporada del histórico (sin la migración, ninguno).
+    createClient().then((supabase) => leerUmbralesPorTemporada(supabase, id)),
   ]);
 
   const periodizations = periodizacionesRes.rows;
@@ -689,6 +694,20 @@ export default async function AthleteProfilePage({
                     )
                   }
                 />
+                {/* Los de cada temporada del histórico: el TSS de lo importado
+                    usa el de su temporada; los de arriba (hoy) no se tocan.
+                    Sin la migración no sale; un fallo de lectura se dice. */}
+                {umbralesPorTemporada.ok ? (
+                  umbralesPorTemporada.sinMigracion ? null : (
+                    <div className="mt-3 border-t border-border pt-3">
+                      <UmbralesPorTemporada athleteId={athlete.id} temporadas={umbralesPorTemporada.temporadas} />
+                    </div>
+                  )
+                ) : (
+                  <p role="alert" className="mt-3 text-sm text-destructive">
+                    No se pudieron leer los umbrales por temporada: {umbralesPorTemporada.error}
+                  </p>
+                )}
               </CardContent>
             </Card>
 

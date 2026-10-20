@@ -67,11 +67,8 @@ export function FormaPrevista({
     <ChartReadout
       textos={textos}
       xs={semanas.map((_, i) => (i + 0.5) / n)}
-      pista=""
       // El dedo en horizontal desplaza la tabla (como en el resto de filas); tocar lee la semana.
       marcoClassName="touch-auto! [&>svg]:block"
-      // La línea de lectura se queda a la vista aunque la tabla se haya desplazado.
-      className="[&>p]:sticky [&>p]:left-28 [&>p]:w-max [&>p]:px-1"
     >
       <svg
         viewBox={`0 0 ${W} ${H}`}

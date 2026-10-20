@@ -1,0 +1,50 @@
+"use server";
+
+/**
+ * Server actions de los umbrales de cada temporada del histórico: «Calcular»
+ * (`calcularDelHistorico`) y corregir un valor a mano (`corregirUmbralTemporada`).
+ * Finas: validan el borde y delegan en `lib/athletes/umbrales-por-temporada-queries.ts`.
+ * Los umbrales de hoy no se tocan.
+ *
+ * Las llama `components/athletes/umbrales-por-temporada.tsx`.
+ */
+
+import { revalidatePath } from "next/cache";
+
+import { requireUser } from "@/lib/auth";
+import { createClient } from "@/lib/supabase/server";
+import {
+  calcularUmbralesPorTemporada,
+  corregirUmbralDeTemporada,
+  type ResultadoCalcular,
+  type ResultadoCorregir,
+} from "@/lib/athletes/umbrales-por-temporada-queries";
+import { esColumnaDelTss } from "@/lib/athletes/umbrales-con-fecha";
+
+function revalidar(athleteId: string): void {
+  revalidatePath(`/athletes/${athleteId}`, "page");
+  revalidatePath(`/athletes/${athleteId}/analysis`, "page");
+}
+
+export async function calcularDelHistorico(input: { athleteId: string }): Promise<ResultadoCalcular> {
+  await requireUser();
+  const supabase = await createClient();
+  const r = await calcularUmbralesPorTemporada(supabase, input.athleteId);
+  if (r.ok) revalidar(input.athleteId);
+  return r;
+}
+
+export async function corregirUmbralTemporada(input: {
+  athleteId: string;
+  desde: string;
+  columna: string;
+  valor: number | null;
+}): Promise<ResultadoCorregir> {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(input.desde)) return { ok: false, error: "Temporada no válida." };
+  if (!esColumnaDelTss(input.columna)) return { ok: false, error: "Columna no válida." };
+  await requireUser();
+  const supabase = await createClient();
+  const r = await corregirUmbralDeTemporada(supabase, input.athleteId, input.desde, input.columna, input.valor);
+  if (r.ok) revalidar(input.athleteId);
+  return r;
+}

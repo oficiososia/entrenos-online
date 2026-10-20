@@ -18,6 +18,8 @@ import {
   textoDeDelta,
   textoDeDeltaHoras,
   textoDeDeltaSesiones,
+  conUnidad,
+  textoDePctDelta,
   textoDeHoras,
   textoDeKm,
   textoDeMetros,
@@ -98,6 +100,10 @@ interface Columna {
   /** Sin `plan`, la columna no lo tiene (el D+, «otros»). */
   plan?: (v: Volumenes, modo: Modo) => string;
   delta: (actual: Volumenes, anterior: Volumenes) => string;
+  /** La unidad que acompaña a su Δ («h», «km», «m», «ses», «TSS»): la fila Δ va lejos de la cabecera. */
+  unidad: string;
+  /** El número de la columna, para el % de su Δ. */
+  num: (v: Volumenes) => number;
 }
 
 interface Grupo {
@@ -112,23 +118,31 @@ const horas = (c: ColumnaDeVolumen): Columna => ({
   hecho: (v) => textoDeHoras(v.columnas[c].segundos),
   plan: (v) => textoDeHoras(v.columnas[c].segundos),
   delta: (a, b) => textoDeDeltaHoras(a.columnas[c].segundos, b.columnas[c].segundos),
+  unidad: "h",
+  num: (v) => v.columnas[c].segundos.valor,
 });
 const sesiones = (c: ColumnaDeVolumen): Columna => ({
   cab: "ses",
   hecho: (v, modo) => textoDeSesiones(v.columnas[c].sesiones, modo === "media"),
   plan: (v, modo) => textoDeSesiones(v.columnas[c].sesiones, modo === "media"),
   delta: (a, b) => textoDeDeltaSesiones(a.columnas[c].sesiones, b.columnas[c].sesiones),
+  unidad: "ses",
+  num: (v) => v.columnas[c].sesiones,
 });
 const km = (c: ColumnaDeVolumen): Columna => ({
   cab: "km",
   hecho: (v) => textoDeKm(v.columnas[c].metros),
   plan: (v) => textoDeKm(v.columnas[c].metros),
   delta: (a, b) => textoDeDelta(a.columnas[c].metros, b.columnas[c].metros, "km"),
+  unidad: "km",
+  num: (v) => v.columnas[c].metros.valor,
 });
 const desnivel = (c: ColumnaDeVolumen): Columna => ({
   cab: "D+",
   hecho: (v) => textoDeMetros(v.columnas[c].desnivel),
   delta: (a, b) => textoDeDelta(a.columnas[c].desnivel, b.columnas[c].desnivel),
+  unidad: "m",
+  num: (v) => v.columnas[c].desnivel.valor,
 });
 
 function grupos(hayOtros: boolean): Grupo[] {
@@ -143,6 +157,8 @@ function grupos(hayOtros: boolean): Grupo[] {
           hecho: (v) => textoDeMetros(v.columnas.natacion.metros),
           plan: (v) => textoDeMetros(v.columnas.natacion.metros),
           delta: (a, b) => textoDeDelta(a.columnas.natacion.metros, b.columnas.natacion.metros),
+          unidad: "m",
+          num: (v) => v.columnas.natacion.metros.valor,
         },
         sesiones("natacion"),
       ],
@@ -164,18 +180,24 @@ function grupos(hayOtros: boolean): Grupo[] {
         hecho: (v) => textoDeHoras(v.segundos),
         plan: (v) => textoDeHoras(v.segundos),
         delta: (a, b) => textoDeDeltaHoras(a.segundos, b.segundos),
+        unidad: "h",
+        num: (v) => v.segundos.valor,
       },
       {
         cab: "ses",
         hecho: (v, modo) => textoDeSesiones(v.sesiones, modo === "media"),
         plan: (v, modo) => textoDeSesiones(v.sesiones, modo === "media"),
         delta: (a, b) => textoDeDeltaSesiones(a.sesiones, b.sesiones),
+        unidad: "ses",
+        num: (v) => v.sesiones,
       },
       {
         cab: "TSS",
         hecho: (v, modo) => textoDeTss(v.tss, { conSin: modo === "fila" }),
         plan: (v, modo) => textoDeTss(v.tss, { conSin: modo === "fila" }),
         delta: (a, b) => textoDeDelta(a.tss, b.tss),
+        unidad: "TSS",
+        num: (v) => v.tss.valor,
       },
     ],
   });
@@ -259,7 +281,12 @@ function FilaDelta({ actual, anterior, lista }: { actual: Volumenes; anterior: V
           const sinNada = g.deporte != null && actual.columnas[g.deporte].sesiones === 0 && anterior.columnas[g.deporte].sesiones === 0;
           return (
             <td key={`${g.titulo}-${c.cab}`} className={cn(CELL_CLS, NUM_CLS, "font-medium", i === 0 && BLOCK_START_CLS)}>
-              {sinNada ? null : c.delta(actual, anterior)}
+              {sinNada ? null : (
+                <>
+                  <div className="leading-tight">{conUnidad(c.delta(actual, anterior), c.unidad)}</div>
+                  <div className={cn("leading-tight font-normal", PLAN_CLS)}>{textoDePctDelta(c.num(actual), c.num(anterior))}</div>
+                </>
+              )}
             </td>
           );
         }),

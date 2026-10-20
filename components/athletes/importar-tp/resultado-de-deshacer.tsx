@@ -34,6 +34,11 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
         {resultado.temporadasBorradas > 0
           ? ` (${plural(resultado.temporadasBorradas, "temporada", "temporadas")} del corpus)`
           : ""}
+        {resultado.competicionesBorradas > 0 ? (
+          <span data-testid="competiciones-borradas">
+            , {plural(resultado.competicionesBorradas, "competición borrada", "competiciones borradas")}
+          </span>
+        ) : null}
         , {plural(resultado.atletasBorrados, "atleta borrado", "atletas borrados")} y{" "}
         {plural(resultado.gruposBorrados, "grupo borrado", "grupos borrados")}. Los grupos de quien se movió han
         vuelto a como estaban.
@@ -44,7 +49,7 @@ export function ResultadoDeDeshacer({ resultado }: { resultado: DeshechoOk }) {
             {resultado.conservados.map((c) => (
               <li key={`${c.tipo}-${c.id}`}>
                 <span className="font-medium text-foreground">
-                  {c.tipo === "atleta" ? "Atleta" : "Grupo"} {c.nombre}
+                  {c.tipo === "atleta" ? "Atleta" : c.tipo === "carrera" ? "Carrera" : "Grupo"} {c.nombre}
                 </span>
                 : {c.motivo}.
               </li>

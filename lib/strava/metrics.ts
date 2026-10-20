@@ -695,13 +695,21 @@ export function arranqueDelPmc(hoyIso: string): string {
  * El PMC de una serie (la global, o la de una disciplina) desde el ARRANQUE
  * ÚNICO hasta hoy, ambos incluidos. `disciplina` ausente = global (la suma de
  * las tres).
+ *
+ * `desde`: un arranque ANTERIOR al único, solo para quien necesita el CTL de
+ * días más viejos que los que el arranque único calienta (la carga alrededor
+ * de una carrera de hace dos temporadas). Más calentamiento no cambia el CTL
+ * de hoy (el residuo de 545 días es `e^(−545/42)`, cero a la décima); uno
+ * POSTERIOR al único se ignora: nadie puede pedir un CTL más frío.
  */
 export function pmcDesdeElArranque(
   carga: ReadonlyMap<string, CargaDelDia>,
   hoyIso: string,
   disciplina?: DisciplinaPmc,
+  desdeAntes?: string,
 ): PmcPoint[] {
-  const desde = arranqueDelPmc(hoyIso);
+  const unico = arranqueDelPmc(hoyIso);
+  const desde = desdeAntes && desdeAntes < unico ? desdeAntes : unico;
   const serie: { date: string; tss: number }[] = [
     { date: desde, tss: 0 },
     { date: hoyIso, tss: 0 },

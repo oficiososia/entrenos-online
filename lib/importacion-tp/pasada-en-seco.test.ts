@@ -5,6 +5,8 @@ import { construirHuella, huellasDelFichero } from "./huella";
 import type { DatosDelCruce } from "./cruce";
 import { guardarEnOrden, type Guardar } from "./guardar-en-orden";
 import {
+  claveDeCompeticion,
+  competicionesQueEntran,
   pasadaEnSeco,
   planDeGuardado,
   temporadasConPlanificadas,
@@ -189,10 +191,10 @@ describe("pasadaEnSeco — el cruce con lo que el atleta ya tiene", () => {
     expect(t.cruce).toMatchObject({ fundidas: 0, solas: 2 });
   });
 
-  it("un atleta nuevo (ref de línea) con un cruce vacío: todo solo y sin carga hasta tener umbrales", () => {
+  it("un atleta nuevo (ref de línea) con un cruce vacío: todo solo y con la carga prevista de los umbrales que se calcularán", () => {
     const cruces = new Map<string, DatosDelCruce>([["linea:1:ana", { vivas: [], umbrales: null }]]);
     const [t] = pasadaEnSeco([f("a.zip", "linea:1:ana", filas)], new Map(), cruces).atletas;
-    expect(t.cruce).toMatchObject({ fundidas: 0, solas: 3, conTss: 0, sinUmbrales: true });
+    expect(t.cruce).toMatchObject({ fundidas: 0, solas: 3, sinUmbrales: true, conPrevistos: true });
   });
 });
 
@@ -366,5 +368,104 @@ describe("«ya estaban»: la tarjeta de la pasada y el resultado de importar dic
     expect(llamar).not.toHaveBeenCalled();
     expect(resultado).toMatchObject({ completo: true, yaEstaban: tarjeta.hechasYaEstaban, planificadasYaEstaban: tarjeta.planificadasYaEstaban });
     expect(resultado).toMatchObject({ yaEstaban: 1, planificadasYaEstaban: 2 });
+  });
+});
+
+/* ------------------------------------------------------------------------ */
+/* F1 · la misma sesión en dos filas · F2 · las competiciones probables       */
+/* ------------------------------------------------------------------------ */
+
+/** Una carrera a pie hecha (datos inventados), con o sin plan. */
+function aPie(dia: string, titulo: string, min: number, metros: number, plan = false): FilaTp {
+  return {
+    dia,
+    tipo: "Run",
+    titulo,
+    descripcion: "",
+    planificado: plan ? { duracionH: min / 60, distanciaM: metros } : null,
+    hecho: { duracionH: min / 60, distanciaM: metros, comentarioAtleta: "", comentarioEntrenador: "" } as Hecho,
+    crudo: { Title: titulo, WorkoutType: "Run", WorkoutDay: dia },
+  };
+}
+
+describe("pasadaEnSeco — la misma sesión en dos filas (F1)", () => {
+  // El día del 10K: la fila planificada con el título de la prueba y la del reloj, «Running», sin plan.
+  const prueba = aPie("2026-01-11", "10K de la ciudad", 31.28, 10_100, true);
+  const reloj = aPie("2026-01-11", "Running", 31.29, 10_084);
+  const otra = aPie("2026-01-12", "Rodaje", 50, 9000, true);
+
+  it("entra una sola vez, la pasada lo dice, y solo viaja la planificada", () => {
+    const fs = [f("25-26.zip", "a1", [reloj, prueba, otra])];
+    const [t] = pasadaEnSeco(fs).atletas;
+    expect(t.hechasQueEntran).toBe(2);
+    expect(t.duplicadas).toEqual([{ dia: "2026-01-11", tipo: "Run" }]);
+    const plan = planDeGuardado(fs).get("a1")!;
+    expect(plan.sesiones.map((s) => s.crudo.Title)).toEqual(["10K de la ciudad", "Rodaje"]);
+  });
+
+  it("y la carga lo cuenta una vez: al cruce solo llega la que se queda", () => {
+    const [t] = pasadaEnSeco([f("x.zip", "a1", [reloj, prueba])], new Map(), new Map([["a1", { vivas: [], umbrales: null }]])).atletas;
+    expect(t.cruce?.solas).toBe(1);
+  });
+
+  it("si la del reloj ya entró en una importación de antes, la planificada no vuelve a meter la sesión", () => {
+    const fs = [f("x.zip", "a1", [reloj, prueba])];
+    const [hReloj] = huellasDelFichero("a1", [reloj]);
+    const ya = new Map([["a1", { hechas: new Set([hReloj]), planificadas: new Set<string>() }]]);
+    const [t] = pasadaEnSeco(fs, ya).atletas;
+    expect(t).toMatchObject({ hechasQueEntran: 0, hechasYaEstaban: 1, planificadasQueEntran: 1 });
+    // Viaja solo su parte planificada.
+    const plan = planDeGuardado(fs, ya).get("a1")!;
+    expect(plan.sesiones).toHaveLength(1);
+    expect(plan.sesiones[0].crudo.TimeTotalInHours).toBeUndefined();
+    expect(plan.yaEstabanSinViajar).toEqual({ hechas: 1, planificadas: 0 });
+  });
+});
+
+describe("pasadaEnSeco — las competiciones probables (F2)", () => {
+  const MIN = 60_000;
+  const fit = (dia: string, deporte: string, desdeMin: number, durMin: number) => ({
+    dia,
+    deporte,
+    inicioMs: Date.parse(`${dia}T08:00:00Z`) + desdeMin * MIN,
+    duracionS: durMin * 60,
+  });
+  // 30 rodajes planificados, de 2,7 a 3,3 m/s.
+  const rodajes = Array.from({ length: 30 }, (_, i) =>
+    aPie(`2025-10-${String(1 + i).padStart(2, "0")}`, `Rodaje ${i}`, 50, 8000 + (i % 5) * 500, true),
+  );
+  const filas = [...rodajes, aPie("2026-06-07", "Running", 32, 10_000), aPie("2026-02-08", "Running", 15, 4500)];
+  const ficheros = new Map([
+    ["a1", [fit("2025-06-15", "Swim", 0, 12), fit("2025-06-15", "Ride", 14, 32), fit("2025-06-15", "Run", 49, 17)]],
+  ]);
+
+  it("salen en la tarjeta: la cadena y el 10K entran solos; el 5K espera su casilla", () => {
+    const [t] = pasadaEnSeco([f("x.zip", "a1", filas)], new Map(), new Map(), ficheros).atletas;
+    expect(t.competiciones.map((c) => [c.dia, c.tipo, c.confianza, c.entraSola, c.yaEstaba])).toEqual([
+      ["2025-06-15", "triatlon", "alta", true, false],
+      ["2026-02-08", "carrera_a_pie", "media", false, false],
+      ["2026-06-07", "carrera_a_pie", "alta", true, false],
+    ]);
+    expect(competicionesQueEntran(t, new Set()).map((c) => c.dia)).toEqual(["2025-06-15", "2026-06-07"]);
+    expect(competicionesQueEntran(t, new Set([claveDeCompeticion("a1", "2026-02-08")])).map((c) => c.dia)).toEqual([
+      "2025-06-15",
+      "2026-02-08",
+      "2026-06-07",
+    ]);
+  });
+
+  it("la que ya tiene una carrera ese día sale como «ya estaba» y no entra", () => {
+    const ya = new Map([["a1", { hechas: new Set<string>(), planificadas: new Set<string>(), fechasDeCarreras: new Set(["2026-06-07"]) }]]);
+    const [t] = pasadaEnSeco([f("x.zip", "a1", filas)], ya, new Map(), ficheros).atletas;
+    expect(t.competiciones.find((c) => c.dia === "2026-06-07")?.yaEstaba).toBe(true);
+    expect(competicionesQueEntran(t, new Set([claveDeCompeticion("a1", "2026-06-07")])).map((c) => c.dia)).toEqual(["2025-06-15"]);
+  });
+
+  it("la copia del reloj de una sesión duplicada cuenta como «sin plan» para el detector", () => {
+    const prueba = aPie("2026-01-11", "10K de la ciudad", 31.28, 10_100, true);
+    const reloj = aPie("2026-01-11", "Running", 31.29, 10_084);
+    const [t] = pasadaEnSeco([f("x.zip", "a1", [...rodajes, prueba, reloj])]).atletas;
+    expect(t.competiciones.map((c) => [c.dia, c.confianza])).toEqual([["2026-01-11", "alta"]]);
+    expect(t.duplicadas).toHaveLength(1);
   });
 });

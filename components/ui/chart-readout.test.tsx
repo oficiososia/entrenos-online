@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 
 /**
- * `ChartReadout` — la lectura de un gráfico con el dedo. Lo que importa: tocar
- * elige el punto más cercano (por posición en el gráfico o por la barra tocada)
- * y lo escribe en la línea de lectura; el ratón NO elige nada.
+ * `ChartReadout` — la lectura de un gráfico con el ratón o con el dedo. Lo que
+ * importa: pasar o tocar elige el punto más cercano (por posición en el
+ * gráfico o por la barra tocada), pone la guía y la etiqueta con los valores
+ * exactos; arrastrar cambia de punto; con el ratón, al salir se va.
  */
 
 import * as React from "react";
@@ -27,11 +28,12 @@ describe("ChartReadout", () => {
     const marco = container.querySelector('[data-slot="chart-readout-frame"]') as HTMLElement;
     marco.getBoundingClientRect = caja(100, 200);
 
-    expect(screen.getByRole("status").textContent).toMatch(/Toca o arrastra/);
+    expect(screen.getByRole("status").textContent).toBe("");
     // 100 + 200*0.55 = 210 -> fracción 0,55: el más cercano es el del medio.
     fireEvent.pointerDown(marco, { pointerType: "touch", clientX: 210 });
     expect(screen.getByRole("status").textContent).toBe("martes · 20");
-    expect(container.querySelector("span.w-px")).not.toBeNull();
+    expect(container.querySelector('[data-slot="chart-readout-guide"]')).not.toBeNull();
+    expect(container.querySelector('[data-slot="chart-readout-label"]')?.textContent).toBe("martes · 20");
 
     // Arrastrar hacia el final cambia de punto.
     fireEvent.pointerMove(marco, { pointerType: "touch", clientX: 290 });
@@ -55,17 +57,22 @@ describe("ChartReadout", () => {
     expect(screen.getByRole("status").textContent).toBe("día 2");
   });
 
-  it("el ratón no elige nada y sin textos no hay línea de lectura", () => {
+  it("el ratón encima elige el punto y al salir se va; sin puntos no hay lectura", () => {
     const { container, rerender } = render(
-      <ChartReadout textos={["a"]} xs={[0.5]}>
+      <ChartReadout
+        lecturas={[{ titulo: "14 mar 2026", valores: [{ nombre: "CTL", valor: "87,9", color: "red" }, { nombre: "TSB", valor: "−14,4" }] }]}
+        xs={[0.5]}
+      >
         <svg />
       </ChartReadout>,
     );
     const marco = container.querySelector('[data-slot="chart-readout-frame"]') as HTMLElement;
     marco.getBoundingClientRect = caja(0, 100);
     fireEvent.pointerMove(marco, { pointerType: "mouse", clientX: 50 });
-    expect(screen.getByRole("status").textContent).toMatch(/Toca o arrastra/);
-    expect(container.querySelector("span.w-px")).toBeNull();
+    expect(screen.getByRole("status").textContent).toBe("14 mar 2026 · CTL 87,9 · TSB −14,4");
+    expect(container.querySelector('[data-slot="chart-readout-label"]')?.textContent).toContain("87,9");
+    fireEvent.pointerLeave(marco, { pointerType: "mouse" });
+    expect(container.querySelector('[data-slot="chart-readout-label"]')).toBeNull();
 
     rerender(
       <ChartReadout textos={[]}>

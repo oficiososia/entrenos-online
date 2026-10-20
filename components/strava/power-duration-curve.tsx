@@ -7,7 +7,7 @@ import { evalPdc, type PdcModel } from "@/lib/strava/power-duration";
  * Curva Power-Duration con modelo Monod-Scherrer superpuesto — server component.
  *
  * Cross-repo: réplica del componente atleta usando tokens shadcn
- * (hsl(var(--primary)) etc.). El coach no tiene página /strava/actividad/[id]
+ * (var(--primary) etc.). El coach no tiene página /strava/actividad/[id]
  * — los puntos se muestran como dots sin Link.
  */
 
@@ -149,7 +149,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
                   x2={WIDTH - PAD_RIGHT}
                   y1={y}
                   y2={y}
-                  stroke="hsl(var(--border))"
+                  stroke="var(--border)"
                   strokeWidth="0.5"
                   strokeDasharray="2 3"
                 />
@@ -158,7 +158,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
                   y={y + 3}
                   textAnchor="end"
                   fontSize="10"
-                  fill="hsl(var(--muted-foreground))"
+                  fill="var(--muted-foreground)"
                 >
                   {w}W
                 </text>
@@ -171,7 +171,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
             x2={WIDTH - PAD_RIGHT}
             y1={HEIGHT - PAD_BOTTOM}
             y2={HEIGHT - PAD_BOTTOM}
-            stroke="hsl(var(--border))"
+            stroke="var(--border)"
             strokeWidth="1"
           />
           {TICK_LABELS.map((t) => {
@@ -184,7 +184,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
                   x2={x}
                   y1={HEIGHT - PAD_BOTTOM}
                   y2={HEIGHT - PAD_BOTTOM + 4}
-                  stroke="hsl(var(--border))"
+                  stroke="var(--border)"
                   strokeWidth="1"
                 />
                 <text
@@ -192,7 +192,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
                   y={HEIGHT - PAD_BOTTOM + 16}
                   textAnchor="middle"
                   fontSize="10"
-                  fill="hsl(var(--muted-foreground))"
+                  fill="var(--muted-foreground)"
                 >
                   {t.label}
                 </text>
@@ -203,7 +203,7 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
           <path
             d={modelPathD}
             fill="none"
-            stroke="hsl(var(--primary))"
+            stroke="var(--primary)"
             strokeWidth="1.5"
             strokeDasharray="4 3"
             opacity="0.7"
@@ -219,8 +219,8 @@ export function PowerDurationCurve({ mmp, model, currentFtp }: Props) {
                 cx={cx}
                 cy={cy}
                 r="4"
-                fill="hsl(var(--primary))"
-                stroke="hsl(var(--background))"
+                fill="var(--primary)"
+                stroke="var(--background)"
                 strokeWidth="1.5"
                 opacity={p.degraded ? 0.45 : 1}
               >

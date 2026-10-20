@@ -44,7 +44,7 @@ export function plural(n: number, uno: string, varios: string): string {
  * entreno, la nombra a ella. Sin nada que hacer dice «Crear 0 atletas» (el
  * botón está apagado y su motivo lo explica).
  */
-export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas = 0, potencias = 0): string {
+export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas = 0, potencias = 0, competiciones = 0): string {
   const queImporta =
     sesiones > 0
       ? plural(sesiones, "sesión", "sesiones")
@@ -52,7 +52,9 @@ export function etiquetaDelBoton(atletas: number, sesiones: number, planificadas
         ? plural(planificadas, "día planificado", "días planificados")
         : potencias > 0
           ? `la potencia de ${plural(potencias, "sesión", "sesiones")}`
-          : null;
+          : competiciones > 0
+            ? plural(competiciones, "competición", "competiciones")
+            : null;
   if (atletas > 0 && queImporta) return `Crear ${plural(atletas, "atleta", "atletas")} e importar ${queImporta}`;
   if (queImporta) return `Importar ${queImporta}`;
   return `Crear ${plural(atletas, "atleta", "atletas")}`;

@@ -14,7 +14,6 @@ import {
   Card,
   CardAction,
   CardContent,
-  CardDescription,
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
@@ -37,6 +36,8 @@ import {
 import { CTL_WARMUP_DAYS, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
 import { fitPowerDurationModel } from "@/lib/strava/power-duration";
 import { PmcChart } from "@/components/strava/pmc-chart";
+import { PmcCompeticiones } from "@/components/strava/pmc-competiciones";
+import { leerCargaAlrededorDeCarreras } from "@/lib/carreras/carga-alrededor-queries";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
 import { ProyeccionAtpCard } from "@/components/athletes/proyeccion-atp-card";
@@ -49,7 +50,7 @@ import {
   fetchAthleteAssignmentsRange,
   fetchAthleteRecentActivities,
   fetchAssignmentsByIds,
-  fetchAthleteZonesAggregate,
+  fetchAthleteZonas,
   fetchAthleteMmp,
   fetchAthleteBestEfforts,
 } from "@/lib/strava/coach-queries";
@@ -128,8 +129,7 @@ export default async function AthleteAnalysisPage({
     assignments,
     pmc,
     recentActivities,
-    hrZones30,
-    powerZones30,
+    zonas,
     curva,
     curva90,
     bestEfforts,
@@ -138,6 +138,7 @@ export default async function AthleteAnalysisPage({
     assignmentsTss,
     proyeccionAtp,
     volumenes,
+    cargaDeCarreras,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
@@ -153,8 +154,8 @@ export default async function AthleteAnalysisPage({
       }),
     ),
     fetchAthleteRecentActivities(id, 30),
-    fetchAthleteZonesAggregate(supabase, id, 30, "hr", "all"),
-    fetchAthleteZonesAggregate(supabase, id, 30, "power", "ciclismo"),
+    // El tiempo en zonas sigue al periodo de la pestaña, como la curva.
+    fetchAthleteZonas(supabase, id, { desde: periodoCurva.desde, hasta: periodoCurva.hasta }),
     fetchAthleteMmp(supabase, id, periodoCurva),
     curvaEsLaDelModelo
       ? null
@@ -176,6 +177,10 @@ export default async function AthleteAnalysisPage({
         : fetchProyeccionAtp(supabase, id, toIso, anclaDe(hoy)?.ctl ?? null);
     }),
     leerVolumenes(supabase, id, periodoCurva, agrupacion, toIso),
+    // Sus carreras sobre la curva y la carga de cada periodo: la MISMA serie
+    // del PMC (si alguna carrera es más vieja que lo que calienta el arranque
+    // único, la serie arranca antes).
+    pmcCompletoPromise.then((pmcCompleto) => leerCargaAlrededorDeCarreras(supabase, id, toIso, pmcCompleto)),
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
@@ -303,10 +308,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Calendario de cumplimiento</CardTitle>
-              <CardDescription>
-                Últimas 8 semanas. Cada celda muestra el entreno asignado, la
-                actividad real y el veredicto.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <ComplianceCalendar
@@ -353,10 +354,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Qué pide su próxima carrera</CardTitle>
-              <CardDescription>
-                Cuánto TSS por semana hace falta para llegar en forma, si esa
-                subida es segura, y cómo se reparten las semanas hasta el día.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <ProyeccionAtpCard datos={proyeccionAtp} athleteId={id} />
@@ -366,12 +363,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Carga por disciplina</CardTitle>
-              <CardDescription>
-                Cuatro series independientes (natación, ciclismo, carrera y
-                global), calculadas al abrir la pantalla con el TSS de sus actividades y
-                las correcciones a mano del entrenador. Es el mismo CTL que la
-                gráfica global de abajo y que la app del atleta.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <PmcPorDisciplina pmc={pmcPorDisciplina} />
@@ -381,14 +372,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Global con proyección</CardTitle>
-              <CardDescription>
-                CTL (forma, τ=42 d), ATL (fatiga, τ=7 d) y TSB de los últimos{" "}
-                {CTL_WARMUP_DAYS} días, con proyección a {PROYECCION_DIAS} días
-                vista según el plan. La media exponencial arranca siempre{" "}
-                {PMC_ARRANQUE_DIAS} días atrás —el CTL no tiene ventana, el 42
-                es su tau—, así que la cifra de hoy no depende de cuánto se
-                pinte.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               {/* Lo que la previsión no pudo leer, dicho: nunca una línea
@@ -413,12 +396,24 @@ export default async function AthleteAnalysisPage({
             </CardContent>
           </Card>
 
+          {!cargaDeCarreras.ok ? (
+            <p role="alert" className="text-sm text-destructive">
+              No se pudieron leer las carreras y su carga: {cargaDeCarreras.error}
+            </p>
+          ) : cargaDeCarreras.periodos.length > 0 ? (
+            <Card>
+              <CardHeader>
+                <CardTitle>Carreras</CardTitle>
+              </CardHeader>
+              <CardContent>
+                <PmcCompeticiones puntos={cargaDeCarreras.puntos} periodos={cargaDeCarreras.periodos} />
+              </CardContent>
+            </Card>
+          ) : null}
+
           <Card>
             <CardHeader>
               <CardTitle>TSS real</CardTitle>
-              <CardDescription>
-                Corrige a mano el TSS de una sesión cuando lo medido no cuadra.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <PmcTssPanel
@@ -434,9 +429,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Últimas 30 actividades</CardTitle>
-              <CardDescription>
-                TSS, IF y emparejamiento con la planificación.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <ActivitiesTable
@@ -476,64 +468,35 @@ export default async function AthleteAnalysisPage({
             </CardContent>
           </Card>
 
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Card>
-              <CardHeader>
-                <CardTitle>Tiempo en zonas — FC (30 días)</CardTitle>
-                <CardDescription>
-                  Distribución agregada por zonas de frecuencia cardiaca de
-                  todas las disciplinas en los últimos 30 días.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {hrZones30.activitiesIncluded === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    Sin datos de zonas de FC en los últimos 30 días.
-                  </p>
-                ) : (
-                  <>
-                    <ZonesAggregateChart data={hrZones30} metric="hr" />
-                    <p className="text-muted-foreground mt-3 text-xs">
-                      Calculado sobre {hrZones30.activitiesIncluded}{" "}
-                      {hrZones30.activitiesIncluded === 1
-                        ? "actividad"
-                        : "actividades"}
-                      .
-                    </p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-
-            <Card>
-              <CardHeader>
-                <CardTitle>Tiempo en zonas — Potencia ciclismo (30 días)</CardTitle>
-                <CardDescription>
-                  Distribución por zonas de potencia en las salidas de
-                  ciclismo de los últimos 30 días.
-                </CardDescription>
-              </CardHeader>
-              <CardContent>
-                {powerZones30.activitiesIncluded === 0 ? (
-                  <p className="text-muted-foreground text-sm">
-                    Sin datos de zonas de potencia (ciclismo) en los últimos
-                    30 días.
-                  </p>
-                ) : (
-                  <>
-                    <ZonesAggregateChart data={powerZones30} metric="power" />
-                    <p className="text-muted-foreground mt-3 text-xs">
-                      Calculado sobre {powerZones30.activitiesIncluded}{" "}
-                      {powerZones30.activitiesIncluded === 1
-                        ? "actividad"
-                        : "actividades"}
-                      .
-                    </p>
-                  </>
-                )}
-              </CardContent>
-            </Card>
-          </div>
+          {!zonas.ok ? (
+            <p role="alert" className="text-sm text-destructive">
+              No se pudo leer el tiempo en zonas: {zonas.error}
+            </p>
+          ) : (
+            <div className="grid gap-4 lg:grid-cols-2">
+              {(
+                [
+                  { titulo: "Tiempo en zonas · FC", datos: zonas.fc, metrica: "hr" as const },
+                  { titulo: "Tiempo en zonas · potencia bici", datos: zonas.potencia, metrica: "power" as const },
+                ]
+              ).map((t) => (
+                <Card key={t.metrica}>
+                  <CardHeader>
+                    <CardTitle>
+                      {t.titulo} · {textoDelPeriodo(periodoCurva, null)}
+                    </CardTitle>
+                  </CardHeader>
+                  <CardContent>
+                    {t.datos.activitiesIncluded === 0 ? (
+                      <p className="text-muted-foreground text-sm">Sin sesiones con zonas en este periodo.</p>
+                    ) : (
+                      <ZonesAggregateChart data={t.datos} metric={t.metrica} />
+                    )}
+                  </CardContent>
+                </Card>
+              ))}
+            </div>
+          )}
 
           <Card>
             <CardHeader>
@@ -553,10 +516,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Modelo de potencia (Monod-Scherrer, 90 días)</CardTitle>
-              <CardDescription>
-                Potencia crítica (CP), W&apos; y mFTP modelados a partir de los
-                esfuerzos de 2–20 min.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               {curvaModelo.ok ? (
@@ -576,10 +535,6 @@ export default async function AthleteAnalysisPage({
           <Card>
             <CardHeader>
               <CardTitle>Mejores marcas — Carrera (90 días)</CardTitle>
-              <CardDescription>
-                Mejor tiempo por distancia agregando todas las actividades de
-                carrera del periodo.
-              </CardDescription>
             </CardHeader>
             <CardContent>
               <PaceCurveChart efforts={bestEfforts} />

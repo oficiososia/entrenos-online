@@ -4,6 +4,7 @@ import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer
 import { aplicarImportacion } from "./aplicar-core";
 import { BdFalsa } from "./bd-falsa";
 import { calcularCarga } from "./carga-core";
+import { guardarCompeticiones } from "./competiciones-core";
 import { CONSENTIMIENTO_VERSION } from "./consentimiento";
 import { deshacerImportacion, TABLAS_DEL_ATLETA, TABLAS_QUE_CUELGAN } from "./deshacer-core";
 import { COLUMNAS_TP } from "./filas";
@@ -68,6 +69,7 @@ describe("deshacerImportacion — ida y vuelta", () => {
       potenciasBorradas: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
+      competicionesBorradas: 0,
       atletasBorrados: 4,
       gruposBorrados: 1,
       conservados: [],
@@ -368,6 +370,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
       potenciasBorradas: 0,
       planificadasBorradas: 0,
       temporadasBorradas: 0,
+      competicionesBorradas: 0,
       atletasBorrados: 4,
       gruposBorrados: 1,
       conservados: [],
@@ -406,7 +409,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     bd.tablas.tp_importaciones[0].resumen = { hechas: 12, ficheros: 2 };
     await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01"), carrera("2026-03-02")]);
     await deshacerImportacion(bd.cliente(), COACH, importacionId);
-    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0, potenciasBorradas: 0 });
+    expect(bd.filas("tp_importaciones")[0].resumen).toEqual({ hechas: 12, ficheros: 2, sesionesBorradas: 2, planificadasBorradas: 0, potenciasBorradas: 0, competicionesBorradas: 0 });
   });
 
   it("una importación sin sesiones: 0, y no pregunta más de lo necesario", async () => {
@@ -628,5 +631,42 @@ describe("deshacerImportacion — los días planificados del corpus", () => {
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toMatch(/No he podido borrar 2 de los 2 días planificados.*No se ha borrado ningún atleta/);
     expect(bd.filas("athletes")).toHaveLength(5);
+  });
+});
+
+describe("deshacerImportacion — las competiciones que guardó (F3)", () => {
+  it("las borra y el atleta creado ya no queda bloqueado por «carreras objetivo»", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    const g = await guardarCompeticiones(bd.cliente(), COACH, importacionId, id("Lucía"), [
+      { dia: "2025-06-15", tipo: "triatlon", duracionMin: 59, tramos: "N-B-C", confianza: "alta" },
+    ]);
+    expect(g).toMatchObject({ ok: true, guardadas: 1 });
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, competicionesBorradas: 1, atletasBorrados: 4, conservados: [] });
+    expect(bd.filas("carreras")).toEqual([]);
+    expect(bd.filas("athlete_goal_events")).toEqual([]);
+    expect(bd.filas("tp_importaciones")[0].resumen).toMatchObject({ competicionesBorradas: 1 });
+  });
+
+  it("la que el entrenador ya ha hecho carrera de un plan se queda, con su motivo", async () => {
+    const bd = baseDeDatos();
+    const { importacionId, id } = await aplicada(bd);
+    await guardarCompeticiones(bd.cliente(), COACH, importacionId, id("Mario"), [
+      { dia: "2026-06-07", tipo: "carrera_a_pie", duracionMin: 32, tramos: "C", confianza: "alta" },
+    ]);
+    bd.filas("athlete_goal_events")[0].periodization_id = "plan-1";
+
+    const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
+    expect(r).toMatchObject({ ok: true, competicionesBorradas: 0 });
+    if (r.ok) {
+      expect(r.conservados).toContainEqual(
+        expect.objectContaining({ tipo: "carrera", motivo: "es la carrera de un plan" }),
+      );
+      // Mario sigue: tiene una carrera objetivo.
+      expect(r.conservados).toContainEqual(expect.objectContaining({ tipo: "atleta", motivo: expect.stringContaining("carreras objetivo") }));
+    }
+    expect(bd.filas("carreras")).toHaveLength(1);
   });
 });

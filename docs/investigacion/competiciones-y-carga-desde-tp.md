@@ -158,6 +158,14 @@ la última, el CTL de noviembre sale frío.
 
 ## 6 · Lo que habría que construir (fases pequeñas)
 
+> **F1, F2 y F3 construidas el 20-oct-2026** (sin migración): `duplicados.ts`,
+> `competiciones.ts` y `competiciones-core.ts` en `lib/importacion-tp/`.
+> Decisiones: entran solas las de confianza alta, prioridad C. Diferencias con
+> lo de abajo: la tolerancia del duplicado es del 1 % (el 3 % juntaba
+> repeticiones de 1 km del mismo día) y la confianza no usa RPE ni título: la
+> carrera rápida sin plan de ≥ 25 min es alta (sale también el 10K de ene-25:
+> 12 seguras sobre los datos de prueba, las 11 de §4 + esa).
+
 1. **F1 · Deduplicar al importar** (pequeño, puro): misma fecha, deporte,
    duración y distancia a ±3 % → una sola sesión (la planificada manda el
    título). Hoy entraría doble.

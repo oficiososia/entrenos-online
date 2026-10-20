@@ -26,8 +26,8 @@ import {
   aggregateZones,
   type AggregatedZones,
   type AggregateZoneRow,
-  type ZoneMetric,
 } from "./zones-aggregate";
+import { cubosDeTp } from "./zonas-de-tp";
 import { curvaDelRango, toMmpInputs, type LecturaCurvaDePotencia } from "./curva-de-potencia";
 import { leerMmpGuardada, type MmpGuardada } from "./mmp-guardada";
 import {
@@ -280,45 +280,68 @@ export async function fetchAssignmentsByIds(
   return m;
 }
 
+/** Lo que pintan las dos tarjetas de tiempo en zonas: un fallo de lectura es `ok: false`, nunca «sin datos». */
+export type LecturaDeZonas =
+  | { ok: true; fc: AggregatedZones; potencia: AggregatedZones }
+  | { ok: false; error: string };
+
 /**
- * Tiempo-en-zonas agregado para un atleta sobre los últimos `days` días
- * (use `9999` para "All"). Aplicable por métrica (HR/Power/Pace) y por
- * disciplina (`"all"` para no filtrar).
- *
- * Acepta el cliente Supabase ya construido (el caller suele tener uno).
+ * El tiempo en zonas del atleta en el PERIODO de la pestaña «Carga» (el mismo
+ * que siguen la curva de potencia y la tabla de volúmenes): FC de todas las
+ * disciplinas y potencia de ciclismo, en UNA lectura de actividades. Cada
+ * sesión aporta sus cubos de Strava o intervals.icu (detalle) y, si no tiene,
+ * los de su fila de TrainingPeaks (`HRZone*` / `PWRZone*` del CSV, guardados
+ * en `trainingpeaks_activities.datos`: `cubosDeTp`). Las zonas que se pintan
+ * son tantas como traiga la sesión que más trae (TrainingPeaks da hasta 7).
  */
-export async function fetchAthleteZonesAggregate(
+export async function fetchAthleteZonas(
   supabase: SupabaseClient,
   athleteId: string,
-  days: number,
-  metric: ZoneMetric,
-  discipline: DisciplineCode | "all",
-): Promise<AggregatedZones> {
-  let desde: string | undefined;
-  if (days < 9999) {
-    const since = new Date();
-    since.setUTCDate(since.getUTCDate() - days);
-    desde = since.toISOString();
-  }
-
+  rango: { desde: string | null; hasta: string },
+): Promise<LecturaDeZonas> {
   const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
-    desde,
+    desde: rango.desde ?? undefined,
+    hasta: rango.hasta,
     detalle: ["hr_zone_buckets", "power_zone_buckets"],
   });
   if (!lectura.ok) {
-    console.error("[fetchAthleteZonesAggregate]", lectura.error);
-    return aggregateZones([], metric, discipline);
+    console.error("[fetchAthleteZonas]", lectura.error);
+    return { ok: false, error: lectura.error };
   }
 
-  const rows: AggregateZoneRow[] = lectura.actividades.map((a) => ({
-    sport_type: a.sport_type,
-    start_date_local: a.start_date_local,
-    hr_zone_buckets: (a.detalle?.hr_zone_buckets as AggregateZoneRow["hr_zone_buckets"]) ?? null,
-    power_zone_buckets: (a.detalle?.power_zone_buckets as AggregateZoneRow["power_zone_buckets"]) ?? null,
-  }));
+  const vacio = (b: unknown) => !Array.isArray(b) || b.length === 0;
+  const idsTp = lectura.actividades.flatMap((a) =>
+    a.trainingpeaks_id && (vacio(a.detalle?.hr_zone_buckets) || vacio(a.detalle?.power_zone_buckets)) ? [a.trainingpeaks_id] : [],
+  );
+  const datosTp = new Map<string, unknown>();
+  for (let i = 0; i < idsTp.length; i += IDS_POR_CONSULTA_MMP) {
+    const trozo = idsTp.slice(i, i + IDS_POR_CONSULTA_MMP);
+    const r = await supabase.from("trainingpeaks_activities").select("id, datos").in("id", trozo);
+    if (r.error) {
+      console.error("[fetchAthleteZonas] trainingpeaks_activities", r.error);
+      return { ok: false, error: r.error.message };
+    }
+    for (const f of (r.data ?? []) as Array<{ id: string; datos: unknown }>) datosTp.set(f.id, f.datos);
+  }
 
-  return aggregateZones(rows, metric, discipline);
+  const rows: AggregateZoneRow[] = lectura.actividades.map((a) => {
+    const hr = a.detalle?.hr_zone_buckets as AggregateZoneRow["hr_zone_buckets"] | undefined;
+    const pw = a.detalle?.power_zone_buckets as AggregateZoneRow["power_zone_buckets"] | undefined;
+    const tp = a.trainingpeaks_id ? datosTp.get(a.trainingpeaks_id) : undefined;
+    return {
+      sport_type: a.sport_type,
+      start_date_local: a.start_date_local,
+      hr_zone_buckets: !vacio(hr) ? hr! : cubosDeTp(tp, "hr"),
+      power_zone_buckets: !vacio(pw) ? pw! : cubosDeTp(tp, "power"),
+    };
+  });
+  const zonas = (m: "hr" | "power", disc: DisciplineCode | "all") => {
+    const filtradas = rows.filter((r) => disc === "all" || sportToDiscipline(r.sport_type) === disc);
+    const largo = Math.max(0, ...filtradas.map((r) => (m === "hr" ? r.hr_zone_buckets : r.power_zone_buckets)?.length ?? 0));
+    return aggregateZones(rows, m, disc, largo > 0 ? Math.min(largo, 10) : undefined);
+  };
+  return { ok: true, fc: zonas("hr", "all"), potencia: zonas("power", "ciclismo") };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -337,7 +360,7 @@ const IDS_POR_CONSULTA_MMP = 100;
  * la curva es la de siempre. Cualquier OTRO fallo es un error: una curva sin
  * la potencia de TrainingPeaks diría «sin potencia» de salidas que la tienen.
  */
-async function leerMmpDeTrainingPeaks(
+export async function leerMmpDeTrainingPeaks(
   supabase: SupabaseClient,
   ids: readonly string[],
 ): Promise<{ ok: true; mmp: Map<string, MmpGuardada> } | { ok: false; error: string }> {

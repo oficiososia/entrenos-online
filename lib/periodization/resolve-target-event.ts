@@ -127,16 +127,24 @@ export function selectPlanLinkedEvent<T extends GoalEventPlanLink>(
  *      enlace ya se hizo.
  *   2. El evento cuya `event_date` cae dentro de `[startDate, endDate]`,
  *      desempatando por cercanía a `endDate`.
- *   3. El evento con `event_date` más cercana a `endDate` aunque caiga fuera
- *      de la ventana del plan.
+ *   3. El evento con `event_date` más cercana a `endDate` aunque caiga
+ *      DESPUÉS de la ventana del plan. Las carreras con fecha ANTERIOR a
+ *      `startDate` quedan excluidas (20-oct-2026, aprobado por el entrenador):
+ *      desde que el importador de TrainingPeaks trae carreras pasadas
+ *      (prioridad C), una antigua podía ganar por cercanía a `endDate` y
+ *      cambiar la banda de distancia al resembrar un plan sin carrera propia.
+ *      Una carrera ya corrida no puede ser el objetivo de un plan que aún no
+ *      ha empezado.
  *   3b. Empate EXACTO de proximidad (típicamente, misma `event_date`): el
  *       creado más recientemente (`created_at` desc) cuando el campo está
  *       disponible — ver "SEGUNDO HERMANO DEL BUG" arriba. Sin `created_at`,
  *       conserva el orden estable previo (idéntico al comportamiento previo
  *       al fix).
- *   4. El primer evento del atleta (`events[0]`), sin ninguna señal de
- *      fecha — último recurso, igual que el comportamiento previo al fix.
- *   5. `null` si el atleta no tiene eventos.
+ *   4. El primer evento del atleta que no sea anterior al inicio del plan
+ *      (sin fecha, o fechado desde `startDate`) — último recurso, sin ninguna
+ *      señal de fecha. Mismo filtro que el paso 3.
+ *   5. `null` si el atleta no tiene eventos, o si todos los que tiene son
+ *      anteriores al inicio del plan (sin objetivo es mejor que uno ya corrido).
  *
  * Pura (sin DB, sin fechas "ahora") — determinista y unit-testeable directo.
  */
@@ -148,7 +156,17 @@ export function selectPlanTargetEvent<T extends GoalEventForTargetSelection>(
 ): T | null {
   const endMs = Date.parse(endDate);
   const startMs = Date.parse(startDate);
-  const byProximityToRace = [...events].filter((e) => e.event_date).sort((a, b) => {
+  // 20-oct-2026: las carreras con fecha ANTERIOR al inicio del plan no son
+  // candidatas de los pasos 3 y 4 (ver docblock). Sin fecha válida de inicio
+  // no se descarta nada. Fecha ausente/ilegible tampoco se descarta aquí: el
+  // paso 4 ya las trataba como último recurso.
+  const isBeforePlan = (e: T): boolean => {
+    if (!e.event_date || Number.isNaN(startMs)) return false;
+    const d = Date.parse(e.event_date);
+    return Number.isFinite(d) && d < startMs;
+  };
+  const candidates = events.filter((e) => !isBeforePlan(e));
+  const byProximityToRace = [...candidates].filter((e) => e.event_date).sort((a, b) => {
     const da = Date.parse(a.event_date as string);
     const db = Date.parse(b.event_date as string);
     const aIn = da >= startMs && da <= endMs ? 0 : 1;
@@ -168,7 +186,7 @@ export function selectPlanTargetEvent<T extends GoalEventForTargetSelection>(
   return (
     events.find((e) => e.periodization_id === periodizationId) ??
     byProximityToRace[0] ??
-    events[0] ??
+    candidates[0] ??
     null
   );
 }

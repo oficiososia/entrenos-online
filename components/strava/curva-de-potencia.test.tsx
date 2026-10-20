@@ -81,7 +81,13 @@ describe("CurvaDePotenciaDelPeriodo", () => {
       "Anterior (19 abr 2026 – 17 jul 2026): 5 salidas de ciclismo, 5 con potencia.",
     );
     // La línea discontinua del anterior está en la gráfica.
-    expect(container.querySelector('path[stroke-dasharray="4 4"]')).not.toBeNull();
+    const anterior = container.querySelector('path[data-serie="anterior"]');
+    expect(anterior).not.toBeNull();
+    expect(anterior!.getAttribute("stroke-dasharray")).toBeTruthy();
+    // El trazo de las dos series con un color válido (no `hsl(var(--…))` sobre oklch).
+    const actual = container.querySelector('path[data-serie="actual"]');
+    expect(actual!.getAttribute("stroke")).toBe("var(--primary)");
+    expect(container.innerHTML).not.toContain("hsl(var(");
   });
 
   it("sin comparación no hay filas del anterior ni línea discontinua", () => {

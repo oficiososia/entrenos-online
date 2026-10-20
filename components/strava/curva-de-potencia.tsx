@@ -16,7 +16,7 @@ import { textoDelRango, type RangoDeDias } from "@/lib/strava/periodo-curva";
  * La curva de potencia de un periodo — server component. Separa los tres
  * casos que antes salían todos como «aún no hay datos»: la lectura falló, no
  * hubo salidas de ciclismo, o las hubo pero sin potencia. Con datos: la curva
- * (`MmpCurveChart`, ESPEJO con la app del atleta, sin tocar), la tabla de
+ * (`MmpCurveChart`, rehecho el 20-oct: ya no es la réplica de la app del atleta), la tabla de
  * vatios por duración contra el periodo anterior y de cuántas salidas sale.
  *
  * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`; el periodo lo elige

@@ -307,6 +307,16 @@
   --zone-z7: #F87171;
   --zone-z8: #E11D48;
 
+  /* LA CARGA (PMC): un color fijo por serie en TODA la app — CTL, ATL, TSB,
+     TSS y la carrera marcada. Lo usan las gráficas de carga por
+     `var(--carga-*)`; en oscuro, más claros (en .dark). */
+  --carga-ctl: #2563EB;
+  --carga-atl: #DB2777;
+  --carga-tsb: #059669;
+  --carga-tsb-neg: #DC2626;
+  --carga-tss: #64748B;
+  --carga-carrera: #D97706;
+
   /* Fases del plan (light & dark — mismos valores en ambos temas, como las
      zonas). Son EXACTAMENTE los `training_phases.color_hex` sembrados en BD
      (migración 20260524190000 + 20260617155322), traducidos a la fase
@@ -440,6 +450,12 @@
   --zone-z6: #FB923C;
   --zone-z7: #F87171;
   --zone-z8: #F43F5E;
+  --carga-ctl: #60A5FA;
+  --carga-atl: #F472B6;
+  --carga-tsb: #34D399;
+  --carga-tsb-neg: #F87171;
+  --carga-tss: #94A3B8;
+  --carga-carrera: #FBBF24;
 
   /*
    * AGENTES (dark). Mismos hues, subidos en luminosidad: aquí la tinta del

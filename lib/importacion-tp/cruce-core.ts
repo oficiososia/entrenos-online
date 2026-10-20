@@ -47,6 +47,7 @@ import { registrarError } from "@/lib/errores-registro";
 import type { PhysiologyThresholds } from "@/lib/strava/metrics";
 import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
 import { vivaDeGrupo, type VivaDelRango } from "./cruce";
+import { fechasDeCarrerasDelAtleta } from "./competiciones-core";
 import { leerSesionesParaEntrenos } from "./entrenos-core";
 import type { SesionGuardada } from "./pasada-entrenos";
 import { huellasPlanificadasDelAtleta } from "./planificadas-core";
@@ -70,6 +71,8 @@ export interface CruceLeido {
    * fichero; solo si se pidió (`conEntrenos`), si no `undefined`.
    */
   sesionesTp?: SesionGuardada[];
+  /** Los días en que ya tiene una carrera (suya, también una baja, o de su grupo). */
+  fechasDeCarreras?: string[];
 }
 
 export type ResultadoCruce =
@@ -114,12 +117,13 @@ export async function leerCruce(
     const leidos = await Promise.all(
       lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido } | { ok: false; error: string }> => {
         const nombre = nombres.get(atletaId) ?? atletaId;
-        const [vivas, huellas, planificadas, umbrales, sesionesTp] = await Promise.all([
+        const [vivas, huellas, planificadas, umbrales, sesionesTp, carreras] = await Promise.all([
           leerGruposVivos(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
           leerHuellas(supabase, atletaId),
           huellasPlanificadasDelAtleta(supabase, atletaId),
           getAthleteThresholds(supabase, atletaId),
           conEntrenos.includes(atletaId) ? leerSesionesParaEntrenos(supabase, atletaId, desde, hasta) : null,
+          fechasDeCarrerasDelAtleta(supabase, atletaId),
         ]);
         if (!vivas.ok) {
           return {
@@ -154,6 +158,15 @@ export async function leerCruce(
             }).mensaje,
           };
         }
+        if (!carreras.ok) {
+          return {
+            ok: false,
+            error: registrarError("importacion_tp.cruce.leer_carreras", carreras.error, {
+              userId: coachId,
+              queIntentaba: `Comprobar qué carreras tiene ya ${nombre}`,
+            }).mensaje,
+          };
+        }
         return {
           ok: true,
           cruce: {
@@ -163,6 +176,7 @@ export async function leerCruce(
             huellasPlanificadas: [...planificadas.huellas],
             umbrales,
             ...(sesionesTp ? { sesionesTp: sesionesTp.sesiones } : {}),
+            fechasDeCarreras: carreras.fechas,
           },
         };
       }),

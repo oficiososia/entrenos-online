@@ -85,6 +85,12 @@ Pasos en TP (atleta por atleta: TP no exporta el roster entero):
    entra, lo que ya estaba, lo repetido entre ZIP, lo que se funde con Strava o
    intervals.icu, las temporadas que salen y cuántas sesiones tendrán TSS (y por
    qué no las demás: «falta FC umbral»…).
+   Además: las **sesiones duplicadas** (la misma en dos filas: mismo día,
+   deporte, duración y distancia; entra una) y las **competiciones probables**
+   (con los ficheros de actividad: cadena multideporte y carrera a pie rápida
+   sin planificar). Las de confianza alta se guardan solas al importar; las
+   demás, solo si marcas su casilla. Entran en sus carreras con prioridad C y
+   no se repiten las que ya tenga ese día (`lib/importacion-tp/competiciones.ts`).
 4. Marcar la casilla del **consentimiento** y pulsar **Importar**. Va atleta a
    atleta y trozo a trozo; si algo falla se para y dice dónde: **Reanudar** no
    duplica nada.

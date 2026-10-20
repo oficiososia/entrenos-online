@@ -123,16 +123,30 @@ describe("cruzar — el TSS de las que entran solas, con los umbrales de HOY", (
       datos([], SIN_UMBRALES),
     );
     expect(r.conTss).toBe(0);
-    expect(r.sinUmbrales).toBe(false);
+    // Sin ninguno hoy, se PREVÉN los de su histórico (3 sesiones no bastan para ninguno): sigue sin TSS, con su porqué.
+    expect(r).toMatchObject({ sinUmbrales: true, conPrevistos: true, temporadasPrevistas: 1 });
     expect(r.sinTss).toEqual([
       { motivo: "falta ritmo umbral o FC umbral", n: 2 },
       { motivo: "falta FTP", n: 1 },
     ]);
   });
 
-  it("un atleta que aún no existe (umbrales null): sin carga hasta que tenga umbrales, y nada se cuenta como «sin TSS» por un umbral concreto", () => {
+  it("un atleta que aún no existe (umbrales null): se prevén los umbrales de su histórico; con una sesión no alcanza y el motivo es el que falta", () => {
     const r = cruzar([nueva("2026-04-02", "Run", { fcMedia: 150 })], datos([], null));
-    expect(r).toMatchObject({ fundidas: 0, solas: 1, conTss: 0, sinTss: [], sinUmbrales: true, porDisciplina: [] });
+    expect(r).toMatchObject({ fundidas: 0, solas: 1, conTss: 0, sinUmbrales: true, conPrevistos: true, porDisciplina: [] });
+    expect(r.sinTss).toEqual([{ motivo: "falta FC umbral", n: 1 }]);
+  });
+
+  it("un atleta sin umbrales con histórico suficiente: el TSS se cuenta con los umbrales que se CALCULARÁN (la misma función que el botón)", () => {
+    // Cinco carreras sostenidas (40 min, 7 km): el ritmo umbral sale de la mejor.
+    const carreras = Array.from({ length: 6 }, (_, i) =>
+      nueva(`2026-04-${String(10 + i).padStart(2, "0")}`, "Run", { duracionH: 2 / 3, distanciaM: 7000, fcMedia: 150, fcMax: 170 }),
+    );
+    const sin = cruzar(carreras, datos([], SIN_UMBRALES));
+    expect(sin).toMatchObject({ sinUmbrales: true, conPrevistos: true, solas: 6, conTss: 6, sinTss: [] });
+    // Con umbrales hoy NO se prevé nada: la cuenta es con los de hoy.
+    const con = cruzar(carreras, datos([], CON_PULSO));
+    expect(con).toMatchObject({ sinUmbrales: false, conPrevistos: false, temporadasPrevistas: 0 });
   });
 
   it("las fundidas no cuentan carga aquí: su TSS vive en la fila viva y no depende de TP", () => {

@@ -9,7 +9,9 @@
  *   1. Evento ya enlazado por periodization_id (gana siempre, sin mirar fechas).
  *   2. Sin enlace: el evento cuya event_date cae dentro de [startDate, endDate].
  *   3. Con varios dentro de la ventana: el más cercano a endDate.
- *   4. Sin ninguno dentro de la ventana: el más cercano a endDate aunque quede fuera.
+ *   4. Sin ninguno dentro de la ventana: el más cercano a endDate, pero solo entre
+ *      los que caen DESPUÉS del plan; los anteriores a startDate se ignoran
+ *      (20-oct-2026, carreras pasadas importadas de TrainingPeaks).
  *   5. Lista vacía → null.
  *   6. Eventos sin event_date no rompen la selección.
  */
@@ -94,11 +96,15 @@ describe("selectPlanTargetEvent", () => {
     expect(result).toBe(late);
   });
 
-  it("sin ninguno dentro de la ventana, elige el más cercano a end_date aunque quede fuera", () => {
-    const veryFar = ev("muy-lejos-de-end", "2025-01-01");
+  it("sin ninguno dentro de la ventana, elige el más cercano a end_date aunque quede DESPUÉS del plan", () => {
+    // 20-oct-2026: antes este test fijaba que una carrera ANTERIOR al inicio
+    // también valía como «la más cercana» (2025-01-01 vs 2026-07-10 no lo
+    // probaba; ganaba la de después por cercanía). Ahora las anteriores a
+    // startDate se excluyen: aquí solo compiten las posteriores.
+    const farAfter = ev("muy-lejos-de-end", "2027-03-01");
     const closerButOutside = ev("mas-cerca-de-end-pero-fuera", "2026-07-10");
     const result = selectPlanTargetEvent(
-      [veryFar, closerButOutside],
+      [farAfter, closerButOutside],
       "plan-1",
       "2026-06-01",
       "2026-06-30",
@@ -249,6 +255,41 @@ describe("selectPlanTargetEvent", () => {
       "2026-06-30",
     );
     expect(result).toBe(ironmanInside);
+  });
+});
+
+describe("selectPlanTargetEvent — carreras pasadas importadas (20-oct-2026)", () => {
+  it("plan futuro sin carrera: una carrera importada ANTERIOR al inicio no se elige (→ null)", () => {
+    const pasada = ev("importada-pasada-C", "2026-05-10", { distance: "ironman" });
+    const result = selectPlanTargetEvent([pasada], "plan-1", "2026-11-01", "2027-03-01");
+    expect(result).toBeNull();
+  });
+
+  it("la pasada tampoco gana por estar más cerca de end_date que una posterior lejana", () => {
+    const pasada = ev("pasada-cerca-de-end", "2026-10-25", { distance: "ironman" });
+    const futura = ev("futura-lejana", "2027-09-01", { distance: "olympic" });
+    const result = selectPlanTargetEvent([pasada, futura], "plan-1", "2026-11-01", "2026-11-30");
+    expect(result).toBe(futura);
+  });
+
+  it("la carrera dentro de las fechas del plan sigue ganando a la pasada", () => {
+    const pasada = ev("pasada", "2026-10-30", { distance: "ironman" });
+    const dentro = ev("dentro", "2026-11-20", { distance: "olympic" });
+    const result = selectPlanTargetEvent([pasada, dentro], "plan-1", "2026-11-01", "2026-11-30");
+    expect(result).toBe(dentro);
+  });
+
+  it("la carrera enlazada al plan sigue ganando aunque sea anterior a su inicio", () => {
+    const enlazada = ev("enlazada-pasada", "2026-05-10", { periodization_id: "plan-1" });
+    const result = selectPlanTargetEvent([enlazada], "plan-1", "2026-11-01", "2027-03-01");
+    expect(result).toBe(enlazada);
+  });
+
+  it("paso 4: sin fechas válidas, el primero sin fecha vale; uno fechado en el pasado se salta", () => {
+    const pasada = ev("pasada", "2026-05-10");
+    const sinFecha = ev("sin-fecha", null);
+    const result = selectPlanTargetEvent([pasada, sinFecha], "plan-1", "2026-11-01", "2027-03-01");
+    expect(result).toBe(sinFecha);
   });
 });
 
