@@ -20,7 +20,6 @@ import {
   MATERIAL_GYM_ETIQUETA,
   PLATAFORMA_ETIQUETA,
   ZONA_LESION_ETIQUETA,
-  segundosAMinSeg,
   type Cuestionario,
   type LesionDelCuestionario,
 } from "./cuestionario";
@@ -68,7 +67,6 @@ export function lesionEnTexto(l: LesionDelCuestionario): string {
 }
 
 export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
-  const u = c.umbrales;
   return [
     {
       titulo: "Datos",
@@ -87,9 +85,6 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
       titulo: "Disponibilidad",
       campos: [
         { clave: "dias", etiqueta: "Días", valor: dias(c.available_days) },
-        { clave: "horas", etiqueta: "Horas/semana", valor: num(c.weekly_hours_target, " h") },
-        { clave: "horas_min", etiqueta: "Mínimo", valor: num(c.min_weekly_hours, " h") },
-        { clave: "horas_max", etiqueta: "Máximo", valor: num(c.max_weekly_hours, " h") },
         { clave: "gimnasio", etiqueta: "Gimnasio", valor: si(c.includes_gym) },
         ...(c.gender === "female"
           ? [{ clave: "ciclo", etiqueta: "Seguir el ciclo", valor: si(c.menstrual_cycle_tracking) }]
@@ -109,19 +104,6 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
     {
       titulo: "Referencias",
       campos: [
-        { clave: "ftp_w", etiqueta: "FTP", valor: num(u.ftp_watts, " W") },
-        { clave: "fc_umbral", etiqueta: "FC umbral", valor: num(u.threshold_hr, " ppm") },
-        { clave: "fc_max", etiqueta: "FC máxima", valor: num(u.max_hr, " ppm") },
-        {
-          clave: "ritmo_carrera",
-          etiqueta: "Ritmo umbral",
-          valor: u.threshold_pace_s_per_km == null ? "" : `${segundosAMinSeg(u.threshold_pace_s_per_km)} /km`,
-        },
-        {
-          clave: "css",
-          etiqueta: "CSS",
-          valor: u.css_swim_s_per_100m == null ? "" : `${segundosAMinSeg(u.css_swim_s_per_100m)} /100 m`,
-        },
         ...DISCIPLINAS_ALTA.map((d) => ({
           clave: `anos_${d}`,
           etiqueta: `Años ${DISCIPLINA_ETIQUETA[d].toLowerCase()}`,

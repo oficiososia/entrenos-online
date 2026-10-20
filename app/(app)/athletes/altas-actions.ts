@@ -8,7 +8,7 @@
  * (uno por concepto: no se reescribe ninguno).
  *
  * «Crear atleta» no es una transacción: si la ficha nace pero falla algo de
- * lo que va detrás (un umbral, una lesión), el atleta queda creado, el alta
+ * lo que va detrás (una lesión, el material), el atleta queda creado, el alta
  * cerrada y la respuesta dice QUÉ no se guardó para ponerlo a mano en su ficha.
  * Lo que no se intenta jamás es crear dos veces: ANTES de crear, el alta se
  * RESERVA con un UPDATE condicional (`reservarAlta`); una segunda petición a
@@ -39,16 +39,14 @@ import {
   soltarAlta,
 } from "@/lib/altas/bandeja-queries";
 import { BOM, csvDeAltas } from "@/lib/altas/csv-de-altas";
-import { DISCIPLINA_ETIQUETA, altaDisponible } from "@/lib/altas/cuestionario";
-import { ID_DISCIPLINA, planDeCreacion } from "@/lib/altas/de-alta-a-atleta";
+import { altaDisponible } from "@/lib/altas/cuestionario";
+import { planDeCreacion } from "@/lib/altas/de-alta-a-atleta";
 import { moverAtletas } from "@/lib/grupos/grupos-escritura";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { createClient } from "@/lib/supabase/server";
 
-import { upsertAthleteThreshold } from "./actions";
 import { saveCoachNotes } from "./[id]/coach-notes-actions";
 import { createAthleteInjury, saveAthleteEquipmentProfile, type InjuryInput } from "./[id]/injuries-actions";
-import { upsertAthleteHeartRates } from "./[id]/physiology-actions";
 
 const RUTA = "/athletes";
 
@@ -119,17 +117,6 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
   if (plan.equipamiento) {
     const r = await saveAthleteEquipmentProfile(id, plan.equipamiento);
     if (!r.ok) noGuardado.push("el material");
-  }
-  if (plan.fc) {
-    const r = await upsertAthleteHeartRates({ athleteId: id, ...plan.fc });
-    if (!r.ok) noGuardado.push("la FC");
-  }
-  for (const u of plan.umbrales) {
-    const r = await upsertAthleteThreshold({ athleteId: id, ...u });
-    if (!r.ok) {
-      const disciplina = Object.entries(ID_DISCIPLINA).find(([, v]) => v === u.disciplineId)?.[0];
-      noGuardado.push(`el umbral de ${DISCIPLINA_ETIQUETA[disciplina as keyof typeof DISCIPLINA_ETIQUETA].toLowerCase()}`);
-    }
   }
   for (const l of plan.lesiones) {
     const r = await createAthleteInjury({ athleteId: id, ...l } as InjuryInput);

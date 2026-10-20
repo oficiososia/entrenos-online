@@ -7,27 +7,17 @@
  *   · `datosAlta`     → `crearAtleta` (`lib/athletes/alta.ts`), el único alta.
  *   · `piscina`       → `guardarPiscinaNatacion` (`athletes.pool_length_m`).
  *   · `equipamiento`  → `saveAthleteEquipmentProfile` (`athletes.equipment_profile`).
- *   · `fc`            → `upsertAthleteHeartRates` → `guardarFc`.
- *   · `umbrales`      → `upsertAthleteThreshold` (`athlete_thresholds`, con su
- *                       espejo a `athlete_physiology`).
  *   · `lesiones`      → `createAthleteInjury` (`athlete_injuries`).
  *   · `anos`          → `athlete_discipline_levels.years_experience`, que
  *                       cuelga de la fila de nivel: solo de las disciplinas a
  *                       las que el entrenador le pone nivel al crear.
  *   · `notas`         → `saveCoachNotes` (`athletes.coach_notes`): lo que no
- *                       tiene columna (marcas, reloj, plataformas, notas de
- *                       salud y material) y lo que no se pudo colocar (años sin
- *                       nivel, FTP fuera de 0,5-8 W/kg).
+ *                       tiene columna (marcas, reloj, plataformas, tutor, notas
+ *                       de salud y material) y los años sin nivel.
  *
- * El FTP: el umbral de bici se guarda en W/kg (ancla de zonas) con los vatios
- * para el TSS (`upsertAthleteThreshold` espeja los vatios a
- * `athlete_physiology.ftp_watts`); el peso es obligatorio en el cuestionario.
- * Fuera de 0,5-8 W/kg (lo que admite `athleteThresholdSchema`) no se guarda
- * como umbral: va a las notas, y la ficha de revisión lo avisa ANTES de crear
- * (`avisosAntesDeCrear`).
- *
- * Con grupo, los días y las horas del GRUPO mandan (`quienManda`); lo que dijo
- * el atleta se guarda igual en su ficha.
+ * Ni horas por semana ni umbrales: el cuestionario ya no los pregunta (salen
+ * del histórico importado y del nivel). Con grupo, los días y las horas del
+ * GRUPO mandan (`quienManda`); los días que dijo el atleta se guardan en su ficha.
  */
 
 import { DISCIPLINAS_ALTA, DISCIPLINA_ETIQUETA, PLATAFORMA_ETIQUETA, type Cuestionario, type DisciplinaAlta } from "./cuestionario";
@@ -42,34 +32,6 @@ export interface DecisionesAlCrear {
   niveles: Record<DisciplinaAlta, number | null>;
   /** El correo, si el entrenador lo corrigió en la revisión. */
   email?: string;
-}
-
-/** W/kg admitidos como umbral de bici (`optionalThresholdCycling`, `lib/schemas.ts`). */
-export const WKG_MIN = 0.5;
-export const WKG_MAX = 8;
-
-export function wkgDe(c: Cuestionario): number | null {
-  const ftp = c.umbrales.ftp_watts;
-  return ftp == null ? null : Math.round((ftp / c.body_weight_kg) * 100) / 100;
-}
-
-/** Lo que el entrenador debe mirar ANTES de pulsar «Crear atleta». */
-export function avisosAntesDeCrear(c: Cuestionario): string[] {
-  const wkg = wkgDe(c);
-  const avisos: string[] = [];
-  if (wkg != null && (wkg < WKG_MIN || wkg > WKG_MAX)) {
-    avisos.push(
-      `FTP ${c.umbrales.ftp_watts} W con ${String(c.body_weight_kg).replace(".", ",")} kg = ${String(wkg).replace(".", ",")} W/kg: no se guarda como umbral, va a las notas.`,
-    );
-  }
-  return avisos;
-}
-
-export interface UmbralAGuardar {
-  disciplineId: number;
-  thresholdPaceSeconds?: number;
-  thresholdCyclingDecimal?: number;
-  cyclingWatts?: number;
 }
 
 export interface LesionAGuardar {
@@ -92,9 +54,6 @@ export interface PlanDeCreacion {
     modality: string;
     intervals_icu_athlete_id: string | null;
     available_days: number[];
-    weekly_hours_target: number | null;
-    min_weekly_hours: number | null;
-    max_weekly_hours: number | null;
     includes_gym: boolean;
     menstrual_cycle_tracking: boolean;
     level_natacion: number | null;
@@ -103,32 +62,13 @@ export interface PlanDeCreacion {
   };
   piscina: 25 | 50 | null;
   equipamiento: Record<string, boolean | number[]> | null;
-  fc: { thresholdHr: number | null; maxHr: number | null } | null;
-  umbrales: UmbralAGuardar[];
   lesiones: LesionAGuardar[];
   anos: Array<{ disciplineId: number; years: number }>;
   notas: string | null;
 }
 
 export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, hoyIso: string): PlanDeCreacion {
-  const u = c.umbrales;
   const notas: string[] = [];
-
-  const umbrales: UmbralAGuardar[] = [];
-  if (u.css_swim_s_per_100m != null) {
-    umbrales.push({ disciplineId: ID_DISCIPLINA.natacion, thresholdPaceSeconds: u.css_swim_s_per_100m });
-  }
-  const wkg = wkgDe(c);
-  if (u.ftp_watts != null && wkg != null) {
-    if (wkg >= WKG_MIN && wkg <= WKG_MAX) {
-      umbrales.push({ disciplineId: ID_DISCIPLINA.ciclismo, thresholdCyclingDecimal: wkg, cyclingWatts: u.ftp_watts });
-    } else {
-      notas.push(`FTP: ${u.ftp_watts} W (${String(wkg).replace(".", ",")} W/kg, fuera de rango)`);
-    }
-  }
-  if (u.threshold_pace_s_per_km != null) {
-    umbrales.push({ disciplineId: ID_DISCIPLINA.carrera, thresholdPaceSeconds: u.threshold_pace_s_per_km });
-  }
 
   const anos: PlanDeCreacion["anos"] = [];
   const anosSinNivel: string[] = [];
@@ -151,9 +91,6 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
   for (const k of c.material_gym) equipamiento[k] = true;
   if (c.pool_days.length > 0) equipamiento.pool_days = [...c.pool_days].sort((a, b) => a - b);
 
-  const fc =
-    u.threshold_hr != null || u.max_hr != null ? { thresholdHr: u.threshold_hr, maxHr: u.max_hr } : null;
-
   return {
     datosAlta: {
       first_name: c.first_name,
@@ -165,9 +102,6 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
       modality: c.modality,
       intervals_icu_athlete_id: c.plataformas.includes("intervals_icu") ? c.intervals_icu_athlete_id : null,
       available_days: [...c.available_days].sort((a, b) => a - b),
-      weekly_hours_target: c.weekly_hours_target,
-      min_weekly_hours: c.min_weekly_hours,
-      max_weekly_hours: c.max_weekly_hours,
       includes_gym: c.includes_gym,
       menstrual_cycle_tracking: c.gender === "female" && c.menstrual_cycle_tracking,
       level_natacion: decisiones.niveles.natacion,
@@ -176,8 +110,6 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
     },
     piscina: c.pool_length_m,
     equipamiento: Object.keys(equipamiento).length > 0 ? equipamiento : null,
-    fc,
-    umbrales,
     lesiones: c.lesiones.map((l) => ({
       body_zone: l.body_zone,
       side: l.side,

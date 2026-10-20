@@ -2,8 +2,7 @@
 
 /**
  * La FICHA DE REVISIÓN de un alta pendiente: lo que mandó el atleta por
- * secciones (`seccionesDelAlta`, lo vacío no sale), los avisos que hay que
- * mirar antes de crear (`avisosAntesDeCrear`), el correo (editable: es único en
+ * secciones (`seccionesDelAlta`, lo vacío no sale), el correo (editable: es único en
  * toda la base y puede chocar), el nivel por disciplina (opcional; de él
  * cuelgan los años) y «Crear atleta» / «Reabrir» / «Descartar». Un alta que no
  * se puede leer (otra versión del cuestionario, datos rotos) solo se descarta.
@@ -30,7 +29,6 @@ import { Input } from "@/components/ui/input";
 import type { AltaDeLaBandeja } from "@/lib/altas/bandeja-queries";
 import { fechaCorta, seccionesDelAlta } from "@/lib/altas/campos-del-alta";
 import { DISCIPLINAS_ALTA, DISCIPLINA_ETIQUETA, type DisciplinaAlta } from "@/lib/altas/cuestionario";
-import { avisosAntesDeCrear } from "@/lib/altas/de-alta-a-atleta";
 
 const NIVELES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10] as const;
 
@@ -130,8 +128,6 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
     );
   }
 
-  const avisos = avisosAntesDeCrear(c);
-
   return (
     <div className="flex flex-col gap-5">
       {seccionesDelAlta(c).map((s) => {
@@ -152,14 +148,6 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
         );
       })}
       {consentimiento}
-
-      {avisos.length > 0 ? (
-        <ul className="flex flex-col gap-1 rounded-lg border border-amber-300/60 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-700/50 dark:bg-amber-950/30 dark:text-amber-200">
-          {avisos.map((a) => (
-            <li key={a}>{a}</li>
-          ))}
-        </ul>
-      ) : null}
 
       <label className="flex flex-col gap-1 text-xs font-medium text-muted-foreground">
         Correo

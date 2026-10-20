@@ -20,9 +20,7 @@ import {
   textoDelConsentimiento,
   type Cuestionario,
   leerCuestionario,
-  minSegASegundos,
   primerError,
-  segundosAMinSeg,
 } from "./cuestionario";
 import { cuestionarioDePrueba } from "./cuestionario-de-prueba";
 
@@ -41,15 +39,11 @@ describe("el cuestionario de alta", () => {
       gender: "female",
       menstrual_cycle_tracking: true,
       body_weight_kg: 58.5,
-      weekly_hours_target: 9,
-      min_weekly_hours: 6,
-      max_weekly_hours: 12,
       includes_gym: true,
       pool_length_m: 50,
       pool_days: [2, 4],
       material: ["rodillo", "potenciometro"],
       material_gym: ["mancuernas"],
-      umbrales: { ftp_watts: 230, threshold_hr: 168, max_hr: 188, threshold_pace_s_per_km: 255, css_swim_s_per_100m: 95 },
       anos: { natacion: 10, ciclismo: 3, carrera: null },
       plataformas: ["strava", "garmin"],
       lesiones: [
@@ -69,7 +63,6 @@ describe("el cuestionario de alta", () => {
     expect(fallo(cuestionarioDePrueba({ birthdate: "1990-02-30" }))).toBe("birthdate");
     expect(fallo(cuestionarioDePrueba({ available_days: [] }))).toBe("available_days");
     expect(fallo(cuestionarioDePrueba({ available_days: [1, 1] }))).toBe("available_days");
-    expect(fallo(cuestionarioDePrueba({ min_weekly_hours: 10, max_weekly_hours: 5 }))).toBe("max_weekly_hours");
     expect(fallo(cuestionarioDePrueba({ menstrual_cycle_tracking: true }))).toBe("menstrual_cycle_tracking");
     expect(fallo(cuestionarioDePrueba({ material_gym: ["barra"] }))).toBe("material_gym");
     expect(
@@ -79,13 +72,6 @@ describe("el cuestionario de alta", () => {
         }),
       ),
     ).toBe("lesiones.0.hasta");
-    expect(
-      fallo(
-        cuestionarioDePrueba({
-          umbrales: { ftp_watts: null, threshold_hr: 190, max_hr: 180, threshold_pace_s_per_km: null, css_swim_s_per_100m: null },
-        }),
-      ),
-    ).toBe("umbrales.max_hr");
   });
 
   it("no deja colar claves de más (no viaja nada que el esquema no conozca)", () => {
@@ -147,7 +133,7 @@ describe("el cuestionario de alta", () => {
 
   it("el texto del consentimiento nombra todo lo de salud que se recoge", () => {
     for (const t of [textoDelConsentimiento(false), textoDelConsentimiento(true)]) {
-      for (const dato of ["lesiones", "pulso", "peso", "ciclo menstrual", "notas de salud", "retirar"]) {
+      for (const dato of ["lesiones", "peso", "ciclo menstrual", "notas de salud", "retirar"]) {
         expect(t).toContain(dato);
       }
     }
@@ -155,22 +141,23 @@ describe("el cuestionario de alta", () => {
     expect(altaDisponible()).toBe(RESPONSABLE_DE_LOS_DATOS.trim() !== "");
   });
 
-  it("ritmos «m:ss» ↔ segundos", () => {
-    expect(minSegASegundos("4:15")).toBe(255);
-    expect(minSegASegundos(" 1:35 ")).toBe(95);
-    expect(minSegASegundos("")).toBeNull();
-    expect(minSegASegundos("4:75")).toBeNaN();
-    // El teclado numérico del iPhone no tiene «:».
-    expect(minSegASegundos("430")).toBe(270);
-    expect(minSegASegundos("4.30")).toBe(270);
-    expect(minSegASegundos("4,30")).toBe(270);
-    expect(minSegASegundos("4'30")).toBe(270);
-    expect(minSegASegundos("135")).toBe(95);
-    expect(minSegASegundos("1230")).toBe(750);
-    expect(minSegASegundos("475")).toBeNaN();
-    expect(minSegASegundos("95")).toBeNaN();
-    expect(minSegASegundos("4:3")).toBeNaN();
-    expect(segundosAMinSeg(255)).toBe("4:15");
-    expect(segundosAMinSeg(null)).toBe("");
+  it("ya no pregunta horas ni umbrales; un alta v2 se lee quitándoselos y una v1 no", () => {
+    const actual = cuestionarioDePrueba();
+    for (const k of ["weekly_hours_target", "min_weekly_hours", "max_weekly_hours", "umbrales"]) {
+      expect(k in actual).toBe(false);
+      expect(cuestionarioSchema.safeParse({ ...actual, [k]: null }).success).toBe(false);
+    }
+    const v2 = {
+      ...actual,
+      version: 2,
+      weekly_hours_target: 9,
+      min_weekly_hours: null,
+      max_weekly_hours: null,
+      umbrales: { ftp_watts: 245, threshold_hr: null, max_hr: null, threshold_pace_s_per_km: null, css_swim_s_per_100m: null },
+    };
+    expect(leerCuestionario(v2)).toEqual(actual);
+    const v1: Record<string, unknown> = { ...actual, version: 1 };
+    for (const k of ["modality", "body_weight_kg", "intervals_icu_athlete_id", "tutor"]) delete v1[k];
+    expect(leerCuestionario(v1)).toBeNull();
   });
 });

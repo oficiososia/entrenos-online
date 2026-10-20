@@ -16,11 +16,13 @@
  * consentimiento) y lo vuelve a leer «Por verificar» al pintar y al crear
  * (`leerCuestionario`): un `datos` que no cuadre no se crea a ciegas.
  *
- * Lo que NO pregunta, a propósito: carreras objetivo, niveles, modalidad y
- * limitadores. Los pone el entrenador.
+ * Lo que NO pregunta, a propósito: carreras objetivo, niveles y limitadores
+ * (los pone el entrenador), ni horas por semana ni umbrales (FTP, pulso,
+ * ritmos): salen después del histórico importado y del nivel que él le ponga
+ * (decisión del entrenador, 20-oct-2026).
  *
- * Las columnas a las que va cada campo (`athletes`, `athlete_thresholds` →
- * `athlete_physiology`, `athlete_injuries`, `athlete_discipline_levels`) las
+ * Las columnas a las que va cada campo (`athletes`, `athlete_injuries`,
+ * `athlete_discipline_levels`) las
  * decide `lib/altas/de-alta-a-atleta.ts`. Los vocabularios cerrados (zonas y
  * lados de lesión, material) repiten los de `lib/athletes/injuries.ts` y
  * `components/athletes/athlete-equipment-card.tsx` porque este fichero no
@@ -30,7 +32,10 @@
 
 import { z } from "zod";
 
-export const VERSION_CUESTIONARIO = 2 as const;
+export const VERSION_CUESTIONARIO = 3 as const;
+
+/** Lo que la versión 2 preguntaba y la 3 ya no (se quita al leer un alta v2). */
+const QUITADO_EN_V3 = ["weekly_hours_target", "min_weekly_hours", "max_weekly_hours", "umbrales"] as const;
 
 /* ── El consentimiento de datos de salud ─────────────────────────────────── */
 
@@ -48,7 +53,7 @@ export const URL_PRIVACIDAD = "/privacidad";
  * La versión del texto que se acepta: se guarda con cada alta
  * (`altas_pendientes.consentimiento_version`). Cambia el texto ⇒ cambia esto.
  */
-export const CONSENTIMIENTO_VERSION = "salud-2026-10-20";
+export const CONSENTIMIENTO_VERSION = "salud-2026-10-20.2";
 
 /** Por debajo de esta edad acepta su madre, padre o tutor. */
 export const EDAD_MINIMA_SIN_TUTOR = 14;
@@ -63,7 +68,7 @@ export function textoDelConsentimiento(conTutor: boolean): string {
   const de = conTutor ? "sus" : "mis";
   return (
     `${quien} que ${RESPONSABLE_DE_LOS_DATOS || "…"} trate ${de} datos de salud ` +
-    "(lesiones, pulso, peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. " +
+    "(lesiones, peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. " +
     "Se puede retirar en cualquier momento pidiéndoselo al entrenador."
   );
 }
@@ -232,7 +237,6 @@ const hoy = () => new Date().toISOString().slice(0, 10);
 const nacimiento = fecha.refine((s) => s >= "1920-01-01" && edadEn(s, hoy()) >= 5, "Fecha no válida");
 
 const entero = (min: number, max: number, msg: string) => z.number().int(msg).min(min, msg).max(max, msg);
-const horas = z.number().min(0, "Horas no válidas").max(40, "Máximo 40 h").nullable();
 const sinRepetidos = <T>(xs: readonly T[]) => new Set(xs).size === xs.length;
 const dias = z.array(z.number().int().min(1).max(7)).max(7).refine(sinRepetidos, "Días repetidos");
 
@@ -274,9 +278,6 @@ export const cuestionarioSchema = z
     tutor: z.strictObject({ nombre: texto(120).min(2, "Pon el nombre de tu madre, padre o tutor") }).nullable(),
     // Disponibilidad
     available_days: dias.min(1, "Marca al menos un día"),
-    weekly_hours_target: horas,
-    min_weekly_hours: horas,
-    max_weekly_hours: horas,
     includes_gym: z.boolean(),
     menstrual_cycle_tracking: z.boolean(),
     // Material
@@ -285,14 +286,7 @@ export const cuestionarioSchema = z
     material: z.array(z.enum(MATERIAL)).refine(sinRepetidos),
     material_gym: z.array(z.enum(MATERIAL_GYM)).refine(sinRepetidos),
     material_notas: textoOpcional(500),
-    // Nivel y referencias («si lo sabes»)
-    umbrales: z.strictObject({
-      ftp_watts: entero(50, 700, "FTP entre 50 y 700 W").nullable(),
-      threshold_hr: entero(80, 220, "Pulso umbral entre 80 y 220").nullable(),
-      max_hr: entero(100, 240, "Pulso máximo entre 100 y 240").nullable(),
-      threshold_pace_s_per_km: entero(120, 720, "Ritmo entre 2:00 y 12:00 /km").nullable(),
-      css_swim_s_per_100m: entero(50, 300, "Ritmo entre 0:50 y 5:00 /100 m").nullable(),
-    }),
+    // Referencias
     anos: z.strictObject({
       natacion: entero(0, 80, "Años no válidos").nullable(),
       ciclismo: entero(0, 80, "Años no válidos").nullable(),
@@ -313,17 +307,6 @@ export const cuestionarioSchema = z
     salud_notas: textoOpcional(1000),
   })
   .superRefine((c, ctx) => {
-    const { weekly_hours_target: t, min_weekly_hours: min, max_weekly_hours: max } = c;
-    if (min != null && max != null && min > max) {
-      ctx.addIssue({ code: "custom", path: ["max_weekly_hours"], message: "El máximo va por encima del mínimo" });
-    }
-    if (t != null && ((min != null && t < min) || (max != null && t > max))) {
-      ctx.addIssue({ code: "custom", path: ["weekly_hours_target"], message: "Las horas normales van entre el mínimo y el máximo" });
-    }
-    const { threshold_hr: umbral, max_hr: maxima } = c.umbrales;
-    if (umbral != null && maxima != null && umbral >= maxima) {
-      ctx.addIssue({ code: "custom", path: ["umbrales", "max_hr"], message: "El máximo va por encima del umbral" });
-    }
     if (c.menstrual_cycle_tracking && c.gender !== "female") {
       ctx.addIssue({ code: "custom", path: ["menstrual_cycle_tracking"], message: "Solo si eres mujer" });
     }
@@ -379,9 +362,6 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
     modality: null,
     tutor: null,
     available_days: [],
-    weekly_hours_target: null,
-    min_weekly_hours: null,
-    max_weekly_hours: null,
     includes_gym: false,
     menstrual_cycle_tracking: false,
     pool_length_m: null,
@@ -389,7 +369,6 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
     material: [],
     material_gym: [],
     material_notas: null,
-    umbrales: { ftp_watts: null, threshold_hr: null, max_hr: null, threshold_pace_s_per_km: null, css_swim_s_per_100m: null },
     anos: { natacion: null, ciclismo: null, carrera: null },
     marcas: null,
     reloj: null,
@@ -400,9 +379,19 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
   };
 }
 
-/** Lee un `datos` guardado: el cuestionario o `null` si no cuadra con el esquema. */
+/**
+ * Lee un `datos` guardado: el cuestionario o `null` si no cuadra con el
+ * esquema. Un alta v2 se lee como v3 quitándole lo que ya no se pregunta;
+ * una v1 (sin deporte ni peso) no se puede leer: solo se descarta.
+ */
 export function leerCuestionario(datos: unknown): Cuestionario | null {
-  const r = cuestionarioSchema.safeParse(datos);
+  let d = datos;
+  if (d && typeof d === "object" && !Array.isArray(d) && (d as { version?: unknown }).version === 2) {
+    const copia: Record<string, unknown> = { ...(d as Record<string, unknown>), version: VERSION_CUESTIONARIO };
+    for (const k of QUITADO_EN_V3) delete copia[k];
+    d = copia;
+  }
+  const r = cuestionarioSchema.safeParse(d);
   return r.success ? r.data : null;
 }
 
@@ -410,25 +399,4 @@ export function leerCuestionario(datos: unknown): Cuestionario | null {
 export function primerError(error: z.ZodError): { campo: string; mensaje: string } {
   const i = error.issues[0];
   return { campo: (i?.path ?? []).join("."), mensaje: i?.message ?? "Revisa los datos" };
-}
-
-/* ── Ritmos: «4:30» ↔ 270 s ───────────────────────────────────────────────── */
-
-/**
- * «4:30», «4.30», «4,30», «4'30» o «430» → 270; «» → null; lo demás → NaN (lo
- * rechaza el esquema). El teclado numérico del iPhone no tiene «:», así que
- * vale cualquier separador o ninguno (los dos últimos dígitos son segundos).
- */
-export function minSegASegundos(s: string): number | null {
-  const t = s.trim();
-  if (t === "") return null;
-  const m = /^(\d{1,2})[:.,'’](\d{2})$/u.exec(t) ?? /^(\d{1,2})(\d{2})$/u.exec(t);
-  if (!m || Number(m[2]) > 59) return Number.NaN;
-  return Number(m[1]) * 60 + Number(m[2]);
-}
-
-/** 270 → «4:30». */
-export function segundosAMinSeg(s: number | null): string {
-  if (s == null || !Number.isFinite(s)) return "";
-  return `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 }
