@@ -4,8 +4,9 @@
  * Recibe el cliente con la sesión del entrenador: la RLS de la migración
  * `20261020120000_alta_de_atletas` limita todo a lo suyo.
  *
- * Lo llaman la página `app/(app)/athletes/altas/page.tsx` y sus acciones
- * (`actions.ts`, que además crean la ficha). Sin la migración, las lecturas
+ * Lo llaman la página de Atletas (`app/(app)/athletes/page.tsx`: la sección
+ * «Por verificar» y el diálogo «Invitar») y `app/(app)/athletes/altas-actions.ts`
+ * (que además crea la ficha). Sin la migración, las lecturas
  * devuelven `pendiente` (42P01 / PGRST205) en vez de «no hay altas».
  */
 
@@ -160,11 +161,3 @@ export async function cerrarAlta(
   return { ok: true };
 }
 
-/** Cuántas altas esperan (el número del botón «Altas»); `null` si no se pudo contar. */
-export async function contarAltasPendientes(supabase: Cliente): Promise<number | null> {
-  const { count, error } = await supabase
-    .from("altas_pendientes")
-    .select("id", { count: "exact", head: true })
-    .eq("estado", "pendiente");
-  return error ? null : (count ?? 0);
-}

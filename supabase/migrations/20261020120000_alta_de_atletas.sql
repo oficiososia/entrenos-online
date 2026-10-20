@@ -6,7 +6,7 @@
 -- El atleta rellena un CUESTIONARIO DE ALTA en su app (entrenos-atleta,
 -- `/alta/<código>`) sin tener cuenta todavía: el entrenador le pasa un enlace
 -- con un código. Lo que rellena NO entra en `athletes`: cae en una BANDEJA de
--- altas pendientes que el entrenador revisa en su app (`/athletes/altas`) y,
+-- altas pendientes que el entrenador verifica en su lista de atletas (`/athletes`, «Por verificar») y,
 -- con «Crear atleta», se convierte en la ficha (athletes + umbrales + lesiones)
 -- por los caminos de escritura que ya existen. Así nadie de fuera escribe en
 -- la ficha y el entrenador ve todo antes de que exista.
@@ -34,8 +34,8 @@
 --      queda usada (en la misma transacción que el cambio de estado).
 --
 -- QUÉ PASA SIN APLICARLA: la app del atleta enseña «Este enlace no vale» en
--- `/alta/<código>` (la RPC no existe) y la bandeja del entrenador dice que
--- falta la migración. Nada más se rompe: ninguna otra pantalla lee estas tablas.
+-- `/alta/<código>` (la RPC no existe) y en `/athletes` no salen ni «Invitar»
+-- ni «Por verificar». Nada más se rompe: ninguna otra pantalla lee estas tablas.
 --
 -- NO APLICADA. Se escribe sin `drop` (el MCP de Supabase los rechaza) y es
 -- idempotente: aplicarla dos veces no cambia nada (lo prueba

@@ -1,8 +1,11 @@
 import * as React from "react";
 import Link from "next/link";
-import { Inbox, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 
-import { contarAltasPendientes } from "@/lib/altas/bandeja-queries";
+import { leerBandeja } from "@/lib/altas/bandeja-queries";
+import { athleteAppUrl } from "@/lib/intervals/oauth";
+import { AltasPorVerificar } from "@/components/athletes/altas/altas-por-verificar";
+import { InvitarAtleta } from "@/components/athletes/altas/invitar-atleta";
 import { requireUser } from "@/lib/auth";
 import {
   computeAgeYears,
@@ -65,7 +68,7 @@ export default async function AthletesPage({
   const filters = parseSearchParams(raw);
   const vista = parseVistaDeAtletas(raw);
 
-  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altasPendientes] = await Promise.all([
+  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altas] = await Promise.all([
     fetchAthletesList(filters),
     createClient().then((supabase) => fetchGruposDelEntrenador(supabase)),
     // La temporada del equipo (una fila por atleta, una columna por semana) solo
@@ -80,7 +83,8 @@ export default async function AthletesPage({
           });
         })
       : Promise.resolve(null),
-    createClient().then((supabase) => contarAltasPendientes(supabase)),
+    // El alta por cuestionario: «Invitar» y «Por verificar» (sin la migración, ninguno de los dos).
+    createClient().then((supabase) => leerBandeja(supabase)),
   ]);
 
   // Grupos: la sección siempre a la vista; la tabla los usa solo si están
@@ -131,6 +135,8 @@ export default async function AthletesPage({
     };
   });
 
+  const gruposDelAlta = gruposRes.estado === "activo" ? gruposRes.grupos.map((g) => ({ id: g.id, nombre: g.nombre })) : [];
+
   const hasActiveFilters = filters.q.length > 0 || !filters.onlyActive || filtroGrupo != null;
   const hayAtletas = totalAll > 0 || totalTest > 0;
   // La temporada del equipo en lugar de la lista (`?vista=temporada`).
@@ -148,10 +154,14 @@ export default async function AthletesPage({
         </div>
         {/* Los dos a 44 px: uno al lado del otro no pueden medir distinto. */}
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" render={<Link href="/athletes/altas" />} className={BOTON_DE_CABECERA}>
-            <Inbox aria-hidden="true" />
-            Altas{altasPendientes ? ` · ${altasPendientes}` : ""}
-          </Button>
+          {altas.ok ? (
+            <InvitarAtleta
+              grupos={gruposDelAlta}
+              invitaciones={altas.invitaciones}
+              baseDelEnlace={`${athleteAppUrl()}/alta/`}
+              triggerClassName={BOTON_DE_CABECERA}
+            />
+          ) : null}
           <Button variant="outline" render={<Link href="/athletes/importar" />} className={BOTON_DE_CABECERA}>
             <Upload aria-hidden="true" />
             Importar de TrainingPeaks
@@ -159,6 +169,16 @@ export default async function AthletesPage({
           <NewAthleteDialog triggerClassName={BOTON_DE_CABECERA} />
         </div>
       </div>
+
+      {altas.ok ? (
+        <AltasPorVerificar altas={altas.altas.filter((a) => a.estado === "pendiente")} grupos={gruposDelAlta} />
+      ) : altas.pendiente ? null : (
+        <ReadErrorBanner
+          titulo="No se pudieron leer los atletas por verificar"
+          queNoConcluir="Que no salga ninguno no significa que nadie haya mandado su alta."
+          queFallo={[altas.error]}
+        />
+      )}
 
       {hayAtletas ? <VistaDeAtletasConmutador actual={vista} raw={raw} /> : null}
 

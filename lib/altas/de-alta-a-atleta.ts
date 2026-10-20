@@ -1,7 +1,7 @@
 /**
  * DE UN ALTA A UNA FICHA: qué va a cada columna cuando el entrenador pulsa
- * «Crear atleta» en la bandeja. PURO: solo decide; escribe
- * `crearAtletaDesdeAlta` (`app/(app)/athletes/altas/actions.ts`) por los
+ * «Crear atleta» al verificar un alta. PURO: solo decide; escribe
+ * `crearAtletaDesdeAlta` (`app/(app)/athletes/altas-actions.ts`) por los
  * caminos de escritura que YA existen, uno por concepto:
  *
  *   · `datosAlta`     → `crearAtleta` (`lib/athletes/alta.ts`), el único alta.

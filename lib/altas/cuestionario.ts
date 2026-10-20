@@ -1,7 +1,7 @@
 /**
  * EL CUESTIONARIO DE ALTA — el esquema ÚNICO de lo que el atleta rellena en
  * `/alta/<código>` (app del atleta) y de lo que el entrenador revisa en su
- * bandeja (`/athletes/altas`). PURO: solo zod, sin BD ni Next.
+ * sección «Por verificar» de `/athletes`. PURO: solo zod, sin BD ni Next.
  *
  * UN ESQUEMA, DOS APPS. Los dos repos se despliegan por separado y no hay
  * paquete común (a propósito, ver `entrenos-atleta/scripts/espejo-check.ts`):
@@ -13,7 +13,7 @@
  *
  * Lo valida el servidor de la app del atleta ANTES de llamar a
  * `enviar_alta` (la función de la BD solo comprueba nombre, tamaño y
- * consentimiento) y lo vuelve a leer la bandeja al pintar y al crear
+ * consentimiento) y lo vuelve a leer «Por verificar» al pintar y al crear
  * (`leerCuestionario`): un `datos` que no cuadre no se crea a ciegas.
  *
  * Lo que NO pregunta, a propósito: carreras objetivo, niveles, modalidad y

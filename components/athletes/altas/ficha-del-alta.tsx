@@ -4,15 +4,14 @@
  * La FICHA DE REVISIÓN de un alta: lo que mandó el atleta por secciones
  * (`seccionesDelAlta`, lo vacío no sale), el nivel por disciplina que pone el
  * entrenador (opcional; de él cuelgan los años) y «Crear atleta» /
- * «Descartar». Va dentro de la hoja lateral de `bandeja-de-altas.tsx`.
+ * «Descartar». Va dentro de la hoja lateral de `altas-por-verificar.tsx`.
  */
 
 import * as React from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { crearAtletaDesdeAlta, descartarAltaAction } from "@/app/(app)/athletes/altas/actions";
+import { crearAtletaDesdeAlta, descartarAltaAction } from "@/app/(app)/athletes/altas-actions";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -92,8 +91,7 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
         );
       })}
 
-      {alta.estado === "pendiente" ? (
-        <>
+      <>
           <section className="flex flex-col gap-2">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Nivel</h3>
             <div className="grid grid-cols-3 gap-2">
@@ -140,12 +138,7 @@ export function FichaDelAlta({ alta, onCerrada }: { alta: AltaDeLaBandeja; onCer
               </AlertDialogContent>
             </AlertDialog>
           </div>
-        </>
-      ) : alta.athleteId ? (
-        <Button variant="outline" className="min-h-11" render={<Link href={`/athletes/${alta.athleteId}`} />}>
-          Ver la ficha
-        </Button>
-      ) : null}
+      </>
     </div>
   );
 }

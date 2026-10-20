@@ -1,9 +1,9 @@
 /**
- * EL CSV DE LA BANDEJA DE ALTAS: una fila por alta, una columna por campo de
+ * EL CSV DE LAS ALTAS: una fila por alta, una columna por campo de
  * `seccionesDelAlta` (las mismas para todas: un alta que no dijo algo deja la
  * celda vacía). PURO; el escapado es el de `lib/export/csv.ts`.
  *
- * Lo descarga «Exportar CSV» de `components/athletes/altas/bandeja-de-altas.tsx`.
+ * Lo descarga «Exportar CSV» de `components/athletes/altas/altas-por-verificar.tsx`.
  * Un alta cuyo `datos` no cuadra con el esquema sale con estado y fecha y el
  * resto vacío: no desaparece del fichero.
  */

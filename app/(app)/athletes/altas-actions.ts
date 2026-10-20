@@ -1,9 +1,9 @@
 "use server";
 
 /**
- * Las acciones de la BANDEJA DE ALTAS (`/athletes/altas`): crear el enlace
- * de invitación, «Crear atleta» con lo que mandó el atleta, «Descartar» y el
- * CSV. Lo que va a cada columna lo decide `lib/altas/de-alta-a-atleta.ts`;
+ * Las acciones del ALTA POR CUESTIONARIO en la página de Atletas
+ * (`/athletes`): crear el enlace de invitación, «Crear atleta» al verificar lo
+ * que mandó el atleta, «Descartar» y el CSV. Lo que va a cada columna lo decide `lib/altas/de-alta-a-atleta.ts`;
  * aquí solo se llama, en orden, a los caminos de escritura que YA existen
  * (uno por concepto: no se reescribe ninguno).
  *
@@ -13,7 +13,10 @@
  * Lo que no se intenta jamás es crear dos veces: el alta se cierra nada más
  * nacer la ficha.
  *
- * Las llama `components/athletes/altas/bandeja-de-altas.tsx`.
+ * Las llaman `components/athletes/altas/invitar-atleta.tsx` y
+ * `altas-por-verificar.tsx` (con `ficha-del-alta.tsx`). Tras crear, el
+ * entrenador sigue en la ficha del atleta con lo de siempre (importar su
+ * histórico de TrainingPeaks, analizarlo).
  */
 
 import { revalidatePath } from "next/cache";
@@ -35,12 +38,12 @@ import { moverAtletas } from "@/lib/grupos/grupos-escritura";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { createClient } from "@/lib/supabase/server";
 
-import { upsertAthleteThreshold } from "../actions";
-import { saveCoachNotes } from "../[id]/coach-notes-actions";
-import { createAthleteInjury, saveAthleteEquipmentProfile, type InjuryInput } from "../[id]/injuries-actions";
-import { upsertAthleteHeartRates } from "../[id]/physiology-actions";
+import { upsertAthleteThreshold } from "./actions";
+import { saveCoachNotes } from "./[id]/coach-notes-actions";
+import { createAthleteInjury, saveAthleteEquipmentProfile, type InjuryInput } from "./[id]/injuries-actions";
+import { upsertAthleteHeartRates } from "./[id]/physiology-actions";
 
-const RUTA = "/athletes/altas";
+const RUTA = "/athletes";
 
 /** El enlace que se manda al atleta. */
 function enlaceDe(codigo: string): string {
@@ -131,7 +134,6 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
   }
 
   revalidatePath(RUTA, "page");
-  revalidatePath("/athletes", "page");
   return { ok: true, athleteId: id, nombre: creado.nombre, noGuardado: [...new Set(noGuardado)] };
 }
 
