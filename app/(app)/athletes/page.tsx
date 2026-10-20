@@ -1,7 +1,8 @@
 import * as React from "react";
 import Link from "next/link";
-import { Upload } from "lucide-react";
+import { Inbox, Upload } from "lucide-react";
 
+import { contarAltasPendientes } from "@/lib/altas/bandeja-queries";
 import { requireUser } from "@/lib/auth";
 import {
   computeAgeYears,
@@ -64,7 +65,7 @@ export default async function AthletesPage({
   const filters = parseSearchParams(raw);
   const vista = parseVistaDeAtletas(raw);
 
-  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo] = await Promise.all([
+  const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altasPendientes] = await Promise.all([
     fetchAthletesList(filters),
     createClient().then((supabase) => fetchGruposDelEntrenador(supabase)),
     // La temporada del equipo (una fila por atleta, una columna por semana) solo
@@ -79,6 +80,7 @@ export default async function AthletesPage({
           });
         })
       : Promise.resolve(null),
+    createClient().then((supabase) => contarAltasPendientes(supabase)),
   ]);
 
   // Grupos: la sección siempre a la vista; la tabla los usa solo si están
@@ -146,6 +148,10 @@ export default async function AthletesPage({
         </div>
         {/* Los dos a 44 px: uno al lado del otro no pueden medir distinto. */}
         <div className="flex flex-wrap items-center gap-2">
+          <Button variant="outline" render={<Link href="/athletes/altas" />} className={BOTON_DE_CABECERA}>
+            <Inbox aria-hidden="true" />
+            Altas{altasPendientes ? ` · ${altasPendientes}` : ""}
+          </Button>
           <Button variant="outline" render={<Link href="/athletes/importar" />} className={BOTON_DE_CABECERA}>
             <Upload aria-hidden="true" />
             Importar de TrainingPeaks

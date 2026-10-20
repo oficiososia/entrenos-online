@@ -278,6 +278,104 @@ export type Database = {
           },
         ]
       }
+      alta_invitaciones: {
+        Row: {
+          caduca_en: string
+          coach_id: string
+          codigo: string
+          creada_en: string
+          grupo_id: string | null
+          id: string
+          para: string | null
+          usada_en: string | null
+        }
+        Insert: {
+          caduca_en?: string
+          coach_id?: string
+          codigo?: string
+          creada_en?: string
+          grupo_id?: string | null
+          id?: string
+          para?: string | null
+          usada_en?: string | null
+        }
+        Update: {
+          caduca_en?: string
+          coach_id?: string
+          codigo?: string
+          creada_en?: string
+          grupo_id?: string | null
+          id?: string
+          para?: string | null
+          usada_en?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "alta_invitaciones_grupo_id_fkey"
+            columns: ["grupo_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_groups"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      altas_pendientes: {
+        Row: {
+          actualizada_en: string
+          athlete_id: string | null
+          coach_id: string
+          consentimiento_salud: boolean
+          consentimiento_salud_en: string
+          creada_en: string
+          datos: Json
+          estado: string
+          id: string
+          invitacion_id: string
+          resuelta_en: string | null
+        }
+        Insert: {
+          actualizada_en?: string
+          athlete_id?: string | null
+          coach_id: string
+          consentimiento_salud: boolean
+          consentimiento_salud_en: string
+          creada_en?: string
+          datos: Json
+          estado?: string
+          id?: string
+          invitacion_id: string
+          resuelta_en?: string | null
+        }
+        Update: {
+          actualizada_en?: string
+          athlete_id?: string | null
+          coach_id?: string
+          consentimiento_salud?: boolean
+          consentimiento_salud_en?: string
+          creada_en?: string
+          datos?: Json
+          estado?: string
+          id?: string
+          invitacion_id?: string
+          resuelta_en?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "altas_pendientes_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "altas_pendientes_invitacion_id_fkey"
+            columns: ["invitacion_id"]
+            isOneToOne: true
+            referencedRelation: "alta_invitaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       athlete_discipline_levels: {
         Row: {
           athlete_id: string
@@ -4679,6 +4777,10 @@ export type Database = {
           workout_id: number
         }[]
       }
+      enviar_alta: {
+        Args: { p_codigo: string; p_consentimiento: boolean; p_datos: Json }
+        Returns: string
+      }
       filter_workouts: {
         Args: {
           p_disc?: string[]
@@ -5079,6 +5181,7 @@ export type Database = {
         }
         Returns: Json
       }
+      validar_codigo_alta: { Args: { p_codigo: string }; Returns: string }
     }
     Enums: {
       [_ in never]: never
