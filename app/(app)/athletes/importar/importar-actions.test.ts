@@ -178,6 +178,21 @@ describe("guardarEntrenosAction", () => {
     expect(bd.filas("trainingpeaks_mmp")).toEqual([expect.objectContaining({ importacion_id: IMP, mmp: MMP })]);
   });
 
+  it("una carrera sin potencia viaja con su ritmo y se guarda con él", async () => {
+    await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], false);
+    const ritmo = { "400": 82, "1000": 221 };
+    const r = await guardarEntrenosAction(IMP, ATLETA, [{ ...entreno("2026-03-01", null), ritmo }]);
+    expect(r).toMatchObject({ ok: true, casan: 1, guardadas: 1, sinPotencia: 0 });
+    expect((estado.bd as BdFalsa).filas("trainingpeaks_mmp")).toEqual([expect.objectContaining({ importacion_id: IMP, mmp: null, ritmo })]);
+  });
+
+  it("un ritmo sin forma (metros → segundos enteros) no entra", async () => {
+    for (const ritmo of [{ "400": 82.5 }, { cuatrocientos: 82 }, { "400": -1 }] as Array<Record<string, number>>) {
+      expect(await guardarEntrenosAction(IMP, ATLETA, [{ ...entreno("2026-03-01", null), ritmo }])).toMatchObject({ ok: false, guardadas: 0 });
+    }
+    expect((estado.bd as BdFalsa).consultas).toEqual([]);
+  });
+
   it("el borde: ids sin forma, una MMP que no es segundos → vatios enteros, demasiados ficheros", async () => {
     for (const r of [
       await guardarEntrenosAction("x", ATLETA, [entreno("2026-03-01")]),

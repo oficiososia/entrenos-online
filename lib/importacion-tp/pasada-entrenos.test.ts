@@ -93,10 +93,22 @@ describe("pasadaDeEntrenos — qué pasará con los ficheros de entreno de un at
   });
 });
 
+describe("pasadaDeEntrenos — una carrera con ritmo", () => {
+  it("una carrera sin vatios pero con su ritmo SE GUARDA (no cuenta como «sin potencia»)", () => {
+    const run = { ...entreno("2026-05-10", "Run", 1800, null), ritmo: { "400": 82 } };
+    const sinRitmo = entreno("2026-05-11", "Run", 1800, null);
+    const r = pasadaDeEntrenos(A1, [{ atletaRef: A1, entrenos: [run, sinRitmo] }], [], {
+      guardadas: [guardada("h1", "2026-05-10", "Run", 1800, false), guardada("h2", "2026-05-11", "Run", 1800, false)],
+      vivas: [],
+    });
+    expect(r).toMatchObject({ casan: 2, aGuardar: 1, sinPotencia: 1 });
+  });
+});
+
 describe("entrenosAEnviar — lo que viaja al servidor", () => {
   it("todos los ficheros distintos del atleta (con o sin vatios), solo con lo que casa y su MMP", () => {
-    const a = entreno("2026-05-09", "Ride", 600);
-    const b = entreno("2026-05-10", "Run", 1800, null);
+    const a = { ...entreno("2026-05-09", "Ride", 600), np: 231 };
+    const b = { ...entreno("2026-05-10", "Run", 1800, null), ritmo: { "400": 82, "1000": 221 } };
     const r = entrenosAEnviar(
       [
         { atletaRef: A1, entrenos: [a, b] },
@@ -106,8 +118,8 @@ describe("entrenosAEnviar — lo que viaja al servidor", () => {
       A1,
     );
     expect(r).toEqual([
-      { dia: "2026-05-09", deporte: "Ride", duracionS: 600, mmp: MMP },
-      { dia: "2026-05-10", deporte: "Run", duracionS: 1800, mmp: null },
+      { dia: "2026-05-09", deporte: "Ride", duracionS: 600, mmp: MMP, np: 231, ritmo: null },
+      { dia: "2026-05-10", deporte: "Run", duracionS: 1800, mmp: null, np: null, ritmo: { "400": 82, "1000": 221 } },
     ]);
   });
 });

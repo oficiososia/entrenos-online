@@ -182,9 +182,11 @@ describe("mapa de temporada · Adarraga 2026-27", () => {
     const avisadas = mapa.avisos
       .filter((a) => a.codigo === "tsb_fuera_de_rango")
       .map((a) => CARRERAS[a.carrera!]!.nombre);
-    // La Nucía llega a +15 justo; las demás por debajo, Águilas incluso en negativo.
-    expect(avisadas).not.toContain("La Nucía");
-    expect(avisadas).toHaveLength(9);
+    // Las diez por debajo de +15, Águilas incluso en negativo. Hasta el 20-oct
+    // La Nucía llegaba a +15 justo; con el sTSS (natación con IF³) el nado pesa
+    // menos, el CTL de partida se sostiene peor y llega a +13,9: también avisada.
+    expect(avisadas).toContain("La Nucía");
+    expect(avisadas).toHaveLength(10);
     expect(mapa.carreras.find((c) => c.carrera.nombre === "Águilas")!.tsb_dia!).toBeLessThan(0);
   });
 
@@ -460,11 +462,17 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // en los cinco escenarios los TIPOS de semana son idénticos y que las únicas
   // horas que cambian son las de las semanas de descarga (39 · 39 · 39 · 3 · 26
   // semanas-deporte); lo demás que cambia (TSS, CTL/ATL/TSB) es su consecuencia.
+  // Rehechas el 20-oct-2026 por el sTSS (natación con IF³, `exponenteDelIf` en
+  // doctrina-carga.ts). Antes de rehacerlas se comprobó, volcando los días y las
+  // semanas con el exponente 2 y con el 3, que con el 2 salen las huellas de
+  // antes, que las HORAS y el TSS de bici y carrera son idénticos y que solo
+  // cambian el TSS de natación (adarraga 3.605 → 2.522 en la temporada) y lo
+  // que sale de él (CTL/ATL/TSB y sus avisos de TSB). Duatlón, sin nado, no cambia.
   const HUELLAS: Record<string, string> = {
-    adarraga: "dc14e94f1d4ae8891deda298303bc24b63467fed2545397cb9e6320e14ce0381",
-    mezcla: "41070a57b64cb3be47f6bfd956f57899397a2672a9e9ba0d76cb9bfc2d1e467a",
-    sin_ctl: "477b057869bfe72b607d565c56204828f1909b9edf4f96bdce9d7f9f97fec102",
-    sin_nado: "9c1370a33c58bff42b2bd8a9eafb8f0af9e773a7d516e35dcf53010631e0db14",
+    adarraga: "bd52d237e3b5db0001d65a0fc47d61b97c5ed32bd230932a30718cfca3682361",
+    mezcla: "64f4866a6214362680cc0ab6ba349504bb9db078b4efd56ffef7df35ecf18eb1",
+    sin_ctl: "075d513beae80ad87661d313296050321a3789ff21eb7285fb5064d9aabbe05a",
+    sin_nado: "8243de1c24a52c88bd75ac605afc2eb7831a4af0af9e5a8776e52cd8290aca4a",
     duatlon: "5666d84896e0368cf0985f91598a0bebc2879dbe81a86b8df02380a7a363fb7f",
   };
   const mezcla = [
@@ -539,8 +547,8 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
     for (let i = 0; i < 4; i++) {
       const h = m.semanas[i]!.horas.natacion;
       expect(h).toBeCloseTo(ref.semanas[i]!.horas.natacion * P.factor_volumen_sin_carga, 1);
-      // TSS = horas × IF(Z2)² × 100: la Z4 no suma.
-      expect(Math.abs(tssSemana(m, i, "natacion") - h * ZONE_IF.Z2! ** 2 * 100)).toBeLessThan(1.5);
+      // TSS = horas × IF(Z2)³ × 100 (sTSS de natación, `exponenteDelIf`): la Z4 no suma.
+      expect(Math.abs(tssSemana(m, i, "natacion") - h * ZONE_IF.Z2! ** 3 * 100)).toBeLessThan(1.5);
     }
   });
 
@@ -716,7 +724,8 @@ describe("casillas: temporada con bloques por fase, en blanco y a mano", () => {
       expect(s.tipo_gimnasio).toBeNull();
     }
     const nadoPorHora = tssSemana(m, 7, "natacion") / m.semanas[7]!.horas.natacion;
-    expect(Math.abs(nadoPorHora - (0.8 * ZONE_IF.Z2! ** 2 + 0.2 * ZONE_IF.Z3! ** 2) * 100)).toBeLessThan(1);
+    // sTSS: IF³ en natación (`exponenteDelIf`).
+    expect(Math.abs(nadoPorHora - (0.8 * ZONE_IF.Z2! ** 3 + 0.2 * ZONE_IF.Z3! ** 3) * 100)).toBeLessThan(1);
   });
 });
 

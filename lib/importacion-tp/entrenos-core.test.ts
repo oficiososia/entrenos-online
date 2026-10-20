@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BdFalsa } from "./bd-falsa";
 import { deshacerImportacion } from "./deshacer-core";
-import { borrarPotencias, contarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
+import { ampliarMmp, borrarPotencias, contarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
 import type { EntrenoAEnviar } from "./pasada-entrenos";
 
 // Ids INVENTADOS.
@@ -11,6 +11,7 @@ const A1 = "a1";
 const IMP_CSV = "imp-csv";
 const IMP_FIT = "imp-fit";
 const MMP = { "5": 400, "60": 320, "300": 280 };
+const RITMO = { "400": 82, "1000": 221, "5000": 1210 };
 
 const sesion = (id: string, dia: string, sport_type: string, moving_time_s: number, importacion_id = IMP_CSV) => ({
   id,
@@ -76,6 +77,121 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     expect(otra).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
     expect(bd.filas("trainingpeaks_mmp")).toHaveLength(2);
     expect(bd.filas("trainingpeaks_mmp")[0]).toMatchObject({ importacion_id: IMP_FIT, mmp: MMP });
+  });
+
+  it("guarda la NP del fichero con su MMP (el TSS de bici la pide: el CSV no la trae)", async () => {
+    const bd = baseDeDatos();
+    await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [{ ...entrenos[0], np: 251 }, entrenos[1]]);
+    expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.np_watts])).toEqual([
+      ["tp-1", 251],
+      ["tp-2", null],
+    ]);
+  });
+
+  it("volver a dar el ZIP COMPLETA la NP que faltaba, sin pisar la MMP ni una NP ya guardada", async () => {
+    const bd = baseDeDatos();
+    // Lo guardado antes de la NP.
+    await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [entrenos[0], { ...entrenos[1], np: 240 }]);
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
+      { ...entrenos[0], mmp: { "5": 999 }, np: 251 },
+      { ...entrenos[1], np: 999 },
+    ]);
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
+    expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.mmp, f.np_watts])).toEqual([
+      ["tp-1", IMP_FIT, MMP, 251],
+      ["tp-2", IMP_FIT, { ...MMP, "1200": 250 }, 240],
+    ]);
+  });
+
+  it("sin la columna de la NP (migración 20261021100000 sin aplicar): la MMP se guarda igual, sin NP", async () => {
+    const bd = baseDeDatos();
+    bd.fallar("trainingpeaks_mmp", "insert", { code: "PGRST204", message: "Could not find the 'np_watts' column of 'trainingpeaks_mmp' in the schema cache" }, { veces: 1 });
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [{ ...entrenos[0], np: 251 }, entrenos[1]]);
+    expect(r).toMatchObject({ ok: true, guardadas: 2 });
+    expect(bd.filas("trainingpeaks_mmp").map((f) => f.np_watts ?? null)).toEqual([null, null]);
+  });
+
+  it("una carrera sin potenciómetro entra SOLO con su ritmo (mmp null); la bici no pregunta por el ritmo", async () => {
+    const bd = baseDeDatos();
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [entrenos[0], { ...entrenos[2], ritmo: RITMO }]);
+    expect(r).toEqual({ ok: true, casan: 2, guardadas: 2, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 });
+    expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.mmp, f.ritmo ?? null])).toEqual([
+      ["tp-1", MMP, null],
+      ["tp-3", null, RITMO],
+    ]);
+    // La fila de la bici no lleva la columna `ritmo` (sin la migración, no falla por ella).
+    expect(Object.keys((bd.hechas("insert", "trainingpeaks_mmp")[0].valor as Array<Record<string, unknown>>)[0])).not.toContain("ritmo");
+  });
+
+  it("volver a dar el ZIP COMPLETA el ritmo donde falta y no pisa uno guardado", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [
+      { actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: { "5": 300 }, np_watts: null, ritmo: null },
+      { actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: null, ritmo: { "400": 90 } },
+    ];
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
+      { ...entrenos[2], ritmo: RITMO },
+      { ...entrenos[1], mmp: MMP, ritmo: { "400": 60 } },
+    ]);
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
+    expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.ritmo])).toEqual([
+      ["tp-3", IMP_FIT, RITMO],
+      ["tp-2", IMP_FIT, { "400": 90 }],
+    ]);
+  });
+
+  it("volver a dar el ZIP AMPLÍA la MMP de 1 h hasta 3 h: añade las que faltan y no cambia ninguna de las que había", async () => {
+    const bd = baseDeDatos();
+    const deAntes = { "5": 400, "60": 320, "300": 280, "3600": 210 };
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: deAntes, np_watts: 230 }];
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
+      { ...entrenos[1], mmp: { "5": 999, "120": 360, "1800": 240, "3600": 999, "5400": 200 }, np: 999 },
+    ]);
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1 });
+    const [fila] = bd.filas("trainingpeaks_mmp");
+    expect(fila).toMatchObject({ importacion_id: IMP_FIT, np_watts: 230 });
+    expect(fila.mmp).toEqual({ "5": 400, "60": 320, "120": 360, "300": 280, "1800": 240, "3600": 210, "5400": 200 });
+  });
+
+  it("si no le añade nada a la MMP, no la escribe", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230 }];
+    await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { "5": 1 } }]);
+    expect(bd.hechas("update", "trainingpeaks_mmp")).toHaveLength(0);
+  });
+
+  it("sin el permiso de UPDATE de la MMP (migración 20261021110000 sin aplicar): no la amplía y no es un error", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230 }];
+    bd.fallar("trainingpeaks_mmp", "update", { code: "42501", message: "permission denied for table trainingpeaks_mmp" });
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { ...MMP, "7200": 190 } }]);
+    expect(r).toMatchObject({ ok: true, yaEstaban: 1 });
+    expect(bd.filas("trainingpeaks_mmp")[0].mmp).toEqual(MMP);
+  });
+
+  it("un fallo de verdad al completar la MMP se dice, no se calla", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230 }];
+    bd.fallar("trainingpeaks_mmp", "update", { code: "57014", message: "canceling statement due to statement timeout" });
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { ...MMP, "7200": 190 } }]);
+    expect(r.ok).toBe(false);
+  });
+
+  it("sin la columna del ritmo (migración 20261021110000 sin aplicar): la MMP entra sin ritmo y la carrera sin potencia no entra", async () => {
+    const bd = baseDeDatos();
+    bd.fallar("trainingpeaks_mmp", "insert", { code: "PGRST204", message: "Could not find the 'ritmo' column of 'trainingpeaks_mmp' in the schema cache" }, { veces: 1 });
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [
+      { ...entrenos[0], np: 251, ritmo: RITMO },
+      { ...entrenos[2], ritmo: RITMO },
+    ]);
+    expect(r).toEqual({ ok: true, casan: 2, guardadas: 1, yaEstaban: 0, sinPotencia: 1, sinCasar: 0 });
+    expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.np_watts, f.ritmo ?? null])).toEqual([["tp-1", 251, null]]);
+  });
+
+  it("una NP sin sentido no viaja a la base", async () => {
+    const bd = baseDeDatos();
+    await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [{ ...entrenos[0], np: 251.5 }]);
+    expect(bd.filas("trainingpeaks_mmp")[0].np_watts ?? null).toBeNull();
   });
 
   it("un choque con la clave (otra pestaña) no es un error: relee y sigue", async () => {
@@ -168,5 +284,22 @@ describe("contarPotencias — UN recuento por sello (el de «Deshacer» y el de 
     expect(await contarPotencias(bd.cliente(), IMP_CSV)).toEqual({ ok: true, n: 0 });
     bd.fallar("trainingpeaks_mmp", "select", { code: "57014", message: "canceling statement due to statement timeout" });
     expect(await contarPotencias(bd.cliente(), IMP_FIT)).toMatchObject({ ok: false, error: { code: "57014" } });
+  });
+});
+
+describe("ampliarMmp — completar una MMP guardada hasta 3 h sin pisar lo que tiene", () => {
+  it("añade las duraciones que faltan y deja las que había como estaban", () => {
+    const deAntes = { "5": 800, "60": 450, "3600": 250 };
+    const nueva = { "5": 999, "120": 400, "3600": 999, "5400": 230, "7200": 220, "10800": 200 };
+    expect(ampliarMmp(deAntes, nueva)).toEqual({ "5": 800, "60": 450, "120": 400, "3600": 250, "5400": 230, "7200": 220, "10800": 200 });
+  });
+
+  it("si la nueva no le añade nada: null (no hay nada que escribir)", () => {
+    expect(ampliarMmp({ "5": 800, "60": 450 }, { "5": 1, "60": 1 })).toBeNull();
+    expect(ampliarMmp({ "5": 800 }, null)).toBeNull();
+  });
+
+  it("sin guardada (una carrera que solo tenía su ritmo), la nueva entera", () => {
+    expect(ampliarMmp(null, { "5": 500 })).toEqual({ "5": 500 });
   });
 });

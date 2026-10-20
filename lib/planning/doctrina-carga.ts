@@ -144,3 +144,47 @@ export function puntuaRampa(rampaCtlSemana: number): number {
 export function rampaExcedeElTope(rampaCtlSemana: number): boolean {
   return rampaCtlSemana > RAMPA_TOPE_CTL_SEM;
 }
+
+/* -------------------------------------------------------------------------- */
+/* 3. El TSS desde la intensidad: el exponente del IF por disciplina          */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * **El exponente del IF en el TSS**, por disciplina. FUENTE ÚNICA: todo TSS que
+ * sale de «tiempo × intensidad» (el de una actividad por ritmo o pulso, el
+ * planeado de una estructura, el de unas horas con su mezcla de zonas) pasa por
+ * `tssDeIntensidad`, y la natación lleva aquí su 3 y en ningún otro sitio.
+ *
+ *   ciclismo, carrera, pulso → TSS = horas × IF² × 100 (Coggan).
+ *   natación (sTSS)          → TSS = horas × IF³ × 100.
+ *
+ * DECISIÓN (2026-10-20, el dueño: «lo que sea más correcto»): el sTSS estándar.
+ * En el agua la resistencia hidrodinámica crece con ~v², así que la potencia
+ * que cuesta ir a una velocidad crece con ~v³; el IF del nado es una razón de
+ * VELOCIDADES (CSS / ritmo), no de potencias, y elevarlo al cubo es lo que lo
+ * pone en la misma moneda que el IF² de la bici (que ya es una razón de
+ * potencias). Es la definición de TrainingPeaks para el «Swim Training Stress
+ * Score» (TrainingPeaks Help Center, «Swim Training Stress Score (sTSS)»:
+ * sTSS = IF³ × horas × 100, IF = NSS / FTP de nado).
+ *
+ * Antes era IF² (como la carrera). Efecto: por debajo del CSS (IF < 1, casi
+ * todo el nado) el sTSS sale MENOR —a IF 0,80, 51 frente a 64 por hora (−20 %)—
+ * y por encima, mayor. El CTL baja en la parte de nado; para que lo ya
+ * guardado cambie hay que recalcular (`Recalcular TSS`/`Calcular` en la ficha).
+ *
+ * `disciplina`: el código de las apps (`natacion` | `ciclismo` | `carrera`) o
+ * null; cualquier otra cosa usa 2. El TSS por PULSO (hrTSS) no pasa por aquí
+ * con natación: su IF es una razón de pulsos y lleva 2 en todo deporte.
+ */
+export function exponenteDelIf(disciplina: string | null | undefined): 2 | 3 {
+  return disciplina === "natacion" ? 3 : 2;
+}
+
+/** TSS de `segundos` a intensidad `ifFactor`: `horas × IF^exponente × 100`, sin redondear ni topar. */
+export function tssDeIntensidad(
+  segundos: number,
+  ifFactor: number,
+  disciplina: string | null | undefined,
+): number {
+  return ((segundos * ifFactor ** exponenteDelIf(disciplina)) / 3600) * 100;
+}

@@ -14,6 +14,7 @@
 
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { microcycleTypeFactor as _microcycleTypeFactor } from "./microcycle-type-factors";
+import { exponenteDelIf } from "@/lib/planning/doctrina-carga";
 
 export {
   MICROCYCLE_TYPE_FACTORS,
@@ -92,7 +93,10 @@ export const ZONE_IF: Record<string, number> = {
 
 /**
  * TSS semanal estimado desde las HORAS reales planificadas de la semana y su
- * mix de zonas (% de TIEMPO): TSS = horas × Σ(pct_z/100 × IF_z²) × 100.
+ * mix de zonas (% de TIEMPO): TSS = horas × Σ(pct_z/100 × IF_z^e) × 100, con
+ * e = 2, y 3 en natación (sTSS) cuando el llamante dice la disciplina
+ * (`exponenteDelIf`, lib/planning/doctrina-carga.ts). Sin disciplina —una
+ * mezcla de la semana entera, de varios deportes— se queda en IF².
  *
  * Esta es la vía PRINCIPAL del "TSS PLANEADO": se ancla al atleta (sus horas,
  * ya moduladas por rampa/tipo/nivel) en vez de a una plantilla por metodología
@@ -106,6 +110,7 @@ export const ZONE_IF: Record<string, number> = {
 export function computeZoneWeightedTss(
   weeklyHours: number | null | undefined,
   zoneTargets: Array<{ zone_code: string; target_pct: number }> | null | undefined,
+  disciplina?: string | null,
 ): number | null {
   if (weeklyHours == null || !Number.isFinite(weeklyHours) || weeklyHours <= 0) return null;
   const active = (zoneTargets ?? []).filter(
@@ -115,11 +120,12 @@ export function computeZoneWeightedTss(
   const totalPct = active.reduce((a, z) => a + z.target_pct, 0);
   if (totalPct <= 0) return null;
   // Normaliza el mix a 100 (defensivo: targets pueden no sumar exacto).
-  const weightedIf2 = active.reduce(
-    (a, z) => a + (z.target_pct / totalPct) * ZONE_IF[z.zone_code]! ** 2,
+  const e = exponenteDelIf(disciplina);
+  const weightedIf = active.reduce(
+    (a, z) => a + (z.target_pct / totalPct) * ZONE_IF[z.zone_code]! ** e,
     0,
   );
-  const value = Math.round(weeklyHours * weightedIf2 * 100);
+  const value = Math.round(weeklyHours * weightedIf * 100);
   return Math.max(1, value);
 }
 

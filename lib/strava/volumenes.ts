@@ -1,7 +1,10 @@
 /**
  * LA TABLA DE VOLÚMENES — lo HECHO frente a lo PLANIFICADO de un atleta, por
  * semana ISO o por mes natural: horas, distancia, desnivel y sesiones de cada
- * deporte, y en el total horas, sesiones y TSS. Es la primera tarjeta de la
+ * deporte, y en el total horas, sesiones y TSS. Cada deporte lleva además su
+ * TSS (el del PMC por disciplina; lo planificado, en la columna de la
+ * disciplina de la sesión): lo pinta la gráfica de barras por semana
+ * (`barras-semanales.ts`), que es esta misma tabla leída del último año. Es la primera tarjeta de la
  * pestaña «Carga» del análisis (`app/(app)/athletes/[id]/analysis/page.tsx`)
  * y sigue el MISMO periodo que la curva de potencia (`periodo-curva.ts`). La
  * lee `volumenes-queries.ts` y la pinta `components/strava/tabla-volumenes.tsx`.
@@ -59,7 +62,7 @@
 import { formatHorasMinutos, formatNumber, formatNumberConSigno } from "@/lib/format";
 import type { Actividad } from "@/lib/actividades/fusion";
 import { lunesDe, medidaDeCarga, type AsignacionConCarga } from "@/lib/periodization/carga-del-plan";
-import { positivo, totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
+import { medirAsignacion, positivo, totalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import { daysBetween, enumerateWeekStarts, formatDate, formatShortMonth, parseDate, shiftIso } from "@/lib/periodization/utils";
 import { esDeporteDeFuerza, sportToDiscipline } from "./discipline";
 import { cargaDiaria, type CorreccionDeCarga } from "./metrics";
@@ -281,6 +284,13 @@ export interface VolumenDeColumna {
   metros: Suma;
   /** Desnivel positivo en metros (solo lo hecho: el plan no lo tiene). */
   desnivel: Suma;
+  /**
+   * El TSS de ese deporte (solo natación, bici y carrera; en fuerza y otros,
+   * vacío). Lo hecho: el del PMC por disciplina (`cargaDiaria`), y `sinDato`
+   * las sesiones sin TSS. Lo planificado: el de cada sesión puesta
+   * (`medidaDeCarga`) en la columna de su disciplina.
+   */
+  tss: Suma;
 }
 
 /** Los volúmenes de una fila (lo hecho o lo planificado). */
@@ -306,7 +316,7 @@ function anadir(s: Suma, v: number | null | undefined): void {
 }
 
 function columnaVacia(): VolumenDeColumna {
-  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia() };
+  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia(), tss: sumaVacia() };
 }
 
 export function volumenesVacios(): Volumenes {
@@ -339,6 +349,7 @@ export function sumarVolumenes(a: Volumenes, b: Volumenes): Volumenes {
       segundos: sumarSuma(x.segundos, y.segundos),
       metros: sumarSuma(x.metros, y.metros),
       desnivel: sumarSuma(x.desnivel, y.desnivel),
+      tss: sumarSuma(x.tss, y.tss),
     };
   }
   out.sesiones = a.sesiones + b.sesiones;
@@ -354,7 +365,7 @@ export function mediaDeVolumenes(v: Volumenes, n: number): Volumenes {
   const out = volumenesVacios();
   for (const c of COLUMNAS_DE_VOLUMEN) {
     const x = v.columnas[c];
-    out.columnas[c] = { sesiones: x.sesiones / n, segundos: div(x.segundos), metros: div(x.metros), desnivel: div(x.desnivel) };
+    out.columnas[c] = { sesiones: x.sesiones / n, segundos: div(x.segundos), metros: div(x.metros), desnivel: div(x.desnivel), tss: div(x.tss) };
   }
   out.sesiones = v.sesiones / n;
   out.segundos = div(v.segundos);
@@ -391,7 +402,12 @@ function reglasDelTss(actividades: readonly ActividadDeVolumen[], correcciones: 
     const d = carga.get(dia);
     return d ? (d[1] ?? 0) + (d[2] ?? 0) + (d[3] ?? 0) : 0;
   };
-  return { carga, sinTss, tssDelDia };
+  /** El TSS del día por columna (natación, bici, carrera). */
+  const tssDelDiaPorColumna = (dia: string): Array<[ColumnaDeVolumen, number]> => {
+    const d = carga.get(dia);
+    return d ? [["natacion", d[1] ?? 0], ["ciclismo", d[2] ?? 0], ["carrera", d[3] ?? 0]] : [];
+  };
+  return { carga, sinTss, tssDelDia, tssDelDiaPorColumna };
 }
 
 /** Las columnas cuyas horas suman al Total: las de resistencia (como en la Foto). */
@@ -412,13 +428,20 @@ function sumarActividad(v: Volumenes, a: ActividadDeVolumen, sinTss: boolean): v
   anadir(c.desnivel, a.total_elevation_gain != null && Number.isFinite(a.total_elevation_gain) ? Math.max(0, a.total_elevation_gain) : null);
   if (columna !== "otros") v.sesiones += 1;
   if (DE_RESISTENCIA.has(columna)) anadir(v.segundos, segundos);
-  if (sinTss) v.tss.sinDato += 1;
+  if (sinTss) {
+    v.tss.sinDato += 1;
+    c.tss.sinDato += 1;
+  }
 }
 
-/** Suma el TSS de un día (el del PMC) a unos volúmenes; un día con carga cuenta como dato. Muta `v`. */
-function sumarTssDelDia(v: Volumenes, tss: number): void {
+/** Suma el TSS de un día (el del PMC, total y por columna) a unos volúmenes; un día con carga cuenta como dato. Muta `v`. */
+function sumarTssDelDia(v: Volumenes, tss: number, porColumna: ReadonlyArray<[ColumnaDeVolumen, number]>): void {
   v.tss.valor += tss;
   if (tss > 0) v.tss.conDato += 1;
+  for (const [c, t] of porColumna) {
+    v.columnas[c].tss.valor += t;
+    if (t > 0) v.columnas[c].tss.conDato += 1;
+  }
 }
 
 /* ------------------------------------------------------- Lo planificado */
@@ -450,7 +473,11 @@ export function volumenesDelPlan(asignaciones: Iterable<AsignacionConCarga>): Vo
     if (t.duracionTotal > 0) anadir(v.segundos, t.duracionTotal);
     else if (t.sinDuracionTotal > 0) v.segundos.sinDato += t.sinDuracionTotal;
     const m = medidaDeCarga(a);
-    if (m !== undefined) anadir(v.tss, m.tss);
+    if (m !== undefined) {
+      anadir(v.tss, m.tss);
+      const code = medirAsignacion(a)?.code;
+      if (code === "natacion" || code === "ciclismo" || code === "carrera") anadir(v.columnas[code].tss, m.tss);
+    }
   }
   return v.sesiones > 0 ? v : null;
 }
@@ -513,7 +540,7 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   }
   const periodos = desde != null ? periodosDelRango(desde, e.periodo.hasta, agrupacion) : [];
 
-  const { sinTss, tssDelDia, carga } = reglasDelTss(e.actividades, e.correcciones);
+  const { sinTss, tssDelDia, tssDelDiaPorColumna, carga } = reglasDelTss(e.actividades, e.correcciones);
   const filaDe = new Map<string, FilaDeVolumenes>();
   const filas: FilaDeVolumenes[] = periodos.map((p) => {
     const fila: FilaDeVolumenes = { ...p, etiqueta: etiquetaDeFila(p, agrupacion, hoy), hecho: volumenesVacios(), plan: null };
@@ -537,9 +564,10 @@ export function tablaDeVolumenes(e: EntradaDeVolumenes): TablaDeVolumenes {
   }
   for (const dia of carga.keys()) {
     const tss = tssDelDia(dia);
+    const porColumna = tssDelDiaPorColumna(dia);
     const fila = filaDelDia(dia);
-    if (fila) sumarTssDelDia(fila.hecho, tss);
-    if (anterior && enAnterior(dia)) sumarTssDelDia(anterior.hecho, tss);
+    if (fila) sumarTssDelDia(fila.hecho, tss, porColumna);
+    if (anterior && enAnterior(dia)) sumarTssDelDia(anterior.hecho, tss, porColumna);
   }
 
   // Lo planificado, fila a fila, con la cuenta única.

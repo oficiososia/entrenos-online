@@ -4,11 +4,13 @@ import {
   arranqueDelPmc,
   cargaDiaria,
   computePMC,
+  computeTSS,
+  estimatePlannedTss,
   ctlDeHoyDeLaSerie,
   pmcDesdeElArranque,
   PMC_ARRANQUE_DIAS,
 } from "@/lib/strava/metrics";
-import { ALPHA_CTL } from "@/lib/planning/doctrina-carga";
+import { ALPHA_CTL, exponenteDelIf, tssDeIntensidad } from "@/lib/planning/doctrina-carga";
 
 /**
  * La parte PURA del CTL compartido (ESPEJO idéntico en entrenos-atleta).
@@ -90,5 +92,42 @@ describe("pmcDesdeElArranque — una función de los datos, no de la ventana", (
     expect(hoy!.fecha).toBe(HOY);
     expect(hoy!.diasConCarga).toBe(2);
     expect(hoy!.ctl).toBeGreaterThan(0);
+  });
+});
+
+describe("sTSS — la natación con IF³ (decisión del 20-oct-2026, la de TrainingPeaks)", () => {
+  const UMBRALES = { ftpWatts: 250, thresholdHr: 170, maxHr: 190, thresholdPaceSPerKm: 240, cssSwimSPer100m: 90 };
+  const nado = { sportType: "Swim", movingTimeS: 3600, distanceM: 3200, averageHeartrate: 140, weightedAverageWatts: null, averageWatts: null, sufferScore: null };
+
+  it("el exponente vive en UN sitio: 3 en natación, 2 en lo demás", () => {
+    expect(exponenteDelIf("natacion")).toBe(3);
+    expect(exponenteDelIf("ciclismo")).toBe(2);
+    expect(exponenteDelIf("carrera")).toBe(2);
+    expect(exponenteDelIf(null)).toBe(2);
+    // 1 h a IF 0,8: 51,2 nadando, 64 corriendo.
+    expect(tssDeIntensidad(3600, 0.8, "natacion")).toBeCloseTo(51.2, 6);
+    expect(tssDeIntensidad(3600, 0.8, "carrera")).toBeCloseTo(64, 6);
+  });
+
+  it("una hora de nado a 1:52,5/100 m con CSS 1:30 (IF 0,8) son 51,2 sTSS, no 64", () => {
+    const r = computeTSS(nado, UMBRALES);
+    expect(r).toEqual({ tss: 51.2, ifFactor: 0.8, basis: "pace" });
+  });
+
+  it("al CSS (IF 1) da lo mismo que antes: 100 por hora", () => {
+    expect(computeTSS({ ...nado, distanceM: 4000 }, UMBRALES).tss).toBe(100);
+  });
+
+  it("sin CSS, el nado va por pulso con IF² (el IF de pulso no es de velocidad)", () => {
+    const r = computeTSS(nado, { ...UMBRALES, cssSwimSPer100m: null });
+    expect(r.basis).toBe("hr");
+    expect(r.tss).toBeCloseTo(Math.round((140 / 170) ** 2 * 1000) / 10, 6);
+  });
+
+  it("el TSS planeado de una sesión de nado también va con IF³; la carrera, con IF²", () => {
+    // 1 h a Z2 (IF tabulado 0,70): 34,3 nadando, 49 corriendo.
+    const estructura = { steps: [{ type: "interval", duration_s: 3600, target: { zone: "Z2" } }] };
+    expect(estimatePlannedTss(estructura as never, "natacion", UMBRALES)).toBe(34.3);
+    expect(estimatePlannedTss(estructura as never, "carrera", UMBRALES)).toBe(49);
   });
 });

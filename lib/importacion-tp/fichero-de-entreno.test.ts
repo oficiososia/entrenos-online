@@ -21,9 +21,12 @@ describe("leerEntreno — un .FIT con potencia conocida", () => {
     expect(e.duracionS).toBe(600);
     expect(e.inicioMs).toBe(INICIO.getTime());
     // 300 s a 200 W + 300 s a 300 W.
-    expect(e.mmp).toEqual({ "5": 300, "10": 300, "30": 300, "60": 300, "300": 300, "600": 250 });
+    expect(e.mmp).toEqual({ "5": 300, "10": 300, "30": 300, "60": 300, "120": 300, "300": 300, "600": 250 });
     // Nada a 20 min ni a 1 h: la salida dura 10 min (no es un cero, es que no hay dato).
     expect(e.mmp?.["1200"]).toBeUndefined();
+    // La NP (el TSS de bici la pide: el CSV no la trae), de la MISMA serie: por encima de la media (250 W).
+    expect(e.np).toBeGreaterThan(255);
+    expect(e.np).toBeLessThan(300);
   });
 
   it("igual comprimido en .fit.gz", async () => {
@@ -33,7 +36,25 @@ describe("leerEntreno — un .FIT con potencia conocida", () => {
 
   it("sin vatios: se lee (casa con su sesión) pero sin MMP", async () => {
     const e = await leido(fitSintetico({ inicio: INICIO, segundos: 1800, deporte: "running" }));
-    expect(e).toMatchObject({ deporte: "Run", duracionS: 1800, mmp: null });
+    expect(e).toMatchObject({ deporte: "Run", duracionS: 1800, mmp: null, np: null });
+  });
+
+  it("una carrera trae su ritmo por distancia, de la velocidad del reloj (sin vatios: sin MMP)", async () => {
+    // 30 min a 4 m/s: 400 m en 100 s, 1 km en 250 s, 5 km en 1250 s; 7,2 km en total, sin 10 km.
+    const e = await leido(fitSintetico({ inicio: INICIO, segundos: 1800, deporte: "running", velocidad: () => 4 }));
+    expect(e).toMatchObject({ deporte: "Run", mmp: null });
+    expect(e.ritmo).toEqual({ "400": 100, "800": 200, "1000": 250, "3000": 750, "5000": 1250 });
+  });
+
+  it("el ritmo es solo de las carreras: una bici con velocidad no lo trae", async () => {
+    const e = await leido(fitSintetico({ inicio: INICIO, segundos: 600, vatios: escalon, velocidad: () => 9 }));
+    expect(e.ritmo).toBeNull();
+    expect(e.mmp?.["600"]).toBe(250);
+  });
+
+  it("una carrera sin velocidad ni distancia: sin ritmo", async () => {
+    const e = await leido(fitSintetico({ inicio: INICIO, segundos: 1800, deporte: "running" }));
+    expect(e.ritmo).toBeNull();
   });
 
   it("las pausas no cuentan: ni en la duración ni en la MMP (como en Strava)", async () => {
@@ -41,6 +62,7 @@ describe("leerEntreno — un .FIT con potencia conocida", () => {
     const e = await leido(fitSintetico({ inicio: INICIO, segundos: 900, pausa: [300, 600], vatios: () => 250 }));
     expect(e.duracionS).toBe(600);
     expect(e.mmp?.["600"]).toBe(250);
+    expect(e.np).toBe(250);
   });
 
   it("un segundo sin dato de potencia cuenta como 0 W (lo mismo que un hueco del stream)", async () => {

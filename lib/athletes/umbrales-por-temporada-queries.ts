@@ -12,7 +12,9 @@
  *   · `corregirUmbralDeTemporada`: el entrenador corrige un valor; queda
  *     marcado como suyo y no se recalcula.
  *
- * Los umbrales de HOY (`athlete_physiology`) no se tocan en ningún camino.
+ * Los umbrales de HOY (`athlete_thresholds` + `athlete_physiology`) solo se
+ * tocan para RELLENAR los que están vacíos con los de la última temporada
+ * (`rellenarHoyDesdeElHistorico`); uno con valor no se pisa en ningún camino.
  * Errores dichos, nunca tragados: «no se pudo leer» no es «no hay temporadas».
  *
  * Lo llaman las acciones de `app/(app)/athletes/[id]/umbrales-por-temporada-actions.ts`
@@ -27,6 +29,7 @@ import { esFaltaDeEsquema, leerActividades, leerTodas } from "@/lib/actividades/
 import { sportToDiscipline } from "@/lib/strava/discipline";
 import { leerMmpDeTrainingPeaks } from "@/lib/strava/coach-queries";
 import { toMmpInputs } from "@/lib/strava/curva-de-potencia";
+import { rellenarHoyDesdeElHistorico, type RellenoDeHoy } from "./hoy-desde-el-historico-queries";
 import { recalcularTssDelAtleta } from "./recalcular-tss";
 import type { TssRecalculo } from "./threshold-sync";
 import type { ColumnaDelTss } from "./umbrales-con-fecha";
@@ -106,10 +109,22 @@ async function leerIfDeNados(supabase: SC, athleteId: string): Promise<{ ok: tru
 }
 
 export type ResultadoCalcular =
-  | { ok: true; temporadas: number; tss: TssRecalculo }
+  | {
+      ok: true;
+      temporadas: number;
+      tss: TssRecalculo;
+      /** Los umbrales de HOY rellenados desde la última temporada (solo los vacíos). */
+      hoy?: RellenoDeHoy;
+      /** Por qué no se pudo rellenar lo de hoy (las temporadas SÍ se guardaron). */
+      errorHoy?: string;
+    }
   | { ok: false; error: string };
 
-export async function calcularUmbralesPorTemporada(supabase: SC, athleteId: string): Promise<ResultadoCalcular> {
+/**
+ * `userId`: quien calcula (el entrenador); firma lo que se rellena en los
+ * umbrales de hoy (`updated_by` y el historial de la FC).
+ */
+export async function calcularUmbralesPorTemporada(supabase: SC, athleteId: string, userId: string): Promise<ResultadoCalcular> {
   const [guardadas, atleta, lectura, nados] = await Promise.all([
     leerUmbralesPorTemporada(supabase, athleteId),
     supabase.from("athletes").select("gender").eq("id", athleteId).maybeSingle(),
@@ -137,7 +152,8 @@ export async function calcularUmbralesPorTemporada(supabase: SC, athleteId: stri
   });
   if (calculadas.length === 0) return { ok: false, error: "No hay actividades de las que sacar umbrales." };
 
-  const filas = fundirConLoCorregido(calculadas, guardadas.temporadas).map((t) => ({
+  const fundidas = fundirConLoCorregido(calculadas, guardadas.temporadas);
+  const filas = fundidas.map((t) => ({
     athlete_id: athleteId,
     desde: t.desde,
     hasta: t.hasta,
@@ -150,8 +166,19 @@ export async function calcularUmbralesPorTemporada(supabase: SC, athleteId: stri
   const { error } = await sinTipos(supabase).from(TABLA).upsert(filas, { onConflict: "athlete_id,desde" });
   if (error) return { ok: false, error: esFaltaDeEsquema(error) ? SIN_MIGRACION : error.message };
 
+  // Los umbrales de HOY que estén vacíos, con los de la última temporada
+  // (nunca pisa uno con valor). Antes del recálculo: se hace UNA vez, al final.
+  const relleno = await rellenarHoyDesdeElHistorico(
+    supabase,
+    athleteId,
+    userId,
+    fundidas.map((t) => ({ desde: t.desde, valores: t.valores, respaldo: t.respaldo })),
+  );
+
   const tss = await recalcularTssDelAtleta(supabase, athleteId, "calcularUmbralesPorTemporada");
-  return { ok: true, temporadas: filas.length, tss };
+  return relleno.ok
+    ? { ok: true, temporadas: filas.length, tss, hoy: relleno }
+    : { ok: true, temporadas: filas.length, tss, errorHoy: relleno.error };
 }
 
 export type ResultadoCorregir = { ok: true; tss: TssRecalculo } | { ok: false; error: string };

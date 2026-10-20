@@ -14,7 +14,7 @@
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
-import { ALPHA_ATL, ALPHA_CTL, pasoEwma } from "@/lib/planning/doctrina-carga";
+import { ALPHA_ATL, ALPHA_CTL, pasoEwma, tssDeIntensidad } from "@/lib/planning/doctrina-carga";
 import { sportToDiscipline } from "./discipline";
 
 /** Umbrales fisiológicos del atleta (opcionales, todos nullables). */
@@ -115,7 +115,7 @@ function tssRunningPace(
   if (!Number.isFinite(ngpSPerKm) || ngpSPerKm <= 0) return null;
   // Más rápido = IF más alto.
   const ifFactor = t.thresholdPaceSPerKm / ngpSPerKm;
-  const tss = (a.movingTimeS * ifFactor * ifFactor) / 3600 * 100;
+  const tss = tssDeIntensidad(a.movingTimeS, ifFactor, "carrera");
   return {
     tss: round1(clampTss(tss)),
     ifFactor: round3(ifFactor),
@@ -138,7 +138,8 @@ function tssSwimPace(
   const paceSPer100 = a.movingTimeS / (a.distanceM / 100);
   if (!Number.isFinite(paceSPer100) || paceSPer100 <= 0) return null;
   const ifFactor = t.cssSwimSPer100m / paceSPer100;
-  const tss = (a.movingTimeS * ifFactor * ifFactor) / 3600 * 100;
+  // sTSS: IF³, no IF² — el porqué y la fuente en `exponenteDelIf` (doctrina-carga.ts).
+  const tss = tssDeIntensidad(a.movingTimeS, ifFactor, "natacion");
   return {
     tss: round1(clampTss(tss)),
     ifFactor: round3(ifFactor),
@@ -484,11 +485,12 @@ function flattenSteps(steps: Step[]): Step[] {
  *   1. Aplanar el árbol → hojas (interval/rest/ramp).
  *   2. Para cada hoja: duración planificada (s) e IF planeado (via cadena de
  *      fallbacks: pct_low/high → zone tabulada → 0.70).
- *   3. TSS = Σ (durSeg · IF²) / 3600 · 100, cap 700.
+ *   3. TSS = Σ (durSeg · IF^e) / 3600 · 100, cap 700 — e = 2, y 3 en natación
+ *      (sTSS; `exponenteDelIf`, doctrina-carga.ts).
  *   4. Devuelve null si no hay nada que medir (estructura vacía, sin spans
  *      con duración o distancia, etc.).
  *
- * Los `thresholds` se aceptan por compatibilidad — la fórmula relativa (IF²)
+ * Los `thresholds` se aceptan por compatibilidad — la fórmula relativa (IF^e)
  * no los necesita salvo que más adelante refinemos pct vs unidad absoluta.
  */
 export function estimatePlannedTss(
@@ -514,7 +516,7 @@ export function estimatePlannedTss(
       ifFactor = planIfFromStep(leaf, discipline);
     }
     totalSeconds += durS;
-    tssAccum += (durS * ifFactor * ifFactor) / 3600 * 100;
+    tssAccum += tssDeIntensidad(durS, ifFactor, discipline);
   }
 
   if (totalSeconds <= 0) return null;

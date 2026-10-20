@@ -13,8 +13,10 @@
  *   · FC máx y umbral: el MISMO cálculo de la ficha (`max-hr.ts` +
  *     `threshold-hr.ts`, espejo de la app del atleta) sobre las sesiones de la
  *     temporada, con el fin de la ventana en su última actividad.
- *   · FTP: `FTP_DE_20_MIN` × la mejor potencia de 20 min de la curva de la
- *     temporada (`curvaDelRango`: streams + MMP de los .FIT de TrainingPeaks).
+ *   · FTP: el de cada salida es `FTP_DE_20_MIN` × el mejor 20 min de los
+ *     `VENTANA_FTP_DIAS` días que acaban en ella (streams + MMP de los .FIT de
+ *     TrainingPeaks; solo bici: la potencia de carrera no entra), y el de la
+ *     temporada, su media por tiempo. No el pico del año (ver `ftpDeLaTemporada`).
  *   · Ritmo umbral de carrera: la mejor carrera sostenida de 25-70 min y ≥ 5 km
  *     × `RITMO_DE_LA_MEJOR_CARRERA` (una 8-10K va algo más rápida que el umbral).
  *   · CSS: la que llevaba TrainingPeaks esa temporada, implícita en el IF de sus
@@ -22,7 +24,7 @@
  *     (la dispersión entre nados ≤ `DISPERSION_MAXIMA_CSS`): un IF de pulso no
  *     da un ritmo y se descarta. Sin nados con IF, no hay CSS: no se inventa.
  *
- * Cada valor lleva su respaldo en palabras («95 % de 328 W en 20 min»); el que
+ * Cada valor lleva su respaldo en palabras («3:10/km de su mejor carrera…»); el que
  * el histórico no sostiene sale `null` con su porqué. Nunca un número de relleno.
  *
  * Los umbrales de HOY (`athlete_physiology`) no se tocan: esto se guarda aparte
@@ -35,7 +37,8 @@
  */
 import type { Actividad } from "@/lib/actividades/fusion";
 import { sportToDiscipline } from "@/lib/strava/discipline";
-import { curvaDelRango } from "@/lib/strava/curva-de-potencia";
+import { curvaDelRango, toMmpInputs } from "@/lib/strava/curva-de-potencia";
+import { computeMmp } from "@/lib/strava/mmp";
 import type { MmpGuardada } from "@/lib/strava/mmp-guardada";
 import { temporadaDe, CORTE_DE_TEMPORADA, type CorteDeTemporada } from "@/lib/importacion-tp/temporada";
 import { estimacionPrincipal, estimarMaxHr } from "./max-hr";
@@ -44,8 +47,14 @@ import type { ColumnaDelTss } from "./umbrales-con-fecha";
 
 /* --------------------------------------------- Parámetros (no verdades) --- */
 
-/** FTP = este factor × la mejor potencia de 20 min (el test de 20 min clásico). */
+/** FTP = este factor × la mejor potencia de 20 min (el test de 20 min clásico, Allen y Coggan). */
 export const FTP_DE_20_MIN = 0.95;
+/**
+ * Días de la ventana del FTP: el de cada salida sale del mejor 20 min de los
+ * días que acaban en ella (la misma ventana del «Modelo de potencia, 90 días»
+ * del Análisis). El FTP de la temporada es la media de esos, por tiempo.
+ */
+export const VENTANA_FTP_DIAS = 90;
 /** Salidas con potencia mínimas en la temporada para dar FTP. */
 export const MINIMO_SALIDAS_CON_POTENCIA = 3;
 /** Umbral = ritmo de la mejor carrera sostenida × esto (s/km: más grande = más lento). */
@@ -124,8 +133,55 @@ function cuantil(ordenados: readonly number[], q: number): number {
 
 /* ------------------------------------------------------- Por disciplina --- */
 
+/** El mejor 20 min de UNA salida en bici con potencia: de su stream, o de la MMP de su .FIT. */
+interface VeinteMinutos {
+  dia: string;
+  vatios: number;
+  /** Tiempo en movimiento: el peso de la salida en la media. */
+  pesoS: number;
+}
+
+const VEINTE_MIN_S = 1200;
+
+/** Los mejores 20 min de cada salida en bici que los tiene (todas las temporadas: la ventana cruza el corte). */
+function veintesDeLasSalidas(e: EntradaUmbralesPorTemporada): VeinteMinutos[] {
+  const mmpTp = e.mmpTp ?? new Map();
+  const out: VeinteMinutos[] = [];
+  for (const a of e.actividades) {
+    if (sportToDiscipline(a.sport_type) !== "ciclismo") continue;
+    const stream = toMmpInputs([a]);
+    let w: number | null = null;
+    if (stream.length > 0) {
+      const p = computeMmp(stream, [VEINTE_MIN_S])[0];
+      if (p && !p.degraded && p.max_watts > 0 && stream[0].watts.length * stream[0].bucket_s >= VEINTE_MIN_S) w = p.max_watts;
+    } else if (a.trainingpeaks_id) {
+      const v = mmpTp.get(a.trainingpeaks_id)?.[String(VEINTE_MIN_S)];
+      if (typeof v === "number" && v > 0) w = v;
+    }
+    if (w != null) out.push({ dia: dia(a), vatios: w, pesoS: Math.max(1, a.moving_time_s ?? 0) });
+  }
+  return out.sort((x, y) => x.dia.localeCompare(y.dia));
+}
+
+function restarDias(d: string, n: number): string {
+  const f = new Date(`${d}T00:00:00Z`);
+  f.setUTCDate(f.getUTCDate() - n);
+  return f.toISOString().slice(0, 10);
+}
+
+/**
+ * El FTP de la temporada: el de CADA salida (`FTP_DE_20_MIN` × el mejor 20 min
+ * de los `VENTANA_FTP_DIAS` días que acaban en ella, la misma ventana que el
+ * «Modelo de potencia, 90 días» del Análisis), promediado por tiempo sobre las
+ * salidas de la temporada. NO el 95 % del mejor 20 min de los doce meses: el
+ * máximo de un año es el pico de forma, y aplicado a toda la temporada mide los
+ * meses lejos del pico con un FTP que el atleta no tenía (medido 20-oct-2026:
+ * 367 W con el máximo frente a 351 W así, con su mejor 20 min de los últimos
+ * 90 días en 344 W).
+ */
 function ftpDeLaTemporada(
   e: EntradaUmbralesPorTemporada,
+  veintes: readonly VeinteMinutos[],
   desde: string,
   hasta: string,
 ): { valor: number | null; respaldo: string } {
@@ -134,12 +190,34 @@ function ftpDeLaTemporada(
   if (curva.conPotencia < MINIMO_SALIDAS_CON_POTENCIA) {
     return { valor: null, respaldo: `${curva.conPotencia} salidas con potencia (faltan ${MINIMO_SALIDAS_CON_POTENCIA})` };
   }
-  const p20 = curva.puntos.find((p) => p.duration_s === 1200);
-  if (!p20 || !(p20.max_watts > 0)) return { valor: null, respaldo: "ninguna salida con 20 min de potencia" };
-  const cuando = p20.achieved_at ? `, ${fechaCorta(p20.achieved_at.slice(0, 10))}` : "";
+  const deLaTemporada = veintes.filter((v) => v.dia >= desde && v.dia <= hasta);
+  if (deLaTemporada.length === 0) return { valor: null, respaldo: "ninguna salida con 20 min de potencia" };
+
+  let suma = 0;
+  let peso = 0;
+  let minimo = Infinity;
+  let maximo = -Infinity;
+  for (const s of deLaTemporada) {
+    const inicio = restarDias(s.dia, VENTANA_FTP_DIAS);
+    let mejor = 0;
+    for (const v of veintes) {
+      if (v.dia > s.dia) break;
+      if (v.dia >= inicio && v.vatios > mejor) mejor = v.vatios;
+    }
+    const ftp = FTP_DE_20_MIN * mejor;
+    suma += ftp * s.pesoS;
+    peso += s.pesoS;
+    minimo = Math.min(minimo, ftp);
+    maximo = Math.max(maximo, ftp);
+  }
+  const pico = deLaTemporada.reduce((m, v) => (v.vatios > m.vatios ? v : m));
+  const valor = Math.round(suma / peso);
+  const tramo = Math.round(minimo) === Math.round(maximo) ? "" : ` (de ${Math.round(minimo)} a ${Math.round(maximo)} W)`;
   return {
-    valor: Math.round(FTP_DE_20_MIN * p20.max_watts),
-    respaldo: `${Math.round(FTP_DE_20_MIN * 100)} % de ${Math.round(p20.max_watts)} W en 20 min${cuando}`,
+    valor,
+    respaldo:
+      `${Math.round(FTP_DE_20_MIN * 100)} % del mejor 20 min de los ${VENTANA_FTP_DIAS} días previos, ` +
+      `media de ${deLaTemporada.length} salidas${tramo}; pico ${Math.round(pico.vatios)} W, ${fechaCorta(pico.dia)}`,
   };
 }
 
@@ -243,12 +321,13 @@ export function umbralesPorTemporada(e: EntradaUmbralesPorTemporada): UmbralesDe
     porTemporada.set(t.inicio, g);
   }
 
+  const veintes = veintesDeLasSalidas(e);
   const out: UmbralesDeTemporada[] = [];
   for (const g of [...porTemporada.values()].sort((x, y) => x.inicio.localeCompare(y.inicio))) {
     const hasta = g.acts.reduce((m, a) => (dia(a) > m ? dia(a) : m), g.inicio);
     const carreras = g.acts.filter((a) => sportToDiscipline(a.sport_type) === "carrera");
     const nados = g.acts.filter((a) => sportToDiscipline(a.sport_type) === "natacion");
-    const ftp = ftpDeLaTemporada(e, g.inicio, hasta);
+    const ftp = ftpDeLaTemporada(e, veintes, g.inicio, hasta);
     const pace = ritmoDeLaTemporada(carreras);
     const css = cssDeLaTemporada(nados, e.ifTp ?? new Map());
     const fc = fcDeLaTemporada(g.acts, hasta, e.sexo);

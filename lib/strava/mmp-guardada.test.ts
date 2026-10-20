@@ -9,10 +9,16 @@ describe("mmpDeVatios — la serie a 1 s → lo que se guarda", () => {
   it("la misma cuenta que la curva (computeMmp), solo las duraciones con dato", () => {
     const watts = [...constante(200, 300), ...constante(300, 300)];
     const guardada = mmpDeVatios(watts);
-    expect(guardada).toEqual({ "5": 300, "10": 300, "30": 300, "60": 300, "300": 300, "600": 250 });
+    expect(guardada).toEqual({ "5": 300, "10": 300, "30": 300, "60": 300, "120": 300, "300": 300, "600": 250 });
     // Idéntica a lo que da computeMmp sobre el mismo stream.
     const directa = computeMmp([{ activity_id: "x", start_date_local: "", bucket_s: 1, watts }]);
     for (const p of directa.filter((x) => x.max_watts > 0)) expect(guardada?.[String(p.duration_s)]).toBe(p.max_watts);
+  });
+
+  it("llega a 3 h (las ventanas de la curva de picos)", () => {
+    const g = mmpDeVatios(constante(180, 3 * 3600 + 5));
+    expect(g?.["7200"]).toBe(180);
+    expect(g?.["10800"]).toBe(180);
   });
 
   it("sin un vatio: null (no hay potencia, no es una MMP de ceros)", () => {

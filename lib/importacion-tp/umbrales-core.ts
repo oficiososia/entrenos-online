@@ -32,6 +32,7 @@ import "server-only";
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import type { RellenoDeHoy } from "@/lib/athletes/hoy-desde-el-historico-queries";
 import { calcularUmbralesPorTemporada } from "@/lib/athletes/umbrales-por-temporada-queries";
 import type { TssRecalculo } from "@/lib/athletes/threshold-sync";
 import type { Database } from "@/lib/database.types";
@@ -39,7 +40,7 @@ import { registrarError } from "@/lib/errores-registro";
 import { comprobarDestino } from "./sesiones-core";
 
 export type ResultadoUmbralesDelImportado =
-  | { ok: true; temporadas: number; tss: TssRecalculo }
+  | { ok: true; temporadas: number; tss: TssRecalculo; hoy?: RellenoDeHoy; errorHoy?: string }
   | { ok: false; error: string };
 
 export async function calcularUmbralesDelImportado(
@@ -51,8 +52,8 @@ export async function calcularUmbralesDelImportado(
   const mal = await comprobarDestino(supabase, coachId, importacionId, atletaId);
   if (mal) return { ok: false, error: mal };
   try {
-    const r = await calcularUmbralesPorTemporada(supabase, atletaId);
-    return r.ok ? { ok: true, temporadas: r.temporadas, tss: r.tss } : { ok: false, error: r.error };
+    const r = await calcularUmbralesPorTemporada(supabase, atletaId, coachId);
+    return r.ok ? { ok: true, temporadas: r.temporadas, tss: r.tss, hoy: r.hoy, errorHoy: r.errorHoy } : { ok: false, error: r.error };
   } catch (e) {
     return {
       ok: false,

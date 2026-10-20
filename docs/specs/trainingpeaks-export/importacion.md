@@ -357,8 +357,9 @@ disponible por disciplina, usando **nuestros propios `athlete_thresholds`**,
 no un valor importado:
 
 1. Ciclismo → NP (proxy: `weighted_average_watts`) + FTP propio.
-2. Carrera/natación → fórmula IF² por ritmo, usando umbral de ritmo/CSS
-   propios.
+2. Carrera → fórmula IF² por ritmo (umbral de ritmo propio). Natación →
+   sTSS, IF³ por ritmo (CSS propio): decisión del 20-oct-2026, la definición
+   de TrainingPeaks (`exponenteDelIf`, `lib/planning/doctrina-carga.ts`).
 3. Fallback → IF² por FC (`avgHR / thresholdHR`).
 4. Último fallback → `suffer_score` de Strava tratado como proxy de TSS.
    Todo capado a 700 (`TSS_CAP`).

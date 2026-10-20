@@ -65,9 +65,9 @@ describe("umbralesPorTemporada", () => {
     ]);
   });
 
-  it("FTP = 95 % de los mejores 20 min DE ESA temporada", () => {
+  it("FTP = 95 % de los mejores 20 min de los 90 días previos, media de la temporada", () => {
     expect(todo.map((t) => t.valores.ftp_watts)).toEqual([285, 314]);
-    expect(todo[0].respaldo.ftp_watts).toMatch(/95 % de 300 W en 20 min/);
+    expect(todo[0].respaldo.ftp_watts).toMatch(/95 % del mejor 20 min de los 90 días previos, media de 4 salidas; pico 300 W/);
   });
 
   it("ritmo umbral = mejor carrera sostenida + 3 %", () => {
@@ -111,6 +111,56 @@ describe("umbralesPorTemporada", () => {
     const r = umbralesPorTemporada({ actividades: nados, ifTp: ifs, sexo: null });
     expect(r[0].valores.css_swim_s_per_100m).toBeNull();
     expect(r[0].respaldo.css_swim_s_per_100m).toMatch(/no es de ritmo/);
+  });
+});
+
+describe("el FTP de la temporada: la ventana de 90 días, no el pico del año", () => {
+  /** Una salida de 2 h con su mejor 20 min. */
+  function salida(dia: string, w20: number, mmpTp: Map<string, Record<string, number>>, sport_type = "Ride") {
+    const a = act({ dia, sport_type, moving_time_s: 7200 });
+    mmpTp.set(a.trainingpeaks_id!, { "1200": w20 });
+    return a;
+  }
+
+  it("un pico en abril no fija el FTP de las salidas de noviembre ni de septiembre", () => {
+    const mmpTp = new Map<string, Record<string, number>>();
+    const acts = [
+      salida("2025-11-10", 300, mmpTp),
+      salida("2025-12-10", 300, mmpTp),
+      salida("2026-04-05", 400, mmpTp), // el pico
+      salida("2026-04-20", 300, mmpTp),
+      salida("2026-09-15", 300, mmpTp), // ya fuera de la ventana del pico
+    ];
+    const [t] = umbralesPorTemporada({ actividades: acts, mmpTp, sexo: null });
+    // Con el pico: 380 W para todo. Con la ventana: 285 · 3 salidas + 380 · 2 → 323 W.
+    expect(t.valores.ftp_watts).toBe(Math.round((285 * 3 + 380 * 2) / 5));
+    expect(t.respaldo.ftp_watts).toMatch(/de 285 a 380 W\); pico 400 W, 5 abr 26/);
+  });
+
+  it("la ventana cruza el corte de temporada: el 1 de noviembre recuerda octubre", () => {
+    const mmpTp = new Map<string, Record<string, number>>();
+    const acts = [
+      salida("2025-10-20", 400, mmpTp),
+      salida("2025-10-25", 300, mmpTp),
+      salida("2025-10-28", 300, mmpTp),
+      salida("2025-11-02", 300, mmpTp),
+      salida("2025-11-05", 300, mmpTp),
+      salida("2025-11-08", 300, mmpTp),
+    ];
+    const t = umbralesPorTemporada({ actividades: acts, mmpTp, sexo: null }).find((x) => x.etiqueta === "25/26")!;
+    expect(t.valores.ftp_watts).toBe(380);
+  });
+
+  it("la potencia de CARRERA (Stryd) no entra en el FTP", () => {
+    const mmpTp = new Map<string, Record<string, number>>();
+    const acts = [
+      salida("2026-01-10", 300, mmpTp),
+      salida("2026-01-12", 300, mmpTp),
+      salida("2026-01-14", 300, mmpTp),
+      salida("2026-01-11", 480, mmpTp, "Run"),
+    ];
+    const [t] = umbralesPorTemporada({ actividades: acts, mmpTp, sexo: null });
+    expect(t.valores.ftp_watts).toBe(285);
   });
 });
 

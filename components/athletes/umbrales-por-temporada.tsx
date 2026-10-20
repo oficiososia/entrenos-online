@@ -64,6 +64,11 @@ export function UmbralesPorTemporada({
         return;
       }
       avisarUmbralGuardado(r.tss);
+      if (r.hoy && r.hoy.rellenado.length > 0) {
+        toast.success(`Umbrales de hoy rellenados con la ${r.hoy.temporada}: ${r.hoy.rellenado.join(", ")}. Revísalos en Umbrales.`);
+      }
+      for (const aviso of r.hoy?.avisos ?? []) toast.error(`Umbrales de hoy, ${aviso}`);
+      if (r.errorHoy) toast.error(r.errorHoy);
       router.refresh();
     } finally {
       setCalculando(false);

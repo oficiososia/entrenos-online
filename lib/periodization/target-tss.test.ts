@@ -22,6 +22,15 @@ describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
     expect(big / small).toBeCloseTo(16 / 6, 1);
   });
 
+  it("con la disciplina: natación con IF³ (sTSS); bici, carrera y sin disciplina, IF²", () => {
+    const z2 = [{ zone_code: "Z2", target_pct: 100 }];
+    // 10 h a Z2 (IF 0,70): 490 con IF², 343 con IF³.
+    expect(computeZoneWeightedTss(10, z2)).toBe(490);
+    expect(computeZoneWeightedTss(10, z2, "ciclismo")).toBe(490);
+    expect(computeZoneWeightedTss(10, z2, "carrera")).toBe(490);
+    expect(computeZoneWeightedTss(10, z2, "natacion")).toBe(343);
+  });
+
   it("el TSS/hora queda en un rango humano (IF medio < 1)", () => {
     const tss = computeZoneWeightedTss(6.4, EASY_MIX)!;
     // Antes: 620 TSS en 6.4h (IF≈0.98 sostenido, imposible). Ahora IF²

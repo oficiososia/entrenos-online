@@ -72,6 +72,8 @@ export async function guardarFc(
     modo: ModoGuardarFc;
     /** Desde qué día vale (YYYY-MM-DD, ya validado). Ausente = hoy. */
     vigenteDesde?: string | null;
+    /** `false` = no recalcular el TSS (lo hará quien llama, una vez, al final). Por defecto sí. */
+    recalcular?: boolean;
   },
 ): Promise<ResultadoGuardarFc> {
   const { athleteId, userId, valores, modo, vigenteDesde } = input;
@@ -169,7 +171,9 @@ export async function guardarFc(
     return { ok: false, error: mensajeSinFechar("La FC", vigenteDesde as string) };
   }
 
-  const tss: TssRecalculo = cambiados.includes("thresholdHr")
+  const tss: TssRecalculo = input.recalcular === false
+    ? { estado: "sin_cambio", motivo: "el recálculo lo hace quien guarda, al final." }
+    : cambiados.includes("thresholdHr")
     ? await recalcularTssDelAtleta(supabase, athleteId, "guardarFc")
     : { estado: "sin_cambio", motivo: "la FC máxima no entra en el TSS." };
 

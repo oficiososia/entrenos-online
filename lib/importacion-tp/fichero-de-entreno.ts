@@ -5,9 +5,13 @@
  *
  *   · el DÍA local de su comienzo, el deporte y la duración: lo que casa el
  *     fichero con su sesión ya importada (`casar-entrenos.ts`), y
- *   · su MMP (potencia máxima por duración) si trae vatios: lo ÚNICO que se
- *     guarda (`lib/strava/mmp-guardada.ts`). La serie entera no sale del
- *     navegador: 12 meses de ficheros son cientos de MB.
+ *   · su MMP (potencia máxima por duración) y su potencia normalizada (NP)
+ *     si trae vatios, y, si es una CARRERA, su mejor tiempo por distancia
+ *     (`ritmo`, de la velocidad del reloj): lo ÚNICO que se guarda
+ *     (`lib/strava/mmp-guardada.ts`, `lib/strava/potencia-normalizada.ts`,
+ *     `ritmoDeRegistrosFit` en `lib/strava/picos-de-carrera.ts`; la NP es la
+ *     que pide el TSS de bici: el CSV de TrainingPeaks no la trae). La serie
+ *     entera no sale del navegador: 12 meses de ficheros son cientos de MB.
  *
  * Lo llama `leer-fichero.ts`, una vez por fichero de dentro del ZIP. Sin red,
  * sin BD, sin React.
@@ -55,7 +59,10 @@
 import type { ParsedFit } from "fit-file-parser";
 
 import { compactarStreams } from "@/lib/actividades/streams";
+import { sportToDiscipline } from "@/lib/strava/discipline";
 import { mmpDeVatios, type MmpGuardada } from "@/lib/strava/mmp-guardada";
+import { ritmoDeRegistrosFit, type RitmoGuardado } from "@/lib/strava/picos-de-carrera";
+import { potenciaNormalizada } from "@/lib/strava/potencia-normalizada";
 import { descomprimirGzip, esGzip, pareceZip } from "@/lib/workouts/tp-zip";
 
 /** Lo que se saca de un fichero de entreno. */
@@ -72,6 +79,14 @@ export interface EntrenoLeido {
   duracionS: number | null;
   /** Su MMP; `null` = el fichero no trae vatios. */
   mmp: MmpGuardada | null;
+  /** Su potencia normalizada (W), de la misma serie que la MMP; `null` sin vatios (ausente: un lector de antes de la NP). */
+  np?: number | null;
+  /**
+   * Si es una carrera: su mejor tiempo por distancia (metros → segundos), de la
+   * velocidad del fichero; `null` si no es carrera o no trae velocidad ni
+   * distancia (ausente: un lector de antes del ritmo).
+   */
+  ritmo?: RitmoGuardado | null;
 }
 
 /** Por qué un fichero del ZIP no se ha podido usar. */
@@ -202,9 +217,10 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
   try {
     const { default: FitParser } = await import("fit-file-parser");
     // `force: false`: que compruebe los CRC (por defecto NO lo hace). Las
-    // unidades por defecto no importan aquí: solo se leen vatios, instantes
-    // (como `Date`), duraciones (en s: el perfil ya aplica su escala 1000) y
-    // el deporte (como texto: «cycling», «strength_training»).
+    // unidades por defecto son las que se usan: vatios, instantes (como
+    // `Date`), duraciones (en s: el perfil ya aplica su escala 1000), el
+    // deporte (como texto: «cycling», «strength_training») y, para el ritmo,
+    // velocidad en m/s y distancia en m (`speedUnit`/`lengthUnit` por defecto).
     datos = await new FitParser({ force: false, mode: "list" }).parseAsync(bytes.slice().buffer);
   } catch {
     return fallo("danado");
@@ -243,14 +259,21 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
 
   // Los vatios, a cubos de 1 s y con la MISMA cuenta que la curva.
   let mmp: MmpGuardada | null = null;
+  let np: number | null = null;
   if (conTiempo.some((r) => num(r.power) != null)) {
     const t0 = ms(conTiempo[0].timestamp)!;
     const series = compactarStreams({
       time: conTiempo.map((r) => (ms(r.timestamp)! - t0) / 1000),
       watts: conTiempo.map((r) => num(r.power)),
     });
-    if (series?.watts) mmp = mmpDeVatios(series.watts, series.bucket_s);
+    if (series?.watts) {
+      mmp = mmpDeVatios(series.watts, series.bucket_s);
+      np = mmp ? potenciaNormalizada(series.watts, series.bucket_s) : null;
+    }
   }
+
+  // El ritmo, solo de las carreras (la «Peaks - Pace: Run»), con la MISMA cuenta que la curva.
+  const ritmo = sportToDiscipline(deporte) === "carrera" ? ritmoDeRegistrosFit(conTiempo as unknown as ReadonlyArray<Record<string, unknown>>) : null;
 
   return {
     ok: true,
@@ -261,6 +284,8 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
       deporte,
       duracionS: duracion != null && duracion > 0 ? Math.round(duracion) : null,
       mmp,
+      np,
+      ritmo,
     },
   };
 }

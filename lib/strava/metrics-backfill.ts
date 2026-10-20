@@ -5,6 +5,9 @@
  * Lo llaman `app/api/coach/recompute-tss/[athleteId]/route.ts` y las actions
  * de umbrales del entrenador; en la app del atleta, su recálculo y la traída
  * de intervals.icu.
+ *
+ * Las salidas que solo están en TrainingPeaks van con la NP de su .FIT si se
+ * guardó (`leerNpDeTrainingPeaks`); sin ella, con la potencia media.
  */
 import "server-only";
 
@@ -16,6 +19,7 @@ import {
   esFaltaDeEsquema,
   leerActividades,
 } from "@/lib/actividades/leer";
+import { sportToDiscipline } from "./discipline";
 import { computeTSS } from "./metrics";
 import { getUmbralesPorFecha } from "./metrics-sql";
 
@@ -57,6 +61,44 @@ function destinoDelTss(a: Actividad): Pick<Trabajo, "tabla" | "filaId"> | null {
   if (a.intervals_id != null) return { tabla: "intervals_activities", filaId: a.intervals_id };
   if (a.trainingpeaks_id != null) return { tabla: "trainingpeaks_activities", filaId: a.trainingpeaks_id };
   return null;
+}
+
+/** Ids por consulta a `trainingpeaks_mmp` (una URL con cientos de ids se pasa de largo). */
+const IDS_POR_CONSULTA_NP = 100;
+
+/**
+ * LA NP DE LAS SALIDAS QUE SOLO ESTÁN EN TRAININGPEAKS (migración
+ * 20261021100000). Su CSV no trae potencia normalizada, solo la media; la NP
+ * sale del .FIT al importarlo y se guarda con su MMP (`trainingpeaks_mmp.np_watts`).
+ * Sin ella, el TSS de bici iba con la media: medido el 20-oct-2026, un −20 %
+ * (VI mediano ≈ 1,1). `lib/actividades/` (espejo) no la lee: la lee esto, solo
+ * para las salidas cuya fila representante es la de TrainingPeaks y que no
+ * traen NP de otra fuente.
+ *
+ * Sin la columna o sin la tabla (migración sin aplicar): ninguna NP, como
+ * antes. Cualquier otro fallo es `ok: false`: recalcular con la media
+ * pisaría el TSS bueno con uno peor.
+ */
+export async function leerNpDeTrainingPeaks(
+  supabase: SC,
+  ids: readonly string[],
+): Promise<{ ok: true; np: Map<string, number> } | { ok: false; error: string }> {
+  const np = new Map<string, number>();
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_NP) {
+    const { data, error } = await supabase
+      .from("trainingpeaks_mmp")
+      .select("actividad_id, np_watts")
+      .in("actividad_id", ids.slice(i, i + IDS_POR_CONSULTA_NP));
+    if (error) {
+      if (esFaltaDeEsquema(error)) return { ok: true, np: new Map() };
+      return { ok: false, error: error.message };
+    }
+    for (const f of (data ?? []) as Array<{ actividad_id: string; np_watts: number | string | null }>) {
+      const v = Number(f.np_watts);
+      if (f.np_watts != null && Number.isFinite(v) && v > 0) np.set(f.actividad_id, v);
+    }
+  }
+  return { ok: true, np };
 }
 
 /**
@@ -132,11 +174,30 @@ export async function backfillTssForAthlete(
   let unscored = 0;
   let blocked = 0;
 
+  // La NP de las salidas que solo están en TrainingPeaks (su CSV no la trae).
+  const sinNp = actividades.flatMap((a) =>
+    a.trainingpeaks_id &&
+    destinoDelTss(a)?.tabla === "trainingpeaks_activities" &&
+    sportToDiscipline(a.sport_type) === "ciclismo" &&
+    a.weighted_average_watts == null
+      ? [a.trainingpeaks_id]
+      : [],
+  );
+  const np = sinNp.length > 0 ? await leerNpDeTrainingPeaks(supabase, sinNp) : { ok: true as const, np: new Map<string, number>() };
+  if (!np.ok) {
+    console.error("[metrics-backfill] trainingpeaks_mmp.np_watts", np.error);
+    return { updated: 0, skipped: 0, unscored: 0, blocked: 0 };
+  }
+  const conNp = (a: Actividad): Actividad => {
+    const v = a.trainingpeaks_id ? np.np.get(a.trainingpeaks_id) : undefined;
+    return v != null && a.weighted_average_watts == null ? { ...a, weighted_average_watts: v } : a;
+  };
+
   // Fase 1 — cálculo puro, sin tocar la red. Cada actividad sale con su TSS
   // listo o se contabiliza como "sin base" aquí mismo.
   const jobs: Trabajo[] = [];
   for (const a of actividades) {
-    const result = computeTSS(entradaTss(a), umbralesDelDia(a.start_date_local.slice(0, 10)));
+    const result = computeTSS(entradaTss(conNp(a)), umbralesDelDia(a.start_date_local.slice(0, 10)));
     if (result.tss == null) {
       unscored++;
       skipped++;

@@ -88,6 +88,27 @@ describe("resolveAthleteZones — umbral del atleta, después nivel, después re
     expect(bici).toMatchObject({ thresholdSource: "none", zones: [] });
   });
 
+  it("basta el umbral: sin nivel en ninguna disciplina, un umbral propio saca las zonas (el caso del atleta importado)", () => {
+    const [nado, bici, carrera] = resolveAthleteZones({
+      ...BASE,
+      levels: [],
+      thresholds: [
+        { discipline_id: 1, threshold_pace_seconds: 90, threshold_cycling_decimal: null, updated_at: "2026-10-20T10:00:00Z" },
+        { discipline_id: 2, threshold_pace_seconds: null, threshold_cycling_decimal: 3.5, updated_at: "2026-10-20T10:00:00Z" },
+        { discipline_id: 3, threshold_pace_seconds: 250, threshold_cycling_decimal: null, updated_at: "2026-10-20T10:00:00Z" },
+      ],
+    });
+    for (const d of [nado, bici, carrera]) {
+      expect(d.thresholdSource).toBe("athlete");
+      expect(d.zones.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("la bici pinta en W/kg: sin umbral en W/kg (solo vatios en la fisiología) no hay zonas", () => {
+    const [, bici] = resolveAthleteZones({ ...BASE, levels: [], thresholds: [] });
+    expect(bici).toMatchObject({ thresholdSource: "none", zones: [] });
+  });
+
   it("un umbral propio a cero no tapa al nivel", () => {
     const [, , carrera] = resolveAthleteZones({
       ...BASE,

@@ -1385,13 +1385,16 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
     expect(aplicarAction.mock.calls[0][0].resumen).toMatchObject({ potencias: 1, hechas: 0 });
     const [importacionId, atletaId, enviados] = guardarEntrenosAction.mock.calls[0];
     expect([importacionId, atletaId]).toEqual(["11111111-1111-4111-8111-111111111111", "r2"]);
-    // Los tres ficheros legibles (el casado es uno a uno), sin series: día, deporte, duración y MMP.
+    // Los tres ficheros legibles (el casado es uno a uno), sin series: día, deporte, duración, MMP (de 5 s a
+    // 3 h: `VENTANAS_DE_PICOS_S`), su NP y, si fuera carrera, su ritmo.
     expect(enviados).toHaveLength(3);
     expect(enviados[0]).toEqual({
       dia: "2026-05-09",
       deporte: "Ride",
       duracionS: 600,
-      mmp: { "5": 300, "10": 300, "30": 300, "60": 300, "300": 300, "600": 250 },
+      mmp: { "5": 300, "10": 300, "30": 300, "60": 300, "120": 300, "300": 300, "600": 250 },
+      np: expect.any(Number),
+      ritmo: null,
     });
     expect(guardarAction).not.toHaveBeenCalled();
     const total = await screen.findByTestId("total-de-potencia");

@@ -33,7 +33,7 @@ describe("calcularUmbralesDelImportado", () => {
     const supabase = bd().cliente();
     const r = await calcularUmbralesDelImportado(supabase as never, COACH, IMP, ATLETA);
     expect(r).toEqual({ ok: true, temporadas: 2, tss });
-    expect(calcular).toHaveBeenCalledWith(supabase, ATLETA);
+    expect(calcular).toHaveBeenCalledWith(supabase, ATLETA, COACH);
   });
 
   it("si el cálculo dice que no puede, lo devuelve tal cual (fail-soft: no lanza)", async () => {

@@ -51,18 +51,21 @@ import {
   fetchAthleteRecentActivities,
   fetchAssignmentsByIds,
   fetchAthleteZonas,
-  fetchAthleteMmp,
-  fetchAthleteBestEfforts,
+  fetchAthletePicos,
 } from "@/lib/strava/coach-queries";
 import { ComplianceCalendar } from "@/components/strava/compliance-calendar";
 import { ActivitiesTable } from "@/components/strava/activities-table";
 import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
-import { CurvaDePotenciaDelPeriodo } from "@/components/strava/curva-de-potencia";
+import { PicosDePotencia } from "@/components/strava/picos-de-potencia";
+import { PicosDeRitmo } from "@/components/strava/picos-de-ritmo";
 import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
+import { SelectorPeriodoPicos } from "@/components/strava/selector-periodo-picos";
+import { BarrasSemanales } from "@/components/strava/barras-semanales";
+import { barrasSemanales, periodoDeLasBarras } from "@/lib/strava/barras-semanales";
+import { leerPeriodosDePicos, leyendaDePicos, NOMBRE_DE_PICOS, urlPideLosPicos } from "@/lib/strava/periodo-picos";
 import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/strava/tabla-volumenes";
 import { conservarAlComparar, leerAgrupacion } from "@/lib/strava/volumenes";
 import { leerVolumenes } from "@/lib/strava/volumenes-queries";
-import { PaceCurveChart } from "@/components/strava/pace-curve-chart";
 import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
 import { computeVerdict, type Verdict } from "@/lib/strava/match";
 import { sportToDiscipline } from "@/lib/strava/discipline";
@@ -108,17 +111,19 @@ export default async function AthleteAnalysisPage({
   const pmcFromIso = isoDaysAgo(90);
 
   // EL PERIODO de la pestaña «Carga» vive en la URL (`?curva=…`, el nombre se
-  // quedó de cuando solo lo seguía la curva): lo siguen la tabla de volúmenes
-  // y la curva de potencia. El modelo Monod-Scherrer NO lo sigue: es el estado
-  // de forma de AHORA y se compara con su FTP actual, así que se ajusta siempre
-  // sobre los últimos 90 días (mezclar un 5 min de hace tres años con un 20 min
-  // de ayer daría un modelo de nadie). Las zonas y las mejores marcas tampoco:
-  // tienen su ventana fija en el título.
+  // quedó de cuando lo seguía la curva): lo siguen la tabla de volúmenes y el
+  // tiempo en zonas. Los PICOS (potencia de bici y ritmo de carrera) tienen
+  // los suyos (`?picos=…&picosvs=…`): por defecto el mejor histórico y sin
+  // comparar, como pidió el entrenador el 20-oct. El modelo Monod-Scherrer no
+  // sigue a ninguno: es el estado de forma de AHORA y se compara con su FTP
+  // actual, así que se ajusta siempre sobre los últimos 90 días (mezclar un
+  // 5 min de hace tres años con un 20 min de ayer daría un modelo de nadie).
+  // Las barras por semana miran siempre el último año (y lo planificado que
+  // viene).
   const periodoCurva = leerPeriodoCurva(sp, toIso);
   const agrupacion = leerAgrupacion(sp, periodoCurva);
   const rangoModelo = rangoDelPreset("90d", toIso);
-  const curvaEsLaDelModelo =
-    periodoCurva.desde === rangoModelo.desde && periodoCurva.hasta === rangoModelo.hasta;
+  const periodosPicos = leerPeriodosDePicos(sp, toIso);
 
   // EL PMC, UNA vez para toda la página: las cuatro series, la previsión, su
   // ancla y la proyección ATP salen de este cálculo (antes se leía y calculaba
@@ -130,14 +135,13 @@ export default async function AthleteAnalysisPage({
     pmc,
     recentActivities,
     zonas,
-    curva,
-    curva90,
-    bestEfforts,
+    picos,
     thresholds,
     pmcPorDisciplina,
     assignmentsTss,
     proyeccionAtp,
     volumenes,
+    volumenesDelAnio,
     cargaDeCarreras,
   ] = await Promise.all([
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
@@ -154,13 +158,14 @@ export default async function AthleteAnalysisPage({
       }),
     ),
     fetchAthleteRecentActivities(id, 30),
-    // El tiempo en zonas sigue al periodo de la pestaña, como la curva.
+    // El tiempo en zonas sigue al periodo de la pestaña, como la tabla de volúmenes.
     fetchAthleteZonas(supabase, id, { desde: periodoCurva.desde, hasta: periodoCurva.hasta }),
-    fetchAthleteMmp(supabase, id, periodoCurva),
-    curvaEsLaDelModelo
-      ? null
-      : fetchAthleteMmp(supabase, id, { ...rangoModelo, anterior: null }),
-    fetchAthleteBestEfforts(supabase, id, 90),
+    // UNA lectura para las dos curvas de picos (sus dos periodos) y el modelo.
+    fetchAthletePicos(supabase, id, {
+      principal: periodosPicos.principal,
+      comparado: periodosPicos.comparado,
+      modelo: rangoModelo,
+    }),
     getAthleteThresholds(supabase, id),
     pmcCompletoPromise.then((pmcCompleto) => (pmcCompleto ? pmcRangoDelCompleto(pmcCompleto, pmcFromIso, toIso) : null)),
     fetchAssignmentsParaTss({
@@ -177,6 +182,8 @@ export default async function AthleteAnalysisPage({
         : fetchProyeccionAtp(supabase, id, toIso, anclaDe(hoy)?.ctl ?? null);
     }),
     leerVolumenes(supabase, id, periodoCurva, agrupacion, toIso),
+    // Las barras por semana: la MISMA tabla de volúmenes, por semanas, del último año.
+    leerVolumenes(supabase, id, periodoDeLasBarras(toIso), "semanas", toIso),
     // Sus carreras sobre la curva y la carga de cada periodo: la MISMA serie
     // del PMC (si alguna carrera es más vieja que lo que calienta el arranque
     // único, la serie arranca antes).
@@ -184,8 +191,11 @@ export default async function AthleteAnalysisPage({
   ]);
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
-  const curvaModelo = curva90 ?? curva;
-  const pdcModel = curvaModelo.ok ? fitPowerDurationModel(curvaModelo.actual.puntos) : null;
+  const pdcModel = picos.ok ? fitPowerDurationModel(picos.modelo.puntos) : null;
+  const nombresPicos = {
+    principal: NOMBRE_DE_PICOS[periodosPicos.principal.preset].corto,
+    comparado: periodosPicos.comparado ? NOMBRE_DE_PICOS[periodosPicos.comparado.preset].corto : null,
+  };
 
   // Build assignment lookup for the activities table.
   const linkedIds = Array.from(
@@ -283,8 +293,8 @@ export default async function AthleteAnalysisPage({
         }
       />
 
-      {/* Un enlace con el periodo de «Carga» (`?curva=…`) abre en «Carga». */}
-      <Tabs defaultValue={urlPideLaCurva(sp) ? "carga" : "calendar"} className="w-full">
+      {/* Un enlace con el periodo de «Carga» (`?curva=…`) o de los picos (`?picos=…`) abre en «Carga». */}
+      <Tabs defaultValue={urlPideLaCurva(sp) || urlPideLosPicos(sp) ? "carga" : "calendar"} className="w-full">
         <TabsList>
           <TabsTrigger value="calendar">
             <Activity aria-hidden="true" className="size-4" />
@@ -442,9 +452,9 @@ export default async function AthleteAnalysisPage({
         </TabsContent>
 
         <TabsContent value="carga" className="pt-4 space-y-4">
-          {/* UN periodo para la pestaña: lo siguen la tabla de volúmenes y la
-              curva de potencia (las tarjetas con ventana fija la dicen en su
-              título). */}
+          {/* El periodo de la pestaña: lo siguen la tabla de volúmenes y el
+              tiempo en zonas. Las barras por semana (el último año), los picos
+              (su propio selector) y el modelo (90 días) tienen el suyo. */}
           <SelectorPeriodoCurva
             base={`/athletes/${id}/analysis`}
             periodo={periodoCurva}
@@ -465,6 +475,19 @@ export default async function AthleteAnalysisPage({
             </CardHeader>
             <CardContent>
               <TablaVolumenes lectura={volumenes} />
+            </CardContent>
+          </Card>
+
+          {/* Las barras por semana del último año (la «Distance by Week» de TrainingPeaks). */}
+          <Card>
+            <CardContent>
+              {volumenesDelAnio.ok ? (
+                <BarrasSemanales datos={barrasSemanales(volumenesDelAnio.tabla, toIso)} />
+              ) : (
+                <p role="alert" className="text-sm text-destructive">
+                  No se pudieron leer las sesiones del año: {volumenesDelAnio.error}
+                </p>
+              )}
             </CardContent>
           </Card>
 
@@ -498,46 +521,70 @@ export default async function AthleteAnalysisPage({
             </div>
           )}
 
-          <Card>
-            <CardHeader>
-              <CardTitle>
-                Curva de potencia ·{" "}
-                {textoDelPeriodo(periodoCurva, curva.ok ? curva.actual.primera : null)}
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <CurvaDePotenciaDelPeriodo
-                lectura={curva}
-                rangoAnterior={periodoCurva.anterior}
-              />
-            </CardContent>
-          </Card>
+          {/* LOS PICOS: sus propios periodos (por defecto el mejor histórico, sin comparar). */}
+          <SelectorPeriodoPicos base={`/athletes/${id}/analysis`} sp={sp} periodos={periodosPicos} />
+          {!picos.ok ? (
+            <p role="alert" className="text-sm text-destructive">
+              No se pudieron leer las sesiones: {picos.error}
+            </p>
+          ) : (
+            <>
+              <Card>
+                <CardHeader>
+                  <CardTitle>Picos de potencia · Bici</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <PicosDePotencia
+                    principal={picos.potencia.principal}
+                    comparado={picos.potencia.comparado}
+                    nombres={nombresPicos}
+                    leyendas={{
+                      principal: leyendaDePicos(periodosPicos.principal, picos.potencia.principal.primera),
+                      comparado: periodosPicos.comparado
+                        ? leyendaDePicos(periodosPicos.comparado, picos.potencia.comparado?.primera ?? null)
+                        : null,
+                    }}
+                  />
+                </CardContent>
+              </Card>
+
+              <Card>
+                <CardHeader>
+                  <CardTitle>Picos de ritmo · Carrera</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <PicosDeRitmo
+                    principal={picos.ritmo.principal}
+                    comparado={picos.ritmo.comparado}
+                    nombres={nombresPicos}
+                    leyendas={{
+                      principal: leyendaDePicos(periodosPicos.principal, picos.ritmo.principal.primera),
+                      comparado: periodosPicos.comparado
+                        ? leyendaDePicos(periodosPicos.comparado, picos.ritmo.comparado?.primera ?? null)
+                        : null,
+                    }}
+                  />
+                </CardContent>
+              </Card>
+            </>
+          )}
 
           <Card>
             <CardHeader>
               <CardTitle>Modelo de potencia (Monod-Scherrer, 90 días)</CardTitle>
             </CardHeader>
             <CardContent>
-              {curvaModelo.ok ? (
+              {picos.ok ? (
                 <PowerDurationCurve
-                  mmp={curvaModelo.actual.puntos}
+                  mmp={picos.modelo.puntos}
                   model={pdcModel}
                   currentFtp={thresholds.ftpWatts}
                 />
               ) : (
                 <p role="alert" className="text-sm text-destructive">
-                  No se pudieron leer las salidas: {curvaModelo.error}
+                  No se pudieron leer las salidas: {picos.error}
                 </p>
               )}
-            </CardContent>
-          </Card>
-
-          <Card>
-            <CardHeader>
-              <CardTitle>Mejores marcas — Carrera (90 días)</CardTitle>
-            </CardHeader>
-            <CardContent>
-              <PaceCurveChart efforts={bestEfforts} />
             </CardContent>
           </Card>
         </TabsContent>

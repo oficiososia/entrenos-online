@@ -3894,19 +3894,25 @@ export type Database = {
           actividad_id: string
           created_at: string
           importacion_id: string
-          mmp: Json
+          mmp: Json | null
+          np_watts: number | null
+          ritmo: Json | null
         }
         Insert: {
           actividad_id: string
           created_at?: string
           importacion_id: string
-          mmp: Json
+          mmp?: Json | null
+          np_watts?: number | null
+          ritmo?: Json | null
         }
         Update: {
           actividad_id?: string
           created_at?: string
           importacion_id?: string
-          mmp?: Json
+          mmp?: Json | null
+          np_watts?: number | null
+          ritmo?: Json | null
         }
         Relationships: [
           {

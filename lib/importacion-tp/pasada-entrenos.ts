@@ -69,13 +69,13 @@ export interface EntrenosDeAtleta {
   repetidos: number;
   /** Casan con una sesión de TrainingPeaks. */
   casan: number;
-  /** De los que casan, los que traen potencia y se guardarán. */
+  /** De los que casan, los que traen potencia (o, una carrera, su ritmo) y se guardarán. */
   aGuardar: number;
   /** De esos, los de sesiones que ya tienen la potencia por Strava o intervals.icu. */
   conPotenciaViva: number;
   /** De los que casan, los de una sesión que ya tenía su potencia guardada. */
   yaEstaban: number;
-  /** De los que casan, los que no traen potencia (carrera, nado, bici sin potenciómetro). */
+  /** De los que casan, los que no traen potencia ni ritmo (nado, bici sin potenciómetro, carrera sin velocidad). */
   sinPotencia: number;
   /** No casan con ninguna sesión (otro día, otro deporte, otra duración, o la sesión no se importó). */
   sinCasar: number;
@@ -99,6 +99,10 @@ export interface EntrenoAEnviar {
   deporte: string | null;
   duracionS: number | null;
   mmp: EntrenoLeido["mmp"];
+  /** Su potencia normalizada (W), para el TSS de bici; `null`/ausente = sin vatios. */
+  np?: number | null;
+  /** Si es carrera, su mejor tiempo por distancia (metros → segundos); `null`/ausente = no es carrera o sin velocidad. */
+  ritmo?: EntrenoLeido["ritmo"];
 }
 
 /** Los entrenos de un atleta sin las copias (mismo comienzo y duración), en el orden en que llegaron. */
@@ -123,7 +127,14 @@ export function entrenosUnicos(ficheros: readonly FicheroConEntrenos[], atletaRe
 
 /** Lo que se manda al servidor de un atleta: TODOS sus entrenos distintos (el casado es uno a uno). */
 export function entrenosAEnviar(ficheros: readonly FicheroConEntrenos[], atletaRef: string): EntrenoAEnviar[] {
-  return entrenosUnicos(ficheros, atletaRef).unicos.map(({ dia, deporte, duracionS, mmp }) => ({ dia, deporte, duracionS, mmp }));
+  return entrenosUnicos(ficheros, atletaRef).unicos.map(({ dia, deporte, duracionS, mmp, np, ritmo }) => ({
+    dia,
+    deporte,
+    duracionS,
+    mmp,
+    np: np ?? null,
+    ritmo: ritmo ?? null,
+  }));
 }
 
 /** Las sesiones hechas de los CSV del atleta, sin repetir, con la forma que casa (id = huella). */
@@ -195,7 +206,7 @@ export function pasadaDeEntrenos(
     }
     r.casan++;
     if (porHuella.get(id)?.conPotencia) r.yaEstaban++;
-    else if (!e.mmp) r.sinPotencia++;
+    else if (!e.mmp && !e.ritmo) r.sinPotencia++;
     else {
       r.aGuardar++;
       if (conVivaConPotencia.has(id)) r.conPotenciaViva++;

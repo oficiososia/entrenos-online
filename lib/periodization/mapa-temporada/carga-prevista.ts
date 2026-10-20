@@ -42,7 +42,7 @@
  * cambia. El TSS sale de esas horas, y con él CTL/ATL/TSB.
  *
  * TSS = `computeZoneWeightedTss(horas, mezcla de la metodología)` (target-tss.ts,
- * la vía principal del «TSS PLANEADO» de la Foto); sin mezcla, horas × IF² × 100
+ * la vía principal del «TSS PLANEADO» de la Foto); sin mezcla, horas × IF² × 100 (IF³ en natación, `exponenteDelIf`)
  * con `if_sin_mezcla`. Si la casilla trae zona de foco o «sin carga», la
  * mezcla es la suya (`mezclaDeCasilla`, casillas.ts). La semana se reparte uniforme en sus 7 días: es
  * la ESTIMACIÓN; una semana con sesiones puestas proyecta la forma con ellas
@@ -76,6 +76,7 @@ import {
   type TrainingPhaseCode,
 } from "@/lib/periodization/phase-map";
 import { computeZoneWeightedTss } from "@/lib/periodization/target-tss";
+import { exponenteDelIf } from "@/lib/planning/doctrina-carga";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
 import { mezclaDeCasilla, resolverCasilla, resolverCasillaDeFuerza } from "./casillas";
 import { mezclaDeLaMiniSemana } from "./mini-semana-del-mapa";
@@ -317,6 +318,7 @@ export interface ResultadoCarga {
 
 function tssDeHoras(
   horas: number,
+  deporte: DeporteDeResistencia,
   casilla: CasillaEnMapa,
   code: TrainingPhaseCode,
   entrada: EntradaMapaTemporada,
@@ -328,14 +330,14 @@ function tssDeHoras(
   // de la metodología para ESE deporte. Con mini semana en el bloque, la mezcla
   // sale de sus sesiones (§5.7) y `mezclaDeCasilla` no se llama.
   const propia = casilla.mini_semana ? mezclaDeLaMiniSemana(casilla.mini_semana, params) : mezclaDeCasilla(casilla, params);
-  const conPropia = propia ? computeZoneWeightedTss(horas, propia) : null;
+  const conPropia = propia ? computeZoneWeightedTss(horas, propia, deporte) : null;
   if (conPropia != null) return conPropia;
   const fase4 = fourPhaseFromMotorPhase(motorPhaseFromTrainingPhaseCode(code));
   const mezcla = entrada.mezclas_de_zonas?.[fase4];
-  const conMezcla = mezcla ? computeZoneWeightedTss(horas, mezcla) : null;
+  const conMezcla = mezcla ? computeZoneWeightedTss(horas, mezcla, deporte) : null;
   if (conMezcla != null) return conMezcla;
   sinMezcla.add(fase4);
-  return horas * params.if_sin_mezcla ** 2 * 100;
+  return horas * params.if_sin_mezcla ** exponenteDelIf(deporte) * 100;
 }
 
 export function cargaPrevista(
@@ -393,7 +395,7 @@ export function cargaPrevista(
     let valor = { horas: 0, tss: 0 };
     if (b.fases[d] != null && b.planes[d] && code != null) {
       const horas = horasDe(k, semana)[d];
-      valor = { horas, tss: tssDeHoras(horas, casilla, code, entrada, params, sinMezcla) };
+      valor = { horas, tss: tssDeHoras(horas, d, casilla, code, entrada, params, sinMezcla) };
     }
     memo.set(clave, valor);
     return valor;

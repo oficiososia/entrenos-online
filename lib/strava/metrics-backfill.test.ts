@@ -49,6 +49,9 @@ function clienteFalso(opts: {
   fisio?: Record<string, unknown>;
   fotos?: Array<Record<string, unknown>>;
   historialError?: { code: string; message: string };
+  /** Filas de `trainingpeaks_mmp` (la NP de los .FIT) y su fallo. */
+  mmp?: Array<Record<string, unknown>>;
+  mmpError?: { code: string; message: string };
 }) {
   const escrituras: Escritura[] = [];
   const filasDe = (tabla: string) =>
@@ -85,6 +88,9 @@ function clienteFalso(opts: {
           escrituras.push({ tabla, id, valores });
           const data = opts.rlsBloquea ? [] : [{ id }];
           return Promise.resolve({ data, error: null }).then(ok, ko);
+        }
+        if (tabla === "trainingpeaks_mmp") {
+          return Promise.resolve(opts.mmpError ? { data: null, error: opts.mmpError } : { data: opts.mmp ?? [], error: null }).then(ok, ko);
         }
         if (tabla === "athlete_physiology_history") {
           return Promise.resolve(
@@ -222,6 +228,50 @@ describe("backfillTssForAthlete — en qué fila se guarda el TSS", () => {
     const forzado = await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
     expect(forzado.updated).toBe(1);
     expect(escrituras[0].tabla).toBe("trainingpeaks_activities");
+  });
+});
+
+describe("backfillTssForAthlete — la NP de las salidas que solo están en TrainingPeaks (20-oct-2026)", () => {
+  // 2 h de bici, 200 W de media; FTP 250.
+  const salida = (over: Record<string, unknown> = {}) =>
+    tp({ sport_type: "Ride", moving_time_s: 7200, distance_m: 60000, average_watts: 200, average_heartrate: null, ...over });
+  const fisio = { ...FISIO, ftp_watts: 250 };
+
+  it("con la NP de su .FIT, el TSS va con la NP y no con la media", async () => {
+    const { supabase, escrituras } = clienteFalso({ tp: [salida()], fisio, mmp: [{ actividad_id: ID_TP, np_watts: 225 }] });
+    await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    // 2 h × (225/250)² × 100 = 162; con la media serían 2 × 0,64 × 100 = 128.
+    expect(escrituras[0].valores.tss).toBeCloseTo(162, 1);
+    expect(escrituras[0].valores.if_factor).toBeCloseTo(0.9, 3);
+  });
+
+  it("sin NP guardada (fichero de antes de la NP), con la media, como antes", async () => {
+    const { supabase, escrituras } = clienteFalso({ tp: [salida()], fisio, mmp: [{ actividad_id: ID_TP, np_watts: null }] });
+    await backfillTssForAthlete(supabase, ATLETA, { forceAll: true });
+    expect(escrituras[0].valores.tss).toBeCloseTo(128, 1);
+  });
+
+  it("sin la columna (migración sin aplicar): con la media, sin error", async () => {
+    const { supabase, escrituras } = clienteFalso({
+      tp: [salida()],
+      fisio,
+      mmpError: { code: "42703", message: "column trainingpeaks_mmp.np_watts does not exist" },
+    });
+    expect(await backfillTssForAthlete(supabase, ATLETA, { forceAll: true })).toMatchObject({ updated: 1 });
+    expect(escrituras[0].valores.tss).toBeCloseTo(128, 1);
+  });
+
+  it("si la NP no se puede leer, NO recalcula (la media pisaría el TSS bueno)", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { supabase, escrituras } = clienteFalso({ tp: [salida()], fisio, mmpError: { code: "57014", message: "timeout" } });
+    expect(await backfillTssForAthlete(supabase, ATLETA, { forceAll: true })).toEqual({ updated: 0, skipped: 0, unscored: 0, blocked: 0 });
+    expect(escrituras).toHaveLength(0);
+  });
+
+  it("una carrera de TrainingPeaks no pregunta por NP (la potencia de carrera no entra en el TSS)", async () => {
+    const { supabase, escrituras } = clienteFalso({ tp: [tp()], mmpError: { code: "57014", message: "timeout" } });
+    expect(await backfillTssForAthlete(supabase, ATLETA)).toMatchObject({ updated: 1 });
+    expect(escrituras).toHaveLength(1);
   });
 });
 

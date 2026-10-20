@@ -2,8 +2,8 @@
  * Lecturas del coach sobre las ACTIVIDADES de un atleta (de cualquier fuente:
  * Strava o intervals.icu, ya fundidas por `lib/actividades/leer.ts`):
  * asignaciones de un rango con sus actividades emparejadas y veredicto,
- * actividades recientes, zonas agregadas, curva de potencia máxima (MMP),
- * mejores esfuerzos y lo hecho de cada asignación de un plan.
+ * actividades recientes, zonas agregadas, los picos (potencia de bici y
+ * ritmo de carrera) y lo hecho de cada asignación de un plan.
  *
  * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y, para los tipos,
  * `components/strava/activities-table.tsx` y
@@ -28,13 +28,9 @@ import {
   type AggregateZoneRow,
 } from "./zones-aggregate";
 import { cubosDeTp } from "./zonas-de-tp";
-import { curvaDelRango, toMmpInputs, type LecturaCurvaDePotencia } from "./curva-de-potencia";
-import { leerMmpGuardada, type MmpGuardada } from "./mmp-guardada";
-import {
-  computeBestEffortsAggregated,
-  type AggregatedBestEffort,
-  type BestEffortRow,
-} from "./best-efforts-aggregate";
+import { curvaDelRango, toMmpInputs, type CurvaDePotencia } from "./curva-de-potencia";
+import { leerMmpGuardada, VENTANAS_DE_PICOS_S, type MmpGuardada } from "./mmp-guardada";
+import { curvaDeRitmoDelRango, leerRitmoGuardado, ritmoDeActividad, type CurvaDeRitmo, type RitmoGuardado } from "./picos-de-carrera";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
@@ -345,7 +341,7 @@ export async function fetchAthleteZonas(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Phase C2 — MMP curve & aggregated Best Efforts (running) — coach side.     */
+/* Los picos: potencia de bici (MMP) y ritmo de carrera — coach side.         */
 /* No cached aquí; el caller usa el SupabaseClient ya construido (RLS-friendly).
    Sigue patrón de `fetchAthleteZonesAggregate`.                               */
 /* -------------------------------------------------------------------------- */
@@ -373,7 +369,7 @@ export async function leerMmpDeTrainingPeaks(
   for (const r of respuestas) {
     if (r.error) {
       if (esFaltaDeEsquema(r.error)) {
-        console.warn("[fetchAthleteMmp] trainingpeaks_mmp sin la migración 20261015150000: la curva va sin la potencia de TrainingPeaks.");
+        console.warn("[leerMmpDeTrainingPeaks] trainingpeaks_mmp sin la migración 20261015150000: va sin la potencia de TrainingPeaks.");
         return { ok: true, mmp: new Map() };
       }
       return { ok: false, error: r.error.message };
@@ -386,94 +382,121 @@ export async function leerMmpDeTrainingPeaks(
   return { ok: true, mmp };
 }
 
-/**
- * La curva de potencia (MMP) del atleta en un rango de días y, si se pide, en
- * el de comparación. UNA lectura de actividades con sus streams cubre los dos
- * (`leerActividades` pagina: «todo» no se corta en mil filas). Solo ciclismo.
- * Las salidas de TrainingPeaks sin streams entran con la MMP de su fichero, si
- * se guardó (`leerMmpDeTrainingPeaks`): solo se pregunta por esas.
- *
- * Un fallo de lectura es `ok: false`, NUNCA una curva vacía: la pantalla tiene
- * que poder decir «no se pudo leer» y no «no hay salidas con potencia».
- * El rango sale de `lib/strava/periodo-curva.ts`.
- */
-export async function fetchAthleteMmp(
-  supabase: SupabaseClient,
-  athleteId: string,
-  rango: { desde: string | null; hasta: string; anterior: { desde: string; hasta: string } | null },
-): Promise<LecturaCurvaDePotencia> {
-  const desde = rango.anterior?.desde ?? rango.desde ?? undefined;
-  const lectura = await leerActividades(supabase, {
-    athleteIds: [athleteId],
-    desde,
-    hasta: rango.hasta,
-    detalle: ["streams"],
-  });
-  if (!lectura.ok) {
-    console.error("[fetchAthleteMmp]", lectura.error);
-    return { ok: false, error: lectura.error };
-  }
-
-  const idsTp = lectura.actividades.flatMap((a) =>
-    a.trainingpeaks_id && sportToDiscipline(a.sport_type) === "ciclismo" && toMmpInputs([a]).length === 0
-      ? [a.trainingpeaks_id]
-      : [],
-  );
-  let mmpTp = new Map<string, MmpGuardada>();
-  if (idsTp.length > 0) {
-    const r = await leerMmpDeTrainingPeaks(supabase, idsTp);
-    if (!r.ok) {
-      console.error("[fetchAthleteMmp] trainingpeaks_mmp", r.error);
-      return { ok: false, error: r.error };
-    }
-    mmpTp = r.mmp;
-  }
-
-  return {
-    ok: true,
-    actual: curvaDelRango(lectura.actividades, rango.desde, rango.hasta, mmpTp),
-    anterior: rango.anterior
-      ? curvaDelRango(lectura.actividades, rango.anterior.desde, rango.anterior.hasta, mmpTp)
-      : null,
-  };
+/** Un rango de días (`desde: null` = sin límite). */
+export interface RangoDeLectura {
+  desde: string | null;
+  hasta: string;
 }
 
 /**
- * Best efforts agregados (running) en los últimos `days` días.
+ * Lo agregado de los ficheros .FIT de las sesiones de TrainingPeaks `ids`: su
+ * MMP (bici) y su ritmo por distancia (carrera; columna `ritmo`, migración
+ * 20261021110000). Sin la tabla, nada guardado; sin la columna `ritmo`
+ * (migración sin aplicar), solo la MMP. Cualquier OTRO fallo es un error.
  */
-export async function fetchAthleteBestEfforts(
+export async function leerAgregadosDeTrainingPeaks(
+  supabase: SupabaseClient,
+  ids: readonly string[],
+): Promise<{ ok: true; mmp: Map<string, MmpGuardada>; ritmo: Map<string, RitmoGuardado> } | { ok: false; error: string }> {
+  const mmp = new Map<string, MmpGuardada>();
+  const ritmo = new Map<string, RitmoGuardado>();
+  let conRitmo = true;
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) {
+    const trozo = ids.slice(i, i + IDS_POR_CONSULTA_MMP);
+    const leer = (columnas: string) => supabase.from("trainingpeaks_mmp").select(columnas).in("actividad_id", trozo);
+    let r = await leer(conRitmo ? "actividad_id, mmp, ritmo" : "actividad_id, mmp");
+    if (r.error && conRitmo && r.error.code === "42703") {
+      console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la columna `ritmo` (migración 20261021110000): la curva de carrera va sin los ficheros de TrainingPeaks.");
+      conRitmo = false;
+      r = await leer("actividad_id, mmp");
+    }
+    if (r.error) {
+      if (esFaltaDeEsquema(r.error)) {
+        console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la migración 20261015150000: los picos van sin los ficheros de TrainingPeaks.");
+        return { ok: true, mmp: new Map(), ritmo: new Map() };
+      }
+      return { ok: false, error: r.error.message };
+    }
+    for (const fila of (r.data ?? []) as unknown as Array<{ actividad_id: string; mmp: unknown; ritmo?: unknown }>) {
+      const m = leerMmpGuardada(fila.mmp);
+      if (m) mmp.set(fila.actividad_id, m);
+      const t = leerRitmoGuardado(fila.ritmo);
+      if (t) ritmo.set(fila.actividad_id, t);
+    }
+  }
+  return { ok: true, mmp, ritmo };
+}
+
+/** Lo que pintan las dos curvas de picos y el modelo de potencia. */
+export type LecturaDePicos =
+  | {
+      ok: true;
+      potencia: { principal: CurvaDePotencia; comparado: CurvaDePotencia | null };
+      ritmo: { principal: CurvaDeRitmo; comparado: CurvaDeRitmo | null };
+      /** La curva de siempre (5 s → 1 h) del rango del modelo Monod-Scherrer. */
+      modelo: CurvaDePotencia;
+    }
+  | { ok: false; error: string };
+
+/**
+ * LOS PICOS del atleta — la curva de potencia de bici (5 s → 3 h) y la de
+ * ritmo de carrera (400 m → maratón) de un periodo y, si se pide, de otro con
+ * que compararlo (`periodo-picos.ts`; por defecto el mejor histórico), más la
+ * curva del rango del modelo de potencia. UNA lectura de actividades con sus
+ * streams y sus best efforts cubre los tres rangos (`leerActividades` pagina:
+ * el histórico no se corta en mil filas), y UNA de lo agregado de los .FIT de
+ * TrainingPeaks, solo de las sesiones que no traen otra cosa.
+ *
+ * Un fallo de lectura es `ok: false`, NUNCA unas curvas vacías.
+ */
+export async function fetchAthletePicos(
   supabase: SupabaseClient,
   athleteId: string,
-  days = 90,
-): Promise<AggregatedBestEffort[]> {
-  const since = new Date();
-  since.setUTCDate(since.getUTCDate() - days);
-
+  rangos: { principal: RangoDeLectura; comparado: RangoDeLectura | null; modelo: RangoDeLectura },
+): Promise<LecturaDePicos> {
+  const todos = [rangos.principal, rangos.comparado, rangos.modelo].filter((r): r is RangoDeLectura => r != null);
+  const desde = todos.some((r) => r.desde == null) ? undefined : todos.map((r) => r.desde!).sort()[0];
+  const hasta = todos.map((r) => r.hasta).sort().at(-1)!;
   const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
-    desde: since.toISOString(),
-    detalle: ["best_efforts"],
+    desde,
+    hasta,
+    detalle: ["streams", "best_efforts"],
   });
   if (!lectura.ok) {
-    console.error("[fetchAthleteBestEfforts]", lectura.error);
-    return [];
+    console.error("[fetchAthletePicos]", lectura.error);
+    return { ok: false, error: lectura.error };
   }
 
-  // Solo carrera.
-  const rows: BestEffortRow[] = lectura.actividades
-    .filter((a) => sportToDiscipline(a.sport_type) === "carrera")
-    .map((a) => {
-      const be = a.detalle?.best_efforts;
-      return {
-        activity_id: a.id,
-        start_date_local: a.start_date_local,
-        best_efforts: Array.isArray(be)
-          ? (be as { name: string; distance: number; moving_time: number }[])
-          : null,
-      };
-    });
+  const sinRitmoPropio = new Map<string, RitmoGuardado>();
+  const idsTp = lectura.actividades.flatMap((a) => {
+    if (!a.trainingpeaks_id) return [];
+    const d = sportToDiscipline(a.sport_type);
+    if (d === "ciclismo" && toMmpInputs([a]).length === 0) return [a.trainingpeaks_id];
+    if (d === "carrera" && ritmoDeActividad(a, sinRitmoPropio) == null) return [a.trainingpeaks_id];
+    return [];
+  });
+  let mmpTp = new Map<string, MmpGuardada>();
+  let ritmoTp = new Map<string, RitmoGuardado>();
+  if (idsTp.length > 0) {
+    const r = await leerAgregadosDeTrainingPeaks(supabase, idsTp);
+    if (!r.ok) {
+      console.error("[fetchAthletePicos] trainingpeaks_mmp", r.error);
+      return { ok: false, error: r.error };
+    }
+    mmpTp = r.mmp;
+    ritmoTp = r.ritmo;
+  }
 
-  return computeBestEffortsAggregated(rows);
+  const acts = lectura.actividades;
+  const potencia = (x: RangoDeLectura) => curvaDelRango(acts, x.desde, x.hasta, mmpTp, VENTANAS_DE_PICOS_S);
+  const ritmo = (x: RangoDeLectura) => curvaDeRitmoDelRango(acts, x.desde, x.hasta, ritmoTp);
+  return {
+    ok: true,
+    potencia: { principal: potencia(rangos.principal), comparado: rangos.comparado ? potencia(rangos.comparado) : null },
+    ritmo: { principal: ritmo(rangos.principal), comparado: rangos.comparado ? ritmo(rangos.comparado) : null },
+    modelo: curvaDelRango(acts, rangos.modelo.desde, rangos.modelo.hasta, mmpTp),
+  };
 }
 
 /**

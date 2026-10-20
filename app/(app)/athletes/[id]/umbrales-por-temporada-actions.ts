@@ -4,7 +4,8 @@
  * Server actions de los umbrales de cada temporada del histórico: «Calcular»
  * (`calcularDelHistorico`) y corregir un valor a mano (`corregirUmbralTemporada`).
  * Finas: validan el borde y delegan en `lib/athletes/umbrales-por-temporada-queries.ts`.
- * Los umbrales de hoy no se tocan.
+ * Los umbrales de hoy solo se rellenan si están vacíos (con los de la última
+ * temporada); uno con valor no se pisa.
  *
  * Las llama `components/athletes/umbrales-por-temporada.tsx`.
  */
@@ -27,9 +28,9 @@ function revalidar(athleteId: string): void {
 }
 
 export async function calcularDelHistorico(input: { athleteId: string }): Promise<ResultadoCalcular> {
-  await requireUser();
+  const user = await requireUser();
   const supabase = await createClient();
-  const r = await calcularUmbralesPorTemporada(supabase, input.athleteId);
+  const r = await calcularUmbralesPorTemporada(supabase, input.athleteId, user.id);
   if (r.ok) revalidar(input.athleteId);
   return r;
 }

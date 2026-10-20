@@ -33,11 +33,11 @@ import { upsertAthleteField } from "@/lib/athletes/field-actions";
 import { crearAtleta, type DatosAlta } from "@/lib/athletes/alta";
 import { ATHLETE_EDITABLE_FIELDS } from "@/lib/athletes/editable-fields";
 import {
-  buildPhysiologyMirror,
   physiologyTrasDescartar,
   type TssRecalculo,
 } from "@/lib/athletes/threshold-sync";
 import { recalcularTssDelAtleta } from "@/lib/athletes/recalcular-tss";
+import { guardarUmbral } from "@/lib/athletes/guardar-umbral-core";
 import {
   CAMPO_DE_COLUMNA,
   comprobarVigenteDesde,
@@ -398,7 +398,9 @@ export async function updateAthleteLevel(
  * esa foto al día del test (`fecharUmbral`).
  *
  * Es la única puerta de escritura del umbral: la del entrenador y la de
- * adoptar una propuesta del atleta (`adoptThresholdProposal`).
+ * adoptar una propuesta del atleta (`adoptThresholdProposal`). El guardado en
+ * sí vive en `lib/athletes/guardar-umbral-core.ts` (`guardarUmbral`), que usa
+ * también el relleno de los umbrales de hoy desde el histórico.
  */
 export async function upsertAthleteThreshold(input: {
   athleteId: string;
@@ -419,97 +421,19 @@ export async function upsertAthleteThreshold(input: {
   if (fechaMala) return { ok: false, error: fechaMala };
 
   const supabase = await createClient();
-  const { error } = await supabase.from("athlete_thresholds").upsert(
-    {
-      athlete_id: parsed.data.athleteId,
-      discipline_id: parsed.data.disciplineId,
-      threshold_pace_seconds: parsed.data.thresholdPaceSeconds ?? null,
-      threshold_cycling_decimal: parsed.data.thresholdCyclingDecimal ?? null,
-      notes: parsed.data.notes ?? null,
-      updated_at: new Date().toISOString(),
-    },
-    { onConflict: "athlete_id,discipline_id" },
-  );
-
-  if (error) {
-    console.error("[upsertAthleteThreshold]", error);
-    return { ok: false, error: "No hemos podido guardar el umbral." };
-  }
-
-  // --- Espejo a athlete_physiology (consumidor TSS/PMC) --------------------
-  let tss: TssRecalculo = {
-    estado: "sin_cambio",
-    motivo: "esta disciplina no alimenta el TSS.",
-  };
-  const code = DISCIPLINE_KIND_BY_ID[parsed.data.disciplineId];
-  if (code) {
-    // El peso solo hace falta para derivar vatios cuando no llegan explícitos.
-    let bodyWeightKg: number | null = null;
-    if (code === "ciclismo" && parsed.data.cyclingWatts == null) {
-      const { data: athleteRow } = await supabase
-        .from("athletes")
-        .select("body_weight_kg")
-        .eq("id", parsed.data.athleteId)
-        .maybeSingle();
-      bodyWeightKg = athleteRow?.body_weight_kg ?? null;
-    }
-
-    const patch = buildPhysiologyMirror({
-      code,
-      thresholdPaceSeconds: parsed.data.thresholdPaceSeconds ?? null,
-      thresholdCyclingDecimal: parsed.data.thresholdCyclingDecimal ?? null,
-      cyclingWatts: parsed.data.cyclingWatts ?? null,
-      bodyWeightKg,
-    });
-    const mirrorValue = Object.values(patch)[0] ?? null;
-
-    if (mirrorValue == null) {
-      tss = {
-        estado: "sin_cambio",
-        motivo:
-          "falta el peso del atleta para pasar los W/kg a vatios. Ponle peso o escribe el FTP en vatios.",
-      };
-    } else {
-      const user = await getCurrentUser();
-      const { error: mirrorErr } = await supabase
-        .from("athlete_physiology")
-        .upsert(
-          {
-            athlete_id: parsed.data.athleteId,
-            ...patch,
-            updated_at: new Date().toISOString(),
-            ...(user ? { updated_by: user.id } : {}),
-          },
-          { onConflict: "athlete_id" },
-        );
-      if (mirrorErr) {
-        console.error("[upsertAthleteThreshold:mirror]", mirrorErr);
-        return {
-          ok: false,
-          error:
-            "El umbral se guardó, pero no hemos podido sincronizarlo para TSS/PMC. Guarda de nuevo para reintentar.",
-        };
-      }
-
-      // --- Desde el día del test, si no es hoy ------------------------------
-      const fechada = await fecharUmbral(
-        supabase,
-        parsed.data.athleteId,
-        input.vigenteDesde,
-        Object.keys(patch).filter(esColumnaDelTss),
-      );
-      if (!fechada.ok) {
-        return { ok: false, error: mensajeSinFechar("El umbral", input.vigenteDesde as string) };
-      }
-
-      // --- El TSS de las actividades, cada una con los umbrales de su día --
-      tss = await recalcularTssDelAtleta(
-        supabase,
-        parsed.data.athleteId,
-        "upsertAthleteThreshold",
-      );
-    }
-  }
+  const user = await getCurrentUser();
+  const r = await guardarUmbral(supabase, {
+    athleteId: parsed.data.athleteId,
+    disciplineId: parsed.data.disciplineId,
+    thresholdPaceSeconds: parsed.data.thresholdPaceSeconds ?? null,
+    thresholdCyclingDecimal: parsed.data.thresholdCyclingDecimal ?? null,
+    cyclingWatts: parsed.data.cyclingWatts ?? null,
+    notes: parsed.data.notes ?? null,
+    userId: user?.id ?? null,
+    vigenteDesde: input.vigenteDesde,
+  });
+  if (!r.ok) return r;
+  const tss: TssRecalculo = r.tss;
 
   revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
   revalidatePath(`/athletes/${parsed.data.athleteId}/analysis`, "page");

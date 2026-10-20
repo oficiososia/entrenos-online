@@ -1,7 +1,8 @@
 /**
  * LOS EJES DE LAS GRÁFICAS DE CARGA — lo puro: escalas con números redondos y
- * las marcas de fecha del eje X. Lo usan `components/strava/pmc-chart.tsx` y
- * `components/strava/mmp-curve-chart.tsx`.
+ * las marcas de fecha del eje X. Lo usan `components/strava/pmc-chart.tsx`,
+ * `components/strava/grafica-de-picos.tsx` (y su eje de ritmo, `marcasDeRitmo`)
+ * y `components/strava/barras-semanales.tsx`.
  *
  * Puro, sin reloj: las fechas son `AAAA-MM-DD` y se leen en UTC.
  */
@@ -22,6 +23,25 @@ export function marcasDelEje(max: number, marcas = 4): { paso: number; tope: num
   const valores: number[] = [];
   for (let v = 0; v <= tope + 1e-9; v += paso) valores.push(Math.round(v * 1000) / 1000);
   return { paso, tope, valores };
+}
+
+/**
+ * Las marcas de un eje de RITMO (segundos por km) que cubre `[min, max]`: un
+ * paso redondo de reloj (10 s, 15 s, 30 s, 1 min, 2 min, 5 min) para unas
+ * `marcas` divisiones, con los extremos en múltiplos del paso.
+ */
+export function marcasDeRitmo(min: number, max: number, marcas = 4): { desde: number; hasta: number; valores: number[] } {
+  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
+    const base = Number.isFinite(min) ? Math.floor(min / 30) * 30 : 0;
+    return { desde: base, hasta: base + 60, valores: [base, base + 30, base + 60] };
+  }
+  const bruto = (max - min) / marcas;
+  const paso = [10, 15, 30, 60, 120, 300].find((p) => p >= bruto) ?? 600;
+  const desde = Math.floor(min / paso) * paso;
+  const hasta = Math.ceil(max / paso) * paso;
+  const valores: number[] = [];
+  for (let v = desde; v <= hasta; v += paso) valores.push(v);
+  return { desde, hasta, valores };
 }
 
 const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];

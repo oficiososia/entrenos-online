@@ -498,3 +498,36 @@ describe("la fila Δ — cada diferencia con la unidad de su columna y su %", ()
     expect(textoDePctDelta(5, 0)).toBe("");
   });
 });
+
+describe("el TSS por deporte (lo lee la gráfica de barras semanales)", () => {
+  it("lo hecho: el del PMC de cada disciplina; las sesiones sin TSS, «sin» en su columna", () => {
+    const t = tabla({
+      periodo: DOS_SEMANAS,
+      agrupacion: "semanas",
+      actividades: [
+        act("2026-10-13", "Ride", { tss: 90 }),
+        act("2026-10-13", "Run", { tss: 40 }),
+        act("2026-10-14", "Run", { tss: null }),
+        act("2026-10-14", "Swim", { tss: 30 }),
+      ],
+    });
+    const semana = t.filas[0].hecho;
+    expect(semana.columnas.ciclismo.tss.valor).toBe(90);
+    expect(semana.columnas.carrera.tss).toEqual({ valor: 40, conDato: 1, sinDato: 1 });
+    expect(semana.columnas.natacion.tss.valor).toBe(30);
+    // Las tres columnas suman el TSS del Total.
+    expect(semana.tss.valor).toBe(160);
+  });
+
+  it("lo planificado: el TSS de cada sesión puesta en la columna de su disciplina", () => {
+    const t = tabla({
+      periodo: DOS_SEMANAS,
+      agrupacion: "semanas",
+      asignaciones: [puesta("2026-10-15", "ciclismo", { duracion: 3600, planned_tss: 70 }), puesta("2026-10-16", "carrera", { duracion: 1800, planned_tss: 35 })],
+    });
+    const plan = t.filas[0].plan!;
+    expect(plan.columnas.ciclismo.tss.valor).toBe(70);
+    expect(plan.columnas.carrera.tss.valor).toBe(35);
+    expect(plan.tss.valor).toBe(105);
+  });
+});

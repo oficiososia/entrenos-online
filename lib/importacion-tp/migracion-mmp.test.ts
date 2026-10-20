@@ -194,3 +194,50 @@ describe("migración 20261015150000 · la MMP de los ficheros de TrainingPeaks",
     expect(await cuenta(db)).toBe(0);
   });
 });
+
+const NP = migracion("20261021100000_np_de_los_ficheros_de_entreno.sql");
+
+describe("migración 20261021100000 · la NP de los ficheros, junto a su MMP", () => {
+  let db: PGlite;
+  beforeEach(async () => {
+    db = new PGlite();
+    await db.exec(ESQUEMA);
+    await db.exec(ACTIVIDADES);
+    await db.exec(MMP);
+    await db.exec(SESIONES);
+    await db.exec(NP);
+  }, 30_000);
+
+  const conNp = (np: number | null) =>
+    `insert into public.trainingpeaks_mmp (actividad_id, importacion_id, mmp, np_watts) values ('${SESION_ANA}', '${IMP_FIT}', '{"5": 812}', ${np ?? "null"}) returning actividad_id`;
+
+  it("es idempotente y la MMP sin NP sigue entrando (lo guardado antes vale)", async () => {
+    await db.exec(NP);
+    expect(await como(db, COACH, guardar(SESION_ANA, IMP_FIT))).toMatchObject({ ok: true, filas: 1 });
+  });
+
+  it("guarda la NP con la MMP; una NP absurda no entra", async () => {
+    for (const mala of [0, -5, 2500]) {
+      const r = await como(db, COACH, conNp(mala));
+      expect(r.ok, String(mala)).toBe(false);
+      expect(r.error).toMatch(/check constraint/);
+    }
+    expect(await como(db, COACH, conNp(268))).toMatchObject({ ok: true, filas: 1 });
+  });
+
+  it("el entrenador COMPLETA la NP que falta, y nada más: la MMP sigue sin UPDATE; el atleta no la toca", async () => {
+    expect((await como(db, COACH, guardar(SESION_ANA, IMP_FIT))).ok).toBe(true);
+    expect(
+      await como(db, COACH, `update public.trainingpeaks_mmp set np_watts = 268 where actividad_id = '${SESION_ANA}' and np_watts is null returning actividad_id`),
+    ).toMatchObject({ ok: true, filas: 1 });
+    const mmp = await como(db, COACH, `update public.trainingpeaks_mmp set mmp = '{"5": 1}'`);
+    expect(mmp.ok).toBe(false);
+    expect(mmp.error).toMatch(/permission denied/);
+    expect(
+      await como(db, USER_ANA, `update public.trainingpeaks_mmp set np_watts = 1 returning actividad_id`),
+    ).toMatchObject({ ok: true, filas: 0 });
+    expect(await como(db, OTRO, `update public.trainingpeaks_mmp set np_watts = 1 returning actividad_id`)).toMatchObject({ ok: true, filas: 0 });
+    const r = await db.query<{ np_watts: number }>("select np_watts from public.trainingpeaks_mmp");
+    expect(r.rows[0].np_watts).toBe(268);
+  });
+});

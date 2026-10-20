@@ -20,7 +20,7 @@
  *     La pantalla las parte para no pasar de ~600 KB por llamada
  *     (`sesiones.ts`). Con `ultimo`, calcula además la carga de ese atleta.
  *   · `guardarEntrenosAction`: de los ficheros de entreno (.FIT) de UN atleta,
- *     solo `{ dia, deporte, duracionS, mmp }` por fichero (los ficheros se
+ *     solo `{ dia, deporte, duracionS, mmp, np, ritmo }` por fichero (los ficheros se
  *     leen en el navegador); el servidor los casa con sus sesiones guardadas y
  *     guarda la potencia (`entrenos-core.ts`).
  *   · `guardarCompeticionesAction`: las competiciones detectadas de UN atleta
@@ -50,6 +50,7 @@ import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
 import { calcularUmbralesDelImportado, type ResultadoUmbralesDelImportado } from "@/lib/importacion-tp/umbrales-core";
 import type { EntrenoAEnviar } from "@/lib/importacion-tp/pasada-entrenos";
 import { leerMmpGuardada } from "@/lib/strava/mmp-guardada";
+import { leerRitmoGuardado } from "@/lib/strava/picos-de-carrera";
 import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
 import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 
@@ -203,6 +204,10 @@ const entreno = z.object({
   deporte: z.string().max(40).nullable(),
   duracionS: z.number().int().min(0).max(7 * 86_400).nullable(),
   mmp: z.record(z.string().max(7), z.number()).nullable(),
+  // La potencia normalizada del fichero (W), para el TSS de bici. Opcional: una pantalla de antes no la manda.
+  np: z.number().int().positive().max(1999).nullable().optional(),
+  // Si es carrera, su mejor tiempo por distancia (metros → segundos). Opcional: una pantalla de antes no lo manda.
+  ritmo: z.record(z.string().max(7), z.number()).nullable().optional(),
 });
 
 const entradaEntrenos = z.object({
@@ -225,11 +230,24 @@ export async function guardarEntrenosAction(
 ): Promise<ResultadoGuardarEntrenos> {
   const user = await requireUser();
   const valida = entradaEntrenos.safeParse({ importacionId, atletaId, entrenos });
-  // La MMP se vuelve a leer con su forma estricta (segundos → vatios enteros): lo que no la tenga no entra.
+  // La MMP y el ritmo se vuelven a leer con su forma estricta (segundos → vatios
+  // enteros; metros → segundos enteros): lo que no la tenga no entra.
   const conMmp = valida.success
-    ? valida.data.entrenos.map((e) => ({ ...e, mmp: e.mmp === null ? null : leerMmpGuardada(e.mmp) }))
+    ? valida.data.entrenos.map((e) => ({
+        ...e,
+        mmp: e.mmp === null ? null : leerMmpGuardada(e.mmp),
+        ritmo: e.ritmo == null ? null : leerRitmoGuardado(e.ritmo),
+      }))
     : null;
-  if (!valida.success || !conMmp || conMmp.some((e, i) => e.mmp === null && valida.data.entrenos[i].mmp !== null)) {
+  if (
+    !valida.success ||
+    !conMmp ||
+    conMmp.some(
+      (e, i) =>
+        (e.mmp === null && valida.data.entrenos[i].mmp !== null) ||
+        (e.ritmo === null && valida.data.entrenos[i].ritmo != null),
+    )
+  ) {
     return {
       ok: false,
       error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página.",

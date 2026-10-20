@@ -39,6 +39,8 @@ export interface OpcionesDeFit {
   segundos: number;
   /** Vatios en el segundo `t`; sin esto, el fichero no trae potencia. `null` en un segundo = sin dato. */
   vatios?: (t: number) => number | null;
+  /** Velocidad (m/s) en el segundo `t` (campo `speed` del record, escala 1000); sin esto, no trae velocidad. `null` = sin dato. */
+  velocidad?: (t: number) => number | null;
   /** Desfase de la hora local del reloj, en segundos (+7200 = verano en Madrid); `null` = sin mensaje de hora local. */
   desfaseLocalS?: number | null;
   /** `sport` del FIT (`cycling`, `running`…); `null` = sin sesión. */
@@ -133,6 +135,9 @@ class Escritor {
   }
 }
 
+/** m/s → el entero del campo `speed` (escala 1000); `null` = sin dato. */
+const velocidadEnMilesimas = (v: number | null): number | null => (v == null ? null : Math.round(v * 1000));
+
 /** Un .FIT codificado a mano (ver la cabecera). */
 export function fitSintetico(o: OpcionesDeFit): Uint8Array {
   const w = new Escritor();
@@ -147,7 +152,7 @@ export function fitSintetico(o: OpcionesDeFit): Uint8Array {
     [[4, UINT32], t0],
   ]);
 
-  // record (20): timestamp, heart_rate y, si el fichero trae potencia, power.
+  // record (20): timestamp, heart_rate y, si el fichero los trae, power y speed.
   let enMarcha = 0;
   for (let t = 0; t < o.segundos; t++) {
     if (o.pausa && t >= o.pausa[0] && t < o.pausa[1]) continue;
@@ -156,6 +161,7 @@ export function fitSintetico(o: OpcionesDeFit): Uint8Array {
       [[253, UINT32], t0 + t],
       [[3, UINT8], 140],
       ...(o.vatios ? [[[7, UINT16], o.vatios(t)] as const] : []),
+      ...(o.velocidad ? [[[6, UINT16], velocidadEnMilesimas(o.velocidad(t))] as const] : []),
     ]);
   }
 

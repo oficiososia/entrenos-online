@@ -9,7 +9,7 @@
  * la rejilla, de modo que un plan de producción trae entrenos enlazados.
  *
  * Carga por sesión = `target_tss` del microciclo repartido PONDERADO por
- * duración×IF² (una salida larga pesa más que un opener); progresa por semana y
+ * duración×IF² —IF³ en natación— (una salida larga pesa más que un opener); progresa por semana y
  * descarga en REC. Los GENERADOS llevan nota honesta en `custom_description`
  * ("⚙ adaptado… pendiente de validación") — semilla de la cola de validación
  * del coach (docs/specs/planificacion-3-capas). No-fatal por contrato del caller.
@@ -160,6 +160,7 @@ import {
 } from "./generated-session-note";
 import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
 import { ZONE_IF } from "./target-tss";
+import { exponenteDelIf } from "@/lib/planning/doctrina-carga";
 import { formatShortDate, shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { cargarReservasDeCarrera } from "./reserva-dia-de-carrera";
@@ -1789,8 +1790,10 @@ export async function assignCatalogWorkouts(
     const k = `${microId}|${discId}`;
     const nS = sessByMicroDisc.get(k) ?? sessionsByMicro.get(microId) ?? 1;
     const hPerSess = nS > 0 ? (durHByMicroDisc.get(k) ?? 0) / nS : 0;
+    // El peso es el TSS relativo de la sesión: IF² y, en natación, IF³ (sTSS,
+    // `exponenteDelIf`) — el mismo TSS con el que se cuenta lo hecho.
     const iff = zoneIfForSessionWeight(zoneCode);
-    return Math.max(0.01, hPerSess * iff * iff);
+    return Math.max(0.01, hPerSess * iff ** exponenteDelIf(discCodeById.get(discId)));
   };
   const rows: Array<{
     microcycle_id: string;

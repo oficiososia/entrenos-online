@@ -210,13 +210,13 @@ export function tssDelResto(code: string, zona: string | null, pedido: PedidoDeL
   const total = [...porZona.values()].reduce((a, b) => a + b, 0);
   if (!(total > 0)) return 0;
   const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
-  return computeZoneWeightedTss(total / 3600, mezcla) ?? 0;
+  return computeZoneWeightedTss(total / 3600, mezcla, code) ?? 0;
 }
 
 /**
  * El TSS de UN tramo de resistencia: por su estructura (`estimatePlannedTss`)
  * o, sin ella, por su duración y su zona (`computeZoneWeightedTss`: horas ×
- * IF² × 100, repartida por zonas como las cuenta `segundosPorZona`). `null` =
+ * IF² × 100 —IF³ en natación—, repartida por zonas como las cuenta `segundosPorZona`). `null` =
  * nada con qué estimarlo (ni estructura ni duración con zona): no es cero.
  * Si se puso con una duración más larga que su principal (`pedido`), la
  * estructura —que es solo la principal— suma el TSS de su resto
@@ -237,7 +237,7 @@ export function tssDeTramo(
   const zonas = segundosPorZona({ segundos: t.segundos, estructura: null, zona: t.zona })
     .filter((z): z is { zona: string; segundos: number } => z.zona != null && z.segundos > 0)
     .map((z) => ({ zone_code: z.zona, target_pct: (z.segundos / t.segundos!) * 100 }));
-  return computeZoneWeightedTss(t.segundos / 3600, zonas);
+  return computeZoneWeightedTss(t.segundos / 3600, zonas, t.code);
 }
 
 /**

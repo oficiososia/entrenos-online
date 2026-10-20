@@ -3,7 +3,7 @@
  * fundidas) a la curva MMP de un periodo, con cuántas salidas de ciclismo hubo
  * y cuántas traían potencia. Esas dos cifras son las que separan «no salió en
  * bici» de «salió, pero sin potenciómetro»; el error de lectura lo separa quien
- * lee (`fetchAthleteMmp`, `lib/strava/coach-queries.ts`).
+ * lee (`fetchAthletePicos`, `lib/strava/coach-queries.ts`).
  *
  * La MMP sale de los streams de vatios de cada actividad (`computeMmp`,
  * `mmp.ts`). Una salida que solo existe en TrainingPeaks no trae streams, pero
@@ -16,7 +16,7 @@
  */
 import type { Actividad } from "@/lib/actividades/fusion";
 import { sportToDiscipline } from "./discipline";
-import { computeMmp, type MmpPoint, type MmpStreamInput } from "./mmp";
+import { computeMmp, STANDARD_WINDOWS_S, type MmpPoint, type MmpStreamInput } from "./mmp";
 import { combinarMmp, type MmpDeActividad, type MmpGuardada } from "./mmp-guardada";
 
 export interface CurvaDePotencia {
@@ -52,12 +52,16 @@ export function toMmpInputs(actividades: readonly Actividad[]): MmpStreamInput[]
  * La curva de las salidas de ciclismo cuyo día cae en `[desde, hasta]` (`desde`
  * null = sin límite). `mmpTp`: la MMP guardada de cada sesión de TrainingPeaks,
  * por su id (`tp-…`); sin ella (o vacía), la curva es la de los streams.
+ * `ventanas`: las duraciones; por defecto las de siempre (5 s → 1 h, las que
+ * lee el umbral por temporada y el modelo de potencia); la curva de picos pide
+ * `VENTANAS_DE_PICOS_S` (5 s → 3 h, `mmp-guardada.ts`).
  */
 export function curvaDelRango(
   actividades: readonly Actividad[],
   desde: string | null,
   hasta: string,
   mmpTp: ReadonlyMap<string, MmpGuardada> = new Map(),
+  ventanas: readonly number[] = STANDARD_WINDOWS_S,
 ): CurvaDePotencia {
   const salidas = actividades.filter((a) => {
     if (sportToDiscipline(a.sport_type) !== "ciclismo") return false;
@@ -79,17 +83,9 @@ export function curvaDelRango(
   }
 
   return {
-    puntos: combinarMmp(computeMmp(streams), guardadas),
+    puntos: combinarMmp(computeMmp(streams, [...ventanas]), guardadas),
     salidas: salidas.length,
     conPotencia: streams.length + guardadas.length,
     primera,
   };
 }
-
-/**
- * Lo que devuelve la lectura de la curva (`fetchAthleteMmp`): un fallo de
- * lectura es `ok: false`, nunca una curva vacía.
- */
-export type LecturaCurvaDePotencia =
-  | { ok: true; actual: CurvaDePotencia; anterior: CurvaDePotencia | null }
-  | { ok: false; error: string };

@@ -164,7 +164,9 @@ export class BdFalsa {
   };
   /** Lo que UPDATE puede tocar en las tablas del corpus (sus `grant`); un conjunto vacío = sin UPDATE. */
   private readonly updateConcedido: Record<string, ReadonlySet<string>> = {
-    trainingpeaks_mmp: new Set(),
+    // Solo completar: la NP (`grant update (np_watts)`, 20261021100000), y el
+    // ritmo y la MMP ampliada (`grant update (ritmo, mmp)`, 20261021110000).
+    trainingpeaks_mmp: new Set(["np_watts", "ritmo", "mmp"]),
     corpus_perfiles: new Set(),
     corpus_identidad: new Set(),
     corpus_sesiones: new Set(),
