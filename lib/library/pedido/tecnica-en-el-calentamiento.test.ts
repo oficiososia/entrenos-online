@@ -205,6 +205,13 @@ describe("su escritura de cada ejercicio", () => {
     expect(escrituraDelEjercicio(drillById("gambrill")!)).toBe("TEC GAMBRILL");
     expect(escrituraDelEjercicio(drillById("virajes_muy_largos")!)).toBe("VML");
   });
+
+  it("DESC (descompensado, 20-oct-2026) se escribe «DESC», sin TEC, y el lector lo lee entero, suelto y embebido", () => {
+    expect(escrituraDelEjercicio(drillById("descompensado")!)).toBe("DESC");
+    for (const texto of ["4x50 DESC", "4x100 25 DESC-75 Z1", '4x100/10" 75Z1-25DESC']) {
+      expect(parseWorkoutDescription(texto, "natacion").status, texto).toBe("parsed");
+    }
+  });
 });
 
 describe("la FORMA: embebida con nado completo detrás, o suelta (19-oct: «mezcla de las dos»)", () => {
@@ -426,16 +433,16 @@ describe("la VARIACIÓN (19-oct: «las dos»): foco fijo que rota, o cada sesió
     expect(calentamientoConTecnica({ calentamiento: 1800, tecnica: { ...PATADA, modo: "cada_sesion" } })!.modo).toBe("cada_sesion");
   });
 
-  it("cada sesión: PMD, GAMBRILL y VML entran en el bloque con SU abreviatura y el lector los lee", () => {
+  it("cada sesión: PMD, GAMBRILL, VML y DESC entran en el bloque con SU abreviatura y el lector los lee", () => {
     const vistos = new Set<string>();
     for (const code of SWIM_CARENCIA_CODES) {
       for (let i = 0; i < 60; i++) {
         const b = calentamientoConTecnica({ calentamiento: 1800, tecnica: { carencias: [code], semilla: dia(i) }, piscina: 25, zona: "Z4", modo: "cada_sesion" })!;
-        for (const e of b.ejercicios) if (["punto_muerto_doble", "gambrill", "virajes_muy_largos"].includes(e.id)) vistos.add(`${e.id}=${e.escritura}`);
+        for (const e of b.ejercicios) if (["punto_muerto_doble", "gambrill", "virajes_muy_largos", "descompensado"].includes(e.id)) vistos.add(`${e.id}=${e.escritura}`);
         expect(parseWorkoutDescription(b.texto, "natacion").status, b.texto).toBe("parsed");
       }
     }
-    expect([...vistos].sort()).toEqual(["gambrill=TEC GAMBRILL", "punto_muerto_doble=TEC PMD", "virajes_muy_largos=VML"]);
+    expect([...vistos].sort()).toEqual(["descompensado=DESC", "gambrill=TEC GAMBRILL", "punto_muerto_doble=TEC PMD", "virajes_muy_largos=VML"]);
   });
 });
 

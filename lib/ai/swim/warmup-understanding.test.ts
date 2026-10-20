@@ -12,6 +12,7 @@ import {
   papelParaDoctrina,
   partirEnSiglas,
   tokensDeVocabulario,
+  VOCABULARIO_DEL_ENTRENADOR,
   type LecturaCalentamiento,
   type SalidaDelModeloEntender,
 } from "@/lib/ai/swim/warmup-understanding";
@@ -123,6 +124,12 @@ describe("su vocabulario se lee SIN los \\b que lo rompían", () => {
     // Entre el `5` y la `D` NO hay frontera de palabra: `\bDESC\b` no lo ve.
     expect(/\bDESC\b/.test("75Z1-25DESC")).toBe(false);
     expect(tokensDeVocabulario("75Z1-25DESC").otros).toContain("DESC");
+  });
+
+  it("DESC se explica como «descompensado» (ejercicio de técnica), no como descanso", () => {
+    const prompt = VOCABULARIO_DEL_ENTRENADOR;
+    expect(prompt).toContain("DESC = descompensado");
+    expect(prompt).not.toMatch(/DESC = descanso/i);
   });
 
   it("`5CLPROG` se parte en CL + PROG", () => {

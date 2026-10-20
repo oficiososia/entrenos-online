@@ -126,6 +126,24 @@ export function normalizeNotation(raw: string): string {
     .replace(/ /g, " ") // NBSP → espacio normal
 }
 
+/**
+ * EL PUNTO QUE ÉL PONE DETRÁS DE LA SALIDA / DEL DESCANSO: `4x100/10". 75Z1-25DESC`,
+ * `4x200/20". 75Z1-25ESP`, `8x50/10". 1 Z1 - 1 PROG Z2`. Es puntuación de
+ * separación (en su corpus 19 de 191 sesiones de nado lo llevan) y el lector no
+ * la conocía: la cabecera `4x100/10"` se leía bien pero el cuerpo quedaba como
+ * `. 75Z1-25DESC` y caía a `partial` («No ejecutable, va a notas»); sin el punto
+ * la misma línea sale `parsed`. Se quita AQUÍ, antes de leer, y SOLO cuando el
+ * punto va pegado a unas comillas de tiempo (`10"`, `1'30"`) y seguido de
+ * espacio: así no toca `1.Z1`, `100.Z1`, `100. 25DESC` (punto tras un número,
+ * sin comillas), `1º. Z1`, decimales (`1.5`) ni `prog 1-4`.
+ *
+ * Se aplica en `parseWorkoutDescription` y no en `normalizeNotation` porque
+ * esta última la usan también otros módulos para comparar textos.
+ */
+export function quitarPuntoTrasSalida(raw: string): string {
+  return raw.replace(/(\d["'])\.(?=\s)/g, "$1")
+}
+
 /* -------------------------------------------------------------------------- */
 /* Detección de "texto libre" (ciclismo / alternativas) → no determinista     */
 /* -------------------------------------------------------------------------- */
@@ -1177,8 +1195,6 @@ interface SwimVocab {
   prog: boolean
   /** `prog 1-4`: sobre cuántas repeticiones se reparte la subida. */
   progOverReps?: number
-  /** ¿Lleva `DESC`? (se nada, a ritmo de recuperación — ver `parseSwimBreakdown`) */
-  desc: boolean
   /** Lo que NO se reconoció. Vacío = el vocabulario se entendió entero. */
   remainder: string
 }
@@ -1190,7 +1206,7 @@ interface SwimVocab {
  * vocabulario no autoriza a decir "lo entendí todo".
  */
 function extractSwimVocab(text: string): SwimVocab {
-  const out: SwimVocab = { equipment: [], marks: [], prog: false, desc: false, remainder: "" }
+  const out: SwimVocab = { equipment: [], marks: [], prog: false, remainder: "" }
   let rest = ` ${text} `
 
   const eat = (re: RegExp): string | undefined => {
@@ -1232,7 +1248,6 @@ function extractSwimVocab(text: string): SwimVocab {
       out.marks.push(hit.replace(/\s+/g, " "))
     }
   }
-  if (eat(/\bDESC\b/i)) out.desc = true
   /* `prog 1-4` ENTERO antes que el `PROG` suelto: si no, el `PROG` se va solo y
      deja `1-4` suelto pareciendo dos medidas — o, peor, una alternancia. */
   const progReps = rest.match(SWIM_PROG_REPS_RE)
@@ -1401,17 +1416,14 @@ function buildSwimCycleSplit(
   for (let i = 0; i < marcas.length; i++) {
     const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : body.length
     const v = extractSwimVocab(body.slice(marcas[i]!.end, hasta))
-    const paso: Step = { type: v.desc ? "rest" : "interval" }
+    const paso: Step = { type: "interval" }
     if (esDistancia) paso.distance_m = partes[i]!
     else paso.duration_s = partes[i]!
     if (comun) applySwimVocab(paso, comun)
     applySwimVocab(paso, cabecera)
     /* El conteo de ciclos ES la información que no cabe en la medida: dice cada
        cuánto cambia. Va al `note` para que no se pierda al repartir. */
-    const nota = [`${marcas[i]!.count} ciclos`, v.desc ? "DESC" : undefined]
-      .filter(Boolean)
-      .join(" ")
-    applySwimVocab(paso, v, nota)
+    applySwimVocab(paso, v, `${marcas[i]!.count} ciclos`)
     if (v.remainder) {
       ctx.degraded = true
       paso.note = [paso.note, v.remainder].filter(Boolean).join(" ")
@@ -1502,14 +1514,16 @@ function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
  * tramos de menos de 10 m, así que ese umbral (el mismo que ya usa
  * `extractSwimMidProse`) separa tramo de cualificador sin ambigüedad.
  *
- * `DESC` es un trozo que SE NADA, a ritmo de recuperación — no es parar en la
- * pared. Confirmado en tres sitios distintos de su corpus, donde la suma solo
- * cuadra si el `DESC` cuenta: `50Z1-25 DESC-50Z1-25ESP` = 150 (rep de 150),
- * `25 DESC - 25 respirando alante` = 50 (rep de 50), `25Z1 25DESC 50Z1` = 100
- * (rep de 100). Si fuera una parada, las tres irían 25 m cortas. Se modela como
- * `rest` CON distancia, que en este modelo es justo eso: metros nadados de
- * recuperación (los mismos que `r=100Z1`), que suman al volumen y no cuentan
- * como esfuerzo. La zona no se inventa.
+ * `DESC` es DESCOMPENSADO (dictado del entrenador, 2026-10-20): un EJERCICIO
+ * de técnica que se nada y que trabaja la patada y la posición del cuerpo. Es
+ * un trozo con sus metros como cualquier otro, no una recuperación: se modela
+ * como `interval` y su sigla queda literal en la nota (marca de
+ * `SWIM_MARK_PATTERNS`, como `PMD` o `GAMBRILL`). Hasta esa fecha se leía como
+ * `rest` con distancia («se nada, a ritmo de recuperación»), lectura que
+ * cuadraba en metros pero ponía un ejercicio donde no hay recuperación. La suma
+ * sigue cuadrando igual, porque cuenta metros y no tipos: `50Z1-25 DESC-50Z1-25ESP`
+ * = 150 (rep de 150), `25 DESC - 25 respirando alante` = 50, `25Z1 25DESC 50Z1`
+ * = 100. La zona no se inventa.
  */
 function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | null {
   const texto = content.trim()
@@ -1539,11 +1553,9 @@ function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | 
       continue
     }
     const v = extractSwimVocab(cola)
-    const paso: Step = v.desc
-      ? { type: "rest", distance_m: a.num }
-      : { type: "interval", distance_m: a.num }
+    const paso: Step = { type: "interval", distance_m: a.num }
     applySwimVocab(paso, comun)
-    applySwimVocab(paso, v, v.desc ? "DESC" : undefined)
+    applySwimVocab(paso, v)
     if (v.remainder) {
       // Palabra suya que aún no está traducida: el trozo conserva su medida y
       // el texto, pero el entreno sigue diciendo la verdad (`partial`).
@@ -2724,7 +2736,7 @@ function buildSwimAltGroup(
   const v = extractSwimVocab(content)
   const paso: Step = { type: "interval", distance_m: distM }
   applySwimVocab(paso, comun)
-  applySwimVocab(paso, v, v.desc ? "DESC" : undefined)
+  applySwimVocab(paso, v)
   if (v.remainder) {
     /* El desglose no cuadraba (su notación no siempre suma: `4/ 25 PN 25 Z1`
        son 50 escritos donde la repetición es de 100). La repetición conserva su
@@ -3167,7 +3179,7 @@ export function parseWorkoutDescription(
   disciplineCode: DisciplineCode,
 ): ParseResult {
   const warnings: string[] = []
-  const raw = normalizeNotation((description ?? "").trim())
+  const raw = quitarPuntoTrasSalida(normalizeNotation((description ?? "").trim()))
 
   if (!raw) {
     return {

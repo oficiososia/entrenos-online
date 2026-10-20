@@ -115,7 +115,7 @@ export const ESTILO_TOKENS: Readonly<Record<string, string>> = {
 export const OTROS_TOKENS: Readonly<Record<string, string>> = {
   RT: "ritmo",
   CL: "ciclos de brazada (5CL = 5 ciclos = 10 brazadas)",
-  DESC: "descanso / muy suave dentro de la serie",
+  DESC: "descompensado (ejercicio de técnica: patada y posición del cuerpo)",
   PROG: "progresivo",
   PORG: "progresivo (su errata habitual)",
   TEC: "técnica",
@@ -145,9 +145,9 @@ export const OTROS_TOKENS: Readonly<Record<string, string>> = {
 /** Vocabulario completo para el prompt. Un solo sitio, dos prompts. */
 export const VOCABULARIO_DEL_ENTRENADOR = `SU VOCABULARIO (no lo traduzcas, no lo "corrijas", no lo normalices):
 - MATERIAL: AL aletas · PA palas · PN/PS/PL pies (patada, a menudo con tabla) · BR brazos · TUBO snorkel frontal · TABLA tabla · PULL pull-buoy.
-- EJERCICIOS: PM punto muerto · PMD punto muerto doble · GAMBRILL · VML virajes muy largos · N1BZ nado a un brazo · PUÑOS.
+- EJERCICIOS: PM punto muerto · PMD punto muerto doble · GAMBRILL · DESC descompensado · VML virajes muy largos · N1BZ nado a un brazo · PUÑOS.
 - ESTILOS: M mariposa · ESP espalda · BZ braza · CR crol · EST estilos. Para él los estilos son VARIEDAD, no técnica: un tramo "1 Z1 - 1 ESP" alterna crol y espalda, no es un ejercicio técnico.
-- RT = ritmo. CL = ciclos de brazada (5CL = 5 ciclos = 10 brazadas, uno por brazo). DESC = descanso/muy suave DENTRO de la serie. PROG (o PORG, su errata) = progresivo. TOPE = a tope. SV = suave. VR = variado.
+- RT = ritmo. CL = ciclos de brazada (5CL = 5 ciclos = 10 brazadas, uno por brazo). DESC = descompensado, un EJERCICIO de técnica (patada y posición del cuerpo) que se nada DENTRO de la serie; NO es descanso. PROG (o PORG, su errata) = progresivo. TOPE = a tope. SV = suave. VR = variado.
 - "salidas" = salidas DESDE EL POYETE (el bloque de salida). "salida de pared" o "viraje" NO es poyete: es el impulso del muro.
 - \`c/1'15"\` es una SALIDA (tiempo de ciclo: sales cada 1'15"), NO un descanso. \`/10"\` o \`r=10"\` sí son descanso.
 - Las siglas van PEGADAS a los números y entre sí: \`25DESC\` es 25 m de descanso, \`5CLPROG\` es 5 ciclos progresivos, \`25M25Z1\` es 25 de mariposa y 25 en Z1. No las separes al citarlas.`;

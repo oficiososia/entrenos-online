@@ -93,7 +93,7 @@ describe("normalizeForMatch", () => {
 /* -------------------------------------------------------------------------- */
 
 /** Ejercicios suyos sin indicaciones de ejecución (no hacen falta, 19-oct-2026): sin cues, no se inventan. */
-const EJECUCION_SIN_DESCRIBIR = ["punto_muerto_doble", "gambrill", "virajes_muy_largos"];
+const EJECUCION_SIN_DESCRIBIR = ["punto_muerto_doble", "gambrill", "virajes_muy_largos", "descompensado"];
 
 describe("SWIM_DRILL_REPERTOIRE", () => {
   it("no tiene ids repetidos", () => {
@@ -126,7 +126,7 @@ describe("SWIM_DRILL_REPERTOIRE", () => {
     }
   });
 
-  it("solo PMD, GAMBRILL y VML van sin cues: sin indicaciones de ejecución (no hacen falta) y no se inventa", () => {
+  it("solo PMD, GAMBRILL, VML y DESC van sin cues: sin indicaciones de ejecución (no hacen falta) y no se inventa", () => {
     const sinCues = SWIM_DRILL_REPERTOIRE.filter((d) => d.cues.length === 0).map((d) => d.id);
     expect(sinCues.sort()).toEqual([...EJECUCION_SIN_DESCRIBIR].sort());
   });
@@ -368,6 +368,17 @@ describe("repertorio — correcciones del 18-oct", () => {
     expect(matchDrillsInText("8x50 (25 GAMBRILL - 25Z2)").map((d) => d.id)).toEqual(["gambrill"]);
     expect(matchDrillsInText("600 AL PA VML resp C3").map((d) => d.id)).toEqual(["virajes_muy_largos"]);
     expect(matchDrillsInText("virajes muy largos").map((d) => d.id)).toEqual(["virajes_muy_largos"]);
+  });
+
+  it("DESC es «descompensado» (dictado 20-oct-2026): patada y posición del cuerpo, y no se confunde con otros", () => {
+    expect([...drillById("descompensado")!.carencias].sort()).toEqual(["patada", "posicion_cuerpo"]);
+    expect(matchDrillsInText("25 tocando agua - 25 descompensado - 25 gambrill").map((d) => d.id)).toEqual(["gambrill", "descompensado"]);
+    expect(matchDrillsInText("4x150 50Z1-25 DESC-50Z1-25ESP").map((d) => d.id)).toEqual(["descompensado"]);
+    expect(matchDrillsInText("4x50 desc").map((d) => d.id)).toEqual(["descompensado"]);
+    // Colisiones: ni descanso, ni descendente, ni descripción lo activan.
+    for (const t of ["descanso 30\"", "pirámide descendente", "descripción del entreno", "descalzo", "descubre"]) {
+      expect(matchDrillsInText(t).map((d) => d.id), t).not.toContain("descompensado");
+    }
   });
 
   it("carencias dictadas el 19-oct-2026: PMD, GAMBRILL y VML", () => {

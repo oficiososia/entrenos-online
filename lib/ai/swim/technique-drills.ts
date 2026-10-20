@@ -236,7 +236,7 @@ export interface SwimDrill {
   focus: string;
   /**
    * Cues del entrenador (1-3). Lo que se le dice al atleta en el bordillo.
-   * VACÍO solo en PMD, GAMBRILL y VML: son ejercicios suyos que se nombran y
+   * VACÍO solo en PMD, GAMBRILL, VML y DESC: son ejercicios suyos que se nombran y
    * se asignan a carencias, sin indicaciones de ejecución (no hacen falta,
    * 19-oct-2026); no se inventan.
    */
@@ -612,7 +612,8 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     why: "separa los dos brazos en el tiempo para que cada brazada se complete, en vez de solaparse a medias como pasa cuando la frecuencia se dispara",
   },
   // ── Ejercicios SUYOS sin indicaciones de ejecución (19-oct-2026) ───────────
-  // El entrenador dictó a qué carencias van (PMD, GAMBRILL, VML) y resolvió que
+  // El entrenador dictó a qué carencias van (PMD, GAMBRILL, VML; DESC el
+  // 20-oct-2026) y resolvió que
   // NO hacen falta indicaciones de ejecución. Por eso `cues` va vacío y
   // `focus`/`why` se limitan a lo dictado: no se inventa cómo se hacen.
   // Notación y material, del corpus: `8x50 (25 PMD - 25Z2)`, `8x50 (25 GAMBRILL
@@ -646,6 +647,23 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     repHintM: 25,
     zoneMax: "Z2",
     why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); sin indicaciones de ejecución, no hacen falta",
+  },
+  {
+    id: "descompensado",
+    name: "descompensado",
+    // «DESC» es SU sigla (dictado 2026-10-20): descompensado, no «descanso».
+    aka: ["desc", "descompensados"],
+    carencias: ["patada", "posicion_cuerpo"],
+    focus: "ejercicio suyo (DESC); carencias: patada y posición del cuerpo",
+    cues: [],
+    equipment: [],
+    // Se NADA y él lo escribe sin `TEC` delante (`25 DESC-25Z1`, `75Z1-25DESC`),
+    // como el VML: por eso `nado` y no `tecnica` (decide cómo se escribe).
+    mode: "nado",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo, dictado para estas carencias (20-oct-2026); sin indicaciones de ejecución, no hacen falta",
   },
   {
     id: "virajes_muy_largos",

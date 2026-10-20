@@ -117,6 +117,9 @@ export const SWIM_MARK_PATTERNS: RegExp[] = [
   /\bVML\b/i, // virajes muy largos
   /\bGAMBRILL?\b/i, // gambrill: ejercicio de técnica (dictado 2026-08-12; no
   //                   dijo de qué aspecto, así que NO se le asigna foco)
+  /\bDESC\b/i, // DESCOMPENSADO: ejercicio de técnica que se nada (dictado del
+  //             entrenador, 2026-10-20; patada y posición del cuerpo). NO es
+  //             «descanso»: hasta esa fecha el parser lo leía como recuperación.
   /\bPMD\b/i, // punto muerto doble (va antes que PM, aunque `\bPM\b` no muerde
   //             en `PMD`: el orden deja la intención escrita).
   //             CONFIRMADO por él el 2026-08-28: *«`PMD` de punto muerto
@@ -193,6 +196,7 @@ const EJERCICIOS: Readonly<Record<string, string>> = {
   PM: "punto muerto", // dictado 2026-08-12
   GAMBRILL: "gambrill", // dictado 2026-08-12; no dijo de qué aspecto
   VML: "virajes muy largos", // dictado 2026-08-12
+  DESC: "descompensado", // dictado 2026-10-20; ejercicio de técnica (patada y posición del cuerpo), no descanso
   N1BZ: "nado a un brazo", // dictado 2026-08-12
   PUÑOS: "puños", // él lo escribe entero, no en sigla
 };

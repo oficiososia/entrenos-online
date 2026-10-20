@@ -265,7 +265,7 @@ export function splitIslands(text: string): Isla[] {
 /* ========================================================================== */
 
 const RE_TECHNIQUE =
-  /\b(AL|PA|PN|BR|TUBO|ESP|CL|TCA|VR|DESC|PM|BZ|PMD)\b|tabla|pu[\u00f1n]os|ondulator|gambrill|recobro|t[e\u00e9]cnic|respirando|resp\s*c\s*\d|ciclos|brazadas|POS\b|\blat\b|manopla|patada|c\/\d\s*pat|variad|m[i\u00ed]nimas|estilos|espalda|crol/i;
+  /\b(AL|PA|PN|BR|TUBO|ESP|CL|TCA|VR|DESC|PM|BZ|PMD)\b|tabla|pu[\u00f1n]os|ondulator|gambrill|descompensad|recobro|t[e\u00e9]cnic|respirando|resp\s*c\s*\d|ciclos|brazadas|POS\b|\blat\b|manopla|patada|c\/\d\s*pat|variad|m[i\u00ed]nimas|estilos|espalda|crol/i;
 const RE_PROG = /\bprog(?:resiv\w*|resion\w*)?\b/i;
 const RE_PROG_RANGE = /prog\w*\s*\d\s*-\s*\d/i;
 const RE_SALIDAS = /\bsalida/i;
