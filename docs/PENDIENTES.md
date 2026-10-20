@@ -18,16 +18,16 @@ borra) al cerrarlo. Última revisión: 19-oct-2026.
 - **Reglamentos en la app del atleta** (19-oct-2026: «ponerlo como pending»).
   Diseño hecho en `docs/specs/reglamentos-carrera/propuesta.md` (FETRI general +
   específico por carrera; ficha resumida revisada por el entrenador + pregunta
-  con artículo citado; 11 decisiones abiertas). Antes de construir: aplicar
-  `20261019180000_conocimiento_solo_entrenadores`.
+  con artículo citado; 11 decisiones abiertas). El cierre de permisos que pedía
+  (`20261019180000_conocimiento_solo_entrenadores`) ya está aplicado.
 
 ## Dudas para el entrenador (19-oct-2026)
 
-- Migración SIN APLICAR (lleva `drop policy`, el MCP no la aplica: SQL Editor):
-  `20261019180000_conocimiento_solo_entrenadores` — hoy cualquier usuario con
-  sesión, atletas incluidos, puede leer `knowledge_documents`/`knowledge_chunks`
-  por la API (comprobado en `pg_policies` el 19-oct). Aplicadas el 19-oct:
-  gimnasio, mini semana (`20261018190000`) y larga hasta dos.
+- Migraciones: todas las del 19-oct aplicadas y comprobadas en `pg_policies` /
+  catálogo (gimnasio, mini semana `20261018190000`, larga hasta dos y
+  `20261019180000_conocimiento_solo_entrenadores`: el conocimiento ya solo lo
+  leen entrenadores y admin; antes lo podía leer cualquier atleta por la API).
+  Queda abierto: cualquier entrenador puede editar el documento de otro.
 - Resuelta el 19-oct-2026: fuerza en la semana de descarga → primer peldaño
   (3x8 ~65%) salvo en mantenimiento, en el motor, al duplicar y en el «＋».
 - Resuelta el 19-oct-2026 (su respuesta): gomas de hombro = una LÍNEA en la

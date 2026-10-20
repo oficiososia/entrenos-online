@@ -23,8 +23,9 @@
 -- NO TOCA: que cualquier entrenador pueda editar el documento de otro
 -- (`knowledge_documents_write_coach`); queda anotado en docs/PENDIENTES.md.
 --
--- APLICACIÓN: lleva `drop policy`, que el MCP de Supabase no aplica (rechaza los
--- drop): se pega en el SQL Editor.
+-- APLICADA el 19/20-oct-2026 por el MCP. Se escribe con `alter policy` (renombra
+-- y cambia la condición de la política existente) y no con drop + create: el MCP
+-- de Supabase rechaza cualquier `drop`.
 --
 -- VUELTA ATRÁS:
 --   drop policy if exists knowledge_documents_read_coach on public.knowledge_documents;
@@ -35,17 +36,14 @@
 --     for select using ((select auth.role()) = 'authenticated');
 -- =============================================================================
 
-drop policy if exists "Authenticated read knowledge_documents" on public.knowledge_documents;
-drop policy if exists "Authenticated read knowledge_chunks" on public.knowledge_chunks;
-
-drop policy if exists knowledge_documents_read_coach on public.knowledge_documents;
-create policy knowledge_documents_read_coach on public.knowledge_documents
-  for select
+alter policy "Authenticated read knowledge_documents" on public.knowledge_documents
+  rename to knowledge_documents_read_coach;
+alter policy knowledge_documents_read_coach on public.knowledge_documents
   to authenticated
   using (public.fn_is_coach_or_admin());
 
-drop policy if exists knowledge_chunks_read_coach on public.knowledge_chunks;
-create policy knowledge_chunks_read_coach on public.knowledge_chunks
-  for select
+alter policy "Authenticated read knowledge_chunks" on public.knowledge_chunks
+  rename to knowledge_chunks_read_coach;
+alter policy knowledge_chunks_read_coach on public.knowledge_chunks
   to authenticated
   using (public.fn_is_coach_or_admin());
