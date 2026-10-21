@@ -176,20 +176,20 @@ describe("sessionToTPRow", () => {
 
   it("expresa la intensidad como zona + % del umbral (carrera → 'umbral')", () => {
     const row = sessionToTPRow({ session: makeRunSession(), definitions: zoneDefs });
-    // Z4 carrera: pct 0.94-1.05 → "Z4 (94-105% umbral)". SIN ritmo absoluto.
-    expect(row.description).toContain("Z4 (94-105% umbral)");
+    // Z4 carrera: pct 0.98-1.02 → "Z4 (98-102% umbral)" (zonas de Cejuela por deporte desde el 21-oct-2026 (ZONAS_POR_DEPORTE)). SIN ritmo absoluto.
+    expect(row.description).toContain("Z4 (98-102% umbral)");
     expect(row.description).not.toContain("/km");
   });
 
   it("usa el sufijo 'FTP' para ciclismo", () => {
     const row = sessionToTPRow({ session: makeBikeSession(), definitions: zoneDefs });
-    // Z6 ciclismo: pct 1.12-1.20 → "Z6 (112-120% FTP)".
-    expect(row.description).toContain("Z6 (112-120% FTP)");
+    // Z6 ciclismo (PAM): pct 1.23-1.29 → "Z6 (123-129% FTP)".
+    expect(row.description).toContain("Z6 (123-129% FTP)");
   });
 
   it("usa DEFAULT_ZONE_DEFINITIONS cuando no se pasan definiciones", () => {
     const row = sessionToTPRow({ session: makeRunSession() });
-    expect(row.description).toContain("Z4 (94-105% umbral)");
+    expect(row.description).toContain("Z4 (98-102% umbral)");
   });
 });
 
@@ -257,7 +257,7 @@ describe("sessionToPlainText", () => {
     expect(text).toContain("Principal");
     expect(text).toContain("Vuelta a la calma");
     // Intensidad como zona + % del umbral (no ritmo absoluto).
-    expect(text).toContain("Z4 (94-105% umbral)");
+    expect(text).toContain("Z4 (98-102% umbral)");
     expect(text).not.toContain("/km");
     // Cabecera con título + fecha.
     expect(text).toContain("Series umbral");

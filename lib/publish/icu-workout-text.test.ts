@@ -27,7 +27,7 @@ describe("stepsToIcuWorkoutText — natación", () => {
     ]);
 
     expect(text).toBe(
-      ["4x", "- 100 mtr 94-105% Pace", "- 20s intensity=rest"].join("\n"),
+      ["4x", "- 100 mtr 98-102% Pace", "- 20s intensity=rest"].join("\n"),
     );
   });
 
@@ -40,7 +40,7 @@ describe("stepsToIcuWorkoutText — natación", () => {
     //    desarrollador: «Add a pace target: `- 2m Z1 Pace intensity=rest`.
     //    Then it works.» (t/120529).
     const text = swim([{ type: "rest", target: { zone: "Z1" }, duration_s: 30 }]);
-    expect(text).toBe("- 30s 60-75% Pace intensity=rest");
+    expect(text).toBe("- 30s 60-82% Pace intensity=rest");
   });
 
   it("un descanso sin zona no se la inventa, pero sigue marcado como descanso", () => {
@@ -53,7 +53,7 @@ describe("stepsToIcuWorkoutText — natación", () => {
     // exportador a Garmin respete un descanso por distancia (nadie lo ha
     // probado en su foro).
     expect(swim([{ type: "rest", target: { zone: "Z1" }, distance_m: 100 }])).toBe(
-      "- 100 mtr 60-75% Pace intensity=rest",
+      "- 100 mtr 60-82% Pace intensity=rest",
     );
   });
 
@@ -71,7 +71,7 @@ describe("stepsToIcuWorkoutText — natación", () => {
       },
     ]);
 
-    expect(text).toBe("- tecnica palas+pull_buoy 50 mtr 75-85% Pace // c/1m30");
+    expect(text).toBe("- tecnica palas+pull_buoy 50 mtr 82-85% Pace // c/1m30");
   });
 
   it("la SALIDA CADA X se queda detrás: delante la leería como la magnitud", () => {
@@ -136,20 +136,20 @@ describe("stepsToIcuWorkoutText — carrera", () => {
     ]);
 
     expect(text).toBe(
-      ["24x", "- 800 mtr 85-94% Pace", "- 25s 60-75% Pace intensity=rest"].join("\n"),
+      ["24x", "- 800 mtr 90-98% Pace", "- 25s 60-86% Pace intensity=rest"].join("\n"),
     );
   });
 
   it("un continuo por tiempo sale como un paso suelto", () => {
     const text = run([{ type: "interval", target: { zone: "Z2" }, duration_s: 4560 }]);
-    expect(text).toBe("- 76m 75-85% Pace");
+    expect(text).toBe("- 76m 86-90% Pace");
   });
 });
 
 describe("stepsToIcuWorkoutText — ciclismo", () => {
   it("en bici el % es sobre el FTP y no lleva sufijo Pace", () => {
     const text = bike([{ type: "interval", target: { zone: "Z6" }, duration_s: 60 }]);
-    expect(text).toBe("- 1m 112-120%");
+    expect(text).toBe("- 1m 123-129%");
     expect(text).not.toContain("Pace");
   });
 });
@@ -202,7 +202,7 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
     expect(text).toContain("cuesta 5-7%");
     // La cuesta lleva cifras: se queda detrás, no puede ser etiqueta.
     expect(text).toBe(
-      ["10x", "- 1m 112-120% // cuesta 5-7%", "- 1m 75-85% intensity=rest"].join("\n"),
+      ["10x", "- 1m 123-129% // cuesta 5-7%", "- 1m 73-78% intensity=rest"].join("\n"),
     );
   });
 
@@ -220,7 +220,7 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
       discipline: "ciclismo",
       contexto: "subiendo puerto",
     });
-    expect(text).toBe(["6x", "- 8m 94-105% // subiendo puerto"].join("\n"));
+    expect(text).toBe(["6x", "- 8m 98-102% // subiendo puerto"].join("\n"));
   });
 
   it("si el primer paso ya tenía comentario, el contexto se antepone sin pisarlo", () => {
@@ -231,7 +231,7 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
       discipline: "natacion",
       contexto: "piscina de 25",
     });
-    expect(text).toBe("- 100 mtr 85-94% Pace // piscina de 25 c/2m");
+    expect(text).toBe("- 100 mtr 85-98% Pace // piscina de 25 c/2m");
   });
 
   it("el contexto no desplaza la etiqueta del material: cada uno en su sitio", () => {
@@ -244,7 +244,7 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
       discipline: "natacion",
       contexto: "piscina de 25",
     });
-    expect(text).toBe("- palas 100 mtr 85-94% Pace // piscina de 25");
+    expect(text).toBe("- palas 100 mtr 85-98% Pace // piscina de 25");
   });
 
   it("no repite un contexto que ya estaba escrito en el paso", () => {

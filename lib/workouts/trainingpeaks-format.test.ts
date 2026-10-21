@@ -167,8 +167,8 @@ describe("structureToTrainingPeaksLaps — metric (potencia vs FC)", () => {
       ],
     }
     const out = structureToTrainingPeaksLaps(structure, "ciclismo")
-    // Z5 ciclismo: 105-112% FTP. Z6 ciclismo: 112-120% FTP.
-    expect(out).toBe("progresivo PZ5 (105-112% FTP) → PZ6 (112-120% FTP)")
+    // Z5 ciclismo: 102-123% FTP. Z6 ciclismo (PAM): 123-129% FTP (zonas de Cejuela por deporte desde el 21-oct-2026 (ZONAS_POR_DEPORTE)).
+    expect(out).toBe("progresivo PZ5 (102-123% FTP) → PZ6 (123-129% FTP)")
   })
 
   it("no ensucia natación/carrera sin metric explícito (regresión de los tests previos)", () => {
@@ -214,7 +214,7 @@ describe("structureToTrainingPeaksLaps — % del umbral (opción 2: solo al copi
     }
     const out = structureToTrainingPeaksLaps(structure, "natacion")
     expect(out).toBe(
-      '3x (100m @ Z6 (112-120% CSS) + descanso 100m @ Z1 (60-75% CSS) + 6x 25m @ Z6 (112-120% CSS) c/45" + descanso 200m @ Z1 (60-75% CSS))',
+      '3x (100m @ Z6 (122-128% CSS) + descanso 100m @ Z1 (60-82% CSS) + 6x 25m @ Z6 (122-128% CSS) c/45" + descanso 200m @ Z1 (60-82% CSS))',
     )
   })
 
@@ -245,7 +245,7 @@ describe("structureToTrainingPeaksLaps — % del umbral (opción 2: solo al copi
     }
     const out = structureToTrainingPeaksLaps(structure, "ciclismo")
     expect(out).toBe(
-      "2x (4x 30\" @ PZ6 (112-120% FTP) cuesta 3-4% / descanso 1' @ PZ2 (75-85% FTP))\ndescanso 3' @ Z1",
+      "2x (4x 30\" @ PZ6 (123-129% FTP) cuesta 3-4% / descanso 1' @ PZ2 (73-78% FTP))\ndescanso 3' @ Z1",
     )
     // La Z1 de cierre no lleva metric "power": zona ambigua (FC/RPE), sin
     // tabla — nunca se le inventa un % de FTP.
@@ -277,7 +277,7 @@ describe("structureToTrainingPeaksLaps — % del umbral (opción 2: solo al copi
     }
     const out = structureToTrainingPeaksLaps(structure, "carrera")
     expect(out).toBe(
-      "4x (1000m @ Z4 (94-105% umbral) + descanso 2' + 2x 500m @ Z4 (94-105% umbral) / descanso 1' + descanso 2' @ Z1 (60-75% umbral))",
+      "4x (1000m @ Z4 (98-102% umbral) + descanso 2' + 2x 500m @ Z4 (98-102% umbral) / descanso 1' + descanso 2' @ Z1 (60-86% umbral))",
     )
   })
 
@@ -502,7 +502,7 @@ describe("workoutToTrainingPeaks — el contexto cierra la estructura", () => {
       "ciclismo",
       { contexto: "subiendo puerto" },
     )
-    expect(dual.laps).toBe("6x 8' @ PZ4 (94-105% FTP)\nsubiendo puerto")
+    expect(dual.laps).toBe("6x 8' @ PZ4 (98-102% FTP)\nsubiendo puerto")
   })
 
   it("sin contexto, los laps salen EXACTAMENTE igual que antes", () => {
@@ -511,7 +511,7 @@ describe("workoutToTrainingPeaks — el contexto cierra la estructura", () => {
       contexto: null,
     })
     expect(conNulo.laps).toBe(sin.laps)
-    expect(sin.laps).toBe("6x 8' @ PZ4 (94-105% FTP)")
+    expect(sin.laps).toBe("6x 8' @ PZ4 (98-102% FTP)")
   })
 
   it("no repite un contexto que la estructura ya imprime", () => {

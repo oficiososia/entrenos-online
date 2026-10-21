@@ -66,6 +66,7 @@ import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
 import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card";
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
+import { sugerenciaParaFicha, sugerirNivel } from "@/lib/athletes/sugerir-nivel";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
 import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
@@ -109,6 +110,10 @@ export default async function AthleteProfilePage({
 }: ProfilePageProps) {
   const user = await requireUser();
   const { id } = await params;
+  // «Añadir también a…» no depende de nada de la ficha: sale ya, a la vez que
+  // todo lo demás (antes se esperaba DENTRO del JSX, al final de la cadena).
+  const otrosAtletasPromise = otrosAtletasDelEntrenador(id, user.id);
+  otrosAtletasPromise.catch(() => {});
 
   const [
     athlete,
@@ -273,10 +278,18 @@ export default async function AthleteProfilePage({
           noVa: delGrupoParaFicha.filter((c) => c.estado === "no_va").length,
         })
       : null;
-  // Lugar, enlace y con cuántos la comparte.
-  const infoCarreras = await infoDeCarreras(await createClient(), [
+  // Lugar, enlace y con cuántos la comparte; y las carreras de tu calendario a
+  // las que apuntarle (sin duplicarla). Las dos A LA VEZ: no dependen la una
+  // de la otra (en serie eran dos idas y vueltas seguidas).
+  const idsDeCarrerasYaSuyas = [
     ...goalEvents.map((e) => e.carrera_id),
     ...delGrupoParaFicha.map((c) => c.carreraId),
+  ];
+  const [infoCarreras, paraApuntar] = await Promise.all([
+    createClient().then((supabase) => infoDeCarreras(supabase, idsDeCarrerasYaSuyas)),
+    createClient().then((supabase) =>
+      carrerasParaApuntar(supabase, user.id, new Date().toISOString().slice(0, 10), idsDeCarrerasYaSuyas),
+    ),
   ]);
   const infoDelGrupo = Object.fromEntries(
     delGrupoParaFicha.flatMap((c) => {
@@ -284,11 +297,6 @@ export default async function AthleteProfilePage({
       return i ? [[c.carreraId, { lugar: i.lugar, fecha_fin: i.fecha_fin, enlace: i.enlace }]] : [];
     }),
   );
-  // Apuntarle a una carrera que YA está en tu calendario (sin duplicarla).
-  const paraApuntar = await carrerasParaApuntar(await createClient(), user.id, new Date().toISOString().slice(0, 10), [
-    ...goalEvents.map((e) => e.carrera_id),
-    ...delGrupoParaFicha.map((c) => c.carreraId),
-  ]);
   const conInfo = <T extends { carrera_id?: string | null }>(e: T) => ({
     ...e,
     carrera: e.carrera_id ? (infoCarreras.get(e.carrera_id) ?? null) : null,
@@ -437,11 +445,43 @@ export default async function AthleteProfilePage({
         thresholdLabel = formatPace(propio.thresholdPaceSeconds, paceUnit);
       }
       const proposal = proposalByDisciplineId.get(d.id);
+      // Nivel que sugiere SU umbral contra las anclas (Z4) de la tabla de
+      // niveles. Solo con umbral propio: el del nivel daría el mismo nivel.
+      const sugerenciaNivel =
+        known && propio
+          ? sugerenciaParaFicha(
+              sugerirNivel(
+                d.code as DisciplineCode,
+                {
+                  paceSeconds: propio.thresholdPaceSeconds,
+                  cyclingWkg: propio.thresholdCyclingDecimal,
+                  cyclingWatts: propio.thresholdCyclingWatts,
+                  bodyWeightKg: athlete.body_weight_kg,
+                },
+                thresholds
+                  .filter((r) => r.discipline_id === d.id)
+                  .flatMap((r) => {
+                    const n = levelIdToN.get(r.level_id);
+                    return n == null
+                      ? []
+                      : [
+                          {
+                            n,
+                            z4PaceSeconds: r.z4_pace_seconds,
+                            z4CyclingDecimal: r.z4_cycling_decimal,
+                          },
+                        ];
+                  }),
+              ),
+              levelN,
+            )
+          : null;
       return {
         disciplineId: d.id,
         code: d.code,
         name: d.name,
         levelN,
+        sugerenciaNivel,
         threshold: known
           ? {
               kind: THRESHOLD_KIND[d.code] ?? "Umbral",
@@ -764,7 +804,7 @@ export default async function AthleteProfilePage({
                 <AthleteGoalEventsCard
                   athleteId={athlete.id}
                   events={suyasSueltas.map(conInfo)}
-                  otrosAtletas={await otrosAtletasDelEntrenador(athlete.id, user.id)}
+                  otrosAtletas={await otrosAtletasPromise}
                 />
               </CardContent>
             </Card>
@@ -855,8 +895,11 @@ async function otrosAtletasDelEntrenador(
   athleteId: string,
   coachId: string,
 ): Promise<Array<{ id: string; nombre: string; esPrueba: boolean }>> {
-  const [{ rows }, supabase] = await Promise.all([fetchCoachAthletes(), createClient()]);
-  const prueba = await fetchTestAthleteIds(supabase, coachId);
+  // Los atletas y cuáles son de prueba, a la vez (no dependen el uno del otro).
+  const [{ rows }, prueba] = await Promise.all([
+    fetchCoachAthletes(),
+    createClient().then((supabase) => fetchTestAthleteIds(supabase, coachId)),
+  ]);
   return rows
     .filter((a) => a.id !== athleteId)
     .map((a) => ({

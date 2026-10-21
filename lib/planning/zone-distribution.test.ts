@@ -96,7 +96,8 @@ describe("ecoLoad", () => {
 
   it("zonas altas pesan exponencialmente más", () => {
     const ecoVo2 = ecoLoad(zoneDistributionFromStructure(vo2), "carrera")
-    // 16 min Z6 × 20 + 16 min Z1 × 1 = 320 + 16 = 336
-    expect(ecoVo2).toBe(336)
+    // 16 min Z6 × 9 + 16 min Z1 × 1 = 144 + 16 = 160 (Tabla 2 de Cejuela 2011;
+    // con la escala inventada de antes, Z6 = 20, salía 336)
+    expect(ecoVo2).toBe(160)
   })
 })

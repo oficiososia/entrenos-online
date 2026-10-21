@@ -98,10 +98,11 @@ describe("describeZoneSplit", () => {
     expect(texto).toContain("más dosis: Z4");
   });
 
-  it("NO usa la palabra «dominante» — ésa es la titular por dosis PONDERADA, y los pesos no están fijados", () => {
-    // Caso real del bloque 224: bruta dice Z6 (600 s) y con ECO_ZONE_VALUE
-    // (Z6=20, Z7=30) sale empate exacto 12.000 = 12.000. Si el texto dijera
-    // "dominante", afirmaría una decisión que nadie ha tomado.
+  it("NO usa la palabra «dominante» — ésa sería la titular por dosis PONDERADA, que no está cableada", () => {
+    // Caso real del bloque 224: bruta dice Z6 (600 s); con ECO_ZONE_VALUE (la
+    // Tabla 2 de Cejuela desde el 21-oct-2026: Z6=9, Z7=15) gana Z7, 6.000
+    // contra 5.400 (con la escala vieja, Z6=20 y Z7=30, era empate). Si el
+    // texto dijera "dominante", afirmaría una regla que no se aplica.
     const b224 = S([
       rep(10, [
         work(60, "Z6"),

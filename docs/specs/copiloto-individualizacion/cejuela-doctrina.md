@@ -75,16 +75,16 @@ Estos tres factores **se han verificado literalmente** contra el paper de 2011 (
 logica: la carrera es la referencia (maximo daño muscular excentrico + demanda cardiovascular); 1 h de
 carrera ≈ 2 h de bici en estres equivalente.
 
-- **Recargo de transicion (bici→carrera):** +0,10 (bici) y +0,15 (carrera). Presente en
-  `docs/metodologias/cejuela.md`; **no re-verificado en el abstract del paper original** en esta pasada
-  → tratar como **secundario / a confirmar en full-text** hasta leer el paper integro.
+- **Recargo de transicion (bici→carrera):** +0,10 (bici) y +0,15 (carrera). **CONFIRMADO** en el
+  paper original (Cejuela-Anta & Esteve-Lanao 2011, Tabla 3; leido en el PDF el 21-oct-2026,
+  `docs/investigacion/zonas-cejuela.md` §2). El motor aun no lo aplica (`TRANSITION_COST = 0`).
 
-**La escala de valores de zona 1–50 NO es publica.** El paper original define un factor por zona (1 a 8)
-en el rango 1–50, pero la tabla exacta esta en la app *All In Your Mind* y el libro de Cejuela, no en
-abierto. El motor (`lib/planning/zone-distribution.ts`) usa una **aproximacion exponencial monotona**
-(Z1=1, Z2=2, Z3=4, Z4=8, Z5=12, Z6=20, Z7=30, Z8=45), documentada como aproximacion. Es **coherente en
-forma** con la "ponderacion exponencial" que describe Cejuela, pero **NO identica** a su tabla
-propietaria. → los valores exactos por zona del motor son **HEURISTICA de ingenieria**, no dato medido.
+**La escala de valores de zona SI es publica** (corregido el 21-oct-2026; antes este documento decia
+lo contrario). Esta en la Tabla 2 del paper original (Cejuela-Anta & Esteve-Lanao 2011, «Zones and
+Zone Scores leading to rough Objective Load Equivalents»): **Z1=1, Z2=2, Z3=3, Z4=4, Z5=6, Z6=9,
+Z7=15, Z8=50**. El motor (`ECO_ZONE_VALUE`, `lib/planning/zone-distribution.ts`) usa esa tabla desde
+el 21-oct-2026; antes usaba una aproximacion inventada (1, 2, 4, 8, 12, 20, 30, 45) que duplicaba el
+peso de Z3-Z6. → **MEDIDO** (dato publicado).
 
 ### Ventaja frente a TSS (por que es la moneda)
 
@@ -123,12 +123,16 @@ en umbrales fisiologicos **medidos**, no en %FCmax:
 
 | Macro-zona | Frontera | Anclaje del motor (8 bandas) |
 |---|---|---|
-| **Macro-Z1** | ≤ VT1 / LT1 | **techo de Z2** (VT1). Zonas de catalogo Z1+Z2 |
-| **Macro-Z2** ("entre umbrales", zona gris) | VT1–VT2 | Z3+Z4. VT2 = **techo de Z4** |
-| **Macro-Z3** | ≥ VT2 / LT2 | Z5–Z8 |
+| **Macro-Z1** | ≤ VT1 / LT1 | Z1 (y la parte baja de Z2, que **rodea** VT1) |
+| **Macro-Z2** ("entre umbrales", zona gris) | VT1–VT2 | Z3 (con las partes de Z2 y Z4 que caen dentro) |
+| **Macro-Z3** | ≥ VT2 / LT2 | Z5–Z8 (y la parte alta de Z4) |
 
-Este anclaje (**VT1 = techo de Z2, VT2 = techo de Z4**) **coincide exactamente** con el que ya usa el
-app y con `zone_definitions` (ver `z1-base-clasificacion.md` §3). **CONFIRMADO como consistente.**
+**Corregido el 21-oct-2026.** La frase de antes («VT1 = techo de Z2, VT2 = techo de Z4») no cuadra con
+la fuente: en Cejuela-Anta & Esteve-Lanao (2011, Tabla 2) Z2 **es** el umbral aerobico (VT1 esta
+DENTRO de Z2), Z4 **es** el umbral anaerobico (VT2 dentro de Z4) y Z6 **es** el VO2max (VAM/PAM). Las
+`zone_definitions` siguen ese modelo desde la migracion `20261021120000_zonas_cejuela_por_deporte.sql`
+(Z2, Z4 y Z6 estrechas alrededor del hito, bordes propios de cada deporte). «Macro-Z1 = Z1+Z2» pasa a
+ser una aproximacion: el rodaje facil de Cejuela es **Z1**.
 
 - **Ciclismo/carrera:** VT1, VT2 por gases (prueba incremental). **MEDIDO**.
 - **Natacion:** por lactato, test **7×200 m**; LT1 = +0,5 mmol/L sobre linea base, LT2 = +1,0 mmol/L.
@@ -314,8 +318,9 @@ Para respetar la regla de oro del gate, cada pieza de la doctrina se clasifica:
 |---|---|---|---|---|
 | Moneda de carga = ECO (Σ min×valor_zona×factor_disciplina) | Cejuela-Anta & Esteve-Lanao 2011 | MEDIDO (metodo) | Alta (metodo establecido en triatlon) | `[evidencia]` |
 | Factores disciplina carrera 1,0 / nat 0,75 / bici 0,5 | Cejuela-Anta & Esteve-Lanao 2011 | MEDIDO | Alta | `[evidencia]` |
-| Valores exactos por zona (escala interna Z1..Z8) | aprox. de ingenieria (tabla real propietaria) | HEURISTICA | Baja (forma coherente, no identica) | `[heuristica]` |
-| Anclaje VT1=techo Z2, VT2=techo Z4 | `zone_definitions` + marco Cejuela | MEDIDO/interno | Alta (consistente y ya seedeado) | `[evidencia]` |
+| Valores por zona Z1..Z8 = 1, 2, 3, 4, 6, 9, 15, 50 | Cejuela-Anta & Esteve-Lanao 2011, Tabla 2 | MEDIDO (publicado) | Alta | `[evidencia]` |
+| Hitos: Z2 = VT1, Z4 = VT2, Z6 = VO2max (dentro de la zona, no en su techo) | Cejuela-Anta & Esteve-Lanao 2011, Tabla 2 | MEDIDO | Alta | `[evidencia]` |
+| Bordes en % del umbral por deporte (`zone_definitions`) | decision del entrenador 21-oct-2026 sobre hitos medidos en su grupo | INTERPOLADO | Moderada | `[practica]` |
 | Base = PIRAMIDAL (Z2 sustancial ~10 %) | Cejuela & Sellés-Pérez 2022; Sellés-Pérez 2019 (grupo PYR) | MEDIDO (practica) | Alta interna / baja generalizacion | `[evidencia, n bajo]` |
 | Especifico = POLARIZADO (sube Z3, baja Z2) | Cejuela & Sellés-Pérez 2022 | MEDIDO | Alta (n=1) | `[evidencia, n=1]` |
 | Larga distancia → mas peso en Z2/tempo (piramidal) | **Muñoz 2014 + Sellés-Pérez 2019** | MEDIDO (direccion) | Moderada-Alta (dos estudios, direccion consistente; matiz elite vs recreacional) | `[evidencia, direccion]` |
@@ -421,10 +426,10 @@ Deportes de Resistencia* (Cejuela) — tabla exacta de valores ECO 1–50 y fich
 
 Explicito para el gate de veracidad:
 
-1. **Tabla exacta de valores de zona 1–50 del ECO** → propietaria. El motor usa aproximacion; marcar
-   `[heuristica]`.
-2. **Recargo de transicion ECO +0,10 / +0,15** → en el marco, NO re-verificado en abstract del paper
-   original; secundario hasta full-text.
+1. **Bordes de las zonas de carrera y bici en % del umbral** (incluido el «Z4 = 98-102 %») → no
+   publicados en abierto; los de la app son decision del entrenador. (La tabla de puntos ECO y el
+   recargo de transicion SI estan publicados: paper 2011, Tablas 2 y 3.)
+2. *(retirado el 21-oct-2026: el recargo de transicion +0,10 / +0,15 esta confirmado en la Tabla 3.)*
 3. **`target_pct` exactos por zona y magnitudes de shift** → plantilla de ingenieria; solo la
    **direccion** esta medida.
 4. **Reparto de disciplina base (26–28 / 31–38 / 34–43)** → practica de populares, no RCT.
@@ -440,8 +445,8 @@ Explicito para el gate de veracidad:
 
 ## 8. Que subiria la confianza (busquedas adicionales)
 
-- **Full-text del paper ECO 2011** (Cejuela-Anta & Esteve-Lanao) para la tabla exacta 1–50 por zona y
-  confirmar el recargo de transicion +0,10/+0,15. Hoy solo tenemos abstract + resultados de busqueda.
+- ~~Full-text del paper ECO 2011~~ → leido el 21-oct-2026: tabla por zona (1, 2, 3, 4, 6, 9, 15, 50) y
+  recargo de transicion confirmados (`docs/investigacion/zonas-cejuela.md`).
 - **Full-text de González-Ravé 2021** para las cifras Z1 por volumen vs frecuencia en natacion y el
   umbral "bajo 2 mmol/L".
 - **Estudios de intervencion (no observacionales)** que comparen piramidal-en-base vs

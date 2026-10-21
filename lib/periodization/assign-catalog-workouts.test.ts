@@ -38,26 +38,31 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe("zoneIfForSessionWeight (PIN del fallback de ZONE_IF de ESTE consumidor)", () => {
-  it("una zona conocida usa su IF de la tabla única (target-tss.ts)", () => {
-    expect(zoneIfForSessionWeight("Z4")).toBe(0.88);
-    expect(zoneIfForSessionWeight("Z1")).toBe(0.55);
+describe("zoneIfForSessionWeight (PIN del fallback de ESTE consumidor)", () => {
+  // 21-oct-2026: el IF sale de `ifDeLaZona` (lib/zones.ts), el centro de la
+  // banda de la zona en su deporte; sin deporte, la media de los tres. Antes,
+  // ZONE_IF a mano (Z4 0,88 · Z1 0,55) y el rodaje en Z2.
+  it("una zona conocida usa su IF: el centro de su banda (Z4 = 1,00)", () => {
+    expect(zoneIfForSessionWeight("Z4")).toBe(1);
+    expect(zoneIfForSessionWeight("Z1", "carrera")).toBeCloseTo(0.73, 10);
+    expect(zoneIfForSessionWeight("Z1", "ciclismo")).toBeCloseTo(0.665, 10);
   });
 
-  it("celda sin zona (null) → Z2 (0.7), el endurance por defecto", () => {
-    expect(zoneIfForSessionWeight(null)).toBe(0.7);
+  it("celda sin zona (null) → Z1, el rodaje (≈0,70 sin deporte)", () => {
+    expect(zoneIfForSessionWeight(null)).toBeCloseTo((0.73 + 0.665 + 0.71) / 3, 10);
+    expect(zoneIfForSessionWeight(null, "carrera")).toBeCloseTo(0.73, 10);
   });
 
-  it("zona desconocida → 0.7 EN SILENCIO — preservado tal cual, con su pega documentada", () => {
+  it("zona desconocida → el IF de Z1 EN SILENCIO — la sesión pesa como un rodaje", () => {
     // La política divergente de su hermana computeZoneWeightedTss (que EXCLUYE
     // la zona y renormaliza) está pinneada en target-tss.test.ts. Aquí se fija
-    // la de este consumidor: la sesión pesa como Z2 aunque la zona sea
+    // la de este consumidor: la sesión pesa como un rodaje (Z1) aunque la zona sea
     // ilegible, porque pesar 0 la sacaría del reparto del TSS. La pega (una
     // zona nueva del catálogo entraría pesando 0.7 sin aviso) está en el
     // docblock de zoneIfForSessionWeight; si se decide cerrarla, cambiar este
     // test a la vez.
-    expect(zoneIfForSessionWeight("Z9")).toBe(0.7);
-    expect(zoneIfForSessionWeight("umbral")).toBe(0.7);
+    expect(zoneIfForSessionWeight("Z9")).toBeCloseTo((0.73 + 0.665 + 0.71) / 3, 10);
+    expect(zoneIfForSessionWeight("umbral")).toBeCloseTo((0.73 + 0.665 + 0.71) / 3, 10);
   });
 });
 

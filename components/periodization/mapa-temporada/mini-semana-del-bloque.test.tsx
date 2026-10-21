@@ -81,7 +81,8 @@ const dia = (nombre: string) => screen.getByRole("group", { name: nombre });
 describe("PanelDeLaMiniSemana", () => {
   it("sin la suya: la temporada traducida, en borde de puntos; sin «Temporada»", () => {
     render(<Montado acciones={devuelveLoPedido()} />);
-    const larga = within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z2" });
+    // La larga heredada entra en Z1 (en Cejuela el rodaje y el largo son Z1; 21-oct-2026).
+    const larga = within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z1" });
     expect(larga.closest("[data-mini-sesion]")!.className).toContain("border-dashed");
     expect(screen.queryByRole("button", { name: "Temporada" })).toBeNull();
   });
@@ -99,7 +100,7 @@ describe("PanelDeLaMiniSemana", () => {
       [6, "ciclismo", "larga"],
     ]);
     await waitFor(() => expect(screen.getByRole("button", { name: "Temporada" })).toBeTruthy());
-    const larga = within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z2" });
+    const larga = within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z1" });
     expect(larga.closest("[data-mini-sesion]")!.className).not.toContain("border-dashed");
   });
 
@@ -164,6 +165,6 @@ describe("PanelDeLaMiniSemana", () => {
   it("dianas de 44 px: ＋ y las tarjetas", () => {
     render(<Montado acciones={devuelveLoPedido()} />);
     expect(screen.getByRole("button", { name: "Añadir una sesión el lunes" }).className).toContain("min-h-11");
-    expect(within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z2" }).closest("[data-mini-sesion]")!.className).toContain("min-h-11");
+    expect(within(dia("sábado")).getByRole("button", { name: "Bici · larga · Z1" }).closest("[data-mini-sesion]")!.className).toContain("min-h-11");
   });
 });

@@ -15,7 +15,7 @@
  *   · tipo de bloque de fuerza: la fase de fuerza (`STRENGTH_PHASES`,
  *     lib/strength/catalog.ts: aa · mxs · conversion · mantenimiento);
  *   · zona de foco de una casilla: `ZoneCode` (lib/library/types.ts, Z1…Z8 —
- *     las mismas claves que `ZONE_IF`), una o varias (`ZonasDeFoco`);
+ *     las mismas claves que `ifDeLaZona`), una o varias (`ZonasDeFoco`);
  *   · prioridad y distancia de carrera: las de `event-windows.ts`;
  *   · tipo de semana: `MicrocycleType` (peak-weeks.ts);
  *   · gravedad del aviso: la de la proyección ATP (`proyeccion-atp.ts`).

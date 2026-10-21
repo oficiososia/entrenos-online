@@ -12,6 +12,10 @@ import {
 } from "@/components/ui/select";
 import { LevelBadge } from "@/components/domain/level-badge";
 import { updateAthleteLevel } from "@/app/(app)/athletes/actions";
+import {
+  textoDeSugerencia,
+  type SugerenciaParaFicha,
+} from "@/lib/athletes/sugerir-nivel";
 
 interface AthleteLevelSelectProps {
   athleteId: string;
@@ -20,6 +24,11 @@ interface AthleteLevelSelectProps {
   disciplineName: string;
   /** Nivel actual (1..10) o `undefined` si no lo tiene declarado. */
   initialN: number | undefined;
+  /**
+   * Nivel que sugiere la tabla de umbrales (ya sin el caso «coincide»). Nunca
+   * se aplica solo: el botón lo guarda por el mismo camino que el selector.
+   */
+  sugerencia?: SugerenciaParaFicha;
 }
 
 const LEVEL_OPTIONS = Array.from({ length: 10 }, (_, i) => i + 1);
@@ -36,14 +45,14 @@ export function AthleteLevelSelect({
   disciplineId,
   disciplineName,
   initialN,
+  sugerencia = null,
 }: AthleteLevelSelectProps) {
   const [value, setValue] = React.useState<string>(
     initialN != null ? String(initialN) : CLEAR_VALUE,
   );
   const [isPending, startTransition] = React.useTransition();
 
-  function handleChange(raw: string | null) {
-    const next = raw ?? CLEAR_VALUE;
+  function guardar(next: string) {
     const prev = value;
     setValue(next);
 
@@ -69,7 +78,18 @@ export function AthleteLevelSelect({
     });
   }
 
+  function handleChange(raw: string | null) {
+    guardar(raw ?? CLEAR_VALUE);
+  }
+
+  // La sugerencia desaparece en cuanto el nivel pasa a ser el sugerido.
+  const sugerido =
+    sugerencia != null && "n" in sugerencia && Number(value) !== sugerencia.n
+      ? sugerencia
+      : null;
+
   return (
+    <div className="flex flex-wrap items-center gap-1.5">
     <Select value={value} onValueChange={handleChange} disabled={isPending}>
       <SelectTrigger
         size="sm"
@@ -100,5 +120,26 @@ export function AthleteLevelSelect({
         ))}
       </SelectContent>
     </Select>
+    {sugerido ? (
+      <>
+        <button
+          type="button"
+          disabled={isPending}
+          onClick={() => guardar(String(sugerido.n))}
+          aria-label={`Usar ${textoDeSugerencia(sugerido)} en ${disciplineName}`}
+          className="inline-flex h-8 items-center rounded-md border border-primary/40 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/20 disabled:opacity-50 pointer-coarse:min-h-11 pointer-coarse:min-w-11 pointer-coarse:px-3"
+        >
+          Usar N{sugerido.n}
+        </button>
+        {sugerido.entre ? (
+          <span className="text-[11px] text-muted-foreground">
+            entre N{sugerido.entre[0]} y N{sugerido.entre[1]}
+          </span>
+        ) : null}
+      </>
+    ) : sugerencia != null && "sinPeso" in sugerencia ? (
+      <span className="text-[11px] text-muted-foreground">Sin peso</span>
+    ) : null}
+    </div>
   );
 }

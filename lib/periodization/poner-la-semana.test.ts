@@ -22,7 +22,9 @@ const NATACION = 1;
 const CICLISMO = 2;
 const CARRERA = 3;
 const NIVEL_ID = 7; // n = 6
-const ZONA_ID: Record<string, number> = { "natacion|Z2": 12, "ciclismo|Z2": 22, "ciclismo|Z4": 24, "carrera|Z2": 32, "carrera|Z4": 34 };
+// Los rodajes y las largas de la biblioteca de prueba están en Z1: su zona por
+// defecto desde el 21-oct-2026 (en Cejuela el rodaje es Z1; antes eran Z2).
+const ZONA_ID: Record<string, number> = { "natacion|Z1": 11, "natacion|Z2": 12, "ciclismo|Z1": 21, "ciclismo|Z2": 22, "ciclismo|Z4": 24, "carrera|Z2": 32, "carrera|Z4": 34 };
 
 /** Un peldaño de una escalera: `idBase + variationIndex`. */
 function escalera(opts: {
@@ -53,14 +55,14 @@ function escalera(opts: {
 }
 
 const INDEX: CatalogBlockRow[] = [
-  // bici Z2: dos escaleras; la de 3 h es la larga
-  ...escalera({ disciplineId: CICLISMO, zoneId: 22, zoneCode: "Z2", idBase: 2000, familyId: "c2-corta", durS: 3600 }),
-  ...escalera({ disciplineId: CICLISMO, zoneId: 22, zoneCode: "Z2", idBase: 2100, familyId: "c2-larga", durS: 10_800, objectiveId: 2 }),
+  // bici Z1: dos escaleras; la de 3 h es la larga
+  ...escalera({ disciplineId: CICLISMO, zoneId: 21, zoneCode: "Z1", idBase: 2000, familyId: "c1-corta", durS: 3600 }),
+  ...escalera({ disciplineId: CICLISMO, zoneId: 21, zoneCode: "Z1", idBase: 2100, familyId: "c1-larga", durS: 10_800, objectiveId: 2 }),
   // bici Z4
   ...escalera({ disciplineId: CICLISMO, zoneId: 24, zoneCode: "Z4", idBase: 3100, familyId: "c4" }),
-  // nado Z2
-  ...escalera({ disciplineId: NATACION, zoneId: 12, zoneCode: "Z2", idBase: 4000, familyId: "n2" }),
-  // carrera Z4 (hay); carrera Z2 NO hay
+  // nado Z1
+  ...escalera({ disciplineId: NATACION, zoneId: 11, zoneCode: "Z1", idBase: 4000, familyId: "n1" }),
+  // carrera Z4 (hay); carrera Z1 y Z2 NO hay
   ...escalera({ disciplineId: CARRERA, zoneId: 34, zoneCode: "Z4", idBase: 5000, familyId: "r4" }),
 ];
 
@@ -122,11 +124,11 @@ describe("el entreno sale de su biblioteca, a su nivel y en el peldaño de su se
     expect(dcg.peldano).toBeLessThan(3);
   });
 
-  it("la larga toma la escalera más larga de sus zonas (Z2 por defecto)", () => {
+  it("la larga toma la escalera más larga de sus zonas (Z1 por defecto)", () => {
     const l = una(entrada([ses({ dia: 7, disciplina: "ciclismo", tipo: "larga" })]));
     expect(l.estado).toBe("poner");
     expect(l.workoutId).toBe(2101);
-    expect(l.zona).toBe("Z2");
+    expect(l.zona).toBe("Z1");
   });
 
   it("lo que elige él en la tabla manda, si es de SU escalera; si no, se ignora", () => {

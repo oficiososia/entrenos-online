@@ -401,7 +401,7 @@ describe("zoneTargetsToEcoShare - doble lenguaje ECO (Cejuela 2022)", () => {
     const { byZonePct } = zoneTargetsToEcoShare(zoneTargets, "carrera");
     // Z1 pesa menos en ECO que en tiempo (82% -> baja); Z3 pesa mas en ECO
     // que en tiempo (11% -> sube). Direccion, no magnitud exacta (la escala
-    // ECO_ZONE_VALUE del motor es una aproximacion, no la tabla propietaria).
+    // ECO_ZONE_VALUE es un parametro de doctrina: la Tabla 2 de Cejuela 2011).
     expect(byZonePct.Z1 ?? 0).toBeLessThan(82);
     expect(byZonePct.Z3 ?? 0).toBeGreaterThan(11);
   });

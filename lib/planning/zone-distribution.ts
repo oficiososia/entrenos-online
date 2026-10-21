@@ -8,9 +8,8 @@
  * tiempo). Una sesión Z6 de 30' y un rodaje Z2 de 2h NO pesan igual por tiempo.
  *
  * Carga ECO (Cejuela & Esteve-Lanao 2011): ECO = tiempo(min) x valor_zona x
- * factor_disciplina (carrera 1.0 / natación 0.75 / ciclismo 0.5). El valor exacto
- * 1–50 por zona es propietario; aquí se usa una escala exponencial APROXIMADA
- * (documentada como tal) coherente con "ponderación exponencial" del modelo.
+ * factor_disciplina (carrera 1.0 / natación 0.75 / ciclismo 0.5). El valor por
+ * zona es la tabla publicada en ese mismo paper (Tabla 2): ver ECO_ZONE_VALUE.
  */
 
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
@@ -129,7 +128,7 @@ export function zoneSecondsScaled(
 }
 
 /* -------------------------------------------------------------------------- */
-/* Carga ECO (aproximada)                                                      */
+/* Carga ECO                                                                  */
 /* -------------------------------------------------------------------------- */
 
 /** Factor de disciplina del modelo ECO (Cejuela & Esteve-Lanao 2011). DATO CITADO. */
@@ -141,56 +140,51 @@ export const ECO_DISCIPLINE_FACTOR: Record<string, number> = {
 }
 
 /**
- * Valor por zona del modelo ECO. La tabla exacta 1–50 de Cejuela es propietaria;
- * esta es una APROXIMACIÓN exponencial monótona (documentada como tal).
+ * Puntos ECO por minuto en cada zona — LA TABLA PUBLICADA de Cejuela-Anta &
+ * Esteve-Lanao (2011), Tabla 2 («Zones and Zone Scores leading to rough
+ * Objective Load Equivalents», leída en el PDF original; ver
+ * `docs/investigacion/zonas-cejuela.md` §2): Z1..Z8 = 1, 2, 3, 4, 6, 9, 15, 50.
+ * Decisión del entrenador, 21-oct-2026.
  *
- * ⚠️ **PARÁMETRO DE DOCTRINA — PENDIENTE DE FIJAR POR EL ENTRENADOR.**
+ * Es la ÚNICA tabla de pesos por zona del proyecto (no hay ninguna en BD:
+ * `zone_definitions` guarda los % de cada zona, y `methodology_zone_templates`
+ * el reparto de la distribución, no el peso de la carga). La usan el ECO de
+ * cada sesión y de la semana (`lib/planning/eco-load.ts`) y el ECO planificado
+ * de la Foto, del copiloto y del MCP (`plannedEcoFromZonePct`).
  *
- * Estos 8 números son la ÚNICA tabla de pesos por zona que existe en el
- * proyecto (no hay ninguna en BD: `zone_definitions` guarda `pct_low`/
- * `pct_high`/`label`/`order_index`, y `methodology_zone_templates` guarda
- * `target_pct`, que es reparto de la distribución, no peso de carga).
- * Nadie los ha validado contra la tabla real de Cejuela — el propio informe de
- * literatura (`docs/metodologias/cuantificacion-dureza.md` §6) dice que la
- * tabla completa NO se pudo extraer del paper original.
+ * HISTORIA. Hasta el 21-oct-2026 aquí había una escala inventada (1, 2, 4, 8,
+ * 12, 20, 30, 45) porque el repo creía que la tabla no se publicaba. Sí se
+ * publica. Coinciden en Z1-Z2; la vieja duplicaba el peso de Z3-Z6 y dejaba
+ * corta la Z8 (45 frente a 50). Medido sobre las plantillas de reparto de las
+ * metodologías: el ECO por minuto baja entre un 6 % y un 43 % según la mezcla
+ * (Cejuela: −15 % en base, −30 % en pico).
  *
- * Hasta 2026-08-13 solo alimentaban el ECO (una métrica de DOSIS, informativa).
- * Desde que el entrenador decidió que la ZONA TITULAR de un entreno mixto sea
- * la dominante por **dosis ponderada**, estos valores pasan a decidir EN QUÉ
- * CELDA se archiva cada entreno. Eso los convierte en doctrina, no en detalle.
+ * Y LA ZONA TITULAR POR DOSIS PONDERADA. El entrenador la dejó (13-ago) a la
+ * espera de esta tabla; no está cableada (la titular sigue siendo la de mayor
+ * intensidad, `inferTargetZone`). Con los pesos publicados el diente de sierra
+ * de las celdas mixtas sigue sin resolverse: pide `peso(Z7)/peso(Z6) < 1,20` y
+ * aquí es 15/9 = 1,67.
  *
- * LO QUE DEPENDE DEL VALOR (medido, `scripts/tmp-zona-titular-ponderada.ts`):
- *  - Con estos pesos, 33 de los 123 peldaños multi-zona del catálogo cambian
- *    de celda; con peso plano (dosis cruda) serían 73.
- *  - El diente de sierra de las celdas mixtas (p. ej. block 224) solo se
- *    resuelve si `peso(Z7)/peso(Z6) < 1,20`. Aquí ese cociente es **1,50**
- *    (30/20) → NO se resuelve.
- *
- * DE DÓNDE SACAR LA TABLA REAL (por orden de coste):
- *  1. Su libro *Manual para Entrenar Deportes de Resistencia* (Cejuela) o su
- *     app *All In Your Mind* — el entrenador tiene acceso; ahí está la tabla.
- *  2. Preguntar directamente al autor / a alguien de su escuela.
- *  3. Si prefiere fijarla él: la forma «exponencial» reduce la tabla a UN
- *     número, el multiplicador entre zonas vecinas `peso(Zn) = r^(n−1)`.
- *     Basta con que él elija `r`.
- *
- * NO recalibrar estos valores sin él. Ver `docs/metodologias/cejuela.md`.
+ * El RECARGO DE TRANSICIÓN del modelo (segundo segmento de un brick: +0,10 en
+ * bici y +0,15 en carrera, misma fuente, Tabla 3) está confirmado pero no se
+ * aplica: hoy un brick pesa lo que sus mitades (`TRANSITION_COST = 0`,
+ * `lib/workouts/brick-split.ts`).
  */
 export const ECO_ZONE_VALUE: Record<string, number> = {
   Z1: 1,
   Z2: 2,
-  Z3: 4,
-  Z4: 8,
-  Z5: 12,
-  Z6: 20,
-  Z7: 30,
-  Z8: 45,
+  Z3: 3,
+  Z4: 4,
+  Z5: 6,
+  Z6: 9,
+  Z7: 15,
+  Z8: 50,
 }
 
 /**
  * Carga ECO de una distribución de tiempo-en-zona, para una disciplina.
  * ECO = Σ_zona [ minutos_en_zona × valor_zona × factor_disciplina ].
- * (Aproximación: ver ECO_ZONE_VALUE.)
+ * (Valores por zona: ECO_ZONE_VALUE, la Tabla 2 publicada.)
  */
 export function ecoLoad(d: ZoneDistribution, disciplineCode: string | null | undefined): number {
   const factor = ECO_DISCIPLINE_FACTOR[disciplineCode ?? ""] ?? 1.0

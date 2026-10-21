@@ -278,11 +278,30 @@ export async function fetchAthletesList(
   const supabase = await createClient();
   const hideTest = !(filters.includeTest ?? false);
 
-  const [primary, levelMap, disciplineMap] = await Promise.all([
+  // La lista primero (su consulta sale la primera), y los contadores A LA VEZ:
+  // no dependen de ella, y en serie eran una ida y vuelta más a la base en cada
+  // carga de /athletes.
+  const lista = Promise.all([
     buildAthletesListQuery(supabase, filters, hideTest),
     fetchLevelIdToN(),
     fetchDisciplinesById(),
   ]);
+  // Totals are over the coach's athletes (RLS-scoped). We need active vs all
+  // regardless of the q filter to keep the header counter stable — pero SÍ
+  // respetan la visibilidad de los de prueba, o la cabecera mentiría.
+  const totales = Promise.all([
+    countAthletes(supabase, { onlyActive: true, hideTest }),
+    countAthletes(supabase, { onlyActive: false, hideTest }),
+    countAthletes(supabase, {
+      onlyActive: filters.onlyActive,
+      hideTest,
+      testOnly: true,
+    }),
+  ]);
+  // Si la lista falla, manda SU error (se mira antes de esperar a los contadores).
+  totales.catch(() => {});
+
+  const [primary, levelMap, disciplineMap] = await lista;
 
   let { data: rows, error, status } = primary;
 
@@ -328,18 +347,7 @@ export async function fetchAthletesList(
     }),
   );
 
-  // Totals are over the coach's athletes (RLS-scoped). We need active vs all
-  // regardless of the q filter to keep the header counter stable — pero SÍ
-  // respetan la visibilidad de los de prueba, o la cabecera mentiría.
-  const [activeCount, allCount, testCount] = await Promise.all([
-    countAthletes(supabase, { onlyActive: true, hideTest }),
-    countAthletes(supabase, { onlyActive: false, hideTest }),
-    countAthletes(supabase, {
-      onlyActive: filters.onlyActive,
-      hideTest,
-      testOnly: true,
-    }),
-  ]);
+  const [activeCount, allCount, testCount] = await totales;
 
   return {
     rows: list,

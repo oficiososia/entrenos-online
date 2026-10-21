@@ -31,7 +31,7 @@ function suEjemplo(): SesionTipo[] {
 describe("zonaDelMotor", () => {
   it("la primera de sus zonas; la de su tipo si no puso; nada para gimnasio ni series sin zona", () => {
     expect(zonaDelMotor(st({ dia: 1, disciplina: "ciclismo", tipo: "series", zonas: ["Z4", "Z6"] }))).toBe("Z4"); // la principal; el reparto lo hace la Foto
-    expect(zonaDelMotor(st({ dia: 1, disciplina: "carrera", tipo: "suave" }))).toBe("Z2");
+    expect(zonaDelMotor(st({ dia: 1, disciplina: "carrera", tipo: "suave" }))).toBe("Z1"); // suave → Z1 desde el 21-oct-2026
     expect(zonaDelMotor(st({ dia: 1, disciplina: "ciclismo", tipo: "series" }))).toBeNull();
     expect(zonaDelMotor(st({ dia: 1, disciplina: "gimnasio", tipo: "gym" }))).toBeNull();
   });

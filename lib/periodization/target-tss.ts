@@ -12,6 +12,7 @@
  * the seeder; the math lives here.
  */
 
+import { ifDeLaZona } from "@/lib/zones";
 import { motorPhaseFromTrainingPhaseCode } from "./phase-map";
 import { microcycleTypeFactor as _microcycleTypeFactor } from "./microcycle-type-factors";
 import { exponenteDelIf } from "@/lib/planning/doctrina-carga";
@@ -59,37 +60,21 @@ export function computeTargetTss(
   return value > 0 ? value : null;
 }
 
-/**
- * IF (intensity factor) representativo por zona de catálogo. [heuristica]
- * Anclas convencionales del modelo TSS (Coggan): Z2≈0.70 (endurance),
- * Z4≈0.95 pero como el tiempo declarado en Z4 incluye recuperaciones entre
- * series se modera a 0.88; Z6+ >1.0 solo en fracciones cortas. Sirven para
- * ESTIMAR (≈) el TSS semanal desde el mix de zonas — no para prescribir.
+/*
+ * IF por zona: ya no vive aquí. Desde el 21-oct-2026 es `ifDeLaZona`
+ * (lib/zones.ts), el CENTRO de la banda de cada zona por deporte (Z4 = 1,00).
+ * Esta tabla (`ZONE_IF`, Coggan a mano: Z1 0,55 · Z4 0,88) y la de
+ * `lib/strava/metrics.ts` (Z4 0,92) se retiraron a favor de esa función.
+ * Las DOS políticas ante una zona ilegible siguen donde estaban:
  *
- * FUENTE ÚNICA (cirugía de duplicación 2026-08-21): esta tabla vivía copiada
- * también en assign-catalog-workouts.ts y nada ataba las dos — los valores ya
- * eran idénticos pero los FALLBACKS ante zona desconocida habían divergido.
- * Ahora hay UNA tabla con DOS políticas de fallback, cada una donde su
- * consumidor y con su porqué:
- *
- *  · `computeZoneWeightedTss` (aquí abajo): zona desconocida → se EXCLUYE del
+ *  · `computeZoneWeightedTss` (aquí abajo): zona ilegible → se EXCLUYE del
  *    mix y el % se renormaliza sobre las zonas conocidas. Es una estimación
  *    semanal: inventarle un IF a una zona ilegible sesgaría el total.
- *  · `zoneIfForSessionWeight` (assign-catalog-workouts.ts): zona desconocida
- *    → 0.7 (el IF de Z2). Es un PESO relativo para repartir el TSS de la
+ *  · `zoneIfForSessionWeight` (assign-catalog-workouts.ts): zona ilegible →
+ *    el IF del rodaje (Z1). Es un PESO relativo para repartir el TSS de la
  *    semana entre sesiones: la sesión tiene que pesar ALGO o desaparecería
- *    del reparto. Ver su docblock para la pega que arrastra.
+ *    del reparto.
  */
-export const ZONE_IF: Record<string, number> = {
-  Z1: 0.55,
-  Z2: 0.7,
-  Z3: 0.8,
-  Z4: 0.88,
-  Z5: 0.95,
-  Z6: 1.05,
-  Z7: 1.15,
-  Z8: 1.25,
-};
 
 /**
  * TSS semanal estimado desde las HORAS reales planificadas de la semana y su
@@ -114,7 +99,7 @@ export function computeZoneWeightedTss(
 ): number | null {
   if (weeklyHours == null || !Number.isFinite(weeklyHours) || weeklyHours <= 0) return null;
   const active = (zoneTargets ?? []).filter(
-    (z) => Number.isFinite(z.target_pct) && z.target_pct > 0 && ZONE_IF[z.zone_code] != null,
+    (z) => Number.isFinite(z.target_pct) && z.target_pct > 0 && ifDeLaZona(z.zone_code, disciplina) != null,
   );
   if (active.length === 0) return null;
   const totalPct = active.reduce((a, z) => a + z.target_pct, 0);
@@ -122,7 +107,7 @@ export function computeZoneWeightedTss(
   // Normaliza el mix a 100 (defensivo: targets pueden no sumar exacto).
   const e = exponenteDelIf(disciplina);
   const weightedIf = active.reduce(
-    (a, z) => a + (z.target_pct / totalPct) * ZONE_IF[z.zone_code]! ** e,
+    (a, z) => a + (z.target_pct / totalPct) * ifDeLaZona(z.zone_code, disciplina)! ** e,
     0,
   );
   const value = Math.round(weeklyHours * weightedIf * 100);

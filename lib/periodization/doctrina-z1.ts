@@ -203,6 +203,16 @@ export const ORDEN_ZONA_SESION_LARGA: readonly string[] = [ZONA_PREFERIDA_SESION
  *
  * Con `n=2` en la Z2 pura de bici y de carrera, además, el 0,67 y el 0,91 no
  * son base para doctrina ninguna. Se dejan medidos, con su población delante.
+ *
+ * ── 21-OCT-2026: ÉL DECIDIÓ EL REPARTO, ESTA TABLA SIGUE IGUAL ─────────────
+ * El rodaje pasa a Z1 (zonas de Cejuela; migración 20261021130000): Cejuela
+ * base queda en Z1 70 · Z2 18 del tiempo. Con esta tabla sin tocar, la razón
+ * de SESIONES pasa a `(70/11,25) : (18/70)` = **24 : 1** (antes 1,6 : 1; su
+ * corpus, 14,4 : 1). Ahora se pasa por el otro lado, pero 1,7× y no 9×. Lo que
+ * ya no se sostiene es la LECTURA de la tabla («una de Z2 dura 6,2× una de
+ * Z1»): ahora el largo está en Z1. Con duraciones iguales (lo medido) saldría
+ * 3,9 : 1; para clavar su 14,4 : 1 haría falta Z2/Z1 ≈ 3,7. Es un parámetro
+ * suyo y se queda como está hasta que él lo fije.
  */
 export const DURACION_TIPICA_SESION_AEROBICA: Readonly<Record<string, number>> = {
   Z1: 11.25,

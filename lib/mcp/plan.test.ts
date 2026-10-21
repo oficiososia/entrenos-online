@@ -205,10 +205,11 @@ describe("getPlanState", () => {
       natacion: 7200,
       ciclismo: 14400,
     });
-    // ECO = Σ (min_en_zona × valor_zona × factor_disciplina) con Z2=2 y Z4=8:
-    //   natación 120' × (0.8×2 + 0.2×8) × 0.75 = 288
-    //   ciclismo 240' × (0.8×2 + 0.2×8) × 0.50 = 384
-    expect(res.semana_actual?.eco_planificado).toBe(672);
+    // ECO = Σ (min_en_zona × valor_zona × factor_disciplina) con Z2=2 y Z4=4
+    // (Tabla 2 de Cejuela 2011; hasta el 21-oct-2026 Z4 valía 8 y salía 672):
+    //   natación 120' × (0.8×2 + 0.2×4) × 0.75 = 216
+    //   ciclismo 240' × (0.8×2 + 0.2×4) × 0.50 = 288
+    expect(res.semana_actual?.eco_planificado).toBe(504);
     expect(res.semana_actual?.asignaciones).toBe(2);
   });
 

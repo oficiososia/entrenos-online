@@ -6,7 +6,10 @@
 import { describe, expect, it } from "vitest";
 
 import type { SesionTipo } from "@/lib/periodization/mini-semana";
-import { ZONE_IF } from "@/lib/periodization/target-tss";
+import { ifDeLaZona } from "@/lib/zones";
+
+/** IF de la zona en su deporte (lib/zones.ts, centro de la banda; 21-oct-2026). */
+const IF = (zona: string, deporte: string) => ifDeLaZona(zona, deporte)!;
 import { calcularMapaTemporada } from "./mapa-temporada";
 import { aBloquesDelMotor, type BorradorDelMapa } from "./borrador";
 import { PARAMETROS_MAPA_POR_DEFECTO } from "./parametros";
@@ -100,8 +103,9 @@ describe("mezclaDeLaMiniSemana", () => {
       ],
       P,
     )!;
+    // La suave cuenta en Z1: su zona por defecto desde el 21-oct-2026 (antes Z2).
     expect(m).toEqual([
-      { zone_code: "Z2", target_pct: expect.closeTo(66.67, 1) },
+      { zone_code: "Z1", target_pct: expect.closeTo(66.67, 1) },
       { zone_code: "Z5", target_pct: expect.closeTo(33.33, 1) },
     ]);
     expect(suma(m)).toBeCloseTo(100, 6);
@@ -112,7 +116,7 @@ describe("mezclaDeLaMiniSemana", () => {
       [s({ disciplina: "ciclismo", tipo: "suave" }), s({ disciplina: "ciclismo", tipo: "larga" }), s({ disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] })],
       P,
     )!;
-    expect(m.find((x) => x.zone_code === "Z2")!.target_pct).toBeCloseTo(66.67, 1);
+    expect(m.find((x) => x.zone_code === "Z1")!.target_pct).toBeCloseTo(66.67, 1);
     expect(m.find((x) => x.zone_code === "Z4")!.target_pct).toBeCloseTo(33.33, 1);
   });
 
@@ -125,8 +129,8 @@ describe("mezclaDeLaMiniSemana", () => {
       ],
       P,
     )!;
-    // media = 2000 → Z2 2000, Z4 3000, Z5 1000
-    expect(m.find((x) => x.zone_code === "Z2")!.target_pct).toBeCloseTo(33.33, 1);
+    // media = 2000 → Z1 (la suave) 2000, Z4 3000, Z5 1000
+    expect(m.find((x) => x.zone_code === "Z1")!.target_pct).toBeCloseTo(33.33, 1);
     expect(m.find((x) => x.zone_code === "Z4")!.target_pct).toBeCloseTo(50, 1);
   });
 
@@ -201,7 +205,7 @@ describe("el TSS previsto de un bloque con mini semana", () => {
   const sin = calcularMapaTemporada(entrada(bloque(tipos)));
 
   it("sale de la mezcla de sus sesiones, no del 20 % de la zona escrita", () => {
-    const porHora = ((2 / 3) * ZONE_IF.Z2! ** 2 + (1 / 3) * ZONE_IF.Z5! ** 2) * 100;
+    const porHora = ((2 / 3) * IF(P.zona_rodaje, "carrera") ** 2 + (1 / 3) * IF("Z5", "carrera") ** 2) * 100;
     for (let i = 0; i < 4; i++) {
       const h = con.semanas[i]!.horas.carrera;
       expect(Math.abs(tssSemana(con, i, "carrera") - h * porHora)).toBeLessThan(1.5);
@@ -217,7 +221,7 @@ describe("el TSS previsto de un bloque con mini semana", () => {
   it("sin series: «sin carga» derivado, con su factor de volumen y todo a rodaje", () => {
     const suave = calcularMapaTemporada(entrada(bloque(tipos, { mini_semana: [s({ disciplina: "carrera", tipo: "suave" })] })));
     expect(suave.semanas[0]!.horas.carrera).toBeCloseTo(sin.semanas[0]!.horas.carrera * P.factor_volumen_sin_carga, 1);
-    expect(Math.abs(tssSemana(suave, 0, "carrera") - suave.semanas[0]!.horas.carrera * ZONE_IF.Z2! ** 2 * 100)).toBeLessThan(1.5);
+    expect(Math.abs(tssSemana(suave, 0, "carrera") - suave.semanas[0]!.horas.carrera * IF(P.zona_rodaje, "carrera") ** 2 * 100)).toBeLessThan(1.5);
   });
 });
 

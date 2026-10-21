@@ -17,7 +17,8 @@ import { DISTANCIAS_DE_PICOS_M, type CurvaDeRitmo } from "@/lib/strava/picos-de-
  * retirado el 20-oct), que solo veía los best efforts de Strava. La cuenta
  * vive en `lib/strava/picos-de-carrera.ts`.
  *
- * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`. Server component.
+ * Lo pinta `components/strava/picos-de-la-carga.tsx` (en el cliente: cambiar de
+ * periodo no vuelve al servidor). Sin estado ni efectos.
  */
 
 const PRINCIPAL = "var(--carga-ctl)";

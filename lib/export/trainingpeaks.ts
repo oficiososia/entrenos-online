@@ -14,7 +14,7 @@
  *    descripción de un workout en TP (botón "Copiar").
  *
  * Ambas expresan la intensidad como ZONA + % DEL UMBRAL (no ritmo absoluto):
- * cada segmento con zona (Z1-Z8) + disciplina se traduce a "Z4 (94-105% umbral)"
+ * cada segmento con zona (Z1-Z8) + disciplina se traduce a "Z4 (98-102% umbral)"
  * usando las `zone_definitions` (% estándar, iguales para todos los atletas).
  *
  * Por qué NO ritmo absoluto: TrainingPeaks calcula el ritmo/potencia por sí
@@ -32,7 +32,7 @@ import {
   formatDuration,
   formatVolume,
 } from "@/lib/format";
-import { type DisciplineKind } from "@/lib/zones";
+import { type DisciplineKind, ZONAS_POR_DEPORTE } from "@/lib/zones";
 import { effectiveSegments } from "@/lib/workouts/effective-segments";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import { segundosDelEntrenoDirectoONull } from "@/lib/workouts/assignment-duration";
@@ -59,30 +59,25 @@ export type ZoneDefinitionsByDiscipline = Map<
 >;
 
 /**
- * % estándar de cada zona Z1-Z8 (fracción del umbral). MISMOS valores para las
- * 3 disciplinas (modelo de triatlón coherente, aprobado por Borja) y reflejo
- * exacto del seed de `zone_definitions`. Pure: usable en cliente sin Supabase.
+ * % de cada zona Z1-Z8 por deporte (fracción del umbral), para quien pinta el
+ * % sin ir a la base: el cliente (CopyTextButton) genera el texto sin un
+ * round-trip, y el .zwo y el texto de intervals.icu parten de aquí. NO es una
+ * tabla propia: se construye de `ZONAS_POR_DEPORTE` (`lib/zones.ts`), el
+ * espejo de `zone_definitions` que `lib/zones.migracion.test.ts` ata a la
+ * migración. Desde el 21-oct-2026 cada deporte tiene SUS zonas (Cejuela); la
+ * tabla única de antes (Z4 = 94-105 % en los tres) se retiró.
  *
- * El servidor puede recargarlos de la BD vía `getZoneDefinitions()`, pero al ser
- * estáticos este default permite que el cliente (CopyTextButton) genere el texto
- * sin un round-trip al servidor.
+ * El servidor puede recargarlos de la BD vía `getZoneDefinitions()`.
  */
-const STANDARD_ZONE_PCTS: ReadonlyArray<ZoneDefinition> = [
-  { zoneCode: "Z1", pctLow: 0.6, pctHigh: 0.75 },
-  { zoneCode: "Z2", pctLow: 0.75, pctHigh: 0.85 },
-  { zoneCode: "Z3", pctLow: 0.85, pctHigh: 0.94 },
-  { zoneCode: "Z4", pctLow: 0.94, pctHigh: 1.05 },
-  { zoneCode: "Z5", pctLow: 1.05, pctHigh: 1.12 },
-  { zoneCode: "Z6", pctLow: 1.12, pctHigh: 1.2 },
-  { zoneCode: "Z7", pctLow: 1.2, pctHigh: 1.35 },
-  { zoneCode: "Z8", pctLow: 1.35, pctHigh: 1.6 },
-];
-
-/** Definiciones de zona por defecto (todas las disciplinas comparten %). */
 export const DEFAULT_ZONE_DEFINITIONS: ZoneDefinitionsByDiscipline = new Map(
-  (["natacion", "ciclismo", "carrera"] as DisciplineKind[]).map((kind) => [
+  (Object.keys(ZONAS_POR_DEPORTE) as DisciplineKind[]).map((kind) => [
     kind,
-    new Map(STANDARD_ZONE_PCTS.map((z) => [z.zoneCode, z])),
+    new Map(
+      ZONAS_POR_DEPORTE[kind].map((z) => [
+        z.zone_code,
+        { zoneCode: z.zone_code, pctLow: z.pct_low, pctHigh: z.pct_high },
+      ]),
+    ),
   ]),
 );
 
@@ -456,8 +451,8 @@ function sesionDeAsignacion(assignment: AssignmentLike, phaseName: string | null
 
 /**
  * Sufijo de la magnitud del umbral según disciplina:
- *   - ciclismo → "FTP"  ("Z6 (112-120% FTP)")
- *   - natación/carrera → "umbral"  ("Z4 (94-105% umbral)")
+ *   - ciclismo → "FTP"  ("Z6 (123-129% FTP)")
+ *   - natación/carrera → "umbral"  ("Z4 (98-102% umbral)")
  */
 function thresholdLabel(kind: DisciplineKind): string {
   return kind === "ciclismo" ? "FTP" : "umbral";
@@ -465,7 +460,7 @@ function thresholdLabel(kind: DisciplineKind): string {
 
 /**
  * Dado un segmento + las definiciones de zona estándar, devuelve la etiqueta de
- * intensidad como "Z4 (94-105% umbral)", o solo la zona ("Z4") si no hay
+ * intensidad como "Z4 (98-102% umbral)", o solo la zona ("Z4") si no hay
  * definición/disciplina para traducir el %, o null si el segmento no tiene zona.
  *
  * NO usa el ritmo absoluto del atleta: TP lo calcula desde su propio perfil.

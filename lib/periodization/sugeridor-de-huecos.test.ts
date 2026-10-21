@@ -47,6 +47,10 @@ const INDEX: CatalogBlockRow[] = [
   ...escalera("nat-z1", 1, 1, 14, 321, 1),
   ...escalera("bici-z2", 2, 2, 14, 401, 1),
   ...escalera("bici-z2b", 2, 2, 14, 411, 1),
+  // Rodajes en Z1 (la zona por defecto de `suave` y `larga` desde el
+  // 21-oct-2026: en Cejuela el rodaje es Z1).
+  ...escalera("car-z1", 3, 1, 14, 151, 1),
+  ...escalera("bici-z1", 2, 1, 14, 431, 1),
 ];
 
 function sesion(p: Partial<SesionPuesta> & { id: string }): SesionPuesta {
@@ -561,10 +565,10 @@ describe("sugerirParaElHueco — (M) la mini semana del bloque manda", () => {
     expect(s.filter((x) => x.regla === "mapa_del_bloque").map((x) => x.zona)).toEqual(["Z7"]);
   });
 
-  it("sin zona escrita, `suave` entiende Z2; `series` sin zona usa la calidad de su semana pasada o la de por defecto", () => {
+  it("sin zona escrita, `suave` entiende Z1; `series` sin zona usa la calidad de su semana pasada o la de por defecto", () => {
     const suave = de(contexto({ miniSemanaDelDia: [tipo({ id: "m1", tipo: "suave" })] }), "carrera");
     expect(suave[0]!.regla).toBe("mini_semana");
-    expect(suave[0]!.zona).toBe("Z2");
+    expect(suave[0]!.zona).toBe("Z1");
     const jueves = sesion({ id: "a-jueves", fecha: "2026-10-08", disciplina: "carrera", workoutId: 203, zona: "Z5" });
     const series = de(contexto({ anteriorSemana: [jueves], miniSemanaDelDia: [tipo({ id: "m1" })] }), "carrera");
     expect(series[0]!.regla).toBe("mini_semana");

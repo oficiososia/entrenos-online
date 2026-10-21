@@ -75,7 +75,7 @@ export function resolverCasillaDeFuerza(bloque: BloqueMapa): CasillaDeFuerzaEnMa
  *     iguales entre ellas (20 % → 10 % en Z5 y 10 % en Z7): elegir más zonas
  *     no hace el bloque más duro, cambia dónde va la parte de calidad.
  *     `[SUPOSICIÓN]` — si quiere otro reparto, lo dirá.
- * Se convierte en TSS con `computeZoneWeightedTss` y `ZONE_IF` (target-tss.ts).
+ * Se convierte en TSS con `computeZoneWeightedTss` e `ifDeLaZona` (lib/zones.ts).
  */
 export function mezclaDeCasilla(
   casilla: CasillaEnMapa,

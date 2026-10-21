@@ -4,20 +4,17 @@ import {
   computePowerZone,
   computeAthleteZones,
   formatZoneRange,
+  ZONAS_POR_DEPORTE,
   type DisciplineKind,
 } from "@/lib/zones";
 
-// Definiciones de zonas idénticas al seed de la migración.
-const DEFS = [
-  { zone_code: "Z1", label: "Recuperación", pct_low: 0.6, pct_high: 0.75, order_index: 1 },
-  { zone_code: "Z2", label: "Aeróbico base", pct_low: 0.75, pct_high: 0.85, order_index: 2 },
-  { zone_code: "Z3", label: "Tempo", pct_low: 0.85, pct_high: 0.94, order_index: 3 },
-  { zone_code: "Z4", label: "Umbral", pct_low: 0.94, pct_high: 1.05, order_index: 4 },
-  { zone_code: "Z5", label: "Sobre-umbral", pct_low: 1.05, pct_high: 1.12, order_index: 5 },
-  { zone_code: "Z6", label: "VO2max", pct_low: 1.12, pct_high: 1.2, order_index: 6 },
-  { zone_code: "Z7", label: "Anaeróbico", pct_low: 1.2, pct_high: 1.35, order_index: 7 },
-  { zone_code: "Z8", label: "Neuromuscular", pct_low: 1.35, pct_high: 1.6, order_index: 8 },
-];
+// Las zonas de la app por deporte (espejo de `zone_definitions`, que
+// `lib/zones.migracion.test.ts` ata a la migración). Hasta el 21-oct-2026 eran
+// una sola tabla para los tres (Z4 = 0,94-1,05); desde entonces son las de
+// Cejuela y cada deporte tiene las suyas.
+const CARRERA = ZONAS_POR_DEPORTE.carrera;
+const BICI = ZONAS_POR_DEPORTE.ciclismo;
+const NADO = ZONAS_POR_DEPORTE.natacion;
 
 describe("computePaceZone (dirección inversa del pace)", () => {
   it("carrera umbral 240s, Z2 (0.75-0.85) → 5:20 (lento) a 4:42 (rápido)", () => {
@@ -54,16 +51,17 @@ describe("computeAthleteZones", () => {
     const zones = computeAthleteZones({
       discipline: "carrera",
       thresholdPaceSeconds: 240,
-      definitions: DEFS,
+      definitions: CARRERA,
     });
     expect(zones).toHaveLength(8);
     expect(zones.map((z) => z.zoneCode)).toEqual([
       "Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8",
     ]);
     const z6 = zones.find((z) => z.zoneCode === "Z6")!;
+    // Z6 de carrera = 1,11-1,16 de la velocidad de umbral.
     // low = más lento (más segundos), high = más rápido (menos segundos)
-    expect(z6.low).toBeCloseTo(214.286, 2);
-    expect(z6.high).toBeCloseTo(200, 5);
+    expect(z6.low).toBeCloseTo(240 / 1.11, 2);
+    expect(z6.high).toBeCloseTo(240 / 1.16, 2);
     expect(z6.low).toBeGreaterThan(z6.high);
   });
 
@@ -71,25 +69,26 @@ describe("computeAthleteZones", () => {
     const zones = computeAthleteZones({
       discipline: "ciclismo",
       thresholdCyclingDecimal: 4.0,
-      definitions: DEFS,
+      definitions: BICI,
     });
     expect(zones).toHaveLength(8);
     const z6 = zones.find((z) => z.zoneCode === "Z6")!;
-    expect(z6.low).toBeCloseTo(4.48, 5);
-    expect(z6.high).toBeCloseTo(4.8, 5);
+    // Z6 de bici = PAM, 1,23-1,29 del FTP.
+    expect(z6.low).toBeCloseTo(4.92, 5);
+    expect(z6.high).toBeCloseTo(5.16, 5);
     expect(z6.high).toBeGreaterThan(z6.low);
   });
 
   it("natación usa pace en seg/100m", () => {
-    // CSS 90s/100m (1:30). Z4 (0.94-1.05) → 95.7s (lento) a 85.7s (rápido)
+    // CSS 90s/100m (1:30). Z4 (0.98-1.02) → 91.8s (lento) a 88.2s (rápido)
     const zones = computeAthleteZones({
       discipline: "natacion",
       thresholdPaceSeconds: 90,
-      definitions: DEFS,
+      definitions: NADO,
     });
     const z4 = zones.find((z) => z.zoneCode === "Z4")!;
-    expect(z4.low).toBeCloseTo(90 / 0.94, 2);
-    expect(z4.high).toBeCloseTo(90 / 1.05, 2);
+    expect(z4.low).toBeCloseTo(90 / 0.98, 2);
+    expect(z4.high).toBeCloseTo(90 / 1.02, 2);
     expect(z4.low).toBeGreaterThan(z4.high);
   });
 
@@ -98,14 +97,14 @@ describe("computeAthleteZones", () => {
       computeAthleteZones({
         discipline: "carrera",
         thresholdPaceSeconds: null,
-        definitions: DEFS,
+        definitions: CARRERA,
       }),
     ).toEqual([]);
     expect(
       computeAthleteZones({
         discipline: "ciclismo",
         thresholdCyclingDecimal: null,
-        definitions: DEFS,
+        definitions: BICI,
       }),
     ).toEqual([]);
   });
@@ -113,8 +112,9 @@ describe("computeAthleteZones", () => {
 
 describe("formatZoneRange", () => {
   it("carrera → 'm:ss–m:ss /km' (rápido a lento)", () => {
-    const range = { zoneCode: "Z2", label: "Aeróbico base", low: 320, high: 282.353 };
-    expect(formatZoneRange(range, "carrera" as DisciplineKind)).toBe("4:42–5:20 /km");
+    // Z2 de carrera (0,86-0,90) con umbral 4:00/km.
+    const range = { zoneCode: "Z2", label: "Umbral aeróbico", low: 240 / 0.86, high: 240 / 0.9 };
+    expect(formatZoneRange(range, "carrera" as DisciplineKind)).toBe("4:27–4:39 /km");
   });
 
   it("natación → '/100m'", () => {

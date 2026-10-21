@@ -159,11 +159,15 @@ const INTENSITY_DISTRIBUTION_BY_PHASE: Record<
   MotorPhase,
   Array<{ zone_code: string; pct: number }>
 > = {
-  base:     [{ zone_code: "Z2", pct: 80 }, { zone_code: "Z1", pct: 10 }, { zone_code: "Z4", pct: 10 }],
-  build:    [{ zone_code: "Z2", pct: 65 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 15 }],
-  peak:     [{ zone_code: "Z2", pct: 60 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 20 }],
-  race:     [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
-  taper:    [{ zone_code: "Z2", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
+  // El tiempo fácil va en Z1 (decisión del entrenador, 21-oct-2026: en Cejuela
+  // el rodaje es Z1 y Z2 es el umbral aeróbico). Misma regla que la migración
+  // 20261021130000 aplica a `methodology_zone_templates`: donde Z2 > Z1, se
+  // intercambian. `recovery` ya tenía Z1 > Z2 y no cambia.
+  base:     [{ zone_code: "Z1", pct: 80 }, { zone_code: "Z2", pct: 10 }, { zone_code: "Z4", pct: 10 }],
+  build:    [{ zone_code: "Z1", pct: 65 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 15 }],
+  peak:     [{ zone_code: "Z1", pct: 60 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 20 }],
+  race:     [{ zone_code: "Z1", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
+  taper:    [{ zone_code: "Z1", pct: 70 }, { zone_code: "Z4", pct: 20 }, { zone_code: "Z6", pct: 10 }],
   recovery: [{ zone_code: "Z1", pct: 60 }, { zone_code: "Z2", pct: 40 }],
 }
 

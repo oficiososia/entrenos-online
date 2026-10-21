@@ -43,6 +43,7 @@ import {
   planWeekStructure,
 } from "@/lib/ai/week-planner";
 import type { WeekPlanInput, SlotProposal, MethodologyCode, ZoneCode, DisciplineCode } from "@/lib/ai/week-planner";
+import { zonasParaPrompt } from "@/lib/zones";
 import {
   selectWorkoutsForMicrocycle,
 } from "@/lib/planning/workout-selector";
@@ -102,7 +103,7 @@ type NewWorkoutAI = z.infer<typeof NewWorkoutSchema>;
 /* -------------------------------------------------------------------------- */
 
 /** Map a slot's primary_zone to a valid generation zone.
- * All 8 Friel zones are now supported for AI generation.
+ * All 8 zones of the app (Cejuela, `ZONAS_POR_DEPORTE` in lib/zones.ts) are supported.
  * Z1 (recovery) and Z2 (aerobic endurance) are kept as-is so that
  * polarized methodologies do not accidentally generate Z3 (tempo) workouts
  * for recovery/endurance slots.
@@ -659,21 +660,14 @@ Usa solo zonas válidas: ${VALID_ZONES.join(", ")}. Si la zona principal del slo
 El workout debe ser realista y ejecutable. Respeta estrictamente los parámetros del slot.
 Genera solo el objeto JSON solicitado, sin explicaciones adicionales.
 
-REGLA DE ZONAS (sistema Friel 8 zonas):
-- Z1 (Recovery, <55% FTP): calentamientos, vueltas a la calma, recovery activa
-- Z2 (Aerobic Endurance, 56-75% FTP): rodajes base, largos aeróbicos, último tramo del calentamiento (progresivo)
-- Z3 (Tempo, 76-90% FTP): sweet spot bajo — solo si la metodología lo pide explícitamente
-- Z4 (Sub-threshold, 91-99% FTP): umbral sub-máximo
-- Z5 (Threshold, 100-105% FTP): umbral exacto
-- Z6 (VO2max, 106-120% FTP): intervalos VO2max de alta intensidad
-- Z7 (Anaerobic, >120% FTP): capacidad anaeróbica, intervalos muy cortos
-- Z8 (Sprint/Neuromuscular): potencia pura, sprints
+LAS 8 ZONAS DE LA APP (Cejuela; Z2, Z4 y Z6 son los hitos: umbral aeróbico, umbral anaeróbico y VO2max) en ${catalogDisc}:
+${zonasParaPrompt(catalogDisc)}
 
 REGLAS CRÍTICAS — NUNCA violar:
 1. CALENTAMIENTOS: el primer bloque SIEMPRE empieza en Z1 (suave, conversacional). Puede subir progresivamente a Z2 en los últimos 2-3 minutos como activación. NUNCA Z3 o superior, ni siquiera si el workout principal es Z6/Z7/Z8.
 2. COOLDOWNS / VUELTAS A LA CALMA: SIEMPRE en Z1. Sin excepciones.
 3. RECUPERACIONES entre intervalos de calidad: Z1 (suave) o Z2 (activa) según la intensidad del intervalo. Para Z6+ usar Z1 entre series.
-4. RODAJES AERÓBICOS / LONG: Z2 puro (es el work principal). NUNCA en Z1 (sería demasiado suave) ni en Z3 (sería tempo, no aeróbico).
+4. RODAJES AERÓBICOS / LONG: Z1 (aeróbico extensivo, por debajo del umbral aeróbico) es el trabajo principal — en Cejuela el rodaje fácil es Z1. Z2 es el umbral aeróbico (VT1): solo cuando la zona del slot es Z2. NUNCA en Z3 (sería entre umbrales, no aeróbico).
 5. RECOVERY ACTIVO (día post-HIT): todo Z1, no subir a Z2.
 6. Si la zona del slot es Z3, el bloque principal es Z3. Pero el calentamiento sigue siendo Z1→Z2 y el cooldown Z1.
 7. Si la zona del slot es Z6/Z7/Z8: calentamiento Z1 con activadores cortos al final (4×20" pickups), bloque principal en la zona pedida, recuperaciones Z1, cooldown Z1.

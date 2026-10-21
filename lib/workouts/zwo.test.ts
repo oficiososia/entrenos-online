@@ -56,6 +56,8 @@ describe("buildZwo — referencia char-a-char (repeticiones anidadas)", () => {
     expect(result.ok).toBe(true);
     if (!result.ok) return;
 
+    // Centro de la banda de cada zona de BICI (ZONAS_POR_DEPORTE desde el
+    // 21-oct-2026): Z1 0,665 · Z2 0,755 · Z3 0,88 · Z5 1,125 · Z6 1,26.
     const expected =
       `<workout_file>\n` +
       `    <author>Entrenos Online</author>\n` +
@@ -64,15 +66,15 @@ describe("buildZwo — referencia char-a-char (repeticiones anidadas)", () => {
       `    <sportType>bike</sportType>\n` +
       `    <tags/>\n` +
       `    <workout>\n` +
-      `        <Warmup Duration="600" PowerLow="0.675" PowerHigh="0.895"/>\n` +
-      `        <IntervalsT Repeat="4" OnDuration="60" OffDuration="60" OnPower="1.085" OffPower="0.675"/>\n` +
-      `        <SteadyState Duration="30" Power="1.16"/>\n` +
-      `        <SteadyState Duration="15" Power="0.675"/>\n` +
-      `        <SteadyState Duration="30" Power="1.16"/>\n` +
-      `        <SteadyState Duration="30" Power="1.16"/>\n` +
-      `        <SteadyState Duration="15" Power="0.675"/>\n` +
-      `        <SteadyState Duration="30" Power="1.16"/>\n` +
-      `        <Cooldown Duration="300" PowerLow="0.8" PowerHigh="0.675"/>\n` +
+      `        <Warmup Duration="600" PowerLow="0.665" PowerHigh="0.88"/>\n` +
+      `        <IntervalsT Repeat="4" OnDuration="60" OffDuration="60" OnPower="1.125" OffPower="0.665"/>\n` +
+      `        <SteadyState Duration="30" Power="1.26"/>\n` +
+      `        <SteadyState Duration="15" Power="0.665"/>\n` +
+      `        <SteadyState Duration="30" Power="1.26"/>\n` +
+      `        <SteadyState Duration="30" Power="1.26"/>\n` +
+      `        <SteadyState Duration="15" Power="0.665"/>\n` +
+      `        <SteadyState Duration="30" Power="1.26"/>\n` +
+      `        <Cooldown Duration="300" PowerLow="0.755" PowerHigh="0.665"/>\n` +
       `    </workout>\n` +
       `</workout_file>\n`;
 
@@ -114,8 +116,8 @@ describe("buildZwo — degradación de pasos sin equivalente `.zwo`", () => {
     // Lo estructurable va en <workout>.
     expect(result.structuredSteps).toBe(2);
     expect(result.degradedSteps).toBe(1);
-    expect(result.xml).toContain(`<SteadyState Duration="900" Power="0.8"/>`);
-    expect(result.xml).toContain(`<SteadyState Duration="600" Power="0.675"/>`);
+    expect(result.xml).toContain(`<SteadyState Duration="900" Power="0.88"/>`);
+    expect(result.xml).toContain(`<SteadyState Duration="600" Power="0.73"/>`);
     // El repeat por distancia NO se estructura (no hay OnDuration inventado).
     expect(result.xml).not.toContain("IntervalsT");
     // …y la <description> es SU TEXTO Y NADA MÁS (§5, encargo del 2026-08-28:
@@ -237,7 +239,7 @@ describe("workoutStructureToZwo — integración desde structure cruda", () => {
     });
     expect(result.ok).toBe(true);
     if (!result.ok) return;
-    expect(result.xml).toContain(`<SteadyState Duration="1200" Power="0.895"/>`);
+    expect(result.xml).toContain(`<SteadyState Duration="1200" Power="0.88"/>`);
   });
 });
 

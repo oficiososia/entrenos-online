@@ -28,8 +28,8 @@
  * visibles inline, porque TP no los modela).
  *
  * La intensidad también lleva el % del umbral entre paréntesis cuando hay
- * tabla para la métrica del target (`Z4 (94-105% umbral)`, `PZ6 (112-120%
- * FTP)`, `Z6 (112-120% CSS)` en natación) — el cálculo que el coach tenía que
+ * tabla para la métrica del target (`Z4 (98-102% umbral)`, `PZ6 (123-129%
+ * FTP)`, `Z6 (122-128% CSS)` en natación) — el cálculo que el coach tenía que
  * hacer A MANO para teclear el Structured Workout Builder de TP, que ya da la
  * zona pero nunca el número (`docs/specs/trainingpeaks-export/
  * notacion-estilo-tp.md`, opción 2). SOLO al copiar: el catálogo/escalera no
@@ -124,8 +124,8 @@ function thresholdSuffix(
 
 /**
  * Zona (+ prefijo `P` si potencia) con el % del umbral entre paréntesis,
- * cuando hay tabla para la métrica: `Z4 (94-105% umbral)`, `PZ6 (112-120%
- * FTP)`, `Z6 (112-120% CSS)`. Si no hay tabla (`thresholdSuffix` → null) o la
+ * cuando hay tabla para la métrica: `Z4 (98-102% umbral)`, `PZ6 (123-129%
+ * FTP)`, `Z6 (122-128% CSS)`. Si no hay tabla (`thresholdSuffix` → null) o la
  * zona no está en `definitions` (zona rara, o definiciones vacías en tests),
  * cae a la zona sola — MISMO criterio de "no inventar" que `resolveZoneLabel`
  * en `lib/export/trainingpeaks.ts`, del que esta función es la variante que
@@ -343,7 +343,7 @@ function formatStep(
 /**
  * Serializa la ESTRUCTURA (laps) de un entreno a texto pegable en TrainingPeaks.
  * Una línea por paso de primer nivel. Cada línea es la notación clara del coach
- * (`8x100 crol nado palas @ Z3 (112-120% CSS) c/1'40"`). En natación incluye
+ * (`8x100 crol nado palas @ Z3 (85-98% CSS) c/1'40"`). En natación incluye
  * estilo/modo/material inline (TP no los modela). La intensidad lleva el %
  * del umbral cuando hay tabla para la métrica del target (ver
  * `formatZoneWithThreshold`); si no la hay, se queda solo la zona.

@@ -16,7 +16,8 @@ import { VENTANAS_DE_PICOS_S } from "@/lib/strava/mmp-guardada";
  * retirados el 20-oct): seguía al periodo de la pestaña, comparaba siempre
  * con el anterior y acababa en 1 h.
  *
- * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`. Server component.
+ * Lo pinta `components/strava/picos-de-la-carga.tsx` (en el cliente: cambiar de
+ * periodo no vuelve al servidor). Sin estado ni efectos.
  */
 
 const PRINCIPAL = "var(--carga-ctl)";

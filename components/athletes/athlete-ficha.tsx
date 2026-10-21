@@ -50,6 +50,7 @@ import {
 } from "@/lib/athletes/experience";
 import { updateAthlete } from "@/app/(app)/athletes/actions";
 import { AthleteLevelSelect } from "@/components/athletes/athlete-levels-editor";
+import type { SugerenciaParaFicha } from "@/lib/athletes/sugerir-nivel";
 import type { FieldOriginInfo } from "@/components/athletes/field-origin-badge";
 import {
   DayToggles,
@@ -103,6 +104,8 @@ export interface FichaDisciplineRow {
   name: string;
   /** Nivel actual (1..10) o `null`. Se edita en la propia celda. */
   levelN: number | null;
+  /** Nivel que sugiere su umbral contra la tabla de niveles (ya sin el caso «coincide»). */
+  sugerenciaNivel?: SugerenciaParaFicha;
   /**
    * Umbral actual: qué es («CSS», «FTP», «Ritmo umbral») y su valor ya
    * formateado. `null` en disciplinas sin umbral (gimnasio).
@@ -783,6 +786,7 @@ function PorDisciplinaCard({
                   disciplineId={d.disciplineId}
                   disciplineName={d.name}
                   initialN={d.levelN ?? undefined}
+                  sugerencia={d.sugerenciaNivel ?? null}
                 />
               </TableCell>
 

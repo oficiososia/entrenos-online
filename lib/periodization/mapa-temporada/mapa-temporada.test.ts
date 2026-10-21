@@ -21,7 +21,10 @@ import { computeEventWindow, type EventDistance } from "@/lib/planning/event-win
 import { rampCapPerWeek } from "@/lib/planning/ctl-objetivo";
 import { planPhaseFromTrainingPhaseCode, phaseVolumeFactor } from "@/lib/periodization/discipline-volume";
 import { motorPhaseFromTrainingPhaseCode, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
-import { ZONE_IF } from "@/lib/periodization/target-tss";
+import { ifDeLaZona } from "@/lib/zones";
+
+/** IF de la zona en su deporte (lib/zones.ts, centro de la banda; 21-oct-2026). */
+const IF = (zona: string, deporte: string) => ifDeLaZona(zona, deporte)!;
 import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 import type { StrengthPhase } from "@/lib/strength/catalog";
 import { formaPrevista } from "@/lib/strava/metrics";
@@ -468,12 +471,19 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // antes, que las HORAS y el TSS de bici y carrera son idénticos y que solo
   // cambian el TSS de natación (adarraga 3.605 → 2.522 en la temporada) y lo
   // que sale de él (CTL/ATL/TSB y sus avisos de TSB). Duatlón, sin nado, no cambia.
+  // Rehechas el 21-oct-2026 por el IF por zona único (`ifDeLaZona`, lib/zones.ts:
+  // el centro de la banda de Cejuela, Z4 = 1,00; antes ZONE_IF con Z1 0,55 y
+  // Z4 0,88). Antes de rehacerlas se comprobó, calculando los cinco escenarios
+  // con la tabla vieja (mock) y con la nueva y quitando todo lo que es carga
+  // (TSS, CTL/ATL/TSB, forma, avisos), que las HORAS, los TIPOS de semana y los
+  // días son idénticos en los cinco; lo único que cambia fuera de la carga es
+  // `tope_rampa` (el tope de horas que sale del CTL), en adarraga y duatlón.
   const HUELLAS: Record<string, string> = {
-    adarraga: "bd52d237e3b5db0001d65a0fc47d61b97c5ed32bd230932a30718cfca3682361",
-    mezcla: "64f4866a6214362680cc0ab6ba349504bb9db078b4efd56ffef7df35ecf18eb1",
-    sin_ctl: "075d513beae80ad87661d313296050321a3789ff21eb7285fb5064d9aabbe05a",
-    sin_nado: "8243de1c24a52c88bd75ac605afc2eb7831a4af0af9e5a8776e52cd8290aca4a",
-    duatlon: "5666d84896e0368cf0985f91598a0bebc2879dbe81a86b8df02380a7a363fb7f",
+    adarraga: "f244ca623d2f6603b32781c69711fe63a3497ca49d392f01ec561587a61add80",
+    mezcla: "a9b5190ca5453a5f9f8dbc74698cdf9d2d542e6c08acdc9c24180be669cd964c",
+    sin_ctl: "b3667df2a77a109bf5940f2961c5e796d7323b1c6f38e6121f4cc7ae5bfaf2be",
+    sin_nado: "f22ed5fecca01283e0ad3233c1ab2c291ccbcb2d31893b7112cebd0d17dab36a",
+    duatlon: "bf3f706e64b5f5f1ddc34bdfdde89fd270129de962d814aebb64ebc741c95dfc",
   };
   const mezcla = [
     { zone_code: "Z1", target_pct: 60 },
@@ -547,13 +557,13 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
     for (let i = 0; i < 4; i++) {
       const h = m.semanas[i]!.horas.natacion;
       expect(h).toBeCloseTo(ref.semanas[i]!.horas.natacion * P.factor_volumen_sin_carga, 1);
-      // TSS = horas × IF(Z2)³ × 100 (sTSS de natación, `exponenteDelIf`): la Z4 no suma.
-      expect(Math.abs(tssSemana(m, i, "natacion") - h * ZONE_IF.Z2! ** 3 * 100)).toBeLessThan(1.5);
+      // TSS = horas × IF(rodaje)³ × 100 (sTSS de natación, `exponenteDelIf`): la Z4 no suma.
+      expect(Math.abs(tssSemana(m, i, "natacion") - h * IF(P.zona_rodaje, "natacion") ** 3 * 100)).toBeLessThan(1.5);
     }
   });
 
   it("carrera con Z5 de foco: más TSS por hora que el rodaje, mismas horas", () => {
-    const porHora = (0.8 * ZONE_IF.Z2! ** 2 + 0.2 * ZONE_IF.Z5! ** 2) * 100; // 57,25
+    const porHora = (0.8 * IF(P.zona_rodaje, "carrera") ** 2 + 0.2 * IF("Z5", "carrera") ** 2) * 100; 
     for (let i = 0; i < 4; i++) {
       const h = m.semanas[i]!.horas.carrera;
       expect(h).toBe(ref.semanas[i]!.horas.carrera);
@@ -564,7 +574,7 @@ describe("casillas escritas a mano · el ejemplo del entrenador", () => {
 
   it("carrera con Z5 + Z7 de foco: el % de foco se reparte a partes iguales entre las dos", () => {
     const dos = calcularMapaTemporada(entrada({ ...aMano, carrera: { fase: "mantenimiento", zona_foco: ["Z5", "Z7"] } }));
-    const porHora = (0.8 * ZONE_IF.Z2! ** 2 + 0.1 * ZONE_IF.Z5! ** 2 + 0.1 * ZONE_IF.Z7! ** 2) * 100;
+    const porHora = (0.8 * IF(P.zona_rodaje, "carrera") ** 2 + 0.1 * IF("Z5", "carrera") ** 2 + 0.1 * IF("Z7", "carrera") ** 2) * 100;
     for (let i = 0; i < 4; i++) {
       const h = dos.semanas[i]!.horas.carrera;
       expect(h).toBe(ref.semanas[i]!.horas.carrera);
@@ -725,7 +735,7 @@ describe("casillas: temporada con bloques por fase, en blanco y a mano", () => {
     }
     const nadoPorHora = tssSemana(m, 7, "natacion") / m.semanas[7]!.horas.natacion;
     // sTSS: IF³ en natación (`exponenteDelIf`).
-    expect(Math.abs(nadoPorHora - (0.8 * ZONE_IF.Z2! ** 3 + 0.2 * ZONE_IF.Z3! ** 3) * 100)).toBeLessThan(1);
+    expect(Math.abs(nadoPorHora - (0.8 * IF(PARAMETROS_MAPA_POR_DEFECTO.zona_rodaje, "natacion") ** 3 + 0.2 * IF("Z3", "natacion") ** 3) * 100)).toBeLessThan(1);
   });
 });
 

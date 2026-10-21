@@ -55,7 +55,7 @@
  *
  *     Por eso el material y el estilo —lo único de su nado que intervals.icu no
  *     tiene campo para representar, petición abierta y sin contestar en su foro
- *     (t/130878)— pasan DELANTE: `- palas 100 mtr 94-105% Pace`. Lo que lleva
+ *     (t/130878)— pasan DELANTE: `- palas 100 mtr 98-102% Pace`. Lo que lleva
  *     cifras se queda detrás, en el `//`, porque un `c/1m30` delante de la
  *     magnitud lo leería su parser COMO la magnitud.
  *
@@ -107,7 +107,7 @@ function formatDistance(meters: number): string {
 }
 
 /**
- * Objetivo de un paso como rango de % del umbral (`94-105% Pace`), o cadena
+ * Objetivo de un paso como rango de % del umbral (`98-102% Pace`), o cadena
  * vacía si no hay zona — que es justo lo que queremos en los descansos.
  */
 function formatTarget(
@@ -193,7 +193,7 @@ function formatComment(step: Step): string {
   return parts.length > 0 ? ` // ${parts.join(" ")}` : "";
 }
 
-/** Una línea de paso: `- palas 100 mtr 94-105% Pace // c/1m30`. */
+/** Una línea de paso: `- palas 100 mtr 98-102% Pace // c/1m30`. */
 function formatStep(
   step: Step,
   discipline: DisciplineKind,

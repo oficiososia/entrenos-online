@@ -48,8 +48,11 @@ vi.mock("@/lib/supabase/server", () => ({
 }))
 
 const getCurrentProfileMock = vi.fn()
+// `getCurrentUser` (memoizado por request) hace la llamada a Supabase Auth: aquí
+// la emula sobre el mismo `getUserMock`.
 vi.mock("@/lib/auth", () => ({
   getCurrentProfile: () => getCurrentProfileMock(),
+  getCurrentUser: async () => (await getUserMock()).data.user,
 }))
 
 const fetchCurrentAthleteMock = vi.fn()

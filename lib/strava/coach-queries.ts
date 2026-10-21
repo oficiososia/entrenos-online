@@ -32,6 +32,7 @@ import { curvaDelRango, toMmpInputs, type CurvaDePotencia } from "./curva-de-pot
 import { leerMmpGuardada, VENTANAS_DE_PICOS_S, type MmpGuardada } from "./mmp-guardada";
 import { curvaDeRitmoDelRango, leerRitmoGuardado, ritmoDeActividad, type CurvaDeRitmo, type RitmoGuardado } from "./picos-de-carrera";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
+import { PRESETS_PICOS, rangoDePicos, type PresetPicos } from "./periodo-picos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
 import { esFaltaDeEsquema, leerActividades } from "@/lib/actividades/leer";
@@ -400,16 +401,18 @@ export async function leerAgregadosDeTrainingPeaks(
 ): Promise<{ ok: true; mmp: Map<string, MmpGuardada>; ritmo: Map<string, RitmoGuardado> } | { ok: false; error: string }> {
   const mmp = new Map<string, MmpGuardada>();
   const ritmo = new Map<string, RitmoGuardado>();
-  let conRitmo = true;
-  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) {
-    const trozo = ids.slice(i, i + IDS_POR_CONSULTA_MMP);
-    const leer = (columnas: string) => supabase.from("trainingpeaks_mmp").select(columnas).in("actividad_id", trozo);
-    let r = await leer(conRitmo ? "actividad_id, mmp, ritmo" : "actividad_id, mmp");
-    if (r.error && conRitmo && r.error.code === "42703") {
-      console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la columna `ritmo` (migración 20261021110000): la curva de carrera va sin los ficheros de TrainingPeaks.");
-      conRitmo = false;
-      r = await leer("actividad_id, mmp");
-    }
+  const trozos: string[][] = [];
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) trozos.push(ids.slice(i, i + IDS_POR_CONSULTA_MMP));
+  // Los trozos EN PARALELO: en serie, un histórico de mil sesiones eran diez
+  // idas y vueltas seguidas a la base (medido el 21-oct: ~1,8 s de la pestaña).
+  const leerTodos = (columnas: string) =>
+    Promise.all(trozos.map((trozo) => supabase.from("trainingpeaks_mmp").select(columnas).in("actividad_id", trozo)));
+  let respuestas = await leerTodos("actividad_id, mmp, ritmo");
+  if (respuestas.some((r) => r.error?.code === "42703")) {
+    console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la columna `ritmo` (migración 20261021110000): la curva de carrera va sin los ficheros de TrainingPeaks.");
+    respuestas = await leerTodos("actividad_id, mmp");
+  }
+  for (const r of respuestas) {
     if (r.error) {
       if (esFaltaDeEsquema(r.error)) {
         console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la migración 20261015150000: los picos van sin los ficheros de TrainingPeaks.");
@@ -417,6 +420,8 @@ export async function leerAgregadosDeTrainingPeaks(
       }
       return { ok: false, error: r.error.message };
     }
+  }
+  for (const r of respuestas) {
     for (const fila of (r.data ?? []) as unknown as Array<{ actividad_id: string; mmp: unknown; ritmo?: unknown }>) {
       const m = leerMmpGuardada(fila.mmp);
       if (m) mmp.set(fila.actividad_id, m);
@@ -457,6 +462,84 @@ export async function fetchAthletePicos(
   const todos = [rangos.principal, rangos.comparado, rangos.modelo].filter((r): r is RangoDeLectura => r != null);
   const desde = todos.some((r) => r.desde == null) ? undefined : todos.map((r) => r.desde!).sort()[0];
   const hasta = todos.map((r) => r.hasta).sort().at(-1)!;
+  const l = await leerParaPicos(supabase, athleteId, desde, hasta);
+  if (!l.ok) return l;
+  const potencia = (x: RangoDeLectura) => curvaDelRango(l.acts, x.desde, x.hasta, l.mmpTp, VENTANAS_DE_PICOS_S);
+  const ritmo = (x: RangoDeLectura) => curvaDeRitmoDelRango(l.acts, x.desde, x.hasta, l.ritmoTp);
+  return {
+    ok: true,
+    potencia: { principal: potencia(rangos.principal), comparado: rangos.comparado ? potencia(rangos.comparado) : null },
+    ritmo: { principal: ritmo(rangos.principal), comparado: rangos.comparado ? ritmo(rangos.comparado) : null },
+    modelo: curvaDelRango(l.acts, rangos.modelo.desde, rangos.modelo.hasta, l.mmpTp),
+  };
+}
+
+/** Las dos curvas de picos (potencia de bici y ritmo de carrera) de UN periodo. */
+export interface PicosDeUnPeriodo {
+  potencia: CurvaDePotencia;
+  ritmo: CurvaDeRitmo;
+}
+
+/** Lo que pinta la tarjeta de picos con TODOS los periodos del selector ya calculados. */
+export type LecturaDePicosDeTodosLosPeriodos =
+  | {
+      ok: true;
+      /** Las curvas de cada periodo del selector (`PRESETS_PICOS`), con los días vistos desde `hoy`. */
+      porPeriodo: Record<PresetPicos, PicosDeUnPeriodo>;
+      /** La curva de siempre (5 s → 1 h) del rango del modelo Monod-Scherrer. */
+      modelo: CurvaDePotencia;
+    }
+  | { ok: false; error: string };
+
+/**
+ * LOS PICOS DE TODOS LOS PERIODOS DEL SELECTOR de una vez — para que cambiar
+ * de «Periodo» o de «Comparar con» sea instantáneo, sin volver al servidor.
+ * UNA lectura (la del histórico, la misma que ya hace el periodo por defecto)
+ * y las curvas de cada periodo calculadas en memoria con las MISMAS funciones
+ * que `fetchAthletePicos`: la curva de un periodo es la misma sea el principal
+ * o el comparado, y no depende de lo que se lea fuera de sus días.
+ *
+ * Medido el 21-oct (Gonzalo, 1388 sesiones de TrainingPeaks): cada cambio de
+ * periodo era una página entera nueva (~70 consultas y 2-7 s en local); ahora
+ * no hay ninguna.
+ */
+export async function fetchPicosDeTodosLosPeriodos(
+  supabase: SupabaseClient,
+  athleteId: string,
+  hoy: string,
+  modelo: RangoDeLectura,
+): Promise<LecturaDePicosDeTodosLosPeriodos> {
+  const rangos = PRESETS_PICOS.map((p) => rangoDePicos(p, hoy));
+  const hasta = [...rangos.map((r) => r.hasta), modelo.hasta].sort().at(-1)!;
+  const l = await leerParaPicos(supabase, athleteId, undefined, hasta);
+  if (!l.ok) return l;
+  const porPeriodo = Object.fromEntries(
+    rangos.map((r) => [
+      r.preset,
+      {
+        potencia: curvaDelRango(l.acts, r.desde, r.hasta, l.mmpTp, VENTANAS_DE_PICOS_S),
+        ritmo: curvaDeRitmoDelRango(l.acts, r.desde, r.hasta, l.ritmoTp),
+      },
+    ]),
+  ) as Record<PresetPicos, PicosDeUnPeriodo>;
+  return { ok: true, porPeriodo, modelo: curvaDelRango(l.acts, modelo.desde, modelo.hasta, l.mmpTp) };
+}
+
+/**
+ * La lectura de los picos: las actividades de `[desde, hasta]` con sus streams
+ * y sus best efforts (`leerActividades` pagina: el histórico no se corta en mil
+ * filas) y lo agregado de los .FIT de TrainingPeaks, solo de las sesiones que
+ * no traen otra cosa. Un fallo es `ok: false`, NUNCA unas curvas vacías.
+ */
+async function leerParaPicos(
+  supabase: SupabaseClient,
+  athleteId: string,
+  desde: string | undefined,
+  hasta: string,
+): Promise<
+  | { ok: true; acts: Actividad[]; mmpTp: Map<string, MmpGuardada>; ritmoTp: Map<string, RitmoGuardado> }
+  | { ok: false; error: string }
+> {
   const lectura = await leerActividades(supabase, {
     athleteIds: [athleteId],
     desde,
@@ -487,16 +570,7 @@ export async function fetchAthletePicos(
     mmpTp = r.mmp;
     ritmoTp = r.ritmo;
   }
-
-  const acts = lectura.actividades;
-  const potencia = (x: RangoDeLectura) => curvaDelRango(acts, x.desde, x.hasta, mmpTp, VENTANAS_DE_PICOS_S);
-  const ritmo = (x: RangoDeLectura) => curvaDeRitmoDelRango(acts, x.desde, x.hasta, ritmoTp);
-  return {
-    ok: true,
-    potencia: { principal: potencia(rangos.principal), comparado: rangos.comparado ? potencia(rangos.comparado) : null },
-    ritmo: { principal: ritmo(rangos.principal), comparado: rangos.comparado ? ritmo(rangos.comparado) : null },
-    modelo: curvaDelRango(acts, rangos.modelo.desde, rangos.modelo.hasta, mmpTp),
-  };
+  return { ok: true, acts: lectura.actividades, mmpTp, ritmoTp };
 }
 
 /**

@@ -76,7 +76,8 @@ describe("tssDeAsignacion — el TSS de UNA sesión puesta", () => {
     // 1 h en Z4 de bloque, sin `structure`: antes «sin TSS» (y la semana caía a la estimación entera).
     const a = asignacion({ workout: entreno("carrera", null, { zona: "Z4", segundos: 3600 }) });
     expect(tssDeAsignacion(a)).toBe(computeZoneWeightedTss(1, [{ zone_code: "Z4", target_pct: 100 }]));
-    expect(tssDeTramo({ code: "carrera", segundos: 3600, estructura: null, zona: "Z4" })).toBe(77);
+    // 1 h a Z4 = IF 1,00 → 100 (21-oct-2026: IF = centro de la banda de la zona (ifDeLaZona, lib/zones.ts); antes 0,88 → 77).
+    expect(tssDeTramo({ code: "carrera", segundos: 3600, estructura: null, zona: "Z4" })).toBe(100);
     // La duración del PLAN manda sobre la del bloque (la cuenta única).
     const delPlan = asignacion({ planned_duration_s: 1800, workout: entreno("carrera", null, { zona: "Z4", segundos: 3600 }) });
     expect(medidaDeCarga(delPlan)).toEqual({ tss: computeZoneWeightedTss(0.5, [{ zone_code: "Z4", target_pct: 100 }]), horas: 0.5 });
@@ -246,10 +247,11 @@ describe("una sesión puesta con su duración («2 h bici series Z4»): la princ
     const marco = marcoDeLaSesion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: 0, pedido: 0 });
     const z1 = marco.calentamiento / 2 + marco.vuelta + relleno.segundos / 2;
     const z2 = marco.calentamiento / 2 + relleno.segundos / 2;
+    // Con la disciplina: el IF de cada zona es el de SU deporte (21-oct-2026).
     const resto = computeZoneWeightedTss((z1 + z2) / 3600, [
       { zone_code: "Z1", target_pct: (z1 / (z1 + z2)) * 100 },
       { zone_code: "Z2", target_pct: (z2 / (z1 + z2)) * 100 },
-    ])!;
+    ], "ciclismo")!;
     expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(7200)))).toBe(resto);
     expect(resto).toBeGreaterThan(0);
     expect(m.tss).toBeCloseTo(soloLaPrincipal() + resto, 6);

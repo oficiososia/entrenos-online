@@ -125,3 +125,91 @@ describe("fetchAthletePicos — con lo guardado de los ficheros de TrainingPeaks
     expect(await fetchAthletePicos(bd.cliente() as unknown as SupabaseClient, "a1", rangos)).toEqual({ ok: false, error: "statement timeout" });
   });
 });
+
+describe("leerAgregadosDeTrainingPeaks — los trozos de cien ids", () => {
+  /** Un cliente que contesta cada trozo con sus filas y mide cuántos van a la vez. */
+  function clienteQueCuenta(sinRitmo = false) {
+    let enVuelo = 0;
+    const s = { maxEnVuelo: 0, consultas: [] as string[] };
+    const cliente = {
+      from: () => ({
+        select: (columnas: string) => ({
+          in: (_c: string, ids: string[]) => {
+            s.consultas.push(columnas);
+            enVuelo++;
+            s.maxEnVuelo = Math.max(s.maxEnVuelo, enVuelo);
+            return new Promise((res) =>
+              setTimeout(() => {
+                enVuelo--;
+                if (sinRitmo && columnas.includes("ritmo")) res({ data: null, error: { code: "42703", message: "no ritmo" } });
+                else res({ data: ids.map((id) => ({ actividad_id: id, mmp: { "1200": 200 } })), error: null });
+              }, 5),
+            );
+          },
+        }),
+      }),
+    };
+    return { cliente: cliente as unknown as SupabaseClient, s };
+  }
+  const ids = Array.from({ length: 250 }, (_, i) => `tp-${i}`);
+
+  it("lee los tres trozos A LA VEZ y no pierde ninguna sesión", async () => {
+    const { leerAgregadosDeTrainingPeaks } = await import("./coach-queries");
+    const { cliente, s } = clienteQueCuenta();
+    const r = await leerAgregadosDeTrainingPeaks(cliente, ids);
+    if (!r.ok) throw new Error("debía leer");
+    expect(s.consultas).toHaveLength(3);
+    expect(s.maxEnVuelo).toBe(3);
+    expect(r.mmp.size).toBe(250);
+  });
+
+  it("sin la columna `ritmo`, repite todo sin ella (y no pierde la MMP)", async () => {
+    vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { leerAgregadosDeTrainingPeaks } = await import("./coach-queries");
+    const { cliente, s } = clienteQueCuenta(true);
+    const r = await leerAgregadosDeTrainingPeaks(cliente, ids);
+    if (!r.ok) throw new Error("debía leer");
+    expect(s.consultas.filter((c) => !c.includes("ritmo"))).toHaveLength(3);
+    expect(r.mmp.size).toBe(250);
+    expect(r.ritmo.size).toBe(0);
+  });
+});
+
+describe("fetchPicosDeTodosLosPeriodos — todos los periodos del selector de una vez", () => {
+  beforeEach(() => leerActividades.mockReset());
+  const HOY = "2026-10-15";
+
+  it("UNA lectura del histórico; cada periodo da la MISMA curva que fetchAthletePicos con ese periodo", async () => {
+    const actividades = [
+      salida("ahora", "2026-10-10", 250),
+      salida("mayo", "2026-05-20", 270),
+      salida("viejo", "2025-03-01", 300),
+      carrera("c1", "2026-09-01", 4),
+      carrera("c0", "2025-06-01", 4.5),
+    ];
+    leerActividades.mockResolvedValue({ ok: true, actividades });
+    const { fetchPicosDeTodosLosPeriodos } = await import("./coach-queries");
+    const { PRESETS_PICOS, rangoDePicos } = await import("@/lib/strava/periodo-picos");
+    const todos = await fetchPicosDeTodosLosPeriodos(supabase, "a1", HOY, modelo);
+    expect(leerActividades).toHaveBeenCalledTimes(1);
+    expect(leerActividades.mock.calls[0][1]).toMatchObject({ athleteIds: ["a1"], desde: undefined, hasta: HOY });
+    if (!todos.ok) throw new Error("debía leer");
+    for (const p of PRESETS_PICOS) {
+      const uno = await fetchAthletePicos(supabase, "a1", { principal: rangoDePicos(p, HOY), comparado: null, modelo });
+      if (!uno.ok) throw new Error("debía leer");
+      expect(todos.porPeriodo[p].potencia, p).toEqual(uno.potencia.principal);
+      expect(todos.porPeriodo[p].ritmo, p).toEqual(uno.ritmo.principal);
+      expect(todos.modelo).toEqual(uno.modelo);
+    }
+    // Y los periodos sí se distinguen: el histórico ve los 300 W de 2025; 90 días, no.
+    expect(todos.porPeriodo.todo.potencia.puntos.find((x) => x.duration_s === 1200)?.max_watts).toBe(300);
+    expect(todos.porPeriodo["90d"].potencia.puntos.find((x) => x.duration_s === 1200)?.max_watts).toBe(250);
+  });
+
+  it("un fallo de lectura es un error, NO unas curvas vacías", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    leerActividades.mockResolvedValue({ ok: false, error: "statement timeout" });
+    const { fetchPicosDeTodosLosPeriodos } = await import("./coach-queries");
+    expect(await fetchPicosDeTodosLosPeriodos(supabase, "a1", HOY, modelo)).toEqual({ ok: false, error: "statement timeout" });
+  });
+});

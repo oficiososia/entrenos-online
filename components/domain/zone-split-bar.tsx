@@ -80,8 +80,8 @@ export interface ZoneSplitSummary {
   slices: ZoneSplitSlice[];
   /**
    * Zonas de TRABAJO (Z1 fuera), de más a menos dosis **BRUTA** (sin ponderar
-   * por zona). No es la «titular»: ésa sale de la dosis ponderada, cuyos pesos
-   * el entrenador aún no ha fijado. Ver `describeZoneSplit`.
+   * por zona). No es la «titular»: ésa sería la de dosis ponderada, que aún
+   * no está cableada. Ver `describeZoneSplit`.
    */
   workZones: ZoneCode[];
   unit: SessionZoneSplit["unit"];
@@ -125,14 +125,15 @@ export function summarizeZoneSplit(split: SessionZoneSplit): ZoneSplitSummary {
  * Texto completo del reparto — el que va al `title` y al `aria-label`.
  *
  * OJO CON LA PALABRA «DOMINANTE». Aquí NO se dice. Este componente ordena por
- * dosis **BRUTA** (minutos o metros tal cual). La «zona dominante» que decide
- * dónde se archiva el entreno es la de dosis **PONDERADA por zona**, y esos
- * pesos son doctrina del entrenador y están sin fijar
- * (`ECO_ZONE_VALUE` en `lib/planning/zone-distribution.ts` es una aproximación
- * declarada). Las dos cosas no coinciden siempre: en `10x(1'Z6 + 40"Z7)` la
- * dosis bruta dice Z6 (10′ contra 6′40″) y con los pesos actuales sale empate
- * exacto. Llamar «dominante» a la bruta haría creer que la decisión ya está
- * tomada. Se dice lo que se mide: **más dosis, sin ponderar**.
+ * dosis **BRUTA** (minutos o metros tal cual). La «zona dominante» que decidiría
+ * dónde se archiva el entreno es la de dosis **PONDERADA por zona**, y esa
+ * regla no está cableada (los pesos ya son los publicados por Cejuela,
+ * `ECO_ZONE_VALUE` en `lib/planning/zone-distribution.ts`, pero la titular
+ * sigue siendo la zona más alta). Las dos cosas no coinciden siempre: en
+ * `10x(1'Z6 + 40"Z7)` la dosis bruta dice Z6 (10′ contra 6′40″) y la ponderada
+ * Z7 (10 × 9 = 90 contra 6,67 × 15 = 100). Llamar «dominante» a la bruta haría
+ * creer que la decisión ya está tomada. Se dice lo que se mide: **más dosis,
+ * sin ponderar**.
  */
 export function describeZoneSplit(summary: ZoneSplitSummary): string {
   if (summary.total <= 0) return "Sin reparto por zonas";

@@ -40,6 +40,173 @@ export const DISCIPLINE_KIND_BY_ID: Record<number, DisciplineKind> = {
   3: "carrera",
 };
 
+/* ========================================================================== */
+/* Las 8 zonas de Cejuela por deporte — espejo de `zone_definitions`           */
+/* ========================================================================== */
+
+/** Una fila de `zone_definitions` (los % son fracción del umbral). */
+export interface ZonaDefinida {
+  zone_code: string;
+  label: string;
+  pct_low: number;
+  pct_high: number;
+  order_index: number;
+}
+
+/**
+ * Nombre de cada zona, IGUAL en los tres deportes (decisión del entrenador,
+ * 21-oct-2026). Z2, Z4 y Z6 son los HITOS de Cejuela: Z2 ES el umbral aeróbico
+ * (VT1), Z4 ES el umbral anaeróbico (VT2), Z6 ES el VO2max (VAM en carrera, PAM
+ * en bici, A3 en natación). Z1 no es «recuperación»: en Cejuela es el grueso
+ * del volumen fácil, por debajo de VT1 — el rodaje fácil es Z1.
+ * Fuente: Cejuela-Anta & Esteve-Lanao 2011, Tabla 2.
+ */
+const NOMBRE_DE_LA_ZONA: Readonly<Record<string, string>> = {
+  Z1: "Aeróbico extensivo",
+  Z2: "Umbral aeróbico",
+  Z3: "Entre umbrales",
+  Z4: "Umbral anaeróbico",
+  Z5: "Supraumbral",
+  Z6: "VO2max",
+  Z7: "Capacidad láctica",
+  Z8: "Potencia láctica",
+};
+
+function zonas(
+  bordes: readonly (readonly [number, number])[],
+): ReadonlyArray<ZonaDefinida> {
+  return bordes.map(([pct_low, pct_high], i) => {
+    const zone_code = `Z${i + 1}`;
+    return {
+      zone_code,
+      label: NOMBRE_DE_LA_ZONA[zone_code]!,
+      pct_low,
+      pct_high,
+      order_index: i + 1,
+    };
+  });
+}
+
+/**
+ * LAS ZONAS DE LA APP, por deporte. Carrera y natación en fracción de la
+ * VELOCIDAD de umbral; bici en fracción de la POTENCIA de umbral (FTP). Sin
+ * huecos ni solapes: el `pct_high` de cada zona es el `pct_low` de la
+ * siguiente.
+ *
+ * DÓNDE VIVE EL CONCEPTO. La tabla de verdad es `zone_definitions` (la leen la
+ * cascada de zonas, la biblioteca, el MCP, el export a TrainingPeaks). Esto es
+ * su ESPEJO EN CÓDIGO, y existe por una sola razón: hay quien pinta el % sin
+ * ir a la base —el texto de «Copiar a TrainingPeaks» en el navegador, el .zwo
+ * y el texto que se publica en intervals.icu (`DEFAULT_ZONE_DEFINITIONS`,
+ * `lib/export/trainingpeaks.ts`, que se construye de AQUÍ)— y el IF de cada
+ * zona para el TSS planificado (`ifDeLaZona`, abajo). La app del atleta lleva
+ * este bloque literal en su `lib/zones.ts` (ESPEJO). Los dos sitios
+ * los ata `lib/zones.migracion.test.ts`: lee la migración que siembra la tabla
+ * y falla si un solo borde o nombre no coincide con esto. Cambiar una zona es
+ * una migración nueva + este bloque, en el mismo paso.
+ *
+ * FUENTE (brief `docs/investigacion/zonas-cejuela.md`, decisión del entrenador
+ * del 21-oct-2026; migración `20261021120000_zonas_cejuela_por_deporte.sql`):
+ *   · Z4 = 0,98-1,02 en los tres: cifra del entrenador.
+ *   · Carrera y bici: Z2 y Z6 rodean la mediana MEDIDA de VT1 y de
+ *     VO2max/PAM en los atletas de su grupo (Cejuela & Sellés-Pérez 2022;
+ *     Sellés-Pérez et al. 2024; tesis de Sellés-Pérez 2017).
+ *   · Natación: su tabla publicada (tesis de Sellés-Pérez 2017, Tabla 21)
+ *     pasada de % de TIEMPO a % de VELOCIDAD; el umbral es la CSS (decisión
+ *     del entrenador, no el T800).
+ */
+export const ZONAS_POR_DEPORTE: Readonly<
+  Record<DisciplineKind, ReadonlyArray<ZonaDefinida>>
+> = {
+  carrera: zonas([
+    [0.6, 0.86],
+    [0.86, 0.9],
+    [0.9, 0.98],
+    [0.98, 1.02],
+    [1.02, 1.11],
+    [1.11, 1.16],
+    [1.16, 1.3],
+    [1.3, 1.6],
+  ]),
+  ciclismo: zonas([
+    [0.6, 0.73],
+    [0.73, 0.78],
+    [0.78, 0.98],
+    [0.98, 1.02],
+    [1.02, 1.23],
+    [1.23, 1.29],
+    [1.29, 1.5],
+    [1.5, 2.0],
+  ]),
+  natacion: zonas([
+    [0.6, 0.82],
+    [0.82, 0.85],
+    [0.85, 0.98],
+    [0.98, 1.02],
+    [1.02, 1.22],
+    [1.22, 1.28],
+    [1.28, 1.38],
+    [1.38, 1.6],
+  ]),
+};
+
+/**
+ * IF (intensity factor) representativo de una zona: el CENTRO de su banda en
+ * `ZONAS_POR_DEPORTE` (Z4 = 1,00 en los tres deportes). Es LA ÚNICA tabla de IF
+ * por zona: la usan el TSS planificado desde el reparto de zonas
+ * (`computeZoneWeightedTss`, lib/periodization/target-tss.ts), el peso de cada
+ * sesión en el reparto del TSS semanal (`zoneIfForSessionWeight`) y el TSS
+ * planificado de una estructura (`estimatePlannedTss`, lib/strava/metrics.ts).
+ * El exponente (IF² o IF³ en natación) NO va aquí: es `exponenteDelIf`
+ * (lib/planning/doctrina-carga.ts).
+ *
+ * Decisión del entrenador, 21-oct-2026. Sustituye a dos tablas a mano que no
+ * salían de las zonas y se contradecían (Z4 = 0,88 en una y 0,92 en la otra; Z1
+ * = 0,55 en las dos).
+ *
+ * Sin deporte (una mezcla de varios, o un deporte sin zonas como el gimnasio):
+ * la media de los centros de los tres. Un rango (`"Z3-Z4"`) se lee por su zona
+ * más alta, como `zoneNumber`. `null` si el código no es Z1..Z8.
+ */
+export function ifDeLaZona(
+  zone: string | null | undefined,
+  discipline?: string | null,
+): number | null {
+  if (!zone) return null;
+  const nums = zone.match(/\d+/g);
+  if (!nums || nums.length === 0) return null;
+  const n = Math.max(...nums.map(Number));
+  if (!(n >= 1 && n <= 8)) return null;
+  const centro = (kind: DisciplineKind) => {
+    const z = ZONAS_POR_DEPORTE[kind][n - 1]!;
+    return (z.pct_low + z.pct_high) / 2;
+  };
+  if (discipline === "carrera" || discipline === "ciclismo" || discipline === "natacion") {
+    return centro(discipline);
+  }
+  return (centro("carrera") + centro("ciclismo") + centro("natacion")) / 3;
+}
+
+/**
+ * Las 8 zonas de un deporte en una línea por zona, para un prompt de IA:
+ * `Z4 Umbral anaeróbico: 98-102% de la velocidad de umbral`. Sale de
+ * `ZONAS_POR_DEPORTE` —un prompt no puede llevar su propia tabla de %—.
+ */
+export function zonasParaPrompt(discipline: DisciplineKind): string {
+  const de =
+    discipline === "ciclismo"
+      ? "de la potencia de umbral (FTP)"
+      : discipline === "natacion"
+        ? "de la velocidad de la CSS"
+        : "de la velocidad de umbral";
+  return ZONAS_POR_DEPORTE[discipline]
+    .map(
+      (z) =>
+        `${z.zone_code} ${z.label}: ${Math.round(z.pct_low * 100)}-${Math.round(z.pct_high * 100)}% ${de}`,
+    )
+    .join("\n");
+}
+
 export interface ZoneRange {
   zoneCode: string; // "Z4"
   label: string;

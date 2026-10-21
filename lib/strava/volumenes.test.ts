@@ -428,11 +428,12 @@ describe("el plan — sale de la cuenta única (`totalesDeAsignaciones`)", () =>
     expect(textoDeHoras(plan.columnas.natacion.segundos)).toBe("—");
   });
 
-  it("su TSS: `planned_tss` (80) + el estimado por duración y zona (45 min en Z2 → 37); el nado sin nada que estimar es «sin»", () => {
+  // 45 min de carrera en Z2: 0,75 h × 0,88² × 100 = 58 (21-oct-2026: IF = centro de la banda de la zona (ifDeLaZona, lib/zones.ts); antes 0,70 → 37).
+  it("su TSS: `planned_tss` (80) + el estimado por duración y zona (45 min en Z2 → 58); el nado sin nada que estimar es «sin»", () => {
     const t = tabla({ asignaciones: semana });
-    expect(t.filas[0].plan!.tss.valor).toBe(117);
+    expect(t.filas[0].plan!.tss.valor).toBe(138);
     expect(t.filas[0].plan!.tss.sinDato).toBe(1);
-    expect(textoDeTss(t.filas[0].plan!.tss)).toBe("117 (1 sin)");
+    expect(textoDeTss(t.filas[0].plan!.tss)).toBe("138 (1 sin)");
   });
 
   it("la línea del plan solo con sesiones planificadas de ESE deporte: un plan solo de nado no pone «0:00» de plan bajo la carrera hecha", () => {

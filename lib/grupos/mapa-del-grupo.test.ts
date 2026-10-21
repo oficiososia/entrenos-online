@@ -132,7 +132,7 @@ describe("la forma y la carga del GRUPO («ver como» el grupo)", () => {
     const c = cargaDeLosHuecos(
       [
         { weekStart: "2026-10-19", dia: 2, disciplina: "ciclismo", zona: "Z2", workoutId: 1, borrado: false, carreraId: null },
-        // Sin estructura: su duración y su zona (1 h Z4 = 77).
+        // Sin estructura: su duración y su zona (1 h Z4 = IF 1,00 → 100; antes 0,88 → 77).
         { weekStart: "2026-10-19", dia: 4, disciplina: "carrera", zona: "Z4", workoutId: 2, borrado: false, carreraId: null },
         { weekStart: "2026-10-19", dia: 5, disciplina: "gimnasio", zona: null, workoutId: 3, borrado: false, carreraId: null },
         { weekStart: "2026-10-19", dia: 6, disciplina: "carrera", zona: "Z2", workoutId: 2, borrado: false, carreraId: "mundial" },
@@ -144,8 +144,10 @@ describe("la forma y la carga del GRUPO («ver como» el grupo)", () => {
         [3, { estructura: null, duracionS: 1800, zona: null }],
       ]),
     );
-    expect(c.porDia["2026-10-20"]).toBeCloseTo(49);
-    expect(c.porDia["2026-10-22"]).toBe(77);
+    // IF = centro de la banda de su zona en su deporte (21-oct-2026, ifDeLaZona):
+    // 1 h bici Z2 = 0,755² → 57 (antes 0,70 → 49).
+    expect(c.porDia["2026-10-20"]).toBeCloseTo(57, 0);
+    expect(c.porDia["2026-10-22"]).toBe(100);
     expect(c.porDia["2026-10-23"]).toBeUndefined();
     expect(c.porDia["2026-10-24"]).toBeUndefined();
     // El nado sin entreno de referencia: «sin TSS», no cero.

@@ -51,18 +51,17 @@ import {
   fetchAthleteRecentActivities,
   fetchAssignmentsByIds,
   fetchAthleteZonas,
-  fetchAthletePicos,
+  fetchPicosDeTodosLosPeriodos,
 } from "@/lib/strava/coach-queries";
 import { ComplianceCalendar } from "@/components/strava/compliance-calendar";
 import { ActivitiesTable } from "@/components/strava/activities-table";
 import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
-import { PicosDePotencia } from "@/components/strava/picos-de-potencia";
-import { PicosDeRitmo } from "@/components/strava/picos-de-ritmo";
+import { PicosDeLaCarga } from "@/components/strava/picos-de-la-carga";
 import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
 import { SelectorPeriodoPicos } from "@/components/strava/selector-periodo-picos";
 import { BarrasSemanales } from "@/components/strava/barras-semanales";
 import { barrasSemanales, periodoDeLasBarras } from "@/lib/strava/barras-semanales";
-import { leerPeriodosDePicos, leyendaDePicos, NOMBRE_DE_PICOS, urlPideLosPicos } from "@/lib/strava/periodo-picos";
+import { leerPeriodosDePicos, urlPideLosPicos } from "@/lib/strava/periodo-picos";
 import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/strava/tabla-volumenes";
 import { conservarAlComparar, leerAgrupacion } from "@/lib/strava/volumenes";
 import { leerVolumenes } from "@/lib/strava/volumenes-queries";
@@ -101,8 +100,11 @@ export default async function AthleteAnalysisPage({
   const sp = await searchParams;
   const supabase = await createClient();
 
-  const athlete = await fetchAthleteById(id);
-  if (!athlete) notFound();
+  // El atleta sale A LA VEZ que todo lo demás (antes se esperaba primero: una
+  // ida y vuelta más delante de toda la página). Un id ajeno o inexistente da
+  // vacío en cada lectura (RLS) y el 404 de abajo, igual que antes.
+  const athletePromise = fetchAthleteById(id);
+  athletePromise.catch(() => {});
 
   const fromIso = isoDaysAgo(8 * 7); // last 8 weeks
   const toIso = todayIso();
@@ -131,9 +133,10 @@ export default async function AthleteAnalysisPage({
   const pmcCompletoPromise = getAthletePmcCompleto(supabase, id);
 
   const [
+    athlete,
     assignments,
     pmc,
-    recentActivities,
+    { recentActivities, assignmentsMap },
     zonas,
     picos,
     thresholds,
@@ -144,6 +147,7 @@ export default async function AthleteAnalysisPage({
     volumenesDelAnio,
     cargaDeCarreras,
   ] = await Promise.all([
+    athletePromise,
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
     // `PMC_ARRANQUE_DIAS` (ver `lib/strava/metrics.ts`), pinte lo que pinte.
@@ -157,15 +161,21 @@ export default async function AthleteAnalysisPage({
         diasPrevistos: PROYECCION_DIAS,
       }),
     ),
-    fetchAthleteRecentActivities(id, 30),
+    // Las últimas 30 y, encadenadas a ellas (no al final de todo), las sesiones
+    // del plan con que se emparejaron, para la tabla de actividades.
+    fetchAthleteRecentActivities(id, 30).then(async (recentActivities) => ({
+      recentActivities,
+      assignmentsMap: await fetchAssignmentsByIds(
+        Array.from(
+          new Set(recentActivities.map((a) => a.matched_assignment_id).filter((x): x is string => !!x)),
+        ),
+      ),
+    })),
     // El tiempo en zonas sigue al periodo de la pestaña, como la tabla de volúmenes.
     fetchAthleteZonas(supabase, id, { desde: periodoCurva.desde, hasta: periodoCurva.hasta }),
-    // UNA lectura para las dos curvas de picos (sus dos periodos) y el modelo.
-    fetchAthletePicos(supabase, id, {
-      principal: periodosPicos.principal,
-      comparado: periodosPicos.comparado,
-      modelo: rangoModelo,
-    }),
+    // UNA lectura para las curvas de picos de TODOS los periodos del selector
+    // (cambiar de periodo no vuelve al servidor) y para el modelo.
+    fetchPicosDeTodosLosPeriodos(supabase, id, toIso, rangoModelo),
     getAthleteThresholds(supabase, id),
     pmcCompletoPromise.then((pmcCompleto) => (pmcCompleto ? pmcRangoDelCompleto(pmcCompleto, pmcFromIso, toIso) : null)),
     fetchAssignmentsParaTss({
@@ -189,23 +199,12 @@ export default async function AthleteAnalysisPage({
     // único, la serie arranca antes).
     pmcCompletoPromise.then((pmcCompleto) => leerCargaAlrededorDeCarreras(supabase, id, toIso, pmcCompleto)),
   ]);
+  if (!athlete) notFound();
   const pmcPoints = pmc.historical;
   const pmcForecast = pmc.forecast;
   const pdcModel = picos.ok ? fitPowerDurationModel(picos.modelo.puntos) : null;
-  const nombresPicos = {
-    principal: NOMBRE_DE_PICOS[periodosPicos.principal.preset].corto,
-    comparado: periodosPicos.comparado ? NOMBRE_DE_PICOS[periodosPicos.comparado.preset].corto : null,
-  };
 
   // Build assignment lookup for the activities table.
-  const linkedIds = Array.from(
-    new Set(
-      recentActivities
-        .map((a) => a.matched_assignment_id)
-        .filter((x): x is string => !!x),
-    ),
-  );
-  const assignmentsMap = await fetchAssignmentsByIds(linkedIds);
   const assignmentsById: Record<
     string,
     { title: string; scheduled_date: string }
@@ -521,51 +520,16 @@ export default async function AthleteAnalysisPage({
             </div>
           )}
 
-          {/* LOS PICOS: sus propios periodos (por defecto el mejor histórico, sin comparar). */}
-          <SelectorPeriodoPicos base={`/athletes/${id}/analysis`} sp={sp} periodos={periodosPicos} />
-          {!picos.ok ? (
-            <p role="alert" className="text-sm text-destructive">
-              No se pudieron leer las sesiones: {picos.error}
-            </p>
+          {/* LOS PICOS: sus propios periodos (por defecto el mejor histórico, sin
+              comparar), todos ya calculados: cambiar de periodo es al momento. */}
+          {picos.ok ? (
+            <PicosDeLaCarga base={`/athletes/${id}/analysis`} sp={sp} hoy={toIso} porPeriodo={picos.porPeriodo} />
           ) : (
             <>
-              <Card>
-                <CardHeader>
-                  <CardTitle>Picos de potencia · Bici</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <PicosDePotencia
-                    principal={picos.potencia.principal}
-                    comparado={picos.potencia.comparado}
-                    nombres={nombresPicos}
-                    leyendas={{
-                      principal: leyendaDePicos(periodosPicos.principal, picos.potencia.principal.primera),
-                      comparado: periodosPicos.comparado
-                        ? leyendaDePicos(periodosPicos.comparado, picos.potencia.comparado?.primera ?? null)
-                        : null,
-                    }}
-                  />
-                </CardContent>
-              </Card>
-
-              <Card>
-                <CardHeader>
-                  <CardTitle>Picos de ritmo · Carrera</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <PicosDeRitmo
-                    principal={picos.ritmo.principal}
-                    comparado={picos.ritmo.comparado}
-                    nombres={nombresPicos}
-                    leyendas={{
-                      principal: leyendaDePicos(periodosPicos.principal, picos.ritmo.principal.primera),
-                      comparado: periodosPicos.comparado
-                        ? leyendaDePicos(periodosPicos.comparado, picos.ritmo.comparado?.primera ?? null)
-                        : null,
-                    }}
-                  />
-                </CardContent>
-              </Card>
+              <SelectorPeriodoPicos base={`/athletes/${id}/analysis`} sp={sp} periodos={periodosPicos} />
+              <p role="alert" className="text-sm text-destructive">
+                No se pudieron leer las sesiones: {picos.error}
+              </p>
             </>
           )}
 

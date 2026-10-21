@@ -5,6 +5,8 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 
+import { fetchConTiempos } from "./tiempos";
+
 /**
  * ESTE es el único cliente de Supabase del runtime (`app/` y `lib/`).
  *
@@ -31,6 +33,8 @@ export async function createClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      // Medidor opcional (`PERF_SUPABASE=1`); sin él, `undefined` = el fetch de siempre.
+      global: { fetch: fetchConTiempos() },
       cookies: {
         getAll() {
           return cookieStore.getAll();

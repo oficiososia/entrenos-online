@@ -170,7 +170,7 @@ describe("assignmentToIcuEvent", () => {
     expect(event.type).toBe("Swim");
     expect(event.file_contents_base64).toBeUndefined(); // no hay .zwo de natación
     expect(event.description).toContain("4x");
-    expect(event.description).toContain("- 100 mtr 94-105% Pace");
+    expect(event.description).toContain("- 100 mtr 98-102% Pace");
     expect(event.description).toContain("- 20s");
   });
 
@@ -201,7 +201,7 @@ describe("assignmentToIcuEvent", () => {
 
     expect(event.type).toBe("Run");
     expect(event.description).toContain("24x");
-    expect(event.description).toContain("- 800 mtr 85-94% Pace");
+    expect(event.description).toContain("- 800 mtr 90-98% Pace");
   });
 
   it("el external_id es estable: republicar actualiza, no duplica", () => {
@@ -305,7 +305,7 @@ describe("assignmentToIcuEvent — el contexto del entrenador no se queda en BD"
       }),
     );
     expect(event!.description).toBe(
-      ["8x100 Z3", "", SEPARADOR, "", "8x", "- 100 mtr 85-94% Pace"].join("\n"),
+      ["8x100 Z3", "", SEPARADOR, "", "8x", "- 100 mtr 85-98% Pace"].join("\n"),
     );
   });
 });

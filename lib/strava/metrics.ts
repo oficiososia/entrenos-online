@@ -15,6 +15,7 @@
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 import { ALPHA_ATL, ALPHA_CTL, pasoEwma, tssDeIntensidad } from "@/lib/planning/doctrina-carga";
+import { ifDeLaZona } from "@/lib/zones";
 import { sportToDiscipline } from "./discipline";
 
 /** Umbrales fisiológicos del atleta (opcionales, todos nullables). */
@@ -372,30 +373,12 @@ function pseudoPaceSPerM(discipline: DisciplineCode | null): number {
   }
 }
 
-/** IF aproximado por zona (Z1..Z7) cuando no hay pct/target numérico. */
-function ifFactorForZone(zone: string | null | undefined): number | null {
-  if (!zone) return null;
-  const n = parseInt(zone.replace(/[^0-9]/g, ""), 10);
-  if (!Number.isFinite(n) || n < 1) return null;
-  switch (n) {
-    case 1:
-      return 0.55;
-    case 2:
-      return 0.70;
-    case 3:
-      return 0.82;
-    case 4:
-      return 0.92;
-    case 5:
-      return 1.02;
-    case 6:
-      return 1.10;
-    case 7:
-      return 1.18;
-    default:
-      return 1.0;
-  }
-}
+/*
+ * IF por zona cuando no hay pct/target numérico: `ifDeLaZona` (lib/zones.ts),
+ * el centro de la banda de la zona en SU deporte (Z4 = 1,00). Aquí había una
+ * tabla propia (Z4 0,92, y `Z8` caía al 1,0 del `default`) que no salía de las
+ * zonas y contradecía a la de target-tss.ts; se retiró el 21-oct-2026.
+ */
 
 /** Duración estimada (s) de un step "hoja" (interval/rest/ramp). */
 function stepDurationS(
@@ -419,22 +402,22 @@ function stepDurationS(
  *   ciclismo  → pct_low/high del target → midpoint/100 (ej: pct=90..95 → IF=0.925)
  *   carrera   → si target.pct_low/high → midpoint/100 sobre umbral (≈ IF)
  *   natación  → idem
- *   any       → si target.zone (Z1..Z7) → IF tabulado
- *   no info   → 0.70 (Z2 fallback)
+ *   any       → si target.zone (Z1..Z8) → `ifDeLaZona` (centro de la banda)
+ *   no info   → el IF del rodaje (Z1) de su deporte
  *
  * NOTA: para ramp tomamos la zona "más alta" entre `ramp_from` y `ramp_to`,
  * y como aproximación el IF tabulado por zona.
  */
 function planIfFromStep(
   step: Step,
-  _discipline: DisciplineCode | null,
+  discipline: DisciplineCode | null,
 ): number {
   // Target principal (interval/rest) o el "más alto" del ramp.
   let target = step.target;
   if (step.type === "ramp") {
     // El IF representativo del ramp lo estimamos como promedio de from/to.
-    const fromIf = ifFactorForZone(step.ramp_from?.zone);
-    const toIf = ifFactorForZone(step.ramp_to?.zone);
+    const fromIf = ifDeLaZona(step.ramp_from?.zone, discipline);
+    const toIf = ifDeLaZona(step.ramp_to?.zone, discipline);
     if (fromIf != null && toIf != null) return (fromIf + toIf) / 2;
     if (fromIf != null) return fromIf;
     if (toIf != null) return toIf;
@@ -451,12 +434,12 @@ function planIfFromStep(
     if (typeof lo === "number") return lo / 100;
     if (typeof hi === "number") return hi / 100;
     // zone tabulado
-    const z = ifFactorForZone(target.zone);
+    const z = ifDeLaZona(target.zone, discipline);
     if (z != null) return z;
   }
 
-  // fallback Z2
-  return 0.70;
+  // Sin zona ni %: como un rodaje (Z1 desde el 21-oct-2026).
+  return ifDeLaZona("Z1", discipline)!;
 }
 
 /**
@@ -484,7 +467,7 @@ function flattenSteps(steps: Step[]): Step[] {
  * a tiempo real — usamos la duración planificada directamente):
  *   1. Aplanar el árbol → hojas (interval/rest/ramp).
  *   2. Para cada hoja: duración planificada (s) e IF planeado (via cadena de
- *      fallbacks: pct_low/high → zone tabulada → 0.70).
+ *      fallbacks: pct_low/high → `ifDeLaZona` → el IF de Z1).
  *   3. TSS = Σ (durSeg · IF^e) / 3600 · 100, cap 700 — e = 2, y 3 en natación
  *      (sTSS; `exponenteDelIf`, doctrina-carga.ts).
  *   4. Devuelve null si no hay nada que medir (estructura vacía, sin spans
@@ -510,7 +493,7 @@ export function estimatePlannedTss(
     // rest cuenta como IF muy bajo: lo tratamos como Z1.
     let ifFactor: number;
     if (leaf.type === "rest") {
-      const z = ifFactorForZone(leaf.target?.zone);
+      const z = ifDeLaZona(leaf.target?.zone, discipline);
       ifFactor = z != null ? z : 0.5;
     } else {
       ifFactor = planIfFromStep(leaf, discipline);

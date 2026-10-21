@@ -14,7 +14,7 @@ import { ChartReadout, type LecturaDePunto } from "@/components/ui/chart-readout
  * arriba (el ritmo: más rápido, más alto) y el área baja hasta el ritmo más
  * lento.
  *
- * Lo pintan `picos-de-potencia.tsx` y `picos-de-ritmo.tsx`. Server component.
+ * Lo pintan `picos-de-potencia.tsx` y `picos-de-ritmo.tsx`. Sin estado propio: va en el cliente con `picos-de-la-carga.tsx`.
  */
 
 const ALTO = 280;

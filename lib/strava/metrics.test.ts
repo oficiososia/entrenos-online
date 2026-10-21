@@ -125,9 +125,10 @@ describe("sTSS — la natación con IF³ (decisión del 20-oct-2026, la de Train
   });
 
   it("el TSS planeado de una sesión de nado también va con IF³; la carrera, con IF²", () => {
-    // 1 h a Z2 (IF tabulado 0,70): 34,3 nadando, 49 corriendo.
+    // 1 h a Z2 con el IF del centro de la Z2 de cada deporte (21-oct-2026: IF = centro de la banda de la zona (ifDeLaZona, lib/zones.ts)):
+    // natación 0,835³ → 58,2; carrera 0,88² → 77,4. (Antes 0,70: 34,3 y 49.)
     const estructura = { steps: [{ type: "interval", duration_s: 3600, target: { zone: "Z2" } }] };
-    expect(estimatePlannedTss(estructura as never, "natacion", UMBRALES)).toBe(34.3);
-    expect(estimatePlannedTss(estructura as never, "carrera", UMBRALES)).toBe(49);
+    expect(estimatePlannedTss(estructura as never, "natacion", UMBRALES)).toBe(58.2);
+    expect(estimatePlannedTss(estructura as never, "carrera", UMBRALES)).toBe(77.4);
   });
 });

@@ -24,11 +24,13 @@ describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
 
   it("con la disciplina: natación con IF³ (sTSS); bici, carrera y sin disciplina, IF²", () => {
     const z2 = [{ zone_code: "Z2", target_pct: 100 }];
-    // 10 h a Z2 (IF 0,70): 490 con IF², 343 con IF³.
-    expect(computeZoneWeightedTss(10, z2)).toBe(490);
-    expect(computeZoneWeightedTss(10, z2, "ciclismo")).toBe(490);
-    expect(computeZoneWeightedTss(10, z2, "carrera")).toBe(490);
-    expect(computeZoneWeightedTss(10, z2, "natacion")).toBe(343);
+    // 10 h a Z2, con el IF del centro de la Z2 de cada deporte (21-oct-2026: IF = centro de la banda de la zona (ifDeLaZona, lib/zones.ts)):
+    // bici 0,755² → 570 · carrera 0,88² → 774 · natación 0,835³ → 582 ·
+    // sin deporte, la media de los tres (0,8233²) → 678.
+    expect(computeZoneWeightedTss(10, z2)).toBe(678);
+    expect(computeZoneWeightedTss(10, z2, "ciclismo")).toBe(570);
+    expect(computeZoneWeightedTss(10, z2, "carrera")).toBe(774);
+    expect(computeZoneWeightedTss(10, z2, "natacion")).toBe(582);
   });
 
   it("el TSS/hora queda en un rango humano (IF medio < 1)", () => {
@@ -62,10 +64,10 @@ describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
     // Política de ESTE consumidor de ZONE_IF (ver docblock de la tabla): con
     // Z4 al 50% + una zona ilegible al 50%, el mix efectivo es 100% Z4 — el
     // resultado debe ser idéntico al de un mix 100% Z4. Si alguien sustituyera
-    // la exclusión por el 0.7 silencioso de su hermana zoneIfForSessionWeight
-    // (assign-catalog-workouts.ts), aquí saldría 632 y no 774: este test
-    // muerde. Se usa Z4 (IF 0.88 ≠ 0.7) a propósito — con Z2 el mutante daría
-    // el mismo número y el pin sería decorativo.
+    // la exclusión por el IF de rodaje silencioso de su hermana
+    // zoneIfForSessionWeight (assign-catalog-workouts.ts, Z1 ≈ 0,70), aquí
+    // saldría ≈746 y no 1000: este test muerde. Se usa Z4 (IF 1,00 ≠ 0,70) a
+    // propósito — con Z1 el mutante daría el mismo número.
     const conDesconocida = computeZoneWeightedTss(10, [
       { zone_code: "Z4", target_pct: 50 },
       { zone_code: "ZX", target_pct: 50 },
@@ -73,8 +75,8 @@ describe("computeZoneWeightedTss (escala por atleta, P1 it01)", () => {
     const soloZ4 = computeZoneWeightedTss(10, [{ zone_code: "Z4", target_pct: 100 }]);
     expect(conDesconocida).not.toBeNull();
     expect(conDesconocida).toBe(soloZ4);
-    // 10h · 0.88² · 100 = 774 (redondeado).
-    expect(soloZ4).toBe(774);
+    // 10 h · 1,00² · 100 = 1000 (Z4 = centro de su banda, 21-oct-2026; antes 0,88 → 774).
+    expect(soloZ4).toBe(1000);
   });
 });
 

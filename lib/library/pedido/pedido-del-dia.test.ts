@@ -22,7 +22,8 @@ describe("pedidoDeLaSesionTipo", () => {
     const casos: Array<[Partial<SesionTipo>, string]> = [
       [{ tipo: "larga", zonas: ["Z2"], duracionS: 5400 }, "natación continuo Z2 1h30"],
       [{ disciplina: "ciclismo", tipo: "series", zonas: ["Z4", "Z6"], caracter: "especifico", duracionS: 3600 }, "bici series Z4 1h"],
-      [{ disciplina: "carrera", tipo: "suave", duracionS: 2700 }, "carrera Z2 45'"],
+      // `suave` sin zona entiende Z1 desde el 21-oct-2026 (en Cejuela el rodaje es Z1).
+      [{ disciplina: "carrera", tipo: "suave", duracionS: 2700 }, "carrera Z1 45'"],
       [{ tipo: "tecnica" }, "natación Z1"],
       [{ disciplina: "ciclismo", tipo: "series" }, "bici series"],
     ];

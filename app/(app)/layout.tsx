@@ -4,8 +4,7 @@ import dynamic from "next/dynamic";
 import Link from "next/link";
 import { TriangleAlert } from "lucide-react";
 
-import { createClient } from "@/lib/supabase/server";
-import { getCurrentProfile } from "@/lib/auth";
+import { getCurrentProfile, getCurrentUser } from "@/lib/auth";
 import { fetchCurrentAthlete } from "@/lib/athletes/current-athlete";
 import { AppShell } from "@/components/layout/app-shell";
 import {
@@ -22,10 +21,11 @@ export default async function AppLayout({
 }: {
   children: React.ReactNode;
 }) {
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  // `getCurrentUser` y no `supabase.auth.getUser()` directo: memoizado por
+  // request, es la MISMA llamada a Supabase Auth que hacen la página
+  // (`requireUser`) y `getCurrentProfile`; directa era una ida y vuelta más en
+  // cada carga de cualquier pantalla.
+  const user = await getCurrentUser();
 
   if (!user) {
     redirect("/login");

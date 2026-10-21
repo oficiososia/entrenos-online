@@ -17,7 +17,7 @@
  *     `mesocycleWeekPlan` (mesocycle-progression.ts) con el ciclo del atleta;
  *   · volumen por fase y reparto de tiempo entre deportes →
  *     `phaseVolumeFactor` / `timeShareFor` (discipline-volume.ts);
- *   · IF por zona → `ZONE_IF` (target-tss.ts);
+ *   · IF por zona → `ifDeLaZona` (lib/zones.ts);
  *   · sesiones de fuerza por fase → `GYM_SESIONES_POR_FASE` /
  *     `GYM_MINIMO_POR_FASE` (doctrina-gimnasio.ts).
  */
@@ -26,7 +26,7 @@ import type { EventPriority } from "@/lib/planning/event-windows";
 import type { ZoneCode } from "@/lib/library/types";
 import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
-import { ZONE_IF } from "@/lib/periodization/target-tss";
+import { ifDeLaZona } from "@/lib/zones";
 
 /**
  * La zona del «rodaje aeróbico» que el mapa supone cuando no sabe más: la de
@@ -34,7 +34,8 @@ import { ZONE_IF } from "@/lib/periodization/target-tss";
  * una casilla `sin_carga`. Una sola constante para que las tres suposiciones
  * no puedan divergir por defecto.
  */
-const ZONA_RODAJE_POR_DEFECTO: ZoneCode = "Z2";
+// Z1 desde el 21-oct-2026: en Cejuela el rodaje es Z1 (decisión del entrenador).
+const ZONA_RODAJE_POR_DEFECTO: ZoneCode = "Z1";
 
 export interface ParametrosMapaTemporada {
   /**
@@ -48,8 +49,9 @@ export interface ParametrosMapaTemporada {
 
   /**
    * IF con el que se convierten horas en TSS cuando el llamante no pasa la
-   * mezcla de zonas de la metodología para esa fase: `ZONE_IF.Z2` (0,70 → 49
-   * TSS/h), «como si todo fuera rodaje aeróbico».
+   * mezcla de zonas de la metodología para esa fase: el IF del rodaje,
+   * `ifDeLaZona("Z1")` sin deporte (0,70 → 49 TSS/h con IF²), «como si todo
+   * fuera rodaje aeróbico».
    * `[SUPOSICIÓN]` — no sale de su histórico ni de un estudio: es el valor
    * neutro de la tabla que ya usa la Foto. Cuando se usa, el mapa lo AVISA
    * (`carga_estimada_sin_metodologia`).
@@ -93,9 +95,9 @@ export interface ParametrosMapaTemporada {
   /**
    * Zona del rodaje aeróbico (`ZoneCode`): la base de la mezcla de una casilla
    * con `zona_foco` y la zona entera de una casilla `sin_carga` («solo
-   * rodajes»). Defecto Z2, la misma zona de la que sale `if_sin_mezcla`
-   * (`ZONE_IF.Z2`). `[SUPOSICIÓN]` — en natación su rodaje suave es Z1 (su
-   * corpus, ago-2026); si lo quiere así, es este parámetro.
+   * rodajes»). Defecto Z1 (desde el 21-oct-2026; antes Z2), la misma zona de
+   * la que sale `if_sin_mezcla`. En Cejuela el rodaje es Z1, y su corpus de
+   * natación ya lo escribía así (ago-2026).
    */
   zona_rodaje: ZoneCode;
 
@@ -125,7 +127,7 @@ export interface ParametrosMapaTemporada {
 
 export const PARAMETROS_MAPA_POR_DEFECTO: ParametrosMapaTemporada = {
   rango_tsb_por_prioridad: {},
-  if_sin_mezcla: ZONE_IF[ZONA_RODAJE_POR_DEFECTO]!,
+  if_sin_mezcla: ifDeLaZona(ZONA_RODAJE_POR_DEFECTO)!,
   factor_carga_transicion: VOLUMEN_DESCARGA_MEDIDO_P8,
   prioridades_que_chocan: ["A"],
   fase_si_en_blanco: "base",

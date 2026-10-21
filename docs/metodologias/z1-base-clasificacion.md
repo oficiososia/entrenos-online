@@ -57,7 +57,28 @@ vive en **Z2** y la alta intensidad en **Z6–Z8**):
 **Consecuencia:** la reclasificación por **función × volumen** aplica a **Z1 y Z2** del catálogo (la
 macro-Z1). **Z3–Z8 mantienen el molde actual** `objetivo × nivel` (son zonas de calidad).
 
-> **Anclaje fijado — y ya es la fuente de verdad del código.** La tabla canónica `zone_definitions`
+> **CAMBIO DE DOCTRINA, 21-oct-2026 — leer antes que el resto de esta sección.** El entrenador
+> adoptó las zonas de Cejuela tal cual (migración `20261021120000_zonas_cejuela_por_deporte.sql`,
+> brief `docs/investigacion/zonas-cejuela.md`). Lo que cambia frente a lo de abajo:
+>
+> 1. **Z2 ya no es «Aeróbico base»: es el UMBRAL AERÓBICO** (VT1 está DENTRO de Z2, no en su techo),
+>    una banda estrecha: carrera 0,86-0,90, bici 0,73-0,78, natación 0,82-0,85 del umbral.
+> 2. **El rodaje fácil es Z1** («Aeróbico extensivo»: carrera 0,60-0,86, bici 0,60-0,73, natación
+>    0,60-0,82). Z1 no es «recuperación mínima»: es el grueso del volumen. Sus rodajes del catálogo
+>    ya lo escribían así («40' suaves + 6x40" progresivos» está en Z1).
+> 3. **Z4 = 0,98-1,02** en los tres deportes (antes 0,94-1,05), y **Z6 = VO2max** como hito.
+> 4. La tabla de abajo (macro-Z1 = Z1+Z2 con VT1 en el techo de Z2) queda como APROXIMACIÓN: una
+>    parte de Z2 cae ya por encima de VT1. La reclasificación por **función × volumen** sigue
+>    valiendo para Z1; Z2 pasa a ser una zona de calidad ligera (umbral aeróbico), no relleno.
+>
+> **Lo que NO se ha cambiado y depende de él:** las plantillas de reparto
+> (`methodology_zone_templates`) ponen el 50-70 % del tiempo en Z2 (Cejuela base: Z1 18 % · Z2
+> 70 %), y el planificador semanal y su generador mandan los rodajes y los largos a Z2
+> («RODAJES AERÓBICOS / LONG: Z2 puro. NUNCA en Z1», `app/api/ai/generate-week-v2/route.ts`;
+> `endurance`/`long` → Z2 en `lib/ai/week-planner.ts`). Con la Z2 nueva eso prescribe el grueso
+> del volumen a VT1. Ver el informe del cambio para la propuesta.
+>
+> **Anclaje de antes (hasta el 21-oct-2026).** La tabla canónica `zone_definitions`
 > (`supabase/migrations/20260528000000_athlete_thresholds_and_zones.sql`) define Z4 "Umbral" cruzando el
 > **1.0** (= VT2) y Z2 "Aeróbico base" terminando en **0.850** (= VT1, frontera Z2/Z3). Por tanto el
 > anclaje del entrenador (VT1 = techo de Z2, VT2 = techo de Z4) **coincide exactamente** con el esquema

@@ -159,7 +159,7 @@ import {
   GENERATED_NEW_MARKER,
 } from "./generated-session-note";
 import { PATH_B_MAX_GENERATED_SESSIONS, PATH_B_MIN_ZONE } from "./path-b-config";
-import { ZONE_IF } from "./target-tss";
+import { ifDeLaZona } from "@/lib/zones";
 import { exponenteDelIf } from "@/lib/planning/doctrina-carga";
 import { formatShortDate, shiftIso, todayIso } from "./utils";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
@@ -622,25 +622,24 @@ export type AssignResult =
 
 /**
  * IF representativo para PONDERAR el peso de una sesión en el reparto del TSS
- * semanal (`sessWeight`). La tabla es la FUENTE ÚNICA `ZONE_IF` de
- * target-tss.ts (Coggan); aquí solo vive la política de fallback de ESTE
- * consumidor, que se preserva tal cual era:
+ * semanal (`sessWeight`). El IF es `ifDeLaZona` (lib/zones.ts, el centro de la
+ * banda de la zona en SU deporte); aquí solo vive la política de fallback de
+ * ESTE consumidor:
  *
- *  · `zoneCode === null` → Z2 (0.7): una celda sin zona se trata como
- *    endurance, el centro de gravedad del catálogo.
- *  · zona desconocida → 0.7 EN SILENCIO (el mismo número, pero por el `?? 0.7`
- *    final). Deliberado en cuanto a que la sesión debe pesar ALGO — si pesara
- *    0 desaparecería del reparto de TSS —, PERO ojo: si mañana entra una zona
- *    nueva al catálogo sin añadirla a ZONE_IF, sus sesiones pesarán como Z2
- *    sin que nadie lo vea. Su hermana `computeZoneWeightedTss` (target-tss.ts)
- *    eligió lo contrario: excluir la zona ilegible y renormalizar. Las dos
- *    políticas están pinneadas por test; si quieres cambiar esta, cambia el
- *    test a la vez.
+ *  · `zoneCode === null` → el IF del RODAJE, Z1: una celda sin zona se trata
+ *    como un rodaje (desde el 21-oct-2026 el rodaje es Z1; antes era Z2).
+ *  · zona ilegible → también el IF de Z1, en silencio. Deliberado: la sesión
+ *    debe pesar ALGO —si pesara 0 desaparecería del reparto de TSS—. Su hermana
+ *    `computeZoneWeightedTss` (target-tss.ts) eligió lo contrario: excluir la
+ *    zona ilegible y renormalizar. Las dos políticas están pinneadas por test.
  *
  * Exportada solo para poder pinnearla por test (assign-catalog-workouts.test.ts).
  */
-export function zoneIfForSessionWeight(zoneCode: string | null): number {
-  return ZONE_IF[zoneCode ?? "Z2"] ?? 0.7;
+export function zoneIfForSessionWeight(
+  zoneCode: string | null,
+  disciplina?: string | null,
+): number {
+  return ifDeLaZona(zoneCode ?? "Z1", disciplina) ?? ifDeLaZona("Z1", disciplina)!;
 }
 
 /** Ajustes del reparto de días. Ausentes = los mismos que usa `scheduleWeek`. */
@@ -1792,7 +1791,7 @@ export async function assignCatalogWorkouts(
     const hPerSess = nS > 0 ? (durHByMicroDisc.get(k) ?? 0) / nS : 0;
     // El peso es el TSS relativo de la sesión: IF² y, en natación, IF³ (sTSS,
     // `exponenteDelIf`) — el mismo TSS con el que se cuenta lo hecho.
-    const iff = zoneIfForSessionWeight(zoneCode);
+    const iff = zoneIfForSessionWeight(zoneCode, discCodeById.get(discId));
     return Math.max(0.01, hPerSess * iff ** exponenteDelIf(discCodeById.get(discId)));
   };
   const rows: Array<{

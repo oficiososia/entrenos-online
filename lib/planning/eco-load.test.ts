@@ -113,15 +113,18 @@ describe("factor de disciplina (a)", () => {
 /* -------------------------------------------------------------------------- */
 
 describe("ponderación exponencial por zona (b)", () => {
-  it("Z6 pesa 10× más que Z1 por minuto (20 vs 2)", () => {
+  // Valores por zona = la Tabla 2 publicada de Cejuela-Anta & Esteve-Lanao
+  // 2011 (Z1..Z8 = 1, 2, 3, 4, 6, 9, 15, 50), decisión del 21-oct-2026. Antes
+  // la escala inventada daba Z5 = 12 y Z6 = 20.
+  it("Z6 pesa 9× más que Z1 por minuto (9 vs 1)", () => {
     // 30 min Z1 carrera: 30 × 1 × 1.0 = 30 ECO
     const thirtyMinZ1: WorkoutStructure = {
       version: 1,
       steps: [{ type: "interval", target: { zone: "Z1" }, duration_s: 1800 }],
     }
     const ecoZ1 = ecoForStructure(thirtyMinZ1, "carrera") // 30
-    const ecoZ6 = ecoForStructure(thirtyMinZ6, "carrera") // 30 × 20 = 600
-    expect(ecoZ6 / ecoZ1).toBeCloseTo(20, 1) // ratio de valores: 20 / 1 = 20
+    const ecoZ6 = ecoForStructure(thirtyMinZ6, "carrera") // 30 × 9 = 270
+    expect(ecoZ6 / ecoZ1).toBeCloseTo(9, 1) // ratio de valores: 9 / 1 = 9
   })
 
   it("misma duración: Z5 pesa más que Z2 (exponencial)", () => {
@@ -131,14 +134,14 @@ describe("ponderación exponencial por zona (b)", () => {
       steps: [{ type: "interval", target: { zone: "Z2" }, duration_s: 1800 }],
     }
     const ecoZ2 = ecoForStructure(thirtyMinZ2, "carrera") // 60
-    const ecoZ5 = ecoForStructure(thirtyMinZ5, "carrera") // 30 × 12 = 360
+    const ecoZ5 = ecoForStructure(thirtyMinZ5, "carrera") // 30 × 6 = 180
     expect(ecoZ5).toBeGreaterThan(ecoZ2 * 2)              // Z5 > 2× Z2 (exponencial)
-    expect(ecoZ5).toBe(360)
+    expect(ecoZ5).toBe(180)
     expect(ecoZ2).toBe(60)
   })
 
-  it("30 min Z6 carrera = 600 ECO (30 min × 20 × 1.0)", () => {
-    expect(ecoForStructure(thirtyMinZ6, "carrera")).toBe(600)
+  it("30 min Z6 carrera = 270 ECO (30 min × 9 × 1.0)", () => {
+    expect(ecoForStructure(thirtyMinZ6, "carrera")).toBe(270)
   })
 })
 
@@ -402,10 +405,12 @@ describe("plannedEcoFromZonePct", () => {
     const ecoPerHourBike = r.byDiscipline.ciclismo! / 8
     expect(ecoPerHourRun).toBeGreaterThan(ecoPerHourBike)
 
-    // El total debe ser suma de las tres disciplinas
-    expect(r.totalEco).toBe(
-      r.byDiscipline.natacion! + r.byDiscipline.ciclismo! + r.byDiscipline.carrera!
-    )
+    // El total debe ser suma de las tres disciplinas — salvo el redondeo: el
+    // total se redondea una vez y cada disciplina por su cuenta. Con la tabla
+    // publicada (21-oct-2026) sale 365,4 + 487,2 + 365,4 = 1.218,0 contra
+    // 365 + 487 + 365 = 1.217. Con la escala vieja cuadraba por casualidad.
+    const suma = r.byDiscipline.natacion! + r.byDiscipline.ciclismo! + r.byDiscipline.carrera!
+    expect(Math.abs(r.totalEco - suma)).toBeLessThanOrEqual(1)
 
     // byZone debe tener las mismas zonas del TID
     expect(Object.keys(r.byZone).sort()).toEqual(["Z1", "Z2", "Z3", "Z4", "Z5"].sort())
@@ -417,8 +422,10 @@ describe("plannedEcoFromZonePct", () => {
     // Coherencia: carrera 3h pesa mas que natacion 4h (factor 1.0 vs 0.75)
     // carrera = 3h × factor1.0; natacion = 4h × factor0.75
     // Si TID igual: 3×1.0=3 vs 4×0.75=3 → deben ser iguales
-    // (ambos valen 3 unidades de factor-hora)
-    expect(r.byDiscipline.carrera).toBe(r.byDiscipline.natacion)
+    // (ambos valen 3 unidades de factor-hora). ±1 por el redondeo: con la
+    // tabla publicada (21-oct-2026) los dos salen 365,4 y el coma flotante
+    // puede caer a un lado u otro del entero.
+    expect(Math.abs(r.byDiscipline.carrera! - r.byDiscipline.natacion!)).toBeLessThanOrEqual(1)
   })
 
   it("resultado es entero (redondeo)", () => {

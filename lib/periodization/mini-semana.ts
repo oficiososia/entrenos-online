@@ -97,12 +97,16 @@ export const DURACION_MAXIMA_S = 12 * 3600;
  * nombre, nunca un número suelto en el código.
  */
 export const PARAMETROS_MINI_SEMANA = {
-  /** La zona con la que entra una larga heredada de la temporada (§4.5). */
-  zonaDeLaLargaHeredada: "Z2" as ZoneCode,
-  /** La zona que se entiende si él no pone ninguna, por tipo (§4.1). `series` no tiene. */
+  /**
+   * La zona con la que entra una larga heredada de la temporada (§4.5). Z1
+   * desde el 21-oct-2026 (decisión del entrenador: en Cejuela el rodaje y el
+   * largo son Z1; Z2 es el umbral aeróbico). Antes, Z2.
+   */
+  zonaDeLaLargaHeredada: "Z1" as ZoneCode,
+  /** La zona que se entiende si él no pone ninguna, por tipo (§4.1). `series` no tiene. Suave y larga en Z1 (21-oct-2026). */
   zonaPorDefecto: {
-    suave: ["Z2"],
-    larga: ["Z2"],
+    suave: ["Z1"],
+    larga: ["Z1"],
     tecnica: ["Z1", "Z2"],
     series: [],
     gym: [],

@@ -164,14 +164,18 @@ describe("fetchAthletesList — visibilidad de atletas de prueba", () => {
 
   it("degrada a 'sin filtrar' si la columna is_test aún no existe (pre-deploy)", async () => {
     setup({
+      // El listado y los tres contadores salen A LA VEZ (con filtro, los cuatro
+      // fallan); después llegan los reintentos sin filtro —el del listado y los
+      // de activos y total—, en el orden en que contesta cada uno: por eso las
+      // tres respuestas de reintento sirven para cualquiera de ellos.
       athletes: [
         { data: null, error: MISSING_COLUMN_ERROR }, // listado con filtro → falla
-        { data: [REAL_ATHLETE], error: null }, // reintento sin filtro → OK
         { count: null, error: MISSING_COLUMN_ERROR }, // activos con filtro
-        { count: 14, error: null }, // activos sin filtro
         { count: null, error: MISSING_COLUMN_ERROR }, // total con filtro
-        { count: 14, error: null }, // total sin filtro
         { count: null, error: MISSING_COLUMN_ERROR }, // de prueba → 0, sin reintento
+        { data: [REAL_ATHLETE], count: 14, error: null }, // reintentos sin filtro → OK
+        { data: [REAL_ATHLETE], count: 14, error: null },
+        { data: [REAL_ATHLETE], count: 14, error: null },
       ],
     });
     const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});

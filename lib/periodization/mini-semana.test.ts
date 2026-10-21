@@ -59,10 +59,11 @@ describe("herencia (decisión 8)", () => {
     { disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 6 },
     { disciplineCode: "carrera", slotKind: "calidad", dayOfWeek: 2 },
   ];
-  it("la temporada traducida: larga → larga Z2; calidad → series sin zona; en el día, la larga primero", () => {
+  // suave y larga → Z1 por defecto desde el 21-oct-2026 (en Cejuela el rodaje es Z1).
+  it("la temporada traducida: larga → larga Z1; calidad → series sin zona; en el día, la larga primero", () => {
     expect(sesionesDesdeLosPines(TEMPORADA, () => "id").map((x) => [x.dia, x.orden, x.disciplina, x.tipo, x.zonas])).toEqual([
       [2, 0, "carrera", "series", []],
-      [6, 0, "ciclismo", "larga", ["Z2"]],
+      [6, 0, "ciclismo", "larga", ["Z1"]],
       [6, 1, "carrera", "series", []],
     ]);
   });
@@ -177,7 +178,7 @@ describe("textos y resumen", () => {
   });
   it("zonas efectivas: las suyas o las del tipo por defecto", () => {
     expect(zonasEfectivas({ tipo: "series", zonas: ["Z4"] })).toEqual(["Z4"]);
-    expect(zonasEfectivas({ tipo: "suave", zonas: [] })).toEqual(["Z2"]);
+    expect(zonasEfectivas({ tipo: "suave", zonas: [] })).toEqual(["Z1"]); // suave y larga → Z1 por defecto desde el 21-oct-2026 (en Cejuela el rodaje es Z1)
     expect(zonasEfectivas({ tipo: "series", zonas: [] })).toEqual([]);
   });
   it("resumen: por deporte, duración puesta, días de entreno y los de más", () => {
@@ -198,7 +199,7 @@ describe("repartoPorZona — la regla única del reparto (19-oct-2026)", () => {
       { zona: "Z4", fraccion: 0.5 },
       { zona: "Z6", fraccion: 0.5 },
     ]);
-    expect(repartoPorZona({ tipo: "suave", zonas: [] })).toEqual([{ zona: "Z2", fraccion: 1 }]);
+    expect(repartoPorZona({ tipo: "suave", zonas: [] })).toEqual([{ zona: "Z1", fraccion: 1 }]);
     expect(repartoPorZona({ tipo: "series", zonas: [] })).toEqual([]);
   });
 });

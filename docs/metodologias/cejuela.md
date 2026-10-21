@@ -4,9 +4,10 @@
 
 > **Naturaleza de este documento.** Casi todos los números aquí recogidos provienen de
 > estudios **revisados por pares** de Cejuela y colaboradores (ver Fuentes), no de
-> opinión de coaching. Las fichas de sesión individuales y la tabla exacta de valores
-> de zona del modelo ECO NO son públicas (están en su app *All In Your Mind* y su libro
-> *Manual para Entrenar Deportes de Resistencia*). Lo aquí recogido es su **MARCO**
+> opinión de coaching. Las fichas de sesión individuales NO son públicas (están en su
+> app *All In Your Mind* y su libro *Manual para Entrenar Deportes de Resistencia*). La
+> tabla de puntos ECO por zona **sí lo es** (Cejuela-Anta & Esteve-Lanao 2011, Tabla 2;
+> corregido el 21-oct-2026, ver `docs/investigacion/zonas-cejuela.md`). Lo aquí recogido es su **MARCO**
 > (zonas, distribución por fase, volúmenes, cuantificación de carga), citable y editable
 > por el entrenador. Cuando un dato sea secundario o inferido, se marca explícitamente.
 
@@ -76,9 +77,12 @@ el modelo ECO (abajo) y por qué la distribución medida por *carga* difiere tan
 medida por *tiempo*.
 
 > **Nota de consistencia con el código.** El motor (`lib/planning/zone-distribution.ts`)
-> opera internamente sobre un eje de **8 bandas Z1–Z8** y usa una tabla de valores de
-> zona **exponencial APROXIMADA** (Z1=1, Z2=2, Z3=4, Z4=8, Z5=12, Z6=20, Z7=30, Z8=45),
-> documentada como aproximación porque la tabla exacta 1–50 de Cejuela es propietaria.
+> opera internamente sobre un eje de **8 bandas Z1–Z8** —las 8 zonas de Cejuela, con
+> Z2 = VT1, Z4 = VT2 y Z6 = VO2max como hitos, y bordes en % del umbral propios de cada
+> deporte (`zone_definitions`, migración `20261021120000_zonas_cejuela_por_deporte.sql`)—
+> y usa la tabla **publicada** de puntos ECO por zona (Z1..Z8 = 1, 2, 3, 4, 6, 9, 15, 50;
+> Cejuela-Anta & Esteve-Lanao 2011, Tabla 2). Hasta el 21-oct-2026 usaba una escala
+> inventada (1, 2, 4, 8, 12, 20, 30, 45) porque se creía que la tabla no se publicaba.
 > Para la TID y la doctrina, esas 8 bandas se reagrupan en las **3 macro-zonas** de
 > arriba (Z1≤VT1, Z2 entre umbrales, Z3≥VT2). No confundir la "Z2/Z3" macro de este
 > documento con la "Z2/Z3" de 8 bandas del código: son ejes distintos que conviven.
@@ -103,16 +107,20 @@ ECO = Σ_zona [ tiempo (min) en la zona × valor de la zona (escala 1–50) × f
 
 El factor inferior del ciclismo refleja que **1 h de carrera ≈ 2 h de bici** en estrés
 fisiológico equivalente. En **transiciones** se añade un recargo: **+0,10 (bici)** y
-**+0,15 (carrera)** para capturar el sobrecoste del cambio de disciplina.
+**+0,15 (carrera)** para capturar el sobrecoste del cambio de disciplina (**confirmado**
+en el paper original, Tabla 3; el motor aún no lo aplica: `TRANSITION_COST = 0` en
+`lib/workouts/brick-split.ts`).
 
 **Variante subjetiva (ECS).** Existe un "Equivalente de Carga Subjetiva" que contrasta
 el **RPE percibido** por el atleta con el ECO calculado objetivamente. La divergencia
 entre ambos es señal de fatiga, mala recuperación o error de prescripción.
 
-**Los valores exactos de la escala 1–50 por zona son del paper original (2011) y NO se
-publican en abierto.** El motor usa una aproximación exponencial monótona (ver nota de
-consistencia arriba), coherente con la "ponderación exponencial" descrita por Cejuela
-pero NO idéntica a su tabla propietaria.
+**Los puntos ECO por minuto de cada zona están publicados** en el paper original
+(Cejuela-Anta & Esteve-Lanao 2011, Tabla 2, «Zones and Zone Scores leading to rough
+Objective Load Equivalents»): **Z1 = 1 · Z2 = 2 · Z3 = 3 · Z4 = 4 · Z5 = 6 · Z6 = 9 ·
+Z7 = 15 · Z8 = 50**. Son los del motor desde el 21-oct-2026 (`ECO_ZONE_VALUE`,
+`lib/planning/zone-distribution.ts`, el único sitio). Este documento decía antes que la
+tabla no se publicaba: era falso.
 
 ### ECO vs horas vs TSS
 
@@ -352,10 +360,11 @@ Punto doctrinal central, fácil de malinterpretar:
 
 ## Huecos y cautelas
 
-- **Datos privados.** La tabla exacta de valores 1–50 por zona del modelo ECO y las
-  fichas de sesión están en AIYM/su libro, **no en abierto**. El motor usa una
-  aproximación exponencial documentada como tal; los ratios ECO calculados por el motor
-  son **coherentes en forma** con Cejuela pero **no idénticos** a su escala propietaria.
+- **Datos privados.** Las fichas de sesión están en AIYM/su libro, **no en abierto**.
+  La tabla de puntos ECO por zona SÍ es pública (paper 2011, Tabla 2) y es la del motor.
+  Lo que sigue sin publicar son los bordes de las zonas de carrera y bici en % del
+  umbral: los de la app son la decisión del entrenador del 21-oct-2026 sobre los hitos
+  medidos en su grupo (`docs/investigacion/zonas-cejuela.md` §3 y §6).
 - **n bajo.** Varios estudios clave son *case studies* o muestras pequeñas (Tokio 2020
   n=1; Half-Ironman n=6/7; U23 n=3). Tienen **alta validez interna** (medición real,
   atletas reales de élite) pero **baja generalización**: describen lo que hacen atletas

@@ -181,8 +181,12 @@ PLANIFICACIÓN; nunca lo inventes. Si falta, pregunta o pide que abran una perio
 
 /** Común: vale para cualquier propuesta con zonas, no solo para la Foto. */
 const MODELO_DE_ZONAS = `
-MODELO DE ZONAS — opera SIEMPRE en el modelo de 8 zonas del app:
-- Z1-Z2 = aeróbico fácil. Z3-Z4 = tempo/umbral. Z5+ = VO2max y arriba.
+MODELO DE ZONAS — opera SIEMPRE en el modelo de 8 zonas del app (las de Cejuela; Z2, Z4 y Z6
+son los hitos):
+- Z1 = aeróbico extensivo (el rodaje fácil, el grueso del volumen). Z2 = umbral aeróbico (VT1).
+  Z3 = entre umbrales. Z4 = umbral anaeróbico (VT2). Z5 = supraumbral. Z6 = VO2max.
+  Z7 = capacidad láctica. Z8 = potencia láctica.
+- Para repartir: Z1-Z2 = la parte baja; Z3-Z4 = tempo/umbral; Z5+ = la parte alta.
 - NUNCA lo confundas con la "Z2" del modelo de 3 zonas de la investigación (allí Z2 = umbral
   medio/duro). Error clásico: meter trabajo de umbral (Z3-Z4) creyendo que es "lo alto del
   polarizado". No lo hagas.

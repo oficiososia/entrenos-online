@@ -552,7 +552,11 @@ const DEFAULT_QUALITY_FRACTION = 0.25;
  * metodología por defecto, esta tabla se vuelve a medir con la misma consulta.
  * Lo que no puede volver a pasar es que el % declarado no entre en el cálculo.
  */
-export const REFERENCE_AEROBIC_PCT: Readonly<Record<string, number>> = { Z1: 18, Z2: 70 };
+// RE-MEDIDO el 21-oct-2026 tras la migración 20261021130000 (el rodaje pasa a
+// Z1): la fila `cejuela` base `all` queda en Z1 70 · Z2 18. Este valor solo lo
+// lee `AEROBIC_SESSION_DURATION`, que lo sobrescribe entero con
+// `DURACION_TIPICA_SESION_AEROBICA` (doctrina-z1.ts): no mueve ningún reparto.
+export const REFERENCE_AEROBIC_PCT: Readonly<Record<string, number>> = { Z1: 70, Z2: 18 };
 
 /** Cuota de calidad (Σ % de Z3+) del reparto de referencia, por fase del PLAN. */
 export const REFERENCE_QUALITY_SHARE_PCT: Readonly<Record<string, number>> = {
