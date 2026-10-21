@@ -219,11 +219,23 @@ function formatStep(
   return `- ${cue}${magnitude}${target ? ` ${target}` : ""}${descanso}${comment}`;
 }
 
+/** Los pasos de unas series con sus repeticiones interiores desplegadas (un solo nivel). */
+function desplegados(steps: ReadonlyArray<Step>): Step[] {
+  return steps.flatMap((s) =>
+    s.type === "repeat"
+      ? Array.from({ length: Math.max(1, s.reps ?? 1) }, () => desplegados(s.children ?? [])).flat()
+      : [s],
+  );
+}
+
 /**
- * Aplana el árbol a bloques de su formato. Su sintaxis no anida
- * repeticiones, así que un `2x(8x50)` se expande a dos bloques `8x`
- * consecutivos — que es exactamente lo que su desarrollador recomienda hacer
- * a mano.
+ * Aplana el árbol a bloques de su formato. Su sintaxis no anida repeticiones
+ * («Nested repeats are not supported», su guía), así que el bucle EXTERIOR se
+ * queda como `Nx` y lo de dentro se despliega en un solo nivel:
+ * `3x(2x(100 + 3x50) + 200)` es `3x` con 100·50·50·50·100·50·50·50·200. Antes
+ * se desplegaba el exterior (tres veces todo, con bloques `1x` de ruido): el
+ * mismo entreno, pero el reloj contaba 18 bloques en vez de 3 series. Una
+ * repetición de una sola vez (`1x`) no es un bloque: sus pasos van sueltos.
  */
 function flatten(
   steps: ReadonlyArray<Step>,
@@ -234,16 +246,19 @@ function flatten(
   for (const step of steps) {
     if (step.type === "repeat") {
       const reps = step.reps ?? 1;
-      const children = step.children ?? [];
-      const hasNestedRepeat = children.some((c) => c.type === "repeat");
+      const hijos = step.children ?? [];
 
-      if (hasNestedRepeat) {
-        // Anidado: expandimos el bucle exterior repitiendo su contenido.
-        for (let i = 0; i < reps; i++) {
-          flatten(children, discipline, definitions, out);
-        }
+      if (reps <= 1) {
+        flatten(hijos, discipline, definitions, out);
         continue;
       }
+      // Solo bloques dentro (`2x(8x50)`): se repiten los bloques, que quedan
+      // como él los agrupó (dos `8x` seguidos), en vez de un `2x` de 16 líneas.
+      if (hijos.length > 0 && hijos.every((c) => c.type === "repeat")) {
+        for (let i = 0; i < reps; i++) flatten(hijos, discipline, definitions, out);
+        continue;
+      }
+      const children = desplegados(hijos);
 
       const lines = children
         .map((c) => formatStep(c, discipline, definitions))

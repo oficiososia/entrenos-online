@@ -137,6 +137,32 @@ export const SEPARADOR = "## Bloques para intervals.icu";
 /* API                                                                        */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * SU notación y, debajo del `SEPARADOR`, los bloques en el mini-lenguaje de
+ * intervals.icu (`stepsToIcuWorkoutText`). Es la `description` que intervals.icu
+ * convierte en entreno estructurado para el reloj, y el cuerpo del `.txt` que
+ * se descarga: la misma cadena. Sin pasos expresables, la notación a secas.
+ */
+export function cuerpoParaIntervals(input: {
+  descripcion: string;
+  discipline: DisciplineCode;
+  pasos: readonly Step[];
+  definitions?: ZoneDefinitionsByDiscipline;
+  contexto?: string | null;
+}): { cuerpo: string; bloques: string | null } {
+  const descripcion = (input.descripcion ?? "").trim();
+  const bloques = stepsToIcuWorkoutText({
+    steps: input.pasos,
+    discipline: input.discipline as DisciplineKind,
+    definitions: input.definitions,
+    contexto: input.contexto,
+  });
+  const cuerpo = bloques
+    ? [descripcion, SEPARADOR, bloques].filter((p) => p.length > 0).join("\n\n")
+    : descripcion;
+  return { cuerpo, bloques };
+}
+
 /** `.zwo` → `.txt` para las formas que no son XML. */
 function nombreTexto(titulo: string): string {
   return zwoFilename(titulo).replace(/\.zwo$/, ".txt");
@@ -192,16 +218,7 @@ export function ficheroDeEntreno(input: {
   }
 
   // 2. Natación, y lo que el `.zwo` no supo medir: la forma de intervals.icu.
-  const bloques = stepsToIcuWorkoutText({
-    steps: pasos,
-    discipline: discipline as DisciplineKind,
-    definitions,
-    contexto,
-  });
-
-  const cuerpo = bloques
-    ? [descripcion, SEPARADOR, bloques].filter((p) => p.length > 0).join("\n\n")
-    : descripcion;
+  const { cuerpo, bloques } = cuerpoParaIntervals({ descripcion, discipline, pasos, definitions, contexto });
 
   return {
     nombre: nombreTexto(titulo),

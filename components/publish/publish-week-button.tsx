@@ -17,6 +17,7 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { publishWeekToIntervalsIcu } from "@/app/(app)/periodization/publish-icu-actions";
+import { usePonerEstadoIcu } from "@/components/publish/estado-icu";
 
 interface PublishWeekButtonProps {
   periodizationId: string;
@@ -36,10 +37,13 @@ export function PublishWeekButton({
   className,
 }: PublishWeekButtonProps) {
   const [pending, startTransition] = React.useTransition();
+  // El estado de cada sesión que devuelve la publicación, a sus tarjetas.
+  const ponerEstado = usePonerEstadoIcu();
 
   function handleClick() {
     startTransition(async () => {
       const result = await publishWeekToIntervalsIcu(periodizationId, microcycleId);
+      if (result.sesiones) ponerEstado?.(result.sesiones);
       // El mensaje de error viene ya redactado desde la acción: el 403 de
       // "el atleta no te ha aceptado como coach" es accionable y el
       // entrenador tiene que verlo tal cual, no como un "algo ha fallado".

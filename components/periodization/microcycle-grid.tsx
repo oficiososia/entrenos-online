@@ -37,6 +37,7 @@ import {
   formatShortDate,
   hasAthleteFeedback,
   parseDate,
+  todayIso,
 } from "@/lib/periodization/utils";
 import { updateMicrocycleTargetTss } from "@/app/(app)/periodization/actions";
 import { Input } from "@/components/ui/input";
@@ -44,6 +45,8 @@ import { cn } from "@/lib/utils";
 import { DayCell, MarcoDelDia } from "./day-cell";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { PublishWeekButton } from "@/components/publish/publish-week-button";
+import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
+import { EstadoIcuProvider, ResumenIcu, useEstadoIcu } from "@/components/publish/estado-icu";
 import {
   DuplicateWeekDialog,
   type DuplicateWeekTargetOption,
@@ -294,6 +297,11 @@ export function MicrocycleGrid({
   const deMaquina = microcycle.assignments.filter((a) => a.autoria === "maquina").length;
   const total = microcycle.assignments.length;
   const vivida = isWeekLived(microcycle.week_start);
+  // El estado en intervals.icu se lee solo de las semanas que se publican de
+  // verdad: la que está en curso y la siguiente (una lectura allí por semana).
+  const hoy = todayIso();
+  const enCursoOSiguiente = total > 0 && domingo >= hoy && microcycle.week_start <= formatDate(addDays(parseDate(hoy), 7));
+  const estadoIcu = useEstadoIcu(periodizationId, microcycle.id, enCursoOSiguiente);
 
   const tipo = tipoSemana !== undefined ? tipoSemana : microcycle.microcycle_type;
   const etiquetaTipo = microcycleTypeLabel(tipo);
@@ -311,6 +319,7 @@ export function MicrocycleGrid({
   const muestraPrevista = esPrevista && resumenPrevisto != null && resumenPrevisto.tieneContenido;
 
   return (
+    <EstadoIcuProvider valor={estadoIcu}>
     <div ref={fila} data-semana-fila={microcycle.id} data-lunes={microcycle.week_start} data-resaltada={resaltada} className={CLASE_FILA_DE_SEMANA}>
       {anomalia || muestraPrevista ? (
         <div className="flex flex-col gap-1 pl-1">
@@ -366,6 +375,11 @@ export function MicrocycleGrid({
           </div>
           {total > 0 ? (
             <div className={ACCIONES_DE_SEMANA}>
+              <BotonCopiar
+                etiqueta="Copiar semana"
+                texto={() => textoDeAsignaciones(microcycle.assignments, { modo: "lista", delDia: microcycle.assignments })}
+                className={BOTON_DE_SEMANA}
+              />
               <PublishWeekButton
                 periodizationId={periodizationId}
                 microcycleId={microcycle.id}
@@ -393,6 +407,7 @@ export function MicrocycleGrid({
               />
             </div>
           ) : null}
+          <ResumenIcu />
           <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
         </div>
         {days.map((day) => (
@@ -407,6 +422,7 @@ export function MicrocycleGrid({
         ))}
       </div>
     </div>
+    </EstadoIcuProvider>
   );
 }
 

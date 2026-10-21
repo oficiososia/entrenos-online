@@ -13,10 +13,8 @@
 import * as React from "react";
 import { Loader2 } from "lucide-react";
 
-import {
-  componerSesionParaCopiar,
-  type SesionCompletaParaCopiar,
-} from "@/app/(app)/periodization/copiar-sesion-actions";
+import { componerSesionParaCopiar } from "@/app/(app)/periodization/copiar-sesion-actions";
+import type { SesionCompletaParaCopiar } from "@/lib/publish/componer-sesion-core";
 import type { TrainingPeaksDual } from "@/lib/workouts/trainingpeaks-format";
 import {
   formatDuration,

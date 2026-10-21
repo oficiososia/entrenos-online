@@ -35,6 +35,8 @@ import { useTimeline } from "./timeline-context";
 import { quitarConDeshacer } from "./quitar-con-deshacer";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 import { MarcaDelGrupoEnTarjeta } from "@/components/grupos/plan-del-grupo/vinculo-en-el-plan";
+import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
+import { MarcaIcu } from "@/components/publish/estado-icu";
 
 interface AssignmentCardProps {
   assignment: AssignmentRow;
@@ -221,6 +223,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         {/* Plan del grupo: si viene del grupo, si la cambiaste tú, si hay
             conflicto o algo que revisar — a la vista, sin pasar el ratón. */}
         <MarcaDelGrupoEnTarjeta marca={marcaDelGrupo} />
+        <MarcaIcu assignmentId={assignment.id} />
 
         {/* Las acciones a la VISTA (antes solo aparecían al pasar el ratón):
             cada botón es una caja de 24px (FIX D, Review 2.0), el click no
@@ -263,6 +266,12 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           >
             <CircleSlash className="size-3" aria-hidden="true" />
           </button>
+          <BotonCopiar
+            soloIcono
+            etiqueta="Copiar sesión"
+            texto={() => textoDeAsignaciones([assignment], { modo: "sesion" })}
+            className="size-6 p-0 text-muted-foreground/70 [&_svg]:size-3"
+          />
           <button
             type="button"
             onClick={handleQuitar}

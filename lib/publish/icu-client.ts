@@ -23,13 +23,19 @@ import "server-only";
 
 import { bulkEventsPath, type IcuEvent } from "@/lib/publish/icu-payload";
 import { authHeaderFor, type IcuCredential } from "@/lib/intervals/auth";
+import type { EventoDeIcu } from "@/lib/publish/estado-en-icu";
 
 
 const ICU_BASE_URL = "https://intervals.icu";
 
 /** Resultado de publicar una semana. */
 export type IcuPublishResult =
-  | { ok: true; published: number }
+  | {
+      ok: true;
+      published: number;
+      /** Los eventos que su API devuelve (su `Event[]`), para decir el estado de cada sesión. */
+      eventos?: EventoDeIcu[];
+    }
   | { ok: false; reason: "no-api-key" | "rate-limited" | "http-error"; message: string; retryAfterSeconds?: number };
 
 /** Lee la clave del entorno. `null` si no está configurada. */
@@ -132,5 +138,63 @@ export async function publishWeekToIcu(input: {
     };
   }
 
-  return { ok: true, published: events.length };
+  return { ok: true, published: events.length, eventos: eventosDelCuerpo(await response.text().catch(() => "")) };
+}
+
+/** Su respuesta (`Event[]`) → lo que comparamos; lo que no sea un array, nada. */
+function eventosDelCuerpo(cuerpo: string): EventoDeIcu[] | undefined {
+  try {
+    const json: unknown = JSON.parse(cuerpo);
+    return Array.isArray(json) ? (json as EventoDeIcu[]) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Resultado de leer los entrenos de unas fechas de su calendario. */
+export type IcuLecturaResult =
+  | { ok: true; eventos: EventoDeIcu[] }
+  | { ok: false; reason: "no-api-key" | "rate-limited" | "http-error"; message: string };
+
+/**
+ * Los entrenos (categoría WORKOUT) del calendario del atleta entre dos fechas,
+ * ambas incluidas: `GET /api/v1/athlete/{id}/events.json?oldest&newest&category`
+ * (su OpenAPI). Solo LEE. No lanza: un fallo de red es un resultado.
+ */
+export async function leerEventosDeIcu(input: {
+  athleteId: string | number;
+  /** `YYYY-MM-DD`. */
+  oldest: string;
+  newest: string;
+  credential?: IcuCredential;
+  apiKey?: string;
+  fetchImpl?: typeof fetch;
+}): Promise<IcuLecturaResult> {
+  const { athleteId, oldest, newest, fetchImpl = fetch } = input;
+  let credential = input.credential ?? null;
+  if (!credential) {
+    const apiKey = resolveApiKey(input.apiKey);
+    if (!apiKey) return { ok: false, reason: "no-api-key", message: "Falta INTERVALS_ICU_API_KEY." };
+    credential = { kind: "coach-key", apiKey };
+  }
+  const query = new URLSearchParams({ oldest, newest, category: "WORKOUT" });
+  let response: Response;
+  try {
+    response = await fetchImpl(`${ICU_BASE_URL}/api/v1/athlete/${athleteId}/events.json?${query}`, {
+      method: "GET",
+      headers: { Authorization: authHeaderFor(credential), Accept: "application/json" },
+      cache: "no-store",
+    });
+  } catch (err) {
+    const detail = err instanceof Error ? err.message : String(err);
+    return { ok: false, reason: "http-error", message: `No se pudo contactar con intervals.icu (red). ${detail}`.trim() };
+  }
+  if (response.status === 429) {
+    return { ok: false, reason: "rate-limited", message: "intervals.icu ha limitado las peticiones." };
+  }
+  const cuerpo = await response.text().catch(() => "");
+  if (!response.ok) {
+    return { ok: false, reason: "http-error", message: `intervals.icu respondió ${response.status}. ${cuerpo.slice(0, 300)}`.trim() };
+  }
+  return { ok: true, eventos: eventosDelCuerpo(cuerpo) ?? [] };
 }

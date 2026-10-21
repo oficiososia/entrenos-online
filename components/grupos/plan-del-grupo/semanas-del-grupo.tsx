@@ -41,7 +41,9 @@ import {
   SemanasConCabecera,
   useFilaResaltada,
 } from "@/components/periodization/microcycle-grid";
-import { MarcoDelDia } from "@/components/periodization/day-cell";
+import { CLASE_COPIAR_DIA, MarcoDelDia } from "@/components/periodization/day-cell";
+import { BotonCopiar, textoDeHuecos } from "@/components/publish/copiar-para-tp";
+import type { HuecoParaPegar } from "@/lib/publish/sesion-para-pegar";
 import { CLASE_TARJETA_DE_SESION, WorkoutCardBody } from "@/components/periodization/assignment-card";
 import { ResumenDeLaSemana } from "@/components/periodization/resumen-de-la-semana";
 import { EntrenoEntero } from "@/components/periodization/entreno-entero";
@@ -162,6 +164,35 @@ export function SemanasDelGrupo({
   );
 }
 
+/**
+ * Los huecos de un día tal y como se ven (el del grupo, o lo que recibe el
+ * atleta con «Ver como»), listos para copiar a TrainingPeaks. Los que no le
+ * llegan a ese atleta no se copian.
+ */
+function huecosParaPegar(
+  huecos: readonly HuecoVista[],
+  fecha: string,
+  recibe: Record<string, RecibeElAtleta> | null,
+): HuecoParaPegar[] {
+  return huecos.flatMap((h) => {
+    const suyo = recibe ? (recibe[h.id] ?? null) : null;
+    if (suyo?.noLeLlega) return [];
+    const t = tarjetaDeHueco(h, suyo, recibe != null);
+    return [
+      {
+        clave: h.id,
+        fecha,
+        disciplina: h.disciplina,
+        titulo: h.escalera,
+        principal: t.texto,
+        workoutId: suyo ? suyo.workoutId : h.workoutId,
+        duracionPedidaS: h.duracionPedidaS ?? null,
+        marcoEditado: h.marcoEditado ?? null,
+      },
+    ];
+  });
+}
+
 /** UNA semana del grupo: su cabecera (con el total de lo que se ve debajo) y sus siete días. */
 function SemanaDelGrupoFila({
   grupoId,
@@ -221,6 +252,13 @@ function SemanaDelGrupoFila({
             <span className="font-mono tabular-nums text-foreground">{deLaSemana.length}</span>{" "}
             {deLaSemana.length === 1 ? "hueco" : "huecos"}
           </p>
+          {deLaSemana.length > 0 ? (
+            <BotonCopiar
+              etiqueta="Copiar semana"
+              texto={() => textoDeHuecos(dias.flatMap((huecos, d) => huecosParaPegar(huecos, shiftIso(s.weekStart, d), recibe)))}
+              className="h-6 w-fit px-1.5 text-xs pointer-coarse:h-9"
+            />
+          ) : null}
           <DuplicarSemanaDelGrupo
             grupoId={grupoId}
             planId={plan.plan.id}
@@ -239,6 +277,16 @@ function SemanaDelGrupoFila({
               date={fecha}
               fueraDelMes={fueraDelMes(fecha, mes)}
               abierto={huecoAbierto?.microcycleId === s.id && huecoAbierto.dia === dia}
+              accion={
+                huecos.length > 0 ? (
+                  <BotonCopiar
+                    soloIcono
+                    etiqueta="Copiar día"
+                    texto={() => textoDeHuecos(huecosParaPegar(huecos, fecha, recibe))}
+                    className={CLASE_COPIAR_DIA}
+                  />
+                ) : null
+              }
               onAnadir={() =>
                 onAbrirHueco({
                   microcycleId: s.id,

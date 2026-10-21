@@ -159,14 +159,13 @@ describe("lo que guarda «Pide un entreno», corregido", () => {
     const tpMano = workoutToTrainingPeaks(mano.structure, mano.description, "ciclismo");
     expect(tpMano.laps).toMatch(/6'.*Z4/);
 
-    // ── INTERVALS.ICU: el evento con su `.zwo` y su duración.
+    // ── INTERVALS.ICU: el evento con sus pasos en texto y su duración.
     const ev = assignmentToIcuEvent(asignacion(base), null, { medir: medirNotacion });
     expect(ev).not.toBeNull();
     expect(ev!.type).toBe("Ride");
     expect(ev!.description).toContain("3x5' PZ4 r=2' PZ2");
     expect(ev!.moving_time).toBe(3 * (5 + 2) * 60);
-    const zwo = Buffer.from(ev!.file_contents_base64!, "base64").toString("utf8");
-    expect(zwo).toMatch(/<IntervalsT[^>]*Repeat="3"[^>]*OnDuration="300"[^>]*OffDuration="120"/);
+    expect(ev!.description).toContain("3x\n- 5m 98-102%\n- 2m 73-78% intensity=rest");
     const evMano = assignmentToIcuEvent(asignacion(mano), null, { medir: medirNotacion });
     expect(evMano!.moving_time).toBe(4 * (6 + 3) * 60);
   });

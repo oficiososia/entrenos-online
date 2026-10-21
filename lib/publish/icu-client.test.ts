@@ -135,3 +135,26 @@ describe("publishWeekToIcu", () => {
     ).resolves.toMatchObject({ ok: false });
   });
 });
+
+describe("leerEventosDeIcu", () => {
+  it("lee los entrenos de la semana con oldest/newest/category y no lanza en un 500", async () => {
+    const { leerEventosDeIcu } = await import("@/lib/publish/icu-client");
+    const fetchImpl = vi
+      .fn()
+      .mockResolvedValueOnce(response(200, JSON.stringify([{ external_id: "eo-a1", name: "x" }])))
+      .mockResolvedValueOnce(response(500, "boom"));
+    const ok = await leerEventosDeIcu({ athleteId: "i1", oldest: "2026-10-19", newest: "2026-10-25", apiKey: "k", fetchImpl });
+    expect(ok).toEqual({ ok: true, eventos: [{ external_id: "eo-a1", name: "x" }] });
+    const url = String(fetchImpl.mock.calls[0]![0]);
+    expect(url).toBe("https://intervals.icu/api/v1/athlete/i1/events.json?oldest=2026-10-19&newest=2026-10-25&category=WORKOUT");
+    expect(fetchImpl.mock.calls[0]![1].method).toBe("GET");
+    const ko = await leerEventosDeIcu({ athleteId: "i1", oldest: "2026-10-19", newest: "2026-10-25", apiKey: "k", fetchImpl });
+    expect(ko.ok).toBe(false);
+  });
+
+  it("publicar devuelve los eventos que su API respondió, para el estado de cada sesión", async () => {
+    const fetchImpl = vi.fn().mockResolvedValue(response(200, JSON.stringify([{ external_id: "eo-a1" }])));
+    const r = await publishWeekToIcu({ athleteId: 1, events: [EVENT], apiKey: "k", fetchImpl });
+    expect(r).toEqual({ ok: true, published: 1, eventos: [{ external_id: "eo-a1" }] });
+  });
+});

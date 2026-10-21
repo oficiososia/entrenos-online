@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { dayInitial, formatShortDate, parseDate, todayIso } from "@/lib/periodization/utils";
 import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
 import { AssignmentCard } from "./assignment-card";
+import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
 import { useTimeline } from "./timeline-context";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
@@ -56,6 +57,16 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization, 
       encima={isOver}
       abierto={abierto}
       onAnadir={withinPeriodization ? () => openHueco(microcycleId, date) : undefined}
+      accion={
+        ordenadas.length > 0 ? (
+          <BotonCopiar
+            soloIcono
+            etiqueta="Copiar día"
+            texto={() => textoDeAsignaciones(ordenadas, { modo: "lista", delDia: assignments })}
+            className={CLASE_COPIAR_DIA}
+          />
+        ) : null
+      }
     >
       {ordenadas.map((a) => (
         <AssignmentCard key={a.id} assignment={a} draggable={withinPeriodization} />
@@ -63,6 +74,9 @@ export function DayCell({ microcycleId, date, assignments, withinPeriodization, 
     </MarcoDelDia>
   );
 }
+
+/** El botón del día, pequeño en la cabecera del día (su área táctil, 44 px en iPad). */
+export const CLASE_COPIAR_DIA = "-my-1 -mr-1 h-6 gap-1 px-1 text-[11px] text-muted-foreground [&_svg]:size-3";
 
 export function MarcoDelDia({
   ref,
@@ -72,6 +86,7 @@ export function MarcoDelDia({
   encima = false,
   abierto,
   onAnadir,
+  accion,
   children,
 }: {
   ref?: React.Ref<HTMLDivElement>;
@@ -86,6 +101,8 @@ export function MarcoDelDia({
   abierto: boolean;
   /** El «＋»; sin él no se pinta. */
   onAnadir?: () => void;
+  /** Lo que va a la derecha del número del día («Copiar día»). */
+  accion?: React.ReactNode;
   /** Las sesiones del día, ya en su orden. */
   children: React.ReactNode;
 }) {
@@ -126,6 +143,7 @@ export function MarcoDelDia({
           {dayNum === 1 ? formatShortDate(date) : dayNum}
           {isToday ? <span className="ml-1 font-sans text-[10px] uppercase tracking-wider">hoy</span> : null}
         </span>
+        {accion}
       </div>
       <div className="flex flex-col gap-1">{children}</div>
       {onAnadir ? (

@@ -266,3 +266,31 @@ describe("stepsToIcuWorkoutText — el contexto del entrenador llega al reloj", 
     );
   });
 });
+
+describe("stepsToIcuWorkoutText — repeticiones anidadas con pasos sueltos", () => {
+  it("3x(2x(1x100 + 3x50) + 200): el exterior queda como 3x y lo de dentro en un solo nivel, sin bloques 1x", () => {
+    const text = stepsToIcuWorkoutText({
+      discipline: "natacion",
+      steps: [
+        {
+          type: "repeat",
+          reps: 3,
+          children: [
+            {
+              type: "repeat",
+              reps: 2,
+              children: [
+                { type: "repeat", reps: 1, children: [{ type: "interval", distance_m: 100, target: { zone: "Z6" } }] },
+                { type: "repeat", reps: 3, children: [{ type: "interval", distance_m: 50, target: { zone: "Z6" } }] },
+              ],
+            },
+            { type: "rest", distance_m: 200, target: { zone: "Z1" } },
+          ],
+        },
+      ],
+    })!;
+    expect(text.match(/^\d+x$/gm)).toEqual(["3x"]);
+    expect(text.split("\n").filter((l) => l.startsWith("- 50 mtr"))).toHaveLength(6);
+    expect(text.endsWith("- 200 mtr 60-82% Pace intensity=rest")).toBe(true);
+  });
+});

@@ -17,12 +17,20 @@
  *  - **`external_id` estable por assignment**. Con `upsert=true`, republicar la
  *    misma semana ACTUALIZA en vez de duplicar. Sin esto, cada corrección del
  *    plan dejaría sesiones fantasma en el calendario del atleta.
- *  - **El `.zwo` viaja en base64**, en `file_contents_base64`. Es el campo que
- *    documentan y el único que su API lee: mandarlo en claro en `file_contents`
- *    se traga la petición sin error y el entreno aterriza SIN estructura.
- *  - **La descripción viaja SIEMPRE**, haya `.zwo` o no. El fichero lleva la
- *    estructura al reloj; el texto lleva la voz del entrenador, que es lo que
- *    el atleta lee. Son las dos mitades y no se sustituyen.
+ *  - **Los pasos viajan como TEXTO de su «workout builder»** dentro de
+ *    `description`, en los tres deportes (21-oct). Hasta entonces bici y
+ *    carrera llevaban un `.zwo` en `file_contents_base64`, y medido con la
+ *    carrera «16'Z1 4x40" 3x(…) 10'Z1»: el `.zwo` se dejaba fuera los 4x40"
+ *    (paso sin zona → 160 s que no llegaban al reloj), ponía cada zona en su
+ *    punto medio y, en carrera, la escribía como `Power=` —potencia, no ritmo—.
+ *    El texto es su formato documentado (guía de sintaxis del foro oficial:
+ *    `- 1m 102-111% Pace`, `Nx` en su línea, `mtr` para metros, `m` minutos,
+ *    «nested repeats are not supported», los encabezados markdown se ignoran),
+ *    lleva el rango entero de SUS zonas por deporte y no pierde pasos. El
+ *    `.zwo` sigue siendo la descarga para TrainingPeaks (`zwo-export.ts`).
+ *  - **Su notación va SIEMPRE arriba**, y los pasos debajo del separador: los
+ *    pasos llevan la estructura al reloj; su notación, la voz del entrenador,
+ *    que es lo que el atleta lee. Son las dos mitades y no se sustituyen.
  *
  * Nuestra BD sigue siendo la fuente de verdad: aquí solo se traduce. Si mañana
  * hay que cambiar de destino, se cambia este fichero y nada más.
@@ -41,13 +49,12 @@
  * — y nada lo decía. Cero asignaciones usan override, así que la pieza sale
  * siempre del `default_*_session_id` del bloque.
  *
- * Ahora se compone con las MISMAS piezas que el fichero, en el mismo orden que
- * `lib/export/zwo-export.ts`:
- *
- *   `entrenoDeAsignacion` → `unificarEntreno` → `ficheroDeEntreno`
- *
- * y la `description` del evento sale de `fichero.cuerpo` — la misma cadena que
- * el fichero, sin recomponer nada aquí. Es a propósito: dos composiciones
+ * Ahora se compone con las MISMAS piezas que «Copiar» (21-oct): las partes
+ * de `componer-sesion-core.ts` (`opciones.partes`) y la principal servida,
+ * juntas por `piezasDeAsignacion` (`sesion-para-pegar.ts`) →
+ * `unificarEntreno` → `cuerpoParaIntervals` (`fichero-entreno.ts`, el mismo
+ * cuerpo que el `.txt` que se descarga). La notación de arriba es, byte a
+ * byte, lo que él pega en TrainingPeaks. Es a propósito: dos composiciones
  * paralelas para el mismo entreno son la divergencia silenciosa que esta casa
  * ya ha pagado antes.
  *
@@ -88,7 +95,12 @@ import {
   unificarEntreno,
   type MedirNotacion,
 } from "@/lib/publish/entreno-unificado";
-import { ficheroDeEntreno } from "@/lib/publish/fichero-entreno";
+import { cuerpoParaIntervals } from "@/lib/publish/fichero-entreno";
+import {
+  piezasDeAsignacion,
+  seComponeEntera,
+  type PartesCompuestas,
+} from "@/lib/publish/sesion-para-pegar";
 import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
@@ -107,13 +119,16 @@ export interface IcuEvent {
   start_date_local: string;
   type: IcuActivityType;
   name: string;
+  /**
+   * SU notación y, debajo del separador, los pasos en el texto de su «workout
+   * builder» (`cuerpoParaIntervals`): de ahí saca intervals.icu el entreno
+   * estructurado que manda al reloj.
+   */
   description?: string;
-  /** Nombre del `.zwo` adjunto (solo cuando hay estructura). */
-  filename?: string;
-  /** XML del `.zwo` codificado en base64 (el campo que su API lee). */
-  file_contents_base64?: string;
   /** Duración estimada en segundos, si la conocemos. */
   moving_time?: number;
+  /** Bajo techo (rodillo, cinta): su campo `indoor`. Solo cuando su notación lo dice. */
+  indoor?: boolean;
 }
 
 /**
@@ -140,7 +155,18 @@ export interface OpcionesDeEvento {
    * pasa solo: son las de la semana.
    */
   delDia?: ReadonlyArray<AssignmentRow>;
+  /**
+   * Las partes de cada sesión ya compuestas por `componer-sesion-core.ts` (el
+   * MISMO compositor de «Copiar»), por id de asignación. Con ellas, la sesión
+   * sale con lo que él copia: el calentamiento escalado, el resto de una
+   * sesión pedida, el marco del hueco del grupo y la línea de gomas. Sin ellas
+   * (un llamante sin base), por las piezas leídas de `notacionesPorSesion`.
+   */
+  partes?: ReadonlyMap<string, PartesCompuestas | null>;
 }
+
+/** Su notación dice que es bajo techo: rodillo, cinta, Zwift. */
+const BAJO_TECHO = /\b(rodillo|cinta|zwift|indoor)\b/i;
 
 /** Prefijo de nuestros `external_id`, para no chocar con los de otras apps. */
 const EXTERNAL_ID_PREFIX = "eo";
@@ -211,8 +237,11 @@ export function assignmentToIcuEvent(
   phaseName: string | null = null,
   opciones: OpcionesDeEvento = {},
 ): IcuEvent | null {
-  const { notacionesPorSesion, medir, delDia } = opciones;
-  const lineaPrevia = delDia ? lineaDeGomasDelDia(assignment, delDia) : null;
+  const { notacionesPorSesion, medir, delDia, partes } = opciones;
+  const compuesta = partes?.has(assignment.id) && seComponeEntera(assignment) ? (partes.get(assignment.id) ?? null) : undefined;
+  // Con las partes del compositor, la línea de gomas ya viene dentro.
+  const lineaPrevia =
+    compuesta !== undefined ? (compuesta?.lineaDeGomas ?? null) : delDia ? lineaDeGomasDelDia(assignment, delDia) : null;
 
   const meta = buildExportSessionFromAssignment(assignment, phaseName, lineaPrevia);
   if (!meta) return null;
@@ -228,37 +257,34 @@ export function assignmentToIcuEvent(
   const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion, lineaPrevia });
 
   if (entreno) {
-    const unificado = unificarEntreno({
-      piezas: entreno.piezas,
-      medir: medir?.(entreno.discipline),
-    });
+    // Las piezas de «Copiar» cuando el compositor las trajo; si no, las leídas.
+    const piezas = compuesta !== undefined ? piezasDeAsignacion(assignment, compuesta) : entreno.piezas;
+    const unificado = unificarEntreno({ piezas, medir: medir?.(entreno.discipline) });
 
-    const fichero = ficheroDeEntreno({
-      titulo: entreno.titulo,
+    // Su notación arriba (lo que él copia, byte a byte) y debajo los pasos en
+    // el texto de su «workout builder», que es lo que intervals.icu convierte
+    // en entreno estructurado y empuja al reloj. En los TRES deportes: el
+    // `.zwo` adjunto que viajaba antes en bici y carrera se dejaba fuera los
+    // pasos sin zona (los 4x40" de una carrera) y en carrera no dice ritmo
+    // sino potencia (`Power=`); el texto lleva rangos de % del umbral de SUS
+    // zonas por deporte (`ZONAS_POR_DEPORTE`) y la sintaxis documentada.
+    const { cuerpo } = cuerpoParaIntervals({
       descripcion: unificado.descripcion,
       discipline: entreno.discipline,
       pasos: unificado.pasos,
-      // El contexto («subiendo puerto») solo cabe en el formato `icu`, pegado
-      // al primer paso; `ficheroDeEntreno` lo ignora cuando sale `.zwo`, donde
-      // su notación entera —contexto incluido— ya va en la `<description>`.
+      // El contexto («subiendo puerto») va pegado al primer paso.
       contexto: contextoDeEjecucion({
-        description: notacionPrincipalDe(entreno),
+        description: notacionPrincipalDe({ ...entreno, piezas }),
         disciplineCode: entreno.discipline,
       }),
     });
 
-    if (fichero) {
-      // La MISMA cadena que el fichero que él descarga. El título no se repite:
-      // ya viaja en `name`.
-      if (fichero.cuerpo.trim()) evento.description = fichero.cuerpo;
-
-      if (fichero.formato === "zwo") {
-        evento.filename = fichero.nombre;
-        evento.file_contents_base64 = Buffer.from(fichero.contenido, "utf8").toString(
-          "base64",
-        );
+    if (cuerpo.trim()) {
+      // El título no se repite: ya viaja en `name`.
+      evento.description = cuerpo;
+      if (entreno.discipline !== "natacion" && piezas.some((p) => BAJO_TECHO.test(p.notacion ?? ""))) {
+        evento.indoor = true;
       }
-
       const segundos = segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
       if (segundos && segundos > 0) evento.moving_time = segundos;
       return evento;

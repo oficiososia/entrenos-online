@@ -140,3 +140,32 @@ describe("componerSesionParaCopiar · gomas de hombro", () => {
     expect(r.ok).toBe(false);
   });
 });
+
+describe("componerSesionesParaPegar · el día ya en memoria", () => {
+  it("con `primera_de_nado_del_dia` no lee el día: la línea va si es la primera, y no si no", async () => {
+    const { componerSesionesParaPegar } = await import("./copiar-sesion-actions");
+    const r = await componerSesionesParaPegar([
+      { clave: "a", workout_id: 501, assignment_id: ASIGNACION, primera_de_nado_del_dia: true },
+      { clave: "b", workout_id: 501, assignment_id: ASIGNACION, primera_de_nado_del_dia: false },
+    ]);
+    if (!r.ok) throw new Error(r.error);
+    expect(estado.lecturasDelDia).toBe(0);
+    const a = r.data.a!;
+    const b = r.data.b!;
+    if (!a.ok || !b.ok) throw new Error("no compuso");
+    expect(a.data.lineaDeGomas).toBe(LINEA);
+    expect(b.data.lineaDeGomas ?? null).toBeNull();
+  });
+
+  it("un fallo de una sesión no tumba las demás", async () => {
+    const { componerSesionesParaPegar } = await import("./copiar-sesion-actions");
+    estado.falla = true;
+    const r = await componerSesionesParaPegar([
+      { clave: "lee", workout_id: 501, assignment_id: ASIGNACION },
+      { clave: "sabe", workout_id: 501, assignment_id: ASIGNACION, primera_de_nado_del_dia: true },
+    ]);
+    if (!r.ok) throw new Error(r.error);
+    expect(r.data.lee!.ok).toBe(false);
+    expect(r.data.sabe!.ok).toBe(true);
+  });
+});

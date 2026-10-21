@@ -44,11 +44,10 @@ import {
   ZwoExportButton,
 } from "@/components/export/export-buttons";
 import { CopyToTrainingPeaks } from "@/components/library/copy-to-trainingpeaks";
+import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
 import { VistaPreviaEnvio } from "@/components/library/vista-previa-envio";
-import {
-  componerSesionParaCopiar,
-  type SesionCompletaParaCopiar,
-} from "@/app/(app)/periodization/copiar-sesion-actions";
+import { componerSesionParaCopiar } from "@/app/(app)/periodization/copiar-sesion-actions";
+import type { SesionCompletaParaCopiar } from "@/lib/publish/componer-sesion-core";
 import { toast } from "sonner";
 import { useRouter } from "next/navigation";
 
@@ -668,6 +667,11 @@ export function AssignmentDetailSheet({
                       ? "Quitar saltado"
                       : "Saltar"}
                   </Button>
+                  <BotonCopiar
+                    etiqueta="Copiar"
+                    variant="outline"
+                    texto={() => textoDeAsignaciones([assignment], { modo: "sesion" })}
+                  />
                   {editableWorkout ? (
                     <Button
                       variant="outline"
