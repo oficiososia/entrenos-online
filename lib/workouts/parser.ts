@@ -1631,6 +1631,44 @@ function parseLeaf(fragment: string, ctx: Ctx): Step | null {
   return step
 }
 
+/**
+ * Grupo `N x (a/b/c/…)` de TRAMOS CRONOMETRADOS con zona, en orden: la
+ * repetición es la sucesión de tramos, no «esfuerzo/recuperación» alternados.
+ * Texto suyo (carrera, 21-oct-2026):
+ *
+ *     3x(1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1)
+ *
+ * Seis tramos con SU duración y SU zona. Por la vía de siempre (`/` = descanso
+ * del esfuerzo anterior) la lectura se rendía con 6 tramos y, con 4, leía los
+ * Z6 como recuperaciones.
+ *
+ * Disparador ESTRECHO a propósito: al menos 3 tramos y TODOS con tiempo
+ * (`1'`, `30"`, `1'30"`) y zona explícita pegados. Un tramo en Z1 (FC) es la
+ * recuperación (`rest`); cualquier otra zona es esfuerzo (`interval`). Con
+ * menos de 3 tramos (`3x(4'Z4/2')`, `9x(1'Z6/1'Z1)`) o con un tramo sin zona
+ * o sin tiempo devuelve null y manda el camino de siempre.
+ */
+const TRAMO_CRONOMETRADO_RE = /^\d+\s*['"](?:\s*\d+\s*"?)?\s*p?\s*z\s*[1-8]$/i
+
+function tryParseTimedSlashGroup(inner: string): Step[] | null {
+  if (/[();+]|[cC]\//.test(inner)) return null
+  const terms = inner.split("/").map((t) => t.trim())
+  if (terms.length < 3) return null
+  if (!terms.every((t) => TRAMO_CRONOMETRADO_RE.test(t))) return null
+
+  const out: Step[] = []
+  for (const term of terms) {
+    const { zone, metric, body } = parseZoneSuffix(term)
+    const duration_s = parseTimeToken(body)
+    if (!zone || duration_s === undefined) return null
+    const target: Target = { zone }
+    if (metric) target.metric = metric
+    const recuperacion = zone === "Z1" && !metric
+    out.push({ type: recuperacion ? "rest" : "interval", duration_s, target })
+  }
+  return out
+}
+
 /* -------------------------------------------------------------------------- */
 /* Parseo de un segmento (puede ser grupo `(...)` con reps, o leaf)           */
 /* -------------------------------------------------------------------------- */
@@ -1691,7 +1729,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     // cola sigue el camino normal de recuperación tras grupo.
     if (tail.startsWith("/")) tail = tail.slice(1).trim()
 
-    const childSteps = parseSequence(inner, ctx)
+    const childSteps = tryParseTimedSlashGroup(inner) ?? parseSequence(inner, ctx)
 
     // Notación de natación: una salida `c/…` y/o una zona pegadas a la cola del
     // grupo aplican a TODAS las repes del grupo, no son una recuperación de
@@ -1727,6 +1765,18 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
           ctx.warnings.push(`Cola de grupo no parseable: "${tail}"`)
         }
       }
+    }
+
+    /* Un grupo cuyo interior no se ha leído (todo fue a notas) y del que no
+       cuelga NINGUNA recuperación leída NO se convierte en un `repeat` vacío:
+       la estructura sería inválida y se llevaría POR DELANTE los bloques bien
+       leídos que lo rodean (`10'Z1 2x(5'Z2-2'suave) 5'Z1` pasaba de partial a
+       unparsed al abrir la frontera de bloque). El texto ya está en las
+       notas; los demás bloques se conservan. Con recuperación colgando, el
+       camino de siempre queda intacto. */
+    if (childSteps.length === 0 && tailSteps.length === 0) {
+      ctx.degraded = true
+      return []
     }
 
     // El descanso escrito TRAS el grupo va DENTRO del repeat (ver
@@ -2059,7 +2109,7 @@ const BARE_NUMBER_RE = /^\d+(?:\.\d+)?$/
  * pegada (`400Z1`). Un token que empieza por letra (` Z4`, ` r=2'`, ` c/1'30`,
  * ` cuesta 5-7%`, ` PZ6`) NUNCA abre bloque: es cola del anterior.
  */
-const BLOCK_START_RE = /^(?:\d+\s*[x×]\s*\d|\d+\s*['"]|\d+\s*p?\s*z\s*[1-8])/i
+const BLOCK_START_RE = /^(?:\d+\s*[x×]\s*[\d(]|\d+\s*['"]|\d+\s*p?\s*z\s*[1-8])/i
 
 /**
  * FRONTERA ANCHA — SOLO para la segunda pasada de rescate (`rescatarSegmento`).
