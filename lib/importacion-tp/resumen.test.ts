@@ -38,6 +38,7 @@ describe("resumenDeLaPasada", () => {
       sesionesBorradas: 0,
       planificadasBorradas: 0,
       potenciasBorradas: 0,
+      potenciasCompletadas: 0,
     });
     expect(Object.values(r).every((v) => typeof v === "number")).toBe(true);
   });
@@ -50,12 +51,14 @@ describe("resumenDeLaPasada", () => {
       aGuardar,
       conPotenciaViva: 0,
       yaEstaban: 1,
+      aCompletar: 2,
       sinPotencia: 0,
       sinCasar: 0,
     });
     const deCadaAtleta = [entrenos(12), null, entrenos(3)];
     const r = resumenDeLaPasada(pasadaEnSeco([]), deCadaAtleta);
     expect(r.potencias).toBe(15);
+    expect(r.potenciasCompletadas).toBe(4);
     expect(r.potencias).toBe(potenciasQueEntran(deCadaAtleta));
     // Solo .FIT: ninguna fila del CSV, y la potencia apuntada igual.
     expect(r).toMatchObject({ ficheros: 0, hechas: 0, planificadas: 0, potenciasBorradas: 0 });

@@ -173,7 +173,7 @@ describe("guardarEntrenosAction", () => {
   it("casa en el servidor con las sesiones YA guardadas y guarda la potencia con el sello de la importación", async () => {
     await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], false);
     const r = await guardarEntrenosAction(IMP, ATLETA, [entreno("2026-03-01"), entreno("2026-03-09")]);
-    expect(r).toEqual({ ok: true, casan: 1, guardadas: 1, yaEstaban: 0, sinPotencia: 0, sinCasar: 1 });
+    expect(r).toEqual({ ok: true, casan: 1, guardadas: 1, yaEstaban: 0, completadas: 0, sinPotencia: 0, sinCasar: 1 });
     const bd = estado.bd as BdFalsa;
     expect(bd.filas("trainingpeaks_mmp")).toEqual([expect.objectContaining({ importacion_id: IMP, mmp: MMP })]);
   });

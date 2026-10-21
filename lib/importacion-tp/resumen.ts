@@ -23,7 +23,7 @@
  */
 
 import { temporadasConPlanificadas, type PasadaEnSeco } from "./pasada-en-seco";
-import { potenciasQueEntran, type EntrenosDeAtleta } from "./pasada-entrenos";
+import { potenciasQueEntran, potenciasQueSeCompletan, type EntrenosDeAtleta } from "./pasada-entrenos";
 
 export interface ResumenGuardado {
   /** Ficheros que se enseñaron y estaban asignados a un atleta. */
@@ -50,6 +50,8 @@ export interface ResumenGuardado {
   solas: number;
   /** Sesiones a las que se iba a guardar la potencia de sus ficheros de entreno (.FIT). */
   potencias: number;
+  /** Sesiones que ya tenían su potencia y a las que los ficheros iban a COMPLETAR algo (NP, ritmo, MMP más larga). */
+  potenciasCompletadas: number;
   /** Sesiones de TrainingPeaks que borró «Deshacer» (0 mientras la importación está en pie). */
   sesionesBorradas: number;
   /** Días planificados del corpus que borró «Deshacer». */
@@ -71,13 +73,15 @@ export const RESUMEN_VACIO: ResumenGuardado = {
   fundidas: 0,
   solas: 0,
   potencias: 0,
+  potenciasCompletadas: 0,
   sesionesBorradas: 0,
   planificadasBorradas: 0,
   potenciasBorradas: 0,
 };
 
 /** Las cifras de la pasada en seco: la de las filas y la de los ficheros de entreno de cada atleta. */
-export function resumenDeLaPasada(pasada: PasadaEnSeco, entrenos: Iterable<EntrenosDeAtleta | null> = []): ResumenGuardado {
+export function resumenDeLaPasada(pasada: PasadaEnSeco, entrenosDeAtletas: Iterable<EntrenosDeAtleta | null> = []): ResumenGuardado {
+  const entrenos = [...entrenosDeAtletas];
   return {
     ficheros: pasada.atletas.reduce((n, a) => n + a.ficheros.length, 0),
     atletasConFicheros: pasada.atletas.length,
@@ -91,6 +95,7 @@ export function resumenDeLaPasada(pasada: PasadaEnSeco, entrenos: Iterable<Entre
     fundidas: pasada.atletas.reduce((n, a) => n + (a.cruce?.fundidas ?? 0), 0),
     solas: pasada.atletas.reduce((n, a) => n + (a.cruce?.solas ?? 0), 0),
     potencias: potenciasQueEntran(entrenos),
+    potenciasCompletadas: potenciasQueSeCompletan(entrenos),
     sesionesBorradas: 0,
     planificadasBorradas: 0,
     potenciasBorradas: 0,

@@ -26,15 +26,17 @@ export interface CuentaDeEntrenos {
   casan: number;
   /** MMP guardadas ahora. */
   guardadas: number;
-  /** Sesiones que ya tenían su MMP: no se pisan. */
+  /** Sesiones que ya tenían su MMP y no necesitaban nada del fichero: no se pisan. */
   yaEstaban: number;
+  /** Sesiones que ya tenían su fila y a las que el fichero les COMPLETÓ algo (NP, ritmo o MMP más larga). */
+  completadas: number;
   /** Casan, pero el fichero no trae potencia: nada que guardar. */
   sinPotencia: number;
   /** No casan con ninguna sesión guardada. */
   sinCasar: number;
 }
 
-export const CUENTA_DE_ENTRENOS_VACIA: CuentaDeEntrenos = { casan: 0, guardadas: 0, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 };
+export const CUENTA_DE_ENTRENOS_VACIA: CuentaDeEntrenos = { casan: 0, guardadas: 0, yaEstaban: 0, completadas: 0, sinPotencia: 0, sinCasar: 0 };
 
 export type ResultadoGuardarEntrenos = ({ ok: true } & CuentaDeEntrenos) | ({ ok: false; error: string } & CuentaDeEntrenos);
 
@@ -136,6 +138,7 @@ export async function guardarEntrenosEnOrden(
       r0.casan += r.casan;
       r0.guardadas += r.guardadas;
       r0.yaEstaban += r.yaEstaban;
+      r0.completadas += r.completadas;
       r0.sinPotencia += r.sinPotencia;
       r0.sinCasar += r.sinCasar;
       if (j === t.llamadas.length - 1) r0.completo = true;

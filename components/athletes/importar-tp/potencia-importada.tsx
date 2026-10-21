@@ -25,9 +25,9 @@ export interface EstadoDePotencia {
   parada: ParadaDeEntrenos | null;
 }
 
-/** Sesiones a las que se ha guardado la potencia en esta importación. */
+/** Sesiones a las que esta importación ha guardado potencia, o a las que ha completado la que ya tenían. */
 export function potenciasGuardadas(e: EstadoDePotencia | null): number {
-  return e ? e.porAtleta.reduce((n, a) => n + a.guardadas, 0) : 0;
+  return e ? e.porAtleta.reduce((n, a) => n + a.guardadas + a.completadas, 0) : 0;
 }
 
 export function PotenciaImportada({
@@ -39,7 +39,7 @@ export function PotenciaImportada({
   onReintentar: () => void;
   reintentando: boolean;
 }) {
-  const suma = (k: "guardadas" | "yaEstaban" | "sinCasar") => estado.porAtleta.reduce((n, a) => n + a[k], 0);
+  const suma = (k: "guardadas" | "completadas" | "yaEstaban" | "sinCasar") => estado.porAtleta.reduce((n, a) => n + a[k], 0);
   return (
     <div className="flex flex-col gap-2" data-testid="potencia-importada" data-fase={estado.fase}>
       {estado.fase === "trabajando" ? (
@@ -67,6 +67,9 @@ export function PotenciaImportada({
       {estado.fase === "terminado" ? (
         <p className="text-sm" data-testid="total-de-potencia">
           <strong className="font-medium">Potencia guardada de {plural(suma("guardadas"), "sesión", "sesiones")}</strong>
+          {suma("completadas") > 0 ? (
+            <span> · {plural(suma("completadas"), "sesión completada", "sesiones completadas")}</span>
+          ) : null}
           {suma("yaEstaban") > 0 ? <span className="text-muted-foreground"> · {plural(suma("yaEstaban"), "ya estaba", "ya estaban")}</span> : null}
           {suma("sinCasar") > 0 ? (
             <span className="text-muted-foreground"> · {plural(suma("sinCasar"), "fichero sin sesión", "ficheros sin sesión")}</span>
@@ -80,9 +83,16 @@ export function PotenciaImportada({
           {estado.porAtleta.map((a) => (
             <li key={a.atletaId} className="flex flex-wrap items-baseline justify-between gap-2 px-3 py-2">
               <span className="font-medium">{a.nombre}</span>
-              <span className="text-muted-foreground">
-                {plural(a.guardadas, "guardada", "guardadas")} · {plural(a.yaEstaban, "ya estaba", "ya estaban")} ·{" "}
-                {plural(a.sinCasar, "sin sesión", "sin sesión")}
+              <span className="text-muted-foreground" data-testid="potencia-de-atleta">
+                {a.completo || estado.fase !== "trabajando" ? (
+                  <>
+                    {plural(a.guardadas, "nueva", "nuevas")} · {plural(a.completadas, "completada", "completadas")} ·{" "}
+                    {plural(a.yaEstaban, "ya estaba", "ya estaban")} · {plural(a.sinCasar, "sin sesión", "sin sesión")}
+                  </>
+                ) : (
+                  // Las cifras de un atleta llegan al terminar su última llamada: antes serían un «0» que engaña.
+                  "guardando…"
+                )}
               </span>
             </li>
           ))}

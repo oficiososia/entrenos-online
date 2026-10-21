@@ -41,6 +41,41 @@ export interface SesionGuardada extends SesionACasar {
   huella: string;
   /** Ya tiene su MMP guardada (de una importación anterior). */
   conPotencia: boolean;
+  /**
+   * Lo que su fila guardada NO tiene todavía (solo si `conPotencia`): sirve para
+   * anticipar qué completará un ZIP vuelto a dar (`completaLaFila`). Ausente =
+   * no se sabe: nada que completar.
+   */
+  npVacia?: boolean;
+  ritmoVacio?: boolean;
+  /** Duraciones (segundos) que ya tiene su MMP guardada; `null` = fila sin MMP (solo ritmo). */
+  duracionesMmp?: readonly string[] | null;
+}
+
+/** La NP que llega, si es un número razonable (el CHECK de la columna); si no, ninguna. */
+export function npValida(np: unknown): number | null {
+  return typeof np === "number" && Number.isInteger(np) && np > 0 && np < 2000 ? np : null;
+}
+
+/**
+ * ¿Le AÑADE algo el fichero a la fila ya guardada? La misma regla con que el
+ * servidor completa (`completarLoQueFalta`): la NP donde está vacía, el ritmo
+ * donde está vacío y la MMP si trae duraciones que la guardada no tiene. Lo que
+ * la fila ya tiene no cuenta (no se pisa).
+ */
+export function completaLaFila(
+  s: Pick<SesionGuardada, "npVacia" | "ritmoVacio" | "duracionesMmp">,
+  e: Pick<EntrenoLeido, "mmp" | "np" | "ritmo">,
+): boolean {
+  if (e.mmp && npValida(e.np) != null && s.npVacia) return true;
+  if (e.ritmo && s.ritmoVacio) return true;
+  if (e.mmp && s.duracionesMmp !== undefined) {
+    const nuevas = Object.keys(e.mmp);
+    if (s.duracionesMmp === null) return nuevas.length > 0;
+    const tiene = new Set(s.duracionesMmp);
+    return nuevas.some((k) => !tiene.has(k));
+  }
+  return false;
 }
 
 /** Lo que se sabe de un atleta (del cruce). Para uno que aún no existe: nada guardado ni vivo. */
@@ -73,8 +108,10 @@ export interface EntrenosDeAtleta {
   aGuardar: number;
   /** De esos, los de sesiones que ya tienen la potencia por Strava o intervals.icu. */
   conPotenciaViva: number;
-  /** De los que casan, los de una sesión que ya tenía su potencia guardada. */
+  /** De los que casan, los de una sesión que ya tenía su potencia guardada y no necesita nada de ellos. */
   yaEstaban: number;
+  /** De los que casan, los de una sesión con potencia guardada a la que el fichero le COMPLETA algo (NP, ritmo o MMP más larga). */
+  aCompletar: number;
   /** De los que casan, los que no traen potencia ni ritmo (nado, bici sin potenciómetro, carrera sin velocidad). */
   sinPotencia: number;
   /** No casan con ninguna sesión (otro día, otro deporte, otra duración, o la sesión no se importó). */
@@ -90,6 +127,16 @@ export interface EntrenosDeAtleta {
 export function potenciasQueEntran(entrenos: Iterable<EntrenosDeAtleta | null>): number {
   let n = 0;
   for (const e of entrenos) n += e?.aGuardar ?? 0;
+  return n;
+}
+
+/**
+ * A cuántas sesiones ya guardadas se les completará algo, sumando atletas. Es la
+ * cifra de «se completarán N» de la pasada y del resumen.
+ */
+export function potenciasQueSeCompletan(entrenos: Iterable<EntrenosDeAtleta | null>): number {
+  let n = 0;
+  for (const e of entrenos) n += e?.aCompletar ?? 0;
   return n;
 }
 
@@ -165,8 +212,19 @@ export function pasadaDeEntrenos(
   const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
 
   // Las guardadas y las nuevas de los CSV, cada huella una vez (la guardada sabe si ya tiene potencia).
-  const porHuella = new Map<string, SesionACasar & { conPotencia: boolean }>();
-  for (const s of datos.guardadas) porHuella.set(s.huella, { id: s.huella, dia: s.dia, deporte: s.deporte, duracionS: s.duracionS, conPotencia: s.conPotencia });
+  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npVacia" | "ritmoVacio" | "duracionesMmp">>();
+  for (const s of datos.guardadas) {
+    porHuella.set(s.huella, {
+      id: s.huella,
+      dia: s.dia,
+      deporte: s.deporte,
+      duracionS: s.duracionS,
+      conPotencia: s.conPotencia,
+      npVacia: s.npVacia,
+      ritmoVacio: s.ritmoVacio,
+      duracionesMmp: s.duracionesMmp,
+    });
+  }
   for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });
   const sesiones = [...porHuella.values()];
 
@@ -195,6 +253,7 @@ export function pasadaDeEntrenos(
     aGuardar: 0,
     conPotenciaViva: 0,
     yaEstaban: 0,
+    aCompletar: 0,
     sinPotencia: 0,
     sinCasar: 0,
   };
@@ -205,8 +264,11 @@ export function pasadaDeEntrenos(
       return;
     }
     r.casan++;
-    if (porHuella.get(id)?.conPotencia) r.yaEstaban++;
-    else if (!e.mmp && !e.ritmo) r.sinPotencia++;
+    const guardada = porHuella.get(id);
+    if (guardada?.conPotencia) {
+      if (completaLaFila(guardada, e)) r.aCompletar++;
+      else r.yaEstaban++;
+    } else if (!e.mmp && !e.ritmo) r.sinPotencia++;
     else {
       r.aGuardar++;
       if (conVivaConPotencia.has(id)) r.conPotenciaViva++;

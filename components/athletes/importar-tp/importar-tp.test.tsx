@@ -124,6 +124,7 @@ const RESUMEN = {
   fundidas: 0,
   solas: 0,
   potencias: 0,
+  potenciasCompletadas: 0,
   sesionesBorradas: 0,
   planificadasBorradas: 0,
   potenciasBorradas: 0,
@@ -1371,7 +1372,7 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
 
   it("importar: apunta la importación y manda SOLO lo que casa y su MMP; el resultado lo cuenta", async () => {
     aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
-    guardarEntrenosAction.mockResolvedValue({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, sinPotencia: 0, sinCasar: 1 });
+    guardarEntrenosAction.mockResolvedValue({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, completadas: 0, sinPotencia: 0, sinCasar: 1 });
     pintar();
     await elegirFicheros(zipDeEntrenos());
     await waitFor(() => expect(boton().disabled).toBe(true));
@@ -1401,11 +1402,42 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
     expect(total.textContent).toMatch(/Potencia guardada de 1 sesión · 1 ya estaba · 1 fichero sin sesión/);
   });
 
+  it("reimportar un ZIP cuyas sesiones YA tenían potencia: la pasada anticipa «se completarán» y los ficheros SÍ viajan", async () => {
+    // Las tres sesiones ya están con su MMP: 9 y 10 sin NP (se completan), la del 12 con todo.
+    const completa = (d: string, falta: boolean) => ({ ...guardada(d, true), npVacia: falta, ritmoVacio: false, duracionesMmp: ["5", "10", "30", "60", "120", "300", "600"] });
+    cruceAction.mockImplementation(async (ids: string[]) => ({
+      ok: true,
+      atletas: ids.map((atletaId) => ({
+        atletaId,
+        vivas: [],
+        huellas: [],
+        huellasPlanificadas: [],
+        umbrales: SIN_UMBRALES,
+        sesionesTp: [completa("2026-05-09", true), completa("2026-05-10", true), { ...completa("2026-05-12", false), id: "r2|2026-05-12|bike|rodillo|1", huella: "r2|2026-05-12|bike|rodillo|1" }],
+      })),
+    }));
+    aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
+    guardarEntrenosAction.mockResolvedValue({ ok: true, casan: 3, guardadas: 0, yaEstaban: 1, completadas: 2, sinPotencia: 0, sinCasar: 0 });
+    pintar();
+    await elegirFicheros(zipDeEntrenos());
+    await waitFor(() => expect(boton().textContent).toBe("Importar la potencia de 2 sesiones"));
+    expect(screen.getByTestId("potencias-a-completar").textContent).toMatch(/2 sesiones/);
+    const bloque = within(pasoPasada()).getByTestId("entrenos");
+    expect(bloque.textContent).toMatch(/Se completarán2/);
+    consentir();
+    await waitFor(() => expect(boton().disabled).toBe(false));
+    fireEvent.click(boton());
+    await waitFor(() => expect(guardarEntrenosAction).toHaveBeenCalledTimes(1));
+    expect(aplicarAction.mock.calls[0][0].resumen).toMatchObject({ potencias: 0, potenciasCompletadas: 2 });
+    const total = await screen.findByTestId("total-de-potencia");
+    expect(total.textContent).toMatch(/Potencia guardada de 0 sesiones · 2 sesiones completadas · 1 ya estaba/);
+  });
+
   it("si el servidor no la guarda, para, lo dice y deja reintentar", async () => {
     aplicarAction.mockResolvedValue(creadoOk({ atletas: [] }));
     guardarEntrenosAction
-      .mockResolvedValueOnce({ ok: false, error: "No he podido guardar la potencia.", casan: 0, guardadas: 0, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 })
-      .mockResolvedValueOnce({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, sinPotencia: 0, sinCasar: 1 });
+      .mockResolvedValueOnce({ ok: false, error: "No he podido guardar la potencia.", casan: 0, guardadas: 0, yaEstaban: 0, completadas: 0, sinPotencia: 0, sinCasar: 0 })
+      .mockResolvedValueOnce({ ok: true, casan: 2, guardadas: 1, yaEstaban: 1, completadas: 0, sinPotencia: 0, sinCasar: 1 });
     pintar();
     await elegirFicheros(zipDeEntrenos());
     await waitFor(() => expect(boton().disabled).toBe(true));

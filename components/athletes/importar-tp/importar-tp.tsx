@@ -97,6 +97,7 @@ import {
   entrenosAEnviar,
   pasadaDeEntrenos,
   potenciasQueEntran,
+  potenciasQueSeCompletan,
   type DatosDeEntrenos,
   type EntrenosDeAtleta,
   type FicheroConEntrenos,
@@ -442,12 +443,13 @@ export function ImportarTp({
       : [],
   );
   const potenciasNuevas = potenciasQueEntran(entrenos.values());
+  const potenciasACompletar = potenciasQueSeCompletan(entrenos.values());
   const sesionesNuevas = pasada.atletas.reduce((n, a) => n + a.hechasQueEntran, 0);
   const planificadasNuevas = pasada.atletas.reduce((n, a) => n + a.planificadasQueEntran, 0);
   const temporadasNuevas = temporadasConPlanificadas(pasada);
   const competicionesNuevas = pasada.atletas.reduce((n, a) => n + competicionesQueEntran(a, marcadas).length, 0);
   const hayFilasNuevas = sesionesNuevas > 0 || planificadasNuevas > 0;
-  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0 || competicionesNuevas > 0;
+  const hayAlgoNuevo = hayFilasNuevas || potenciasNuevas > 0 || potenciasACompletar > 0 || competicionesNuevas > 0;
 
   const nombres = React.useMemo(() => {
     const m = new Map<string, NombreDeAtleta>();
@@ -525,7 +527,7 @@ export function ImportarTp({
         alProgresar: (porAtleta) => setPotencia({ fase: "trabajando", porAtleta: [...porAtleta], parada: null }),
       });
       setPotencia({ fase: salida.parada ? "parado" : "terminado", porAtleta: salida.porAtleta, parada: salida.parada });
-      for (const a of salida.porAtleta) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
+      for (const a of salida.porAtleta) if (a.guardadas > 0 || a.completadas > 0) tocados.set(a.atletaId, a.nombre);
     }
 
     // Las competiciones, con las sesiones ya guardadas (reintentar no duplica: casan por fecha).
@@ -544,7 +546,7 @@ export function ImportarTp({
         for (const a of guardado?.porAtleta ?? []) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
       }
       if (soloCompeticiones) {
-        for (const a of potencia?.porAtleta ?? []) if (a.guardadas > 0) tocados.set(a.atletaId, a.nombre);
+        for (const a of potencia?.porAtleta ?? []) if (a.guardadas > 0 || a.completadas > 0) tocados.set(a.atletaId, a.nombre);
       }
     }
     if (!parado && tocados.size > 0) {
@@ -577,9 +579,10 @@ export function ImportarTp({
       nombre: nombres.get(ref)?.nombre ?? "Atleta",
       nuevo: esRefDeLinea(ref),
     }));
-    // De los ficheros de entreno, los de los atletas con potencia que guardar: TODOS sus ficheros (el casado es uno a uno).
+    // De los ficheros de entreno, los de los atletas con potencia que guardar O que completar (un ZIP vuelto a dar
+    // cuyas sesiones ya estaban todas): TODOS sus ficheros (el casado es uno a uno).
     const planDeEntrenos = [...entrenos]
-      .filter(([, e]) => (e?.aGuardar ?? 0) > 0)
+      .filter(([, e]) => (e?.aGuardar ?? 0) > 0 || (e?.aCompletar ?? 0) > 0)
       .map(([ref]) => ({ ref, entrenos: entrenosAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
     // Las competiciones que se guardan: las seguras y las marcadas, tal como están AHORA.
     const planDeCompeticiones = pasada.atletas
@@ -797,6 +800,7 @@ export function ImportarTp({
         lectura={{ cargando: cruces.cargando, error: cruces.error, onReintentar: cruces.reintentar }}
         entrenos={entrenos}
         potenciasNuevas={potenciasNuevas}
+        potenciasACompletar={potenciasACompletar}
         entrenosSinAtleta={entrenosSinAtleta}
         competicionesNuevas={competicionesNuevas}
         competicionesMarcadas={marcadas}

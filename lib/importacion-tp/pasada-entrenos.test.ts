@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EntrenoLeido } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, type SesionGuardada } from "./pasada-entrenos";
+import { entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -58,6 +58,7 @@ describe("pasadaDeEntrenos — qué pasará con los ficheros de entreno de un at
       aGuardar: 2,
       conPotenciaViva: 1,
       yaEstaban: 1,
+      aCompletar: 0,
       sinPotencia: 1,
       sinCasar: 1,
     });
@@ -126,9 +127,43 @@ describe("entrenosAEnviar — lo que viaja al servidor", () => {
 
 describe("potenciasQueEntran — la cifra del botón y del resumen apuntado", () => {
   it("suma lo que se guardará de cada atleta; uno aún sin comprobar (null) no suma; sin atletas, 0", () => {
-    const de = (aGuardar: number) => ({ ficheros: 9, repetidos: 0, casan: 9, aGuardar, conPotenciaViva: 0, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 });
+    const de = (aGuardar: number) => ({ ficheros: 9, repetidos: 0, casan: 9, aGuardar, conPotenciaViva: 0, yaEstaban: 0, aCompletar: 0, sinPotencia: 0, sinCasar: 0 });
     expect(potenciasQueEntran([de(2), null, de(5)])).toBe(7);
     expect(potenciasQueEntran(new Map([["a", de(4)]]).values())).toBe(4);
     expect(potenciasQueEntran([])).toBe(0);
+  });
+});
+
+describe("pasadaDeEntrenos — reimportar el ZIP de lo que ya estaba guardado (completar)", () => {
+  const run = { ...entreno("2026-05-11", "Run", 1800, null), ritmo: { "1000": 230 } };
+  const bici = entreno("2026-05-10", "Ride", 3600, { "5": 400, "7200": 220 });
+  const base = (g: Partial<SesionGuardada>[]): DatosDeEntrenos => ({
+    guardadas: [
+      { ...guardada("h-bici", "2026-05-10", "Ride", 3600, true), ...g[0] },
+      { ...guardada("h-run", "2026-05-11", "Run", 1800, true), ...g[1] },
+    ],
+    vivas: [],
+  });
+
+  it("cuenta como «se completarán» lo que a una fila guardada le falta (NP, ritmo, duraciones), y «ya estaban» lo que no necesita nada", () => {
+    const f = [{ atletaRef: A1, entrenos: [{ ...bici, np: 250 }, run] }];
+    // Bici sin NP guardada; carrera sin ritmo: las dos se completan, ninguna es «nueva».
+    const r1 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: true, ritmoVacio: false, duracionesMmp: ["5", "7200"] }, { ritmoVacio: true, duracionesMmp: null }]));
+    expect(r1).toMatchObject({ aGuardar: 0, yaEstaban: 0, aCompletar: 2 });
+    // Todo lo que el fichero trae ya está: nada que completar.
+    const r2 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: false, ritmoVacio: false, duracionesMmp: ["5", "7200"] }, { ritmoVacio: false, duracionesMmp: ["5"] }]));
+    expect(r2).toMatchObject({ aGuardar: 0, yaEstaban: 2, aCompletar: 0 });
+    // Una MMP guardada que acaba en 1 h se amplía con las 2 h del fichero.
+    const r3 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: false, duracionesMmp: ["5", "3600"] }, { ritmoVacio: false, duracionesMmp: ["5"] }]));
+    expect(r3).toMatchObject({ yaEstaban: 1, aCompletar: 1 });
+  });
+
+  it("sin detalle de la fila guardada (no se sabe): no promete completar nada", () => {
+    expect(pasadaDeEntrenos(A1, [{ atletaRef: A1, entrenos: [bici] }], [], base([{}, {}]))).toMatchObject({ yaEstaban: 1, aCompletar: 0 });
+  });
+
+  it("potenciasQueSeCompletan suma los atletas y no cuenta al que aún se comprueba", () => {
+    const de = (aCompletar: number) => ({ ficheros: 1, repetidos: 0, casan: 1, aGuardar: 0, conPotenciaViva: 0, yaEstaban: 0, aCompletar, sinPotencia: 0, sinCasar: 0 });
+    expect(potenciasQueSeCompletan([de(3), null, de(4)])).toBe(7);
   });
 });

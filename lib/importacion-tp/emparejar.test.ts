@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { emparejar, type Candidato } from "./emparejar";
+import { leerNombreDelZip } from "./nombre-del-fichero";
 
 // Nombres INVENTADOS.
 const a = (ref: string, nombre: string, apellidos: string, origen: Candidato["origen"] = "atleta"): Candidato => ({
@@ -102,4 +103,19 @@ describe("emparejar — el ZIP contra el roster", () => {
   it("un roster vacío: nada que proponer", () => {
     expect(emparejar(["Garrido", "Lucia"], []).propuesto).toBeNull();
   });
+});
+
+describe("emparejar — el ZIP de ficheros de entreno (WorkoutFileExport) con apellidos con tilde", () => {
+  const roster = [a("g", "Gonzalo", "Ruiz Díaz"), a("m", "Mario", "Ortiz")];
+  for (const nombre of [
+    "WorkoutFileExport-Ruiz Diaz-Gonzalo-2024-01-01-2025-12-31.zip",
+    "WorkoutFileExport-Ruiz Díaz-Gonzalo-2024-01-01-2025-12-31.zip",
+    "WorkoutFileExport-Ruiz-Diaz-Gonzalo-2024-01-01-2025-12-31.zip",
+  ]) {
+    it(`«${nombre}» casa con Gonzalo Ruiz Díaz, con o sin tilde`, () => {
+      const palabras = leerNombreDelZip(nombre)?.palabras ?? null;
+      expect(palabras, nombre).not.toBeNull();
+      expect(emparejar(palabras ?? [], roster).propuesto?.ref).toBe("g");
+    });
+  }
 });

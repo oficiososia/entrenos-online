@@ -60,7 +60,7 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
   it("casa en el servidor (día, familia, duración) y guarda la MMP de los que traen vatios, con el sello de SU importación", async () => {
     const bd = baseDeDatos();
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, entrenos);
-    expect(r).toEqual({ ok: true, casan: 3, guardadas: 2, yaEstaban: 0, sinPotencia: 1, sinCasar: 1 });
+    expect(r).toEqual({ ok: true, casan: 3, guardadas: 2, yaEstaban: 0, completadas: 0, sinPotencia: 1, sinCasar: 1 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.mmp])).toEqual([
       ["tp-1", IMP_FIT, MMP],
       ["tp-2", IMP_FIT, { ...MMP, "1200": 250 }],
@@ -96,7 +96,8 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
       { ...entrenos[0], mmp: { "5": 999 }, np: 251 },
       { ...entrenos[1], np: 999 },
     ]);
-    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
+    // tp-1 no tenía NP y se completa; tp-2 ya la tenía y la MMP no se amplía: no necesitaba nada.
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1, completadas: 1 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.mmp, f.np_watts])).toEqual([
       ["tp-1", IMP_FIT, MMP, 251],
       ["tp-2", IMP_FIT, { ...MMP, "1200": 250 }, 240],
@@ -114,7 +115,7 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
   it("una carrera sin potenciómetro entra SOLO con su ritmo (mmp null); la bici no pregunta por el ritmo", async () => {
     const bd = baseDeDatos();
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [entrenos[0], { ...entrenos[2], ritmo: RITMO }]);
-    expect(r).toEqual({ ok: true, casan: 2, guardadas: 2, yaEstaban: 0, sinPotencia: 0, sinCasar: 0 });
+    expect(r).toEqual({ ok: true, casan: 2, guardadas: 2, yaEstaban: 0, completadas: 0, sinPotencia: 0, sinCasar: 0 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.mmp, f.ritmo ?? null])).toEqual([
       ["tp-1", MMP, null],
       ["tp-3", null, RITMO],
@@ -133,7 +134,8 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
       { ...entrenos[2], ritmo: RITMO },
       { ...entrenos[1], mmp: MMP, ritmo: { "400": 60 } },
     ]);
-    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
+    // tp-3 recibe su ritmo; tp-2 ya lo tenía y su MMP no cambia.
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1, completadas: 1 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.ritmo])).toEqual([
       ["tp-3", IMP_FIT, RITMO],
       ["tp-2", IMP_FIT, { "400": 90 }],
@@ -147,7 +149,7 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
       { ...entrenos[1], mmp: { "5": 999, "120": 360, "1800": 240, "3600": 999, "5400": 200 }, np: 999 },
     ]);
-    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1 });
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 0, completadas: 1 });
     const [fila] = bd.filas("trainingpeaks_mmp");
     expect(fila).toMatchObject({ importacion_id: IMP_FIT, np_watts: 230 });
     expect(fila.mmp).toEqual({ "5": 400, "60": 320, "120": 360, "300": 280, "1800": 240, "3600": 210, "5400": 200 });
@@ -165,7 +167,8 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230 }];
     bd.fallar("trainingpeaks_mmp", "update", { code: "42501", message: "permission denied for table trainingpeaks_mmp" });
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { ...MMP, "7200": 190 } }]);
-    expect(r).toMatchObject({ ok: true, yaEstaban: 1 });
+    // Sin permiso no se escribió nada: no cuenta como completada ni como «ya estaba».
+    expect(r).toMatchObject({ ok: true, completadas: 0 });
     expect(bd.filas("trainingpeaks_mmp")[0].mmp).toEqual(MMP);
   });
 
@@ -184,7 +187,7 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
       { ...entrenos[0], np: 251, ritmo: RITMO },
       { ...entrenos[2], ritmo: RITMO },
     ]);
-    expect(r).toEqual({ ok: true, casan: 2, guardadas: 1, yaEstaban: 0, sinPotencia: 1, sinCasar: 0 });
+    expect(r).toEqual({ ok: true, casan: 2, guardadas: 1, yaEstaban: 0, completadas: 0, sinPotencia: 1, sinCasar: 0 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.np_watts, f.ritmo ?? null])).toEqual([["tp-1", 251, null]]);
   });
 
@@ -235,6 +238,41 @@ describe("leerSesionesParaEntrenos — lo que la pasada en seco necesita", () =>
     const bd = baseDeDatos();
     bd.ausentes.add("trainingpeaks_mmp");
     expect(await leerSesionesParaEntrenos(bd.cliente(), A1, "2026-05-01", "2026-05-31")).toMatchObject({ ok: false });
+  });
+});
+
+describe("leerSesionesParaEntrenos — qué le falta a la fila guardada (para anticipar «se completarán»)", () => {
+  it("dice si a la fila le falta la NP, el ritmo y qué duraciones tiene su MMP", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [
+      { actividad_id: "tp-1", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230, ritmo: null },
+      { actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: null, np_watts: null, ritmo: RITMO },
+    ];
+    const r = await leerSesionesParaEntrenos(bd.cliente(), A1, "2026-05-01", "2026-05-31");
+    expect(r.ok && r.sesiones.map((s) => [s.conPotencia, s.npVacia, s.ritmoVacio, s.duracionesMmp])).toEqual([
+      [true, false, true, ["5", "60", "300"]],
+      [false, undefined, undefined, undefined],
+      [true, true, false, null],
+    ]);
+  });
+});
+
+describe("guardarEntrenos — reimportar TODO lo que ya estaba (el caso de Gonzalo: 0 nuevas, cientos completadas)", () => {
+  it("cuenta las completadas aparte de las que no necesitaban nada, y no escribe donde no hay nada que añadir", async () => {
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [
+      { actividad_id: "tp-1", importacion_id: IMP_FIT, mmp: MMP, np_watts: null, ritmo: null }, // le falta la NP
+      { actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 200, ritmo: null }, // completa
+      { actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: { "5": 300 }, np_watts: null, ritmo: null }, // le falta el ritmo
+    ];
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
+      { ...entrenos[0], mmp: MMP, np: 251 },
+      { ...entrenos[1], mmp: MMP, np: 999 },
+      { ...entrenos[2], ritmo: RITMO },
+    ]);
+    expect(r).toEqual({ ok: true, casan: 3, guardadas: 0, yaEstaban: 1, completadas: 2, sinPotencia: 0, sinCasar: 0 });
+    // Solo escribió en las dos que lo necesitaban.
+    expect(bd.hechas("update", "trainingpeaks_mmp")).toHaveLength(2);
   });
 });
 

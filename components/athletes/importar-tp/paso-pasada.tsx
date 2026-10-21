@@ -85,6 +85,8 @@ export interface PasoPasadaProps {
   entrenos?: ReadonlyMap<string, EntrenosDeAtleta | null>;
   /** Sesiones a las que se guardará la potencia de su fichero (suma de los atletas). */
   potenciasNuevas?: number;
+  /** Sesiones con potencia ya guardada a las que sus ficheros les completarán algo (suma de los atletas). */
+  potenciasACompletar?: number;
   /** ZIP con ficheros de entreno y sin atleta: no entran. */
   entrenosSinAtleta?: ReadonlyArray<{ nombre: string; ficheros: number }>;
   /** Competiciones que se guardarán (las seguras + las marcadas, sin las que ya estaban). */
@@ -102,6 +104,7 @@ export function PasoPasada(p: PasoPasadaProps) {
   const hayFicheros = p.pasada.atletas.length > 0;
   const entrenos = p.entrenos ?? SIN_ENTRENOS;
   const potenciasNuevas = p.potenciasNuevas ?? 0;
+  const potenciasACompletar = p.potenciasACompletar ?? 0;
   const entrenosSinAtleta = p.entrenosSinAtleta ?? [];
   const competicionesNuevas = p.competicionesNuevas ?? 0;
   const conTarjeta = new Set(p.pasada.atletas.map((t) => t.atletaRef));
@@ -134,7 +137,7 @@ export function PasoPasada(p: PasoPasadaProps) {
               Se guardarán <strong className="font-medium">{plural(p.sesionesNuevas, "sesión hecha", "sesiones hechas")}</strong>
               , sin repetir lo que ya está.
             </>
-          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 && potenciasNuevas === 0 ? (
+          ) : hayFicheros && !p.lectura.cargando && p.planificadasNuevas === 0 && potenciasNuevas === 0 && potenciasACompletar === 0 ? (
             <span className="text-muted-foreground">No hay sesiones nuevas que guardar: lo de tus ficheros ya estaba.</span>
           ) : null}
           {p.planificadasNuevas > 0 ? (
@@ -154,6 +157,16 @@ export function PasoPasada(p: PasoPasadaProps) {
                 la potencia de {plural(potenciasNuevas, "sesión", "sesiones")}
               </strong>{" "}
               para la curva.
+            </>
+          ) : null}
+          {potenciasACompletar > 0 ? (
+            <>
+              {" "}
+              Se completarán{" "}
+              <strong className="font-medium" data-testid="potencias-a-completar">
+                {plural(potenciasACompletar, "sesión", "sesiones")}
+              </strong>{" "}
+              que ya tenían su potencia (NP, ritmo o más duración).
             </>
           ) : null}
           {competicionesNuevas > 0 ? (
@@ -207,7 +220,7 @@ export function PasoPasada(p: PasoPasadaProps) {
             onClick={p.onCrear}
           >
             {p.creando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
-            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas, competicionesNuevas)}
+            {p.creando ? "Importando…" : etiquetaDelBoton(p.nuevas, p.sesionesNuevas, p.planificadasNuevas, potenciasNuevas + potenciasACompletar, competicionesNuevas)}
           </Button>
           <p id="motivo-de-crear" className="text-sm text-muted-foreground" data-testid="motivo-de-crear">
             {p.motivoApagado ?? "Podrás deshacerlo."}
@@ -501,6 +514,7 @@ function Entrenos({ e }: { e: EntrenosDeAtleta | null }) {
           valor={e.aGuardar}
           nota={e.conPotenciaViva > 0 ? `${e.conPotenciaViva.toLocaleString("es-ES")} ya con Strava / intervals.icu` : undefined}
         />
+        {e.aCompletar > 0 ? <Cifra titulo="Se completarán" valor={e.aCompletar} nota="ya tenían su potencia" /> : null}
         <Cifra titulo="Potencia ya guardada" valor={e.yaEstaban} />
         <Cifra titulo="Sin sesión con que casar" valor={e.sinCasar} nota={e.sinCasar > 0 ? "no se guardan" : undefined} />
       </dl>

@@ -66,7 +66,7 @@ import type { RitmoGuardado } from "@/lib/strava/picos-de-carrera";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { CUENTA_DE_ENTRENOS_VACIA, type CuentaDeEntrenos, type ResultadoGuardarEntrenos } from "./entrenos";
 import { insertarSinPisar, type ResultadoInsertar } from "./insertar-sin-pisar";
-import type { EntrenoAEnviar, SesionGuardada } from "./pasada-entrenos";
+import { npValida, type EntrenoAEnviar, type SesionGuardada } from "./pasada-entrenos";
 import { comprobarDestino } from "./sesiones-core";
 
 type Cliente = SupabaseClient<Database>;
@@ -129,6 +129,48 @@ export async function conPotenciaGuardada(
 }
 
 /**
+ * De estas sesiones, las que ya tienen su fila de potencia y qué le falta a
+ * cada una (NP vacía, ritmo vacío, duraciones de su MMP). Sin las columnas
+ * opcionales (migración sin aplicar) se lee sin ellas: esos datos no se dan por
+ * «vacíos», porque no se podrían completar.
+ */
+async function detalleGuardado(
+  supabase: Cliente,
+  ids: readonly string[],
+): Promise<
+  | { ok: true; filas: Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null }> }
+  | { ok: false; error: ErrorPg }
+> {
+  const filas = new Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null }>();
+  let leerNp = true;
+  let leerRitmo = true;
+  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
+    const trozo = ids.slice(i, i + IDS_POR_CONSULTA);
+    const pedir = () =>
+      supabase
+        .from("trainingpeaks_mmp")
+        .select(["actividad_id", "mmp", ...(leerNp ? ["np_watts"] : []), ...(leerRitmo ? ["ritmo"] : [])].join(", "))
+        .in("actividad_id", trozo);
+    let { data, error } = await pedir();
+    if (error && esFaltaDeEsquema(error) && (leerNp || leerRitmo)) {
+      leerNp = false;
+      leerRitmo = false;
+      ({ data, error } = await pedir());
+    }
+    if (error) return { ok: false, error };
+    for (const f of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+      const mmp = leerMmpGuardada(f.mmp);
+      filas.set(String(f.actividad_id), {
+        npVacia: leerNp && f.np_watts == null,
+        ritmoVacio: leerRitmo && f.ritmo == null,
+        duraciones: mmp ? Object.keys(mmp) : null,
+      });
+    }
+  }
+  return { ok: true, filas };
+}
+
+/**
  * Las sesiones de TrainingPeaks del atleta en el rango y si ya tienen su MMP:
  * lo que la pasada en seco necesita para casar los ficheros. Un fallo (también
  * la tabla `trainingpeaks_mmp` sin crear) es un error: sin saber qué está ya
@@ -142,15 +184,27 @@ export async function leerSesionesParaEntrenos(
 ): Promise<{ ok: true; sesiones: SesionGuardada[] } | { ok: false; error: ErrorPg }> {
   const s = await sesionesDelRango(supabase, atletaId, desde, hasta);
   if (!s.ok) return s;
-  const con = await conPotenciaGuardada(
+  const det = await detalleGuardado(
     supabase,
     s.sesiones.map((x) => x.id),
   );
-  if (!con.ok) return con;
+  if (!det.ok) return det;
   // Hacia la pantalla, la sesión se identifica por su HUELLA (la que calcula ella para las del CSV).
   return {
     ok: true,
-    sesiones: s.sesiones.map((x) => ({ id: x.huella, huella: x.huella, dia: x.dia, deporte: x.deporte, duracionS: x.duracionS, conPotencia: con.huellas.has(x.id) })),
+    sesiones: s.sesiones.map((x) => {
+      const g = det.filas.get(x.id);
+      return {
+        id: x.huella,
+        huella: x.huella,
+        dia: x.dia,
+        deporte: x.deporte,
+        duracionS: x.duracionS,
+        conPotencia: g !== undefined,
+        // Lo que le falta a su fila: con esto la pasada anticipa «se completarán N».
+        ...(g ? { npVacia: g.npVacia, ritmoVacio: g.ritmoVacio, duracionesMmp: g.duraciones } : {}),
+      };
+    }),
   };
 }
 
@@ -298,11 +352,14 @@ export async function guardarEntrenos(
     conDatos.filter((c) => ya.huellas.has(c.huella)),
     { np: conColumnaNp, ritmo: conColumnaRitmo },
   );
-  if (completado) {
+  // Las que se completan dejan de contar como «ya estaban»: esa cifra es solo de las que no necesitaban nada.
+  cuenta.completadas = completado.completadas;
+  cuenta.yaEstaban -= completado.completadas;
+  if (completado.fallo) {
     return parar(
-      registrarError(completado.evento, completado.error, {
+      registrarError(completado.fallo.evento, completado.fallo.error, {
         userId: coachId,
-        queIntentaba: completado.queIntentaba,
+        queIntentaba: completado.fallo.queIntentaba,
       }).mensaje,
     );
   }
@@ -318,11 +375,6 @@ interface AGuardar {
 }
 
 type FilaMmp = Database["public"]["Tables"]["trainingpeaks_mmp"]["Insert"];
-
-/** La NP que llega, si es un número razonable (el CHECK de la columna); si no, ninguna. */
-function npValida(np: unknown): number | null {
-  return typeof np === "number" && Number.isInteger(np) && np > 0 && np < 2000 ? np : null;
-}
 
 /**
  * AMPLIAR una MMP guardada con la de un fichero leído de nuevo: las duraciones
@@ -348,14 +400,32 @@ export function ampliarMmp(guardada: MmpGuardada | null, nueva: MmpGuardada | nu
 /** Concurrencia de los UPDATE de completar (uno por sesión: cada una lleva lo suyo). */
 const UPDATES_A_LA_VEZ = 8;
 
-/** `una` por cada elemento, de `UPDATES_A_LA_VEZ` en `UPDATES_A_LA_VEZ`; devuelve el primer error, o `null`. */
-async function enTandas<T>(items: readonly T[], una: (x: T) => PromiseLike<{ error: ErrorPg | null }>): Promise<ErrorPg | null> {
+/** Un UPDATE de completar: la sesión a la que va y la consulta ya montada. */
+interface Completar {
+  huella: string;
+  run: () => PromiseLike<{ error: ErrorPg | null }>;
+}
+
+/**
+ * Los UPDATE, de `UPDATES_A_LA_VEZ` en `UPDATES_A_LA_VEZ`. Devuelve las sesiones
+ * a las que SÍ se les escribió algo y el primer error de verdad (los que se
+ * ignoran —columna o permiso que faltan— ni cuentan ni paran).
+ */
+async function enTandas(
+  items: readonly Completar[],
+  deVerdad: (e: ErrorPg | null) => ErrorPg | null,
+): Promise<{ hechas: Set<string>; error: ErrorPg | null }> {
+  const hechas = new Set<string>();
   for (let i = 0; i < items.length; i += UPDATES_A_LA_VEZ) {
-    const r = await Promise.all(items.slice(i, i + UPDATES_A_LA_VEZ).map(una));
-    const error = r.find((x) => x.error)?.error;
-    if (error) return error;
+    const trozo = items.slice(i, i + UPDATES_A_LA_VEZ);
+    const r = await Promise.all(trozo.map((x) => x.run()));
+    const error = r.map((x) => deVerdad(x.error)).find(Boolean) ?? null;
+    if (error) return { hechas, error };
+    r.forEach((x, j) => {
+      if (!x.error) hechas.add(trozo[j].huella);
+    });
   }
-  return null;
+  return { hechas, error: null };
 }
 
 /**
@@ -371,6 +441,10 @@ async function enTandas<T>(items: readonly T[], una: (x: T) => PromiseLike<{ err
  *     2 h ni 3 h); las que tenía no cambian (`grant update (mmp)`, migración
  *     20261021110000).
  *
+ * Primero LEE cómo está cada fila y solo escribe donde el fichero añade algo:
+ * así sabe a cuántas sesiones completó (`completadas`) en vez de contar UPDATE
+ * que no tocaron ninguna fila.
+ *
  * Sin la columna o sin su permiso (42501: la migración sin aplicar), ese dato
  * no se completa y lo demás sí: no es un error. Devuelve el primer error de
  * verdad, con su evento para el registro.
@@ -379,77 +453,86 @@ async function completarLoQueFalta(
   supabase: Cliente,
   sesiones: readonly AGuardar[],
   columnas: { np: boolean; ritmo: boolean },
-): Promise<{ evento: string; error: ErrorPg; queIntentaba: string } | null> {
+): Promise<{ completadas: number; fallo: { evento: string; error: ErrorPg; queIntentaba: string } | null }> {
   const deVerdad = (e: ErrorPg | null) => (e && !esFaltaDeEsquema(e) && e.code !== "42501" ? e : null);
+  if (sesiones.length === 0) return { completadas: 0, fallo: null };
 
-  if (columnas.np) {
-    const e = deVerdad(
-      await enTandas(
-        sesiones.filter((s) => s.np != null),
-        (s) => supabase.from("trainingpeaks_mmp").update({ np_watts: s.np }).eq("actividad_id", s.huella).is("np_watts", null),
-      ),
-    );
-    if (e) {
-      return {
-        evento: "importacion_tp.entrenos.completar_np",
-        error: e,
-        queIntentaba: "Completar la potencia normalizada de las sesiones que ya tenían su potencia guardada",
-      };
+  // Cómo está cada fila ahora (sin las columnas que su migración aún no creó).
+  const guardadas = new Map<string, { mmp: MmpGuardada | null; npVacia: boolean; ritmoVacio: boolean }>();
+  let leerNp = columnas.np;
+  let leerRitmo = columnas.ritmo;
+  for (let i = 0; i < sesiones.length; i += IDS_POR_CONSULTA) {
+    const ids = sesiones.slice(i, i + IDS_POR_CONSULTA).map((s) => s.huella);
+    const pedir = () =>
+      supabase
+        .from("trainingpeaks_mmp")
+        .select(["actividad_id", "mmp", ...(leerNp ? ["np_watts"] : []), ...(leerRitmo ? ["ritmo"] : [])].join(", "))
+        .in("actividad_id", ids);
+    let { data, error } = await pedir();
+    if (error && esFaltaDeEsquema(error) && (leerNp || leerRitmo)) {
+      // Una columna opcional sin crear: se lee sin ellas y esos datos no se completan.
+      leerNp = false;
+      leerRitmo = false;
+      ({ data, error } = await pedir());
     }
-  }
-
-  if (columnas.ritmo) {
-    const e = deVerdad(
-      await enTandas(
-        sesiones.filter((s) => s.ritmo != null),
-        (s) => supabase.from("trainingpeaks_mmp").update({ ritmo: s.ritmo }).eq("actividad_id", s.huella).is("ritmo", null),
-      ),
-    );
-    if (e) {
-      return {
-        evento: "importacion_tp.entrenos.completar_ritmo",
-        error: e,
-        queIntentaba: "Completar el ritmo de las carreras que ya tenían su fila guardada",
-      };
-    }
-  }
-
-  const conMmp = sesiones.filter((s) => s.mmp != null);
-  if (conMmp.length === 0) return null;
-  const guardadas = new Map<string, MmpGuardada | null>();
-  for (let i = 0; i < conMmp.length; i += IDS_POR_CONSULTA) {
-    const { data, error } = await supabase
-      .from("trainingpeaks_mmp")
-      .select("actividad_id, mmp")
-      .in(
-        "actividad_id",
-        conMmp.slice(i, i + IDS_POR_CONSULTA).map((s) => s.huella),
-      );
     if (error) {
       return {
-        evento: "importacion_tp.entrenos.leer_mmp_guardada",
-        error,
-        queIntentaba: "Leer la potencia ya guardada de las sesiones para completarla",
+        completadas: 0,
+        fallo: {
+          evento: "importacion_tp.entrenos.leer_mmp_guardada",
+          error,
+          queIntentaba: "Leer la potencia ya guardada de las sesiones para completarla",
+        },
       };
     }
-    for (const f of data ?? []) guardadas.set(f.actividad_id, leerMmpGuardada(f.mmp));
+    for (const f of (data ?? []) as unknown as Array<Record<string, unknown>>) {
+      guardadas.set(String(f.actividad_id), {
+        mmp: leerMmpGuardada(f.mmp),
+        npVacia: leerNp && f.np_watts == null,
+        ritmoVacio: leerRitmo && f.ritmo == null,
+      });
+    }
   }
-  const ampliadas = conMmp.flatMap((s) => {
-    if (!guardadas.has(s.huella)) return [];
-    const mmp = ampliarMmp(guardadas.get(s.huella) ?? null, s.mmp);
-    return mmp ? [{ huella: s.huella, mmp }] : [];
+
+  const pendientes = sesiones.flatMap((s) => {
+    const g = guardadas.get(s.huella);
+    if (!g) return []; // su fila desapareció entre la lectura y ahora: nada que completar
+    return [{ s, npVacia: s.np != null && g.npVacia, ritmoVacio: s.ritmo != null && g.ritmoVacio, mmp: s.mmp != null ? ampliarMmp(g.mmp, s.mmp) : null }];
   });
-  const e = deVerdad(
-    await enTandas(ampliadas, (s) => supabase.from("trainingpeaks_mmp").update({ mmp: s.mmp }).eq("actividad_id", s.huella)),
-  );
-  if (e) {
-    return {
+  const tabla = () => supabase.from("trainingpeaks_mmp");
+
+  // Los `.is(col, null)` siguen puestos: si otra pestaña llegó antes, no se pisa.
+  const tandas: Array<{ items: Completar[]; evento: string; queIntentaba: string }> = [
+    {
+      items: pendientes
+        .filter((p) => p.npVacia)
+        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ np_watts: p.s.np }).eq("actividad_id", p.s.huella).is("np_watts", null) })),
+      evento: "importacion_tp.entrenos.completar_np",
+      queIntentaba: "Completar la potencia normalizada de las sesiones que ya tenían su potencia guardada",
+    },
+    {
+      items: pendientes
+        .filter((p) => p.ritmoVacio)
+        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ ritmo: p.s.ritmo }).eq("actividad_id", p.s.huella).is("ritmo", null) })),
+      evento: "importacion_tp.entrenos.completar_ritmo",
+      queIntentaba: "Completar el ritmo de las carreras que ya tenían su fila guardada",
+    },
+    {
+      items: pendientes
+        .filter((p) => p.mmp)
+        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ mmp: p.mmp }).eq("actividad_id", p.s.huella) })),
       evento: "importacion_tp.entrenos.completar_mmp",
-      error: e,
       queIntentaba: "Completar la potencia de las sesiones con las duraciones que le faltaban",
-    };
+    },
+  ];
+
+  const completadas = new Set<string>();
+  for (const t of tandas) {
+    const r = await enTandas(t.items, deVerdad);
+    for (const h of r.hechas) completadas.add(h);
+    if (r.error) return { completadas: completadas.size, fallo: { evento: t.evento, error: r.error, queIntentaba: t.queIntentaba } };
   }
-  return null;
+  return { completadas: completadas.size, fallo: null };
 }
 
 /* ------------------------------------------------------------------ */
