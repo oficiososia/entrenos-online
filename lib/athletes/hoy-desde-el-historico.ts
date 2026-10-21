@@ -13,9 +13,9 @@
  *     de los dos es del entrenador (o del atleta) y manda.
  *   · Solo la temporada MÁS RECIENTE, y solo sus valores calculados (un `null`
  *     no se rellena con el de una temporada anterior: sería un número viejo).
- *   · Bici: FTP en W y, si hay peso, también en W/kg (las zonas de bici van en
- *     W/kg). Sin peso se guarda solo el FTP en vatios (el TSS lo usa) y NO se
- *     inventa un peso: las zonas de bici esperan a que lo haya.
+ *   · Bici: el FTP es un valor en W (las zonas de bici van en vatios y salen
+ *     igual sin peso). Con peso se guarda también su W/kg, como dato derivado;
+ *     sin peso se guarda solo el FTP en vatios y NO se inventa un peso.
  *   · Cada umbral lleva su origen en la nota de `athlete_thresholds`
  *     («Del histórico 25/26: …») para que el entrenador lo vea y lo corrija; al
  *     guardar a mano desde la tarjeta la nota se reemplaza.

@@ -337,7 +337,11 @@ export default async function AthleteProfilePage({
     const z = zonesByDisciplineId.get(d.id);
     return {
       thresholdPaceSeconds: z?.thresholdPaceSeconds ?? null,
-      thresholdCyclingDecimal: z?.thresholdCyclingDecimal ?? null,
+      // W/kg: el del FTP en vatios si hay peso (el FTP es el valor; el W/kg,
+      // su derivado); si no, el guardado/del nivel.
+      thresholdCyclingDecimal:
+        z?.wattsPerKg ?? z?.thresholdCyclingDecimal ?? null,
+      thresholdCyclingWatts: z?.thresholdCyclingWatts ?? null,
       source: z?.thresholdSource ?? ("none" as const),
       levelN: athlete.levels[d.code] ?? null,
     };
@@ -371,6 +375,7 @@ export default async function AthleteProfilePage({
         code,
         thresholdPaceSeconds: efectivo.thresholdPaceSeconds,
         thresholdCyclingDecimal: efectivo.thresholdCyclingDecimal,
+        thresholdCyclingWatts: efectivo.thresholdCyclingWatts,
         updatedAt: zonesByDisciplineId.get(d.id)?.thresholdUpdatedAt ?? null,
         source: efectivo.source,
         levelN: efectivo.levelN,
@@ -413,17 +418,20 @@ export default async function AthleteProfilePage({
       const isCycling = d.code === "ciclismo";
       const paceUnit = d.code === "natacion" ? "100m" : "km";
       // Solo SU umbral: sin él la celda dice «sin fijar», y el del nivel ya
-      // está en la columna de al lado («Ref. del nivel», su Z4). Los vatios
-      // van junto a su W/kg solo si son los suyos, no los del atleta.
+      // está en la columna de al lado («Ref. del nivel», su Z4). En bici el
+      // FTP va en vatios y el W/kg detrás solo si hay peso.
       const t = thresholdByDisciplineId.get(d.id);
       const propio = t?.source === "athlete" ? t : null;
       let thresholdLabel: string | null = null;
       if (propio && isCycling) {
-        if (propio.thresholdCyclingDecimal != null) {
-          thresholdLabel = formatCyclingPower(propio.thresholdCyclingDecimal);
-          if (propio.carga.de === "propio" && propio.carga.valor != null) {
-            thresholdLabel += ` · ${formatNumber(propio.carga.valor)} W`;
+        // El FTP es un valor en vatios; el W/kg va detrás solo si hay peso.
+        if (propio.thresholdCyclingWatts != null) {
+          thresholdLabel = `${formatNumber(propio.thresholdCyclingWatts)} W`;
+          if (propio.thresholdCyclingDecimal != null) {
+            thresholdLabel += ` · ${formatCyclingPower(propio.thresholdCyclingDecimal)}`;
           }
+        } else if (propio.thresholdCyclingDecimal != null) {
+          thresholdLabel = formatCyclingPower(propio.thresholdCyclingDecimal);
         }
       } else if (propio && propio.thresholdPaceSeconds != null) {
         thresholdLabel = formatPace(propio.thresholdPaceSeconds, paceUnit);

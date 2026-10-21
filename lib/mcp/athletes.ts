@@ -247,6 +247,23 @@ export async function listAthletes(
   return { atletas, pagina: pageMeta(atletas.length, limite) };
 }
 
+function positivoOnull(n: number | null | undefined): number | null {
+  return n != null && Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Pone el FTP en vatios en la fila de ciclismo (la crea si solo hay vatios). */
+function umbralesConFtp(umbrales: ThresholdItem[], ftpW: number | null): ThresholdItem[] {
+  if (ftpW == null) return umbrales;
+  const hayBici = umbrales.some((u) => u.disciplina === "ciclismo");
+  if (hayBici) {
+    return umbrales.map((u) => (u.disciplina === "ciclismo" ? { ...u, ftp_w: ftpW } : u));
+  }
+  return [
+    ...umbrales,
+    { disciplina: "ciclismo", ritmo_umbral_s: null, ftp_w: ftpW, ftp_w_kg: null, actualizado: null },
+  ];
+}
+
 /* -------------------------------------------------------------------------- */
 /* get_athlete_context                                                        */
 /* -------------------------------------------------------------------------- */
@@ -255,7 +272,9 @@ export interface ThresholdItem {
   disciplina: string;
   /** Natación: s/100m. Carrera: s/km. null si no aplica. */
   ritmo_umbral_s: number | null;
-  /** Ciclismo: FTP en W/kg. */
+  /** Ciclismo: FTP en VATIOS (`athlete_physiology.ftp_watts`, la moneda de la bici). */
+  ftp_w?: number | null;
+  /** Ciclismo: el mismo FTP en W/kg (secundario: solo si hay peso). */
   ftp_w_kg: number | null;
   actualizado: string | null;
 }
@@ -437,6 +456,14 @@ export async function getAthleteContext(
     }
   }
 
+  // El FTP de bici en VATIOS (la moneda de la bici; el W/kg es secundario).
+  const fisio = await supabase
+    .from("athlete_physiology")
+    .select("ftp_watts")
+    .eq("athlete_id", athleteId)
+    .maybeSingle();
+  const ftpW = positivoOnull(fisio?.data?.ftp_watts);
+
   const snap = pmc.get(athleteId);
   const code = (id: number) => catalogs.disciplineCodeById.get(id) ?? String(id);
 
@@ -465,12 +492,15 @@ export async function getAthleteContext(
     },
     semanas_ciclo_recuperacion: athlete.recovery_cycle_weeks,
     notas_coach: athlete.coach_notes,
-    umbrales: (thresholdsRes.data ?? []).map((t) => ({
-      disciplina: code(t.discipline_id),
-      ritmo_umbral_s: t.threshold_pace_seconds,
-      ftp_w_kg: t.threshold_cycling_decimal,
-      actualizado: t.updated_at ?? null,
-    })),
+    umbrales: umbralesConFtp(
+      (thresholdsRes.data ?? []).map((t) => ({
+        disciplina: code(t.discipline_id),
+        ritmo_umbral_s: t.threshold_pace_seconds,
+        ftp_w_kg: t.threshold_cycling_decimal,
+        actualizado: t.updated_at ?? null,
+      })),
+      ftpW,
+    ),
     overrides_zona: (overridesRes.data ?? []).map((o) => ({
       disciplina: code(o.discipline_id),
       zona: o.zone_code,

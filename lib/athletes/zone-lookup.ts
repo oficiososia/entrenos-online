@@ -45,7 +45,7 @@ export function findZoneRange(
 /**
  * Atajo de presentación: devuelve el rango formateado del atleta para
  * `zoneCode` + `disciplineKind`, o null si no se puede resolver.
- *   → "1:25–1:32" (natación) · "4:05–4:18" (carrera) · "3.80–4.10 W/kg"
+ *   → "1:25–1:32" (natación) · "4:05–4:18" (carrera) · "152–210 W" (la bici va en vatios; W/kg solo si no hay FTP en W)
  */
 export function formatAthleteZoneRange(
   zones: ReadonlyArray<AthleteDisciplineZones>,

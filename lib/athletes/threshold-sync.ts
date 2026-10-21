@@ -243,10 +243,8 @@ export interface CargaDeLaDisciplina {
  * umbrales lo dice en la fila cuando NO es el umbral propio del entrenador, y
  * ni la tarjeta ni la ficha ponen junto a su W/kg unos vatios que no son suyos.
  *
- * En bici, con W/kg propio, unos vatios distintos de W/kg × peso NO son «otro»:
- * el entrenador puede teclear el FTP en vatios de un test
- * (`buildPhysiologyMirror` los respeta); solo se señalan si coinciden con la
- * propuesta del atleta.
+ * En bici NUNCA es «otro»: el FTP es el valor en vatios del espejo (el W/kg es
+ * derivado), así que solo se señala si coincide con la propuesta del atleta.
  */
 export function cargaDeLaDisciplina(input: {
   code: ThresholdDisciplineCode;
@@ -270,9 +268,10 @@ export function cargaDeLaDisciplina(input: {
   ) {
     return { de: "propuesta", valor };
   }
-  if (code === "ciclismo" && umbralPropio?.cyclingDecimal != null) {
-    return { de: "propio", valor };
-  }
+  // Bici: el FTP ES `ftp_watts` (un concepto, un sitio): lo que lleva el
+  // espejo es su umbral, tenga o no fila en W/kg. Solo es ajeno si es la
+  // propuesta del atleta (arriba).
+  if (code === "ciclismo") return { de: "propio", valor };
   return { de: "otro", valor };
 }
 
@@ -281,60 +280,20 @@ export function cargaDeLaDisciplina(input: {
 /* -------------------------------------------------------------------------- */
 
 /**
- * El FTP que se guarda desde la fila de bici, sacado SOLO de lo que el
- * entrenador tocó. La fila llega rellena con el W/kg efectivo, que puede ser
- * el Z4 de su NIVEL: si él edita solo los vatios, guardar ese W/kg lo
- * convertiría en «su» umbral sin que lo haya escrito.
- *
- *   - Tocó el W/kg → ese W/kg; los vatios, los que tecleó o, si no los tocó,
- *     `null` (el servidor los deriva de W/kg × peso; mandar los de antes
- *     dejaría el par descuadrado).
- *   - Tocó solo los vatios → W/kg = vatios ÷ peso. Sin peso se queda su W/kg
- *     propio, y si no tiene, falta el peso.
- *   - Vació los vatios → su W/kg propio, y el servidor deriva los vatios.
- *
- * `undefined` = no tocó el campo; `null` = lo vació.
+ * El FTP que se guarda desde la fila de bici. El FTP es UN valor en VATIOS
+ * (decisión del entrenador, 21-oct): `athlete_physiology.ftp_watts`, el mismo
+ * que usan el TSS y las zonas. El W/kg que se guarda en `athlete_thresholds`
+ * es DERIVADO (vatios ÷ peso) y solo existe si hay peso: sin peso no se
+ * inventa y el guardado escribe solo los vatios.
  */
 export function ftpAGuardar(input: {
-  wkgEditado: number | null | undefined;
-  vatiosEditados: number | null | undefined;
-  /** SU W/kg (`athlete_thresholds`); `null` si no tiene (el del nivel no cuenta). */
-  wkgSuyo: number | null;
-  /** Los vatios que la fila enseña como suyos (`cargaDeLaDisciplina` = "propio"). */
-  vatiosSuyos: number | null;
+  vatios: number;
   bodyWeightKg: number | null;
-}):
-  | { ok: true; wkg: number; vatios: number | null }
-  | { ok: false; falta: "ftp" | "peso" } {
-  const { wkgEditado, vatiosEditados, wkgSuyo, vatiosSuyos, bodyWeightKg } =
-    input;
-  const vatiosEnLaFila =
-    vatiosEditados !== undefined ? vatiosEditados : vatiosSuyos;
-
-  let wkg: number | null =
-    wkgEditado !== undefined
-      ? wkgEditado
-      : vatiosEditados != null
-        ? null
-        : wkgSuyo;
-  if (wkg == null) wkg = deriveCyclingWkg(vatiosEnLaFila, bodyWeightKg);
-  if (wkg == null && wkgEditado === undefined && vatiosEditados != null) {
-    wkg = wkgSuyo;
-  }
-  if (wkg == null) {
-    return {
-      ok: false,
-      falta: vatiosEnLaFila != null && bodyWeightKg == null ? "peso" : "ftp",
-    };
-  }
-
-  const vatios =
-    vatiosEditados !== undefined
-      ? vatiosEditados
-      : typeof wkgEditado === "number"
-        ? null
-        : vatiosSuyos;
-  return { ok: true, wkg, vatios };
+}): { vatios: number; wkg: number | null } {
+  return {
+    vatios: input.vatios,
+    wkg: deriveCyclingWkg(input.vatios, input.bodyWeightKg),
+  };
 }
 
 /* -------------------------------------------------------------------------- */

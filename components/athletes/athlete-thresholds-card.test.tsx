@@ -119,6 +119,19 @@ const DISCIPLINES_F9C8: ThresholdDisciplineInput[] = DISCIPLINES.map((d) =>
       : { ...d, carga: { de: "propuesta", valor: 220 } },
 );
 
+/** Caso real (21-oct): FTP 283 W (del histórico), sin fila en W/kg, sin peso. */
+const BICI_283: ThresholdDisciplineInput[] = DISCIPLINES.map((d) =>
+  d.code === "ciclismo"
+    ? {
+        ...d,
+        thresholdCyclingDecimal: null,
+        thresholdCyclingWatts: 283,
+        source: "athlete" as const,
+        carga: { de: "propio" as const, valor: 283 },
+      }
+    : d,
+);
+
 const EMPTY_PHYSIOLOGY: PhysiologySnapshot = {
   ftp_watts: null,
   threshold_hr: null,
@@ -207,21 +220,19 @@ describe("AthleteThresholdsCard — panel unificado", () => {
     expect(indicador.textContent).toMatch(/hace/);
   });
 
-  it("dual ciclismo: muestra el hint de conversión con el peso y deriva vatios del W/kg", () => {
-    renderCard({ bodyWeightKg: 60 });
-
-    // 5.2 W/kg × 60 kg = 312 W como derivación live (placeholder + ayuda del campo).
-    const wattsInput = screen.getByLabelText(/FTP en vatios/) as HTMLInputElement;
-    expect(wattsInput.placeholder).toBe("312");
-    expect(wattsInput.title).toMatch(/≈ 312 W con 60 kg/);
+  it("bici en vatios: el FTP se ve y se edita en W; el W/kg va al lado si hay peso", () => {
+    renderCard({ disciplines: BICI_283, bodyWeightKg: 70.75 });
+    expect((screen.getByLabelText(/FTP en vatios/) as HTMLInputElement).value).toBe("283");
+    expect(screen.queryByLabelText(/FTP en W\/kg/)).toBeNull();
+    expect(screen.getByTestId("ftp-wkg-secundario").textContent).toMatch(/4,00 W\/kg/);
   });
 
-  it("sin peso del atleta: pide los vatios a mano", () => {
-    renderCard({ bodyWeightKg: null });
-    expect(screen.getByTestId("ftp-sin-peso")).toBeTruthy();
-    expect(
-      (screen.getByLabelText(/FTP en vatios/) as HTMLInputElement).title,
-    ).toMatch(/Sin peso del atleta: rellena los vatios a mano/);
+  it("bici SIN peso: el FTP en W se ve igual, no hay W/kg ni aviso que bloquee", () => {
+    renderCard({ disciplines: BICI_283, bodyWeightKg: null });
+    expect((screen.getByLabelText(/FTP en vatios/) as HTMLInputElement).value).toBe("283");
+    expect(screen.getByTestId("ftp-wkg-secundario").textContent).not.toMatch(/\d W\/kg/);
+    expect(screen.queryByTestId("ftp-sin-peso")).toBeNull();
+    expect(screen.queryByTestId("umbral-carga")).toBeNull();
   });
 });
 
@@ -328,18 +339,14 @@ describe("procedencia de cada valor", () => {
     expect(cargaDe("natacion")).toBeNull();
   });
 
-  it("par W/kg ↔ W de UNA fuente: los 193 W del atleta NO van junto al 5,20 del nivel", () => {
+  it("el 5,20 W/kg del nivel NO se mete en la caja: el FTP en W va vacío (y el nivel solo sugiere)", () => {
     renderCard({
       disciplines: DISCIPLINES_F9C8,
       physiology: { ...EMPTY_PHYSIOLOGY, ftp_watts: 193 },
       bodyWeightKg: 72.5,
     });
-    const wkg = screen.getByLabelText(/FTP en W\/kg/) as HTMLInputElement;
     const vatios = screen.getByLabelText(/FTP en vatios/) as HTMLInputElement;
-    expect(wkg.value).toBe("5.2");
     expect(vatios.value).toBe("");
-    // La sugerencia de la caja es la del MISMO W/kg: 5,20 × 72,5 ≈ 377 W.
-    expect(vatios.placeholder).toBe("377");
   });
 
   it("con W/kg propio y sus vatios, el par va junto y sin línea de carga", () => {
@@ -349,6 +356,7 @@ describe("procedencia de cada valor", () => {
           ? {
               ...d,
               thresholdCyclingDecimal: 4,
+              thresholdCyclingWatts: 290,
               source: "athlete" as const,
               carga: { de: "propio" as const, valor: 290 },
             }
@@ -389,12 +397,10 @@ describe("guardado unificado", () => {
     await waitFor(() => expect(refreshMock).toHaveBeenCalled());
   });
 
-  it("ciclismo (guarda): con el 5,20 del NIVEL en la fila, tocar solo los vatios guarda vatios ÷ peso, nunca el 5,20", async () => {
+  it("ciclismo (guarda): con peso, guarda los vatios y su W/kg derivado", async () => {
     renderCard({ bodyWeightKg: 60 });
 
-    const wattsInput = screen.getByLabelText(/FTP en vatios/);
-    fireEvent.change(wattsInput, { target: { value: "300" } });
-
+    fireEvent.change(screen.getByLabelText(/FTP en vatios/), { target: { value: "300" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
 
     await waitFor(() => {
@@ -409,63 +415,33 @@ describe("guardado unificado", () => {
     });
   });
 
-  it("ciclismo (guarda): solo vatios y sin peso, con el W/kg del nivel → no guarda y pide el W/kg", async () => {
+  it("ciclismo (guarda): SIN peso guarda igual, solo los vatios (nada bloquea)", async () => {
     renderCard({ bodyWeightKg: null });
 
-    fireEvent.change(screen.getByLabelText(/FTP en vatios/), {
-      target: { value: "300" },
-    });
+    fireEvent.change(screen.getByLabelText(/FTP en vatios/), { target: { value: "283" } });
     fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
 
-    await waitFor(() =>
-      expect(toast.error).toHaveBeenCalledWith(
-        "Introduce el FTP en W/kg. Sin peso del atleta no podemos derivarlo de los vatios.",
-      ),
-    );
+    await waitFor(() => {
+      expect(upsertAthleteThreshold).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        disciplineId: 2,
+        thresholdPaceSeconds: null,
+        thresholdCyclingDecimal: null,
+        cyclingWatts: 283,
+        vigenteDesde: diaLocal(),
+      });
+    });
+    expect(toast.error).not.toHaveBeenCalled();
+  });
+
+  it("ciclismo (guarda): vacío o no numérico no llama a la action", async () => {
+    renderCard({ bodyWeightKg: 60 });
+
+    fireEvent.change(screen.getByLabelText(/FTP en vatios/), { target: { value: "abc" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
+
+    await waitFor(() => expect(toast.error).toHaveBeenCalled());
     expect(upsertAthleteThreshold).not.toHaveBeenCalled();
-  });
-
-  it("ciclismo: W/kg y vatios tecleados → van los dos tal cual", async () => {
-    renderCard({ bodyWeightKg: 60 });
-
-    fireEvent.change(screen.getByLabelText(/FTP en W\/kg/), {
-      target: { value: "4,8" },
-    });
-    fireEvent.change(screen.getByLabelText(/FTP en vatios/), {
-      target: { value: "300" },
-    });
-    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
-
-    await waitFor(() => {
-      expect(upsertAthleteThreshold).toHaveBeenCalledWith({
-        athleteId: ATHLETE,
-        disciplineId: 2,
-        thresholdPaceSeconds: null,
-        thresholdCyclingDecimal: 4.8,
-        cyclingWatts: 300,
-        vigenteDesde: diaLocal(),
-      });
-    });
-  });
-
-  it("ciclismo: sin vatios escritos manda cyclingWatts null (el server deriva de peso)", async () => {
-    renderCard({ bodyWeightKg: 60 });
-
-    const wkgInput = screen.getByPlaceholderText("4.0");
-    fireEvent.change(wkgInput, { target: { value: "5.0" } });
-
-    fireEvent.click(screen.getByRole("button", { name: "Guardar ciclismo" }));
-
-    await waitFor(() => {
-      expect(upsertAthleteThreshold).toHaveBeenCalledWith({
-        athleteId: ATHLETE,
-        disciplineId: 2,
-        thresholdPaceSeconds: null,
-        thresholdCyclingDecimal: 5,
-        cyclingWatts: null,
-        vigenteDesde: diaLocal(),
-      });
-    });
   });
 
   it("FC: guarda umbral y máxima vía upsertAthleteHeartRates (nunca toca el umbral de disciplina)", async () => {

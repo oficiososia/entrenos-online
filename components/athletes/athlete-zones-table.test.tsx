@@ -67,6 +67,10 @@ function disciplina(
     thresholdSource: zones.length > 0 ? "athlete" : "none",
     thresholdUpdatedAt: null,
     zones,
+    thresholdCyclingWatts: null,
+    wkgZones: [],
+    wattsPerKg: null,
+    bodyWeightKg: null,
   };
 }
 
@@ -134,6 +138,84 @@ describe("AthleteZonesTable — matriz", () => {
     expect(
       screen.getAllByRole("button", { name: /^Editar Zona Z\d de (natacion|ciclismo)$/ }),
     ).toHaveLength(16);
+  });
+});
+
+describe("bici en vatios", () => {
+  const enVatios = (pesoKg: number | null): AthleteDisciplineZones => ({
+    ...disciplina(
+      2,
+      "ciclismo",
+      ["Z1", "Z2"].map((zoneCode, i) => ({
+        zoneCode,
+        label: `Zona ${i + 1}`,
+        low: 152 + 60 * i,
+        high: 210 + 60 * i,
+        unit: "W" as const,
+        source: "athlete_threshold" as const,
+      })),
+    ),
+    thresholdCyclingWatts: 283,
+    bodyWeightKg: pesoKg,
+    wkgZones:
+      pesoKg == null
+        ? []
+        : ["Z1", "Z2"].map((zoneCode, i) => ({
+            zoneCode,
+            label: `Zona ${i + 1}`,
+            low: (152 + 60 * i) / pesoKg,
+            high: (210 + 60 * i) / pesoKg,
+            source: "athlete_threshold" as const,
+          })),
+  });
+
+  function renderBici(d: AthleteDisciplineZones) {
+    return render(
+      <AthleteZonesTable
+        athleteId={ATHLETE}
+        disciplines={[DISCIPLINES[1]]}
+        zonesByDiscipline={[d]}
+      />,
+    );
+  }
+
+  it("sin peso: las zonas se pintan en W y no hay W/kg", () => {
+    renderBici(enVatios(null));
+    expect(screen.getByText("152–210 W")).toBeTruthy();
+    expect(screen.queryByText("sin umbral ni nivel")).toBeNull();
+    expect(screen.queryAllByTestId("zona-wkg-secundario")).toHaveLength(0);
+  });
+
+  it("con peso: las mismas zonas en W y el W/kg como dato secundario", () => {
+    renderBici(enVatios(76));
+    expect(screen.getByText("152–210 W")).toBeTruthy();
+    expect(screen.getAllByTestId("zona-wkg-secundario")[0].textContent).toContain("W/kg");
+  });
+
+  it("retocar una zona en W guarda su W/kg (vatios ÷ peso)", async () => {
+    renderBici(enVatios(70));
+    fireEvent.click(screen.getByRole("button", { name: "Editar Zona Z2 de ciclismo" }));
+    fireEvent.change(await screen.findByLabelText("Mínimo"), { target: { value: "210" } });
+    fireEvent.change(screen.getByLabelText("Máximo"), { target: { value: "280" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar zona" }));
+    await waitFor(() =>
+      expect(upsertZoneOverride).toHaveBeenCalledWith({
+        athleteId: ATHLETE,
+        disciplineId: 2,
+        zoneCode: "Z2",
+        lowValue: 3,
+        highValue: 4,
+      }),
+    );
+  });
+
+  it("retocar una zona en W sin peso no llama a la action", async () => {
+    renderBici(enVatios(null));
+    fireEvent.click(screen.getByRole("button", { name: "Editar Zona Z2 de ciclismo" }));
+    fireEvent.change(await screen.findByLabelText("Mínimo"), { target: { value: "210" } });
+    fireEvent.change(screen.getByLabelText("Máximo"), { target: { value: "280" } });
+    fireEvent.click(screen.getByRole("button", { name: "Guardar zona" }));
+    await waitFor(() => expect(upsertZoneOverride).not.toHaveBeenCalled());
   });
 });
 

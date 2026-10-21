@@ -28,7 +28,7 @@ import {
 } from "@/lib/athletes/threshold-proposals";
 import {
   computeMissingPhysiology,
-  deriveCyclingWatts,
+  deriveCyclingWkg,
   ftpAGuardar,
   type CargaDeLaDisciplina,
 } from "@/lib/athletes/threshold-sync";
@@ -47,8 +47,13 @@ export interface ThresholdDisciplineInput {
   code: DisciplineCode;
   /** Umbral actual en segundos (natación seg/100m, carrera seg/km) o null. */
   thresholdPaceSeconds: number | null;
-  /** Umbral actual en W/kg (ciclismo) o null. */
+  /** Umbral actual en W/kg (ciclismo) o null. Dato secundario: el FTP es `thresholdCyclingWatts`. */
   thresholdCyclingDecimal: number | null;
+  /**
+   * Ciclismo: el FTP EFECTIVO en VATIOS (`thresholdCyclingWatts` de la
+   * cascada de zonas): el valor que la fila enseña y edita. Ausente = sin dato.
+   */
+  thresholdCyclingWatts?: number | null;
   /** `athlete_thresholds.updated_at` del umbral efectivo, o null si viene del nivel / no existe. */
   updatedAt: string | null;
   /**
@@ -92,7 +97,7 @@ interface AthleteThresholdsCardProps {
   athleteId: string;
   disciplines: ThresholdDisciplineInput[];
   physiology: PhysiologySnapshot;
-  /** `athletes.body_weight_kg` — para convertir W/kg ⇄ W en ciclismo. */
+  /** `athletes.body_weight_kg` — solo para el W/kg secundario de la bici; no es requisito. */
   bodyWeightKg: number | null;
   /**
    * Propuestas de umbral del atleta (atleta→coach), ya resueltas a algo
@@ -187,7 +192,7 @@ function isStaleIso(iso: string | null): boolean {
 /**
  * Panel ÚNICO de umbrales del atleta (Hallazgo #8 Review 2.0 — antes había
  * dos paneles desincronizados del mismo concepto). Una FILA por disciplina:
- * natación CSS, ciclismo FTP en W/kg + W, carrera ritmo umbral y FC. Una sola
+ * natación CSS, ciclismo FTP en W (con el W/kg al lado si hay peso), carrera ritmo umbral y FC. Una sola
  * escritura por fila alimenta a los dos consumidores: zonas Z1-Z8
  * (`athlete_thresholds`) y TSS/PMC (`athlete_physiology`).
  *
@@ -678,9 +683,15 @@ function PaceRow({
 }
 
 /* -------------------------------------------------------------------------- */
-/* Ciclismo — FTP en W/kg (ancla de zonas) + W absolutos (TSS)                 */
+/* Ciclismo — el FTP es UN valor en vatios                                     */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * El FTP de bici es UN valor en VATIOS (decisión del entrenador, 21-oct): el
+ * mismo que usan las zonas (salen en W) y el TSS (`athlete_physiology.ftp_watts`).
+ * El W/kg es un dato SECUNDARIO calculado al lado, solo si hay peso: sin peso
+ * no hay W/kg y no pasa nada — no es un aviso ni bloquea el guardado.
+ */
 function CyclingRow({
   athleteId,
   discipline,
@@ -695,110 +706,50 @@ function CyclingRow({
   previo: string | null;
 }) {
   const router = useRouter();
-  const initialWkg =
-    discipline.thresholdCyclingDecimal != null
-      ? String(discipline.thresholdCyclingDecimal)
+  // El FTP en W de la cascada. Solo es SUYO si la fuente es el atleta; el que
+  // sale del nivel (W/kg × peso) es una sugerencia (placeholder), no un valor.
+  const vatiosEfectivos = discipline.thresholdCyclingWatts ?? null;
+  const initialWatts =
+    discipline.source === "athlete" && vatiosEfectivos != null
+      ? String(vatiosEfectivos)
       : "";
-  // UNA fuente para el par W/kg ↔ W. Los vatios del espejo solo se ponen al
-  // lado de SU W/kg; si el TSS usa otros (los del atleta sin adoptar, o un
-  // dato viejo), la caja va vacía —sugiere los del W/kg de la fila— y esos
-  // otros los dice la línea de la carga.
-  const wkgSuyo =
-    discipline.source === "athlete" ? discipline.thresholdCyclingDecimal : null;
-  const vatiosSuyos =
-    discipline.carga.de === "propio" ? discipline.carga.valor : null;
-  const initialWatts = vatiosSuyos != null ? String(vatiosSuyos) : "";
 
-  const [wkg, setWkg] = React.useState(initialWkg);
   const [watts, setWatts] = React.useState(initialWatts);
   const [saving, setSaving] = React.useState(false);
   const { desde, setDesde, volverAHoy } = useVigenteDesde();
 
   // Sincroniza con props si el server revalida con nuevos valores.
-  const [lastInitial, setLastInitial] = React.useState(
-    `${initialWkg}|${initialWatts}`,
-  );
-  if (lastInitial !== `${initialWkg}|${initialWatts}`) {
-    setLastInitial(`${initialWkg}|${initialWatts}`);
-    setWkg(initialWkg);
+  const [lastInitial, setLastInitial] = React.useState(initialWatts);
+  if (lastInitial !== initialWatts) {
+    setLastInitial(initialWatts);
     setWatts(initialWatts);
   }
 
-  const dirty =
-    wkg.trim() !== initialWkg.trim() || watts.trim() !== initialWatts.trim();
+  const dirty = watts.trim() !== initialWatts.trim();
 
-  // Derivación live para el placeholder de vatios cuando el campo está vacío.
-  const liveWkg = Number(wkg.trim().replace(",", "."));
-  const derivedWatts =
-    watts.trim() === ""
-      ? deriveCyclingWatts(
-          Number.isFinite(liveWkg) ? liveWkg : null,
-          bodyWeightKg,
-        )
-      : null;
-
-  // La conversión W/kg ⇄ W no es una frase: es la ayuda del campo de vatios
-  // (su `title`) y, sin peso, un aviso corto al lado — porque ahí el entrenador
-  // tiene que rellenar los vatios a mano y en un iPad no hay hover que se lo diga.
-  const notaVatios =
-    bodyWeightKg != null
-      ? derivedWatts != null
-        ? `≈ ${derivedWatts} W con ${formatNumber(bodyWeightKg, "auto")} kg (si lo dejas vacío)`
-        : `W/kg ⇄ W con ${formatNumber(bodyWeightKg, "auto")} kg`
-      : "Sin peso del atleta: rellena los vatios a mano para el TSS";
+  // El W/kg secundario, en vivo sobre lo que haya en la caja (o el efectivo).
+  const vatiosVivos = Number(watts.trim().replace(",", "."));
+  const vatiosParaWkg =
+    watts.trim() !== "" && Number.isFinite(vatiosVivos)
+      ? vatiosVivos
+      : vatiosEfectivos;
+  const wkg = deriveCyclingWkg(vatiosParaWkg, bodyWeightKg);
+  const notaWkg =
+    bodyWeightKg == null
+      ? "sin peso: sin W/kg"
+      : wkg != null
+        ? `≈ ${formatNumber(wkg, 2)} W/kg con ${formatNumber(bodyWeightKg, "auto")} kg`
+        : null;
 
   async function handleSave() {
     if (saving) return;
 
-    // Solo cuenta lo que TOCÓ (`undefined` = no lo tocó, `null` = lo vació):
-    // la fila llega rellena con el W/kg efectivo, que puede ser el de su
-    // nivel, y ese no se guarda como suyo sin que lo escriba (`ftpAGuardar`).
-    let wkgEditado: number | null | undefined;
-    const wkgTrimmed = wkg.trim();
-    if (wkgTrimmed !== initialWkg.trim()) {
-      wkgEditado = null;
-      if (wkgTrimmed !== "") {
-        const n = Number(wkgTrimmed.replace(",", "."));
-        if (!Number.isFinite(n) || n <= 0) {
-          // Con COMA: el parser de arriba ya hace .replace(",", "."), así que
-          // la coma es lo que el entrenador puede teclear — el punto inglés en
-          // este aviso le enseñaba la convención equivocada.
-          toast.error("FTP en W/kg no válido. Usa un decimal, p.ej. 4,0.");
-          return;
-        }
-        wkgEditado = n;
-      }
-    }
-
-    let vatiosEditados: number | null | undefined;
-    const wattsTrimmed = watts.trim();
-    if (wattsTrimmed !== initialWatts.trim()) {
-      vatiosEditados = null;
-      if (wattsTrimmed !== "") {
-        const parsed = parsePositiveIntInput(wattsTrimmed);
-        if (parsed === "invalid" || parsed == null) {
-          toast.error("FTP en vatios no válido. Usa un entero, p.ej. 250.");
-          return;
-        }
-        vatiosEditados = parsed;
-      }
-    }
-
-    const ftp = ftpAGuardar({
-      wkgEditado,
-      vatiosEditados,
-      wkgSuyo,
-      vatiosSuyos,
-      bodyWeightKg,
-    });
-    if (!ftp.ok) {
-      toast.error(
-        ftp.falta === "peso" || bodyWeightKg == null
-          ? "Introduce el FTP en W/kg. Sin peso del atleta no podemos derivarlo de los vatios."
-          : "Introduce el FTP en W/kg (o en vatios).",
-      );
+    const parsed = parsePositiveIntInput(watts.trim());
+    if (parsed === "invalid" || parsed == null) {
+      toast.error("Introduce el FTP en vatios, un entero, p.ej. 250.");
       return;
     }
+    const ftp = ftpAGuardar({ vatios: parsed, bodyWeightKg });
 
     setSaving(true);
     try {
@@ -806,8 +757,8 @@ function CyclingRow({
         athleteId,
         disciplineId: discipline.disciplineId,
         thresholdPaceSeconds: null,
+        // Derivado de los vatios; sin peso va `null` y se guardan solo los vatios.
         thresholdCyclingDecimal: ftp.wkg,
-        // `null` = el server los deriva de W/kg × peso.
         cyclingWatts: ftp.vatios,
         vigenteDesde: vigenteDesdeParaGuardar(desde),
       });
@@ -829,39 +780,27 @@ function CyclingRow({
       nombre={<DisciplineBadge code={discipline.code} size="sm" />}
       campoA={
         <Campo
-          id="threshold-ciclismo-wkg"
-          etiqueta="FTP en W/kg (ancla de las zonas)"
+          id="threshold-ciclismo-watts"
+          etiqueta="FTP en vatios (zonas y TSS)"
           prefijo="FTP"
-          sufijo="W/kg"
-          value={wkg}
-          onChange={setWkg}
+          sufijo="W"
+          nota={notaWkg ?? undefined}
+          value={watts}
+          onChange={setWatts}
           onEnter={() => void handleSave()}
-          inputMode="decimal"
-          placeholder="4.0"
+          inputMode="numeric"
+          placeholder={vatiosEfectivos != null ? String(vatiosEfectivos) : "250"}
         />
       }
       campoB={
-        <div className="flex items-center gap-1.5">
-          <Campo
-            id="threshold-ciclismo-watts"
-            etiqueta="FTP en vatios (base del TSS)"
-            sufijo="W"
-            nota={notaVatios}
-            value={watts}
-            onChange={setWatts}
-            onEnter={() => void handleSave()}
-            inputMode="numeric"
-            placeholder={derivedWatts != null ? String(derivedWatts) : "250"}
-          />
-          {bodyWeightKg == null ? (
-            <span
-              data-testid="ftp-sin-peso"
-              className="text-[10px] leading-tight text-amber-600 dark:text-amber-400"
-            >
-              sin peso
-            </span>
-          ) : null}
-        </div>
+        notaWkg ? (
+          <span
+            data-testid="ftp-wkg-secundario"
+            className="text-xs whitespace-nowrap text-muted-foreground"
+          >
+            {notaWkg}
+          </span>
+        ) : null
       }
       desde={
         dirty ? (

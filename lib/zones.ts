@@ -12,7 +12,10 @@
  *       pace_zona = pace_umbral / pct_velocidad
  *     Por tanto el pct_high (más rápido) da MENOS segundos y el pct_low
  *     (más lento) da MÁS segundos. La dirección se invierte respecto al %.
- *   - Ciclismo trabaja en W/kg directos: zona_wkg = pct * ftp_wkg (sin invertir).
+ *   - Ciclismo trabaja en VATIOS por defecto (decisión del entrenador, 21-oct):
+ *     zona_W = pct * FTP_W (sin invertir). El peso NO es requisito. Los W/kg
+ *     (zona_wkg = pct * ftp_wkg) son la moneda de reserva —cuando solo hay un
+ *     ancla de nivel en W/kg y no hay vatios— y el dato secundario si hay peso.
  */
 
 import { formatNumber, formatPace, formatPaceValue } from "@/lib/format";
@@ -44,6 +47,11 @@ export interface ZoneRange {
   // rápido = nº menor). Para W/kg: low/high en W/kg (low < high).
   low: number;
   high: number;
+  /**
+   * Moneda de `low`/`high` en ciclismo: `"W"` = vatios absolutos (la de por
+   * defecto); ausente o `"W/kg"` = W/kg. Natación y carrera no la llevan.
+   */
+  unit?: "W" | "W/kg";
   /**
    * De dónde sale este rango concreto. Opcional para no romper consumidores
    * que solo leen low/high (p.ej. TP-export). Cuando lo rellena la cascada de
@@ -105,15 +113,38 @@ export function computeAthleteZones(input: {
   discipline: DisciplineKind;
   thresholdPaceSeconds?: number | null;
   thresholdCyclingDecimal?: number | null;
+  /** Ciclismo: FTP en VATIOS. Si llega, manda sobre `thresholdCyclingDecimal`. */
+  thresholdCyclingWatts?: number | null;
   definitions: ReadonlyArray<ZoneDefinitionInput>;
 }): ZoneRange[] {
-  const { discipline, thresholdPaceSeconds, thresholdCyclingDecimal } = input;
+  const {
+    discipline,
+    thresholdPaceSeconds,
+    thresholdCyclingDecimal,
+    thresholdCyclingWatts,
+  } = input;
 
   const defs = [...input.definitions].sort(
     (a, b) => a.order_index - b.order_index,
   );
 
   if (discipline === "ciclismo") {
+    if (thresholdCyclingWatts != null && thresholdCyclingWatts > 0) {
+      return defs.map((d) => {
+        const { low, high } = computePowerZone(
+          thresholdCyclingWatts,
+          d.pct_low,
+          d.pct_high,
+        );
+        return {
+          zoneCode: d.zone_code,
+          label: d.label ?? d.zone_code,
+          low,
+          high,
+          unit: "W" as const,
+        };
+      });
+    }
     if (thresholdCyclingDecimal == null || thresholdCyclingDecimal <= 0) {
       return [];
     }
@@ -156,7 +187,7 @@ export function computeAthleteZones(input: {
  * Formato legible de un ZoneRange reusando lib/format.
  *   natación → "1:25–1:32 /100m"
  *   carrera  → "4:05–4:18 /km"
- *   ciclismo → "3,80–4,10 W/kg"
+ *   ciclismo → "152–210 W" (`unit: "W"`) o "3,80–4,10 W/kg"
  *
  * Para pace mostramos del más rápido al más lento (high→low en segundos),
  * que es el orden natural de lectura "X a Y".
@@ -180,6 +211,9 @@ export function formatZoneRange(
   if (missing(range.low) || missing(range.high)) return "—";
 
   if (discipline === "ciclismo") {
+    if (range.unit === "W") {
+      return `${Math.round(range.low)}–${Math.round(range.high)} W`;
+    }
     return `${formatNumber(range.low, 2)}–${formatNumber(range.high, 2)} W/kg`;
   }
 

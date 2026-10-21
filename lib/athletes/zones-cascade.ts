@@ -17,6 +17,18 @@
  * solo sentido para el TSS (`buildPhysiologyMirror`, threshold-sync.ts) y el
  * atleta ya no escribe ahí ni ritmo, ni CSS, ni FTP: los PROPONE.
  *
+ * LA BICI VA EN VATIOS (decisión del entrenador, 21-oct). El umbral efectivo de
+ * ciclismo es el FTP en W y las zonas salen en W; el peso NO es requisito (un
+ * atleta con FTP 283 W y sin peso tiene sus 8 zonas). Los W/kg son un dato
+ * SECUNDARIO (`wkgZones`, solo si hay peso). El FTP en W sale de:
+ *   a. `athlete_physiology.ftp_watts` (`ftpWatts`; es el valor con el que
+ *      también se calcula el TSS: un concepto, un sitio);
+ *   b. si no hay, el W/kg del atleta (o el Z4 de su nivel) × peso;
+ *   c. si no hay peso, un ancla de nivel en W/kg no se puede pasar a vatios y
+ *      las zonas quedan en W/kg (`zones[].unit` lo dice).
+ * Un retoque de bici está guardado en W/kg: solo se aplica a las zonas en W si
+ * hay peso para convertirlo.
+ *
  * Cascada, de menos a más precedencia:
  *   1. Nivel — `level_thresholds.z4_*` del nivel del atleta en esa disciplina.
  *   2. Umbral del atleta — fila de `athlete_thresholds`; manda sobre el nivel.
@@ -98,8 +110,19 @@ export interface AthleteDisciplineZones {
    * viene del nivel (no hay medición propia que fechar) o si no hay umbral.
    */
   thresholdUpdatedAt: string | null;
-  /** Los 8 ZoneRange ya calculados ([] si no hay umbral para la disciplina). */
+  /**
+   * Los 8 ZoneRange ya calculados ([] si no hay umbral para la disciplina). En
+   * ciclismo van en VATIOS (`unit: "W"`) siempre que haya FTP en W.
+   */
   zones: ZoneRange[];
+  /** Ciclismo: el FTP EFECTIVO en vatios (null sin FTP en W ni forma de derivarlo). */
+  thresholdCyclingWatts: number | null;
+  /** Ciclismo: las mismas zonas en W/kg, SOLO si hay peso y FTP en W. Si no, []. */
+  wkgZones: ZoneRange[];
+  /** Ciclismo: el W/kg del FTP efectivo, solo si hay peso. */
+  wattsPerKg: number | null;
+  /** Peso del atleta (kg) con el que se hizo la conversión; null si no hay. */
+  bodyWeightKg: number | null;
 }
 
 export interface ZonesCascadeInput {
@@ -108,6 +131,10 @@ export interface ZonesCascadeInput {
   levelThresholds: ReadonlyArray<LevelThresholdRow>;
   definitions: ReadonlyArray<ZoneDefRow>;
   overrides: ReadonlyArray<OverrideRow>;
+  /** `athlete_physiology.ftp_watts`: el FTP en vatios, si lo hay. */
+  ftpWatts?: number | null;
+  /** `athletes.body_weight_kg`: solo para el W/kg secundario y los retoques. */
+  bodyWeightKg?: number | null;
 }
 
 /** Umbral efectivo resuelto por la cascada para una disciplina. */
@@ -116,6 +143,10 @@ interface EffectiveThreshold {
   cyclingDecimal: number | null;
   source: ThresholdSource;
   updatedAt: string | null;
+}
+
+function positivo(n: number | null | undefined): number | null {
+  return n != null && Number.isFinite(n) && n > 0 ? n : null;
 }
 
 function tieneValor(
@@ -202,27 +233,66 @@ export function resolveAthleteZones(
     const kind = DISCIPLINE_KIND_BY_ID[disciplineId];
     if (!kind) continue;
 
-    const effective = resolveThreshold(disciplineId, kind);
+    let effective = resolveThreshold(disciplineId, kind);
+
+    // Bici: el FTP efectivo en VATIOS. El de `athlete_physiology` manda (es el
+    // mismo con el que se calcula el TSS); sin él, W/kg × peso.
+    const peso = positivo(input.bodyWeightKg);
+    let watts: number | null = null;
+    if (kind === "ciclismo") {
+      const espejo = positivo(input.ftpWatts);
+      if (espejo != null) {
+        watts = Math.round(espejo);
+        // Un FTP en vatios es SU umbral aunque no haya fila en athlete_thresholds;
+        // el ancla del nivel (W/kg) no es suyo y no se arrastra.
+        if (effective.source !== "athlete") {
+          effective = {
+            paceSeconds: null,
+            cyclingDecimal: null,
+            source: "athlete",
+            updatedAt: null,
+          };
+        }
+      } else if (peso != null && positivo(effective.cyclingDecimal) != null) {
+        watts = Math.round((effective.cyclingDecimal as number) * peso);
+      }
+    }
+    const wattsPerKg =
+      watts != null && peso != null ? Math.round((watts / peso) * 100) / 100 : null;
+
     const baseSource =
       effective.source === "athlete" ? "athlete_threshold" : "level";
 
     // Un retoque es un RETOQUE de un rango: si no hay rango calculado (falta
-    // el umbral) no hay nada sobre lo que aplicarlo.
+    // el umbral) no hay nada sobre lo que aplicarlo. Los de bici están en
+    // W/kg: en vatios solo valen con peso para convertirlos.
+    const aplicar = (z: ZoneRange, aVatios: boolean): ZoneRange => {
+      const ov = overrideByKey.get(`${disciplineId}:${z.zoneCode}`);
+      if (ov == null) return { ...z, source: baseSource };
+      const k = aVatios ? (peso ?? null) : 1;
+      if (k == null) return { ...z, source: baseSource };
+      return {
+        ...z,
+        low: ov.low_value != null ? ov.low_value * k : z.low,
+        high: ov.high_value != null ? ov.high_value * k : z.high,
+        source: "override",
+      };
+    };
     const zones = computeAthleteZones({
       discipline: kind,
       thresholdPaceSeconds: effective.paceSeconds,
       thresholdCyclingDecimal: effective.cyclingDecimal,
+      thresholdCyclingWatts: watts,
       definitions,
-    }).map<ZoneRange>((z) => {
-      const ov = overrideByKey.get(`${disciplineId}:${z.zoneCode}`);
-      if (ov == null) return { ...z, source: baseSource };
-      return {
-        ...z,
-        low: ov.low_value ?? z.low,
-        high: ov.high_value ?? z.high,
-        source: "override",
-      };
-    });
+    }).map((z) => aplicar(z, z.unit === "W"));
+    const wkgZones =
+      kind === "ciclismo" && watts != null && peso != null
+        ? computeAthleteZones({
+            discipline: kind,
+            thresholdCyclingDecimal: watts / peso,
+            definitions,
+          }).map((z) => aplicar(z, false))
+        : [];
 
     result.push({
       disciplineId,
@@ -232,6 +302,10 @@ export function resolveAthleteZones(
       thresholdSource: effective.source,
       thresholdUpdatedAt: effective.updatedAt,
       zones,
+      thresholdCyclingWatts: watts,
+      wkgZones,
+      wattsPerKg,
+      bodyWeightKg: peso,
     });
   }
 

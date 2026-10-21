@@ -15,10 +15,12 @@
  * umbrales seguidos y recalcula UNA vez). El espejo solo escribe valores NO
  * nulos: nunca borra un dato de TSS que ya existiera.
  *
- * `guardarFtpSoloVatios`: el FTP en vatios SIN W/kg (atleta sin peso). El
- * modelo de hoy lo admite en `athlete_physiology.ftp_watts` (el TSS lo usa) pero
- * `athlete_thresholds` guarda la bici en W/kg y sin peso no hay con qué
- * convertir: no se inventa. Las zonas de bici esperan a que haya peso.
+ * LA BICI ES UN VALOR EN VATIOS (decisión del entrenador, 21-oct):
+ * `athlete_physiology.ftp_watts` es EL FTP —el TSS y las zonas lo leen—. Si
+ * el guardado trae vatios y no trae W/kg (atleta sin peso), solo se escribe
+ * ese valor (`guardarFtpSoloVatios`): `athlete_thresholds` guarda el W/kg
+ * derivado y sin peso no hay con qué calcularlo, así que no se inventa. Las
+ * zonas salen igualmente, en vatios.
  *
  * Recibe el cliente. Lo llaman `app/(app)/athletes/actions.ts`
  * (`upsertAthleteThreshold`) y `lib/athletes/rellenar-hoy-del-historico.ts`.
@@ -99,6 +101,21 @@ export async function guardarUmbral(
   supabase: SupabaseClient<Database>,
   u: UmbralAGuardar,
 ): Promise<ResultadoGuardarUmbral> {
+  // Bici en vatios y sin W/kg: el FTP es solo el valor en vatios.
+  if (
+    DISCIPLINE_KIND_BY_ID[u.disciplineId] === "ciclismo" &&
+    u.thresholdCyclingDecimal == null &&
+    u.cyclingWatts != null
+  ) {
+    return guardarFtpSoloVatios(supabase, {
+      athleteId: u.athleteId,
+      watts: u.cyclingWatts,
+      userId: u.userId,
+      vigenteDesde: u.vigenteDesde,
+      recalcular: u.recalcular,
+    });
+  }
+
   const { error } = await supabase.from("athlete_thresholds").upsert(
     {
       athlete_id: u.athleteId,
@@ -160,12 +177,13 @@ export async function guardarUmbral(
 /** El FTP en vatios, solo en el espejo del TSS (sin W/kg: atleta sin peso). */
 export async function guardarFtpSoloVatios(
   supabase: SupabaseClient<Database>,
-  e: { athleteId: string; watts: number; userId: string | null; recalcular?: boolean },
+  e: { athleteId: string; watts: number; userId: string | null; vigenteDesde?: string | null; recalcular?: boolean },
 ): Promise<ResultadoGuardarUmbral> {
   return espejarYRecalcular(supabase, {
     athleteId: e.athleteId,
     userId: e.userId,
     patch: { ftp_watts: e.watts },
+    vigenteDesde: e.vigenteDesde,
     recalcular: e.recalcular,
     motivo: "guardarFtpSoloVatios",
   });

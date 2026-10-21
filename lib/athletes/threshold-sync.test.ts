@@ -279,6 +279,18 @@ describe("cargaDeLaDisciplina — con qué se calcula HOY el TSS", () => {
     ).toBe("propio");
   });
 
+  it("bici SIN fila en W/kg y SIN peso, FTP 283 W en el espejo → «propio» (ya no «no es tu umbral»)", () => {
+    expect(
+      cargaDeLaDisciplina({
+        code: "ciclismo",
+        umbralPropio: null,
+        propuesta: null,
+        physiology: { ...espejoF9c8, ftpWatts: 283 },
+        bodyWeightKg: null,
+      }),
+    ).toEqual({ de: "propio", valor: 283 });
+  });
+
   it("bici con W/kg propio pero el espejo lleva la propuesta → «propuesta»", () => {
     expect(
       cargaDeLaDisciplina({
@@ -304,71 +316,13 @@ describe("cargaDeLaDisciplina — con qué se calcula HOY el TSS", () => {
   });
 });
 
-describe("ftpAGuardar — el FTP de la fila de bici sale SOLO de lo que él tocó", () => {
-  const base = {
-    wkgEditado: undefined,
-    vatiosEditados: undefined,
-    wkgSuyo: null,
-    vatiosSuyos: null,
-    bodyWeightKg: 72.5,
-  };
-
-  it("caso f9c8: con el 5,20 del nivel en la fila, tocar solo los vatios guarda vatios ÷ peso, NO el 5,20", () => {
-    expect(ftpAGuardar({ ...base, vatiosEditados: 290 })).toEqual({
-      ok: true,
-      wkg: 4,
-      vatios: 290,
-    });
+describe("ftpAGuardar — el FTP de bici es UN valor en vatios", () => {
+  it("con peso: los vatios y su W/kg derivado", () => {
+    expect(ftpAGuardar({ vatios: 290, bodyWeightKg: 72.5 })).toEqual({ vatios: 290, wkg: 4 });
   });
 
-  it("solo vatios y sin peso, sin W/kg propio → falta el peso (no se inventa el W/kg)", () => {
-    expect(
-      ftpAGuardar({ ...base, vatiosEditados: 290, bodyWeightKg: null }),
-    ).toEqual({ ok: false, falta: "peso" });
-  });
-
-  it("solo vatios y sin peso, con W/kg propio → se queda su W/kg y van sus vatios", () => {
-    expect(
-      ftpAGuardar({
-        ...base,
-        vatiosEditados: 300,
-        wkgSuyo: 4,
-        bodyWeightKg: null,
-      }),
-    ).toEqual({ ok: true, wkg: 4, vatios: 300 });
-  });
-
-  it("solo W/kg → ese W/kg y vatios null (el servidor los deriva; los de antes descuadrarían el par)", () => {
-    expect(
-      ftpAGuardar({ ...base, wkgEditado: 4.2, wkgSuyo: 4, vatiosSuyos: 290 }),
-    ).toEqual({ ok: true, wkg: 4.2, vatios: null });
-  });
-
-  it("los dos → los dos, tal cual", () => {
-    expect(ftpAGuardar({ ...base, wkgEditado: 4.2, vatiosEditados: 300 })).toEqual({
-      ok: true,
-      wkg: 4.2,
-      vatios: 300,
-    });
-  });
-
-  it("vacía los vatios con W/kg propio → su W/kg, vatios derivados por el servidor", () => {
-    expect(
-      ftpAGuardar({ ...base, vatiosEditados: null, wkgSuyo: 4, vatiosSuyos: 290 }),
-    ).toEqual({ ok: true, wkg: 4, vatios: null });
-  });
-
-  it("vacía los vatios con el W/kg del nivel en la fila → falta el FTP", () => {
-    expect(ftpAGuardar({ ...base, vatiosEditados: null })).toEqual({
-      ok: false,
-      falta: "ftp",
-    });
-  });
-
-  it("vacía el W/kg con sus vatios en la fila → W/kg = sus vatios ÷ peso, y van sus vatios", () => {
-    expect(
-      ftpAGuardar({ ...base, wkgEditado: null, wkgSuyo: 4, vatiosSuyos: 290 }),
-    ).toEqual({ ok: true, wkg: 4, vatios: 290 });
+  it("sin peso: solo los vatios, el W/kg no se inventa", () => {
+    expect(ftpAGuardar({ vatios: 283, bodyWeightKg: null })).toEqual({ vatios: 283, wkg: null });
   });
 });
 

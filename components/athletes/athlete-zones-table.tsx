@@ -167,8 +167,15 @@ export function AthleteZonesTable({
   }
 
   const columnas = disciplines.map((d) => {
-    const zones = byDisciplineId.get(d.id)?.zones ?? [];
-    return { d, zones, origen: origenDeColumna(zones) };
+    const datos = byDisciplineId.get(d.id);
+    const zones = datos?.zones ?? [];
+    return {
+      d,
+      zones,
+      origen: origenDeColumna(zones),
+      wkgZones: datos?.wkgZones ?? [],
+      pesoKg: datos?.bodyWeightKg ?? null,
+    };
   });
 
   return (
@@ -208,8 +215,9 @@ export function AthleteZonesTable({
                   <span className="truncate text-foreground">{fila.label}</span>
                 </div>
               </td>
-              {columnas.map(({ d, zones, origen }) => {
+              {columnas.map(({ d, zones, origen, wkgZones, pesoKg }) => {
                 const zone = zones.find((z) => z.zoneCode === fila.zoneCode);
+                const wkg = wkgZones.find((z) => z.zoneCode === fila.zoneCode);
                 return (
                   <td key={d.id} className="border-t border-border pr-2">
                     {zone ? (
@@ -218,6 +226,8 @@ export function AthleteZonesTable({
                         disciplineId={d.id}
                         disciplineCode={d.code}
                         zone={zone}
+                        wkgZone={wkg ?? null}
+                        pesoKg={pesoKg}
                         origenColumna={origen}
                       />
                     ) : (
@@ -236,6 +246,11 @@ export function AthleteZonesTable({
   );
 }
 
+/** Vatios → W/kg para guardar un retoque (4 decimales: el error es de ~0,05 W). */
+function aWkg(vatios: number, pesoKg: number): number {
+  return Math.round((vatios / pesoKg) * 10_000) / 10_000;
+}
+
 /* -------------------------------------------------------------------------- */
 /* Celda de zona (con edición en popover)                                      */
 /* -------------------------------------------------------------------------- */
@@ -245,16 +260,24 @@ function ZoneCell({
   disciplineId,
   disciplineCode,
   zone,
+  wkgZone,
+  pesoKg,
   origenColumna,
 }: {
   athleteId: string;
   disciplineId: number;
   disciplineCode: DisciplineCode;
   zone: ZoneRange;
+  /** La misma zona en W/kg (dato secundario de bici; solo si hay peso). */
+  wkgZone: ZoneRange | null;
+  /** Peso del atleta: los retoques de bici se guardan en W/kg. */
+  pesoKg: number | null;
   origenColumna: ZoneSource | undefined;
 }) {
   const router = useRouter();
   const isCycling = disciplineCode === "ciclismo";
+  // La bici va en VATIOS (`unit: "W"`); solo cae a W/kg si no hay FTP en W.
+  const enVatios = isCycling && zone.unit === "W";
   const isOverride = zone.source === "override";
 
   const [open, setOpen] = React.useState(false);
@@ -263,7 +286,7 @@ function ZoneCell({
 
   // Valores iniciales de los inputs según disciplina.
   // Pace: low = más lento (mayor seg) → mostramos low/high como mm:ss.
-  // Ciclismo: low/high en W/kg directos.
+  // Ciclismo: low/high en vatios (o en W/kg si la zona viene en esa moneda).
   //
   // EL PUNTO DE ESTOS DOS `.toFixed(2)` NO ES UN DESCUIDO: NO LOS PASES A COMA.
   // Sólo alimentan el `value` de los `<Input>` de edición, o sea notación de
@@ -273,8 +296,13 @@ function ZoneCell({
   // `formatCyclingPower` → `formatNumber` y sale «3,80 W/kg». Y el parseo de
   // vuelta (`parseValue`) acepta las dos, así que si él teclea coma tampoco se
   // rompe nada.
-  const initLow = isCycling ? zone.low.toFixed(2) : secondsToMmss(zone.low);
-  const initHigh = isCycling ? zone.high.toFixed(2) : secondsToMmss(zone.high);
+  const decimalesBici = enVatios ? 0 : 2;
+  const initLow = isCycling
+    ? zone.low.toFixed(decimalesBici)
+    : secondsToMmss(zone.low);
+  const initHigh = isCycling
+    ? zone.high.toFixed(decimalesBici)
+    : secondsToMmss(zone.high);
 
   const [lowStr, setLowStr] = React.useState(initLow);
   const [highStr, setHighStr] = React.useState(initHigh);
@@ -308,7 +336,9 @@ function ZoneCell({
       toast.error(
         isCycling
           // Con COMA: `parseValue` ya acepta ambas (hace .replace(",", ".")).
-          ? "Valores no válidos. Usa decimales en W/kg, p.ej. 3,80."
+          ? enVatios
+            ? "Valores no válidos. Usa vatios, p.ej. 250."
+            : "Valores no válidos. Usa decimales en W/kg, p.ej. 3,80."
           : 'Valores no válidos. Usa el formato "m:ss", p.ej. 4:05.',
       );
       return;
@@ -319,7 +349,16 @@ function ZoneCell({
     //  - pace: low = más lento (mayor seg) >= high = más rápido (menor seg).
     if (isCycling) {
       if (low >= high) {
-        toast.error("El extremo bajo debe ser menor que el alto (W/kg).");
+        toast.error(
+          `El extremo bajo debe ser menor que el alto (${enVatios ? "W" : "W/kg"}).`,
+        );
+        return;
+      }
+      if (enVatios && pesoKg == null) {
+        // Los retoques de bici se guardan en W/kg: sin peso no hay conversión.
+        toast.error(
+          "Para retocar una zona de bici hace falta el peso del atleta (el retoque se guarda en W/kg).",
+        );
         return;
       }
     } else if (low < high) {
@@ -335,8 +374,9 @@ function ZoneCell({
         athleteId,
         disciplineId,
         zoneCode: zone.zoneCode,
-        lowValue: low,
-        highValue: high,
+        // En vatios se guarda su W/kg (la moneda del retoque): vatios ÷ peso.
+        lowValue: enVatios ? aWkg(low, pesoKg as number) : low,
+        highValue: enVatios ? aWkg(high, pesoKg as number) : high,
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -371,7 +411,7 @@ function ZoneCell({
     }
   }
 
-  const placeholder = isCycling ? "3.80" : "4:05";
+  const placeholder = isCycling ? (enVatios ? "250" : "3.80") : "4:05";
   const inputMode = isCycling ? "decimal" : "numeric";
   // En ritmo el primer campo es el extremo RÁPIDO (high); en W/kg, el bajo.
   const primero = isCycling ? lowStr : highStr;
@@ -389,7 +429,17 @@ function ZoneCell({
           open && "bg-muted/60",
         )}
       >
-        <span className="truncate">{formatZoneRange(zone, disciplineCode)}</span>
+        <span className="truncate">
+          {formatZoneRange(zone, disciplineCode)}
+          {wkgZone ? (
+            <span
+              data-testid="zona-wkg-secundario"
+              className="ml-2 text-xs text-muted-foreground"
+            >
+              {formatZoneRange(wkgZone, disciplineCode)}
+            </span>
+          ) : null}
+        </span>
         <span className="flex shrink-0 items-center gap-1.5">
           {isOverride || (zone.source != null && zone.source !== origenColumna) ? (
             <SourceChip source={zone.source} />

@@ -373,9 +373,11 @@ export async function updateAthleteLevel(
  *      ciclismo → `ftp_watts` (explícito o derivado de W/kg × peso).
  *
  * - Natación (1) / carrera (3): `thresholdPaceSeconds` (seg/100m o seg/km).
- * - Ciclismo (2): `thresholdCyclingDecimal` (FTP en W/kg, ancla de zonas) y
- *   opcionalmente `cyclingWatts` (FTP absoluto para TSS; si falta se deriva
- *   de W/kg × `athletes.body_weight_kg` cuando hay peso).
+ * - Ciclismo (2): el FTP es UN valor en VATIOS (`cyclingWatts` →
+ *   `athlete_physiology.ftp_watts`: zonas y TSS lo leen). `thresholdCyclingDecimal`
+ *   (W/kg) es su derivado y solo hay si hay peso; sin él, o con vatios y sin
+ *   W/kg, se guarda solo el valor en vatios (`guardarFtpSoloVatios`). Si llegan
+ *   solo W/kg (adoptar una propuesta), los vatios se derivan con el peso.
  *
  * El espejo solo escribe valores NO nulos: nunca borra un dato de TSS que ya
  * existiera en `athlete_physiology` (p.ej. ciclismo sin peso ni vatios no
@@ -677,7 +679,7 @@ export async function discardThresholdProposal(input: {
  * Este valor MANDA sobre el cálculo derivado del umbral (nivel/atleta).
  * - Natación (1) / carrera (3): low/high en segundos (low = más lento = mayor
  *   seg; high = más rápido = menor seg).
- * - Ciclismo (2): low/high en W/kg (low < high).
+ * - Ciclismo (2): low/high en W/kg (low < high); la tabla los pinta en vatios con el peso.
  * RLS garantiza que solo el coach dueño del atleta puede escribir.
  */
 export async function upsertZoneOverride(input: {

@@ -459,9 +459,11 @@ export const athleteThresholdSchema = z
   })
   .refine(
     (v) =>
-      v.thresholdPaceSeconds != null || v.thresholdCyclingDecimal != null,
+      v.thresholdPaceSeconds != null ||
+      v.thresholdCyclingDecimal != null ||
+      v.cyclingWatts != null,
     {
-      message: "Indica un umbral (ritmo o W/kg)",
+      message: "Indica un umbral (ritmo o FTP en vatios)",
       path: ["thresholdPaceSeconds"],
     },
   );

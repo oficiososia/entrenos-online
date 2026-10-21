@@ -1,5 +1,5 @@
 /**
- * `getAthleteZones`: lee de la base las cinco entradas de la cascada de zonas
+ * `getAthleteZones`: lee de la base las entradas de la cascada de zonas
  * de un atleta y se las pasa a `resolveAthleteZones` (`zones-cascade.ts`), que
  * es la cascada ÚNICA —la misma, copiada literal, que usa la app del atleta—.
  *
@@ -25,7 +25,7 @@ export type { AthleteDisciplineZones } from "@/lib/athletes/zones-cascade";
 /**
  * Las zonas del atleta por disciplina (natación, ciclismo, carrera), con el
  * umbral efectivo y su origen. RLS limita a los atletas del coach. Si falla
- * cualquiera de las cinco lecturas devuelve `[]` y lo deja en el log: una
+ * cualquiera de las siete lecturas devuelve `[]` y lo deja en el log: una
  * tabla de zonas a medias sería peor que ninguna.
  */
 export async function getAthleteZones(
@@ -33,7 +33,7 @@ export async function getAthleteZones(
 ): Promise<AthleteDisciplineZones[]> {
   const supabase = await createClient();
 
-  const [thresholds, levels, levelThresholds, defs, overrides] =
+  const [thresholds, levels, levelThresholds, defs, overrides, physiology, atleta] =
     await Promise.all([
       supabase
         .from("athlete_thresholds")
@@ -56,6 +56,18 @@ export async function getAthleteZones(
         .from("athlete_zone_overrides")
         .select("discipline_id, zone_code, low_value, high_value")
         .eq("athlete_id", athleteId),
+      // La bici va en vatios: el FTP en W (el mismo del TSS) y el peso, solo
+      // para el W/kg secundario.
+      supabase
+        .from("athlete_physiology")
+        .select("ftp_watts")
+        .eq("athlete_id", athleteId)
+        .maybeSingle(),
+      supabase
+        .from("athletes")
+        .select("body_weight_kg")
+        .eq("id", athleteId)
+        .maybeSingle(),
     ]);
 
   const lecturas = {
@@ -64,6 +76,8 @@ export async function getAthleteZones(
     level_thresholds: levelThresholds.error,
     zone_definitions: defs.error,
     athlete_zone_overrides: overrides.error,
+    athlete_physiology: physiology.error,
+    athletes: atleta.error,
   };
   for (const [tabla, error] of Object.entries(lecturas)) {
     if (error) {
@@ -78,5 +92,10 @@ export async function getAthleteZones(
     levelThresholds: (levelThresholds.data ?? []) as LevelThresholdRow[],
     definitions: (defs.data ?? []) as ZoneDefRow[],
     overrides: (overrides.data ?? []) as OverrideRow[],
+    ftpWatts: physiology.data?.ftp_watts ?? null,
+    bodyWeightKg:
+      atleta.data?.body_weight_kg != null
+        ? Number(atleta.data.body_weight_kg)
+        : null,
   });
 }
