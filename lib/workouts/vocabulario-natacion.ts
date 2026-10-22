@@ -22,6 +22,13 @@
  *   · Dictado del entrenador, 2026-08-12 — el grueso del glosario.
  *   · Dictado del entrenador, 2026-08-28 — `PMD` (confirmando la del parser y
  *     desmintiendo la del prompt) y `PL`, que no estaba en ninguna parte.
+ *   · Dictado del entrenador, 2026-10-20 — `DESC` (descompensado).
+ *   · Dictado del entrenador, 2026-10-22 — `VARIADO` (contenido libre), `SUB`
+ *     (subacuático), `OND` (ondulación, patada delfín), `SUB OND`, `REM`
+ *     (remada / sculling), `N1BZO` (a un brazo, el otro) y los tres recobros
+ *     (`recobro tocando cabeza / tocando agua / brazo estirado`). Los que son
+ *     ejercicio de técnica están TAMBIÉN en el repertorio del escritor
+ *     (`lib/ai/swim/technique-drills.ts`), que es donde viven sus carencias.
  * Lo que él no ha dictado NO se traduce: sale en la lista de lo que hay que
  * preguntarle, con su frecuencia delante (`scripts/eval/_siglas-sin-traducir.ts` (archivo 2026-10-11-scripts-versionados)).
  *
@@ -109,6 +116,27 @@ export const SWIM_VOCAB: Record<
  * `C6 PAT` y `RESP` dejaría `C3-C5` suelto pareciendo dos medidas.
  */
 export const SWIM_MARK_PATTERNS: RegExp[] = [
+  /* ── Dictado del entrenador, 2026-10-22 ─────────────────────────────────
+     Los TRES ejercicios de técnica de RECOBRO (`4 recobro tocando cabeza 4
+     recobro tocando agua 4 recobro brazo estirado`): son tres ejercicios
+     distintos, y «4 recobro …» delante de cada uno son 4 repeticiones de cada
+     (ese reparto lo lee `parser.ts`, `tryParseSwimDrillRotation`). Van los
+     primeros: son de varias palabras y `TOCANDO`/`AGUA` sueltas no significan
+     nada. */
+  /\bRECOBRO\s+TOCANDO\s+(?:LA\s+)?CABEZA\b/i,
+  /\bRECOBRO\s+TOCANDO\s+(?:EL\s+)?AGUA\b/i,
+  /\bRECOBRO\s+(?:CON\s+(?:EL\s+)?)?BRAZO\s+ESTIRADO\b/i,
+  /* `SUB OND` = ONDULACIÓN SUBACUÁTICA (dictado 2026-10-22). Antes que `SUB` y
+     `OND` sueltas, o la frase se partiría en dos marcas. Él la escribe en los
+     dos órdenes (`SUB OND`, `OND SUB`). */
+  /\b(?:SUB\s*OND|OND\s*SUB)\b/i,
+  /\bSUB\b/i, // SUBACUÁTICO: bajo el agua (dictado 2026-10-22)
+  /\bOND\b/i, // ONDULACIÓN: patada delfín (dictado 2026-10-22)
+  /\bREM\b/i, // REMADA: sculling (dictado 2026-10-22)
+  /* `N1BZO` = nado a un brazo, el OTRO brazo («O» = otro/opuesto; dictado
+     2026-10-22). Es OTRO ejercicio que `N1BZ`: por eso va aparte y antes
+     (aunque `\bN1BZ\b` no muerde en `N1BZO`, el orden deja la intención). */
+  /\bN1BZO\b/i,
   /\bRESP\s*C\s*\d(?:\s*[-/]\s*C?\s*\d)*(?!\d)/i, // respiración cada 3 a cada 5
   /\bC\s*\d+\s*PAT\b/i, // cada 6 patadas
   /\b\d+\s*POS\b/i, // 4 POS = cuatro posiciones con tabla
@@ -147,6 +175,22 @@ export const SWIM_PHRASES: Array<{ re: RegExp; equipment: SwimEquipment[] }> = [
   { re: /\bMAT(?:ERIAL)?\.?\s*CRUZ(?:ADO|ADA)?\b/i, equipment: ["palas", "aletas"] },
 ]
 
+/**
+ * «VARIADO(S)» = CONTENIDO LIBRE. Dictado del entrenador, 2026-10-22, literal
+ * de la respuesta: *«lo que quiera el nadador; solo cuenta la zona y la
+ * distancia»*. En su corpus: `10x300 variados en Z1`, `9x300 variado`,
+ * `6x200/20"Z1 variado`.
+ *
+ * Se lee como nado de esa distancia en la zona escrita (sin zona escrita, la
+ * pieza va muda y hereda la de la celda, como cualquier otra) y la palabra se
+ * conserva en el `note` del paso, NORMALIZADA a «variado» (no «variados en»:
+ * el `en` es su preposición, no parte del contenido). No es un ejercicio de
+ * técnica — no entra en el repertorio de `lib/ai/swim/technique-drills.ts` — ni
+ * un estilo: no fija nada de la pieza, precisamente.
+ */
+export const SWIM_VARIADO_RE = /\bVARIAD[OA]S?\b(?:\s+EN\b(?=\s*p?\s*z\s*[1-8]|\s*$))?/i
+export const SWIM_VARIADO_NOTA = "variado"
+
 
 /* ========================================================================== */
 /* La capa de NOMBRE: cómo se dice cada sigla en castellano                   */
@@ -174,7 +218,7 @@ function enSusPalabras(valorDelModelo: string): string {
 }
 
 /** De qué clase es la sigla. Decide dónde puede entrar en un título. */
-export type ClaseDeSigla = "material" | "estilo" | "modo" | "ejercicio";
+export type ClaseDeSigla = "material" | "estilo" | "modo" | "ejercicio" | "contenido";
 
 export interface SiglaTraducida {
   /** La sigla, en mayúsculas y tal y como él la escribe. */
@@ -199,6 +243,25 @@ const EJERCICIOS: Readonly<Record<string, string>> = {
   DESC: "descompensado", // dictado 2026-10-20; ejercicio de técnica (patada y posición del cuerpo), no descanso
   N1BZ: "nado a un brazo", // dictado 2026-08-12
   PUÑOS: "puños", // él lo escribe entero, no en sigla
+  // ── Dictado del entrenador, 2026-10-22 ──
+  N1BZO: "nado a un brazo, el otro", // «O» = otro/opuesto; otro ejercicio que N1BZ
+  SUB: "subacuático", // bajo el agua
+  OND: "ondulación", // patada delfín
+  "SUB OND": "ondulación subacuática",
+  REM: "remada", // sculling
+  "RECOBRO TOCANDO CABEZA": "recobro tocando cabeza", // técnica de recobro
+  "RECOBRO TOCANDO AGUA": "recobro tocando agua", // técnica de recobro
+  "RECOBRO BRAZO ESTIRADO": "recobro brazo estirado", // técnica de recobro
+};
+
+/**
+ * CONTENIDO LIBRE (dictado 2026-10-22): `VARIADO` no es un ejercicio ni un
+ * estilo, es «lo que quiera el nadador». Clase aparte para que quien escribe
+ * (`lib/library/pedido/natacion.ts`) lo ofrezca como tal y la técnica del
+ * calentamiento —que solo coge `ejercicio`— no lo tome por un drill.
+ */
+const CONTENIDOS: Readonly<Record<string, string>> = {
+  VARIADO: SWIM_VARIADO_NOTA,
 };
 
 /** El glosario entero, ya traducido, ordenado por sigla. */
@@ -214,6 +277,9 @@ export const GLOSARIO: readonly SiglaTraducida[] = [
   }),
   ...Object.entries(EJERCICIOS).map(
     ([sigla, etiqueta]): SiglaTraducida => ({ sigla, etiqueta, clase: "ejercicio" }),
+  ),
+  ...Object.entries(CONTENIDOS).map(
+    ([sigla, etiqueta]): SiglaTraducida => ({ sigla, etiqueta, clase: "contenido" }),
   ),
 ].sort((a, b) => a.sigla.localeCompare(b.sigla, "es"));
 

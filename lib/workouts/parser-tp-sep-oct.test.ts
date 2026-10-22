@@ -69,10 +69,10 @@ describe("PROG / fáciles / en progresión fuera del agua", () => {
     ])
   })
 
-  it(`bici: lo que sobra después («en circuito») sigue siendo prosa y el entreno partial`, () => {
+  it(`bici: «en circuito» es el LUGAR (dictado 22-oct-2026): solo nota, y el entreno ya sale parsed`, () => {
     const r = bici(`3x5' en progresion en circuito`)
-    expect(r.status).toBe("partial")
-    expect(r.executionNotes).toBe("en circuito")
+    expect(r.status).toBe("parsed")
+    expect(r.executionNotes).toBeUndefined()
   })
 
   it("no se inventa zona: el progresivo no lleva `zone`", () => {

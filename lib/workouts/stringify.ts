@@ -312,6 +312,10 @@ function formatProgression(step: Step): string {
   const conZona = (ss: Step[]): boolean =>
     ss.some((s) => Boolean(s.target?.zone) || (s.children ? conZona(s.children) : false))
   if (conZona(step.children ?? [])) return ""
+  // `entre_zonas` (dictado 2026-10-22): su forma, con el rango entre paréntesis.
+  if (step.progression.kind === "entre_zonas" && step.progression.from_zone && step.progression.to_zone) {
+    return ` PROG 1-${step.progression.over_reps} (${step.progression.from_zone}-${step.progression.to_zone})`
+  }
   return ` prog 1-${step.progression.over_reps}`
 }
 

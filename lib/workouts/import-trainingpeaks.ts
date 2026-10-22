@@ -31,6 +31,7 @@
 
 import { parseWorkoutDescription, normalizeNotation, type DisciplineCode, type ParseResult } from "@/lib/workouts/parser";
 import { parseCsv } from "@/lib/workouts/tp-csv";
+import { rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
 import {
   classifyUnits,
@@ -534,6 +535,7 @@ export function parseTrainingPeaksPaste(
     const iType = col("WorkoutType");
     const iTitle = col("Title");
     const iDay = col("WorkoutDay");
+    const iDur = col("PlannedDuration");
     const ignored = header.filter(
       (h) => h.trim() !== "" && !TP_ALLOWED_COLUMNS.some((a) => a.toLowerCase() === h.trim().toLowerCase()),
     );
@@ -548,6 +550,28 @@ export function parseTrainingPeaksPaste(
       const type = iType >= 0 ? (row[iType] ?? "") : "";
       const discipline = opts.discipline ?? sportToDiscipline(type);
       if (!description) {
+        /* Bici o carrera SIN texto y con duración planificada = rodaje en Z1
+           de esa duración (regla del entrenador, 22-oct-2026; una sola copia en
+           `sesion-sin-texto.ts`). Lo demás sin texto se sigue descartando. */
+        const durRaw = iDur >= 0 ? (row[iDur] ?? "").trim().replace(",", ".") : "";
+        const rodaje = rodajeDeSesionSinTexto({
+          discipline,
+          descripcion: description,
+          duracionPlanificadaH: durRaw ? Number(durRaw) : null,
+        });
+        if (rodaje) {
+          const w = buildWorkout({
+            title: iTitle >= 0 ? (row[iTitle] ?? "").trim() || null : null,
+            day: iDay >= 0 ? (row[iDay] ?? "").trim() || null : null,
+            discipline,
+            description: rodaje.notacion,
+          });
+          if (!("skip" in w)) {
+            w.warnings.push(rodaje.nota);
+            workouts.push(w);
+            continue;
+          }
+        }
         skipped.push({ raw: (iTitle >= 0 ? row[iTitle] : "") ?? "", reason: "la fila no trae descripción" });
         continue;
       }

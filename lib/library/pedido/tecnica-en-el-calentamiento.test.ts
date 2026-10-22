@@ -184,7 +184,9 @@ describe("su escritura de cada ejercicio", () => {
   it("con su vocabulario: PUÑOS, TUBO, PIES TABLA, RESP C3, N1BZ, PM", () => {
     const de = (id: string) => escrituraDelEjercicio(drillById(id)!);
     expect(de("puno_cerrado")).toBe("TEC PUÑOS");
-    expect(de("sculling_frontal")).toBe("TEC TUBO");
+    // `REM` = remada / sculling (dictado 22-oct-2026): el sculling frontal ya
+    // lleva su sigla.
+    expect(de("sculling_frontal")).toBe("TEC REM TUBO");
     expect(de("patada_tabla")).toBe("PIES TABLA");
     expect(de("bilateral_3x3")).toBe("TEC RESP C3");
     expect(de("un_brazo")).toBe("TEC N1BZ");

@@ -96,13 +96,32 @@ export type Target = z.infer<typeof targetSchema>
  *
  * **No sube la dureza.** Es preparación, no estímulo dosificado: `hardness.ts`
  * no lee este campo a propósito.
+ *
+ * **ENTRE ZONAS** (`kind: "entre_zonas"`, dictado del entrenador 2026-10-22):
+ * `8x50/10" PROG 1-3 (Z1-Z2)` = progresión en GRUPOS DE TRES: de la 1.ª a la
+ * 3.ª se va de Z1 a Z2, y se repite cada grupo de tres. Es la misma forma que
+ * la autorregulada (se reparte sobre `over_reps` repeticiones, en bucle) pero
+ * CON origen y destino escritos (`from_zone`/`to_zone`). No es un `ramp`: el
+ * `ramp` sube DENTRO de una pieza y esto sube DE una repetición a la
+ * siguiente. Las piezas del `repeat` van sin `target.zone` — la zona vive
+ * aquí, no se aplana a una de las dos —, y por eso, como la autorregulada,
+ * esta forma no sube la dureza por sí misma: la pieza muda hereda la de la
+ * celda (`canInheritZone`).
  */
 export const progressionSchema = z
   .object({
-    kind: z.literal("autorregulada"),
+    kind: z.enum(["autorregulada", "entre_zonas"]),
     over_reps: z.number().int().min(1),
+    /** Solo `entre_zonas`: la zona de la 1.ª repetición de cada grupo. */
+    from_zone: z.string().min(1).optional(),
+    /** Solo `entre_zonas`: la zona de la última repetición de cada grupo. */
+    to_zone: z.string().min(1).optional(),
   })
   .strict()
+  .refine(
+    (p) => (p.kind === "entre_zonas") === (p.from_zone !== undefined && p.to_zone !== undefined),
+    { message: "from_zone/to_zone van juntas y solo con kind entre_zonas" },
+  )
 
 export type StepProgression = z.infer<typeof progressionSchema>
 

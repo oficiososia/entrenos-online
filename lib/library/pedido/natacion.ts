@@ -54,7 +54,7 @@ function serieDePrueba(pieza: string, clase: ClaseDeMarcaDeCarga | "sigla"): str
 }
 
 export interface GrupoDeVocabulario {
-  /** «material», «brazos y pies», «estilos», «ejercicios». */
+  /** «material», «brazos y pies», «estilos», «ejercicios», «contenido libre». */
   titulo: string;
   /** Cada etiqueta con sus siglas, que el lector lee: `aletas (AL, ALETA, ALETAS)`. */
   entradas: Array<{ etiqueta: string; siglas: string[] }>;
@@ -88,6 +88,8 @@ export function vocabularioDeNatacion(): VocabularioDeNatacion {
     agrupar("brazos y pies", (g) => g.clase === "modo" && BRAZOS_Y_PIES.has(g.etiqueta)),
     agrupar("estilos", (g) => g.clase === "estilo"),
     agrupar("ejercicios", (g) => g.clase === "ejercicio"),
+    // `VARIADO` = contenido libre (dictado 22-oct-2026): solo cuentan la zona y la distancia.
+    agrupar("contenido libre", (g) => g.clase === "contenido"),
   ].filter((x) => x.entradas.length > 0);
   const marcas: Record<ClaseDeMarcaDeCarga, MarcaDeCarga[]> = { respiracion: [], ritmo: [], contraste: [] };
   for (const m of MARCAS_DE_CARGA) if (seLeeEntero(serieDePrueba(m.ejemplo, m.clase))) marcas[m.clase].push(m);

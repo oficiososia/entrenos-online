@@ -28,6 +28,8 @@ import { dominantUnit } from "@/lib/workouts/hardness"
 import {
   SWIM_MARK_PATTERNS,
   SWIM_PHRASES,
+  SWIM_VARIADO_NOTA,
+  SWIM_VARIADO_RE,
   SWIM_VOCAB,
 } from "@/lib/workouts/vocabulario-natacion"
 import {
@@ -309,6 +311,15 @@ function extractModifiers(text: string, discipline?: DisciplineCode): Modifiers 
   if (llanoM) {
     mods.push("en llano")
     cut(llanoM)
+  }
+
+  // en circuito: el LUGAR/terreno donde se hace (dictado del entrenador,
+  // 2026-10-22: `3x5' en progresión en circuito` = hacerlo en un circuito).
+  // Solo nota, como «en llano»: no cambia ni la medida ni la zona.
+  const circuitoM = remainder.match(/\ben\s+circuito\b/i)
+  if (circuitoM) {
+    mods.push("en circuito")
+    cut(circuitoM)
   }
 
   // continuo / continua / continuos: el esfuerzo NO se trocea, es un solo
@@ -1029,6 +1040,17 @@ const SWIM_PROG_REPS_RE =
  * comprobación se hace sobre el TEXTO CRUDO del segmento, antes de que nadie lo
  * despiece.
  */
+/**
+ * `PROG 1-3 (Z1-Z2)` — progresión en GRUPOS DE TRES de Z1 a Z2 (dictado del
+ * entrenador, 2026-10-22): de la 1.ª a la 3.ª se va de Z1 a Z2 y se repite
+ * cada grupo de tres. Va al `repeat` como `progression` `entre_zonas` (ver
+ * `progressionSchema`). Solo con el rango ENTRE PARÉNTESIS, que es como lo
+ * escribe en su corpus de oct-2026: sin paréntesis (`prog 1-4 Z3-Z7`) el
+ * lector ya lo lee de otra forma y esa lectura no se toca.
+ */
+const SWIM_PROG_GRUPOS_ZONAS_RE =
+  /\bPROG(?:RESIV[OA]?)?\.?\s*([1-9])\s*[-–—]\s*([1-9])\s*\(\s*p?\s*z\s*([1-8])\s*[-–—]\s*p?\s*z\s*([1-8])\s*\)/i
+
 const SWIM_PROG_CON_ZONAS_RE =
   /\bPROG(?:RESIV[OA]?)?\.?\s*(?:DE\s+LA\s+)?[1-9]\s*(?:[-–—]|\s+A\s+)\s*(?:LA\s+)?[1-9]\s*p?\s*z\s*[1-8]\s*[-–—/]\s*p?\s*z\s*[1-8]/i
 
@@ -1187,13 +1209,19 @@ function maskSwimNumberedMarks(text: string): string {
   return masked
 }
 
-/** Arranques de tramo: número de 2+ dígitos suelto (en piscina no hay tramos de <10 m). */
+/**
+ * Arranques de tramo: número de 2+ dígitos suelto (en piscina no hay tramos de
+ * <10 m). Admite el MEDIO LARGO de su notación, `12,5` / `37,5` (dictado
+ * 2026-10-22: `12x50 12,5 X- 37,5 Z1` = dentro de cada 50, 12,5 m a estilos y
+ * 37,5 en Z1). Solo `,5`/`.5` detrás: un largo de 25 partido en dos; cualquier
+ * otro decimal no es un tramo de piscina y sigue sin serlo.
+ */
 function swimPieceStarts(masked: string): Array<{ index: number; num: number; end: number }> {
   const out: Array<{ index: number; num: number; end: number }> = []
-  const re = /(?<![\d.,])(\d{2,})(?![\d.,])/g
+  const re = /(?<![\d.,])(\d{2,}(?:[.,]5)?)(?![\d.,])/g
   let m: RegExpExecArray | null
   while ((m = re.exec(masked)) !== null) {
-    out.push({ index: m.index, num: Number(m[1]), end: m.index + m[0].length })
+    out.push({ index: m.index, num: Number(m[1]!.replace(",", ".")), end: m.index + m[0].length })
   }
   return out
 }
@@ -1212,6 +1240,8 @@ interface SwimVocab {
   prog: boolean
   /** `prog 1-4`: sobre cuántas repeticiones se reparte la subida. */
   progOverReps?: number
+  /** `PROG 1-3 (Z1-Z2)`: el origen y el destino de cada grupo. */
+  progZonas?: { from: string; to: string }
   /** Lo que NO se reconoció. Vacío = el vocabulario se entendió entero. */
   remainder: string
 }
@@ -1258,6 +1288,10 @@ function extractSwimVocab(text: string): SwimVocab {
     out.marks.push(`${m[1]} ciclos`)
     rest = `${rest.slice(0, m.index)} ${rest.slice(m.index! + m[0].length)}`
   }
+  /* `variado(s) [en]` = CONTENIDO LIBRE (dictado 2026-10-22, ver
+     `SWIM_VARIADO_RE`): la pieza se nada en su zona y su distancia, y la nota
+     dice «variado», normalizada. */
+  if (eat(SWIM_VARIADO_RE)) out.marks.push(SWIM_VARIADO_NOTA)
   for (const re of SWIM_MARK_PATTERNS) {
     for (let vuelta = 0; vuelta < 4; vuelta++) {
       const hit = eat(re)
@@ -1267,7 +1301,14 @@ function extractSwimVocab(text: string): SwimVocab {
   }
   /* `prog 1-4` ENTERO antes que el `PROG` suelto: si no, el `PROG` se va solo y
      deja `1-4` suelto pareciendo dos medidas — o, peor, una alternancia. */
-  const progReps = rest.match(SWIM_PROG_REPS_RE)
+  const progGrupos = rest.match(SWIM_PROG_GRUPOS_ZONAS_RE)
+  if (progGrupos && Number(progGrupos[2]) > Number(progGrupos[1])) {
+    out.progOverReps = Number(progGrupos[2])
+    out.progZonas = { from: `Z${progGrupos[3]}`, to: `Z${progGrupos[4]}` }
+    out.prog = true
+    eat(SWIM_PROG_GRUPOS_ZONAS_RE)
+  }
+  const progReps = out.progZonas ? null : rest.match(SWIM_PROG_REPS_RE)
   if (progReps && Number(progReps[2]) > Number(progReps[1])) {
     out.progOverReps = Number(progReps[2])
     out.prog = true
@@ -1303,6 +1344,16 @@ function extractSwimVocab(text: string): SwimVocab {
      que la cadena entera se declara no representable: el texto se conserva y
      el entreno sigue diciendo `partial`. */
   const desconocidos: string[] = []
+  /* CADENA CONTADA — `4M-4ESP-4BZ` detrás de `12x50 12,5 X- 37,5 Z1`: con su
+     número delante, cada estilo parece repartir las repeticiones (¿4 a
+     mariposa, 4 a espalda, 4 a braza?), pero esa regla NO está dictada. Sin
+     esto, el primer token ganaba y una pieza en Z1 salía «a mariposa». Se
+     guarda literal y la pieza no recibe ningún estilo. */
+  for (let vuelta = 0; vuelta < 2; vuelta++) {
+    const contada = eat(/(?<![\w,.])\d\s*[A-ZÑ]{1,6}(?:\s*[-–—]\s*\d\s*[A-ZÑ]{1,6})+(?![\wÑ])/)
+    if (!contada) break
+    desconocidos.push(contada.replace(/\s+/g, ""))
+  }
   for (let vuelta = 0; vuelta < 4; vuelta++) {
     const cadena = eat(
       /[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,10}(?:\s*[/-]\s*[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]{1,10})+/,
@@ -1344,7 +1395,11 @@ function extractSwimVocab(text: string): SwimVocab {
  * hay repeticiones sobre las que repartir nada, y entonces el `prog` se queda
  * como estaba (texto en el modificador), que es la verdad de ese caso.
  */
-function attachAutoProgression(steps: Step[], overReps: number): boolean {
+function attachAutoProgression(
+  steps: Step[],
+  overReps: number,
+  zonas?: { from: string; to: string },
+): boolean {
   let nodo: Step | undefined
   let actual = steps.find((s) => s.type === "repeat")
   while (actual) {
@@ -1352,7 +1407,9 @@ function attachAutoProgression(steps: Step[], overReps: number): boolean {
     actual = actual.children?.find((s) => s.type === "repeat")
   }
   if (!nodo) return false
-  nodo.progression = { kind: "autorregulada", over_reps: overReps }
+  nodo.progression = zonas
+    ? { kind: "entre_zonas", over_reps: overReps, from_zone: zonas.from, to_zone: zonas.to }
+    : { kind: "autorregulada", over_reps: overReps }
   return true
 }
 
@@ -1697,9 +1754,78 @@ function tryParseTimedSlashGroup(inner: string): Step[] | null {
  *
  * Devuelve los steps generados (normalmente uno, pero recup añade un `rest`).
  */
+/**
+ * ROTACIÓN DE EJERCICIOS DE TÉCNICA con su cuenta delante. Texto suyo
+ * (oct-2026):
+ *
+ *   `12x50/10" 25TCA - 25Z1 4 recobro tocando cabeza 4 recobro tocando agua
+ *    4 recobro brazo estirado`
+ *
+ * Dictado del entrenador, 2026-10-22: son TRES ejercicios de técnica de
+ * recobro distintos, y «4 recobro …» = 4 repeticiones de cada uno. La
+ * repetición (`25TCA - 25Z1`) es la misma en las doce; lo que cambia es QUÉ
+ * ejercicio se hace en su tramo de técnica. Se despliega en grupos —
+ * `4x(25 técnica «recobro tocando cabeza» + 25 Z1)`, y así los otros dos —,
+ * que el modelo ya aguanta (`repeat.children` no exige homogeneidad).
+ *
+ * Candados: los ejercicios tienen que ser los de su glosario (las marcas de
+ * recobro de `SWIM_MARK_PATTERNS`), la suma de cuentas tiene que ser las
+ * repeticiones de la cabecera, y la repetición tiene que tener UN tramo de
+ * técnica (`TCA`/`TEC`) donde colgar el ejercicio — o ser ella misma una
+ * pieza sola. Con cualquier duda, null y el camino de siempre.
+ */
+const ROTACION_TECNICA_RE =
+  /^(\d+)\s*[x×]\s*(\d{2,}\s*(?:\/\s*\d+\s*(?:'\s*\d*)?\s*"?)?)\s*(.*?)\s+((?:\d+\s+RECOBRO\b.*))$/i
+
+function tryParseSwimDrillRotation(segment: string, ctx: Ctx): Step[] | null {
+  const m = segment.trim().match(ROTACION_TECNICA_RE)
+  if (!m) return null
+  const reps = Number(m[1])
+  const cabecera = m[2]!.trim()
+  const cuerpo = m[3]!.trim()
+  const grupos = [...m[4]!.matchAll(/(\d+)\s+(RECOBRO\b.*?)(?=\s+\d+\s+RECOBRO\b|$)/gi)].map((g) => ({
+    n: Number(g[1]),
+    ejercicio: g[2]!.trim().replace(/\s+/g, " "),
+  }))
+  if (grupos.length < 2) return null
+  if (grupos.reduce((a, g) => a + g.n, 0) !== reps) return null
+  if (!grupos.every((g) => SWIM_MARK_PATTERNS.some((re) => re.source.startsWith("\\bRECOBRO") && new RegExp(`^${re.source}$`, "i").test(g.ejercicio)))) return null
+
+  const out: Step[] = []
+  for (const g of grupos) {
+    const sub: Ctx = { discipline: ctx.discipline, warnings: [], degraded: false, notes: [], flattened: [] }
+    const pasos = parseSegment(`${g.n}x${cabecera} ${cuerpo}`, sub)
+    if (pasos.length === 0) return null
+    const hojas: Step[] = []
+    const recorrer = (ss: Step[]) => {
+      for (const s of ss) {
+        if (s.children) recorrer(s.children)
+        else if (s.type === "interval") hojas.push(s)
+      }
+    }
+    recorrer(pasos)
+    const tecnica = hojas.filter((h) => h.mode === "tecnica")
+    const destino = tecnica.length === 1 ? tecnica[0]! : hojas.length === 1 ? hojas[0]! : null
+    if (!destino) return null
+    destino.note = [destino.note, g.ejercicio].filter(Boolean).join(" ")
+    if (!destino.mode) destino.mode = "tecnica"
+    ctx.warnings.push(...sub.warnings)
+    ctx.notes.push(...sub.notes)
+    ctx.flattened.push(...sub.flattened)
+    if (sub.degraded) ctx.degraded = true
+    out.push(...pasos)
+  }
+  return out
+}
+
 function parseSegment(segment: string, ctx: Ctx): Step[] {
   let text = segment.trim()
   if (!text) return []
+
+  if (ctx.discipline === "natacion") {
+    const rotacion = tryParseSwimDrillRotation(text, ctx)
+    if (rotacion) return rotacion
+  }
 
   // Cadena de reps al inicio: "3x", "10 x", "4×", y reps anidadas "2x4x30"".
   const repsChain: number[] = []
@@ -1939,6 +2065,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
      quitarlo es lo que hace que deje de contar como "progresión aplanada":
      ya no está aplanada, está en su campo. */
   let autoProg: number | undefined
+  let autoProgZonas: { from: string; to: string } | undefined
   /* ALTERNANCIA POR REPETICIÓN QUE NO SE HA REPRESENTADO — el fallo que
      escribía una pieza IMPOSIBLE en silencio.
      `8x100/10" 3- Z1 1- EST` dice "de cada cuatro repeticiones, tres en Z1 y
@@ -1978,6 +2105,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       !SWIM_PROG_CON_ZONAS_RE.test(segment)
     ) {
       autoProg = swimVocab.progOverReps
+      autoProgZonas = swimVocab.progZonas
       swimVocab.prog = false
     }
     if (swimVocab.remainder) {
@@ -2097,7 +2225,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   const salida = repsWouldFuse
     ? attachRecoveryInsideRepeat(repsChain, body, series)
     : [...wrapReps(repsChain, body), ...series]
-  if (autoProg !== undefined && !attachAutoProgression(salida, autoProg)) {
+  if (autoProg !== undefined && !attachAutoProgression(salida, autoProg, autoProgZonas)) {
     // No había `repeat`: se devuelve el `PROG` al modificador, que es donde
     // estaba antes. Nada se pierde en silencio.
     if (main.type !== "repeat") {
@@ -2668,7 +2796,7 @@ function splitSwimSeries(text: string): string[] {
  * confundirla nunca con el descanso de `4x25/10"` ni con la salida `c/1'30`.
  */
 const SWIM_ALT_MARKER_RE =
-  /(?:^|\s)(?:([1-9])\s*\/|(1)\s*-(?:\s+|(?=[a-záéíóúñü])))/gi
+  /(?:^|\s)(?:([1-9])\s*\/|([1-9])\s*-(?:\s+|(?=[a-záéíóúñü])|(?=\d{1,2}\s*(?:CICLOS?|CL)\b)))/gi
 
 /**
  * ORDINALES — LA MISMA ALTERNANCIA, ESCRITA `1º 2º 3º`. **CONFIRMADO POR ÉL**
@@ -2734,12 +2862,48 @@ const SWIM_ALT_COUNTED_MARKER_RE = /(?:^|\s)[1-9]\s*-(?:\s+|(?=[a-záéíóúñ�
 const SWIM_CONTRASTE_PEGADO_RE =
   /(?<![\d.,'’"])([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X)\s*[-–—]\s*([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X)(?![\d\w])/g
 
+/**
+ * EL MISMO CONTRASTE PEGADO, PERO DE ZONA CONTRA CONTENIDO: `6x100/10" 3Z1-1EST`
+ * = tres en Z1 y una a estilos, EN BUCLE. Dictado del entrenador, 2026-10-22:
+ * *«patrón que se repite en bucle (3 en Z1, 1 a estilos, …; lo que no completa
+ * el patrón al final, se queda en lo que toque del bucle)»*. Seis cien son
+ * Z1 Z1 Z1 EST Z1 Z1.
+ *
+ * Se reescribe a la marca con GUION (`3- Z1 1- EST`), que es la que admite el
+ * bucle incompleto (ver `tryParseSwimAlternation`); la de barra (zona contra
+ * zona, arriba) conserva su candado de ciclo exacto, así que nada de lo que hoy
+ * se lee cambia.
+ *
+ * Candados: cada mitad es una zona, la `X` o una sigla de SU glosario
+ * (`SWIM_VOCAB`: `EST`, `ESP`, `PN`…) y al menos una es sigla; y no puede ir
+ * encadenada a otra mitad (`4M-4ESP-4BZ`, tres grupos sin regla dictada, no
+ * muerde: ni por delante ni por detrás puede haber otro guion).
+ */
+const SWIM_CONTRASTE_CONTENIDO_RE =
+  /(?<![\d.,'’"])(?<![-–—]\s?)([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6})\s*[-–—]\s*([1-9])\s*((?:[pP]?\s*[zZ]\s*[1-8])|X|[A-ZÑ]{2,6})(?![\dA-Za-zÑñ])(?!\s*[-–—])/g
+
+function esMitadDeContraste(m: string): "zona" | "sigla" | null {
+  const t = m.replace(/\s+/g, "")
+  if (/^[pP]?[zZ][1-8]$/.test(t) || t === "X") return "zona"
+  return SWIM_VOCAB[t] ? "sigla" : null
+}
+
 function normalizarContrastePegado(text: string): string {
   SWIM_CONTRASTE_PEGADO_RE.lastIndex = 0
-  return text.replace(
+  const zonas = text.replace(
     SWIM_CONTRASTE_PEGADO_RE,
     (_s, a: string, za: string, b: string, zb: string) =>
       ` ${a}/ ${za.replace(/\s+/g, "")} ${b}/ ${zb.replace(/\s+/g, "")}`,
+  )
+  SWIM_CONTRASTE_CONTENIDO_RE.lastIndex = 0
+  return zonas.replace(
+    SWIM_CONTRASTE_CONTENIDO_RE,
+    (s, a: string, za: string, b: string, zb: string) => {
+      const ka = esMitadDeContraste(za)
+      const kb = esMitadDeContraste(zb)
+      if (!ka || !kb || (ka === "zona" && kb === "zona")) return s
+      return ` ${a}- ${za.replace(/\s+/g, "")} ${b}- ${zb.replace(/\s+/g, "")}`
+    },
   )
 }
 
@@ -2756,6 +2920,8 @@ interface AltMark {
   size: number
   at: number
   end: number
+  /** `guion` (`1-`, `3-`) admite el bucle incompleto; `barra` y `ordinal`, no. */
+  kind: "barra" | "guion" | "ordinal"
 }
 
 /**
@@ -2765,9 +2931,10 @@ interface AltMark {
  */
 function findSwimAltMarkers(text: string): AltMark[] {
   const out: AltMark[] = []
-  const empujar = (m: RegExpExecArray, size: number) => {
+  const empujar = (m: RegExpExecArray, size: number, kind: AltMark["kind"]) => {
     out.push({
       size,
+      kind,
       // el `\s` inicial forma parte del match: la marca empieza en el dígito
       at: m.index + m[0].length - m[0].trimStart().length,
       end: m.index + m[0].length,
@@ -2775,9 +2942,10 @@ function findSwimAltMarkers(text: string): AltMark[] {
   }
   SWIM_ALT_MARKER_RE.lastIndex = 0
   let m: RegExpExecArray | null
-  while ((m = SWIM_ALT_MARKER_RE.exec(text)) !== null) empujar(m, Number(m[1] ?? m[2]))
+  while ((m = SWIM_ALT_MARKER_RE.exec(text)) !== null)
+    empujar(m, Number(m[1] ?? m[2]), m[1] !== undefined ? "barra" : "guion")
   SWIM_ORDINAL_MARKER_RE.lastIndex = 0
-  while ((m = SWIM_ORDINAL_MARKER_RE.exec(text)) !== null) empujar(m, 1)
+  while ((m = SWIM_ORDINAL_MARKER_RE.exec(text)) !== null) empujar(m, 1, "ordinal")
   return out.sort((a, b) => a.at - b.at)
 }
 
@@ -2849,8 +3017,17 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
      verdad de una coincidencia: `8x100/10" 1/ … 2/ …` suma 3, que no divide a
      8, y se rechaza (ahí `2/` parece un ordinal, no un tamaño de grupo). */
   const ciclo = marcas.reduce((a, b) => a + b.size, 0)
-  if (ciclo <= 0 || reps % ciclo !== 0) return null
-  const vueltas = reps / ciclo
+  if (ciclo <= 0) return null
+  /* EL BUCLE (dictado 2026-10-22): con la marca de GUION el patrón se repite
+     en bucle y lo que no lo completa al final «se queda en lo que toque del
+     bucle». Solo con guion: con barra (`1/ … 2/ …`) el `2/` puede ser un
+     ordinal y el candado de ciclo exacto es lo que lo distingue; con
+     ordinales, una marca de más (`1º…4º` en un `3x`) es un error suyo, no un
+     bucle. */
+  const enBucle = marcas.every((mk) => mk.kind === "guion")
+  if (reps % ciclo !== 0 && (!enBucle || reps < ciclo)) return null
+  const vueltas = Math.floor(reps / ciclo)
+  const sobran = reps % ciclo
 
   // Lo que va entre la cabecera y la primera marca es vocabulario común a
   // todos los grupos (`8x75/10" AL pa 1- … 1- …`, `12x50/10" TCA 1- … 1- …`).
@@ -2869,18 +3046,27 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
   const descanso =
     restRaw && hasTimeMarker(restRaw) ? parseRecoveryValue(restRaw, ctx) : null
 
-  const hijos: Step[] = []
-  for (let i = 0; i < marcas.length; i++) {
-    const desde = marcas[i]!.end
-    const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : body.length
-    const cuerpo = buildSwimAltGroup(body.slice(desde, hasta), distM, comun, ctx)
-    if (descanso) cuerpo.push(cloneRest(descanso))
-    const size = marcas[i]!.size
-    if (size > 1) hijos.push({ type: "repeat", reps: size, children: cuerpo })
-    else hijos.push(...cuerpo)
+  /** Una vuelta del patrón; `tope` corta la última (el bucle incompleto). */
+  const vuelta = (tope: number): Step[] => {
+    const hijos: Step[] = []
+    let quedan = tope
+    for (let i = 0; i < marcas.length && quedan > 0; i++) {
+      const desde = marcas[i]!.end
+      const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : body.length
+      const cuerpo = buildSwimAltGroup(body.slice(desde, hasta), distM, comun, ctx)
+      if (descanso) cuerpo.push(cloneRest(descanso))
+      const size = Math.min(marcas[i]!.size, quedan)
+      quedan -= size
+      if (size > 1) hijos.push({ type: "repeat", reps: size, children: cuerpo })
+      else hijos.push(...cuerpo)
+    }
+    return hijos
   }
 
-  return vueltas > 1 ? [{ type: "repeat", reps: vueltas, children: hijos }] : hijos
+  const hijos = vuelta(ciclo)
+  const enteras: Step[] =
+    vueltas > 1 ? [{ type: "repeat", reps: vueltas, children: hijos }] : vueltas === 1 ? hijos : []
+  return sobran > 0 ? [...enteras, ...vuelta(sobran)] : enteras
 }
 
 /**
@@ -2938,12 +3124,27 @@ function splitSwimAlternationRegions(
   for (let i = 0; i < cabeceras.length; i++) {
     const desde = cabeceras[i]!
     const hasta = i + 1 < cabeceras.length ? cabeceras[i + 1]! : text.length
-    const region = text.slice(desde, hasta)
-    if (findSwimAltMarkers(normalizarContrastePegado(region)).length < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
+    let region = text.slice(desde, hasta)
+    const marcasRegion = findSwimAltMarkers(normalizarContrastePegado(region))
+    if (marcasRegion.length < 2 || !SWIM_ALT_HEADER_RE.test(region)) continue
+    /* Una SERIE NUEVA sin cabecera de repeticiones detrás del último grupo
+       (`8x25/10" 1-PN OND 1-PN PROG 200/20" TUBO pa`): el `200/20"` es otra
+       pieza —distancia con su descanso de tiempo pegado—, no contenido del
+       último grupo. Sin cortarla aquí, el grupo se la tragaba como texto. */
+    const ultima = marcasRegion[marcasRegion.length - 1]!
+    const sinReescribir = normalizarContrastePegado(region) === region
+    const nueva = sinReescribir
+      ? /\s(?=\d{2,4}\s*\/\s*\d+\s*(?:'\s*\d*\s*"?|"))/.exec(region.slice(ultima.end))
+      : null
+    let fin = hasta
+    if (nueva) {
+      fin = desde + ultima.end + nueva.index
+      region = text.slice(desde, fin)
+    }
     const antes = text.slice(plano, desde).trim()
     if (antes) out.push({ alt: false, text: antes })
     out.push({ alt: true, text: region.trim() })
-    plano = hasta
+    plano = fin
   }
   const cola = text.slice(plano).trim()
   if (cola) out.push({ alt: false, text: cola })
@@ -3057,6 +3258,98 @@ function swimRepBreakdownFits(text: string): boolean {
   return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === Number(m[1])
 }
 
+/* -------------------------------------------------------------------------- */
+/* `2X ` / `3x ` con ESPACIO: repite TODO el bloque que viene detrás           */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * DICTADO DEL ENTRENADOR, 2026-10-22: *«`2X `/`3x ` con ESPACIO delante de
+ * varias series repite TODO EL BLOQUE: todas las series que vienen detrás
+ * hasta el siguiente bloque o la línea `------`»*.
+ *
+ *   `2X 8x75/15" 1-Z1 1-M/BZ/ESP 8x25/10" 1-PN OND 1-PN PROG 200/20" TUBO pa`
+ *      → 2 × (8x75 + 8x25 + 200), no `2x8x75` y lo demás una vez.
+ *   `3x 1'30Z6/1'30 1'15 Z6/1'15 1' Z6/1' 45"Z6/45"` (carrera)
+ *      → 3 × la escalera entera, no 3 × su primer peldaño.
+ *
+ * Hasta ese día el lector aplicaba la cadena de repeticiones solo a la serie
+ * pegada a ella (`2x 4x100` = `2x4x100`) y las demás se leían una vez. Es la
+ * ÚNICA lectura `parsed` que su respuesta autorizó a cambiar.
+ *
+ * El ALCANCE: desde la marca hasta la siguiente marca igual o el final del
+ * bloque (la frontera `------`/` · ` ya la ha partido `splitBlockSeparators`
+ * antes de llegar aquí). Lo de delante de la primera marca se lee como
+ * siempre.
+ *
+ * Lo que NO entra, y por qué:
+ *   · un cuerpo con `+` o `;` (`2x 1000 + 2x500 Z1`): él ya escribió cómo se
+ *     encadena; el espacio tras la `x` es estilo.
+ *   · `3x 10x100` con UNA sola serie detrás: ahí repetir el bloque y repetir
+ *     la serie es lo mismo, y se deja el camino de siempre — la lectura es
+ *     idéntica byte a byte.
+ *   · `2x (…)`: el paréntesis YA delimita lo que se repite; manda él.
+ *   · una marca dentro de un paréntesis: es de ese grupo, no del bloque.
+ *   · `2x3x…` sin espacio: es una cadena de repeticiones de UNA serie.
+ *
+ * Devuelve null cuando no hay nada que repetir: el texto sigue el camino de
+ * siempre sin que nada cambie.
+ */
+const BLOQUE_REPETIDO_RE = /(?:^|\s)(\d+)\s*[xX×]\s+(?=\d)/g
+
+function contarSeriesDelBloque(text: string, discipline: DisciplineCode): number {
+  /* Con `+`/`;` él YA ha escrito cómo se encadenan las series (`2x 1000 +
+     2x500 Z1`, `2x 4'Z4+1'Z1 2x2'Z5+1'Z1`): el espacio tras la `x` ahí es
+     estilo, no la marca de bloque. No se toca (cuenta como una). */
+  if (splitTopLevel(text, ["+", ";"]).length > 1) return 1
+  const series = discipline === "natacion" ? splitSwimSeries(text) : [text]
+  let n = 0
+  for (const s of series) n += splitSpaceGluedBlocks(s).length
+  return n
+}
+
+function splitBloqueRepetido(
+  text: string,
+  discipline: DisciplineCode = "natacion",
+): Array<{ reps?: number; text: string }> | null {
+  BLOQUE_REPETIDO_RE.lastIndex = 0
+  const marcas: Array<{ reps: number; at: number; end: number }> = []
+  let m: RegExpExecArray | null
+  while ((m = BLOQUE_REPETIDO_RE.exec(text)) !== null) {
+    const at = m.index + m[0].length - m[0].trimStart().length
+    // Fuera de paréntesis: dentro, la marca es del grupo.
+    let depth = 0
+    for (let i = 0; i < at; i++) {
+      if (text[i] === "(") depth++
+      else if (text[i] === ")") depth = Math.max(0, depth - 1)
+    }
+    if (depth !== 0) continue
+    marcas.push({ reps: Number(m[1]), at, end: m.index + m[0].length })
+  }
+  if (marcas.length === 0) return null
+
+  const out: Array<{ reps?: number; text: string }> = []
+  const antes = text.slice(0, marcas[0]!.at).trim()
+  if (antes) out.push({ text: antes })
+  let alguna = false
+  for (let i = 0; i < marcas.length; i++) {
+    const hasta = i + 1 < marcas.length ? marcas[i + 1]!.at : text.length
+    const cuerpo = text.slice(marcas[i]!.end, hasta).trim()
+    if (!cuerpo) return null // `2x 3x 4x100`: marcas encadenadas, no se adivina
+    const marca = text.slice(marcas[i]!.at, marcas[i]!.end)
+    if (contarSeriesDelBloque(cuerpo, discipline) >= 2) {
+      out.push({ reps: marcas[i]!.reps, text: cuerpo })
+      alguna = true
+    } else {
+      // Una sola serie detrás: la lectura de siempre (`3x 10x100`), pegada a
+      // lo plano de delante para que lo vea igual que antes.
+      const previo = out[out.length - 1]
+      if (previo && previo.reps === undefined) previo.text = `${previo.text} ${marca}${cuerpo}`
+      else out.push({ text: `${marca}${cuerpo}` })
+    }
+  }
+  return alguna ? out : null
+}
+
 function parseSequence(text: string, ctx: Ctx): Step[] {
   /* Separador de BLOQUE (`-----`, ` · `): la sesión viene partida en actos y
      cada acto se lee ENTERO por su cuenta. Va lo PRIMERO de todo, antes que
@@ -3072,6 +3365,7 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
     return out
   }
 
+
   // Drill de pie/sentado de bici Z7 (ver cabecera de la función): forma muy
   // específica, se intenta ANTES que nada para no competir con el resto.
   const drill = tryParseStandSeatedDrill(text, ctx)
@@ -3080,6 +3374,22 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
   // "Puerto…últimos N ZONA": el tramo medible es el explícito del final.
   const ultimos = tryParseUltimosTail(text, ctx)
   if (ultimos) return ultimos
+
+  /* `2X `/`3x ` CON ESPACIO delante de VARIAS series repite TODO EL BLOQUE
+     (dictado 2026-10-22, ver `splitBloqueRepetido`). Va detrás de la frontera
+     de bloque — su alcance llega hasta ella — y de las dos formas cerradas de
+     bici de arriba (el drill de pie/sentado lleva su propio `2x ` dentro), y
+     antes que cualquier otro reconocedor. */
+  const repetido = splitBloqueRepetido(text, ctx.discipline)
+  if (repetido) {
+    const out: Step[] = []
+    for (const parte of repetido) {
+      const pasos = parseSequence(parte.text, ctx)
+      if (parte.reps === undefined) out.push(...pasos)
+      else if (pasos.length > 0) out.push({ type: "repeat", reps: parte.reps, children: pasos })
+    }
+    return out
+  }
 
   // Intento de pirámide/secuencia (esfuerzos unidos por `+` con zona/recup al final).
   const plusSegs = splitTopLevel(text, ["+"])

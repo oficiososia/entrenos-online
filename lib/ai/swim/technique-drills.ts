@@ -236,7 +236,8 @@ export interface SwimDrill {
   focus: string;
   /**
    * Cues del entrenador (1-3). Lo que se le dice al atleta en el bordillo.
-   * VACÍO solo en PMD, GAMBRILL, VML y DESC: son ejercicios suyos que se nombran y
+   * VACÍO solo en sus ejercicios sin ejecución dictada (PMD, GAMBRILL, VML, DESC y
+   * los del 22-oct-2026: N1BZO, REM, SUB, OND, SUB OND y los tres recobros): se nombran y
    * se asignan a carencias, sin indicaciones de ejecución (no hacen falta,
    * 19-oct-2026); no se inventan.
    */
@@ -678,6 +679,131 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
     repHintM: 50,
     zoneMax: "Z2",
     why: "es un ejercicio suyo, dictado para estas carencias (19-oct-2026); sin indicaciones de ejecución, no hacen falta",
+  },
+
+  // ── Ejercicios SUYOS dictados el 22-oct-2026 (siglas en `vocabulario-natacion.ts`) ──
+  // Dictó QUÉ son, no a qué carencias van ni cómo se ejecutan. Por eso:
+  //  · `cues` vacío (no se inventa la ejecución, como PMD/GAMBRILL/VML/DESC);
+  //  · `carencias` vacío donde él no lo dijo — DUDA ABIERTA para preguntarle —,
+  //    salvo los tres recobros: los dictó como «ejercicios de técnica de
+  //    RECOBRO», y la carencia `entrada_mano` se llama literalmente «Entrada y
+  //    recobro». Esa asignación es una INFERENCIA de esa etiqueta, pendiente de
+  //    que él la confirme.
+  //  Sin carencia, `pickDrills` no los elige solo; el escritor sí los puede
+  //  nombrar (`matchDrillsInText` los reconoce) y el lector los lee.
+  {
+    id: "un_brazo_el_otro",
+    name: "nado a un brazo, el otro",
+    // `N1BZO`: «O» = otro/opuesto. Otro ejercicio que `N1BZ` (dictado 22-oct-2026).
+    aka: ["n1bzo", "nado a un brazo el otro", "a un brazo el otro"],
+    carencias: [],
+    focus: "ejercicio suyo (N1BZO): nado a un brazo, el otro brazo; carencias sin dictar",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo (dictado 22-oct-2026); a qué carencias va no lo ha dicho todavía y no se inventa",
+  },
+  {
+    id: "remada",
+    name: "remada",
+    // `REM` = REMADA, sculling (dictado 22-oct-2026). Genérica: «remada frontal»
+    // y «remada en vertical» siguen siendo los otros dos, más largos, y ganan.
+    aka: ["rem", "remadas"],
+    carencias: [],
+    focus: "ejercicio suyo (REM): remada / sculling; carencias sin dictar",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo (dictado 22-oct-2026); a qué carencias va no lo ha dicho todavía y no se inventa",
+  },
+  {
+    id: "subacuatico",
+    name: "subacuático",
+    // `SUB` = bajo el agua (dictado 22-oct-2026).
+    aka: ["sub"],
+    carencias: [],
+    focus: "ejercicio suyo (SUB): nado bajo el agua; carencias sin dictar",
+    cues: [],
+    equipment: [],
+    mode: "nado",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo (dictado 22-oct-2026); a qué carencias va no lo ha dicho todavía y no se inventa",
+  },
+  {
+    id: "ondulacion",
+    name: "ondulación",
+    // `OND` = ONDULACIÓN, patada delfín (dictado 22-oct-2026).
+    aka: ["ond", "ondulaciones"],
+    carencias: [],
+    focus: "ejercicio suyo (OND): ondulación, patada delfín; carencias sin dictar",
+    cues: [],
+    equipment: [],
+    mode: "patada",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo (dictado 22-oct-2026); a qué carencias va no lo ha dicho todavía y no se inventa",
+  },
+  {
+    id: "ondulacion_subacuatica",
+    name: "ondulación subacuática",
+    // `SUB OND` (y `OND SUB`): las dos de arriba juntas (dictado 22-oct-2026).
+    aka: ["sub ond", "ond sub"],
+    carencias: [],
+    focus: "ejercicio suyo (SUB OND): ondulación bajo el agua; carencias sin dictar",
+    cues: [],
+    equipment: [],
+    mode: "patada",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo (dictado 22-oct-2026); a qué carencias va no lo ha dicho todavía y no se inventa",
+  },
+  {
+    id: "recobro_tocando_cabeza",
+    name: "recobro tocando cabeza",
+    aka: ["recobro tocando la cabeza"],
+    carencias: ["entrada_mano"],
+    focus: "ejercicio suyo de técnica de recobro (dictado 22-oct-2026)",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo de técnica de recobro (dictado 22-oct-2026); sin indicaciones de ejecución, no se inventan",
+  },
+  {
+    id: "recobro_tocando_agua",
+    name: "recobro tocando agua",
+    aka: ["recobro tocando el agua"],
+    carencias: ["entrada_mano"],
+    focus: "ejercicio suyo de técnica de recobro (dictado 22-oct-2026)",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo de técnica de recobro (dictado 22-oct-2026); sin indicaciones de ejecución, no se inventan",
+  },
+  {
+    id: "recobro_brazo_estirado",
+    name: "recobro brazo estirado",
+    aka: ["recobro con brazo estirado", "recobro con el brazo estirado"],
+    carencias: ["entrada_mano"],
+    focus: "ejercicio suyo de técnica de recobro (dictado 22-oct-2026)",
+    cues: [],
+    equipment: [],
+    mode: "tecnica",
+    stroke: "crol",
+    repHintM: 25,
+    zoneMax: "Z2",
+    why: "es un ejercicio suyo de técnica de recobro (dictado 22-oct-2026); sin indicaciones de ejecución, no se inventan",
   },
 
   {

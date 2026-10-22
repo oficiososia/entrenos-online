@@ -44,8 +44,9 @@ describe("natación: su contraste dentro de la serie (P11)", () => {
     const metros = parseWorkoutDescription("12x50 (25Z6-25Z1)", "natacion");
     expect(metros.status).toBe("parsed");
     expect(metros.structure!.steps[0]!.reps).toBe(12);
-    // Zona contra estilo: sigue sin representarse (va a notas, `partial`).
-    expect(parseWorkoutDescription("8x100/10\" 3Z1-1EST", "natacion").status).toBe("partial");
+    // Zona contra estilo: DICTADA el 22-oct-2026 (patrón en bucle, ver
+    // `parser-dictado-22oct.test.ts`): ya se lee, 3 en Z1 y 1 a estilos.
+    expect(parseWorkoutDescription("8x100/10\" 3Z1-1EST", "natacion").status).toBe("parsed");
     // Con una zona común delante no se adivina cuál manda: el 1Z5 no sale como Z4.
     const comun = parseWorkoutDescription("4x200 Z4 /50\" 1Z4-1Z5", "natacion");
     expect(JSON.stringify(comun.structure)).not.toMatch(/"reps":2/);
