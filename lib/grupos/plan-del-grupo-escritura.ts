@@ -12,7 +12,9 @@
  *   · «Aplicar» (D4): ejecuta EXACTAMENTE las acciones de `aplicar-plan.ts`,
  *     atleta a atleta, cada uno con su lote de deshacer, y lo guarda como una
  *     versión (`group_plan_applications`) — y «Deshacer la aplicación» entera
- *     (D5);
+ *     (D5). Lo que decidió «por lesión» se escribe como SU cambio
+ *     (`group_slot_overrides`, el «no pisar» de siempre) y queda registrado en
+ *     `injury_adjustments` (gestión de lesiones, L2);
  *   · lo individual (D3): registrar el cambio a mano de una fila del grupo,
  *     «Volver a lo del grupo» y «Mantener el mío»;
  *   · salir del grupo (D9): lo futuro se queda como suyo, desvinculado.
@@ -51,7 +53,9 @@ import {
   planificarAplicacion,
   resumirAplicacion,
   type AccionDeAplicar,
+  type AjusteQueCambia,
   type DecisionDeConflicto,
+  type DecisionPorLesion,
   type PlanDeAtleta,
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
@@ -62,6 +66,9 @@ import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
   anotarSinDuracionPedida,
   anotarSinMarcoEditado,
+  anotarSinTipoSesion,
+  faltaElTipoSesion,
+  sinTipoSesion,
   cargarParaAplicar,
   cargarTraducciones,
   faltaLaDuracionPedida,
@@ -75,6 +82,8 @@ import {
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 import { marcoEditadoSchema, type MarcoEditado } from "@/lib/workouts/marco-editado";
 import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
+import { tipoSeguroAlPoner } from "@/lib/athletes/lesiones/tipo-de-sesion";
+import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 
 export type Resultado<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -270,6 +279,14 @@ export interface HuecoNuevo {
    */
   marcoEditado?: MarcoEditado | null;
   /**
+   * El tipo de sesión (decisión 7 de la gestión de lesiones), si quien lo pone
+   * lo sabe («Poner la semana»: el de la sesión tipo). Si no, se guarda el que
+   * se puede afirmar mirando solo el hueco (gym, series, técnica;
+   * `tipoSeguroAlPoner`) o nada, y «Aplicar» lo deduce. Sin la migración
+   * 20261022120000 se pone el hueco igual, sin él.
+   */
+  tipoSesion?: TipoDeSesion | null;
+  /**
    * El catálogo y sus traducciones YA leídos, para quien pone varios huecos de
    * una vez («Poner la semana» del grupo): sin él, cada `ponerHueco` los lee
    * otra vez para sacar la coordenada del entreno.
@@ -310,15 +327,21 @@ async function insertarConOpcionales<T extends { error: { code?: string; message
   const llevaMarco = "marco_editado" in fila;
   let f = { ...fila };
   if ("duracion_pedida_s" in f && sinDuracionPedida(supabase)) delete f.duracion_pedida_s;
+  if ("tipo_sesion" in f && sinTipoSesion(supabase)) delete f.tipo_sesion;
   if (llevaMarco && sinMarcoEditado(supabase)) f = sinElMarco(f);
   for (let intento = 0; ; intento++) {
     const res = await insertar(f);
-    if (intento < 2 && "duracion_pedida_s" in f && faltaLaDuracionPedida(res.error)) {
+    if (intento < 3 && "tipo_sesion" in f && faltaElTipoSesion(res.error)) {
+      anotarSinTipoSesion(supabase);
+      delete f.tipo_sesion;
+      continue;
+    }
+    if (intento < 3 && "duracion_pedida_s" in f && faltaLaDuracionPedida(res.error)) {
       anotarSinDuracionPedida(supabase);
       delete f.duracion_pedida_s;
       continue;
     }
-    if (intento < 2 && "marco_editado" in f && faltaElMarcoEditado(res.error)) {
+    if (intento < 3 && "marco_editado" in f && faltaElMarcoEditado(res.error)) {
       anotarSinMarcoEditado(supabase);
       f = sinElMarco(f);
       continue;
@@ -378,6 +401,9 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
     .eq("microcycle_id", h.microcycleId)
     .eq("day_of_week", h.dia)
     .is("borrado_en", null);
+  const tipo =
+    h.tipoSesion ??
+    tipoSeguroAlPoner({ disciplina: String(fila.discipline), zona: (fila.zone as string | null) ?? null, titulo: (fila.titulo as string | null) ?? null });
   const { res, sinMarco } = await insertarConOpcionales(
     supabase,
     {
@@ -390,6 +416,7 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
       notas: h.notas?.trim() || null,
       ...(duracion != null ? { duracion_pedida_s: duracion } : {}),
       ...(marco?.success ? { marco_editado: marco.data } : {}),
+      ...(tipo ? { tipo_sesion: tipo } : {}),
     },
     (f) => supabase.from("group_plan_slots").insert(f).select("id").single() as PromiseLike<{
       data: unknown;
@@ -419,6 +446,8 @@ export interface CambiosDeHueco {
    * nada: no hay cambio que llevar a nadie).
    */
   duracionPedidaS?: number | null;
+  /** El tipo de sesión (decisión 7); null = quitarlo (se deducirá). */
+  tipoSesion?: TipoDeSesion | null;
 }
 
 /** Cambia un hueco y sube su revisión (así «Aplicar» sabe que cambió). */
@@ -444,7 +473,12 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     const co = await coordenadaParaHueco(supabase, c.workoutId);
     if (!co.ok) return co;
     Object.assign(patch, co.data, { workout_id: c.workoutId, titulo: null });
+    // Otro entreno, otro tipo: el que se puede afirmar del nuevo (o nada: se deducirá).
+    if (c.tipoSesion === undefined && !sinTipoSesion(supabase)) {
+      patch.tipo_sesion = tipoSeguroAlPoner({ disciplina: co.data.discipline, zona: co.data.zone });
+    }
   }
+  if (c.tipoSesion !== undefined && !sinTipoSesion(supabase)) patch.tipo_sesion = c.tipoSesion;
   if (c.fijado != null) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
@@ -467,6 +501,11 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   const llevaDuracion = "duracion_pedida_s" in patch;
   if (llevaDuracion && sinDuracionPedida(supabase) && soloDuracion) return { ok: true, data: null };
   let res = await actualizar(llevaDuracion && sinDuracionPedida(supabase) ? sinLaDuracion() : patch);
+  if ("tipo_sesion" in patch && faltaElTipoSesion(res.error)) {
+    anotarSinTipoSesion(supabase);
+    delete patch.tipo_sesion;
+    res = await actualizar(llevaDuracion && sinDuracionPedida(supabase) ? sinLaDuracion() : patch);
+  }
   if (llevaDuracion && faltaLaDuracionPedida(res.error)) {
     anotarSinDuracionPedida(supabase);
     if (soloDuracion) return { ok: true, data: null };
@@ -519,6 +558,26 @@ export interface AccionVista {
   porque: string | null;
   /** En un conflicto: lo que el grupo le daría ahora (para ver los dos lado a lado). */
   delGrupo?: string | null;
+  /** Una sesión «por lesión»: lo del grupo y lo adaptado, y lo que decidió. */
+  porLesion?: VistaPorLesion;
+}
+
+/** Lo que pinta la fila «por lesión: …» de la vista previa. */
+export interface VistaPorLesion {
+  porque: string;
+  accion: AjusteQueCambia["accion"];
+  /** Lo adaptado: el título del entreno propuesto, «Se quita» o la intención (sin propuesta). */
+  propuesta: string;
+  sinPlan: boolean;
+  procedencia: "RESPALDO" | "DOCTRINA";
+  avisos: string[];
+  /** «Cambiar»: las otras opciones de su celda, ya con su entreno. */
+  alternativas: Array<{ id: string; texto: string; titulo: string | null }>;
+  /** La que rige (la suya o, con plan de gestión, «aceptar»). null = por decidir: no se escribe. */
+  decision: DecisionPorLesion | null;
+  elegida: boolean;
+  /** Lo que se escribiría con esa decisión. */
+  seEscribe: string | null;
 }
 
 export interface AtletaVista {
@@ -542,7 +601,13 @@ function textoDeDestino(d: DestinoDelAtleta): string {
   return "Se le crea un plan con la estructura del grupo";
 }
 
-function planificar(datos: DatosParaAplicar, decisiones: ReadonlyMap<string, DecisionDeConflicto>, hoy: string, todos?: string[]) {
+function planificar(
+  datos: DatosParaAplicar,
+  decisiones: ReadonlyMap<string, DecisionDeConflicto>,
+  hoy: string,
+  todos?: string[],
+  porLesion?: ReadonlyMap<string, DecisionPorLesion>,
+) {
   return planificarAplicacion({
     huecos: datos.huecos,
     semanasDelGrupo: datos.semanasDelGrupo,
@@ -552,6 +617,10 @@ function planificar(datos: DatosParaAplicar, decisiones: ReadonlyMap<string, Dec
     hoy,
     decisiones,
     todosLosHuecos: todos,
+    discCodigoPorId: datos.traducciones.discCodigoPorId,
+    fases: datos.fases,
+    nombresDeFamilias: datos.nombresDeFamilias,
+    decisionesPorLesion: porLesion,
   });
 }
 
@@ -582,6 +651,12 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
   }
   for (const p of planes) {
     for (const a of p.acciones) {
+      if (a.tipo === "por_lesion") {
+        if (a.delGrupo.entreno.workoutId != null) ids.push(a.delGrupo.entreno.workoutId);
+        if (a.antes?.workoutId != null) ids.push(a.antes.workoutId);
+        if ("por" in a.ajuste) ids.push(a.ajuste.por.workoutId);
+        for (const alt of a.ajuste.alternativas) if (alt.accion === "sustituir") ids.push(alt.por.workoutId);
+      }
       if (a.tipo === "crear" || a.tipo === "reemplazar") {
         if (a.entreno.workoutId != null) ids.push(a.entreno.workoutId);
         if (a.tipo === "reemplazar" && a.antes.workoutId != null) ids.push(a.antes.workoutId);
@@ -636,6 +711,47 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
             porque: a.override.tipo === "quitado" ? "Lo quitaste para este atleta" : a.override.tipo === "movido" ? "Lo moviste para este atleta" : "Lo cambiaste para este atleta",
           };
         }
+        if (a.tipo === "por_lesion") {
+          const j = a.ajuste;
+          const propuesta =
+            j.accion === "quitar"
+              ? "Se quita"
+              : j.accion === "sin_propuesta"
+                ? j.intencion
+                : (nombre(j.por.workoutId, null) ?? "—");
+          const esc = a.escritura;
+          const seEscribe = !esc
+            ? null
+            : esc.tipo === "quitar"
+              ? "Se quita"
+              : (nombre(esc.workoutId, esc.titulo) ?? "—");
+          return {
+            ...base,
+            fecha: a.fecha,
+            titulo: nombre(a.delGrupo.entreno.workoutId, a.delGrupo.entreno.titulo),
+            antes: a.antes ? nombre(a.antes.workoutId, a.antes.titulo) : null,
+            aviso: a.aviso,
+            movido: a.movidoA != null,
+            porque: j.porque,
+            delGrupo: nombre(a.delGrupo.entreno.workoutId, a.delGrupo.entreno.titulo),
+            porLesion: {
+              porque: j.porque,
+              accion: j.accion,
+              propuesta,
+              sinPlan: j.sinPlan,
+              procedencia: j.procedencia,
+              avisos: j.avisos,
+              alternativas: j.alternativas.map((x) => ({
+                id: x.id,
+                texto: x.texto,
+                titulo: x.accion === "sustituir" ? nombre(x.por.workoutId, null) : null,
+              })),
+              decision: a.decision,
+              elegida: a.elegida,
+              seEscribe,
+            },
+          };
+        }
         if (a.tipo === "sin_dia") return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: a.porque };
         if (a.tipo === "no_va") {
           return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: "Es solo para los que van a esa carrera" };
@@ -654,14 +770,31 @@ function mapaDeDecisiones(decisiones: Record<string, DecisionDeConflicto> | unde
   return m;
 }
 
+function mapaPorLesion(decisiones: Record<string, DecisionPorLesion> | undefined): Map<string, DecisionPorLesion> {
+  const m = new Map<string, DecisionPorLesion>();
+  for (const [k, v] of Object.entries(decisiones ?? {})) {
+    if (v?.tipo === "aceptar" || v?.tipo === "quitar" || v?.tipo === "como_el_grupo") m.set(k, { tipo: v.tipo });
+    else if (v?.tipo === "alternativa" && typeof v.id === "string") m.set(k, { tipo: "alternativa", id: v.id });
+  }
+  return m;
+}
+
+/** Lo que decide en la vista previa: los conflictos (D6) y las sesiones por lesión. */
+export interface OpcionesDeAplicar {
+  decisiones?: Record<string, DecisionDeConflicto>;
+  porLesion?: Record<string, DecisionPorLesion>;
+  soloAtletas?: readonly string[];
+  hoy?: string;
+}
+
 export async function previsualizarAplicacion(
   supabase: SupabaseLike,
   planId: string,
-  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: readonly string[]; hoy?: string } = {},
+  opts: OpcionesDeAplicar = {},
 ): Promise<Resultado<VistaPrevia>> {
   const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
   if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
-  const planes = planificar(c.data, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso());
+  const planes = planificar(c.data, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaPorLesion(opts.porLesion));
   return {
     ok: true,
     data: { plan: { id: c.data.plan.id, nombre: c.data.plan.nombre }, resumen: resumirAplicacion(planes), atletas: await aVista(supabase, c.data, planes) },
@@ -685,6 +818,12 @@ interface OverrideCrudo extends Record<string, unknown> {
   slot_id: string;
 }
 
+/** Un override que «Aplicar» creó donde no había (al deshacer, se quita). */
+interface OverrideCreado {
+  athlete_id: string;
+  slot_id: string;
+}
+
 export interface ResultadoAplicar {
   applicationId: string | null;
   version: number;
@@ -704,7 +843,7 @@ export async function escribirAtleta(
   plan: PlanDeAtleta,
   applicationId: string | null,
   etiqueta: string,
-): Promise<Resultado<{ lote: LoteDeAtleta; overridesAntes: OverrideCrudo[] }>> {
+): Promise<Resultado<{ lote: LoteDeAtleta; overridesAntes: OverrideCrudo[]; overridesCreados: OverrideCreado[] }>> {
   // 1 · Su plan.
   let athletePlanId: string;
   let semanaIdPorLunes = { ...atleta.semanaIdPorLunes };
@@ -771,7 +910,13 @@ export async function escribirAtleta(
   }
 
   // 2 · Lo de antes de lo que se toca (para deshacer exacto).
-  const tocadas = plan.acciones.flatMap((a) => (a.tipo === "reemplazar" || a.tipo === "quitar" ? [a.assignmentId] : []));
+  const tocadas = plan.acciones.flatMap((a) =>
+    a.tipo === "reemplazar" || a.tipo === "quitar"
+      ? [a.assignmentId]
+      : a.tipo === "por_lesion" && a.escritura && a.assignmentId
+        ? [a.assignmentId]
+        : [],
+  );
   const borradas: SesionGuardada[] = [];
   for (let i = 0; i < tocadas.length; i += 200) {
     const { data, error } = await supabase.from("workout_assignments").select("*").in("id", tocadas.slice(i, i + 200));
@@ -882,6 +1027,15 @@ export async function escribirAtleta(
     }
   }
 
+  // 6b · Por lesión: lo que decidió se escribe y queda como SU cambio (el
+  // grupo no lo vuelve a pisar), con su registro en `injury_adjustments`.
+  const overridesCreados: OverrideCreado[] = [];
+  const pl = await escribirPorLesion(supabase, atleta, plan, semanaIdPorLunes, applicationId);
+  if (!pl.ok) return pl;
+  creadas.push(...pl.data.creadas);
+  overridesAntes.push(...pl.data.overridesAntes);
+  overridesCreados.push(...pl.data.overridesCreados);
+
   // 7 · Su lote de deshacer (el «Deshacer» de su plan de siempre también lo ve).
   const loteId = await guardarLote(supabase, {
     periodizationId: athletePlanId,
@@ -895,8 +1049,140 @@ export async function escribirAtleta(
     data: {
       lote: { athlete_id: atleta.athleteId, periodization_id: athletePlanId, lote_id: loteId, plan_creado: planCreado, plan_enlazado: planEnlazado },
       overridesAntes,
+      overridesCreados,
     },
   };
+}
+
+/**
+ * Escribe las sesiones «por lesión» que él decidió (con plan de gestión, la
+ * propuesta aceptada; lo que está por decidir NO se escribe): la fila del
+ * atleta (crear, reemplazar en su sitio o quitar), su override `cambiado` /
+ * `quitado` con lo que tenía el grupo (así el próximo «Aplicar» lo respeta y,
+ * si el grupo cambia el hueco, sale el conflicto de siempre) y el registro en
+ * `injury_adjustments` (para devolverlo al alta). El registro es fail-soft: lo
+ * que manda es el override.
+ */
+async function escribirPorLesion(
+  supabase: SupabaseLike,
+  atleta: AtletaCargado,
+  plan: PlanDeAtleta,
+  semanaIdPorLunes: Record<string, string>,
+  applicationId: string | null,
+): Promise<Resultado<{ creadas: string[]; overridesAntes: OverrideCrudo[]; overridesCreados: OverrideCreado[] }>> {
+  const creadas: string[] = [];
+  const overridesAntes: OverrideCrudo[] = [];
+  const overridesCreados: OverrideCreado[] = [];
+  const acciones = plan.acciones.filter(
+    (a): a is Extract<AccionDeAplicar, { tipo: "por_lesion" }> => a.tipo === "por_lesion" && a.escritura != null,
+  );
+  for (const a of acciones) {
+    const esc = a.escritura!;
+    let assignmentId = a.assignmentId;
+    let despues: FotoDeEntreno | null = null;
+    if (esc.tipo === "quitar") {
+      if (assignmentId) {
+        const { error } = await supabase.from("workout_assignments").delete().eq("id", assignmentId).eq("status", "planned");
+        if (error) return fallo(error, `quitar un entreno de ${atleta.nombre}`);
+      }
+      assignmentId = null;
+    } else {
+      const microcycle_id = semanaIdPorLunes[a.weekStart];
+      if (!microcycle_id) continue;
+      const fila: Record<string, unknown> = {
+        microcycle_id,
+        scheduled_date: a.fecha,
+        workout_id: esc.workoutId,
+        custom_description: esc.workoutId == null ? esc.titulo : null,
+        planned_duration_s: esc.duracionS,
+        is_manual_override: true,
+        group_slot_revision: a.revision,
+        group_application_id: applicationId,
+        grupo_aviso: a.aviso,
+        ...(sinMarcoEditado(supabase) ? {} : { marco_editado: esc.marcoEditado }),
+      };
+      if (assignmentId) {
+        const cambio = { ...fila, session_id: null, planned_tss: null, override_warmup_session_id: null, override_cooldown_session_id: null };
+        const reemplazar = (f: Record<string, unknown>) =>
+          supabase.from("workout_assignments").update(f).eq("id", assignmentId!).eq("status", "planned") as PromiseLike<{
+            error: { code?: string; message?: string } | null;
+          }>;
+        let { error } = await reemplazar(cambio);
+        if (error && faltaElMarcoEditado(error)) {
+          anotarSinMarcoEditado(supabase);
+          ({ error } = await reemplazar(sinElMarco(cambio)));
+        }
+        if (error) return fallo(error, `adaptar un entreno de ${atleta.nombre}`);
+      } else {
+        const nueva = { ...fila, status: "planned", group_slot_id: a.huecoId };
+        const insertar = (f: Record<string, unknown>) =>
+          supabase.from("workout_assignments").insert(f).select("id").single() as PromiseLike<{
+            data: unknown;
+            error: { code?: string; message?: string } | null;
+          }>;
+        let { data, error } = await insertar(nueva);
+        if (error && faltaElMarcoEditado(error)) {
+          anotarSinMarcoEditado(supabase);
+          ({ data, error } = await insertar(sinElMarco(nueva)));
+        }
+        if (error || !data) return fallo(error, `poner un entreno adaptado de ${atleta.nombre}`);
+        assignmentId = (data as { id: string }).id;
+      }
+      creadas.push(assignmentId!);
+      despues = { fecha: a.fecha, titulo: esc.titulo, workoutId: esc.workoutId };
+    }
+
+    // Su cambio frente al grupo: lo que tenía el grupo → lo que tiene ahora.
+    const antesDelGrupo: FotoDeEntreno = {
+      fecha: a.fecha,
+      titulo: a.delGrupo.entreno.workoutId == null ? a.delGrupo.entreno.titulo : null,
+      workoutId: a.delGrupo.entreno.workoutId,
+      disciplina: a.delGrupo.disciplina,
+      zona: a.delGrupo.zona,
+    };
+    const { data: previo } = await supabase
+      .from("group_slot_overrides")
+      .select("*")
+      .eq("athlete_id", atleta.athleteId)
+      .eq("slot_id", a.huecoId)
+      .maybeSingle();
+    if (previo) overridesAntes.push(previo as OverrideCrudo);
+    else overridesCreados.push({ athlete_id: atleta.athleteId, slot_id: a.huecoId });
+    const { data: ov, error: oErr } = await supabase
+      .from("group_slot_overrides")
+      .upsert(
+        {
+          athlete_id: atleta.athleteId,
+          slot_id: a.huecoId,
+          tipo: esc.tipo === "quitar" ? "quitado" : "cambiado",
+          assignment_id: assignmentId,
+          revision_vista: a.revision,
+          antes: antesDelGrupo,
+          despues,
+          actualizado_en: new Date().toISOString(),
+        },
+        { onConflict: "athlete_id,slot_id" },
+      )
+      .select("id")
+      .single();
+    if (oErr) return fallo(oErr, `guardar como cambio de ${atleta.nombre}`);
+
+    const { error: rErr } = await supabase.from("injury_adjustments").insert({
+      injury_id: a.ajuste.lesion.injuryId,
+      athlete_id: atleta.athleteId,
+      stage_id: a.ajuste.lesion.stageId,
+      assignment_id: assignmentId,
+      slot_id: a.huecoId,
+      override_id: (ov as { id: string } | null)?.id ?? null,
+      application_id: applicationId,
+      accion: esc.accion,
+      antes: antesDelGrupo,
+      despues,
+      porque: a.ajuste.porque.slice(0, 500),
+    });
+    if (rErr) console.error(`[plan del grupo] registrar el ajuste por lesión de ${atleta.nombre}:`, rErr.message);
+  }
+  return { ok: true, data: { creadas, overridesAntes, overridesCreados } };
 }
 
 /**
@@ -908,12 +1194,12 @@ export async function escribirAtleta(
 export async function aplicarPlanDelGrupo(
   supabase: SupabaseLike,
   planId: string,
-  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: readonly string[]; hoy?: string } = {},
+  opts: OpcionesDeAplicar = {},
 ): Promise<Resultado<ResultadoAplicar>> {
   const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
   if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
   const datos = c.data;
-  const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso());
+  const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaPorLesion(opts.porLesion));
   const resumen = resumirAplicacion(planes);
 
   const { data: ultimas, error: vErr } = await supabase
@@ -934,6 +1220,7 @@ export async function aplicarPlanDelGrupo(
 
   const lotes: LoteDeAtleta[] = [];
   const overridesAntes: OverrideCrudo[] = [];
+  const overridesCreados: OverrideCreado[] = [];
   const errores: Array<{ nombre: string; error: string }> = [];
   const atletaPorId = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
   for (const p of planes) {
@@ -943,6 +1230,7 @@ export async function aplicarPlanDelGrupo(
       if (r.ok) {
         lotes.push(r.data.lote);
         overridesAntes.push(...r.data.overridesAntes);
+        overridesCreados.push(...r.data.overridesCreados);
       } else errores.push({ nombre: p.nombre, error: r.error });
     } catch (err) {
       errores.push({ nombre: p.nombre, error: err instanceof Error ? err.message : "Error inesperado." });
@@ -956,6 +1244,7 @@ export async function aplicarPlanDelGrupo(
       resumen: {
         frase: resumen.frase,
         overrides_antes: overridesAntes,
+        overrides_creados: overridesCreados,
         por_atleta: planes.map((p) => ({ athlete_id: p.athleteId, nombre: p.nombre, ...p.resumen })),
         errores,
       },
@@ -984,7 +1273,7 @@ export async function deshacerAplicacion(
     periodization_id: string;
     version: number;
     lotes: LoteDeAtleta[] | null;
-    resumen: { overrides_antes?: OverrideCrudo[] } | null;
+    resumen: { overrides_antes?: OverrideCrudo[]; overrides_creados?: OverrideCreado[] } | null;
     deshecho_en: string | null;
   };
   if (ap.deshecho_en) return { ok: false, error: "Esa aplicación ya estaba deshecha." };
@@ -1023,11 +1312,23 @@ export async function deshacerAplicacion(
       await supabase.from("periodizations").update({ group_plan_id: null }).eq("id", l.periodization_id);
     }
   }
+  // Los cambios «por lesión» que esta aplicación creó donde no había: fuera.
+  for (const o of ap.resumen?.overrides_creados ?? []) {
+    const { error: cErr } = await supabase.from("group_slot_overrides").delete().eq("athlete_id", o.athlete_id).eq("slot_id", o.slot_id);
+    if (cErr) errores.push("No he podido quitar un cambio por lesión de esta aplicación.");
+  }
   const antes = ap.resumen?.overrides_antes ?? [];
   if (antes.length > 0) {
     const { error: oErr } = await supabase.from("group_slot_overrides").upsert(antes, { onConflict: "athlete_id,slot_id" });
     if (oErr) errores.push("No he podido devolver tus cambios a mano tal como estaban.");
   }
+  // Su registro de ajustes por lesión queda como deshecho (fail-soft: sin la migración, no hay nada).
+  const { error: aErr } = await supabase
+    .from("injury_adjustments")
+    .update({ revertido_en: new Date().toISOString() })
+    .eq("application_id", applicationId)
+    .is("revertido_en", null);
+  if (aErr && !isMissingRelationError(aErr)) console.error("[plan del grupo] marcar deshechos los ajustes por lesión:", aErr.message);
   await supabase.from("group_plan_applications").update({ deshecho_en: new Date().toISOString() }).eq("id", applicationId);
   return { ok: true, data: { atletas, errores } };
 }
@@ -1302,7 +1603,16 @@ export async function volverALoDelGrupo(
     huecos: c.data.huecos.filter((x) => x.id === slotId),
     atletas: [{ ...atleta, overrides: atleta.overrides.filter((o) => o.slotId !== slotId) }],
   };
-  const [plan] = planificar(datos, new Map(), hoy, c.data.huecos.map((x) => x.id));
+  // Con una lesión que cambiaría esa sesión, «volver a lo del grupo» es justo
+  // eso: lo del grupo, guardado como su decisión (así el próximo «Aplicar» no
+  // lo vuelve a adaptar sin preguntar).
+  const [plan] = planificar(
+    datos,
+    new Map(),
+    hoy,
+    c.data.huecos.map((x) => x.id),
+    new Map([[claveDeConflicto(athleteId, slotId), { tipo: "como_el_grupo" } as const]]),
+  );
   if (!plan) return { ok: false, error: "No he podido calcularlo." };
   const accion = plan.acciones[0];
   if (accion && (accion.tipo === "pasado" || accion.tipo === "fuera_de_su_plan" || accion.tipo === "sin_dia" || accion.tipo === "semana_suya")) {

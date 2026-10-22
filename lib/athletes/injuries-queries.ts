@@ -18,9 +18,11 @@ import {
   parseEquipmentProfile,
   parseRestrictions,
   type AthleteInjuryRow,
+  type CuandoRige,
   type EngineConstraints,
   type EquipmentProfile,
 } from "@/lib/athletes/injuries";
+import { COLUMNAS_DE_ETAPA, ordenadas, type InjuryStageRow } from "@/lib/athletes/lesiones/etapas";
 
 /**
  * injuries-queries.ts — Loader de la FICHA DEPORTIVA (lesiones + material +
@@ -85,8 +87,54 @@ export interface AthleteFichaSnapshot {
   readError: boolean;
 }
 
-const INJURY_COLUMNS =
-  "id, athlete_id, body_zone, side, status, severity, title, notes, restrictions, started_on, resolved_on, source, created_at, updated_at";
+/**
+ * Columnas de `athlete_injuries` (con el plan de gestión de la migración
+ * 20261022120000). Las restricciones NO están aquí: viven en sus etapas
+ * (`injury_stages`, `COLUMNAS_DE_ETAPA`).
+ */
+export const INJURY_COLUMNS =
+  "id, athlete_id, body_zone, side, status, severity, title, notes, started_on, resolved_on, source, created_at, updated_at, tejido, inicio, objetivo_gestion, etapa_actual_id, alta_prevista, nota_para_atleta";
+
+type ErrorDeLectura = { code?: string | null; message?: string | null } | null | undefined;
+
+/**
+ * Las lesiones que devuelve `construir` (sobre `athlete_injuries` ya con su
+ * select) con sus etapas, en DOS consultas (sin embebidos). `error` = alguna
+ * de las dos falló; `noDesplegada` = falta la migración (tabla o columnas).
+ * La usan la ficha, el motor y «Aplicar» del grupo. Recibe el cliente.
+ */
+export async function leerLesionesConEtapas(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  construir: (q: any) => any,
+): Promise<{ rows: AthleteInjuryRow[]; error: ErrorDeLectura; noDesplegada: boolean }> {
+  const res = await construir(supabase.from("athlete_injuries").select(INJURY_COLUMNS));
+  if (res.error) return { rows: [], error: res.error, noDesplegada: isFichaNotDeployedError(res.error) };
+  const lesiones = (res.data ?? []) as Array<Omit<AthleteInjuryRow, "etapas">>;
+  if (lesiones.length === 0) return { rows: [], error: null, noDesplegada: false };
+  const ids = lesiones.map((l) => l.id);
+  const etapas: InjuryStageRow[] = [];
+  for (let i = 0; i < ids.length; i += 200) {
+    const e = await supabase.from("injury_stages").select(COLUMNAS_DE_ETAPA).in("injury_id", ids.slice(i, i + 200));
+    if (e.error) return { rows: [], error: e.error, noDesplegada: isFichaNotDeployedError(e.error) };
+    etapas.push(...((e.data ?? []) as InjuryStageRow[]));
+  }
+  const porLesion = new Map<string, InjuryStageRow[]>();
+  for (const s of etapas) {
+    const fila = {
+      ...s,
+      restrictions: Array.isArray(s.restrictions) ? s.restrictions : [],
+      solo_aviso: Array.isArray(s.solo_aviso) ? s.solo_aviso : [],
+    };
+    porLesion.set(s.injury_id, [...(porLesion.get(s.injury_id) ?? []), fila]);
+  }
+  return {
+    rows: lesiones.map((l) => ({ ...l, etapas: ordenadas(porLesion.get(l.id) ?? []) })),
+    error: null,
+    noDesplegada: false,
+  };
+}
 
 /**
  * Lesiones del atleta, de la más reciente a la más antigua. `available:false`
@@ -101,30 +149,22 @@ export async function fetchAthleteInjuries(
 ): Promise<{ available: boolean; rows: AthleteInjuryRow[]; readError: boolean }> {
   if (!athleteId) return { available: true, rows: [], readError: false };
   const supabase = await createClient();
-  const { data, error } = await supabase
-    .from("athlete_injuries")
-    .select(INJURY_COLUMNS)
-    .eq("athlete_id", athleteId);
+  const r = await leerLesionesConEtapas(supabase, (q) => q.eq("athlete_id", athleteId));
 
-  if (error) {
-    if (isFichaNotDeployedError(error)) {
+  if (r.error) {
+    if (r.noDesplegada) {
       return { available: false, rows: [], readError: false };
     }
-    console.error("[fetchAthleteInjuries]", error);
+    console.error("[fetchAthleteInjuries]", r.error);
     // `readError` es a la PANTALLA lo que `'unknown'` es al MOTOR (ver el
     // docblock de `loadEngineConstraints` más abajo). Sin esta señal, un
     // timeout devolvía `available: true` con cero filas y la ficha anunciaba
     // «Sin lesiones activas» — un atleta LESIONADO leído como sano por un
-    // fallo de lectura. El motor ya estaba cubierto; esta ruta, la que ve el
-    // entrenador, se había quedado fuera.
+    // fallo de lectura.
     return { available: true, rows: [], readError: true };
   }
 
-  const rows = ((data ?? []) as AthleteInjuryRow[]).map((r) => ({
-    ...r,
-    restrictions: Array.isArray(r.restrictions) ? r.restrictions : [],
-  }));
-  return { available: true, rows: sortInjuries(rows), readError: false };
+  return { available: true, rows: sortInjuries(r.rows), readError: false };
 }
 
 const STATUS_ORDER: Record<string, number> = { activa: 0, recuperandose: 1, historica: 2 };
@@ -300,17 +340,22 @@ export async function loadEngineConstraints(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   supabase: any,
   athleteId: string,
+  /**
+   * La fecha en la que rigen (la etapa PREVISTA para esa fecha) y la de hoy.
+   * Ausente = la etapa actual de cada lesión (lo que rige hoy).
+   */
+  cuando?: CuandoRige,
 ): Promise<EngineConstraintsResult> {
   const empty = parseRestrictions([], null);
   if (!athleteId) return { status: "ok", constraints: empty };
 
   const [injuriesRes, athleteRes] = await Promise.all([
-    supabase.from("athlete_injuries").select(INJURY_COLUMNS).eq("athlete_id", athleteId),
+    leerLesionesConEtapas(supabase, (q) => q.eq("athlete_id", athleteId)),
     supabase.from("athletes").select("equipment_profile").eq("id", athleteId).maybeSingle(),
   ]);
 
   if (injuriesRes.error) {
-    if (isFichaNotDeployedError(injuriesRes.error)) {
+    if (injuriesRes.noDesplegada) {
       return { status: "not_deployed" };
     }
     // Fallo REAL (57014, conexión…): JAMÁS "sin restricciones" — ver docblock.
@@ -336,10 +381,5 @@ export async function loadEngineConstraints(
     equipment = parseEquipmentProfile(athleteRes.data?.equipment_profile);
   }
 
-  const rows = ((injuriesRes.data ?? []) as AthleteInjuryRow[]).map((r) => ({
-    ...r,
-    restrictions: Array.isArray(r.restrictions) ? r.restrictions : [],
-  }));
-
-  return { status: "ok", constraints: parseRestrictions(rows, equipment) };
+  return { status: "ok", constraints: parseRestrictions(injuriesRes.rows, equipment, cuando) };
 }

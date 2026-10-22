@@ -53,6 +53,8 @@ import {
 } from "@/lib/athletes/queries";
 import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
 import { fetchAthleteFicha } from "@/lib/athletes/injuries-queries";
+import { leerContextoDeLesiones } from "@/lib/athletes/lesiones/lesiones-queries";
+import { todayIso } from "@/lib/periodization/utils";
 import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
@@ -133,6 +135,7 @@ export default async function AthleteProfilePage({
     tecnicaNatacion,
     piscinaNatacion,
     umbralesPorTemporada,
+    contextoDeLesiones,
   ] = await Promise.all([
     fetchAthleteById(id),
     fetchDisciplines(),
@@ -195,6 +198,11 @@ export default async function AthleteProfilePage({
     createClient().then((supabase) => leerPiscinaNatacion(supabase, "athletes", id)),
     // Los umbrales de cada temporada del histórico (sin la migración, ninguno).
     createClient().then((supabase) => leerUmbralesPorTemporada(supabase, id)),
+    // Sus carreras y lo decidido con cada una, y sus familias (la escalera de
+    // vuelta): lo que la ficha de una lesión pregunta. Accesorio: si falla, null.
+    createClient()
+      .then((supabase) => leerContextoDeLesiones(supabase, id, todayIso()))
+      .catch(() => null),
   ]);
 
   const periodizations = periodizacionesRes.rows;
@@ -627,6 +635,8 @@ export default async function AthleteProfilePage({
                 injuries={ficha.injuries}
                 available={ficha.available}
                 readError={ficha.readError}
+                contexto={contextoDeLesiones}
+                hoy={todayIso()}
               />
             }
             material={

@@ -31,6 +31,16 @@
 
 import type { StrengthEquipment } from "@/lib/strength/catalog";
 import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
+import {
+  ETAPA_LABEL,
+  etapaActual,
+  etapaEnLaFecha,
+  type Etapa,
+  type InjuryStageRow,
+  type Inicio,
+  type ObjetivoDeGestion,
+  type Tejido,
+} from "@/lib/athletes/lesiones/etapas";
 
 /* -------------------------------------------------------------------------- */
 /* 1. Vocabulario de disciplinas y zonas                                      */
@@ -64,13 +74,15 @@ const ZONE_RE = /^Z[1-8]$/;
 /* -------------------------------------------------------------------------- */
 
 /**
- * Estados de una lesión (espejo del CHECK de `athlete_injuries.status`):
+ * Estados de una lesión (espejo del CHECK de `athlete_injuries.status`): la
+ * etiqueta GRUESA, derivada de su etapa (`STATUS_DE_ETAPA`,
+ * `lib/athletes/lesiones/etapas.ts`; la escribe solo `estadoDesdeEtapas`):
  *
- *  - `activa`        → restricciones EN VIGOR (filtros duros en F1 + avisos).
- *  - `recuperandose` → restricciones DEGRADADAS a aviso: el coach está
- *    reintroduciendo carga, así que el motor recuerda pero no prohíbe.
- *  - `historica`     → sin efecto en el motor; memoria del atleta y contexto
- *    de prudencia del Adaptador ("gemelo ×2 en dos años").
+ *  - `activa`        → etapa aguda o controlada.
+ *  - `recuperandose` → etapa de vuelta progresiva. Desde el 22-oct-2026 NO
+ *    degrada nada: rigen las restricciones de su etapa, y las que él quiera
+ *    solo como aviso las marca en la etapa (`solo_aviso`).
+ *  - `historica`     → alta: sin efecto en el motor; memoria del atleta.
  */
 export const INJURY_STATUSES = ["activa", "recuperandose", "historica"] as const;
 export type InjuryStatus = (typeof INJURY_STATUSES)[number];
@@ -137,7 +149,11 @@ export const INJURY_SEVERITY_LABEL: Record<InjurySeverity, string> = {
   grave: "Grave",
 };
 
-/** Fila de `athlete_injuries` tal cual la devuelve PostgREST. */
+/**
+ * Fila de `athlete_injuries` con sus ETAPAS (`injury_stages`). Las
+ * restricciones viven en las etapas: lo que rige en una fecha es lo de la
+ * etapa de esa fecha (`restriccionesQueRigen`).
+ */
 export interface AthleteInjuryRow {
   id: string;
   athlete_id: string;
@@ -147,12 +163,57 @@ export interface AthleteInjuryRow {
   severity: InjurySeverity | null;
   title: string | null;
   notes: string | null;
-  restrictions: string[];
   started_on: string | null;
   resolved_on: string | null;
   source: "coach" | "athlete";
   created_at: string;
   updated_at: string;
+  /** El plan de gestión (§3.3). `null` = sin decir. */
+  tejido?: Tejido | null;
+  inicio?: Inicio | null;
+  /** «Cómo la llevamos». `null` = SIN PLAN DE GESTIÓN (decisión 2: conflicto en la vista previa). */
+  objetivo_gestion?: ObjetivoDeGestion | null;
+  etapa_actual_id?: string | null;
+  alta_prevista?: string | null;
+  nota_para_atleta?: string | null;
+  etapas: InjuryStageRow[];
+}
+
+/** Cuándo se pregunta: la fecha de la sesión y la de hoy (para no pasar de etapa sola). */
+export interface CuandoRige {
+  fecha: string;
+  hoy: string;
+}
+
+/**
+ * La etapa que rige: la de `cuando.fecha` (prevista si es futura) o, sin
+ * fecha, la etapa actual. `null` = la lesión no rige (sin etapas, aún no ha
+ * empezado o está de alta).
+ */
+export function etapaQueRige(
+  injury: Pick<AthleteInjuryRow, "etapas" | "etapa_actual_id">,
+  cuando?: CuandoRige,
+): InjuryStageRow | null {
+  const l = { etapas: injury.etapas ?? [], etapa_actual_id: injury.etapa_actual_id ?? null };
+  const s = cuando ? etapaEnLaFecha(l, cuando.fecha, cuando.hoy) : etapaActual(l);
+  return s && s.etapa !== "alta" ? s : null;
+}
+
+/** Los códigos que rigen (los de su etapa) y cuáles de ellos son solo aviso. */
+export function restriccionesQueRigen(
+  injury: Pick<AthleteInjuryRow, "etapas" | "etapa_actual_id" | "status">,
+  cuando?: CuandoRige,
+): { etapa: InjuryStageRow | null; codes: string[]; soloAviso: Set<string> } {
+  const nada = { etapa: null, codes: [], soloAviso: new Set<string>() };
+  // De alta HOY: sin fecha no rige nada; con fecha, tampoco (el alta no se deshace sola).
+  if (injury.status === "historica") return nada;
+  const etapa = etapaQueRige(injury, cuando);
+  if (!etapa) return nada;
+  return {
+    etapa,
+    codes: Array.isArray(etapa.restrictions) ? etapa.restrictions : [],
+    soloAviso: new Set(etapa.solo_aviso ?? []),
+  };
 }
 
 /* -------------------------------------------------------------------------- */
@@ -521,7 +582,7 @@ export interface CompileRestrictionsResult {
 
 /**
  * Compila una lista mixta de ALIAS y códigos crudos a primitivas del
- * vocabulario v1. Es la única puerta de entrada a `athlete_injuries
+ * vocabulario v1. Es la única puerta de entrada a `injury_stages
  * .restrictions`: la UI y las server actions llaman aquí, así que en BD nunca
  * baja un alias ni un código inventado.
  *
@@ -572,23 +633,25 @@ export interface RestrictionProvenance {
   label: string;
 }
 
-/** Una restricción que el motor NO puede imponer todavía (o que está degradada). */
+/** Una restricción que el motor NO puede imponer todavía (o que él quiere solo como aviso). */
 export interface AdviceOnlyRestriction {
   code: string;
   injuryId: string;
   /** Etiqueta de la RESTRICCIÓN ("Sin cuestas"). */
   label: string;
-  /** Por qué es solo aviso: el catálogo no tiene el dato, o la lesión se está recuperando. */
-  reason: "sin_dato_en_catalogo" | "lesion_recuperandose" | "motor_no_lo_impone_aun";
+  /** Por qué es solo aviso: el catálogo no tiene el dato, o él la marcó solo como aviso en esa etapa. */
+  reason: "sin_dato_en_catalogo" | "solo_aviso_en_la_etapa" | "motor_no_lo_impone_aun";
 }
 
 /** Lesión que aporta restricciones, con lo justo para redactar el aviso. */
 export interface AppliedInjury {
   injuryId: string;
   status: InjuryStatus;
-  /** "lesión rodilla activa («Tendinopatía rotuliana», desde 12 jul)". */
+  /** La etapa que rige. */
+  etapa: Etapa | null;
+  /** "lesión rodilla aguda («Tendinopatía rotuliana», desde 12 jul)". */
   label: string;
-  /** Códigos de esa lesión, ya parseados. */
+  /** Códigos EN VIGOR de esa lesión (los de su etapa menos los que son solo aviso), ya parseados. */
   restrictions: ParsedRestriction[];
 }
 
@@ -597,9 +660,9 @@ export interface AppliedInjury {
  * `levelByDiscipline` en `AssignCatalogOptions`): estructuras planas y puras,
  * una sola query por generación en el loader (`injuries-queries.ts`).
  *
- * Solo entran aquí las restricciones de lesiones `activa`. Las de
- * `recuperandose` van a `adviceOnly` (spec §2.2: el motor recuerda, no
- * prohíbe) y las `historica` no entran en absoluto.
+ * Entran las restricciones de la ETAPA que rige (en una fecha, o la actual);
+ * las que él marcó solo como aviso en esa etapa van a `adviceOnly`, y las de
+ * una lesión de alta no entran en absoluto. Ya no hay degradación por estado.
  */
 export interface EngineConstraints {
   /** `sin:<disc>` — disciplinas prohibidas. */
@@ -637,20 +700,28 @@ function formatShortDate(iso: string | null): string | null {
   return `${Number(m[3])} ${month}`;
 }
 
-/**
- * Etiqueta de una lesión tal y como aparece en los avisos:
- * `lesión rodilla activa («Tendinopatía rotuliana», desde 12 jul)`.
- */
-export function injuryLabel(injury: AthleteInjuryRow): string {
+/** «rodilla derecho»: la zona y el lado, en minúsculas. */
+export function zonaYLado(injury: Pick<AthleteInjuryRow, "body_zone" | "side">): string {
   const zone = (BODY_ZONE_LABEL[injury.body_zone] ?? injury.body_zone).toLowerCase();
   const side = injury.side ? ` ${INJURY_SIDE_LABEL[injury.side].toLowerCase()}` : "";
-  const estado = injury.status === "recuperandose" ? "en recuperación" : injury.status;
+  return `${zone}${side}`;
+}
+
+/**
+ * Etiqueta de una lesión tal y como aparece en los avisos:
+ * `lesión rodilla aguda («Tendinopatía rotuliana», desde 12 jul)`. El estado
+ * es la ETAPA que rige (o la actual); sin etapas, el estado grueso.
+ */
+export function injuryLabel(injury: AthleteInjuryRow, etapa?: Etapa | null): string {
+  const e =
+    etapa ?? etapaActual({ etapas: injury.etapas ?? [], etapa_actual_id: injury.etapa_actual_id ?? null })?.etapa ?? null;
+  const estado = e ? ETAPA_LABEL[e].toLowerCase() : injury.status === "recuperandose" ? "en recuperación" : injury.status;
   const detalle: string[] = [];
   if (injury.title) detalle.push(`«${injury.title}»`);
   const desde = formatShortDate(injury.started_on);
   if (desde) detalle.push(`desde ${desde}`);
   const suffix = detalle.length > 0 ? ` (${detalle.join(", ")})` : "";
-  return `lesión ${zone}${side} ${estado}${suffix}`;
+  return `lesión ${zonaYLado(injury)} ${estado}${suffix}`;
 }
 
 /**
@@ -658,9 +729,13 @@ export function injuryLabel(injury: AthleteInjuryRow): string {
  * consumirá el motor. Pura y determinista.
  *
  * Reglas:
- *  - `historica` se ignora por completo (no afecta al plan).
- *  - `activa` → restricciones duras a los mapas; las solo-aviso a `adviceOnly`.
- *  - `recuperandose` → TODAS sus restricciones a `adviceOnly` (degradadas).
+ *  - Rige la ETAPA de cada lesión: la de `cuando.fecha` (prevista si es
+ *    futura; `etapaEnLaFecha`) o, sin `cuando`, la actual. Una lesión de alta,
+ *    sin etapas o que aún no ha empezado no aporta nada.
+ *  - Las restricciones duras de esa etapa van a los mapas; las que él marcó
+ *    solo como aviso en la etapa y las que el catálogo no puede imponer, a
+ *    `adviceOnly`. NO hay degradación por estado: la vuelta progresiva impone
+ *    sus topes (propuesta gestion-de-lesiones §3.1, H2).
  *  - Con varias lesiones sobre la misma disciplina gana SIEMPRE la más
  *    restrictiva (zona más baja, duración/bloque menor): dos lesiones no se
  *    cancelan entre sí.
@@ -668,6 +743,7 @@ export function injuryLabel(injury: AthleteInjuryRow): string {
 export function parseRestrictions(
   injuries: readonly AthleteInjuryRow[],
   equipment: EquipmentProfile | null | undefined,
+  cuando?: CuandoRige,
 ): EngineConstraints {
   const out: EngineConstraints = {
     excludedDisciplines: new Set(),
@@ -682,11 +758,12 @@ export function parseRestrictions(
   };
 
   for (const injury of injuries) {
-    if (injury.status === "historica") continue;
+    const rige = restriccionesQueRigen(injury, cuando);
+    if (!rige.etapa) continue;
 
-    const label = injuryLabel(injury);
+    const label = injuryLabel(injury, rige.etapa.etapa);
     const parsed: ParsedRestriction[] = [];
-    for (const raw of injury.restrictions ?? []) {
+    for (const raw of rige.codes) {
       const r = parseRestrictionCode(raw);
       // Un código no reconocido (vocabulario ampliado y BD por delante del
       // deploy, o fila tocada a mano) se IGNORA en vez de romper la
@@ -698,20 +775,21 @@ export function parseRestrictions(
     out.appliedInjuries.push({
       injuryId: injury.id,
       status: injury.status,
+      etapa: rige.etapa.etapa,
       label,
-      restrictions: parsed,
+      restrictions: parsed.filter((r) => !rige.soloAviso.has(r.code)),
     });
 
     for (const r of parsed) {
       out.provenance.set(r.code, { injuryId: injury.id, label });
 
-      // Recuperándose: TODO degradado a aviso, incluidas las duras.
-      if (injury.status === "recuperandose") {
+      // Solo aviso en esta etapa: él lo quiere recordado, no impuesto.
+      if (rige.soloAviso.has(r.code)) {
         out.adviceOnly.push({
           code: r.code,
           injuryId: injury.id,
           label: restrictionLabel(r.code),
-          reason: "lesion_recuperandose",
+          reason: "solo_aviso_en_la_etapa",
         });
         continue;
       }
@@ -944,7 +1022,6 @@ export function computeRestrictionWarnings(
   // → restriccion_solo_aviso), sea porque `enforced=false` del todo o porque
   // ESE kind concreto (p.ej. tope_duracion) todavía no está enchufado.
   const hardByInjury = c.appliedInjuries
-    .filter((i) => i.status === "activa")
     .map((i) => ({
       injury: i,
       applied: i.restrictions.filter((r) => r.hard && enforcedKinds.has(r.kind)),
@@ -962,7 +1039,7 @@ export function computeRestrictionWarnings(
       .join("; ");
     out.push({
       code: RESTRICTION_WARNING_CODES.lesion,
-      message: `Este plan está recortado por la ficha del atleta: ${detalle}. Afecta a todas las semanas generadas desde hoy. Si la lesión ya no manda, cámbiale el estado en la ficha y vuelve a generar.`,
+      message: `Este plan está recortado por la ficha del atleta: ${detalle}. Afecta a todas las semanas generadas desde hoy. Si la lesión ya no manda, pásala de etapa en la ficha y vuelve a generar.`,
     });
   }
 
@@ -974,8 +1051,8 @@ export function computeRestrictionWarnings(
   }
 
   // ---- SOLO AVISO: lo que el motor NO impone. En F0 es TODO; en F1, solo lo
-  // que el catálogo todavía no permite (terreno/indoor), lo degradado por
-  // recuperación, y los kinds concretos que `enforcedKinds` deja fuera
+  // que el catálogo todavía no permite (terreno/indoor), lo que él marcó solo
+  // como aviso en la etapa, y los kinds concretos que `enforcedKinds` deja fuera
   // (hoy: tope_duracion, tope_bloque — ver ENGINE_ENFORCED_RESTRICTION_KINDS).
   const soloAviso: string[] = [];
 
@@ -997,8 +1074,8 @@ export function computeRestrictionWarnings(
   }
   for (const a of advice.values()) {
     const porque =
-      a.reason === "lesion_recuperandose"
-        ? "la lesión está en recuperación, así que se recuerda pero no se impone"
+      a.reason === "solo_aviso_en_la_etapa"
+        ? "lo marcaste solo como aviso en esta etapa, así que se recuerda pero no se impone"
         : "el catálogo todavía no etiqueta ese dato (terreno / indoor)";
     const origen = c.provenance.get(a.code);
     soloAviso.push(`${a.label}${origen ? ` (${origen.label})` : ""} — ${porque}`);
@@ -1051,8 +1128,10 @@ export function describeFichaForPrompt(
 
   const vigentes = injuries.filter((i) => i.status !== "historica");
   for (const injury of vigentes) {
-    const restrictions = (injury.restrictions ?? [])
-      .map((c) => restrictionLabel(c))
+    // Las de su etapa ACTUAL (el prompt habla del atleta de hoy).
+    const rige = restriccionesQueRigen(injury);
+    const restrictions = rige.codes
+      .map((c) => `${restrictionLabel(c)}${rige.soloAviso.has(c) ? " (solo aviso)" : ""}`)
       .filter(Boolean);
     const efecto =
       restrictions.length > 0

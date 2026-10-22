@@ -20,9 +20,11 @@
  *     pequeño, así que es coherente con su nivel por construcción;
  *   - la pertenencia al grupo con `moverAtletas` y las excepciones con
  *     `fijarExcepcion` (`lib/grupos/grupos-escritura.ts`);
- *   - la lesión con `compileRestrictions` (`lib/athletes/injuries.ts`), la única
- *     puerta de `athlete_injuries.restrictions`, y comprobada además contra la
- *     función real de la base (`fn_injury_restrictions_valid`, la del CHECK);
+ *   - la lesión con `crearLesion` (`lib/athletes/lesiones/lesiones-escritura.ts`,
+ *     el MISMO camino que la ficha: la lesión con UNA etapa aguda y sus
+ *     restricciones, compiladas con `compileRestrictions` y comprobadas además
+ *     contra la función real de la base, `fn_injury_restrictions_valid`, la del
+ *     CHECK de `injury_stages.restrictions`);
  *   - el calendario de carreras con el importador de la app
  *     (`lib/carreras/importar.ts` + `importarCarreras`).
  *
@@ -118,6 +120,8 @@ import { apuntar, importarCarreras } from "@/lib/carreras/carreras-escritura";
 import { claveDeCarrera, leerListaDeCarreras, type ListaLeida } from "@/lib/carreras/importar";
 import type { CampoDeExcepcion } from "@/lib/grupos/grupos";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
+import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
+import { crearLesion, type LesionAGuardar } from "@/lib/athletes/lesiones/lesiones-escritura";
 
 // ─── Config ─────────────────────────────────────────────────────────────────
 
@@ -346,7 +350,7 @@ interface PlanAtleta {
     threshold_cycling_decimal: number | null;
     ancla: number;
   }>;
-  lesion: (Database["public"]["Tables"]["athlete_injuries"]["Insert"] & { started_on: string }) | null;
+  lesion: (Omit<LesionAGuardar, "athleteId"> & { started_on: string; restrictions: string[]; title: string }) | null;
   errores: string[];
 }
 
@@ -459,19 +463,23 @@ function planDeAtleta(a: AtletaDemo, coachId: string, cat: Catalogos, hoy: strin
     if (!(INJURY_STATUSES as readonly string[]).includes("activa")) errores.push("«activa» ya no es un estado de lesión");
     if (l.title.length > 120) errores.push("título de la lesión > 120");
     if (l.notes.length > 2000) errores.push("notas de la lesión > 2000");
+    const desde = formatDate(addDays(parseDate(hoy), -l.haceDias));
+    // UNA etapa aguda, en curso desde el inicio (la regla de las lesiones de una etapa).
+    const etapa = { ...etapaDesdeEstado({ status: "activa", started_on: desde, resolved_on: null, restrictions: codes }), politica: { excepciones: [] } };
     lesion = {
-      athlete_id: "",
       body_zone: l.body_zone,
       side: l.side,
       severity: l.severity,
-      status: "activa",
       title: l.title,
       notes: l.notes,
+      started_on: desde,
+      tejido: null,
+      inicio: null,
+      objetivo_gestion: null,
+      nota_para_atleta: null,
+      etapas: [etapa],
+      actual: 1,
       restrictions: codes,
-      started_on: formatDate(addDays(parseDate(hoy), -l.haceDias)),
-      // Activa ⇒ sin fecha de fin (CHECK `athlete_injuries_resolved_chk`).
-      resolved_on: null,
-      source: "coach",
     };
   }
 
@@ -616,8 +624,10 @@ async function crearAtleta(sb: Sb, p: PlanAtleta, grupoId: string): Promise<stri
     }
 
     if (p.lesion) {
-      const { error: lErr } = await sb.from("athlete_injuries").insert({ ...p.lesion, athlete_id: id });
-      if (lErr) throw new Error(`lesión: ${lErr.message}`);
+      const { restrictions: _codes, ...lesion } = p.lesion;
+      void _codes;
+      const r = await crearLesion(sb, { ...lesion, athleteId: id }, formatDate(new Date()));
+      if (!r.ok) throw new Error(`lesión: ${r.error}`);
     }
   } catch (e) {
     // Un atleta a medias es peor que ninguno (mismo criterio que `createAthlete`).

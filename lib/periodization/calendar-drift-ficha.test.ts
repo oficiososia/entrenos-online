@@ -40,6 +40,7 @@ import { resyncCalendarWithFotoCore } from "./calendar-drift";
 import { makeFakeSupabase as makeFakeSupabaseCompartido } from "./test-helpers/fake-supabase";
 import { assignCatalogWorkouts } from "./assign-catalog-workouts";
 import { assignStrengthSessions } from "./assign-strength-sessions";
+import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
 
 // `isEngineSeededAssignment` se conserva del módulo real: calendar-drift lo usa
 // para clasificar las filas, y mockearlo dejaría el test midiendo su propio
@@ -124,6 +125,17 @@ function makeTables(opts: { injuries?: Row[] } = {}): Tables {
     periodizations: [{ id: "P1", athlete_id: "AT1" }],
     athletes: [{ id: "AT1", equipment_profile: null }],
     athlete_injuries: opts.injuries ?? [],
+    // Las restricciones viven en las etapas: una por lesión, con la regla de la migración.
+    injury_stages: (opts.injuries ?? []).map((r) => ({
+      ...etapaDesdeEstado({
+        id: `${String(r.id)}-e1`,
+        injuryId: String(r.id),
+        status: r.status as "activa",
+        started_on: (r.started_on as string | null) ?? null,
+        resolved_on: (r.resolved_on as string | null) ?? null,
+        restrictions: (r.restrictions as string[]) ?? [],
+      }),
+    })),
     mesocycles: [{ id: "M1", periodization_id: "P1" }],
     microcycles: [{ id: "W1", mesocycle_id: "M1", week_start: "2026-09-07" }],
     microcycle_zone_distribution: [{ microcycle_id: "W1", updated_at: at(600_000) }],

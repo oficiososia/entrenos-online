@@ -19,6 +19,8 @@ import {
   leerPertenenciasDeVarios,
 } from "@/lib/carreras/leer-carreras";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
+import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
+import { restriccionesQueRigen } from "@/lib/athletes/injuries";
 import { diasDelAtleta, horasDelAtleta, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque";
 import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
 import {
@@ -293,7 +295,10 @@ export interface InjuryItem {
   estado: string;
   gravedad: string | null;
   titulo: string | null;
+  /** Las de la etapa en la que está HOY (las restricciones viven en sus etapas). */
   restricciones: string[];
+  /** La etapa en la que está (aguda · controlada · vuelta · alta); null = sin etapas. */
+  etapa: string | null;
   desde: string | null;
 }
 
@@ -406,14 +411,9 @@ export async function getAthleteContext(
       // ficha: se devuelve `lesiones_activas: null` + un aviso, que es
       // información honesta ("no lo sé") y no un array vacío mintiendo ("no
       // tiene").
-      supabase
-        .from("athlete_injuries")
-        .select(
-          "id, body_zone, side, status, severity, title, restrictions, started_on",
-        )
-        .eq("athlete_id", athleteId)
-        .in("status", ["activa", "recuperandose"])
-        .limit(20),
+      leerLesionesConEtapas(supabase, (q) =>
+        q.eq("athlete_id", athleteId).in("status", ["activa", "recuperandose"]).limit(20),
+      ),
       supabase
         .from("athlete_discipline_levels")
         .select("discipline_id, years_experience")
@@ -433,16 +433,20 @@ export async function getAthleteContext(
       "Lesiones no disponibles en esta base de datos (tabla athlete_injuries ausente o sin permiso).",
     );
   } else {
-    lesiones = (injuriesRes.data ?? []).map((i) => ({
-      id: i.id,
-      zona: i.body_zone,
-      lado: i.side ?? null,
-      estado: i.status,
-      gravedad: i.severity ?? null,
-      titulo: i.title ?? null,
-      restricciones: i.restrictions ?? [],
-      desde: i.started_on ?? null,
-    }));
+    lesiones = injuriesRes.rows.map((i) => {
+      const rige = restriccionesQueRigen(i);
+      return {
+        id: i.id,
+        zona: i.body_zone,
+        lado: i.side ?? null,
+        estado: i.status,
+        gravedad: i.severity ?? null,
+        titulo: i.title ?? null,
+        restricciones: rige.codes,
+        etapa: rige.etapa?.etapa ?? null,
+        desde: i.started_on ?? null,
+      };
+    });
   }
 
   const aniosPorDisciplina: Record<string, number> = {};

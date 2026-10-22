@@ -17,7 +17,7 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import type { DecisionDeConflicto } from "@/lib/grupos/aplicar-plan";
+import type { DecisionDeConflicto, DecisionPorLesion } from "@/lib/grupos/aplicar-plan";
 import {
   aplicarPlanDelGrupo,
   cambiarHueco,
@@ -59,6 +59,18 @@ const DIA = z.number().int().min(1).max(7);
 const DURACION_PEDIDA = z.number().int().positive().max(86_400);
 const DECISIONES = z.record(z.string().max(80), z.enum(["adoptar", "mantener"])).optional();
 const SOLO = z.array(UUID).max(200).optional();
+/** Lo que decide en cada sesión «por lesión» de la vista previa (gestión de lesiones, L2). */
+const POR_LESION = z
+  .record(
+    z.string().max(80),
+    z.discriminatedUnion("tipo", [
+      z.object({ tipo: z.literal("aceptar") }),
+      z.object({ tipo: z.literal("alternativa"), id: z.string().min(1).max(60) }),
+      z.object({ tipo: z.literal("quitar") }),
+      z.object({ tipo: z.literal("como_el_grupo") }),
+    ]),
+  )
+  .optional();
 
 function revalidarMapa(grupoId: string): void {
   // El mapa es la pestaña Temporada de la ficha.
@@ -280,29 +292,31 @@ export async function sugerenciasParaHuecoDelGrupoAction(input: {
 
 export async function previsualizarAplicacionAction(
   planId: string,
-  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: string[] } = {},
+  opts: { decisiones?: Record<string, DecisionDeConflicto>; porLesion?: Record<string, DecisionPorLesion>; soloAtletas?: string[] } = {},
 ): Promise<Resultado<VistaPrevia>> {
   await requireUser();
   const p = UUID.safeParse(planId);
   const d = DECISIONES.safeParse(opts.decisiones);
+  const l = POR_LESION.safeParse(opts.porLesion);
   const s = SOLO.safeParse(opts.soloAtletas);
-  if (!p.success || !d.success || !s.success) return { ok: false, error: "Petición no válida." };
+  if (!p.success || !d.success || !l.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
-  return previsualizarAplicacion(supabase, p.data, { decisiones: d.data, soloAtletas: s.data });
+  return previsualizarAplicacion(supabase, p.data, { decisiones: d.data, porLesion: l.data, soloAtletas: s.data });
 }
 
 export async function aplicarPlanDelGrupoAction(
   grupoId: string,
   planId: string,
-  opts: { decisiones?: Record<string, DecisionDeConflicto>; soloAtletas?: string[] } = {},
+  opts: { decisiones?: Record<string, DecisionDeConflicto>; porLesion?: Record<string, DecisionPorLesion>; soloAtletas?: string[] } = {},
 ): Promise<Resultado<ResultadoAplicar>> {
   await requireUser();
   const p = UUID.safeParse(planId);
   const d = DECISIONES.safeParse(opts.decisiones);
+  const l = POR_LESION.safeParse(opts.porLesion);
   const s = SOLO.safeParse(opts.soloAtletas);
-  if (!p.success || !d.success || !s.success) return { ok: false, error: "Petición no válida." };
+  if (!p.success || !d.success || !l.success || !s.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
-  const r = await aplicarPlanDelGrupo(supabase, p.data, { decisiones: d.data, soloAtletas: s.data });
+  const r = await aplicarPlanDelGrupo(supabase, p.data, { decisiones: d.data, porLesion: l.data, soloAtletas: s.data });
   if (r.ok) revalidarPlan(grupoId);
   return r;
 }

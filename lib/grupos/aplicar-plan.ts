@@ -33,12 +33,24 @@
  *     plan propio en marcha no dobla la carga). Las semanas a las que el
  *     grupo ya llegó siguen recibiendo sus cambios: añadir un entreno suyo un
  *     día no bloquea el resto del grupo.
+ *   · el atleta tiene una LESIÓN que cambia esa sesión (`adaptarPorLesion`,
+ *     lib/athletes/lesiones/adaptar.ts, con la etapa PREVISTA para esa fecha)
+ *     → «por lesión»: lo del grupo y lo adaptado lado a lado, y él decide
+ *     (Aceptar · Cambiar · Quitar · Como el grupo). Con plan de gestión viene
+ *     aceptada la propuesta; sin plan (o sin entreno suyo que proponer) es un
+ *     conflicto que NO se escribe hasta que decida (decisión 2 de la gestión
+ *     de lesiones, 22-oct-2026). Lo que se escribe queda como SU cambio
+ *     (override), así el grupo no lo vuelve a pisar.
  *
  * Nada de esto escribe: `plan-del-grupo-escritura.ts` ejecuta exactamente las
  * acciones que devuelve este módulo, y la vista previa enseña exactamente las
  * mismas. Una sola fuente de verdad para lo que se ve y lo que se hace.
  */
 
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { adaptarPorLesionEnSuSemana, type AjustePorLesion } from "@/lib/athletes/lesiones/adaptar";
+import { catalogoDelIndice } from "@/lib/athletes/lesiones/catalogo-del-indice";
+import { deducirTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
@@ -114,7 +126,46 @@ export interface AtletaParaAplicar {
    * huecos «solo para los que van a X». Ausente = ninguna.
    */
   carrerasIds?: readonly string[];
+  /** Sus lesiones con etapas (las que no son de alta) y sus días de piscina. Ausente = ninguna. */
+  gestion?: GestionDeLesiones;
 }
+
+/** Lo que «Aplicar» necesita de sus lesiones. */
+export interface GestionDeLesiones {
+  lesiones: readonly AthleteInjuryRow[];
+  /** `equipment_profile.pool_days`; null = todos. */
+  diasDePiscina: readonly number[] | null;
+}
+
+/** La fase de una semana del grupo: la de su bloque, la de cada casilla y el limitador del bloque. */
+export interface FaseDeLaSemana {
+  bloque: string | null;
+  porDisciplina: Readonly<Partial<Record<string, string>>>;
+  limitadora: string | null;
+}
+
+/** Lo que decide para una sesión «por lesión» en la vista previa. */
+export type DecisionPorLesion =
+  | { tipo: "aceptar" }
+  /** «Cambiar»: otra de las opciones de su celda (`AjustePorLesion.alternativas`). */
+  | { tipo: "alternativa"; id: string }
+  | { tipo: "quitar" }
+  | { tipo: "como_el_grupo" };
+
+/** Lo que se escribe de una sesión «por lesión». */
+export type EscrituraPorLesion =
+  | {
+      tipo: "poner";
+      accion: "sustituir" | "reducir" | "vuelta" | "como_el_grupo";
+      workoutId: number | null;
+      titulo: string | null;
+      duracionS: number | null;
+      marcoEditado: MarcoEditado | null;
+    }
+  | { tipo: "quitar"; accion: "quitar" };
+
+/** Un ajuste que SÍ cambia algo. */
+export type AjusteQueCambia = Exclude<AjustePorLesion, { accion: "mantener" }>;
 
 /** Lo que el entrenador decidió en la vista previa para un conflicto (D6). */
 export type DecisionDeConflicto = "adoptar" | "mantener";
@@ -135,6 +186,14 @@ export interface EntradaAplicar {
    * contando como del grupo y no como «semana suya».
    */
   todosLosHuecos?: readonly string[];
+  /** id de disciplina → código (para el catálogo de las sustituciones por lesión). */
+  discCodigoPorId?: ReadonlyMap<number, string>;
+  /** La fase de cada semana del grupo (por su lunes). Sin ella, la matriz lee «base». */
+  fases?: ReadonlyMap<string, FaseDeLaSemana>;
+  /** Clave `athleteId:slotId` → lo que decidió para una sesión «por lesión». */
+  decisionesPorLesion?: ReadonlyMap<string, DecisionPorLesion>;
+  /** Nombres de sus familias (para el porqué de la escalera de vuelta). */
+  nombresDeFamilias?: ReadonlyMap<string, string>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -192,7 +251,30 @@ export type AccionDeAplicar =
   | (Base & { tipo: "pasado" })
   | (Base & { tipo: "fuera_de_su_plan" })
   | (Base & { tipo: "semana_suya"; entrenosSuyos: number })
-  | (Base & { tipo: "sin_cambio"; assignmentId: string });
+  | (Base & { tipo: "sin_cambio"; assignmentId: string })
+  | (Base & {
+      tipo: "por_lesion";
+      fecha: string;
+      weekStart: string;
+      revision: number;
+      /** Su fila vinculada a este hueco (null = no la tiene: se crearía). */
+      assignmentId: string | null;
+      /** Lo que tiene ahora esa fila (null = no la tiene). */
+      antes: { fecha: string; workoutId: number | null; titulo: string | null } | null;
+      /** Lo que le daría el grupo (a su nivel, en su día). */
+      delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; marcoEditado: MarcoEditado | null; disciplina: string; zona: string | null };
+      ajuste: AjusteQueCambia;
+      /** La decisión que rige: la suya en esta vista previa o, con plan de gestión, «aceptar». null = por decidir. */
+      decision: DecisionPorLesion | null;
+      /** La decisión la tomó él en esta vista previa (no es la de por defecto). */
+      elegida: boolean;
+      /** Lo que se escribe; null = no se escribe (por decidir). */
+      escritura: EscrituraPorLesion | null;
+      aviso: string | null;
+      movidoA: number | null;
+      /** Venía de un conflicto que adoptó (su override se reescribe). */
+      adoptado: boolean;
+    });
 
 export interface ResumenDeAtleta {
   entran: number;
@@ -210,6 +292,10 @@ export interface ResumenDeAtleta {
   semanasSuyas: number;
   /** Huecos «solo para los que van a X» que no le tocan (no va a X). */
   noVa: number;
+  /** Sesiones adaptadas por lesión que se escriben. */
+  porLesion: number;
+  /** Sesiones por lesión sin decidir (no se escriben). */
+  porLesionPorDecidir: number;
 }
 
 export interface PlanDeAtleta {
@@ -261,6 +347,8 @@ function resumenVacio(): ResumenDeAtleta {
     fueraDeSuPlan: 0,
     semanasSuyas: 0,
     noVa: 0,
+    porLesion: 0,
+    porLesionPorDecidir: 0,
   };
 }
 
@@ -283,11 +371,60 @@ function resumir(acciones: readonly AccionDeAplicar[]): ResumenDeAtleta {
     else if (a.tipo === "fuera_de_su_plan") r.fueraDeSuPlan += 1;
     else if (a.tipo === "semana_suya") r.semanasSuyas += 1;
     else if (a.tipo === "no_va") r.noVa += 1;
+    else if (a.tipo === "por_lesion") {
+      if (a.escritura) r.porLesion += 1;
+      else r.porLesionPorDecidir += 1;
+      if (a.movidoA != null) r.movidos += 1;
+    }
   }
   return r;
 }
 
 const ESCRIBE = new Set<AccionDeAplicar["tipo"]>(["crear", "reemplazar", "quitar", "mantener"]);
+
+function escribeAlgo(a: AccionDeAplicar): boolean {
+  return ESCRIBE.has(a.tipo) || (a.tipo === "por_lesion" && a.escritura != null);
+}
+
+/**
+ * Lo que se escribe de una sesión por lesión según lo que él decidió. PURA.
+ * La propuesta aceptada cambia el entreno (sin el marco del grupo, que era
+ * de otro entreno, salvo si solo se acorta); «Como el grupo», lo del grupo.
+ */
+export function escrituraPorLesion(
+  decision: DecisionPorLesion | null,
+  ajuste: AjusteQueCambia,
+  delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; marcoEditado: MarcoEditado | null },
+): EscrituraPorLesion | null {
+  if (!decision) return null;
+  if (decision.tipo === "quitar") return { tipo: "quitar", accion: "quitar" };
+  if (decision.tipo === "como_el_grupo") {
+    return {
+      tipo: "poner",
+      accion: "como_el_grupo",
+      workoutId: delGrupo.entreno.workoutId,
+      titulo: delGrupo.entreno.workoutId == null ? delGrupo.entreno.titulo : null,
+      duracionS: delGrupo.duracionS,
+      marcoEditado: delGrupo.marcoEditado,
+    };
+  }
+  if (decision.tipo === "alternativa") {
+    const alt = ajuste.alternativas.find((x) => x.id === decision.id);
+    if (!alt) return null;
+    if (alt.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
+    return { tipo: "poner", accion: "sustituir", workoutId: alt.por.workoutId, titulo: null, duracionS: alt.por.duracionS, marcoEditado: null };
+  }
+  if (ajuste.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
+  if (ajuste.accion === "sin_propuesta") return null;
+  return {
+    tipo: "poner",
+    accion: ajuste.accion,
+    workoutId: ajuste.por.workoutId,
+    titulo: null,
+    duracionS: ajuste.por.duracionS ?? (ajuste.accion === "reducir" ? delGrupo.duracionS : null),
+    marcoEditado: ajuste.accion === "reducir" ? delGrupo.marcoEditado : null,
+  };
+}
 
 /* -------------------------------------------------------------------------- */
 /* El planificador                                                             */
@@ -327,6 +464,11 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
   // Lo que se va colocando en esta pasada (día del atleta), por semana, para
   // que la elección de día de un hueco vea a los anteriores.
   const colocadas = new Map<string, Array<SesionDeLaSemana & { huecoId: string }>>();
+
+  // Sus lesiones: la cuenta de sesiones por disciplina y semana (para la vuelta).
+  const lesiones = (atleta.gestion?.lesiones ?? []).filter((l) => l.status !== "historica");
+  const conLesiones = lesiones.length > 0 && e.discCodigoPorId != null;
+  const vistasPorDisciplina = new Map<string, number>();
 
   /** Lo que hay esa semana sin contar las filas de huecos vivos que esta pasada recoloca. */
   function semanaBase(weekStart: string): SesionDeLaSemana[] {
@@ -471,6 +613,8 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
       acciones.push({ ...base, tipo: "pasado" });
       continue;
     }
+    // Lo que ya hay ese día (antes de colocar este): para no meter dos duras al sustituir.
+    const mismoDia = conLesiones ? semanaBase(h.weekStart).filter((x) => x.dia === dia.dia) : [];
     const lista = colocadas.get(h.weekStart) ?? [];
     lista.push({ dia: dia.dia, disciplina: h.disciplina, zona: h.zona, huecoId: h.id });
     colocadas.set(h.weekStart, lista);
@@ -481,7 +625,34 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const duracionS = h.duracionPedidaS ?? null;
     const marcoEditado = h.marcoEditado ?? null;
 
-    if (!actual) {
+    // 6 · Por lesión: la misma regla para todos los caminos (adaptarPorLesion).
+    const ajuste = conLesiones
+      ? ajusteDeLesion(e, atleta, lesiones, h, entreno, fecha, mismoDia, vistasPorDisciplina, duracionS)
+      : null;
+    if (ajuste) {
+      const clave = claveDeConflicto(atleta.athleteId, h.id);
+      const elegidaPorEl = e.decisionesPorLesion?.get(clave) ?? null;
+      const porDefecto: DecisionPorLesion | null = !ajuste.sinPlan && ajuste.accion !== "sin_propuesta" ? { tipo: "aceptar" } : null;
+      const decision = elegidaPorEl ?? porDefecto;
+      const delGrupo = { entreno, duracionS, marcoEditado, disciplina: h.disciplina, zona: h.zona };
+      acciones.push({
+        ...base,
+        tipo: "por_lesion",
+        fecha,
+        weekStart: h.weekStart,
+        revision: h.revision,
+        assignmentId: actual?.id ?? null,
+        antes: actual ? { fecha: actual.fecha, workoutId: actual.workoutId, titulo: actual.titulo } : null,
+        delGrupo,
+        ajuste,
+        decision,
+        elegida: elegidaPorEl != null,
+        escritura: escrituraPorLesion(decision, ajuste, delGrupo),
+        aviso,
+        movidoA,
+        adoptado,
+      });
+    } else if (!actual) {
       acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, marcoEditado, aviso, movidoA });
     } else {
       const igual =
@@ -540,8 +711,59 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     nombre: atleta.nombre,
     acciones,
     resumen: resumir(acciones),
-    escribe: acciones.some((a) => ESCRIBE.has(a.tipo)),
+    escribe: acciones.some(escribeAlgo),
   };
+}
+
+/** La adaptación por lesión de UN hueco para UN atleta (null = la lesión no lo cambia). */
+function ajusteDeLesion(
+  e: EntradaAplicar,
+  atleta: AtletaParaAplicar,
+  lesiones: readonly AthleteInjuryRow[],
+  h: HuecoDelGrupo,
+  entreno: EntrenoResuelto,
+  fecha: string,
+  mismoDia: readonly SesionDeLaSemana[],
+  vistas: Map<string, number>,
+  duracionS: number | null,
+): AjusteQueCambia | null {
+  const claveSemana = `${h.weekStart}:${h.disciplina}`;
+  const orden = (vistas.get(claveSemana) ?? 0) + 1;
+  vistas.set(claveSemana, orden);
+  const durDe = (x: HuecoDelGrupo) =>
+    x.duracionPedidaS ?? (x.workoutId != null ? (e.index.find((r) => r.workoutId === x.workoutId)?.targetDurationS ?? null) : null);
+  const tipoDeducido = h.tipoSesion == null;
+  const tipo =
+    h.tipoSesion ??
+    deducirTipoDeSesion(
+      { disciplina: h.disciplina, zona: h.zona, titulo: h.titulo, duracionS: durDe(h) },
+      e.huecos
+        .filter((x) => !x.borrado && x.weekStart === h.weekStart)
+        .map((x) => ({ disciplina: x.disciplina, zona: x.zona, titulo: x.titulo, duracionS: durDe(x) })),
+    );
+  const fase = e.fases?.get(h.weekStart);
+  const r = adaptarPorLesionEnSuSemana({
+    sesion: { fecha, disciplina: h.disciplina, zona: h.zona, tipo, tipoDeducido, duracionS, workoutId: entreno.workoutId, titulo: entreno.titulo },
+    lesiones,
+    contexto: {
+      fase: fase?.porDisciplina[h.disciplina] ?? fase?.bloque ?? null,
+      mismoDia: mismoDia.map((x) => ({ disciplina: x.disciplina, zona: x.zona })),
+      ordenEnLaSemana: orden,
+      diasDePiscina: atleta.gestion?.diasDePiscina ?? null,
+      disciplinaLimitadora: fase?.limitadora ?? null,
+    },
+    catalogo: catalogoDelIndice({
+      index: e.index,
+      levelIdByN: e.niveles.levelIdByN,
+      discCodigoPorId: e.discCodigoPorId!,
+      niveles: atleta.niveles,
+      nivelPorDefecto: atleta.nivelPorDefecto,
+      peldanoDePartida: entreno.peldano,
+      nombresDeFamilias: e.nombresDeFamilias,
+    }),
+    hoy: e.hoy,
+  });
+  return r.accion === "mantener" ? null : r;
 }
 
 /** Lo que pasará en TODOS los atletas del grupo. PURA. */
@@ -569,6 +791,8 @@ export interface ResumenDeAplicacion {
   fueraDeSuPlan: number;
   semanasSuyas: number;
   noVa: number;
+  porLesion: number;
+  porLesionPorDecidir: number;
   /** «Afecta a 9 atletas · 31 entrenos cambian · …» */
   frase: string;
 }
@@ -600,6 +824,10 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
   if (t.semanasSuyas > 0) {
     partes.push(`${plural(t.semanasSuyas, "hueco en semana con entrenos suyos: no se pisa", "huecos en semanas con entrenos suyos: no se pisan")}`);
   }
+  if (t.porLesion > 0) partes.push(`${plural(t.porLesion, "adaptada por lesión", "adaptadas por lesión")}`);
+  if (t.porLesionPorDecidir > 0) {
+    partes.push(`${plural(t.porLesionPorDecidir, "por lesión sin decidir: no se escribe", "por lesión sin decidir: no se escriben")}`);
+  }
   return {
     atletas: planes.length,
     atletasAfectados: afectados,
@@ -614,6 +842,8 @@ export function resumirAplicacion(planes: readonly PlanDeAtleta[]): ResumenDeApl
     fueraDeSuPlan: t.fueraDeSuPlan,
     semanasSuyas: t.semanasSuyas,
     noVa: t.noVa,
+    porLesion: t.porLesion,
+    porLesionPorDecidir: t.porLesionPorDecidir,
     frase: partes.join(" · "),
   };
 }

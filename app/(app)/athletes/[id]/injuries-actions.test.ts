@@ -122,6 +122,23 @@ vi.mock("@/lib/athletes/field-actions", () => ({
   upsertAthleteField: (...args: unknown[]) => upsertFieldMock(...args),
 }));
 
+// Las escrituras de una lesión con sus etapas viven en lib/ (probadas contra
+// Postgres en lib/athletes/lesiones/lesiones-escritura.test.ts): aquí solo se
+// comprueba que la acción valida y DELEGA.
+const { crearLesionMock, actualizarLesionMock, darElAltaMock, pasarMock } = vi.hoisted(() => ({
+  crearLesionMock: vi.fn(),
+  actualizarLesionMock: vi.fn(),
+  darElAltaMock: vi.fn(),
+  pasarMock: vi.fn(),
+}));
+vi.mock("@/lib/athletes/lesiones/lesiones-escritura", () => ({
+  crearLesion: (...a: unknown[]) => crearLesionMock(...a),
+  actualizarLesion: (...a: unknown[]) => actualizarLesionMock(...a),
+  darElAltaGuardada: (...a: unknown[]) => darElAltaMock(...a),
+  pasarDeEtapaGuardada: (...a: unknown[]) => pasarMock(...a),
+  decidirCarrera: async () => ({ ok: true, data: null }),
+}));
+
 // ---------------------------------------------------------------------------
 // Import después de los mocks
 // ---------------------------------------------------------------------------
@@ -129,6 +146,7 @@ vi.mock("@/lib/athletes/field-actions", () => ({
 import {
   createAthleteInjury,
   deleteAthleteInjury,
+  pasarDeEtapaAction,
   resolveAthleteInjury,
   saveAthleteEquipmentProfile,
   updateAthleteInjury,
@@ -139,6 +157,10 @@ const INJ = "22222222-2222-4222-8222-222222222222";
 
 beforeEach(() => {
   revalidateSpy.mockReset();
+  for (const m of [crearLesionMock, actualizarLesionMock, darElAltaMock, pasarMock]) {
+    m.mockReset();
+    m.mockResolvedValue({ ok: true, data: { id: "nueva" } });
+  }
   upsertFieldMock.mockReset();
   currentUserId.value = "coach-1";
   state.athletes = [{ id: ATH, coach_id: "coach-1", equipment_profile: null }];
@@ -158,34 +180,42 @@ const baseInjury = {
   athleteId: ATH,
   body_zone: "rodilla" as const,
   status: "activa" as const,
-  restrictions: [] as string[],
 };
 
+const etapa = (over: Record<string, unknown> = {}) => ({
+  etapa: "aguda" as const,
+  inicio_previsto: "2026-10-20",
+  fin_previsto: "2026-11-09",
+  restrictions: [] as string[],
+  ...over,
+});
+
 /* -------------------------------------------------------------------------- */
-/* Lesiones                                                                    */
+/* Lesiones: la acción es FINA (valida y delega en lesiones-escritura.ts)      */
 /* -------------------------------------------------------------------------- */
 
 describe("createAthleteInjury", () => {
-  it("compila los ALIAS del coach a primitivas antes del insert", async () => {
+  it("delega con sus etapas, su plan de gestión y la etapa actual", async () => {
     const r = await createAthleteInjury({
       ...baseInjury,
-      restrictions: ["sin_series_carrera", "sin_impacto"],
+      tejido: "hueso",
+      objetivo_gestion: "mantener_forma",
+      etapas: [etapa({ restrictions: ["sin_impacto"] }), etapa({ etapa: "vuelta", inicio_previsto: "2026-11-10", fin_previsto: null })],
+      actual: 1,
     });
     expect(r.ok).toBe(true);
-    const w = lastWrite("athlete_injuries");
-    expect(w?.op).toBe("insert");
-    expect((w?.payload as Row).restrictions).toEqual(["sin:carrera", "tope_zona:carrera:Z2"]);
+    const v = crearLesionMock.mock.calls[0]![1];
+    expect(v).toMatchObject({ athleteId: ATH, tejido: "hueso", objetivo_gestion: "mantener_forma", actual: 1 });
+    expect(v.etapas).toHaveLength(2);
+    // Los alias viajan tal cual: los compila `etapasParaGuardar` (lib), probado contra Postgres.
+    expect(v.etapas[0].restrictions).toEqual(["sin_impacto"]);
   });
 
-  it("marca source=coach (en F0 el atleta no escribe la ficha)", async () => {
-    await createAthleteInjury(baseInjury);
-    expect((lastWrite("athlete_injuries")?.payload as Row).source).toBe("coach");
-  });
-
-  it("rechaza una restricción inventada con motivo en español", async () => {
-    const r = await createAthleteInjury({ ...baseInjury, restrictions: ["sin:parapente"] });
-    expect(r).toEqual({ ok: false, error: '"sin:parapente" no es una restricción reconocida.' });
-    expect(lastWrite("athlete_injuries")).toBeUndefined();
+  it("sin etapas (el alta por cuestionario): UNA etapa desde su estado", async () => {
+    await createAthleteInjury({ ...baseInjury, status: "historica", started_on: "2026-01-01", resolved_on: "2026-03-01" });
+    const v = crearLesionMock.mock.calls[0]![1];
+    expect(v.etapas).toHaveLength(1);
+    expect(v.etapas[0]).toMatchObject({ etapa: "alta", inicio_previsto: "2026-01-01", fin_real: "2026-03-01" });
   });
 
   it("rechaza una zona corporal fuera del vocabulario", async () => {
@@ -195,6 +225,7 @@ describe("createAthleteInjury", () => {
       body_zone: "codo_izquierdo",
     });
     expect(r.ok).toBe(false);
+    expect(crearLesionMock).not.toHaveBeenCalled();
   });
 
   it("histórica SIN fecha de alta → error explicado, no un 23514", async () => {
@@ -203,16 +234,6 @@ describe("createAthleteInjury", () => {
       ok: false,
       error: "Una lesión histórica necesita fecha de resolución (¿cuándo le diste el alta?).",
     });
-  });
-
-  it("activa CON fecha de alta → también se explica", async () => {
-    const r = await createAthleteInjury({
-      ...baseInjury,
-      status: "activa",
-      resolved_on: "2026-03-01",
-    });
-    expect(r.ok).toBe(false);
-    expect((r as { error: string }).error).toContain("Solo las lesiones históricas");
   });
 
   it("fecha de inicio posterior al alta → error", async () => {
@@ -230,33 +251,28 @@ describe("createAthleteInjury", () => {
     currentUserId.value = "coach-2";
     const r = await createAthleteInjury(baseInjury);
     expect(r).toEqual({ ok: false, error: "No tienes permiso para editar este atleta." });
-    expect(lastWrite("athlete_injuries")).toBeUndefined();
-  });
-
-  it("FAIL-SOFT: sin la migración aplicada, el error es entendible", async () => {
-    state.missing = new Set(["athlete_injuries"]);
-    const r = await createAthleteInjury(baseInjury);
-    expect(r.ok).toBe(false);
-    expect((r as { error: string }).error).toContain("todavía no está disponible");
+    expect(crearLesionMock).not.toHaveBeenCalled();
   });
 
   it("revalida la ficha del atleta", async () => {
     await createAthleteInjury(baseInjury);
     expect(revalidateSpy).toHaveBeenCalledWith(`/athletes/${ATH}`, "page");
   });
+
+  it("el error de lib llega tal cual", async () => {
+    crearLesionMock.mockResolvedValueOnce({ ok: false, error: '"sin:parapente" no es una restricción reconocida.' });
+    const r = await createAthleteInjury({ ...baseInjury, etapas: [etapa({ restrictions: ["sin:parapente"] })] });
+    expect(r).toEqual({ ok: false, error: '"sin:parapente" no es una restricción reconocida.' });
+    expect(revalidateSpy).not.toHaveBeenCalled();
+  });
 });
 
 describe("updateAthleteInjury", () => {
-  it("normaliza las restricciones y limpia los textos vacíos", async () => {
-    const r = await updateAthleteInjury(INJ, {
-      ...baseInjury,
-      title: "   ",
-      restrictions: ["tope_bloque:carrera:8", "tope_bloque:carrera:8"],
-    });
+  it("limpia los textos vacíos y delega", async () => {
+    const r = await updateAthleteInjury(INJ, { ...baseInjury, title: "   ", etapas: [etapa()] });
     expect(r.ok).toBe(true);
-    const payload = lastWrite("athlete_injuries")?.payload as Row;
-    expect(payload.title).toBeNull();
-    expect(payload.restrictions).toEqual(["tope_bloque:carrera:8"]);
+    expect(actualizarLesionMock.mock.calls[0]![1]).toBe(INJ);
+    expect(actualizarLesionMock.mock.calls[0]![2].title).toBeNull();
   });
 
   it("sin id no hace nada", async () => {
@@ -265,19 +281,23 @@ describe("updateAthleteInjury", () => {
   });
 });
 
-describe("resolveAthleteInjury", () => {
-  it("cierra la lesión con su fecha de alta", async () => {
+describe("resolveAthleteInjury («Dar el alta») y pasarDeEtapaAction", () => {
+  it("da el alta en esa fecha", async () => {
     const r = await resolveAthleteInjury(INJ, ATH, "2026-08-03");
     expect(r.ok).toBe(true);
-    expect(lastWrite("athlete_injuries")?.payload).toEqual({
-      status: "historica",
-      resolved_on: "2026-08-03",
-    });
+    expect(darElAltaMock.mock.calls[0]!.slice(1, 4)).toEqual([INJ, ATH, "2026-08-03"]);
   });
 
   it("rechaza una fecha con formato raro", async () => {
     const r = await resolveAthleteInjury(INJ, ATH, "03/08/2026");
     expect(r.ok).toBe(false);
+  });
+
+  it("pasar de etapa solo acepta sus tres gestos", async () => {
+    expect((await pasarDeEtapaAction(INJ, ATH, "pasa")).ok).toBe(true);
+    expect(pasarMock.mock.calls[0]![3]).toBe("pasa");
+    // @ts-expect-error un gesto que no existe
+    expect((await pasarDeEtapaAction(INJ, ATH, "saltar")).ok).toBe(false);
   });
 });
 
@@ -292,6 +312,13 @@ describe("deleteAthleteInjury", () => {
     currentUserId.value = "coach-2";
     const r = await deleteAthleteInjury(INJ, ATH);
     expect(r.ok).toBe(false);
+  });
+
+  it("FAIL-SOFT: sin la migración aplicada, el error es entendible", async () => {
+    state.missing = new Set(["athlete_injuries"]);
+    const r = await deleteAthleteInjury(INJ, ATH);
+    expect(r.ok).toBe(false);
+    expect((r as { error: string }).error).toContain("todavía no está disponible");
   });
 });
 

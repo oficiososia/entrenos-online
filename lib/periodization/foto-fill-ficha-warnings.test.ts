@@ -40,6 +40,7 @@ import { describe, it, expect } from "vitest";
 
 import { fillFotoGridCore, type SupabaseLike } from "./foto-fill-core";
 import { RESTRICTION_WARNING_CODES } from "@/lib/athletes/injuries";
+import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
 
 import { makeFakeSupabase as makeFakeSupabaseCompartido, type FakeTables } from "./test-helpers/fake-supabase";
 
@@ -106,6 +107,17 @@ function makeTables(opts: FixtureOpts): Tables {
     ],
     athlete_levels: Array.from({ length: 10 }, (_, i) => ({ id: i + 1, n: i + 1 })),
     athlete_injuries: opts.injuries ?? [],
+    // Las restricciones viven en las etapas: una por lesión, con la regla de la migración.
+    injury_stages: (opts.injuries ?? []).map((r) => ({
+      ...etapaDesdeEstado({
+        id: `${String(r.id)}-e1`,
+        injuryId: String(r.id),
+        status: r.status as "activa",
+        started_on: (r.started_on as string | null) ?? null,
+        resolved_on: (r.resolved_on as string | null) ?? null,
+        restrictions: (r.restrictions as string[]) ?? [],
+      }),
+    })),
     disciplines: DISCIPLINES,
     coach_dial_overrides: [],
     training_phases: [{ id: 1, code: "base" }],

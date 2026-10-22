@@ -14,6 +14,7 @@
 import { describe, it, expect } from "vitest";
 
 import { loadEngineConstraints } from "./injuries-queries";
+import { etapaDesdeEstado } from "./lesiones/etapas";
 
 type Row = Record<string, unknown>;
 type FakeError = { code?: string; message?: string } | null;
@@ -29,6 +30,7 @@ function makeSupabase(opts: {
     const chain = {
       select: () => chain,
       eq: () => chain,
+      in: () => chain,
       maybeSingle: async () => {
         if (table !== "athletes") throw new Error(`unexpected maybeSingle() on ${table}`);
         return { data: opts.athleteData ?? null, error: opts.athleteError ?? null };
@@ -37,12 +39,26 @@ function makeSupabase(opts: {
         Promise.resolve(
           table === "athlete_injuries"
             ? { data: opts.injuriesData ?? [], error: opts.injuriesError ?? null }
-            : { data: [], error: null },
+            : table === "injury_stages"
+              ? { data: (opts.injuriesData ?? []).map(etapaDeLaFila), error: null }
+              : { data: [], error: null },
         ).then(onOk, onErr),
     };
     return chain;
   };
   return { from };
+}
+
+/** La etapa única de una fila de prueba con `restrictions` (la regla de la migración). */
+function etapaDeLaFila(r: Row) {
+  return etapaDesdeEstado({
+    id: `${String(r.id)}-e1`,
+    injuryId: String(r.id),
+    status: r.status as "activa",
+    started_on: (r.started_on as string | null) ?? null,
+    resolved_on: (r.resolved_on as string | null) ?? null,
+    restrictions: (r.restrictions as string[]) ?? [],
+  });
 }
 
 function injuryRow(over: Row = {}): Row {

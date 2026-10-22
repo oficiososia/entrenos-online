@@ -14,6 +14,8 @@
 
 import { describe, it, expect } from "vitest";
 
+import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
+
 import {
   ALIAS_LONG_BOUT_CAP_MIN,
   availableGymEquipment,
@@ -39,23 +41,33 @@ import {
 /* Fixtures                                                                    */
 /* -------------------------------------------------------------------------- */
 
-function injury(over: Partial<AthleteInjuryRow> = {}): AthleteInjuryRow {
-  return {
+/**
+ * Una lesión de UNA etapa con estas restricciones (la misma regla que migra lo
+ * viejo: `etapaDesdeEstado`). Los tests de varias etapas montan las suyas.
+ */
+function injury(over: Partial<AthleteInjuryRow> & { restrictions?: string[] } = {}): AthleteInjuryRow {
+  const { restrictions = [], ...rest } = over;
+  const base = {
     id: "inj-1",
     athlete_id: "ath-1",
-    body_zone: "rodilla",
+    body_zone: "rodilla" as const,
     side: null,
-    status: "activa",
+    status: "activa" as const,
     severity: null,
     title: null,
     notes: null,
-    restrictions: [],
     started_on: null,
     resolved_on: null,
-    source: "coach",
+    source: "coach" as const,
     created_at: "2026-08-01T00:00:00Z",
     updated_at: "2026-08-01T00:00:00Z",
-    ...over,
+    ...rest,
+  };
+  return {
+    ...base,
+    etapas:
+      rest.etapas ??
+      [etapaDesdeEstado({ id: `${base.id}-e1`, injuryId: base.id, status: base.status, started_on: base.started_on, resolved_on: base.resolved_on, restrictions })],
   };
 }
 
@@ -307,7 +319,7 @@ describe("parseRestrictions (ficha → contrato del motor)", () => {
     expect(c.appliedInjuries).toEqual([]);
   });
 
-  it("RECUPERÁNDOSE degrada TODAS sus restricciones a aviso (el motor recuerda, no prohíbe)", () => {
+  it("lo que era RECUPERÁNDOSE, migrado a una etapa de vuelta con todo «solo aviso», sale igual que antes: recuerda, no prohíbe", () => {
     const c = parseRestrictions(
       [injury({ status: "recuperandose", restrictions: ["sin:carrera"] })],
       null,
@@ -316,8 +328,42 @@ describe("parseRestrictions (ficha → contrato del motor)", () => {
     expect(c.adviceOnly).toHaveLength(1);
     expect(c.adviceOnly[0]).toMatchObject({
       code: "sin:carrera",
-      reason: "lesion_recuperandose",
+      reason: "solo_aviso_en_la_etapa",
     });
+  });
+
+  it("la VUELTA PROGRESIVA impone sus topes: se acabó la degradación por estado (H2)", () => {
+    const vuelta = { ...etapaDesdeEstado({ id: "e2", injuryId: "inj-1", status: "activa", started_on: "2026-10-01", resolved_on: null, restrictions: ["tope_zona:carrera:Z1"] }), etapa: "vuelta" as const };
+    const c = parseRestrictions([injury({ status: "recuperandose", etapas: [vuelta], etapa_actual_id: "e2" })], null);
+    expect(c.zoneCapByDiscipline.get("carrera")).toBe("Z1");
+    expect(c.adviceOnly).toEqual([]);
+    expect(c.appliedInjuries[0]).toMatchObject({ etapa: "vuelta", label: "lesión rodilla vuelta progresiva" });
+  });
+
+  it("solo aviso es POR CÓDIGO dentro de la etapa: una se impone y la otra se recuerda", () => {
+    const e = etapaDesdeEstado({ id: "e1", injuryId: "inj-1", status: "activa", started_on: "2026-10-01", resolved_on: null, restrictions: ["sin:carrera", "tope_zona:ciclismo:Z2"] });
+    const c = parseRestrictions([injury({ etapas: [{ ...e, solo_aviso: ["tope_zona:ciclismo:Z2"] }] })], null);
+    expect([...c.excludedDisciplines]).toEqual(["carrera"]);
+    expect(c.zoneCapByDiscipline.size).toBe(0);
+    expect(c.adviceOnly.map((a) => a.code)).toEqual(["tope_zona:ciclismo:Z2"]);
+    expect(c.appliedInjuries[0]!.restrictions.map((r) => r.code)).toEqual(["sin:carrera"]);
+  });
+
+  it("POR FECHA: una semana futura recibe la etapa PREVISTA para ella", () => {
+    const aguda = { ...etapaDesdeEstado({ id: "e1", injuryId: "inj-1", status: "activa", started_on: "2026-10-01", resolved_on: null, restrictions: ["sin:carrera"] }), fin_previsto: "2026-10-31" };
+    const vuelta = {
+      ...etapaDesdeEstado({ id: "e2", injuryId: "inj-1", status: "activa", started_on: null, resolved_on: null, restrictions: ["tope_zona:carrera:Z2"] }),
+      orden: 2,
+      etapa: "vuelta" as const,
+      inicio_previsto: "2026-11-01",
+      inicio_real: null,
+    };
+    const l = injury({ etapas: [aguda, vuelta], etapa_actual_id: "e1" });
+    const hoy = "2026-10-22";
+    expect([...parseRestrictions([l], null, { fecha: "2026-10-27", hoy }).excludedDisciplines]).toEqual(["carrera"]);
+    const nov = parseRestrictions([l], null, { fecha: "2026-11-03", hoy });
+    expect(nov.excludedDisciplines.size).toBe(0);
+    expect(nov.zoneCapByDiscipline.get("carrera")).toBe("Z2");
   });
 
   it("con dos lesiones sobre la misma disciplina gana la MÁS restrictiva", () => {
@@ -391,11 +437,15 @@ describe("injuryLabel", () => {
           started_on: "2026-07-12",
         }),
       ),
-    ).toBe("lesión gemelo / sóleo derecho activa («Rotura fibrilar», desde 12 jul)");
+    ).toBe("lesión gemelo / sóleo derecho aguda («Rotura fibrilar», desde 12 jul)");
   });
 
-  it("dice «en recuperación», no «recuperandose» (es texto de coach)", () => {
-    expect(injuryLabel(injury({ status: "recuperandose" }))).toBe("lesión rodilla en recuperación");
+  it("dice la ETAPA en palabras de coach («vuelta progresiva»), no el código", () => {
+    expect(injuryLabel(injury({ status: "recuperandose" }))).toBe("lesión rodilla vuelta progresiva");
+  });
+
+  it("sin etapas, el estado grueso en palabras de coach («en recuperación»)", () => {
+    expect(injuryLabel(injury({ status: "recuperandose", etapas: [] }))).toBe("lesión rodilla en recuperación");
   });
 });
 
@@ -448,7 +498,7 @@ describe("computeRestrictionWarnings", () => {
     const lesion = w.find((x) => x.code === RESTRICTION_WARNING_CODES.lesion);
     expect(lesion).toBeDefined();
     expect(lesion!.message).toContain("Carrera: nada por encima de Z2");
-    expect(lesion!.message).toContain("por: lesión rodilla activa");
+    expect(lesion!.message).toContain("por: lesión rodilla aguda");
     expect(w.find((x) => x.code === RESTRICTION_WARNING_CODES.soloAviso)).toBeUndefined();
   });
 

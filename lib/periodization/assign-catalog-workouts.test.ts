@@ -17,6 +17,7 @@ import { resolveLongSessionDuration } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
 import { parseRestrictions, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
 import { makeCannedChain, makeFilteredChain } from "./test-helpers/fake-supabase";
 
 /**
@@ -2656,6 +2657,15 @@ function makeRestrictionFakeSupabase(): {
 
 /** Lesión mínima válida — solo lo que `parseRestrictions` necesita. */
 function fakeInjuryR(overrides: Partial<AthleteInjuryRow> & { restrictions: string[] }): AthleteInjuryRow {
+  const { restrictions, ...rest } = overrides;
+  const status = rest.status ?? "activa";
+  return {
+    etapas: [etapaDesdeEstado({ id: "inj-r1-e1", injuryId: "inj-r1", status, started_on: "2026-01-01", resolved_on: rest.resolved_on ?? null, restrictions })],
+    ...fakeInjuryBaseR(rest),
+  };
+}
+
+function fakeInjuryBaseR(overrides: Partial<AthleteInjuryRow>): Omit<AthleteInjuryRow, "etapas"> {
   return {
     id: "inj-r1",
     athlete_id: ATHLETE_ID_R,

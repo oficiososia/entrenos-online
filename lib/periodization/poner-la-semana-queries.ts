@@ -551,6 +551,8 @@ export async function ponerLaSemana(
             dia: l.dia,
             workoutId: l.workoutId,
             duracionPedidaS: l.duracionS,
+            // El tipo de su sesión tipo: se guarda en el hueco (gestión de lesiones, decisión 7).
+            tipoSesion: l.tipo,
             catalogo,
           })
         : await ponerHueco(supabase, {
@@ -559,6 +561,7 @@ export async function ponerLaSemana(
             dia: l.dia,
             titulo: l.texto,
             disciplina: l.disciplina,
+            tipoSesion: l.tipo,
           });
     if (!r.ok) {
       for (const id of ids) await quitarHueco(supabase, id);

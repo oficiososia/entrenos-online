@@ -26,7 +26,10 @@ import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { shiftIso } from "@/lib/periodization/utils";
-import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
+import type { AtletaParaAplicar, FaseDeLaSemana, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
+import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
+import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { leerCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
@@ -34,6 +37,7 @@ import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./perte
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
+import { esTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
 
 export type { SupabaseLike };
@@ -88,6 +92,30 @@ export function anotarSinMarcoEditado(supabase: SupabaseLike): void {
 }
 
 /**
+ * El tipo de sesión del hueco (`tipo_sesion`, migración 20261022120000;
+ * decisión 7 de la gestión de lesiones), con el mismo trato que la duración:
+ * el PRIMER 42703 de un cliente se anota y ese cliente ya no la pide ni la
+ * escribe (el hueco se pone como antes y «Aplicar» deduce el tipo).
+ */
+export const COLUMNA_TIPO_SESION = "tipo_sesion";
+const clientesSinTipoSesion = new WeakSet<object>();
+
+/** ¿Este error es «no existe `tipo_sesion`»? */
+export function faltaElTipoSesion(error: { code?: string; message?: string } | null | undefined): boolean {
+  return isMissingColumnError(error as never) && (error?.message ?? "").includes(COLUMNA_TIPO_SESION);
+}
+
+/** ¿Ya sabemos que en esta base falta `tipo_sesion`? */
+export function sinTipoSesion(supabase: SupabaseLike): boolean {
+  return clientesSinTipoSesion.has(supabase);
+}
+
+/** Anota que en esta base falta `tipo_sesion`. */
+export function anotarSinTipoSesion(supabase: SupabaseLike): void {
+  clientesSinTipoSesion.add(supabase);
+}
+
+/**
  * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
  * el grupo; y con `duracion_pedida_s` y `marco_editado` si sus migraciones
  * están). `construir` recibe la consulta ya con su `.select(...)` y le pone
@@ -98,10 +126,11 @@ export async function leerHuecosDelGrupo(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
-  for (let intento = 0; intento < 3; intento++) {
+  for (let intento = 0; intento < 4; intento++) {
     const opcionales = [
       ...(sinDuracionPedida(supabase) ? [] : [COLUMNA_DURACION]),
       ...(sinMarcoEditado(supabase) ? [] : [COLUMNA_MARCO_EDITADO]),
+      ...(sinTipoSesion(supabase) ? [] : [COLUMNA_TIPO_SESION]),
     ];
     const columnas = [COLUMNAS_HUECO, ...opcionales].join(", ");
     const r = (await construir(supabase.from("group_plan_slots").select(columnas))) ?? { data: null, error: null };
@@ -111,6 +140,10 @@ export async function leerHuecosDelGrupo(
     }
     if (opcionales.includes(COLUMNA_MARCO_EDITADO) && faltaElMarcoEditado(r.error)) {
       anotarSinMarcoEditado(supabase);
+      continue;
+    }
+    if (opcionales.includes(COLUMNA_TIPO_SESION) && faltaElTipoSesion(r.error)) {
+      anotarSinTipoSesion(supabase);
       continue;
     }
     return r;
@@ -139,6 +172,7 @@ interface FilaHueco {
   carrera_id?: string | null;
   duracion_pedida_s?: number | null;
   marco_editado?: unknown;
+  tipo_sesion?: string | null;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -165,6 +199,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     carreraId: r.carrera_id ?? null,
     duracionPedidaS: r.duracion_pedida_s ?? null,
     marcoEditado: leerMarcoEditado(r.marco_editado),
+    tipoSesion: esTipoDeSesion(r.tipo_sesion) ? r.tipo_sesion : null,
   };
 }
 
@@ -787,6 +822,10 @@ export interface AtletaCargado extends AtletaParaAplicar {
 }
 
 export interface DatosParaAplicar {
+  /** La fase de cada semana del grupo (bloque, casilla por deporte, limitador). Vacío = no se pudo leer: la matriz lee «base». */
+  fases?: Map<string, FaseDeLaSemana>;
+  /** Nombres de las familias de las escaleras de vuelta de sus lesiones. */
+  nombresDeFamilias?: Map<string, string>;
   grupo: { id: string; nombre: string };
   plan: { id: string; nombre: string; start_date: string; end_date: string };
   semanasDelGrupo: SemanaDelGrupo[];
@@ -896,7 +935,7 @@ export async function cargarParaAplicar(
     leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", planId)),
     supabase
       .from("athlete_group_members")
-      .select("athlete_id, ciclo_propio, athletes ( first_name, last_name, available_days, recovery_cycle_weeks )")
+      .select("athlete_id, ciclo_propio, athletes ( first_name, last_name, available_days, recovery_cycle_weeks, equipment_profile )")
       .eq("group_id", p.group_id),
     cargarIndiceDelCatalogo(supabase),
     cargarTraducciones(supabase),
@@ -922,6 +961,21 @@ export async function cargarParaAplicar(
   }
   const niveles = await nivelesDeAtletas(supabase, miembros.map((m) => m.athlete_id), t);
 
+  // Sus lesiones (con etapas), en UNA lectura para todos. Sin la migración de
+  // la gestión de lesiones, como hasta hoy: «Aplicar» no las mira. Un fallo de
+  // verdad para la vista previa: nunca se escribe carrera a un lesionado a ciegas.
+  const lesionesPorAtleta = new Map<string, AthleteInjuryRow[]>();
+  const ids = miembros.map((m) => m.athlete_id);
+  if (ids.length > 0) {
+    const l = await leerLesionesConEtapas(supabase, (q) => q.in("athlete_id", ids).in("status", ["activa", "recuperandose"]));
+    if (l.error && !l.noDesplegada) return { ok: false, error: "No he podido leer las lesiones de los atletas." };
+    for (const r of l.rows) lesionesPorAtleta.set(r.athlete_id, [...(lesionesPorAtleta.get(r.athlete_id) ?? []), r]);
+  }
+  const [fases, nombresDeFamilias] = await Promise.all([
+    lesionesPorAtleta.size > 0 ? fasesDelPlan(supabase, planId, est.semanas) : Promise.resolve(new Map<string, FaseDeLaSemana>()),
+    nombresDeLasEscaleras(supabase, [...lesionesPorAtleta.values()].flat()),
+  ]);
+
   const atletas: AtletaCargado[] = [];
   for (const m of miembros) {
     const a = (Array.isArray(m.athletes) ? m.athletes[0] : m.athletes) as {
@@ -929,6 +983,7 @@ export async function cargarParaAplicar(
       last_name?: string;
       available_days?: number[] | null;
       recovery_cycle_weeks?: number | null;
+      equipment_profile?: unknown;
     } | null;
     const nombre = nombreDeAtleta(a);
     const nv = niveles.get(m.athlete_id) ?? {};
@@ -1031,6 +1086,14 @@ export async function cargarParaAplicar(
       carrerasIds,
       destino,
       semanaIdPorLunes,
+      ...(lesionesPorAtleta.has(m.athlete_id)
+        ? {
+            gestion: {
+              lesiones: lesionesPorAtleta.get(m.athlete_id)!,
+              diasDePiscina: parseEquipmentProfile(a?.equipment_profile).pool_days ?? null,
+            },
+          }
+        : {}),
     });
   }
 
@@ -1045,8 +1108,62 @@ export async function cargarParaAplicar(
       index,
       traducciones: t,
       revisionDe: Object.fromEntries(huecos.map((h) => [h.id, h.revision])),
+      fases,
+      nombresDeFamilias,
     },
   };
+}
+
+/**
+ * La fase de cada semana del plan del grupo para la matriz de lesiones: la de
+ * su casilla de cada deporte (lo que él puso en el mapa) y, si no, la del
+ * bloque; y el limitador del bloque (`coach_limiter_discipline`). Fail-soft:
+ * sin poder leerlo, la matriz lee «base» (y lo dice el porqué).
+ */
+async function fasesDelPlan(
+  supabase: SupabaseLike,
+  planId: string,
+  semanas: ReadonlyArray<{ weekStart: string; mesocycleId: string }>,
+): Promise<Map<string, FaseDeLaSemana>> {
+  const out = new Map<string, FaseDeLaSemana>();
+  try {
+    const { data, error } = await supabase
+      .from("mesocycles")
+      .select("id, coach_limiter_discipline, training_phases ( code )")
+      .eq("periodization_id", planId);
+    if (error) return out;
+    const bloques = new Map(
+      ((data ?? []) as Array<{ id: string; coach_limiter_discipline: string | null; training_phases?: unknown }>).map((m) => {
+        const tp = (Array.isArray(m.training_phases) ? m.training_phases[0] : m.training_phases) as { code?: string } | null | undefined;
+        return [m.id, { fase: tp?.code ?? null, limitadora: m.coach_limiter_discipline ?? null }] as const;
+      }),
+    );
+    const casillas = await leerCasillas(supabase as never, [...bloques.keys()]);
+    for (const s of semanas) {
+      const b = bloques.get(s.mesocycleId);
+      const tipos = casillas.porBloque.get(s.mesocycleId) ?? {};
+      const porDisciplina: Record<string, string> = {};
+      for (const d of ["natacion", "ciclismo", "carrera"] as const) {
+        const c = tipos[d] as { fase?: string | null } | null | undefined;
+        if (c?.fase) porDisciplina[d] = c.fase;
+      }
+      out.set(s.weekStart, { bloque: b?.fase ?? null, porDisciplina, limitadora: b?.limitadora ?? null });
+    }
+  } catch {
+    /* fail-soft: sin fases, la matriz lee «base» */
+  }
+  return out;
+}
+
+/** Los nombres de las familias de las escaleras de vuelta (para el porqué). Fail-soft. */
+async function nombresDeLasEscaleras(supabase: SupabaseLike, lesiones: readonly AthleteInjuryRow[]): Promise<Map<string, string>> {
+  const ids = [...new Set(lesiones.flatMap((l) => l.etapas.map((e) => e.vuelta_family_id).filter((x): x is string => !!x)))];
+  if (ids.length === 0) return new Map();
+  try {
+    return await nombresDeFamilias(supabase, ids);
+  } catch {
+    return new Map();
+  }
 }
 
 /** Descargas por lunes del plan del grupo recalculadas con OTRO ciclo (D7). */

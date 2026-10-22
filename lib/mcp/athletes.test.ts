@@ -312,8 +312,25 @@ describe("getAthleteContext", () => {
             status: "activa",
             severity: "moderada",
             title: "Sobrecarga",
-            restrictions: ["sin_series_carrera"],
             started_on: "2026-07-28",
+          },
+        ],
+        error: null,
+      },
+      // Las restricciones viven en sus etapas.
+      injury_stages: {
+        data: [
+          {
+            id: "e1",
+            injury_id: "inj-1",
+            orden: 1,
+            etapa: "aguda",
+            inicio_previsto: "2026-07-28",
+            inicio_real: "2026-07-28",
+            fin_previsto: null,
+            fin_real: null,
+            restrictions: ["tope_zona:carrera:Z2"],
+            solo_aviso: [],
           },
         ],
         error: null,
@@ -325,6 +342,7 @@ describe("getAthleteContext", () => {
     if ("error" in res) return;
     expect(res.lesiones_activas).toHaveLength(1);
     expect(res.lesiones_activas![0]!.zona).toBe("gemelo_soleo");
+    expect(res.lesiones_activas![0]).toMatchObject({ etapa: "aguda", restricciones: ["tope_zona:carrera:Z2"] });
     expect(res.avisos).toEqual([]);
 
     // Solo lesiones en vigor, no el histórico entero.

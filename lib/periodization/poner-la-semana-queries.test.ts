@@ -301,8 +301,8 @@ describe("el grupo: huecos", () => {
     expect(prev.data.destino).toBe("grupo");
     const r = await ponerLaSemana(fake(true), { ...PETICION, firma: prev.data.firma });
     expect(r.ok && r.data).toMatchObject({ puestas: 1, intenciones: 1, ids: ["h1", "h2"], destino: "grupo" });
-    expect(ponerHueco).toHaveBeenNthCalledWith(1, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 2, workoutId: 3102, duracionPedidaS: 5400, catalogo: { index: expect.any(Array), traducciones: expect.anything() } });
-    expect(ponerHueco).toHaveBeenNthCalledWith(2, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 4, titulo: "Bici · suave · Z2", disciplina: "ciclismo" });
+    expect(ponerHueco).toHaveBeenNthCalledWith(1, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 2, workoutId: 3102, duracionPedidaS: 5400, tipoSesion: "series", catalogo: { index: expect.any(Array), traducciones: expect.anything() } });
+    expect(ponerHueco).toHaveBeenNthCalledWith(2, expect.anything(), { planId: "plan", microcycleId: "mc1", dia: 4, titulo: "Bici · suave · Z2", disciplina: "ciclismo", tipoSesion: "suave" });
   });
 
   it("si un hueco falla, quita los que ya había puesto y no deja media semana", async () => {

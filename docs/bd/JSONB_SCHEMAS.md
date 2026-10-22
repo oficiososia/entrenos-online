@@ -276,6 +276,17 @@ es decir, conviven en `workouts.structure` DOS formatos (árbol §1 y este plano
   Reservado.
 - `athlete_field_history.old_value/new_value` — el valor del campo tal cual (escalar o string
   JSON); la clave semántica es `field_name`.
+- `injury_stages.politica` (gestión de lesiones, 20261022120000) — sus excepciones a la matriz
+  de sustitución de `lib/athletes/lesiones/matriz.ts` en ESA etapa:
+  `{"excepciones": [{"restriccion": "sin:carrera", "tipo": "series", "fase": "pico"|null, "opcion": "quitar"}]}`.
+  `restriccion` ∈ `sin:carrera` · `tope_zona:carrera` · `sin:natacion` · `sin:ciclismo` · `tope_zona:otra`;
+  `tipo` ∈ suave·larga·series·tecnica·gym; `fase` null = cualquiera; `opcion` = el `id` de una
+  opción de esa celda. Validado con zod (`politicaSchema`, `lib/athletes/lesiones/etapas.ts`);
+  lo que no valga se ignora. Default `{}`.
+- `injury_race_decisions.antes` — lo que tenía SU participación antes de la decisión:
+  `{"creada": false, "priority": "A", "participa": true}` o `{"creada": true}` (se le creó la fila).
+- `injury_adjustments.antes/despues` — la foto del entreno (`FotoDeEntreno`,
+  `lib/grupos/cambios-del-atleta.ts`): `{fecha, titulo, workoutId, disciplina?, zona?}`; `despues` null = se quitó.
 
 ## 7. Strava (payloads crudos de la API)
 

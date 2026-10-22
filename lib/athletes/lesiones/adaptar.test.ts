@@ -1,0 +1,291 @@
+/**
+ * Tests de `adaptarPorLesion`: una tabla de casos por restricción × tipo ×
+ * fase con su `porque`, y las reglas transversales (nunca inventa, no rompe
+ * otra lesión, no dos duras el mismo día, piscina, sin plan de gestión, los
+ * cuatro objetivos, la etapa por fecha, la escalera de vuelta). Puro.
+ */
+import { describe, expect, it } from "vitest";
+
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { adaptarPorLesion, adaptarPorLesionEnSuSemana, textoDeIntencion, type CatalogoParaSustituir, type SesionPropuesta } from "./adaptar";
+import { etapaDesdeEstado, type InjuryStageRow, type ObjetivoDeGestion } from "./etapas";
+import { MATRIZ, PARAMETROS_DE_LA_MATRIZ } from "./matriz";
+
+const HOY = "2026-10-22";
+
+/** Su catálogo: un entreno por disciplina y zona (id = 100·disc + zona). */
+const DISC_ID: Record<string, number> = { natacion: 1, ciclismo: 2, carrera: 3 };
+function catalogo(sinEntreno: string[] = []): CatalogoParaSustituir {
+  return {
+    elegir: ({ disciplina, zona }) => {
+      if (sinEntreno.includes(`${disciplina}:${zona}`)) return null;
+      const z = Number(zona.slice(1));
+      return { workoutId: DISC_ID[disciplina]! * 100 + z, titulo: `${disciplina} ${zona}` };
+    },
+    peldanoDeVuelta: (familyId, n) => (familyId === "fam-vuelta" && n <= 6 ? { workoutId: 900 + n, titulo: `Vuelta ${n}`, total: 6 } : null),
+    disciplinaDeFamilia: (id) => (id === "fam-vuelta" ? "carrera" : null),
+    nombreDeFamilia: (id) => (id === "fam-vuelta" ? "Vuelta a correr" : null),
+  };
+}
+
+function lesion(
+  restrictions: string[],
+  over: Partial<AthleteInjuryRow> & { objetivo?: ObjetivoDeGestion | null; etapa?: Partial<InjuryStageRow> } = {},
+): AthleteInjuryRow {
+  const { objetivo = "mantener_forma", etapa: et, ...rest } = over;
+  const e = { ...etapaDesdeEstado({ id: "e1", injuryId: "inj", status: "activa", started_on: "2026-10-01", resolved_on: null, restrictions }), ...et };
+  return {
+    id: "inj",
+    athlete_id: "ana",
+    body_zone: "rodilla",
+    side: "der",
+    status: "activa",
+    severity: null,
+    title: null,
+    notes: null,
+    started_on: "2026-10-01",
+    resolved_on: null,
+    source: "coach",
+    created_at: "",
+    updated_at: "",
+    objetivo_gestion: objetivo,
+    etapa_actual_id: "e1",
+    etapas: [e],
+    ...rest,
+  };
+}
+
+const sesion = (over: Partial<SesionPropuesta> = {}): SesionPropuesta => ({
+  fecha: "2026-10-28",
+  disciplina: "carrera",
+  zona: "Z4",
+  tipo: "series",
+  tipoDeducido: false,
+  duracionS: 3600,
+  workoutId: 304,
+  titulo: "Series Z4",
+  ...over,
+});
+
+const ctx = (over: Partial<Parameters<typeof adaptarPorLesion>[0]["contexto"]> = {}) => ({
+  fase: "especifico",
+  mismoDia: [],
+  ordenEnLaSemana: 1,
+  diasDePiscina: null,
+  ...over,
+});
+
+function adaptar(s: SesionPropuesta, l: AthleteInjuryRow[], c = ctx(), cat = catalogo()) {
+  return adaptarPorLesion({ sesion: s, lesiones: l, contexto: c, catalogo: cat, hoy: HOY });
+}
+
+describe("sin:carrera — la tabla de §5.2 (mantener la forma)", () => {
+  const casos: Array<[string, Partial<SesionPropuesta>, string, string, number | null, RegExp]> = [
+    // [fase, sesión, acción, disciplina destino, duración, porque]
+    ["base", {}, "sustituir", "ciclismo", 3600, /series de carrera → series de bici en la misma zona \(mantener la forma, bloque base\)/],
+    ["especifico", {}, "sustituir", "ciclismo", 3600, /series de bici en la misma zona \(mantener la forma, bloque específico\)/],
+    ["pico", {}, "sustituir", "ciclismo", 1800, /series de bici reducidas, misma zona/],
+    ["descarga", {}, "quitar", "", null, /→ se quita \(mantener la forma, descarga\)/],
+    ["transicion", {}, "sustituir", "ciclismo", 3600, /bici suave.*transición/],
+    ["base", { tipo: "suave", zona: "Z2" }, "sustituir", "ciclismo", 3600, /rodaje de carrera → bici suave, el mismo tiempo/],
+    ["base", { tipo: "larga", zona: "Z2", duracionS: 6000 }, "sustituir", "ciclismo", 7800, /larga de carrera → larga de bici \(×1,3 del tiempo\)/],
+    ["pico", { tipo: "larga", zona: "Z2" }, "quitar", "", null, /larga de carrera → se quita/],
+    ["base", { tipo: "tecnica", zona: "Z2" }, "quitar", "", null, /técnica de carrera → se quita/],
+  ];
+  for (const [fase, s, accion, destino, dur, porque] of casos) {
+    it(`${fase} · ${s.tipo ?? "series"} → ${accion}${destino ? ` a ${destino}` : ""}`, () => {
+      const r = adaptar(sesion(s), [lesion(["sin:carrera"])], ctx({ fase }));
+      expect(r.accion).toBe(accion);
+      if (r.accion === "mantener") return;
+      expect(r.porque).toMatch(/^por lesión: rodilla derecho · aguda · /);
+      expect(r.porque).toMatch(porque);
+      if (r.accion === "sustituir") {
+        expect(r.por.disciplina).toBe(destino);
+        expect(r.por.duracionS).toBe(dur);
+      }
+    });
+  }
+
+  it("la celda lleva su procedencia: series en base = RESPALDO (R5, R7); descarga = DOCTRINA", () => {
+    const base = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ fase: "base" }));
+    const desc = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ fase: "descarga" }));
+    expect(base).toMatchObject({ procedencia: "RESPALDO", fuente: "R5, R7" });
+    expect(desc).toMatchObject({ procedencia: "DOCTRINA" });
+  });
+
+  it("toda la matriz es parámetro con nombre (el factor de la larga es el de la decisión 6)", () => {
+    expect(PARAMETROS_DE_LA_MATRIZ.factorLargaCarreraABici).toBe(1.3);
+    expect(Object.keys(MATRIZ)).toEqual(["sin:carrera", "tope_zona:carrera", "sin:natacion", "sin:ciclismo", "tope_zona:otra"]);
+  });
+
+  it("ofrece las alternativas de la celda en «Cambiar» (y siempre «quitar»)", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ fase: "base" }));
+    if (r.accion !== "sustituir") throw new Error(r.accion);
+    expect(r.alternativas.map((a) => a.id)).toEqual(["suave_bici", "quitar"]);
+  });
+});
+
+describe("las otras restricciones", () => {
+  it("tope_zona:carrera:Z2 — las series a bici; el rodaje se mantiene", () => {
+    const l = [lesion(["tope_zona:carrera:Z2"])];
+    expect(adaptar(sesion(), l)).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo", zona: "Z4" } });
+    expect(adaptar(sesion({ tipo: "suave", zona: "Z2" }), l)).toEqual({ accion: "mantener" });
+  });
+
+  it("tope_zona en bici: la misma disciplina al tope (lo que hace el motor)", () => {
+    const r = adaptar(sesion({ disciplina: "ciclismo", zona: "Z5" }), [lesion(["tope_zona:ciclismo:Z3"])]);
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo", zona: "Z3", workoutId: 203 } });
+  });
+
+  it("sin:natacion — sin respaldo: se quita por defecto", () => {
+    const r = adaptar(sesion({ disciplina: "natacion", zona: "Z2", tipo: "suave" }), [lesion(["sin:natacion"], { body_zone: "hombro" })]);
+    expect(r).toMatchObject({ accion: "quitar", procedencia: "DOCTRINA" });
+  });
+
+  it("sin:ciclismo — la larga NO se pasa a carrera (R11)", () => {
+    const r = adaptar(sesion({ disciplina: "ciclismo", zona: "Z2", tipo: "larga" }), [lesion(["sin:ciclismo"])]);
+    expect(r.accion).toBe("quitar");
+  });
+
+  it("tope_duracion — la misma sesión, más corta", () => {
+    const r = adaptar(sesion({ disciplina: "ciclismo", zona: "Z2", tipo: "suave", duracionS: 7200 }), [lesion(["tope_duracion:ciclismo:60"])]);
+    expect(r).toMatchObject({ accion: "reducir", por: { duracionS: 3600, workoutId: 304 } });
+  });
+
+  it("sin_fuerza — el gimnasio se quita", () => {
+    expect(adaptar(sesion({ disciplina: "gimnasio", zona: null, tipo: "gym" }), [lesion(["sin_fuerza"])]).accion).toBe("quitar");
+  });
+
+  it("una sesión que la lesión no toca se mantiene", () => {
+    expect(adaptar(sesion({ disciplina: "natacion", zona: "Z4" }), [lesion(["sin:carrera"])])).toEqual({ accion: "mantener" });
+  });
+});
+
+describe("reglas transversales", () => {
+  it("NUNCA inventa: sin entreno suyo que valga → sin_propuesta con la intención", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ fase: "pico" }), catalogo(["ciclismo:Z4"]));
+    expect(r).toMatchObject({ accion: "quitar" });
+    const r2 = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ fase: "especifico" }), catalogo(["ciclismo:Z4"]));
+    // En específico la siguiente opción es quitar: la elige y lo dice.
+    expect(r2.accion).toBe("quitar");
+    const r3 = adaptar(sesion({ tipo: "larga", zona: "Z2" }), [lesion(["sin:carrera"])], ctx({ fase: "base" }), catalogo(["ciclismo:Z1"]));
+    expect(r3.accion).toBe("quitar");
+    expect(textoDeIntencion({ disciplina: "ciclismo", tipo: "series", zona: "Z4", duracionS: 3600 })).toBe("Bici · series Z4 · 60′");
+  });
+
+  it("si no hay ninguna opción con entreno, sin_propuesta (desde ahí, «Pide un entreno»)", () => {
+    const l = [lesion(["sin:carrera"])];
+    const r = adaptarPorLesion({
+      sesion: sesion(),
+      lesiones: l,
+      contexto: ctx({ fase: "especifico" }),
+      catalogo: { ...catalogo(), elegir: () => null },
+      hoy: HOY,
+    });
+    // Específico: [series de bici, quitar] → quitar existe: se elige quitar.
+    expect(r.accion).toBe("quitar");
+    const solo = adaptarPorLesion({
+      sesion: sesion({ disciplina: "ciclismo", zona: "Z5" }),
+      lesiones: [lesion(["tope_zona:ciclismo:Z3"], { etapa: { politica: { excepciones: [] } } })],
+      contexto: ctx(),
+      catalogo: { ...catalogo(), elegir: () => null },
+      hoy: HOY,
+    });
+    expect(solo.accion).toBe("quitar");
+  });
+
+  it("no rompe otra lesión: con sin:carrera y sin:ciclismo, la carrera no se pasa a bici", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera", "sin:ciclismo"])], ctx({ fase: "base" }));
+    expect(r.accion).toBe("quitar");
+  });
+
+  it("no rompe el tope de la otra disciplina: las series pasan a bici al tope de bici", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera", "tope_zona:ciclismo:Z3"])]);
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo", zona: "Z3" } });
+    if (r.accion === "sustituir") expect(r.porque).toMatch(/al tope de Z3 en bici/);
+  });
+
+  it("no mete una segunda sesión dura el mismo día: la propuesta pasa a suave", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"])], ctx({ mismoDia: [{ disciplina: "natacion", zona: "Z5" }] }));
+    expect(r).toMatchObject({ accion: "sustituir", por: { zona: PARAMETROS_DE_LA_MATRIZ.zonaSuave, tipo: "suave" } });
+  });
+
+  it("no cae en un día sin piscina: el nado suave no se ofrece el miércoles si solo hay piscina martes y jueves", () => {
+    // 2026-10-28 es miércoles. Base · suave: [bici suave, nado suave, quitar]; con sin:carrera y sin:ciclismo, el nado no cabe.
+    const r = adaptar(sesion({ tipo: "suave", zona: "Z2" }), [lesion(["sin:carrera", "sin:ciclismo"])], ctx({ fase: "base", diasDePiscina: [2, 4] }));
+    expect(r.accion).toBe("quitar");
+    const jueves = adaptar(sesion({ tipo: "suave", zona: "Z2", fecha: "2026-10-29" }), [lesion(["sin:carrera", "sin:ciclismo"])], ctx({ fase: "base", diasDePiscina: [2, 4] }));
+    expect(jueves).toMatchObject({ accion: "sustituir", por: { disciplina: "natacion" } });
+  });
+
+  it("sin plan de gestión: se propone igual, marcado sinPlan (no se escribe hasta que decida)", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"], { objetivo: null })]);
+    expect(r).toMatchObject({ accion: "sustituir", sinPlan: true });
+    if (r.accion !== "mantener") expect(r.porque).toMatch(/sin plan de gestión/);
+  });
+
+  it("el tipo deducido se dice: «leída como larga»", () => {
+    const r = adaptar(sesion({ tipo: "larga", zona: "Z2", tipoDeducido: true }), [lesion(["sin:carrera"])], ctx({ fase: "base" }));
+    if (r.accion === "mantener") throw new Error("mantener");
+    expect(r.porque).toMatch(/larga de carrera \(leída como larga\)/);
+  });
+
+  it("la etapa es la PREVISTA para la fecha: en noviembre ya rige la vuelta", () => {
+    const aguda = { ...etapaDesdeEstado({ id: "e1", injuryId: "inj", status: "activa", started_on: "2026-10-01", resolved_on: null, restrictions: ["sin:carrera"] }), fin_previsto: "2026-11-01" };
+    const vuelta = { ...etapaDesdeEstado({ id: "e2", injuryId: "inj", status: "activa", started_on: null, resolved_on: null, restrictions: ["tope_zona:carrera:Z2"] }), orden: 2, etapa: "vuelta" as const, inicio_previsto: "2026-11-02", inicio_real: null };
+    const l = lesion([], { etapas: [aguda, vuelta], etapa_actual_id: "e1" });
+    expect(adaptar(sesion({ tipo: "suave", zona: "Z2" }), [l]).accion).toBe("sustituir");
+    expect(adaptar(sesion({ tipo: "suave", zona: "Z2", fecha: "2026-11-04" }), [l])).toEqual({ accion: "mantener" });
+  });
+
+  it("varias lesiones se componen: gana la más restrictiva", () => {
+    const a = lesion(["tope_zona:carrera:Z3"], { id: "a", etapa: { id: "ea", injury_id: "a" }, etapa_actual_id: "ea" });
+    const b = lesion(["sin:carrera"], { id: "b", etapa: { id: "eb", injury_id: "b" }, etapa_actual_id: "eb" });
+    const r = adaptar(sesion(), [a, b]);
+    if (r.accion === "mantener") throw new Error("mantener");
+    expect(r.lesion.injuryId).toBe("b");
+  });
+});
+
+describe("los cuatro objetivos mueven la celda (decisión 3)", () => {
+  it("proteger: un paso hacia reducir/quitar (las series pasan a bici suave)", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"], { objetivo: "proteger" })], ctx({ fase: "base" }));
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo", zona: PARAMETROS_DE_LA_MATRIZ.zonaSuave } });
+    if (r.accion !== "mantener") expect(r.porque).toMatch(/\(proteger, bloque base\)/);
+  });
+
+  it("llegar a la carrera: en pico gana lo conservador; en base, como mantener la forma", () => {
+    const pico = adaptar(sesion(), [lesion(["sin:carrera"], { objetivo: "llegar_a_carrera" })], ctx({ fase: "pico" }));
+    expect(pico).toMatchObject({ por: { zona: PARAMETROS_DE_LA_MATRIZ.zonaSuave } });
+    const base = adaptar(sesion(), [lesion(["sin:carrera"], { objetivo: "llegar_a_carrera" })], ctx({ fase: "base" }));
+    expect(base).toMatchObject({ por: { zona: "Z4" } });
+  });
+
+  it("aprovechar: lo liberado va a su limitador", () => {
+    const r = adaptar(sesion(), [lesion(["sin:carrera"], { objetivo: "aprovechar" })], ctx({ fase: "base", disciplinaLimitadora: "natacion" }));
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "natacion", zona: "Z4" } });
+    if (r.accion !== "mantener") expect(r.porque).toMatch(/nado en la misma zona \(su limitador\)/);
+  });
+
+  it("su excepción en la etapa manda sobre la opción por defecto", () => {
+    const l = lesion(["sin:carrera"], { etapa: { politica: { excepciones: [{ restriccion: "sin:carrera", tipo: "series", fase: null, opcion: "quitar" }] } } });
+    expect(adaptar(sesion(), [l], ctx({ fase: "base" })).accion).toBe("quitar");
+  });
+});
+
+describe("la etapa de vuelta con su escalera (§3.4, §5.6)", () => {
+  const vuelta = (over: Partial<InjuryStageRow> = {}) =>
+    lesion([], { status: "recuperandose", etapa: { etapa: "vuelta", vuelta_family_id: "fam-vuelta", vuelta_peldano_inicial: 1, vuelta_ritmo: 1, inicio_previsto: "2026-10-12", inicio_real: "2026-10-12", ...over } });
+
+  it("la carrera de la semana es el peldaño que toca (1 por semana desde que empezó)", () => {
+    const r = adaptar(sesion({ tipo: "suave", zona: "Z2" }), [vuelta()]);
+    expect(r).toMatchObject({ accion: "vuelta", peldano: { numero: 3, total: 6 }, por: { workoutId: 903 } });
+    if (r.accion === "vuelta") expect(r.porque).toMatch(/peldaño 3 de 6 de «Vuelta a correr»/);
+  });
+
+  it("las de más en la semana se tratan como si no pudiera correr", () => {
+    const r = adaptarPorLesionEnSuSemana({ sesion: sesion(), lesiones: [vuelta()], contexto: ctx({ ordenEnLaSemana: 3 }), catalogo: catalogo(), hoy: HOY });
+    expect(r).toMatchObject({ accion: "sustituir", por: { disciplina: "ciclismo" } });
+    if (r.accion !== "mantener") expect(r.porque).toMatch(/ya lleva 2 de vuelta esta semana/);
+  });
+});

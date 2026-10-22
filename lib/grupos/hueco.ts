@@ -32,6 +32,7 @@
 import { collectFamilyRungs } from "@/lib/periodization/assign-catalog-workouts";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
+import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 
 /** Un hueco del plan del grupo, tal como lo usa la lógica (ver `group_plan_slots`). */
 export interface HuecoDelGrupo {
@@ -81,6 +82,12 @@ export interface HuecoDelGrupo {
    * `marco_editado` de cada atleta, alrededor de la principal de SU nivel.
    */
   marcoEditado?: MarcoEditado | null;
+  /**
+   * El tipo de sesión guardado al ponerlo (`tipo_sesion`, migración
+   * 20261022120000; decisión 7 de la gestión de lesiones). null = hueco viejo
+   * o tipo no dicho: «Aplicar» lo deduce (`deducirTipoDeSesion`) y lo dice.
+   */
+  tipoSesion?: TipoDeSesion | null;
 }
 
 /** La escalera ordenada de una familia en un nivel (por `variation_index`). */
