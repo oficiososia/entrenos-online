@@ -60,7 +60,7 @@ import {
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
 import { fundirCambio, hayDiferencia, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
-import { estructuraParaElAtleta } from "./estructura-del-plan";
+import { estructuraParaElAtleta, type EstructuraDelPlan } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
 import {
@@ -219,7 +219,51 @@ export async function idsDeFase(supabase: SupabaseLike): Promise<Resultado<Map<s
   return { ok: true, data: m };
 }
 
-async function insertarEstructura(
+/**
+ * La estructura GUARDADA de un plan (sus bloques y semanas, en orden) en la
+ * forma que copia «Aplicar» para un atleta sin plan (`estructuraParaElAtleta`).
+ * Devuelve también las filas crudas: «Aplicar» copia de ellas la descarga y
+ * las horas a mano. La usan `escribirAtleta` y la importación de lo
+ * planificado de TP (lib/importacion-tp/planificadas-al-calendario-escritura.ts).
+ */
+export async function estructuraGuardadaDelPlan(
+  supabase: SupabaseLike,
+  planId: string,
+  startDate: string,
+  endDate: string,
+): Promise<{
+  bloques: Array<{ id: string; phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>;
+  micros: Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>;
+  estructura: EstructuraDelPlan;
+}> {
+  const { data: mesos } = await supabase
+    .from("mesocycles")
+    .select("id, phase_id, start_date, end_date, order_index, loading_pattern")
+    .eq("periodization_id", planId);
+  const bloques = ((mesos ?? []) as Array<{ id: string; phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>).sort(
+    (a, b) => a.order_index - b.order_index,
+  );
+  const { data: microsCrudos } = await supabase
+    .from("microcycles")
+    .select("id, mesocycle_id, week_start, microcycle_type")
+    .in("mesocycle_id", bloques.map((b) => b.id));
+  const micros = (microsCrudos ?? []) as Array<{ id: string; mesocycle_id: string; week_start: string; microcycle_type: string | null }>;
+  const idx = new Map(bloques.map((b, i) => [b.id, i] as const));
+  return {
+    bloques,
+    micros,
+    estructura: {
+      start_date: startDate,
+      end_date: endDate,
+      bloques: bloques.map(({ phase_id, start_date, end_date, order_index, loading_pattern }) => ({ phase_id, start_date, end_date, order_index, loading_pattern })),
+      semanas: micros
+        .map((m) => ({ bloque: idx.get(m.mesocycle_id) ?? 0, week_start: m.week_start, microcycle_type: m.microcycle_type }))
+        .sort((a, b) => a.week_start.localeCompare(b.week_start)),
+    },
+  };
+}
+
+export async function insertarEstructura(
   supabase: SupabaseLike,
   planId: string,
   bloques: ReadonlyArray<{
@@ -850,26 +894,8 @@ export async function escribirAtleta(
   let planCreado = false;
   let planEnlazado = false;
   if (atleta.destino.tipo === "crear") {
-    const { data: mesos } = await supabase
-      .from("mesocycles")
-      .select("id, phase_id, start_date, end_date, order_index, loading_pattern")
-      .eq("periodization_id", datos.plan.id);
-    const bloques = ((mesos ?? []) as Array<{ id: string; phase_id: number; start_date: string; end_date: string; order_index: number; loading_pattern: string | null }>).sort(
-      (a, b) => a.order_index - b.order_index,
-    );
-    const { data: micros } = await supabase
-      .from("microcycles")
-      .select("id, mesocycle_id, week_start, microcycle_type")
-      .in("mesocycle_id", bloques.map((b) => b.id));
-    const idx = new Map(bloques.map((b, i) => [b.id, i] as const));
-    const estGrupo = {
-      start_date: datos.plan.start_date,
-      end_date: datos.plan.end_date,
-      bloques: bloques.map(({ phase_id, start_date, end_date, order_index, loading_pattern }) => ({ phase_id, start_date, end_date, order_index, loading_pattern })),
-      semanas: ((micros ?? []) as Array<{ mesocycle_id: string; week_start: string; microcycle_type: string | null }>)
-        .map((m) => ({ bloque: idx.get(m.mesocycle_id) ?? 0, week_start: m.week_start, microcycle_type: m.microcycle_type }))
-        .sort((a, b) => a.week_start.localeCompare(b.week_start)),
-    };
+    const leida = await estructuraGuardadaDelPlan(supabase, datos.plan.id, datos.plan.start_date, datos.plan.end_date);
+    const { bloques, micros, estructura: estGrupo } = leida;
     const est = estructuraParaElAtleta(estGrupo, atleta.destino.cicloPropio);
     const { data: p, error: pErr } = await supabase
       .from("periodizations")
@@ -896,7 +922,7 @@ export async function escribirAtleta(
       if (!g.ok) console.error(`[aplicar] copiar la descarga a ${atleta.nombre}`, g.error);
     }
     // Y las horas puestas a mano en alguna semana (mismo lunes). Fail-soft igual.
-    const h = await copiarHorasAMano(supabase, (micros ?? []) as Array<{ id: string; week_start: string }>, r.data.semanaIdPorLunes);
+    const h = await copiarHorasAMano(supabase, micros, r.data.semanaIdPorLunes);
     if (!h.ok) console.error(`[aplicar] copiar las horas a mano a ${atleta.nombre}`, h.error);
     semanaIdPorLunes = r.data.semanaIdPorLunes;
     planCreado = true;
