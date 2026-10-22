@@ -251,7 +251,7 @@ interface Modifiers {
   remainder: string
 }
 
-function extractModifiers(text: string): Modifiers {
+function extractModifiers(text: string, discipline?: DisciplineCode): Modifiers {
   let remainder = text
   const mods: string[] = []
   let pctLow: number | undefined
@@ -385,6 +385,23 @@ function extractModifiers(text: string): Modifiers {
   if (adjM) {
     mods.push(adjM[1]!.trim())
     cut(adjM)
+  }
+
+  /* Las mismas palabras de ejecución en su forma CORTA o con otra palabra
+     (TrainingPeaks, sep-oct 2026): `4x40" PROG` y `4x30"PROG` (sus progresivos
+     tras el rodaje de carrera), `4x15' faciles.` y `4x4' en progresion` (bici).
+     Son `progresivos` y `suaves` dichos de otra manera: describen CÓMO, no
+     cuánto, y como ellos van al modificador sin inventar zona. Solo fuera del
+     agua: en natación `PROG` es vocabulario suyo (`extractSwimVocab`) con su
+     propio campo, y cogerlo aquí antes le cambiaría la forma a lo ya leído. */
+  if (discipline !== "natacion") {
+    const cortaM = remainder.match(
+      /(?<![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])(prog|f[aá]ciles|f[aá]cil|en\s+progresi[oó]n)(?![A-Za-zÁÉÍÓÚÜÑáéíóúüñ])\.?/i,
+    )
+    if (cortaM) {
+      mods.push(cortaM[1]!.replace(/\s+/g, " ").trim())
+      cut(cortaM)
+    }
   }
 
   // al X% (intensidad)
@@ -1785,6 +1802,17 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     return attachRecoveryInsideRepeat(repsChain, childSteps, tailSteps)
   }
 
+  /* `3x1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1` (carrera, oct-2026): la MISMA repetición
+     en orden de `tryParseTimedSlashGroup`, escrita sin el paréntesis. Sin él,
+     la vía de siempre lee `/` como «descanso del esfuerzo anterior»: con seis
+     tramos se rendía entera y con cuatro leía el `1'Z6` como recuperación. Va
+     con el mismo disparador estrecho (3+ tramos, todos con tiempo y zona) y
+     solo con repeticiones delante y fuera del agua. */
+  if (repsChain.length > 0 && ctx.discipline !== "natacion") {
+    const tramos = tryParseTimedSlashGroup(text)
+    if (tramos) return attachRecoveryInsideRepeat(repsChain, tramos, [])
+  }
+
   // leaf (send_off, recuperación intra `r=`, serie `R=`, `/REST` natación,
   // modificadores de ciclismo y rampa de progresión).
   const { sendOff, remainder: afterSendoff } = extractSendOff(text)
@@ -1839,7 +1867,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
   }
 
   // Modificadores de ciclismo (cuesta / de pie / al % / en llano) y rampa.
-  const mods = extractModifiers(afterSlash)
+  const mods = extractModifiers(afterSlash, ctx.discipline)
   let leafText = mods.remainder
 
   /* Prosa de natación entre la medida y la zona (ver `extractSwimMidProse`).
@@ -3022,11 +3050,11 @@ function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
 function swimRepBreakdownFits(text: string): boolean {
   const m = text
     .trim()
-    .match(/^(\d+)\s*[x×]\s*(\d{2,})\s*(?:\/\s*\d+\s*(?:'\s*\d*)?\s*"?)?\s+(.+)$/)
+    .match(/^(?:\d+\s*[x×]\s*)+(\d{2,})\s*(?:\/\s*\d+\s*(?:'\s*\d*)?\s*"?)?\s+(.+)$/)
   if (!m) return false
-  const cola = m[3]!
+  const cola = m[2]!
   const nums = swimPieceStarts(maskSwimNumberedMarks(cola)).map((p) => p.num)
-  return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === Number(m[2])
+  return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === Number(m[1])
 }
 
 function parseSequence(text: string, ctx: Ctx): Step[] {
