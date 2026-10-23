@@ -6,10 +6,11 @@
  * y leer el estado de cada sesión allí (publicada / cambiada / pendiente /
  * error).
  *
- * Por qué esta vía y no TrainingPeaks: el programa de desarrolladores de Garmin
- * lleva cerrado a altas nuevas desde marzo de 2026 y TrainingPeaks no tiene
- * ninguna forma de auto-servicio de colocar un plan en el calendario. Ver
- * docs/specs/apis-integracion/dispositivos-y-lectura.md.
+ * Por qué esta vía y no TrainingPeaks: TrainingPeaks no tiene ninguna forma de
+ * auto-servicio de colocar un plan en el calendario. Garmin reabrió su programa
+ * de desarrolladores el 21-oct-2026 y la conexión directa (Training API) está
+ * diseñada en docs/specs/apis-integracion/garmin/; hasta que exista, y para
+ * COROS, Wahoo, Suunto y Zwift después, la vía es esta.
  *
  * Fina a propósito (docs/ESTRUCTURA.md): auth + lee de la BD + delega. Cada
  * sesión se compone con `componer-sesion-core.ts` —el MISMO compositor de

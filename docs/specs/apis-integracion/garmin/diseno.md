@@ -157,8 +157,9 @@ queremos.
    se descartó el 16-oct (`lib/importacion-tp/fichero-de-entreno.ts:20-28`).
 4. TSS, emparejado con el plan y «hecho» de la asignación: los mismos caminos que hoy
    usa Strava (los triggers de `private.sincronizar_hecho` aprenden la tercera tabla).
-5. Meteorología: Open-Meteo solo si oficiosos mantiene a Open-Meteo en la lista del
-   alta (alta-starter §1.3).
+5. **Sin meteorología.** Decidido el 23-oct: a Open-Meteo no se le manda la coordenada
+   de las actividades de Garmin (un tercero menos en la lista del alta). Si una sesión
+   también llega por Strava, su tiempo sale de la fila de Strava como hasta hoy.
 
 Un error en cualquier paso deja la fila en `fallido` con su error y la vuelve a coger
 el cron (1, 5, 30 min, 2 h, 12 h; a los 6 intentos queda `fallido` y sale en un panel).
@@ -211,11 +212,13 @@ Tabla **`consentimientos`** (append-only): `id`, `athlete_id`, `tipo`
 `texto_sha256`. El estado vigente es la última fila por `(athlete_id, tipo)`. Así se
 puede enseñar a Garmin (§15.7) qué se le dijo a cada atleta y cuándo.
 
-**UN concepto, UN sitio:** el consentimiento de salud del alta hoy vive en columnas de
-`altas_pendientes` (`consentimiento_salud`, `_en`, `_version`) y el de las
-importaciones de TP en `tp_importaciones`. Esta tabla es candidata a ser EL sitio de
-todos; mover los existentes es una decisión aparte (pregunta abierta), pero lo nuevo
-no se mete en más columnas sueltas.
+**UN concepto, UN sitio (decidido el 23-oct-2026):** esta tabla es EL sitio de los
+consentimientos del atleta. Lo nuevo entra aquí desde el primer día; el de salud del
+alta, que hoy vive en columnas de `altas_pendientes` (`consentimiento_salud`, `_en`,
+`_version`), se muda aquí después, en su propio cambio y retirando las columnas en el
+mismo paso. (La declaración de las importaciones de TP en `tp_importaciones` es del
+**entrenador**, no del atleta, y se queda donde está.) Solo diseño: la migración no
+está escrita ni aplicada.
 
 ### 3.2 Pantallas (app del atleta)
 
@@ -371,7 +374,7 @@ vigente]**:
 | Lista y detalle de actividad | Atleta | Atribución «Garmin» + modelo del dispositivo cuando la fuente que manda es Garmin |
 | Ficha del atleta, «hecho» y análisis | Entrenador | La misma atribución en cada dato de Garmin (los compartidos con el entrenador cuentan como «display to third parties», §6.4) |
 | Pantalla de publicar | Entrenador | «Enviado a Garmin Connect» por atleta |
-| Política de privacidad | Atleta (pública) | Mención y línea de marcas |
+| Política de privacidad | Atleta (pública; **el único texto**: `/privacy` del entrenador redirige ahí) | Mención y línea de marcas |
 
 **§6.6: 30 días naturales de aviso** a `connect-support@developer.garmin.com` antes
 de lanzar cualquiera de ellas, **con maquetas** y cómo cumplen las guías. Como el

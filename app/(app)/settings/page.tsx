@@ -133,8 +133,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <CardDescription>
                 El puente hasta el reloj del atleta: por aquí sale el plan hacia
                 Garmin Connect, COROS, Wahoo, Suunto o Hammerhead, y por aquí
-                vuelve lo que entrena. Es la única vía abierta hoy — el programa
-                de desarrolladores de Garmin lleva cerrado desde marzo de 2026.
+                vuelve lo que entrena.
               </CardDescription>
             </CardHeader>
             <CardContent>

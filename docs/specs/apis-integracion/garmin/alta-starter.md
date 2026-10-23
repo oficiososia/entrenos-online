@@ -5,22 +5,80 @@
 > Todo lo marcado **[A RELLENAR POR OFICIOSOS]** lo decide o lo firma oficiosos.
 > El diseño técnico de la integración está en [`diseno.md`](diseno.md).
 
-## 0. Lo que hay que tener ANTES de enviar (bloqueante)
+## 0. Lista de verificación previa al envío
 
-| # | Requisito | Estado hoy | Quién |
-|---|---|---|---|
-| 0.1 | **Web pública de la empresa** (campo obligatorio «Company Website URL») | Existe `https://oficios-os-ia.vercel.app` (repo `oficiososia/OficiosOsIA`, estático, landing de «automatización con IA para comercios, talleres y oficios»). **No habla de Entrenos.** Su dominio canónico `oficiososia.com` **no existe en DNS** (comprobado 23-oct: NXDOMAIN), y el correo `hola@oficiososia.com` que anuncia tampoco puede funcionar. | oficiosos |
-| 0.2 | **Una página que presente el producto Entrenos** dentro de esa web (o enlazada desde ella) | No existe | oficiosos + Miguel |
-| 0.3 | **Política de privacidad publicada** con AI Transparency Statement (§15.10) y sección Garmin | Existe `https://entrenos-atleta.vercel.app/privacidad` (pública, 200), pero sin Garmin ni IA con consentimiento. Borrador preparado en la rama `claude/garmin-privacidad` de `entrenos-atleta` | Miguel prepara, oficiosos aprueba y publica |
-| 0.4 | **Razón social, NIF y domicilio** de quien firma | La propia web legal de oficiosos los tiene **entre corchetes** («[Razón social]», «[NIF]») | oficiosos |
-| 0.5 | **Correo de contacto con dominio propio** (no Gmail) | `hola@oficiososia.com` no resuelve | oficiosos |
-| 0.6 | **Términos de uso con el atleta** que incluyan la protección de Garmin (§5.3 del acuerdo) | La app del atleta no tiene términos propios; la del entrenador tiene `app/(legal)/terms` | Miguel prepara, oficiosos aprueba |
+> Decisión del dueño (23-oct-2026): **se envía cuando TODO esto esté en verde**, para
+> que no nos tiren atrás. Un rechazo no tiene recurso conocido y no sabemos si se
+> puede volver a pedir. Cada fila es algo que un revisor de Garmin puede abrir,
+> buscar o contrastar con el formulario.
+>
+> ✅ hecho · 🟡 preparado en una rama local, falta publicarlo · ❌ falta
 
-**Recomendación:** registrar `oficiososia.com` (el que la web ya da por suyo), apuntarlo a
-Vercel, crear `hola@` o `dev@` en ese dominio y añadir `oficiososia.com/entrenos`
-(una página: qué es, para entrenadores de triatlón, captura, enlace a la app y a la
-privacidad). Un revisor de Garmin que abra una landing de fontaneros y talleres sin
-rastro de deporte tiene motivos para dudar; un `*.vercel.app` y un Gmail restan.
+### 0.1 La empresa se puede comprobar
+
+| ✔ | Qué mira el revisor | Estado (23-oct) | Falta | Quién |
+|---|---|---|---|---|
+| ❌ | **Dominio propio** que resuelve | `oficiososia.com` **no existe** (NXDOMAIN). La web vive en `oficios-os-ia.vercel.app` | Registrar `oficiososia.com` y apuntarlo al proyecto de Vercel de `OficiosOsIA` | oficiosos |
+| ❌ | **Correo de dominio propio** que responde | `hola@oficiososia.com` no puede funcionar sin dominio; hoy el contacto de privacidad es un Gmail | Buzón `hola@` (o `dev@`) en el dominio; que alguien lo lea (Garmin redirige ahí dudas de atletas, §3.2, y manda ahí sus avisos, §16.8) | oficiosos |
+| ❌ | **Razón social, NIF y domicilio** publicados y **los mismos** en formulario, web legal y política | La web legal de oficiosos los tiene entre corchetes («[Razón social]», «[NIF]»), y el teléfono es `+34 600 000 000` | Rellenar `site/legal.html`; usar exactamente ese nombre en «Company Name» y al aceptar el acuerdo | oficiosos |
+| ❌ | **La web de la empresa no es una plantilla** | `legal.html` muestra «Plantilla orientativa… haz que la revise un asesor» y la portada tiene una foto pendiente | Quitar el aviso de plantilla al rellenar; revisar que no queden textos de muestra | oficiosos |
+| 🟡 | **Página del producto** en la web de la empresa | `site/entrenos.html` (→ `/entrenos`) en la rama local `claude/pagina-entrenos` de `Desktop/OficiosOsIA`, enlazada desde el pie de la portada. Vista en móvil y escritorio en local | Revisarla, publicarla (merge y despliegue) **después** de tener el dominio | oficiosos |
+
+### 0.2 Lo legal del producto está publicado
+
+| ✔ | Qué mira el revisor | Estado (23-oct) | Falta | Quién |
+|---|---|---|---|---|
+| 🟡 | **Política de privacidad** pública con Garmin como fuente y destino, enlace a la de Garmin Connect (§4.5) y no redistribución (§5.2(o)) | Borrador en `entrenos-atleta`, rama `claude/garmin-privacidad`. **Un solo texto** para las dos apps: `/privacy` del entrenador redirige ahí (rama `claude/priceless-jemison-b633ff`) | Que oficiosos lo apruebe; poner la fecha; publicar | Miguel / oficiosos |
+| 🟡 | **AI Transparency Statement** visible (§15.10): qué hace la IA, con qué proveedor, que no entrena modelos, consentimiento explícito, previo y revocable | Sección 5 del borrador | Igual que la fila anterior | Miguel / oficiosos |
+| ❌ | **Quién opera la app** coincide con quien pide el alta | La política dice que el responsable es «tu entrenador» (bien, y se mantiene) pero no nombra a oficiosos como **titular de la plataforma que trata los datos por encargo** del entrenador; el borrador lo deja con `[Razón social]` | Poner la razón social en el borrador | oficiosos |
+| ❌ | **Contacto de privacidad** de dominio propio | Hoy `miguelbenito2003@gmail.com` (constante `CONTACTO` de la política) | Cambiarlo por el buzón de 0.1 | Miguel, cuando exista |
+| ❌ | **Términos de uso del atleta** con las protecciones de Garmin (§5.3: «a written agreement with each End User… at least as protective») | La app del atleta no tiene términos; la del entrenador tiene `app/(legal)/terms` | Redactar términos del atleta (incluida la cláusula Garmin) y aceptarlos en el alta del atleta | Miguel prepara, oficiosos aprueba |
+
+### 0.3 Lo que se responde está decidido
+
+| ✔ | Punto | Estado (23-oct) |
+|---|---|---|
+| ✅ | APIs que se piden | **Activity + Training** (decidido). Health, Women's Health y Courses, no |
+| ✅ | Terceros que tocan datos de Garmin | **Supabase, Vercel, OpenAI** (con consentimiento aparte y revocable). **Open-Meteo fuera** para las actividades de Garmin (decidido): ver 1.3 |
+| ✅ | Consentimientos | Tabla única `consentimientos` (diseño, sin migrar): `diseno.md` §3 |
+| ❌ | **Modelo de negocio** (§5.2(e): no derivar ingresos de la API sin permiso) | Lo decide oficiosos: quién paga, cuánto y si algo se vende como «con Garmin». Borrador en 1.2 |
+| ❌ | **Usuarios en 12 meses** | Propuesto `0-100`; que oficiosos confirme cuántos atletas tiene el entrenador y cuántos espera |
+| ✅ | **Cómo se presenta la competencia con TrainingPeaks** (§5.2(t)) | Ver 0.4 |
+
+### 0.4 El riesgo de competencia (§5.2(t)) y cómo presentarlo
+
+El acuerdo prohíbe usar la API **«to compete with Garmin»**, y Garmin es dueña de
+TrainingPeaks desde el 22-jul-2026. Entrenos es una herramienta de planificación para
+entrenadores: el mismo terreno. No se puede esconder (el revisor abrirá la página del
+producto) ni conviene: si nos aprueban con una descripción ambigua y luego lo ven, la
+retirada es peor que el rechazo (misma conclusión que `../solicitud-acceso-api.md`).
+Cómo contarlo, todo verdad:
+
+1. **Qué somos**: la herramienta de **un** entrenador profesional y de sus atletas
+   para aplicar **su propio método** (su biblioteca, sus zonas, su periodización). No
+   es una plataforma abierta, ni un mercado de planes, ni un registro de actividades
+   para el público. Escala: decenas de atletas (`0-100`).
+2. **Qué aporta a Garmin**: cada entreno que planifica el entrenador **acaba en un
+   reloj Garmin** y cada sesión se graba con él. Más uso de sus dispositivos y de
+   Garmin Connect, no menos.
+3. **Qué no hacemos**: no exportamos ni redistribuimos datos de Garmin, no
+   anunciamos productos de otros fabricantes dentro de la app y no animamos al atleta
+   a dejar Garmin Connect.
+4. **Qué no decimos**: no nombrar TrainingPeaks ni compararnos; no presentarlo como
+   «alternativa a» nada.
+
+Lo que sí puede cambiar el resultado está fuera de nuestro texto: si Garmin decide que
+cualquier planificador compite, rechazará igual. El plan B (intervals.icu y el `.fit`
+descargable) no se toca.
+
+### 0.5 El día del envío
+
+- [ ] Todo lo de 0.1-0.3 en ✅.
+- [ ] Abrir la web, la página `/entrenos` y la política **en una ventana privada**, sin
+      sesión, desde fuera: que carguen y que coincidan nombre, correo y producto.
+- [ ] Copiar las respuestas de §1 (inglés), con los corchetes resueltos.
+- [ ] Lo envía una persona de oficiosos (reCAPTCHA) desde el correo de dominio.
+- [ ] Anotar aquí la fecha de envío y a qué correo llega la respuesta.
 
 ## 1. El formulario, campo a campo
 
@@ -38,16 +96,16 @@ Las respuestas van en inglés (el formulario lo es); debajo de cada una, el porq
 | Campo (obligatorio *) | Borrador de respuesta |
 |---|---|
 | **Company Name*** (≤100) | **[A RELLENAR POR OFICIOSOS]** razón social exacta, la misma que firmará el acuerdo |
-| **Company Website URL*** | `https://oficiososia.com/entrenos` si se hace 0.1-0.2; si no, `https://oficios-os-ia.vercel.app` **[DECIDE OFICIOSOS]** |
+| **Company Website URL*** | `https://oficiososia.com/entrenos` (decidido 23-oct; exige el dominio de 0.1) |
 | **Company Privacy Policy URL*** | `https://entrenos-atleta.vercel.app/privacidad` (o la que resulte si se mueve a dominio propio). Tiene que estar ya publicada con lo de la §3 de este documento |
 | **Contact Name*** | **[A RELLENAR POR OFICIOSOS]** |
 | **Job Title*** | **[A RELLENAR POR OFICIOSOS]** (p. ej. *Founder*, *Managing Director*) |
-| **Email address*** | **[A RELLENAR POR OFICIOSOS]** — mejor de dominio propio (0.5). Es la dirección a la que Garmin redirige las dudas de los atletas (§3.2) |
+| **Email address*** | **[A RELLENAR POR OFICIOSOS]** — el buzón de dominio propio de 0.1. Es la dirección a la que Garmin redirige las dudas de los atletas (§3.2) |
 | **Address*, City*, Country & Region*, Postal Code*** | **[A RELLENAR POR OFICIOSOS]** domicilio social; País: *Spain* |
 | **What is your company's primary business service?*** | **Coaching & Training Programs** |
 | **What industry do you serve?*** | **Personal Training & Coaching** (alternativa: *Fitness & Wellness*) |
-| **Which APIs are you interested in?*** | ☑ **Activity API** · ☑ **Training API** · ☐ Health · ☐ Courses · ☐ Women's Health (ver nota) |
-| **How many users do you expect … next 12 months?*** | **0-100** **[CONFIRMA OFICIOSOS]** |
+| **Which APIs are you interested in?*** | ☑ **Activity API** · ☑ **Training API** · ☐ Health · ☐ Courses · ☐ Women's Health (decidido 23-oct; ver nota) |
+| **How many users do you expect … next 12 months?*** | **0-100** (propuesto; lo confirma oficiosos, 0.3) |
 | **Have you already been in contact with Garmin or a distributor?*** | **No** (salvo que alguien escribiera a `connect-support@developer.garmin.com` con el borrador de `../solicitud-acceso-api.md`: hoy consta como NO enviado) |
 | If yes, name of your Garmin contact | — |
 
@@ -117,8 +175,7 @@ Overpass…) reciben coordenadas que pone el atleta o nada personal.
 | **Supabase** (región UE, proyecto `nlxoxzvtykvjuzbwkubs`) | **Almacena** todo: actividades, .FIT crudo (Storage), tokens | `lib/supabase/*` en las dos apps | Sí |
 | **Vercel** (funciones en `dub1`, Dublín) | **Procesa**: recibe el push, parsea el .FIT, sirve las pantallas | `vercel.json` de las dos apps | Sí |
 | **OpenAI** (API; único LLM cableado) | **Analiza**: el copiloto recibe el contexto del atleta, que incluye lo hecho (actividades resumidas, carga). Modelos `gpt-5`, `gpt-5-mini`, `gpt-4.1-mini`, `gpt-5-nano` | `lib/ai/model-config.ts:128-210` (Anthropic declarado pero sin cablear) | **Sí, y es el punto de la §15.10** |
-| **Open-Meteo** | Recibe **la coordenada y la fecha** de inicio de cada actividad para anotarle el tiempo que hizo | `entrenos-atleta/lib/meteo/open-meteo.ts`, llamado desde `lib/strava/webhook.ts` | Sí (o no llamarlo para lo de Garmin) |
-| **Teselas OSM / CARTO** | El navegador pide las teselas de la zona donde se pinta la ruta | `components/strava/activity-map.tsx:79-81` | Sí, de una línea |
+| **Teselas OSM / CARTO** | El navegador de quien mira pide las teselas de la zona donde se pinta la ruta; no se les manda ningún dato de Garmin | `components/strava/activity-map.tsx:79-81` | Sí, de una línea, para que no lo encuentren ellos |
 
 Lo que **no** debe tocar datos de Garmin, y el diseño lo impide (`diseno.md` §4.4):
 
@@ -129,6 +186,9 @@ Lo que **no** debe tocar datos de Garmin, y el diseño lo impide (`diseno.md` §
 - **intervals.icu** y **Strava**: nada de Garmin se reenvía a ellos.
 - **Vercel AI Gateway**: hoy solo transcribe la voz del entrenador; no ve datos de Garmin.
 - **Vercel Web Analytics** (solo app del entrenador): mide navegación, no datos de Garmin.
+- **Open-Meteo**: hoy anota el tiempo de cada actividad de Strava con su coordenada de
+  salida. **Decidido (23-oct): no se le llama para las actividades de Garmin**, para no
+  sumar un tercero más a la lista (`diseno.md` §2.3).
 
 Borrador de respuesta:
 
@@ -146,15 +206,14 @@ Borrador de respuesta:
 >   stated in our AI Transparency Statement. Data is sent through the API under
 >   OpenAI's API terms (not used to train their models); we do not train any model with
 >   Garmin data.
-> - **Open-Meteo** (weather API) — receives only the start coordinates and date of an
->   activity to annotate the weather conditions; no identity is sent.
+> - Map tiles (OpenStreetMap / CARTO) are requested by the viewer's browser for the
+>   area being displayed; no Garmin data is sent to them.
 >
 > No analytics platform processes Garmin data. Garmin data is never shared with other
 > third parties or exposed through any API.
 
-**[DECIDE OFICIOSOS]**: (a) si se acepta declarar OpenAI (la alternativa es excluir lo de
-Garmin del copiloto, y entonces el copiloto pierde lo hecho de esos atletas); (b) si se
-mantiene Open-Meteo para las actividades de Garmin o se quita para acortar la lista.
+Decidido el 23-oct: **OpenAI se declara**, con consentimiento aparte, explícito y
+revocable; **Open-Meteo queda fuera** para lo de Garmin.
 
 ## 2. El acuerdo FRM-0952 — checklist de lo que nos obliga
 
@@ -181,7 +240,7 @@ obligar a la empresa**. → **[LO ACEPTA OFICIOSOS]**, no Miguel.
 | 5.2(e) | No cobrar por la API ni derivar ingresos de ella sin permiso | Ver nota en 1.2 | ⚠ Decisión |
 | 5.2(o) | **No redistribuir** la API ni sus datos a terceros; **no** crear una API que dé datos de usuario a terceros | Nada de Garmin sale por API; no se reenvía a intervals.icu ni a Strava | Diseñado |
 | 5.2(t) | No usar la API para **competir con Garmin**, ni anunciar productos que compitan | Garmin es dueña de **TrainingPeaks** (22-jul-2026). Entrenos es una herramienta de planificación para entrenadores: **es exactamente el terreno de TrainingPeaks.** Riesgo real de rechazo o rescisión | ⚠ Riesgo |
-| 5.3 | Vigilar abusos, darle al usuario un canal para denunciarlos, y **un acuerdo escrito con cada usuario final** con protecciones para Garmin al menos tan fuertes como las de este acuerdo | Términos de uso del atleta (0.6) con cláusula Garmin | ⚠ Pendiente |
+| 5.3 | Vigilar abusos, darle al usuario un canal para denunciarlos, y **un acuerdo escrito con cada usuario final** con protecciones para Garmin al menos tan fuertes como las de este acuerdo | Términos de uso del atleta (0.2) con cláusula Garmin | ⚠ Pendiente |
 | 6.1-6.3 | Licencia de marca: logos y nombres de Garmin solo según las guías <https://developer.garmin.com/brand-guidelines/overview/>, sin deformarlos | Diseño §7 | Diseñado |
 | 6.4 | **Atribución** en toda visualización de datos de dispositivo Garmin | Diseño §7 | Diseñado |
 | 6.5 | Si Garmin ve un incumplimiento de marca: 14 días para corregir, otros 14 y suspende | — | — |

@@ -8,7 +8,11 @@
 |---|---|
 | [`alta-starter.md`](alta-starter.md) | El formulario Starter campo a campo con borradores, el checklist del acuerdo FRM-0952 y los subprocesadores reales. Lo envía y firma **oficiosos** |
 | [`diseno.md`](diseno.md) | Diseño técnico: OAuth2 PKCE, push robusto, una sola fuente de actividades, Training API con el compositor de `lib/publish/`, baja, marca y fases |
-| Política de privacidad | Borrador en `entrenos-atleta`, rama `claude/garmin-privacidad`, `app/privacidad/page.tsx` |
+| Política de privacidad | Borrador en `entrenos-atleta`, rama `claude/garmin-privacidad`, `app/privacidad/page.tsx`. Es **el único texto**: `/privacy` de la app del entrenador redirige ahí |
+| Página `/entrenos` | En `Desktop/OficiosOsIA` (clon de `oficiososia/OficiosOsIA`), rama local `claude/pagina-entrenos`, `site/entrenos.html` |
+
+**¿Cuándo se envía?** Cuando la lista de verificación de `alta-starter.md` §0 esté
+entera en verde (decisión del dueño, 23-oct-2026).
 
 ## La web pública de oficiosos (comprobado el 23-oct-2026)
 
