@@ -186,6 +186,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
       const kb = primero.bloque;
       const tipos_de_semana: SemanaMapa["tipos_de_semana"] = {};
       const factor_horas: NonNullable<SemanaMapa["factor_horas"]> = {};
+      const factor_larga: NonNullable<SemanaMapa["factor_larga"]> = {};
       if (kb != null) {
         const b = bloques[kb]!;
         const semanaDelBloque = Math.floor(diasEntre(b.bloque.inicio, primero.fecha) / 7);
@@ -195,6 +196,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
             const wp = plan[Math.min(semanaDelBloque, plan.length - 1)]!;
             tipos_de_semana[k] = wp.type;
             factor_horas[k] = wp.hoursFactor;
+            factor_larga[k] = wp.factorLarga;
           }
         }
       }
@@ -215,6 +217,7 @@ export function calcularMapaTemporada(entrada: EntradaMapaTemporada): MapaTempor
         tss: Math.round(tss),
         tipos_de_semana,
         factor_horas,
+        factor_larga,
         tipo_gimnasio: kb == null ? null : bloques[kb]!.gimnasio.fase,
         fuente_carga: fuente,
         tss_forma: Math.round(deLaCarga?.tss ?? 0),

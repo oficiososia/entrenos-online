@@ -29,7 +29,8 @@
  *       entreno». En el grupo la intención se escribe como hueco sin entreno;
  *       en el atleta no hay dónde dejarla y se queda en el resumen.
  *  I1/I4 · Lo suyo (día, deporte, tipo, zona, duración) manda; el peldaño lo
- *       decide su orden de la biblioteca, no la mini semana. El gimnasio NO se
+ *       decide su orden de la biblioteca, no la mini semana. Con «Repite»
+ *       (`repetir`), el de la semana anterior del bloque en vez de avanzar. El gimnasio NO se
  *       pone aquí (`gimnasio`): lo siembra la fuerza (`assign-strength-sessions`).
  *
  * ── LAS DURACIONES ──────────────────────────────────────────────────────────
@@ -61,7 +62,7 @@ import {
 import { zonasEnOrdenDelMotor } from "./motor-de-la-mini-semana";
 import { isDateLived, isWeekLived } from "./plan-temporal-state";
 import { celdaASuNivel, largaDeSuBiblioteca, peldanoDeSuSemana, type CatalogoDeCeldas } from "./celda-a-su-nivel";
-import type { MotivoDeProyeccion, SemanaDestino } from "./proyectar-semana";
+import { semanaQueRepite, type MotivoDeProyeccion, type SemanaDestino } from "./proyectar-semana";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import { shiftIso } from "./utils";
 
@@ -165,6 +166,12 @@ export interface EntradaDePoner {
   /** Lo que eligió él en la tabla de peldaños: sesión tipo → entreno de SU escalera. */
   elecciones?: ReadonlyMap<string, number>;
   /**
+   * «Repite»: cada sesión toma el peldaño de la semana anterior del bloque en
+   * vez de avanzar uno (`semanaQueRepite`, decisión del 22-oct-2026). Ausente
+   * o `false` = avanza, como siempre.
+   */
+  repetir?: boolean;
+  /**
    * La duración de cada sesión tipo según el reparto de las horas de la semana
    * (F5, decisión 4 / §5.8; `horas-de-poner-la-semana.ts`). Sin él, la que trae
    * la sesión (o `null`: la del entreno).
@@ -211,6 +218,8 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
   const sesionesDeVispera = (d: number) => enVispera.get(d) ?? 0;
   // Multi-zona: el orden de zonas que el motor le daría (misma regla de reparto).
   const ordenDelMotor = zonasEnOrdenDelMotor(e.sesiones);
+  // «Repite»: el peldaño de la semana anterior del bloque.
+  const semanaDelPeldano = e.repetir ? semanaQueRepite(e.semana) : e.semana;
 
   return enOrden(e.sesiones).map((s, i): LineaDePoner => {
     const fecha = shiftIso(e.weekStart, s.dia - 1);
@@ -278,7 +287,7 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
     }
     if (!hallado) return intencion("sin_entreno");
 
-    const p = peldanoDeSuSemana(e.catalogo.index, e.semana, hallado.block, s.id, e.elecciones?.get(s.id));
+    const p = peldanoDeSuSemana(e.catalogo.index, semanaDelPeldano, hallado.block, s.id, e.elecciones?.get(s.id));
     excluir.add(hallado.block.workoutId);
     excluir.add(p.workoutId);
     if (blindados.has(s.dia)) enVispera.set(s.dia, sesionesDeVispera(s.dia) + 1);

@@ -25,9 +25,10 @@
  * las horas del mapa son las de resistencia.
  *
  * La larga escala con la DISTANCIA de la carrera objetivo (`carreras`, las del
- * dueño: la referencia es la del mapa, `carreraDeReferencia`) y sube con la
- * rampa intra-bloque de la semana (`SemanaMapa.factor_horas`), como la del
- * motor. LÍMITE CONOCIDO: sin carreras (o sin ninguna dentro del plan) el
+ * dueño: la referencia es la del mapa, `carreraDeReferencia`) y sube con su
+ * paso dentro del ciclo (`SemanaMapa.factor_larga`, +7,5 % por semana de
+ * carga), como la del motor. Las suaves sin duración NO crecen: duran lo de la
+ * semana de carga media del bloque (`crecenConLaSemana`, mini-semana-horas.ts). LÍMITE CONOCIDO: sin carreras (o sin ninguna dentro del plan) el
  * reparto es el de la distancia olímpica (el neutro del motor). PURO: sin BD ni reloj. Fail-soft por contrato: lo que no
  * se pueda resolver devuelve `null` y quien llama deja la duración como estaba.
  */

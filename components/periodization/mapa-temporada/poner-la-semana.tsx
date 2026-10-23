@@ -17,6 +17,8 @@
  *     nunca se inventa uno) y las que se omiten, con su porqué en una palabra
  *     (pasado, no entrena, sin piscina, carrera, víspera, transición, ya hay,
  *     fuerza).
+ * Arriba, «Avanza / Repite» (decisión del 22-oct-2026): con «Repite» cada
+ * sesión toma el peldaño de la semana anterior del bloque en vez de subir uno.
  * iPad: objetivos de 44 px, sin hover, sin textos explicativos. Lo puesto se
  * deshace desde el aviso. Las acciones:
  * app/(app)/periodization/poner-la-semana-actions.ts.
@@ -49,6 +51,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
   const [semanas, setSemanas] = React.useState<SemanaParaPoner[] | null>(null);
   const [errorSemanas, setErrorSemanas] = React.useState<string | null>(null);
   const [semanaId, setSemanaId] = React.useState<string | null>(null);
+  const [repetir, setRepetir] = React.useState(false);
   const [pendiente, startTransition] = React.useTransition();
 
   // Las semanas del bloque, al abrir. La primera que aún no ha pasado queda elegida.
@@ -74,7 +77,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
 
   const destinos = React.useMemo(() => (semanaId ? [semanaId] : []), [semanaId]);
   const { vigentes: elecciones, firma: firmaElecciones, elegir, limpiar } = useEleccionesDePeldano(destinos, true);
-  const clave = `${semanaId ?? ""}|${firmaElecciones}`;
+  const clave = `${semanaId ?? ""}|${repetir ? "r" : "a"}|${firmaElecciones}`;
 
   const [previa, setPrevia] = React.useState<{
     clave: string;
@@ -92,6 +95,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
       mesocicloId,
       microcycleId: semanaId,
       ...(elecciones.length > 0 ? { elecciones: elecciones.map((e) => ({ sesionId: e.origen, workoutId: e.workoutId })) } : {}),
+      ...(repetir ? { repetir: true } : {}),
     })
       .then((r) => vivo && setPrevia({ clave, semana: semanaId, plan: r.ok ? r.data : null, error: r.ok ? null : r.error }))
       .catch(() => vivo && setPrevia({ clave, semana: semanaId, plan: null, error: "No he podido calcular la semana." }));
@@ -120,6 +124,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
         microcycleId: semanaId,
         firma: aEscribir.firma,
         ...(elecciones.length > 0 ? { elecciones: elecciones.map((e) => ({ sesionId: e.origen, workoutId: e.workoutId })) } : {}),
+        ...(repetir ? { repetir: true } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -157,6 +162,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
         if (!o) {
           limpiar();
           setPrevia(null);
+          setRepetir(false);
         }
       }}
     >
@@ -200,6 +206,28 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
               ))}
             </div>
           )}
+
+          {semanas != null && semanas.length > 0 ? (
+            <div role="group" aria-label="Peldaño" className="flex gap-1.5">
+              {([false, true] as const).map((r) => (
+                <Button
+                  key={String(r)}
+                  size="sm"
+                  variant={repetir === r ? "default" : "outline"}
+                  aria-pressed={repetir === r}
+                  disabled={pendiente}
+                  className="min-w-11 pointer-coarse:min-h-11"
+                  onClick={() => {
+                    if (repetir === r) return;
+                    setRepetir(r);
+                    limpiar();
+                  }}
+                >
+                  {r ? "Repite" : "Avanza"}
+                </Button>
+              ))}
+            </div>
+          ) : null}
 
           {semanaId && mostrado == null && !errorSemanas ? <Cargando /> : null}
           {mostrado?.error ? (

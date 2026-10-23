@@ -141,6 +141,8 @@ export interface PeticionDePoner {
   microcycleId: string;
   /** Lo que eligió en la tabla de peldaños: sesión tipo → entreno de su escalera. */
   elecciones?: ReadonlyArray<{ sesionId: string; workoutId: number }>;
+  /** «Repite»: el peldaño de la semana anterior del bloque (`EntradaDePoner.repetir`). */
+  repetir?: boolean;
   /** «Hoy» `YYYY-MM-DD`, SOLO para tests. */
   hoy?: string;
 }
@@ -410,6 +412,7 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
     },
     niveles,
     elecciones: eleccionesAMapa(p.elecciones),
+    repetir: p.repetir === true,
     // Las que fijó él mandan; el resto, lo que reparte el mapa. Sin horas resueltas, como antes.
     ...(horas ? { duracionDe: (s: EntradaDePoner["sesiones"][number]) => horas.duracionPorSesion.get(s.id) ?? s.duracionS } : {}),
   };

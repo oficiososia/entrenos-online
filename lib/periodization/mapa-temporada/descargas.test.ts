@@ -132,9 +132,9 @@ describe("una semana puesta a mano en carga, descarga o entrada", () => {
     expect(horas(conEntrada)[4]!).toBeLessThan(horas(sin)[4]!);
     const enDescarga = ok(alternarSemana(sin, lunes, false));
     expect(horas(conEntrada)[4]!).toBeGreaterThan(horas(enDescarga)[4]!);
-    expect(aplicarSemanasAMano([{ type: "REC", hoursFactor: 0.55 }, { type: "CARGA", hoursFactor: 1.1 }], ["ENTRADA", "ENTRADA"])).toEqual([
-      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA },
-      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA },
+    expect(aplicarSemanasAMano([{ type: "REC", hoursFactor: 0.55, factorLarga: 0.55 }, { type: "CARGA", hoursFactor: 1.1, factorLarga: 1.1 }], ["ENTRADA", "ENTRADA"])).toEqual([
+      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA, factorLarga: FACTOR_SEMANA_DE_ENTRADA },
+      { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA, factorLarga: FACTOR_SEMANA_DE_ENTRADA },
     ]);
   });
 
@@ -163,21 +163,21 @@ describe("una semana puesta a mano en carga, descarga o entrada", () => {
     // (0,70, el 3+1 por defecto); con N cargas delante, factorDeDescarga(N) ×
     // su media.
     const plan = [
-      { type: "CARGA" as const, hoursFactor: 0.9 },
-      { type: "IMPACTO" as const, hoursFactor: 1.1 },
-      { type: "REC" as const, hoursFactor: 0.5 },
+      { type: "CARGA" as const, hoursFactor: 0.9, factorLarga: 0.9 },
+      { type: "IMPACTO" as const, hoursFactor: 1.1, factorLarga: 1.1 },
+      { type: "REC" as const, hoursFactor: 0.5, factorLarga: 0.5 },
     ];
     expect(FACTOR_DESCARGA_A_MANO).toBe(0.7);
     expect(aplicarSemanasAMano(plan, ["REC", null, "CARGA"])).toEqual([
-      { type: "REC", hoursFactor: 0.7 },
-      { type: "IMPACTO", hoursFactor: 1.1 },
-      { type: "CARGA", hoursFactor: 1 },
+      { type: "REC", hoursFactor: 0.7, factorLarga: 0.7 },
+      { type: "IMPACTO", hoursFactor: 1.1, factorLarga: 1.1 },
+      { type: "CARGA", hoursFactor: 1, factorLarga: 1 },
     ]);
     // La IMPACTO a mano en descarga: 1 carga delante (0,9) → 1+1 → 0,80 × 0,9.
-    expect(aplicarSemanasAMano(plan, [null, "REC", null])[1]).toEqual({ type: "REC", hoursFactor: 0.72 });
+    expect(aplicarSemanasAMano(plan, [null, "REC", null])[1]).toEqual({ type: "REC", hoursFactor: 0.72, factorLarga: 0.72 });
     // Con el ajuste del entrenador para el bloque (0,9), acotado a [0,60, 0,95].
-    expect(aplicarSemanasAMano(plan, [null, "REC", null], 0.9)[1]).toEqual({ type: "REC", hoursFactor: 0.81 });
-    expect(aplicarSemanasAMano(plan, ["REC", null, null], 0.3)[0]).toEqual({ type: "REC", hoursFactor: 0.6 });
+    expect(aplicarSemanasAMano(plan, [null, "REC", null], 0.9)[1]).toEqual({ type: "REC", hoursFactor: 0.81, factorLarga: 0.81 });
+    expect(aplicarSemanasAMano(plan, ["REC", null, null], 0.3)[0]).toEqual({ type: "REC", hoursFactor: 0.6, factorLarga: 0.6 });
   });
 });
 

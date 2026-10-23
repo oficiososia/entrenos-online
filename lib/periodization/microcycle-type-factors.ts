@@ -50,11 +50,12 @@ import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
  */
 /**
  * PARÁMETRO DE DOCTRINA · factor de horas de una semana de ENTRADA — A
- * CALIBRAR POR EL ENTRENADOR. Por defecto 0,82: el escalón más bajo de la
- * rampa de carga del bloque de pico único (`singlePeakBlockSlots`, LO = 0,82,
- * mesocycle-progression.ts), es decir, la primera semana de carga de un bloque
- * nuevo. [heuristica] Es carga suave: menos que una CARGA (1,0), más que una
- * descarga (REC 0,70).
+ * CALIBRAR POR EL ENTRENADOR. Por defecto 0,82. [heuristica] Es carga suave:
+ * menos que una CARGA (1,0), más que una descarga (REC 0,70). Hasta el
+ * 22-oct-2026 era el escalón más bajo de la rampa del bloque de pico único
+ * (0,82→1,18); esa rampa ya es casi plana (`rampa-del-ciclo.ts`, +7 %), así
+ * que el 0,82 ya no sale de ella: queda como valor propio, pendiente de que
+ * él lo confirme.
  */
 export const FACTOR_SEMANA_DE_ENTRADA = 0.82;
 

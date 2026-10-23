@@ -37,6 +37,7 @@ const peticion = delBloque.extend({
     .array(z.object({ sesionId: UUID, workoutId: z.number().int().positive() }))
     .max(80)
     .optional(),
+  repetir: z.boolean().optional(),
 });
 const poner = peticion.extend({ firma: z.string().max(20_000) });
 const deshacer = z.object({ destino: z.enum(["grupo", "atleta"]), ids: z.array(UUID).min(1).max(80) });
@@ -55,6 +56,7 @@ export async function previsualizarPonerLaSemanaAction(input: {
   mesocicloId: string;
   microcycleId: string;
   elecciones?: Array<{ sesionId: string; workoutId: number }>;
+  repetir?: boolean;
 }): Promise<Resultado<PrevisualizacionDePoner>> {
   await requireUser();
   const parsed = peticion.safeParse(input);
@@ -68,6 +70,7 @@ export async function ponerLaSemanaAction(input: {
   mesocicloId: string;
   microcycleId: string;
   elecciones?: Array<{ sesionId: string; workoutId: number }>;
+  repetir?: boolean;
   firma: string;
 }): Promise<Resultado<SemanaPuesta>> {
   await requireUser();

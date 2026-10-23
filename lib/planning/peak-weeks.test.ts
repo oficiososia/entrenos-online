@@ -12,8 +12,6 @@ const peakWeeksOf = (slots: WeekSlot[]) =>
 const deloadWeeksOf = (slots: WeekSlot[]) =>
   slots.filter((s) => s.is_deload).map((s) => s.week_number);
 const typesOf = (slots: WeekSlot[]) => slots.map((s) => s.type);
-const intensitiesOf = (slots: WeekSlot[]) =>
-  slots.map((s) => s.intensity_multiplier);
 
 describe("computePeakWeeks — patrón 4+1", () => {
   it("5 sem (1 ciclo completo) → 1 pico sem 4 + 1 deload sem 5", () => {
@@ -132,15 +130,11 @@ describe("computePeakWeeks — patrón 3+1", () => {
     expect(typesOf(slots).slice(4)).toEqual(["CARGA", "CARGA"]);
   });
 
-  it("intensity_multiplier correcto en cada slot del ciclo 3+1", () => {
-    const slots = computePeakWeeks({
-      duration_weeks: 4,
-      loading_pattern: "3+1",
-    });
-    // La REC ya no es 0,5 a secas: `factorDeDescarga(3)` × la media de las
-    // cargas del ciclo = 0,70 × 0,85 = 0,595 (17-oct-2026, «la descarga quita
-    // demasiadas horas», lib/periodization/factor-de-descarga.ts).
-    expect(intensitiesOf(slots)).toEqual([0.7, 0.85, 1.0, 0.595]);
+  it("no lleva horas: el slot es solo tipo y posición (las horas, mesocycleWeekPlan)", () => {
+    const [slot] = computePeakWeeks({ duration_weeks: 4, loading_pattern: "3+1" });
+    expect(Object.keys(slot!).sort()).toEqual(
+      ["ciclo_index", "is_deload", "is_peak", "position_in_ciclo", "type", "week_number"],
+    );
   });
 });
 
@@ -301,24 +295,6 @@ describe("computePeakWeeks — errores y edge cases", () => {
     ).toThrow(/inválido/);
   });
 
-  it("intensity_multiplier siempre entre 0 y 1 para todos los patrones", () => {
-    const patterns: Exclude<LoadingPattern, "custom">[] = [
-      "4+1",
-      "3+1",
-      "2+1",
-      "1+1",
-    ];
-    for (const pattern of patterns) {
-      const slots = computePeakWeeks({
-        duration_weeks: 12,
-        loading_pattern: pattern,
-      });
-      for (const slot of slots) {
-        expect(slot.intensity_multiplier).toBeGreaterThan(0);
-        expect(slot.intensity_multiplier).toBeLessThanOrEqual(1);
-      }
-    }
-  });
 });
 
 /* -------------------------------------------------------------------------- */

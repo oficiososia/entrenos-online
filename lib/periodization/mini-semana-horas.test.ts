@@ -152,3 +152,52 @@ describe("repartirLasHoras — descarga y avisos", () => {
     expect(r.gymSobreElMinimo).toBe(2);
   });
 });
+
+describe("repartirLasHoras — la suave NO crece con la semana (decisión 3, 22-oct-2026)", () => {
+  const referencia = { presupuestoPorDeporteS: { carrera: 4 * H } };
+
+  it("con la semana de referencia, la suave dura lo de esa semana aunque esta tenga más horas; lo demás se lo lleva la serie libre", () => {
+    const suave = ses("carrera", "suave");
+    const tecnica = ses("carrera", "tecnica");
+    const enReferencia = repartirLasHoras({ sesiones: [suave, tecnica], presupuestoPorDeporteS: { carrera: 4 * H } });
+    const r = repartirLasHoras({ sesiones: [suave, tecnica], presupuestoPorDeporteS: { carrera: 5 * H }, referencia });
+    expect(de(r, suave).duracionS).toBe(de(enReferencia, suave).duracionS);
+    expect(de(r, tecnica).duracionS).toBeGreaterThan(de(enReferencia, tecnica).duracionS);
+    expect(de(r, suave).origen).toBe("sistema");
+  });
+
+  it("sin referencia, como antes: la suave se lleva su parte de lo que sobra", () => {
+    const suave = ses("carrera", "suave");
+    const r4 = repartirLasHoras({ sesiones: [suave], presupuestoPorDeporteS: { carrera: 4 * H } });
+    const r5 = repartirLasHoras({ sesiones: [suave], presupuestoPorDeporteS: { carrera: 5 * H } });
+    expect(de(r5, suave).duracionS).toBeGreaterThan(de(r4, suave).duracionS);
+  });
+
+  it("si él la deja crecer (`crecenConLaSemana.suave`), vuelve a llevarse lo que sobra", () => {
+    const suave = ses("carrera", "suave");
+    const r = repartirLasHoras({
+      sesiones: [suave],
+      presupuestoPorDeporteS: { carrera: 5 * H },
+      referencia,
+      parametros: { crecenConLaSemana: { suave: true, larga: true, series: true, tecnica: true, gym: false } },
+    });
+    expect(de(r, suave).duracionS).toBe(5 * H);
+  });
+
+  it("en descarga baja como sus duraciones fijas (decisión 6)", () => {
+    const suave = ses("carrera", "suave");
+    const r = repartirLasHoras({ sesiones: [suave], presupuestoPorDeporteS: { carrera: 2.8 * H }, referencia, descarga: { factor: 0.7 } });
+    expect(de(r, suave).duracionS).toBe(Math.round((4 * H * 0.7) / (5 * M)) * 5 * M);
+  });
+
+  it("la larga sí crece: con la referencia, la de esta semana", () => {
+    const larga = ses("ciclismo", "larga");
+    const r = repartirLasHoras({
+      sesiones: [larga],
+      presupuestoPorDeporteS: { ciclismo: 6 * H },
+      largaPorDeporteS: { ciclismo: 3.25 * H },
+      referencia: { presupuestoPorDeporteS: { ciclismo: 5.8 * H }, largaPorDeporteS: { ciclismo: 3 * H } },
+    });
+    expect(de(r, larga).duracionS).toBe(3.25 * H);
+  });
+});

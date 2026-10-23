@@ -232,20 +232,27 @@ tiene un factor de volumen medido o declarado:
 | `CARGA` | Semana de referencia | 1,0 | por definición |
 | `IMPACTO` | Semana de sobrecarga / pico del bloque | 1,1 | doctrina de bloque |
 | `AJUSTE` | Semana recortada del taper | 0,8 | doctrina del taper |
-| `REC` | Descarga | **0,67** | **[evidencia] medido sobre sus 11 semanas de descarga reales** |
+| `REC` | Descarga | **0,70** (un 3+1; 0,80 · 0,75 · 0,70 · 0,65 según las cargas del ciclo) | decisión del entrenador del 17-oct-2026, `factor-de-descarga.ts`; su dato medido (P8) es 0,67 y se le parece |
 | `RECU` | Descarga TOTAL (la excepción) | 0,4 | la semana de Navidad de su histórico |
 
-`lib/periodization/microcycle-type-factors.ts:39` — fuente única, con la
-justificación de cada número en su docblock.
+`lib/periodization/microcycle-type-factors.ts` — fuente única de los factores
+por tipo; el de `REC` lo lee de `lib/periodization/factor-de-descarga.ts`, que
+es la verdad de la descarga.
 
 **Con qué se confunde.**
 - **REC ≠ RECU.** REC recorta el volumen **y conserva la calidad** (el recorte
   cae entero en el aeróbico). RECU baja también la intensidad. Confundirlos
   convierte una descarga en una semana perdida.
-- El **0,67 de REC contradice a dos documentos del repo** que siguen diciendo
-  0,5 (`REPARTO-disciplinas-investigacion.md:45,160`,
-  `bloque-motor-progresion-diseno.md:88,121,170`). Gana el código: 0,5 era una
-  descarga más profunda que la suya, y el 0,67 está medido sobre su histórico.
+- **La descarga vale 0,70 en el código, no 0,67** (corregido el 23-oct-2026:
+  este documento seguía diciendo 0,67). El 0,67 es su dato MEDIDO (P8, sus 11
+  descargas de 2 años) y vive aparte como `VOLUMEN_DESCARGA_MEDIDO_P8`
+  (`microcycle-type-factors.ts`), para quien hable de su historia: el corpus
+  y los factores de transición y de «solo rodajes» del mapa. El factor del
+  motor es el de `factor-de-descarga.ts` desde el 17-oct-2026 («la descarga
+  quita demasiadas horas»), y el entrenador lo ajusta por bloque
+  (`mesocycles.deload_factor`). Los documentos que dicen 0,5
+  (`REPARTO-disciplinas-investigacion.md:45,160`,
+  `bloque-motor-progresion-diseno.md:88,121,170`) son anteriores a los dos.
 - Los docs viejos hablan de `intensity_target`. Esa columna nunca la escribió
   nadie (solo un script de demo) y se retiró el 2026-10-12
   (`20261012300000_retirar_columnas_huerfanas`): el eje real es
@@ -422,7 +429,7 @@ en sliders. Cuatro valores (`block-modes.ts:97`):
 |---|---|---|
 | `base` | ↑ | hacia Z1/Z2 |
 | `calidad` | = | hacia **la calidad de SU distancia** (Z3-Z4 en larga, Z5+ en corta) |
-| `descarga` | ↓↓ (×0,67) | conserva la calidad: el recorte cae entero en el aeróbico |
+| `descarga` | ↓↓ (×0,70, `DELOAD_HOURS_MULTIPLIER` = `FACTOR_DESCARGA_POR_DEFECTO`) | conserva la calidad: el recorte cae entero en el aeróbico |
 | `afinamiento` | ↓ (×0,88) | mantiene la calidad de su distancia |
 
 **Con qué se confunde.**
@@ -968,7 +975,7 @@ que uno que no existe.
 | **B3** | Ninguna semana baja de `min_weekly_hours` | 🔴 **NADIE en el determinista**. El motor LLM **sí** lo respeta (`workout-selector.ts:339`, `clampWeeklyHours`) y hasta emite un warning. **Dos motores con dos doctrinas** |
 | **B4** | Las sesiones prescritas caben en la agenda: `sesiones ≤ días_disponibles × maxPerDay` (`maxPerDay = 1` en taper) | ✅ `capSessionsByDays` (`discipline-volume.ts:87`), aplicado dentro del reparto de gimnasio (`seed-plan-volume-core.ts:548-556`) |
 | **B5** | La media de las semanas de trabajo de un mesociclo = 1,0 del presupuesto (re-anclaje) | ✅ por construcción, `mesocycleWeekPlan` (`mesocycle-progression.ts:267`) |
-| **B6** | Una semana `REC` recorta **volumen**, no calidad; el recorte cae en el aeróbico | ✅ dos mecanismos que se componen: `MICROCYCLE_TYPE_FACTORS.REC = 0,67` y `QUALITY_FRACTION_BY_TYPE` (`foto-fill.ts:497`) |
+| **B6** | Una semana `REC` recorta **volumen**, no calidad; el recorte cae en el aeróbico | ✅ dos mecanismos que se componen: `MICROCYCLE_TYPE_FACTORS.REC = 0,70` (de `factor-de-descarga.ts`) y `QUALITY_FRACTION_BY_TYPE` (`foto-fill.ts:497`) |
 | **B7** | Cada fila de `TRI_TIME_SHARE` suma 1 | ⚠️ **parcial**: cierto en la tabla (`discipline-volume.ts:239`), ningún chequeo en runtime |
 | **B8** | El tipo de semana y su factor de volumen **nunca** se desincronizan | ✅ los dos derivan de `mesocycleWeekPlan`; es el motivo por el que ese módulo existe |
 
@@ -1169,7 +1176,7 @@ que es la única capa capaz de detectarlo.**
 |---|---|
 | **Entra** | Nº de semanas del mesociclo, fase, si le sigue un taper, y el **ciclo de recuperación del atleta** (cascada plan→atleta, 2026-08-21) |
 | **Decide** | `microcycle_type` de cada semana + su `hoursFactor` |
-| **Doctrina** | Mesos ≤5 semanas (**el caso real**): rampa **0,82 → 1,18** → un solo IMPACTO (el penúltimo) → REC de cierre. *«El penúltimo microciclo es el de mayor carga y el bloque cierra con descarga»* (Cejuela). Mesos ≥6: tileado por patrón. Taper: descenso lineal 1,0 → 0,6 |
+| **Doctrina** | Mesos ≤5 semanas (**el caso real**): cargas → un solo IMPACTO (el penúltimo) → REC de cierre. Las horas de cada racha de cargas suben **+7 % de la primera a la última** (`rampa-del-ciclo.ts`, decisión del entrenador del 22-oct-2026; hasta entonces 0,82 → 1,18 y 0,7/0,85/1,0, seis veces más empinadas que sus planes). *«El penúltimo microciclo es el de mayor carga y el bloque cierra con descarga»* (Cejuela). Mesos ≥6: tileado por patrón. Taper: descenso lineal 1,0 → 0,6 |
 | **Dónde** | `mesocycleWeekPlan` (`mesocycle-progression.ts:267`), consumido por `foto-fill-core.ts` (tipo) y por los sembradores (factor) — **los dos derivan de aquí, por eso nunca se desincronizan** |
 | **Queda libre** | El coach puede pisar el tipo de cualquier semana |
 | **Dato del atleta** | `recovery_cycle_weeks` (cascada plan→atleta, `ciclo-de-recuperacion.ts`): con N, ciclos de N cargas + REC en TODAS las fases de carga; sin él, la fase decide (HOY bit a bit). **Muerde desde 2026-08-21** — este escalón decía «Ninguno» |

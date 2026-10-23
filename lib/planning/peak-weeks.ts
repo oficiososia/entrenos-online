@@ -17,10 +17,14 @@
  * Si el mesociclo termina en mitad de un ciclo justo en la semana IMPACTO,
  * el pico ocurre sin la sem REC posterior (caso 4 sem con 4+1, p.ej.).
  *
+ * Solo da el TIPO de cada semana. Las horas de cada una (la rampa de las
+ * cargas y la profundidad de la descarga) las pone `mesocycleWeekPlan`
+ * (lib/periodization/mesocycle-progression.ts) con `rampa-del-ciclo.ts` y
+ * `factor-de-descarga.ts`; hasta el 22-oct-2026 este módulo llevaba además un
+ * `intensity_multiplier` (0,7/0,85/1,0) que era una segunda rampa.
+ *
  * Sin imports de servidor — reutilizable en cliente y servidor.
  */
-
-import { factorDeDescarga } from "@/lib/periodization/factor-de-descarga";
 
 export type LoadingPattern = "4+1" | "3+1" | "2+1" | "1+1" | "custom";
 
@@ -35,16 +39,6 @@ export type WeekSlot = {
   is_peak: boolean;
   /** true en la semana REC. */
   is_deload: boolean;
-  /**
-   * Multiplicador de intensidad:
-   *   - 0.7  → primera CARGA del ciclo
-   *   - 0.85 → CARGA intermedia del ciclo
-   *   - 1.0  → IMPACTO (pico)
-   *   - REC  → `factorDeDescarga(cargas del ciclo)` × la media de las cargas
-   *            del ciclo (3+1: 0,70 × 0,85 = 0,595). Hasta el 17-oct-2026 era
-   *            0,5 a secas (0,59 de la media); ver `factor-de-descarga.ts`.
-   */
-  intensity_multiplier: number;
   /** Índice del ciclo dentro del mesociclo (0-indexed). */
   ciclo_index: number;
   /** Posición dentro del ciclo (0-indexed). */
@@ -57,52 +51,14 @@ export type ComputePeakWeeksInput = {
   loading_pattern: LoadingPattern;
 };
 
-/**
- * Plantilla de un ciclo según patrón. Cada entrada describe la semana
- * dentro del ciclo (posición 0..N).
- */
-type CycleTemplate = {
-  type: WeekType;
-  intensity_multiplier: number;
-}[];
-
-/**
- * Las cargas de cada plantilla (sin la REC). La REC se añade con
- * `conDescarga`: su multiplicador es `factorDeDescarga(nº de cargas)` × la
- * media de las cargas, la MISMA regla que `mesocycleWeekPlan` aplica después
- * del re-anclaje (lib/periodization/factor-de-descarga.ts, decisión del
- * entrenador del 17-oct-2026: «la descarga quita demasiadas horas»).
- */
-const CARGAS_DE_LA_PLANTILLA: Record<Exclude<LoadingPattern, "custom">, CycleTemplate> = {
-  "4+1": [
-    { type: "CARGA", intensity_multiplier: 0.7 },
-    { type: "CARGA", intensity_multiplier: 0.85 },
-    { type: "CARGA", intensity_multiplier: 0.85 },
-    { type: "IMPACTO", intensity_multiplier: 1.0 },
-  ],
-  "3+1": [
-    { type: "CARGA", intensity_multiplier: 0.7 },
-    { type: "CARGA", intensity_multiplier: 0.85 },
-    { type: "IMPACTO", intensity_multiplier: 1.0 },
-  ],
-  "2+1": [
-    { type: "CARGA", intensity_multiplier: 0.7 },
-    { type: "IMPACTO", intensity_multiplier: 1.0 },
-  ],
-  "1+1": [{ type: "IMPACTO", intensity_multiplier: 1.0 }],
-};
-
-function conDescarga(cargas: CycleTemplate): CycleTemplate {
-  const media = cargas.reduce((s, c) => s + c.intensity_multiplier, 0) / cargas.length;
-  const rec = Math.round(factorDeDescarga(cargas.length) * media * 1000) / 1000;
-  return [...cargas, { type: "REC", intensity_multiplier: rec }];
-}
+/** Los tipos de las semanas de un ciclo según patrón (posición 0..N). */
+type CycleTemplate = readonly WeekType[];
 
 const CYCLE_TEMPLATES: Record<Exclude<LoadingPattern, "custom">, CycleTemplate> = {
-  "4+1": conDescarga(CARGAS_DE_LA_PLANTILLA["4+1"]),
-  "3+1": conDescarga(CARGAS_DE_LA_PLANTILLA["3+1"]),
-  "2+1": conDescarga(CARGAS_DE_LA_PLANTILLA["2+1"]),
-  "1+1": conDescarga(CARGAS_DE_LA_PLANTILLA["1+1"]),
+  "4+1": ["CARGA", "CARGA", "CARGA", "IMPACTO", "REC"],
+  "3+1": ["CARGA", "CARGA", "IMPACTO", "REC"],
+  "2+1": ["CARGA", "IMPACTO", "REC"],
+  "1+1": ["IMPACTO", "REC"],
 };
 
 const VALID_PATTERNS: readonly LoadingPattern[] = [
@@ -157,25 +113,13 @@ export function computePeakWeeks(
     const cicloIndex = Math.floor(i / cycleLength);
     const positionInCiclo = i % cycleLength;
 
-    let type: WeekType;
-    let intensityMultiplier: number;
-
-    if (positionInCiclo < template.length) {
-      const slot = template[positionInCiclo]!;
-      type = slot.type;
-      intensityMultiplier = slot.intensity_multiplier;
-    } else {
-      // Defensivo: nunca debería ocurrir porque positionInCiclo < cycleLength.
-      type = "CARGA";
-      intensityMultiplier = 0.7;
-    }
+    const type: WeekType = template[positionInCiclo] ?? "CARGA";
 
     slots.push({
       week_number: i + 1,
       type,
       is_peak: type === "IMPACTO",
       is_deload: type === "REC",
-      intensity_multiplier: intensityMultiplier,
       ciclo_index: cicloIndex,
       position_in_ciclo: positionInCiclo,
     });

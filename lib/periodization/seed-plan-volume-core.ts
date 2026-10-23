@@ -421,7 +421,7 @@ export async function seedPlanVolumeCore(
   const pertenencia = await fetchPertenencia(supabase, athleteId);
   const diasEfectivosDelAtleta = diasDelAtleta(athRow?.available_days, pertenencia).dias;
   const includesGym = athRow?.includes_gym ?? false;
-  // Techo declarado: la semana IMPACTO (rampa ×1.18) puede superar la
+  // Techo declarado: la semana IMPACTO (la cima de la rampa, rampa-del-ciclo.ts) puede superar la
   // referencia (es su semana pico), pero NUNCA el máximo (P2 it01:
   // max_weekly_hours existía y nadie lo consultaba). El máximo de QUIEN MANDA,
   // resuelto con su referencia (`horasDelAtleta`, los tres juntos): con grupo y
@@ -560,7 +560,7 @@ export async function seedPlanVolumeCore(
   }
 
   // RAMPA PROGRESIVA intra-mesociclo: factor de HORAS por semana según su
-  // posición en el bloque (0.82 → 1.0 → 1.18(pico) → 0.70(REC de un 3+1)),
+  // posición en el bloque (cargas +7 % de la primera a la última, rampa-del-ciclo.ts → 0.70 (REC de un 3+1)),
   // re-anclado a media(no-deload)=1.0 para preservar el presupuesto. Reemplaza
   // el factor plano por tipo que hacía que todas las semanas de carga salieran
   // idénticas. Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano
@@ -635,6 +635,10 @@ export async function seedPlanVolumeCore(
       ? efectoDeCarrerasEnLaSemana(mc.week_start, carrerasEnElPlan, null)
       : null;
     const hoursFactor = (wp?.hoursFactor ?? sessionFactor) * (efectoCarreras?.factor ?? 1);
+    // La larga lleva su propio paso dentro del ciclo (+7,5 % por semana de
+    // carga, `WeekPlan.factorLarga`, rampa-del-ciclo.ts), con el mismo efecto
+    // de las carreras de la semana.
+    const longFactor = (wp?.factorLarga ?? wp?.hoursFactor ?? sessionFactor) * (efectoCarreras?.factor ?? 1);
     const sessions = resolveWeeklySessionsByDiscipline({
       modality,
       distance,
@@ -792,7 +796,7 @@ export async function seedPlanVolumeCore(
         phase,
         weekly_discipline_hours: weeklyHoursDisc,
         weekly_sessions: weeklySessionsDisc,
-        micro_type_factor: hoursFactor,
+        micro_type_factor: longFactor,
       };
       const longS = resolveLongSessionDuration(longInput);
       if (longS > 0) {

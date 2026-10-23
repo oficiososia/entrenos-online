@@ -322,3 +322,129 @@ Está mal medido:
 9. **Pretemporada y temporada de carreras.**
    - (a) Que existan como formas de bloque: rampa de 5-6 semanas sin descarga, y competición sin 3+1. **← recomiendo**
    - (b) Lo pongo a mano.
+
+---
+
+## 6. Decisiones 22-oct y plan
+
+La encuesta se le pasó el 22-oct con las preguntas 1-5 de §5. Sus respuestas
+y lo que se hizo con cada una (23-oct). Orden de trabajo: **1 → 3 → 4 → 2**,
+cada una cerrada con su test antes de la siguiente; la 2 es de arquitectura y
+queda en diseño (§6.4).
+
+### 6.1 La rampa de un 3+1 (pregunta 1) — HECHO
+
+**Su respuesta:** (a) casi nada, +5-10 % de la semana 1 a la 3.
+
+- **Una sola rampa**, `lib/periodization/rampa-del-ciclo.ts`: cada racha de
+  cargas seguidas sube **+7 % de la primera a la última** (parámetro
+  `SUBIDA_DEL_CICLO_POR_DEFECTO = 0,07`, acotado a 0-0,5; `mesocycleWeekPlan`
+  acepta `subidaDelCiclo`). Un 3+1 sale 1,00 · 1,035 · 1,07 antes de re-anclar.
+- **Se retiran las tres rampas que había:** 0,82→1,18 (`singlePeakBlockSlots`),
+  0,7/0,85/1,0 (`cicloCycleSlots`) y el `intensity_multiplier` de
+  `lib/planning/peak-weeks.ts` (ya solo da tipos), y los «1,15» de las IMPACTO
+  pegadas a un afinamiento o re-etiquetadas. Prueba: `git grep` de `0.82`,
+  `1.18` e `intensity_multiplier` en esos dos ficheros solo deja comentarios de historia.
+- **Ejemplo** (3+1 de 4 semanas con 12,8 h de media): antes 10,5 · 12,8 · 15,1 · 9,0 h; ahora **12,4 · 12,8 · 13,2 · 9,0 h**.
+- **Los tipos de semana no cambian** (comprobado en los cinco escenarios del mapa, código viejo contra nuevo) y las horas de la temporada se conservan (348,8 → 348,2 h en el de ejemplo).
+- **Queda por decidir:** dónde la toca él. Hoy es un parámetro del código; para que la cambie por bloque (como la descarga, `mesocycles.deload_factor`) hace falta una columna y su control en el pop-up del bloque.
+- **La semana de ENTRADA** sigue en 0,82 (`FACTOR_SEMANA_DE_ENTRADA`), pero ese número salía del suelo de la rampa vieja: queda como valor propio, por confirmar.
+
+**La descarga: 0,70, no 0,67.** `NUCLEO-PERIODIZACION.md` decía 0,67; la
+verdad es el código, `factor-de-descarga.ts` (3+1 → 0,70; 1+1 0,80 · 2+1 0,75
+· 4+1 0,65), por su decisión del 17-oct. El 0,67 es su dato medido (P8) y
+vive aparte como `VOLUMEN_DESCARGA_MEDIDO_P8`. El documento ya está corregido.
+
+### 6.2 Rodajes que no progresan (pregunta 4) — HECHO · interpretación CONFIRMADA el 23-oct
+
+**Su respuesta:** marcó «Regenerativos», «Rodajes de base» y «Ninguno fijo».
+
+**La interpretación, confirmada por él el 23-oct:**
+- **Por defecto, el regenerativo y el rodaje de base NO progresan.** Su duración es fija: no se estira con la rampa ni con las horas que sobren al poner la semana.
+- **El largo SÍ progresa**, +7-8 % por paso.
+- **Nada está grabado a fuego:** él puede cambiarlo.
+
+Lo hecho:
+- **No hay tipo nuevo.** Sus regenerativos y sus rodajes de base son la `suave` de la mini semana (`TIPOS_DE_SESION`).
+- **Parámetro `crecenConLaSemana`** (`mini-semana-horas.ts`): por defecto `suave: false`. Una suave sin duración propia dura cada semana del bloque lo que le toca en la **semana de carga media** (`referencia`, la calcula `reparto-de-la-semana.ts` con las horas ÷ `factor_horas`).
+  - En descarga baja como sus duraciones fijas (decisión 6).
+  - Si la semana no llega, cede en el orden aprobado (5a).
+- **La larga lleva su propio paso:** `rampaDeLaLarga`, +7,5 % por semana de carga, centrado en 1 (0,925 · 1 · 1,075 en un 3+1).
+  - Sale en `WeekPlan.factorLarga` → `SemanaMapa.factor_larga`.
+  - Lo leen las dos cuentas de la larga: el sembrador (`seed-plan-volume-core.ts`) y el reparto de la mini semana.
+  - El techo sigue siendo el de la distancia.
+- **Ejemplo** (bici, 8 h de media, 3+1, larga + 2 suaves + series de 60′):
+
+  | | Semana 1 | Semana 2 | Semana 3 | Descarga |
+  |---|---|---|---|---|
+  | Antes · horas | 6,6 h | 8,0 h | 9,4 h | 5,6 h |
+  | Antes · suaves | 84′ | 113′ | 148′ | 80′ |
+  | Antes · larga | 165′ | 195′ | 210′ | 135′ |
+  | Ahora · horas | 7,7 h | 8,0 h | 8,3 h | 5,6 h |
+  | Ahora · suaves | 112′ | 113′ | 113′ | 80′ |
+  | Ahora · larga | 180′ | 195′ | 210′ | 135′ |
+
+  En carrera (4 h): el regenerativo 33′ · 40′ · 55′ antes; **40′ · 40′ · 40′** ahora.
+- **Queda:**
+  - (a) El motor de catálogo (Completar/Rellenar) aún no pasa `referencia`; sin mini semana sus rodajes Z1/Z2 siguen repartiendo lo que queda (`duracion-al-presupuesto.ts`), ahora sobre una rampa de ±3,5 %.
+  - (b) No hay un mando en la pantalla para marcar una suave concreta como «que crezca»; hoy se cambia el parámetro.
+
+### 6.3 «Repite esta semana» (pregunta 5) — HECHO
+
+**Su respuesta:** (a) sí.
+
+- **Duplicar** ya lo tenía: sin «Progresar» copia tal cual, es decir, repite; con «Progresar», avanza.
+- **Poner la semana:** nuevo «Avanza / Repite» encima de la tabla de peldaños.
+  - Con «Repite», cada sesión toma el peldaño de la semana anterior del bloque (`semanaQueRepite`, `proyectar-semana.ts`).
+  - La descarga baja igual.
+  - Viaja en el resumen y en la escritura (`repetir`), con la misma firma.
+
+### 6.4 Lo que sube al progresar (preguntas 2 y 3) — DISEÑO, sin implementar
+
+**Su respuesta:**
+- Pregunta 2: (a) el volumen en zona con la palanca de cada deporte (natación, más repeticiones; bici y carrera, trozo más largo), y nunca apretar el descanso.
+- Pregunta 3: (a) hasta ~+25 % del bloque ≈ +10 % de la sesión, con techo +50 % / +15-18 % (P75).
+
+**Es de arquitectura y no un ajuste.** Hoy deciden el peldaño tres piezas distintas, y ninguna mide el volumen en zona de un peldaño guardado:
+
+| Pieza | Qué sube hoy |
+|---|---|
+| El motor (`assignCatalogWorkouts` → `selectRungBySemantics` / `selectRungByHardness`, con `ladderCursor` sin reiniciar entre mesociclos) | Sube por **dureza**, que incluye la densidad |
+| La progresión por orden (`progresion-por-orden.ts`: Duplicar y progresar, Poner la semana, «＋») | Recorre **su** escalera +1, y sus escaleras de la biblioteca son mayoritariamente de volumen constante (13 % por descanso) |
+| «Pide un entreno» (`escalera-del-bloque.ts`) | Ya genera por volumen en zona, pero con la palanca al revés en bici y carrera (+1 repetición antes que +minutos) y un `SALTO_MINIMO` del 10 % del bloque, la mitad de su paso |
+
+Cambiarlo pide:
+- Una **medida única** «volumen en zona de un peldaño» (persistida o calculada con el lector de `sesion-leida.ts`).
+- Decidir **de dónde sale** el peldaño que sube: elegido de los suyos o generado con los operadores.
+- Qué se hace con **sus escaleras de densidad**.
+
+Las decisiones, en encuesta (la recomendada, primero):
+
+1. **¿De dónde sale el entreno de la semana siguiente?**
+   - (a) De sus peldaños, eligiendo el que sube ~+25 % el volumen en zona; si ninguno cuadra, se genera con su palanca. **← recomiendo**
+   - (b) Siempre generado desde la sesión de la semana anterior (como «Pide un entreno»).
+   - (c) Siempre de sus peldaños, en su orden (como hoy).
+2. **Sus escaleras que progresan por descanso (13 %).**
+   - (a) Se quedan para elegirlas a mano, pero el avance automático no las recorre. **← recomiendo, por su «nunca apretar el descanso»**
+   - (b) Se recorren igual, en su orden.
+3. **Cuando la pieza toca techo en bici o carrera.**
+   - (a) Diagonal: más piezas y más cortas, mismo volumen o +10 % (su `2x14'`→`3x10'`). **← recomiendo**
+   - (b) Meseta: se repite.
+4. **El paso.**
+   - (a) Objetivo +25 % del bloque, techo +50 % del bloque y +15-18 % de la sesión entera. Se mide sobre los dos. **← recomiendo**
+   - (b) Solo sobre el bloque.
+5. **El motor de Completar/Rellenar.**
+   - (a) Deja de dosificar por dureza y usa la misma regla de volumen; la dureza solo para elegir dentro de la familia; `ladderCursor` se reinicia en cada bloque. **← recomiendo**
+   - (b) Se queda como está (está en reserva) y solo cambian Duplicar, Poner y «Pide un entreno».
+6. **«Pide un entreno».**
+   - (a) Palanca por deporte: natación +1 repetición; bici y carrera, +minutos primero y +1 repetición después; `SALTO_MINIMO` al 20 %. **← recomiendo**
+   - (b) Como está.
+7. **La medida del volumen en zona de cada entreno.**
+   - (a) Columna persistida y recalculada al guardar (migración que aplica él). **← recomiendo, la leen tres sitios**
+   - (b) Calculada al vuelo con el lector.
+
+Orden propuesto tras la encuesta:
+1. La medida (pregunta 7).
+2. «Pide un entreno» (pregunta 6, acotado).
+3. La progresión por orden (preguntas 1-4).
+4. El motor (pregunta 5).

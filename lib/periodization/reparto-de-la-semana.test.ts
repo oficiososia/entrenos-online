@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { resolveLongSessionDuration } from "./discipline-volume";
 import type { SesionTipo } from "./mini-semana";
+import { mesocycleWeekPlan } from "./mesocycle-progression";
 import { repartoDeLaSemana } from "./reparto-de-la-semana";
 
 const ses = (over: Partial<SesionTipo>): SesionTipo => ({
@@ -44,7 +45,7 @@ describe("repartoDeLaSemana · la larga escala con la carrera objetivo", () => {
 });
 
 describe("repartoDeLaSemana · la rampa intra-bloque sube la larga", () => {
-  it("la semana 3 del bloque (factor 1,18) tiene una larga mayor que la 1 (0,82)", () => {
+  it("sin `factor_larga`, la larga sube con el factor de la semana (1,18 > 0,82)", () => {
     const semana = (f: number) => ({ ...base.semana, factor_horas: { ciclismo: f } });
     const s1 = repartoDeLaSemana({ ...base, distancia: "70.3", semana: semana(0.82) });
     const s3 = repartoDeLaSemana({ ...base, distancia: "70.3", semana: semana(1.18) });
@@ -55,5 +56,34 @@ describe("repartoDeLaSemana · la rampa intra-bloque sube la larga", () => {
     expect(largaDe(repartoDeLaSemana({ ...base, distancia: "70.3" }))).toBe(
       largaDe(repartoDeLaSemana({ ...base, distancia: "70.3", semana: { ...base.semana, factor_horas: { ciclismo: 1 } } })),
     );
+  });
+});
+
+describe("repartoDeLaSemana · un 3+1 de bici con 10 h de media (decisiones del 22-oct-2026)", () => {
+  const plan = mesocycleWeekPlan(4, "build");
+  const semanas = plan.map((w) => ({
+    horas: { natacion: 0, ciclismo: 10 * w.hoursFactor, carrera: 0 },
+    horas_total: 10 * w.hoursFactor,
+    factor_horas: { ciclismo: w.hoursFactor },
+    factor_larga: { ciclismo: w.factorLarga },
+  }));
+  const tecnica = ses({ id: "tecnica", tipo: "tecnica", dia: 5 });
+  const reparto = (i: number) =>
+    repartoDeLaSemana({ ...base, sesiones: [larga, suave, tecnica], distancia: "70.3", semana: semanas[i]!, descarga: i === 3 })!;
+  const dur = (i: number, id: string) => reparto(i).sesiones.find((s) => s.id === id)!.duracionS;
+
+  it("el rodaje suave dura lo mismo las tres semanas de carga (salvo lo que ceda si la semana no llega, decisión 5a)", () => {
+    const cedido = (i: number) => reparto(i).sesiones.find((s) => s.id === "suave")!.cedidoS;
+    expect(dur(2, "suave")).toBe(dur(1, "suave"));
+    expect(dur(0, "suave") + cedido(0)).toBe(dur(1, "suave"));
+  });
+
+  it("la larga sube de semana en semana", () => {
+    expect(dur(1, "larga")).toBeGreaterThan(dur(0, "larga"));
+    expect(dur(2, "larga")).toBeGreaterThan(dur(1, "larga"));
+  });
+
+  it("en la descarga el suave baja (como lo fijo, decisión 6)", () => {
+    expect(dur(3, "suave")).toBeLessThan(dur(0, "suave"));
   });
 });

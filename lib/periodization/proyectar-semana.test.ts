@@ -7,6 +7,7 @@ import {
   pasoDeFuerzaDeLaSemana,
   tituloDeDosisDeFuerza,
   pasosDesdeElAncla,
+  semanaQueRepite,
   proyectarFila,
   proyectarSemana,
   redosificarFuerza,
@@ -179,6 +180,14 @@ describe("proyectarFila — su orden, no la dureza", () => {
     expect(pasosDesdeElAncla(s(7))).toBe(2);
     expect(pasosDesdeElAncla({ ...s(1), pasosDesdeLaBase: 5 })).toBe(5);
     expect(pasosDesdeElAncla({ ...s(1), pasosDesdeLaBase: -3 })).toBe(0);
+  });
+
+  it("`semanaQueRepite`: un paso menos (el de la semana anterior), nunca por debajo de la base", () => {
+    const s = (weekInBlock: number): SemanaDestino => ({ deload: false, phase: "build", loadWeeksInBlock: 3, weekInBlock });
+    expect(pasosDesdeElAncla(semanaQueRepite(s(3)))).toBe(1);
+    expect(pasosDesdeElAncla(semanaQueRepite(s(1)))).toBe(0);
+    expect(pasosDesdeElAncla(semanaQueRepite({ ...s(1), pasosDesdeLaBase: 4 }))).toBe(3);
+    expect(semanaQueRepite({ ...s(2), deload: true }).deload).toBe(true);
   });
 });
 

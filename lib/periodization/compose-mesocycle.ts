@@ -24,7 +24,7 @@
  * acepta; nada se persiste aquí).
  *
  * [heuristica] Las MAGNITUDES heredan las de block-modes/mesocycle-progression
- * (multiplicadores de horas, rampa 0.82→1.18, taper 1.0→0.6, easing de
+ * (multiplicadores de horas, rampa de rampa-del-ciclo.ts, taper 1.0→0.6, easing de
  * recuperación 0.25); la DIRECCIÓN está anclada a la doctrina de especificidad por
  * distancia (Cejuela/Esteve-Lanao; Muñoz 2014; Selles-Perez 2019) y a la teoría del
  * taper (Bosquet/Mujika). Ningún rationale marca estas magnitudes como [evidencia].

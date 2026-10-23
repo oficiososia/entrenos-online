@@ -118,6 +118,17 @@ describe("el entreno sale de su biblioteca, a su nivel y en el peldaño de su se
     expect(l2.escalera).toEqual([3101, 3102, 3103]);
   });
 
+  it("«Repite» (22-oct-2026): la semana 3 toma el peldaño de la 2, y la 1 se queda en el primero", () => {
+    const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
+    const semana = (weekInBlock: number) => ({ deload: false, phase: "build" as const, loadWeeksInBlock: 3, weekInBlock });
+    expect(una(entrada([s], { semana: semana(3), repetir: true })).workoutId).toBe(una(entrada([s], { semana: semana(2) })).workoutId);
+    expect(una(entrada([s], { semana: semana(3) })).workoutId).toBe(3103);
+    expect(una(entrada([s], { semana: semana(1), repetir: true })).workoutId).toBe(3101);
+    // La descarga baja igual con «Repite».
+    const dcg = { deload: true, phase: "build" as const, loadWeeksInBlock: 3, weekInBlock: 4 };
+    expect(una(entrada([s], { semana: dcg, repetir: true })).workoutId).toBe(una(entrada([s], { semana: dcg })).workoutId);
+  });
+
   it("en la semana de descarga el peldaño baja uno", () => {
     const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
     const dcg = una(entrada([s], { semana: { deload: true, phase: "build", loadWeeksInBlock: 3, weekInBlock: 3 } }));

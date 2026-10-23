@@ -139,6 +139,24 @@ describe("PonerLaSemana", () => {
     expect(refresh).toHaveBeenCalled();
   });
 
+  it("«Repite» vuelve a calcular con el peldaño de la semana anterior y escribe con él", async () => {
+    abrir();
+    const grupo = await screen.findByRole("group", { name: "Peldaño" });
+    const [avanza, repite] = within(grupo).getAllByRole("button");
+    expect(avanza!.getAttribute("aria-pressed")).toBe("true");
+    fireEvent.click(repite!);
+    expect(repite!.getAttribute("aria-pressed")).toBe("true");
+    await waitFor(() =>
+      expect(previsualizarPonerLaSemanaAction).toHaveBeenLastCalledWith({ planId: "plan", mesocicloId: "m1", microcycleId: "mc1", repetir: true }),
+    );
+    const poner = await screen.findByRole("button", { name: "Poner 1" });
+    await waitFor(() => expect((poner as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(poner);
+    await waitFor(() =>
+      expect(ponerLaSemanaAction).toHaveBeenCalledWith({ planId: "plan", mesocicloId: "m1", microcycleId: "mc1", firma: "FIRMA-1", repetir: true }),
+    );
+  });
+
   it("elegir otro peldaño vuelve a calcular con esa elección", async () => {
     abrir();
     fireEvent.click(await screen.findByTestId("selector-peldano"));

@@ -143,12 +143,13 @@ export function aplicarSemanasAMano(
   plan.forEach((w, i) => {
     const m = aMano[i];
     let semana: WeekPlan = w;
-    if (m === "ENTRADA") semana = { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA };
-    else if (m === "CARGA" && esSemanaDeDescarga(w.type)) semana = { type: "CARGA", hoursFactor: 1 };
+    if (m === "ENTRADA") semana = { type: "ENTRADA", hoursFactor: FACTOR_SEMANA_DE_ENTRADA, factorLarga: FACTOR_SEMANA_DE_ENTRADA };
+    else if (m === "CARGA" && esSemanaDeDescarga(w.type)) semana = { type: "CARGA", hoursFactor: 1, factorLarga: 1 };
     else if (m === "REC" && !esSemanaDeDescarga(w.type)) {
       const media = cargas.length > 0 ? cargas.reduce((a, b) => a + b, 0) / cargas.length : 1;
       const f = factorDeDescarga(cargas.length > 0 ? cargas.length : CARGAS_POR_DEFECTO, factorDescarga) * media;
-      semana = { type: "REC", hoursFactor: Math.round(f * 1000) / 1000 };
+      const r = Math.round(f * 1000) / 1000;
+      semana = { type: "REC", hoursFactor: r, factorLarga: r };
     }
     if (esSemanaDeDescarga(semana.type)) cargas = [];
     else cargas.push(semana.hoursFactor);

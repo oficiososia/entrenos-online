@@ -13,6 +13,14 @@
  *      lo dice en `excesoS` (la celda «Horas» lo enseña con su número, sin
  *      texto) para que él decida.
  *
+ * QUÉ NO CRECE (22-oct-2026, confirmado por el entrenador el 23-oct): la
+ * `suave` sin duración —sus regenerativos y sus rodajes de base— dura cada
+ * semana del bloque lo que le toca en la semana de carga media
+ * (`EntradaDeHoras.referencia`), no lo que sobre de esta: ni la rampa ni lo
+ * que deja la larga la estiran. Qué tipos crecen es un parámetro
+ * (`crecenConLaSemana`). Sin `referencia` (el motor de catálogo, que aún no
+ * la pasa) todo reparte con la semana, como antes.
+ *
  * Las horas de la semana las sigue poniendo el mapa (`horasDelBloque`, las
  * horas a mano y la descarga): este módulo NO las cambia, solo reparte. Por eso
  * es PURO — sin BD, sin supabase, sin `server-only`: quien lo llame le pasa los
@@ -52,6 +60,20 @@ export const PARAMETROS_HORAS_MINI_SEMANA = {
   pasoDeRedondeoS: 5 * 60,
   /** En descarga, ¿el factor baja TAMBIÉN las duraciones que él fijó? (decisión 6: «a calibrar con él»). */
   descargaBajaLasDuracionesSuyas: true,
+  /**
+   * ¿La sesión SIN duración propia de cada tipo crece con la semana (la rampa
+   * del bloque y lo que sobra de las horas del deporte)? Decisión del
+   * entrenador del 22-oct-2026 (encuesta, pregunta 4: marcó «Regenerativos»,
+   * «Rodajes de base» y «Ninguno fijo»; interpretación por escrito en
+   * docs/investigacion/progresion-historico-vs-app.md §6, pendiente de que él
+   * la confirme): por defecto la `suave` —sus regenerativos y sus rodajes de
+   * base— NO crece: dura cada semana del bloque lo que le toca en su semana
+   * de carga media (`EntradaDeHoras.referencia`), y en descarga baja como las
+   * duraciones suyas. La `larga` sí (su paso, rampa-del-ciclo.ts), y la
+   * técnica y las series reparten lo que quede. Es un valor, no una ley: se
+   * cambia aquí.
+   */
+  crecenConLaSemana: { suave: false, larga: true, series: true, tecnica: true, gym: false } as Record<TipoDeSesion, boolean>,
 } as const;
 
 export type Parametros = { -readonly [K in keyof typeof PARAMETROS_HORAS_MINI_SEMANA]: (typeof PARAMETROS_HORAS_MINI_SEMANA)[K] extends boolean ? boolean : (typeof PARAMETROS_HORAS_MINI_SEMANA)[K] };
@@ -77,6 +99,17 @@ export interface EntradaDeHoras {
   largaPorDeporteS?: Partial<Record<DisciplinaDeLaMiniSemana, number>>;
   /** Descarga: factor de las horas (`factor-de-descarga.ts`). Ausente = semana normal. */
   descarga?: { factor: number } | null;
+  /**
+   * La semana de carga MEDIA del bloque (factor de horas 1): lo que el mapa
+   * daría a cada deporte y su larga. Con ella, las sesiones sin duración de un
+   * tipo que no crece (`crecenConLaSemana`) duran lo que les toca AHÍ, y no lo
+   * de esta semana. Ausente = todas reparten con esta semana (como antes del
+   * 22-oct-2026).
+   */
+  referencia?: {
+    presupuestoPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>>;
+    largaPorDeporteS?: Partial<Record<DisciplinaDeLaMiniSemana, number>>;
+  } | null;
   /** Mínimo de gym del bloque según la doctrina (`minimoDeGymPorSemana`): solo para avisar si la mini semana lo supera. */
   minimoDeGymSesiones?: number;
   /** Para tests y para calibrar. */
@@ -136,30 +169,61 @@ export function repartirLasHoras(entrada: EntradaDeHoras): RepartoDeHoras {
   });
 
   // 2. Reparto de lo que queda de cada deporte entre sus sesiones sin duración.
-  const deportes = new Set(f.filter((x) => !esGym(x.s)).map((x) => x.s.disciplina));
-  for (const d of deportes) {
-    const delDeporte = f.filter((x) => x.s.disciplina === d);
+  //    Las de un tipo que no crece, con lo que les toca en la semana de
+  //    referencia (y la descarga, como lo suyo); las demás, con lo que quede.
+  type Fila = (typeof f)[number];
+  const repartirDeporte = (
+    delDeporte: readonly Fila[],
+    presupuesto: number | undefined,
+    larga: number | undefined,
+    fijas: ReadonlyMap<string, number>,
+  ): Map<string, number> => {
+    const out = new Map<string, number>();
     const libres = delDeporte.filter((x) => x.suyaS == null);
-    if (libres.length === 0) continue;
-    // La larga sin duración: la de hoy (resuelta fuera), primero.
-    const larga = entrada.largaPorDeporteS?.[d];
-    let resto = entrada.presupuestoPorDeporteS?.[d];
+    if (libres.length === 0) return out;
+    let resto = presupuesto;
     if (resto != null) resto -= delDeporte.reduce((a, x) => a + (x.suyaS ?? 0), 0);
-    const otras: typeof libres = [];
+    const otras: Fila[] = [];
     for (const x of libres) {
-      if (x.s.tipo === "larga" && larga != null && larga > 0) {
-        x.dur = larga;
+      const fija = fijas.get(x.s.id);
+      if (fija != null) {
+        out.set(x.s.id, fija);
+        if (resto != null) resto -= fija;
+      } else if (x.s.tipo === "larga" && larga != null && larga > 0) {
+        // La larga sin duración: la de hoy (resuelta fuera), primero.
+        out.set(x.s.id, larga);
         if (resto != null) resto -= larga;
       } else otras.push(x);
     }
-    const peso = (x: (typeof libres)[number]) => P.pesoPorTipo[x.s.tipo] ?? 1;
+    const peso = (x: Fila) => P.pesoPorTipo[x.s.tipo] ?? 1;
     const sumaPesos = otras.reduce((a, x) => a + peso(x), 0);
     for (const x of otras) {
       const minimo = x.s.tipo === "suave" ? P.minimoSuaveLibreS : P.minimoSesionLibreS;
       const parte = resto != null && sumaPesos > 0 ? (Math.max(resto, 0) * peso(x)) / sumaPesos : minimo;
       // Sin sitio en el presupuesto del deporte, entra con su mínimo: lo que
       // falte lo ve el tope de la semana (el exceso), no se oculta aquí.
-      x.dur = Math.max(minimo, redondear(parte, P.pasoDeRedondeoS));
+      out.set(x.s.id, Math.max(minimo, redondear(parte, P.pasoDeRedondeoS)));
+    }
+    return out;
+  };
+  const deportes = new Set(f.filter((x) => !esGym(x.s)).map((x) => x.s.disciplina));
+  const ref = entrada.referencia ?? null;
+  for (const d of deportes) {
+    const delDeporte = f.filter((x) => x.s.disciplina === d);
+    const fijas = new Map<string, number>();
+    const quietas = delDeporte.filter((x) => x.suyaS == null && P.crecenConLaSemana[x.s.tipo] === false);
+    if (ref && quietas.length > 0) {
+      const enLaReferencia = repartirDeporte(delDeporte, ref.presupuestoPorDeporteS[d], ref.largaPorDeporteS?.[d], new Map());
+      for (const x of quietas) {
+        const r = enLaReferencia.get(x.s.id);
+        if (r == null) continue;
+        fijas.set(x.s.id, bajaLasSuyas ? redondear(r * factor!, P.pasoDeRedondeoS) : r);
+      }
+    }
+    const enEstaSemana = repartirDeporte(delDeporte, entrada.presupuestoPorDeporteS?.[d], entrada.largaPorDeporteS?.[d], fijas);
+    for (const x of delDeporte) {
+      const dur = enEstaSemana.get(x.s.id);
+      if (dur != null) x.dur = dur;
     }
   }
   for (const x of f) {

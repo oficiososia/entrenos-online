@@ -143,6 +143,19 @@ export function pasosDesdeElAncla(semana: SemanaDestino): number {
 }
 
 /**
+ * «REPITE ESTA SEMANA» (decisión del entrenador del 22-oct-2026, encuesta,
+ * pregunta 5: en sus planes repite tal cual el 19 % de las veces, rachas de 1-2
+ * semanas, docs/investigacion/progresion-historico-vs-app.md §1.2): la semana
+ * destino con UN paso menos, es decir, el peldaño que le tocó a la semana
+ * anterior del bloque. La descarga no cambia (baja igual). Lo usa «Poner la
+ * semana» (`EntradaDePoner.repetir`); «Duplicar» repite copiando tal cual (sin
+ * «Progresar»), así que no lo necesita.
+ */
+export function semanaQueRepite(semana: SemanaDestino): SemanaDestino {
+  return { ...semana, pasosDesdeLaBase: Math.max(0, pasosDesdeElAncla(semana) - 1) };
+}
+
+/**
  * Qué peldaño le toca a `workoutId` en la semana `semana`, arrancando del
  * peldaño que puso ÉL y avanzando por SU orden (`peldanoDeLaSemana`).
  *

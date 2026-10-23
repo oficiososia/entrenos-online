@@ -478,12 +478,21 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // (TSS, CTL/ATL/TSB, forma, avisos), que las HORAS, los TIPOS de semana y los
   // días son idénticos en los cinco; lo único que cambia fuera de la carga es
   // `tope_rampa` (el tope de horas que sale del CTL), en adarraga y duatlón.
+  // Rehechas el 23-oct-2026 por la rampa casi plana del entrenador (encuesta
+  // del 22-oct, pregunta 1: +7 % de la primera carga a la última de cada
+  // ciclo, rampa-del-ciclo.ts; antes 0,82→1,18 y 0,7/0,85/1,0). Antes de
+  // rehacerlas se volcaron las semanas con el código anterior y con el nuevo:
+  // en los cinco escenarios los TIPOS de semana son idénticos y las horas de
+  // la temporada se conservan (348,8 → 348,2 · 348,8 → 348,2 · 244,2 → 243,7 ·
+  // 44,6 → 44,9 · 390,5 → 389,9 h); cambia el reparto entre las semanas de
+  // carga de cada ciclo, y con él TSS, CTL/ATL/TSB y sus avisos. `factor_larga`
+  // (la larga por semana, misma fecha) no estaba en la huella: se quita.
   const HUELLAS: Record<string, string> = {
-    adarraga: "f244ca623d2f6603b32781c69711fe63a3497ca49d392f01ec561587a61add80",
-    mezcla: "a9b5190ca5453a5f9f8dbc74698cdf9d2d542e6c08acdc9c24180be669cd964c",
-    sin_ctl: "b3667df2a77a109bf5940f2961c5e796d7323b1c6f38e6121f4cc7ae5bfaf2be",
-    sin_nado: "f22ed5fecca01283e0ad3233c1ab2c291ccbcb2d31893b7112cebd0d17dab36a",
-    duatlon: "bf3f706e64b5f5f1ddc34bdfdde89fd270129de962d814aebb64ebc741c95dfc",
+    adarraga: "9ce6d7b2b643c2cd5b277981f90313b9c614ee8333ff8ef487b31248974c7d12",
+    mezcla: "c14a203abd6ae4f0be4e9ac4d4b4d2660fcb3647655b79cb685a0863c9bf41c1",
+    sin_ctl: "5cc6bef189e798c96da44065e03ae94d7f76f10a2fee88f64a9bfb6d5687cd9d",
+    sin_nado: "287c8cf0004a7b31af795a391a53260b076d2c81c7dbc66dc15f2524dcf5406e",
+    duatlon: "a8a51f35b43b0e5af1c2c019a8a601f520c205c4af30b3ba365132784e4f7a1c",
   };
   const mezcla = [
     { zone_code: "Z1", target_pct: 60 },
@@ -519,8 +528,9 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
       // quitan para medir que TODO lo de antes sale idéntico.
       // `factor_horas` (la rampa intra-bloque por deporte, 19-oct) tampoco: es
       // lo que ya multiplicaba las horas, ahora a la vista.
-      const semanas = conForma.map(({ fuente_carga, tss_forma, origen_forma, factor_horas, ...antes }) => {
+      const semanas = conForma.map(({ fuente_carga, tss_forma, origen_forma, factor_horas, factor_larga, ...antes }) => {
         void factor_horas;
+        void factor_larga;
         void fuente_carga;
         void tss_forma;
         void origen_forma;
@@ -786,7 +796,8 @@ describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
     // Ancla en la víspera del mapa: sin días supuestos antes de la semana 1.
     const ancla = { fecha: "2026-10-04", ctl: 30, atl: 55 };
     const sin = calcularMapaTemporada(conAncla({ ancla }));
-    const horas = sin.semanas[0]!.horas_total;
+    // `horas_total` va redondeada a 2 decimales: un céntimo más para que la semana quede ENTERA puesta.
+    const horas = sin.semanas[0]!.horas_total + 0.01;
     const con = calcularMapaTemporada(
       conAncla({ ancla, carga_colocada: { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0, horas } } } }),
     );
@@ -832,7 +843,8 @@ describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
   });
 
   it("sin nada antes del mapa (descanso supuesto) la primera semana lleva «≈» aunque ella esté entera puesta", () => {
-    const horas = calcularMapaTemporada(conAncla()).semanas[0]!.horas_total;
+    // `horas_total` va redondeada a 2 decimales: un céntimo más para que la semana quede ENTERA puesta.
+    const horas = calcularMapaTemporada(conAncla()).semanas[0]!.horas_total + 0.01;
     const llena = { porDia: { "2026-10-07": 60 }, porSemana: { "2026-10-05": { conTss: 1, sinTss: 0, horas } } };
     // Ancla el jueves 1: del 2 al 4 nada → «mixta».
     expect(calcularMapaTemporada(conAncla({ carga_colocada: llena })).semanas[0]!.fuente_carga).toBe("mixta");

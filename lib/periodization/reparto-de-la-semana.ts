@@ -9,8 +9,9 @@
  * (`tabla-del-mapa.tsx`, con la semana del mapa que ya tiene en pantalla).
  * La larga es la del motor (`resolveLongSessionDuration`, la misma función que
  * usa el sembrador de volumen): escala con la DISTANCIA de la carrera objetivo
- * (`distancia`; sin ella, `custom` = el neutro olímpico) y sube con la rampa
- * intra-bloque de la semana (`semana.factor_horas`; sin él, 1).
+ * (`distancia`; sin ella, `custom` = el neutro olímpico) y sube con SU paso
+ * dentro del ciclo (`semana.factor_larga`, +7,5 % por semana de carga,
+ * rampa-del-ciclo.ts; sin él, la rampa de la semana o 1).
  * PURO: sin BD ni reloj; usable desde cliente.
  */
 
@@ -32,6 +33,8 @@ export interface EntradaRepartoDeLaSemana {
     horas_total: number;
     /** Rampa intra-bloque por deporte (`SemanaMapa.factor_horas`); ausente = 1. */
     factor_horas?: Partial<Record<Discipline, number>>;
+    /** El factor de la larga por deporte (`SemanaMapa.factor_larga`); ausente = `factor_horas`. */
+    factor_larga?: Partial<Record<Discipline, number>>;
   };
   /**
    * Distancia de la carrera objetivo (`MapaTemporada.distancia_referencia`);
@@ -43,6 +46,43 @@ export interface EntradaRepartoDeLaSemana {
   loadWeeksInBlock: number;
   /** `deload_factor` del bloque (el ajuste del entrenador), o `null`. */
   ajusteDeDescarga: number | null;
+}
+
+/**
+ * La semana de carga MEDIA del bloque para cada deporte (factor de horas 1):
+ * sus horas (las de esta semana ÷ su `factor_horas`) y su larga. Es donde las
+ * sesiones que no crecen (`crecenConLaSemana`, mini-semana-horas.ts) toman su
+ * duración, para que un regenerativo dure lo mismo todas las semanas del
+ * bloque. Sin `factor_horas`, la propia semana (nada que corregir).
+ */
+function semanaDeReferencia(
+  e: EntradaRepartoDeLaSemana,
+  sesiones: readonly SesionTipo[],
+  modality: ReturnType<typeof resolveModality>,
+  distance: EventDistance,
+): { presupuestoPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>>; largaPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>> } {
+  const presupuestoPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>> = {};
+  const largaPorDeporteS: Partial<Record<DisciplinaDeLaMiniSemana, number>> = {};
+  for (const d of DEPORTES) {
+    const h = e.semana.horas[d];
+    if (!(h > 0)) continue;
+    const f = e.semana.factor_horas?.[d];
+    const hRef = f != null && Number.isFinite(f) && f > 0 ? h / f : h;
+    presupuestoPorDeporteS[d] = Math.round(hRef * 3600);
+    const delDeporte = sesiones.filter((s) => s.disciplina === d);
+    if (!delDeporte.some((s) => s.tipo === "larga" && s.duracionS == null)) continue;
+    const larga = resolveLongSessionDuration({
+      modality,
+      distance,
+      discipline: d,
+      phase: e.fase,
+      weekly_discipline_hours: hRef,
+      weekly_sessions: delDeporte.length,
+      micro_type_factor: 1,
+    });
+    if (larga > 0) largaPorDeporteS[d] = larga;
+  }
+  return { presupuestoPorDeporteS, largaPorDeporteS };
 }
 
 /**
@@ -71,7 +111,7 @@ export function repartoDeLaSemana(e: EntradaRepartoDeLaSemana): RepartoDeHoras |
       phase: e.fase,
       weekly_discipline_hours: h,
       weekly_sessions: delDeporte.length,
-      micro_type_factor: e.semana.factor_horas?.[d] ?? null,
+      micro_type_factor: e.semana.factor_larga?.[d] ?? e.semana.factor_horas?.[d] ?? null,
     });
     if (larga > 0) largaPorDeporteS[d] = larga;
   }
@@ -82,6 +122,7 @@ export function repartoDeLaSemana(e: EntradaRepartoDeLaSemana): RepartoDeHoras |
     presupuestoTotalS,
     presupuestoPorDeporteS,
     largaPorDeporteS,
+    referencia: semanaDeReferencia(e, sesiones, modality, distance),
     descarga: e.descarga ? { factor: factorDeDescarga(e.loadWeeksInBlock, e.ajusteDeDescarga) } : null,
   });
 }
