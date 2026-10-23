@@ -6,6 +6,11 @@ const nextConfig: NextConfig = {
   // pesadas del coach (roster, PMC, biblioteca) con invalidación granular.
   cacheComponents: true,
 
+  // Next 16.3+ pide decidir el Partial Prefetching junto a Cache Components.
+  // `false` conserva el prefetch de antes (por enlace), el que la app tenía
+  // con 16.2; activarlo cambia qué se precarga y hay que probarlo aparte.
+  partialPrefetching: false,
+
   // Bundle JS más pequeño: tree-shaking agresivo de paquetes con muchos
   // named exports. `lucide-react` ya está optimizado por defecto en Next 16,
   // pero añadir `sonner` evita arrastrar utilidades no usadas.
