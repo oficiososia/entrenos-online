@@ -28,6 +28,7 @@ import { createMcpHandler } from "@modelcontextprotocol/server";
 
 import type { McpSupabase } from "./client";
 import {
+  MCP_MAX_TOOL_INPUT_ELEMENTS,
   MCP_SERVER_NAME,
   MCP_SERVER_VERSION,
   MCP_TOOL_NAMES,
@@ -204,6 +205,25 @@ describe("transporte MCP", () => {
     const result = payload.result as { isError?: boolean; content: Array<{ text: string }> };
     expect(result.isError).toBe(true);
     expect(result.content[0]!.text).toMatch(/disciplina/u);
+  });
+
+  it("unos argumentos con más elementos del tope se cortan antes de la tool", async () => {
+    const enorme = Object.fromEntries(
+      Array.from({ length: MCP_MAX_TOOL_INPUT_ELEMENTS + 1 }, (_, i) => [`k${i}`, i]),
+    );
+    const { payload } = await rpc({
+      jsonrpc: "2.0",
+      id: 4,
+      method: "tools/call",
+      params: {
+        name: "measure_workout",
+        arguments: { disciplina: "carrera", descripcion: "10x4'Z4", ...enorme },
+      },
+    });
+
+    const texto = JSON.stringify(payload);
+    expect(texto).toMatch(/maximum of 256 elements/u);
+    expect(texto).not.toMatch(/volumen_en_zona/u);
   });
 
   it("GET responde 405: no hay sesión MCP que reanudar (stateless)", async () => {

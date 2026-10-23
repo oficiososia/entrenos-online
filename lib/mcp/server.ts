@@ -98,6 +98,16 @@ const fechaSchema = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/u, "Formato YYYY-MM-DD");
 
+/**
+ * Tope de elementos (miembros de objeto + elementos de array, sumados) que
+ * admite el `arguments` de un `tools/call`. Sin tope, un cuerpo enorme y
+ * anidado se recorre entero antes de validar el esquema (DoS GHSA-46jr, que el
+ * SDK 2.3 solo corta si se pone esta opción). Ninguna tool recibe arrays y la
+ * más ancha (`propose_assignment`) tiene 12 campos planos: 256 es holgura de
+ * sobra para lo legítimo y corta lo patológico.
+ */
+export const MCP_MAX_TOOL_INPUT_ELEMENTS = 256;
+
 export interface BuildMcpServerDeps {
   supabase: McpSupabase;
   coachId: string;
@@ -111,6 +121,7 @@ export function buildMcpServer({ supabase, coachId }: BuildMcpServerDeps): McpSe
   const server = new McpServer(
     { name: MCP_SERVER_NAME, version: MCP_SERVER_VERSION },
     {
+      maxToolInputElements: MCP_MAX_TOOL_INPUT_ELEMENTS,
       instructions:
         "Servidor de dominio de Entrenos Online (app de UN entrenador de triatlón). Es de LECTURA + PROPUESTA: puedes leer atletas, planes y catálogo, medir entrenos y generar peldaños, pero NUNCA escribes el calendario. La única escritura es propose_assignment, que crea una propuesta 'pending' que el coach acepta o rechaza en la app. Empieza por describe_domain si no conoces el modelo de datos.",
     },
