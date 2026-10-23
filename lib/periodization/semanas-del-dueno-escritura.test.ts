@@ -13,7 +13,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { borradorEnBlanco, dividirBloque, ponerObjetivo, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
 import { TIEMPOS_PGLITE, bdEnMemoria, clienteDe, type ClienteDePrueba } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { crearPlanDelAtleta } from "@/lib/periodization/mapa-temporada/plan-del-atleta-escritura";
-import { asegurarSemana, asegurarSemanas } from "./semanas-del-dueno-escritura";
+import { asegurarSemana, asegurarSemanas, asegurarSemanasDelDuenoDe, duenoDeLaSemana } from "./semanas-del-dueno-escritura";
 
 vi.setConfig(TIEMPOS_PGLITE);
 
@@ -208,5 +208,31 @@ describe("asegurar semanas en el calendario de un atleta", () => {
 
   it("sin fechas, nada", async () => {
     expect(await asegurarSemanas(sb, ANA_DUENO, [])).toEqual({ ok: true, data: { semanas: [], creadas: 0 } });
+  });
+});
+
+describe("asegurar desde una semana (Duplicar semana más allá del fin)", () => {
+  it("el dueño sale de la semana, y las que pasan del fin se crean en su calendario", async () => {
+    const planId = await crear();
+    const [s] = await filas<{ id: string }>(
+      db,
+      `select mc.id from microcycles mc join mesocycles m on m.id = mc.mesocycle_id where m.periodization_id = '${planId}' order by mc.week_start limit 1`,
+    );
+    expect(await duenoDeLaSemana(sb, s!.id)).toEqual({ ok: true, data: ANA_DUENO });
+    const r = await asegurarSemanasDelDuenoDe(sb, s!.id, ["2027-01-04", "2027-01-11", "2027-01-18"]);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.semanas.map((x) => [x.lunes, x.planId])).toEqual([
+      ["2027-01-04", planId],
+      ["2027-01-11", planId],
+      ["2027-01-18", planId],
+    ]);
+    expect(r.data.creadas).toBe(2);
+  });
+
+  it("una semana que no existe no crea nada", async () => {
+    const r = await asegurarSemanasDelDuenoDe(sb, "30000000-0000-0000-0000-0000000000ff", ["2026-11-02"]);
+    expect(r).toMatchObject({ ok: false });
+    expect(await filas(db, "select id from periodizations")).toEqual([]);
   });
 });

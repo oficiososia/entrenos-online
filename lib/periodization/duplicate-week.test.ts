@@ -5,6 +5,8 @@ import {
   mapDateToTargetWeek,
   buildDuplicatedAssignmentRows,
   pasosRelativosDesdeLaBase,
+  lunesQueFaltan,
+  MAX_SEMANAS_DUPLICAR,
   type CopyableAssignmentFields,
   type SemanaDelPlanParaDuplicar,
 } from "./duplicate-week";
@@ -476,5 +478,33 @@ describe("pasosRelativosDesdeLaBase — una semana de ENTRADA reinicia la escale
   it("sin semanas de ENTRADA no cambia nada", () => {
     const sinEntrada = PLAN.map((s) => ({ ...s, entrada: false }));
     expect(pasosRelativosDesdeLaBase(sinEntrada, "2026-01-05", "2026-02-09")).toBe(5);
+  });
+});
+
+describe("lunesQueFaltan — duplicar más allá del fin crea las semanas (temporada continua)", () => {
+  const plan = [
+    { id: "a", week_start: "2026-10-05" },
+    { id: "b", week_start: "2026-10-12" },
+    { id: "c", week_start: "2026-10-19" },
+  ];
+
+  it("dentro del plan no falta nada", () => {
+    expect(lunesQueFaltan(plan, "a", "b", 2)).toEqual([]);
+  });
+
+  it("pasado el fin, los lunes que no existen, seguidos desde la primera destino", () => {
+    expect(lunesQueFaltan(plan, "a", "b", 4)).toEqual(["2026-10-26", "2026-11-02"]);
+  });
+
+  it("si la origen es la última, desde la semana siguiente a ella", () => {
+    expect(lunesQueFaltan(plan, "c", null, 2)).toEqual(["2026-10-26", "2026-11-02"]);
+  });
+
+  it("nunca más de las del tope", () => {
+    expect(lunesQueFaltan(plan, "c", null, 40)).toHaveLength(MAX_SEMANAS_DUPLICAR);
+  });
+
+  it("una origen desconocida no pide nada", () => {
+    expect(lunesQueFaltan(plan, "x", null, 3)).toEqual([]);
   });
 });

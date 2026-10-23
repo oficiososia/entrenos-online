@@ -38,12 +38,13 @@ import { formatNumber } from "@/lib/format";
  * andaba la miga PULSÁNDOLA, así que medía el `href`, nunca las palabras.
  *
  * El camino verificado pulsando es: Atletas → [ficha del atleta] → pestaña
- * «Periodizaciones» → tarjeta «Próximos eventos» → «Añadir evento» (o
+ * «Carreras» (se llamaba «Periodizaciones» hasta el 23-oct-2026, cuando dejó
+ * de listar planes) → tarjeta «Próximos eventos» → «Añadir evento» (o
  * «Editar») → campo «CTL objetivo». La miga arranca ahora en «Atletas», que
  * es la pantalla de la que CUELGA el destino (`/athletes/<id>?tab=…`), no una
  * pantalla distinta con el mismo nombre.
  */
-const RUTA_EVENTOS = "Atletas → Periodizaciones → Próximos eventos";
+const RUTA_EVENTOS = "Atletas → Carreras → Próximos eventos";
 
 /** Etiqueta y color de cada tipo de semana. */
 const MICROCICLO: Record<
@@ -189,7 +190,7 @@ export function ProyeccionAtpCard({
     );
   }
 
-  const perfil = `/athletes/${athleteId}?tab=periodization`;
+  const perfil = `/athletes/${athleteId}?tab=carreras`;
 
   if (datos.estado === "ctl_no_sostiene") {
     return (

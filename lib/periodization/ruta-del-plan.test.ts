@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { hrefDeVistaDelAtleta } from "./mapa-temporada/vista-del-atleta";
-import { RUTA_TEMPORADA_DEL_EQUIPO, rutaDePlanNuevo, rutaDelPlan } from "./ruta-del-plan";
+import { RUTA_TEMPORADA_DEL_EQUIPO, rutaDelPlan } from "./ruta-del-plan";
 
 const PLAN = "deea0d1f-7942-480f-a626-a2452b8d1fe2";
 const ATLETA = "f9c80290-70b2-4c30-8bfd-158a38746fd5";
@@ -28,10 +28,5 @@ describe("rutaDelPlan", () => {
     expect(rutaDelPlan({ id: PLAN, athleteId: ATLETA, groupId: GRUPO })).toBe(`/athletes/${ATLETA}/temporada?plan=${PLAN}`);
     expect(rutaDelPlan({ id: PLAN })).toBe("/athletes?vista=temporada");
     expect(rutaDelPlan({ id: PLAN, athleteId: null, groupId: null })).toBe(RUTA_TEMPORADA_DEL_EQUIPO);
-  });
-
-  it("un plan nuevo se empieza en el borrador del mapa del atleta", () => {
-    expect(rutaDePlanNuevo(ATLETA)).toBe(`/athletes/${ATLETA}/temporada?nuevo=1`);
-    expect(rutaDePlanNuevo(null)).toBe("/athletes?vista=temporada");
   });
 });

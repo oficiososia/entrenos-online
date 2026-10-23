@@ -21,6 +21,13 @@
  * proyecta con la misma función. «Reemplazar» salta sus semanas; borrar
  * también lo suyo es otra opción con su propia confirmación. La lógica vive en
  * lib/periodization/duplicar-semanas.ts.
+ *
+ * LA TEMPORADA CONTINUA (23-oct-2026): el destino puede pasar del fin, hasta
+ * `MAX_SEMANAS_DUPLICAR`, como en el grupo. Las semanas destino que aún no
+ * existen (`lunesQueFaltan`) se crean solas, vacías y sin bloque
+ * (`asegurarSemanasDesdeLaSemanaAction` → `asegurarSemanas`, el único camino),
+ * y la página se vuelve a leer. Las que nacen en la temporada siguiente (otro
+ * contenedor) no son de este plan: no reciben copia.
  */
 
 import * as React from "react";
@@ -48,11 +55,12 @@ import {
 } from "@/components/ui/select";
 import { Switch } from "@/components/ui/switch";
 import { formatShortDate } from "@/lib/periodization/utils";
-import { MAX_SEMANAS_DUPLICAR as MAX_SEMANAS, semanasSeguidas } from "@/lib/periodization/duplicate-week";
+import { MAX_SEMANAS_DUPLICAR as MAX_SEMANAS, lunesQueFaltan, semanasSeguidas } from "@/lib/periodization/duplicate-week";
 import {
   duplicateMicrocycleAssignments,
   previewDuplicateWeeks,
 } from "@/app/(app)/periodization/actions";
+import { asegurarSemanasDesdeLaSemanaAction } from "@/app/(app)/periodization/semanas-actions";
 import type {
   EleccionDeSesion,
   PrevisualizacionSemana,
@@ -122,19 +130,40 @@ export function DuplicateWeekDialog({
     const sourceIdx = allMicrocycles.findIndex((m) => m.id === sourceMicrocycleId);
     const next = sourceIdx >= 0 ? allMicrocycles[sourceIdx + 1] : undefined;
     if (initialTargetId && targets.some((t) => t.id === initialTargetId)) return initialTargetId;
-    return next?.id ?? targets[0]?.id ?? "";
+    // Sin siguiente en el plan, la que viene, que se crea (temporada continua): "".
+    return next?.id ?? "";
   }, [allMicrocycles, sourceMicrocycleId, targets, initialTargetId]);
 
   const [targetId, setTargetId] = React.useState(defaultTargetId);
   // Derivado en cada render: si la elegida ya no existe, cae al default.
   const effectiveTargetId = targets.some((t) => t.id === targetId) ? targetId : defaultTargetId;
 
-  /** Cuántas semanas caben desde la primera elegida hasta el final del plan. */
-  const maxCuantas = React.useMemo(() => {
-    const i = targets.findIndex((t) => t.id === effectiveTargetId);
-    return i < 0 ? 1 : Math.max(1, Math.min(MAX_SEMANAS, targets.length - i));
-  }, [targets, effectiveTargetId]);
+  // La temporada es continua: no hay fin del plan que acote cuántas.
+  const maxCuantas = MAX_SEMANAS;
   const cuantasEfectivas = Math.min(cuantas, maxCuantas);
+
+  /** Las semanas destino que el plan aún no tiene: se crean al abrir o al pedir más. */
+  const faltan = React.useMemo(
+    () => lunesQueFaltan(allMicrocycles, sourceMicrocycleId, effectiveTargetId || null, cuantasEfectivas),
+    [allMicrocycles, sourceMicrocycleId, effectiveTargetId, cuantasEfectivas],
+  );
+  const claveFaltan = faltan.join(",");
+  /** Lo ya pedido: una semana que nace en otro contenedor no vuelve a pedirse. */
+  const pedidas = React.useRef(new Set<string>());
+  const [asegurando, startAsegurar] = React.useTransition();
+  React.useEffect(() => {
+    if (!open || !claveFaltan || pedidas.current.has(claveFaltan)) return;
+    pedidas.current.add(claveFaltan);
+    startAsegurar(async () => {
+      try {
+        const r = await asegurarSemanasDesdeLaSemanaAction(sourceMicrocycleId, claveFaltan.split(","));
+        if (!r.ok) toast.error(r.error);
+        else if (r.data.creadas > 0) router.refresh();
+      } catch {
+        toast.error("Sin conexión con el servidor.");
+      }
+    });
+  }, [open, claveFaltan, sourceMicrocycleId, router]);
 
   const destinos = React.useMemo(
     () => semanasSeguidas(targets, effectiveTargetId, cuantasEfectivas),
@@ -212,7 +241,7 @@ export function DuplicateWeekDialog({
   // Al cambiar un peldaño se sigue viendo la tabla anterior mientras llega la
   // nueva (mismas semanas, mismo «Progresar»): sin parpadeo en cada elección.
   const mostrado = resultado?.base === claveBase ? resultado : null;
-  const cargando = open && destinos.length > 0 && vigente == null;
+  const cargando = open && (asegurando || (destinos.length > 0 && vigente == null));
   const semanasPrevias = mostrado?.semanas ?? [];
 
   /**
@@ -293,8 +322,6 @@ export function DuplicateWeekDialog({
     });
   }
 
-  if (targets.length === 0) return null;
-
   return (
     <Dialog
       open={open}
@@ -341,7 +368,9 @@ export function DuplicateWeekDialog({
                   <SelectValue placeholder="Elige una semana">
                     {(() => {
                       const t = targets.find((x) => x.id === effectiveTargetId);
-                      return t ? `Semana del ${formatShortDate(t.week_start)}` : null;
+                      if (t) return `Semana del ${formatShortDate(t.week_start)}`;
+                      // La origen es la última: la siguiente se está creando.
+                      return faltan[0] ? `Semana del ${formatShortDate(faltan[0])}` : null;
                     })()}
                   </SelectValue>
                 </SelectTrigger>

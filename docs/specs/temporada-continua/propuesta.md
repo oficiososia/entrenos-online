@@ -299,7 +299,14 @@ la cuenta real ni he creado cuentas.
 
 ### 5.3 · Lo que queda
 
-- «Duplicar semana» del ATLETA: el destino se elige entre semanas que ya existen (ids); para ir más allá del fin hay que cambiar ese selector.
-- Más entradas a «plan nuevo» fuera de la temporada: el botón «Plan nuevo» de la ficha del atleta (`app/(app)/athletes/[id]/page.tsx`), el de la paleta de comandos y `/periodization/nueva`; y la cabecera de la temporada del atleta (nombre del plan en «Plan», exportar el plan).
-- La tabla del mapa sigue siendo la de UN contenedor: al cruzar el 1-nov se ve la temporada nueva, no las dos seguidas.
+- La tabla del mapa sigue siendo la de UN contenedor: al cruzar el 1-nov se ve la temporada nueva, no las dos seguidas. Y el MES que cruza (noviembre abre con la semana del 26-oct, del contenedor anterior) pinta esa semana como «sin semana», con un «＋» que no la trae (ya existe en el otro contenedor).
+
+Hecho el 23-oct-2026 (segunda tanda):
+
+| Qué | Cómo |
+|---|---|
+| «Duplicar semana» del ATLETA | Hasta 12 semanas siempre, como el del grupo: las destino que no existen (`lunesQueFaltan`, `lib/periodization/duplicate-week.ts`) se crean solas antes de la vista previa (`asegurarSemanasDesdeLaSemanaAction` → `asegurarSemanasDelDuenoDe`, con el dueño sacado de la semana origen). En la última semana del plan también hay «Duplicar»: crea la siguiente. Las que nacen en la temporada siguiente no reciben copia. |
+| Entradas a «plan nuevo» | Fuera: el botón «Plan nuevo» de la ficha del atleta, el de la paleta de comandos y `rutaDePlanNuevo`. `/periodization/nueva` redirige como `/periodization` (a la temporada del atleta o del equipo, sin borrador). |
+| Ficha del atleta | Sin lista de planes: la pestaña «Periodizaciones» pasa a «Carreras» (próximos eventos y temporadas pasadas) y hay una pestaña «Temporada» que lleva directa a `/athletes/[id]/temporada`. Fuera `fetchPeriodizationsByAthlete` y `periodization-list-card.tsx`. |
+| Cabecera de la temporada del atleta | Sin «Plan» (nombre): fuera `editar-plan.tsx`, `renombrarPlanDelAtleta*`. Quedan, discretos: «.zwo» y «CSV» (exportan la temporada abierta) y «Borrar temporada» (dos pulsaciones, `borrar-temporada.tsx`). |
 - `plan-template-apply-dialog.tsx` («Termina en la fecha del evento A») es de las plantillas, no del plan: no se ha tocado.

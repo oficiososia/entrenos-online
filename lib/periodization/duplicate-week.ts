@@ -6,7 +6,7 @@
  * Lo llaman app/(app)/periodization/actions.ts y lib/periodization/clone-periodization.ts.
  * Es módulo plano, sin server-only, para testearlo sin Supabase.
  */
-import { addDays, formatDate, parseDate } from "./utils";
+import { addDays, formatDate, parseDate, shiftIso } from "./utils";
 
 /**
  * duplicate-week.ts — lógica PURA de "Duplicar semana" (Fase 1 de "autoría
@@ -254,6 +254,28 @@ export function semanasSeguidas(
 }
 
 /**
+ * LA TEMPORADA CONTINUA (23-oct-2026): los lunes de las `n` semanas destino
+ * que el plan AÚN NO TIENE, para crearlas antes de duplicar (con
+ * `asegurarSemanas`, el único camino). Las destino son las `n` seguidas desde
+ * `primeraId`; sin ella (la origen es la última del plan), desde la semana
+ * siguiente a la origen. PURA. `n` se acota a `MAX_SEMANAS_DUPLICAR`.
+ */
+export function lunesQueFaltan(
+  semanas: readonly Pick<SemanaDelPlanParaDuplicar, "id" | "week_start">[],
+  origenId: string,
+  primeraId: string | null,
+  n: number,
+): string[] {
+  const primera = primeraId ? semanas.find((s) => s.id === primeraId) : undefined;
+  const origen = semanas.find((s) => s.id === origenId);
+  const desde = primera?.week_start ?? (origen ? shiftIso(origen.week_start, 7) : null);
+  if (!desde) return [];
+  const cuantas = Math.min(MAX_SEMANAS_DUPLICAR, Math.max(1, Math.floor(Number.isFinite(n) ? n : 1)));
+  const hay = new Set(semanas.map((s) => s.week_start));
+  return Array.from({ length: cuantas }, (_, k) => shiftIso(desde, 7 * k)).filter((l) => !hay.has(l));
+}
+
+/**
  * PELDAÑOS QUE SUBE la semana destino respecto de la semana base, cuando se
  * pega en varias semanas seguidas con «Progresar los entrenos». PURA.
  *
@@ -275,8 +297,8 @@ export function semanasSeguidas(
  *    En ella, +0 (el peldaño base); las semanas de carga que siguen cuentan
  *    desde ella: +1, +2… Manda la más reciente entre ella y el inicio del
  *    bloque del destino. El TECHO no se decide aquí: lo pone la escalera
- * (`stepLadderByIndex` acota al último peldaño de la familia; la rampa por
- * dureza, a la ventana de la fase).
+ * (`siguientePeldano`, siguiente-peldano.ts: cuando no queda nada suyo que
+ * suba, se repite).
  *
  * Un destino ANTERIOR a la base (pegar hacia atrás) son 0 pasos: su peldaño
  * exacto. Es el mismo número para una sola semana que para doce, así que pegar

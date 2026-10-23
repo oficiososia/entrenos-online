@@ -7,7 +7,7 @@ import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { TablaTemporadasPasadas } from "@/components/athletes/temporadas-pasadas/tabla-temporadas-pasadas";
 
 /**
- * «Temporadas pasadas» en la pestaña Periodizaciones de la ficha (server
+ * «Temporadas pasadas» en la pestaña Carreras de la ficha (server
  * component): lee sus temporadas del corpus (`leerTemporadasPasadas`) y las
  * pinta (`TablaTemporadasPasadas`).
  *

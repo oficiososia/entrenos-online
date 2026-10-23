@@ -2,9 +2,9 @@
  * plan-del-atleta-escritura.ts — Crear el plan de UN ATLETA desde el borrador
  * del mapa de temporada y cambiar los bloques de uno que ya existe (vista
  * previa → guardar → deshacer), deshacer la creación de uno recién creado, y
- * lo único del plan que el mapa no edita: su nombre y borrarlo entero
- * (`renombrarPlanDelAtleta`, `borrarPlanDelAtleta`; hasta el 15-oct-2026 lo
- * hacía el diálogo «Editar» de la pantalla del plan).
+ * borrarlo entero (`borrarPlanDelAtleta`, «Borrar temporada» en su cabecera).
+ * El nombre ya no se edita: desde el 23-oct-2026 el plan es un contenedor
+ * invisible por temporada.
  * El gemelo de `lib/grupos/bloques-del-plan-escritura.ts` para el atleta.
  *
  * Reglas del entrenador (14-oct-2026) y dónde se cumplen:
@@ -348,21 +348,6 @@ export async function deshacerCreacionDelAtleta(supabase: SupabaseLike, planId: 
   const { error } = await supabase.from("periodizations").delete().eq("id", planId);
   if (error) return fallo(error, "borrar el plan");
   return { ok: true, data: { nombre: antes.data.nombre } };
-}
-
-/** Cambia el nombre de un plan: lo único del plan, además de borrarlo, que el mapa no edita. */
-export async function renombrarPlanDelAtleta(
-  supabase: SupabaseLike,
-  planId: string,
-  nombre: string,
-): Promise<ResultadoDelAtleta<{ nombre: string }>> {
-  const limpio = nombre.trim();
-  if (limpio.length === 0) return { ok: false, error: "El nombre no puede quedar vacío." };
-  if (limpio.length > 120) return { ok: false, error: "El nombre es demasiado largo (120 como mucho)." };
-  const { data, error } = await supabase.from("periodizations").update({ name: limpio }).eq("id", planId).select("id");
-  if (error) return fallo(error, "cambiar el nombre del plan");
-  if (!data || (data as unknown[]).length === 0) return { ok: false, error: "No se encontró el plan (o no es tuyo)." };
-  return { ok: true, data: { nombre: limpio } };
 }
 
 /**

@@ -7,9 +7,8 @@
  * el plan y su mapa. Las gemelas del grupo están en
  * `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
  *
- * Además, lo único del plan que el mapa no edita: su nombre
- * (`renombrarPlanDelAtletaAction`) y borrarlo (`borrarPlanDelAtletaAction`),
- * desde «Plan» en la cabecera de la temporada.
+ * Además, borrar el plan entero (`borrarPlanDelAtletaAction`), desde «Borrar
+ * temporada» en la cabecera de la temporada.
  *
  * Crear un plan nunca escribe de un clic: la pantalla enseña antes
  * `vistaPreviaDeCreacionAction` y solo «Crear el plan» llama a
@@ -33,7 +32,6 @@ import {
   crearPlanDelAtleta,
   deshacerCreacionDelAtleta,
   guardarBloquesDelAtleta,
-  renombrarPlanDelAtleta,
   vistaPreviaDeBloquesDelAtleta,
   vistaPreviaDeCreacion,
   type BloquesDelAtletaGuardados,
@@ -134,18 +132,6 @@ export async function deshacerCreacionDelAtletaAction(planId: string): Promise<R
     revalidatePath("/athletes", "page");
     revalidatePath("/athletes/[id]", "page");
   }
-  return r;
-}
-
-/** Cambia el nombre del plan. */
-export async function renombrarPlanDelAtletaAction(planId: string, nombre: string): Promise<ResultadoDelAtleta<{ nombre: string }>> {
-  await requireUser();
-  const p = UUID.safeParse(planId);
-  if (!p.success) return { ok: false, error: "Plan no válido." };
-  if (typeof nombre !== "string") return { ok: false, error: "Nombre no válido." };
-  const supabase = await createClient();
-  const r = await renombrarPlanDelAtleta(supabase, p.data, nombre);
-  if (r.ok) revalidarPlan();
   return r;
 }
 

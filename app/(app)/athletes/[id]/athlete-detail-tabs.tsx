@@ -13,11 +13,11 @@
  * La cabecera del atleta (`header`) va en la MISMA línea que las pestañas: una
  * fila en vez de tres, para que la ficha quepa en una pantalla de portátil.
  *
- * «Análisis y carga» es la cuarta pestaña del mismo control, pero su contenido
- * pesa (PMC, actividades, curvas) y vive en su propia ruta
- * `/athletes/[id]/analysis`: la pestaña NAVEGA allí, y esa página pinta esta
- * misma cabecera con la pestaña marcada (`AthleteAnalysisTabs`), de modo que
- * se lee como parte de la ficha y no como otra pantalla.
+ * «Temporada» y «Análisis y carga» son pestañas del mismo control que NAVEGAN
+ * a su propia ruta: la temporada (`/athletes/[id]/temporada`, su mapa y su
+ * calendario, sin lista de planes: la temporada es continua desde el
+ * 23-oct-2026) y el análisis (`/athletes/[id]/analysis`, que pinta esta misma
+ * cabecera con la pestaña marcada, `AthleteAnalysisTabs`).
  */
 
 import * as React from "react";
@@ -29,11 +29,13 @@ import {
   TabsTrigger,
 } from "@/components/ui/tabs";
 
-/** Adónde lleva cada pestaña: las tres primeras son `?tab=` de la ficha. */
-function hrefDePestana(athleteId: string, tab: string): string {
-  return tab === "analysis"
-    ? `/athletes/${athleteId}/analysis`
-    : `/athletes/${athleteId}?tab=${tab}`;
+/** Las pestañas que navegan a su propia ruta (no son `?tab=` de la ficha). */
+const PESTANAS_CON_RUTA = { temporada: "temporada", analysis: "analysis" } as const;
+
+/** Adónde lleva cada pestaña: las demás son `?tab=` de la ficha. */
+export function hrefDePestana(athleteId: string, tab: string): string {
+  const ruta = (PESTANAS_CON_RUTA as Record<string, string>)[tab];
+  return ruta ? `/athletes/${athleteId}/${ruta}` : `/athletes/${athleteId}?tab=${tab}`;
 }
 
 /** Cabecera + pestañas en una fila. Va DENTRO de un `<Tabs>`. */
@@ -44,7 +46,8 @@ function AthleteTabsBar({ header }: { header: React.ReactNode }) {
       <TabsList>
         <TabsTrigger value="overview">Resumen</TabsTrigger>
         <TabsTrigger value="zones">Zonas</TabsTrigger>
-        <TabsTrigger value="periodization">Periodizaciones</TabsTrigger>
+        <TabsTrigger value="carreras">Carreras</TabsTrigger>
+        <TabsTrigger value="temporada">Temporada</TabsTrigger>
         <TabsTrigger value="analysis">Análisis y carga</TabsTrigger>
         {/* TODO Fase 6: Próximas sesiones — oculto hasta implementar */}
       </TabsList>
@@ -58,7 +61,8 @@ interface AthleteDetailTabsProps {
   header: React.ReactNode;
   overviewContent: React.ReactNode;
   zonesContent: React.ReactNode;
-  periodizationContent: React.ReactNode;
+  /** Sus carreras (próximos eventos) y sus temporadas pasadas. */
+  carrerasContent: React.ReactNode;
 }
 
 export function AthleteDetailTabs({
@@ -66,12 +70,12 @@ export function AthleteDetailTabs({
   header,
   overviewContent,
   zonesContent,
-  periodizationContent,
+  carrerasContent,
 }: AthleteDetailTabsProps) {
   const searchParams = useSearchParams();
   const router = useRouter();
 
-  const VALID_TABS = ["overview", "zones", "periodization"] as const;
+  const VALID_TABS = ["overview", "zones", "carreras"] as const;
   type TabValue = (typeof VALID_TABS)[number];
 
   const rawTab = searchParams.get("tab") ?? "overview";
@@ -80,7 +84,7 @@ export function AthleteDetailTabs({
     : "overview";
 
   function handleTabChange(value: string) {
-    if (value === "analysis") {
+    if (value in PESTANAS_CON_RUTA) {
       router.push(hrefDePestana(athleteId, value));
       return;
     }
@@ -101,8 +105,8 @@ export function AthleteDetailTabs({
         {zonesContent}
       </TabsContent>
 
-      <TabsContent value="periodization" className="pt-2">
-        {periodizationContent}
+      <TabsContent value="carreras" className="pt-2">
+        {carrerasContent}
       </TabsContent>
     </Tabs>
   );
@@ -110,8 +114,8 @@ export function AthleteDetailTabs({
 
 /**
  * La misma cabecera y las mismas pestañas para la página de análisis
- * (`/athletes/[id]/analysis`), con «Análisis y carga» marcada. Las otras tres
- * llevan de vuelta a la ficha, a su pestaña.
+ * (`/athletes/[id]/analysis`), con «Análisis y carga» marcada. Las demás
+ * llevan de vuelta a la ficha, a su pestaña (o a la temporada).
  */
 export function AthleteAnalysisTabs({
   athleteId,

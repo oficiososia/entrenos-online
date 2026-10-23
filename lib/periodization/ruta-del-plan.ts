@@ -11,8 +11,8 @@
  *     `/athletes/grupos/<g>?tab=temporada&plan=<id>`;
  *   · sin dueño conocido → la temporada del equipo (`/athletes?vista=temporada`).
  *
- * Y el alta de un plan nuevo, que es el borrador del mapa del atleta
- * (`?nuevo=1`) o, sin atleta, la temporada del equipo.
+ * No hay alta de plan (23-oct-2026, la temporada continua): las semanas se
+ * crean solas al abrir el calendario.
  *
  * Puro (cliente y servidor). Lo usan todos los enlaces a un plan (ficha del
  * atleta, inicio, buscador global, paleta de comandos, clonar, plantillas,
@@ -40,9 +40,4 @@ export function rutaDelPlan(plan: PlanConDueno, opts: { vista?: VistaDelAtleta }
     return `/athletes/grupos/${plan.groupId}?${p.toString()}`;
   }
   return RUTA_TEMPORADA_DEL_EQUIPO;
-}
-
-/** Dónde se empieza un plan nuevo: el borrador del mapa del atleta o, sin él, la temporada del equipo. */
-export function rutaDePlanNuevo(athleteId?: string | null): string {
-  return athleteId ? `/athletes/${athleteId}/temporada?nuevo=1` : RUTA_TEMPORADA_DEL_EQUIPO;
 }

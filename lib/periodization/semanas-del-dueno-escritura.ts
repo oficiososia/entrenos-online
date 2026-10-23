@@ -20,7 +20,8 @@
  * `crearPlanDelGrupo` / `crearPlanDelAtleta`. Nunca quita nada.
  *
  * Lo llaman las server actions de la temporada (pasar de mes, poner en un día
- * sin semana: `app/(app)/periodization/semanas-actions.ts`), «Aplicar» del
+ * sin semana, «Duplicar semana» del atleta más allá del fin —
+ * `asegurarSemanasDelDuenoDe`: `app/(app)/periodization/semanas-actions.ts`), «Aplicar» del
  * grupo (las semanas de sus huecos en el plan de cada atleta) y la importación
  * de lo planificado de TP. Cliente estructural; RLS decide qué es del
  * entrenador. Lo prueba `semanas-del-dueno-escritura.test.ts`.
@@ -181,4 +182,41 @@ export async function asegurarSemana(
   const r = await asegurarSemanas(supabase, dueno, [fecha]);
   if (!r.ok) return r;
   return { ok: true, data: { ...r.data.semanas[0]!, creada: r.data.creadas > 0 } };
+}
+
+/** De quién es el calendario de la semana `microcycleId` (su plan es de un grupo o de un atleta). */
+export async function duenoDeLaSemana(
+  supabase: SupabaseLike,
+  microcycleId: string,
+): Promise<{ ok: true; data: DuenoDelCalendario | null } | { ok: false; error: string }> {
+  const { data: mc, error: e1 } = await supabase.from("microcycles").select("id, mesocycle_id").eq("id", microcycleId).maybeSingle();
+  if (e1) return fallo(e1, "leer la semana");
+  const mesoId = (mc as { mesocycle_id?: string } | null)?.mesocycle_id;
+  if (!mesoId) return { ok: true, data: null };
+  const { data: meso, error: e2 } = await supabase.from("mesocycles").select("id, periodization_id").eq("id", mesoId).maybeSingle();
+  if (e2) return fallo(e2, "leer el bloque");
+  const planId = (meso as { periodization_id?: string } | null)?.periodization_id;
+  if (!planId) return { ok: true, data: null };
+  const { data: plan, error: e3 } = await supabase.from("periodizations").select("id, athlete_id, group_id").eq("id", planId).maybeSingle();
+  if (e3) return fallo(e3, "leer el plan");
+  const p = plan as { athlete_id?: string | null; group_id?: string | null } | null;
+  if (p?.group_id) return { ok: true, data: { tipo: "grupo", id: p.group_id } };
+  if (p?.athlete_id) return { ok: true, data: { tipo: "atleta", id: p.athlete_id } };
+  return { ok: true, data: null };
+}
+
+/**
+ * `asegurarSemanas` en el calendario del dueño de la semana `microcycleId`:
+ * «Duplicar semana» del atleta, cuyas semanas destino pasan del fin (la
+ * pantalla no tiene a mano el dueño, solo la semana origen).
+ */
+export async function asegurarSemanasDelDuenoDe(
+  supabase: SupabaseLike,
+  microcycleId: string,
+  fechas: readonly string[],
+): Promise<ResultadoDeSemanas> {
+  const d = await duenoDeLaSemana(supabase, microcycleId);
+  if (!d.ok) return d;
+  if (!d.data) return { ok: false, error: "No se encontró la semana (o no es tuya)." };
+  return asegurarSemanas(supabase, d.data, fechas);
 }

@@ -32,13 +32,11 @@ import {
   ETIQUETA_MODALIDAD_FICHA,
   esModalidadFicha,
 } from "@/lib/periodization/modalidad";
-import { PeriodizationListCard } from "@/components/periodization/periodization-list-card";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
-import { ReadErrorBanner } from "@/components/errores/read-error-banner";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { AthleteDetailTabs } from "./athlete-detail-tabs";
@@ -55,7 +53,6 @@ import { fetchAthleteWithFieldOrigins } from "@/lib/athletes/field-actions";
 import { fetchAthleteFicha } from "@/lib/athletes/injuries-queries";
 import { leerContextoDeLesiones } from "@/lib/athletes/lesiones/lesiones-queries";
 import { todayIso } from "@/lib/periodization/utils";
-import { fetchPeriodizationsByAthlete } from "@/lib/periodization/queries";
 import { fetchGoalEventsByAthlete } from "@/lib/periodization/goal-events-queries";
 import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
@@ -70,7 +67,6 @@ import { TecnicaNatacionCard } from "@/components/athletes/tecnica-natacion-card
 import { cargaDeLaDisciplina } from "@/lib/athletes/threshold-sync";
 import { sugerenciaParaFicha, sugerirNivel } from "@/lib/athletes/sugerir-nivel";
 import { formatCyclingPower, formatNumber, formatPace } from "@/lib/format";
-import { CalendarRange } from "lucide-react";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
@@ -85,7 +81,6 @@ import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import { diasDelAtleta, horasDelAtleta, textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
-import { rutaDePlanNuevo } from "@/lib/periodization/ruta-del-plan";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
 
@@ -122,7 +117,6 @@ export default async function AthleteProfilePage({
     disciplines,
     levelIdToN,
     thresholds,
-    periodizacionesRes,
     athleteZones,
     physiology,
     goalEvents,
@@ -141,7 +135,6 @@ export default async function AthleteProfilePage({
     fetchDisciplines(),
     fetchLevelIdToN(),
     fetchLevelThresholds(),
-    fetchPeriodizationsByAthlete(id),
     getAthleteZones(id),
     /* UMBRALES DEL ATLETA. El `error` se tiraba al destructurar, así que un
        fallo de lectura dejaba los seis campos a `null` y la ficha decía «Sin
@@ -205,7 +198,6 @@ export default async function AthleteProfilePage({
       .catch(() => null),
   ]);
 
-  const periodizations = periodizacionesRes.rows;
   const fieldOrigins = fieldOriginsResult?.field_origins ?? {};
 
   if (!athlete) {
@@ -784,7 +776,7 @@ export default async function AthleteProfilePage({
             </Card>
           </div>
         }
-        periodizationContent={
+        carrerasContent={
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
@@ -820,74 +812,6 @@ export default async function AthleteProfilePage({
             </Card>
 
             <TemporadasPasadasDeLaFicha athleteId={athlete.id} coachId={user.id} />
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-sm text-muted-foreground">
-                {periodizacionesRes.readError ? (
-                  <span className="text-red-700 dark:text-red-300">
-                    No se pudo contar sus periodizaciones
-                  </span>
-                ) : (
-                  <>
-                    <span className="font-mono tabular-nums text-foreground">
-                      {periodizations.length}
-                    </span>{" "}
-                    periodizaciones para este atleta
-                  </>
-                )}
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  render={<Link href={`/athletes/${athlete.id}/temporada`} />}
-                >
-                  Temporada
-                </Button>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  render={<Link href={rutaDePlanNuevo(athlete.id)} />}
-                >
-                  <CalendarRange aria-hidden="true" />
-                  Plan nuevo
-                </Button>
-              </div>
-            </div>
-            {/* «Sin periodizaciones todavía» SOLO cuando el vacío está
-                confirmado. Con la lectura caída ese cartel —y su «crea un
-                plan para empezar»— se lo dice a un atleta que quizá tiene el
-                plan en marcha; es la misma avería que tenía la lista de
-                planes, un nivel más abajo. */}
-            {periodizacionesRes.readError ? (
-              <ReadErrorBanner
-                titulo="No se pudieron leer sus periodizaciones"
-                queNoConcluir={
-                  <>
-                    <strong>No significa que no tenga plan</strong> — no se
-                    pudo confirmar. No le crees uno nuevo hasta reintentar.
-                  </>
-                }
-              />
-            ) : periodizations.length === 0 ? (
-              <Card>
-                <CardContent className="flex flex-col items-center gap-2 py-12 text-center">
-                  <CalendarRange
-                    className="size-8 text-muted-foreground"
-                    aria-hidden="true"
-                  />
-                  <p className="text-sm font-medium text-foreground">
-                    Sin periodizaciones todavía.
-                  </p>
-                </CardContent>
-              </Card>
-            ) : (
-              <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
-                {periodizations.map((p) => (
-                  <PeriodizationListCard key={p.id} row={p} />
-                ))}
-              </div>
-            )}
           </div>
         }
       />

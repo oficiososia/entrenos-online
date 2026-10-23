@@ -24,7 +24,7 @@ import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-d
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { MasDelPlan } from "@/components/periodization/mas-del-plan";
-import { EditarPlan } from "@/components/periodization/mapa-temporada/editar-plan";
+import { BorrarTemporada } from "@/components/periodization/mapa-temporada/borrar-temporada";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import {
@@ -66,9 +66,11 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * equipo (`/athletes?vista=temporada`). La vista va en la URL
  * (`vista-del-atleta.ts`) y cada lado solo lee lo suyo.
  *
- * Cabecera, con un plan abierto: «Plan» (su nombre y borrarlo, lo único que
- * el mapa no edita), exportar el plan (.zwo y CSV) y «Más», las funciones en
- * reserva que el entrenador haya encendido (`lib/periodization/reserva-del-plan.ts`).
+ * Cabecera, con una temporada abierta: «Más», las funciones en reserva que el
+ * entrenador haya encendido (`lib/periodization/reserva-del-plan.ts`), y,
+ * discretas, exportarla (.zwo para TrainingPeaks y la hoja CSV) y borrarla.
+ * El plan es un contenedor invisible (23-oct-2026): ni su nombre ni «plan
+ * nuevo» salen aquí.
  */
 export default async function TemporadaDelAtletaPage({
   params,
@@ -162,22 +164,24 @@ export default async function TemporadaDelAtletaPage({
               ) : null}
               {planAbierto ? (
                 <>
-                  <EditarPlan planId={planAbierto.id} athleteId={id} nombre={planAbierto.nombre} />
+                  <MasDelPlan entradas={mas} />
                   <ZwoExportButton
                     type="periodization"
                     periodizationId={planAbierto.id}
-                    label="Exportar plan (.zwo)"
+                    label=".zwo"
+                    variant="ghost"
                     size="default"
                     className="min-h-11"
                   />
                   <CsvExportButton
                     type="periodization"
                     periodizationId={planAbierto.id}
-                    label="Exportar plan (CSV)"
+                    label="CSV"
+                    variant="ghost"
                     size="default"
                     className="min-h-11"
                   />
-                  <MasDelPlan entradas={mas} />
+                  <BorrarTemporada planId={planAbierto.id} athleteId={id} />
                 </>
               ) : null}
             </div>

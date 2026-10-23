@@ -16,7 +16,13 @@ import { render, screen, fireEvent, waitFor, within } from "@testing-library/rea
 import type { PrevisualizacionSemana } from "@/lib/periodization/duplicar-semanas"
 import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana"
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn(), push: vi.fn() }) }))
+const refreshMock = vi.fn()
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: refreshMock, push: vi.fn() }) }))
+
+const asegurarMock = vi.fn()
+vi.mock("@/app/(app)/periodization/semanas-actions", () => ({
+  asegurarSemanasDesdeLaSemanaAction: (...a: unknown[]) => asegurarMock(...a),
+}))
 
 const previewMock = vi.fn()
 const duplicateMock = vi.fn()
@@ -125,6 +131,9 @@ function semana(id: string, weekStart: string, workoutId: number): Previsualizac
 }
 
 beforeEach(() => {
+  refreshMock.mockReset()
+  asegurarMock.mockReset()
+  asegurarMock.mockResolvedValue({ ok: true, data: { semanas: [], creadas: 1 } })
   previewMock.mockReset()
   duplicateMock.mockReset()
   panelMock.mockReset()
@@ -276,5 +285,34 @@ describe("DuplicateWeekDialog · el bloque se moldea en la tabla", () => {
     fireEvent.click(within(tabla).getByRole("button", { name: "Ahora no" }))
     await waitFor(() => expect(screen.queryByTestId("diez-niveles")).toBeNull())
     expect(generarDiezMock).not.toHaveBeenCalled()
+  })
+})
+
+describe("DuplicateWeekDialog · más allá del fin (temporada continua)", () => {
+  it("dentro del plan no crea nada", async () => {
+    abrir(false)
+    await waitFor(() => expect(previewMock).toHaveBeenCalled())
+    expect(asegurarMock).not.toHaveBeenCalled()
+  })
+
+  it("pedir más semanas de las que quedan crea las que faltan y vuelve a leer", async () => {
+    abrir(false)
+    fireEvent.click(screen.getByRole("combobox", { name: "Número de semanas" }))
+    fireEvent.click(await screen.findByRole("option", { name: "4" }))
+    await waitFor(() => expect(asegurarMock).toHaveBeenCalledWith("a", ["2026-11-09", "2026-11-16"]))
+    await waitFor(() => expect(refreshMock).toHaveBeenCalled())
+  })
+
+  it("en la última semana del plan sigue habiendo «Duplicar»: crea la siguiente", async () => {
+    render(
+      <DuplicateWeekDialog
+        sourceMicrocycleId="c"
+        sourceWeekStart="2026-11-02"
+        sourceAssignmentsCount={3}
+        allMicrocycles={SEMANAS}
+      />,
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Duplicar semana/ }))
+    await waitFor(() => expect(asegurarMock).toHaveBeenCalledWith("c", ["2026-11-09"]))
   })
 })

@@ -48,7 +48,6 @@ import {
   crearPlanDelAtleta,
   deshacerCreacionDelAtleta,
   guardarBloquesDelAtleta,
-  renombrarPlanDelAtleta,
   vistaPreviaDeBloquesDelAtleta,
   vistaPreviaDeCreacion,
 } from "./plan-del-atleta-escritura";
@@ -597,25 +596,7 @@ describe("las horas de una semana suelta a mano (18-oct-2026): microcycles.plann
   });
 });
 
-describe("lo que el mapa no edita: el nombre del plan y borrarlo", () => {
-  it("renombrar cambia solo el nombre (sin espacios de más) y no toca fechas ni bloques", async () => {
-    const planId = await crear();
-    const antes = await filas(db, `select start_date::text, end_date::text from periodizations where id = '${planId}'`);
-    const bloques = await filas(db, `select id, start_date::text, end_date::text from mesocycles where periodization_id = '${planId}' order by start_date`);
-    expect(await renombrarPlanDelAtleta(sb, planId, "  Ana · Ironman  ")).toEqual({ ok: true, data: { nombre: "Ana · Ironman" } });
-    const [p] = await filas<{ name: string }>(db, `select name from periodizations where id = '${planId}'`);
-    expect(p!.name).toBe("Ana · Ironman");
-    expect(await filas(db, `select start_date::text, end_date::text from periodizations where id = '${planId}'`)).toEqual(antes);
-    expect(await filas(db, `select id, start_date::text, end_date::text from mesocycles where periodization_id = '${planId}' order by start_date`)).toEqual(bloques);
-  });
-
-  it("un nombre vacío no se guarda", async () => {
-    const planId = await crear();
-    expect(await renombrarPlanDelAtleta(sb, planId, "   ")).toMatchObject({ ok: false });
-    const [p] = await filas<{ name: string }>(db, `select name from periodizations where id = '${planId}'`);
-    expect(p!.name).toBe("Ana 26-27");
-  });
-
+describe("borrar la temporada (el plan entero)", () => {
   it("borrar se lleva el plan con sus bloques, semanas y entrenos, y dice de quién era", async () => {
     const planId = await crear();
     await ponerEntreno(planId, "2026-10-19");
@@ -625,9 +606,8 @@ describe("lo que el mapa no edita: el nombre del plan y borrarlo", () => {
     expect(await filas(db, "select id from workout_assignments")).toEqual([]);
   });
 
-  it("un plan que no existe no se borra ni se renombra", async () => {
+  it("un plan que no existe no se borra", async () => {
     const otro = "30000000-0000-0000-0000-0000000000ff";
     expect(await borrarPlanDelAtleta(sb, otro)).toMatchObject({ ok: false });
-    expect(await renombrarPlanDelAtleta(sb, otro, "X")).toMatchObject({ ok: false });
   });
 });

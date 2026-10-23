@@ -2,8 +2,8 @@
  * Consultas server-only de periodización: listas y detalle de periodizaciones, mesociclos, microciclos,
  * asignaciones y sesiones, con los tipos de fila que consumen las pantallas. La lectura de las semanas con
  * sus asignaciones vive en asignaciones-de-semanas-queries.ts (la comparte con el mapa de temporada).
- * Lo llaman app/(app)/periodization/page.tsx, app/(app)/periodization/nueva/page.tsx, app/(app)/periodization/comparar/page.tsx
- * y app/(app)/athletes/[id]/page.tsx.
+ * Lo llaman las pantallas del atleta (app/(app)/athletes/[id]/page.tsx y su temporada), comparar, sesiones,
+ * las APIs de la biblioteca y los componentes de components/periodization (sobre todo por sus tipos).
  */
 import "server-only";
 
@@ -885,80 +885,6 @@ const fetchLevelIdToNMap = cache(
     return map;
   },
 );
-
-/**
- * Periodizations belonging to a single athlete (used in athlete profile).
- *
- * Devuelve `readError` por la misma razón que su hermana de la lista: la ficha
- * del atleta pinta «Sin periodizaciones todavía. Crea un plan para empezar» en
- * cuanto esto sale vacío, y ese cartel, dicho sobre un atleta que SÍ tiene
- * plan, es de los que le hacen crear uno duplicado.
- */
-export async function fetchPeriodizationsByAthlete(
-  athleteId: string,
-): Promise<PeriodizationListResult> {
-  const supabase = await createClient();
-  const phases = await fetchTrainingPhases();
-  const phaseById = new Map(phases.map((p) => [p.id, p] as const));
-
-  const { data, error } = await supabase
-    .from("periodizations")
-    .select(
-      `
-      id, name, start_date, end_date, created_at,
-      athletes!inner ( id, first_name, last_name, weekly_hours_target ),
-      mesocycles ( start_date, end_date, phase_id, weekly_hours_target )
-    `,
-    )
-    .eq("athlete_id", athleteId)
-    .limit(50)
-    .order("start_date", { ascending: false });
-
-  if (error || !data) {
-    if (error) console.error("[fetchPeriodizationsByAthlete]", error);
-    return { rows: [], readError: true, total: null };
-  }
-
-  const today = todayIso();
-  // Las horas que MANDAN (excepción → grupo → ficha) de cada atleta: con grupo,
-  // las del grupo, no las de su ficha. Fail-soft: sin grupos ⇒ la ficha.
-  const conAtleta = (data as unknown as RawListRow[]).filter((r) => r.athletes != null);
-  const pertenencias = await leerPertenenciasDeVarios(supabase, [...new Set(conAtleta.map((r) => r.athletes!.id))]);
-  const rows = conAtleta
-    .map<PeriodizationListRow>((r) => {
-      let current = r.mesocycles.find(
-        (m) => today >= m.start_date && today <= m.end_date,
-      );
-      if (!current) {
-        const upcoming = [...r.mesocycles]
-          .filter((m) => m.start_date >= today)
-          .sort((a, b) => a.start_date.localeCompare(b.start_date));
-        current = upcoming[0];
-      }
-      const phase = current ? phaseById.get(current.phase_id) ?? null : null;
-      return {
-        id: r.id,
-        name: r.name,
-        start_date: r.start_date,
-        end_date: r.end_date,
-        created_at: r.created_at,
-        athlete: {
-          id: r.athletes!.id,
-          first_name: r.athletes!.first_name,
-          last_name: r.athletes!.last_name,
-        },
-        total_days: daysBetween(parseDate(r.start_date), parseDate(r.end_date)),
-        current_phase: phase,
-        weekly_hours_target: horasDelBloque(
-          current?.weekly_hours_target,
-          r.athletes!.weekly_hours_target,
-          pertenencias.get(r.athletes!.id),
-        ).horas,
-      };
-    });
-
-  return { rows, readError: false, total: rows.length };
-}
 
 /** Athletes belonging to the current coach (for selects). */
 export interface CoachAthletesResult {

@@ -116,7 +116,7 @@ function sufijos(tramo: string): string[] {
  *   · «Periodizaciones → Próximos eventos» → ninguna entrada del menú se llama
  *     así (la entrada es «Periodización») y el destino es `/athletes/…`:
  *     HALLAZGO.
- *   · «Atletas → Periodizaciones → Próximos eventos» → «Atletas» es `/athletes`
+ *   · «Atletas → Carreras → Próximos eventos» → «Atletas» es `/athletes`
  *     y el destino cuelga de ahí: correcto.
  */
 async function pantallasDelMenu(page: Page): Promise<Array<{ rotulo: string; href: string }>> {
@@ -284,31 +284,31 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     expect(fichas.length, "debe haber atletas en /athletes").toBeGreaterThan(0);
 
     const ficha = fichas[0]!;
-    await page.goto(`${ficha}?tab=periodization`, {
+    await page.goto(`${ficha}?tab=carreras`, {
       waitUntil: "domcontentloaded",
       timeout: 90_000,
     });
     await page.waitForTimeout(3_500);
 
-    const tabPeriodizaciones = page.getByRole("tab", { name: exacto("Periodizaciones") });
+    const tabCarreras = page.getByRole("tab", { name: exacto("Carreras") });
     await expect(
-      tabPeriodizaciones,
-      "el primer tramo de la miga («Periodizaciones») debe ser una pestaña de la ficha",
+      tabCarreras,
+      "el primer tramo de la miga («Carreras») debe ser una pestaña de la ficha",
     ).toHaveCount(1);
     const estado =
-      (await tabPeriodizaciones.getAttribute("aria-selected")) ??
-      (await tabPeriodizaciones.getAttribute("data-state"));
-    console.log(`[atp] pestaña Periodizaciones: ${estado}`);
+      (await tabCarreras.getAttribute("aria-selected")) ??
+      (await tabCarreras.getAttribute("data-state"));
+    console.log(`[atp] pestaña Carreras: ${estado}`);
     expect(
       estado === "true" || estado === "active",
-      "?tab=periodization debe abrir esa pestaña, no Resumen",
+      "?tab=carreras debe abrir esa pestaña, no Resumen",
     ).toBe(true);
 
     const panel = page.locator('[data-slot="tabs-content"]:visible').last();
     const eventos = tarjeta(panel, "Próximos eventos");
     await expect(
       eventos,
-      "el segundo tramo de la miga («Próximos eventos») debe ser una tarjeta DENTRO de la pestaña Periodizaciones — no basta con que el nombre salga en la página",
+      "el segundo tramo de la miga («Próximos eventos») debe ser una tarjeta DENTRO de la pestaña Carreras — no basta con que el nombre salga en la página",
     ).toHaveCount(1, { timeout: 30_000 });
 
     // El aviso que manda aquí es «no has fijado el CTL objetivo»: la promesa no
@@ -380,7 +380,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
       // y a la tarjeta que nombra.
       for (const miga of conMiga) {
         promesas.push(miga);
-        // La miga puede tener MÁS de dos tramos («Atletas → Periodizaciones →
+        // La miga puede tener MÁS de dos tramos («Atletas → Carreras →
         // Próximos eventos»): el ÚLTIMO nombra la tarjeta, el anterior la
         // pestaña, y el primero la pantalla de la que cuelga todo. Antes se
         // desestructuraban dos a secas y un tercer tramo se perdía en silencio.
@@ -551,7 +551,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     const ficha = hrefsA.find((h) => /^\/athletes\/[0-9a-f-]{36}$/.test(h)) ?? null;
     expect(ficha, "el barrido necesita al menos una ficha de atleta").toBeTruthy();
 
-    for (const tab of ["overview", "zones", "periodization"]) {
+    for (const tab of ["overview", "zones", "carreras"]) {
       await mirar(`${ficha}?tab=${tab}`);
     }
     await mirar(`${ficha}/analysis`);

@@ -86,11 +86,11 @@ describe("/periodization → la temporada del equipo", () => {
   });
 });
 
-describe("/periodization/nueva → el borrador del mapa", () => {
-  it("con atleta, su borrador; sin él, la temporada del equipo", async () => {
+describe("/periodization/nueva → la temporada (ya no hay alta de plan)", () => {
+  it("con atleta, su temporada (sin borrador nuevo); sin él, la temporada del equipo", async () => {
     expect(await salto(NuevaVieja({ searchParams: Promise.resolve({ athlete: ATLETA }) }))).toMatchObject({
       tipo: "permanente",
-      destino: `/athletes/${ATLETA}/temporada?nuevo=1`,
+      destino: `/athletes/${ATLETA}/temporada`,
     });
     expect((await salto(NuevaVieja({ searchParams: Promise.resolve({}) }))).destino).toBe("/athletes?vista=temporada");
   });

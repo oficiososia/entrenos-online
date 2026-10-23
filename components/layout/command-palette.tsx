@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { usePathname, useRouter } from "next/navigation";
+import { useRouter } from "next/navigation";
 import {
   CalendarRange,
   Dumbbell,
@@ -36,7 +36,7 @@ import {
   type GlobalSearchResults,
 } from "@/lib/search/global-search";
 import { submitLogoutForm } from "@/lib/auth/logout-form";
-import { RUTA_TEMPORADA_DEL_EQUIPO, rutaDePlanNuevo } from "@/lib/periodization/ruta-del-plan";
+import { RUTA_TEMPORADA_DEL_EQUIPO } from "@/lib/periodization/ruta-del-plan";
 
 /**
  * Custom event used by sibling components (e.g. the header search button) to
@@ -84,7 +84,6 @@ function matchesQuery(label: string, query: string): boolean {
 
 export default function CommandPalette() {
   const router = useRouter();
-  const pathname = usePathname();
   const { setTheme } = useTheme();
   const [open, setOpen] = React.useState(false);
 
@@ -98,14 +97,6 @@ export default function CommandPalette() {
   // (remoteFor ≠ query actual) sin escribir un flag de loading síncronamente
   // dentro del effect (regla react-hooks/set-state-in-effect).
   const [remoteFor, setRemoteFor] = React.useState("");
-
-  // Un plan nuevo se empieza en el borrador del mapa del atleta: si el coach
-  // está en la ficha de uno (/athletes/<id>), ahí; si no, en la temporada del
-  // equipo, desde donde se elige atleta (`rutaDePlanNuevo`).
-  const newPeriodizationHref = React.useMemo(() => {
-    const match = pathname?.match(/^\/athletes\/([0-9a-f-]{36})(?:\/|$)/i);
-    return rutaDePlanNuevo(match ? match[1] : null);
-  }, [pathname]);
 
   // Cierra y devuelve la paleta a su estado inicial (sin texto ni
   // resultados). El reset vive en los event handlers, no en un effect que
@@ -220,11 +211,6 @@ export default function CommandPalette() {
       label: "Nuevo entreno",
       icon: Plus,
       run: () => router.push("/library?new=1"),
-    },
-    {
-      label: "Plan nuevo",
-      icon: CalendarRange,
-      run: () => router.push(newPeriodizationHref),
     },
     { label: "Cerrar sesión", icon: LogOut, run: submitLogoutForm },
   ];
