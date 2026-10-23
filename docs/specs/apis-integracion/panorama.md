@@ -1,5 +1,11 @@
 # Panorama de APIs de integración (investigación 2026-07-20)
 
+> ⚠️ **SUPERADO EN LO DE GARMIN (23-oct-2026).** Garmin **reabrió** su Connect
+> Developer Program el 21-oct-2026 (nivel Starter para organizaciones: Activity,
+> Training, Health y Courses, solo push, hasta 1.000 usuarios). Todo lo que aquí
+> diga «cerrado desde marzo» ya no vale: el alta y el diseño están en
+> [`garmin/`](garmin/README.md).
+
 > ⚠️ **PARCIALMENTE SUPERADO (agosto 2026).** Varias de sus conclusiones se han
 > verificado y CORREGIDO en [`dispositivos-y-lectura.md`](dispositivos-y-lectura.md),
 > que es el documento a leer primero. En corto: intervals.icu sí es un puente,

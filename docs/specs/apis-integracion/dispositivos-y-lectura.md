@@ -1,5 +1,11 @@
 # Llegar al reloj y leer del atleta — investigación de agosto 2026
 
+> ⚠️ **SUPERADO EN LO DE GARMIN (23-oct-2026).** Garmin **reabrió** su Connect
+> Developer Program el 21-oct-2026 (nivel Starter para organizaciones: Activity,
+> Training, Health y Courses, solo push, hasta 1.000 usuarios). Todo lo que aquí
+> diga «cerrado desde marzo» ya no vale: el alta y el diseño están en
+> [`garmin/`](garmin/README.md).
+
 **Fecha**: 3-ago-2026.
 **Pregunta del entrenador**: *"poder tener los entrenos en los relojes"* y *"que en la parte del atleta pueda sincronizarse no solo con Strava sino también con Garmin y demás"*. Son **dos capas distintas y las dos son necesarias** — no compiten.
 **Método**: sondas verificadas con fuente citada (documentación oficial siempre que se pudo leer directa). Lo no verificable va marcado como **INCIERTO** con el motivo.

@@ -1,5 +1,11 @@
 # Solicitud de acceso a la API (TrainingPeaks / Garmin) — borrador
 
+> ⚠️ **SUPERADO EN LO DE GARMIN (23-oct-2026).** Garmin **reabrió** su Connect
+> Developer Program el 21-oct-2026 (nivel Starter para organizaciones: Activity,
+> Training, Health y Courses, solo push, hasta 1.000 usuarios). Todo lo que aquí
+> diga «cerrado desde marzo» ya no vale: el alta y el diseño están en
+> [`garmin/`](garmin/README.md).
+
 **Estado**: borrador listo para enviar. **No enviado.**
 **Por qué ahora**: Garmin compró TrainingPeaks el 22-jul-2026. La política de
 partners de TP era de Peaksware (incluido el §23 que prohíbe usar el servicio
