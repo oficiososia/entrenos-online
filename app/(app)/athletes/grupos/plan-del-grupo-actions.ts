@@ -52,6 +52,8 @@ import {
   type VistaPreviaDeBloques,
 } from "@/lib/grupos/bloques-del-plan-escritura";
 import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
+import { leerTrainingPeaksParaElMapaDelGrupo } from "@/lib/corpus/mapa-de-temporada-queries";
+import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
@@ -153,6 +155,29 @@ export async function deshacerCreacionAction(grupoId: string, planId: string): P
   const r = await deshacerCreacionDelPlan(supabase, p.data);
   if (r.ok) revalidarMapa(g.data);
   return r;
+}
+
+const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, { message: "Fecha no válida." });
+
+/**
+ * Lo planificado en TrainingPeaks de los atletas del grupo entre `desde` y
+ * `hasta`, leído para el mapa (horas por semana, lo puesto por zona). NO
+ * escribe nada: el mapa lo aplica a su borrador y él decide si guarda
+ * (docs/specs/mapa-de-temporada/propuesta.md §6).
+ */
+export async function leerTrainingPeaksParaElMapaAction(
+  grupoId: string,
+  rango: { desde: string; hasta: string },
+): Promise<Resultado<LoLeidoParaElMapa>> {
+  await requireUser();
+  const g = UUID.safeParse(grupoId);
+  const d = FECHA.safeParse(rango?.desde);
+  const h = FECHA.safeParse(rango?.hasta);
+  if (!g.success || !d.success || !h.success || d.data > h.data) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  const r = await leerTrainingPeaksParaElMapaDelGrupo(supabase, g.data, { desde: d.data, hasta: h.data });
+  if (!r.ok) return { ok: false, error: "No se ha podido leer lo de TrainingPeaks." };
+  return { ok: true, data: r.leido };
 }
 
 const ponerSchema = z.object({

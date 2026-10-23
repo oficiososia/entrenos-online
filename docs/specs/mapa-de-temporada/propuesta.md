@@ -567,3 +567,44 @@ serie del X (2 de 3) y la bici del M (2 de 3).
    borrador (con «Deshacer», como «Proponer bloques»); cada celda tocada lleva
    el punto de «deducida» y abre sus sesiones de procedencia.
 4. Verificar en pantalla a 1366×1024 y 1024×1366.
+
+### 6.5 F3 construida (22-oct, noche) — sus respuestas y lo que hace
+
+**Sus respuestas** (22-oct, por el coordinador): descarga «la digo yo más
+adelante» (el borrador no toca carga/descarga de semanas sin lectura ni mueve
+la REC del 9-nov; en las leídas, carga); horas = las de Gonzalo; horas del
+grupo = las cambia él; botón = sí, con Deshacer.
+
+**Qué hay**:
+- `lib/periodization/mapa-temporada/desde-trainingpeaks.ts`
+  (`borradorDesdeTrainingPeaks`, puro, con test): aplica `ponerHorasDeSemana`,
+  `alternarSemana` (solo semanas leídas que el mapa calcula descarga) y
+  `ponerCasilla` (solo casillas en blanco, solo bloques con la mitad de sus
+  semanas leídas, zona por TIEMPO con `calidadPuesta` + `zonasDominantes`).
+  Cada cambio lleva el atleta y los ids de sus sesiones.
+- `loLeidoParaElMapa` (lector) y `leerTrainingPeaksParaElMapaDelGrupo`
+  (queries): la referencia es el del núcleo que no recorta nunca en la lectura
+  (Gonzalo); con varios, el de horas medianas.
+- Acción fina `leerTrainingPeaksParaElMapaAction` (solo lectura) y el botón
+  «TrainingPeaks» en la cabecera del mapa del grupo (solo con plan guardado):
+  precarga el borrador como un gesto más; «Deshacer» lo quita; nada se guarda
+  hasta «Guardar cambios…».
+- Arreglos pedidos: la zona de una sesión es por TIEMPO en zona
+  (`segundosPorZona`, con la dosis sin zona — `4x40" PROG` — a la zona de más
+  dosis, no a la más alta escrita); y `deducirTipoDeSesion` ya no da dos
+  «larga» empatadas (test colocado nuevo).
+
+**En seco contra el plan real** (script `f3-real.ts` del scratchpad, solo
+lectura): 9 miembros, 5 sin corpus; semanas leídas 28-sep 8,9 h · 5-oct
+11,5 · 12-oct 12,8 · 19-oct 13,7 (todas de Gonzalo); casilla carrera del
+bloque 1 = **Z4 + Z5** por tiempo (5 sesiones de calidad); bloque del 19-oct
+sin casillas (1 de 4 semanas leída); natación y bici en blanco (sin calidad);
+**ningún cambio de tipo de semana**: la REC del 9-nov sigue.
+
+**De dónde sale «Bici Z4 · puesto»** (no se ha tocado): del hueco del lunes
+19-oct del plan del grupo con el entreno del catálogo **1017**
+(`10’PZ4/bajada; 5’ prog PZ4-PZ5/bajada; 4’PZ5/bajada; 3’PZ6/bajada;`,
+importado de su biblioteca), puesto el 15-oct, antes de la importación de TP
+(el hueco guarda zona Z6, pero por tiempo domina PZ4). No viene de TP: el
+núcleo no tiene bici Z4 desde el 28-sep. Está en el bloque del 19-oct, que el
+botón no toca.

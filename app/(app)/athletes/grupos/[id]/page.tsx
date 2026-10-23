@@ -27,6 +27,7 @@ import {
   crearPlanDelGrupoAction,
   deshacerCreacionAction,
   guardarBloquesAction,
+  leerTrainingPeaksParaElMapaAction,
   vistaPreviaDeBloquesAction,
 } from "../plan-del-grupo-actions";
 import { guardarMiniSemanaAction, usarLaSemanaTipoDeLaTemporadaAction } from "@/app/(app)/periodization/mini-semana-actions";
@@ -287,5 +288,6 @@ function accionesDelGrupo(grupoId: string): AccionesDelMapa {
     antesDeDeshacerCreacion: antesDeDeshacerCreacionAction,
     deshacerCreacion: deshacerCreacionAction.bind(null, grupoId),
     miniSemana: { guardar: guardarMiniSemanaAction, usarLaDeLaTemporada: usarLaSemanaTipoDeLaTemporadaAction },
+    leerTrainingPeaks: leerTrainingPeaksParaElMapaAction.bind(null, grupoId),
   };
 }

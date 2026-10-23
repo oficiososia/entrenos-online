@@ -50,7 +50,12 @@ import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
 import { shiftIso } from "@/lib/periodization/utils";
 import { deporteDeTp } from "@/lib/importacion-tp/deporte";
 import { esDeporteDeFuerza, sportToDiscipline } from "@/lib/strava/discipline";
-import type { ZoneCode } from "@/lib/library/types";
+import { VALID_ZONE_CODES, type ZoneCode } from "@/lib/library/types";
+import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
+import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
+import { segundosPorZona } from "@/lib/periodization/totales-por-disciplina";
+import { ZONA_MINIMA_DE_CALIDAD } from "@/lib/periodization/mapa-temporada/casilla-deducida";
+import type { LoPuestoPorZona } from "@/lib/periodization/carga-del-plan";
 
 /* ========================================================================== */
 /* Parámetros (a calibrar con él; los aprobados llevan su decisión)            */
@@ -119,7 +124,15 @@ export interface SesionLeida {
   duracionS: number | null;
   /** Metros en natación; segundos en el resto. */
   volumen: number | null;
+  /**
+   * La zona POR TIEMPO: la de calidad (≥ Z3) con más segundos, o la de más
+   * segundos si no hay calidad. Un `30"Z7` dentro de 6′ de Z5/Z6 no la pone.
+   */
   zona: ZoneCode | null;
+  /** La más alta ESCRITA: decide «series» y la palanca `zona_sube`. */
+  zonaMasAlta: ZoneCode | null;
+  /** Sus segundos repartidos por zona (la cuenta única, `segundosPorZona`). */
+  segundosPorZona: Array<{ zona: ZoneCode; segundos: number }>;
   /** Repeticiones del lector (`summarizeWorkload`); null si no lo lee. */
   reps: number | null;
   tipo: TipoDeSesion;
@@ -141,7 +154,9 @@ export interface PasoDeLaCadena {
   dia: string;
   volumen: number | null;
   reps: number | null;
+  /** Por tiempo (ver `SesionLeida.zona`). */
   zona: ZoneCode | null;
+  zonaMasAlta: ZoneCode | null;
   /** Respecto al paso anterior del MISMO atleta; null en el primero. */
   palanca: Palanca | null;
   /** (volumen − anterior) / anterior; null en el primero o sin volumen. */
@@ -374,6 +389,34 @@ function zonaNum(z: ZoneCode | null): number {
   return z ? Number(z.slice(1)) : 0;
 }
 
+function esZoneCode(z: string): z is ZoneCode {
+  return (VALID_ZONE_CODES as readonly string[]).includes(z);
+}
+
+/**
+ * La zona TITULAR de una estructura: la de más dosis. Es la que hereda la dosis
+ * sin zona escrita (`4x40" PROG`) en `segundosPorZona`; si heredase la más alta
+ * escrita, 160″ de progresivos irían a Z7.
+ */
+function zonaTitular(estructura: WorkoutStructure | null): string | null {
+  if (!estructura || !isValidStructure(estructura)) return null;
+  let mejor: [string, number] | null = null;
+  for (const [z, dosis] of sessionZoneSplit(estructura).byZone) if (!mejor || dosis > mejor[1]) mejor = [z, dosis];
+  return mejor?.[0] ?? null;
+}
+
+/**
+ * La zona de una sesión POR TIEMPO: la de calidad (≥ `ZONA_MINIMA_DE_CALIDAD`)
+ * con más segundos; sin calidad, la de más segundos. Empate → la más baja.
+ */
+export function zonaPorTiempo(porZona: ReadonlyArray<{ zona: ZoneCode; segundos: number }>): ZoneCode | null {
+  const calidad = porZona.filter((x) => zonaNum(x.zona) >= ZONA_MINIMA_DE_CALIDAD);
+  const lista = calidad.length ? calidad : porZona;
+  let mejor: { zona: ZoneCode; segundos: number } | null = null;
+  for (const x of lista) if (!mejor || x.segundos > mejor.segundos + 1e-9) mejor = x;
+  return mejor?.zona ?? null;
+}
+
 interface SesionEnCurso extends Omit<SesionLeida, "tipo" | "familia"> {
   titulo: string;
   texto: string;
@@ -385,15 +428,28 @@ function prepararSesion(s: SesionParaElMapa, disciplina: DisciplinaDelMapa, p: P
   const sinTexto = texto === "";
   const base = disciplina === "gimnasio" ? `${s.titulo ?? ""} ${texto}` : sinTexto ? `<sin texto ${disciplina}>` : texto;
   const duracionS = s.duracion_planificada_h != null && s.duracion_planificada_h > 0 ? Math.round(s.duracion_planificada_h * 3600) : null;
-  let zona = disciplina === "gimnasio" ? null : zonaMasAlta(texto);
+  let masAlta = disciplina === "gimnasio" ? null : zonaMasAlta(texto);
   let reps: number | null = null;
+  let estructura: WorkoutStructure | null = null;
   if (!sinTexto && disciplina !== "gimnasio") {
     const r = parseWorkoutDescription(texto, disciplina as DisciplineCode);
-    if (r.structure && r.status !== "unparsed") reps = summarizeWorkload(r.structure).total_reps;
+    if (r.structure && r.status !== "unparsed") {
+      estructura = r.structure;
+      reps = summarizeWorkload(r.structure).total_reps;
+    }
   } else if (sinTexto && (disciplina === "ciclismo" || disciplina === "carrera")) {
     const rodaje = rodajeDeSesionSinTexto({ discipline: disciplina, descripcion: texto, duracionPlanificadaH: s.duracion_planificada_h });
-    if (rodaje) zona = "Z1";
+    if (rodaje) {
+      masAlta = "Z1";
+      estructura = rodaje.structure;
+    }
   }
+  const porZona =
+    disciplina === "gimnasio"
+      ? []
+      : segundosPorZona({ segundos: duracionS, estructura, zona: zonaTitular(estructura) ?? masAlta })
+          .filter((x): x is { zona: ZoneCode; segundos: number } => x.zona != null && esZoneCode(x.zona) && x.segundos > 0)
+          .sort((a, b) => a.zona.localeCompare(b.zona));
   const marcas = disciplina === "natacion" ? (normalizar(texto).match(MARCAS_DE_TECNICA) ?? []).length : 0;
   return {
     id: s.id,
@@ -406,7 +462,9 @@ function prepararSesion(s: SesionParaElMapa, disciplina: DisciplinaDelMapa, p: P
     sinTexto,
     duracionS,
     volumen: disciplina === "natacion" ? (s.distancia_planificada_m ?? null) : duracionS,
-    zona,
+    zona: zonaPorTiempo(porZona) ?? masAlta,
+    zonaMasAlta: masAlta,
+    segundosPorZona: porZona,
     reps,
     titulo: s.titulo ?? "",
     texto,
@@ -466,8 +524,8 @@ function palancaEntre(a: SesionEnCurso, b: SesionEnCurso, p: ParametrosMapaDeTem
   if (mismoTexto && (cambio == null || Math.abs(cambio) <= p.mismoVolumen)) return { palanca: "identica", cambio };
   const mismoVolumen = cambio != null && Math.abs(cambio) <= p.mismoVolumen;
   if (mismoVolumen && a.reps != null && b.reps != null && b.reps < a.reps) return { palanca: "consolidacion", cambio };
-  const za = zonaNum(a.zona);
-  const zb = zonaNum(b.zona);
+  const za = zonaNum(a.zonaMasAlta);
+  const zb = zonaNum(b.zonaMasAlta);
   if (!a.sinTexto && !b.sinTexto && za !== zb && za > 0 && zb > 0) return { palanca: zb > za ? "zona_sube" : "zona_baja", cambio };
   // Menos trozos y más largos SIN subir volumen (si sube, la palanca es el volumen).
   if (cambio != null && cambio <= p.mismoVolumen && a.reps != null && b.reps != null && b.reps < a.reps && a.volumen != null && b.volumen != null && a.reps > 0 && b.reps > 0) {
@@ -583,7 +641,7 @@ export function leerMapaDeTemporada(entrada: EntradaDelMapa): LecturaDeTemporada
           atleta,
           pasos: suyas.map((s, i) => {
             const pl = i === 0 ? null : palancaEntre(enCursoPorId.get(suyas[i - 1]!.id)!, enCursoPorId.get(s.id)!, p);
-            return { sesion: s.id, dia: s.dia, volumen: s.volumen, reps: s.reps, zona: s.zona, palanca: pl?.palanca ?? null, cambioDeVolumen: pl?.cambio ?? null };
+            return { sesion: s.id, dia: s.dia, volumen: s.volumen, reps: s.reps, zona: s.zona, zonaMasAlta: s.zonaMasAlta, palanca: pl?.palanca ?? null, cambioDeVolumen: pl?.cambio ?? null };
           }),
         };
       }),
@@ -789,4 +847,82 @@ function masFrecuente<T>(xs: readonly T[]): T {
   let mejor = xs[0] as T;
   for (const [x, c] of n) if (c > (n.get(mejor) ?? 0)) mejor = x;
   return mejor;
+}
+
+/* ========================================================================== */
+/* Lo que el mapa del grupo recibe (F3)                                        */
+/* ========================================================================== */
+
+/** Una semana leída de TrainingPeaks para el mapa: las horas de su atleta de REFERENCIA. */
+export interface SemanaParaElMapa {
+  lunes: string;
+  /** El atleta del núcleo cuyas horas valen para el grupo (el que no recorta; si son varios, el de en medio). */
+  atleta: string;
+  horas: number;
+  /** Las sesiones que lo prueban (ids de `corpus_sesiones`). */
+  sesiones: string[];
+}
+
+/** Una sesión de calidad de la referencia: lo que prueba la zona de una casilla. */
+export interface CalidadParaElMapa {
+  sesion: string;
+  dia: string;
+  disciplina: "natacion" | "ciclismo" | "carrera";
+}
+
+/**
+ * Lo que el borrador del mapa recibe de lo leído: horas por semana y lo puesto
+ * por zona (la MISMA forma que `LoPuestoPorZona` del calendario, para que la
+ * casilla se lea con `calidadPuesta`/`zonasDominantes` y no con una cuenta
+ * nueva). Serializable: viaja al navegador.
+ */
+export interface LoLeidoParaElMapa {
+  semanas: SemanaParaElMapa[];
+  porZona: LoPuestoPorZona;
+  calidad: CalidadParaElMapa[];
+}
+
+/**
+ * De la lectura al mapa: por semana, el atleta de referencia del núcleo del
+ * grupo —quien no tiene posible restricción en la lectura (D8: el que recorta
+ * no marca las horas del grupo); con varios, el de horas medianas— y lo suyo. Un
+ * grupo de un solo atleta con sesiones: él. Sin núcleo con varios atletas que
+ * no se parecen: esa semana no se lee. PURA.
+ */
+export function loLeidoParaElMapa(lectura: LecturaDeTemporada): LoLeidoParaElMapa {
+  const recorta = new Set(lectura.posiblesRestricciones.flatMap((r) => r.semanas.map((s) => `${r.atleta}|${s.lunes}`)));
+  const recortaAlguna = new Set(lectura.posiblesRestricciones.map((r) => r.atleta));
+  const total = (w: SemanaDelAtleta) => Object.values(w.segundos).reduce((n, x) => n + x, 0);
+  const semanas: SemanaParaElMapa[] = [];
+  const porZona: LoPuestoPorZona = {};
+  const calidad: CalidadParaElMapa[] = [];
+  const porId = new Map(lectura.sesiones.map((s) => [s.id, s]));
+  for (const g of lectura.grupo) {
+    const presentes = [...g.nucleo, ...g.fuera];
+    // Primero los del núcleo que no recortan NUNCA en la lectura; si no hay, los que no recortan esa semana; si no, el núcleo.
+    let candidatos = g.nucleo.length ? g.nucleo.filter((a) => !recortaAlguna.has(a)) : presentes.length === 1 ? presentes : [];
+    if (candidatos.length === 0) candidatos = g.nucleo.filter((a) => !recorta.has(`${a}|${g.lunes}`));
+    if (candidatos.length === 0) candidatos = g.nucleo;
+    if (candidatos.length === 0) continue;
+    const suyas = candidatos
+      .map((a) => lectura.semanas.find((w) => w.atleta === a && w.lunes === g.lunes)!)
+      .sort((a, b) => total(a) - total(b) || a.atleta.localeCompare(b.atleta));
+    const w = suyas[Math.floor((suyas.length - 1) / 2)]!;
+    semanas.push({ lunes: g.lunes, atleta: w.atleta, horas: Math.round((total(w) / 3600) * 10) / 10, sesiones: [...w.sesiones] });
+    for (const id of w.sesiones) {
+      const s = porId.get(id)!;
+      if (s.disciplina === "gimnasio") continue;
+      const d = s.disciplina;
+      const totalS = s.segundosPorZona.reduce((n, x) => n + x.segundos, 0);
+      for (const z of s.segundosPorZona) {
+        const dia = (porZona[s.dia] ??= {});
+        const zonas = (dia[d] ??= {});
+        const x = (zonas[z.zona] ??= { segundos: 0, sesiones: 0 });
+        x.segundos += z.segundos;
+        x.sesiones += totalS > 0 ? z.segundos / totalS : 0;
+      }
+      if (s.segundosPorZona.some((z) => zonaNum(z.zona) >= ZONA_MINIMA_DE_CALIDAD)) calidad.push({ sesion: s.id, dia: s.dia, disciplina: d });
+    }
+  }
+  return { semanas, porZona, calidad };
 }

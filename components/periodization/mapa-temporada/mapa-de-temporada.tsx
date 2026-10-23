@@ -46,7 +46,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CalendarRange, Loader2, RotateCcw, Save, Sparkles, Undo2 } from "lucide-react";
+import { CalendarRange, CloudDownload, Loader2, RotateCcw, Save, Sparkles, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -83,6 +83,7 @@ import {
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import { borradorDesdeTrainingPeaks } from "@/lib/periodization/mapa-temporada/desde-trainingpeaks";
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import {
   aperturaDelMes,
@@ -252,6 +253,7 @@ export function MapaDeTemporada({
   const [dialogo, setDialogo] = React.useState<"crear" | "guardar" | null>(null);
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);
   const [deshaciendo, startDeshacer] = React.useTransition();
+  const [leyendoTp, startLeerTp] = React.useTransition();
   const [borrarCreado, setBorrarCreado] = React.useState<{ planId: string; nombre: string; huecos: number } | null>(null);
 
   // Borrador de un plan nuevo guardado en ESTE dispositivo: se ofrece
@@ -322,6 +324,42 @@ export function MapaDeTemporada({
     setBorrador(r.borrador);
     setSeleccion((s) => (s && s.bloque >= r.borrador.bloques.length ? null : s));
     return true;
+  }
+
+  /**
+   * Precarga el borrador con lo planificado en TrainingPeaks (horas de las
+   * semanas leídas, carga de esas semanas y zona de las casillas en blanco).
+   * No guarda nada: es un gesto más, con «Deshacer», hasta su «Guardar».
+   */
+  function traerDeTrainingPeaks() {
+    const leer = acciones.leerTrainingPeaks;
+    if (!leer) return;
+    const base = borrador;
+    startLeerTp(async () => {
+      let r: Awaited<ReturnType<typeof leer>>;
+      try {
+        r = await leer({ desde: base.inicio, hasta: finDelBorrador(base) });
+      } catch {
+        toast.error("Sin conexión con el servidor.");
+        return;
+      }
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const hecho = borradorDesdeTrainingPeaks(base, r.data, datos.dueno.ciclo);
+      if (!hecho.ok) {
+        toast.error(hecho.error);
+        return;
+      }
+      if (hecho.cambios.length === 0) {
+        toast.message("Nada nuevo en TrainingPeaks.");
+        return;
+      }
+      if (aplicar({ ok: true, borrador: hecho.borrador })) {
+        toast.message(`TrainingPeaks · ${hecho.cambios.length} ${hecho.cambios.length === 1 ? "cambio" : "cambios"} sin guardar`);
+      }
+    });
   }
 
   function deshacerGesto() {
@@ -421,6 +459,12 @@ export function MapaDeTemporada({
           )}
         </div>
         {/* Solo lo que se puede hacer: sin cambios no hay botones apagados. */}
+        {modo === "plan" && acciones.leerTrainingPeaks ? (
+          <Button variant="outline" className="h-11" onClick={traerDeTrainingPeaks} disabled={leyendoTp}>
+            {leyendoTp ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
+            TrainingPeaks
+          </Button>
+        ) : null}
         {historial.length > 0 ? (
           <Button variant="outline" onClick={deshacerGesto}>
             <Undo2 aria-hidden="true" />

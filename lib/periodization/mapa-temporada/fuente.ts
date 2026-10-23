@@ -14,6 +14,7 @@
  * (`entradaDelMapa`) y la carrera de referencia.
  */
 
+import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { Modality } from "@/lib/periodization/discipline-volume";
@@ -214,6 +215,11 @@ export interface AccionesDelMapa {
   deshacerCreacion: (planId: string) => Promise<Resultado<{ nombre: string }>>;
   /** Las escrituras de la mini semana de un bloque (las mismas para grupo y atleta). Sin ellas, no se enseña. */
   miniSemana?: AccionesDeLaMiniSemana;
+  /**
+   * Lo planificado en TrainingPeaks de sus atletas, leído para precargar el
+   * borrador (`desde-trainingpeaks.ts`). Solo lectura. Hoy, solo el grupo.
+   */
+  leerTrainingPeaks?: (rango: { desde: string; hasta: string }) => Promise<Resultado<LoLeidoParaElMapa>>;
 }
 
 /** Escribir la mini semana de un bloque (`app/(app)/periodization/mini-semana-actions.ts`). */

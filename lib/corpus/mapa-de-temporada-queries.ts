@@ -18,8 +18,8 @@
  * migración desplegada no paran nada: la lectura sale sin casar lesiones y lo
  * dice (`lesionesLeidas: false`).
  *
- * Lo llamará F3 (el borrador del mapa y el panel de la mini semana). Hoy solo
- * lo llaman sus tests.
+ * Lo llama `leerTrainingPeaksParaElMapaDelGrupo` (abajo), que es lo que pide
+ * el botón «TrainingPeaks» del mapa del grupo (F3).
  */
 import "server-only";
 
@@ -31,7 +31,9 @@ import { perfilDelAtleta } from "@/lib/corpus/perfil";
 import { COLUMNAS_DE_SESION, leerSesionesDelPerfil, numeroONulo, type SesionDeCorpus } from "@/lib/corpus/sesiones";
 import {
   leerMapaDeTemporada,
+  loLeidoParaElMapa,
   type LecturaDeTemporada,
+  type LoLeidoParaElMapa,
   type LesionParaElMapa,
   type ParametrosMapaDeTemporada,
   type SesionParaElMapa,
@@ -96,4 +98,27 @@ export async function leerMapaDeTemporadaDeAtletas(
     sinCorpus,
     lesionesLeidas,
   };
+}
+
+export type LoLeidoDelGrupo =
+  | { ok: true; leido: LoLeidoParaElMapa; atletas: number; sinCorpus: number }
+  | { ok: false; error: ErrorPg; donde: "miembros" | "perfil" | "sesiones" | "lesiones" };
+
+/**
+ * Lo que el mapa del grupo recibe de TrainingPeaks (F3): los miembros del
+ * grupo (`athlete_group_members`, la RLS del entrenador), su lectura y
+ * `loLeidoParaElMapa`. Lo llama la acción del grupo
+ * (`app/(app)/athletes/grupos/plan-del-grupo-actions.ts`).
+ */
+export async function leerTrainingPeaksParaElMapaDelGrupo(
+  supabase: Cliente,
+  grupoId: string,
+  rango: { desde: string; hasta: string },
+): Promise<LoLeidoDelGrupo> {
+  const { data, error } = await supabase.from("athlete_group_members").select("athlete_id").eq("group_id", grupoId);
+  if (error) return { ok: false, error, donde: "miembros" };
+  const atletas = [...new Set((data ?? []).map((m) => m.athlete_id as string))];
+  const r = await leerMapaDeTemporadaDeAtletas(supabase, { atletas, desde: rango.desde, hasta: rango.hasta });
+  if (!r.ok) return r;
+  return { ok: true, leido: loLeidoParaElMapa(r.lectura), atletas: atletas.length, sinCorpus: r.sinCorpus.length };
 }

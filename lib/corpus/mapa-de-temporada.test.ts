@@ -17,9 +17,11 @@ import {
   disciplinaDeTp,
   esqueletoDe,
   leerMapaDeTemporada,
+  loLeidoParaElMapa,
   parecido,
   percentil,
   zonaMasAlta,
+  zonaPorTiempo,
   type LecturaDeTemporada,
   type SesionParaElMapa,
 } from "@/lib/corpus/mapa-de-temporada";
@@ -236,6 +238,16 @@ describe("el esqueleto y el parecido", () => {
     expect(disciplinaDeTp("Day Off")).toBeNull();
   });
 
+  it("la zona por tiempo: la de calidad con más segundos, nunca la más alta escrita", () => {
+    expect(zonaPorTiempo([{ zona: "Z1", segundos: 1800 }, { zona: "Z5", segundos: 360 }, { zona: "Z7", segundos: 30 }])).toBe("Z5");
+    expect(zonaPorTiempo([{ zona: "Z1", segundos: 1800 }, { zona: "Z2", segundos: 600 }])).toBe("Z1");
+    expect(zonaPorTiempo([])).toBeNull();
+    const x = sesion(VENTANA.find((v) => v.atleta === "A" && v.descripcion === SERIES_X[3])!.id);
+    expect(x.zonaMasAlta).toBe("Z7");
+    expect(x.zona).not.toBe("Z7");
+    expect(x.segundosPorZona.reduce((n, z) => n + z.segundos, 0)).toBeCloseTo(0.83 * 3600, 0);
+  });
+
   it("percentil con interpolación", () => {
     expect(percentil([0, 1], 50)).toBe(0.5);
     expect(percentil([0.1, 0.2, 0.3, 0.4, 0.5], 99)).toBeCloseTo(0.496);
@@ -302,7 +314,9 @@ describe("qué cambia entre repeticiones (la palanca)", () => {
 
   it("series de carrera: sube la ZONA a volumen casi constante", () => {
     const pasos = cadena("A", SERIES_X[0]!);
-    expect(pasos.map((x) => x.zona)).toEqual(["Z5", "Z5", "Z6", "Z7"]);
+    expect(pasos.map((x) => x.zonaMasAlta)).toEqual(["Z5", "Z5", "Z6", "Z7"]);
+    // Por TIEMPO sigue siendo Z5: 3′ de Z5, 3′ de Z6 y 1′30″ de Z7 no ponen Z7 (empate → la más baja).
+    expect(pasos.map((x) => x.zona)).toEqual(["Z5", "Z5", "Z5", "Z5"]);
     expect(pasos.map((x) => x.palanca)).toEqual([null, "volumen_sube", "zona_sube", "zona_sube"]);
   });
 
@@ -360,7 +374,7 @@ describe("la semana tipo y los bloques", () => {
       "1car:suave·Z1",
       "1gim:gym",
       "2cic:suave·Z1",
-      "3nat:tecnica·Z2",
+      "3nat:tecnica·Z1", // por tiempo: casi todo Z1; la más alta escrita sería Z2
       "3car:series·Z5",
       "4nat:tecnica·Z1",
       "4cic:suave",
@@ -442,5 +456,26 @@ describe("las garantías", () => {
       lesiones: [{ atleta: "B", id: "lesion-b", desde: lunes(5), hasta: null }],
     });
     expect(otra).toEqual(lectura);
+  });
+});
+
+describe("lo que el mapa del grupo recibe (loLeidoParaElMapa)", () => {
+  const leido = loLeidoParaElMapa(lectura);
+
+  it("las horas de cada semana son las del que NO recorta (A), también las semanas en que B no recorta", () => {
+    const nuevo = leido.semanas.filter((s) => s.lunes >= lunes(4));
+    expect(nuevo.map((s) => [s.lunes, s.atleta])).toEqual([4, 5, 6, 7].map((w) => [lunes(w), "A"]));
+    const w5 = lectura.semanas.find((w) => w.atleta === "A" && w.lunes === lunes(5))!;
+    expect(nuevo[1]!.horas).toBeCloseTo(Object.values(w5.segundos).reduce((n, x) => n + x, 0) / 3600, 1);
+    expect(nuevo[1]!.sesiones).toEqual(w5.sesiones);
+  });
+
+  it("lo puesto por zona sale del tiempo en zona de la referencia, y la calidad cita sus sesiones", () => {
+    const miercoles = dia(7, 3);
+    const zonas = leido.porZona[miercoles]!.carrera!;
+    expect(Object.keys(zonas).sort()).toEqual(["Z1", "Z5", "Z6", "Z7"]);
+    expect(zonas.Z7!.segundos).toBeLessThan(zonas.Z5!.segundos);
+    const id = VENTANA.find((v) => v.atleta === "A" && v.descripcion === SERIES_X[3])!.id;
+    expect(leido.calidad).toContainEqual({ sesion: id, dia: miercoles, disciplina: "carrera" });
   });
 });

@@ -10,7 +10,8 @@
  *  · gimnasio                          → gym
  *  · zona ≥ Z3                          → series
  *  · el título o la familia dicen técnica → tecnica
- *  · la sesión más larga de esa disciplina en la semana (con duración) → larga
+ *  · la sesión más larga de esa disciplina en la semana (con duración, y sin
+ *    empate: dos igual de largas no son larga ninguna) → larga
  *  · si no                              → suave
  *
  * Lo usan `lib/grupos/aplicar-plan.ts` (huecos sin tipo) y
@@ -62,7 +63,9 @@ export function deducirTipoDeSesion(s: SesionParaTipo, semana: readonly SesionPa
     const mismas = semana.filter((x) => x.disciplina === s.disciplina && tipoSeguroAlPoner(x) == null && (x.duracionS ?? 0) > 0);
     const max = Math.max(...mismas.map((x) => x.duracionS ?? 0));
     // Larga: la más larga de su disciplina en la semana, y solo si hay otra con la que compararla.
-    if (mismas.length >= 2 && d >= max) return "larga";
+    // Y ÚNICA: dos empatadas en la más larga (dos rodajes de 30′) no son «larga» ninguna.
+    const empatadas = mismas.filter((x) => (x.duracionS ?? 0) === max).length;
+    if (mismas.length >= 2 && d >= max && empatadas === 1) return "larga";
   }
   return "suave";
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { BdFalsa, type Fila } from "@/lib/importacion-tp/bd-falsa";
-import { leerMapaDeTemporadaDeAtletas } from "@/lib/corpus/mapa-de-temporada-queries";
+import { leerMapaDeTemporadaDeAtletas, leerTrainingPeaksParaElMapaDelGrupo } from "@/lib/corpus/mapa-de-temporada-queries";
 
 const A = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const B = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
@@ -122,5 +122,32 @@ describe("leerMapaDeTemporadaDeAtletas", () => {
     const r = await leerMapaDeTemporadaDeAtletas(base.cliente(), { atletas: [A, B], desde: "2030-09-01", hasta: "2030-09-15" });
     expect(r.ok && r.lesionesLeidas).toBe(false);
     expect(r.ok && r.lectura.sesiones.length).toBe(16);
+  });
+});
+
+describe("leerTrainingPeaksParaElMapaDelGrupo", () => {
+  const GRUPO = "99999999-9999-4999-8999-999999999999";
+  it("lee a los miembros del grupo y devuelve lo que el mapa recibe", async () => {
+    const base = bd({
+      athlete_group_members: [
+        { group_id: GRUPO, athlete_id: A },
+        { group_id: GRUPO, athlete_id: B },
+        { group_id: GRUPO, athlete_id: SIN },
+        { group_id: "otro", athlete_id: "x" },
+      ],
+    });
+    const r = await leerTrainingPeaksParaElMapaDelGrupo(base.cliente(), GRUPO, { desde: "2030-09-01", hasta: "2030-09-15" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect([r.atletas, r.sinCorpus]).toEqual([3, 1]);
+    expect(r.leido.semanas.map((s) => s.lunes)).toEqual(["2030-09-02", "2030-09-09"]);
+    expect(r.leido.semanas[0]!.horas).toBeCloseTo(0.55 + 1.5 + 0.83 + 2.5, 1);
+  });
+
+  it("si no se pueden leer los miembros, se dice", async () => {
+    const base = bd({ athlete_group_members: [] });
+    base.fallar("athlete_group_members", "select", { code: "57014", message: "timeout" });
+    const r = await leerTrainingPeaksParaElMapaDelGrupo(base.cliente(), GRUPO, { desde: "2030-09-01", hasta: "2030-09-15" });
+    expect(r).toMatchObject({ ok: false, donde: "miembros" });
   });
 });
