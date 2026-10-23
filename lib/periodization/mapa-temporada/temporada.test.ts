@@ -6,6 +6,7 @@ import {
   carrilesDeCarreras,
   esMes,
   etiquetaDelMes,
+  finParaVerElMes,
   lunesDelMes,
   mesesDeLasSemanas,
   mesParaLaSemana,
@@ -137,6 +138,26 @@ describe("el MES debajo del mapa: sus semanas, de lunes a domingo", () => {
     expect(etiquetaDelMes("2026-10")).toBe("Octubre 2026");
     expect(etiquetaDelMes("2027-01")).toBe("Enero 2027");
     expect(etiquetaDelMes("2027-12")).toBe("Diciembre 2027");
+  });
+});
+
+describe("la temporada crece al navegar: el fin que hace falta para ver el mes", () => {
+  it("un mes más allá del fin: el domingo de su última semana (también la partida con el mes siguiente)", () => {
+    // Plan hasta el domingo 31-ene-2027.
+    expect(finParaVerElMes("2027-01-31", "2027-02")).toBe("2027-02-28");
+    // Marzo de 2027 acaba en miércoles: su última semana llega al 4-abr.
+    expect(finParaVerElMes("2027-01-31", "2027-03")).toBe("2027-04-04");
+  });
+
+  it("un mes que el plan ya cubre (o anterior) no cambia nada: nunca acorta", () => {
+    expect(finParaVerElMes("2027-01-31", "2027-01")).toBeNull();
+    expect(finParaVerElMes("2027-01-31", "2026-10")).toBeNull();
+  });
+
+  it("la semana partida del final del mes cuenta: noviembre de 2026 llega al 6-dic", () => {
+    expect(finParaVerElMes("2026-12-06", "2026-11")).toBeNull();
+    expect(finParaVerElMes("2026-11-29", "2026-11")).toBe("2026-12-06");
+    expect(finParaVerElMes("2026-12-27", "2026-12")).toBe("2027-01-03");
   });
 });
 

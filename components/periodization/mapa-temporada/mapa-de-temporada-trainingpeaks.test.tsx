@@ -3,7 +3,8 @@
 /**
  * El botón «TrainingPeaks» del mapa del grupo: lee lo planificado de sus
  * atletas, PRECARGA el borrador (horas de las semanas leídas) sin guardar nada,
- * y «Deshacer» lo quita. Sin la acción (el plan de un atleta) no sale.
+ * y «Deshacer» lo quita. Sin la acción (el plan de un atleta) no sale. Vive
+ * en la cabecera del mapa (la barra de la tabla), no en una tarjeta del plan.
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -20,9 +21,10 @@ vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), err
 
 const tabla = vi.hoisted(() => ({ borrador: null as null | BorradorDelMapa }));
 vi.mock("./tabla-del-mapa", () => ({
-  TablaDelMapa: (p: { borrador: BorradorDelMapa }) => {
+  // La barra de la tabla (su cabecera) sí se pinta: ahí vive «TrainingPeaks» desde el 23-oct.
+  TablaDelMapa: (p: { borrador: BorradorDelMapa; barra?: unknown }) => {
     tabla.borrador = p.borrador;
-    return null;
+    return p.barra ?? null;
   },
 }));
 vi.mock("./avisos-del-mapa", () => ({ AvisosDelMapa: () => null }));

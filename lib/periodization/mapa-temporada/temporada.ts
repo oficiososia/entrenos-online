@@ -67,6 +67,18 @@ export function lunesDelMes(mes: string): string[] {
 }
 
 /**
+ * LA TEMPORADA CRECE AL NAVEGAR (23-oct-2026, «la periodización ya no es
+ * algo cerrado»): el fin del plan que hace falta para VER ENTERO ese mes —el
+ * domingo de su última semana— si el plan acaba antes; `null` si ya lo cubre.
+ * Solo alarga: un mes anterior al fin no acorta nada.
+ */
+export function finParaVerElMes(fin: string, mes: string): string | null {
+  const lunes = lunesDelMes(mes);
+  const domingo = shiftIso(lunes[lunes.length - 1]!, 6);
+  return domingo > fin ? domingo : null;
+}
+
+/**
  * El mes al que salta el calendario al tocar una semana en el mapa: el que se
  * ve, si ya la tiene (una semana partida está en los dos: no se salta por
  * nada); si no, el de su lunes —el mismo mes bajo el que la pone la cabecera

@@ -220,23 +220,20 @@ function Temporada({
 
   const esNuevo = nuevo || mapa.plan == null;
   const ruta = `/athletes/grupos/${grupoId}?tab=temporada`;
-  // Los OTROS planes (el abierto ya se nombra en el mapa) y el borrador de uno nuevo.
+  // Los OTROS planes, si los hay (el abierto no se nombra: la temporada es
+  // continua). Sin «Plan nuevo» desde el 23-oct-2026 («se puede quitar»: se
+  // planifica sin crear un plan como tal); `?nuevo=1` sigue abriendo el borrador.
   const otros = [...(esNuevo && mapa.plan ? [mapa.plan] : []), ...mapa.otrosPlanes];
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {mapa.plan ? (
+      {otros.length > 0 ? (
         <div role="group" aria-label="Planes del grupo" className="flex flex-wrap items-center gap-1.5">
           {otros.map((p) => (
             <Button key={p.id} variant="outline" className="min-h-11" render={<Link href={`${ruta}&plan=${p.id}`} />}>
               {p.nombre} · {formatShortDate(p.inicio)} – {formatShortDate(p.fin)}
             </Button>
           ))}
-          {!esNuevo ? (
-            <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}&nuevo=1`} />}>
-              Plan nuevo
-            </Button>
-          ) : null}
         </div>
       ) : null}
       <PlanDelGrupo

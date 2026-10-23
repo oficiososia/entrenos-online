@@ -87,6 +87,7 @@ import { borradorDesdeTrainingPeaks } from "@/lib/periodization/mapa-temporada/d
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import {
   aperturaDelMes,
+  finParaVerElMes,
   lunesDe,
   lunesDelMes,
   mesDe,
@@ -444,61 +445,47 @@ export function MapaDeTemporada({
 
   return (
     <div className="flex flex-col gap-4">
-      {/* Estado y acciones */}
-      <section aria-label="Estado del mapa" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
-        <div className="mr-auto flex min-w-0 flex-col">
-          {modo === "borrador" ? (
-            <span className="font-medium">Borrador · sin guardar</span>
-          ) : (
-            <>
-              <span className="font-medium">{plan!.nombre}</span>
-              <span className="text-xs text-muted-foreground">
-                {formatShortDate(plan!.inicio)} – {formatShortDate(plan!.fin)}
-                {plan!.huecos > 0 ? ` · ${plan!.huecos} ${plan!.huecos === 1 ? "hueco" : "huecos"}` : ""}
-                {plan!.aplicaciones > 0 ? ` · aplicado ${plan!.aplicaciones} ${plan!.aplicaciones === 1 ? "vez" : "veces"}` : ""}
-                {sucio ? " · cambios sin guardar" : ""}
-              </span>
-            </>
-          )}
-        </div>
-        {/* Solo lo que se puede hacer: sin cambios no hay botones apagados. */}
-        {modo === "plan" && acciones.leerTrainingPeaks ? (
-          <Button variant="outline" className="h-11" onClick={traerDeTrainingPeaks} disabled={leyendoTp}>
-            {leyendoTp ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
-            TrainingPeaks
-          </Button>
-        ) : null}
-        {historial.length > 0 ? (
-          <Button variant="outline" onClick={deshacerGesto}>
-            <Undo2 aria-hidden="true" />
-            Deshacer
-          </Button>
-        ) : null}
-        {modo === "plan" ? (
-          sucio ? (
+      {/* Estado y acciones. Con el plan ya guardado no hay tarjeta del plan
+          (23-oct-2026, «se puede quitar»: la temporada es continua): la
+          barra solo sale cuando hay algo que hacer con lo cambiado. */}
+      {modo === "borrador" || historial.length > 0 || sucio ? (
+        <section aria-label="Estado del mapa" className="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2.5">
+          <div className="mr-auto flex min-w-0 flex-col">
+            <span className="font-medium">{modo === "borrador" ? "Borrador · sin guardar" : sucio ? "Cambios sin guardar" : ""}</span>
+          </div>
+          {/* Solo lo que se puede hacer: sin cambios no hay botones apagados. */}
+          {historial.length > 0 ? (
+            <Button variant="outline" onClick={deshacerGesto}>
+              <Undo2 aria-hidden="true" />
+              Deshacer
+            </Button>
+          ) : null}
+          {modo === "plan" ? (
+            sucio ? (
+              <Button variant="ghost" onClick={descartar}>
+                <RotateCcw aria-hidden="true" />
+                Descartar cambios
+              </Button>
+            ) : null
+          ) : historial.length > 0 ? (
             <Button variant="ghost" onClick={descartar}>
               <RotateCcw aria-hidden="true" />
-              Descartar cambios
+              Empezar de nuevo
             </Button>
-          ) : null
-        ) : historial.length > 0 ? (
-          <Button variant="ghost" onClick={descartar}>
-            <RotateCcw aria-hidden="true" />
-            Empezar de nuevo
-          </Button>
-        ) : null}
-        {modo === "borrador" ? (
-          <Button onClick={() => setDialogo("crear")} disabled={errores.length > 0}>
-            <CalendarRange aria-hidden="true" />
-            Crear el plan…
-          </Button>
-        ) : sucio ? (
-          <Button onClick={() => setDialogo("guardar")} disabled={errores.length > 0}>
-            <Save aria-hidden="true" />
-            Guardar cambios…
-          </Button>
-        ) : null}
-      </section>
+          ) : null}
+          {modo === "borrador" ? (
+            <Button onClick={() => setDialogo("crear")} disabled={errores.length > 0}>
+              <CalendarRange aria-hidden="true" />
+              Crear el plan…
+            </Button>
+          ) : sucio ? (
+            <Button onClick={() => setDialogo("guardar")} disabled={errores.length > 0}>
+              <Save aria-hidden="true" />
+              Guardar cambios…
+            </Button>
+          ) : null}
+        </section>
+      ) : null}
 
       {modo === "borrador" && !tocado && local && JSON.stringify(local.borrador) !== JSON.stringify(borrador) ? (
         <div role="status" className="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm">
@@ -550,76 +537,80 @@ export function MapaDeTemporada({
         </div>
       ) : null}
 
-      {/* Inicio, fin y nombre */}
-      <section aria-label="Inicio y fin" className="grid gap-3 rounded-lg border border-border bg-card p-3 lg:grid-cols-[1fr_1fr_auto]">
-        <Limite
-          titulo="Empieza"
-          valor={borrador.inicio}
-          texto={`lunes ${formatShortDate(borrador.inicio)}`}
-          onFecha={(f) => aplicar(cambiarInicio(borrador, f))}
-          opciones={carrerasParaLimites
-            .filter((c) => inicioTrasCarrera(c.fecha) < fin)
-            .map((c) => ({
-              clave: c.clave,
-              texto: `Tras ${c.nombre}`,
-              detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
-              fecha: inicioTrasCarrera(c.fecha),
-            }))}
-        />
-        <Limite
-          titulo="Termina"
-          valor={fin}
-          texto={`domingo ${formatShortDate(fin)} · ${semanasTotales(borrador)} semanas`}
-          onFecha={(f) => aplicar(cambiarFin(borrador, f))}
-          opciones={carrerasParaLimites
-            .filter((c) => finEnCarrera(c.fecha) > borrador.inicio)
-            .map((c) => ({
-              clave: c.clave,
-              texto: `En ${c.nombre}`,
-              detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
-              fecha: finEnCarrera(c.fecha),
-            }))}
-        />
-        <div className="flex flex-col gap-2 lg:w-72">
-          {modo === "borrador" ? (
-            <label className="flex flex-col gap-1 text-sm">
-              <span className="font-medium">Nombre del plan</span>
-              <Input
-                value={nombre}
-                maxLength={120}
-                placeholder={`${datos.dueno.nombre} · temporada`}
-                onChange={(e) => setNombre(e.target.value)}
-              />
-            </label>
-          ) : null}
-          {/* Solo sobre un mapa sin trabajo suyo: proponer sustituye el borrador
-              entero por bloques en blanco (17-oct, «ese botón borra todo»). */}
-          {borradorSinTrabajo(borrador) ? (
-            <>
-              <Button
-                variant="outline"
-                onClick={() => {
-                  const ok = aplicar(
-                    proponerBorrador({
-                      inicio: borrador.inicio,
-                      fin,
-                      distancia: carreraDeLaPropuesta?.distancia ?? null,
-                      prioridad: "A",
-                      ciclo: datos.dueno.ciclo,
-                      diasAfinamiento: afinamientoDeLaPropuesta,
-                    }),
-                  );
-                  if (ok) toast.message("Bloques propuestos.", { description: baseDeLaPropuestaTexto });
-                }}
-              >
-                <Sparkles aria-hidden="true" />
-                Proponer bloques
-              </Button>
-              <p className="text-xs text-muted-foreground">{baseDeLaPropuestaTexto}</p>
-            </>
-          ) : null}
-        </div>
-      </section>
+      {/* Inicio, fin y nombre: solo al crear el primer plan. Con el plan
+          guardado, el fin se alarga solo al pasar de mes más allá
+          (`finParaVerElMes`) y los bloques se estiran en la tabla. */}
+      {modo === "borrador" ? (
+        <section aria-label="Inicio y fin" className="grid gap-3 rounded-lg border border-border bg-card p-3 lg:grid-cols-[1fr_1fr_auto]">
+          <Limite
+            titulo="Empieza"
+            valor={borrador.inicio}
+            texto={`lunes ${formatShortDate(borrador.inicio)}`}
+            onFecha={(f) => aplicar(cambiarInicio(borrador, f))}
+            opciones={carrerasParaLimites
+              .filter((c) => inicioTrasCarrera(c.fecha) < fin)
+              .map((c) => ({
+                clave: c.clave,
+                texto: `Tras ${c.nombre}`,
+                detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
+                fecha: inicioTrasCarrera(c.fecha),
+              }))}
+          />
+          <Limite
+            titulo="Termina"
+            valor={fin}
+            texto={`domingo ${formatShortDate(fin)} · ${semanasTotales(borrador)} semanas`}
+            onFecha={(f) => aplicar(cambiarFin(borrador, f))}
+            opciones={carrerasParaLimites
+              .filter((c) => finEnCarrera(c.fecha) > borrador.inicio)
+              .map((c) => ({
+                clave: c.clave,
+                texto: `En ${c.nombre}`,
+                detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
+                fecha: finEnCarrera(c.fecha),
+              }))}
+          />
+          <div className="flex flex-col gap-2 lg:w-72">
+            {modo === "borrador" ? (
+              <label className="flex flex-col gap-1 text-sm">
+                <span className="font-medium">Nombre del plan</span>
+                <Input
+                  value={nombre}
+                  maxLength={120}
+                  placeholder={`${datos.dueno.nombre} · temporada`}
+                  onChange={(e) => setNombre(e.target.value)}
+                />
+              </label>
+            ) : null}
+            {/* Solo sobre un mapa sin trabajo suyo: proponer sustituye el borrador
+                entero por bloques en blanco (17-oct, «ese botón borra todo»). */}
+            {borradorSinTrabajo(borrador) ? (
+              <>
+                <Button
+                  variant="outline"
+                  onClick={() => {
+                    const ok = aplicar(
+                      proponerBorrador({
+                        inicio: borrador.inicio,
+                        fin,
+                        distancia: carreraDeLaPropuesta?.distancia ?? null,
+                        prioridad: "A",
+                        ciclo: datos.dueno.ciclo,
+                        diasAfinamiento: afinamientoDeLaPropuesta,
+                      }),
+                    );
+                    if (ok) toast.message("Bloques propuestos.", { description: baseDeLaPropuestaTexto });
+                  }}
+                >
+                  <Sparkles aria-hidden="true" />
+                  Proponer bloques
+                </Button>
+                <p className="text-xs text-muted-foreground">{baseDeLaPropuestaTexto}</p>
+              </>
+            ) : null}
+          </div>
+        </section>
+      ) : null}
 
       <TablaDelMapa
         borrador={borrador}
@@ -639,13 +630,22 @@ export function MapaDeTemporada({
         onBloque={leidas ? abrirMiniSemana : undefined}
         miniSemanas={bloquesConMiniSemana}
         barra={
-          <VerComo
-            atletas={datos.atletas}
-            verComo={verComo}
-            onCambiar={setVerComo}
-            // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
-            grupo={opcionDelGrupo(datos.dueno, datos.atletas)}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            <VerComo
+              atletas={datos.atletas}
+              verComo={verComo}
+              onCambiar={setVerComo}
+              // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
+              grupo={opcionDelGrupo(datos.dueno, datos.atletas)}
+            />
+            {/* En la cabecera del mapa desde el 23-oct (antes, en la tarjeta del plan). */}
+            {modo === "plan" && acciones.leerTrainingPeaks ? (
+              <Button variant="outline" className="h-11" onClick={traerDeTrainingPeaks} disabled={leyendoTp}>
+                {leyendoTp ? <Loader2 className="animate-spin" aria-hidden="true" /> : <CloudDownload aria-hidden="true" />}
+                TrainingPeaks
+              </Button>
+            ) : null}
+          </div>
         }
       />
 
@@ -671,7 +671,16 @@ export function MapaDeTemporada({
           <CabeceraDelMes
             mes={abierto.mes}
             onAnterior={() => setAbierto((a) => ({ ...a, mes: sumarMeses(a.mes, -1) }))}
-            onSiguiente={() => setAbierto((a) => ({ ...a, mes: sumarMeses(a.mes, 1) }))}
+            onSiguiente={() => {
+              // Pasar de mes más allá del fin ALARGA la temporada (el último
+              // bloque crece): un gesto más, con «Deshacer», hasta «Guardar».
+              const siguiente = sumarMeses(abierto.mes, 1);
+              const nuevoFin = finParaVerElMes(fin, siguiente);
+              if (nuevoFin && aplicar(cambiarFin(borrador, nuevoFin))) {
+                toast.message(`Temporada hasta el ${formatShortDate(nuevoFin)} · sin guardar`);
+              }
+              setAbierto((a) => ({ ...a, mes: siguiente }));
+            }}
             onHoy={() => setAbierto((a) => ({ semana: lunesDe(datos.hoy), mes: mesDe(datos.hoy), salto: a.salto + 1 }))}
           />
           {filasDelMes({

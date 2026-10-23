@@ -12,16 +12,18 @@ import * as React from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
-import { borradorEnBlanco, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
+import { borradorEnBlanco, finDelBorrador, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
 import type { DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { MesAbierto, PropsDelMapa } from "./mapa-de-temporada";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }) }));
-vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), message: vi.fn() }) }));
+const avisos = vi.hoisted(() => ({ message: vi.fn() }));
+vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), message: avisos.message }) }));
 
-const tabla = vi.hoisted(() => ({ props: null as null | { onSemana?: (l: string) => void; semanaAbierta: string | null } }));
+type PropsDeLaTabla = { onSemana?: (l: string) => void; semanaAbierta: string | null; borrador: BorradorDelMapa };
+const tabla = vi.hoisted(() => ({ props: null as null | PropsDeLaTabla }));
 vi.mock("./tabla-del-mapa", () => ({
-  TablaDelMapa: (p: { onSemana?: (l: string) => void; semanaAbierta: string | null }) => {
+  TablaDelMapa: (p: PropsDeLaTabla) => {
     tabla.props = p;
     return null;
   },
@@ -83,6 +85,7 @@ function mes() {
 beforeEach(() => {
   filas = vi.fn((m: MesAbierto) => <div data-testid="filas" data-mes={m.mes} />);
   tabla.props = null;
+  avisos.message.mockClear();
 });
 afterEach(cleanup);
 
@@ -153,5 +156,40 @@ describe("el mes debajo del mapa", () => {
     pintar({ nuevo: true });
     expect(screen.queryByRole("region", { name: "Mes" })).toBeNull();
     expect(filas).not.toHaveBeenCalled();
+  });
+});
+
+describe("la temporada continua (23-oct-2026): sin tarjeta del plan y el fin crece solo", () => {
+  it("con el plan guardado y sin cambios no hay tarjeta del plan ni «Empieza / Termina»", () => {
+    pintar();
+    expect(screen.queryByRole("region", { name: "Estado del mapa" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Inicio y fin" })).toBeNull();
+    expect(screen.queryByText("Temporada")).toBeNull();
+  });
+
+  it("pasar de mes más allá del fin alarga el plan (sin guardar) y aparece «Guardar cambios…»; «Deshacer» lo quita", () => {
+    pintar({ apertura: { semana: null, mes: "2027-01" } });
+    fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
+    expect(ultimo().mes).toBe("2027-02");
+    expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-02-28");
+    expect(avisos.message).toHaveBeenCalledWith(expect.stringMatching(/^Temporada hasta el .* · sin guardar$/));
+    expect(screen.getByRole("button", { name: /Guardar cambios/ })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
+    expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-01-31");
+  });
+
+  it("dentro del plan, pasar de mes no toca el fin", () => {
+    pintar();
+    fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
+    expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-01-31");
+    expect(avisos.message).not.toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Estado del mapa" })).toBeNull();
+  });
+
+  it("un borrador nuevo sigue teniendo su «Empieza / Termina»", () => {
+    pintar({ nuevo: true });
+    expect(screen.getByRole("region", { name: "Inicio y fin" })).toBeTruthy();
+    expect(screen.getByRole("region", { name: "Estado del mapa" })).toBeTruthy();
   });
 });
