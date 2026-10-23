@@ -103,7 +103,7 @@ en cada fichero de `lib/` diciendo qué hace y quién lo llama.
 | `scripts/` | Solo **herramientas que se vuelven a usar**, cada una con su `npm run`; lo puntual no se versiona, se archiva. Las reglas y la lista, en [`scripts/README.md`](../scripts/README.md). La app no importa nada de aquí |
 | `supabase/migrations/` | Las migraciones. **Intocable**: no se mueve ni se renombra |
 | `tests/` | `e2e/` (Playwright), `helpers/`, `auth.setup.ts`/`auth.teardown.ts`. Los tests unitarios NO van aquí: van colocados junto a su fichero |
-| `docs/` | Documentación: índice en [`docs/README.md`](README.md). Canon en la raíz de `docs/` (este fichero, el copiloto, el núcleo), y carpetas `bd/`, `biblioteca/`, `diseno/`, `metodologias/`, `investigacion/`, `research/`, `salud/`, `specs/`, `ui-review/`, `_archivo/` |
+| `docs/` | Documentación: índice en [`docs/README.md`](README.md). Canon en la raíz de `docs/` (este fichero, el copiloto, el núcleo), y carpetas `bd/`, `biblioteca/`, `diseno/`, `legal/` (privacidad, encargo, registro, evaluación de impacto), `metodologias/`, `investigacion/`, `research/`, `salud/`, `specs/`, `ui-review/`, `_archivo/` |
 
 ## Dónde va un fichero nuevo
 

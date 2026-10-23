@@ -1,20 +1,14 @@
-import * as React from "react";
-import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "Términos de servicio — Entrenos Online",
-};
+import { terminosUrl } from "@/lib/intervals/oauth";
 
+/**
+ * Términos de uso — UN solo texto para las dos apps, como la política de
+ * privacidad (`../privacy/page.tsx`). Aquí había un «pendiente de redactar»;
+ * los términos viven en la app del atleta (`entrenos-atleta/app/terminos`),
+ * pública y sin sesión, y esta ruta solo lleva allí. 307 por el mismo motivo
+ * que la política.
+ */
 export default function TermsPage() {
-  return (
-    <div className="flex flex-col gap-3">
-      <h1 className="text-2xl font-semibold tracking-tight text-foreground">
-        Términos de servicio
-      </h1>
-      <p className="text-sm text-muted-foreground">
-        Pendiente de redactar. Este documento contendrá las condiciones de uso
-        de Entrenos Online.
-      </p>
-    </div>
-  );
+  redirect(terminosUrl());
 }

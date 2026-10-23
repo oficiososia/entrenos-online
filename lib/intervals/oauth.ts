@@ -67,6 +67,11 @@ export function politicaPrivacidadUrl(): string {
   return `${athleteAppUrl()}/privacidad`;
 }
 
+/** Los términos de uso: el único texto de las dos apps, como la política. */
+export function terminosUrl(): string {
+  return `${athleteAppUrl()}/terminos`;
+}
+
 /**
  * ¿Está hecha el alta? Se mira el `client_id`, que NO es un secreto: puede
  * estar en las dos apps sin riesgo, y aquí sirve solo para saber qué contarle
