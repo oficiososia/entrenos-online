@@ -47,6 +47,7 @@ import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cam
 import { patronAGuardar } from "@/lib/periodization/mapa-temporada/descargas";
 import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { guardarFactoresDeDescarga, leerFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
+import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura";
 import { copiarHorasAMano, guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 import {
   claveDeConflicto,
@@ -933,6 +934,17 @@ export async function escribirAtleta(
       if (error) return fallo(error, `enlazar el plan de ${atleta.nombre}`);
       planEnlazado = true;
     }
+  }
+
+  // 1b · Las semanas que su plan aún no tiene (temporada continua, 23-oct-2026):
+  //      se crean solas, vacías y sin bloque, con el único camino para eso.
+  const faltan = [
+    ...new Set(plan.acciones.flatMap((a) => ("weekStart" in a && !semanaIdPorLunes[a.weekStart] ? [a.weekStart] : []))),
+  ];
+  if (faltan.length > 0) {
+    const r = await asegurarSemanas(supabase, { tipo: "atleta", id: atleta.athleteId }, faltan);
+    if (!r.ok) return { ok: false, error: `${atleta.nombre}: ${r.error}` };
+    for (const s of r.data.semanas) semanaIdPorLunes[s.lunes] = s.microcycleId;
   }
 
   // 2 · Lo de antes de lo que se toca (para deshacer exacto).

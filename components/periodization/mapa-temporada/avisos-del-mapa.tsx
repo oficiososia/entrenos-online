@@ -14,7 +14,7 @@ const ORDEN: Record<AvisoMapa["gravedad"], number> = { critico: 0, aviso: 1, inf
 
 /**
  * Los que NO se listan: explican la pantalla en vez de dar un dato (la casilla
- * vacía ya se ve vacía, la carrera fuera del plan ya se ve sobre «sin plan»).
+ * vacía ya se ve vacía, la carrera fuera del plan ya se ve sobre sus semanas rayadas).
  */
 const NO_SE_LISTAN: ReadonlySet<AvisoMapa["codigo"]> = new Set([
   "carga_aproximada_sin_definir",

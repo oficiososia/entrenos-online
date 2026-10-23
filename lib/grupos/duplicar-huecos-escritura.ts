@@ -44,7 +44,8 @@ import {
 import { cargarEscalerasParaElegir, claveDeLaEscalera } from "@/lib/periodization/escaleras-para-elegir";
 import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
-import { todayIso } from "@/lib/periodization/utils";
+import { shiftIso, todayIso } from "@/lib/periodization/utils";
+import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura";
 import {
   eleccionesSiguenEnSuEscalera,
   filaDeHuecoNuevo,
@@ -111,7 +112,7 @@ interface Planificado {
 }
 
 /** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
-async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): Promise<Resultado<Planificado>> {
+async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, asegurado = false): Promise<Resultado<Planificado>> {
   if (!Number.isInteger(p.cuantas) || p.cuantas < 1 || p.cuantas > MAX_SEMANAS_DUPLICAR) {
     return { ok: false, error: `Elige entre 1 y ${MAX_SEMANAS_DUPLICAR} semanas.` };
   }
@@ -152,6 +153,19 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado): 
 
   const origen = semanas.find((s) => s.id === p.origenId);
   if (!origen) return { ok: false, error: "Esa semana no es de este plan." };
+  // LA TEMPORADA CONTINUA (23-oct-2026): las N semanas siguientes que aún no
+  // existen se crean solas, vacías y sin bloque (`asegurarSemanas`, el único
+  // camino), y se vuelve a leer. Las que nacen en OTRO contenedor (la
+  // temporada siguiente) no son de este plan: no reciben copia.
+  if (!asegurado) {
+    const hay = new Set(semanas.map((s) => s.weekStart));
+    const faltan = Array.from({ length: Math.floor(p.cuantas) }, (_, k) => shiftIso(origen.weekStart, 7 * (k + 1))).filter((l) => !hay.has(l));
+    if (faltan.length > 0) {
+      const r = await asegurarSemanas(supabase, { tipo: "grupo", id: grupoId }, faltan);
+      if (!r.ok) return r;
+      if (r.data.creadas > 0) return leerYPlanificar(supabase, p, true);
+    }
+  }
   const destinos = semanasSiguientes(semanas, origen.id, p.cuantas);
   if (destinos.length === 0) return { ok: false, error: "No hay semanas después de esta en el plan." };
 

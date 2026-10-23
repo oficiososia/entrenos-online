@@ -14,7 +14,7 @@ import { leerPiscinaNatacion } from "@/lib/athletes/piscina-natacion-queries";
 import { leerSemanaTipoDelGrupo, type SemanaTipoDelGrupoLeida } from "@/lib/grupos/semana-tipo-del-grupo-queries";
 import { leerMesociclosDelPlan, type MesociclosLeidos } from "@/lib/grupos/por-mesociclo-queries";
 import { leerMiniSemanasDelPlan, type MiniSemanasDelPlanLeidas } from "@/lib/periodization/mini-semana-queries";
-import { formatShortDate } from "@/lib/periodization/utils";
+import { esMes } from "@/lib/periodization/mapa-temporada/temporada";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { GoalDistance, GoalSport } from "@/lib/periodization/goal-events-queries";
 import { Button } from "@/components/ui/button";
@@ -31,6 +31,7 @@ import {
   vistaPreviaDeBloquesAction,
 } from "../plan-del-grupo-actions";
 import { guardarMiniSemanaAction, usarLaSemanaTipoDeLaTemporadaAction } from "@/app/(app)/periodization/mini-semana-actions";
+import { asegurarSemanasAction } from "@/app/(app)/periodization/semanas-actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -44,8 +45,11 @@ const UUID = /^[0-9a-f-]{36}$/i;
  *   · CARRERAS: las del grupo (A/B/C) y las de sus subgrupos;
  *   · TEMPORADA: EL MAPA DE TEMPORADA, el único sitio donde se planifica el
  *     grupo, con la semana que se toque abierta debajo (huecos, «Ver como»,
- *     «Aplicar a los atletas»). Sin plan (o con `?nuevo=1`) abre un borrador;
- *     `?plan=<id>` abre otro plan del grupo.
+ *     «Aplicar a los atletas»). La temporada es CONTINUA (23-oct-2026): los
+ *     planes son contenedores invisibles (uno por temporada) y al pasar de
+ *     mes el mapa crea las semanas que faltan o se pasa al contenedor que las
+ *     tiene (`?plan=<id>&mes=AAAA-MM`). Sin ningún plan (o con `?nuevo=1`)
+ *     abre un borrador.
  *
  * Se llega desde la sección de grupos de `/athletes`; con `?alta=<ids>`
  * (desde «Mover a grupo» o el importador) abre Temporada con la vista previa
@@ -56,11 +60,11 @@ export default async function GrupoPage({
   searchParams,
 }: {
   params: Promise<{ id: string }>;
-  searchParams: Promise<{ alta?: string; tab?: string; plan?: string; nuevo?: string }>;
+  searchParams: Promise<{ alta?: string; tab?: string; plan?: string; nuevo?: string; mes?: string }>;
 }) {
   await requireUser();
   const { id } = await params;
-  const { alta, tab, plan: planParam, nuevo } = await searchParams;
+  const { alta, tab, plan: planParam, nuevo, mes } = await searchParams;
   if (!UUID.test(id)) notFound();
   const supabase = await createClient();
   const planId = planParam && UUID.test(planParam) ? planParam : null;
@@ -179,7 +183,9 @@ export default async function GrupoPage({
             }))}
           />
         }
-        temporada={<Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} miniSemanas={miniSemanas} />}
+        temporada={
+          <Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} miniSemanas={miniSemanas} mes={esMes(mes) ? mes : null} />
+        }
       />
     </div>
   );
@@ -193,6 +199,7 @@ function Temporada({
   nuevo,
   alta,
   miniSemanas,
+  mes,
 }: {
   grupoId: string;
   mapa: MapaDelGrupoLeido;
@@ -200,6 +207,8 @@ function Temporada({
   nuevo: boolean;
   alta: string[];
   miniSemanas: MiniSemanasDelPlanLeidas | null;
+  /** `?mes=`: el mes que se abre (al pasar de un contenedor a otro sin que se note). */
+  mes: string | null;
 }) {
   if (mapa.estado === "pendiente") {
     return (
@@ -220,21 +229,18 @@ function Temporada({
 
   const esNuevo = nuevo || mapa.plan == null;
   const ruta = `/athletes/grupos/${grupoId}?tab=temporada`;
-  // Los OTROS planes, si los hay (el abierto no se nombra: la temporada es
-  // continua). Sin «Plan nuevo» desde el 23-oct-2026 («se puede quitar»: se
-  // planifica sin crear un plan como tal); `?nuevo=1` sigue abriendo el borrador.
-  const otros = [...(esNuevo && mapa.plan ? [mapa.plan] : []), ...mapa.otrosPlanes];
+  // LA TEMPORADA CONTINUA (23-oct-2026, «se puede quitar»): ni «Plan nuevo»
+  // ni la lista de planes. Los contenedores (uno por temporada) no se ven: el
+  // mapa pasa de uno a otro al cambiar de mes (`datos.contenedores`). Solo
+  // desde el borrador de `?nuevo=1` (sin enlace) se vuelve al guardado.
+  const contenedores = mapa.plan ? [mapa.plan, ...mapa.otrosPlanes].map((p) => ({ id: p.id, inicio: p.inicio, fin: p.fin })) : [];
 
   return (
     <div className="flex min-w-0 flex-col gap-3">
-      {otros.length > 0 ? (
-        <div role="group" aria-label="Planes del grupo" className="flex flex-wrap items-center gap-1.5">
-          {otros.map((p) => (
-            <Button key={p.id} variant="outline" className="min-h-11" render={<Link href={`${ruta}&plan=${p.id}`} />}>
-              {p.nombre} · {formatShortDate(p.inicio)} – {formatShortDate(p.fin)}
-            </Button>
-          ))}
-        </div>
+      {nuevo && mapa.plan ? (
+        <Button variant="outline" className="min-h-11 self-start" render={<Link href={`${ruta}&plan=${mapa.plan.id}`} />}>
+          Volver a la temporada
+        </Button>
       ) : null}
       <PlanDelGrupo
         grupoId={grupoId}
@@ -263,8 +269,10 @@ function Temporada({
             loPuestoDelPlan: mapa.grupo.colocada,
             // La mini semana de cada bloque, bajo la tabla al tocar el bloque.
             miniSemanas,
+            contenedores,
           },
           acciones: accionesDelGrupo(grupoId),
+          apertura: mes && !esNuevo ? { semana: null, mes } : null,
           nuevo: esNuevo,
           ruta,
           claveBorradorLocal: `mapa-temporada:${grupoId}:borrador-nuevo`,
@@ -286,5 +294,6 @@ function accionesDelGrupo(grupoId: string): AccionesDelMapa {
     deshacerCreacion: deshacerCreacionAction.bind(null, grupoId),
     miniSemana: { guardar: guardarMiniSemanaAction, usarLaDeLaTemporada: usarLaSemanaTipoDeLaTemporadaAction },
     leerTrainingPeaks: leerTrainingPeaksParaElMapaAction.bind(null, grupoId),
+    asegurarSemanas: asegurarSemanasAction.bind(null, { tipo: "grupo", id: grupoId }),
   };
 }

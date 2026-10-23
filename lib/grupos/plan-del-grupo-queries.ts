@@ -1020,8 +1020,19 @@ export async function cargarParaAplicar(
     } else {
       const suya = await leerEstructura(supabase, destino.planId, cicloPropio ?? g.recovery_cycle_weeks ?? null);
       if (!suya.ok) return { ok: false, error: `No he podido leer el plan de ${nombre}.` };
-      semanas = suya.semanas.map((s) => ({ id: s.id, weekStart: s.weekStart, descarga: s.descarga }));
+      const conPorCrear: Array<AtletaParaAplicar["semanas"][number]> = suya.semanas.map((s) => ({ id: s.id, weekStart: s.weekStart, descarga: s.descarga }));
       for (const s of suya.semanas) semanaIdPorLunes[s.weekStart] = s.id;
+      // LA TEMPORADA CONTINUA (23-oct-2026): las semanas del grupo que su plan
+      // aún no tiene —y que ningún otro plan suyo cubre— entran como semanas
+      // POR CREAR (id null): «Aplicar» las crea solas al escribir
+      // (`asegurarSemanas`, en `escribirAtleta`), vacías y sin bloque.
+      const suyas = new Set(suya.semanas.map((s) => s.weekStart));
+      const otrosSuyos = lista.filter((x) => x.id !== destino.planId);
+      for (const s of est.semanas) {
+        if (suyas.has(s.weekStart) || otrosSuyos.some((x) => x.start_date <= s.weekStart && s.weekStart <= x.end_date)) continue;
+        conPorCrear.push({ id: null, weekStart: s.weekStart, descarga: s.descarga });
+      }
+      semanas = conPorCrear.sort((x, y) => x.weekStart.localeCompare(y.weekStart));
       const crudas = await filasDelPlan(supabase, suya.semanas.map((s) => s.id));
       if (crudas == null) return { ok: false, error: `No he podido leer el calendario de ${nombre}.` };
       filas = crudas.map((r) => {

@@ -10,7 +10,7 @@
  *
  * Abarca la TEMPORADA entera (`semanasDeLaTemporada`): del inicio del plan a
  * la última carrera del grupo o de un subgrupo más su transición. Lo que el
- * plan aún no cubre sale rayado («sin plan»).
+ * plan aún no cubre sale rayado (sin texto: se crean solas al pasar de mes).
  *
  * Para PLANIFICAR (queja del entrenador, 15-oct-2026: «no se puede planificar
  * bien»): columnas-semana anchas (`SEMANA_PX`) con scroll horizontal SOLO
@@ -501,10 +501,10 @@ export function TablaDelMapa({
               <td className={ROW_LABEL_CLS}>Bloque</td>
               {tramos.map((t) => {
                 if (t.tipo === "sin_plan") {
+                  // Semanas que aún no existen: rayadas y sin texto (la temporada es
+                  // continua desde el 23-oct-2026: se crean solas al pasar de mes).
                   return (
-                    <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "text-center text-[11px]", EMPTY_CELL_CLS)}>
-                      sin plan
-                    </td>
+                    <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "text-center text-[11px]", EMPTY_CELL_CLS)} />
                   );
                 }
                 const b = vista.bloques[t.indice]!;

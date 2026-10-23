@@ -443,6 +443,19 @@ function estadoDeTodas(t: TiposDeBloque): "todo_en_blanco" | "algo" {
 }
 
 /**
+ * Lo que se guarda: un borrador, o un GESTO sobre el guardado (lo recibe ya
+ * leído y devuelve el borrador nuevo). El gesto es lo que usa la temporada
+ * continua (`asegurarSemanas`, lib/periodization/semanas-del-dueno-escritura.ts):
+ * añade semanas en blanco al guardado SIN una segunda lectura.
+ */
+export type BorradorOGesto = BorradorDelMapa | ((antes: BorradorDelMapa) => BorradorDelMapa);
+
+/** El borrador que sale de `b` sobre el guardado `antes`. PURA. */
+export function resolverBorrador(b: BorradorOGesto, antes: BorradorDelMapa): BorradorDelMapa {
+  return typeof b === "function" ? b(antes) : b;
+}
+
+/**
  * El borrador de un plan guardado: un bloque por cada racha de semanas del
  * mismo mesociclo, en orden de fecha, con su patrón de descarga; y las semanas
  * cuyo tipo guardado no coincide (carga, descarga o entrada) con el que sale

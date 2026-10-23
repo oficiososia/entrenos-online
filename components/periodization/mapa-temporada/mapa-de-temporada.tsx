@@ -13,15 +13,22 @@
  * tabla densa, un pop-up pequeño por celda) y del 15-oct (columnas anchas con
  * scroll propio, límites de bloque que se arrastran, la gráfica de vuelta).
  *
- * Dos modos y una regla: NADA se escribe hasta que él lo pide, y siempre con
- * vista previa y deshacer.
- *   · BORRADOR (el dueño no tiene plan, o pide uno nuevo): elige inicio y fin
- *     (una carrera o una fecha), divide/une/mueve bloques y rellena lo que
- *     quiera; «Crear el plan» enseña lo que se va a escribir y solo entonces
- *     escribe. Después, «Deshacer» borra el plan recién creado (con aviso).
+ * Dos modos y una regla: los BLOQUES no se escriben hasta que él lo pide, y
+ * siempre con vista previa y deshacer.
+ *   · BORRADOR (el dueño no tiene plan, o pide uno nuevo): elige desde y hasta
+ *     (fechas: la carrera ya no es el fin de nada), divide/une/mueve bloques y
+ *     rellena lo que quiera; «Crear el plan» enseña lo que se va a escribir y
+ *     solo entonces escribe. Después, «Deshacer» borra el plan recién creado.
  *   · PLAN (el que ya existe): los mismos gestos sobre sus bloques;
  *     «Guardar cambios» con vista previa; «Deshacer» vuelve a como estaba. Ni
  *     los planes de los atletas (desde el grupo) ni sus entrenos se tocan.
+ *
+ * LA TEMPORADA CONTINUA (23-oct-2026, docs/specs/temporada-continua/): con el
+ * plan guardado no hay tarjeta del plan ni «Empieza / Termina»; el plan es un
+ * contenedor invisible. Pasar de mes más allá del fin CREA las semanas que
+ * faltan, vacías y sin bloque (`acciones.asegurarSemanas`, la única excepción a
+ * la regla: no cambia ningún bloque suyo), y si el mes es de otro contenedor
+ * del dueño (la temporada siguiente) el mapa se pasa a él (`irAlMes`).
  *
  * El cálculo (`mapaDelBorrador`, puro, el mismo de la tabla del equipo) corre AQUÍ, en el navegador, a
  * cada gesto. AGNÓSTICO DEL DUEÑO del plan (grupo o atleta): la página le da
@@ -46,7 +53,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { CalendarRange, CloudDownload, Loader2, RotateCcw, Save, Sparkles, Undo2 } from "lucide-react";
+import { CalendarRange, CloudDownload, Loader2, RotateCcw, Save, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import {
@@ -66,14 +73,8 @@ import {
   borradorEnBlanco,
   cambiarFin,
   cambiarInicio,
-  domingoDe,
   erroresDelBorrador,
   finDelBorrador,
-  finEnCarrera,
-  inicioTrasCarrera,
-  proponerBorrador,
-  baseDeLaPropuesta,
-  borradorSinTrabajo,
   finDeBloque,
   inicioDeBloque,
   nombreDeBloque,
@@ -84,6 +85,7 @@ import {
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { borradorDesdeTrainingPeaks } from "@/lib/periodization/mapa-temporada/desde-trainingpeaks";
+import { conSemanasEnBlanco } from "@/lib/periodization/semanas-del-dueno";
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import {
   aperturaDelMes,
@@ -204,16 +206,14 @@ function guardarBorradorLocal(clave: string, v: { borrador: BorradorDelMapa; nom
   }
 }
 
-/** El borrador con el que se abre un plan nuevo: del próximo lunes a la primera A del dueño (o 16 semanas). */
+/**
+ * El borrador con el que se abre el primer plan: 16 semanas desde el próximo
+ * lunes. La carrera ya no es el fin de nada (23-oct-2026, «no hay fin»): es un
+ * evento en el calendario, y después las semanas siguen (se crean solas).
+ */
 function borradorInicial(d: DatosDelMapa): BorradorDelMapa {
   const lunesHoy = lunesDe(d.hoy);
   const inicio = lunesHoy === d.hoy ? d.hoy : shiftIso(lunesHoy, 7);
-  const primeraA = d.carreras
-    .filter((c) => c.delGrupo && c.prioridad === "A" && c.fecha >= shiftIso(inicio, 14))
-    .sort((a, b) => a.fecha.localeCompare(b.fecha))[0];
-  const fin = primeraA ? finEnCarrera(primeraA.fecha) : shiftIso(inicio, 16 * 7 - 1);
-  const r = borradorEnBlanco(inicio, fin);
-  if (r.ok) return r.borrador;
   return (borradorEnBlanco(inicio, shiftIso(inicio, 16 * 7 - 1)) as { ok: true; borrador: BorradorDelMapa }).borrador;
 }
 
@@ -258,6 +258,7 @@ export function MapaDeTemporada({
   const [ultimo, setUltimo] = React.useState<UltimoGuardado>(null);
   const [deshaciendo, startDeshacer] = React.useTransition();
   const [leyendoTp, startLeerTp] = React.useTransition();
+  const [asegurando, startAsegurar] = React.useTransition();
   const [borrarCreado, setBorrarCreado] = React.useState<{ planId: string; nombre: string; huecos: number } | null>(null);
 
   // Borrador de un plan nuevo guardado en ESTE dispositivo: se ofrece
@@ -270,6 +271,35 @@ export function MapaDeTemporada({
     () => null,
   );
   const local = React.useMemo(() => (crudoLocal ? parsearBorradorLocal(crudoLocal) : null), [crudoLocal]);
+
+  // SIN NINGÚN PLAN (la temporada continua, 23-oct-2026: «podemos usarlo sin
+  // crear un plan como tal»): al entrar, el calendario nace solo con las
+  // semanas del mes de hoy, vacías y sin bloque, y la página se vuelve a leer.
+  // Si hay un borrador sin crear en este dispositivo, se ofrece antes (no se
+  // pisa). `contenedores` vacío = la página dice que no hay ninguno.
+  // Si falla, se queda el borrador de siempre (y el error dicho).
+  const [falloAlEntrar, setFalloAlEntrar] = React.useState(false);
+  const asegurarAlEntrar =
+    !falloAlEntrar && datos.plan == null && datos.contenedores?.length === 0 && acciones.asegurarSemanas != null && local == null;
+  const pedidoAlEntrar = React.useRef(false);
+  React.useEffect(() => {
+    const asegurar = acciones.asegurarSemanas;
+    if (!asegurarAlEntrar || !asegurar || pedidoAlEntrar.current) return;
+    pedidoAlEntrar.current = true;
+    void (async () => {
+      try {
+        const r = await asegurar(lunesDelMes(mesDe(datos.hoy)));
+        if (r.ok) {
+          router.refresh();
+          return;
+        }
+        toast.error(r.error);
+      } catch {
+        toast.error("Sin conexión con el servidor.");
+      }
+      setFalloAlEntrar(true);
+    })();
+  }, [asegurarAlEntrar, acciones.asegurarSemanas, datos.hoy, router]);
   React.useEffect(() => {
     if (modo === "borrador" && tocado) guardarBorradorLocal(claveBorradorLocal, { borrador, nombre });
   }, [claveBorradorLocal, modo, tocado, borrador, nombre]);
@@ -427,21 +457,58 @@ export function MapaDeTemporada({
   }
 
   const fin = finDelBorrador(borrador);
-  const carrerasParaLimites = datos.carreras.filter((c) => c.fecha >= shiftIso(datos.hoy, -365)).sort((a, b) => a.fecha.localeCompare(b.fecha));
-  // Lo que recibe «Proponer bloques», y cómo se dice antes de pulsar: la carrera
-  // A que cierra la temporada, su afinamiento si él lo puso y el ciclo.
-  const carreraDeLaPropuesta = datos.carreras
-    .filter((c) => c.prioridad === "A" && c.fecha >= borrador.inicio && finEnCarrera(c.fecha) === fin)
-    .sort((a, b) => b.fecha.localeCompare(a.fecha))[0];
-  const afinamientoDeLaPropuesta =
-    carreraDeLaPropuesta?.afinamiento && carreraDeLaPropuesta.afinamiento.origen !== "prioridad"
-      ? carreraDeLaPropuesta.afinamiento.dias
-      : null;
-  const baseDeLaPropuestaTexto = baseDeLaPropuesta({
-    carrera: carreraDeLaPropuesta ?? null,
-    ciclo: datos.dueno.ciclo,
-    diasAfinamiento: afinamientoDeLaPropuesta,
-  });
+
+  /**
+   * LA TEMPORADA CONTINUA (23-oct-2026): el mes que se abre no tiene bordes.
+   *   · Si sus semanas son de OTRO contenedor del dueño (la temporada
+   *     siguiente o la anterior), el mapa se pasa a él (`?plan=` + `?mes=`).
+   *   · Si van más allá del fin, se crean solas, vacías y sin bloque
+   *     (`acciones.asegurarSemanas`) y la página se vuelve a leer. Con cambios
+   *     sin guardar no se escribe nada: el borrador crece igual
+   *     (`conSemanasEnBlanco`) y entra con «Guardar cambios».
+   *   · Antes del inicio no se crea nada: esas semanas salen con su «＋».
+   */
+  function irAlMes(mes: string) {
+    setAbierto((a) => ({ ...a, mes }));
+    if (!plan) return;
+    const lunes = lunesDelMes(mes);
+    const ultimo = lunes[lunes.length - 1]!;
+    const otro = (datos.contenedores ?? []).find(
+      (c) => c.id !== plan.id && lunes.some((l) => l >= c.inicio && l <= c.fin) && !lunes.some((l) => l >= borrador.inicio && l <= fin),
+    );
+    if (otro) {
+      router.replace(`${enlace(ruta, "plan", otro.id)}&mes=${mes}`, { scroll: false });
+      return;
+    }
+    if (finParaVerElMes(fin, mes) == null) return;
+    const asegurar = acciones.asegurarSemanas;
+    if (!asegurar || sucio) {
+      aplicar({ ok: true, borrador: conSemanasEnBlanco(borrador, ultimo) });
+      return;
+    }
+    if (asegurando) return;
+    startAsegurar(async () => {
+      let r: Awaited<ReturnType<typeof asegurar>>;
+      try {
+        r = await asegurar(lunes.filter((l) => l > fin));
+      } catch {
+        toast.error("Sin conexión con el servidor.");
+        return;
+      }
+      if (!r.ok) {
+        toast.error(r.error);
+        return;
+      }
+      const ultimaDe = r.data.semanas[r.data.semanas.length - 1]?.planId;
+      if (ultimaDe && ultimaDe !== plan.id) router.replace(`${enlace(ruta, "plan", ultimaDe)}&mes=${mes}`, { scroll: false });
+      else router.refresh();
+    });
+  }
+
+  if (asegurarAlEntrar) {
+    // Sin ningún plan todavía: el calendario nace solo (arriba), sin borrador.
+    return <div aria-busy="true" data-temporada-naciendo className="h-40 animate-pulse rounded-lg bg-muted/40" />;
+  }
 
   return (
     <div className="flex flex-col gap-4">
@@ -547,68 +614,17 @@ export function MapaDeTemporada({
             valor={borrador.inicio}
             texto={`lunes ${formatShortDate(borrador.inicio)}`}
             onFecha={(f) => aplicar(cambiarInicio(borrador, f))}
-            opciones={carrerasParaLimites
-              .filter((c) => inicioTrasCarrera(c.fecha) < fin)
-              .map((c) => ({
-                clave: c.clave,
-                texto: `Tras ${c.nombre}`,
-                detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
-                fecha: inicioTrasCarrera(c.fecha),
-              }))}
           />
           <Limite
-            titulo="Termina"
+            titulo="Hasta"
             valor={fin}
             texto={`domingo ${formatShortDate(fin)} · ${semanasTotales(borrador)} semanas`}
             onFecha={(f) => aplicar(cambiarFin(borrador, f))}
-            opciones={carrerasParaLimites
-              .filter((c) => finEnCarrera(c.fecha) > borrador.inicio)
-              .map((c) => ({
-                clave: c.clave,
-                texto: `En ${c.nombre}`,
-                detalle: `${c.prioridad} · ${formatShortDate(c.fecha)}`,
-                fecha: finEnCarrera(c.fecha),
-              }))}
           />
-          <div className="flex flex-col gap-2 lg:w-72">
-            {modo === "borrador" ? (
-              <label className="flex flex-col gap-1 text-sm">
-                <span className="font-medium">Nombre del plan</span>
-                <Input
-                  value={nombre}
-                  maxLength={120}
-                  placeholder={`${datos.dueno.nombre} · temporada`}
-                  onChange={(e) => setNombre(e.target.value)}
-                />
-              </label>
-            ) : null}
-            {/* Solo sobre un mapa sin trabajo suyo: proponer sustituye el borrador
-                entero por bloques en blanco (17-oct, «ese botón borra todo»). */}
-            {borradorSinTrabajo(borrador) ? (
-              <>
-                <Button
-                  variant="outline"
-                  onClick={() => {
-                    const ok = aplicar(
-                      proponerBorrador({
-                        inicio: borrador.inicio,
-                        fin,
-                        distancia: carreraDeLaPropuesta?.distancia ?? null,
-                        prioridad: "A",
-                        ciclo: datos.dueno.ciclo,
-                        diasAfinamiento: afinamientoDeLaPropuesta,
-                      }),
-                    );
-                    if (ok) toast.message("Bloques propuestos.", { description: baseDeLaPropuestaTexto });
-                  }}
-                >
-                  <Sparkles aria-hidden="true" />
-                  Proponer bloques
-                </Button>
-                <p className="text-xs text-muted-foreground">{baseDeLaPropuestaTexto}</p>
-              </>
-            ) : null}
-          </div>
+          <label className="flex flex-col gap-1 text-sm lg:w-72">
+            <span className="font-medium">Nombre</span>
+            <Input value={nombre} maxLength={120} placeholder={`${datos.dueno.nombre} · temporada`} onChange={(e) => setNombre(e.target.value)} />
+          </label>
         </section>
       ) : null}
 
@@ -670,17 +686,8 @@ export function MapaDeTemporada({
         >
           <CabeceraDelMes
             mes={abierto.mes}
-            onAnterior={() => setAbierto((a) => ({ ...a, mes: sumarMeses(a.mes, -1) }))}
-            onSiguiente={() => {
-              // Pasar de mes más allá del fin ALARGA la temporada (el último
-              // bloque crece): un gesto más, con «Deshacer», hasta «Guardar».
-              const siguiente = sumarMeses(abierto.mes, 1);
-              const nuevoFin = finParaVerElMes(fin, siguiente);
-              if (nuevoFin && aplicar(cambiarFin(borrador, nuevoFin))) {
-                toast.message(`Temporada hasta el ${formatShortDate(nuevoFin)} · sin guardar`);
-              }
-              setAbierto((a) => ({ ...a, mes: siguiente }));
-            }}
+            onAnterior={() => irAlMes(sumarMeses(abierto.mes, -1))}
+            onSiguiente={() => irAlMes(sumarMeses(abierto.mes, 1))}
             onHoy={() => setAbierto((a) => ({ semana: lunesDe(datos.hoy), mes: mesDe(datos.hoy), salto: a.salto + 1 }))}
           />
           {filasDelMes({
@@ -803,48 +810,26 @@ function Limite({
   valor,
   texto,
   onFecha,
-  opciones,
 }: {
   titulo: string;
   valor: string;
   texto: string;
   onFecha: (fecha: string) => void;
-  opciones: Array<{ clave: string; texto: string; detalle: string; fecha: string }>;
 }) {
   return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <div className="flex flex-wrap items-end gap-2">
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="font-medium">{titulo}</span>
-          <Input
-            type="date"
-            value={valor}
-            className="w-44"
-            onChange={(e) => {
-              if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onFecha(e.target.value);
-            }}
-          />
-        </label>
-        <span className="pb-2 text-xs text-muted-foreground">{texto}</span>
-      </div>
-      {opciones.length > 0 ? (
-        <select
-          aria-label={`${titulo}: con una carrera`}
-          value={opciones.find((o) => o.fecha === valor || domingoDe(o.fecha) === valor)?.clave ?? ""}
+    <div className="flex min-w-0 flex-wrap items-end gap-2">
+      <label className="flex flex-col gap-1 text-sm">
+        <span className="font-medium">{titulo}</span>
+        <Input
+          type="date"
+          value={valor}
+          className="w-44"
           onChange={(e) => {
-            const o = opciones.find((x) => x.clave === e.target.value);
-            if (o) onFecha(o.fecha);
+            if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onFecha(e.target.value);
           }}
-          className="h-8 max-w-full rounded-md border border-input bg-background px-2 text-sm pointer-coarse:h-11"
-        >
-          <option value="">Con una carrera…</option>
-          {opciones.map((o) => (
-            <option key={o.clave} value={o.clave}>
-              {o.texto} · {o.detalle}
-            </option>
-          ))}
-        </select>
-      ) : null}
+        />
+      </label>
+      <span className="pb-2 text-xs text-muted-foreground">{texto}</span>
     </div>
   );
 }

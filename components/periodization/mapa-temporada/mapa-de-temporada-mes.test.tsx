@@ -16,7 +16,8 @@ import { borradorEnBlanco, finDelBorrador, type BorradorDelMapa } from "@/lib/pe
 import type { DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import type { MesAbierto, PropsDelMapa } from "./mapa-de-temporada";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }) }));
+const router = vi.hoisted(() => ({ replace: vi.fn(), refresh: vi.fn(), push: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
 const avisos = vi.hoisted(() => ({ message: vi.fn() }));
 vi.mock("sonner", () => ({ toast: Object.assign(vi.fn(), { success: vi.fn(), error: vi.fn(), message: avisos.message }) }));
 
@@ -86,6 +87,8 @@ beforeEach(() => {
   filas = vi.fn((m: MesAbierto) => <div data-testid="filas" data-mes={m.mes} />);
   tabla.props = null;
   avisos.message.mockClear();
+  router.replace.mockClear();
+  router.refresh.mockClear();
 });
 afterEach(cleanup);
 
@@ -159,7 +162,7 @@ describe("el mes debajo del mapa", () => {
   });
 });
 
-describe("la temporada continua (23-oct-2026): sin tarjeta del plan y el fin crece solo", () => {
+describe("la temporada continua (23-oct-2026): sin tarjeta del plan y sin bordes al pasar de mes", () => {
   it("con el plan guardado y sin cambios no hay tarjeta del plan ni «Empieza / Termina»", () => {
     pintar();
     expect(screen.queryByRole("region", { name: "Estado del mapa" })).toBeNull();
@@ -167,23 +170,73 @@ describe("la temporada continua (23-oct-2026): sin tarjeta del plan y el fin cre
     expect(screen.queryByText("Temporada")).toBeNull();
   });
 
-  it("pasar de mes más allá del fin alarga el plan (sin guardar) y aparece «Guardar cambios…»; «Deshacer» lo quita", () => {
+  it("pasar de mes más allá del fin CREA las semanas que faltan (sin preguntar) y vuelve a leer la página", async () => {
+    const asegurarSemanas = vi.fn(async (fechas: string[]) => ({
+      ok: true as const,
+      data: { semanas: fechas.map((l) => ({ lunes: l, microcycleId: `s-${l}`, planId: "p1" })), creadas: fechas.length },
+    }));
+    pintar({ apertura: { semana: null, mes: "2027-01" }, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    await act(async () => {
+      fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
+    });
+    expect(ultimo().mes).toBe("2027-02");
+    expect(asegurarSemanas).toHaveBeenCalledWith(["2027-02-01", "2027-02-08", "2027-02-15", "2027-02-22"]);
+    expect(router.refresh).toHaveBeenCalled();
+    // Nada queda «sin guardar»: ya está escrito.
+    expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-01-31");
+    expect(screen.queryByRole("region", { name: "Estado del mapa" })).toBeNull();
+  });
+
+  it("si las semanas nuevas nacen en el contenedor de la temporada siguiente, el mapa se pasa a él", async () => {
+    const asegurarSemanas = vi.fn(async (fechas: string[]) => ({
+      ok: true as const,
+      data: { semanas: fechas.map((l) => ({ lunes: l, microcycleId: `s-${l}`, planId: "p2" })), creadas: fechas.length },
+    }));
+    pintar({ apertura: { semana: null, mes: "2027-01" }, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    await act(async () => {
+      fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
+    });
+    expect(router.replace).toHaveBeenCalledWith("/athletes/a1/temporada?plan=p2&mes=2027-02", { scroll: false });
+  });
+
+  it("un mes que ya cubre OTRO contenedor del dueño: se pasa a él sin escribir nada", () => {
+    const asegurarSemanas = vi.fn();
+    const d = { ...datos("2026-10-16"), contenedores: [{ id: "p0", inicio: "2026-06-01", fin: "2026-10-18" }] };
+    pintar({ datos: d, apertura: { semana: null, mes: "2026-10" }, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    fireEvent.click(mes().getByRole("button", { name: "Mes anterior" }));
+    expect(router.replace).toHaveBeenCalledWith("/athletes/a1/temporada?plan=p0&mes=2026-09", { scroll: false });
+    expect(asegurarSemanas).not.toHaveBeenCalled();
+  });
+
+  it("con cambios sin guardar (o sin la acción) no se escribe: el borrador crece con semanas en blanco y «Deshacer» lo quita", () => {
     pintar({ apertura: { semana: null, mes: "2027-01" } });
     fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
     expect(ultimo().mes).toBe("2027-02");
-    expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-02-28");
-    expect(avisos.message).toHaveBeenCalledWith(expect.stringMatching(/^Temporada hasta el .* · sin guardar$/));
+    const b = tabla.props!.borrador;
+    expect(finDelBorrador(b)).toBe("2027-02-28");
+    // Su único bloque ya está en blanco: crece él (15 + 4 semanas), no se apila otro vacío.
+    expect(b.bloques).toHaveLength(1);
+    expect(b.bloques[0]).toMatchObject({ semanas: 19, objetivo: null, tipos: {} });
     expect(screen.getByRole("button", { name: /Guardar cambios/ })).toBeTruthy();
 
     fireEvent.click(screen.getByRole("button", { name: "Deshacer" }));
     expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-01-31");
   });
 
+  it("antes del inicio no se crea nada", () => {
+    const asegurarSemanas = vi.fn();
+    pintar({ apertura: { semana: null, mes: "2026-10" }, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    fireEvent.click(mes().getByRole("button", { name: "Mes anterior" }));
+    expect(ultimo().mes).toBe("2026-09");
+    expect(asegurarSemanas).not.toHaveBeenCalled();
+    expect(tabla.props!.borrador.inicio).toBe("2026-10-19");
+  });
+
   it("dentro del plan, pasar de mes no toca el fin", () => {
     pintar();
     fireEvent.click(mes().getByRole("button", { name: "Mes siguiente" }));
     expect(finDelBorrador(tabla.props!.borrador)).toBe("2027-01-31");
-    expect(avisos.message).not.toHaveBeenCalled();
+    expect(router.refresh).not.toHaveBeenCalled();
     expect(screen.queryByRole("region", { name: "Estado del mapa" })).toBeNull();
   });
 
@@ -191,5 +244,38 @@ describe("la temporada continua (23-oct-2026): sin tarjeta del plan y el fin cre
     pintar({ nuevo: true });
     expect(screen.getByRole("region", { name: "Inicio y fin" })).toBeTruthy();
     expect(screen.getByRole("region", { name: "Estado del mapa" })).toBeTruthy();
+  });
+
+  it("sin NINGÚN plan: el calendario nace solo con las semanas del mes de hoy (sin borrador) y la página se vuelve a leer", async () => {
+    const asegurarSemanas = vi.fn(async (fechas: string[]) => ({
+      ok: true as const,
+      data: { semanas: fechas.map((l) => ({ lunes: l, microcycleId: `s-${l}`, planId: "nuevo" })), creadas: fechas.length },
+    }));
+    const d = { ...datos("2026-10-23"), plan: null, contenedores: [] };
+    await act(async () => {
+      pintar({ datos: d, nuevo: true, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    });
+    expect(asegurarSemanas).toHaveBeenCalledWith(["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"]);
+    expect(router.refresh).toHaveBeenCalled();
+    expect(screen.queryByRole("region", { name: "Inicio y fin" })).toBeNull();
+  });
+
+  it("si no puede nacer, se queda el borrador de siempre", async () => {
+    const asegurarSemanas = vi.fn(async () => ({ ok: false as const, error: "No se pudo." }));
+    const d = { ...datos("2026-10-23"), plan: null, contenedores: [] };
+    await act(async () => {
+      pintar({ datos: d, nuevo: true, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    });
+    expect(screen.getByRole("region", { name: "Inicio y fin" })).toBeTruthy();
+  });
+
+  it("con otros planes del dueño (un `?nuevo=1`), no nace nada: es el borrador que pidió", async () => {
+    const asegurarSemanas = vi.fn();
+    const d = { ...datos("2026-10-23"), contenedores: [{ id: "p1", inicio: "2026-10-19", fin: "2027-01-31" }] };
+    await act(async () => {
+      pintar({ datos: d, nuevo: true, acciones: { asegurarSemanas } as unknown as PropsDelMapa["acciones"] });
+    });
+    expect(asegurarSemanas).not.toHaveBeenCalled();
+    expect(screen.getByRole("region", { name: "Inicio y fin" })).toBeTruthy();
   });
 });

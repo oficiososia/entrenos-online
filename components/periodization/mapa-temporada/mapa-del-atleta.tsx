@@ -25,7 +25,8 @@
  * tabla), se le pide a la página con `?mes=YYYY-MM` (`router.replace`, sin
  * historial ni salto de scroll) y mientras llega se pinta el hueco de cada
  * semana; el borrador del mapa no se pierde (se compara por contenido). Un mes
- * sin semanas del plan no se pide: se pinta apagado.
+ * sin semanas del plan no se pide. Una semana que el plan no tiene sale con su
+ * «＋» por día, que la crea (temporada continua, 23-oct-2026: `useCrearSemana`).
  */
 
 import * as React from "react";
@@ -42,21 +43,25 @@ import {
 } from "@/components/periodization/microcycle-grid";
 import { PeriodizationDataIssuesBanner } from "@/components/periodization/periodization-data-issues-banner";
 import { SemanaEditable } from "@/components/periodization/semana-editable";
+import { useCrearSemana } from "@/components/periodization/use-crear-semana";
 import { MapaDeTemporada, type MesAbierto, type PropsDelMapa } from "./mapa-de-temporada";
 
 export function MapaDelAtleta({
   mapa,
   semanas,
+  athleteId = null,
 }: {
   /** El mapa de temporada del atleta, tal como lo monta la página. */
   mapa: Omit<PropsDelMapa, "filasDelMes">;
   /** Las semanas del plan abierto y su contexto; `null` = sin plan guardado (borrador), no hay mes que abrir. */
   semanas: SemanasDelAtleta | null;
+  /** El atleta: con él, el «＋» de un día sin semana la crea (temporada continua). */
+  athleteId?: string | null;
 }) {
   return (
     <MapaDeTemporada
       {...mapa}
-      filasDelMes={semanas ? (abierto) => <MesDelAtleta abierto={abierto} semanas={semanas} /> : undefined}
+      filasDelMes={semanas ? (abierto) => <MesDelAtleta abierto={abierto} semanas={semanas} athleteId={athleteId} /> : undefined}
     />
   );
 }
@@ -70,8 +75,18 @@ export function urlDelMes(actual: string, mes: string, semana: string | null): s
   return `${url.pathname}${url.search}`;
 }
 
-export function MesDelAtleta({ abierto, semanas }: { abierto: MesAbierto; semanas: SemanasDelAtleta }) {
+export function MesDelAtleta({
+  abierto,
+  semanas,
+  athleteId = null,
+}: {
+  abierto: MesAbierto;
+  semanas: SemanasDelAtleta;
+  athleteId?: string | null;
+}) {
   const router = useRouter();
+  const { crear: crearSemana } = useCrearSemana(athleteId ? { tipo: "atleta", id: athleteId } : null);
+  const crear = crearSemana ? (dia: string) => crearSemana(dia) : undefined;
   const bloques = semanas.estado === "ok" ? semanas.bloques : null;
   const indice = React.useMemo(() => (bloques ? indiceDeSemanas(bloques) : null), [bloques]);
   const completables = React.useMemo(
@@ -133,7 +148,8 @@ export function MesDelAtleta({ abierto, semanas }: { abierto: MesAbierto; semana
         <SemanasConCabecera>
           {abierto.lunes.map((lunes) => {
             const enPlan = delPlan.get(lunes);
-            if (!enPlan || !indice) return <SemanaFueraDelPlan key={lunes} lunes={lunes} mes={abierto.mes} />;
+            // Sin semana: el «＋» la crea (temporada continua) y la página se vuelve a leer.
+            if (!enPlan || !indice) return <SemanaFueraDelPlan key={lunes} lunes={lunes} mes={abierto.mes} onCrear={crear} />;
             if (!leido) return <SemanaCargando key={lunes} lunes={lunes} />;
             const { bloque, semana } = enPlan;
             return (

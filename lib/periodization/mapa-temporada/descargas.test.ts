@@ -2,11 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import { shiftIso } from "@/lib/periodization/utils";
 import { mesocycleWeekPlan } from "@/lib/periodization/mesocycle-progression";
+import { esBloqueEnBlanco } from "@/lib/periodization/semanas-del-dueno";
 import {
   alternarSemana,
   aBloquesDelMotor,
   borradorEnBlanco,
-  borradorSinTrabajo,
   dividirBloque,
   ponerFactorDescarga,
   ponerPatron,
@@ -265,10 +265,10 @@ describe("el porcentaje de la descarga del bloque (17-oct-2026)", () => {
     expect(ok(ponerFactorDescarga(OCHO, 0, null))).toBe(OCHO);
   });
 
-  it("es trabajo suyo, viaja al dividir y cruza el borde (zod) dentro de 0,60-0,95", () => {
+  it("es trabajo suyo (el bloque ya no está «en blanco»), viaja al dividir y cruza el borde (zod) dentro de 0,60-0,95", () => {
     const con = ok(ponerFactorDescarga(OCHO, 0, 0.8));
-    expect(borradorSinTrabajo(OCHO)).toBe(true);
-    expect(borradorSinTrabajo(con)).toBe(false);
+    expect(esBloqueEnBlanco(OCHO.bloques[0]!)).toBe(true);
+    expect(esBloqueEnBlanco(con.bloques[0]!)).toBe(false);
     expect(ok(dividirBloque(con, 0, 4)).bloques.map((x) => x.factor_descarga)).toEqual([0.8, 0.8]);
     const p = parsearBorrador(JSON.parse(JSON.stringify(con)));
     expect(p.ok && p.borrador.bloques[0]!.factor_descarga).toBe(0.8);

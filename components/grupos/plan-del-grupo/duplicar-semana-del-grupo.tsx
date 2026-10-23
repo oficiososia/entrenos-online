@@ -62,15 +62,12 @@ export function DuplicarSemanaDelGrupo({
   planId,
   semana,
   huecos,
-  semanasDespues,
 }: {
   grupoId: string;
   planId: string;
   semana: { id: string; numero: number; weekStart: string };
   /** Huecos de la semana (sin ninguno no hay qué duplicar). */
   huecos: number;
-  /** Cuántas semanas tiene el plan después de esta. */
-  semanasDespues: number;
 }) {
   const router = useRouter();
   const [abierto, setAbierto] = React.useState(false);
@@ -83,7 +80,9 @@ export function DuplicarSemanaDelGrupo({
    */
   const [recarga, setRecarga] = React.useState(0);
   const [pendiente, startTransition] = React.useTransition();
-  const tope = Math.min(MAX_SEMANAS_DUPLICAR, semanasDespues);
+  // La temporada es continua (23-oct-2026): las semanas destino que aún no
+  // existen se crean solas (`asegurarSemanas`, en la lectura del duplicado).
+  const tope = MAX_SEMANAS_DUPLICAR;
   /** Qué se está enseñando, sin lo elegido en la tabla. */
   const claveBase = `${cuantas}|${sustituir ? "s" : "-"}|${progresar ? "p" : "-"}`;
 

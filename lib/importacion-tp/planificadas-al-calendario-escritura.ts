@@ -19,6 +19,10 @@
  *       `custom_description`, `planned_duration_s`, `planned_distance_m`,
  *       `is_manual_override: true`.
  *       Lo que ya está (misma fecha + mismo texto, `yaEsta`) no se toca.
+ *   1b · Una sesión en una semana que su calendario aún no tiene (antes o
+ *       después de su plan): la semana se crea sola, vacía y sin bloque
+ *       (`asegurarSemanas`, temporada continua del 23-oct-2026); ya no queda
+ *       fuera por «su plan no tiene esa semana».
  *
  * `dryRun` cuenta sin escribir. Devuelve lo creado (ids) para deshacer.
  *
@@ -29,6 +33,7 @@
  */
 
 import { estructuraParaElAtleta, lunesDe } from "@/lib/grupos/estructura-del-plan";
+import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura";
 import { estructuraGuardadaDelPlan, idsDeFase, insertarEstructura } from "@/lib/grupos/plan-del-grupo-escritura";
 import type { SupabaseLike } from "@/lib/grupos/pertenencia";
 import { perfilDelAtleta } from "@/lib/corpus/perfil";
@@ -158,6 +163,17 @@ export async function importarPlanificadasDelAtleta(supabase: SupabaseLike, e: E
     semanaIdPorLunes = r.data.semanaIdPorLunes;
   }
 
+  // 1b · Las semanas que su calendario aún no tiene (temporada continua,
+  //      23-oct-2026): se crean solas, vacías y sin bloque, con el único
+  //      camino para eso (`asegurarSemanas`). En seco solo se cuentan.
+  const faltan = [...new Set(libres.map((l) => lunesDe(l.fecha)))].filter((l) => !semanaIdPorLunes[l]);
+  if (faltan.length > 0 && !e.dryRun) {
+    const r = await asegurarSemanas(supabase, { tipo: "atleta", id: e.athleteId }, faltan);
+    if (!r.ok) return { ...informe, error: `crear sus semanas: ${r.error}` };
+    semanaIdPorLunes = { ...semanaIdPorLunes };
+    for (const s of r.data.semanas) semanaIdPorLunes[s.lunes] = s.microcycleId;
+  }
+
   // 2 · Lo que ya hay.
   const existentes: Fila[] = [];
   const microIds = Object.values(semanaIdPorLunes);
@@ -178,12 +194,8 @@ export async function importarPlanificadasDelAtleta(supabase: SupabaseLike, e: E
       c.yaEstaban++;
       continue;
     }
+    // Sin semana solo en seco (fuera de seco, 1b ya la creó).
     const microcycleId = semanaIdPorLunes[lunesDe(l.fecha)] ?? null;
-    if (!microcycleId && !(e.dryRun && !vinculado)) {
-      c.sinEntrar++;
-      informe.sinEntrar.push({ fecha: l.fecha, motivo: "su plan no tiene esa semana" });
-      continue;
-    }
     c.nuevas++;
     if (l.rodaje) c.rodajes++;
     if (l.clase === "fuerza") c.fuerza++;

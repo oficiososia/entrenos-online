@@ -26,7 +26,13 @@
  */
 
 import { erroresDelBorrador, type BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
-import { borradorDesdeGuardado, planificarCambios, type PlanDeCambios } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import {
+  borradorDesdeGuardado,
+  planificarCambios,
+  resolverBorrador,
+  type BorradorOGesto,
+  type PlanDeCambios,
+} from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { escribirCambiosDeBloques } from "@/lib/periodization/mapa-temporada/escribir-cambios";
 import { leerPlanDelMapa } from "./bloques-del-plan-queries";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
@@ -88,21 +94,29 @@ export interface VistaPreviaDeBloques {
 async function planearDesdeBD(
   supabase: SupabaseLike,
   planId: string,
-  borrador: BorradorDelMapa,
+  pedido: BorradorOGesto,
 ): Promise<Resultado<{ plan: PlanLeido; cambios: PlanDeCambios; antes: BorradorDelMapa }>> {
-  const errores = erroresDelBorrador(borrador);
-  if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+  if (typeof pedido !== "function") {
+    const errores = erroresDelBorrador(pedido);
+    if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+  }
   const p = await leerPlan(supabase, planId);
   if (!p.ok) return p;
   const avisos: string[] = [];
   const actual = await leerPlanDelMapa(supabase, { id: p.data.id, name: p.data.name, start_date: p.data.start_date, end_date: p.data.end_date }, avisos);
   if (!actual) return { ok: false, error: avisos[0] ?? "No se pudieron leer los bloques del plan." };
+  const antes = borradorDesdeGuardado(actual.guardado, p.data.ciclo);
+  const borrador = resolverBorrador(pedido, antes);
+  if (typeof pedido === "function") {
+    const errores = erroresDelBorrador(borrador);
+    if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+  }
   return {
     ok: true,
     data: {
       plan: p.data,
       cambios: planificarCambios(actual.guardado, borrador, p.data.ciclo),
-      antes: borradorDesdeGuardado(actual.guardado, p.data.ciclo),
+      antes,
     },
   };
 }
@@ -126,11 +140,14 @@ export interface BloquesGuardados {
   aviso: string | null;
 }
 
-/** Escribe los cambios. Devuelve el borrador de antes para deshacer. */
+/**
+ * Escribe los cambios. Devuelve el borrador de antes para deshacer. `borrador`
+ * puede ser un gesto sobre el guardado (`BorradorOGesto`).
+ */
 export async function guardarBloquesDelPlan(
   supabase: SupabaseLike,
   planId: string,
-  borrador: BorradorDelMapa,
+  borrador: BorradorOGesto,
 ): Promise<Resultado<BloquesGuardados>> {
   const r = await planearDesdeBD(supabase, planId, borrador);
   if (!r.ok) return r;

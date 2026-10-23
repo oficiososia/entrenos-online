@@ -179,6 +179,12 @@ export interface DatosDelMapa {
    * de la tabla. Ausente o `null` = no se enseña.
    */
   miniSemanas?: MiniSemanasDelPlanLeidas | null;
+  /**
+   * TODOS los contenedores (planes) del dueño, con el abierto: la temporada
+   * es continua (23-oct-2026) y al pasar de mes a uno que cubre otro, el mapa
+   * se pasa a él sin que se note. Ausente = solo el abierto.
+   */
+  contenedores?: ReadonlyArray<{ id: string; inicio: string; fin: string }>;
 }
 
 /** Lo que devuelve la vista previa de guardar. */
@@ -220,6 +226,13 @@ export interface AccionesDelMapa {
    * borrador (`desde-trainingpeaks.ts`). Solo lectura. Hoy, solo el grupo.
    */
   leerTrainingPeaks?: (rango: { desde: string; hasta: string }) => Promise<Resultado<LoLeidoParaElMapa>>;
+  /**
+   * LA TEMPORADA CONTINUA: deja creadas (vacías y sin bloque) las semanas de
+   * esas fechas en el calendario del dueño (`asegurarSemanasAction`,
+   * app/(app)/periodization/semanas-actions.ts). Sin ella, pasar de mes más
+   * allá del fin alarga el borrador y se guarda con «Guardar cambios».
+   */
+  asegurarSemanas?: (fechas: string[]) => Promise<Resultado<{ semanas: Array<{ lunes: string; microcycleId: string; planId: string }>; creadas: number }>>;
 }
 
 /** Escribir la mini semana de un bloque (`app/(app)/periodization/mini-semana-actions.ts`). */

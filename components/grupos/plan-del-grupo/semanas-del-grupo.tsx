@@ -65,6 +65,7 @@ import type {
   RecibeElAtleta,
 } from "@/lib/grupos/plan-del-grupo-queries";
 import { cambiarHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { useCrearSemana } from "@/components/periodization/use-crear-semana";
 import { DuplicarSemanaDelGrupo } from "./duplicar-semana-del-grupo";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
@@ -132,20 +133,48 @@ export function SemanasDelGrupo({
     [plan.cambios, verComo],
   );
   const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
+  const router = useRouter();
+  const { crear } = useCrearSemana({ tipo: "grupo", id: grupoId });
 
   return (
     <>
       <SemanasConCabecera>
         {lunes.map((l) => {
           const enPlan = porLunes.get(l);
-          if (!enPlan) return <SemanaFueraDelPlan key={l} lunes={l} mes={mes} />;
+          if (!enPlan) {
+            return (
+              <SemanaFueraDelPlan
+                key={l}
+                lunes={l}
+                mes={mes}
+                // Sin semana: el «＋» la crea y abre el hueco (si nace en otro
+                // contenedor —la temporada siguiente—, el mapa se pasa a él).
+                onCrear={
+                  crear
+                    ? (dia) =>
+                        crear(dia, (s) => {
+                          if (s.planId !== plan.plan.id) {
+                            router.replace(`/athletes/grupos/${grupoId}?tab=temporada&plan=${s.planId}&mes=${dia.slice(0, 7)}`, { scroll: false });
+                            return;
+                          }
+                          onAbrirHueco({
+                            microcycleId: s.microcycleId,
+                            dia: diaDeLaSemana(s.lunes, dia),
+                            fecha: dia,
+                            etiquetaSemana: `Semana del ${formatShortDate(s.lunes)}`,
+                          });
+                        })
+                    : undefined
+                }
+              />
+            );
+          }
           return (
             <SemanaDelGrupoFila
               key={enPlan.s.id}
               grupoId={grupoId}
               plan={plan}
               semana={enPlan.s}
-              semanasDespues={ordenadas.length - enPlan.i - 1}
               mes={mes}
               resaltada={l === resaltada}
               salto={salto}
@@ -193,12 +222,16 @@ function huecosParaPegar(
   });
 }
 
+/** El día (1 = lunes … 7 = domingo) de `fecha` en la semana del lunes `lunes`. */
+function diaDeLaSemana(lunes: string, fecha: string): number {
+  return Math.round((Date.parse(`${fecha}T00:00:00Z`) - Date.parse(`${lunes}T00:00:00Z`)) / 86_400_000) + 1;
+}
+
 /** UNA semana del grupo: su cabecera (con el total de lo que se ve debajo) y sus siete días. */
 function SemanaDelGrupoFila({
   grupoId,
   plan,
   semana: s,
-  semanasDespues,
   mes,
   resaltada,
   salto,
@@ -212,7 +245,6 @@ function SemanaDelGrupoFila({
   grupoId: string;
   plan: Activo;
   semana: Activo["semanas"][number];
-  semanasDespues: number;
   mes: string | null;
   resaltada: boolean;
   salto: number;
@@ -264,7 +296,6 @@ function SemanaDelGrupoFila({
             planId={plan.plan.id}
             semana={{ id: s.id, numero: s.numero, weekStart: s.weekStart }}
             huecos={deLaSemana.length}
-            semanasDespues={semanasDespues}
           />
           <ResumenDeLaSemana totales={totales} horasObjetivo={horasObjetivo} />
         </div>

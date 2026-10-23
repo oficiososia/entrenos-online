@@ -16,7 +16,6 @@ import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/querie
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { leerMiniSemanasDelPlan } from "@/lib/periodization/mini-semana-queries";
-import { formatShortDate } from "@/lib/periodization/utils";
 import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
@@ -37,6 +36,7 @@ import {
   vistaPreviaDeCreacionAction,
 } from "@/app/(app)/periodization/temporada-actions";
 import { guardarMiniSemanaAction, usarLaSemanaTipoDeLaTemporadaAction } from "@/app/(app)/periodization/mini-semana-actions";
+import { asegurarSemanasAction } from "@/app/(app)/periodization/semanas-actions";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -152,21 +152,14 @@ export default async function TemporadaDelAtletaPage({
         actions={
           leido.estado === "ok" ? (
             <div className="flex flex-wrap gap-2">
-              {leido.plan && !esNuevo ? (
-                <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}?nuevo=1`} />}>
-                  Borrador de un plan nuevo
-                </Button>
-              ) : null}
+              {/* La temporada es continua (23-oct-2026): ni «plan nuevo» ni la
+                  lista de planes; el mapa pasa de un contenedor a otro al
+                  cambiar de mes. Solo desde `?nuevo=1` (sin enlace) se vuelve. */}
               {leido.plan && esNuevo ? (
                 <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}?plan=${leido.plan.id}`} />}>
-                  Abrir «{leido.plan.nombre}»
+                  Volver a la temporada
                 </Button>
               ) : null}
-              {leido.otrosPlanes.map((p) => (
-                <Button key={p.id} variant="ghost" className="min-h-11" render={<Link href={`${ruta}?plan=${p.id}`} />}>
-                  {p.nombre} ({formatShortDate(p.inicio)} – {formatShortDate(p.fin)})
-                </Button>
-              ))}
               {planAbierto ? (
                 <>
                   <EditarPlan planId={planAbierto.id} athleteId={id} nombre={planAbierto.nombre} />
@@ -235,7 +228,13 @@ export default async function TemporadaDelAtletaPage({
           <MapaDelAtleta
             key={esNuevo ? "nuevo" : (leido.plan?.id ?? "nuevo")}
             mapa={{
-              datos: { ...datosDelMapaDelAtleta(leido), miniSemanas },
+              datos: {
+                ...datosDelMapaDelAtleta(leido),
+                miniSemanas,
+                contenedores: leido.plan
+                  ? [leido.plan, ...leido.otrosPlanes].map((p) => ({ id: p.id, inicio: p.inicio, fin: p.fin }))
+                  : [],
+              },
               acciones: accionesDelAtleta(id),
               nuevo: esNuevo,
               ruta,
@@ -244,6 +243,7 @@ export default async function TemporadaDelAtletaPage({
               apertura,
             }}
             semanas={semanas}
+            athleteId={id}
           />
         </>
       )}
@@ -261,5 +261,6 @@ function accionesDelAtleta(athleteId: string): AccionesDelMapa {
     antesDeDeshacerCreacion: antesDeDeshacerCreacionDelAtletaAction,
     deshacerCreacion: deshacerCreacionDelAtletaAction,
     miniSemana: { guardar: guardarMiniSemanaAction, usarLaDeLaTemporada: usarLaSemanaTipoDeLaTemporadaAction },
+    asegurarSemanas: asegurarSemanasAction.bind(null, { tipo: "atleta", id: athleteId }),
   };
 }

@@ -183,7 +183,6 @@ async function abrirConProgresar() {
       planId="p1"
       semana={{ id: "s1", numero: 1, weekStart: "2026-10-19" }}
       huecos={2}
-      semanasDespues={3}
     />,
   )
   fireEvent.click(screen.getByRole("button", { name: "Duplicar semana" }))
@@ -195,7 +194,7 @@ async function abrirConProgresar() {
 describe("DuplicarSemanaDelGrupo · la tabla del bloque", () => {
   it("sin «Progresar», ni tabla ni selector", async () => {
     render(
-      <DuplicarSemanaDelGrupo grupoId="g1" planId="p1" semana={{ id: "s1", numero: 1, weekStart: "2026-10-19" }} huecos={2} semanasDespues={3} />,
+      <DuplicarSemanaDelGrupo grupoId="g1" planId="p1" semana={{ id: "s1", numero: 1, weekStart: "2026-10-19" }} huecos={2} />,
     )
     fireEvent.click(screen.getByRole("button", { name: "Duplicar semana" }))
     await screen.findByLabelText("Vista previa")

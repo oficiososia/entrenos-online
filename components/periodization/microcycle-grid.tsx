@@ -142,10 +142,21 @@ export function fueraDelMes(dia: string, mes: string | null | undefined): boolea
 }
 
 /**
- * Una semana del mes que el plan NO tiene (antes de su inicio o tras su fin):
- * su fecha y los siete días apagados, sin «＋».
+ * Una semana del mes que el calendario aún NO tiene (antes de su inicio o tras
+ * su fin): su fecha y sus siete días. Con `onCrear` (la temporada continua,
+ * 23-oct-2026) cada día lleva su «＋» y no se apaga: tocarlo crea la semana
+ * (`useCrearSemana`) — no se nota que no existía. Sin él, apagada y sin «＋».
  */
-export function SemanaFueraDelPlan({ lunes, mes }: { lunes: string; mes?: string | null }) {
+export function SemanaFueraDelPlan({
+  lunes,
+  mes,
+  onCrear,
+}: {
+  lunes: string;
+  mes?: string | null;
+  /** Crea la semana desde el «＋» de ese día (`AAAA-MM-DD`). */
+  onCrear?: (dia: string) => void;
+}) {
   return (
     <div data-semana-fuera-del-plan={lunes} className={COLUMNAS_SEMANA}>
       <div className={cn(CLASE_CABECERA_DE_SEMANA, "bg-transparent")}>
@@ -156,7 +167,14 @@ export function SemanaFueraDelPlan({ lunes, mes }: { lunes: string; mes?: string
       {Array.from({ length: 7 }, (_, d) => {
         const dia = formatDate(addDays(parseDate(lunes), d));
         return (
-          <MarcoDelDia key={dia} date={dia} fueraDelPlan fueraDelMes={fueraDelMes(dia, mes)} abierto={false}>
+          <MarcoDelDia
+            key={dia}
+            date={dia}
+            fueraDelPlan={!onCrear}
+            fueraDelMes={fueraDelMes(dia, mes)}
+            abierto={false}
+            onAnadir={onCrear ? () => onCrear(dia) : undefined}
+          >
             {null}
           </MarcoDelDia>
         );

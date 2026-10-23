@@ -37,7 +37,7 @@ import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { erroresDelBorrador, finDelBorrador, semanasTotales, type BorradorDelMapa } from "./borrador";
-import { borradorDesdeGuardado, planificarCambios, type PlanDeCambios } from "./cambios-de-bloques";
+import { borradorDesdeGuardado, planificarCambios, resolverBorrador, type BorradorOGesto, type PlanDeCambios } from "./cambios-de-bloques";
 import type { SupabaseLike } from "./casillas-queries";
 import { escribirCambiosDeBloques, estructuraVacia } from "./escribir-cambios";
 import { nombreDeFicha, type PlanDelAtletaEnElMapa, type VinculoConElGrupo } from "./fuente-del-atleta";
@@ -104,9 +104,11 @@ interface Planeado {
   vista: VistaPreviaDelAtleta;
 }
 
-async function planearDesdeBD(supabase: SupabaseLike, planId: string, borrador: BorradorDelMapa): Promise<ResultadoDelAtleta<Planeado>> {
-  const errores = erroresDelBorrador(borrador);
-  if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+async function planearDesdeBD(supabase: SupabaseLike, planId: string, pedido: BorradorOGesto): Promise<ResultadoDelAtleta<Planeado>> {
+  if (typeof pedido !== "function") {
+    const errores = erroresDelBorrador(pedido);
+    if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+  }
   const fila = await leerFilaDelPlan(supabase, planId);
   if (!fila.ok) return fila;
   const [leido, ciclo] = await Promise.all([
@@ -115,6 +117,12 @@ async function planearDesdeBD(supabase: SupabaseLike, planId: string, borrador: 
   ]);
   if (!leido.ok) return leido;
   const plan = leido.data;
+  const antes = borradorDesdeGuardado(plan.guardado, ciclo);
+  const borrador = resolverBorrador(pedido, antes);
+  if (typeof pedido === "function") {
+    const errores = erroresDelBorrador(borrador);
+    if (errores.length > 0) return { ok: false, error: errores.join(" ") };
+  }
   const cambios = planificarCambios(plan.guardado, borrador, ciclo, { de: "atleta" });
   const revision = revisarCambiosDelAtleta(plan, cambios);
   const vista: VistaPreviaDelAtleta = {
@@ -124,7 +132,7 @@ async function planearDesdeBD(supabase: SupabaseLike, planId: string, borrador: 
     vinculo: plan.vinculo,
     confirmarVinculo: revision.confirmarVinculo,
   };
-  return { ok: true, data: { plan, cambios, antes: borradorDesdeGuardado(plan.guardado, ciclo), vista } };
+  return { ok: true, data: { plan, cambios, antes, vista } };
 }
 
 /** Lo que cambiaría en los bloques del plan del atleta, sin escribir nada. */
@@ -159,11 +167,14 @@ function semanasSiguenVacias(supabase: SupabaseLike) {
   };
 }
 
-/** Escribe los cambios. Devuelve el borrador de antes para deshacer. */
+/**
+ * Escribe los cambios. Devuelve el borrador de antes para deshacer. `borrador`
+ * puede ser un gesto sobre el guardado (`BorradorOGesto`).
+ */
 export async function guardarBloquesDelAtleta(
   supabase: SupabaseLike,
   planId: string,
-  borrador: BorradorDelMapa,
+  borrador: BorradorOGesto,
   opts: { confirmarVinculo?: boolean } = {},
 ): Promise<ResultadoDelAtleta<BloquesDelAtletaGuardados>> {
   const r = await planearDesdeBD(supabase, planId, borrador);

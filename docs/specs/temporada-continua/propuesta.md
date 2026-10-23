@@ -266,3 +266,40 @@ la cuenta real ni he creado cuentas.
 - **Desde la propia carrera: «Preparar esta carrera» propone los bloques hacia atrás, sobre lo que no esté marcado** (recomendada)
 - Marco yo los bloques a mano, sin propuesta
 - Como antes: elijo hasta qué carrera llega y propone todo
+
+---
+
+## 5 · Sus respuestas (23-oct) y lo construido con ellas
+
+| Pregunta | Respuesta | Cómo queda |
+|---|---|---|
+| 1 · Contenedor | (no se preguntó) la recomendada, **transparente** | Uno por dueño y temporada (corte 1-nov, `temporadaDe`). Al cruzar el 1-nov nace el siguiente solo y el mapa se pasa a él sin costura. |
+| 2 · Pasar de mes más allá | **Sí, se guarda sola** (vacía, sin bloque) | «›» crea las semanas que faltan del mes y vuelve a leer la página. Con cambios sin guardar no escribe: el borrador crece igual y entra con «Guardar cambios». |
+| 3 · Poner algo en una fecha sin semana | **Sí, la semana se crea sola**, un solo camino | `asegurarSemanas` (abajo). |
+| 4 · Miguel Benito (atleta.demo) | **Es real**: no se toca | Nada. |
+| 5 · La carrera | «no hay fin; o si al final las planificaciones terminan, seguimos como estábamos» | La carrera es un evento del calendario. Fuera de la pantalla: «Termina en <carrera>», «Empieza tras <carrera>», el fin por defecto en la primera A y «Proponer bloques» (que proponía hacia la A del final). Sin «Preparar esta carrera» por ahora. |
+
+### 5.1 · El único camino: `asegurarSemanas(dueño, fechas)`
+
+- Puro: `lib/periodization/semanas-del-dueno.ts` — `contenedorDeLaSemana` (el que la tiene; si no, el de la misma temporada justo antes o después, sin pasar de 52 semanas; si no, uno nuevo que empieza en esa semana), `conSemanasEnBlanco` (las semanas que faltan, en un bloque en blanco; si el del borde ya lo es, crece él), `borradorDeContenedorNuevo`, `nombreDelContenedor` («Adarraga · temporada 27/28»).
+- Escritura: `lib/periodization/semanas-del-dueno-escritura.ts`. Alargar = «guardar los bloques» con un **gesto sobre lo guardado** (`BorradorOGesto`, `cambios-de-bloques.ts`): `guardarBloquesDelPlan` / `guardarBloquesDelAtleta` (con `confirmarVinculo`), que escriben con `escribirCambiosDeBloques`; nacer = `crearPlanDelGrupo` / `crearPlanDelAtleta`. No hay un segundo escritor ni un segundo calendario. Nunca quita nada.
+- Server action: `app/(app)/periodization/semanas-actions.ts` (`asegurarSemanasAction`).
+
+### 5.2 · Quién lo usa
+
+| Sitio | Qué hace |
+|---|---|
+| Mapa (grupo y atleta) · «›» | Crea las semanas del mes que faltan (`AccionesDelMapa.asegurarSemanas`); si son de otro contenedor del dueño, el mapa se pasa a él (`?plan=…&mes=…`, `DatosDelMapa.contenedores`). «‹» antes del inicio no crea nada. |
+| Mapa · sin ningún plan | Al entrar nace el calendario con las semanas del mes de hoy (sin borrador). Si falla, queda el borrador de siempre. Con `?nuevo=1` sobre un dueño que ya tiene, el borrador. |
+| Mes · día sin semana | `SemanaFueraDelPlan` lleva su «＋» (`useCrearSemana`): en el grupo crea la semana y abre el hueco; en el atleta la crea y la página se vuelve a leer. |
+| «Aplicar a los atletas» | Las semanas del grupo que el plan del atleta no tiene (y ningún otro plan suyo cubre) entran como «por crear» y se crean al escribir (ya no salen «fuera de su plan»). |
+| «Duplicar semana» del grupo | Hasta 12 semanas siempre: las que no existen se crean solas antes de la vista previa (las que nacerían en otra temporada no reciben copia). |
+| Importación de lo planificado de TP | Una sesión en una semana sin crear: la semana se crea (ya no queda fuera por «su plan no tiene esa semana»). |
+| «Poner la semana» | Nada que hacer: elige una semana DEL BLOQUE, que siempre existe. |
+
+### 5.3 · Lo que queda
+
+- «Duplicar semana» del ATLETA: el destino se elige entre semanas que ya existen (ids); para ir más allá del fin hay que cambiar ese selector.
+- Más entradas a «plan nuevo» fuera de la temporada: el botón «Plan nuevo» de la ficha del atleta (`app/(app)/athletes/[id]/page.tsx`), el de la paleta de comandos y `/periodization/nueva`; y la cabecera de la temporada del atleta (nombre del plan en «Plan», exportar el plan).
+- La tabla del mapa sigue siendo la de UN contenedor: al cruzar el 1-nov se ve la temporada nueva, no las dos seguidas.
+- `plan-template-apply-dialog.tsx` («Termina en la fecha del evento A») es de las plantillas, no del plan: no se ha tocado.

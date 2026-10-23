@@ -3,8 +3,6 @@ import { describe, expect, it } from "vitest";
 import {
   aBloquesDelMotor,
   alternarSemana,
-  baseDeLaPropuesta,
-  borradorSinTrabajo,
   borradorEnBlanco,
   cambiarFin,
   cambiarInicio,
@@ -15,13 +13,10 @@ import {
   faseParaGuardar,
   finDeBloque,
   finDelBorrador,
-  finEnCarrera,
   inicioDeBloque,
-  inicioTrasCarrera,
   moverLimite,
   ponerCasilla,
   ponerHorasDeSemana,
-  proponerBorrador,
   semanasEntre,
   semanasTotales,
   textoCortoDeCasilla,
@@ -53,11 +48,6 @@ describe("el borrador del mapa: fechas", () => {
     const b = ok(borradorEnBlanco("2026-10-22", "2026-11-04"));
     expect(b.inicio).toBe("2026-10-19");
     expect(finDelBorrador(b)).toBe("2026-11-08");
-  });
-
-  it("empezar tras una carrera es el lunes siguiente; acabar en una, el domingo de su semana", () => {
-    expect(inicioTrasCarrera("2027-01-30")).toBe("2027-02-01");
-    expect(finEnCarrera("2027-01-30")).toBe("2027-01-31");
   });
 
   it("no acepta un fin antes del inicio ni más de 52 semanas", () => {
@@ -180,47 +170,6 @@ describe("el borrador del mapa: casillas", () => {
   });
 });
 
-describe("la propuesta del motor como borrador", () => {
-  it("límites y fases de la doctrina como PISTA; las casillas, en blanco", () => {
-    const p = ok(proponerBorrador({ inicio: "2026-10-19", fin: "2027-01-31", distancia: "sprint", ciclo: 3 }));
-    expect(semanasTotales(p)).toBe(15);
-    expect(p.bloques.length).toBeGreaterThan(1);
-    expect(p.bloques.every((b) => Object.keys(b.tipos).length === 0)).toBe(true);
-    expect(p.bloques.every((b) => b.fase_sugerida != null)).toBe(true);
-    expect(p.bloques[p.bloques.length - 1]!.fase_sugerida).toBe("descarga");
-  });
-});
-
-describe("«Proponer bloques» solo sobre un mapa sin trabajo suyo", () => {
-  it("en blanco o recién propuesto: sin trabajo", () => {
-    expect(borradorSinTrabajo(BASE)).toBe(true);
-    expect(borradorSinTrabajo(ok(proponerBorrador({ inicio: "2026-10-19", fin: "2027-01-31", ciclo: 3 })))).toBe(true);
-  });
-
-  it("una casilla, un «no entra», un nombre, horas, una descarga o una semana a mano ya son trabajo", () => {
-    const x = BASE.bloques[0]!;
-    expect(borradorSinTrabajo(ok(ponerCasilla(BASE, 0, "carrera", { zona_foco: "Z5" })))).toBe(false);
-    expect(borradorSinTrabajo(ok(ponerCasilla(BASE, 0, "gimnasio", null)))).toBe(false);
-    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, objetivo: "Base 1" }] })).toBe(false);
-    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, objetivo: "   " }] })).toBe(true);
-    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, horas_semana: 10 }] })).toBe(false);
-    expect(borradorSinTrabajo({ ...BASE, bloques: [{ ...x, patron: "3+1" }] })).toBe(false);
-    expect(borradorSinTrabajo({ ...BASE, semanas_a_mano: { "2026-10-26": "REC" } })).toBe(false);
-  });
-
-  it("dice en qué se basa antes de pulsar", () => {
-    expect(
-      baseDeLaPropuesta({ carrera: { nombre: "Liga · Cto. España Duatlón", fecha: "2027-01-25" }, ciclo: 3, diasAfinamiento: 14 }),
-    ).toMatch(/^Para Liga · Cto\. España Duatlón \(A · .+\) · ciclo 3\+1 · afinamiento de 14 días$/);
-    expect(baseDeLaPropuesta({ carrera: { nombre: "X", fecha: "2027-01-25" }, ciclo: null, diasAfinamiento: null })).toMatch(
-      /ciclo por defecto · afinamiento de la doctrina$/,
-    );
-    expect(baseDeLaPropuesta({ carrera: null, ciclo: 4, diasAfinamiento: null })).toBe(
-      "Sin carrera A al final: base → específico → pico → descarga · ciclo 4+1",
-    );
-  });
-});
-
 describe("el borrador entra en el motor tal cual", () => {
   it("sus bloques son contiguos, con la casilla de cada deporte, y el motor las lee igual", () => {
     let b = ok(dividirBloque(BASE, 0, 6));
@@ -322,13 +271,11 @@ describe("horas de una semana suelta puestas a mano", () => {
     expect(m.semanas[5]!.horas_total).toBe(9);
   });
 
-  it("rango de 0 a 40, a una décima; solo semanas del plan; cuenta como trabajo suyo", () => {
+  it("rango de 0 a 40, a una décima; solo semanas del plan", () => {
     expect(ponerHorasDeSemana(OCHO, LUNES[0]!, 41).ok).toBe(false);
     expect(ponerHorasDeSemana(OCHO, LUNES[0]!, -1).ok).toBe(false);
     expect(ponerHorasDeSemana(OCHO, "2027-03-01", 8).ok).toBe(false);
     expect(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 7.26)).horas_a_mano).toEqual({ [LUNES[0]!]: 7.3 });
     expect(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 0)).horas_a_mano).toEqual({ [LUNES[0]!]: 0 });
-    expect(borradorSinTrabajo(OCHO)).toBe(true);
-    expect(borradorSinTrabajo(ok(ponerHorasDeSemana(OCHO, LUNES[0]!, 8)))).toBe(false);
   });
 });

@@ -8,12 +8,15 @@
  */
 
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 
 import type { TotalesDeAsignaciones } from "@/lib/periodization/totales-por-disciplina";
 import type { CambioVisible, HuecoVista, PlanDelGrupoLeido, RecibeElAtleta } from "@/lib/grupos/plan-del-grupo-queries";
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+const router = vi.hoisted(() => ({ push: vi.fn(), refresh: vi.fn(), replace: vi.fn() }));
+vi.mock("next/navigation", () => ({ useRouter: () => router }));
+const semanas = vi.hoisted(() => ({ asegurar: vi.fn() }));
+vi.mock("@/app/(app)/periodization/semanas-actions", () => ({ asegurarSemanasAction: semanas.asegurar }));
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock("@/app/(app)/athletes/grupos/plan-del-grupo-actions", () => ({
   cambiarHuecoAction: vi.fn(),
@@ -176,7 +179,7 @@ describe("SemanasDelGrupo — el MES: sus semanas apiladas, como el calendario d
     );
   }
 
-  it("una fila por semana del mes, en orden: las del plan con sus huecos, las demás apagadas y sin «Añadir»", () => {
+  it("una fila por semana del mes, en orden: las del plan con sus huecos, y las que aún no existen con su «Añadir» (temporada continua)", () => {
     const { container } = pintarMes();
     const filas = [...container.querySelectorAll("[data-semana-del-grupo], [data-semana-fuera-del-plan]")];
     expect(filas.map((f) => f.getAttribute("data-semana-del-grupo") ?? f.getAttribute("data-semana-fuera-del-plan"))).toEqual([
@@ -187,7 +190,7 @@ describe("SemanasDelGrupo — el MES: sus semanas apiladas, como el calendario d
       "s2",
     ]);
     for (const f of container.querySelectorAll("[data-semana-fuera-del-plan]")) {
-      expect(within(f as HTMLElement).queryAllByRole("button", { name: /Añadir sesión/ })).toHaveLength(0);
+      expect(within(f as HTMLElement).queryAllByRole("button", { name: /Añadir sesión/ })).toHaveLength(7);
     }
     const s2 = container.querySelector('[data-semana-del-grupo="s2"]') as HTMLElement;
     expect(within(s2).getAllByRole("button", { name: /Añadir sesión/ })).toHaveLength(7);
@@ -250,5 +253,38 @@ describe("SemanasDelGrupo — el MES: sus semanas apiladas, como el calendario d
     pintarMes({ onAbrirHueco: abrir });
     fireEvent.click(screen.getByRole("button", { name: "Añadir sesión el 2026-10-27" }));
     expect(abrir).toHaveBeenCalledWith({ microcycleId: "s2", dia: 2, fecha: "2026-10-27", etiquetaSemana: "Sem 2 · semana del 26 oct" });
+  });
+});
+
+describe("SemanasDelGrupo — un día sin semana (temporada continua, 23-oct-2026)", () => {
+  const OCT = ["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"];
+
+  it("«Añadir» crea la semana (vacía, sin preguntar) y abre su hueco", async () => {
+    semanas.asegurar.mockResolvedValue({ ok: true, data: { semanas: [{ lunes: "2026-10-12", microcycleId: "s0", planId: "p" }], creadas: 1 } });
+    const abrir = vi.fn();
+    const { container } = render(
+      <SemanasDelGrupo grupoId="g" plan={plan()} lunes={OCT} mes="2026-10" verComo={null} onAbrirHueco={abrir} huecoAbierto={null} />,
+    );
+    const fuera = container.querySelector('[data-semana-fuera-del-plan="2026-10-12"]') as HTMLElement;
+    await act(async () => {
+      fireEvent.click(within(fuera).getAllByRole("button", { name: /Añadir sesión/ })[2]!);
+    });
+    expect(semanas.asegurar).toHaveBeenCalledWith({ tipo: "grupo", id: "g" }, ["2026-10-14"]);
+    expect(router.refresh).toHaveBeenCalled();
+    expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ microcycleId: "s0", dia: 3, fecha: "2026-10-14" }));
+  });
+
+  it("si la semana nace en el contenedor de otra temporada, se pasa a él", async () => {
+    semanas.asegurar.mockResolvedValue({ ok: true, data: { semanas: [{ lunes: "2026-10-12", microcycleId: "s9", planId: "otro" }], creadas: 1 } });
+    const abrir = vi.fn();
+    const { container } = render(
+      <SemanasDelGrupo grupoId="g" plan={plan()} lunes={OCT} mes="2026-10" verComo={null} onAbrirHueco={abrir} huecoAbierto={null} />,
+    );
+    const fuera = container.querySelector('[data-semana-fuera-del-plan="2026-10-12"]') as HTMLElement;
+    await act(async () => {
+      fireEvent.click(within(fuera).getAllByRole("button", { name: /Añadir sesión/ })[0]!);
+    });
+    expect(router.replace).toHaveBeenCalledWith("/athletes/grupos/g?tab=temporada&plan=otro&mes=2026-10", { scroll: false });
+    expect(abrir).not.toHaveBeenCalled();
   });
 });

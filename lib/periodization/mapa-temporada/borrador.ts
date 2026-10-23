@@ -40,7 +40,7 @@
  * entre bloques dentro de él. Ninguno hace lo del otro.
  */
 
-import { lunesDe, SEMANAS_MAX, codigoDeFaseDelMacro, estructuraDelPlanDelGrupo } from "@/lib/grupos/estructura-del-plan";
+import { lunesDe, SEMANAS_MAX } from "@/lib/grupos/estructura-del-plan";
 import { formatShortDate, shiftIso } from "@/lib/periodization/utils";
 import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
@@ -157,16 +157,6 @@ export function semanasDelBorrador(b: BorradorDelMapa): Array<{ lunes: string; b
   return out;
 }
 
-/** Inicio del plan si empieza DESPUÉS de una carrera: el lunes siguiente a su semana. */
-export function inicioTrasCarrera(fechaCarrera: string): string {
-  return shiftIso(lunesDe(fechaCarrera), 7);
-}
-
-/** Fin del plan si acaba EN una carrera: el domingo de su semana. */
-export function finEnCarrera(fechaCarrera: string): string {
-  return domingoDe(fechaCarrera);
-}
-
 /* -------------------------------------------------------------------------- */
 /* Nombres y textos                                                            */
 /* -------------------------------------------------------------------------- */
@@ -273,86 +263,6 @@ export function borradorEnBlanco(inicio: string, fin: string): Resultado<Borrado
   if (semanas < 1) return { ok: false, error: "El fin tiene que ir después del inicio." };
   if (semanas > SEMANAS_MAX) return { ok: false, error: `Como mucho ${SEMANAS_MAX} semanas (pides ${semanas}).` };
   return { ok: true, borrador: { inicio: lunesDe(inicio), bloques: [bloqueNuevo(semanas)] } };
-}
-
-/**
- * LA PROPUESTA del motor como borrador: los límites y la fase de cada bloque
- * de la doctrina de siempre (`estructuraDelPlanDelGrupo` → `buildDefaultMacro`:
- * base → específico → pico → descarga, con el afinamiento de la carrera y el
- * ciclo del grupo). Las fases van como PISTA (`fase_sugerida`) y las casillas
- * EN BLANCO: él decide qué pone en cada deporte.
- */
-export function proponerBorrador(args: {
-  inicio: string;
-  fin: string;
-  distancia?: string | null;
-  prioridad?: "A" | "B" | "C";
-  ciclo?: number | null;
-  diasAfinamiento?: number | null;
-}): Resultado<BorradorDelMapa> {
-  const semanas = semanasEntre(args.inicio, args.fin);
-  if (semanas < 2) return { ok: false, error: "Para proponer bloques hacen falta al menos 2 semanas." };
-  if (semanas > SEMANAS_MAX) return { ok: false, error: `Como mucho ${SEMANAS_MAX} semanas (pides ${semanas}).` };
-  const est = estructuraDelPlanDelGrupo({
-    inicioLunes: lunesDe(args.inicio),
-    semanas,
-    distancia: args.distancia ?? null,
-    prioridad: args.prioridad ?? "A",
-    ciclo: args.ciclo ?? null,
-    diasAfinamiento: args.diasAfinamiento ?? null,
-  });
-  const bloques = est.bloques.map((b) => {
-    const code = codigoDeFaseDelMacro(b.phase_id);
-    return bloqueNuevo(est.semanas.filter((s) => s.week_start >= b.start_date && s.week_start <= b.end_date).length, {
-      fase_sugerida: code && isTrainingPhaseCode(code) ? code : null,
-    });
-  });
-  return { ok: true, borrador: { inicio: est.start_date, bloques: bloques.filter((b) => b.semanas > 0) } };
-}
-
-/**
- * ¿El borrador está SIN TRABAJO suyo? Ningún bloque con nombre, horas,
- * descarga propia ni casillas (tampoco un «no entra»), y ninguna semana puesta
- * a mano. Solo entonces
- * se ofrece «Proponer bloques» (17-oct: «ese botón borra todo»): proponer
- * sustituye el borrador entero por bloques en blanco. Los límites solos no
- * cuentan como trabajo: proponer otra vez sobre bloques vacíos no pierde nada
- * que no se recupere con «Deshacer». PURA.
- */
-export function borradorSinTrabajo(b: BorradorDelMapa): boolean {
-  if (Object.keys(b.semanas_a_mano ?? {}).length > 0) return false;
-  if (Object.keys(b.horas_a_mano ?? {}).length > 0) return false;
-  return b.bloques.every(
-    (x) =>
-      !x.objetivo?.trim() &&
-      x.horas_semana == null &&
-      x.patron == null &&
-      x.factor_descarga == null &&
-      // Ausente = en blanco; `null` = «no entra», que ya es una decisión suya.
-      Object.keys(x.tipos).length === 0,
-  );
-}
-
-/**
- * En qué se basa «Proponer bloques», con sus palabras: la carrera A que cierra
- * la temporada (si la hay), el ciclo y el afinamiento. Es lo que recibe
- * `proponerBorrador`, dicho antes de pulsar. PURA.
- */
-export function baseDeLaPropuesta(args: {
-  carrera: { nombre: string; fecha: string } | null;
-  ciclo: number | null;
-  diasAfinamiento: number | null;
-}): string {
-  const partes = [
-    args.carrera
-      ? `Para ${args.carrera.nombre} (A · ${formatShortDate(args.carrera.fecha)})`
-      : "Sin carrera A al final: base → específico → pico → descarga",
-    args.ciclo != null ? `ciclo ${args.ciclo}+1` : "ciclo por defecto",
-  ];
-  if (args.carrera) {
-    partes.push(args.diasAfinamiento != null ? `afinamiento de ${args.diasAfinamiento} días` : "afinamiento de la doctrina");
-  }
-  return partes.join(" · ");
 }
 
 /* -------------------------------------------------------------------------- */
