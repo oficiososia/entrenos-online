@@ -10,9 +10,12 @@
  * + `is_manual_override`), NO como un `workouts` nuevo: todo `workouts` es una
  * casilla del catálogo y meter 194 sesiones de TP ahí sería un segundo concepto
  * de entreno en su biblioteca. Consecuencia sabida: el Libre guarda el TEXTO y
- * la duración, no la estructura del lector; los totales por disciplina no lo
- * cuentan («texto libre sin disciplina», totales-por-disciplina.ts) salvo la
- * fuerza, que se reconoce por su título de dosis.
+ * la duración, no la estructura del lector ni la distancia. Los totales por
+ * disciplina lo cuentan por su CABECERA (la primera línea, «Ciclismo · …»:
+ * `disciplinaDelLibre`, lib/periodization/disciplina-del-libre.ts, que lee
+ * estas mismas etiquetas): su sesión y su duración en su deporte, la fuerza
+ * como sesión de fuerza. Su TSS, no (no hay estructura ni zona con qué
+ * estimarlo): cuenta como «sin TSS».
  *
  * ## El texto del Libre
  *
@@ -27,8 +30,8 @@
  *     principio la app la toma por FUERZA DEL MOTOR (`esFuerzaDelMotor`,
  *     semanas-del-entrenador.ts): sale como «máquina», «Rellenar foto» la
  *     puede rehacer y «Duplicar semana» le cambia el título por el del motor.
- *     Es suya, no del motor; el precio es que los totales no la cuentan como
- *     fuerza (como el resto del Libre). Medido en pantalla el 22-oct-2026.
+ *     Es suya, no del motor; los totales la cuentan como fuerza por su
+ *     cabecera (`disciplinaDelLibre`). Medido en pantalla el 22-oct-2026.
  *   · Duración planificada → `planned_duration_s`. La distancia NO entra: el
  *     Libre no tiene dónde guardarla y TP la rellena en carrera desde el ritmo
  *     (sesion-sin-texto.ts).
@@ -58,6 +61,7 @@ import { shiftIso } from "@/lib/periodization/utils";
 import { sportToDiscipline } from "@/lib/workouts/import-trainingpeaks";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
+import { ETIQUETA_DEL_LIBRE, ETIQUETA_DEL_LIBRE_DE_FUERZA } from "@/lib/periodization/disciplina-del-libre";
 
 /** Una sesión planificada del corpus (las columnas que se leen). */
 export interface SesionPlanificada {
@@ -80,11 +84,8 @@ export interface LibreDeTp {
 
 export type ResultadoDeSesion = { ok: true; libre: LibreDeTp } | { ok: false; fecha: string; motivo: string };
 
-const ETIQUETA: Record<DisciplineCode, string> = {
-  natacion: "Natación",
-  ciclismo: "Ciclismo",
-  carrera: "Carrera",
-};
+/** La cabecera la LEE la cuenta única (`disciplinaDelLibre`): una sola definición. */
+const ETIQUETA = ETIQUETA_DEL_LIBRE;
 
 /** Los títulos que pone TrainingPeaks cuando él no escribe ninguno. */
 const TITULOS_POR_DEFECTO = new Set(
@@ -112,7 +113,7 @@ export function libreDeSesionPlanificada(s: SesionPlanificada): ResultadoDeSesio
   if (tipo.toLowerCase() === "strength") {
     const titulo = (s.titulo ?? "").trim();
     if (titulo === "" && descripcion === "") return { ok: false, fecha: s.workout_day, motivo: "fuerza sin título ni texto" };
-    const lineas = [titulo === "" ? "Fuerza" : `Fuerza · ${titulo}`, descripcion].filter((x) => x !== "");
+    const lineas = [titulo === "" ? ETIQUETA_DEL_LIBRE_DE_FUERZA : `${ETIQUETA_DEL_LIBRE_DE_FUERZA} · ${titulo}`, descripcion].filter((x) => x !== "");
     return { ok: true, libre: { fecha: s.workout_day, texto: lineas.join("\n"), duracionS, clase: "fuerza", rodaje: false } };
   }
 

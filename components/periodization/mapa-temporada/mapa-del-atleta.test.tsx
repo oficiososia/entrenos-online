@@ -68,6 +68,8 @@ function leidas(mes: string): SemanasDelAtleta {
     semanasQueSePuedenCompletar: [],
     dataIssues: [],
     athleteLevels: {},
+    hecho: { estado: "ok", porLunes: {} },
+    hoy: "2026-10-23",
     contexto: {
       userSessions: [],
       athleteZones: [],

@@ -7,7 +7,8 @@
  * entrenos, «＋» por día (el panel del hueco con las sugerencias y el
  * buscador), arrastrar para mover (también a otra semana del mes), quitar con
  * deshacer y las acciones de cada semana (duplicar, completar, al reloj,
- * .zwo, CSV) en su cabecera, con su total debajo.
+ * .zwo, CSV) en su cabecera, con su total debajo: lo planificado frente a lo
+ * HECHO (`semanas.hecho`) y su CTL · ATL · TSB (`abierto.formaDe`), como TP.
  *
  * No hay una semana propia del mapa: cada fila es la de siempre —
  * `SemanaEditable` (contexto, arrastre y hojas, UNA para todo el mes) con un
@@ -31,6 +32,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { indiceDeSemanas } from "@/lib/periodization/indice-de-semanas";
+import { loHechoDeLaSemana } from "@/lib/periodization/resumen-de-la-semana";
 import type { SemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta";
 import {
   MicrocycleGrid,
@@ -145,6 +147,8 @@ export function MesDelAtleta({ abierto, semanas }: { abierto: MesAbierto; semana
                 allMicrocycles={indice.semanas}
                 puedeCompletar={completables.has(semana.id)}
                 horasObjetivo={abierto.horasDe(lunes)}
+                forma={abierto.formaDe?.(lunes) ?? null}
+                hecho={loHechoDeLaSemana(lunes, semanas.hoy, semanas.hecho)}
                 lecturaFallida={semanas.dataIssues.length > 0}
                 mes={abierto.mes}
                 resaltada={lunes === abierto.resaltada}

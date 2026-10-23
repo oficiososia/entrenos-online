@@ -21,6 +21,12 @@ vi.mock("@/lib/periodization/contexto-de-semana-queries", () => ({
   fetchSemanasQueSePuedenCompletar: (...a: unknown[]) => completables(...a),
 }));
 
+const leerHecho = vi.fn(async (..._a: unknown[]) => ({ estado: "ok" as const, porLunes: {} }));
+vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
+vi.mock("@/lib/strava/volumenes-queries", () => ({
+  leerLoHechoDeLasSemanas: (...a: unknown[]) => leerHecho(...a),
+}));
+
 const { leerSemanasDelAtleta } = await import("./semanas-del-atleta-queries");
 
 const PLAN = "p1";
@@ -58,6 +64,7 @@ function leida(id: string, mesocycle_id: string, week_start: string): SemanaConA
 
 beforeEach(() => {
   leerAsignaciones.mockReset();
+  leerHecho.mockClear();
   cargarContexto.mockReset();
   completables.mockReset();
   leerAsignaciones.mockImplementation(async (_plan: string, _bloques: string[], opts: { soloSemanas: string[] }) => ({
@@ -100,6 +107,16 @@ describe("leerSemanasDelAtleta — el mes, de UNA lectura", () => {
     expect([plan, atleta]).toEqual([PLAN, "atl"]);
     expect(leidas.map((s) => s.id)).toEqual(["s1", "s2"]);
     expect(completables).toHaveBeenCalledTimes(1);
+  });
+
+  it("lo hecho se lee UNA vez para los lunes del mes, y su fallo viaja dicho (no tumba el mes)", async () => {
+    leerHecho.mockResolvedValueOnce({ estado: "error", mensaje: "sin red" } as never);
+    const r = await leerSemanasDelAtleta({ id: PLAN, guardado }, { id: "atl", niveles: {} }, "2026-10");
+    expect(leerHecho).toHaveBeenCalledTimes(1);
+    const [, atleta, lunes] = leerHecho.mock.calls.at(-1)! as [unknown, string, string[]];
+    expect(atleta).toBe("atl");
+    expect(lunes).toEqual(["2026-09-28", "2026-10-05", "2026-10-12", "2026-10-19", "2026-10-26"]);
+    expect(r).toMatchObject({ estado: "ok", hecho: { estado: "error", mensaje: "sin red" } });
   });
 
   it("un mes sin semanas del plan no lee asignaciones", async () => {

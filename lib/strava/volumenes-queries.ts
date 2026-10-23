@@ -19,7 +19,9 @@
  * que no se pudo leer deja la tabla con lo hecho y el motivo en
  * `errorDelPlan` (nunca «sin plan» en silencio).
  *
- * La llama `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * La llama `app/(app)/athletes/[id]/analysis/page.tsx`. Y lo HECHO de las
+ * semanas del mes abierto del calendario del atleta (`leerLoHechoDeLasSemanas`,
+ * las mismas dos lecturas), lo llama `semanas-del-atleta-queries.ts`.
  */
 import "server-only";
 
@@ -33,7 +35,14 @@ import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/est
 import { shiftIso } from "@/lib/periodization/utils";
 import { leerCorreccionesDeCarga } from "./metrics-sql";
 import type { PeriodoCurva } from "./periodo-curva";
-import { tablaDeVolumenes, ventanaDeVolumenes, type Agrupacion, type TablaDeVolumenes } from "./volumenes";
+import {
+  hechoDeLasSemanas,
+  tablaDeVolumenes,
+  ventanaDeVolumenes,
+  type Agrupacion,
+  type TablaDeVolumenes,
+  type Volumenes,
+} from "./volumenes";
 
 export type LecturaDeVolumenes =
   | { ok: true; tabla: TablaDeVolumenes; errorDelPlan: string | null }
@@ -136,4 +145,44 @@ async function leerVolumenesOLanzar(
     }),
     errorDelPlan: plan.ok ? null : plan.error,
   };
+}
+
+export type LoHechoDeLasSemanas =
+  | { estado: "ok"; porLunes: Record<string, Volumenes> }
+  | { estado: "error"; mensaje: string };
+
+/**
+ * LO HECHO de unas semanas (sus lunes) de un atleta, hasta `hoy`: sus
+ * actividades fundidas y las correcciones de su entrenador (TODAS, por lo
+ * mismo que la tabla: una corrección cuenta en el día de su sesión), con
+ * `hechoDeLasSemanas`. NUNCA lanza: un fallo es `error` con su motivo, y quien
+ * lo pinta dice que no se pudo leer — nunca ceros.
+ */
+export async function leerLoHechoDeLasSemanas(
+  supabase: SupabaseClient<Database>,
+  athleteId: string,
+  lunes: readonly string[],
+  hoy: string,
+): Promise<LoHechoDeLasSemanas> {
+  if (lunes.length === 0) return { estado: "ok", porLunes: {} };
+  try {
+    const orden = [...lunes].sort();
+    const desde = orden[0]!;
+    const finDeLaUltima = shiftIso(orden[orden.length - 1]!, 6);
+    const hasta = finDeLaUltima < hoy ? finDeLaUltima : hoy;
+    if (desde > hoy) return { estado: "ok", porLunes: hechoDeLasSemanas({ lunes, hoy, actividades: [], correcciones: [] }) };
+    const [act, cor] = await Promise.all([
+      leerActividades(supabase, { athleteIds: [athleteId], desde, hasta }),
+      leerCorreccionesDeCarga(supabase, [athleteId]),
+    ]);
+    if (!act.ok) return { estado: "error", mensaje: act.error };
+    if (!cor.ok) return { estado: "error", mensaje: cor.error };
+    return {
+      estado: "ok",
+      porLunes: hechoDeLasSemanas({ lunes, hoy, actividades: act.actividades, correcciones: cor.porAtleta.get(athleteId) ?? [] }),
+    };
+  } catch (err) {
+    console.error("[leerLoHechoDeLasSemanas]", err);
+    return { estado: "error", mensaje: err instanceof Error ? err.message : "Error de lectura" };
+  }
 }

@@ -102,6 +102,7 @@ import { opcionDelGrupo, VerComo } from "./ver-como";
 import { PanelDeLaMiniSemana } from "./mini-semana-del-bloque";
 import { bloqueAnterior, type MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import type { MiniSemanasDelPlanLeidas } from "@/lib/periodization/mini-semana-queries";
+import { formaDeLaSemana, type FormaDeLaSemana } from "@/lib/periodization/resumen-de-la-semana";
 
 export type { DatosDelMapa };
 
@@ -121,6 +122,8 @@ export interface MesAbierto {
   salto: number;
   /** Las horas que el mapa prevé para la semana de ese lunes (con el borrador aplicado), o `null`. */
   horasDe: (lunes: string) => number | null;
+  /** El CTL · ATL · TSB del mapa en el domingo de esa semana (real o previsto), o `null`. */
+  formaDe?: (lunes: string) => FormaDeLaSemana | null;
 }
 
 /** Lo que la página del dueño le da al mapa. */
@@ -677,6 +680,7 @@ export function MapaDeTemporada({
             resaltada: semanaAbierta,
             salto: abierto.salto,
             horasDe: (lunes) => horasPrevistasDe(mapa.semanas, lunes),
+            formaDe: (lunes) => formaDeLaSemana(mapa.semanas, lunes, datos.hoy),
           })}
         </section>
       ) : null}

@@ -1,0 +1,49 @@
+/**
+ * disciplina-del-libre.ts — DE QUÉ DEPORTE ES un entreno «Libre» (una
+ * asignación sin entreno del catálogo ni sesión: solo `custom_description`).
+ * El Libre no tiene columna de disciplina; la dice su PRIMERA LÍNEA, con la
+ * cabecera que escribe el importador de lo planificado de TrainingPeaks
+ * (`lib/importacion-tp/planificadas-al-calendario.ts`, que usa estas mismas
+ * etiquetas): «Ciclismo», «Carrera · Rodaje largo», «Fuerza · 3 x 8 …».
+ *
+ * La regla es ESTRICTA a propósito: el primer trozo de la primera línea
+ * (antes de « · ») tiene que ser la etiqueta entera, sin más palabras. «Carrera
+ * suave 40'» escrito a mano NO es carrera para la cuenta: adivinar un deporte
+ * de una frase libre es inventar horas. Sin etiqueta, `null` (no cuenta).
+ *
+ * Lo usa la cuenta única (`totales-por-disciplina.ts`, `medirAsignacion`):
+ * así el Libre cuenta su sesión y su `planned_duration_s` en su deporte, en
+ * TODOS los sitios que la usan. PURO; lo prueba `disciplina-del-libre.test.ts`.
+ */
+
+import type { DisciplineCode } from "@/lib/workouts/parser";
+
+/** La etiqueta de la cabecera del Libre por deporte de resistencia (la escribe el importador). */
+export const ETIQUETA_DEL_LIBRE: Record<DisciplineCode, string> = {
+  natacion: "Natación",
+  ciclismo: "Ciclismo",
+  carrera: "Carrera",
+};
+
+/** La etiqueta de la cabecera de un Libre de fuerza. */
+export const ETIQUETA_DEL_LIBRE_DE_FUERZA = "Fuerza";
+
+/** El separador entre la etiqueta y el título en la cabecera. */
+export const SEPARADOR_DE_CABECERA = " · ";
+
+/**
+ * El deporte de un Libre por su primera línea: la disciplina, `"gimnasio"`
+ * para la fuerza (el código con el que cuenta la fuerza), o `null` si la
+ * primera línea no empieza por una etiqueta entera.
+ */
+export function disciplinaDelLibre(texto: string | null | undefined): DisciplineCode | "gimnasio" | null {
+  if (!texto) return null;
+  const primera = texto.split(/\r?\n/, 1)[0] ?? "";
+  const etiqueta = primera.split(SEPARADOR_DE_CABECERA.trim(), 1)[0]!.trim().toLocaleLowerCase("es");
+  if (etiqueta === "") return null;
+  if (etiqueta === ETIQUETA_DEL_LIBRE_DE_FUERZA.toLocaleLowerCase("es")) return "gimnasio";
+  for (const [code, e] of Object.entries(ETIQUETA_DEL_LIBRE) as Array<[DisciplineCode, string]>) {
+    if (etiqueta === e.toLocaleLowerCase("es")) return code;
+  }
+  return null;
+}

@@ -17,8 +17,10 @@
  * ── LAS REGLAS ──────────────────────────────────────────────────────────────
  * 1. **Lo que no está puesto no cuenta.** Las propuestas de IA pendientes o
  *    rechazadas (`generated_status`) quedan fuera de TODAS las cuentas
- *    (`estaPuesta`). Una asignación sin disciplina (texto libre, «descanso»)
- *    no cuenta para ninguna.
+ *    (`estaPuesta`). Un entreno «Libre» (solo texto) cuenta en el deporte
+ *    de su CABECERA (`disciplinaDelLibre`: «Ciclismo · …», la que escribe el
+ *    importador de TrainingPeaks), con su `planned_duration_s` y sin metros;
+ *    uno sin cabecera (texto suelto, «descanso») no cuenta para ninguna.
  * 2. **La duración es la de `lib/workouts/assignment-duration.ts`**, sin
  *    cascada propia: en un entreno directo manda la del PLAN sobre la del
  *    catálogo (`segundosDelEntrenoDirectoONull`); en una sesión compuesta,
@@ -56,6 +58,7 @@ import { duracionQueManda, segundosDelEntrenoDirectoONull } from "@/lib/workouts
 import { MEDIDA_MINIMA_CREIBLE_M } from "@/lib/format";
 import { isValidStructure } from "@/lib/workouts/structure";
 import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";
+import { disciplinaDelLibre } from "./disciplina-del-libre";
 
 /** Las tres disciplinas de resistencia, en el orden en que se pintan. */
 export const DISCIPLINAS_DE_RESISTENCIA = ["natacion", "ciclismo", "carrera"] as const;
@@ -165,7 +168,8 @@ export function medirAsignacion(a: AsignacionContable): MedidaDeAsignacion | nul
   }
 
   const block = a.workout?.block ?? null;
-  const code = block?.disc_code || null;
+  // Sin entreno del catálogo (un Libre), el deporte lo dice su cabecera.
+  const code = a.workout ? block?.disc_code || null : disciplinaDelLibre(a.custom_description);
   if (esFuerza(a, code)) return { code: CODIGO_DE_FUERZA, fuerza: true, tramos: [] };
   if (!code) return null;
   return {

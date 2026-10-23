@@ -137,3 +137,72 @@ describe("ResumenDeLaSemana", () => {
     expect(within(document.querySelector("[data-resumen-total]") as HTMLElement).getByText("0:00")).toBeTruthy();
   });
 });
+
+describe("ResumenDeLaSemana — con lo hecho, como TrainingPeaks", () => {
+  const libres = [
+    asignacion(null, { custom_description: "Ciclismo · Rodaje\n120'Z1", planned_duration_s: 7200, scheduled_date: "2026-10-13" }),
+    asignacion(null, { custom_description: "Fuerza · Core", planned_duration_s: 1800, scheduled_date: "2026-10-14" }),
+  ];
+
+  it("arriba CTL · ATL · TSB; por filas planificado / hecho con su barra; al pie la bici hecha", async () => {
+    const { volumenesVacios } = await import("@/lib/strava/volumenes");
+    const v = volumenesVacios();
+    v.segundos = { valor: 5400, conDato: 1, sinDato: 0 };
+    v.tss = { valor: 80, conDato: 1, sinDato: 0 };
+    v.sesiones = 1;
+    v.columnas.ciclismo = {
+      sesiones: 1,
+      segundos: { valor: 5400, conDato: 1, sinDato: 0 },
+      metros: { valor: 45000, conDato: 1, sinDato: 0 },
+      desnivel: { valor: 620, conDato: 1, sinDato: 0 },
+      kj: { valor: 0, conDato: 0, sinDato: 1 },
+      tss: { valor: 80, conDato: 1, sinDato: 0 },
+    };
+    render(
+      <ResumenDeLaSemana
+        asignaciones={libres}
+        hecho={{ estado: "ok", volumenes: v }}
+        forma={{ ctl: 52, atl: 68, tsb: -21, prevista: false }}
+      />,
+    );
+    const forma = document.querySelector("[data-resumen-forma]") as HTMLElement;
+    expect(forma.textContent).toContain("52");
+    expect(forma.textContent).toContain("68");
+    expect(forma.textContent).toContain("−21");
+    const bici = document.querySelector('[data-resumen-fila="ciclismo-duracion"]') as HTMLElement;
+    expect(bici.querySelector("[data-plan]")?.textContent).toBe("2:00");
+    expect(bici.querySelector("[data-hecho]")?.textContent).toBe("1:30");
+    expect(within(bici).getByRole("meter").getAttribute("aria-valuenow")).toBe("75");
+    const fuerza = document.querySelector('[data-resumen-fila="fuerza-sesiones"]') as HTMLElement;
+    expect(fuerza.querySelector("[data-plan]")?.textContent).toBe("1");
+    expect(fuerza.querySelector("[data-hecho]")?.textContent).toBe("0");
+    // Sin kJ en ninguna: no se pinta.
+    const pie = document.querySelector("[data-resumen-bici]") as HTMLElement;
+    expect(pie.textContent).toContain("45 km");
+    expect(pie.textContent).toContain("D+ 620 m");
+    expect(pie.textContent).not.toContain("kJ");
+  });
+
+  it("lo hecho que no se pudo leer dice «—», sin barras", () => {
+    render(<ResumenDeLaSemana asignaciones={libres} hecho={{ estado: "error" }} forma={null} />);
+    const filas = [...document.querySelectorAll("[data-resumen-fila]")];
+    expect(filas.length).toBeGreaterThan(0);
+    for (const f of filas) expect(f.querySelector("[data-hecho]")?.textContent).toBe("—");
+    expect(screen.queryAllByRole("meter")).toHaveLength(0);
+    expect(document.querySelector("[data-resumen-forma]")?.textContent).toContain("—");
+  });
+
+  it("la semana futura: solo lo planificado; la forma prevista lleva «≈»", () => {
+    render(
+      <ResumenDeLaSemana
+        asignaciones={libres}
+        hecho={{ estado: "futura" }}
+        forma={{ ctl: 55, atl: 50, tsb: 5, prevista: true }}
+      />,
+    );
+    const total = document.querySelector('[data-resumen-fila="total-duracion"]') as HTMLElement;
+    expect(total.querySelector("[data-plan]")?.textContent).toBe("2:00");
+    expect(total.querySelector("[data-hecho]")).toBeNull();
+    expect(document.querySelector('[data-forma="TSB"]')?.textContent).toBe("≈+5");
+  });
+});

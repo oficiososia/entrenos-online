@@ -23,7 +23,8 @@
  * exportar. «Generar semana» con IA ya no vive aquí: esta vista es de reglas
  * (la puerta por bloque sigue en la cabecera del bloque). Debajo, el total de
  * la semana (`ResumenDeLaSemana`): por disciplina y en h:mm contra las horas
- * del mapa. Antes era una novena columna a la derecha, casi vacía y alta; el
+ * del mapa; en el calendario del atleta, como TrainingPeaks (su CTL · ATL ·
+ * TSB y planificado / hecho por deporte, con su barra). Antes era una novena columna a la derecha, casi vacía y alta; el
  * dueño lo pidió aquí (16-oct) y los siete días se quedaron con su ancho.
  */
 
@@ -59,6 +60,7 @@ import { isDeloadMicrocycleType } from "@/lib/periodization/microcycle-type-fact
 import { CompletarSemanaButton } from "./completar-semana-button";
 import { ResumenDeLaSemana } from "./resumen-de-la-semana";
 import type { ResumenSemanaPrevista } from "@/lib/periodization/resumen-semana-prevista";
+import type { FormaDeLaSemana, LoHechoDeLaSemana } from "@/lib/periodization/resumen-de-la-semana";
 import {
   EstadoSemanaBadge,
   SemanaAnomaliaAviso,
@@ -258,6 +260,14 @@ interface MicrocycleGridProps {
   resaltada?: boolean;
   /** Ver `useFilaResaltada`. */
   salto?: number;
+  /**
+   * Lo HECHO de la semana (el calendario del atleta): con él, el total es la
+   * columna de TrainingPeaks —planificado / hecho con su barra— en vez de
+   * solo lo puesto. `null`/ausente = solo lo puesto.
+   */
+  hecho?: LoHechoDeLaSemana | null;
+  /** Su CTL · ATL · TSB (del mapa), encima del total. */
+  forma?: FormaDeLaSemana | null;
 }
 
 export function MicrocycleGrid({
@@ -277,6 +287,8 @@ export function MicrocycleGrid({
   mes = null,
   resaltada = false,
   salto = 0,
+  hecho = null,
+  forma = null,
 }: MicrocycleGridProps) {
   const fila = useFilaResaltada(resaltada, salto);
   const start = parseDate(microcycle.week_start);
@@ -408,7 +420,13 @@ export function MicrocycleGrid({
             </div>
           ) : null}
           <ResumenIcu />
-          <ResumenDeLaSemana asignaciones={microcycle.assignments} horasObjetivo={horasObjetivo} lecturaFallida={lecturaFallida} />
+          <ResumenDeLaSemana
+            asignaciones={microcycle.assignments}
+            horasObjetivo={horasObjetivo}
+            lecturaFallida={lecturaFallida}
+            hecho={hecho}
+            forma={forma}
+          />
         </div>
         {days.map((day) => (
           <DayCell

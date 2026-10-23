@@ -165,6 +165,25 @@ describe("totalesDeAsignaciones — la semana por disciplina", () => {
     expect(t.sinDuracionTotal).toBe(0);
   });
 
+  it("el Libre con cabecera (lo planificado de TP) cuenta en su deporte, con su duración y sin metros", () => {
+    const t = totalesDeAsignaciones([
+      asignacion({ custom_description: "Ciclismo · Rodaje\n120'Z1", planned_duration_s: 7200 }),
+      asignacion({ custom_description: "Natación\n4x400", planned_duration_s: 3600 }),
+      asignacion({ custom_description: "Carrera\nRodaje", planned_duration_s: null }),
+      asignacion({ custom_description: "Fuerza · Core\nPlancha", planned_duration_s: 1800 }),
+      asignacion({ custom_description: "Carrera suave 40'", planned_duration_s: 2400 }),
+    ]);
+    expect(t.ciclismo).toEqual({ duration: 7200, volume: 0, sessions: 1, sinDuracion: 0 });
+    expect(t.natacion).toEqual({ duration: 3600, volume: 0, sessions: 1, sinDuracion: 0 });
+    // Sin duración guardada: se cuenta aparte, nunca como cero.
+    expect(t.carrera).toEqual({ duration: 0, volume: 0, sessions: 1, sinDuracion: 1 });
+    // La fuerza: solo la sesión.
+    expect(t.fuerza.sessions).toBe(1);
+    expect(t.duracionTotal).toBe(10800);
+    // La frase suelta no se adivina.
+    expect(t.sesionesTotales).toBe(4);
+  });
+
   it("una semana vacía son ceros, no huecos", () => {
     const t = totalesDeAsignaciones([]);
     expect(t.natacion).toEqual({ duration: 0, volume: 0, sessions: 0, sinDuracion: 0 });

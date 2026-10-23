@@ -256,7 +256,9 @@ export type ActividadDeVolumen = Pick<
   | "total_elevation_gain"
   | "tss"
   | "matched_assignment_id"
->;
+> &
+  /** El trabajo en kJ (potencia × tiempo): solo lo traen las de potencia. Opcional: quien no lo lee no lo pasa. */
+  Partial<Pick<Actividad, "kilojoules">>;
 
 /**
  * Los segundos de una actividad: el tiempo en movimiento; en natación, el
@@ -284,6 +286,8 @@ export interface VolumenDeColumna {
   metros: Suma;
   /** Desnivel positivo en metros (solo lo hecho: el plan no lo tiene). */
   desnivel: Suma;
+  /** Trabajo en kJ (solo lo hecho, y solo las actividades con potencia). */
+  kj: Suma;
   /**
    * El TSS de ese deporte (solo natación, bici y carrera; en fuerza y otros,
    * vacío). Lo hecho: el del PMC por disciplina (`cargaDiaria`), y `sinDato`
@@ -316,7 +320,7 @@ function anadir(s: Suma, v: number | null | undefined): void {
 }
 
 function columnaVacia(): VolumenDeColumna {
-  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia(), tss: sumaVacia() };
+  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia(), kj: sumaVacia(), tss: sumaVacia() };
 }
 
 export function volumenesVacios(): Volumenes {
@@ -349,6 +353,7 @@ export function sumarVolumenes(a: Volumenes, b: Volumenes): Volumenes {
       segundos: sumarSuma(x.segundos, y.segundos),
       metros: sumarSuma(x.metros, y.metros),
       desnivel: sumarSuma(x.desnivel, y.desnivel),
+      kj: sumarSuma(x.kj, y.kj),
       tss: sumarSuma(x.tss, y.tss),
     };
   }
@@ -365,7 +370,14 @@ export function mediaDeVolumenes(v: Volumenes, n: number): Volumenes {
   const out = volumenesVacios();
   for (const c of COLUMNAS_DE_VOLUMEN) {
     const x = v.columnas[c];
-    out.columnas[c] = { sesiones: x.sesiones / n, segundos: div(x.segundos), metros: div(x.metros), desnivel: div(x.desnivel), tss: div(x.tss) };
+    out.columnas[c] = {
+      sesiones: x.sesiones / n,
+      segundos: div(x.segundos),
+      metros: div(x.metros),
+      desnivel: div(x.desnivel),
+      kj: div(x.kj),
+      tss: div(x.tss),
+    };
   }
   out.sesiones = v.sesiones / n;
   out.segundos = div(v.segundos);
@@ -426,6 +438,7 @@ function sumarActividad(v: Volumenes, a: ActividadDeVolumen, sinTss: boolean): v
   anadir(c.segundos, segundos);
   anadir(c.metros, positivo(a.distance_m));
   anadir(c.desnivel, a.total_elevation_gain != null && Number.isFinite(a.total_elevation_gain) ? Math.max(0, a.total_elevation_gain) : null);
+  anadir(c.kj, positivo(a.kilojoules));
   if (columna !== "otros") v.sesiones += 1;
   if (DE_RESISTENCIA.has(columna)) anadir(v.segundos, segundos);
   if (sinTss) {
@@ -442,6 +455,35 @@ function sumarTssDelDia(v: Volumenes, tss: number, porColumna: ReadonlyArray<[Co
     v.columnas[c].tss.valor += t;
     if (t > 0) v.columnas[c].tss.conDato += 1;
   }
+}
+
+/**
+ * LO HECHO de unas semanas ISO (sus lunes), con las MISMAS reglas que las
+ * filas de la tabla: cada actividad en la semana de su día y el TSS del PMC
+ * día a día, nada después de `hoy`. Lo pinta el resumen de cada semana del
+ * calendario del atleta (`components/periodization/resumen-de-la-semana.tsx`)
+ * frente a lo planificado (`volumenesDelPlan`). Una semana sin actividades
+ * sale vacía (lo hecho se pudo leer: ese cero es de verdad).
+ */
+export function hechoDeLasSemanas(e: {
+  lunes: readonly string[];
+  hoy: string;
+  actividades: readonly ActividadDeVolumen[];
+  correcciones: readonly CorreccionDeCarga[];
+}): Record<string, Volumenes> {
+  const porLunes: Record<string, Volumenes> = {};
+  for (const l of e.lunes) porLunes[l] = volumenesVacios();
+  const de = (dia: string): Volumenes | undefined => (dia <= e.hoy ? porLunes[lunesDe(dia)] : undefined);
+  const { sinTss, tssDelDia, tssDelDiaPorColumna, carga } = reglasDelTss(e.actividades, e.correcciones);
+  for (const a of e.actividades) {
+    const v = de(diaDe(a.start_date_local));
+    if (v) sumarActividad(v, a, sinTss(a));
+  }
+  for (const dia of carga.keys()) {
+    const v = de(dia);
+    if (v) sumarTssDelDia(v, tssDelDia(dia), tssDelDiaPorColumna(dia));
+  }
+  return porLunes;
 }
 
 /* ------------------------------------------------------- Lo planificado */

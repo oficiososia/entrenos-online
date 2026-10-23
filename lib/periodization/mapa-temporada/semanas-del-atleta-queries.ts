@@ -6,7 +6,9 @@
  * demás en esqueleto (de la estructura que el mapa ya leyó: ni se vuelven a
  * leer las semanas ni viajan sus entrenos), el contexto del entrenador y del
  * atleta para esas semanas (`cargarContextoDeSemana`, también una vez) y qué
- * semanas puede completar la máquina. Abrir otro mes es otra lectura (la
+ * semanas puede completar la máquina, y lo HECHO de cada semana del mes
+ * (`leerLoHechoDeLasSemanas`, el resumen de la semana frente a lo
+ * planificado). Abrir otro mes es otra lectura (la
  * página con `?mes=YYYY-MM`).
  *
  * No hay lectura propia de nada: solo se COMPONEN las que ya existen. Un fallo
@@ -20,6 +22,9 @@ import "server-only";
 
 import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-semanas-queries";
 import { cargarContextoDeSemana, fetchSemanasQueSePuedenCompletar } from "@/lib/periodization/contexto-de-semana-queries";
+import { todayIso } from "@/lib/periodization/utils";
+import { leerLoHechoDeLasSemanas } from "@/lib/strava/volumenes-queries";
+import { createClient } from "@/lib/supabase/server";
 import type { PlanDelAtletaEnElMapa } from "./fuente-del-atleta";
 import {
   bloquesConSemanas,
@@ -28,6 +33,7 @@ import {
   semanasEnEsqueleto,
   type SemanasDelAtleta,
 } from "./semanas-del-atleta";
+import { lunesDelMes } from "./temporada";
 
 export async function leerSemanasDelAtleta(
   plan: Pick<PlanDelAtletaEnElMapa, "id" | "guardado">,
@@ -44,9 +50,12 @@ export async function leerSemanasDelAtleta(
         ? await fetchAsignacionesDeSemanas(plan.id, [], { soloSemanas: delMes.map((s) => s.id) })
         : { semanas: [], dataIssues: [] };
     const semanas = semanasEnEsqueleto(plan.guardado.semanas, leidas);
-    const [contexto, semanasQueSePuedenCompletar] = await Promise.all([
+    const hoy = todayIso();
+    const [contexto, semanasQueSePuedenCompletar, hecho] = await Promise.all([
       cargarContextoDeSemana(plan.id, atleta.id, leidas),
       fetchSemanasQueSePuedenCompletar(semanas.map((s) => s.id)),
+      // Lo hecho de TODAS las semanas del mes (también las que el plan no tiene), nunca lanza.
+      createClient().then((supabase) => leerLoHechoDeLasSemanas(supabase, atleta.id, lunesDelMes(mes), hoy)),
     ]);
     return {
       estado: "ok",
@@ -66,6 +75,8 @@ export async function leerSemanasDelAtleta(
         unreadByAssignment: contexto.unreadByAssignment,
         grupoPorAsignacion: contexto.vinculoDelGrupo.estado === "activo" ? contexto.vinculoDelGrupo.marcas : undefined,
       },
+      hecho,
+      hoy,
     };
   } catch (err) {
     console.error("[leerSemanasDelAtleta]", err);
