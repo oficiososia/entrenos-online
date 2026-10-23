@@ -12,7 +12,6 @@ import {
   zoneIfForSessionWeight,
   type SupabaseLike,
 } from "./assign-catalog-workouts";
-import { stepLadderByIndex } from "./select-rung-by-hardness";
 import { resolveLongSessionDuration } from "./discipline-volume";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import type { LongSessionTarget } from "./seed-plan-volume-core";
@@ -1084,29 +1083,14 @@ describe("assignCatalogWorkouts — ALCANCE: solo los microciclos que esta ejecu
       noLadderCount: 0,
       noLadderByDesignCount: 0,
       repeatedCount: 0,
-      // CAMBIA con la escalera por DUREZA (D4.3): `AssignResult` gana el bloque
-      // `hardnessLadder` (cuántos peldaños los eligió la dureza medida, cuántos
-      // cayeron al índice, cuántos se desviaron del objetivo). La salida
-      // temprana de alcance vacío no procesa ninguna sesión, así que va todo a
-      // 0 — pero el campo TIENE que estar, porque el tipo lo exige y este test
-      // compara la forma COMPLETA del resultado a propósito.
-      //
-      // Y CAMBIA otra vez cuando el motor pasa a LEER LA SEMÁNTICA del catálogo:
-      // `byPolicy` desglosa por qué política se eligió cada peldaño (rampa /
-      // rotación / creciente / fallback) y `rotationRepeats` cuenta las
-      // rotaciones que tuvieron que repetir forma. Mismo motivo para estar aquí:
-      // la forma completa se compara a propósito.
-      hardnessLadder: {
-        byHardness: 0,
-        byIndex: 0,
-        offTarget: 0,
-        stalled: 0,
-        byPolicy: { rampa: 0, rotacion: 0, creciente: 0, fallback: 0 },
-        rotationRepeats: 0,
-      },
+      // LA ESCALERA (23-oct-2026, `peldanoDelMotor`): cuántas sesiones subieron
+      // por cada eje. La salida temprana de alcance vacío no procesa ninguna
+      // sesión, así que va todo a 0 — pero el campo TIENE que estar, porque este
+      // test compara la forma COMPLETA del resultado a propósito.
+      escalera: { porVolumen: 0, porDensidad: 0, porRotacion: 0, porOrden: 0, partidas: 0, parados: 0 },
       // J1 · DÍA DE CARRERA RESERVADO: campo nuevo de AssignResult — en la
       // salida temprana de alcance vacío no se reservó nada (ni se leyó el
-      // atleta). Mismo motivo que hardnessLadder para estar aquí: este test
+      // atleta). Mismo motivo que `escalera` para estar aquí: este test
       // compara la forma COMPLETA del resultado a propósito.
       reservaDeCarrera: { semanasConDiaReservado: 0, avisosVisperaIntermedia: [], avisosTransicionSuave: [] },
     });
@@ -1232,58 +1216,6 @@ describe("collectFamilyRungs — la escalera es la familia A MI NIVEL", () => {
   });
 });
 
-describe("stepLadderByIndex — un peldaño por semana, y abajo en la descarga", () => {
-  it("primera vez en el plan → el peldaño MÁS BAJO (la escalera empieza abajo)", () => {
-    expect(stepLadderByIndex(LADDER, null, false)?.rung.variationIndex).toBe(1);
-  });
-
-  it("semana de carga → el peldaño inmediatamente POR ENCIMA (R1/R3)", () => {
-    expect(stepLadderByIndex(LADDER, 2, false)?.rung.variationIndex).toBe(3);
-  });
-
-  it("semana de descarga → el peldaño inmediatamente POR DEBAJO (R5)", () => {
-    expect(stepLadderByIndex(LADDER, 3, true)?.rung.variationIndex).toBe(2);
-  });
-
-  it("ELIGE POR variation_index, NO por workoutId [SABOTAJE: los ids van invertidos]", () => {
-    // vi=3 ⇒ workoutId 908. Si el paso ordenara por id, el 3.er peldaño sería el
-    // 902 (vi=9) — que es exactamente lo que hacía pickRotating.
-    expect(stepLadderByIndex(LADDER, 2, false)?.rung.workoutId).toBe(908);
-  });
-
-  it("en el tope se QUEDA en el tope (no reinicia solo: bajar lo manda la descarga)", () => {
-    expect(stepLadderByIndex(LADDER, 5, false)?.rung.variationIndex).toBe(5);
-    expect(stepLadderByIndex(LADDER, 99, false)?.rung.variationIndex).toBe(5);
-  });
-
-  it("en el suelo no baja de ahí", () => {
-    expect(stepLadderByIndex(LADDER, 1, true)?.rung.variationIndex).toBe(1);
-  });
-
-  it("`occurrence` da VARIEDAD dentro de la semana sin mover el peldaño de la semana", () => {
-    const first = stepLadderByIndex(LADDER, 2, false, 0)!;
-    const second = stepLadderByIndex(LADDER, 2, false, 1)!;
-    expect(first.rung.variationIndex).toBe(3);
-    expect(second.rung.variationIndex).toBe(4); // no es un clon del primero…
-    // …pero la semana avanza UN solo escalón (R1): las dos declaran la misma base.
-    expect(first.weekVariationIndex).toBe(3);
-    expect(second.weekVariationIndex).toBe(3);
-  });
-
-  it("un `occurrence` que se sale de la escalera se queda en el tope, no rompe", () => {
-    expect(stepLadderByIndex(LADDER, 2, false, 99)?.rung.variationIndex).toBe(5);
-  });
-
-  it("sin peldaños → null (el caller conserva lo que eligió la rotación)", () => {
-    expect(stepLadderByIndex([], 1, false)).toBeNull();
-    expect(stepLadderByIndex([rung(1, { variationIndex: null })], 1, false)).toBeNull();
-  });
-
-  it("es determinista", () => {
-    expect(stepLadderByIndex(LADDER, 2, false)).toEqual(stepLadderByIndex(LADDER, 2, false));
-  });
-});
-
 // ---------------------------------------------------------------------------
 // LA ESCALERA + EL NIVEL POR DISCIPLINA, de punta a punta
 // ---------------------------------------------------------------------------
@@ -1321,11 +1253,17 @@ interface LadderFixtureOptions {
   existingAssignments?: FakeExistingAssignment[];
   /**
    * DUREZA (`workouts.hardness`) de cada peldaño, indexada por `variation_index
-   * − 1`. Ausente ⇒ catálogo SIN medir, que es el caso de los tests históricos
-   * de esta escalera: ahí el motor cae al paso por índice y su comportamiento no
-   * cambia ni un peldaño. Presente ⇒ manda `selectRungByHardness`.
+   * − 1`. Ausente ⇒ sin medir.
    */
   hardnessCurve?: ReadonlyArray<number | null>;
+  /**
+   * VOLUMEN EN ZONA (`workouts.zone_amount`, en segundos) de cada peldaño,
+   * indexado por `variation_index − 1`. Ausente ⇒ sin medir: el criterio
+   * avanza por su orden.
+   */
+  volumeCurve?: ReadonlyArray<number | null>;
+  /** `workouts.source` de todos los peldaños. Por defecto, suyos (`coach_imported`). */
+  source?: string | null;
   /** `workout_blocks.hardness_span` del bloque (opcional, solo informativo). */
   hardnessSpan?: number | null;
   /**
@@ -1343,12 +1281,6 @@ function rawSemantics(direccion: string, volumen_zona = "constante", confianza =
   return { v: 1, direccion, volumen_zona, confianza, origen: "agente", flags: [] };
 }
 
-/**
- * La MESETA del block 114 (nado Z6 · activar · N10) a escala de 5 peldaños: un
- * v1 blando y cuatro formas que miden exactamente lo mismo. Es la curva real que
- * desploma la rampa al v1 en cada descarga.
- */
-const CURVA_MESETA = [0.033, 0.067, 0.067, 0.067, 0.067];
 
 function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
   supabase: SupabaseLike;
@@ -1363,6 +1295,9 @@ function makeLadderSupabase(opts: LadderFixtureOptions = {}): {
         id: ladderWorkoutId(discId, levelN, vi),
         variation_index: vi,
         hardness: opts.hardnessCurve ? (opts.hardnessCurve[vi - 1] ?? null) : null,
+        zone_amount: opts.volumeCurve ? (opts.volumeCurve[vi - 1] ?? null) : null,
+        measure_unit: "s",
+        source: opts.source === undefined ? "coach_imported" : opts.source,
         workout_blocks: {
           discipline_id: discId,
           zone_id: ZONE_Z2,
@@ -1483,7 +1418,9 @@ function rungsByWeek(rows: FakeAssignmentRow[], swim: boolean): number[] {
 const NIVELES_POR_DISCIPLINA = { natacion: 9, carrera: 3 } as const;
 
 describe("assignCatalogWorkouts — (a) semanas consecutivas: la escalera SUBE un peldaño por semana", () => {
-  it("nado y carrera suben 1→2→3 en las tres semanas de carga", async () => {
+  it("sin volumen medido sube por su orden desde la partida del específico: 2→3→4", async () => {
+    // Específico (build): partida al 30 % de la escalera (el 2.º de 5) y techo
+    // al 85 % (el 4.º), `PARTIDA_POR_FASE` y `VENTANA_POR_FASE`.
     const { supabase, insertedRows } = makeLadderSupabase();
 
     const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
@@ -1491,8 +1428,8 @@ describe("assignCatalogWorkouts — (a) semanas consecutivas: la escalera SUBE u
     });
 
     expect(result.ok).toBe(true);
-    expect(rungsByWeek(insertedRows, true).slice(0, 3)).toEqual([1, 2, 3]);
-    expect(rungsByWeek(insertedRows, false).slice(0, 3)).toEqual([1, 2, 3]);
+    expect(rungsByWeek(insertedRows, true).slice(0, 3)).toEqual([2, 3, 4]);
+    expect(rungsByWeek(insertedRows, false).slice(0, 3)).toEqual([2, 3, 4]);
   });
 
   it("NO es el paseo cíclico de la rotación: 6 semanas sobre 5 peldaños no cierran el círculo [SABOTAJE]", async () => {
@@ -1522,9 +1459,11 @@ describe("assignCatalogWorkouts — (b) la semana de DESCARGA baja de peldaño (
     const carrera = rungsByWeek(insertedRows, false);
     expect(nado[3]!).toBeLessThan(nado[2]!);
     expect(carrera[3]!).toBeLessThan(carrera[2]!);
-    // Volcado completo de las 6 semanas: sube, baja en la descarga, vuelve a subir.
-    expect(nado).toEqual([1, 2, 3, 2, 3, 4]);
-    expect(carrera).toEqual([1, 2, 3, 2, 3, 4]);
+    // Volcado completo de las 6 semanas: sube, baja en la descarga, y sigue
+    // desde la última carga (el cursor no se mueve en la descarga), con el
+    // techo del específico en el 4.º.
+    expect(nado).toEqual([2, 3, 4, 3, 4, 4]);
+    expect(carrera).toEqual([2, 3, 4, 3, 4, 4]);
   });
 });
 
@@ -1589,138 +1528,71 @@ describe("assignCatalogWorkouts — (d) sin escalera disponible cae a la rotaci�
 });
 
 // ---------------------------------------------------------------------------
-// (e) LA ESCALERA POR DUREZA, end-to-end (D4.3)
+// (e) LA ESCALERA con el criterio único (siguiente-peldano.ts, 23-oct-2026)
 // ---------------------------------------------------------------------------
 //
-// Los tests (a)-(d) de arriba corren sobre un catálogo SIN `hardness` medida —
-// que es el caso real de 483 de los 2.672 workouts y de 170 de los bloques—, y
-// por eso siguen dando exactamente los mismos peldaños que antes: el motor cae
-// al paso por índice. Aquí se enciende la dureza y se comprueba que MANDA.
-//
-// La curva del fixture va INVERTIDA respecto al índice (peldaño 1 = lo más
-// duro) a propósito: es el sabotaje que separa "elegir por dureza" de "elegir
-// por índice". Si el motor siguiera el índice, la secuencia sería la de (a)/(b),
-// 1→2→3→2→3→4.
-const CURVA_INVERTIDA = [0.9, 0.7, 0.5, 0.3, 0.1];
-/** Dureza entregada semana a semana, para una disciplina. */
-function hardnessByWeek(rows: FakeAssignmentRow[], swim: boolean, curve: readonly number[]): number[] {
-  return rungsByWeek(rows, swim).map((vi) => (vi > 0 ? curve[vi - 1]! : -1));
-}
+// Los tests (a)-(d) de arriba corren sobre un catálogo SIN volumen medido: ahí
+// el criterio sube por su orden. Aquí se enciende el volumen en zona
+// (`zone_amount`) y la dureza, y se comprueba que MANDAN.
 
-describe("assignCatalogWorkouts — (e) la escalera se mueve por DUREZA, no por índice", () => {
-  it("sube en carga, BAJA en la descarga, y no sigue el orden de los peldaños", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+describe("assignCatalogWorkouts — (e) el criterio único: volumen en zona y densidad (23-oct-2026)", () => {
+  it("sube por VOLUMEN EN ZONA ~+25 % (no por su orden), baja el volumen en la descarga y no reinicia", async () => {
+    // Volumen en zona de los peldaños 1-5. Partida del específico: el 2.º (650).
+    // 650 → 800 (+23 %) → 1.000 (+25 %); descarga: lo más cerca de 1.000 × 0,70
+    // por debajo = 650 (el 2.º); luego sigue desde 1.000: 1.250 (+25 %) es el
+    // 5.º, por encima del techo del específico (el 4.º), así que se queda.
+    const { supabase, insertedRows } = makeLadderSupabase({ volumeCurve: [600, 650, 800, 1000, 1250] });
+    const r = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
     });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    // La escalera la eligió la DUREZA en las 12 sesiones (6 semanas × 2 disciplinas).
-    expect(result.hardnessLadder.byIndex).toBe(0);
-    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
-
-    const nado = rungsByWeek(insertedRows, true);
-    const durezaNado = hardnessByWeek(insertedRows, true, CURVA_INVERTIDA);
-    // NO es la secuencia del índice — con esta curva ir "un peldaño arriba"
-    // sería ir hacia ABAJO en dureza.
-    expect(nado).not.toEqual([1, 2, 3, 2, 3, 4]);
-    // Estrena en lo MÁS FÁCIL (peldaño 5 con esta curva), no en el peldaño 1.
-    expect(nado[0]).toBe(5);
-    expect(durezaNado[0]).toBeCloseTo(0.1, 5);
-    // Semanas de CARGA (1→3 y 5→6, LADDER_WEEK_TYPES): la dureza nunca baja…
-    expect(durezaNado[1]!).toBeGreaterThanOrEqual(durezaNado[0]!);
-    expect(durezaNado[2]!).toBeGreaterThanOrEqual(durezaNado[1]!);
-    expect(durezaNado[5]!).toBeGreaterThanOrEqual(durezaNado[4]!);
-    // …y sube de verdad a lo largo del plan.
-    expect(durezaNado[5]!).toBeGreaterThan(durezaNado[0]!);
-    // Semana 4 = REC: la dureza BAJA (doctrina §2.6, R5), no solo el índice.
-    expect(durezaNado[3]!).toBeLessThan(durezaNado[2]!);
-    // Carrera hace exactamente lo mismo (misma curva, otra familia y otro nivel).
-    expect(hardnessByWeek(insertedRows, false, CURVA_INVERTIDA)).toEqual(durezaNado);
+    expect(rungsByWeek(insertedRows, true)).toEqual([2, 3, 4, 2, 4, 4]);
+    expect(r.ok && r.escalera.porVolumen).toBeGreaterThan(0);
   });
 
-  it("celda PLANA (todos los peldaños igual de duros) → paso por índice, idéntico a antes", async () => {
+  it("su escalera de DENSIDAD (mismo volumen) se recorre por dureza, y la descarga baja un escalón de dureza", async () => {
+    // Todo a 900 s, el descanso apretando: dureza 0,1 · 0,2 · 0,3 · 0,4 · 0,5.
+    // Partida (30 %) = p2; luego p3, p4; descarga: p3 (la más dura por debajo
+    // de 0,4); luego p5 pasa del techo del específico (85 % = p4): se queda.
     const { supabase, insertedRows } = makeLadderSupabase({
-      hardnessCurve: [0.5, 0.5, 0.5, 0.5, 0.5],
+      volumeCurve: [900, 900, 900, 900, 900],
+      hardnessCurve: [0.1, 0.2, 0.3, 0.4, 0.5],
     });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+    const r = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
     });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.hardnessLadder.byHardness).toBe(0);
-    expect(result.hardnessLadder.byIndex).toBe(LADDER_WEEKS.length * 2);
-    // Y el resultado es EL DE SIEMPRE: la dureza no puede distinguir peldaños
-    // idénticos, así que no se inventa nada.
-    expect(rungsByWeek(insertedRows, true)).toEqual([1, 2, 3, 2, 3, 4]);
+    expect(rungsByWeek(insertedRows, true)).toEqual([2, 3, 4, 3, 4, 4]);
+    expect(r.ok && r.escalera.porDensidad).toBeGreaterThan(0);
   });
 
-  it("celda con RECORRIDO PEQUEÑO progresa a su escala, no a saltos de índice", async () => {
-    // Recorrido 0,04 (> el umbral de planitud 0,02): la dureza sí manda, pero
-    // el paso semanal es diminuto — que es justo lo que el índice ignoraba.
-    const curva = [0.2, 0.21, 0.22, 0.23, 0.24];
-    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: curva });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+  it("una celda de ROTACIÓN rota formas por su orden, también fuera del techo", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({ semantics: rawSemantics("rotacion") });
+    await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
     });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
-    const dureza = hardnessByWeek(insertedRows, true, curva);
-    expect(dureza[3]!).toBeLessThan(dureza[2]!); // la descarga sigue bajando
-    expect(Math.max(...dureza) - Math.min(...dureza)).toBeLessThanOrEqual(0.04);
+    expect(rungsByWeek(insertedRows, true)).toEqual([2, 3, 4, 3, 5, 1]);
   });
 
-  it("celda a medio medir (1 solo peldaño con dureza) → índice, sin romperse", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({
-      hardnessCurve: [null, null, 0.7, null, null],
-    });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
+  it("una familia SIN peldaños suyos (todo de máquina) no se recorre sola: manda la rotación de la coordenada", async () => {
+    const { supabase, insertedRows } = makeLadderSupabase({ source: "machine_generated", volumeCurve: [600, 650, 800, 1000, 1250] });
+    const r = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
     });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.created).toBe(LADDER_WEEKS.length * 2);
-    expect(result.hardnessLadder.byHardness).toBe(0);
-    expect(rungsByWeek(insertedRows, true)).toEqual([1, 2, 3, 2, 3, 4]);
+    expect(r.ok).toBe(true);
+    expect(rungsByWeek(insertedRows, true).every((vi) => vi >= 1)).toBe(true);
+    expect(r.ok && r.escalera.porVolumen + r.escalera.partidas).toBe(0);
   });
 
-  it("la dureza servida como STRING por PostgREST se lee igual (numeric → string)", async () => {
-    // `workouts.hardness` es `numeric`: PostgREST puede entregarlo como texto.
-    // Sin la coerción, toda comparación con el objetivo saldría mal EN SILENCIO.
-    const comoTexto = ["0.9", "0.7", "0.5", "0.3", "0.1"] as unknown as number[];
-    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: comoTexto });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.hardnessLadder.byHardness).toBe(LADDER_WEEKS.length * 2);
-    expect(rungsByWeek(insertedRows, true)).toEqual(rungsByWeek(insertedRows, true));
-    expect(rungsByWeek(insertedRows, true)[0]).toBe(5); // el más fácil, como con números
-  });
-
-  it("la escalera por dureza sigue siendo DETERMINISTA en el alcance parcial", async () => {
-    const full = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
+  it("DETERMINISTA en el alcance parcial: regenerar las 3 últimas semanas da lo mismo", async () => {
+    const curva = { volumeCurve: [600, 650, 800, 1000, 1250] };
+    const full = makeLadderSupabase(curva);
     await assignCatalogWorkouts(full.supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
     });
-    const partial = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
+    const partial = makeLadderSupabase(curva);
     await assignCatalogWorkouts(partial.supabase, PERIO_ID, undefined, undefined, {
       levelByDiscipline: NIVELES_POR_DISCIPLINA,
       microcycleIds: LADDER_MICRO_IDS.slice(3),
     });
-
     const key = (r: FakeAssignmentRow) => `${r.microcycle_id}|${r.scheduled_date}|${r.workout_id}`;
     const lateWeeks = new Set(LADDER_MICRO_IDS.slice(3));
     expect(partial.insertedRows.map(key).sort()).toEqual(
@@ -1806,9 +1678,10 @@ describe("assignCatalogWorkouts — la escalera NO rompe el determinismo del alc
     expect(partial.insertedRows.map(key).sort()).toEqual(
       full.insertedRows.filter((r) => lateWeeks.has(r.microcycle_id)).map(key).sort(),
     );
-    // Y el peldaño de la semana 4 (la primera del alcance) es el que le tocaba
-    // por historia, no el 1 de "familia estrenada".
-    expect(rungsByWeek(partial.insertedRows, true)[3]).toBe(2);
+    // Y el peldaño de la semana 4 (la primera del alcance, una descarga) es el
+    // que le tocaba por historia (uno por debajo del 4.º), no el de partida de
+    // "familia estrenada" (el 2.º).
+    expect(rungsByWeek(partial.insertedRows, true)[3]).toBe(3);
   });
 });
 
@@ -2350,198 +2223,6 @@ describe("assignCatalogWorkouts — P0 'dos días el mismo entreno' (seed único
 // Los tests (a)-(e) de arriba corren sobre un catálogo SIN semántica (el caso de
 // los 140 bloques que no la tienen) y por eso siguen dando exactamente los
 // mismos peldaños: el motor cae a la rampa de siempre. Aquí se enciende.
-describe("assignCatalogWorkouts — (f) la política de peldaño la decide la SEMÁNTICA", () => {
-  it("celda de ROTACIÓN: salen formas DISTINTAS y la dureza no escala", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({
-      hardnessCurve: CURVA_MESETA,
-      semantics: rawSemantics("rotacion"),
-    });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    // Las 6 semanas x 2 disciplinas las decidio la politica de rotacion.
-    expect(result.hardnessLadder.byPolicy).toEqual({
-      rampa: 0,
-      rotacion: LADDER_WEEKS.length * 2,
-      creciente: 0,
-      fallback: 0,
-    });
-    // Ni una repeticion forzada: 5 formas dan para el ciclo.
-    expect(result.hardnessLadder.rotationRepeats).toBe(0);
-    // Y nada de esto cuenta como escalera: no se escalo dureza ni indice.
-    expect(result.hardnessLadder.byHardness).toBe(0);
-    expect(result.hardnessLadder.byIndex).toBe(0);
-
-    // VARIEDAD REAL: en 6 semanas salen las 5 formas del repertorio.
-    const nado = rungsByWeek(insertedRows, true);
-    expect(new Set(nado).size).toBe(LADDER_RUNGS.length);
-  });
-
-  it("...y la MISMA celda sin semantica se queda corta de formas (el fallo que esto cierra)", async () => {
-    // Sobre la meseta, la rampa sube por desempate 1-2-3, la descarga solo
-    // encuentra un peldano por debajo (el v1) y se desploma. Ciclo tras ciclo,
-    // siempre las mismas pocas formas: el repertorio existe y no se usa.
-    const { supabase, insertedRows } = makeLadderSupabase({ hardnessCurve: CURVA_MESETA });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const nado = rungsByWeek(insertedRows, true);
-    expect(new Set(nado).size).toBeLessThan(LADDER_RUNGS.length);
-    // Y el desplome de la descarga (semana 4, indice 3) al peldano mas blando.
-    expect(nado[3]).toBe(1);
-  });
-
-  it("ROTACION en DESCARGA: la semana REC entrega una forma mas blanda que la anterior", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({
-      hardnessCurve: CURVA_MESETA,
-      semantics: rawSemantics("rotacion"),
-    });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    const nado = rungsByWeek(insertedRows, true);
-    const durezaDe = (vi: number) => CURVA_MESETA[vi - 1]!;
-    // La 4.a semana es la REC (LADDER_WEEK_TYPES). Rotar no exime de descargar:
-    // en esta celda el unico estrictamente mas blando es el v1, y sale el v1.
-    expect(nado[3]).toBe(1);
-    expect(durezaDe(nado[3]!)).toBeLessThan(durezaDe(nado[2]!));
-  });
-
-  it("celda HACIA_CONTINUO: peldano a peldano IDENTICO a no tener semantica (cero regresiones)", async () => {
-    const conSemantica = makeLadderSupabase({
-      hardnessCurve: CURVA_INVERTIDA,
-      semantics: rawSemantics("hacia_continuo"),
-    });
-    const sinSemantica = makeLadderSupabase({ hardnessCurve: CURVA_INVERTIDA });
-
-    const a = await assignCatalogWorkouts(conSemantica.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-    const b = await assignCatalogWorkouts(sinSemantica.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(a.ok && b.ok).toBe(true);
-    if (!a.ok || !b.ok) return;
-    // Las filas insertadas son las MISMAS: mismo entreno, mismo dia, misma carga.
-    expect(conSemantica.insertedRows).toEqual(sinSemantica.insertedRows);
-    // Lo unico que cambia es de quien fue la decision, que ahora se declara.
-    expect(a.hardnessLadder.byPolicy.rampa).toBe(LADDER_WEEKS.length * 2);
-    expect(b.hardnessLadder.byPolicy.fallback).toBe(LADDER_WEEKS.length * 2);
-    expect(a.hardnessLadder.byHardness).toBe(b.hardnessLadder.byHardness);
-    expect(a.hardnessLadder.stalled).toBe(b.hardnessLadder.stalled);
-  });
-
-  it("confianza BAJA (la columna que el coach declaro sin cerrar) cae al fallback", async () => {
-    const baja = makeLadderSupabase({
-      hardnessCurve: CURVA_MESETA,
-      // Dice `rotacion`, pero ni su autor lo sostiene: no manda.
-      semantics: rawSemantics("rotacion", "constante", "baja"),
-    });
-    const sin = makeLadderSupabase({ hardnessCurve: CURVA_MESETA });
-
-    const a = await assignCatalogWorkouts(baja.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-    await assignCatalogWorkouts(sin.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(a.ok).toBe(true);
-    if (!a.ok) return;
-    expect(a.hardnessLadder.byPolicy.fallback).toBe(LADDER_WEEKS.length * 2);
-    expect(a.hardnessLadder.byPolicy.rotacion).toBe(0);
-    expect(baja.insertedRows).toEqual(sin.insertedRows);
-  });
-
-  it("un jsonb ILEGIBLE (version futura) no rompe el plan: cae al fallback", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({
-      hardnessCurve: CURVA_MESETA,
-      semantics: { v: 2, direccion: "espiral", volumen_zona: "cuantico" },
-    });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.hardnessLadder.byPolicy.fallback).toBe(LADDER_WEEKS.length * 2);
-    expect(insertedRows).toHaveLength(LADDER_WEEKS.length * 2);
-  });
-
-  it("celda CRECIENTE: manda el indice (el volumen), aunque la dureza vaya al reves", async () => {
-    const { supabase, insertedRows } = makeLadderSupabase({
-      // Dureza INVERTIDA respecto al indice: el sabotaje que separa "elegir por
-      // volumen" de "elegir por dureza".
-      hardnessCurve: CURVA_INVERTIDA,
-      semantics: rawSemantics("hacia_continuo", "creciente"),
-    });
-
-    const result = await assignCatalogWorkouts(supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(result.ok).toBe(true);
-    if (!result.ok) return;
-    expect(result.hardnessLadder.byPolicy.creciente).toBe(LADDER_WEEKS.length * 2);
-    const nado = rungsByWeek(insertedRows, true);
-    // Sube de indice en carga y BAJA en la descarga (semana 4): el volumen en
-    // zona nunca retrocede fuera de la descarga, que es justo lo que la rampa
-    // por dureza no podia garantizar en estas 73 celdas.
-    expect(nado[0]!).toBeLessThan(nado[1]!);
-    expect(nado[1]!).toBeLessThan(nado[2]!);
-    expect(nado[3]!).toBeLessThan(nado[2]!);
-    expect(nado[3]!).toBeLessThan(nado[4]!);
-  });
-
-  it("DETERMINISMO: regenerar el plan da exactamente las mismas formas", async () => {
-    const uno = makeLadderSupabase({ hardnessCurve: CURVA_MESETA, semantics: rawSemantics("rotacion") });
-    const dos = makeLadderSupabase({ hardnessCurve: CURVA_MESETA, semantics: rawSemantics("rotacion") });
-
-    await assignCatalogWorkouts(uno.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-    await assignCatalogWorkouts(dos.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-
-    expect(uno.insertedRows).toEqual(dos.insertedRows);
-  });
-
-  it("DETERMINISMO DE ALCANCE: regenerar media periodizacion da lo mismo que regenerarla entera", async () => {
-    // El ledger de la rotacion es estado ACUMULADO, igual que el cursor de la
-    // escalera: si no recorriera tambien las semanas fuera del alcance, la
-    // segunda mitad de un plan saldria distinta segun como se regenerase.
-    const entera = makeLadderSupabase({ hardnessCurve: CURVA_MESETA, semantics: rawSemantics("rotacion") });
-    const mitad = makeLadderSupabase({ hardnessCurve: CURVA_MESETA, semantics: rawSemantics("rotacion") });
-    const ultimasTres = LADDER_MICRO_IDS.slice(3);
-
-    await assignCatalogWorkouts(entera.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-    });
-    await assignCatalogWorkouts(mitad.supabase, PERIO_ID, undefined, undefined, {
-      levelByDiscipline: NIVELES_POR_DISCIPLINA,
-      microcycleIds: ultimasTres,
-    });
-
-    const soloUltimas = entera.insertedRows.filter((r) => ultimasTres.includes(r.microcycle_id));
-    expect(mitad.insertedRows).toEqual(soloUltimas);
-  });
-});
-
 // ---------------------------------------------------------------------------
 // F1 · LESIÓN — EngineConstraints llega al motor (assignCatalogWorkouts)
 // ---------------------------------------------------------------------------

@@ -82,9 +82,9 @@ export interface CatalogBlockRow {
   /**
    * `workouts.variation_index` — el PELDAÑO de este entreno dentro de la
    * escalera de su familia (1..10). OPCIONAL porque este módulo no lo necesita
-   * para resolver una coordenada: lo consume la ESCALERA de
-   * `select-rung-by-hardness.ts` (`stepLadderByIndex`), que progresa un peldaño
-   * por semana. Ausente ⇒ ese entreno no puede participar en una escalera y
+   * para resolver una coordenada: lo consume la ESCALERA (el orden de sus
+   * peldaños, progresion-por-orden.ts y siguiente-peldano.ts). Ausente ⇒ ese
+   * entreno no puede participar en una escalera y
    * cae a la rotación de siempre.
    */
   variationIndex?: number | null;
@@ -98,36 +98,32 @@ export interface CatalogBlockRow {
   familyId?: string | null;
   /**
    * `workouts.hardness` ∈ [0,1] — lo que CUESTA este peldaño a volumen-en-zona
-   * constante (medida de `lib/workouts/hardness.ts`, persistida por la migración
-   * 20260802130000). Este módulo no la usa para resolver la coordenada; la
-   * consume `selectRungByHardness` para elegir el peldaño de la semana por
-   * OBJETIVO DE DUREZA en vez de por índice.
-   *
-   * null/ausente = NO MEDIBLE (sin estructura, sin zona objetivo, series por
-   * distancia sin ritmo…) o catálogo sin backfill: 2.189 de 2.672 workouts la
-   * tienen. Es información honesta, no un cero — la escalera cae al paso por
-   * índice cuando la celda no está medida.
+   * constante (medida de `lib/workouts/hardness.ts`). Este módulo no la usa
+   * para resolver la coordenada; la consume el criterio único
+   * (siguiente-peldano.ts) para recorrer sus escaleras de DENSIDAD.
+   * null/ausente = no medible.
    */
   hardness?: number | null;
   /**
+   * `workouts.zone_amount` — el VOLUMEN EN ZONA del peldaño, en `measureUnit`
+   * (misma migración que `hardness`). Es el eje con el que sube la sesión de
+   * una semana a la siguiente (`siguientePeldano`, siguiente-peldano.ts).
+   * null/ausente = no medido: se avanza por su orden.
+   */
+  zoneAmount?: number | null;
+  /** `workouts.measure_unit` («s» o «m»): la unidad de `zoneAmount`. */
+  measureUnit?: string | null;
+  /**
    * `workout_blocks.hardness_span` — recorrido de dureza del peldaño 1 al último
-   * de ESTA escalera (último medible − primero, con signo). Opcional y solo
-   * informativo para la escalera: el paso semanal se mide sobre la ventana de la
-   * fase (ver `selectRungByHardness`), y el persistido se usa como referencia
-   * cuando la ventana es la celda entera.
+   * de ESTA escalera. Solo informativo: ningún selector lo usa desde el
+   * 23-oct-2026.
    */
   hardnessSpan?: number | null;
   /**
    * `workout_blocks.progression_semantics` (jsonb) ya parseada — QUÉ ES esta
-   * celda: una RAMPA hacia el continuo o una ROTACIÓN de formas a volumen fijo,
-   * y si su volumen en zona es constante o creciente. Sembrada el 2026-08-05 en
-   * las 322 celdas con ≥8 peldaños (265 rampas / 57 rotaciones).
-   *
-   * Este módulo no la usa para resolver la coordenada; la consume
-   * `selectRungBySemantics` para elegir la POLÍTICA de peldaño: escalar dureza
-   * en una rampa, rotar variedad en una rotación, seguir el índice donde el eje
-   * real es el volumen. null/ausente = celda sin semántica (140 bloques) ⇒ el
-   * motor hace lo de siempre.
+   * celda: una RAMPA hacia el continuo o una ROTACIÓN de formas a volumen fijo.
+   * Este módulo no la usa; la consume `esCeldaDeRotacion` (siguiente-peldano.ts).
+   * null/ausente = celda sin semántica: sube por volumen y densidad.
    */
   progressionSemantics?: ProgressionSemantics | null;
   /**

@@ -2,8 +2,8 @@
  * trayectoria-escalera.ts — HACER VISIBLE LA ESCALERA. Lógica PURA.
  *
  * El motor ya recorre la escalera de cada celda semana a semana
- * (`assign-catalog-workouts.ts`, sección "LA ESCALERA POR DUREZA" →
- * `selectRungBySemantics`), pero el resultado se tiraba: `workouts.hardness` y
+ * (`assign-catalog-workouts.ts`, sección "LA ESCALERA" → `peldanoDelMotor`,
+ * siguiente-peldano.ts), pero el resultado se tiraba: `workouts.hardness` y
  * `workouts.variation_index` no aparecían ni una vez en la pantalla del plan.
  * Este módulo reconstruye, a partir de lo que el plan YA tiene escrito, las dos
  * cosas que el entrenador necesita ver:

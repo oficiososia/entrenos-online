@@ -94,7 +94,7 @@ function entrada(sesiones: SesionTipo[], over: Partial<EntradaDePoner> = {}): En
   return {
     sesiones,
     weekStart: "2026-11-02",
-    semana: { deload: false, phase: "build", loadWeeksInBlock: 3, weekInBlock: 1 },
+    semana: { deload: false, phase: "base", loadWeeksInBlock: 3, weekInBlock: 1 },
     hoy: "2026-11-01",
     diasEntrenables: null,
     diasDePiscina: null,
@@ -113,25 +113,31 @@ describe("el entreno sale de su biblioteca, a su nivel y en el peldaño de su se
     const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
     const l1 = una(entrada([s]));
     expect(l1).toMatchObject({ estado: "poner", workoutId: 3101, peldano: 1, totalPeldanos: 3, zona: "Z4" });
-    const l2 = una(entrada([s], { semana: { deload: false, phase: "build", loadWeeksInBlock: 3, weekInBlock: 2 } }));
+    const l2 = una(entrada([s], { semana: { deload: false, phase: "base", loadWeeksInBlock: 3, weekInBlock: 2 } }));
     expect(l2).toMatchObject({ estado: "poner", workoutId: 3102, peldano: 2 });
     expect(l2.escalera).toEqual([3101, 3102, 3103]);
   });
 
   it("«Repite» (22-oct-2026): la semana 3 toma el peldaño de la 2, y la 1 se queda en el primero", () => {
     const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
-    const semana = (weekInBlock: number) => ({ deload: false, phase: "build" as const, loadWeeksInBlock: 3, weekInBlock });
+    const semana = (weekInBlock: number) => ({ deload: false, phase: "base" as const, loadWeeksInBlock: 3, weekInBlock });
     expect(una(entrada([s], { semana: semana(3), repetir: true })).workoutId).toBe(una(entrada([s], { semana: semana(2) })).workoutId);
     expect(una(entrada([s], { semana: semana(3) })).workoutId).toBe(3103);
     expect(una(entrada([s], { semana: semana(1), repetir: true })).workoutId).toBe(3101);
     // La descarga baja igual con «Repite».
-    const dcg = { deload: true, phase: "build" as const, loadWeeksInBlock: 3, weekInBlock: 4 };
+    const dcg = { deload: true, phase: "base" as const, loadWeeksInBlock: 3, weekInBlock: 4 };
     expect(una(entrada([s], { semana: dcg, repetir: true })).workoutId).toBe(una(entrada([s], { semana: dcg })).workoutId);
+  });
+
+  it("el mesociclo pone desde dónde empieza (23-oct-2026): en un específico la semana 1 no es el primero", () => {
+    const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
+    const l = una(entrada([s], { semana: { deload: false, phase: "build", loadWeeksInBlock: 3, weekInBlock: 1 } }));
+    expect(l.workoutId).toBe(3102);
   });
 
   it("en la semana de descarga el peldaño baja uno", () => {
     const s = ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] });
-    const dcg = una(entrada([s], { semana: { deload: true, phase: "build", loadWeeksInBlock: 3, weekInBlock: 3 } }));
+    const dcg = una(entrada([s], { semana: { deload: true, phase: "base", loadWeeksInBlock: 3, weekInBlock: 3 } }));
     expect(dcg.peldano).toBeLessThan(3);
   });
 

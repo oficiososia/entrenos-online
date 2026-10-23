@@ -45,6 +45,7 @@ import {
 } from "@/lib/periodization/progresion-por-orden";
 import type { LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import { esCeldaDeRotacion } from "@/lib/periodization/siguiente-peldano";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
@@ -459,6 +460,7 @@ export function progresionPorOrdenDelGrupo(args: {
         zona: base.zoneCode || h.zona,
         elegido: suEleccion(h, destino.id, escalera),
         desde: destino.descarga === true ? null : desdeSuEleccion(h, destino, escalera),
+        rotacion: esCeldaDeRotacion(base.progressionSemantics),
       });
       const i = sel ? escalera.findIndex((r) => r.workoutId === sel.workoutId) : -1;
       return i >= 0 && sel ? { peldano: i + 1, motivo: sel.estado } : (h.peldano ?? 0);

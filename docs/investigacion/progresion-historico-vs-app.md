@@ -448,3 +448,93 @@ Orden propuesto tras la encuesta:
 2. «Pide un entreno» (pregunta 6, acotado).
 3. La progresión por orden (preguntas 1-4).
 4. El motor (pregunta 5).
+
+### 6.5 Sus respuestas a la encuesta de §6.4 (23-oct-2026)
+
+1. **De dónde sale el entreno de la semana siguiente:** de SUS peldaños, eligiendo el que sube ~+25 % el volumen en zona; si no hay ninguno, generado con la palanca de su deporte. *(Era la (a).)*
+2. **Sus escaleras de densidad:** se RECORREN IGUAL, también en el avance automático (no solo a mano). *(La (b), no la recomendada.)*
+3. **Techo de la pieza en bici y carrera**, en sus palabras: «todo lo que se pueda, como un entrenador; hay que tener en cuenta en qué tipo de semana estamos o mesociclo para saber desde dónde empezamos».
+   - El PUNTO DE PARTIDA depende del tipo de semana (carga, impacto, descarga) y del mesociclo (base, específico, pico…).
+   - El crecimiento sigue mientras tenga sentido de entrenador, sin una meseta fija.
+4. **El paso:** no se le preguntó. Se aplica la recomendada: se mide sobre el bloque Y sobre la sesión.
+5. **El motor:** «volumen en zona pero SIN reinicio y teniendo en cuenta la dureza; aplicar las dos para tener en cuenta volumen y densidad».
+   - El criterio combina el volumen en zona con la dureza (densidad).
+   - El cursor NO se reinicia entre bloques; el punto de partida lo pone el punto 3.
+6. **«Pide un entreno»:** no se le preguntó. Se aplica la recomendada: palanca por deporte y salto mínimo del 20 %.
+7. **La medida:** no se le preguntó. Recomendada: calculada al vuelo, salvo que medir diga otra cosa.
+   - Midiendo, ya existe: `workouts.zone_amount` + `measure_unit`, persistidos por la migración 20260802121122 junto a `hardness`.
+   - En BD (23-oct, solo lectura), los 3.001 peldaños suyos con índice la tienen todos, y solo hay 1 nivel con unidades mezcladas.
+   - Se usa esa columna: no hay medida nueva.
+
+**Lo que dicen sus peldaños reales** (BD, 23-oct, peldaños suyos, de un peldaño al siguiente en su orden):
+
+| | Pasos | Sube volumen | Igual (±5 %) | De ellos, más duro | Baja | Subida P50 / P75 |
+|---|---|---|---|---|---|---|
+| Carrera | 1.430 | 465 (33 %) | 768 (54 %) | 540 | 197 (14 %) | +14 % / +20 % |
+| Bici | 637 | 237 (37 %) | 296 (46 %) | 225 | 104 (16 %) | +14 % / +25 % |
+| Natación | 581 | 223 (38 %) | 228 (39 %) | 41 | 130 (22 %) | +17 % / +29 % |
+
+Dos cosas que matizan sus respuestas:
+- **Sus escaleras suben menos por peldaño (+14-17 %) que sus semanas (+25 %, §1.3).** Elegir «el que sube ~+25 %» salta a menudo un peldaño suyo: es lo que pide, pero el avance ya no es «el siguiente en su orden».
+- **Su orden no es monótono en volumen:** el 14-22 % de los pasos BAJAN el volumen.
+  - Con el criterio por volumen, un peldaño que baja no se coge al avanzar: se coge en la descarga.
+  - Si esas bajadas son a propósito (una forma más densa con menos volumen, hasta −20 %), se recorren cuando además suben la dureza (regla 2 de `siguientePeldano`, §6.6).
+
+
+### 6.6 Lo hecho con sus respuestas (23-oct) — el criterio único
+
+**Un solo criterio de «siguiente peldaño»:** `lib/periodization/siguiente-peldano.ts`. Lo usan los cuatro que progresan:
+
+| Quién | Cómo lo usa |
+|---|---|
+| Duplicar y progresar, Poner la semana, el «＋» y Duplicar del grupo | `peldanoDeLaSemana` → `siguientePeldano` / `peldanoEnDescarga` |
+| La partida de Poner la semana y del «＋» | `peldanoDePartida` |
+| El motor de Completar/Rellenar | `peldanoDelMotor` |
+| «Pide un entreno» | `elegirSalto` y `PASO_DE_VOLUMEN` |
+
+**Retirados en el mismo paso:** `select-rung-by-hardness.ts`, `select-rung-by-semantics.ts` y sus tests, `hanging-spine-filter.test.ts` (cubierto en el test nuevo), y `UMBRAL_DE_SALTO` y `SALTO_MINIMO`. Prueba: `git grep "selectRungBy\|stepLadderByIndex\|UMBRAL_DE_SALTO"` solo deja comentarios de historia.
+
+La regla. Todo son parámetros (`PASO_DE_VOLUMEN`, `PARTIDA_POR_FASE`, `VENTANA_POR_FASE`) y los calibra él:
+1. **Su orden da la dirección:** solo los suyos por delante.
+2. **Volumen:** el que suba lo más cerca de **+25 %** (techo +50 %) sin cambiar mucho la dureza (de −0,05 a +0,15).
+3. **Densidad:** si no hay, mismo volumen (o hasta −20 % si consolida) con la dureza siguiente.
+4. **Si tampoco:**
+   - volumen, aunque la dureza salte;
+   - si la dureza no distingue (saturada en 1), el siguiente en su orden.
+5. **Descarga:** el suyo con menos volumen más cerca de **× el factor de su ciclo** (el de las horas, 0,70 en un 3+1). En su escalera de densidad, un escalón de dureza por debajo.
+6. **Partida:** al 0 / 30 / 50 % de su escalera en base / específico / pico (antes, siempre el primero).
+7. **El motor:**
+   - no reinicia el cursor entre bloques;
+   - la descarga no lo mueve;
+   - la fase lo mete entre su partida y su techo (60 / 85 / 100 %, el de antes).
+8. **Rotación:** las celdas de rotación a volumen clavado rotan por su orden.
+
+**«Pide un entreno»:** la palanca de su deporte.
+- **Natación:** +1 repetición.
+- **Bici y carrera:** +1’ o +2’ por repetición y, después, +1 repetición.
+- **El salto:** la primera que llegue al 20 %, sin pasar del 50 %.
+
+**Ejemplos con sus peldaños reales** (BD, nivel 6 salvo el de bici):
+
+| Su escalera | Antes (+1 en su orden) | Ahora |
+|---|---|---|
+| Carrera Z4 progresión (563), desde 3x7’ | 3x7’ → 3x8’ → 3x9’ | 3x7’ → **3x9’** (+29 %) → **2x16’** (+19 %, y no el 35’ continuo) |
+| Carrera Z4 activar (28): 12x3’ con el descanso de 2’ a 30” | r=1’30 → r=1’20 → r=1’10 | igual: su escalera de densidad se recorre igual |
+| Carrera Z4 mantenimiento (48), desde 2x(4’+3’+2’+1’) | → 6x3’30 → 5x4’ | → **5x4’** → **6’+5’+4’+3’+2’+1’** (densidad, volumen casi igual) |
+| Carrera Z5 progresión (565), desde 8x1’ | 9x1’ → 4x2’ | **5x2’** (+25 %) → **3x4’30** (+35 %) |
+| Bici Z4 subiendo puerto N10 (21), desde 6x8’ | 4x12’ → 3x17’ | **6x10’** (+25 %) → 4x15’ |
+| Descarga del 3x7’ (563) | 3x6’ | **3x5’** (×0,71) |
+| Partida en un específico (563) | 3x4’ | **3x7’** |
+
+**Lo que contradice algo, medido:**
+- **Su orden no es monótono en volumen** (§6.5): con el criterio por volumen, «Duplicar y progresar» a veces SALTA peldaños suyos.
+  - En la bici Z4 del puerto (21), 6x8’ → 6x10’ se salta su consolidación 4x12’ → 3x17’ → 2x25’ → 50’, porque esos tienen el mismo volumen y su dureza está saturada en 1,0.
+  - Es lo que pidió («el que sube ~+25 %»), pero conviene que lo vea.
+- **Sus escaleras suben menos por peldaño (+14-17 %) que sus semanas (+25 %).**
+- **Su techo de salto del 16-oct era 35 %;** la recomendada era 50 % y es la que manda ahora.
+- **El motor no genera:** cuando llega al último suyo, se repite.
+
+**Queda:**
+1. **Generar cuando no hay peldaño suyo** en Duplicar, Poner y el motor (hoy se repite y se dice; «Pide un entreno» sí genera).
+2. **El techo de la SESIÓN entera** (+15-18 %): ningún llamante conoce aún la duración de la sesión del peldaño, así que solo se mide el bloque.
+3. **El otro selector de peldaños**, `lib/orchestrator/peldano-selection.ts`, del camino de IA `generate-week-v2`: no usa este criterio.

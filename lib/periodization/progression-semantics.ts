@@ -24,7 +24,8 @@
  * Contrato completo y de dónde sale cada campo:
  * `docs/specs/autoria-directa-entrenador/semantica-progresiones-piloto.md` §1.
  * Reparto real y cola de revisión: `semantica-catalogo-completo.md`.
- * Quién lo consume en el motor: `select-rung-by-semantics.ts`.
+ * Quién lo consume en el motor: `esCeldaDeRotacion` (siguiente-peldano.ts),
+ * que decide si la celda rota formas en vez de subir volumen.
  *
  * ─────────────────────────────────────────────────────────────────────────────
  * POR QUÉ ESTE MÓDULO EXISTE (y no un `as ProgressionSemantics`)

@@ -132,8 +132,8 @@ export type WorkoutLevelEquivalentResult = WorkoutLevelEquivalentHit | WorkoutLe
  *
  * `sourceVariationIndex == null` (defensivo: no debería pasar — el índice del
  * catálogo solo trae workouts con `variation_index` no nulo) ⇒ el peldaño más
- * bajo disponible, mismo criterio que "la familia estrena en este plan" de
- * `stepLadderByIndex`.
+ * bajo disponible (el estreno de una familia a índice de siempre; el motor
+ * hoy usa `peldanoDePartida`, siguiente-peldano.ts).
  *
  * Pura. `rungs` NUNCA vacío (el caller ya comprobó `.length > 0`).
  */

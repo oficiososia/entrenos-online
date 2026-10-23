@@ -25,6 +25,8 @@
  */
 
 import type { PlanPhase } from "./discipline-volume";
+import { factorDeDescarga } from "./factor-de-descarga";
+import { esCeldaDeRotacion } from "./siguiente-peldano";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import {
   escaleraDelNivel,
@@ -208,6 +210,8 @@ export function proyectarFila(args: {
     elegido: args.elegido ?? null,
     desde: args.desde ?? null,
     pasosPorOrden: args.pasosPorOrden,
+    factorDescarga: factorDeDescarga(semana.loadWeeksInBlock),
+    rotacion: esCeldaDeRotacion(block.progressionSemantics),
   });
   // Sin escalera que lo contenga (un índice sin `variation_index`): se queda
   // como está y se dice — nunca se inventa un entreno.

@@ -1,8 +1,10 @@
 /**
- * La escalera del bloque con su regla del 16-oct: +1 repetición o +1’ por
- * repetición (lo que cuadre), umbral de salto, techo de Z4/Z5, descarga al
- * 40-60 % del pico, minutos enteros siempre; y que lo calculado pasa su propia
- * verificación. Más los dos defectos que cazó el validador en `main`.
+ * La escalera del bloque con su regla del 16-oct y la palanca por deporte del
+ * 22-23-oct: natación +1 repetición; bici y carrera, +1’/+2’ por repetición y
+ * después +1 repetición; salto con el criterio único (cuadra al 20 %, techo
+ * 50 %, siguiente-peldano.ts), techo de Z4/Z5, descarga al 40-60 % del pico,
+ * minutos enteros siempre; y que lo calculado pasa su propia verificación.
+ * Más los dos defectos que cazó el validador en `main`.
  */
 import { describe, expect, it } from "vitest";
 
@@ -31,44 +33,44 @@ const piezas = (t: string, d: DisciplineCode, z: string) =>
   (leerSesion(t, d, { zonaDeCelda: z })?.piezas ?? []).filter((p) => p.trabajo).map((p) => p.valor);
 
 describe("escaleraDesdeLaSemana1", () => {
-  it("bici 3x5’ Z4, 3+1: base 3x5’, +1 4x5’, +2 5x5’, descarga 2x5’ (3x5’ es la base)", () => {
+  it("bici 3x5’ Z4, 3+1: primero se alarga el trozo (3x6’, +20 %) y, cuando +1’ ya no cuadra, +1 rep (4x6’)", () => {
     const e = escalera("3x5' PZ4 r=2' PZ2", "ciclismo", "Z4");
-    expect(textos(e)).toEqual(["2x5' PZ4 r=2' PZ2", "3x5' PZ4 r=2' PZ2", "4x5' PZ4 r=2' PZ2", "5x5' PZ4 r=2' PZ2"]);
+    expect(textos(e)).toEqual(["2x6' PZ4 r=2' PZ2", "3x5' PZ4 r=2' PZ2", "3x6' PZ4 r=2' PZ2", "4x6' PZ4 r=2' PZ2"]);
     expect(e.orden.map((p) => p.papel)).toEqual(["descarga", "base", "carga", "carga"]);
-    expect(e.orden.map((p) => p.etiqueta)).toEqual([null, null, "+1 rep", "+1 rep"]);
-    expect(e.palancas).toEqual(["rep", "rep"]);
+    expect(e.orden.map((p) => p.etiqueta)).toEqual([null, null, "+1’ por rep", "+1 rep"]);
+    expect(e.palancas).toEqual(["minuto", "rep"]);
     expect(e.meseta).toBeNull();
     expect(verifica(e, "ciclismo", "Z4")).toEqual([]);
   });
 
-  it("2x8’: +1 repetición salta un 50 % (umbral 35 %) → se alarga: 2x9’ → 2x10’; descarga 2x5’", () => {
+  it("2x8’: +1’ (+12,5 %) no cuadra, +2’ sí (+25 %): 2x10’ → 2x12’; descarga 2x6’", () => {
     const e = escalera("2x8’ PZ4 r=4’ PZ1", "ciclismo", "Z4");
-    expect(e.siguientes).toEqual(["2x9’ PZ4 r=4’ PZ1", "2x10’ PZ4 r=4’ PZ1"]);
-    expect(e.palancas).toEqual(["minuto", "minuto"]);
-    expect(e.descarga).toBe("2x5’ PZ4 r=4’ PZ1");
+    expect(e.siguientes).toEqual(["2x10’ PZ4 r=4’ PZ1", "2x12’ PZ4 r=4’ PZ1"]);
+    expect(e.palancas).toEqual(["dos_minutos", "dos_minutos"]);
+    expect(e.descarga).toBe("2x6’ PZ4 r=4’ PZ1");
     expect(verifica(e, "ciclismo", "Z4")).toEqual([]);
   });
 
-  it("repetición larga: +1’ no llega al 10 %, así que +2’ (2x12’ → 2x14’)", () => {
-    expect(siguientePaso("2x12’ PZ4 r=4’ PZ1", "ciclismo", "Z4")).toMatchObject({ texto: "2x14’ PZ4 r=4’ PZ1", palanca: "dos_minutos" });
+  it("repetición larga: ni +1’ (+8 %) ni +2’ (+17 %) llegan al 20 %, así que +1 rep (+50 %, el techo)", () => {
+    expect(siguientePaso("2x12’ PZ4 r=4’ PZ1", "ciclismo", "Z4")).toMatchObject({ texto: "3x12’ PZ4 r=4’ PZ1", palanca: "rep" });
   });
 
-  it("10x5’ Z4 cerca del techo: 11x5’, 12x5’ = 60’ y se mantiene (meseta, no se escribe repetida)", () => {
+  it("10x5’ Z4 cerca del techo: 10x6’ = 60’ y se mantiene (meseta, no se escribe repetida)", () => {
     const e = escalera("10x5' PZ4 r=1' PZ1", "ciclismo", "Z4", 8);
     expect(e.pide.siguientes).toBe(5);
-    expect(e.siguientes).toEqual(["11x5' PZ4 r=1' PZ1", "12x5' PZ4 r=1' PZ1"]);
-    expect(e.meseta).toEqual({ en: 2, motivo: "techo" });
+    expect(e.siguientes).toEqual(["10x6' PZ4 r=1' PZ1"]);
+    expect(e.meseta).toEqual({ en: 1, motivo: "techo" });
     expect(e.orden.at(-1)!.volumen).toBe(TECHO_Z4_S);
-    expect(e.descarga).toBe("6x5' PZ4 r=1' PZ1");
+    expect(e.descarga).toBe("5x6' PZ4 r=1' PZ1");
     expect(verifica(e, "ciclismo", "Z4")).toEqual([]);
   });
 
-  it("carrera 5x3’ Z5: 6x3’, 7x3’, 8x3’ = 24’, techo de Z5", () => {
+  it("carrera 5x3’ Z5: 5x4’ (trozo más largo), 6x4’ = 24’, techo de Z5", () => {
     const e = escalera("5x3’ Z5 r=3’ Z1", "carrera", "Z5", 8);
-    expect(e.siguientes).toEqual(["6x3’ Z5 r=3’ Z1", "7x3’ Z5 r=3’ Z1", "8x3’ Z5 r=3’ Z1"]);
+    expect(e.siguientes).toEqual(["5x4’ Z5 r=3’ Z1", "6x4’ Z5 r=3’ Z1"]);
     expect(e.meseta?.motivo).toBe("techo");
     expect(Math.max(...e.orden.map((p) => p.volumen ?? 0))).toBe(TECHO_Z5_S);
-    expect(e.descarga).toBe("4x3’ Z5 r=3’ Z1");
+    expect(e.descarga).toBe("3x4’ Z5 r=3’ Z1");
     expect(verifica(e, "carrera", "Z5")).toEqual([]);
   });
 
@@ -78,10 +80,15 @@ describe("escaleraDesdeLaSemana1", () => {
     expect(verifica(e, "natacion", "Z4")).toEqual([]);
   });
 
-  it("nado: si +1 repetición salta más del umbral, se mantiene (no alarga en metros)", () => {
+  it("nado: +1 repetición aunque salte un 50 % (es el techo), nunca alarga en metros", () => {
     const e = escalera("2x400 Z3 R=50", "natacion", "Z3");
+    expect(e.siguientes).toEqual(["3x400 Z3 R=50", "4x400 Z3 R=50"]);
+    expect(e.palancas).toEqual(["rep", "rep"]);
+  });
+
+  it("nado: si +1 repetición pasa del techo (+50 %), se mantiene", () => {
+    const e = escalera("1x400 Z3 R=50 + 1x200 Z3", "natacion", "Z3");
     expect(e.siguientes).toEqual([]);
-    expect(e.meseta).toEqual({ en: 0, motivo: "umbral" });
   });
 
   it("una vuelta `Nx(…)`: +1 vuelta", () => {
@@ -96,9 +103,9 @@ describe("escaleraDesdeLaSemana1", () => {
       nivel: 10,
       semanas: 4,
       patron: "3+1",
-      cabe: (t) => !/^5x|^4x6/.test(t),
+      cabe: (t) => !/^3x7|^4x6/.test(t),
     });
-    expect(e.siguientes).toEqual(["4x5' PZ4 r=2' PZ2"]);
+    expect(e.siguientes).toEqual(["3x6' PZ4 r=2' PZ2"]);
     expect(e.meseta?.motivo).toBe("cabe");
   });
 

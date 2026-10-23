@@ -19,13 +19,18 @@
  * carrera. En el plan deea0d1f la bici Z6 N8 iba p5→p3→p4→p9 porque el p5
  * («10’PZ4/bajada; 7’ prog…; 3’PZ6; 1’all out») sale con dureza 1,0.
  *
- * ── LA REGLA ────────────────────────────────────────────────────────────────
+ * ── LA REGLA (desde el 23-oct-2026: el criterio de siguiente-peldano.ts) ────
+ * Su decisión del 22-23-oct: lo que sube al progresar es el VOLUMEN EN ZONA,
+ * eligiendo entre SUS peldaños el que sube ~+25 %, y sus escaleras de densidad
+ * se recorren igual (`siguientePeldano`). El orden de la biblioteca sigue
+ * siendo el de las posiciones y el del selector, pero ya no es el paso.
  *  · Semana de carga a `k` pasos de la base (`pasosRelativosDesdeLaBase`,
- *    duplicate-week.ts: reinicia en cada bloque nuevo) → la base más
- *    `k × porSemanaDeCarga` posiciones. Pasado el último, el último
- *    (`repite_fin_de_escalera`): nunca se vuelve al 1 ni se inventa un peldaño.
- *  · Descarga → `enDescarga` posiciones POR DEBAJO de la base si existen; si no,
- *    la base.
+ *    duplicate-week.ts: reinicia en cada bloque nuevo) → `k × porSemanaDeCarga`
+ *    pasos de `siguientePeldano` desde la base. Cuando ya no hay ninguno suyo
+ *    que suba, se repite (`repite_fin_de_escalera`): nunca se inventa un peldaño.
+ *  · Descarga → `peldanoEnDescarga` desde la base: el suyo con menos volumen
+ *    más cerca de la base × el factor de la descarga (`factorDescarga`, el de
+ *    las horas, factor-de-descarga.ts); `enDescarga` = 0 deja la base.
  *  · Nivel de UN solo peldaño en Z1/Z2 → ese (`repite_por_diseno`: no tienen
  *    escalera de catálogo por doctrina, `esZonaSinEscaleraPorDiseno`).
  *  · `k = 0` (la primera semana de un bloque nuevo, o una semana de ENTRADA:
@@ -47,29 +52,33 @@
  * (`posicion`, `total`) siguen contando TODOS los peldaños del nivel: son las
  * del selector.
  *
- * Los tamaños de paso son PARÁMETROS (`PASOS_POR_ORDEN`), no constantes
- * enterradas: los valores de doctrina los calibra él.
+ * Los tamaños de paso son PARÁMETROS (`PASOS_POR_ORDEN`, y los de
+ * `PASO_DE_VOLUMEN` en siguiente-peldano.ts), no constantes enterradas: los
+ * valores de doctrina los calibra él.
  */
 
 import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
+import { peldanoEnDescarga, siguientePeldano, type PeldanoMedido } from "./siguiente-peldano";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 
 /* -------------------------------------------------------------------------- */
 /* Parámetros                                                                  */
 /* -------------------------------------------------------------------------- */
 
-/** Cuántas posiciones de SU orden se mueve la sesión. */
+/** Cuántos pasos de `siguientePeldano` da la sesión. */
 export interface PasosPorOrden {
-  /** Posiciones hacia delante por cada semana de carga desde la base. */
+  /** Pasos de `siguientePeldano` por cada semana de carga desde la base. */
   porSemanaDeCarga: number;
-  /** Posiciones hacia atrás, desde la base, en la semana de descarga. */
+  /** Pasos de `peldanoEnDescarga` desde la base en la semana de descarga (0 = la base). */
   enDescarga: number;
 }
 
 /**
- * ⚠️ PARÁMETRO DE DOCTRINA — lo calibra el entrenador, no el agente. Los
- * valores son los de su decisión del 15-oct: +1 por semana de carga, −1 en la
- * descarga. Se pueden pasar otros por llamada (`pasosPorOrden`).
+ * ⚠️ PARÁMETRO DE DOCTRINA — lo calibra el entrenador, no el agente. Un paso
+ * por semana de carga y bajar en la descarga (su decisión del 15-oct; el
+ * tamaño del paso, desde el 23-oct, lo pone `PASO_DE_VOLUMEN`). Se pueden
+ * pasar otros por llamada (`pasosPorOrden`).
  */
 export const PASOS_POR_ORDEN: Readonly<PasosPorOrden> = Object.freeze({
   porSemanaDeCarga: 1,
@@ -154,7 +163,7 @@ export function escaleraDelNivel<T extends FilaDelNivel>(index: readonly T[], wo
 export type EstadoDelPeldano =
   /** `k = 0`: el peldaño que puso él, exacto (primera semana de un bloque nuevo). */
   | "base"
-  /** Avanza por su orden. */
+  /** Sube (por volumen en zona o, en sus escaleras de densidad, por dureza). */
   | "sube"
   /** Ya no hay más peldaños por delante: se repite el último. */
   | "repite_fin_de_escalera"
@@ -192,8 +201,8 @@ export interface DesdeSuEleccion {
  * inventa un entreno.
  */
 export function peldanoDeLaSemana(args: {
-  /** Sus peldaños del nivel. Se ordenan aquí: el orden lo pone él, no quien llama. */
-  escalera: readonly PeldanoEnOrden[];
+  /** Sus peldaños del nivel, con su volumen y su dureza. Se ordenan aquí: el orden lo pone él. */
+  escalera: readonly PeldanoMedido[];
   /** `workoutId` del peldaño que puso él en la semana base. */
   base: number;
   /** Pasos desde la base (`pasosRelativosDesdeLaBase`). */
@@ -206,13 +215,16 @@ export function peldanoDeLaSemana(args: {
   /** Su última elección en una semana de carga anterior del MISMO bloque. */
   desde?: DesdeSuEleccion | null;
   pasosPorOrden?: Partial<PasosPorOrden>;
+  /** Profundidad de la descarga (`factorDeDescarga` de su ciclo); ausente, la de un 3+1. */
+  factorDescarga?: number;
+  /** Celda de rotación (`progression_semantics.direccion`): rota por su orden. */
+  rotacion?: boolean;
 }): PeldanoDeLaSemana | null {
   const escalera = ordenarEscalera(args.escalera);
   const total = escalera.length;
   const iBase = escalera.findIndex((p) => p.workoutId === args.base);
   if (iBase < 0) return null;
 
-  const ultimo = total - 1;
   const salida = (i: number, estado: EstadoDelPeldano): PeldanoDeLaSemana => ({
     workoutId: escalera[i]!.workoutId,
     posicion: i + 1,
@@ -238,17 +250,26 @@ export function peldanoDeLaSemana(args: {
   // recorre solo. Los de máquina solo entran eligiéndolos (paso 1).
   const suyos = escalera.flatMap((p, i) => (esDelEntrenador(p.source) ? [i] : []));
 
-  // 3. Descarga: HACIA ATRÁS desde la base ORIGINAL, por sus peldaños; sin
-  //    nada suyo debajo, la base (y si debajo solo hay de máquina, se dice).
+  // 3. Descarga: desde la base ORIGINAL, el suyo con menos volumen más cerca
+  //    de la base × el factor de la descarga; sin nada suyo debajo, la base (y
+  //    si debajo solo hay de máquina, se dice).
   if (args.descarga) {
-    const debajo = suyos.filter((i) => i < iBase);
     if (enDescarga === 0) return salida(iBase, "descarga");
-    if (debajo.length === 0) return salida(iBase, iBase > 0 ? "repite_sin_suyos" : "descarga");
-    return salida(debajo[Math.max(0, debajo.length - enDescarga)]!, "descarga");
+    let id = escalera[iBase]!.workoutId;
+    for (let m = 0; m < enDescarga; m++) {
+      const d = peldanoEnDescarga({ escalera, desde: id, factor: args.factorDescarga ?? FACTOR_DESCARGA_POR_DEFECTO });
+      if (d.eje === "ninguno") break;
+      id = d.workoutId;
+    }
+    if (id === escalera[iBase]!.workoutId) {
+      const debajoSoloMaquina = iBase > 0 && !suyos.some((i) => i < iBase);
+      return salida(iBase, debajoSoloMaquina ? "repite_sin_suyos" : "descarga");
+    }
+    return salida(escalera.findIndex((p) => p.workoutId === id), "descarga");
   }
 
-  // 4. Carga: HACIA DELANTE desde la base, o desde su última elección del
-  //    bloque, por SUS peldaños.
+  // 4. Carga: `k × porSemanaDeCarga` pasos de `siguientePeldano` desde la base,
+  //    o desde su última elección del bloque, por SUS peldaños.
   let iAncla = iBase;
   let pasosAncla = 0;
   if (args.desde && args.desde.pasos <= pasos) {
@@ -259,16 +280,28 @@ export function peldanoDeLaSemana(args: {
     }
   }
   const k = pasos - pasosAncla;
-  const delante = suyos.filter((i) => i > iAncla);
-  /** La posición tras `n` pasos por sus peldaños: tope en el último suyo. */
-  const enPaso = (n: number): number => (n <= 0 ? iAncla : (delante[Math.min(n, delante.length) - 1] ?? iAncla));
-  const i = enPaso(k * porCarga);
+  /** La posición tras `n` pasos; `parado` = el último paso ya no encontró nada suyo que suba. */
+  const enPaso = (n: number): { i: number; parado: boolean } => {
+    let id = escalera[iAncla]!.workoutId;
+    let parado = false;
+    for (let m = 0; m < n; m++) {
+      const sig = siguientePeldano({ escalera, desde: id, rotacion: args.rotacion });
+      if (sig.eje === "ninguno") {
+        parado = true;
+        break;
+      }
+      id = sig.workoutId;
+    }
+    return { i: escalera.findIndex((p) => p.workoutId === id), parado };
+  };
+  const { i, parado } = enPaso(k * porCarga);
   if (k === 0) return salida(i, i === iBase ? "base" : "sube");
-  // Pasado el último suyo se repite. «Repite» solo cuando de verdad no se ha
+  // Sin nada suyo que suba se repite. «Repite» solo cuando de verdad no se ha
   // movido respecto de la semana de carga anterior; si el tope solo recorta un
-  // salto, ha subido igual. Si por delante quedan peldaños (de máquina), se dice.
-  if (k * porCarga > delante.length && enPaso((k - 1) * porCarga) === i) {
-    return salida(i, i < ultimo ? "repite_sin_suyos" : "repite_fin_de_escalera");
+  // salto, ha subido igual. Si quedan peldaños de máquina por delante, se dice.
+  if (parado && enPaso((k - 1) * porCarga).i === i) {
+    const maquinaDelante = escalera.some((p, j) => j > i && !esDelEntrenador(p.source));
+    return salida(i, maquinaDelante ? "repite_sin_suyos" : "repite_fin_de_escalera");
   }
   return salida(i, i === iBase ? "base" : "sube");
 }

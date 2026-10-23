@@ -22,21 +22,24 @@
  * Los textos salen EDITANDO su texto con los operadores del lector
  * (`lib/workouts/operadores.ts` sobre `sesion-leida.ts`): solo cambia el
  * número pedido, el lector lo vuelve a leer y comprueba que nada más cambió.
- *   1. PALANCA por semana de carga, en este orden: +1 repetición (o +1 vuelta
- *      de un `Nx(…)`), +1’ por repetición, +2’ por repetición (solo
- *      repeticiones largas, ≥ `REP_LARGA_S` = 8’). Siempre minutos enteros:
+ *   1. PALANCA por semana de carga, LA DE SU DEPORTE (su decisión del 22-oct-
+ *      2026: natación sube repeticiones; bici y carrera alargan el trozo):
+ *      natación, +1 repetición (o +1 vuelta de un `Nx(…)`); bici y carrera,
+ *      +1’ por repetición, +2’ por repetición (solo repeticiones largas,
+ *      ≥ `REP_LARGA_S` = 8’) y, después, +1 repetición. Siempre minutos enteros:
  *      la palanca de minutos solo existe sobre una pieza en minutos enteros y
  *      ninguna palanca acorta la repetición. El DESCANSO NO es palanca: no se
  *      toca (Seiler & Hetlelid 2005: con menos descanso baja la intensidad
  *      sostenible).
- *   2. SALTO, «lo que cuadre mejor»: el salto es la subida del tiempo en zona
- *      sobre la semana anterior. Vale una palanca si no pasa `UMBRAL_DE_SALTO`
- *      (35 %), ni el techo, ni lo que `cabe` rechace. De las que valen, la
- *      PRIMERA en su orden cuyo salto llega a `SALTO_MINIMO` (10 %); si
- *      ninguna llega, la de salto mayor. Así 3x5’ → 4x5’ (+33 %) → 5x5’
- *      (+25 %); 2x8’ → 3x8’ sería +50 %, así que 2x9’ (+12,5 %) → 2x10’
- *      (+11 %); 2x12’ → 2x13’ es +8 %, así que 2x14’ (+17 %). El mínimo es
- *      10 % y no 15 % porque su propio ejemplo (2x8’ → 2x9’) sube un 12,5 %.
+ *   2. SALTO: el salto es la subida del tiempo en zona sobre la semana
+ *      anterior, y lo mide el criterio ÚNICO de siguiente-peldano.ts
+ *      (`elegirSalto` con `PASO_DE_VOLUMEN`): vale una palanca si no pasa el
+ *      techo (+50 %), ni el techo de zona, ni lo que `cabe` rechace; de las que
+ *      valen, la PRIMERA en su orden que llega a `cuadra` (+20 %); si ninguna
+ *      llega, la de salto mayor. Así, en bici, 3x8’ → 3x10’ (+25 %, +2’) y en
+ *      natación 8x150 → 10x150 no (una rep a la vez: 9x150, +12,5 %, la mayor).
+ *      Hasta el 23-oct el techo era 35 % y el mínimo 10 % (16-oct), y la
+ *      palanca era la misma para los tres deportes.
  *   3. TECHO de trabajo por sesión (`TECHO_Z4_S` 60’, `TECHO_Z5_S` 24’;
  *      `TECHO_Z3_S` configurable y sin número): si el paso siguiente lo pasa,
  *      se mantiene (MESETA). La meseta no se escribe repetida (sería el mismo
@@ -71,15 +74,12 @@ import { TOPE_ESPINA } from "@/lib/library/tope-espina";
 import { cambiarDosis, cambiarReps, cambiarVueltas, type Aplicado } from "@/lib/workouts/operadores";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion, type PiezaLeida, type SesionLeida } from "@/lib/workouts/sesion-leida";
+import { elegirSalto, PASO_DE_VOLUMEN, type PasoDeVolumen } from "@/lib/periodization/siguiente-peldano";
 
 /* ========================================================================== */
 /* Sus parámetros                                                               */
 /* ========================================================================== */
 
-/** ⚠️ PARÁMETRO — salto máximo de un paso de carga sobre el tiempo en zona de la semana anterior (él, 16-oct). */
-export const UMBRAL_DE_SALTO = 0.35;
-/** ⚠️ PARÁMETRO — salto con el que una palanca «cuadra»; por debajo se prueba la siguiente (regla 2). */
-export const SALTO_MINIMO = 0.1;
 /** ⚠️ PARÁMETRO — repetición «larga», desde la que +2’ por repetición es palanca (8’). */
 export const REP_LARGA_S = 480;
 /** ⚠️ PARÁMETRO — techo de trabajo en Z4 por sesión (60’, él 16-oct). */
@@ -100,8 +100,8 @@ export const TECHO_NADO_M: Readonly<Record<string, number | null>> = {};
 export const BANDA_DE_DESCARGA: Readonly<{ min: number; max: number }> = { min: 0.4, max: 0.6 };
 
 export interface ParametrosDeEscalera {
-  umbralDeSalto: number;
-  saltoMinimo: number;
+  /** El paso de volumen (techo y «cuadra»): el del criterio único por defecto. */
+  paso: Partial<PasoDeVolumen>;
   repLargaS: number;
   techoS: Readonly<Record<string, number | null>>;
   techoNadoM: Readonly<Record<string, number | null>>;
@@ -109,8 +109,7 @@ export interface ParametrosDeEscalera {
 }
 
 export const PARAMETROS_DE_ESCALERA: Readonly<ParametrosDeEscalera> = {
-  umbralDeSalto: UMBRAL_DE_SALTO,
-  saltoMinimo: SALTO_MINIMO,
+  paso: PASO_DE_VOLUMEN,
   repLargaS: REP_LARGA_S,
   techoS: TECHO_DE_TRABAJO_S,
   techoNadoM: TECHO_NADO_M,
@@ -240,26 +239,31 @@ interface Candidato {
   aplicado: Aplicado;
 }
 
-/** Las palancas de carga de una sesión, en SU orden (regla 1). Ninguna toca el descanso ni acorta. */
+/**
+ * Las palancas de carga de una sesión, en el orden de SU DEPORTE (regla 1):
+ * natación, +1 repetición; bici y carrera, primero alargar el trozo y luego
+ * +1 repetición. Ninguna toca el descanso ni acorta.
+ */
 function palancasDeCarga(s: SesionLeida, p: ParametrosDeEscalera): Candidato[] {
-  const out: Candidato[] = [];
+  const minutos: Candidato[] = [];
   const pieza = piezaUnica(s);
   const rep = s.vueltas
     ? cambiarVueltas(s, s.vueltas.valor + 1)
     : pieza?.reps && !pieza.reps.fijo
       ? cambiarReps(s, pieza, pieza.repsValor + 1)
       : null;
-  if (rep) out.push({ palanca: "rep", aplicado: rep });
+  const reps: Candidato[] = rep ? [{ palanca: "rep", aplicado: rep }] : [];
   // Nado: solo +1 repetición (regla 5).
-  if (s.disciplina !== "natacion" && s.unidad === "s" && pieza?.dosis && pieza.valor >= 60 && pieza.valor % 60 === 0) {
+  if (s.disciplina === "natacion") return reps;
+  if (s.unidad === "s" && pieza?.dosis && pieza.valor >= 60 && pieza.valor % 60 === 0) {
     const uno = cambiarDosis(s, pieza, pieza.valor + 60);
-    if (uno) out.push({ palanca: "minuto", aplicado: uno });
+    if (uno) minutos.push({ palanca: "minuto", aplicado: uno });
     if (pieza.valor >= p.repLargaS) {
       const dos = cambiarDosis(s, pieza, pieza.valor + 120);
-      if (dos) out.push({ palanca: "dos_minutos", aplicado: dos });
+      if (dos) minutos.push({ palanca: "dos_minutos", aplicado: dos });
     }
   }
-  return out;
+  return [...minutos, ...reps];
 }
 
 export interface SiguientePaso {
@@ -293,11 +297,12 @@ export function siguientePaso(
   let porTecho = false;
   let porCabe = false;
   let porUmbral = false;
+  const techoDelPaso = { ...PASO_DE_VOLUMEN, ...p.paso }.techo;
   for (const c of palancasDeCarga(s, p)) {
     const v = c.aplicado.volumen;
     if (!(v > s.volumen)) continue;
     const salto = (v - s.volumen) / s.volumen;
-    if (salto > p.umbralDeSalto + EPS) {
+    if (salto > techoDelPaso + EPS) {
       porUmbral = true;
       continue;
     }
@@ -311,9 +316,7 @@ export function siguientePaso(
     }
     validos.push({ ...c, salto });
   }
-  const elegido =
-    validos.find((c) => c.salto >= p.saltoMinimo - EPS) ??
-    validos.reduce<(typeof validos)[number] | null>((a, b) => (a == null || b.salto > a.salto ? b : a), null);
+  const elegido = elegirSalto(validos, p.paso);
   if (elegido) {
     return { texto: elegido.aplicado.texto, volumen: elegido.aplicado.volumen, palanca: elegido.palanca, motivo: null };
   }
@@ -563,8 +566,9 @@ export function verificarEscalera(
         `${paso} no es +1 repetición ni +1’ por repetición${unidad === "s" ? " (o +2’ si son de 8’ o más)" : ""}: el descanso no se toca y ninguna repetición se acorta`,
       );
     }
-    if (a > 0 && (b - a) / a > p.umbralDeSalto + EPS) {
-      violaciones.push(`el paso ${i + 1} sube un ${pct((b - a) / a)} % (umbral ${pct(p.umbralDeSalto)} %): alarga cada repetición en vez de añadir una`);
+    const techoDelPaso = { ...PASO_DE_VOLUMEN, ...p.paso }.techo;
+    if (a > 0 && (b - a) / a > techoDelPaso + EPS) {
+      violaciones.push(`el paso ${i + 1} sube un ${pct((b - a) / a)} % (techo ${pct(techoDelPaso)} % de una semana a otra)`);
     }
     if (techo != null && b > techo + EPS) {
       violaciones.push(`${paso} pasa el techo de ${zona} (${unidad === "s" ? `${Math.round(techo / 60)}’` : `${techo} m`} de trabajo por sesión): alcanzado, se mantiene`);

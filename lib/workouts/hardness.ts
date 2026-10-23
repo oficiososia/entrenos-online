@@ -293,7 +293,9 @@ export const DEFAULT_WORK_TOLERANCE = 0;
  *   escalera a escalera:  mejora 10 · empeora 1 · igual 315
  *   escaleras perfectas (ρ=1):  38 → 38   (no se rompe ninguna)
  *
- * AGUAS ABAJO, en el plan: `select-rung-by-hardness.ts` elige ordenando los
+ * AGUAS ABAJO, en el plan (hasta el 23-oct-2026; hoy el motor sube por
+ * volumen en zona y usa la dureza solo en las escaleras de densidad,
+ * siguiente-peldano.ts): `select-rung-by-hardness.ts` elegía ordenando los
  * peldaños POR DUREZA dentro de la celda. Cambian **11 celdas de 411** — las
  * diez de ciclismo·Z7·desarrollo_generico (donde `hardness_span` pasa de
  * 0,0147 a 0,0224 y sus dos familias de peldaños dejan de intercalarse) y el
@@ -303,7 +305,7 @@ export const DEFAULT_WORK_TOLERANCE = 0;
  * Bloque 83, ciclismo·Z5·desarrollo_habilidad·N10, sus tres
  * `Puerto 4km sensacion PZ4/Z5 últimos 300m/600m/1000m PZ6`. Pasan de estar
  * repartidos (0,722 · 0,745 · 0,775) a EMPATAR en 1,000, que es lo más duro de
- * la celda — y `select-rung-by-hardness` reserva lo más duro para el pico.
+ * la celda — y `select-rung-by-hardness` reservaba lo más duro para el pico.
  *
  * La causa no es el tercer cubo: es que esos tres se miden contra **Z6** cuando
  * la celda es **Z5**, porque `inferTargetZone` coge la más ALTA y ahí los 300 m

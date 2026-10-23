@@ -8,7 +8,8 @@
  *   · `largaDeSuBiblioteca` — a su nivel (sin él, el más alto por debajo; si
  *     tampoco, el más bajo por encima), la ESCALERA más larga (duración de su
  *     peldaño más largo; luego TSS; luego la clave: determinista);
- *   · `peldanoDeSuSemana` — `proyectarFila` sobre la escalera de su nivel
+ *   · `peldanoDeSuSemana` — desde el de partida de su fase
+ *     (`peldanoDePartida`), `proyectarFila` sobre la escalera de su nivel
  *     (`escaleraDelNivel`): lo mismo que escribe «Duplicar y progresar». Una
  *     elección suya, de su escalera, manda.
  *
@@ -21,6 +22,7 @@
 import { resolveCatalogWorkout, type CatalogBlockRow } from "./resolve-catalog-workout";
 import { claveDelNivel, escaleraDelNivel } from "./progresion-por-orden";
 import { proyectarFila, type MotivoDeProyeccion, type SemanaDestino } from "./proyectar-semana";
+import { peldanoDePartida } from "./siguiente-peldano";
 
 /** Las traducciones código ↔ id que hacen falta para buscar en el índice. */
 export interface CatalogoDeCeldas {
@@ -113,8 +115,9 @@ export interface PeldanoDeSuSemana {
 }
 
 /**
- * El peldaño de ESA semana del bloque, desde el primero de la escalera de
- * `base` y por SU orden (`proyectarFila`). `elegido` (de su escalera) manda.
+ * El peldaño de ESA semana del bloque, desde el de PARTIDA de su fase en la
+ * escalera de `base` (`peldanoDePartida`) y con el criterio único
+ * (`proyectarFila` → `siguientePeldano`). `elegido` (de su escalera) manda.
  * `sourceId` es la clave de la fila para `proyectarFila`.
  */
 export function peldanoDeSuSemana(
@@ -125,7 +128,9 @@ export function peldanoDeSuSemana(
   elegido?: number | null,
 ): PeldanoDeSuSemana {
   const escalera = escaleraDelNivel(index, base.workoutId);
-  const primero = escalera[0]?.workoutId ?? base.workoutId;
+  // Su respuesta 3 (23-oct-2026): desde dónde empieza lo pone el mesociclo
+  // (`peldanoDePartida`, siguiente-peldano.ts), no el primero de la escalera.
+  const primero = peldanoDePartida({ escalera, fase: semana.phase }) ?? escalera[0]?.workoutId ?? base.workoutId;
   const proy = proyectarFila({
     sourceId,
     workoutId: primero,

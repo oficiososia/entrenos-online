@@ -90,8 +90,9 @@ Nada de lo que sigue se entiende sin esto. Medido contra el código a 2026-10-11
    y, al final, el calendario.
 3. **El calendario** — `assignCatalogWorkouts`
    (`lib/periodization/assign-catalog-workouts.ts`): resuelve cada slot a una
-   coordenada del catálogo, elige el peldaño (`select-rung-by-semantics.ts` /
-   `select-rung-by-hardness.ts`) y el día (`session-scheduler.ts`). Sin LLM. La
+   coordenada del catálogo, elige el peldaño (`peldanoDelMotor`,
+   `siguiente-peldano.ts`: el criterio único desde el 23-oct-2026) y el día
+   (`session-scheduler.ts`). Sin LLM. La
    fuerza la coloca `assign-strength-sessions.ts`.
 
 **Dos motores eligen entreno, no tres.** El de arriba (motor 1, el que escribe
@@ -1003,7 +1004,7 @@ que uno que no existe.
 | **D5** | Los peldaños de una celda tienen el **mismo volumen en zona**; lo que cambia es la forma | **DOCTRINA**, medida (iso en 8-9 de cada 10). 🔴 **el motor no lo comprueba al elegir** |
 | **D6** | Ley dura de la escalera: tope de tramo continuo por zona×disciplina; **<30 repeticiones siempre**; descanso acoplado a la longitud de la repetición | **DOCTRINA** medida (`doctrina-escalera.md` §2). 🔴 **NADIE la comprueba en el núcleo de periodización** — vive en el generador de biblioteca |
 | **D7** | Una escalera **termina con freno** el 82% de las veces. Un plan cuya escalera acaba en máximo es sospechoso por defecto | **DOCTRINA** medida. 🔴 **NADIE** |
-| **D8** | El peldaño **no depende del atleta** | ✅ hecho verificable: `RungSelectionInput` (`select-rung-by-hardness.ts:268`) y `SemanticRungInput` (`select-rung-by-semantics.ts:259`) **no tienen un solo campo de atleta**. Es la invariante que R3 quiere romper **a propósito** |
+| **D8** | El peldaño **no depende del atleta** | ✅ hecho verificable: `peldanoDelMotor` y `siguientePeldano` (`siguiente-peldano.ts`) **no tienen un solo campo de atleta**. Es la invariante que R3 quiere romper **a propósito** |
 | **D9** | El peldaño es **zona-relativo** y nunca lleva ritmo embebido | **DOCTRINA** (decisión del coach 2026-08-01). ✅ respetado en la exportación (`lib/export/trainingpeaks.ts:19-24`) |
 
 ## 2.E · Colocación en el calendario
@@ -1228,8 +1229,8 @@ de periodo aceptado → diales → modo de bloque → plantilla de la metodolog�
 |---|---|
 | **Entra** | La celda resuelta, sus peldaños con dureza y `variation_index`, la semántica de progresión, la posición en el bloque (semana n de N), el tipo de semana, la continuidad que pide la fase, los pines del coach, los días disponibles, los días de piscina, las restricciones de lesión |
 | **Decide** | `workout_id` (o `session_id`) + `scheduled_date` |
-| **Doctrina** | **Peldaño**: bifurca por `progression_semantics` — `hacia_continuo` recorre la rampa por dureza; `rotacion` rota formas sin que la subida y bajada de dureza sea un error. Sin semántica, rampa por dureza. La continuidad objetivo la pide `methodology_phase_guidance.continuity_target_by_zone`. **Día**: los pines primero, luego las cinco reglas de separación (§2.E) |
-| **Dónde** | `selectRungBySemantics` (`select-rung-by-semantics.ts:581`) / `selectRungByHardness` (`select-rung-by-hardness.ts:431`); `buildWeekSchedule` → `scheduleWeek` (`session-scheduler.ts:374`) |
+| **Doctrina** | **Peldaño** (desde el 23-oct-2026, su decisión de §6 de `investigacion/progresion-historico-vs-app.md`): sube el VOLUMEN EN ZONA ~+25 % entre SUS peldaños (`zone_amount`), sus escaleras de densidad por dureza, la descarga baja el volumen con el factor de su ciclo, el cursor no se reinicia entre bloques y la fase pone la partida y el techo (`PARTIDA_POR_FASE`, `VENTANA_POR_FASE`). Las celdas `rotacion` a volumen clavado rotan formas. La continuidad objetivo la pide `methodology_phase_guidance.continuity_target_by_zone`. **Día**: los pines primero, luego las cinco reglas de separación (§2.E) |
+| **Dónde** | `peldanoDelMotor` (`siguiente-peldano.ts`); `buildWeekSchedule` → `scheduleWeek` (`session-scheduler.ts:374`) |
 | **Queda libre** | Todo, a mano — **y sin ninguna validación** (invariante E7) |
 | **Dato del atleta** | Días disponibles, días de piscina, restricciones de lesión. 🔴 **Nada sobre lo que hizo o dejó de hacer** |
 
@@ -1367,7 +1368,7 @@ sin filtrar fase ni banda; juez contra una sola distribución por plan).
 
 | # | Camino | Selector | Escribe en |
 |---|---|---|---|
-| 1 | `fillFotoGridCore` → `assignCatalogWorkouts` (determinista, **el principal**) | `select-rung-by-hardness` / `-by-semantics` | `workout_assignments` |
+| 1 | `fillFotoGridCore` → `assignCatalogWorkouts` (determinista, **el principal**) | `siguiente-peldano` (`peldanoDelMotor`) | `workout_assignments` |
 | 2 | `POST /api/ai/generate-week-v2` | `lib/ai/week-planner.ts` + `lib/planning/workout-selector.ts` → `lib/orchestrator/peldano-selection.ts`, y el LLM para lo que falta | `ai_workout_proposals` (el coach acepta) |
 
 **Qué tiene cada uno que el otro no:**
@@ -1750,7 +1751,7 @@ ellos como documentación viva (§0.3).
 | Intención por disciplina | `lib/periodization/discipline-intent.ts` | `mesocycle_discipline_intent` |
 | Objetivo de sesión | `lib/periodization/session-objective.ts` | `objectives` |
 | Coordenada → entreno | `lib/periodization/resolve-catalog-workout.ts` | `workout_blocks` |
-| Peldaño | `lib/periodization/select-rung-by-{hardness,semantics}.ts` | `workouts.variation_index` |
+| Peldaño | `lib/periodization/siguiente-peldano.ts` (el criterio único) | `workouts.variation_index`, `zone_amount`, `hardness` |
 | Semántica de progresión | `lib/periodization/progression-semantics.ts` | `workout_blocks.progression_semantics` |
 | Dureza | `lib/workouts/hardness.ts` | `workouts.hardness` |
 | Rejilla de un nivel (derivada) | `lib/library/derivar-nivel.ts` + `lib/library/rejilla-derivada.ts` | — |

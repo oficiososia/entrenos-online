@@ -84,7 +84,7 @@ llamantes, está en [`INVENTARIO.md`](./INVENTARIO.md).
   sobre el corpus real hacía mal el trabajo (tres semanas idénticas en Z1/Z2, solo la
   primera serie progresaba, y con repeticiones anidadas —26,6 % de las sesiones— su
   `2x(3x50)` salía como `1x(3x50)`) y porque ese trabajo ya lo hace en producción la
-  escalera de peldaños (`selectRungBySemantics` + `trayectoria-escalera.ts`). El
+  escalera de peldaños (`siguiente-peldano.ts` + `trayectoria-escalera.ts`). El
   porqué completo, medido, está en
   [`../specs/copiloto-biblioteca/progresion-de-entrenos.md`](../specs/copiloto-biblioteca/progresion-de-entrenos.md).
 - **Tres acciones de servidor de la ficha del bloque** (aceptar, rechazar y pedir una

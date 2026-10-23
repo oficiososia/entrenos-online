@@ -37,7 +37,7 @@ const INDEX: CatalogBlockRow[] = [1, 2, 3].map((i) => ({
 vi.mock("./duplicar-semanas", () => ({
   cargarEstructuraDelPlan: async () => ({
     semanas: [{ id: "mc1", week_start: "2026-11-02", mesocycle_id: "m1", deload: false, entrada: false }],
-    destino: () => ({ deload: false, phase: "build", loadWeeksInBlock: 3, weekInBlock: 2, pasosDesdeLaBase: 0, bloqueId: "m1" }),
+    destino: () => ({ deload: false, phase: "base", loadWeeksInBlock: 3, weekInBlock: 2, pasosDesdeLaBase: 0, bloqueId: "m1" }),
   }),
   cargarIndiceDelCatalogo: async () => INDEX,
 }));

@@ -224,10 +224,11 @@ describe("proponerEntreno", () => {
     expect(generar).toHaveBeenCalledTimes(1);
     expect(r.ok).toBe(true);
     expect(r.ok && r.propuesta.escalera?.orden.map((p) => p.texto)).toEqual([
-      "5x3’Z4 r=2’Z1",
+      // Carrera: el trozo más largo primero (decisión del 22-oct-2026).
+      "4x5’Z4 r=2’Z1",
       "8x3’Z4 r=2’Z1",
-      "9x3’Z4 r=2’Z1",
-      "10x3’Z4 r=2’Z1",
+      "8x4’Z4 r=2’Z1",
+      "8x5’Z4 r=2’Z1",
     ]);
   });
 
