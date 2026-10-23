@@ -19,7 +19,8 @@
  *    rechazadas (`generated_status`) quedan fuera de TODAS las cuentas
  *    (`estaPuesta`). Un entreno «Libre» (solo texto) cuenta en el deporte
  *    de su CABECERA (`disciplinaDelLibre`: «Ciclismo · …», la que escribe el
- *    importador de TrainingPeaks), con su `planned_duration_s` y sin metros;
+ *    importador de TrainingPeaks), con su `planned_duration_s` y su
+ *    `planned_distance_m`;
  *    uno sin cabecera (texto suelto, «descanso») no cuenta para ninguna.
  * 2. **La duración es la de `lib/workouts/assignment-duration.ts`**, sin
  *    cascada propia: en un entreno directo manda la del PLAN sobre la del
@@ -38,7 +39,10 @@
  *    (`strength_items`) o la disciplina `gimnasio`. Nunca entra en las horas:
  *    las horas son natación + ciclismo + carrera, como las del mapa de
  *    temporada (`mapa-temporada.ts`, `horas_total`).
- * 6. **Metros creíbles**: solo suman los de un tramo con al menos
+ * 6. **Metros**: en un entreno directo o un Libre, los del PLAN
+ *    (`planned_distance_m`) mandan sobre los del catálogo; en una sesión
+ *    compuesta, los de cada segmento (la distancia de la sesión entera no se
+ *    reparte entre sus tramos). **Creíbles**: solo suman los de un tramo con al menos
  *    `MEDIDA_MINIMA_CREIBLE_M` (por debajo es un conteo de repeticiones mal
  *    guardado, no metros — lib/format.ts).
  * 7. **Sin medir NO es cero.** Un tramo sin duración lleva `segundos: null`;
@@ -86,6 +90,7 @@ export type AsignacionContable = Pick<AssignmentRow, "workout" | "session"> &
       AssignmentRow,
       | "custom_description"
       | "planned_duration_s"
+      | "planned_distance_m"
       | "generated_status"
       | "strength_items"
       | "override_warmup_session"
@@ -179,7 +184,8 @@ export function medirAsignacion(a: AsignacionContable): MedidaDeAsignacion | nul
       {
         code,
         segundos: positivo(segundosDelEntrenoDirectoONull(a)),
-        metros: metrosCreibles(block?.target_volume_meters),
+        // La del plan manda sobre la del catálogo (como la duración).
+        metros: metrosCreibles(a.planned_distance_m ?? block?.target_volume_meters),
         estructura: a.workout?.structure ?? null,
         zona: block?.zone_code || null,
       },

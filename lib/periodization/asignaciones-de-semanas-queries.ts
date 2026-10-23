@@ -85,6 +85,8 @@ interface RawAssignment {
   /** `numeric(6,1)` en BD → puede venir con decimal. */
   planned_tss: number | null;
   planned_duration_s: number | null;
+  /** `numeric` en BD (migración 20261023142638). */
+  planned_distance_m: number | string | null;
   /** Ausente (no `undefined` explícito en el objeto — la key falta del todo)
    * cuando la consulta usó ASSIGNMENTS_SELECT_BASE (fallback sin la columna). */
   generated_status?: GeneratedStatus | null;
@@ -305,7 +307,7 @@ export async function fetchAsignacionesDeSemanas(
   // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
-    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s";
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s, planned_distance_m";
 
   // Consultas SECUNDARIAS (Q2, Q3a, Q3b) que fallan degradan con gracia (la
   // regla 2: Q1 ya confirmó que el plan EXISTE, así que un timeout aquí no
@@ -629,6 +631,7 @@ export async function fetchAsignacionesDeSemanas(
           override_cooldown_session_id: a.override_cooldown_session_id ?? null,
           planned_tss: a.planned_tss ?? null,
           planned_duration_s: a.planned_duration_s ?? null,
+          planned_distance_m: a.planned_distance_m == null ? null : Number(a.planned_distance_m),
           marco_editado: leerMarcoEditado(a.marco_editado),
           // Obj6 completo: `null` cuando la columna existe (fila normal,
           // sin valor); `undefined` cuando la consulta de arriba tuvo que

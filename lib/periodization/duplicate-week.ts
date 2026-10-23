@@ -33,7 +33,7 @@ import { addDays, formatDate, parseDate } from "./utils";
 /**
  * Campos de una asignación origen que SÍ definen el entreno y por tanto se copian.
  *
- * `planned_duration_s` y `planned_tss` SON parte del entreno, no de su
+ * `planned_duration_s`, `planned_distance_m` y `planned_tss` SON parte del entreno, no de su
  * ejecución, y por eso viajan: son la CARGA POR SESIÓN que el motor calculó
  * para esa fila (ver `assign-catalog-workouts.ts`, donde se escriben junto a
  * la asignación). Sin ellas la semana pegada nacía sin carga y perdía además
@@ -61,6 +61,8 @@ export interface CopyableAssignmentFields {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   planned_duration_s: number | null;
+  /** La distancia del plan (migración 20261023142638); ausente en lecturas sin la columna. */
+  planned_distance_m?: number | null;
   planned_tss: number | null;
 }
 
@@ -83,6 +85,8 @@ export interface DuplicatedAssignmentRow {
   override_warmup_session_id: string | null;
   override_cooldown_session_id: string | null;
   planned_duration_s: number | null;
+  /** La distancia del plan (migración 20261023142638); ausente en lecturas sin la columna. */
+  planned_distance_m?: number | null;
   planned_tss: number | null;
 }
 
@@ -194,6 +198,7 @@ export function buildDuplicatedAssignmentRows(args: {
         override_warmup_session_id: a.override_warmup_session_id,
         override_cooldown_session_id: a.override_cooldown_session_id,
         planned_duration_s: a.planned_duration_s,
+        planned_distance_m: a.planned_distance_m ?? null,
         planned_tss: a.planned_tss,
       };
       return { sourceId: a.id, row };

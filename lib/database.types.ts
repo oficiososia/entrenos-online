@@ -4408,6 +4408,7 @@ export type Database = {
           microcycle_id: string
           override_cooldown_session_id: string | null
           override_warmup_session_id: string | null
+          planned_distance_m: number | null
           planned_duration_s: number | null
           planned_tss: number | null
           scheduled_date: string
@@ -4437,6 +4438,7 @@ export type Database = {
           microcycle_id: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
+          planned_distance_m?: number | null
           planned_duration_s?: number | null
           planned_tss?: number | null
           scheduled_date: string
@@ -4466,6 +4468,7 @@ export type Database = {
           microcycle_id?: string
           override_cooldown_session_id?: string | null
           override_warmup_session_id?: string | null
+          planned_distance_m?: number | null
           planned_duration_s?: number | null
           planned_tss?: number | null
           scheduled_date?: string

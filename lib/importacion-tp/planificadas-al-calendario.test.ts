@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 
 import type { EstructuraDelPlan } from "@/lib/grupos/estructura-del-plan";
 import { esFuerzaDelMotor } from "@/lib/periodization/semanas-del-entrenador";
-import { estructuraConSemanasPrevias, libreDeSesionPlanificada, yaEsta, type SesionPlanificada } from "./planificadas-al-calendario";
+import {
+  distanciasARellenar,
+  estructuraConSemanasPrevias,
+  libreDeSesionPlanificada,
+  yaEsta,
+  type SesionPlanificada,
+} from "./planificadas-al-calendario";
 
 const s = (p: Partial<SesionPlanificada>): SesionPlanificada => ({
   workout_day: "2026-10-07",
@@ -18,7 +24,7 @@ describe("libreDeSesionPlanificada", () => {
     const r = libreDeSesionPlanificada(s({ descripcion: `16'Z1 4x40" PROG 10x1'Z5/1'Z1 10'Z1`, duracion_planificada_h: 0.9 }));
     expect(r).toEqual({
       ok: true,
-      libre: { fecha: "2026-10-07", texto: `Carrera\n16'Z1 4x40" PROG 10x1'Z5/1'Z1 10'Z1`, duracionS: 3240, clase: "carrera", rodaje: false },
+      libre: { fecha: "2026-10-07", texto: `Carrera\n16'Z1 4x40" PROG 10x1'Z5/1'Z1 10'Z1`, duracionS: 3240, distanciaM: null, clase: "carrera", rodaje: false },
     });
   });
 
@@ -29,7 +35,7 @@ describe("libreDeSesionPlanificada", () => {
 
   it("bici/carrera sin texto: el rodaje en Z1 por su duración (sesion-sin-texto.ts)", () => {
     const r = libreDeSesionPlanificada(s({ tipo: "Bike", titulo: "Road Cycling", descripcion: "", duracion_planificada_h: 2 }));
-    expect(r).toEqual({ ok: true, libre: { fecha: "2026-10-07", texto: "Ciclismo\n120'Z1", duracionS: 7200, clase: "ciclismo", rodaje: true } });
+    expect(r).toEqual({ ok: true, libre: { fecha: "2026-10-07", texto: "Ciclismo\n120'Z1", duracionS: 7200, distanciaM: null, clase: "ciclismo", rodaje: true } });
   });
 
   it("fuerza: «Fuerza · <su dosis>», para que la app NO la tome por fuerza del motor", () => {
@@ -90,5 +96,40 @@ describe("estructuraConSemanasPrevias", () => {
     const e = estructuraConSemanasPrevias(grupo, "2026-10-21", 1);
     expect(e).toEqual(grupo);
     expect(e.semanas).not.toBe(grupo.semanas);
+  });
+});
+
+describe("la distancia planificada de TP", () => {
+  it("entra en nado y carrera (la de carrera, la que TP saca del ritmo); la fuerza nunca", () => {
+    const nado = libreDeSesionPlanificada(s({ tipo: "Swim", titulo: null, descripcion: "4x400", distancia_planificada_m: 3200 }));
+    expect(nado.ok && nado.libre.distanciaM).toBe(3200);
+    const carrera = libreDeSesionPlanificada(s({ descripcion: "", duracion_planificada_h: 1, distancia_planificada_m: 11800.4 }));
+    expect(carrera.ok && carrera.libre.distanciaM).toBe(11800);
+    const fuerza = libreDeSesionPlanificada(s({ tipo: "Strength", titulo: "Core", distancia_planificada_m: 500 }));
+    expect(fuerza.ok && fuerza.libre.distanciaM).toBeNull();
+    const sin = libreDeSesionPlanificada(s({ descripcion: "Rodaje", distancia_planificada_m: 0 }));
+    expect(sin.ok && sin.libre.distanciaM).toBeNull();
+  });
+
+  it("el relleno casa por fecha y texto, solo donde falta, y no toca lo ambiguo", () => {
+    const libres = [
+      { fecha: "2026-10-07", texto: "Natación\n4x400", distanciaM: 3200 },
+      { fecha: "2026-10-08", texto: "Carrera\n60'Z1", distanciaM: 11000 },
+      { fecha: "2026-10-09", texto: "Natación\nTécnica", distanciaM: 2000 },
+      { fecha: "2026-10-10", texto: "Ciclismo\n120'Z1", distanciaM: null },
+      { fecha: "2026-10-11", texto: "Natación\nRepe", distanciaM: 1500 },
+    ];
+    const existentes = [
+      { id: "a", scheduled_date: "2026-10-07", custom_description: "Natación\n4x400", planned_distance_m: null },
+      { id: "b", scheduled_date: "2026-10-08", custom_description: "Carrera\n60'Z1", planned_distance_m: 9000 },
+      { id: "c", scheduled_date: "2026-10-10", custom_description: "Ciclismo\n120'Z1", planned_distance_m: null },
+      { id: "d1", scheduled_date: "2026-10-11", custom_description: "Natación\nRepe", planned_distance_m: null },
+      { id: "d2", scheduled_date: "2026-10-11", custom_description: "Natación\nRepe", planned_distance_m: null },
+      { id: "e", scheduled_date: "2026-10-09", custom_description: "Natación\nOtra cosa", planned_distance_m: null },
+    ];
+    expect(distanciasARellenar(libres, existentes)).toEqual({ rellenar: [{ id: "a", distanciaM: 3200 }], ambiguas: 1 });
+    // Idempotente: con la de «a» ya puesta, nada que hacer.
+    const despues = existentes.map((e) => (e.id === "a" ? { ...e, planned_distance_m: 3200 } : e));
+    expect(distanciasARellenar(libres, despues).rellenar).toEqual([]);
   });
 });

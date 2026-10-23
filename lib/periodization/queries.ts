@@ -282,6 +282,14 @@ export interface AssignmentRow {
    */
   planned_duration_s?: number | null;
   /**
+   * Distancia PLANIFICADA de esta sesión en metros
+   * (`workout_assignments.planned_distance_m`, migración 20261023142638).
+   * Manda sobre `workout_blocks.target_volume_meters`, como la duración del
+   * plan sobre la del catálogo. La trae lo planificado de TrainingPeaks (en
+   * carrera, la que TP calcula desde el ritmo). Ausente/`null` = no fijada.
+   */
+  planned_distance_m?: number | null;
+  /**
    * `workout_assignments.marco_editado` — el marco que él editó en «Pide un
    * entreno» (lo de antes y lo de después de la principal,
    * `lib/workouts/marco-editado.ts`). Al copiar, exportar y ver la sesión,

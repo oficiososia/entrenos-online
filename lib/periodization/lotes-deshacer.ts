@@ -474,6 +474,7 @@ const COLUMNAS_RESTAURABLES = [
   "completed_at",
   "planned_tss",
   "planned_duration_s",
+  "planned_distance_m",
   "generated_status",
   "is_manual_override",
   "created_at",

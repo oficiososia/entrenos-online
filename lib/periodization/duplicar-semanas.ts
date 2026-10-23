@@ -395,7 +395,7 @@ async function leerFilasOrigen(
   const { data, error } = await supabase
     .from("workout_assignments")
     .select(
-      "id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_tss",
+      "id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, planned_tss",
     )
     .eq("microcycle_id", sourceId)
     .order("scheduled_date", { ascending: true })
@@ -734,7 +734,7 @@ export async function copiarSesionConProgresion(
   const { data: origenRow, error: oErr } = await supabase
     .from("workout_assignments")
     .select(
-      "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_tss",
+      "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, planned_tss",
     )
     .eq("id", sourceAssignmentId)
     .maybeSingle();

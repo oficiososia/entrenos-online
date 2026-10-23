@@ -102,6 +102,24 @@ describe("resumenDeLaSemana", () => {
   });
 });
 
+describe("la distancia planificada (planned_distance_m)", () => {
+  it("nado en m y carrera en km planificados, con su barra", () => {
+    const conDistancia = volumenesDelPlan([
+      { ...libre("Natación\n4x400", 3600), planned_distance_m: 3200 } as AsignacionConCarga,
+      { ...libre("Carrera\nRodaje", 3600), planned_distance_m: 11800 } as AsignacionConCarga,
+      // Sin distancia: el plan es un mínimo («≥»).
+      libre("Carrera\nSeries", 2700),
+    ]);
+    const v = volumenesVacios();
+    v.columnas.natacion.metros = { valor: 2500, conDato: 1, sinDato: 0 };
+    v.columnas.carrera.metros = { valor: 9440, conDato: 1, sinDato: 0 };
+    const r = resumenDeLaSemana(conDistancia, { estado: "ok", volumenes: v });
+    expect(fila(r, "natacion-distancia")).toMatchObject({ plan: "3200", hecho: "2500" });
+    expect(fila(r, "natacion-distancia")?.fraccion).toBeCloseTo(2500 / 3200);
+    expect(fila(r, "carrera-distancia")).toMatchObject({ plan: "≥11,8", hecho: "9,4" });
+  });
+});
+
 describe("loHechoDeLaSemana", () => {
   it("sin lectura (y no futura) no hay nada que decir; una semana que no vino es un fallo", () => {
     expect(loHechoDeLaSemana(LUNES, HOY, null)).toBeNull();

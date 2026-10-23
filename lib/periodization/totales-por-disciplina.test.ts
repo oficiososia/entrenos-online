@@ -184,6 +184,16 @@ describe("totalesDeAsignaciones — la semana por disciplina", () => {
     expect(t.sesionesTotales).toBe(4);
   });
 
+  it("la distancia del PLAN manda sobre la del catálogo, también en un Libre", () => {
+    const t = totalesDeAsignaciones([
+      asignacion({ custom_description: "Natación\n4x400", planned_duration_s: 3600, planned_distance_m: 3200 }),
+      asignacion({ workout: entreno({ disc: "carrera", duracion: 3600, metros: 10000 }), planned_distance_m: 12000 }),
+      asignacion({ workout: entreno({ disc: "carrera", duracion: 1800, metros: 5000 }) }),
+    ]);
+    expect(t.natacion.volume).toBe(3200);
+    expect(t.carrera.volume).toBe(17000);
+  });
+
   it("una semana vacía son ceros, no huecos", () => {
     const t = totalesDeAsignaciones([]);
     expect(t.natacion).toEqual({ duration: 0, volume: 0, sessions: 0, sinDuracion: 0 });

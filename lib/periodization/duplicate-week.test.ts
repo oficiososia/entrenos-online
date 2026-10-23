@@ -153,6 +153,7 @@ describe("buildDuplicatedAssignmentRows", () => {
         override_warmup_session_id: null,
         override_cooldown_session_id: null,
         planned_duration_s: null,
+        planned_distance_m: null,
         planned_tss: null,
       },
       {
@@ -166,6 +167,7 @@ describe("buildDuplicatedAssignmentRows", () => {
         override_warmup_session_id: "warmup-1",
         override_cooldown_session_id: "cooldown-1",
         planned_duration_s: null,
+        planned_distance_m: null,
         planned_tss: null,
       },
     ]);
@@ -201,6 +203,7 @@ describe("buildDuplicatedAssignmentRows", () => {
         "microcycle_id",
         "override_cooldown_session_id",
         "override_warmup_session_id",
+        "planned_distance_m",
         "planned_duration_s",
         "planned_tss",
         "scheduled_date",

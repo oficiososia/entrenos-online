@@ -16,10 +16,14 @@
  *   2 · Las filas: el Libre de cada sesión (`libreDeSesionPlanificada`), en la
  *       semana de su fecha, con los mismos campos que pone `assignWorkout`
  *       (app/(app)/periodization/actions.ts): `workout_id` null, el texto en
- *       `custom_description`, `planned_duration_s`, `is_manual_override: true`.
+ *       `custom_description`, `planned_duration_s`, `planned_distance_m`,
+ *       `is_manual_override: true`.
  *       Lo que ya está (misma fecha + mismo texto, `yaEsta`) no se toca.
  *
  * `dryRun` cuenta sin escribir. Devuelve lo creado (ids) para deshacer.
+ *
+ * `rellenarDistanciasDelAtleta`: la distancia de TP en los Libres que se
+ * metieron antes de que existiera `planned_distance_m` (23-oct-2026).
  * Cliente estructural: el script lo usa con service-role (como
  * scripts/reparse-workout-structures.ts); no hay pantalla que lo llame.
  */
@@ -32,9 +36,11 @@ import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
 import { guardarFactoresDeDescarga, leerFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
 import { copiarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 import {
+  distanciasARellenar,
   estructuraConSemanasPrevias,
   libreDeSesionPlanificada,
   yaEsta,
+  type AsignacionConDistancia,
   type LibreDeTp,
   type SesionPlanificada,
 } from "./planificadas-al-calendario";
@@ -79,7 +85,7 @@ export async function importarPlanificadasDelAtleta(supabase: SupabaseLike, e: E
   const { filas: ses, error: sErr } = await leerSesionesDelPerfil<SesionPlanificada>(
     db,
     perfil.perfilId,
-    "workout_day, tipo, titulo, descripcion, duracion_planificada_h",
+    "workout_day, tipo, titulo, descripcion, duracion_planificada_h, distancia_planificada_m",
     { desde: e.desde, hasta: e.hasta },
   );
   if (sErr) return { ...informe, error: `leer sus sesiones: ${sErr.message ?? "error"}` };
@@ -191,10 +197,97 @@ export async function importarPlanificadasDelAtleta(supabase: SupabaseLike, e: E
     workout_id: null,
     custom_description: libre.texto,
     planned_duration_s: libre.duracionS,
+    planned_distance_m: libre.distanciaM,
     is_manual_override: true,
   }));
   const { data: ins, error: iErr } = await supabase.from("workout_assignments").insert(filas).select("id");
   if (iErr) return { ...informe, error: `crear las sesiones: ${iErr.message}` };
   informe.creadas = ((ins ?? []) as Array<{ id: string }>).map((r) => r.id);
+  return informe;
+}
+
+/* -------------------------------------------------------------------------- */
+/* El relleno de la distancia (23-oct-2026)                                   */
+/* -------------------------------------------------------------------------- */
+
+export interface InformeDeRelleno {
+  athleteId: string;
+  /** Lo que se escribe (o se escribiría en seco): id, día, cabecera y metros. */
+  rellenadas: Array<{ id: string; fecha: string; cabecera: string; distanciaM: number }>;
+  /** Fecha+texto con más de una sesión o más de una fila: no se tocan. */
+  ambiguas: number;
+  /** Las que ya tenían distancia o cuyo Libre no la trae. */
+  sinCambio: number;
+  error?: string;
+}
+
+/**
+ * Rellena `planned_distance_m` de los Libres YA importados de UN atleta con
+ * la distancia que planificó en TP: las mismas sesiones del corpus que lee el
+ * importador, casadas con sus asignaciones por fecha y texto
+ * (`distanciasARellenar`). Solo donde es NULL (la escritura lo vuelve a
+ * exigir: `.is("planned_distance_m", null)`), así que re-ejecutar no cambia
+ * nada. `dryRun` no escribe.
+ */
+export async function rellenarDistanciasDelAtleta(
+  supabase: SupabaseLike,
+  e: { athleteId: string; desde: string; hasta: string; dryRun: boolean },
+): Promise<InformeDeRelleno> {
+  const informe: InformeDeRelleno = { athleteId: e.athleteId, rellenadas: [], ambiguas: 0, sinCambio: 0 };
+  type Cliente = Parameters<typeof perfilDelAtleta>[0];
+  const db = supabase as unknown as Cliente;
+  const perfil = await perfilDelAtleta(db, e.athleteId);
+  if (!perfil.ok) return { ...informe, error: `leer su seudónimo: ${perfil.error.message ?? "error"}` };
+  if (!perfil.perfilId) return informe;
+  const { filas: ses, error: sErr } = await leerSesionesDelPerfil<SesionPlanificada>(
+    db,
+    perfil.perfilId,
+    "workout_day, tipo, titulo, descripcion, duracion_planificada_h, distancia_planificada_m",
+    { desde: e.desde, hasta: e.hasta },
+  );
+  if (sErr) return { ...informe, error: `leer sus sesiones: ${sErr.message ?? "error"}` };
+  const libres: LibreDeTp[] = [];
+  for (const s of ses) {
+    const r = libreDeSesionPlanificada(s);
+    if (r.ok) libres.push(r.libre);
+  }
+  if (libres.length === 0) return informe;
+
+  const { data, error } = await supabase
+    .from("workout_assignments")
+    .select(
+      "id, scheduled_date, custom_description, planned_distance_m, microcycles!inner ( mesocycles!inner ( periodizations!inner ( athlete_id ) ) )",
+    )
+    .eq("microcycles.mesocycles.periodizations.athlete_id", e.athleteId)
+    .is("workout_id", null)
+    .is("session_id", null)
+    .gte("scheduled_date", e.desde)
+    .lte("scheduled_date", e.hasta)
+    .limit(1000);
+  if (error) return { ...informe, error: `leer su calendario: ${error.message}` };
+  const existentes = (data ?? []) as AsignacionConDistancia[];
+  if (existentes.length >= 1000) return { ...informe, error: "más de 1.000 Libres en la ventana: acórtala" };
+
+  const { rellenar, ambiguas } = distanciasARellenar(libres, existentes);
+  const porId = new Map(existentes.map((x) => [x.id, x] as const));
+  informe.ambiguas = ambiguas;
+  informe.sinCambio = libres.length - rellenar.length - ambiguas;
+  for (const r of rellenar) {
+    const fila = porId.get(r.id)!;
+    if (!e.dryRun) {
+      const { error: uErr } = await supabase
+        .from("workout_assignments")
+        .update({ planned_distance_m: r.distanciaM })
+        .eq("id", r.id)
+        .is("planned_distance_m", null);
+      if (uErr) return { ...informe, error: `escribir ${r.id}: ${uErr.message}` };
+    }
+    informe.rellenadas.push({
+      id: r.id,
+      fecha: fila.scheduled_date,
+      cabecera: (fila.custom_description ?? "").split("\n", 1)[0] ?? "",
+      distanciaM: r.distanciaM,
+    });
+  }
   return informe;
 }
