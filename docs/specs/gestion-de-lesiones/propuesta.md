@@ -1002,8 +1002,10 @@ los avisos de dolor con «Visto». «Dejar como está» se guarda como ajuste
 
 ### L7 · El atleta
 
-- `fn_mis_lesiones()` (SECURITY DEFINER): lo que ve el atleta, **sin `notes`
-  ni `title`**. La policy `athlete_injuries_athlete_read` se retira en la
+- `fn_mis_lesiones()` (SECURITY DEFINER): lo que ve el atleta, **sin `notes`**;
+  el título sí (decisión del entrenador del 24-oct, migración
+  `20261024190000_mis_lesiones_con_titulo.sql`). Con dos lesiones abiertas, el
+  atleta elige a cuál va su dolor (selector de 44 px, solo si hay más de una). La policy `athlete_injuries_athlete_read` se retira en la
   segunda migración (la RLS no filtra columnas y los dos son `authenticated`).
 - `injury_reports`: el dolor 0-10 de la sesión y «¿Esta mañana, como
   siempre?». El atleta solo en SUS sesiones y sin «visto»; al corregir no toca

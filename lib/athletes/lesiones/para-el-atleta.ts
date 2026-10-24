@@ -3,8 +3,9 @@
  * lesión», propuesta gestion-de-lesiones §7.1, decisión 12a): zona y lado, la
  * etapa en palabras, qué no puede hacer (las restricciones duras de la etapa,
  * habladas de TÚ), qué conviene evitar (las de solo aviso), cuándo se prevé el
- * paso siguiente («si va bien»), su criterio de paso y la NOTA PARA EL ATLETA.
- * Nunca `notes` ni `title` (son del entrenador): ni siquiera entran aquí.
+ * paso siguiente («si va bien»), su criterio de paso, el TÍTULO de la lesión
+ * (decisión del entrenador del 24-oct) y la NOTA PARA EL ATLETA. Nunca
+ * `notes` (son del entrenador): ni siquiera entran aquí.
  *
  * PURO y SIN IMPORTS a propósito: la app del atleta tiene una copia idéntica
  * (`entrenos-atleta/lib/lesiones/para-el-atleta.ts`, vigilada por su
@@ -17,7 +18,7 @@
  * lesión que no es de alta, se le pide el dolor).
  */
 
-/** Lo que devuelve `fn_mis_lesiones()` (migración 20261024130000): sin `notes` ni `title`. */
+/** Lo que devuelve `fn_mis_lesiones()` (migraciones 20261024130000 y 20261024190000): sin `notes`. */
 export interface MiLesion {
   id: string;
   body_zone: string;
@@ -28,6 +29,8 @@ export interface MiLesion {
   alta_prevista: string | null;
   etapa_actual_id: string | null;
   nota_para_atleta: string | null;
+  /** El título que puso el entrenador; ausente con la función de antes de 20261024190000. */
+  title?: string | null;
 }
 
 /** Lo que el atleta lee de cada etapa (`injury_stages`). */
@@ -127,6 +130,8 @@ export interface TarjetaDeLesion {
   id: string;
   /** «Rodilla derecha». */
   zona: string;
+  /** «Tendinopatía rotuliana»; null = sin título. */
+  titulo: string | null;
   /** «Vuelta progresiva». */
   etapa: string | null;
   /** Lo que no puedes hacer. */
@@ -183,6 +188,7 @@ export function tarjetaDeLesion(l: MiLesion, etapas: readonly MiEtapa[], hoy: st
   return {
     id: l.id,
     zona: zonaYLadoParaElAtleta(l),
+    titulo: l.title?.trim() || null,
     etapa: actual ? (ETAPA_EN_PALABRAS[actual.etapa] ?? actual.etapa) : null,
     noPuedes,
     mejorEvita,

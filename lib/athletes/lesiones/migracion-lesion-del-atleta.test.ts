@@ -5,8 +5,8 @@
  * Postgres en memoria (PGlite) con lo mínimo de lo que tocan y el `auth` de
  * Supabase. Las pruebas cambian de ROL para que manden la RLS y los GRANT.
  *
- * Comprueba: que el atleta lee su lesión por `fn_mis_lesiones()` sin `notes`
- * ni `title` y no ve las de otro; que tras la segunda ya no puede leer
+ * Comprueba: que el atleta lee su lesión por `fn_mis_lesiones()` con su
+ * título (20261024190000) y sin `notes`, y no ve las de otro; que tras la segunda ya no puede leer
  * `athlete_injuries` directamente (el entrenador sí); que apunta su dolor
  * solo en sus sesiones y sin «visto»; que al corregirlo no toca de quién es,
  * de qué sesión ni el «visto» del entrenador; y que el entrenador solo marca
@@ -25,6 +25,7 @@ vi.setConfig(TIEMPOS_PGLITE);
 const leer = (f: string) => readFileSync(path.resolve(__dirname, `../../../supabase/migrations/${f}`), "utf8");
 const ADITIVA = leer("20261024130000_lesion_del_atleta_y_dolor.sql");
 const SIN_NOTES = leer("20261024130100_lesiones_atleta_sin_notes.sql");
+const CON_TITULO = leer("20261024190000_mis_lesiones_con_titulo.sql");
 
 const COACH = "00000000-0000-0000-0000-00000000c0ac";
 const ANA_USER = "00000000-0000-0000-0000-0000000000a1";
@@ -98,16 +99,15 @@ const INSERTAR = "insert into public.injury_reports (athlete_id, injury_id, assi
 describe("migraciones L7: la lesión del atleta (sin notes) y su dolor", () => {
   let db: PGlite;
   beforeEach(async () => {
-    db = await pgliteCon([ESQUEMA, ADITIVA, ADITIVA, SIN_NOTES, SIN_NOTES]);
+    db = await pgliteCon([ESQUEMA, ADITIVA, ADITIVA, SIN_NOTES, SIN_NOTES, CON_TITULO, CON_TITULO]);
   });
 
-  it("el atleta lee la suya por fn_mis_lesiones, sin notes ni title, y no la de otro", async () => {
+  it("el atleta lee la suya por fn_mis_lesiones, con su título y sin notes, y no la de otro", async () => {
     await como(db, ANA_USER);
     const r = await db.query<Record<string, unknown>>("select * from public.fn_mis_lesiones()");
     expect(r.rows).toHaveLength(1);
-    expect(r.rows[0]).toMatchObject({ id: LESION_ANA, body_zone: "rodilla", nota_para_atleta: "Hielo tras la bici" });
+    expect(r.rows[0]).toMatchObject({ id: LESION_ANA, body_zone: "rodilla", nota_para_atleta: "Hielo tras la bici", title: "Fractura de estrés" });
     expect(Object.keys(r.rows[0]!)).not.toContain("notes");
-    expect(Object.keys(r.rows[0]!)).not.toContain("title");
   });
 
   it("ya no lee athlete_injuries directamente; el entrenador sí", async () => {
