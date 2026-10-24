@@ -296,7 +296,7 @@ describe("«Aplicar» con un lesionado en el grupo", () => {
     expect(deAna.delGrupo.entreno.workoutId).toBe(CARRERA_Z4);
     expect(deAna.ajuste).toMatchObject({ accion: "sustituir", por: { workoutId: BICI_Z4, disciplina: "ciclismo" } });
     expect(deAna.ajuste.porque).toBe(
-      "por lesión: rodilla derecho · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
+      "por lesión: rodilla derecha · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
     );
     expect(deAna.decision).toEqual({ tipo: "aceptar" });
     expect(pa.resumen).toMatchObject({ porLesion: 1, entran: 1 });
@@ -328,7 +328,7 @@ describe("«Aplicar» con un lesionado en el grupo", () => {
     expect(aj.rows).toHaveLength(1);
     expect(aj.rows[0]).toMatchObject({ accion: "sustituir", stage_id: etapaDe(ANA) });
     expect(aj.rows[0]!.override_id).not.toBeNull();
-    expect(aj.rows[0]!.porque).toMatch(/^por lesión: rodilla derecho · aguda/);
+    expect(aj.rows[0]!.porque).toMatch(/^por lesión: rodilla derecha · aguda/);
 
     const segunda = await aplicarA(db, ANA, "Ana");
     expect(segunda.acciones.find((x) => x.huecoId === s.carrera)?.tipo).toBe("respetado");

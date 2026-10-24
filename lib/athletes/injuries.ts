@@ -106,6 +106,7 @@ export const BODY_ZONES = [
   "espalda_lumbar",
   "cuello",
   "hombro",
+  "clavicula",
   "codo",
   "muneca",
   "costillas",
@@ -125,6 +126,7 @@ export const BODY_ZONE_LABEL: Record<BodyZone, string> = {
   espalda_lumbar: "Espalda / lumbar",
   cuello: "Cuello",
   hombro: "Hombro",
+  clavicula: "Clavícula",
   codo: "Codo",
   muneca: "Muñeca",
   costillas: "Costillas",
@@ -700,10 +702,27 @@ function formatShortDate(iso: string | null): string | null {
   return `${Number(m[3])} ${month}`;
 }
 
-/** «rodilla derecho»: la zona y el lado, en minúsculas. */
+/** Zonas de género femenino: el lado concuerda («clavícula derecha»). Espejo de `para-el-atleta.ts`. */
+const ZONAS_FEMENINAS = new Set(["rodilla", "clavicula", "cadera", "espalda_lumbar", "muneca", "costillas", "otra"]);
+/** Zonas en plural: «costillas derechas», «isquios derechos». */
+const ZONAS_EN_PLURAL = new Set(["costillas", "isquios"]);
+
+/**
+ * El lado de una zona CONCORDADO con su género y número, en minúsculas:
+ * «derecha» para la clavícula, «derechos» para los isquios. `bilateral` no
+ * concuerda. UN sitio: lo usan `zonaYLado` y la ficha del alta.
+ */
+export function ladoConcordado(bodyZone: string, side: InjurySide): string {
+  const lado = INJURY_SIDE_LABEL[side].toLowerCase();
+  if (side === "bilateral") return lado;
+  const forma = ZONAS_FEMENINAS.has(bodyZone) ? lado.replace(/o$/, "a") : lado;
+  return ZONAS_EN_PLURAL.has(bodyZone) ? `${forma}s` : forma;
+}
+
+/** «rodilla derecha»: la zona y el lado concordado, en minúsculas. */
 export function zonaYLado(injury: Pick<AthleteInjuryRow, "body_zone" | "side">): string {
   const zone = (BODY_ZONE_LABEL[injury.body_zone] ?? injury.body_zone).toLowerCase();
-  const side = injury.side ? ` ${INJURY_SIDE_LABEL[injury.side].toLowerCase()}` : "";
+  const side = injury.side ? ` ${ladoConcordado(injury.body_zone, injury.side)}` : "";
   return `${zone}${side}`;
 }
 

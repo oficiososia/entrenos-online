@@ -59,7 +59,7 @@ describe("avisosDeDolor", () => {
       ["2026-10-23", 2],
       ["2026-10-20", 1],
     ]);
-    expect(a[0]!.texto).toBe("Dolor 1/10 · rodilla derecho · umbral 0 (hueso)");
+    expect(a[0]!.texto).toBe("Dolor 1/10 · rodilla derecha · umbral 0 (hueso)");
     expect(a[0]!.retroceso).toBe("Según la regla de retroceso: tres días de descanso o cruzado");
   });
 
@@ -74,7 +74,7 @@ describe("avisosDeDolor", () => {
     const musculo = lesion({ tejido: "musculo" });
     expect(avisosDeDolor([rep({ dolor: 7 })], [musculo], "2026-10-24")).toEqual([]);
     const m = avisosDeDolor([rep({ tipo: "manana_siguiente", dolor: null, como_siempre: false })], [musculo], "2026-10-24");
-    expect(m[0]!.texto).toBe("Esta mañana no como siempre · rodilla derecho");
+    expect(m[0]!.texto).toBe("Esta mañana no como siempre · rodilla derecha");
   });
 
   it("lo visto cuenta para la vez pero no se enseña; de alta, nada; la tercera baja dos pasos", () => {

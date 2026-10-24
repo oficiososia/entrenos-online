@@ -15,7 +15,6 @@ import {
   ESTADO_LESION_ETIQUETA,
   GENERO_ETIQUETA,
   MODALIDAD_ETIQUETA,
-  LADO_LESION_ETIQUETA,
   MATERIAL_ETIQUETA,
   MATERIAL_GYM_ETIQUETA,
   PLATAFORMA_ETIQUETA,
@@ -23,6 +22,7 @@ import {
   type Cuestionario,
   type LesionDelCuestionario,
 } from "./cuestionario";
+import { ladoConcordado } from "@/lib/athletes/injuries";
 
 export interface CampoDelAlta {
   /** Clave estable (cabecera del CSV). */
@@ -56,7 +56,7 @@ export function fechaCorta(iso: string | null): string {
 export function lesionEnTexto(l: LesionDelCuestionario): string {
   return [
     ZONA_LESION_ETIQUETA[l.body_zone],
-    l.side ? LADO_LESION_ETIQUETA[l.side].toLowerCase() : null,
+    l.side ? ladoConcordado(l.body_zone, l.side) : null,
     ESTADO_LESION_ETIQUETA[l.status].toLowerCase(),
     l.desde ? `desde ${fechaCorta(l.desde)}` : null,
     l.hasta ? `hasta ${fechaCorta(l.hasta)}` : null,

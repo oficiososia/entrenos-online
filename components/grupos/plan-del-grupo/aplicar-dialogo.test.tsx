@@ -51,10 +51,10 @@ function porLesion(huecoId: string, over: Partial<NonNullable<AccionVista["porLe
     antes: null,
     aviso: null,
     movido: false,
-    porque: "por lesión: rodilla derecho · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
+    porque: "por lesión: rodilla derecha · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
     delGrupo: "6x1000 Z4",
     porLesion: {
-      porque: "por lesión: rodilla derecho · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
+      porque: "por lesión: rodilla derecha · aguda · series de carrera → series de bici en la misma zona (mantener la forma, bloque específico)",
       accion: "sustituir",
       propuesta: "5x8' Z4 bici",
       sinPlan: false,

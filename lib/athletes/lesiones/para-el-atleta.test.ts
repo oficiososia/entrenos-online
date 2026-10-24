@@ -103,6 +103,7 @@ describe("tarjetaDeLesion", () => {
 
   it("concuerda el lado con la zona", () => {
     expect(tarjetaDeLesion({ ...lesion, body_zone: "hombro", side: "izq" }, [], "2026-10-24")?.zona).toBe("Hombro izquierdo");
+    expect(tarjetaDeLesion({ ...lesion, body_zone: "clavicula", side: "der" }, [], "2026-10-24")?.zona).toBe("Clavícula derecha");
     expect(tarjetaDeLesion({ ...lesion, body_zone: "costillas", side: "der" }, [], "2026-10-24")?.zona).toBe("Costillas derechas");
     expect(tarjetaDeLesion({ ...lesion, body_zone: "isquios", side: "der" }, [], "2026-10-24")?.zona).toBe("Isquiotibiales derechos");
     expect(tarjetaDeLesion({ ...lesion, side: "bilateral" }, [], "2026-10-24")?.zona).toBe("Rodilla (bilateral)");
