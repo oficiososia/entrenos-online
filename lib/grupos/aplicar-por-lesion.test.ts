@@ -22,7 +22,8 @@ import { TIEMPOS_PGLITE, clienteDe, pgliteCon } from "@/lib/periodization/mapa-t
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { etapaDesdeEstado } from "@/lib/athletes/lesiones/etapas";
-import { planificarAtleta, type DecisionPorLesion, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
+import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
+import { planificarAtleta, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
 import type { HuecoDelGrupo } from "./hueco";
 import { escribirAtleta } from "./plan-del-grupo-escritura";
 import { aHueco, leerHuecosDelGrupo, type AtletaCargado, type DatosParaAplicar, type SupabaseLike } from "./plan-del-grupo-queries";
@@ -354,7 +355,7 @@ describe("«Aplicar» con un lesionado en el grupo", () => {
   it("«Como el grupo»: le llega la carrera del grupo, guardada como decisión suya (no se vuelve a adaptar sola)", async () => {
     const db = await bd();
     const s = await sembrar(db);
-    await aplicarA(db, ANA, "Ana", new Map([[`${ANA}:${s.carrera}`, { tipo: "como_el_grupo" }]]));
+    await aplicarA(db, ANA, "Ana", new Map([[`${ANA}:${s.carrera}`, { tipo: "sin_adaptar" }]]));
     expect((await filasDe(db, ANA)).map((f) => f.workout_id).sort()).toEqual([CARRERA_Z4, BICI_Z2]);
     const otra = await aplicarA(db, ANA, "Ana");
     expect(otra.acciones.find((x) => x.huecoId === s.carrera)?.tipo).toBe("respetado");

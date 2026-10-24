@@ -17,7 +17,8 @@ import { z } from "zod";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import type { DecisionDeConflicto, DecisionPorLesion } from "@/lib/grupos/aplicar-plan";
+import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
+import type { DecisionDeConflicto } from "@/lib/grupos/aplicar-plan";
 import {
   aplicarPlanDelGrupo,
   cambiarHueco,
@@ -62,17 +63,7 @@ const DURACION_PEDIDA = z.number().int().positive().max(86_400);
 const DECISIONES = z.record(z.string().max(80), z.enum(["adoptar", "mantener"])).optional();
 const SOLO = z.array(UUID).max(200).optional();
 /** Lo que decide en cada sesión «por lesión» de la vista previa (gestión de lesiones, L2). */
-const POR_LESION = z
-  .record(
-    z.string().max(80),
-    z.discriminatedUnion("tipo", [
-      z.object({ tipo: z.literal("aceptar") }),
-      z.object({ tipo: z.literal("alternativa"), id: z.string().min(1).max(60) }),
-      z.object({ tipo: z.literal("quitar") }),
-      z.object({ tipo: z.literal("como_el_grupo") }),
-    ]),
-  )
-  .optional();
+const POR_LESION = decisionesPorLesionSchema;
 
 function revalidarMapa(grupoId: string): void {
   // El mapa es la pestaña Temporada de la ficha.

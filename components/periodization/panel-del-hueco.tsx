@@ -170,6 +170,7 @@ function ContenidoDelHueco({
       decisionId: string | null;
       duracionS?: number | null;
       marcoEditado?: MarcoEditado | null;
+      porLesion?: SugerenciaParaPantalla["porLesion"];
     },
     alDeshacer?: () => void,
   ): Promise<boolean> {
@@ -182,11 +183,14 @@ function ContenidoDelHueco({
       decisionId: que.decisionId,
       duracionS: que.duracionS ?? null,
       marcoEditado: que.marcoEditado ?? null,
+      porLesion: que.porLesion?.registro ? { ...que.porLesion.registro, porque: que.porLesion.porque } : null,
     });
     if (!r.ok) {
       toast.error(r.error);
       return false;
     }
+    // Lo que su lesión cambia se puede poner igual (él manda): se avisa, no se bloquea.
+    if (que.porLesion?.prohibida) toast.warning(que.porLesion.porque, { duration: 15_000 });
     if (r.data.aviso) toast.warning(r.data.aviso, { duration: 15_000 });
     const ids = r.data.ids;
     toast.success(`Puesto el ${formatLongDate(hueco.date)}.`, {
@@ -269,7 +273,7 @@ function ContenidoDelHueco({
                   sugerencias={d.sugerencias}
                   nota={d.nota}
                   alPoner={(s, alDeshacer) =>
-                    poner({ workoutId: s.workoutId, copiarDe: s.copiarDe, decisionId: s.decisionId }, alDeshacer)
+                    poner({ workoutId: s.workoutId, copiarDe: s.copiarDe, decisionId: s.decisionId, porLesion: s.porLesion }, alDeshacer)
                   }
                   alDescartar={(s) => {
                     if (s.decisionId) void descartarSugerencia(s.decisionId);
@@ -438,6 +442,11 @@ export function TarjetaDeSugerencia({
             </li>
           ))}
         </ul>
+      ) : null}
+      {s.porLesion ? (
+        <p className="text-[11px] leading-snug text-muted-foreground" data-porque>
+          {s.porLesion.porque}
+        </p>
       ) : null}
       {abierta ? (
         <div id={idDetalle}>

@@ -29,8 +29,9 @@ import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { formatLongDate } from "@/lib/periodization/utils";
-import type { AccionVista, AtletaVista, VistaPorLesion, VistaPrevia } from "@/lib/grupos/plan-del-grupo-escritura";
-import type { DecisionPorLesion } from "@/lib/grupos/aplicar-plan";
+import type { AccionVista, AtletaVista, VistaPrevia } from "@/lib/grupos/plan-del-grupo-escritura";
+import { COLOR_POR_LESION, FilaPorLesion } from "@/components/athletes/lesiones/fila-por-lesion";
+import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import {
   aplicarPlanDelGrupoAction,
   deshacerAplicacionAction,
@@ -270,7 +271,7 @@ const COLOR: Partial<Record<AccionVista["tipo"], string>> = {
   conflicto: "bg-amber-500/20 text-amber-900 dark:text-amber-100",
   mantener: "bg-violet-500/15 text-violet-800 dark:text-violet-200",
   respetado: "bg-violet-500/15 text-violet-800 dark:text-violet-200",
-  por_lesion: "bg-rose-500/15 text-rose-800 dark:text-rose-200",
+  por_lesion: COLOR_POR_LESION,
 };
 
 function AtletaEnLaVista({
@@ -347,8 +348,12 @@ function AtletaEnLaVista({
             a.porLesion ? (
               <FilaPorLesion
                 key={`${a.huecoId}-${a.tipo}-${i}`}
-                a={a}
                 v={a.porLesion}
+                fecha={formatLongDate(a.fecha ?? a.fechaDelGrupo)}
+                original={a.delGrupo ?? a.titulo}
+                etiquetaOriginal="Grupo"
+                etiquetaSinAdaptar="Como el grupo"
+                aviso={a.aviso}
                 onDecidir={(d) => onDecidirPorLesion([clave(atleta.athleteId, a.huecoId)], d)}
               />
             ) : (
@@ -410,99 +415,6 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
           <Button size="sm" variant={decision === "mantener" ? "default" : "outline"} onClick={() => onDecidir("mantener")} aria-pressed={decision === "mantener"}>
             Mantener tu cambio
           </Button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/** ¿Es esta la decisión que rige? */
-function esLa(d: DecisionPorLesion | null, tipo: DecisionPorLesion["tipo"], id?: string): boolean {
-  if (!d || d.tipo !== tipo) return false;
-  return d.tipo !== "alternativa" || d.id === id;
-}
-
-/**
- * Una sesión «por lesión»: lo del grupo y lo adaptado lado a lado, el porqué,
- * y Aceptar · Cambiar · Quitar · Como el grupo. Presentacional.
- */
-export function FilaPorLesion({ a, v, onDecidir }: { a: AccionVista; v: VistaPorLesion; onDecidir: (d: DecisionPorLesion) => void }) {
-  const [cambiando, setCambiando] = React.useState(false);
-  const d = v.decision;
-  const otras = v.alternativas.filter((x) => x.id !== "quitar");
-  const boton = "pointer-coarse:h-11";
-  return (
-    <div className="flex flex-col gap-1.5 rounded-md border border-rose-500/30 bg-rose-500/5 px-2 py-1.5 text-sm" data-por-lesion>
-      <div className="flex flex-wrap items-center gap-2">
-        <span className={cn("rounded px-1.5 py-0.5 text-[11px] font-medium", COLOR.por_lesion)}>{ETIQUETA.por_lesion}</span>
-        <span className="font-mono text-xs tabular-nums text-muted-foreground">{formatLongDate(a.fecha ?? a.fechaDelGrupo)}</span>
-        {!d ? <span className="rounded bg-amber-500/20 px-1.5 py-0.5 text-[11px] font-medium text-amber-900 dark:text-amber-100">Por decidir</span> : null}
-      </div>
-      <p className="text-xs text-muted-foreground" data-porque>{v.porque}</p>
-      <div className="grid gap-1 text-xs sm:grid-cols-2">
-        <span className="rounded border border-border bg-background px-1.5 py-1">
-          <span className="text-muted-foreground">Grupo: </span>
-          {a.delGrupo ?? a.titulo ?? "—"}
-        </span>
-        <span className="rounded border border-rose-500/40 bg-background px-1.5 py-1" data-propuesta>
-          <span className="text-muted-foreground">Adaptado: </span>
-          {v.propuesta}
-        </span>
-      </div>
-      {v.avisos.map((x) => (
-        <p key={x} className="rounded bg-amber-500/10 px-1.5 py-1 text-xs text-amber-900 dark:text-amber-100">
-          {x}
-        </p>
-      ))}
-      {a.aviso ? <p className="rounded bg-sky-500/10 px-1.5 py-1 text-xs text-sky-900 dark:text-sky-100">{a.aviso}</p> : null}
-      <div className="flex flex-wrap gap-1.5">
-        {v.accion !== "sin_propuesta" ? (
-          <Button size="sm" className={boton} variant={esLa(d, "aceptar") ? "default" : "outline"} aria-pressed={esLa(d, "aceptar")} onClick={() => onDecidir({ tipo: "aceptar" })}>
-            Aceptar
-          </Button>
-        ) : null}
-        {otras.length > 0 ? (
-          <Button
-            size="sm"
-            className={boton}
-            variant={d?.tipo === "alternativa" ? "default" : "outline"}
-            aria-pressed={d?.tipo === "alternativa"}
-            aria-expanded={cambiando}
-            onClick={() => setCambiando((x) => !x)}
-          >
-            Cambiar
-          </Button>
-        ) : null}
-        <Button size="sm" className={boton} variant={esLa(d, "quitar") ? "default" : "outline"} aria-pressed={esLa(d, "quitar")} onClick={() => onDecidir({ tipo: "quitar" })}>
-          Quitar
-        </Button>
-        <Button
-          size="sm"
-          className={boton}
-          variant={esLa(d, "como_el_grupo") ? "default" : "outline"}
-          aria-pressed={esLa(d, "como_el_grupo")}
-          onClick={() => onDecidir({ tipo: "como_el_grupo" })}
-        >
-          Como el grupo
-        </Button>
-      </div>
-      {cambiando && otras.length > 0 ? (
-        <div className="flex flex-col gap-1" role="group" aria-label="Otras opciones">
-          {otras.map((o) => (
-            <Button
-              key={o.id}
-              size="sm"
-              className={cn("h-auto justify-start py-1.5 text-left whitespace-normal", boton)}
-              variant={esLa(d, "alternativa", o.id) ? "default" : "outline"}
-              aria-pressed={esLa(d, "alternativa", o.id)}
-              onClick={() => {
-                onDecidir({ tipo: "alternativa", id: o.id });
-                setCambiando(false);
-              }}
-            >
-              {o.titulo ? `${o.titulo} · ${o.texto}` : o.texto}
-            </Button>
-          ))}
         </div>
       ) : null}
     </div>

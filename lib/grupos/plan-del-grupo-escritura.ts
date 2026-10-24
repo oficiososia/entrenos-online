@@ -47,6 +47,12 @@ import { tiposDeSemanaDelBorrador } from "@/lib/periodization/mapa-temporada/cam
 import { patronAGuardar } from "@/lib/periodization/mapa-temporada/descargas";
 import { guardarCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { guardarFactoresDeDescarga, leerFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
+import {
+  mapaDeDecisionesPorLesion,
+  vistaPorLesion,
+  type DecisionPorLesion,
+  type VistaPorLesion,
+} from "@/lib/athletes/lesiones/por-lesion";
 import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura";
 import { copiarHorasAMano, guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 import {
@@ -54,9 +60,7 @@ import {
   planificarAplicacion,
   resumirAplicacion,
   type AccionDeAplicar,
-  type AjusteQueCambia,
   type DecisionDeConflicto,
-  type DecisionPorLesion,
   type PlanDeAtleta,
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
@@ -608,23 +612,6 @@ export interface AccionVista {
 }
 
 /** Lo que pinta la fila «por lesión: …» de la vista previa. */
-export interface VistaPorLesion {
-  porque: string;
-  accion: AjusteQueCambia["accion"];
-  /** Lo adaptado: el título del entreno propuesto, «Se quita» o la intención (sin propuesta). */
-  propuesta: string;
-  sinPlan: boolean;
-  procedencia: "RESPALDO" | "DOCTRINA";
-  avisos: string[];
-  /** «Cambiar»: las otras opciones de su celda, ya con su entreno. */
-  alternativas: Array<{ id: string; texto: string; titulo: string | null }>;
-  /** La que rige (la suya o, con plan de gestión, «aceptar»). null = por decidir: no se escribe. */
-  decision: DecisionPorLesion | null;
-  elegida: boolean;
-  /** Lo que se escribiría con esa decisión. */
-  seEscribe: string | null;
-}
-
 export interface AtletaVista {
   athleteId: string;
   nombre: string;
@@ -757,19 +744,6 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
           };
         }
         if (a.tipo === "por_lesion") {
-          const j = a.ajuste;
-          const propuesta =
-            j.accion === "quitar"
-              ? "Se quita"
-              : j.accion === "sin_propuesta"
-                ? j.intencion
-                : (nombre(j.por.workoutId, null) ?? "—");
-          const esc = a.escritura;
-          const seEscribe = !esc
-            ? null
-            : esc.tipo === "quitar"
-              ? "Se quita"
-              : (nombre(esc.workoutId, esc.titulo) ?? "—");
           return {
             ...base,
             fecha: a.fecha,
@@ -777,24 +751,9 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
             antes: a.antes ? nombre(a.antes.workoutId, a.antes.titulo) : null,
             aviso: a.aviso,
             movido: a.movidoA != null,
-            porque: j.porque,
+            porque: a.ajuste.porque,
             delGrupo: nombre(a.delGrupo.entreno.workoutId, a.delGrupo.entreno.titulo),
-            porLesion: {
-              porque: j.porque,
-              accion: j.accion,
-              propuesta,
-              sinPlan: j.sinPlan,
-              procedencia: j.procedencia,
-              avisos: j.avisos,
-              alternativas: j.alternativas.map((x) => ({
-                id: x.id,
-                texto: x.texto,
-                titulo: x.accion === "sustituir" ? nombre(x.por.workoutId, null) : null,
-              })),
-              decision: a.decision,
-              elegida: a.elegida,
-              seEscribe,
-            },
+            porLesion: vistaPorLesion(a.ajuste, a.decision, a.elegida, a.escritura, nombre),
           };
         }
         if (a.tipo === "sin_dia") return { ...base, fecha: null, titulo: null, antes: null, aviso: null, movido: false, porque: a.porque };
@@ -815,15 +774,6 @@ function mapaDeDecisiones(decisiones: Record<string, DecisionDeConflicto> | unde
   return m;
 }
 
-function mapaPorLesion(decisiones: Record<string, DecisionPorLesion> | undefined): Map<string, DecisionPorLesion> {
-  const m = new Map<string, DecisionPorLesion>();
-  for (const [k, v] of Object.entries(decisiones ?? {})) {
-    if (v?.tipo === "aceptar" || v?.tipo === "quitar" || v?.tipo === "como_el_grupo") m.set(k, { tipo: v.tipo });
-    else if (v?.tipo === "alternativa" && typeof v.id === "string") m.set(k, { tipo: "alternativa", id: v.id });
-  }
-  return m;
-}
-
 /** Lo que decide en la vista previa: los conflictos (D6) y las sesiones por lesión. */
 export interface OpcionesDeAplicar {
   decisiones?: Record<string, DecisionDeConflicto>;
@@ -839,7 +789,7 @@ export async function previsualizarAplicacion(
 ): Promise<Resultado<VistaPrevia>> {
   const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
   if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
-  const planes = planificar(c.data, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaPorLesion(opts.porLesion));
+  const planes = planificar(c.data, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaDeDecisionesPorLesion(opts.porLesion));
   return {
     ok: true,
     data: { plan: { id: c.data.plan.id, nombre: c.data.plan.nombre }, resumen: resumirAplicacion(planes), atletas: await aVista(supabase, c.data, planes) },
@@ -1237,7 +1187,7 @@ export async function aplicarPlanDelGrupo(
   const c = await cargarParaAplicar(supabase, planId, { soloAtletas: opts.soloAtletas });
   if (!c.ok) return { ok: false, error: c.pendiente ? MENSAJE_PLAN_PENDIENTE : c.error };
   const datos = c.data;
-  const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaPorLesion(opts.porLesion));
+  const planes = planificar(datos, mapaDeDecisiones(opts.decisiones), opts.hoy ?? todayIso(), undefined, mapaDeDecisionesPorLesion(opts.porLesion));
   const resumen = resumirAplicacion(planes);
 
   const { data: ultimas, error: vErr } = await supabase
@@ -1649,7 +1599,7 @@ export async function volverALoDelGrupo(
     new Map(),
     hoy,
     c.data.huecos.map((x) => x.id),
-    new Map([[claveDeConflicto(athleteId, slotId), { tipo: "como_el_grupo" } as const]]),
+    new Map([[claveDeConflicto(athleteId, slotId), { tipo: "sin_adaptar" } as const]]),
   );
   if (!plan) return { ok: false, error: "No he podido calcularlo." };
   const accion = plan.acciones[0];

@@ -34,6 +34,7 @@ import {
 } from "@/lib/periodization/modalidad";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
+import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
@@ -525,6 +526,7 @@ export default async function AthleteProfilePage({
 
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
+      <BannerDeLesion athleteId={athlete.id} />
       <AthleteDetailTabs
         athleteId={athlete.id}
         header={

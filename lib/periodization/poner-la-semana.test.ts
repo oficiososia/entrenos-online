@@ -10,6 +10,8 @@ import {
   type LineaDePoner,
 } from "./poner-la-semana";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
+import { lesionSinCarrera } from "@/lib/athletes/lesiones/datos-de-prueba";
+import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 
 /**
  * «Poner la semana», lo puro: qué se escribiría en una semana del bloque. Se
@@ -344,12 +346,61 @@ describe("el resumen", () => {
       ses({ dia: 3, disciplina: "gimnasio", tipo: "gym" }),
     ];
     const r = resumenDePoner(planDePonerLaSemana(entrada(sesiones, { diasEntrenables: [1, 2, 3, 4, 5] })));
-    expect(r).toEqual({ poner: 1, intencion: 1, omitidas: 2, porMotivo: { no_entrena: 1, gimnasio: 1 } });
+    expect(r).toEqual({ poner: 1, intencion: 1, omitidas: 2, porMotivo: { no_entrena: 1, gimnasio: 1 }, porLesion: 0, porLesionPorDecidir: 0, porLesionQuitadas: 0 });
   });
 
   it("todo motivo tiene su etiqueta corta", () => {
     for (const m of ["vivida", "no_entrena", "sin_piscina", "dia_de_carrera", "vispera", "transicion", "ya_hay", "gimnasio", "sin_zona", "sin_entreno"] as const) {
       expect(ETIQUETA_DEL_MOTIVO[m]).toBeTruthy();
     }
+  });
+});
+
+describe("por lesión (gestión de lesiones L3): DESPUÉS de elegir el peldaño", () => {
+  const sinCarrera = (objetivo: "mantener_forma" | null = "mantener_forma") =>
+    lesionSinCarrera({ objetivo_gestion: objetivo, started_on: "2026-10-20" }, { inicio_previsto: "2026-10-20", inicio_real: "2026-10-20" });
+  const lesion = (objetivo: "mantener_forma" | null = "mantener_forma", decisiones?: Map<string, DecisionPorLesion>) => ({
+    lesiones: [sinCarrera(objetivo)],
+    diasDePiscina: null,
+    catalogo: {
+      index: INDEX,
+      levelIdByN: new Map([[6, NIVEL_ID]]),
+      discCodigoPorId: new Map([
+        [NATACION, "natacion"],
+        [CICLISMO, "ciclismo"],
+        [CARRERA, "carrera"],
+      ]),
+      niveles: { natacion: 6, ciclismo: 6, carrera: 6 },
+      nivelPorDefecto: 6,
+    },
+    hoy: "2026-11-01",
+    ...(decisiones ? { decisiones } : {}),
+  });
+  const series = () => ses({ dia: 3, disciplina: "carrera", tipo: "series", zonas: ["Z4"] });
+
+  it("el peldaño es el de siempre y lo adaptado es otro entreno suyo, aceptado con plan de gestión", () => {
+    const s = series();
+    const sin = una(entrada([s]));
+    const l = una(entrada([s], { lesion: lesion() }));
+    expect(l.workoutId).toBe(sin.workoutId);
+    expect(l.peldano).toBe(sin.peldano);
+    expect(l.porLesion?.resultado).toMatchObject({ tipo: "poner", accion: "sustituir", disciplina: "ciclismo", zona: "Z4" });
+    expect(l.porLesion?.resultado && l.porLesion.resultado.tipo === "poner" ? l.porLesion.resultado.workoutId : null).toBe(3101);
+    expect(resumenDePoner([l])).toMatchObject({ poner: 1, porLesion: 1, porLesionPorDecidir: 0, porLesionQuitadas: 0 });
+  });
+
+  it("sin plan de gestión queda por decidir (no se escribe) y lo que él decide manda", () => {
+    const s = series();
+    const l = una(entrada([s], { lesion: lesion(null) }));
+    expect(l.porLesion?.resultado).toBeNull();
+    expect(resumenDePoner([l]).porLesionPorDecidir).toBe(1);
+    const q = una(entrada([s], { lesion: lesion(null, new Map([[s.id, { tipo: "quitar" }]])) }));
+    expect(q.porLesion?.resultado).toEqual({ tipo: "quitar", accion: "quitar" });
+    expect(resumenDePoner([q]).porLesionQuitadas).toBe(1);
+  });
+
+  it("lo que la lesión no toca no lleva nada", () => {
+    const l = una(entrada([ses({ dia: 2, disciplina: "ciclismo", tipo: "series", zonas: ["Z4"] })], { lesion: lesion() }));
+    expect(l.porLesion).toBeUndefined();
   });
 });

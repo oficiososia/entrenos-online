@@ -117,6 +117,7 @@ function semana(id: string, weekStart: string, workoutId: number): Previsualizac
     delEntrenador: false,
     existentes: 0,
     borrables: 0,
+    porLesion: [],
     proyeccion: {
       lineas: [
         { sourceId: "src-mar", fecha: weekStart.replace(/\d\d$/, (d) => String(Number(d) + 1).padStart(2, "0")), motivo: "sube", workoutId, escalera: "b:40", titulo: null },

@@ -1,0 +1,234 @@
+/**
+ * para-el-atleta.ts — LO QUE EL ATLETA VE DE SU LESIÓN en su app (tarjeta «Tu
+ * lesión», propuesta gestion-de-lesiones §7.1, decisión 12a): zona y lado, la
+ * etapa en palabras, qué no puede hacer (las restricciones duras de la etapa,
+ * habladas de TÚ), qué conviene evitar (las de solo aviso), cuándo se prevé el
+ * paso siguiente («si va bien»), su criterio de paso y la NOTA PARA EL ATLETA.
+ * Nunca `notes` ni `title` (son del entrenador): ni siquiera entran aquí.
+ *
+ * PURO y SIN IMPORTS a propósito: la app del atleta tiene una copia idéntica
+ * (`entrenos-atleta/lib/lesiones/para-el-atleta.ts`, vigilada por su
+ * `npm run espejo:check`). Por eso repite las etiquetas de zonas, lados y
+ * etapas y la elección de la etapa actual; `para-el-atleta.test.ts` comprueba
+ * que son las MISMAS que `lib/athletes/injuries.ts` y `etapas.ts` (un
+ * concepto, un sitio: el original es aquel; esto es su espejo).
+ *
+ * Lo usa la app del atleta (su página de inicio y la sesión: si tiene una
+ * lesión que no es de alta, se le pide el dolor).
+ */
+
+/** Lo que devuelve `fn_mis_lesiones()` (migración 20261024130000): sin `notes` ni `title`. */
+export interface MiLesion {
+  id: string;
+  body_zone: string;
+  side: string | null;
+  status: string;
+  tejido: string | null;
+  started_on: string | null;
+  alta_prevista: string | null;
+  etapa_actual_id: string | null;
+  nota_para_atleta: string | null;
+}
+
+/** Lo que el atleta lee de cada etapa (`injury_stages`). */
+export interface MiEtapa {
+  id: string;
+  injury_id: string;
+  orden: number;
+  etapa: string;
+  inicio_previsto: string | null;
+  inicio_real: string | null;
+  restrictions: readonly string[];
+  solo_aviso: readonly string[];
+  criterio_paso: string | null;
+}
+
+export const ZONA_DEL_CUERPO: Readonly<Record<string, string>> = {
+  rodilla: "Rodilla",
+  tobillo: "Tobillo",
+  pie_fascia: "Pie / fascia plantar",
+  gemelo_soleo: "Gemelo / sóleo",
+  isquios: "Isquiotibiales",
+  cuadriceps: "Cuádriceps",
+  aductor: "Aductor",
+  cadera: "Cadera",
+  espalda_lumbar: "Espalda / lumbar",
+  cuello: "Cuello",
+  hombro: "Hombro",
+  codo: "Codo",
+  muneca: "Muñeca",
+  costillas: "Costillas",
+  otra: "Otra",
+};
+
+export const LADO: Readonly<Record<string, string>> = {
+  izq: "Izquierdo",
+  der: "Derecho",
+  bilateral: "Bilateral",
+};
+
+export const ETAPA_EN_PALABRAS: Readonly<Record<string, string>> = {
+  aguda: "Aguda",
+  controlada: "Controlada",
+  vuelta: "Vuelta progresiva",
+  alta: "Alta",
+};
+
+const DEPORTE: Readonly<Record<string, string>> = { natacion: "nadar", ciclismo: "bici", carrera: "correr" };
+const DEPORTE_NOMBRE: Readonly<Record<string, string>> = { natacion: "Natación", ciclismo: "Bici", carrera: "Carrera" };
+
+/** Una restricción hablada al atleta, de TÚ. `null` = código que no se entiende (no se enseña). */
+export function restriccionParaElAtleta(code: string): string | null {
+  const c = code.trim();
+  if (c === "sin_fuerza") return "Nada de gimnasio";
+  if (c === "sin_cuestas") return "Sin cuestas";
+  if (c === "solo_rodillo") return "Bici solo en rodillo";
+  const p = c.split(":");
+  if (p[0] === "sin" && p.length === 2 && DEPORTE[p[1]!]) {
+    return p[1] === "ciclismo" ? "Nada de bici" : `Nada de ${DEPORTE[p[1]!]}`;
+  }
+  if (p[0] === "tope_zona" && p.length === 3 && DEPORTE_NOMBRE[p[1]!] && /^Z[1-8]$/.test(p[2]!)) {
+    return `${DEPORTE_NOMBRE[p[1]!]}: nada por encima de ${p[2]}`;
+  }
+  if (p[0] === "tope_duracion" && p.length === 3 && DEPORTE_NOMBRE[p[1]!] && /^[1-9][0-9]{0,3}$/.test(p[2]!)) {
+    return `${DEPORTE_NOMBRE[p[1]!]}: ${p[2]} min como máximo`;
+  }
+  if (p[0] === "tope_bloque" && p.length === 3 && DEPORTE_NOMBRE[p[1]!] && /^[1-9][0-9]{0,3}$/.test(p[2]!)) {
+    return `${DEPORTE_NOMBRE[p[1]!]}: tramos seguidos de ${p[2]} min como máximo`;
+  }
+  if (p[0] === "evitar" && p.length >= 2) {
+    const t = p.slice(1).join(":").trim();
+    return t ? `Evita: ${t}` : null;
+  }
+  return null;
+}
+
+function ordenadas<T extends { orden: number }>(xs: readonly T[]): T[] {
+  return [...xs].sort((a, b) => a.orden - b.orden);
+}
+
+/** La etapa actual: la marcada; si no, la última empezada; si no, la primera (la regla de `etapaActual`). */
+export function miEtapaActual(l: Pick<MiLesion, "etapa_actual_id">, etapas: readonly MiEtapa[]): MiEtapa | null {
+  const es = ordenadas(etapas);
+  if (es.length === 0) return null;
+  const marcada = l.etapa_actual_id ? es.find((s) => s.id === l.etapa_actual_id) : undefined;
+  if (marcada) return marcada;
+  const empezadas = es.filter((s) => s.inicio_real != null);
+  return empezadas[empezadas.length - 1] ?? es[0]!;
+}
+
+const MESES = ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"];
+
+function fechaCorta(iso: string): string {
+  return `${Number(iso.slice(8, 10))} ${MESES[Number(iso.slice(5, 7)) - 1] ?? ""}`.trim();
+}
+
+export interface TarjetaDeLesion {
+  id: string;
+  /** «Rodilla derecha». */
+  zona: string;
+  /** «Vuelta progresiva». */
+  etapa: string | null;
+  /** Lo que no puedes hacer. */
+  noPuedes: string[];
+  /** Lo que conviene evitar (solo aviso). */
+  mejorEvita: string[];
+  /** «Si va bien, Vuelta progresiva a partir del 10 nov» / «Si va bien, alta a partir del 10 nov». */
+  siVaBien: string | null;
+  criterio: string | null;
+  nota: string | null;
+  /** Mientras no es de alta se le pide el dolor en cada sesión (decisión 9b). */
+  pideDolor: boolean;
+}
+
+const ZONAS_FEMENINAS = new Set(["rodilla", "cadera", "espalda_lumbar", "muneca", "costillas", "otra"]);
+const ZONAS_EN_PLURAL = new Set(["costillas", "isquios"]);
+
+function zonaYLadoParaElAtleta(l: Pick<MiLesion, "body_zone" | "side">): string {
+  const z = ZONA_DEL_CUERPO[l.body_zone] ?? l.body_zone;
+  if (!l.side) return z;
+  // «Rodilla derecha», «Hombro izquierdo», «Costillas derechas»: el lado concuerda con la zona.
+  const lado = LADO[l.side]?.toLowerCase();
+  if (!lado) return z;
+  if (l.side === "bilateral") return `${z} (${lado})`;
+  const forma = ZONAS_FEMENINAS.has(l.body_zone) ? lado.replace(/o$/, "a") : lado;
+  return `${z} ${ZONAS_EN_PLURAL.has(l.body_zone) ? `${forma}s` : forma}`;
+}
+
+/** La tarjeta de UNA lesión. `null` = de alta: no se enseña. PURA. */
+export function tarjetaDeLesion(l: MiLesion, etapas: readonly MiEtapa[], hoy: string): TarjetaDeLesion | null {
+  if (l.status === "historica") return null;
+  const suyas = etapas.filter((e) => e.injury_id === l.id);
+  const actual = miEtapaActual(l, suyas);
+  if (actual?.etapa === "alta") return null;
+  const aviso = new Set(actual?.solo_aviso ?? []);
+  const noPuedes: string[] = [];
+  const mejorEvita: string[] = [];
+  for (const code of actual?.restrictions ?? []) {
+    const t = restriccionParaElAtleta(code);
+    if (!t) continue;
+    // Lo que él marcó solo como aviso, y «Evita: …», se dicen como consejo; lo demás, como prohibido.
+    const duro = !aviso.has(code) && !code.startsWith("evitar:");
+    (duro ? noPuedes : mejorEvita).push(t);
+  }
+  const es = ordenadas(suyas);
+  const sig = actual ? es[es.findIndex((s) => s.id === actual.id) + 1] : undefined;
+  let siVaBien: string | null = null;
+  const inicioSig = sig ? (sig.inicio_real ?? sig.inicio_previsto) : null;
+  if (sig && inicioSig && inicioSig > hoy) {
+    siVaBien = sig.etapa === "alta" ? `Si va bien, alta a partir del ${fechaCorta(inicioSig)}` : `Si va bien, ${ETAPA_EN_PALABRAS[sig.etapa] ?? sig.etapa} a partir del ${fechaCorta(inicioSig)}`;
+  } else if (!sig && l.alta_prevista && l.alta_prevista > hoy) {
+    siVaBien = `Si va bien, alta a partir del ${fechaCorta(l.alta_prevista)}`;
+  }
+  return {
+    id: l.id,
+    zona: zonaYLadoParaElAtleta(l),
+    etapa: actual ? (ETAPA_EN_PALABRAS[actual.etapa] ?? actual.etapa) : null,
+    noPuedes,
+    mejorEvita,
+    siVaBien,
+    criterio: actual?.criterio_paso?.trim() || null,
+    nota: l.nota_para_atleta?.trim() || null,
+    pideDolor: true,
+  };
+}
+
+/** Las tarjetas de sus lesiones que no son de alta, la más reciente primero. PURA. */
+export function tarjetasDeLesiones(ls: readonly MiLesion[], etapas: readonly MiEtapa[], hoy: string): TarjetaDeLesion[] {
+  return ls.map((l) => tarjetaDeLesion(l, etapas, hoy)).filter((t): t is TarjetaDeLesion => t != null);
+}
+
+/* -------------------------------------------------------------------------- */
+/* El dolor que apunta (decisión 9b)                                           */
+/* -------------------------------------------------------------------------- */
+
+/** Una fila de `injury_reports` tal como la lee el atleta. */
+export interface MiReporte {
+  assignment_id: string | null;
+  fecha: string;
+  tipo: "sesion" | "manana_siguiente";
+  dolor: number | null;
+  como_siempre: boolean | null;
+}
+
+function diaAntes(iso: string): string {
+  const d = new Date(Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)));
+  d.setUTCDate(d.getUTCDate() - 1);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * Las sesiones de AYER en las que apuntó dolor y aún no ha dicho cómo se ha
+ * levantado: hoy se le pregunta «¿Esta mañana, como siempre?». PURA.
+ */
+export function sesionesParaLaMananaSiguiente(reportes: readonly MiReporte[], hoy: string): string[] {
+  const ayer = diaAntes(hoy);
+  const yaDicho = new Set(reportes.filter((r) => r.tipo === "manana_siguiente" && r.assignment_id).map((r) => r.assignment_id!));
+  return [
+    ...new Set(
+      reportes
+        .filter((r) => r.tipo === "sesion" && r.fecha === ayer && r.assignment_id && !yaDicho.has(r.assignment_id))
+        .map((r) => r.assignment_id!),
+    ),
+  ];
+}

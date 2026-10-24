@@ -30,6 +30,8 @@ import {
   registrarCambioIndividual,
 } from "@/lib/grupos/plan-del-grupo-escritura";
 import { sugerirParaElHueco } from "@/lib/periodization/sugeridor-de-huecos";
+import { registroDelHuecoSchema } from "@/lib/athletes/lesiones/por-lesion";
+import { marcarAjustesDeshechosDeSesiones, registrarAjustes } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import {
   adornarSugerencias,
   cargarContextoDelHueco,
@@ -194,6 +196,8 @@ const ponerSchema = z
     duracionS: z.number().int().positive().max(86_400).nullable().optional(),
     /** El marco que editó en «lo que se copia» (solo si difiere del calculado): va a `marco_editado`. */
     marcoEditado: marcoEditadoSchema.nullable().optional(),
+    /** Lo propuso su lesión: se registra el ajuste (para «Devolver» al alta). */
+    porLesion: registroDelHuecoSchema.nullable().optional(),
   })
   .refine((v) => v.workoutId != null || v.copiarDe != null, { message: "Nada que poner." });
 
@@ -237,6 +241,26 @@ export async function ponerSugerencia(
   }
 
   if (v.decisionId) await marcarDesenlace(supabase, v.decisionId, "puesta", ids[0] ?? null);
+  // Lo propuso su lesión: queda registrado para «Devolver» al alta (fail-soft).
+  if (v.porLesion && ids[0] && v.workoutId != null) {
+    const { data: plan } = await supabase.from("periodizations").select("athlete_id").eq("id", v.periodizationId).maybeSingle();
+    const athleteId = (plan as { athlete_id: string | null } | null)?.athlete_id;
+    if (athleteId) {
+      const l = v.porLesion;
+      await registrarAjustes(supabase, [
+        {
+          injury_id: l.injuryId,
+          athlete_id: athleteId,
+          stage_id: l.stageId,
+          assignment_id: ids[0],
+          accion: l.accion,
+          antes: { ...l.antes, microcycleId: v.microcycleId },
+          despues: { fecha: v.fecha, workoutId: v.workoutId, titulo: null, duracionS: v.duracionS ?? null, disciplina: null, zona: null, microcycleId: v.microcycleId },
+          porque: l.porque,
+        },
+      ]);
+    }
+  }
   revalidatePath(`/periodization/${v.periodizationId}`, "page");
   return { ok: true, data: { ids, aviso } };
 }
@@ -267,6 +291,7 @@ export async function deshacerPuesta(input: {
     .safeParse(input);
   if (!parsed.success) return { ok: false, error: "No sé qué deshacer." };
   const supabase = await createClient();
+  await marcarAjustesDeshechosDeSesiones(supabase, parsed.data.ids);
   const { data, error } = await supabase
     .from("workout_assignments")
     .delete()

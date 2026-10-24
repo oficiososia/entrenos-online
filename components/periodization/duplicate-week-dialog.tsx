@@ -30,6 +30,8 @@
  * contenedor) no son de este plan: no reciben copia.
  */
 
+import { FilaPorLesion } from "@/components/athletes/lesiones/fila-por-lesion";
+import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import * as React from "react";
 import { Copy, Loader2, TrendingUp } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -177,13 +179,16 @@ export function DuplicateWeekDialog({
     elegir,
     limpiar: limpiarElecciones,
   } = useEleccionesDePeldano(destinos, progresar);
+  /** Lo que decide en las copias que cambia su lesión (clave de copia → decisión). */
+  const [porLesion, setPorLesion] = React.useState<Record<string, DecisionPorLesion>>({});
+  const firmaPorLesion = JSON.stringify(porLesion);
   /** «Escribir otro»: el peldaño nuevo queda elegido y se ofrece a los otros niveles. */
   const escribirOtro = useEscribirOtroPeldano({ elegir, alCambiar: () => setRecarga((n) => n + 1) });
 
   /** Qué se está enseñando: destinos y «Progresar» (sin las elecciones). */
   const claveBase = `${destinos.join(",")}|${progresar ? "p" : "-"}`;
   /** Y con las elecciones: lo que se va a escribir. */
-  const claveDestinos = `${claveBase}|${firmaDeElecciones}|${recarga}`;
+  const claveDestinos = `${claveBase}|${firmaDeElecciones}|${recarga}|${firmaPorLesion}`;
 
   /**
    * El resumen previo, ETIQUETADO con la selección a la que corresponde: así
@@ -206,6 +211,7 @@ export function DuplicateWeekDialog({
     previewDuplicateWeeks(sourceMicrocycleId, destinos, {
       progresar,
       ...(eleccionesVigentes.length > 0 ? { elecciones: eleccionesVigentes } : {}),
+      ...(Object.keys(porLesion).length > 0 ? { porLesion } : {}),
     })
       .then((res) => {
         if (!vivo) return;
@@ -235,7 +241,7 @@ export function DuplicateWeekDialog({
     return () => {
       vivo = false;
     };
-  }, [open, destinos, progresar, sourceMicrocycleId, claveDestinos, claveBase, eleccionesVigentes]);
+  }, [open, destinos, progresar, sourceMicrocycleId, claveDestinos, claveBase, eleccionesVigentes, porLesion]);
 
   const vigente = resultado?.clave === claveDestinos ? resultado : null;
   // Al cambiar un peldaño se sigue viendo la tabla anterior mientras llega la
@@ -272,6 +278,7 @@ export function DuplicateWeekDialog({
     setCuantas(initialCuantas);
     limpiarElecciones();
     escribirOtro.limpiar();
+    setPorLesion({});
   }
 
   function handleConfirm() {
@@ -283,6 +290,7 @@ export function DuplicateWeekDialog({
         progresar,
         reemplazarLoMio: replace && reemplazarLoMio && confirmoLoMio,
         ...(casillasEnsenadas.length > 0 ? { elecciones: casillasEnsenadas } : {}),
+        ...(Object.keys(porLesion).length > 0 ? { porLesion } : {}),
       });
       if (!res.ok) {
         toast.error(res.error);
@@ -480,6 +488,7 @@ export function DuplicateWeekDialog({
             deshabilitado={pending}
             onElegir={elegir}
             onEscribirOtro={escribirOtro.onEscribirOtro}
+            onDecidirPorLesion={(clave, d) => setPorLesion((x) => ({ ...x, [clave]: d }))}
           />
 
           {escribirOtro.diezNiveles}
@@ -539,6 +548,7 @@ function ListaDeSemanas({
   deshabilitado,
   onElegir,
   onEscribirOtro,
+  onDecidirPorLesion,
 }: {
   cargando: boolean;
   error: string | null;
@@ -549,6 +559,7 @@ function ListaDeSemanas({
   deshabilitado: boolean;
   onElegir: (semana: string, origen: string, workoutId: number) => void;
   onEscribirOtro: (casilla: CasillaAEscribir) => void;
+  onDecidirPorLesion: (clave: string, d: DecisionPorLesion) => void;
 }) {
   if (cargando) {
     return (
@@ -607,6 +618,18 @@ function ListaDeSemanas({
                 onEscribirOtro={onEscribirOtro}
               />
             ) : null}
+            {!s.vivida && !saltada
+              ? s.porLesion.map((c) => (
+                  <FilaPorLesion
+                    key={c.clave}
+                    v={c.vista}
+                    fecha={formatShortDate(c.fecha)}
+                    original={c.original}
+                    deshabilitado={deshabilitado}
+                    onDecidir={(d) => onDecidirPorLesion(c.clave, d)}
+                  />
+                ))
+              : null}
           </li>
         );
       })}

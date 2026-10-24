@@ -26,10 +26,11 @@ import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
 import { shiftIso } from "@/lib/periodization/utils";
-import type { AtletaParaAplicar, FaseDeLaSemana, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
+import type { FaseDeLaSemana } from "@/lib/athletes/lesiones/por-lesion";
+import { fasesDelPlan, nombresDeLasEscaleras } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
+import type { AtletaParaAplicar, FilaDelAtleta, OverrideDelAtleta, SemanaDelGrupo } from "./aplicar-plan";
 import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
-import { leerCasillas } from "@/lib/periodization/mapa-temporada/casillas-queries";
 import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
@@ -1123,58 +1124,6 @@ export async function cargarParaAplicar(
       nombresDeFamilias,
     },
   };
-}
-
-/**
- * La fase de cada semana del plan del grupo para la matriz de lesiones: la de
- * su casilla de cada deporte (lo que él puso en el mapa) y, si no, la del
- * bloque; y el limitador del bloque (`coach_limiter_discipline`). Fail-soft:
- * sin poder leerlo, la matriz lee «base» (y lo dice el porqué).
- */
-async function fasesDelPlan(
-  supabase: SupabaseLike,
-  planId: string,
-  semanas: ReadonlyArray<{ weekStart: string; mesocycleId: string }>,
-): Promise<Map<string, FaseDeLaSemana>> {
-  const out = new Map<string, FaseDeLaSemana>();
-  try {
-    const { data, error } = await supabase
-      .from("mesocycles")
-      .select("id, coach_limiter_discipline, training_phases ( code )")
-      .eq("periodization_id", planId);
-    if (error) return out;
-    const bloques = new Map(
-      ((data ?? []) as Array<{ id: string; coach_limiter_discipline: string | null; training_phases?: unknown }>).map((m) => {
-        const tp = (Array.isArray(m.training_phases) ? m.training_phases[0] : m.training_phases) as { code?: string } | null | undefined;
-        return [m.id, { fase: tp?.code ?? null, limitadora: m.coach_limiter_discipline ?? null }] as const;
-      }),
-    );
-    const casillas = await leerCasillas(supabase as never, [...bloques.keys()]);
-    for (const s of semanas) {
-      const b = bloques.get(s.mesocycleId);
-      const tipos = casillas.porBloque.get(s.mesocycleId) ?? {};
-      const porDisciplina: Record<string, string> = {};
-      for (const d of ["natacion", "ciclismo", "carrera"] as const) {
-        const c = tipos[d] as { fase?: string | null } | null | undefined;
-        if (c?.fase) porDisciplina[d] = c.fase;
-      }
-      out.set(s.weekStart, { bloque: b?.fase ?? null, porDisciplina, limitadora: b?.limitadora ?? null });
-    }
-  } catch {
-    /* fail-soft: sin fases, la matriz lee «base» */
-  }
-  return out;
-}
-
-/** Los nombres de las familias de las escaleras de vuelta (para el porqué). Fail-soft. */
-async function nombresDeLasEscaleras(supabase: SupabaseLike, lesiones: readonly AthleteInjuryRow[]): Promise<Map<string, string>> {
-  const ids = [...new Set(lesiones.flatMap((l) => l.etapas.map((e) => e.vuelta_family_id).filter((x): x is string => !!x)))];
-  if (ids.length === 0) return new Map();
-  try {
-    return await nombresDeFamilias(supabase, ids);
-  } catch {
-    return new Map();
-  }
 }
 
 /** Descargas por lunes del plan del grupo recalculadas con OTRO ciclo (D7). */

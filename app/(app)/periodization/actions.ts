@@ -23,6 +23,7 @@
  * el 16-oct.
  */
 
+import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { revalidatePath } from "next/cache";
 
@@ -1400,10 +1401,13 @@ export async function duplicateMicrocycleAssignments(
     progresar?: boolean;
     reemplazarLoMio?: boolean;
     elecciones?: readonly EleccionDeSesion[];
+    porLesion?: Record<string, DecisionPorLesion>;
   },
 ): Promise<ActionResult<Omit<ResultadoDuplicado, "periodizationId"> & { loteId: string | null }>> {
+  const porLesion = decisionesPorLesionSchema.safeParse(opts?.porLesion);
+  if (!porLesion.success) return { ok: false, error: "Decisión por lesión no válida." };
   const supabase = await createClient();
-  const pegar = () => duplicarSemanas(supabase, sourceMicrocycleId, targets, opts ?? {});
+  const pegar = () => duplicarSemanas(supabase, sourceMicrocycleId, targets, { ...(opts ?? {}), porLesion: porLesion.data });
   // DESHACER (lotes-deshacer.ts): se registra lo que crea y lo que borra.
   const plan = await planDeLaSemana(supabase, sourceMicrocycleId);
   const { resultado: r, loteId } = plan
@@ -1427,10 +1431,12 @@ export async function duplicateMicrocycleAssignments(
 export async function previewDuplicateWeeks(
   sourceMicrocycleId: string,
   targets: string | readonly string[],
-  opts?: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[] },
+  opts?: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[]; porLesion?: Record<string, DecisionPorLesion> },
 ): Promise<ActionResult<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
+  const porLesion = decisionesPorLesionSchema.safeParse(opts?.porLesion);
+  if (!porLesion.success) return { ok: false, error: "Decisión por lesión no válida." };
   const supabase = await createClient();
-  const r = await previsualizarDuplicado(supabase, sourceMicrocycleId, targets, opts ?? {});
+  const r = await previsualizarDuplicado(supabase, sourceMicrocycleId, targets, { ...(opts ?? {}), porLesion: porLesion.data });
   if (!r.ok) return { ok: false, error: r.error };
   return { ok: true, data: r.data };
 }

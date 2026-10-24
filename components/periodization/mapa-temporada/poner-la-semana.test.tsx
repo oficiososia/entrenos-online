@@ -71,9 +71,10 @@ const PLAN: PrevisualizacionDePoner = {
       coordenada: null,
     },
   },
-  resumen: { poner: 1, intencion: 1, omitidas: 1, porMotivo: { sin_piscina: 1 } },
+  resumen: { poner: 1, intencion: 1, omitidas: 1, porMotivo: { sin_piscina: 1 }, porLesion: 0, porLesionPorDecidir: 0, porLesionQuitadas: 0 },
   horas: { excesoS: 2400, holguraS: 0 },
   firma: "FIRMA-1",
+  porLesion: {},
 };
 
 function abrir() {
@@ -174,7 +175,7 @@ describe("PonerLaSemana", () => {
   it("sin nada que escribir, el botón no se pulsa; un error del servidor se enseña", async () => {
     previsualizarPonerLaSemanaAction.mockResolvedValue({
       ok: true,
-      data: { ...PLAN, lineas: [], proyeccion: [], resumen: { poner: 0, intencion: 0, omitidas: 0, porMotivo: {} } },
+      data: { ...PLAN, lineas: [], proyeccion: [], resumen: { poner: 0, intencion: 0, omitidas: 0, porMotivo: {}, porLesion: 0, porLesionPorDecidir: 0, porLesionQuitadas: 0 } },
     });
     abrir();
     const poner = await screen.findByRole("button", { name: "Poner" });

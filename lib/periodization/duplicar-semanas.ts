@@ -84,6 +84,19 @@ import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { isMissingColumnError } from "./validation-queue";
 import { cargarEscalerasParaElegir } from "./escaleras-para-elegir";
 import { esSemanaDeEntrada } from "./microcycle-type-factors";
+import { claveDeCopia, filasConLesion, lineasDeLasCopias } from "./duplicar-por-lesion";
+import { entradaDeLesionDelAtleta, registrarAjustes } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
+import {
+  idsDeEntrenosPorLesion,
+  mapaDeDecisionesPorLesion,
+  registroDeLinea,
+  vistaPorLesion,
+  type DecisionPorLesion,
+  type EntradaDeLesion,
+  type LineaPorLesion,
+  type VistaPorLesion,
+} from "@/lib/athletes/lesiones/por-lesion";
+import { titulosDeEntrenos } from "@/lib/grupos/plan-del-grupo-queries";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -175,6 +188,8 @@ export interface OpcionesDuplicado {
   reemplazarLoMio?: boolean;
   /** «Hoy» `YYYY-MM-DD`, SOLO para tests. En producción, `todayIso()`. */
   today?: string;
+  /** Lo que decidió en las copias «por lesión» (`claveDeCopia` → decisión). */
+  porLesion?: Readonly<Record<string, DecisionPorLesion>>;
 }
 
 export type EstadoSemanaDuplicada =
@@ -220,6 +235,7 @@ interface SemanaLeida {
   id: string;
   week_start: string;
   periodization_id: string | null;
+  mesocycle_id?: string | null;
 }
 
 /** Normaliza el destino: lista sin repetidos, sin la origen, con tope. */
@@ -255,7 +271,7 @@ async function leerSemanas(
 ): Promise<Resultado<{ source: SemanaLeida; targets: SemanaLeida[]; periodizationId: string }>> {
   const { data, error } = await supabase
     .from("microcycles")
-    .select("id, week_start, mesocycles ( periodization_id )")
+    .select("id, week_start, mesocycle_id, mesocycles ( periodization_id )")
     .in("id", [sourceId, ...destinos]);
   if (error) {
     console.error("[duplicarSemanas] leer microcycles", error);
@@ -264,11 +280,13 @@ async function leerSemanas(
   const filas = ((data ?? []) as Array<{
     id: string;
     week_start: string;
+    mesocycle_id?: string | null;
     mesocycles: { periodization_id: string } | null;
   }>).map((r) => ({
     id: r.id,
     week_start: r.week_start,
     periodization_id: r.mesocycles?.periodization_id ?? null,
+    mesocycle_id: r.mesocycle_id ?? null,
   }));
   const source = filas.find((r) => r.id === sourceId);
   const targets = destinos.map((d) => filas.find((r) => r.id === d));
@@ -523,6 +541,35 @@ function proyectarDestinos(
   return out;
 }
 
+/**
+ * Sus lesiones, si el plan es de un ATLETA (gestión de lesiones L3): lo que
+ * hace falta para adaptar las copias con la etapa prevista de cada semana.
+ * `null` = plan de grupo (lo adapta «Aplicar») o sin lesiones. Un fallo al
+ * leerlas es un error: nunca se pega carrera a un lesionado a ciegas.
+ */
+async function lesionDelPlan(
+  supabase: SupabaseLike,
+  periodizationId: string,
+  targets: readonly SemanaLeida[],
+  today: string,
+  index: () => Promise<readonly CatalogBlockRow[]>,
+  porLesion: OpcionesDuplicado["porLesion"],
+): Promise<Resultado<EntradaDeLesion | null>> {
+  const { data: plan, error } = await supabase.from("periodizations").select("athlete_id").eq("id", periodizationId).maybeSingle();
+  if (error) return { ok: false, error: "No he podido leer de quién es el plan." };
+  const athleteId = (plan as { athlete_id: string | null } | null)?.athlete_id ?? null;
+  if (!athleteId) return { ok: true, data: null };
+  const r = await entradaDeLesionDelAtleta(supabase, {
+    athleteId,
+    planId: periodizationId,
+    semanas: targets.filter((t) => t.mesocycle_id).map((t) => ({ weekStart: t.week_start, mesocycleId: t.mesocycle_id! })),
+    index,
+    hoy: today,
+    decisiones: mapaDeDecisionesPorLesion(porLesion),
+  });
+  return r.ok ? { ok: true, data: r.entrada } : r;
+}
+
 /* -------------------------------------------------------------------------- */
 /* El pegado                                                                   */
 /* -------------------------------------------------------------------------- */
@@ -597,6 +644,15 @@ export async function duplicarSemanas(
     proyectadas = proyectarDestinos(origen.data, source, targets, today, estructura, index, elecciones);
   }
 
+  // Sus lesiones (L3): lo copiado pasa después por la lesión de ESA semana.
+  let indiceLeido: readonly CatalogBlockRow[] | null = null;
+  const leerIndice = async () => (indiceLeido ??= await cargarIndiceDelCatalogo(supabase));
+  const lesion = await lesionDelPlan(supabase, periodizationId, vivas, today, leerIndice, opts.porLesion);
+  if (!lesion.ok) return lesion;
+  const registros: NonNullable<ReturnType<typeof registroDeLinea>>[] = [];
+  let athleteIdDelPlan: string | null = null;
+  if (lesion.data) athleteIdDelPlan = lesion.data.lesiones[0]?.athlete_id ?? null;
+
   const informe: InformeSemanaDuplicada[] = [];
   let copied = 0;
   let progresados = 0;
@@ -637,6 +693,11 @@ export async function duplicarSemanas(
       filas = p.filas;
       subieron = p.progresados;
     }
+    let lineasPorLesion = new Map<string, LineaPorLesion>();
+    if (lesion.data) {
+      lineasPorLesion = lineasDeLasCopias(filas, source, target, lesion.data.catalogo.index, lesion.data);
+      filas = filasConLesion(filas, target.id, lineasPorLesion);
+    }
     const rowsToInsert = buildDuplicatedAssignmentRows({
       sourceWeekStart: source.week_start,
       targetWeekStart: target.week_start,
@@ -668,11 +729,18 @@ export async function duplicarSemanas(
     }
 
     // 3. Pegar.
+    let nuevaPorOrigen = new Map<string, string>();
     if (rowsToInsert.length > 0) {
       const insertadas = await insertarCopias(supabase, rowsToInsert.map((p) => p.row));
       if (!insertadas.ok) {
         return { ok: false, error: errorAMitad("No hemos podido duplicar los entrenos.", informe) };
       }
+      nuevaPorOrigen = correlateInsertedRows(
+        rowsToInsert.map((p) => ({ sourceId: p.sourceId, key: assignmentNaturalKey(p.row) })),
+        insertadas.data,
+        (r) => assignmentNaturalKey(r),
+        (r) => r.id,
+      );
       ejerciciosDeFuerza += await duplicarEjerciciosDeFuerza(
         supabase,
         rowsToInsert,
@@ -681,6 +749,22 @@ export async function duplicarSemanas(
         semanaDestino?.weekInBlock ?? null,
         semanaDestino ? opcionesDePasoDeFuerzaDeLaSemana(semanaDestino) : undefined,
       );
+    }
+
+    // Su registro por lesión (para «Devolver» al alta): las copias adaptadas con su fila nueva, y las quitadas.
+    if (lineasPorLesion.size > 0 && athleteIdDelPlan) {
+      for (const [clave, l] of lineasPorLesion) {
+        const sourceId = clave.slice(target.id.length + 1);
+        const fila = origen.data.find((x) => x.id === sourceId);
+        if (!fila) continue;
+        const reg = registroDeLinea(l, {
+          athleteId: athleteIdDelPlan,
+          fecha: mapDateToTargetWeek(source.week_start, target.week_start, fila.scheduled_date),
+          assignmentId: nuevaPorOrigen.get(sourceId) ?? null,
+          microcycleId: target.id,
+        });
+        if (reg) registros.push(reg);
+      }
     }
 
     copied += rowsToInsert.length;
@@ -695,6 +779,7 @@ export async function duplicarSemanas(
     });
   }
 
+  await registrarAjustes(supabase, registros);
   return { ok: true, data: { periodizationId, copied, progresados, ejerciciosDeFuerza, semanas: informe } };
 }
 
@@ -984,6 +1069,18 @@ export interface PrevisualizacionSemana {
   borrables: number;
   /** Lo que se escribe en ella con «Progresar», sesión a sesión. */
   proyeccion: ResumenPrevioDeProyeccion | null;
+  /** Las copias que cambia su lesión (plan de un atleta), con lo que se enseña. */
+  porLesion: CopiaPorLesion[];
+}
+
+/** Una copia «por lesión» en el resumen. */
+export interface CopiaPorLesion {
+  /** `claveDeCopia`: la de su decisión. */
+  clave: string;
+  fecha: string;
+  /** Lo que se copiaría sin la lesión. */
+  original: string | null;
+  vista: VistaPorLesion;
 }
 
 /**
@@ -1052,7 +1149,12 @@ export async function previsualizarDuplicado(
   supabase: SupabaseLike,
   sourceId: string,
   destinos: string | readonly string[],
-  opts: { progresar?: boolean; elecciones?: readonly EleccionDeSesion[]; today?: string } = {},
+  opts: {
+    progresar?: boolean;
+    elecciones?: readonly EleccionDeSesion[];
+    today?: string;
+    porLesion?: Readonly<Record<string, DecisionPorLesion>>;
+  } = {},
 ): Promise<Resultado<{ semanas: PrevisualizacionSemana[]; escaleras: EscalerasParaElegir }>> {
   const norm = normalizarDestinos(sourceId, destinos);
   if (!norm.ok) return norm;
@@ -1104,6 +1206,31 @@ export async function previsualizarDuplicado(
     textos = detalle.data.textos;
   }
 
+  // Sus lesiones (L3): la MISMA cuenta que el pegado, con la etapa de cada semana.
+  let indiceLeido: readonly CatalogBlockRow[] | null = index.length > 0 ? index : null;
+  const leerIndice = async () => (indiceLeido ??= await cargarIndiceDelCatalogo(supabase));
+  const lesion = await lesionDelPlan(supabase, periodizationId, vivas, today, leerIndice, opts.porLesion);
+  if (!lesion.ok) return lesion;
+  const porLesionDe = new Map<string, Array<{ clave: string; fecha: string; linea: LineaPorLesion }>>();
+  if (lesion.data) {
+    const origen = await leerFilasOrigen(supabase, sourceId);
+    if (!origen.ok) return origen;
+    for (const t of vivas) {
+      const filas = proyectadas.get(t.id)?.filas ?? origen.data;
+      const lineas = lineasDeLasCopias(filas, source, t, lesion.data.catalogo.index, lesion.data);
+      porLesionDe.set(
+        t.id,
+        [...lineas].map(([clave, linea]) => {
+          const fila = filas.find((x) => claveDeCopia(t.id, x.id) === clave)!;
+          return { clave, fecha: mapDateToTargetWeek(source.week_start, t.week_start, fila.scheduled_date), linea };
+        }),
+      );
+    }
+  }
+  const todasPorLesion = [...porLesionDe.values()].flat().map((x) => x.linea);
+  const titulos = todasPorLesion.length > 0 ? await titulosDeEntrenos(supabase, idsDeEntrenosPorLesion(todasPorLesion)) : new Map<number, string>();
+  const nombre = (id: number | null, t: string | null) => (id != null ? (titulos.get(id) ?? textos.get(id) ?? null) : t);
+
   const semanas: PrevisualizacionSemana[] = targets.map((t) => {
     const vivida = isWeekLived(t.week_start, today);
     const occ = ocupacion.data.get(t.id) ?? { total: 0, borrables: 0 };
@@ -1124,6 +1251,12 @@ export async function previsualizarDuplicado(
             pasosDesdeLaBase: pasosDesdeElAncla(d.semana),
           }
         : null,
+      porLesion: (porLesionDe.get(t.id) ?? []).map(({ clave, fecha, linea }) => ({
+        clave,
+        fecha,
+        original: nombre(linea.original.workoutId, linea.original.titulo),
+        vista: vistaPorLesion(linea.ajuste, linea.decision, linea.elegida, linea.resultado, nombre),
+      })),
     };
   });
 

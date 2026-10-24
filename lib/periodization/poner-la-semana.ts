@@ -65,6 +65,7 @@ import { celdaASuNivel, largaDeSuBiblioteca, peldanoDeSuSemana, type CatalogoDeC
 import { semanaQueRepite, type MotivoDeProyeccion, type SemanaDestino } from "./proyectar-semana";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import { shiftIso } from "./utils";
+import { adaptarLasSesiones, type EntradaDeAdaptarSesiones, type LineaPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 
 /* -------------------------------------------------------------------------- */
 /* Vocabulario                                                                 */
@@ -129,6 +130,12 @@ export interface LineaDePoner {
   zona: string | null;
   /** Duración que se escribe (`planned_duration_s` / `duracion_pedida_s`); `null` = la del entreno. */
   duracionS: number | null;
+  /**
+   * La lesión cambia esta sesión (solo en el plan de un ATLETA y solo las que
+   * se ponen): lo adaptado, su porqué y lo que él decide. Lo que se escribe es
+   * su `resultado` (null = por decidir: no se escribe). Gestión de lesiones L3.
+   */
+  porLesion?: LineaPorLesion;
 }
 
 export interface ResumenDePoner {
@@ -137,6 +144,11 @@ export interface ResumenDePoner {
   omitidas: number;
   /** Cuántas omitidas por cada motivo (solo las que salen). */
   porMotivo: Partial<Record<MotivoDeOmision, number>>;
+  /** De las que se ponen, cuántas cambia la lesión y cuántas están por decidir (no se escriben). */
+  porLesion: number;
+  porLesionPorDecidir: number;
+  /** De las que cambia la lesión, cuántas se quitan (no se escriben). */
+  porLesionQuitadas: number;
 }
 
 /** La semana elegida y todo lo que el plan sabe de ella. */
@@ -177,6 +189,12 @@ export interface EntradaDePoner {
    * la sesión (o `null`: la del entreno).
    */
   duracionDe?: (s: SesionTipo) => number | null;
+  /**
+   * Sus lesiones (plan de un ATLETA): lo que se pone pasa DESPUÉS por
+   * `adaptarLasSesiones` con la etapa prevista de esa fecha. El peldaño ya está
+   * elegido (criterio único): la lesión solo cambia lo elegido. Ausente = nada.
+   */
+  lesion?: Omit<EntradaDeAdaptarSesiones, "sesiones" | "yaPuesto">;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -206,6 +224,29 @@ function enOrden(sesiones: readonly SesionTipo[]): SesionTipo[] {
  * semana). Es lo que enseña el resumen y lo que escribe `ponerLaSemana`.
  */
 export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
+  const lineas = lineasSinLesion(e);
+  if (!e.lesion) return lineas;
+  const porLesion = adaptarLasSesiones({
+    ...e.lesion,
+    sesiones: lineas
+      .filter((l) => l.estado === "poner")
+      .map((l) => ({
+        clave: l.sesionId,
+        fecha: l.fecha,
+        disciplina: l.disciplina,
+        zona: l.zona,
+        tipo: l.tipo,
+        duracionS: l.duracionS,
+        workoutId: l.workoutId,
+        titulo: l.texto,
+        peldano: l.peldano,
+      })),
+    yaPuesto: e.yaPuesto.map((p) => ({ fecha: shiftIso(e.weekStart, p.dia - 1), disciplina: p.disciplina, zona: null })),
+  });
+  return lineas.map((l) => (porLesion.has(l.sesionId) ? { ...l, porLesion: porLesion.get(l.sesionId)! } : l));
+}
+
+function lineasSinLesion(e: EntradaDePoner): LineaDePoner[] {
   const semanaVivida = isWeekLived(e.weekStart, e.hoy);
   const entrena = e.diasEntrenables ? new Set(e.diasEntrenables) : null;
   const piscina = e.diasDePiscina ? new Set(e.diasDePiscina) : null;
@@ -309,8 +350,13 @@ export function planDePonerLaSemana(e: EntradaDePoner): LineaDePoner[] {
 
 /** El pie del resumen: cuántas se ponen, cuántas quedan como intención y por qué se omiten las demás. PURA. */
 export function resumenDePoner(lineas: readonly LineaDePoner[]): ResumenDePoner {
-  const out: ResumenDePoner = { poner: 0, intencion: 0, omitidas: 0, porMotivo: {} };
+  const out: ResumenDePoner = { poner: 0, intencion: 0, omitidas: 0, porMotivo: {}, porLesion: 0, porLesionPorDecidir: 0, porLesionQuitadas: 0 };
   for (const l of lineas) {
+    if (l.porLesion) {
+      out.porLesion += 1;
+      if (!l.porLesion.resultado) out.porLesionPorDecidir += 1;
+      else if (l.porLesion.resultado.tipo === "quitar") out.porLesionQuitadas += 1;
+    }
     if (l.estado === "poner") out.poner += 1;
     else if (l.estado === "intencion") out.intencion += 1;
     else {

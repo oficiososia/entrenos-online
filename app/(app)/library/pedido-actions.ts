@@ -61,6 +61,10 @@ import {
   type NivelDeLaPropuesta,
 } from "@/lib/library/pedido/guardar";
 import { origenDelPaso } from "@/lib/library/pedido/editar-propuesta";
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { lesionesDeQuienSePide } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
+import { avisosDeLesionDelPedido } from "@/lib/athletes/lesiones/validar-pedido";
+import { todayIso } from "@/lib/periodization/utils";
 
 const DISCIPLINAS = ["natacion", "ciclismo", "carrera"] as const;
 
@@ -147,6 +151,17 @@ async function tecnicaYBloque(
   return { tecnica, bloqueDelHueco };
 }
 
+/** Lo que su lesión dice de lo que se pide ese día (L3): avisos, nunca un bloqueo. */
+function porLesion(
+  lesiones: readonly AthleteInjuryRow[],
+  datos: z.output<typeof pedidoSchema>,
+  p: { disciplina: string | null; zona: string | null; duracionS: number | null; principal: string | null },
+): string[] {
+  if (lesiones.length === 0) return [];
+  const hoy = todayIso();
+  return avisosDeLesionDelPedido(p, lesiones, { fecha: datos.fecha ?? hoy, hoy });
+}
+
 export type EntradaDelPedidoEnPantalla = z.input<typeof pedidoSchema>;
 
 export type Accion<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -155,6 +170,8 @@ export interface BusquedaEnPantalla {
   pedido: Pedido;
   nivel: number;
   filas: FilaDelPedido[];
+  /** Lo que su lesión dice de lo pedido ese día (para un atleta con lesión). */
+  porLesion: string[];
 }
 
 export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<Accion<BusquedaEnPantalla>> {
@@ -164,10 +181,23 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
   try {
     const supabase = await createClient();
     // La técnica también al buscar: lo encontrado lleva el mismo calentamiento (con su técnica) que lo propuesto.
-    const [piscina, t] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaYBloque(supabase, user.id, p.data)]);
+    const [piscina, t, lesiones] = await Promise.all([
+      piscinaGuardada(supabase, p.data),
+      tecnicaYBloque(supabase, user.id, p.data),
+      lesionesDeQuienSePide(supabase, p.data.para),
+    ]);
     const r = await buscar(supabase, { ...p.data, piscinaGuardada: piscina, ...t });
     if (!r.ok) return r;
-    return { ok: true, data: { pedido: r.data.pedido, nivel: r.data.nivel, filas: r.data.encontrados.map(filaDelEncontrado) } };
+    const pe = r.data.pedido;
+    return {
+      ok: true,
+      data: {
+        pedido: pe,
+        nivel: r.data.nivel,
+        filas: r.data.encontrados.map(filaDelEncontrado),
+        porLesion: porLesion(lesiones, p.data, { disciplina: pe.disciplina, zona: pe.zona, duracionS: pe.duracionS, principal: null }),
+      },
+    };
   } catch (err) {
     console.error("[buscarEntreno]", err);
     return { ok: false, error: "No se ha podido buscar. Inténtalo de nuevo." };
@@ -175,8 +205,8 @@ export async function buscarEntreno(input: EntradaDelPedidoEnPantalla): Promise<
 }
 
 export type PropuestaEnPantalla =
-  | { tipo: "propuesto"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar }
-  | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null };
+  | { tipo: "propuesto"; busqueda: BusquedaEnPantalla; propuesta: PropuestaParaEnsenar; porLesion: string[] }
+  | { tipo: "fallo"; busqueda: BusquedaEnPantalla; error: string; propuesta: PropuestaParaEnsenar | null; porLesion: string[] };
 
 export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<Accion<PropuestaEnPantalla>> {
   const user = await requireUser();
@@ -186,17 +216,27 @@ export async function proponerConIA(input: EntradaDelPedidoEnPantalla): Promise<
   if (!rl.ok) return { ok: false, error: "Demasiadas propuestas seguidas. Espera un minuto." };
   try {
     const supabase = await createClient();
-    const [piscina, t] = await Promise.all([piscinaGuardada(supabase, p.data), tecnicaYBloque(supabase, user.id, p.data)]);
+    const [piscina, t, lesiones] = await Promise.all([
+      piscinaGuardada(supabase, p.data),
+      tecnicaYBloque(supabase, user.id, p.data),
+      lesionesDeQuienSePide(supabase, p.data.para),
+    ]);
     const r = await proponer(supabase, { ...p.data, piscinaGuardada: piscina, ...t }, { userId: user.id });
     if (!r.ok) return r;
     const d = r.data;
+    const pe = d.busqueda.pedido;
     const busqueda: BusquedaEnPantalla = {
-      pedido: d.busqueda.pedido,
+      pedido: pe,
       nivel: d.busqueda.nivel,
       filas: d.busqueda.encontrados.map(filaDelEncontrado),
+      porLesion: porLesion(lesiones, p.data, { disciplina: pe.disciplina, zona: pe.zona, duracionS: pe.duracionS, principal: null }),
     };
-    if (d.tipo === "propuesto") return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta } };
-    return { ok: true, data: { tipo: "fallo", busqueda, error: d.error, propuesta: d.propuesta } };
+    // Lo propuesto, validado contra su lesión ANTES de enseñarlo (zona, duración y tramo continuo).
+    const deLaPropuesta = d.propuesta
+      ? porLesion(lesiones, p.data, { disciplina: pe.disciplina, zona: pe.zona, duracionS: d.propuesta.total ?? pe.duracionS, principal: d.propuesta.principal })
+      : busqueda.porLesion;
+    if (d.tipo === "propuesto") return { ok: true, data: { tipo: "propuesto", busqueda, propuesta: d.propuesta, porLesion: deLaPropuesta } };
+    return { ok: true, data: { tipo: "fallo", busqueda, error: d.error, propuesta: d.propuesta, porLesion: deLaPropuesta } };
   } catch (err) {
     console.error("[proponerConIA]", err);
     return { ok: false, error: "La IA no ha podido proponer nada. Inténtalo de nuevo." };

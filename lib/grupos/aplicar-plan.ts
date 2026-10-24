@@ -48,12 +48,20 @@
  */
 
 import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
-import { adaptarPorLesionEnSuSemana, type AjustePorLesion } from "@/lib/athletes/lesiones/adaptar";
+import { adaptarPorLesionEnSuSemana } from "@/lib/athletes/lesiones/adaptar";
 import { catalogoDelIndice } from "@/lib/athletes/lesiones/catalogo-del-indice";
+import {
+  decisionPorDefecto,
+  resultadoPorLesion,
+  type AjusteQueCambia,
+  type DecisionPorLesion,
+  type FaseDeLaSemana,
+} from "@/lib/athletes/lesiones/por-lesion";
 import { deducirTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
+
 import { elegirDiaDelHueco, nombreDelDia, type SesionDeLaSemana } from "./dia-del-hueco";
 import {
   ajusteDeSemana,
@@ -137,21 +145,6 @@ export interface GestionDeLesiones {
   diasDePiscina: readonly number[] | null;
 }
 
-/** La fase de una semana del grupo: la de su bloque, la de cada casilla y el limitador del bloque. */
-export interface FaseDeLaSemana {
-  bloque: string | null;
-  porDisciplina: Readonly<Partial<Record<string, string>>>;
-  limitadora: string | null;
-}
-
-/** Lo que decide para una sesión «por lesión» en la vista previa. */
-export type DecisionPorLesion =
-  | { tipo: "aceptar" }
-  /** «Cambiar»: otra de las opciones de su celda (`AjustePorLesion.alternativas`). */
-  | { tipo: "alternativa"; id: string }
-  | { tipo: "quitar" }
-  | { tipo: "como_el_grupo" };
-
 /** Lo que se escribe de una sesión «por lesión». */
 export type EscrituraPorLesion =
   | {
@@ -163,9 +156,6 @@ export type EscrituraPorLesion =
       marcoEditado: MarcoEditado | null;
     }
   | { tipo: "quitar"; accion: "quitar" };
-
-/** Un ajuste que SÍ cambia algo. */
-export type AjusteQueCambia = Exclude<AjustePorLesion, { accion: "mantener" }>;
 
 /** Lo que el entrenador decidió en la vista previa para un conflicto (D6). */
 export type DecisionDeConflicto = "adoptar" | "mantener";
@@ -396,33 +386,26 @@ export function escrituraPorLesion(
   ajuste: AjusteQueCambia,
   delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; marcoEditado: MarcoEditado | null },
 ): EscrituraPorLesion | null {
-  if (!decision) return null;
-  if (decision.tipo === "quitar") return { tipo: "quitar", accion: "quitar" };
-  if (decision.tipo === "como_el_grupo") {
-    return {
-      tipo: "poner",
-      accion: "como_el_grupo",
-      workoutId: delGrupo.entreno.workoutId,
-      titulo: delGrupo.entreno.workoutId == null ? delGrupo.entreno.titulo : null,
-      duracionS: delGrupo.duracionS,
-      marcoEditado: delGrupo.marcoEditado,
-    };
+  const r = resultadoPorLesion(decision, ajuste, {
+    workoutId: delGrupo.entreno.workoutId,
+    titulo: delGrupo.entreno.workoutId == null ? delGrupo.entreno.titulo : null,
+    duracionS: delGrupo.duracionS,
+    disciplina: "",
+    zona: null,
+  });
+  if (!r) return null;
+  if (r.tipo === "quitar") return r;
+  if (r.accion === "sin_adaptar") {
+    return { tipo: "poner", accion: "como_el_grupo", workoutId: r.workoutId, titulo: r.titulo, duracionS: r.duracionS, marcoEditado: delGrupo.marcoEditado };
   }
-  if (decision.tipo === "alternativa") {
-    const alt = ajuste.alternativas.find((x) => x.id === decision.id);
-    if (!alt) return null;
-    if (alt.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
-    return { tipo: "poner", accion: "sustituir", workoutId: alt.por.workoutId, titulo: null, duracionS: alt.por.duracionS, marcoEditado: null };
-  }
-  if (ajuste.accion === "quitar") return { tipo: "quitar", accion: "quitar" };
-  if (ajuste.accion === "sin_propuesta") return null;
+  // La propuesta cambia el entreno: sin el marco del grupo (era de otro), salvo si solo se acorta.
   return {
     tipo: "poner",
-    accion: ajuste.accion,
-    workoutId: ajuste.por.workoutId,
+    accion: r.accion,
+    workoutId: r.workoutId,
     titulo: null,
-    duracionS: ajuste.por.duracionS ?? (ajuste.accion === "reducir" ? delGrupo.duracionS : null),
-    marcoEditado: ajuste.accion === "reducir" ? delGrupo.marcoEditado : null,
+    duracionS: r.duracionS,
+    marcoEditado: r.accion === "reducir" ? delGrupo.marcoEditado : null,
   };
 }
 
@@ -632,7 +615,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     if (ajuste) {
       const clave = claveDeConflicto(atleta.athleteId, h.id);
       const elegidaPorEl = e.decisionesPorLesion?.get(clave) ?? null;
-      const porDefecto: DecisionPorLesion | null = !ajuste.sinPlan && ajuste.accion !== "sin_propuesta" ? { tipo: "aceptar" } : null;
+      const porDefecto = decisionPorDefecto(ajuste);
       const decision = elegidaPorEl ?? porDefecto;
       const delGrupo = { entreno, duracionS, marcoEditado, disciplina: h.disciplina, zona: h.zona };
       acciones.push({

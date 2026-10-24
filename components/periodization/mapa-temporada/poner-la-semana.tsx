@@ -16,7 +16,10 @@
  *   · «sin poner»: las sesiones que quedan como INTENCIÓN (sin entreno suyo:
  *     nunca se inventa uno) y las que se omiten, con su porqué en una palabra
  *     (pasado, no entrena, sin piscina, carrera, víspera, transición, ya hay,
- *     fuerza).
+ *     fuerza);
+ *   · «por lesión» (plan de un atleta con una lesión que la cambia): lo de
+ *     siempre y lo adaptado, con Aceptar · Cambiar · Quitar · Sin adaptar
+ *     (`FilaPorLesion`); lo por decidir no se escribe.
  * Arriba, «Avanza / Repite» (decisión del 22-oct-2026): con «Repite» cada
  * sesión toma el peldaño de la semana anterior del bloque en vez de subir uno.
  * iPad: objetivos de 44 px, sin hover, sin textos explicativos. Lo puesto se
@@ -33,6 +36,8 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { TablaDePeldanos, useEleccionesDePeldano } from "@/components/periodization/tabla-de-peldanos";
+import { FilaPorLesion } from "@/components/athletes/lesiones/fila-por-lesion";
+import type { DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import {
   deshacerPonerLaSemanaAction,
   ponerLaSemanaAction,
@@ -52,6 +57,8 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
   const [errorSemanas, setErrorSemanas] = React.useState<string | null>(null);
   const [semanaId, setSemanaId] = React.useState<string | null>(null);
   const [repetir, setRepetir] = React.useState(false);
+  // Lo que decide en las sesiones que cambia su lesión (sesión tipo → decisión).
+  const [porLesion, setPorLesion] = React.useState<Record<string, DecisionPorLesion>>({});
   const [pendiente, startTransition] = React.useTransition();
 
   // Las semanas del bloque, al abrir. La primera que aún no ha pasado queda elegida.
@@ -77,7 +84,8 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
 
   const destinos = React.useMemo(() => (semanaId ? [semanaId] : []), [semanaId]);
   const { vigentes: elecciones, firma: firmaElecciones, elegir, limpiar } = useEleccionesDePeldano(destinos, true);
-  const clave = `${semanaId ?? ""}|${repetir ? "r" : "a"}|${firmaElecciones}`;
+  const clave = `${semanaId ?? ""}|${repetir ? "r" : "a"}|${firmaElecciones}|${JSON.stringify(porLesion)}`;
+  const conPorLesion = Object.keys(porLesion).length > 0 ? { porLesion } : {};
 
   const [previa, setPrevia] = React.useState<{
     clave: string;
@@ -96,6 +104,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
       microcycleId: semanaId,
       ...(elecciones.length > 0 ? { elecciones: elecciones.map((e) => ({ sesionId: e.origen, workoutId: e.workoutId })) } : {}),
       ...(repetir ? { repetir: true } : {}),
+      ...conPorLesion,
     })
       .then((r) => vivo && setPrevia({ clave, semana: semanaId, plan: r.ok ? r.data : null, error: r.ok ? null : r.error }))
       .catch(() => vivo && setPrevia({ clave, semana: semanaId, plan: null, error: "No he podido calcular la semana." }));
@@ -112,7 +121,10 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
   const plan = mostrado?.plan ?? null;
   const sinPoner = plan?.lineas.filter((l) => l.estado !== "poner") ?? [];
   // En el grupo la intención se escribe como hueco; en el atleta no hay dónde dejarla.
-  const seEscribe = plan ? plan.resumen.poner + (plan.destino === "grupo" ? plan.resumen.intencion : 0) : 0;
+  // Lo que su lesión deja por decidir o quita no se escribe.
+  const noSeEscriben = plan ? plan.resumen.porLesionPorDecidir + plan.resumen.porLesionQuitadas : 0;
+  const seEscribe = plan ? plan.resumen.poner - noSeEscriben + (plan.destino === "grupo" ? plan.resumen.intencion : 0) : 0;
+  const conLesion = plan ? plan.lineas.filter((l) => plan.porLesion[l.sesionId]) : [];
 
   function poner() {
     const aEscribir = vigente?.plan;
@@ -125,6 +137,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
         firma: aEscribir.firma,
         ...(elecciones.length > 0 ? { elecciones: elecciones.map((e) => ({ sesionId: e.origen, workoutId: e.workoutId })) } : {}),
         ...(repetir ? { repetir: true } : {}),
+        ...conPorLesion,
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -132,15 +145,15 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
         router.refresh();
         return;
       }
-      const { ids, puestas, intenciones, omitidas, destino } = r.data;
+      const { ids, ajustes, puestas, intenciones, omitidas, destino } = r.data;
       toast.success(`${puestas} puesta${puestas === 1 ? "" : "s"}${intenciones > 0 ? ` · ${intenciones} sin entreno` : ""}${omitidas > 0 ? ` · ${omitidas} sin poner` : ""}`, {
         duration: 15_000,
         action:
-          ids.length > 0
+          ids.length > 0 || (ajustes?.length ?? 0) > 0
             ? {
                 label: "Deshacer",
                 onClick: () =>
-                  void deshacerPonerLaSemanaAction({ planId, destino, ids }).then((d) => {
+                  void deshacerPonerLaSemanaAction({ planId, destino, ids, ...(ajustes?.length ? { ajustes } : {}) }).then((d) => {
                     if (!d.ok) toast.error(d.error);
                     router.refresh();
                   }),
@@ -163,6 +176,7 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
           limpiar();
           setPrevia(null);
           setRepetir(false);
+          setPorLesion({});
         }
       }}
     >
@@ -261,6 +275,21 @@ export function PonerLaSemana({ planId, mesocicloId, titulo }: { planId: string;
                   deshabilitado={pendiente}
                   onElegir={elegir}
                 />
+              ) : null}
+
+              {conLesion.length > 0 ? (
+                <div className="flex flex-col gap-1.5" aria-label="Por lesión">
+                  {conLesion.map((l) => (
+                    <FilaPorLesion
+                      key={l.sesionId}
+                      v={plan.porLesion[l.sesionId]!}
+                      fecha={`${WEEKDAY_LABELS[l.dia - 1]} ${formatShortDate(l.fecha)}`}
+                      original={plan.proyeccion.find((x) => x.sourceId === l.sesionId)?.titulo ?? l.texto}
+                      deshabilitado={pendiente}
+                      onDecidir={(d) => setPorLesion((x) => ({ ...x, [l.sesionId]: d }))}
+                    />
+                  ))}
+                </div>
               ) : null}
 
               {sinPoner.length > 0 ? (

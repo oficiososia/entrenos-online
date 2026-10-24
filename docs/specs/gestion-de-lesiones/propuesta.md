@@ -5,7 +5,9 @@
 > 9b · 10b · 11a · 12a. Lo marcado PROPUESTA en este documento pasa a ser el
 > diseño aprobado; los números «a calibrar» siguen siendo suyos por calibrar.
 > Construidas el 22-oct-2026: L0 (modelo), L1 (ficha) y L2 («Aplicar» del
-> grupo) — ver §11.
+> grupo) — ver §11. El 24-oct-2026: L3 (los otros caminos), L4 (banner,
+> «Revisar» y «Devolver») y L7 (el atleta ve su lesión y apunta su dolor);
+> L6 diseñada — ver §12.
 >
 > **Fecha**: 22-oct-2026, sobre `main-pdlofp` (`8cab0ef2`). **SOLO DISEÑO**: ni
 > código, ni migraciones, ni escrituras en BD. Las lecturas de BD son
@@ -953,3 +955,106 @@ y la validación de «Pide un entreno» — `adaptarPorLesion` y
 banner y «Devolver» de lo ya aplicado (L4); la plantilla de escalera de vuelta
 con respaldo (L6, decisión 4b: hoy se elige una familia suya); la app del
 atleta, el dolor y el OSTRC (L7); la vista sin `notes` para el atleta (§8.6).
+
+---
+
+## §12 · Lo construido (24-oct-2026): L3 · L4 · L7, y el diseño de L6
+
+**Sin commit.** Rama `feat/lesiones-l3` en los dos repos. Migraciones
+**preparadas y SIN APLICAR**: `20261024130000_lesion_del_atleta_y_dolor.sql`
+(aditiva) y `20261024130100_lesiones_atleta_sin_notes.sql` (el `drop policy`,
+después de desplegar la app del atleta). Las dos probadas sobre PGlite
+(`lib/athletes/lesiones/migracion-lesion-del-atleta.test.ts`).
+
+### L3 · Los otros caminos
+
+UNA pieza común, `lib/athletes/lesiones/por-lesion.ts`: la decisión por
+defecto (decisión 2), lo que se escribe con cada decisión (Aceptar · Cambiar ·
+Quitar · Sin adaptar), `adaptarLasSesiones` (la pasada de una lista: orden de
+la vuelta por semana, no dos duras el mismo día, tipo deducido), la vista
+(`vistaPorLesion`) y el registro (`registroDeLinea`). «Aplicar» del grupo la
+usa también (antes tenía su propia decisión por defecto y su propia vista). La
+lectura de lo que hace falta es UNA (`entradaDeLesionDelAtleta`). La fila de
+pantalla es UNA (`components/athletes/lesiones/fila-por-lesion.tsx`).
+
+**La lesión se encaja DESPUÉS de elegir el peldaño** (criterio único de
+`siguiente-peldano.ts`): cada camino elige como siempre y solo entonces pasa
+lo elegido por la lesión, con la etapa PREVISTA de esa fecha.
+
+| Camino | Dónde | Qué ve él |
+|---|---|---|
+| «Poner la semana» (atleta) | `poner-la-semana.ts` (`EntradaDePoner.lesion`, `LineaDePoner.porLesion`), escritura y registro en `poner-la-semana-queries.ts` | Filas «Por lesión» con las 4 salidas; el botón cuenta solo lo que se escribe; lo por decidir no se escribe; «Deshacer» deja los ajustes como deshechos |
+| «＋» del día (atleta) | `sugeridor-por-lesion.ts`, llamado al final de `sugerirParaElHueco` | Lo que la lesión cambia baja al final con «por lesión» y su porqué (no desaparece); lo que propone sube arriba; si pone una prohibida, aviso (no bloqueo); la propuesta puesta queda registrada |
+| «Duplicar» (atleta) | `duplicar-por-lesion.ts`, en el pegado y en su resumen (`duplicar-semanas.ts`) | Por semana destino, las copias «Por lesión» con la etapa de ESA semana |
+| «Pide un entreno» (para un atleta) | `validar-pedido.ts` en `pedido-actions.ts` | Avisos «Este entreno pide Z4 en carrera y la rodilla … está en aguda: nada por encima de Z2» (disciplina, zona, duración, tramo seguido); puede guardarlo igual |
+| Grupo: Poner, ＋ y Duplicar | Escriben HUECOS: a cada atleta le llegan por «Aplicar», que ya adapta por lesión (L2) con la etapa de cada semana | La vista previa de «Aplicar» |
+
+### L4 · Lo ya aplicado
+
+`lib/athletes/lesiones/lo-ya-puesto.ts` (puro) + `-queries.ts`; banner
+`components/athletes/lesiones/banner-de-lesion.tsx` en la ficha y en su
+temporada: sus lesiones con su etapa, **Revisar N** (lo planificado de hoy en
+adelante que su lesión cambiaría y aún no ha revisado: las mismas filas, con
+«Dejar como está»), **Devolver N** (tras el alta, lo que sigue adaptado, fila a
+fila; lo quitado vuelve a ponerse; lo del grupo, con «Volver a lo del grupo») y
+los avisos de dolor con «Visto». «Dejar como está» se guarda como ajuste
+`como_el_grupo` para no volver a preguntar.
+
+### L7 · El atleta
+
+- `fn_mis_lesiones()` (SECURITY DEFINER): lo que ve el atleta, **sin `notes`
+  ni `title`**. La policy `athlete_injuries_athlete_read` se retira en la
+  segunda migración (la RLS no filtra columnas y los dos son `authenticated`).
+- `injury_reports`: el dolor 0-10 de la sesión y «¿Esta mañana, como
+  siempre?». El atleta solo en SUS sesiones y sin «visto»; al corregir no toca
+  de quién es ni de qué sesión; el entrenador solo marca «visto» (trigger
+  `fn_injury_reports_columnas_de_cada_uno`).
+- Lo que ve: `para-el-atleta.ts` (espejo idéntico en la app del atleta).
+- El aviso al entrenador: `dolor.ts` (umbral de su etapa o de su tejido —hueso
+  0, tendón 5—; sin umbral, solo avisa la mañana «no»; la regla de retroceso
+  de FASTR por la vez en la etapa). **Nunca cambia la etapa.**
+
+**Desviaciones, a validar:**
+
+1. El dolor va a la lesión vigente MÁS RECIENTE si tiene varias.
+2. El «＋», «Revisar» y «Duplicar» no registran «Sin adaptar» salvo en
+   «Revisar» (allí es «Dejar como está», para no volver a preguntar).
+3. El «Deshacer» del lote de «Duplicar» (atleta) borra las copias, pero sus
+   ajustes por lesión quedan sin marcar como deshechos (sin sesión: no cuentan
+   para «Devolver»).
+4. Si se mueven las fechas previstas (§6.2), lo ya adaptado no se recalcula
+   solo: sale en «Revisar» solo lo que aún no se revisó.
+5. La pantalla de «Aplicar retroceso» del aviso de dolor no existe: el aviso
+   dice la regla y «Visto»; el paso atrás lo da él con «Atrás una etapa».
+
+### L6 · La escalera de vuelta con respaldo (diseño, NO construido)
+
+**Por qué no es acotado:** una escalera suya es una familia con peldaños en
+los diez niveles (la rejilla derivada, `generar-diez-niveles.ts`), con su
+celda (disciplina · zona · objetivo) y su linaje. Guardar una plantilla «como
+suya» es escribir en su biblioteca por la puerta de siempre
+(`escribirPeldanoCore` vía `guardarPropuesta`), y eso arrastra decisiones de
+contenido que solo él puede tomar.
+
+**Lo que ya funciona:** la etapa `vuelta` sirve el peldaño que toca de una
+familia SUYA (`vuelta_family_id`, `adaptar.ts`), y la ficha deja elegirla.
+
+**Diseño propuesto:**
+
+1. `lib/athletes/lesiones/plantilla-de-vuelta.ts` (puro): por tejido, los
+   pasos en SU notación, con su respaldo:
+   - hueso (FASTR, R1): de caminar 30′ a trote continuo, en pasos de
+     «N×(trote/andar)» con el trote creciendo y el andar bajando;
+   - tendón (Silbernagel, R3): carrera continua suave que sube de tiempo con
+     el dolor ≤5.
+   Todos los números son PROPUESTA a calibrar.
+2. En la ficha, con la etapa `vuelta` sin escalera: «Plantilla» enseña los
+   pasos tal cual se guardarían (el lector `leerEntreno` los lee uno a uno) y
+   él los corrige.
+3. «Guardar como mía» los escribe como una familia nueva en carrera · Z1 ·
+   objetivo «vuelta» en SU nivel de referencia, por `guardarPropuesta`
+   (`coach_approved` lo intacto, `coach_authored` lo corregido), con
+   «Deshacer». Los otros nueve niveles, con la bajada de siempre o ninguno: el
+   peldaño de vuelta no depende del nivel (decisión a tomar).
+4. La etapa enlaza esa familia (`vuelta_family_id`) y lo demás ya funciona.
+   Nunca se aplica una plantilla que no haya guardado (decisión 4b).

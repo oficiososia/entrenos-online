@@ -44,7 +44,8 @@ import type {
   Sugerencia,
   SugerenciasPorDisciplina,
 } from "./sugeridor-de-huecos";
-import { shiftIso } from "./utils";
+import { shiftIso, todayIso } from "./utils";
+import { entradaDeLesionDelAtleta } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 
 export interface SupabaseLike {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -331,6 +332,18 @@ export async function cargarContextoDelHueco(
     semanaTipo: reglasDelDia.semanaTipo,
     miniSemanaDelDia: reglasDelDia.miniSemanaDelDia,
   };
+
+  // Sus lesiones (L3): lo sugerido pasa después por la lesión de ese día.
+  const les = await entradaDeLesionDelAtleta(supabase, {
+    athleteId,
+    planId: args.periodizationId,
+    semanas: [{ weekStart: m.week_start, mesocycleId: m.mesocycle_id }],
+    index,
+    hoy: todayIso(),
+    niveles,
+  });
+  if (!les.ok) return { ok: false, error: les.error };
+  if (les.entrada) ctx.lesion = les.entrada;
 
   return {
     ok: true,

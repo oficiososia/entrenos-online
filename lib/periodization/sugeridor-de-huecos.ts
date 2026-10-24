@@ -87,6 +87,11 @@
  *      fase, contado del registro de decisiones (`sugerencias_decisiones`).
  *      Sin el registro (migración sin aplicar), no pesa nada.
  *
+ *  (L) LA LESIÓN — al final, sobre lo ya elegido (gestión de lesiones L3,
+ *      `sugeridor-por-lesion.ts`): lo que su lesión cambia baja al final con
+ *      «por lesión» (nunca desaparece sin decirlo) y lo que propone en su
+ *      lugar sube arriba. Solo en el plan de un atleta.
+ *
  * ── LOS PARÁMETROS SON SUYOS ────────────────────────────────────────────────
  * Todos los números viven en `PARAMETROS_SUGERIDOR` y se pueden pasar por
  * llamada. No son doctrina recalibrada aquí: son el arranque, a ajustar con lo
@@ -109,6 +114,7 @@ import { zonasDeFoco } from "./mapa-temporada/zonas-de-foco";
 import type { DayPreferenceItem } from "./day-preferences";
 import type { ZoneCode } from "@/lib/library/types";
 import { zonasEfectivas, type SesionTipo } from "./mini-semana";
+import { sugerenciasConLesion, type EntradaDelHuecoPorLesion, type SugerenciaPorLesion } from "./sugeridor-por-lesion";
 import {
   celdaASuNivel as celdaASuNivelComun,
   largaDeSuBiblioteca as largaComun,
@@ -329,6 +335,11 @@ export interface ContextoDelHueco {
    * puesta, la regla (S) no se evalúa.
    */
   miniSemanaDelDia?: readonly SesionTipo[] | null;
+  /**
+   * Sus lesiones (plan de un ATLETA): lo sugerido pasa DESPUÉS por la lesión
+   * (`sugerenciasConLesion`). Ausente = nada (el grupo: su lesión la mira «Aplicar»).
+   */
+  lesion?: EntradaDelHuecoPorLesion["lesion"];
 }
 
 /* -------------------------------------------------------------------------- */
@@ -369,6 +380,8 @@ export interface Sugerencia {
   peldano: { de: number | null; a: number | null; total: number } | null;
   /** Título para lo que no es de catálogo (fuerza, sesión, libre). */
   titulo: string | null;
+  /** La lesión la cambia (va al final) o la propone (va arriba): `sugeridor-por-lesion.ts`. */
+  porLesion?: SugerenciaPorLesion;
 }
 
 export interface SugerenciasPorDisciplina {
@@ -997,7 +1010,7 @@ export function sugerirParaElHueco(
     ...p.disciplinas.filter((d) => !delDia.has(d)),
   ];
 
-  return orden.map((disciplina) => {
+  const sugeridas = orden.map((disciplina) => {
     // «sin carga» en el mapa: tampoco la calidad de la semana pasada.
     const sinCarga = sinCargaEnElMapa(ctx, disciplina);
     const deAqui = anterior.filter((s) => s.disciplina === disciplina && !(sinCarga && esCalidad(s.zona, p)));
@@ -1013,5 +1026,14 @@ export function sugerirParaElHueco(
     // fuerza vacía lleva su porqué, porque sale ÚNICAMENTE del mismo día pasado.
     const nota = todas.length === 0 && disciplina === "fuerza" ? `sin fuerza el ${ctx.diaNombre} pasado` : null;
     return { disciplina, sugerencias: todas, nota };
+  });
+  // La lesión, DESPUÉS de elegir (y de elegir el peldaño): lo que cambia baja, lo que propone sube.
+  if (!ctx.lesion) return sugeridas;
+  return sugerenciasConLesion(sugeridas, {
+    fecha: ctx.fecha,
+    estaSemana: ctx.estaSemana,
+    index: ctx.index,
+    nivelNPorId: ctx.catalogo.nivelNPorId,
+    lesion: ctx.lesion,
   });
 }

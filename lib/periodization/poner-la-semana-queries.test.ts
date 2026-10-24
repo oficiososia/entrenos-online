@@ -62,6 +62,9 @@ vi.mock("./escaleras-para-elegir", () => ({
 vi.mock("./reserva-dia-de-carrera", () => ({ cargarReservasDeCarrera: async () => new Map() }));
 vi.mock("@/lib/athletes/injuries-queries", () => ({
   loadEngineConstraints: async () => ({ status: "ok", constraints: { poolDays: null } }),
+  // Sin lesiones: «Poner la semana» como siempre (lo de la lesión se prueba en poner-la-semana.test.ts).
+  leerLesionesConEtapas: async () => ({ rows: [], error: null, noDesplegada: false }),
+  isMissingRelationError: () => false,
 }));
 vi.mock("@/lib/grupos/pertenencia", () => ({ fetchPertenencia: async () => null }));
 vi.mock("@/lib/grupos/sugeridor-del-grupo", () => ({ nivelDeReferencia: () => 6 }));

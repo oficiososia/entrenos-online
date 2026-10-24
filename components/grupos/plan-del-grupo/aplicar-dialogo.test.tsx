@@ -108,7 +108,7 @@ describe("vista previa · por lesión", () => {
     fireEvent.click(within(fila).getByRole("button", { name: "Quitar" }));
     expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "quitar" });
     fireEvent.click(within(fila).getByRole("button", { name: "Como el grupo" }));
-    expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "como_el_grupo" });
+    expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "sin_adaptar" });
     fireEvent.click(within(fila).getByRole("button", { name: "Cambiar" }));
     fireEvent.click(within(fila).getByRole("button", { name: /Rodaje bici Z1 · bici suave/ }));
     expect(decidir).toHaveBeenLastCalledWith(["ana:h1"], { tipo: "alternativa", id: "suave_bici" });

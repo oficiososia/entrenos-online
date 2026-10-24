@@ -39,12 +39,22 @@
  */
 
 import { loadEngineConstraints } from "@/lib/athletes/injuries-queries";
+import { entradaDeLesionDelAtleta, marcarAjustesDeshechos, registrarAjustes } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
+import {
+  firmaPorLesion,
+  idsDeEntrenosPorLesion,
+  mapaDeDecisionesPorLesion,
+  registroDeLinea,
+  vistaPorLesion,
+  type DecisionPorLesion,
+  type VistaPorLesion,
+} from "@/lib/athletes/lesiones/por-lesion";
 import { leerObjetivosEfectivos, leerParticipaciones } from "@/lib/carreras/leer-carreras";
 import { ventanaDeCarrera } from "@/lib/carreras/ventana-de-carrera";
 import { carrerasParaElMotor, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { ponerHueco, quitarHueco } from "@/lib/grupos/plan-del-grupo-escritura";
-import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas, situarFila } from "@/lib/grupos/plan-del-grupo-queries";
+import { aHueco, cargarTraducciones, leerHuecosDelGrupo, nivelesDeAtletas, situarFila, titulosDeEntrenos } from "@/lib/grupos/plan-del-grupo-queries";
 import { nivelDeReferencia } from "@/lib/grupos/sugeridor-del-grupo";
 import { dayOffsetInWeek } from "./duplicate-week";
 import { cargarEstructuraDelPlan, cargarIndiceDelCatalogo } from "./duplicar-semanas";
@@ -143,12 +153,16 @@ export interface PeticionDePoner {
   elecciones?: ReadonlyArray<{ sesionId: string; workoutId: number }>;
   /** «Repite»: el peldaño de la semana anterior del bloque (`EntradaDePoner.repetir`). */
   repetir?: boolean;
+  /** Lo que decidió en las sesiones «por lesión»: sesión tipo → decisión (plan de un atleta). */
+  porLesion?: Readonly<Record<string, DecisionPorLesion>>;
   /** «Hoy» `YYYY-MM-DD`, SOLO para tests. */
   hoy?: string;
 }
 
 interface Cargado {
   destino: DestinoDePoner;
+  /** El atleta del plan (destino atleta). */
+  atletaId: string | null;
   planId: string;
   entrada: EntradaDePoner;
   index: Awaited<ReturnType<typeof cargarIndiceDelCatalogo>>;
@@ -300,6 +314,7 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
   let yaPuesto: EntradaDePoner["yaPuesto"] = [];
   let horasDeReferencia: number | null = null;
   let cicloDeQuienManda: number | null = null;
+  let lesion: EntradaDePoner["lesion"];
 
   if (destino === "atleta") {
     const [nv, ath, pert, restr, asig] = await Promise.all([
@@ -338,6 +353,19 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
       estructura.semanas.map((s) => ({ id: s.id, week_start: s.week_start })),
     );
     reserva = reservas.get(m.id) ?? null;
+    // Sus lesiones (L3): lo que se pone pasa por `adaptarPorLesion` con la etapa de esa fecha.
+    const les = await entradaDeLesionDelAtleta(supabase, {
+      athleteId: atletaId!,
+      planId: p.planId,
+      semanas: [{ weekStart: m.week_start, mesocycleId: m.mesocycle_id }],
+      index,
+      hoy: p.hoy ?? todayIso(),
+      decisiones: mapaDeDecisionesPorLesion(p.porLesion),
+      niveles,
+      diasDePiscina,
+    });
+    if (!les.ok) return { ok: false, error: les.error };
+    lesion = les.entrada ?? undefined;
     const bloquePorWorkout = new Map(index.map((r) => [r.workoutId, r] as const));
     yaPuesto = ((asig.data ?? []) as Array<{
       scheduled_date: string;
@@ -413,15 +441,16 @@ async function cargar(supabase: SupabaseLike, p: PeticionDePoner): Promise<Resul
     niveles,
     elecciones: eleccionesAMapa(p.elecciones),
     repetir: p.repetir === true,
+    ...(lesion ? { lesion } : {}),
     // Las que fijó él mandan; el resto, lo que reparte el mapa. Sin horas resueltas, como antes.
     ...(horas ? { duracionDe: (s: EntradaDePoner["sesiones"][number]) => horas.duracionPorSesion.get(s.id) ?? s.duracionS } : {}),
   };
-  return { ok: true, data: { destino, planId: p.planId, entrada, index, traducciones: t, semanaDelBloque: sitio.weekInBlock, esDescarga: sitio.deload, horas } };
+  return { ok: true, data: { destino, atletaId, planId: p.planId, entrada, index, traducciones: t, semanaDelBloque: sitio.weekInBlock, esDescarga: sitio.deload, horas } };
 }
 
 /** Lo enseñado, resumido en una cadena: si cambia, lo escrito no sería lo prometido. */
 export function firmaDeLasLineas(lineas: readonly LineaDePoner[]): string {
-  return lineas.map((l) => `${l.sesionId}:${l.estado}:${l.workoutId ?? ""}:${l.duracionS ?? ""}`).join("|");
+  return lineas.map((l) => `${l.sesionId}:${l.estado}:${l.workoutId ?? ""}:${l.duracionS ?? ""}:${firmaPorLesion(l.porLesion)}`).join("|");
 }
 
 /* -------------------------------------------------------------------------- */
@@ -443,6 +472,8 @@ export interface PrevisualizacionDePoner {
   horas: { excesoS: number; holguraS: number } | null;
   /** Se manda de vuelta al poner: lo escrito es lo enseñado. */
   firma: string;
+  /** Las sesiones que cambia su lesión (sesión tipo → lo que se enseña). */
+  porLesion: Record<string, VistaPorLesion>;
 }
 
 export async function previsualizarPonerLaSemana(
@@ -461,6 +492,14 @@ export async function previsualizarPonerLaSemana(
     aPoner.map((l) => l.workoutId!),
   );
   if (!detalle.ok) return detalle;
+  const conLesion = lineas.filter((l) => l.porLesion);
+  const titulos = conLesion.length > 0 ? await titulosDeEntrenos(supabase, idsDeEntrenosPorLesion(conLesion.map((l) => l.porLesion!))) : new Map<number, string>();
+  const nombre = (id: number | null, t: string | null) => (id != null ? (titulos.get(id) ?? detalle.data.textos.get(id) ?? null) : t);
+  const porLesion: Record<string, VistaPorLesion> = {};
+  for (const l of conLesion) {
+    const x = l.porLesion!;
+    porLesion[l.sesionId] = vistaPorLesion(x.ajuste, x.decision, x.elegida, x.resultado, nombre);
+  }
   const proyeccion: LineaDeProyeccion[] = aPoner.map((l) => ({
     sourceId: l.sesionId,
     fecha: l.fecha,
@@ -483,6 +522,7 @@ export async function previsualizarPonerLaSemana(
       resumen: resumenDePoner(lineas),
       horas: c.data.horas ? { excesoS: c.data.horas.excesoS, holguraS: c.data.horas.holguraS } : null,
       firma: firmaDeLasLineas(lineas),
+      porLesion,
     },
   };
 }
@@ -495,6 +535,8 @@ export interface SemanaPuesta {
   destino: DestinoDePoner;
   /** Ids de lo escrito: asignaciones (atleta) o huecos (grupo), para «Deshacer». */
   ids: string[];
+  /** Los ajustes por lesión registrados (atleta), para que «Deshacer» los dé por deshechos. */
+  ajustes?: string[];
   puestas: number;
   /** Huecos sin entreno que se han escrito (solo el grupo). */
   intenciones: number;
@@ -520,24 +562,42 @@ export async function ponerLaSemana(
   const base = { destino: c.data.destino, omitidas: resumen.omitidas, resumen };
 
   if (c.data.destino === "atleta") {
-    if (aPoner.length === 0) {
-      return { ok: true, data: { ...base, ids: [], puestas: 0, intenciones: 0, intencionesSinEscribir: intenciones.length } };
+    // Por lesión (L3): lo que él decidió; lo que está por decidir o se quita no se escribe.
+    const seEscriben = aPoner.flatMap((l) => {
+      const r = l.porLesion ? l.porLesion.resultado : null;
+      if (l.porLesion && (!r || r.tipo === "quitar")) return [];
+      const workoutId = r && r.tipo === "poner" ? r.workoutId : l.workoutId;
+      if (workoutId == null) return [];
+      return [{ l, workoutId, duracionS: r && r.tipo === "poner" ? r.duracionS : l.duracionS }];
+    });
+    const quitadasPorLesion = aPoner.filter((l) => l.porLesion?.resultado?.tipo === "quitar");
+    let ids: string[] = [];
+    if (seEscriben.length > 0) {
+      const filas = seEscriben.map((x) => ({
+        microcycle_id: p.microcycleId,
+        scheduled_date: x.l.fecha,
+        workout_id: x.workoutId,
+        planned_duration_s: x.duracionS,
+        // Autoría directa del coach: la protege de «Rellenar foto» / «Regenerar».
+        is_manual_override: true,
+      }));
+      const { data, error } = await supabase.from("workout_assignments").insert(filas).select("id");
+      if (error || !data) {
+        console.error("[ponerLaSemana] insertar asignaciones", error);
+        return { ok: false, error: "No he podido poner la semana." };
+      }
+      ids = (data as Array<{ id: string }>).map((r) => r.id);
     }
-    const filas = aPoner.map((l) => ({
-      microcycle_id: p.microcycleId,
-      scheduled_date: l.fecha,
-      workout_id: l.workoutId,
-      planned_duration_s: l.duracionS,
-      // Autoría directa del coach: la protege de «Rellenar foto» / «Regenerar».
-      is_manual_override: true,
-    }));
-    const { data, error } = await supabase.from("workout_assignments").insert(filas).select("id");
-    if (error || !data) {
-      console.error("[ponerLaSemana] insertar asignaciones", error);
-      return { ok: false, error: "No he podido poner la semana." };
-    }
-    const ids = (data as Array<{ id: string }>).map((r) => r.id);
-    return { ok: true, data: { ...base, ids, puestas: ids.length, intenciones: 0, intencionesSinEscribir: intenciones.length } };
+    // Su registro (para «Devolver» al alta): las adaptadas con su fila, y las quitadas.
+    const atletaId = c.data.atletaId!;
+    const registros = [
+      ...seEscriben.flatMap((x, i) =>
+        x.l.porLesion ? [registroDeLinea(x.l.porLesion, { athleteId: atletaId, fecha: x.l.fecha, assignmentId: ids[i] ?? null, microcycleId: p.microcycleId })] : [],
+      ),
+      ...quitadasPorLesion.map((l) => registroDeLinea(l.porLesion!, { athleteId: atletaId, fecha: l.fecha, assignmentId: null, microcycleId: p.microcycleId })),
+    ].filter((r): r is NonNullable<typeof r> => r != null);
+    const ajustes = await registrarAjustes(supabase, registros);
+    return { ok: true, data: { ...base, ids, ajustes, puestas: ids.length, intenciones: 0, intencionesSinEscribir: intenciones.length } };
   }
 
   // El grupo: hueco a hueco, en el orden de la mini semana (`ponerHueco` da el
@@ -588,8 +648,9 @@ export async function ponerLaSemana(
  */
 export async function deshacerPonerLaSemana(
   supabase: SupabaseLike,
-  args: { destino: DestinoDePoner; ids: readonly string[] },
+  args: { destino: DestinoDePoner; ids: readonly string[]; ajustes?: readonly string[] },
 ): Promise<Resultado<{ quitadas: number }>> {
+  await marcarAjustesDeshechos(supabase, args.ajustes ?? []);
   if (args.ids.length === 0) return { ok: true, data: { quitadas: 0 } };
   if (args.destino === "atleta") {
     const { data, error } = await supabase

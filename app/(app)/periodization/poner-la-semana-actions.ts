@@ -17,6 +17,7 @@ import { z } from "zod";
 import { requireUser } from "@/lib/auth";
 import { mensajeDeFormulario } from "@/lib/errores";
 import { createClient } from "@/lib/supabase/server";
+import { decisionesPorLesionSchema, type DecisionPorLesion } from "@/lib/athletes/lesiones/por-lesion";
 import {
   deshacerPonerLaSemana,
   ponerLaSemana,
@@ -38,9 +39,14 @@ const peticion = delBloque.extend({
     .max(80)
     .optional(),
   repetir: z.boolean().optional(),
+  porLesion: decisionesPorLesionSchema,
 });
 const poner = peticion.extend({ firma: z.string().max(20_000) });
-const deshacer = z.object({ destino: z.enum(["grupo", "atleta"]), ids: z.array(UUID).min(1).max(80) });
+const deshacer = z.object({
+  destino: z.enum(["grupo", "atleta"]),
+  ids: z.array(UUID).max(80),
+  ajustes: z.array(UUID).max(80).optional(),
+});
 
 /** Las semanas del bloque, para elegir cuál se pone. */
 export async function semanasParaPonerAction(input: { planId: string; mesocicloId: string }): Promise<Resultado<SemanaParaPoner[]>> {
@@ -57,6 +63,7 @@ export async function previsualizarPonerLaSemanaAction(input: {
   microcycleId: string;
   elecciones?: Array<{ sesionId: string; workoutId: number }>;
   repetir?: boolean;
+  porLesion?: Record<string, DecisionPorLesion>;
 }): Promise<Resultado<PrevisualizacionDePoner>> {
   await requireUser();
   const parsed = peticion.safeParse(input);
@@ -71,6 +78,7 @@ export async function ponerLaSemanaAction(input: {
   microcycleId: string;
   elecciones?: Array<{ sesionId: string; workoutId: number }>;
   repetir?: boolean;
+  porLesion?: Record<string, DecisionPorLesion>;
   firma: string;
 }): Promise<Resultado<SemanaPuesta>> {
   await requireUser();
@@ -86,6 +94,7 @@ export async function deshacerPonerLaSemanaAction(input: {
   planId: string;
   destino: "grupo" | "atleta";
   ids: string[];
+  ajustes?: string[];
 }): Promise<Resultado<{ quitadas: number }>> {
   await requireUser();
   const parsed = deshacer.extend({ planId: UUID }).safeParse(input);

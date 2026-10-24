@@ -271,6 +271,7 @@ export function PideUnEntreno({
   const [propuestas, setPropuestas] = React.useState<PropuestaEnLaTabla[]>([]);
   const [proponiendo, setProponiendo] = React.useState(false);
   const [errorDeLaIA, setErrorDeLaIA] = React.useState<string | null>(null);
+  const [avisosDeLaPropuesta, setAvisosDeLaPropuesta] = React.useState<string[]>([]);
   const siguienteId = React.useRef(1);
   // «gimnasio», «fuerza», «core»…: la sesión sale del código (sin biblioteca ni IA).
   const [sesionDeFuerza, setSesionDeFuerza] = React.useState<PropuestaDeFuerza | null>(null);
@@ -287,6 +288,7 @@ export function PideUnEntreno({
     setAbierta(null);
     setPropuestas([]);
     setErrorDeLaIA(null);
+    setAvisosDeLaPropuesta([]);
     const r = await buscarEntreno(entrada);
     setEstado(r.ok ? { fase: "lista", busqueda: r.data } : { fase: "error", mensaje: r.error });
   }
@@ -336,6 +338,7 @@ export function PideUnEntreno({
     if (!r.ok) return setErrorDeLaIA(r.error);
     const d = r.data;
     if (d.tipo === "fallo") setErrorDeLaIA(d.error || "La IA no ha propuesto nada.");
+    if (d.porLesion?.length) setAvisosDeLaPropuesta(d.porLesion);
     if (d.propuesta) {
       const id = siguienteId.current++;
       setPropuestas((ps) => [{ id, propuesta: d.propuesta! }, ...ps]);
@@ -354,6 +357,8 @@ export function PideUnEntreno({
 
   const busqueda = "busqueda" in estado ? estado.busqueda : undefined;
   const filas = busqueda?.filas ?? [];
+  // Lo que su lesión dice de lo pedido y de lo propuesto (avisos: él decide).
+  const avisosPorLesion = [...new Set([...(busqueda?.porLesion ?? []), ...avisosDeLaPropuesta])];
   const sePuedeBuscar = texto.trim().length > 0 && !pedido.falta.includes("disciplina") && !pedido.falta.includes("zona");
   // Visible sin haber buscado: con deporte y zona en el texto ya se puede pedir.
   // En el agua, además, con los metros (o el trabajo dicho): sin ellos se preguntan.
@@ -423,6 +428,16 @@ export function PideUnEntreno({
         <p role="alert" className="text-sm text-destructive">
           {errorDeLaIA}
         </p>
+      ) : null}
+
+      {avisosPorLesion.length > 0 ? (
+        <ul aria-label="Por lesión" className="flex flex-col gap-1">
+          {avisosPorLesion.map((a) => (
+            <li key={a} className="rounded bg-rose-500/10 px-2 py-1 text-xs text-rose-900 dark:text-rose-100" data-por-lesion>
+              {a}
+            </li>
+          ))}
+        </ul>
       ) : null}
 
       {pedido.fuerza && sesionDeFuerza ? (

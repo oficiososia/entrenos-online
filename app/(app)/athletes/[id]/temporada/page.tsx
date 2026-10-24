@@ -2,6 +2,8 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft } from "lucide-react";
 
+import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
+
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
@@ -206,6 +208,7 @@ export default async function TemporadaDelAtletaPage({
           ) : null
         }
       />
+      {leido.estado === "ok" ? <BannerDeLesion athleteId={id} /> : null}
       {leido.estado === "error" ? (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
           <p className="font-medium text-destructive">No se pudo leer el mapa del atleta</p>
