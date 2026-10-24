@@ -1,0 +1,284 @@
+import "server-only";
+
+/**
+ * LA TRAÍDA AUTOMÁTICA de intervals.icu: lo que corre SIN sesión de usuario —
+ * el cron de Vercel (`app/api/cron/intervals/route.ts`) y el webhook de
+ * intervals.icu (`app/api/intervals/webhook/route.ts`).
+ *
+ * Sin sesión, la RLS no deja escribir nada, y la app no usa la clave de
+ * servicio en runtime (a propósito: `lib/supabase/no-service-role-in-runtime.test.ts`).
+ * Por eso se guarda por las RPC SECURITY DEFINER con secreto de la migración
+ * `20261024170000_icu_traida_automatica.sql` (`icu_traida_*`), que validan el
+ * secreto `ICU_TRAIDA_DB_SECRET` contra su sha256 en `private.webhook_secrets`.
+ *
+ * Lo que hace es lo mismo que el botón (`traer-actividades.ts`) y con las
+ * mismas piezas: `fetchIcuActivities`/`deActividadIcu` para traer y mapear,
+ * `esDeStrava` para descartar lo que vino de Strava, y la lectura única
+ * (`leerActividades`) para contar. Dos diferencias, las dos por no tener
+ * sesión:
+ *
+ *  · **La carga cuenta en el acto con la de intervals.icu** (`icu_training_load`,
+ *    `TSS_RESPALDO_CARGA_INTERVALS`): el recálculo con NUESTROS umbrales
+ *    (`backfillTssForAthlete`) lee umbrales por la RLS y aquí no se puede. Se
+ *    hace al pulsar «Traer actividades» o «Recalcular TSS».
+ *  · **Sin streams**: el detalle pesado lo trae el botón.
+ *
+ * La credencial es la clave del entrenador (`INTERVALS_ICU_API_KEY`): sin
+ * sesión no se puede leer el token OAuth de cada atleta (su RPC comprueba
+ * quién pregunta). Vale para todo atleta que haya aceptado al entrenador como
+ * coach EN intervals.icu.
+ *
+ * Idempotente: cada actividad se guarda por su id (`on conflict`), y dos
+ * pasadas del cron no se pisan (`icu_traida_turno`). Un atleta que falla no
+ * tumba a los demás: su fallo va en su línea del resultado.
+ */
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database, Json } from "@/lib/database.types";
+import { deActividadIcu, fetchIcuActivities, type IcuActividadTraida, type RawIcuActivity } from "@/lib/intervals/activities";
+import type { IcuCredential } from "@/lib/intervals/auth";
+import { icuGet } from "@/lib/intervals/http";
+import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
+
+/** El cliente sin sesión (anon): solo llama a las RPC con secreto. */
+type ClienteSinSesion = Pick<SupabaseClient<Database>, "rpc">;
+
+/** Días hacia atrás del cron: cubre un fin de semana sin traer y una corrección tardía. */
+export const DIAS_DEL_CRON = 7;
+/** Vida del turno del cron, en segundos (más que su `maxDuration`). */
+export const TURNO_S = 15 * 60;
+
+/** Compara el secreto en tiempo constante (no da pistas por lo que tarda). Pura. */
+export function secretoValido(recibido: string | null | undefined, esperado: string | null | undefined): boolean {
+  if (!recibido || !esperado) return false;
+  const a = new TextEncoder().encode(recibido);
+  const b = new TextEncoder().encode(esperado);
+  let diferencia = a.length ^ b.length;
+  const n = Math.max(a.length, b.length);
+  for (let i = 0; i < n; i++) diferencia |= (a[i] ?? 0) ^ (b[i] ?? 0);
+  return diferencia === 0;
+}
+
+/** Lo traído → lo que reciben las RPC (filas de `intervals_activities` y sus zonas). Pura. */
+export function filasParaGuardar(traidas: readonly IcuActividadTraida[]): {
+  filas: Array<Record<string, unknown>>;
+  zonas: Array<Record<string, unknown>>;
+} {
+  return {
+    filas: traidas.map((t) => ({ ...t.fila, ...t.extra })),
+    zonas: traidas
+      .filter((t) => t.zonas.hr_zone_buckets || t.zonas.power_zone_buckets || t.zonas.pace_zone_times)
+      .map((t) => ({ activity_id: t.fila.id, ...t.zonas })),
+  };
+}
+
+export type ResultadoDelAtleta =
+  | { athleteId: string; ok: true; recibidas: number; deStrava: number; guardadas: number }
+  | { athleteId: string; ok: false; motivo: string };
+
+/** Guarda lo traído de un atleta por la RPC. `guardadas` = filas escritas. */
+async function guardar(
+  supabase: ClienteSinSesion,
+  secreto: string,
+  athleteId: string,
+  traidas: readonly IcuActividadTraida[],
+): Promise<{ ok: true; guardadas: number } | { ok: false; motivo: string }> {
+  if (traidas.length === 0) return { ok: true, guardadas: 0 };
+  const { filas, zonas } = filasParaGuardar(traidas);
+  const { data, error } = await supabase.rpc("icu_traida_guardar", {
+    p_secret: secreto,
+    p_athlete_id: athleteId,
+    p_filas: filas as unknown as Json,
+    p_zonas: zonas as unknown as Json,
+  });
+  if (error) return { ok: false, motivo: `base: ${error.message}` };
+  return { ok: true, guardadas: typeof data === "number" ? data : traidas.length };
+}
+
+/** Trae y guarda la ventana de UN atleta. Nunca lanza. */
+export async function traerDelAtletaSinSesion(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  athleteId: string;
+  icuAthleteId: string;
+  credential: IcuCredential;
+  dias?: number;
+  hoy?: Date;
+  fetchImpl?: typeof fetch;
+}): Promise<ResultadoDelAtleta> {
+  const { athleteId } = input;
+  try {
+    const ventana = ventanaDeDias(input.hoy ?? new Date(), input.dias ?? DIAS_DEL_CRON);
+    const traida = await fetchIcuActivities({
+      icuAthleteId: input.icuAthleteId,
+      athleteId,
+      credential: input.credential,
+      oldest: ventana.oldest,
+      newest: ventana.newest,
+      fetchImpl: input.fetchImpl,
+    });
+    if (!traida.ok) return { athleteId, ok: false, motivo: `intervals.icu: ${traida.message}` };
+    const propias = traida.data.filter((t) => !esDeStrava(t));
+    const g = await guardar(input.supabase, input.secreto, athleteId, propias);
+    if (!g.ok) return { athleteId, ok: false, motivo: g.motivo };
+    return {
+      athleteId,
+      ok: true,
+      recibidas: traida.data.length,
+      deStrava: traida.data.length - propias.length,
+      guardadas: g.guardadas,
+    };
+  } catch (e) {
+    return { athleteId, ok: false, motivo: e instanceof Error ? e.message : "error desconocido" };
+  }
+}
+
+export type ResultadoDelCron =
+  | { ok: true; atletas: ResultadoDelAtleta[] }
+  | { ok: false; motivo: "ocupado" | "base"; mensaje: string };
+
+/**
+ * Una pasada del cron: todos los atletas emparejados, uno a uno (la cuota de
+ * su API es por usuario y día; en serie no se dispara), con el turno tomado.
+ */
+export async function pasadaDelCron(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  credential: IcuCredential;
+  dias?: number;
+  hoy?: Date;
+  fetchImpl?: typeof fetch;
+}): Promise<ResultadoDelCron> {
+  const { supabase, secreto } = input;
+  const turno = await supabase.rpc("icu_traida_turno", { p_secret: secreto, p_segundos: TURNO_S });
+  if (turno.error) return { ok: false, motivo: "base", mensaje: turno.error.message };
+  if (turno.data !== true) return { ok: false, motivo: "ocupado", mensaje: "Otra pasada sigue en marcha." };
+
+  try {
+    const lista = await supabase.rpc("icu_traida_atletas", { p_secret: secreto });
+    if (lista.error) return { ok: false, motivo: "base", mensaje: lista.error.message };
+    const atletas = (Array.isArray(lista.data) ? lista.data : []) as Array<{ athlete_id: string; icu_athlete_id: string }>;
+
+    const resultados: ResultadoDelAtleta[] = [];
+    for (const a of atletas) {
+      const r = await traerDelAtletaSinSesion({
+        supabase,
+        secreto,
+        athleteId: a.athlete_id,
+        icuAthleteId: a.icu_athlete_id,
+        credential: input.credential,
+        dias: input.dias,
+        hoy: input.hoy,
+        fetchImpl: input.fetchImpl,
+      });
+      if (!r.ok) console.error("[icu.cron]", a.athlete_id, r.motivo);
+      resultados.push(r);
+    }
+    return { ok: true, atletas: resultados };
+  } finally {
+    const { error } = await supabase.rpc("icu_traida_turno", { p_secret: secreto, p_segundos: 0, p_soltar: true });
+    if (error) console.error("[icu.cron] soltar el turno", error.message);
+  }
+}
+
+/* ----------------------------------------------------------- El webhook */
+
+/**
+ * Lo que manda intervals.icu (su cookbook del foro, leído el 24-oct-2026):
+ * `{ secret, events: [{ athlete_id, type, timestamp, activity? }] }`.
+ */
+export interface CuerpoWebhookIcu {
+  secret?: unknown;
+  events?: unknown;
+}
+
+interface EventoIcu {
+  athlete_id?: unknown;
+  type?: unknown;
+  activity?: unknown;
+}
+
+/** Los eventos que traen o anuncian una actividad nueva o rehecha. */
+export const EVENTOS_DE_ACTIVIDAD: readonly string[] = ["ACTIVITY_UPLOADED", "ACTIVITY_ANALYZED"];
+
+/** Las actividades a guardar de un cuerpo de webhook, por atleta de intervals.icu. Pura. */
+export function actividadesDelWebhook(cuerpo: CuerpoWebhookIcu): Array<{
+  icuAthleteId: string;
+  /** La actividad si vino dentro; si no, su id para pedirla. */
+  actividad: RawIcuActivity | null;
+  actividadId: string | null;
+}> {
+  const eventos = Array.isArray(cuerpo.events) ? (cuerpo.events as EventoIcu[]) : [];
+  const out: Array<{ icuAthleteId: string; actividad: RawIcuActivity | null; actividadId: string | null }> = [];
+  const vistas = new Set<string>();
+  for (const e of eventos) {
+    if (typeof e?.type !== "string" || !EVENTOS_DE_ACTIVIDAD.includes(e.type)) continue;
+    const atleta = typeof e.athlete_id === "string" ? e.athlete_id.trim() : typeof e.athlete_id === "number" ? `i${e.athlete_id}` : "";
+    if (!atleta) continue;
+    const act = e.activity && typeof e.activity === "object" ? (e.activity as RawIcuActivity) : null;
+    const id = act && (typeof act.id === "string" || typeof act.id === "number") ? String(act.id) : null;
+    // UPLOADED y ANALYZED de la misma actividad llegan juntos a menudo: una vez basta.
+    const clave = `${atleta}|${id ?? "?"}`;
+    if (id && vistas.has(clave)) continue;
+    vistas.add(clave);
+    out.push({ icuAthleteId: atleta, actividad: act && act.start_date_local ? act : null, actividadId: id });
+  }
+  return out;
+}
+
+/**
+ * Procesa un webhook YA verificado: cada actividad se resuelve a nuestro
+ * atleta, se completa si vino sin datos (`GET /api/v1/activity/{id}`) y se
+ * guarda. Devuelve una línea por actividad; nunca lanza.
+ */
+export async function procesarWebhook(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  credential: IcuCredential | null;
+  cuerpo: CuerpoWebhookIcu;
+  fetchImpl?: typeof fetch;
+}): Promise<Array<{ actividadId: string | null; ok: boolean; motivo?: string }>> {
+  const out: Array<{ actividadId: string | null; ok: boolean; motivo?: string }> = [];
+  for (const a of actividadesDelWebhook(input.cuerpo)) {
+    try {
+      const res = await input.supabase.rpc("icu_traida_resolver", {
+        p_secret: input.secreto,
+        p_icu_athlete_id: a.icuAthleteId,
+      });
+      if (res.error) {
+        out.push({ actividadId: a.actividadId, ok: false, motivo: `base: ${res.error.message}` });
+        continue;
+      }
+      const athleteId = typeof res.data === "string" ? res.data : null;
+      if (!athleteId) {
+        out.push({ actividadId: a.actividadId, ok: false, motivo: "atleta desconocido" });
+        continue;
+      }
+
+      let raw = a.actividad;
+      if (!raw && a.actividadId && input.credential) {
+        const r = await icuGet<RawIcuActivity>(
+          `/api/v1/activity/${encodeURIComponent(a.actividadId)}`,
+          input.credential,
+          input.fetchImpl,
+        );
+        raw = r.ok ? r.data : null;
+      }
+      const traida = raw ? deActividadIcu(raw, athleteId) : null;
+      if (!traida) {
+        out.push({ actividadId: a.actividadId, ok: false, motivo: "sin datos de la actividad" });
+        continue;
+      }
+      if (esDeStrava(traida)) {
+        out.push({ actividadId: a.actividadId, ok: true, motivo: "de Strava: no se guarda" });
+        continue;
+      }
+      const g = await guardar(input.supabase, input.secreto, athleteId, [traida]);
+      out.push(g.ok ? { actividadId: a.actividadId, ok: true } : { actividadId: a.actividadId, ok: false, motivo: g.motivo });
+    } catch (e) {
+      out.push({ actividadId: a.actividadId, ok: false, motivo: e instanceof Error ? e.message : "error" });
+    }
+  }
+  return out;
+}

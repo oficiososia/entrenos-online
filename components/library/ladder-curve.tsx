@@ -7,7 +7,7 @@
  *
  * SVG inline, sin librería de gráficos (ver el informe de la tarea): el
  * proyecto no tiene ninguna en `package.json` y ya resuelve así sus otras
- * gráficas (components/strava/*, components/usage/*). Para una curva de 10
+ * gráficas (components/carga/*, components/usage/*). Para una curva de 10
  * puntos, meter recharts (~90 kB) sería pagar un peaje por nada.
  *
  * La aritmética (normalizado, recta ideal, salto, desviación, huecos) NO vive

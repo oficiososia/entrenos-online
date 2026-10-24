@@ -4,7 +4,7 @@
  * (y, para la pasada en seco, en la fila que lee `lib/actividades/fusion.ts`).
  *
  * Lo llaman `sesiones-core.ts` (que las inserta) y `cruce.ts` (que, antes de
- * escribir nada, las pone frente a Strava e intervals.icu con las MISMAS reglas
+ * escribir nada, las pone frente a intervals.icu con las MISMAS reglas
  * que usará la lectura real). Puro.
  *
  * ## Unidades (medidas el 14-oct-2026 sobre dos temporadas reales)

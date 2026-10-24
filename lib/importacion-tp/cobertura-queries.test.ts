@@ -36,7 +36,6 @@ function baseDeDatos(): BdFalsa {
       { id: "w3", microcycle_id: "s2-1012", scheduled_date: "2026-10-13", status: "completed" },
       { id: "w4", microcycle_id: "s2-1019", scheduled_date: "2026-10-25", status: "planned" },
     ],
-    strava_activities: [],
     intervals_activities: [],
     trainingpeaks_activities: [
       { id: "t1", athlete_id: "a1", huella: "h1", importacion_id: "imp", workout_day: "2026-10-01", start_date_local: "2026-10-01T00:00:00+00:00", sport_type: "Run", moving_time_s: 3600, datos: {} },

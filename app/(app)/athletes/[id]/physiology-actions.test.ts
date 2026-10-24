@@ -54,7 +54,6 @@ function preparar(fisiologia: Fila | null): BdFalsa {
     athletes: [{ id: ATLETA, coach_id: "coach-1" }],
     athlete_physiology: fisiologia ? [{ athlete_id: ATLETA, ...fisiologia }] : [],
     athlete_field_history: [],
-    strava_activities: [],
     intervals_activities: [],
     trainingpeaks_activities: [sesionTp("tp-1", "2026-03-01"), sesionTp("tp-2", "2026-03-02")],
   });

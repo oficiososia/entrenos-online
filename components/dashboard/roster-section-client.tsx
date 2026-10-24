@@ -90,7 +90,7 @@ export function RosterSectionClient({
               del arreglo. */}
           {rows.length > 0 && (
             <p className="mt-3 text-xs text-muted-foreground">
-              TSB y CTL se recalculan en vivo desde sus actividades (Strava o intervals.icu).
+              TSB y CTL se recalculan en vivo desde sus actividades (intervals.icu y lo importado de TrainingPeaks).
               El PMC guardado de cada atleta —el que suma las correcciones a
               mano del entrenador— vive en su pestaña «Análisis y carga».
             </p>

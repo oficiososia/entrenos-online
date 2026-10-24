@@ -22,7 +22,7 @@ import {
   type FormaDeLaSemana,
   type LoHechoDeLaSemana,
 } from "@/lib/periodization/resumen-de-la-semana";
-import { volumenesDelPlan } from "@/lib/strava/volumenes";
+import { volumenesDelPlan } from "@/lib/carga/volumenes";
 import { cn } from "@/lib/utils";
 
 /**

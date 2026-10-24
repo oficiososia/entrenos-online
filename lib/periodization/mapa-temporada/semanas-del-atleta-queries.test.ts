@@ -23,7 +23,7 @@ vi.mock("@/lib/periodization/contexto-de-semana-queries", () => ({
 
 const leerHecho = vi.fn(async (..._a: unknown[]) => ({ estado: "ok" as const, porLunes: {} }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: async () => ({}) }));
-vi.mock("@/lib/strava/volumenes-queries", () => ({
+vi.mock("@/lib/carga/volumenes-queries", () => ({
   leerLoHechoDeLasSemanas: (...a: unknown[]) => leerHecho(...a),
 }));
 

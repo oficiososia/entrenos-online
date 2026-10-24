@@ -18,11 +18,13 @@ const tp = (n: number, dia: string, maxHr: number | null, sport = "Run"): Fila =
   max_heartrate: maxHr,
 });
 
-const strava = (id: number, dia: string, maxHr: number | null): Fila => ({
-  id,
+/** Una sesión viva (intervals.icu). */
+const viva = (id: number, dia: string, maxHr: number | null): Fila => ({
+  id: `i${id}`,
   athlete_id: ATLETA,
+  source: "GARMIN_CONNECT",
   start_date_local: `${dia}T07:00:00+00:00`,
-  sport_type: "Ride",
+  type: "Ride",
   moving_time_s: 3600,
   max_heartrate: maxHr,
   matched_assignment_id: null,
@@ -52,7 +54,6 @@ afterEach(() => vi.restoreAllMocks());
 describe("leerFcDelHistorico", () => {
   it("lee TrainingPeaks importado: la ventana acaba en su última sesión y la propuesta sale", async () => {
     const bd = new BdFalsa({
-      strava_activities: [],
       intervals_activities: [],
       trainingpeaks_activities: historicoImportado(),
     });
@@ -68,10 +69,9 @@ describe("leerFcDelHistorico", () => {
     expect(p).toMatchObject({ disciplina: "carrera", sesiones: 10, maxHr: { estado: "proponer", lpm: 188 }, hasta: "2026-06-30" });
   });
 
-  it("las tres fuentes: lo último puede ser de Strava, y su pulso cuenta", async () => {
+  it("las dos fuentes: lo último puede ser de intervals.icu, y su pulso cuenta", async () => {
     const bd = new BdFalsa({
-      strava_activities: [strava(1, "2026-10-10", 170)],
-      intervals_activities: [],
+      intervals_activities: [viva(1, "2026-10-10", 170)],
       trainingpeaks_activities: historicoImportado(),
     });
     const r = await leerFcDelHistorico(bd.cliente(), ATLETA);
@@ -82,13 +82,13 @@ describe("leerFcDelHistorico", () => {
   });
 
   it("sin actividades: ni ventana ni lectura de más", async () => {
-    const bd = new BdFalsa({ strava_activities: [], intervals_activities: [], trainingpeaks_activities: [] });
+    const bd = new BdFalsa({ intervals_activities: [], trainingpeaks_activities: [] });
     const r = await leerFcDelHistorico(bd.cliente(), ATLETA);
     expect(r).toEqual({ ok: true, ultimaActividad: null, actividades: [] });
   });
 
   it("un fallo de lectura se devuelve: no es «no hay histórico»", async () => {
-    const bd = new BdFalsa({ strava_activities: [], intervals_activities: [], trainingpeaks_activities: historicoImportado() });
+    const bd = new BdFalsa({ intervals_activities: [], trainingpeaks_activities: historicoImportado() });
     bd.fallar("trainingpeaks_activities", "select", { message: "boom" });
     const r = await leerFcDelHistorico(bd.cliente(), ATLETA);
     expect(r.ok).toBe(false);

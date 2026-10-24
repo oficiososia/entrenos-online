@@ -8,7 +8,7 @@
  *     Z1-Z8 (`lib/zones.ts` vía `lib/athletes/zones-queries.ts`). Ciclismo en
  *     W/kg (relativo al peso, coherente con `zone_definitions.pct_*`).
  *   - `athlete_physiology` (una fila por atleta) — alimenta TSS/PMC
- *     (`lib/strava/metrics.ts` vía `lib/strava/metrics-sql.ts`). Ciclismo en
+ *     (`lib/actividades/metrics.ts` vía `lib/actividades/metrics-sql.ts`). Ciclismo en
  *     vatios ABSOLUTOS (Strava reporta potencia normalizada en W, no W/kg).
  *
  * Natación/carrera son la MISMA cantidad física (segundos de ritmo) en ambas
@@ -230,7 +230,7 @@ export function physiologyTrasDescartar(input: {
  *   - "otro": lleva un valor que no es el umbral del entrenador ni una
  *     propuesta pendiente (un dato viejo).
  *   - "nada": el espejo está vacío; la carga cae a la FC umbral, si la hay
- *     (`computeTSS`, `lib/strava/metrics.ts`).
+ *     (`computeTSS`, `lib/actividades/metrics.ts`).
  * `valor` va en la moneda del espejo (s/100 m, s/km o vatios).
  */
 export interface CargaDeLaDisciplina {
@@ -408,7 +408,7 @@ export interface MissingPhysiologyItem {
 /**
  * Las disciplinas cuyo TSS NO se puede calcular con lo que hay en
  * `athlete_physiology`. Es POR DISCIPLINA porque así calcula `computeTSS`
- * (`lib/strava/metrics.ts`): cada una con su umbral y, si falta, con la FC
+ * (`lib/actividades/metrics.ts`): cada una con su umbral y, si falta, con la FC
  * umbral de RESPALDO —natación CSS → FC, bici FTP en vatios → FC, carrera
  * ritmo → FC—. Una disciplina con su umbral tiene carga aunque no haya FC, y
  * con la FC umbral las tres la tienen.

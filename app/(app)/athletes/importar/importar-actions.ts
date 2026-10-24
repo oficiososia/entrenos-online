@@ -49,8 +49,8 @@ import { CUENTA_DE_ENTRENOS_VACIA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEn
 import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
 import { calcularUmbralesDelImportado, type ResultadoUmbralesDelImportado } from "@/lib/importacion-tp/umbrales-core";
 import type { EntrenoAEnviar } from "@/lib/importacion-tp/pasada-entrenos";
-import { leerMmpGuardada } from "@/lib/strava/mmp-guardada";
-import { leerRitmoGuardado } from "@/lib/strava/picos-de-carrera";
+import { leerMmpGuardada } from "@/lib/actividades/mmp-guardada";
+import { leerRitmoGuardado } from "@/lib/carga/picos-de-carrera";
 import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
 import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 

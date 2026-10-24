@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { agruparFuentes, emparejarTp, resolverActividades, type FilaIntervals, type FilaStrava, type FilaTp as FilaDeFuente } from "@/lib/actividades/fusion";
-import type { PhysiologyThresholds } from "@/lib/strava/metrics";
+import { agruparFuentes, emparejarTp, resolverActividades, type FilaIntervals, type FilaTp as FilaDeFuente } from "@/lib/actividades/fusion";
+import type { PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { columnasDeActividad, filaParaLaFusion } from "./actividad-de-fila";
-import { cruzar, vivaDeGrupo, type DatosDelCruce, type SesionNueva, type VivaDelRango } from "./cruce";
+import { cruzar, vivaDeActividad, type DatosDelCruce, type SesionNueva, type VivaDelRango } from "./cruce";
 import type { FilaTp, Hecho } from "./filas";
 
 const SIN_UMBRALES: PhysiologyThresholds = { ftpWatts: null, thresholdHr: null, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
@@ -56,10 +56,9 @@ describe("cruzar — se funden, entran solas, ya estaban no llegan aquí", () =>
   });
 
   it("usa la MISMA regla que la lectura real: el resultado coincide con `emparejarTp` sobre las filas de verdad", () => {
-    // Strava (con Strava e intervals.icu de la misma sesión) y dos de TP el mismo día: gana la de duración más cercana.
-    const strava = { id: 9, athlete_id: "a1", start_date_local: "2026-04-02T07:00:00+00:00", sport_type: "Run", moving_time_s: 3600 } as FilaStrava;
-    const icu = { id: "i9", athlete_id: "a1", source: "COROS", start_date_local: "2026-04-02T07:01:00", type: "Run", moving_time_s: 3590, matched_strava_id: null } as FilaIntervals;
-    const grupos = agruparFuentes([strava], [icu]);
+    // Una de intervals.icu y dos de TP el mismo día: gana la de duración más cercana.
+    const icu = { id: "i9", athlete_id: "a1", source: "COROS", start_date_local: "2026-04-02T07:01:00", type: "Run", moving_time_s: 3590 } as FilaIntervals;
+    const grupos = agruparFuentes([icu]);
     const cercana = nueva("2026-04-02", "Run", { duracionH: 1.0 });
     const lejana = nueva("2026-04-02", "Run", { duracionH: 1.08 });
 
@@ -68,13 +67,13 @@ describe("cruzar — se funden, entran solas, ya estaban no llegan aquí", () =>
     );
     const real = emparejarTp(grupos, tp);
 
-    const r = cruzar([cercana, lejana], datos(grupos.flatMap((g) => vivaDeGrupo(g) ?? [])));
+    const r = cruzar([cercana, lejana], datos(resolverActividades([icu]).flatMap((a) => vivaDeActividad(a) ?? [])));
     expect(r.fundidas).toBe([...real.values()].filter((g) => g != null).length);
     expect(r.fundidas).toBe(1);
     expect(r.solas).toBe(1);
 
     // Y la lectura real las deja en una sola actividad fundida + una sola.
-    const a = resolverActividades([strava], [icu], tp);
+    const a = resolverActividades([icu], tp);
     expect(a).toHaveLength(2);
   });
 

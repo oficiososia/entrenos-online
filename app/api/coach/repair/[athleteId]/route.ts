@@ -1,9 +1,9 @@
 /**
  * POST /api/coach/repair/[athleteId]: relanza el emparejado automático de las
- * actividades del atleta (de Strava y de intervals.icu) con sus sesiones, sobre
+ * actividades del atleta (de intervals.icu) con sus sesiones, sobre
  * las no emparejadas a mano (`reEmparejarActividades`, lib/actividades).
  *
- * Lo llama por fetch components/strava/activities-table.tsx.
+ * Lo llama por fetch components/carga/activities-table.tsx.
  */
 
 import { NextResponse, type NextRequest } from "next/server";

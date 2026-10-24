@@ -1,0 +1,133 @@
+// ESPEJO de entrenos-atleta/lib/intervals-icu/detalle.ts — idéntico salvo los imports (`@/lib/intervals/…` aquí, `@/lib/intervals-icu/…` allí). Un arreglo aquí debe llevarse allí (y al revés).
+import "server-only";
+
+/**
+ * El DETALLE de una actividad de intervals.icu: sus streams (las series por
+ * segundo del reloj) y sus intervalos/vueltas. Cada uno es una llamada a su
+ * API por actividad, así que la traída los pide solo para las más recientes
+ * que aún no los tienen, y el detalle de la actividad los pide si faltan.
+ *
+ *   GET /api/v1/activity/{id}/streams?types=…  → [{ type, data }]
+ *   GET /api/v1/activity/{id}/intervals        → { icu_intervals: […] }
+ *
+ * Los streams se compactan a 1 s con el compactador común
+ * (`lib/actividades/streams.ts`) y las vueltas se traducen a la forma común
+ * (`lap_index`, `distance`, `moving_time`…) que leen la curva de potencia, el
+ * sparkline, la gráfica y la tabla de vueltas. Se guardan en `intervals_activity_details` (migración
+ * 20261013100000); sin ella, se avisa y no pasa nada más.
+ *
+ * Lo llaman la traída (`app/api/intervals-icu/sync/route.ts`) y el detalle de
+ * la actividad (`app/(app)/actividades/[id]/page.tsx`).
+ */
+
+import { icuGet } from "@/lib/intervals/http";
+import type { IcuCredential } from "@/lib/intervals/auth";
+import { compactarStreams, type StreamsCompactos } from "@/lib/actividades/streams";
+import { esFaltaDeEsquema, type ClienteActividades } from "@/lib/actividades/leer";
+import type { Json, TablesInsert } from "@/lib/database.types";
+
+/** Las series que se piden (las que guardamos, más el tiempo). */
+const TIPOS_STREAM = ["time", "heartrate", "watts", "velocity_smooth", "altitude", "cadence", "grade_smooth"];
+
+interface StreamIcu {
+  type?: unknown;
+  data?: unknown;
+}
+
+interface IntervaloIcu {
+  [k: string]: unknown;
+}
+
+function num(v: unknown): number | null {
+  return typeof v === "number" && Number.isFinite(v) ? v : null;
+}
+
+/** Sus streams (`[{type, data}]`) → compactados a 1 s. `null` si no hay tiempo. */
+export function compactarStreamsIcu(streams: readonly StreamIcu[]): StreamsCompactos | null {
+  const crudo: Record<string, Array<number | null>> = {};
+  for (const s of streams) {
+    if (typeof s?.type !== "string" || !Array.isArray(s.data)) continue;
+    crudo[s.type] = (s.data as unknown[]).map((v) => num(v));
+  }
+  return compactarStreams(crudo);
+}
+
+/** Sus intervalos → vueltas con la forma común (`lap_index`, `distance`…). */
+export function intervalosComoVueltas(intervalos: readonly IntervaloIcu[]): Array<Record<string, unknown>> {
+  return intervalos.map((iv, i) => ({
+    lap_index: i + 1,
+    name: typeof iv.label === "string" && iv.label ? iv.label : `Intervalo ${i + 1}`,
+    distance: num(iv.distance) ?? 0,
+    moving_time: num(iv.moving_time) ?? 0,
+    elapsed_time: num(iv.elapsed_time),
+    average_speed: num(iv.average_speed),
+    max_speed: num(iv.max_speed),
+    average_heartrate: num(iv.average_heartrate),
+    max_heartrate: num(iv.max_heartrate),
+    average_cadence: num(iv.average_cadence),
+    average_watts: num(iv.average_watts),
+    weighted_average_watts: num(iv.weighted_average_watts),
+    total_elevation_gain: num(iv.total_elevation_gain),
+    start_index: num(iv.start_index),
+    end_index: num(iv.end_index),
+    // Lo suyo, por si sirve: el tipo (WORK/RECOVERY) y la zona que asignan.
+    tipo_intervals: typeof iv.type === "string" ? iv.type : null,
+    zona_intervals: num(iv.zone),
+  }));
+}
+
+export type ResultadoDetalleIcu =
+  | { ok: true; streams: boolean; vueltas: boolean }
+  | { ok: false; motivo: "sin-migracion" | "api" | "base"; mensaje: string };
+
+/**
+ * Trae streams e intervalos de UNA actividad de intervals.icu y los guarda en
+ * su detalle (sin tocar las zonas, que se guardan al traer la actividad). El
+ * pico de potencia (`max_watts`), que su modelo de actividad no da, sale de
+ * los streams.
+ */
+export async function traerDetalleIcu(input: {
+  supabase: ClienteActividades;
+  icuActivityId: string;
+  credential: IcuCredential;
+  fetchImpl?: typeof fetch;
+}): Promise<ResultadoDetalleIcu> {
+  const { supabase, icuActivityId, credential, fetchImpl } = input;
+  const id = encodeURIComponent(icuActivityId);
+
+  const [rs, ri] = await Promise.all([
+    icuGet<StreamIcu[]>(`/api/v1/activity/${id}/streams?types=${TIPOS_STREAM.join(",")}`, credential, fetchImpl),
+    icuGet<{ icu_intervals?: IntervaloIcu[] }>(`/api/v1/activity/${id}/intervals`, credential, fetchImpl),
+  ]);
+  if (!rs.ok && !ri.ok) return { ok: false, motivo: "api", mensaje: rs.message };
+
+  const streams = rs.ok && Array.isArray(rs.data) ? compactarStreamsIcu(rs.data) : null;
+  const vueltas =
+    ri.ok && Array.isArray(ri.data?.icu_intervals) && ri.data.icu_intervals.length > 0
+      ? intervalosComoVueltas(ri.data.icu_intervals)
+      : null;
+
+  const fila: TablesInsert<"intervals_activity_details"> = { activity_id: icuActivityId, updated_at: new Date().toISOString() };
+  if (streams) fila.streams = streams as unknown as Json;
+  if (vueltas) fila.laps = vueltas as unknown as Json;
+
+  const { error } = await supabase.from("intervals_activity_details").upsert(fila, { onConflict: "activity_id" });
+  if (error) {
+    if (esFaltaDeEsquema(error)) {
+      return { ok: false, motivo: "sin-migracion", mensaje: "intervals_activity_details no existe (migración 20261013100000)." };
+    }
+    console.error("[icu.detalle] upsert", icuActivityId, error);
+    return { ok: false, motivo: "base", mensaje: error.message };
+  }
+
+  const pico = streams?.watts?.reduce((m, w) => (Number.isFinite(w) && w > m ? w : m), 0) ?? 0;
+  if (pico > 0) {
+    const { error: e2 } = await supabase
+      .from("intervals_activities")
+      .update({ max_watts: Math.round(pico) })
+      .eq("id", icuActivityId);
+    if (e2 && !esFaltaDeEsquema(e2)) console.warn("[icu.detalle] max_watts", icuActivityId, e2.message);
+  }
+
+  return { ok: true, streams: !!streams, vueltas: !!vueltas };
+}

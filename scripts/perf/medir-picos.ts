@@ -12,10 +12,10 @@
 import fs from "node:fs";
 import { createClient } from "@supabase/supabase-js";
 
-import { fetchAthletePicos, fetchPicosDeTodosLosPeriodos } from "@/lib/strava/coach-queries";
+import { fetchAthletePicos, fetchPicosDeTodosLosPeriodos } from "@/lib/carga/coach-queries";
 import { leerActividades } from "@/lib/actividades/leer";
-import { PRESETS_PICOS, rangoDePicos } from "@/lib/strava/periodo-picos";
-import { rangoDelPreset } from "@/lib/strava/periodo-curva";
+import { PRESETS_PICOS, rangoDePicos } from "@/lib/carga/periodo-picos";
+import { rangoDelPreset } from "@/lib/carga/periodo-curva";
 import { fetchConTiempos } from "@/lib/supabase/tiempos";
 import { STORAGE_STATE } from "../../tests/helpers/cuenta";
 
@@ -56,7 +56,7 @@ async function main() {
     }
     console.log(`idénticos ${iguales}/${PRESETS_PICOS.length}`);
     const t2 = performance.now();
-    const l = await leerActividades(sb as never, { athleteIds: [athleteId], detalle: ["streams", "best_efforts"] });
+    const l = await leerActividades(sb as never, { athleteIds: [athleteId], detalle: ["streams"] });
     console.log(`(solo la lectura de actividades: ${Math.round(performance.now() - t2)} ms, ${l.ok ? l.actividades.length : l.error})`);
   }
 }

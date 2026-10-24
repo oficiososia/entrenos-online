@@ -13,7 +13,7 @@
  * ## El cruce con lo que el atleta ya tiene (F2b)
  *
  * Con `cruces` (lo que `cruce-core.ts` lee de cada atleta que ya existe: sus
- * sesiones vivas de Strava e intervals.icu y sus umbrales) cada tarjeta lleva
+ * sesiones vivas de intervals.icu y sus umbrales) cada tarjeta lleva
  * además `cruce`: cuántas sesiones nuevas se funden, cuántas entran solas y
  * cuántas de estas tendrán TSS (`cruce.ts`). Sin los datos de un atleta,
  * `cruce` es `null` (todavía no se han leído: la pantalla dice que está

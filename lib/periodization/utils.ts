@@ -243,7 +243,7 @@ export type AthleteFeeling = "very_bad" | "bad" | "normal" | "good" | "very_good
 
 /** Mismos textos/emojis que `entrenos-atleta` usa en su propia UI
  * (components/agenda/_shared.tsx `FEELING_LABEL`/`FEELING_EMOJI`) — duplicado
- * cross-repo deliberado (mismo patrón documentado en lib/strava/zones.ts),
+ * cross-repo deliberado (mismo patrón documentado en lib/actividades/zones.ts),
  * para que el coach vea exactamente el mismo vocabulario que eligió el
  * atleta al reportar. */
 const FEELING_META: Record<AthleteFeeling, { emoji: string; label: string }> = {

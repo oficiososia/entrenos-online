@@ -22,7 +22,7 @@ import { fetchPertenencia } from "@/lib/grupos/pertenencia";
 import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { restriccionesQueRigen } from "@/lib/athletes/injuries";
 import { diasDelAtleta, horasDelAtleta, origenDeHorasTexto } from "@/lib/periodization/horas-del-bloque";
-import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
+import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
 import {
   clampLimit,
   dbError,
@@ -126,7 +126,7 @@ function toGoalEvent(
 /**
  * El PMC de HOY (ctl/tsb) de cada atleta, calculado al vuelo con la MISMA
  * función que la ficha del entrenador, su motor y la app del atleta
- * (`getAthletePmcCompleto`, lib/strava/metrics-sql.ts). Antes se leía la
+ * (`getAthletePmcCompleto`, lib/actividades/metrics-sql.ts). Antes se leía la
  * última fila de `athlete_performance_history`, que solo se escribía al pulsar
  * «Recalcular PMC» y llevaba congelada desde el 29-ago.
  *

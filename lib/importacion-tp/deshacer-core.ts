@@ -124,8 +124,6 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
   coach_athlete_messages: "mensajes",
   group_slot_overrides: "excepciones del plan de su grupo",
   sugerencias_decisiones: "decisiones del sugeridor",
-  strava_athlete_meta: "datos de Strava",
-  strava_activities: "actividades de Strava",
   intervals_activities: "actividades de intervals.icu",
   trainingpeaks_activities: "actividades de TrainingPeaks",
   corpus_identidad: "días planificados de otra importación en el corpus",
@@ -138,7 +136,6 @@ export const TABLAS_QUE_CUELGAN: Readonly<Record<string, string>> = {
  */
 export const TABLAS_DEL_ATLETA: readonly string[] = [
   "intervals_icu_connections",
-  "strava_connections",
   "push_subscriptions",
 ];
 

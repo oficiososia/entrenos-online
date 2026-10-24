@@ -24,7 +24,7 @@ export const maxDuration = 300;
  * IMPORTAR DE TRAININGPEAKS — alta de atletas en bloque y, con los ZIP de
  * «Export Data», la pasada en seco de lo que traerían y su importación: las
  * sesiones hechas se guardan como actividades (tercera fuente), se funden con
- * las de Strava e intervals.icu y se calcula su TSS; los días planificados van
+ * las de intervals.icu y se calcula su TSS; los días planificados van
  * al corpus con sus temporadas. Sin párrafos que expliquen la pantalla.
  *
  * Tres pasos en UNA página (no un asistente de diálogos: en el iPad un diálogo

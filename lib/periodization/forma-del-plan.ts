@@ -16,7 +16,7 @@
  * `ok` lleva el estado del ancla (`formaDeHoy`: un ancla que no se pudo leer no
  * es un CTL desconocido) y los avisos que tocan a la forma.
  */
-import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { AnclaDeForma } from "@/lib/actividades/metrics";
 import type { FormaDeHoy } from "./ctl-de-hoy";
 import { lunesDe } from "./carga-del-plan";
 import { shiftIso } from "./utils";

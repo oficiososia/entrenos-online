@@ -12,7 +12,7 @@
  *    NOT NULL. Si el historial falla, la FC ya está guardada: se registra y se
  *    dice, no se deshace.
  * 3. **Recalcula el TSS** si cambió la FC UMBRAL (es el denominador del hrTSS,
- *    `lib/strava/metrics.ts`). La FC máxima no entra en ninguna fórmula de
+ *    `lib/actividades/metrics.ts`). La FC máxima no entra en ninguna fórmula de
  *    TSS: si solo cambia ella, no se recalcula nada. Antes guardar la FC desde
  *    la ficha no recalculaba y había que pulsar «Recalcular TSS».
  * 4. **Con fecha** (2026-10-16): el cambio deja su foto en el historial de

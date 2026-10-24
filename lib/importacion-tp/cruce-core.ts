@@ -1,6 +1,6 @@
 /**
  * LEER LO QUE CADA ATLETA YA TIENE (F2b + F4a) — los datos de la pasada en
- * seco: sus sesiones vivas del rango (Strava e intervals.icu), las huellas que
+ * seco: sus sesiones vivas del rango (intervals.icu), las huellas que
  * ya tiene importadas de TrainingPeaks (lo hecho y lo planificado del corpus) y
  * los umbrales de hoy.
  *
@@ -12,10 +12,9 @@
  * ## Qué viaja de vuelta
  *
  * Por sesión viva, solo `{ dia, deporte, duracionS }` (lo único que mira
- * `emparejarTp`: `vivaDeGrupo` en `cruce.ts`, con la misma prioridad Strava →
- * intervals.icu), no decenas de campos. Las sesiones vivas salen de
- * `leerGruposVivos` (`lib/actividades/leer.ts`): la MISMA lectura y la MISMA
- * detección de «misma sesión» que usa el resto de la app.
+ * `emparejarTp`: `vivaDeActividad` en `cruce.ts`), no decenas de campos. Las
+ * sesiones vivas salen de `leerActividades` (`lib/actividades/leer.ts`): la
+ * MISMA lectura que usa el resto de la app.
  *
  * ## Un fallo se dice, no se vuelve «no tiene nada»
  *
@@ -41,12 +40,12 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { leerGruposVivos, type ClienteActividades } from "@/lib/actividades/leer";
+import { leerActividades, type ClienteActividades } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import type { PhysiologyThresholds } from "@/lib/strava/metrics";
-import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
-import { vivaDeGrupo, type VivaDelRango } from "./cruce";
+import type { PhysiologyThresholds } from "@/lib/actividades/metrics";
+import { getAthleteThresholds } from "@/lib/actividades/metrics-sql";
+import { vivaDeActividad, type VivaDelRango } from "./cruce";
 import { fechasDeCarrerasDelAtleta } from "./competiciones-core";
 import { leerSesionesParaEntrenos } from "./entrenos-core";
 import type { SesionGuardada } from "./pasada-entrenos";
@@ -118,7 +117,7 @@ export async function leerCruce(
       lote.map(async (atletaId): Promise<{ ok: true; cruce: CruceLeido } | { ok: false; error: string }> => {
         const nombre = nombres.get(atletaId) ?? atletaId;
         const [vivas, huellas, planificadas, umbrales, sesionesTp, carreras] = await Promise.all([
-          leerGruposVivos(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
+          leerActividades(supabase as unknown as ClienteActividades, { athleteIds: [atletaId], desde, hasta }),
           leerHuellas(supabase, atletaId),
           huellasPlanificadasDelAtleta(supabase, atletaId),
           getAthleteThresholds(supabase, atletaId),
@@ -128,7 +127,7 @@ export async function leerCruce(
         if (!vivas.ok) {
           return {
             ok: false,
-            error: `No he podido leer las sesiones de Strava e intervals.icu de ${nombre} (${vivas.error}). Sin ellas no puedo decirte cuáles se funden: reintenta.`,
+            error: `No he podido leer las sesiones de intervals.icu de ${nombre} (${vivas.error}). Sin ellas no puedo decirte cuáles se funden: reintenta.`,
           };
         }
         if (!huellas.ok) {
@@ -171,7 +170,7 @@ export async function leerCruce(
           ok: true,
           cruce: {
             atletaId,
-            vivas: vivas.grupos.flatMap((g) => vivaDeGrupo(g) ?? []),
+            vivas: vivas.actividades.flatMap((a) => vivaDeActividad(a) ?? []),
             huellas: [...huellas.huellas],
             huellasPlanificadas: [...planificadas.huellas],
             umbrales,

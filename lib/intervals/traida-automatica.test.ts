@@ -1,0 +1,230 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import {
+  actividadesDelWebhook,
+  filasParaGuardar,
+  pasadaDelCron,
+  procesarWebhook,
+  secretoValido,
+  traerDelAtletaSinSesion,
+} from "./traida-automatica";
+import { deActividadIcu } from "./activities";
+
+/**
+ * La traída SIN sesión (cron y webhook): todo pasa por las RPC con secreto
+ * (`icu_traida_*`). Aquí un cliente falso que solo sabe `rpc` y apunta lo que
+ * se le pide, y una API de intervals.icu falsa. Ids INVENTADOS.
+ */
+
+const SECRETO = "secreto-de-prueba";
+const CLAVE = { kind: "coach-key" as const, apiKey: "clave-de-prueba" };
+const HOY = new Date("2026-10-24T12:00:00Z");
+
+const raw = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  start_date_local: "2026-10-23T07:00:00",
+  type: "Run",
+  source: "GARMIN_CONNECT",
+  moving_time: 3000,
+  icu_training_load: 50,
+  icu_hr_zones: [130, 150, 170],
+  icu_hr_zone_times: [600, 1800, 600],
+  ...extra,
+});
+
+interface Llamada {
+  fn: string;
+  args: Record<string, unknown>;
+}
+
+function clienteRpc(opts: {
+  atletas?: Array<{ athlete_id: string; icu_athlete_id: string }>;
+  turnoLibre?: boolean;
+  resolver?: Record<string, string>;
+  guardarFallaPara?: string;
+} = {}) {
+  const llamadas: Llamada[] = [];
+  const rpc = async (fn: string, args: Record<string, unknown>) => {
+    llamadas.push({ fn, args });
+    if (args.p_secret !== SECRETO) return { data: null, error: { message: "unauthorized" } };
+    switch (fn) {
+      case "icu_traida_turno":
+        return { data: args.p_soltar ? true : (opts.turnoLibre ?? true), error: null };
+      case "icu_traida_atletas":
+        return { data: opts.atletas ?? [], error: null };
+      case "icu_traida_resolver":
+        return { data: opts.resolver?.[String(args.p_icu_athlete_id)] ?? null, error: null };
+      case "icu_traida_guardar":
+        if (args.p_athlete_id === opts.guardarFallaPara) return { data: null, error: { message: "caída" } };
+        return { data: (args.p_filas as unknown[]).length, error: null };
+      default:
+        return { data: null, error: { message: `rpc desconocida ${fn}` } };
+    }
+  };
+  return { supabase: { rpc } as never, llamadas };
+}
+
+/** Su API: la lista por atleta (por el id de la URL) y una actividad suelta. */
+function api(porAtleta: Record<string, unknown[] | number>, sueltas: Record<string, unknown> = {}): typeof fetch {
+  return (async (url: string | URL) => {
+    const u = String(url);
+    const m = /\/athlete\/([^/]+)\/activities/.exec(u);
+    if (m) {
+      const v = porAtleta[decodeURIComponent(m[1])];
+      if (typeof v === "number") return new Response("no", { status: v });
+      return new Response(JSON.stringify(v ?? []), { status: 200 });
+    }
+    const a = /\/activity\/([^/?]+)$/.exec(u);
+    if (a && sueltas[a[1]]) return new Response(JSON.stringify(sueltas[a[1]]), { status: 200 });
+    return new Response("no", { status: 404 });
+  }) as typeof fetch;
+}
+
+beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => vi.restoreAllMocks());
+
+describe("las piezas puras", () => {
+  it("secretoValido: igual solo si es idéntico; vacío nunca vale", () => {
+    expect(secretoValido("abc", "abc")).toBe(true);
+    expect(secretoValido("abc", "abd")).toBe(false);
+    expect(secretoValido("abc", "abcd")).toBe(false);
+    expect(secretoValido("", "")).toBe(false);
+    expect(secretoValido(null, "abc")).toBe(false);
+    expect(secretoValido("abc", undefined)).toBe(false);
+  });
+
+  it("filasParaGuardar: la fila con sus columnas nuevas, y las zonas aparte", () => {
+    const t = deActividadIcu(raw("i1"), "a1")!;
+    const { filas, zonas } = filasParaGuardar([t]);
+    expect(filas[0]).toMatchObject({ id: "i1", athlete_id: "a1", training_load: 50, type: "Run" });
+    expect(filas[0]).not.toHaveProperty("strava_id");
+    expect(zonas).toEqual([expect.objectContaining({ activity_id: "i1", hr_zone_buckets: expect.any(Array) })]);
+  });
+
+  it("actividadesDelWebhook: solo los eventos de actividad, una vez por actividad", () => {
+    const r = actividadesDelWebhook({
+      secret: "x",
+      events: [
+        { athlete_id: "i9", type: "ACTIVITY_UPLOADED", activity: raw("i100") },
+        { athlete_id: "i9", type: "ACTIVITY_ANALYZED", activity: raw("i100") },
+        { athlete_id: "i9", type: "CALENDAR_UPDATED", events: [] },
+        { athlete_id: "i9", type: "ACTIVITY_ANALYZED", activity: { id: "i101" } },
+        { type: "ACTIVITY_UPLOADED", activity: raw("i102") },
+      ],
+    });
+    expect(r).toHaveLength(2);
+    expect(r[0]).toMatchObject({ icuAthleteId: "i9", actividadId: "i100" });
+    expect(r[0].actividad).not.toBeNull();
+    // Vino sin datos (sin fecha): hay que pedirla.
+    expect(r[1]).toMatchObject({ actividadId: "i101", actividad: null });
+    expect(actividadesDelWebhook({})).toEqual([]);
+  });
+});
+
+describe("traerDelAtletaSinSesion", () => {
+  it("trae, descarta lo de Strava y guarda por la RPC con el secreto y el atleta", async () => {
+    const { supabase, llamadas } = clienteRpc();
+    const r = await traerDelAtletaSinSesion({
+      supabase,
+      secreto: SECRETO,
+      athleteId: "a1",
+      icuAthleteId: "i9",
+      credential: CLAVE,
+      hoy: HOY,
+      fetchImpl: api({ i9: [raw("i1"), raw("i2", { source: "STRAVA" })] }),
+    });
+    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1 });
+    const g = llamadas.find((l) => l.fn === "icu_traida_guardar")!;
+    expect(g.args.p_athlete_id).toBe("a1");
+    expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);
+  });
+
+  it("un fallo de su API o de la base sale como resultado, sin lanzar", async () => {
+    const { supabase } = clienteRpc({ guardarFallaPara: "a1" });
+    const deApi = await traerDelAtletaSinSesion({
+      supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: 403 }),
+    });
+    expect(deApi).toMatchObject({ ok: false, motivo: expect.stringContaining("intervals.icu") });
+    const deBase = await traerDelAtletaSinSesion({
+      supabase, secreto: SECRETO, athleteId: "a1", icuAthleteId: "i9", credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: [raw("i1")] }),
+    });
+    expect(deBase).toMatchObject({ ok: false, motivo: expect.stringContaining("base") });
+  });
+});
+
+describe("pasadaDelCron", () => {
+  it("todos los emparejados; uno que falla no tumba a los demás; suelta el turno", async () => {
+    const { supabase, llamadas } = clienteRpc({
+      atletas: [
+        { athlete_id: "a1", icu_athlete_id: "i9" },
+        { athlete_id: "a2", icu_athlete_id: "i8" },
+        { athlete_id: "a3", icu_athlete_id: "i7" },
+      ],
+    });
+    const r = await pasadaDelCron({
+      supabase,
+      secreto: SECRETO,
+      credential: CLAVE,
+      hoy: HOY,
+      fetchImpl: api({ i9: [raw("i1")], i8: 500, i7: [raw("i3"), raw("i4")] }),
+    });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.atletas.map((a) => [a.athleteId, a.ok])).toEqual([["a1", true], ["a2", false], ["a3", true]]);
+    expect(llamadas.at(-1)).toMatchObject({ fn: "icu_traida_turno", args: { p_soltar: true } });
+  });
+
+  it("con el turno ocupado no hace nada (dos pasadas no se pisan)", async () => {
+    const { supabase, llamadas } = clienteRpc({ turnoLibre: false, atletas: [{ athlete_id: "a1", icu_athlete_id: "i9" }] });
+    const r = await pasadaDelCron({ supabase, secreto: SECRETO, credential: CLAVE, hoy: HOY, fetchImpl: api({}) });
+    expect(r).toMatchObject({ ok: false, motivo: "ocupado" });
+    expect(llamadas.some((l) => l.fn === "icu_traida_atletas")).toBe(false);
+  });
+
+  it("con un secreto que la base no reconoce, falla sin traer nada", async () => {
+    const { supabase, llamadas } = clienteRpc();
+    const r = await pasadaDelCron({ supabase, secreto: "otro", credential: CLAVE, hoy: HOY, fetchImpl: api({}) });
+    expect(r).toMatchObject({ ok: false, motivo: "base" });
+    expect(llamadas.some((l) => l.fn === "icu_traida_guardar")).toBe(false);
+  });
+});
+
+describe("procesarWebhook", () => {
+  it("guarda la actividad que viene dentro; pide la que viene sin datos; ignora lo de Strava y al atleta desconocido", async () => {
+    const { supabase, llamadas } = clienteRpc({ resolver: { i9: "a1" } });
+    const r = await procesarWebhook({
+      supabase,
+      secreto: SECRETO,
+      credential: CLAVE,
+      fetchImpl: api({}, { i101: raw("i101") }),
+      cuerpo: {
+        secret: "lo-de-ellos",
+        events: [
+          { athlete_id: "i9", type: "ACTIVITY_UPLOADED", activity: raw("i100") },
+          { athlete_id: "i9", type: "ACTIVITY_ANALYZED", activity: { id: "i101" } },
+          { athlete_id: "i9", type: "ACTIVITY_UPLOADED", activity: raw("i102", { source: "STRAVA" }) },
+          { athlete_id: "i5", type: "ACTIVITY_UPLOADED", activity: raw("i103") },
+        ],
+      },
+    });
+    expect(r).toEqual([
+      { actividadId: "i100", ok: true },
+      { actividadId: "i101", ok: true },
+      { actividadId: "i102", ok: true, motivo: "de Strava: no se guarda" },
+      { actividadId: "i103", ok: false, motivo: "atleta desconocido" },
+    ]);
+    const guardadas = llamadas
+      .filter((l) => l.fn === "icu_traida_guardar")
+      .flatMap((l) => (l.args.p_filas as Array<{ id: string }>).map((f) => f.id));
+    expect(guardadas).toEqual(["i100", "i101"]);
+  });
+
+  it("el mismo webhook dos veces (sus reintentos) guarda lo mismo: idempotente por id", async () => {
+    const { supabase, llamadas } = clienteRpc({ resolver: { i9: "a1" } });
+    const cuerpo = { events: [{ athlete_id: "i9", type: "ACTIVITY_UPLOADED", activity: raw("i100") }] };
+    await procesarWebhook({ supabase, secreto: SECRETO, credential: CLAVE, cuerpo });
+    await procesarWebhook({ supabase, secreto: SECRETO, credential: CLAVE, cuerpo });
+    const ids = llamadas.filter((l) => l.fn === "icu_traida_guardar").map((l) => (l.args.p_filas as Array<{ id: string }>)[0].id);
+    expect(ids).toEqual(["i100", "i100"]);
+  });
+});

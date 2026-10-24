@@ -7,7 +7,7 @@
  * lo hecho de bici: km, desnivel y kJ.
  *
  * Ninguna cuenta es nueva; aquí solo se ELIGEN las filas y se escriben:
- *   · lo planificado: `volumenesDelPlan` (lib/strava/volumenes.ts) sobre las
+ *   · lo planificado: `volumenesDelPlan` (lib/carga/volumenes.ts) sobre las
  *     asignaciones de la semana, que es la cuenta única
  *     (`totales-por-disciplina.ts`) con el TSS de `medidaDeCarga`;
  *   · lo hecho: `hechoDeLasSemanas` (el mismo archivo), las actividades
@@ -30,7 +30,7 @@
  */
 
 import { formatHorasMinutos, formatNumber } from "@/lib/format";
-import { textoDeSuma, type Suma, type Volumenes } from "@/lib/strava/volumenes";
+import { textoDeSuma, type Suma, type Volumenes } from "@/lib/carga/volumenes";
 import { shiftIso } from "./utils";
 
 /** La forma de la semana en su domingo (del mapa). */

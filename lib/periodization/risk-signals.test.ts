@@ -8,7 +8,7 @@ import {
   type PlannedSignalInput,
   type RealSignalInput,
 } from "./risk-signals";
-import { formaPrevista } from "@/lib/strava/metrics";
+import { formaPrevista } from "@/lib/actividades/metrics";
 
 /* -------------------------------------------------------------------------- */
 /* Fixture helpers                                                            */

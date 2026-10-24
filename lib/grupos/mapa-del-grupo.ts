@@ -27,7 +27,7 @@ import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { sumarALoPuesto, sumarZonasALoPuesto, tssDeTramo, type CargaColocada, type PedidoDeLaSesion } from "@/lib/periodization/carga-del-plan";
 import { DISCIPLINAS_DE_RESISTENCIA, positivo } from "@/lib/periodization/totales-por-disciplina";
 import { shiftIso } from "@/lib/periodization/utils";
-import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { AnclaDeForma } from "@/lib/actividades/metrics";
 import type { HuecoDelGrupo } from "./hueco";
 import { duracionDelHueco } from "./semana-del-grupo";
 

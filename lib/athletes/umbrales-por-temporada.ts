@@ -30,16 +30,16 @@
  * Los umbrales de HOY (`athlete_physiology`) no se tocan: esto se guarda aparte
  * (`athlete_physiology_temporadas`, migración 20261020230000) y el TSS de una
  * actividad usa el de la temporada que cubre su día (`getUmbralesPorFecha`,
- * `lib/strava/metrics-sql.ts`). Lo que el entrenador corrige a mano
+ * `lib/actividades/metrics-sql.ts`). Lo que el entrenador corrige a mano
  * (`corregidos`) se respeta al volver a calcular (`fundirConLoCorregido`).
  *
  * Puro. Lo llaman `umbrales-por-temporada-queries.ts` y su test.
  */
 import type { Actividad } from "@/lib/actividades/fusion";
-import { sportToDiscipline } from "@/lib/strava/discipline";
-import { curvaDelRango, toMmpInputs } from "@/lib/strava/curva-de-potencia";
-import { computeMmp } from "@/lib/strava/mmp";
-import type { MmpGuardada } from "@/lib/strava/mmp-guardada";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
+import { curvaDelRango, toMmpInputs } from "@/lib/actividades/curva-de-potencia";
+import { computeMmp } from "@/lib/actividades/mmp";
+import type { MmpGuardada } from "@/lib/actividades/mmp-guardada";
 import { temporadaDe, CORTE_DE_TEMPORADA, type CorteDeTemporada } from "@/lib/importacion-tp/temporada";
 import { estimacionPrincipal, estimarMaxHr } from "./max-hr";
 import { estimarUmbralHr, normalizarSexo } from "./threshold-hr";

@@ -44,7 +44,7 @@ export interface ResumenGuardado {
   sinAsignar: number;
   /** Sesiones hechas que ya estaban guardadas de otra importación (no se pisan). */
   yaEstaban: number;
-  /** De las que entraban, las que se fundían con Strava o intervals.icu. */
+  /** De las que entraban, las que se fundían con intervals.icu. */
   fundidas: number;
   /** De las que entraban, las que iban solas. */
   solas: number;

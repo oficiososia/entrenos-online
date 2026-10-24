@@ -52,7 +52,7 @@ import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
  * abstienen de proyectar cuando devuelve `known: false`.
  *
  * NOTA: no toca la FORMULA de PMC/TSB/CTL/ATL (`formaPrevista`,
- * lib/strava/metrics.ts, EWMA 42/7 estandar Coggan/Friel) — solo de donde
+ * lib/actividades/metrics.ts, EWMA 42/7 estandar Coggan/Friel) — solo de donde
  * parte y que se publica cuando no se sabe.
  */
 export type StartCtlUnknownReason =
@@ -132,7 +132,7 @@ export function resolveStartCtl(
 
 /**
  * La proyección de CTL/ATL/TSB NO vive aquí: es `formaPrevista`
- * (`lib/strava/metrics.ts`, junto al PMC real cuya recursión continúa), con la
+ * (`lib/actividades/metrics.ts`, junto al PMC real cuya recursión continúa), con la
  * carga del plan de `cargaDiariaDelPlan` (`./carga-del-plan.ts`). Aquí quedan
  * el ancla (`resolveStartCtl`, arriba) y lo que se lee de la serie semanal:
  * el semáforo del TSB, la rampa y el ACWR.

@@ -1,15 +1,13 @@
+// ESPEJO de entrenos-atleta/lib/actividades/leer.ts — idéntico (24-oct-2026: las dos apps sin Strava, solo intervals.icu y TrainingPeaks). Un arreglo aquí debe llevarse allí (y al revés).
 /**
- * LA LECTURA DE ACTIVIDADES — la única puerta por la que las dos apps leen
- * «lo que el atleta hizo». Lee las tres tablas de fuente (`strava_activities`,
- * `intervals_activities` y `trainingpeaks_activities`, con su detalle si se
- * pide), y devuelve actividades ya fundidas (`fusion.ts`): la misma sesión por
- * varias vías sale UNA vez.
+ * LA LECTURA DE ACTIVIDADES — la única puerta por la que la app lee «lo que el
+ * atleta hizo». Lee las tablas de fuente (`intervals_activities`, con su
+ * detalle si se pide, y `trainingpeaks_activities`) y devuelve actividades ya
+ * fundidas (`fusion.ts`): la misma sesión por las dos vías sale UNA vez.
  *
- * La llaman el PMC/CTL (`lib/strava/metrics-sql.ts`), el recálculo del TSS
- * (`metrics-backfill.ts`), la pasada en seco del importador de TrainingPeaks
- * (`leerGruposVivos`, solo las fuentes vivas), las consultas del entrenador
- * (`lib/strava/coach-queries.ts`, `lib/athletes/roster-queries.ts`) y las de
- * la app del atleta (feed, calendario, detalle, analítica, pulso máximo).
+ * La llaman el PMC/CTL (`metrics-sql.ts`), el recálculo del TSS
+ * (`metrics-backfill.ts`) y las pantallas de la app (feed, calendario,
+ * detalle, analítica, pulso máximo).
  *
  * TOLERA QUE LA MIGRACIÓN NO ESTÉ (`20261013100000_actividades_multifuente_intervals.sql`):
  * si faltan las columnas nuevas de `intervals_activities` o la tabla
@@ -26,7 +24,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import {
-  agruparFuentes,
   esIdIntervals,
   esIdTp,
   resolverActividades,
@@ -34,9 +31,7 @@ import {
   type CampoDetalle,
   type DetalleActividad,
   type FilaIntervals,
-  type FilaStrava,
   type FilaTp,
-  type GrupoDeFuentes,
 } from "./fusion";
 
 /** El cliente de Supabase de las dos apps (tipado con `database.types.ts`). */
@@ -69,17 +64,6 @@ export interface FiltroActividades {
 
 /* ------------------------------------------------------------- Columnas */
 
-const STRAVA_LIGERAS = [
-  "id", "athlete_id", "start_date", "start_date_local", "name", "sport_type",
-  "distance_m", "moving_time_s", "elapsed_time_s", "total_elevation_gain",
-  "average_speed_ms", "max_speed", "average_cadence", "average_swim_cadence",
-  "pool_length", "average_heartrate", "max_heartrate", "has_heartrate",
-  "average_watts", "weighted_average_watts", "max_watts", "device_watts",
-  "kilojoules", "calories", "trainer", "commute", "device_name", "suffer_score",
-  "tss", "if_factor", "manual_pair", "matched_assignment_id",
-];
-const STRAVA_COMPLETAS = ["description", "map_polyline", "weather"];
-
 /** Las columnas de `intervals_activities` que existen desde su creación. */
 const ICU_BASE = [
   "id", "athlete_id", "source", "external_id", "start_date", "start_date_local",
@@ -87,11 +71,11 @@ const ICU_BASE = [
   "total_elevation_gain", "average_speed", "average_heartrate", "max_heartrate",
   "average_watts", "weighted_average_watts", "average_cadence", "calories",
   "pool_length", "trainer", "device_name", "training_load", "intensity",
-  "matched_strava_id", "matched_assignment_id",
+  "matched_assignment_id",
 ];
 /** Las que añade la migración 20261013100000. */
 const ICU_EXTRA = [
-  "strava_id", "max_speed", "max_watts", "kilojoules", "has_heartrate",
+  "max_speed", "max_watts", "kilojoules", "has_heartrate",
   "device_watts", "commute", "tss", "if_factor", "manual_pair",
 ];
 
@@ -108,10 +92,7 @@ const TP_LIGERAS = [
 ];
 const TP_COMPLETAS = ["comentario_atleta", "comentario_entrenador"];
 
-/** Qué detalle tiene cada tabla de detalle. */
-const DETALLE_STRAVA: readonly CampoDetalle[] = [
-  "hr_zone_buckets", "power_zone_buckets", "splits_metric", "best_efforts", "streams", "laps",
-];
+/** Qué detalle tiene la tabla de detalle de intervals.icu. */
 const DETALLE_ICU: readonly CampoDetalle[] = [
   "hr_zone_buckets", "power_zone_buckets", "pace_zone_times", "streams", "laps",
 ];
@@ -215,13 +196,13 @@ interface Consulta
 }
 
 /** Las tablas de fuente que lee este módulo. */
-type TablaDeFuente = "strava_activities" | "intervals_activities" | "trainingpeaks_activities";
+type TablaDeFuente = "intervals_activities" | "trainingpeaks_activities";
 
 function consultar(supabase: ClienteActividades, tabla: TablaDeFuente, sel: string): Consulta {
   return supabase.from(tabla).select(sel) as unknown as Consulta;
 }
 
-/** Filtro común a las dos tablas: atletas y ventana de fechas. */
+/** Filtro común a las tablas: atletas y ventana de fechas. */
 function aplicarFiltro(q: Consulta, f: FiltroActividades): Consulta {
   let r = q.in("athlete_id", f.athleteIds);
   if (f.desde) r = r.gte("start_date_local", f.desde.length === 10 ? `${f.desde}T00:00:00Z` : f.desde);
@@ -270,20 +251,6 @@ async function leerTabla<T>(
   return leerTodas<T>((desde, hasta) => enOrdenEstable(aplicarFiltro(construir(), f), true).range(desde, hasta));
 }
 
-async function leerStrava(
-  supabase: ClienteActividades,
-  f: FiltroActividades,
-): Promise<{ filas: FilaStrava[]; error: string | null }> {
-  const detalle = (f.detalle ?? []).filter((c) => DETALLE_STRAVA.includes(c));
-  const pedido = (f.detalle ?? []).length > 0;
-  const tabla = detalle.length > 0 ? "strava_activity_details" : null;
-  const columnas = f.completa ? [...STRAVA_LIGERAS, ...STRAVA_COMPLETAS] : STRAVA_LIGERAS;
-  const sel = seleccion(columnas, tabla, detalle);
-  const r = await leerTabla<Record<string, unknown>>(() => consultar(supabase, "strava_activities", sel), f);
-  if (r.error) return { filas: [], error: r.error.message };
-  return { filas: r.filas.map((x) => conDetalle<FilaStrava>(x, tabla, pedido)), error: null };
-}
-
 /**
  * Lee `intervals_activities` con lo mejor que el esquema permita: columnas
  * nuevas y detalle si existen; si no, sin ellas (y lo recuerda).
@@ -291,7 +258,6 @@ async function leerStrava(
 async function leerIntervals(
   supabase: ClienteActividades,
   f: FiltroActividades,
-  extraFiltro?: (q: Consulta) => Consulta,
 ): Promise<{ filas: FilaIntervals[]; error: string | null }> {
   esquemaVigente();
   const pedido = (f.detalle ?? []).length > 0;
@@ -309,10 +275,7 @@ async function leerIntervals(
     const columnas = usaExtra ? [...ICU_BASE, ...ICU_EXTRA] : ICU_BASE;
     const tabla = usaDetalle ? "intervals_activity_details" : null;
     const sel = seleccion(columnas, tabla, tabla ? detallePedido : []);
-    const r = await leerTabla<Record<string, unknown>>(() => {
-      const q = consultar(supabase, "intervals_activities", sel);
-      return extraFiltro ? extraFiltro(q) : q;
-    }, f);
+    const r = await leerTabla<Record<string, unknown>>(() => consultar(supabase, "intervals_activities", sel), f);
     if (!r.error) {
       return { filas: r.filas.map((x) => conDetalle<FilaIntervals>(x, tabla, pedido)), error: null };
     }
@@ -374,71 +337,22 @@ export async function leerActividades(
   if (f.athleteIds.length === 0) return { ok: true, actividades: [] };
   if (f.asignaciones && f.asignaciones.length === 0) return { ok: true, actividades: [] };
 
-  const [s, i, t] = await Promise.all([leerStrava(supabase, f), leerIntervals(supabase, f), leerTp(supabase, f)]);
-  if (s.error || i.error || t.error) {
-    console.error("[actividades.leer]", s.error ?? i.error ?? t.error);
-    return { ok: false, error: (s.error ?? i.error ?? t.error)! };
+  const [i, t] = await Promise.all([leerIntervals(supabase, f), leerTp(supabase, f)]);
+  if (i.error || t.error) {
+    console.error("[actividades.leer]", i.error ?? t.error);
+    return { ok: false, error: (i.error ?? t.error)! };
   }
 
-  // Las gemelas de intervals.icu de las filas de Strava leídas que no hayan
-  // entrado por el filtro (con `limite` o `asignaciones` puede pasar: la fila
-  // enlazada no lleva asignación). Sin ellas, la actividad saldría sin lo que
-  // aporta intervals.icu.
-  const leidas = new Set(i.filas.map((x) => x.id));
-  const sinGemela = s.filas.map((x) => x.id);
-  let gemelas: FilaIntervals[] = [];
-  if (sinGemela.length > 0 && (f.limite != null || f.asignaciones)) {
-    const extra: FilaIntervals[] = [];
-    for (let k = 0; k < sinGemela.length; k += 100) {
-      const parte = sinGemela.slice(k, k + 100);
-      const g = await leerIntervals(
-        supabase,
-        { athleteIds: f.athleteIds, detalle: f.detalle },
-        (q) => q.in("matched_strava_id", parte),
-      );
-      if (g.error) {
-        console.error("[actividades.leer] gemelas", g.error);
-        return { ok: false, error: g.error };
-      }
-      extra.push(...g.filas);
-    }
-    gemelas = extra.filter((x) => !leidas.has(x.id));
-  }
-
-  let actividades = resolverActividades(s.filas, [...i.filas, ...gemelas], t.filas);
+  let actividades = resolverActividades(i.filas, t.filas);
   if (f.limite != null) actividades = actividades.slice(0, f.limite);
   return { ok: true, actividades };
-}
-
-/**
- * Las sesiones VIVAS (Strava e intervals.icu) de uno o varios atletas, ya
- * agrupadas por sesión pero SIN fundir y SIN leer TrainingPeaks. Es lo que
- * necesita la pasada en seco del importador de TrainingPeaks (`cruce.ts`) para
- * contestar «cuántas sesiones del fichero se funden con lo que ya hay» con el
- * MISMO `emparejarTp` que usará la lectura real, sobre las MISMAS filas: dar
- * solo la actividad fundida cambiaría de qué fuente sale la duración y el
- * resultado podría diferir. Mismo filtro que `leerActividades` (sin `limite` ni
- * `asignaciones`, que no tienen sentido aquí).
- */
-export async function leerGruposVivos(
-  supabase: ClienteActividades,
-  f: Pick<FiltroActividades, "athleteIds" | "desde" | "hasta">,
-): Promise<{ ok: true; grupos: GrupoDeFuentes[] } | { ok: false; error: string }> {
-  if (f.athleteIds.length === 0) return { ok: true, grupos: [] };
-  const [s, i] = await Promise.all([leerStrava(supabase, f), leerIntervals(supabase, f)]);
-  if (s.error || i.error) {
-    console.error("[actividades.leerGruposVivos]", s.error ?? i.error);
-    return { ok: false, error: (s.error ?? i.error)! };
-  }
-  return { ok: true, grupos: agruparFuentes(s.filas, i.filas) };
 }
 
 /**
  * La fecha (hora local, ISO) de la ÚLTIMA actividad de cada atleta, de
  * cualquier fuente. Ligera a propósito (dos columnas por tabla, lo más
  * reciente primero): la usa el roster del entrenador para «última actividad».
- * Una fila de intervals.icu con gemela no cuenta aparte, pero tampoco hace
- * falta fundir: su gemela empieza a la misma hora. Una de TrainingPeaks cuenta
+ * No hace falta fundir: una de TrainingPeaks cuenta
  * con su día (a medianoche): si tiene gemela viva, la gemela es más tardía el
  * mismo día y gana; si va sola, es lo último que el atleta hizo. Atleta sin
  * nada = ausente. Un fallo se registra y devuelve lo que se pudo leer.
@@ -449,24 +363,20 @@ export async function ultimaActividadPorAtleta(
 ): Promise<Map<string, string>> {
   const out = new Map<string, string>();
   if (athleteIds.length === 0) return out;
-  const [s, i, t] = await Promise.all([
-    consultar(supabase, "strava_activities", "athlete_id, start_date_local")
-      .in("athlete_id", athleteIds)
-      .order("start_date_local", { ascending: false }),
-    consultar(supabase, "intervals_activities", "athlete_id, start_date_local, matched_strava_id")
+  const [i, t] = await Promise.all([
+    consultar(supabase, "intervals_activities", "athlete_id, start_date_local")
       .in("athlete_id", athleteIds)
       .order("start_date_local", { ascending: false }),
     consultar(supabase, "trainingpeaks_activities", "athlete_id, start_date_local")
       .in("athlete_id", athleteIds)
       .order("start_date_local", { ascending: false }),
   ]);
-  for (const r of [s, i, t]) {
+  for (const r of [i, t]) {
     if (r.error) {
       console.error("[actividades.ultimaActividadPorAtleta]", r.error.message);
       continue;
     }
-    for (const fila of (r.data ?? []) as Array<{ athlete_id: string; start_date_local: string; matched_strava_id?: unknown }>) {
-      if (fila.matched_strava_id != null) continue;
+    for (const fila of (r.data ?? []) as Array<{ athlete_id: string; start_date_local: string }>) {
       const previa = out.get(fila.athlete_id);
       if (!previa || fila.start_date_local.slice(0, 19) > previa.slice(0, 19)) {
         out.set(fila.athlete_id, fila.start_date_local);
@@ -477,14 +387,13 @@ export async function ultimaActividadPorAtleta(
 }
 
 /**
- * UNA actividad por su id canónico (el de Strava en decimal, el de
- * intervals.icu que empieza por `i`, o el de TrainingPeaks `tp-…`), con lo que
- * aporte su gemela de las otras fuentes. `actividad: null` = no existe (o no
- * es de quien pregunta: RLS).
+ * UNA actividad por su id canónico (el de intervals.icu que empieza por `i`, o
+ * el de TrainingPeaks `tp-…`), con lo que aporte su gemela de la otra fuente.
+ * `actividad: null` = no existe (o no es de quien pregunta: RLS).
  *
- * Si se pide por el id de intervals.icu o de TrainingPeaks de una fila que
- * tiene gemela de Strava, devuelve la actividad con el id CANÓNICO (el de
- * Strava): quien pinta puede redirigir.
+ * Si se pide por el id de TrainingPeaks de una fila que tiene gemela de
+ * intervals.icu, devuelve la actividad con el id CANÓNICO (el de
+ * intervals.icu): quien pinta puede redirigir.
  */
 export async function leerActividad(
   supabase: ClienteActividades,
@@ -493,14 +402,14 @@ export async function leerActividad(
 ): Promise<{ ok: true; actividad: Actividad | null } | { ok: false; error: string }> {
   const deIntervals = esIdIntervals(id);
   const deTp = esIdTp(id);
-  if (!deIntervals && !deTp && !/^\d+$/.test(id)) return { ok: true, actividad: null };
+  if (!deIntervals && !deTp) return { ok: true, actividad: null };
 
   // 1. La fila pedida, para saber de quién es y cuándo empezó.
-  const tabla = deTp ? "trainingpeaks_activities" : deIntervals ? "intervals_activities" : "strava_activities";
+  const tabla = deTp ? "trainingpeaks_activities" : "intervals_activities";
   const { data, error } = await supabase
     .from(tabla)
     .select(deTp ? "athlete_id, start_date_local, workout_day" : "athlete_id, start_date_local")
-    .eq("id", deTp || deIntervals ? id : Number(id))
+    .eq("id", id)
     .maybeSingle();
   if (error) {
     console.error("[actividades.leerActividad]", error);
@@ -508,7 +417,7 @@ export async function leerActividad(
   }
   if (!data) return { ok: true, actividad: null };
 
-  // 2. Las tres tablas alrededor: ahí están sus gemelas, si las tiene. Una
+  // 2. Las dos tablas alrededor: ahí están sus gemelas, si las tiene. Una
   //    sesión de TrainingPeaks no tiene hora (es la medianoche de su día) y su
   //    gemela viva puede estar a cualquier hora del día: la ventana es el DÍA
   //    ENTERO. Para una fila viva es el día entero ∪ ±6 h: sin el día entero no
@@ -537,7 +446,7 @@ export async function leerActividad(
   if (!lectura.ok) return lectura;
 
   const encontrada = lectura.actividades.find((a) =>
-    deTp ? a.trainingpeaks_id === id : deIntervals ? a.intervals_id === id : a.strava_id === Number(id),
+    deTp ? a.trainingpeaks_id === id : a.intervals_id === id,
   );
   return { ok: true, actividad: encontrada ?? null };
 }

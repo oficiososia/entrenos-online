@@ -118,8 +118,8 @@ export function PmcTssPanel({
       <div>
         <h4 className="text-sm font-semibold">TSS real por sesión</h4>
         <p className="mt-1 text-xs text-muted-foreground">
-          Lo que no se corrige aquí se toma de sus actividades (Strava o
-          intervals.icu). Al guardar un TSS real la sesión cuenta como hecha y
+          Lo que no se corrige aquí se toma de sus actividades (intervals.icu
+          o lo importado de TrainingPeaks). Al guardar un TSS real la sesión cuenta como hecha y
           manda sobre lo medido. Para deshacerlo, deja el TSS vacío al guardar:
           la sesión vuelve al TSS de su actividad.
           {/* Aquí NO se nombra el botón de quitar entre «…»: solo existe en las

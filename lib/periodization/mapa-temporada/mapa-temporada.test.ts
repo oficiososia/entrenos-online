@@ -27,7 +27,7 @@ import { ifDeLaZona } from "@/lib/zones";
 const IF = (zona: string, deporte: string) => ifDeLaZona(zona, deporte)!;
 import { VOLUMEN_DESCARGA_MEDIDO_P8 } from "@/lib/periodization/microcycle-type-factors";
 import type { StrengthPhase } from "@/lib/strength/catalog";
-import { formaPrevista } from "@/lib/strava/metrics";
+import { formaPrevista } from "@/lib/actividades/metrics";
 import { PARAMETROS_MAPA_POR_DEFECTO } from "./parametros";
 import {
   calcularMapaTemporada,

@@ -228,7 +228,7 @@ export interface AssignmentRow {
    * migración que athlete_rpe). Formatea con `formatAthleteFeeling`
    * (lib/periodization/utils.ts) — mismos textos/emojis que usa
    * `entrenos-atleta` (components/agenda/_shared.tsx), duplicado cross-repo a
-   * propósito (mismo patrón que lib/strava/zones.ts). */
+   * propósito (mismo patrón que lib/actividades/zones.ts). */
   athlete_feeling: string | null;
   /**
    * NOTA: `workout_assignments` NO tiene una columna "fecha del feedback"

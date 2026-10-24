@@ -58,7 +58,7 @@ import { getAthleteZones } from "@/lib/athletes/zones-queries";
 import { fetchPendingThresholdProposals } from "@/lib/athletes/threshold-proposals-queries";
 import { buildProposalNotices } from "@/lib/athletes/threshold-proposals";
 import { textosDeCambiosPrevios } from "@/lib/athletes/umbrales-con-fecha";
-import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
+import { leerFotosDeUmbrales } from "@/lib/actividades/metrics-sql";
 import { leerUmbralesPorTemporada } from "@/lib/athletes/umbrales-por-temporada-queries";
 import { UmbralesPorTemporada } from "@/components/athletes/umbrales-por-temporada";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";

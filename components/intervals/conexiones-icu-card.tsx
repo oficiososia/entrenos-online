@@ -14,7 +14,7 @@
  */
 
 import * as React from "react";
-import { ExternalLink, Link2Off, RefreshCw, Search, Watch } from "lucide-react";
+import { Download, ExternalLink, Link2Off, RefreshCw, Search, Watch } from "lucide-react";
 import { toast } from "sonner";
 
 import { Badge } from "@/components/ui/badge";
@@ -24,6 +24,7 @@ import {
   desconectarIcu,
   enlazarCuentaIcu,
   refrescarConexionesIcu,
+  traerActividadesIcu,
 } from "@/app/(app)/athletes/[id]/conexiones-actions";
 import {
   ICU_CONNECTIONS_URL,
@@ -77,9 +78,25 @@ export function ConexionesIcuCard({
 }: ConexionesIcuCardProps) {
   const [pending, startTransition] = React.useTransition();
 
+  /** Qué botón está en marcha, para que cada uno diga lo suyo mientras espera. */
+  const [enMarcha, setEnMarcha] = React.useState<"comprobar" | "traer" | null>(null);
+
   function comprobar() {
+    setEnMarcha("comprobar");
     startTransition(async () => {
       const result = await refrescarConexionesIcu(athleteId);
+      setEnMarcha(null);
+      if (result.ok) toast.success(result.message);
+      else toast.error(result.message);
+    });
+  }
+
+  /** Lo que ha entrenado, de intervals.icu a su carga (últimos 90 días). */
+  function traer() {
+    setEnMarcha("traer");
+    startTransition(async () => {
+      const result = await traerActividadesIcu(athleteId);
+      setEnMarcha(null);
       if (result.ok) toast.success(result.message);
       else toast.error(result.message);
     });
@@ -285,7 +302,22 @@ export function ConexionesIcuCard({
           }
         >
           <RefreshCw aria-hidden="true" />
-          {pending ? "Comprobando…" : "Comprobar ahora"}
+          {pending && enMarcha === "comprobar" ? "Comprobando…" : "Comprobar ahora"}
+        </Button>
+
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={traer}
+          disabled={pending || !icuAthleteId}
+          title={
+            icuAthleteId
+              ? "Traer de intervals.icu lo que ha entrenado en los últimos 90 días"
+              : "Primero hay que enlazar su cuenta"
+          }
+        >
+          <Download aria-hidden="true" />
+          {pending && enMarcha === "traer" ? "Trayendo…" : "Traer actividades"}
         </Button>
 
         {hasToken ? (

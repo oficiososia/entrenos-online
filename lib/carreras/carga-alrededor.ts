@@ -11,12 +11,12 @@
  * bajó— y la forma (CTL/ATL/TSB) la víspera.
  *
  * Sin cuentas propias: TODO sale de la serie del PMC (`pmcDesdeElArranque`
- * sobre `cargaDiaria`, `lib/strava/metrics.ts`), la misma curva que se pinta.
+ * sobre `cargaDiaria`, `lib/actividades/metrics.ts`), la misma curva que se pinta.
  * Los umbrales de «taper» son PARÁMETROS con nombre, no verdades.
  *
  * Puro. Lo llaman `carga-alrededor-queries.ts` y su test.
  */
-import type { PmcPoint } from "@/lib/strava/metrics";
+import type { PmcPoint } from "@/lib/actividades/metrics";
 
 export const SEMANAS_ANTES = 8;
 export const SEMANAS_DESPUES = 3;

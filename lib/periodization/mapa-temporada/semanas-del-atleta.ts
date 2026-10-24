@@ -29,7 +29,7 @@ import type { PeriodizationDataIssue, UserSessionSummary } from "@/lib/periodiza
 import type { EscalerasPorCelda } from "@/lib/periodization/trayectoria-escalera";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
-import type { Volumenes } from "@/lib/strava/volumenes";
+import type { Volumenes } from "@/lib/carga/volumenes";
 import { lunesDelMes } from "./temporada";
 
 /** Lo que la semana editable necesita además de las semanas (ver `ContextoDeSemana`). */
@@ -68,7 +68,7 @@ export type SemanasDelAtleta =
       /**
        * LO HECHO de cada semana del mes (por su lunes), para el resumen de la
        * semana frente a lo planificado (`leerLoHechoDeLasSemanas`,
-       * lib/strava/volumenes-queries.ts). `error` = no se pudo leer: el
+       * lib/carga/volumenes-queries.ts). `error` = no se pudo leer: el
        * resumen dice «—», nunca ceros.
        */
       hecho: { estado: "ok"; porLunes: Record<string, Volumenes> } | { estado: "error"; mensaje: string };

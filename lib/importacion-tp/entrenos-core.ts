@@ -61,8 +61,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { leerMmpGuardada, type MmpGuardada } from "@/lib/strava/mmp-guardada";
-import type { RitmoGuardado } from "@/lib/strava/picos-de-carrera";
+import { leerMmpGuardada, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
+import type { RitmoGuardado } from "@/lib/carga/picos-de-carrera";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { CUENTA_DE_ENTRENOS_VACIA, type CuentaDeEntrenos, type ResultadoGuardarEntrenos } from "./entrenos";
 import { insertarSinPisar, type ResultadoInsertar } from "./insertar-sin-pisar";
@@ -383,7 +383,7 @@ type FilaMmp = Database["public"]["Tables"]["trainingpeaks_mmp"]["Insert"];
  * 2, 30 ni 90 min, 2 h ni 3 h). Devuelve la MMP ampliada, o `null` si la
  * nueva no le añade nada (no hay nada que escribir). Sin guardada, la nueva
  * entera. Pura; la usa `completarLoQueFalta` al volver a dar el ZIP de
- * ficheros (aquí y no en `lib/strava/mmp-guardada.ts`, que es ESPEJO de la
+ * ficheros (aquí y no en `lib/actividades/mmp-guardada.ts`, que es ESPEJO de la
  * app del atleta: solo lo usa el importador).
  */
 export function ampliarMmp(guardada: MmpGuardada | null, nueva: MmpGuardada | null): MmpGuardada | null {

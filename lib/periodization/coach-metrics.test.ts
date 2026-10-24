@@ -8,13 +8,13 @@ import {
   LONG_SESSION_SHARE_DEFAULT,
 } from "./coach-metrics";
 import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
-import { formaPrevista } from "@/lib/strava/metrics";
+import { formaPrevista } from "@/lib/actividades/metrics";
 
 /**
  * La forma prevista leída en semanas (el domingo de cada una), con la carga de
  * cada semana repartida en sus 7 días y el ancla la víspera del primer lunes:
  * lo que estas pruebas de rampa y frescura necesitan de la ÚNICA proyección
- * (`formaPrevista`, lib/strava/metrics.ts).
+ * (`formaPrevista`, lib/actividades/metrics.ts).
  */
 function proyectarSemanas(
   ctl: number,

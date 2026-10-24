@@ -26,9 +26,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { esFaltaDeEsquema, leerActividades, leerTodas } from "@/lib/actividades/leer";
-import { sportToDiscipline } from "@/lib/strava/discipline";
-import { leerMmpDeTrainingPeaks } from "@/lib/strava/coach-queries";
-import { toMmpInputs } from "@/lib/strava/curva-de-potencia";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
+import { leerMmpDeTrainingPeaks } from "@/lib/carga/coach-queries";
+import { toMmpInputs } from "@/lib/actividades/curva-de-potencia";
 import { rellenarHoyDesdeElHistorico, type RellenoDeHoy } from "./hoy-desde-el-historico-queries";
 import { recalcularTssDelAtleta } from "./recalcular-tss";
 import type { TssRecalculo } from "./threshold-sync";

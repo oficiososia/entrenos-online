@@ -64,7 +64,7 @@ export function computeTargetTss(
  * IF por zona: ya no vive aquí. Desde el 21-oct-2026 es `ifDeLaZona`
  * (lib/zones.ts), el CENTRO de la banda de cada zona por deporte (Z4 = 1,00).
  * Esta tabla (`ZONE_IF`, Coggan a mano: Z1 0,55 · Z4 0,88) y la de
- * `lib/strava/metrics.ts` (Z4 0,92) se retiraron a favor de esa función.
+ * `lib/actividades/metrics.ts` (Z4 0,92) se retiraron a favor de esa función.
  * Las DOS políticas ante una zona ilegible siguen donde estaban:
  *
  *  · `computeZoneWeightedTss` (aquí abajo): zona ilegible → se EXCLUYE del

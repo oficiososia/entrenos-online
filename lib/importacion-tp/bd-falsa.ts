@@ -1,11 +1,12 @@
 /**
  * UNA BASE DE DATOS FALSA, EN MEMORIA — SOLO PARA LOS TESTS de
- * `lib/importacion-tp/`, `lib/corpus/`, `lib/athletes/alta.ts` y la curva de
- * potencia (`lib/strava/coach-queries.test.ts`).
+ * `lib/importacion-tp/`, `lib/corpus/`, `lib/athletes/alta.ts`, la curva de
+ * potencia (`lib/carga/coach-queries.test.ts`) y la traída de intervals.icu
+ * (`lib/intervals/traer-actividades.test.ts`).
  *
  * Imita lo mínimo de PostgREST que usan el alta del atleta, las escrituras de
  * grupos, el aplicar/deshacer/guardar de la importación y el corpus: `select`
- * (con `eq`, `neq`, `in`, `is`, `gt`, `gte`, `lt`, `lte`, `order`, `range`,
+ * (con `eq`, `neq`, `in`, `is`, `not(col, "is", v)`, `gt`, `gte`, `lt`, `lte`, `order`, `range`,
  * `limit`, `single`, `maybeSingle` y el recuento `{ count: "exact", head: true }`),
  * `insert`, `update`, `delete` y `upsert` (también con `ignoreDuplicates`, que
  * es `on conflict do nothing`; con `.select()` para devolver filas), un id
@@ -247,6 +248,8 @@ export class BdFalsa {
             return (v as unknown[]).includes(x);
           case "is":
             return v === null ? x == null : x === v;
+          case "not_is":
+            return v === null ? x != null : x !== v;
           case "gt":
             return x != null && comparar(x, v) > 0;
           case "gte":
@@ -378,6 +381,11 @@ export class BdFalsa {
       neq: filtro("neq"),
       in: filtro("in"),
       is: filtro("is"),
+      // Solo `not(col, "is", v)`: lo único que usa la app (`.not("x", "is", null)`).
+      not: (col: string, op: string, v: unknown) => {
+        if (op !== "is") throw new Error(`BdFalsa: not(…, "${op}") no está imitado`);
+        return filtro("not_is")(col, v);
+      },
       gt: filtro("gt"),
       gte: filtro("gte"),
       lt: filtro("lt"),

@@ -20,7 +20,7 @@ vi.mock("./forma-del-plan-queries", () => ({
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
-import { formaPrevista, type PmcPoint } from "@/lib/strava/metrics";
+import { formaPrevista, type PmcPoint } from "@/lib/actividades/metrics";
 import { leerPrevisionDelPmc } from "./prevision-del-pmc-queries";
 import { shiftIso, todayIso } from "./utils";
 

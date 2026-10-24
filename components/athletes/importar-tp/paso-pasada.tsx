@@ -11,7 +11,7 @@
  * planificados van al corpus con sus temporadas: «N días planificados → corpus
  * · K temporadas». Cifras, no párrafos que expliquen la pantalla. Cada tarjeta
  * enseña, además de lo que trae el fichero, el CRUCE con lo que el atleta ya
- * tiene: cuántas sesiones se funden con Strava o intervals.icu (no cuentan dos
+ * tiene: cuántas sesiones se funden con intervals.icu (no cuentan dos
  * veces), cuántas entran solas y cuántas de estas tendrán TSS con los umbrales
  * de hoy, con el porqué de las que no. Un atleta sin umbrales (nuevo, o sin
  * ninguno) los tendrá al terminar —se calculan de su histórico—: la cuenta usa
@@ -19,7 +19,7 @@
  *
  * Los ficheros de entreno (.FIT) de cada atleta van en su tarjeta (o en una
  * suya si no trae CSV): cuántos casan con su sesión, de cuántos se guardará la
- * potencia para la curva (y cuántos de esos ya la tienen por Strava o
+ * potencia para la curva (y cuántos de esos ya la tienen por
  * intervals.icu), cuántos ya estaban y cuántos no casan (`pasada-entrenos.ts`).
  *
  * El botón dice las cifras: «Crear N atletas e importar M sesiones» / «Importar
@@ -184,7 +184,7 @@ export function PasoPasada(p: PasoPasadaProps) {
         {p.lectura.cargando ? (
           <p className="flex items-center gap-2 text-sm text-muted-foreground" role="status" data-testid="leyendo-lo-que-tienen">
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…
+            Comprobando lo que ya tienen tus atletas en intervals.icu y TrainingPeaks…
           </p>
         ) : null}
         {p.lectura.error ? (
@@ -333,7 +333,7 @@ function Tarjeta({
         <Cruce c={t.cruce} />
       ) : quien && !quien.nueva ? (
         <p className="text-sm text-muted-foreground" data-testid="cruce-pendiente">
-          Comprobando lo que ya tiene en Strava, intervals.icu y TrainingPeaks…
+          Comprobando lo que ya tiene en intervals.icu y TrainingPeaks…
         </p>
       ) : null}
 
@@ -512,7 +512,7 @@ function Entrenos({ e }: { e: EntrenosDeAtleta | null }) {
         <Cifra
           titulo="Potencia nueva"
           valor={e.aGuardar}
-          nota={e.conPotenciaViva > 0 ? `${e.conPotenciaViva.toLocaleString("es-ES")} ya con Strava / intervals.icu` : undefined}
+          nota={e.conPotenciaViva > 0 ? `${e.conPotenciaViva.toLocaleString("es-ES")} ya con intervals.icu` : undefined}
         />
         {e.aCompletar > 0 ? <Cifra titulo="Se completarán" valor={e.aCompletar} nota="ya tenían su potencia" /> : null}
         <Cifra titulo="Potencia ya guardada" valor={e.yaEstaban} />
@@ -529,7 +529,7 @@ function Cruce({ c }: { c: CruceDeAtleta }) {
     <div className="flex flex-col gap-2 rounded-md bg-muted/40 p-3" data-testid="cruce">
       <p className="text-sm font-medium">Qué pasará con las sesiones nuevas</p>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-2 text-sm">
-        <Cifra titulo="Se funden con Strava / intervals.icu" valor={c.fundidas} nota="no cuentan dos veces" />
+        <Cifra titulo="Se funden con intervals.icu" valor={c.fundidas} nota="no cuentan dos veces" />
         <Cifra titulo="Entran solas" valor={c.solas} nota="su fuente es TrainingPeaks" />
       </dl>
 
@@ -554,7 +554,7 @@ function Cruce({ c }: { c: CruceDeAtleta }) {
           ) : null}
           {c.conPrevistos ? (
             <p className="mt-0.5 text-xs text-muted-foreground" data-testid="carga-prevista">
-              Previsión por lo bajo: la potencia de los ficheros de entreno y de Strava mejora el FTP al calcular.
+              Previsión por lo bajo: la potencia de los ficheros de entreno y de intervals.icu mejora el FTP al calcular.
             </p>
           ) : null}
         </div>

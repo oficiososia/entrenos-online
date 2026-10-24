@@ -87,7 +87,7 @@ describe("guardarSesionesAction", () => {
   });
 
   it("si las sesiones se guardan pero la carga no se puede calcular, lo dice sin perder lo guardado", async () => {
-    (estado.bd as BdFalsa).fallar("strava_activities", "select", { code: "57014", message: "statement timeout" });
+    (estado.bd as BdFalsa).fallar("intervals_activities", "select", { code: "57014", message: "statement timeout" });
     const r = await guardarSesionesAction(IMP, ATLETA, [sesion("2026-03-01")], true);
     expect(r.ok).toBe(true);
     if (!r.ok) return;

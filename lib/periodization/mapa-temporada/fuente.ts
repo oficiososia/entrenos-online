@@ -22,7 +22,7 @@ import type { Modality } from "@/lib/periodization/discipline-volume";
 import type { FourPhase } from "@/lib/periodization/phase-map";
 import { distanceToBand } from "@/lib/periodization/zone-emphasis";
 import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-del-plan";
-import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { AnclaDeForma } from "@/lib/actividades/metrics";
 import type { MiniSemanaDelBloque, SesionTipo } from "@/lib/periodization/mini-semana";
 import type { MiniSemanaGuardada, MiniSemanasDelPlanLeidas, VueltaALaTemporada } from "@/lib/periodization/mini-semana-queries";
 import { aBloquesDelMotor, finDelBorrador, type BorradorDelMapa } from "./borrador";

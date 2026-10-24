@@ -4,7 +4,7 @@
  * Aquí vivía `computePmcByDiscipline`, el PMC de cuatro series del entrenador,
  * con su propia carga, su propio arranque y su propia convención de TSB. Se
  * retiró el 2026-10-11: las cuatro series salen ahora de
- * `getAthletePmcCompleto` (`lib/strava/metrics-sql.ts`), el MISMO cálculo que
+ * `getAthletePmcCompleto` (`lib/actividades/metrics-sql.ts`), el MISMO cálculo que
  * usan el motor y la app del atleta (`cargaDiaria` + `computePMC` con la alpha
  * de `doctrina-carga.ts`). Dos funciones de PMC daban dos CTL del mismo atleta.
  * Queda el umbral, que sigue siendo de este dominio.

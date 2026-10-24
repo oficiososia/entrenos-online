@@ -61,8 +61,8 @@
  *        = <coach>` que aplican las server actions de la app. Los filtros
  *        están copiados a mano, no heredados: `lib/mcp/*.test.ts` verifica
  *        que siguen ahí.
- *      · Nada de tokens ni secretos sale por las tools: `strava_connections`
- *        y `strava_get_tokens` NO se exponen (ver `docs/bd/DATABASE_SCHEMA.md`
+ *      · Nada de tokens ni secretos sale por las tools: `intervals_icu_connections`
+ *        y `icu_get_token` NO se exponen (ver `docs/bd/DATABASE_SCHEMA.md`
  *        §9), y `describe_domain` es un extracto estático, no un volcado.
  *    OJO — decisión que merece revisión del dueño del repo:
  *    `lib/supabase/no-service-role-in-runtime.test.ts` prohíbe

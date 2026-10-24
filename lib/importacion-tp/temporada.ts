@@ -27,7 +27,7 @@
  * las guardadas), `lib/corpus/temporadas-core.ts` (las `corpus_temporadas`
  * que faltan, recortadas),
  * `lib/corpus/leer.ts` y `scripts/eval/resumen-temporada-ab.ts` (la
- * etiqueta «24/25», con `etiquetaDeTemporada`) y `lib/strava/periodo-curva.ts`
+ * etiqueta «24/25», con `etiquetaDeTemporada`) y `lib/carga/periodo-curva.ts`
  * (los periodos «Temporada actual/anterior» de la curva de potencia). Puro.
  */
 

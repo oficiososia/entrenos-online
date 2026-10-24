@@ -155,7 +155,7 @@ export interface RiskSignal {
 /** Serie diaria REAL (de `computePMC` sobre el TSS de las actividades), en
  * orden cronológico (más antiguo -> más reciente). Solo los campos que este
  * módulo consume — deliberadamente NO acopla al tipo `PmcPoint` de
- * `lib/strava/metrics.ts` para que los fixtures de test sean triviales. */
+ * `lib/actividades/metrics.ts` para que los fixtures de test sean triviales. */
 export interface RealSignalInput {
   daily: Array<{ tss: number; ctl: number; atl: number; tsb: number }>;
 }
@@ -443,13 +443,13 @@ function lecturaFallidaSignal(
 function noSyncSignal(daysSinceSync: number | null): RiskSignal | null {
   // Mismo criterio que RiskRibbon/applyFilter (risk-ribbon.tsx,
   // athlete-roster-table.tsx): `null` (nunca sincronizado) NO cuenta aquí a
-  // propósito — un atleta sin Strava conectado no es necesariamente "en
+  // propósito — un atleta sin reloj conectado no es necesariamente "en
   // riesgo", puede llevar seguimiento 100% manual. Mismo umbral (7 días).
   if (daysSinceSync == null || daysSinceSync <= NO_SYNC_DAYS) return null;
   return {
     kind: "no_sync",
     label: "Sin sync reciente",
-    detail: `Última sincronización de Strava hace ${daysSinceSync} días (aviso a partir de ${NO_SYNC_DAYS}).`,
+    detail: `Última actividad recibida hace ${daysSinceSync} días (aviso a partir de ${NO_SYNC_DAYS}).`,
     source: "n/a",
     priority: PRIORITY.no_sync,
   };

@@ -25,7 +25,7 @@ import { generateTextGuarded } from "@/lib/ai/generate-object-guarded";
 import type { CitedAssignment } from "@/lib/messages/citation";
 import type { CoachAthleteMessage } from "@/lib/messages/types";
 import { formatAthleteFeeling, formatAthleteRpe } from "@/lib/periodization/utils";
-import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
+import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
 
 /** Cuántos mensajes recientes del hilo entran en el prompt. */
 const THREAD_CONTEXT_MESSAGES = 12;

@@ -8,7 +8,7 @@ import { describe, expect, it } from "vitest";
 
 import { marcoDeLaSesion } from "@/lib/library/pedido/marco";
 import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
-import { estimatePlannedTss, formaPrevista } from "@/lib/strava/metrics";
+import { estimatePlannedTss, formaPrevista } from "@/lib/actividades/metrics";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure } from "@/lib/workouts/structure";
 import {

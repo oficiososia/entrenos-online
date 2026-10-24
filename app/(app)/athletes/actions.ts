@@ -47,7 +47,7 @@ import {
   mensajeSinFechar,
 } from "@/lib/athletes/umbrales-con-fecha";
 import { fecharUmbral } from "@/lib/athletes/umbrales-con-fecha-core";
-import { leerFotosDeUmbrales } from "@/lib/strava/metrics-sql";
+import { leerFotosDeUmbrales } from "@/lib/actividades/metrics-sql";
 import { registrarError } from "@/lib/errores-registro";
 import { parseYearsExperienceFields } from "@/lib/athletes/experience";
 import { DISCIPLINE_KIND_BY_ID } from "@/lib/zones";
@@ -367,7 +367,7 @@ export async function updateAthleteLevel(
  *      (`lib/athletes/zones-queries.ts`) + frescura F7 + señal de riesgo
  *      "umbral antiguo" (`lib/athletes/roster-queries.ts`).
  *   2. `athlete_physiology` (fila única) → TSS/IF de actividades Strava y
- *      curva PMC (`lib/strava/metrics-sql.ts`). Espejo vía
+ *      curva PMC (`lib/actividades/metrics-sql.ts`). Espejo vía
  *      `buildPhysiologyMirror` (`lib/athletes/threshold-sync.ts`):
  *      natación → `css_swim_s_per_100m`, carrera → `threshold_pace_s_per_km`,
  *      ciclismo → `ftp_watts` (explícito o derivado de W/kg × peso).
