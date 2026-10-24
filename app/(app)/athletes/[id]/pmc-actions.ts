@@ -352,8 +352,8 @@ export async function upsertActualTss(
     return { ok: false, error: updErr.message }
   }
 
-  revalidatePath(`/athletes/${athleteId}`, "page")
-  revalidatePath(`/athletes/${athleteId}/analysis`, "page")
+  // La ficha entera: su cabecera y todas sus pestañas (PMC, Carga…).
+  revalidatePath(`/athletes/${athleteId}`, "layout")
 
   return { ok: true }
 }

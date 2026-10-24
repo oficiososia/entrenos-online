@@ -214,7 +214,7 @@ describe("leerPeriodoCurva — de la URL al periodo", () => {
 });
 
 describe("la URL y el título", () => {
-  const base = "/athletes/a1/analysis";
+  const base = "/athletes/a1/carga";
 
   it("el enlace lleva siempre `curva=` (abre «Carga») y solo lo que el periodo usa", () => {
     expect(hrefDelPeriodo(base, { preset: "1a", comparar: true })).toBe(`${base}?curva=1a`);

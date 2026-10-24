@@ -437,8 +437,8 @@ export async function upsertAthleteThreshold(input: {
   if (!r.ok) return r;
   const tss: TssRecalculo = r.tss;
 
-  revalidatePath(`/athletes/${parsed.data.athleteId}`, "page");
-  revalidatePath(`/athletes/${parsed.data.athleteId}/analysis`, "page");
+  // La ficha entera: su cabecera y todas sus pestañas (PMC, Carga…).
+  revalidatePath(`/athletes/${parsed.data.athleteId}`, "layout");
   return { ok: true, data: { tss } };
 }
 
@@ -663,7 +663,7 @@ export async function discardThresholdProposal(input: {
       input.athleteId,
       "discardThresholdProposal",
     );
-    revalidatePath(`/athletes/${input.athleteId}/analysis`, "page");
+    revalidatePath(`/athletes/${input.athleteId}`, "layout");
   }
 
   revalidatePath(`/athletes/${input.athleteId}`, "page");

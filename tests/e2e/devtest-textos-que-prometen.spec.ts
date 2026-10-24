@@ -55,7 +55,7 @@ import { expect, test, type Locator, type Page } from "@playwright/test";
  *   · NADA de `test.skip(!encontrado)`: convertiría un selector roto en
  *     verde-por-ausencia. Si no aparece el control, FALLA.
  *   · El `<Button>` de Base UI pone `role="button"` SIEMPRE, incluso cuando
- *     monta un `<a href>` real (así es «Análisis y carga»): `getByRole("link")`
+ *     monta un `<a href>` real (así es «Volver a la temporada»): `getByRole("link")`
  *     devuelve 0. Por eso `control()` prueba primero botón y luego enlace.
  *   · Un `getByText` suelto casa con el título del plan o el nombre del atleta
  *     antes que con la tarjeta. Todo se afirma DENTRO del contenedor que el
@@ -185,12 +185,21 @@ function exacto(nombre: string): RegExp {
  *
  * Botón ANTES que enlace a propósito: el `<Button render={<Link/>}>` de Base UI
  * expone `role="button"` aunque monte un `<a href>` de verdad, así que buscar
- * por enlace primero daría 0 en «Análisis y carga» y parecería que no existe.
+ * por enlace primero daría 0 en un botón-enlace y parecería que no existe.
  */
 function control(ambito: Page | Locator, nombre: string): Locator {
   return ambito
     .getByRole("button", { name: exacto(nombre) })
     .or(ambito.getByRole("link", { name: exacto(nombre) }));
+}
+
+/**
+ * Una pestaña de la ficha del atleta: desde el 24-oct-2026 son ENLACES de su
+ * barra («Pestañas de la ficha»), y la abierta lleva `aria-current="page"`.
+ * Su contenido no va en un `tabpanel`: es la página bajo la cabecera.
+ */
+function pestanaDeLaFicha(page: Page, nombre: string): Locator {
+  return page.getByRole("navigation", { name: "Pestañas de la ficha" }).getByRole("link", { name: exacto(nombre) });
 }
 
 /**
@@ -290,21 +299,16 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     });
     await page.waitForTimeout(3_500);
 
-    const tabCarreras = page.getByRole("tab", { name: exacto("Carreras") });
+    const tabCarreras = pestanaDeLaFicha(page, "Carreras");
     await expect(
       tabCarreras,
       "el primer tramo de la miga («Carreras») debe ser una pestaña de la ficha",
     ).toHaveCount(1);
-    const estado =
-      (await tabCarreras.getAttribute("aria-selected")) ??
-      (await tabCarreras.getAttribute("data-state"));
+    const estado = await tabCarreras.getAttribute("aria-current");
     console.log(`[atp] pestaña Carreras: ${estado}`);
-    expect(
-      estado === "true" || estado === "active",
-      "?tab=carreras debe abrir esa pestaña, no Resumen",
-    ).toBe(true);
+    expect(estado === "page", "?tab=carreras debe abrir esa pestaña, no Resumen").toBe(true);
 
-    const panel = page.locator('[data-slot="tabs-content"]:visible').last();
+    const panel = page.locator("body");
     const eventos = tarjeta(panel, "Próximos eventos");
     await expect(
       eventos,
@@ -332,22 +336,19 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     await page.keyboard.press("Escape");
 
     // ── 2. El ORIGEN: lo que la tarjeta ATP está diciendo hoy ──────────────
-    // La tarjeta vive dentro de la pestaña PMC del análisis. Sea cual sea su
+    // La tarjeta vive en la pestaña PMC de la ficha. Sea cual sea su
     // estado, lo que prometa tiene que existir: en «sin_ctl» promete el
     // recálculo (misma pantalla) y con CTL pero sin objetivo promete la miga de
     // pan de arriba. Se recorren varias fichas para no depender del estado de
     // una sola; si ninguna promete nada, se dice y se falla.
     const promesas: string[] = [];
     for (const f of fichas.slice(0, 4)) {
-      await page.goto(`${f}/analysis`, { waitUntil: "domcontentloaded", timeout: 120_000 });
+      await page.goto(`${f}/pmc`, { waitUntil: "domcontentloaded", timeout: 120_000 });
       await page.waitForTimeout(4_000);
-      const tabPmc = page.getByRole("tab", { name: exacto("PMC") });
       await expect(
-        tabPmc,
-        "la pantalla de análisis debe tener la pestaña «PMC» — es donde vive la tarjeta ATP",
-      ).toHaveCount(1, { timeout: 30_000 });
-      await tabPmc.click();
-      await page.waitForTimeout(3_000);
+        page.getByRole("navigation", { name: "Pestañas de la ficha" }).getByRole("link", { name: exacto("PMC") }),
+        "la ficha debe tener la pestaña «PMC», marcada — es donde vive la tarjeta ATP",
+      ).toHaveAttribute("aria-current", "page", { timeout: 30_000 });
 
       const atp = tarjeta(page, "Qué pide su próxima carrera");
       await expect(atp, "la tarjeta ATP debe estar montada en la pestaña PMC").toHaveCount(
@@ -422,16 +423,14 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
         // Que la pestaña EXISTA no basta: el enlace promete llevar a ella, así
         // que además tiene que quedar ABIERTA (es el deep-link `?tab=…`).
         await expect(
-          page.getByRole("tab").first(),
-          "el destino de la miga debe ser una pantalla con pestañas",
+          page.getByRole("navigation", { name: "Pestañas de la ficha" }),
+          "el destino de la miga debe ser la ficha, con sus pestañas",
         ).toBeVisible({ timeout: 30_000 });
         let abierta = "";
         for (const cand of sufijos(pestana)) {
-          const tab = page.getByRole("tab", { name: exacto(cand) });
+          const tab = pestanaDeLaFicha(page, cand);
           if ((await tab.count()) !== 1) continue;
-          const st =
-            (await tab.getAttribute("aria-selected")) ?? (await tab.getAttribute("data-state"));
-          if (st === "true" || st === "active") {
+          if ((await tab.getAttribute("aria-current")) === "page") {
             abierta = cand;
             break;
           }
@@ -441,7 +440,7 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
           `la miga promete «${pestana}» y el enlace no deja abierta ninguna pestaña con ese nombre`,
         ).not.toBe("");
 
-        const abierto = page.locator('[data-slot="tabs-content"]:visible').last();
+        const abierto = page.locator("body");
         // El panel tiene que haber pintado ALGO antes de buscar la tarjeta:
         // los `count()` de abajo no esperan, y sin esto un panel que aún
         // hidrata daría «no está» en vez de «no existe».
@@ -554,18 +553,9 @@ test.describe("@devtest @auth-required textos que prometen un sitio", () => {
     for (const tab of ["overview", "zones", "carreras"]) {
       await mirar(`${ficha}?tab=${tab}`);
     }
-    await mirar(`${ficha}/analysis`);
-    for (const nombre of ["PMC", "Actividades", "Carga"]) {
-      const tab = page.getByRole("tab", { name: exacto(nombre) });
-      await expect(
-        tab,
-        `la pantalla de análisis debe conservar la pestaña «${nombre}»`,
-      ).toHaveCount(1, { timeout: 30_000 });
-      await tab.click();
-      await page.waitForTimeout(2_500);
-      for (const n of await censo(page)) sitios.add(n);
-      const t = await page.locator("body").innerText();
-      for (const m of t.matchAll(COMILLAS)) anota(m[1]!, `${ficha}/analysis#${nombre}`);
+    // PMC, Carga y Actividades: pestañas de la ficha con ruta propia.
+    for (const ruta of ["pmc", "carga", "actividades"]) {
+      await mirar(`${ficha}/${ruta}`);
     }
 
     // La temporada del atleta (el sitio de sus planes desde el 15-oct-2026):

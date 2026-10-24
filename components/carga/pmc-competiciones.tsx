@@ -9,7 +9,7 @@
  *
  * Táctil (iPad): las carreras son botones de 44 px en una fila con su propio
  * desplazamiento; nada depende del hover. Lo pinta la pestaña PMC del análisis
- * (`app/(app)/athletes/[id]/analysis/page.tsx`).
+ * (`app/(app)/athletes/[id]/pmc/page.tsx`).
  */
 
 import * as React from "react";

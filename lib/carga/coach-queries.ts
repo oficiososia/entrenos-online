@@ -1,13 +1,13 @@
 /**
  * Lecturas del coach sobre las ACTIVIDADES de un atleta (de cualquier fuente:
  * intervals.icu, ya fundidas por `lib/actividades/leer.ts`):
- * asignaciones de un rango con sus actividades emparejadas y veredicto,
+ * asignaciones de un rango (título, disciplina y estructura),
  * actividades recientes, zonas agregadas, los picos (potencia de bici y
  * ritmo de carrera) y lo hecho de cada asignación de un plan.
  *
- * Lo llaman `app/(app)/athletes/[id]/analysis/page.tsx` y, para los tipos,
- * `components/carga/activities-table.tsx` y
- * `components/carga/compliance-calendar.tsx`.
+ * Lo llaman las pestañas Actividades y Carga de la ficha
+ * (`app/(app)/athletes/[id]/actividades/page.tsx`, `.../carga/page.tsx`) y,
+ * para los tipos, `components/carga/activities-table.tsx`.
  */
 import "server-only";
 
@@ -20,7 +20,6 @@ import {
 } from "@/lib/workouts/structure";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
-import { computeVerdict, type Verdict } from "@/lib/actividades/match";
 import type { ZoneBucket } from "@/lib/actividades/zones";
 import {
   aggregateZones,
@@ -96,7 +95,6 @@ export interface AssignmentForCoach {
   title: string;
   discipline_code: DisciplineCode | null;
   structure: WorkoutStructure | null;
-  matches: Array<{ activity: ActivityLite; verdict: Verdict }>;
 }
 
 interface RawAssignment {
@@ -118,9 +116,9 @@ interface RawAssignment {
 }
 
 /**
- * Fetches assignments for one athlete in a date range, with their matched
- * activities and a per-match verdict. The coach app can read these
- * thanks to RLS on `workout_assignments` (coach_id-based).
+ * Las asignaciones de un atleta en un rango, con su título, disciplina y
+ * estructura (de ellas sale el veredicto de cada actividad en la pestaña
+ * Actividades). El coach las lee gracias a la RLS de `workout_assignments`.
  */
 export async function fetchAthleteAssignmentsRange(
   athleteId: string,
@@ -162,28 +160,6 @@ export async function fetchAthleteAssignmentsRange(
   }
 
   const raws = aRes.data as unknown as RawAssignment[];
-  const ids = raws.map((r) => r.id);
-
-  // Las actividades emparejadas con esas asignaciones, de cualquier fuente.
-  const byAssignment = new Map<string, ActivityLite[]>();
-  if (ids.length > 0) {
-    const lectura = await leerActividades(supabase, {
-      athleteIds: [athleteId],
-      asignaciones: ids,
-      detalle: ["hr_zone_buckets"],
-    });
-    if (!lectura.ok) {
-      console.error("[fetchAthleteAssignmentsRange] act", lectura.error);
-    } else {
-      for (const a of lectura.actividades) {
-        const id = a.matched_assignment_id;
-        if (!id) continue;
-        const list = byAssignment.get(id) ?? [];
-        list.push(aLite(a));
-        byAssignment.set(id, list);
-      }
-    }
-  }
 
   return raws.map<AssignmentForCoach>((r) => {
     const discipline =
@@ -203,18 +179,6 @@ export async function fetchAthleteAssignmentsRange(
     const status =
       r.status === "completed" || r.status === "skipped" ? r.status : "planned";
 
-    const ms = byAssignment.get(r.id) ?? [];
-    const matches = ms.map((m) => ({
-      activity: m,
-      verdict: computeVerdict({
-        expectedStructure: structure,
-        expectedDiscipline: discipline,
-        actualDiscipline: sportToDiscipline(m.sport_type),
-        hrZoneBuckets: m.hr_zone_buckets ?? null,
-        actualMovingTime: m.moving_time_s,
-      }),
-    }));
-
     return {
       id: r.id,
       scheduled_date: r.scheduled_date,
@@ -223,7 +187,6 @@ export async function fetchAthleteAssignmentsRange(
       title,
       discipline_code: discipline,
       structure,
-      matches,
     };
   });
 }

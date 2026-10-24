@@ -44,7 +44,7 @@ import {
  * solo si alguna celda la pinta).
  * Nada depende de pasar el dedo por encima: es un iPad.
  *
- * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`.
  */
 
 const SEGMENTO =

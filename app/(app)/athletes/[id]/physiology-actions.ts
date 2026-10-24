@@ -44,8 +44,8 @@ function validar(valores: ValoresFc, vigenteDesde: string | null | undefined): s
 }
 
 function revalidar(athleteId: string): void {
-  revalidatePath(`/athletes/${athleteId}`, "page");
-  revalidatePath(`/athletes/${athleteId}/analysis`, "page");
+  // La ficha entera: su cabecera y todas sus pestañas (PMC, Carga…).
+  revalidatePath(`/athletes/${athleteId}`, "layout");
 }
 
 /**

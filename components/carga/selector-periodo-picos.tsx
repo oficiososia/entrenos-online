@@ -80,7 +80,7 @@ export function SelectorPeriodoPicos({
   periodos,
   alElegir,
 }: {
-  /** La ruta de la página (`/athletes/<id>/analysis`). */
+  /** La ruta de la página (`/athletes/<id>/carga`). */
   base: string;
   /** Los parámetros de la URL, que los enlaces conservan. */
   sp: Record<string, string | string[] | undefined>;

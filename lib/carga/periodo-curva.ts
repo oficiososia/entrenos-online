@@ -1,7 +1,7 @@
 /**
  * EL PERIODO DE LA PESTAÑA «CARGA» — qué días miran la tabla de volúmenes
  * (`volumenes.ts`) y la curva MMP de la pestaña «Carga»
- * (`app/(app)/athletes/[id]/analysis/page.tsx`), y contra qué días se
+ * (`app/(app)/athletes/[id]/carga/page.tsx`), y contra qué días se
  * comparan. Nació para la curva, de ahí los nombres (`?curva=…`): se quedan
  * para no romper enlaces. Vive en la URL, así el enlace se comparte y todo se
  * pinta en el servidor.

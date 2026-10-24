@@ -23,8 +23,8 @@ import {
 import { esColumnaDelTss } from "@/lib/athletes/umbrales-con-fecha";
 
 function revalidar(athleteId: string): void {
-  revalidatePath(`/athletes/${athleteId}`, "page");
-  revalidatePath(`/athletes/${athleteId}/analysis`, "page");
+  // La ficha entera: su cabecera y todas sus pestañas (PMC, Carga…).
+  revalidatePath(`/athletes/${athleteId}`, "layout");
 }
 
 export async function calcularDelHistorico(input: { athleteId: string }): Promise<ResultadoCalcular> {

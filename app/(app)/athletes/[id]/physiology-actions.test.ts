@@ -88,7 +88,7 @@ describe("upsertAthleteHeartRates — la edición a mano", () => {
       updated_by: "coach-1",
     });
     for (const f of bd.filas("trainingpeaks_activities")) expect(Number(f.tss)).toBeCloseTo(77.9, 1);
-    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "layout");
   });
 
   it("el payload NUNCA incluye las columnas espejadas (ftp/pace/css) — upsert parcial sin clobber", async () => {

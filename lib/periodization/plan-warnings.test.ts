@@ -303,11 +303,13 @@ describe("ctlUnknownWarning (sin CTL de partida no se proyecta carga)", () => {
   // Strava» y a «introducir el CTL a mano en su ficha»: comprobado en la app,
   // NINGUNA de las dos cosas existe (cero controles de alta de Strava, ningún
   // campo de CTL en la ficha). La única salida cableada es el PMC del atleta.
-  it("CTL null → manda a la pantalla que SÍ existe (Análisis y carga → PMC → TSS real)", () => {
+  it("CTL null → manda a la pantalla que SÍ existe (ficha → PMC → TSS real)", () => {
     const w = ctlUnknownWarning(null);
     expect(w?.code).toBe(CTL_UNKNOWN_WARNING_CODE);
     const m = w!.message.toLowerCase();
-    expect(m).toContain("análisis y carga");
+    expect(m).toContain("pestaña «pmc»");
+    // «Análisis y carga» se partió en PMC, Carga y Actividades (24-oct-2026).
+    expect(m).not.toContain("análisis y carga");
     expect(m).toContain("«tss real»");
     // El botón «Recalcular PMC» se retiró con el PMC guardado (2026-10-11):
     // el CTL se calcula al vuelo y no hay nada que pulsar.

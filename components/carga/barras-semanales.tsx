@@ -26,7 +26,7 @@ import {
  * fijo, ejes en HTML y `ChartReadout` para la lectura exacta al pasar el ratón
  * o al tocar y arrastrar el dedo (iPad).
  *
- * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`.
  */
 
 const ALTO = 240;

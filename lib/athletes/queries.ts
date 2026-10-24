@@ -24,7 +24,7 @@ import { availableDaysOrAssumed } from "@/lib/periodization/discipline-volume";
  * Mismo patrón que `throwOnQueryError` en `lib/periodization/queries.ts`
  * (bugfix/periodizacion-404-fetchperiodizationbyid-q1): antes de esto,
  * `fetchAthleteById` devolvía `null` ante CUALQUIER error, y sus dos páginas
- * (`/athletes/[id]`, `/athletes/[id]/analysis`) hacen `if (!athlete)
+ * (`/athletes/[id]` y su layout) hacen `if (!athlete)
  * notFound()` — un timeout producía "Página no encontrada" para un atleta
  * real, del coach, con RLS correcta. Igual de grave: `fetchAthletesList`
  * devolvía `{rows: [], totalActive: 0, ...}` ante un error, indistinguible de
@@ -408,8 +408,9 @@ export interface AthleteDetail {
 }
 
 /**
- * Query ANCLA de `/athletes/[id]` y `/athletes/[id]/analysis`: las dos pages
- * hacen `if (!athlete) notFound()`. Un error genuino (57014, conexión…) se
+ * Query ANCLA de la ficha (`/athletes/[id]`): su layout (la cabecera) y su
+ * página hacen `if (!athlete) notFound()`; memoizada con `cache()` para que
+ * los dos lean UNA vez por petición. Un error genuino (57014, conexión…) se
  * PROPAGA como excepción — nunca se convierte en `null` — para que
  * `app/(app)/error.tsx` lo recoja con un mensaje honesto y "Reintentar" en
  * vez de un 404 engañoso para un atleta real, del coach, con RLS correcta.
@@ -419,7 +420,7 @@ export interface AthleteDetail {
  * (bugfix/periodizacion-404-fetchperiodizationbyid-q1). Ver
  * audit/errores-tragados-como-vacio (engram, proyecto entrenos-online).
  */
-export async function fetchAthleteById(
+export const fetchAthleteById = cache(async function fetchAthleteById(
   id: string,
 ): Promise<AthleteDetail | null> {
   const supabase = await createClient();
@@ -490,7 +491,7 @@ export async function fetchAthleteById(
     menstrual_cycle_tracking: row.menstrual_cycle_tracking ?? false,
     intervals_icu_athlete_id: row.intervals_icu_athlete_id ?? null,
   };
-}
+});
 
 export async function fetchLevelThresholds(): Promise<LevelThresholdRow[]> {
   const supabase = await createClient();

@@ -208,8 +208,8 @@ const MAX_VISIBLE_SIGNAL_CHIPS = 3;
  *
  * - thresholds_stale → pestaña Zonas del perfil del atleta (donde viven los
  *   umbrales de CSS / FTP / ritmo).
- * - tsb_very_negative / ramp_high / acwr_out_of_range → página de Análisis y
- *   carga del atleta (gráficas PMC/CTL/TSB).
+ * - tsb_very_negative / ramp_high / acwr_out_of_range → pestaña PMC de la
+ *   ficha del atleta (gráficas PMC/CTL/TSB).
  * - no_sync → no hay destino claro dentro del perfil del atleta (depende de
  *   si usa Strava, intervals.icu…); se deja decorativo por ahora.
  *   TODO: navegar a /athletes/[id]?tab=overview (ajustes de conexión) cuando
@@ -223,7 +223,7 @@ function signalHref(kind: RiskSignalKind, athleteId: string): string | null {
     case "tsb_very_negative":
     case "ramp_high":
     case "acwr_out_of_range":
-      return `/athletes/${athleteId}/analysis`;
+      return `/athletes/${athleteId}/pmc`;
     case "no_sync":
       // TODO: navegar a /athletes/[id]?tab=overview (ajustes de conexión)
       // cuando exista un panel de integraciones en el perfil del atleta.
@@ -587,9 +587,9 @@ export function AthleteRosterTable({
                       }
                     />
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem render={<Link href={`/athletes/${row.id}/analysis`} />}>
+                      <DropdownMenuItem render={<Link href={`/athletes/${row.id}/pmc`} />}>
                         <BarChart2 className="size-4" />
-                        Ver análisis
+                        PMC
                       </DropdownMenuItem>
                       <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
                         <Calendar className="size-4" />
@@ -640,9 +640,9 @@ export function AthleteRosterTable({
                     }
                   />
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem render={<Link href={`/athletes/${row.id}/analysis`} />}>
+                    <DropdownMenuItem render={<Link href={`/athletes/${row.id}/pmc`} />}>
                       <BarChart2 className="size-4" />
-                      Ver análisis
+                      PMC
                     </DropdownMenuItem>
                     <DropdownMenuItem render={<Link href={`/athletes/${row.id}/temporada`} />}>
                       <Calendar className="size-4" />

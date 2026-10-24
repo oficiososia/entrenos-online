@@ -50,7 +50,6 @@ vi.mock("@/app/(app)/periodization/temporada-actions", () => ({
 // Los componentes de cliente, como marcas que se buscan en el árbol.
 vi.mock("@/components/periodization/mapa-temporada/mapa-del-atleta", () => ({ MapaDelAtleta: () => null }));
 vi.mock("@/components/periodization/foto-del-plan-solo-lectura", () => ({ FotoDelPlanSoloLectura: () => null }));
-vi.mock("@/components/layout/page-header", () => ({ PageHeader: () => null }));
 vi.mock("@/components/periodization/trayectoria-del-plan", () => ({ TrayectoriaDelPlanView: () => null }));
 vi.mock("@/components/periodization/methodology-compliance-panel", () => ({ MethodologyCompliancePanel: () => null }));
 vi.mock("@/components/periodization/periodization-proposals-panel", () => ({ PeriodizationProposalsPanel: () => null }));
@@ -61,7 +60,6 @@ import TemporadaDelAtletaPage from "./page";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
 import { FotoDelPlanSoloLectura } from "@/components/periodization/foto-del-plan-solo-lectura";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
-import { PageHeader } from "@/components/layout/page-header";
 import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-del-plan";
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
@@ -173,10 +171,8 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     expect(buscar(arbol, ConmutadorDeEnlaces)).toHaveLength(0);
     expect(buscar(arbol, MapaDelAtleta)).toHaveLength(1);
   });
-  it("Foto: el título es «Foto · <atleta>» (no «Mapa de temporada») y debajo van sus progresiones", async () => {
+  it("Foto: debajo van sus progresiones", async () => {
     const arbol = await render({ vista: "foto", plan: PLAN });
-    const [cabecera] = buscar(arbol, PageHeader);
-    expect((cabecera!.props as { title: string }).title).toBe("Foto · Ana");
     // Con el mapa ya leído: el plan y sus asignaciones no se leen otra vez.
     expect(cargarAnalisis).toHaveBeenCalledWith(expect.objectContaining({ estado: "ok", plan: expect.objectContaining({ id: PLAN }) }));
     const [trayectoria] = buscar(arbol, TrayectoriaDelPlanView);
@@ -239,8 +235,24 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     };
     for (const q of [{ plan: PLAN }, { vista: "foto", plan: PLAN }] as Array<Record<string, string>>) {
       const todos = hrefs(await render(q));
-      expect(todos.length).toBeGreaterThan(2);
+      expect(todos.length).toBeGreaterThanOrEqual(2);
       expect(todos.filter((h) => h.startsWith("/periodization"))).toEqual([]);
+    }
+  });
+
+  it("es una pestaña de la ficha: ni título propio ni «volver a la ficha» (la cabecera es del layout)", async () => {
+    const texto = (nodo: React.ReactNode): string => {
+      if (Array.isArray(nodo)) return nodo.map(texto).join(" ");
+      if (typeof nodo === "string") return nodo;
+      if (!React.isValidElement(nodo)) return "";
+      const p = nodo.props as Record<string, unknown>;
+      return [typeof p.title === "string" ? p.title : "", texto(p.children as React.ReactNode), texto(p.render as React.ReactNode)].join(" ");
+    };
+    for (const q of [{ plan: PLAN }, { vista: "foto", plan: PLAN }] as Array<Record<string, string>>) {
+      const arbol = await render(q);
+      expect(texto(arbol)).not.toMatch(/Mapa de temporada|Ficha del atleta|Foto ·/);
+      const enlaces = buscar(arbol, ConmutadorDeEnlaces).flatMap((c) => (c.props as { opciones: Array<{ href: string }> }).opciones.map((o) => o.href));
+      expect(enlaces.every((h) => h.startsWith(`/athletes/${ATLETA}/temporada`))).toBe(true);
     }
   });
 });

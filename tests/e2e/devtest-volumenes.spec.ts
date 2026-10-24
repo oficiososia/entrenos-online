@@ -187,24 +187,25 @@ test.describe("@devtest @auth-required tabla de volúmenes", () => {
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
       // ── Unas «Fechas» con un año absurdo NO tumban la ficha (era un 500) ──
-      await page.goto(`/athletes/${ATLETA}/analysis?curva=fechas&desde=1026-10-01&hasta=${isoDe(hoy)}&comparar=1`, {
+      await page.goto(`/athletes/${ATLETA}/carga?curva=fechas&desde=1026-10-01&hasta=${isoDe(hoy)}&comparar=1`, {
         waitUntil: "domcontentloaded",
       });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
       await expect(page.getByRole("alert").filter({ hasText: "«Desde» es anterior a 2000." })).toBeVisible();
       await expect(page.getByTestId("tabla-volumenes")).toBeVisible();
 
-      await page.goto(`/athletes/${ATLETA}/analysis?curva=90d`, { waitUntil: "domcontentloaded" });
+      await page.goto(`/athletes/${ATLETA}/carga?curva=90d`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
-      // (Hay otra pestaña que contiene «carga»: «Análisis y carga», la de la ficha.)
-      await expect(page.getByRole("tab", { name: "Carga", exact: true })).toHaveAttribute("aria-selected", "true");
+      // «Carga» es una pestaña de la ficha (un enlace), marcada.
+      await expect(
+        page.getByRole("navigation", { name: "Pestañas de la ficha" }).getByRole("link", { name: "Carga", exact: true }),
+      ).toHaveAttribute("aria-current", "page");
 
       // UN selector de periodo en toda la página, y antes de la tarjeta «Volúmenes».
       await expect(page.getByRole("navigation", { name: "Periodo", exact: true })).toHaveCount(1);
       await expect(page.getByRole("navigation", { name: "Periodo de la curva" })).toHaveCount(0);
-      // El panel VISIBLE (getByRole deja fuera los ocultos): «Carga».
-      await expect(page.getByRole("tabpanel")).toHaveCount(1);
-      const primeraTarjeta = page.getByRole("tabpanel", { name: "Carga", exact: true }).locator('[data-slot="card"]').first();
+      // La primera tarjeta de la pestaña (la cabecera de la ficha no lleva tarjetas).
+      const primeraTarjeta = page.locator('[data-slot="card"]').first();
       await expect(primeraTarjeta.locator('[data-slot="card-title"]')).toHaveText("Volúmenes");
       // Sin descripción bajo el título.
       await expect(primeraTarjeta.locator('[data-slot="card-description"]')).toHaveCount(0);
@@ -343,11 +344,11 @@ test.describe("@devtest @auth-required tabla de volúmenes en claro", () => {
       await page.addInitScript(() => window.localStorage.setItem("theme", "light"));
       await page.setViewportSize({ width: vp.width, height: vp.height });
 
-      await page.goto(`/athletes/${ATLETA}/analysis?curva=90d`, { waitUntil: "domcontentloaded" });
+      await page.goto(`/athletes/${ATLETA}/carga?curva=90d`, { waitUntil: "domcontentloaded" });
       await expect(page.getByRole("heading", { level: 1 })).toHaveText(NOMBRE, { timeout: 120_000 });
       await expect(page.locator("html")).toHaveClass(/\blight\b/);
       await expect(page.locator("html")).not.toHaveClass(/\bdark\b/);
-      const tarjeta = page.getByRole("tabpanel", { name: "Carga", exact: true }).locator('[data-slot="card"]').first();
+      const tarjeta = page.locator('[data-slot="card"]').first();
       const t = await tabla(page);
 
       // 90 d por semanas, comparando: cabeceras, «≥» y la fecha del anterior.

@@ -89,7 +89,7 @@ export default async function ReservaDelPlanPage({
   const plan = planRes.data as { id: string; name: string; athlete_id: string | null; methodology_id: string | null } | null;
   if (planRes.error) {
     return (
-      <div className="mx-auto w-full max-w-screen-2xl px-4 py-4 sm:px-6">
+      <div>
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
           <p className="font-medium text-destructive">No se pudo leer el plan</p>
           <p className="mt-1 text-muted-foreground">Recarga la página para reintentar.</p>
@@ -147,7 +147,7 @@ export default async function ReservaDelPlanPage({
   const idsDePrueba = Array.from(deprueba);
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-4 px-4 py-4 sm:px-6">
+    <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" size="sm" render={<Link href={volver} />} className="-ml-2 min-h-11">
           <ArrowLeft aria-hidden="true" />
