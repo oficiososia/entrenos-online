@@ -89,6 +89,8 @@ function deps(over: Partial<DependenciasMandar> = {}): Required<DependenciasMand
     credencial: vi.fn(async () => ({ credential: { kind: "coach-key", apiKey: "k" }, source: "coach-key" })) as unknown as Required<DependenciasMandar>["credencial"],
     leerEventos: vi.fn(async () => ({ ok: true, eventos: [] })) as unknown as Required<DependenciasMandar>["leerEventos"],
     publicar: vi.fn(async (i: { events: readonly IcuEvent[] }) => ({ ok: true, published: i.events.length })) as unknown as Required<DependenciasMandar>["publicar"],
+    // Por defecto la lectura de plataformas falla: la respuesta no lleva `reloj`.
+    plataformas: vi.fn(async () => ({ ok: false, resultado: "error" })) as unknown as Required<DependenciasMandar>["plataformas"],
     ...over,
   } as Required<DependenciasMandar>;
 }
@@ -218,5 +220,42 @@ describe("mandarAMiReloj — errores", () => {
       })) as never,
     });
     expect(await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d)).toEqual({ resultado: "error", fallidas: 2 });
+  });
+});
+
+describe("mandarAMiReloj — ¿le llega al reloj?", () => {
+  it("tras mandar, dice si su reloj recibe entrenos (Garmin solo para actividades)", async () => {
+    const d = deps({
+      plataformas: vi.fn(async () => ({ ok: true, reloj: "garmin-sin-entrenos", checkedAt: "x" })) as unknown as Required<DependenciasMandar>["plataformas"],
+    });
+    const r = await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d);
+    expect(r).toEqual({ resultado: "enviado", enviadas: 2, reloj: "garmin-sin-entrenos" });
+    expect(d.plataformas).toHaveBeenCalledWith(expect.anything(), YO);
+  });
+
+  it("también cuando ya estaba", async () => {
+    const d = deps({
+      leerEventos: vi.fn(async () => ({ ok: true, eventos: [evento("a1"), evento("a2")] })) as unknown as Required<DependenciasMandar>["leerEventos"],
+      plataformas: vi.fn(async () => ({ ok: true, reloj: "recibe", checkedAt: "x" })) as unknown as Required<DependenciasMandar>["plataformas"],
+    });
+    const r = await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d);
+    expect(r.resultado).toBe("ya-estaba");
+    expect(r.reloj).toBe("recibe");
+  });
+
+  it("si la lectura lanza, se manda igual y no se dice nada del reloj", async () => {
+    const d = deps({
+      plataformas: vi.fn(async () => {
+        throw new Error("red");
+      }) as unknown as Required<DependenciasMandar>["plataformas"],
+    });
+    const r = await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d);
+    expect(r).toEqual({ resultado: "enviado", enviadas: 2 });
+  });
+
+  it("sin nada que mandar no se gasta la lectura", async () => {
+    const d = deps();
+    await mandarAMiReloj(baseFalsa(TABLAS), "nadie", "2026-10-26", "2026-11-01", d);
+    expect(d.plataformas).not.toHaveBeenCalled();
   });
 });

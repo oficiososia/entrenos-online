@@ -106,8 +106,10 @@ export async function fetchIcuLinkStatus(
 export async function saveIcuPlatforms(
   athleteId: string,
   flags: IcuPlatformFlags,
+  /** Con qué sesión se guarda; por defecto la de cookies. La app del atleta pasa la suya (`refrescar-plataformas.ts`). */
+  cliente?: SupabaseClient,
 ): Promise<{ ok: boolean; message?: string }> {
-  const supabase = await createClient();
+  const supabase = cliente ?? (await createClient());
   const { error } = await supabase.rpc("icu_save_platforms", {
     p_athlete_id: athleteId,
     p_platforms: flags as unknown as Record<string, boolean>,

@@ -7,6 +7,7 @@ import {
   frasePorCadena,
   parseIcuConnections,
   platformByKey,
+  relojDelAtleta,
   resumirCadena,
 } from "@/lib/intervals/platforms";
 
@@ -167,5 +168,21 @@ describe("resumirCadena", () => {
       "wahoo",
       "strava",
     ]);
+  });
+});
+
+describe("relojDelAtleta — ¿le llega el entreno a su reloj?", () => {
+  it("Garmin solo para actividades (el caso del 24-oct) → falta «Upload planned workouts»", () => {
+    expect(relojDelAtleta({ garmin_health: true, garmin_training: false })).toBe("garmin-sin-entrenos");
+  });
+  it("con el envío de entrenos de Garmin → recibe", () => {
+    expect(relojDelAtleta({ garmin_health: true, garmin_training: true })).toBe("recibe");
+  });
+  it("COROS enlazado → recibe (su API no separa la casilla)", () => {
+    expect(relojDelAtleta({ coros: true })).toBe("recibe");
+  });
+  it("solo Strava o nada → sin reloj", () => {
+    expect(relojDelAtleta({ strava: true })).toBe("sin-reloj");
+    expect(relojDelAtleta({})).toBe("sin-reloj");
   });
 });

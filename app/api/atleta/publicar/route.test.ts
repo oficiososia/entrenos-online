@@ -21,8 +21,11 @@ vi.mock("@/lib/supabase/con-jwt", async (orig) => {
   };
 });
 vi.mock("@/lib/publish/mandar-a-mi-reloj", () => ({ mandarAMiReloj: mandar }));
+const refrescar = vi.hoisted(() => vi.fn(async () => ({ ok: true, reloj: "garmin-sin-entrenos", checkedAt: "t" })));
+vi.mock("@/lib/intervals/refrescar-plataformas", () => ({ refrescarPlataformas: refrescar }));
 
 const { POST, OPTIONS } = await import("./route");
+const conexiones = await import("../conexiones/route");
 
 function peticion(cuerpo: unknown, cabeceras: Record<string, string> = { authorization: "Bearer jwt" }) {
   return new NextRequest("http://localhost/api/atleta/publicar", {
@@ -81,5 +84,34 @@ describe("POST /api/atleta/publicar", () => {
   it("OPTIONS de un origen ajeno: 403", async () => {
     const r = await OPTIONS(new NextRequest("http://localhost/api/atleta/publicar", { method: "OPTIONS", headers: { origin: "https://malo.example" } }));
     expect(r.status).toBe(403);
+  });
+});
+
+describe("POST /api/atleta/conexiones", () => {
+  beforeEach(() => {
+    atletas.filas = [{ id: `atleta-${Math.random()}` }];
+    atletas.usuario = "u1";
+    refrescar.mockClear();
+  });
+
+  it("la misma puerta: sin JWT 401, sin ficha 403, y no se gasta la lectura", async () => {
+    expect((await conexiones.POST(peticion({}, {}))).status).toBe(401);
+    atletas.filas = [];
+    expect((await conexiones.POST(peticion({}))).status).toBe(403);
+    expect(refrescar).not.toHaveBeenCalled();
+  });
+
+  it("bien: refresca con SU ficha y dice si le llega al reloj", async () => {
+    const id = atletas.filas[0].id;
+    const r = await conexiones.POST(peticion({}));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ resultado: "comprobado", reloj: "garmin-sin-entrenos", checkedAt: "t" });
+    expect(refrescar).toHaveBeenCalledWith(expect.anything(), id);
+  });
+
+  it("un fallo del refresco va en 200 con su resultado", async () => {
+    refrescar.mockResolvedValueOnce({ ok: false, resultado: "no-aceptado" } as never);
+    const r = await conexiones.POST(peticion({}));
+    expect(await r.json()).toEqual({ resultado: "no-aceptado" });
   });
 });

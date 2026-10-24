@@ -234,6 +234,33 @@ export function resumirCadena(flags: IcuPlatformFlags): EstadoCadena {
 }
 
 /**
+ * ¿Le llega el entreno a SU reloj? La pregunta que el atleta necesita
+ * contestada, en tres respuestas:
+ *
+ *  - `"recibe"` — tiene enlazado un destino que recibe el plan
+ *    (`recibePlan: "si"`).
+ *  - `"garmin-sin-entrenos"` — tiene Garmin enlazado solo para traer
+ *    actividades (`garmin_health`) y NO el envío de entrenos
+ *    (`garmin_training`, la casilla «Upload planned workouts» del apartado
+ *    Garmin de https://intervals.icu/settings). Es exactamente lo que le pasó a
+ *    un atleta el 24-oct: «Mandar a mi reloj» publicaba en su calendario de
+ *    intervals.icu y al Garmin no llegaba nada. Se distingue porque la
+ *    solución es una casilla concreta, no «enlaza tu reloj».
+ *  - `"sin-reloj"` — nada que reciba el plan.
+ *
+ * Límite honesto: solo Garmin separa en dos banderas «trae actividades» y
+ * «recibe entrenos». En COROS, Wahoo y Suunto su API da UNA bandera por marca,
+ * así que con ellas `"recibe"` significa «enlazado», no «casilla marcada».
+ */
+export type RelojDelAtleta = "recibe" | "garmin-sin-entrenos" | "sin-reloj";
+
+export function relojDelAtleta(flags: IcuPlatformFlags): RelojDelAtleta {
+  if (resumirCadena(flags).llegaAlDispositivo) return "recibe";
+  if (flags.garmin_health === true) return "garmin-sin-entrenos";
+  return "sin-reloj";
+}
+
+/**
  * Frase corta y honesta para la interfaz. Se separa del componente porque la
  * usan dos sitios —la ficha del atleta y el aviso al publicar— y tienen que
  * decir exactamente lo mismo.

@@ -8,6 +8,8 @@
  * `app/api/atleta/publicar/route.ts`.
  */
 
+import type { RelojDelAtleta } from "@/lib/intervals/platforms";
+
 /** Lo que el atleta puede ver como resultado. Es el contrato con su app. */
 export type ResultadoMandar =
   /** Se mandaron (o actualizaron) sesiones. */
@@ -34,6 +36,12 @@ export interface RespuestaMandar {
   fallidas?: number;
   /** Cuándo reintentar, si `limitado`. */
   reintentarEnS?: number;
+  /**
+   * Tras mandar: si le llega a SU reloj, leído en ese momento de intervals.icu
+   * (`lib/intervals/refrescar-plataformas.ts`). Ausente si no se pudo leer.
+   * Con `"garmin-sin-entrenos"` el atleta ve que active «Upload planned workouts».
+   */
+  reloj?: RelojDelAtleta;
 }
 
 /** El máximo de días de una petición (incluidos los dos extremos). */
