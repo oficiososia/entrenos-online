@@ -1,10 +1,11 @@
 "use client";
 
 /**
- * LAS SESIONES QUE SE GUARDAN — la barra de progreso mientras se guardan, y por
- * atleta lo que pasó: guardadas · ya estaban · días planificados → corpus y sus
- * temporadas · fundidas con Strava o intervals.icu · con TSS y sin TSS (con su
- * porqué).
+ * LAS SESIONES QUE SE GUARDAN — la barra de progreso mientras se guardan, y una
+ * tabla por atleta con lo que pasó (`resumen-por-atleta.ts`): nuevas · ya
+ * estaban · duplicadas · actualizadas (por sus .FIT) · días planificados →
+ * corpus, y debajo de cada atleta su carga (fundidas con Strava o intervals.icu
+ * · con TSS y sin TSS, con su porqué).
  *
  * Lo pinta `resultado-de-crear.tsx` debajo del resultado de crear los atletas.
  * Presentación pura: el estado lo lleva `importar-tp.tsx` con
@@ -21,6 +22,7 @@ import { Loader2 } from "lucide-react";
 
 import { Button } from "@/components/ui/button";
 import type { Parada, Progreso, ResultadoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
+import { resumenPorAtleta, totalDelResumen, type ActualizadasPorAtleta, type FilaDelResumen } from "@/lib/importacion-tp/resumen-por-atleta";
 import { Cartel, Etiqueta } from "./bloques";
 import { planificadasAlCorpus, plural } from "./formato";
 
@@ -52,15 +54,20 @@ export function SesionesImportadas({
   estado,
   onReintentar,
   reintentando,
+  actualizadas = null,
 }: {
   estado: EstadoDeSesiones;
   onReintentar: () => void;
   reintentando: boolean;
+  /** Las completadas de la potencia por atleta (`resumen-por-atleta.ts`); null = esta importación no lleva .FIT. */
+  actualizadas?: ActualizadasPorAtleta | null;
 }) {
   const total = sesionesGuardadas(estado);
   const yaEstaban = estado.porAtleta.reduce((n, a) => n + a.yaEstaban, 0);
   const planificadas = planificadasGuardadas(estado);
   const temporadas = temporadasTocadas(estado);
+  const filas = resumenPorAtleta(estado.porAtleta, actualizadas);
+  const totales = totalDelResumen(filas);
 
   return (
     <div className="flex flex-col gap-3" data-testid="sesiones-importadas" data-fase={estado.fase}>
@@ -111,58 +118,125 @@ export function SesionesImportadas({
         </p>
       ) : null}
 
-      <ul className="flex flex-col divide-y divide-border rounded-lg border border-border text-sm" data-testid="sesiones-por-atleta">
-        {estado.porAtleta.map((a, i) => (
-          <li key={a.atletaId} className="flex flex-col gap-1 px-3 py-2" data-testid="sesiones-de-atleta">
-            <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <span className="font-medium">{a.nombre}</span>
-              {a.completo ? (
-                <Etiqueta tono="ok">Completo</Etiqueta>
-              ) : estado.fase === "trabajando" ? (
-                // Por la posición del progreso, no por sus cifras: «ya estaban» llega contado antes de llamar.
-                <Etiqueta tono="neutro">{estado.progreso?.atleta === i + 1 ? "En curso" : "Pendiente"}</Etiqueta>
-              ) : (
-                <Etiqueta tono="aviso">Incompleto</Etiqueta>
-              )}
-            </div>
-            <p className="text-muted-foreground">
-              {plural(a.guardadas, "guardada", "guardadas")} · {plural(a.yaEstaban, "ya estaba", "ya estaban")}
-              {a.planificadas > 0 ? ` · ${planificadasAlCorpus(a.planificadas, a.temporadas.length)}` : ""}
-              {a.planificadasYaEstaban > 0
-                ? ` · ${plural(a.planificadasYaEstaban, "día planificado ya estaba", "días planificados ya estaban")}`
-                : ""}
-              {a.descartadas > 0 ? ` · ${plural(a.descartadas, "fila descartada", "filas descartadas")}` : ""}
-            </p>
-            {a.carga ? (
-              <div className="text-muted-foreground" data-testid="carga-del-atleta">
-                <p>
-                  {plural(a.carga.fundidas, "fundida", "fundidas")} con Strava o intervals.icu (no cuentan dos veces) ·{" "}
-                  {plural(a.carga.solas, "entra sola", "entran solas")}
-                  {a.carga.solas > 0
-                    ? `: ${a.carga.conTss.toLocaleString("es-ES")} con TSS y ${(a.carga.solas - a.carga.conTss).toLocaleString("es-ES")} sin TSS`
-                    : ""}
-                  .
-                </p>
-                {a.carga.sinTss.length > 0 ? (
-                  <ul className="list-disc pl-5">
-                    {a.carga.sinTss.map((m) => (
-                      <li key={m.motivo}>
-                        {m.motivo}: {plural(m.n, "sesión", "sesiones")}
-                      </li>
-                    ))}
-                  </ul>
-                ) : null}
-              </div>
+      {estado.porAtleta.length > 0 ? (
+        <div className="overflow-x-auto rounded-lg border border-border">
+          <table className="w-full min-w-[40rem] text-sm tabular-nums" data-testid="sesiones-por-atleta">
+            <thead className="bg-muted/50 text-left text-xs text-muted-foreground">
+              <tr>
+                <th scope="col" className="px-3 py-2 font-medium">Atleta</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Nuevas</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Ya estaban</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Duplicadas</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Actualizadas</th>
+                <th scope="col" className="px-3 py-2 text-right font-medium">Días plan.</th>
+                <th scope="col" className="px-3 py-2 font-medium">
+                  <span className="sr-only">Estado</span>
+                </th>
+              </tr>
+            </thead>
+            {filas.map((f, i) => {
+              const a = estado.porAtleta[i];
+              return (
+                <tbody key={a.atletaId} className="border-t border-border" data-testid="sesiones-de-atleta">
+                  <tr className="h-11">
+                    <th scope="row" className="px-3 py-2 text-left font-medium">
+                      {a.nombre}
+                    </th>
+                    <Celda testId="celda-nuevas" n={f.nuevas} />
+                    <Celda testId="celda-ya-estaban" n={f.yaEstaban} />
+                    <Celda testId="celda-duplicadas" n={f.duplicadas} />
+                    <Celda testId="celda-actualizadas" n={f.actualizadas} />
+                    <td className="px-3 py-2 text-right" data-testid="celda-planificadas">
+                      {f.planificadas.toLocaleString("es-ES")}
+                      {a.temporadas.length > 0 ? (
+                        <span className="text-muted-foreground"> · {plural(a.temporadas.length, "temp.", "temp.")}</span>
+                      ) : null}
+                      {f.planificadasYaEstaban > 0 ? (
+                        <span className="text-muted-foreground"> · {f.planificadasYaEstaban.toLocaleString("es-ES")} ya estaban</span>
+                      ) : null}
+                    </td>
+                    <td className="px-3 py-2">
+                      {a.completo ? (
+                        <Etiqueta tono="ok">Completo</Etiqueta>
+                      ) : estado.fase === "trabajando" ? (
+                        // Por la posición del progreso, no por sus cifras: «ya estaban» llega contado antes de llamar.
+                        <Etiqueta tono="neutro">{estado.progreso?.atleta === i + 1 ? "En curso" : "Pendiente"}</Etiqueta>
+                      ) : (
+                        <Etiqueta tono="aviso">Incompleto</Etiqueta>
+                      )}
+                    </td>
+                  </tr>
+                  {a.carga || a.errorDeCarga || a.descartadas > 0 ? (
+                    <tr>
+                      <td colSpan={7} className="px-3 pb-2 text-muted-foreground">
+                        {a.carga ? (
+                          <div data-testid="carga-del-atleta">
+                            <p>
+                              {plural(a.carga.fundidas, "fundida", "fundidas")} con Strava o intervals.icu (no cuentan dos veces) ·{" "}
+                              {plural(a.carga.solas, "entra sola", "entran solas")}
+                              {a.carga.solas > 0
+                                ? `: ${a.carga.conTss.toLocaleString("es-ES")} con TSS y ${(a.carga.solas - a.carga.conTss).toLocaleString("es-ES")} sin TSS`
+                                : ""}
+                              {a.descartadas > 0 ? ` · ${plural(a.descartadas, "fila descartada", "filas descartadas")}` : ""}.
+                            </p>
+                            {a.carga.sinTss.length > 0 ? (
+                              <ul className="list-disc pl-5">
+                                {a.carga.sinTss.map((m) => (
+                                  <li key={m.motivo}>
+                                    {m.motivo}: {plural(m.n, "sesión", "sesiones")}
+                                  </li>
+                                ))}
+                              </ul>
+                            ) : null}
+                          </div>
+                        ) : a.descartadas > 0 ? (
+                          <p>{plural(a.descartadas, "fila descartada", "filas descartadas")}.</p>
+                        ) : null}
+                        {a.errorDeCarga ? (
+                          <p className="text-amber-700 dark:text-amber-300" role="status" data-testid="error-de-carga">
+                            {a.errorDeCarga}
+                          </p>
+                        ) : null}
+                      </td>
+                    </tr>
+                  ) : null}
+                </tbody>
+              );
+            })}
+            {filas.length > 1 ? (
+              <tfoot className="border-t border-border bg-muted/30 font-medium" data-testid="total-por-atleta">
+                <tr className="h-11">
+                  <th scope="row" className="px-3 py-2 text-left">
+                    Total
+                  </th>
+                  <Celda n={totales.nuevas} />
+                  <Celda n={totales.yaEstaban} />
+                  <Celda n={totales.duplicadas} />
+                  <Celda n={totales.actualizadas} />
+                  <Celda n={totales.planificadas} />
+                  <td />
+                </tr>
+              </tfoot>
             ) : null}
-            {a.errorDeCarga ? (
-              <p className="text-amber-700 dark:text-amber-300" role="status" data-testid="error-de-carga">
-                {a.errorDeCarga}
-              </p>
-            ) : null}
-          </li>
-        ))}
-      </ul>
+          </table>
+        </div>
+      ) : null}
     </div>
+  );
+}
+
+/** Una cifra de la tabla: «—» si no aplica, «…» si aún se está guardando. */
+function Celda({ n, testId }: { n: FilaDelResumen["actualizadas"]; testId?: string }) {
+  return (
+    <td className="px-3 py-2 text-right" data-testid={testId}>
+      {n === null ? (
+        <span className="text-muted-foreground">—</span>
+      ) : n === "pendiente" ? (
+        <span className="text-muted-foreground">…</span>
+      ) : (
+        n.toLocaleString("es-ES")
+      )}
+    </td>
   );
 }
 

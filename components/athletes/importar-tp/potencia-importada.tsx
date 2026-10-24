@@ -17,12 +17,23 @@ import { Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import type { EntrenosDeAtletaGuardados, ParadaDeEntrenos } from "@/lib/importacion-tp/entrenos";
 import { Cartel } from "./bloques";
+import type { ActualizadasPorAtleta } from "@/lib/importacion-tp/resumen-por-atleta";
 import { plural } from "./formato";
 
 export interface EstadoDePotencia {
   fase: "trabajando" | "terminado" | "parado";
   porAtleta: EntrenosDeAtletaGuardados[];
   parada: ParadaDeEntrenos | null;
+}
+
+/**
+ * La columna «Actualizadas» del resultado por atleta (`resumen-por-atleta.ts`):
+ * las sesiones que ya estaban y a las que sus .FIT les completaron algo; «pendiente»
+ * mientras ese atleta se guarda. `null` si la importación no lleva .FIT.
+ */
+export function actualizadasDeLaPotencia(e: EstadoDePotencia | null): ActualizadasPorAtleta | null {
+  if (!e) return null;
+  return new Map(e.porAtleta.map((a) => [a.atletaId, a.completo || e.fase !== "trabajando" ? a.completadas : "pendiente"] as const));
 }
 
 /** Sesiones a las que esta importación ha guardado potencia, o a las que ha completado la que ya tenían. */

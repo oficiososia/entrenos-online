@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { leerAlta, lineasDesdeZips, type AtletaDelRoster } from "./alta-en-bloque";
 import { asignarFichero, candidatos } from "./asignar-ficheros";
-import { leerNombreDelZip } from "./nombre-del-fichero";
+import { leerNombreDelZip, palabrasDeUnNombreLibre } from "./nombre-del-fichero";
 
 // Nombres INVENTADOS: los reales son datos personales y no van en el repo.
 describe("leerNombreDelZip", () => {
@@ -150,5 +150,28 @@ describe("el resumen y los ficheros de actividad de una persona van al MISMO atl
     expect(lineas).toEqual([{ nombre: "Mario", apellidos: "Ortiz Zarate", email: "", grupo: "" }]);
     const [l] = leerAlta("Mario;Ortiz Zarate", { roster: [], grupos: [] });
     expect(l).toMatchObject({ estado: "nueva", nombre: "Mario", apellidos: "Ortiz Zarate" });
+  });
+});
+
+describe("palabrasDeUnNombreLibre", () => {
+  it("un ZIP renombrado con el nombre del atleta", () => {
+    expect(palabrasDeUnNombreLibre("Ana Muestra.zip")).toEqual(["Ana", "Muestra"]);
+  });
+
+  it("un CSV con palabras de fichero, fechas y copia: solo quedan las de persona", () => {
+    expect(palabrasDeUnNombreLibre("workouts-ana-muestra-2026-10-01 (1).csv")).toEqual(["ana", "muestra"]);
+    expect(palabrasDeUnNombreLibre("TP_Export_Muestra Ana.zip")).toEqual(["Muestra", "Ana"]);
+  });
+
+  it("el nombre de TP no es libre: para ese manda leerNombreDelZip", () => {
+    expect(palabrasDeUnNombreLibre("WorkoutExport-Muestra-Ana-2025-11-01-2026-10-31.zip")).toBeNull();
+  });
+
+  it("sin palabras de persona: null", () => {
+    expect(palabrasDeUnNombreLibre("workouts.csv")).toBeNull();
+    expect(palabrasDeUnNombreLibre("export 2026.zip")).toBeNull();
+    // Una sola palabra no es el nombre de nadie (nombre y apellido son dos): «workouts-suelto.csv».
+    expect(palabrasDeUnNombreLibre("workouts-suelto.csv")).toBeNull();
+    expect(palabrasDeUnNombreLibre(String.raw`C:\Descargas\workouts (2).csv`)).toBeNull();
   });
 });

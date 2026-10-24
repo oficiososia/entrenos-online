@@ -7,6 +7,7 @@ import { guardarEnOrden, type Guardar } from "./guardar-en-orden";
 import {
   claveDeCompeticion,
   competicionesQueEntran,
+  duplicadasDeLaTarjeta,
   pasadaEnSeco,
   planDeGuardado,
   temporadasConPlanificadas,
@@ -467,5 +468,12 @@ describe("pasadaEnSeco — las competiciones probables (F2)", () => {
     const [t] = pasadaEnSeco([f("x.zip", "a1", [...rodajes, prueba, reloj])]).atletas;
     expect(t.competiciones.map((c) => [c.dia, c.confianza])).toEqual([["2026-01-11", "alta"]]);
     expect(t.duplicadas).toHaveLength(1);
+  });
+});
+
+describe("duplicadasDeLaTarjeta — la columna «Duplicadas» del resultado por atleta", () => {
+  it("suma las repetidas entre ZIP y la misma sesión en dos filas; sin tarjeta, 0", () => {
+    expect(duplicadasDeLaTarjeta({ repetidasEntreZip: 3, duplicadas: [{ dia: "2026-10-01", tipo: "Run" }] })).toBe(4);
+    expect(duplicadasDeLaTarjeta(undefined)).toBe(0);
   });
 });

@@ -115,6 +115,37 @@ la ficha.
    tu veredicto (confirmado / corregido): sin él, es una interpretación, no tu
    doctrina.
 
+## 4 bis · Lectura periódica de lo hecho (cada semana o cada mes)
+
+Mientras no hay Garmin directo ni intervals.icu (Strava se retira, 24-oct-2026),
+lo HECHO de los atletas entra por aquí: exportarlo de TP cada cierto tiempo y
+subirlo. Repetir días no duplica nada (la huella), así que no hay que afinar.
+
+1. **En la app, Atletas → «Importar de TrainingPeaks» → «Qué falta por importar».**
+   Una fila por atleta (los que tienen algo importado de TP o plan en las últimas
+   12 semanas, `SEMANAS_MIRADAS` en `lib/importacion-tp/cobertura.ts`):
+   *Última de TP* (el último día importado), *Semanas sin hecho* (semanas con
+   entrenos planificados ya pasados y ni una actividad de ninguna fuente ni un
+   entreno marcado como hecho) y **Exporta en TP: desde → hasta**, las fechas
+   exactas que hay que poner. *Desde* es el día de la última importada (o el
+   lunes de la primera semana sin hecho, si es anterior); *hasta*, hoy. Sin nada
+   importado y sin huecos, desde el 1-nov de la temporada en curso. Si el rango
+   pasa de 12 meses sale partido en varias líneas: una descarga por línea.
+2. **En TP, atleta por atleta**: *Settings* → *Export Data* → esas fechas →
+   marcar **el resumen de entrenos** (y los **ficheros de actividad** si quieres
+   la potencia) → descargar. No renombrar ni abrir los ZIP.
+3. **Subirlos todos de una vez** en el paso 2 («Elegir ZIP…» deja marcar varios,
+   de varios atletas): cada ZIP va a su atleta por el nombre que le pone TP. Un
+   fichero renombrado («Ana Muestra.zip», «workouts-ana-muestra.csv») también se
+   empareja si su nombre es el del atleta palabra por palabra; si solo se parece,
+   se sugiere y no entra hasta que lo eliges en el desplegable.
+4. **Importar.** Al terminar, la tabla por atleta dice cuántas sesiones son
+   **nuevas**, cuántas **ya estaban** (de una importación anterior: no se tocan),
+   cuántas filas eran **duplicadas** en los propios ficheros (la misma fila en
+   dos ZIP o la misma sesión dos veces: entra una) y cuántas se han
+   **actualizado** (sesiones que ya estaban a las que sus .FIT les completaron
+   NP, ritmo o la curva de potencia; «—» si no subiste .FIT).
+
 ## 5 · El histórico es una línea continua (y las temporadas del 1-jul)
 
 **El modelo, en tres líneas.** Lo planificado de cada atleta es UNA LÍNEA

@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leerImportacionesAnteriores } from "@/lib/importacion-tp/anteriores";
 import { leerRosterYGrupos } from "@/lib/importacion-tp/importaciones";
 import { estadoDeLaTablaDeSesiones } from "@/lib/importacion-tp/sesiones-core";
+import { leerCobertura } from "@/lib/importacion-tp/cobertura-queries";
+import { Cobertura } from "@/components/athletes/importar-tp/cobertura";
 import { ImportarTp } from "@/components/athletes/importar-tp/importar-tp";
 import { Button } from "@/components/ui/button";
 
@@ -31,6 +33,10 @@ export const maxDuration = 300;
  * «Importar atletas a este grupo» en `/athletes/grupos/[id]`
  * (`?grupo=<id>`, que da ese grupo a las líneas que no traen uno).
  *
+ * Arriba, «Qué falta por importar» (`cobertura.tsx`): por atleta, su última
+ * sesión de TP, las semanas con plan y nada hecho y las fechas que hay que
+ * pedir en TP para completarlo (la lectura periódica de lo hecho).
+ *
  * Aquí solo se LEE: el roster, los grupos, las importaciones anteriores y si se
  * pueden leer las tablas de sesiones y del corpus. Si una lectura falla se dice
  * (nunca se pinta como «no hay datos»); si no se pueden leer esas tablas, el
@@ -52,6 +58,9 @@ export default async function ImportarPage({
     estadoDeLaTablaDeSesiones(supabase, user.id),
   ]);
 
+  // Qué tiene importado cada atleta y qué le falta: sobre el MISMO roster que usa la pantalla.
+  const cobertura = contexto.ok ? await leerCobertura(supabase, user.id, contexto.roster) : null;
+
   const grupoDelEnlace = grupoParam ? (contexto.ok ? contexto.grupos.find((g) => g.id === grupoParam) : undefined) : undefined;
   const volverAlGrupo = grupoDelEnlace
     ? { href: `/athletes/grupos/${grupoDelEnlace.id}`, texto: grupoDelEnlace.nombre }
@@ -72,6 +81,8 @@ export default async function ImportarPage({
       <header className="flex flex-col gap-1">
         <h1 className="text-2xl font-semibold tracking-tight text-foreground">Importar de TrainingPeaks</h1>
       </header>
+
+      {cobertura ? <Cobertura cobertura={cobertura} /> : null}
 
       {contexto.ok ? (
         <ImportarTp

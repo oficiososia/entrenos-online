@@ -102,3 +102,56 @@ export function leerNombreDelZip(nombre: string): NombreDelZip | null {
   const palabras = (crudas ?? "").split(/[-_\s+]+/).filter((p) => p !== "");
   return { palabras, desde, hasta, copia };
 }
+
+/**
+ * Palabras que salen en los nombres de fichero y no son de ninguna persona:
+ * lo que pone TP (`workouts`, `WorkoutExport`), la extensión, y lo que el
+ * entrenador suele añadir al renombrar («tp», «export», «hecho»…).
+ */
+const PALABRAS_MINIMAS_DE_PERSONA = 2;
+
+const PALABRAS_DE_FICHERO = new Set([
+  "workouts",
+  "workout",
+  "workoutexport",
+  "workoutfileexport",
+  "export",
+  "exports",
+  "trainingpeaks",
+  "tp",
+  "csv",
+  "zip",
+  "fit",
+  "gz",
+  "metrics",
+  "datos",
+  "data",
+  "hecho",
+  "entrenos",
+  "copia",
+  "copy",
+]);
+
+/**
+ * Las palabras de persona de un fichero que NO tiene el nombre de TP: un ZIP o
+ * un CSV que el entrenador (o el atleta al mandárselo) ha renombrado —«Ana
+ * Muestra.zip», «workouts-ana-muestra.csv», «tp_muestra_ana (1).zip»—. Quita la
+ * ruta, la extensión, la marca « (N)», las fechas y cifras y las palabras de
+ * fichero (`PALABRAS_DE_FICHERO`). `null` si quedan menos de dos palabras o si el
+ * nombre ES el de TP (para ese manda `leerNombreDelZip`).
+ *
+ * Es una señal más floja que el nombre de TP: quien la usa la propone pero
+ * pide confirmarla (`asignar-ficheros.ts`, `porQueDelEmparejado`).
+ */
+export function palabrasDeUnNombreLibre(nombre: string): string[] | null {
+  if (leerNombreDelZip(nombre)) return null;
+  let base = decodificar(nombre.split(/[\/]/).pop() ?? "").normalize("NFC").trim();
+  base = base.replace(/(\.[A-Za-z0-9]{1,5})+$/, "");
+  base = base.replace(/\s*\(\d+\)\s*$/, "");
+  const palabras = base
+    .replace(/\d{4}-\d{2}-\d{2}/g, " ")
+    .split(/[-_\s+.,]+/)
+    .filter((p) => p !== "" && !/\d/.test(p) && !PALABRAS_DE_FICHERO.has(p.normalize("NFD").replace(/\p{M}+/gu, "").toLowerCase()));
+  // Una persona son al menos dos palabras (nombre y apellido): una sola es ruido («workouts-suelto.csv»).
+  return palabras.length >= PALABRAS_MINIMAS_DE_PERSONA ? palabras : null;
+}

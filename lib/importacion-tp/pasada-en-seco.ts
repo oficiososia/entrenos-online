@@ -342,3 +342,13 @@ export function claveDeCompeticion(atletaRef: string, dia: string): string {
 export function competicionesQueEntran(t: TarjetaDeAtleta, marcadas: ReadonlySet<string>): CompeticionEnLaPasada[] {
   return t.competiciones.filter((c) => !c.yaEstaba && (c.entraSola || marcadas.has(claveDeCompeticion(t.atletaRef, c.dia))));
 }
+
+/**
+ * Las filas de un atleta que la pasada descarta por repetidas: la misma huella
+ * en dos ZIP (`repetidasEntreZip`) y la misma sesión en dos filas
+ * (`duplicadas`). Es la columna «Duplicadas» del resultado por atleta. Sin
+ * tarjeta, 0.
+ */
+export function duplicadasDeLaTarjeta(t: Pick<TarjetaDeAtleta, "repetidasEntreZip" | "duplicadas"> | undefined): number {
+  return t ? t.repetidasEntreZip + t.duplicadas.length : 0;
+}

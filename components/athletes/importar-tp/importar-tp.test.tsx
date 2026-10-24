@@ -248,6 +248,25 @@ describe("paso 2 · los ficheros", () => {
     );
   });
 
+  it("un CSV renombrado con el nombre exacto del atleta: se asigna, y pide comprobarlo", async () => {
+    pintar();
+    await elegirFicheros(archivo("workouts-suelto.csv", "workouts-mario-ortiz.csv"));
+    const fila = within(pasoFicheros()).getByTestId("fichero");
+    expect((within(fila).getByRole("combobox") as HTMLSelectElement).value).toBe("r2");
+    expect(within(fila).getByTestId("porque-del-emparejado").textContent).toMatch(/no es el de TrainingPeaks.*Mario Ortiz.*Compruébalo/);
+  });
+
+  it("un CSV renombrado que solo se parece: no entra hasta que lo confirmas", async () => {
+    pintar();
+    await elegirFicheros(archivo("workouts-suelto.csv", "Lucia Garrido.csv"));
+    const fila = within(pasoFicheros()).getByTestId("fichero");
+    const sel = within(fila).getByRole("combobox") as HTMLSelectElement;
+    expect(sel.value).toBe("");
+    expect(within(fila).getByTestId("porque-del-emparejado").textContent).toMatch(/se parece a Lucía Garrido Sanz: elígelo para confirmarlo/);
+    fireEvent.change(sel, { target: { value: "r1" } });
+    expect(within(pasoFicheros()).getByTestId("porque-del-emparejado").textContent).toMatch(/Lo has elegido tú/);
+  });
+
   it("un fichero ilegible dice su motivo (no «0 sesiones») y no cuenta como con atleta", async () => {
     pintar();
     const f = new File([new Uint8Array([84, 105, 116, 108, 101, 44, 0xe9, 10])], "raro.csv");
@@ -929,7 +948,10 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
     }
     // Las 9 hechas no viajan, pero el resultado dice lo mismo que la tarjeta: «9 ya estaban», no «0».
     expect(total.textContent).toMatch(/0 sesiones guardadas · 9 ya estaban y no se tocó/);
-    expect(screen.getByTestId("sesiones-de-atleta").textContent).toMatch(/0 guardadas · 9 ya estaban · 8 días planificados → corpus/);
+    const deMario = screen.getByTestId("sesiones-de-atleta");
+    expect(within(deMario).getByTestId("celda-nuevas").textContent).toBe("0");
+    expect(within(deMario).getByTestId("celda-ya-estaban").textContent).toBe("9");
+    expect(within(deMario).getByTestId("celda-planificadas").textContent).toMatch(/^8/);
   });
 
   it("lo planificado que ya está en el corpus cuenta como «ya estaban» en su tarjeta", async () => {
@@ -1003,11 +1025,16 @@ describe("importar — guardar las sesiones", () => {
     // El resultado por atleta: guardadas, ya estaban, fundidas, con y sin TSS y por qué.
     const sesiones = within(resultado).getByTestId("sesiones-de-atleta");
     expect(sesiones.textContent).toMatch(/Ana Muestra/);
-    expect(sesiones.textContent).toMatch(/12 guardadas · 0 ya estaban/);
+    expect(within(sesiones).getByTestId("celda-nuevas").textContent).toBe("12");
+    expect(within(sesiones).getByTestId("celda-ya-estaban").textContent).toBe("0");
+    // ZIP_1 y ZIP_2 se solapan en un día: esa fila repetida entre ZIP es la duplicada.
+    expect(within(sesiones).getByTestId("celda-duplicadas").textContent).toBe("1");
+    // Sin ficheros de entreno, «Actualizadas» no aplica.
+    expect(within(sesiones).getByTestId("celda-actualizadas").textContent).toBe("—");
     expect(sesiones.textContent).toMatch(/2 fundidas con Strava o intervals\.icu \(no cuentan dos veces\)/);
     expect(sesiones.textContent).toMatch(/10 entran solas: 8 con TSS y 2 sin TSS/);
     expect(sesiones.textContent).toMatch(/falta FC umbral: 2 sesiones/);
-    expect(sesiones.textContent).toMatch(/12 días planificados → corpus · 2 temporadas/);
+    expect(within(sesiones).getByTestId("celda-planificadas").textContent).toBe("12 · 2 temp.");
     expect(within(resultado).getByTestId("total-de-sesiones").textContent).toMatch(/12 sesiones guardadas/);
     expect(within(resultado).getByTestId("total-planificadas").textContent).toBe("12 días planificados → corpus · 2 temporadas");
     // Y se puede deshacer, también las sesiones.
@@ -1085,7 +1112,8 @@ describe("importar — guardar las sesiones", () => {
     // Ana ya está guardada (9); Mario, no. Y lo hecho se puede deshacer.
     expect(guardarAction.mock.calls.map((c) => c[1])).toEqual(["n1", "r2"]);
     const filasDeAtleta = within(resultado).getAllByTestId("sesiones-de-atleta");
-    expect(filasDeAtleta[0].textContent).toMatch(/Ana Muestra.*Completo.*9 guardadas/);
+    expect(filasDeAtleta[0].textContent).toMatch(/Ana Muestra.*Completo/);
+    expect(within(filasDeAtleta[0]).getByTestId("celda-nuevas").textContent).toBe("9");
     expect(filasDeAtleta[1].textContent).toMatch(/Mario Ortiz.*Incompleto/);
     expect(within(resultado).getByRole("button", { name: "Deshacer esta importación" })).toBeTruthy();
 

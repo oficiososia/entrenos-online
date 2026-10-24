@@ -40,12 +40,20 @@ export interface TrabajoDeAtleta {
   llamadas: SesionAGuardar[][];
   /** Lo que ya estaba y no viaja (`planDeGuardado`): el servidor no lo ve, y el resultado lo cuenta desde aquí. */
   yaEstabanSinViajar?: { hechas: number; planificadas: number };
+  /**
+   * Filas de sus ficheros que se descartaron por repetidas en la pasada en seco
+   * (la misma huella en dos ZIP, o la misma sesión en dos filas): no viajan y el
+   * resultado las enseña tal cual.
+   */
+  duplicadas?: number;
 }
 
 export interface ResultadoDeAtleta extends CuentaDeGuardado {
   atletaId: string;
   nombre: string;
   nuevo: boolean;
+  /** Filas descartadas por repetidas en sus ficheros (`TrabajoDeAtleta.duplicadas`). */
+  duplicadas: number;
   /** La cuenta de su carga; `null` hasta que llega su último trozo (o si no se pudo calcular). */
   carga: ResultadoCarga | null;
   errorDeCarga: string | null;
@@ -104,6 +112,7 @@ export const vacioDe = (t: TrabajoDeAtleta): ResultadoDeAtleta => ({
   ...CUENTA_VACIA,
   yaEstaban: t.yaEstabanSinViajar?.hechas ?? 0,
   planificadasYaEstaban: t.yaEstabanSinViajar?.planificadas ?? 0,
+  duplicadas: t.duplicadas ?? 0,
   temporadas: [],
   carga: null,
   errorDeCarga: null,

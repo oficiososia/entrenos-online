@@ -14,6 +14,12 @@ export function fechaCorta(iso: string): string {
   return `${d} ${MESES[m - 1]} ${a}`;
 }
 
+/** `2025-07-02` → `2 jul` (sin año: para listas de semanas cercanas). */
+export function diaYMes(iso: string): string {
+  const [, m, d] = iso.split("-").map(Number);
+  return `${d} ${MESES[m - 1]}`;
+}
+
 /** `{ desde, hasta }` → `2 jul 2025 – 1 jul 2026`. */
 export function rangoCorto(r: { desde: string; hasta: string }): string {
   return `${fechaCorta(r.desde)} – ${fechaCorta(r.hasta)}`;

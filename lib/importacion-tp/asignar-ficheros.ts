@@ -72,13 +72,26 @@ export interface Asignacion {
 }
 
 /**
+ * De dónde salen las palabras de un fichero: el nombre que pone TrainingPeaks
+ * (`leerNombreDelZip`) o un nombre que alguien escribió al renombrarlo
+ * (`palabrasDeUnNombreLibre`). El segundo es una señal más floja.
+ */
+export type SenalDelNombre = "tp" | "libre";
+
+/**
  * El atleta de un fichero. `palabras` son las del nombre del ZIP; `null` para
  * un CSV suelto o un ZIP sin nombre (no hay señal: siempre a mano).
+ *
+ * Con un nombre LIBRE (`senal: "libre"`) solo se asigna sola una coincidencia
+ * EXACTA (el nombre del fichero es el del atleta, palabra por palabra); una
+ * parcial se sugiere la primera del desplegable pero espera a que el
+ * entrenador la confirme eligiéndola: hay duda.
  */
 export function asignarFichero(
   palabras: readonly string[] | null,
   eleccion: Eleccion,
   lista: readonly Candidato[],
+  senal: SenalDelNombre = "tp",
 ): Asignacion {
   const emparejado = palabras && palabras.length > 0 ? emparejar(palabras, lista) : null;
   if (eleccion.tipo === "mano") {
@@ -86,6 +99,9 @@ export function asignarFichero(
     return { ref: vale ? eleccion.ref : null, emparejado, como: vale ? "mano" : "sin_atleta" };
   }
   const propuesto = emparejado?.propuesto ?? null;
+  if (propuesto && senal === "libre" && emparejado?.coincidencia !== "exacta") {
+    return { ref: null, emparejado, como: "sin_atleta" };
+  }
   return propuesto
     ? { ref: propuesto.ref, emparejado, como: "propuesta" }
     : { ref: null, emparejado, como: "sin_atleta" };
