@@ -17,7 +17,10 @@
  *
  * Ni horas por semana ni umbrales: el cuestionario ya no los pregunta (salen
  * del histórico importado y del nivel). Con grupo, los días y las horas del
- * GRUPO mandan (`quienManda`); los días que dijo el atleta se guardan en su ficha.
+ * GRUPO mandan (`quienManda`), y desde el 24-oct-2026 el cuestionario del
+ * atleta de un grupo ni pregunta días, gimnasio ni piscina (`MANDA_EL_GRUPO`):
+ * llegan vacíos y la ficha nace con lo de siempre (`available_days` ausente →
+ * los siete días de `crearAtleta`; sin gimnasio; sin piscina propia).
  */
 
 import { DISCIPLINAS_ALTA, DISCIPLINA_ETIQUETA, PLATAFORMA_ETIQUETA, type Cuestionario, type DisciplinaAlta } from "./cuestionario";
@@ -53,7 +56,8 @@ export interface PlanDeCreacion {
     body_weight_kg: number;
     modality: string;
     intervals_icu_athlete_id: string | null;
-    available_days: number[];
+    /** Ausente = el cuestionario no los preguntó (atleta de grupo): los pone `crearAtleta`. */
+    available_days?: number[];
     includes_gym: boolean;
     menstrual_cycle_tracking: boolean;
     level_natacion: number | null;
@@ -101,7 +105,7 @@ export function planDeCreacion(c: Cuestionario, decisiones: DecisionesAlCrear, h
       body_weight_kg: c.body_weight_kg,
       modality: c.modality,
       intervals_icu_athlete_id: c.plataformas.includes("intervals_icu") ? c.intervals_icu_athlete_id : null,
-      available_days: [...c.available_days].sort((a, b) => a - b),
+      ...(c.available_days.length > 0 ? { available_days: [...c.available_days].sort((a, b) => a - b) } : {}),
       includes_gym: c.includes_gym,
       menstrual_cycle_tracking: c.gender === "female" && c.menstrual_cycle_tracking,
       level_natacion: decisiones.niveles.natacion,

@@ -47,6 +47,11 @@ export interface AltaDeLaBandeja {
   completa: FichaParaCompletar | null;
   /** Llegó por un enlace para completar, aunque su ficha ya no exista. */
   esCompletar: boolean;
+  /**
+   * El atleta es de un grupo (el enlace llevaba grupo, o la ficha que completa
+   * ya está en uno): días, gimnasio y piscina los pone el grupo y no se proponen.
+   */
+  deGrupo: boolean;
 }
 
 export type TipoDeInvitacion = "individual" | "grupo" | "completar";
@@ -129,6 +134,12 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
     if (f.error) return fallo(f.error, "leer las fichas que se completan");
     for (const a of (f.data ?? []) as unknown as FichaParaCompletar[]) fichas.set(a.id, a);
   }
+  const enGrupo = await fichasEnGrupo(supabase, idsACompletar);
+  if (!enGrupo.ok) return fallo(enGrupo.error, "leer los grupos de las fichas que se completan");
+  const deGrupo = (invitacionId: string): boolean => {
+    const i = porId.get(invitacionId);
+    return i != null && esDeGrupo(i, enGrupo.ids);
+  };
   const conAlta = new Set((altas.data ?? []).map((a) => a.invitacion_id));
   return {
     ok: true,
@@ -137,7 +148,7 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       estado: a.estado as EstadoDelAlta,
       enviadaEn: a.actualizada_en,
       athleteId: a.athlete_id,
-      cuestionario: leerCuestionario(a.datos),
+      cuestionario: leerCuestionario(a.datos, { deGrupo: deGrupo(a.invitacion_id) }),
       grupoId: porId.get(a.invitacion_id)?.grupo_id ?? null,
       para: porId.get(a.invitacion_id)?.para ?? null,
       reabierta: a.reabierta,
@@ -147,6 +158,7 @@ export async function leerBandeja(supabase: Cliente): Promise<LecturaDeLaBandeja
       datosBorrados: a.datos_borrados_en != null,
       completa: fichas.get(porId.get(a.invitacion_id)?.athlete_id ?? "") ?? null,
       esCompletar: porId.get(a.invitacion_id)?.tipo === "completar",
+      deGrupo: deGrupo(a.invitacion_id),
     })),
     // Las hijas de un enlace de grupo (una por envío) no son enlaces que compartir.
     invitaciones: (inv.data ?? []).filter((i) => !i.padre_id).map((i) => ({
@@ -218,12 +230,44 @@ export async function ampliarInvitacion(supabase: Cliente, invitacionId: string,
   return data && data.length > 0 ? { ok: true } : { ok: false, error: "No encuentro ese enlace." };
 }
 
+/**
+ * El atleta de una invitación es de un GRUPO: el enlace lleva grupo (el de
+ * grupo, sus hijas o uno suelto con grupo) o la ficha que completa ya es
+ * miembro de uno. La misma regla que `fn_alta_es_de_grupo` en la base
+ * (migración `20261024200000_alta_en_grupo_manda_el_grupo`).
+ */
+export function esDeGrupo(
+  inv: { grupo_id: string | null; tipo: string; athlete_id: string | null },
+  fichasEnGrupo: ReadonlySet<string>,
+): boolean {
+  return inv.grupo_id != null || (inv.athlete_id != null && fichasEnGrupo.has(inv.athlete_id));
+}
+
+/** De estas fichas, las que son miembro de algún grupo. */
+async function fichasEnGrupo(
+  supabase: Cliente,
+  ids: readonly string[],
+): Promise<{ ok: true; ids: Set<string> } | { ok: false; error: ErrorBD }> {
+  if (ids.length === 0) return { ok: true, ids: new Set() };
+  const { data, error } = await supabase.from("athlete_group_members").select("athlete_id").in("athlete_id", [...ids]);
+  if (error) return { ok: false, error };
+  return { ok: true, ids: new Set((data ?? []).map((m) => m.athlete_id)) };
+}
+
 /** Lee UN alta pendiente con su grupo y, si completa una ficha, cuál (para crearla o volcarla). */
 export async function leerAltaPendiente(
   supabase: Cliente,
   altaId: string,
 ): Promise<
-  | { ok: true; cuestionario: Cuestionario; grupoId: string | null; completaId: string | null; esCompletar: boolean }
+  | {
+      ok: true;
+      cuestionario: Cuestionario;
+      grupoId: string | null;
+      completaId: string | null;
+      esCompletar: boolean;
+      /** Días, gimnasio y piscina los pone el grupo (`esDeGrupo`): el cuestionario los trae vacíos. */
+      deGrupo: boolean;
+    }
   | { ok: false; error: string }
 > {
   const { data, error } = await supabase
@@ -234,17 +278,21 @@ export async function leerAltaPendiente(
   if (error) return fallo(error, "leer el alta");
   if (!data) return { ok: false, error: "No encuentro esa alta." };
   if (data.estado !== "pendiente") return { ok: false, error: "Esa alta ya está resuelta." };
-  const cuestionario = leerCuestionario(data.datos);
-  if (!cuestionario) return { ok: false, error: "El cuestionario de esa alta no se puede leer." };
   type Inv = { grupo_id: string | null; tipo: string; athlete_id: string | null };
   const crudo = data.alta_invitaciones as Inv | Inv[] | null;
   const inv = Array.isArray(crudo) ? crudo[0] : crudo;
+  const enGrupo = await fichasEnGrupo(supabase, inv?.athlete_id ? [inv.athlete_id] : []);
+  if (!enGrupo.ok) return fallo(enGrupo.error, "leer el grupo de la ficha");
+  const deGrupo = inv != null && esDeGrupo(inv, enGrupo.ids);
+  const cuestionario = leerCuestionario(data.datos, { deGrupo });
+  if (!cuestionario) return { ok: false, error: "El cuestionario de esa alta no se puede leer." };
   return {
     ok: true,
     cuestionario,
     grupoId: inv?.grupo_id ?? null,
     completaId: inv?.athlete_id ?? null,
     esCompletar: inv?.tipo === "completar",
+    deGrupo,
   };
 }
 

@@ -4950,6 +4950,7 @@ export type Database = {
         Args: { p_proposal_id: string }
         Returns: string
       }
+      alta_es_de_grupo: { Args: { p_codigo: string }; Returns: boolean }
       athlete_delete_push_subscription: {
         Args: { p_athlete_id: string; p_endpoint: string }
         Returns: undefined

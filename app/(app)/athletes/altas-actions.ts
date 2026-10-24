@@ -47,9 +47,9 @@ import {
   soltarAlta,
 } from "@/lib/altas/bandeja-queries";
 import {
-  CAMPOS_A_COMPLETAR,
   COLUMNAS_FICHA_PARA_COMPLETAR,
   cambiosAlCompletar,
+  eleccionesAlCompletarSchema,
   type FichaParaCompletar,
 } from "@/lib/altas/completar-ficha";
 import { BOM, csvDeAltas } from "@/lib/altas/csv-de-altas";
@@ -189,8 +189,6 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
   return { ok: true, athleteId: id, nombre: creado.nombre, noGuardado: [...new Set(noGuardado)], acceso };
 }
 
-const EleccionesSchema = z.record(z.enum(CAMPOS_A_COMPLETAR), z.enum(["antes", "nuevo"]));
-
 export type CompletadoDesdeAlta =
   | { ok: true; athleteId: string; nombre: string; noGuardado: string[]; acceso: Acceso }
   | { ok: false; error: string };
@@ -204,7 +202,7 @@ export type CompletadoDesdeAlta =
  */
 export async function completarFichaDesdeAlta(altaId: string, elecciones: unknown): Promise<CompletadoDesdeAlta> {
   if (!z.string().uuid().safeParse(altaId).success) return { ok: false, error: "Datos no válidos." };
-  const e = EleccionesSchema.safeParse(elecciones ?? {});
+  const e = eleccionesAlCompletarSchema.safeParse(elecciones ?? {});
   if (!e.success) return { ok: false, error: "Datos no válidos." };
 
   await requireUser();
@@ -225,7 +223,9 @@ export async function completarFichaDesdeAlta(altaId: string, elecciones: unknow
   const reserva = await reservarAlta(supabase, altaId);
   if (!reserva.ok) return reserva;
 
-  const cambios = cambiosAlCompletar(alta.cuestionario, f, e.data, new Date().toISOString().slice(0, 10));
+  const cambios = cambiosAlCompletar(alta.cuestionario, f, e.data, new Date().toISOString().slice(0, 10), {
+    deGrupo: alta.deGrupo,
+  });
   if (Object.keys(cambios.athletes).length > 0) {
     const { error } = await supabase.from("athletes").update(cambios.athletes as never).eq("id", f.id);
     if (error) {
@@ -323,6 +323,7 @@ export async function exportarAltasCsvAction(): Promise<{ ok: true; csv: string 
         consentimientoEn: a.consentimientoEn,
         consentimientoVersion: a.consentimientoVersion,
         cuestionario: a.cuestionario,
+        deGrupo: a.deGrupo,
       }))),
   };
 }

@@ -6,6 +6,9 @@
  * (`components/athletes/altas/ficha-del-alta.tsx`, que oculta lo vacío) y el
  * CSV (`csv-de-altas.ts`, una columna por campo SIEMPRE, vacía o no, para que
  * todas las filas tengan las mismas columnas).
+ *
+ * Del atleta de un GRUPO (`deGrupo`) no salen días, gimnasio ni piscina: los
+ * pone el grupo y el cuestionario no se los pregunta (en el CSV, vacíos).
  */
 
 import {
@@ -66,7 +69,7 @@ export function lesionEnTexto(l: LesionDelCuestionario): string {
     .join(" · ");
 }
 
-export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
+export function seccionesDelAlta(c: Cuestionario, { deGrupo = false }: { deGrupo?: boolean } = {}): SeccionDelAlta[] {
   return [
     {
       titulo: "Datos",
@@ -84,8 +87,8 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
     {
       titulo: "Disponibilidad",
       campos: [
-        { clave: "dias", etiqueta: "Días", valor: dias(c.available_days) },
-        { clave: "gimnasio", etiqueta: "Gimnasio", valor: si(c.includes_gym) },
+        { clave: "dias", etiqueta: "Días", valor: deGrupo ? "" : dias(c.available_days) },
+        { clave: "gimnasio", etiqueta: "Gimnasio", valor: deGrupo ? "" : si(c.includes_gym) },
         ...(c.gender === "female"
           ? [{ clave: "ciclo", etiqueta: "Seguir el ciclo", valor: si(c.menstrual_cycle_tracking) }]
           : []),
@@ -94,10 +97,10 @@ export function seccionesDelAlta(c: Cuestionario): SeccionDelAlta[] {
     {
       titulo: "Material",
       campos: [
-        { clave: "piscina", etiqueta: "Piscina", valor: c.pool_length_m ? `${c.pool_length_m} m` : "" },
-        { clave: "dias_piscina", etiqueta: "Días de piscina", valor: dias(c.pool_days) },
+        { clave: "piscina", etiqueta: "Piscina", valor: !deGrupo && c.pool_length_m ? `${c.pool_length_m} m` : "" },
+        { clave: "dias_piscina", etiqueta: "Días de piscina", valor: deGrupo ? "" : dias(c.pool_days) },
         { clave: "material", etiqueta: "Material", valor: lista(c.material, MATERIAL_ETIQUETA) },
-        { clave: "material_gym", etiqueta: "Gimnasio", valor: lista(c.material_gym, MATERIAL_GYM_ETIQUETA) },
+        { clave: "material_gym", etiqueta: "Gimnasio", valor: deGrupo ? "" : lista(c.material_gym, MATERIAL_GYM_ETIQUETA) },
         { clave: "material_notas", etiqueta: "Notas", valor: c.material_notas ?? "" },
       ],
     },

@@ -21,6 +21,8 @@ export interface AltaParaCsv {
   consentimientoEn: string;
   consentimientoVersion: string | null;
   cuestionario: Cuestionario | null;
+  /** Atleta de un grupo: sus columnas de días, gimnasio y piscina van vacías. */
+  deGrupo?: boolean;
 }
 
 /** El BOM hace que Excel lea el UTF-8 (tildes) sin preguntar. */
@@ -33,7 +35,7 @@ export function csvDeAltas(altas: readonly AltaParaCsv[]): string {
   if (!claves.includes("ciclo")) claves.splice(claves.indexOf("gimnasio") + 1, 0, "ciclo");
   const filas = altas.map((a) => {
     const campos = new Map(
-      (a.cuestionario ? seccionesDelAlta(a.cuestionario).flatMap((s) => s.campos) : []).map((c) => [c.clave, c.valor]),
+      (a.cuestionario ? seccionesDelAlta(a.cuestionario, { deGrupo: a.deGrupo }).flatMap((s) => s.campos) : []).map((c) => [c.clave, c.valor]),
     );
     return [
       a.estado,
