@@ -52,7 +52,7 @@ export const FTP_DE_20_MIN = 0.95;
 /**
  * Días de la ventana del FTP: el de cada salida sale del mejor 20 min de los
  * días que acaban en ella (la misma ventana del «Modelo de potencia, 90 días»
- * del Análisis). El FTP de la temporada es la media de esos, por tiempo.
+ * de la pestaña Carga). El FTP de la temporada es la media de esos, por tiempo.
  */
 export const VENTANA_FTP_DIAS = 90;
 /** Salidas con potencia mínimas en la temporada para dar FTP. */
@@ -172,7 +172,7 @@ function restarDias(d: string, n: number): string {
 /**
  * El FTP de la temporada: el de CADA salida (`FTP_DE_20_MIN` × el mejor 20 min
  * de los `VENTANA_FTP_DIAS` días que acaban en ella, la misma ventana que el
- * «Modelo de potencia, 90 días» del Análisis), promediado por tiempo sobre las
+ * «Modelo de potencia, 90 días» de la pestaña Carga), promediado por tiempo sobre las
  * salidas de la temporada. NO el 95 % del mejor 20 min de los doce meses: el
  * máximo de un año es el pico de forma, y aplicado a toda la temporada mide los
  * meses lejos del pico con un FTP que el atleta no tenía (medido 20-oct-2026:

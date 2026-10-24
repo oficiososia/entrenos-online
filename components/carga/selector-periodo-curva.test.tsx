@@ -22,7 +22,7 @@ import { SelectorPeriodoCurva } from "./selector-periodo-curva";
 import { leerPeriodoCurva } from "@/lib/carga/periodo-curva";
 
 const HOY = "2026-10-15";
-const BASE = "/athletes/a1/analysis";
+const BASE = "/athletes/a1/carga";
 
 function pintar(sp: Record<string, string>) {
   return render(<SelectorPeriodoCurva base={BASE} periodo={leerPeriodoCurva(sp, HOY)} hoy={HOY} />);

@@ -89,15 +89,14 @@ test.describe("@devtest @auth-required arreglos verificados en pantalla", () => 
     await page.goto(`${href}?tab=zones`, { waitUntil: "domcontentloaded" });
     await page.waitForTimeout(2_500);
 
-    const zonas = page.getByRole("tab", { name: /zonas/i });
+    // Las pestañas de la ficha son enlaces; la abierta lleva aria-current.
+    const zonas = page
+      .getByRole("navigation", { name: "Pestañas de la ficha" })
+      .getByRole("link", { name: /^zonas$/i });
     await expect(zonas, "la pestaña Zonas debe existir").toBeVisible();
-    const selected = await zonas.getAttribute("aria-selected");
-    const state = await zonas.getAttribute("data-state");
-    console.log(`[tabs] Zonas aria-selected=${selected} data-state=${state}`);
-    expect(
-      selected === "true" || state === "active",
-      "?tab=zones debe abrir la pestaña Zonas, no Resumen",
-    ).toBe(true);
+    const actual = await zonas.getAttribute("aria-current");
+    console.log(`[tabs] Zonas aria-current=${actual}`);
+    expect(actual === "page", "?tab=zones debe abrir la pestaña Zonas, no Resumen").toBe(true);
   });
 
   test("CRUD de fuerza: la ficha de una sesión de fuerza es EDITABLE", async ({

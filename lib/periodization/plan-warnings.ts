@@ -135,7 +135,7 @@ export function replaceWarning<T extends { code: string; message: string }>(
  * `athletes.current_ctl`; ese botón y esa columna están retirados (el número
  * guardado se quedó congelado el 29-ago y el motor lo leía como el de hoy).
  * Ahora basta con que haya carga: si el atleta no la tiene, el entrenador
- * puede escribir el TSS real de sus sesiones en «Análisis y carga» → «PMC» →
+ * puede escribir el TSS real de sus sesiones en la ficha del atleta → «PMC» →
  * «TSS real» y el CTL sale solo, sin pulsar nada más.
  *
  * Un aviso que manda a un sitio que no existe no es un texto flojo: es una
@@ -177,7 +177,7 @@ export function ctlUnknownWarning(
   }
   return {
     code: CTL_UNKNOWN_WARNING_CODE,
-    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Se llenan solas en cuanto el atleta tenga al menos ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga registrada; si sabes lo que costaron sus sesiones, escribe su TSS real en la ficha del atleta → «Análisis y carga» → pestaña «PMC» → «TSS real», y el CTL sale solo. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,
+    message: `No se puede proyectar la carga de este plan (TSB/forma y rampa de CTL): falta el CTL de partida del atleta — ${origen}. Esas dos filas de la foto se quedan vacías A PROPÓSITO: proyectar desde cero daría números imposibles (TSB de −150, rampas de +30 CTL/semana) que parecerían medidos. Se llenan solas en cuanto el atleta tenga al menos ${MIN_DIAS_CON_CARGA_PARA_VEREDICTO} días con carga registrada; si sabes lo que costaron sus sesiones, escribe su TSS real en la ficha del atleta → pestaña «PMC» → «TSS real», y el CTL sale solo. El resto del plan (horas, zonas, ACWR) no se ve afectado.`,
   };
 }
 

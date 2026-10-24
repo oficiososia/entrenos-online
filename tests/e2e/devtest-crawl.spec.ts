@@ -183,7 +183,11 @@ test.describe("@devtest @auth-required crawl de salud", () => {
     if (athlete) {
       await visit(athlete);
       await visit(`${athlete}?tab=zones`); // tabs deep-link recién añadidos
-      await visit(`${athlete}/analysis`);
+      // Las pestañas de la ficha con ruta propia (24-oct-2026: «Análisis y
+      // carga» se partió en PMC, Carga y Actividades).
+      await visit(`${athlete}/pmc`);
+      await visit(`${athlete}/carga`);
+      await visit(`${athlete}/actividades`);
       // La temporada del atleta (mapa) y su Foto: desde el 15-oct-2026, el
       // sitio de sus planes (`/periodization` ya solo redirige aquí).
       await visit(`${athlete}/temporada`);

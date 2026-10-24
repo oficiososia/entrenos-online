@@ -6,7 +6,7 @@
  *
  * Lo llaman `fetch-foto-core.ts` (las filas TSB/CTL/rampa/ACWR de la Foto,
  * editable y de solo lectura), la página del análisis
- * (`app/(app)/athletes/[id]/analysis/page.tsx`, la carga del PMC previsto) y el
+ * (`app/(app)/athletes/[id]/pmc/page.tsx`, la carga del PMC previsto) y el
  * roster (`lib/athletes/roster-queries.ts`, el camino «previsto» de las
  * señales, en UNA tanda para todos los atletas que lo necesitan).
  *

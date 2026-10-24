@@ -1,7 +1,5 @@
 import * as React from "react";
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import {
@@ -10,11 +8,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { type DisciplineCode } from "@/components/domain/discipline-badge";
-import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { createClient } from "@/lib/supabase/server";
 import { fetchCoachAthletes } from "@/lib/periodization/queries";
 import { fetchTestAthleteIds } from "@/lib/athletes/roster-queries";
@@ -28,23 +22,17 @@ import {
   AthleteFicha,
   type FichaDisciplineRow,
 } from "@/components/athletes/athlete-ficha";
-import {
-  ETIQUETA_MODALIDAD_FICHA,
-  esModalidadFicha,
-} from "@/lib/periodization/modalidad";
 import { AthleteGoalEventsCard } from "@/components/athletes/athlete-goal-events-card";
 import { AthleteInjuriesCard } from "@/components/athletes/athlete-injuries-card";
-import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
 import { AthleteEquipmentCard } from "@/components/athletes/athlete-equipment-card";
 import { CoachNotesCard } from "@/components/athletes/coach-notes-card";
 import { ConexionesIcuCard } from "@/components/intervals/conexiones-icu-card";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { frasePorCadena } from "@/lib/intervals/platforms";
-import { AthleteDetailTabs } from "./athlete-detail-tabs";
+import { pestanaDeLaPagina } from "@/lib/athletes/pestanas-de-la-ficha";
 import { FcDelHistoricoDeLaFicha } from "./fc-del-historico";
 import { TemporadasPasadasDeLaFicha } from "./temporadas-pasadas";
 import {
-  computeAgeYears,
   fetchAthleteById,
   fetchDisciplines,
   fetchLevelIdToN,
@@ -82,11 +70,11 @@ import { fraseDeHerencia, type OrigenHerencia } from "@/lib/grupos/quien-manda";
 import { textoCiclo, textoDias, textoHoras } from "@/lib/grupos/grupos";
 import { diasDelAtleta, horasDelAtleta, textoDelRango } from "@/lib/periodization/horas-del-bloque";
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
-import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 }
 
 /** Qué es el umbral de cada disciplina, para la tabla «Por disciplina». */
@@ -105,9 +93,13 @@ const LIMITER_FIELD: Record<string, FichaDisciplineRow["limiterField"]> = {
 
 export default async function AthleteProfilePage({
   params,
+  searchParams,
 }: ProfilePageProps) {
   const user = await requireUser();
   const { id } = await params;
+  // La pestaña de esta página (Resumen, Zonas o Carreras); la cabecera y la
+  // barra de pestañas son del layout de la ficha (`layout.tsx`).
+  const tab = pestanaDeLaPagina((await searchParams).tab);
   // «Añadir también a…» no depende de nada de la ficha: sale ya, a la vez que
   // todo lo demás (antes se esperaba DENTRO del JSX, al final de la cadena).
   const otrosAtletasPromise = otrosAtletasDelEntrenador(id, user.id);
@@ -206,7 +198,6 @@ export default async function AthleteProfilePage({
   }
 
   const fullName = `${athlete.first_name} ${athlete.last_name}`.trim();
-  const age = computeAgeYears(athlete.birthdate);
 
   // ── HERENCIA DEL GRUPO (lib/grupos/quien-manda.ts) — se ve, no se esconde.
   const grupoRef = pertenencia
@@ -518,64 +509,9 @@ export default async function AthleteProfilePage({
     },
   );
 
-  // La constante sale de `lib/`: importada de un módulo "use client" llegaría
-  // a este Server Component como referencia de cliente, no como el objeto.
-  const modalityLabel = esModalidadFicha(athlete.modality)
-    ? ETIQUETA_MODALIDAD_FICHA[athlete.modality]
-    : null;
-
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
-      <BannerDeLesion athleteId={athlete.id} />
-      <AthleteDetailTabs
-        athleteId={athlete.id}
-        header={
-          <div className="flex min-w-0 items-center gap-2.5">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              render={<Link href="/athletes" />}
-              aria-label="Volver a atletas"
-              title="Volver a atletas"
-              className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
-            >
-              <ArrowLeft aria-hidden="true" />
-              <TouchLabel>Atletas</TouchLabel>
-            </Button>
-            {/* El nombre sale UNA vez (aquí) y el avatar también: con
-                «Subir/Cambiar foto» al lado, no repetido en «Datos». */}
-            <AthletePhotoUploader
-              athleteId={athlete.id}
-              firstName={athlete.first_name}
-              lastName={athlete.last_name}
-              initialPhotoUrl={athlete.photo_url}
-            >
-              <div className="flex min-w-0 flex-col">
-                <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
-                  {fullName}
-                </h1>
-                <div className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
-                  {age != null ? <span>{age} años</span> : null}
-                  {athlete.email ? (
-                    <span className="truncate">· {athlete.email}</span>
-                  ) : null}
-                  {athlete.is_active ? (
-                    <Badge variant="secondary">Activo</Badge>
-                  ) : (
-                    <Badge variant="outline">Inactivo</Badge>
-                  )}
-                  {modalityLabel ? <span>{modalityLabel}</span> : null}
-                  {grupoRef ? (
-                    <Link href={`/athletes/grupos/${grupoRef.id}`} title="Ficha del grupo">
-                      <GrupoChip nombre={grupoRef.nombre} color={grupoRef.color} />
-                    </Link>
-                  ) : null}
-                </div>
-              </div>
-            </AthletePhotoUploader>
-          </div>
-        }
-        overviewContent={
+    <>
+      {tab === "overview" ? (
           <AthleteFicha
             athleteId={athlete.id}
             fieldOrigins={fieldOrigins}
@@ -708,8 +644,8 @@ export default async function AthleteProfilePage({
               />
             }
           />
-        }
-        zonesContent={
+      ) : null}
+      {tab === "zones" ? (
           <div className="flex flex-col gap-3">
             {/* Una fila por disciplina; la propuesta del atleta cuelga de la
                 suya. De aquí salen las zonas Z1-Z8 y el TSS/PMC. */}
@@ -777,8 +713,8 @@ export default async function AthleteProfilePage({
               </CardContent>
             </Card>
           </div>
-        }
-        carrerasContent={
+      ) : null}
+      {tab === "carreras" ? (
           <div className="flex flex-col gap-4">
             <Card>
               <CardHeader>
@@ -815,9 +751,8 @@ export default async function AthleteProfilePage({
 
             <TemporadasPasadasDeLaFicha athleteId={athlete.id} coachId={user.id} />
           </div>
-        }
-      />
-    </div>
+      ) : null}
+    </>
   );
 }
 

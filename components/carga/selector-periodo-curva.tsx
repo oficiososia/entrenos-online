@@ -25,7 +25,7 @@ import {
  * «todo» no aparece.
  *
  * Táctil: `touch-target` lleva cada diana a 44 px con el dedo sin cambiar el
- * escritorio. Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`, al
+ * escritorio. Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`, al
  * principio de la pestaña.
  */
 
@@ -38,7 +38,7 @@ export function SelectorPeriodoCurva({
   hoy,
   conservarAlComparar,
 }: {
-  /** La ruta de la página (`/athletes/<id>/analysis`). */
+  /** La ruta de la página (`/athletes/<id>/carga`). */
   base: string;
   periodo: PeriodoCurva;
   hoy: string;

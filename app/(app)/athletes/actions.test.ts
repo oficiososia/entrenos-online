@@ -321,7 +321,7 @@ describe("upsertAthleteThreshold — write-path unificado", () => {
     expect(fixture.thresholdsUpserts).toHaveLength(1);
   });
 
-  it("revalida la ficha del atleta Y la página de análisis (PMC)", async () => {
+  it("revalida la ficha ENTERA del atleta (su layout: también PMC y Carga)", async () => {
     await upsertAthleteThreshold({
       athleteId: ATHLETE,
       disciplineId: RUN,
@@ -330,8 +330,9 @@ describe("upsertAthleteThreshold — write-path unificado", () => {
     });
 
     const paths = revalidatePathMock.mock.calls.map((c) => c[0] as string);
-    expect(paths).toContain(`/athletes/${ATHLETE}`);
-    expect(paths).toContain(`/athletes/${ATHLETE}/analysis`);
+    // La ficha entera (cabecera y pestañas PMC, Carga…), no solo su página.
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATHLETE}`, "layout");
+    expect(paths.some((x) => x.endsWith("/analysis"))).toBe(false);
   });
 
   it("input inválido (sin ritmo ni W/kg): error de validación, sin escrituras", async () => {

@@ -16,7 +16,7 @@ import { VENTANAS_DE_PICOS_S } from "@/lib/actividades/mmp-guardada";
 import { DISTANCIAS_DE_PICOS_M } from "@/lib/carga/picos-de-carrera";
 
 const HOY = "2026-10-20";
-const BASE = "/athletes/a1/analysis";
+const BASE = "/athletes/a1/carga";
 
 /** Cada periodo con un vatio distinto a 20 min, para saber cuál se pinta. */
 const VATIOS: Record<PresetPicos, number> = {

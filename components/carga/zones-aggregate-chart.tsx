@@ -7,7 +7,7 @@ import type { AggregatedZones, ZoneMetric } from "@/lib/actividades/zones-aggreg
  * colores son los de las zonas de toda la app (`--zone-zN`, `app/globals.css`).
  * Con el ratón o el dedo sobre la barra, la zona y su tiempo EXACTO.
  *
- * Lo pinta la pestaña «Carga» del análisis del atleta.
+ * Lo pinta la pestaña «Carga» de la ficha del atleta.
  */
 const color = (z: number) => `var(--zone-z${Math.min(8, Math.max(1, z))})`;
 

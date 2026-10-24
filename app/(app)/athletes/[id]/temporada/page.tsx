@@ -1,8 +1,5 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ArrowLeft } from "lucide-react";
-
-import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -20,7 +17,6 @@ import { fetchPendingProposalsByPeriodization } from "@/lib/periodization/querie
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import type { AccionesDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
 import { leerMiniSemanasDelPlan } from "@/lib/periodization/mini-semana-queries";
-import { PageHeader } from "@/components/layout/page-header";
 import { Button } from "@/components/ui/button";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";
 import { FotoDelPlanSoloLectura } from "@/components/periodization/foto-del-plan-solo-lectura";
@@ -74,9 +70,12 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * equipo (`/athletes?vista=temporada`). La vista va en la URL
  * (`vista-del-atleta.ts`) y cada lado solo lee lo suyo.
  *
- * Cabecera, con una temporada abierta: «Más», las funciones en reserva que el
- * entrenador haya encendido (`lib/periodization/reserva-del-plan.ts`), y,
- * discretas, exportarla (.zwo para TrainingPeaks y la hoja CSV).
+ * Es una pestaña de la ficha (24-oct-2026): la cabecera del atleta y las
+ * pestañas son del layout (`../layout.tsx`), así que aquí no hay título ni
+ * «volver». Encima, con una temporada abierta, «Mapa · Foto», «Más» (las
+ * funciones en reserva que el entrenador haya encendido,
+ * `lib/periodization/reserva-del-plan.ts`) y, discretas, exportarla (.zwo
+ * para TrainingPeaks y la hoja CSV).
  * El plan es un contenedor invisible (23-oct-2026): ni su nombre ni «plan
  * nuevo» salen aquí.
  */
@@ -141,74 +140,55 @@ export default async function TemporadaDelAtletaPage({
           : [],
     })),
   ]);
-  const nombre = leido.estado === "ok" ? leido.atleta.nombre : null;
-  const titulo = vista === "foto" ? `Foto · ${nombre ?? "Atleta"}` : nombre ? `Mapa de temporada · ${nombre}` : "Mapa de temporada";
   const mas = planAbierto && reserva ? entradasDelMas(reserva.visibles, id, planAbierto.id) : [];
 
   return (
-    <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-4 sm:px-6">
-      <div className="flex flex-wrap items-center gap-2">
-        <Button variant="ghost" size="sm" render={<Link href={`/athletes/${id}`} />} className="-ml-2 min-h-11">
-          <ArrowLeft aria-hidden="true" />
-          Ficha del atleta
-        </Button>
-        {planAbierto ? (
-          <ConmutadorDeEnlaces
-            className="ml-auto"
-            opciones={(["mapa", "foto"] as const).map((v) => ({
-              clave: v,
-              etiqueta: v === "mapa" ? "Mapa" : "Foto",
-              href: hrefDeVistaDelAtleta(id, planAbierto.id, v),
-              actual: vista === v,
-            }))}
-          />
-        ) : null}
-      </div>
-      <PageHeader
-        className="mb-2"
-        title={titulo}
-        description={
-          leido.estado === "ok"
-            ? `${leido.carreras.length} ${leido.carreras.length === 1 ? "carrera" : "carreras"}${leido.grupo ? ` · ${leido.grupo.nombre}` : ""}`
-            : undefined
-        }
-        actions={
-          leido.estado === "ok" ? (
-            <div className="flex flex-wrap gap-2">
-              {/* La temporada es continua (23-oct-2026): ni «plan nuevo» ni la
-                  lista de planes; el mapa pasa de un contenedor a otro al
-                  cambiar de mes. Solo desde `?nuevo=1` (sin enlace) se vuelve. */}
-              {leido.plan && esNuevo ? (
-                <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}?plan=${leido.plan.id}`} />}>
-                  Volver a la temporada
-                </Button>
-              ) : null}
-              {planAbierto ? (
-                <>
-                  <MasDelPlan entradas={mas} />
-                  <ZwoExportButton
-                    type="periodization"
-                    periodizationId={planAbierto.id}
-                    label=".zwo"
-                    variant="ghost"
-                    size="default"
-                    className="min-h-11"
-                  />
-                  <CsvExportButton
-                    type="periodization"
-                    periodizationId={planAbierto.id}
-                    label="CSV"
-                    variant="ghost"
-                    size="default"
-                    className="min-h-11"
-                  />
-                </>
-              ) : null}
-            </div>
-          ) : null
-        }
-      />
-      {leido.estado === "ok" ? <BannerDeLesion athleteId={id} /> : null}
+    <div className="flex flex-col gap-3">
+      {leido.estado === "ok" && ((leido.plan && esNuevo) || planAbierto) ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {planAbierto ? (
+            <ConmutadorDeEnlaces
+              opciones={(["mapa", "foto"] as const).map((v) => ({
+                clave: v,
+                etiqueta: v === "mapa" ? "Mapa" : "Foto",
+                href: hrefDeVistaDelAtleta(id, planAbierto.id, v),
+                actual: vista === v,
+              }))}
+            />
+          ) : null}
+          <div className="ml-auto flex flex-wrap gap-2">
+            {/* La temporada es continua (23-oct-2026): ni «plan nuevo» ni la
+                lista de planes; el mapa pasa de un contenedor a otro al
+                cambiar de mes. Solo desde `?nuevo=1` (sin enlace) se vuelve. */}
+            {leido.plan && esNuevo ? (
+              <Button variant="outline" className="min-h-11" render={<Link href={`${ruta}?plan=${leido.plan.id}`} />}>
+                Volver a la temporada
+              </Button>
+            ) : null}
+            {planAbierto ? (
+              <>
+                <MasDelPlan entradas={mas} />
+                <ZwoExportButton
+                  type="periodization"
+                  periodizationId={planAbierto.id}
+                  label=".zwo"
+                  variant="ghost"
+                  size="default"
+                  className="min-h-11"
+                />
+                <CsvExportButton
+                  type="periodization"
+                  periodizationId={planAbierto.id}
+                  label="CSV"
+                  variant="ghost"
+                  size="default"
+                  className="min-h-11"
+                />
+              </>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
       {leido.estado === "error" ? (
         <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
           <p className="font-medium text-destructive">No se pudo leer el mapa del atleta</p>

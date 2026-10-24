@@ -32,7 +32,7 @@ type ParametrosUrl = Record<string, string | string[] | undefined>;
  * enlace se comparte, recargar pinta lo mismo y «atrás» vuelve al periodo
  * anterior.
  *
- * Lo pinta `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`.
  */
 export function PicosDeLaCarga({
   base,
@@ -40,7 +40,7 @@ export function PicosDeLaCarga({
   hoy,
   porPeriodo,
 }: {
-  /** La ruta de la página (`/athletes/<id>/analysis`). */
+  /** La ruta de la página (`/athletes/<id>/carga`). */
   base: string;
   /** Los parámetros de la URL al pintar en el servidor. */
   sp: ParametrosUrl;

@@ -1,6 +1,6 @@
 /**
  * prevision-del-pmc-queries.ts — LA PREVISIÓN del PMC del análisis
- * («Global con proyección», `app/(app)/athletes/[id]/analysis/page.tsx`): lo
+ * («Global con proyección», `app/(app)/athletes/[id]/pmc/page.tsx`): lo
  * real y la forma prevista de los próximos días, con la MISMA forma que la
  * Foto y el mapa para las mismas semanas.
  *

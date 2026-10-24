@@ -12,7 +12,7 @@
  * Errores dichos: una carga o unas carreras que no se pudieron leer son
  * `ok: false`, nunca «sin carreras».
  *
- * Lo llama `app/(app)/athletes/[id]/analysis/page.tsx`.
+ * Lo llama `app/(app)/athletes/[id]/pmc/page.tsx`.
  */
 import "server-only";
 

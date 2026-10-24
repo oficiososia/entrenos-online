@@ -333,8 +333,8 @@ export async function calcularUmbralesDelImportadoAction(
   const supabase = await createClient();
   const r = await calcularUmbralesDelImportado(supabase, user.id, valida.data.importacionId, valida.data.atletaId);
   if (r.ok) {
-    revalidatePath(`/athletes/${valida.data.atletaId}`, "page");
-    revalidatePath(`/athletes/${valida.data.atletaId}/analysis`, "page");
+    // La ficha entera: su cabecera y todas sus pestañas (PMC, Carga…).
+    revalidatePath(`/athletes/${valida.data.atletaId}`, "layout");
   }
   return r;
 }

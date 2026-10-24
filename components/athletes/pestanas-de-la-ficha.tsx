@@ -1,0 +1,35 @@
+"use client";
+
+/**
+ * pestanas-de-la-ficha.tsx — LA BARRA DE PESTAÑAS de la ficha del atleta,
+ * bajo su cabecera. Son ENLACES (44 px, el dedo del iPad): la
+ * pestaña va en la URL, así que recarga, «atrás» y un enlace compartido
+ * caen en la misma. Qué hay y adónde lleva cada una:
+ * `lib/athletes/pestanas-de-la-ficha.ts`. La pinta el layout de la ficha
+ * (`app/(app)/athletes/[id]/layout.tsx`), que no se vuelve a pintar al
+ * navegar: por eso la marcada sale aquí, del segmento y de `?tab=`.
+ */
+
+import * as React from "react";
+import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
+
+import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { PESTANAS_DE_LA_FICHA, hrefDePestana, pestanaActiva } from "@/lib/athletes/pestanas-de-la-ficha";
+
+export function PestanasDeLaFicha({ athleteId }: { athleteId: string }) {
+  const segmento = useSelectedLayoutSegment();
+  const tab = useSearchParams().get("tab");
+  const activa = pestanaActiva(segmento, tab);
+  return (
+    <ConmutadorDeEnlaces
+      etiqueta="Pestañas de la ficha"
+      className="max-w-full overflow-x-auto"
+      opciones={PESTANAS_DE_LA_FICHA.map((p) => ({
+        clave: p.clave,
+        etiqueta: p.etiqueta,
+        href: hrefDePestana(athleteId, p.clave),
+        actual: activa === p.clave,
+      }))}
+    />
+  );
+}

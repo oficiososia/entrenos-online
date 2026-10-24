@@ -238,15 +238,14 @@ describe("guardarCompeticionesAction", () => {
 describe("calcularUmbralesDelImportadoAction", () => {
   beforeEach(() => calcularUmbralesMock.mockReset());
 
-  it("delega en la función del botón de la ficha y revalida la ficha y el análisis del atleta", async () => {
+  it("delega en la función del botón de la ficha y revalida la ficha entera del atleta (todas sus pestañas)", async () => {
     const tss = { estado: "recalculado", actualizadas: 3, sinBase: 0, bloqueadas: 0 };
     calcularUmbralesMock.mockResolvedValue({ ok: true, temporadas: 1, tss });
     const r = await calcularUmbralesDelImportadoAction(IMP, ATLETA);
     expect(r).toEqual({ ok: true, temporadas: 1, tss });
     expect(calcularUmbralesMock).toHaveBeenCalledTimes(1);
     expect(calcularUmbralesMock.mock.calls[0][1]).toBe(ATLETA);
-    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "page");
-    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}/analysis`, "page");
+    expect(revalidatePathMock).toHaveBeenCalledWith(`/athletes/${ATLETA}`, "layout");
   });
 
   it("fail-soft: si el cálculo falla devuelve el error y no revalida", async () => {

@@ -21,7 +21,7 @@
  *
  * ── PURO A PROPÓSITO ────────────────────────────────────────────────────────
  * Sin DB, sin IA, sin `server-only`. Es la PIEZA COMPARTIDA: hoy la consume la
- * tarjeta de la pestaña PMC de `/athletes/[id]/analysis` (donde el CTL de
+ * tarjeta de la pestaña PMC de la ficha (`/athletes/[id]/pmc`) (donde el CTL de
  * partida está a la vista y con su procedencia); mañana puede consumirla el
  * alta de plan sin duplicar una sola cuenta. Un segundo cálculo de la rampa en
  * otra pantalla sería el error que `doctrina-carga.ts` documenta haber pagado

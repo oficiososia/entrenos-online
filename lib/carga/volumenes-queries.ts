@@ -19,7 +19,7 @@
  * que no se pudo leer deja la tabla con lo hecho y el motivo en
  * `errorDelPlan` (nunca «sin plan» en silencio).
  *
- * La llama `app/(app)/athletes/[id]/analysis/page.tsx`. Y lo HECHO de las
+ * La llama `app/(app)/athletes/[id]/carga/page.tsx`. Y lo HECHO de las
  * semanas del mes abierto del calendario del atleta (`leerLoHechoDeLasSemanas`,
  * las mismas dos lecturas), lo llama `semanas-del-atleta-queries.ts`.
  */

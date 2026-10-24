@@ -12,7 +12,7 @@ import { SelectorPeriodoPicos } from "./selector-periodo-picos";
 import { leerPeriodosDePicos } from "@/lib/carga/periodo-picos";
 
 const HOY = "2026-10-20";
-const BASE = "/athletes/a1/analysis";
+const BASE = "/athletes/a1/carga";
 
 function pintar(sp: Record<string, string>) {
   return render(<SelectorPeriodoPicos base={BASE} sp={sp} periodos={leerPeriodosDePicos(sp, HOY)} />);

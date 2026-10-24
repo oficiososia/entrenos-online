@@ -5,7 +5,7 @@
  * TSS (el del PMC por disciplina; lo planificado, en la columna de la
  * disciplina de la sesión): lo pinta la gráfica de barras por semana
  * (`barras-semanales.ts`), que es esta misma tabla leída del último año. Es la primera tarjeta de la
- * pestaña «Carga» del análisis (`app/(app)/athletes/[id]/analysis/page.tsx`)
+ * pestaña «Carga» de la ficha (`app/(app)/athletes/[id]/carga/page.tsx`)
  * y sigue el MISMO periodo que la curva de potencia (`periodo-curva.ts`). La
  * lee `volumenes-queries.ts` y la pinta `components/carga/tabla-volumenes.tsx`.
  *
