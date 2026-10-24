@@ -13,6 +13,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { avisarAlCrear } from "./aviso-de-acceso";
+
 import { completarFichaDesdeAlta } from "@/app/(app)/athletes/altas-actions";
 import { Button } from "@/components/ui/button";
 import type { AltaDeLaBandeja } from "@/lib/altas/bandeja-queries";
@@ -62,11 +64,7 @@ export function CompletarLaFicha({
         toast.error(r.error);
         return;
       }
-      if (r.noGuardado.length > 0) {
-        toast.warning(`${r.nombre} completado. No se guardó: ${r.noGuardado.join(", ")}.`, { duration: 12_000 });
-      } else {
-        toast.success(`${r.nombre} completado`);
-      }
+      avisarAlCrear({ titulo: `${r.nombre} completado`, noGuardado: r.noGuardado, acceso: r.acceso, athleteId: r.athleteId });
       onCerrada();
       router.push(`/athletes/${r.athleteId}`);
     });

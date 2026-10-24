@@ -20,6 +20,11 @@
  * `altas-por-verificar.tsx` (con `ficha-del-alta.tsx`). Tras crear, el
  * entrenador sigue en la ficha del atleta con lo de siempre (importar su
  * histórico de TrainingPeaks, analizarlo).
+ *
+ * Al crear o completar se pide además el CORREO DE ACCESO del atleta
+ * (`lib/altas/acceso-del-atleta.ts` → Edge Function `acceso-atleta`): el alta pública de Auth está cerrada y
+ * su cuenta se crea por invitación. Si falla, la ficha queda igual y el aviso
+ * ofrece reintentarlo (`reenviarAccesoAction`).
  */
 
 import { revalidatePath } from "next/cache";
@@ -52,6 +57,7 @@ import { altaDisponible } from "@/lib/altas/cuestionario";
 import { planDeCreacion } from "@/lib/altas/de-alta-a-atleta";
 import { moverAtletas } from "@/lib/grupos/grupos-escritura";
 import { athleteAppUrl } from "@/lib/intervals/oauth";
+import { pedirAcceso, type Acceso } from "@/lib/altas/acceso-del-atleta";
 import { createClient } from "@/lib/supabase/server";
 
 import { saveCoachNotes } from "./[id]/coach-notes-actions";
@@ -116,7 +122,7 @@ const DecisionesSchema = z.object({
 });
 
 export type CreadoDesdeAlta =
-  | { ok: true; athleteId: string; nombre: string; noGuardado: string[] }
+  | { ok: true; athleteId: string; nombre: string; noGuardado: string[]; acceso: Acceso }
   | { ok: false; error: string; campo?: "email" };
 
 export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown): Promise<CreadoDesdeAlta> {
@@ -177,14 +183,16 @@ export async function crearAtletaDesdeAlta(altaId: string, decisiones: unknown):
     if (!r.ok) noGuardado.push("el grupo");
   }
 
+  const acceso = await accesoDe(supabase, id, plan.datosAlta.email);
+
   revalidatePath(RUTA, "page");
-  return { ok: true, athleteId: id, nombre: creado.nombre, noGuardado: [...new Set(noGuardado)] };
+  return { ok: true, athleteId: id, nombre: creado.nombre, noGuardado: [...new Set(noGuardado)], acceso };
 }
 
 const EleccionesSchema = z.record(z.enum(CAMPOS_A_COMPLETAR), z.enum(["antes", "nuevo"]));
 
 export type CompletadoDesdeAlta =
-  | { ok: true; athleteId: string; nombre: string; noGuardado: string[] }
+  | { ok: true; athleteId: string; nombre: string; noGuardado: string[]; acceso: Acceso }
   | { ok: false; error: string };
 
 /**
@@ -253,9 +261,26 @@ export async function completarFichaDesdeAlta(altaId: string, elecciones: unknow
     if (!r.ok) noGuardado.push("el grupo");
   }
 
+  const emailFinal = (cambios.athletes as { email?: string | null }).email ?? f.email ?? "";
+  const acceso = await accesoDe(supabase, f.id, emailFinal);
+
   revalidatePath(RUTA, "page");
   revalidatePath(`/athletes/${f.id}`, "page");
-  return { ok: true, athleteId: f.id, nombre: `${f.first_name} ${f.last_name}`, noGuardado: [...new Set(noGuardado)] };
+  return { ok: true, athleteId: f.id, nombre: `${f.first_name} ${f.last_name}`, noGuardado: [...new Set(noGuardado)], acceso };
+}
+
+/** El correo de acceso: la Edge Function `acceso-atleta`, invocada con la sesión del entrenador (allí se valida todo). */
+async function accesoDe(supabase: Awaited<ReturnType<typeof createClient>>, athleteId: string, email: string): Promise<Acceso> {
+  return pedirAcceso(supabase, athleteId, email);
+}
+
+/** «Reintentar» del aviso: vuelve a pedir el correo de acceso con el email que tenga hoy la ficha. */
+export async function reenviarAccesoAction(athleteId: string): Promise<Acceso> {
+  if (!z.string().uuid().safeParse(athleteId).success) return { estado: "no_enviado", motivo: "datos_no_validos" };
+  await requireUser();
+  const supabase = await createClient();
+  const { data } = await supabase.from("athletes").select("email").eq("id", athleteId).maybeSingle();
+  return accesoDe(supabase, athleteId, data?.email ?? "");
 }
 
 export async function reabrirAltaAction(altaId: string): Promise<{ ok: true } | { ok: false; error: string }> {

@@ -154,9 +154,11 @@ El atleta registra estado (`completed`/`skipped`), RPE, sensación y feedback de
 Definida en el repo `entrenos-atleta` (`20260529120000_athlete_self_service.sql`); aquí solo
 se lee su efecto (`lib/periodization/queries.ts:127`).
 
-### `athlete_can_register(p_email text) → boolean`
-Comprueba si un email corresponde a un atleta invitable (alta de la app del atleta). Definida
-en remoto/repo del atleta; firma en `lib/database.types.ts:2820`.
+### ~~`athlete_can_register(p_email text) → boolean`~~ — RETIRADA
+La usaba el registro público de la app del atleta, retirado el 24-oct-2026 (la cuenta se crea
+por invitación al verificar el alta: `entrenos-atleta/lib/altas/acceso.ts`). Se borra en
+`20261024140000_fuera_athlete_can_register.sql`; mientras no se aplique es un oráculo de
+correos de atletas concedido a `anon`.
 
 ## 6. Ficha de atleta / familias
 

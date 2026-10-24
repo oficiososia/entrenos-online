@@ -38,6 +38,9 @@
     // debe tumbar el `tsc --noEmit` del repo. No se borran ni se "arreglan".
     "scripts/eval/_*",
     "scripts/tmp-*",
-    "tests/e2e/tmp-*"
+    "tests/e2e/tmp-*",
+    // Las Edge Functions son Deno (`Deno.serve`, imports `npm:`): su punto de
+    // entrada no pasa el tsc de Next. La lógica (`acceso.ts`) sí entra.
+    "supabase/functions/**/index.ts"
   ]
 }

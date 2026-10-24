@@ -15,6 +15,8 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
+import { avisarAlCrear } from "./aviso-de-acceso";
+
 import {
   crearAtletaDesdeAlta,
   descartarAltaAction,
@@ -107,14 +109,7 @@ export function FichaDelAlta({
         else toast.error(r.error);
         return;
       }
-      if (r.noGuardado.length > 0) {
-        toast.warning(
-          `${r.nombre} creado. No se guardó: ${r.noGuardado.join(", ")}.`,
-          { duration: 12_000 },
-        );
-      } else {
-        toast.success(`${r.nombre} creado`);
-      }
+      avisarAlCrear({ titulo: `${r.nombre} creado`, noGuardado: r.noGuardado, acceso: r.acceso, athleteId: r.athleteId });
       onCerrada();
       router.push(`/athletes/${r.athleteId}`);
     });
