@@ -87,6 +87,31 @@ describe("asignarFichero — la propuesta y la mano", () => {
   });
 });
 
+describe("asignarFichero — un nombre libre (fichero renombrado)", () => {
+  const lista = candidatos(roster, []);
+
+  it("coincidencia exacta: se asigna sola", () => {
+    expect(asignarFichero(["Lucia", "Garrido", "Sanz"], { tipo: "propuesta" }, lista, "libre")).toMatchObject({
+      ref: "r1",
+      como: "propuesta",
+    });
+  });
+
+  it("parcial: se sugiere pero espera a que el entrenador la confirme", () => {
+    const a = asignarFichero(["Garrido", "Lucia"], { tipo: "propuesta" }, lista, "libre");
+    expect(a).toMatchObject({ ref: null, como: "sin_atleta" });
+    expect(a.emparejado?.propuesto?.ref).toBe("r1");
+    expect(opcionesDelDesplegable(a.emparejado, lista).sugeridos.map((c) => c.ref)).toEqual(["r1"]);
+  });
+
+  it("confirmada a mano, entra", () => {
+    expect(asignarFichero(["Garrido", "Lucia"], { tipo: "mano", ref: "r1" }, lista, "libre")).toMatchObject({
+      ref: "r1",
+      como: "mano",
+    });
+  });
+});
+
 describe("opcionesDelDesplegable", () => {
   it("primero los que emparejar ve como posibles, luego el resto por orden alfabético", () => {
     const lista = candidatos(roster, leerAlta("Ana;Pérez", ctx));

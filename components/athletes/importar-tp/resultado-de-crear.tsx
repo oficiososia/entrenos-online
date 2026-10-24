@@ -23,6 +23,7 @@ import { Check } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { claveDeGrupo, type GrupoExistente } from "@/lib/importacion-tp/alta-en-bloque";
 import type { ResultadoAplicar } from "@/lib/importacion-tp/aplicar-core";
+import type { ActualizadasPorAtleta } from "@/lib/importacion-tp/resumen-por-atleta";
 import { Cartel } from "./bloques";
 import { DeshacerBoton } from "./deshacer-boton";
 import { planificadasAlCorpus, plural } from "./formato";
@@ -49,6 +50,7 @@ export function ResultadoDeCrear({
   onReintentarSesiones = () => {},
   reintentando = false,
   ademas = null,
+  actualizadas = null,
 }: {
   resultado: ResultadoAplicar;
   grupos: readonly GrupoExistente[];
@@ -63,6 +65,8 @@ export function ResultadoDeCrear({
    * «Deshacer» y, mientras trabaja, el resultado sigue «guardando».
    */
   ademas?: { nodo: React.ReactNode; guardado: number; trabajando: boolean } | null;
+  /** La columna «Actualizadas» de la tabla por atleta (`actualizadasDeLaPotencia`). */
+  actualizadas?: ActualizadasPorAtleta | null;
 }) {
   const [deshecho, setDeshecho] = React.useState<DeshechoOk | null>(null);
   const creados = resultado.atletas;
@@ -168,7 +172,12 @@ export function ResultadoDeCrear({
         : null}
 
       {sesiones ? (
-        <SesionesImportadas estado={sesiones} onReintentar={onReintentarSesiones} reintentando={reintentando} />
+        <SesionesImportadas
+          estado={sesiones}
+          onReintentar={onReintentarSesiones}
+          reintentando={reintentando}
+          actualizadas={actualizadas}
+        />
       ) : null}
       {ademas?.nodo ?? null}
 

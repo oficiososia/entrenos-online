@@ -354,12 +354,24 @@ function porQueDelEmparejado(f: FicheroConAsignacion, lista: readonly Candidato[
   const { asignacion: a, fichero } = f;
   const quien = a.ref ? lista.find((c) => c.ref === a.ref) : undefined;
   if (a.como === "mano") return quien ? `Lo has elegido tú: ${nombreDe(quien)}.` : "Lo has elegido tú.";
+  const libre = !fichero.nombreDelZip && fichero.nombreLibre && fichero.nombreLibre.length > 0 ? fichero.nombreLibre.join(" ") : null;
+  if (a.como === "propuesta" && quien && libre) {
+    return `Propuesto por el nombre del fichero («${libre}», no es el de TrainingPeaks): ${nombreDe(quien)}. Compruébalo.`;
+  }
+  if (a.como === "sin_atleta" && libre && a.emparejado?.propuesto) {
+    return `El nombre del fichero («${libre}») se parece a ${nombreDe(a.emparejado.propuesto)}: elígelo para confirmarlo.`;
+  }
   if (a.como === "propuesta" && quien) {
     return a.emparejado?.coincidencia === "exacta"
       ? `Propuesto por el nombre del fichero: coincide con ${nombreDe(quien)}.`
       : `Propuesto por el nombre del fichero: encaja con ${nombreDe(quien)}, pero el fichero no trae todas sus palabras. Compruébalo.`;
   }
   // Sin atleta.
+  if (libre) {
+    return a.emparejado?.motivo === "varios"
+      ? `El nombre del fichero («${libre}») encaja con varios atletas: elige el que es.`
+      : `El nombre del fichero («${libre}») no coincide con nadie de tu lista ni del paso 1: elige el atleta o añádelo en el paso 1.`;
+  }
   if (!fichero.nombreDelZip || fichero.nombreDelZip.palabras.length === 0) {
     return fichero.eraZip
       ? "El nombre de este ZIP no dice de quién es: elige el atleta."

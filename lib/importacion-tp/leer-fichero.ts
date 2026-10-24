@@ -35,7 +35,9 @@
  *
  * `nombreDelZip` sale de `leerNombreDelZip(nombre)`: las palabras (para
  * `emparejar`) y el rango de fechas. Un CSV suelto, o un ZIP renombrado, da
- * `null`: no hay señal y el entrenador elige el atleta a mano.
+ * `null`; si su nombre trae palabras de persona («Ana Muestra.zip»,
+ * «workouts-ana-muestra.csv») van en `nombreLibre` y se proponen pidiendo
+ * confirmación; si no, el entrenador elige el atleta a mano.
  *
  * ## Errores
  *
@@ -58,7 +60,7 @@ import {
 } from "@/lib/workouts/tp-zip";
 import { esRuido, leerEntreno, TEXTO_DEL_MOTIVO, type EntrenoLeido, type MotivoSinLeer } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { leerNombreDelZip, type NombreDelZip } from "./nombre-del-fichero";
+import { leerNombreDelZip, palabrasDeUnNombreLibre, type NombreDelZip } from "./nombre-del-fichero";
 
 export interface FilasLeidas {
   ok: true;
@@ -96,10 +98,26 @@ export interface FicheroDeTp {
   eraZip: boolean;
   /** De quién es y qué rango cubre, si el nombre es el de un ZIP de TrainingPeaks. */
   nombreDelZip: NombreDelZip | null;
+  /**
+   * Si el nombre NO es el de TP pero trae palabras de persona (un fichero
+   * renombrado, `palabrasDeUnNombreLibre`): esas palabras. Señal floja: se
+   * propone y se pide confirmar.
+   */
+  nombreLibre?: string[] | null;
   /** El CSV de resumen; `null` = el ZIP no lo trae (solo ficheros de entreno). */
   lectura: FilasLeidas | { ok: false; error: string } | null;
   /** Los ficheros de entreno (.FIT) del ZIP; `null` = no trae ninguno. */
   entrenos: EntrenosLeidos | null;
+}
+
+/**
+ * Las palabras con que se empareja un fichero con su atleta: las del nombre de
+ * TP si lo tiene; si no, las de un nombre libre (`nombreLibre`); `null` si no
+ * hay ninguna señal.
+ */
+export function palabrasDelFichero(f: Pick<FicheroDeTp, "nombreDelZip" | "nombreLibre">): string[] | null {
+  if (f.nombreDelZip && f.nombreDelZip.palabras.length > 0) return f.nombreDelZip.palabras;
+  return f.nombreLibre && f.nombreLibre.length > 0 ? f.nombreLibre : null;
 }
 
 /** Cada cuántos ficheros de entreno se cede el turno al navegador (para que pinte el avance). */
@@ -115,7 +133,8 @@ export async function leerFicheroDeTp(
   const cabeza = "byteLength" in origen ? new Uint8Array(origen, 0, Math.min(4, origen.byteLength)) : new Uint8Array(await origen.slice(0, 4).arrayBuffer());
   const eraZip = pareceZip(cabeza);
   const nombreDelZip = leerNombreDelZip(nombre);
-  const base = { nombre, tamano, eraZip, nombreDelZip, entrenos: null };
+  const nombreLibre = nombreDelZip ? null : palabrasDeUnNombreLibre(nombre);
+  const base = { nombre, tamano, eraZip, nombreDelZip, nombreLibre, entrenos: null };
   const conError = (error: string): FicheroDeTp => ({ ...base, lectura: { ok: false, error } });
 
   try {

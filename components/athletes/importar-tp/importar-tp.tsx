@@ -85,9 +85,10 @@ import {
   type TrabajoDeEntrenos,
 } from "@/lib/importacion-tp/entrenos";
 import { guardarEnOrden, vacioDe, type OpcionesDeGuardado, type TrabajoDeAtleta } from "@/lib/importacion-tp/guardar-en-orden";
-import { leerFicheroDeTp } from "@/lib/importacion-tp/leer-fichero";
+import { leerFicheroDeTp, palabrasDelFichero } from "@/lib/importacion-tp/leer-fichero";
 import {
   competicionesQueEntran,
+  duplicadasDeLaTarjeta,
   pasadaEnSeco,
   planDeGuardado,
   temporadasConPlanificadas,
@@ -123,7 +124,7 @@ import { ImportacionesAnteriores } from "./importaciones-anteriores";
 import { PasoAtletas } from "./paso-atletas";
 import { PasoFicheros, type FicheroConAsignacion, type FicheroEnPantalla } from "./paso-ficheros";
 import { PasoPasada, type NombreDeAtleta } from "./paso-pasada";
-import { PotenciaImportada, potenciasGuardadas, type EstadoDePotencia } from "./potencia-importada";
+import { PotenciaImportada, actualizadasDeLaPotencia, potenciasGuardadas, type EstadoDePotencia } from "./potencia-importada";
 import { ResultadoDeCrear } from "./resultado-de-crear";
 import type { EstadoDeSesiones } from "./sesiones-importadas";
 import { useCruces, type NecesidadDeCruce } from "./use-cruces";
@@ -261,9 +262,10 @@ export function ImportarTp({
       ficheros.map((f) => ({
         ...f,
         asignacion: asignarFichero(
-          f.fichero.lectura?.ok !== false ? (f.fichero.nombreDelZip?.palabras ?? null) : null,
+          f.fichero.lectura?.ok !== false ? palabrasDelFichero(f.fichero) : null,
           f.eleccion,
           lista,
+          f.fichero.nombreDelZip ? "tp" : "libre",
         ),
       })),
     [ficheros, lista],
@@ -576,6 +578,7 @@ export function ImportarTp({
       ref,
       sesiones: p.sesiones,
       yaEstabanSinViajar: p.yaEstabanSinViajar,
+      duplicadas: duplicadasDeLaTarjeta(pasada.atletas.find((t) => t.atletaRef === ref)),
       nombre: nombres.get(ref)?.nombre ?? "Atleta",
       nuevo: esRefDeLinea(ref),
     }));
@@ -636,6 +639,7 @@ export function ImportarTp({
             nuevo: p.nuevo,
             llamadas: trocearSesiones(p.sesiones),
             yaEstabanSinViajar: p.yaEstabanSinViajar,
+            duplicadas: p.duplicadas,
           });
         }
         const deEntrenos: TrabajoDeEntrenos[] = [];
@@ -823,6 +827,7 @@ export function ImportarTp({
             sesiones={guardado}
             onReintentarSesiones={reintentarLasSesiones}
             reintentando={creando}
+            actualizadas={actualizadasDeLaPotencia(potencia)}
             ademas={
               potencia || competiciones || umbrales
                 ? {
