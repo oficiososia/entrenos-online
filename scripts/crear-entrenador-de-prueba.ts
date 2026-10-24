@@ -38,20 +38,38 @@
  *          hechos, con su actividad de TrainingPeaks inventada
  *          (`tp_importaciones` + `trainingpeaks_activities`): así la tabla de
  *          volúmenes y el resumen de la semana tienen «hecho».
- *   3. Comprueba la RLS COMO ESE USUARIO: solo ve lo suyo, no ve el grupo ni el
- *      atleta del entrenador real, no puede escribir la biblioteca compartida
- *      ni cambiarse el rol.
+ *   3. ATLETAS CON USUARIO (para la APP DEL ATLETA): Carla y Ana reciben un
+ *      correo `.test` (`carla.prueba@entrenos.test`, `ana.prueba@entrenos.test`)
+ *      puesto en su ficha con la sesión del entrenador de prueba, y luego su
+ *      usuario de Auth creado por la API de administración YA CONFIRMADO (el alta
+ *      pública está cerrada y hay «Confirm email»), con contraseña aleatoria y
+ *      `app_metadata.entrenos_atleta_prueba = true`. Lo enlaza a su ficha el
+ *      trigger `handle_new_user` (por el email, si `user_id` está vacío); sin
+ *      `entrenos_rol`, no crea perfil. Credenciales SOLO en los `.env.local`:
+ *      el de este repo y el de la app del atleta (`../entrenos-atleta`, o
+ *      `--atleta-dir=`): Carla en `E2E_TEST_ATHLETE_EMAIL` /
+ *      `E2E_TEST_ATHLETE_PASSWORD` (la que usa el arnés de la app del atleta,
+ *      `tests/.auth/atleta-prueba.json`) y Ana en `E2E_TEST_ATHLETE_2_*`.
+ *   4. Comprueba la RLS COMO ESOS USUARIOS: el entrenador de prueba solo ve lo
+ *      suyo, no ve el grupo ni el atleta del entrenador real, no puede escribir
+ *      la biblioteca compartida ni cambiarse el rol; cada atleta ve SOLO su
+ *      ficha, sus entrenos y su lesión (`fn_mis_lesiones`, sin las notas del
+ *      entrenador), escribe su feedback, su dolor y sus mensajes, y no puede ni
+ *      leer ni escribir los de otro atleta.
  *
  * Modos:
  *   (por defecto)    ENSAYO EN SECO: dice qué haría. No escribe nada.
  *   --apply          crea. Idempotente: el usuario no se duplica (si ya existe y
  *                    `.env.local` no tiene su contraseña, se le pone una nueva);
  *                    si su «Grupo de prueba» ya existe, los datos no se tocan.
- *   --clean          borra TODO lo de la cuenta de prueba y el usuario de Auth
- *                    (solo si el correo es `.test` y su rol es 'prueba').
+ *   --clean          borra TODO lo de la cuenta de prueba y los usuarios de Auth
+ *                    (el del entrenador solo si el correo es `.test` y su rol es
+ *                    'prueba'; los de los atletas solo si son `.test`, llevan la
+ *                    marca `entrenos_atleta_prueba` y su ficha es `is_test`).
  *   --clean --apply  lo rehace desde cero.
  *   --check          solo la comprobación de RLS (con el usuario ya creado).
  *   --hoy=AAAA-MM-DD ancla las fechas.  --email=<x@y.test> otro correo.
+ *   --atleta-dir=<ruta> el repo de la app del atleta (por defecto ../entrenos-atleta).
  *
  *   npm run entrenador:prueba                     # ensayo
  *   npm run entrenador:prueba -- --apply          # crear
@@ -61,13 +79,15 @@
  * Después, con el servidor en marcha, se graba su sesión en
  * `tests/.auth/coach-prueba.json` (el arnés lee de .env.local SOLO sus dos variables):
  *   npx playwright test --project=setup
+ * y la del atleta de prueba, en la app del atleta, en `tests/.auth/atleta-prueba.json`:
+ *   (en entrenos-atleta) npx playwright test --project=setup
  */
 
 import { randomBytes, randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { crearGrupo, guardarHerenciaDelGrupo } from "@/lib/grupos/grupos-escritura";
@@ -109,6 +129,21 @@ const NOMBRE_GRUPO = "Grupo de prueba";
 const ENV_EMAIL = "E2E_TEST_COACH_EMAIL";
 const ENV_PASSWORD = "E2E_TEST_COACH_PASSWORD";
 const ENV_LOCAL = path.resolve(process.cwd(), ".env.local");
+/** El `.env.local` de la app del atleta: ahí lee su arnés las credenciales del atleta de prueba. */
+const ENV_LOCAL_ATLETA = path.resolve(argValue("--atleta-dir") ?? path.resolve(process.cwd(), "..", "entrenos-atleta"), ".env.local");
+
+/**
+ * Los atletas de la cuenta que tienen USUARIO para entrar en la app del atleta.
+ * Carla (lesión en vuelta) es la del arnés; Ana, la segunda, sirve para
+ * comprobar que uno no ve lo del otro.
+ */
+const ATLETAS_CON_USUARIO = [
+  { nombre: "Carla", email: "carla.prueba@entrenos.test", envEmail: "E2E_TEST_ATHLETE_EMAIL", envPassword: "E2E_TEST_ATHLETE_PASSWORD" },
+  { nombre: "Ana", email: "ana.prueba@entrenos.test", envEmail: "E2E_TEST_ATHLETE_2_EMAIL", envPassword: "E2E_TEST_ATHLETE_2_PASSWORD" },
+] as const;
+type AtletaConUsuario = (typeof ATLETAS_CON_USUARIO)[number];
+/** La marca en `app_metadata` (solo la escribe la service role) que deja a --clean borrar el usuario. */
+const MARCA_ATLETA = "entrenos_atleta_prueba";
 const MIGRACION = "20261024120000_rol_prueba_y_alta_cerrada";
 /** Lo que se sabe del entrenador REAL, solo para comprobar que NO se ve. */
 const COACH_REAL = "9388b85d-83e4-49c9-8627-af64c789cb37";
@@ -218,18 +253,27 @@ function contrasenaNueva(): string {
   return `${randomBytes(32).toString("base64url")}aZ9!`;
 }
 
-/** Escribe (o reemplaza) las dos variables en `.env.local`. Nunca las imprime. */
-function guardarCredenciales(email: string, password: string): void {
-  const texto = existsSync(ENV_LOCAL) ? readFileSync(ENV_LOCAL, "utf8") : "";
+/**
+ * Escribe (o reemplaza) un bloque de variables en un `.env.local`, con su
+ * comentario encima. Nunca las imprime. Es la ÚNICA escritura de credenciales:
+ * la usan el entrenador y los atletas de prueba.
+ */
+function guardarEnEnv(fichero: string, comentario: string, vars: Record<string, string>): void {
+  const texto = existsSync(fichero) ? readFileSync(fichero, "utf8") : "";
   const eol = texto.includes("\r\n") ? "\r\n" : "\n";
-  const COMENTARIO = "# Cuenta de ENTRENADOR DE PRUEBA (rol 'prueba'): la escribe scripts/crear-entrenador-de-prueba.ts";
-  const lineas = texto
-    .split(/\r?\n/)
-    .filter((l) => !l.startsWith(`${ENV_EMAIL}=`) && !l.startsWith(`${ENV_PASSWORD}=`) && l !== COMENTARIO);
+  const claves = Object.keys(vars);
+  const lineas = texto.split(/\r?\n/).filter((l) => !claves.some((k) => l.startsWith(`${k}=`)) && l !== comentario);
   while (lineas.length > 0 && lineas[lineas.length - 1] === "") lineas.pop();
   // base64url + «aZ9!»: sin comillas ni $ que dotenv interprete.
-  lineas.push("", COMENTARIO, `${ENV_EMAIL}=${email}`, `${ENV_PASSWORD}=${password}`, "");
-  writeFileSync(ENV_LOCAL, lineas.join(eol), "utf8");
+  lineas.push("", comentario, ...claves.map((k) => `${k}=${vars[k]}`), "");
+  writeFileSync(fichero, lineas.join(eol), "utf8");
+}
+
+function guardarCredenciales(email: string, password: string): void {
+  guardarEnEnv(ENV_LOCAL, "# Cuenta de ENTRENADOR DE PRUEBA (rol 'prueba'): la escribe scripts/crear-entrenador-de-prueba.ts", {
+    [ENV_EMAIL]: email,
+    [ENV_PASSWORD]: password,
+  });
 }
 
 // ─── El usuario ─────────────────────────────────────────────────────────────
@@ -304,6 +348,124 @@ async function asegurarUsuario(adm: Sb): Promise<{ id: string; password: string;
   }
   guardarCredenciales(EMAIL, password);
   return { id: data.user.id, password, creado: true };
+}
+
+// ─── Los atletas con usuario (app del atleta) ───────────────────────────────
+
+interface AtletaConSesion {
+  a: AtletaConUsuario;
+  athleteId: string;
+  userId: string;
+  password: string;
+}
+
+/** La ficha de prueba de ese atleta en la cuenta (de su entrenador de prueba y `is_test`). */
+async function fichaDe(sb: Sb, coachUid: string, nombre: string): Promise<{ id: string; email: string | null; user_id: string | null } | null> {
+  const { data, error } = await sb.from("athletes").select("id, email, user_id").eq("coach_id", coachUid).eq("first_name", nombre).eq("is_test", true);
+  if (error) throw new Error(`leer la ficha de ${nombre}: ${error.message}`);
+  if ((data ?? []).length > 1) throw new Error(`hay ${(data ?? []).length} fichas de prueba «${nombre}» en la cuenta: no se elige una a ciegas.`);
+  return data?.[0] ?? null;
+}
+
+async function puedeEntrar(email: string, password: string): Promise<boolean> {
+  try {
+    await clienteDeLaCuenta(email, password);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Da usuario a los atletas de `ATLETAS_CON_USUARIO`: el correo en su ficha (con
+ * la sesión del entrenador de prueba, por la RLS) y el usuario creado ya
+ * confirmado; el enlace ficha↔usuario lo hace `handle_new_user`. Idempotente.
+ */
+async function asegurarAtletasConUsuario(adm: Sb, sb: Sb, coachUid: string): Promise<AtletaConSesion[]> {
+  const hechos: AtletaConSesion[] = [];
+  for (const a of ATLETAS_CON_USUARIO) {
+    if (!a.email.endsWith(".test")) throw new Error(`El correo del atleta de prueba tiene que ser .test (es «${a.email}»).`);
+    const ficha = await fichaDe(sb, coachUid, a.nombre);
+    if (!ficha) throw new Error(`No está la ficha de prueba de ${a.nombre} en la cuenta: rehazla con --clean --apply.`);
+
+    // Nadie más puede tener ese correo: handle_new_user enlazaría la primera ficha que casara.
+    const { data: otras, error: oErr } = await adm.from("athletes").select("id").ilike("email", a.email).neq("id", ficha.id);
+    if (oErr) throw new Error(`buscar el correo ${a.email}: ${oErr.message}`);
+    if ((otras ?? []).length > 0) throw new Error(`${a.email} ya está en OTRA ficha: no se toca.`);
+    if ((ficha.email ?? "").toLowerCase() !== a.email) {
+      const { data: upd, error } = await sb.from("athletes").update({ email: a.email }).eq("id", ficha.id).select("id");
+      if (error || !(upd ?? []).length) throw new Error(`poner el correo a ${a.nombre}: ${error?.message ?? "0 filas (RLS)"}`);
+    }
+
+    let u = await buscarUsuario(adm, a.email);
+    let password: string | null = null;
+    let creado = false;
+    if (u) {
+      if (u.app_metadata[MARCA_ATLETA] !== true) throw new Error(`${a.email} existe SIN la marca ${MARCA_ATLETA}: no se toca.`);
+      if (await rolDe(adm, u.id)) throw new Error(`${a.email} tiene perfil (de entrenador): no se toca.`);
+      const delEnv = process.env[a.envEmail]?.toLowerCase() === a.email ? process.env[a.envPassword] ?? null : null;
+      if (delEnv && (await puedeEntrar(a.email, delEnv))) password = delEnv;
+      if (!password) {
+        password = contrasenaNueva();
+        const { error } = await adm.auth.admin.updateUserById(u.id, { password });
+        if (error) throw new Error(`poner contraseña nueva a ${a.nombre}: ${error.message}`);
+      }
+    } else {
+      password = contrasenaNueva();
+      const { data, error } = await adm.auth.admin.createUser({
+        email: a.email,
+        password,
+        email_confirm: true,
+        app_metadata: { [MARCA_ATLETA]: true },
+        user_metadata: { display_name: `${a.nombre}${SUFIJO}` },
+      });
+      if (error || !data.user) throw new Error(`crear el usuario de ${a.nombre}: ${error?.message ?? "sin usuario"}`);
+      u = { id: data.user.id, app_metadata: { [MARCA_ATLETA]: true } };
+      creado = true;
+    }
+
+    const { data: f2, error: fErr } = await adm.from("athletes").select("user_id").eq("id", ficha.id).single();
+    if (fErr) throw new Error(`releer la ficha de ${a.nombre}: ${fErr.message}`);
+    const enlazado = (f2 as { user_id: string | null }).user_id;
+    if (enlazado && enlazado !== u.id) throw new Error(`la ficha de ${a.nombre} está enlazada a OTRO usuario: no se toca.`);
+    if (!enlazado) {
+      // Solo pasa si el usuario existía de antes que el correo en la ficha.
+      console.log(`   ${a.nombre}: handle_new_user no la enlazó (el usuario ya existía): se enlaza aquí`);
+      const { error } = await adm.from("athletes").update({ user_id: u.id }).eq("id", ficha.id).eq("is_test", true).is("user_id", null);
+      if (error) throw new Error(`enlazar la ficha de ${a.nombre}: ${error.message}`);
+    } else if (creado) {
+      console.log(`   ${a.nombre}: usuario creado ya confirmado y enlazado a su ficha por handle_new_user (por el email)`);
+    } else {
+      console.log(`   ${a.nombre}: usuario reutilizado, ya enlazado`);
+    }
+    if (await rolDe(adm, u.id)) throw new Error(`a ${a.email} le ha salido perfil de entrenador: revisa handle_new_user.`);
+    hechos.push({ a, athleteId: ficha.id, userId: u.id, password });
+  }
+
+  const comentario = "# ATLETAS DE PRUEBA (app del atleta): los escribe scripts/crear-entrenador-de-prueba.ts de entrenos-online";
+  const vars = Object.fromEntries(hechos.flatMap((h) => [[h.a.envEmail, h.a.email], [h.a.envPassword, h.password]]));
+  guardarEnEnv(ENV_LOCAL, comentario, vars);
+  const nombres = hechos.map((h) => `${h.a.envEmail} / ${h.a.envPassword}`).join(", ");
+  console.log(`   credenciales en .env.local (${nombres})`);
+  if (existsSync(path.dirname(ENV_LOCAL_ATLETA))) {
+    try {
+      guardarEnEnv(ENV_LOCAL_ATLETA, comentario, vars);
+      console.log(`   y en ${ENV_LOCAL_ATLETA}`);
+    } catch (e) {
+      console.log(`   ✗ no se pudo escribir ${ENV_LOCAL_ATLETA} (${e instanceof Error ? e.message : e}): copia a mano esas variables de .env.local`);
+    }
+  } else {
+    console.log(`   ✗ no está la app del atleta en ${path.dirname(ENV_LOCAL_ATLETA)} (--atleta-dir=): copia a mano esas variables de .env.local`);
+  }
+  return hechos;
+}
+
+/** Las credenciales de los atletas, de las variables (para --check). */
+function atletasDelEntorno(): Array<{ a: AtletaConUsuario; password: string }> {
+  return ATLETAS_CON_USUARIO.flatMap((a) => {
+    const p = process.env[a.envEmail]?.toLowerCase() === a.email ? process.env[a.envPassword] : undefined;
+    return p ? [{ a, password: p }] : [];
+  });
 }
 
 // ─── Fechas ─────────────────────────────────────────────────────────────────
@@ -600,6 +762,167 @@ async function comprobarRls(sb: Sb, adm: Sb, uid: string): Promise<boolean> {
   return ok;
 }
 
+/** Los ids de los entrenos de un atleta (por la cadena semana → bloque → plan), leídos con la service role. */
+async function asignacionesDe(adm: Sb, athleteId: string): Promise<string[]> {
+  const { data: ps } = await adm.from("periodizations").select("id").eq("athlete_id", athleteId);
+  const pIds = (ps ?? []).map((p) => p.id);
+  if (!pIds.length) return [];
+  const { data: ms } = await adm.from("mesocycles").select("id").in("periodization_id", pIds);
+  const mIds = (ms ?? []).map((m) => m.id);
+  if (!mIds.length) return [];
+  const { data: mcs } = await adm.from("microcycles").select("id").in("mesocycle_id", mIds);
+  const mcIds = (mcs ?? []).map((m) => m.id);
+  if (!mcIds.length) return [];
+  const { data: was } = await adm.from("workout_assignments").select("id").in("microcycle_id", mcIds);
+  return (was ?? []).map((w) => w.id);
+}
+
+/**
+ * La RLS COMO CADA ATLETA DE PRUEBA, por lo mismo que usa la app del atleta
+ * (tablas con su RLS y las RPC `athlete_*`). Lo que escribe para probar que
+ * PUEDE (un «¿esta mañana, como siempre?» y un mensaje) lo borra después con la
+ * service role; el feedback se prueba con una llamada que no cambia nada.
+ */
+async function comprobarRlsAtletas(adm: Sb, coachUid: string, creds: Array<{ a: AtletaConUsuario; password: string }>): Promise<boolean> {
+  let ok = true;
+  const mal = (m: string) => {
+    ok = false;
+    console.log(`   ✗ ${m}`);
+  };
+  const bien = (m: string) => console.log(`   ✓ ${m}`);
+  if (creds.length === 0) {
+    mal(`sin credenciales de los atletas de prueba (${ATLETAS_CON_USUARIO.map((a) => a.envPassword).join(", ")}): créalos con --apply`);
+    return ok;
+  }
+
+  const { data: fichas } = await adm.from("athletes").select("id, first_name, user_id").eq("coach_id", coachUid);
+  const deLaCuenta = fichas ?? [];
+  const asignaciones = new Map<string, string[]>();
+  for (const f of deLaCuenta) asignaciones.set(f.id, await asignacionesDe(adm, f.id));
+
+  for (const { a, password } of creds) {
+    console.log(`  ${a.nombre} (${a.email}):`);
+    const { sb, uid } = await clienteDeLaCuenta(a.email, password);
+    // Lo de lesiones (`injury_reports`, `fn_mis_lesiones`) no está en los tipos de este repo: sin tipar.
+    const suelto = sb as unknown as SupabaseClient;
+    const admSuelto = adm as unknown as SupabaseClient;
+    const propia = deLaCuenta.find((f) => f.user_id === uid);
+    if (!propia) {
+      mal("su usuario no está enlazado a ninguna ficha de la cuenta de prueba");
+      continue;
+    }
+    // El «otro»: mejor otro atleta CON usuario (Carla ↔ Ana), si no cualquiera de la cuenta.
+    const conEntrenos = deLaCuenta.filter((f) => f.id !== propia.id && (asignaciones.get(f.id) ?? []).length > 0);
+    const otra = conEntrenos.find((f) => f.user_id) ?? conEntrenos[0];
+
+    // Su ficha y nada más.
+    const { data: ats, error: e1 } = await sb.from("athletes").select("id");
+    if (e1) mal(`leer athletes: ${e1.message}`);
+    else if ((ats ?? []).length !== 1 || ats![0]!.id !== propia.id) mal(`ve ${(ats ?? []).length} fichas (esperaba solo la suya)`);
+    else bien("athletes: solo su ficha");
+
+    // Perfiles: como mucho el de SU entrenador (el de prueba).
+    const { data: perfiles } = await sb.from("profiles").select("id");
+    if ((perfiles ?? []).some((p) => p.id !== coachUid)) mal("ve perfiles que no son el de su entrenador de prueba");
+    else bien(`profiles: ${(perfiles ?? []).length ? "solo el de su entrenador de prueba" : "ninguno"}`);
+
+    // Sus entrenos.
+    const suyas = new Set(asignaciones.get(propia.id) ?? []);
+    const { data: was, error: e2 } = await sb.from("workout_assignments").select("id, scheduled_date, athlete_feedback");
+    if (e2) mal(`leer workout_assignments: ${e2.message}`);
+    else if ((was ?? []).some((w) => !suyas.has(w.id))) mal(`ve ${(was ?? []).filter((w) => !suyas.has(w.id)).length} entreno(s) que no son suyos`);
+    else if ((was ?? []).length !== suyas.size) mal(`ve ${(was ?? []).length} de sus ${suyas.size} entrenos`);
+    else bien(`workout_assignments: ve sus ${suyas.size} entrenos y ninguno más`);
+    if (otra) {
+      const ajena = asignaciones.get(otra.id)![0]!;
+      const { data: w2 } = await sb.from("workout_assignments").select("id").eq("id", ajena);
+      if ((w2 ?? []).length) mal(`lee un entreno de ${otra.first_name}`);
+      else bien(`no lee los entrenos de ${otra.first_name}`);
+    }
+
+    // Su lesión: por fn_mis_lesiones, sin las notas del entrenador; la tabla, cerrada.
+    const { data: les, error: e3 } = await suelto.rpc("fn_mis_lesiones");
+    if (e3) mal(`fn_mis_lesiones: ${e3.message}`);
+    else {
+      const filas = (les ?? []) as Array<Record<string, unknown>>;
+      if (filas.some((l) => l["athlete_id"] !== propia.id)) mal("fn_mis_lesiones devuelve lesiones de otro atleta");
+      else if (filas.some((l) => "notes" in l || "coach_notes" in l)) mal("fn_mis_lesiones devuelve las notas del entrenador");
+      else bien(`fn_mis_lesiones: ${filas.length} lesión(es), suyas y sin notas`);
+    }
+    const { data: lesDirecta } = await sb.from("athlete_injuries").select("id");
+    if ((lesDirecta ?? []).length) mal(`lee athlete_injuries directamente (${(lesDirecta ?? []).length} filas, con notes)`);
+    else bien("athlete_injuries directa: nada (las notas no salen)");
+
+    // Feedback: la RPC sobre lo suyo (con todo null: no cambia nada) y sobre lo ajeno.
+    const unaSuya = (was ?? [])[0];
+    if (unaSuya) {
+      const { error } = await sb.rpc("athlete_log_assignment", { p_assignment_id: unaSuya.id, p_status: null as never, p_feedback: null as never });
+      if (error) mal(`no puede escribir el feedback de su entreno: ${error.message}`);
+      else bien("escribe el feedback de su entreno (athlete_log_assignment)");
+    } else mal("no tiene entrenos con los que probar el feedback");
+    if (otra) {
+      const { error } = await sb.rpc("athlete_log_assignment", { p_assignment_id: asignaciones.get(otra.id)![0]!, p_status: null as never, p_feedback: "rls-prueba" });
+      if (!error) mal(`PUEDE escribir el feedback de un entreno de ${otra.first_name}`);
+      else bien(`no escribe el feedback de ${otra.first_name}`);
+    }
+
+    // Dolor: su reporte sí (y se borra), el de otro no.
+    const hoy = todayMadrid();
+    const { data: rep, error: e4 } = await suelto
+      .from("injury_reports")
+      .insert({ athlete_id: propia.id, tipo: "manana_siguiente", como_siempre: true, fecha: hoy, nota: "rls-prueba (borrar)" })
+      .select("id");
+    if (e4 || !(rep ?? []).length) mal(`no puede escribir su «¿esta mañana, como siempre?»: ${e4?.message ?? "0 filas"}`);
+    else {
+      bien("escribe su reporte de dolor (injury_reports)");
+      await admSuelto.from("injury_reports").delete().in("id", rep!.map((r: { id: string }) => r.id));
+    }
+    if (otra) {
+      const { data: rep2, error: e5 } = await suelto
+        .from("injury_reports")
+        .insert({ athlete_id: otra.id, tipo: "sesion", dolor: 3, fecha: hoy, nota: "rls-prueba (borrar)" })
+        .select("id");
+      if (!e5 && (rep2 ?? []).length) {
+        mal(`PUEDE escribir el dolor de ${otra.first_name} (se borra)`);
+        await admSuelto.from("injury_reports").delete().in("id", rep2!.map((r: { id: string }) => r.id));
+      } else bien(`no escribe el dolor de ${otra.first_name}`);
+    }
+    const { data: reps } = await suelto.from("injury_reports").select("athlete_id");
+    if ((reps ?? []).some((r: { athlete_id: string }) => r.athlete_id !== propia.id)) mal("lee reportes de dolor de otro atleta");
+    else bien("injury_reports: solo los suyos");
+
+    // Mensajes: los suyos; escribe al entrenador (y se borra); no en el hilo de otro.
+    const { data: msgs } = await sb.from("coach_athlete_messages").select("athlete_id");
+    if ((msgs ?? []).some((m) => m.athlete_id !== propia.id)) mal("lee mensajes de otro atleta");
+    else bien(`coach_athlete_messages: ${(msgs ?? []).length}, todos suyos`);
+    const { data: msgId, error: e6 } = await sb.rpc("athlete_post_message", { p_athlete_id: propia.id, p_body: "rls-prueba (se borra)" });
+    if (e6 || !msgId) mal(`no puede escribir a su entrenador: ${e6?.message ?? "sin id"}`);
+    else {
+      bien("escribe a su entrenador (athlete_post_message)");
+      await adm.from("coach_athlete_messages").delete().eq("id", String(msgId));
+    }
+    if (otra) {
+      const { data: m2, error: e7 } = await sb.rpc("athlete_post_message", { p_athlete_id: otra.id, p_body: "rls-prueba (se borra)" });
+      if (!e7) {
+        mal(`PUEDE escribir en el hilo de ${otra.first_name} (se borra)`);
+        if (m2) await adm.from("coach_athlete_messages").delete().eq("id", String(m2));
+      } else bien(`no escribe en el hilo de ${otra.first_name}`);
+    }
+
+    // Nada del entrenador real.
+    const [{ data: aReal }, { data: gReal }, { data: pReal }] = await Promise.all([
+      sb.from("athletes").select("id").eq("id", ATLETA_REAL),
+      sb.from("athlete_groups").select("id").eq("id", GRUPO_REAL),
+      sb.from("profiles").select("id").eq("id", COACH_REAL),
+    ]);
+    const entrenoReal = (await asignacionesDe(adm, ATLETA_REAL))[0];
+    const { data: wReal } = entrenoReal ? await sb.from("workout_assignments").select("id").eq("id", entrenoReal) : { data: [] };
+    if ((aReal ?? []).length + (gReal ?? []).length + (pReal ?? []).length + (wReal ?? []).length > 0) mal("ve algo del entrenador real (atleta, grupo, perfil o un entreno)");
+    else bien(`no ve el atleta, el grupo, el perfil ni ${entrenoReal ? "un entreno" : "(sin entrenos que probar)"} del entrenador real`);
+  }
+  return ok;
+}
+
 // ─── Limpieza ───────────────────────────────────────────────────────────────
 
 async function contar(adm: Sb, tabla: string, col: string, valor: string | string[]): Promise<number> {
@@ -609,10 +932,40 @@ async function contar(adm: Sb, tabla: string, col: string, valor: string | strin
   return count ?? 0;
 }
 
+/**
+ * Los usuarios de los atletas de prueba. Solo si son `.test`, llevan la marca
+ * y su ficha (si la tienen) es `is_test` de la cuenta de prueba (`coachUid`).
+ */
+async function limpiarAtletas(adm: Sb, escribir: boolean, coachUid: string | null): Promise<void> {
+  for (const a of ATLETAS_CON_USUARIO) {
+    const u = await buscarUsuario(adm, a.email);
+    if (!u) {
+      console.log(`   usuario de ${a.nombre} (${a.email}): no existe`);
+      continue;
+    }
+    const { data: fichas, error } = await adm.from("athletes").select("id, is_test, coach_id").eq("user_id", u.id);
+    if (error) throw new Error(`leer la ficha de ${a.email}: ${error.message}`);
+    const ajena = (fichas ?? []).some((f) => !f.is_test || (coachUid !== null && f.coach_id !== coachUid));
+    if (!a.email.endsWith(".test") || u.app_metadata[MARCA_ATLETA] !== true || ajena || (await rolDe(adm, u.id))) {
+      throw new Error(`No se borra ${a.email}: solo un usuario .test con la marca ${MARCA_ATLETA} y ficha de prueba.`);
+    }
+    console.log(`   usuario de ${a.nombre}: ${u.id}${escribir ? " — borrado" : ""}`);
+    if (!escribir) continue;
+    // Lo que firmó como autor (FK sin cascada a auth.users): si no, Auth no deja borrarlo.
+    const { error: gErr } = await adm.from("athlete_goal_events").delete().eq("created_by", u.id);
+    if (gErr) throw new Error(`borrar las carreras que creó ${a.nombre}: ${gErr.message}`);
+    const { error: hErr } = await adm.from("athlete_field_history").delete().eq("updated_by", u.id);
+    if (hErr) throw new Error(`borrar el historial que firmó ${a.nombre}: ${hErr.message}`);
+    const { error: dErr } = await adm.auth.admin.deleteUser(u.id);
+    if (dErr) throw new Error(`borrar el usuario de ${a.nombre}: ${dErr.message}`);
+  }
+}
+
 async function limpiar(adm: Sb, escribir: boolean): Promise<void> {
   const u = await buscarUsuario(adm, EMAIL);
   console.log(`\n${escribir ? "LIMPIANDO" : "Lo que borraría --clean"}:`);
   if (!u) {
+    await limpiarAtletas(adm, escribir, null);
     console.log(`   no existe ${EMAIL}: nada que borrar.`);
     return;
   }
@@ -628,6 +981,7 @@ async function limpiar(adm: Sb, escribir: boolean): Promise<void> {
   console.log(`   atletas: ${atletaIds.length}${(ats ?? []).some((a) => !a.is_test) ? " (alguno SIN is_test: creado a mano en la cuenta de prueba; se borra igual)" : ""}`);
   console.log(`   grupos: ${grupoIds.length} · planes de grupo: ${await contar(adm, "periodizations", "group_id", grupoIds)} · planes de atleta: ${await contar(adm, "periodizations", "athlete_id", atletaIds)}`);
   console.log(`   actividades de TP: ${await contar(adm, "trainingpeaks_activities", "athlete_id", atletaIds)} · importaciones: ${await contar(adm, "tp_importaciones", "coach_id", u.id)} · carreras: ${await contar(adm, "carreras", "coach_id", u.id)}`);
+  await limpiarAtletas(adm, false, u.id);
   if (!escribir) return;
 
   // Hijos primero donde la FK no cascada sola; el resto se va con el atleta, el grupo o el usuario.
@@ -641,6 +995,8 @@ async function limpiar(adm: Sb, escribir: boolean): Promise<void> {
     const { error } = await f();
     if (error) throw new Error(`borrar ${que}: ${error.message}`);
   }
+  // Los usuarios de los atletas, ya sin ficha.
+  await limpiarAtletas(adm, true, u.id);
   const { error } = await adm.auth.admin.deleteUser(u.id);
   if (error) throw new Error(`borrar el usuario: ${error.message}`);
   const quedan =
@@ -650,6 +1006,7 @@ async function limpiar(adm: Sb, escribir: boolean): Promise<void> {
     (await contar(adm, "tp_importaciones", "coach_id", u.id));
   console.log(quedan === 0 ? "   borrado todo: ni usuario, ni perfil, ni atletas, ni grupos, ni importaciones." : `   ✗ quedan ${quedan} filas de la cuenta de prueba`);
   console.log(`   (las variables ${ENV_EMAIL}/${ENV_PASSWORD} de .env.local y tests/.auth/coach-prueba.json quedan obsoletas: bórralas a mano si no vas a rehacerla)`);
+  console.log(`   (igual las de los atletas, ${ATLETAS_CON_USUARIO.map((a) => a.envPassword).join(", ")}, aquí y en la app del atleta, y su tests/.auth/atleta-prueba.json)`);
 }
 
 // ─── Main ───────────────────────────────────────────────────────────────────
@@ -667,7 +1024,9 @@ async function main(): Promise<void> {
     const { sb, uid } = await clienteDeLaCuenta(EMAIL, password);
     console.log("\nRLS, como la cuenta de prueba:");
     const ok = await comprobarRls(sb, adm, uid);
-    if (!ok) process.exitCode = 1;
+    console.log("\nRLS, como los atletas de prueba:");
+    const okAtletas = await comprobarRlsAtletas(adm, uid, atletasDelEntorno());
+    if (!ok || !okAtletas) process.exitCode = 1;
     return;
   }
 
@@ -693,6 +1052,11 @@ async function main(): Promise<void> {
     const inicio = inicioDelPlan(HOY);
     console.log(`Plan: Base 6 sem (mini semana de ${MINI_SEMANA_BASE().length} sesiones) + Construcción 4 sem, desde ${inicio}; huecos en las 2 primeras semanas (${HUECOS_DE_LA_SEMANA.length}/semana) y «Aplicar»`);
     console.log(`Libres «de TP» con distancia: semanas del ${shiftIso(lunesDe(HOY), -14)}, ${shiftIso(lunesDe(HOY), -7)} y ${lunesDe(HOY)}; lo anterior a hoy, hecho con su actividad de TP`);
+    for (const a of ATLETAS_CON_USUARIO) {
+      const ua = await buscarUsuario(adm, a.email);
+      console.log(`Usuario de ${a.nombre}: ${a.email} ${ua ? `YA EXISTE (${ua.id}): se reutiliza` : "se crearía ya confirmado"} · credenciales en ${a.envEmail} / ${a.envPassword}`);
+    }
+    console.log(`   (en .env.local y en ${ENV_LOCAL_ATLETA})`);
     console.log("\nENSAYO: no se ha escrito nada. Para crear: npm run entrenador:prueba -- --apply");
     return;
   }
@@ -702,10 +1066,15 @@ async function main(): Promise<void> {
   console.log(`   usuario ${u.creado ? "creado" : "reutilizado"}: ${u.id} (credenciales en .env.local: ${ENV_EMAIL} / ${ENV_PASSWORD})`);
   const { sb, uid } = await clienteDeLaCuenta(EMAIL, u.password);
   await sembrar(sb, uid, HOY);
+  console.log("\nAtletas con usuario (app del atleta):");
+  const atletas = await asegurarAtletasConUsuario(adm, sb, uid);
   console.log("\nRLS, como la cuenta de prueba:");
   const ok = await comprobarRls(sb, adm, uid);
-  if (!ok) process.exitCode = 1;
+  console.log("\nRLS, como los atletas de prueba:");
+  const okAtletas = await comprobarRlsAtletas(adm, uid, atletas);
+  if (!ok || !okAtletas) process.exitCode = 1;
   console.log("\nHecho. Graba su sesión (con el servidor en marcha): npx playwright test --project=setup");
+  console.log("Y la del atleta de prueba, en la app del atleta: npx playwright test --project=setup (tests/.auth/atleta-prueba.json)");
 }
 
 main().catch((e) => {
