@@ -167,7 +167,7 @@ export function FichaDelAlta({
 
   return (
     <div className="flex flex-col gap-5">
-      {seccionesDelAlta(c).map((s) => {
+      {seccionesDelAlta(c, { deGrupo: alta.deGrupo }).map((s) => {
         const campos = s.campos.filter(
           (x) => x.valor !== "" && x.clave !== "email",
         );

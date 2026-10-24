@@ -16,6 +16,13 @@
  * consentimiento) y lo vuelve a leer «Por verificar» al pintar y al crear
  * (`leerCuestionario`): un `datos` que no cuadre no se crea a ciegas.
  *
+ * EN UN GRUPO MANDA EL GRUPO (decisión del entrenador, 24-oct-2026): al
+ * atleta de un grupo (enlace de grupo, enlace con grupo, o «para completar»
+ * de una ficha que ya es de un grupo) no se le preguntan los días, el
+ * gimnasio ni la piscina (`MANDA_EL_GRUPO`). Lo dice la base
+ * (`alta_es_de_grupo`, que también los vacía en `enviar_alta`) y se valida
+ * con `esquemaDelCuestionario(true)`, que los IGNORA en vez de rechazarlos.
+ *
  * Lo que NO pregunta, a propósito: carreras objetivo, niveles y limitadores
  * (los pone el entrenador), ni horas por semana ni umbrales (FTP, pulso,
  * ritmos): salen después del histórico importado y del nivel que él le ponga
@@ -264,84 +271,125 @@ const lesionSchema = z
 
 /* ── El cuestionario ──────────────────────────────────────────────────────── */
 
-export const cuestionarioSchema = z
-  .strictObject({
-    version: z.literal(VERSION_CUESTIONARIO),
-    // Datos básicos
-    first_name: texto(80).min(1, "Pon tu nombre"),
-    last_name: texto(120).min(1, "Pon tus apellidos"),
-    email: z.string().trim().max(200).email("Correo no válido"),
-    birthdate: nacimiento,
-    gender: z.enum(GENEROS, "Elige una opción"),
-    body_weight_kg: z.number("Pon tu peso").min(25, "Peso no válido").max(200, "Peso no válido"),
-    modality: z.enum(MODALIDADES, "Elige tu deporte"),
-    /** Solo si es menor de `EDAD_MINIMA_SIN_TUTOR`: quien acepta por él. */
-    tutor: z.strictObject({ nombre: texto(120).min(2, "Pon el nombre de tu madre, padre o tutor") }).nullable(),
-    // Disponibilidad
-    available_days: dias.min(1, "Marca al menos un día"),
-    includes_gym: z.boolean(),
-    menstrual_cycle_tracking: z.boolean(),
-    // Material
-    pool_length_m: z.union([z.literal(25), z.literal(50)]).nullable(),
-    pool_days: dias,
-    material: z.array(z.enum(MATERIAL)).refine(sinRepetidos),
-    material_gym: z.array(z.enum(MATERIAL_GYM)).refine(sinRepetidos),
-    material_notas: textoOpcional(500),
-    // Referencias
-    anos: z.strictObject({
-      natacion: entero(0, 80, "Años no válidos").nullable(),
-      ciclismo: entero(0, 80, "Años no válidos").nullable(),
-      carrera: entero(0, 80, "Años no válidos").nullable(),
-    }),
-    marcas: textoOpcional(1000),
-    reloj: textoOpcional(80),
-    plataformas: z.array(z.enum(PLATAFORMAS)).refine(sinRepetidos),
-    /** Como `athletes.intervals_icu_athlete_id`: el número de su perfil, con o sin «i». */
-    intervals_icu_athlete_id: z
-      .string()
-      .trim()
-      .max(32)
-      .regex(/^i?\d+$/u, "Es el número de tu perfil, p. ej. i664334")
-      .nullable(),
-    // Salud
-    lesiones: z.array(lesionSchema).max(MAX_LESIONES, `Como mucho ${MAX_LESIONES} lesiones`),
-    salud_notas: textoOpcional(1000),
-  })
-  .superRefine((c, ctx) => {
-    if (c.menstrual_cycle_tracking && c.gender !== "female") {
-      ctx.addIssue({ code: "custom", path: ["menstrual_cycle_tracking"], message: "Solo si eres mujer" });
+const camposDelCuestionario = {
+  version: z.literal(VERSION_CUESTIONARIO),
+  // Datos básicos
+  first_name: texto(80).min(1, "Pon tu nombre"),
+  last_name: texto(120).min(1, "Pon tus apellidos"),
+  email: z.string().trim().max(200).email("Correo no válido"),
+  birthdate: nacimiento,
+  gender: z.enum(GENEROS, "Elige una opción"),
+  body_weight_kg: z.number("Pon tu peso").min(25, "Peso no válido").max(200, "Peso no válido"),
+  modality: z.enum(MODALIDADES, "Elige tu deporte"),
+  /** Solo si es menor de `EDAD_MINIMA_SIN_TUTOR`: quien acepta por él. */
+  tutor: z.strictObject({ nombre: texto(120).min(2, "Pon el nombre de tu madre, padre o tutor") }).nullable(),
+  // Disponibilidad (en un grupo, los días y el gimnasio los pone el grupo)
+  available_days: dias.min(1, "Marca al menos un día"),
+  includes_gym: z.boolean(),
+  menstrual_cycle_tracking: z.boolean(),
+  // Material (en un grupo, la piscina la pone el grupo)
+  pool_length_m: z.union([z.literal(25), z.literal(50)]).nullable(),
+  pool_days: dias,
+  material: z.array(z.enum(MATERIAL)).refine(sinRepetidos),
+  material_gym: z.array(z.enum(MATERIAL_GYM)).refine(sinRepetidos),
+  material_notas: textoOpcional(500),
+  // Referencias
+  anos: z.strictObject({
+    natacion: entero(0, 80, "Años no válidos").nullable(),
+    ciclismo: entero(0, 80, "Años no válidos").nullable(),
+    carrera: entero(0, 80, "Años no válidos").nullable(),
+  }),
+  marcas: textoOpcional(1000),
+  reloj: textoOpcional(80),
+  plataformas: z.array(z.enum(PLATAFORMAS)).refine(sinRepetidos),
+  /** Como `athletes.intervals_icu_athlete_id`: el número de su perfil, con o sin «i». */
+  intervals_icu_athlete_id: z
+    .string()
+    .trim()
+    .max(32)
+    .regex(/^i?\d+$/u, "Es el número de tu perfil, p. ej. i664334")
+    .nullable(),
+  // Salud
+  lesiones: z.array(lesionSchema).max(MAX_LESIONES, `Como mucho ${MAX_LESIONES} lesiones`),
+  salud_notas: textoOpcional(1000),
+};
+
+/**
+ * Lo que en un GRUPO pone el grupo y no se pregunta: los días, el gimnasio
+ * (y con él su material) y la piscina (largo y días). El grupo lleva los
+ * días, las horas, el ciclo y la piscina (`athlete_groups.pool_length_m`); el
+ * gimnasio, su plan. El resto (material, lesiones, referencias…) se pregunta igual.
+ */
+export const MANDA_EL_GRUPO = ["available_days", "includes_gym", "pool_length_m", "pool_days", "material_gym"] as const;
+type LoQueMandaElGrupo = {
+  available_days: number[];
+  includes_gym: boolean;
+  pool_length_m: 25 | 50 | null;
+  pool_days: number[];
+  material_gym: (typeof MATERIAL_GYM)[number][];
+};
+
+/** El cuestionario con lo que manda el grupo vacío: lo que diga el atleta de eso no cuenta. */
+export function sinLoQueMandaElGrupo<T extends LoQueMandaElGrupo>(c: T): T {
+  return { ...c, available_days: [], includes_gym: false, pool_length_m: null, pool_days: [], material_gym: [] };
+}
+
+type CuestionarioSinReglas = z.infer<z.ZodObject<typeof camposDelCuestionario>>;
+
+function reglas(c: CuestionarioSinReglas, ctx: z.RefinementCtx): void {
+  if (c.menstrual_cycle_tracking && c.gender !== "female") {
+    ctx.addIssue({ code: "custom", path: ["menstrual_cycle_tracking"], message: "Solo si eres mujer" });
+  }
+  if (c.intervals_icu_athlete_id && !c.plataformas.includes("intervals_icu")) {
+    ctx.addIssue({ code: "custom", path: ["intervals_icu_athlete_id"], message: "Solo si usas intervals.icu" });
+  }
+  if (esFechaReal(c.birthdate)) {
+    const menor = edadEn(c.birthdate, hoy()) < EDAD_MINIMA_SIN_TUTOR;
+    if (menor && !c.tutor) {
+      ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Pon el nombre de tu madre, padre o tutor" });
     }
-    if (c.intervals_icu_athlete_id && !c.plataformas.includes("intervals_icu")) {
-      ctx.addIssue({ code: "custom", path: ["intervals_icu_athlete_id"], message: "Solo si usas intervals.icu" });
+    if (!menor && c.tutor) {
+      ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Solo para menores de 14" });
     }
-    if (esFechaReal(c.birthdate)) {
-      const menor = edadEn(c.birthdate, hoy()) < EDAD_MINIMA_SIN_TUTOR;
-      if (menor && !c.tutor) {
-        ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Pon el nombre de tu madre, padre o tutor" });
-      }
-      if (!menor && c.tutor) {
-        ctx.addIssue({ code: "custom", path: ["tutor", "nombre"], message: "Solo para menores de 14" });
-      }
-    }
-    if (!c.includes_gym && c.material_gym.length > 0) {
-      ctx.addIssue({ code: "custom", path: ["material_gym"], message: "Sin gimnasio no hay material de gimnasio" });
-    }
-  });
+  }
+  if (!c.includes_gym && c.material_gym.length > 0) {
+    ctx.addIssue({ code: "custom", path: ["material_gym"], message: "Sin gimnasio no hay material de gimnasio" });
+  }
+}
+
+/** El cuestionario de un atleta suelto: lo pregunta todo. */
+export const cuestionarioSchema = z.strictObject(camposDelCuestionario).superRefine(reglas);
+
+/** El de un atleta de grupo: lo que manda el grupo se IGNORA (se deja vacío) antes de validar. */
+const cuestionarioDeGrupoSchema = z.preprocess(
+  (d) => (d && typeof d === "object" && !Array.isArray(d) ? sinLoQueMandaElGrupo(d as LoQueMandaElGrupo) : d),
+  z.strictObject({ ...camposDelCuestionario, available_days: dias }).superRefine(reglas),
+);
 
 export type Cuestionario = z.infer<typeof cuestionarioSchema>;
 export type LesionDelCuestionario = Cuestionario["lesiones"][number];
 
+/** El esquema que vale para este enlace; `deGrupo` lo dice la base (`alta_es_de_grupo`). */
+export function esquemaDelCuestionario(deGrupo: boolean): z.ZodType<Cuestionario> {
+  return deGrupo ? cuestionarioDeGrupoSchema : cuestionarioSchema;
+}
+
 /** El envío entero: el cuestionario + la casilla de datos de salud, obligatoria. */
-export const envioAltaSchema = z.strictObject({
-  codigo: z
-    .string()
-    .trim()
-    .toLowerCase()
-    .regex(/^[a-z0-9]{8,32}$/u, "Código no válido"),
-  datos: cuestionarioSchema,
-  consentimiento: z.literal(true, "Marca la casilla para enviar"),
-  version_consentimiento: z.literal(CONSENTIMIENTO_VERSION),
-});
+export function esquemaDelEnvio(deGrupo: boolean) {
+  return z.strictObject({
+    codigo: z
+      .string()
+      .trim()
+      .toLowerCase()
+      .regex(/^[a-z0-9]{8,32}$/u, "Código no válido"),
+    datos: esquemaDelCuestionario(deGrupo),
+    consentimiento: z.literal(true, "Marca la casilla para enviar"),
+    version_consentimiento: z.literal(CONSENTIMIENTO_VERSION),
+  });
+}
+
+/** El envío de un atleta suelto. */
+export const envioAltaSchema = esquemaDelEnvio(false);
 
 /** Lo que el formulario tiene a medias: igual, salvo lo que empieza sin elegir. */
 export type BorradorDeCuestionario = Omit<Cuestionario, "gender" | "modality" | "body_weight_kg"> & {
@@ -384,16 +432,25 @@ export function cuestionarioVacio(): BorradorDeCuestionario {
  * Lee un `datos` guardado: el cuestionario o `null` si no cuadra con el
  * esquema. Un alta v2 se lee como v3 quitándole lo que ya no se pregunta;
  * una v1 (sin deporte ni peso) no se puede leer: solo se descarta.
+ *
+ * `deGrupo`: el atleta es de un grupo, y lo que manda el grupo se lee vacío
+ * aunque lo trajera (un alta enviada antes del 24-oct-2026). Sin él, un alta
+ * sin días (la huella de un envío de grupo) se lee también como de grupo: que
+ * el atleta saliera del grupo antes de revisarla no la deja ilegible.
  */
-export function leerCuestionario(datos: unknown): Cuestionario | null {
+export function leerCuestionario(datos: unknown, { deGrupo = false }: { deGrupo?: boolean } = {}): Cuestionario | null {
   let d = datos;
   if (d && typeof d === "object" && !Array.isArray(d) && (d as { version?: unknown }).version === 2) {
     const copia: Record<string, unknown> = { ...(d as Record<string, unknown>), version: VERSION_CUESTIONARIO };
     for (const k of QUITADO_EN_V3) delete copia[k];
     d = copia;
   }
-  const r = cuestionarioSchema.safeParse(d);
-  return r.success ? r.data : null;
+  const r = esquemaDelCuestionario(deGrupo).safeParse(d);
+  if (r.success) return r.data;
+  const dias = (d as { available_days?: unknown } | null)?.available_days;
+  if (deGrupo || !Array.isArray(dias) || dias.length > 0) return null;
+  const g = cuestionarioDeGrupoSchema.safeParse(d);
+  return g.success ? g.data : null;
 }
 
 /** El primer error, con la ruta del campo (para llevar el foco a él). */

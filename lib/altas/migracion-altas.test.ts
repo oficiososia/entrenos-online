@@ -486,3 +486,85 @@ describe("migración 20261020120000_alta_de_atletas", () => {
     expect(pol.rows[0]!.n).toBe(9);
   });
 });
+
+const MANDA_EL_GRUPO = readFileSync(
+  path.resolve(__dirname, "../../supabase/migrations/20261024200000_alta_en_grupo_manda_el_grupo.sql"),
+  "utf8",
+);
+
+/** Lo mínimo de `athlete_group_members` (la ficha ATLETA es del grupo). */
+const MIEMBROS = `
+create table public.athlete_group_members (
+  athlete_id uuid not null references public.athletes(id),
+  group_id uuid not null references public.athlete_groups(id),
+  primary key (athlete_id, group_id)
+);
+alter table public.athlete_group_members enable row level security;
+insert into public.athlete_group_members values ('${ATLETA}', '${GRUPO}');
+`;
+
+describe("migración 20261024200000_alta_en_grupo_manda_el_grupo", () => {
+  let db: PGlite;
+  const COMPLETAR_EN_GRUPO = "dddd11112222";
+  const COMPLETAR_SUELTO = "eeee11112222";
+  const DE_GRUPO = "ffff11112222";
+  const DEL_GRUPO = { available_days: [1, 3], includes_gym: true, pool_length_m: 50, pool_days: [2], material_gym: ["barra"] };
+  const VACIO = { available_days: [], includes_gym: false, pool_length_m: null, pool_days: [], material_gym: [] };
+
+  beforeEach(async () => {
+    db = await pgliteCon([ESQUEMA, MIEMBROS, MIGRACION, AUDITORIA, GRUPO_Y_COMPLETAR, MANDA_EL_GRUPO, INVITACIONES]);
+    await db.exec(`
+      insert into public.alta_invitaciones (codigo, coach_id, tipo, athlete_id, caduca_en) values
+        ('${COMPLETAR_EN_GRUPO}', '${COACH}', 'completar', '${ATLETA}', now() + interval '10 days'),
+        ('${COMPLETAR_SUELTO}', '${OTRO_COACH}', 'completar', '${ATLETA_AJENO}', now() + interval '10 days');
+      insert into public.alta_invitaciones (codigo, coach_id, tipo, grupo_id, caduca_en) values
+        ('${DE_GRUPO}', '${COACH}', 'grupo', '${GRUPO}', now() + interval '10 days');
+    `);
+  });
+
+  const esDeGrupo = async (c: string) =>
+    (await db.query<{ r: boolean }>("select public.alta_es_de_grupo($1) as r", [c])).rows[0]!.r;
+  const guardado = async () => {
+    await db.exec("reset role");
+    return (await db.query<{ datos: Record<string, unknown> }>("select datos from public.altas_pendientes order by creada_en desc limit 1")).rows[0]!.datos;
+  };
+
+  it("dice de grupo al enlace de grupo, al que lleva grupo y al «para completar» de una ficha de un grupo; a nadie más", async () => {
+    await como(db, "anon");
+    expect(await esDeGrupo(DE_GRUPO)).toBe(true);
+    expect(await esDeGrupo(VIGENTE)).toBe(true);
+    expect(await esDeGrupo(COMPLETAR_EN_GRUPO)).toBe(true);
+    expect(await esDeGrupo(COMPLETAR_SUELTO)).toBe(false);
+    expect(await esDeGrupo(AJENO)).toBe(false);
+    expect(await esDeGrupo(CADUCADO)).toBe(false);
+    expect(await esDeGrupo("ffffffffffff")).toBe(false);
+  });
+
+  it("la regla interna no la llama el atleta", async () => {
+    await como(db, "anon");
+    await expect(db.query("select public.fn_alta_es_de_grupo($1)", [DE_GRUPO])).rejects.toThrow(/permission denied/);
+  });
+
+  it("de grupo, lo que manda el grupo se guarda vacío aunque llegue; lo demás, tal cual", async () => {
+    for (const c of [DE_GRUPO, VIGENTE, COMPLETAR_EN_GRUPO]) {
+      await como(db, "anon");
+      expect(await enviar(db, c, { ...DATOS, ...DEL_GRUPO, material: ["rodillo"] })).toBe("enviada");
+      expect(await guardado()).toEqual({ ...DATOS, ...VACIO, material: ["rodillo"] });
+    }
+  });
+
+  it("suelto, se guarda lo que dijo", async () => {
+    for (const c of [AJENO, COMPLETAR_SUELTO]) {
+      await como(db, "anon");
+      expect(await enviar(db, c, { ...DATOS, ...DEL_GRUPO })).toBe("enviada");
+      expect(await guardado()).toEqual({ ...DATOS, ...DEL_GRUPO });
+    }
+  });
+
+  it("es idempotente", async () => {
+    await db.exec(MANDA_EL_GRUPO);
+    await como(db, "anon");
+    expect(await esDeGrupo(DE_GRUPO)).toBe(true);
+    expect(await enviar(db, DE_GRUPO, DATOS)).toBe("enviada");
+  });
+});

@@ -12,13 +12,20 @@
  * Los valores nuevos salen de `planDeCreacion`: la MISMA normalización que
  * «Crear atleta» (días ordenados, ciclo solo en mujeres, id de intervals.icu
  * solo si lo usa).
+ *
+ * Si la ficha es de un GRUPO (`deGrupo`), días, gimnasio y piscina los pone el
+ * grupo: ni se proponen ni se tocan (`MANDA_EL_GRUPO`), aunque el alta los traiga.
  */
+
+import { z } from "zod";
 
 import { fechaCorta } from "./campos-del-alta";
 import {
   DIA_ETIQUETA,
   GENERO_ETIQUETA,
   MODALIDAD_ETIQUETA,
+  MANDA_EL_GRUPO,
+  sinLoQueMandaElGrupo,
   type Cuestionario,
 } from "./cuestionario";
 import { planDeCreacion, type PlanDeCreacion } from "./de-alta-a-atleta";
@@ -90,10 +97,24 @@ export interface FilaDeCompletar {
 /** Elección del entrenador para lo distinto; lo que no elige se queda como estaba. */
 export type EleccionesAlCompletar = Partial<Record<CampoACompletar, "antes" | "nuevo">>;
 
+/**
+ * Lo que llega de la revisión: PARCIAL (solo lo distinto que él tocó). Con
+ * `z.record` sobre un enum, zod 4 exige TODAS las claves y cualquier
+ * «Completar ficha» salía «Datos no válidos» (24-oct-2026): `partialRecord`.
+ */
+export const eleccionesAlCompletarSchema = z.partialRecord(z.enum(CAMPOS_A_COMPLETAR), z.enum(["antes", "nuevo"]));
+
 type Valor = string | number | boolean | number[] | null;
 
 function nuevoDe(plan: PlanDeCreacion, campo: CampoACompletar): Valor {
-  return campo === "pool_length_m" ? plan.piscina : plan.datosAlta[campo];
+  return campo === "pool_length_m" ? plan.piscina : (plan.datosAlta[campo] ?? null);
+}
+
+const LO_DEL_GRUPO: ReadonlySet<string> = new Set(MANDA_EL_GRUPO);
+
+/** Opciones de la comparación: `deGrupo` = la ficha es de un grupo. */
+export interface OpcionesAlCompletar {
+  deGrupo?: boolean;
 }
 
 function antesDe(ficha: FichaParaCompletar, campo: CampoACompletar): Valor {
@@ -139,9 +160,16 @@ function planDe(c: Cuestionario, hoyIso: string): PlanDeCreacion {
 }
 
 /** Campo a campo: qué se rellena, qué es igual y qué es distinto. */
-export function compararConLaFicha(c: Cuestionario, ficha: FichaParaCompletar, hoyIso: string): FilaDeCompletar[] {
-  const plan = planDe(c, hoyIso);
+export function compararConLaFicha(
+  c: Cuestionario,
+  ficha: FichaParaCompletar,
+  hoyIso: string,
+  { deGrupo = false }: OpcionesAlCompletar = {},
+): FilaDeCompletar[] {
+  const plan = planDe(deGrupo ? sinLoQueMandaElGrupo(c) : c, hoyIso);
   return CAMPOS_A_COMPLETAR.flatMap((campo) => {
+    // Lo que manda el grupo ni se propone.
+    if (deGrupo && LO_DEL_GRUPO.has(campo)) return [];
     const nuevo = nuevoDe(plan, campo);
     const antes = antesDe(ficha, campo);
     // El ciclo de un hombre (siempre «No») no se enseña.
@@ -169,11 +197,12 @@ export function cambiosAlCompletar(
   ficha: FichaParaCompletar,
   elecciones: EleccionesAlCompletar,
   hoyIso: string,
+  opciones: OpcionesAlCompletar = {},
 ): CambiosAlCompletar {
-  const plan = planDe(c, hoyIso);
+  const plan = planDe(opciones.deGrupo ? sinLoQueMandaElGrupo(c) : c, hoyIso);
   const athletes: CambiosAlCompletar["athletes"] = {};
   let piscina: CambiosAlCompletar["piscina"];
-  for (const fila of compararConLaFicha(c, ficha, hoyIso)) {
+  for (const fila of compararConLaFicha(c, ficha, hoyIso, opciones)) {
     const usar = fila.caso === "rellenar" || (fila.caso === "distinto" && elecciones[fila.campo] === "nuevo");
     if (!usar) continue;
     const v = nuevoDe(plan, fila.campo);

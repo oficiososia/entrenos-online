@@ -84,3 +84,34 @@ describe("completar una ficha que ya existe", () => {
     expect(cambiosAlCompletar(cuestionarioDePrueba(), fichaImportada({ equipment_profile: { rodillo: true } }), {}, HOY).equipamiento).toBeNull();
   });
 });
+
+describe("completar la ficha de un atleta de grupo", () => {
+  const delGrupo = { available_days: [1, 2, 4], includes_gym: true, material_gym: ["barra"], pool_length_m: 50, pool_days: [3] } as const;
+  const c = cuestionarioDePrueba({ ...delGrupo, material_gym: ["barra"], available_days: [1, 2, 4], pool_days: [3] });
+
+  it("ni propone días, gimnasio ni piscina (los pone el grupo), aunque el alta los traiga", () => {
+    const campos = compararConLaFicha(c, fichaImportada(), HOY, { deGrupo: true }).map((f) => f.campo);
+    expect(campos).not.toContain("available_days");
+    expect(campos).not.toContain("includes_gym");
+    expect(campos).not.toContain("pool_length_m");
+    expect(campos).toContain("birthdate");
+  });
+
+  it("ni los escribe: ni columnas, ni piscina, ni días de piscina ni material de gimnasio", () => {
+    const cambios = cambiosAlCompletar(c, fichaImportada(), { available_days: "nuevo", includes_gym: "nuevo" }, HOY, { deGrupo: true });
+    expect(cambios.athletes).not.toHaveProperty("available_days");
+    expect(cambios.athletes).not.toHaveProperty("includes_gym");
+    expect(cambios.piscina).toBeUndefined();
+    expect(cambios.equipamiento).toBeNull();
+  });
+
+  it("el material de casa sí se suma", () => {
+    const conRodillo = cuestionarioDePrueba({ material: ["rodillo"] });
+    expect(cambiosAlCompletar(conRodillo, fichaImportada(), {}, HOY, { deGrupo: true }).equipamiento).toEqual({ rodillo: true });
+  });
+
+  it("suelto, sí los propone", () => {
+    const campos = compararConLaFicha(c, fichaImportada(), HOY).map((f) => f.campo);
+    expect(campos).toEqual(expect.arrayContaining(["available_days", "includes_gym", "pool_length_m"]));
+  });
+});

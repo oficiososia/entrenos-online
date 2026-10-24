@@ -3,6 +3,8 @@ import { describe, expect, it } from "vitest";
 import { athleteCreateSchema } from "@/lib/schemas";
 
 import { csvDeAltas } from "./csv-de-altas";
+import { seccionesDelAlta } from "./campos-del-alta";
+import { leerCuestionario } from "./cuestionario";
 import { cuestionarioDePrueba } from "./cuestionario-de-prueba";
 import { planDeCreacion } from "./de-alta-a-atleta";
 
@@ -98,5 +100,44 @@ describe("el CSV no ejecuta fórmulas", () => {
     expect(csv).toContain(",'+34 600,");
     expect(csv).toContain(",'@coros,");
     expect(csv).toContain(",2026-10-20,salud-2026-10-20,");
+  });
+});
+
+describe("el alta de un atleta de grupo", () => {
+  const delGrupo = cuestionarioDePrueba({ available_days: [1, 2, 4], includes_gym: true, material_gym: ["barra"], pool_length_m: 50, pool_days: [3] });
+
+  it("se lee con lo que manda el grupo vacío, aunque lo trajera", () => {
+    const c = leerCuestionario(delGrupo, { deGrupo: true });
+    expect(c).toMatchObject({ available_days: [], includes_gym: false, material_gym: [], pool_length_m: null, pool_days: [] });
+    expect(leerCuestionario(delGrupo)).toMatchObject({ available_days: [1, 2, 4], pool_length_m: 50 });
+  });
+
+  it("un alta sin días (enviada como de grupo) se lee también sin saber el grupo", () => {
+    expect(leerCuestionario({ ...delGrupo, available_days: [] })).toMatchObject({ available_days: [], pool_length_m: null });
+  });
+
+  it("la ficha nace con lo de siempre: sin días (los siete del alta), sin gimnasio, sin piscina", () => {
+    const c = leerCuestionario(delGrupo, { deGrupo: true })!;
+    const plan = planDeCreacion(c, SIN_NIVELES, "2026-10-24");
+    expect(plan.datosAlta).not.toHaveProperty("available_days");
+    expect(plan.datosAlta.includes_gym).toBe(false);
+    expect(plan.piscina).toBeNull();
+    expect(plan.equipamiento).toBeNull();
+    const r = athleteCreateSchema.safeParse(plan.datosAlta);
+    expect(r.success).toBe(true);
+    expect(r.data?.available_days).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  });
+
+  it("la revisión no enseña días, gimnasio ni piscina; el CSV los deja vacíos", () => {
+    const c = leerCuestionario(delGrupo, { deGrupo: true })!;
+    const campos = seccionesDelAlta(c, { deGrupo: true }).flatMap((s) => s.campos);
+    for (const k of ["dias", "gimnasio", "piscina", "dias_piscina", "material_gym"]) {
+      expect(campos.find((x) => x.clave === k)?.valor).toBe("");
+    }
+    const csv = csvDeAltas([
+      { estado: "pendiente", enviadaEn: "2026-10-24T10:00:00Z", consentimientoEn: "2026-10-24T10:00:00Z", consentimientoVersion: "v", cuestionario: c, deGrupo: true },
+    ]);
+    expect(csv.split("\r\n")[0]).toContain("gimnasio");
+    expect(csv).not.toContain("Sí");
   });
 });

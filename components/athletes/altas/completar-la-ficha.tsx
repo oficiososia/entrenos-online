@@ -55,7 +55,7 @@ export function CompletarLaFicha({
   const router = useRouter();
   const [elecciones, setElecciones] = React.useState<EleccionesAlCompletar>({});
   const [pendiente, startTransition] = React.useTransition();
-  const filas = compararConLaFicha(cuestionario, alta.completa, hoyIso).filter((f) => f.caso !== "igual");
+  const filas = compararConLaFicha(cuestionario, alta.completa, hoyIso, { deGrupo: alta.deGrupo }).filter((f) => f.caso !== "igual");
 
   const completar = () =>
     startTransition(async () => {
