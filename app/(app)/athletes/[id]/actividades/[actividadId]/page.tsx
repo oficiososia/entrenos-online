@@ -1,8 +1,10 @@
 /**
  * EL DETALLE DE UNA ACTIVIDAD de un atleta, para su entrenador: el resumen y
  * lo reconstruido de la serie del reloj (mapa, altitud, parciales, vueltas,
- * largos, mejores marcas y clima; `lib/actividades/detalle-queries.ts`). Se
- * llega desde la tabla de actividades de «Análisis» (`ActivitiesTable`).
+ * largos, mejores marcas y clima; `lib/actividades/detalle-queries.ts`).
+ * Cuelga de la pestaña «Actividades» de la ficha (la cabecera del atleta y las
+ * pestañas son de `../../layout.tsx`, con «Actividades» marcada); se llega
+ * desde su tabla (`ActivitiesTable`) y se vuelve a ella.
  *
  * El id es el canónico (`i…` de intervals.icu o `tp-…` de TrainingPeaks); si
  * se pide el de TrainingPeaks de una sesión que también está en intervals.icu,
@@ -14,7 +16,6 @@ import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
-import { fetchAthleteById } from "@/lib/athletes/queries";
 import { leerActividad } from "@/lib/actividades/leer";
 import { esIdIntervals, esIdTp, etiquetaOrigen } from "@/lib/actividades/fusion";
 import { sportLabel, sportToDiscipline } from "@/lib/actividades/discipline";
@@ -33,13 +34,10 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
   if (!esIdIntervals(actividadId) && !esIdTp(actividadId)) notFound();
 
   const supabase = await createClient();
-  const [athlete, lectura] = await Promise.all([
-    fetchAthleteById(id),
-    leerActividad(supabase, actividadId, { completa: true, detalle: ["streams", "laps"] }),
-  ]);
+  const lectura = await leerActividad(supabase, actividadId, { completa: true, detalle: ["streams", "laps"] });
   if (!lectura.ok) throw new Error("No hemos podido cargar esta actividad.");
   const a = lectura.actividad;
-  if (!athlete || !a || a.athlete_id !== id) notFound();
+  if (!a || a.athlete_id !== id) notFound();
   if (a.id !== actividadId) redirect(`/athletes/${id}/actividades/${a.id}`);
 
   const datos = await leerDetalleCompleto(supabase, a);
@@ -67,25 +65,25 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
   ];
 
   return (
-    <div className="mx-auto flex w-full max-w-[1400px] flex-col gap-6 px-4 py-4 sm:px-6">
+    <div className="flex w-full flex-col gap-6 pt-1">
       <div className="flex min-w-0 items-center gap-2.5">
         <Button
           variant="ghost"
           size="icon-sm"
-          render={<Link href={`/athletes/${id}/analysis?vista=actividades`} />}
-          aria-label={`Volver a ${athlete.first_name}`}
-          title={`Volver a ${athlete.first_name}`}
+          render={<Link href={`/athletes/${id}/actividades`} />}
+          aria-label="Volver a sus actividades"
+          title="Volver a sus actividades"
           className={`-ml-1.5 shrink-0 ${BOTON_ICONO_CON_ETIQUETA_TACTIL}`}
         >
           <ArrowLeft aria-hidden="true" />
-          <TouchLabel>{athlete.first_name}</TouchLabel>
+          <TouchLabel>Actividades</TouchLabel>
         </Button>
         <div className="flex min-w-0 flex-col">
-          <h1 className="truncate text-lg leading-tight font-semibold tracking-tight text-foreground">
+          <h2 className="truncate text-base leading-tight font-semibold tracking-tight text-foreground">
             {a.name ?? sportLabel(a.sport_type)}
-          </h1>
+          </h2>
           <p className="truncate text-xs text-muted-foreground">
-            {athlete.first_name} {athlete.last_name} · {FECHA.format(dia)}
+            {FECHA.format(dia)}
             {instante && <> · {HORA.format(new Date(instante))}</>} · {sportLabel(a.sport_type)}
             {a.trainer && <> · Interior</>} · {etiquetaOrigen(a)}
           </p>

@@ -37,8 +37,13 @@
  *          semanas creadas por `asegurarSemanas`; los de días ya pasados,
  *          hechos, con su actividad de TrainingPeaks inventada
  *          (`tp_importaciones` + `trainingpeaks_activities`): así la tabla de
-<<<<<<< HEAD
- *          volúmenes y el resumen de la semana tienen «hecho».
+ *          volúmenes y el resumen de la semana tienen «hecho»;
+ *        · tres actividades de intervals.icu de Ana con su SERIE inventada
+ *          (`sembrarActividadesConSerie`): una carrera y una salida en bici con
+ *          traza GPS (bucles geométricos alrededor de un punto inventado, con
+ *          cuesta y vueltas) y una de piscina sin GPS: el detalle de la
+ *          actividad tiene así mapa, perfil, parciales, vueltas, largos, marcas
+ *          y clima. Idempotente, y también en una cuenta ya creada.
  *   3. ATLETAS CON USUARIO (para la APP DEL ATLETA): Carla y Ana reciben un
  *      correo `.test` (`carla.prueba@entrenos.test`, `ana.prueba@entrenos.test`)
  *      puesto en su ficha con la sesión del entrenador de prueba, y luego su
@@ -57,18 +62,6 @@
  *      ficha, sus entrenos y su lesión (`fn_mis_lesiones`, sin las notas del
  *      entrenador), escribe su feedback, su dolor y sus mensajes, y no puede ni
  *      leer ni escribir los de otro atleta.
-=======
- *          volúmenes y el resumen de la semana tienen «hecho»;
- *        · tres actividades de intervals.icu de Ana con su SERIE inventada
- *          (`sembrarActividadesConSerie`): una carrera y una salida en bici con
- *          traza GPS (bucles geométricos alrededor de un punto inventado, con
- *          cuesta y vueltas) y una de piscina sin GPS: el detalle de la
- *          actividad tiene así mapa, perfil, parciales, vueltas, largos, marcas
- *          y clima. Idempotente, y también en una cuenta ya creada.
- *   3. Comprueba la RLS COMO ESE USUARIO: solo ve lo suyo, no ve el grupo ni el
- *      atleta del entrenador real, no puede escribir la biblioteca compartida
- *      ni cambiarse el rol.
->>>>>>> 6bd0e15c (feat(actividades): el detalle sin Strava — mapa, altitud, parciales, vueltas, largos, marcas y clima desde la serie del reloj)
  *
  * Modos:
  *   (por defecto)    ENSAYO EN SECO: dice qué haría. No escribe nada.
@@ -1254,12 +1247,9 @@ async function main(): Promise<void> {
   console.log(`   usuario ${u.creado ? "creado" : "reutilizado"}: ${u.id} (credenciales en .env.local: ${ENV_EMAIL} / ${ENV_PASSWORD})`);
   const { sb, uid } = await clienteDeLaCuenta(EMAIL, u.password);
   await sembrar(sb, uid, HOY);
-<<<<<<< HEAD
+  await sembrarActividadesConSerie(sb, uid, HOY);
   console.log("\nAtletas con usuario (app del atleta):");
   const atletas = await asegurarAtletasConUsuario(adm, sb, uid);
-=======
-  await sembrarActividadesConSerie(sb, uid, HOY);
->>>>>>> 6bd0e15c (feat(actividades): el detalle sin Strava — mapa, altitud, parciales, vueltas, largos, marcas y clima desde la serie del reloj)
   console.log("\nRLS, como la cuenta de prueba:");
   const ok = await comprobarRls(sb, adm, uid);
   console.log("\nRLS, como los atletas de prueba:");

@@ -30,7 +30,7 @@ const R = "text-right";
 function Seccion({ titulo, children, className }: { titulo: string; children: React.ReactNode; className?: string }) {
   return (
     <section className={cn("min-w-0", className)}>
-      <h2 className="mb-2 text-sm font-semibold text-foreground">{titulo}</h2>
+      <h3 className="mb-2 text-sm font-semibold text-foreground">{titulo}</h3>
       {children}
     </section>
   );
