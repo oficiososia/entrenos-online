@@ -468,7 +468,7 @@ export function ImportarTp({
       : cruces.error
         ? "No he podido comprobar lo que ya tienen tus atletas (mira arriba): reintenta antes de importar."
         : cruces.cargando
-          ? "Comprobando lo que ya tienen tus atletas en Strava, intervals.icu y TrainingPeaks…"
+          ? "Comprobando lo que ya tienen tus atletas en intervals.icu y TrainingPeaks…"
           : nuevas === 0 && !hayAlgoNuevo
             ? lineas.length === 0 && !hayFicherosAsignados
               ? "Pega al menos un atleta en el paso 1."

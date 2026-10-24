@@ -30,7 +30,7 @@ import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-
 import type { FormaDeHoy } from "@/lib/periodization/ctl-de-hoy";
 import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
-import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { AnclaDeForma } from "@/lib/actividades/metrics";
 import type { AtletaDelMapa, CarreraDelMapa, DatosDelMapa, MezclasPorBanda } from "./fuente";
 
 /** Las columnas de `athletes` que el mapa necesita. */

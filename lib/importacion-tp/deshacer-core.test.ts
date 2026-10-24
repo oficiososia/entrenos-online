@@ -178,7 +178,7 @@ describe("deshacerImportacion — lo que NO borra, con su motivo", () => {
     ["athlete_thresholds", "umbrales"],
     ["athlete_injuries", "lesiones"],
     ["coach_athlete_messages", "mensajes"],
-    ["strava_activities", "actividades de Strava"],
+    ["intervals_activities", "actividades de intervals.icu"],
     ["athlete_field_history", "cambios hechos en su ficha"],
   ])("un atleta con filas en %s: se queda (tiene %s)", async (tabla, texto) => {
     const bd = baseDeDatos();
@@ -257,8 +257,8 @@ describe("deshacerImportacion — lo que NO borra, con su motivo", () => {
   it("encuentra el trabajo de un atleta aunque otro tenga más de 1.000 filas delante (PostgREST corta en 1.000)", async () => {
     const bd = baseDeDatos();
     const { importacionId, id } = await aplicada(bd);
-    const muchas = Array.from({ length: 1500 }, (_, i) => ({ athlete_id: id("Lucía"), id: i }));
-    bd.tablas.strava_activities = [...muchas, { athlete_id: id("Pablo"), id: 9999 }];
+    const muchas = Array.from({ length: 1500 }, (_, i) => ({ athlete_id: id("Lucía"), id: `i${i}` }));
+    bd.tablas.intervals_activities = [...muchas, { athlete_id: id("Pablo"), id: "i9999" }];
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
     expect(r.ok).toBe(true);
@@ -384,10 +384,10 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     const bd = baseDeDatos();
     const { importacionId, id } = await aplicada(bd);
     bd.tablas.tp_importaciones.push({ id: "otra", coach_id: COACH, deshecha_at: null, atletas_creados: [], grupos_creados: [], pertenencias_antes: [], resumen: {} });
-    bd.tablas.strava_activities = [{ id: 1, athlete_id: id("Lucía"), start_date_local: "2026-03-01T07:00:00+00:00" }];
+    bd.tablas.intervals_activities = [{ id: "i1", athlete_id: id("Lucía"), source: "COROS", start_date_local: "2026-03-01T07:00:00+00:00" }];
     await guardarSesiones(bd.cliente(), COACH, importacionId, id("Lucía"), [carrera("2026-03-01")]);
     await guardarSesiones(bd.cliente(), COACH, "otra", id("Lucía"), [carrera("2026-03-05")]);
-    const stravaAntes = JSON.stringify(bd.filas("strava_activities"));
+    const vivoAntes = JSON.stringify(bd.filas("intervals_activities"));
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
     expect(r.ok).toBe(true);
@@ -396,7 +396,7 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
     // Solo queda la de la otra importación…
     expect(bd.filas("trainingpeaks_activities").map((f) => f.importacion_id)).toEqual(["otra"]);
     // …lo vivo no se ha tocado…
-    expect(JSON.stringify(bd.filas("strava_activities"))).toBe(stravaAntes);
+    expect(JSON.stringify(bd.filas("intervals_activities"))).toBe(vivoAntes);
     // …y, como Lucía tiene sesiones de TrainingPeaks que NO son de esta importación, se queda y se dice.
     expect(r.conservados).toEqual([
       expect.objectContaining({ tipo: "atleta", id: id("Lucía"), motivo: expect.stringContaining("tiene actividades de TrainingPeaks") }),
@@ -483,11 +483,13 @@ describe("deshacerImportacion — las sesiones de TrainingPeaks", () => {
 });
 
 describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda como antes, al decimal)", () => {
-  const strava = (id: number, dia: string, tss: number | null) => ({
-    id,
+  /** Una sesión viva (intervals.icu). */
+  const viva = (id: number, dia: string, tss: number | null) => ({
+    id: `i${id}`,
     athlete_id: "viejo-1",
+    source: "GARMIN_CONNECT",
     start_date_local: `${dia}T07:00:00+00:00`,
-    sport_type: "Run",
+    type: "Run",
     moving_time_s: 3600,
     distance_m: 10000,
     average_heartrate: 150,
@@ -500,9 +502,8 @@ describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda c
   it("importar (guardar + carga) y deshacer devuelve las actividades que se leen EXACTAMENTE como estaban", async () => {
     const bd = baseDeDatos();
     bd.tablas.athlete_physiology = [{ athlete_id: "viejo-1", threshold_hr: 170 }];
-    // Una de Strava CON TSS y otra SIN: ninguna de las dos debe cambiar.
-    bd.tablas.strava_activities = [strava(1, "2026-03-01", 77.9), strava(2, "2026-03-10", null)];
-    bd.tablas.intervals_activities = [];
+    // Una viva CON TSS y otra SIN: ninguna de las dos debe cambiar.
+    bd.tablas.intervals_activities = [viva(1, "2026-03-01", 77.9), viva(2, "2026-03-10", null)];
     bd.tablas.trainingpeaks_activities = [];
 
     const leer = async () => {
@@ -514,7 +515,7 @@ describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda c
     expect(antes).toHaveLength(2);
 
     const { importacionId } = await aplicada(bd);
-    // Dos sesiones fundidas con las de Strava (mismo día), una sola (sin TSS en Strava incluida) y una nueva sola.
+    // Dos sesiones fundidas con las vivas (mismo día), y una nueva sola.
     await guardarSesiones(bd.cliente(), COACH, importacionId, "viejo-1", [carrera("2026-03-01"), carrera("2026-03-10"), carrera("2026-03-20")]);
     const carga = await calcularCarga(bd.cliente(), COACH, importacionId, "viejo-1");
     expect(carga).toMatchObject({ ok: true, guardadas: 3, fundidas: 2, solas: 1, conTss: 1 });
@@ -522,7 +523,7 @@ describe("importar y deshacer — la ida y vuelta del CTL (lo que se lee queda c
     const durante = await leer();
     expect(durante).toHaveLength(3); // las fundidas cuentan UNA vez
     // Lo vivo no se movió ni un decimal mientras la importación estaba en pie.
-    expect(bd.filas("strava_activities").map((f) => f.tss)).toEqual([77.9, null]);
+    expect(bd.filas("intervals_activities").map((f) => f.tss)).toEqual([77.9, null]);
 
     const r = await deshacerImportacion(bd.cliente(), COACH, importacionId);
     expect(r.ok && r.sesionesBorradas).toBe(3);

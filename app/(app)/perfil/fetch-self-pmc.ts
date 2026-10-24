@@ -1,8 +1,8 @@
 import "server-only"
 
 import { createClient } from "@/lib/supabase/server"
-import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql"
-import type { PmcPoint } from "@/lib/strava/metrics"
+import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql"
+import type { PmcPoint } from "@/lib/actividades/metrics"
 
 /**
  * El PMC del atleta autenticado: el estado del último día del rango por serie

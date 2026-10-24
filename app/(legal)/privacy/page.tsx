@@ -111,7 +111,7 @@ export default function PrivacyPage() {
       <Seccion n={3} titulo="De dónde salen">
         <p>
           Los introducen el atleta o el entrenador, o llegan de las plataformas que
-          el <strong>atleta</strong> conecta: Strava e intervals.icu, que a su vez
+          el <strong>atleta</strong> conecta: intervals.icu, que a su vez
           recoge de Garmin, COROS, Wahoo, Polar, Suunto o Zwift. Nada se conecta sin
           su autorización, y puede retirarla cuando quiera desde su app.
         </p>
@@ -142,10 +142,6 @@ export default function PrivacyPage() {
             <strong>intervals.icu</strong> — cuando el atleta conecta su cuenta:
             para dejar su plan en el calendario (y que baje a su reloj) y leer sus
             actividades.
-          </li>
-          <li>
-            <strong>Strava</strong> — cuando el atleta conecta su cuenta: para leer
-            sus actividades.
           </li>
           <li>
             <strong>Open-Meteo</strong> y <strong>OpenStreetMap</strong> —

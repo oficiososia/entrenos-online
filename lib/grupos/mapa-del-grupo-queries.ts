@@ -50,8 +50,8 @@ import {
 } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
 import { leerMiniSemanasParaElMapa } from "@/lib/periodization/mini-semana-queries";
 import { COLUMNAS_PLAN_DEL_ATLETA } from "@/lib/periodization/mapa-temporada/plan-del-atleta-queries";
-import { arranqueDelPmc, type AnclaDeForma } from "@/lib/strava/metrics";
-import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-sql";
+import { arranqueDelPmc, type AnclaDeForma } from "@/lib/actividades/metrics";
+import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/actividades/metrics-sql";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
 import { atletaDelMapa, COLUMNAS_FICHA_DEL_MAPA, nombreDeFicha, num, type FichaParaElMapa } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";

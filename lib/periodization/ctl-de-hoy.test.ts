@@ -11,14 +11,14 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const pmcMock = vi.fn();
 let falla: string | null = null;
 vi.mock("server-only", () => ({}));
-vi.mock("@/lib/strava/metrics-sql", () => ({
+vi.mock("@/lib/actividades/metrics-sql", () => ({
   getAthletePmcCompleto: async (...a: unknown[]) => {
     if (falla) throw new Error(falla);
     return pmcMock(...a);
   },
 }));
 
-import type { PmcPoint } from "@/lib/strava/metrics";
+import type { PmcPoint } from "@/lib/actividades/metrics";
 import { MIN_DIAS_CON_CARGA_PARA_VEREDICTO } from "@/lib/planning/pmc";
 import { anclaDe, ctlAnclaDeHoy, formaDeHoy, formaDeHoyDeLaSerie } from "./ctl-de-hoy";
 

@@ -145,7 +145,7 @@ describe("ResumenDeLaSemana — con lo hecho, como TrainingPeaks", () => {
   ];
 
   it("arriba CTL · ATL · TSB; por filas planificado / hecho con su barra; al pie la bici hecha", async () => {
-    const { volumenesVacios } = await import("@/lib/strava/volumenes");
+    const { volumenesVacios } = await import("@/lib/carga/volumenes");
     const v = volumenesVacios();
     v.segundos = { valor: 5400, conDato: 1, sinDato: 0 };
     v.tss = { valor: 80, conDato: 1, sinDato: 0 };

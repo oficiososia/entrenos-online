@@ -23,15 +23,10 @@ function baseDeDatos(): BdFalsa {
     ],
     tp_importaciones: [{ id: "imp-1", coach_id: COACH, deshecha_at: null }],
     athlete_physiology: [{ athlete_id: "a1", ftp_watts: 250, threshold_hr: 170 }],
-    strava_activities: [
-      { id: 1, athlete_id: "a1", start_date_local: "2026-04-02T07:05:00+00:00", sport_type: "Run", moving_time_s: 3600 },
-      { id: 2, athlete_id: "a1", start_date_local: "2026-01-02T07:05:00+00:00", sport_type: "Run", moving_time_s: 3600 }, // fuera del rango
-    ],
     intervals_activities: [
-      // La misma sesión de Strava #1 por intervals.icu: UN solo grupo.
-      { id: "i1", athlete_id: "a1", source: "COROS", start_date_local: "2026-04-02T07:00:00", type: "Run", moving_time_s: 3590, matched_strava_id: null },
-      // Otra, solo en intervals.icu.
-      { id: "i2", athlete_id: "a1", source: "GARMIN_CONNECT", start_date_local: "2026-04-05T18:00:00", type: "Ride", moving_time_s: 5400, matched_strava_id: null },
+      { id: "i1", athlete_id: "a1", source: "COROS", start_date_local: "2026-04-02T07:00:00", type: "Run", moving_time_s: 3590 },
+      { id: "i0", athlete_id: "a1", source: "COROS", start_date_local: "2026-01-02T07:05:00", type: "Run", moving_time_s: 3600 }, // fuera del rango
+      { id: "i2", athlete_id: "a1", source: "GARMIN_CONNECT", start_date_local: "2026-04-05T18:00:00", type: "Ride", moving_time_s: 5400 },
     ],
     trainingpeaks_activities: [],
   });
@@ -46,7 +41,7 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe("leerCruce — lo que cada atleta ya tiene", () => {
-  it("sus sesiones vivas del rango (una por sesión, con la prioridad Strava → intervals.icu), sus huellas y sus umbrales", async () => {
+  it("sus sesiones vivas del rango (una por sesión), sus huellas y sus umbrales", async () => {
     const bd = baseDeDatos();
     await guardarSesiones(bd.cliente(), COACH, "imp-1", "a1", [sesion("2026-03-01")]);
     const r = await leerCruce(bd.cliente(), COACH, ["a1", "a2"], "2026-03-01", "2026-04-30");
@@ -54,10 +49,10 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     if (!r.ok) return;
 
     const a1 = r.atletas.find((a) => a.atletaId === "a1")!;
-    // La #2 de Strava (enero) queda fuera del rango; la #1 y la i1 son UNA sesión; la i2 es otra.
+    // La i0 (enero) queda fuera del rango; la i1 y la i2 son dos sesiones.
     // (el orden no importa: `emparejarTp` reparte globalmente)
     expect([...a1.vivas].sort((x, y) => x.dia.localeCompare(y.dia))).toEqual([
-      { dia: "2026-04-02", deporte: "Run", duracionS: 3600, conPotencia: false },
+      { dia: "2026-04-02", deporte: "Run", duracionS: 3590, conPotencia: false },
       { dia: "2026-04-05", deporte: "Ride", duracionS: 5400, conPotencia: false },
     ]);
     expect(a1.huellas).toHaveLength(1);
@@ -101,7 +96,7 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
     const bd = baseDeDatos();
     const r = await leerCruce(bd.cliente(), COACH, ["a1", "ajeno"], "2026-03-01", "2026-04-30");
     expect(r).toMatchObject({ ok: false });
-    expect(bd.hechas("select", "strava_activities")).toHaveLength(0);
+    expect(bd.hechas("select", "intervals_activities")).toHaveLength(0);
   });
 
   it("si la tabla de TrainingPeaks no se puede leer (aunque haya desaparecido): se DICE, no «nada importado»", async () => {
@@ -115,10 +110,10 @@ describe("leerCruce — lo que cada atleta ya tiene", () => {
 
   it("un fallo al leer lo vivo se DICE (nada de «no tiene sesiones»)", async () => {
     const bd = baseDeDatos();
-    bd.fallar("strava_activities", "select", { code: "57014", message: "statement timeout" });
+    bd.fallar("intervals_activities", "select", { code: "57014", message: "statement timeout" });
     const r = await leerCruce(bd.cliente(), COACH, ["a1"], "2026-03-01", "2026-04-30");
     expect(r.ok).toBe(false);
-    if (!r.ok) expect(r.error).toMatch(/Strava e intervals\.icu de Ana Muestra.*reintenta/);
+    if (!r.ok) expect(r.error).toMatch(/intervals\.icu de Ana Muestra.*reintenta/);
   });
 
   it("un fallo al leer las huellas se dice", async () => {

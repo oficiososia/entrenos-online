@@ -86,8 +86,9 @@ coach. No existe zone_definitions.thresholds; no lo inventes.
 ## Carga: dos monedas
 - TSS (workout_assignments.planned_tss, microcycles.target_tss) y el PMC
   (ctl/atl/tsb), que NO está en ninguna tabla: se calcula al vuelo desde el
-  TSS de las ACTIVIDADES (strava_activities e intervals_activities fundidas:
-  la misma sesión por las dos vías cuenta una vez) y las correcciones del coach
+  TSS de las ACTIVIDADES (intervals_activities y trainingpeaks_activities
+  fundidas: la misma sesión por las dos vías cuenta una vez; Strava se retiró
+  el 24-oct-2026) y las correcciones del coach
   (workout_assignments.actual_tss con actual_tss_source='coach'). El ctl/tsb
   que devuelven list_athletes y get_athlete_context es el de hoy.
 - ECO (escuela Cejuela, la metodología ancla del proyecto): minutos en zona x
@@ -113,7 +114,7 @@ accept_proposal_atomic (o create_workout_and_assign si el workout es nuevo)
 crea el workout_assignment real en una transacción.
 
 ## Lo que este MCP NO expone (a propósito)
-Tokens de Strava (strava_connections, strava_get_tokens), credenciales, y
+Tokens (intervals_icu_connections), credenciales, y
 cualquier escritura directa de calendario, plan, catálogo o perfil.
 
 ## Dónde está la verdad completa

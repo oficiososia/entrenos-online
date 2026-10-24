@@ -32,7 +32,7 @@ vi.mock("./forma-del-plan-queries", () => ({
   leerFormaDelPlan: vi.fn(async () => formaDelFixture),
 }));
 
-import { formaPrevista, type AnclaDeForma } from "@/lib/strava/metrics";
+import { formaPrevista, type AnclaDeForma } from "@/lib/actividades/metrics";
 import { cargaColocada, esEstimada, type AsignacionConCarga } from "./carga-del-plan";
 import { fetchPeriodizationFotoWithClient } from "./fetch-foto-core";
 import { cargaParaLaPrevision, formaDelPlanLeido, type FormaDelPlanLeida } from "./forma-del-plan";

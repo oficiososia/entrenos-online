@@ -1,6 +1,6 @@
 /**
  * carga-del-plan.ts — LA CARGA DEL PLAN, día a día y en TSS: lo único que
- * alimenta la forma prevista (`formaPrevista`, lib/strava/metrics.ts) en la
+ * alimenta la forma prevista (`formaPrevista`, lib/actividades/metrics.ts) en la
  * Foto, el mapa de temporada (el del atleta y el del grupo), las señales de
  * riesgo del roster y el PMC del análisis. Una carga, una proyección: las
  * pantallas no pueden dar otro TSB para la misma semana.
@@ -49,7 +49,7 @@
  * Foto. Lo prueba `carga-del-plan.test.ts`.
  */
 
-import { estimatePlannedTss, type PhysiologyThresholds } from "@/lib/strava/metrics";
+import { estimatePlannedTss, type PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 import { marcoDeLaSesion, ZONA_DEL_RESTO_POR_DEFECTO } from "@/lib/library/pedido/marco";
 import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";

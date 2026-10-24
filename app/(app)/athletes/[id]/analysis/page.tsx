@@ -32,11 +32,11 @@ import { fetchAthleteById } from "@/lib/athletes/queries";
 import {
   getAthletePmcCompleto,
   getAthleteThresholds,
-} from "@/lib/strava/metrics-sql";
-import { CTL_WARMUP_DAYS, PMC_ARRANQUE_DIAS } from "@/lib/strava/metrics";
-import { fitPowerDurationModel } from "@/lib/strava/power-duration";
-import { PmcChart } from "@/components/strava/pmc-chart";
-import { PmcCompeticiones } from "@/components/strava/pmc-competiciones";
+} from "@/lib/actividades/metrics-sql";
+import { CTL_WARMUP_DAYS, PMC_ARRANQUE_DIAS } from "@/lib/actividades/metrics";
+import { fitPowerDurationModel } from "@/lib/actividades/power-duration";
+import { PmcChart } from "@/components/carga/pmc-chart";
+import { PmcCompeticiones } from "@/components/carga/pmc-competiciones";
 import { leerCargaAlrededorDeCarreras } from "@/lib/carreras/carga-alrededor-queries";
 import { PmcPorDisciplina } from "@/components/athletes/pmc-por-disciplina";
 import { PmcTssPanel } from "@/components/athletes/pmc-tss-panel";
@@ -52,28 +52,28 @@ import {
   fetchAssignmentsByIds,
   fetchAthleteZonas,
   fetchPicosDeTodosLosPeriodos,
-} from "@/lib/strava/coach-queries";
-import { ComplianceCalendar } from "@/components/strava/compliance-calendar";
-import { ActivitiesTable } from "@/components/strava/activities-table";
-import { ZonesAggregateChart } from "@/components/strava/zones-aggregate-chart";
-import { PicosDeLaCarga } from "@/components/strava/picos-de-la-carga";
-import { SelectorPeriodoCurva } from "@/components/strava/selector-periodo-curva";
-import { SelectorPeriodoPicos } from "@/components/strava/selector-periodo-picos";
-import { BarrasSemanales } from "@/components/strava/barras-semanales";
-import { barrasSemanales, periodoDeLasBarras } from "@/lib/strava/barras-semanales";
-import { leerPeriodosDePicos, urlPideLosPicos } from "@/lib/strava/periodo-picos";
-import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/strava/tabla-volumenes";
-import { conservarAlComparar, leerAgrupacion } from "@/lib/strava/volumenes";
-import { leerVolumenes } from "@/lib/strava/volumenes-queries";
-import { PowerDurationCurve } from "@/components/strava/power-duration-curve";
-import { computeVerdict, type Verdict } from "@/lib/strava/match";
-import { sportToDiscipline } from "@/lib/strava/discipline";
+} from "@/lib/carga/coach-queries";
+import { ComplianceCalendar } from "@/components/carga/compliance-calendar";
+import { ActivitiesTable } from "@/components/carga/activities-table";
+import { ZonesAggregateChart } from "@/components/carga/zones-aggregate-chart";
+import { PicosDeLaCarga } from "@/components/carga/picos-de-la-carga";
+import { SelectorPeriodoCurva } from "@/components/carga/selector-periodo-curva";
+import { SelectorPeriodoPicos } from "@/components/carga/selector-periodo-picos";
+import { BarrasSemanales } from "@/components/carga/barras-semanales";
+import { barrasSemanales, periodoDeLasBarras } from "@/lib/carga/barras-semanales";
+import { leerPeriodosDePicos, urlPideLosPicos } from "@/lib/carga/periodo-picos";
+import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/carga/tabla-volumenes";
+import { conservarAlComparar, leerAgrupacion } from "@/lib/carga/volumenes";
+import { leerVolumenes } from "@/lib/carga/volumenes-queries";
+import { PowerDurationCurve } from "@/components/carga/power-duration-curve";
+import { computeVerdict, type Verdict } from "@/lib/actividades/match";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
 import {
   leerPeriodoCurva,
   rangoDelPreset,
   textoDelPeriodo,
   urlPideLaCurva,
-} from "@/lib/strava/periodo-curva";
+} from "@/lib/carga/periodo-curva";
 
 function isoDaysAgo(days: number): string {
   const d = new Date();
@@ -150,7 +150,7 @@ export default async function AthleteAnalysisPage({
     athletePromise,
     fetchAthleteAssignmentsRange(id, fromIso, toIso),
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
-    // `PMC_ARRANQUE_DIAS` (ver `lib/strava/metrics.ts`), pinte lo que pinte.
+    // `PMC_ARRANQUE_DIAS` (ver `lib/actividades/metrics.ts`), pinte lo que pinte.
     // La previsión proyecta con la carga del plan —la misma de la Foto y el
     // mapa— y lo puesto en cualquier plan después (`leerPrevisionDelPmc`).
     pmcCompletoPromise.then((pmcCompleto) =>
@@ -337,7 +337,7 @@ export default async function AthleteAnalysisPage({
               principal.
             · «Global con proyección» proyecta a futuro contra el plan.
             Las dos salen del MISMO cálculo al vuelo (`getAthletePmcCompleto`,
-            `lib/strava/metrics-sql.ts`: misma carga, misma EWMA, mismo
+            `lib/actividades/metrics-sql.ts`: misma carga, misma EWMA, mismo
             arranque), así que su CTL de hoy es el mismo número —y el mismo
             que ven el motor y la app del atleta—.
           */}

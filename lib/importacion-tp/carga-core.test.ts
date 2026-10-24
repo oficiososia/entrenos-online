@@ -16,11 +16,13 @@ const carrera = (dia: string, extra: Record<string, string> = {}): SesionAGuarda
   crudo: { ...vacia, WorkoutDay: dia, WorkoutType: "Run", Title: `Rodaje ${dia}`, TimeTotalInHours: "1", HeartRateAverage: "150", DistanceInMeters: "10000", ...extra },
 });
 
-const strava = (id: number, dia: string, over: Record<string, unknown> = {}) => ({
-  id,
+/** Una sesión viva (intervals.icu). */
+const viva = (id: number, dia: string, over: Record<string, unknown> = {}) => ({
+  id: `i${id}`,
+  source: "GARMIN_CONNECT",
   athlete_id: ATLETA,
   start_date_local: `${dia}T07:00:00+00:00`,
-  sport_type: "Run",
+  type: "Run",
   moving_time_s: 3600,
   distance_m: 10000,
   average_heartrate: 150,
@@ -38,7 +40,6 @@ function baseDeDatos(umbrales: Record<string, unknown> | null = { threshold_hr: 
       { id: "imp-2", coach_id: COACH, deshecha_at: null },
     ],
     athlete_physiology: umbrales ? [{ athlete_id: ATLETA, ...umbrales }] : [],
-    strava_activities: [],
     intervals_activities: [],
     trainingpeaks_activities: [],
   });
@@ -80,16 +81,16 @@ describe("calcularCarga — el TSS de las que van solas", () => {
     expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(0);
   });
 
-  it("una fundida con Strava NO se escribe: su fila viva queda exactamente como estaba (aunque no tenga TSS)", async () => {
+  it("una fundida con la viva NO se escribe: su fila viva queda exactamente como estaba (aunque no tenga TSS)", async () => {
     const bd = baseDeDatos();
-    bd.tablas.strava_activities.push(strava(77, "2026-03-01"));
+    bd.tablas.intervals_activities.push(viva(77, "2026-03-01"));
     await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [carrera("2026-03-01"), carrera("2026-03-02")]);
     const r = await calcularCarga(bd.cliente(), COACH, IMP, ATLETA);
     expect(r).toMatchObject({ ok: true, guardadas: 2, fundidas: 1, solas: 1, conTss: 1 });
     // Ninguna escritura fuera de la tabla de TrainingPeaks.
     const fuera = bd.consultas.filter((c) => c.op !== "select" && c.tabla !== "trainingpeaks_activities");
-    expect(fuera.filter((c) => c.tabla === "strava_activities")).toEqual([]);
-    expect(bd.filas("strava_activities")[0].tss).toBeNull();
+    expect(fuera.filter((c) => c.tabla === "intervals_activities")).toEqual([]);
+    expect(bd.filas("intervals_activities")[0].tss).toBeNull();
   });
 
   it("solo cuenta las de ESTA importación: las de otra del mismo atleta no se mezclan", async () => {
@@ -160,7 +161,7 @@ describe("calcularCarga — lo que la para", () => {
   it("un fallo al leer las actividades se dice (no «0 con TSS»)", async () => {
     const bd = baseDeDatos();
     await guardarSesiones(bd.cliente(), COACH, IMP, ATLETA, [carrera("2026-03-01")]);
-    bd.fallar("strava_activities", "select", { code: "57014", message: "statement timeout" });
+    bd.fallar("intervals_activities", "select", { code: "57014", message: "statement timeout" });
     const r = await calcularCarga(bd.cliente(), COACH, IMP, ATLETA);
     expect(r.ok).toBe(false);
   });

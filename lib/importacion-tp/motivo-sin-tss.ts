@@ -1,6 +1,6 @@
 /**
  * POR QUÉ UNA SESIÓN NO TIENE TSS — la causa en palabras del entrenador cuando
- * `computeTSS` (lib/strava/metrics.ts) no saca TSS con los umbrales del atleta.
+ * `computeTSS` (lib/actividades/metrics.ts) no saca TSS con los umbrales del atleta.
  *
  * Lo llaman `cruce.ts` (la pasada en seco: «de las que entran solas, cuántas
  * tendrán carga y cuántas no, y por qué») y `carga-core.ts` (lo mismo con lo ya
@@ -26,8 +26,8 @@
  * Puro.
  */
 
-import { computeTSS, type ActivityForTss, type PhysiologyThresholds } from "@/lib/strava/metrics";
-import { sportToDiscipline } from "@/lib/strava/discipline";
+import { computeTSS, type ActivityForTss, type PhysiologyThresholds } from "@/lib/actividades/metrics";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
 
 const positivo = (n: number | null | undefined): n is number => n != null && Number.isFinite(n) && n > 0;
 

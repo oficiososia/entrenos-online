@@ -24,7 +24,7 @@ import { createClient } from "@/lib/supabase/server";
 import { getAthleteZones, type AthleteDisciplineZones } from "@/lib/athletes/zones-queries";
 import { leerVinculoDelPlanDelAtleta, type VinculoDelPlan } from "@/lib/grupos/plan-del-grupo-queries";
 import { fetchUnreadMapForPlan } from "@/lib/messages/queries";
-import { fetchHechoPorAsignacion } from "@/lib/strava/coach-queries";
+import { fetchHechoPorAsignacion } from "@/lib/carga/coach-queries";
 import type { WarmupCooldownOption } from "@/components/library/block-warmup-cooldown-picker";
 import { fetchEscalerasDeCeldas, type EscalerasResult } from "./fetch-escaleras";
 import { fetchUserSessions, type MicrocycleRow, type UserSessionSummary } from "./queries";

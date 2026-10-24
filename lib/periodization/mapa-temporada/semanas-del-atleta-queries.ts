@@ -23,7 +23,7 @@ import "server-only";
 import { fetchAsignacionesDeSemanas } from "@/lib/periodization/asignaciones-de-semanas-queries";
 import { cargarContextoDeSemana, fetchSemanasQueSePuedenCompletar } from "@/lib/periodization/contexto-de-semana-queries";
 import { todayIso } from "@/lib/periodization/utils";
-import { leerLoHechoDeLasSemanas } from "@/lib/strava/volumenes-queries";
+import { leerLoHechoDeLasSemanas } from "@/lib/carga/volumenes-queries";
 import { createClient } from "@/lib/supabase/server";
 import type { PlanDelAtletaEnElMapa } from "./fuente-del-atleta";
 import {

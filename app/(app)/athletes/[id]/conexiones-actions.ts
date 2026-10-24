@@ -21,6 +21,7 @@ import { disconnectIcu, fetchIcuLinkStatus, saveIcuPlatforms } from "@/lib/inter
 import { frasePorCadena } from "@/lib/intervals/platforms";
 import { fetchIcuRoster } from "@/lib/intervals/roster";
 import { buscarEnRosterIcu, mensajeDeEmparejado } from "@/lib/intervals/roster-match";
+import { fraseDeLaTraida, traerActividadesDelAtleta } from "@/lib/intervals/traer-actividades";
 
 export interface ConexionesResult {
   ok: boolean;
@@ -182,6 +183,39 @@ export async function enlazarCuentaIcu(
     ok: true,
     message: `Enlazado con ${elegido.name ?? elegido.id}. Ya puedes publicarle la semana.`,
   };
+}
+
+/**
+ * Trae de intervals.icu lo que el atleta ha entrenado en los últimos 90 días y
+ * lo guarda (`lib/intervals/traer-actividades.ts`): desde
+ * ahí lo cuentan la carga, el PMC, la tabla «Carga» y el resumen de la semana.
+ */
+export async function traerActividadesIcu(athleteId: string): Promise<ConexionesResult> {
+  const user = await getCurrentUser();
+  if (!user) return { ok: false, message: "No autenticado." };
+
+  const status = await fetchIcuLinkStatus(athleteId);
+  if (status.readError) {
+    return { ok: false, message: "No se pudo leer la ficha (fallo temporal). Inténtalo de nuevo." };
+  }
+  if (!status.icuAthleteId) {
+    return { ok: false, message: "Este atleta no tiene id de intervals.icu. Busca su cuenta primero." };
+  }
+
+  const { credential } = await resolveIcuCredential(athleteId);
+  if (!credential) return { ok: false, message: SIN_CREDENCIAL_MENSAJE };
+
+  const supabase = await createClient();
+  const resultado = await traerActividadesDelAtleta(
+    { supabase },
+    { athleteId, icuAthleteId: status.icuAthleteId, credential },
+  );
+
+  if (resultado.ok) {
+    revalidatePath(`/athletes/${athleteId}`, "layout");
+    revalidatePath("/periodization", "layout");
+  }
+  return { ok: resultado.ok, message: fraseDeLaTraida(resultado) };
 }
 
 /** Revoca el permiso OAuth del atleta por nuestro lado. */

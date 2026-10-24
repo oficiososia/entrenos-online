@@ -49,7 +49,7 @@ import { DISCIPLINAS_DE_LA_MINI_SEMANA, type TipoDeSesion } from "@/lib/periodiz
 import { lunesDe } from "@/lib/periodization/mapa-temporada/temporada";
 import { shiftIso } from "@/lib/periodization/utils";
 import { deporteDeTp } from "@/lib/importacion-tp/deporte";
-import { esDeporteDeFuerza, sportToDiscipline } from "@/lib/strava/discipline";
+import { esDeporteDeFuerza, sportToDiscipline } from "@/lib/actividades/discipline";
 import { VALID_ZONE_CODES, type ZoneCode } from "@/lib/library/types";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 import { sessionZoneSplit } from "@/lib/workouts/session-zone-split";

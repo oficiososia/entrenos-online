@@ -31,7 +31,7 @@ import type { Discipline, Modality } from "@/lib/periodization/discipline-volume
 import type { TrainingPhaseCode, FourPhase } from "@/lib/periodization/phase-map";
 import type { ParametrosMapaTemporada } from "./parametros";
 import type { PatronDeDescarga, SemanaAMano } from "./descargas";
-import type { AnclaDeForma } from "@/lib/strava/metrics";
+import type { AnclaDeForma } from "@/lib/actividades/metrics";
 import type { CargaColocada, EstimacionDelDia, FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
 import type { SesionTipo } from "@/lib/periodization/mini-semana";
 

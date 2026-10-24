@@ -2,7 +2,7 @@
  * Lee del histórico del atleta lo que necesita la propuesta de FC
  * (`fc-del-historico.ts`): la fecha de su última actividad y, de los 12 meses
  * que acaban en ella, las actividades con pulso. De las TRES fuentes ya
- * fundidas (Strava, intervals.icu y TrainingPeaks importado: `lib/actividades/leer.ts`),
+ * fundidas (intervals.icu y TrainingPeaks importado: `lib/actividades/leer.ts`),
  * así un histórico importado de TrainingPeaks cuenta igual que lo vivo.
  *
  * Los errores NO se tragan: «la consulta falló» no es «no hay histórico», y

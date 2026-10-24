@@ -4,7 +4,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database.types";
 
 const { backfillMock } = vi.hoisted(() => ({ backfillMock: vi.fn() }));
-vi.mock("@/lib/strava/metrics-backfill", () => ({ backfillTssForAthlete: backfillMock }));
+vi.mock("@/lib/actividades/metrics-backfill", () => ({ backfillTssForAthlete: backfillMock }));
 
 import { recalcularTssDelAtleta } from "./recalcular-tss";
 

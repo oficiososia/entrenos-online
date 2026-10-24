@@ -52,8 +52,8 @@ import type { CargaColocada, EstimacionDelDia } from "@/lib/periodization/carga-
 import { leerLoPuestoDeAtletas, type LoPuestoLeido, type LoPuestoPedido } from "@/lib/periodization/carga-del-plan-queries";
 import { anclaDe, formaDeHoyDeLaSerie, type FormaDeHoy, type SerieGlobal } from "@/lib/periodization/ctl-de-hoy";
 import { formatDate, getISOWeekStart, parseDate, shiftIso, todayIso } from "@/lib/periodization/utils";
-import { arranqueDelPmc } from "@/lib/strava/metrics";
-import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/strava/metrics-sql";
+import { arranqueDelPmc } from "@/lib/actividades/metrics";
+import { leerCargaDeAtletas, pmcCompletoDeLaCarga } from "@/lib/actividades/metrics-sql";
 import { borradorDesdeGuardado } from "./cambios-de-bloques";
 import type { SupabaseLike } from "./casillas-queries";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";

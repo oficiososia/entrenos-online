@@ -23,7 +23,7 @@
 import { describe, it, expect, vi } from "vitest";
 
 const { pmcMock } = vi.hoisted(() => ({ pmcMock: vi.fn() }));
-vi.mock("@/lib/strava/metrics-sql", () => ({
+vi.mock("@/lib/actividades/metrics-sql", () => ({
   getAthletePmcCompleto: pmcMock,
 }));
 

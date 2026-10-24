@@ -16,7 +16,7 @@
  * última vez fue el 29-ago; seis semanas después el motor seguía leyendo ese
  * número como «el CTL de hoy», y la app del atleta calculaba otro al vuelo.
  * Ahora las cuatro series salen de `getAthletePmcCompleto`
- * (`lib/strava/metrics-sql.ts`, el MISMO fichero en las dos apps): misma
+ * (`lib/actividades/metrics-sql.ts`, el MISMO fichero en las dos apps): misma
  * carga, misma EWMA, mismo arranque. No hay nada que recalcular a mano.
  *
  * Seguridad: RLS de Supabase ya limita lecturas/escrituras al coach dueño,
@@ -30,7 +30,7 @@ import { z } from "zod"
 
 import { requireUser } from "@/lib/auth"
 import { createClient } from "@/lib/supabase/server"
-import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql"
+import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql"
 import { pmcRangoDelCompleto, type PmcRangeOutput } from "@/lib/planning/pmc-rango"
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -55,7 +55,7 @@ const UpsertActualInput = z.object({
    * `actual_tss = 0` y además marcaba la sesión como completada — una
    * corrección que dice «esta sesión costó cero» y que solo se podía revertir
    * por SQL. Y un 0 no es inocente aguas abajo: entra en el PMC como un día
-   * con carga 0 que DESCARTA la actividad de Strava emparejada (la corrección
+   * con carga 0 que DESCARTA la actividad emparejada (la corrección
    * manda, `cargaDiaria`), así que borra medición real.
    */
   actualTss: z.number().min(0).max(2000).nullable(),
@@ -154,7 +154,7 @@ export interface AssignmentTssRow {
   actual_tss: number | null
   /**
    * De dónde sale `actual_tss`: corrección del entrenador, o la suma de sus
-   * actividades emparejadas (de Strava o de intervals.icu).
+   * actividades emparejadas (de intervals.icu).
    */
   actual_tss_source: "coach" | "actividad" | null
   completed: boolean
@@ -256,7 +256,7 @@ export async function fetchAssignmentsParaTss(
  *
  * ── Y LA DESHACE: `actualTss: null` QUITA la corrección (2026-09-21) ────────
  * Quitar devuelve el TSS al de sus actividades (si la sesión tiene alguna
- * emparejada, de Strava o de intervals.icu, el trigger vuelve a poner su TSS;
+ * emparejada, de intervals.icu, el trigger vuelve a poner su TSS;
  * si no, queda vacío). El «hecho» solo se deshace si lo había puesto el
  * ENTRENADOR (`completed_by = 'coach'`): si lo marcó el atleta o lo emparejó una actividad, la
  * sesión sigue hecha —quitar una corrección de carga no dice que no se

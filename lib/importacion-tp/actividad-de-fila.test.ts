@@ -83,7 +83,7 @@ describe("columnasDeActividad — de la fila de TP a las columnas de la base", (
 describe("filaParaLaFusion — la misma sesión con la forma que lee la fusión", () => {
   it("funde como una actividad solo de TrainingPeaks: sin hora, con su pulso y su RPE", () => {
     const c = columnasDeActividad(hecha({ WorkoutType: "Run", HeartRateAverage: "150", Rpe: "7", TimeTotalInHours: "1" }))!;
-    const a = fusionar({ strava: null, intervals: null, tp: filaParaLaFusion(c, { id: "tp-x", athleteId: "a1" }) });
+    const a = fusionar({ intervals: null, tp: filaParaLaFusion(c, { id: "tp-x", athleteId: "a1" }) });
     expect(a).toMatchObject({ fuentes: ["trainingpeaks"], sin_hora: true, sport_type: "Run", average_heartrate: 150, rpe: 7, moving_time_s: 3600 });
     expect(a.start_date_local.slice(0, 10)).toBe("2025-09-14");
   });

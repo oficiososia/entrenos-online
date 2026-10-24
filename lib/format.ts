@@ -270,7 +270,7 @@ export function formatCyclingPower(v: number | null | undefined): string {
  *
  * **Esto NO vale para una distancia real recorrida.** Una salida de bici de
  * Strava son 60 km, no 60.000 m: eso lo escribe `formatKm` en
- * `components/strava/*`, y sigue en kilómetros a propósito. Aquí se formatea el
+ * `components/carga/*`, y sigue en kilómetros a propósito. Aquí se formatea el
  * volumen PRESCRITO de un bloque o de una serie, que es lo que él escribe en
  * metros.
  */

@@ -789,7 +789,7 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
       atletas: [
         {
           atletaId: "r2",
-          // Dos sesiones vivas de Strava/intervals.icu: la carrera de 1 h del 20-mar y la bici larga del 14-sep.
+          // Dos sesiones vivas de intervals.icu: la carrera de 1 h del 20-mar y la bici larga del 14-sep.
           vivas: [
             { dia: "2026-03-20", deporte: "Run", duracionS: 3600 },
             { dia: "2025-09-14", deporte: "Ride", duracionS: 12000 },
@@ -815,7 +815,7 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
         .getAllByRole("term")
         .map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]),
     );
-    expect(cifras["Se funden con Strava / intervals.icu"]).toBe("2");
+    expect(cifras["Se funden con intervals.icu"]).toBe("2");
     expect(cifras["Entran solas"]).toBe("6");
     // 9 hechas, 1 ya estaba: entran 8.
     const arriba = Object.fromEntries(
@@ -867,7 +867,7 @@ describe("pasada en seco — el cruce con lo que el atleta ya tiene", () => {
   });
 
   it("si no se puede leer lo que ya tienen, lo dice, apaga el botón y deja reintentar (nunca «no tienen nada»)", async () => {
-    cruceAction.mockResolvedValueOnce({ ok: false, error: "No he podido leer las sesiones de Strava e intervals.icu de Mario Ortiz (statement timeout)." });
+    cruceAction.mockResolvedValueOnce({ ok: false, error: "No he podido leer las sesiones de intervals.icu de Mario Ortiz (statement timeout)." });
     pintar();
     await elegirFicheros(archivo(ZIP_1));
     asignarA(ZIP_1, "r2");
@@ -1031,7 +1031,7 @@ describe("importar — guardar las sesiones", () => {
     expect(within(sesiones).getByTestId("celda-duplicadas").textContent).toBe("1");
     // Sin ficheros de entreno, «Actualizadas» no aplica.
     expect(within(sesiones).getByTestId("celda-actualizadas").textContent).toBe("—");
-    expect(sesiones.textContent).toMatch(/2 fundidas con Strava o intervals\.icu \(no cuentan dos veces\)/);
+    expect(sesiones.textContent).toMatch(/2 fundidas con intervals\.icu \(no cuentan dos veces\)/);
     expect(sesiones.textContent).toMatch(/10 entran solas: 8 con TSS y 2 sin TSS/);
     expect(sesiones.textContent).toMatch(/falta FC umbral: 2 sesiones/);
     expect(within(sesiones).getByTestId("celda-planificadas").textContent).toBe("12 · 2 temp.");

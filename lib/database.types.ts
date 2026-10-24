@@ -2172,7 +2172,6 @@ export type Database = {
           lap_count: number | null
           manual_pair: boolean
           matched_assignment_id: string | null
-          matched_strava_id: number | null
           max_heartrate: number | null
           max_speed: number | null
           max_watts: number | null
@@ -2184,7 +2183,6 @@ export type Database = {
           source: string | null
           start_date: string | null
           start_date_local: string
-          strava_id: string | null
           sub_type: string | null
           timezone: string | null
           total_elevation_gain: number | null
@@ -2222,7 +2220,6 @@ export type Database = {
           lap_count?: number | null
           manual_pair?: boolean
           matched_assignment_id?: string | null
-          matched_strava_id?: number | null
           max_heartrate?: number | null
           max_speed?: number | null
           max_watts?: number | null
@@ -2234,7 +2231,6 @@ export type Database = {
           source?: string | null
           start_date?: string | null
           start_date_local: string
-          strava_id?: string | null
           sub_type?: string | null
           timezone?: string | null
           total_elevation_gain?: number | null
@@ -2272,7 +2268,6 @@ export type Database = {
           lap_count?: number | null
           manual_pair?: boolean
           matched_assignment_id?: string | null
-          matched_strava_id?: number | null
           max_heartrate?: number | null
           max_speed?: number | null
           max_watts?: number | null
@@ -2284,7 +2279,6 @@ export type Database = {
           source?: string | null
           start_date?: string | null
           start_date_local?: string
-          strava_id?: string | null
           sub_type?: string | null
           timezone?: string | null
           total_elevation_gain?: number | null
@@ -2308,13 +2302,6 @@ export type Database = {
             columns: ["matched_assignment_id"]
             isOneToOne: false
             referencedRelation: "workout_assignments"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "intervals_activities_matched_strava_id_fkey"
-            columns: ["matched_strava_id"]
-            isOneToOne: false
-            referencedRelation: "strava_activities"
             referencedColumns: ["id"]
           },
         ]
@@ -3560,255 +3547,6 @@ export type Database = {
             columns: ["workout_id"]
             isOneToOne: false
             referencedRelation: "workouts"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      strava_activities: {
-        Row: {
-          athlete_id: string
-          average_cadence: number | null
-          average_heartrate: number | null
-          average_speed_ms: number | null
-          average_swim_cadence: number | null
-          average_watts: number | null
-          calories: number | null
-          commute: boolean | null
-          description: string | null
-          device_name: string | null
-          device_watts: boolean | null
-          distance_m: number | null
-          elapsed_time_s: number | null
-          fetched_at: string
-          gear_id: string | null
-          has_heartrate: boolean | null
-          id: number
-          if_factor: number | null
-          kilojoules: number | null
-          manual_pair: boolean
-          map_polyline: string | null
-          matched_assignment_id: string | null
-          max_heartrate: number | null
-          max_speed: number | null
-          max_watts: number | null
-          moving_time_s: number | null
-          name: string | null
-          pool_length: number | null
-          sport_type: string | null
-          start_date: string
-          start_date_local: string
-          suffer_score: number | null
-          total_elevation_gain: number | null
-          trainer: boolean | null
-          tss: number | null
-          weather: Json | null
-          weighted_average_watts: number | null
-        }
-        Insert: {
-          athlete_id: string
-          average_cadence?: number | null
-          average_heartrate?: number | null
-          average_speed_ms?: number | null
-          average_swim_cadence?: number | null
-          average_watts?: number | null
-          calories?: number | null
-          commute?: boolean | null
-          description?: string | null
-          device_name?: string | null
-          device_watts?: boolean | null
-          distance_m?: number | null
-          elapsed_time_s?: number | null
-          fetched_at?: string
-          gear_id?: string | null
-          has_heartrate?: boolean | null
-          id: number
-          if_factor?: number | null
-          kilojoules?: number | null
-          manual_pair?: boolean
-          map_polyline?: string | null
-          matched_assignment_id?: string | null
-          max_heartrate?: number | null
-          max_speed?: number | null
-          max_watts?: number | null
-          moving_time_s?: number | null
-          name?: string | null
-          pool_length?: number | null
-          sport_type?: string | null
-          start_date: string
-          start_date_local: string
-          suffer_score?: number | null
-          total_elevation_gain?: number | null
-          trainer?: boolean | null
-          tss?: number | null
-          weather?: Json | null
-          weighted_average_watts?: number | null
-        }
-        Update: {
-          athlete_id?: string
-          average_cadence?: number | null
-          average_heartrate?: number | null
-          average_speed_ms?: number | null
-          average_swim_cadence?: number | null
-          average_watts?: number | null
-          calories?: number | null
-          commute?: boolean | null
-          description?: string | null
-          device_name?: string | null
-          device_watts?: boolean | null
-          distance_m?: number | null
-          elapsed_time_s?: number | null
-          fetched_at?: string
-          gear_id?: string | null
-          has_heartrate?: boolean | null
-          id?: number
-          if_factor?: number | null
-          kilojoules?: number | null
-          manual_pair?: boolean
-          map_polyline?: string | null
-          matched_assignment_id?: string | null
-          max_heartrate?: number | null
-          max_speed?: number | null
-          max_watts?: number | null
-          moving_time_s?: number | null
-          name?: string | null
-          pool_length?: number | null
-          sport_type?: string | null
-          start_date?: string
-          start_date_local?: string
-          suffer_score?: number | null
-          total_elevation_gain?: number | null
-          trainer?: boolean | null
-          tss?: number | null
-          weather?: Json | null
-          weighted_average_watts?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "strava_activities_athlete_id_fkey"
-            columns: ["athlete_id"]
-            isOneToOne: false
-            referencedRelation: "athletes"
-            referencedColumns: ["id"]
-          },
-          {
-            foreignKeyName: "strava_activities_matched_assignment_id_fkey"
-            columns: ["matched_assignment_id"]
-            isOneToOne: false
-            referencedRelation: "workout_assignments"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      strava_activity_details: {
-        Row: {
-          activity_id: number
-          best_efforts: Json | null
-          hr_zone_buckets: Json | null
-          laps: Json | null
-          power_zone_buckets: Json | null
-          splits_metric: Json | null
-          streams: Json | null
-          updated_at: string
-        }
-        Insert: {
-          activity_id: number
-          best_efforts?: Json | null
-          hr_zone_buckets?: Json | null
-          laps?: Json | null
-          power_zone_buckets?: Json | null
-          splits_metric?: Json | null
-          streams?: Json | null
-          updated_at?: string
-        }
-        Update: {
-          activity_id?: number
-          best_efforts?: Json | null
-          hr_zone_buckets?: Json | null
-          laps?: Json | null
-          power_zone_buckets?: Json | null
-          splits_metric?: Json | null
-          streams?: Json | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "strava_activity_details_activity_id_fkey"
-            columns: ["activity_id"]
-            isOneToOne: true
-            referencedRelation: "strava_activities"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      strava_athlete_meta: {
-        Row: {
-          athlete_id: string
-          hr_zones: Json | null
-          power_zones: Json | null
-          stats: Json | null
-          updated_at: string
-        }
-        Insert: {
-          athlete_id: string
-          hr_zones?: Json | null
-          power_zones?: Json | null
-          stats?: Json | null
-          updated_at?: string
-        }
-        Update: {
-          athlete_id?: string
-          hr_zones?: Json | null
-          power_zones?: Json | null
-          stats?: Json | null
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "strava_athlete_meta_athlete_id_fkey"
-            columns: ["athlete_id"]
-            isOneToOne: true
-            referencedRelation: "athletes"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      strava_connections: {
-        Row: {
-          access_token: string
-          athlete_id: string
-          connected_at: string
-          expires_at: string
-          refresh_token: string
-          scope: string
-          strava_athlete_id: number
-          updated_at: string
-        }
-        Insert: {
-          access_token: string
-          athlete_id: string
-          connected_at?: string
-          expires_at: string
-          refresh_token: string
-          scope?: string
-          strava_athlete_id: number
-          updated_at?: string
-        }
-        Update: {
-          access_token?: string
-          athlete_id?: string
-          connected_at?: string
-          expires_at?: string
-          refresh_token?: string
-          scope?: string
-          strava_athlete_id?: number
-          updated_at?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "strava_connections_athlete_id_fkey"
-            columns: ["athlete_id"]
-            isOneToOne: true
-            referencedRelation: "athletes"
             referencedColumns: ["id"]
           },
         ]
@@ -5244,10 +4982,6 @@ export type Database = {
         }
         Returns: undefined
       }
-      auto_match_activity_to_assignment: {
-        Args: { p_activity_id: number }
-        Returns: undefined
-      }
       auto_match_intervals_activity: {
         Args: { p_activity_id: string }
         Returns: undefined
@@ -5444,6 +5178,22 @@ export type Database = {
           scope: string
         }[]
       }
+      icu_traida_atletas: {
+        Args: { p_secret: string }
+        Returns: { athlete_id: string; icu_athlete_id: string }[]
+      }
+      icu_traida_guardar: {
+        Args: { p_athlete_id: string; p_filas: Json; p_secret: string; p_zonas?: Json }
+        Returns: number
+      }
+      icu_traida_resolver: {
+        Args: { p_icu_athlete_id: string; p_secret: string }
+        Returns: string
+      }
+      icu_traida_turno: {
+        Args: { p_secret: string; p_segundos: number; p_soltar?: boolean }
+        Returns: boolean
+      }
       match_knowledge_chunks: {
         Args: {
           filter_category?: string
@@ -5487,193 +5237,6 @@ export type Database = {
           p_rows: Json
         }
         Returns: number
-      }
-      strava_disconnect: { Args: never; Returns: undefined }
-      strava_get_tokens: {
-        Args: never
-        Returns: {
-          access_token: string
-          expires_at: string
-          refresh_token: string
-        }[]
-      }
-      strava_save_connection: {
-        Args: {
-          p_access_token: string
-          p_expires_at: string
-          p_refresh_token: string
-          p_scope: string
-          p_strava_athlete_id: number
-        }
-        Returns: undefined
-      }
-      strava_status: {
-        Args: never
-        Returns: {
-          connected: boolean
-          connected_at: string
-          scope: string
-          strava_athlete_id: number
-        }[]
-      }
-      strava_update_tokens: {
-        Args: {
-          p_access_token: string
-          p_expires_at: string
-          p_refresh_token: string
-        }
-        Returns: undefined
-      }
-      strava_upsert_activity: {
-        Args: {
-          p_average_cadence?: number
-          p_average_heartrate?: number
-          p_average_speed_ms: number
-          p_average_swim_cadence?: number
-          p_average_watts?: number
-          p_calories?: number
-          p_commute?: boolean
-          p_device_watts?: boolean
-          p_distance_m: number
-          p_elapsed_time_s: number
-          p_has_heartrate?: boolean
-          p_id: number
-          p_kilojoules?: number
-          p_max_heartrate?: number
-          p_max_speed?: number
-          p_max_watts?: number
-          p_moving_time_s: number
-          p_name: string
-          p_pool_length?: number
-          p_sport_type: string
-          p_start_date: string
-          p_start_date_local: string
-          p_total_elevation_gain: number
-          p_trainer?: boolean
-          p_weighted_average_watts?: number
-        }
-        Returns: undefined
-      }
-      strava_upsert_activity_details: {
-        Args: {
-          p_best_efforts: Json
-          p_description: string
-          p_device_name: string
-          p_gear_id: string
-          p_hr_zone_buckets: Json
-          p_id: number
-          p_laps?: Json
-          p_map_polyline: string
-          p_power_zone_buckets: Json
-          p_splits_metric: Json
-          p_streams: Json
-          p_suffer_score: number
-        }
-        Returns: undefined
-      }
-      strava_upsert_athlete_meta: {
-        Args: { p_hr_zones: Json; p_power_zones: Json; p_stats: Json }
-        Returns: undefined
-      }
-      strava_webhook_activity_fetched_at: {
-        Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
-        Returns: string
-      }
-      strava_webhook_activity_weather: {
-        Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
-        Returns: Json
-      }
-      strava_webhook_delete_activity: {
-        Args: { p_activity_id: number; p_owner_id: number; p_secret: string }
-        Returns: number
-      }
-      strava_webhook_delete_connection: {
-        Args: { p_owner_id: number; p_secret: string }
-        Returns: string
-      }
-      strava_webhook_get_connection: {
-        Args: { p_owner_id: number; p_secret: string }
-        Returns: {
-          access_token: string
-          athlete_id: string
-          expires_at: string
-          refresh_token: string
-          strava_athlete_id: number
-        }[]
-      }
-      strava_webhook_resolve_athlete: {
-        Args: { p_owner_id: number; p_secret: string }
-        Returns: string
-      }
-      strava_webhook_update_tokens: {
-        Args: {
-          p_access_token: string
-          p_expires_at: string
-          p_owner_id: number
-          p_refresh_token: string
-          p_secret: string
-        }
-        Returns: undefined
-      }
-      strava_webhook_update_weather: {
-        Args: {
-          p_activity_id: number
-          p_owner_id: number
-          p_secret: string
-          p_weather: Json
-        }
-        Returns: number
-      }
-      strava_webhook_upsert_activity: {
-        Args: {
-          p_average_cadence: number
-          p_average_heartrate: number
-          p_average_speed_ms: number
-          p_average_swim_cadence: number
-          p_average_watts: number
-          p_calories: number
-          p_commute: boolean
-          p_description: string
-          p_device_name: string
-          p_device_watts: boolean
-          p_distance_m: number
-          p_elapsed_time_s: number
-          p_gear_id: string
-          p_has_heartrate: boolean
-          p_id: number
-          p_kilojoules: number
-          p_map_polyline: string
-          p_max_heartrate: number
-          p_max_speed: number
-          p_max_watts: number
-          p_moving_time_s: number
-          p_name: string
-          p_owner_id: number
-          p_pool_length: number
-          p_secret: string
-          p_sport_type: string
-          p_start_date: string
-          p_start_date_local: string
-          p_suffer_score: number
-          p_total_elevation_gain: number
-          p_trainer: boolean
-          p_weighted_average_watts: number
-        }
-        Returns: undefined
-      }
-      strava_webhook_upsert_activity_details: {
-        Args: {
-          p_activity_id: number
-          p_best_efforts: Json
-          p_hr_zone_buckets: Json
-          p_laps: Json
-          p_owner_id: number
-          p_power_zone_buckets: Json
-          p_secret: string
-          p_splits_metric: Json
-          p_streams: Json
-        }
-        Returns: undefined
       }
       undo_accept_proposal: {
         Args: { p_proposal_id: string }

@@ -3,7 +3,7 @@
 /**
  * LEER EN SEGUNDO PLANO LO QUE CADA ATLETA YA TIENE — el cruce de la pasada en
  * seco necesita, de cada atleta que YA existe y tiene ficheros asignados, sus
- * sesiones de Strava e intervals.icu del rango, las huellas que ya tiene
+ * sesiones de intervals.icu del rango, las huellas que ya tiene
  * importadas y sus umbrales (`cruceAction`, que solo lee). Si trae ficheros de
  * entreno (.FIT), además sus sesiones de TrainingPeaks del rango y cuáles
  * tienen ya su potencia (`conEntrenos`).

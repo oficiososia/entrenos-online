@@ -4,7 +4,7 @@
  * consumidores del umbral:
  *
  *   1. `athlete_thresholds`  → zonas Z1-Z8 (`lib/athletes/zones-queries.ts`).
- *   2. `athlete_physiology`  → TSS/PMC (`lib/strava/metrics-sql.ts`), vía el
+ *   2. `athlete_physiology`  → TSS/PMC (`lib/actividades/metrics-sql.ts`), vía el
  *      espejo `buildPhysiologyMirror` (que aquí se ejecuta REAL, sin mock).
  *
  * Mockeamos:
@@ -53,7 +53,7 @@ const { backfillMock } = vi.hoisted(() => ({
   })),
 }));
 
-vi.mock("@/lib/strava/metrics-backfill", () => ({
+vi.mock("@/lib/actividades/metrics-backfill", () => ({
   backfillTssForAthlete: backfillMock,
 }));
 

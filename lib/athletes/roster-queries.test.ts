@@ -517,14 +517,16 @@ describe("fetchCoachRoster — señales de riesgo", () => {
       // El ancla es el CTL de hoy calculado al vuelo. Diez días de bici hace
       // dos meses lo sostienen (≥ 7 días con carga) sin activar el camino
       // "real" (nada en los últimos 42 días). La 1ª consulta a
-      // strava_activities es la de última actividad; la 2ª, la del PMC.
-      strava_activities: [
+      // intervals_activities es la de última actividad; la 2ª, la del PMC.
+      intervals_activities: [
         { data: [], error: null },
         {
           data: Array.from({ length: 10 }, (_, i) => ({
+            id: `i${i}`,
             athlete_id: "a2",
+            source: "GARMIN_CONNECT",
             start_date_local: new Date(Date.now() - (60 + i) * 86_400_000).toISOString(),
-            sport_type: "Ride",
+            type: "Ride",
             tss: 100,
             matched_assignment_id: null,
           })),
@@ -558,9 +560,11 @@ describe("fetchCoachRoster — señales de riesgo", () => {
   function conAnclaSinReal(id = "a2") {
     return {
       data: Array.from({ length: 10 }, (_, i) => ({
+        id: `i${i}`,
         athlete_id: id,
+        source: "GARMIN_CONNECT",
         start_date_local: new Date(Date.now() - (60 + i) * 86_400_000).toISOString(),
-        sport_type: "Ride",
+        type: "Ride",
         tss: 100,
         matched_assignment_id: null,
       })),
@@ -574,7 +578,7 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     formaDelPlan.respuesta = { estado: "error", mensaje: "57014 statement timeout" };
     const supabase = makeFakeSupabase({
       athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
-      strava_activities: [{ data: [], error: null }, conAnclaSinReal()],
+      intervals_activities: [{ data: [], error: null }, conAnclaSinReal()],
     });
     const rows = await fetchCoachRoster(supabase, "coach-1");
     const chip = rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida");
@@ -596,7 +600,7 @@ describe("fetchCoachRoster — señales de riesgo", () => {
     };
     const supabase = makeFakeSupabase({
       athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
-      strava_activities: [{ data: [], error: null }, conAnclaSinReal()],
+      intervals_activities: [{ data: [], error: null }, conAnclaSinReal()],
     });
     const rows = await fetchCoachRoster(supabase, "coach-1");
     expect(rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida")?.label).toBe("Forma a medias");
@@ -605,7 +609,7 @@ describe("fetchCoachRoster — señales de riesgo", () => {
   it("si la CARGA del roster no se pudo leer, cada fila lleva «Carga sin leer» (no «sin datos» callado)", async () => {
     const supabase = makeFakeSupabase({
       athletes: [{ data: [HEALTHY_ATHLETE], error: null }],
-      strava_activities: [{ data: [], error: null }, { data: null, error: { code: "57014", message: "statement timeout" } }],
+      intervals_activities: [{ data: [], error: null }, { data: null, error: { code: "57014", message: "statement timeout" } }],
     });
     const rows = await fetchCoachRoster(supabase, "coach-1");
     expect(rows[0]?.riskSignals.find((s) => s.kind === "lectura_fallida")?.label).toBe("Carga sin leer");

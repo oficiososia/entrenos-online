@@ -1,6 +1,6 @@
 // ESPEJO de entrenos-atleta/lib/athlete/max-hr.ts — idéntico. El original es el de la app del atleta: un arreglo allí se trae aquí (y al revés). Lo usa lib/athletes/fc-del-historico.ts.
 import type { DisciplineCode } from "@/lib/workouts/stringify";
-import { sportToDiscipline } from "@/lib/strava/discipline";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
 
 /**
  * Pulso máximo estimado a partir del HISTÓRICO del atleta.

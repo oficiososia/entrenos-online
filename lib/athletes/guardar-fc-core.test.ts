@@ -26,12 +26,14 @@ const tp = (id: string, dia: string): Fila => ({
   if_factor: null,
 });
 
-/** Una de Strava con un TSS viejo: con `forceAll` se recalcula también. */
-const strava = (id: number, dia: string): Fila => ({
-  id,
+/** Una viva con un TSS viejo: con `forceAll` se recalcula también. */
+/** Una sesión viva (intervals.icu). */
+const viva = (id: number, dia: string): Fila => ({
+  id: `i${id}`,
   athlete_id: ATLETA,
+  source: "GARMIN_CONNECT",
   start_date_local: `${dia}T07:00:00+00:00`,
-  sport_type: "Run",
+  type: "Run",
   moving_time_s: 3600,
   distance_m: null,
   average_heartrate: 160,
@@ -47,8 +49,7 @@ function baseDeDatos(fisiologia: Fila | null): BdFalsa {
     athletes: [{ id: ATLETA, coach_id: COACH, first_name: "Ana", last_name: "Muestra" }],
     athlete_physiology: fisiologia ? [{ athlete_id: ATLETA, ...fisiologia }] : [],
     athlete_field_history: [],
-    strava_activities: [strava(101, "2026-09-01")],
-    intervals_activities: [],
+    intervals_activities: [viva(101, "2026-09-01")],
     trainingpeaks_activities: [tp("tp-1", "2026-03-01"), tp("tp-2", "2026-03-02")],
   });
 }
@@ -83,13 +84,13 @@ describe("guardarFc · «Usar» la FC del histórico (solo-vacios)", () => {
       expect.objectContaining({ athlete_id: ATLETA, field_name: "max_hr", old_value: null, new_value: 190, updated_by: COACH, updated_by_role: "coach" }),
     ]);
 
-    // Todas las fuentes, sin `soloFuente`: también la de Strava, que ya tenía TSS.
+    // Todas las fuentes, sin `soloFuente`: también la viva, que ya tenía TSS.
     if (!r.ok) return;
     expect(r.tss).toEqual({ estado: "recalculado", actualizadas: 3, sinBase: 0, bloqueadas: 0 });
     for (const f of bd.filas("trainingpeaks_activities")) {
       expect(Number(f.tss)).toBeCloseTo(77.9, 1); // (150/170)² × 100
     }
-    expect(Number(bd.filas("strava_activities")[0].tss)).toBeCloseTo(88.6, 1); // (160/170)² × 100
+    expect(Number(bd.filas("intervals_activities")[0].tss)).toBeCloseTo(88.6, 1); // (160/170)² × 100
   });
 
   it("no pisa: con la FC umbral ya puesta guarda solo la máxima (y la máxima sola no mueve el TSS)", async () => {
@@ -107,7 +108,7 @@ describe("guardarFc · «Usar» la FC del histórico (solo-vacios)", () => {
     if (!r.ok) return;
     expect(r.tss.estado).toBe("sin_cambio");
     expect(bd.hechas("update", "trainingpeaks_activities")).toHaveLength(0);
-    expect(bd.hechas("update", "strava_activities")).toHaveLength(0);
+    expect(bd.hechas("update", "intervals_activities")).toHaveLength(0);
   });
 
   it("todo lleno (lo puso alguien entre medias): no escribe nada", async () => {

@@ -20,7 +20,7 @@
  *   · `carreras`                ← el modelo de carreras, adaptado a `CarreraMapa`.
  *
  * QUÉ REUSA (y no copia): la forma prevista (`formaPrevista`,
- * lib/strava/metrics.ts, sobre `doctrina-carga.ts`) con la carga del plan
+ * lib/actividades/metrics.ts, sobre `doctrina-carga.ts`) con la carga del plan
  * (`cargaDiariaDelPlan`: lo puesto más la estimación de aquí para lo que falta), el ancla
  * (`resolveStartCtl`),
  * el tope de rampa (`computeRampSeries` → `rampCapPerWeek`), la ventana de cada
@@ -41,7 +41,7 @@
 import { computeRampSeries, resolveStartCtl } from "@/lib/periodization/coach-metrics";
 import { cargaDiariaDelPlan, esEstimada, type EstimacionDelDia, type FuenteDeCarga } from "@/lib/periodization/carga-del-plan";
 import { getISOWeekStart, parseDate, formatDate } from "@/lib/periodization/utils";
-import { formaPrevista, type AnclaDeForma, type PuntoDeForma } from "@/lib/strava/metrics";
+import { formaPrevista, type AnclaDeForma, type PuntoDeForma } from "@/lib/actividades/metrics";
 import { avisosDelMapa } from "./avisos";
 import {
   DEPORTES_DE_RESISTENCIA,

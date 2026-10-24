@@ -1,13 +1,9 @@
+// ESPEJO de entrenos-atleta/lib/actividades/streams.ts — idéntico (24-oct-2026: las dos apps sin Strava, solo intervals.icu y TrainingPeaks). Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * Los STREAMS de una actividad (las series por segundo del reloj), compactados
- * a cubos de 1 s: la forma que se guarda en `streams` del detalle, venga de
- * Strava o de intervals.icu, y la que leen la curva de potencia (MMP), el
- * sparkline y la gráfica del detalle. Puro.
- *
- * Antes vivía dentro del traído de Strava de la app del atleta
- * (`lib/strava/detail.ts`); al llegar intervals.icu se movió aquí para que las
- * dos fuentes compacten IGUAL (UN concepto, UN sitio). Lo llaman ese
- * `detail.ts` y la traída de intervals.icu (`lib/intervals-icu/detalle.ts`).
+ * a cubos de 1 s: la forma que se guarda en `streams` del detalle, y la que
+ * leen la curva de potencia (MMP), el sparkline y la gráfica del detalle.
+ * Puro. Lo llama la traída de intervals.icu (`lib/intervals-icu/detalle.ts`).
  *
  * ES EL MISMO FICHERO EN LAS DOS APPS (cabecera ESPEJO idéntico en
  * entrenos-atleta).
@@ -37,7 +33,7 @@ export interface StreamsCompactos {
   grade_smooth?: number[];
 }
 
-/** Resolución de los cubos, en segundos (1 s: la MMP sale idéntica a la de Strava). */
+/** Resolución de los cubos, en segundos (1 s: la MMP sale a la resolución del reloj). */
 export const CUBO_STREAMS_S = 1;
 
 /**

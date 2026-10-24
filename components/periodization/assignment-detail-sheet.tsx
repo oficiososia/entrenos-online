@@ -149,7 +149,7 @@ interface AssignmentDetailSheetProps {
    */
   escaleras?: EscalerasPorCelda;
   /**
-   * LO HECHO de esta sesión (actividad de Strava emparejada), si la hay. La
+   * LO HECHO de esta sesión (actividad emparejada), si la hay. La
    * vista de semanas lo pasa desde `hechoPorAsignacion`; sin él se enseña solo
    * el estado (hecho / saltado) y el TSS apuntado.
    */

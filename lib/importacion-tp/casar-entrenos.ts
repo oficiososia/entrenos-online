@@ -42,15 +42,14 @@ export interface SesionACasar {
 /** El fichero con la forma de una fila viva (la que trae hora) que mira `emparejarTp`. */
 function grupoDeEntreno(e: EntrenoACasar, i: number): GrupoDeFuentes {
   return {
-    strava: {
-      id: i,
+    intervals: {
+      id: `fichero-${i}`,
       athlete_id: "fichero",
       // La hora no importa: `emparejarTp` solo mira el día de la fila viva.
       start_date_local: `${e.dia}T12:00:00+00:00`,
-      sport_type: e.deporte,
+      type: e.deporte,
       moving_time_s: e.duracionS,
     },
-    intervals: null,
     tp: null,
   };
 }

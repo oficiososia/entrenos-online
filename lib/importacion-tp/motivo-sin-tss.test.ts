@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { computeTSS, type ActivityForTss, type PhysiologyThresholds } from "@/lib/strava/metrics";
+import { computeTSS, type ActivityForTss, type PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { motivoSinTss } from "./motivo-sin-tss";
 
 const NADA: PhysiologyThresholds = { ftpWatts: null, thresholdHr: null, maxHr: null, thresholdPaceSPerKm: null, cssSwimSPer100m: null };
@@ -11,7 +11,6 @@ const sesion = (extra: Partial<ActivityForTss>): ActivityForTss => ({
   averageHeartrate: null,
   weightedAverageWatts: null,
   averageWatts: null,
-  sufferScore: null,
   ...extra,
 });
 

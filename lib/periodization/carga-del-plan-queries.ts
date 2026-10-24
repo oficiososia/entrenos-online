@@ -16,7 +16,7 @@
  * ese trozo salen con `error`: con media carga la forma es falsa, no más baja.
  * Lo llaman `leerMapasDeAtletas` (mapa-temporada/fuente-del-atleta-queries.ts),
  * el mapa del grupo (lib/grupos/mapa-del-grupo-queries.ts) y la tabla de
- * volúmenes del análisis (lib/strava/volumenes-queries.ts).
+ * volúmenes del análisis (lib/carga/volumenes-queries.ts).
  */
 import "server-only";
 

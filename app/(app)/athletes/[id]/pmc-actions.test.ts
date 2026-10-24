@@ -7,7 +7,7 @@
  *  - `@/lib/supabase/server` → fake fluent client con fixture mutable
  *
  * El PMC se calcula AL VUELO desde 2026-10-11 (ya no hay `recomputePmc` ni
- * `athlete_performance_history`): `fetchPmcRange` lee la carga cruda (Strava
+ * `athlete_performance_history`): `fetchPmcRange` lee la carga cruda (actividades
  * + correcciones del entrenador) y calcula las cuatro series.
  */
 
@@ -48,7 +48,7 @@ vi.mock("@/lib/supabase/server", () => ({
 /* -------------------------------------------------------------------------- */
 
 import { fetchPmcRange, upsertActualTss } from "./pmc-actions"
-import { getCtlDeHoy } from "@/lib/strava/metrics-sql"
+import { getCtlDeHoy } from "@/lib/actividades/metrics-sql"
 
 /* -------------------------------------------------------------------------- */
 /* Fixture types                                                               */
@@ -91,10 +91,12 @@ interface HistoryRow {
   source: string
 }
 
-interface StravaRow {
+interface ActividadRow {
+  id: string
   athlete_id: string
+  source: string
   start_date_local: string
-  sport_type: string | null
+  type: string | null
   tss: number | null
   matched_assignment_id: string | null
 }
@@ -102,7 +104,7 @@ interface StravaRow {
 interface Fixture {
   athletes: AthleteRow[]
   assignments: AssignmentRow[]
-  activities: StravaRow[]
+  activities: ActividadRow[]
   history: HistoryRow[]
   upserts: HistoryRow[]
   updates: Array<{
@@ -154,7 +156,7 @@ function makeSupabase(fx: Fixture) {
         return fx.assignments as unknown as Record<string, unknown>[]
       if (table === "athlete_performance_history")
         return fx.history as unknown as Record<string, unknown>[]
-      if (table === "strava_activities")
+      if (table === "intervals_activities")
         return fx.activities as unknown as Record<string, unknown>[]
       return []
     }
@@ -431,16 +433,19 @@ afterEach(() => {
 /* Tests                                                                       */
 /* -------------------------------------------------------------------------- */
 
+let contadorAct = 0
 function act(
   date: string,
   sport: string,
   tss: number | null,
   matched: string | null = null,
-): StravaRow {
+): ActividadRow {
   return {
+    id: `i${++contadorAct}`,
     athlete_id: ATHLETE_OK,
+    source: "GARMIN_CONNECT",
     start_date_local: `${date}T08:00:00Z`,
-    sport_type: sport,
+    type: sport,
     tss,
     matched_assignment_id: matched,
   }
@@ -457,7 +462,7 @@ function dia(
 }
 
 describe("fetchPmcRange — se calcula al vuelo, no se lee de una tabla", () => {
-  it("con Strava y NADA guardado, la serie no es plana (antes hacía falta «Recalcular PMC»)", async () => {
+  it("con actividades y NADA guardado, la serie no es plana (antes hacía falta «Recalcular PMC»)", async () => {
     fixture.activities.push(act(isoBack(3), "Ride", 120), act(isoBack(1), "Run", 60))
 
     const res = await fetchPmcRange(RANGO)
@@ -676,7 +681,7 @@ describe("upsertActualTss", () => {
    * «Corregir» con el campo vacío guardaba `actual_tss = 0` Y marcaba la
    * sesión como completada, y no había ningún control para deshacerlo: el
    * tester tuvo que revertirlo por SQL. Un 0 no es neutro aguas abajo —
-   * `recomputePmc` descarta la actividad de Strava emparejada con una sesión
+   * `recomputePmc` descarta la actividad emparejada con una sesión
    * corregida, así que un cero por accidente BORRA medición real.
    */
   describe("quitar la corrección (actualTss: null)", () => {

@@ -4,7 +4,7 @@
  * El historial vive en la base (`athlete_physiology_history`, migración
  * 20261016150000): cada cambio de `athlete_physiology` deja su foto solo, y el
  * TSS de cada actividad usa la de su día (`getUmbralesPorFecha`,
- * `lib/strava/metrics-sql.ts`). Aquí, lo que la ficha necesita encima de eso:
+ * `lib/actividades/metrics-sql.ts`). Aquí, lo que la ficha necesita encima de eso:
  *
  *   · «vigente desde»: validar la fecha que elige el entrenador
  *     (`comprobarVigenteDesde`, nunca futura) y saber si hay que moverla a un
@@ -17,8 +17,8 @@
  * guardado de la FC (`guardar-fc-core.ts`), `umbrales-con-fecha-core.ts`, la
  * ficha (`app/(app)/athletes/[id]/page.tsx`) y sus componentes.
  */
-import type { PhysiologyThresholds } from "@/lib/strava/metrics";
-import type { FotoDeUmbrales } from "@/lib/strava/metrics-sql";
+import type { PhysiologyThresholds } from "@/lib/actividades/metrics";
+import type { FotoDeUmbrales } from "@/lib/actividades/metrics-sql";
 import { formatNumber, formatPaceValue } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 

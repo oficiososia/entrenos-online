@@ -1,7 +1,7 @@
 /**
  * pmc-rango.ts — LAS CUATRO SERIES DEL PMC en un rango (global, natación,
  * ciclismo y carrera), con el estado del último día y la cobertura, a partir
- * del PMC ENTERO ya calculado (`getAthletePmcCompleto`, lib/strava/metrics-sql.ts).
+ * del PMC ENTERO ya calculado (`getAthletePmcCompleto`, lib/actividades/metrics-sql.ts).
  *
  * Pura: la usan la server action `fetchPmcRange`
  * (`app/(app)/athletes/[id]/pmc-actions.ts`, que lee el PMC) y la página del
@@ -13,7 +13,7 @@
  * `tsb` = CTL − ATL del mismo día, la convención de `computePMC`: la misma
  * cifra que ve el atleta en su app.
  */
-import type { PmcPoint } from "@/lib/strava/metrics"
+import type { PmcPoint } from "@/lib/actividades/metrics"
 
 export interface PmcDayRow {
   date: string

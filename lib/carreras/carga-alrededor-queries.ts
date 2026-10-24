@@ -20,14 +20,14 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
-import { leerCargaDelAtleta, type PmcCompleto } from "@/lib/strava/metrics-sql";
+import { leerCargaDelAtleta, type PmcCompleto } from "@/lib/actividades/metrics-sql";
 import {
   arranqueDelPmc,
   cargaDiaria,
   CTL_WARMUP_DAYS,
   pmcDesdeElArranque,
   type PmcPoint,
-} from "@/lib/strava/metrics";
+} from "@/lib/actividades/metrics";
 import {
   periodoDeCarrera,
   primerDiaNecesario,

@@ -1,6 +1,6 @@
 /**
  * EL CRUCE DE LA PASADA EN SECO — con lo que un atleta YA tiene (sesiones vivas
- * de Strava e intervals.icu, los umbrales de hoy) y las sesiones hechas que
+ * de intervals.icu, los umbrales de hoy) y las sesiones hechas que
  * traen sus ficheros, dice qué pasará ANTES de escribir nada:
  *
  *   · cuántas se FUNDEN con una sesión viva (no cuentan dos veces),
@@ -38,10 +38,10 @@
  * CTL de cero a secas.
  */
 
-import { emparejarTp, entradaTss, fusionar, type GrupoDeFuentes } from "@/lib/actividades/fusion";
+import { emparejarTp, entradaTss, fusionar, type Actividad, type GrupoDeFuentes } from "@/lib/actividades/fusion";
 import { umbralesPorTemporada, type UmbralesDeTemporada } from "@/lib/athletes/umbrales-por-temporada";
-import { sportToDiscipline } from "@/lib/strava/discipline";
-import { computeTSS, type PhysiologyThresholds } from "@/lib/strava/metrics";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
+import { computeTSS, type PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { columnasDeActividad, filaParaLaFusion } from "./actividad-de-fila";
 import type { FilaTp } from "./filas";
 import { motivoSinTss } from "./motivo-sin-tss";
@@ -61,7 +61,7 @@ export interface VivaDelRango {
    * ¿Trae potencia de un potenciómetro (Strava con `device_watts`, o
    * intervals.icu con potencia media)? Solo para la pasada de los ficheros de
    * entreno (`pasada-entrenos.ts`): de esas sesiones la curva ya tiene los
-   * vatios por Strava o intervals.icu. Opcional: sin el dato, no.
+   * vatios por intervals.icu. Opcional: sin el dato, no.
    */
   conPotencia?: boolean;
 }
@@ -74,35 +74,34 @@ export interface DatosDelCruce {
 }
 
 /**
- * El grupo vivo → la `VivaDelRango`, con la MISMA prioridad que `emparejarTp`
- * (Strava antes que intervals.icu).
+ * Una actividad YA leída (`leerActividades`) → la `VivaDelRango`, con lo que
+ * mira `emparejarTp`. Solo las que tienen fila viva (intervals.icu): una que
+ * solo está en TrainingPeaks no es «lo que ya tiene vivo». Lo medido de una
+ * actividad con fila viva sale de esa fila (`TP_RELLENA_MEDIDO`), así que el
+ * día, el deporte y la duración son los que verá la lectura real.
  */
-export function vivaDeGrupo(g: GrupoDeFuentes): VivaDelRango | null {
-  const viva = g.strava ?? g.intervals;
-  if (!viva) return null;
-  // Strava ESTIMA vatios de una salida sin potenciómetro (`device_watts: false`): esa no cuenta.
-  const vatiosIcu = Number(g.intervals?.average_watts ?? 0);
+export function vivaDeActividad(a: Actividad): VivaDelRango | null {
+  if (!a.intervals_id) return null;
+  // Vatios ESTIMADOS (`device_watts: false`) no cuentan como potenciómetro.
+  const vatios = Number(a.average_watts ?? 0);
   return {
-    dia: viva.start_date_local.slice(0, 10),
-    deporte: g.strava?.sport_type ?? g.intervals?.type ?? null,
-    duracionS: g.strava?.moving_time_s ?? g.intervals?.moving_time_s ?? null,
-    conPotencia:
-      g.strava?.device_watts === true ||
-      (!!g.intervals && g.intervals.device_watts !== false && Number.isFinite(vatiosIcu) && vatiosIcu > 0),
+    dia: a.start_date_local.slice(0, 10),
+    deporte: a.sport_type ?? null,
+    duracionS: a.moving_time_s ?? null,
+    conPotencia: a.device_watts !== false && Number.isFinite(vatios) && vatios > 0,
   };
 }
 
 /** Una `VivaDelRango` con la forma de grupo que pide `emparejarTp`. */
 export function grupoDeViva(v: VivaDelRango, i: number): GrupoDeFuentes {
   return {
-    strava: {
-      id: i,
+    intervals: {
+      id: `viva-${i}`,
       athlete_id: "viva",
       start_date_local: `${v.dia}T12:00:00+00:00`,
-      sport_type: v.deporte,
+      type: v.deporte,
       moving_time_s: v.duracionS,
     },
-    intervals: null,
     tp: null,
   };
 }
@@ -190,7 +189,7 @@ export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): Cr
   const previstas: UmbralesDeTemporada[] | null =
     sinUmbrales && tp.length > 0
       ? umbralesPorTemporada({
-          actividades: tp.map((t) => fusionar({ strava: null, intervals: null, tp: t.fuente })),
+          actividades: tp.map((t) => fusionar({ intervals: null, tp: t.fuente })),
           ifTp: new Map(
             tp.flatMap((t) =>
               t.columnas.if_tp != null && sportToDiscipline(t.columnas.sport_type) === "natacion" ? [[t.huella, t.columnas.if_tp] as const] : [],
@@ -215,7 +214,7 @@ export function cruzar(nuevas: readonly SesionNueva[], datos: DatosDelCruce): Cr
     solas++;
 
     // Lo que hará `backfillTssForAthlete`: el TSS de la actividad que va sola.
-    const entrada = entradaTss(fusionar({ strava: null, intervals: null, tp: t.fuente }));
+    const entrada = entradaTss(fusionar({ intervals: null, tp: t.fuente }));
     const umbrales = previstas ? conLaPrevista(base, previstas, t.columnas.workout_day) : base;
     const r = computeTSS(entrada, umbrales);
     if (r.tss == null) {

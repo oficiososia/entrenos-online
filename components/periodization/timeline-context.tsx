@@ -17,7 +17,7 @@ interface TimelineContextValue {
   /** El hueco abierto ahora (para marcar la celda), o `null`. */
   huecoAbierto: { microcycleId: string; date: string } | null;
   /**
-   * Lo HECHO de cada sesión (actividad de Strava emparejada), por id. Viaja
+   * Lo HECHO de cada sesión (actividad emparejada), por id. Viaja
    * por contexto por el mismo motivo que `unreadByAssignment`: solo lo pinta
    * la tarjeta. `{}` = nada emparejado (o no se pudo leer).
    */

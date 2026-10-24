@@ -14,15 +14,13 @@
  *     stroke, mode, equipment, progression, pool_length_m);
  *   - días pasados: ~75% `completed` con RPE / sensación / nota en voz del
  *     atleta, el resto `skipped` o `planned`; días de hoy en adelante: `planned`;
- *   - si un día pasado hay una actividad de Strava de la misma disciplina, se
- *     empareja con el mecanismo REAL de la app: la RPC
- *     `auto_match_activity_to_assignment` (la misma que llama el trigger de
- *     `strava_activities` y `/api/strava/repair` de la app del atleta). Con la
- *     guarda de propiedad de 20261011100500 la RPC sigue abierta a service_role,
- *     que es la clave con la que corre este script.
+ *   - si un día pasado hay una actividad de intervals.icu de la misma
+ *     disciplina, se empareja con el mecanismo REAL de la app: la RPC
+ *     `auto_match_intervals_activity` (la misma que llama el trigger de
+ *     `intervals_activities`). Strava se retiró del producto el 24-oct-2026.
  *
  * Qué NO hace: no crea ni toca objetivos (`athlete_goal_events`), no borra
- * actividades de Strava, no toca nada fuera de periodizaciones `[DEMO]` de este
+ * actividades, no toca nada fuera de periodizaciones `[DEMO]` de este
  * atleta.
  *
  * Modos:
@@ -31,7 +29,7 @@
  *   --apply        crea la demo. Si ya hay una periodización [DEMO] del atleta,
  *                  no hace nada (no duplica): primero --clean.
  *   --clean        borra SOLO lo que cuelga de periodizaciones [DEMO] del atleta
- *                  (hijo primero) y deshace los emparejamientos de Strava.
+ *                  (hijo primero) y deshace los emparejamientos de las actividades.
  *   --clean --apply  rehace: limpia y vuelve a crear.
  *   --hoy=AAAA-MM-DD   ancla la ventana a otro día (por defecto, hoy en Madrid).
  *   --volcar-estructuras=<ruta.json>  escribe las `structure` elegidas en un
@@ -431,15 +429,15 @@ async function clean(sb: Sb, tree: DemoTree, apply: boolean): Promise<void> {
 
   const { data: paired, error: pe } = tree.assignmentIds.length
     ? await sb
-        .from("strava_activities")
+        .from("intervals_activities")
         .select("id, name, matched_assignment_id")
         .eq("athlete_id", ATHLETE_ID)
         .in("matched_assignment_id", tree.assignmentIds)
     : { data: [], error: null };
-  if (pe) throw new Error(`strava_activities: ${pe.message}`);
+  if (pe) throw new Error(`intervals_activities: ${pe.message}`);
   const messages = await countIn(sb, "coach_athlete_messages", "assignment_id", tree.assignmentIds);
 
-  console.log(`   strava_activities emparejadas a deshacer: ${(paired ?? []).length} (no se borran)`);
+  console.log(`   intervals_activities emparejadas a deshacer: ${(paired ?? []).length} (no se borran)`);
   if (messages > 0) {
     console.log(`   coach_athlete_messages que citan asignaciones demo: ${messages} (no se borran; su FK pasa a NULL)`);
   }
@@ -451,7 +449,7 @@ async function clean(sb: Sb, tree: DemoTree, apply: boolean): Promise<void> {
 
   for (const ids of chunk((paired ?? []).map((p) => p.id), 200)) {
     const { error } = await sb
-      .from("strava_activities")
+      .from("intervals_activities")
       .update({ matched_assignment_id: null, manual_pair: false })
       .in("id", ids)
       .eq("athlete_id", ATHLETE_ID);
@@ -480,11 +478,11 @@ interface PlannedAssignment {
   rpe: number | null;
   feeling: Feeling | null;
   feedback: string | null;
-  activity: { id: number; name: string | null; sport: string } | null;
+  activity: { id: string; name: string | null; sport: string } | null;
 }
 
 interface Activity {
-  id: number;
+  id: string;
   name: string | null;
   sport_type: string | null;
   start_date_local: string;
@@ -995,7 +993,7 @@ async function insertarSemanaReal(sb: Sb, microcycleId: string, res: SesionResue
 async function semanaRealEnDemo(
   sb: Sb,
   tree: DemoTree,
-): Promise<{ microId: string; assignmentIds: string[]; paired: number[] }> {
+): Promise<{ microId: string; assignmentIds: string[]; paired: string[] }> {
   let microId: string | null = null;
   for (const ids of chunk(tree.microIds)) {
     const { data, error } = await sb.from("microcycles").select("id").in("id", ids).eq("week_start", SEMANA_REAL_LUNES);
@@ -1011,9 +1009,9 @@ async function semanaRealEnDemo(
   if (aErr) throw new Error(`workout_assignments: ${aErr.message}`);
   const assignmentIds = (as ?? []).map((a) => a.id);
   const { data: acts, error: sErr } = assignmentIds.length
-    ? await sb.from("strava_activities").select("id").eq("athlete_id", ATHLETE_ID).in("matched_assignment_id", assignmentIds)
+    ? await sb.from("intervals_activities").select("id").eq("athlete_id", ATHLETE_ID).in("matched_assignment_id", assignmentIds)
     : { data: [], error: null };
-  if (sErr) throw new Error(`strava_activities: ${sErr.message}`);
+  if (sErr) throw new Error(`intervals_activities: ${sErr.message}`);
   return { microId, assignmentIds, paired: (acts ?? []).map((a) => a.id) };
 }
 
@@ -1022,11 +1020,11 @@ async function sustituirSemanaReal(sb: Sb, tree: DemoTree, res: SesionResuelta[]
   const w = await semanaRealEnDemo(sb, tree);
   console.log(
     `\nSUSTITUYENDO la semana ${SEMANA_REAL_LUNES} de la demo: ${w.assignmentIds.length} asignaciones fuera, ` +
-      `${w.paired.length} actividades de Strava desemparejadas (no se borran)…`,
+      `${w.paired.length} actividades de intervals.icu desemparejadas (no se borran)…`,
   );
   if (w.paired.length > 0) {
     const { error } = await sb
-      .from("strava_activities")
+      .from("intervals_activities")
       .update({ matched_assignment_id: null, manual_pair: false })
       .in("id", w.paired)
       .eq("athlete_id", ATHLETE_ID);
@@ -1090,8 +1088,8 @@ async function main(): Promise<void> {
   const tentativeStart = formatDate(getISOWeekStart(addDays(parseDate(today), -7 * WEEKS_BEFORE)));
   const activities = await fetchAll<Activity>((from, to) =>
     sb
-      .from("strava_activities")
-      .select("id, name, sport_type, start_date_local, matched_assignment_id, manual_pair")
+      .from("intervals_activities")
+      .select("id, name, sport_type:type, start_date_local, matched_assignment_id, manual_pair")
       .eq("athlete_id", ATHLETE_ID)
       .gte("start_date_local", `${tentativeStart}T00:00:00Z`)
       .lt("start_date_local", `${today}T00:00:00Z`)
@@ -1099,7 +1097,7 @@ async function main(): Promise<void> {
       .range(from, to),
   );
   const plan = buildPlan(today, pool, activities);
-  console.log(`Actividades de Strava del atleta en la ventana pasada (${plan.start} → ayer): ${activities.length}`);
+  console.log(`Actividades de intervals.icu del atleta en la ventana pasada (${plan.start} → ayer): ${activities.length}`);
 
   // ── Semana real: sustituye a la inventada de esa semana ──────────────────
   // Se genera la demo entera y DESPUÉS se quita la semana: así el resto de la
@@ -1123,7 +1121,7 @@ async function main(): Promise<void> {
     });
     if (enSemana.length > 0) {
       console.log(
-        `Strava en la semana real: ${enSemana.length} actividad(es) — NO se emparejan (el hecho y el TSS los da TP): ` +
+        `intervals.icu en la semana real: ${enSemana.length} actividad(es) — NO se emparejan (el hecho y el TSS los da TP): ` +
           enSemana.map((a) => `#${a.id} ${a.sport_type}`).join(", "),
       );
     }
@@ -1167,7 +1165,7 @@ async function main(): Promise<void> {
         : i.feedback
           ? `  «${i.feedback}»`
           : "";
-    const act = i.activity ? `  ↔ Strava #${i.activity.id} ${i.activity.sport}` : "";
+    const act = i.activity ? `  ↔ intervals.icu #${i.activity.id} ${i.activity.sport}` : "";
     console.log(
       `  ${i.date} ${DOW[(parseDate(i.date).getUTCDay() + 6) % 7]} ${i.disc.padEnd(8)} ${i.status.padEnd(9)} ${fmtWorkout(i.workout)}${extra}${act}`,
     );
@@ -1188,7 +1186,7 @@ async function main(): Promise<void> {
   console.log(`isValidStructure (esquema de lib/workouts/structure.ts) sobre las elegidas: ${plan.items.length - invalidChosen.length}/${plan.items.length} válidas`);
   if (invalidChosen.length > 0) throw new Error("Hay structure inválidas entre las elegidas.");
   const emparejadas = plan.items.filter((i) => i.activity);
-  console.log(`Emparejamientos Strava previstos: ${emparejadas.length}`);
+  console.log(`Emparejamientos intervals.icu previstos: ${emparejadas.length}`);
   for (const i of emparejadas) console.log(`   ${i.date} ${i.disc} ↔ #${i.activity!.id} «${i.activity!.name ?? ""}»`);
 
   if (semanaReal) {
@@ -1199,7 +1197,7 @@ async function main(): Promise<void> {
       const w = await semanaRealEnDemo(sb, tree);
       console.log(
         `\nLa demo YA existe: --apply SUSTITUIRÍA solo esta semana — borraría sus ${w.assignmentIds.length} asignaciones ` +
-          `(y sus ejercicios de fuerza), desemparejaría ${w.paired.length} actividad(es) de Strava y escribiría las ${semanaReal.length} reales.`,
+          `(y sus ejercicios de fuerza), desemparejaría ${w.paired.length} actividad(es) de intervals.icu y escribiría las ${semanaReal.length} reales.`,
       );
     }
   }
@@ -1312,21 +1310,21 @@ async function main(): Promise<void> {
     // Emparejar con el mecanismo real (la RPC del trigger), solo actividades libres.
     let ok = 0;
     for (const i of emparejadas) {
-      const { error } = await sb.rpc("auto_match_activity_to_assignment", { p_activity_id: i.activity!.id });
+      const { error } = await sb.rpc("auto_match_intervals_activity", { p_activity_id: i.activity!.id });
       if (error) {
         console.warn(`   emparejar #${i.activity!.id}: ${error.message}`);
         continue;
       }
       const expected = created.find((c) => c.scheduled_date === i.date && c.workout_id === i.workout.id);
       const { data: back } = await sb
-        .from("strava_activities")
+        .from("intervals_activities")
         .select("matched_assignment_id")
         .eq("id", i.activity!.id)
         .maybeSingle();
       if (back?.matched_assignment_id && back.matched_assignment_id === expected?.id) ok++;
       else console.warn(`   #${i.activity!.id} quedó emparejada a ${back?.matched_assignment_id ?? "nada"} (esperada ${expected?.id})`);
     }
-    console.log(`   emparejamientos Strava: ${ok}/${emparejadas.length}`);
+    console.log(`   emparejamientos intervals.icu: ${ok}/${emparejadas.length}`);
   } catch (e) {
     console.error("   Fallo a mitad: se retira la periodización recién creada (CASCADE).");
     await sb.from("periodizations").delete().eq("id", per.id);

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { formaDeLaSemana, loHechoDeLaSemana, resumenDeLaSemana } from "./resumen-de-la-semana";
-import { hechoDeLasSemanas, volumenesDelPlan, volumenesVacios, type ActividadDeVolumen } from "@/lib/strava/volumenes";
+import { hechoDeLasSemanas, volumenesDelPlan, volumenesVacios, type ActividadDeVolumen } from "@/lib/carga/volumenes";
 import type { AsignacionConCarga } from "./carga-del-plan";
 
 const LUNES = "2026-10-12";

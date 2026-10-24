@@ -3,7 +3,7 @@
  * de cada atleta, cuántos de sus ficheros casan con una sesión de
  * TrainingPeaks, cuántos traen potencia y se guardarán (su MMP, para la curva
  * de potencia), cuántos ya estaban, de cuántas sesiones la curva ya tiene la
- * potencia por Strava o intervals.icu y cuántos no casan con nada. Sin
+ * potencia por intervals.icu y cuántos no casan con nada. Sin
  * escribir nada.
  *
  * Lo llama la pantalla de importación. Puro: recibe los ficheros ya leídos
@@ -20,7 +20,7 @@
  *     nuevas ya estén guardadas.
  *   · Un mismo fichero en dos ZIP (una copia «(1)», dos descargas que se
  *     solapan) es UNO: mismo comienzo y misma duración.
- *   · «Ya con potencia por Strava o intervals.icu»: la sesión se funde con una
+ *   · «Ya con potencia por intervals.icu»: la sesión se funde con una
  *     viva que trae vatios de potenciómetro (`emparejarTp` con las vivas,
  *     como el cruce). Su MMP se guarda IGUAL —si mañana se borra lo de Strava
  *     (su licencia lo exige al desconectar), la curva no pierde esa salida—,
@@ -106,7 +106,7 @@ export interface EntrenosDeAtleta {
   casan: number;
   /** De los que casan, los que traen potencia (o, una carrera, su ritmo) y se guardarán. */
   aGuardar: number;
-  /** De esos, los de sesiones que ya tienen la potencia por Strava o intervals.icu. */
+  /** De esos, los de sesiones que ya tienen la potencia por intervals.icu. */
   conPotenciaViva: number;
   /** De los que casan, los de una sesión que ya tenía su potencia guardada y no necesita nada de ellos. */
   yaEstaban: number;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cargaDiaria, pmcDesdeElArranque } from "@/lib/strava/metrics";
+import { cargaDiaria, pmcDesdeElArranque } from "@/lib/actividades/metrics";
 import { periodoDeCarrera, primerDiaNecesario, type CarreraDelPmc } from "./carga-alrededor";
 
 function sumarDias(dia: string, n: number): string {

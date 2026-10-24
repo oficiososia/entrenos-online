@@ -21,8 +21,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import type { PmcPoint } from "@/lib/strava/metrics";
-import { getAthletePmcForecast, type PmcCompleto } from "@/lib/strava/metrics-sql";
+import type { PmcPoint } from "@/lib/actividades/metrics";
+import { getAthletePmcForecast, type PmcCompleto } from "@/lib/actividades/metrics-sql";
 import { cargaParaLaPrevision } from "./forma-del-plan";
 import { leerFormaDelPlan } from "./forma-del-plan-queries";
 import { shiftIso } from "./utils";

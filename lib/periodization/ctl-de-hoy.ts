@@ -9,7 +9,7 @@
  * mientras la app del atleta calculaba otro al vuelo. Un DERIVADO guardado sin
  * nadie que lo refresque es un dato falso con fecha escondida.
  *
- * Ahora sale de la serie de `getAthletePmcCompleto` (`lib/strava/metrics-sql.ts`,
+ * Ahora sale de la serie de `getAthletePmcCompleto` (`lib/actividades/metrics-sql.ts`,
  * el mismo fichero en las dos apps; la misma que da `getCtlDeHoy`) y pasa por
  * la compuerta de siempre, `resolveStartCtl`, CON su respaldo (días con carga).
  *
@@ -27,8 +27,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
-import { ctlDeHoyDeLaSerie, type AnclaDeForma, type PmcPoint } from "@/lib/strava/metrics";
-import { getAthletePmcCompleto } from "@/lib/strava/metrics-sql";
+import { ctlDeHoyDeLaSerie, type AnclaDeForma, type PmcPoint } from "@/lib/actividades/metrics";
+import { getAthletePmcCompleto } from "@/lib/actividades/metrics-sql";
 import { resolveStartCtl, type StartCtlUnknownReason } from "./coach-metrics";
 
 // Se acepta el cliente sin tipar de los motores (`SupabaseLike`).
@@ -88,7 +88,7 @@ export function formaDeHoyDeLaSerie(
  * (`null` ahí = la lectura ya falló). Nunca lanza: una excepción es `error`.
  *
  * Es lo que leen la Foto, el mapa de temporada (el del atleta y el del grupo),
- * las señales de riesgo y el análisis para `formaPrevista` (lib/strava/metrics.ts).
+ * las señales de riesgo y el análisis para `formaPrevista` (lib/actividades/metrics.ts).
  */
 export async function formaDeHoy(
   supabase: ClienteDelMotor,

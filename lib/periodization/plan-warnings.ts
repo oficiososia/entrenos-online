@@ -122,7 +122,7 @@ export function replaceWarning<T extends { code: string; message: string }>(
  * Decía «conecta al atleta con Strava… o introduce su CTL actual a mano en su
  * ficha», y se lee en las SEIS pestañas del plan. Comprobado en el repo y en la
  * base: no hay ni un control para conectar Strava en toda la app del coach
- * (`components/strava/` son gráficas y tablas, ni un botón de alta), y no
+ * (`components/carga/` son gráficas y tablas, ni un botón de alta), y no
  * había ningún campo de «CTL actual» en la ficha — `athletes.current_ctl` solo
  * lo escribía `resolveAthleteCtl` (los dos, retirados el 2026-10-11). Empujar hacia Strava además es el camino
  * equivocado: su licencia §5.3 prohíbe usar sus datos con IA/RAG, que es medio

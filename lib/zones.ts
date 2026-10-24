@@ -156,7 +156,7 @@ export const ZONAS_POR_DEPORTE: Readonly<
  * por zona: la usan el TSS planificado desde el reparto de zonas
  * (`computeZoneWeightedTss`, lib/periodization/target-tss.ts), el peso de cada
  * sesión en el reparto del TSS semanal (`zoneIfForSessionWeight`) y el TSS
- * planificado de una estructura (`estimatePlannedTss`, lib/strava/metrics.ts).
+ * planificado de una estructura (`estimatePlannedTss`, lib/actividades/metrics.ts).
  * El exponente (IF² o IF³ en natación) NO va aquí: es `exponenteDelIf`
  * (lib/planning/doctrina-carga.ts).
  *

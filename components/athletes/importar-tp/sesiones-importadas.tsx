@@ -4,7 +4,7 @@
  * LAS SESIONES QUE SE GUARDAN — la barra de progreso mientras se guardan, y una
  * tabla por atleta con lo que pasó (`resumen-por-atleta.ts`): nuevas · ya
  * estaban · duplicadas · actualizadas (por sus .FIT) · días planificados →
- * corpus, y debajo de cada atleta su carga (fundidas con Strava o intervals.icu
+ * corpus, y debajo de cada atleta su carga (fundidas con intervals.icu
  * · con TSS y sin TSS, con su porqué).
  *
  * Lo pinta `resultado-de-crear.tsx` debajo del resultado de crear los atletas.
@@ -172,7 +172,7 @@ export function SesionesImportadas({
                         {a.carga ? (
                           <div data-testid="carga-del-atleta">
                             <p>
-                              {plural(a.carga.fundidas, "fundida", "fundidas")} con Strava o intervals.icu (no cuentan dos veces) ·{" "}
+                              {plural(a.carga.fundidas, "fundida", "fundidas")} con intervals.icu (no cuentan dos veces) ·{" "}
                               {plural(a.carga.solas, "entra sola", "entran solas")}
                               {a.carga.solas > 0
                                 ? `: ${a.carga.conTss.toLocaleString("es-ES")} con TSS y ${(a.carga.solas - a.carga.conTss).toLocaleString("es-ES")} sin TSS`

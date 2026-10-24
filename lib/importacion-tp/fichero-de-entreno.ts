@@ -8,8 +8,8 @@
  *   · su MMP (potencia máxima por duración) y su potencia normalizada (NP)
  *     si trae vatios, y, si es una CARRERA, su mejor tiempo por distancia
  *     (`ritmo`, de la velocidad del reloj): lo ÚNICO que se guarda
- *     (`lib/strava/mmp-guardada.ts`, `lib/strava/potencia-normalizada.ts`,
- *     `ritmoDeRegistrosFit` en `lib/strava/picos-de-carrera.ts`; la NP es la
+ *     (`lib/actividades/mmp-guardada.ts`, `lib/carga/potencia-normalizada.ts`,
+ *     `ritmoDeRegistrosFit` en `lib/carga/picos-de-carrera.ts`; la NP es la
  *     que pide el TSS de bici: el CSV de TrainingPeaks no la trae). La serie
  *     entera no sale del navegador: 12 meses de ficheros son cientos de MB.
  *
@@ -36,7 +36,7 @@
  * ## La MMP, con la MISMA cuenta que la curva
  *
  * La serie de vatios pasa por `compactarStreams` (cubos de 1 s, lo que se hace
- * con los streams de Strava e intervals.icu) y por `computeMmp` (`mmpDeVatios`).
+ * con los streams de intervals.icu) y por `computeMmp` (`mmpDeVatios`).
  * Las pausas no cuentan (no hay muestra: igual que en Strava); una muestra sin
  * vatios cuenta como 0 W (igual que un hueco del stream).
  *
@@ -59,10 +59,10 @@
 import type { ParsedFit } from "fit-file-parser";
 
 import { compactarStreams } from "@/lib/actividades/streams";
-import { sportToDiscipline } from "@/lib/strava/discipline";
-import { mmpDeVatios, type MmpGuardada } from "@/lib/strava/mmp-guardada";
-import { ritmoDeRegistrosFit, type RitmoGuardado } from "@/lib/strava/picos-de-carrera";
-import { potenciaNormalizada } from "@/lib/strava/potencia-normalizada";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
+import { mmpDeVatios, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
+import { ritmoDeRegistrosFit, type RitmoGuardado } from "@/lib/carga/picos-de-carrera";
+import { potenciaNormalizada } from "@/lib/carga/potencia-normalizada";
 import { descomprimirGzip, esGzip, pareceZip } from "@/lib/workouts/tp-zip";
 
 /** Lo que se saca de un fichero de entreno. */

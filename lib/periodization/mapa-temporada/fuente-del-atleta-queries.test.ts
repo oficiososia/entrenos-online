@@ -82,8 +82,8 @@ vi.mock("@/lib/periodization/carga-del-plan-queries", () => ({
     );
   }),
 }));
-vi.mock("@/lib/strava/metrics-sql", async () => {
-  const real = await vi.importActual<typeof import("@/lib/strava/metrics-sql")>("@/lib/strava/metrics-sql");
+vi.mock("@/lib/actividades/metrics-sql", async () => {
+  const real = await vi.importActual<typeof import("@/lib/actividades/metrics-sql")>("@/lib/actividades/metrics-sql");
   return {
     ...real,
     leerCargaDeAtletas: vi.fn(async (_s: unknown, ids: string[]) => {

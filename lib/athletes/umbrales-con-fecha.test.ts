@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { FotoDeUmbrales } from "@/lib/strava/metrics-sql";
+import type { FotoDeUmbrales } from "@/lib/actividades/metrics-sql";
 import {
   cambioPrevio,
   comprobarVigenteDesde,

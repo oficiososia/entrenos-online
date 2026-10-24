@@ -1,10 +1,10 @@
+// ESPEJO de entrenos-atleta/lib/actividades/leer.test.ts — idéntico (24-oct-2026: las dos apps sin Strava, solo intervals.icu y TrainingPeaks). Un arreglo aquí debe llevarse allí (y al revés).
 import { describe, expect, it, vi } from "vitest";
 
 import {
   esFaltaDeEsquema,
   leerActividad,
   leerActividades,
-  leerGruposVivos,
   ultimaActividadPorAtleta,
   type ClienteActividades,
 } from "./leer";
@@ -18,7 +18,6 @@ import {
  * fechas de cada lectura.
  */
 function clienteFalso(opts: {
-  strava?: Array<Record<string, unknown>>;
   intervals?: Array<Record<string, unknown>>;
   tp?: Array<Record<string, unknown>>;
   sinMigracion?: boolean;
@@ -28,13 +27,11 @@ function clienteFalso(opts: {
   const selects: Array<{ tabla: string; sel: string }> = [];
   const ventanas: Array<{ tabla: string; gte: string | null; lte: string | null }> = [];
   const filasDe = (tabla: string) =>
-    tabla === "strava_activities"
-      ? (opts.strava ?? [])
-      : tabla === "intervals_activities"
-        ? (opts.intervals ?? [])
-        : tabla === "trainingpeaks_activities"
-          ? (opts.tp ?? [])
-          : [];
+    tabla === "intervals_activities"
+      ? (opts.intervals ?? [])
+      : tabla === "trainingpeaks_activities"
+        ? (opts.tp ?? [])
+        : [];
   const errorDe = (tabla: string) => {
     if (tabla !== "trainingpeaks_activities") return null;
     if (opts.tpAusente) return { code: "PGRST205", message: "Could not find the table 'public.trainingpeaks_activities'" };
@@ -102,7 +99,6 @@ const icu = {
   moving_time_s: 2400,
   average_heartrate: 150,
   training_load: 40,
-  matched_strava_id: null,
   matched_assignment_id: null,
 };
 
@@ -164,6 +160,14 @@ describe("leerActividades — funciona SIN la migración", () => {
     }
   });
 
+  it("lee SOLO las dos fuentes que quedan: ninguna consulta a otra tabla de actividades", async () => {
+    const { supabase, selects } = clienteFalso({ intervals: [icu] });
+    await leerActividades(supabase, { athleteIds: ["a1"], completa: true, detalle: ["streams"] });
+    expect(new Set(selects.map((s) => s.tabla))).toEqual(new Set(["intervals_activities", "trainingpeaks_activities"]));
+    // Ni una columna de enlace con la fuente retirada.
+    for (const s of selects) expect(s.sel).not.toMatch(/strava/);
+  });
+
   it("sin atletas, ni consulta", async () => {
     const { supabase, selects } = clienteFalso({});
     expect(await leerActividades(supabase, { athleteIds: [] })).toEqual({ ok: true, actividades: [] });
@@ -171,7 +175,7 @@ describe("leerActividades — funciona SIN la migración", () => {
   });
 });
 
-/* --------------------------------------------------- TrainingPeaks (3.ª fuente) */
+/* --------------------------------------------------- TrainingPeaks (2.ª fuente) */
 
 const ID_TP = "tp-1b4e28ba-2fa1-11d2-883f-0016d3cca427";
 const filaTp = {
@@ -185,17 +189,17 @@ const filaTp = {
   rpe: 6,
   tss: 50,
 };
-const stravaDeLaTarde = {
-  id: 77,
+const icuDeLaTarde = {
+  id: "i77",
   athlete_id: "a1",
-  start_date_local: "2026-08-20T18:00:00+00:00",
-  sport_type: "Ride",
+  start_date_local: "2026-08-20T18:00:00",
+  type: "Ride",
   moving_time_s: 3500,
   tss: 60,
   matched_assignment_id: null,
 };
 
-describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
+describe("leerActividades — la segunda fuente, TrainingPeaks", () => {
   it("sin la tabla la lectura FALLA: una fuente que falta no se da por vacía (la migración está aplicada)", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
@@ -207,15 +211,15 @@ describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
     }
   });
 
-  it("lee la tabla y funde su fila con la de Strava del mismo día: UNA actividad, con el RPE de TrainingPeaks", async () => {
-    const { supabase, selects } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
+  it("lee la tabla y funde su fila con la de intervals.icu del mismo día: UNA actividad, con el RPE de TrainingPeaks", async () => {
+    const { supabase, selects } = clienteFalso({ intervals: [icuDeLaTarde], tp: [filaTp] });
     const r = await leerActividades(supabase, { athleteIds: ["a1"] });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(r.actividades).toHaveLength(1);
-    expect(r.actividades[0].id).toBe("77");
+    expect(r.actividades[0].id).toBe("i77");
     expect(r.actividades[0].rpe).toBe(6);
-    expect(r.actividades[0].fuentes).toEqual(["strava", "trainingpeaks"]);
+    expect(r.actividades[0].fuentes).toEqual(["intervals", "trainingpeaks"]);
     // Pide el día (`workout_day`) para casar, y no pide los comentarios en las listas.
     const sel = selects.find((s) => s.tabla === "trainingpeaks_activities")!.sel;
     expect(sel).toContain("workout_day");
@@ -243,19 +247,19 @@ describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
   });
 
   it("para emparejar con ASIGNACIONES no se lee TrainingPeaks (no tiene emparejado con el plan)", async () => {
-    const { supabase, selects } = clienteFalso({ strava: [{ ...stravaDeLaTarde, matched_assignment_id: "wa1" }], tp: [filaTp] });
+    const { supabase, selects } = clienteFalso({ intervals: [{ ...icuDeLaTarde, matched_assignment_id: "wa1" }], tp: [filaTp] });
     const r = await leerActividades(supabase, { athleteIds: ["a1"], asignaciones: ["wa1"] });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     expect(selects.some((s) => s.tabla === "trainingpeaks_activities")).toBe(false);
-    expect(r.actividades.map((a) => a.id)).toEqual(["77"]);
+    expect(r.actividades.map((a) => a.id)).toEqual(["i77"]);
     expect(r.actividades[0].rpe).toBeNull();
   });
 
   it("un fallo de TrainingPeaks se devuelve: media carga sería un CTL falso", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     try {
-      const { supabase } = clienteFalso({ strava: [stravaDeLaTarde], tpFalla: true });
+      const { supabase } = clienteFalso({ intervals: [icuDeLaTarde], tpFalla: true });
       const r = await leerActividades(supabase, { athleteIds: ["a1"] });
       expect(r).toEqual({ ok: false, error: expect.stringContaining("statement timeout") });
     } finally {
@@ -264,19 +268,19 @@ describe("leerActividades — la tercera fuente, TrainingPeaks", () => {
   });
 });
 
-describe("leerActividad — por su id canónico, de cualquiera de las tres fuentes", () => {
+describe("leerActividad — por su id canónico, de cualquiera de las dos fuentes", () => {
   it("«tp-…»: lee la fila de TrainingPeaks y busca su gemela viva en el DÍA ENTERO (no en ±6 h)", async () => {
-    const { supabase, ventanas } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
+    const { supabase, ventanas } = clienteFalso({ intervals: [icuDeLaTarde], tp: [filaTp] });
     const r = await leerActividad(supabase, ID_TP);
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    // La de Strava empezó a las 18:00; TrainingPeaks cae a medianoche: 18 h antes.
-    expect(r.actividad?.id).toBe("77");
+    // La de intervals.icu empezó a las 18:00; TrainingPeaks cae a medianoche: 18 h antes.
+    expect(r.actividad?.id).toBe("i77");
     expect(r.actividad?.trainingpeaks_id).toBe(ID_TP);
     expect(r.actividad?.rpe).toBe(6);
-    const lecturaStrava = ventanas.filter((v) => v.tabla === "strava_activities").at(-1)!;
-    expect(lecturaStrava.gte).toBe("2026-08-20T00:00:00.000Z");
-    expect(lecturaStrava.lte).toBe("2026-08-20T23:59:59.999Z");
+    const lecturaIcu = ventanas.filter((v) => v.tabla === "intervals_activities").at(-1)!;
+    expect(lecturaIcu.gte).toBe("2026-08-20T00:00:00.000Z");
+    expect(lecturaIcu.lte).toBe("2026-08-20T23:59:59.999Z");
   });
 
   it("«tp-…» sin gemela viva: la actividad es la de TrainingPeaks, sin hora", async () => {
@@ -291,21 +295,22 @@ describe("leerActividad — por su id canónico, de cualquiera de las tres fuent
     expect(await leerActividad(supabase, ID_TP)).toEqual({ ok: true, actividad: null });
   });
 
-  it("el id de Strava encuentra también a su gemela de TrainingPeaks, aunque esté a más de 6 h", async () => {
-    const { supabase, ventanas } = clienteFalso({ strava: [stravaDeLaTarde], tp: [filaTp] });
-    const r = await leerActividad(supabase, "77");
+  it("el id de intervals.icu encuentra también a su gemela de TrainingPeaks, aunque esté a más de 6 h", async () => {
+    const { supabase, ventanas } = clienteFalso({ intervals: [icuDeLaTarde], tp: [filaTp] });
+    const r = await leerActividad(supabase, "i77");
     expect(r.ok && r.actividad?.trainingpeaks_id).toBe(ID_TP);
     expect(r.ok && r.actividad?.rpe).toBe(6);
-    // La ventana de la tercera tabla llega a la medianoche del día (18 h antes
+    // La ventana de la tabla de TrainingPeaks llega a la medianoche del día (18 h antes
     // de la salida, fuera de los ±6 h de antes) y cubre el día entero.
     const lecturaTp = ventanas.filter((v) => v.tabla === "trainingpeaks_activities").at(-1)!;
     expect(lecturaTp.gte).toBe("2026-08-20T00:00:00.000Z");
     expect(lecturaTp.lte! >= "2026-08-20T23:59:59.999Z").toBe(true);
   });
 
-  it("un id que no es de ninguna fuente → null, sin consultar", async () => {
+  it("un id que no es de ninguna fuente → null, sin consultar (también uno de solo dígitos, de la fuente retirada)", async () => {
     const { supabase, selects } = clienteFalso({});
     expect(await leerActividad(supabase, "no-es-un-id")).toEqual({ ok: true, actividad: null });
+    expect(await leerActividad(supabase, "16034977123")).toEqual({ ok: true, actividad: null });
     expect(await leerActividad(supabase, "tp-123")).toEqual({ ok: true, actividad: null });
     expect(selects).toHaveLength(0);
   });
@@ -314,7 +319,7 @@ describe("leerActividad — por su id canónico, de cualquiera de las tres fuent
 describe("ultimaActividadPorAtleta — de cualquier fuente", () => {
   it("cuenta TrainingPeaks; la fuente viva del mismo día gana por la hora", async () => {
     const { supabase } = clienteFalso({
-      strava: [{ athlete_id: "a1", start_date_local: "2026-08-20T07:00:00+00:00" }],
+      intervals: [{ athlete_id: "a1", start_date_local: "2026-08-20T07:00:00+00:00" }],
       tp: [
         { athlete_id: "a1", start_date_local: "2026-08-20T00:00:00+00:00" },
         { athlete_id: "a2", start_date_local: "2026-07-01T00:00:00+00:00" },
@@ -325,52 +330,6 @@ describe("ultimaActividadPorAtleta — de cualquier fuente", () => {
     expect(m.get("a2")).toBe("2026-07-01T00:00:00+00:00");
   });
 
-});
-
-describe("leerGruposVivos — las fuentes vivas agrupadas, sin TrainingPeaks (la pasada en seco del importador)", () => {
-  const strava = {
-    id: 5,
-    athlete_id: "a1",
-    start_date_local: "2026-10-01T08:05:00+00:00",
-    sport_type: "Run",
-    moving_time_s: 2400,
-  };
-
-  it("devuelve las filas crudas agrupadas por sesión y NO lee la tabla de TrainingPeaks", async () => {
-    const { supabase, selects } = clienteFalso({
-      strava: [strava],
-      intervals: [icu],
-      tp: [{ id: "tp-x", athlete_id: "a1", workout_day: "2026-10-01", start_date_local: "2026-10-01T00:00:00+00:00" }],
-    });
-    const r = await leerGruposVivos(supabase, { athleteIds: ["a1"], desde: "2026-10-01", hasta: "2026-10-01" });
-    expect(r.ok).toBe(true);
-    if (!r.ok) return;
-    // Strava (08:05) e intervals.icu (08:00) son la misma sesión: UN grupo con las dos filas.
-    expect(r.grupos).toHaveLength(1);
-    expect(r.grupos[0].strava?.id).toBe(5);
-    expect(r.grupos[0].intervals?.id).toBe("i1");
-    expect(r.grupos[0].tp).toBeNull();
-    expect(selects.some((s) => s.tabla === "trainingpeaks_activities")).toBe(false);
-  });
-
-  it("sin atletas no lee nada; un fallo se devuelve (no se pinta como «no hay sesiones»)", async () => {
-    const { supabase, selects } = clienteFalso({});
-    expect(await leerGruposVivos(supabase, { athleteIds: [] })).toEqual({ ok: true, grupos: [] });
-    expect(selects).toHaveLength(0);
-
-    const roto = {
-      from: () => {
-        const api: Record<string, unknown> = {};
-        for (const m of ["select", "in", "gte", "lte", "order", "limit", "range"]) api[m] = () => api;
-        api.then = (ok?: (v: unknown) => unknown) =>
-          Promise.resolve({ data: null, error: { code: "57014", message: "statement timeout" } }).then(ok);
-        return api;
-      },
-    } as unknown as ClienteActividades;
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    const r = await leerGruposVivos(roto, { athleteIds: ["a1"] });
-    expect(r).toEqual({ ok: false, error: "statement timeout" });
-  });
 });
 
 describe("leerActividades — paginar con empates no repite ni pierde filas", () => {

@@ -18,8 +18,8 @@ import {
   ctlDeHoyDeLaSerie,
   pmcDesdeElArranque,
   type PmcPoint,
-} from "@/lib/strava/metrics";
-import { leerCargaDeAtletas } from "@/lib/strava/metrics-sql";
+} from "@/lib/actividades/metrics";
+import { leerCargaDeAtletas } from "@/lib/actividades/metrics-sql";
 import {
   ultimaActividadPorAtleta,
 } from "@/lib/actividades/leer";
@@ -95,8 +95,8 @@ function weeksUntil(eventDateIso: string, todayIsoStr: string): number {
 /* ---------- Batch helpers (1 query each, for ALL athletes) ---------- */
 
 /**
- * La fecha de la última actividad de cada atleta, de cualquier fuente (Strava
- * o intervals.icu): `ultimaActividadPorAtleta`, lib/actividades/leer.ts.
+ * La fecha de la última actividad de cada atleta, de cualquier fuente
+ * (intervals.icu o TrainingPeaks): `ultimaActividadPorAtleta`, lib/actividades/leer.ts.
  */
 async function batchLastActivity(
   supabase: SC,
@@ -239,7 +239,7 @@ interface PmcDelRoster {
 /**
  * El PMC de todo el roster en un lote, con LA MISMA carga, EWMA y arranque que
  * la ficha, el motor y la app del atleta (`leerCargaDeAtletas` +
- * `cargaDiaria` + `pmcDesdeElArranque`, lib/strava): el CTL que pinta el
+ * `cargaDiaria` + `pmcDesdeElArranque`, lib/carga): el CTL que pinta el
  * dashboard es el mismo número que el de la ficha. Antes este lote tenía su
  * propio cálculo (solo Strava, sin las correcciones del entrenador, otra
  * alpha y otro arranque).

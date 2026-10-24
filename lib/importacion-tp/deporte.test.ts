@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { sportToDiscipline } from "@/lib/strava/discipline";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
 import { familiaDeporte } from "@/lib/actividades/fusion";
 import { DEPORTE_GENERICO, deporteDeTp } from "./deporte";
 

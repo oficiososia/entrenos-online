@@ -1,7 +1,7 @@
 /**
  * LA CARGA DE LO IMPORTADO (F2b) — tras guardar las sesiones de un atleta,
  * calcula NUESTRO TSS de las que van solas y cuenta qué pasó: cuántas se
- * fundieron con Strava o intervals.icu, cuántas tienen TSS y cuántas no, y por
+ * fundieron con intervals.icu, cuántas tienen TSS y cuántas no, y por
  * qué.
  *
  * Lo llama `guardarSesionesAction` con el ÚLTIMO trozo de cada atleta. Recibe el
@@ -34,8 +34,8 @@ import { entradaTss } from "@/lib/actividades/fusion";
 import { leerActividades, leerTodas, type ClienteActividades } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
-import { backfillTssForAthlete } from "@/lib/strava/metrics-backfill";
-import { getAthleteThresholds } from "@/lib/strava/metrics-sql";
+import { backfillTssForAthlete } from "@/lib/actividades/metrics-backfill";
+import { getAthleteThresholds } from "@/lib/actividades/metrics-sql";
 import { motivoSinTss } from "./motivo-sin-tss";
 import { comprobarDestino } from "./sesiones-core";
 
@@ -44,7 +44,7 @@ type Cliente = SupabaseClient<Database>;
 export interface ResultadoCarga {
   /** Sesiones de esta importación que el atleta tiene guardadas (todos los trozos). */
   guardadas: number;
-  /** Se funden con una actividad de Strava o intervals.icu: cuentan una vez, con lo medido por ella. */
+  /** Se funden con una actividad de intervals.icu: cuentan una vez, con lo medido por ella. */
   fundidas: number;
   /** Van solas: su representante es la de TrainingPeaks. */
   solas: number;
@@ -119,7 +119,7 @@ export async function calcularCarga(
   const motivos = new Map<string, number>();
   for (const a of lectura.actividades) {
     if (a.trainingpeaks_id === null || !ids.has(a.trainingpeaks_id)) continue;
-    if (a.strava_id !== null || a.intervals_id !== null) {
+    if (a.intervals_id !== null) {
       fundidas++;
       continue;
     }
