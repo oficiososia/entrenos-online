@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { computeMmp } from "./mmp";
-import { combinarMmp, leerMmpGuardada, mmpDeVatios } from "./mmp-guardada";
+import { combinarMmp, leerMmpGuardada, mmpDeVatios, VENTANAS_DE_PICOS_S } from "./mmp-guardada";
 
 const constante = (w: number, s: number) => Array.from({ length: s }, () => w);
 
@@ -10,8 +10,9 @@ describe("mmpDeVatios — la serie a 1 s → lo que se guarda", () => {
     const watts = [...constante(200, 300), ...constante(300, 300)];
     const guardada = mmpDeVatios(watts);
     expect(guardada).toEqual({ "5": 300, "10": 300, "30": 300, "60": 300, "120": 300, "300": 300, "600": 250 });
-    // Idéntica a lo que da computeMmp sobre el mismo stream.
-    const directa = computeMmp([{ activity_id: "x", start_date_local: "", bucket_s: 1, watts }]);
+    // Idéntica a lo que da computeMmp sobre el mismo stream y las mismas
+    // ventanas (las de siempre de `mmp.ts` no son las mismas en las dos apps).
+    const directa = computeMmp([{ activity_id: "x", start_date_local: "", bucket_s: 1, watts }], [...VENTANAS_DE_PICOS_S]);
     for (const p of directa.filter((x) => x.max_watts > 0)) expect(guardada?.[String(p.duration_s)]).toBe(p.max_watts);
   });
 

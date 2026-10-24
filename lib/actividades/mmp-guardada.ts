@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/actividades/mmp-guardada.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * LA MMP GUARDADA — la potencia máxima por duración de UNA actividad, ya
  * calculada, para cuando no se guarda su serie de vatios.

@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/carga/picos-de-carrera.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * LOS PICOS DE CARRERA — el mejor tiempo por DISTANCIA (400 m, 1 km, 5 km,
  * 10 km, media, maratón…), la «Peaks - Pace: Run» de TrainingPeaks en el eje

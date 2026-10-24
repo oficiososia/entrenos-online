@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/carga/ejes-de-grafica.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * LOS EJES DE LAS GRÁFICAS DE CARGA — lo puro: escalas con números redondos y
  * las marcas de fecha del eje X. Lo usan `components/carga/pmc-chart.tsx`,
