@@ -62,7 +62,7 @@ import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { leerMmpGuardada, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
-import type { RitmoGuardado } from "@/lib/carga/picos-de-carrera";
+import type { RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { CUENTA_DE_ENTRENOS_VACIA, type CuentaDeEntrenos, type ResultadoGuardarEntrenos } from "./entrenos";
 import { insertarSinPisar, type ResultadoInsertar } from "./insertar-sin-pisar";
@@ -80,7 +80,7 @@ const IDS_POR_CONSULTA = 100;
 /* ------------------------------------------------------------------ */
 
 /** Las sesiones de TrainingPeaks de un atleta entre dos días (incluidos), paginando. */
-async function sesionesDelRango(
+export async function sesionesDelRango(
   supabase: Cliente,
   atletaId: string,
   desde: string,

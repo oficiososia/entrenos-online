@@ -37,6 +37,7 @@
  *          semanas creadas por `asegurarSemanas`; los de días ya pasados,
  *          hechos, con su actividad de TrainingPeaks inventada
  *          (`tp_importaciones` + `trainingpeaks_activities`): así la tabla de
+<<<<<<< HEAD
  *          volúmenes y el resumen de la semana tienen «hecho».
  *   3. ATLETAS CON USUARIO (para la APP DEL ATLETA): Carla y Ana reciben un
  *      correo `.test` (`carla.prueba@entrenos.test`, `ana.prueba@entrenos.test`)
@@ -56,6 +57,18 @@
  *      ficha, sus entrenos y su lesión (`fn_mis_lesiones`, sin las notas del
  *      entrenador), escribe su feedback, su dolor y sus mensajes, y no puede ni
  *      leer ni escribir los de otro atleta.
+=======
+ *          volúmenes y el resumen de la semana tienen «hecho»;
+ *        · tres actividades de intervals.icu de Ana con su SERIE inventada
+ *          (`sembrarActividadesConSerie`): una carrera y una salida en bici con
+ *          traza GPS (bucles geométricos alrededor de un punto inventado, con
+ *          cuesta y vueltas) y una de piscina sin GPS: el detalle de la
+ *          actividad tiene así mapa, perfil, parciales, vueltas, largos, marcas
+ *          y clima. Idempotente, y también en una cuenta ya creada.
+ *   3. Comprueba la RLS COMO ESE USUARIO: solo ve lo suyo, no ve el grupo ni el
+ *      atleta del entrenador real, no puede escribir la biblioteca compartida
+ *      ni cambiarse el rol.
+>>>>>>> 6bd0e15c (feat(actividades): el detalle sin Strava — mapa, altitud, parciales, vueltas, largos, marcas y clima desde la serie del reloj)
  *
  * Modos:
  *   (por defecto)    ENSAYO EN SECO: dice qué haría. No escribe nada.
@@ -89,7 +102,8 @@ import path from "node:path";
 
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
-import type { Database } from "@/lib/database.types";
+import type { Database, Json } from "@/lib/database.types";
+import { compactarStreams } from "@/lib/actividades/streams";
 import { crearGrupo, guardarHerenciaDelGrupo } from "@/lib/grupos/grupos-escritura";
 import { aplicarPlanDelGrupo, crearPlanDelGrupo, ponerHueco } from "@/lib/grupos/plan-del-grupo-escritura";
 import { cargarTraducciones } from "@/lib/grupos/plan-del-grupo-queries";
@@ -698,6 +712,179 @@ async function sembrar(sb: Sb, uid: string, hoy: string): Promise<void> {
   console.log(`   Libres «de TP» con distancia: ${libres} (${hechas} hechos, con su actividad de TP inventada)`);
 }
 
+// ─── Actividades con serie (el detalle: mapa, parciales, clima) ─────────────
+
+/** Ids de intervals.icu INVENTADOS (los reales no llegan a 12 cifras): no chocan con ninguno. */
+const IDS_CON_SERIE = { carrera: "i990000000001", bici: "i990000000002", piscina: "i990000000003" } as const;
+
+/** Un punto INVENTADO de la meseta: el centro de un bucle geométrico, no la casa de nadie. */
+const CENTRO: readonly [number, number] = [40.45, -3.83];
+
+type Compactos = NonNullable<ReturnType<typeof compactarStreams>>;
+
+/**
+ * La serie de un bucle INVENTADO: `segundos` a velocidad `v(t)` sobre una
+ * elipse de semiejes `rx`,`ry` m alrededor de `CENTRO`, con una cuesta de
+ * `cuesta` m por vuelta, y la FC, los vatios y la cadencia que se le pasen.
+ */
+function serieDeBucle(o: {
+  segundos: number;
+  v: (t: number) => number;
+  rx: number;
+  ry: number;
+  cuesta: number;
+  fc: (t: number) => number;
+  vatios?: (t: number) => number;
+  cadencia?: (t: number) => number;
+}): Compactos {
+  const perimetro = Math.PI * (3 * (o.rx + o.ry) - Math.sqrt((3 * o.rx + o.ry) * (o.rx + 3 * o.ry)));
+  const col = { time: [] as number[], distance: [] as number[], velocity_smooth: [] as number[], lat: [] as number[], lng: [] as number[], altitude: [] as number[], heartrate: [] as number[], watts: [] as number[], cadence: [] as number[] };
+  let d = 0;
+  for (let t = 0; t <= o.segundos; t++) {
+    const v = o.v(t);
+    if (t > 0) d += v;
+    const ang = (2 * Math.PI * d) / perimetro;
+    col.time.push(t);
+    col.distance.push(+d.toFixed(1));
+    col.velocity_smooth.push(v);
+    col.lat.push(CENTRO[0] + ((o.ry * Math.sin(ang)) / 6_371_000) * (180 / Math.PI));
+    col.lng.push(CENTRO[1] + ((o.rx * (1 - Math.cos(ang))) / (6_371_000 * Math.cos((CENTRO[0] * Math.PI) / 180))) * (180 / Math.PI));
+    col.altitude.push(+(690 + (o.cuesta / 2) * (1 - Math.cos(ang)) + Math.sin(t / 7) * 0.4).toFixed(1));
+    col.heartrate.push(Math.round(o.fc(t)));
+    if (o.vatios) col.watts.push(Math.round(o.vatios(t)));
+    if (o.cadencia) col.cadence.push(Math.round(o.cadencia(t)));
+  }
+  const { watts, cadence, ...resto } = col;
+  return compactarStreams({ ...resto, ...(o.vatios ? { watts } : {}), ...(o.cadencia ? { cadence } : {}) })!;
+}
+
+/** Las vueltas (con la forma de `intervalosComoVueltas`) de trozos iguales de la serie. */
+function vueltasDe(st: Compactos, cuantas: number) {
+  const n = st.sampled_at_s.length;
+  return Array.from({ length: cuantas }, (_, k) => {
+    const a = Math.floor((k * (n - 1)) / cuantas);
+    const b = Math.floor(((k + 1) * (n - 1)) / cuantas);
+    const tiempo = st.sampled_at_s[b] - st.sampled_at_s[a];
+    const dist = st.distance![b] - st.distance![a];
+    const media = (xs?: number[]) => (xs ? Math.round(xs.slice(a + 1, b + 1).reduce((x, y) => x + y, 0) / (b - a)) : null);
+    return {
+      lap_index: k + 1,
+      name: `Vuelta ${k + 1}`,
+      distance: Math.round(dist),
+      moving_time: tiempo,
+      elapsed_time: tiempo,
+      average_speed: +(dist / tiempo).toFixed(3),
+      average_heartrate: media(st.heartrate),
+      average_watts: media(st.watts),
+      start_index: a,
+      end_index: b,
+    };
+  });
+}
+
+/** Las filas (actividad + detalle) de las actividades con serie de un atleta. Pura: sin red ni base. */
+function actividadesConSerie(athleteId: string, hoy: string): Array<{ actividad: Record<string, unknown>; detalle: Record<string, unknown> }> {
+  const ruido = (t: number, k: number) => Math.sin(t / k) + Math.sin(t / (k * 3.1));
+  const cambio = (t: number) => (t > 1200 && t < 1500) || (t > 2200 && t < 2500);
+
+  // Carrera: ~10 km en 52 min con dos cambios de ritmo; bucle de ~2,6 km con 25 m de cuesta; cuatro vueltas.
+  const carrera = serieDeBucle({
+    segundos: 3120,
+    v: (t) => (cambio(t) ? 3.9 : 3.2 + 0.08 * ruido(t, 40)),
+    rx: 520,
+    ry: 310,
+    cuesta: 25,
+    fc: (t) => 128 + Math.min(22, t / 90) + (cambio(t) ? 12 : 0) + 2 * ruido(t, 25),
+  });
+  // Bici: ~41 km en 1 h 25 min; bucle de ~13,6 km con 120 m de puerto; tres vueltas.
+  const bici = serieDeBucle({
+    segundos: 5100,
+    v: (t) => 8.1 + 1.6 * Math.cos((2 * Math.PI * t) / 1700) + 0.3 * ruido(t, 30),
+    rx: 2600,
+    ry: 1700,
+    cuesta: 120,
+    fc: (t) => 135 + 10 * Math.sin((2 * Math.PI * t) / 1700 + Math.PI) + 3 * ruido(t, 20),
+    vatios: (t) => Math.max(0, 205 + 55 * Math.sin((2 * Math.PI * t) / 1700 + Math.PI) + 25 * ruido(t, 9)),
+    cadencia: (t) => 86 + 4 * ruido(t, 15),
+  });
+  // Piscina: 1.500 m en piscina de 25, en 15 vueltas de 100 m (sin GPS: sin mapa).
+  const vueltasPiscina = Array.from({ length: 15 }, (_, k) => ({
+    lap_index: k + 1,
+    name: `100 m · ${k + 1}`,
+    distance: 100,
+    moving_time: 104 + (k % 3) * 3,
+    average_speed: +(100 / (104 + (k % 3) * 3)).toFixed(3),
+    average_heartrate: 138 + (k % 4),
+    total_strokes: 68 + (k % 3) * 2,
+  }));
+  const tPiscina = vueltasPiscina.reduce((a, v) => a + v.moving_time, 0);
+
+  const filas = [
+    { id: IDS_CON_SERIE.carrera, type: "Run", name: "Rodaje con cambios (prueba)", dia: shiftIso(hoy, -2), hora: "07:30", st: carrera as Compactos | null, vueltas: vueltasDe(carrera, 4) as unknown[], pool: null as number | null, desnivel: 100 as number | null },
+    { id: IDS_CON_SERIE.bici, type: "Ride", name: "Salida con puerto (prueba)", dia: shiftIso(hoy, -3), hora: "08:15", st: bici, vueltas: vueltasDe(bici, 3), pool: null, desnivel: 360 },
+    { id: IDS_CON_SERIE.piscina, type: "Swim", name: "Piscina 1.500 (prueba)", dia: shiftIso(hoy, -4), hora: "19:00", st: null, vueltas: vueltasPiscina, pool: 25, desnivel: null },
+  ];
+  const media = (xs?: number[]) => (xs && xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null);
+  return filas.map((f) => {
+    const st = f.st;
+    const n = st ? st.sampled_at_s.length - 1 : 0;
+    const distancia = st ? st.distance![n] : 1500;
+    const tiempo = st ? st.sampled_at_s[n] : tPiscina;
+    return {
+      actividad: {
+        id: f.id,
+        athlete_id: athleteId,
+        source: "GARMIN_CONNECT",
+        external_id: `prueba-${f.id}`,
+        start_date: new Date(`${f.dia}T${f.hora}:00+02:00`).toISOString(),
+        start_date_local: `${f.dia}T${f.hora}:00`,
+        type: f.type,
+        name: f.name,
+        distance_m: Math.round(distancia),
+        moving_time_s: tiempo,
+        elapsed_time_s: tiempo,
+        average_speed: +(distancia / tiempo).toFixed(3),
+        average_heartrate: st ? media(st.heartrate) : 139,
+        max_heartrate: st?.heartrate ? Math.max(...st.heartrate) : 152,
+        average_watts: media(st?.watts),
+        total_elevation_gain: f.desnivel,
+        pool_length: f.pool,
+        trainer: false,
+        has_heartrate: true,
+        device_name: "Reloj de prueba",
+        lap_count: f.vueltas.length,
+      },
+      detalle: { activity_id: f.id, streams: st ?? null, laps: f.vueltas },
+    };
+  });
+}
+
+async function sembrarActividadesConSerie(sb: Sb, uid: string, hoy: string): Promise<void> {
+  const { data: ana, error: aErr } = await sb.from("athletes").select("id").eq("coach_id", uid).eq("first_name", "Ana").maybeSingle();
+  if (aErr) throw new Error(`leer a Ana: ${aErr.message}`);
+  if (!ana) {
+    console.log("   sin Ana (prueba): no se siembran las actividades con serie.");
+    return;
+  }
+  const { data: ya, error: yErr } = await sb.from("intervals_activities").select("id").in("id", Object.values(IDS_CON_SERIE));
+  if (yErr) throw new Error(`leer sus actividades de intervals.icu: ${yErr.message}`);
+  const estan = new Set((ya ?? []).map((x) => (x as { id: string }).id));
+  if (estan.size === Object.keys(IDS_CON_SERIE).length) {
+    console.log("   actividades con serie: ya estaban (no se tocan).");
+    return;
+  }
+  for (const { actividad, detalle } of actividadesConSerie((ana as { id: string }).id, hoy)) {
+    if (estan.has(actividad.id as string)) continue;
+    const { error: e1 } = await sb.from("intervals_activities").insert(actividad as never);
+    if (e1) throw new Error(`actividad ${actividad.id}: ${e1.message}`);
+    const { error: e2 } = await sb
+      .from("intervals_activity_details")
+      .upsert({ ...(detalle as { activity_id: string }), streams: detalle.streams as Json, laps: detalle.laps as Json, updated_at: new Date().toISOString() }, { onConflict: "activity_id" });
+    if (e2) throw new Error(`detalle de ${actividad.id}: ${e2.message}`);
+  }
+  console.log(`   actividades con serie de Ana: ${Object.values(IDS_CON_SERIE).join(", ")} (carrera y bici con GPS inventado; piscina sin GPS)`);
+}
+
 // ─── Comprobación de la RLS (como el usuario) ───────────────────────────────
 
 async function comprobarRls(sb: Sb, adm: Sb, uid: string): Promise<boolean> {
@@ -1051,6 +1238,7 @@ async function main(): Promise<void> {
     }
     const inicio = inicioDelPlan(HOY);
     console.log(`Plan: Base 6 sem (mini semana de ${MINI_SEMANA_BASE().length} sesiones) + Construcción 4 sem, desde ${inicio}; huecos en las 2 primeras semanas (${HUECOS_DE_LA_SEMANA.length}/semana) y «Aplicar»`);
+    console.log(`Actividades con serie de Ana (intervals.icu, inventadas): ${Object.values(IDS_CON_SERIE).join(", ")}`);
     console.log(`Libres «de TP» con distancia: semanas del ${shiftIso(lunesDe(HOY), -14)}, ${shiftIso(lunesDe(HOY), -7)} y ${lunesDe(HOY)}; lo anterior a hoy, hecho con su actividad de TP`);
     for (const a of ATLETAS_CON_USUARIO) {
       const ua = await buscarUsuario(adm, a.email);
@@ -1066,8 +1254,12 @@ async function main(): Promise<void> {
   console.log(`   usuario ${u.creado ? "creado" : "reutilizado"}: ${u.id} (credenciales en .env.local: ${ENV_EMAIL} / ${ENV_PASSWORD})`);
   const { sb, uid } = await clienteDeLaCuenta(EMAIL, u.password);
   await sembrar(sb, uid, HOY);
+<<<<<<< HEAD
   console.log("\nAtletas con usuario (app del atleta):");
   const atletas = await asegurarAtletasConUsuario(adm, sb, uid);
+=======
+  await sembrarActividadesConSerie(sb, uid, HOY);
+>>>>>>> 6bd0e15c (feat(actividades): el detalle sin Strava — mapa, altitud, parciales, vueltas, largos, marcas y clima desde la serie del reloj)
   console.log("\nRLS, como la cuenta de prueba:");
   const ok = await comprobarRls(sb, adm, uid);
   console.log("\nRLS, como los atletas de prueba:");

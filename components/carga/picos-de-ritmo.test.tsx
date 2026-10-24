@@ -10,7 +10,8 @@ import { describe, expect, it } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 
 import { fmtTiempoDePico, PicosDeRitmo } from "./picos-de-ritmo";
-import { DISTANCIAS_DE_PICOS_M, type CurvaDeRitmo } from "@/lib/carga/picos-de-carrera";
+import { type CurvaDeRitmo } from "@/lib/carga/picos-de-carrera";
+import { DISTANCIAS_DE_PICOS_M } from "@/lib/actividades/mejores-marcas";
 
 function curva(tiempos: Record<number, number>, extra: Partial<CurvaDeRitmo> = {}): CurvaDeRitmo {
   return {

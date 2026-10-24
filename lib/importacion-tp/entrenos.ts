@@ -19,6 +19,7 @@
  */
 
 import type { EntrenoAEnviar } from "./pasada-entrenos";
+import type { DetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
 
 /** Cuánto se ha guardado (y si falla, lo que SÍ llegó a escribirse: se puede deshacer). */
 export interface CuentaDeEntrenos {
@@ -43,12 +44,26 @@ export type ResultadoGuardarEntrenos = ({ ok: true } & CuentaDeEntrenos) | ({ ok
 /** Ficheros por llamada (cada uno, ~150 bytes: 2.000 son ~300 KB, lejos del MB de un server action). */
 export const ENTRENOS_POR_LLAMADA = 2000;
 
+/**
+ * Ficheros por llamada del DETALLE (mapa, parciales…; `detalles-core.ts`), por
+ * días enteros: cada detalle son unos KB y el cuerpo de una server action, 1 MB.
+ */
+export const DETALLES_POR_LLAMADA = 20;
+
+/** Un fichero tal como viaja para el detalle: lo que casa con su sesión y su detalle (o `null`). */
+export interface EntrenoConDetalle {
+  dia: string;
+  deporte: string | null;
+  duracionS: number | null;
+  detalle: DetalleReconstruido | null;
+}
+
 /** Los entrenos en llamadas de como mucho `max`, por días ENTEROS y en orden de día. */
-export function trocearEntrenos(entrenos: readonly EntrenoAEnviar[], max = ENTRENOS_POR_LLAMADA): EntrenoAEnviar[][] {
-  const porDia = new Map<string, EntrenoAEnviar[]>();
+export function trocearEntrenos<T extends Pick<EntrenoAEnviar, "dia">>(entrenos: readonly T[], max = ENTRENOS_POR_LLAMADA): T[][] {
+  const porDia = new Map<string, T[]>();
   for (const e of [...entrenos].sort((a, b) => a.dia.localeCompare(b.dia))) porDia.set(e.dia, [...(porDia.get(e.dia) ?? []), e]);
-  const llamadas: EntrenoAEnviar[][] = [];
-  let actual: EntrenoAEnviar[] = [];
+  const llamadas: T[][] = [];
+  let actual: T[] = [];
   for (const del of porDia.values()) {
     if (actual.length > 0 && actual.length + del.length > max) {
       llamadas.push(actual);

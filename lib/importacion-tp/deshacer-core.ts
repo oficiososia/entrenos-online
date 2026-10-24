@@ -104,6 +104,7 @@ import { restaurarPertenencias } from "@/lib/grupos/grupos-escritura";
 import type { PertenenciaCruda } from "@/lib/grupos/grupos";
 import { errorDeImportaciones } from "./importaciones";
 import { borrarCompeticiones } from "./competiciones-core";
+import { borrarDetalles } from "./detalles-core";
 import { borrarPotencias } from "./entrenos-core";
 import { borrarPlanificadas } from "./planificadas-core";
 import { registrarError } from "@/lib/errores-registro";
@@ -315,6 +316,9 @@ export async function deshacerImportacion(
   const potencias = await borrarPotencias(supabase, coachId, importacionId);
   if (!potencias.ok) return { ok: false, error: `${potencias.error} No se ha borrado ningún atleta.` };
   const potenciasBorradas = potencias.borradas;
+  // … y su detalle (mapa, parciales): se iría igual en cascada con la importación, pero la importación se queda (deshecha).
+  const detalles = await borrarDetalles(supabase, coachId, importacionId);
+  if (!detalles.ok) return { ok: false, error: `${detalles.error} No se ha borrado ningún atleta.` };
 
   // 3 · Las sesiones de TrainingPeaks que guardó (también las de atletas que ya existían).
   const sesiones = await borrarSesiones(supabase, coachId, importacionId);

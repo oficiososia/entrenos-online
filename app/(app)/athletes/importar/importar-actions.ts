@@ -45,12 +45,14 @@ import { calcularCarga, type ResultadoCarga } from "@/lib/importacion-tp/carga-c
 import { guardarCompeticiones, type ResultadoGuardarCompeticiones } from "@/lib/importacion-tp/competiciones-core";
 import { leerCruce, type ResultadoCruce } from "@/lib/importacion-tp/cruce-core";
 import { deshacerImportacion, type ResultadoDeshacer } from "@/lib/importacion-tp/deshacer-core";
-import { CUENTA_DE_ENTRENOS_VACIA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEntrenos } from "@/lib/importacion-tp/entrenos";
+import { CUENTA_DE_ENTRENOS_VACIA, DETALLES_POR_LLAMADA, ENTRENOS_POR_LLAMADA, type ResultadoGuardarEntrenos } from "@/lib/importacion-tp/entrenos";
 import { guardarEntrenos } from "@/lib/importacion-tp/entrenos-core";
+import { guardarDetalles, type ResultadoGuardarDetalles } from "@/lib/importacion-tp/detalles-core";
+import { leerDetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
 import { calcularUmbralesDelImportado, type ResultadoUmbralesDelImportado } from "@/lib/importacion-tp/umbrales-core";
 import type { EntrenoAEnviar } from "@/lib/importacion-tp/pasada-entrenos";
 import { leerMmpGuardada } from "@/lib/actividades/mmp-guardada";
-import { leerRitmoGuardado } from "@/lib/carga/picos-de-carrera";
+import { leerRitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { CUENTA_VACIA, type ResultadoGuardarAccion } from "@/lib/importacion-tp/sesiones";
 import { guardarSesiones } from "@/lib/importacion-tp/sesiones-core";
 
@@ -256,6 +258,54 @@ export async function guardarEntrenosAction(
   }
   const supabase = await createClient();
   return guardarEntrenos(supabase, user.id, valida.data.importacionId, valida.data.atletaId, conMmp);
+}
+
+/* ------------------------------------------------------------------ */
+/* El detalle de los ficheros de entreno (mapa, parciales…)            */
+/* ------------------------------------------------------------------ */
+
+const entradaDetalles = z.object({
+  importacionId: z.uuid(),
+  atletaId: z.uuid(),
+  // La pantalla parte por días enteros en trozos de `DETALLES_POR_LLAMADA`; un día con más va solo.
+  entrenos: z
+    .array(
+      z.object({
+        dia,
+        deporte: z.string().max(40).nullable(),
+        duracionS: z.number().int().min(0).max(7 * 86_400).nullable(),
+        detalle: z.unknown(),
+      }),
+    )
+    .min(1)
+    .max(DETALLES_POR_LLAMADA * 10),
+});
+
+/**
+ * Guarda el detalle reconstruido de los ficheros de entreno de UN atleta en
+ * las sesiones con que casan (`detalles-core.ts`). Va DESPUÉS de la potencia y
+ * es accesorio: sin la migración, `sinTabla`. Lo que no tenga la forma
+ * (`leerDetalleReconstruido`) viaja como «sin detalle» (sigue ocupando su
+ * sesión al casar).
+ */
+export async function guardarDetallesAction(
+  importacionId: string,
+  atletaId: string,
+  entrenos: Array<{ dia: string; deporte: string | null; duracionS: number | null; detalle: unknown }>,
+): Promise<ResultadoGuardarDetalles> {
+  const user = await requireUser();
+  const valida = entradaDetalles.safeParse({ importacionId, atletaId, entrenos });
+  if (!valida.success) {
+    return { ok: false, error: "Lo que ha llegado al servidor no tiene la forma esperada. Reintenta; si sigue igual, recarga la página." };
+  }
+  const supabase = await createClient();
+  return guardarDetalles(
+    supabase,
+    user.id,
+    valida.data.importacionId,
+    valida.data.atletaId,
+    valida.data.entrenos.map((e) => ({ dia: e.dia, deporte: e.deporte, duracionS: e.duracionS, detalle: leerDetalleReconstruido(e.detalle) })),
+  );
 }
 
 /* ------------------------------------------------------------------ */
