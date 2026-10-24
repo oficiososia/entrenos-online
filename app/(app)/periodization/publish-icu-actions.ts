@@ -23,7 +23,7 @@ import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
 import type { IcuEvent } from "@/lib/publish/icu-payload";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
-import { eventosDeLaSemana, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
+import { eventosDeLaSemana, LesionesIlegibles, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
 import { estadosDeLaSemana, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
@@ -102,11 +102,17 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
   const { credential } = await resolveIcuCredential(periodization.athlete.id);
   if (!credential) return { ok: false, sinConexion: true, message: SIN_CREDENCIAL_MENSAJE };
 
-  const { events, fallidas } = await eventosDeLaSemana(
-    await createClient(),
-    microcycle.assignments,
-    meso.phase?.name ?? null,
-  );
+  let compuesta: Awaited<ReturnType<typeof eventosDeLaSemana>>;
+  try {
+    compuesta = await eventosDeLaSemana(await createClient(), microcycle.assignments, meso.phase?.name ?? null, {
+      athleteId: periodization.athlete.id,
+      quien: "entrenador",
+    });
+  } catch (err) {
+    if (err instanceof LesionesIlegibles) return { ok: false, message: err.message };
+    throw err;
+  }
+  const { events, fallidas } = compuesta;
 
   return {
     ok: true,

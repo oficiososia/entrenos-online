@@ -230,7 +230,11 @@ async function eventosDelRango(
     const meso = mesoDeSemana.get(semana.id);
     if (!meso) continue;
     const asignaciones = semana.assignments as AssignmentRow[];
-    const { events, fallidas: f } = await componer(supabase, asignaciones, meso.phase_id != null ? nombreFase.get(meso.phase_id) ?? null : null);
+    // Sus lesiones con SU JWT (fn_mis_lesiones + sus etapas): la bici «En rodillo».
+    const { events, fallidas: f } = await componer(supabase, asignaciones, meso.phase_id != null ? nombreFase.get(meso.phase_id) ?? null : null, {
+      athleteId,
+      quien: "atleta",
+    });
     for (const id of Object.keys(f)) if (pedidas.has(externalIdOf(id))) fallidas++;
     for (const e of events) if (pedidas.has(e.external_id)) eventos.push(e);
   }

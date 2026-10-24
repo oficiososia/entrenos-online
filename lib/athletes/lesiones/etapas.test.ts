@@ -137,14 +137,31 @@ describe("plantillas por tejido (punto de partida, a calibrar)", () => {
     expect(plantillaDeEtapas("tendon", "hombro")[0]!.restrictions).toEqual(["tope_zona:natacion:Z2"]);
   });
 
-  it("clavícula (hueso): aguda y controlada sin agua ni bici, vuelta con tope en ambas; la carrera no se toca", () => {
-    const p = plantillaDeEtapas("hueso", "clavicula");
+  // Validado por el entrenador 24-oct-2026: «clavícula: depende de si tiene rodillo».
+  it("clavícula (hueso) SIN rodillo: aguda y controlada sin agua ni bici, vuelta con tope en ambas; la carrera no se toca", () => {
+    for (const material of [undefined, null, {}, { rodillo: false }]) {
+      const p = plantillaDeEtapas("hueso", "clavicula", material);
+      expect(p.map((e) => [e.etapa, e.restrictions])).toEqual([
+        ["aguda", ["sin:natacion", "sin:ciclismo"]],
+        ["controlada", ["sin:natacion", "sin:ciclismo"]],
+        ["vuelta", ["tope_zona:natacion:Z2", "tope_zona:ciclismo:Z2"]],
+        ["alta", []],
+      ]);
+    }
+  });
+
+  it("clavícula (hueso) CON rodillo: aguda y controlada con la bici solo en rodillo (no sin bici); la vuelta igual", () => {
+    const p = plantillaDeEtapas("hueso", "clavicula", { rodillo: true });
     expect(p.map((e) => [e.etapa, e.restrictions])).toEqual([
-      ["aguda", ["sin:natacion", "sin:ciclismo"]],
-      ["controlada", ["sin:natacion", "sin:ciclismo"]],
+      ["aguda", ["sin:natacion", "solo_rodillo"]],
+      ["controlada", ["sin:natacion", "solo_rodillo"]],
       ["vuelta", ["tope_zona:natacion:Z2", "tope_zona:ciclismo:Z2"]],
       ["alta", []],
     ]);
+  });
+
+  it("el rodillo solo cambia las zonas de ZONAS_CON_BICI_EN_RODILLO: una rodilla con rodillo sigue igual", () => {
+    expect(plantillaDeEtapas("hueso", "rodilla", { rodillo: true })[0]!.restrictions).toEqual(["sin:carrera"]);
   });
 
   it("músculo: sin respaldo en el brief → etapas sin restricciones, DOCTRINA", () => {

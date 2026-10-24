@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { mandarAMiReloj, type DependenciasMandar } from "./mandar-a-mi-reloj";
 import { externalIdOf, type IcuEvent } from "./icu-payload";
+import { LesionesIlegibles } from "./eventos-de-la-semana";
 
 /**
  * La orquestación de «Mandar a mi reloj» con una base y un intervals.icu de
@@ -191,6 +192,22 @@ describe("mandarAMiReloj — errores", () => {
     const r = await mandarAMiReloj(baseFalsa(tablas), YO, "2026-10-26", "2026-11-01", d);
     expect(r).toEqual({ resultado: "enviado", enviadas: 1, fallidas: 1 });
     expect(vi.mocked(d.publicar).mock.calls[0][0].events.map((e) => e.external_id)).toEqual([externalIdOf("a1")]);
+  });
+
+  it("compone con SUS lesiones leídas como atleta (la bici «En rodillo»)", async () => {
+    const d = deps();
+    await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d);
+    expect(vi.mocked(d.componer).mock.calls[0][3]).toEqual({ athleteId: YO, quien: "atleta" });
+  });
+
+  it("si no se pueden leer sus lesiones, error y nada a intervals.icu", async () => {
+    const d = deps({
+      componer: vi.fn(async () => {
+        throw new LesionesIlegibles();
+      }) as never,
+    });
+    expect(await mandarAMiReloj(baseFalsa(TABLAS), YO, "2026-10-26", "2026-11-01", d)).toEqual({ resultado: "error" });
+    expect(d.publicar).not.toHaveBeenCalled();
   });
 
   it("si no se pudo componer ninguna, error con las fallidas", async () => {

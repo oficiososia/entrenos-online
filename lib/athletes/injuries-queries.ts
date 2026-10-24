@@ -136,6 +136,79 @@ export async function leerLesionesConEtapas(
   };
 }
 
+/** Quién lee: el entrenador (RLS de su atleta) o el propio atleta (su JWT). */
+export type QuienLeeLesiones = "entrenador" | "atleta";
+
+/**
+ * Las lesiones EN VIGOR (activa / recuperándose) con sus etapas, para lo que
+ * viaja al reloj (`lib/publish/eventos-de-la-semana.ts`: la bici «En rodillo»,
+ * `lib/athletes/lesiones/en-rodillo.ts`). Una lectura, dos puertas:
+ *  · el entrenador lee `athlete_injuries` (su RLS);
+ *  · el atleta NO puede: su policy de lectura directa se retiró (migración
+ *    20261024130100) y un SELECT devolvería CERO filas sin error —publicaría
+ *    a carretera a un lesionado—. Lee por `fn_mis_lesiones()` (sin `notes`
+ *    ni `title`) y sus etapas por `injury_stages_athlete_read`.
+ * Un fallo devuelve `ok: false`: quien publica NO publica a ciegas. Si la
+ * gestión de lesiones aún no está desplegada en esa base, ninguna.
+ */
+export async function leerLesionesParaElReloj(
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  supabase: any,
+  athleteId: string,
+  quien: QuienLeeLesiones,
+): Promise<{ ok: true; lesiones: AthleteInjuryRow[] } | { ok: false }> {
+  const enVigor = ["activa", "recuperandose"];
+  if (quien === "entrenador") {
+    const l = await leerLesionesConEtapas(supabase, (q: { eq: (c: string, v: string) => { in: (c: string, v: string[]) => unknown } }) =>
+      q.eq("athlete_id", athleteId).in("status", enVigor),
+    );
+    if (l.error && !l.noDesplegada) return { ok: false };
+    return { ok: true, lesiones: l.rows };
+  }
+  const r = await supabase.rpc("fn_mis_lesiones");
+  if (r.error) {
+    if (isFichaNotDeployedError(r.error)) return { ok: true, lesiones: [] };
+    return { ok: false };
+  }
+  const cabeceras = ((r.data ?? []) as Array<Record<string, unknown>>).filter(
+    (x) => x.athlete_id === athleteId && enVigor.includes(String(x.status)),
+  );
+  if (cabeceras.length === 0) return { ok: true, lesiones: [] };
+  const ids = cabeceras.map((x) => String(x.id));
+  const e = await supabase.from("injury_stages").select(COLUMNAS_DE_ETAPA).in("injury_id", ids);
+  if (e.error) return { ok: false };
+  const porLesion = new Map<string, InjuryStageRow[]>();
+  for (const st of (e.data ?? []) as InjuryStageRow[]) {
+    const fila = { ...st, restrictions: Array.isArray(st.restrictions) ? st.restrictions : [], solo_aviso: Array.isArray(st.solo_aviso) ? st.solo_aviso : [] };
+    porLesion.set(st.injury_id, [...(porLesion.get(st.injury_id) ?? []), fila]);
+  }
+  return {
+    ok: true,
+    lesiones: cabeceras.map(
+      (x) =>
+        ({
+          id: String(x.id),
+          athlete_id: athleteId,
+          body_zone: x.body_zone,
+          side: x.side ?? null,
+          status: x.status,
+          severity: x.severity ?? null,
+          title: null,
+          notes: null,
+          started_on: x.started_on ?? null,
+          resolved_on: x.resolved_on ?? null,
+          source: "coach",
+          created_at: "",
+          updated_at: "",
+          tejido: x.tejido ?? null,
+          etapa_actual_id: x.etapa_actual_id ?? null,
+          alta_prevista: x.alta_prevista ?? null,
+          etapas: ordenadas(porLesion.get(String(x.id)) ?? []),
+        }) as AthleteInjuryRow,
+    ),
+  };
+}
+
 /**
  * Lesiones del atleta, de la más reciente a la más antigua. `available:false`
  * si la tabla no existe todavía.

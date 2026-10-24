@@ -379,7 +379,8 @@ export function parseEquipmentProfile(raw: unknown): EquipmentProfile {
 /**
  * Familias de primitivas. Las DURAS se pueden imponer mecánicamente con las
  * columnas que YA existen (es lo que hará F1); las SOLO-AVISO no, porque el
- * catálogo todavía no tiene el dato (terreno/indoor) o porque son texto libre.
+ * catálogo todavía no tiene el dato (terreno) o porque son texto libre.
+ * `solo_rodillo` es DURA desde el 24-oct-2026: se impone al publicar.
  */
 export type RestrictionKind =
   | "sin_disciplina"
@@ -399,7 +400,12 @@ export type ParsedRestriction =
   | { kind: "tope_bloque"; code: string; hard: true; discipline: RestrictionDiscipline; minutes: number }
   | { kind: "sin_fuerza"; code: string; hard: true }
   | { kind: "sin_cuestas"; code: string; hard: false }
-  | { kind: "solo_rodillo"; code: string; hard: false }
+  /**
+   * La bici SOLO en rodillo (24-oct-2026, validado por el entrenador con la
+   * clavícula): DURA. La bici no se quita; sale marcada «En rodillo» al reloj
+   * (`lib/athletes/lesiones/en-rodillo.ts`). Solo afecta a ciclismo.
+   */
+  | { kind: "solo_rodillo"; code: string; hard: true }
   | { kind: "evitar"; code: string; hard: false; text: string };
 
 /** Tope de caracteres del cajón libre `evitar:<texto>` (espejo del CHECK de BD). */
@@ -416,7 +422,7 @@ export function parseRestrictionCode(raw: string): ParsedRestriction | null {
 
   if (code === "sin_fuerza") return { kind: "sin_fuerza", code, hard: true };
   if (code === "sin_cuestas") return { kind: "sin_cuestas", code, hard: false };
-  if (code === "solo_rodillo") return { kind: "solo_rodillo", code, hard: false };
+  if (code === "solo_rodillo") return { kind: "solo_rodillo", code, hard: true };
 
   const parts = code.split(":");
 
@@ -570,7 +576,7 @@ export const COACH_RESTRICTION_ALIASES: readonly CoachRestrictionAlias[] = [
   {
     id: "solo_rodillo",
     label: "Solo rodillo",
-    hint: "Todavía no se puede imponer (el catálogo no distingue indoor/outdoor): se avisa.",
+    hint: "Bici sí, pero sin salir a carretera: la sesión se mantiene y sale «En rodillo» en el reloj.",
     codes: ["solo_rodillo"],
   },
 ];
@@ -677,6 +683,12 @@ export interface EngineConstraints {
   continuousBoutCapS: Map<RestrictionDiscipline, number>;
   /** `sin_fuerza` — `assign-strength-sessions.ts` no asigna. */
   noStrength: boolean;
+  /**
+   * `solo_rodillo` — la bici se mantiene pero SOLO en rodillo: al reloj sale
+   * `indoor` y con la línea «En rodillo» (`lib/athletes/lesiones/en-rodillo.ts`).
+   * Si `sin:ciclismo` también rige, gana la exclusión.
+   */
+  bikeIndoorOnly: boolean;
   /** `equipment_profile.pool_days`. `null` = sin restricción de piscina. */
   poolDays: number[] | null;
   /** Lo que el motor NO impone: se avisa y viaja al Adaptador como contexto. */
@@ -770,6 +782,7 @@ export function parseRestrictions(
     durationCapS: new Map(),
     continuousBoutCapS: new Map(),
     noStrength: false,
+    bikeIndoorOnly: false,
     poolDays: null,
     adviceOnly: [],
     provenance: new Map(),
@@ -850,6 +863,9 @@ export function parseRestrictions(
         case "sin_fuerza":
           out.noStrength = true;
           break;
+        case "solo_rodillo":
+          out.bikeIndoorOnly = true;
+          break;
       }
     }
   }
@@ -881,6 +897,7 @@ export function isEmptyConstraints(c: EngineConstraints): boolean {
     c.durationCapS.size === 0 &&
     c.continuousBoutCapS.size === 0 &&
     !c.noStrength &&
+    !c.bikeIndoorOnly &&
     c.poolDays == null &&
     c.adviceOnly.length === 0
   );
@@ -942,15 +959,20 @@ export const RESTRICTION_WARNING_CODES = {
  *    también? ¿servir el menos malo?) es una decisión de contenido, no de
  *    fontanería, y se deja para que la tome el coach.
  *
- * `sin_cuestas`/`solo_rodillo`/`evitar` no están aquí porque nunca fueron
- * "duras" (`hard: false` en el vocabulario, §4) — el catálogo no tiene
- * terreno/indoor como dato, así que siguen siendo solo-aviso pase lo que
- * pase con este set.
+ *  - `solo_rodillo` (24-oct-2026): la bici NO se quita (el motor la deja
+ *    como está) y la publicación al reloj la marca `indoor` con la línea
+ *    «En rodillo» (`lib/athletes/lesiones/en-rodillo.ts`, que llama
+ *    `app/(app)/periodization/publish-icu-actions.ts`). Imponerla es eso.
+ *
+ * `sin_cuestas`/`evitar` no están aquí porque nunca fueron "duras" (`hard:
+ * false` en el vocabulario, §4) — el catálogo no tiene terreno como dato, así
+ * que siguen siendo solo-aviso pase lo que pase con este set.
  */
 export const ENGINE_ENFORCED_RESTRICTION_KINDS: ReadonlySet<RestrictionKind> = new Set([
   "sin_disciplina",
   "tope_zona",
   "sin_fuerza",
+  "solo_rodillo",
 ]);
 
 const EMPTY_RESTRICTION_KIND_SET: ReadonlySet<RestrictionKind> = new Set();
@@ -1070,7 +1092,7 @@ export function computeRestrictionWarnings(
   }
 
   // ---- SOLO AVISO: lo que el motor NO impone. En F0 es TODO; en F1, solo lo
-  // que el catálogo todavía no permite (terreno/indoor), lo que él marcó solo
+  // que el catálogo todavía no permite (terreno), lo que él marcó solo
   // como aviso en la etapa, y los kinds concretos que `enforcedKinds` deja fuera
   // (hoy: tope_duracion, tope_bloque — ver ENGINE_ENFORCED_RESTRICTION_KINDS).
   const soloAviso: string[] = [];
@@ -1095,7 +1117,7 @@ export function computeRestrictionWarnings(
     const porque =
       a.reason === "solo_aviso_en_la_etapa"
         ? "lo marcaste solo como aviso en esta etapa, así que se recuerda pero no se impone"
-        : "el catálogo todavía no etiqueta ese dato (terreno / indoor)";
+        : "el catálogo todavía no etiqueta ese dato (terreno)";
     const origen = c.provenance.get(a.code);
     soloAviso.push(`${a.label}${origen ? ` (${origen.label})` : ""} — ${porque}`);
   }

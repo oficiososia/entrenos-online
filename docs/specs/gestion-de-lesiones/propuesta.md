@@ -105,7 +105,7 @@ parseadas están en `:332-340`:
 | `tope_bloque` | duro |
 | `sin_fuerza` | duro |
 | `sin_cuestas` | solo aviso |
-| `solo_rodillo` | solo aviso |
+| `solo_rodillo` | solo aviso (**duro desde el 24-oct-2026**, ver §13) |
 | `evitar:<texto>` | solo aviso |
 
 Al entrenador se le ofrecen 8 alias (`COACH_RESTRICTION_ALIASES`, `:464-513`).
@@ -555,6 +555,10 @@ técnica de nado no se sustituye: se pierde y se recupera después [D].
 |---|---|---|---|---|
 | **series** | → series de **carrera** si no la limita otra lesión [D] · [quitar] | → ídem [D] | → quitar [D] | → quitar [D] |
 | **larga** | → **no se pasa a carrera** (el impacto multiplicaría el riesgo, R11) → quitar o dividir [D] | ídem | ídem | ídem |
+
+**`solo_rodillo`** (24-oct-2026, §13): la bici **no** pasa por esta matriz —
+no se quita ni se sustituye, se mantiene con el mismo contenido y sale «En
+rodillo» al reloj.
 
 ### 5.6 Etapa `vuelta` (cualquier disciplina con escalera de vuelta)
 
@@ -1060,3 +1064,42 @@ familia SUYA (`vuelta_family_id`, `adaptar.ts`), y la ficha deja elegirla.
    peldaño de vuelta no depende del nivel (decisión a tomar).
 4. La etapa enlaza esa familia (`vuelta_family_id`) y lo demás ya funciona.
    Nunca se aplica una plantilla que no haya guardado (decisión 4b).
+
+## §13 · Clavícula: la bici depende de si tiene rodillo (24-oct-2026)
+
+**Validado por el entrenador el 24-oct-2026**: «clavícula: depende de si tiene
+rodillo, recuerda eso». Con la clavícula lesionada la bici **en rodillo** sí se
+puede hacer; lo que se veta es la bici en carretera (manillar, caídas).
+
+**La regla, en la plantilla** (`plantillaDeEtapas`, `lib/athletes/lesiones/etapas.ts`;
+el parámetro es `ZONAS_CON_BICI_EN_RODILLO`):
+
+| Etapa | Natación | Bici, si tiene rodillo | Bici, si no tiene (o no consta) | Carrera |
+|---|---|---|---|---|
+| aguda | `sin:natacion` | `solo_rodillo` | `sin:ciclismo` | según dolor (no se restringe) |
+| controlada | `sin:natacion` | `solo_rodillo` | `sin:ciclismo` | ídem |
+| vuelta | `tope_zona:natacion:Z2` | `tope_zona:ciclismo:Z2` | `tope_zona:ciclismo:Z2` | ídem |
+| alta | — | — | — | — |
+
+- «Tiene rodillo» es **un solo dato**: `athletes.equipment_profile.rodillo`
+  (el que rellena el alta con su material y edita la tarjeta «Material» de la
+  ficha). La plantilla lo lee **al montarse**; luego es el punto de partida
+  del formulario y él lo cambia etapa a etapa como cualquier restricción.
+- **`solo_rodillo` pasa a ser DURA**. Imponerla es: el motor y «Aplicar» dejan
+  la bici como está (no la quitan ni la sustituyen) y **la publicación a
+  intervals.icu** la marca `indoor: true` con la línea «En rodillo» arriba de la
+  descripción (`lib/athletes/lesiones/en-rodillo.ts`), DENTRO del compositor
+  compartido `lib/publish/eventos-de-la-semana.ts`: vale igual cuando publica
+  el entrenador («Al reloj») que cuando el atleta pulsa «Mandar a mi reloj»
+  (`app/api/atleta/publicar`). La marca se **deriva al publicar** de la etapa
+  que rige ese día (como la línea de gomas): nada se guarda en la sesión. Si
+  `sin:ciclismo` también rige ese día, gana la exclusión.
+- Las lesiones las lee `leerLesionesParaElReloj` (`lib/athletes/injuries-queries.ts`):
+  el entrenador por su RLS; el atleta por `fn_mis_lesiones()` + sus etapas
+  (`injury_stages_athlete_read`), porque su lectura directa de
+  `athlete_injuries` ya no existe y devolvería cero filas sin error.
+- Si las lesiones no se pueden leer, la semana **no se publica** (nunca a
+  carretera a ciegas).
+- **No cubierto todavía**: la marca no sale en «Copiar» ni en la exportación a
+  TrainingPeaks (ese compositor no sabe de qué atleta ni de qué día es la
+  sesión); solo en el reloj vía intervals.icu.

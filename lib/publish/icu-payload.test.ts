@@ -485,3 +485,38 @@ describe("assignmentToIcuEvent — el calentamiento asociado VIAJA, y la notaci�
     expect(segundosDeLosPasos([{ type: "interval", distance_m: 100 }])).toBeNull();
   });
 });
+
+describe("bici solo en rodillo por lesión (clavícula, 24-oct-2026)", () => {
+  const bici = (id: string, date: string, description = "60' Z2") =>
+    makeAssignment({ id, date, disc: "ciclismo", zone: "Z2", description, durationS: 3600, structure: continuo("Z2", 3600) });
+  const biciEnRodillo = new Set(["2026-10-25"]);
+
+  it("la bici de ese día sale indoor y con «En rodillo» arriba, mismo contenido", () => {
+    const sin = assignmentToIcuEvent(bici("b1", "2026-10-25"))!;
+    const con = assignmentToIcuEvent(bici("b1", "2026-10-25"), null, { biciEnRodillo })!;
+    expect(sin.indoor).toBeUndefined();
+    expect(con.indoor).toBe(true);
+    expect(con.description!.startsWith("En rodillo\n")).toBe(true);
+    expect(con.description).toContain(sin.description!);
+    expect(con.moving_time).toBe(sin.moving_time);
+  });
+
+  it("otro día, u otra disciplina el mismo día, no se tocan", () => {
+    expect(assignmentToIcuEvent(bici("b2", "2026-10-26"), null, { biciEnRodillo })!.indoor).toBeUndefined();
+    const carrera = makeAssignment({ id: "c1", date: "2026-10-25", disc: "carrera", zone: "Z2", description: "40' Z2", durationS: 2400, structure: continuo("Z2", 2400) });
+    const ev = assignmentToIcuEvent(carrera, null, { biciEnRodillo })!;
+    expect(ev.indoor).toBeUndefined();
+    expect(ev.description).not.toContain("En rodillo");
+  });
+
+  it("si su notación ya dice rodillo, no se repite la línea", () => {
+    const ev = assignmentToIcuEvent(bici("b3", "2026-10-25", "60' Z2 en rodillo"), null, { biciEnRodillo })!;
+    expect(ev.indoor).toBe(true);
+    expect(ev.description!.startsWith("En rodillo")).toBe(false);
+  });
+
+  it("weekToIcuEvents la pasa a cada evento", () => {
+    const evs = weekToIcuEvents([bici("w1", "2026-10-25"), bici("w2", "2026-10-26")], null, { biciEnRodillo });
+    expect(evs.map((e) => e.indoor ?? false)).toEqual([true, false]);
+  });
+});

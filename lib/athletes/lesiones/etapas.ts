@@ -462,16 +462,29 @@ const ZONAS_DE_AGUA = new Set(["hombro", "codo", "muneca", "cuello", "costillas"
 const ZONAS_SIN_DISCIPLINA = new Set(["espalda_lumbar", "otra"]);
 
 /**
- * Zonas que cargan VARIAS disciplinas a la vez. PROPUESTA A VALIDAR por el
- * entrenador (no doctrina cerrada): la clavícula (típicamente fractura por
- * caída de bici) se carga en el agua Y en la bici de carretera (manillar,
- * caídas), no en la carrera. Rodillo y carrera «según dolor»: no se restringen
- * en la plantilla; los pone él en la etapa si hace falta («Solo rodillo» es hoy
- * solo aviso). Es una variable, no un número suelto: se retoca aquí.
+ * Zonas que cargan VARIAS disciplinas a la vez: la clavícula (típicamente
+ * fractura por caída de bici) se carga en el agua Y en la bici de carretera
+ * (manillar, caídas), no en la carrera. Carrera «según dolor»: no se restringe
+ * en la plantilla; la pone él en la etapa si hace falta. Es una variable, no un
+ * número suelto: se retoca aquí.
  */
 export const DISCIPLINAS_QUE_CARGAN_POR_ZONA: Readonly<Record<string, readonly ("carrera" | "natacion" | "ciclismo")[]>> = {
   clavicula: ["natacion", "ciclismo"],
 };
+
+/**
+ * Zonas en las que la bici EN RODILLO sí se puede hacer en aguda y controlada
+ * (lo que se veta es la carretera). VALIDADO POR EL ENTRENADOR 24-oct-2026:
+ * «clavícula: depende de si tiene rodillo». La plantilla lee el material del
+ * atleta al montarse (`equipment_profile.rodillo`, el que rellena el alta):
+ *  · tiene rodillo → `solo_rodillo` (DURA: la bici se mantiene y sale «En
+ *    rodillo» en el reloj, `lib/athletes/lesiones/en-rodillo.ts`);
+ *  · no tiene (o no consta) → `sin:ciclismo`.
+ * La vuelta no cambia (tope Z2). Es el punto de partida del formulario: él lo
+ * cambia en cada etapa como cualquier restricción. Parámetro de doctrina: se
+ * retoca aquí.
+ */
+export const ZONAS_CON_BICI_EN_RODILLO: ReadonlySet<string> = new Set(["clavicula"]);
 
 /** Las disciplinas que la plantilla restringe para una zona: [] = ninguna. */
 export function disciplinasQueCargan(bodyZone: string): ("carrera" | "natacion" | "ciclismo")[] {
@@ -480,6 +493,22 @@ export function disciplinasQueCargan(bodyZone: string): ("carrera" | "natacion" 
   if (ZONAS_DE_AGUA.has(bodyZone)) return ["natacion"];
   if (ZONAS_SIN_DISCIPLINA.has(bodyZone)) return [];
   return ["carrera"];
+}
+
+/** Lo que la plantilla lee del material del atleta (`equipment_profile`). */
+export interface MaterialParaPlantilla {
+  /** Tiene rodillo. Ausente o null = no consta: como si no. */
+  rodillo?: boolean | null;
+}
+
+/**
+ * Las restricciones de aguda/controlada para una zona: `sin:<disc>` de cada
+ * disciplina que carga, salvo la bici de las `ZONAS_CON_BICI_EN_RODILLO`
+ * cuando tiene rodillo, que pasa a `solo_rodillo`. PURA.
+ */
+export function restriccionesSinCarga(bodyZone: string, material: MaterialParaPlantilla | null = null): string[] {
+  const enRodillo = ZONAS_CON_BICI_EN_RODILLO.has(bodyZone) && material?.rodillo === true;
+  return disciplinasQueCargan(bodyZone).map((d) => (d === "ciclismo" && enRodillo ? "solo_rodillo" : `sin:${d}`));
 }
 
 export interface EtapaDePlantilla {
@@ -502,10 +531,12 @@ export interface EtapaDePlantilla {
  *    umbral, sin calidad) → vuelta → alta.
  *  · músculo, articulación, otro: sin respaldo específico en el brief → las
  *    cuatro etapas sin restricciones: las pone él.
+ *  · `material`: el del atleta; decide la bici de las `ZONAS_CON_BICI_EN_RODILLO`
+ *    (con rodillo, `solo_rodillo`; sin él, `sin:ciclismo`).
  */
-export function plantillaDeEtapas(tejido: Tejido, bodyZone: string): EtapaDePlantilla[] {
+export function plantillaDeEtapas(tejido: Tejido, bodyZone: string, material: MaterialParaPlantilla | null = null): EtapaDePlantilla[] {
   const ds = disciplinasQueCargan(bodyZone);
-  const sin = ds.map((d) => `sin:${d}`);
+  const sin = restriccionesSinCarga(bodyZone, material);
   const suave = ds.map((d) => `tope_zona:${d}:Z2`);
   if (tejido === "hueso") {
     return [

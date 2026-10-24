@@ -102,6 +102,7 @@ import {
   type PartesCompuestas,
 } from "@/lib/publish/sesion-para-pegar";
 import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
+import { BAJO_TECHO, conLineaEnRodillo } from "@/lib/athletes/lesiones/en-rodillo";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { Step } from "@/lib/workouts/structure";
@@ -127,7 +128,7 @@ export interface IcuEvent {
   description?: string;
   /** Duración estimada en segundos, si la conocemos. */
   moving_time?: number;
-  /** Bajo techo (rodillo, cinta): su campo `indoor`. Solo cuando su notación lo dice. */
+  /** Bajo techo (rodillo, cinta): su campo `indoor`. Cuando su notación lo dice o una lesión deja la bici solo en rodillo. */
   indoor?: boolean;
 }
 
@@ -163,10 +164,19 @@ export interface OpcionesDeEvento {
    * (un llamante sin base), por las piezas leídas de `notacionesPorSesion`.
    */
   partes?: ReadonlyMap<string, PartesCompuestas | null>;
+  /**
+   * Fechas en las que una lesión deja la bici SOLO en rodillo
+   * (`fechasConBiciEnRodillo`, `lib/athletes/lesiones/en-rodillo.ts`). Las
+   * sesiones de bici de esos días salen `indoor` y con «En rodillo» arriba.
+   */
+  biciEnRodillo?: ReadonlySet<string>;
 }
 
-/** Su notación dice que es bajo techo: rodillo, cinta, Zwift. */
-const BAJO_TECHO = /\b(rodillo|cinta|zwift|indoor)\b/i;
+/** La marca de la bici solo en rodillo por lesión (ver `en-rodillo.ts`). */
+function marcarEnRodillo(evento: IcuEvent, disciplineCode: string | null | undefined, fecha: string, opciones: OpcionesDeEvento): IcuEvent {
+  if (disciplineCode !== "ciclismo" || !opciones.biciEnRodillo?.has(fecha)) return evento;
+  return { ...evento, indoor: true, description: conLineaEnRodillo(evento.description) };
+}
 
 /** Prefijo de nuestros `external_id`, para no chocar con los de otras apps. */
 const EXTERNAL_ID_PREFIX = "eo";
@@ -287,7 +297,7 @@ export function assignmentToIcuEvent(
       }
       const segundos = segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
       if (segundos && segundos > 0) evento.moving_time = segundos;
-      return evento;
+      return marcarEnRodillo(evento, meta.disciplineCode, assignment.scheduled_date, opciones);
     }
   }
 
@@ -300,7 +310,7 @@ export function assignmentToIcuEvent(
   const seconds = meta.totalDurationSeconds;
   if (seconds && seconds > 0) evento.moving_time = seconds;
 
-  return evento;
+  return marcarEnRodillo(evento, meta.disciplineCode, assignment.scheduled_date, opciones);
 }
 
 /**

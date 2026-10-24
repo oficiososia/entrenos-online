@@ -229,7 +229,7 @@ avisan y viajan al Adaptador/copilotos como contexto):
 | Código | Por qué no es duro todavía |
 |---|---|
 | `sin_cuestas` | el catálogo no etiqueta terreno/desnivel |
-| `solo_rodillo` | el catálogo no distingue indoor/outdoor |
+| `solo_rodillo` | ~~el catálogo no distingue indoor/outdoor~~ — **duro desde el 24-oct-2026**: se impone al publicar («En rodillo», ver gestion-de-lesiones/propuesta.md §13) |
 | `evitar:<texto>` | cajón libre del coach; imposible de mecanizar por definición |
 
 **Alias en lenguaje de coach** (la UI ofrece ESTOS; compilan a primitivas):

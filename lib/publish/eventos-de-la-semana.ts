@@ -15,10 +15,19 @@ import "server-only";
  * Por eso recibe el cliente de Supabase en vez de crearlo: quién lee lo decide
  * quien llama, y la RLS hace el resto. Si las dos puertas compusieran por su
  * cuenta, el mismo entreno llegaría distinto según quién pulsara el botón.
+ *
+ * Las LESIONES también se leen aquí (24-oct-2026, clavícula, validado por el
+ * entrenador): la bici de un día con `solo_rodillo` sale `indoor` y «En
+ * rodillo» (`lib/athletes/lesiones/en-rodillo.ts`; si `sin:ciclismo` rige
+ * también, gana la exclusión). Si no se pueden leer, se LANZA
+ * `LesionesIlegibles` y no se publica nada: nunca a carretera a ciegas.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
+import { leerLesionesParaElReloj, type QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
+import { fechasConBiciEnRodillo } from "@/lib/athletes/lesiones/en-rodillo";
+import { todayIso } from "@/lib/periodization/utils";
 import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
 import { weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
 import { medirNotacion } from "@/lib/publish/medir-notacion";
@@ -28,6 +37,20 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** El estado de cada sesión, por id de asignación. */
 export type EstadosPorSesion = Record<string, EstadoEnIcu>;
+
+/** De quién son las sesiones y quién lee sus lesiones. */
+export interface LesionesDeQuien {
+  athleteId: string;
+  quien: QuienLeeLesiones;
+}
+
+/** No se pudieron leer sus lesiones: la semana NO se publica. */
+export class LesionesIlegibles extends Error {
+  constructor() {
+    super("No he podido leer sus lesiones: no publico la semana sin saberlo.");
+    this.name = "LesionesIlegibles";
+  }
+}
 
 /** Las partes de cada sesión de catálogo, con el compositor de «Copiar». */
 export async function componerAsignaciones(
@@ -59,14 +82,22 @@ export async function eventosDeLaSemana(
   supabase: SupabaseClient,
   asignaciones: readonly AssignmentRow[],
   nombreDeFase: string | null,
+  deQuien: LesionesDeQuien,
 ): Promise<{ events: IcuEvent[]; fallidas: EstadosPorSesion }> {
+  const lesiones = await leerLesionesParaElReloj(supabase, deQuien.athleteId, deQuien.quien);
+  if (!lesiones.ok) throw new LesionesIlegibles();
+  const biciEnRodillo = fechasConBiciEnRodillo(
+    lesiones.lesiones,
+    asignaciones.map((a) => a.scheduled_date),
+    todayIso(),
+  );
   const { partes, fallidas } = await componerAsignaciones(supabase, asignaciones);
   const events = weekToIcuEvents(
     asignaciones.filter((a) => !fallidas[a.id]),
     nombreDeFase,
     // Las piezas de las sesiones compuestas (fuerza, sesiones de varios
     // segmentos) se miden en servidor: sus calentamientos son texto suelto.
-    { partes, medir: medirNotacion, delDia: asignaciones },
+    { partes, medir: medirNotacion, delDia: asignaciones, biciEnRodillo },
   );
   return { events, fallidas };
 }

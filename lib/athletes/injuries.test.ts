@@ -122,10 +122,11 @@ describe("vocabulario de restricciones (lista CERRADA v1)", () => {
   });
 
   it("distingue primitivas DURAS de SOLO-AVISO", () => {
-    for (const c of ["sin:carrera", "tope_zona:carrera:Z2", "tope_duracion:ciclismo:90", "tope_bloque:carrera:8", "sin_fuerza"]) {
+    // solo_rodillo es DURA desde el 24-oct-2026 (clavícula, validado por el entrenador).
+    for (const c of ["sin:carrera", "tope_zona:carrera:Z2", "tope_duracion:ciclismo:90", "tope_bloque:carrera:8", "sin_fuerza", "solo_rodillo"]) {
       expect(isHardRestriction(c)).toBe(true);
     }
-    for (const c of ["sin_cuestas", "solo_rodillo", "evitar:barro"]) {
+    for (const c of ["sin_cuestas", "evitar:barro"]) {
       expect(isHardRestriction(c)).toBe(false);
     }
   });
@@ -381,11 +382,26 @@ describe("parseRestrictions (ficha → contrato del motor)", () => {
   });
 
   it("las solo-aviso nunca entran en los mapas duros", () => {
-    const c = parseRestrictions([injury({ restrictions: ["sin_cuestas", "solo_rodillo"] })], null);
+    const c = parseRestrictions([injury({ restrictions: ["sin_cuestas", "evitar:barro"] })], null);
     expect(isEmptyConstraints(c)).toBe(false); // hay adviceOnly
     expect(c.excludedDisciplines.size).toBe(0);
-    expect(c.adviceOnly.map((a) => a.code).sort()).toEqual(["sin_cuestas", "solo_rodillo"]);
+    expect(c.adviceOnly.map((a) => a.code).sort()).toEqual(["evitar:barro", "sin_cuestas"]);
     expect(c.adviceOnly.every((a) => a.reason === "sin_dato_en_catalogo")).toBe(true);
+  });
+
+  it("solo_rodillo es DURA: la bici NO se excluye, se marca solo en rodillo", () => {
+    const c = parseRestrictions([injury({ restrictions: ["sin:natacion", "solo_rodillo"] })], null);
+    expect(c.bikeIndoorOnly).toBe(true);
+    expect(c.excludedDisciplines.has("ciclismo")).toBe(false);
+    expect(c.adviceOnly).toEqual([]);
+    expect(isEmptyConstraints(parseRestrictions([injury({ restrictions: ["solo_rodillo"] })], null))).toBe(false);
+  });
+
+  it("solo_rodillo: el aviso del plan la da por IMPUESTA, no por solo-aviso", () => {
+    const c = parseRestrictions([injury({ restrictions: ["solo_rodillo"] })], null);
+    const w = computeRestrictionWarnings({ constraints: c, enforced: true });
+    expect(w.map((x) => x.code)).toEqual(["restriccion_lesion"]);
+    expect(w[0]!.message).toContain("Solo rodillo");
   });
 
   it("guarda la PROCEDENCIA de cada restricción (trazabilidad §3.3)", () => {

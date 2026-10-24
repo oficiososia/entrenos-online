@@ -567,6 +567,7 @@ export default async function AthleteProfilePage({
                 readError={ficha.readError}
                 contexto={contextoDeLesiones}
                 hoy={todayIso()}
+                material={ficha.equipment}
               />
             }
             material={

@@ -76,6 +76,7 @@ import {
   type GestoDeEtapa,
   type Inicio,
   type ObjetivoDeGestion,
+  type MaterialParaPlantilla,
   type Tejido,
 } from "@/lib/athletes/lesiones/etapas";
 import type { ContextoDeLaFichaDeLesiones } from "@/lib/athletes/lesiones/lesiones-queries";
@@ -104,6 +105,8 @@ interface AthleteInjuriesCardProps {
   contexto?: ContextoDeLaFichaDeLesiones | null;
   /** Hoy, del servidor (para no discrepar entre servidor y navegador). */
   hoy?: string;
+  /** Su material (`equipment_profile`): la plantilla de la clavícula lee si tiene rodillo. */
+  material?: MaterialParaPlantilla | null;
 }
 
 const ETAPA_CLASS: Record<Etapa, string> = {
@@ -181,7 +184,7 @@ function Chips<T extends string>({
   );
 }
 
-export function AthleteInjuriesCard({ athleteId, injuries, available, readError = false, contexto = null, hoy }: AthleteInjuriesCardProps) {
+export function AthleteInjuriesCard({ athleteId, injuries, available, readError = false, contexto = null, hoy, material = null }: AthleteInjuriesCardProps) {
   const [openForm, setOpenForm] = React.useState<{ mode: "create" } | { mode: "edit"; injury: AthleteInjuryRow } | null>(null);
   const [busyId, setBusyId] = React.useState<string | null>(null);
   const [, startTransition] = React.useTransition();
@@ -288,7 +291,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
         </div>
       )}
 
-      <InjuryDialog athleteId={athleteId} hoy={dia} familias={contexto?.familias ?? []} state={openForm} onClose={() => setOpenForm(null)} />
+      <InjuryDialog athleteId={athleteId} hoy={dia} familias={contexto?.familias ?? []} material={material} state={openForm} onClose={() => setOpenForm(null)} />
     </>
   );
 }
@@ -503,11 +506,12 @@ interface InjuryDialogProps {
   athleteId: string;
   hoy: string;
   familias: ContextoDeLaFichaDeLesiones["familias"];
+  material: MaterialParaPlantilla | null;
   state: { mode: "create" } | { mode: "edit"; injury: AthleteInjuryRow } | null;
   onClose: () => void;
 }
 
-function InjuryDialog({ athleteId, hoy, familias, state, onClose }: InjuryDialogProps) {
+function InjuryDialog({ athleteId, hoy, familias, material, state, onClose }: InjuryDialogProps) {
   const editing = state?.mode === "edit" ? state.injury : null;
   return (
     <Dialog open={state !== null} onOpenChange={(o) => (!o ? onClose() : undefined)}>
@@ -516,7 +520,7 @@ function InjuryDialog({ athleteId, hoy, familias, state, onClose }: InjuryDialog
           <DialogTitle>{editing ? "Editar lesión" : "Nueva lesión"}</DialogTitle>
         </DialogHeader>
         {/* Se REMONTA con `key` en vez de sincronizar estado con un efecto. */}
-        {state ? <InjuryForm key={editing ? editing.id : "create"} athleteId={athleteId} hoy={hoy} familias={familias} injury={editing} onClose={onClose} /> : null}
+        {state ? <InjuryForm key={editing ? editing.id : "create"} athleteId={athleteId} hoy={hoy} familias={familias} material={material} injury={editing} onClose={onClose} /> : null}
       </DialogContent>
     </Dialog>
   );
@@ -593,11 +597,12 @@ interface InjuryFormProps {
   athleteId: string;
   hoy: string;
   familias: ContextoDeLaFichaDeLesiones["familias"];
+  material: MaterialParaPlantilla | null;
   injury: AthleteInjuryRow | null;
   onClose: () => void;
 }
 
-function InjuryForm({ athleteId, hoy, familias, injury: editing, onClose }: InjuryFormProps) {
+function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClose }: InjuryFormProps) {
   const [isPending, startTransition] = React.useTransition();
   const [error, setError] = React.useState<string | null>(null);
 
@@ -618,7 +623,7 @@ function InjuryForm({ athleteId, hoy, familias, injury: editing, onClose }: Inju
 
   function aplicarPlantilla(t: Tejido, zona: BodyZone = bodyZone) {
     const desde = startedOn || hoy;
-    const p = plantillaConFechas(plantillaDeEtapas(t, zona), desde);
+    const p = plantillaConFechas(plantillaDeEtapas(t, zona, material), desde);
     setEtapas(
       p.map((x) => ({
         ...etapaVacia(x.etapa, x.inicio_previsto),
