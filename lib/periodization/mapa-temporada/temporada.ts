@@ -148,18 +148,26 @@ export const SEMANAS_DE_UNA_TEMPORADA = 52;
  * Las semanas de la temporada: del lunes más temprano entre el inicio del plan
  * y la primera carrera, al domingo de la semana en que acaba la transición de
  * la última carrera (o el fin del plan, si va más lejos) — y como poco
- * `semanasMinimas` (un año) desde el inicio.
+ * `semanasMinimas` (un año) desde el inicio. `alcance`: lunes que también
+ * tienen que salir (las semanas de las temporadas vecinas, que la tabla pinta
+ * seguidas en solo lectura), sin bloque.
  */
 export function semanasDeLaTemporada(args: {
   semanasDelPlan: ReadonlyArray<{ lunes: string; bloque: number }>;
   inicioDelPlan: string;
   carreras: ReadonlyArray<CarreraParaTemporada>;
   semanasMinimas?: number;
+  alcance?: ReadonlyArray<string>;
 }): SemanaDeTemporada[] {
-  const { semanasDelPlan, inicioDelPlan, carreras, semanasMinimas = SEMANAS_DE_UNA_TEMPORADA } = args;
+  const { semanasDelPlan, inicioDelPlan, carreras, semanasMinimas = SEMANAS_DE_UNA_TEMPORADA, alcance = [] } = args;
   let desde = lunesDe(inicioDelPlan);
   const finPlan = semanasDelPlan.length > 0 ? semanasDelPlan[semanasDelPlan.length - 1]!.lunes : desde;
   let hasta = finPlan;
+  for (const l of alcance) {
+    const x = lunesDe(l);
+    if (x < desde) desde = x;
+    if (x > hasta) hasta = x;
+  }
   for (const c of carreras) {
     const lunesCarrera = lunesDe(c.fecha);
     if (lunesCarrera < desde) desde = lunesCarrera;

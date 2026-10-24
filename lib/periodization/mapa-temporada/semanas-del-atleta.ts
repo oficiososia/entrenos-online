@@ -11,6 +11,10 @@
  * (`EstructuraGuardada`), con las semanas y asignaciones que lee
  * `fetchAsignacionesDeSemanas`.
  *
+ * Y el mes que CRUZA de temporada (el 1-nov; noviembre abre con la semana del
+ * 26-oct, del contenedor anterior): `tramosDelMes` reparte sus semanas entre
+ * las de cada plan, para pintar cada tramo con el suyo.
+ *
  * Lo llaman `semanas-del-atleta-queries.ts` (la lectura) y
  * `components/periodization/mapa-temporada/mapa-del-atleta.tsx`; lo prueba
  * `semanas-del-atleta.test.ts`.
@@ -136,6 +140,26 @@ export function nivelesCompletos(niveles: Partial<Record<string, number>>): Reco
   const out: Record<string, number> = {};
   for (const [disciplina, n] of Object.entries(niveles)) {
     if (n != null) out[disciplina] = n;
+  }
+  return out;
+}
+
+/**
+ * Las semanas del mes (`lunes`, en orden) en tramos seguidos de la misma
+ * fuente: `fuente` = índice en `fuentes` (los lunes que tiene cada plan, el
+ * abierto primero) o `null` = ninguno la tiene. PURA.
+ */
+export function tramosDelMes(
+  lunes: readonly string[],
+  fuentes: ReadonlyArray<{ has(lunes: string): boolean }>,
+): Array<{ fuente: number | null; lunes: string[] }> {
+  const out: Array<{ fuente: number | null; lunes: string[] }> = [];
+  for (const l of lunes) {
+    const i = fuentes.findIndex((f) => f.has(l));
+    const fuente = i < 0 ? null : i;
+    const ultimo = out[out.length - 1];
+    if (ultimo && ultimo.fuente === fuente) ultimo.lunes.push(l);
+    else out.push({ fuente, lunes: [l] });
   }
   return out;
 }

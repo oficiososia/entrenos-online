@@ -94,6 +94,11 @@ export interface SemanaEditableProps {
   onSemanaActiva?: (microcycleId: string) => void;
   /** Las semanas (`MicrocycleGrid`) y lo que vaya a su lado dentro del arrastre (la biblioteca lateral). */
   children: React.ReactNode;
+  /**
+   * Id estable del arrastre. Varias en la misma página (el mes que cruza el
+   * 1-nov: una por temporada) necesitan uno cada una. Por defecto «plan-semanas».
+   */
+  dndId?: string;
 }
 
 export function SemanaEditable({
@@ -110,6 +115,7 @@ export function SemanaEditable({
   grupoPorAsignacion = EMPTY_GRUPO,
   onSemanaActiva,
   children,
+  dndId = "plan-semanas",
 }: SemanaEditableProps) {
   const router = useRouter();
 
@@ -253,7 +259,7 @@ export function SemanaEditable({
         // `id` estable: sin él dnd-kit numera su `aria-describedby` con un
         // contador global y el HTML del servidor no casa con el del cliente
         // (aviso de hidratación en cada tarjeta).
-        id="plan-semanas"
+        id={dndId}
         sensors={sensors}
         onDragStart={handleDragStart}
         onDragEnd={handleDragEnd}

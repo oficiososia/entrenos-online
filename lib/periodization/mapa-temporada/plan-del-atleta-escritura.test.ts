@@ -44,7 +44,6 @@ import { MENSAJE_HORAS_A_MANO_PENDIENTE } from "@/lib/periodization/horas-a-mano
 import { leerPlanDelAtleta } from "./plan-del-atleta-queries";
 import {
   antesDeDeshacerCreacionDelAtleta,
-  borrarPlanDelAtleta,
   crearPlanDelAtleta,
   deshacerCreacionDelAtleta,
   guardarBloquesDelAtleta,
@@ -593,21 +592,5 @@ describe("las horas de una semana suelta a mano (18-oct-2026): microcycles.plann
     if (!ya.ok) throw new Error(ya.error);
     expect(ya.data.aviso).toBeNull();
     expect(await horas(r.data.planId)).toEqual({ "2026-10-26": 8 });
-  });
-});
-
-describe("borrar la temporada (el plan entero)", () => {
-  it("borrar se lleva el plan con sus bloques, semanas y entrenos, y dice de quién era", async () => {
-    const planId = await crear();
-    await ponerEntreno(planId, "2026-10-19");
-    expect(await borrarPlanDelAtleta(sb, planId)).toEqual({ ok: true, data: { athleteId: ANA } });
-    expect(await filas(db, `select id from periodizations where id = '${planId}'`)).toEqual([]);
-    expect(await filas(db, `select id from mesocycles where periodization_id = '${planId}'`)).toEqual([]);
-    expect(await filas(db, "select id from workout_assignments")).toEqual([]);
-  });
-
-  it("un plan que no existe no se borra", async () => {
-    const otro = "30000000-0000-0000-0000-0000000000ff";
-    expect(await borrarPlanDelAtleta(sb, otro)).toMatchObject({ ok: false });
   });
 });

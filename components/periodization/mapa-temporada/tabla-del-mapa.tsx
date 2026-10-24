@@ -36,9 +36,16 @@
  *   · tocar sus HORAS → un campo pequeño anclado a la celda para ponerlas a
  *     mano (`ponerHorasDeSemana`, `horas-a-mano.ts`; vacío = lo calculado).
  *     La celda con horas a mano va subrayada, como el tipo a mano.
+ *
+ * LA TEMPORADA SIN COSTURA (23-oct-2026): las temporadas VECINAS del
+ * contenedor abierto (`vecinas`, `temporadas-vecinas.ts`) salen seguidas, en
+ * SOLO LECTURA: sus bloques y casillas, atenuados, y su tipo de semana. Tocar
+ * uno pasa a esa temporada (`enlaceAVecina`, `?plan=` + `?mes=`). Los bloques
+ * no cruzan de una a otra.
  */
 
 import * as React from "react";
+import Link from "next/link";
 import { GripVertical } from "lucide-react";
 
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -95,7 +102,15 @@ import { esEstimada, type LoPuestoPorZona } from "@/lib/periodization/carga-del-
 import { claveDeLectura, lecturasDelBorrador } from "@/lib/periodization/mapa-temporada/casilla-deducida";
 import { ContenidoDeCasilla, etiquetaDeLectura } from "./contenido-de-casilla";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
+import {
+  columnasVecinas,
+  lunesDeLasVecinas,
+  nombreDeBloqueVecino,
+  type TemporadaVecina,
+} from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
 import { focoDeLaMiniSemana, sesionesDelDeporte, tiposConMiniSemana } from "@/lib/periodization/mapa-temporada/mini-semana-del-mapa";
+
+const SIN_VECINAS: ReadonlyArray<TemporadaVecina> = [];
 
 /** Ancho de la columna de etiquetas (fija al desplazar). */
 const ETIQUETA_PX = 96;
@@ -117,7 +132,13 @@ const TINTE: Record<DeporteDelMapa, string> = {
 
 const RAYADO = "bg-[repeating-linear-gradient(45deg,transparent,transparent_4px,var(--color-border)_4px,var(--color-border)_5px)]";
 
-type Tramo = { tipo: "bloque"; indice: number; desde: number; span: number } | { tipo: "sin_plan"; desde: number; span: number };
+type Tramo =
+  | { tipo: "bloque"; indice: number; desde: number; span: number }
+  | { tipo: "sin_plan"; desde: number; span: number }
+  | { tipo: "vecino"; vecina: number; bloque: number; desde: number; span: number };
+
+/** Lo de una temporada vecina se ve, atenuado, y no se edita aquí. */
+const VECINA_CLS = "bg-muted/20 text-muted-foreground";
 
 /** El TSB y la rampa con su signo: el mismo formato que la Foto (`formatNumberConSigno`). */
 const signo = (n: number) => formatNumberConSigno(n, 0);
@@ -145,6 +166,8 @@ export function TablaDelMapa({
   onBloque,
   miniSemanas = null,
   barra,
+  vecinas = SIN_VECINAS,
+  enlaceAVecina,
 }: {
   borrador: BorradorDelMapa;
   mapa: MapaTemporada;
@@ -173,6 +196,10 @@ export function TablaDelMapa({
   miniSemanas?: ReadonlyArray<MiniSemanaDelBloque> | null;
   /** Lo que va en la fila de los saltos, a su derecha («CTL de»). */
   barra?: React.ReactNode;
+  /** Las temporadas vecinas del contenedor abierto, en solo lectura. */
+  vecinas?: ReadonlyArray<TemporadaVecina>;
+  /** A dónde lleva tocar la semana `lunes` de la vecina `planId` (su temporada). */
+  enlaceAVecina?: (planId: string, lunes: string) => string;
 }) {
   const [carreraAbierta, setCarreraAbierta] = React.useState<string | null>(null);
   const [arrastre, setArrastre] = React.useState<Arrastre | null>(null);
@@ -194,9 +221,12 @@ export function TablaDelMapa({
         semanasDelPlan: semanasDelBorrador(vista),
         inicioDelPlan: vista.inicio,
         carreras: carreras.map((c) => ({ fecha: c.fecha, diasTransicion: c.transicion?.dias ?? 0 })),
+        alcance: lunesDeLasVecinas(vecinas),
       }),
-    [vista, carreras],
+    [vista, carreras, vecinas],
   );
+  /** Por lunes, la semana de una vecina (las que el plan abierto no tiene). */
+  const deVecina = React.useMemo(() => columnasVecinas(vecinas), [vecinas]);
   const lunes = React.useMemo(() => semanas.map((s) => s.lunes), [semanas]);
   /** Las sesiones de la mini semana PROPIA de un bloque (por su id), o null. */
   const sesionesDeLaMiniSemana = React.useCallback(
@@ -226,14 +256,34 @@ export function TablaDelMapa({
     const out: Tramo[] = [];
     semanas.forEach((s, i) => {
       const ultimo = out[out.length - 1];
-      if (s.bloque == null) {
+      const v = s.bloque == null ? deVecina.get(s.lunes) : undefined;
+      if (v) {
+        if (ultimo?.tipo === "vecino" && ultimo.vecina === v.vecina && ultimo.bloque === v.bloque) ultimo.span += 1;
+        else out.push({ tipo: "vecino", vecina: v.vecina, bloque: v.bloque, desde: i, span: 1 });
+      } else if (s.bloque == null) {
         if (ultimo?.tipo === "sin_plan") ultimo.span += 1;
         else out.push({ tipo: "sin_plan", desde: i, span: 1 });
       } else if (ultimo?.tipo === "bloque" && ultimo.indice === s.bloque) ultimo.span += 1;
       else out.push({ tipo: "bloque", indice: s.bloque, desde: i, span: 1 });
     });
     return out;
-  }, [semanas]);
+  }, [semanas, deVecina]);
+
+  /** La celda de solo lectura de un tramo de una vecina: tocarla pasa a su temporada. */
+  const celdaVecina = (t: Extract<Tramo, { tipo: "vecino" }>, contenido: React.ReactNode, etiqueta: string) => {
+    const v = vecinas[t.vecina]!;
+    const href = enlaceAVecina?.(v.id, lunes[t.desde]!);
+    const cls = "flex min-h-11 w-full flex-col items-center justify-center overflow-hidden px-1 text-center text-xs leading-tight";
+    return href ? (
+      <Link href={href} scroll={false} aria-label={etiqueta} title={etiqueta} className={cls} data-temporada-vecina={v.id}>
+        {contenido}
+      </Link>
+    ) : (
+      <span title={etiqueta} className={cls}>
+        {contenido}
+      </span>
+    );
+  };
 
   const inicioDeTramo = new Set(tramos.map((t) => t.desde));
   const porSemana = new Map<number, CarreraDelMapa[]>();
@@ -437,6 +487,15 @@ export function TablaDelMapa({
                   if (t.tipo === "sin_plan") {
                     return <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, RAYADO)} />;
                   }
+                  if (t.tipo === "vecino") {
+                    const v = vecinas[t.vecina]!;
+                    const texto = textoCortoDeCasilla(v.guardado.bloques[t.bloque]!.tipos, d);
+                    return (
+                      <td key={`v${t.vecina}-${t.bloque}-${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "p-0", VECINA_CLS)}>
+                        {celdaVecina(t, texto, `${NOMBRE_DEL_DEPORTE[d]}, ${nombreDeBloqueVecino(v, t.bloque)}: ${texto || "vacío"}`)}
+                      </td>
+                    );
+                  }
                   const b = vista.bloques[t.indice]!;
                   const pintada = vistaPintada.bloques[t.indice]!.tipos;
                   const estado = estadoDeCasilla(pintada, d);
@@ -505,6 +564,22 @@ export function TablaDelMapa({
                   // continua desde el 23-oct-2026: se crean solas al pasar de mes).
                   return (
                     <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "text-center text-[11px]", EMPTY_CELL_CLS)} />
+                  );
+                }
+                if (t.tipo === "vecino") {
+                  const v = vecinas[t.vecina]!;
+                  const nombre = nombreDeBloqueVecino(v, t.bloque);
+                  return (
+                    <td key={`v${t.vecina}-${t.bloque}-${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, "p-0", VECINA_CLS)}>
+                      {celdaVecina(
+                        t,
+                        <>
+                          <span className="line-clamp-1 font-medium">{nombre}</span>
+                          <span className="font-mono">{t.span}</span>
+                        </>,
+                        nombre,
+                      )}
+                    </td>
                   );
                 }
                 const b = vista.bloques[t.indice]!;
@@ -607,6 +682,15 @@ export function TablaDelMapa({
               {semanas.map((sem, i) => {
                 const t = tipoDeSemanaDelMapa(semanaDelMapa.get(sem.lunes));
                 const aMano = borrador.semanas_a_mano?.[sem.lunes] != null;
+                const tipoVecino = sem.bloque == null ? deVecina.get(sem.lunes)?.tipo : null;
+                if (tipoVecino && tipoVecino in LETRA_TIPO_DE_SEMANA) {
+                  const tv = tipoVecino as keyof typeof LETRA_TIPO_DE_SEMANA;
+                  return (
+                    <td key={sem.lunes} className={columna(i, cn("font-mono opacity-60", CLASE_TIPO_DE_SEMANA[tv]))}>
+                      {LETRA_TIPO_DE_SEMANA[tv]}
+                    </td>
+                  );
+                }
                 if (sem.bloque == null || !t) {
                   return (
                     <td key={sem.lunes} className={columna(i, EMPTY_CELL_CLS)}>

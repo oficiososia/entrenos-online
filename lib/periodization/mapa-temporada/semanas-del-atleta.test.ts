@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { bloquesConSemanas, nivelesCompletos, semanasDelPlanEnElMes, semanasEnEsqueleto } from "./semanas-del-atleta";
+import { bloquesConSemanas, nivelesCompletos, semanasDelPlanEnElMes, semanasEnEsqueleto, tramosDelMes } from "./semanas-del-atleta";
 import type { EstructuraGuardada } from "./cambios-de-bloques";
 import type { SemanaConAsignaciones } from "@/lib/periodization/asignaciones-de-semanas-queries";
 
@@ -82,5 +82,21 @@ describe("semanasEnEsqueleto — solo las semanas del mes abierto viajan enteras
 
   it("sin semana leída, todas en esqueleto", () => {
     expect(semanasEnEsqueleto(guardadas, []).every((s) => s.assignments.length === 0)).toBe(true);
+  });
+});
+
+describe("tramosDelMes — el mes que cruza el 1-nov, cada semana con su plan", () => {
+  it("noviembre de 2026: la del 26-oct es de la temporada de antes; las demás, del abierto", () => {
+    const abierto = new Set(["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"]);
+    const antes = new Set(["2026-10-19", "2026-10-26"]);
+    expect(tramosDelMes(["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"], [abierto, antes])).toEqual([
+      { fuente: 1, lunes: ["2026-10-26"] },
+      { fuente: 0, lunes: ["2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23"] },
+      { fuente: null, lunes: ["2026-11-30"] },
+    ]);
+  });
+
+  it("si dos la tuvieran, manda el abierto (el primero)", () => {
+    expect(tramosDelMes(["2026-11-02"], [new Set(["2026-11-02"]), new Set(["2026-11-02"])])).toEqual([{ fuente: 0, lunes: ["2026-11-02"] }]);
   });
 });

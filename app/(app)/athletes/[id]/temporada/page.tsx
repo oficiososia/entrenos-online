@@ -7,6 +7,8 @@ import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
 import { datosDelMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
 import { leerSemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta-queries";
+import { contenedoresQueTocanElMes, contenedoresVecinos } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
+import { leerTemporadasVecinas } from "@/lib/periodization/mapa-temporada/temporadas-vecinas-queries";
 import { hrefDeVistaDelAtleta, parseVistaDelAtleta } from "@/lib/periodization/mapa-temporada/vista-del-atleta";
 import { aperturaDelMes } from "@/lib/periodization/mapa-temporada/temporada";
 import { cargarFotoDelPlan } from "@/lib/periodization/foto-del-plan";
@@ -24,7 +26,6 @@ import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-d
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { MasDelPlan } from "@/components/periodization/mas-del-plan";
-import { BorrarTemporada } from "@/components/periodization/mapa-temporada/borrar-temporada";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import {
@@ -56,6 +57,11 @@ const UUID = /^[0-9a-f-]{36}$/i;
  * `?mes=YYYY-MM`, o el de la semana de `?semana=<lunes>`, o el de hoy), con
  * sus días y sus entrenos editables (`leerSemanasDelAtleta`,
  * `components/periodization/mapa-temporada/mapa-del-atleta.tsx`).
+ * LA TEMPORADA SIN COSTURA: las temporadas vecinas del abierto (la de justo
+ * antes y la de justo después, `contenedoresVecinos`) se leen
+ * (`leerTemporadasVecinas`) y la tabla las pinta seguidas en solo lectura; y
+ * las semanas suyas que caen en el mes abierto (`contenedoresQueTocanElMes`:
+ * noviembre abre con la del 26-oct) se leen enteras y se pintan con su plan.
  * Encima, si las hay, las propuestas de IA pendientes del plan (las del
  * servidor MCP y las de «Generar semanas con IA»).
  *
@@ -68,7 +74,7 @@ const UUID = /^[0-9a-f-]{36}$/i;
  *
  * Cabecera, con una temporada abierta: «Más», las funciones en reserva que el
  * entrenador haya encendido (`lib/periodization/reserva-del-plan.ts`), y,
- * discretas, exportarla (.zwo para TrainingPeaks y la hoja CSV) y borrarla.
+ * discretas, exportarla (.zwo para TrainingPeaks y la hoja CSV).
  * El plan es un contenedor invisible (23-oct-2026): ni su nombre ni «plan
  * nuevo» salen aquí.
  */
@@ -106,7 +112,9 @@ export default async function TemporadaDelAtletaPage({
           mes: mesPedido,
         })
       : null;
-  const [semanas, foto, analisis, propuestas, reserva, miniSemanas] = await Promise.all([
+  // Las temporadas vecinas del abierto (solo en el mapa): su estructura y, si tocan el mes, sus semanas.
+  const vecinos = planAbierto && vista === "mapa" && leido.estado === "ok" ? contenedoresVecinos(planAbierto, leido.otrosPlanes) : [];
+  const [semanas, foto, analisis, propuestas, reserva, miniSemanas, loVecino] = await Promise.all([
     // El mes abierto, debajo del mapa (no en la Foto).
     planAbierto && apertura && vista === "mapa" && leido.estado === "ok"
       ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, apertura.mes)
@@ -119,6 +127,17 @@ export default async function TemporadaDelAtletaPage({
     planAbierto ? leerFuncionesEnReserva() : null,
     // La mini semana de cada bloque, bajo la tabla al tocar el bloque (19-oct-2026).
     planAbierto && vista === "mapa" ? leerMiniSemanasDelPlan(supabase, planAbierto.id) : null,
+    leerTemporadasVecinas(supabase, vecinos).then(async (r) => ({
+      ...r,
+      semanas:
+        apertura && leido.estado === "ok"
+          ? await Promise.all(
+              contenedoresQueTocanElMes(r.vecinas, apertura.mes).map((v) =>
+                leerSemanasDelAtleta(v, { id, niveles: leido.atleta.niveles }, apertura.mes),
+              ),
+            )
+          : [],
+    })),
   ]);
   const nombre = leido.estado === "ok" ? leido.atleta.nombre : null;
   const titulo = vista === "foto" ? `Foto · ${nombre ?? "Atleta"}` : nombre ? `Mapa de temporada · ${nombre}` : "Mapa de temporada";
@@ -181,7 +200,6 @@ export default async function TemporadaDelAtletaPage({
                     size="default"
                     className="min-h-11"
                   />
-                  <BorrarTemporada planId={planAbierto.id} athleteId={id} />
                 </>
               ) : null}
             </div>
@@ -234,6 +252,8 @@ export default async function TemporadaDelAtletaPage({
             mapa={{
               datos: {
                 ...datosDelMapaDelAtleta(leido),
+                avisosDeLectura: [...leido.avisosDeLectura, ...loVecino.avisos],
+                temporadasVecinas: loVecino.vecinas,
                 miniSemanas,
                 contenedores: leido.plan
                   ? [leido.plan, ...leido.otrosPlanes].map((p) => ({ id: p.id, inicio: p.inicio, fin: p.fin }))
@@ -247,6 +267,7 @@ export default async function TemporadaDelAtletaPage({
               apertura,
             }}
             semanas={semanas}
+            vecinas={loVecino.semanas}
             athleteId={id}
           />
         </>

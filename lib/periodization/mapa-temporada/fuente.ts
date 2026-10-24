@@ -14,6 +14,7 @@
  * (`entradaDelMapa`) y la carrera de referencia.
  */
 
+import type { TemporadaVecina } from "./temporadas-vecinas";
 import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
@@ -185,6 +186,12 @@ export interface DatosDelMapa {
    * se pasa a él sin que se note. Ausente = solo el abierto.
    */
   contenedores?: ReadonlyArray<{ id: string; inicio: string; fin: string }>;
+  /**
+   * Las temporadas VECINAS del abierto (la de justo antes y la de justo
+   * después), con sus bloques: la tabla las pinta seguidas en solo lectura
+   * (`temporadas-vecinas.ts`). Ausente = ninguna.
+   */
+  temporadasVecinas?: ReadonlyArray<TemporadaVecina>;
 }
 
 /** Lo que devuelve la vista previa de guardar. */

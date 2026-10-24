@@ -7,9 +7,6 @@
  * el plan y su mapa. Las gemelas del grupo están en
  * `app/(app)/athletes/grupos/plan-del-grupo-actions.ts`.
  *
- * Además, borrar el plan entero (`borrarPlanDelAtletaAction`), desde «Borrar
- * temporada» en la cabecera de la temporada.
- *
  * Crear un plan nunca escribe de un clic: la pantalla enseña antes
  * `vistaPreviaDeCreacionAction` y solo «Crear el plan» llama a
  * `crearPlanDelAtletaAction`. Cambiar bloques: vista previa, guardar (que
@@ -28,7 +25,6 @@ import { createClient } from "@/lib/supabase/server";
 import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
 import {
   antesDeDeshacerCreacionDelAtleta,
-  borrarPlanDelAtleta,
   crearPlanDelAtleta,
   deshacerCreacionDelAtleta,
   guardarBloquesDelAtleta,
@@ -135,17 +131,3 @@ export async function deshacerCreacionDelAtletaAction(planId: string): Promise<R
   return r;
 }
 
-/** Borra el plan entero (bloques, semanas y entrenos). */
-export async function borrarPlanDelAtletaAction(planId: string): Promise<ResultadoDelAtleta<{ athleteId: string | null }>> {
-  await requireUser();
-  const p = UUID.safeParse(planId);
-  if (!p.success) return { ok: false, error: "Plan no válido." };
-  const supabase = await createClient();
-  const r = await borrarPlanDelAtleta(supabase, p.data);
-  if (r.ok) {
-    revalidatePath("/athletes", "page");
-    if (r.data.athleteId) revalidatePath(`/athletes/${r.data.athleteId}`, "page");
-    revalidatePath("/athletes/[id]/temporada", "page");
-  }
-  return r;
-}

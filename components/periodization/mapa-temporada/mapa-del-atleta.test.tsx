@@ -20,7 +20,11 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ replace, refresh: vi.fn(
 // El mapa no participa: aquí se prueban las filas del mes.
 vi.mock("./mapa-de-temporada", () => ({ MapaDeTemporada: () => null }));
 vi.mock("@/components/periodization/semana-editable", () => ({
-  SemanaEditable: ({ children }: { children: React.ReactNode }) => <div data-testid="semana-editable">{children}</div>,
+  SemanaEditable: ({ children, periodizationId, dndId }: { children: React.ReactNode; periodizationId: string; dndId?: string }) => (
+    <div data-testid="semana-editable" data-plan={periodizationId} data-dnd={dndId}>
+      {children}
+    </div>
+  ),
 }));
 vi.mock("@/components/periodization/periodization-data-issues-banner", () => ({ PeriodizationDataIssuesBanner: () => null }));
 vi.mock("@/components/periodization/microcycle-grid", async (original) => {
@@ -165,5 +169,59 @@ describe("urlDelMes", () => {
     expect(urlDelMes("https://x.app/athletes/a1/temporada?mes=2026-10", "2026-11", "2026-11-02")).toBe(
       "/athletes/a1/temporada?mes=2026-11&semana=2026-11-02",
     );
+  });
+});
+
+describe("MesDelAtleta — el mes que cruza el 1-nov, sin costura", () => {
+  const NOVIEMBRE = ["2026-10-26", "2026-11-02", "2026-11-09", "2026-11-16", "2026-11-23", "2026-11-30"];
+
+  /** El abierto: la temporada 26/27, desde el 2-nov. */
+  function nueva(mes: string): SemanasDelAtleta {
+    const base = leidas(mes) as Extract<SemanasDelAtleta, { estado: "ok" }>;
+    return {
+      ...base,
+      planId: "p27",
+      bloques: [{ id: "n1", start_date: "2026-11-02", end_date: "2026-11-15", microcycles: [semana("n-2", "2026-11-02"), semana("n-9", "2026-11-09")] }],
+    };
+  }
+  /** La vecina: la temporada 25/26, que acaba con la semana del 26-oct. */
+  function vieja(mes: string): SemanasDelAtleta {
+    const base = leidas(mes) as Extract<SemanasDelAtleta, { estado: "ok" }>;
+    return {
+      ...base,
+      planId: "p26",
+      bloques: [{ id: "v1", start_date: "2026-10-19", end_date: "2026-11-01", microcycles: [semana("v-19", "2026-10-19"), semana("v-26", "2026-10-26")] }],
+    };
+  }
+
+  it("la semana del 26-oct sale con SU plan (no como «sin semana»), y cada tramo en su contenedor editable", () => {
+    const { container } = render(
+      <MesDelAtleta abierto={abierto({ mes: "2026-11", lunes: NOVIEMBRE })} semanas={nueva("2026-11")} vecinas={[vieja("2026-11")]} />,
+    );
+    const filas = [...container.querySelectorAll("[data-testid=fila], [data-semana-fuera-del-plan]")];
+    expect(filas.map((f) => f.getAttribute("data-id") ?? f.getAttribute("data-semana-fuera-del-plan"))).toEqual([
+      "v-26",
+      "n-2",
+      "n-9",
+      "2026-11-16",
+      "2026-11-23",
+      "2026-11-30",
+    ]);
+    const editables = screen.getAllByTestId("semana-editable");
+    expect(editables.map((e) => [e.dataset.plan, e.dataset.dnd])).toEqual([
+      ["p26", "plan-semanas-p26"],
+      ["p27", "plan-semanas"],
+    ]);
+    // Su nº es el de SU plan; las horas del mapa son solo del abierto.
+    const [v26] = screen.getAllByTestId("fila");
+    expect(v26!.dataset).toMatchObject({ numero: "2", horas: "null" });
+    expect(replace).not.toHaveBeenCalled();
+  });
+
+  it("si la vecina se leyó para otro mes, su semana espera (no se pinta lo de otro mes)", () => {
+    const { container } = render(
+      <MesDelAtleta abierto={abierto({ mes: "2026-11", lunes: NOVIEMBRE })} semanas={nueva("2026-11")} vecinas={[vieja("2026-10")]} />,
+    );
+    expect(container.querySelector("[data-semana-cargando='2026-10-26']")).not.toBeNull();
   });
 });

@@ -5,6 +5,8 @@ import { ArrowLeft } from "lucide-react";
 
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { contenedoresVecinos } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
+import { leerTemporadasVecinas } from "@/lib/periodization/mapa-temporada/temporadas-vecinas-queries";
 import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
 import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
 import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
@@ -121,7 +123,13 @@ export default async function GrupoPage({
   // propia si la tiene (sin la migración: todos heredan). Y la mini semana de
   // cada bloque del plan que abre el mapa (19-oct-2026).
   const planDelMapa = mapa.estado === "ok" && mapa.plan && nuevo !== "1" ? mapa.plan.id : null;
-  const [[semanaTipo, mesociclos], miniSemanas]: [[SemanaTipoDelGrupoLeida, MesociclosLeidos | undefined], MiniSemanasDelPlanLeidas | null] =
+  // Las temporadas vecinas del abierto: la tabla las pinta seguidas, en solo lectura.
+  const vecinos = mapa.estado === "ok" && mapa.plan && planDelMapa ? contenedoresVecinos(mapa.plan, mapa.otrosPlanes) : [];
+  const [[semanaTipo, mesociclos], miniSemanas, vecinas]: [
+    [SemanaTipoDelGrupoLeida, MesociclosLeidos | undefined],
+    MiniSemanasDelPlanLeidas | null,
+    Awaited<ReturnType<typeof leerTemporadasVecinas>>,
+  ] =
     await Promise.all([
       plan.estado === "activo"
         ? Promise.all([leerSemanaTipoDelGrupo(supabase, plan.plan.id), leerMesociclosDelPlan(supabase, plan.plan.id)])
@@ -130,6 +138,7 @@ export default async function GrupoPage({
             undefined,
           ]),
       planDelMapa ? leerMiniSemanasDelPlan(supabase, planDelMapa) : Promise.resolve(null),
+      leerTemporadasVecinas(supabase, vecinos),
     ]);
 
   const grupo = res.grupo;
@@ -184,7 +193,16 @@ export default async function GrupoPage({
           />
         }
         temporada={
-          <Temporada grupoId={id} mapa={mapa} plan={plan} nuevo={nuevo === "1"} alta={altaIds} miniSemanas={miniSemanas} mes={esMes(mes) ? mes : null} />
+          <Temporada
+            grupoId={id}
+            mapa={mapa}
+            plan={plan}
+            nuevo={nuevo === "1"}
+            alta={altaIds}
+            miniSemanas={miniSemanas}
+            vecinas={vecinas}
+            mes={esMes(mes) ? mes : null}
+          />
         }
       />
     </div>
@@ -199,6 +217,7 @@ function Temporada({
   nuevo,
   alta,
   miniSemanas,
+  vecinas,
   mes,
 }: {
   grupoId: string;
@@ -207,6 +226,8 @@ function Temporada({
   nuevo: boolean;
   alta: string[];
   miniSemanas: MiniSemanasDelPlanLeidas | null;
+  /** Las temporadas vecinas del abierto (`leerTemporadasVecinas`). */
+  vecinas: Awaited<ReturnType<typeof leerTemporadasVecinas>>;
   /** `?mes=`: el mes que se abre (al pasar de un contenedor a otro sin que se note). */
   mes: string | null;
 }) {
@@ -264,12 +285,13 @@ function Temporada({
             carrerasParaMotor: mapa.carrerasDelGrupoParaMotor,
             carreras: mapa.carreras,
             mezclasPorBanda: mapa.mezclasPorBanda,
-            avisosDeLectura: mapa.avisosDeLectura,
+            avisosDeLectura: [...mapa.avisosDeLectura, ...vecinas.avisos],
             // Lo puesto en sus huecos: de ahí deduce la tabla las casillas en blanco.
             loPuestoDelPlan: mapa.grupo.colocada,
             // La mini semana de cada bloque, bajo la tabla al tocar el bloque.
             miniSemanas,
             contenedores,
+            temporadasVecinas: vecinas.vecinas,
           },
           acciones: accionesDelGrupo(grupoId),
           apertura: mes && !esNuevo ? { semana: null, mes } : null,

@@ -27,12 +27,19 @@
  * semana; el borrador del mapa no se pierde (se compara por contenido). Un mes
  * sin semanas del plan no se pide. Una semana que el plan no tiene sale con su
  * «＋» por día, que la crea (temporada continua, 23-oct-2026: `useCrearSemana`).
+ *
+ * El mes que CRUZA de temporada (noviembre abre con la semana del 26-oct, del
+ * contenedor anterior): las semanas de las temporadas vecinas que la página
+ * leyó para ese mes (`vecinas`) se pintan con SU plan —su `SemanaEditable`,
+ * su índice, sus acciones—, en tramos (`tramosDelMes`). Sin costura: ninguna
+ * semana que existe sale como «sin semana».
  */
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
 
 import { indiceDeSemanas } from "@/lib/periodization/indice-de-semanas";
+import { tramosDelMes } from "@/lib/periodization/mapa-temporada/semanas-del-atleta";
 import { loHechoDeLaSemana } from "@/lib/periodization/resumen-de-la-semana";
 import type { SemanasDelAtleta } from "@/lib/periodization/mapa-temporada/semanas-del-atleta";
 import {
@@ -49,21 +56,37 @@ import { MapaDeTemporada, type MesAbierto, type PropsDelMapa } from "./mapa-de-t
 export function MapaDelAtleta({
   mapa,
   semanas,
+  vecinas,
   athleteId = null,
 }: {
   /** El mapa de temporada del atleta, tal como lo monta la página. */
   mapa: Omit<PropsDelMapa, "filasDelMes">;
   /** Las semanas del plan abierto y su contexto; `null` = sin plan guardado (borrador), no hay mes que abrir. */
   semanas: SemanasDelAtleta | null;
+  /** Las semanas del mes de las temporadas vecinas (otro contenedor), leídas para el mismo mes. */
+  vecinas?: SemanasDelAtleta[];
   /** El atleta: con él, el «＋» de un día sin semana la crea (temporada continua). */
   athleteId?: string | null;
 }) {
   return (
     <MapaDeTemporada
       {...mapa}
-      filasDelMes={semanas ? (abierto) => <MesDelAtleta abierto={abierto} semanas={semanas} athleteId={athleteId} /> : undefined}
+      filasDelMes={
+        semanas ? (abierto) => <MesDelAtleta abierto={abierto} semanas={semanas} vecinas={vecinas} athleteId={athleteId} /> : undefined
+      }
     />
   );
+}
+
+type SemanasLeidas = Extract<SemanasDelAtleta, { estado: "ok" }>;
+type BloqueLeido = SemanasLeidas["bloques"][number];
+
+/** Lo que cada plan del mes aporta: su índice y sus semanas por lunes. */
+function fuenteDelMes(s: SemanasLeidas) {
+  const indice = indiceDeSemanas(s.bloques);
+  const porLunes = new Map<string, { bloque: BloqueLeido; semana: BloqueLeido["microcycles"][number] }>();
+  for (const b of s.bloques) for (const x of b.microcycles) porLunes.set(x.week_start, { bloque: b, semana: x });
+  return { s, indice, porLunes, completables: new Set(s.semanasQueSePuedenCompletar) };
 }
 
 /** La URL de esta página pidiendo el mes `mes` (y resaltando `semana`, si es suya). */
@@ -78,31 +101,26 @@ export function urlDelMes(actual: string, mes: string, semana: string | null): s
 export function MesDelAtleta({
   abierto,
   semanas,
+  vecinas = SIN_VECINAS,
   athleteId = null,
 }: {
   abierto: MesAbierto;
   semanas: SemanasDelAtleta;
+  vecinas?: SemanasDelAtleta[];
   athleteId?: string | null;
 }) {
   const router = useRouter();
   const { crear: crearSemana } = useCrearSemana(athleteId ? { tipo: "atleta", id: athleteId } : null);
   const crear = crearSemana ? (dia: string) => crearSemana(dia) : undefined;
-  const bloques = semanas.estado === "ok" ? semanas.bloques : null;
-  const indice = React.useMemo(() => (bloques ? indiceDeSemanas(bloques) : null), [bloques]);
-  const completables = React.useMemo(
-    () => new Set(semanas.estado === "ok" ? semanas.semanasQueSePuedenCompletar : []),
-    [semanas],
+  // Cada plan del mes (el abierto primero, luego las vecinas leídas), con sus semanas por lunes.
+  const fuentes = React.useMemo(
+    () => [semanas, ...vecinas].filter((x): x is SemanasLeidas => x.estado === "ok").map(fuenteDelMes),
+    [semanas, vecinas],
   );
-  // Cada semana guardada del plan, por su lunes, con su bloque.
-  const delPlan = React.useMemo(() => {
-    const m = new Map<string, { bloque: NonNullable<typeof bloques>[number]; semana: NonNullable<typeof bloques>[number]["microcycles"][number] }>();
-    for (const b of bloques ?? []) for (const s of b.microcycles) m.set(s.week_start, { bloque: b, semana: s });
-    return m;
-  }, [bloques]);
 
-  // ¿Es éste el mes que la página leyó entero? Si no, y tiene semanas del plan,
-  // se le pide (un mes sin semanas del plan no tiene nada que leer).
-  const tieneSemanasDelPlan = abierto.lunes.some((l) => delPlan.has(l));
+  // ¿Es éste el mes que la página leyó entero? Si no, y tiene semanas de algún
+  // plan, se le pide (un mes sin semanas no tiene nada que leer).
+  const tieneSemanasDelPlan = abierto.lunes.some((l) => fuentes.some((f) => f.porLunes.has(l)));
   const leido = semanas.estado === "ok" && semanas.mes === abierto.mes;
   const cargando = semanas.estado === "ok" && !leido && tieneSemanasDelPlan;
   const resaltadaDelMes = abierto.resaltada && abierto.lunes.includes(abierto.resaltada) ? abierto.resaltada : null;
@@ -127,53 +145,68 @@ export function MesDelAtleta({
     );
   }
 
-  const { contexto } = semanas;
+  const tramos = tramosDelMes(
+    abierto.lunes,
+    fuentes.map((f) => f.porLunes),
+  );
 
   return (
-    <SemanaEditable
-      periodizationId={semanas.planId}
-      bloques={semanas.bloques}
-      athleteLevels={semanas.athleteLevels}
-      userSessions={contexto.userSessions}
-      athleteZones={contexto.athleteZones}
-      warmupOptions={contexto.warmupOptions}
-      cooldownOptions={contexto.cooldownOptions}
-      escaleras={contexto.escaleras}
-      hechoPorAsignacion={contexto.hechoPorAsignacion}
-      unreadByAssignment={contexto.unreadByAssignment}
-      grupoPorAsignacion={contexto.grupoPorAsignacion}
-    >
-      <div className="flex min-w-0 flex-col gap-3">
-        {leido ? <PeriodizationDataIssuesBanner issues={semanas.dataIssues} /> : null}
-        <SemanasConCabecera>
-          {abierto.lunes.map((lunes) => {
-            const enPlan = delPlan.get(lunes);
-            // Sin semana: el «＋» la crea (temporada continua) y la página se vuelve a leer.
-            if (!enPlan || !indice) return <SemanaFueraDelPlan key={lunes} lunes={lunes} mes={abierto.mes} onCrear={crear} />;
-            if (!leido) return <SemanaCargando key={lunes} lunes={lunes} />;
-            const { bloque, semana } = enPlan;
-            return (
-              <MicrocycleGrid
-                key={semana.id}
-                microcycle={semana}
-                numero={indice.numeroEnElPlan.get(semana.id) ?? 0}
-                mesoStart={bloque.start_date}
-                mesoEnd={bloque.end_date}
-                periodizationId={semanas.planId}
-                allMicrocycles={indice.semanas}
-                puedeCompletar={completables.has(semana.id)}
-                horasObjetivo={abierto.horasDe(lunes)}
-                forma={abierto.formaDe?.(lunes) ?? null}
-                hecho={loHechoDeLaSemana(lunes, semanas.hoy, semanas.hecho)}
-                lecturaFallida={semanas.dataIssues.length > 0}
-                mes={abierto.mes}
-                resaltada={lunes === abierto.resaltada}
-                salto={abierto.salto}
-              />
-            );
-          })}
-        </SemanasConCabecera>
-      </div>
-    </SemanaEditable>
+    <div className="flex min-w-0 flex-col gap-3">
+      {leido ? <PeriodizationDataIssuesBanner issues={semanas.dataIssues} /> : null}
+      <SemanasConCabecera>
+        {tramos.map((t) => {
+          const f = t.fuente == null ? null : fuentes[t.fuente]!;
+          // Sin semana: el «＋» la crea (temporada continua) y la página se vuelve a leer.
+          if (!f) return t.lunes.map((l) => <SemanaFueraDelPlan key={l} lunes={l} mes={abierto.mes} onCrear={crear} />);
+          // De este mes la página aún no ha leído las semanas enteras (se le acaban de pedir).
+          if (!leido || f.s.mes !== abierto.mes) return t.lunes.map((l) => <SemanaCargando key={l} lunes={l} />);
+          const { contexto } = f.s;
+          return (
+            <SemanaEditable
+              key={`${f.s.planId}-${t.lunes[0]}`}
+              dndId={f.s === semanas ? "plan-semanas" : `plan-semanas-${f.s.planId}`}
+              periodizationId={f.s.planId}
+              bloques={f.s.bloques}
+              athleteLevels={f.s.athleteLevels}
+              userSessions={contexto.userSessions}
+              athleteZones={contexto.athleteZones}
+              warmupOptions={contexto.warmupOptions}
+              cooldownOptions={contexto.cooldownOptions}
+              escaleras={contexto.escaleras}
+              hechoPorAsignacion={contexto.hechoPorAsignacion}
+              unreadByAssignment={contexto.unreadByAssignment}
+              grupoPorAsignacion={contexto.grupoPorAsignacion}
+            >
+              <div className="flex flex-col gap-2" data-plan-del-tramo={f.s.planId}>
+                {t.lunes.map((lunes) => {
+                  const { bloque, semana } = f.porLunes.get(lunes)!;
+                  return (
+                    <MicrocycleGrid
+                      key={semana.id}
+                      microcycle={semana}
+                      numero={f.indice.numeroEnElPlan.get(semana.id) ?? 0}
+                      mesoStart={bloque.start_date}
+                      mesoEnd={bloque.end_date}
+                      periodizationId={f.s.planId}
+                      allMicrocycles={f.indice.semanas}
+                      puedeCompletar={f.completables.has(semana.id)}
+                      horasObjetivo={f.s === semanas ? abierto.horasDe(lunes) : null}
+                      forma={f.s === semanas ? (abierto.formaDe?.(lunes) ?? null) : null}
+                      hecho={loHechoDeLaSemana(lunes, semanas.hoy, semanas.hecho)}
+                      lecturaFallida={f.s.dataIssues.length > 0}
+                      mes={abierto.mes}
+                      resaltada={lunes === abierto.resaltada}
+                      salto={abierto.salto}
+                    />
+                  );
+                })}
+              </div>
+            </SemanaEditable>
+          );
+        })}
+      </SemanasConCabecera>
+    </div>
   );
 }
+
+const SIN_VECINAS: SemanasDelAtleta[] = [];

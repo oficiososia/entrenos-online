@@ -19,6 +19,7 @@ const cargarFoto = vi.fn();
 const cargarAnalisis = vi.fn();
 const propuestasPendientes = vi.fn();
 const reserva = vi.fn();
+const leerVecinas = vi.fn();
 
 vi.mock("@/lib/auth", () => ({ requireUser: vi.fn(async () => ({ id: "u1" })) }));
 vi.mock("@/lib/supabase/server", () => ({ createClient: vi.fn(async () => ({})) }));
@@ -28,6 +29,9 @@ vi.mock("@/lib/periodization/mapa-temporada/fuente-del-atleta-queries", () => ({
 vi.mock("@/lib/periodization/mapa-temporada/fuente-del-atleta", () => ({ datosDelMapaDelAtleta: () => ({}) }));
 vi.mock("@/lib/periodization/mapa-temporada/semanas-del-atleta-queries", () => ({
   leerSemanasDelAtleta: (...a: unknown[]) => leerSemanas(...a),
+}));
+vi.mock("@/lib/periodization/mapa-temporada/temporadas-vecinas-queries", () => ({
+  leerTemporadasVecinas: (...a: unknown[]) => leerVecinas(...a),
 }));
 vi.mock("@/lib/periodization/foto-del-plan", () => ({ cargarFotoDelPlan: (...a: unknown[]) => cargarFoto(...a) }));
 vi.mock("@/lib/periodization/analisis-del-plan", () => ({ cargarAnalisisDelPlan: (...a: unknown[]) => cargarAnalisis(...a) }));
@@ -51,7 +55,6 @@ vi.mock("@/components/periodization/trayectoria-del-plan", () => ({ TrayectoriaD
 vi.mock("@/components/periodization/methodology-compliance-panel", () => ({ MethodologyCompliancePanel: () => null }));
 vi.mock("@/components/periodization/periodization-proposals-panel", () => ({ PeriodizationProposalsPanel: () => null }));
 vi.mock("@/components/periodization/mas-del-plan", () => ({ MasDelPlan: () => null }));
-vi.mock("@/components/periodization/mapa-temporada/borrar-temporada", () => ({ BorrarTemporada: () => null }));
 vi.mock("@/components/export/export-buttons", () => ({ ZwoExportButton: () => null, CsvExportButton: () => null }));
 
 import TemporadaDelAtletaPage from "./page";
@@ -63,7 +66,6 @@ import { TrayectoriaDelPlanView } from "@/components/periodization/trayectoria-d
 import { MethodologyCompliancePanel } from "@/components/periodization/methodology-compliance-panel";
 import { PeriodizationProposalsPanel } from "@/components/periodization/periodization-proposals-panel";
 import { MasDelPlan } from "@/components/periodization/mas-del-plan";
-import { BorrarTemporada } from "@/components/periodization/mapa-temporada/borrar-temporada";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 
 /** Todos los elementos del árbol devuelto cuyo tipo es `tipo`. */
@@ -92,6 +94,11 @@ beforeEach(() => {
   cargarAnalisis.mockReset();
   propuestasPendientes.mockReset();
   reserva.mockReset();
+  leerVecinas.mockReset();
+  leerVecinas.mockImplementation(async (_sb: unknown, cs: Array<{ id: string; inicio: string; fin: string }>) => ({
+    vecinas: cs.map((c) => ({ ...c, guardado: { bloques: [], semanas: [] } })),
+    avisos: [],
+  }));
   cargarAnalisis.mockResolvedValue({ estado: "ok", trayectoria: { celdas: [], sinCelda: [] }, cumplimiento: null });
   propuestasPendientes.mockResolvedValue([]);
   reserva.mockResolvedValue({ estado: "ok", visibles: [] });
@@ -109,6 +116,7 @@ beforeEach(() => {
       guardado: { bloques: [], semanas: [{ id: "s1", lunes: "2026-10-19" }, { id: "s2", lunes: "2026-10-26" }] },
     },
     otrosPlanes: [],
+    avisosDeLectura: [],
   });
   leerSemanas.mockResolvedValue({ estado: "ok" });
   cargarFoto.mockResolvedValue({ estado: "ok", foto: { weeks: [] }, mostrarTest: false });
@@ -200,12 +208,10 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     expect(buscar(arbol, PeriodizationProposalsPanel)).toHaveLength(1);
   });
 
-  it("cabecera con plan: «Más» con las funciones en reserva encendidas, exportar (.zwo y CSV) y borrar; sin su nombre", async () => {
+  it("cabecera con plan: «Más» con las funciones en reserva encendidas, exportar (.zwo y CSV); sin su nombre ni borrar", async () => {
     reserva.mockResolvedValue({ estado: "ok", visibles: ["clonar_plan", "comparar_atletas"] });
     for (const vista of ["mapa", "foto"]) {
       const arbol = await render({ vista, plan: PLAN });
-      const [borrar] = buscar(arbol, BorrarTemporada);
-      expect(borrar!.props).toEqual({ planId: PLAN, athleteId: ATLETA });
       expect(buscar(arbol, ZwoExportButton)).toHaveLength(1);
       expect(buscar(arbol, CsvExportButton)).toHaveLength(1);
       const [mas] = buscar(arbol, MasDelPlan);
@@ -219,7 +225,6 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
     const arbol = await render({ nuevo: "1" });
     expect(buscar(arbol, ZwoExportButton)).toHaveLength(0);
     expect(buscar(arbol, MasDelPlan)).toHaveLength(0);
-    expect(buscar(arbol, BorrarTemporada)).toHaveLength(0);
   });
 
   it("ningún enlace de la página lleva a /periodization", async () => {
@@ -237,5 +242,59 @@ describe("/athletes/[id]/temporada — Mapa · Foto", () => {
       expect(todos.length).toBeGreaterThan(2);
       expect(todos.filter((h) => h.startsWith("/periodization"))).toEqual([]);
     }
+  });
+});
+
+describe("/athletes/[id]/temporada — la temporada sin costura", () => {
+  const ANTES = { id: "a5832b89-4346-489d-bf33-c3caddb63a68", nombre: "25/26", inicio: "2026-06-01", fin: "2026-10-18" };
+  const MAS_ANTES = { id: "b5832b89-4346-489d-bf33-c3caddb63a68", nombre: "24/25", inicio: "2025-06-02", fin: "2025-10-26" };
+
+  function conOtros(otrosPlanes: unknown[]) {
+    leerMapa.mockResolvedValue({ ...base(), otrosPlanes });
+  }
+  function base() {
+    return {
+      estado: "ok",
+      atleta: { nombre: "Ana", niveles: {} },
+      carreras: [],
+      grupo: null,
+      hoy: "2026-10-21",
+      plan: {
+        id: PLAN,
+        nombre: "Ironman",
+        inicio: "2026-10-19",
+        fin: "2027-06-27",
+        guardado: { bloques: [], semanas: [{ id: "s1", lunes: "2026-10-19" }, { id: "s2", lunes: "2026-10-26" }] },
+      },
+      avisosDeLectura: [],
+    };
+  }
+
+  it("lee solo la vecina de justo antes, se la da a la tabla y, si toca el mes, lee sus semanas para él", async () => {
+    conOtros([MAS_ANTES, ANTES]);
+    const arbol = await render({ plan: PLAN, mes: "2026-10" });
+    expect(leerVecinas.mock.calls[0]![1]).toEqual([ANTES]);
+    const [mapa] = buscar(arbol, MapaDelAtleta);
+    const props = mapa!.props as { mapa: { datos: { temporadasVecinas: Array<{ id: string }> } }; vecinas: unknown[] };
+    expect(props.mapa.datos.temporadasVecinas.map((v) => v.id)).toEqual([ANTES.id]);
+    // Octubre: la del plan abierto y la de la vecina, para el MISMO mes.
+    expect(leerSemanas.mock.calls.map((c) => [(c[0] as { id: string }).id, c[2]])).toEqual([
+      [PLAN, "2026-10"],
+      [ANTES.id, "2026-10"],
+    ]);
+    expect(props.vecinas).toHaveLength(1);
+  });
+
+  it("un mes que la vecina no toca no lee sus semanas", async () => {
+    conOtros([ANTES]);
+    const arbol = await render({ plan: PLAN, mes: "2026-12" });
+    expect(leerSemanas.mock.calls.map((c) => (c[0] as { id: string }).id)).toEqual([PLAN]);
+    expect((buscar(arbol, MapaDelAtleta)[0]!.props as { vecinas: unknown[] }).vecinas).toEqual([]);
+  });
+
+  it("en la Foto no se leen vecinas", async () => {
+    conOtros([ANTES]);
+    await render({ vista: "foto", plan: PLAN });
+    expect(leerVecinas.mock.calls[0]![1]).toEqual([]);
   });
 });

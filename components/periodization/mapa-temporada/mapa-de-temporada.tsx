@@ -645,6 +645,8 @@ export function MapaDeTemporada({
         onSemana={modo === "plan" && filasDelMes ? tocarSemana : undefined}
         onBloque={leidas ? abrirMiniSemana : undefined}
         miniSemanas={bloquesConMiniSemana}
+        vecinas={modo === "plan" ? datos.temporadasVecinas : undefined}
+        enlaceAVecina={(planId, lunes) => `${enlace(ruta, "plan", planId)}&mes=${lunes.slice(0, 7)}`}
         barra={
           <div className="flex flex-wrap items-center gap-2">
             <VerComo

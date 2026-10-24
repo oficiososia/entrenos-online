@@ -299,7 +299,7 @@ la cuenta real ni he creado cuentas.
 
 ### 5.3 · Lo que queda
 
-- La tabla del mapa sigue siendo la de UN contenedor: al cruzar el 1-nov se ve la temporada nueva, no las dos seguidas. Y el MES que cruza (noviembre abre con la semana del 26-oct, del contenedor anterior) pinta esa semana como «sin semana», con un «＋» que no la trae (ya existe en el otro contenedor).
+- El MES del GRUPO que cruza el 1-nov (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`) sigue leyendo solo el contenedor abierto: la semana del 26-oct sale sin semana y su «＋» pasa el mapa al contenedor anterior. La tabla del grupo sí pinta ya sus vecinas.
 
 Hecho el 23-oct-2026 (segunda tanda):
 
@@ -308,5 +308,12 @@ Hecho el 23-oct-2026 (segunda tanda):
 | «Duplicar semana» del ATLETA | Hasta 12 semanas siempre, como el del grupo: las destino que no existen (`lunesQueFaltan`, `lib/periodization/duplicate-week.ts`) se crean solas antes de la vista previa (`asegurarSemanasDesdeLaSemanaAction` → `asegurarSemanasDelDuenoDe`, con el dueño sacado de la semana origen). En la última semana del plan también hay «Duplicar»: crea la siguiente. Las que nacen en la temporada siguiente no reciben copia. |
 | Entradas a «plan nuevo» | Fuera: el botón «Plan nuevo» de la ficha del atleta, el de la paleta de comandos y `rutaDePlanNuevo`. `/periodization/nueva` redirige como `/periodization` (a la temporada del atleta o del equipo, sin borrador). |
 | Ficha del atleta | Sin lista de planes: la pestaña «Periodizaciones» pasa a «Carreras» (próximos eventos y temporadas pasadas) y hay una pestaña «Temporada» que lleva directa a `/athletes/[id]/temporada`. Fuera `fetchPeriodizationsByAthlete` y `periodization-list-card.tsx`. |
-| Cabecera de la temporada del atleta | Sin «Plan» (nombre): fuera `editar-plan.tsx`, `renombrarPlanDelAtleta*`. Quedan, discretos: «.zwo» y «CSV» (exportan la temporada abierta) y «Borrar temporada» (dos pulsaciones, `borrar-temporada.tsx`). |
+| Cabecera de la temporada del atleta | Sin «Plan» (nombre): fuera `editar-plan.tsx`, `renombrarPlanDelAtleta*`. Quedan, discretos: «.zwo» y «CSV» (exportan la temporada abierta). «Borrar temporada» se quitó también (decisión del entrenador, 24-oct): fuera `borrar-temporada.tsx`, `borrarPlanDelAtleta*`. |
 - `plan-template-apply-dialog.tsx` («Termina en la fecha del evento A») es de las plantillas, no del plan: no se ha tocado.
+
+Hecho el 23-oct-2026 (tercera tanda, la temporada sin costura):
+
+| Qué | Cómo |
+|---|---|
+| Tabla del mapa (atleta y grupo) | Las temporadas vecinas del abierto (la de justo antes y la de justo después, `contenedoresVecinos`) salen seguidas, en solo lectura: sus bloques y casillas atenuados y su tipo de semana; tocarlas pasa a ellas (`?plan=` + `?mes=`). Los bloques no cruzan. Lectura: `leerTemporadasVecinas` (`leerEstructurasGuardadas` en tanda, fail-soft). |
+| Mes del ATLETA que cruza el 1-nov | Las semanas de la vecina que caen en el mes (`contenedoresQueTocanElMes`) se leen enteras (`leerSemanasDelAtleta`) y se pintan con SU plan, en tramos (`tramosDelMes`), cada uno con su `SemanaEditable`. La semana del 26-oct ya no sale como «sin semana». |

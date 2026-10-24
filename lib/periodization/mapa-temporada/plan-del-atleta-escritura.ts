@@ -1,10 +1,9 @@
 /**
  * plan-del-atleta-escritura.ts — Crear el plan de UN ATLETA desde el borrador
  * del mapa de temporada y cambiar los bloques de uno que ya existe (vista
- * previa → guardar → deshacer), deshacer la creación de uno recién creado, y
- * borrarlo entero (`borrarPlanDelAtleta`, «Borrar temporada» en su cabecera).
- * El nombre ya no se edita: desde el 23-oct-2026 el plan es un contenedor
- * invisible por temporada.
+ * previa → guardar → deshacer) y deshacer la creación de uno recién creado.
+ * Ni su nombre ni borrarlo entero se hacen ya desde la pantalla: desde el
+ * 23-oct-2026 el plan es un contenedor invisible por temporada.
  * El gemelo de `lib/grupos/bloques-del-plan-escritura.ts` para el atleta.
  *
  * Reglas del entrenador (14-oct-2026) y dónde se cumplen:
@@ -348,19 +347,4 @@ export async function deshacerCreacionDelAtleta(supabase: SupabaseLike, planId: 
   const { error } = await supabase.from("periodizations").delete().eq("id", planId);
   if (error) return fallo(error, "borrar el plan");
   return { ok: true, data: { nombre: antes.data.nombre } };
-}
-
-/**
- * Borra un plan entero: sus bloques, semanas y entrenos van con él (cascada de
- * la BD). Sin vista previa: la confirmación la pide la pantalla.
- */
-export async function borrarPlanDelAtleta(
-  supabase: SupabaseLike,
-  planId: string,
-): Promise<ResultadoDelAtleta<{ athleteId: string | null }>> {
-  const { data, error } = await supabase.from("periodizations").delete().eq("id", planId).select("id, athlete_id");
-  if (error) return fallo(error, "borrar el plan");
-  const filas = (data ?? []) as Array<{ athlete_id: string | null }>;
-  if (filas.length === 0) return { ok: false, error: "No se encontró el plan (o no es tuyo)." };
-  return { ok: true, data: { athleteId: filas[0]!.athlete_id } };
 }
