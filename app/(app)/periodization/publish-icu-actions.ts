@@ -12,30 +12,26 @@
  * docs/specs/apis-integracion/dispositivos-y-lectura.md.
  *
  * Fina a propósito (docs/ESTRUCTURA.md): auth + lee de la BD + delega. Cada
- * sesión se compone con `componer-sesion-core.ts` —el MISMO compositor de
- * «Copiar»—, el evento con `lib/publish/icu-payload.ts` (puro, testeado), la
- * llamada HTTP en `lib/publish/icu-client.ts` y el estado en
- * `lib/publish/estado-en-icu.ts`.
+ * sesión se compone con `lib/publish/eventos-de-la-semana.ts` —el MISMO
+ * compositor de «Copiar», y el mismo que usa «Mandar a mi reloj» del atleta—,
+ * el evento con `lib/publish/icu-payload.ts` (puro, testeado), la llamada HTTP
+ * en `lib/publish/icu-client.ts` y el estado en `lib/publish/estado-en-icu.ts`.
  */
 
 import { getCurrentUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { fetchPeriodizationById } from "@/lib/periodization/queries";
-import { weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
-import { medirNotacion } from "@/lib/publish/medir-notacion";
+import type { IcuEvent } from "@/lib/publish/icu-payload";
 import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
-import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
-import { entradasDelCompositor, type PartesCompuestas } from "@/lib/publish/sesion-para-pegar";
+import { eventosDeLaSemana, type EstadosPorSesion } from "@/lib/publish/eventos-de-la-semana";
 import { estadosDeLaSemana, resumenDeEstados, type EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import { fetchIcuLinkStatus } from "@/lib/intervals/queries";
 import { resolveIcuCredential, SIN_CREDENCIAL_MENSAJE } from "@/lib/intervals/credentials";
 import { avisoDeCadena } from "@/lib/intervals/platforms";
 import { addDays, formatDate, parseDate } from "@/lib/periodization/utils";
-import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { IcuCredential } from "@/lib/intervals/auth";
 
-/** El estado de cada sesión, por id de asignación. */
-export type EstadosPorSesion = Record<string, EstadoEnIcu>;
+export type { EstadosPorSesion };
 
 /** Lo que la UI necesita para decirle al entrenador qué ha pasado. */
 export interface PublishWeekResult {
@@ -106,13 +102,10 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
   const { credential } = await resolveIcuCredential(periodization.athlete.id);
   if (!credential) return { ok: false, sinConexion: true, message: SIN_CREDENCIAL_MENSAJE };
 
-  const { partes, fallidas } = await componerLaSemana(microcycle.assignments);
-  const events = weekToIcuEvents(
-    microcycle.assignments.filter((a) => !fallidas[a.id]),
+  const { events, fallidas } = await eventosDeLaSemana(
+    await createClient(),
+    microcycle.assignments,
     meso.phase?.name ?? null,
-    // Las piezas de las sesiones compuestas (fuerza, sesiones de varios
-    // segmentos) se miden en servidor: sus calentamientos son texto suelto.
-    { partes, medir: medirNotacion, delDia: microcycle.assignments },
   );
 
   return {
@@ -124,27 +117,6 @@ async function prepararSemana(periodizationId: string, microcycleId: string): Pr
     aviso: avisoDeCadena(icuLink.estado),
     lunes: microcycle.week_start,
   };
-}
-
-/** Las partes de cada sesión de catálogo, con el compositor de «Copiar». */
-async function componerLaSemana(asignaciones: readonly AssignmentRow[]): Promise<{
-  partes: Map<string, PartesCompuestas | null>;
-  fallidas: EstadosPorSesion;
-}> {
-  const supabase = await createClient();
-  const partes = new Map<string, PartesCompuestas | null>();
-  const fallidas: EstadosPorSesion = {};
-  await Promise.all(
-    entradasDelCompositor(asignaciones).map(async ({ clave, ...entrada }) => {
-      const r = await componerSesionConCliente(supabase, entrada).catch((err: unknown) => {
-        console.error("[publish-icu] componiendo", clave, err);
-        return { ok: false as const, error: "No se pudo componer esta sesión." };
-      });
-      if (r.ok) partes.set(clave, r.data);
-      else fallidas[clave] = { estado: "error", motivo: r.error };
-    }),
-  );
-  return { partes, fallidas };
 }
 
 /** `external_id` → id de asignación. */

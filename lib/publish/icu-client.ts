@@ -36,7 +36,14 @@ export type IcuPublishResult =
       /** Los eventos que su API devuelve (su `Event[]`), para decir el estado de cada sesión. */
       eventos?: EventoDeIcu[];
     }
-  | { ok: false; reason: "no-api-key" | "rate-limited" | "http-error"; message: string; retryAfterSeconds?: number };
+  | {
+      ok: false;
+      reason: "no-api-key" | "rate-limited" | "http-error";
+      message: string;
+      retryAfterSeconds?: number;
+      /** El código HTTP de su respuesta, si la hubo (401/403 dicen «sin permiso», no «caído»). */
+      status?: number;
+    };
 
 /** Lee la clave del entorno. `null` si no está configurada. */
 function resolveApiKey(explicit?: string): string | null {
@@ -124,6 +131,7 @@ export async function publishWeekToIcu(input: {
       reason: "rate-limited",
       message: "intervals.icu ha limitado las peticiones.",
       retryAfterSeconds: Number.isFinite(retryAfter) ? retryAfter : undefined,
+      status: 429,
     };
   }
 
@@ -135,6 +143,7 @@ export async function publishWeekToIcu(input: {
       ok: false,
       reason: "http-error",
       message: `intervals.icu respondió ${response.status}. ${body.slice(0, 300)}`.trim(),
+      status: response.status,
     };
   }
 
@@ -154,7 +163,7 @@ function eventosDelCuerpo(cuerpo: string): EventoDeIcu[] | undefined {
 /** Resultado de leer los entrenos de unas fechas de su calendario. */
 export type IcuLecturaResult =
   | { ok: true; eventos: EventoDeIcu[] }
-  | { ok: false; reason: "no-api-key" | "rate-limited" | "http-error"; message: string };
+  | { ok: false; reason: "no-api-key" | "rate-limited" | "http-error"; message: string; status?: number };
 
 /**
  * Los entrenos (categoría WORKOUT) del calendario del atleta entre dos fechas,
@@ -190,11 +199,16 @@ export async function leerEventosDeIcu(input: {
     return { ok: false, reason: "http-error", message: `No se pudo contactar con intervals.icu (red). ${detail}`.trim() };
   }
   if (response.status === 429) {
-    return { ok: false, reason: "rate-limited", message: "intervals.icu ha limitado las peticiones." };
+    return { ok: false, reason: "rate-limited", message: "intervals.icu ha limitado las peticiones.", status: 429 };
   }
   const cuerpo = await response.text().catch(() => "");
   if (!response.ok) {
-    return { ok: false, reason: "http-error", message: `intervals.icu respondió ${response.status}. ${cuerpo.slice(0, 300)}`.trim() };
+    return {
+      ok: false,
+      reason: "http-error",
+      message: `intervals.icu respondió ${response.status}. ${cuerpo.slice(0, 300)}`.trim(),
+      status: response.status,
+    };
   }
   return { ok: true, eventos: eventosDelCuerpo(cuerpo) ?? [] };
 }
