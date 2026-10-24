@@ -44,6 +44,12 @@
  *          cuesta y vueltas) y una de piscina sin GPS: el detalle de la
  *          actividad tiene así mapa, perfil, parciales, vueltas, largos, marcas
  *          y clima. Idempotente, y también en una cuenta ya creada.
+ *        · los PICOS «de TP» de Carla y Ana (`sembrarPicosDeTp`): 14 meses de
+ *          sesiones inventadas de bici y carrera, cada una con su MMP o su
+ *          ritmo por distancia (`trainingpeaks_mmp`) y sus minutos por zona
+ *          (`datos`), de un nivel inventado que mejora hacia hoy: las curvas de
+ *          potencia y de ritmo y el tiempo en zonas de las DOS apps tienen
+ *          así histórico, temporada y 90 días. Idempotente.
  *   3. ATLETAS CON USUARIO (para la APP DEL ATLETA): Carla y Ana reciben un
  *      correo `.test` (`carla.prueba@entrenos.test`, `ana.prueba@entrenos.test`)
  *      puesto en su ficha con la sesión del entrenador de prueba, y luego su
@@ -878,6 +884,129 @@ async function sembrarActividadesConSerie(sb: Sb, uid: string, hoy: string): Pro
   console.log(`   actividades con serie de Ana: ${Object.values(IDS_CON_SERIE).join(", ")} (carrera y bici con GPS inventado; piscina sin GPS)`);
 }
 
+// ─── Picos «de TP» (las curvas de potencia y de ritmo, y el tiempo en zonas) ─
+
+/** Marca de las sesiones de picos sembradas: así se reconocen y no se duplican. */
+const HUELLA_PICOS = "prueba-picos";
+
+/** El nivel INVENTADO de cada atleta con usuario: CP y W' de bici, y su 5 km. */
+const NIVEL_PICOS: Record<string, { cp: number; wPrima: number; t5k: number }> = {
+  Ana: { cp: 235, wPrima: 19000, t5k: 1265 },
+  Carla: { cp: 185, wPrima: 15000, t5k: 1490 },
+};
+
+/** Duraciones (s) y distancias (m) que se guardan de cada fichero, como el importador. */
+const VENTANAS_SEMILLA_S = [5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 5400, 7200, 10800];
+const DISTANCIAS_SEMILLA_M = [400, 800, 1000, 3000, 5000, 10000, 21097, 42195];
+
+/**
+ * Las sesiones de picos de un atleta: una cada 4 días durante 14 meses,
+ * alternando bici y carrera, con una forma que sube hacia hoy (un 8 %) y un
+ * día bueno o malo determinista (sin azar: la semilla da lo mismo cada vez).
+ * Cada una con su MMP o su ritmo por distancia (`trainingpeaks_mmp`) y sus
+ * minutos por zona en `datos` (`HRZone*` / `PWRZone*`, como el CSV).
+ */
+function sesionesDePicos(nivel: { cp: number; wPrima: number; t5k: number }, hoy: string) {
+  const out: Array<{ dia: string; sport: "Ride" | "Run"; dur: number; dist: number; mmp: Record<string, number> | null; ritmo: Record<string, number> | null; datos: Record<string, number> }> = [];
+  const dias = 14 * 30;
+  for (let k = 0, d = dias; d >= 1; k++, d -= 4) {
+    const dia = shiftIso(hoy, -d);
+    const forma = 0.92 + 0.08 * (1 - d / dias);
+    const dia_bueno = 0.86 + ((k * 37) % 15) / 100; // 0,86-1,00
+    if (k % 2 === 0) {
+      const dur = 3600 + ((k * 53) % 6) * 1800; // 1-3,5 h
+      const mmp: Record<string, number> = {};
+      for (const t of VENTANAS_SEMILLA_S) {
+        if (t > dur) continue;
+        const p = (nivel.cp + nivel.wPrima / Math.max(t, 20)) * (t > 3600 ? 1 - 0.05 * Math.log2(t / 3600) : 1);
+        mmp[String(t)] = Math.round(p * forma * dia_bueno);
+      }
+      const min = dur / 60;
+      out.push({
+        dia, sport: "Ride", dur, dist: Math.round((dur / 3600) * 29000 * forma), mmp, ritmo: null,
+        datos: {
+          HRZone1Minutes: Math.round(min * 0.25), HRZone2Minutes: Math.round(min * 0.5), HRZone3Minutes: Math.round(min * 0.15), HRZone4Minutes: Math.round(min * 0.08), HRZone5Minutes: Math.round(min * 0.02),
+          PWRZone1Minutes: Math.round(min * 0.3), PWRZone2Minutes: Math.round(min * 0.4), PWRZone3Minutes: Math.round(min * 0.15), PWRZone4Minutes: Math.round(min * 0.1), PWRZone5Minutes: Math.round(min * 0.03), PWRZone6Minutes: Math.round(min * 0.015), PWRZone7Minutes: Math.round(min * 0.005),
+        },
+      });
+    } else {
+      const dist = k % 13 === 0 ? 21500 : 8000 + ((k * 29) % 8) * 1500; // 8-18,5 km, y alguna media
+      const ritmo: Record<string, number> = {};
+      for (const m of DISTANCIAS_SEMILLA_M) {
+        if (m > dist) continue;
+        ritmo[String(m)] = Math.round((nivel.t5k * (m / 5000) ** 1.06) / (forma * dia_bueno));
+      }
+      const dur = Math.round((nivel.t5k * (dist / 5000) ** 1.06 * 1.15) / forma);
+      const min = dur / 60;
+      out.push({
+        dia, sport: "Run", dur, dist, mmp: null, ritmo,
+        datos: { HRZone1Minutes: Math.round(min * 0.2), HRZone2Minutes: Math.round(min * 0.55), HRZone3Minutes: Math.round(min * 0.15), HRZone4Minutes: Math.round(min * 0.08), HRZone5Minutes: Math.round(min * 0.02) },
+      });
+    }
+  }
+  return out;
+}
+
+async function sembrarPicosDeTp(sb: Sb, uid: string, hoy: string): Promise<void> {
+  for (const nombre of Object.keys(NIVEL_PICOS)) {
+    const { data: a, error: aErr } = await sb.from("athletes").select("id").eq("coach_id", uid).eq("first_name", nombre).maybeSingle();
+    if (aErr) throw new Error(`leer a ${nombre}: ${aErr.message}`);
+    if (!a) {
+      console.log(`   sin ${nombre} (prueba): no se siembran sus picos.`);
+      continue;
+    }
+    const athleteId = (a as { id: string }).id;
+    const { count, error: cErr } = await sb
+      .from("trainingpeaks_activities")
+      .select("id", { count: "exact", head: true })
+      .eq("athlete_id", athleteId)
+      .like("huella", `${HUELLA_PICOS}|%`);
+    if (cErr) throw new Error(`leer los picos de ${nombre}: ${cErr.message}`);
+    if ((count ?? 0) > 0) {
+      console.log(`   picos «de TP» de ${nombre}: ya estaban (${count}; no se tocan).`);
+      continue;
+    }
+    const { data: imp, error: iErr } = await sb
+      .from("tp_importaciones")
+      .insert({
+        coach_id: uid,
+        consentimiento_declarado_at: new Date().toISOString(),
+        consentimiento_version: "prueba: datos inventados",
+        resumen: { origen: "scripts/crear-entrenador-de-prueba.ts (picos)" },
+      })
+      .select("id")
+      .single();
+    if (iErr || !imp) throw new Error(`importación de picos de ${nombre}: ${iErr?.message}`);
+    const importacionId = (imp as { id: string }).id;
+    const sesiones = sesionesDePicos(NIVEL_PICOS[nombre]!, hoy);
+    const filas = sesiones.map((s, k) => ({
+      athlete_id: athleteId,
+      importacion_id: importacionId,
+      huella: `${HUELLA_PICOS}|${athleteId}|${s.dia}|${k}`,
+      workout_day: s.dia,
+      sport_type: s.sport,
+      name: s.sport === "Ride" ? "Rodaje en bici (prueba)" : "Carrera continua (prueba)",
+      moving_time_s: s.dur,
+      distance_m: s.dist,
+      average_heartrate: 138 + (k % 9),
+      tss_tp: Math.round((s.dur / 3600) * 62),
+      datos: s.datos,
+    }));
+    const { data: hechas, error: hErr } = await sb.from("trainingpeaks_activities").insert(filas).select("id, huella");
+    if (hErr || !hechas) throw new Error(`sesiones de picos de ${nombre}: ${hErr?.message}`);
+    const porHuella = new Map((hechas as Array<{ id: string; huella: string }>).map((h) => [h.huella, h.id]));
+    const agregados = sesiones.map((s, k) => ({
+      actividad_id: porHuella.get(filas[k]!.huella)!,
+      importacion_id: importacionId,
+      mmp: s.mmp,
+      ritmo: s.ritmo,
+    }));
+    const { error: mErr } = await sb.from("trainingpeaks_mmp").insert(agregados as never);
+    if (mErr) throw new Error(`MMP y ritmo de ${nombre}: ${mErr.message}`);
+    console.log(`   picos «de TP» de ${nombre}: ${sesiones.length} sesiones inventadas (bici con MMP, carrera con ritmo, zonas en datos)`);
+  }
+}
+
 // ─── Comprobación de la RLS (como el usuario) ───────────────────────────────
 
 async function comprobarRls(sb: Sb, adm: Sb, uid: string): Promise<boolean> {
@@ -1248,6 +1377,7 @@ async function main(): Promise<void> {
   const { sb, uid } = await clienteDeLaCuenta(EMAIL, u.password);
   await sembrar(sb, uid, HOY);
   await sembrarActividadesConSerie(sb, uid, HOY);
+  await sembrarPicosDeTp(sb, uid, HOY);
   console.log("\nAtletas con usuario (app del atleta):");
   const atletas = await asegurarAtletasConUsuario(adm, sb, uid);
   console.log("\nRLS, como la cuenta de prueba:");

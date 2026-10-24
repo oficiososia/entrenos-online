@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/actividades/curva-de-potencia.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * LA CURVA DE POTENCIA DE UN RANGO DE DÍAS — de las actividades ya leídas (y
  * fundidas) a la curva MMP de un periodo, con cuántas salidas de ciclismo hubo

@@ -27,15 +27,15 @@ import {
   type AggregateZoneRow,
 } from "@/lib/actividades/zones-aggregate";
 import { cubosDeTp } from "./zonas-de-tp";
-import { curvaDelRango, toMmpInputs, type CurvaDePotencia } from "@/lib/actividades/curva-de-potencia";
-import { leerMmpGuardada, VENTANAS_DE_PICOS_S, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
-import { curvaDeRitmoDelRango, ritmoDeActividad, type CurvaDeRitmo } from "./picos-de-carrera";
-import { leerRitmoGuardado, type RitmoGuardado } from "@/lib/actividades/mejores-marcas";
+import { curvaDelRango, type CurvaDePotencia } from "@/lib/actividades/curva-de-potencia";
+import { VENTANAS_DE_PICOS_S } from "@/lib/actividades/mmp-guardada";
+import { curvaDeRitmoDelRango, type CurvaDeRitmo } from "./picos-de-carrera";
+import { leerDatosDeTrainingPeaks, leerParaPicos } from "./lectura-de-picos";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 import { PRESETS_PICOS, rangoDePicos, type PresetPicos } from "./periodo-picos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
-import { esFaltaDeEsquema, leerActividades } from "@/lib/actividades/leer";
+import { leerActividades } from "@/lib/actividades/leer";
 
 export interface ActivityLite {
   /** Id canónico (lib/actividades): el de intervals.icu (`i…`) o el de TrainingPeaks (`tp-…`). */
@@ -275,16 +275,12 @@ export async function fetchAthleteZonas(
   const idsTp = lectura.actividades.flatMap((a) =>
     a.trainingpeaks_id && (vacio(a.detalle?.hr_zone_buckets) || vacio(a.detalle?.power_zone_buckets)) ? [a.trainingpeaks_id] : [],
   );
-  const datosTp = new Map<string, unknown>();
-  for (let i = 0; i < idsTp.length; i += IDS_POR_CONSULTA_MMP) {
-    const trozo = idsTp.slice(i, i + IDS_POR_CONSULTA_MMP);
-    const r = await supabase.from("trainingpeaks_activities").select("id, datos").in("id", trozo);
-    if (r.error) {
-      console.error("[fetchAthleteZonas] trainingpeaks_activities", r.error);
-      return { ok: false, error: r.error.message };
-    }
-    for (const f of (r.data ?? []) as Array<{ id: string; datos: unknown }>) datosTp.set(f.id, f.datos);
+  const tp = idsTp.length > 0 ? await leerDatosDeTrainingPeaks(supabase, idsTp) : { ok: true as const, datos: new Map<string, unknown>() };
+  if (!tp.ok) {
+    console.error("[fetchAthleteZonas] trainingpeaks_activities", tp.error);
+    return { ok: false, error: tp.error };
   }
+  const datosTp = tp.datos;
 
   const rows: AggregateZoneRow[] = lectura.actividades.map((a) => {
     const hr = a.detalle?.hr_zone_buckets as AggregateZoneRow["hr_zone_buckets"] | undefined;
@@ -311,89 +307,10 @@ export async function fetchAthleteZonas(
    Sigue patrón de `fetchAthleteZonesAggregate`.                               */
 /* -------------------------------------------------------------------------- */
 
-/** Ids por consulta a `trainingpeaks_mmp` (una URL con cientos de ids se pasa de largo). */
-const IDS_POR_CONSULTA_MMP = 100;
-
-/**
- * La MMP guardada (de su fichero .FIT) de las sesiones de TrainingPeaks
- * `ids`, por id. Si la tabla `trainingpeaks_mmp` no existe todavía (migración
- * 20261015150000 sin aplicar), no hay ninguna guardada: el mapa sale vacío y
- * la curva es la de siempre. Cualquier OTRO fallo es un error: una curva sin
- * la potencia de TrainingPeaks diría «sin potencia» de salidas que la tienen.
- */
-export async function leerMmpDeTrainingPeaks(
-  supabase: SupabaseClient,
-  ids: readonly string[],
-): Promise<{ ok: true; mmp: Map<string, MmpGuardada> } | { ok: false; error: string }> {
-  const mmp = new Map<string, MmpGuardada>();
-  const trozos: string[][] = [];
-  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) trozos.push(ids.slice(i, i + IDS_POR_CONSULTA_MMP));
-  const respuestas = await Promise.all(
-    trozos.map((trozo) => supabase.from("trainingpeaks_mmp").select("actividad_id, mmp").in("actividad_id", trozo)),
-  );
-  for (const r of respuestas) {
-    if (r.error) {
-      if (esFaltaDeEsquema(r.error)) {
-        console.warn("[leerMmpDeTrainingPeaks] trainingpeaks_mmp sin la migración 20261015150000: va sin la potencia de TrainingPeaks.");
-        return { ok: true, mmp: new Map() };
-      }
-      return { ok: false, error: r.error.message };
-    }
-    for (const fila of (r.data ?? []) as Array<{ actividad_id: string; mmp: unknown }>) {
-      const m = leerMmpGuardada(fila.mmp);
-      if (m) mmp.set(fila.actividad_id, m);
-    }
-  }
-  return { ok: true, mmp };
-}
-
 /** Un rango de días (`desde: null` = sin límite). */
 export interface RangoDeLectura {
   desde: string | null;
   hasta: string;
-}
-
-/**
- * Lo agregado de los ficheros .FIT de las sesiones de TrainingPeaks `ids`: su
- * MMP (bici) y su ritmo por distancia (carrera; columna `ritmo`, migración
- * 20261021110000). Sin la tabla, nada guardado; sin la columna `ritmo`
- * (migración sin aplicar), solo la MMP. Cualquier OTRO fallo es un error.
- */
-export async function leerAgregadosDeTrainingPeaks(
-  supabase: SupabaseClient,
-  ids: readonly string[],
-): Promise<{ ok: true; mmp: Map<string, MmpGuardada>; ritmo: Map<string, RitmoGuardado> } | { ok: false; error: string }> {
-  const mmp = new Map<string, MmpGuardada>();
-  const ritmo = new Map<string, RitmoGuardado>();
-  const trozos: string[][] = [];
-  for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA_MMP) trozos.push(ids.slice(i, i + IDS_POR_CONSULTA_MMP));
-  // Los trozos EN PARALELO: en serie, un histórico de mil sesiones eran diez
-  // idas y vueltas seguidas a la base (medido el 21-oct: ~1,8 s de la pestaña).
-  const leerTodos = (columnas: string) =>
-    Promise.all(trozos.map((trozo) => supabase.from("trainingpeaks_mmp").select(columnas).in("actividad_id", trozo)));
-  let respuestas = await leerTodos("actividad_id, mmp, ritmo");
-  if (respuestas.some((r) => r.error?.code === "42703")) {
-    console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la columna `ritmo` (migración 20261021110000): la curva de carrera va sin los ficheros de TrainingPeaks.");
-    respuestas = await leerTodos("actividad_id, mmp");
-  }
-  for (const r of respuestas) {
-    if (r.error) {
-      if (esFaltaDeEsquema(r.error)) {
-        console.warn("[fetchAthletePicos] trainingpeaks_mmp sin la migración 20261015150000: los picos van sin los ficheros de TrainingPeaks.");
-        return { ok: true, mmp: new Map(), ritmo: new Map() };
-      }
-      return { ok: false, error: r.error.message };
-    }
-  }
-  for (const r of respuestas) {
-    for (const fila of (r.data ?? []) as unknown as Array<{ actividad_id: string; mmp: unknown; ritmo?: unknown }>) {
-      const m = leerMmpGuardada(fila.mmp);
-      if (m) mmp.set(fila.actividad_id, m);
-      const t = leerRitmoGuardado(fila.ritmo);
-      if (t) ritmo.set(fila.actividad_id, t);
-    }
-  }
-  return { ok: true, mmp, ritmo };
 }
 
 /** Lo que pintan las dos curvas de picos y el modelo de potencia. */
@@ -487,54 +404,6 @@ export async function fetchPicosDeTodosLosPeriodos(
     ]),
   ) as Record<PresetPicos, PicosDeUnPeriodo>;
   return { ok: true, porPeriodo, modelo: curvaDelRango(l.acts, modelo.desde, modelo.hasta, l.mmpTp) };
-}
-
-/**
- * La lectura de los picos: las actividades de `[desde, hasta]` con sus streams
- * y sus best efforts (`leerActividades` pagina: el histórico no se corta en mil
- * filas) y lo agregado de los .FIT de TrainingPeaks, solo de las sesiones que
- * no traen otra cosa. Un fallo es `ok: false`, NUNCA unas curvas vacías.
- */
-async function leerParaPicos(
-  supabase: SupabaseClient,
-  athleteId: string,
-  desde: string | undefined,
-  hasta: string,
-): Promise<
-  | { ok: true; acts: Actividad[]; mmpTp: Map<string, MmpGuardada>; ritmoTp: Map<string, RitmoGuardado> }
-  | { ok: false; error: string }
-> {
-  const lectura = await leerActividades(supabase, {
-    athleteIds: [athleteId],
-    desde,
-    hasta,
-    detalle: ["streams"],
-  });
-  if (!lectura.ok) {
-    console.error("[fetchAthletePicos]", lectura.error);
-    return { ok: false, error: lectura.error };
-  }
-
-  const sinRitmoPropio = new Map<string, RitmoGuardado>();
-  const idsTp = lectura.actividades.flatMap((a) => {
-    if (!a.trainingpeaks_id) return [];
-    const d = sportToDiscipline(a.sport_type);
-    if (d === "ciclismo" && toMmpInputs([a]).length === 0) return [a.trainingpeaks_id];
-    if (d === "carrera" && ritmoDeActividad(a, sinRitmoPropio) == null) return [a.trainingpeaks_id];
-    return [];
-  });
-  let mmpTp = new Map<string, MmpGuardada>();
-  let ritmoTp = new Map<string, RitmoGuardado>();
-  if (idsTp.length > 0) {
-    const r = await leerAgregadosDeTrainingPeaks(supabase, idsTp);
-    if (!r.ok) {
-      console.error("[fetchAthletePicos] trainingpeaks_mmp", r.error);
-      return { ok: false, error: r.error };
-    }
-    mmpTp = r.mmp;
-    ritmoTp = r.ritmo;
-  }
-  return { ok: true, acts: lectura.actividades, mmpTp, ritmoTp };
 }
 
 /**

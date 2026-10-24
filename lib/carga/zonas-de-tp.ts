@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/carga/zonas-de-tp.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * EL TIEMPO EN ZONAS DE UNA SESIÓN DE TRAININGPEAKS — de lo que ya se guarda.
  *

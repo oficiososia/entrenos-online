@@ -1,3 +1,4 @@
+// ESPEJO de entrenos-atleta/lib/importacion-tp/temporada.ts — idéntico. Un arreglo aquí debe llevarse allí (y al revés).
 /**
  * LA TEMPORADA DE UN DÍA — el corte de temporada, en UN sitio.
  *
