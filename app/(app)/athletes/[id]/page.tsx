@@ -84,6 +84,8 @@ import { diasDelAtleta, horasDelAtleta, textoDelRango } from "@/lib/periodizatio
 import { resolverCicloDeRecuperacion } from "@/lib/periodization/ciclo-de-recuperacion";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { HerenciaNota } from "@/components/grupos/herencia-nota";
+import { AccesoASuApp } from "@/components/athletes/acceso-a-su-app";
+import { accesoDeLaFicha, type ClienteFicha } from "@/lib/altas/acceso-del-atleta";
 
 interface ProfilePageProps {
   params: Promise<{ id: string }>;
@@ -527,6 +529,11 @@ export default async function AthleteProfilePage({
   return (
     <div className="mx-auto flex w-full max-w-screen-2xl flex-col gap-3 px-4 py-3 sm:px-6">
       <BannerDeLesion athleteId={athlete.id} />
+      {/* Mientras no haya entrado nunca en su app: su enlace de acceso. No
+          bloquea la ficha (pregunta a la Edge Function `acceso-atleta`). */}
+      <React.Suspense fallback={null}>
+        <AccesoDeLaFicha athleteId={athlete.id} />
+      </React.Suspense>
       <AthleteDetailTabs
         athleteId={athlete.id}
         header={
@@ -843,4 +850,11 @@ async function otrosAtletasDelEntrenador(
       nombre: `${a.first_name ?? ""} ${a.last_name ?? ""}`.trim() || "Atleta",
       esPrueba: prueba.has(a.id),
     }));
+}
+
+/** El aviso «Acceso a su app», si toca (`accesoDeLaFicha`). */
+async function AccesoDeLaFicha({ athleteId }: { athleteId: string }) {
+  // El cliente de supabase-js cumple `ClienteFicha`; sin el cast, TS se ahoga en sus genéricos.
+  const estado = await accesoDeLaFicha((await createClient()) as unknown as ClienteFicha, athleteId);
+  return estado ? <AccesoASuApp athleteId={athleteId} estado={estado} /> : null;
 }
