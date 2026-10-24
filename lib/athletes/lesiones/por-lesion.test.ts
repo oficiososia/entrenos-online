@@ -39,7 +39,7 @@ describe("adaptarLasSesiones", () => {
     expect(l.decision).toEqual({ tipo: "aceptar" });
     expect(l.elegida).toBe(false);
     expect(l.resultado).toMatchObject({ tipo: "poner", accion: "sustituir", workoutId: 204, disciplina: "ciclismo", zona: "Z4" });
-    expect(l.ajuste.porque).toMatch(/^por lesión: rodilla derecho · aguda · series de carrera → series de bici/);
+    expect(l.ajuste.porque).toMatch(/^por lesión: rodilla derecha · aguda · series de carrera → series de bici/);
   });
 
   it("sin plan de gestión: conflicto que NO se escribe hasta que decida", () => {

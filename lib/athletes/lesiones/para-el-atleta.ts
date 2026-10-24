@@ -58,6 +58,7 @@ export const ZONA_DEL_CUERPO: Readonly<Record<string, string>> = {
   espalda_lumbar: "Espalda / lumbar",
   cuello: "Cuello",
   hombro: "Hombro",
+  clavicula: "Clavícula",
   codo: "Codo",
   muneca: "Muñeca",
   costillas: "Costillas",
@@ -146,7 +147,7 @@ export interface TarjetaDeLesion {
   pideDolor: boolean;
 }
 
-const ZONAS_FEMENINAS = new Set(["rodilla", "cadera", "espalda_lumbar", "muneca", "costillas", "otra"]);
+const ZONAS_FEMENINAS = new Set(["rodilla", "clavicula", "cadera", "espalda_lumbar", "muneca", "costillas", "otra"]);
 const ZONAS_EN_PLURAL = new Set(["costillas", "isquios"]);
 
 function zonaYLadoParaElAtleta(l: Pick<MiLesion, "body_zone" | "side">): string {

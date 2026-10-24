@@ -20,6 +20,8 @@ import {
   ALIAS_LONG_BOUT_CAP_MIN,
   availableGymEquipment,
   BODY_ZONES,
+  BODY_ZONE_LABEL,
+  zonaYLado,
   COACH_RESTRICTION_ALIASES,
   RESTRICTION_WARNING_CODES,
   compileRestrictions,
@@ -148,8 +150,8 @@ describe("vocabulario de restricciones (lista CERRADA v1)", () => {
     expect(restrictionLabel("sin:parapente")).toBe("sin:parapente");
   });
 
-  it("las zonas corporales son las 15 del CHECK de BD", () => {
-    expect(BODY_ZONES).toHaveLength(15);
+  it("las zonas corporales son las 16 del CHECK de BD", () => {
+    expect(BODY_ZONES).toHaveLength(16);
     expect(BODY_ZONES).toContain("otra");
   });
 });
@@ -681,5 +683,25 @@ describe("describeFichaForPrompt", () => {
     expect(text).toContain("Cajón");
     // Lo NO marcado no infla el prompt.
     expect(text).not.toContain("Mancuernas");
+  });
+});
+
+describe("clavícula y concordancia del lado con la zona", () => {
+  it("la clavícula es una zona con etiqueta, y el vocabulario de la alta (espejo) la lleva igual", async () => {
+    const { ZONAS_LESION, ZONA_LESION_ETIQUETA } = await import("@/lib/altas/cuestionario");
+    expect(BODY_ZONES).toContain("clavicula");
+    expect(BODY_ZONE_LABEL.clavicula).toBe("Clavícula");
+    expect([...ZONAS_LESION]).toEqual([...BODY_ZONES]);
+    expect(ZONA_LESION_ETIQUETA).toEqual(BODY_ZONE_LABEL);
+  });
+
+  it("el lado concuerda: clavícula derecha, rodilla izquierda, hombro derecho, costillas derechas, isquios izquierdos", () => {
+    expect(zonaYLado({ body_zone: "clavicula", side: "der" })).toBe("clavícula derecha");
+    expect(zonaYLado({ body_zone: "rodilla", side: "izq" })).toBe("rodilla izquierda");
+    expect(zonaYLado({ body_zone: "hombro", side: "der" })).toBe("hombro derecho");
+    expect(zonaYLado({ body_zone: "costillas", side: "der" })).toBe("costillas derechas");
+    expect(zonaYLado({ body_zone: "isquios", side: "izq" })).toBe("isquiotibiales izquierdos");
+    expect(zonaYLado({ body_zone: "clavicula", side: "bilateral" })).toBe("clavícula bilateral");
+    expect(zonaYLado({ body_zone: "clavicula", side: null })).toBe("clavícula");
   });
 });

@@ -19,7 +19,7 @@
  *  · Una sustitución no rompe otra lesión (disciplina excluida o por encima de
  *    su tope), no mete una segunda sesión dura el mismo día y no cae en un día
  *    sin piscina.
- *  · Cada ajuste lleva su porqué: «por lesión: rodilla derecho · aguda ·
+ *  · Cada ajuste lleva su porqué: «por lesión: rodilla derecha · aguda ·
  *    series de carrera → series de bici en la misma zona (mantener la forma,
  *    bloque específico)».
  *  · Sin plan de gestión (`objetivo_gestion` null) se propone igual, con
@@ -123,7 +123,7 @@ export interface LesionDelAjuste {
   etapa: Etapa;
   /** null = sin plan de gestión. */
   objetivo: ObjetivoDeGestion | null;
-  /** «rodilla derecho». */
+  /** «rodilla derecha». */
   zona: string;
 }
 

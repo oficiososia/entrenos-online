@@ -137,6 +137,16 @@ describe("plantillas por tejido (punto de partida, a calibrar)", () => {
     expect(plantillaDeEtapas("tendon", "hombro")[0]!.restrictions).toEqual(["tope_zona:natacion:Z2"]);
   });
 
+  it("clavícula (hueso): aguda y controlada sin agua ni bici, vuelta con tope en ambas; la carrera no se toca", () => {
+    const p = plantillaDeEtapas("hueso", "clavicula");
+    expect(p.map((e) => [e.etapa, e.restrictions])).toEqual([
+      ["aguda", ["sin:natacion", "sin:ciclismo"]],
+      ["controlada", ["sin:natacion", "sin:ciclismo"]],
+      ["vuelta", ["tope_zona:natacion:Z2", "tope_zona:ciclismo:Z2"]],
+      ["alta", []],
+    ]);
+  });
+
   it("músculo: sin respaldo en el brief → etapas sin restricciones, DOCTRINA", () => {
     const p = plantillaDeEtapas("musculo", "isquios");
     expect(p.every((e) => e.restrictions.length === 0 && e.procedencia === "DOCTRINA")).toBe(true);

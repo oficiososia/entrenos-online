@@ -49,7 +49,7 @@ export interface AvisoDeDolor {
   reporteId: string;
   injuryId: string;
   fecha: string;
-  /** «Dolor 4/10 · rodilla derecho · umbral 0 (hueso)» / «Esta mañana no como siempre · rodilla derecho». */
+  /** «Dolor 4/10 · rodilla derecha · umbral 0 (hueso)» / «Esta mañana no como siempre · rodilla derecha». */
   texto: string;
   /** «Según la regla de retroceso: un día de descanso y repetir el último paso sin dolor». */
   retroceso: string;

@@ -44,6 +44,7 @@ import {
   compileRestrictions,
   isHardRestriction,
   isValidRestrictionCode,
+  ladoConcordado,
   restrictionLabel,
   type AthleteInjuryRow,
   type BodyZone,
@@ -311,7 +312,7 @@ interface InjuryRowProps {
 
 function InjuryRow({ injury, hoy, athleteId, contexto, busy, onEdit, onAlta, onGesto, onDelete, faded }: InjuryRowProps) {
   const zona = BODY_ZONE_LABEL[injury.body_zone] ?? injury.body_zone;
-  const lado = injury.side ? ` · ${INJURY_SIDE_LABEL[injury.side]}` : "";
+  const lado = injury.side ? ` · ${ladoConcordado(injury.body_zone, injury.side)}` : "";
   const etapas = injury.etapas ?? [];
   const actual = etapaActual({ etapas, etapa_actual_id: injury.etapa_actual_id ?? null });
   const codes = actual?.restrictions ?? [];

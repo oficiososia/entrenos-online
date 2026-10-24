@@ -461,11 +461,25 @@ const ZONAS_DE_AGUA = new Set(["hombro", "codo", "muneca", "cuello", "costillas"
 /** Zonas sin una disciplina clara de impacto: la plantilla no restringe nada. */
 const ZONAS_SIN_DISCIPLINA = new Set(["espalda_lumbar", "otra"]);
 
-/** La disciplina que la plantilla restringe para una zona: carrera, natación o ninguna. */
-export function disciplinaQueCarga(bodyZone: string): "carrera" | "natacion" | null {
-  if (ZONAS_DE_AGUA.has(bodyZone)) return "natacion";
-  if (ZONAS_SIN_DISCIPLINA.has(bodyZone)) return null;
-  return "carrera";
+/**
+ * Zonas que cargan VARIAS disciplinas a la vez. PROPUESTA A VALIDAR por el
+ * entrenador (no doctrina cerrada): la clavícula (típicamente fractura por
+ * caída de bici) se carga en el agua Y en la bici de carretera (manillar,
+ * caídas), no en la carrera. Rodillo y carrera «según dolor»: no se restringen
+ * en la plantilla; los pone él en la etapa si hace falta («Solo rodillo» es hoy
+ * solo aviso). Es una variable, no un número suelto: se retoca aquí.
+ */
+export const DISCIPLINAS_QUE_CARGAN_POR_ZONA: Readonly<Record<string, readonly ("carrera" | "natacion" | "ciclismo")[]>> = {
+  clavicula: ["natacion", "ciclismo"],
+};
+
+/** Las disciplinas que la plantilla restringe para una zona: [] = ninguna. */
+export function disciplinasQueCargan(bodyZone: string): ("carrera" | "natacion" | "ciclismo")[] {
+  const propias = DISCIPLINAS_QUE_CARGAN_POR_ZONA[bodyZone];
+  if (propias) return [...propias];
+  if (ZONAS_DE_AGUA.has(bodyZone)) return ["natacion"];
+  if (ZONAS_SIN_DISCIPLINA.has(bodyZone)) return [];
+  return ["carrera"];
 }
 
 export interface EtapaDePlantilla {
@@ -490,9 +504,9 @@ export interface EtapaDePlantilla {
  *    cuatro etapas sin restricciones: las pone él.
  */
 export function plantillaDeEtapas(tejido: Tejido, bodyZone: string): EtapaDePlantilla[] {
-  const d = disciplinaQueCarga(bodyZone);
-  const sin = d ? [`sin:${d}`] : [];
-  const suave = d ? [`tope_zona:${d}:Z2`] : [];
+  const ds = disciplinasQueCargan(bodyZone);
+  const sin = ds.map((d) => `sin:${d}`);
+  const suave = ds.map((d) => `tope_zona:${d}:Z2`);
   if (tejido === "hueso") {
     return [
       { etapa: "aguda", semanas: 3, restrictions: sin, criterio_paso: null, procedencia: "RESPALDO" },

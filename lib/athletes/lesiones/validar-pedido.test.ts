@@ -9,7 +9,7 @@ const CUANDO = { fecha: "2026-10-28", hoy: "2026-10-22" };
 describe("avisosDeLesionDelPedido", () => {
   it("disciplina excluida", () => {
     expect(avisosDeLesionDelPedido({ disciplina: "carrera", zona: "Z4", duracionS: 3600, principal: null }, [lesionSinCarrera()], CUANDO)).toEqual([
-      "Este entreno es de carrera y la rodilla derecho está en aguda: sin carrera.",
+      "Este entreno es de carrera y la rodilla derecha está en aguda: sin carrera.",
     ]);
   });
 
@@ -17,9 +17,9 @@ describe("avisosDeLesionDelPedido", () => {
     const l = lesionSinCarrera({}, { restrictions: ["tope_zona:carrera:Z2", "tope_duracion:carrera:40", "tope_bloque:carrera:8"], solo_aviso: [] });
     const a = avisosDeLesionDelPedido({ disciplina: "carrera", zona: "Z4", duracionS: 3600, principal: "20' Z2" }, [l], CUANDO);
     expect(a).toEqual([
-      "Este entreno pide Z4 en carrera y la rodilla derecho está en aguda: nada por encima de Z2.",
-      "Este entreno dura 60′ y la rodilla derecho está en aguda: 40′ como máximo.",
-      "Este entreno lleva un tramo seguido de 20′ y la rodilla derecho está en aguda: 8′ como máximo.",
+      "Este entreno pide Z4 en carrera y la rodilla derecha está en aguda: nada por encima de Z2.",
+      "Este entreno dura 60′ y la rodilla derecha está en aguda: 40′ como máximo.",
+      "Este entreno lleva un tramo seguido de 20′ y la rodilla derecha está en aguda: 8′ como máximo.",
     ]);
   });
 

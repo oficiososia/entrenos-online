@@ -97,7 +97,7 @@ describe("sin:carrera — la tabla de §5.2 (mantener la forma)", () => {
       const r = adaptar(sesion(s), [lesion(["sin:carrera"])], ctx({ fase }));
       expect(r.accion).toBe(accion);
       if (r.accion === "mantener") return;
-      expect(r.porque).toMatch(/^por lesión: rodilla derecho · aguda · /);
+      expect(r.porque).toMatch(/^por lesión: rodilla derecha · aguda · /);
       expect(r.porque).toMatch(porque);
       if (r.accion === "sustituir") {
         expect(r.por.disciplina).toBe(destino);
