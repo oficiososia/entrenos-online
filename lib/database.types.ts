@@ -2063,6 +2063,73 @@ export type Database = {
           },
         ]
       }
+      injury_reports: {
+        Row: {
+          assignment_id: string | null
+          athlete_id: string
+          como_siempre: boolean | null
+          created_at: string
+          dolor: number | null
+          fecha: string
+          id: string
+          injury_id: string | null
+          nota: string | null
+          tipo: string
+          updated_at: string
+          visto_en: string | null
+        }
+        Insert: {
+          assignment_id?: string | null
+          athlete_id: string
+          como_siempre?: boolean | null
+          created_at?: string
+          dolor?: number | null
+          fecha: string
+          id?: string
+          injury_id?: string | null
+          nota?: string | null
+          tipo: string
+          updated_at?: string
+          visto_en?: string | null
+        }
+        Update: {
+          assignment_id?: string | null
+          athlete_id?: string
+          como_siempre?: boolean | null
+          created_at?: string
+          dolor?: number | null
+          fecha?: string
+          id?: string
+          injury_id?: string | null
+          nota?: string | null
+          tipo?: string
+          updated_at?: string
+          visto_en?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "injury_reports_assignment_id_fkey"
+            columns: ["assignment_id"]
+            isOneToOne: false
+            referencedRelation: "workout_assignments"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "injury_reports_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "injury_reports_injury_fk"
+            columns: ["injury_id", "athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athlete_injuries"
+            referencedColumns: ["id", "athlete_id"]
+          },
+        ]
+      }
       injury_stages: {
         Row: {
           athlete_id: string
@@ -4883,7 +4950,6 @@ export type Database = {
         Args: { p_proposal_id: string }
         Returns: string
       }
-      athlete_can_register: { Args: { p_email: string }; Returns: boolean }
       athlete_delete_push_subscription: {
         Args: { p_athlete_id: string; p_endpoint: string }
         Returns: undefined
@@ -5108,6 +5174,24 @@ export type Database = {
       }
       fn_mis_carreras: { Args: never; Returns: string[] }
       fn_mis_grupos: { Args: never; Returns: string[] }
+      fn_mis_lesiones: {
+        Args: never
+        Returns: {
+          alta_prevista: string
+          athlete_id: string
+          body_zone: string
+          etapa_actual_id: string
+          id: string
+          nota_para_atleta: string
+          resolved_on: string
+          severity: string
+          side: string
+          started_on: string
+          status: string
+          tejido: string
+          title: string
+        }[]
+      }
       fn_periodization_managed_by_coach: {
         Args: { p_periodization_id: string }
         Returns: boolean
@@ -5180,10 +5264,18 @@ export type Database = {
       }
       icu_traida_atletas: {
         Args: { p_secret: string }
-        Returns: { athlete_id: string; icu_athlete_id: string }[]
+        Returns: {
+          athlete_id: string
+          icu_athlete_id: string
+        }[]
       }
       icu_traida_guardar: {
-        Args: { p_athlete_id: string; p_filas: Json; p_secret: string; p_zonas?: Json }
+        Args: {
+          p_athlete_id: string
+          p_filas: Json
+          p_secret: string
+          p_zonas?: Json
+        }
         Returns: number
       }
       icu_traida_resolver: {
