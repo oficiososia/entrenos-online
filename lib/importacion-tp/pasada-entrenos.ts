@@ -31,6 +31,7 @@ import { columnasDeActividad } from "./actividad-de-fila";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { grupoDeViva, type VivaDelRango } from "./cruce";
 import type { EntrenoLeido } from "./fichero-de-entreno";
+import type { EntrenoConDetalle } from "./entrenos";
 import type { FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
 import { emparejarTp } from "@/lib/actividades/fusion";
@@ -181,6 +182,20 @@ export function entrenosAEnviar(ficheros: readonly FicheroConEntrenos[], atletaR
     mmp,
     np: np ?? null,
     ritmo: ritmo ?? null,
+  }));
+}
+
+/**
+ * Lo que viaja para el DETALLE (mapa, parciales…; `detalles-core.ts`): TODOS
+ * los ficheros del atleta, en el mismo orden y sin las copias, con su detalle o
+ * `null` (uno sin detalle también ocupa su sesión al casar).
+ */
+export function entrenosConDetalleAEnviar(ficheros: readonly FicheroConEntrenos[], atletaRef: string): EntrenoConDetalle[] {
+  return entrenosUnicos(ficheros, atletaRef).unicos.map(({ dia, deporte, duracionS, detalle }) => ({
+    dia,
+    deporte,
+    duracionS,
+    detalle: detalle ?? null,
   }));
 }
 

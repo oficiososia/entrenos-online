@@ -159,3 +159,38 @@ describe("pareceFit y deporteDeFit", () => {
     expect(deporteDeFit("paddling", null)).toBe("paddling");
   });
 });
+
+describe("leerEntreno — el detalle reconstruido (mapa, perfil, parciales)", () => {
+  // Un bucle INVENTADO de 7,2 km a 4 m/s alrededor de un punto de Madrid, con una cuesta de 20 m.
+  const R = 1146; // m: 2πR ≈ 7,2 km
+  const pos = (t: number) => {
+    const a = (4 * t) / R;
+    return [40.4 + ((R * Math.sin(a)) / 6_371_000) * (180 / Math.PI), -3.7 + ((R * (1 - Math.cos(a))) / 4_855_000) * (180 / Math.PI)] as const;
+  };
+
+  it("una carrera con GPS: la salida, la traza, el perfil y los parciales por km", async () => {
+    const e = await leido(
+      fitSintetico({
+        inicio: INICIO,
+        segundos: 1800,
+        deporte: "running",
+        velocidad: () => 4,
+        posicion: pos,
+        distancia: (t) => 4 * t,
+        altitud: (t) => 650 + 10 * Math.sin((4 * t) / R),
+      }),
+    );
+    const d = e.detalle!;
+    expect(d.salida.instante).toBe(INICIO.toISOString());
+    expect(d.salida.lat).toBeCloseTo(40.4, 4);
+    expect(d.traza).toBeTruthy();
+    expect(d.altitud?.subida_m).toBeGreaterThan(5);
+    expect(d.parciales?.cada_m).toBe(1000);
+    expect(d.parciales?.tramos.map((t) => t.tiempo_s).slice(0, 2)).toEqual([250, 250]);
+  });
+
+  it("sin GPS ni distancia (un rodillo sin velocidad): sin detalle", async () => {
+    const e = await leido(fitSintetico({ inicio: INICIO, segundos: 600, vatios: escalon }));
+    expect(e.detalle).toBeNull();
+  });
+});

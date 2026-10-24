@@ -3,7 +3,14 @@
  * Los STREAMS de una actividad (las series por segundo del reloj), compactados
  * a cubos de 1 s: la forma que se guarda en `streams` del detalle, y la que
  * leen la curva de potencia (MMP), el sparkline y la gráfica del detalle.
- * Puro. Lo llama la traída de intervals.icu (`lib/intervals-icu/detalle.ts`).
+ * Puro. Lo llaman la traída de intervals.icu (`lib/intervals-icu/detalle.ts`)
+ * y la serie de un .FIT (`lib/actividades/serie.ts`).
+ *
+ * Desde el 25-oct-2026 guarda también la DISTANCIA acumulada, la POSICIÓN
+ * (`lat`/`lng`) y la TEMPERATURA del reloj: con ellas se reconstruye el detalle
+ * que antes daba Strava (mapa, parciales, perfil de altitud;
+ * `lib/actividades/detalle-reconstruido.ts`). La posición va con 6 decimales
+ * (~0,1 m); el resto, con 2.
  *
  * ES EL MISMO FICHERO EN LAS DOS APPS (cabecera ESPEJO idéntico en
  * entrenos-atleta).
@@ -17,6 +24,10 @@ export const SERIES_STREAMS = [
   "altitude",
   "cadence",
   "grade_smooth",
+  "distance",
+  "lat",
+  "lng",
+  "temp",
 ] as const;
 
 export type SerieStream = (typeof SERIES_STREAMS)[number];
@@ -31,7 +42,17 @@ export interface StreamsCompactos {
   altitude?: number[];
   cadence?: number[];
   grade_smooth?: number[];
+  /** Distancia acumulada, en metros. */
+  distance?: number[];
+  /** Latitud y longitud, en grados. */
+  lat?: number[];
+  lng?: number[];
+  /** Temperatura del sensor del reloj, en °C. */
+  temp?: number[];
 }
+
+/** Decimales con que se guarda cada serie: la posición necesita ~0,1 m; el resto, 2. */
+const DECIMALES: Partial<Record<SerieStream, number>> = { lat: 6, lng: 6 };
 
 /** Resolución de los cubos, en segundos (1 s: la MMP sale a la resolución del reloj). */
 export const CUBO_STREAMS_S = 1;
@@ -76,7 +97,8 @@ export function compactarStreams(
   const out: StreamsCompactos = { bucket_s: CUBO_STREAMS_S, sampled_at_s: cubos };
   const escribible = out as unknown as Record<string, unknown>;
   for (const k of claves) {
-    escribible[k] = acc[k].map((b) => (b.count > 0 ? +(b.sum / b.count).toFixed(2) : Number.NaN));
+    const dec = DECIMALES[k] ?? 2;
+    escribible[k] = acc[k].map((b) => (b.count > 0 ? +(b.sum / b.count).toFixed(dec) : Number.NaN));
   }
   return out;
 }

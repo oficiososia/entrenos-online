@@ -9,7 +9,9 @@
  *     compactada con la misma `compactarStreams`), las pausas fuera (no hay
  *     muestra: como en la MMP);
  *   · el mejor tramo CONTINUO que cubre la distancia (`mejoresDeVelocidad`,
- *     dos punteros, con el último segundo interpolado).
+ *     dos punteros, con el último segundo interpolado; vive en
+ *     `lib/actividades/mejores-marcas.ts`, que lo comparte con el detalle de
+ *     una actividad en las dos apps).
  *
  * De cada sesión entra UNA fuente: sus streams si los trae; si no, lo guardado
  * de su fichero de TrainingPeaks (`ritmo` en `trainingpeaks_mmp`, migración
@@ -24,86 +26,9 @@
  * lo llama (ver `leerAgregadosDeTrainingPeaks`).
  */
 import type { Actividad } from "@/lib/actividades/fusion";
+import { DISTANCIAS_DE_PICOS_M, mejoresDeVelocidad, type RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { compactarStreams } from "@/lib/actividades/streams";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
-
-/** Las distancias de la curva, en metros. */
-export const DISTANCIAS_DE_PICOS_M: readonly number[] = [400, 800, 1000, 3000, 5000, 10000, 21097, 42195];
-
-/** Metros (como texto: es una clave de JSON) → segundos, solo las distancias cubiertas. */
-export type RitmoGuardado = Readonly<Record<string, number>>;
-
-/**
- * Más rápido que esto (m/s, 43 km/h) no corre nadie: es un salto del GPS. Esa
- * muestra no suma distancia (si la sumara, regalaría un 400 m imposible).
- */
-const VELOCIDAD_IMPOSIBLE = 12;
-
-/** Un tiempo más corto que este para una distancia es basura (récord del mundo con margen). */
-const SEGUNDOS_MINIMOS_POR_KM = 95;
-
-/**
- * El mejor tiempo (s) para cada distancia de una serie de velocidad (m/s) a
- * cubos de `bucketS` segundos, o `null` si no cubre ninguna. Sin dato o
- * imposible = 0 m en ese cubo.
- */
-export function mejoresDeVelocidad(
-  velocidad: ReadonlyArray<number | null | undefined>,
-  bucketS = 1,
-  distancias: readonly number[] = DISTANCIAS_DE_PICOS_M,
-): RitmoGuardado | null {
-  if (!Number.isFinite(bucketS) || bucketS <= 0 || velocidad.length === 0) return null;
-  const paso = velocidad.map((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= VELOCIDAD_IMPOSIBLE ? v * bucketS : 0));
-  const acum = new Float64Array(paso.length + 1);
-  for (let k = 0; k < paso.length; k++) acum[k + 1] = acum[k] + paso[k];
-  const total = acum[paso.length];
-
-  const out: Record<string, number> = {};
-  for (const d of distancias) {
-    if (total < d) continue;
-    let mejor = Infinity;
-    let j = 0;
-    for (let i = 0; i < paso.length; i++) {
-      if (j < i) j = i;
-      while (j < paso.length && acum[j] - acum[i] < d) j++;
-      if (acum[j] - acum[i] < d) break; // desde aquí ya no se cubre
-      // El tramo [i, j) cubre `d`: el último cubo, solo la parte que hace falta.
-      const sobra = acum[j] - acum[i] - d;
-      const t = (j - i) * bucketS - (paso[j - 1] > 0 ? (sobra / paso[j - 1]) * bucketS : 0);
-      if (t < mejor) mejor = t;
-    }
-    if (Number.isFinite(mejor) && mejor >= (d / 1000) * SEGUNDOS_MINIMOS_POR_KM) out[String(d)] = Math.round(mejor);
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
-
-/** Lo que llega (del navegador o de la base) → el ritmo guardado, o `null` si no tiene la forma. */
-export function leerRitmoGuardado(v: unknown): RitmoGuardado | null {
-  if (v === null || typeof v !== "object" || Array.isArray(v)) return null;
-  const out: Record<string, number> = {};
-  for (const [k, s] of Object.entries(v as Record<string, unknown>)) {
-    if (!/^[1-9]\d{0,5}$/.test(k)) return null;
-    if (typeof s !== "number" || !Number.isInteger(s) || s <= 0 || s > 7 * 86_400) return null;
-    out[k] = s;
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
-
-/** Los `best_efforts` de Strava de una actividad → el ritmo, con las distancias de la curva (±2 %). */
-export function ritmoDeBestEfforts(be: unknown, distancias: readonly number[] = DISTANCIAS_DE_PICOS_M): RitmoGuardado | null {
-  if (!Array.isArray(be)) return null;
-  const out: Record<string, number> = {};
-  for (const e of be as Array<{ distance?: unknown; moving_time?: unknown }>) {
-    const dist = typeof e?.distance === "number" ? e.distance : NaN;
-    const t = typeof e?.moving_time === "number" ? e.moving_time : NaN;
-    if (!Number.isFinite(dist) || !Number.isFinite(t) || t <= 0) continue;
-    const d = distancias.find((x) => Math.abs(dist - x) <= x * 0.02);
-    if (d == null) continue;
-    const k = String(d);
-    if (out[k] == null || t < out[k]) out[k] = Math.round(t);
-  }
-  return Object.keys(out).length > 0 ? out : null;
-}
 
 /** El mejor tiempo de una distancia, de qué sesión y de qué día. */
 export interface PicoDeRitmo {

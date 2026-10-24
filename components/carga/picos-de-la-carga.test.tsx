@@ -13,7 +13,7 @@ import { PicosDeLaCarga } from "./picos-de-la-carga";
 import type { PicosDeUnPeriodo } from "@/lib/carga/coach-queries";
 import { PRESETS_PICOS, type PresetPicos } from "@/lib/carga/periodo-picos";
 import { VENTANAS_DE_PICOS_S } from "@/lib/actividades/mmp-guardada";
-import { DISTANCIAS_DE_PICOS_M } from "@/lib/carga/picos-de-carrera";
+import { DISTANCIAS_DE_PICOS_M } from "@/lib/actividades/mejores-marcas";
 
 const HOY = "2026-10-20";
 const BASE = "/athletes/a1/carga";

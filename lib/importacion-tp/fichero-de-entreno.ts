@@ -59,9 +59,14 @@
 import type { ParsedFit } from "fit-file-parser";
 
 import { compactarStreams } from "@/lib/actividades/streams";
+import { detalleConAlgo, reconstruirDetalle, type DetalleReconstruido } from "@/lib/actividades/detalle-reconstruido";
+import { largosDeFit } from "@/lib/actividades/largos";
+import { vueltasDeFit } from "@/lib/actividades/parciales";
+import { serieDeRegistrosFit } from "@/lib/actividades/serie";
 import { sportToDiscipline } from "@/lib/actividades/discipline";
 import { mmpDeVatios, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
-import { ritmoDeRegistrosFit, type RitmoGuardado } from "@/lib/carga/picos-de-carrera";
+import { ritmoDeRegistrosFit } from "@/lib/carga/picos-de-carrera";
+import type { RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { potenciaNormalizada } from "@/lib/carga/potencia-normalizada";
 import { descomprimirGzip, esGzip, pareceZip } from "@/lib/workouts/tp-zip";
 
@@ -87,7 +92,12 @@ export interface EntrenoLeido {
    * distancia (ausente: un lector de antes del ritmo).
    */
   ritmo?: RitmoGuardado | null;
+  /** Mapa, perfil, parciales, vueltas y largos; `null` si el fichero no da para nada de eso (ausente: un lector de antes). */
+  detalle?: DetalleReconstruido | null;
 }
+
+/** Los `sub_sport` del FIT que son en interior: su «traza» no es un recorrido ni su clima el del atleta. */
+const SUB_SPORTS_EN_INTERIOR = new Set(["indoor_cycling", "virtual_activity", "treadmill", "indoor_running", "indoor_rowing", "spin", "indoor_walking"]);
 
 /** Por qué un fichero del ZIP no se ha podido usar. */
 export type MotivoSinLeer = "sin_lector" | "danado" | "sin_actividad" | "zip_dentro" | "no_es_entreno";
@@ -275,6 +285,28 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
   // El ritmo, solo de las carreras (la «Peaks - Pace: Run»), con la MISMA cuenta que la curva.
   const ritmo = sportToDiscipline(deporte) === "carrera" ? ritmoDeRegistrosFit(conTiempo as unknown as ReadonlyArray<Record<string, unknown>>) : null;
 
+  // El detalle (mapa, perfil, parciales, vueltas, largos), de la misma serie a cubos de 1 s.
+  let detalle: DetalleReconstruido | null = null;
+  try {
+    const disciplina = sportToDiscipline(deporte);
+    const s0 = sesiones[0] as Record<string, unknown> | undefined;
+    const enInterior = sesiones.some((s) => typeof s.sub_sport === "string" && SUB_SPORTS_EN_INTERIOR.has(s.sub_sport));
+    const piscina = disciplina === "natacion" && s0?.sub_sport !== "open_water" ? num(s0?.pool_length) : null;
+    const d = reconstruirDetalle({
+      serie: serieDeRegistrosFit(conTiempo as unknown as ReadonlyArray<Record<string, unknown>>),
+      disciplina,
+      inicioIso: new Date(inicioMs).toISOString(),
+      enInterior,
+      vueltas: piscina ? null : vueltasDeFit(datos.laps as unknown as ReadonlyArray<Record<string, unknown>>),
+      largos: piscina ? largosDeFit(datos.lengths as unknown as ReadonlyArray<Record<string, unknown>>, piscina) : null,
+      piscina_m: piscina,
+    });
+    detalle = detalleConAlgo(d) ? d : null;
+  } catch {
+    // Un fichero raro no tumba lo demás: la MMP y el ritmo ya están.
+    detalle = null;
+  }
+
   return {
     ok: true,
     entreno: {
@@ -286,6 +318,7 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
       mmp,
       np,
       ritmo,
+      detalle,
     },
   };
 }

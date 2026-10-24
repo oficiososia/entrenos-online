@@ -41,6 +41,12 @@ export interface OpcionesDeFit {
   vatios?: (t: number) => number | null;
   /** Velocidad (m/s) en el segundo `t` (campo `speed` del record, escala 1000); sin esto, no trae velocidad. `null` = sin dato. */
   velocidad?: (t: number) => number | null;
+  /** Posición (grados) en el segundo `t`; sin esto, no trae GPS. */
+  posicion?: (t: number) => readonly [number, number] | null;
+  /** Distancia acumulada (m) en el segundo `t` (campo `distance`, escala 100). */
+  distancia?: (t: number) => number | null;
+  /** Altitud (m) en el segundo `t` (campo `altitude`, escala 5, desplazamiento 500). */
+  altitud?: (t: number) => number | null;
   /** Desfase de la hora local del reloj, en segundos (+7200 = verano en Madrid); `null` = sin mensaje de hora local. */
   desfaseLocalS?: number | null;
   /** `sport` del FIT (`cycling`, `running`…); `null` = sin sesión. */
@@ -59,11 +65,12 @@ const ENUM = [0x00, 1] as const;
 const UINT8 = [0x02, 1] as const;
 const UINT16 = [0x84, 2] as const;
 const UINT32 = [0x86, 4] as const;
+const SINT32 = [0x85, 4] as const;
 const UINT32Z = [0x8c, 4] as const;
 type TipoBase = readonly [number, number];
 
 /** El valor «sin dato» de cada tipo base. */
-const INVALIDO: Record<number, number> = { 0x00: 0xff, 0x02: 0xff, 0x84: 0xffff, 0x86: 0xffffffff, 0x8c: 0 };
+const INVALIDO: Record<number, number> = { 0x00: 0xff, 0x02: 0xff, 0x84: 0xffff, 0x85: 0x7fffffff, 0x86: 0xffffffff, 0x8c: 0 };
 
 const FICHERO: Record<string, number> = { activity: 4, workout: 5, course: 6 };
 const DEPORTE: Record<string, number> = {
@@ -113,7 +120,8 @@ class Escritor {
     }
     this.trozos.push(local);
     for (const [[, [tipo, tam]], valor] of campos) {
-      const v = valor ?? INVALIDO[tipo];
+      const crudo = valor ?? INVALIDO[tipo];
+      const v = crudo < 0 ? crudo + 2 ** (8 * tam) : crudo; // complemento a dos
       for (let i = 0; i < tam; i++) this.trozos.push(Math.floor(v / 2 ** (8 * i)) & 0xff); // little endian
     }
   }
@@ -134,6 +142,11 @@ class Escritor {
     return out;
   }
 }
+
+/** Grados → semicírculos (el entero de `position_lat`/`position_long`). */
+const semicirculos = (g: number | null | undefined): number | null => (g == null ? null : Math.round((g * 2 ** 31) / 180));
+/** Un valor → su entero con escala y desplazamiento del perfil. */
+const escala = (v: number | null, k: number, desplazamiento: number): number | null => (v == null ? null : Math.round((v + desplazamiento) * k));
 
 /** m/s → el entero del campo `speed` (escala 1000); `null` = sin dato. */
 const velocidadEnMilesimas = (v: number | null): number | null => (v == null ? null : Math.round(v * 1000));
@@ -162,6 +175,14 @@ export function fitSintetico(o: OpcionesDeFit): Uint8Array {
       [[3, UINT8], 140],
       ...(o.vatios ? [[[7, UINT16], o.vatios(t)] as const] : []),
       ...(o.velocidad ? [[[6, UINT16], velocidadEnMilesimas(o.velocidad(t))] as const] : []),
+      ...(o.posicion
+        ? ([
+            [[0, SINT32], semicirculos(o.posicion(t)?.[0])],
+            [[1, SINT32], semicirculos(o.posicion(t)?.[1])],
+          ] as const)
+        : []),
+      ...(o.distancia ? [[[5, UINT32], escala(o.distancia(t), 100, 0)] as const] : []),
+      ...(o.altitud ? [[[2, UINT16], escala(o.altitud(t), 5, 500)] as const] : []),
     ]);
   }
 

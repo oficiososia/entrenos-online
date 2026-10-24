@@ -29,7 +29,8 @@ import {
 import { cubosDeTp } from "./zonas-de-tp";
 import { curvaDelRango, toMmpInputs, type CurvaDePotencia } from "@/lib/actividades/curva-de-potencia";
 import { leerMmpGuardada, VENTANAS_DE_PICOS_S, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
-import { curvaDeRitmoDelRango, leerRitmoGuardado, ritmoDeActividad, type CurvaDeRitmo, type RitmoGuardado } from "./picos-de-carrera";
+import { curvaDeRitmoDelRango, ritmoDeActividad, type CurvaDeRitmo } from "./picos-de-carrera";
+import { leerRitmoGuardado, type RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { asDisciplineCode } from "@/lib/workouts/codigos";
 import { PRESETS_PICOS, rangoDePicos, type PresetPicos } from "./periodo-picos";
 import type { Actividad } from "@/lib/actividades/fusion";

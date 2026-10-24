@@ -26,12 +26,18 @@ import { compactarStreams, type StreamsCompactos } from "@/lib/actividades/strea
 import { esFaltaDeEsquema, type ClienteActividades } from "@/lib/actividades/leer";
 import type { Json, TablesInsert } from "@/lib/database.types";
 
-/** Las series que se piden (las que guardamos, más el tiempo). */
-const TIPOS_STREAM = ["time", "heartrate", "watts", "velocity_smooth", "altitude", "cadence", "grade_smooth"];
+/**
+ * Las series que se piden (las que guardamos, más el tiempo). `latlng`,
+ * `distance` y `temp` son las que reconstruyen el mapa, los parciales y el
+ * perfil (25-oct-2026): la posición llega como UN stream con la latitud en
+ * `data` y la longitud en `data2`.
+ */
+const TIPOS_STREAM = ["time", "heartrate", "watts", "velocity_smooth", "altitude", "cadence", "grade_smooth", "distance", "latlng", "temp"];
 
 interface StreamIcu {
   type?: unknown;
   data?: unknown;
+  data2?: unknown;
 }
 
 interface IntervaloIcu {
@@ -47,6 +53,19 @@ export function compactarStreamsIcu(streams: readonly StreamIcu[]): StreamsCompa
   const crudo: Record<string, Array<number | null>> = {};
   for (const s of streams) {
     if (typeof s?.type !== "string" || !Array.isArray(s.data)) continue;
+    if (s.type === "latlng") {
+      // La latitud en `data` y la longitud en `data2`; por si acaso, también
+      // la forma de pares `[[lat, lng], …]`.
+      const datos = s.data as unknown[];
+      if (Array.isArray(s.data2)) {
+        crudo.lat = datos.map((v) => num(v));
+        crudo.lng = (s.data2 as unknown[]).map((v) => num(v));
+      } else if (datos.some((v) => Array.isArray(v))) {
+        crudo.lat = datos.map((v) => (Array.isArray(v) ? num(v[0]) : null));
+        crudo.lng = datos.map((v) => (Array.isArray(v) ? num(v[1]) : null));
+      }
+      continue;
+    }
     crudo[s.type] = (s.data as unknown[]).map((v) => num(v));
   }
   return compactarStreams(crudo);

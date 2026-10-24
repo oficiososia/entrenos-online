@@ -78,9 +78,11 @@ import {
 import { CONSENTIMIENTO_VERSION } from "@/lib/importacion-tp/consentimiento";
 import type { DatosDelCruce } from "@/lib/importacion-tp/cruce";
 import {
+  DETALLES_POR_LLAMADA,
   entrenosVaciosDe,
   guardarEntrenosEnOrden,
   trocearEntrenos,
+  type EntrenoConDetalle,
   type EntrenosDeAtletaGuardados,
   type TrabajoDeEntrenos,
 } from "@/lib/importacion-tp/entrenos";
@@ -96,6 +98,7 @@ import {
 } from "@/lib/importacion-tp/pasada-en-seco";
 import {
   entrenosAEnviar,
+  entrenosConDetalleAEnviar,
   pasadaDeEntrenos,
   potenciasQueEntran,
   potenciasQueSeCompletan,
@@ -116,6 +119,7 @@ import {
   calcularUmbralesDelImportadoAction,
   guardarCompeticionesAction,
   guardarEntrenosAction,
+  guardarDetallesAction,
   guardarSesionesAction,
 } from "@/app/(app)/athletes/importar/importar-actions";
 import { CompeticionesGuardadas, competicionesGuardadas, type EstadoDeCompeticiones } from "./competiciones-guardadas";
@@ -167,6 +171,8 @@ interface TrabajoEnCurso {
   entrenos: TrabajoDeEntrenos[];
   /** Las competiciones detectadas que se guardan, DESPUÉS de las sesiones. */
   competiciones: TrabajoDeCompeticiones[];
+  /** El detalle de los ficheros (mapa, parciales…), DESPUÉS de la potencia; accesorio: si falla, se avisa y sigue. */
+  detalles?: Array<{ atletaId: string; nombre: string; llamadas: EntrenoConDetalle[][] }>;
   avisos: string[];
 }
 
@@ -490,7 +496,7 @@ export function ImportarTp({
    */
   async function guardarLasSesiones(trabajo: TrabajoEnCurso, reanudar?: Reanudar) {
     trabajoEnCurso.current = trabajo;
-    const { importacionId, trabajos, entrenos: deEntrenos, competiciones: deCompeticiones, avisos } = trabajo;
+    const { importacionId, trabajos, entrenos: deEntrenos, competiciones: deCompeticiones, detalles: deDetalles = [], avisos } = trabajo;
 
     let parado = false;
     // Los atletas a los que esta importación ha guardado algo: al terminar, sus umbrales.
@@ -530,6 +536,30 @@ export function ImportarTp({
       });
       setPotencia({ fase: salida.parada ? "parado" : "terminado", porAtleta: salida.porAtleta, parada: salida.parada });
       for (const a of salida.porAtleta) if (a.guardadas > 0 || a.completadas > 0) tocados.set(a.atletaId, a.nombre);
+    }
+
+    // El detalle de los ficheros (mapa, parciales, vueltas, largos), con las sesiones ya guardadas. Accesorio: un
+    // fallo se dice como aviso y la importación sigue (reintentar no duplica: lo que ya estaba no se pisa).
+    if (!parado && deDetalles.length > 0 && !soloCompeticiones) {
+      const fallos: string[] = [];
+      for (const d of deDetalles) {
+        for (const llamada of d.llamadas) {
+          let r: Awaited<ReturnType<typeof guardarDetallesAction>>;
+          try {
+            r = await guardarDetallesAction(importacionId, d.atletaId, llamada);
+          } catch (e) {
+            r = { ok: false, error: e instanceof Error ? e.message : "no he podido hablar con el servidor" };
+          }
+          if (!r.ok) {
+            fallos.push(`${d.nombre}: ${r.error}`);
+            break;
+          }
+          if (r.sinTabla) break;
+        }
+      }
+      if (fallos.length > 0) {
+        setGuardado((g) => (g ? { ...g, avisos: [...g.avisos, ...fallos.map((f) => `Sin mapa ni parciales de los ficheros de ${f}`)] } : g));
+      }
     }
 
     // Las competiciones, con las sesiones ya guardadas (reintentar no duplica: casan por fecha).
@@ -587,6 +617,10 @@ export function ImportarTp({
     const planDeEntrenos = [...entrenos]
       .filter(([, e]) => (e?.aGuardar ?? 0) > 0 || (e?.aCompletar ?? 0) > 0)
       .map(([ref]) => ({ ref, entrenos: entrenosAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }));
+    // El detalle de los ficheros (mapa, parciales…): de TODOS los atletas con algún fichero que lo tenga.
+    const planDeDetalles = [...entrenos.keys()]
+      .map((ref) => ({ ref, entrenos: entrenosConDetalleAEnviar(ficherosConEntrenos, ref), nombre: nombres.get(ref)?.nombre ?? "Atleta" }))
+      .filter((p) => p.entrenos.some((e) => e.detalle));
     // Las competiciones que se guardan: las seguras y las marcadas, tal como están AHORA.
     const planDeCompeticiones = pasada.atletas
       .map((t) => ({
@@ -653,6 +687,11 @@ export function ImportarTp({
           }
           deEntrenos.push({ atletaId, nombre: p.nombre, llamadas: trocearEntrenos(p.entrenos) });
         }
+        const deDetalles: NonNullable<TrabajoEnCurso["detalles"]> = [];
+        for (const p of planDeDetalles) {
+          const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
+          if (atletaId) deDetalles.push({ atletaId, nombre: p.nombre, llamadas: trocearEntrenos(p.entrenos, DETALLES_POR_LLAMADA) });
+        }
         const deCompeticiones: TrabajoDeCompeticiones[] = [];
         for (const p of planDeCompeticiones) {
           const atletaId = esRefDeLinea(p.ref) ? idDeLinea.get(numeroDeRefDeLinea(p.ref) ?? -1) : p.ref;
@@ -677,6 +716,7 @@ export function ImportarTp({
           trabajos,
           entrenos: deEntrenos,
           competiciones: deCompeticiones,
+          detalles: deDetalles,
           avisos,
         });
       } catch (err) {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useTransition } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { RefreshCw, CheckCircle2, AlertCircle } from "lucide-react";
 
@@ -190,8 +191,14 @@ export function ActivitiesTable(props: ActivitiesTableProps) {
                   {/* Solo la fecha, nunca la hora: una sesión de TrainingPeaks
                       (`a.sin_hora`) tiene día y no hora, y esta tabla no pinta
                       ninguna. Si algún día se pinta, ahí hay que respetar `sin_hora`. */}
-                  <TableCell className="font-mono text-xs tabular-nums text-muted-foreground">
-                    {a.start_date_local.slice(0, 10)}
+                  {/* La fecha abre el detalle de la actividad (mapa, parciales, clima…). */}
+                  <TableCell className="font-mono text-xs tabular-nums">
+                    <Link
+                      href={`/athletes/${athleteId}/actividades/${a.id}`}
+                      className="inline-flex min-h-11 items-center text-foreground underline-offset-2 hover:underline"
+                    >
+                      {a.start_date_local.slice(0, 10)}
+                    </Link>
                   </TableCell>
                   <TableCell>
                     <span className="flex items-center gap-2 text-sm">

@@ -3,7 +3,8 @@ import { GraficaDePicos } from "@/components/carga/grafica-de-picos";
 import { fmtDiaDePico } from "@/components/carga/picos-de-potencia";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { marcasDeRitmo } from "@/lib/carga/ejes-de-grafica";
-import { DISTANCIAS_DE_PICOS_M, type CurvaDeRitmo } from "@/lib/carga/picos-de-carrera";
+import { type CurvaDeRitmo } from "@/lib/carga/picos-de-carrera";
+import { DISTANCIAS_DE_PICOS_M } from "@/lib/actividades/mejores-marcas";
 
 /**
  * LOS PICOS DE CARRERA — la «Peaks - Pace: Run» de TrainingPeaks por

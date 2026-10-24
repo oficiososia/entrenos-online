@@ -208,6 +208,20 @@ function decimalesQueTrae(value: number): number {
 }
 
 /**
+ * Segundos → reloj con segundos: `"4:59"`, `"45:32"`, `"1:23:45"`. Para los
+ * tiempos de parciales, vueltas y largos, donde los segundos importan. `null`,
+ * no finito o negativo → `"—"`.
+ */
+export function formatReloj(seconds: number | null | undefined): string {
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return "—";
+  const total = Math.round(seconds);
+  const h = Math.floor(total / 3600);
+  const m = Math.floor((total % 3600) / 60);
+  const s = total % 60;
+  return h > 0 ? `${h}:${String(m).padStart(2, "0")}:${String(s).padStart(2, "0")}` : `${m}:${String(s).padStart(2, "0")}`;
+}
+
+/**
  * El VALOR de un pace, sin unidad: `245` → `"4:05"`.
  *
  * Existe para que quien necesite el número desnudo (los dos extremos de un
