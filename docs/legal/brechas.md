@@ -16,7 +16,7 @@
 
 ## Los pasos
 
-1. **Cortar**: revocar la clave filtrada (Supabase, Vercel, OpenAI, Strava…), cerrar
+1. **Cortar**: revocar la clave filtrada (Supabase, Vercel, OpenAI, intervals.icu…), cerrar
    el acceso abierto, desplegar el arreglo.
 2. **Anotar** en `docs/legal/brechas-registro.md` (crearlo la primera vez): qué pasó,
    cuándo se supo, qué datos y de cuántos atletas, qué se hizo. **Todas** las brechas

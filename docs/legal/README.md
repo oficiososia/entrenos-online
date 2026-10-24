@@ -15,7 +15,7 @@
 | **Responsable** (art. 4.7) | **El entrenador** | Decide para qué se usan los datos de sus atletas: entrenarlos (decisión del dueño, 20-oct-2026) |
 | **Encargados** (art. 4.8 y 28) | **Los dos co-titulares de la plataforma** (personas físicas, marca OficiosOsIA) | Opera la plataforma y trata los datos por cuenta del entrenador |
 | **Subencargados** (art. 28.2 y 28.4) | Supabase, Vercel, OpenAI | Infraestructura y el asistente de IA |
-| **Terceros independientes** | Garmin, Strava, intervals.icu | El atleta conecta su cuenta con ellos; cada uno es responsable de lo suyo |
+| **Terceros independientes** | intervals.icu y Garmin (cuando haya alta) | El atleta conecta su cuenta con ellos; cada uno es responsable de lo suyo. (Strava salió del producto el 24-oct; TrainingPeaks no se conecta: el entrenador importa ficheros) |
 
 Quién es quién, con nombre, vive en UN sitio del código:
 `entrenos-atleta/lib/legal/titular.ts`. La política, los términos y el consentimiento

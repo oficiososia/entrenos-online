@@ -24,7 +24,7 @@
 | ✅ | **Correo** que responde | **`oficiososia@gmail.com`** en web, política, términos y altas (24-oct). Un Gmail resta algo ante un revisor, pero un correo que rebota resta más | Que alguien lo lea: Garmin redirige ahí dudas de atletas (§3.2) y manda ahí sus avisos (§16.8) | titulares |
 | ❌ | **Quiénes son los titulares**, con los **mismos nombres** en formulario, web legal, política y términos | **Dos personas físicas co-titulares** con la marca OficiosOsIA (24-oct). Los nombres van en UN sitio de la app (`entrenos-atleta/lib/legal/titular.ts`) y en `site/legal.html` de la web (rama `claude/legal-cotitulares`, sin publicar) | Los dos nombres, los dos NIF (solo en el aviso legal de la web), domicilio y ciudad; y el nombre del entrenador | titulares |
 | ❌ | **La web no es una plantilla** | `legal.html` (publicado) muestra «Plantilla orientativa…» y huecos; la versión con dos co-titulares los reduce a nombres, NIF, domicilio y ciudad. La portada tiene la sección de equipo con «[Nombre y apellidos]» y «[cargo]» | Rellenar y publicar `legal.html`; rellenar el equipo de la portada | titulares |
-| PUBLICADO | **Página del producto** en la web | `https://oficios-os-ia.vercel.app/entrenos`: qué es, cómo funciona, **conexiones que el atleta autoriza (intervals.icu y Strava; Garmin no, §8.4)**, datos y resumen en inglés; enlazada desde el pie de la portada | — | — |
+| 🟡 | **Página del producto** en la web | `https://oficios-os-ia.vercel.app/entrenos`: qué es, cómo funciona, **conexiones** (intervals.icu, que autoriza el atleta, y el histórico de TrainingPeaks que importa el entrenador; Garmin no se nombra, §8.4), datos y resumen en inglés; enlazada desde el pie de la portada | Fusionar el PR oficiososia/OficiosOsIA#1 y comprobar que responde (hoy 404) | titulares |
 
 ### 0.2 Lo legal del producto está publicado
 
@@ -177,7 +177,7 @@ Overpass…) reciben coordenadas que pone el atleta o nada personal.
 | **Supabase** (región UE, proyecto `nlxoxzvtykvjuzbwkubs`) | **Almacena** todo: actividades, .FIT crudo (Storage), tokens | `lib/supabase/*` en las dos apps | Sí |
 | **Vercel** (funciones en `dub1`, Dublín) | **Procesa**: recibe el push, parsea el .FIT, sirve las pantallas | `vercel.json` de las dos apps | Sí |
 | **OpenAI** (API; único LLM cableado) | **Analiza**: el copiloto recibe el contexto del atleta, que incluye lo hecho (actividades resumidas, carga). Modelos `gpt-5`, `gpt-5-mini`, `gpt-4.1-mini`, `gpt-5-nano` | `lib/ai/model-config.ts:128-210` (Anthropic declarado pero sin cablear) | **Sí, y es el punto de la §15.10** |
-| **Teselas OSM / CARTO** | El navegador de quien mira pide las teselas de la zona donde se pinta la ruta; no se les manda ningún dato de Garmin | `components/strava/activity-map.tsx:79-81` | Sí, de una línea, para que no lo encuentren ellos |
+| **Teselas OSM / CARTO** | Hoy solo pintan el mapa de rutas (`components/rutas/mapa-bucle.tsx`): el mapa de cada actividad se fue con Strava. Si se vuelve a pintar la ruta de una actividad de Garmin, el navegador pedirá las teselas de esa zona, sin mandarles ningún dato | — | Sí, de una línea, para que no lo encuentren ellos |
 
 Lo que **no** debe tocar datos de Garmin, y el diseño lo impide (`diseno.md` §4.4):
 
@@ -185,12 +185,12 @@ Lo que **no** debe tocar datos de Garmin, y el diseño lo impide (`diseno.md` §
   plan y catálogo a un cliente externo (Claude Code u otro agente). Si algún día da
   actividades, sería **dar datos de Garmin a un tercero por API** (§5.2(o)). Regla: lo de
   Garmin se excluye de ese endpoint.
-- **intervals.icu** y **Strava**: nada de Garmin se reenvía a ellos.
+- **intervals.icu**: nada de Garmin se le reenvía. (Strava salió del producto el 24-oct.)
 - **Vercel AI Gateway**: hoy solo transcribe la voz del entrenador; no ve datos de Garmin.
 - **Vercel Web Analytics** (solo app del entrenador): mide navegación, no datos de Garmin.
-- **Open-Meteo**: hoy anota el tiempo de cada actividad de Strava con su coordenada de
-  salida. **Decidido (23-oct): no se le llama para las actividades de Garmin**, para no
-  sumar un tercero más a la lista (`diseno.md` §2.3).
+- **Open-Meteo**: la app lo usa para el ajuste por calor y el viento de las rutas, con
+  coordenadas que da el atleta. **Decidido (23-oct): no se le llama con las actividades
+  de Garmin**, para no sumar un tercero más a la lista (`diseno.md` §2.3).
 
 Borrador de respuesta:
 
@@ -240,7 +240,7 @@ obligar a la empresa**. → **[LO ACEPTA OFICIOSOS]**, no Miguel.
 | 5.1(f) | Programa de seguridad «no menos riguroso que las prácticas del sector» | RLS en Supabase, tokens cifrados, mínimo privilegio (diseño §2.4) | Parcial |
 | 5.1(g)(h) | **Avisar en 24 h** a `security@garmin.com` y al +1 913.440.3500 de vulnerabilidades que afecten a Garmin y de cualquier brecha de datos personales | Procedimiento de incidentes de una página **[A RELLENAR POR OFICIOSOS: quién avisa]** | ⚠ Pendiente |
 | 5.2(e) | No cobrar por la API ni derivar ingresos de ella sin permiso | Sin ánimo de lucro (1.2) | ✔ |
-| 5.2(o) | **No redistribuir** la API ni sus datos a terceros; **no** crear una API que dé datos de usuario a terceros | Nada de Garmin sale por API; no se reenvía a intervals.icu ni a Strava | Diseñado |
+| 5.2(o) | **No redistribuir** la API ni sus datos a terceros; **no** crear una API que dé datos de usuario a terceros | Nada de Garmin sale por API; no se reenvía a intervals.icu | Diseñado |
 | 5.2(t) | No usar la API para **competir con Garmin**, ni anunciar productos que compitan | Garmin es dueña de **TrainingPeaks** (22-jul-2026). Entrenos es una herramienta de planificación para entrenadores: **es exactamente el terreno de TrainingPeaks.** Riesgo real de rechazo o rescisión | ⚠ Riesgo |
 | 5.3 | Vigilar abusos, darle al usuario un canal para denunciarlos, y **un acuerdo escrito con cada usuario final** con protecciones para Garmin al menos tan fuertes como las de este acuerdo | Términos de uso del atleta (0.2) con cláusula Garmin | ⚠ Pendiente |
 | 6.1-6.3 | Licencia de marca: logos y nombres de Garmin solo según las guías <https://developer.garmin.com/brand-guidelines/overview/>, sin deformarlos | Diseño §7 | Diseñado |

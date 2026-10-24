@@ -32,7 +32,7 @@ Notas:
 
 ## Terceros que NO son subencargados
 
-Garmin, Strava e intervals.icu: el atleta conecta **su** cuenta con ellos. Cada uno es
+intervals.icu y Garmin (cuando haya alta): el atleta conecta **su** cuenta con ellos. Cada uno es
 responsable de lo que hace con sus datos según sus propias condiciones; nosotros
 recibimos o enviamos lo que el atleta autoriza. Por eso van en la política como
 **origen o destino** de datos, no como proveedores nuestros.

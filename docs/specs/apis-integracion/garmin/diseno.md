@@ -10,8 +10,17 @@
 > repasar cada [VERIFICAR] y corregir este documento.
 >
 > Se apoya en lo que ya hay: [`../../actividades-multifuente/diseno.md`](../../actividades-multifuente/diseno.md)
-> (una actividad, N fuentes, `lib/actividades/`), el webhook de Strava de la app del
-> atleta y el compositor de `lib/publish/` que hoy publica en intervals.icu.
+> (una actividad, N fuentes, `lib/actividades/`) y el compositor de `lib/publish/` que
+> hoy publica en intervals.icu.
+>
+> **24-oct-2026: Strava salió del producto** (su política prohíbe enseñar los datos al
+> entrenador, cachearlos más de 7 días y usarlos con IA; commit `7ef7c42` de la app
+> del atleta). Donde este diseño cita el webhook de Strava o sus tablas, es como
+> **patrón** que ya funcionó (verificación por `owner_id`, RPCs con secreto, sin
+> service role): el código ya no está, el patrón se describe aquí entero. Las fuentes
+> de actividades hoy son `intervals_activities` y `trainingpeaks_activities`; Garmin
+> sería la tercera, y con Strava fuera pasa a ser **la única vía directa** si
+> intervals.icu corta los datos de Garmin (§9).
 
 ## 0. Qué se construye y qué no
 
@@ -20,10 +29,10 @@
 | Conectar Garmin desde la **app del atleta** (OAuth2 PKCE) | Health API (sueño, HRV, estrés): no se pide en el alta |
 | **Recibir actividades** por push, con el .FIT original | Histórico: el nivel Starter **no tiene backfill**; solo llega lo que el atleta haga **después** de conectar |
 | **Mandar los entrenos** del entrenador al calendario de Garmin (Training API) | Courses API |
-| Consentimientos: envío a Garmin (§4.5) e IA (§15.10) | Reenviar nada de Garmin a intervals.icu, Strava o al endpoint MCP |
+| Consentimientos: envío a Garmin (§4.5) e IA (§15.10) | Reenviar nada de Garmin a intervals.icu o al endpoint MCP |
 | Desconexión y borrado | Login con usuario y contraseña de Garmin (§15.8 lo prohíbe; descarta los MCP y librerías no oficiales) |
 
-**Dónde vive cada pieza** (la misma frontera que Strava e intervals.icu):
+**Dónde vive cada pieza** (la misma frontera que intervals.icu):
 
 - **App del atleta (`entrenos-atleta`)**: OAuth, tokens, endpoint de push, ingesta de
   actividades, consentimientos, desconexión. Es el atleta quien conecta.
@@ -136,8 +145,8 @@ queremos.
   `{athlete_id}/{summaryId}.fit`. **El .FIT crudo se guarda ANTES de parsearlo**: si el
   parser falla o mejora, se re-procesa desde el fichero sin volver a pedirlo (Starter
   no tiene histórico: lo que no se guarde el día que llega, se pierde).
-- **`garmin_activities`** — tabla de FUENTE, hermana de `strava_activities`,
-  `intervals_activities` y `trainingpeaks_activities`: `id text` (`g-{summaryId}`),
+- **`garmin_activities`** — tabla de FUENTE, hermana de `intervals_activities` y
+  `trainingpeaks_activities`: `id text` (`g-{summaryId}`),
   `athlete_id`, `garmin_user_id`, `summary_id` único, `start_date`, `start_date_local`,
   `sport_type` (normalizado como el resto), métricas de resumen, `device_name`,
   `fit_path`, `fit_sha256`, `tss`, `if_factor`, `matched_assignment_id`, `datos jsonb`
@@ -156,10 +165,10 @@ queremos.
    del entrenador para el importador de TP). **No** el SDK FIT de Garmin: su licencia
    se descartó el 16-oct (`lib/importacion-tp/fichero-de-entreno.ts:20-28`).
 4. TSS, emparejado con el plan y «hecho» de la asignación: los mismos caminos que hoy
-   usa Strava (los triggers de `private.sincronizar_hecho` aprenden la tercera tabla).
+   usan las otras fuentes (los triggers de `private.sincronizar_hecho` aprenden la
+   tabla nueva).
 5. **Sin meteorología.** Decidido el 23-oct: a Open-Meteo no se le manda la coordenada
-   de las actividades de Garmin (un tercero menos en la lista del alta). Si una sesión
-   también llega por Strava, su tiempo sale de la fila de Strava como hasta hoy.
+   de las actividades de Garmin (un tercero menos en la lista del alta).
 
 Un error en cualquier paso deja la fila en `fallido` con su error y la vuelve a coger
 el cron (1, 5, 30 min, 2 h, 12 h; a los 6 intentos queda `fallido` y sale en un panel).
@@ -245,22 +254,23 @@ Si cambia el texto de IA, la versión vigente deja de valer y se vuelve a pedir.
 
 ### 4.1 Garmin es una fuente más
 
-`lib/actividades/leer.ts` pasa de tres a cuatro tablas de fuente; `fusion.ts` detecta
+`lib/actividades/leer.ts` pasa de dos a tres tablas de fuente; `fusion.ts` detecta
 la misma sesión por las tolerancias de `reglas.ts`. Nada que lea «lo hecho» lee
 `garmin_activities` directamente.
 
 ### 4.2 Prioridad (en `reglas.ts`, parámetro, no verdad)
 
 Para los campos de dispositivo (pulso, potencia, cadencia, vueltas, streams) manda
-**Garmin**: es el dato de origen; Strava e intervals.icu son copias. Para lo subjetivo
+**Garmin**: es el dato de origen; intervals.icu es una copia. Para lo subjetivo
 (sensaciones, RPE, comentarios) sigue mandando quien lo tenga.
 
 ### 4.3 El triple que va a pasar
 
-Un atleta con Garmin conectado aquí y también en Strava e intervals.icu genera **la
-misma sesión tres veces** (`garmin_activities`, `strava_activities`,
-`intervals_activities` con `source = GARMIN_CONNECT`). La fusión ya resuelve dobles;
-hay que añadir los casos de prueba de triples. Y al conectar Garmin directo, la tarjeta
+Un atleta con Garmin conectado aquí y también en intervals.icu genera **la misma
+sesión dos veces** (`garmin_activities` e `intervals_activities` con
+`source = GARMIN_CONNECT`); y si su entrenador importó su TrainingPeaks, el solape con
+`trainingpeaks_activities` en las fechas comunes. La fusión ya resuelve dobles; hay
+que añadir los casos de prueba con Garmin. Y al conectar Garmin directo, la tarjeta
 de intervals.icu sugiere quitar la lectura duplicada (no obligatorio).
 
 ### 4.4 Lo que NO sale
@@ -270,11 +280,11 @@ alimente algo hacia fuera (endpoint MCP `app/api/mcp/route.ts`, exportaciones, e
 a intervals.icu) pide `excluirFuentes: ['garmin']`. El acuerdo §5.2(o) prohíbe dar
 datos de Garmin a terceros por API.
 
-### 4.5 Licencia de Strava
+### 4.5 Fuentes separadas
 
-Garmin no tiene tope de caché; Strava sí (§6.2, 7 días). Con fuentes separadas, purgar
-Strava algún día no toca lo de Garmin: cuando las dos coinciden, la actividad queda
-sostenida por la fila de Garmin.
+Garmin no tiene tope de caché. Mantener las fuentes en tablas separadas es lo que
+permitió sacar Strava el 24-oct sin tocar lo demás: si algún día hay que borrar o dejar
+de usar una fuente (Garmin incluido), la fusión recompone con las que quedan.
 
 ## 5. Training API: reutilizar el compositor
 
@@ -413,11 +423,11 @@ RPCs; `garmin_bandeja`; `garmin_activities` + `garmin_activity_details` + enlace
    julio. Un planificador para entrenadores es su terreno. Puede rechazar el alta o
    rescindir con 30 días. Mitigación: no depender: el `.fit` descargable y
    intervals.icu siguen como plan B.
-2. **intervals.icu puede cortar los datos de Garmin por su API** (lo anunció el 9-oct):
-   para atletas que no conecten Garmin directo, lo que hoy llega por icu dejaría de
-   llegar.
+2. **intervals.icu puede cortar los datos de Garmin por su API** (lo anunció el 9-oct).
+   Con Strava fuera, para un atleta con reloj Garmin **sería quedarse sin actividades**
+   hasta tener Garmin directo: eso sube la prioridad del alta.
 3. **Sin histórico en Starter**: el día que se conecta empieza de cero; el pasado
-   sigue viniendo de Strava, intervals.icu o el importador de TrainingPeaks.
+   sigue viniendo de intervals.icu o del importador de TrainingPeaks.
 4. **Coste**: Garmin puede empezar a cobrar con 30 días de aviso (§10.1).
 5. **El acuerdo público es la versión de Garmin China** (ley china, arbitraje en Nueva
    York): leer el que se acepte de verdad.

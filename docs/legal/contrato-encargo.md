@@ -32,7 +32,8 @@ personales de los atletas del RESPONSABLE y del propio RESPONSABLE. El servicio 
   (lesiones, peso, ciclo menstrual, notas de salud; categoría especial, art. 9);
   entrenamientos planificados y realizados, con ruta GPS; ubicación puntual;
   mensajes; conversaciones con el asistente de IA; datos técnicos de sesión y avisos;
-  y, si el atleta conecta Garmin, Strava o intervals.icu, lo que llega de ellas.
+  lo que llega de las plataformas que conecta el atleta (intervals.icu y, cuando haya
+  alta, Garmin) y el histórico de TrainingPeaks que importe el RESPONSABLE.
 - **Operaciones**: recogida, registro, conservación, consulta, cálculo (zonas, carga,
   comparación plan-hecho), comunicación al RESPONSABLE, envío de entrenos a las
   plataformas que el atleta conecte, y supresión.
