@@ -22,7 +22,7 @@
  * histórico de TrainingPeaks, analizarlo).
  *
  * Al crear o completar se pide además el CORREO DE ACCESO del atleta
- * (`lib/altas/acceso-del-atleta.ts`): el alta pública de Auth está cerrada y
+ * (`lib/altas/acceso-del-atleta.ts` → Edge Function `acceso-atleta`): el alta pública de Auth está cerrada y
  * su cuenta se crea por invitación. Si falla, la ficha queda igual y el aviso
  * ofrece reintentarlo (`reenviarAccesoAction`).
  */
@@ -269,10 +269,9 @@ export async function completarFichaDesdeAlta(altaId: string, elecciones: unknow
   return { ok: true, athleteId: f.id, nombre: `${f.first_name} ${f.last_name}`, noGuardado: [...new Set(noGuardado)], acceso };
 }
 
-/** El correo de acceso, con el token de la sesión del entrenador (la app del atleta lo valida todo). */
+/** El correo de acceso: la Edge Function `acceso-atleta`, invocada con la sesión del entrenador (allí se valida todo). */
 async function accesoDe(supabase: Awaited<ReturnType<typeof createClient>>, athleteId: string, email: string): Promise<Acceso> {
-  const { data } = await supabase.auth.getSession();
-  return pedirAcceso({ baseApp: athleteAppUrl(), token: data.session?.access_token ?? null, athleteId, email });
+  return pedirAcceso(supabase, athleteId, email);
 }
 
 /** «Reintentar» del aviso: vuelve a pedir el correo de acceso con el email que tenga hoy la ficha. */

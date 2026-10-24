@@ -1,51 +1,43 @@
 /**
  * EL CORREO DE ACCESO DEL ATLETA al verificar su alta (24-oct-2026). El alta
- * pública de Supabase Auth está cerrada: la cuenta del atleta la crea el
- * servidor por invitación cuando el entrenador pulsa «Crear atleta» o
- * «Completar ficha», y al atleta le llega un correo para poner su contraseña.
+ * pública de Supabase Auth está cerrada: la cuenta del atleta se crea por
+ * invitación cuando el entrenador pulsa «Crear atleta» o «Completar ficha», y
+ * al atleta le llega un correo para poner su contraseña.
  *
- * La invitación la hace la APP DEL ATLETA (`entrenos-atleta`,
- * `app/api/altas/acceso/route.ts` + `lib/altas/acceso.ts`, donde están la
- * validación y el porqué del momento): aquí la clave de servicio está
- * prohibida en runtime (`lib/supabase/no-service-role-in-runtime.test.ts`).
- * Esta app solo le pasa, de servidor a servidor, el token de la sesión del
- * entrenador; allí todo se lee con ESA sesión (RLS) y la clave solo invita.
+ * La invitación la hace la Edge Function `acceso-atleta`
+ * (`supabase/functions/acceso-atleta/`, donde están la validación y el porqué
+ * del momento), que tiene la clave de servicio en su entorno de Supabase: en
+ * esta app está prohibida en runtime (`lib/supabase/no-service-role-in-runtime.test.ts`).
+ * Se la invoca con la sesión del entrenador; allí todo se lee con ESA sesión
+ * (RLS) y la clave solo invita.
  *
- * `pedirAcceso` recibe `fetch` y el token para probarlo sin red; lo llama
+ * `pedirAcceso` recibe el cliente para probarlo sin red; lo llama
  * `app/(app)/athletes/altas-actions.ts`. `textoDelAcceso` es lo que ve el
  * entrenador en el aviso.
  */
 
-/** Lo que responde la app del atleta (espejo de `Desenlace` en `entrenos-atleta/lib/altas/acceso.ts`). */
-export type Acceso =
-  | { estado: "enviado"; email: string }
-  | { estado: "ya_tiene_cuenta" }
-  | { estado: "no_enviado"; motivo: string };
+import type { Desenlace } from "@/supabase/functions/acceso-atleta/acceso";
 
-export async function pedirAcceso(e: {
-  baseApp: string;
-  token: string | null;
-  athleteId: string;
-  email: string;
-  fetch?: typeof fetch;
-}): Promise<Acceso> {
-  if (!e.token) return { estado: "no_enviado", motivo: "sin_sesion" };
-  const f = e.fetch ?? fetch;
+export type Acceso = Desenlace | { estado: "no_enviado"; motivo: "sin_respuesta" | "datos_no_validos" };
+
+/** Lo mínimo de `supabase.functions` (el cliente con la sesión del entrenador). */
+export interface ClienteFunciones {
+  functions: {
+    invoke(nombre: string, opciones: { body: Record<string, string> }): PromiseLike<{ data: unknown; error: unknown }>;
+  };
+}
+
+export async function pedirAcceso(supabase: ClienteFunciones, athleteId: string, email: string): Promise<Acceso> {
   try {
-    const r = await f(`${e.baseApp}/api/altas/acceso`, {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${e.token}` },
-      body: JSON.stringify({ athleteId: e.athleteId, email: e.email }),
-      signal: AbortSignal.timeout(10_000),
-      cache: "no-store",
-    });
-    if (!r.ok) return { estado: "no_enviado", motivo: `http_${r.status}` };
-    const d = (await r.json()) as Partial<Acceso> | null;
-    if (d?.estado === "enviado" && typeof d.email === "string") return { estado: "enviado", email: d.email };
-    if (d?.estado === "ya_tiene_cuenta") return { estado: "ya_tiene_cuenta" };
-    return { estado: "no_enviado", motivo: typeof (d as { motivo?: unknown })?.motivo === "string" ? (d as { motivo: string }).motivo : "respuesta" };
+    const { data, error } = await supabase.functions.invoke("acceso-atleta", { body: { athleteId, email } });
+    if (error || !data || typeof data !== "object") return { estado: "no_enviado", motivo: "sin_respuesta" };
+    const d = data as { estado?: unknown; email?: unknown; motivo?: unknown };
+    if (d.estado === "enviado" && typeof d.email === "string") return { estado: "enviado", email: d.email };
+    if (d.estado === "ya_tiene_cuenta") return { estado: "ya_tiene_cuenta" };
+    if (d.estado === "no_enviado" && typeof d.motivo === "string") return { estado: "no_enviado", motivo: d.motivo } as Acceso;
+    return { estado: "no_enviado", motivo: "sin_respuesta" };
   } catch {
-    return { estado: "no_enviado", motivo: "red" };
+    return { estado: "no_enviado", motivo: "sin_respuesta" };
   }
 }
 
