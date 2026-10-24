@@ -23,7 +23,7 @@
  */
 import "server-only";
 
-import type { PostgrestError } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
 
 import { leerTodas } from "@/lib/actividades/leer";
 import { createClient } from "@/lib/supabase/server";
@@ -275,13 +275,21 @@ function throwOnQueryError(
 export async function fetchAsignacionesDeSemanas(
   planId: string,
   mesocycleIds: readonly string[],
-  opts: { soloSemanas?: readonly string[] } = {},
+  opts: {
+    soloSemanas?: readonly string[];
+    /**
+     * Con qué sesión se lee. Por defecto la del usuario en cookies; «Mandar a
+     * mi reloj» (`lib/publish/mandar-a-mi-reloj.ts`) pasa el cliente con el JWT
+     * del ATLETA, para que la RLS lea solo lo suyo.
+     */
+    supabase?: SupabaseClient;
+  } = {},
 ): Promise<AsignacionesDeSemanas> {
   const dataIssues: PeriodizationDataIssue[] = [];
   const soloSemanas = opts.soloSemanas ?? null;
   if (soloSemanas ? soloSemanas.length === 0 : mesocycleIds.length === 0) return { semanas: [], dataIssues };
 
-  const supabase = await createClient();
+  const supabase = opts.supabase ?? (await createClient());
 
   // Q1c — microcycles.in(mesocycle_id) → microcycles_meso_idx (o por id, la PK).
   const q1c = supabase.from("microcycles").select("id, mesocycle_id, week_start, notes, target_tss, microcycle_type");

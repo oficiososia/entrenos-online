@@ -18,6 +18,8 @@ import "server-only";
  * entrenador sin publicar por un fallo transitorio de la base de datos.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { createClient } from "@/lib/supabase/server";
 import type { IcuCredential } from "@/lib/intervals/auth";
 
@@ -43,9 +45,11 @@ export function coachApiKey(): string | null {
  */
 export async function resolveIcuCredential(
   athleteId: string,
+  /** Con qué sesión se pregunta; por defecto la de cookies. «Mandar a mi reloj» pasa la del atleta. */
+  cliente?: SupabaseClient,
 ): Promise<ResolvedIcuCredential> {
   try {
-    const supabase = await createClient();
+    const supabase = cliente ?? (await createClient());
     const { data, error } = await supabase.rpc("icu_get_token", {
       p_athlete_id: athleteId,
     });

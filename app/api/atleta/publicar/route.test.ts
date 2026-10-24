@@ -1,0 +1,85 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+/**
+ * La puerta de «Mandar a mi reloj»: origen, JWT, rango, que la cuenta sea de
+ * UN atleta, y el límite de frecuencia. La orquestación tiene su propio test
+ * (`lib/publish/mandar-a-mi-reloj.test.ts`).
+ */
+
+const atletas = vi.hoisted(() => ({ filas: [{ id: "atleta-1" }] as Array<{ id: string }>, usuario: "u1" as string | null }));
+const mandar = vi.hoisted(() => vi.fn(async () => ({ resultado: "enviado", enviadas: 1 })));
+
+vi.mock("@/lib/supabase/con-jwt", async (orig) => {
+  const real = await orig<typeof import("@/lib/supabase/con-jwt")>();
+  return {
+    ...real,
+    clienteConJwt: () => ({
+      from: () => ({ select: () => ({ eq: () => ({ limit: async () => ({ data: atletas.filas, error: null }) }) }) }),
+    }),
+    usuarioDelJwt: async () => atletas.usuario,
+  };
+});
+vi.mock("@/lib/publish/mandar-a-mi-reloj", () => ({ mandarAMiReloj: mandar }));
+
+const { POST, OPTIONS } = await import("./route");
+
+function peticion(cuerpo: unknown, cabeceras: Record<string, string> = { authorization: "Bearer jwt" }) {
+  return new NextRequest("http://localhost/api/atleta/publicar", {
+    method: "POST",
+    headers: { "content-type": "application/json", ...cabeceras },
+    body: JSON.stringify(cuerpo),
+  });
+}
+
+const DIA = { desde: "2026-10-26", hasta: "2026-10-26" };
+
+describe("POST /api/atleta/publicar", () => {
+  beforeEach(() => {
+    atletas.filas = [{ id: `atleta-${Math.random()}` }];
+    atletas.usuario = "u1";
+    mandar.mockClear();
+  });
+
+  it("sin Bearer o con un JWT que no vale: 401", async () => {
+    expect((await POST(peticion(DIA, {}))).status).toBe(401);
+    atletas.usuario = null;
+    expect((await POST(peticion(DIA))).status).toBe(401);
+    expect(mandar).not.toHaveBeenCalled();
+  });
+
+  it("un origen que no es la app del atleta: 403", async () => {
+    const r = await POST(peticion(DIA, { authorization: "Bearer jwt", origin: "https://malo.example" }));
+    expect(r.status).toBe(403);
+  });
+
+  it("rango de más de 14 días: 400", async () => {
+    expect((await POST(peticion({ desde: "2026-10-01", hasta: "2026-10-31" }))).status).toBe(400);
+  });
+
+  it("una cuenta sin ficha de atleta: 403", async () => {
+    atletas.filas = [];
+    expect((await POST(peticion(DIA))).status).toBe(403);
+  });
+
+  it("bien: delega con SU ficha y devuelve el resultado", async () => {
+    const id = atletas.filas[0].id;
+    const r = await POST(peticion(DIA));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ resultado: "enviado", enviadas: 1 });
+    expect(mandar).toHaveBeenCalledWith(expect.anything(), id, "2026-10-26", "2026-10-26");
+  });
+
+  it("más de 5 por minuto del mismo atleta: 429 con Retry-After", async () => {
+    for (let i = 0; i < 5; i++) expect((await POST(peticion(DIA))).status).toBe(200);
+    const r = await POST(peticion(DIA));
+    expect(r.status).toBe(429);
+    expect(Number(r.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect((await r.json()).resultado).toBe("limitado");
+  });
+
+  it("OPTIONS de un origen ajeno: 403", async () => {
+    const r = await OPTIONS(new NextRequest("http://localhost/api/atleta/publicar", { method: "OPTIONS", headers: { origin: "https://malo.example" } }));
+    expect(r.status).toBe(403);
+  });
+});

@@ -12,6 +12,8 @@ import "server-only";
  * visita a una pantalla.
  */
 
+import type { SupabaseClient } from "@supabase/supabase-js";
+
 import { createClient } from "@/lib/supabase/server";
 import {
   flagsFromStored,
@@ -51,8 +53,12 @@ const VACIO: IcuLinkStatus = {
 };
 
 /** Estado completo del enlace de un atleta. Nunca lanza. */
-export async function fetchIcuLinkStatus(athleteId: string): Promise<IcuLinkStatus> {
-  const supabase = await createClient();
+export async function fetchIcuLinkStatus(
+  athleteId: string,
+  /** Con qué sesión se lee; por defecto la de cookies. «Mandar a mi reloj» pasa la del atleta. */
+  cliente?: SupabaseClient,
+): Promise<IcuLinkStatus> {
+  const supabase = cliente ?? (await createClient());
 
   const [athleteResult, statusResult] = await Promise.all([
     supabase
