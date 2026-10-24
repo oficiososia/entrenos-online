@@ -74,6 +74,17 @@ entreno asignado, que hace una copia en `workouts`— falla a propósito. Sus
 atletas son `is_test`: en `/athletes` se ven con `?testAthletes=1` (en la página
 del grupo, siempre).
 
+**Atletas con usuario (la APP DEL ATLETA).** El mismo script da usuario a Carla
+(`carla.prueba@entrenos.test`) y a Ana (`ana.prueba@entrenos.test`): creados ya
+confirmados por la API de administración, enlazados a su ficha por
+`handle_new_user` (por el email) y con sus credenciales SOLO en los `.env.local`
+de este repo y de `entrenos-atleta` (`E2E_TEST_ATHLETE_EMAIL`/`_PASSWORD` para
+Carla, `E2E_TEST_ATHLETE_2_*` para Ana). En la app del atleta, su arnés graba la
+sesión de Carla en `tests/.auth/atleta-prueba.json` (ver su `tests/README.md`):
+con ella los agentes escriben COMO EL ATLETA (feedback, dolor, mensajes…) y lo
+ven aquí, con `coach-prueba.json`, como su entrenador. `--check` comprueba la RLS
+de los dos atletas además de la del entrenador; `--clean` borra también sus usuarios.
+
 Grabar (o regrabar) la sesión, con el servidor en marcha:
 
 ```bash
