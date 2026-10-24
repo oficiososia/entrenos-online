@@ -8,7 +8,7 @@
 
 | Tipo | Versión | Dónde se pide | Estado |
 |---|---|---|---|
-| Datos de salud | `salud-2026-10-20.3` | Alta del atleta | ✅ En producción (`lib/altas/cuestionario.ts` de la app del atleta; se guarda en `altas_pendientes`) |
+| Datos de salud | `salud-2026-10-20.3` en producción → **`salud-2026-10-24.1`** en la rama `claude/garmin-privacidad` (cambia el correo) | Alta del atleta | ✅ En producción la anterior (`lib/altas/cuestionario.ts`, espejo de las dos apps; se guarda en `altas_pendientes`) |
 | Términos de uso y política | `terminos-AAAA-MM-DD` | Alta del atleta | ❌ Falta: casilla nueva en el alta (lo exige el acuerdo de Garmin §5.3) |
 | Enviar entrenos a Garmin | `garmin-envio-AAAA-MM-DD` | Al conectar Garmin | ⏳ Cuando exista la conexión |
 | Datos de Garmin en la IA | `garmin-ia-AAAA-MM-DD` | Al conectar Garmin | ⏳ Cuando exista la conexión |
@@ -16,12 +16,12 @@
 ## Datos de salud (en producción)
 
 Sin tutor:
-> Acepto que mi entrenador (contacto: [correo]) trate mis datos de salud (lesiones,
+> Acepto que mi entrenador (contacto: oficiososia@gmail.com) trate mis datos de salud (lesiones,
 > peso, ciclo menstrual y notas de salud) solo para planificar los entrenos. Se puede
 > retirar en cualquier momento pidiéndoselo al entrenador.
 
 Con tutor (menos de 14 años):
-> Como su madre, padre o tutor, acepto que mi entrenador (contacto: [correo]) trate
+> Como su madre, padre o tutor, acepto que mi entrenador (contacto: oficiososia@gmail.com) trate
 > sus datos de salud (…).
 
 El texto sale de `textoDelConsentimiento()`; el contacto, de `lib/legal/titular.ts`.

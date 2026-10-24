@@ -1,7 +1,7 @@
 # Contrato de encargo del tratamiento (RGPD art. 28)
 
-> Borrador, 23-oct-2026. Se firma entre el entrenador (responsable) y el titular de la
-> plataforma (encargado). Sin lucro: no hay precio. Que lo revise un asesor.
+> Borrador, 23/24-oct-2026. Se firma entre el entrenador (responsable) y los dos
+> co-titulares de la plataforma (encargado). Sin lucro: no hay precio. Que lo revise un asesor.
 > Los datos de las partes salen de `entrenos-atleta/lib/legal/titular.ts`.
 
 ---
@@ -11,8 +11,10 @@
 **De una parte**, [Nombre y apellidos del entrenador], con DNI [·], domicilio en [·],
 en adelante **el RESPONSABLE**.
 
-**De otra parte**, [Nombre y apellidos o razón social del titular], con DNI/NIF [·],
-domicilio en [·], que actúa con la marca OficiosOsIA, en adelante **el ENCARGADO**.
+**De otra parte**, [Nombre y apellidos 1], con NIF [NIF 1], y [Nombre y apellidos 2],
+con NIF [NIF 2], domiciliados en [·], que actúan conjuntamente con la marca OficiosOsIA
+y responden solidariamente de este contrato, en adelante **el ENCARGADO**. Correo:
+oficiososia@gmail.com.
 
 ## 1. Objeto
 

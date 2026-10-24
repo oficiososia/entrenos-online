@@ -67,6 +67,21 @@ export function politicaPrivacidadUrl(): string {
   return `${athleteAppUrl()}/privacidad`;
 }
 
+/**
+ * La web del PRODUCTO, la «Website URL» de las altas (intervals.icu, Garmin):
+ * la página de Entrenos en la web de OficiosOsIA, donde un revisor ve qué es,
+ * quién lo opera y qué conexiones autoriza el atleta (24-oct-2026). No es la
+ * app del atleta: esa pide sesión.
+ */
+export const WEB_DEL_PRODUCTO_URL = "https://oficios-os-ia.vercel.app/entrenos";
+
+/**
+ * Correo de contacto de las altas y de los datos. Es el mismo que
+ * `CONTACTO_DATOS` de `entrenos-atleta/lib/legal/titular.ts` (allí manda; esta
+ * app no tiene ficha legal propia porque sus textos legales redirigen allí).
+ */
+export const CONTACTO_ALTAS = "oficiososia@gmail.com";
+
 /** Los términos de uso: el único texto de las dos apps, como la política. */
 export function terminosUrl(): string {
   return `${athleteAppUrl()}/terminos`;

@@ -24,11 +24,12 @@ import { IntegracionesCard } from "@/components/intervals/integraciones-card";
 import { leerFuncionesEnReserva } from "@/lib/ajustes/funciones-en-reserva-queries";
 import {
   altaOauthHecha,
-  athleteAppUrl,
+  CONTACTO_ALTAS,
   ICU_COACH_ID,
   icuRedirectUri,
   logoUrl,
   politicaPrivacidadUrl,
+  WEB_DEL_PRODUCTO_URL,
 } from "@/lib/intervals/oauth";
 import { coachApiKey } from "@/lib/intervals/credentials";
 import type { VoiceProvider } from "@/app/(app)/settings/actions";
@@ -143,7 +144,8 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
                 redirectUri={icuRedirectUri()}
                 // La web que ve intervals.icu es la del ATLETA, que es la que
                 // está desplegada y la que va a abrir su equipo.
-                appUrl={athleteAppUrl()}
+                websiteUrl={WEB_DEL_PRODUCTO_URL}
+                contacto={CONTACTO_ALTAS}
                 logoUrl={logoUrl()}
                 politicaUrl={politicaPrivacidadUrl()}
                 icuCoachId={ICU_COACH_ID}

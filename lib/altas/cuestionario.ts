@@ -45,7 +45,12 @@ const QUITADO_EN_V3 = ["weekly_hours_target", "min_weekly_hours", "max_weekly_ho
  * crear ni compartir enlaces (`altaDisponible`) y `/alta/<código>` no enseña
  * el formulario.
  */
-export const RESPONSABLE_DE_LOS_DATOS = "mi entrenador (contacto: miguelbenito2003@gmail.com)";
+/**
+ * El correo es `CONTACTO_DATOS` de `entrenos-atleta/lib/legal/titular.ts` (24-oct-2026). Va
+ * literal porque este fichero es espejo de las dos apps y aquel solo existe en
+ * la del atleta; un test de allí comprueba que coinciden.
+ */
+export const RESPONSABLE_DE_LOS_DATOS = "mi entrenador (contacto: oficiososia@gmail.com)";
 
 /** La política de privacidad (página pública de la app del atleta). */
 export const URL_PRIVACIDAD = "/privacidad";
@@ -54,7 +59,7 @@ export const URL_PRIVACIDAD = "/privacidad";
  * La versión del texto que se acepta: se guarda con cada alta
  * (`altas_pendientes.consentimiento_version`). Cambia el texto ⇒ cambia esto.
  */
-export const CONSENTIMIENTO_VERSION = "salud-2026-10-20.3";
+export const CONSENTIMIENTO_VERSION = "salud-2026-10-24.1";
 
 /** Por debajo de esta edad acepta su madre, padre o tutor. */
 export const EDAD_MINIMA_SIN_TUTOR = 14;

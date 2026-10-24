@@ -7,7 +7,7 @@
 
 ## A. Registro del RESPONSABLE (el entrenador)
 
-**Responsable**: [Nombre del entrenador] · contacto: [correo] · Delegado de protección
+**Responsable**: [Nombre y apellidos del entrenador] · contacto: oficiososia@gmail.com · Delegado de protección
 de datos: no obligatorio (art. 37: no hay tratamiento a gran escala ni es su actividad
 principal) [confirmar con el asesor].
 
@@ -25,7 +25,7 @@ copias del proveedor).
 
 ## B. Registro del ENCARGADO (el titular)
 
-**Encargado**: [Nombre o razón social del titular] (OficiosOsIA) · contacto: [correo].
+**Encargado**: [Nombre y apellidos 1] y [Nombre y apellidos 2] (OficiosOsIA), co-titulares · contacto: oficiososia@gmail.com.
 
 | Por cuenta de | Categorías de tratamiento | Subencargados | Transferencias | Medidas |
 |---|---|---|---|---|

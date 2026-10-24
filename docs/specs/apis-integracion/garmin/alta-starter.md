@@ -1,9 +1,10 @@
 # Alta en Garmin Connect Developer Program — nivel Starter
 
-> **Estado (23-oct-2026): borrador. NO enviado.** Lo envía y lo firma **el titular de
-> la plataforma** (hoy no hay empresa: una persona física, ver `docs/legal/README.md`),
-> sin ánimo de lucro. Miguel prepara. Lo marcado **[A RELLENAR POR OFICIOSOS]** lo
-> decide o lo firma el titular.
+> **Estado (24-oct-2026): borrador. NO enviado.** Lo envían y lo firman **los dos
+> co-titulares de la plataforma** (personas físicas con la marca OficiosOsIA; no hay
+> empresa, ver `docs/legal/README.md`), sin ánimo de lucro. Correo de todo:
+> **`oficiososia@gmail.com`**. Miguel prepara. Lo marcado **[A RELLENAR POR OFICIOSOS]**
+> lo deciden o lo firman los titulares.
 > El diseño técnico de la integración está en [`diseno.md`](diseno.md).
 
 ## 0. Lista de verificación previa al envío
@@ -19,11 +20,11 @@
 
 | ✔ | Qué mira el revisor | Estado (23-oct) | Falta | Quién |
 |---|---|---|---|---|
-| ❌ | **Dominio propio** que resuelve | `oficiososia.com` **no existe** (NXDOMAIN). La web vive en `oficios-os-ia.vercel.app` | Registrar `oficiososia.com` y apuntarlo al proyecto de Vercel de `OficiosOsIA` | oficiosos |
-| ❌ | **Correo de dominio propio** que responde | `hola@oficiososia.com` no puede funcionar sin dominio; hoy el contacto de privacidad es un Gmail | Buzón `hola@` (o `dev@`) en el dominio; que alguien lo lea (Garmin redirige ahí dudas de atletas, §3.2, y manda ahí sus avisos, §16.8) | oficiosos |
-| ❌ | **Quién es el titular**, con el **mismo nombre** en formulario, web legal, política y términos | **No hay empresa** (dicho por el dueño, 23-oct). Todo está preparado para que el titular sea una **persona física** (`docs/legal/README.md`). El nombre va en UN sitio: `entrenos-atleta/lib/legal/titular.ts`, junto al del entrenador y la ciudad | Elegir al titular y rellenar `titular.ts` y `site/legal.html` (el web legal ya tiene la variante de persona física) | dueño |
-| ❌ | **La web de la empresa no es una plantilla** | `legal.html` muestra «Plantilla orientativa… haz que la revise un asesor» y la portada tiene una foto pendiente | Quitar el aviso de plantilla al rellenar; revisar que no queden textos de muestra | oficiosos |
-| 🟡 | **Página del producto** en la web de la empresa | `site/entrenos.html` (→ `/entrenos`) en la rama local `claude/pagina-entrenos` de `Desktop/OficiosOsIA`, enlazada desde el pie de la portada. Vista en móvil y escritorio en local | Revisarla, publicarla (merge y despliegue) **después** de tener el dominio | oficiosos |
+| ✅ | **Web que resuelve** | Decidido el 24-oct: **sin dominio propio**. La web es `https://oficios-os-ia.vercel.app` y la del producto `https://oficios-os-ia.vercel.app/entrenos`; `oficiososia.com` desaparece de todo (no existe) | — | — |
+| ✅ | **Correo** que responde | **`oficiososia@gmail.com`** en web, política, términos y altas (24-oct). Un Gmail resta algo ante un revisor, pero un correo que rebota resta más | Que alguien lo lea: Garmin redirige ahí dudas de atletas (§3.2) y manda ahí sus avisos (§16.8) | titulares |
+| ❌ | **Quiénes son los titulares**, con los **mismos nombres** en formulario, web legal, política y términos | **Dos personas físicas co-titulares** con la marca OficiosOsIA (24-oct). Los nombres van en UN sitio de la app (`entrenos-atleta/lib/legal/titular.ts`) y en `site/legal.html` de la web (rama `claude/legal-cotitulares`, sin publicar) | Los dos nombres, los dos NIF (solo en el aviso legal de la web), domicilio y ciudad; y el nombre del entrenador | titulares |
+| ❌ | **La web no es una plantilla** | `legal.html` (publicado) muestra «Plantilla orientativa…» y huecos; la versión con dos co-titulares los reduce a nombres, NIF, domicilio y ciudad. La portada tiene la sección de equipo con «[Nombre y apellidos]» y «[cargo]» | Rellenar y publicar `legal.html`; rellenar el equipo de la portada | titulares |
+| PUBLICADO | **Página del producto** en la web | `https://oficios-os-ia.vercel.app/entrenos`: qué es, cómo funciona, **conexiones que el atleta autoriza (intervals.icu y Strava; Garmin no, §8.4)**, datos y resumen en inglés; enlazada desde el pie de la portada | — | — |
 
 ### 0.2 Lo legal del producto está publicado
 
@@ -31,9 +32,9 @@
 |---|---|---|---|---|
 | 🟡 | **Política de privacidad** pública con Garmin como fuente y destino, enlace a la de Garmin Connect (§4.5) y no redistribución (§5.2(o)) | Borrador en `entrenos-atleta`, rama `claude/garmin-privacidad`. **Un solo texto** para las dos apps: `/privacy` del entrenador redirige ahí (rama `claude/priceless-jemison-b633ff`) | Que oficiosos lo apruebe; poner la fecha; publicar | Miguel / oficiosos |
 | 🟡 | **AI Transparency Statement** visible (§15.10): qué hace la IA, con qué proveedor, que no entrena modelos, consentimiento explícito, previo y revocable | Sección 5 del borrador | Igual que la fila anterior | Miguel / oficiosos |
-| 🟡 | **Quién opera la app** coincide con quien pide el alta | La política y los términos nombran al entrenador (responsable) y al titular (encargado, sin ánimo de lucro) desde `lib/legal/titular.ts` | Rellenar los corchetes de `titular.ts` (fila «Quién es el titular») | dueño |
+| 🟡 | **Quién opera la app** coincide con quien pide el alta | La política y los términos nombran al entrenador (responsable) y a los dos titulares (encargados, sin ánimo de lucro) desde `lib/legal/titular.ts` | Rellenar los corchetes de `titular.ts` | titulares |
 | 🟡 | **Papeles internos del RGPD** (Garmin no los pide, la ley sí): contrato de encargo, registro de actividades, evaluación de impacto, DPA de proveedores, procedimiento de brechas | Borradores en `docs/legal/` | Firmar el contrato con el entrenador; aceptar los DPA de Supabase, Vercel y OpenAI; revisión del asesor | dueño |
-| ❌ | **Contacto de privacidad** de dominio propio | Hoy `miguelbenito2003@gmail.com` (constante `CONTACTO` de la política) | Cambiarlo por el buzón de 0.1 | Miguel, cuando exista |
+| ✅ | **Contacto de privacidad** | `oficiososia@gmail.com` (`CONTACTO_DATOS`); el consentimiento de salud sube a la versión `salud-2026-10-24.1` porque su texto lleva el correo | — | — |
 | 🟡 | **Términos de uso** con las protecciones de Garmin (§5.3: «a written agreement with each End User… at least as protective») y canal de abusos | `entrenos-atleta/app/terminos` (rama `claude/garmin-privacidad`), con la sección 7 «Garmin»; `/terms` del entrenador redirige. Falta la casilla de aceptación en el alta (`docs/legal/consentimientos.md`), que hace falta **antes de abrir la conexión**, no para pedir el alta | Revisión del asesor y publicar | dueño |
 
 ### 0.3 Lo que se responde está decidido
@@ -97,12 +98,12 @@ Las respuestas van en inglés (el formulario lo es); debajo de cada una, el porq
 
 | Campo (obligatorio *) | Borrador de respuesta |
 |---|---|
-| **Company Name*** (≤100) | El titular de `lib/legal/titular.ts`. Si es persona física: `OficiosOsIA ([Nombre y apellidos])`, el mismo nombre que aceptará el acuerdo |
-| **Company Website URL*** | `https://oficiososia.com/entrenos` (decidido 23-oct; exige el dominio de 0.1) |
+| **Company Name*** (≤100) | `OficiosOsIA ([Nombre y apellidos 1] y [Nombre y apellidos 2])`: los dos co-titulares de `lib/legal/titular.ts`; acepta el acuerdo uno de ellos en nombre de los dos |
+| **Company Website URL*** | `https://oficios-os-ia.vercel.app/entrenos` (decidido 24-oct) |
 | **Company Privacy Policy URL*** | `https://entrenos-atleta.vercel.app/privacidad` (o la que resulte si se mueve a dominio propio). Tiene que estar ya publicada con lo de la §3 de este documento |
 | **Contact Name*** | **[A RELLENAR POR OFICIOSOS]** |
 | **Job Title*** | **[A RELLENAR POR OFICIOSOS]** (p. ej. *Founder*, *Managing Director*) |
-| **Email address*** | **[A RELLENAR POR OFICIOSOS]** — el buzón de dominio propio de 0.1. Es la dirección a la que Garmin redirige las dudas de los atletas (§3.2) |
+| **Email address*** | **[A RELLENAR POR OFICIOSOS]** — `oficiososia@gmail.com`. Es la dirección a la que Garmin redirige las dudas de los atletas (§3.2) |
 | **Address*, City*, Country & Region*, Postal Code*** | **[A RELLENAR POR OFICIOSOS]** domicilio social; País: *Spain* |
 | **What is your company's primary business service?*** | **Coaching & Training Programs** |
 | **What industry do you serve?*** | **Personal Training & Coaching** (alternativa: *Fitness & Wellness*) |
@@ -159,7 +160,7 @@ Decidido el 23-oct: **sin ánimo de lucro**. Respuesta:
 
 Cumple **§5.2(e)** (no derivar ingresos de la API sin permiso escrito). Si algún día se
 cobra: avisar a Garmin antes, cambiar los términos y, probablemente, la forma jurídica
-del titular (y ceder el acuerdo con su permiso, §16.9).
+de los titulares (y ceder el acuerdo con su permiso, §16.9).
 
 ### 1.3 «Please identify any third-party services, including analytics, machine learning or AI platforms, that will process, analyze or store Garmin device-sourced data.»*
 

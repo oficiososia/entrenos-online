@@ -9,7 +9,7 @@
 | [`alta-starter.md`](alta-starter.md) | El formulario Starter campo a campo con borradores, el checklist del acuerdo FRM-0952 y los subprocesadores reales. Lo envía y firma **oficiosos** |
 | [`diseno.md`](diseno.md) | Diseño técnico: OAuth2 PKCE, push robusto, una sola fuente de actividades, Training API con el compositor de `lib/publish/`, baja, marca y fases |
 | Política de privacidad | Borrador en `entrenos-atleta`, rama `claude/garmin-privacidad`, `app/privacidad/page.tsx`. Es **el único texto**: `/privacy` de la app del entrenador redirige ahí |
-| Página `/entrenos` | En `Desktop/OficiosOsIA` (clon de `oficiososia/OficiosOsIA`), rama local `claude/pagina-entrenos`, `site/entrenos.html` |
+| Página `/entrenos` | `https://oficios-os-ia.vercel.app/entrenos` (PUBLICADO); fuente en `oficiososia/OficiosOsIA`, `site/entrenos.html`. El aviso legal con los dos co-titulares espera en la rama `claude/legal-cotitulares` |
 
 **¿Cuándo se envía?** Cuando la lista de verificación de `alta-starter.md` §0 esté
 entera en verde (decisión del dueño, 23-oct-2026).
@@ -21,19 +21,19 @@ entera en verde (decisión del dueño, 23-oct-2026).
   estático): landing de «automatización con IA para comercios, talleres y oficios»
   con página legal en `/legal` (plantilla con **[Razón social]** y **[NIF]** aún entre
   corchetes). **No menciona Entrenos.**
-- El dominio que esa web da por suyo, **`oficiososia.com`, no existe** (NXDOMAIN), así
-  que tampoco funciona `hola@oficiososia.com`.
+- El dominio que esa web daba por suyo, **`oficiososia.com`, no existe** (NXDOMAIN), y
+  `hola@oficiososia.com` rebotaba. **Decidido el 24-oct:** sin dominio propio; la web se
+  queda en `oficios-os-ia.vercel.app` y el correo de todo es `oficiososia@gmail.com`.
 - Las apps: `https://entrenos-online.vercel.app` (entrenador) y
   `https://entrenos-atleta.vercel.app` (atleta, con `/privacidad` pública).
 - El MCP de Vercel de esta máquina ve el equipo `miguels-projects-d30bc54f` **vacío**
   (0 proyectos, 0 dominios): los proyectos viven en otra cuenta de Vercel. Lo de
   arriba sale de `gh` (despliegues de cada repo) y de abrir las URLs.
 
-**Recomendación:** web de empresa = `oficiososia.com` (registrarlo y apuntarlo al
-proyecto actual) con una página `/entrenos`; **la política de privacidad, en la app
-del atleta** (`entrenos-atleta…/privacidad`, ya pública y sin sesión), porque es el
-producto y es donde el atleta da los consentimientos. Si se compra el dominio, servir
-la app en `app.oficiososia.com` o similar y dejar la política ahí.
+**Decidido (24-oct):** web del producto = `https://oficios-os-ia.vercel.app/entrenos`
+(la «Website URL» de las altas); **la política de privacidad, en la app del atleta**
+(`entrenos-atleta.vercel.app/privacidad`, pública y sin sesión), porque es el producto
+y es donde el atleta da los consentimientos.
 
 ## ¿«Garmin sacó un conector MCP»? — No (verificado el 23-oct-2026)
 
