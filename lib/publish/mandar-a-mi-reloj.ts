@@ -36,6 +36,7 @@ import { leerEventosDeIcu, publishWeekToIcu } from "@/lib/publish/icu-client";
 import { externalIdOf, type IcuEvent } from "@/lib/publish/icu-payload";
 import { estadosDeLaSemana } from "@/lib/publish/estado-en-icu";
 import { eventosDeLaSemana } from "@/lib/publish/eventos-de-la-semana";
+import { refrescarPlataformas } from "@/lib/intervals/refrescar-plataformas";
 import { resultadoDeFalloIcu, type RespuestaMandar } from "@/lib/publish/mandar-a-mi-reloj-reglas";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
@@ -47,6 +48,7 @@ export interface DependenciasMandar {
   leerAsignaciones?: typeof fetchAsignacionesDeSemanas;
   estadoDelEnlace?: typeof fetchIcuLinkStatus;
   credencial?: typeof resolveIcuCredential;
+  plataformas?: typeof refrescarPlataformas;
 }
 
 interface FilaAsignacion {
@@ -86,6 +88,7 @@ export async function mandarAMiReloj(
     leerAsignaciones = fetchAsignacionesDeSemanas,
     estadoDelEnlace = fetchIcuLinkStatus,
     credencial = resolveIcuCredential,
+    plataformas = refrescarPlataformas,
   } = deps;
 
   let eventos: IcuEvent[];
@@ -118,12 +121,20 @@ export async function mandarAMiReloj(
     console.error("[mandar-a-mi-reloj] leyendo su calendario", leidos.reason, leidos.status ?? "");
     return { ...resultadoDeFalloIcu(leidos, source), ...(fallidas ? { fallidas } : {}) };
   }
+  // 5 — Ya en su calendario: ¿le llega al reloj? Una lectura más de su API;
+  //     sin ella, «Enviado a tu reloj» mentía al atleta con Garmin enlazado
+  //     solo para actividades (24-oct). Si falla, no se dice nada.
+  async function relojTrasMandar(): Promise<Pick<RespuestaMandar, "reloj">> {
+    const r = await plataformas(supabase, athleteId).catch(() => null);
+    return r?.ok ? { reloj: r.reloj } : {};
+  }
+
   const estados = estadosDeLaSemana(eventos, leidos.eventos);
   const aMandar = eventos.filter((e) => estados.get(e.external_id)?.estado !== "publicada");
   const yaEstaban = eventos.length - aMandar.length;
 
   if (aMandar.length === 0) {
-    return { resultado: "ya-estaba", yaEstaban, ...(fallidas ? { fallidas } : {}) };
+    return { resultado: "ya-estaba", yaEstaban, ...(fallidas ? { fallidas } : {}), ...(await relojTrasMandar()) };
   }
 
   const r = await publicar({ athleteId: enlace.icuAthleteId, events: aMandar, credential });
@@ -136,6 +147,7 @@ export async function mandarAMiReloj(
     enviadas: aMandar.length,
     ...(yaEstaban ? { yaEstaban } : {}),
     ...(fallidas ? { fallidas } : {}),
+    ...(await relojTrasMandar()),
   };
 }
 
