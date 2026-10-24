@@ -47,12 +47,15 @@ type PropsDelMapaDelGrupo = Omit<PropsDelMapa, "filasDelMes">;
 export function PlanDelGrupo({
   grupoId,
   plan,
+  planesVecinos = [],
   alta,
   mapa,
   claveDelMapa,
 }: {
   grupoId: string;
   plan: PlanDelGrupoLeido;
+  /** Los planes de las temporadas vecinas: sus semanas salen en el mes que cruza el 1-nov. */
+  planesVecinos?: Activo[];
   /** Atletas que acaban de entrar (de «Mover a grupo»): abre su vista previa. */
   alta?: string[] | null;
   /** El mapa de temporada del grupo, tal como lo monta la página. */
@@ -80,7 +83,7 @@ export function PlanDelGrupo({
         </div>
       ) : null}
       {activo && mismoPlan ? (
-        <ConPlan key={claveDelMapa} grupoId={grupoId} plan={activo} alta={alta ?? null} mapa={mapa} />
+        <ConPlan key={claveDelMapa} grupoId={grupoId} plan={activo} vecinos={planesVecinos} alta={alta ?? null} mapa={mapa} />
       ) : (
         <MapaDeTemporada key={claveDelMapa} {...mapa} />
       )}
@@ -91,11 +94,13 @@ export function PlanDelGrupo({
 function ConPlan({
   grupoId,
   plan,
+  vecinos,
   alta,
   mapa,
 }: {
   grupoId: string;
   plan: Activo;
+  vecinos: Activo[];
   alta: string[] | null;
   mapa: PropsDelMapaDelGrupo;
 }) {
@@ -182,6 +187,7 @@ function ConPlan({
         <SemanasDelGrupo
           grupoId={grupoId}
           plan={plan}
+          vecinos={vecinos}
           lunes={abierto.lunes}
           mes={abierto.mes}
           resaltada={abierto.resaltada}
@@ -198,7 +204,7 @@ function ConPlan({
   return (
     <>
       <MapaDeTemporada {...mapa} filasDelMes={filasDelMes} />
-      <PanelHuecoDelGrupo hueco={hueco} onClose={() => setHueco(null)} grupoId={grupoId} planId={plan.plan.id} />
+      <PanelHuecoDelGrupo hueco={hueco} onClose={() => setHueco(null)} grupoId={grupoId} planId={hueco?.planId ?? plan.plan.id} />
       <AplicarDialogo
         abierto={aplicar.abierto}
         onCerrar={() => {

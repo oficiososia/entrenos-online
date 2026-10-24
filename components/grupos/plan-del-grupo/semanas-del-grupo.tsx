@@ -21,6 +21,11 @@
  * fijar o soltar, para quién, quitar con «Deshacer»). Tocar la tarjeta abre el
  * entreno entero. Con «Ver como Luis», lo que Luis recibe a su nivel. Nada de
  * esto llega a los atletas hasta «Aplicar». Lo monta `plan-del-grupo.tsx`.
+ *
+ * El mes que CRUZA de temporada (noviembre abre con la semana del 26-oct, del
+ * contenedor anterior): las semanas de los planes vecinos (`vecinos`) salen
+ * con SU plan —sus huecos, su «Ver como», su «Duplicar», y el hueco que se
+ * abre lleva su `planId`—. Ninguna semana que existe sale como «sin semana».
  */
 
 import * as React from "react";
@@ -79,6 +84,8 @@ function diaYFecha(iso: string): string {
 const DIAS_LARGOS = ["lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"] as const;
 
 export interface HuecoAbiertoDelGrupo {
+  /** El plan de la semana, si no es el abierto (una semana de la temporada vecina). */
+  planId?: string;
   microcycleId: string;
   dia: number;
   fecha: string;
@@ -98,6 +105,7 @@ interface HuecoEnDetalle {
 export function SemanasDelGrupo({
   grupoId,
   plan,
+  vecinos = SIN_VECINOS,
   lunes,
   mes = null,
   resaltada = null,
@@ -109,6 +117,8 @@ export function SemanasDelGrupo({
 }: {
   grupoId: string;
   plan: Activo;
+  /** Los planes de las temporadas vecinas: sus semanas salen con su plan. */
+  vecinos?: readonly Activo[];
   /** Los lunes de las semanas que se pintan, en orden (las del mes abierto). */
   lunes: readonly string[];
   /** El mes que se ve (`YYYY-MM`): los días de los meses de al lado, apagados. */
@@ -124,16 +134,20 @@ export function SemanasDelGrupo({
   /** Las horas que el mapa prevé para la semana de ese lunes, si las conoce. */
   horasDe?: (lunes: string) => number | null;
 }) {
-  const ordenadas = React.useMemo(() => [...plan.semanas].sort((a, b) => a.weekStart.localeCompare(b.weekStart)), [plan.semanas]);
-  const porLunes = React.useMemo(() => new Map(ordenadas.map((s, i) => [s.weekStart, { s, i }] as const)), [ordenadas]);
-  const recibe = verComo ? (plan.recibe[verComo] ?? {}) : null;
-  // «Ver como Luis» enseña también lo que cambiaste a mano en Luis, en su hueco.
-  const cambiosDe = React.useMemo(
-    () => new Map(plan.cambios.filter((c) => c.athleteId === verComo).map((c) => [c.slotId, c] as const)),
-    [plan.cambios, verComo],
-  );
+  // Cada semana del mes, con SU plan: el abierto manda; si no la tiene, la de un vecino.
+  const porLunes = React.useMemo(() => semanasPorLunes([plan, ...vecinos]), [plan, vecinos]);
+  // «Ver como Luis» enseña lo que recibe y lo que cambiaste a mano en Luis, plan a plan.
+  const vistaDe = React.useMemo(() => {
+    const m = new Map<string, { recibe: Record<string, RecibeElAtleta> | null; cambiosDe: ReadonlyMap<string, CambioVisible> }>();
+    for (const p of [plan, ...vecinos]) {
+      m.set(p.plan.id, {
+        recibe: verComo ? (p.recibe[verComo] ?? {}) : null,
+        cambiosDe: new Map(p.cambios.filter((c) => c.athleteId === verComo).map((c) => [c.slotId, c] as const)),
+      });
+    }
+    return m;
+  }, [plan, vecinos, verComo]);
   const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
-  const router = useRouter();
   const { crear } = useCrearSemana({ tipo: "grupo", id: grupoId });
 
   return (
@@ -153,11 +167,10 @@ export function SemanasDelGrupo({
                   crear
                     ? (dia) =>
                         crear(dia, (s) => {
-                          if (s.planId !== plan.plan.id) {
-                            router.replace(`/athletes/grupos/${grupoId}?tab=temporada&plan=${s.planId}&mes=${dia.slice(0, 7)}`, { scroll: false });
-                            return;
-                          }
+                          // Si nace en otro contenedor (la temporada vecina), se queda en
+                          // este mes: la página la vuelve a leer con su plan.
                           onAbrirHueco({
+                            ...(s.planId !== plan.plan.id ? { planId: s.planId } : {}),
                             microcycleId: s.microcycleId,
                             dia: diaDeLaSemana(s.lunes, dia),
                             fecha: dia,
@@ -169,20 +182,22 @@ export function SemanasDelGrupo({
               />
             );
           }
+          const vista = vistaDe.get(enPlan.plan.plan.id)!;
+          const esElAbierto = enPlan.plan === plan;
           return (
             <SemanaDelGrupoFila
               key={enPlan.s.id}
               grupoId={grupoId}
-              plan={plan}
+              plan={enPlan.plan}
               semana={enPlan.s}
               mes={mes}
               resaltada={l === resaltada}
               salto={salto}
-              recibe={recibe}
-              cambiosDe={cambiosDe}
-              onAbrirHueco={onAbrirHueco}
+              recibe={vista.recibe}
+              cambiosDe={vista.cambiosDe}
+              onAbrirHueco={esElAbierto ? onAbrirHueco : (h) => onAbrirHueco({ ...h, planId: enPlan.plan.plan.id })}
               huecoAbierto={huecoAbierto}
-              horasObjetivo={horasDe ? horasDe(l) : null}
+              horasObjetivo={esElAbierto && horasDe ? horasDe(l) : null}
               onVer={setDetalle}
             />
           );
@@ -220,6 +235,15 @@ function huecosParaPegar(
       },
     ];
   });
+}
+
+const SIN_VECINOS: readonly Activo[] = [];
+
+/** Por lunes, la semana y su plan; si dos planes la tuvieran, manda el primero (el abierto). */
+export function semanasPorLunes(planes: readonly Activo[]): Map<string, { s: Activo["semanas"][number]; plan: Activo }> {
+  const out = new Map<string, { s: Activo["semanas"][number]; plan: Activo }>();
+  for (const p of planes) for (const s of p.semanas) if (!out.has(s.weekStart)) out.set(s.weekStart, { s, plan: p });
+  return out;
 }
 
 /** El día (1 = lunes … 7 = domingo) de `fecha` en la semana del lunes `lunes`. */

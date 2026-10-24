@@ -274,7 +274,7 @@ describe("SemanasDelGrupo — un día sin semana (temporada continua, 23-oct-202
     expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ microcycleId: "s0", dia: 3, fecha: "2026-10-14" }));
   });
 
-  it("si la semana nace en el contenedor de otra temporada, se pasa a él", async () => {
+  it("si la semana nace en el contenedor de otra temporada, se queda en el mes y abre su hueco con SU plan", async () => {
     semanas.asegurar.mockResolvedValue({ ok: true, data: { semanas: [{ lunes: "2026-10-12", microcycleId: "s9", planId: "otro" }], creadas: 1 } });
     const abrir = vi.fn();
     const { container } = render(
@@ -284,7 +284,63 @@ describe("SemanasDelGrupo — un día sin semana (temporada continua, 23-oct-202
     await act(async () => {
       fireEvent.click(within(fuera).getAllByRole("button", { name: /Añadir sesión/ })[0]!);
     });
-    expect(router.replace).toHaveBeenCalledWith("/athletes/grupos/g?tab=temporada&plan=otro&mes=2026-10", { scroll: false });
-    expect(abrir).not.toHaveBeenCalled();
+    expect(router.replace).not.toHaveBeenCalled();
+    expect(router.refresh).toHaveBeenCalled();
+    expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ planId: "otro", microcycleId: "s9", dia: 1, fecha: "2026-10-12" }));
+  });
+});
+
+describe("SemanasDelGrupo — el mes que cruza el 1-nov, sin costura", () => {
+  const NOV = ["2026-10-26", "2026-11-02", "2026-11-09"];
+  /** El abierto: la temporada 26/27, desde el 2-nov. */
+  function nueva(): Activo {
+    return {
+      ...plan(),
+      plan: { id: "p27", nombre: "26/27", start_date: "2026-11-02", end_date: "2026-11-15" },
+      semanas: [
+        { id: "n2", weekStart: "2026-11-02", descarga: false, numero: 1, mesocycleId: "m2", tipo: null, fase: null },
+        { id: "n9", weekStart: "2026-11-09", descarga: false, numero: 2, mesocycleId: "m2", tipo: null, fase: null },
+      ],
+      huecos: [],
+      recibe: {},
+    };
+  }
+  /** La vecina: la 25/26, que acaba con la semana del 26-oct (con un hueco ese martes). */
+  function vieja(): Activo {
+    return {
+      ...plan(),
+      plan: { id: "p26", nombre: "25/26", start_date: "2026-10-19", end_date: "2026-11-01" },
+      semanas: [{ id: "v26", weekStart: "2026-10-26", descarga: false, numero: 2, mesocycleId: "m1", tipo: null, fase: null }],
+      huecos: [hueco({ id: "x", microcycleId: "v26", weekStart: "2026-10-26", duracionS: 1800 })],
+      recibe: { luis: { x: recibe(1200) } },
+    };
+  }
+
+  it("la semana del 26-oct sale con su plan, sus huecos y su nº; nada «sin semana»", () => {
+    const { container } = render(
+      <SemanasDelGrupo grupoId="g" plan={nueva()} vecinos={[vieja()]} lunes={NOV} mes="2026-11" verComo={null} onAbrirHueco={() => {}} huecoAbierto={null} />,
+    );
+    expect(container.querySelectorAll("[data-semana-fuera-del-plan]")).toHaveLength(0);
+    expect([...container.querySelectorAll("[data-semana-del-grupo]")].map((e) => e.getAttribute("data-semana-del-grupo"))).toEqual(["v26", "n2", "n9"]);
+    const v26 = container.querySelector('[data-semana-del-grupo="v26"]') as HTMLElement;
+    expect(v26.textContent).toContain("Sem 2");
+    expect(Number(within(v26).getByTestId("total").dataset.duracion)).toBe(1800);
+  });
+
+  it("«ver como Luis» en la semana vecina, con lo que recibe en ESE plan", () => {
+    const { container } = render(
+      <SemanasDelGrupo grupoId="g" plan={nueva()} vecinos={[vieja()]} lunes={NOV} mes="2026-11" verComo="luis" onAbrirHueco={() => {}} huecoAbierto={null} />,
+    );
+    const v26 = container.querySelector('[data-semana-del-grupo="v26"]') as HTMLElement;
+    expect(Number(within(v26).getByTestId("total").dataset.duracion)).toBe(1200);
+  });
+
+  it("«Añadir» en la semana vecina abre su hueco con SU plan", () => {
+    const abrir = vi.fn();
+    render(
+      <SemanasDelGrupo grupoId="g" plan={nueva()} vecinos={[vieja()]} lunes={NOV} mes="2026-11" verComo={null} onAbrirHueco={abrir} huecoAbierto={null} />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Añadir sesión el 2026-10-27" }));
+    expect(abrir).toHaveBeenCalledWith(expect.objectContaining({ planId: "p26", microcycleId: "v26", dia: 2 }));
   });
 });

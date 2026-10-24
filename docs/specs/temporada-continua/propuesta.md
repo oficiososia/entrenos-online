@@ -299,7 +299,7 @@ la cuenta real ni he creado cuentas.
 
 ### 5.3 · Lo que queda
 
-- El MES del GRUPO que cruza el 1-nov (`components/grupos/plan-del-grupo/semanas-del-grupo.tsx`) sigue leyendo solo el contenedor abierto: la semana del 26-oct sale sin semana y su «＋» pasa el mapa al contenedor anterior. La tabla del grupo sí pinta ya sus vecinas.
+- Horas, CTL y TSB de las semanas vecinas, en la tabla y en el mes: salen «·». La forma prevista es del contenedor abierto (ancla de hoy + su carga). La de antes ya es pasado: su CTL es el real, que lee el análisis. La de después tendría que encadenar el final de la previsión del abierto. Las dos cosas son otra cuenta, no se pueden pintar sin más.
 
 Hecho el 23-oct-2026 (segunda tanda):
 
@@ -317,3 +317,4 @@ Hecho el 23-oct-2026 (tercera tanda, la temporada sin costura):
 |---|---|
 | Tabla del mapa (atleta y grupo) | Las temporadas vecinas del abierto (la de justo antes y la de justo después, `contenedoresVecinos`) salen seguidas, en solo lectura: sus bloques y casillas atenuados y su tipo de semana; tocarlas pasa a ellas (`?plan=` + `?mes=`). Los bloques no cruzan. Lectura: `leerTemporadasVecinas` (`leerEstructurasGuardadas` en tanda, fail-soft). |
 | Mes del ATLETA que cruza el 1-nov | Las semanas de la vecina que caen en el mes (`contenedoresQueTocanElMes`) se leen enteras (`leerSemanasDelAtleta`) y se pintan con SU plan, en tramos (`tramosDelMes`), cada uno con su `SemanaEditable`. La semana del 26-oct ya no sale como «sin semana». |
+| Mes del GRUPO que cruza el 1-nov | Igual que en el atleta: la página lee el plan entero de cada vecina (`leerPlanDelGrupo` con su `planId`; como mucho dos, porque el grupo cambia de mes sin volver a leer), y `SemanasDelGrupo` pinta cada semana con SU plan (`semanasPorLunes`): sus huecos, su «Ver como», su «Duplicar». El hueco que se abre lleva su `planId` al panel. El «＋» de una semana que nace en la temporada vecina ya no pasa el mapa a ella: abre su hueco ahí mismo. |

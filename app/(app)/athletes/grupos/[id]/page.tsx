@@ -8,7 +8,7 @@ import { createClient } from "@/lib/supabase/server";
 import { contenedoresVecinos } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
 import { leerTemporadasVecinas } from "@/lib/periodization/mapa-temporada/temporadas-vecinas-queries";
 import { fetchGrupoConDetalle } from "@/lib/grupos/grupos-queries";
-import { leerPlanDelGrupo } from "@/lib/grupos/plan-del-grupo-queries";
+import { leerPlanDelGrupo, type PlanDelGrupoLeido } from "@/lib/grupos/plan-del-grupo-queries";
 import { leerMapaDelGrupo, type MapaDelGrupoLeido } from "@/lib/grupos/mapa-del-grupo-queries";
 import { infoDeCarreras } from "@/lib/carreras/carreras-queries";
 import { leerTecnicaNatacion } from "@/lib/athletes/tecnica-natacion-queries";
@@ -140,6 +140,12 @@ export default async function GrupoPage({
       planDelMapa ? leerMiniSemanasDelPlan(supabase, planDelMapa) : Promise.resolve(null),
       leerTemporadasVecinas(supabase, vecinos),
     ]);
+  // Y el plan de cada vecina (sus semanas y huecos): el mes que cruza el 1-nov
+  // pinta sus semanas con SU plan. El grupo cambia de mes sin volver a leer,
+  // así que se leen enteras (como mucho dos: la de antes y la de después).
+  const planesVecinos = (
+    await Promise.all(vecinas.vecinas.map((v) => leerPlanDelGrupo(supabase, id, { planId: v.id })))
+  ).filter((p): p is Extract<PlanDelGrupoLeido, { estado: "activo" }> => p.estado === "activo");
 
   const grupo = res.grupo;
   const subgrupos: CarreraDeSubgrupo[] | null =
@@ -201,6 +207,7 @@ export default async function GrupoPage({
             alta={altaIds}
             miniSemanas={miniSemanas}
             vecinas={vecinas}
+            planesVecinos={planesVecinos}
             mes={esMes(mes) ? mes : null}
           />
         }
@@ -218,6 +225,7 @@ function Temporada({
   alta,
   miniSemanas,
   vecinas,
+  planesVecinos,
   mes,
 }: {
   grupoId: string;
@@ -228,6 +236,8 @@ function Temporada({
   miniSemanas: MiniSemanasDelPlanLeidas | null;
   /** Las temporadas vecinas del abierto (`leerTemporadasVecinas`). */
   vecinas: Awaited<ReturnType<typeof leerTemporadasVecinas>>;
+  /** El plan (semanas y huecos) de cada vecina leída, para el mes que cruza de temporada. */
+  planesVecinos: Array<Extract<PlanDelGrupoLeido, { estado: "activo" }>>;
   /** `?mes=`: el mes que se abre (al pasar de un contenedor a otro sin que se note). */
   mes: string | null;
 }) {
@@ -266,6 +276,7 @@ function Temporada({
       <PlanDelGrupo
         grupoId={grupoId}
         plan={plan}
+        planesVecinos={planesVecinos}
         alta={alta.length > 0 ? alta : null}
         claveDelMapa={esNuevo ? "nuevo" : (mapa.plan?.id ?? "nuevo")}
         mapa={{
