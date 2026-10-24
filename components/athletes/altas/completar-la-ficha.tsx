@@ -13,7 +13,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { avisarAlCrear } from "./aviso-de-acceso";
+import { avisarAlCrear } from "./aviso-al-crear";
 
 import { completarFichaDesdeAlta } from "@/app/(app)/athletes/altas-actions";
 import { Button } from "@/components/ui/button";
@@ -64,7 +64,7 @@ export function CompletarLaFicha({
         toast.error(r.error);
         return;
       }
-      avisarAlCrear({ titulo: `${r.nombre} completado`, noGuardado: r.noGuardado, acceso: r.acceso, athleteId: r.athleteId });
+      avisarAlCrear({ titulo: `${r.nombre} completado`, noGuardado: r.noGuardado });
       onCerrada();
       router.push(`/athletes/${r.athleteId}`);
     });

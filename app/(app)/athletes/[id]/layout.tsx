@@ -13,6 +13,8 @@ import { Button } from "@/components/ui/button";
 import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-uploader";
 import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
+import { AccesoASuApp } from "@/components/athletes/acceso-a-su-app";
+import { accesoDeLaFicha, type ClienteFicha } from "@/lib/altas/acceso-del-atleta";
 import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -85,6 +87,11 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
   return (
     <>
       <BannerDeLesion athleteId={athlete.id} />
+      {/* Mientras no haya entrado nunca en su app: su enlace de acceso. No
+          bloquea la ficha (pregunta a la Edge Function `acceso-atleta`). */}
+      <React.Suspense fallback={null}>
+        <AccesoDeLaFicha athleteId={athlete.id} />
+      </React.Suspense>
       <div className="flex min-w-0 items-center gap-2.5">
           <Button
             variant="ghost"
@@ -132,4 +139,11 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
       <PestanasDeLaFicha athleteId={athlete.id} />
     </>
   );
+}
+
+/** El aviso «Acceso a su app», si toca (`accesoDeLaFicha`). */
+async function AccesoDeLaFicha({ athleteId }: { athleteId: string }) {
+  // El cliente de supabase-js cumple `ClienteFicha`; sin el cast, TS se ahoga en sus genéricos.
+  const estado = await accesoDeLaFicha((await createClient()) as unknown as ClienteFicha, athleteId);
+  return estado ? <AccesoASuApp athleteId={athleteId} estado={estado} /> : null;
 }

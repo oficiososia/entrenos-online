@@ -15,7 +15,7 @@ import * as React from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
-import { avisarAlCrear } from "./aviso-de-acceso";
+import { avisarAlCrear } from "./aviso-al-crear";
 
 import {
   crearAtletaDesdeAlta,
@@ -109,7 +109,7 @@ export function FichaDelAlta({
         else toast.error(r.error);
         return;
       }
-      avisarAlCrear({ titulo: `${r.nombre} creado`, noGuardado: r.noGuardado, acceso: r.acceso, athleteId: r.athleteId });
+      avisarAlCrear({ titulo: `${r.nombre} creado`, noGuardado: r.noGuardado });
       onCerrada();
       router.push(`/athletes/${r.athleteId}`);
     });
