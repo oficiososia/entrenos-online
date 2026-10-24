@@ -31,7 +31,7 @@
 
 import { parseWorkoutDescription, normalizeNotation, type DisciplineCode, type ParseResult } from "@/lib/workouts/parser";
 import { parseCsv } from "@/lib/workouts/tp-csv";
-import { rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
+import { nadoLibreDeSuDuracion, rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
 import { measureLevelVolume } from "@/lib/workouts/level-volume";
 import {
   classifyUnits,
@@ -579,14 +579,26 @@ export function parseTrainingPeaksPaste(
         skipped.push({ raw: description.slice(0, 80), reason: `«${type || "sin tipo"}» no es nado/bici/carrera` });
         continue;
       }
+      /* Un nado SIN MÁS TEXTO que `0W`/`open water`/`variiaados` = nado libre
+         de su duración planificada (regla del entrenador, 24-oct-2026; una sola
+         copia en `sesion-sin-texto.ts`). Entra con la notación de esa dosis. */
+      const durTexto = iDur >= 0 ? (row[iDur] ?? "").trim().replace(",", ".") : "";
+      const libre = nadoLibreDeSuDuracion({
+        discipline,
+        descripcion: description,
+        duracionPlanificadaH: durTexto ? Number(durTexto) : null,
+      });
       const w = buildWorkout({
         title: iTitle >= 0 ? (row[iTitle] ?? "").trim() || null : null,
         day: iDay >= 0 ? (row[iDay] ?? "").trim() || null : null,
         discipline,
-        description,
+        description: libre ? libre.notacion : description,
       });
       if ("skip" in w) skipped.push({ raw: description.slice(0, 80), reason: w.skip });
-      else workouts.push(w);
+      else {
+        if (libre) w.warnings.push(libre.nota);
+        workouts.push(w);
+      }
     }
     return { source: "csv", workouts, skipped, notes };
   }

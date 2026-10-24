@@ -23,6 +23,8 @@
  *      entero, no la ventana), por disciplina; enlace medio.
  *   4. Sin texto en bici o carrera (D3): rodaje por duración
  *      (`rodajeDeSesionSinTexto`, la regla del 22-oct), una familia propia.
+ *      Un nado sin más texto que `0W`/`open water`/`variiaados` (24-oct) se
+ *      mide igual, por su duración (`nadoLibreDeSuDuracion`).
  *   5. TIPO de sesión: el ÚNICO deductor del repo, `deducirTipoDeSesion`
  *      (lib/athletes/lesiones/tipo-de-sesion.ts); la zona es la más alta
  *      escrita y «la familia dice técnica» cuando lleva ≥ N marcas de técnica.
@@ -41,7 +43,7 @@
  * Lo calibrable vive en `PARAMETROS_MAPA_DE_TEMPORADA`.
  */
 
-import { rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
+import { nadoLibreDeSuDuracion, rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { deducirTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
@@ -436,6 +438,12 @@ function prepararSesion(s: SesionParaElMapa, disciplina: DisciplinaDelMapa, p: P
     if (r.structure && r.status !== "unparsed") {
       estructura = r.structure;
       reps = summarizeWorkload(r.structure).total_reps;
+    } else {
+      const libre = nadoLibreDeSuDuracion({ discipline: disciplina as DisciplineCode, descripcion: texto, duracionPlanificadaH: s.duracion_planificada_h });
+      if (libre) {
+        estructura = libre.structure;
+        if (libre.structure.steps[0]?.target?.zone === "Z1") masAlta = "Z1";
+      }
     }
   } else if (sinTexto && (disciplina === "ciclismo" || disciplina === "carrera")) {
     const rodaje = rodajeDeSesionSinTexto({ discipline: disciplina, descripcion: texto, duracionPlanificadaH: s.duracion_planificada_h });
