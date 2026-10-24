@@ -75,6 +75,7 @@ import { aplicarPlanDelGrupo, crearPlanDelGrupo, ponerHueco } from "@/lib/grupos
 import { cargarTraducciones } from "@/lib/grupos/plan-del-grupo-queries";
 import { lunesDe } from "@/lib/grupos/estructura-del-plan";
 import { temporadaDe } from "@/lib/importacion-tp/temporada";
+import { libreDeSesionPlanificada } from "@/lib/importacion-tp/planificadas-al-calendario";
 import type { BorradorDelMapa } from "@/lib/periodization/mapa-temporada/borrador";
 import { guardarMiniSemana } from "@/lib/periodization/mini-semana-queries";
 import type { SesionTipo } from "@/lib/periodization/mini-semana";
@@ -163,6 +164,26 @@ const LIBRES: Record<LibreTp["disciplina"], LibreTp[]> = {
 };
 const ORDEN_DISCIPLINAS: LibreTp["disciplina"][] = ["natacion", "carrera", "ciclismo"];
 const SPORT_TYPE: Record<LibreTp["disciplina"], string> = { natacion: "Swim", carrera: "Run", ciclismo: "Ride" };
+/** El `WorkoutType` de TrainingPeaks de cada disciplina. */
+const TIPO_TP: Record<LibreTp["disciplina"], string> = { natacion: "Swim", carrera: "Run", ciclismo: "Bike" };
+
+/**
+ * La fila Libre de una sesión «planificada en TP», por EL MISMO camino que el
+ * importador (`libreDeSesionPlanificada`): la cabecera con la disciplina en la
+ * primera línea es lo que deja a los totales saber de qué deporte es.
+ */
+function libreComoTp(l: LibreTp, fecha: string): { texto: string; duracionS: number | null; distanciaM: number | null } {
+  const r = libreDeSesionPlanificada({
+    workout_day: fecha,
+    tipo: TIPO_TP[l.disciplina],
+    titulo: null,
+    descripcion: l.texto,
+    duracion_planificada_h: l.duracionS / 3600,
+    distancia_planificada_m: l.distanciaM,
+  });
+  if (!r.ok) throw new Error(`Libre de prueba «${l.texto}»: ${r.motivo}`);
+  return r.libre;
+}
 
 // ─── Clientes ───────────────────────────────────────────────────────────────
 
@@ -417,7 +438,10 @@ async function sembrar(sb: Sb, uid: string, hoy: string): Promise<void> {
   // 4 · Huecos de las dos primeras semanas (catálogo LEÍDO + Libres) y «Aplicar».
   const [index, t] = await Promise.all([cargarIndiceDelCatalogo(sb), cargarTraducciones(sb)]);
   const delCatalogo = (disc: string, zona: string): number | null =>
-    index.find((r) => r.familyId && t.discCodigoPorId.get(r.disciplineId) === disc && r.zoneCode === zona && t.nByLevelId.get(r.levelId) === 5)?.workoutId ?? null;
+    // El de nivel 5 de una escalera de esa zona o, si no lo hay, el del nivel más cercano.
+    index
+      .filter((r) => r.familyId && t.discCodigoPorId.get(r.disciplineId) === disc && r.zoneCode === zona)
+      .sort((x, y) => Math.abs((t.nByLevelId.get(x.levelId) ?? 99) - 5) - Math.abs((t.nByLevelId.get(y.levelId) ?? 99) - 5))[0]?.workoutId ?? null;
   const { data: micros, error: sErr } = await sb.from("microcycles").select("id, week_start").eq("mesocycle_id", base).order("week_start").limit(2);
   if (sErr || !micros?.length) throw new Error(`leer las semanas: ${sErr?.message ?? "ninguna"}`);
   let huecos = 0;
@@ -472,9 +496,9 @@ async function sembrar(sb: Sb, uid: string, hoy: string): Promise<void> {
         microcycle_id: semana.get(lunesDe(fecha))!,
         scheduled_date: fecha,
         workout_id: null,
-        custom_description: l.texto,
-        planned_duration_s: l.duracionS,
-        planned_distance_m: l.distanciaM,
+        custom_description: libreComoTp(l, fecha).texto,
+        planned_duration_s: libreComoTp(l, fecha).duracionS,
+        planned_distance_m: libreComoTp(l, fecha).distanciaM,
         is_manual_override: true,
         status: hecha ? "completed" : "planned",
         completed_at: hecha ? `${fecha}T19:00:00Z` : null,
@@ -494,7 +518,6 @@ async function sembrar(sb: Sb, uid: string, hoy: string): Promise<void> {
           importacion_id: (imp as { id: string }).id,
           huella: `prueba|${a.id}|${f.fecha}|${k}`,
           workout_day: f.fecha,
-          start_date_local: `${f.fecha}T08:00:00Z`,
           sport_type: SPORT_TYPE[f.l.disciplina],
           name: f.l.texto,
           moving_time_s: dur,
