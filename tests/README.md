@@ -51,13 +51,43 @@ npm run test:watch     # modo watch
 | `sessions-builder.spec.ts` | `/sessions/new` con 3 slots, validación al guardar vacío |
 | `usage-viewer.spec.ts` | `/usage` renderiza, toggle de rango cambia URL |
 
+### Qué cuenta: la de PRUEBA (24-oct-2026)
+
+> **Para verificar en pantalla usad `tests/.auth/coach-prueba.json`;
+> `tests/.auth/coach.json` es la cuenta REAL del entrenador y no se usa.**
+
+Lo decide un solo sitio, `tests/helpers/cuenta.ts`:
+
+| `E2E_CUENTA` | cuenta | sesión | credenciales para re-loguear |
+|---|---|---|---|
+| _(sin poner)_ = `prueba` | `entrenador.prueba@entrenos.test`, rol `'prueba'` | `tests/.auth/coach-prueba.json` | `E2E_TEST_COACH_EMAIL`/`E2E_TEST_COACH_PASSWORD` de `.env.local` (de ahí se leen SOLO esas dos) |
+| `real` | la del entrenador | `tests/.auth/coach.json` | `E2E_USER_EMAIL`/`E2E_USER_PASSWORD` de `.env.test` |
+
+La cuenta de prueba y sus datos (todos inventados) los crea
+`npm run entrenador:prueba -- --apply` (`scripts/crear-entrenador-de-prueba.ts`):
+«Grupo de prueba» con Ana, Luis, Carla (lesión con etapas) y Marta, su temporada
+(Base con mini semana + Construcción), huecos, «Aplicar» y tres semanas de Libres
+«de TP» con distancia, lo pasado hecho. Su rol LEE la biblioteca compartida pero
+NO la escribe (la RLS de la biblioteca pide `'coach'`): con esta cuenta, lo que
+escribe en la biblioteca —guardar en el catálogo, editar la estructura de un
+entreno asignado, que hace una copia en `workouts`— falla a propósito. Sus
+atletas son `is_test`: en `/athletes` se ven con `?testAthletes=1` (en la página
+del grupo, siempre).
+
+Grabar (o regrabar) la sesión, con el servidor en marcha:
+
+```bash
+npx playwright test --project=setup        # lee las credenciales de .env.local
+npx playwright test tests/e2e/devtest-crawl.spec.ts --project=chromium
+```
+
 ### Estrategia de auth (Opción A — login vía UI)
 
 `playwright.config.ts` define dos proyectos con **project dependencies**:
 
 1. `setup` → corre `tests/auth.setup.ts`: navega a `/login`, hace login con
-   `E2E_USER_EMAIL`/`E2E_USER_PASSWORD`, espera el redirect a `/dashboard` y
-   guarda el `storageState` en `tests/.auth/coach.json`.
+   las credenciales de la cuenta (arriba), espera el redirect a `/dashboard` y
+   guarda el `storageState` en su fichero (`coach-prueba.json` por defecto).
 2. `chromium` → depende de `setup` y reutiliza ese storageState, así que **todos
    los specs arrancan ya autenticados**.
 

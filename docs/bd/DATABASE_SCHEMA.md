@@ -60,7 +60,7 @@
 
 | Tabla | Propósito | Columnas clave | RLS |
 | --- | --- | --- | --- |
-| `profiles` | Perfil 1:1 con `auth.users`. | `id` (uuid=auth.users.id), `role` (`'coach'`\|`'athlete'`), `display_name`, `voice_provider` | dueño lee/edita su fila |
+| `profiles` | Perfil 1:1 con `auth.users`. Lo crea `handle_new_user` SOLO si `auth.users.raw_app_meta_data->>'entrenos_rol'` es `coach` o `prueba` (lo escribe la service role / el panel, nunca el usuario); un alta pública sin esa marca no tiene perfil ni permisos de entrenador (migración `20261024120000_rol_prueba_y_alta_cerrada`). | `id` (uuid=auth.users.id), `role` (CHECK `'coach'`\|`'admin'`\|`'prueba'`: `prueba` = la cuenta de entrenador de PRUEBA, `scripts/crear-entrenador-de-prueba.ts`, que trabaja como entrenador en lo aislado por `coach_id` y LEE la biblioteca compartida sin escribirla), `display_name`, `voice_provider`, `funciones_en_reserva_visibles` | dueño lee su fila; actualiza SOLO `display_name`, `voice_provider` y `funciones_en_reserva_visibles` (privilegio de columna: nadie se cambia el rol); sin INSERT para `anon`/`authenticated` |
 | `disciplines` | Disciplinas deportivas. | `id` (smallint), `code` (`natacion`\|`ciclismo`\|`carrera`), `name`, `order_index` | lectura authenticated; escritura coach |
 | `athlete_levels` | Niveles 1..10 (el "N" del catálogo). | `id`, `n` (1..10) | lectura authenticated |
 | `zones` | Zonas del catálogo POR disciplina (para indexar workout_blocks). | `id`, `discipline_id` FK, `code` (`Z1`..`Z8`), `order_index` | lectura authenticated |

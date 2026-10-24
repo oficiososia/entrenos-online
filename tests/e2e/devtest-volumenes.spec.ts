@@ -18,8 +18,9 @@ import path from "node:path";
  * horizontal (la tabla desplaza dentro de su caja) y CERO errores de consola.
  * Capturas en `.qa-shots/volumenes-*.png`.
  *
- * No escribe nada: solo navega y lee. Con la sesión pregrabada del entrenador
- * (`tests/.auth/coach.json`) y el servidor en `E2E_BASE_URL`:
+ * No escribe nada: solo navega y lee. Con la sesión pregrabada de la cuenta
+ * de PRUEBA (`tests/.auth/coach-prueba.json`, tests/helpers/cuenta.ts) y el
+ * servidor en `E2E_BASE_URL`:
  *
  *   npx playwright test tests/e2e/devtest-volumenes.spec.ts --project=chromium
  */

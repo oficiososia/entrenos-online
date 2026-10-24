@@ -3,7 +3,9 @@
  * (`fetchPicosDeTodosLosPeriodos`, la de la página) frente a cada periodo por
  * separado (`fetchAthletePicos`), y comprueba que dan EXACTAMENTE las mismas
  * curvas. Usa la sesión del arnés
- * de devtest (tests/.auth/coach.json) con RLS, como la página.
+ * de devtest con RLS, como la página: la de la cuenta de PRUEBA
+ * (tests/.auth/coach-prueba.json; tests/helpers/cuenta.ts), así que el atleta
+ * tiene que ser uno de esa cuenta.
  *
  * Uso: npx dotenvx run -f .env.local --quiet -- npx tsx --tsconfig scripts/eval/tsconfig.v2.json scripts/perf/medir-picos.ts <athleteId>
  */
@@ -15,9 +17,10 @@ import { leerActividades } from "@/lib/actividades/leer";
 import { PRESETS_PICOS, rangoDePicos } from "@/lib/strava/periodo-picos";
 import { rangoDelPreset } from "@/lib/strava/periodo-curva";
 import { fetchConTiempos } from "@/lib/supabase/tiempos";
+import { STORAGE_STATE } from "../../tests/helpers/cuenta";
 
 const athleteId = process.argv[2] ?? "7a2f1fe3-f807-4a24-bf86-e43b1f26ba79";
-const estado = JSON.parse(fs.readFileSync("tests/.auth/coach.json", "utf8")) as { cookies: Array<{ name: string; value: string }> };
+const estado = JSON.parse(fs.readFileSync(STORAGE_STATE, "utf8")) as { cookies: Array<{ name: string; value: string }> };
 const trozos = estado.cookies.filter((c) => /^sb-.*-auth-token(\.\d+)?$/.test(c.name)).sort((a, b) => a.name.localeCompare(b.name));
 let valor = trozos.map((c) => c.value).join("");
 if (valor.startsWith("base64-")) valor = Buffer.from(valor.slice(7), "base64").toString("utf8");

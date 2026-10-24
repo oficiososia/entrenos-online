@@ -1,8 +1,8 @@
 import { test as setup, expect, chromium } from "@playwright/test";
 import { promises as fs } from "node:fs";
-import path from "node:path";
 
 import { getCredentialsFromEnv } from "./helpers/auth";
+import { AUTH_DIR, CUENTA, NOMBRE_DEL_STORAGE, STORAGE_STATE, VARIABLES_DE_LA_CUENTA } from "./helpers/cuenta";
 import {
   checkStoredCookieDomains,
   domainMismatchMessage,
@@ -15,11 +15,14 @@ import {
  *
  * Estrategia elegida: **Opción A — login vía UI**.
  *
- * - Navega a `/login`, rellena email + password con las credenciales de
- *   `E2E_USER_EMAIL` / `E2E_USER_PASSWORD`, envía el form y espera a ver la
- *   señal de estar DENTRO de la app.
- * - Guarda el `storageState` resultante (cookies SSR de @supabase/ssr) en
- *   `tests/.auth/coach.json` para que el proyecto `chromium` lo reutilice.
+ * - QUÉ CUENTA lo decide `tests/helpers/cuenta.ts`: por defecto la de PRUEBA
+ *   (`entrenador.prueba@entrenos.test`, sesión en `tests/.auth/coach-prueba.json`),
+ *   la que usan los agentes para verificar en pantalla; la REAL del entrenador
+ *   (`tests/.auth/coach.json`) solo con `E2E_CUENTA=real`, y no se usa.
+ * - Navega a `/login`, rellena email + password con las credenciales de esa
+ *   cuenta, envía el form y espera a ver la señal de estar DENTRO de la app.
+ * - Guarda el `storageState` resultante (cookies SSR de @supabase/ssr) en el
+ *   fichero de esa cuenta para que el proyecto `chromium` lo reutilice.
  *
  * Por qué Opción A y no B (signInWithPassword + inyección de cookies):
  * - Prueba el flujo real de login que usa la app.
@@ -57,8 +60,7 @@ import {
  */
 
 const BASE_URL = process.env["E2E_BASE_URL"] ?? "http://localhost:3000";
-const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
-export const STORAGE_STATE = path.join(AUTH_DIR, "coach.json");
+export { STORAGE_STATE };
 
 // ── Timeout para el probe de sesión activa (ms). ─────────────────────────────
 // El dev server compila rutas bajo demanda y, con una sesión larga acumulando
@@ -114,7 +116,7 @@ async function probeStorageState(): Promise<ProbeResult> {
   if (!domains.hasSbCookies) {
     // Sin cookies sb-*: tratamos como "expirado" para que el flujo de abajo
     // intente un login o avise claramente.
-    return { status: "expired", reason: "coach.json no tiene cookies sb-*" };
+    return { status: "expired", reason: `${NOMBRE_DEL_STORAGE} no tiene cookies sb-*` };
   }
 
   // Lanzamos un browser headless efímero — así el probe NO interfiere con el
@@ -216,10 +218,10 @@ setup("authenticate", async ({ page }) => {
       `[auth.setup] ✗ LA SESIÓN GUARDADA NO SIRVE PARA ESTE baseURL.\n` +
         domainMismatchMessage(domains, BASE_URL, STORAGE_STATE) +
         `\n  Qué hacer:\n` +
-        `    1. Para correr contra ${BASE_URL}: mueve/borra tests/.auth/coach.json y deja\n` +
-        `       que el setup haga login real contra ese host (necesita .env.test).\n` +
+        `    1. Para correr contra ${BASE_URL}: mueve/borra ${NOMBRE_DEL_STORAGE} y deja\n` +
+        `       que el setup haga login real contra ese host (necesita ${VARIABLES_DE_LA_CUENTA}).\n` +
         `    2. O corre contra el host de la sesión guardada (sin E2E_BASE_URL para local).\n` +
-        `  NOTA: coach.json NO ha sido modificado.\n` +
+        `  NOTA: ${NOMBRE_DEL_STORAGE} NO ha sido modificado.\n` +
         `  POR QUÉ ESTO FALLA EN VEZ DE SEGUIR: sin sesión, todas las rutas redirigen a\n` +
         `  /login y cualquier crawl sale en verde por ausencia — un 0 que no prueba nada.`,
     );
@@ -231,11 +233,11 @@ setup("authenticate", async ({ page }) => {
   if (probe.status === "alive") {
     console.log(
       `[auth.setup] ✓ Sesión pre-grabada VÁLIDA contra ${BASE_URL} — señal de sesión vista ` +
-        `en /dashboard (${probe.signal}). Se reutiliza tests/.auth/coach.json.`,
+        `en /dashboard (${probe.signal}). Cuenta «${CUENTA}»: se reutiliza ${NOMBRE_DEL_STORAGE}.`,
     );
     setup.skip(
       true,
-      "Sesión pre-grabada activa: se reutiliza coach.json. Los tests @auth-required proceden.",
+      `Sesión pre-grabada activa: se reutiliza ${NOMBRE_DEL_STORAGE}. Los tests @auth-required proceden.`,
     );
     return;
   }
@@ -248,7 +250,7 @@ setup("authenticate", async ({ page }) => {
         `  baseURL: ${BASE_URL}\n` +
         `  Detalle: ${probe.error}\n` +
         `  Acción: levanta 'npm run dev' y vuelve a correr los tests.\n` +
-        `  NOTA: coach.json NO ha sido modificado.`,
+        `  NOTA: ${NOMBRE_DEL_STORAGE} NO ha sido modificado.`,
     );
   }
 
@@ -261,13 +263,13 @@ setup("authenticate", async ({ page }) => {
         `  Detalle: ${probe.error}\n` +
         `  Señal buscada: ${AUTH_SIGNAL_SELECTOR}\n` +
         `  Acción: abre ${BASE_URL}/dashboard a mano y mira qué pinta.\n` +
-        `  NOTA: coach.json NO ha sido modificado.`,
+        `  NOTA: ${NOMBRE_DEL_STORAGE} NO ha sido modificado.`,
     );
   }
 
   // probe.status === "expired"
   console.warn(
-    "[auth.setup] ⚠ La sesión pre-grabada en tests/.auth/coach.json NO AUTENTICA " +
+    `[auth.setup] ⚠ La sesión pre-grabada en ${NOMBRE_DEL_STORAGE} NO AUTENTICA ` +
       `(${probe.reason}). Intentando re-login…`,
   );
 
@@ -275,22 +277,22 @@ setup("authenticate", async ({ page }) => {
   if (!creds) {
     await writeEmptyState();
     throw new Error(
-      "[auth.setup] ✗ SESIÓN CADUCADA y sin credenciales en .env.test.\n" +
-        "  Qué ha pasado: tests/.auth/coach.json ha expirado y no hay\n" +
-        "  E2E_USER_EMAIL / E2E_USER_PASSWORD en el entorno para regenerarla.\n" +
+      `[auth.setup] ✗ SESIÓN CADUCADA y sin credenciales (cuenta «${CUENTA}»).\n` +
+        `  Qué ha pasado: ${NOMBRE_DEL_STORAGE} ha expirado y no hay\n` +
+        `  ${VARIABLES_DE_LA_CUENTA} para regenerarla.\n` +
         `  baseURL del run: ${BASE_URL}\n` +
         "  Qué hacer:\n" +
-        "    1. Añade E2E_USER_EMAIL y E2E_USER_PASSWORD a .env.test, O\n" +
-        "    2. Regenera manualmente tests/.auth/coach.json haciendo login en\n" +
+        `    1. Pon ${VARIABLES_DE_LA_CUENTA}, O\n` +
+        `    2. Regenera manualmente ${NOMBRE_DEL_STORAGE} haciendo login en\n` +
         "       http://localhost:3000/login y exportando el storageState.\n" +
         "  Los tests @auth-required NO correrán hasta que esto esté resuelto.\n" +
-        "  NOTA: coach.json ha sido reemplazado por un state vacío.",
+        `  NOTA: ${NOMBRE_DEL_STORAGE} ha sido reemplazado por un state vacío.`,
     );
   }
 
   // ── 3) Intentar re-login con las credenciales del entorno ─────────────────
   console.log(
-    `[auth.setup] Intentando re-login con E2E_USER_EMAIL (${creds.email}) contra ${BASE_URL}…`,
+    `[auth.setup] Intentando re-login de la cuenta «${CUENTA}» (${creds.email}) contra ${BASE_URL}…`,
   );
 
   // 3a) Ir al login.
@@ -331,10 +333,10 @@ setup("authenticate", async ({ page }) => {
         `  (${AUTH_SIGNAL_SELECTOR}) en ${RELOGIN_TIMEOUT_MS / 1000}s.\n` +
         `  Veredicto: ${verdict.status} — ${verdict.reason} (URL: ${verdict.url})\n` +
         "  Qué hacer:\n" +
-        "    1. Verifica que E2E_USER_EMAIL / E2E_USER_PASSWORD en .env.test son\n" +
+        `    1. Verifica que ${VARIABLES_DE_LA_CUENTA} son\n` +
         "       correctas y la cuenta existe en Supabase Auth.\n" +
-        "    2. O regenera tests/.auth/coach.json manualmente con una sesión fresca.\n" +
-        "  NOTA: tests/.auth/coach.json NO ha sido sobrescrito.\n" +
+        `    2. O regenera ${NOMBRE_DEL_STORAGE} manualmente con una sesión fresca.\n` +
+        `  NOTA: ${NOMBRE_DEL_STORAGE} NO ha sido sobrescrito.\n` +
         "  DIAGNÓSTICO: confundir 'sin sesión' con 'la app está rota' es el error\n" +
         "  más caro del proyecto — si ves datos vacíos o errores de permiso RLS,\n" +
         "  comprueba PRIMERO si la sesión está viva antes de asumir un bug.",
@@ -354,6 +356,6 @@ setup("authenticate", async ({ page }) => {
 
   console.log(
     `[auth.setup] ✓ Re-login exitoso contra ${BASE_URL} (señal: ${verdict.signal}). ` +
-      "tests/.auth/coach.json actualizado.",
+      `${NOMBRE_DEL_STORAGE} actualizado.`,
   );
 });

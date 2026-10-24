@@ -2,6 +2,8 @@ import { defineConfig, devices } from "@playwright/test";
 import path from "node:path";
 import dotenv from "dotenv";
 
+import { STORAGE_STATE } from "./tests/helpers/cuenta";
+
 // Carga credenciales E2E desde .env.test (gitignored).
 dotenv.config({ path: path.resolve(process.cwd(), ".env.test") });
 
@@ -15,8 +17,9 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env.test") });
  *
  * Auth (project dependencies):
  *   - El proyecto `setup` corre `tests/auth.setup.ts`, hace login vía UI con
- *     E2E_USER_EMAIL/E2E_USER_PASSWORD y guarda el storageState en
- *     `tests/.auth/coach.json`.
+ *     las credenciales de la cuenta (por defecto la de PRUEBA) y guarda el
+ *     storageState en `tests/.auth/coach-prueba.json` (`coach.json` = cuenta
+ *     REAL, solo con E2E_CUENTA=real; ver tests/helpers/cuenta.ts).
  *   - El proyecto `chromium` depende de `setup` y reutiliza ese storageState,
  *     así que todos los specs arrancan ya autenticados (si hay credenciales).
  *   - Sin credenciales, `setup` deja un storageState vacío válido y los specs
@@ -30,12 +33,8 @@ dotenv.config({ path: path.resolve(process.cwd(), ".env.test") });
  * Para correr solo tests "verdes" sin auth/IA:
  *   npx playwright test --grep-invert "@auth-required|@ai-required"
  */
-const STORAGE_STATE = path.resolve(
-  process.cwd(),
-  "tests",
-  ".auth",
-  "coach.json",
-);
+// La cuenta (tests/helpers/cuenta.ts): por defecto la de PRUEBA, coach-prueba.json.
+// coach.json es la cuenta REAL del entrenador: solo con E2E_CUENTA=real, y no se usa para verificar.
 
 export default defineConfig({
   testDir: "./tests",

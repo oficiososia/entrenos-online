@@ -1,16 +1,17 @@
 import type { Page, BrowserContext } from "@playwright/test";
 import fs from "node:fs";
-import path from "node:path";
 
+import { credencialesDeLaCuenta, STORAGE_STATE } from "./cuenta";
 import { AUTH_SIGNAL_SELECTOR, waitForAuthVerdict } from "./session-probe";
 
 /**
  * Helpers de autenticación para tests E2E.
  *
  * Estrategia ACTIVA (Opción A): login vía UI en `tests/auth.setup.ts`, que es
- * un proyecto `setup` (dependency del proyecto `chromium`). Hace login con
- * E2E_USER_EMAIL/E2E_USER_PASSWORD y guarda el storageState en
- * `tests/.auth/coach.json`. Todos los specs arrancan ya autenticados.
+ * un proyecto `setup` (dependency del proyecto `chromium`). Hace login con las
+ * credenciales de la cuenta elegida (`./cuenta.ts`: por defecto la de PRUEBA,
+ * `tests/.auth/coach-prueba.json`; `coach.json` es la cuenta REAL y solo con
+ * `E2E_CUENTA=real`). Todos los specs arrancan ya autenticados.
  *
  * Estos helpers cubren utilidades complementarias:
  * - `getCredentialsFromEnv` / `authSetupAvailable`: detección de credenciales
@@ -29,28 +30,20 @@ export interface E2ECredentials {
 }
 
 export function getCredentialsFromEnv(): E2ECredentials | null {
-  const email = process.env["E2E_USER_EMAIL"];
-  const password = process.env["E2E_USER_PASSWORD"];
-  if (!email || !password) return null;
-  return { email, password };
+  return credencialesDeLaCuenta();
 }
 
 /**
  * Devuelve true si hay auth disponible de CUALQUIER fuente:
  * 1. Credenciales E2E_USER_EMAIL/PASSWORD en env (puede hacer login fresh), O
- * 2. tests/.auth/coach.json existe y tiene al menos una cookie sb-* válida
- *    (sesión pre-grabada — se reutiliza sin credenciales).
+ * 2. el storageState de la cuenta (`STORAGE_STATE`, ./cuenta.ts) existe y
+ *    tiene al menos una cookie sb-* (sesión pre-grabada — se reutiliza).
  */
 export function authSetupAvailable(): boolean {
   if (getCredentialsFromEnv() !== null) return true;
 
   // Leer síncronamente (este helper se llama en tiempo de evaluación de módulo).
-  const storageStatePath = path.resolve(
-    process.cwd(),
-    "tests",
-    ".auth",
-    "coach.json",
-  );
+  const storageStatePath = STORAGE_STATE;
   try {
     const raw = fs.readFileSync(storageStatePath, "utf8");
     const parsed = JSON.parse(raw) as { cookies?: Array<{ name: string }> };

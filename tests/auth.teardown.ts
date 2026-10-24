@@ -55,10 +55,10 @@ import {
   domainMismatchMessage,
   waitForAuthVerdict,
 } from "./helpers/session-probe";
+import { AUTH_DIR, NOMBRE_DEL_STORAGE, STORAGE_STATE } from "./helpers/cuenta";
 
 const BASE_URL = process.env["E2E_BASE_URL"] ?? "http://localhost:3000";
-const AUTH_DIR = path.resolve(process.cwd(), "tests", ".auth");
-const STORAGE_STATE = path.join(AUTH_DIR, "coach.json");
+// El fichero de la cuenta elegida (tests/helpers/cuenta.ts): coach-prueba.json por defecto.
 
 /** Devuelve true si el objeto tiene al menos una cookie sb-* válida. */
 function hasSbCookies(state: { cookies?: Array<{ name: string }> }): boolean {
@@ -77,7 +77,7 @@ teardown("persist refreshed session", async () => {
   const stored = await checkStoredCookieDomains(STORAGE_STATE, BASE_URL);
   if (stored.hasSbCookies && !stored.matches) {
     console.warn(
-      `[auth.teardown] ⚠ coach.json guarda una sesión de otro host — NO se toca.\n` +
+      `[auth.teardown] ⚠ ${NOMBRE_DEL_STORAGE} guarda una sesión de otro host — NO se toca.\n` +
         domainMismatchMessage(stored, BASE_URL, STORAGE_STATE),
     );
     return;
@@ -95,7 +95,7 @@ teardown("persist refreshed session", async () => {
     browser = await chromium.launch({ headless: true });
   } catch (err) {
     console.warn(
-      `[auth.teardown] ⚠ No se pudo lanzar Chromium — coach.json NO actualizado.\n` +
+      `[auth.teardown] ⚠ No se pudo lanzar Chromium — ${NOMBRE_DEL_STORAGE} NO actualizado.\n` +
         `  Detalle: ${(err as Error).message}`,
     );
     return;
@@ -134,7 +134,7 @@ teardown("persist refreshed session", async () => {
         msg.includes("ERR_NAME_NOT_RESOLVED")
       ) {
         console.warn(
-          `[auth.teardown] ⚠ Dev server (${BASE_URL}) no responde — coach.json NO actualizado.`,
+          `[auth.teardown] ⚠ Dev server (${BASE_URL}) no responde — ${NOMBRE_DEL_STORAGE} NO actualizado.`,
         );
       } else {
         // Timeout u otro error: el estado del contexto es ambiguo (¿a medio
@@ -146,7 +146,7 @@ teardown("persist refreshed session", async () => {
         // para evitar (ver tests/auth.setup.ts).
         console.warn(
           `[auth.teardown] ⚠ Navegación a /dashboard falló (${msg}) — ` +
-            `coach.json NO actualizado (no se pudo confirmar el estado resultante).`,
+            `${NOMBRE_DEL_STORAGE} NO actualizado (no se pudo confirmar el estado resultante).`,
         );
       }
     }
@@ -165,7 +165,7 @@ teardown("persist refreshed session", async () => {
       console.warn(
         `[auth.teardown] ⚠ La navegación de cierre NO enseñó señal de sesión ` +
           `(${verdict.status}: ${verdict.reason}) — la sesión murió durante el run. ` +
-          "coach.json NO actualizado; el próximo " +
+          `${NOMBRE_DEL_STORAGE} NO actualizado; el próximo ` +
           "'npx playwright test --project=setup' debe re-loguear.",
       );
     }
@@ -190,7 +190,7 @@ teardown("persist refreshed session", async () => {
       "[auth.teardown] ⚠ El storageState capturado NO contiene cookies sb-*.\n" +
         "  Motivo probable: la sesión murió durante el run y @supabase/ssr no pudo\n" +
         "  renovarla (refresh token revocado o expirado).\n" +
-        "  coach.json NO ha sido sobrescrito — conserva el estado anterior.\n" +
+        `  ${NOMBRE_DEL_STORAGE} NO ha sido sobrescrito — conserva el estado anterior.\n` +
         "  Acción: regenera la sesión con 'npx playwright test --project=setup'.",
     );
     return;
@@ -221,7 +221,7 @@ teardown("persist refreshed session", async () => {
 
     const sbCount = written.cookies!.filter((c) => c.name.startsWith("sb-")).length;
     console.log(
-      `[auth.teardown] ✓ coach.json actualizado con el storageState refrescado ` +
+      `[auth.teardown] ✓ ${NOMBRE_DEL_STORAGE} actualizado con el storageState refrescado ` +
         `(${sbCount} cookie(s) sb-*). La próxima ejecución arrancará con tokens frescos.`,
     );
   } catch (err) {
@@ -233,7 +233,7 @@ teardown("persist refreshed session", async () => {
     }
     console.error(
       `[auth.teardown] ✗ No se pudo persistir el storageState:\n  ${(err as Error).message}\n` +
-        `  coach.json NO ha sido modificado.`,
+        `  ${NOMBRE_DEL_STORAGE} NO ha sido modificado.`,
     );
   }
 });
