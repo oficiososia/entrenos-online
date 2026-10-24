@@ -252,6 +252,19 @@ delete from private.webhook_secrets where name = 'strava_webhook';
 
 -- 3. Quitar tablas, triggers, funciones y RPC de Strava ------------------------
 
+-- Los dos triggers de intervals.icu nombran matched_strava_id en su UPDATE OF:
+-- se rehacen sin esa columna antes de quitarla (si no, 2BP01).
+drop trigger if exists intervals_activities_auto_match on public.intervals_activities;
+create trigger intervals_activities_auto_match
+  after insert or update of type, start_date_local, athlete_id, manual_pair
+  on public.intervals_activities
+  for each row execute function private.trg_intervals_auto_match();
+drop trigger if exists intervals_activities_sincronizar_hecho on public.intervals_activities;
+create trigger intervals_activities_sincronizar_hecho
+  after insert or delete or update of matched_assignment_id, tss, start_date_local
+  on public.intervals_activities
+  for each row execute function private.trg_sincronizar_hecho();
+
 -- El enlace de intervals.icu con su gemela de Strava (y su índice).
 alter table public.intervals_activities drop column if exists matched_strava_id;
 alter table public.intervals_activities drop column if exists strava_id;
