@@ -160,12 +160,9 @@ describe("6 · alternancias en bucle", () => {
       { type: "interval", distance_m: 37.5, target: { zone: "Z1" } },
     ]);
   });
-  it("`4M-4ESP-4BZ` detrás NO está dictado: no pone mariposa en la pieza de Z1, queda a medias y literal", () => {
+  it("`4M-4ESP-4BZ` detrás (dictado el 24-oct, `parser-dictado-24oct.test.ts`): la pieza de Z1 sigue sin estilo", () => {
     const r = nado('12x50/10" 12,5 X- 37,5 Z1 4M-4ESP-4BZ');
-    expect(r.status).toBe("partial");
-    const z1 = hojas(r.structure!.steps).find((s) => s.target?.zone === "Z1")!;
-    expect(z1.stroke).toBeUndefined();
-    expect(z1.note).toBe("4M-4ESP-4BZ");
+    for (const z1 of hojas(r.structure!.steps).filter((s) => s.target?.zone === "Z1")) expect(z1.stroke).toBeUndefined();
   });
 });
 

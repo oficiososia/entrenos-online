@@ -29,6 +29,8 @@
  *     (`recobro tocando cabeza / tocando agua / brazo estirado`). Los que son
  *     ejercicio de técnica están TAMBIÉN en el repertorio del escritor
  *     (`lib/ai/swim/technique-drills.ts`), que es donde viven sus carencias.
+ *   · Dictado del entrenador, 2026-10-24 — `0W`/`OW`/`OPEN WATER` (aguas
+ *     abiertas, contenido) y `variiaados` como el `VARIADO` de siempre.
  * Lo que él no ha dictado NO se traduce: sale en la lista de lo que hay que
  * preguntarle, con su frecuencia delante (`scripts/eval/_siglas-sin-traducir.ts` (archivo 2026-10-11-scripts-versionados)).
  *
@@ -187,9 +189,26 @@ export const SWIM_PHRASES: Array<{ re: RegExp; equipment: SwimEquipment[] }> = [
  * el `en` es su preposición, no parte del contenido). No es un ejercicio de
  * técnica — no entra en el repertorio de `lib/ai/swim/technique-drills.ts` — ni
  * un estilo: no fija nada de la pieza, precisamente.
+ *
+ * `variiaados` (así, con las vocales dobladas, en una sesión suya de oct-2026)
+ * es la MISMA palabra: dictado del entrenador, 2026-10-24, *«"variiaados" =
+ * contenido libre (el "variado" de siempre)»*. De ahí las vocales repetibles.
  */
-export const SWIM_VARIADO_RE = /\bVARIAD[OA]S?\b(?:\s+EN\b(?=\s*p?\s*z\s*[1-8]|\s*$))?/i
+export const SWIM_VARIADO_RE = /\bVARI+A+D[OA]S?\b(?:\s+EN\b(?=\s*p?\s*z\s*[1-8]|\s*$))?/i
 export const SWIM_VARIADO_NOTA = "variado"
+
+/**
+ * «0W» / «OW» / «OPEN WATER» = AGUAS ABIERTAS. Dictado del entrenador,
+ * 2026-10-24: *«`0W`, `open water` […] sin más texto = nado libre de su
+ * duración: aguas abiertas suave (Z1) de la duración planificada»*. `0W` es su
+ * `OW` con un cero. Es CONTENIDO (dónde y cómo se nada), no un ejercicio ni un
+ * estilo; la nota del paso dice «aguas abiertas». La sesión que no trae más
+ * texto que esto la convierte en entreno `nadoLibreDeSuDuracion`
+ * (`sesion-sin-texto.ts`): el lector solo no puede, porque la dosis es la
+ * duración planificada de TrainingPeaks, que no está en el texto.
+ */
+export const SWIM_AGUAS_ABIERTAS_RE = /(?<![\wÑñ])(?:0W|OW|OPEN\s+WATER)(?![\wÑñ])/i
+export const SWIM_AGUAS_ABIERTAS_NOTA = "aguas abiertas"
 
 
 /* ========================================================================== */
@@ -262,6 +281,10 @@ const EJERCICIOS: Readonly<Record<string, string>> = {
  */
 const CONTENIDOS: Readonly<Record<string, string>> = {
   VARIADO: SWIM_VARIADO_NOTA,
+  // ── Dictado del entrenador, 2026-10-24 ── (ver `SWIM_AGUAS_ABIERTAS_RE`)
+  OW: SWIM_AGUAS_ABIERTAS_NOTA,
+  "0W": SWIM_AGUAS_ABIERTAS_NOTA,
+  "OPEN WATER": SWIM_AGUAS_ABIERTAS_NOTA,
 };
 
 /** El glosario entero, ya traducido, ordenado por sigla. */

@@ -24,6 +24,9 @@
  *   · Bici o carrera SIN texto: el rodaje en Z1 por su duración
  *     (`rodajeDeSesionSinTexto`, la regla dictada el 22-oct; no se reescribe
  *     aquí), con su notación (`120'Z1`).
+ *   · Nado SIN MÁS TEXTO que `0W`/`open water`/`variiaados`: nado libre de su
+ *     duración (`nadoLibreDeSuDuracion`, la regla del 24-oct), con su notación
+ *     (`45'Z1 OW`, `45' variado`).
  *   · Fuerza: «Fuerza · <su título>» y los ejercicios debajo. El prefijo es
  *     A PROPÓSITO: su título de TP es una dosis (`3 x 8 (20) ~65% 1RM. R:1m30`,
  *     el formato que el motor copió de él) y una fila con ese título al
@@ -63,7 +66,7 @@ import { lunesDe } from "@/lib/grupos/estructura-del-plan";
 import { shiftIso } from "@/lib/periodization/utils";
 import { sportToDiscipline } from "@/lib/workouts/import-trainingpeaks";
 import type { DisciplineCode } from "@/lib/workouts/parser";
-import { rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
+import { nadoLibreDeSuDuracion, rodajeDeSesionSinTexto } from "@/lib/workouts/sesion-sin-texto";
 import { ETIQUETA_DEL_LIBRE, ETIQUETA_DEL_LIBRE_DE_FUERZA } from "@/lib/periodization/disciplina-del-libre";
 
 /** Una sesión planificada del corpus (las columnas que se leen). */
@@ -136,6 +139,14 @@ export function libreDeSesionPlanificada(s: SesionPlanificada): ResultadoDeSesio
   if (!disc) return { ok: false, fecha: s.workout_day, motivo: `tipo de TP sin sitio: «${tipo || "vacío"}»` };
 
   const cabecera = [ETIQUETA[disc], tituloSuyo(s.titulo)].filter(Boolean).join(" · ");
+  const libre = nadoLibreDeSuDuracion({ discipline: disc, descripcion, duracionPlanificadaH: s.duracion_planificada_h });
+  if (libre) {
+    // No es un rodaje (eso es bici/carrera sin texto): cuenta como su nado.
+    return {
+      ok: true,
+      libre: { fecha: s.workout_day, texto: `${cabecera}\n${libre.notacion}`, duracionS: libre.duracionS, distanciaM, clase: disc, rodaje: false },
+    };
+  }
   if (descripcion !== "") {
     return { ok: true, libre: { fecha: s.workout_day, texto: `${cabecera}\n${descripcion}`, duracionS, distanciaM, clase: disc, rodaje: false } };
   }
