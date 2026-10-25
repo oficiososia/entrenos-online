@@ -18,6 +18,10 @@
  *     le toca (sesión, duración y distancia), por la misma regla que «Aplicar»
  *     (`repartoDelHueco`, lib/grupos/reparto-del-hueco.ts), recalculado en
  *     vivo con cada cambio del borrador;
+ *     Tocar la fila de un atleta abre lo de SU NIVEL (`ajustes-por-nivel.ts`):
+ *     otro peldaño de su escalera en ese nivel, su texto, su duración o su
+ *     distancia, solo para ese nivel; «Como el grupo» lo quita. Se guarda con
+ *     el hueco (`ajustesPorNivel`);
  *   · abajo, Borrar · Cancelar · Guardar · Guardar y cerrar.
  *
  * Lo que se guarda es el HUECO del grupo (`cambiarHuecoAction`, solo lo que
@@ -26,7 +30,7 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { BookOpen, Loader2, Trash2 } from "lucide-react";
+import { BookOpen, Loader2, Pencil, Trash2, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
@@ -51,11 +55,14 @@ import {
   borradorDeHueco,
   cambiosDelBorrador,
   peldanosDelHueco,
+  peldanosDelNivel,
   repartoDelHueco,
   type BorradorDelHueco,
   type DatosDeNiveles,
+  type FilaDelReparto,
   type SemanaDelPlan,
 } from "@/lib/grupos/reparto-del-hueco";
+import { ajusteDelNivel, conAjusteDelNivel, type AjusteDeNivel } from "@/lib/grupos/ajustes-por-nivel";
 import { cambiarHuecoAction, nivelesDelHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
 import { AlternativasDelHueco } from "./alternativas-del-hueco";
 
@@ -143,7 +150,10 @@ function Editor({
   const [datos, setDatos] = React.useState<DatosDeNiveles | null>(null);
   const [errorDatos, setErrorDatos] = React.useState<string | null>(null);
   const [guardando, startGuardar] = React.useTransition();
+  const [nivelAbierto, setNivelAbierto] = React.useState<number | null>(null);
   const cambia = (p: Partial<BorradorDelHueco>) => setB((x) => ({ ...x, ...p }));
+  const ajustarNivel = (n: number, a: AjusteDeNivel | null) =>
+    setB((x) => ({ ...x, ajustesPorNivel: conAjusteDelNivel(x.ajustesPorNivel, n, a) }));
 
   // Los niveles: UNA lectura, la de la escalera del entreno guardado (en el
   // modal solo se cambia de peldaño dentro de ella o se pasa a texto libre:
@@ -501,29 +511,68 @@ function Editor({
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {reparto.map((f) => (
-                  <TableRow
-                    key={f.athleteId}
-                    data-atleta={f.athleteId}
-                    className={cn(f.noLeLlega && "opacity-50", verComo === f.athleteId && "bg-primary/10")}
-                  >
-                    <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-medium">{f.nombre}</TableCell>
-                    <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
-                      {f.declarado ? `N${f.nivel}` : `≈N${f.nivel}`}
-                    </TableCell>
-                    <TableCell className={cn("whitespace-normal px-2 py-1.5 align-top", f.noLeLlega && "line-through")}>
-                      <EntrenoPorBloquesDeTexto texto={f.sesion} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
-                      {f.peldano ? <span className="block font-mono text-[10px] text-muted-foreground">{f.peldano}</span> : null}
-                      {f.nota ? <span className="block text-[10px] text-amber-700 dark:text-amber-300">{f.nota}</span> : null}
-                    </TableCell>
-                    <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
-                      {f.duracionS ? relojLargo(f.duracionS) : "—"}
-                    </TableCell>
-                    <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
-                      {formatBlockTarget({ target_duration_seconds: null, target_volume_meters: f.metros }) ?? "—"}
-                    </TableCell>
-                  </TableRow>
-                ))}
+                {reparto.map((f, i) => {
+                  // El editor de un nivel se abre una vez, bajo el primero de ese nivel.
+                  const abierto = nivelAbierto === f.nivel && reparto.findIndex((x) => x.nivel === f.nivel) === i;
+                  const alternar = () => setNivelAbierto((n) => (n === f.nivel ? null : f.nivel));
+                  return (
+                    <React.Fragment key={f.athleteId}>
+                      <TableRow
+                        data-atleta={f.athleteId}
+                        data-ajustado={f.ajustado || undefined}
+                        className={cn(
+                          "cursor-pointer",
+                          f.noLeLlega && "opacity-50",
+                          verComo === f.athleteId && "bg-primary/10",
+                          nivelAbierto === f.nivel && "bg-muted/60",
+                        )}
+                        onClick={alternar}
+                      >
+                        <TableCell className="h-11 whitespace-normal break-words px-2 py-1.5 align-top font-medium">{f.nombre}</TableCell>
+                        <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
+                          <button
+                            type="button"
+                            aria-expanded={nivelAbierto === f.nivel}
+                            aria-label={`Editar N${f.nivel} (${f.nombre})`}
+                            className="-my-1 inline-flex min-h-11 items-center gap-1 rounded px-1 hover:bg-muted"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              alternar();
+                            }}
+                          >
+                            {f.ajustado ? <Pencil className="size-3 text-amber-600 dark:text-amber-400" aria-label="Ajustado" /> : null}
+                            {f.declarado ? `N${f.nivel}` : `≈N${f.nivel}`}
+                          </button>
+                        </TableCell>
+                        <TableCell className={cn("whitespace-normal px-2 py-1.5 align-top", f.noLeLlega && "line-through")}>
+                          <EntrenoPorBloquesDeTexto texto={f.sesion} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
+                          {f.peldano ? <span className="block font-mono text-[10px] text-muted-foreground">{f.peldano}</span> : null}
+                          {f.nota ? <span className="block text-[10px] text-amber-700 dark:text-amber-300">{f.nota}</span> : null}
+                        </TableCell>
+                        <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
+                          {f.duracionS ? relojLargo(f.duracionS) : "—"}
+                        </TableCell>
+                        <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
+                          {formatBlockTarget({ target_duration_seconds: null, target_volume_meters: f.metros }) ?? "—"}
+                        </TableCell>
+                      </TableRow>
+                      {abierto && datos ? (
+                        <TableRow data-editor-nivel={f.nivel} className="hover:bg-transparent">
+                          <TableCell colSpan={5} className="whitespace-normal bg-muted/30 px-2 py-2">
+                            <EditorDelNivel
+                              fila={f}
+                              borrador={b}
+                              datos={datos}
+                              cuantos={reparto.filter((x) => x.nivel === f.nivel).length}
+                              onCambiar={(a) => ajustarNivel(f.nivel, a)}
+                              onCerrar={() => setNivelAbierto(null)}
+                            />
+                          </TableCell>
+                        </TableRow>
+                      ) : null}
+                    </React.Fragment>
+                  );
+                })}
               </TableBody>
             </Table>
           )}
@@ -549,5 +598,123 @@ function Editor({
         </div>
       </div>
     </>
+  );
+}
+
+/**
+ * Lo de UN NIVEL del hueco: otro peldaño de su escalera en ese nivel (o su
+ * texto, en un hueco de texto), su duración y su distancia. Cada cambio entra
+ * en el borrador (`ajustesPorNivel`) y la tabla lo recalcula en vivo; a todos
+ * los atletas de ese nivel les llega lo mismo.
+ */
+function EditorDelNivel({
+  fila,
+  borrador,
+  datos,
+  cuantos,
+  onCambiar,
+  onCerrar,
+}: {
+  fila: FilaDelReparto;
+  borrador: BorradorDelHueco;
+  datos: DatosDeNiveles;
+  /** Cuántos atletas del grupo tienen ese nivel. */
+  cuantos: number;
+  onCambiar: (a: AjusteDeNivel | null) => void;
+  onCerrar: () => void;
+}) {
+  const n = fila.nivel;
+  const actual = ajusteDelNivel(borrador.ajustesPorNivel, n);
+  const peldanos = peldanosDelNivel(borrador, datos, n);
+  const deTexto = borrador.workoutId == null;
+  const [duracionTxt, setDuracionTxt] = React.useState(() => relojLargo(fila.duracionS));
+  const [distanciaTxt, setDistanciaTxt] = React.useState(() => distanciaEnTexto(fila.metros, borrador.disciplina));
+  const [texto, setTexto] = React.useState(() => (fila.sesion === "—" ? "" : fila.sesion));
+  const pon = (p: AjusteDeNivel) => onCambiar({ ...(actual ?? {}), ...p });
+  return (
+    <div className="flex flex-col gap-2" data-testid="editor-del-nivel">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="font-mono text-xs font-medium tabular-nums">
+          N{n} · {cuantos}
+        </span>
+        <div className="ml-auto flex gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            className="min-h-11"
+            disabled={!actual}
+            onClick={() => {
+              onCambiar(null);
+              setDuracionTxt(relojLargo(borrador.duracionPedidaS));
+              setDistanciaTxt(distanciaEnTexto(borrador.distanciaPedidaM, borrador.disciplina));
+              setTexto(borrador.titulo ?? "");
+            }}
+          >
+            <Undo2 aria-hidden="true" />
+            Como el grupo
+          </Button>
+          <Button type="button" variant="secondary" className="min-h-11" onClick={onCerrar}>
+            Hecho
+          </Button>
+        </div>
+      </div>
+      {peldanos.length > 0 ? (
+        <div role="radiogroup" aria-label={`Peldaño de N${n}`} className="flex flex-wrap gap-1.5">
+          {peldanos.map((p) => (
+            <Button
+              key={p.workoutId}
+              type="button"
+              role="radio"
+              aria-checked={fila.workoutId === p.workoutId}
+              aria-label={`N${n} peldaño ${p.peldano}${p.titulo ? `: ${p.titulo}` : ""}`}
+              variant={fila.workoutId === p.workoutId ? "default" : "outline"}
+              className="size-11 font-mono tabular-nums"
+              onClick={() => pon({ workoutId: p.workoutId, titulo: null })}
+            >
+              {p.peldano}
+            </Button>
+          ))}
+        </div>
+      ) : deTexto ? (
+        <Textarea
+          aria-label={`Sesión de N${n}`}
+          className="min-h-16 font-mono text-xs"
+          value={texto}
+          onChange={(e) => {
+            setTexto(e.target.value);
+            const t = e.target.value.trim();
+            pon({ titulo: t && t !== (borrador.titulo ?? "").trim() ? t : null });
+          }}
+        />
+      ) : null}
+      <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
+        <Input
+          aria-label={`Duración de N${n}`}
+          inputMode="numeric"
+          placeholder="h:mm:ss"
+          className={cn(ALTO, "font-mono tabular-nums")}
+          value={duracionTxt}
+          aria-invalid={leerDuracion(duracionTxt) === false || undefined}
+          onChange={(e) => {
+            setDuracionTxt(e.target.value);
+            const s = leerDuracion(e.target.value);
+            if (s !== false) pon({ duracionS: s && s !== (borrador.duracionPedidaS ?? null) ? s : null });
+          }}
+        />
+        <Input
+          aria-label={`Distancia de N${n}`}
+          inputMode="decimal"
+          placeholder={unidadDeDistancia(borrador.disciplina)}
+          className={cn(ALTO, "font-mono tabular-nums")}
+          value={distanciaTxt}
+          aria-invalid={leerDistancia(distanciaTxt, borrador.disciplina) === false || undefined}
+          onChange={(e) => {
+            setDistanciaTxt(e.target.value);
+            const m = leerDistancia(e.target.value, borrador.disciplina);
+            if (m !== false) pon({ distanciaM: m && m !== (borrador.distanciaPedidaM ?? null) ? m : null });
+          }}
+        />
+      </div>
+    </div>
   );
 }

@@ -16,12 +16,18 @@
  * `EscalerasParaElegir` (proyectar-semana.ts), que sirve LA lectura del
  * selector (`cargarEscalerasParaElegir`, lib/periodization/escaleras-para-elegir.ts).
  * La montan `DuplicateWeekDialog` (atleta) y `DuplicarSemanaDelGrupo` (grupo),
- * y las dos guardan lo elegido con `useEleccionesDePeldano`.
+ * y las dos guardan lo elegido con `useEleccionesDePeldano`. Con `onEditar`
+ * (el grupo), cada fila se toca para editarla en el sitio: las quitadas salen
+ * tachadas, y las nuevas, las editadas y las que cambian de forma, marcadas.
  */
 
 import * as React from "react";
+import { Pencil } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { relojLargo } from "@/lib/workouts/medida-escrita";
 import {
   Select,
   SelectContent,
@@ -91,7 +97,11 @@ function diaCorto(fecha: string): string {
 
 /** Etiqueta corta de por qué una casilla se queda donde está. */
 function marcaDelMotivo(l: LineaDeProyeccion): string | null {
-  // Un texto del grupo con «Progresar»: quién lo decidió (meseta, racha, regla).
+  if (l.nueva) return "nueva";
+  if (l.editado === "quitar" || (l.fuera && l.porQue !== "volumen")) return "quitada";
+  if (l.editado === "igual") return "igual";
+  if (l.editado === "texto") return "editada";
+  // Un texto del grupo con «Progresar»: quién lo decidió (meseta, racha, regla, volumen, forma).
   if (l.porQue) return l.porQue;
   if (l.motivo === "repite_fin_de_escalera") return "último";
   if (l.motivo === "repite_por_diseno") return "único";
@@ -108,6 +118,9 @@ export function TablaDePeldanos({
   deshabilitado,
   onElegir,
   onEscribirOtro,
+  onEditar,
+  editando = null,
+  editor = null,
 }: {
   /** `microcycles.id` de la semana destino. */
   semana: string;
@@ -117,16 +130,74 @@ export function TablaDePeldanos({
   onElegir: (semana: string, origen: string, workoutId: number) => void;
   /** Sin él, el selector no ofrece «Escribir otro». */
   onEscribirOtro?: (casilla: CasillaAEscribir) => void;
+  /** Con él, cada fila se toca para editarla (el plan del grupo). */
+  onEditar?: (origen: string) => void;
+  /** La fila que se está editando (se marca). */
+  editando?: string | null;
+  /** El editor de la fila que se edita: va justo debajo de ella. */
+  editor?: React.ReactNode;
 }) {
   return (
     <div className="grid grid-cols-[2.5rem_minmax(0,1fr)] items-center gap-x-2 gap-y-1">
       {lineas.map((l) => {
         const escalera = l.escalera ? escaleras[l.escalera] : undefined;
         const marca = marcaDelMotivo(l);
+        const conSelector = escalera != null && l.workoutId != null && !l.fuera;
         return (
           <React.Fragment key={l.sourceId}>
             <span className="text-xs tabular-nums text-muted-foreground">{diaCorto(l.fecha)}</span>
-            {escalera && l.workoutId != null ? (
+            {onEditar && !conSelector ? (
+              <button
+                type="button"
+                data-testid="linea-sin-selector"
+                data-editable
+                data-fuera={l.fuera || undefined}
+                data-nueva={l.nueva || undefined}
+                aria-expanded={editando === l.sourceId}
+                onClick={() => onEditar(l.sourceId)}
+                disabled={deshabilitado}
+                className={cn(
+                  "flex min-h-8 w-full min-w-0 items-center gap-1.5 rounded-md border border-transparent px-1 py-1 text-left hover:border-border pointer-coarse:min-h-11",
+                  editando === l.sourceId && "border-primary/60 bg-primary/5",
+                  l.nueva && "border-dashed border-emerald-600/50 bg-emerald-500/5",
+                )}
+              >
+                <span className={cn("min-w-0 flex-1 break-words font-mono text-xs text-foreground", l.fuera && "text-muted-foreground line-through")}>
+                  {l.titulo ?? l.texto ?? "—"}
+                </span>
+                {l.duracionS ? <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">{relojLargo(l.duracionS)}</span> : null}
+                {marca ? <Badge variant={l.nueva ? "secondary" : "outline"}>{marca}</Badge> : null}
+              </button>
+            ) : conSelector ? (
+              <span className="flex min-w-0 items-center gap-1">
+                <span className="min-w-0 flex-1">
+                  <SelectorDePeldano
+                    linea={l}
+                    escalera={escalera!}
+                    deshabilitado={deshabilitado}
+                    onElegir={(workoutId) => onElegir(semana, l.sourceId, workoutId)}
+                    onEscribirOtro={
+                      onEscribirOtro && escalera!.coordenada
+                        ? () => onEscribirOtro({ semana, origen: l.sourceId, coordenada: escalera!.coordenada! })
+                        : null
+                    }
+                  />
+                </span>
+                {onEditar ? (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    className="size-8 shrink-0 pointer-coarse:size-11"
+                    aria-label={`Editar el ${diaCorto(l.fecha)}`}
+                    disabled={deshabilitado}
+                    onClick={() => onEditar(l.sourceId)}
+                  >
+                    <Pencil aria-hidden="true" />
+                  </Button>
+                ) : null}
+              </span>
+            ) : escalera && l.workoutId != null ? (
               <SelectorDePeldano
                 linea={l}
                 escalera={escalera}
@@ -144,6 +215,7 @@ export function TablaDePeldanos({
                 {marca ? <Badge variant="outline">{marca}</Badge> : null}
               </span>
             )}
+            {editor && editando === l.sourceId ? <div className="col-span-2">{editor}</div> : null}
           </React.Fragment>
         );
       })}

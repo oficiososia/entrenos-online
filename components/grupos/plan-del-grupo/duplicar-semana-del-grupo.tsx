@@ -21,10 +21,19 @@
  * a los otros niveles, para que cada atleta lo reciba en el suyo al «Aplicar».
  * Un hueco fijado no se elige: ni selector ni «Escribir otro». La regla vive
  * en `lib/grupos/duplicar-huecos.ts`; esto solo la enseña y la pide.
+ *
+ * CADA COPIA SE EDITA EN EL SITIO (25-oct-2026): tocar una fila abre su
+ * editor (`EditorDeLaCopia`): la propuesta, «Igual» (como la semana de
+ * origen), «Quitar» / «Poner», y su texto, duración y distancia. Lo editado
+ * viaja a la vista previa y a la escritura (`ediciones`) y entra en la huella.
  */
 
 import * as React from "react";
 import { Copy, Loader2, TrendingUp } from "lucide-react";
+
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { distanciaEnTexto, leerDistancia, leerDuracion, relojLargo, unidadDeDistancia } from "@/lib/workouts/medida-escrita";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 
@@ -42,7 +51,7 @@ import { Switch } from "@/components/ui/switch";
 import { cn } from "@/lib/utils";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { MAX_SEMANAS_DUPLICAR } from "@/lib/periodization/duplicate-week";
-import type { DestinoDelDuplicado } from "@/lib/grupos/duplicar-huecos";
+import type { DestinoDelDuplicado, EdicionDeLaCopia } from "@/lib/grupos/duplicar-huecos";
 import type { PrevisualizacionDeHuecos } from "@/lib/grupos/duplicar-huecos-escritura";
 import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization/proyectar-semana";
 import {
@@ -103,10 +112,28 @@ export function DuplicarSemanaDelGrupo({
       .join(",") ?? "";
   const destinos = React.useMemo(() => (conTabla ? conTabla.split(",") : []), [conTabla]);
   const { vigentes: elecciones, firma, elegir, limpiar } = useEleccionesDePeldano(destinos, progresar);
+  /** Lo editado en la vista previa, por «semana|origen». */
+  const [porCopia, setPorCopia] = React.useState<Record<string, EdicionDeLaCopia>>({});
+  const [editando, setEditando] = React.useState<{ semana: string; origen: string } | null>(null);
+  const ediciones = React.useMemo(
+    () =>
+      Object.values(porCopia)
+        .filter((e) => destinos.includes(e.semana))
+        .sort((a, b) => a.semana.localeCompare(b.semana) || a.origen.localeCompare(b.origen)),
+    [porCopia, destinos],
+  );
+  const firmaEdiciones = JSON.stringify(ediciones);
+  const editar = React.useCallback((semana: string, origen: string, e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => {
+    setPorCopia((prev) => {
+      const k = `${semana}|${origen}`;
+      const { [k]: _fuera, ...resto } = prev;
+      return e ? { ...resto, [k]: { semana, origen, ...e } } : resto;
+    });
+  }, []);
   /** «Escribir otro»: el peldaño nuevo queda elegido y se ofrece a los otros niveles. */
   const escribirOtro = useEscribirOtroPeldano({ elegir, alCambiar: () => setRecarga((n) => n + 1) });
   /** Y con lo elegido (y la biblioteca releída): lo que se va a escribir. */
-  const clave = `${claveBase}|${firma}|${recarga}`;
+  const clave = `${claveBase}|${firma}|${firmaEdiciones}|${recarga}`;
 
   React.useEffect(() => {
     if (!abierto || tope < 1) return;
@@ -119,6 +146,7 @@ export function DuplicarSemanaDelGrupo({
       sustituir,
       progresar,
       ...(elecciones.length > 0 ? { elecciones } : {}),
+      ...(ediciones.length > 0 ? { ediciones } : {}),
     })
       .then((r) => {
         if (vivo) setPrevia({ clave, base, plan: r.ok ? r.data : null, error: r.ok ? null : r.error });
@@ -129,7 +157,7 @@ export function DuplicarSemanaDelGrupo({
     return () => {
       vivo = false;
     };
-  }, [abierto, tope, planId, semana.id, cuantas, sustituir, progresar, clave, claveBase, elecciones]);
+  }, [abierto, tope, planId, semana.id, cuantas, sustituir, progresar, clave, claveBase, elecciones, ediciones]);
 
   const vigente = previa?.clave === clave ? previa : null;
   const plan = mostrado?.plan ?? null;
@@ -156,6 +184,7 @@ export function DuplicarSemanaDelGrupo({
         progresar,
         huella: aEscribir.huella,
         ...(ensenadas.length > 0 ? { elecciones: ensenadas } : {}),
+        ...(ediciones.length > 0 ? { ediciones } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -182,6 +211,8 @@ export function DuplicarSemanaDelGrupo({
       setProgresar(false);
       setCuantas(1);
       limpiar();
+      setPorCopia({});
+      setEditando(null);
       escribirOtro.limpiar();
       router.refresh();
     });
@@ -199,7 +230,7 @@ export function DuplicarSemanaDelGrupo({
           </Button>
         }
       />
-      <DialogContent className="sm:max-w-2xl">
+      <DialogContent className="sm:max-w-3xl">
         <DialogHeader>
           <DialogTitle>Duplicar semana</DialogTitle>
           <DialogDescription>
@@ -207,7 +238,7 @@ export function DuplicarSemanaDelGrupo({
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
+        <div className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto">
           <div role="group" aria-label="Semanas siguientes" className="flex flex-wrap gap-1.5">
             {Array.from({ length: tope }, (_, i) => i + 1).map((n) => (
               <Button
@@ -262,11 +293,18 @@ export function DuplicarSemanaDelGrupo({
                 <FilaDeDestino
                   key={d.microcycleId}
                   d={d}
-                  lineas={progresar ? (plan.lineas[d.microcycleId] ?? []) : []}
+                  lineas={plan.lineas[d.microcycleId] ?? []}
                   escaleras={plan.escaleras}
                   deshabilitado={pendiente}
                   onElegir={elegir}
                   onEscribirOtro={escribirOtro.onEscribirOtro}
+                  editando={editando?.semana === d.microcycleId ? editando.origen : null}
+                  onEditar={(origen) =>
+                    setEditando((x) => (x?.semana === d.microcycleId && x.origen === origen ? null : { semana: d.microcycleId, origen }))
+                  }
+                  edicionDe={(origen) => porCopia[`${d.microcycleId}|${origen}`] ?? null}
+                  onCambiarEdicion={(origen, e) => editar(d.microcycleId, origen, e)}
+                  onCerrarEditor={() => setEditando(null)}
                 />
               ))}
             </ul>
@@ -309,6 +347,11 @@ function FilaDeDestino({
   deshabilitado,
   onElegir,
   onEscribirOtro,
+  editando,
+  onEditar,
+  edicionDe,
+  onCambiarEdicion,
+  onCerrarEditor,
 }: {
   d: DestinoDelDuplicado;
   /** Con «Progresar»: su tabla (vacía sin ella). */
@@ -317,7 +360,13 @@ function FilaDeDestino({
   deshabilitado: boolean;
   onElegir: (semana: string, origen: string, workoutId: number) => void;
   onEscribirOtro: (casilla: CasillaAEscribir) => void;
+  editando: string | null;
+  onEditar: (origen: string) => void;
+  edicionDe: (origen: string) => EdicionDeLaCopia | null;
+  onCambiarEdicion: (origen: string, e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => void;
+  onCerrarEditor: () => void;
 }) {
+  const enEdicion = editando ? lineas.find((l) => l.sourceId === editando) : undefined;
   return (
     <li
       data-destino={d.estado}
@@ -359,8 +408,162 @@ function FilaDeDestino({
           deshabilitado={deshabilitado}
           onElegir={onElegir}
           onEscribirOtro={onEscribirOtro}
+          onEditar={onEditar}
+          editando={editando}
+          editor={
+            enEdicion ? (
+              <EditorDeLaCopia
+                key={enEdicion.sourceId}
+                linea={enEdicion}
+                edicion={edicionDe(enEdicion.sourceId)}
+                deshabilitado={deshabilitado}
+                onCambiar={(e) => onCambiarEdicion(enEdicion.sourceId, e)}
+                onCerrar={onCerrarEditor}
+              />
+            ) : null
+          }
         />
       ) : null}
     </li>
+  );
+}
+
+/**
+ * El editor de UNA copia, en el sitio: la propuesta, «Igual» (como la semana
+ * de origen), «Quitar» / «Poner», y su texto, duración y distancia (se aplican
+ * con «Hecho» o al salir del campo: la vista previa se recalcula con cada
+ * cambio, no con cada tecla).
+ */
+function EditorDeLaCopia({
+  linea,
+  edicion,
+  deshabilitado,
+  onCambiar,
+  onCerrar,
+}: {
+  linea: LineaDeProyeccion;
+  edicion: EdicionDeLaCopia | null;
+  deshabilitado: boolean;
+  onCambiar: (e: Omit<EdicionDeLaCopia, "semana" | "origen"> | null) => void;
+  onCerrar: () => void;
+}) {
+  const disciplina = linea.disciplina ?? "carrera";
+  const [texto, setTexto] = React.useState(() => linea.texto ?? linea.titulo ?? "");
+  const [duracionTxt, setDuracionTxt] = React.useState(() => relojLargo(linea.duracionS));
+  const [distanciaTxt, setDistanciaTxt] = React.useState(() => distanciaEnTexto(linea.distanciaM, disciplina));
+  const accion = edicion?.accion ?? null;
+  const fuera = linea.fuera === true;
+
+  /** Lo escrito, como edición «texto» (solo lo que cambió). */
+  function aplicarLoEscrito() {
+    const t = texto.trim();
+    const s = leerDuracion(duracionTxt);
+    const m = leerDistancia(distanciaTxt, disciplina);
+    if (s === false || m === false) return;
+    const cambiaTexto = t !== "" && t !== (linea.texto ?? linea.titulo ?? "").trim();
+    const cambiaDur = (s ?? null) !== (linea.duracionS ?? null);
+    const cambiaDist = (m ?? null) !== (linea.distanciaM ?? null);
+    if (!cambiaTexto && !cambiaDur && !cambiaDist) return;
+    onCambiar({
+      accion: "texto",
+      ...(cambiaTexto ? { titulo: t } : edicion?.titulo ? { titulo: edicion.titulo } : {}),
+      ...(cambiaDur ? { duracionS: s ?? null } : edicion?.duracionS !== undefined ? { duracionS: edicion.duracionS } : {}),
+      ...(cambiaDist ? { distanciaM: m ?? null } : edicion?.distanciaM !== undefined ? { distanciaM: edicion.distanciaM } : {}),
+    });
+  }
+
+  const BOTON = "min-h-11 px-3";
+  return (
+    <div data-testid="editor-de-la-copia" className="flex flex-col gap-2 rounded-md border border-primary/40 bg-muted/30 p-2">
+      <div role="group" aria-label="Qué hago con esta" className="flex flex-wrap items-center gap-1.5">
+        <Button
+          type="button"
+          size="sm"
+          variant={accion == null ? "default" : "outline"}
+          aria-pressed={accion == null}
+          className={BOTON}
+          disabled={deshabilitado}
+          onClick={() => onCambiar(null)}
+        >
+          {linea.nueva ? "Nueva" : "Propuesta"}
+        </Button>
+        {linea.nueva ? null : (
+          <Button
+            type="button"
+            size="sm"
+            variant={accion === "igual" ? "default" : "outline"}
+            aria-pressed={accion === "igual"}
+            className={BOTON}
+            disabled={deshabilitado}
+            onClick={() => onCambiar({ accion: "igual" })}
+          >
+            Igual
+          </Button>
+        )}
+        {fuera ? (
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            className={BOTON}
+            disabled={deshabilitado}
+            onClick={() => onCambiar(accion === "quitar" ? null : { accion: "poner" })}
+          >
+            Poner
+          </Button>
+        ) : (
+          <Button
+            type="button"
+            size="sm"
+            variant={accion === "quitar" ? "destructive" : "outline"}
+            aria-pressed={accion === "quitar"}
+            className={BOTON}
+            disabled={deshabilitado}
+            onClick={() => onCambiar({ accion: "quitar" })}
+          >
+            Quitar
+          </Button>
+        )}
+        <Button type="button" size="sm" variant="secondary" className={cn(BOTON, "ml-auto")} onClick={() => (aplicarLoEscrito(), onCerrar())}>
+          Hecho
+        </Button>
+      </div>
+      {fuera ? null : (
+        <>
+          <Textarea
+            aria-label="Texto"
+            className="min-h-16 font-mono text-xs"
+            value={texto}
+            disabled={deshabilitado}
+            onChange={(e) => setTexto(e.target.value)}
+            onBlur={aplicarLoEscrito}
+          />
+          <div className="grid grid-cols-2 gap-2 sm:max-w-sm">
+            <Input
+              aria-label="Duración"
+              inputMode="numeric"
+              placeholder="h:mm:ss"
+              className="h-11 font-mono tabular-nums"
+              value={duracionTxt}
+              disabled={deshabilitado}
+              aria-invalid={leerDuracion(duracionTxt) === false || undefined}
+              onChange={(e) => setDuracionTxt(e.target.value)}
+              onBlur={aplicarLoEscrito}
+            />
+            <Input
+              aria-label={`Distancia (${unidadDeDistancia(disciplina)})`}
+              inputMode="decimal"
+              placeholder={unidadDeDistancia(disciplina)}
+              className="h-11 font-mono tabular-nums"
+              value={distanciaTxt}
+              disabled={deshabilitado}
+              aria-invalid={leerDistancia(distanciaTxt, disciplina) === false || undefined}
+              onChange={(e) => setDistanciaTxt(e.target.value)}
+              onBlur={aplicarLoEscrito}
+            />
+          </div>
+        </>
+      )}
+    </div>
   );
 }

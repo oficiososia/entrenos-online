@@ -27,6 +27,7 @@
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
 import { shiftIso } from "@/lib/periodization/utils";
 
+import { mismosAjustes, type AjustesPorNivel } from "./ajustes-por-nivel";
 import { escaleraDe, resolverHueco, textoDeEscalera, type FilaDelIndice, type NivelesDelCatalogo } from "./hueco";
 
 /* -------------------------------------------------------------------------- */
@@ -52,6 +53,8 @@ export interface BorradorDelHueco {
   distanciaPedidaM: number | null;
   notas: string | null;
   carreraId: string | null;
+  /** Lo corregido a un nivel concreto (`ajustes-por-nivel.ts`); null = ninguno. */
+  ajustesPorNivel?: AjustesPorNivel | null;
 }
 
 /** Lo mínimo de un hueco para abrir su borrador (`HuecoVista` lo cumple). */
@@ -71,6 +74,7 @@ export interface HuecoParaBorrador {
   distanciaPedidaM?: number | null;
   notas: string | null;
   carreraId?: string | null;
+  ajustesPorNivel?: AjustesPorNivel | null;
 }
 
 /** El borrador de un hueco tal como está guardado. PURA. */
@@ -90,6 +94,7 @@ export function borradorDeHueco(h: HuecoParaBorrador): BorradorDelHueco {
     distanciaPedidaM: h.distanciaPedidaM ?? null,
     notas: h.notas,
     carreraId: h.carreraId ?? null,
+    ajustesPorNivel: h.ajustesPorNivel ?? null,
   };
 }
 
@@ -113,6 +118,8 @@ export interface CambiosDelBorrador {
   carreraId?: string | null;
   duracionPedidaS?: number | null;
   distanciaPedidaM?: number | null;
+  /** Lo corregido por nivel (null = quitar todos). */
+  ajustesPorNivel?: AjustesPorNivel | null;
 }
 
 /** Una semana del plan: su id y su lunes. */
@@ -178,6 +185,7 @@ export function cambiosDelBorrador(
   if ((b.carreraId ?? null) !== (original.carreraId ?? null)) c.carreraId = b.carreraId;
   if ((b.duracionPedidaS ?? null) !== (original.duracionPedidaS ?? null)) c.duracionPedidaS = b.duracionPedidaS;
   if ((b.distanciaPedidaM ?? null) !== (original.distanciaPedidaM ?? null)) c.distanciaPedidaM = b.distanciaPedidaM;
+  if (!mismosAjustes(original.ajustesPorNivel, b.ajustesPorNivel)) c.ajustesPorNivel = b.ajustesPorNivel ?? null;
   return { ok: true, cambios: c, hay: Object.keys(c).length > 0 };
 }
 
@@ -257,6 +265,8 @@ export interface FilaDelReparto {
   nota: string | null;
   /** Hueco «solo para los que van a X» y no va: no le llega. */
   noLeLlega: boolean;
+  /** Lo que recibe sale de un ajuste de SU nivel (`ajustesPorNivel`). */
+  ajustado: boolean;
 }
 
 /**
@@ -282,6 +292,7 @@ export function repartoDelHueco(
         familyId: b.familyId,
         peldano: b.peldano,
         nivelRef: b.nivelRef,
+        ajustesPorNivel: b.ajustesPorNivel,
       },
       index: datos.indice,
       niveles,
@@ -296,12 +307,13 @@ export function repartoDelHueco(
       nivel: declarado ?? porDefecto,
       declarado: declarado != null,
       workoutId: r.workoutId,
-      sesion: r.workoutId != null ? (ficha?.titulo ?? titulo ?? `Entreno ${r.workoutId}`) : (titulo ?? "—"),
+      sesion: r.workoutId != null ? (ficha?.titulo ?? titulo ?? `Entreno ${r.workoutId}`) : (r.titulo ?? titulo ?? "—"),
       peldano: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
-      duracionS: b.duracionPedidaS ?? ficha?.duracionS ?? null,
-      metros: b.distanciaPedidaM ?? ficha?.metros ?? null,
+      duracionS: r.duracionS ?? b.duracionPedidaS ?? ficha?.duracionS ?? null,
+      metros: r.distanciaM ?? b.distanciaPedidaM ?? ficha?.metros ?? null,
       nota: noLeLlega ? "No va a esa carrera." : r.nota,
       noLeLlega,
+      ajustado: r.motivo === "ajuste_nivel" || r.duracionS != null || r.distanciaM != null,
     };
   });
 }
@@ -336,4 +348,19 @@ export function peldanosDelHueco(
       metros: f?.metros ?? null,
     };
   });
+}
+
+/**
+ * Los peldaños de la escalera del hueco en el nivel `n` (los que se le pueden
+ * dar a ESE nivel en su ajuste), en orden. Vacío si el hueco no es de una
+ * escalera o ese nivel no la tiene. PURA.
+ */
+export function peldanosDelNivel(
+  b: Pick<BorradorDelHueco, "familyId" | "workoutId">,
+  datos: DatosDeNiveles,
+  n: number,
+): PeldanoDeLaEscalera[] {
+  const familyId = b.familyId ?? (b.workoutId != null ? (datos.indice.find((r) => r.workoutId === b.workoutId)?.familyId ?? null) : null);
+  if (!familyId) return [];
+  return peldanosDelHueco({ familyId, nivelRef: n }, datos);
 }

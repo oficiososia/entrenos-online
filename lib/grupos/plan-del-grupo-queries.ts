@@ -40,6 +40,7 @@ import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/car
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { leerMarcoEditado } from "@/lib/workouts/marco-editado";
 import { esTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
+import { leerAjustesPorNivel } from "./ajustes-por-nivel";
 import { COLUMNA_MARCO_EDITADO, faltaElMarcoEditado } from "@/lib/workouts/marco-editado-queries";
 
 export type { SupabaseLike };
@@ -118,6 +119,30 @@ export function anotarSinTipoSesion(supabase: SupabaseLike): void {
 }
 
 /**
+ * Los ajustes por nivel del hueco (`ajustes_por_nivel`, migración
+ * 20261025200000; `ajustes-por-nivel.ts`), con el mismo trato que la duración:
+ * el PRIMER 42703 de un cliente se anota y ese cliente ya no la pide (los
+ * huecos se leen sin ajustes) y, al guardar uno, se dice que falta.
+ */
+export const COLUMNA_AJUSTES_POR_NIVEL = "ajustes_por_nivel";
+const clientesSinAjustesPorNivel = new WeakSet<object>();
+
+/** ¿Este error es «no existe `ajustes_por_nivel`»? */
+export function faltanLosAjustesPorNivel(error: { code?: string; message?: string } | null | undefined): boolean {
+  return isMissingColumnError(error as never) && (error?.message ?? "").includes(COLUMNA_AJUSTES_POR_NIVEL);
+}
+
+/** ¿Ya sabemos que en esta base falta `ajustes_por_nivel`? */
+export function sinAjustesPorNivel(supabase: SupabaseLike): boolean {
+  return clientesSinAjustesPorNivel.has(supabase);
+}
+
+/** Anota que en esta base falta `ajustes_por_nivel`. */
+export function anotarSinAjustesPorNivel(supabase: SupabaseLike): void {
+  clientesSinAjustesPorNivel.add(supabase);
+}
+
+/**
  * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
  * el grupo; y con `duracion_pedida_s` y `marco_editado` si sus migraciones
  * están). `construir` recibe la consulta ya con su `.select(...)` y le pone
@@ -128,11 +153,12 @@ export async function leerHuecosDelGrupo(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
-  for (let intento = 0; intento < 4; intento++) {
+  for (let intento = 0; intento < 5; intento++) {
     const opcionales = [
       ...(sinDuracionPedida(supabase) ? [] : [COLUMNA_DURACION]),
       ...(sinMarcoEditado(supabase) ? [] : [COLUMNA_MARCO_EDITADO]),
       ...(sinTipoSesion(supabase) ? [] : [COLUMNA_TIPO_SESION]),
+      ...(sinAjustesPorNivel(supabase) ? [] : [COLUMNA_AJUSTES_POR_NIVEL]),
     ];
     const columnas = [COLUMNAS_HUECO, ...opcionales].join(", ");
     const r = (await construir(supabase.from("group_plan_slots").select(columnas))) ?? { data: null, error: null };
@@ -146,6 +172,10 @@ export async function leerHuecosDelGrupo(
     }
     if (opcionales.includes(COLUMNA_TIPO_SESION) && faltaElTipoSesion(r.error)) {
       anotarSinTipoSesion(supabase);
+      continue;
+    }
+    if (opcionales.includes(COLUMNA_AJUSTES_POR_NIVEL) && faltanLosAjustesPorNivel(r.error)) {
+      anotarSinAjustesPorNivel(supabase);
       continue;
     }
     return r;
@@ -176,6 +206,7 @@ interface FilaHueco {
   distancia_pedida_m?: number | string | null;
   marco_editado?: unknown;
   tipo_sesion?: string | null;
+  ajustes_por_nivel?: unknown;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -204,6 +235,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     distanciaPedidaM: r.distancia_pedida_m != null && Number(r.distancia_pedida_m) > 0 ? Number(r.distancia_pedida_m) : null,
     marcoEditado: leerMarcoEditado(r.marco_editado),
     tipoSesion: esTipoDeSesion(r.tipo_sesion) ? r.tipo_sesion : null,
+    ajustesPorNivel: leerAjustesPorNivel(r.ajustes_por_nivel),
   };
 }
 
@@ -631,10 +663,10 @@ export async function leerPlanDelGrupo(
         porHueco[slotId] = {
           workoutId: r.workoutId,
           titulo: r.titulo ?? (r.workoutId != null ? tituloDe(r.workoutId) : "Entreno"),
-          texto: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
+          texto: r.motivo === "fijado" ? "fijado" : r.motivo === "ajuste_nivel" ? `ajuste N${r.nivel}` : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
           nota: r.nota,
-          duracionS: ficha?.duracionS ?? null,
-          metros: ficha?.metros ?? null,
+          duracionS: r.duracionS ?? ficha?.duracionS ?? null,
+          metros: r.distanciaM ?? ficha?.metros ?? null,
           enSuPlan: null,
         };
         const h = vivos.find((x) => x.id === slotId);

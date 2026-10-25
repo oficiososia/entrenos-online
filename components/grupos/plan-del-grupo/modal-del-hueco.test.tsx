@@ -115,4 +115,30 @@ describe("ModalDelHueco", () => {
     });
     expect(acciones.cambiar).toHaveBeenCalledWith("g", "h1", { workoutId: 503, notas: "ojo" });
   });
+
+  it("lo de UN nivel: tocar su fila, otro peldaño de SU escalera solo para él; se guarda con el hueco", async () => {
+    acciones.cambiar.mockResolvedValue({ ok: true, data: null });
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: /Editar N8/ }));
+    const editor = screen.getByTestId("editor-del-nivel");
+    fireEvent.click(within(editor).getByRole("radio", { name: /N8 peldaño 1/ }));
+    fireEvent.change(within(editor).getByLabelText("Duración de N8"), { target: { value: "0:40:00" } });
+    fireEvent.click(within(editor).getByRole("button", { name: "Hecho" }));
+    const tabla = screen.getByTestId("niveles-del-hueco");
+    expect(sesiones(tabla)).toEqual(["w801", "w502"]);
+    expect(within(tabla).getByText("0:40:00")).toBeTruthy();
+    await act(async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
+    });
+    expect(acciones.cambiar).toHaveBeenCalledWith("g", "h1", { ajustesPorNivel: { "8": { workoutId: 801, duracionS: 2400 } } });
+  });
+
+  it("«Como el grupo» quita lo de ese nivel", async () => {
+    await abrir();
+    fireEvent.click(screen.getByRole("button", { name: /Editar N8/ }));
+    fireEvent.click(within(screen.getByTestId("editor-del-nivel")).getByRole("radio", { name: /N8 peldaño 3/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Como el grupo" }));
+    fireEvent.click(screen.getByRole("button", { name: "Hecho" }));
+    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["w802", "w502"]);
+  });
 });

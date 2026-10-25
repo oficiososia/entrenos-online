@@ -297,3 +297,35 @@ describe("DuplicarSemanaDelGrupo · «Escribir otro»", () => {
     await waitFor(() => expect(screen.queryByTestId("diez-niveles")).toBeNull())
   })
 })
+
+describe("DuplicarSemanaDelGrupo · cada copia se edita en el sitio", () => {
+  it("tocar una fila abre su editor; «Quitar» y otra duración viajan a la vista previa y a la escritura", async () => {
+    await abrirConProgresar()
+    // El fijado (sin selector) se toca entero; el de escalera, por su lápiz.
+    fireEvent.click(screen.getByTestId("linea-sin-selector"))
+    const editor = await screen.findByTestId("editor-de-la-copia")
+    fireEvent.click(within(editor).getByRole("button", { name: "Quitar" }))
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({ ediciones: [{ semana: "s2", origen: "h-test", accion: "quitar" }] }),
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: /Editar el/ }))
+    const otro = await screen.findByTestId("editor-de-la-copia")
+    fireEvent.change(within(otro).getByRole("textbox", { name: "Duración" }), { target: { value: "0:50:00" } })
+    fireEvent.click(within(otro).getByRole("button", { name: "Hecho" }))
+    await waitFor(() =>
+      expect(previaMock).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          ediciones: [
+            { semana: "s2", origen: "h-series", accion: "texto", duracionS: 3000 },
+            { semana: "s2", origen: "h-test", accion: "quitar" },
+          ],
+        }),
+      ),
+    )
+    fireEvent.click(screen.getByRole("button", { name: /^Duplicar/ }))
+    await waitFor(() => expect(duplicarMock).toHaveBeenCalled())
+    expect(duplicarMock.mock.calls[0]![1]).toMatchObject({ ediciones: expect.arrayContaining([expect.objectContaining({ accion: "quitar" })]) })
+  })
+})

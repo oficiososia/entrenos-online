@@ -33,6 +33,7 @@ import { collectFamilyRungs } from "@/lib/periodization/assign-catalog-workouts"
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
+import { ajusteDelNivel, type AjustesPorNivel } from "./ajustes-por-nivel";
 
 /** Un hueco del plan del grupo, tal como lo usa la lógica (ver `group_plan_slots`). */
 export interface HuecoDelGrupo {
@@ -94,6 +95,12 @@ export interface HuecoDelGrupo {
    * o tipo no dicho: «Aplicar» lo deduce (`deducirTipoDeSesion`) y lo dice.
    */
   tipoSesion?: TipoDeSesion | null;
+  /**
+   * Lo que corrigió a un NIVEL concreto (`ajustes-por-nivel.ts`, migración
+   * 20261025200000): le llega a cada atleta de ese nivel en vez de lo que le
+   * daría la escalera. null/ausente = ninguno, o falta la migración.
+   */
+  ajustesPorNivel?: AjustesPorNivel | null;
 }
 
 /**
@@ -187,7 +194,9 @@ export type MotivoDeResolucion =
   /** La escalera no tiene ese nivel: se queda el de referencia y se avisa. */
   | "sin_equivalente"
   /** El entreno de referencia no tiene familia: llega tal cual. */
-  | "sin_familia";
+  | "sin_familia"
+  /** Lo corrigió para SU nivel (`ajustesPorNivel`): manda sobre la escalera y sobre «fijado». */
+  | "ajuste_nivel";
 
 export interface EntrenoResuelto {
   workoutId: number | null;
@@ -199,6 +208,12 @@ export interface EntrenoResuelto {
   motivo: MotivoDeResolucion;
   /** Lo que la pantalla tiene que decir de esta resolución (null = nada). */
   nota: string | null;
+  /**
+   * Lo planificado para SU nivel (un ajuste con duración o distancia); ausente
+   * = lo del hueco. «Aplicar» y el modal lo usan en vez de la pedida del hueco.
+   */
+  duracionS?: number | null;
+  distanciaM?: number | null;
 }
 
 /**
@@ -217,7 +232,8 @@ export function ajusteDeSemana(semanaDelGrupoDescarga: boolean, semanaDelAtletaD
  * equivalente, deja el de referencia y lo dice.
  */
 export function resolverHueco(args: {
-  hueco: Pick<HuecoDelGrupo, "workoutId" | "titulo" | "fijado" | "familyId" | "peldano" | "nivelRef">;
+  hueco: Pick<HuecoDelGrupo, "workoutId" | "titulo" | "fijado" | "familyId" | "peldano" | "nivelRef"> &
+    Partial<Pick<HuecoDelGrupo, "ajustesPorNivel">>;
   index: readonly FilaDelIndice[];
   niveles: NivelesDelCatalogo;
   /** Nivel N del atleta en la disciplina del hueco (null = no declarado). */
@@ -227,6 +243,40 @@ export function resolverHueco(args: {
   /** `ajusteDeSemana(...)`. */
   ajuste?: -1 | 0 | 1;
 }): EntrenoResuelto {
+  const r = resolverSinAjusteDeNivel(args);
+  const n = args.nivelDelAtleta ?? args.nivelPorDefecto;
+  const delNivel = ajusteDelNivel(args.hueco.ajustesPorNivel, n);
+  if (!delNivel) return r;
+  // Lo que corrigió para SU nivel: el entreno (o el texto) y lo planificado.
+  const medida = {
+    ...(delNivel.duracionS != null ? { duracionS: delNivel.duracionS } : {}),
+    ...(delNivel.distanciaM != null ? { distanciaM: delNivel.distanciaM } : {}),
+  };
+  if (delNivel.workoutId != null) {
+    const levelId = args.niveles.levelIdByN.get(n);
+    const fila = args.index.find((x) => x.workoutId === delNivel.workoutId);
+    const escalera = fila?.familyId && levelId != null ? escaleraDe(args.index, fila.familyId, levelId) : [];
+    const pos = escalera.findIndex((x) => x.workoutId === delNivel.workoutId);
+    return {
+      workoutId: delNivel.workoutId,
+      titulo: args.hueco.titulo,
+      nivel: n,
+      peldano: pos >= 0 ? pos + 1 : null,
+      totalPeldanos: escalera.length,
+      motivo: "ajuste_nivel",
+      nota: null,
+      ...medida,
+    };
+  }
+  if (delNivel.titulo) {
+    return { workoutId: null, titulo: delNivel.titulo, nivel: n, peldano: null, totalPeldanos: 0, motivo: "ajuste_nivel", nota: null, ...medida };
+  }
+  // Solo lo planificado: el entreno sigue siendo el de la escalera (o el fijado).
+  return { ...r, ...medida };
+}
+
+/** `resolverHueco` sin mirar los ajustes por nivel (la regla de la escalera). */
+function resolverSinAjusteDeNivel(args: Parameters<typeof resolverHueco>[0]): EntrenoResuelto {
   const { hueco, index, niveles } = args;
   const ajuste = args.ajuste ?? 0;
 

@@ -636,8 +636,9 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const avisos = [dia.estado === "movido" ? dia.porque : null, entreno.nota].filter((x): x is string => !!x);
     const aviso = avisos.length > 0 ? avisos.join(" ") : null;
     const movidoA = dia.estado === "movido" ? dia.dia : null;
-    const duracionS = h.duracionPedidaS ?? null;
-    const distanciaM = h.distanciaPedidaM ?? null;
+    // Lo planificado de SU nivel (un ajuste por nivel) manda sobre lo del hueco.
+    const duracionS = entreno.duracionS ?? h.duracionPedidaS ?? null;
+    const distanciaM = entreno.distanciaM ?? h.distanciaPedidaM ?? null;
     const marcoEditado = h.marcoEditado ?? null;
     const hora = horaHHMM(h.hora);
 

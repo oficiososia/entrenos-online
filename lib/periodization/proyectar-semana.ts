@@ -327,7 +327,24 @@ export interface LineaDeProyeccion {
    * Un texto del plan del grupo con «Progresar»: quién lo decidió (su serie,
    * progresar-por-tendencia.ts, o las reglas). Ausente = no aplica.
    */
-  porQue?: "meseta" | "racha" | "regla";
+  porQue?: "meseta" | "racha" | "regla" | "volumen" | "forma";
+  /*
+   * Lo que el plan del GRUPO añade para editar cada copia en la vista previa
+   * (duplicar-huecos.ts, `lineasDelDestino`). Ausentes en el plan de un atleta.
+   */
+  /** Su disciplina. */
+  disciplina?: string;
+  /** Lo que se escribe, en su notación (también si es un peldaño). */
+  texto?: string | null;
+  /** Lo planificado que lleva (s / m). */
+  duracionS?: number | null;
+  distanciaM?: number | null;
+  /** Lo editó él en la vista previa. */
+  editado?: "igual" | "texto" | "quitar" | "poner";
+  /** No entra (la quitó él, o la propuesta de volumen): se enseña tachada para volver a ponerla. */
+  fuera?: boolean;
+  /** Una sesión que la semana no tenía (la propuesta de volumen): se acepta o se quita. */
+  nueva?: boolean;
 }
 
 /** Un peldaño de su nivel, tal y como lo ofrece el selector. */

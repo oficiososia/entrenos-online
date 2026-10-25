@@ -49,6 +49,7 @@ import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import {
   candidatosDelTexto,
+  edicionesPorSemana,
   eleccionesSiguenEnSuEscalera,
   enlacesDeLosTextos,
   filaDeHuecoNuevo,
@@ -59,6 +60,7 @@ import {
   seEligePeldano,
   semanasAnteriores,
   semanasSiguientes,
+  type EdicionDeLaCopia,
   type EleccionesDelGrupo,
   type PlanDeDuplicado,
   type SemanaDelPlanDelGrupo,
@@ -86,6 +88,8 @@ export interface PeticionDeDuplicado {
   huella?: string;
   /** Con «Progresar»: lo que eligió en la tabla, semana × hueco origen (sin «Progresar» no cuenta). */
   elecciones?: readonly EleccionDeSesion[];
+  /** Lo que editó en la vista previa, semana × hueco origen (con o sin «Progresar»). */
+  ediciones?: readonly EdicionDeLaCopia[];
   /** Hoy ISO (inyectable en tests). */
   hoy?: string;
   /**
@@ -288,6 +292,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
         elegirPeldano: progresion?.elegirPeldano,
         referenciaEnPeldano: progresion?.referenciaEnPeldano,
         progresarTexto,
+        ediciones: edicionesPorSemana(p.ediciones),
       }),
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
       delOrigen,
@@ -313,23 +318,23 @@ export async function previsualizarDuplicadoDeHuecos(
   const r = await leerYPlanificar(supabase, p);
   if (!r.ok) return r;
   const { plan, progresion, delOrigen } = r.data;
-  if (!progresion) return { ok: true, data: { ...plan, lineas: {}, escaleras: {} } };
 
   // La escalera de cada hueco que se elige (la MISMA que recorre la política)
   // y el texto de lo que va sin selector (un fijado enseña su entreno).
   const claveDe = new Map<string, string | null>();
   const escaleras: CatalogBlockRow[][] = [];
   for (const h of delOrigen) {
-    const escalera = seEligePeldano(h) ? progresion.escaleraDelHueco(h) : [];
+    // Sin «Progresar» no hay selector: la tabla enseña lo que se copia, y se edita igual.
+    const escalera = progresion && seEligePeldano(h) ? progresion.escaleraDelHueco(h) : [];
     claveDe.set(h.id, claveDeLaEscalera(escalera));
     if (escalera.length > 0) escaleras.push(escalera);
   }
-  const otros = plan.destinos.flatMap((d) => d.nuevos.flatMap((n) => (n.workoutId != null ? [n.workoutId] : [])));
+  const otros = plan.destinos.flatMap((d) => [...d.nuevos, ...(d.fuera ?? [])].flatMap((n) => (n.workoutId != null ? [n.workoutId] : [])));
   const leido = await cargarEscalerasParaElegir(supabase, escaleras, otros);
   if (!leido.ok) return leido;
   const lineas: Record<string, LineaDeProyeccion[]> = {};
   for (const d of plan.destinos) {
-    if (d.nuevos.length === 0) continue;
+    if (d.nuevos.length === 0 && (d.fuera ?? []).length === 0) continue;
     lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
   }
   return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras } };

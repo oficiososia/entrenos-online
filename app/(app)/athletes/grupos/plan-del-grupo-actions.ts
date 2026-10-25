@@ -224,6 +224,19 @@ const cambiarSchema = z.object({
     .regex(/^Z[1-8]$/)
     .nullable()
     .optional(),
+  /** Lo corregido a cada nivel: la clave es el N (1-10). Lo limpia `leerAjustesPorNivel`. */
+  ajustesPorNivel: z
+    .record(
+      z.string().regex(/^(10|[1-9])$/),
+      z.object({
+        workoutId: z.number().int().positive().nullable().optional(),
+        titulo: z.string().max(2000).nullable().optional(),
+        duracionS: DURACION_PEDIDA.nullable().optional(),
+        distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
+      }),
+    )
+    .nullable()
+    .optional(),
 });
 
 /**
@@ -275,6 +288,20 @@ const duplicarSchema = z.object({
   /** Con «Progresar»: lo que eligió en la tabla, semana × hueco origen. */
   elecciones: z
     .array(z.object({ semana: UUID, origen: UUID, workoutId: z.number().int().positive() }))
+    .max(MAX_SEMANAS_DUPLICAR * 40)
+    .optional(),
+  /** Lo que editó en la vista previa, semana × hueco origen. */
+  ediciones: z
+    .array(
+      z.object({
+        semana: UUID,
+        origen: z.string().min(1).max(80),
+        accion: z.enum(["igual", "texto", "quitar", "poner"]),
+        titulo: z.string().min(1).max(2000).nullable().optional(),
+        duracionS: DURACION_PEDIDA.nullable().optional(),
+        distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
+      }),
+    )
     .max(MAX_SEMANAS_DUPLICAR * 40)
     .optional(),
 });

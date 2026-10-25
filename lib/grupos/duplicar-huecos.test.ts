@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import {
+  edicionesPorSemana,
   eleccionesSiguenEnSuEscalera,
   enlacesDeLosTextos,
   filaDeHuecoNuevo,
@@ -105,6 +106,8 @@ describe("planDeDuplicarHuecos", () => {
       motivo: null,
       motivoDelTexto: null,
       porQue: null,
+      // Lo de cada nivel viaja con la copia (aquí, ninguno).
+      ajustesPorNivel: null,
     });
     // El orden del día se conserva (días dobles).
     expect(plan.destinos[1]!.nuevos.map((h) => [h.origenId, h.orden])).toEqual([
@@ -801,5 +804,89 @@ describe("«Progresar» un texto por SU SERIE: meseta y racha antes que las regl
     expect(porId(p, 1).get("vie")).toMatchObject({ titulo: "Carrera\n40'Z1", motivoDelTexto: "descarga", porQue: "regla" });
     const sin = porId(plan([semanas[4]!], false));
     expect(sin.get("vie")).toMatchObject({ titulo: "Carrera\n40'Z1", motivoDelTexto: "rodaje_corto", porQue: "regla" });
+  });
+});
+
+describe("planDeDuplicarHuecos — lo que él edita en la vista previa", () => {
+  const texto = hueco({
+    id: "t1",
+    dia: 1,
+    workoutId: null,
+    familyId: null,
+    peldano: null,
+    nivelRef: null,
+    titulo: "Carrera\n40'Z1",
+    fijado: true,
+    duracionPedidaS: 2400,
+    carreraId: null,
+  });
+  const peldano = hueco({ id: "p1", dia: 3 });
+  const base = {
+    origen: ORIGEN,
+    huecosDelOrigen: [texto, peldano],
+    destinos: [S2, S3],
+    existentes: new Map(),
+    hoy: HOY_ANTES,
+    sustituir: false,
+    // La «progresión» de prueba: el texto sube a 45'.
+    progresarTexto: () => ({ tipo: "texto" as const, titulo: "Carrera\n45'Z1", duracionPedidaS: 2700, distanciaPedidaM: null, motivo: "racha" as const, cambia: true }),
+  };
+
+  it("«Igual» la deja como la semana de origen; «Quitar» no la deja entrar y la enseña tachada; solo en SU semana", () => {
+    const plan = planDeDuplicarHuecos({
+      ...base,
+      ediciones: edicionesPorSemana([
+        { semana: "s2", origen: "t1", accion: "igual" },
+        { semana: "s2", origen: "p1", accion: "quitar" },
+      ]),
+    });
+    const [s2, s3] = plan.destinos;
+    expect(s2!.nuevos.map((n) => [n.origenId, n.titulo, n.duracionPedidaS, n.editado])).toEqual([["t1", "Carrera\n40'Z1", 2400, "igual"]]);
+    expect(s2!.fuera!.map((n) => n.origenId)).toEqual(["p1"]);
+    expect(s3!.nuevos.map((n) => [n.origenId, n.titulo ?? n.workoutId])).toEqual([
+      ["t1", "Carrera\n45'Z1"],
+      ["p1", 501],
+    ]);
+    const lineas = lineasDelDestino(s2!, () => null, new Map());
+    expect(lineas.map((l) => [l.sourceId, l.fuera ?? false, l.editado ?? null])).toEqual([
+      ["t1", false, "igual"],
+      ["p1", true, null],
+    ]);
+  });
+
+  it("«Texto»: otro texto (deja de ser de la biblioteca), otra duración; lo que no dice, lo que llevaba", () => {
+    const plan = planDeDuplicarHuecos({
+      ...base,
+      ediciones: edicionesPorSemana([
+        { semana: "s2", origen: "t1", accion: "texto", duracionS: 3120 },
+        { semana: "s2", origen: "p1", accion: "texto", titulo: "8x1' Z5" },
+      ]),
+    });
+    const n = plan.destinos[0]!.nuevos;
+    expect(n[0]).toMatchObject({ titulo: "Carrera\n45'Z1", duracionPedidaS: 3120, editado: "texto", porQue: null });
+    expect(n[1]).toMatchObject({ titulo: "8x1' Z5", workoutId: null, familyId: null, peldano: null, editado: "texto" });
+  });
+
+  it("la huella cambia con lo editado: lo que se enseñó es lo que se escribe", () => {
+    const sin = planDeDuplicarHuecos(base);
+    const con = planDeDuplicarHuecos({ ...base, ediciones: edicionesPorSemana([{ semana: "s2", origen: "p1", accion: "quitar" }]) });
+    expect(con.huella).not.toBe(sin.huella);
+    expect(con.crea).toBe(sin.crea - 1);
+  });
+
+  it("las ediciones malformadas no cuentan", () => {
+    const m = edicionesPorSemana([
+      { semana: "s2", origen: "t1", accion: "borrar" as never },
+      { semana: "s2", origen: "t1", accion: "texto", titulo: "   " },
+    ]);
+    expect(m.size).toBe(0);
+  });
+
+  it("lo de cada nivel viaja con la copia (y a la fila nueva)", () => {
+    const conAjuste = hueco({ ajustesPorNivel: { "3": { workoutId: 301 } } });
+    const plan = planDeDuplicarHuecos({ ...base, huecosDelOrigen: [conAjuste], destinos: [S2] });
+    const n = plan.destinos[0]!.nuevos[0]!;
+    expect(n.ajustesPorNivel).toEqual({ "3": { workoutId: 301 } });
+    expect(filaDeHuecoNuevo("plan", n)).toMatchObject({ ajustes_por_nivel: { "3": { workoutId: 301 } } });
   });
 });

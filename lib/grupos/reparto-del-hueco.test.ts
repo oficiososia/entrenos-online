@@ -5,6 +5,7 @@ import {
   borradorDeHueco,
   cambiosDelBorrador,
   peldanosDelHueco,
+  peldanosDelNivel,
   repartoDelHueco,
   semanaYDiaDeFecha,
   type BorradorDelHueco,
@@ -184,5 +185,56 @@ describe("semanaYDiaDeFecha", () => {
     expect(semanaYDiaDeFecha("2026-11-02", SEMANAS)).toEqual({ microcycleId: "s1", dia: 1 });
     expect(semanaYDiaDeFecha("2026-11-15", SEMANAS)).toEqual({ microcycleId: "s2", dia: 7 });
     expect(semanaYDiaDeFecha("2026-11-16", SEMANAS)).toBeNull();
+  });
+});
+
+describe("repartoDelHueco — lo de UN nivel (ajustesPorNivel)", () => {
+  const b = borradorDeHueco(HUECO);
+
+  it("otro peldaño solo para ese nivel: los demás siguen con la escalera", () => {
+    const filas = repartoDelHueco({ ...b, ajustesPorNivel: { "3": { workoutId: 301 } } }, DATOS);
+    expect(filas.map((f) => [f.nombre, f.workoutId, f.ajustado])).toEqual([
+      ["Ana", 803, false],
+      ["Luis", 301, true],
+      ["Marta", 503, false],
+    ]);
+    expect(filas[1]!.peldano).toBe("peldaño 1/4 · N3");
+  });
+
+  it("la duración y la distancia de ese nivel mandan sobre las del hueco", () => {
+    const filas = repartoDelHueco({ ...b, duracionPedidaS: 4500, ajustesPorNivel: { "8": { duracionS: 3600, distanciaM: 9000 } } }, DATOS);
+    expect(filas.map((f) => [f.duracionS, f.metros])).toEqual([
+      [3600, 9000],
+      [4500, null],
+      [4500, null],
+    ]);
+  });
+
+  it("gana sobre «fijado» y sobre el texto del hueco", () => {
+    const fijado = repartoDelHueco({ ...b, fijado: true, ajustesPorNivel: { "3": { workoutId: 302 } } }, DATOS);
+    expect(fijado.map((f) => f.workoutId)).toEqual([503, 302, 503]);
+    const texto = repartoDelHueco(
+      { ...b, workoutId: null, familyId: null, peldano: null, titulo: "50' Z1", ajustesPorNivel: { "3": { titulo: "40' Z1" } } },
+      DATOS,
+    );
+    expect(texto.map((f) => f.sesion)).toEqual(["50' Z1", "40' Z1", "50' Z1"]);
+  });
+
+  it("se guarda solo si cambió, y null los quita", () => {
+    const con = { ...b, ajustesPorNivel: { "3": { workoutId: 301 } } };
+    const c = cambiosDelBorrador(b, con, SEMANAS);
+    expect(c.ok && c.cambios.ajustesPorNivel).toEqual({ "3": { workoutId: 301 } });
+    const igual = cambiosDelBorrador(con, { ...con, ajustesPorNivel: { "3": { workoutId: 301 } } }, SEMANAS);
+    expect(igual.ok && igual.hay).toBe(false);
+    const quitar = cambiosDelBorrador(con, { ...con, ajustesPorNivel: null }, SEMANAS);
+    expect(quitar.ok && quitar.cambios.ajustesPorNivel).toBeNull();
+  });
+});
+
+describe("peldanosDelNivel", () => {
+  it("la escalera del hueco en OTRO nivel (lo que se le puede dar a ese nivel)", () => {
+    expect(peldanosDelNivel(borradorDeHueco(HUECO), DATOS, 3).map((x) => x.workoutId)).toEqual([301, 302, 303, 304]);
+    expect(peldanosDelNivel(borradorDeHueco(HUECO), DATOS, 7)).toEqual([]);
+    expect(peldanosDelNivel({ familyId: null, workoutId: null }, DATOS, 3)).toEqual([]);
   });
 });

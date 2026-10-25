@@ -72,6 +72,9 @@ import {
   anotarSinDuracionPedida,
   anotarSinMarcoEditado,
   anotarSinTipoSesion,
+  anotarSinAjustesPorNivel,
+  faltanLosAjustesPorNivel,
+  sinAjustesPorNivel,
   faltaElTipoSesion,
   sinTipoSesion,
   cargarParaAplicar,
@@ -90,6 +93,11 @@ import { marcoEditadoSchema, type MarcoEditado } from "@/lib/workouts/marco-edit
 import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
 import { tipoSeguroAlPoner } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
+import { leerAjustesPorNivel, type AjustesPorNivel } from "./ajustes-por-nivel";
+
+/** Guardar un ajuste por nivel sin su columna: lo que falta, dicho. */
+export const MENSAJE_FALTAN_AJUSTES_POR_NIVEL =
+  "Para guardar lo de cada nivel falta aplicar la migración 20261025200000_ajustes_por_nivel_en_huecos.";
 
 export type Resultado<T = null> = { ok: true; data: T } | { ok: false; error: string };
 
@@ -535,6 +543,8 @@ export interface CambiosDeHueco {
   disciplina?: string;
   /** La zona de un hueco sin entreno. */
   zona?: string | null;
+  /** Lo corregido a cada nivel (`ajustes-por-nivel.ts`); null = quitarlos todos. */
+  ajustesPorNivel?: AjustesPorNivel | null;
 }
 
 const DISCIPLINAS_DEL_HUECO = new Set(["natacion", "ciclismo", "carrera", "gimnasio"]);
@@ -599,6 +609,10 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     patch.distancia_pedida_m = d;
   }
   if (c.tipoSesion !== undefined && !sinTipoSesion(supabase)) patch.tipo_sesion = c.tipoSesion;
+  if (c.ajustesPorNivel !== undefined) {
+    if (sinAjustesPorNivel(supabase)) return { ok: false, error: MENSAJE_FALTAN_AJUSTES_POR_NIVEL };
+    patch.ajustes_por_nivel = leerAjustesPorNivel(c.ajustesPorNivel);
+  }
   if (c.fijado != null && !c.sinEntreno) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
@@ -625,6 +639,10 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     anotarSinTipoSesion(supabase);
     delete patch.tipo_sesion;
     res = await actualizar(llevaDuracion && sinDuracionPedida(supabase) ? sinLaDuracion() : patch);
+  }
+  if ("ajustes_por_nivel" in patch && faltanLosAjustesPorNivel(res.error)) {
+    anotarSinAjustesPorNivel(supabase);
+    return { ok: false, error: MENSAJE_FALTAN_AJUSTES_POR_NIVEL };
   }
   if (llevaDuracion && faltaLaDuracionPedida(res.error)) {
     anotarSinDuracionPedida(supabase);

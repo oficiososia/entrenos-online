@@ -45,6 +45,12 @@
  *   (`elecciones`, en la MISMA tabla, `TablaDePeldanos`); lo que elige manda en
  *   esa casilla y las semanas de carga siguientes del bloque siguen desde ahí.
  *   Los de máquina solo entran eligiéndolos. Su elección es parte de la huella.
+ * · Y CADA COPIA SE EDITA EN LA VISTA PREVIA (25-oct-2026: «que pueda editar
+ *   fácil lo que proponemos»): `ediciones`, semana × hueco origen, la deja
+ *   como la semana de origen («igual»), con otro texto, duración o distancia
+ *   («texto»), o la quita («quitar»: no entra, y la vista previa la enseña
+ *   tachada para volver a ponerla). Va después de la progresión: lo que él
+ *   edita manda. Es parte de la huella.
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
@@ -77,6 +83,7 @@ import {
 import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type SesionDeTexto } from "@/lib/periodization/progresar-por-tendencia";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
+import type { AjustesPorNivel } from "./ajustes-por-nivel";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
 /** Una semana del plan del grupo. */
@@ -189,6 +196,90 @@ export interface HuecoNuevoDeCopia {
   motivoDelTexto?: MotivoDelTexto | MotivoDeTendencia | null;
   /** Un hueco de TEXTO con «Progresar»: quién lo decidió, en una palabra (la vista previa); null = no se le preguntó. */
   porQue?: PorQueDelTexto | null;
+  /** Lo corregido por nivel en el hueco de origen (se copia con él); null/ausente = ninguno. */
+  ajustesPorNivel?: AjustesPorNivel | null;
+  /** Lo editó él en la vista previa (`ediciones`); null/ausente = la propuesta. */
+  editado?: AccionDeLaCopia | null;
+}
+
+/** Lo que él hace con una copia en la vista previa. */
+export type AccionDeLaCopia =
+  /** Como en la semana de origen, sin progresar. */
+  | "igual"
+  /** Con otro texto, duración o distancia (deja de ser de la biblioteca si cambia el texto). */
+  | "texto"
+  /** No entra. */
+  | "quitar"
+  /** Entra aunque la propuesta de volumen la quitaba (o la sesión nueva que propone). */
+  | "poner";
+
+/** Una edición de la vista previa: semana destino × hueco origen. */
+export interface EdicionDeLaCopia {
+  /** `microcycles.id` de la semana destino. */
+  semana: string;
+  /** El hueco ORIGEN. */
+  origen: string;
+  accion: AccionDeLaCopia;
+  /** Con «texto»: el texto nuevo (ausente = el que lleva). */
+  titulo?: string | null;
+  /** Con «texto»: la duración (s) y la distancia (m); ausente = las que lleva, null = quitarla. */
+  duracionS?: number | null;
+  distanciaM?: number | null;
+}
+
+/** Las ediciones de la vista previa: semana destino → hueco origen → edición. */
+export type EdicionesDelGrupo = ReadonlyMap<string, ReadonlyMap<string, EdicionDeLaCopia>>;
+
+/** ⚠️ Tope de ediciones por petición (doce semanas de una semana muy llena). */
+const MAX_EDICIONES = 12 * 40;
+
+/** Las ediciones de la petición, por semana y hueco (la última manda; las malformadas fuera). PURA. */
+export function edicionesPorSemana(ediciones: readonly EdicionDeLaCopia[] | undefined): Map<string, Map<string, EdicionDeLaCopia>> {
+  const out = new Map<string, Map<string, EdicionDeLaCopia>>();
+  for (const e of (ediciones ?? []).slice(0, MAX_EDICIONES)) {
+    if (!e || typeof e.semana !== "string" || typeof e.origen !== "string") continue;
+    if (e.accion !== "igual" && e.accion !== "texto" && e.accion !== "quitar" && e.accion !== "poner") continue;
+    if (e.accion === "texto" && e.titulo != null && !e.titulo.trim()) continue;
+    const m = out.get(e.semana) ?? new Map<string, EdicionDeLaCopia>();
+    m.set(e.origen, e);
+    out.set(e.semana, m);
+  }
+  return out;
+}
+
+/**
+ * Una copia con su edición aplicada (null = «quitar»: no entra). `h` es el
+ * hueco de ORIGEN («igual» vuelve a él). PURA.
+ */
+export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: EdicionDeLaCopia | undefined): HuecoNuevoDeCopia | null {
+  if (!e || e.accion === "poner") return n;
+  if (e.accion === "quitar") return null;
+  if (e.accion === "igual") {
+    return {
+      ...n,
+      familyId: h.familyId,
+      peldano: h.peldano,
+      workoutId: h.workoutId,
+      nivelRef: h.nivelRef,
+      titulo: h.titulo,
+      duracionPedidaS: h.duracionPedidaS ?? null,
+      distanciaPedidaM: h.distanciaPedidaM ?? null,
+      motivo: null,
+      motivoDelTexto: null,
+      porQue: null,
+      editado: "igual",
+    };
+  }
+  const titulo = e.titulo != null ? e.titulo.trim() : null;
+  const cambiaTexto = titulo != null && titulo !== (n.titulo ?? "").trim();
+  return {
+    ...n,
+    ...(cambiaTexto ? { titulo, workoutId: null, familyId: null, peldano: null, nivelRef: null, motivo: null } : {}),
+    duracionPedidaS: e.duracionS !== undefined ? e.duracionS : (n.duracionPedidaS ?? null),
+    distanciaPedidaM: e.distanciaM !== undefined ? e.distanciaM : (n.distanciaPedidaM ?? null),
+    porQue: null,
+    editado: "texto",
+  };
 }
 
 /** Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha) o las reglas. */
@@ -231,6 +322,8 @@ export interface DestinoDelDuplicado {
   chocan: number;
   /** Copias que cambiaron de peldaño (por `elegirPeldano`). */
   progresados: number;
+  /** Las que entrarían pero él quitó en la vista previa (para volver a ponerlas). */
+  fuera?: HuecoNuevoDeCopia[];
 }
 
 export interface PlanDeDuplicado {
@@ -299,6 +392,8 @@ export function planDeDuplicarHuecos(args: {
   referenciaEnPeldano?: (hueco: HuecoDelGrupo, peldano: number) => number | null;
   /** La progresión de los huecos de TEXTO (opcional, `progresionDeTextosDelGrupo`). Sin ella, se copian igual. */
   progresarTexto?: ProgresarTextoDelHueco;
+  /** Lo que él editó en la vista previa (`edicionesPorSemana`): manda sobre todo lo anterior. */
+  ediciones?: EdicionesDelGrupo;
 }): PlanDeDuplicado {
   const origen = [...args.huecosDelOrigen]
     .filter((h) => !h.borrado)
@@ -321,7 +416,7 @@ export function planDeDuplicarHuecos(args: {
       quitables: quitables.length,
       cambiosIndividuales: conservados.reduce((n, h) => n + cambiosDe(h.id), 0),
     };
-    const nada = { conservados: [], nuevos: [], aQuitar: [], saltadosPorPasados: 0, chocan: 0, progresados: 0 };
+    const nada = { conservados: [], nuevos: [], aQuitar: [], saltadosPorPasados: 0, chocan: 0, progresados: 0, fuera: [] };
     if (domingo < args.hoy) {
       return { ...base, ...nada, estado: "pasada", quitables: 0, cambiosIndividuales: 0 };
     }
@@ -331,6 +426,8 @@ export function planDeDuplicarHuecos(args: {
 
     const destino: SemanaDestino = { ...semana, pasos: i + 1 };
     const nuevos: HuecoNuevoDeCopia[] = [];
+    const fuera: HuecoNuevoDeCopia[] = [];
+    const edicionesDeLaSemana = args.ediciones?.get(semana.id);
     // Cada hueco que se queda «se come» una copia de su día y su disciplina.
     const libres = [...conservados];
     let saltadosPorPasados = 0;
@@ -396,7 +493,7 @@ export function planDeDuplicarHuecos(args: {
           }
         }
       }
-      nuevos.push({
+      const copia: HuecoNuevoDeCopia = {
         origenId: h.id,
         microcycleId: semana.id,
         dia: h.dia,
@@ -419,7 +516,12 @@ export function planDeDuplicarHuecos(args: {
         motivo,
         motivoDelTexto,
         porQue,
-      });
+        ajustesPorNivel: h.ajustesPorNivel ?? null,
+      };
+      // ── LO QUE ÉL EDITÓ EN LA VISTA PREVIA ── (manda)
+      const editada = aplicarEdicion(copia, h, edicionesDeLaSemana?.get(h.id));
+      if (editada) nuevos.push(editada);
+      else fuera.push(copia);
     }
     return {
       ...base,
@@ -430,6 +532,7 @@ export function planDeDuplicarHuecos(args: {
       saltadosPorPasados,
       chocan,
       progresados,
+      fuera,
     };
   });
 
@@ -471,8 +574,10 @@ export function huellaDelPlan(plan: Pick<PlanDeDuplicado, "origen" | "destinos">
           // Un texto que sube cambia también lo que dura.
           n.duracionPedidaS ?? null,
           n.distanciaPedidaM ?? null,
+          n.editado ?? null,
         ]),
         [...d.aQuitar].sort(),
+        (d.fuera ?? []).map((n) => n.origenId).sort(),
         [...d.conservados].sort(),
       ]),
     ]),
@@ -622,13 +727,13 @@ export function eleccionesSiguenEnSuEscalera(
  * entreno y no se elige. PURA.
  */
 export function lineasDelDestino(
-  d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos">,
+  d: Pick<DestinoDelDuplicado, "weekStart" | "nuevos"> & { fuera?: readonly HuecoNuevoDeCopia[] },
   /** La clave (en `EscalerasParaElegir`) de la escalera del hueco origen; null = sin escalera. */
   claveDeEscalera: (origenId: string) => string | null,
   /** El texto de cada entreno (`workouts.description`). */
   textos: ReadonlyMap<number, string>,
 ): LineaDeProyeccion[] {
-  return d.nuevos.map((n) => {
+  const linea = (n: HuecoNuevoDeCopia, fuera: boolean): LineaDeProyeccion => {
     const escalera = seEligePeldano(n) && n.workoutId != null ? claveDeEscalera(n.origenId) : null;
     const texto = n.workoutId != null ? textos.get(n.workoutId) || null : null;
     return {
@@ -639,8 +744,19 @@ export function lineasDelDestino(
       escalera,
       titulo: escalera == null ? (texto ?? n.titulo) : null,
       ...(n.porQue ? { porQue: n.porQue } : {}),
+      // Lo que la vista previa necesita para editarla en el sitio.
+      disciplina: n.disciplina,
+      texto: texto ?? n.titulo,
+      duracionS: n.duracionPedidaS ?? null,
+      distanciaM: n.distanciaPedidaM ?? null,
+      ...(n.editado ? { editado: n.editado } : {}),
+      ...(fuera ? { fuera: true } : {}),
     };
-  });
+  };
+  // Las quitadas, tachadas en su sitio (por día y orden), para volver a ponerlas.
+  return [...d.nuevos.map((n) => [n, false] as const), ...(d.fuera ?? []).map((n) => [n, true] as const)]
+    .sort(([a], [b]) => a.dia - b.dia || a.orden - b.orden)
+    .map(([n, fuera]) => linea(n, fuera));
 }
 
 /** ¿Un hueco fijado (de texto, o enlazado) cuya copia sube? La tabla lo enseña sin la marca «fijado». */
@@ -927,5 +1043,7 @@ export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<s
     // Solo si lo lleva: leído de un hueco, la columna existe (`leerHuecosDelGrupo`
     // no la pide si falta, y entonces el hueco llega sin tipo).
     ...(h.tipoSesion != null ? { tipo_sesion: h.tipoSesion } : {}),
+    // Lo de cada nivel, igual (sin su migración el hueco leído no lo trae).
+    ...(h.ajustesPorNivel != null ? { ajustes_por_nivel: h.ajustesPorNivel } : {}),
   };
 }
