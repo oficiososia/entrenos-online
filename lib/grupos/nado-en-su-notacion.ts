@@ -1,0 +1,752 @@
+/**
+ * nado-en-su-notacion.ts — un nado escrito en SU NOTACIÓN (la de sus
+ * TrainingPeaks: una línea por bloque, «8x50/10" 25PMD-25prog»), MEDIDO y
+ * COMPROBADO en código, y escalado a otro nivel sin romper su reparto. Puro:
+ * sin BD ni LLM. Juicio del coordinador del 26-oct-2026: «el fallo no es el
+ * prompt, es el formato de salida» — swim-pro devolvía segmentos que reescribía
+ * `stringifyStructure`, que no sabe escribir un reparto dentro de una
+ * repetición; troceaba en 12 bloques y perdía sus PROG.
+ *
+ * ── LO QUE SE COMPRUEBA (en código, no en el prompt) ────────────────────────
+ *   · cada línea la MIDE el lector (`parseWorkoutDescription`, línea a línea):
+ *     una que no da metros es una línea que no llega al reloj. NO se exige
+ *     `parsed` al texto entero: el lector deja `partial` 5 de sus 6 nados del
+ *     26-oct («50Z1-25BZ», «25 sensaciones - 25 Z1»), y esa vara tumbaría su
+ *     propia notación;
+ *   · los metros medidos, a ±`TOLERANCIA_DE_VOLUMEN` de los del hueco;
+ *   · la zona de más metros es la del hueco, y nada ESCRITO por encima en suave;
+ *   · ni una palabra fuera de SU glosario (`vocabulario-natacion.ts`, cada sigla
+ *     dictada por él con su fecha): sin prosa;
+ *   · bloques y trozo más largo dentro del rango de SUS nados de esa función
+ *     (`rangoDeSusNados`, de los ejemplos);
+ *   · su material: metros con material ±`MATERIAL_TOLERANCIA` de los suyos,
+ *     palas como mucho `PALAS_MAXIMO`;
+ *   · de sus piezas (PROG, OND, M/BZ/ESP, DESC, REM…), al menos la mitad;
+ *   · ni c7 ni apneas, ni respirar de lado con tubo (`alternativas-del-hueco.ts`);
+ *   · el reparto de dentro de una repetición suma su dosis (`repartoQueNoCuadra`).
+ *
+ * ── POR NIVEL ───────────────────────────────────────────────────────────────
+ * Se cambian las REPETICIONES («8x50» → «6x50»: su reparto interno, «25PMD-25prog»,
+ * sigue valiendo) y, en un trozo suelto, sus metros con su grano. Las
+ * repeticiones pares siguen pares.
+ *
+ * Lo usan `lib/ai/swim/nado-en-su-notacion.ts` (el escritor de swim-pro) y
+ * `alternativas-del-hueco-queries.ts`.
+ */
+
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { summarizeWorkload } from "@/lib/workouts/progression";
+import type { Step } from "@/lib/workouts/structure";
+import { bloquesDeLaLinea, cicloDelBloque, repartoQueNoCuadra, rotacionesDe, type BloqueEnSuNotacion } from "@/lib/workouts/bloques-en-su-notacion";
+import { SWIM_MARK_PATTERNS, SWIM_PHRASES, SWIM_VARIADO_RE, SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
+
+import { formasParaElHueco, granoAlEscalar, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
+import { TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
+
+/* -------------------------------------------------------------------------- */
+/* Parámetros                                                                   */
+/* -------------------------------------------------------------------------- */
+
+/** ⚠️ PARÁMETRO — cuánto pueden apartarse los metros con material de los suyos (el juicio del 26-oct). */
+export const MATERIAL_TOLERANCIA = 0.25;
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — el volumen en su zona de trabajo (Z3 o más) frente
+ * al suyo, −/+. Era ±15 % (la banda de `formasNuevas`); el juicio v2 del 26-oct:
+ * «la principal conserva su descanso exacto y su volumen en zona ±5 %».
+ */
+export const VOLUMEN_EN_ZONA_TOLERANCIA = 0.05;
+
+/** Los metros escritos en `zona` (línea a línea, con sus secciones). PURA. */
+export function metrosEnLaZona(texto: string, zona: string): number {
+  let total = 0;
+  let k = 1;
+  for (const linea of lineasDe(texto)) {
+    if (/^-{3,}\s*$/.test(linea)) {
+      k = 1;
+      continue;
+    }
+    const mult = /^(\d+)\s*[xX]\s*$/.exec(linea);
+    if (mult) {
+      k = Number(mult[1]);
+      continue;
+    }
+    // «Nado 2.500 m: 10x100 Z3»: si no se lee, lo que va tras los dos puntos.
+    let p = parseWorkoutDescription(linea, "natacion");
+    if (!p.structure && linea.includes(":")) p = parseWorkoutDescription(linea.slice(linea.indexOf(":") + 1), "natacion");
+    // Y «10x100 Z3 r20"» (la zona separada, el descanso sin «=»): se junta para el lector.
+    if (!p.structure) {
+      const junta = linea.slice(linea.indexOf(":") + 1).replace(/(\d)\s+(Z\d)/gi, "$1$2").replace(/\br(\d+)/gi, "r=$1");
+      p = parseWorkoutDescription(junta, "natacion");
+    }
+    if (!p.structure) continue;
+    total += (volumenEnZona(p.structure.steps ?? [], zona) || 0) * k;
+  }
+  return total;
+}
+
+function volumenEnZona(steps: readonly Step[], zona: string, k = 1): number {
+  let m = 0;
+  for (const x of steps) {
+    if (x.type === "repeat") m += volumenEnZona(x.children ?? [], zona, k * Math.max(1, x.reps ?? 1));
+    else if (x.type === "interval" && x.distance_m && x.target?.zone === zona) m += x.distance_m * k;
+  }
+  return m;
+}
+
+/** ⚠️ PARÁMETRO DE DOCTRINA — palas, como mucho esta parte de la sesión (guías de entrenadores [O]). */
+export const PALAS_MAXIMO = 0.3;
+
+/** ⚠️ PARÁMETRO — de sus piezas, la parte que tiene que seguir (variedad, no copia). */
+export const PIEZAS_MINIMAS = 0.5;
+
+/**
+ * ⚠️ PARÁMETRO — el rango de bloques y el trozo más largo cuando no hay
+ * ejemplos suyos que medir. Medido el 26-oct en sus 910 nados de 2.000-3.600 m
+ * (`corpus_sesiones`): bloques con salida P10-P90 = 2-5, trozo más largo
+ * P10-P90 = 200-600 m (todas las zonas mezcladas). Sus nados del 26-oct, ya en
+ * líneas, tienen 5-9.
+ */
+export const RANGO_POR_DEFECTO: Readonly<RangoDeSusNados> = Object.freeze({ bloques: [3, 9] as const, trozoMaximo: 600 });
+
+/**
+ * Palabras de su notación que no son siglas del glosario pero sí estructura:
+ * `PROG` (progresivo, «PROG 1-3»), `X` (la parte del «25X-25Z1»), `CL` (ciclos,
+ * `SWIM_CYCLE_RE`), `R` (descanso), y la `x` de las repeticiones.
+ */
+const ESTRUCTURA = new Set(["PROG", "X", "CL", "R", "Z"]);
+
+/* -------------------------------------------------------------------------- */
+/* Medir                                                                        */
+/* -------------------------------------------------------------------------- */
+
+export interface RangoDeSusNados {
+  /** Bloques (líneas con metros), mínimo y máximo. */
+  bloques: readonly [number, number];
+  /** El trozo más largo que se acepta (m). */
+  trozoMaximo: number;
+}
+
+export interface MedidaEnSuNotacion {
+  /** Metros, línea a línea (las secciones «2x … -----» multiplican). */
+  metros: number;
+  /** Líneas con metros. */
+  bloques: number;
+  /** Las líneas que el lector no mide (no llegarían al reloj). */
+  sinMedir: string[];
+  /** El trozo más largo (m). */
+  trozoMaximo: number;
+  /** Metros de las líneas con material, y de las de palas. */
+  metrosConMaterial: number;
+  metrosConPalas: number;
+  /** La zona de más metros. */
+  zona: string | null;
+}
+
+const SEPARADOR = /^-{3,}\s*$/;
+const MULTIPLICADOR = /^(\d+)\s*[xX]\s*$/;
+/** Un trozo con su salida: «8x75/15"», «200/20"» (la medida del corpus del 26-oct). */
+const TROZO_CON_SALIDA = /(?<![\d,.])(?:\d+\s*[xX]\s*)?(\d{2,4})\s*\/\s*\d/g;
+
+/** Los metros de UNA línea, como los lee el lector (null si no la mide). PURA. */
+export function metrosDeLaLinea(linea: string): number | null {
+  const p = parseWorkoutDescription(linea, "natacion");
+  if (!p.structure || p.status === "unparsed") return null;
+  const m = summarizeWorkload(p.structure).total_distance_m;
+  return m > 0 ? m : null;
+}
+
+/** El trozo de una línea: «8x50/10"…» → 50; «200 Z1» → 200. PURA. */
+function trozoDeLaLinea(linea: string): number | null {
+  const m = /^(?:\d+\s*[xX]\s*)?(\d{2,4})(?=\s*(?:\/|Z\d|[A-Za-zÁ-ú]|$))/i.exec(linea.trim());
+  return m ? Number(m[1]) : null;
+}
+
+/** Metros de los pasos con material, y con palas (las repeticiones multiplican). PURA. */
+function metrosConEquipo(steps: readonly Step[], k = 1): { todo: number; palas: number } {
+  let todo = 0;
+  let palas = 0;
+  for (const x of steps) {
+    if (x.type === "repeat") {
+      const r = metrosConEquipo(x.children ?? [], k * Math.max(1, x.reps ?? 1));
+      todo += r.todo;
+      palas += r.palas;
+    } else if (x.type === "interval" && x.distance_m && (x.equipment?.length ?? 0) > 0) {
+      todo += x.distance_m * k;
+      if (x.equipment!.includes("palas")) palas += x.distance_m * k;
+    }
+  }
+  return { todo, palas };
+}
+
+/** Las líneas de un nado, sin la cabecera «Natación». PURA. */
+export function lineasDe(texto: string): string[] {
+  const ls = texto.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  if (ls.length > 0 && /^nataci[oó]n\b/i.test(ls[0]!) && !/\d/.test(ls[0]!)) ls.shift();
+  return ls;
+}
+
+/** Mide un nado en su notación, línea a línea; una línea sin zona es de `zonaPorDefecto` (la del hueco). PURA. */
+export function medirEnSuNotacion(texto: string, zonaPorDefecto: string | null = null): MedidaEnSuNotacion {
+  let metros = 0;
+  let bloques = 0;
+  let trozoMaximo = 0;
+  let metrosConMaterial = 0;
+  let metrosConPalas = 0;
+  const sinMedir: string[] = [];
+  const porZona = new Map<string, number>();
+  let k = 1;
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea)) {
+      k = 1;
+      continue;
+    }
+    const mult = MULTIPLICADOR.exec(linea);
+    if (mult) {
+      k = Number(mult[1]);
+      continue;
+    }
+    const m = metrosDeLaLinea(linea);
+    if (m == null) {
+      sinMedir.push(linea);
+      continue;
+    }
+    // Un bloque es un trozo con su salida («8x75/15"», «200/20"»): en su TP van varios por línea.
+    const trozos = [...linea.matchAll(TROZO_CON_SALIDA)].map((x) => Number(x[1]));
+    bloques += Math.max(1, trozos.length);
+    metros += m * k;
+    trozoMaximo = Math.max(trozoMaximo, trozoDeLaLinea(linea) ?? 0, ...trozos);
+    const p = parseWorkoutDescription(linea, "natacion");
+    // El material, por PASOS del lector (su nado de TP va en una sola línea).
+    const eq = p.structure ? metrosConEquipo(p.structure.steps ?? []) : { todo: 0, palas: 0 };
+    metrosConMaterial += eq.todo * k;
+    metrosConPalas += eq.palas * k;
+    const z = (p.structure ? zonaConMasVolumen(p.structure) : null) ?? zonaPorDefecto;
+    if (z) porZona.set(z, (porZona.get(z) ?? 0) + m * k);
+  }
+  let zona: string | null = null;
+  for (const [z, v] of porZona) if (zona == null || v > porZona.get(zona)!) zona = z;
+  return { metros, bloques, sinMedir, trozoMaximo, metrosConMaterial, metrosConPalas, zona };
+}
+
+/** El rango de bloques y de trozo de SUS nados de esa función (P10-P90, con holgura de 1 bloque). PURA. */
+export function rangoDeSusNados(textos: readonly string[]): RangoDeSusNados {
+  const medidas = textos.map((t) => medirEnSuNotacion(t)).filter((m) => m.bloques > 0);
+  if (medidas.length < 3) return RANGO_POR_DEFECTO;
+  const pct = (xs: number[], q: number) => {
+    const s = [...xs].sort((a, b) => a - b);
+    return s[Math.min(s.length - 1, Math.max(0, Math.round(q * (s.length - 1))))]!;
+  };
+  const b = medidas.map((m) => m.bloques);
+  return {
+    bloques: [Math.max(1, pct(b, 0.1) - 1), pct(b, 0.9) + 1],
+    trozoMaximo: Math.max(...medidas.map((m) => m.trozoMaximo).filter((x) => x > 0), 100),
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sin prosa: solo su glosario                                                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Las palabras que NO son de su glosario (ni estructura): lo que delata prosa
+ * o una sigla inventada. Se quitan primero sus marcas de varias palabras
+ * (`SWIM_MARK_PATTERNS`, «MAT CRUZ», «variado»). PURA.
+ */
+export function palabrasFueraDeSuGlosario(texto: string): string[] {
+  // Sus marcas de VARIAS palabras primero («SUB OND», «MAT CRUZ», «recobro tocando agua», «variado en»).
+  let t = ` ${lineasDe(texto).join("\n")} `;
+  for (const re of [...SWIM_MARK_PATTERNS.filter((r) => /\\s/.test(r.source)), ...SWIM_PHRASES.map((p) => p.re), SWIM_VARIADO_RE]) {
+    t = t.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), " ");
+  }
+  const fuera = new Set<string>();
+  for (const m of t.matchAll(/[A-Za-zÁÉÍÓÚÑáéíóúñ]+/g)) {
+    const w = m[0].toUpperCase();
+    if (CODIGOS_SIN_CONFIRMAR.includes(w)) {
+      fuera.add(m[0]);
+      continue;
+    }
+    if (SWIM_VOCAB[w] || ESTRUCTURA.has(w)) continue;
+    // «Z1», «C3» y la «x» de las repeticiones van pegadas a números.
+    if (/^[ZC]$/.test(w)) continue;
+    // Sus marcas de UNA palabra, también pegadas a un número («25PMD»): se mira la palabra sola.
+    if (SWIM_MARK_PATTERNS.some((re) => new RegExp(re.source, "i").test(` ${w} `))) continue;
+    fuera.add(m[0]);
+  }
+  return [...fuera];
+}
+
+/**
+ * ⚠️ PARÁMETRO — siglas que están en el glosario pero cuyo significado NO está
+ * confirmado (el juicio del 26-oct: «VML» aparece en sus textos dentro de
+ * series —«100RESPC5/100VML», «4x150/15" AL VML»— y no sabemos qué es; el
+ * glosario la traduce como «virajes muy largos» sin dictado con fecha). No se
+ * ponen en lo generado hasta que él lo diga.
+ */
+export const CODIGOS_SIN_CONFIRMAR: readonly string[] = ["VML"];
+
+/* -------------------------------------------------------------------------- */
+/* Comprobar                                                                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * Lo que tumba un nado propuesto en su notación (vacío = vale). `original` es
+ * su nado del hueco; `rango`, el de sus nados de esa función. PURA.
+ */
+export function comprobarEnSuNotacion(
+  texto: string,
+  ctx: { funcion: FuncionDelNado; original: string; rango: RangoDeSusNados },
+): string[] {
+  const motivos: string[] = [];
+  const m = medirEnSuNotacion(texto, ctx.funcion.zona);
+  if (m.sinMedir.length > 0) motivos.push(`el lector no mide ${m.sinMedir.length === 1 ? "la línea" : "las líneas"} «${m.sinMedir.slice(0, 2).join("», «")}»`);
+  if (ctx.funcion.metros && Math.abs(m.metros - ctx.funcion.metros) / ctx.funcion.metros > TOLERANCIA_DE_VOLUMEN) {
+    motivos.push(`suma ${m.metros} m y son ${Math.round(ctx.funcion.metros)} (±${Math.round(TOLERANCIA_DE_VOLUMEN * 100)} %)`);
+  }
+  // En suave la zona es la de más metros; en una de trabajo (Z3+) la función la da su volumen en zona (abajo),
+  // porque el calentamiento y el resto en Z1 pueden sumar más metros que la serie.
+  if (ctx.funcion.zona === "Z1" && m.zona && m.zona !== ctx.funcion.zona) motivos.push(`la zona de más metros es ${m.zona}, no ${ctx.funcion.zona}`);
+  // El volumen EN su zona de trabajo es innegociable (en suave, la zona es casi toda la sesión y ya lo mide el total).
+  // Y en una zona de trabajo, su densidad: el mismo descanso y ±5 % de volumen en zona.
+  const densidad = densidadQueNoSeConserva(texto, ctx.original, ctx.funcion.zona);
+  if (densidad) motivos.push(densidad);
+  const alta = /Z(\d)/gi;
+  let max = 0;
+  for (const x of texto.matchAll(alta)) max = Math.max(max, Number(x[1]));
+  const z = Number(/Z(\d)/.exec(ctx.funcion.zona)?.[1] ?? 0);
+  if (z > 0 && max > z) motivos.push(`lleva trabajo escrito en Z${max} en un nado de ${ctx.funcion.zona}`);
+  const fuera = palabrasFueraDeSuGlosario(texto);
+  if (fuera.length > 0) motivos.push(`palabras que no son de su glosario: ${fuera.slice(0, 6).join(", ")}`);
+  if (m.bloques < ctx.rango.bloques[0] || m.bloques > ctx.rango.bloques[1]) {
+    motivos.push(`tiene ${m.bloques} bloques y los suyos de esta función tienen ${ctx.rango.bloques[0]}-${ctx.rango.bloques[1]}`);
+  }
+  if (m.trozoMaximo > ctx.rango.trozoMaximo) motivos.push(`un trozo de ${m.trozoMaximo} m, y los suyos llegan a ${ctx.rango.trozoMaximo}`);
+  const suyo = medirEnSuNotacion(ctx.original);
+  if (suyo.metrosConMaterial > 0) {
+    const d = Math.abs(m.metrosConMaterial - suyo.metrosConMaterial) / suyo.metrosConMaterial;
+    if (d > MATERIAL_TOLERANCIA) motivos.push(`${m.metrosConMaterial} m con material y los suyos son ${suyo.metrosConMaterial} (±${Math.round(MATERIAL_TOLERANCIA * 100)} %)`);
+  }
+  if (m.metros > 0 && m.metrosConPalas / m.metros > PALAS_MAXIMO) motivos.push(`palas en el ${Math.round((100 * m.metrosConPalas) / m.metros)} % (como mucho ${Math.round(PALAS_MAXIMO * 100)} %)`);
+  const suyas = piezasDe(ctx.original);
+  if (suyas.length > 0) {
+    const hay = new Set(piezasDe(texto));
+    const siguen = suyas.filter((p) => hay.has(p));
+    if (siguen.length < Math.ceil(suyas.length * PIEZAS_MINIMAS)) {
+      motivos.push(`de sus piezas (${suyas.join(", ")}) solo siguen ${siguen.length > 0 ? siguen.join(", ") : "ninguna"}`);
+    }
+  }
+  if (respiracionProhibida(texto)) motivos.push("pide respirar cada 7 o apneas");
+  // El reparto de dentro de una repetición suma su dosis (o un divisor): «1- 25 REM-25 Z1 1- 50 Z1» en 100, no.
+  for (const r of repartoQueNoCuadra(texto)) motivos.push(`el reparto no cuadra: ${r}`);
+  motivos.push(...incoherencias(texto));
+  return motivos;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Por nivel: repeticiones, no su reparto                                       */
+/* -------------------------------------------------------------------------- */
+
+/** Pone `n` en el número del bloque; una sola repetición se escribe como él, sin «1x» («300/20"»). PURA. */
+function conRepeticiones(linea: string, b: BloqueEnSuNotacion, n: number): string {
+  if (b.tipo === "repeticiones" && n === 1) {
+    const cabeza = /^\d+\s*[xX]\s*/.exec(linea.slice(b.numeroDesde));
+    if (cabeza) return linea.slice(0, b.numeroDesde) + linea.slice(b.numeroDesde + cabeza[0].length);
+  }
+  return linea.slice(0, b.numeroDesde) + String(n) + linea.slice(b.numeroHasta);
+}
+
+/**
+ * El nado a otro nivel con un factor, BLOQUE a BLOQUE (su TP pega la sesión
+ * entera en una línea: `bloquesDeLaLinea`): en un bloque con repeticiones
+ * cambian las REPETICIONES, en múltiplos de su ciclo (un «PROG 1-4» entre
+ * repeticiones, una rotación «2- A 2- B…»: `cicloDelBloque`) y pares en los
+ * trozos cortos si eran pares; en un trozo suelto, sus metros con su grano.
+ * Los multiplicadores de sección («2x»), los descansos y el reparto interno no
+ * se tocan. PURA.
+ */
+export function escalarEnSuNotacion(texto: string, factor: number, opciones: { pares?: boolean } = {}): string {
+  if (!(factor > 0) || Math.abs(factor - 1) < 0.02) return texto;
+  const out: string[] = [];
+  for (const l of texto.split(/\r?\n/)) {
+    const linea = l.trim();
+    if (!linea || SEPARADOR.test(linea) || MULTIPLICADOR.test(linea) || /^nataci[oó]n\s*$/i.test(linea)) {
+      out.push(l);
+      continue;
+    }
+    let nueva = linea;
+    // De derecha a izquierda, para que las posiciones sigan valiendo.
+    for (const b of bloquesDeLaLinea(linea).reverse()) {
+      let n: number;
+      if (b.tipo === "repeticiones") {
+        const ciclo = cicloDelBloque(b);
+        const multiplo = ciclo > 1 ? ciclo : opciones.pares !== false && b.dosis <= TROZO_CORTO_M && b.reps % 2 === 0 ? 2 : 1;
+        n = Math.max(multiplo, Math.round((b.reps * factor) / multiplo) * multiplo);
+      } else {
+        const g = granoAlEscalar(b.dosis);
+        n = Math.max(g, Math.round((b.dosis * factor) / g) * g);
+      }
+      nueva = conRepeticiones(nueva, b, n);
+    }
+    out.push(nueva);
+  }
+  return out.join("\n");
+}
+
+/** ⚠️ PARÁMETRO — cuánto puede apartarse un bloque del factor del nivel al escalar (relativo). */
+export const BLOQUE_FUERA_DEL_FACTOR = 0.5;
+
+/**
+ * El nado llevado lo más cerca posible de unos metros (el reparto por nivel y
+ * el ajuste de lo que propone swim-pro), TODOS sus bloques en proporción: cada
+ * bloque prueba los múltiplos de su paso (su ciclo, sus pares, el grano de un
+ * suelto) alrededor de lo proporcional, y gana la combinación que cae dentro
+ * de la tolerancia con los bloques más cerca del factor (el juicio v2: «escala
+ * solo el primer bloque»). Lo que gana se MIDE de verdad antes de darlo por
+ * bueno. Si ninguna cae dentro, la más cercana (`dentro: false`). PURA.
+ */
+export function aSusMetros(texto: string, objetivo: number, tolerancia: number = TOLERANCIA_DE_VOLUMEN): { texto: string; metros: number; dentro: boolean } {
+  const actuales = medirEnSuNotacion(texto).metros;
+  if (!(actuales > 0) || !(objetivo > 0)) return { texto, metros: actuales, dentro: false };
+  if (Math.abs(actuales - objetivo) / objetivo <= tolerancia && Math.abs(actuales - objetivo) / objetivo < 0.005) return { texto, metros: actuales, dentro: true };
+  const f = objetivo / actuales;
+  const lineas = texto.split(/\r?\n/);
+  type Pieza = { linea: number; b: BloqueEnSuNotacion; v: number; paso: number; unidad: number; opciones: number[] };
+  const piezas: Pieza[] = [];
+  let k = 1;
+  lineas.forEach((l, i) => {
+    const linea = l.trim();
+    if (SEPARADOR.test(linea)) return void (k = 1);
+    const mult = MULTIPLICADOR.exec(linea);
+    if (mult) return void (k = Number(mult[1]));
+    if (!linea || /^nataci[oó]n\s*$/i.test(linea)) return;
+    for (const b of bloquesDeLaLinea(l)) {
+      const rep = b.tipo === "repeticiones";
+      const v = rep ? b.reps : b.dosis;
+      const ciclo = rep ? cicloDelBloque(b) : 1;
+      const paso = rep ? (ciclo > 1 ? ciclo : b.dosis <= TROZO_CORTO_M && b.reps % 2 === 0 ? 2 : 1) : granoAlEscalar(b.dosis);
+      const t = (v * f) / paso;
+      // Ningún bloque se aparta del factor más que `BLOQUE_FUERA_DEL_FACTOR` (un «200/20"» no baja a «50/20"» para cuadrar).
+      const todas = [...new Set([Math.floor(t) - 1, Math.floor(t), Math.ceil(t), Math.ceil(t) + 1].map((x) => Math.max(1, x) * paso))];
+      const cerca = todas.filter((c) => Math.abs(c / v / f - 1) <= BLOQUE_FUERA_DEL_FACTOR);
+      const opciones = cerca.length > 0 ? cerca : [todas.reduce((a, c) => (Math.abs(c / v - f) < Math.abs(a / v - f) ? c : a))];
+      piezas.push({ linea: i, b, v, paso, unidad: (rep ? b.dosis : 1) * k, opciones });
+    }
+  });
+  if (piezas.length === 0) return { texto, metros: actuales, dentro: false };
+  // Si hay demasiadas combinaciones, solo el suelo y el techo de cada bloque.
+  if (piezas.reduce((p, x) => p * x.opciones.length, 1) > 60_000) {
+    for (const p of piezas) {
+      const t = (p.v * f) / p.paso;
+      p.opciones = [...new Set([Math.floor(t), Math.ceil(t)].map((x) => Math.max(1, x) * p.paso))];
+    }
+  }
+  const factibles: Array<{ elegidas: number[]; nota: number; total: number }> = [];
+  let cercana: { elegidas: number[]; d: number } = { elegidas: piezas.map((p) => p.v), d: Math.abs(actuales - objetivo) };
+  const elegidas: number[] = [];
+  const recorrer = (i: number, total: number, nota: number) => {
+    if (i === piezas.length) {
+      const d = Math.abs(total - objetivo);
+      if (d / objetivo <= tolerancia) factibles.push({ elegidas: [...elegidas], nota, total });
+      if (d < cercana.d) cercana = { elegidas: [...elegidas], d };
+      return;
+    }
+    const p = piezas[i]!;
+    for (const c of p.opciones) {
+      elegidas.push(c);
+      recorrer(i + 1, total + (c - p.v) * p.unidad, nota + (c / p.v - f) ** 2);
+      elegidas.pop();
+    }
+  };
+  recorrer(0, actuales, 0);
+  const componer = (valores: readonly number[]) => {
+    const nuevas = [...lineas];
+    // De derecha a izquierda dentro de cada línea, para que las posiciones sigan valiendo.
+    piezas
+      .map((p, i) => ({ p, c: valores[i]! }))
+      .sort((a, b) => a.p.linea - b.p.linea || b.p.b.numeroDesde - a.p.b.numeroDesde)
+      .forEach(({ p, c }) => {
+        const l = nuevas[p.linea]!;
+        nuevas[p.linea] = conRepeticiones(l, p.b, c);
+      });
+    return nuevas.join("\n");
+  };
+  factibles.sort((a, b) => a.nota - b.nota || Math.abs(a.total - objetivo) - Math.abs(b.total - objetivo));
+  for (const x of factibles.slice(0, 20)) {
+    const t = componer(x.elegidas);
+    const m = medirEnSuNotacion(t).metros;
+    if (Math.abs(m - objetivo) / objetivo <= tolerancia) return { texto: t, metros: m, dentro: true };
+  }
+  const t = componer(cercana.elegidas);
+  const m = medirEnSuNotacion(t).metros;
+  return { texto: t, metros: m, dentro: Math.abs(m - objetivo) / objetivo <= tolerancia };
+}
+
+/**
+ * ¿Un nado suyo (de su repertorio) sirve tal cual para el hueco? Su zona de más
+ * metros es la del hueco y el lector mide todas sus líneas (para poder
+ * repartirlo por nivel). Los metros y el techo ya los filtra `formasNuevas`. PURA.
+ */
+export function mismaFuncionEnSuNotacion(texto: string, f: Pick<FuncionDelNado, "zona">): boolean {
+  const m = medirEnSuNotacion(texto, f.zona);
+  if (!(m.metros > 0) || m.sinMedir.length > 0) return false;
+  return f.zona === "Z1" ? m.zona === f.zona : metrosEnLaZona(texto, f.zona) > 0;
+}
+
+/**
+ * ⚠️ PARÁMETRO — dos niveles cuyos pesos difieren más que esto no pueden
+ * recibir el mismo nado (el juicio v2 del 26-oct: «N3, N6 y N8 salen
+ * idénticos, todos con 2800 m»).
+ */
+export const NIVELES_DISTINTOS = 0.05;
+
+/**
+ * Su nado a cada nivel N1-N10: a SUS metros reales (los suyos × peso del
+ * nivel / peso del de referencia), bloque a bloque y sin romper sus ciclos
+ * (`aSusMetros`). Un nivel al que no se llega dentro de `tolerancia` sin
+ * romper un ciclo NO recibe el nado (null), y tampoco el que saldría igual que
+ * otro nivel de peso distinto. PURA.
+ */
+export function nadoPorNivel(
+  texto: string,
+  args: { nivel: number; pesos: ReadonlyMap<number, number>; zona?: string | null; tolerancia: number },
+): Array<{ nivel: number; texto: string | null }> {
+  const metros = medirEnSuNotacion(texto, args.zona ?? null).metros;
+  const pr = args.pesos.get(args.nivel);
+  const vistos = new Map<string, number>([[texto, pr ?? 1]]);
+  const out: Array<{ nivel: number; texto: string | null }> = [];
+  for (let n = 1; n <= 10; n++) {
+    if (n === args.nivel) {
+      out.push({ nivel: n, texto });
+      continue;
+    }
+    const pn = args.pesos.get(n);
+    if (!pr || !pn || !(metros > 0)) {
+      out.push({ nivel: n, texto: null });
+      continue;
+    }
+    const a = aSusMetros(texto, (metros * pn) / pr, args.tolerancia);
+    const igual = vistos.get(a.texto);
+    const repetido = igual != null && Math.abs(pn / igual - 1) > NIVELES_DISTINTOS;
+    if (!a.dentro || repetido) {
+      out.push({ nivel: n, texto: null });
+      continue;
+    }
+    if (igual == null) vistos.set(a.texto, pn);
+    out.push({ nivel: n, texto: a.texto });
+  }
+  return out;
+}
+
+/* -------------------------------------------------------------------------- */
+/* La densidad de su principal (zona de trabajo)                                */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — cuánto puede cambiar el descanso de su principal
+ * en una zona de trabajo (s). 0 = el suyo exacto: la densidad es parte de la
+ * sesión mientras él no diga lo contrario (juicio v2 del 26-oct; es la
+ * pregunta 6 para él).
+ */
+export const DESCANSO_EN_ZONA_TOLERANCIA_S = 0;
+
+/** Los pasos de UNA línea, con los rescates de `metrosEnLaZona` («Nado 2.500 m: 10x100 Z3 r20"»). PURA. */
+function pasosDeLaLinea(linea: string): readonly Step[] | null {
+  let p = parseWorkoutDescription(linea, "natacion");
+  if (!p.structure && linea.includes(":")) p = parseWorkoutDescription(linea.slice(linea.indexOf(":") + 1), "natacion");
+  if (!p.structure) {
+    const junta = linea.slice(linea.indexOf(":") + 1).replace(/(\d)\s+(Z\d)/gi, "$1$2").replace(/\br(\d+)/gi, "r=$1");
+    p = parseWorkoutDescription(junta, "natacion");
+  }
+  return p.structure?.steps ?? null;
+}
+
+/** Los descansos (s) detrás de los trozos escritos en `zona`, sin repetir y ordenados. PURA. */
+export function descansosEnLaZona(texto: string, zona: string): number[] {
+  const out = new Set<number>();
+  const recorrer = (steps: readonly Step[]) => {
+    steps.forEach((x, i) => {
+      if (x.type === "repeat") return recorrer(x.children ?? []);
+      const sig = steps[i + 1];
+      if (x.type === "interval" && x.target?.zone === zona && sig?.type === "rest" && sig.duration_s) out.add(sig.duration_s);
+    });
+  };
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea) || MULTIPLICADOR.test(linea)) continue;
+    const pasos = pasosDeLaLinea(linea);
+    if (pasos) recorrer(pasos);
+  }
+  return [...out].sort((a, b) => a - b);
+}
+
+/**
+ * Si un nado conserva la densidad de SU principal en una zona de trabajo: sus
+ * descansos en zona, los mismos (±`DESCANSO_EN_ZONA_TOLERANCIA_S`), y su
+ * volumen en zona ±`VOLUMEN_EN_ZONA_TOLERANCIA`. null = la conserva; si no, el
+ * motivo. En suave no aplica (Z1 es la sesión). PURA.
+ */
+export function densidadQueNoSeConserva(texto: string, original: string, zona: string): string | null {
+  if (zona === "Z1") return null;
+  const suyoEnZona = metrosEnLaZona(original, zona);
+  const enZona = metrosEnLaZona(texto, zona);
+  if (suyoEnZona > 0 && Math.abs(enZona - suyoEnZona) / suyoEnZona > VOLUMEN_EN_ZONA_TOLERANCIA) {
+    return `${enZona} m en ${zona} y los suyos son ${suyoEnZona} (±${Math.round(VOLUMEN_EN_ZONA_TOLERANCIA * 100)} %)`;
+  }
+  const suyos = descansosEnLaZona(original, zona);
+  if (suyos.length === 0) return null;
+  const estos = descansosEnLaZona(texto, zona);
+  const igual = estos.length > 0 && estos.every((d) => suyos.some((s) => Math.abs(d - s) <= DESCANSO_EN_ZONA_TOLERANCIA_S));
+  return igual ? null : `descansa ${estos.length > 0 ? estos.map((d) => `${d}"`).join("/") : "sin descanso"} en ${zona} y el suyo es ${suyos.map((d) => `${d}"`).join("/")} (la densidad es suya)`;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Su calentamiento, de un nado suyo de la misma función                        */
+/* -------------------------------------------------------------------------- */
+
+/** Sus piezas de técnica (de `PIEZAS_SUYAS`, sin el progresivo ni el material). */
+const TECNICA_DEL_CALENTAMIENTO: readonly string[] = ["OND", "SUB", "PMD", "DESC", "REM", "M", "BZ", "ESP", "PN", "RESP"];
+
+/**
+ * El marco de un nado SUYO de esa función, llevado a `metros`: sus bloques
+ * hasta el primero con trabajo escrito en la zona (o por encima) son el
+ * calentamiento, y los de después de su principal, la vuelta; uno por línea
+ * (su TP los pega en una sola). Se descarta el que no tiene al menos dos
+ * bloques antes (o uno que rota su técnica: «10x100/20" 2-Z1 2-AL … 2-5CL PROG»), el que tiene secciones («3x …»), palabras fuera de su
+ * glosario, sin técnica (`TECNICA_DEL_CALENTAMIENTO`), líneas que el lector no mide, un trozo por encima de
+ * `trozoMaximo`, o que no se lleva a los metros sin romper sus ciclos. Rota
+ * con `semilla`. PURA.
+ */
+export function calentamientoDeSuRepertorio(
+  textos: readonly string[],
+  args: { zona: string; metros: number; trozoMaximo: number; semilla: number },
+): { antes: string[]; despues: string[] } | null {
+  const z = Number(/Z(\d)/.exec(args.zona)?.[1] ?? 0);
+  if (!(z > 1) || textos.length === 0) return null;
+  const seccion = (b: string) => /(?:^|\s)\d+\s*[xX]\s*$/.test(b) || /(?:^|\s)\d+\s*[xX]\s+\d/.test(b);
+  for (let i = 0; i < textos.length; i++) {
+    const texto = textos[(Math.abs(args.semilla) + i) % textos.length]!;
+    // Sus tramos: su «------» (en su línea o pegado en la de TP) separa calentamiento, principal y vuelta.
+    const tramos: string[][] = [[]];
+    let roto = false;
+    for (const linea of lineasDe(texto)) {
+      if (SEPARADOR.test(linea)) {
+        tramos.push([]);
+        continue;
+      }
+      // Una sección «2x … -----»: no es un marco simple.
+      if (MULTIPLICADOR.test(linea)) {
+        roto = true;
+        break;
+      }
+      linea.split(/-{3,}/).forEach((parte, k) => {
+        if (k > 0) tramos.push([]);
+        for (const b of bloquesDeLaLinea(parte)) tramos[tramos.length - 1]!.push(parte.slice(b.desde, b.hasta).trim());
+      });
+    }
+    const conTrabajo = (b: string) => Math.max(0, ...[...b.matchAll(/Z(\d)/gi)].map((m) => Number(m[1]))) >= z;
+    const llenos = tramos.filter((t) => t.length > 0);
+    let antes: string[] = [];
+    let despues: string[] = [];
+    let principal = false;
+    if (llenos.length >= 2) {
+      // Con sus tramos: el primero es el calentamiento y el último, si no lleva trabajo y hay tres, la vuelta.
+      antes = llenos[0]!.some(conTrabajo) ? [] : llenos[0]!;
+      principal = llenos.slice(1).some((t) => t.some(conTrabajo));
+      despues = llenos.length >= 3 && !llenos[llenos.length - 1]!.some(conTrabajo) ? llenos[llenos.length - 1]! : [];
+    } else {
+      // Sin tramos: hasta el primer bloque con trabajo en la zona, y lo de después de su principal.
+      let fase: "antes" | "principal" | "despues" = "antes";
+      for (const b of llenos[0] ?? []) {
+        if (conTrabajo(b)) {
+          if (fase === "despues") roto = true; // una segunda principal: no es un marco simple
+          fase = fase === "despues" ? "despues" : "principal";
+          principal = true;
+        } else if (fase === "principal") fase = "despues";
+        if (fase === "antes") antes.push(b);
+        else if (fase === "despues") despues.push(b);
+      }
+    }
+    // Varios bloques, o UNO que rota su técnica y su progresivo («10x100/20" 2-Z1 2-AL 50 ESP/50Z1 … 2-5CL PROG/5CLZ1»): su forma.
+    const variado = antes.length >= 2 || (antes.length === 1 && rotacionesDe(antes[0]!).length >= 2);
+    if (roto || !principal || !variado || [...antes, ...despues].some(seccion)) continue;
+    const marco = [...antes, ...despues].join("\n");
+    if (palabrasFueraDeSuGlosario(marco).length > 0) continue;
+    // Su calentamiento lleva técnica (el juicio v2: «con su técnica y un progresivo corto»), no solo nado y PROG.
+    if (!piezasDe(antes.join(" ")).some((p) => TECNICA_DEL_CALENTAMIENTO.includes(p))) continue;
+    const a = aSusMetros(marco, args.metros);
+    if (!a.dentro) continue;
+    const m = medirEnSuNotacion(a.texto, "Z1");
+    if (m.sinMedir.length > 0 || m.trozoMaximo > args.trozoMaximo) continue;
+    const lineas = a.texto.split("\n");
+    return { antes: lineas.slice(0, antes.length), despues: lineas.slice(antes.length) };
+  }
+  return null;
+}
+
+/**
+ * ⚠️ PARÁMETRO — el trozo más largo de un calentamiento, aunque sus nados de
+ * la función tengan uno más largo (un «1600 progresivo» no es un calentamiento):
+ * dentro de su rango del corpus (trozo más largo P10-P90 = 200-600 m) y nunca el
+ * «1100 Z1» de un solo trozo que tumbó el juicio v2.
+ */
+export const CALENTAMIENTO_TROZO_MAXIMO = 400;
+
+/**
+ * Las formas gratuitas de swim-pro para un hueco de zona de trabajo, con SU
+ * densidad y SU calentamiento: la principal en su volumen en zona (±5 %) y con
+ * su descanso exacto (`descansoEnZona`), el calentamiento de un nado suyo de la
+ * misma función (`calentamientoDeSuRepertorio`; si no, de la zona de trabajo
+ * vecina) o, si no hay, el de su
+ * notación por varias líneas; y fuera la que no conserva su densidad. PURA.
+ */
+export function formasConSuDensidad(args: {
+  funcion: FuncionDelNado;
+  nivel: number;
+  objetivo: string;
+  original: string;
+  evitar: readonly string[];
+  sesionEntera: boolean;
+  semilla: number;
+  /** Sus nados de la misma zona (su repertorio), de donde sale el calentamiento. */
+  suyos: readonly string[];
+  /**
+   * Y si ninguno sirve, los de la zona de trabajo vecina (Z3↔Z4): su
+   * calentamiento es el de lo que viene detrás, una serie de trabajo, y en
+   * Adarraga sus Z3 no tienen uno limpio y sus Z4 sí (medido el 26-oct).
+   */
+  vecinos?: readonly string[];
+  cuantas?: number;
+}): Array<{ texto: string; metros: number; formId: string }> {
+  const zona = args.funcion.zona;
+  const descansos = zona === "Z1" ? [] : descansosEnLaZona(args.original, zona);
+  const trozoMaximo = Math.min(rangoDeSusNados(args.suyos).trozoMaximo, CALENTAMIENTO_TROZO_MAXIMO);
+  return formasParaElHueco({
+    funcion: args.funcion,
+    nivel: args.nivel,
+    objetivo: args.objetivo,
+    evitar: args.evitar,
+    cuantas: args.cuantas ?? 4,
+    sesionEntera: args.sesionEntera,
+    metrosEnZona: zona === "Z1" ? null : metrosEnLaZona(args.original, zona) || null,
+    semilla: args.semilla,
+    descansoEnZona: descansos.length === 1 ? descansos[0]! : null,
+    calentamiento: (metros, intento) => {
+      const a = { zona, metros, trozoMaximo, semilla: args.semilla + intento };
+      return calentamientoDeSuRepertorio(args.suyos, a) ?? calentamientoDeSuRepertorio(args.vecinos ?? [], a);
+    },
+    trozoMaximo,
+  })
+    .filter((f) => densidadQueNoSeConserva(f.texto, args.original, zona) == null)
+    // Con su descanso, varias formas acaban en la misma principal («5x200/20" Z3»): una por principal.
+    .filter((f, i, todas) => todas.findIndex((g) => principalDeLaForma(g.texto, zona) === principalDeLaForma(f.texto, zona)) === i);
+}
+
+/** La zona de trabajo vecina (Z3 → Z4, Z4 → Z3, Z5 → Z4): de donde sale su calentamiento si la suya no tiene. PURA. */
+export function zonaDeTrabajoVecina(zona: string): string | null {
+  const z = Number(/Z(\d)/.exec(zona)?.[1] ?? 0);
+  return z === 3 ? "Z4" : z >= 4 ? `Z${z - 1}` : null;
+}
+
+/** La línea de la principal de una forma (la que escribe la zona). PURA. */
+function principalDeLaForma(texto: string, zona: string): string {
+  return lineasDe(texto).find((l) => new RegExp(`\\b${zona}\\b`, "i").test(l)) ?? texto;
+}
