@@ -273,6 +273,15 @@ export interface SwimGenParams {
   tecnica_de?: string | null;
   /** Memoria: ids de ejercicios de técnica usados hace poco (se evitan). */
   avoid_drill_ids?: string[];
+  /**
+   * Sesión SUAVE (solo Z1) compuesta por el modelo: la principal NO se
+   * sustituye por una forma de `main-patterns.ts` (crol liso) y la técnica
+   * puede ir dentro de las series («25 ejercicio-25 Z1», como escribe él sus
+   * nados suaves). Lo usa «Alternativas» del plan del grupo
+   * (`lib/grupos/alternativas-del-hueco-queries.ts`). En cualquier otra zona
+   * se ignora: la técnica fuera de la parte fuerte sigue mandando (18-oct).
+   */
+  composicion_libre_en_suave?: boolean;
 }
 
 export interface SwimSegmentMeta {
@@ -1764,12 +1773,15 @@ export async function generateSwimSession(
     // La técnica NO va en el principal (decisión del entrenador, 18-oct-2026):
     // antes de construir el main, se le quita cualquier ejercicio y la técnica
     // que el modelo dejara detrás se coloca delante.
-    const outOfMain = keepTechniqueOutOfMain(object.segments);
+    // En suave con `composicion_libre_en_suave`, ni lo uno ni lo otro: la sesión
+    // es Z1 entera y la compone el modelo.
+    const libre = params.composicion_libre_en_suave === true && params.zone_code === "Z1";
+    const outOfMain = libre ? { segments: object.segments, warnings: [] as string[] } : keepTechniqueOutOfMain(object.segments);
     object.segments = outOfMain.segments;
 
     // F1 (entrenos-complejos): el main se CONSTRUYE (roto/pirámide/compuesto/
     // progresivo por nivel+objetivo), no se le pide en prosa al LLM.
-    object.segments = applyMainPattern(object.segments, {
+    if (!libre) object.segments = applyMainPattern(object.segments, {
       levelN: params.level_n,
       objectiveCode: params.objective_code,
       zone: params.zone_code,

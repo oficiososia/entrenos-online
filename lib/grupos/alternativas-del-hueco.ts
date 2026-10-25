@@ -194,7 +194,8 @@ export function metrosDelTexto(texto: string): number {
       total += Number(anidado[1]) * metrosDelTexto(anidado[2]!);
       continue;
     }
-    const simple = /^(?:(\d+)\s*x\s*)?(\d{2,4})(?=\s?(?:Z\d|progresivo\b|[A-Z]{2}|\s|$|\/))/i.exec(t);
+    // Solo un trozo pegado a su zona o a «progresivo»: «25 sculling + 25 nado» en la prosa no son metros.
+    const simple = /^(?:(\d+)\s*x\s*)?(\d{2,4})(?=\s?(?:Z\d|progresivo\b))/i.exec(t);
     if (simple) total += Number(simple[1] ?? 1) * Number(simple[2]);
   }
   return total;
@@ -245,6 +246,9 @@ const TROZO_EN_LA_NOTACION = /(?<![\d=/.,'"’x])(?:(\d+)\s*x\s*)?(\d{2,4})(?=\s
  */
 export const TROZO_CORTO_M = 50;
 
+/** ⚠️ PARÁMETRO — lo que puede apartarse cada nivel de SUS metros (los de referencia × su peso): más fino que el ±5 % del hueco, o un nivel cercano no se movería nada. */
+export const TOLERANCIA_POR_NIVEL = 0.02;
+
 /** ⚠️ PARÁMETRO — lo mínimo que se deja en el PRIMER trozo (el que abre la sesión) al recortarla: no se queda en «25Z1» (el juez, 25-oct). */
 export const PRIMER_TROZO_MINIMO_M = 200;
 
@@ -259,7 +263,7 @@ export const PRIMER_TROZO_MINIMO_M = 200;
  * entera una sesión con prosa, y reescribirla desde lo leído se comía la
  * técnica). null si no tiene metros que escalar. PURA.
  */
-export function escalarAlNivel(texto: string, factor: number): string | null {
+export function escalarAlNivel(texto: string, factor: number, opciones: { pares?: boolean } = {}): string | null {
   if (!(factor > 0)) return null;
   if (Math.abs(factor - 1) < 0.025) return texto;
   let hay = false;
@@ -271,7 +275,7 @@ export function escalarAlNivel(texto: string, factor: number): string | null {
     const metros = Number(m);
     if (reps && metros <= TROZO_CORTO_M) {
       // Sus repeticiones van por parejas («1-Z1 1-X»): si eran pares, siguen pares.
-      const par = Number(reps) % 2 === 0;
+      const par = opciones.pares !== false && Number(reps) % 2 === 0;
       const r = par ? Math.max(2, Math.round((Number(reps) * factor) / 2) * 2) : Math.max(1, Math.round(Number(reps) * factor));
       return r === 1 ? todo.replace(/^\d+\s*x\s*/i, "") : todo.replace(/^\d+/, String(r));
     }
@@ -328,12 +332,67 @@ export function sinEtiquetasDeForma(texto: string): string {
   return texto.replace(/\s·\s[^+]*?(?=\s\+\s|$)/g, "").trim();
 }
 
+/**
+ * ¿Pide respirar cada 7 o apneas? En suave no (Woorons 2014/2016: la
+ * hipoventilación sube el lactato; declaración Cruz Roja-USA Swimming-YMCA
+ * 2022 contra las apneas). «RESP C7», «c3/c5/c7», «escalera de respiración
+ * 3-5-7», «apnea», «hipóxico». PURA.
+ */
+export function respiracionProhibida(texto: string): boolean {
+  // «sin C7» o «nada de C7» lo nombran para prohibirlo: no cuenta.
+  const limpio = texto.replace(/\b(?:sin|nada de|ni)\s+C\s?7\b/gi, "");
+  return /\bC\s?7\b|respir\w*[^+]{0,40}?\b(?:3-5-)?7\b|apnea|hip[oó]xic/i.test(limpio);
+}
+
+/**
+ * Lo que un entrenador no escribiría junto, en el MISMO trozo (el juez, 25-oct):
+ * respirar de lado con tubo frontal («RESP C3 … TUBO»). PURA.
+ */
+export function incoherencias(texto: string): string[] {
+  const out: string[] = [];
+  for (const t of trozosDePrimerNivel(texto)) {
+    if (/\bTUBO\b/i.test(t) && /\bRESP\b|respiraci[oó]n\s+(?:cada|bilateral)|bilateral/i.test(t)) out.push(`respirar de lado con tubo: «${t.slice(0, 60)}»`);
+  }
+  return out;
+}
+
+/** ⚠️ PARÁMETRO DE DOCTRINA — focos técnicos por sesión (Swim Smooth vía 220 Triathlon: 1-2 aspectos, 2-4 ejercicios [O]). */
+export const FOCOS_TECNICOS_MAXIMOS = 4;
+
+/** Cuántos trozos traen un foco técnico propio («— foco: …», «TEC»). PURA. */
+export function focosTecnicos(texto: string): number {
+  return trozosDePrimerNivel(texto).filter((t) => /—\s*foco|\bTEC\b/i.test(t)).length;
+}
+
+/**
+ * ⚠️ PARÁMETRO — SUS piezas de un nado suave: si su sesión las lleva, se le
+ * piden a swim-pro por su nombre (el juez: «se pierden PROG, OND, SUB, M/BZ»).
+ */
+export const PIEZAS_SUYAS: readonly string[] = ["PROG", "OND", "SUB", "VML", "PMD", "DESC", "REM", "M", "BZ", "ESP", "PN", "RESP", "AL", "PA", "TUBO", "BR"];
+
+/** Las piezas suyas que trae un texto (en su orden de aparición, sin repetir). PURA. */
+export function piezasDe(texto: string): string[] {
+  const vistas = new Set<string>();
+  for (const m of texto.matchAll(/[A-Za-zÁÉÍÓÚÑáéíóúñ]+/g)) {
+    const w = m[0].toUpperCase();
+    if (PIEZAS_SUYAS.includes(w)) vistas.add(w);
+  }
+  return [...vistas];
+}
+
 /** ⚠️ PARÁMETRO DE DOCTRINA — cuántas veces el trozo más largo del suyo puede tener una alternativa (la densidad es innegociable; el juez, 25-oct: «2-3 veces»). */
 export const DENSIDAD_MAXIMA = 3;
 
+/**
+ * ⚠️ PARÁMETRO — ejercicios del repertorio de técnica de swim-pro que NO van en
+ * un nado suave (los que piden respirar cada 7 o apneas: ver
+ * `respiracionProhibida`). Se le pasan como `avoid_drill_ids`.
+ */
+export const EJERCICIOS_FUERA_EN_SUAVE: readonly string[] = ["respiracion_3_5_7"];
+
 export interface RespetoDeSuSesion {
   ok: boolean;
-  motivo: "material" | "densidad" | null;
+  motivo: "material" | "densidad" | "respiracion" | "coherencia" | "focos" | null;
   /** El material suyo que se ha caído. */
   falta: SwimEquipment[];
   /** El trozo más largo que se le permite (m), o null sin medida. */
@@ -357,6 +416,9 @@ export function respetaSuSesion(alternativa: string, original: string): RespetoD
   const largo = trozoMasLargo(original);
   const maximo = largo != null ? largo * DENSIDAD_MAXIMA : null;
   if (falta.length > 0) return { ok: false, motivo: "material", falta, maximo };
+  if (respiracionProhibida(alternativa)) return { ok: false, motivo: "respiracion", falta, maximo };
+  if (incoherencias(alternativa).length > 0) return { ok: false, motivo: "coherencia", falta, maximo };
+  if (focosTecnicos(alternativa) > FOCOS_TECNICOS_MAXIMOS) return { ok: false, motivo: "focos", falta, maximo };
   const suyoMax = trozoMasLargo(alternativa);
   if (maximo != null && suyoMax != null && suyoMax > maximo) return { ok: false, motivo: "densidad", falta, maximo };
   return { ok: true, motivo: null, falta, maximo };
@@ -368,17 +430,44 @@ export function respetaSuSesion(alternativa: string, original: string): RespetoD
  * 25 m no bajan más), así que se prueba desde el proporcional hacia abajo y
  * hacia arriba hasta caer dentro de la tolerancia. null si no se puede. PURA.
  */
-export function escalarAMetros(texto: string, objetivo: number): string | null {
+export function escalarAMetros(texto: string, objetivo: number, tolerancia: number = TOLERANCIA_DE_VOLUMEN): string | null {
   const actuales = metrosDelTexto(texto);
   if (!(actuales > 0) || !(objetivo > 0)) return null;
   const base = objetivo / actuales;
-  for (let k = 0; k <= 20; k++) {
-    for (const f of k === 0 ? [base] : [base * (1 - 0.025 * k), base * (1 + 0.025 * k)]) {
-      const t = escalarAlNivel(texto, f);
-      if (t && respetaElVolumen(metrosDelTexto(t), objetivo)) return t;
+  // Primero con sus pares; si ningún factor cae dentro (6x50 salta a 4x50), sin ellos.
+  for (const pares of [true, false]) {
+    for (let k = 0; k <= 20; k++) {
+      for (const f of k === 0 ? [base] : [base * (1 - 0.025 * k), base * (1 + 0.025 * k)]) {
+        const t = escalarAlNivel(texto, f, { pares });
+        if (t && respetaElVolumen(metrosDelTexto(t), objetivo, tolerancia)) return t;
+      }
     }
   }
   return null;
+}
+
+/**
+ * La sesión llevada LO MÁS CERCA posible de unos metros (el reparto por nivel:
+ * si ningún factor cae dentro de la tolerancia, el más cercano de los
+ * probados, no el proporcional a secas). null si no tiene metros. PURA.
+ */
+export function escalarLoMasCerca(texto: string, objetivo: number): string | null {
+  const actuales = metrosDelTexto(texto);
+  if (!(actuales > 0) || !(objetivo > 0)) return null;
+  const base = objetivo / actuales;
+  let mejor: { t: string; d: number } | null = null;
+  for (const pares of [true, false]) {
+    for (let k = 0; k <= 30; k++) {
+      for (const f of k === 0 ? [base] : [base * (1 - 0.02 * k), base * (1 + 0.02 * k)]) {
+        const t = escalarAlNivel(texto, f, { pares });
+        if (!t) continue;
+        const d = Math.abs(metrosDelTexto(t) - objetivo) / objetivo;
+        // Con sus pares, si empata o casi: se prefieren los pares (van primero).
+        if (!mejor || d < mejor.d - 0.005) mejor = { t, d };
+      }
+    }
+  }
+  return mejor?.t ?? null;
 }
 
 /**
@@ -482,4 +571,78 @@ export function componerAlternativas(args: {
     return true;
   });
   return ordenarPorNoUsado(unicas, args.usos).slice(0, args.maximas ?? ALTERNATIVAS_MAXIMAS);
+}
+
+/* -------------------------------------------------------------------------- */
+/* Cómo se compone un nado suave (lo de fuera que mejora la FORMA)              */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — las reglas de COMPOSICIÓN de una sesión suave (Z1)
+ * que se le dan a swim-pro. Solo tocan la forma: lo innegociable (zona, función,
+ * metros; Z1 entera, Z2 nunca) lo ponen `notasParaSwimPro` y las comprobaciones.
+ * Investigación del 25-oct-2026 (`investigador-cientifico`): para esta clase de
+ * sesión NO hay ensayos; casi todo es opinión experta [O] con piezas de
+ * evidencia moderada [M] o fuerte [F]. Se dejó FUERA lo que choca con su
+ * doctrina: el «elemento de carrera» y la pre-serie de sprints de USMS, los
+ * descendentes y el «broken» denso, la respiración c7 y las apneas, y progresar
+ * por descanso (densidad). Él puede editarlas: son suyas.
+ */
+export const REGLAS_DE_COMPOSICION_EN_SUAVE: ReadonlyArray<{ regla: string; fuente: string }> = [
+  {
+    regla: "Orden: entrar en el agua suave → técnica → serie principal → soltar; la técnica puede ir DENTRO de las series como recuperación activa.",
+    fuente: "USMS, Donovan 2017 [O]",
+  },
+  {
+    regla: "Proporciones aproximadas: entrada 15-20 %, técnica 15-30 %, principal 45-60 %, soltar 5-10 %.",
+    fuente: "USMS, Donovan 2017 [O], adaptadas a Z1 [I]",
+  },
+  {
+    regla: "Uno o dos aspectos técnicos por sesión y de 2 a 4 ejercicios, no un catálogo.",
+    fuente: "Swim Smooth (vía 220 Triathlon) [O]",
+  },
+  {
+    regla: "Cada ejercicio, emparejado con nado completo del mismo largo o más («25 ejercicio-25 Z1», «1-ejercicio 1-Z1»).",
+    fuente: "Brackley, tesis VU (la transferencia del ejercicio al nado no está probada) [M-baja]; 220 Triathlon [O]",
+  },
+  {
+    regla: "El material va pegado a una serie con su función (aletas en la entrada y la técnica; palas pequeñas, como mucho un 30 % del volumen; tubo para la rotación), nunca suelto al final.",
+    fuente: "Zamparo 2002 y De Matos 2023 (aletas) [M]; Gourgoulis 2008 (palas) [M]; Barbosa 2010 y Barden 2022 (tubo) [M-baja]; guías de entrenadores (30 %) [O]",
+  },
+  {
+    regla: "La variedad, solo por la FORMA: distancia (pirámide o escalera a ritmo constante), estilos suaves (ESP, BZ, M), material, conteo de brazadas a velocidad constante. Nunca por intensidad.",
+    fuente: "Craig y Pendergast 1979 (velocidad = frecuencia × longitud) [F]",
+  },
+  {
+    regla: "Ejercicios lentos tipo «catch-up» y de deslizamiento son legítimos en Z1: a baja velocidad hasta los expertos nadan así.",
+    fuente: "Chollet, Chalies y Chatard 2000 [F]",
+  },
+  {
+    regla: "Respiración: c3 sí, c5 alguna vez; c7 y apneas no.",
+    fuente: "Woorons 2014 y 2016 [M]; declaración conjunta Cruz Roja-USA Swimming-YMCA 2022 [O]",
+  },
+  {
+    regla: "Con material, el esfuerzo manda y no el ritmo: el «PROG» o el progresivo siempre DENTRO de Z1.",
+    fuente: "Zamparo 2002; De Matos 2023 [M]; su doctrina (Z2 nunca en suave)",
+  },
+  {
+    regla: "Repeticiones pares, para emparejar ejercicio y nado y trabajar por parejas.",
+    fuente: "práctica suya y de entrenadores [I]",
+  },
+];
+
+/** Lo que cambia por nivel en la forma (no en la función). PURA. */
+export function composicionPorNivel(nivel: number): string {
+  if (nivel <= 4) {
+    return "Nivel de iniciación: ejercicios AGRUPADOS (bloqueados), trozos de 50-100 m con 15-20\" de descanso y algo más de técnica (≈25-30 %).";
+  }
+  if (nivel <= 7) {
+    return "Nivel medio: ejercicios en bloques cortos que se alternan con nado, trozos de 50-200 m con 10-15\".";
+  }
+  return "Nivel alto: ejercicios ALTERNADOS dentro de las series (práctica variable), trozos de 100-300 m con 5-15\" y menos técnica (≈10-15 %).";
+}
+
+/** Las reglas de composición en suave, en una línea para las notas de swim-pro. PURA. */
+export function notasDeComposicionEnSuave(nivel: number): string {
+  return ["Cómo componerla (la FORMA; lo innegociable va arriba):", ...REGLAS_DE_COMPOSICION_EN_SUAVE.map((r) => r.regla), composicionPorNivel(nivel)].join(" ");
 }

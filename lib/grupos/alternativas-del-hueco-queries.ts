@@ -59,7 +59,16 @@ import {
   encajaComoPrincipal,
   escalarAlNivel,
   escalarAMetros,
+  escalarLoMasCerca,
+  EJERCICIOS_FUERA_EN_SUAVE,
+  TOLERANCIA_POR_NIVEL,
+  FOCOS_TECNICOS_MAXIMOS,
+  focosTecnicos,
+  incoherencias,
+  metrosDelTexto,
+  piezasDe,
   materialesDe,
+  notasDeComposicionEnSuave,
   sinEtiquetasDeForma,
   respetaSuSesion,
   formasParaElHueco,
@@ -90,6 +99,9 @@ export const HERRAMIENTA_DE_COSTE = "alternativas_del_hueco";
 
 /** ⚠️ PARÁMETRO — llamadas a swim-pro por pulsación: la primera y UN reintento diciéndole qué falló (cada una ~0,035 $). */
 export const INTENTOS_DE_SWIM_PRO = 2;
+
+/** ⚠️ PARÁMETRO — tiempo máximo de cada llamada a swim-pro en este camino. */
+export const SWIM_PRO_TIMEOUT_MS = 120_000;
 
 /** El objetivo de la celda cuando ni el hueco ni su biblioteca lo dicen (en suave, «activar y recuperar»). */
 const OBJETIVO_POR_DEFECTO = "desarrollo_activar";
@@ -241,7 +253,11 @@ async function nivelesDeLoGenerado(
     }
     const pr = pesos.get(nivel);
     const pn = pesos.get(n);
-    out.push({ nivel: n, texto: porNivel.get(n) ?? (pr && pn ? escalarAlNivel(texto, pn / pr) : null) });
+    // A sus metros REALES (los de referencia × su peso): con los granos, un factor
+    // pequeño se quedaba en nada (N9 +2 % donde su celda pide +7 %).
+    const metros = metrosDelTexto(texto);
+    const escalado = pr && pn ? ((metros > 0 ? (escalarAMetros(texto, (metros * pn) / pr, TOLERANCIA_POR_NIVEL) ?? escalarLoMasCerca(texto, (metros * pn) / pr)) : null) ?? escalarAlNivel(texto, pn / pr)) : null;
+    out.push({ nivel: n, texto: porNivel.get(n) ?? escalado });
   }
   return out;
 }
@@ -473,11 +489,15 @@ export async function proponerConSwimPro(
           include_cooldown: false,
           // Su sesión como semilla: una NUEVA inspirada en ella, con sus palancas.
           seed: { description: c.texto },
+          // En suave, la sesión la compone el modelo (sin la principal de crol liso de las formas).
+          composicion_libre_en_suave: true,
+          ...(c.funcion.zona === "Z1" ? { avoid_drill_ids: [...EJERCICIOS_FUERA_EN_SUAVE] } : {}),
           notes: [notasParaSwimPro(c), porque ? `El intento anterior falló: ${porque}. Corrígelo.` : null].filter(Boolean).join(" "),
           avoid_signatures: [c.texto, ...excluir, ...textosUsados(c.usos)].slice(0, 30),
           variety_seed: Date.now(),
         },
-        { usageTool: HERRAMIENTA_DE_COSTE },
+        // Con las reglas de composición el modelo piensa más (medido: 72-75 s): 75 s abortaba.
+        { usageTool: HERRAMIENTA_DE_COSTE, timeoutMs: SWIM_PRO_TIMEOUT_MS },
       );
       texto = sinEtiquetasDeForma(stringifyStructure(p.structure, "natacion").trim());
     } catch (e) {
@@ -510,7 +530,13 @@ export async function proponerConSwimPro(
           : "no se podía leer"
       : suya!.motivo === "material"
         ? `no usaba nada de su material (${suya!.falta.join(", ")})`
-        : `tenía trozos de más de ${suya!.maximo} m`;
+        : suya!.motivo === "respiracion"
+          ? "pedía respirar cada 7 o apneas, que en suave no van"
+          : suya!.motivo === "coherencia"
+            ? `escribía cosas que no van juntas (${incoherencias(texto).join("; ")})`
+            : suya!.motivo === "focos"
+              ? `traía ${focosTecnicos(texto)} focos técnicos y son ${FOCOS_TECNICOS_MAXIMOS} como mucho`
+          : `tenía trozos de más de ${suya!.maximo} m`;
     console.warn("[alternativas] swim-pro fuera de su sesión", { intento, porque, texto });
     // Si se pasó de metros, el siguiente se pide con lo que se pasó descontado.
     if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros && volumenPedido) {
@@ -550,6 +576,7 @@ function notasParaSwimPro(c: ContextoDelNado): string {
   const palancas = [...palancasDe(c.texto)];
   const material = [...materialesDe(c.texto)].map((e) => SIGLA_DEL_MATERIAL[e] ?? e);
   const maximo = respetaSuSesion("", c.texto).maximo;
+  const piezas = piezasDe(c.texto);
   return [
     c.funcion.zona === "Z1"
       ? "Sesión suave: TODO en Z1, también la técnica y los progresivos. Ningún trozo en Z2 ni por encima."
@@ -559,16 +586,32 @@ function notasParaSwimPro(c: ContextoDelNado): string {
       ? `Conserva lo que usa la suya (${palancas.join(", ")}) y cambia la forma de las series; si usa estilos, que haya estilos.`
       : null,
     material.length > 0
-      ? `Su material (${material.join(", ")}), escrito con su sigla en mayúsculas y PEGADO a una serie con su función (como él: «4x150 AL VML»), nunca suelto al final.`
+      ? `Su material (${material.join(", ")}), con su sigla (AL aletas, PA palas, BR pull, TUBO, TABLA) y PEGADO a una serie con su función (como él: «4x150 AL VML»), nunca suelto al final.`
       : null,
     maximo != null ? `Ningún trozo de más de ${maximo} m (los suyos son cortos).` : null,
+    c.funcion.zona === "Z1" ? notasDeComposicionEnSuave(c.nivel) : null,
+    c.funcion.zona === "Z1" ? `Así varía él sus nados suaves (la misma estructura, piezas distintas): ${EJEMPLOS_DE_SU_VARIACION.join(" | ")}.` : null,
+    piezas.length > 0 ? `Conserva SUS piezas con su peso: ${piezas.join(", ")} (si la suya lleva aletas en 800 m, no las dejes en 100).` : null,
+    `Como mucho ${FOCOS_TECNICOS_MAXIMOS} trozos con foco técnico; con tubo no se respira de lado.`,
+    "Escribe en SU notación: PN pies, BR brazos, ESP, BZ, M, EST, PROG 1-3, RESP C3, VML, PMD.",
   ]
     .filter(Boolean)
     .join(" ");
 }
 
+/**
+ * ⚠️ PARÁMETRO — cómo varía ÉL sus nados suaves: nados de Alejandro en su
+ * TrainingPeaks, semana del 26-oct-2026 (los pasó el coordinador). Son la vara
+ * de «buena variación», no plantillas que copiar.
+ */
+export const EJEMPLOS_DE_SU_VARIACION: readonly string[] = [
+  `6x100/10" AL Z1, 3x200/20" 100X-100C3C5, 8x75/10" 25 PN estilos-50 Z1, 6x100/15" 50PROG 1-3`,
+  `4x150/15" 50Z1-25BZ, 8x50/10" 25PMD-25prog, 4x150/15" AL VML, 8x25/10" Prog 1-4`,
+  `2x200/20" pa tubo, 2x 4x25/20" AL OND SUB, 2x100/10" VML, 200/20" resp c3/c5, 6x50/10" 1Z1-1PROG`,
+];
+
 /** La sigla con la que se escribe cada material (`SWIM_VOCAB`). */
-const SIGLA_DEL_MATERIAL: Partial<Record<string, string>> = { aletas: "AL (aletas)", palas: "PA (palas)", snorkel: "TUBO", tabla: "TABLA" };
+const SIGLA_DEL_MATERIAL: Partial<Record<string, string>> = { aletas: "AL (aletas)", palas: "PA (palas)", pull_buoy: "BR (pull)", snorkel: "TUBO", tabla: "TABLA" };
 
 /* ========================================================================== */
 /* Elegir y deshacer                                                            */

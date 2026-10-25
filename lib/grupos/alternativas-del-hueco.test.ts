@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   componerAlternativas,
+  focosTecnicos,
+  incoherencias,
+  piezasDe,
+  respiracionProhibida,
+  notasDeComposicionEnSuave,
+  REGLAS_DE_COMPOSICION_EN_SUAVE,
   sinEtiquetasDeForma,
   materialesDe,
   respetaSuSesion,
@@ -203,13 +209,14 @@ describe("escalarAMetros — swim-pro se pasa de metros", () => {
 
 describe("respetaSuSesion — cada material suyo y su densidad", () => {
   const MIERCOLES = `6x100/10" 75Z1-25DESC 8x100/10" AL N1BZO 8x50/10" PROG 1-3 (Z1-Z2) 8x100/10" br pa tubo (25 REM-25Z1) 8x50/10" PROG 1-3 (Z1-Z2)`;
-  it("su material es aletas, palas y tubo; en lo de swim-pro, la prosa en minúscula no cuenta", () => {
-    expect([...materialesDe(MIERCOLES)].sort()).toEqual(["aletas", "palas", "snorkel"]);
+  it("su material es aletas, palas, pull («br») y tubo; en lo de swim-pro, la prosa en minúscula no cuenta", () => {
+    expect([...materialesDe(MIERCOLES)].sort()).toEqual(["aletas", "palas", "pull_buoy", "snorkel"]);
     expect(materialesDe("respirar al tirar con pa", { soloMayusculas: true }).size).toBe(0);
     expect([...materialesDe("2x200/10 MAT CRUZ")].sort()).toEqual(["aletas", "palas"]);
   });
   it("nada de su material: no; con alguno de los suyos, sí (exigirlos todos le hacía rellenar casillas)", () => {
-    expect(respetaSuSesion('4x100Z1 BR + 400Z1', MIERCOLES)).toMatchObject({ ok: false, motivo: "material" });
+    expect(respetaSuSesion('4x100Z1 + 300Z1', MIERCOLES)).toMatchObject({ ok: false, motivo: "material" });
+    expect(respetaSuSesion('4x100Z1 BR + 300Z1', MIERCOLES).ok).toBe(true);
     expect(respetaSuSesion('4x100Z1 AL + 4x100Z1 TUBO BR + 300Z1', MIERCOLES).ok).toBe(true);
   });
   it("un 600 continuo donde él escribe 100: no (3 veces su trozo más largo como mucho)", () => {
@@ -231,5 +238,48 @@ describe("lo que el juez cazó en la tercera vuelta", () => {
     expect(sinEtiquetasDeForma('3x(2x150Z1 EST r=25")R=40" progresivos suaves · Compuesto (anidado): series dentro de series — forma de nivel avanzado. + 6x50Z1 CR PA')).toBe(
       '3x(2x150Z1 EST r=25")R=40" progresivos suaves + 6x50Z1 CR PA',
     );
+  });
+});
+
+describe("reglas de composición en suave (lo de fuera que mejora la forma)", () => {
+  it("cada regla lleva su fuente y ninguna sube de Z1", () => {
+    for (const r of REGLAS_DE_COMPOSICION_EN_SUAVE) {
+      expect(r.fuente.length).toBeGreaterThan(3);
+      expect(r.regla).not.toMatch(/Z[2-8]/);
+    }
+  });
+  it("por nivel cambia la forma: agrupado en iniciación, alternado en alto", () => {
+    expect(notasDeComposicionEnSuave(3)).toMatch(/AGRUPADOS/);
+    expect(notasDeComposicionEnSuave(9)).toMatch(/ALTERNADOS/);
+  });
+});
+
+describe("respiracionProhibida — en suave, ni c7 ni apneas", () => {
+  it("la escalera 3-5-7 y el c7, no; el c3 y el c3/c5, sí", () => {
+    expect(respiracionProhibida('4x(25Z1 TEC CR)R=15" escalera de respiración 3-5-7 — foco: el patrón bilateral')).toBe(true);
+    expect(respiracionProhibida("200Z1 RESP C7")).toBe(true);
+    expect(respiracionProhibida("200z1 respc3/c5 + 6x50Z1 RESP C3")).toBe(false);
+    expect(respetaSuSesion("4x100Z1 AL RESP C7", "4x100 AL")).toMatchObject({ ok: false, motivo: "respiracion" });
+  });
+});
+
+describe("respiracionProhibida — nombrarlo para prohibirlo no cuenta", () => {
+  it("«RESP C3 y alguna C5 (sin C7)» vale", () => {
+    expect(respiracionProhibida("4x75Z1 EST r=10\" estilos suaves en Z1, RESP C3 y alguna C5 (sin C7)")).toBe(false);
+  });
+});
+
+describe("cuarta vuelta del juez: coherencia, focos y sus piezas", () => {
+  it("respirar de lado con tubo en el mismo trozo no va; en trozos distintos, sí", () => {
+    expect(incoherencias('50Z1 CR TUBO pirámide; RESP C3 con TUBO + 4x50Z1 CR')).toHaveLength(1);
+    expect(incoherencias('4x50Z1 CR TUBO + 4x50Z1 CR RESP C3')).toHaveLength(0);
+  });
+  it("más de 4 focos técnicos es un catálogo, no una sesión", () => {
+    const t = ["a", "b", "c", "d", "e"].map((x) => `4x50Z1 TEC CR r=10" ${x} — foco: algo`).join(" + ");
+    expect(focosTecnicos(t)).toBe(5);
+    expect(respetaSuSesion(t, "4x50 TEC")).toMatchObject({ ok: false, motivo: "focos" });
+  });
+  it("sus piezas, por su nombre", () => {
+    expect(piezasDe(`2X 8x75/15" 1-Z1 1-M/BZ/ESP 8x25/10" 1-PN OND 1-PN PROG 200/20" TUBO pa`)).toEqual(["M", "BZ", "ESP", "PN", "OND", "PROG", "TUBO", "PA"]);
   });
 });
