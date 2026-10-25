@@ -739,6 +739,9 @@ export const assignmentUpdateSchema = z.object({
   scheduled_time: optionalTime,
   override_warmup_session_id: optionalUuidOrNull,
   override_cooldown_session_id: optionalUuidOrNull,
+  /** Lo planificado del modal del entreno (Planificado | Hecho); null = el del entreno. */
+  planned_duration_s: z.number().int().positive().max(86_400).nullable().optional(),
+  planned_distance_m: z.number().positive().max(1_000_000).nullable().optional(),
 });
 
 /* -------------------------------------------------------------------------- */

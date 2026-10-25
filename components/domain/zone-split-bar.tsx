@@ -158,12 +158,15 @@ interface ZoneSplitBarProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 
   split?: SessionZoneSplit;
   /** Oculta los códigos de zona y deja solo la barra (para sitios muy estrechos). */
   barOnly?: boolean;
+  /** Clases de la barra (ancho y alto): por defecto la de una celda de tabla, 40×10 px. */
+  barClassName?: string;
 }
 
 export function ZoneSplitBar({
   structure,
   split: splitProp,
   barOnly = false,
+  barClassName,
   className,
   ...props
 }: ZoneSplitBarProps) {
@@ -190,7 +193,7 @@ export function ZoneSplitBar({
       {...props}
     >
       <span
-        className="flex h-2.5 w-10 shrink-0 overflow-hidden rounded-sm ring-1 ring-inset ring-border/60"
+        className={cn("flex h-2.5 w-10 shrink-0 overflow-hidden rounded-sm ring-1 ring-inset ring-border/60", barClassName)}
         role="img"
         aria-label={detalle}
       >

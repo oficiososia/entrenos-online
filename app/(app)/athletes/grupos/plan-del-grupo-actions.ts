@@ -5,7 +5,8 @@
  * el borde, delegan en `lib/grupos/plan-del-grupo-escritura.ts`,
  * `lib/grupos/bloques-del-plan-escritura.ts` (los bloques desde el mapa de
  * temporada), `lib/grupos/duplicar-huecos-escritura.ts` («Duplicar semana»)
- * y el sugeridor del grupo, y revalidan la ficha del grupo, su
+ * el sugeridor del grupo y lo que le toca a cada atleta en el modal del hueco
+ * (`lib/grupos/reparto-del-hueco-queries.ts`), y revalidan la ficha del grupo, su
  * mapa y los planes de sus atletas. Las llaman
  * `components/grupos/plan-del-grupo/*`, el mapa de temporada
  * (`components/periodization/mapa-temporada/*`) y la marca del grupo en el
@@ -55,6 +56,8 @@ import {
 import { parsearBorrador } from "@/lib/periodization/mapa-temporada/borrador-schema";
 import { leerTrainingPeaksParaElMapaDelGrupo } from "@/lib/corpus/mapa-de-temporada-queries";
 import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
+import { leerNivelesDelHueco } from "@/lib/grupos/reparto-del-hueco-queries";
+import type { DatosDeNiveles } from "@/lib/grupos/reparto-del-hueco";
 
 const UUID = z.string().uuid({ message: "ID inválido." });
 const DIA = z.number().int().min(1).max(7);
@@ -206,7 +209,35 @@ const cambiarSchema = z.object({
   notas: z.string().max(2000).nullable().optional(),
   carreraId: UUID.nullable().optional(),
   duracionPedidaS: DURACION_PEDIDA.nullable().optional(),
+  distanciaPedidaM: z.number().positive().max(1_000_000).nullable().optional(),
+  hora: z
+    .string()
+    .regex(/^([01]\d|2[0-3]):[0-5]\d$/)
+    .nullable()
+    .optional(),
+  sinEntreno: z.literal(true).optional(),
+  titulo: z.string().max(200).nullable().optional(),
+  // La lista cerrada la valida `cambiarHueco`.
+  disciplina: z.string().max(20).optional(),
+  zona: z
+    .string()
+    .regex(/^Z[1-8]$/)
+    .nullable()
+    .optional(),
 });
+
+/**
+ * Lo que el modal del hueco necesita para enseñar lo que le toca a cada
+ * atleta del grupo mientras edita (lib/grupos/reparto-del-hueco.ts). Solo lee.
+ */
+export async function nivelesDelHuecoAction(grupoId: string, workoutId: number | null): Promise<Resultado<DatosDeNiveles>> {
+  await requireUser();
+  const g = UUID.safeParse(grupoId);
+  const w = z.number().int().positive().nullable().safeParse(workoutId);
+  if (!g.success || !w.success) return { ok: false, error: "Petición no válida." };
+  const supabase = await createClient();
+  return leerNivelesDelHueco(supabase, g.data, w.data);
+}
 
 export async function cambiarHuecoAction(
   grupoId: string,

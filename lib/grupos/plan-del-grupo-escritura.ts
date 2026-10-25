@@ -510,19 +510,38 @@ export interface CambiosDeHueco {
    * nada: no hay cambio que llevar a nadie).
    */
   duracionPedidaS?: number | null;
+  /** La distancia pedida (m); null = quitarla. Llega a `planned_distance_m` de cada atleta. */
+  distanciaPedidaM?: number | null;
   /** El tipo de sesión (decisión 7); null = quitarlo (se deducirá). */
   tipoSesion?: TipoDeSesion | null;
+  /** La hora («HH:MM»); null = sin hora. */
+  hora?: string | null;
+  /**
+   * Deja de ser de la biblioteca (el modal del hueco: «editar el texto»): sin
+   * entreno, escalera ni peldaño, y llega tal cual (`titulo`) a todos. Exige `titulo`.
+   */
+  sinEntreno?: boolean;
+  /** El texto de un hueco sin entreno de la biblioteca. */
+  titulo?: string | null;
+  /** La disciplina de un hueco sin entreno (la de uno de la biblioteca es la suya). */
+  disciplina?: string;
+  /** La zona de un hueco sin entreno. */
+  zona?: string | null;
 }
+
+const DISCIPLINAS_DEL_HUECO = new Set(["natacion", "ciclismo", "carrera", "gimnasio"]);
 
 /** Cambia un hueco y sube su revisión (así «Aplicar» sabe que cambió). */
 export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: CambiosDeHueco): Promise<Resultado> {
   const { data: actual, error: lErr } = await supabase
     .from("group_plan_slots")
-    .select("id, periodization_id, revision, borrado_en")
+    .select("id, periodization_id, revision, borrado_en, workout_id")
     .eq("id", slotId)
     .maybeSingle();
   if (lErr || !actual) return fallo(lErr, "leer el hueco");
-  const a = actual as { periodization_id: string; revision: number; borrado_en: string | null };
+  const a = actual as { periodization_id: string; revision: number; borrado_en: string | null; workout_id?: number | null };
+  if (c.workoutId != null && c.sinEntreno) return { ok: false, error: "O un entreno de la biblioteca o texto libre." };
+  const quedaSinEntreno = c.sinEntreno === true || (c.workoutId == null && a.workout_id == null);
   if (a.borrado_en) return { ok: false, error: "Ese hueco está quitado." };
   const patch: Record<string, unknown> = { revision: a.revision + 1, updated_at: new Date().toISOString() };
   if (c.dia != null) {
@@ -542,8 +561,37 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
       patch.tipo_sesion = tipoSeguroAlPoner({ disciplina: co.data.discipline, zona: co.data.zone });
     }
   }
+  if (c.sinEntreno) {
+    const titulo = (c.titulo ?? "").trim();
+    if (!titulo) return { ok: false, error: "Escribe qué es el entreno." };
+    Object.assign(patch, { workout_id: null, family_id: null, peldano: null, nivel_ref: null, fijado: false, titulo: titulo.slice(0, 200) });
+    if (c.tipoSesion === undefined && !sinTipoSesion(supabase)) patch.tipo_sesion = null;
+  } else if (c.titulo !== undefined) {
+    // El título solo es el contenido de un hueco sin entreno: en uno de la biblioteca manda el entreno.
+    if (!quedaSinEntreno) return { ok: false, error: "El título se escribe en un entreno libre." };
+    const titulo = (c.titulo ?? "").trim();
+    if (!titulo) return { ok: false, error: "Escribe qué es el entreno." };
+    patch.titulo = titulo.slice(0, 200);
+  }
+  if (c.disciplina !== undefined || c.zona !== undefined) {
+    if (!quedaSinEntreno) return { ok: false, error: "El deporte y la zona de un entreno de la biblioteca son los suyos." };
+    if (c.disciplina !== undefined) {
+      if (!DISCIPLINAS_DEL_HUECO.has(c.disciplina)) return { ok: false, error: "Deporte no válido." };
+      patch.discipline = c.disciplina;
+    }
+    if (c.zona !== undefined) patch.zone = c.zona || null;
+  }
+  if (c.hora !== undefined) {
+    if (c.hora != null && !/^([01]\d|2[0-3]):[0-5]\d$/.test(c.hora)) return { ok: false, error: "Hora no válida." };
+    patch.scheduled_time = c.hora;
+  }
+  if (c.distanciaPedidaM !== undefined) {
+    const d = distanciaPedida(c.distanciaPedidaM);
+    if (d === false) return { ok: false, error: "Distancia no válida." };
+    patch.distancia_pedida_m = d;
+  }
   if (c.tipoSesion !== undefined && !sinTipoSesion(supabase)) patch.tipo_sesion = c.tipoSesion;
-  if (c.fijado != null) patch.fijado = c.fijado;
+  if (c.fijado != null && !c.sinEntreno) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
   if (c.duracionPedidaS !== undefined) {

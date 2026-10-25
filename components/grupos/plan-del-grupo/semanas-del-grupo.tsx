@@ -19,7 +19,8 @@
  * `tarjetaDeHueco` (lib/grupos/semana-del-grupo.ts), y con lo suyo a la vista:
  * el peldaño, «fijado», «solo los que van a X» y su menú (pasar a otro día,
  * fijar o soltar, para quién, quitar con «Deshacer»). Tocar la tarjeta abre el
- * entreno entero. Con «Ver como Luis», lo que Luis recibe a su nivel. Nada de
+ * entreno en su modal, editable entero y con lo que le toca a cada nivel
+ * (`modal-del-hueco.tsx`). Con «Ver como Luis», lo que Luis recibe a su nivel. Nada de
  * esto llega a los atletas hasta «Aplicar». Lo monta `plan-del-grupo.tsx`.
  *
  * El mes que CRUZA de temporada (noviembre abre con la semana del 26-oct, del
@@ -35,7 +36,7 @@ import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { formatShortDate, parseDate, shiftIso } from "@/lib/periodization/utils";
-import { duracionDelHuecoPara, huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
+import { huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
 import {
   CLASE_CABECERA_DE_SEMANA,
   CLASE_FILA_DE_SEMANA,
@@ -51,8 +52,6 @@ import { BotonCopiar, textoDeHuecos } from "@/components/publish/copiar-para-tp"
 import type { HuecoParaPegar } from "@/lib/publish/sesion-para-pegar";
 import { CLASE_TARJETA_DE_SESION, WorkoutCardBody } from "@/components/periodization/assignment-card";
 import { ResumenDeLaSemana } from "@/components/periodization/resumen-de-la-semana";
-import { EntrenoEntero } from "@/components/periodization/entreno-entero";
-import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -72,6 +71,7 @@ import type {
 import { cambiarHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
 import { useCrearSemana } from "@/components/periodization/use-crear-semana";
 import { DuplicarSemanaDelGrupo } from "./duplicar-semana-del-grupo";
+import { ModalDelHueco } from "./modal-del-hueco";
 
 type Activo = Extract<PlanDelGrupoLeido, { estado: "activo" }>;
 
@@ -92,14 +92,10 @@ export interface HuecoAbiertoDelGrupo {
   etiquetaSemana: string;
 }
 
-/** El hueco cuyo entreno entero se está viendo. */
-interface HuecoEnDetalle {
-  hueco: HuecoVista;
-  workoutId: number | null;
-  texto: string;
-  peldano: string | null;
-  duracionS: number | null;
-  metros: number | null;
+/** El hueco abierto en el modal: su id y el de su plan (el abierto o uno vecino). */
+interface HuecoEnModal {
+  huecoId: string;
+  planId: string;
 }
 
 export function SemanasDelGrupo({
@@ -147,7 +143,14 @@ export function SemanasDelGrupo({
     }
     return m;
   }, [plan, vecinos, verComo]);
-  const [detalle, setDetalle] = React.useState<HuecoEnDetalle | null>(null);
+  const [enModal, setEnModal] = React.useState<HuecoEnModal | null>(null);
+  // El hueco del modal, FRESCO del plan (tras «Guardar» la página se vuelve a leer).
+  const planDelModal = enModal ? ([plan, ...vecinos].find((p) => p.plan.id === enModal.planId) ?? null) : null;
+  const huecoDelModal = planDelModal?.huecos.find((h) => h.id === enModal?.huecoId) ?? null;
+  const semanasDelModal = React.useMemo(
+    () => (planDelModal ? planDelModal.semanas.map((s) => ({ id: s.id, weekStart: s.weekStart })) : []),
+    [planDelModal],
+  );
   const { crear } = useCrearSemana({ tipo: "grupo", id: grupoId });
 
   return (
@@ -198,12 +201,19 @@ export function SemanasDelGrupo({
               onAbrirHueco={esElAbierto ? onAbrirHueco : (h) => onAbrirHueco({ ...h, planId: enPlan.plan.plan.id })}
               huecoAbierto={huecoAbierto}
               horasObjetivo={esElAbierto && horasDe ? horasDe(l) : null}
-              onVer={setDetalle}
+              onVer={(h) => setEnModal({ huecoId: h.id, planId: enPlan.plan.plan.id })}
             />
           );
         })}
       </SemanasConCabecera>
-      <EntrenoDelHueco detalle={detalle} onCerrar={() => setDetalle(null)} />
+      <ModalDelHueco
+        grupoId={grupoId}
+        hueco={huecoDelModal}
+        semanas={semanasDelModal}
+        carreras={planDelModal?.carrerasDelPlan ?? SIN_CARRERAS}
+        verComo={verComo}
+        onCerrar={() => setEnModal(null)}
+      />
     </>
   );
 }
@@ -238,6 +248,7 @@ function huecosParaPegar(
 }
 
 const SIN_VECINOS: readonly Activo[] = [];
+const SIN_CARRERAS: readonly CarreraDelPlanDelGrupo[] = [];
 
 /** Por lunes, la semana y su plan; si dos planes la tuvieran, manda el primero (el abierto). */
 export function semanasPorLunes(planes: readonly Activo[]): Map<string, { s: Activo["semanas"][number]; plan: Activo }> {
@@ -277,7 +288,7 @@ function SemanaDelGrupoFila({
   onAbrirHueco: (h: HuecoAbiertoDelGrupo) => void;
   huecoAbierto: HuecoAbiertoDelGrupo | null;
   horasObjetivo: number | null;
-  onVer: (d: HuecoEnDetalle) => void;
+  onVer: (h: HuecoVista) => void;
 }) {
   const fila = useFilaResaltada(resaltada, salto);
   const deLaSemana = React.useMemo(() => plan.huecos.filter((h) => h.microcycleId === s.id), [plan.huecos, s.id]);
@@ -388,7 +399,7 @@ function TarjetaDeHueco({
   verComoAtleta: boolean;
   /** Con «ver como», lo que cambiaste a mano en ese atleta sobre este hueco. */
   cambio: CambioVisible | null;
-  onVer: (d: HuecoEnDetalle) => void;
+  onVer: (h: HuecoVista) => void;
 }) {
   const router = useRouter();
   const [pendiente, startTransition] = React.useTransition();
@@ -421,15 +432,7 @@ function TarjetaDeHueco({
 
   const soloPara = hueco.carreraId ? (carreras.find((c) => c.id === hueco.carreraId) ?? null) : null;
   const suyo = verComoAtleta && recibe ? recibe : null;
-  const ver = () =>
-    onVer({
-      hueco,
-      workoutId: suyo ? suyo.workoutId : hueco.workoutId,
-      texto: t.texto,
-      peldano: t.peldano,
-      duracionS: duracionDelHuecoPara(hueco, suyo),
-      metros: suyo ? (suyo.metros ?? null) : hueco.metros,
-    });
+  const ver = () => onVer(hueco);
 
   return (
     <div
@@ -623,37 +626,5 @@ function TarjetaDeHueco({
         </p>
       ) : null}
     </div>
-  );
-}
-
-/** El entreno ENTERO de un hueco (el de referencia, o el que recibe con «ver como»). */
-function EntrenoDelHueco({ detalle, onCerrar }: { detalle: HuecoEnDetalle | null; onCerrar: () => void }) {
-  return (
-    <Dialog open={detalle != null} onOpenChange={(o) => (!o ? onCerrar() : undefined)}>
-      <DialogContent className="sm:max-w-lg">
-        {detalle ? (
-          <>
-            <DialogHeader>
-              <DialogTitle className="line-clamp-2 font-mono text-sm">{detalle.texto}</DialogTitle>
-              <DialogDescription>
-                {[detalle.hueco.escalera, detalle.peldano, diaYFecha(shiftIso(detalle.hueco.weekStart, detalle.hueco.dia - 1))]
-                  .filter(Boolean)
-                  .join(" · ")}
-              </DialogDescription>
-            </DialogHeader>
-            <div className="max-h-[60vh] overflow-y-auto">
-              <EntrenoEntero
-                workoutId={detalle.workoutId}
-                descripcion={detalle.texto}
-                duracionS={detalle.duracionS}
-                volumenM={detalle.metros}
-                tss={null}
-                duracionPedidaS={detalle.hueco.duracionPedidaS ?? null}
-              />
-            </div>
-          </>
-        ) : null}
-      </DialogContent>
-    </Dialog>
   );
 }
