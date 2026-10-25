@@ -96,6 +96,8 @@ describe("planDeDuplicarHuecos", () => {
       distanciaPedidaM: null,
       // Y el marco que editó en «lo que se copia» (aquí, ninguno).
       marcoEditado: null,
+      // Y su tipo de sesión (aquí, ninguno).
+      tipoSesion: null,
       // Sin «Progresar» no se pregunta a la política.
       motivo: null,
     });
@@ -521,5 +523,27 @@ describe("filaDeHuecoNuevo", () => {
     const [conMarco, sinMarco] = plan.destinos[0]!.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
     expect(conMarco).toMatchObject({ marco_editado: marco });
     expect(sinMarco).not.toHaveProperty("marco_editado");
+  });
+
+  it("`tipo_sesion` viaja con la copia: el gimnasio sigue siendo gimnasio (con y sin «Progresar»)", () => {
+    // El caso real (plan del grupo, 25-oct-2026): los dos de gimnasio nacían con
+    // `tipo_sesion` null en la semana duplicada y «Aplicar» tenía que deducirlo.
+    const gym = hueco({ id: "g1", disciplina: "fuerza", zona: null, familyId: null, peldano: null, workoutId: null, fijado: true, titulo: "Gimnasio", tipoSesion: "gym" });
+    for (const progresar of [false, true]) {
+      const plan = planDeDuplicarHuecos({
+        origen: ORIGEN,
+        huecosDelOrigen: [gym, hueco({ id: "h2" })],
+        destinos: [S2, S3],
+        existentes: new Map(),
+        hoy: HOY_ANTES,
+        sustituir: false,
+        ...(progresar ? { elegirPeldano: () => 4, referenciaEnPeldano: () => 777 } : {}),
+      });
+      for (const d of plan.destinos) {
+        const [conTipo, sinTipo] = d.nuevos.map((h) => filaDeHuecoNuevo("plan-1", h));
+        expect(conTipo).toMatchObject({ tipo_sesion: "gym", titulo: "Gimnasio" });
+        expect(sinTipo).not.toHaveProperty("tipo_sesion");
+      }
+    }
   });
 });

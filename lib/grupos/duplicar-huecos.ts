@@ -48,6 +48,7 @@ import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workou
 import { esCeldaDeRotacion } from "@/lib/periodization/siguiente-peldano";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
+import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
@@ -115,6 +116,12 @@ export interface HuecoNuevoDeCopia {
   distanciaPedidaM?: number | null;
   /** El marco que editó en el hueco de origen (`marco_editado`); null/ausente = el calculado. */
   marcoEditado?: MarcoEditado | null;
+  /**
+   * El tipo de sesión del hueco de origen (`tipo_sesion`: «gym», «técnica»…);
+   * null/ausente = no lo tenía, o falta su migración y el hueco leído no lo trae.
+   * Sin él la copia de un gimnasio nacía sin tipo y «Aplicar» lo deducía.
+   */
+  tipoSesion?: TipoDeSesion | null;
   /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
   motivo: EstadoDelPeldano | null;
 }
@@ -304,6 +311,7 @@ export function planDeDuplicarHuecos(args: {
         duracionPedidaS: h.duracionPedidaS ?? null,
         distanciaPedidaM: h.distanciaPedidaM ?? null,
         marcoEditado: h.marcoEditado ?? null,
+        tipoSesion: h.tipoSesion ?? null,
         motivo,
       });
     }
@@ -524,7 +532,7 @@ export function lineasDelDestino(
 
 /**
  * Un hueco nuevo como fila de `group_plan_slots`. `carrera_id` y
- * `duracion_pedida_s` solo van si los lleva (las columnas son de sus
+ * `duracion_pedida_s` (y la distancia, el marco y el `tipo_sesion`) solo van si los lleva (las columnas son de sus
  * migraciones: sin ellas, un hueco de todo el grupo y sin duración se sigue
  * copiando; y sin la de la duración, el hueco leído no la trae). PURA.
  */
@@ -549,5 +557,8 @@ export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<s
     ...(h.distanciaPedidaM != null ? { distancia_pedida_m: h.distanciaPedidaM } : {}),
     // Solo si lo lleva: leído de un hueco, la columna existe.
     ...(h.marcoEditado != null ? { marco_editado: h.marcoEditado } : {}),
+    // Solo si lo lleva: leído de un hueco, la columna existe (`leerHuecosDelGrupo`
+    // no la pide si falta, y entonces el hueco llega sin tipo).
+    ...(h.tipoSesion != null ? { tipo_sesion: h.tipoSesion } : {}),
   };
 }
