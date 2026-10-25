@@ -119,7 +119,10 @@ describe("los textos del mismo mes siguen leyéndose igual", () => {
   })
 
   it("un grupo ilegible no se lleva por delante los bloques bien leídos de al lado", () => {
-    const r = T(`10'Z1 2x(5'Z2-2'suave) 5'Z1`)
+    // `2x(5'Z2-2'suave)` ya se lee (tramos por guion, 25-oct:
+    // parser-tp-duracion-25oct.test.ts); sin zona ni palabra en el 2.º tramo
+    // sigue siendo ilegible.
+    const r = T(`10'Z1 2x(5'Z2-2') 5'Z1`)
     expect(r.status).toBe("partial")
     expect(segundos(r.structure!.steps)).toBeGreaterThanOrEqual(600)
   })
