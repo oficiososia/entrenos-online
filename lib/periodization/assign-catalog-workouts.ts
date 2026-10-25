@@ -203,6 +203,13 @@ export interface SupabaseLike {
   from: (table: string) => any;
 }
 
+/** Una celda del catálogo (disciplina × zona × objetivo): lo que acota `loadCatalogIndex`. */
+export interface CeldaDelCatalogo {
+  disciplineId: number;
+  zoneId: number;
+  objectiveId: number;
+}
+
 /**
  * Marcador de texto que este módulo escribe en `custom_description` de las
  * filas GENERADAS (zona adyacente adaptada). Duplicado a propósito del
@@ -1048,25 +1055,40 @@ const CATALOG_SELECTS = [
  * `lib/periodization/clone-level-adaptation.ts` (adaptación de nivel al clonar
  * un plan a otro atleta) para no reimplementar la cascada defensiva de SELECT
  * ni la paginación — "reutiliza, no reinventes" también aplica al índice.
+ *
+ * `celda` (opcional) ACOTA el índice a UNA celda del catálogo (disciplina ×
+ * zona × objetivo, todos sus niveles y todos sus bloques): las filas que salen
+ * son exactamente las de esa celda en el índice completo, con la misma
+ * numeración del segundo bloque (sus hermanos de nivel son de la misma celda).
+ * La usa el modal del hueco del grupo (`cargarIndiceDeLaCelda`,
+ * duplicar-semanas.ts), que solo necesita la escalera de UNA familia.
  */
 export async function loadCatalogIndex(
   supabase: SupabaseLike,
   zoneCodeById: Map<number, string>,
+  celda?: CeldaDelCatalogo,
 ): Promise<CatalogBlockRow[]> {
   const index: CatalogBlockRow[] = [];
   let tier = 0;
   for (let page = 0; page < 20; page++) {
-    const query = (sel: string) =>
-      supabase
+    const query = (sel: string) => {
+      let q = supabase
         .from("workouts")
-        .select(sel)
+        // Con celda, el embebido es `!inner` para que su filtro recorte las filas de `workouts`.
+        .select(celda ? sel.replace("workout_blocks(", "workout_blocks!inner(") : sel)
         // LA ESPINA, nada mas: las alternativas COLGADAS (variation_index
         // NULL + parent_workout_id, migracion 20260804193000) jamas entran en
         // la seleccion del plan — ni en la escalera ni en la rotacion — hasta
         // que el coach las promociona (entonces tienen indice y entran solas).
-        .not("variation_index", "is", null)
-        .order("id")
-        .range(page * 1000, page * 1000 + 999);
+        .not("variation_index", "is", null);
+      if (celda) {
+        q = q
+          .eq("workout_blocks.discipline_id", celda.disciplineId)
+          .eq("workout_blocks.zone_id", celda.zoneId)
+          .eq("workout_blocks.objective_id", celda.objectiveId);
+      }
+      return q.order("id").range(page * 1000, page * 1000 + 999);
+    };
     let res = await query(CATALOG_SELECTS[tier]!);
     // Baja UN escalón por cada columna que este despliegue no tenga (ver
     // CATALOG_SELECTS). El tier aprendido se conserva entre páginas: un plan

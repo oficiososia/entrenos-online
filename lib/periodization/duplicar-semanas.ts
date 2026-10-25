@@ -402,6 +402,31 @@ export async function cargarIndiceDelCatalogo(supabase: SupabaseLike): Promise<C
 }
 
 /**
+ * El índice del catálogo ACOTADO a la celda (disciplina × zona × objetivo,
+ * todos sus niveles) del entreno `workoutId`: las mismas filas que esa celda
+ * tiene en `cargarIndiceDelCatalogo`, sin leer el catálogo entero. Basta para
+ * resolver un hueco con `resolverHueco` (su entreno y la escalera de su
+ * familia, que es de UNA celda). Vacío si el entreno no existe o no se ve.
+ * Lo usa el modal del hueco del grupo (`leerNivelesDelHueco`).
+ */
+export async function cargarIndiceDeLaCelda(supabase: SupabaseLike, workoutId: number): Promise<CatalogBlockRow[]> {
+  const [{ data: zonesRows }, { data: ref }] = await Promise.all([
+    supabase.from("zones").select("id, code"),
+    supabase.from("workouts").select("id, workout_blocks ( discipline_id, zone_id, objective_id )").eq("id", workoutId).maybeSingle(),
+  ]);
+  const b = (ref as { workout_blocks?: unknown } | null)?.workout_blocks;
+  const bloque = (Array.isArray(b) ? b[0] : b) as { discipline_id: number; zone_id: number; objective_id: number } | null | undefined;
+  if (!bloque) return [];
+  const zoneCodeById = new Map<number, string>();
+  for (const z of (zonesRows ?? []) as Array<{ id: number; code: string }>) zoneCodeById.set(z.id, z.code);
+  return loadCatalogIndex(supabase, zoneCodeById, {
+    disciplineId: bloque.discipline_id,
+    zoneId: bloque.zone_id,
+    objectiveId: bloque.objective_id,
+  });
+}
+
+/**
  * Las filas de la semana ORIGEN. ORDEN FIJO (fecha, id) y el MISMO en el
  * pegado y en el resumen: la semilla de la proyección es POSICIONAL, así que
  * sin `ORDER BY` el resumen podía prometer un peldaño y escribirse otro.

@@ -978,28 +978,10 @@ export async function escribirAtleta(
   // 3 · Crear.
   const nuevas = plan.acciones
     .filter((a): a is Extract<AccionDeAplicar, { tipo: "crear" }> => a.tipo === "crear")
-    .map((a) => ({
-      microcycle_id: semanaIdPorLunes[a.weekStart],
-      scheduled_date: a.fecha,
-      workout_id: a.entreno.workoutId,
-      custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
-      status: "planned",
-      // Es trabajo del entrenador (su plan del grupo): el motor no escribe
-      // encima de esta semana (semanas-del-entrenador.ts).
-      is_manual_override: true,
-      group_slot_id: a.huecoId,
-      group_slot_revision: a.revision,
-      group_application_id: applicationId,
-      grupo_aviso: a.aviso,
-      // La duración pedida del hueco, con la semántica del camino del atleta
-      // (el resto en Z1-Z2 lo añade `relleno.ts` al copiar). Solo si la hay.
-      ...(a.duracionS != null ? { planned_duration_s: a.duracionS } : {}),
-      // La distancia pedida del hueco (p. ej. la planificada en TP). Solo si la hay.
-      ...(a.distanciaM != null ? { planned_distance_m: a.distanciaM } : {}),
-      // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
-      ...(a.marcoEditado != null && !sinMarcoEditado(supabase) ? { marco_editado: a.marcoEditado } : {}),
-    }))
-    .filter((f) => f.microcycle_id != null);
+    .flatMap((a) => {
+      const microcycleId = semanaIdPorLunes[a.weekStart];
+      return microcycleId ? [filaDeCrear(a, microcycleId, applicationId, !sinMarcoEditado(supabase))] : [];
+    });
   const creadas: string[] = [];
   for (let i = 0; i < nuevas.length; i += 200) {
     const lote = nuevas.slice(i, i + 200);
@@ -1017,24 +999,7 @@ export async function escribirAtleta(
     if (a.tipo !== "reemplazar") continue;
     const microcycle_id = semanaIdPorLunes[a.weekStart];
     if (!microcycle_id) continue;
-    const cambio: Record<string, unknown> = {
-      microcycle_id,
-      scheduled_date: a.fecha,
-      workout_id: a.entreno.workoutId,
-      custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
-      session_id: null,
-      planned_tss: null,
-      planned_duration_s: a.duracionS ?? null,
-      planned_distance_m: a.distanciaM ?? null,
-      override_warmup_session_id: null,
-      override_cooldown_session_id: null,
-      is_manual_override: true,
-      group_slot_revision: a.revision,
-      group_application_id: applicationId,
-      grupo_aviso: a.aviso,
-      // El marco del hueco (o ninguno: el calculado), si la base tiene la columna.
-      ...(sinMarcoEditado(supabase) ? {} : { marco_editado: a.marcoEditado ?? null }),
-    };
+    const cambio = cambioDeReemplazar(a, microcycle_id, applicationId, !sinMarcoEditado(supabase));
     const reemplazar = (f: Record<string, unknown>) =>
       supabase.from("workout_assignments").update(f).eq("id", a.assignmentId).eq("status", "planned") as PromiseLike<{
         error: { code?: string; message?: string } | null;
@@ -1109,6 +1074,73 @@ export async function escribirAtleta(
 }
 
 /**
+ * La fila NUEVA de una acción «crear» de «Aplicar». PURA. `conMarco` = la
+ * base tiene `marco_editado`.
+ */
+export function filaDeCrear(
+  a: Extract<AccionDeAplicar, { tipo: "crear" }>,
+  microcycleId: string,
+  applicationId: string | null,
+  conMarco: boolean,
+): Record<string, unknown> {
+  return {
+    microcycle_id: microcycleId,
+    scheduled_date: a.fecha,
+    workout_id: a.entreno.workoutId,
+    custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
+    status: "planned",
+    // Es trabajo del entrenador (su plan del grupo): el motor no escribe
+    // encima de esta semana (semanas-del-entrenador.ts).
+    is_manual_override: true,
+    group_slot_id: a.huecoId,
+    group_slot_revision: a.revision,
+    group_application_id: applicationId,
+    grupo_aviso: a.aviso,
+    // La hora del hueco (`group_plan_slots.scheduled_time`). Solo si la hay.
+    ...(a.hora != null ? { scheduled_time: a.hora } : {}),
+    // La duración pedida del hueco, con la semántica del camino del atleta
+    // (el resto en Z1-Z2 lo añade `relleno.ts` al copiar). Solo si la hay.
+    ...(a.duracionS != null ? { planned_duration_s: a.duracionS } : {}),
+    // La distancia pedida del hueco (p. ej. la planificada en TP). Solo si la hay.
+    ...(a.distanciaM != null ? { planned_distance_m: a.distanciaM } : {}),
+    // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
+    ...(a.marcoEditado != null && conMarco ? { marco_editado: a.marcoEditado } : {}),
+  };
+}
+
+/**
+ * Lo que se escribe EN SU SITIO (mismo id) en una acción «reemplazar» de
+ * «Aplicar». PURA. La hora solo si el hueco la dice: un hueco sin hora no le
+ * quita la suya.
+ */
+export function cambioDeReemplazar(
+  a: Extract<AccionDeAplicar, { tipo: "reemplazar" }>,
+  microcycleId: string,
+  applicationId: string | null,
+  conMarco: boolean,
+): Record<string, unknown> {
+  return {
+    microcycle_id: microcycleId,
+    scheduled_date: a.fecha,
+    workout_id: a.entreno.workoutId,
+    custom_description: a.entreno.workoutId == null ? a.entreno.titulo : null,
+    session_id: null,
+    planned_tss: null,
+    planned_duration_s: a.duracionS ?? null,
+    planned_distance_m: a.distanciaM ?? null,
+    override_warmup_session_id: null,
+    override_cooldown_session_id: null,
+    is_manual_override: true,
+    group_slot_revision: a.revision,
+    group_application_id: applicationId,
+    grupo_aviso: a.aviso,
+    ...(a.hora != null ? { scheduled_time: a.hora } : {}),
+    // El marco del hueco (o ninguno: el calculado), si la base tiene la columna.
+    ...(conMarco ? { marco_editado: a.marcoEditado ?? null } : {}),
+  };
+}
+
+/**
  * Escribe las sesiones «por lesión» que él decidió (con plan de gestión, la
  * propuesta aceptada; lo que está por decidir NO se escribe): la fila del
  * atleta (crear, reemplazar en su sitio o quitar), su override `cambiado` /
@@ -1154,6 +1186,8 @@ async function escribirPorLesion(
         group_slot_revision: a.revision,
         group_application_id: applicationId,
         grupo_aviso: a.aviso,
+        // La hora del hueco, si la dice (si no, no se toca la suya).
+        ...(a.hora != null ? { scheduled_time: a.hora } : {}),
         ...(sinMarcoEditado(supabase) ? {} : { marco_editado: esc.marcoEditado }),
       };
       if (assignmentId) {
@@ -1412,7 +1446,9 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
     // se acaba (en silencio: es el estado esperado antes de aplicarla).
     const { data, error } = await supabase
       .from("workout_assignments")
-      .select("id, scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, group_slot_id")
+      .select(
+        "id, scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, group_slot_id",
+      )
       .eq("id", assignmentId)
       .maybeSingle();
     if (error) {
@@ -1428,6 +1464,8 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
       custom_description: string | null;
       override_warmup_session_id: string | null;
       override_cooldown_session_id: string | null;
+      planned_duration_s?: number | null;
+      planned_distance_m?: number | string | null;
       group_slot_id: string | null;
     } | null;
     if (!r?.group_slot_id) return null;
@@ -1461,6 +1499,8 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
         zona: hueco.zone,
         calentamiento: r.override_warmup_session_id ?? null,
         vueltaACalma: r.override_cooldown_session_id ?? null,
+        duracionS: r.planned_duration_s ?? null,
+        distanciaM: numeroONulo(r.planned_distance_m),
       },
     };
   } catch {
@@ -1473,7 +1513,7 @@ async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise
   const { data } = await supabase
     .from("workout_assignments")
     .select(
-      "scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, workouts ( description )",
+      "scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, workouts ( description )",
     )
     .eq("id", assignmentId)
     .maybeSingle();
@@ -1483,6 +1523,8 @@ async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise
     custom_description: string | null;
     override_warmup_session_id: string | null;
     override_cooldown_session_id: string | null;
+    planned_duration_s?: number | null;
+    planned_distance_m?: number | string | null;
     workouts?: unknown;
   } | null;
   if (!r) return null;
@@ -1493,7 +1535,16 @@ async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise
     workoutId: r.workout_id,
     calentamiento: r.override_warmup_session_id ?? null,
     vueltaACalma: r.override_cooldown_session_id ?? null,
+    duracionS: r.planned_duration_s ?? null,
+    distanciaM: numeroONulo(r.planned_distance_m),
   };
+}
+
+/** `numeric` de PostgREST (puede llegar como texto) → número, o null. */
+function numeroONulo(v: number | string | null | undefined): number | null {
+  if (v == null) return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
 }
 
 /**

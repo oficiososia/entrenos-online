@@ -215,6 +215,15 @@ export interface DatosDeNiveles {
   miembros: MiembroConNiveles[];
 }
 
+/**
+ * Lo que `resolverHueco` lee del índice para un hueco con el entreno
+ * `workoutId`: esa fila y la escalera de su familia en todos los niveles. PURA.
+ */
+export function indiceDelHueco(index: readonly CatalogBlockRow[], workoutId: number | null): CatalogBlockRow[] {
+  const ref = workoutId != null ? index.find((r) => r.workoutId === workoutId) : undefined;
+  return ref ? index.filter((r) => r.workoutId === ref.workoutId || (ref.familyId != null && r.familyId === ref.familyId)) : [];
+}
+
 /** Las traducciones de nivel de los datos, como las pide `resolverHueco`. PURA. */
 export function nivelesDelCatalogo(d: Pick<DatosDeNiveles, "niveles">): NivelesDelCatalogo {
   return {

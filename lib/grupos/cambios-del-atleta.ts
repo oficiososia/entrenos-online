@@ -51,20 +51,55 @@ export interface FotoDeEntreno {
   /** `override_warmup_session_id` / `override_cooldown_session_id` (ausentes en fotos antiguas). */
   calentamiento?: string | null;
   vueltaACalma?: string | null;
+  /**
+   * `planned_duration_s` / `planned_distance_m` (lo planificado del modal del
+   * entreno; null = el del entreno). Ausentes en fotos antiguas.
+   */
+  duracionS?: number | null;
+  distanciaM?: number | null;
+}
+
+/**
+ * Lo que `updateAssignment` puede cambiar de una fila, con el nombre de sus
+ * columnas (solo importa qué claves vienen).
+ */
+export interface CambioDeLaFila {
+  status?: unknown;
+  athlete_feedback?: unknown;
+  scheduled_time?: unknown;
+  override_warmup_session_id?: unknown;
+  override_cooldown_session_id?: unknown;
+  planned_duration_s?: unknown;
+  planned_distance_m?: unknown;
+}
+
+/**
+ * ¿Este cambio de una fila es un cambio INDIVIDUAL frente al grupo (D3)? Lo
+ * son el calentamiento, la vuelta a la calma y lo planificado (duración y
+ * distancia): «Aplicar» los tiene que respetar. Marcarla hecha/saltada, el
+ * feedback o la hora, no. PURA.
+ */
+export function esCambioIndividual(c: CambioDeLaFila): boolean {
+  return (
+    c.override_warmup_session_id !== undefined ||
+    c.override_cooldown_session_id !== undefined ||
+    c.planned_duration_s !== undefined ||
+    c.planned_distance_m !== undefined
+  );
 }
 
 /**
  * ¿Lo de ahora es distinto de lo que tenía el grupo? Quitar siempre lo es;
  * mover o editar, solo si cambia el día, el entreno, su texto, el
- * calentamiento o la vuelta a la calma. Guardar sin tocar nada no es un
- * cambio individual. PURA.
+ * calentamiento, la vuelta a la calma, la duración o la distancia. Guardar
+ * sin tocar nada no es un cambio individual. PURA.
  */
 export function hayDiferencia(c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): boolean {
   if (c.tipo === "quitado" || !c.despues) return true;
   return diferencias(c.antes, c.despues).length > 0;
 }
 
-type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma";
+type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma" | "duracion" | "distancia";
 
 function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
   const out: Diferencia[] = [];
@@ -78,6 +113,12 @@ function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
   }
   if (a.vueltaACalma !== undefined && d.vueltaACalma !== undefined && a.vueltaACalma !== d.vueltaACalma) {
     out.push("vueltaACalma");
+  }
+  if (a.duracionS !== undefined && d.duracionS !== undefined && (a.duracionS ?? null) !== (d.duracionS ?? null)) {
+    out.push("duracion");
+  }
+  if (a.distanciaM !== undefined && d.distanciaM !== undefined && (a.distanciaM ?? null) !== (d.distanciaM ?? null)) {
+    out.push("distancia");
   }
   return out;
 }
@@ -172,6 +213,7 @@ export function nombreDeEntreno(f: FotoDeEntreno | null | undefined): string {
  *   otro entreno → «Luis · mar · Carrera Z5 → Carrera Z2» (o, con la misma
  *     disciplina y zona, el trozo de la notación que cambia: «7' prog → 5' prog»)
  *   calentamiento / vuelta a la calma → «Luis · mar · Carrera Z5 · calentamiento»
+ *   duración / distancia → «Luis · mar · Carrera Z5 · duración», «… · distancia»
  */
 export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): string {
   const antes = c.antes;
@@ -192,6 +234,8 @@ export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" |
   }
   if (cambia.includes("calentamiento")) partes.push("calentamiento");
   if (cambia.includes("vueltaACalma")) partes.push("vuelta a la calma");
+  if (cambia.includes("duracion")) partes.push("duración");
+  if (cambia.includes("distancia")) partes.push("distancia");
   const dia = cambia.includes("dia") ? `${diaDe(antes.fecha)} → ${diaDe(ahora.fecha)}` : diaDe(antes.fecha);
   if (partes.length === 0) return `${nombre} · ${que} · ${dia}`;
   return `${nombre} · ${dia} · ${partes.join(" · ")}`;

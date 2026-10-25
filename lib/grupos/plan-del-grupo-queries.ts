@@ -1053,6 +1053,7 @@ export async function cargarParaAplicar(
           groupSlotRevision: (r.group_slot_revision as number | null) ?? null,
           duracionS: (r.planned_duration_s as number | null) ?? null,
           distanciaM: r.planned_distance_m != null ? Number(r.planned_distance_m) : null,
+          hora: (r.scheduled_time as string | null) ?? null,
           // `undefined` = la base no tiene la columna: no se compara.
           ...(COLUMNA_MARCO_EDITADO in r ? { marcoEditado: leerMarcoEditado(r.marco_editado) } : {}),
         };
