@@ -769,7 +769,9 @@ export type EleccionesDelGrupo = ReadonlyMap<string, ReadonlyMap<string, number>
 
 /**
  * La progresión del grupo: la de `peldanoDeLaSemana` (progresion-por-orden.ts:
- * por SU orden, solo por SUS peldaños; carga hacia delante, descarga uno por
+ * por SU orden, por los peldaños que `cuentaParaProgresar` deja recorrer
+ * solos —los suyos y, en N1–N9, las derivadas de máquina de un peldaño suyo de
+ * N10 (`conSusSemillas`, que ya aplica `loadCatalogIndex`)—; carga hacia delante, descarga uno por
  * debajo de la base, el bloque nuevo reinicia, lo que ÉL elige manda) sobre la
  * escalera del hueco (su familia × el nivel de su entreno de referencia,
  * `escaleraDe`: el mismo índice con el que el grupo resuelve los huecos). Los
