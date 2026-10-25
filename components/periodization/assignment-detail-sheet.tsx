@@ -103,7 +103,8 @@ import {
 } from "@/lib/periodization/strength-volume";
 import { updateAssignment } from "@/app/(app)/periodization/actions";
 import { moverConDeshacer, quitarConDeshacer } from "@/components/periodization/quitar-con-deshacer";
-import { resumenDeLoHecho, type ActividadHecha } from "@/lib/periodization/vista-semanas";
+import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
+import { PlanificadoYHecho } from "@/components/periodization/planificado-y-hecho";
 import {
   addStrengthItem,
   deleteStrengthItem,
@@ -375,7 +376,6 @@ export function AssignmentDetailSheet({
     }
   }
 
-  const loHecho = assignment ? resumenDeLoHecho(assignment, hecho) : null;
 
   const hasSession = assignment?.session != null;
   const block = assignment?.workout?.block ?? null;
@@ -538,22 +538,11 @@ export function AssignmentDetailSheet({
                       ? " · de la máquina"
                       : null}
                 </SheetDescription>
-                {/* Lo hecho junto a lo planificado: el desglose de abajo es lo
-                    planificado; esto, lo que pasó. */}
-                {loHecho ? (
-                  <p
-                    className={cn(
-                      "font-mono text-xs tabular-nums",
-                      loHecho.tipo === "hecho" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
-                    )}
-                  >
-                    {loHecho.tipo === "hecho" ? "✓ Hecho: " : ""}
-                    {loHecho.texto}
-                  </p>
-                ) : null}
               </SheetHeader>
 
               <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto p-4">
+                {/* Lo planificado junto a lo hecho, como en TP; lo planificado, editable. */}
+                <PlanificadoYHecho key={assignment.id} assignment={assignment} hecho={hecho} />
                 {hasSession ? (
                   <SessionBody assignment={assignment} />
                 ) : isStrength ? (

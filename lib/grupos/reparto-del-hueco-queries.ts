@@ -1,0 +1,60 @@
+/**
+ * reparto-del-hueco-queries.ts — LEE lo que el modal del hueco necesita para
+ * enseñar, en vivo, lo que le toca a cada atleta del grupo
+ * (`DatosDeNiveles`, reparto-del-hueco.ts): la escalera de la familia del
+ * entreno de referencia en TODOS los niveles (recortada del índice del
+ * catálogo, el mismo que usan «Aplicar» y «Ver como»), sus fichas (notación y
+ * medida del bloque), las traducciones de nivel y los miembros del grupo con
+ * sus niveles por disciplina. Una lectura al abrir el modal; lo demás es puro.
+ *
+ * Lo llama `nivelesDelHuecoAction` (app/(app)/athletes/grupos/plan-del-grupo-actions.ts).
+ */
+
+import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+
+import { cargarTraducciones, fichasDeEntrenos, nivelesDeAtletas, type SupabaseLike } from "./plan-del-grupo-queries";
+import type { DatosDeNiveles, MiembroConNiveles } from "./reparto-del-hueco";
+
+function nombreDeAtleta(a: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
+  return `${a?.first_name ?? ""} ${a?.last_name ?? ""}`.trim() || "Atleta";
+}
+
+/** Los datos de niveles del hueco del grupo `grupoId` con el entreno de referencia `workoutId` (null = texto libre). */
+export async function leerNivelesDelHueco(
+  supabase: SupabaseLike,
+  grupoId: string,
+  workoutId: number | null,
+): Promise<{ ok: true; data: DatosDeNiveles } | { ok: false; error: string }> {
+  const [mRes, t, index] = await Promise.all([
+    supabase.from("athlete_group_members").select("athlete_id, athletes ( first_name, last_name )").eq("group_id", grupoId),
+    cargarTraducciones(supabase),
+    workoutId != null ? cargarIndiceDelCatalogo(supabase) : Promise.resolve([]),
+  ]);
+  if (mRes.error) return { ok: false, error: "No he podido leer los atletas del grupo." };
+  const crudos = ((mRes.data ?? []) as Array<{ athlete_id: string; athletes?: unknown }>).map((m) => {
+    const a = (Array.isArray(m.athletes) ? m.athletes[0] : m.athletes) as { first_name?: string; last_name?: string } | null;
+    return { athleteId: m.athlete_id, nombre: nombreDeAtleta(a) };
+  });
+  const niveles = await nivelesDeAtletas(
+    supabase,
+    crudos.map((m) => m.athleteId),
+    t,
+  );
+  const miembros: MiembroConNiveles[] = crudos
+    .map((m) => ({ ...m, niveles: { ...(niveles.get(m.athleteId) ?? {}) } }))
+    .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+
+  const ref = workoutId != null ? index.find((r) => r.workoutId === workoutId) : undefined;
+  const indice = ref ? index.filter((r) => r.workoutId === ref.workoutId || (ref.familyId != null && r.familyId === ref.familyId)) : [];
+  const fichas: DatosDeNiveles["fichas"] = {};
+  for (const [id, f] of await fichasDeEntrenos(
+    supabase,
+    indice.map((r) => r.workoutId),
+  )) {
+    fichas[id] = { titulo: f.titulo, duracionS: f.duracionS, metros: f.metros };
+  }
+  return {
+    ok: true,
+    data: { indice, niveles: [...t.levelIdByN].map(([n, id]) => [n, id] as [number, number]), fichas, miembros },
+  };
+}

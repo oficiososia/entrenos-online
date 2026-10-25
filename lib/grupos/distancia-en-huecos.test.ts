@@ -19,7 +19,7 @@ import { describe, expect, it, vi } from "vitest";
 import { TIEMPOS_PGLITE, clienteDe, pgliteCon } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import { planificarAtleta, type FilaDelAtleta, type OverrideDelAtleta } from "./aplicar-plan";
 import type { HuecoDelGrupo } from "./hueco";
-import { escribirAtleta, ponerHueco } from "./plan-del-grupo-escritura";
+import { cambiarHueco, escribirAtleta, ponerHueco } from "./plan-del-grupo-escritura";
 import {
   aHueco,
   leerHuecosDelGrupo,
@@ -302,5 +302,34 @@ describe("la distancia pedida del hueco", () => {
       `select count(*)::int as n from information_schema.columns where table_name = 'group_plan_slots' and column_name = 'distancia_pedida_m'`,
     );
     expect(r.rows[0]!.n).toBe(1);
+  });
+});
+
+describe("el modal del hueco: cambiar lo que se edita entero", () => {
+  it("la distancia, la hora y las notas", async () => {
+    const db = await bd(true);
+    const c = cliente(db);
+    const id = await sembrarHueco(db, null);
+    expect(await cambiarHueco(c, id, { distanciaPedidaM: 8740, hora: "07:30", notas: " ojo " })).toEqual({ ok: true, data: null });
+    expect(await hueco(db, id)).toMatchObject({ scheduled_time: "07:30:00", notas: "ojo", revision: 2 });
+    expect(Number((await hueco(db, id)).distancia_pedida_m)).toBe(8740);
+    expect(await cambiarHueco(c, id, { distanciaPedidaM: null, hora: null })).toEqual({ ok: true, data: null });
+    expect(await hueco(db, id)).toMatchObject({ scheduled_time: null, distancia_pedida_m: null });
+    expect(await cambiarHueco(c, id, { hora: "25:00" })).toEqual({ ok: false, error: "Hora no válida." });
+  });
+
+  it("pasar a texto libre: sin entreno ni escalera, con su texto; y luego su deporte y su zona", async () => {
+    const db = await bd(true);
+    const c = cliente(db);
+    const id = await sembrarHueco(db, null);
+    // En uno de la biblioteca, el título, el deporte y la zona son los del entreno.
+    expect((await cambiarHueco(c, id, { titulo: "x" })).ok).toBe(false);
+    expect((await cambiarHueco(c, id, { disciplina: "carrera" })).ok).toBe(false);
+    expect((await cambiarHueco(c, id, { sinEntreno: true, titulo: "  " })).ok).toBe(false);
+    expect(await cambiarHueco(c, id, { sinEntreno: true, titulo: "Test en pista" })).toEqual({ ok: true, data: null });
+    expect(await hueco(db, id)).toMatchObject({ workout_id: null, family_id: null, peldano: null, fijado: false, titulo: "Test en pista" });
+    expect(await cambiarHueco(c, id, { titulo: "Test 3000", disciplina: "carrera", zona: "Z5" })).toEqual({ ok: true, data: null });
+    expect(await hueco(db, id)).toMatchObject({ titulo: "Test 3000", discipline: "carrera", zone: "Z5" });
+    expect((await cambiarHueco(c, id, { disciplina: "esqui" })).ok).toBe(false);
   });
 });

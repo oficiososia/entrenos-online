@@ -1083,6 +1083,9 @@ export async function updateAssignment(
     scheduled_time?: string | null;
     override_warmup_session_id?: string | null;
     override_cooldown_session_id?: string | null;
+    /** Lo planificado del modal del entreno; null = el del entreno. */
+    planned_duration_s?: number | null;
+    planned_distance_m?: number | null;
   },
 ): Promise<ActionResult> {
   const parsed = assignmentUpdateSchema.safeParse(payload);
@@ -1107,6 +1110,13 @@ export async function updateAssignment(
   if (parsed.data.override_cooldown_session_id !== undefined) {
     updates.override_cooldown_session_id =
       parsed.data.override_cooldown_session_id ?? null;
+  }
+  if (parsed.data.planned_duration_s !== undefined) {
+    updates.planned_duration_s = parsed.data.planned_duration_s ?? null;
+  }
+  if (parsed.data.planned_distance_m !== undefined) {
+    updates.planned_distance_m =
+      parsed.data.planned_distance_m == null ? null : Math.round(parsed.data.planned_distance_m);
   }
 
   // Cambiar el calentamiento o la vuelta a la calma de una sesión que viene
