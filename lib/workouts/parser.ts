@@ -148,6 +148,25 @@ export function quitarPuntoTrasSalida(raw: string): string {
   return raw.replace(/(\d["'])\.(?=\s)/g, "$1")
 }
 
+/**
+ * LA PALABRA DE SOLTAR PEGADA AL TIEMPO (bici y carrera, TrainingPeaks):
+ * `15'Z1 8x3'Z5/1'suave 8'Z1` y `6x20"Z7/1'40suave"`. Con espacio
+ * (`8x3'Z5/1' suave`) el lector ya los lee; pegados, el tramo entero iba a
+ * notas y la sesión medía 23′ de 55′ escritos. Aquí solo se despega:
+ *   · `1'suave` → `1' suave` (también `fácil`, `andando`, `trote`);
+ *   · `1'40suave"` y `1'30suave` → `1'40" suave`: las comillas de los
+ *     segundos, que él escribió detrás de la palabra o no escribió, vuelven a
+ *     su sitio.
+ * Nada más cambia: la lectura es la misma que la del texto con espacio. Solo
+ * fuera del agua (se llama así desde `parseWorkoutDescription`).
+ */
+export function despegarPalabraDeSoltar(raw: string): string {
+  const PALABRA = "(suaves?|f[aá]cil(?:es)?|andando|trote)"
+  return raw
+    .replace(new RegExp(`(\\d+'\\d{1,2})${PALABRA}"?(?![a-záéíóúñü])`, "gi"), `$1" $2`)
+    .replace(new RegExp(`(\\d['"])${PALABRA}(?![a-záéíóúñü])`, "gi"), "$1 $2")
+}
+
 /* -------------------------------------------------------------------------- */
 /* Detección de "texto libre" (ciclismo / alternativas) → no determinista     */
 /* -------------------------------------------------------------------------- */
@@ -1847,6 +1866,68 @@ function tryParseTimedSlashGroup(inner: string): Step[] | null {
   return out
 }
 
+/**
+ * Grupo `N x (a-b-c…)` de TRAMOS CRONOMETRADOS separados por GUION, fuera del
+ * agua. Textos suyos de TrainingPeaks (bici y carrera, 2025-2026):
+ *
+ *     10'Z1 2x(5'Z2-2'suave) 5'Z1 5x(2'Z4-2'suave) 5'Z1     (73′ planificados)
+ *     8x(3'Z4/1'facil) 6x(20"Z6-1'Z1)                       (el 6x… se perdía)
+ *     20'Z1 4x(2'Z4-1'Z1-2x30"Z5/30"Z1-2'Z1) 10'Z1          (58′ planificados)
+ *
+ * El guion es la sucesión de tramos de UNA repetición, en orden, como la barra
+ * de `tryParseTimedSlashGroup`. Antes el grupo entero iba a notas y la sesión
+ * medía la mitad (25′ de 73′; 30′ de 58′).
+ *
+ * Candados (con cualquier duda, null y el camino de siempre):
+ *   · fuera del agua (en natación `25Z2-75Z1` es su desglose, otra vía);
+ *   · al menos 2 tramos, y TODOS se leen: un tiempo (`2'`, `30"`, `1'30"`) con
+ *     su zona (`Z4`, `PZ6`) o con su palabra de soltar (`suave`, `fácil`,
+ *     `andando`, `trote`), o una serie entera con tiempo (`2x30"Z5/30"Z1`) que
+ *     se lee sin degradarse. Un tramo sin zona ni palabra (`2'`) o con otra
+ *     palabra tumba el grupo: no se adivina qué es.
+ *   · el guion solo parte delante de una cifra: `Z3-Z5` (rampa) y `prog 1-3`
+ *     no se tocan (y si se tocaran, sus trozos no pasan el candado).
+ *
+ * Un tramo en Z1 (FC) o «suave/fácil/andando/trote» es la recuperación
+ * (`rest`, con la palabra en la nota); cualquier otra zona es esfuerzo. Es la
+ * misma regla que la barra.
+ */
+const TRAMO_GUION_RE =
+  /^(\d+\s*['"](?:\s*\d+\s*"?)?)\s*(?:(p?\s*z\s*[1-8])|(suaves?|f[aá]cil(?:es)?|andando|trote))\.?$/i
+
+function tryParseTimedDashGroup(inner: string, ctx: Ctx): Step[] | null {
+  if (ctx.discipline === "natacion") return null
+  if (/[();+]|[cC]\//.test(inner)) return null
+  const terms = inner.split(/\s*-\s*(?=\d)/).map((t) => t.trim())
+  if (terms.length < 2 || terms.some((t) => !t)) return null
+
+  const out: Step[] = []
+  for (const term of terms) {
+    const m = term.match(TRAMO_GUION_RE)
+    if (m) {
+      const duration_s = parseTimeToken(m[1]!.replace(/\s+/g, ""))
+      if (duration_s === undefined) return null
+      if (m[2]) {
+        const { zone, metric } = parseZoneSuffix(m[2])
+        if (!zone) return null
+        const target: Target = { zone }
+        if (metric) target.metric = metric
+        out.push({ type: zone === "Z1" && !metric ? "rest" : "interval", duration_s, target })
+      } else {
+        out.push({ type: "rest", duration_s, note: m[3]!.toLowerCase() })
+      }
+      continue
+    }
+    // Una serie entera dentro del tramo: `2x30"Z5/30"Z1`.
+    if (!/^\d+\s*[x×]/i.test(term) || !hasTimeMarker(term)) return null
+    const sub: Ctx = { discipline: ctx.discipline, warnings: [], degraded: false, notes: [], flattened: [] }
+    const pasos = parseSequence(term, sub)
+    if (sub.degraded || sub.notes.length > 0 || pasos.length === 0) return null
+    out.push(...pasos)
+  }
+  return out
+}
+
 /* -------------------------------------------------------------------------- */
 /* Parseo de un segmento (puede ser grupo `(...)` con reps, o leaf)           */
 /* -------------------------------------------------------------------------- */
@@ -2039,7 +2120,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     // cola sigue el camino normal de recuperación tras grupo.
     if (tail.startsWith("/")) tail = tail.slice(1).trim()
 
-    const childSteps = tryParseTimedSlashGroup(inner) ?? parseSequence(inner, ctx)
+    const childSteps = tryParseTimedSlashGroup(inner) ?? tryParseTimedDashGroup(inner, ctx) ?? parseSequence(inner, ctx)
 
     // Notación de natación: una salida `c/…` y/o una zona pegadas a la cola del
     // grupo aplican a TODAS las repes del grupo, no son una recuperación de
@@ -3781,7 +3862,8 @@ export function parseWorkoutDescription(
   disciplineCode: DisciplineCode,
 ): ParseResult {
   const warnings: string[] = []
-  const raw = quitarPuntoTrasSalida(normalizeNotation((description ?? "").trim()))
+  const normalizado = quitarPuntoTrasSalida(normalizeNotation((description ?? "").trim()))
+  const raw = disciplineCode === "natacion" ? normalizado : despegarPalabraDeSoltar(normalizado)
 
   if (!raw) {
     return {
