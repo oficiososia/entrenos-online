@@ -39,6 +39,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import { Textarea } from "@/components/ui/textarea";
 import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
 import { EntrenoEntero } from "@/components/periodization/entreno-entero";
+import { EntrenoPorBloquesDeTexto } from "@/components/workouts/entreno-por-bloques";
 import { cn } from "@/lib/utils";
 import { disciplineLabel, formatBlockTarget } from "@/lib/format";
 import { shiftIso } from "@/lib/periodization/utils";
@@ -426,6 +427,7 @@ function Editor({
             <div className="flex min-h-6 items-center gap-2">
               <ZoneSplitBar structure={lectura?.structure ?? null} barClassName="h-3 w-full max-w-72" className="w-full" />
             </div>
+            <EntrenoPorBloquesDeTexto texto={textoPrincipal} disciplina={b.disciplina} />
           </div>
 
           {deBiblioteca ? (
@@ -507,7 +509,7 @@ function Editor({
                       {f.declarado ? `N${f.nivel}` : `≈N${f.nivel}`}
                     </TableCell>
                     <TableCell className={cn("whitespace-normal px-2 py-1.5 align-top", f.noLeLlega && "line-through")}>
-                      <span className="block break-words font-mono">{f.sesion}</span>
+                      <EntrenoPorBloquesDeTexto texto={f.sesion} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
                       {f.peldano ? <span className="block font-mono text-[10px] text-muted-foreground">{f.peldano}</span> : null}
                       {f.nota ? <span className="block text-[10px] text-amber-700 dark:text-amber-300">{f.nota}</span> : null}
                     </TableCell>
