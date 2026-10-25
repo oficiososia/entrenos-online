@@ -68,8 +68,11 @@ import {
 import { esDescarga, tiposDeLasSemanasGuardadas } from "./estructura-del-plan";
 import type { HuecoDelGrupo } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
-import { aHueco, cargarTraducciones, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
+import { aHueco, cargarTraducciones, fichasDeEntrenos, leerHuecosDelGrupo } from "./plan-del-grupo-queries";
+import { ritmoDelNado } from "./volumen-de-la-semana";
 import { MENSAJE_PLAN_PENDIENTE, type Resultado } from "./plan-del-grupo-escritura";
+import { frecuenciaDelGrupo, horasDelMapaDelGrupo, type HorasDelMapa } from "./volumen-de-la-semana-queries";
+import type { FrecuenciaHabitual } from "./volumen-de-la-semana";
 
 /** La escritura se niega: lo que se enseñó ya no es lo que se escribiría. */
 export const MENSAJE_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
@@ -90,6 +93,14 @@ export interface PeticionDeDuplicado {
   elecciones?: readonly EleccionDeSesion[];
   /** Lo que editó en la vista previa, semana × hueco origen (con o sin «Progresar»). */
   ediciones?: readonly EdicionDeLaCopia[];
+  /**
+   * Con «Progresar»: las horas del mapa del grupo que devolvió la primera
+   * vista previa (`PrevisualizacionDeHuecos.horasDelMapa`). Sin ellas se leen
+   * (lectura cara); `null` = el grupo no tiene objetivo de semana.
+   */
+  horasDelMapa?: HorasDelMapa | null;
+  /** Igual: SU reparto en sesiones (lo planificado en TP); `null` = no hay corpus. */
+  frecuenciaDelGrupo?: FrecuenciaHabitual | null;
   /** Hoy ISO (inyectable en tests). */
   hoy?: string;
   /**
@@ -128,6 +139,9 @@ interface Planificado {
   /** Con «Progresar»: la política (y la escalera de cada hueco) y sus elecciones. */
   progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null;
   elecciones: EleccionesDelGrupo;
+  /** Con «Progresar»: las horas del mapa con las que se calculó el volumen (null = sin objetivo). */
+  horasDelMapa: HorasDelMapa | null;
+  frecuenciaDelGrupo: FrecuenciaHabitual | null;
 }
 
 /** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
@@ -235,6 +249,9 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
 
   let progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null = null;
   let progresarTexto: ReturnType<typeof progresionDeTextosDelGrupo> | undefined;
+  let horasDelMapa: HorasDelMapa | null = null;
+  let frecuencia: FrecuenciaHabitual | null = null;
+  let duracionDe: ((workoutId: number) => number | null) | undefined;
   const elecciones: EleccionesDelGrupo = p.progresar ? eleccionesPorSemana(p.elecciones) : new Map();
   if (p.progresar) {
     let index = p.catalogo?.index;
@@ -276,7 +293,39 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
       }
     }
     progresarTexto = progresionDeTextosDelGrupo({ semanas, origen, enlaces, progresion, huecosDelOrigen: delOrigen, historial });
+
+    // EL VOLUMEN DE LA SEMANA: las horas del mapa del grupo (las de la primera vista previa, si llegan).
+    const hoy = p.hoy ?? todayIso();
+    [horasDelMapa, frecuencia] = await Promise.all([
+      p.horasDelMapa !== undefined ? p.horasDelMapa : horasDelMapaDelGrupo(supabase, grupoId, p.planId, hoy),
+      p.frecuenciaDelGrupo !== undefined ? p.frecuenciaDelGrupo : frecuenciaDelGrupo(supabase, grupoId, origen.weekStart),
+    ]);
+    // Lo que dura un entreno de la biblioteca: el de su bloque; un nado (en
+    // metros), a su ritmo de esa semana (`ritmoDelNado`). Los de su escalera
+    // también: la copia puede llevar otro peldaño.
+    const ids = new Set<number>();
+    for (const h of delOrigen) {
+      if (h.workoutId != null) ids.add(h.workoutId);
+      for (const r of progresion.escaleraDelHueco(h)) ids.add(r.workoutId);
+    }
+    const fichas = horasDelMapa ? await fichasDeEntrenos(supabase, [...ids]) : new Map();
+    const duraciones = new Map(index.map((r) => [r.workoutId, r.targetDurationS ?? null] as const));
+    const ritmo = ritmoDelNado(delOrigen);
+    duracionDe = (id) => {
+      const f = fichas.get(id);
+      return f?.duracionS ?? duraciones.get(id) ?? (f?.metros ? Math.round(f.metros * ritmo) : null);
+    };
   }
+  const horasOrigen = horasDelMapa?.[origen.weekStart];
+  const volumen =
+    horasDelMapa && horasOrigen
+      ? {
+          horasOrigen,
+          horasPorSemana: new Map(destinos.flatMap((d) => (horasDelMapa![d.weekStart] ? [[d.id, horasDelMapa![d.weekStart]!] as const] : []))),
+          duracionDe,
+          frecuencia,
+        }
+      : undefined;
 
   return {
     ok: true,
@@ -293,11 +342,14 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
         referenciaEnPeldano: progresion?.referenciaEnPeldano,
         progresarTexto,
         ediciones: edicionesPorSemana(p.ediciones),
+        volumen,
       }),
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
       delOrigen,
       progresion,
       elecciones,
+      horasDelMapa,
+      frecuenciaDelGrupo: frecuencia,
     },
   };
 }
@@ -308,6 +360,9 @@ export interface PrevisualizacionDeHuecos extends PlanDeDuplicado {
   lineas: Record<string, LineaDeProyeccion[]>;
   /** Las escaleras de sus selectores, por clave (`LineaDeProyeccion.escalera`). */
   escaleras: EscalerasParaElegir;
+  /** Con «Progresar»: las horas del mapa leídas (el diálogo las devuelve en las siguientes peticiones). */
+  horasDelMapa?: HorasDelMapa | null;
+  frecuenciaDelGrupo?: FrecuenciaHabitual | null;
 }
 
 /** Lo que haría «Duplicar», sin escribir nada. */
@@ -317,7 +372,7 @@ export async function previsualizarDuplicadoDeHuecos(
 ): Promise<Resultado<PrevisualizacionDeHuecos>> {
   const r = await leerYPlanificar(supabase, p);
   if (!r.ok) return r;
-  const { plan, progresion, delOrigen } = r.data;
+  const { plan, progresion, delOrigen, horasDelMapa, frecuenciaDelGrupo: frecuencia } = r.data;
 
   // La escalera de cada hueco que se elige (la MISMA que recorre la política)
   // y el texto de lo que va sin selector (un fijado enseña su entreno).
@@ -337,7 +392,7 @@ export async function previsualizarDuplicadoDeHuecos(
     if (d.nuevos.length === 0 && (d.fuera ?? []).length === 0) continue;
     lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
   }
-  return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras } };
+  return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras, ...(progresion ? { horasDelMapa, frecuenciaDelGrupo: frecuencia } : {}) } };
 }
 
 export interface DuplicadoHecho {

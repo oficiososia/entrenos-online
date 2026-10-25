@@ -26,6 +26,12 @@
  * editor (`EditorDeLaCopia`): la propuesta, «Igual» (como la semana de
  * origen), «Quitar» / «Poner», y su texto, duración y distancia. Lo editado
  * viaja a la vista previa y a la escritura (`ediciones`) y entra en la huella.
+ *
+ * Con «Progresar», cada semana dice su VOLUMEN: lo que se escribe frente a su
+ * objetivo (las horas del mapa, volumen-de-la-semana.ts) y frente a la de
+ * origen; lo que propone para llegar (una sesión «nueva», rodajes que suben o
+ * bajan) sale marcado y se edita como lo demás. Las horas del mapa se leen en
+ * la primera vista previa y se devuelven en las siguientes (`horasDelMapa`).
  */
 
 import * as React from "react";
@@ -114,6 +120,9 @@ export function DuplicarSemanaDelGrupo({
   const { vigentes: elecciones, firma, elegir, limpiar } = useEleccionesDePeldano(destinos, progresar);
   /** Lo editado en la vista previa, por «semana|origen». */
   const [porCopia, setPorCopia] = React.useState<Record<string, EdicionDeLaCopia>>({});
+  /** Las horas del mapa de la primera vista previa con «Progresar» (undefined = aún no). */
+  const horasDelMapa = React.useRef<PrevisualizacionDeHuecos["horasDelMapa"]>(undefined);
+  const frecuencia = React.useRef<PrevisualizacionDeHuecos["frecuenciaDelGrupo"]>(undefined);
   const [editando, setEditando] = React.useState<{ semana: string; origen: string } | null>(null);
   const ediciones = React.useMemo(
     () =>
@@ -147,8 +156,12 @@ export function DuplicarSemanaDelGrupo({
       progresar,
       ...(elecciones.length > 0 ? { elecciones } : {}),
       ...(ediciones.length > 0 ? { ediciones } : {}),
+      ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
+      ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
     })
       .then((r) => {
+        if (r.ok && r.data.horasDelMapa !== undefined) horasDelMapa.current = r.data.horasDelMapa;
+        if (r.ok && r.data.frecuenciaDelGrupo !== undefined) frecuencia.current = r.data.frecuenciaDelGrupo;
         if (vivo) setPrevia({ clave, base, plan: r.ok ? r.data : null, error: r.ok ? null : r.error });
       })
       .catch(() => {
@@ -185,6 +198,8 @@ export function DuplicarSemanaDelGrupo({
         huella: aEscribir.huella,
         ...(ensenadas.length > 0 ? { elecciones: ensenadas } : {}),
         ...(ediciones.length > 0 ? { ediciones } : {}),
+        ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
+        ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -390,6 +405,7 @@ function FilaDeDestino({
           </span>
         ) : null}
         {d.descarga && d.estado !== "pasada" ? <span className="rounded border border-border px-1 text-muted-foreground">descarga</span> : null}
+        {d.volumen ? <VolumenDeLaFila v={d.volumen} /> : null}
         <span className="ml-auto flex items-center gap-2 font-mono tabular-nums text-foreground">
           {d.progresados > 0 ? (
             <span className="flex items-center gap-0.5" aria-label={`${d.progresados} cambian de peldaño`}>
@@ -565,5 +581,24 @@ function EditorDeLaCopia({
         </>
       )}
     </div>
+  );
+}
+
+/** «15h06» (redondeado al minuto). */
+function horas(s: number): string {
+  const m = Math.round(s / 60);
+  return `${Math.floor(m / 60)}h${String(m % 60).padStart(2, "0")}`;
+}
+
+/** El volumen de una semana: lo que se escribe, su objetivo y lo que cambia frente a la de origen. */
+function VolumenDeLaFila({ v }: { v: NonNullable<DestinoDelDuplicado["volumen"]> }) {
+  const pct = v.origenS > 0 ? Math.round(((v.escritaS - v.origenS) / v.origenS) * 100) : 0;
+  const lejos = v.objetivoS > 0 && Math.abs(v.escritaS - v.objetivoS) > v.objetivoS * 0.03;
+  return (
+    <span data-testid="volumen-de-la-semana" className="flex items-baseline gap-1.5 font-mono tabular-nums">
+      <span className={cn("text-foreground", lejos && "text-amber-700 dark:text-amber-300")}>{horas(v.escritaS)}</span>
+      <span className="text-muted-foreground">/ {horas(v.objetivoS)}</span>
+      <span className="text-muted-foreground">{pct >= 0 ? `+${pct}` : pct} %</span>
+    </span>
   );
 }

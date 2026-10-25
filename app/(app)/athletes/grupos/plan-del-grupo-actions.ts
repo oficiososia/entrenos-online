@@ -304,6 +304,19 @@ const duplicarSchema = z.object({
     )
     .max(MAX_SEMANAS_DUPLICAR * 40)
     .optional(),
+  /** Las horas del mapa que devolvió la primera vista previa (lunes → horas por disciplina). */
+  horasDelMapa: z
+    .record(
+      z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+      z.object({ natacion: z.number().min(0).max(80).optional(), ciclismo: z.number().min(0).max(80).optional(), carrera: z.number().min(0).max(80).optional() }),
+    )
+    .nullable()
+    .optional(),
+  /** Su reparto en sesiones que devolvió la primera vista previa. */
+  frecuenciaDelGrupo: z
+    .object({ natacion: z.number().int().min(0).max(21).optional(), ciclismo: z.number().int().min(0).max(21).optional(), carrera: z.number().int().min(0).max(21).optional() })
+    .nullable()
+    .optional(),
 });
 
 /** Lo que haría «Duplicar semana» en el plan del grupo, sin escribir nada. */

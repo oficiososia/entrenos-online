@@ -196,7 +196,9 @@ export type MotivoDelTexto =
   /** Semana de descarga: se copia igual (no se inventa la bajada). */
   | "descarga"
   /** Cero pasos desde la base (primera semana de un bloque nuevo, o de ENTRADA). */
-  | "base";
+  | "base"
+  /** El volumen de la semana (`volumen-de-la-semana.ts`): un rodaje que sube o baja para llegar a su objetivo. */
+  | "volumen";
 
 export interface TextoProgresado {
   texto: string;
@@ -310,4 +312,38 @@ function rodaje(
     duracionS,
     distanciaM: escalarDistancia(args.distanciaM ?? null, factor),
   };
+}
+
+/**
+ * Un RODAJE (todo en Z1 o sin zona, una sola pieza de tiempo) con `deltaS`
+ * segundos más (o menos) en su pieza: lo que usa el volumen de la semana
+ * (`lib/grupos/volumen-de-la-semana.ts`) para subir los rodajes cortos o, en
+ * la descarga, bajar los rodajes. La duración y la distancia de la sesión se
+ * mueven con la pieza. `null` si no es un rodaje de una pieza o la pieza
+ * quedaría por debajo de un minuto. PURA.
+ */
+export function cambiarRodaje(args: {
+  texto: string;
+  disciplina: DisciplineCode;
+  deltaS: number;
+  duracionS?: number | null;
+  distanciaM?: number | null;
+  parametros?: Partial<ParametrosDelTexto>;
+}): TextoProgresado | null {
+  const p: ParametrosDelTexto = { ...PARAMETROS_DEL_TEXTO, ...(args.parametros ?? {}) };
+  const texto = args.texto.trim();
+  if (!texto || !Number.isFinite(args.deltaS) || args.deltaS === 0) return null;
+  if (!esRodaje(texto, args.disciplina, p)) return null;
+  const s = leerSesion(texto, args.disciplina, { zonaDeCelda: zonaDelTexto(texto, args.disciplina) });
+  if (!s || s.unidad !== "s") return null;
+  const trabajo = s.piezas.filter((x) => x.trabajo);
+  const pieza = trabajo.length === 1 ? trabajo[0]! : null;
+  if (!pieza || !pieza.dosis || pieza.multiplicador !== 1) return null;
+  const nuevo = pieza.valor + args.deltaS;
+  if (nuevo < 60) return null;
+  const aplicado = cambiarDosis(s, pieza, nuevo);
+  if (!aplicado) return null;
+  const duracionS = args.duracionS != null ? args.duracionS + args.deltaS : null;
+  const factor = args.duracionS != null && args.duracionS > 0 && duracionS != null ? duracionS / args.duracionS : nuevo / pieza.valor;
+  return { texto: aplicado.texto, cambia: true, motivo: "volumen", duracionS, distanciaM: escalarDistancia(args.distanciaM ?? null, factor) };
 }

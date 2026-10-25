@@ -51,6 +51,11 @@
  *   («texto»), o la quita («quitar»: no entra, y la vista previa la enseña
  *   tachada para volver a ponerla). Va después de la progresión: lo que él
  *   edita manda. Es parte de la huella.
+ * · EL VOLUMEN DE LA SEMANA (con «Progresar», `volumen`): la semana entera
+ *   tiene un objetivo (las horas del mapa, volumen-de-la-semana.ts) y, si la
+ *   progresión hueco a hueco no llega (o se pasa, en la descarga), se propone
+ *   cómo cerrarlo: una sesión NUEVA hermana, o subir / bajar los rodajes, o
+ *   quitar una suave. Va entre la progresión y lo que él edita.
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
@@ -84,6 +89,14 @@ import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type Se
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { AjustesPorNivel } from "./ajustes-por-nivel";
+import {
+  sesionDelVolumen,
+  volumenDeLaSemana,
+  type FrecuenciaHabitual,
+  type HorasPorDisciplina,
+  type ParametrosDelVolumen,
+  type VolumenDeLaSemana,
+} from "./volumen-de-la-semana";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
 /** Una semana del plan del grupo. */
@@ -200,6 +213,10 @@ export interface HuecoNuevoDeCopia {
   ajustesPorNivel?: AjustesPorNivel | null;
   /** Lo editó él en la vista previa (`ediciones`); null/ausente = la propuesta. */
   editado?: AccionDeLaCopia | null;
+  /** Una sesión que la semana de origen no tenía: la propone el volumen (`origenId` = «nueva:<hermana>»). */
+  nueva?: boolean;
+  /** La propuesta de volumen la deja fuera (una descarga quita una suave): entra solo con «Poner». */
+  fueraPorVolumen?: boolean;
 }
 
 /** Lo que él hace con una copia en la vista previa. */
@@ -282,8 +299,11 @@ export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: Edicio
   };
 }
 
-/** Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha) o las reglas. */
-export type PorQueDelTexto = "meseta" | "racha" | "regla";
+/**
+ * Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha),
+ * las reglas, el volumen de la semana, o una forma nueva de su repertorio.
+ */
+export type PorQueDelTexto = "meseta" | "racha" | "regla" | "volumen" | "forma";
 
 /** La palabra de la vista previa para lo que decidió «Progresar» con un hueco de texto. PURA. */
 export function porQueDelCambio(c: CambioDeTexto): PorQueDelTexto {
@@ -324,6 +344,8 @@ export interface DestinoDelDuplicado {
   progresados: number;
   /** Las que entrarían pero él quitó en la vista previa (para volver a ponerlas). */
   fuera?: HuecoNuevoDeCopia[];
+  /** Con «Progresar» y el mapa: el objetivo de la semana y dónde queda (s). `escritaS` = lo que se escribe. */
+  volumen?: (VolumenDeLaSemana & { escritaS: number }) | null;
 }
 
 export interface PlanDeDuplicado {
@@ -394,6 +416,19 @@ export function planDeDuplicarHuecos(args: {
   progresarTexto?: ProgresarTextoDelHueco;
   /** Lo que él editó en la vista previa (`edicionesPorSemana`): manda sobre todo lo anterior. */
   ediciones?: EdicionesDelGrupo;
+  /**
+   * El volumen de la semana (con «Progresar»): las horas del mapa de la semana
+   * de origen y de cada destino (por id), y la duración de un entreno de la
+   * biblioteca (la de su bloque). Sin él, no hay objetivo de semana.
+   */
+  volumen?: {
+    horasOrigen: HorasPorDisciplina;
+    horasPorSemana: ReadonlyMap<string, HorasPorDisciplina>;
+    duracionDe?: (workoutId: number) => number | null;
+    /** SU reparto en sesiones (lo que planificó en TP, `frecuenciaDelGrupo`); null = no hay corpus. */
+    frecuencia?: FrecuenciaHabitual | null;
+    parametros?: Partial<ParametrosDelVolumen>;
+  };
 }): PlanDeDuplicado {
   const origen = [...args.huecosDelOrigen]
     .filter((h) => !h.borrado)
@@ -416,7 +451,7 @@ export function planDeDuplicarHuecos(args: {
       quitables: quitables.length,
       cambiosIndividuales: conservados.reduce((n, h) => n + cambiosDe(h.id), 0),
     };
-    const nada = { conservados: [], nuevos: [], aQuitar: [], saltadosPorPasados: 0, chocan: 0, progresados: 0, fuera: [] };
+    const nada = { conservados: [], nuevos: [], aQuitar: [], saltadosPorPasados: 0, chocan: 0, progresados: 0, fuera: [], volumen: null };
     if (domingo < args.hoy) {
       return { ...base, ...nada, estado: "pasada", quitables: 0, cambiosIndividuales: 0 };
     }
@@ -433,6 +468,7 @@ export function planDeDuplicarHuecos(args: {
     let saltadosPorPasados = 0;
     let chocan = 0;
     let progresados = 0;
+    const entradas: Array<{ copia: HuecoNuevoDeCopia; h: HuecoDelGrupo }> = [];
     for (const h of origen) {
       if (fechaDe(semana.weekStart, h.dia) < args.hoy) {
         saltadosPorPasados += 1;
@@ -518,8 +554,75 @@ export function planDeDuplicarHuecos(args: {
         porQue,
         ajustesPorNivel: h.ajustesPorNivel ?? null,
       };
-      // ── LO QUE ÉL EDITÓ EN LA VISTA PREVIA ── (manda)
-      const editada = aplicarEdicion(copia, h, edicionesDeLaSemana?.get(h.id));
+      entradas.push({ copia, h });
+    }
+
+    // ── EL VOLUMEN DE LA SEMANA ── (propone; él decide abajo)
+    let volumen: VolumenDeLaSemana | null = null;
+    const horasDestino = args.volumen?.horasPorSemana.get(semana.id);
+    if (args.volumen && horasDestino) {
+      const duracionDe = args.volumen.duracionDe;
+      const diasLibres = [1, 2, 3, 4, 5, 6, 7].filter((d) => fechaDe(semana.weekStart, d) >= args.hoy);
+      const v = volumenDeLaSemana({
+        copias: entradas.map((e) => sesionDelVolumen({ ...e.copia, id: e.copia.origenId }, duracionDe)),
+        origen: origen.map((h) => sesionDelVolumen(h, duracionDe)),
+        horasOrigen: args.volumen.horasOrigen,
+        horasDestino,
+        diasLibres,
+        frecuencia: args.volumen.frecuencia ?? null,
+        parametros: args.volumen.parametros,
+      });
+      if (v) {
+        volumen = v.resumen;
+        for (const pr of v.propuestas) {
+          if (pr.tipo === "rodaje") {
+            const e = entradas.find((x) => x.copia.origenId === pr.id);
+            if (e) {
+              e.copia = {
+                ...e.copia,
+                titulo: pr.titulo,
+                duracionPedidaS: pr.duracionS,
+                distanciaPedidaM: pr.distanciaM,
+                motivoDelTexto: "volumen",
+                porQue: "volumen",
+              };
+            }
+          } else if (pr.tipo === "quitar") {
+            const e = entradas.find((x) => x.copia.origenId === pr.id);
+            if (e) e.copia = { ...e.copia, fueraPorVolumen: true, porQue: "volumen" };
+          } else {
+            // La sesión nueva: la copia (ya progresada) de su hermana, otro día.
+            const hermana = entradas.find((x) => x.copia.origenId === pr.hermana);
+            const h = origen.find((x) => x.id === pr.hermana);
+            if (hermana && h) {
+              entradas.push({
+                copia: {
+                  ...hermana.copia,
+                  origenId: `nueva:${pr.hermana}`,
+                  dia: pr.dia,
+                  orden: 90,
+                  hora: null,
+                  nueva: true,
+                  porQue: "volumen",
+                  editado: null,
+                },
+                h,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    // ── LO QUE ÉL EDITÓ EN LA VISTA PREVIA ── (manda)
+    for (const { copia, h } of entradas.sort((a, b) => a.copia.dia - b.copia.dia || a.copia.orden - b.copia.orden)) {
+      const e = edicionesDeLaSemana?.get(copia.origenId);
+      if (copia.fueraPorVolumen) {
+        if (e?.accion === "poner") nuevos.push({ ...copia, fueraPorVolumen: false, editado: "poner" });
+        else fuera.push(copia);
+        continue;
+      }
+      const editada = aplicarEdicion(copia, h, e);
       if (editada) nuevos.push(editada);
       else fuera.push(copia);
     }
@@ -533,6 +636,9 @@ export function planDeDuplicarHuecos(args: {
       chocan,
       progresados,
       fuera,
+      volumen: volumen
+        ? { ...volumen, escritaS: nuevos.reduce((n, x) => n + (sesionDelVolumen({ ...x, id: x.origenId }, args.volumen?.duracionDe).duracionS ?? 0) * (["natacion", "ciclismo", "carrera"].includes(x.disciplina) ? 1 : 0), 0) }
+        : null,
     };
   });
 
@@ -751,6 +857,7 @@ export function lineasDelDestino(
       distanciaM: n.distanciaPedidaM ?? null,
       ...(n.editado ? { editado: n.editado } : {}),
       ...(fuera ? { fuera: true } : {}),
+      ...(n.nueva ? { nueva: true } : {}),
     };
   };
   // Las quitadas, tachadas en su sitio (por día y orden), para volver a ponerlas.
