@@ -35,6 +35,8 @@ import {
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { medirPrincipal } from "@/lib/library/pedido/verificar";
 import { summarizeWorkload } from "@/lib/workouts/progression";
+import type { SwimEquipment } from "@/lib/workouts/structure";
+import { SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
 
 import { normalizarNado, ordenarPorNoUsado, respetaElVolumen, TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
@@ -229,33 +231,135 @@ export function granoAlEscalar(metros: number): number {
 }
 
 /**
- * Un número de METROS en su notación: el que va pegado (o a un espacio) a su
- * zona o a «progresivo» («300Z1», «500 Z1», «1600 progresivo»). No lo son las
- * repeticiones («5x»), los descansos («r=25"», «/10"») ni lo de la prosa.
+ * Un trozo en su notación: sus repeticiones si las lleva («8x») y sus METROS,
+ * el número pegado (o a un espacio) a su zona o a «progresivo» («300Z1»,
+ * «8x25Z1», «500 Z1», «1600 progresivo»). No lo son los descansos («r=25"»,
+ * «/10"») ni lo de la prosa.
  */
-const METROS_EN_LA_NOTACION = /(?<![\d=/.,'"’])(\d{2,4})(?=\s?(?:Z\d|progresivo\b))/gi;
+const TROZO_EN_LA_NOTACION = /(?<![\d=/.,'"’x])(?:(\d+)\s*x\s*)?(\d{2,4})(?=\s?(?:Z\d|progresivo\b))/gi;
+
+/**
+ * ⚠️ PARÁMETRO — hasta cuántos metros un trozo con repeticiones se escala por
+ * su NÚMERO de repeticiones y no por su distancia (un 4x25 de técnica pasa a
+ * 3x25 o 5x25: el factor es real y la proporción de técnica se conserva).
+ */
+export const TROZO_CORTO_M = 50;
+
+/** ⚠️ PARÁMETRO — lo mínimo que se deja en el PRIMER trozo (el que abre la sesión) al recortarla: no se queda en «25Z1» (el juez, 25-oct). */
+export const PRIMER_TROZO_MINIMO_M = 200;
 
 /**
  * La sesión entera escalada a otro nivel por su PESO (el volumen de ese nivel
- * frente al de referencia en su celda, `pesosDeNivel`), con su grano
- * (`granoAlEscalar`): lo que se usa cuando la cadena de los diez niveles no
- * baja una sesión con técnica a ese nivel, y para llevar a sus metros una de
- * swim-pro que se pasa. Sobre el TEXTO: solo cambian los metros; las
- * repeticiones, los descansos, el material y la prosa quedan como estaban (el
- * lector no lee entera una sesión con prosa, y reescribirla desde lo leído se
- * comía la técnica). null si no tiene metros que escalar. PURA.
+ * frente al de referencia en su celda, `pesosDeNivel`): UN factor para toda
+ * ella; los trozos cortos (≤ `TROZO_CORTO_M`, con repeticiones) cambian de
+ * repeticiones, los demás de metros con su grano (`granoAlEscalar`). Lo que se
+ * usa cuando la cadena de los diez niveles no baja una sesión con técnica, y
+ * para llevar a sus metros una de swim-pro que se pasa. Sobre el TEXTO: los
+ * descansos, el material y la prosa quedan como estaban (el lector no lee
+ * entera una sesión con prosa, y reescribirla desde lo leído se comía la
+ * técnica). null si no tiene metros que escalar. PURA.
  */
 export function escalarAlNivel(texto: string, factor: number): string | null {
   if (!(factor > 0)) return null;
   if (Math.abs(factor - 1) < 0.025) return texto;
   let hay = false;
-  const out = texto.replace(METROS_EN_LA_NOTACION, (n: string) => {
+  let primero = true;
+  const out = texto.replace(TROZO_EN_LA_NOTACION, (todo: string, reps: string | undefined, m: string) => {
     hay = true;
-    const metros = Number(n);
+    const abre = primero;
+    primero = false;
+    const metros = Number(m);
+    if (reps && metros <= TROZO_CORTO_M) {
+      // Sus repeticiones van por parejas («1-Z1 1-X»): si eran pares, siguen pares.
+      const par = Number(reps) % 2 === 0;
+      const r = par ? Math.max(2, Math.round((Number(reps) * factor) / 2) * 2) : Math.max(1, Math.round(Number(reps) * factor));
+      return r === 1 ? todo.replace(/^\d+\s*x\s*/i, "") : todo.replace(/^\d+/, String(r));
+    }
     const g = granoAlEscalar(metros);
-    return String(Math.max(g, Math.round((metros * factor) / g) * g));
+    let n = Math.max(g, Math.round((metros * factor) / g) * g);
+    if (abre && !reps) n = Math.max(n, Math.min(metros, PRIMER_TROZO_MINIMO_M));
+    const nuevos = String(n);
+    return reps ? todo.replace(/\d{2,4}$/, nuevos) : nuevos;
   });
   return hay ? out : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/* Su sesión: el material que lleva y lo largo de sus trozos                    */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * El material de un texto, por SUS siglas (`SWIM_VOCAB`: AL, PA, TUBO, TABLA…;
+ * «MAT CRUZ» es pala y aleta). En lo de swim-pro (`soloMayusculas`) solo cuenta
+ * la sigla escrita en mayúsculas: «al tirar» en la prosa no son aletas. PURA.
+ */
+export function materialesDe(texto: string, opciones: { soloMayusculas?: boolean } = {}): Set<SwimEquipment> {
+  const out = new Set<SwimEquipment>();
+  for (const m of texto.matchAll(/[A-Za-zÁÉÍÓÚÑáéíóúñ]+/g)) {
+    const w = m[0];
+    if (opciones.soloMayusculas && w !== w.toUpperCase()) continue;
+    const e = SWIM_VOCAB[w.toUpperCase()]?.equipment;
+    if (e) out.add(e);
+  }
+  if (/\bMAT\s+CRUZ/i.test(texto)) {
+    out.add("palas");
+    out.add("aletas");
+  }
+  return out;
+}
+
+/**
+ * El trozo más largo que escribe (m): los metros pegados a su zona, a
+ * «progresivo» o a su salida («200/20"», como escribe él en TP). null si no
+ * hay ninguno. PURA.
+ */
+export function trozoMasLargo(texto: string): number | null {
+  let max = 0;
+  for (const m of texto.matchAll(/(?<![\d=/.,'"’])(\d{2,4})(?=\s?(?:Z\d|progresivo\b|\/))/gi)) max = Math.max(max, Number(m[1]));
+  return max > 0 ? max : null;
+}
+
+/**
+ * El texto de swim-pro sin las etiquetas de su FORMA («· Compuesto (anidado):
+ * series dentro de series — forma de nivel avanzado.»): son de la máquina, no
+ * de lo que se nada. PURA.
+ */
+export function sinEtiquetasDeForma(texto: string): string {
+  return texto.replace(/\s·\s[^+]*?(?=\s\+\s|$)/g, "").trim();
+}
+
+/** ⚠️ PARÁMETRO DE DOCTRINA — cuántas veces el trozo más largo del suyo puede tener una alternativa (la densidad es innegociable; el juez, 25-oct: «2-3 veces»). */
+export const DENSIDAD_MAXIMA = 3;
+
+export interface RespetoDeSuSesion {
+  ok: boolean;
+  motivo: "material" | "densidad" | null;
+  /** El material suyo que se ha caído. */
+  falta: SwimEquipment[];
+  /** El trozo más largo que se le permite (m), o null sin medida. */
+  maximo: number | null;
+}
+
+/**
+ * ¿La alternativa respeta lo de su sesión que no es la zona ni los metros?
+ * CADA material que usa la suya (no basta «material» en general: en el
+ * miércoles se caían las palas) y su densidad (ningún trozo más de
+ * `DENSIDAD_MAXIMA` veces su trozo más largo: no un 600 continuo donde él
+ * escribe 100). PURA.
+ */
+export function respetaSuSesion(alternativa: string, original: string): RespetoDeSuSesion {
+  const suyo = materialesDe(original);
+  const hay = materialesDe(alternativa, { soloMayusculas: true });
+  // Al menos UNO de los suyos: exigirlos todos le hacía rellenar casillas
+  // («5x25 PA» suelto en la vuelta a la calma, el juez del 25-oct). Que vaya
+  // pegado a una serie con su función se le pide en las notas.
+  const falta = suyo.size > 0 && ![...suyo].some((e) => hay.has(e)) ? [...suyo] : [];
+  const largo = trozoMasLargo(original);
+  const maximo = largo != null ? largo * DENSIDAD_MAXIMA : null;
+  if (falta.length > 0) return { ok: false, motivo: "material", falta, maximo };
+  const suyoMax = trozoMasLargo(alternativa);
+  if (maximo != null && suyoMax != null && suyoMax > maximo) return { ok: false, motivo: "densidad", falta, maximo };
+  return { ok: true, motivo: null, falta, maximo };
 }
 
 /**

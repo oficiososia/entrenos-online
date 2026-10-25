@@ -59,6 +59,9 @@ import {
   encajaComoPrincipal,
   escalarAlNivel,
   escalarAMetros,
+  materialesDe,
+  sinEtiquetasDeForma,
+  respetaSuSesion,
   formasParaElHueco,
   funcionDelNado,
   mismaFuncion,
@@ -84,6 +87,9 @@ type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
 
 /** La etiqueta de coste de swim-pro en este camino (`usage-labels.ts`). */
 export const HERRAMIENTA_DE_COSTE = "alternativas_del_hueco";
+
+/** ⚠️ PARÁMETRO — llamadas a swim-pro por pulsación: la primera y UN reintento diciéndole qué falló (cada una ~0,035 $). */
+export const INTENTOS_DE_SWIM_PRO = 2;
 
 /** El objetivo de la celda cuando ni el hueco ni su biblioteca lo dicen (en suave, «activar y recuperar»). */
 const OBJETIVO_POR_DEFECTO = "desarrollo_activar";
@@ -304,6 +310,7 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
         e.nivel === c.nivel &&
         // Si la suya usa palancas (técnica, material, estilos), un continuo liso es otra función.
         (!tecnico || palancasDe(e.texto).size > 0) &&
+        respetaSuSesion(e.texto, c.texto).motivo !== "densidad" &&
         (c.sesionEntera ? encajaComoPrincipal(e.texto, funcion) : mismaFuncion(e.texto, funcion).ok),
     )
     .sort((x, y) => Number(esDelEntrenador(y.source)) - Number(esDelEntrenador(x.source)) || (x.variation_index ?? 0) - (y.variation_index ?? 0))
@@ -448,48 +455,74 @@ export async function proponerConSwimPro(
   const c = ctx.data;
   const objetivo = c.objetivo;
   const desde = new Date().toISOString();
-  let texto: string;
-  try {
-    const p = await (deps.generar ?? generateSwimSession)(
-      supabase,
-      {
-        objective_code: objetivo,
-        zone_code: c.funcion.zona,
-        level_n: c.nivel,
-        pool_length_m: 25,
-        ...(c.funcion.metros != null ? { total_volume_m: Math.round(c.funcion.metros) } : {}),
-        include_warmup: false,
-        include_cooldown: false,
-        // Su sesión como semilla: una NUEVA inspirada en ella, con sus palancas.
-        seed: { description: c.texto },
-        notes: notasParaSwimPro(c),
-        avoid_signatures: [c.texto, ...excluir, ...textosUsados(c.usos)].slice(0, 30),
-        variety_seed: Date.now(),
-      },
-      { usageTool: HERRAMIENTA_DE_COSTE },
-    );
-    texto = stringifyStructure(p.structure, "natacion").trim();
-  } catch (e) {
-    console.error("[alternativas] swim-pro", e);
-    return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
-  }
-  const costeUsd = await costeDesde(supabase, desde);
-  let f = mismaFuncion(texto, c.funcion);
-  // swim-pro suele pasarse de metros (la técnica va encima de la principal):
-  // en vez de tirar lo pagado, se lleva a los metros del hueco con el mismo
-  // escalado que entre niveles (la técnica de ≤ 100 m no cambia).
-  if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros) {
-    const ajustada = escalarAMetros(texto, c.funcion.metros);
-    const g = ajustada ? mismaFuncion(ajustada, c.funcion) : null;
-    if (ajustada && g?.ok) {
-      texto = ajustada;
-      f = g;
+  let texto = "";
+  let f: ReturnType<typeof mismaFuncion> = { ok: false, metros: null, zona: null, motivo: "ilegible" };
+  let porque: string | null = null;
+  let volumenPedido = c.funcion.metros;
+  for (let intento = 1; intento <= INTENTOS_DE_SWIM_PRO; intento++) {
+    try {
+      const p = await (deps.generar ?? generateSwimSession)(
+        supabase,
+        {
+          objective_code: objetivo,
+          zone_code: c.funcion.zona,
+          level_n: c.nivel,
+          pool_length_m: 25,
+          ...(volumenPedido != null ? { total_volume_m: Math.max(400, Math.round(volumenPedido)) } : {}),
+          include_warmup: false,
+          include_cooldown: false,
+          // Su sesión como semilla: una NUEVA inspirada en ella, con sus palancas.
+          seed: { description: c.texto },
+          notes: [notasParaSwimPro(c), porque ? `El intento anterior falló: ${porque}. Corrígelo.` : null].filter(Boolean).join(" "),
+          avoid_signatures: [c.texto, ...excluir, ...textosUsados(c.usos)].slice(0, 30),
+          variety_seed: Date.now(),
+        },
+        { usageTool: HERRAMIENTA_DE_COSTE },
+      );
+      texto = sinEtiquetasDeForma(stringifyStructure(p.structure, "natacion").trim());
+    } catch (e) {
+      console.error("[alternativas] swim-pro", e);
+      if (intento < INTENTOS_DE_SWIM_PRO) continue;
+      return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
+    }
+    f = mismaFuncion(texto, c.funcion);
+    // swim-pro suele pasarse de metros (la técnica va encima de la principal):
+    // en vez de tirar lo pagado, se lleva a los metros del hueco con el mismo
+    // escalado que entre niveles.
+    if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros) {
+      const ajustada = escalarAMetros(texto, c.funcion.metros);
+      const g = ajustada ? mismaFuncion(ajustada, c.funcion) : null;
+      if (ajustada && g?.ok) {
+        texto = ajustada;
+        f = g;
+      }
+    }
+    const suya = f.ok ? respetaSuSesion(texto, c.texto) : null;
+    if (f.ok && suya?.ok) {
+      porque = null;
+      break;
+    }
+    porque = !f.ok
+      ? f.motivo === "zona"
+        ? `tenía trabajo en ${f.zona}`
+        : f.motivo === "volumen"
+          ? `sumaba ${f.metros ?? "?"} m y son ${Math.round(c.funcion.metros ?? 0)}`
+          : "no se podía leer"
+      : suya!.motivo === "material"
+        ? `no usaba nada de su material (${suya!.falta.join(", ")})`
+        : `tenía trozos de más de ${suya!.maximo} m`;
+    console.warn("[alternativas] swim-pro fuera de su sesión", { intento, porque, texto });
+    // Si se pasó de metros, el siguiente se pide con lo que se pasó descontado.
+    if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros && volumenPedido) {
+      volumenPedido = (volumenPedido * c.funcion.metros) / f.metros;
     }
   }
-  if (!f.ok) {
-    console.warn("[alternativas] swim-pro fuera de la función", { motivo: f.motivo, zona: f.zona, metros: f.metros, texto });
-    const porque = f.motivo === "zona" ? `con trabajo en ${f.zona}` : f.motivo === "volumen" ? `de ${f.metros ?? "?"} m` : "que no sé leer";
-    return { ok: false, error: `swim-pro propuso una sesión ${porque}, fuera de la función del hueco (${c.funcion.zona}, ${c.funcion.metros ?? "?"} m). No la enseño.` };
+  const costeUsd = await costeDesde(supabase, desde);
+  if (porque) {
+    return {
+      ok: false,
+      error: `swim-pro no ha dado una de la función del hueco (${c.funcion.zona}, ${c.funcion.metros ?? "?"} m): ${porque}. No la enseño (${(costeUsd ?? 0).toFixed(3)} $).`,
+    };
   }
   const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: objetivo };
   const [alt] = componerAlternativas({
@@ -515,6 +548,8 @@ export async function proponerConSwimPro(
 /** Lo innegociable dicho a swim-pro: la zona (en suave, nada por encima), sus metros y sus palancas. */
 function notasParaSwimPro(c: ContextoDelNado): string {
   const palancas = [...palancasDe(c.texto)];
+  const material = [...materialesDe(c.texto)].map((e) => SIGLA_DEL_MATERIAL[e] ?? e);
+  const maximo = respetaSuSesion("", c.texto).maximo;
   return [
     c.funcion.zona === "Z1"
       ? "Sesión suave: TODO en Z1, también la técnica y los progresivos. Ningún trozo en Z2 ni por encima."
@@ -523,10 +558,17 @@ function notasParaSwimPro(c: ContextoDelNado): string {
     palancas.length > 0
       ? `Conserva lo que usa la suya (${palancas.join(", ")}) y cambia la forma de las series; si usa estilos, que haya estilos.`
       : null,
+    material.length > 0
+      ? `Su material (${material.join(", ")}), escrito con su sigla en mayúsculas y PEGADO a una serie con su función (como él: «4x150 AL VML»), nunca suelto al final.`
+      : null,
+    maximo != null ? `Ningún trozo de más de ${maximo} m (los suyos son cortos).` : null,
   ]
     .filter(Boolean)
     .join(" ");
 }
+
+/** La sigla con la que se escribe cada material (`SWIM_VOCAB`). */
+const SIGLA_DEL_MATERIAL: Partial<Record<string, string>> = { aletas: "AL (aletas)", palas: "PA (palas)", snorkel: "TUBO", tabla: "TABLA" };
 
 /* ========================================================================== */
 /* Elegir y deshacer                                                            */
