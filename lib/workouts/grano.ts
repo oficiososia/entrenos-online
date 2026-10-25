@@ -8,7 +8,7 @@
  * la de las DOSIS (`GRANO_DE_DOSIS_S`,
  * `GRANO_DE_DOSIS_M`, `dosisEnSuRejilla`), sus dosis en tiempo de cada
  * disciplina·zona (`SUS_DOSIS_EN_TIEMPO`), la ley de repeticiones
- * (`DEFAULT_MAX_REPS`) y la piscina (`pasoDePiscina`, `redondearAPiscina`).
+ * (`REPETICIONES_MAXIMAS`, que vive en `ley-dura.ts`) y la piscina (`pasoDePiscina`, `redondearAPiscina`).
  *
  * Por qué es un fichero propio (docs/specs/rejilla-derivada/propuesta.md §7 P2):
  * los granos vivían en `cell-matrix.ts`, el relleno aritmético que la rejilla
@@ -208,12 +208,8 @@ export function descansoEnSuRejilla(segundos: number): number {
   return Math.max(grano, Math.round(segundos / grano) * grano);
 }
 
-/**
- * LA LEY DE REPETICIONES: «<30 repeticiones SIEMPRE» (doctrina §2.2). El
- * máximo que se escribe es 29. Lo aplican la rejilla vieja y los rechazos de
- * la derivada (`summarizeWorkload(...).total_reps`).
- */
-export const DEFAULT_MAX_REPS = 29;
+// LA LEY DE REPETICIONES («<30 SIEMPRE», doctrina §2.2) vive UNA vez:
+// `REPETICIONES_MAXIMAS` en `ley-dura.ts` (aquí había un `DEFAULT_MAX_REPS`).
 
 /* ========================================================================== */
 /* LA PISCINA MANDA                                                            */

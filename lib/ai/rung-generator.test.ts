@@ -344,7 +344,7 @@ describe("checkHardLaw", () => {
     const m = measureHardness(s, { targetZone: "Z4" })
     const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z4" }, "m")
     expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
-    expect(check.violations.some((v) => v.includes("800m"))).toBe(true)
+    expect(check.violations.some((v) => v.includes("800 m"))).toBe(true)
   })
 
   /* ---------------------------------------------------------------------- */
@@ -364,7 +364,7 @@ describe("checkHardLaw", () => {
     const m = measureHardness(s, { targetZone: "Z1" })
     const check = checkHardLaw(s, m, { discipline_code: "natacion", zone_code: "Z1" }, "m")
     expect(check.violations.some((v) => v.includes("tramo continuo"))).toBe(true)
-    expect(check.violations.some((v) => v.includes("1200m"))).toBe(true)
+    expect(check.violations.some((v) => v.includes("1200 m"))).toBe(true)
   })
 
   it("...y su 3x1200 con descanso pasa: el tope es SU máximo observado, no uno más estrecho", () => {

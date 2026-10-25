@@ -55,7 +55,7 @@ import type { PeldanoComparable } from "@/lib/library/firma-exacta";
 import type { Encontrado } from "./buscar";
 import { buscarPedido, objetivoDelPedido, NIVEL_DE_REFERENCIA } from "./buscar-queries";
 import { peldanosDelBloque, semanasDelBloque } from "./escalera-del-bloque";
-import { nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
+import { nivelesDeLaEscalera, nivelesDeLaPropuesta, type NivelDeLaPropuesta } from "./guardar";
 import { leerPedido, textoDeLoQueFalta, type Pedido } from "./leer-pedido";
 import { piscinaQueManda, type Piscina } from "@/lib/athletes/piscina-natacion";
 import { lineasDeLaSesion } from "./marco";
@@ -178,7 +178,13 @@ export interface PropuestaParaEnsenar {
   /** La sesión entera con su marco, la SUMA REAL (`Marco.total`); `null` sin duración pedida. */
   total?: number | null;
   /** En su orden de guardado (descarga, base, +1…); solo la base si no hay escalera. */
-  pasos: Array<{ papel: "descarga" | "base" | "carga"; texto: string; etiqueta: string | null }>;
+  pasos: Array<{
+    papel: "descarga" | "base" | "carga";
+    texto: string;
+    etiqueta: string | null;
+    /** Cómo le queda a cada nivel ESTE paso, planeado como se guarda; vacío si no se pudo leer. */
+    niveles?: NivelDeLaPropuesta[];
+  }>;
   /** Cómo le queda a cada nivel (la base). */
   niveles: NivelDeLaPropuesta[];
   ok: boolean;
@@ -247,13 +253,29 @@ export async function proponer(
   if (!r.propuesta) return { ok: true, data: { tipo: "fallo", busqueda, error: r.ok ? "" : r.error, propuesta: null } };
 
   const p = r.propuesta;
-  const niveles = await niveles10(p.principal);
-  // Una propuesta que la cadena no baja a todos los niveles no se da por buena:
-  // se enseña con lo que falla y «Guardar» apagado (él puede corregirla). Antes
-  // la tabla de niveles salía vacía sin decir nada.
-  const sinDerivar = niveles.ok ? violacionSinDerivar(nivelesSinDerivar(niveles.data, nivel)) : null;
-  const violaciones = sinDerivar ? [...p.violaciones, sinDerivar] : p.violaciones;
-  const ok = r.ok && sinDerivar == null;
+  // La tabla de CADA paso (no solo la base), planeada como se guarda: con la
+  // escalera, cada paso en su sitio y tras lo que bajan los anteriores
+  // (`nivelesDeLaEscalera`). Sin escalera, la de la base de siempre.
+  const pasos = p.escalera
+    ? p.escalera.orden.map((x) => ({ papel: x.papel, texto: x.texto, etiqueta: x.etiqueta }))
+    : [{ papel: "base" as const, texto: p.principal, etiqueta: null }];
+  const tablas = p.escalera
+    ? await nivelesDeLaEscalera(supabase, coord, nivel, pasos.map((x) => x.texto))
+    : await niveles10(p.principal).then((n) => (n.ok ? { ok: true as const, data: [n.data] } : n));
+  const conNiveles = pasos.map((x, i) => ({ ...x, niveles: tablas.ok ? (tablas.data[i] ?? []) : [] }));
+  const iBase = Math.max(0, pasos.findIndex((x) => x.papel === "base"));
+  // Una propuesta que la cadena no baja a todos los niveles no se da por buena
+  // (en ningún paso): se enseña con lo que falla y «Guardar» apagado (él puede
+  // corregirla). Antes la tabla de niveles salía vacía sin decir nada.
+  const sinDerivar = tablas.ok
+    ? conNiveles.flatMap((x, i) => {
+        const v = violacionSinDerivar(nivelesSinDerivar(x.niveles, nivel));
+        if (!v) return [];
+        return [i === iBase ? v : `${x.papel === "descarga" ? "descarga" : `paso ${i}`}: ${v}`];
+      })
+    : [];
+  const violaciones = [...p.violaciones, ...sinDerivar];
+  const ok = r.ok && sinDerivar.length === 0;
   const ensenar: PropuestaParaEnsenar = {
     objetivo,
     nivel,
@@ -262,10 +284,8 @@ export async function proponer(
     zonaDelResto: p.zonaDelResto,
     lineas: p.verificacion.marco ? lineasDeLaSesion(p.verificacion.marco, p.principal, p.contexto) : [p.principal],
     total: p.verificacion.marco?.total ?? null,
-    pasos: p.escalera
-      ? p.escalera.orden.map((x) => ({ papel: x.papel, texto: x.texto, etiqueta: x.etiqueta }))
-      : [{ papel: "base", texto: p.principal, etiqueta: null }],
-    niveles: niveles.ok ? niveles.data : [],
+    pasos: conNiveles,
+    niveles: conNiveles[iBase]?.niveles ?? [],
     ok,
     violaciones,
     costeUsd: r.costeUsd,

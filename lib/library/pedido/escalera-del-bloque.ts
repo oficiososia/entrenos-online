@@ -55,7 +55,9 @@
  *      del 50 % (empate: la que deja más). 5x5’ → 2x5’ (3x5’ es la base).
  *   5. NADO: en metros, y la palanca es SOLO +1 repetición (alargar en metros
  *      cambiaría la salida y el descanso de su repertorio, que no se tocan).
- *      Su techo por zona en metros no tiene número (`TECHO_NADO_M`).
+ *      Su techo por zona en metros no tiene número (`TECHO_NADO_M`). La
+ *      CARRERA en metros (`10x400 Z5`) usa su techo en tiempo pasado a metros
+ *      (`TECHO_CARRERA_M`), nunca la tabla de nado.
  * Una base que no va en minutos enteros (6x3’15") no se escala: no sale
  * ningún paso y `verificarEscalera` lo dice («la base … no va en minutos
  * enteros»), para que se reescriba la base.
@@ -96,6 +98,33 @@ export const TECHO_DE_TRABAJO_S: Readonly<Record<string, number | null>> = {
 };
 /** ⚠️ PARÁMETRO — techos de nado por zona en metros: sin número (no lo ha dado). */
 export const TECHO_NADO_M: Readonly<Record<string, number | null>> = {};
+/**
+ * ⚠️ PARÁMETRO — el ritmo con que su techo en TIEMPO pasa a metros en carrera
+ * (s/km): 165, el ritmo de Z6 de su N10 en `level_thresholds` (lo leído el
+ * 16-oct; N1 = 300 … N10 = 165). Es el MÁS RÁPIDO de sus diez niveles, así que
+ * el techo en metros es una COTA: no corta a ningún atleta antes de su techo
+ * en tiempo (24’ de Z5 a 2’45”/km son 8,7 km); uno más lento pasa sus 24’
+ * antes de llegar a él, y ahí lo para el umbral de salto. El techo por sesión no conoce al atleta: la
+ * biblioteca no fija su ritmo (`hardness.ts`, `zwo.ts`), y por eso no se
+ * convierte con el umbral de cada uno.
+ */
+export const RITMO_DEL_TECHO_DE_CARRERA_S_POR_KM = 165;
+/** Un techo en segundos, en metros de carrera a `RITMO_DEL_TECHO_DE_CARRERA_S_POR_KM` (en centenas enteras, hacia abajo). */
+function techoEnMetrosDeCarrera(techoS: number | null): number | null {
+  if (techoS == null) return null;
+  return Math.floor((techoS / RITMO_DEL_TECHO_DE_CARRERA_S_POR_KM) * 10) * 100;
+}
+/**
+ * ⚠️ PARÁMETRO — los techos de CARRERA en metros (`10x400 Z5`): los de
+ * `TECHO_DE_TRABAJO_S` pasados a metros (Z4 60’ → 21.800 m, Z5 24’ → 8.700 m;
+ * Z3 sin techo, como en segundos). Antes, una carrera en metros usaba la tabla
+ * de NADO (vacía) y solo la paraba el umbral de salto.
+ */
+export const TECHO_CARRERA_M: Readonly<Record<string, number | null>> = {
+  Z3: techoEnMetrosDeCarrera(TECHO_Z3_S),
+  Z4: techoEnMetrosDeCarrera(TECHO_Z4_S),
+  Z5: techoEnMetrosDeCarrera(TECHO_Z5_S),
+};
 /** ⚠️ PARÁMETRO — la descarga: tiempo en zona entre el 40 y el 60 % de la semana de carga más alta. */
 export const BANDA_DE_DESCARGA: Readonly<{ min: number; max: number }> = { min: 0.4, max: 0.6 };
 
@@ -105,6 +134,7 @@ export interface ParametrosDeEscalera {
   repLargaS: number;
   techoS: Readonly<Record<string, number | null>>;
   techoNadoM: Readonly<Record<string, number | null>>;
+  techoCarreraM: Readonly<Record<string, number | null>>;
   bandaDeDescarga: Readonly<{ min: number; max: number }>;
 }
 
@@ -113,6 +143,7 @@ export const PARAMETROS_DE_ESCALERA: Readonly<ParametrosDeEscalera> = {
   repLargaS: REP_LARGA_S,
   techoS: TECHO_DE_TRABAJO_S,
   techoNadoM: TECHO_NADO_M,
+  techoCarreraM: TECHO_CARRERA_M,
   bandaDeDescarga: BANDA_DE_DESCARGA,
 };
 
@@ -221,9 +252,15 @@ function enMinutosEnteros(s: SesionLeida): boolean {
   return s.piezas.every((p) => !p.trabajo || p.valor < 60 || p.valor % 60 === 0);
 }
 
-function techoDe(zona: string, unidad: "s" | "m", p: ParametrosDeEscalera): number | null {
-  const t = unidad === "s" ? p.techoS : p.techoNadoM;
-  return t[zona.toUpperCase()] ?? null;
+/**
+ * El techo de la zona en la unidad de la sesión, por DISCIPLINA y unidad: en
+ * segundos, el de siempre; en metros, el de nado solo para nado y el de carrera
+ * para carrera. Bici en metros no tiene techo (no escribe así).
+ */
+function techoDe(zona: string, unidad: "s" | "m", disciplina: DisciplineCode, p: ParametrosDeEscalera): number | null {
+  const t =
+    unidad === "s" ? p.techoS : disciplina === "natacion" ? p.techoNadoM : disciplina === "carrera" ? p.techoCarreraM : null;
+  return t?.[zona.toUpperCase()] ?? null;
 }
 
 function parametros(o?: Partial<ParametrosDeEscalera>): ParametrosDeEscalera {
@@ -290,7 +327,7 @@ export function siguientePaso(
   const quieto = (motivo: MotivoDeMeseta, volumen = 0): SiguientePaso => ({ texto: actual.trim(), volumen, palanca: null, motivo });
   if (!s || s.dosisSinMedir || !(s.volumen > 0)) return quieto("sin_palanca");
   if (!enMinutosEnteros(s)) return quieto("minutos_no_enteros", s.volumen);
-  const techo = techoDe(zona, s.unidad, p);
+  const techo = techoDe(zona, s.unidad, disciplina, p);
   if (techo != null && s.volumen >= techo - EPS) return quieto("techo", s.volumen);
 
   const validos: Array<Candidato & { salto: number }> = [];
@@ -521,7 +558,7 @@ export function verificarEscalera(
   const leidas = cargas.map((t) => leer(t, disciplina, zona));
   const volumenes = leidas.map((s) => s?.volumen ?? null);
   const unidad = leidas.find((s) => s)?.unidad ?? "s";
-  const techo = techoDe(zona, unidad, p);
+  const techo = techoDe(zona, unidad, disciplina, p);
   const pct = (x: number) => Math.round(x * 100);
 
   // Minutos enteros, en todos (también la base y la descarga).

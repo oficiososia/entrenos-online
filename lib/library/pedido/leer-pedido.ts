@@ -384,8 +384,27 @@ export function leerPedido(
   // 3b. La serie DICHA: «tres series de 5 minutos», «con dos de descanso»,
   // «descanso de 90 segundos», «r=2'». Sin unidad, minutos (en el agua, la
   // dosis en metros y el descanso en segundos).
+  const agua = disciplina === "natacion";
+  /** El descanso DICHO («con dos de descanso», «descanso de 90 segundos», «r=2'»), en segundos. */
+  const descansoDicho = (): number | null => {
+    const conDescanso =
+      tomar(new RegExp(`\\b${NUM}${UNIDAD}\\s+de\\s+(?:descanso|recuperacion|rec)\\b`)) ??
+      tomar(new RegExp(`\\b(?:descanso|recuperacion|recuperando|recupera)\\s+(?:de\\s+)?${NUM}${UNIDAD}(?=\\s|$|[,.;])`));
+    if (conDescanso) {
+      const d = dosis(numero(conDescanso[1]!), conDescanso[2], agua ? "s" : "min");
+      return d.unidad === "s" ? d.valor : null;
+    }
+    const r = tomar(/\br\s*=\s*(\d{1,3})\s*(?:'(?:\s*(\d{1,2})\s*")?|(")|min\b|seg\b)/);
+    if (r) return r[3] ? Number(r[1]) : Number(r[1]) * 60 + (r[2] ? Number(r[2]) : 0);
+    return null;
+  };
+  // La pieza escrita SIN descanso y el descanso dicho aparte («8x100 Z4
+  // descanso 20 segundos»): el dicho es el de la serie.
+  if (serie != null && !serie.descansoS && (serie.repeticiones ?? 0) > 1) {
+    const d = descansoDicho();
+    if (d != null && d > 0) serie = { ...serie, descansoS: d };
+  }
   if (serie == null) {
-    const agua = disciplina === "natacion";
     let repeticiones: number | null = null;
     let trabajo: { valor: number; unidad: "s" | "m" } | null = null;
     let descansoS: number | null = null;
@@ -395,16 +414,7 @@ export function leerPedido(
       if (rd[2]) trabajo = dosis(numero(rd[2]), rd[3], agua ? "m" : "min");
       forma ??= "series";
     }
-    const conDescanso =
-      tomar(new RegExp(`\\b${NUM}${UNIDAD}\\s+de\\s+(?:descanso|recuperacion|rec)\\b`)) ??
-      tomar(new RegExp(`\\b(?:descanso|recuperacion|recuperando|recupera)\\s+(?:de\\s+)?${NUM}${UNIDAD}(?=\\s|$|[,.;])`));
-    if (conDescanso) {
-      const d = dosis(numero(conDescanso[1]!), conDescanso[2], agua ? "s" : "min");
-      if (d.unidad === "s") descansoS = d.valor;
-    } else {
-      const r = tomar(/\br\s*=\s*(\d{1,3})\s*(?:'(?:\s*(\d{1,2})\s*")?|(")|min\b|seg\b)/);
-      if (r) descansoS = r[3] ? Number(r[1]) : Number(r[1]) * 60 + (r[2] ? Number(r[2]) : 0);
-    }
+    descansoS = descansoDicho();
     if (repeticiones != null && !(repeticiones > 0)) repeticiones = null;
     if (descansoS != null && !(descansoS > 0)) descansoS = null;
     if (repeticiones != null || trabajo != null || descansoS != null) {
@@ -492,7 +502,6 @@ export function leerPedido(
 
   // En el agua no hay tiempo: se pide y se mide en metros (17-oct). La
   // duración dicha se lee (no queda «sin leer») pero no se usa.
-  const agua = disciplina === "natacion";
   const duracionS = !agua && duracionMin != null && duracionMin > 0 ? duracionMin * 60 : null;
   const falta: CampoDelPedido[] = [];
   if (!disciplina && !fuerza) falta.push("disciplina");

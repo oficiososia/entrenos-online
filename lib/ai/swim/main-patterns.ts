@@ -42,7 +42,7 @@
  * - `roundSwimDistancesToPool` — toda distancia queda nadable.
  * - `capContinuousUmbral` — defensa en profundidad tras parsear (§5 del
  *   encargo); en la práctica siempre un no-op porque cada builder ya limita
- *   internamente cualquier tramo CONTINUO a ≤800 m en zonas Z4+ (`isHighIntensityZone`),
+ *   internamente cualquier tramo CONTINUO al tope de su zona en Z4+ (`topeContinuoDeNado`),
  *   igual que exige la doctrina — una pirámide en Z4 nunca genera un escalón
  *   como 1000 m (`PYRAMID_LADDER` ni siquiera lo contiene).
  * - `defaultVolumeForLevel` — cota de sanidad: el MAIN nunca supera el 70% del
@@ -56,6 +56,7 @@ import {
   capContinuousUmbral,
   isHighIntensityZone,
   defaultVolumeForLevel,
+  topeContinuoDeNado,
 } from "@/lib/ai/swim-generator";
 import { restSecondsForRep } from "@/lib/ai/swim/session-validity";
 import { seedHash } from "@/lib/ai/swim/technique-drills";
@@ -149,10 +150,11 @@ function finalizePattern(
   return { text, pattern, formId: pattern, zone, totalVolumeM, note, guardWarnings: capped.warnings };
 }
 
-/** Tope DURO de cualquier tramo continuo en zona Z4+ (doctrina §4: "un tramo
- *  continuo de Z4 en un main repetible ≤ ~800 m"). En Z1-Z3 no hay tope. */
+/** Tope DURO de cualquier tramo continuo en zona Z4+: el de la ley dura
+ *  (`topeContinuoDeNado`: Z4 800, Z5 400, Z6 100…). En Z1-Z3 no hay tope. */
 function clampLegDistance(distanceM: number, zone: string): number {
-  return isHighIntensityZone(zone) ? Math.min(distanceM, 800) : distanceM;
+  const tope = topeContinuoDeNado(zone);
+  return tope == null ? distanceM : Math.min(distanceM, tope);
 }
 
 /* ========================================================================== */
@@ -394,9 +396,20 @@ export interface PyramidOptions {
 }
 
 // 1200/1000 solo entran en juego en zonas SUAVES (maxLeg=1200 más abajo): en
-// Z4+ el filtro `d <= maxLeg` (800) los excluye siempre, así que el tope duro
-// de continuo no se ve afectado por tenerlos en la escalera.
+// Z4+ el filtro `d <= maxLeg` (el tope de la zona, ≤800) los excluye siempre,
+// así que el tope duro de continuo no se ve afectado por tenerlos en la escalera.
 const PYRAMID_LADDER: readonly number[] = [1200, 1000, 800, 600, 400, 300, 200, 150, 100, 75, 50, 25];
+
+/**
+ * ¿Caben los cuatro escalones de una pirámide BAJO el tope de la zona
+ * (`topeContinuoDeNado`)? En Z8 (75 m) o en Z6-Z7 con piscina de 50 no caben,
+ * y lo que salía era «50Z8» a secas: entonces la forma no se ofrece.
+ */
+function piramideCabe(zone: string, poolLenM: number): boolean {
+  const unit = poolLenM === 50 ? 50 : 25;
+  const maxLeg = topeContinuoDeNado(zone) ?? Infinity;
+  return PYRAMID_LADDER.filter((d) => d <= maxLeg && d % unit === 0).length >= 4;
+}
 
 /**
  * Elige una ventana contigua de `steps` valores de `PYRAMID_LADDER` (ya
@@ -414,9 +427,12 @@ function pickPyramidLadder(
   totalOf: (window: number[]) => number = (w) => w.reduce((a, b) => a + b, 0),
 ): number[] {
   const unit = poolLenM === 50 ? 50 : 25;
-  const maxLeg = isHighIntensityZone(zone) ? 800 : 1200;
+  const maxLeg = topeContinuoDeNado(zone) ?? 1200;
   const ladder = PYRAMID_LADDER.filter((d) => d <= maxLeg && d % unit === 0);
-  const pool = ladder.length >= steps ? ladder : [unit * 4, unit * 3, unit * 2, unit];
+  // Sin escalones bastantes bajo el tope (Z6 en piscina de 50: solo 50 y 100),
+  // la pirámide se queda con los que caben: el relleno no puede pasar del tope.
+  const relleno = [unit * 4, unit * 3, unit * 2, unit].filter((d) => d <= maxLeg);
+  const pool = ladder.length >= steps ? ladder : ladder.length >= relleno.length ? ladder : relleno;
 
   let best = pool.slice(0, steps);
   let bestDiff = Infinity;
@@ -691,9 +707,9 @@ export const MAIN_FORMS: readonly MainForm[] = [
   { id: "estilos", kind: "estilos", minLevel: 4, zones: ["Z2", "Z3"], affinity: ["mantenimiento", "desarrollo_habilidad"], build: buildStrokesMixSet },
   { id: "escalera", kind: "escalera", minLevel: 5, zones: ["Z2", "Z3", "Z4", "Z5"], affinity: ["desarrollo_progresion", "mantenimiento"], build: buildLadderRepeat },
   { id: "compuesto", kind: "compuesto", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_activar"], build: (v, z, p) => buildCompoundSet(v, z, p) },
-  { id: "piramide_desc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") },
-  { id: "piramide_asc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "asc"), "piramide_asc") },
-  { id: "piramide_diamante", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento"], build: (v, z, p) => withForm(buildPyramid(v, z, p, "diamante"), "piramide_diamante") },
+  { id: "piramide_desc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento", "desarrollo_habilidad"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "desc"), "piramide_desc") : null) },
+  { id: "piramide_asc", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["desarrollo_progresion"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "asc"), "piramide_asc") : null) },
+  { id: "piramide_diamante", kind: "piramide", minLevel: 7, zones: ALL_ZONES, affinity: ["mantenimiento"], build: (v, z, p) => (piramideCabe(z, p) ? withForm(buildPyramid(v, z, p, "diamante"), "piramide_diamante") : null) },
 ];
 
 export interface MainPatternForLevelParams {

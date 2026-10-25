@@ -40,10 +40,9 @@
  * umbrales son PARÁMETROS (`OpcionesDeDerivacion`), nunca constantes enterradas.
  */
 
-import { continuousCapFor, hasClimbContext } from "@/lib/workouts/tope-continuo";
+import { REPETICIONES_MAXIMAS, claveDeTramoSeguido, tramoSeguido, tramosSobreElTope } from "@/lib/workouts/ley-dura";
 import { pisoDescansoDeCelda } from "@/lib/workouts/piso-descanso";
 import {
-  DEFAULT_MAX_REPS,
   GRANO_DE_DOSIS_M,
   GRANO_DE_DOSIS_S,
   GRANO_DE_DESCANSO_S,
@@ -139,7 +138,7 @@ export interface OpcionesDeDerivacion {
    * (`pasoDePiscina`, grano.ts), si no 25. Fuera del agua no hace nada.
    */
   piscina?: 25 | 50;
-  /** Repeticiones máximas (<30 SIEMPRE). Defecto `DEFAULT_MAX_REPS`. */
+  /** Repeticiones máximas (<30 SIEMPRE). Defecto `REPETICIONES_MAXIMAS` (la ley dura). */
   repsMaximas?: number;
   /**
    * Solo en la cadena hacia un volumen (`PeldanoADerivar.objetivo`): el grano
@@ -181,7 +180,7 @@ export const OPCIONES_POR_DEFECTO: Readonly<Required<Omit<OpcionesDeDerivacion, 
   saltoMaximo: 1 / 3,
   diagonalMaxima: 0.15,
   pasoPorDefecto: 0.1,
-  repsMaximas: DEFAULT_MAX_REPS,
+  repsMaximas: REPETICIONES_MAXIMAS,
   lejosDeSuNumero: 0.25,
   ritmoDeSalida: RITMO_DE_SALIDA,
   granoSuyo: { banda: 2, minimo: 3 },
@@ -206,7 +205,12 @@ export interface ContextoDeCelda {
   porTexto: Map<string, Array<{ nivel: number; variation_index: number }>>;
   /** Sus dosis de trabajo en la celda, por unidad y zona (`m|Z6`). */
   vocabulario: Map<string, number[]>;
-  /** El tramo más largo que él escribe, por zona y unidad (`Z6|m`). */
+  /**
+   * El tramo más largo que él escribe, por zona y unidad (`Z6|m`, su pieza más
+   * larga) y, de la zona de la celda, su tramo seguido más largo
+   * (`Z6|m|seguido`). Es la tolerancia de la ley dura
+   * (`OpcionesDeLey.tramoMasLargo`): la rejilla y «Pide un entreno» la pasan.
+   */
   tramoMasLargo: Map<string, number>;
 }
 
@@ -238,6 +242,11 @@ export function contextoDeCelda(celda: CeldaDerivable, opciones: OpcionesDeDeriv
       }
       const t = `${zona}|${pz.unidad}`;
       tramoMasLargo.set(t, Math.max(tramoMasLargo.get(t) ?? 0, pz.valor));
+    }
+    const seguido = tramoSeguido(s.structure, celda.zona);
+    if (seguido) {
+      const t = claveDeTramoSeguido(celda.zona, seguido.unidad);
+      tramoMasLargo.set(t, Math.max(tramoMasLargo.get(t) ?? 0, seguido.valor));
     }
   }
   // La piscina: la dicha, o la que ya usa la celda (50 solo si TODA distancia
@@ -521,21 +530,24 @@ function rechazo(
     if (techo != null && c.volumen > techo) return "pasa del volumen del nivel de arriba";
   }
 
+  // El tramo continuo es el de la ley dura (`tramosSobreElTope`, la única
+  // copia), con la tolerancia de su tramo más largo en la celda. La ley ENTERA
+  // (`violacionesDeLeyDura`) no se llama aquí a propósito: la rejilla deriva
+  // DE sus peldaños, y sus reglas de descanso (dos descansos seguidos, la R=
+  // entre series) rechazan hoy cientos de peldaños SUYOS (censo del 16-oct),
+  // así que vaciarían sus casillas. Lo de abajo es lo propio de este motor: el
+  // tope de repeticiones como parámetro (`repsMaximas`), el piso con la
+  // excepción de las recuperaciones de su original y la salida plausible.
+  // `"pieza"`: la rejilla mide pieza a pieza (por qué, en `tramosSobreElTope`).
+  const tramos = tramosSobreElTope(st, ctx.celda.disciplina, ctx.celda.zona, { tramoMasLargo: ctx.tramoMasLargo }, "pieza");
+  if (tramos.length > 0) return tramos[0]!;
+
   let motivo: string | null = null;
-  const climb = hasClimbContext(st);
   const piso = pisoDescansoDeCelda(ctx.celda.disciplina, ctx.celda.zona);
   recorrer(st.steps, (s, padre) => {
     if (motivo) return;
-    if (s.type === "interval" || s.type === "ramp") {
-      const zona = (s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? ctx.celda.zona;
-      const unidad = s.distance_m !== undefined ? "m" : "s";
-      const valor = s.distance_m ?? s.duration_s ?? 0;
-      if (ctx.celda.disciplina === "natacion" && unidad === "m" && valor % ctx.piscina !== 0) motivo = `no es múltiplo de ${ctx.piscina}`;
-      if (zona.toUpperCase() !== "Z1") {
-        const tope = continuousCapFor(ctx.celda.disciplina, zona, unidad, climb);
-        const suyo = ctx.tramoMasLargo.get(`${zona.toUpperCase()}|${unidad}`) ?? 0;
-        if (tope && valor > Math.max(tope.cap, suyo)) motivo = `tramo de ${valor}${unidad} sobre el tope de ${zona}`;
-      }
+    if ((s.type === "interval" || s.type === "ramp") && ctx.celda.disciplina === "natacion" && s.distance_m !== undefined) {
+      if (s.distance_m % ctx.piscina !== 0) motivo = `no es múltiplo de ${ctx.piscina}`;
     }
     if (s.type === "repeat" && s.reps === 1 && s.children?.some((x) => x.type === "rest")) {
       motivo = "n = 1 con recuperación detrás";

@@ -25,11 +25,20 @@
  *     dentro) que pasa de `RECUPERACION_ENTRE_SERIES_MAXIMA` veces su trabajo.
  *
  * Quién lo llama: la verificación de «Pide un entreno»
- * (`lib/library/pedido/verificar.ts`), y `descansos.ts` (la corrección que une
- * los dos descansos seguidos de arriba en uno). Usa las MISMAS piezas que el rechazo de
- * la rejilla derivada (`derivar-nivel.ts`) y `checkHardLaw`
- * (`lib/ai/rung-generator.ts`): el tope, el contexto de puerto y el piso viven
- * una vez. Unir esos dos recorridos en este es el P1 de la propuesta, pendiente.
+ * (`lib/library/pedido/verificar.ts`), `descansos.ts` (la corrección que une
+ * los dos descansos seguidos de arriba en uno), `checkHardLaw`
+ * (`lib/ai/rung-generator.ts`, que la llama entera y solo añade la dimensión
+ * del ancla) y el rechazo de la rejilla derivada (`derivar-nivel.ts`, que
+ * llama a `tramosSobreElTope`). Es la ÚNICA ley dura: el P1 de la propuesta
+ * (unir los tres recorridos) se cerró el 16-oct.
+ *
+ * ── LA TOLERANCIA DE SU TRAMO (`OpcionesDeLey.tramoMasLargo`) ───────────────
+ * El tope de una zona es el mayor entre el de la tabla (`tope-continuo.ts`) y
+ * el tramo más largo que ÉL escribe en la celda (`ZONA|unidad`), igual que
+ * hacía el rechazo de la rejilla: lo suyo no rompe su ley (carrera·Z5 tiene
+ * tope 300 s y él escribe piezas de Z5 de hasta 32’). Sin el mapa, la tabla a
+ * secas. El puerto: la estructura O el contexto escrito aparte, con
+ * `esContextoDePuerto` como único test.
  */
 
 import { measureHardness } from "@/lib/workouts/hardness";
@@ -37,7 +46,9 @@ import type { DisciplineCode } from "@/lib/workouts/parser";
 import { pisoDescansoDeCelda } from "@/lib/workouts/piso-descanso";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure";
-import { continuousCapFor, hasClimbContext } from "@/lib/workouts/tope-continuo";
+import { continuousCapFor, hasClimbContext, type TopeContinuo } from "@/lib/workouts/tope-continuo";
+
+export { esContextoDePuerto } from "@/lib/workouts/tope-continuo";
 
 /** Doctrina §2.2: «<30 repeticiones SIEMPRE». */
 export const REPETICIONES_MAXIMAS = 29;
@@ -54,13 +65,44 @@ export const RECUPERACION_ENTRE_SERIES_MAXIMA = 2;
 export interface OpcionesDeLey {
   /** El contexto escrito aparte («subiendo puerto»): sube el tope de bici·Z4. */
   contextoDePuerto?: boolean;
+  /**
+   * Sus tramos más largos en la celda: la pieza más larga por `ZONA|unidad`
+   * (`Z5|s`) y el tramo seguido más largo de la zona de la celda por
+   * `ZONA|unidad|seguido` (`tramoSeguido`: piezas sin descanso entre ellas,
+   * `40"Z7 - 10" de pie + 30" sentado`). Cada tope pasa a ser el mayor entre
+   * el de la tabla y el suyo. Sale de `contextoDeCelda(celda).tramoMasLargo`
+   * (`derivar-nivel.ts`).
+   */
+  tramoMasLargo?: ReadonlyMap<string, number>;
 }
 
-const PUERTO = /puerto|cuesta|subida|subiendo|climb/i;
+/** La clave de `tramoMasLargo` para el tramo SEGUIDO de una zona. */
+export function claveDeTramoSeguido(zona: string, unidad: "s" | "m"): string {
+  return `${zona.toUpperCase()}|${unidad}|seguido`;
+}
 
-/** ¿Un contexto escrito aparte habla de puerto o cuesta? */
-export function esContextoDePuerto(contexto: string | null | undefined): boolean {
-  return contexto != null && PUERTO.test(contexto);
+/**
+ * El tramo seguido más largo de la zona de la celda (las piezas sin descanso
+ * entre ellas, juntas), con su unidad; `null` si no se mide. La MISMA medida
+ * con la que la ley lo juzga: quien anota su tramo (`contextoDeCelda`) la usa.
+ */
+export function tramoSeguido(structure: WorkoutStructure, zonaDeCelda: string): { unidad: "s" | "m"; valor: number } | null {
+  const zona = zonaDeCelda.toUpperCase();
+  const m = measureHardness(structure, { cellZone: zona, targetZone: zona });
+  return m.unit ? { unidad: m.unit, valor: m.longestBoutSeconds } : null;
+}
+
+/** El tope de la tabla, o el suyo si es mayor; `null` si la zona no tiene tope. */
+function topeConElSuyo(
+  disciplina: DisciplineCode,
+  zona: string,
+  unidad: "s" | "m",
+  puerto: boolean,
+  suyo: number | undefined,
+): TopeContinuo | null {
+  const tope = continuousCapFor(disciplina, zona, unidad, puerto);
+  if (!tope) return null;
+  return suyo !== undefined && suyo > tope.cap ? { cap: suyo, fuente: "su tramo más largo en esta celda" } : tope;
 }
 
 /** Un `Nx(…)` cuyo paréntesis envuelve UNA sola repetición. */
@@ -186,6 +228,51 @@ function minutos(valor: number, unidad: "s" | "m"): string {
 }
 
 /**
+ * Los tramos por encima de su tope (la parte de la ley que mira el tramo
+ * continuo). Cada pieza que no es Z1, contra el tope de su zona o su pieza
+ * más larga de esa zona; y la zona de la celda, según `medida`:
+ *   · `"seguido"` (la ley): su tramo SEGUIDO (`tramoSeguido`, las piezas sin
+ *     descanso juntas) contra el tope o su tramo seguido más largo, y sus
+ *     piezas no se miran sueltas;
+ *   · `"pieza"` (la rejilla, `derivar-nivel.ts`): pieza a pieza como las
+ *     demás. La rejilla nunca ha juntado piezas, y hacerlo le quita 67
+ *     derivadas en 30 niveles (censo del 16-oct: `7x9’ PZ4, subiendo puerto`
+ *     son 63’ seguidos; el `+vol` de `2x(30"+20"+10" al 100%)`; los continuos
+ *     de Z1 de nado). Pasarla a `"seguido"` es decisión suya.
+ */
+export function tramosSobreElTope(
+  structure: WorkoutStructure,
+  disciplina: DisciplineCode,
+  zonaDeCelda: string,
+  opciones: OpcionesDeLey = {},
+  medida: "seguido" | "pieza" = "seguido",
+): string[] {
+  const fuera: string[] = [];
+  const zona = zonaDeCelda.toUpperCase();
+  const puerto = opciones.contextoDePuerto === true || hasClimbContext(structure);
+  const suyos = opciones.tramoMasLargo;
+
+  const seguido = medida === "seguido" ? tramoSeguido(structure, zona) : null;
+  if (seguido) {
+    const t = topeConElSuyo(disciplina, zona, seguido.unidad, puerto, suyos?.get(claveDeTramoSeguido(zona, seguido.unidad)));
+    if (t && seguido.valor > t.cap) {
+      fuera.push(`tramo continuo de ${minutos(seguido.valor, seguido.unidad)} en ${zona}: el tope es ${minutos(t.cap, seguido.unidad)} (${t.fuente})`);
+    }
+  }
+  recorrer(structure.steps ?? [], (s) => {
+    if (s.type !== "interval" && s.type !== "ramp") return;
+    const z = ((s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? zona).toUpperCase();
+    const unidad = s.distance_m !== undefined ? "m" : "s";
+    if (z === "Z1" || (z === zona && medida === "seguido")) return;
+    const valor = s.distance_m ?? s.duration_s ?? 0;
+    const t = topeConElSuyo(disciplina, z, unidad, puerto, suyos?.get(`${z}|${unidad}`));
+    const v = t && valor > t.cap ? `tramo de ${minutos(valor, unidad)} en ${z}: el tope es ${minutos(t.cap, unidad)} (${t.fuente})` : null;
+    if (v && !fuera.includes(v)) fuera.push(v);
+  });
+  return fuera;
+}
+
+/**
  * Las violaciones de la ley dura, en palabras suyas. `[]` = la cumple.
  * `zonaDeCelda` es la zona pedida (la del trabajo).
  */
@@ -197,19 +284,11 @@ export function violacionesDeLeyDura(
 ): string[] {
   const fuera: string[] = [];
   const zona = zonaDeCelda.toUpperCase();
-  const puerto = opciones.contextoDePuerto === true || hasClimbContext(structure);
 
   const reps = summarizeWorkload(structure).total_reps;
   if (reps > REPETICIONES_MAXIMAS) fuera.push(`${reps} repeticiones: menos de 30 siempre`);
 
-  // El tramo de la zona pedida, con las piezas seguidas sin descanso juntas.
-  const m = measureHardness(structure, { cellZone: zona, targetZone: zona });
-  if (m.unit) {
-    const tope = continuousCapFor(disciplina, zona, m.unit, puerto);
-    if (tope && m.longestBoutSeconds > tope.cap) {
-      fuera.push(`tramo continuo de ${minutos(m.longestBoutSeconds, m.unit)} en ${zona}: el tope es ${minutos(tope.cap, m.unit)} (${tope.fuente})`);
-    }
-  }
+  fuera.push(...tramosSobreElTope(structure, disciplina, zonaDeCelda, opciones));
 
   const piso = pisoDescansoDeCelda(disciplina, zona);
   const vistos = new Set<string>();
@@ -222,16 +301,8 @@ export function violacionesDeLeyDura(
   // Dos descansos seguidos ARRIBA (fuera de todo grupo): `4x8' r=2' R=2'`.
   if (descansosSeguidosArriba(structure)) una(DOS_DESCANSOS_SEGUIDOS);
   recorrer(structure.steps ?? [], (s, padre) => {
-    if (s.type === "interval" || s.type === "ramp") {
-      const z = ((s.type === "ramp" ? s.ramp_to?.zone : s.target?.zone) ?? zona).toUpperCase();
-      const unidad = s.distance_m !== undefined ? "m" : "s";
-      const valor = s.distance_m ?? s.duration_s ?? 0;
-      if (disciplina === "natacion" && unidad === "m" && valor % PISCINA_M !== 0) una(`${valor} m no es múltiplo de ${PISCINA_M}`);
-      // Las otras zonas, pieza a pieza (la de la celda ya se ha medido arriba).
-      if (z !== zona && z !== "Z1") {
-        const tope = continuousCapFor(disciplina, z, unidad, puerto);
-        if (tope && valor > tope.cap) una(`tramo de ${minutos(valor, unidad)} en ${z}: el tope es ${minutos(tope.cap, unidad)} (${tope.fuente})`);
-      }
+    if ((s.type === "interval" || s.type === "ramp") && disciplina === "natacion" && s.distance_m !== undefined) {
+      if (s.distance_m % PISCINA_M !== 0) una(`${s.distance_m} m no es múltiplo de ${PISCINA_M}`);
     }
     if (s.type === "repeat" && s.reps === 1 && s.children?.some((x) => x.type === "rest")) {
       una("1x con recuperación detrás");

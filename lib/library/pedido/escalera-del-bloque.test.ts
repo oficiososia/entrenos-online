@@ -19,6 +19,7 @@ import {
   TECHO_Z4_S,
   TECHO_Z5_S,
   verificarEscalera,
+  TECHO_CARRERA_M,
   type EscaleraCalculada,
 } from "@/lib/library/pedido/escalera-del-bloque";
 
@@ -89,6 +90,25 @@ describe("escaleraDesdeLaSemana1", () => {
   it("nado: si +1 repetición pasa del techo (+50 %), se mantiene", () => {
     const e = escalera("1x400 Z3 R=50 + 1x200 Z3", "natacion", "Z3");
     expect(e.siguientes).toEqual([]);
+  });
+
+  it("carrera en METROS usa SU techo (Z5 24’ → 8.700 m), no la tabla de nado", () => {
+    expect(TECHO_CARRERA_M).toMatchObject({ Z4: 21800, Z5: 8700, Z3: null });
+    // 10x400 Z5 (4.000 m): +1 rep cada semana hasta donde cabe bajo 8.700 m.
+    expect(siguientePaso("21x400 Z5 r=1’ Z1", "carrera", "Z5")).toMatchObject({ palanca: null, motivo: "techo" });
+    expect(siguientePaso("10x800 Z5 r=2’ Z1", "carrera", "Z5")).toMatchObject({ palanca: null, motivo: "techo" });
+    const e = escalera("6x1200 Z5 r=3’ Z1", "carrera", "Z5", 8);
+    expect(e.siguientes).toEqual(["7x1200 Z5 r=3’ Z1"]);
+    expect(e.meseta).toEqual({ en: 1, motivo: "techo" });
+    // Hasta el techo, igual que antes.
+    expect(siguientePaso("10x400 Z5 r=1’ Z1", "carrera", "Z5")).toMatchObject({ texto: "11x400 Z5 r=1’ Z1", palanca: "rep" });
+    // Y a mano, se avisa en metros.
+    const a_mano = verificarEscalera({ base: "7x1200 Z5 r=3’ Z1", siguientes: ["8x1200 Z5 r=3’ Z1"], descarga: null }, e.pide, "carrera", "Z5");
+    expect(a_mano.violaciones.join(" | ")).toMatch(/pasa el techo de Z5 \(8700 m/);
+  });
+
+  it("nado en metros sigue sin techo (su tabla, vacía): solo lo para el umbral", () => {
+    expect(siguientePaso("40x100 Z5 C/1’45", "natacion", "Z5")).toMatchObject({ texto: "41x100 Z5 C/1’45", palanca: "rep" });
   });
 
   it("una vuelta `Nx(…)`: +1 vuelta", () => {

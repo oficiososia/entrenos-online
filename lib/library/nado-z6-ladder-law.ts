@@ -25,13 +25,13 @@
  */
 
 import { measureHardness } from "@/lib/workouts/hardness";
+import { REPETICIONES_MAXIMAS } from "@/lib/workouts/ley-dura";
+import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 
-/** Tope de tramo continuo en nado Z6 (doctrina §2.1). */
-export const NADO_Z6_MAX_BOUT_M = 100;
-/** Tope de repeticiones de la ley dura (doctrina §2.2). */
-export const MAX_REPS = 30;
+/** Tope de tramo continuo en nado Z6 (doctrina §2.1): el de la ley dura, leído de `continuousCapFor`. */
+export const NADO_Z6_MAX_BOUT_M = continuousCapFor("natacion", "Z6", "m")!.cap;
 /** Último peldaño en el que mandan los 25s/50s antes del escalón. */
 export const LAST_LOW_RUNG = 3;
 
@@ -113,8 +113,8 @@ export function checkLadderLaw(
       problems.push(`${at(r)}: tramo continuo de ${r.longestBoutMeters} m (tope ${NADO_Z6_MAX_BOUT_M})`);
     }
     for (const rep of r.description.matchAll(/(\d+)\s*[x×]/gi)) {
-      if (Number(rep[1]) >= MAX_REPS) {
-        problems.push(`${at(r)}: ${rep[1]} repeticiones (tope ${MAX_REPS - 1})`);
+      if (Number(rep[1]) > REPETICIONES_MAXIMAS) {
+        problems.push(`${at(r)}: ${rep[1]} repeticiones (tope ${REPETICIONES_MAXIMAS})`);
       }
     }
     // Ni un peldaño de una sola pieza: esta columna NO remata en continuo.
