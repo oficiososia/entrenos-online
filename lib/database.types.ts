@@ -5239,6 +5239,24 @@ export type Database = {
         Returns: boolean
       }
       icu_disconnect: { Args: { p_athlete_id: string }; Returns: undefined }
+      icu_emparejado_candidatos: {
+        Args: { p_secret: string }
+        Returns: {
+          athlete_id: string
+          email: string
+          first_name: string
+          icu_athlete_id: string
+          last_name: string
+        }[]
+      }
+      icu_emparejado_enlazar: {
+        Args: { p_athlete_id: string; p_icu_athlete_id: string; p_secret: string }
+        Returns: boolean
+      }
+      icu_emparejado_plataformas: {
+        Args: { p_athlete_id: string; p_platforms: Json; p_secret: string }
+        Returns: undefined
+      }
       icu_get_token: { Args: { p_athlete_id: string }; Returns: string }
       icu_save_connection: {
         Args: {

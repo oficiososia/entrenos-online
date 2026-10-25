@@ -1,6 +1,8 @@
 /**
  * GET /api/cron/intervals — EL CRON de la traída de intervals.icu (Vercel
- * Cron, `vercel.json`). Trae los últimos `DIAS_DEL_CRON` días de cada atleta
+ * Cron, `vercel.json`). Antes de traer, empareja solo a quien ya está en la
+ * lista del entrenador de intervals.icu y sigue sin id
+ * (`lib/intervals/emparejado-automatico.ts`). Trae los últimos `DIAS_DEL_CRON` días de cada atleta
  * emparejado y los guarda (`pasadaDelCron`, lib/intervals/traida-automatica.ts):
  * desde ahí los cuentan la carga, el PMC, la tabla «Carga» y el resumen de la
  * semana. Es el RESPALDO del webhook (`app/api/intervals/webhook/route.ts`),
@@ -44,5 +46,5 @@ export async function GET(request: Request): Promise<Response> {
     return NextResponse.json({ ok: false, motivo: r.motivo, mensaje: r.mensaje }, { status: r.motivo === "ocupado" ? 200 : 500 });
   }
   const fallidos = r.atletas.filter((a) => !a.ok).length;
-  return NextResponse.json({ ok: true, atletas: r.atletas.length, fallidos, detalle: r.atletas });
+  return NextResponse.json({ ok: true, emparejados: r.emparejados, atletas: r.atletas.length, fallidos, detalle: r.atletas });
 }

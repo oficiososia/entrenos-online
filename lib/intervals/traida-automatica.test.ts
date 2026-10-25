@@ -181,6 +181,23 @@ describe("pasadaDelCron", () => {
     expect(llamadas.some((l) => l.fn === "icu_traida_atletas")).toBe(false);
   });
 
+  it("antes de traer, empareja a los pendientes con la clave del entrenador, y un fallo al emparejar no impide traer", async () => {
+    const { supabase, llamadas } = clienteRpc({ atletas: [{ athlete_id: "a1", icu_athlete_id: "i9" }] });
+    const orden: string[] = [];
+    const emparejar = vi.fn(async (args: { apiKey: string }) => {
+      orden.push(`emparejar:${args.apiKey}:${llamadas.some((l) => l.fn === "icu_traida_atletas")}`);
+      return { ok: true as const, atletas: [{ athleteId: "a2", desenlace: "emparejado" as const, entry: { id: "i8", name: null, email: null }, flags: null, plataformas: false }], roster: [] };
+    });
+    const r = await pasadaDelCron({ supabase, secreto: SECRETO, credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: [] }), emparejar });
+    expect(orden).toEqual(["emparejar:clave-de-prueba:false"]);
+    expect(r).toMatchObject({ ok: true, emparejados: 1 });
+
+    const fallo = vi.fn(async () => ({ ok: false as const, motivo: "base" as const }));
+    const r2 = await pasadaDelCron({ supabase: clienteRpc({ atletas: [{ athlete_id: "a1", icu_athlete_id: "i9" }] }).supabase, secreto: SECRETO, credential: CLAVE, hoy: HOY, fetchImpl: api({ i9: [] }), emparejar: fallo });
+    expect(r2).toMatchObject({ ok: true, emparejados: 0 });
+    if (r2.ok) expect(r2.atletas).toHaveLength(1);
+  });
+
   it("con un secreto que la base no reconoce, falla sin traer nada", async () => {
     const { supabase, llamadas } = clienteRpc();
     const r = await pasadaDelCron({ supabase, secreto: "otro", credential: CLAVE, hoy: HOY, fetchImpl: api({}) });

@@ -39,6 +39,7 @@ import type { Database, Json } from "@/lib/database.types";
 import { deActividadIcu, fetchIcuActivities, type IcuActividadTraida, type RawIcuActivity } from "@/lib/intervals/activities";
 import type { IcuCredential } from "@/lib/intervals/auth";
 import { icuGet } from "@/lib/intervals/http";
+import { emparejarPendientes, puertoSinSesion } from "@/lib/intervals/emparejado-automatico";
 import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
 
 /** El cliente sin sesión (anon): solo llama a las RPC con secreto. */
@@ -135,12 +136,16 @@ export async function traerDelAtletaSinSesion(input: {
 }
 
 export type ResultadoDelCron =
-  | { ok: true; atletas: ResultadoDelAtleta[] }
+  | { ok: true; atletas: ResultadoDelAtleta[]; /** Emparejados solos en esta pasada. */ emparejados: number }
   | { ok: false; motivo: "ocupado" | "base"; mensaje: string };
 
 /**
- * Una pasada del cron: todos los atletas emparejados, uno a uno (la cuota de
- * su API es por usuario y día; en serie no se dispara), con el turno tomado.
+ * Una pasada del cron: primero EMPAREJA a quien ya aparece en la lista del
+ * entrenador de intervals.icu y sigue sin id (`emparejarPendientes`: el
+ * respaldo del «Ya lo he hecho» del atleta, que es el camino principal), y
+ * luego trae a todos los emparejados, uno a uno (la cuota de su API es por
+ * usuario y día; en serie no se dispara), con el turno tomado. Un fallo al
+ * emparejar no impide traer.
  */
 export async function pasadaDelCron(input: {
   supabase: ClienteSinSesion;
@@ -149,6 +154,8 @@ export async function pasadaDelCron(input: {
   dias?: number;
   hoy?: Date;
   fetchImpl?: typeof fetch;
+  /** Inyectable para los tests; por defecto `emparejarPendientes`. */
+  emparejar?: typeof emparejarPendientes;
 }): Promise<ResultadoDelCron> {
   const { supabase, secreto } = input;
   const turno = await supabase.rpc("icu_traida_turno", { p_secret: secreto, p_segundos: TURNO_S });
@@ -156,6 +163,17 @@ export async function pasadaDelCron(input: {
   if (turno.data !== true) return { ok: false, motivo: "ocupado", mensaje: "Otra pasada sigue en marcha." };
 
   try {
+    let emparejados = 0;
+    if (input.credential.kind === "coach-key") {
+      const emp = await (input.emparejar ?? emparejarPendientes)({
+        puerto: puertoSinSesion(supabase, secreto),
+        apiKey: input.credential.apiKey,
+        fetchImpl: input.fetchImpl,
+      });
+      if (emp.ok) emparejados = emp.atletas.filter((a) => a.desenlace === "emparejado").length;
+      else console.error("[icu.cron] emparejar", emp.motivo === "intervals" ? emp.reason : emp.motivo);
+    }
+
     const lista = await supabase.rpc("icu_traida_atletas", { p_secret: secreto });
     if (lista.error) return { ok: false, motivo: "base", mensaje: lista.error.message };
     const atletas = (Array.isArray(lista.data) ? lista.data : []) as Array<{ athlete_id: string; icu_athlete_id: string }>;
@@ -175,7 +193,7 @@ export async function pasadaDelCron(input: {
       if (!r.ok) console.error("[icu.cron]", a.athlete_id, r.motivo);
       resultados.push(r);
     }
-    return { ok: true, atletas: resultados };
+    return { ok: true, atletas: resultados, emparejados };
   } finally {
     const { error } = await supabase.rpc("icu_traida_turno", { p_secret: secreto, p_segundos: 0, p_soltar: true });
     if (error) console.error("[icu.cron] soltar el turno", error.message);

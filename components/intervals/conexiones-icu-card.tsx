@@ -126,6 +126,22 @@ export function ConexionesIcuCard({
     });
   }
 
+  /**
+   * Sin id, la ficha lo intenta SOLA una vez al abrirse (la misma regla que el
+   * «Ya lo he hecho» del atleta y el cron: `emparejado-automatico.ts`). En
+   * silencio: si no aparece, no hay aviso — el botón sigue ahí. Si encaja,
+   * lo dice y la ficha se refresca.
+   */
+  const intentado = React.useRef(false);
+  React.useEffect(() => {
+    if (icuAthleteId || readError || intentado.current) return;
+    intentado.current = true;
+    startTransition(async () => {
+      const result = await buscarAtletaEnIcu(athleteId).catch(() => null);
+      if (result?.ok) toast.success(result.message);
+    });
+  }, [athleteId, icuAthleteId, readError]);
+
   function enlazarCon(icuId: string) {
     startTransition(async () => {
       const result = await enlazarCuentaIcu(athleteId, icuId);
@@ -280,9 +296,9 @@ export function ConexionesIcuCard({
 
       {/* 5. Acciones */}
       <div className="flex flex-wrap items-center gap-2">
-        {/* Enlazar sin pedirle el id: su lista de atletas de intervals.icu ya
-            trae el email, así que la app lo encuentra sola. Solo se ofrece
-            cuando falta el enlace — con id ya puesto no hay nada que buscar. */}
+        {/* Enlazar sin pedirle el id: su lista de atletas de intervals.icu trae
+            correo y nombre, así que la app lo encuentra sola (y lo intenta al
+            abrir la ficha). Solo se ofrece cuando falta el enlace. */}
         {!icuAthleteId ? (
           <Button variant="default" size="sm" onClick={buscarCuenta} disabled={pending}>
             <Search aria-hidden="true" />
