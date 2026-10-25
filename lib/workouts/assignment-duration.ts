@@ -60,12 +60,8 @@
  *    esta decisión es del entrenador y no del código.
  */
 
-import {
-  MEDIDA_MINIMA_CREIBLE_M,
-  MEDIDA_MINIMA_CREIBLE_S,
-  formatDuration,
-  formatVolume,
-} from "@/lib/format";
+import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
+import { medidaDeTarjeta } from "@/lib/workouts/medida-de-tarjeta";
 
 /* -------------------------------------------------------------------------- */
 /* La regla, en una línea                                                     */
@@ -95,6 +91,8 @@ export function duracionQueManda(
 export interface BloqueMedible {
   target_duration_seconds?: number | null;
   target_volume_meters?: number | null;
+  /** La disciplina del bloque: el nado se mide en metros (`medidaDeTarjeta`). */
+  disc_code?: string | null;
 }
 
 /**
@@ -104,6 +102,10 @@ export interface BloqueMedible {
  */
 export interface AsignacionMedible {
   planned_duration_s?: number | null;
+  /** La distancia planificada (la trae TrainingPeaks y el hueco del grupo). */
+  planned_distance_m?: number | null;
+  /** El texto de un «Libre» (su primera línea dice el deporte). */
+  custom_description?: string | null;
   workout?: { block?: BloqueMedible | null } | null;
 }
 
@@ -138,9 +140,11 @@ export function segundosDelEntrenoDirectoONull(
 }
 
 /**
- * LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget`
- * (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la
- * duración del PLAN mandando sobre la del catálogo.
+ * LA ETIQUETA DE DOSIS de una asignación: la medida de la tarjeta
+ * (`medidaDeTarjeta`, lib/workouts/medida-de-tarjeta.ts: el NADO en metros —
+ * los planificados, los del bloque o los que mide el lector en su texto—; lo
+ * demás, distancia si el bloque la fija y si no duración) con la duración del
+ * PLAN mandando sobre la del catálogo.
  *
  * Todo el que pinte la dosis de una asignación tiene que llamar a ESTO y no a
  * `formatBlockTarget`: éste último recibe un bloque suelto, así que no puede
@@ -156,13 +160,11 @@ export function formatAssignmentTarget(
 ): string | null {
   if (!a) return null;
   const block = a.workout?.block ?? null;
-  const meters = block?.target_volume_meters;
-  if (meters != null && meters >= MEDIDA_MINIMA_CREIBLE_M) {
-    return formatVolume(meters);
-  }
-  const seconds = segundosDelEntrenoDirectoONull(a);
-  if (seconds != null && seconds >= MEDIDA_MINIMA_CREIBLE_S) {
-    return formatDuration(seconds);
-  }
-  return null;
+  return medidaDeTarjeta({
+    disciplina: block?.disc_code ?? disciplinaDelLibre(a.custom_description),
+    segundos: segundosDelEntrenoDirectoONull(a),
+    metros: block?.target_volume_meters ?? null,
+    distanciaPlan: a.planned_distance_m ?? null,
+    texto: block ? null : (a.custom_description ?? null),
+  });
 }

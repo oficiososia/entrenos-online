@@ -6,7 +6,7 @@
  *
  *   · `tarjetaDeHueco` — lo que lleva la tarjeta (`WorkoutCardBody` de
  *     `components/periodization/assignment-card.tsx`: disciplina, zona,
- *     medida, texto) más lo propio del hueco (escalera y peldaño, fijado, no
+ *     medida —el nado en metros, `medidaDeTarjeta`—, texto) más lo propio del hueco (escalera y peldaño, fijado, no
  *     le llega). Con «ver como Luis», lo que recibe Luis a su nivel.
  *   · `cargaDeHueco` / `totalesDeHuecos` — el total de la semana
  *     (`resumen-de-la-semana.tsx`), por la ÚNICA cuenta
@@ -25,7 +25,7 @@
  * lo prueba `semana-del-grupo.test.ts`.
  */
 
-import { formatBlockTarget } from "@/lib/format";
+import { medidaDeTarjeta } from "@/lib/workouts/medida-de-tarjeta";
 import {
   totalesDeCargas,
   type CargaDeSesion,
@@ -58,7 +58,7 @@ export interface TarjetaDelHueco {
   /** Código de disciplina (`natacion`, `ciclismo`, `carrera`, `gimnasio`…). */
   disciplina: string;
   zona: string | null;
-  /** «3.000 m» / «1h 10'»: la medida del entreno (metros si los fija, si no el tiempo); null si no la tiene. */
+  /** «3000 m» / «1h 10'»: la medida del entreno (`medidaDeTarjeta`: el nado en metros); null si no la tiene. */
   medida: string | null;
   /** La notación del entreno, o el texto libre. */
   texto: string;
@@ -82,11 +82,13 @@ export function tarjetaDeHueco(
   const suyo = comoAtleta && recibe ? recibe : null;
   const duracionS = duracionDelHuecoPara(h, suyo);
   const metros = suyo ? (suyo.metros ?? null) : h.metros;
+  const texto = suyo ? suyo.titulo : h.tituloVisible;
   return {
     disciplina: h.disciplina,
     zona: h.zona,
-    medida: formatBlockTarget({ target_duration_seconds: duracionS, target_volume_meters: metros }),
-    texto: suyo ? suyo.titulo : h.tituloVisible,
+    // La distancia pedida le llega igual a todos (su `planned_distance_m`).
+    medida: medidaDeTarjeta({ disciplina: h.disciplina, segundos: duracionS, metros, distanciaPlan: h.distanciaPedidaM, texto }),
+    texto,
     peldano: comoAtleta ? (suyo?.texto ?? null) : h.textoEscalera,
     fijado: h.fijado,
     noLeLlega: suyo?.noLeLlega === true,

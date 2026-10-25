@@ -34,6 +34,7 @@ import { resumenDeLoHecho } from "@/lib/periodization/vista-semanas";
 import { useTimeline } from "./timeline-context";
 import { quitarConDeshacer } from "./quitar-con-deshacer";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
+import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
 import { MarcaDelGrupoEnTarjeta } from "@/components/grupos/plan-del-grupo/vinculo-en-el-plan";
 import { BotonCopiar, textoDeAsignaciones } from "@/components/publish/copiar-para-tp";
 import { MarcaIcu } from "@/components/publish/estado-icu";
@@ -80,7 +81,9 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   // jueves 5-feb de «IM ancla» anunciaba 3h 28' donde el plan fija 3h 00'.
   // El "—" es el marcador propio de esta tarjeta para "hay bloque pero no fija
   // objetivo"; sin bloque no se pinta nada.
-  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : null;
+  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : formatAssignmentTarget(assignment);
+  // Un «Libre» no tiene bloque: su deporte lo dice su primera línea.
+  const discCode = block?.disc_code ?? deporteDelLibre(assignment.custom_description);
 
   // Fase 0 drag&drop (docs/specs/autoria-directa-entrenador/diagnostico.md § 2C):
   // mover una asignación ya colocada a otro día. `disabled: !draggable` keeps
@@ -183,7 +186,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
           />
         ) : (
           <WorkoutCardBody
-            discCode={block?.disc_code}
+            discCode={discCode}
             zoneCode={block?.zone_code}
             target={target}
             desc={desc}
@@ -303,7 +306,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
   // decir otra duración que la tarjeta de la que salió.
   const servida = prescripcionServida(assignment);
   const desc = servida.texto ?? "—";
-  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : null;
+  const target = block ? (formatAssignmentTarget(assignment) ?? "—") : formatAssignmentTarget(assignment);
   const hasFeedback = hasAthleteFeedback(assignment);
 
   return (
@@ -312,7 +315,7 @@ export function AssignmentCardGhost({ assignment }: { assignment: AssignmentRow 
         <SessionCardBody assignment={assignment} hasFeedback={hasFeedback} />
       ) : (
         <WorkoutCardBody
-          discCode={block?.disc_code}
+          discCode={block?.disc_code ?? deporteDelLibre(assignment.custom_description)}
           zoneCode={block?.zone_code}
           target={target}
           desc={desc}
@@ -528,4 +531,10 @@ function FeedbackDot() {
       className="inline-block size-1.5 shrink-0 rounded-full bg-blue-500 dark:bg-blue-400"
     />
   );
+}
+
+/** El deporte de resistencia de un «Libre» por su primera línea; undefined si no lo dice (o es fuerza). */
+function deporteDelLibre(texto: string | null | undefined): string | undefined {
+  const d = disciplinaDelLibre(texto);
+  return d && d !== "gimnasio" ? d : undefined;
 }
