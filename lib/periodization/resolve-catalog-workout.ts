@@ -59,6 +59,7 @@ import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import type { BaseFunction } from "./session-objective";
 import type { WorkoutStructure } from "@/lib/workouts/structure";
 import type { ProgressionSemantics } from "./progression-semantics";
+import type { SemillaDelPeldano } from "./progresion-por-orden";
 
 export interface CatalogBlockRow {
   /** workouts.id (variación concreta, la que se asigna). */
@@ -135,11 +136,21 @@ export interface CatalogBlockRow {
   blockId?: number | null;
   /**
    * `workouts.source` — de quién es el peldaño. Este módulo no lo usa; lo
-   * consume «Duplicar y progresar», que SOLO avanza por los peldaños del
-   * entrenador (`esDeMaquina`, version-lineage.ts; progresion-por-orden.ts).
+   * consume la progresión, que solo avanza sola por lo que
+   * `cuentaParaProgresar` (siguiente-peldano.ts) deja pasar.
    * Ausente o null = no consta quién lo escribió = de máquina.
    */
   source?: string | null;
+  /** `athlete_levels.n` del bloque (1..10). Lo lee `cuentaParaProgresar`. */
+  nivel?: number | null;
+  /** `workouts.parent_workout_id`. Este módulo no lo usa (ver `semilla`). */
+  parentWorkoutId?: number | null;
+  /**
+   * La semilla de OTRO nivel de la que deriva (la cadena de los diez niveles),
+   * resuelta por `conSusSemillas` al cargar el índice. Este módulo no la usa;
+   * con ella la progresión recorre en N1–N9 lo derivado de SU escalera.
+   */
+  semilla?: SemillaDelPeldano | null;
 }
 
 export interface ResolvedWorkout {

@@ -57,6 +57,10 @@ export function agruparEscaleras(
   filas: readonly FilaDePeldano[],
 ): Map<number, EscaleraDeCelda> {
   const mapa = new Map<number, EscaleraDeCelda>();
+  // El bloque de cada fila: una copia tiene el padre en su MISMO bloque; una
+  // derivada de la cadena de los diez niveles que él reescribió, en otro
+  // (`isCoachEditedCopy` con `parent_block_id`): esa sigue siendo un peldaño.
+  const bloqueDe = new Map(filas.map((f) => [f.id, f.block_id]));
   for (const f of filas) {
     if (f.variation_index == null) continue;
     let celda = mapa.get(f.block_id);
@@ -68,6 +72,8 @@ export function agruparEscaleras(
       isCoachEditedCopy({
         source: f.source,
         parent_workout_id: f.parent_workout_id,
+        block_id: f.block_id,
+        parent_block_id: f.parent_workout_id != null ? (bloqueDe.get(f.parent_workout_id) ?? null) : null,
       })
     ) {
       celda.copias.push({

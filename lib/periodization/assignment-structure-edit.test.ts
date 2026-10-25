@@ -106,6 +106,15 @@ describe("isCoachEditedCopy", () => {
     // silencio en cada guardado.
     expect(isCoachEditedCopy({ source: "coach", parent_workout_id: 501 })).toBe(true);
   });
+
+  it("una derivada de otro nivel que él reescribió NO es una copia (su padre vive en otro bloque)", () => {
+    const reescrita = { source: "coach_authored", parent_workout_id: 501, block_id: 7 };
+    expect(isCoachEditedCopy({ ...reescrita, parent_block_id: 9 })).toBe(false);
+    // Sin poder leer el bloque del padre: fork, el lado seguro.
+    expect(isCoachEditedCopy({ ...reescrita, parent_block_id: null })).toBe(false);
+    // La copia de verdad: el padre en su mismo bloque.
+    expect(isCoachEditedCopy({ ...reescrita, parent_block_id: 7 })).toBe(true);
+  });
 });
 
 /* -------------------------------------------------------------------------- */

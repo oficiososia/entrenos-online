@@ -75,6 +75,13 @@ export interface OpcionesEscritura {
    * (`lib/library/segundo-bloque.ts`): la columna no existe sin ella.
    */
   bloqueN?: number;
+  /**
+   * LA SEMILLA de la que deriva lo que se escribe, en OTRO nivel de la celda
+   * (`parent_workout_id`): solo la pasa la cadena de los diez niveles
+   * (`generarParaDiezNiveles`). Con ella, `cuentaParaProgresar`
+   * (siguiente-peldano.ts) sabe que una derivada de máquina sale de SU escalera.
+   */
+  derivaDe?: number;
 }
 
 export interface CellCoord {
@@ -627,6 +634,9 @@ async function writeBaseVariation(
     // suya — y al revés. Dejarla fuera del UPDATE congelaría la etiqueta
     // original y volvería a mentir en cuanto alguien tocase la celda.
     source,
+    // EL LINAJE de la cadena de los diez niveles: viaja con el texto, como la
+    // procedencia. Sin `derivaDe`, `parent_workout_id` se queda como esté.
+    ...(opts?.derivaDe != null ? { parent_workout_id: opts.derivaDe } : {}),
     // Segunda capa: la prosa para el atleta, separada de lo que ejecuta el
     // reloj. `undefined` deja la columna como esté; `null` la limpia.
     ...(executionNotes !== undefined ? { execution_notes: executionNotes } : {}),

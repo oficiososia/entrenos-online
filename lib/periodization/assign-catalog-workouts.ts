@@ -187,6 +187,7 @@ import { cargarSemanasDelEntrenador } from "./semanas-del-entrenador";
 import { descontarSesionesExistentes, diasOcupados } from "./completar-semana";
 import { dayOffsetInWeek } from "./duplicate-week";
 import { esCeldaDeRotacion, peldanoDelMotor, type PeldanoDelMotor } from "./siguiente-peldano";
+import { conSusSemillas } from "./progresion-por-orden";
 import { parseProgressionSemantics } from "./progression-semantics";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 import { repartirPresupuestoDeLaSemana, type SesionAlPresupuesto } from "./duracion-al-presupuesto";
@@ -1000,17 +1001,17 @@ function toFiniteNumber(v: unknown): number | null {
 
 /** Columnas del índice SIN las de dureza (fallback si la migración no está). */
 const CATALOG_SELECT_BASE =
-  "id, block_id, variation_index, source, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id)";
+  "id, block_id, variation_index, source, parent_workout_id, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, athlete_levels(n))";
 /** Índice CON dureza: `workouts.hardness` + `workout_blocks.hardness_span` (D4.3). */
 const CATALOG_SELECT_HARDNESS =
-  "id, block_id, variation_index, source, hardness, zone_amount, measure_unit, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span)";
+  "id, block_id, variation_index, source, parent_workout_id, hardness, zone_amount, measure_unit, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, athlete_levels(n))";
 /**
  * Índice COMPLETO: lo anterior + `workout_blocks.progression_semantics`, que es
  * lo que le dice al motor QUÉ ES cada celda (rampa / rotación / creciente) y por
  * tanto si es de ROTACIÓN (`esCeldaDeRotacion`, siguiente-peldano.ts).
  */
 const CATALOG_SELECT_SEMANTICS =
-  "id, block_id, variation_index, source, hardness, zone_amount, measure_unit, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics)";
+  "id, block_id, variation_index, source, parent_workout_id, hardness, zone_amount, measure_unit, workout_blocks(discipline_id, zone_id, objective_id, level_id, estimated_tss, target_duration_seconds, family_id, hardness_span, progression_semantics, athlete_levels(n))";
 
 /**
  * La CASCADA defensiva del SELECT del catálogo, de más completa a más pobre.
@@ -1105,6 +1106,7 @@ export async function loadCatalogIndex(
       block_id?: number | null;
       variation_index?: number | null;
       source?: string | null;
+      parent_workout_id?: number | null;
       hardness?: number | string | null;
       zone_amount?: number | string | null;
       measure_unit?: string | null;
@@ -1118,6 +1120,8 @@ export async function loadCatalogIndex(
         family_id?: string | null;
         hardness_span?: number | string | null;
         progression_semantics?: unknown;
+        /** El NÚMERO del nivel (1..10): `level_id` es una clave, no el número. */
+        athlete_levels?: { n: number | null } | null;
       } | null;
     }>;
     for (const w of batch) {
@@ -1143,11 +1147,16 @@ export async function loadCatalogIndex(
         progressionSemantics: parseProgressionSemantics(b.progression_semantics),
         blockId: w.block_id ?? null,
         source: w.source ?? null,
+        parentWorkoutId: w.parent_workout_id ?? null,
+        nivel: b.athlete_levels?.n ?? null,
       });
     }
     if (batch.length < 1000) break;
   }
-  return numerarLosSegundosBloques(supabase, index);
+  // Cada derivada, con su semilla de otro nivel (`conSusSemillas`): lo que deja
+  // a la progresión avanzar en N1–N9 por lo derivado de SU escalera de N10
+  // (`cuentaParaProgresar`, siguiente-peldano.ts).
+  return conSusSemillas(await numerarLosSegundosBloques(supabase, index));
 }
 
 /**

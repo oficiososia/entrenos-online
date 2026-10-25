@@ -29,14 +29,23 @@
  *  · Las celdas de ROTACIÓN (volumen clavado, formas que rotan:
  *    `progression_semantics.direccion = rotacion`) rotan por su orden.
  *
- * Solo recorre SUS peldaños (`esDelEntrenador`, version-lineage.ts): los de
- * máquina entran solo si él los elige. Si no queda ninguno que suba, la sesión
- * se queda (`eje: "ninguno"`) y quien llama lo dice; nunca se inventa uno aquí.
+ * ── QUÉ SE RECORRE SOLO: `cuentaParaProgresar` (aquí, la ÚNICA definición) ─
+ * Sus peldaños (`esDelEntrenador`, version-lineage.ts) y —su decisión del
+ * 25-oct-2026, encuesta: «también por los derivados»— en N1–N9 las derivadas
+ * de máquina de SU escalera de N10: `machine_generated` con la semilla
+ * (`parent_workout_id`, que escribe la cadena de los diez niveles,
+ * generar-diez-niveles.ts) en un peldaño SUYO de N10 de la misma celda
+ * (`DERIVADOS_PARA_PROGRESAR`). Los de máquina sueltos, sin semilla suya,
+ * siguen entrando solo si él los elige. N10 no cambia: solo lo suyo. Si no
+ * queda ninguno que suba, la sesión se queda (`eje: "ninguno"`) y quien llama
+ * lo dice; nunca se inventa uno aquí. La propiedad (la etiqueta «máquina», el
+ * tope de diez, los recuentos) sigue siendo `esDelEntrenador`: esto solo dice
+ * por dónde puede avanzar la progresión.
  *
  * Todos los números son PARÁMETROS de doctrina (los calibra él). PURO: sin BD.
  */
 
-import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { asWorkoutSource, esDelEntrenador } from "@/lib/library/version-lineage";
 import type { PlanPhase } from "./discipline-volume";
 import type { ProgressionSemantics } from "./progression-semantics";
 import { ordenarEscalera, type PeldanoEnOrden } from "./progresion-por-orden";
@@ -111,6 +120,50 @@ export const VENTANA_POR_FASE: Readonly<Record<PlanPhase, number>> = Object.free
 });
 
 const EPS = 1e-9;
+
+/** De qué derivadas de máquina puede avanzar la progresión sola. */
+export interface DerivadosParaProgresar {
+  /** Niveles (`athlete_levels.n`, 1..10) en los que cuentan sus derivadas. */
+  niveles: readonly number[];
+  /** Niveles en los que tiene que estar SU semilla (`parent_workout_id`): su escalera. */
+  nivelesDeLaSemilla: readonly number[];
+}
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — su decisión del 25-oct-2026 («también por los
+ * derivados»): en N1–N9 cuenta lo derivado de su escalera de N10. Vaciar
+ * `niveles` vuelve a «solo SUS peldaños» (la regla del 15-oct).
+ */
+export const DERIVADOS_PARA_PROGRESAR: Readonly<DerivadosParaProgresar> = Object.freeze({
+  niveles: Object.freeze([1, 2, 3, 4, 5, 6, 7, 8, 9]),
+  nivelesDeLaSemilla: Object.freeze([10]),
+});
+
+/**
+ * ¿PUEDE RECORRERLO SOLA LA PROGRESIÓN? (ver la cabecera). Lo suyo siempre; una
+ * derivada `machine_generated` en un nivel de `niveles`, solo con su `semilla`
+ * (resuelta por `conSusSemillas`, progresion-por-orden.ts) SUYA, en otro nivel
+ * y en uno de `nivelesDeLaSemilla`. Lo compuesto, `unknown`/NULL, una variación
+ * del mismo nivel o una derivada de una semilla de máquina: no.
+ */
+export function cuentaParaProgresar(
+  p: Pick<PeldanoEnOrden, "source" | "nivel" | "semilla">,
+  o?: Partial<DerivadosParaProgresar>,
+): boolean {
+  if (esDelEntrenador(p.source)) return true;
+  if (asWorkoutSource(p.source) !== "machine_generated") return false;
+  const d = { ...DERIVADOS_PARA_PROGRESAR, ...(o ?? {}) };
+  const s = p.semilla;
+  return (
+    p.nivel != null &&
+    d.niveles.includes(p.nivel) &&
+    s != null &&
+    esDelEntrenador(s.source) &&
+    s.nivel != null &&
+    s.nivel !== p.nivel &&
+    d.nivelesDeLaSemilla.includes(s.nivel)
+  );
+}
 
 /* -------------------------------------------------------------------------- */
 /* El peldaño medido                                                           */
@@ -190,6 +243,7 @@ export function siguientePeldano(args: {
   desde: number;
   rotacion?: boolean;
   paso?: Partial<PasoDeVolumen>;
+  derivados?: Partial<DerivadosParaProgresar>;
 }): PasoElegido {
   const p = paso(args.paso);
   const escalera = ordenarEscalera(args.escalera);
@@ -197,7 +251,9 @@ export function siguientePeldano(args: {
   const quieto: PasoElegido = { workoutId: args.desde, eje: "ninguno", subida: null };
   if (i0 < 0) return quieto;
   const d = escalera[i0]!;
-  const suyos = escalera.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== i0 && esDelEntrenador(x.source));
+  const suyos = escalera
+    .map((x, i) => ({ x, i }))
+    .filter(({ x, i }) => i !== i0 && cuentaParaProgresar(x, args.derivados));
   if (suyos.length === 0) return quieto;
   // Distancia en SU orden, dando la vuelta: primero los de delante, luego desde el principio.
   const cercania = (i: number) => (i > i0 ? i - i0 : escalera.length - i0 + i);
@@ -281,6 +337,7 @@ export function peldanoEnDescarga(args: {
   desde: number;
   factor: number;
   paso?: Partial<PasoDeVolumen>;
+  derivados?: Partial<DerivadosParaProgresar>;
 }): PasoElegido {
   const p = paso(args.paso);
   const escalera = ordenarEscalera(args.escalera);
@@ -288,7 +345,9 @@ export function peldanoEnDescarga(args: {
   const quieto: PasoElegido = { workoutId: args.desde, eje: "ninguno", subida: null };
   if (i0 < 0) return quieto;
   const d = escalera[i0]!;
-  const suyos = escalera.map((x, i) => ({ x, i })).filter(({ x, i }) => i !== i0 && esDelEntrenador(x.source));
+  const suyos = escalera
+    .map((x, i) => ({ x, i }))
+    .filter(({ x, i }) => i !== i0 && cuentaParaProgresar(x, args.derivados));
   const v0 = volumen(d);
   if (v0 == null) {
     const detras = suyos.filter(({ i }) => i < i0).sort((a, b) => b.i - a.i)[0];
@@ -328,8 +387,8 @@ export function peldanoEnDescarga(args: {
  * su orden (es la dirección en la que él progresa; ordenarlos por volumen
  * dejaba la partida en un peldaño sin nada suyo por delante).
  */
-function escalonados(escalera: readonly PeldanoMedido[]): PeldanoMedido[] {
-  return ordenarEscalera(escalera).filter((x) => esDelEntrenador(x.source));
+function escalonados(escalera: readonly PeldanoMedido[], derivados?: Partial<DerivadosParaProgresar>): PeldanoMedido[] {
+  return ordenarEscalera(escalera).filter((x) => cuentaParaProgresar(x, derivados));
 }
 
 function enLaFraccion(lista: readonly PeldanoMedido[], f: number): number {
@@ -345,8 +404,9 @@ export function peldanoDePartida(args: {
   escalera: readonly PeldanoMedido[];
   fase: PlanPhase;
   partida?: Partial<Record<PlanPhase, number>>;
+  derivados?: Partial<DerivadosParaProgresar>;
 }): number | null {
-  const lista = escalonados(args.escalera);
+  const lista = escalonados(args.escalera, args.derivados);
   if (lista.length === 0) return null;
   const f = args.partida?.[args.fase] ?? PARTIDA_POR_FASE[args.fase] ?? 0;
   return lista[enLaFraccion(lista, f)]!.workoutId;
@@ -354,7 +414,8 @@ export function peldanoDePartida(args: {
 
 /**
  * Mete `workoutId` en la ventana de la fase: no por debajo de su partida ni
- * por encima de su techo (`VENTANA_POR_FASE`), contados en su orden. Un peldaño fuera de sus peldaños (de máquina) se deja como está.
+ * por encima de su techo (`VENTANA_POR_FASE`), contados en su orden. Un
+ * peldaño que no cuenta para progresar (`cuentaParaProgresar`) se deja como está.
  */
 export function dentroDeLaFase(args: {
   escalera: readonly PeldanoMedido[];
@@ -362,8 +423,9 @@ export function dentroDeLaFase(args: {
   fase: PlanPhase;
   partida?: Partial<Record<PlanPhase, number>>;
   ventana?: Partial<Record<PlanPhase, number>>;
+  derivados?: Partial<DerivadosParaProgresar>;
 }): number {
-  const lista = escalonados(args.escalera);
+  const lista = escalonados(args.escalera, args.derivados);
   const i = lista.findIndex((x) => x.workoutId === args.workoutId);
   if (i < 0) return args.workoutId;
   const suelo = enLaFraccion(lista, args.partida?.[args.fase] ?? PARTIDA_POR_FASE[args.fase] ?? 0);
@@ -393,7 +455,7 @@ export interface PeldanoDelMotor {
  *    descarga se sigue desde la última carga;
  *  · la 2.ª sesión de la misma familia en la semana (`ocurrencia` 1, 2…) da
  *    otros tantos pasos más, para no repetir el mismo entreno.
- * `null` si la familia no tiene ningún peldaño suyo.
+ * `null` si la familia no tiene ningún peldaño que cuente (`cuentaParaProgresar`).
  */
 export function peldanoDelMotor(args: {
   escalera: readonly PeldanoMedido[];
@@ -404,11 +466,13 @@ export function peldanoDelMotor(args: {
   ocurrencia?: number;
   rotacion?: boolean;
   paso?: Partial<PasoDeVolumen>;
+  derivados?: Partial<DerivadosParaProgresar>;
 }): PeldanoDelMotor | null {
-  const lista = escalonados(args.escalera);
+  const der = args.derivados;
+  const lista = escalonados(args.escalera, der);
   if (lista.length === 0) return null;
   const enLaEscalera = args.cursor != null && lista.some((x) => x.workoutId === args.cursor);
-  const partida = peldanoDePartida({ escalera: args.escalera, fase: args.fase })!;
+  const partida = peldanoDePartida({ escalera: args.escalera, fase: args.fase, derivados: der })!;
 
   let semana: number;
   let eje: PeldanoDelMotor["eje"];
@@ -416,8 +480,10 @@ export function peldanoDelMotor(args: {
     semana = partida;
     eje = "partida";
   } else {
-    const s = siguientePeldano({ escalera: args.escalera, desde: args.cursor!, rotacion: args.rotacion, paso: args.paso });
-    semana = args.rotacion ? s.workoutId : dentroDeLaFase({ escalera: args.escalera, workoutId: s.workoutId, fase: args.fase });
+    const s = siguientePeldano({ escalera: args.escalera, desde: args.cursor!, rotacion: args.rotacion, paso: args.paso, derivados: der });
+    semana = args.rotacion
+      ? s.workoutId
+      : dentroDeLaFase({ escalera: args.escalera, workoutId: s.workoutId, fase: args.fase, derivados: der });
     eje = s.eje;
   }
 
@@ -425,13 +491,14 @@ export function peldanoDelMotor(args: {
   let cursor = semana;
   if (args.descarga) {
     const desde = enLaEscalera ? args.cursor! : partida;
-    entregado = peldanoEnDescarga({ escalera: args.escalera, desde, factor: args.factorDescarga, paso: args.paso }).workoutId;
+    entregado = peldanoEnDescarga({ escalera: args.escalera, desde, factor: args.factorDescarga, paso: args.paso, derivados: der })
+      .workoutId;
     cursor = enLaEscalera ? args.cursor! : partida;
     eje = "descarga";
   }
   const extra = Math.max(0, Math.floor(args.ocurrencia ?? 0));
   for (let k = 0; k < extra; k++) {
-    const s = siguientePeldano({ escalera: args.escalera, desde: entregado, rotacion: true, paso: args.paso });
+    const s = siguientePeldano({ escalera: args.escalera, desde: entregado, rotacion: true, paso: args.paso, derivados: der });
     entregado = s.workoutId;
   }
   return { workoutId: entregado, cursor, eje };

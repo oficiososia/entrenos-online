@@ -32,11 +32,15 @@
  * escrito desde el plan pasaba a ser el canónico de la familia— y eso no se
  * deshacía.
  *
- * NO toca `parent_workout_id`: medido con `git grep` el 15-oct, la ficha de la
- * asignación (`assignment-detail-sheet.tsx`) pinta «Tu copia propia — deriva del
- * entreno #N» para cualquier fila con ese campo, y las alternativas colgadas lo
- * usan con `variation_index` nulo. Una derivada de otro nivel no es ninguna de
- * las dos cosas. El origen viaja en el resultado, no en la base.
+ * ── EL LINAJE: `parent_workout_id` = la semilla (25-oct) ────────────────────
+ * Cada derivada guarda su semilla (`derivaDe`, catalog-cell-core.ts). Es lo que
+ * deja a la progresión avanzar en N1–N9 por lo derivado de SU escalera de N10
+ * —su decisión del 25-oct, «también por los derivados»: `cuentaParaProgresar`,
+ * lib/periodization/siguiente-peldano.ts—. No se confunde con lo demás que usa
+ * ese campo: las alternativas colgadas llevan `variation_index` nulo, y la
+ * copia de una asignación (`isCoachEditedCopy`) tiene el padre en su MISMO
+ * bloque; la semilla vive en otro nivel. Las derivadas escritas antes no lo
+ * llevan: su relleno es `supabase/migrations/PROPUESTA_NO_APLICADA_relleno_semilla_derivadas.sql`.
  *
  * Si una escritura falla a medias, se deshace lo escrito y se dice.
  *
@@ -298,7 +302,8 @@ export async function generarParaDiezNiveles(
       s.semilla.variation_index,
       n.texto,
       ORIGEN_DE_LAS_DERIVADAS,
-      bloqueN != null ? { bloqueN } : undefined,
+      // La semilla viaja como linaje (`cuentaParaProgresar`).
+      { derivaDe: s.semilla.workout_id, ...(bloqueN != null ? { bloqueN } : {}) },
     );
     // Ese texto ya es otro peldaño de ese nivel: no se duplica (la puerta se
     // niega) y la cadena sigue con los demás niveles.

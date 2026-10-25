@@ -84,6 +84,15 @@ export interface EditableWorkoutFields {
   block_id: number;
   source: string | null;
   parent_workout_id: number | null;
+  /**
+   * `block_id` de la fila de `parent_workout_id`. La copia de una asignación
+   * vive en el MISMO bloque que su original; una derivada de la cadena de los
+   * diez niveles tiene la semilla en OTRO nivel y, si él la reescribe, también
+   * es `coach_authored` con padre: no es una copia y no se edita en sitio.
+   * `undefined` = no se ha leído (la señal de la ficha); `null` = no se pudo
+   * leer → no se da por copia (fork, el lado seguro).
+   */
+  parent_block_id?: number | null;
 }
 
 /**
@@ -109,8 +118,12 @@ export interface EditableWorkoutFields {
 const COACH_COPY_SOURCES: readonly string[] = [COACH_COPY_SOURCE, "coach"];
 
 export function isCoachEditedCopy(
-  w: Pick<EditableWorkoutFields, "source" | "parent_workout_id">,
+  w: Pick<EditableWorkoutFields, "source" | "parent_workout_id"> &
+    Partial<Pick<EditableWorkoutFields, "block_id" | "parent_block_id">>,
 ): boolean {
+  if (w.parent_block_id !== undefined && (w.parent_block_id === null || w.parent_block_id !== w.block_id)) {
+    return false;
+  }
   return (
     w.source != null &&
     COACH_COPY_SOURCES.includes(w.source) &&

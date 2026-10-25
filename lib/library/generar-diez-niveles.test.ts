@@ -93,6 +93,16 @@ describe("generarParaDiezNiveles — escribir (P8)", () => {
       expect(f.description, `N${n.nivel}`).toBe(n.texto);
       expect(f.source, `N${n.nivel}`).toBe("machine_generated");
     }
+    // Cada derivada lleva su semilla (`parent_workout_id`): la progresión de
+    // N1–N9 avanza por ella (`cuentaParaProgresar`).
+    const padres = await db.query<{ parent_workout_id: number | null }>(
+      `select w.parent_workout_id from public.workouts w join public.workout_blocks b on b.id = w.block_id
+       join public.athlete_levels l on l.id = b.level_id
+       where w.variation_index = 1 and b.zone_id = $1 and b.objective_id = $2 and l.n < 10`,
+      [ids.zona, ids.objetivo],
+    );
+    expect(padres.rows.length).toBe(9);
+    expect(padres.rows.every((x) => x.parent_workout_id === semilla)).toBe(true);
     // Lo suyo de las otras columnas, intacto.
     expect(await cuantas(db, `select 1 from public.workouts where source = 'coach_imported'`)).toBe(91);
   });

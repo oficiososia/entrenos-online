@@ -40,26 +40,33 @@
  *    siguientes del mismo bloque siguen desde ahí (`desde`): si salta del 2 al
  *    6, la semana siguiente es el 7 y no el 4.
  *
- * ── SOLO SUS PELDAÑOS (decisión del dueño, 15-oct-2026) ────────────────────
- * Los pasos AUTOMÁTICOS (carga y descarga) recorren solo los peldaños del
- * entrenador (`esDelEntrenador`, version-lineage.ts, la única definición); los
- * de máquina (generados, compuestos, aprobados sin escribirlos, `unknown`/NULL)
- * se saltan y solo entran si él los ELIGE en el
- * selector (donde siguen marcados «máquina»). «Uno por debajo» en la descarga
- * es su peldaño anterior en el orden, desde la base ORIGINAL. Si por delante
- * (o por debajo) no queda ninguno suyo, la sesión se repite y se dice
- * (`repite_sin_suyos`): nunca se entra sola en uno de máquina. Las posiciones
- * (`posicion`, `total`) siguen contando TODOS los peldaños del nivel: son las
- * del selector.
+ * ── SUS PELDAÑOS Y, EN N1–N9, LO DERIVADO DE SU ESCALERA ────────────────────
+ * (decisión del dueño, 15-oct-2026; ampliada por él el 25-oct: «también por
+ * los derivados»). Los pasos AUTOMÁTICOS (carga y descarga) recorren solo lo
+ * que `cuentaParaProgresar` (siguiente-peldano.ts, la única definición) deja
+ * pasar: los peldaños del entrenador (`esDelEntrenador`) y, en N1–N9, las
+ * derivadas de máquina de SU escalera de N10 (`parent_workout_id` a un peldaño
+ * suyo de N10 de la misma celda; lo resuelve `conSusSemillas` al cargar el
+ * índice). Los demás de máquina (sueltos, compuestos, `unknown`/NULL) se
+ * saltan y solo entran si él los ELIGE en el selector (donde siguen marcados
+ * «máquina»). Si por delante (o por debajo) no queda ninguno que cuente, la
+ * sesión se repite y se dice (`repite_sin_suyos`): nunca se entra sola en uno
+ * de máquina suelto. Las posiciones (`posicion`, `total`) siguen contando
+ * TODOS los peldaños del nivel: son las del selector.
  *
  * Los tamaños de paso son PARÁMETROS (`PASOS_POR_ORDEN`, y los de
  * `PASO_DE_VOLUMEN` en siguiente-peldano.ts), no constantes enterradas: los
  * valores de doctrina los calibra él.
  */
 
-import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
-import { peldanoEnDescarga, siguientePeldano, type PeldanoMedido } from "./siguiente-peldano";
+import {
+  cuentaParaProgresar,
+  peldanoEnDescarga,
+  siguientePeldano,
+  type DerivadosParaProgresar,
+  type PeldanoMedido,
+} from "./siguiente-peldano";
 import { esZonaSinEscaleraPorDiseno } from "./trayectoria-escalera";
 
 /* -------------------------------------------------------------------------- */
@@ -93,12 +100,30 @@ function saneado(v: number | undefined, porDefecto: number): number {
 /* La escalera: sus peldaños de UN nivel, en su orden                          */
 /* -------------------------------------------------------------------------- */
 
+/**
+ * La semilla de una derivada: el peldaño de OTRO nivel de la misma celda del
+ * que salió (`parent_workout_id`, la cadena de los diez niveles). La resuelve
+ * `conSusSemillas`; la lee `cuentaParaProgresar`.
+ */
+export interface SemillaDelPeldano {
+  workoutId: number;
+  source: string | null;
+  /** `workout_blocks.level_id` de la semilla. */
+  levelId: number;
+  /** `athlete_levels.n` de la semilla (1..10); `null` si el índice no lo trae. */
+  nivel: number | null;
+}
+
 /** Lo mínimo de un peldaño para ordenarlo. */
 export interface PeldanoEnOrden {
   workoutId: number;
   variationIndex?: number | null;
   /** `workouts.source`. Ausente o null = no consta = de máquina (no se recorre solo). */
   source?: string | null;
+  /** `athlete_levels.n` (1..10) de su nivel: con `semilla`, si es una derivada que cuenta. */
+  nivel?: number | null;
+  /** Su semilla de otro nivel, si la tiene (`conSusSemillas`). */
+  semilla?: SemillaDelPeldano | null;
 }
 
 /** Lo mínimo de una fila del índice del catálogo para saber de qué nivel es. */
@@ -155,6 +180,37 @@ export function escaleraDelNivel<T extends FilaDelNivel>(index: readonly T[], wo
   return ordenarEscalera(index.filter((r) => claveDelNivel(r) === clave));
 }
 
+/** Lo que `conSusSemillas` necesita de una fila del índice. */
+export interface FilaConPadre extends FilaDelNivel {
+  /** `workouts.parent_workout_id`. */
+  parentWorkoutId?: number | null;
+}
+
+/**
+ * Resuelve la SEMILLA de cada fila del índice: la fila de su
+ * `parent_workout_id` cuando vive en OTRO nivel de la MISMA celda (disciplina ×
+ * zona × objetivo; sin coordenada, la misma familia). Un padre en su mismo
+ * nivel (una variación, la copia de una asignación) o fuera del índice no es
+ * semilla. PURA; la llama `loadCatalogIndex` (assign-catalog-workouts.ts), así
+ * que todo lo que progresa con ese índice —el atleta, el sugeridor, el motor y
+ * el grupo— lo ve igual.
+ */
+export function conSusSemillas<T extends FilaConPadre>(index: readonly T[]): T[] {
+  const porId = new Map(index.map((r) => [r.workoutId, r]));
+  const mismaCelda = (a: T, b: T): boolean =>
+    a.disciplineId != null && b.disciplineId != null
+      ? a.disciplineId === b.disciplineId && a.zoneId === b.zoneId && a.objectiveId === b.objectiveId
+      : a.familyId != null && a.familyId === b.familyId;
+  return index.map((r): T => {
+    const padre = r.parentWorkoutId != null ? porId.get(r.parentWorkoutId) : undefined;
+    if (!padre || padre.levelId === r.levelId || !mismaCelda(padre, r)) return r;
+    return {
+      ...r,
+      semilla: { workoutId: padre.workoutId, source: padre.source ?? null, levelId: padre.levelId, nivel: padre.nivel ?? null },
+    };
+  });
+}
+
 /* -------------------------------------------------------------------------- */
 /* El peldaño de la semana                                                     */
 /* -------------------------------------------------------------------------- */
@@ -169,7 +225,7 @@ export type EstadoDelPeldano =
   | "repite_fin_de_escalera"
   /** Z1/Z2 con un solo peldaño: no hay escalera por doctrina. */
   | "repite_por_diseno"
-  /** Por delante (o por debajo, en la descarga) solo quedan peldaños de máquina: se repite. */
+  /** Por delante (o por debajo, en la descarga) solo quedan peldaños de máquina que no cuentan: se repite. */
   | "repite_sin_suyos"
   /** Semana de descarga: por debajo de la base (o la base si no hay nada debajo). */
   | "descarga"
@@ -219,6 +275,8 @@ export function peldanoDeLaSemana(args: {
   factorDescarga?: number;
   /** Celda de rotación (`progression_semantics.direccion`): rota por su orden. */
   rotacion?: boolean;
+  /** Qué derivadas cuentan (`DERIVADOS_PARA_PROGRESAR`, siguiente-peldano.ts); ausente, el de doctrina. */
+  derivados?: Partial<DerivadosParaProgresar>;
 }): PeldanoDeLaSemana | null {
   const escalera = ordenarEscalera(args.escalera);
   const total = escalera.length;
@@ -246,9 +304,12 @@ export function peldanoDeLaSemana(args: {
   const porCarga = saneado(args.pasosPorOrden?.porSemanaDeCarga, PASOS_POR_ORDEN.porSemanaDeCarga);
   const enDescarga = saneado(args.pasosPorOrden?.enDescarga, PASOS_POR_ORDEN.enDescarga);
   const pasos = saneado(args.pasos, 0);
-  // Las posiciones (en la escalera entera) de SUS peldaños: lo único que se
-  // recorre solo. Los de máquina solo entran eligiéndolos (paso 1).
-  const suyos = escalera.flatMap((p, i) => (esDelEntrenador(p.source) ? [i] : []));
+  // Las posiciones (en la escalera entera) de lo que cuenta para progresar
+  // (`cuentaParaProgresar`): lo único que se recorre solo. Los demás de
+  // máquina solo entran eligiéndolos (paso 1).
+  const der = args.derivados;
+  const cuenta = (p: PeldanoMedido) => cuentaParaProgresar(p, der);
+  const suyos = escalera.flatMap((p, i) => (cuenta(p) ? [i] : []));
 
   // 3. Descarga: desde la base ORIGINAL, el suyo con menos volumen más cerca
   //    de la base × el factor de la descarga; sin nada suyo debajo, la base (y
@@ -257,7 +318,12 @@ export function peldanoDeLaSemana(args: {
     if (enDescarga === 0) return salida(iBase, "descarga");
     let id = escalera[iBase]!.workoutId;
     for (let m = 0; m < enDescarga; m++) {
-      const d = peldanoEnDescarga({ escalera, desde: id, factor: args.factorDescarga ?? FACTOR_DESCARGA_POR_DEFECTO });
+      const d = peldanoEnDescarga({
+        escalera,
+        desde: id,
+        factor: args.factorDescarga ?? FACTOR_DESCARGA_POR_DEFECTO,
+        derivados: der,
+      });
       if (d.eje === "ninguno") break;
       id = d.workoutId;
     }
@@ -269,7 +335,7 @@ export function peldanoDeLaSemana(args: {
   }
 
   // 4. Carga: `k × porSemanaDeCarga` pasos de `siguientePeldano` desde la base,
-  //    o desde su última elección del bloque, por SUS peldaños.
+  //    o desde su última elección del bloque, por lo que cuenta.
   let iAncla = iBase;
   let pasosAncla = 0;
   if (args.desde && args.desde.pasos <= pasos) {
@@ -285,7 +351,7 @@ export function peldanoDeLaSemana(args: {
     let id = escalera[iAncla]!.workoutId;
     let parado = false;
     for (let m = 0; m < n; m++) {
-      const sig = siguientePeldano({ escalera, desde: id, rotacion: args.rotacion });
+      const sig = siguientePeldano({ escalera, desde: id, rotacion: args.rotacion, derivados: der });
       if (sig.eje === "ninguno") {
         parado = true;
         break;
@@ -300,7 +366,7 @@ export function peldanoDeLaSemana(args: {
   // movido respecto de la semana de carga anterior; si el tope solo recorta un
   // salto, ha subido igual. Si quedan peldaños de máquina por delante, se dice.
   if (parado && enPaso((k - 1) * porCarga).i === i) {
-    const maquinaDelante = escalera.some((p, j) => j > i && !esDelEntrenador(p.source));
+    const maquinaDelante = escalera.some((p, j) => j > i && !cuenta(p));
     return salida(i, maquinaDelante ? "repite_sin_suyos" : "repite_fin_de_escalera");
   }
   return salida(i, i === iBase ? "base" : "sube");

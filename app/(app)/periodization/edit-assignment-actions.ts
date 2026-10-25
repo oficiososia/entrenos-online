@@ -201,11 +201,24 @@ export async function editAssignmentStructure(
   }
   const disciplineCode = discCode as DisciplineCode;
 
+  // El bloque del padre: una copia lo tiene en su MISMO bloque; una derivada
+  // de la cadena de los diez niveles, en otro nivel (`isCoachEditedCopy`).
+  let parentBlockId: number | null = null;
+  if (workout.parent_workout_id != null) {
+    const { data: padre } = await supabase
+      .from("workouts")
+      .select("block_id")
+      .eq("id", workout.parent_workout_id)
+      .maybeSingle();
+    parentBlockId = padre?.block_id ?? null;
+  }
+
   const editable: EditableWorkoutFields = {
     id: workout.id,
     block_id: workout.block_id,
     source: workout.source ?? null,
     parent_workout_id: workout.parent_workout_id ?? null,
+    parent_block_id: parentBlockId,
   };
 
   // ── 3. ¿Alguien MÁS referencia esta copia? (solo importa si ya es copia) ──
