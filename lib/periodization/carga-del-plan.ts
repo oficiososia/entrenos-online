@@ -53,6 +53,9 @@ import { estimatePlannedTss, type PhysiologyThresholds } from "@/lib/actividades
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
 import { marcoDeLaSesion, ZONA_DEL_RESTO_POR_DEFECTO } from "@/lib/library/pedido/marco";
 import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
+import { leerPrincipal, medidaDeLinea, recuperacionDeLinea } from "@/lib/workouts/marco-del-entreno";
+import { lineasLimpias } from "@/lib/workouts/marco-editado";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
 import { computeZoneWeightedTss } from "./target-tss";
 import { formatDate, getISOWeekStart, parseDate, shiftIso } from "./utils";
@@ -155,6 +158,11 @@ export interface PedidoDeLaSesion {
   nivel: number | null;
   /** `workout_blocks.target_duration_seconds`. */
   objetivoDelBloqueS: number | null;
+  /**
+   * El marco que él editó o aceptó (`marco_editado`): con él, el resto es SUS
+   * líneas —lo mismo que se copia y se publica—, no el de la doctrina.
+   */
+  marco?: MarcoEditado | null;
 }
 
 /**
@@ -187,6 +195,7 @@ function zonasDeLaBanda(banda: string): string[] {
  * por defecto (10) que relleno.ts; ninguna regla nueva.
  */
 export function tssDelResto(code: string, zona: string | null, pedido: PedidoDeLaSesion | null | undefined): number {
+  if (pedido?.marco && esDeResistencia(code)) return tssDelMarco(code, pedido.marco, pedido.principal);
   if (!pedido || !esDeResistencia(code) || !zona) return 0;
   const relleno = rellenoHastaLaDuracion({
     disciplina: code,
@@ -207,6 +216,38 @@ export function tssDelResto(code: string, zona: string | null, pedido: PedidoDeL
   sumar(ZONA_DEL_CALENTAMIENTO_EN_CARGA, marco.calentamiento);
   sumar("Z1", marco.vuelta);
   sumar(marco.zonaDelResto ?? ZONA_DEL_RESTO_POR_DEFECTO, relleno.segundos);
+  const total = [...porZona.values()].reduce((a, b) => a + b, 0);
+  if (!(total > 0)) return 0;
+  const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
+  return computeZoneWeightedTss(total / 3600, mezcla, code) ?? 0;
+}
+
+/**
+ * EL TSS DEL MARCO que él editó o aceptó: sus líneas de antes y de después y
+ * la recuperación entre series (una por repetición de cada serie que no la
+ * tenía), cada una en SU zona —el progresivo, a partes iguales entre Z1 y Z2,
+ * como `tssDelResto`—. Son las MISMAS líneas que se copian y se publican
+ * (`piezas-de-asignacion.ts`), medidas con el mismo lector
+ * (`medidaDeLinea`, marco-del-entreno.ts). En el agua, 0: sus líneas van en
+ * metros y sin ritmo no hay segundos (como el resto, que tampoco lo cuenta).
+ */
+export function tssDelMarco(code: DisciplineCode, marco: MarcoEditado, principal: string | null | undefined): number {
+  if (code === "natacion") return 0;
+  const porZona = new Map<string, number>();
+  const sumar = (zonas: readonly string[], segundos: number) => {
+    if (!(segundos > 0)) return;
+    const zs = zonas.length > 0 ? zonas : zonasDeLaBanda(ZONA_DEL_RESTO_POR_DEFECTO);
+    for (const z of zs) porZona.set(z, (porZona.get(z) ?? 0) + segundos / zs.length);
+  };
+  for (const l of lineasLimpias([...marco.antes, ...marco.despues])) {
+    const m = medidaDeLinea(l, code);
+    if (m) sumar(m.zonas, m.cantidad);
+  }
+  if (marco.recuperacion && principal) {
+    const r = recuperacionDeLinea(marco.recuperacion, code);
+    const huecos = leerPrincipal(principal, code).huecos;
+    if (r && huecos > 0) sumar([r.zona], r.cantidad * huecos);
+  }
   const total = [...porZona.values()].reduce((a, b) => a + b, 0);
   if (!(total > 0)) return 0;
   const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
@@ -252,6 +293,7 @@ export function pedidoDeLaAsignacion(a: AsignacionConCarga): PedidoDeLaSesion | 
     principal: a.workout.description ?? null,
     nivel: b?.level_n ?? null,
     objetivoDelBloqueS: b?.target_duration_seconds ?? null,
+    marco: a.marco_editado ?? null,
   };
 }
 

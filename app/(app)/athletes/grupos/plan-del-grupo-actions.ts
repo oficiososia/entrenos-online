@@ -217,6 +217,8 @@ const cambiarSchema = z.object({
     .optional(),
   sinEntreno: z.literal(true).optional(),
   titulo: z.string().max(200).nullable().optional(),
+  /** El marco que aceptó o editó en el modal (null = quitarlo: sin decidir). */
+  marcoEditado: marcoEditadoSchema.nullable().optional(),
   // La lista cerrada la valida `cambiarHueco`.
   disciplina: z.string().max(20).optional(),
   zona: z

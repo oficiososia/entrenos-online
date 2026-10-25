@@ -9,6 +9,7 @@
  * `app/(app)/sessions/actions.ts`.
  */
 import { z } from "zod";
+import { marcoEditadoSchema } from "@/lib/workouts/marco-editado";
 
 // Hoja sin dependencias de runtime: los vocabularios de la ficha y del evento.
 import {
@@ -742,6 +743,11 @@ export const assignmentUpdateSchema = z.object({
   /** Lo planificado del modal del entreno (Planificado | Hecho); null = el del entreno. */
   planned_duration_s: z.number().int().positive().max(86_400).nullable().optional(),
   planned_distance_m: z.number().positive().max(1_000_000).nullable().optional(),
+  /**
+   * El marco del entreno que aceptó o editó en el panel (`marco_editado`,
+   * lib/workouts/marco-del-entreno.ts); null = sin decidir (se vuelve a proponer).
+   */
+  marco_editado: marcoEditadoSchema.nullable().optional(),
 });
 
 /* -------------------------------------------------------------------------- */

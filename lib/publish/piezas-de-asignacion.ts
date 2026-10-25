@@ -40,7 +40,9 @@ import type { PiezaDelEntreno, ParteDelEntreno } from "@/lib/publish/entreno-uni
 import type { DisciplineCode } from "@/lib/workouts/trainingpeaks-format";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
-import { lineasLimpias } from "@/lib/workouts/marco-editado";
+import { lineasLimpias, type MarcoEditado } from "@/lib/workouts/marco-editado";
+import { principalConMarco } from "@/lib/workouts/marco-del-entreno";
+import { disciplinaDelLibre, partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { yaLlevaGomas } from "@/lib/publish/linea-de-gomas";
 
 /** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
@@ -174,7 +176,7 @@ function entrenoSinLineaPrevia(input: {
   /* Camino B — celda suelta: las 2.716 de hoy. Aquí es donde faltaba todo.  */
   /* ---------------------------------------------------------------------- */
   const w = assignment.workout;
-  if (!w) return null;
+  if (!w) return libreConMarco(assignment);
   const bloque = w.block;
   if (!isDisciplineCode(bloque?.disc_code)) return null;
 
@@ -199,9 +201,7 @@ function entrenoSinLineaPrevia(input: {
   // piezas del bloque: su antes, la principal de esta fila y su después.
   const marco = assignment.marco_editado;
   if (marco) {
-    for (const notacion of lineasLimpias(marco.antes)) piezas.push({ parte: "warmup", notacion });
-    piezas.push({ parte: "main", notacion: w.description, structure: w.structure });
-    for (const notacion of lineasLimpias(marco.despues)) piezas.push({ parte: "cooldown", notacion });
+    piezas.push(...piezasConMarco(marco, w.description ?? "", w.structure, bloque.disc_code));
     return { titulo, discipline: bloque.disc_code, piezas, sesionesUsadas };
   }
 
@@ -219,4 +219,44 @@ function entrenoSinLineaPrevia(input: {
   anadirPieza("cooldown", resolucion.cooldown_session_id);
 
   return { titulo, discipline: bloque.disc_code, piezas, sesionesUsadas };
+}
+
+/**
+ * Las tres partes con el marco que él editó o aceptó: su antes, la principal
+ * (con la recuperación entre series que aceptó, `principalConMarco`; entonces
+ * el árbol guardado ya no es el de la notación y se vuelve a medir) y su después.
+ */
+export function piezasConMarco(
+  marco: MarcoEditado,
+  principal: string,
+  structure: unknown,
+  disciplina: DisciplineCode,
+): PiezaDelEntreno[] {
+  const conRec = principalConMarco(principal, marco, disciplina);
+  return [
+    ...lineasLimpias(marco.antes).map((notacion): PiezaDelEntreno => ({ parte: "warmup", notacion })),
+    conRec === principal ? { parte: "main", notacion: principal, structure } : { parte: "main", notacion: conRec },
+    ...lineasLimpias(marco.despues).map((notacion): PiezaDelEntreno => ({ parte: "cooldown", notacion })),
+  ];
+}
+
+/**
+ * Camino C — un LIBRE con su marco (25-oct, «que nuestro editor lo pida»): lo
+ * que él escribió (el cuerpo, sin la cabecera «Ciclismo · …») y el marco que
+ * aceptó en el editor. Así lo que llega a intervals.icu y al reloj lleva el
+ * calentamiento, las recuperaciones y la vuelta, y su duración cuadra. Sin
+ * marco, o sin cabecera de disciplina de resistencia, `null`: el texto de
+ * siempre (`sessionToPlainText`).
+ */
+function libreConMarco(assignment: AssignmentRow): EntrenoDeAsignacion | null {
+  const marco = assignment.marco_editado;
+  if (!marco || assignment.session) return null;
+  const texto = assignment.custom_description ?? "";
+  const disciplina = disciplinaDelLibre(texto);
+  if (!disciplina || !isDisciplineCode(disciplina)) return null;
+  const { cabecera, cuerpo } = partirLibre(texto);
+  const principal = cuerpo.trim();
+  if (!principal) return null;
+  const titulo = cabecera?.trim() || (principal.split("\n", 1)[0] ?? principal).trim().slice(0, 80);
+  return { titulo, discipline: disciplina, piezas: piezasConMarco(marco, principal, undefined, disciplina), sesionesUsadas: [] };
 }

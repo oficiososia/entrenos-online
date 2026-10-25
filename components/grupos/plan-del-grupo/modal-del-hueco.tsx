@@ -44,6 +44,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { ZoneSplitBar } from "@/components/domain/zone-split-bar";
 import { EntrenoEntero } from "@/components/periodization/entreno-entero";
 import { EntrenoPorBloquesDeTexto } from "@/components/workouts/entreno-por-bloques";
+import { EntrenoConMarco, useMarcoDelEditor } from "@/components/workouts/marco-del-entreno";
 import { cn } from "@/lib/utils";
 import { disciplineLabel, formatBlockTarget } from "@/lib/format";
 import { shiftIso } from "@/lib/periodization/utils";
@@ -154,6 +155,7 @@ function Editor({
   const cambia = (p: Partial<BorradorDelHueco>) => setB((x) => ({ ...x, ...p }));
   const ajustarNivel = (n: number, a: AjusteDeNivel | null) =>
     setB((x) => ({ ...x, ajustesPorNivel: conAjusteDelNivel(x.ajustesPorNivel, n, a) }));
+  const marco = useMarcoDelEditor(hueco.marcoEditado ?? null);
 
   // Los niveles: UNA lectura, la de la escalera del entreno guardado (en el
   // modal solo se cambia de peldaño dentro de ella o se pasa a texto libre:
@@ -190,7 +192,7 @@ function Editor({
   const duracionMala = leerDuracion(duracionTxt) === false;
   const distanciaMala = leerDistancia(distanciaTxt, b.disciplina) === false;
   const cambios = cambiosDelBorrador(original, b, semanas);
-  const sucio = cambios.ok ? cambios.hay : true;
+  const sucio = cambios.ok ? cambios.hay || marco.cambiado : true;
 
   const primerDia = semanas.reduce<string | null>((m, s) => (m == null || s.weekStart < m ? s.weekStart : m), null);
   const ultimoDia = semanas.reduce<string | null>((m, s) => {
@@ -207,17 +209,18 @@ function Editor({
       toast.error(cambios.error);
       return;
     }
-    if (!cambios.hay) {
+    if (!cambios.hay && !marco.cambiado) {
       if (cerrar) onCerrar();
       return;
     }
     const guardado = b;
     startGuardar(async () => {
-      const r = await cambiarHuecoAction(grupoId, hueco.id, cambios.cambios);
+      const r = await cambiarHuecoAction(grupoId, hueco.id, { ...cambios.cambios, ...(marco.cambiado ? { marcoEditado: marco.marco } : {}) });
       if (!r.ok) {
         toast.error(r.error);
         return;
       }
+      marco.alGuardar();
       toast.success("Guardado", { description: "Pendiente de aplicar" });
       setOriginal(guardado);
       onGuardado(guardado);
@@ -438,7 +441,28 @@ function Editor({
             <div className="flex min-h-6 items-center gap-2">
               <ZoneSplitBar structure={lectura?.structure ?? null} barClassName="h-3 w-full max-w-72" className="w-full" />
             </div>
-            <EntrenoPorBloquesDeTexto texto={textoPrincipal} disciplina={b.disciplina} />
+            {deBiblioteca ? (
+              <EntrenoPorBloquesDeTexto texto={textoPrincipal} disciplina={b.disciplina} />
+            ) : (
+              <EntrenoConMarco
+                texto={textoPrincipal}
+                disciplina={b.disciplina}
+                zona={b.zona}
+                nivel={b.nivelRef}
+                planificado={b.disciplina === "natacion" ? b.distanciaPedidaM : b.duracionPedidaS}
+                marco={marco.marco}
+                onMarco={(m, total) => {
+                  marco.setMarco(m);
+                  if (total != null && b.disciplina === "natacion") {
+                    cambia({ distanciaPedidaM: total });
+                    setDistanciaTxt(distanciaEnTexto(total, b.disciplina));
+                  } else if (total != null) {
+                    cambia({ duracionPedidaS: total });
+                    setDuracionTxt(relojLargo(total));
+                  }
+                }}
+              />
+            )}
           </div>
 
           {hueco.disciplina === "natacion" || hueco.disciplina === "carrera" || hueco.disciplina === "ciclismo" ? (

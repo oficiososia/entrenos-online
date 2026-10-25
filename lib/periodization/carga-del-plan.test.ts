@@ -305,3 +305,35 @@ describe("una sesión puesta con su duración («2 h bici series Z4»): la princ
     expect(ahora.domingo.tsb).toBeLessThan(antes.domingo.tsb);
   });
 });
+
+describe("con el marco que él aceptó: el resto son SUS líneas (lo que se copia y se publica)", () => {
+  const PRINCIPAL = "6x4' Z4";
+  const ESTRUCTURA = parseWorkoutDescription(PRINCIPAL, "ciclismo").structure;
+  const conMarco = (marco: AssignmentRow["marco_editado"]) =>
+    asignacion({
+      scheduled_date: "2026-10-21",
+      planned_duration_s: 4500,
+      marco_editado: marco,
+      workout: {
+        id: 901,
+        description: PRINCIPAL,
+        structure: ESTRUCTURA,
+        block: { id: 901, disc_code: "ciclismo", zone_code: "Z4", level_n: 10, target_duration_seconds: null, target_volume_meters: null },
+      } as unknown as WorkoutSummary,
+    });
+
+  it("calentamiento, vuelta y recuperaciones, cada uno en su zona; no la doctrina", () => {
+    const marco = { antes: ["20′ progresivo Z1 a Z2"], despues: ["10′ Z1"], recuperacion: "r=2′ Z1" };
+    const z1 = 600 + 600 + 6 * 120;
+    const z2 = 600;
+    const esperado = computeZoneWeightedTss((z1 + z2) / 3600, [
+      { zone_code: "Z1", target_pct: (z1 / (z1 + z2)) * 100 },
+      { zone_code: "Z2", target_pct: (z2 / (z1 + z2)) * 100 },
+    ], "ciclismo")!;
+    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco(marco)))).toBeCloseTo(esperado, 6);
+  });
+
+  it("el marco vacío («sin marco») no suma nada", () => {
+    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco({ antes: [], despues: [] })))).toBe(0);
+  });
+});

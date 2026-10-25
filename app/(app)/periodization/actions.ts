@@ -87,6 +87,8 @@ import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
 import { esCambioIndividual } from "@/lib/grupos/cambios-del-atleta";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
+import type { MarcoEditado } from "@/lib/workouts/marco-editado";
+import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
 
 export type ActionResult<T = void> =
   | {
@@ -1087,6 +1089,8 @@ export async function updateAssignment(
     /** Lo planificado del modal del entreno; null = el del entreno. */
     planned_duration_s?: number | null;
     planned_distance_m?: number | null;
+    /** El marco que aceptó o editó (lib/workouts/marco-del-entreno.ts); null = sin decidir. */
+    marco_editado?: MarcoEditado | null;
   },
 ): Promise<ActionResult> {
   const parsed = assignmentUpdateSchema.safeParse(payload);
@@ -1126,14 +1130,26 @@ export async function updateAssignment(
   // hecha/saltada, el feedback o la hora no lo son (`esCambioIndividual`).
   const delGrupo = esCambioIndividual(parsed.data) ? await antesDeTocarFila(supabase, id) : null;
 
-  const { data: updated, error } = await supabase
-    .from("workout_assignments")
-    .update(updates)
-    .eq("id", id)
-    .select(
-      "microcycle_id, microcycles ( mesocycle_id, mesocycles ( periodization_id ) )",
-    )
-    .single();
+  if (parsed.data.marco_editado !== undefined) updates.marco_editado = parsed.data.marco_editado;
+
+  const escribir = (u: Record<string, unknown>) =>
+    supabase
+      .from("workout_assignments")
+      .update(u)
+      .eq("id", id)
+      .select(
+        "microcycle_id, microcycles ( mesocycle_id, mesocycles ( periodization_id ) )",
+      )
+      .single();
+  let { data: updated, error } = await escribir(updates);
+  // Sin la migración del marco (20261017210000), lo demás se guarda igual y se avisa.
+  let warning: string | undefined;
+  if (error && "marco_editado" in updates && faltaElMarcoEditado(error)) {
+    const resto = { ...updates };
+    delete resto.marco_editado;
+    ({ data: updated, error } = await escribir(resto));
+    warning = MENSAJE_MARCO_PENDIENTE;
+  }
 
   if (error || !updated) {
     console.error("[updateAssignment]", error);
@@ -1149,7 +1165,7 @@ export async function updateAssignment(
   };
   const pid = nested.microcycles?.mesocycles?.periodization_id;
   if (pid) revalidatePath(`/periodization/${pid}`, "page");
-  return { ok: true };
+  return warning ? { ok: true, warning } : { ok: true };
 }
 
 // ---------------------------------------------------------------------------

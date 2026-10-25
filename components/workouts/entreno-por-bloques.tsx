@@ -11,7 +11,9 @@
  * Sin nada legible no pinta nada (el texto ya está en su campo).
  *
  * Lo usa el modal del hueco del grupo (`modal-del-hueco.tsx`): debajo del
- * campo «Estructura» y, `compacto`, en la columna «Sesión» de los niveles.
+ * campo «Estructura» y, `compacto`, en la columna «Sesión» de los niveles; y
+ * el entreno escrito con su marco (`marco-del-entreno.tsx`), que pone encima y
+ * debajo las filas del marco.
  * Encima de los bloques (no en `compacto`), la línea del material de todo el
  * entreno con sus metros (`lib/workouts/material-de-sesion.ts`).
  */
@@ -65,7 +67,18 @@ export function EntrenoPorBloquesDeTexto({
   return <VistaPorBloques entreno={entreno} compacto={compacto} className={className} />;
 }
 
-export function VistaPorBloques({ entreno, compacto = false, className }: { entreno: EntrenoPorBloques; compacto?: boolean; className?: string }) {
+export function VistaPorBloques({
+  entreno,
+  compacto = false,
+  sinTotal = false,
+  className,
+}: {
+  entreno: EntrenoPorBloques;
+  compacto?: boolean;
+  /** Sin la línea del total: la pone quien la envuelve (el total con el marco, `marco-del-entreno.tsx`). */
+  sinTotal?: boolean;
+  className?: string;
+}) {
   return (
     <div
       data-testid="entreno-por-bloques"
@@ -83,7 +96,7 @@ export function VistaPorBloques({ entreno, compacto = false, className }: { entr
           <Filas filas={s.filas} compacto={compacto} />
         </section>
       ))}
-      {entreno.total && !compacto ? (
+      {entreno.total && !compacto && !sinTotal ? (
         <div className="flex justify-end border-t border-border pt-1.5 font-semibold text-foreground">{entreno.total}</div>
       ) : null}
     </div>

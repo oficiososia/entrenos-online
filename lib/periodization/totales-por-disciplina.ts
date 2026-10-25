@@ -96,6 +96,7 @@ export type AsignacionContable = Pick<AssignmentRow, "workout" | "session"> &
       | "override_warmup_session"
       | "override_cooldown_session"
       | "scheduled_date"
+      | "marco_editado"
     >
   >;
 

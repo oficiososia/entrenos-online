@@ -222,7 +222,7 @@ export interface EntrenoDeReferencia {
  */
 export function cargaDeLosHuecos(
   huecos: ReadonlyArray<
-    Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId" | "duracionPedidaS">
+    Pick<HuecoDelGrupo, "weekStart" | "dia" | "disciplina" | "zona" | "workoutId" | "borrado" | "carreraId" | "duracionPedidaS" | "marcoEditado">
   >,
   entrenos: ReadonlyMap<number, EntrenoDeReferencia>,
 ): CargaColocada {
@@ -235,7 +235,13 @@ export function cargaDeLosHuecos(
     const segundos = positivo(duracionDelHueco({ duracionS: e?.duracionS ?? null, duracionPedidaS: h.duracionPedidaS ?? null }));
     const pedido: PedidoDeLaSesion | null =
       h.duracionPedidaS != null && e
-        ? { duracionS: h.duracionPedidaS, principal: e.principal ?? null, nivel: e.nivel ?? null, objetivoDelBloqueS: e.duracionS }
+        ? {
+            duracionS: h.duracionPedidaS,
+            principal: e.principal ?? null,
+            nivel: e.nivel ?? null,
+            objetivoDelBloqueS: e.duracionS,
+            marco: h.marcoEditado ?? null,
+          }
         : null;
     const tramo = { code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null };
     const tss = tssDeTramo(tramo, pedido);

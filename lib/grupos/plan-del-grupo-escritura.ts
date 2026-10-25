@@ -530,6 +530,11 @@ export interface CambiosDeHueco {
   distanciaPedidaM?: number | null;
   /** El tipo de sesión (decisión 7); null = quitarlo (se deducirá). */
   tipoSesion?: TipoDeSesion | null;
+  /**
+   * El marco que aceptó o editó en el modal del hueco (lib/workouts/marco-del-entreno.ts);
+   * null = quitarlo (sin decidir: se vuelve a proponer). «Aplicar» lo lleva a cada atleta.
+   */
+  marcoEditado?: MarcoEditado | null;
   /** La hora («HH:MM»); null = sin hora. */
   hora?: string | null;
   /**
@@ -613,6 +618,10 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     if (sinAjustesPorNivel(supabase)) return { ok: false, error: MENSAJE_FALTAN_AJUSTES_POR_NIVEL };
     patch.ajustes_por_nivel = leerAjustesPorNivel(c.ajustesPorNivel);
   }
+  if (c.marcoEditado !== undefined) {
+    if (c.marcoEditado != null && !marcoEditadoSchema.safeParse(c.marcoEditado).success) return { ok: false, error: "Marco no válido." };
+    if (!sinMarcoEditado(supabase)) patch.marco_editado = c.marcoEditado;
+  }
   if (c.fijado != null && !c.sinEntreno) patch.fijado = c.fijado;
   if (c.notas !== undefined) patch.notas = c.notas?.trim() || null;
   if (c.carreraId !== undefined) patch.carrera_id = c.carreraId;
@@ -648,6 +657,11 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     anotarSinDuracionPedida(supabase);
     if (soloDuracion) return { ok: true, data: null };
     res = await actualizar(sinLaDuracion());
+  }
+  if ("marco_editado" in patch && faltaElMarcoEditado(res.error)) {
+    anotarSinMarcoEditado(supabase);
+    delete patch.marco_editado;
+    res = await actualizar(llevaDuracion && sinDuracionPedida(supabase) ? sinLaDuracion() : patch);
   }
   if (res.error) return fallo(res.error, "cambiar el hueco");
   return { ok: true, data: null };

@@ -6,7 +6,7 @@
  * Lo que se guarda es el MARCO, nunca la sesión congelada: la principal es el
  * peldaño de la biblioteca de CADA nivel, y en el grupo cada atleta recibe la
  * de su nivel. Así, al copiar, exportar o ver la sesión, es `antes` + la
- * principal de SU nivel + `despues` (`sesionConMarco`). Solo se guarda si
+ * principal de SU nivel + `despues` (`sesionEnteraConMarco`, marco-del-entreno.ts). Solo se guarda si
  * difiere del calculado (`marcoSiDifiere`); sin él, todo como siempre (el
  * marco calculado de `lib/library/pedido/marco.ts` y `relleno.ts`).
  *
@@ -14,6 +14,11 @@
  * `group_plan_slots` (migración 20261017210000_marco_editado). La forma se
  * valida aquí con zod (`leerMarcoEditado`): lo que no la cumpla se lee como
  * «sin marco editado», nunca rompe una lectura.
+ *
+ * Desde el 25-oct también lo escribe el EDITOR del entreno (el marco
+ * propuesto cuando lo leído no llega a lo planificado,
+ * `lib/workouts/marco-del-entreno.ts`), con la recuperación entre series que
+ * no estaba escrita (`recuperacion`). El marco VACÍO es «sin marco», decidido.
  *
  * Quién lo llama: la pantalla «Pide un entreno» (`lib/library/pedido/sesion-editable.ts`),
  * su escritura (`marco-editado-queries.ts`, `lib/grupos/plan-del-grupo-escritura.ts`),
@@ -36,6 +41,12 @@ export const marcoEditadoSchema = z
   .object({
     antes: z.array(linea).max(LINEAS_MAXIMAS_DEL_MARCO),
     despues: z.array(linea).max(LINEAS_MAXIMAS_DEL_MARCO),
+    /**
+     * La recuperación entre series que él no escribió y aceptó en el editor
+     * («r=4′ Z1»): va detrás de cada serie de la principal que no la tiene
+     * (`principalConMarco`, marco-del-entreno.ts). Ausente = ninguna.
+     */
+    recuperacion: linea.optional(),
   })
   .strict();
 
@@ -72,7 +83,11 @@ export function mismasLineas(a: readonly string[], b: readonly string[]): boolea
 /** ¿Es el mismo marco (o los dos ninguno)? */
 export function mismoMarco(a: MarcoEditado | null | undefined, b: MarcoEditado | null | undefined): boolean {
   if (a == null || b == null) return a == null && b == null;
-  return mismasLineas(a.antes, b.antes) && mismasLineas(a.despues, b.despues);
+  return (
+    mismasLineas(a.antes, b.antes) &&
+    mismasLineas(a.despues, b.despues) &&
+    mismasLineas(a.recuperacion ? [a.recuperacion] : [], b.recuperacion ? [b.recuperacion] : [])
+  );
 }
 
 /**
@@ -86,11 +101,6 @@ export function marcoSiDifiere(
   if (mismasLineas(editado.antes, calculado.antes) && mismasLineas(editado.despues, calculado.despues)) return null;
   const m = { antes: lineasLimpias(editado.antes), despues: lineasLimpias(editado.despues) };
   return marcoEditadoSchema.safeParse(m).success ? m : null;
-}
-
-/** La sesión entera con el marco editado: `antes` + la principal de SU nivel + `despues`. */
-export function sesionConMarco(marco: MarcoEditado, principal: string): string[] {
-  return [...lineasLimpias(marco.antes), ...lineasLimpias([principal]), ...lineasLimpias(marco.despues)];
 }
 
 /**

@@ -5,7 +5,6 @@ import {
   marcoSiDifiere,
   mismoMarco,
   piezasDelMarco,
-  sesionConMarco,
 } from "@/lib/workouts/marco-editado";
 
 const MARCO = { antes: ["30’ Z1-Z2", "20’ progresivo"], despues: ["30’ Z1-Z2", "10’ Z1"] };
@@ -31,9 +30,7 @@ describe("el marco editado", () => {
     expect(mismoMarco(null, undefined)).toBe(true);
   });
 
-  it("la sesión es su antes + la principal de SU nivel + su después", () => {
-    expect(sesionConMarco(MARCO, "2x6' PZ4 r=4' PZ1")).toEqual(["30’ Z1-Z2", "20’ progresivo", "2x6' PZ4 r=4' PZ1", "30’ Z1-Z2", "10’ Z1"]);
-    expect(sesionConMarco(MARCO, "3x6' PZ4 r=4' PZ1")[2]).toBe("3x6' PZ4 r=4' PZ1");
+  it("el marco son las dos piezas de lo que se copia", () => {
     expect(piezasDelMarco(MARCO)).toEqual({ antes: "30’ Z1-Z2\n20’ progresivo", despues: "30’ Z1-Z2\n10’ Z1" });
     expect(piezasDelMarco({ antes: [], despues: ["10’ Z1"] })).toEqual({ antes: null, despues: "10’ Z1" });
   });

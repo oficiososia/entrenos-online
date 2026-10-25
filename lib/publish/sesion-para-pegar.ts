@@ -1,6 +1,7 @@
 /**
  * LO QUE SE PEGA EN TRAININGPEAKS: una sesión, un día o una semana en SU
- * notación. PURO (sin red, sin BD, sin el parser: lo usa el navegador).
+ * notación. PURO (sin red ni BD: lo usa el navegador). El lector solo entra
+ * con un marco aceptado que lleva recuperación (`principalConMarco`).
  *
  * ── UN CONCEPTO, UN SITIO ───────────────────────────────────────────────────
  * Las partes de la sesión (el calentamiento escalado, el resto de una sesión
@@ -44,7 +45,8 @@ import { esPrimeraSesionDeNado, type AsignacionParaGomas } from "@/lib/publish/l
 import { estructuraServida, prescripcionServida } from "@/lib/workouts/assignment-prescription";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
-import { lineasLimpias } from "@/lib/workouts/marco-editado";
+import { lineasLimpias, piezasDelMarco } from "@/lib/workouts/marco-editado";
+import { principalConMarco } from "@/lib/workouts/marco-del-entreno";
 import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
 import type { AssignmentRow } from "@/lib/periodization/queries";
@@ -163,9 +165,15 @@ export function entradasDelCompositor(asignaciones: readonly AssignmentRow[]) {
  */
 export function piezasDeAsignacion(a: AssignmentRow, partes: PartesCompuestas | null | undefined): PiezaDelEntreno[] {
   const w = a.workout;
+  const principal = prescripcionServida(a).texto ?? w?.description ?? null;
+  const disciplina = w?.block?.disc_code;
+  // Con la recuperación entre series que él aceptó en el editor, la principal
+  // la lleva escrita y su árbol guardado ya no es el de la notación: se mide.
+  const conRec =
+    principal && a.marco_editado && isDisciplineCode(disciplina) ? principalConMarco(principal, a.marco_editado, disciplina) : principal;
   return piezasDeLaSesionCompuesta({
-    principal: prescripcionServida(a).texto ?? w?.description ?? null,
-    estructura: estructuraServida(a, w?.structure) ?? w?.structure,
+    principal: conRec,
+    estructura: conRec === principal ? (estructuraServida(a, w?.structure) ?? w?.structure) : undefined,
     partes,
   });
 }
@@ -259,7 +267,7 @@ export interface HuecoParaPegar {
   principal: string;
   workoutId: number | null;
   duracionPedidaS?: number | null;
-  marcoEditado?: { antes: readonly string[]; despues: readonly string[] } | null;
+  marcoEditado?: { antes: readonly string[]; despues: readonly string[]; recuperacion?: string } | null;
 }
 
 /** Las entradas del compositor de unos huecos (los que tienen entreno de catálogo). */
@@ -273,7 +281,13 @@ export function entradasDeHuecos(huecos: readonly HuecoParaPegar[]) {
       clave: h.clave,
       workout_id: h.workoutId!,
       duracion_pedida_s: h.duracionPedidaS ?? null,
-      marco_editado: h.marcoEditado ? { antes: [...h.marcoEditado.antes], despues: [...h.marcoEditado.despues] } : null,
+      marco_editado: h.marcoEditado
+        ? {
+            antes: [...h.marcoEditado.antes],
+            despues: [...h.marcoEditado.despues],
+            ...(h.marcoEditado.recuperacion ? { recuperacion: h.marcoEditado.recuperacion } : {}),
+          }
+        : null,
       primera_de_nado_del_dia: primeraDeNado.get(h.fecha) === h.clave,
     }));
 }
@@ -288,9 +302,24 @@ export function sesionesDeHuecos(
     deporte: deporteDe(h.disciplina),
     titulo: h.titulo?.trim() ? `${deporteDe(h.disciplina)} · ${h.titulo.trim()}` : deporteDe(h.disciplina),
     descripcion: descripcionParaPegar(
-      piezasDeLaSesionCompuesta({ principal: h.principal, partes: partesPorHueco.get(h.clave) ?? null }),
+      piezasDeLaSesionCompuesta({
+        principal: h.marcoEditado && isDisciplineCode(h.disciplina) ? principalConMarco(h.principal, h.marcoEditado, h.disciplina) : h.principal,
+        // Un hueco de texto no pasa por el compositor: su marco aceptado, tal cual.
+        partes: partesPorHueco.get(h.clave) ?? (h.workoutId == null && h.marcoEditado ? partesDelMarco(h.marcoEditado) : null),
+      }),
     ),
   }));
+}
+
+/** El marco de un hueco de texto como las partes que trae el compositor. */
+function partesDelMarco(m: { antes: readonly string[]; despues: readonly string[] }): PartesCompuestas {
+  const p = piezasDelMarco({ antes: [...m.antes], despues: [...m.despues] });
+  return {
+    calentamiento: p.antes ? { laps: p.antes, description: "" } : null,
+    vueltaALaCalma: p.despues ? { laps: p.despues, description: "" } : null,
+    contexto: null,
+    lineaDeGomas: null,
+  };
 }
 
 const DIA_CORTO = ["Dom", "Lun", "Mar", "Mié", "Jue", "Vie", "Sáb"] as const;

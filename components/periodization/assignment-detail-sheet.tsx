@@ -27,7 +27,8 @@ import {
 import { assignmentZwo } from "@/lib/workouts/zwo-assignment";
 import { assignmentEffectiveSegments } from "@/lib/workouts/assignment-segments";
 import { AUTO_RAMP_SOURCE } from "@/lib/workouts/warmup-ramp";
-import { sesionConMarco } from "@/lib/workouts/marco-editado";
+import { sesionEnteraConMarco } from "@/lib/workouts/marco-del-entreno";
+import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
 import { workoutDisplayTitle } from "@/lib/workouts/workout-title";
 import {
   resolveScaledWarmupSegments,
@@ -383,11 +384,15 @@ export function AssignmentDetailSheet({
   // (`lib/workouts/assignment-prescription.ts`): la ficha de detalle es el
   // desglose de esa tarjeta y no puede decir otra duración que ella.
   const servida = prescripcionServida(assignment);
-  // Con el marco que él editó en «Pide un entreno», la sesión entera: su antes,
-  // la principal de esta fila y su después.
+  // Con el marco que él editó («Pide un entreno», o el que aceptó en el panel),
+  // la sesión entera: su antes, la principal de esta fila (con la recuperación
+  // que aceptó) y su después.
   const marcoEditado = assignment?.marco_editado ?? null;
+  const discDelTexto = block?.disc_code ?? disciplinaDelLibre(assignment?.custom_description);
   const desc =
-    marcoEditado && servida.texto ? sesionConMarco(marcoEditado, servida.texto).join("\n") : (servida.texto ?? "—");
+    marcoEditado && servida.texto
+      ? sesionEnteraConMarco(servida.texto, marcoEditado, isDisciplineCode(discDelTexto) ? discDelTexto : null)
+      : (servida.texto ?? "—");
   const avisoDosis = avisoDeDosisDistinta(servida);
   // FUERZA (spec-v3 §2.1): una asignación sin workout ni sesión cuyo título es
   // una dosis de fuerza (`4 x 5 (10) ~80% 1RM`) O que trae `strength_items`. Va
