@@ -20,7 +20,7 @@
  * que una avería en el filtro (o alguien que lo quite) se vea aquí. Solo las
  * leyes innegociables, las que no son «a calibrar»:
  *   · se lee entera (`parsed`) si su peldaño se lee entero;
- *   · menos de 30 repeticiones (`DEFAULT_MAX_REPS`);
+ *   · menos de 30 repeticiones (`REPETICIONES_MAXIMAS`, la de la ley dura);
  *   · −vol baja el volumen y +vol lo sube, sin saltar más que el `saltoMaximo`
  *     del motor (`OPCIONES_POR_DEFECTO`, hoy 1/3: UN valor, no una copia);
  *   · no cambia la unidad;
@@ -41,7 +41,7 @@ import type { Database } from "@/lib/database.types";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { COLUMNAS, OPCIONES_POR_DEFECTO, type Columna } from "@/lib/library/derivar-nivel";
 import { rejillaDeNivel, type RejillaDerivadaVista } from "@/lib/library/rejilla-derivada";
-import { DEFAULT_MAX_REPS } from "@/lib/workouts/grano";
+import { REPETICIONES_MAXIMAS } from "@/lib/workouts/ley-dura";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { leerSesion } from "@/lib/workouts/sesion-leida";
 import type { Step } from "@/lib/workouts/structure";
@@ -79,7 +79,7 @@ export function motivoDeRechazo(
   const d = leerSesion(derivada, disciplina, { zonaDeCelda: zona });
   if (!d) return "no se lee";
   if (o?.status === "parsed" && d.status !== "parsed") return "no se lee entera";
-  if (d.repsTotales > DEFAULT_MAX_REPS) return `${d.repsTotales} repeticiones: <30 siempre`;
+  if (d.repsTotales > REPETICIONES_MAXIMAS) return `${d.repsTotales} repeticiones: <30 siempre`;
   if (o && o.volumen > 0) {
     if (d.unidad !== o.unidad) return "cambia la unidad";
     if (columna === "menos_vol" && !(d.volumen < o.volumen)) return "−vol que no baja el volumen";

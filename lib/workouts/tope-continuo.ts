@@ -101,6 +101,19 @@ const CONTINUOUS_CAP: Record<
 /* Ley dura (helpers puros, exportados para test directo)                    */
 /* ========================================================================== */
 
+const PUERTO = /puerto|cuesta|subida|subiendo|climb/i;
+
+/**
+ * ¿Un texto habla de puerto o cuesta? EL ÚNICO test de puerto: lo usan
+ * `hasClimbContext` (sobre el `modifier` de cada paso) y la ley dura
+ * (`ley-dura.ts`, que lo reexporta) sobre el contexto escrito aparte. Antes
+ * eran dos expresiones y la de la estructura no conocía «subiendo»: su
+ * `6x8’ PZ4, subiendo puerto` se medía en llano (16-oct).
+ */
+export function esContextoDePuerto(contexto: string | null | undefined): boolean {
+  return contexto != null && PUERTO.test(contexto);
+}
+
 /**
  * ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4).
  *
@@ -115,8 +128,7 @@ export function hasClimbContext(structure: WorkoutStructure): boolean {
   const visit = (steps: readonly Step[]) => {
     for (const s of steps) {
       if (s.children) visit(s.children);
-      const mod = s.target?.modifier;
-      if (mod && /puerto|cuesta|subida|climb/i.test(mod)) found = true;
+      if (esContextoDePuerto(s.target?.modifier)) found = true;
     }
   };
   visit(structure.steps ?? []);
