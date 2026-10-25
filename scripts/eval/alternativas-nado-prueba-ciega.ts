@@ -22,11 +22,22 @@ import type { Database } from "@/lib/database.types";
 import { contextoDeCelda } from "@/lib/library/derivar-nivel";
 import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
 import { pesosDeNivel } from "@/lib/library/derivar/diez-niveles";
-import { formasParaElHueco, funcionDelNado, piezasDe, zonaMasAltaEscrita } from "@/lib/grupos/alternativas-del-hueco";
+import { funcionDelNado, piezasDe, TOLERANCIA_POR_NIVEL, zonaMasAltaEscrita } from "@/lib/grupos/alternativas-del-hueco";
 import { ejemplosDeSuFuncion, escribirYComprobar } from "@/lib/grupos/alternativas-del-hueco-queries";
 import { formasNuevas } from "@/lib/grupos/forma-nueva";
 import { repertorioDelGrupo } from "@/lib/grupos/forma-nueva-queries";
-import { aSusMetros, medirEnSuNotacion, mismaFuncionEnSuNotacion, palabrasFueraDeSuGlosario } from "@/lib/grupos/nado-en-su-notacion";
+import {
+  aSusMetros,
+  descansosEnLaZona,
+  formasConSuDensidad,
+  medirEnSuNotacion,
+  metrosEnLaZona,
+  mismaFuncionEnSuNotacion,
+  nadoPorNivel,
+  palabrasFueraDeSuGlosario,
+  zonaDeTrabajoVecina,
+} from "@/lib/grupos/nado-en-su-notacion";
+import { repartoQueNoCuadra } from "@/lib/workouts/bloques-en-su-notacion";
 import type { SupabaseLike } from "@/lib/grupos/plan-del-grupo-queries";
 
 const GRUPO_ADARRAGA = "660892d4-16d1-48dd-af1a-000258b2b284";
@@ -94,6 +105,8 @@ function medida(texto: string, zona: string) {
     piezas: piezasDe(texto),
     sinMedir: m.sinMedir.length,
     fueraDelGlosario: palabrasFueraDeSuGlosario(texto),
+    repartoQueNoCuadra: repartoQueNoCuadra(texto),
+    enZona: zona === "Z1" ? null : { metros: metrosEnLaZona(texto, zona), descansos: descansosEnLaZona(texto, zona) },
   };
 }
 
@@ -111,6 +124,8 @@ async function main() {
   const sinIa = process.argv.includes("--sin-ia");
   // `--solo=<día>`: solo ese caso, en su propio fichero (para no repetir lo ya pagado).
   const solo = process.argv.find((a) => a.startsWith("--solo="))?.slice("--solo=".length) ?? null;
+  // `--ia=<día>`: swim-pro solo en ese caso (lo demás, gratis).
+  const iaSolo = process.argv.find((a) => a.startsWith("--ia="))?.slice("--ia=".length) ?? null;
   mkdirSync(salida, { recursive: true });
   const sb = createClient<Database>(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -121,15 +136,18 @@ async function main() {
     return c.ok ? pesosDeNivel(contextoDeCelda(c.data), "m") : new Map<number, number>();
   };
   const pesos = { Z1: await pesosDe("Z1"), Z3: await pesosDe("Z3") } as Record<string, Map<number, number>>;
-  const porNivel = (texto: string, zona: string) =>
-    Object.fromEntries(
+  // Lo mismo que la app (`nadoPorNivel`): null = ese nivel no la recibe (no cabe sin romper un ciclo).
+  const porNivel = (texto: string, zona: string) => {
+    const p = pesos[zona]!;
+    const todos = nadoPorNivel(texto, { nivel: NIVEL_DEL_GRUPO, pesos: p, zona, tolerancia: TOLERANCIA_POR_NIVEL });
+    return Object.fromEntries(
       NIVELES.map((n) => {
-        const p = pesos[zona]!;
+        const t = todos.find((x) => x.nivel === n)?.texto ?? null;
         const f = (p.get(n) ?? 1) / (p.get(NIVEL_DEL_GRUPO) ?? 1);
-        const a = aSusMetros(texto, medirEnSuNotacion(texto, zona).metros * f, 0.02);
-        return [n, { texto: a.texto, metros: a.metros, factor: Number(f.toFixed(3)) }];
+        return [n, { texto: t, metros: t ? medirEnSuNotacion(t, zona).metros : null, factor: Number(f.toFixed(3)) }];
       }),
     );
+  };
 
   const resultados: unknown[] = [];
   for (const caso of [...CASOS, Z3].filter((c) => !solo || c.dia.startsWith(solo))) {
@@ -141,11 +159,23 @@ async function main() {
         const a = aSusMetros(x.texto, caso.metros);
         return a.dentro ? [{ ...x, texto: a.texto }] : [];
       })
-      .map((x) => ({ origen: "repertorio", texto: x.texto, medida: medida(x.texto, funcion.zona), niveles: porNivel(x.texto, funcion.zona) }));
+      .map((x) => ({ origen: "repertorio", texto: x.texto, medida: medida(x.texto, funcion.zona), niveles: porNivel(x.texto, funcion.zona) }))
+      // Lo suyo fuera de su glosario, al final (como en la app).
+      .sort((a, b) => Number(a.medida.fueraDelGlosario.length > 0) - Number(b.medida.fueraDelGlosario.length > 0));
     const formas =
       funcion.zona === "Z1"
         ? []
-        : formasParaElHueco({ funcion, nivel: NIVEL_DEL_GRUPO, objetivo: "desarrollo_activar", evitar: [caso.original], cuantas: 4, sesionEntera: true, metrosEnZona: 1000, semilla: 1 }).map((f) => ({
+        : formasConSuDensidad({
+            funcion,
+            nivel: NIVEL_DEL_GRUPO,
+            objetivo: "desarrollo_activar",
+            original: caso.original,
+            evitar: [caso.original],
+            sesionEntera: true,
+            semilla: 1,
+            suyos: repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === funcion.zona).map((x) => x.texto),
+            vecinos: repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === zonaDeTrabajoVecina(funcion.zona)).map((x) => x.texto),
+          }).map((f) => ({
             origen: "forma",
             texto: f.texto,
             medida: medida(f.texto, funcion.zona),
@@ -153,7 +183,7 @@ async function main() {
           }));
     const ejemplos = ejemplosDeSuFuncion({ texto: caso.original, funcion, repertorio }).filter((e) => !CASOS.some((c) => c.suyo26 === e));
     let ia: unknown = null;
-    if (!sinIa) {
+    if (!sinIa && (!iaSolo || caso.dia.startsWith(iaSolo))) {
       const r = await escribirYComprobar(sb, { funcion: { zona: funcion.zona, metros: caso.metros }, nivel: NIVEL_DEL_GRUPO, original: caso.original, ejemplos, evitar: [] });
       ia = r.ok
         ? { ok: true, texto: r.data.texto, costeUsd: r.data.costeUsd, intentos: r.data.intentos, rechazos: r.data.rechazos, medida: medida(r.data.texto, funcion.zona), niveles: porNivel(r.data.texto, funcion.zona) }

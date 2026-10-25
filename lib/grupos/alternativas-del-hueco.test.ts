@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import {
+  calentamientoEnSuNotacion,
   componerAlternativas,
   incoherencias,
   piezasDe,
@@ -114,6 +115,25 @@ describe("componerAlternativas", () => {
       ["f2", null],
       ["f4", null],
     ]);
+  });
+  it("lo suyo con palabras fuera de su glosario va al final (se enseña, marcado)", () => {
+    const r = componerAlternativas({
+      actual: { workoutId: null, texto: "1000Z1" },
+      candidatas: [{ ...alt("r1", `2x200/10" TUBO 75Z1-25 MAX DESL.`), origen: "repertorio", fueraDeGlosario: ["MAX", "DESL"] }, alt("f1", "1200Z1")],
+      usos: new Map(),
+    });
+    expect(r.map((a) => a.clave)).toEqual(["f1", "r1"]);
+  });
+});
+
+describe("calentamientoEnSuNotacion — varias líneas, nunca un trozo de 1100", () => {
+  it("1500 m: nado suave, técnica emparejada, un progresivo corto y la vuelta", () => {
+    const c = calentamientoEnSuNotacion(1500, 0, 300);
+    expect(c.antes.length).toBeGreaterThanOrEqual(3);
+    expect(c.antes.join("\n")).toMatch(/25PMD-25Z1/);
+    expect(c.antes.join("\n")).toMatch(/PROG 1-4/);
+    expect(c.despues).toEqual(["200 Z1"]);
+    expect(Math.max(...[...c.antes, ...c.despues].map((l) => Number(/^(?:\d+x)?(\d+)/.exec(l)![1])))).toBeLessThanOrEqual(300);
   });
 });
 

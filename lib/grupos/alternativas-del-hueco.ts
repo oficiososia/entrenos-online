@@ -76,6 +76,11 @@ export interface Alternativa {
   /** Lo planificado (solo «repertorio»: lo de TP); se pone con el texto. */
   duracionS?: number | null;
   distanciaM?: number | null;
+  /**
+   * Solo «repertorio»: sus palabras que no son de su glosario (es SU texto, se
+   * enseña, pero marcado y al final: no sabemos medirlo entero).
+   */
+  fueraDeGlosario?: string[];
 }
 
 /** La función del nado del hueco: lo que las alternativas no pueden cambiar. */
@@ -483,18 +488,34 @@ export function sesionSinPieza(principal: string, principalM: number, f: Funcion
 export const EJERCICIOS_DEL_MARCO: readonly string[] = ["PMD", "DESC", "REM", "N1BZ", "PUÑOS"];
 
 /**
- * El calentamiento de una forma gratuita en su notación: nado suave y un bloque
- * de técnica emparejado («8x50/10" 25PMD-25Z1»), que suman `metros` (al grano
- * de 100). El ejercicio rota con `semilla`. Sustituye al «N progresivo» de un
- * solo bloque que el juicio del 26-oct tumbó. PURA.
+ * El calentamiento de una forma gratuita en su notación cuando no hay un nado
+ * suyo de esa función del que tomarlo (`calentamientoDeSuRepertorio`): VARIAS
+ * líneas, ningún trozo por encima de `trozoMaximo` — nado suave, un bloque de
+ * técnica emparejado («8x50/10" 25PMD-25Z1») y un progresivo corto («8x25/10"
+ * PROG 1-4») —, y una vuelta suave detrás de la principal si sobra. El juicio
+ * v2 del 26-oct tumbó el «1100 Z1» de un solo trozo. El ejercicio rota con
+ * `semilla`. PURA.
  */
-export function calentamientoEnSuNotacion(metros: number, semilla: number): string[] {
-  const total = Math.max(200, Math.round(metros / 100) * 100);
+export function calentamientoEnSuNotacion(metros: number, semilla: number, trozoMaximo = 300): { antes: string[]; despues: string[] } {
+  const total = Math.max(200, Math.round(metros / 50) * 50);
   const ejercicio = EJERCICIOS_DEL_MARCO[Math.abs(semilla) % EJERCICIOS_DEL_MARCO.length]!;
-  const tecnica = Math.min(Math.round((total * 0.4) / 100) * 100, 400);
-  const reps = Math.max(2, Math.round(tecnica / 50 / 2) * 2);
-  const nado = total - reps * 50;
-  return [...(nado > 0 ? [`${nado} Z1`] : []), `${reps}x50/10" 25${ejercicio}-25Z1`];
+  const vuelta = total >= 900 ? 200 : 0;
+  const w = total - vuelta;
+  const prog = w >= 600 ? 200 : 0;
+  const reps = Math.max(4, Math.round(Math.max(200, Math.round(((w - prog) * 0.4) / 100) * 100) / 50 / 2) * 2);
+  const nado = w - prog - reps * 50;
+  const suave: string[] = [];
+  if (nado > 0 && nado <= trozoMaximo) suave.push(`${nado} Z1`);
+  else if (nado > 0 && nado % 100 === 0 && nado / 100 <= 8) suave.push(`${nado / 100}x100/10" AL Z1`);
+  else if (nado > 0) {
+    const doscientos = Math.floor(nado / 200);
+    suave.push(`${doscientos}x200/15" AL Z1`);
+    if (nado - doscientos * 200 > 0) suave.push(`${nado - doscientos * 200} Z1`);
+  }
+  return {
+    antes: [...suave, `${reps}x50/10" 25${ejercicio}-25Z1`, ...(prog > 0 ? [`8x25/10" PROG 1-4`] : [])],
+    despues: vuelta > 0 ? [`${vuelta} Z1`] : [],
+  };
 }
 
 /**
@@ -518,12 +539,23 @@ export function formasParaElHueco(args: {
   sesionEntera?: boolean;
   /**
    * Los metros en zona de SU principal: la forma los conserva (≥) y el resto de
-   * la sesión es su calentamiento con técnica (`calentamientoEnSuNotacion`). Sin
+   * la sesión es su calentamiento (`calentamiento`, o `calentamientoEnSuNotacion`). Sin
    * ellos, el marco de siempre.
    */
   metrosEnZona?: number | null;
   /** Rota el ejercicio del calentamiento. */
   semilla?: number;
+  /**
+   * El descanso de SU principal en la zona (s): en una zona de trabajo la
+   * densidad es innegociable (juicio v2), así que la forma lo lleva exacto y
+   * se escribe en su notación («10x100/20" Z3»); una forma que no se puede
+   * escribir así, fuera.
+   */
+  descansoEnZona?: number | null;
+  /** Su calentamiento para `metros` (de un nado suyo de esa función); null = el de su notación por defecto. */
+  calentamiento?: (metros: number, intento: number) => { antes: string[]; despues: string[] } | null;
+  /** Su trozo más largo en esa función (el calentamiento por defecto no lo pasa). */
+  trozoMaximo?: number;
 }): Array<{ texto: string; metros: number; formId: string }> {
   const { funcion, nivel, objetivo, cuantas } = args;
   const out: Array<{ texto: string; metros: number; formId: string }> = [];
@@ -551,8 +583,20 @@ export function formasParaElHueco(args: {
     if (conservar != null && funcion.metros) {
       // Su principal no baja (el juicio del 26-oct: «la D bajaba a 9x100 su 10x100»).
       if (p.totalVolumeM < conservar || p.totalVolumeM > conservar * (1 + TOLERANCIA_DE_VOLUMEN)) continue;
+      let principal = p.text;
+      if (args.descansoEnZona != null) {
+        const simple = /^(\d+)x(\d+)\s*(Z\d)\s*r=\d+"$/.exec(principal.trim());
+        if (!simple) continue;
+        principal = `${simple[1]}x${simple[2]}/${args.descansoEnZona}" ${simple[3]}`;
+      }
       const resto = funcion.metros - p.totalVolumeM;
-      texto = [...(resto >= 200 ? calentamientoEnSuNotacion(resto, (args.semilla ?? 0) + intento) : []), p.text].join("\n");
+      const suyo = resto >= 200 ? (args.calentamiento?.(resto, intento) ?? null) : null;
+      const marco = suyo
+        ? suyo
+        : resto >= 200
+          ? calentamientoEnSuNotacion(resto, (args.semilla ?? 0) + intento, args.trozoMaximo)
+          : { antes: [], despues: [] };
+      texto = [...marco.antes, principal, ...marco.despues].join("\n");
     } else if (args.sesionEntera && funcion.metros && sinPieza) {
       texto = sesionSinPieza(p.text, p.totalVolumeM, funcion);
     } else if (args.sesionEntera && funcion.metros) {
@@ -596,7 +640,10 @@ export function componerAlternativas(args: {
     vistos.add(t);
     return true;
   });
-  return ordenarPorNoUsado(unicas, args.usos).slice(0, args.maximas ?? ALTERNATIVAS_MAXIMAS);
+  // Lo suyo con palabras fuera de su glosario, al final (juicio v2): se enseña, pero no se sabe medir.
+  const ordenadas = ordenarPorNoUsado(unicas, args.usos);
+  const marcada = (a: Omit<Alternativa, "usadaHace">) => (a.fueraDeGlosario?.length ?? 0) > 0;
+  return [...ordenadas.filter((a) => !marcada(a)), ...ordenadas.filter(marcada)].slice(0, args.maximas ?? ALTERNATIVAS_MAXIMAS);
 }
 
 /* -------------------------------------------------------------------------- */

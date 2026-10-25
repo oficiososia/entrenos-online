@@ -64,7 +64,6 @@ import {
   zonaMasAltaEscrita,
   piezasDe,
   respetaSuSesion,
-  formasParaElHueco,
   funcionDelNado,
   mismaFuncion,
   principalDelTexto,
@@ -72,7 +71,7 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
-import { aSusMetros, comprobarEnSuNotacion, medirEnSuNotacion, mismaFuncionEnSuNotacion, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import { aSusMetros, comprobarEnSuNotacion, formasConSuDensidad, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
 import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
@@ -81,7 +80,7 @@ import { leerNivelesDelHueco } from "./reparto-del-hueco-queries";
 import type { MiembroConNiveles } from "./reparto-del-hueco";
 import { nivelDeReferencia } from "./sugeridor-del-grupo";
 import { textosUsados, usosRecientes, type NadoDelPlan } from "./variedad-del-nado";
-import { formasNuevas, funcionDeLaSerie, moldeDelTexto, volumenPorZona } from "./forma-nueva";
+import { formasNuevas, funcionDeLaSerie, moldeDelTexto } from "./forma-nueva";
 import { repertorioDelGrupo } from "./forma-nueva-queries";
 import { TITULO_MAXIMO } from "./duplicar-huecos";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
@@ -262,19 +261,11 @@ export const EJEMPLOS_DE_SU_VARIACION: readonly string[] = [
   `2x400/20" 100Z1-100 (puños-ok-manos-prog)-100Z1-100RESC C3-C5\n2x200/15" AL 75Z1-25PROG\n2x100/15" 5CL PROG - 5CLZ1\n200 TUBO pa\n200Z1`,
 ];
 
-/** El nado del hueco a cada nivel, en su notación: a SUS metros reales (los de referencia × su peso), cambiando repeticiones. */
+/** El nado del hueco a cada nivel, en su notación: a SUS metros reales (los de referencia × su peso), bloque a bloque (`nadoPorNivel`). */
 async function nivelesEnSuNotacion(supabase: Db, coord: CoordenadaDeCelda, nivel: number, texto: string): Promise<NivelDeAlternativa[]> {
   const celda = await leerCeldaDerivable(supabase, coord);
   const pesos = celda.ok ? pesosDeNivel(contextoDeCelda(celda.data), "m") : new Map<number, number>();
-  const metros = medirEnSuNotacion(texto, coord.zone_code).metros;
-  const pr = pesos.get(nivel);
-  const out: NivelDeAlternativa[] = [];
-  for (let n = 1; n <= 10; n++) {
-    const pn = pesos.get(n);
-    if (n === nivel) out.push({ nivel: n, texto });
-    else out.push({ nivel: n, texto: pr && pn && metros > 0 ? aSusMetros(texto, (metros * pn) / pr, TOLERANCIA_POR_NIVEL).texto : null });
-  }
-  return out;
+  return nadoPorNivel(texto, { nivel, pesos, zona: coord.zone_code, tolerancia: TOLERANCIA_POR_NIVEL });
 }
 
 /* ========================================================================== */
@@ -415,15 +406,16 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
   // (el juez, 25-oct: «un rodaje aeróbico, no la sesión técnica del lunes»).
   const formas = tecnico
     ? []
-    : formasParaElHueco({
+    : formasConSuDensidad({
         funcion,
         nivel: c.nivel,
         objetivo,
+        original: c.texto,
         evitar: [c.texto, ...deLaBiblioteca.map((e) => e.texto), ...textosUsados(c.usos)],
-        cuantas: 4,
         sesionEntera: c.sesionEntera,
-        // Su principal se conserva (≥ sus metros en zona); el resto, con su calentamiento con técnica.
-        metrosEnZona: metrosEnZonaDe(c.texto, funcion.zona),
+        // Su principal se conserva (volumen en zona y descanso: su densidad); el calentamiento, de un nado suyo de esa zona.
+        suyos: c.repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === funcion.zona).map((x) => x.texto),
+        vecinos: c.repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === zonaDeTrabajoVecina(funcion.zona)).map((x) => x.texto),
         semilla: c.huecoId.charCodeAt(0),
       });
 
@@ -446,15 +438,21 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
         workoutId: e.workout_id,
         niveles: nivBib.get(e.workout_id!) ?? [],
       })),
-      ...deSuRepertorio.map((x, i) => ({
-        clave: `r:${x.clave}`,
-        origen: "repertorio" as const,
-        texto: x.texto,
-        zona: funcion.zona,
-        metros: medirEnSuNotacion(x.texto, funcion.zona).metros,
-        workoutId: null,
-        niveles: nivRep[i] ?? [],
-      })),
+      ...deSuRepertorio.map((x, i) => {
+        const m = medirEnSuNotacion(x.texto, funcion.zona);
+        const fuera = palabrasFueraDeSuGlosario(x.texto);
+        return {
+          clave: `r:${x.clave}`,
+          origen: "repertorio" as const,
+          texto: x.texto,
+          zona: funcion.zona,
+          // Lo que el lector no mide entero no se cuenta en metros.
+          metros: fuera.length > 0 && m.sinMedir.length > 0 ? null : m.metros,
+          workoutId: null,
+          niveles: nivRep[i] ?? [],
+          ...(fuera.length > 0 ? { fueraDeGlosario: fuera } : {}),
+        };
+      }),
       ...formas.map((f, i) => ({
         clave: `f:${f.formId}`,
         origen: "forma" as const,
@@ -621,6 +619,7 @@ export async function escribirYComprobar(
           piezas: piezasDe(p.original),
           metrosConMaterial: suyo.metrosConMaterial,
           rango,
+          enZona: p.funcion.zona === "Z1" ? null : { metros: metrosEnLaZona(p.original, p.funcion.zona), descansos: descansosEnLaZona(p.original, p.funcion.zona) },
           evitar: [p.original, ...p.evitar].slice(0, 12),
           fallo,
         },
@@ -653,16 +652,6 @@ export async function escribirYComprobar(
     error: `swim-pro no ha dado una de la función del hueco (${p.funcion.zona}, ${Math.round(p.funcion.metros)} m): ${fallo}. No la enseño (${costeUsd.toFixed(3)} $).`,
   };
 }
-
-/** Los metros en la zona del hueco de su nado (lo que la forma gratuita tiene que conservar). */
-function metrosEnZonaDe(texto: string, zona: string): number | null {
-  const p = parseWorkoutDescription(texto, "natacion");
-  if (!p.structure) return null;
-  const m = volumenPorZona(p.structure.steps ?? []).m.get(zona) ?? 0;
-  return m > 0 ? m : null;
-}
-
-
 
 /* ========================================================================== */
 /* Elegir y deshacer                                                            */

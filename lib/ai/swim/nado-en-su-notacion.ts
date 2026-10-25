@@ -52,6 +52,8 @@ export interface PedidoEnSuNotacion {
   rango: RangoDeSusNados;
   /** Lo que no puede repetir (lo ya propuesto y lo nadado ese día antes). */
   evitar: readonly string[];
+  /** En una zona de trabajo, su principal: metros en zona y sus descansos (s), innegociables. */
+  enZona?: { metros: number; descansos: readonly number[] } | null;
   /** Por qué falló el intento anterior (para el reintento). */
   fallo?: string | null;
 }
@@ -101,11 +103,15 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     "LO INNEGOCIABLE:",
     `- zona ${p.zona}: la de más metros${p.zona === "Z1" ? "; en suave TODO en Z1, también la técnica y los progresivos: nada escrito en Z2 ni por encima" : "; nada escrito por encima"};`,
     `- la sesión entera suma ${Math.round(p.metros)} m (±5 %): cuenta bien cada línea;`,
+    p.enZona && p.enZona.metros > 0
+      ? `- su principal en ${p.zona}: ${Math.round(p.enZona.metros)} m en ${p.zona} (±5 %)${p.enZona.descansos.length > 0 ? ` con SU descanso exacto, ${p.enZona.descansos.map((d) => `${d}"`).join("/")}, entre repeticiones` : ""}: la densidad es suya; puedes cambiar la forma (la distancia de cada repetición), no el descanso;`
+      : null,
     `- entre ${p.rango.bloques[0]} y ${p.rango.bloques[1]} bloques; ningún trozo de más de ${p.rango.trozoMaximo} m;`,
     p.metrosConMaterial > 0 ? `- unos ${Math.round(p.metrosConMaterial)} m con material (±25 %), pegado a la serie con su función; palas como mucho el ${Math.round(PALAS_MAXIMO * 100)} %;` : null,
     p.piezas.length > 0 ? `- de sus piezas (${p.piezas.join(", ")}), conserva al menos la mitad;` : null,
     "- respiración c3 sí, c5 alguna; ni c7 ni apneas; RESP solo en un trozo a crol: nunca con tubo, ni en braza, espalda o pies (PN);",
     "- un «PROG 1-N» entre repeticiones va en múltiplos de N: «8x25/10\" PROG 1-4», «6x50/10\" PROG 1-3» (no «8x50 PROG 1-3»).",
+    "- el reparto de dentro de una repetición suma su dosis: «8x50/10\" 25PMD-25Z1» (25+25 = 50); con «1- A 1- B», cada grupo es UNA repetición entera: «6x100/15\" 1- 25 REM-75 Z1 1- 100 Z1», nunca «1- 50 Z1» en 100.",
     "",
     `SUS NADOS DE ESTA FUNCIÓN (la misma estructura, piezas distintas: varía como él):\n${p.ejemplos.map((e, i) => `[${i + 1}] ${e}`).join("\n")}`,
     "",

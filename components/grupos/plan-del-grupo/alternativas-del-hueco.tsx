@@ -29,6 +29,26 @@ import {
 } from "@/app/(app)/athletes/grupos/alternativas-actions";
 
 const ROTULO = "text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
+
+/** Su texto, con las palabras que no son de su glosario marcadas (no se saben medir). */
+function ConSusPalabrasFuera({ texto, fuera }: { texto: string; fuera?: string[] }) {
+  if (!fuera || fuera.length === 0) return <>{texto}</>;
+  const marcadas = new Set(fuera);
+  return (
+    <>
+      {texto.split(/([A-Za-zÁÉÍÓÚÑáéíóúñ]+)/).map((t, i) =>
+        marcadas.has(t) ? (
+          <span key={i} data-fuera-de-glosario className="text-amber-700 underline decoration-dotted dark:text-amber-300">
+            {t}
+          </span>
+        ) : (
+          t
+        ),
+      )}
+    </>
+  );
+}
+
 const ORIGEN: Record<Alternativa["origen"], string> = { biblioteca: "Biblioteca", forma: "Forma", "swim-pro": "swim-pro", repertorio: "TP" };
 
 function dolares(x: number | null | undefined): string {
@@ -182,7 +202,9 @@ export function AlternativasDelHueco({
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setElegida(a.clave)}
               >
                 <TableCell className="px-2 py-1.5 align-top">{ORIGEN[a.origen]}</TableCell>
-                <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-mono">{a.texto}</TableCell>
+                <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-mono">
+                  <ConSusPalabrasFuera texto={a.texto} fuera={a.fueraDeGlosario} />
+                </TableCell>
                 <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
                   {esNado ? (a.metros ? Math.round(a.metros) : "—") : a.duracionS ? `${Math.round(a.duracionS / 60)}′` : "—"}
                 </TableCell>

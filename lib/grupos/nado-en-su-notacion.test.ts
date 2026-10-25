@@ -2,10 +2,14 @@ import { describe, expect, it } from "vitest";
 
 import {
   aSusMetros,
+  calentamientoDeSuRepertorio,
   comprobarEnSuNotacion,
+  densidadQueNoSeConserva,
+  formasConSuDensidad,
   escalarEnSuNotacion,
   medirEnSuNotacion,
   mismaFuncionEnSuNotacion,
+  nadoPorNivel,
   palabrasFueraDeSuGlosario,
   RANGO_POR_DEFECTO,
   rangoDeSusNados,
@@ -88,11 +92,75 @@ describe("rangoDeSusNados y mismaFuncionEnSuNotacion", () => {
   });
 });
 
-describe("el volumen en su zona de trabajo es innegociable", () => {
-  it("1.400 m en Z3 donde él tiene 1.000 no pasa; 1.100 sí", () => {
-    const ctx = { funcion: { zona: "Z3", metros: 2500 }, original: `Nado 2.500 m: 10x100 Z3 r20"`, rango: RANGO_POR_DEFECTO };
-    const mas = `2x100/15" AL Z1\n8x50/15" 25REM-25Z1\n4x50/10" PULL TUBO Z1\n7x200/20" Z3\n3x100/15" Z1`;
-    expect(comprobarEnSuNotacion(mas, ctx).join(" ")).toMatch(/1400 m en Z3/);
-    expect(comprobarEnSuNotacion(mas.replace("7x200/20\" Z3", "11x100/20\" Z3").replace("3x100/15\" Z1", "6x100/15\" Z1"), ctx).join(" ")).not.toMatch(/en Z3 y los suyos/);
+describe("la densidad de su principal es innegociable en una zona de trabajo", () => {
+  const ORIGINAL_Z3 = `Nado 2.500 m: 10x100 Z3 r20"`;
+  it("su descanso exacto y su volumen en zona ±5 %: «11x100/15\"» no; «5x200/20\"» sí", () => {
+    expect(densidadQueNoSeConserva(`11x100/20" Z3`, ORIGINAL_Z3, "Z3")).toMatch(/1100 m en Z3/);
+    expect(densidadQueNoSeConserva(`10x100/15" Z3`, ORIGINAL_Z3, "Z3")).toMatch(/descansa 15" en Z3 y el suyo es 20"/);
+    expect(densidadQueNoSeConserva(`5x200/20" Z3`, ORIGINAL_Z3, "Z3")).toBeNull();
+    expect(densidadQueNoSeConserva(`8x100/15" Z1`, `8x100/10" Z1`, "Z1")).toBeNull();
+  });
+  it("comprobarEnSuNotacion lo tumba, como el reparto que no cuadra", () => {
+    const ctx = { funcion: { zona: "Z3", metros: 2500 }, original: ORIGINAL_Z3, rango: RANGO_POR_DEFECTO };
+    const base = `6x100/10" AL Z1\n8x50/15" 25REM-25Z1\n8x25/10" PROG 1-4\n10x100/20" Z3\n2x100/15" Z1\n100 Z1`;
+    expect(comprobarEnSuNotacion(base, ctx)).toEqual([]);
+    expect(comprobarEnSuNotacion(base.replace(`10x100/20" Z3`, `10x100/15" Z3`), ctx).join(" ")).toMatch(/descansa 15"/);
+    expect(comprobarEnSuNotacion(base.replace(`25REM-25Z1`, `1- 25 REM-25Z1 1- 25Z1`), ctx).join(" ")).toMatch(/el reparto no cuadra/);
+  });
+});
+
+describe("nadoPorNivel — todos sus bloques en proporción, sus ciclos enteros", () => {
+  const PESOS = new Map([[3, 0.74], [6, 0.92], [7, 1], [8, 1.07]]);
+  const LUNES_TP = `4x100/10" AL pa 1- M/ESP/BZ/CR 1- 25 SUB/50Z1 6x100/10" 1- 50 PN LAT C6 PAT/50 PROG 1- RESP C3-C5 8x50/10" prog 1-4 6x200/20"Z1 variado 200Z1`;
+  it("en su TP de una línea escala más de un bloque, y los niveles no salen iguales", () => {
+    const n = nadoPorNivel(LUNES_TP, { nivel: 7, pesos: PESOS, zona: "Z1", tolerancia: 0.02 });
+    const n3 = n.find((x) => x.nivel === 3)!.texto!;
+    expect(medirEnSuNotacion(n3).metros).toBeGreaterThan(2800 * 0.72);
+    expect(medirEnSuNotacion(n3).metros).toBeLessThan(2800 * 0.76);
+    // Cambia más de un bloque (no solo el primero) y sus rotaciones siguen pares, su PROG 1-4 en múltiplos de 4.
+    const cambian = n3.split(/(?=\b\d+x\d)/).filter((b, i) => b !== LUNES_TP.split(/(?=\b\d+x\d)/)[i]);
+    expect(cambian.length).toBeGreaterThan(1);
+    expect(n3).toMatch(/(^|\s)(2|4|6)x100\/10" AL pa 1-/);
+    expect(n3).toMatch(/(4|8)x50\/10" prog 1-4/);
+    const textos = n.filter((x) => x.texto).map((x) => x.texto);
+    expect(new Set(textos).size).toBe(textos.length);
+  });
+  it("una rotación de 10 solo va de 10 en 10: el nivel que no cabe sin romperla no la recibe", () => {
+    const solo = `10x75/10" 2- Z1 2- RESP 2- TCA 2- PN 2- PROG`;
+    const n = nadoPorNivel(solo, { nivel: 7, pesos: PESOS, zona: "Z1", tolerancia: 0.02 });
+    expect(n.find((x) => x.nivel === 3)!.texto).toBeNull();
+    expect(n.find((x) => x.nivel === 8)!.texto).toBeNull();
+  });
+});
+
+describe("las formas de Z3: su calentamiento, su densidad", () => {
+  const ORIGINAL_Z3 = `Nado 2.500 m: 10x100 Z3 r20"`;
+  const SUYOS = [`6x100/10" AL Z1 8x50/10" 25PMD-25Z1 4x50/10" PROG 1-4 10x100/20" Z3 200Z1`];
+  const args = { funcion: { zona: "Z3", metros: 2500 }, nivel: 7, objetivo: "desarrollo_activar", original: ORIGINAL_Z3, evitar: [ORIGINAL_Z3], sesionEntera: true, semilla: 1 };
+  it("el marco sale de un nado suyo de esa zona, en varias líneas, a los metros que faltan", () => {
+    expect(calentamientoDeSuRepertorio(SUYOS, { zona: "Z3", metros: 1500, trozoMaximo: 400, semilla: 0 })).toEqual({
+      antes: [`7x100/10" AL Z1`, `8x50/10" 25PMD-25Z1`, `4x50/10" PROG 1-4`],
+      despues: [`200Z1`],
+    });
+  });
+  it("con sus «------», el primer tramo es el calentamiento (no lo que va detrás de la serie)", () => {
+    const z4 = `8x75/10" 3- Z1 1- PROG Z2 8x50/10" 1- PN tabla 1- Z1 8x25/10" PROG 1-4 ---------- 800 Z4 100 Z1 2x400/20" BR PAZ4 100 Z1 4x200/15" 100 Z1 ----------`;
+    expect(calentamientoDeSuRepertorio([z4], { zona: "Z3", metros: 1500, trozoMaximo: 400, semilla: 0 })).toEqual({
+      antes: [`8x75/10" 3- Z1 1- PROG Z2`, `12x50/10" 1- PN tabla 1- Z1`, `12x25/10" PROG 1-4`],
+      despues: [],
+    });
+  });
+  it("sin nados suyos, el de su notación: varias líneas, ningún trozo de 1100; siempre con su descanso y sus metros en zona", () => {
+    for (const suyos of [[], SUYOS]) {
+      const formas = formasConSuDensidad({ ...args, suyos });
+      expect(formas.length).toBeGreaterThan(0);
+      for (const f of formas) {
+        const m = medirEnSuNotacion(f.texto, "Z3");
+        expect(m.metros).toBe(2500);
+        expect(m.trozoMaximo).toBeLessThanOrEqual(400);
+        expect(f.texto.split("\n").length).toBeGreaterThanOrEqual(4);
+        expect(densidadQueNoSeConserva(f.texto, ORIGINAL_Z3, "Z3")).toBeNull();
+      }
+    }
   });
 });
