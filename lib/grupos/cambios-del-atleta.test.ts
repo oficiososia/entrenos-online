@@ -52,6 +52,17 @@ describe("guardar sin cambiar nada no es un cambio individual (hayDiferencia)", 
   it("una foto antigua sin calentamiento no cuenta como cambio de calentamiento", () => {
     expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: { ...SERIES_MARTES, calentamiento: null } })).toBe(false);
   });
+  it("otra duración u otra distancia: sí, y la frase lo dice; una foto antigua sin ellas no cuenta", () => {
+    const antes = { ...SERIES_MARTES, duracionS: 3600, distanciaM: 10000 };
+    const masLarga = { ...antes, duracionS: 4500 };
+    const masLejos = { ...antes, distanciaM: 12000 };
+    expect(hayDiferencia({ tipo: "cambiado", antes, despues: masLarga })).toBe(true);
+    expect(hayDiferencia({ tipo: "cambiado", antes, despues: masLejos })).toBe(true);
+    expect(hayDiferencia({ tipo: "cambiado", antes, despues: { ...antes } })).toBe(false);
+    expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: masLarga })).toBe(false);
+    expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues: masLarga })).toBe("Luis · mar · duración");
+    expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues: masLejos })).toBe("Luis · mar · distancia");
+  });
 });
 
 describe("registrar sin perder lo que tenía el grupo", () => {

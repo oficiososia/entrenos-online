@@ -374,3 +374,47 @@ describe("huecos del SUBGRUPO de una carrera («solo para los que van a X»)", (
     expect(resumirAplicacion(planes).frase).toMatch(/1 hueco de un subgrupo no le toca a quien no va/);
   });
 });
+
+describe("la HORA del hueco llega a cada atleta (group_plan_slots.scheduled_time)", () => {
+  // La base sirve `time` con segundos.
+  const A_LAS_7 = { ...SERIES_MARTES, hora: "07:30:00" };
+
+  it("al crear, la fila lleva la hora del hueco", () => {
+    const p = planificarAtleta(entrada({ huecos: [A_LAS_7] }), atleta());
+    expect(p.acciones[0]).toMatchObject({ tipo: "crear", hora: "07:30" });
+  });
+
+  it("sin hora en el hueco, la acción no lleva ninguna", () => {
+    const p = planificarAtleta(entrada({ huecos: [SERIES_MARTES] }), atleta());
+    expect(p.acciones[0]).toMatchObject({ tipo: "crear", hora: null });
+  });
+
+  it("el grupo cambió la hora (revisión 2): se reemplaza con la nueva", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [{ ...A_LAS_7, revision: 2, hora: "18:00:00" }] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", hora: "07:30:00" })] }),
+    );
+    expect(p.acciones[0]).toMatchObject({ tipo: "reemplazar", assignmentId: "a1", hora: "18:00" });
+  });
+
+  it("una fila que se aplicó sin la hora del hueco no está al día: se reemplaza para llevarla", () => {
+    const p = planificarAtleta(
+      entrada({ huecos: [A_LAS_7] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", hora: null })] }),
+    );
+    expect(p.acciones[0]).toMatchObject({ tipo: "reemplazar", hora: "07:30" });
+  });
+
+  it("con la misma hora, nada; y un hueco sin hora no le quita la suya", () => {
+    const igual = planificarAtleta(
+      entrada({ huecos: [A_LAS_7] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", hora: "07:30:00" })] }),
+    );
+    expect(igual.acciones[0]).toMatchObject({ tipo: "sin_cambio" });
+    const suya = planificarAtleta(
+      entrada({ huecos: [SERIES_MARTES] }),
+      atleta({ filas: [fila({ id: "a1", fecha: "2026-10-20", hora: "06:00:00" })] }),
+    );
+    expect(suya.acciones[0]).toMatchObject({ tipo: "sin_cambio" });
+  });
+});

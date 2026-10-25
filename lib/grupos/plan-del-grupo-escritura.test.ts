@@ -2,11 +2,16 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   antesDeTocarFila,
+  cambioDeReemplazar,
   desvincularDelPlanDelGrupo,
+  filaDeCrear,
   ponerHueco,
   registrarCambioIndividual,
   type FilaDelGrupoAntes,
 } from "./plan-del-grupo-escritura";
+import { planificarAtleta, type AtletaParaAplicar } from "./aplicar-plan";
+import { esCambioIndividual } from "./cambios-del-atleta";
+import type { HuecoDelGrupo } from "./hueco";
 
 /**
  * Las escrituras que tocan al ATLETA desde fuera del plan del grupo: el gancho
@@ -101,6 +106,8 @@ describe("antesDeTocarFila — ¿esta fila es del grupo?", () => {
         zona: "Z5",
         calentamiento: null,
         vueltaACalma: null,
+        duracionS: null,
+        distanciaM: null,
       },
     });
   });
@@ -258,5 +265,161 @@ describe("ponerHueco — con el catálogo ya leído no lo relee", () => {
     // (el cliente falso no sabe paginar el catálogo: basta con ver que lo pide)
     await ponerHueco(sin.client as never, { planId: "plan", microcycleId: "mc", dia: 2, workoutId: 501 }).catch(() => null);
     expect(sin.log.some((c) => c.tabla === "zones")).toBe(true);
+  });
+});
+
+/**
+ * La duración o la distancia cambiadas A MANO en un atleta (el modal del
+ * entreno, `updateAssignment`) son un cambio individual como los demás: se
+ * registran y «Aplicar» las respeta. Antes no se registraban y el siguiente
+ * «Aplicar» las pisaba con la pedida del hueco.
+ */
+describe("la duración y la distancia a mano: un cambio individual que «Aplicar» no pisa", () => {
+  const SEMANA = "2026-10-19";
+  const HUECO: HuecoDelGrupo = {
+    id: "h1",
+    microcycleId: "g-s2",
+    weekStart: SEMANA,
+    dia: 2,
+    orden: 0,
+    hora: null,
+    disciplina: "carrera",
+    zona: "Z5",
+    familyId: null,
+    peldano: null,
+    workoutId: 702,
+    nivelRef: 5,
+    titulo: null,
+    fijado: true,
+    notas: null,
+    revision: 3,
+    borrado: false,
+    duracionPedidaS: 3600,
+    distanciaPedidaM: 10000,
+  };
+  // Lo que le llegó del grupo: la pedida del hueco.
+  const DEL_GRUPO: FilaDelGrupoAntes = {
+    ...ANTES,
+    foto: { ...ANTES.foto, calentamiento: null, vueltaACalma: null, duracionS: 3600, distanciaM: 10000 },
+  };
+
+  function filaAhora(duracion: number, distancia: number) {
+    return {
+      scheduled_date: "2026-10-20",
+      workout_id: 702,
+      custom_description: null,
+      override_warmup_session_id: null,
+      override_cooldown_session_id: null,
+      planned_duration_s: duracion,
+      planned_distance_m: distancia,
+      workouts: { description: "Series 6×1000" },
+    };
+  }
+
+  /** «Aplicar» para Luis con su fila (la duración y la distancia que tiene) y sus overrides. */
+  function aplicar(duracion: number, distancia: number, overrides: AtletaParaAplicar["overrides"]) {
+    return planificarAtleta(
+      {
+        huecos: [HUECO],
+        semanasDelGrupo: [{ id: "g-s2", weekStart: SEMANA, descarga: false }],
+        atletas: [],
+        index: [],
+        niveles: { levelIdByN: new Map(), nByLevelId: new Map() },
+        hoy: "2026-10-14",
+      },
+      {
+        athleteId: "luis",
+        nombre: "Luis",
+        semanas: [{ id: "l-s2", weekStart: SEMANA, descarga: false }],
+        niveles: { carrera: 5 },
+        nivelPorDefecto: 5,
+        diasDisponibles: null,
+        filas: [
+          {
+            id: "a1",
+            fecha: "2026-10-20",
+            microcycleId: "l-s2",
+            disciplina: "carrera",
+            zona: "Z5",
+            workoutId: 702,
+            titulo: null,
+            status: "planned",
+            groupSlotId: "h1",
+            groupSlotRevision: 3,
+            duracionS: duracion,
+            distanciaM: distancia,
+          },
+        ],
+        overrides,
+        carreras: [],
+      },
+    ).acciones;
+  }
+
+  it("sin registrar el cambio, «Aplicar» le devuelve la duración del hueco (el pisado)", () => {
+    const [a] = aplicar(4500, 10000, []);
+    expect(a).toMatchObject({ tipo: "reemplazar", duracionS: 3600 });
+  });
+
+  it("cambiar solo la duración registra el cambio y «Aplicar» lo respeta", async () => {
+    const { client, log } = falso((c) => (c.tabla === "workout_assignments" ? { data: filaAhora(4500, 10000) } : { data: null }));
+    await registrarCambioIndividual(client, DEL_GRUPO, "editar");
+    const up = log.find((c) => c.op === "upsert");
+    expect(up?.valor).toMatchObject({ tipo: "cambiado", antes: { duracionS: 3600 }, despues: { duracionS: 4500 } });
+    const v = up!.valor as { slot_id: string; tipo: "cambiado"; assignment_id: string; revision_vista: number };
+    const [a] = aplicar(4500, 10000, [{ slotId: v.slot_id, tipo: v.tipo, assignmentId: v.assignment_id, revisionVista: v.revision_vista }]);
+    expect(a?.tipo).toBe("respetado");
+  });
+
+  it("cambiar solo la distancia, igual", async () => {
+    const { client, log } = falso((c) => (c.tabla === "workout_assignments" ? { data: filaAhora(3600, 12000) } : { data: null }));
+    await registrarCambioIndividual(client, DEL_GRUPO, "editar");
+    expect(log.find((c) => c.op === "upsert")?.valor).toMatchObject({ tipo: "cambiado", despues: { distanciaM: 12000 } });
+  });
+
+  it("guardar la misma duración y distancia no es un cambio", async () => {
+    const { client, log } = falso((c) => (c.tabla === "workout_assignments" ? { data: filaAhora(3600, 10000) } : { data: null }));
+    await registrarCambioIndividual(client, DEL_GRUPO, "editar");
+    expect(log.some((c) => c.op === "upsert")).toBe(false);
+  });
+
+  it("«Aplicar» escribe la HORA del hueco en la fila del atleta (crear y reemplazar)", () => {
+    const conHora = { ...HUECO, fijado: true, hora: "07:30:00" };
+    const crear = planificarAtleta(
+      {
+        huecos: [conHora],
+        semanasDelGrupo: [{ id: "g-s2", weekStart: SEMANA, descarga: false }],
+        atletas: [],
+        index: [],
+        niveles: { levelIdByN: new Map(), nByLevelId: new Map() },
+        hoy: "2026-10-14",
+      },
+      {
+        athleteId: "luis",
+        nombre: "Luis",
+        semanas: [{ id: "l-s2", weekStart: SEMANA, descarga: false }],
+        niveles: {},
+        nivelPorDefecto: 5,
+        diasDisponibles: null,
+        filas: [],
+        overrides: [],
+        carreras: [],
+      },
+    ).acciones[0]!;
+    expect(crear.tipo).toBe("crear");
+    expect(filaDeCrear(crear as never, "l-s2", "app-1", true)).toMatchObject({ scheduled_time: "07:30", group_slot_id: "h1" });
+    const [reemplazo] = aplicar(4500, 10000, []);
+    // Sin hora en el hueco, el reemplazo no toca la que tenga.
+    expect(cambioDeReemplazar(reemplazo as never, "l-s2", "app-1", true)).not.toHaveProperty("scheduled_time");
+    expect(cambioDeReemplazar({ ...(reemplazo as object), hora: "18:00" } as never, "l-s2", "app-1", true)).toMatchObject({
+      scheduled_time: "18:00",
+    });
+  });
+
+  it("updateAssignment registra la duración y la distancia; la hora, el estado y el feedback no", () => {
+    expect(esCambioIndividual({ planned_duration_s: 4500 })).toBe(true);
+    expect(esCambioIndividual({ planned_distance_m: 12000 })).toBe(true);
+    expect(esCambioIndividual({ override_warmup_session_id: "cal-1" })).toBe(true);
+    expect(esCambioIndividual({ scheduled_time: "07:00", status: "completed", athlete_feedback: "bien" })).toBe(false);
   });
 });

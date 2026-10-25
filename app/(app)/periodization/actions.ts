@@ -85,6 +85,7 @@ import {
 } from "@/lib/periodization/duplicar-semanas";
 import type { EscalerasParaElegir } from "@/lib/periodization/proyectar-semana";
 import { conLote, planDeLaSemana } from "@/lib/periodization/lotes-deshacer";
+import { esCambioIndividual } from "@/lib/grupos/cambios-del-atleta";
 import { antesDeTocarFila, registrarCambioIndividual } from "@/lib/grupos/plan-del-grupo-escritura";
 
 export type ActionResult<T = void> =
@@ -1119,13 +1120,11 @@ export async function updateAssignment(
       parsed.data.planned_distance_m == null ? null : Math.round(parsed.data.planned_distance_m);
   }
 
-  // Cambiar el calentamiento o la vuelta a la calma de una sesión que viene
-  // del plan del grupo es un cambio individual (D3): se registra. Marcarla
-  // hecha/saltada, el feedback o la hora no lo son.
-  const tocaElEntreno =
-    parsed.data.override_warmup_session_id !== undefined ||
-    parsed.data.override_cooldown_session_id !== undefined;
-  const delGrupo = tocaElEntreno ? await antesDeTocarFila(supabase, id) : null;
+  // Cambiar el calentamiento, la vuelta a la calma, la duración o la
+  // distancia de una sesión que viene del plan del grupo es un cambio
+  // individual (D3): se registra y «Aplicar» lo respeta. Marcarla
+  // hecha/saltada, el feedback o la hora no lo son (`esCambioIndividual`).
+  const delGrupo = esCambioIndividual(parsed.data) ? await antesDeTocarFila(supabase, id) : null;
 
   const { data: updated, error } = await supabase
     .from("workout_assignments")
