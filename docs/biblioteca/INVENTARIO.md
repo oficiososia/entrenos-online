@@ -5,14 +5,14 @@
 
 # Inventario del dominio de biblioteca
 
-> **Documento generado.** Lo escribe `scripts/eval/inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-10-24**.
+> **Documento generado.** Lo escribe `scripts/eval/inventario-biblioteca.ts` leyendo el código, no una persona recordando. Última pasada: **2026-10-25**.
 >
 > El «qué es» de cada export sale de **su propio docblock**. Si el export no tiene docblock, aquí pone *sin documentar* — no se inventa una descripción.
 >
 > El «por qué» —las decisiones de doctrina y su procedencia— vive en [`README.md`](./README.md), que sí está escrito a mano y es corto a propósito.
 
 > [!IMPORTANT]
-> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-10-24** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
+> **Un «sin llamante» CADUCA.** Todo lo que dice este documento es cierto **el 2026-10-25** y puede dejar de serlo mañana, porque basta con que alguien enchufe la pieza.
 >
 > No es hipotético: `lib/ai/cell-matrix-generator.ts` figuraba sin llamante y se enchufó el 2026-08-19 (lo importó `cell-matrix-write-actions.ts`). Si se hubiera borrado entonces por «no lo usa nadie», se habría tirado el generador de la rejilla de entonces; se retiró con ella el 2026-10-15, por decisión suya y con su sustituta montada.
 >
@@ -24,22 +24,22 @@
 
 | | |
 |---|---:|
-| Módulos (sin contar ficheros de test) | **247** |
-| Exports públicos | **1674** |
-| Con docblock propio | 1016 (61 %) |
-| Sin ningún llamante (bruto) | 515 |
+| Módulos (sin contar ficheros de test) | **252** |
+| Exports públicos | **1742** |
+| Con docblock propio | 1071 (61 %) |
+| Sin ningún llamante (bruto) | 523 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
-| · de esos, solo exportados de más (se usan dentro) | 115 |
-| · de esos, tipos e interfaces que nadie importa | 395 |
-| **Solo los llaman tests o `scripts/`** | **188** |
-| Módulos que no alcanza ninguna ruta de Next | 10 |
+| · de esos, solo exportados de más (se usan dentro) | 119 |
+| · de esos, tipos e interfaces que nadie importa | 399 |
+| **Solo los llaman tests o `scripts/`** | **191** |
+| Módulos que no alcanza ninguna ruta de Next | 9 |
 
 Por carpeta:
 
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
-| `lib/library` | Catálogo y piezas | 90 | 840 | 4 | 114 |
-| `lib/workouts` | Modelo de entreno compartido | 52 | 417 | 1 | 45 |
+| `lib/library` | Catálogo y piezas | 90 | 848 | 4 | 111 |
+| `lib/workouts` | Modelo de entreno compartido | 57 | 477 | 1 | 51 |
 | `lib/strength` | Catálogo de gimnasio | 5 | 83 | 0 | 13 |
 | `components/library` | Pantallas | 58 | 139 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 195 | 0 | 5 |
@@ -83,11 +83,11 @@ Nadie los ha mirado uno a uno. **No dan permiso para borrar**: hasta que alguien
 
 ### El ruido conocido (aquí abajo para que no tape lo de arriba)
 
-**Exportados de más (115).** Nadie los importa, pero sí se usan dentro de su propio fichero: quitarles el `export` no cambia nada de lo que hace la app. Limpieza cosmética, no hallazgo.
+**Exportados de más (119).** Nadie los importa, pero sí se usan dentro de su propio fichero: quitarles el `export` no cambia nada de lo que hace la app. Limpieza cosmética, no hallazgo.
 
-`BAJADAS_MAXIMAS` <sub>lib/library/pedido/buscar-queries.ts</sub> · `BANDAS_DE_DOSIS` <sub>lib/library/pedido/buscar.ts</sub> · `BANDA_DE_DESCARGA` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `BRICK_HARDNESS_BUMP` <sub>lib/workouts/brick-split.ts</sub> · `CAMBIOS_FRACCION_MAXIMA` <sub>lib/library/pedido/verificar.ts</sub> · `CAMBIO_DEL_2026_08_19` <sub>lib/library/warmup-variants.ts</sub> · `CAMBIO_MINIMO_RELATIVO` <sub>lib/workouts/escalado-nivel.ts</sub> · `COACH_SLOTS` <sub>lib/strength/session-plan.ts</sub> · `COBERTURA_MINIMA_BAJAR_DOSIS` <sub>lib/workouts/escalado-nivel.ts</sub> · `COPY_MARKER_PREFIX` <sub>lib/library/piece-provenance.ts</sub> · `CORTE_DE_PIEZA_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `ConfidenceMark` <sub>components/library/progression-semantics-view.tsx</sub> · `DEFAULT_DISC` <sub>lib/library/queries.ts</sub> · `DEFAULT_TIPO` <sub>lib/library/queries.ts</sub> · `DirectionIcon` <sub>components/library/progression-semantics-view.tsx</sub> · `ESQUEMA_CATALOGO` <sub>lib/library/bd-catalogo-pglite.ts</sub> · `ETIQUETA_DE_VARIANTE` <sub>lib/library/warmup-variants.ts</sub> · `GRANO_DEL_MARCO_M` <sub>lib/library/pedido/marco.ts</sub> · `GRID_DOCTRINE` <sub>lib/workouts/grid-autofill.ts</sub> · `GYM_FOTOS_POR_CONFIRMAR` <sub>lib/strength/gym-screen.ts</sub> · `GYM_QUIEN_ELIGE` <sub>lib/strength/gym-screen.ts</sub> · `GYM_SIN_FOTO_A_PROPOSITO` <sub>lib/strength/gym-screen.ts</sub> · `HORQUILLA_DE_DESCANSO_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `HORQUILLA_ENTRE_BLOQUES_M` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `HORQUILLA_ENTRE_BLOQUES_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `LARGO_MAXIMO_DE_LINEA` <sub>lib/workouts/marco-editado.ts</sub> · `LAST_LOW_RUNG` <sub>lib/library/nado-z6-ladder-law.ts</sub> · `LINEAS_MAXIMAS_DEL_MARCO` <sub>lib/workouts/marco-editado.ts</sub> · `MARGEN_DE_DUREZA` <sub>lib/library/pedido/dureza.ts</sub> · `MARGEN_DE_VOLUMEN` <sub>lib/library/pedido/dureza.ts</sub> · `MAX_REPS` <sub>lib/library/nado-z6-ladder-law.ts</sub> · `METROS_MAXIMOS_POR_EJERCICIO` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `METROS_MINIMOS_POR_EJERCICIO` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `MIGRACION_MARCO_EDITADO` <sub>lib/workouts/marco-editado-queries.ts</sub> · `MIGRACION_SEGUNDO_BLOQUE` <sub>lib/library/segundo-bloque.ts</sub> · `MOTIVO_DESCARTE_LABEL` <sub>components/library/warmup-series-list.tsx</sub> · `NADO_Z6_MAX_BOUT_M` <sub>lib/library/nado-z6-ladder-law.ts</sub> · `NIVELES` <sub>lib/workouts/tp-import-plan.ts</sub> · `NOTA_SESION_SIN_TEXTO` <sub>lib/workouts/sesion-sin-texto.ts</sub> · `N_MINIMO_DE_HORQUILLA` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `OBJECTIVE_CODES` <sub>lib/library/queries.ts</sub> · `OBJECTIVE_LABELS` <sub>lib/library/types.ts</sub> · `ORIGEN_DE_LO_GUARDADO` <sub>lib/library/pedido/guardar.ts</sub> · `PALABRAS_DE_ZONA` <sub>lib/library/pedido/leer-pedido.ts</sub> · `PAPELES_CALENTAMIENTO` <sub>lib/library/warmup-checks.ts</sub> · `PARAMETROS_DE_ESCALERA` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `PARA_QUE` <sub>lib/library/warmup-variants.ts</sub> · `PARTE_DEL_RESTO_ANTES` <sub>lib/library/pedido/marco.ts</sub> · `PELDANOS` <sub>lib/workouts/tp-import-plan.ts</sub> · `PESO_DE_LA_FORMA_EMBEBIDA` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `PISCINA_M` <sub>lib/workouts/ley-dura.ts</sub> · `RECUPERACION_ENTRE_SERIES_MAXIMA` <sub>lib/workouts/ley-dura.ts</sub> · `REPETICIONES_SUELTAS_M` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `REP_LARGA_S` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `SIBLING_VOLUME_TOLERANCE_RATIO` <sub>lib/library/hanging-alternatives.ts</sub> · `STRENGTH_EQUIPMENT` <sub>lib/strength/catalog.ts</sub> · `STRENGTH_SESSION_FORMATS` <sub>lib/strength/session-plan.ts</sub> · `STRENGTH_SLOTS` <sub>lib/strength/session-plan.ts</sub> · `TECHO_NADO_M` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `TECHO_Z3_S` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `TOLERANCIA_DE_DURACION` <sub>lib/library/pedido/marco.ts</sub> · `VALID_ZONE_CODES` <sub>lib/library/queries.ts</sub> · `ZONA_AJENA_MINIMA_DE_TRABAJO` <sub>lib/workouts/hardness.ts</sub> · `ZONA_DEL_SUAVE` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `ZONA_MINIMA` <sub>lib/library/pedido/dureza.ts</sub> · `ZONA_SALTO_FINO` <sub>lib/workouts/escalado-nivel.ts</sub> · `assignmentToZwoInput` <sub>lib/workouts/zwo-assignment.ts</sub> · `bandaDeMetros` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `candidatosDeMinutos` <sub>lib/workouts/rescale-notation.ts</sub> · `cellHref` <sub>components/library/catalog-map.tsx</sub> · `corteDePieza` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `delRepertorio` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `ejerciciosDeLaSesion` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `ejerciciosParaLasCarencias` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `elegirDosis` <sub>lib/library/derivar-nivel.ts</sub> · `esPieza` <sub>lib/library/queries.ts</sub> · `escanearNumeros` <sub>lib/workouts/sesion-leida.ts</sub> · `escribirNumero` <sub>lib/workouts/sesion-leida.ts</sub> · `generadorConSemilla` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `getTransitionSessionsRaw` <sub>lib/library/transitions-queries.ts</sub> · `getUserSessionsRaw` <sub>lib/library/queries.ts</sub> · `granoQueManda` <sub>lib/library/derivar-nivel.ts</sub> · `granoSuyo` <sub>lib/library/derivar-nivel.ts</sub> · `gruposDeUnaSola` <sub>lib/workouts/ley-dura.ts</sub> · `leerCandidatos` <sub>lib/library/pedido/buscar-queries.ts</sub> · `leerCoordenadaDelTitulo` <sub>lib/workouts/import-trainingpeaks.ts</sub> · `leerElPedido` <sub>lib/library/pedido/pedir.ts</sub> · `mismasLineas` <sub>lib/workouts/marco-editado.ts</sub> · `muestraDelNivel` <sub>lib/library/catalog-map.ts</sub> · `newSeriesKey` <sub>components/library/piece-series-editor.tsx</sub> · `nombrePapel` <sub>lib/library/warmup-checks.ts</sub> · `notacionDeRodaje` <sub>lib/workouts/sesion-sin-texto.ts</sub> · `pasoEn` <sub>lib/workouts/sesion-leida.ts</sub> · `pesosDeNivel` <sub>lib/library/derivar/diez-niveles.ts</sub> · `progressionSchema` <sub>lib/workouts/structure.ts</sub> · `repertorioDeDescansoM` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `repeticionesSueltas` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `resumenDeLoConstante` <sub>components/library/block-ladder-view.tsx</sub> · `stepSchema` <sub>lib/workouts/structure.ts</sub> · `stepTypeSchema` <sub>lib/workouts/structure.ts</sub> · `structureToPlainText` <sub>components/library/block-ladder-view.tsx</sub> · `suyosDeLaCelda` <sub>lib/library/pedido/pedir.ts</sub> · `swimEquipmentSchema` <sub>lib/workouts/structure.ts</sub> · `swimModeSchema` <sub>lib/workouts/structure.ts</sub> · `swimStrokeSchema` <sub>lib/workouts/structure.ts</sub> · `targetSchema` <sub>lib/workouts/structure.ts</sub> · `timePieces` <sub>lib/workouts/segmentar-sesion.ts</sub> · `toleranciaDelDescanso` <sub>lib/library/pedido/serie.ts</sub> · `unirFilasDeLaHoja` <sub>lib/library/segundo-bloque.ts</sub> · `veredictoDe` <sub>components/library/warmup-checks-list.tsx</sub> · `violacionesDeLasSalidas` <sub>lib/library/pedido/verificar.ts</sub> · `zonaPicoDeTextos` <sub>lib/workouts/escalado-nivel.ts</sub> · `zonaQueJuzga` <sub>lib/library/reparto-calentamientos.ts</sub> · `zonasDelPeldano` <sub>components/library/block-ladder-view.tsx</sub> · `zonesIn` <sub>lib/workouts/segmentar-sesion.ts</sub>
+`BAJADAS_MAXIMAS` <sub>lib/library/pedido/buscar-queries.ts</sub> · `BANDAS_DE_DOSIS` <sub>lib/library/pedido/buscar.ts</sub> · `BANDA_DE_DESCARGA` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `BRICK_HARDNESS_BUMP` <sub>lib/workouts/brick-split.ts</sub> · `CAMBIOS_FRACCION_MAXIMA` <sub>lib/library/pedido/verificar.ts</sub> · `CAMBIO_DEL_2026_08_19` <sub>lib/library/warmup-variants.ts</sub> · `CAMBIO_MINIMO_RELATIVO` <sub>lib/workouts/escalado-nivel.ts</sub> · `COACH_SLOTS` <sub>lib/strength/session-plan.ts</sub> · `COBERTURA_MINIMA_BAJAR_DOSIS` <sub>lib/workouts/escalado-nivel.ts</sub> · `COPY_MARKER_PREFIX` <sub>lib/library/piece-provenance.ts</sub> · `CORTE_DE_PIEZA_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `ConfidenceMark` <sub>components/library/progression-semantics-view.tsx</sub> · `DEFAULT_DISC` <sub>lib/library/queries.ts</sub> · `DEFAULT_TIPO` <sub>lib/library/queries.ts</sub> · `DirectionIcon` <sub>components/library/progression-semantics-view.tsx</sub> · `ESQUEMA_CATALOGO` <sub>lib/library/bd-catalogo-pglite.ts</sub> · `ETIQUETA_DE_VARIANTE` <sub>lib/library/warmup-variants.ts</sub> · `GRANO_DEL_AJUSTE_M` <sub>lib/workouts/marco-del-entreno.ts</sub> · `GRANO_DEL_AJUSTE_S` <sub>lib/workouts/marco-del-entreno.ts</sub> · `GRID_DOCTRINE` <sub>lib/workouts/grid-autofill.ts</sub> · `GYM_FOTOS_POR_CONFIRMAR` <sub>lib/strength/gym-screen.ts</sub> · `GYM_QUIEN_ELIGE` <sub>lib/strength/gym-screen.ts</sub> · `GYM_SIN_FOTO_A_PROPOSITO` <sub>lib/strength/gym-screen.ts</sub> · `HORQUILLA_DE_DESCANSO_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `HORQUILLA_ENTRE_BLOQUES_M` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `HORQUILLA_ENTRE_BLOQUES_S` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `LARGO_MAXIMO_DE_LINEA` <sub>lib/workouts/marco-editado.ts</sub> · `LAST_LOW_RUNG` <sub>lib/library/nado-z6-ladder-law.ts</sub> · `LINEAS_MAXIMAS_DEL_MARCO` <sub>lib/workouts/marco-editado.ts</sub> · `MARGEN_DE_DUREZA` <sub>lib/library/pedido/dureza.ts</sub> · `MARGEN_DE_VOLUMEN` <sub>lib/library/pedido/dureza.ts</sub> · `METROS_MAXIMOS_POR_EJERCICIO` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `METROS_MINIMOS_POR_EJERCICIO` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `MIGRACION_MARCO_EDITADO` <sub>lib/workouts/marco-editado-queries.ts</sub> · `MIGRACION_SEGUNDO_BLOQUE` <sub>lib/library/segundo-bloque.ts</sub> · `MOTIVO_DESCARTE_LABEL` <sub>components/library/warmup-series-list.tsx</sub> · `NADO_Z6_MAX_BOUT_M` <sub>lib/library/nado-z6-ladder-law.ts</sub> · `NIVELES` <sub>lib/workouts/tp-import-plan.ts</sub> · `NOTA_SESION_SIN_TEXTO` <sub>lib/workouts/sesion-sin-texto.ts</sub> · `N_MINIMO_DE_HORQUILLA` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `OBJECTIVE_CODES` <sub>lib/library/queries.ts</sub> · `OBJECTIVE_LABELS` <sub>lib/library/types.ts</sub> · `ORIGEN_DE_LO_GUARDADO` <sub>lib/library/pedido/guardar.ts</sub> · `PALABRAS_DE_ZONA` <sub>lib/library/pedido/leer-pedido.ts</sub> · `PAPELES_CALENTAMIENTO` <sub>lib/library/warmup-checks.ts</sub> · `PARAMETROS_DE_ESCALERA` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `PARA_QUE` <sub>lib/library/warmup-variants.ts</sub> · `PELDANOS` <sub>lib/workouts/tp-import-plan.ts</sub> · `PESO_DE_LA_FORMA_EMBEBIDA` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `PISCINA_M` <sub>lib/workouts/ley-dura.ts</sub> · `RECUPERACION_ENTRE_SERIES_MAXIMA` <sub>lib/workouts/ley-dura.ts</sub> · `REPETICIONES_SUELTAS_M` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `REP_LARGA_S` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `RITMO_DEL_TECHO_DE_CARRERA_S_POR_KM` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `SIBLING_VOLUME_TOLERANCE_RATIO` <sub>lib/library/hanging-alternatives.ts</sub> · `STRENGTH_EQUIPMENT` <sub>lib/strength/catalog.ts</sub> · `STRENGTH_SESSION_FORMATS` <sub>lib/strength/session-plan.ts</sub> · `STRENGTH_SLOTS` <sub>lib/strength/session-plan.ts</sub> · `TECHO_NADO_M` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `TECHO_Z3_S` <sub>lib/library/pedido/escalera-del-bloque.ts</sub> · `TOLERANCIA_DE_DURACION` <sub>lib/library/pedido/marco.ts</sub> · `VALID_ZONE_CODES` <sub>lib/library/queries.ts</sub> · `ZONA_AJENA_MINIMA_DE_TRABAJO` <sub>lib/workouts/hardness.ts</sub> · `ZONA_DEL_CALENTAMIENTO` <sub>lib/workouts/marco-del-entreno.ts</sub> · `ZONA_DEL_SUAVE` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `ZONA_DE_LA_RECUPERACION` <sub>lib/workouts/marco-del-entreno.ts</sub> · `ZONA_DE_LA_VUELTA` <sub>lib/workouts/marco-del-entreno.ts</sub> · `ZONA_MAXIMA_DE_LO_SUAVE` <sub>lib/workouts/marco-del-entreno.ts</sub> · `ZONA_MINIMA` <sub>lib/library/pedido/dureza.ts</sub> · `ZONA_SALTO_FINO` <sub>lib/workouts/escalado-nivel.ts</sub> · `assignmentToZwoInput` <sub>lib/workouts/zwo-assignment.ts</sub> · `bandaDeMetros` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `candidatosDeMinutos` <sub>lib/workouts/rescale-notation.ts</sub> · `cellHref` <sub>components/library/catalog-map.tsx</sub> · `corteDePieza` <sub>lib/workouts/repertorio-de-descanso.ts</sub> · `ejerciciosDeLaSesion` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `ejerciciosParaLasCarencias` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `elegirDosis` <sub>lib/library/derivar-nivel.ts</sub> · `esPieza` <sub>lib/library/queries.ts</sub> · `escribirNumero` <sub>lib/workouts/sesion-leida.ts</sub> · `generadorConSemilla` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `getTransitionSessionsRaw` <sub>lib/library/transitions-queries.ts</sub> · `getUserSessionsRaw` <sub>lib/library/queries.ts</sub> · `granoQueManda` <sub>lib/library/derivar-nivel.ts</sub> · `granoSuyo` <sub>lib/library/derivar-nivel.ts</sub> · `gruposDeUnaSola` <sub>lib/workouts/ley-dura.ts</sub> · `leerCoordenadaDelTitulo` <sub>lib/workouts/import-trainingpeaks.ts</sub> · `leerElPedido` <sub>lib/library/pedido/pedir.ts</sub> · `lineaDeRecuperacion` <sub>lib/workouts/marco-del-entreno.ts</sub> · `medidaDeLineas` <sub>lib/workouts/marco-del-entreno.ts</sub> · `mismasLineas` <sub>lib/workouts/marco-editado.ts</sub> · `muestraDelNivel` <sub>lib/library/catalog-map.ts</sub> · `newSeriesKey` <sub>components/library/piece-series-editor.tsx</sub> · `nivelesSinEscribir` <sub>lib/library/pedido/guardar.ts</sub> · `nombrePapel` <sub>lib/library/warmup-checks.ts</sub> · `notacionDeRodaje` <sub>lib/workouts/sesion-sin-texto.ts</sub> · `pasoEn` <sub>lib/workouts/sesion-leida.ts</sub> · `progressionSchema` <sub>lib/workouts/structure.ts</sub> · `repeticionesSueltas` <sub>lib/library/pedido/tecnica-en-el-calentamiento.ts</sub> · `resumenDeLoConstante` <sub>components/library/block-ladder-view.tsx</sub> · `sitioDeLaPropuesta` <sub>lib/library/pedido/guardar.ts</sub> · `stepSchema` <sub>lib/workouts/structure.ts</sub> · `stepTypeSchema` <sub>lib/workouts/structure.ts</sub> · `structureToPlainText` <sub>components/library/block-ladder-view.tsx</sub> · `suyosDeLaCelda` <sub>lib/library/pedido/pedir.ts</sub> · `swimEquipmentSchema` <sub>lib/workouts/structure.ts</sub> · `swimModeSchema` <sub>lib/workouts/structure.ts</sub> · `swimStrokeSchema` <sub>lib/workouts/structure.ts</sub> · `targetSchema` <sub>lib/workouts/structure.ts</sub> · `tiempoEnSuNotacion` <sub>lib/workouts/marco-del-entreno.ts</sub> · `timePieces` <sub>lib/workouts/segmentar-sesion.ts</sub> · `toleranciaDelDescanso` <sub>lib/library/pedido/serie.ts</sub> · `unidadDe` <sub>lib/workouts/marco-del-entreno.ts</sub> · `unirFilasDeLaHoja` <sub>lib/library/segundo-bloque.ts</sub> · `veredictoDe` <sub>components/library/warmup-checks-list.tsx</sub> · `violacionesDeLasSalidas` <sub>lib/library/pedido/verificar.ts</sub> · `zonaQueJuzga` <sub>lib/library/reparto-calentamientos.ts</sub> · `zonasDelPeldano` <sub>components/library/block-ladder-view.tsx</sub> · `zonesIn` <sub>lib/workouts/segmentar-sesion.ts</sub>
 
-**Tipos e interfaces que nadie importa (395).** En su mayoría son la forma del argumento o del resultado de una server action: TypeScript los comprueba por estructura, así que no hace falta importarlos por su nombre para que sirvan. No son código muerto.
+**Tipos e interfaces que nadie importa (399).** En su mayoría son la forma del argumento o del resultado de una server action: TypeScript los comprueba por estructura, así que no hace falta importarlos por su nombre para que sirvan. No son código muerto.
 
 ---
 
@@ -95,23 +95,22 @@ Nadie los ha mirado uno a uno. **No dan permiso para borrar**: hasta que alguien
 
 Esto es exactamente *«códigos que dejamos hechos pero no se conectan»*: código escrito, probado, y que ninguna pantalla ni acción de la app llega a usar.
 
-### Módulos enteros que la app nunca importa (9)
+### Módulos enteros que la app nunca importa (8)
 
 Ningún fichero de `app/`, `components/` ni `lib/` los importa: solo los tocan sus tests o algún script de `scripts/`. Son ficheros completos, no exports sueltos.
 
 | Módulo | Qué es (cabecera del fichero) | Exports | Quién lo importa |
 |---|---|---:|---|
-| `lib/library/bd-catalogo-pglite.ts` | EL CATÁLOGO EN UN POSTGRES DE VERDAD, EN MEMORIA (PGlite) — SOLO PARA TESTS de las escrituras de la rejilla derivada (generar para los diez, rehacer los de máquina, el archivo de sustituidos). | 10 | 7 tests |
+| `lib/library/bd-catalogo-pglite.ts` | EL CATÁLOGO EN UN POSTGRES DE VERDAD, EN MEMORIA (PGlite) — SOLO PARA TESTS de las escrituras de la rejilla derivada (generar para los diez, rehacer los de máquina, el archivo de sustituidos). | 10 | 8 tests |
 | `lib/library/columna-nado-z6-mantenimiento.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es el registro verificable de los 70 peldaños sembrados el 2026-08-10 en los bloques 135–141 (su script de siembra está archivado) y su test les pasa la ley dura en cada `npm test`; si alguien los toca en la base, aquí está contra qué comparar. | 2 | 1 test |
 | `lib/library/default-scaling-rule.ts` | Regla de escalado determinista por (zona × metodología × fase). | 5 | 2 tests |
 | `lib/library/entreno-completo.ts` | «EL BLOQUE ES EL ENTRENAMIENTO COMPLETO» — los tres estados del montaje. | 5 | 1 test |
 | `lib/library/fetch-my-blocks.ts` | Fetcher para los bloques propios del coach autenticado (workout_blocks con `owner_user_id = auth.uid()`). El catálogo canónico (filas con owner_user_id NULL) se mantiene fuera de este resultado. | 3 | 1 test |
 | `lib/library/hueco-sin-rellenar.ts` | LOS HUECOS QUE LA SIEMBRA DEJÓ CON PINTA DE ENTRENO. | 3 | 1 test |
-| `lib/library/nado-z6-ladder-law.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en quien genere o valide escaleras de nado Z6. | 7 | 1 test |
-| `lib/workouts/descanso-derivado.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es método medido (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`. | 6 | 2 tests |
+| `lib/library/nado-z6-ladder-law.ts` | Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en quien genere o valide escaleras de nado Z6. | 6 | 1 test |
 | `lib/workouts/parser-catalogo-235-fixture.ts` | Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_status='partial'` (catálogo en vivo, Supabase nlxoxzvtykvjuzbwkubs, capturadas 2026-08-10 durante la ampliación de gramática del parser). NO son casos sintéticos — son el texto exacto del entrenador, con el `zone_amount` que ya tiene guardado como referencia (medido en `measure_unit`, escopado a la zona de SU celda del… | 2 | 1 test |
 
-### Exports sueltos sin enchufar (30)
+### Exports sueltos sin enchufar (35)
 
 Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadie — ni siquiera el resto de su propio fichero.
 
@@ -133,30 +132,35 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `strengthExerciseByName` | `lib/strength/catalog.ts`:836 | Ejercicio por NOMBRE o ALIAS, tal y como lo escribe el entrenador («Dorsal remo», «paso profundo», «Press de Hombro»). Ignora mayusculas, tildes y espacios; `undefined` si no lo reconoce. | 1 test |
 | `ID_EXERCISEDB_RE` | `lib/strength/exercisedb.ts`:39 | Forma de un id de ExerciseDB (7 caracteres alfanuméricos). | 1 test |
 | `idsEnlazados` | `lib/strength/exercisedb.ts`:175 | Todos los ids enlazados desde el catálogo (sin repetir). | 1 test |
-| `segundosDelEntrenoDirecto` | `lib/workouts/assignment-duration.ts`:121 | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 tests |
+| `segundosDelEntrenoDirecto` | `lib/workouts/assignment-duration.ts`:123 | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 2 tests |
 | `TRANSITION_COST` | `lib/workouts/brick-split.ts`:179 | *sin documentar* | 1 test |
+| `derivarDescansoAbierto` | `lib/workouts/descanso-derivado.ts`:184 | Despeja la duración de los descansos SIN MEDIDA de un entreno a partir de la duración planificada que él puso en TrainingPeaks. | 2 tests |
+| `textoDescansoDerivado` | `lib/workouts/descanso-derivado.ts`:233 | El texto con que se le enseña a alguien un descanso derivado. Nunca «2’» a secas: siempre con la marca. `120` → `"r≈2’"`. | 1 test |
+| `bloquesDeEstructura` | `lib/workouts/entreno-por-bloques.ts`:449 | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 2 tests |
 | `suggestVariation` | `lib/workouts/grid-autofill.ts`:810 | Sugiere en qué variación cae un entreno recién pegado, comparando su forma con la de las columnas que ya existen en la celda. Si su forma coincide con la de una columna, es esa columna; si no, es una columna NUEVA. | 1 test |
 | `ladderMechanicResultsEqual` | `lib/workouts/hardness-metrics.ts`:230 | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 1 test + 2 scripts |
 | `workoutHardnessPatchesEqual` | `lib/workouts/hardness-metrics.ts`:210 | ¿Son estos dos patches "el mismo cálculo"? Compara las 8 columnas de métrica — NO `metrics_computed_at`, que es un timestamp de CUÁNDO se calculó, no de QUÉ se calculó — con una tolerancia de punto flotante que evita falsos positivos de "d… | 1 test + 2 scripts |
 | `hardnessToRung` | `lib/workouts/hardness.ts`:1415 | Dureza en la escala 1-10 que usa el coach (el índice del peldaño). Útil para situar un entreno de referencia: "esto es un peldaño ~7". | 1 test |
 | `locateRung` | `lib/workouts/ladder-grammar.ts`:327 | PASO 2. Sitúa un entreno en su escalera: mide su dureza y su volumen entre niveles con los ejes que ya existen, y dice en qué escalón cae. | 1 test |
+| `totalConMarcoGuardado` | `lib/workouts/marco-del-entreno.ts`:464 | Lo que mide el entreno con un marco GUARDADO (sus líneas, con el lector). | 1 test |
 | `partesBajoPiso` | `lib/workouts/piso-descanso.ts`:67 | Las partes de una composición cuyo recupero EXPLÍCITO queda por debajo de `piso`. | 1 test |
 | `classifySession` | `lib/workouts/segmentar-sesion.ts`:579 | *sin documentar* | 1 test |
 | `mainZoneOf` | `lib/workouts/segmentar-sesion.ts`:683 | *sin documentar* | 1 test |
 | `mergeRuns` | `lib/workouts/segmentar-sesion.ts`:666 | Une islas contiguas del mismo rol en UN segmento, cortando del texto original. | 1 test |
+| `sesionPorSuDuracion` | `lib/workouts/sesion-sin-texto.ts`:128 | La primera regla «por su duración» que aplique: rodaje sin texto o nado libre. | 1 test |
 | `desfaseNotacion` | `lib/workouts/structure-loss.ts`:377 | *sin documentar* | 1 test |
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:104 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
-| `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:289 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 2 tests |
+| `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:320 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 3 tests |
 
-<sub>Los otros 158 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
+<sub>Los otros 156 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
 ---
 
-## Módulos que ninguna ruta de Next alcanza (10)
+## Módulos que ninguna ruta de Next alcanza (9)
 
 Comprobación distinta de la de arriba, y más dura: un módulo puede tener llamantes de app y aun así no ejecutarse nunca, si a quien lo llama tampoco lo alcanza nadie. Se calcula recorriendo el grafo de imports desde cada `page.tsx` / `layout.tsx` / `route.ts` del repo.
 
-9 ya salen arriba. Los **1** que añade esta comprobación, y solo esta:
+8 ya salen arriba. Los **1** que añade esta comprobación, y solo esta:
 
 | Módulo | Qué es (cabecera del fichero) | Exports | Llamantes de app |
 |---|---|---:|---:|
@@ -164,7 +168,7 @@ Comprobación distinta de la de arriba, y más dura: un módulo puede tener llam
 
 ---
 
-## Módulos sin docblock de cabecera (92 de 247)
+## Módulos sin docblock de cabecera (92 de 252)
 
 Nadie puede saber para qué son sin leerlos enteros. Aquí no se rellena la descripción: se marca el hueco.
 
@@ -182,7 +186,7 @@ Las tres últimas columnas cuentan **ficheros distintos** que importan ese expor
 
 EL CATÁLOGO EN UN POSTGRES DE VERDAD, EN MEMORIA (PGlite) — SOLO PARA TESTS de las escrituras de la rejilla derivada (generar para los diez, rehacer los de máquina, el archivo de sustituidos).
 
-<sub>192 líneas · 10 exports · llamantes: 0 de app, 7 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>192 líneas · 10 exports · llamantes: 0 de app, 8 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -192,9 +196,9 @@ EL CATÁLOGO EN UN POSTGRES DE VERDAD, EN MEMORIA (PGlite) — SOLO PARA TESTS d
 | `MIGRACION_SUSTITUIDOS` | const | *sin documentar* | 0 | 1 | 0 |
 | `ENSAYO_SUSTITUIDOS` | const | *sin documentar* | 0 | 1 | 0 |
 | `ESQUEMA_CATALOGO` · | const | *sin documentar* | 0 | 0 | 0 |
-| `catalogoEnMemoria` | función | Un catálogo vacío con su esquema; `conMigracion` aplica el archivo de sustituidos. | 0 | 7 | 0 |
+| `catalogoEnMemoria` | función | Un catálogo vacío con su esquema; `conMigracion` aplica el archivo de sustituidos. | 0 | 8 | 0 |
 | `OpcionesDeSiembra` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `sembrarCelda` | función | Siembra una celda del fixture (sus bloques y sus peldaños, con su id real). | 0 | 6 | 0 |
+| `sembrarCelda` | función | Siembra una celda del fixture (sus bloques y sus peldaños, con su id real). | 0 | 7 | 0 |
 | `fotoDeLaCelda` | función | Las filas de `workouts` de una celda sembrada, por (nivel, vi), para comparar antes/después. | 0 | 1 | 0 |
 
 #### `lib/library/block-hardness-sync.ts`
@@ -229,7 +233,7 @@ Resolución de workout_blocks para un nivel y semana concretos.
 
 Núcleo PURO de escritura del catálogo (sin "use server", sin auth, sin revalidate de Next). Recibe un cliente Supabase (server con cookies o service-role) y el userId. Lo usan las server actions (app/(app)/library/catalog-cell-actions.ts) y el harness de integración (scripts/eval/catalog-actions-integration.ts), para medir/blindar EXACTO la ruta de escritura sin duplicar lógica.
 
-<sub>1751 líneas · 28 exports · llamantes: 7 de app, 7 de test, 1 de script</sub>
+<sub>1761 líneas · 28 exports · llamantes: 7 de app, 7 de test, 1 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -393,7 +397,7 @@ Regla de escalado determinista por (zona × metodología × fase).
 
 DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más difíciles, sacadas de SU estructura y con SUS números.
 
-<sub>925 líneas · 18 exports · llamantes: 8 de app, 4 de test, 0 de script</sub>
+<sub>937 líneas · 18 exports · llamantes: 9 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -404,7 +408,7 @@ DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más d
 | `OpcionesDeDerivacion` | interfaz | Los parámetros de doctrina. Todos tienen valor por defecto; ninguno está enterrado. | 1 | 0 | 0 |
 | `OPCIONES_POR_DEFECTO` | const | Los valores por defecto de la doctrina del motor: los lee también la salud (`saltoMaximo`). | 1 | 0 | 0 |
 | `ContextoDeCelda` | interfaz | *sin documentar* | 4 | 0 | 0 |
-| `contextoDeCelda` | función | Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. | 5 | 4 | 0 |
+| `contextoDeCelda` | función | Lee la celda una vez: sus peldaños, su tabla de salidas, su oráculo. | 6 | 5 | 0 |
 | `susDosisDeEsaMagnitud` | función | SUS DOSIS DE ESA MAGNITUD en esa zona: la muestra con la que `granoSuyo` mide su grano. Las de la banda (objetivo/`banda`…objetivo×`banda`) de la celda si hay al menos `minimo`; si no, las de su disciplina·zona (`SUS_DOSIS_EN_TIEMPO`, solo… | 1 | 0 | 0 |
 | `granoSuyo` · | función | EL GRANO QUE ÉL USA para dosis de esa magnitud en esa zona (ver `OpcionesDeDerivacion.granoSuyo`): el mayor candidato que divide todas sus dosis de esa magnitud (`susDosisDeEsaMagnitud`). `null` si no hay bastantes en ninguna. | 0 | 0 | 0 |
 | `granoQueManda` · | función | El grano SUYO para una dosis nueva de ese tamaño, si manda: lo hay y no es más fino que el general (ni que la piscina). `null` = el general. | 0 | 0 | 0 |
@@ -420,16 +424,16 @@ DERIVAR UN NIVEL — de cada peldaño suyo, sus versiones más fáciles y más d
 
 LEER UNA CELDA DE LA BASE para derivarla: sus diez niveles (con el volumen de zona y el candado) y todos sus peldaños con `variation_index`, suyos y de máquina. Recibe el cliente de Supabase (el de la sesión o el de servicio).
 
-<sub>186 líneas · 6 exports · llamantes: 9 de app, 2 de test, 0 de script</sub>
+<sub>186 líneas · 6 exports · llamantes: 10 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `CoordenadaDeCelda` | interfaz | La coordenada de una celda: disciplina × zona × objetivo (su «bloque»). | 4 | 0 | 0 |
+| `CoordenadaDeCelda` | interfaz | La coordenada de una celda: disciplina × zona × objetivo (su «bloque»). | 5 | 0 | 0 |
 | `NivelDeBase` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `PeldanoDeBase` · | interfaz | Un peldaño tal como está en la base. Su `variation_index` es su NÚMERO EN EL NIVEL (`posicionEnElNivel`: #1…#10 el bloque 1, #11… el 2), que es lo que deriva el motor y lo que se enseña; su sitio en la base es (`block_id`, `indice_del_bloq… | 0 | 0 | 0 |
+| `PeldanoDeBase` | interfaz | Un peldaño tal como está en la base. Su `variation_index` es su NÚMERO EN EL NIVEL (`posicionEnElNivel`: #1…#10 el bloque 1, #11… el 2), que es lo que deriva el motor y lo que se enseña; su sitio en la base es (`block_id`, `indice_del_bloq… | 1 | 0 | 0 |
 | `CeldaDeBase` | interfaz | La celda tal como está en la base, lista para derivar y para escribir. | 3 | 0 | 0 |
 | `LecturaDeCelda` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `leerCeldaDerivable` | función | *sin documentar* | 8 | 2 | 0 |
+| `leerCeldaDerivable` | función | *sin documentar* | 9 | 3 | 0 |
 
 #### `lib/library/derivar/celda.ts`
 
@@ -450,17 +454,17 @@ LA CELDA QUE SE DERIVA — los datos de una coordenada disciplina × zona × obj
 
 EL PLAN DE «GENERAR PARA LOS DIEZ» — puro, sin base.
 
-<sub>326 líneas · 8 exports · llamantes: 4 de app, 3 de test, 0 de script</sub>
+<sub>326 líneas · 8 exports · llamantes: 5 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `AccionDeNivel` | tipo | *sin documentar* | 1 | 0 | 0 |
+| `AccionDeNivel` | tipo | *sin documentar* | 2 | 0 | 0 |
 | `Ocupante` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `NivelPlaneado` | interfaz | *sin documentar* | 2 | 0 | 0 |
 | `SemillaDiezNiveles` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `Ocupacion` | tipo | Qué hay en el sitio (nivel, `variation_index` de la semilla). | 2 | 2 | 0 |
 | `OpcionesDeCadena` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `pesosDeNivel` · | función | LO QUE PESA CADA NIVEL de la celda, en la unidad de la semilla, como un índice relativo (el nivel 10 no tiene por qué valer 1). Paso a paso entre niveles vecinos: la razón de las medianas de SUS peldaños de los dos niveles si ambos tienen;… | 0 | 0 | 0 |
+| `pesosDeNivel` | función | LO QUE PESA CADA NIVEL de la celda, en la unidad de la semilla, como un índice relativo (el nivel 10 no tiene por qué valer 1). Paso a paso entre niveles vecinos: la razón de las medianas de SUS peldaños de los dos niveles si ambos tienen;… | 1 | 1 | 0 |
 | `planearDiezNiveles` | función | El plan de los diez niveles. `ocupacion` dice qué hay en cada sitio; el contexto trae la celda (sus peldaños, su tabla de salidas, su oráculo). | 3 | 3 | 0 |
 
 #### `lib/library/derivar/maquina.ts`
@@ -483,14 +487,14 @@ LOS PELDAÑOS DE MÁQUINA DE UNA CELDA — la marca y qué se puede hacer con ca
 
 FIXTURE DEL ORÁCULO — sus peldaños de nueve celdas, tal como están en la base.
 
-<sub>842 líneas · 6 exports · llamantes: 1 de app, 17 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>842 líneas · 6 exports · llamantes: 1 de app, 18 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `PeldanoFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `NivelFijo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `CeldaFija` | interfaz | *sin documentar* | 1 | 3 | 0 |
-| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 11 | 0 |
+| `CeldaFija` | interfaz | *sin documentar* | 1 | 4 | 0 |
+| `CELDAS_ORACULO` | const | *sin documentar* | 0 | 12 | 0 |
 | `celdaDeFixture` | función | La celda del fixture en la forma que leen el oráculo y la derivación. | 0 | 4 | 0 |
 | `celdaFija` | función | Una celda del fixture por su coordenada. | 0 | 7 | 0 |
 
@@ -614,11 +618,11 @@ RAG retrieval para el AI Progression Proposer.
 
 LA FIRMA EXACTA DE UN ENTRENO — y la ÚNICA comprobación de «ya está en este nivel».
 
-<sub>81 líneas · 3 exports · llamantes: 9 de app, 1 de test, 0 de script</sub>
+<sub>81 líneas · 3 exports · llamantes: 10 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `firmaExacta` | función | La notación canónica de un texto en esa celda (disciplina y zona). | 4 | 1 | 0 |
+| `firmaExacta` | función | La notación canónica de un texto en esa celda (disciplina y zona). | 5 | 1 | 0 |
 | `PeldanoComparable` | interfaz | Un peldaño con el que comparar. | 5 | 0 | 0 |
 | `buscarDuplicado` | función | El peldaño de `otros` que es el MISMO entreno que `texto`, sin contar el que está en `indice` (reescribir un peldaño con su propio texto no es duplicarlo). `null` si no hay ninguno. | 3 | 1 | 0 |
 
@@ -626,17 +630,19 @@ LA FIRMA EXACTA DE UN ENTRENO — y la ÚNICA comprobación de «ya está en est
 
 «GENERAR PARA LOS DIEZ» — un peldaño suyo, llevado a los diez niveles con su notación (P8 de `docs/specs/rejilla-derivada/propuesta.md`, §6).
 
-<sub>555 líneas · 19 exports · llamantes: 7 de app, 3 de test, 0 de script</sub>
+<sub>610 líneas · 21 exports · llamantes: 7 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `ORIGEN_DE_LAS_DERIVADAS` | const | El origen de lo que escribe la cadena: máquina (ver la cabecera). | 0 | 1 | 0 |
+| `ORIGEN_DE_LAS_DERIVADAS` | const | El origen de lo que escribe la cadena: máquina (ver la cabecera). | 1 | 1 | 0 |
 | `OpcionesDiezNiveles` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `NivelGenerado` · | interfaz | *sin documentar* | 0 | 0 | 0 |
+| `NivelGenerado` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `DeshacerDiezNiveles` | interfaz | Lo que viaja al cliente para «Deshacer» (y se valida al volver: `deshacerDiezNivelesSchema`). | 1 | 0 | 0 |
 | `DiezNiveles` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `ResultadoDiezNiveles` | tipo | *sin documentar* | 1 | 0 | 0 |
-| `generarParaDiezNiveles` | función | Lleva el peldaño `workoutId` a los diez niveles. En `vista_previa` solo planea; en `escribir` guarda y devuelve lo necesario para deshacer (`deshacerDiezNiveles`). Un fallo a medias deshace lo ya escrito. | 3 | 1 | 0 |
+| `SemillaEnSuBloque` · | interfaz | La semilla de la cadena: su nivel, su bloque y su `variation_index` DENTRO de ese bloque. | 0 | 0 | 0 |
+| `planearEnSuBloque` | función | LA CADENA de una semilla. UNA función para escribir (`generarParaDiezNiveles`) y para toda vista previa (la de un nivel entero y la de una propuesta, `nivelesDeLaPropuesta` en `pedido/guardar.ts`): lo que él ve es lo que se guarda. · El CO… | 1 | 0 | 0 |
+| `generarParaDiezNiveles` | función | Lleva el peldaño `workoutId` a los diez niveles. En `vista_previa` solo planea; en `escribir` guarda y devuelve lo necesario para deshacer (`deshacerDiezNiveles`). Un fallo a medias deshace lo ya escrito. | 3 | 2 | 0 |
 | `deshacerDiezNiveles` | función | Deshace lo que escribió `generarParaDiezNiveles`: desliga la familia y devuelve cada peldaño, en orden inverso. | 2 | 1 | 0 |
 | `deshacerDiezNivelesSchema` | const | El «Deshacer» de los diez niveles tal como vuelve del cliente: se valida antes de tocar nada. | 2 | 1 | 0 |
 | `PeldanoEnDiez` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -767,12 +773,11 @@ LA LECTURA DE UN ENTRENO ESCRITO, DICTADO O PEGADO — al instante y sin IA.
 
 Sin consumidor en producción a 2026-10-11: se conserva porque es doctrina medida (doctrina-escalera.md §2.1-§2.2 y la firma del molde N8–N10) que hoy solo aplica el test de `columna-nado-z6-mantenimiento.ts`; espera enchufe en quien genere o valide escaleras de nado Z6.
 
-<sub>176 líneas · 7 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>176 líneas · 6 exports · llamantes: 0 de app, 1 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `NADO_Z6_MAX_BOUT_M` · | const | Tope de tramo continuo en nado Z6 (doctrina §2.1). | 0 | 0 | 0 |
-| `MAX_REPS` · | const | Tope de repeticiones de la ley dura (doctrina §2.2). | 0 | 0 | 0 |
+| `NADO_Z6_MAX_BOUT_M` · | const | Tope de tramo continuo en nado Z6 (doctrina §2.1): el de la ley dura, leído de `continuousCapFor`. | 0 | 0 | 0 |
 | `LAST_LOW_RUNG` · | const | Último peldaño en el que mandan los 25s/50s antes del escalón. | 0 | 0 | 0 |
 | `MeasuredRung` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `LadderInput` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -809,7 +814,7 @@ bloque-del-hueco-queries.ts — LEER el bloque del plan en el que cae el hueco d
 
 buscar-queries.ts — LEER LOS CANDIDATOS de un pedido: sus peldaños de la disciplina y zona pedidas (todas las celdas, todos los bloques) en el nivel del atleta y en N10, y, si en su nivel no hay nada de una celda, la BAJADA a su nivel de los de N10 que encajan (`generarParaDiezNiveles` en vista previa: no escribe). Lo ordena `buscar.ts`.
 
-<sub>246 líneas · 9 exports · llamantes: 1 de app, 2 de test, 0 de script</sub>
+<sub>246 líneas · 9 exports · llamantes: 2 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -819,9 +824,9 @@ buscar-queries.ts — LEER LOS CANDIDATOS de un pedido: sus peldaños de la disc
 | `CandidatosDelPedido` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `ritmoDeLaZonaN10` | función | El ritmo de la zona en N10 (s/100 m) en el agua, con `zonePaceSecondsPer100` (el mismo cálculo que el guardarraíl de la salida). Lo usa la verificación de las salidas (`violacionesDeLasSalidas`, `verificar.ts`). Una lectura que falla da `n… | 0 | 1 | 0 |
 | `Lectura` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `leerCandidatos` · | función | *sin documentar* | 0 | 0 | 0 |
+| `leerCandidatos` | función | *sin documentar* | 1 | 0 | 0 |
 | `buscarPedido` | función | Buscar = leer los candidatos y ordenarlos. | 1 | 0 | 0 |
-| `objetivoDelPedido` | función | La celda donde se guarda lo que proponga la IA: el objetivo que nombró, el que trae quien lo monta, o la celda de SU terreno (`celdaDelTerreno`: sin «puerto / subida / subiendo / cuesta», su celda de llano — 16-oct: «bici Z4» caía en su ce… | 1 | 1 | 0 |
+| `objetivoDelPedido` | función | La celda donde se guarda lo que proponga la IA: el objetivo que nombró, el que trae quien lo monta, o la celda de SU terreno (`celdaDelTerreno`: sin «puerto / subida / subiendo / cuesta», su celda de llano — 16-oct: «bici Z4» caía en su ce… | 2 | 1 | 0 |
 
 #### `lib/library/pedido/buscar.ts`
 
@@ -905,7 +910,7 @@ editar-propuesta.ts — LO QUE ÉL CORRIGE de una propuesta de la IA antes de gu
 
 escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su semana 1: cuántos peldaños hacen falta, en qué orden se guardan, CÓMO SE CALCULAN (su regla del 16-oct) y si una escalera dada la cumple. Puro. Propuesta §4.3 y «Decisión 16-oct: progresión de la escalera».
 
-<sub>616 líneas · 24 exports · llamantes: 4 de app, 3 de test, 0 de script</sub>
+<sub>653 líneas · 26 exports · llamantes: 5 de app, 3 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -915,6 +920,8 @@ escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su sem
 | `TECHO_Z3_S` · | const | ⚠️ PARÁMETRO — techo de trabajo en Z3: configurable, SIN número por defecto (`null` = sin techo). | 0 | 0 | 0 |
 | `TECHO_DE_TRABAJO_S` | const | Los techos por zona en segundos (bici y carrera). Zona que no está = sin techo. | 2 | 0 | 0 |
 | `TECHO_NADO_M` · | const | ⚠️ PARÁMETRO — techos de nado por zona en metros: sin número (no lo ha dado). | 0 | 0 | 0 |
+| `RITMO_DEL_TECHO_DE_CARRERA_S_POR_KM` · | const | ⚠️ PARÁMETRO — el ritmo con que su techo en TIEMPO pasa a metros en carrera (s/km): 165, el ritmo de Z6 de su N10 en `level_thresholds` (lo leído el 16-oct; N1 = 300 … N10 = 165). Es el MÁS RÁPIDO de sus diez niveles, así que el techo en m… | 0 | 0 | 0 |
+| `TECHO_CARRERA_M` | const | ⚠️ PARÁMETRO — los techos de CARRERA en metros (`10x400 Z5`): los de `TECHO_DE_TRABAJO_S` pasados a metros (Z4 60’ → 21.800 m, Z5 24’ → 8.700 m; Z3 sin techo, como en segundos). Antes, una carrera en metros usaba la tabla de NADO (vacía) y… | 0 | 1 | 0 |
 | `BANDA_DE_DESCARGA` · | const | ⚠️ PARÁMETRO — la descarga: tiempo en zona entre el 40 y el 60 % de la semana de carga más alta. | 0 | 0 | 0 |
 | `ParametrosDeEscalera` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `PARAMETROS_DE_ESCALERA` · | const | *sin documentar* | 0 | 0 | 0 |
@@ -929,7 +936,7 @@ escalera-del-bloque.ts — LA ESCALERA de un bloque desde la principal de su sem
 | `MotivoDeMeseta` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `EscaleraCalculada` | interfaz | *sin documentar* | 0 | 1 | 0 |
 | `SiguientePaso` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `siguientePaso` | función | El paso de carga que sigue a `actual` con su regla (cabecera, 1-3). Sin palanca que valga, la meseta (`palanca: null`, el mismo texto). | 0 | 1 | 0 |
+| `siguientePaso` | función | El paso de carga que sigue a `actual` con su regla (cabecera, 1-3). Sin palanca que valga, la meseta (`palanca: null`, el mismo texto). | 1 | 1 | 0 |
 | `descargaDesde` | función | La descarga desde la semana de carga más alta (regla 4). `null` si ninguna versión de la misma sesión cae en la banda por debajo de la base. | 0 | 1 | 0 |
 | `escaleraDesdeLaSemana1` | función | LA ESCALERA desde la principal de la semana 1, con su regla (cabecera). El `nivel` no cambia la regla (el nivel lo fija la base que llega); va en la firma para quien llama. `cabe` dice si un paso cabe en lo pedido. | 1 | 1 | 0 |
 | `verificarEscalera` | función | Verifica una escalera con su regla (cabecera; cada principal la verifica `verificarPrincipal` aparte) y la pone en su orden de guardado. AVISA, no bloquea. `pide` es lo que necesita el bloque (`peldanosDelBloque`). | 1 | 2 | 0 |
@@ -962,7 +969,7 @@ fuerza.ts — la SESIÓN DE FUERZA de «Pide un entreno», que sale del CÓDIGO 
 
 guardar.ts — GUARDAR EN SU BIBLIOTECA lo que propuso la IA (o la bajada de uno suyo de N10), con «Deshacer» exacto. Propuesta §5-§6; sus decisiones del 16-oct.
 
-<sub>343 líneas · 9 exports · llamantes: 2 de app, 2 de test, 0 de script</sub>
+<sub>531 líneas · 14 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -970,17 +977,22 @@ guardar.ts — GUARDAR EN SU BIBLIOTECA lo que propuso la IA (o la bajada de uno
 | `DeshacerPropuesta` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `deshacerPropuestaSchema` | const | *sin documentar* | 1 | 0 | 0 |
 | `PropuestaGuardada` · | interfaz | *sin documentar* | 0 | 0 | 0 |
+| `NivelSinEscribir` · | interfaz | *sin documentar* | 0 | 0 | 0 |
+| `nivelesSinEscribir` · | función | Los niveles de una cadena escrita que se quedaron sin su derivada. | 0 | 0 | 0 |
 | `ResultadoGuardar` · | tipo | *sin documentar* | 0 | 0 | 0 |
+| `SitioDeLaPropuesta` · | interfaz | DÓNDE ENTRA una propuesta de `cuantos` pasos en N`nivel`: en qué bloque, en qué `variation_index` de ese bloque cada paso y, si es un paso suelto en un nivel lleno, a qué peldaño de máquina sustituye. UNA función para guardar y para la vis… | 0 | 0 | 0 |
+| `sitioDeLaPropuesta` · | función | *sin documentar* | 0 | 0 | 0 |
 | `guardarPropuesta` | función | Guarda los `pasos` (en su orden) en el nivel `nivel` de la celda y, si `bajar`, los lleva a los otros nueve. Todo o nada: un fallo a medias deshace lo escrito. | 1 | 2 | 0 |
 | `deshacerPropuesta` | función | Deshace `guardarPropuesta`: los otros niveles y después lo suyo, en orden inverso. | 1 | 1 | 0 |
 | `NivelDeLaPropuesta` | interfaz | *sin documentar* | 2 | 0 | 0 |
-| `nivelesDeLaPropuesta` | función | Lo que la cadena de los diez niveles escribiría para `texto` en N`nivel`, sin escribir nada: la tabla «cómo le queda a cada nivel» de una propuesta. Se planea sobre el PRIMER bloque de la celda (su volumen por nivel) con el sitio de la sem… | 2 | 1 | 0 |
+| `nivelesDeLaPropuesta` | función | Lo que la cadena de los diez niveles escribiría para `texto` en N`nivel`, sin escribir nada: la tabla «cómo le queda a cada nivel» de una propuesta. Si `texto` es un paso de una escalera, `escalera` son todos sus pasos en su orden de guard… | 3 | 1 | 0 |
+| `nivelesDeLaEscalera` | función | La tabla de cada paso de una propuesta (en su orden de guardado), planeada como se GUARDA: en el sitio que decide `sitioDeLaPropuesta`, con lo que hay en ese sitio en cada nivel, sobre la celda como queda tras escribir los pasos y, de paso… | 1 | 1 | 0 |
 
 #### `lib/library/pedido/leer-pedido.ts`
 
 leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin IA. Puro y apto para el navegador.
 
-<sub>523 líneas · 9 exports · llamantes: 10 de app, 15 de test, 0 de script</sub>
+<sub>532 líneas · 9 exports · llamantes: 12 de app, 15 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -992,36 +1004,36 @@ leer-pedido.ts — ENTENDER UN PEDIDO («2 h bici series Z4») con reglas, sin I
 | `textoDeMetros` | función | «2.000 m» (el `toLocaleString` de es-ES no agrupa los de cuatro cifras). | 2 | 0 | 0 |
 | `PREGUNTA_DE_LOS_METROS` | const | La pregunta cuando en el agua faltan los metros (no se convierte el tiempo). | 1 | 1 | 0 |
 | `textoDeLoQueFalta` | función | Lo que se le dice cuando no se puede buscar ni proponer: SOLO lo que falta de lo imprescindible (deporte y zona), nunca lo que ya dijo. «carrera 10x400» → «Di la zona.» (16-oct: salía «Di el deporte y la zona.» con el deporte leído). `null… | 2 | 1 | 0 |
-| `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 3 | 15 | 0 |
+| `leerPedido` | función | Lee el pedido. `disciplina` y `zona` son las que ya trae quien lo monta (el pop-up con «Bici · Z4» elegidos): mandan si el texto no nombra otras. | 5 | 15 | 0 |
 
 #### `lib/library/pedido/marco.ts`
 
 marco.ts — EL MARCO de una sesión pedida: calentamiento de su doctrina + principal + vuelta a la calma, y el RESTO hasta la duración que pidió. Puro.
 
-<sub>242 líneas · 14 exports · llamantes: 7 de app, 7 de test, 0 de script</sub>
+<sub>242 líneas · 14 exports · llamantes: 9 de app, 7 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `TOLERANCIA_DE_DURACION` · | const | ⚠️ PARÁMETRO — sus «2 h» van de 1h48 a 2h12 (corpus, 19/19). | 0 | 0 | 0 |
-| `VUELTA_A_LA_CALMA_S` | const | ⚠️ PARÁMETRO — la vuelta a la calma de bici y carrera: 10' Z1 (pieza del catálogo, 310 niveles). | 1 | 1 | 0 |
-| `PARTE_DEL_RESTO_ANTES` · | const | ⚠️ PARÁMETRO — qué parte del resto va ANTES de la principal (el resto, después). | 0 | 0 | 0 |
-| `GRANO_DEL_MARCO_S` | const | ⚠️ PARÁMETRO — el grano de las piezas del marco en bici y carrera: 5’ (él, 16-oct: «números redondos, múltiplos de 5»). Calentamiento, resto y vuelta salen múltiplos de este grano. | 0 | 1 | 0 |
-| `GRANO_DEL_MARCO_M` · | const | ⚠️ PARÁMETRO — el grano en el agua: 100 m. | 0 | 0 | 0 |
+| `VUELTA_A_LA_CALMA_S` | const | ⚠️ PARÁMETRO — la vuelta a la calma de bici y carrera: 10' Z1 (pieza del catálogo, 310 niveles). | 2 | 1 | 0 |
+| `PARTE_DEL_RESTO_ANTES` | const | ⚠️ PARÁMETRO — qué parte del resto va ANTES de la principal (el resto, después). | 2 | 0 | 0 |
+| `GRANO_DEL_MARCO_S` | const | ⚠️ PARÁMETRO — el grano de las piezas del marco en bici y carrera: 5’ (él, 16-oct: «números redondos, múltiplos de 5»). Calentamiento, resto y vuelta salen múltiplos de este grano. | 1 | 1 | 0 |
+| `GRANO_DEL_MARCO_M` | const | ⚠️ PARÁMETRO — el grano en el agua: 100 m. | 2 | 0 | 0 |
 | `TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS` | const | ⚠️ PARÁMETRO — A CALIBRAR POR EL ENTRENADOR. En el agua el total se mide en metros: no pasa de lo pedido más que este número de largos de SU piscina (1 largo: 25 m en piscina de 25, 50 m en la de 50). Sustituye al 10 % de bici y carrera (`… | 0 | 1 | 0 |
 | `topeDelTotal` | función | Lo más que puede sumar la sesión para lo pedido: en bici y carrera, pedido × (1 + `TOLERANCIA_DE_DURACION`); en el agua, pedido + un grano de piscina (`TOLERANCIA_DEL_TOTAL_EN_EL_AGUA_EN_LARGOS`). Una cuenta para el marco, «no cabe» y el p… | 1 | 1 | 0 |
 | `ZONA_DEL_RESTO_POR_DEFECTO` | const | La zona del resto si él no dice otra. | 1 | 0 | 0 |
 | `Marco` | interfaz | *sin documentar* | 3 | 0 | 0 |
-| `calentamientoDeDoctrina` | función | Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). | 1 | 3 | 0 |
-| `marcoDeLaSesion` | función | El marco de una principal de `principal` (segundos, o metros en el agua) para un pedido de `pedido` en la misma unidad. | 4 | 7 | 0 |
+| `calentamientoDeDoctrina` | función | Calentamiento de su doctrina, en segundos (bici, carrera) o metros (nado). | 3 | 3 | 0 |
+| `marcoDeLaSesion` | función | El marco de una principal de `principal` (segundos, o metros en el agua) para un pedido de `pedido` en la misma unidad. | 5 | 7 | 0 |
 | `textoDelResto` | función | El RESTO en su notación: lo que va antes del calentamiento y lo que va antes de la vuelta («28’ Z1-Z2»); `null` donde no hay. La misma línea en la pantalla (`lineasDeLaSesion`) y en lo que se copia (`relleno.ts`). | 1 | 0 | 0 |
 | `partesDeLaSesion` | función | La sesión entera en TRES trozos: lo de antes de la principal (resto y calentamiento), la línea de la principal (con el contexto) y lo de después (resto y vuelta). Es lo que el cuadro editable parte y compara (`sesion-editable.ts`): el marc… | 1 | 1 | 0 |
-| `lineasDeLaSesion` | función | La sesión entera en su notación, una parte por línea: lo que se enseña al desplegar una propuesta y lo que se copia. La principal va tal cual; el contexto, aparte. | 2 | 4 | 0 |
+| `lineasDeLaSesion` | función | La sesión entera en su notación, una parte por línea: lo que se enseña al desplegar una propuesta y lo que se copia. La principal va tal cual; el contexto, aparte. | 3 | 4 | 0 |
 
 #### `lib/library/pedido/natacion.ts`
 
 natacion.ts — LO DEL AGUA EN «PIDE UN ENTRENO»: su vocabulario para el prompt, la PALANCA de cada «Proponer uno nuevo» y «la misma forma con otros números». Puro. Encargo del 17-oct: «que "Pide un entreno" en natación use Swim Pro y lo que ya existe, que salga variado» (`docs/specs/autoria-directa-entrenador/swim-pro-revision-2026-10-17.md`, §2 y §5.4-5.5).
 
-<sub>213 líneas · 10 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>213 líneas · 10 exports · llamantes: 4 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1031,7 +1043,7 @@ natacion.ts — LO DEL AGUA EN «PIDE UN ENTRENO»: su vocabulario para el promp
 | `reglasDeVocabularioDeNatacion` | función | Las líneas de vocabulario para las reglas del prompt de natación. Todo derivado del glosario; solo lo que el lector lee. | 1 | 1 | 0 |
 | `PALANCAS` | const | *sin documentar* | 0 | 1 | 0 |
 | `Palanca` | tipo | *sin documentar* | 1 | 0 | 0 |
-| `palancasDe` | función | Las palancas que ya usa un texto suyo (o propuesto) de natación. | 0 | 1 | 0 |
+| `palancasDe` | función | Las palancas que ya usa un texto suyo (o propuesto) de natación. | 2 | 1 | 0 |
 | `palancaParaElPedido` | función | La palanca de esta pulsación, DETERMINISTA: entre las que no usa nada de lo excluido (si todas están usadas, entre todas), la que toca por el número de excluidos. Sin nada excluido, la primera (material). | 1 | 1 | 0 |
 | `instruccionDePalanca` | función | La instrucción de la palanca para el prompt, con su vocabulario (derivado). | 1 | 1 | 0 |
 | `mismaFormaQue` | función | El texto excluido que tiene la MISMA FORMA que la principal (mismo árbol: mismo nº de partes y misma estructura de repeticiones; solo cambian números), o `null`. Reutiliza `diferencias` (`sesion-leida.ts`): un array (vacío o no) es «solo c… | 1 | 1 | 0 |
@@ -1050,7 +1062,7 @@ pedido-del-dia.ts — la sesión tipo de la MINI SEMANA de un día, dicha como l
 
 pedir.ts — EL FLUJO de «Pide un entreno» en el servidor, de punta a punta: leer el pedido (reglas) → buscar en su biblioteca → y, cuando él lo pulsa («Proponer uno nuevo», haya resultados o no), UNA propuesta de la IA (con su reintento, `lib/ai/pedido-de-entreno.ts`) y la tabla de cómo le queda a cada nivel. Propuesta §1-§6.
 
-<sub>289 líneas · 14 exports · llamantes: 2 de app, 4 de test, 0 de script</sub>
+<sub>309 líneas · 14 exports · llamantes: 2 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1185,12 +1197,12 @@ tecnica.ts — LA TÉCNICA DE NATACIÓN QUE TIENE EN CUENTA «PIDE UN ENTRENO» 
 
 verificar.ts — LA VERIFICACIÓN de una principal propuesta para un pedido: seguridad, no ancla. Pura. Propuesta §4.2.
 
-<sub>336 líneas · 10 exports · llamantes: 6 de app, 6 de test, 0 de script</sub>
+<sub>336 líneas · 10 exports · llamantes: 7 de app, 6 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `MedidaDeLaPrincipal` | interfaz | *sin documentar* | 2 | 0 | 0 |
-| `medirPrincipal` | función | Mide una principal en una celda (disciplina + zona). | 5 | 1 | 0 |
+| `medirPrincipal` | función | Mide una principal en una celda (disciplina + zona). | 6 | 1 | 0 |
 | `CAMBIO_DE_RITMO_MAXIMO_S` | const | ⚠️ PARÁMETRO — un cambio de ritmo es una pieza de una zona más alta de 2’ como mucho. | 1 | 0 | 0 |
 | `CAMBIOS_FRACCION_MAXIMA` · | const | ⚠️ PARÁMETRO — los cambios suman como mucho el 25 % del trabajo en la zona pedida. | 0 | 0 | 0 |
 | `PIDE_CAMBIOS` | const | ¿El pedido habla de cambios de ritmo? | 1 | 0 | 0 |
@@ -1451,13 +1463,13 @@ segundo-bloque.ts — EL SEGUNDO BLOQUE de una celda en un nivel: cuando los die
 | `faltaLaColumna` | función | ¿El error es «esa columna no existe»? (42703, o el mensaje de PostgREST). | 1 | 0 | 0 |
 | `LecturaDeMigracion` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `hayMigracionDelSegundoBloque` | función | ¿Está la migración del segundo bloque? Una consulta de una fila. | 0 | 1 | 0 |
-| `BloqueDeLaCelda` | interfaz | Un bloque de la celda con su nivel y su número de bloque. | 1 | 0 | 0 |
+| `BloqueDeLaCelda` | interfaz | Un bloque de la celda con su nivel y su número de bloque. | 2 | 0 | 0 |
 | `LecturaDeBloques` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `bloquesDeLaCelda` | función | Los bloques de una celda con su `bloque_n`; `null` si la migración no está. | 2 | 1 | 0 |
-| `celdaDelBloque` | función | La celda con UN solo bloque por nivel, el `n`: sus peldaños (con el `variation_index` de SU bloque, 1…10) y la cabecera de cada nivel (volumen de zona, candado) del bloque `n`. Un nivel sin bloque `n` queda vacío (`block_id` null). Puro. | 2 | 0 | 0 |
+| `bloquesDeLaCelda` | función | Los bloques de una celda con su `bloque_n`; `null` si la migración no está. | 2 | 2 | 0 |
+| `celdaDelBloque` | función | La celda con UN solo bloque por nivel, el `n`: sus peldaños (con el `variation_index` de SU bloque, 1…10) y la cabecera de cada nivel (volumen de zona, candado) del bloque `n`. Un nivel sin bloque `n` queda vacío (`block_id` null). Puro. | 2 | 1 | 0 |
 | `bloqueNDe` | función | El `bloque_n` de un bloque (1 si no está en la lista). | 1 | 0 | 0 |
 | `PELDANOS_POR_BLOQUE` | const | Peldaños de un bloque: el CHECK de `workouts.variation_index` (1…10). | 1 | 0 | 0 |
-| `posicionEnElNivel` | función | EL NÚMERO de un peldaño en su nivel: #1…#10 el bloque 1, #11…#20 el 2… La única definición del orden de un nivel con varios bloques. | 5 | 1 | 0 |
+| `posicionEnElNivel` | función | EL NÚMERO de un peldaño en su nivel: #1…#10 el bloque 1, #11…#20 el 2… La única definición del orden de un nivel con varios bloques. | 7 | 1 | 0 |
 | `sitioEnElNivel` | función | Al revés: de su número en el nivel a su sitio (bloque y `variation_index`). | 2 | 1 | 0 |
 | `BloqueDeUnNivel` · | interfaz | Un bloque y la clave de su nivel (coordenada × nivel, como la arme quien llama). | 0 | 0 | 0 |
 | `nDelBloque` | función | El `bloque_n` de un bloque en el mapa de `bloqueNDeLosNiveles` (1 si no está). | 5 | 0 | 0 |
@@ -1487,7 +1499,7 @@ SUSTITUIR UN PELDAÑO DE MÁQUINA EN SU SITIO, guardando antes lo que había.
 |---|---|---|---:|---:|---:|
 | `FALTA_MIGRACION_SUSTITUIDOS` | const | *sin documentar* | 0 | 1 | 0 |
 | `comprobarArchivo` | función | ¿Está la tabla del archivo? Antes de escribir NADA. | 1 | 0 | 0 |
-| `peldanosEnUso` | función | Los peldaños de `ids` que están EN USO: los referencia alguna sesión puesta a un atleta (`workout_assignments`) o algún hueco vivo del plan de un grupo (`group_plan_slots` sin `borrado_en`). Medido el 16-oct: el 2565 está en un hueco de gr… | 2 | 0 | 0 |
+| `peldanosEnUso` | función | Los peldaños de `ids` que están EN USO: los referencia alguna sesión puesta a un atleta (`workout_assignments`) o algún hueco vivo del plan de un grupo (`group_plan_slots` sin `borrado_en`). Medido el 16-oct: el 2565 está en un hueco de gr… | 3 | 0 | 0 |
 | `CeldaDeLaSustitucion` · | interfaz | La coordenada de la celda (disciplina × zona × objetivo). | 0 | 0 | 0 |
 | `Sustituible` · | interfaz | Lo que se sustituye: el peldaño de máquina que ocupa el sitio. Su sitio es (nivel, `bloque_n`, `variation_index` DENTRO de su bloque, 1…10): con un segundo bloque en el nivel, la escritura va a ESE bloque y no a la coordenada a secas (segu… | 0 | 0 | 0 |
 | `Sustitucion` | interfaz | Una sustitución hecha: lo escrito (con su foto para deshacer) y la fila del archivo. | 4 | 0 | 0 |
@@ -1501,7 +1513,7 @@ SUSTITUIR UN PELDAÑO DE MÁQUINA EN SU SITIO, guardando antes lo que había.
 
 EN CUÁNTO TIEMPO SE LE QUEDA LA SESIÓN — calentamiento + principal + vuelta.
 
-<sub>549 líneas · 14 exports · llamantes: 3 de app, 1 de test, 0 de script</sub>
+<sub>549 líneas · 14 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1513,7 +1525,7 @@ EN CUÁNTO TIEMPO SE LE QUEDA LA SESIÓN — calentamiento + principal + vuelta.
 | `ritmoDelNivelDesdeUmbral` | función | Construye el ritmo del nivel a partir del umbral YA RESUELTO (este módulo no lee la BD) y de las bandas de `zone_definitions`. | 1 | 1 | 0 |
 | `MotivoSinTiempo` · | tipo | Por qué no se puede dar el total. Cada motivo se pinta tal cual (vía `porQueNoHayTotal`): son razones para enseñar, no códigos internos. | 0 | 0 | 0 |
 | `TiempoDeUnaParte` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `tiempoDeLaEstructura` | función | El tiempo de UNA estructura (un calentamiento, un principal, una vuelta). | 1 | 1 | 0 |
+| `tiempoDeLaEstructura` | función | El tiempo de UNA estructura (un calentamiento, un principal, una vuelta). | 3 | 1 | 0 |
 | `ClaveDeParte` | tipo | Las tres partes de una sesión, en el orden en que se hacen. | 2 | 0 | 0 |
 | `CLAVES_DE_PARTE` | const | Las tres, en orden. Fuente única del orden de lectura. | 1 | 0 | 0 |
 | `ParteDeLaSesion` | interfaz | *sin documentar* | 1 | 1 | 0 |
@@ -1524,7 +1536,7 @@ EN CUÁNTO TIEMPO SE LE QUEDA LA SESIÓN — calentamiento + principal + vuelta.
 
 EL TÍTULO DE UN CALENTAMIENTO — un NOMBRE, no una descripción.
 
-<sub>443 líneas · 5 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>444 líneas · 5 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1603,7 +1615,7 @@ Cache de variaciones de workout_blocks.
 
 PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 
-<sub>266 líneas · 14 exports · llamantes: 24 de app, 7 de test, 0 de script</sub>
+<sub>266 líneas · 14 exports · llamantes: 26 de app, 7 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1611,13 +1623,13 @@ PROCEDENCIA y linaje de las variaciones de una pieza (`workout_block`).
 | `WorkoutSource` | tipo | *sin documentar* | 6 | 0 | 0 |
 | `SourceFamily` | tipo | Familias con las que se agrupa la procedencia de un vistazo. | 1 | 0 | 0 |
 | `SOURCE_FAMILY` | const | *sin documentar* | 1 | 1 | 0 |
-| `esDelEntrenador` | función | ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app. | 14 | 7 | 0 |
+| `esDelEntrenador` | función | ¿ES DEL ENTRENADOR? — LA ÚNICA definición de «suyo» de toda la app. | 17 | 7 | 0 |
 | `esDeMaquina` | función | ¿Es de máquina? Exactamente lo que NO es del entrenador (`esDelEntrenador`): generado, compuesto, o sin origen. Es la marca «máquina» del selector de peldaños, lo que la progresión automática NO recorre y lo que un peldaño suyo nuevo puede… | 6 | 1 | 0 |
 | `LineageBadgeVariant` · | tipo | Variante visual del Badge del repo (components/ui/badge.tsx). | 0 | 0 | 0 |
 | `LineageBadge` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `LineageInput` | interfaz | Datos mínimos de un workout para calcular su linaje. | 0 | 1 | 0 |
 | `ResolvedLineage` | interfaz | Linaje resuelto de una variación, listo para pintar. | 1 | 0 | 0 |
-| `asWorkoutSource` | función | Normaliza un valor crudo de `source` a un origen del vocabulario, traduciendo los valores heredados. NULL/desconocido → `unknown`, que es un origen de pleno derecho: «no lo sé» se pinta, no se esconde. | 3 | 1 | 0 |
+| `asWorkoutSource` | función | Normaliza un valor crudo de `source` a un origen del vocabulario, traduciendo los valores heredados. NULL/desconocido → `unknown`, que es un origen de pleno derecho: «no lo sé» se pinta, no se esconde. | 4 | 1 | 0 |
 | `badgeForSource` | función | Mapea un `source` a su badge de origen. Siempre devuelve uno. | 0 | 1 | 0 |
 | `resolveLineages` | función | Calcula el linaje de cada variación a partir de la lista completa de workouts de la pieza. Resuelve el `variation_index` del padre vía lookup por `parent_workout_id`. | 1 | 1 | 0 |
 | `hasVersionLineage` | función | True cuando la pieza tiene algún linaje que merezca una sección propia: algo que NO escribió el entrenador, o alguna variación derivada de otra. | 0 | 1 | 0 |
@@ -1834,7 +1846,7 @@ LAS TRES VARIANTES DE UN MISMO CALENTAMIENTO — corta, media y larga.
 
 LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 
-<sub>169 líneas · 6 exports · llamantes: 8 de app, 2 de test, 0 de script</sub>
+<sub>171 líneas · 6 exports · llamantes: 8 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1843,7 +1855,7 @@ LA DURACIÓN DE UNA SESIÓN ASIGNADA — fuente ÚNICA de la regla.
 | `AsignacionMedible` · | interfaz | Lo mínimo de una asignación para saber cuánto dura. Estructural a propósito: vale igual con un `AssignmentRow` completo, con la fila cruda de una consulta de export y con las construcciones parciales de los tests. | 0 | 0 | 0 |
 | `segundosDelEntrenoDirecto` | función | Segundos del ENTRENO DIRECTO de una asignación (`workout_id`), con la duración del plan mandando. `0` si no hay ninguna medida en tiempo. | 0 | 2 | 0 |
 | `segundosDelEntrenoDirectoONull` | función | Igual que `segundosDelEntrenoDirecto` pero devuelve `null` cuando no hay ninguna duración, para los llamantes que distinguen «sin medir» de «cero» (el export, que manda `null` a TrainingPeaks en vez de un 0 inventado). | 3 | 1 | 0 |
-| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: lo mismo que `formatBlockTarget` (lib/format.ts) —distancia si el bloque la fija, si no duración— pero con la duración del PLAN mandando sobre la del catálogo. | 3 | 1 | 0 |
+| `formatAssignmentTarget` | función | LA ETIQUETA DE DOSIS de una asignación: la medida de la tarjeta (`medidaDeTarjeta`, lib/workouts/medida-de-tarjeta.ts: el NADO en metros — los planificados, los del bloque o los que mide el lector en su texto—; lo demás, distancia si el bl… | 3 | 1 | 0 |
 
 #### `lib/workouts/assignment-prescription.ts`
 
@@ -1912,16 +1924,16 @@ coach-duration.ts — REDONDEO DE ENTRENADOR para duraciones de SESIÓN generada
 
 codigos.ts — Guardas de los dos códigos de dominio que viajan como `string` desde la base: la disciplina (`natacion` · `ciclismo` · `carrera`) y la zona (`Z1`…`Z8`).
 
-<sub>43 líneas · 6 exports · llamantes: 52 de app, 1 de test, 0 de script</sub>
+<sub>43 líneas · 6 exports · llamantes: 57 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `DisciplineCode` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `ZoneCode` · | tipo | *sin documentar* | 0 | 0 | 0 |
-| `isDisciplineCode` | función | ¿Es una de las tres disciplinas de resistencia? | 29 | 1 | 0 |
+| `ZoneCode` | tipo | *sin documentar* | 2 | 0 | 0 |
+| `isDisciplineCode` | función | ¿Es una de las tres disciplinas de resistencia? | 33 | 1 | 0 |
 | `asDisciplineCode` | función | La disciplina si lo es; `null` si no (vacío, nulo, `gimnasio`, basura). | 8 | 1 | 0 |
-| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 20 | 1 | 0 |
-| `asZoneCode` | función | La zona si lo es; `null` si no. | 6 | 1 | 0 |
+| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 21 | 1 | 0 |
+| `asZoneCode` | función | La zona si lo es; `null` si no. | 7 | 1 | 0 |
 
 #### `lib/workouts/composition.ts`
 
@@ -1951,12 +1963,12 @@ EL CONTEXTO DE EJECUCIÓN de un entreno, para que llegue al atleta.
 
 Sin consumidor en producción a 2026-10-11: se conserva porque es método medido (7 de 7 filas con residuo 0) que espera su enchufe natural, la IMPORTACIÓN de TrainingPeaks — ver el final de esta cabecera —; `measureHardness` ya admite su resultado por `descansoAbiertoS` y lo ejercita `hardness-rampa-y-bajada.test.ts`.
 
-<sub>240 líneas · 6 exports · llamantes: 0 de app, 2 de test, 0 de script · **no lo alcanza ninguna ruta**</sub>
+<sub>240 líneas · 6 exports · llamantes: 1 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `MARCA_DERIVADO` | const | La marca de la casa para un valor DEDUCIDO, no escrito por él. `r=` es suyo; `r≈` es nuestro. Vive aquí para que quien pinte un descanso derivado no tenga que acordarse del convenio. | 0 | 1 | 0 |
-| `RATIO_MAXIMO_DERIVADO` | const | TOPE DE LO CREÍBLE: cuántas veces el TRABAJO puede pesar el descanso total despejado antes de que la resta deje de ser información y pase a ser un campo mal puesto. | 0 | 1 | 0 |
+| `RATIO_MAXIMO_DERIVADO` | const | TOPE DE LO CREÍBLE: cuántas veces el TRABAJO puede pesar el descanso total despejado antes de que la resta deje de ser información y pase a ser un campo mal puesto. | 1 | 1 | 0 |
 | `MotivoNoDerivable` · | tipo | Por qué no se pudo despejar. Se cuenta tal cual, no se disimula. | 0 | 0 | 0 |
 | `DescansoAbiertoDerivado` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `derivarDescansoAbierto` | función | Despeja la duración de los descansos SIN MEDIDA de un entreno a partir de la duración planificada que él puso en TrainingPeaks. | 0 | 2 | 0 |
@@ -1974,11 +1986,31 @@ Fuente ÚNICA de los "segmentos efectivos" de una asignación.
 | `EffectiveSegmentsInput` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `effectiveSegments` | función | Devuelve los segmentos efectivos: el calentamiento y/o la vuelta a la calma sustituidos por el override cuando lo haya, en orden global `calentamiento → (principal/otros) → vuelta a la calma` y con `position` renumerada de forma monótona (… | 5 | 1 | 0 |
 
+#### `lib/workouts/entreno-por-bloques.ts`
+
+entreno-por-bloques.ts — EL ENTRENO MAQUETADO POR BLOQUES: una fila por serie, en vez de la tira de texto de TrainingPeaks (25-oct-2026: «que el entreno salga maquetado por bloques para los atletas»).
+
+<sub>468 líneas · 11 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `PiezaDeSerie` | interfaz | Una pieza de dentro de una repetición: «75 Z1», «25 DESC», «25 patada». | 1 | 0 | 0 |
+| `FilaSerie` | interfaz | Una serie: «6 × 100 /10″ · 75 Z1 · 25 DESC». | 1 | 2 | 0 |
+| `FilaGrupo` | interfaz | Un bloque repetido que contiene series: «2x 8x75… 8x25…». | 0 | 1 | 0 |
+| `FilaTexto` · | interfaz | Un trozo que el lector no leyó (o una nota de ejecución): tal cual. | 0 | 0 | 0 |
+| `Fila` | tipo | *sin documentar* | 1 | 1 | 0 |
+| `SeccionDeBloques` · | interfaz | *sin documentar* | 0 | 0 | 0 |
+| `EntrenoPorBloques` | interfaz | *sin documentar* | 1 | 0 | 0 |
+| `tiempoCorto` | función | 10 → «10″», 90 → «1′30″», 240 → «4′», 3600 → «1h», 5400 → «1h30′». | 2 | 1 | 0 |
+| `entrenoPorBloques` | función | El entreno de un TEXTO, por bloques. `texto` es el cuerpo, sin la cabecera «Natación» del Libre. null si no hay nada que maquetar (vacío, o nada leído: entonces se enseña el texto como siempre). | 2 | 2 | 0 |
+| `bloquesDeEstructura` | función | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 0 | 2 | 0 |
+| `metrosLeidos` | función | Los metros que mide el lector en un texto; null si no lee ninguno. | 1 | 1 | 0 |
+
 #### `lib/workouts/escalado-nivel.ts`
 
 ESCALADO DE NIVEL — bajar (o subir) un contenido de entreno a otro peldaño.
 
-<sub>409 líneas · 11 exports · llamantes: 2 de app, 1 de test, 0 de script</sub>
+<sub>409 líneas · 11 exports · llamantes: 3 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1988,7 +2020,7 @@ ESCALADO DE NIVEL — bajar (o subir) un contenido de entreno a otro peldaño.
 | `PeticionEscalado` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `SerieEscalada` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `ResultadoEscalado` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `zonaPicoDeTextos` · | función | Zona pico de un conjunto de textos. `null` si ninguno la declara. | 0 | 0 | 0 |
+| `zonaPicoDeTextos` | función | Zona pico de un conjunto de textos. `null` si ninguno la declara. | 1 | 0 | 0 |
 | `CAMBIO_MINIMO_RELATIVO` · | const | Cambio relativo por debajo del cual bajar la dosis NO es un escalón sino ruido, salvo en alta intensidad. | 0 | 0 | 0 |
 | `ZONA_SALTO_FINO` · | const | Zona a partir de la cual un salto fino sí cuenta como escalón. | 0 | 0 | 0 |
 | `COBERTURA_MINIMA_BAJAR_DOSIS` · | const | Fracción MÍNIMA del volumen que la mecánica (b) tiene que poder tocar para que aplicarla sea honesto. | 0 | 0 | 0 |
@@ -2010,7 +2042,7 @@ Generador PURO de explicaciones en lenguaje natural a partir de una `WorkoutStru
 
 LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 
-<sub>404 líneas · 14 exports · llamantes: 14 de app, 6 de test, 0 de script</sub>
+<sub>400 líneas · 13 exports · llamantes: 14 de app, 6 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2018,9 +2050,8 @@ LOS GRANOS — con qué rejilla escribe él cada número. Módulo HOJA, puro.
 | `notacionDeVolumen` | función | UN VOLUMEN (el total de una columna o de una casilla), no una repetición. | 4 | 0 | 0 |
 | `GRANO_DE_SALIDA_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA SALIDA: múltiplos de 5 segundos. | 1 | 0 | 0 |
 | `ZONA_DE_RECUPERACION` | const | LA ZONA EN LA QUE ÉL RECUPERA: **Z1**, siempre. | 1 | 0 | 0 |
-| `GRANO_DE_DESCANSO_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA RECUPERACIÓN EN TIEMPO: 5" por debajo de los dos minutos, 30" a partir de ahí. | 2 | 0 | 0 |
-| `descansoEnSuRejilla` | función | UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`. | 3 | 1 | 0 |
-| `DEFAULT_MAX_REPS` | const | LA LEY DE REPETICIONES: «&lt;30 repeticiones SIEMPRE» (doctrina §2.2). El máximo que se escribe es 29. Lo aplican la rejilla vieja y los rechazos de la derivada (`summarizeWorkload(...).total_reps`). | 2 | 0 | 0 |
+| `GRANO_DE_DESCANSO_S` | const | LA REJILLA CON LA QUE ÉL ESCRIBE UNA RECUPERACIÓN EN TIEMPO: 5" por debajo de los dos minutos, 30" a partir de ahí. | 3 | 0 | 0 |
+| `descansoEnSuRejilla` | función | UNA RECUPERACIÓN EN TIEMPO, LLEVADA A SU REJILLA. Ver `GRANO_DE_DESCANSO_S`. | 4 | 1 | 0 |
 | `pasoDePiscina` | función | Paso de redondeo PREFERIDO para un conjunto de distancias. | 4 | 3 | 0 |
 | `redondearAPiscina` | función | Redondea al múltiplo válido, sin bajar de un largo. | 3 | 2 | 0 |
 | `GRANO_DE_DOSIS_S` | const | LA REJILLA DE UNA DOSIS EN TIEMPO, por tramos. Lo que él escribe como `3’30`, `2’45"`, `17’` o `40"`. | 1 | 2 | 0 |
@@ -2055,12 +2086,12 @@ AUTOCOMPLETADO DE LA CUADRÍCULA — de 1-3 entrenos suyos a una cuadrícula pro
 
 Traduce las métricas de `measureHardness` (lib/workouts/hardness.ts) al PATCH de columnas derivadas que se persiste en `workouts` y `workout_blocks` (migración supabase/migrations/20260802121122_workout_hardness_metrics.sql).
 
-<sub>238 líneas · 9 exports · llamantes: 9 de app, 2 de test, 4 de script</sub>
+<sub>238 líneas · 9 exports · llamantes: 10 de app, 2 de test, 4 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `WorkoutHardnessPatch` | interfaz | Patch de las 9 columnas derivadas de `workouts` (ver la migración). | 1 | 0 | 1 |
-| `computeWorkoutHardnessPatch` | función | Dado el `structure` de un workout, calcula el patch completo de columnas derivadas para escribir junto al INSERT/UPDATE que toca `structure`. | 4 | 2 | 2 |
+| `computeWorkoutHardnessPatch` | función | Dado el `structure` de un workout, calcula el patch completo de columnas derivadas para escribir junto al INSERT/UPDATE que toca `structure`. | 5 | 2 | 2 |
 | `PROGRESSION_MECHANICS` | const | Valores válidos de `workout_blocks.progression_mechanic` (CHECK en la migración). | 1 | 0 | 0 |
 | `ProgressionMechanic` | tipo | *sin documentar* | 3 | 0 | 3 |
 | `classifyProgressionMechanic` | función | La regla de mecánica dominante de una escalera — EXTRAÍDA literalmente de scripts/eval/hardness-validate.ts (ese script ahora IMPORTA esta función en vez de tener su propia copia del branching, para que no puedan divergir). | 1 | 1 | 1 |
@@ -2096,7 +2127,7 @@ DUREZA de un entreno a volumen-en-zona constante.
 
 IMPORTAR DESDE TRAININGPEAKS — de lo que él pega a candidatos colocables en la cuadrícula.
 
-<sub>664 líneas · 11 exports · llamantes: 5 de app, 2 de test, 2 de script</sub>
+<sub>676 líneas · 11 exports · llamantes: 5 de app, 3 de test, 2 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2110,7 +2141,7 @@ IMPORTAR DESDE TRAININGPEAKS — de lo que él pega a candidatos colocables en l
 | `TPImportResult` | interfaz | *sin documentar* | 2 | 0 | 0 |
 | `PiezaAccesoria` | interfaz | Una parte del pegado que no es la serie principal: el calentamiento, la activación o la vuelta a la calma. | 1 | 0 | 0 |
 | `piezasAccesorias` | función | Las partes accesorias de un entreno importado, listas para guardar. | 1 | 1 | 0 |
-| `parseTrainingPeaksPaste` | función | Lee lo que él pega: un CSV de "Export Data" de TrainingPeaks, o texto suelto con uno o varios entrenos. | 2 | 2 | 2 |
+| `parseTrainingPeaksPaste` | función | Lee lo que él pega: un CSV de "Export Data" de TrainingPeaks, o texto suelto con uno o varios entrenos. | 2 | 3 | 2 |
 
 #### `lib/workouts/ladder-grammar.ts`
 
@@ -2178,35 +2209,79 @@ ley-dura-de-la-propuesta.ts — LA MISMA comprobación que «Pide un entreno» p
 
 ley-dura.ts — LA LEY DURA de su doctrina de escalera sobre UNA estructura escrita entera: lo que un entreno no puede llevar nunca, sea suyo, derivado o propuesto por la IA. Puro: sin BD, sin modelo, apto para el navegador.
 
-<sub>271 líneas · 11 exports · llamantes: 5 de app, 5 de test, 0 de script</sub>
+<sub>342 líneas · 14 exports · llamantes: 9 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `REPETICIONES_MAXIMAS` | const | Doctrina §2.2: «&lt;30 repeticiones SIEMPRE». | 1 | 0 | 0 |
+| `esContextoDePuerto` | reexport de @/lib/workouts/tope-continuo | *sin documentar* | 3 | 1 | 0 |
+| `REPETICIONES_MAXIMAS` | const | Doctrina §2.2: «&lt;30 repeticiones SIEMPRE». | 4 | 1 | 0 |
 | `PISCINA_M` · | const | La longitud de piscina con la que se mide el «múltiplo de». | 0 | 0 | 0 |
 | `RECUPERACION_ENTRE_SERIES_MAXIMA` · | const | ⚠️ PARÁMETRO — la `R=` entre series no pasa de 2 veces el trabajo de UNA serie (validación del 16-oct: `3x(5' PZ4 r=2'PZ2)R=20'` pasaba). | 0 | 0 | 0 |
 | `OpcionesDeLey` · | interfaz | *sin documentar* | 0 | 0 | 0 |
-| `esContextoDePuerto` | función | ¿Un contexto escrito aparte habla de puerto o cuesta? | 3 | 1 | 0 |
+| `claveDeTramoSeguido` | función | La clave de `tramoMasLargo` para el tramo SEGUIDO de una zona. | 1 | 1 | 0 |
+| `tramoSeguido` | función | El tramo seguido más largo de la zona de la celda (las piezas sin descanso entre ellas, juntas), con su unidad; `null` si no se mide. La MISMA medida con la que la ley lo juzga: quien anota su tramo (`contextoDeCelda`) la usa. | 1 | 0 | 0 |
 | `GrupoDeUnaSola` · | interfaz | Un `Nx(…)` cuyo paréntesis envuelve UNA sola repetición. | 0 | 0 | 0 |
 | `gruposDeUnaSola` · | función | Los `Nx(…)` cuyo paréntesis envuelve UNA sola repetición (sin `+` ni otro `Mx` dentro), con N > 1 (`1x(…)` ya lo caza la ley de la estructura), y cómo se escriben sin paréntesis: con `r=` dentro, `Nx&lt;dentro>` y la `R=` de fuera se cae (era… | 0 | 0 | 0 |
 | `sinParentesisDeUnaSola` | función | El texto con cada `Nx(una sola)` escrito sin paréntesis (`gruposDeUnaSola`). | 1 | 1 | 0 |
 | `violacionesDeLaNotacion` | función | La violación literal de cada `Nx(una sola)`, con cómo escribirlo, para el reintento. | 1 | 0 | 0 |
 | `descansosSeguidosArriba` | función | Dos descansos seguidos en el PRIMER nivel (fuera de todo grupo), o `null`: · `colgando` — una serie que acaba en su `r=` y detrás una `R=` con la que no viene nada más (`4x8' PZ4 r=2' PZ2 R=2' PZ1`, 16-oct): esa `R=` no separa ningún esfue… | 1 | 2 | 0 |
-| `violacionesDeLeyDura` | función | Las violaciones de la ley dura, en palabras suyas. `[]` = la cumple. `zonaDeCelda` es la zona pedida (la del trabajo). | 2 | 4 | 0 |
+| `tramosSobreElTope` | función | Los tramos por encima de su tope (la parte de la ley que mira el tramo continuo). Cada pieza que no es Z1, contra el tope de su zona o su pieza más larga de esa zona; y la zona de la celda, según `medida`: · `"seguido"` (la ley): su tramo… | 1 | 1 | 0 |
+| `violacionesDeLeyDura` | función | Las violaciones de la ley dura, en palabras suyas. `[]` = la cumple. `zonaDeCelda` es la zona pedida (la del trabajo). | 3 | 4 | 0 |
+
+#### `lib/workouts/marco-del-entreno.ts`
+
+marco-del-entreno.ts — EL MARCO DE UN ENTRENO ESCRITO: calentamiento, recuperaciones entre series (si no están escritas) y vuelta a la calma, PROPUESTO cuando lo leído no llega a lo planificado, y editable. Puro.
+
+<sub>616 líneas · 32 exports · llamantes: 5 de app, 2 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `ZONA_DE_LA_RECUPERACION` · | const | ⚠️ PARÁMETRO — la zona de la recuperación entre series que se propone: su «r=…Z1». | 0 | 0 | 0 |
+| `ZONA_DE_LA_VUELTA` · | const | ⚠️ PARÁMETRO — la zona de la vuelta a la calma (la de «Pide un entreno»: «10′ Z1»). | 0 | 0 | 0 |
+| `GRANO_DEL_AJUSTE_S` · | const | ⚠️ PARÁMETRO — con qué grano se lleva la vuelta lo que quede para que la suma cuadre con lo planificado: 1′ fuera del agua, 50 m dentro. | 0 | 0 | 0 |
+| `GRANO_DEL_AJUSTE_M` · | const | *sin documentar* | 0 | 0 | 0 |
+| `ZonaDelMarco` | tipo | La zona de una fila: una zona, o el «progresivo» de su doctrina (Z1 → Z2). | 1 | 0 | 0 |
+| `ZONA_DEL_CALENTAMIENTO` · | const | ⚠️ PARÁMETRO — el calentamiento que se propone: su progresivo, Z1 → Z2. | 0 | 0 | 0 |
+| `Unidad` · | tipo | *sin documentar* | 0 | 0 | 0 |
+| `FilaDelMarco` | interfaz | *sin documentar* | 1 | 0 | 0 |
+| `RecuperacionDelMarco` | interfaz | *sin documentar* | 1 | 0 | 0 |
+| `MarcoDelEntreno` | interfaz | El marco como filas editables. | 1 | 0 | 0 |
+| `PrincipalLeida` · | interfaz | Lo que el lector lee de la principal. | 0 | 0 | 0 |
+| `unidadDe` · | función | *sin documentar* | 0 | 0 | 0 |
+| `medidaDeLinea` | función | Lo que mide UNA línea del marco en la unidad, o null. Con el lector; y si no la lee, la forma «N′ Z1-Z2» que escribe «Pide un entreno» (el lector no lee las bandas): una línea guardada nunca deja de contar. | 1 | 1 | 0 |
+| `medidaDeLineas` · | función | Lo que miden unas líneas (null si alguna no se mide). | 0 | 0 | 0 |
+| `leerPrincipal` | función | Lo que el lector lee de la principal (`texto` = el cuerpo, sin la cabecera del Libre). | 2 | 1 | 0 |
+| `ZONA_MAXIMA_DE_LO_SUAVE` · | const | ⚠️ PARÁMETRO — la zona más alta de una pieza suave (calentamiento o vuelta escritos). | 0 | 0 | 0 |
+| `tiempoEnSuNotacion` · | función | 600 → «10′», 90 → «1′30″», 45 → «45″». | 0 | 0 | 0 |
+| `lineaDeFila` | función | Una fila → su línea: «10′ progresivo Z1 a Z2», «10′ Z1», «400 progresivo Z1 a Z2». | 0 | 1 | 0 |
+| `lineaDeRecuperacion` · | función | La recuperación → su marca: «r=4′ Z1», «r=100 Z1». | 0 | 0 | 0 |
+| `filaDeLinea` | función | Una línea guardada → su fila, si es UNA pieza que se mide (si no, `null`: se respeta tal cual). | 0 | 1 | 0 |
+| `recuperacionDeLinea` | función | La marca de recuperación guardada → la recuperación, o null. | 1 | 0 | 0 |
+| `principalConRecuperacion` | función | La principal con la recuperación del marco escrita detrás de cada serie que no la tiene: «4x22' faciles» + «r=4′ Z1» → «4x22' faciles r=4′ Z1». Se comprueba con el lector (lo nuevo mide lo de antes + una recuperación por repetición); si no… | 0 | 1 | 0 |
+| `principalConMarco` | función | La principal con el marco guardado: su recuperación, si la lleva. | 3 | 1 | 0 |
+| `sesionEnteraConMarco` | función | La sesión entera en texto, una parte por línea: la cabecera del Libre si la tiene («Ciclismo · …»), lo de antes, la principal con su recuperación y lo de después. Lo que enseña la ficha del entreno (`assignment-detail-sheet.tsx`). | 1 | 1 | 0 |
+| `marcoDeLoGuardado` | función | Lo guardado → las filas del editor. | 1 | 1 | 0 |
+| `marcoAGuardar` | función | Las filas → lo que se guarda (`marco_editado`). | 1 | 2 | 0 |
+| `MARCO_VACIO` | const | El marco vacío: «sin marco», decidido por él. | 1 | 1 | 0 |
+| `totalConMarco` | función | Lo que mide el entreno con su marco: la principal (con la recuperación) + lo de antes + lo de después. null si la principal no se mide. | 1 | 1 | 0 |
+| `totalConMarcoGuardado` | función | Lo que mide el entreno con un marco GUARDADO (sus líneas, con el lector). | 0 | 1 | 0 |
+| `leerCantidadDelMarco` | función | Lo tecleado en la casilla de una fila → su cantidad: fuera del agua, minutos («10», «1:30», «1'30», «1,5»); en el agua, metros («400»). `null` = vacío; `false` = no vale. | 1 | 1 | 0 |
+| `cantidadEnTexto` | función | La cantidad de una fila como se teclea: «10», «1:30»; «400» en el agua. | 1 | 1 | 0 |
+| `proponerMarco` | función | EL MARCO PROPUESTO para una principal escrita, o `null` si no falta nada (o no se puede medir: sin principal legible o sin lo planificado en su unidad). `planificado` = segundos en bici y carrera, metros en el agua. Lo que él ya escribió (… | 1 | 2 | 0 |
 
 #### `lib/workouts/marco-editado-queries.ts`
 
 marco-editado-queries.ts — GUARDAR el marco que él editó en «lo que se copia» (`lib/workouts/marco-editado.ts`) en la fila del atleta (`workout_assignments.marco_editado`) o en el hueco del grupo (`group_plan_slots.marco_editado`).
 
-<sub>64 líneas · 7 exports · llamantes: 4 de app, 1 de test, 0 de script</sub>
+<sub>64 líneas · 7 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `SupabaseLike` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `COLUMNA_MARCO_EDITADO` | const | *sin documentar* | 2 | 0 | 0 |
 | `MIGRACION_MARCO_EDITADO` · | const | *sin documentar* | 0 | 0 | 0 |
-| `MENSAJE_MARCO_PENDIENTE` | const | *sin documentar* | 1 | 1 | 0 |
-| `faltaElMarcoEditado` | función | ¿Este error es «no existe `marco_editado`»? | 3 | 0 | 0 |
+| `MENSAJE_MARCO_PENDIENTE` | const | *sin documentar* | 2 | 1 | 0 |
+| `faltaElMarcoEditado` | función | ¿Este error es «no existe `marco_editado`»? | 4 | 0 | 0 |
 | `MarcoGuardado` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `guardarMarcoEditado` | función | Guarda el marco en esa fila (nada si es `null`). | 1 | 1 | 0 |
 
@@ -2214,27 +2289,62 @@ marco-editado-queries.ts — GUARDAR el marco que él editó en «lo que se copi
 
 marco-editado.ts — EL MARCO QUE ÉL EDITÓ de una sesión pedida: lo que va ANTES de la principal y lo que va DESPUÉS, una parte por línea, en su notación (17-oct: «poder editar TODO en ese mismo cuadro»). Puro.
 
-<sub>106 líneas · 11 exports · llamantes: 19 de app, 1 de test, 0 de script</sub>
+<sub>116 líneas · 10 exports · llamantes: 24 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `LINEAS_MAXIMAS_DEL_MARCO` · | const | ⚠️ PARÁMETRO — cuántas líneas caben a cada lado de la principal. | 0 | 0 | 0 |
 | `LARGO_MAXIMO_DE_LINEA` · | const | ⚠️ PARÁMETRO — largo máximo de una línea del marco. | 0 | 0 | 0 |
-| `marcoEditadoSchema` | const | *sin documentar* | 4 | 0 | 0 |
-| `MarcoEditado` | tipo | *sin documentar* | 11 | 0 | 0 |
+| `marcoEditadoSchema` | const | *sin documentar* | 5 | 1 | 0 |
+| `MarcoEditado` | tipo | *sin documentar* | 17 | 0 | 0 |
 | `leerMarcoEditado` | función | Lo guardado (jsonb) → el marco, o `null` si no lo hay o no tiene la forma. | 2 | 1 | 0 |
-| `lineasLimpias` | función | Las líneas de verdad: sin espacios de más y sin las vacías. | 2 | 0 | 0 |
+| `lineasLimpias` | función | Las líneas de verdad: sin espacios de más y sin las vacías. | 4 | 0 | 0 |
 | `mismasLineas` · | función | ¿Dicen lo mismo dos listas de líneas (espacios, vacías y comillas aparte)? | 0 | 0 | 0 |
-| `mismoMarco` | función | ¿Es el mismo marco (o los dos ninguno)? | 1 | 1 | 0 |
+| `mismoMarco` | función | ¿Es el mismo marco (o los dos ninguno)? | 2 | 1 | 0 |
 | `marcoSiDifiere` | función | El marco que se GUARDA: el editado, limpio, solo si difiere del calculado (`null` = el calculado manda, como siempre). | 1 | 1 | 0 |
-| `sesionConMarco` | función | La sesión entera con el marco editado: `antes` + la principal de SU nivel + `despues`. | 1 | 1 | 0 |
-| `piezasDelMarco` | función | El marco como las dos piezas de lo que se copia: lo de antes ocupa el sitio del calentamiento y lo de después el de la vuelta a la calma (texto, una parte por línea); `null` donde no hay nada. | 2 | 1 | 0 |
+| `piezasDelMarco` | función | El marco como las dos piezas de lo que se copia: lo de antes ocupa el sitio del calentamiento y lo de después el de la vuelta a la calma (texto, una parte por línea); `null` donde no hay nada. | 3 | 1 | 0 |
+
+#### `lib/workouts/material-de-sesion.ts`
+
+material-de-sesion.ts — EL MATERIAL QUE PIDE UNA SESIÓN ENTERA, con lo que se hace con cada uno: «Pull 800 m · Palas 800 m · Tubo 800 m · Aletas 800 m» (25-oct-2026: «una línea con el material que va a necesitar […] sumando el total de todo»).
+
+<sub>87 líneas · 3 exports · llamantes: 1 de app, 1 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `MaterialDeSesion` | interfaz | Un material de la sesión y lo que se hace con él. | 1 | 0 | 0 |
+| `NOMBRE_DE_MATERIAL` | const | El nombre de cada material, como lo dice él (`snorkel` es su «tubo»; `pull_buoy`, su `BR`). | 1 | 0 | 0 |
+| `materialDeSesion` | función | El material de todos los pasos, sin repetir, con su volumen. Vacío si no lleva ninguno. | 1 | 1 | 0 |
+
+#### `lib/workouts/medida-de-tarjeta.ts`
+
+medida-de-tarjeta.ts — LA MEDIDA de arriba a la derecha de la tarjeta de una sesión en la semana («3000 m», «1h 10'»). UNA regla para las dos semanas: la del grupo (`tarjetaDeHueco`, lib/grupos/semana-del-grupo.ts) y la del atleta (`components/periodization/assignment-card.tsx`).
+
+<sub>44 líneas · 1 export · llamantes: 2 de app, 1 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `medidaDeTarjeta` | función | *sin documentar* | 2 | 1 | 0 |
+
+#### `lib/workouts/medida-escrita.ts`
+
+medida-escrita.ts — LA DURACIÓN Y LA DISTANCIA que el entrenador ESCRIBE a mano en los modales del entreno (el del hueco del grupo y el del atleta), como en TrainingPeaks: «1:15:00», «1:15» o «75» (minutos); «8,74» km en bici y carrera, metros en natación. Leer lo escrito y volver a escribirlo. PURO.
+
+<sub>63 líneas · 5 exports · llamantes: 4 de app, 1 de test, 0 de script</sub>
+
+| Export | Tipo | Qué es (su docblock) | App | Test | Script |
+|---|---|---|---:|---:|---:|
+| `relojLargo` | función | `4500` → «1:15:00» (siempre con horas, como TrainingPeaks). PURA. | 4 | 1 | 0 |
+| `leerDuracion` | función | Lo que escribe en «Duración» a segundos: «1:15:00», «1:15» (h:mm), «75» (minutos), «1h30». Vacío → null; lo que no se entiende → `false`. PURA. | 3 | 1 | 0 |
+| `unidadDeDistancia` | función | En qué se escribe la distancia: metros en natación, kilómetros en lo demás. PURA. | 3 | 0 | 0 |
+| `distanciaEnTexto` | función | `8740` → «8,74» (km) o «2000» (m). PURA. | 3 | 1 | 0 |
+| `leerDistancia` | función | Lo escrito en «Distancia» (en su unidad) a metros. Vacío → null; lo que no se entiende → `false`. PURA. | 3 | 1 | 0 |
 
 #### `lib/workouts/operadores.ts`
 
 LOS OPERADORES — cambiar NÚMEROS de una pieza o de una serie de SU texto, escritos como él los escribe, y nada más.
 
-<sub>359 líneas · 17 exports · llamantes: 7 de app, 1 de test, 0 de script</sub>
+<sub>359 líneas · 17 exports · llamantes: 8 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2246,7 +2356,7 @@ LOS OPERADORES — cambiar NÚMEROS de una pieza o de una serie de SU texto, esc
 | `cambiarReps` | función | quitarRep / ponerRep: las `Nx` de una pieza pasan a `n`. | 2 | 1 | 0 |
 | `cambiarRepsDeTodas` | función | quitarRep / ponerRep en VARIAS piezas a la vez, todas en el mismo sentido: su «(a)» del mismo escalón (`6x50Z6 … + 6x50Z5` → `5x50Z6 … + 5x50Z5`, natación·Z6·mantenimiento N10→N9). Es a la (a) lo que `bajarTodas` a la (b). | 1 | 1 | 0 |
 | `cambiarVueltas` | función | quitarVuelta / ponerVuelta: el `N` de `Nx(…)` pasa a `n`. | 2 | 1 | 0 |
-| `cambiarDosis` | función | bajarDosis / subirDosis: la dosis de UNA pieza pasa a `dosis`. Si la pieza lleva salida y la pieza nueva tiene la suya (`salida`), se cambia a la vez: es su «(b) + salida de esa pieza» (`4x100 C/1’45 → 4x75 C/1’30`). La salida la elige qui… | 3 | 1 | 0 |
+| `cambiarDosis` | función | bajarDosis / subirDosis: la dosis de UNA pieza pasa a `dosis`. Si la pieza lleva salida y la pieza nueva tiene la suya (`salida`), se cambia a la vez: es su «(b) + salida de esa pieza» (`4x100 C/1’45 → 4x75 C/1’30`). La salida la elige qui… | 4 | 1 | 0 |
 | `DosisNueva` | interfaz | Lo que pide `cambiarDosisDeTodas` para una pieza. | 1 | 0 | 0 |
 | `cambiarDosisDeTodas` | función | bajarTodas / subirTodas: varias piezas a la vez, todas en el mismo sentido. La pieza que no aparece en `nuevas` se queda como está (en `bajarTodas`, la que está en el tope de su columna). | 1 | 1 | 0 |
 | `cambiarRepsYDosis` | función | trocear / concentrar: la pieza pasa a `n` repeticiones de `dosis`. Es su `2x14’→3x10’` y la escalera de carrera·Z4·N10 (6x4’→5x5’→4x7’→3x10’). El `n` y la `dosis` los decide quien llama (`ceil_grano(V/n')`). | 1 | 1 | 0 |
@@ -2271,16 +2381,17 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>3667 líneas · 6 exports · llamantes: 76 de app, 37 de test, 3 de script</sub>
+<sub>3963 líneas · 7 exports · llamantes: 85 de app, 42 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 60 | 4 | 3 |
+| `DisciplineCode` | tipo | *sin documentar* | 67 | 4 | 3 |
 | `FlattenedNote` · | interfaz | Una FORMA que el parser no supo representar y guardó como algo más simple. | 0 | 0 | 0 |
 | `ParseResult` | interfaz | *sin documentar* | 4 | 0 | 0 |
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
 | `quitarPuntoTrasSalida` | función | EL PUNTO QUE ÉL PONE DETRÁS DE LA SALIDA / DEL DESCANSO: `4x100/10". 75Z1-25DESC`, `4x200/20". 75Z1-25ESP`, `8x50/10". 1 Z1 - 1 PROG Z2`. Es puntuación de separación (en su corpus 19 de 191 sesiones de nado lo llevan) y el lector no la con… | 0 | 1 | 0 |
-| `parseWorkoutDescription` | función | *sin documentar* | 39 | 36 | 3 |
+| `despegarPalabraDeSoltar` | función | LA PALABRA DE SOLTAR PEGADA AL TIEMPO (bici y carrera, TrainingPeaks): `15'Z1 8x3'Z5/1'suave 8'Z1` y `6x20"Z7/1'40suave"`. Con espacio (`8x3'Z5/1' suave`) el lector ya los lee; pegados, el tramo entero iba a notas y la sesión medía 23′ de… | 0 | 1 | 0 |
+| `parseWorkoutDescription` | función | *sin documentar* | 46 | 41 | 3 |
 
 #### `lib/workouts/piscina.ts`
 
@@ -2312,7 +2423,7 @@ EL PISO DE DESCANSO DE UNA CELDA, aplicado a composiciones. Módulo HOJA.
 
 Funciones PURAS de progresión sobre la estructura de un entreno (`WorkoutStructure`). Aplican sobrecarga progresiva de forma inmutable: "+1 repetición la semana que viene", subir zona, alargar duración, escalar distancia, reducir recuperación...
 
-<sub>311 líneas · 7 exports · llamantes: 28 de app, 10 de test, 2 de script</sub>
+<sub>311 líneas · 7 exports · llamantes: 29 de app, 13 de test, 2 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2322,7 +2433,7 @@ Funciones PURAS de progresión sobre la estructura de un entreno (`WorkoutStruct
 | `shiftZone` | función | Sube/baja todas las zonas del árbol `delta` niveles (Z4 +1 → Z5), con clamp en [Z1, Z8]. Afecta a `target`, `ramp_from` y `ramp_to`. Si un target no tiene zona en formato "ZN" (p.ej. solo `modifier`), se deja igual. | 1 | 2 | 0 |
 | `reduceRest` | función | Reduce la recuperación (pasos `rest`) por un factor multiplicativo y/o restando segundos fijos, con un mínimo de seguridad. | 1 | 2 | 0 |
 | `WorkloadSummary` | interfaz | Resumen de carga total de un entreno, expandiendo los `repeat` (reps × suma de children). Útil para comparar progresión semana a semana (E7) y para sanity-checks. | 3 | 0 | 0 |
-| `summarizeWorkload` | función | *sin documentar* | 28 | 9 | 2 |
+| `summarizeWorkload` | función | *sin documentar* | 29 | 12 | 2 |
 
 #### `lib/workouts/reparse-laps.ts`
 
@@ -2341,7 +2452,7 @@ reparse-laps — re-parseo a mano de la NOTACIÓN de los laps de un entreno.
 
 LO QUE ÉL ESCRIBE DE DESCANSO, Y NADA MÁS: repertorio y horquilla. Módulo HOJA.
 
-<sub>505 líneas · 14 exports · llamantes: 2 de app, 2 de test, 0 de script · importado dinámicamente</sub>
+<sub>505 líneas · 14 exports · llamantes: 3 de app, 2 de test, 0 de script · importado dinámicamente</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2354,9 +2465,9 @@ LO QUE ÉL ESCRIBE DE DESCANSO, Y NADA MÁS: repertorio y horquilla. Módulo HOJ
 | `CorteDePieza` · | interfaz | EL CORTE DE PIEZA: dónde una zona deja de tener UNA horquilla y pasa a tener DOS, según lo larga que sea la pieza. | 0 | 0 | 0 |
 | `CORTE_DE_PIEZA_S` · | const | *sin documentar* | 0 | 0 | 0 |
 | `corteDePieza` · | función | EL CORTE DE UNA CELDA, o `null` donde esa coordenada no tiene ninguno. | 0 | 0 | 0 |
-| `horquillaDeDescanso` | función | LA HORQUILLA DE UNA CELDA, o `null` cuando esa zona no tiene corpus con el que acotarla. `null` significa «no se acota», nunca «se acota a cero». | 0 | 1 | 0 |
-| `repertorioDeDescansoM` · | función | SU LISTA DE DESCANSOS EN METROS para una celda, o `null` donde no la hay. | 0 | 0 | 0 |
-| `delRepertorio` · | función | EL VALOR DE LA LISTA MÁS CERCANO A `valor`. Nunca devuelve nada de fuera. | 0 | 0 | 0 |
+| `horquillaDeDescanso` | función | LA HORQUILLA DE UNA CELDA, o `null` cuando esa zona no tiene corpus con el que acotarla. `null` significa «no se acota», nunca «se acota a cero». | 1 | 1 | 0 |
+| `repertorioDeDescansoM` | función | SU LISTA DE DESCANSOS EN METROS para una celda, o `null` donde no la hay. | 1 | 0 | 0 |
+| `delRepertorio` | función | EL VALOR DE LA LISTA MÁS CERCANO A `valor`. Nunca devuelve nada de fuera. | 1 | 0 | 0 |
 | `AcotadoDeDescanso` · | interfaz | LA RECUPERACIÓN ACOTADA A LO QUE ÉL ESCRIBE, por unidad. | 0 | 0 | 0 |
 | `acotadoDeDescanso` | función | EL ACOTADO DE UNA CELDA, listo para pasárselo a `buildCellMatrixSkeleton`. | 2 | 0 | 0 |
 
@@ -2377,19 +2488,19 @@ REESCALAR LAS DURACIONES de una notación de bici o carrera, in situ —lo que u
 
 SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / vuelta a la calma.
 
-<sub>694 líneas · 19 exports · llamantes: 4 de app, 1 de test, 0 de script</sub>
+<sub>694 líneas · 19 exports · llamantes: 6 de app, 1 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `RolSegmento` | tipo | El papel de un trozo dentro de la sesión. | 2 | 1 | 0 |
-| `ROLE_LABEL_PREFIX` | const | Etiqueta de rol al inicio de la línea ("Calentamiento:", "Main set:"). Sin dígitos a propósito: un send-off escrito con dos puntos ("8x100 c/1:40") no puede confundirse con una etiqueta y perder medio set. | 2 | 0 | 0 |
+| `ROLE_LABEL_PREFIX` | const | Etiqueta de rol al inicio de la línea ("Calentamiento:", "Main set:"). Sin dígitos a propósito: un send-off escrito con dos puntos ("8x100 c/1:40") no puede confundirse con una etiqueta y perder medio set. | 3 | 0 | 0 |
 | `ETIQUETA_ROL` | const | Cómo se le dice a cada papel EN PANTALLA. En su idioma, nunca el código. | 3 | 1 | 0 |
 | `Isla` · | interfaz | Una isla: un trozo de la descripción, con su sitio exacto en el original. | 0 | 0 | 0 |
 | `FormaSesion` | tipo | La forma que tiene la sesión, una vez clasificada. | 1 | 0 | 0 |
 | `SesionClasificada` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `TramoSesion` · | interfaz | Un tramo de islas contiguas del mismo papel, ya unido. | 0 | 0 | 0 |
 | `norm` | función | Comillas tipográficas, `×`, espacio duro y espacios repetidos. | 1 | 1 | 0 |
-| `splitIslands` | función | *sin documentar* | 1 | 1 | 0 |
+| `splitIslands` | función | *sin documentar* | 3 | 1 | 0 |
 | `zonesIn` · | función | *sin documentar* | 0 | 0 | 0 |
 | `maxZone` | función | *sin documentar* | 0 | 1 | 0 |
 | `TrozoTiempo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
@@ -2405,7 +2516,7 @@ SEGMENTAR UNA SESIÓN PEGADA en preparación / activación / bloque principal / 
 
 LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 
-<sub>656 líneas · 20 exports · llamantes: 13 de app, 7 de test, 0 de script</sub>
+<sub>656 líneas · 20 exports · llamantes: 15 de app, 7 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2415,32 +2526,35 @@ LA SESIÓN LEÍDA — un entreno suyo con cada número localizado en su texto.
 | `NumeroLeido` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `PapelDePieza` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `PiezaLeida` | interfaz | *sin documentar* | 5 | 0 | 0 |
-| `SesionLeida` | interfaz | *sin documentar* | 4 | 0 | 0 |
-| `escanearNumeros` · | función | Números del texto. Léxico y deliberadamente generoso: lo que vea de más sale INERTE en el sondeo. Solo descarta lo que es seguro que no es una medida: dígitos pegados a una letra (zona `Z4`, `PZ5`, respiración `C3`, marcas `RT200`), porcen… | 0 | 0 | 0 |
-| `escribirTiempo` | función | Un TIEMPO en su notación. Por debajo del minuto en segundos (`45"`); desde el minuto, `4’` o `3’30` — sin comillas detrás de los segundos salvo que el número que se sustituye ya las llevara (`2’45"`). El apóstrofo es el que él usó en ese n… | 0 | 1 | 0 |
+| `SesionLeida` | interfaz | *sin documentar* | 5 | 0 | 0 |
+| `escanearNumeros` | función | Números del texto. Léxico y deliberadamente generoso: lo que vea de más sale INERTE en el sondeo. Solo descarta lo que es seguro que no es una medida: dígitos pegados a una letra (zona `Z4`, `PZ5`, respiración `C3`, marcas `RT200`), porcen… | 1 | 0 | 0 |
+| `escribirTiempo` | función | Un TIEMPO en su notación. Por debajo del minuto en segundos (`45"`); desde el minuto, `4’` o `3’30` — sin comillas detrás de los segundos salvo que el número que se sustituye ya las llevara (`2’45"`). El apóstrofo es el que él usó en ese n… | 1 | 1 | 0 |
 | `escribirNumero` · | función | El texto con que se escribe `valor` (en la unidad del CAMPO) en el sitio de `n`. | 0 | 0 | 0 |
 | `CambioDeCampo` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `diferencias` | función | Qué campos numéricos cambian de `a` a `b`. `"forma"` si no tienen la misma forma (pasos, tipos, campos presentes); `"otro"` si cambia algo que no es un número (zona, nota, material, estilo, modificador). | 3 | 1 | 0 |
 | `pasoEn` · | función | El paso de una ruta (`"0.2.1"`). | 0 | 0 | 0 |
 | `OpcionesDeLectura` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `volumenDeTrabajo` | función | Volumen de trabajo de una estructura (sin la recuperación activa). | 1 | 0 | 0 |
-| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 11 | 7 | 0 |
+| `leerSesion` | función | Lee un texto suyo. `null` si el lector no saca estructura (`unparsed`). | 12 | 7 | 0 |
 | `CambioPedido` | interfaz | *sin documentar* | 3 | 0 | 0 |
 | `Reescrito` | interfaz | *sin documentar* | 1 | 0 | 0 |
 | `reescribir` | función | Cambia NÚMEROS en su texto y comprueba con el lector que solo ha cambiado lo pedido. `null` si: · se pide mover un número `fijo` (`R=`, `r=` en metros — §8.2); · un valor no se puede escribir como él lo escribe; · el texto nuevo no se lee,… | 3 | 1 | 0 |
-| `normalizarTexto` | función | Su texto, para comparar: sin espacios, comillas unificadas, sin separador final. | 4 | 2 | 0 |
+| `normalizarTexto` | función | Su texto, para comparar: sin espacios, comillas unificadas, sin separador final. | 5 | 2 | 0 |
 
 #### `lib/workouts/sesion-sin-texto.ts`
 
 LA SESIÓN DE TRAININGPEAKS SIN TEXTO — un rodaje en Z1 por su duración.
 
-<sub>64 líneas · 3 exports · llamantes: 3 de app, 1 de test, 0 de script</sub>
+<sub>135 líneas · 6 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `NOTA_SESION_SIN_TEXTO` · | const | La nota que deja: de dónde sale el rodaje, que él no lo escribió así. | 0 | 0 | 0 |
 | `notacionDeRodaje` · | función | La notación suya del mismo rodaje (`45'Z1`, `2h`→`120'Z1`), para quien necesite texto. | 0 | 0 | 0 |
 | `rodajeDeSesionSinTexto` | función | *sin documentar* | 3 | 1 | 0 |
+| `NOTA_NADO_LIBRE` | const | La nota del nado libre: de dónde sale, que él no lo escribió con dosis. | 0 | 1 | 0 |
+| `nadoLibreDeSuDuracion` | función | `0W` / `open water` → aguas abiertas en Z1 de su duración; `variiaados` → contenido libre de su duración (sin zona: hereda la de la celda, como cualquier `variado`). Fuera del agua, con más texto o sin duración: null. | 3 | 1 | 0 |
+| `sesionPorSuDuracion` | función | La primera regla «por su duración» que aplique: rodaje sin texto o nado libre. | 0 | 1 | 0 |
 
 #### `lib/workouts/session-zone-split.ts`
 
@@ -2459,12 +2573,12 @@ REPARTO POR ZONA de un entreno estructurado (`WorkoutStructure`).
 
 Stringify PURO: `WorkoutStructure` → texto en la notación de Borja.
 
-<sub>375 líneas · 2 exports · llamantes: 20 de app, 2 de test, 0 de script</sub>
+<sub>379 líneas · 2 exports · llamantes: 22 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
-| `DisciplineCode` | tipo | *sin documentar* | 11 | 0 | 0 |
-| `stringifyStructure` | función | *sin documentar* | 11 | 2 | 0 |
+| `DisciplineCode` | tipo | *sin documentar* | 12 | 0 | 0 |
+| `stringifyStructure` | función | *sin documentar* | 12 | 2 | 0 |
 
 #### `lib/workouts/structure-loss.ts`
 
@@ -2501,7 +2615,7 @@ structure-to-description — PURE helper (no server-only).
 
 Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
-<sub>387 líneas · 25 exports · llamantes: 110 de app, 57 de test, 7 de script</sub>
+<sub>387 líneas · 25 exports · llamantes: 116 de app, 60 de test, 7 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2519,14 +2633,14 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 | `SwimMode` | tipo | *sin documentar* | 11 | 0 | 0 |
 | `swimModeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `SWIM_EQUIPMENT` | const | Material de natación de un paso. Es una lista porque suelen combinarse (p.ej. `palas` + `pull_buoy`). Opcional. | 6 | 1 | 0 |
-| `SwimEquipment` | tipo | *sin documentar* | 17 | 2 | 0 |
+| `SwimEquipment` | tipo | *sin documentar* | 18 | 2 | 0 |
 | `swimEquipmentSchema` · | const | *sin documentar* | 0 | 0 | 0 |
 | `STEP_TYPES` | const | Tipo de paso: - `repeat` — bloque repetido N veces sobre `children` (anidamiento). - `interval` — esfuerzo (distancia XOR duración) con `target`. - `rest` — descanso/recuperación (distancia XOR duración). - `ramp` — rampa de intensidad de… | 0 | 1 | 0 |
 | `StepType` · | tipo | *sin documentar* | 0 | 0 | 0 |
 | `stepTypeSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 59 | 18 | 1 |
+| `Step` | interfaz | Nodo del árbol de pasos. La forma base es laxa (todos los campos opcionales salvo `type`); la coherencia entre `type` y los campos requeridos se valida en `.superRefine` para poder dar mensajes de error precisos y soportar la recursión vía… | 64 | 20 | 1 |
 | `stepSchema` · | const | *sin documentar* | 0 | 0 | 0 |
-| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 85 | 50 | 6 |
+| `WorkoutStructure` | interfaz | Estructura completa de un entreno: lista ordenada de pasos de primer nivel. `version` permite migrar el formato del JSON en el futuro sin ambigüedad. | 88 | 51 | 6 |
 | `workoutStructureSchema` | const | *sin documentar* | 3 | 2 | 0 |
 | `isValidStructure` | función | Type guard: ¿`value` es una `WorkoutStructure` válida? Usa `safeParse` para no lanzar. Útil al leer `structure jsonb` de la DB (que es `unknown`). | 35 | 10 | 4 |
 | `emptyStructure` | función | Estructura vacía válida (sin pasos). Punto de partida para el editor. | 1 | 1 | 0 |
@@ -2535,14 +2649,15 @@ Modelo de datos PURO para entrenos estructurados (árbol de pasos parseable).
 
 tope-continuo.ts — el tope de TRAMO CONTINUO por disciplina y zona (ley dura §2.1 de su doctrina de escalera, y la Z1 por función de `doctrina-z1.ts`), y la detección de contexto de puerto que lo cambia en bici Z4.
 
-<sub>192 líneas · 4 exports · llamantes: 5 de app, 1 de test, 0 de script</sub>
+<sub>204 líneas · 5 exports · llamantes: 6 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `TOPE_Z4_BICI_LLANO_S` | const | Tope de tramo continuo por disciplina×zona (doctrina §2.1, techos observados). `sClimb` es el tope alternativo en contexto de puerto/cuesta (solo bici Z4: "60' en puerto / 2' en llano — el contexto manda"), detectado vía `hasClimbContext`… | 0 | 1 | 0 |
-| `hasClimbContext` | función | ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4). | 4 | 0 | 0 |
-| `TopeContinuo` | interfaz | El tope de tramo continuo de una zona, con la fuente que lo respalda. | 1 | 0 | 0 |
-| `continuousCapFor` | función | EL LECTOR LIMPIO DE `CONTINUOUS_CAP` — el único, y ahora exportado. | 4 | 0 | 0 |
+| `esContextoDePuerto` | función | ¿Un texto habla de puerto o cuesta? EL ÚNICO test de puerto: lo usan `hasClimbContext` (sobre el `modifier` de cada paso) y la ley dura (`ley-dura.ts`, que lo reexporta) sobre el contexto escrito aparte. Antes eran dos expresiones y la de… | 1 | 1 | 0 |
+| `hasClimbContext` | función | ¿Algún paso lleva un `modifier` de puerto/cuesta? (doctrina §2.1, bici Z4). | 3 | 0 | 0 |
+| `TopeContinuo` | interfaz | El tope de tramo continuo de una zona, con la fuente que lo respalda. | 2 | 0 | 0 |
+| `continuousCapFor` | función | EL LECTOR LIMPIO DE `CONTINUOUS_CAP` — el único, y ahora exportado. | 5 | 0 | 0 |
 
 #### `lib/workouts/tp-csv.ts`
 
@@ -2643,19 +2758,21 @@ VERIFICA una columna de niveles (N1..N10) contra la doctrina del entrenador.
 
 SU GLOSARIO DE NATACIÓN — **UN SOLO SITIO**.
 
-<sub>336 líneas · 13 exports · llamantes: 4 de app, 3 de test, 0 de script</sub>
+<sub>367 líneas · 15 exports · llamantes: 5 de app, 4 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `SWIM_VOCAB` | const | SU diccionario, dictado por él. Hasta hoy `extractSwimMidProse` reconocía que estas palabras NO son una medida y las apartaba a `executionNotes` sin interpretarlas — se salvaban los metros, pero el CÓMO se nada acababa en un bolsón de text… | 2 | 0 | 0 |
 | `SWIM_MARK_PATTERNS` | const | Marcas suyas que SÍ están traducidas pero que el modelo no tiene dónde guardar (no hay campo para "respiración cada 5" ni para "virajes muy largos"). Se reconocen para que no cuenten como texto sin entender, y se conservan literales en el… | 1 | 1 | 0 |
 | `SWIM_PHRASES` | const | Marcas de VARIAS PALABRAS que sí caben en el modelo. Van antes que los tokens sueltos porque un token no puede ver a su vecino. | 1 | 0 | 0 |
-| `SWIM_VARIADO_RE` | const | «VARIADO(S)» = CONTENIDO LIBRE. Dictado del entrenador, 2026-10-22, literal de la respuesta: *«lo que quiera el nadador; solo cuenta la zona y la distancia»*. En su corpus: `10x300 variados en Z1`, `9x300 variado`, `6x200/20"Z1 variado`. | 1 | 0 | 0 |
-| `SWIM_VARIADO_NOTA` | const | *sin documentar* | 1 | 0 | 0 |
+| `SWIM_VARIADO_RE` | const | «VARIADO(S)» = CONTENIDO LIBRE. Dictado del entrenador, 2026-10-22, literal de la respuesta: *«lo que quiera el nadador; solo cuenta la zona y la distancia»*. En su corpus: `10x300 variados en Z1`, `9x300 variado`, `6x200/20"Z1 variado`. | 2 | 0 | 0 |
+| `SWIM_VARIADO_NOTA` | const | *sin documentar* | 2 | 0 | 0 |
+| `SWIM_AGUAS_ABIERTAS_RE` | const | «0W» / «OW» / «OPEN WATER» = AGUAS ABIERTAS. Dictado del entrenador, 2026-10-24: *«`0W`, `open water` […] sin más texto = nado libre de su duración: aguas abiertas suave (Z1) de la duración planificada»*. `0W` es su `OW` con un cero. Es CO… | 2 | 0 | 0 |
+| `SWIM_AGUAS_ABIERTAS_NOTA` | const | *sin documentar* | 2 | 0 | 0 |
 | `ClaseDeSigla` · | tipo | De qué clase es la sigla. Decide dónde puede entrar en un título. | 0 | 0 | 0 |
 | `SiglaTraducida` · | interfaz | *sin documentar* | 0 | 0 | 0 |
 | `GLOSARIO` | const | El glosario entero, ya traducido, ordenado por sigla. | 3 | 2 | 0 |
-| `traduceSigla` | función | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 0 | 2 | 0 |
+| `traduceSigla` | función | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 0 | 3 | 0 |
 | `SIGLAS_TRADUCIDAS` | const | Las siglas que la app SÍ sabe traducir. Lo que no esté aquí se le pregunta. | 1 | 0 | 0 |
 | `ClaseDeMarcaDeCarga` | tipo | De qué palanca de carga es una marca suya. | 1 | 0 | 0 |
 | `MarcaDeCarga` | interfaz | *sin documentar* | 1 | 0 | 0 |
