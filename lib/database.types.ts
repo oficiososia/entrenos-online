@@ -14,6 +14,35 @@ export type Database = {
   }
   public: {
     Tables: {
+      actividad_clima: {
+        Row: {
+          actividad_id: string
+          athlete_id: string
+          clima: Json
+          created_at: string
+        }
+        Insert: {
+          actividad_id: string
+          athlete_id: string
+          clima: Json
+          created_at?: string
+        }
+        Update: {
+          actividad_id?: string
+          athlete_id?: string
+          clima?: Json
+          created_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "actividad_clima_athlete_id_fkey"
+            columns: ["athlete_id"]
+            isOneToOne: false
+            referencedRelation: "athletes"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       ai_conversations: {
         Row: {
           created_at: string
@@ -1761,6 +1790,7 @@ export type Database = {
           created_at: string
           day_of_week: number
           discipline: string
+          distancia_pedida_m: number | null
           duracion_pedida_s: number | null
           family_id: string | null
           fijado: boolean
@@ -1786,6 +1816,7 @@ export type Database = {
           created_at?: string
           day_of_week: number
           discipline: string
+          distancia_pedida_m?: number | null
           duracion_pedida_s?: number | null
           family_id?: string | null
           fijado?: boolean
@@ -1811,6 +1842,7 @@ export type Database = {
           created_at?: string
           day_of_week?: number
           discipline?: string
+          distancia_pedida_m?: number | null
           duracion_pedida_s?: number | null
           family_id?: string | null
           fijado?: boolean
@@ -4149,6 +4181,42 @@ export type Database = {
           },
         ]
       }
+      trainingpeaks_detalle: {
+        Row: {
+          actividad_id: string
+          created_at: string
+          detalle: Json
+          importacion_id: string
+        }
+        Insert: {
+          actividad_id: string
+          created_at?: string
+          detalle: Json
+          importacion_id: string
+        }
+        Update: {
+          actividad_id?: string
+          created_at?: string
+          detalle?: Json
+          importacion_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "trainingpeaks_detalle_actividad_id_fkey"
+            columns: ["actividad_id"]
+            isOneToOne: true
+            referencedRelation: "trainingpeaks_activities"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "trainingpeaks_detalle_importacion_id_fkey"
+            columns: ["importacion_id"]
+            isOneToOne: false
+            referencedRelation: "tp_importaciones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       trainingpeaks_mmp: {
         Row: {
           actividad_id: string
@@ -5130,6 +5198,7 @@ export type Database = {
           zone_order: number
         }[]
       }
+      fn_alta_es_de_grupo: { Args: { p_codigo: string }; Returns: boolean }
       fn_assignment_managed_by_coach: {
         Args: { p_assignment_id: string }
         Returns: boolean
@@ -5144,6 +5213,10 @@ export type Database = {
         Returns: boolean
       }
       fn_estado_codigo_alta: { Args: { p_codigo: string }; Returns: string }
+      fn_group_slot_visible_to_athlete: {
+        Args: { p_slot_id: string }
+        Returns: boolean
+      }
       fn_grupo_del_entrenador: {
         Args: { p_group_id: string }
         Returns: boolean
@@ -5239,6 +5312,28 @@ export type Database = {
         Returns: boolean
       }
       icu_disconnect: { Args: { p_athlete_id: string }; Returns: undefined }
+      icu_emparejado_candidatos: {
+        Args: { p_secret: string }
+        Returns: {
+          athlete_id: string
+          email: string
+          first_name: string
+          icu_athlete_id: string
+          last_name: string
+        }[]
+      }
+      icu_emparejado_enlazar: {
+        Args: {
+          p_athlete_id: string
+          p_icu_athlete_id: string
+          p_secret: string
+        }
+        Returns: boolean
+      }
+      icu_emparejado_plataformas: {
+        Args: { p_athlete_id: string; p_platforms: Json; p_secret: string }
+        Returns: undefined
+      }
       icu_get_token: { Args: { p_athlete_id: string }; Returns: string }
       icu_save_connection: {
         Args: {

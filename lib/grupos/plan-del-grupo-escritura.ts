@@ -321,6 +321,12 @@ export interface HuecoNuevo {
    */
   duracionPedidaS?: number | null;
   /**
+   * La distancia que pidió (m), p. ej. la planificada en TrainingPeaks;
+   * null/ausente = no la dijo. Se guarda en `distancia_pedida_m` y «Aplicar»
+   * la lleva a `planned_distance_m` de cada atleta.
+   */
+  distanciaPedidaM?: number | null;
+  /**
    * El marco que editó en «lo que se copia» (`lib/workouts/marco-editado.ts`);
    * null/ausente = el calculado. Se guarda en `marco_editado` y «Aplicar» lo
    * lleva a cada atleta. Sin la migración 20261017200000 se pone el hueco
@@ -360,6 +366,12 @@ function sinElMarco<T extends Record<string, unknown>>(f: T): T {
 function duracionPedida(v: number | null | undefined): number | null | false {
   if (v == null) return null;
   return Number.isInteger(v) && v > 0 ? v : false;
+}
+
+/** Una distancia pedida válida (> 0, en metros) o null; `false` si la que llega no vale. */
+function distanciaPedida(v: number | null | undefined): number | null | false {
+  if (v == null) return null;
+  return Number.isFinite(v) && v > 0 ? Math.round(v) : false;
 }
 
 /**
@@ -430,6 +442,8 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
   if (!Number.isInteger(h.dia) || h.dia < 1 || h.dia > 7) return { ok: false, error: "Día no válido." };
   const duracion = duracionPedida(h.duracionPedidaS);
   if (duracion === false) return { ok: false, error: "Duración no válida." };
+  const distancia = distanciaPedida(h.distanciaPedidaM);
+  if (distancia === false) return { ok: false, error: "Distancia no válida." };
   const marco = h.marcoEditado == null ? null : marcoEditadoSchema.safeParse(h.marcoEditado);
   if (marco && !marco.success) return { ok: false, error: "Lo que se copia no es válido." };
   if (!(await semanaDelPlan(supabase, h.planId, h.microcycleId))) return { ok: false, error: "Esa semana no es de este plan." };
@@ -464,6 +478,7 @@ export async function ponerHueco(supabase: SupabaseLike, h: HuecoNuevo): Promise
       fijado: h.fijado === true || h.workoutId == null,
       notas: h.notas?.trim() || null,
       ...(duracion != null ? { duracion_pedida_s: duracion } : {}),
+      ...(distancia != null ? { distancia_pedida_m: distancia } : {}),
       ...(marco?.success ? { marco_editado: marco.data } : {}),
       ...(tipo ? { tipo_sesion: tipo } : {}),
     },
@@ -931,6 +946,8 @@ export async function escribirAtleta(
       // La duración pedida del hueco, con la semántica del camino del atleta
       // (el resto en Z1-Z2 lo añade `relleno.ts` al copiar). Solo si la hay.
       ...(a.duracionS != null ? { planned_duration_s: a.duracionS } : {}),
+      // La distancia pedida del hueco (p. ej. la planificada en TP). Solo si la hay.
+      ...(a.distanciaM != null ? { planned_distance_m: a.distanciaM } : {}),
       // El marco editado del hueco, alrededor de la principal de SU nivel. Solo si lo hay.
       ...(a.marcoEditado != null && !sinMarcoEditado(supabase) ? { marco_editado: a.marcoEditado } : {}),
     }))
@@ -960,6 +977,7 @@ export async function escribirAtleta(
       session_id: null,
       planned_tss: null,
       planned_duration_s: a.duracionS ?? null,
+      planned_distance_m: a.distanciaM ?? null,
       override_warmup_session_id: null,
       override_cooldown_session_id: null,
       is_manual_override: true,
@@ -1083,6 +1101,7 @@ async function escribirPorLesion(
         workout_id: esc.workoutId,
         custom_description: esc.workoutId == null ? esc.titulo : null,
         planned_duration_s: esc.duracionS,
+        planned_distance_m: esc.distanciaM,
         is_manual_override: true,
         group_slot_revision: a.revision,
         group_application_id: applicationId,

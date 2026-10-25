@@ -45,6 +45,7 @@ import type { EstructuraGuardada } from "@/lib/periodization/mapa-temporada/camb
 import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/estructura-guardada-queries";
 import {
   leerCargaDeVentanas,
+  pasadoDesdeConLaAnterior,
   ventanaDeCarga,
   type PlanDeLaVentana,
 } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
@@ -172,7 +173,8 @@ export async function leerMapaDelGrupo(
     const ids = miembrosCrudos.map((m) => m.athleteId);
 
     const empezado = elegido != null && elegido.start_date < hoy;
-    const pasadoDesde = shiftIso(empezado ? elegido!.start_date : hoy, -7);
+    // Con la temporada de antes, su serie real también (el CTL real de sus semanas en el mapa).
+    const pasadoDesde = pasadoDesdeConLaAnterior(shiftIso(empezado ? elegido!.start_date : hoy, -7), planes, elegido);
 
     const [pertenencias, efectivas, delGrupoRes, cargaLeida, t, planesRes, plan] = await Promise.all([
       leerPertenenciasDeVarios(supabase, ids),

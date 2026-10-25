@@ -43,3 +43,12 @@ describe("huecosComunes", () => {
     expect(huecosComunes(g, i).map((x) => x.categoria)).toEqual(["comun", "solo_referencia"]);
   });
 });
+
+describe("huecosComunes · la distancia de TP", () => {
+  it("el hueco lleva los metros planificados en TP (y sin ellos, null)", () => {
+    const conMetros: SesionPlanificada = { ...s("2026-10-08", "Swim", "10x100 Z2"), distancia_planificada_m: 3000 };
+    const [h1, h2] = huecosComunes([conMetros, s("2026-10-09", "Run", "40'Z1")], []);
+    expect(h1).toMatchObject({ disciplina: "natacion", distanciaM: 3000 });
+    expect(h2!.distanciaM).toBeNull();
+  });
+});

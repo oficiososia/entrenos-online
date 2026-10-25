@@ -76,6 +76,12 @@ export interface HuecoDelGrupo {
    */
   duracionPedidaS?: number | null;
   /**
+   * La distancia que pidió (m), p. ej. la planificada en TrainingPeaks; null =
+   * no la dijo. «Aplicar» la lleva a `planned_distance_m` de cada atleta
+   * (migración 20261025082031, `distancia_pedida_m`).
+   */
+  distanciaPedidaM?: number | null;
+  /**
    * El marco que editó en «lo que se copia» al ponerlo (lo de antes y lo de
    * después de la principal; `lib/workouts/marco-editado.ts`); null = el
    * calculado, o falta la migración 20261017200000. «Aplicar» lo lleva a

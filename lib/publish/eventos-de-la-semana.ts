@@ -18,16 +18,16 @@ import "server-only";
  *
  * Las LESIONES también se leen aquí (24-oct-2026, clavícula, validado por el
  * entrenador): la bici de un día con `solo_rodillo` sale `indoor` y «En
- * rodillo» (`lib/athletes/lesiones/en-rodillo.ts`; si `sin:ciclismo` rige
+ * rodillo» (`lib/athletes/lesiones/en-rodillo.ts`, leídas por
+ * `bici-en-rodillo-queries.ts`, lo mismo que «Copiar»; si `sin:ciclismo` rige
  * también, gana la exclusión). Si no se pueden leer, se LANZA
  * `LesionesIlegibles` y no se publica nada: nunca a carretera a ciegas.
  */
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 
-import { leerLesionesParaElReloj, type QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
-import { fechasConBiciEnRodillo } from "@/lib/athletes/lesiones/en-rodillo";
-import { todayIso } from "@/lib/periodization/utils";
+import type { QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
+import { biciEnRodilloDeLasFechas } from "@/lib/publish/bici-en-rodillo-queries";
 import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
 import { weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
 import { medirNotacion } from "@/lib/publish/medir-notacion";
@@ -84,13 +84,14 @@ export async function eventosDeLaSemana(
   nombreDeFase: string | null,
   deQuien: LesionesDeQuien,
 ): Promise<{ events: IcuEvent[]; fallidas: EstadosPorSesion }> {
-  const lesiones = await leerLesionesParaElReloj(supabase, deQuien.athleteId, deQuien.quien);
-  if (!lesiones.ok) throw new LesionesIlegibles();
-  const biciEnRodillo = fechasConBiciEnRodillo(
-    lesiones.lesiones,
+  const rodillo = await biciEnRodilloDeLasFechas(
+    supabase,
+    deQuien.athleteId,
+    deQuien.quien,
     asignaciones.map((a) => a.scheduled_date),
-    todayIso(),
   );
+  if (!rodillo.ok) throw new LesionesIlegibles();
+  const biciEnRodillo = rodillo.fechas;
   const { partes, fallidas } = await componerAsignaciones(supabase, asignaciones);
   const events = weekToIcuEvents(
     asignaciones.filter((a) => !fallidas[a.id]),

@@ -280,6 +280,27 @@ export async function leerCargaDeVentanas(
   return out;
 }
 
+/**
+ * Desde cuándo trae el ancla su serie REAL (`pasado`): lo de siempre o, si hay
+ * una temporada justo antes del plan abierto, desde el inicio de esa (una
+ * semana antes), para que el mapa pinte el CTL y el TSB REALES de sus semanas
+ * (`forma-de-las-vecinas.ts`). Es el PMC que ya se lee (`arranqueDelPmc`):
+ * ninguna lectura más. PURA.
+ */
+export function pasadoDesdeConLaAnterior(
+  desde: string,
+  planes: ReadonlyArray<{ id: string; start_date: string; end_date: string }>,
+  elegido: { id: string; start_date: string } | null,
+): string {
+  if (!elegido) return desde;
+  const anterior = planes
+    .filter((p) => p.id !== elegido.id && p.end_date < elegido.start_date)
+    .sort((a, b) => b.end_date.localeCompare(a.end_date))[0];
+  if (!anterior) return desde;
+  const suyo = shiftIso(anterior.start_date, -7);
+  return suyo < desde ? suyo : desde;
+}
+
 /** Lo de cada atleta que se resuelve antes de leer sus planes. */
 interface Preparado extends VentanaDeCarga {
   pedido: PeticionDeMapa;
@@ -343,7 +364,7 @@ export async function leerMapasDeAtletas(
         planes,
         elegido,
         desdeCarreras: empezado ? elegido!.start_date : shiftIso(hoy, -7),
-        pasadoDesde: shiftIso(empezado ? elegido!.start_date : hoy, -7),
+        pasadoDesde: pasadoDesdeConLaAnterior(shiftIso(empezado ? elegido!.start_date : hoy, -7), planes, elegido),
         ...ventanaDeCarga(planes, elegido, hoy, opts),
       });
     }

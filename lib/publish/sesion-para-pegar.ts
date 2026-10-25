@@ -27,14 +27,23 @@
  * La línea del día solo una vez por día; entre bloques, una línea en blanco.
  * Para pegar UNA sesión directa en su descripción está «Copiar» de la sesión,
  * que lleva solo la descripción (sin fecha ni título).
+ *
+ * ── «EN RODILLO» (25-oct) ───────────────────────────────────────────────────
+ * Los días en que una lesión deja la bici solo en rodillo (clavícula con
+ * rodillo), la bici lleva la línea «En rodillo» arriba de su descripción, como
+ * el evento de intervals.icu (`icu-payload.ts`, `conLineaEnRodillo`). Las
+ * fechas llegan hechas (`biciEnRodilloParaCopiar`, que las lee con la misma
+ * regla que la publicación): aquí solo se pone la línea.
  */
 
 import { buildExportSessionFromAssignment, sessionToPlainText } from "@/lib/export/trainingpeaks";
+import { conLineaEnRodillo } from "@/lib/athletes/lesiones/en-rodillo";
 import { unificarEntreno, type PiezaDelEntreno } from "@/lib/publish/entreno-unificado";
 import { entrenoDeAsignacion } from "@/lib/publish/piezas-de-asignacion";
 import { esPrimeraSesionDeNado, type AsignacionParaGomas } from "@/lib/publish/linea-de-gomas";
 import { estructuraServida, prescripcionServida } from "@/lib/workouts/assignment-prescription";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
+import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
 import { lineasLimpias } from "@/lib/workouts/marco-editado";
 import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
 import { formatShortDate, parseDate } from "@/lib/periodization/utils";
@@ -162,6 +171,35 @@ export function piezasDeAsignacion(a: AssignmentRow, partes: PartesCompuestas | 
 }
 
 /**
+ * La disciplina de una asignación para la marca de rodillo: la del entreno o,
+ * en un Libre, la de su cabecera («Bici · …», `disciplinaDelLibre`: lo que
+ * entra de TrainingPeaks). La MISMA para «Copiar» y para el evento de
+ * intervals.icu (`icu-payload.ts`).
+ */
+export function disciplinaDeAsignacion(a: AssignmentRow): string | null {
+  return (
+    buildExportSessionFromAssignment(a, null, null)?.disciplineCode ||
+    disciplinaDelLibre(a.custom_description) ||
+    a.workout?.block?.disc_code ||
+    null
+  );
+}
+
+/** ¿La bici de esta asignación va «En rodillo» (es bici y ese día rige)? */
+export function vaEnRodillo(a: AssignmentRow, biciEnRodillo: ReadonlySet<string> | null | undefined): boolean {
+  return !!biciEnRodillo?.has(a.scheduled_date) && disciplinaDeAsignacion(a) === "ciclismo";
+}
+
+/** La descripción con «En rodillo» si a esta asignación le toca (ver la cabecera). */
+export function conRodilloSiToca(
+  descripcion: string,
+  a: AssignmentRow,
+  biciEnRodillo: ReadonlySet<string> | null | undefined,
+): string {
+  return vaEnRodillo(a, biciEnRodillo) ? conLineaEnRodillo(descripcion) : descripcion;
+}
+
+/**
  * Una asignación → sesión para pegar. Con disciplina y compositor, sus partes;
  * una sesión compuesta, sus segmentos; fuerza o libre, el texto que ya se
  * publica (`sessionToPlainText`). `null` si no hay nada que pegar.
@@ -169,6 +207,7 @@ export function piezasDeAsignacion(a: AssignmentRow, partes: PartesCompuestas | 
 export function sesionDeAsignacionParaPegar(
   a: AssignmentRow,
   partes: PartesCompuestas | null | undefined,
+  biciEnRodillo?: ReadonlySet<string> | null,
 ): SesionParaPegar | null {
   const meta = buildExportSessionFromAssignment(a, null, partes?.lineaDeGomas ?? null);
   const deporte = deporteDe(meta?.disciplineCode ?? a.workout?.block?.disc_code);
@@ -184,6 +223,7 @@ export function sesionDeAsignacionParaPegar(
     if (!descripcion) descripcion = a.custom_description?.trim() ?? "";
   }
   if (!descripcion && !meta) return null;
+  descripcion = conRodilloSiToca(descripcion, a, biciEnRodillo);
   return { fecha: a.scheduled_date, deporte, titulo, descripcion };
 }
 
@@ -191,11 +231,12 @@ export function sesionDeAsignacionParaPegar(
 export function sesionesParaPegar(
   asignaciones: readonly AssignmentRow[],
   partesPorAsignacion: ReadonlyMap<string, PartesCompuestas | null>,
+  biciEnRodillo?: ReadonlySet<string> | null,
 ): SesionParaPegar[] {
   const fechas = [...new Set(asignaciones.map((a) => a.scheduled_date))].sort();
   return fechas.flatMap((f) =>
     ordenarSesionesDelDia(asignaciones.filter((a) => a.scheduled_date === f))
-      .map((a) => sesionDeAsignacionParaPegar(a, partesPorAsignacion.get(a.id) ?? null))
+      .map((a) => sesionDeAsignacionParaPegar(a, partesPorAsignacion.get(a.id) ?? null, biciEnRodillo))
       .filter((s): s is SesionParaPegar => s !== null),
   );
 }

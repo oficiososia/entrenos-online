@@ -111,6 +111,8 @@ export interface HuecoNuevoDeCopia {
   carreraId: string | null;
   /** La duración que pidió en el hueco de origen (s); null/ausente = no la dijo. */
   duracionPedidaS?: number | null;
+  /** La distancia que pidió en el hueco de origen (m); null/ausente = no la dijo. */
+  distanciaPedidaM?: number | null;
   /** El marco que editó en el hueco de origen (`marco_editado`); null/ausente = el calculado. */
   marcoEditado?: MarcoEditado | null;
   /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
@@ -300,6 +302,7 @@ export function planDeDuplicarHuecos(args: {
         notas: h.notas,
         carreraId: h.carreraId ?? null,
         duracionPedidaS: h.duracionPedidaS ?? null,
+        distanciaPedidaM: h.distanciaPedidaM ?? null,
         marcoEditado: h.marcoEditado ?? null,
         motivo,
       });
@@ -543,6 +546,7 @@ export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<s
     notas: h.notas,
     ...(h.carreraId ? { carrera_id: h.carreraId } : {}),
     ...(h.duracionPedidaS != null ? { duracion_pedida_s: h.duracionPedidaS } : {}),
+    ...(h.distanciaPedidaM != null ? { distancia_pedida_m: h.distanciaPedidaM } : {}),
     // Solo si lo lleva: leído de un hueco, la columna existe.
     ...(h.marcoEditado != null ? { marco_editado: h.marcoEditado } : {}),
   };

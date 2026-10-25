@@ -104,6 +104,7 @@ create table public.group_plan_slots (
   created_at timestamptz not null default now(),
   updated_at timestamptz not null default now(),
   carrera_id uuid,
+  distancia_pedida_m numeric,
   check (workout_id is not null or titulo is not null)
 );
 create table public.athlete_group_members (
@@ -118,7 +119,8 @@ create table public.workout_assignments (
   custom_description text,
   status text not null default 'planned',
   group_slot_id uuid references public.group_plan_slots(id) on delete set null,
-  group_slot_revision integer
+  group_slot_revision integer,
+  planned_distance_m numeric
 );
 create table public.group_slot_overrides (
   id uuid primary key default gen_random_uuid(),

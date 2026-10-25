@@ -48,7 +48,7 @@ export type { SupabaseLike };
 /* -------------------------------------------------------------------------- */
 
 export const COLUMNAS_HUECO =
-  "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at, carrera_id";
+  "id, periodization_id, microcycle_id, day_of_week, orden, scheduled_time, discipline, zone, family_id, peldano, workout_id, nivel_ref, titulo, fijado, notas, revision, borrado_en, updated_at, carrera_id, distancia_pedida_m";
 
 /**
  * La duración pedida del hueco (`duracion_pedida_s`, migración
@@ -172,6 +172,7 @@ interface FilaHueco {
   updated_at?: string | null;
   carrera_id?: string | null;
   duracion_pedida_s?: number | null;
+  distancia_pedida_m?: number | string | null;
   marco_editado?: unknown;
   tipo_sesion?: string | null;
 }
@@ -199,6 +200,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     borrado: r.borrado_en != null,
     carreraId: r.carrera_id ?? null,
     duracionPedidaS: r.duracion_pedida_s ?? null,
+    distanciaPedidaM: r.distancia_pedida_m != null && Number(r.distancia_pedida_m) > 0 ? Number(r.distancia_pedida_m) : null,
     marcoEditado: leerMarcoEditado(r.marco_editado),
     tipoSesion: esTipoDeSesion(r.tipo_sesion) ? r.tipo_sesion : null,
   };
@@ -863,7 +865,7 @@ export function situarFila(
 }
 
 const SELECT_FILA =
-  "id, microcycle_id, scheduled_date, workout_id, session_id, custom_description, status, is_manual_override, generated_status, planned_tss, scheduled_time, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, group_slot_id, group_slot_revision, workout_sessions!workout_assignments_session_id_fkey ( disciplines ( code ) )";
+  "id, microcycle_id, scheduled_date, workout_id, session_id, custom_description, status, is_manual_override, generated_status, planned_tss, scheduled_time, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, group_slot_id, group_slot_revision, workout_sessions!workout_assignments_session_id_fkey ( disciplines ( code ) )";
 
 /** Las filas de un plan de atleta (todas las semanas), paginadas. */
 async function filasDelPlan(
@@ -1050,6 +1052,7 @@ export async function cargarParaAplicar(
           groupSlotId: (r.group_slot_id as string | null) ?? null,
           groupSlotRevision: (r.group_slot_revision as number | null) ?? null,
           duracionS: (r.planned_duration_s as number | null) ?? null,
+          distanciaM: r.planned_distance_m != null ? Number(r.planned_distance_m) : null,
           // `undefined` = la base no tiene la columna: no se compara.
           ...(COLUMNA_MARCO_EDITADO in r ? { marcoEditado: leerMarcoEditado(r.marco_editado) } : {}),
         };

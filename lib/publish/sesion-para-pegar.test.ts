@@ -6,6 +6,8 @@ import { SEPARADOR } from "@/lib/publish/fichero-entreno";
 import { medirNotacion } from "@/lib/publish/medir-notacion";
 import { textoDeLaLineaDeGomas } from "@/lib/publish/linea-de-gomas";
 import {
+  conRodilloSiToca,
+  disciplinaDeAsignacion,
   entradasDelCompositor,
   sesionDeAsignacionParaPegar,
   sesionesParaPegar,
@@ -235,5 +237,61 @@ describe("intervals.icu: las tres sesiones del encargo", () => {
     );
     // Por distancia no hay tiempo que sumar sin inventar una velocidad.
     expect(ev.moving_time).toBeUndefined();
+  });
+});
+
+/* -------------------------------------------------------------------------- */
+/* «En rodillo»: la bici de los días en que la lesión la deja solo en rodillo  */
+/* -------------------------------------------------------------------------- */
+
+describe("«En rodillo» en lo que se copia", () => {
+  const BICI = "4x8'Z4 r:3'Z1";
+  const fechas = new Set(["2026-10-21"]);
+
+  it("la bici de un día con rodillo lleva la línea arriba; la del día siguiente no", () => {
+    const hoy = asignacion({ fecha: "2026-10-21", disc: "ciclismo", descripcion: BICI });
+    const manana = asignacion({ fecha: "2026-10-22", disc: "ciclismo", descripcion: BICI });
+    const [a, b] = sesionesParaPegar([hoy, manana], new Map(), fechas);
+    expect(a!.descripcion.split("\n")[0]).toBe("En rodillo");
+    expect(a!.descripcion).toContain(BICI);
+    expect(b!.descripcion).not.toContain("En rodillo");
+  });
+
+  it("solo la bici: la carrera del mismo día sale igual", () => {
+    const carrera = asignacion({ fecha: "2026-10-21", disc: "carrera", descripcion: CARRERA });
+    expect(sesionDeAsignacionParaPegar(carrera, null, fechas)!.descripcion).not.toContain("En rodillo");
+  });
+
+  it("si su notación ya dice rodillo, no se repite", () => {
+    const bici = asignacion({ fecha: "2026-10-21", disc: "ciclismo", descripcion: BICI_RODILLO });
+    const d = sesionDeAsignacionParaPegar(bici, null, fechas)!.descripcion;
+    expect(d.match(/rodillo/gi)).toHaveLength(1);
+  });
+
+  it("es la misma línea que el evento de intervals.icu", () => {
+    const bici = asignacion({ fecha: "2026-10-21", disc: "ciclismo", descripcion: BICI });
+    const [evento] = weekToIcuEvents([bici], null, { biciEnRodillo: fechas });
+    const pegado = sesionDeAsignacionParaPegar(bici, null, fechas)!.descripcion;
+    expect(evento!.description!.split("\n")[0]).toBe(pegado.split("\n")[0]);
+  });
+
+  it("conRodilloSiToca y disciplinaDeAsignacion", () => {
+    const bici = asignacion({ fecha: "2026-10-21", disc: "ciclismo", descripcion: BICI });
+    expect(disciplinaDeAsignacion(bici)).toBe("ciclismo");
+    const carrera = asignacion({ fecha: "2026-10-21", disc: "carrera", descripcion: CARRERA });
+    expect(conRodilloSiToca("x", bici, fechas)).toBe("En rodillo\n\nx");
+    expect(conRodilloSiToca("x", carrera, fechas)).toBe("x");
+    expect(conRodilloSiToca("x", bici, null)).toBe("x");
+  });
+
+  it("un Libre de bici («Ciclismo · …», lo que entra de TP) también, igual que en intervals.icu", () => {
+    const libre = asignacion({ fecha: "2026-10-21", disc: null, custom: "Ciclismo · Rodaje\n1h30' Z2" });
+    expect(disciplinaDeAsignacion(libre)).toBe("ciclismo");
+    expect(sesionDeAsignacionParaPegar(libre, null, fechas)!.descripcion.split("\n")[0]).toBe("En rodillo");
+    const [evento] = weekToIcuEvents([libre], null, { biciEnRodillo: fechas });
+    expect(evento!.indoor).toBe(true);
+    expect(evento!.description!.split("\n")[0]).toBe("En rodillo");
+    const libreDeCarrera = asignacion({ fecha: "2026-10-21", disc: null, custom: "Carrera\n40' Z1" });
+    expect(sesionDeAsignacionParaPegar(libreDeCarrera, null, fechas)!.descripcion).not.toContain("En rodillo");
   });
 });

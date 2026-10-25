@@ -12,6 +12,7 @@ import { aBloquesDelMotor, borradorEnBlanco, type BorradorDelMapa, type Resultad
 import type { EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { calcularMapaTemporada } from "@/lib/periodization/mapa-temporada/mapa-temporada";
 import type { TemporadaVecina } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
+import type { FormaDeSemanaVecina } from "@/lib/periodization/mapa-temporada/forma-de-las-vecinas";
 import { TablaDelMapa } from "./tabla-del-mapa";
 
 afterEach(cleanup);
@@ -51,7 +52,7 @@ const ANTES: TemporadaVecina = {
   } as unknown as EstructuraGuardada,
 };
 
-function pintar(borrador: BorradorDelMapa, vecinas: TemporadaVecina[]) {
+function pintar(borrador: BorradorDelMapa, vecinas: TemporadaVecina[], formaDeVecinas?: Map<string, FormaDeSemanaVecina>) {
   const mapa = calcularMapaTemporada({
     bloques: aBloquesDelMotor(borrador),
     carreras: [],
@@ -77,6 +78,7 @@ function pintar(borrador: BorradorDelMapa, vecinas: TemporadaVecina[]) {
       hoy="2026-10-23"
       semanaAbierta={null}
       vecinas={vecinas}
+      formaDeVecinas={formaDeVecinas}
       enlaceAVecina={(planId, lunes) => `/athletes/a1/temporada?plan=${planId}&mes=${lunes.slice(0, 7)}`}
     />,
   );
@@ -108,6 +110,28 @@ describe("TablaDelMapa · la temporada vecina, seguida y en solo lectura", () =>
     const celdas = [...fila.querySelectorAll("td")].slice(1, 3);
     expect(celdas.map((c) => c.textContent)).toEqual(["C", "D"]);
     expect(celdas.every((c) => c.querySelector("button") == null)).toBe(true);
+  });
+
+  it("sus Horas salen (atenuadas, sin editor); su CTL y TSB solo si son reales, si no «·»", () => {
+    pintar(
+      ABIERTO,
+      [ANTES],
+      new Map([
+        ["2026-10-19", { horas_total: 9.5, ctl: 52, tsb: -3 }],
+        ["2026-10-26", { horas_total: 6, ctl: null, tsb: null }],
+      ]),
+    );
+    const celdas = (fila: string) => [...screen.getByText(fila, { selector: "td" }).closest("tr")!.querySelectorAll("td")].slice(1, 3);
+    expect(celdas("Horas").map((c) => c.textContent)).toEqual(["9,5", "6,0"]);
+    expect(celdas("Horas").every((c) => c.querySelector("button") == null)).toBe(true);
+    expect(celdas("CTL").map((c) => c.textContent)).toEqual(["52", "·"]);
+    expect(celdas("TSB").map((c) => c.textContent)).toEqual(["-3", "·"]);
+  });
+
+  it("sin la forma de las vecinas, sus filas de forma siguen en «·»", () => {
+    pintar(ABIERTO, [ANTES]);
+    const fila = screen.getByText("Horas", { selector: "td" }).closest("tr")!;
+    expect([...fila.querySelectorAll("td")].slice(1, 3).map((c) => c.textContent)).toEqual(["·", "·"]);
   });
 
   it("sin vecinas, la tabla empieza en el abierto", () => {

@@ -32,6 +32,8 @@ vi.setConfig(TIEMPOS_PGLITE);
 
 const migracion = (f: string) => readFileSync(path.resolve(__dirname, "../../supabase/migrations", f), "utf8");
 const PLAN_DEL_GRUPO = migracion("20261013200100_plan_del_grupo.sql");
+/** La distancia pedida (20261025082031): «Aplicar» lee y escribe `planned_distance_m`. */
+const DISTANCIA = migracion("20261025082031_distancia_en_huecos_del_grupo.sql");
 const FICHA = migracion("20260803165059_athlete_injuries_ficha.sql");
 const GESTION = migracion("20261022120000_gestion_de_lesiones.sql");
 
@@ -110,6 +112,7 @@ create table public.workout_assignments (
   is_manual_override boolean not null default false,
   planned_tss numeric,
   planned_duration_s integer,
+  planned_distance_m numeric,
   override_warmup_session_id uuid,
   override_cooldown_session_id uuid
 );
@@ -148,7 +151,7 @@ update public.athlete_injuries set etapa_actual_id = '${etapaDe(a)}' where id = 
 const PARSERS = { 1082: (x: string) => x, 1700: (x: string) => Number(x) };
 
 function bd(): Promise<PGlite> {
-  return pgliteCon([BASE, PLAN_DEL_GRUPO, CARRERAS, FICHA, GESTION, DATOS], PARSERS);
+  return pgliteCon([BASE, PLAN_DEL_GRUPO, CARRERAS, DISTANCIA, FICHA, GESTION, DATOS], PARSERS);
 }
 
 /** Su catálogo: carrera Z4, bici Z2 y bici Z4, todos a su nivel (6). */

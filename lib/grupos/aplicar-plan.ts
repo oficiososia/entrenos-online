@@ -96,6 +96,8 @@ export interface FilaDelAtleta {
   groupSlotRevision: number | null;
   /** `planned_duration_s` de la fila (la duración pedida que le llegó del hueco). */
   duracionS?: number | null;
+  /** `planned_distance_m` de la fila (la distancia pedida que le llegó del hueco); `undefined` = no se leyó. */
+  distanciaM?: number | null;
   /** `marco_editado` de la fila (el que le llegó del hueco); `undefined` = la base no tiene la columna. */
   marcoEditado?: MarcoEditado | null;
 }
@@ -153,6 +155,8 @@ export type EscrituraPorLesion =
       workoutId: number | null;
       titulo: string | null;
       duracionS: number | null;
+      /** La distancia del grupo: solo «como el grupo» (otro entreno u otra dosis no la heredan). */
+      distanciaM: number | null;
       marcoEditado: MarcoEditado | null;
     }
   | { tipo: "quitar"; accion: "quitar" };
@@ -211,6 +215,8 @@ export type AccionDeAplicar =
       revision: number;
       /** La duración pedida del hueco → `planned_duration_s` (null = no la dijo). */
       duracionS: number | null;
+      /** La distancia pedida del hueco → `planned_distance_m` (null = no la dijo). */
+      distanciaM: number | null;
       /** El marco editado del hueco → `marco_editado`, alrededor de la principal de SU nivel (null = el calculado). */
       marcoEditado: MarcoEditado | null;
       /** El porqué de algo que hay que revisar (día movido, sin equivalente…). */
@@ -226,6 +232,7 @@ export type AccionDeAplicar =
       entreno: EntrenoResuelto;
       revision: number;
       duracionS: number | null;
+      distanciaM: number | null;
       marcoEditado: MarcoEditado | null;
       aviso: string | null;
       movidoA: number | null;
@@ -252,7 +259,7 @@ export type AccionDeAplicar =
       /** Lo que tiene ahora esa fila (null = no la tiene). */
       antes: { fecha: string; workoutId: number | null; titulo: string | null } | null;
       /** Lo que le daría el grupo (a su nivel, en su día). */
-      delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; marcoEditado: MarcoEditado | null; disciplina: string; zona: string | null };
+      delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; distanciaM: number | null; marcoEditado: MarcoEditado | null; disciplina: string; zona: string | null };
       ajuste: AjusteQueCambia;
       /** La decisión que rige: la suya en esta vista previa o, con plan de gestión, «aceptar». null = por decidir. */
       decision: DecisionPorLesion | null;
@@ -384,7 +391,7 @@ function escribeAlgo(a: AccionDeAplicar): boolean {
 export function escrituraPorLesion(
   decision: DecisionPorLesion | null,
   ajuste: AjusteQueCambia,
-  delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; marcoEditado: MarcoEditado | null },
+  delGrupo: { entreno: EntrenoResuelto; duracionS: number | null; distanciaM?: number | null; marcoEditado: MarcoEditado | null },
 ): EscrituraPorLesion | null {
   const r = resultadoPorLesion(decision, ajuste, {
     workoutId: delGrupo.entreno.workoutId,
@@ -396,7 +403,15 @@ export function escrituraPorLesion(
   if (!r) return null;
   if (r.tipo === "quitar") return r;
   if (r.accion === "sin_adaptar") {
-    return { tipo: "poner", accion: "como_el_grupo", workoutId: r.workoutId, titulo: r.titulo, duracionS: r.duracionS, marcoEditado: delGrupo.marcoEditado };
+    return {
+      tipo: "poner",
+      accion: "como_el_grupo",
+      workoutId: r.workoutId,
+      titulo: r.titulo,
+      duracionS: r.duracionS,
+      distanciaM: delGrupo.distanciaM ?? null,
+      marcoEditado: delGrupo.marcoEditado,
+    };
   }
   // La propuesta cambia el entreno: sin el marco del grupo (era de otro), salvo si solo se acorta.
   return {
@@ -405,6 +420,7 @@ export function escrituraPorLesion(
     workoutId: r.workoutId,
     titulo: null,
     duracionS: r.duracionS,
+    distanciaM: null,
     marcoEditado: r.accion === "reducir" ? delGrupo.marcoEditado : null,
   };
 }
@@ -606,6 +622,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     const aviso = avisos.length > 0 ? avisos.join(" ") : null;
     const movidoA = dia.estado === "movido" ? dia.dia : null;
     const duracionS = h.duracionPedidaS ?? null;
+    const distanciaM = h.distanciaPedidaM ?? null;
     const marcoEditado = h.marcoEditado ?? null;
 
     // 6 · Por lesión: la misma regla para todos los caminos (adaptarPorLesion).
@@ -617,7 +634,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
       const elegidaPorEl = e.decisionesPorLesion?.get(clave) ?? null;
       const porDefecto = decisionPorDefecto(ajuste);
       const decision = elegidaPorEl ?? porDefecto;
-      const delGrupo = { entreno, duracionS, marcoEditado, disciplina: h.disciplina, zona: h.zona };
+      const delGrupo = { entreno, duracionS, distanciaM, marcoEditado, disciplina: h.disciplina, zona: h.zona };
       acciones.push({
         ...base,
         tipo: "por_lesion",
@@ -636,7 +653,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         adoptado,
       });
     } else if (!actual) {
-      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, marcoEditado, aviso, movidoA });
+      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, distanciaM, marcoEditado, aviso, movidoA });
     } else {
       const igual =
         !adoptado &&
@@ -646,6 +663,8 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         // La duración pedida que no le llegó (aplicada sin ella) es un cambio;
         // un hueco sin duración no le quita la que tenga.
         (duracionS == null || (actual.duracionS ?? null) === duracionS) &&
+        // Igual con la distancia pedida (si su fila no la dice —no se leyó—, no se compara).
+        (distanciaM == null || actual.distanciaM === undefined || (actual.distanciaM ?? null) === distanciaM) &&
         // El marco editado que no le llegó, o otro, es un cambio (si su fila
         // no dice nada de él —base sin la columna—, no se compara).
         (actual.marcoEditado === undefined || mismoMarco(actual.marcoEditado, marcoEditado)) &&
@@ -663,6 +682,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
           entreno,
           revision: h.revision,
           duracionS,
+          distanciaM,
           marcoEditado,
           aviso,
           movidoA,

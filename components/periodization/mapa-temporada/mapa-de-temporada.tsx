@@ -84,6 +84,7 @@ import {
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
+import { formaDeLasVecinas } from "@/lib/periodization/mapa-temporada/forma-de-las-vecinas";
 import { borradorDesdeTrainingPeaks } from "@/lib/periodization/mapa-temporada/desde-trainingpeaks";
 import { conSemanasEnBlanco } from "@/lib/periodization/semanas-del-dueno";
 import { mapaDelBorrador, type AccionesDelMapa, type DatosDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
@@ -336,6 +337,22 @@ export function MapaDeTemporada({
         miniSemanas: bloquesConMiniSemana,
       }),
     [borrador, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda, bloquesConMiniSemana],
+  );
+  // Las horas (y el CTL real) de las semanas de las temporadas vecinas, desde SUS bloques.
+  const vecinasDelPlan = modo === "plan" ? datos.temporadasVecinas : undefined;
+  const formaDeVecinas = React.useMemo(
+    () =>
+      vecinasDelPlan && vecinasDelPlan.length > 0
+        ? formaDeLasVecinas({
+            vecinas: vecinasDelPlan,
+            atleta,
+            grupo: datos.dueno,
+            carrerasDelGrupo: datos.carrerasParaMotor,
+            mezclasPorBanda: datos.mezclasPorBanda,
+            ciclo: datos.dueno.ciclo,
+          })
+        : undefined,
+    [vecinasDelPlan, atleta, datos.dueno, datos.carrerasParaMotor, datos.mezclasPorBanda],
   );
   const abrirMiniSemana = (i: number) => {
     const id = borrador.bloques[i]?.id;
@@ -645,7 +662,8 @@ export function MapaDeTemporada({
         onSemana={modo === "plan" && filasDelMes ? tocarSemana : undefined}
         onBloque={leidas ? abrirMiniSemana : undefined}
         miniSemanas={bloquesConMiniSemana}
-        vecinas={modo === "plan" ? datos.temporadasVecinas : undefined}
+        vecinas={vecinasDelPlan}
+        formaDeVecinas={formaDeVecinas}
         enlaceAVecina={(planId, lunes) => `${enlace(ruta, "plan", planId)}&mes=${lunes.slice(0, 7)}`}
         barra={
           <div className="flex flex-wrap items-center gap-2">

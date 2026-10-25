@@ -4,7 +4,9 @@
  * «Copiar» · «Copiar día» · «Copiar semana» — el texto para pegar en
  * TrainingPeaks, en SU notación. El texto lo arma `lib/publish/sesion-para-pegar.ts`
  * con las partes del compositor (`componerSesionesParaPegar`), el mismo que
- * usa la publicación en intervals.icu. Confirmación: «Copiado».
+ * usa la publicación en intervals.icu. Confirmación: «Copiado». La bici de los
+ * días en que una lesión la deja solo en rodillo lleva «En rodillo», como en
+ * el reloj (`biciEnRodilloParaCopiar`).
  *
  * EL PORTAPAPELES EN EL IPAD. Safari solo deja escribir en el portapapeles
  * DENTRO del toque, y aquí el texto llega después de una ida al servidor. Por
@@ -19,9 +21,11 @@ import { toast } from "sonner";
 
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
-import { componerSesionesParaPegar } from "@/app/(app)/periodization/copiar-sesion-actions";
+import { biciEnRodilloParaCopiar, componerSesionesParaPegar } from "@/app/(app)/periodization/copiar-sesion-actions";
 import {
+  conRodilloSiToca,
   descripcionParaPegar,
+  disciplinaDeAsignacion,
   entradaDelCompositor,
   entradasDeHuecos,
   piezasDeAsignacion,
@@ -53,6 +57,28 @@ async function partesDe(entradas: Entrada[]): Promise<Map<string, PartesCompuest
 }
 
 /**
+ * Las fechas en que su bici va solo en rodillo por lesión, de las semanas de
+ * esas asignaciones. Solo se pregunta si hay bici; si sus lesiones no se pueden
+ * leer, error (no se copia sin saberlo).
+ */
+async function biciEnRodilloDe(asignaciones: readonly AssignmentRow[]): Promise<Set<string>> {
+  const porSemana = new Map<string, Set<string>>();
+  for (const a of asignaciones) {
+    if (disciplinaDeAsignacion(a) !== "ciclismo") continue;
+    porSemana.set(a.microcycle_id, (porSemana.get(a.microcycle_id) ?? new Set()).add(a.scheduled_date));
+  }
+  const out = new Set<string>();
+  await Promise.all(
+    [...porSemana].map(async ([microcycleId, fechas]) => {
+      const r = await biciEnRodilloParaCopiar(microcycleId, [...fechas]);
+      if (!r.ok) throw new Error(r.error);
+      for (const f of r.data) out.add(f);
+    }),
+  );
+  return out;
+}
+
+/**
  * El texto de unas asignaciones. `modo: "sesion"` = solo la descripción (lo
  * que va en el campo de TP); `"lista"` = día(s) con una sesión por bloque.
  * `delDia` = las sesiones de su(s) día(s) ya en memoria (la línea de gomas);
@@ -63,15 +89,15 @@ export async function textoDeAsignaciones(
   opciones: { modo: "sesion" | "lista"; delDia?: readonly AssignmentRow[] | null },
 ): Promise<string> {
   const entradas = asignaciones.filter(seComponeEntera).map((a) => entradaDelCompositor(a, opciones.delDia ?? null));
-  const partes = await partesDe(entradas);
+  const [partes, biciEnRodillo] = await Promise.all([partesDe(entradas), biciEnRodilloDe(asignaciones)]);
   if (opciones.modo === "sesion") {
     const a = asignaciones[0];
     if (!a) return "";
     return seComponeEntera(a)
-      ? descripcionParaPegar(piezasDeAsignacion(a, partes.get(a.id) ?? null))
-      : (sesionDeAsignacionParaPegar(a, null)?.descripcion ?? "");
+      ? conRodilloSiToca(descripcionParaPegar(piezasDeAsignacion(a, partes.get(a.id) ?? null)), a, biciEnRodillo)
+      : (sesionDeAsignacionParaPegar(a, null, biciEnRodillo)?.descripcion ?? "");
   }
-  return textoParaPegar(sesionesParaPegar(asignaciones, partes));
+  return textoParaPegar(sesionesParaPegar(asignaciones, partes, biciEnRodillo));
 }
 
 /** El texto de unos huecos del grupo (un día o una semana), una sesión por bloque. */

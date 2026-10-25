@@ -108,6 +108,7 @@ import {
   nombreDeBloqueVecino,
   type TemporadaVecina,
 } from "@/lib/periodization/mapa-temporada/temporadas-vecinas";
+import type { FormaDeSemanaVecina } from "@/lib/periodization/mapa-temporada/forma-de-las-vecinas";
 import { focoDeLaMiniSemana, sesionesDelDeporte, tiposConMiniSemana } from "@/lib/periodization/mapa-temporada/mini-semana-del-mapa";
 
 const SIN_VECINAS: ReadonlyArray<TemporadaVecina> = [];
@@ -167,6 +168,7 @@ export function TablaDelMapa({
   miniSemanas = null,
   barra,
   vecinas = SIN_VECINAS,
+  formaDeVecinas,
   enlaceAVecina,
 }: {
   borrador: BorradorDelMapa;
@@ -198,6 +200,11 @@ export function TablaDelMapa({
   barra?: React.ReactNode;
   /** Las temporadas vecinas del contenedor abierto, en solo lectura. */
   vecinas?: ReadonlyArray<TemporadaVecina>;
+  /**
+   * Por lunes, las horas (de sus bloques) y el CTL/TSB REAL de las semanas de
+   * las vecinas (`formaDeLasVecinas`); atenuadas, en solo lectura. Sin dato, «·».
+   */
+  formaDeVecinas?: ReadonlyMap<string, FormaDeSemanaVecina>;
   /** A dónde lleva tocar la semana `lunes` de la vecina `planId` (su temporada). */
   enlaceAVecina?: (planId: string, lunes: string) => string;
 }) {
@@ -384,6 +391,12 @@ export function TablaDelMapa({
       })}
     </tr>
   );
+
+  /** La forma de la semana `i` si es de una vecina (el abierto no la tiene). */
+  const vecinaDe = (i: number) => {
+    const sem = semanas[i];
+    return sem && sem.bloque == null ? formaDeVecinas?.get(sem.lunes) : undefined;
+  };
 
   const hayForma = mapa.semanas.some((s) => s.ctl != null);
   const carrerasEnLaForma = [...porSemana.entries()].flatMap(([semana, lista]) =>
@@ -723,6 +736,14 @@ export function TablaDelMapa({
               <td className={ROW_LABEL_CLS}>Horas</td>
               {semanas.map((sem, i) => {
                 const s = semanaDelMapa.get(sem.lunes);
+                const fv = sem.bloque == null ? formaDeVecinas?.get(sem.lunes) : undefined;
+                if (fv) {
+                  return (
+                    <td key={sem.lunes} data-horas-vecina={sem.lunes} className={columna(i, cn("font-sans text-xs tabular-nums", VECINA_CLS))}>
+                      {formatNumber(fv.horas_total, 1)}
+                    </td>
+                  );
+                }
                 if (sem.bloque == null || !s) {
                   return (
                     <td key={sem.lunes} className={columna(i, EMPTY_CELL_CLS)}>
@@ -778,8 +799,14 @@ export function TablaDelMapa({
                 );
               })}
             </tr>
-            {filaPorSemana("CTL", (_, s) => (s?.ctl != null ? { texto: formatNumber(s.ctl, 0) } : { texto: "·", cls: EMPTY_CELL_CLS }))}
-            {filaPorSemana("TSB", (_, s) => {
+            {filaPorSemana("CTL", (i, s) => {
+              const fv = vecinaDe(i);
+              if (fv) return fv.ctl != null ? { texto: formatNumber(fv.ctl, 0), cls: VECINA_CLS } : { texto: "·", cls: EMPTY_CELL_CLS };
+              return s?.ctl != null ? { texto: formatNumber(s.ctl, 0) } : { texto: "·", cls: EMPTY_CELL_CLS };
+            })}
+            {filaPorSemana("TSB", (i, s) => {
+              const fv = vecinaDe(i);
+              if (fv) return fv.tsb != null ? { texto: signo(fv.tsb), cls: VECINA_CLS } : { texto: "·", cls: EMPTY_CELL_CLS };
               const v = s?.tsb ?? null;
               if (v == null) return { texto: "·", cls: EMPTY_CELL_CLS };
               // «≈»: algo de la semana se proyecta con la estimación de su bloque (o se supone).

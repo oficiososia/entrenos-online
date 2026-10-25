@@ -21,6 +21,7 @@ import {
   type ComponerSesionInput,
   type SesionCompletaParaCopiar,
 } from "@/lib/publish/componer-sesion-core";
+import { atletaDelMicrociclo, biciEnRodilloDeLasFechas } from "@/lib/publish/bici-en-rodillo-queries";
 
 /** Compone la sesión completa de una asignación (o de un entreno suelto) para copiarla. */
 export async function componerSesionParaCopiar(
@@ -71,4 +72,34 @@ export async function componerSesionesParaPegar(
     }),
   );
   return { ok: true, data: Object.fromEntries(resultados) };
+}
+
+/**
+ * Las fechas de esa semana en las que su bici va SOLO en rodillo por lesión
+ * (clavícula con rodillo, 24-oct): «Copiar» lleva entonces la línea «En
+ * rodillo» en la bici de esos días, como lo que viaja al reloj. Misma regla y
+ * misma lectura de lesiones (`lib/publish/bici-en-rodillo-queries.ts`). Si no
+ * se pueden leer, error: no se copia sin saberlo.
+ */
+export async function biciEnRodilloParaCopiar(
+  microcycleId: string,
+  fechas: string[],
+): Promise<ActionResult<string[]>> {
+  if (typeof microcycleId !== "string" || !microcycleId || !Array.isArray(fechas)) {
+    return { ok: false, error: "Semana no válida." };
+  }
+  if (fechas.length === 0) return { ok: true, data: [] };
+  try {
+    await requireUser();
+  } catch {
+    return { ok: false, error: "Sesión caducada: vuelve a entrar para copiar." };
+  }
+  const supabase = await createClient();
+  const NO_LEIDAS = "No he podido leer sus lesiones: no copio sin saber si la bici va en rodillo.";
+  const atleta = await atletaDelMicrociclo(supabase, microcycleId);
+  if (!atleta.ok) return { ok: false, error: NO_LEIDAS };
+  if (!atleta.athleteId) return { ok: true, data: [] };
+  const r = await biciEnRodilloDeLasFechas(supabase, atleta.athleteId, "entrenador", fechas);
+  if (!r.ok) return { ok: false, error: NO_LEIDAS };
+  return { ok: true, data: [...r.fechas].sort() };
 }

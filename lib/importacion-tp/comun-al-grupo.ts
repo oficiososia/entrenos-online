@@ -32,6 +32,8 @@ export interface HuecoDeTp {
   disciplina: string;
   titulo: string;
   duracionS: number | null;
+  /** Metros planificados en TP (`null` = no los fijó): el hueco los guarda en `distancia_pedida_m`. */
+  distanciaM: number | null;
   categoria: CategoriaComun;
   libre: LibreDeTp;
 }
@@ -67,6 +69,7 @@ export function huecosComunes(referencia: readonly SesionPlanificada[], otro: re
       disciplina: r.libre.clase === "fuerza" ? "gimnasio" : r.libre.clase,
       titulo: r.libre.texto,
       duracionS: r.libre.duracionS,
+      distanciaM: r.libre.distanciaM,
       categoria,
       libre: r.libre,
     });

@@ -99,6 +99,7 @@ import { cuerpoParaIntervals } from "@/lib/publish/fichero-entreno";
 import {
   piezasDeAsignacion,
   seComponeEntera,
+  vaEnRodillo,
   type PartesCompuestas,
 } from "@/lib/publish/sesion-para-pegar";
 import { lineaDeGomasDelDia } from "@/lib/publish/linea-de-gomas";
@@ -172,9 +173,12 @@ export interface OpcionesDeEvento {
   biciEnRodillo?: ReadonlySet<string>;
 }
 
-/** La marca de la bici solo en rodillo por lesión (ver `en-rodillo.ts`). */
-function marcarEnRodillo(evento: IcuEvent, disciplineCode: string | null | undefined, fecha: string, opciones: OpcionesDeEvento): IcuEvent {
-  if (disciplineCode !== "ciclismo" || !opciones.biciEnRodillo?.has(fecha)) return evento;
+/**
+ * La marca de la bici solo en rodillo por lesión (ver `en-rodillo.ts`). Bici =
+ * la del entreno o la cabecera de un Libre (`vaEnRodillo`, la misma de «Copiar»).
+ */
+function marcarEnRodillo(evento: IcuEvent, assignment: AssignmentRow, opciones: OpcionesDeEvento): IcuEvent {
+  if (!vaEnRodillo(assignment, opciones.biciEnRodillo)) return evento;
   return { ...evento, indoor: true, description: conLineaEnRodillo(evento.description) };
 }
 
@@ -297,7 +301,7 @@ export function assignmentToIcuEvent(
       }
       const segundos = segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
       if (segundos && segundos > 0) evento.moving_time = segundos;
-      return marcarEnRodillo(evento, meta.disciplineCode, assignment.scheduled_date, opciones);
+      return marcarEnRodillo(evento, assignment, opciones);
     }
   }
 
@@ -310,7 +314,7 @@ export function assignmentToIcuEvent(
   const seconds = meta.totalDurationSeconds;
   if (seconds && seconds > 0) evento.moving_time = seconds;
 
-  return marcarEnRodillo(evento, meta.disciplineCode, assignment.scheduled_date, opciones);
+  return marcarEnRodillo(evento, assignment, opciones);
 }
 
 /**

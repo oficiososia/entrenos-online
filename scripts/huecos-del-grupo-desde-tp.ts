@@ -24,6 +24,14 @@
  *     --plan=<plan del grupo> --desde=2026-09-28 --hasta=2026-10-25 --referencia=<athlete_id> --comparar=<athlete_id>
  *   ... --apply --backup=<ruta.json>
  *
+ * RELLENAR LA DISTANCIA (`--rellenar-distancia`, 25-oct): los huecos que este
+ * script ya puso no guardaban sus metros de TP (no había columna). Con el MISMO
+ * casado (lo común → hueco vivo de esa semana, día y título) se escribe
+ * `distancia_pedida_m` SOLO donde es null y TP los fijó. No pone huecos ni toca
+ * bloques. Por defecto en seco; con `--apply --backup=<ruta.json>` escribe, y la
+ * copia guarda los ids (deshacer: `update ... set distancia_pedida_m = null
+ * where id in (...)`).
+ *
  * DESHACER (con la copia): quitar los huecos de `huecosCreados` (borrado lógico,
  * `quitarHueco`) y volver a guardar `bloquesAntes` con `guardarBloquesDelPlan`
  * (quita el bloque nuevo y sus semanas; sus huecos caen en cascada, por eso se
@@ -32,7 +40,7 @@
 
 import { writeFileSync } from "node:fs";
 
-import { createClient } from "@supabase/supabase-js";
+import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 
 import { perfilDelAtleta } from "@/lib/corpus/perfil";
 import { leerSesionesDelPerfil } from "@/lib/corpus/sesiones";
@@ -54,6 +62,7 @@ const HASTA = arg("hasta");
 const REFERENCIA = arg("referencia");
 const COMPARAR = arg("comparar");
 const BACKUP = arg("backup");
+const RELLENAR_DISTANCIA = process.argv.includes("--rellenar-distancia");
 
 async function main() {
   if (!PLAN || !DESDE || !HASTA || !REFERENCIA || !COMPARAR) throw new Error("Faltan --plan, --desde, --hasta, --referencia y --comparar");
@@ -75,6 +84,8 @@ async function main() {
   if (pErr || !p?.group_id) throw new Error(`El plan ${PLAN} no es de un grupo`);
   const g = (Array.isArray(p.athlete_groups) ? p.athlete_groups[0] : p.athlete_groups) as { recovery_cycle_weeks?: number | null } | null;
   const ciclo = (p.recovery_cycle_weeks_override as number | null) ?? g?.recovery_cycle_weeks ?? null;
+
+  if (RELLENAR_DISTANCIA) return rellenarDistancia(sb, cliente);
 
   // 2 · El bloque nuevo delante (solo si el plan empieza después de --desde).
   let bloquesAntes: BorradorDelMapa | null = null;
@@ -115,7 +126,7 @@ async function main() {
   const leer = async (athleteId: string) => {
     const per = await perfilDelAtleta(cliente, athleteId);
     if (!per.ok || !per.perfilId) throw new Error(`Sin seudónimo en el corpus: ${athleteId}`);
-    const r = await leerSesionesDelPerfil<SesionPlanificada>(cliente, per.perfilId, "workout_day, tipo, titulo, descripcion, duracion_planificada_h", {
+    const r = await leerSesionesDelPerfil<SesionPlanificada>(cliente, per.perfilId, "workout_day, tipo, titulo, descripcion, duracion_planificada_h, distancia_planificada_m", {
       desde: DESDE,
       hasta: HASTA,
     });
@@ -150,7 +161,7 @@ async function main() {
     if (estado === "nuevo") c[h.categoria] = (c[h.categoria] ?? 0) + 1;
     if (estado === "choca_con_uno_suyo") console.log(`  no se pone (choca): ${h.fecha} ${h.disciplina} ${JSON.stringify(h.titulo.slice(0, 60))}`);
     if (!APPLY || estado !== "nuevo" || !mc) continue;
-    const r = await ponerHueco(db, { planId: PLAN, microcycleId: mc, dia: h.dia, titulo: h.titulo, disciplina: h.disciplina, duracionPedidaS: h.duracionS });
+    const r = await ponerHueco(db, { planId: PLAN, microcycleId: mc, dia: h.dia, titulo: h.titulo, disciplina: h.disciplina, duracionPedidaS: h.duracionS, distanciaPedidaM: h.distanciaM });
     if (!r.ok) throw new Error(`poner el hueco del ${h.fecha}: ${r.error}`);
     creados.push({ id: r.data.id, fecha: h.fecha, disciplina: h.disciplina, categoria: h.categoria });
     copia();
@@ -160,6 +171,68 @@ async function main() {
     copia();
     console.log(`\n${creados.length} huecos creados. Copia para deshacer: ${BACKUP}`);
   }
+}
+
+/** Lo común de los dos atletas, con el mismo casado que al poner los huecos. */
+async function loComun(cliente: Parameters<typeof perfilDelAtleta>[0]) {
+  const leer = async (athleteId: string) => {
+    const per = await perfilDelAtleta(cliente, athleteId);
+    if (!per.ok || !per.perfilId) throw new Error(`Sin seudónimo en el corpus: ${athleteId}`);
+    const r = await leerSesionesDelPerfil<SesionPlanificada>(
+      cliente,
+      per.perfilId,
+      "workout_day, tipo, titulo, descripcion, duracion_planificada_h, distancia_planificada_m",
+      { desde: DESDE!, hasta: HASTA! },
+    );
+    if (r.error) throw new Error(r.error.message ?? "leer sesiones");
+    return r.filas;
+  };
+  return huecosComunes(await leer(REFERENCIA!), await leer(COMPARAR!));
+}
+
+/** `--rellenar-distancia`: los metros de TP en los huecos que ya están (ver la cabecera). */
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+async function rellenarDistancia(sb: SupabaseClient<any>, cliente: Parameters<typeof perfilDelAtleta>[0]) {
+  const huecos = await loComun(cliente);
+  const { data: mesos } = await sb.from("mesocycles").select("id").eq("periodization_id", PLAN!);
+  const { data: micros } = await sb
+    .from("microcycles")
+    .select("id, week_start")
+    .in("mesocycle_id", (mesos ?? []).map((m) => m.id as string));
+  const semanaId = new Map((micros ?? []).map((m) => [m.week_start as string, m.id as string] as const));
+  const { data: vivos, error } = await sb
+    .from("group_plan_slots")
+    .select("id, microcycle_id, day_of_week, titulo, distancia_pedida_m")
+    .eq("periodization_id", PLAN!)
+    .is("borrado_en", null);
+  if (error) throw error;
+  const usados = new Set<string>();
+  const cambios: Array<{ id: string; fecha: string; distancia: number }> = [];
+  const cuenta: Record<string, number> = {};
+  for (const h of huecos) {
+    const mc = semanaId.get(lunesDe(h.fecha));
+    const v = (vivos ?? []).find(
+      (x) => !usados.has(x.id as string) && x.microcycle_id === mc && x.day_of_week === h.dia && x.titulo === h.titulo,
+    );
+    const estado = !v ? "sin_hueco" : v.distancia_pedida_m != null ? "ya_tenia" : h.distanciaM == null ? "tp_sin_metros" : "rellenar";
+    cuenta[estado] = (cuenta[estado] ?? 0) + 1;
+    if (v) usados.add(v.id as string);
+    if (estado === "rellenar") cambios.push({ id: v!.id as string, fecha: h.fecha, distancia: h.distanciaM! });
+  }
+  console.log("DISTANCIA:", JSON.stringify(cuenta));
+  for (const c of cambios) console.log(`  ${c.fecha}  ${c.id}  ${c.distancia} m`);
+  if (!APPLY) return;
+  writeFileSync(BACKUP!, JSON.stringify({ creado_en: new Date().toISOString(), plan: PLAN, distanciaRellenada: cambios }, null, 2));
+  for (const c of cambios) {
+    const { error: uErr } = await sb
+      .from("group_plan_slots")
+      .update({ distancia_pedida_m: c.distancia })
+      .eq("id", c.id)
+      .is("distancia_pedida_m", null);
+    if (uErr) throw uErr;
+  }
+  console.log(`
+${cambios.length} huecos con su distancia. Copia: ${BACKUP}`);
 }
 
 main().catch((e) => {

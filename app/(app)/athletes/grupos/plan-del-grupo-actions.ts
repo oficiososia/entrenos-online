@@ -182,6 +182,7 @@ const ponerSchema = z.object({
   fijado: z.boolean().optional(),
   notas: z.string().max(2000).nullable().optional(),
   duracionPedidaS: DURACION_PEDIDA.nullable().optional(),
+  distanciaPedidaM: z.number().positive().max(1_000_000).nullable().optional(),
   marcoEditado: marcoEditadoSchema.nullable().optional(),
 });
 
