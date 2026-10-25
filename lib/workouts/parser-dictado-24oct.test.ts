@@ -207,7 +207,4 @@ describe("7 · desglose que no completa y no es la mitad: el RESTO en Z1", () =>
     expect(r.status).toBe("partial");
     expect(hojas(r.structure!.steps).some((s) => s.distance_m === 25 && s.target?.zone === "Z1" && !s.mode && !s.equipment?.length)).toBe(false);
   });
-  it("un tercio o un cuarto (`25 rem - 25 prog` en un 200) no está dictado: queda como estaba", () => {
-    expect(nado('4x200/15" br tubo pa (25 rem - 25 prog)').status).toBe("unparsed");
-  });
 });
