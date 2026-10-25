@@ -9,6 +9,12 @@
  * bloques anidados («2x 8x75 pa» = 1200 m de palas). Un paso con dos piezas de
  * material suma a las dos. Los descansos no suman.
  *
+ * Un paso en modo `brazada` lleva PULL aunque su `equipment` no lo diga: en su
+ * notación el nado de brazos solo se escribe `BR`, y `BR` es el pull (dictado
+ * 2026-10-25). Hace falta por las estructuras guardadas ANTES de esa fecha
+ * (9 entrenos del catálogo, medido el 25-oct): el lector de entonces dejaba
+ * `BR` en el modo y no en el material, y sin esto su pull no saldría.
+ *
  * Lee la estructura que YA devuelve el lector (`equipment` de cada paso,
  * `lib/workouts/structure.ts`), así que el vocabulario (`BR` = pull, `PA`,
  * `AL`, `TUBO`…) vive en un solo sitio: `lib/workouts/vocabulario-natacion.ts`.
@@ -58,7 +64,9 @@ export function materialDeSesion(steps: readonly Step[]): MaterialDeSesion[] {
         continue
       }
       if (st.type === "rest") continue
-      for (const e of new Set(st.equipment ?? [])) {
+      const material = new Set(st.equipment ?? [])
+      if (st.mode === "brazada") material.add("pull_buoy")
+      for (const e of material) {
         const a = acc.get(e) ?? { m: 0, s: 0 }
         a.m += (st.distance_m ?? 0) * mult
         a.s += (st.duration_s ?? 0) * mult

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 
-import { entrenoPorBloques } from "@/lib/workouts/entreno-por-bloques"
+import { bloquesDeEstructura, entrenoPorBloques, type FilaSerie } from "@/lib/workouts/entreno-por-bloques"
 import { materialDeSesion } from "@/lib/workouts/material-de-sesion"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
+import type { WorkoutStructure } from "@/lib/workouts/structure"
 
 /** Los textos son REALES: huecos de natación del grupo Adarraga (25-oct), sin la cabecera «Natación». */
 const NADO_1 = `6x100/10" 75Z1-25DESC 8x100/10" AL N1BZO 8x50/10" PROG 1-3 (Z1-Z2) 8x100/10" br pa tubo (25 REM-25Z1) 8x50/10" PROG 1-3 (Z1-Z2)`
@@ -52,6 +53,29 @@ describe("materialDeSesion — la unión del material de todo el entreno, con su
     expect(e.entero).toBe(false)
     expect(e.material.every((x) => x.metros == null)).toBe(true)
     expect(e.material.map((x) => x.etiqueta)).toContain("Palas")
+  })
+
+  it("una estructura guardada antes del 25-oct (`BR` solo como modo) también dice su pull", () => {
+    // Así quedó guardado «7x300/15" Z2 BR PA» en el catálogo: brazada + palas, sin pull_buoy.
+    const vieja: WorkoutStructure = {
+      version: 1,
+      steps: [
+        {
+          type: "repeat" as const,
+          reps: 7,
+          children: [
+            { type: "interval" as const, distance_m: 300, target: { zone: "Z2" as const }, mode: "brazada" as const, equipment: ["palas" as const] },
+            { type: "rest" as const, duration_s: 15 },
+          ],
+        },
+      ],
+    }
+    const e = bloquesDeEstructura(vieja, "natacion")!
+    expect(e.material.map((x) => [x.etiqueta, x.metros])).toEqual([
+      ["Pull", 2100],
+      ["Palas", 2100],
+    ])
+    expect((e.secciones[0]!.filas[0] as FilaSerie).etiquetas).toEqual(["pull", "palas"])
   })
 
   it("los descansos no suman", () => {

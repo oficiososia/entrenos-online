@@ -144,15 +144,16 @@ function metrosCortos(m: number): string {
 /* -------------------------------------------------------------------------- */
 
 const MATERIAL: Readonly<Record<string, string>> = NOMBRE_DE_MATERIAL
-const MODO: Record<string, string> = { patada: "patada", brazada: "brazada", tecnica: "técnica" }
+// `brazada` se dice «pull»: en su notación el nado de brazos es `BR`, y `BR` es el pull (dictado 2026-10-25).
+const MODO: Record<string, string> = { patada: "patada", brazada: NOMBRE_DE_MATERIAL.pull_buoy, tecnica: "técnica" }
 const ESTILO: Record<string, string> = { espalda: "espalda", braza: "braza", mariposa: "mariposa", estilos: "estilos" }
 
 function etiquetasDe(p: Step): string[] {
   const out: string[] = []
   if (p.stroke && ESTILO[p.stroke]) out.push(ESTILO[p.stroke]!)
-  // Con el pull puesto (`BR`), el modo brazada ya lo dice el material: «pull», no «brazada pull».
-  if (p.mode && MODO[p.mode] && !(p.mode === "brazada" && p.equipment?.includes("pull_buoy"))) out.push(MODO[p.mode]!)
-  for (const e of p.equipment ?? []) out.push(MATERIAL[e] ?? e)
+  if (p.mode && MODO[p.mode]) out.push(MODO[p.mode]!)
+  // Sin repetir: `BR` trae el modo y el material, y los dos se dicen «pull».
+  for (const e of p.equipment ?? []) if (!out.includes(MATERIAL[e] ?? e)) out.push(MATERIAL[e] ?? e)
   return out
 }
 
