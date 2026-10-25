@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
-import { ajusteDeSemana, coordenadaDeEntreno, resolverHueco, textoDeEscalera } from "./hueco";
+import { ajusteDeSemana, coordenadaDeEntreno, resolverHueco, textoDeEscalera, type FilaDelIndice } from "./hueco";
 
 /**
  * El hueco del grupo → el entreno de CADA atleta (D1, D7). `levelId` distinto
@@ -155,5 +155,38 @@ describe("ajusteDeSemana / textoDeEscalera", () => {
   it("«peldaño 3/6 · N5»", () => {
     expect(textoDeEscalera(3, 6, 5)).toBe("peldaño 3/6 · N5");
     expect(textoDeEscalera(null, 0, null)).toBeNull();
+  });
+});
+
+describe("resolverHueco — una alternativa colgada elegida para el hueco", () => {
+  // La raíz (N5, la que guarda el hueco) cuelga de la escalera; las de N3 y N8, de la raíz.
+  const colgada = (workoutId: number, n: number): FilaDelIndice => ({ ...rung(workoutId, n, 0), variationIndex: null, colgadaDe: 7005 });
+  const CON_COLGADAS: FilaDelIndice[] = [...INDEX, colgada(7005, 5), colgada(7003, 3), colgada(7008, 8)];
+  const huecoColgado = { workoutId: 7005, titulo: null, fijado: false, familyId: FAM, peldano: null, nivelRef: 5 };
+
+  it("cada atleta recibe la colgada de SU nivel", () => {
+    expect(resolverHueco({ hueco: huecoColgado, index: CON_COLGADAS, niveles, nivelDelAtleta: 8, nivelPorDefecto: 6 })).toMatchObject({
+      workoutId: 7008,
+      nivel: 8,
+      peldano: null,
+      motivo: "su_nivel",
+    });
+    expect(resolverHueco({ hueco: huecoColgado, index: CON_COLGADAS, niveles, nivelDelAtleta: 5, nivelPorDefecto: 6 })).toMatchObject({
+      workoutId: 7005,
+      motivo: "mismo_nivel",
+    });
+  });
+  it("sin la de su nivel: la de referencia, y lo dice", () => {
+    const r = resolverHueco({ hueco: huecoColgado, index: CON_COLGADAS, niveles, nivelDelAtleta: 1, nivelPorDefecto: 6 });
+    expect(r).toMatchObject({ workoutId: 7005, motivo: "sin_equivalente" });
+    expect(r.nota).toMatch(/N1/);
+  });
+  it("las colgadas nunca entran en la escalera", () => {
+    expect(coordenadaDeEntreno(CON_COLGADAS, 503, niveles)).toMatchObject({ peldano: 3, totalPeldanos: 6 });
+  });
+  it("con su ciclo propio no baja de peldaño (no hay escalera) y lo dice", () => {
+    const r = resolverHueco({ hueco: huecoColgado, index: CON_COLGADAS, niveles, nivelDelAtleta: 3, nivelPorDefecto: 6, ajuste: -1 });
+    expect(r.workoutId).toBe(7003);
+    expect(r.nota).toMatch(/sin escalera/);
   });
 });

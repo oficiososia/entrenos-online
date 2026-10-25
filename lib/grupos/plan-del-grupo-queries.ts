@@ -22,6 +22,7 @@
 
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import { colgadasDeLosHuecos } from "./colgadas-del-hueco";
 import { diasDelAtleta } from "@/lib/periodization/horas-del-bloque";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { isStrengthDoseTitle } from "@/lib/periodization/strength-volume";
@@ -512,7 +513,7 @@ export async function leerPlanDelGrupo(
     if (!estructura.ok) return { estado: "error", mensaje: estructura.error };
     const { semanas, weekStartPorSemana } = estructura;
 
-    const [hRes, mRes, aRes, index, t] = await Promise.all([
+    const [hRes, mRes, aRes, indexDelCatalogo, t] = await Promise.all([
       leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", plan.id)),
       supabase
         .from("athlete_group_members")
@@ -534,6 +535,8 @@ export async function leerPlanDelGrupo(
       .map((r) => aHueco(r, weekStartPorSemana))
       .filter((h): h is HuecoDelGrupo => h != null);
     const vivos = huecos.filter((h) => !h.borrado);
+    // Las alternativas colgadas que eligieron sus huecos («Alternativas» del modal).
+    const index = [...indexDelCatalogo, ...(await colgadasDeLosHuecos(supabase, vivos.flatMap((h) => (h.workoutId != null ? [h.workoutId] : []))))];
 
     const miembrosCrudos = ((mRes.data ?? []) as Array<{ athlete_id: string; athletes?: unknown }>).map((m) => {
       const a = (Array.isArray(m.athletes) ? m.athletes[0] : m.athletes) as { first_name?: string; last_name?: string } | null;
@@ -934,7 +937,7 @@ export async function cargarParaAplicar(
   const est = await leerEstructura(supabase, planId, g.recovery_cycle_weeks ?? null);
   if (!est.ok) return { ok: false, error: est.error };
 
-  const [hRes, mRes, index, t] = await Promise.all([
+  const [hRes, mRes, indexDelCatalogo, t] = await Promise.all([
     leerHuecosDelGrupo(supabase, (q) => q.eq("periodization_id", planId)),
     supabase
       .from("athlete_group_members")
@@ -945,11 +948,13 @@ export async function cargarParaAplicar(
   ]);
   if (hRes.error) return { ok: false, error: "No he podido leer los huecos del grupo." };
   if (mRes.error) return { ok: false, error: "No he podido leer quién está en el grupo." };
-  if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
+  if (indexDelCatalogo.length === 0) return { ok: false, error: "No he podido leer tu biblioteca." };
 
   const huecos = ((hRes.data ?? []) as FilaHueco[])
     .map((r) => aHueco(r, est.weekStartPorSemana))
     .filter((h): h is HuecoDelGrupo => h != null);
+  // Las alternativas colgadas que eligieron sus huecos: «Aplicar» da a cada uno la de SU nivel.
+  const index = [...indexDelCatalogo, ...(await colgadasDeLosHuecos(supabase, huecos.flatMap((h) => (h.workoutId != null ? [h.workoutId] : []))))];
   const slotIds = huecos.map((h) => h.id);
   const bloquePorWorkout = new Map(index.map((r) => [r.workoutId, r] as const));
 

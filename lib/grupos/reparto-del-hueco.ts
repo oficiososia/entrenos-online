@@ -25,10 +25,9 @@
  */
 
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
-import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
 
-import { escaleraDe, resolverHueco, textoDeEscalera, type NivelesDelCatalogo } from "./hueco";
+import { escaleraDe, resolverHueco, textoDeEscalera, type FilaDelIndice, type NivelesDelCatalogo } from "./hueco";
 
 /* -------------------------------------------------------------------------- */
 /* El borrador                                                                 */
@@ -208,7 +207,7 @@ export interface MiembroConNiveles {
  */
 export interface DatosDeNiveles {
   /** El índice del catálogo recortado a la familia (y al entreno de referencia). */
-  indice: CatalogBlockRow[];
+  indice: FilaDelIndice[];
   /** `athlete_levels`: [n, id]. */
   niveles: Array<[number, number]>;
   fichas: Record<number, FichaDelPeldano>;
@@ -219,9 +218,16 @@ export interface DatosDeNiveles {
  * Lo que `resolverHueco` lee del índice para un hueco con el entreno
  * `workoutId`: esa fila y la escalera de su familia en todos los niveles. PURA.
  */
-export function indiceDelHueco(index: readonly CatalogBlockRow[], workoutId: number | null): CatalogBlockRow[] {
+export function indiceDelHueco(index: readonly FilaDelIndice[], workoutId: number | null): FilaDelIndice[] {
   const ref = workoutId != null ? index.find((r) => r.workoutId === workoutId) : undefined;
-  return ref ? index.filter((r) => r.workoutId === ref.workoutId || (ref.familyId != null && r.familyId === ref.familyId)) : [];
+  return ref
+    ? index.filter(
+        (r) =>
+          r.workoutId === ref.workoutId ||
+          // Una alternativa colgada trae las de los otros niveles; una de la escalera, su familia.
+          (ref.colgadaDe != null ? r.colgadaDe === ref.colgadaDe : ref.familyId != null && r.familyId === ref.familyId && r.colgadaDe == null),
+      )
+    : [];
 }
 
 /** Las traducciones de nivel de los datos, como las pide `resolverHueco`. PURA. */

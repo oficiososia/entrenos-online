@@ -1,0 +1,606 @@
+/**
+ * alternativas-del-hueco-queries.ts — «ALTERNATIVAS» de un nado del plan del
+ * grupo en el servidor: leer el hueco y lo nadado ese día, proponer (su
+ * biblioteca → formas de swim-pro → swim-pro con IA a petición), lo que le
+ * toca a cada nivel, y ELEGIR una (con «Deshacer»). La parte pura y el porqué
+ * están en `alternativas-del-hueco.ts`.
+ *
+ * ── LO QUE LE TOCA A CADA NIVEL ─────────────────────────────────────────────
+ *   · de su biblioteca: el peldaño de la misma posición de esa escalera en
+ *     cada nivel (la regla de `resolverHueco`);
+ *   · lo generado: la cadena de los diez niveles (`nivelesDeLaPropuesta`,
+ *     la de «Pide un entreno»), sin escribir nada hasta que lo elige.
+ *
+ * ── ELEGIR (decisión de Miguel, 25-oct) ─────────────────────────────────────
+ * Uno de su biblioteca: el hueco pasa a ese peldaño (`cambiarHueco`). Uno
+ * generado: entra como ALTERNATIVA COLGADA de la celda de esa zona — no es
+ * peldaño de su escalera (`variation_index` nulo), `source`
+ * `machine_generated` —: la del nivel de referencia cuelga del primer peldaño
+ * de ese nivel y las de los otros niveles, de ella (`colgadas-del-hueco.ts`
+ * las lee para «Aplicar»). «Deshacer» devuelve el hueco y borra lo escrito.
+ *
+ * ── EL COSTE ────────────────────────────────────────────────────────────────
+ * Solo `proponerConSwimPro` llama a la IA (gpt-5 de swim-pro, `generateSwimSession`,
+ * con `usageTool` = `alternativas_del_hueco`), y devuelve lo que costó leído de
+ * `ai_usage`. Lo demás es determinista y gratis.
+ *
+ * Quién lo llama: `app/(app)/athletes/grupos/alternativas-actions.ts`.
+ */
+
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import type { Database, Json } from "@/lib/database.types";
+import { generateSwimSession } from "@/lib/ai/swim-generator";
+import { leerCeldaDerivable, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
+import { leerCandidatos, objetivoDelPedido } from "@/lib/library/pedido/buscar-queries";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import { palancasDe } from "@/lib/library/pedido/natacion";
+import { nivelesDeLaPropuesta } from "@/lib/library/pedido/guardar";
+import { pesosDeNivel } from "@/lib/library/derivar/diez-niveles";
+import { contextoDeCelda } from "@/lib/library/derivar-nivel";
+import { leerPedido } from "@/lib/library/pedido/leer-pedido";
+import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
+import { parseWorkoutDescription } from "@/lib/workouts/parser";
+import { stringifyStructure } from "@/lib/workouts/stringify";
+
+import {
+  componerAlternativas,
+  DE_LA_BIBLIOTECA_MAXIMAS,
+  encajaComoPrincipal,
+  escalarAlNivel,
+  escalarAMetros,
+  formasParaElHueco,
+  funcionDelNado,
+  mismaFuncion,
+  principalDelTexto,
+  type Alternativa,
+  type FuncionDelNado,
+  type NivelDeAlternativa,
+} from "./alternativas-del-hueco";
+import { coordenadaDeEntreno, escaleraDe } from "./hueco";
+import { cambiarHueco } from "./plan-del-grupo-escritura";
+import { cargarTraducciones, fichasDeEntrenos, type SupabaseLike } from "./plan-del-grupo-queries";
+import { leerNivelesDelHueco } from "./reparto-del-hueco-queries";
+import type { MiembroConNiveles } from "./reparto-del-hueco";
+import { nivelDeReferencia } from "./sugeridor-del-grupo";
+import { textosUsados, usosRecientes, type NadoDelPlan } from "./variedad-del-nado";
+
+type Db = SupabaseClient<Database>;
+type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
+
+/** La etiqueta de coste de swim-pro en este camino (`usage-labels.ts`). */
+export const HERRAMIENTA_DE_COSTE = "alternativas_del_hueco";
+
+/** El objetivo de la celda cuando ni el hueco ni su biblioteca lo dicen (en suave, «activar y recuperar»). */
+const OBJETIVO_POR_DEFECTO = "desarrollo_activar";
+
+export interface ContextoDelNado {
+  huecoId: string;
+  /** La principal del hueco, en su notación. */
+  texto: string;
+  workoutId: number | null;
+  /** Un nado de texto (lo que pega TP) es la sesión entera; uno de la biblioteca, una principal. */
+  sesionEntera: boolean;
+  funcion: FuncionDelNado;
+  objetivo: string;
+  /** Nivel en el que se proponen (el del hueco, o la mediana del grupo en natación). */
+  nivel: number;
+  miembros: MiembroConNiveles[];
+  /** Lo nadado ese día en las semanas de antes (firma → hace cuántas). */
+  usos: Map<string, number>;
+}
+
+export interface AlternativasDelHueco {
+  funcion: FuncionDelNado;
+  objetivo: string;
+  nivel: number;
+  miembros: MiembroConNiveles[];
+  alternativas: Alternativa[];
+}
+
+interface FilaDelHueco {
+  id: string;
+  periodization_id: string;
+  microcycle_id: string;
+  day_of_week: number;
+  discipline: string;
+  zone: string | null;
+  workout_id: number | null;
+  titulo: string | null;
+  nivel_ref: number | null;
+  borrado_en: string | null;
+  distancia_pedida_m: number | string | null;
+}
+
+function semanaDe(m: unknown): string | null {
+  const x = (Array.isArray(m) ? m[0] : m) as { week_start?: string } | null;
+  return x?.week_start ?? null;
+}
+
+/* ========================================================================== */
+/* Leer                                                                         */
+/* ========================================================================== */
+
+/** El hueco, lo nadado ese día, los miembros y la función del nado. */
+export async function leerContextoDelNado(supabase: Db, grupoId: string, huecoId: string): Promise<Resultado<ContextoDelNado>> {
+  const { data: fila, error } = await supabase
+    .from("group_plan_slots")
+    .select("id, periodization_id, microcycle_id, day_of_week, discipline, zone, workout_id, titulo, nivel_ref, borrado_en, distancia_pedida_m")
+    .eq("id", huecoId)
+    .maybeSingle();
+  if (error) return { ok: false, error: "No he podido leer el hueco." };
+  const h = fila as FilaDelHueco | null;
+  if (!h || h.borrado_en) return { ok: false, error: "Ese hueco ya no está." };
+  if (h.discipline !== "natacion") return { ok: false, error: "Las alternativas son para la natación." };
+
+  const [planRes, niveles] = await Promise.all([
+    supabase
+      .from("group_plan_slots")
+      .select("id, day_of_week, discipline, workout_id, titulo, borrado_en, microcycles ( week_start )")
+      .eq("periodization_id", h.periodization_id)
+      .eq("discipline", "natacion")
+      .is("borrado_en", null),
+    leerNivelesDelHueco(supabase as unknown as SupabaseLike, grupoId, null),
+  ]);
+  if (planRes.error) return { ok: false, error: "No he podido leer el plan del grupo." };
+  if (!niveles.ok) return niveles;
+
+  let texto = h.titulo ?? "";
+  if (h.workout_id != null) {
+    const { data: w } = await supabase.from("workouts").select("description").eq("id", h.workout_id).maybeSingle();
+    texto = w?.description ?? texto;
+  }
+  texto = principalDelTexto(texto);
+  const funcion = funcionDelNado(texto, h.zone, h.distancia_pedida_m != null ? Number(h.distancia_pedida_m) : null);
+  if (!funcion) return { ok: false, error: "No sé leer la zona de este nado: dila en el hueco." };
+
+  const plan: NadoDelPlan[] = [];
+  let lunes: string | null = null;
+  for (const r of (planRes.data ?? []) as Array<{
+    id: string;
+    day_of_week: number;
+    discipline: string;
+    workout_id: number | null;
+    titulo: string | null;
+    microcycles?: unknown;
+  }>) {
+    const ws = semanaDe(r.microcycles);
+    if (!ws) continue;
+    if (r.id === h.id) lunes = ws;
+    plan.push({ id: r.id, weekStart: ws, dia: r.day_of_week, disciplina: r.discipline, workoutId: r.workout_id, titulo: r.titulo });
+  }
+  if (!lunes) return { ok: false, error: "No encuentro la semana del hueco." };
+
+  const nivelesDelGrupo = niveles.data.miembros.flatMap((m) => (m.niveles.natacion != null ? [m.niveles.natacion] : []));
+  return {
+    ok: true,
+    data: {
+      huecoId: h.id,
+      texto,
+      workoutId: h.workout_id,
+      sesionEntera: h.workout_id == null,
+      funcion,
+      objetivo: OBJETIVO_POR_DEFECTO,
+      nivel: h.nivel_ref ?? nivelDeReferencia(nivelesDelGrupo),
+      miembros: niveles.data.miembros,
+      usos: usosRecientes(plan, { weekStart: lunes, dia: h.day_of_week }),
+    },
+  };
+}
+
+/* ========================================================================== */
+/* Lo que le toca a cada nivel                                                  */
+/* ========================================================================== */
+
+/**
+ * Lo que le toca a cada nivel con un texto generado (sin escribir): la cadena
+ * de los diez niveles (`nivelesDeLaPropuesta`, la de «Pide un entreno»); donde
+ * no lo baja (una sesión entera con técnica, no solo una principal), la sesión
+ * escalada por el peso de ese nivel en su celda (`escalarAlNivel`).
+ */
+async function nivelesDeLoGenerado(
+  supabase: Db,
+  coord: CoordenadaDeCelda,
+  nivel: number,
+  texto: string,
+  sesionEntera: boolean,
+): Promise<NivelDeAlternativa[]> {
+  // Una sesión entera (calentamiento, técnica, resto) no la baja la cadena, que
+  // es de principales: solo se escala.
+  const [cadena, celda] = await Promise.all([
+    sesionEntera ? Promise.resolve({ ok: false as const, error: "" }) : nivelesDeLaPropuesta(supabase, coord, nivel, texto),
+    leerCeldaDerivable(supabase, coord),
+  ]);
+  const pesos = celda.ok ? pesosDeNivel(contextoDeCelda(celda.data), "m") : new Map<number, number>();
+  const porNivel = new Map((cadena.ok ? cadena.data : []).map((n) => [n.nivel, n.texto] as const));
+  const out: NivelDeAlternativa[] = [];
+  for (let n = 1; n <= 10; n++) {
+    if (n === nivel) {
+      out.push({ nivel: n, texto });
+      continue;
+    }
+    const pr = pesos.get(nivel);
+    const pn = pesos.get(n);
+    out.push({ nivel: n, texto: porNivel.get(n) ?? (pr && pn ? escalarAlNivel(texto, pn / pr) : null) });
+  }
+  return out;
+}
+
+/** El peldaño de la misma posición de la escalera en cada nivel (la regla de `resolverHueco`). */
+async function nivelesDeLaBiblioteca(supabase: Db, workoutIds: readonly number[]): Promise<Map<number, NivelDeAlternativa[]>> {
+  const out = new Map<number, NivelDeAlternativa[]>();
+  if (workoutIds.length === 0) return out;
+  const [index, t] = await Promise.all([
+    cargarIndiceDelCatalogo(supabase as unknown as SupabaseLike),
+    cargarTraducciones(supabase as unknown as SupabaseLike),
+  ]);
+  const porNivel = new Map<number, Array<{ nivel: number; workoutId: number | null }>>();
+  const ids: number[] = [];
+  for (const id of workoutIds) {
+    const c = coordenadaDeEntreno(index, id, t);
+    const filas: Array<{ nivel: number; workoutId: number | null }> = [];
+    for (let n = 1; n <= 10; n++) {
+      const levelId = t.levelIdByN.get(n);
+      const esc = c?.familyId && c.peldano != null && levelId != null ? escaleraDe(index, c.familyId, levelId) : [];
+      const w = esc.length > 0 ? esc[Math.min(c!.peldano!, esc.length) - 1]!.workoutId : null;
+      filas.push({ nivel: n, workoutId: w });
+      if (w != null) ids.push(w);
+    }
+    porNivel.set(id, filas);
+  }
+  const fichas = await fichasDeEntrenos(supabase as unknown as SupabaseLike, ids);
+  for (const [id, filas] of porNivel) {
+    out.set(
+      id,
+      filas.map((f) => ({ nivel: f.nivel, texto: f.workoutId != null ? (fichas.get(f.workoutId)?.titulo ?? null) : null })),
+    );
+  }
+  return out;
+}
+
+/* ========================================================================== */
+/* Proponer                                                                     */
+/* ========================================================================== */
+
+/** Las alternativas de su biblioteca y de las formas de swim-pro (gratis, sin IA). */
+export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoId: string): Promise<Resultado<AlternativasDelHueco>> {
+  const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
+  if (!ctx.ok) return ctx;
+  const c = ctx.data;
+  const { funcion } = c;
+
+  // 1 · Su biblioteca: los peldaños de esa zona en su nivel (los candidatos de
+  // «Pide un entreno»), con lo innegociable. No su orden de «lo encontró»: ese
+  // exige que la principal y su marco quepan en los metros con un largo de
+  // margen, y casi nada de lo suyo cabe así en una sesión entera de TP.
+  const pedido = leerPedido(`natación ${funcion.zona}${funcion.metros ? ` ${Math.round(funcion.metros)} m` : ""}`, {
+    disciplina: "natacion",
+    zona: funcion.zona,
+  });
+  const tecnico = palancasDe(c.texto).size > 0;
+  const b = await leerCandidatos(supabase, pedido, c.nivel);
+  const objetivo = b.ok ? objetivoDelPedido(pedido, b.data.porObjetivo, null) : c.objetivo;
+  const deLaBiblioteca = (b.ok ? b.data.candidatos : [])
+    .filter(
+      (e) =>
+        e.workout_id != null &&
+        !e.bajadoDe &&
+        e.nivel === c.nivel &&
+        // Si la suya usa palancas (técnica, material, estilos), un continuo liso es otra función.
+        (!tecnico || palancasDe(e.texto).size > 0) &&
+        (c.sesionEntera ? encajaComoPrincipal(e.texto, funcion) : mismaFuncion(e.texto, funcion).ok),
+    )
+    .sort((x, y) => Number(esDelEntrenador(y.source)) - Number(esDelEntrenador(x.source)) || (x.variation_index ?? 0) - (y.variation_index ?? 0))
+    .slice(0, DE_LA_BIBLIOTECA_MAXIMAS + 2);
+
+  // 2 · Las formas de swim-pro, evitando lo que ya hay y lo nadado ese día. Solo
+  // si el original NO usa palancas (técnica, material, estilos, contraste): una
+  // forma de crol continuo en lugar de su sesión de técnica es OTRA función
+  // (el juez, 25-oct: «un rodaje aeróbico, no la sesión técnica del lunes»).
+  const formas = tecnico
+    ? []
+    : formasParaElHueco({
+    funcion,
+    nivel: c.nivel,
+    objetivo,
+    evitar: [c.texto, ...deLaBiblioteca.map((e) => e.texto), ...textosUsados(c.usos)],
+    cuantas: 4,
+    sesionEntera: c.sesionEntera,
+  });
+
+  const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: funcion.zona, objective_code: objetivo };
+  const [nivBib, nivFormas] = await Promise.all([
+    nivelesDeLaBiblioteca(supabase, deLaBiblioteca.map((e) => e.workout_id!)),
+    Promise.all(formas.map((f) => nivelesDeLoGenerado(supabase, coord, c.nivel, f.texto, c.sesionEntera))),
+  ]);
+
+  const alternativas = componerAlternativas({
+    actual: { workoutId: c.workoutId, texto: c.texto },
+    candidatas: [
+      ...deLaBiblioteca.slice(0, DE_LA_BIBLIOTECA_MAXIMAS).map((e) => ({
+        clave: `b:${e.workout_id}`,
+        origen: "biblioteca" as const,
+        texto: e.texto,
+        zona: funcion.zona,
+        metros: mismaFuncion(e.texto, { zona: funcion.zona, metros: null }).metros,
+        workoutId: e.workout_id,
+        niveles: nivBib.get(e.workout_id!) ?? [],
+      })),
+      ...formas.map((f, i) => ({
+        clave: `f:${f.formId}`,
+        origen: "forma" as const,
+        texto: f.texto,
+        zona: funcion.zona,
+        metros: f.metros,
+        workoutId: null,
+        niveles: nivFormas[i] ?? [],
+      })),
+    ],
+    usos: c.usos,
+  });
+  return { ok: true, data: { funcion, objetivo, nivel: c.nivel, miembros: c.miembros, alternativas } };
+}
+
+/** Lo que costaron las llamadas de swim-pro de este camino desde `desde` (ISO). */
+async function costeDesde(supabase: Db, desde: string): Promise<number | null> {
+  const { data, error } = await supabase.from("ai_usage").select("cost_usd").eq("tool", HERRAMIENTA_DE_COSTE).gte("created_at", desde);
+  if (error || !data) return null;
+  return data.reduce((s, r) => s + (r.cost_usd ?? 0), 0);
+}
+
+/**
+ * Una alternativa más, de swim-pro con IA: la sesión de la misma función
+ * SIN calentamiento ni vuelta a la calma (las pone el marco), evitando lo ya
+ * propuesto. De pago: devuelve lo que costó.
+ */
+export async function proponerConSwimPro(
+  supabase: Db,
+  grupoId: string,
+  huecoId: string,
+  excluir: readonly string[],
+  deps: { generar?: typeof generateSwimSession } = {},
+): Promise<Resultado<Alternativa>> {
+  const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
+  if (!ctx.ok) return ctx;
+  const c = ctx.data;
+  const objetivo = c.objetivo;
+  const desde = new Date().toISOString();
+  let texto: string;
+  try {
+    const p = await (deps.generar ?? generateSwimSession)(
+      supabase,
+      {
+        objective_code: objetivo,
+        zone_code: c.funcion.zona,
+        level_n: c.nivel,
+        pool_length_m: 25,
+        ...(c.funcion.metros != null ? { total_volume_m: Math.round(c.funcion.metros) } : {}),
+        include_warmup: false,
+        include_cooldown: false,
+        // Su sesión como semilla: una NUEVA inspirada en ella, con sus palancas.
+        seed: { description: c.texto },
+        notes: notasParaSwimPro(c),
+        avoid_signatures: [c.texto, ...excluir, ...textosUsados(c.usos)].slice(0, 30),
+        variety_seed: Date.now(),
+      },
+      { usageTool: HERRAMIENTA_DE_COSTE },
+    );
+    texto = stringifyStructure(p.structure, "natacion").trim();
+  } catch (e) {
+    console.error("[alternativas] swim-pro", e);
+    return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
+  }
+  const costeUsd = await costeDesde(supabase, desde);
+  let f = mismaFuncion(texto, c.funcion);
+  // swim-pro suele pasarse de metros (la técnica va encima de la principal):
+  // en vez de tirar lo pagado, se lleva a los metros del hueco con el mismo
+  // escalado que entre niveles (la técnica de ≤ 100 m no cambia).
+  if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros) {
+    const ajustada = escalarAMetros(texto, c.funcion.metros);
+    const g = ajustada ? mismaFuncion(ajustada, c.funcion) : null;
+    if (ajustada && g?.ok) {
+      texto = ajustada;
+      f = g;
+    }
+  }
+  if (!f.ok) {
+    console.warn("[alternativas] swim-pro fuera de la función", { motivo: f.motivo, zona: f.zona, metros: f.metros, texto });
+    const porque = f.motivo === "zona" ? `con trabajo en ${f.zona}` : f.motivo === "volumen" ? `de ${f.metros ?? "?"} m` : "que no sé leer";
+    return { ok: false, error: `swim-pro propuso una sesión ${porque}, fuera de la función del hueco (${c.funcion.zona}, ${c.funcion.metros ?? "?"} m). No la enseño.` };
+  }
+  const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: objetivo };
+  const [alt] = componerAlternativas({
+    actual: { workoutId: c.workoutId, texto: c.texto },
+    candidatas: [
+      {
+        clave: `s:${Date.now()}`,
+        origen: "swim-pro",
+        texto,
+        zona: c.funcion.zona,
+        metros: f.metros,
+        workoutId: null,
+        niveles: await nivelesDeLoGenerado(supabase, coord, c.nivel, texto, true),
+        costeUsd,
+      },
+    ],
+    usos: c.usos,
+  });
+  if (!alt) return { ok: false, error: "swim-pro ha propuesto lo mismo que ya tiene el hueco." };
+  return { ok: true, data: alt };
+}
+
+/** Lo innegociable dicho a swim-pro: la zona (en suave, nada por encima), sus metros y sus palancas. */
+function notasParaSwimPro(c: ContextoDelNado): string {
+  const palancas = [...palancasDe(c.texto)];
+  return [
+    c.funcion.zona === "Z1"
+      ? "Sesión suave: TODO en Z1, también la técnica y los progresivos. Ningún trozo en Z2 ni por encima."
+      : `Zona de trabajo ${c.funcion.zona}: nada por encima.`,
+    c.funcion.metros ? `La sesión entera suma ${Math.round(c.funcion.metros)} m (±5 %): la técnica va DENTRO de esos metros, no encima.` : null,
+    palancas.length > 0
+      ? `Conserva lo que usa la suya (${palancas.join(", ")}) y cambia la forma de las series; si usa estilos, que haya estilos.`
+      : null,
+  ]
+    .filter(Boolean)
+    .join(" ");
+}
+
+/* ========================================================================== */
+/* Elegir y deshacer                                                            */
+/* ========================================================================== */
+
+/** Lo que hace falta para deshacer una elección. */
+export interface DeshacerAlternativa {
+  huecoId: string;
+  /** El hueco como estaba. */
+  antes: { workoutId: number | null; titulo: string | null; fijado: boolean; zona: string | null };
+  /** Las colgadas escritas (raíz la primera). */
+  escritas: number[];
+}
+
+/** Escribe una colgada medida en el bloque `blockId`. */
+async function colgar(supabase: Db, blockId: number, padre: number, texto: string, zona: string): Promise<Resultado<number>> {
+  const p = parseWorkoutDescription(texto, "natacion");
+  if (!p.structure) return { ok: false, error: `No sé leer «${texto}».` };
+  const { data, error } = await supabase
+    .from("workouts")
+    .insert({
+      block_id: blockId,
+      variation_index: null,
+      parent_workout_id: padre,
+      source: "machine_generated",
+      description: texto,
+      structure: p.structure as unknown as Json,
+      structure_status: p.status === "parsed" ? "parsed" : "partial",
+      ...computeWorkoutHardnessPatch(p.structure, { cellZone: zona }),
+    })
+    .select("id")
+    .single();
+  if (error || !data) {
+    console.error("[alternativas] colgar", { blockId, padre, code: error?.code, message: error?.message });
+    return {
+      ok: false,
+      error:
+        error?.code === "42501"
+          ? "Esta cuenta no puede escribir en la biblioteca: solo puedes poner alternativas de tu biblioteca."
+          : "No he podido guardar la alternativa en tu biblioteca.",
+    };
+  }
+  return { ok: true, data: data.id };
+}
+
+/**
+ * Pone la alternativa elegida en el hueco. De su biblioteca: ese peldaño. Generada:
+ * colgadas en la celda (la del nivel de referencia del primer peldaño de su nivel;
+ * las otras, de ella) y el hueco apunta a la de referencia.
+ */
+export async function elegirAlternativa(
+  supabase: Db,
+  grupoId: string,
+  huecoId: string,
+  alt: { origen: Alternativa["origen"]; workoutId: number | null; texto: string; niveles: readonly NivelDeAlternativa[] },
+): Promise<Resultado<DeshacerAlternativa>> {
+  const { data: fila, error } = await supabase
+    .from("group_plan_slots")
+    .select("workout_id, titulo, fijado, zone")
+    .eq("id", huecoId)
+    .maybeSingle();
+  if (error || !fila) return { ok: false, error: "No he podido leer el hueco." };
+  const antes = { workoutId: fila.workout_id, titulo: fila.titulo, fijado: fila.fijado, zona: fila.zone };
+  const lo = supabase as unknown as SupabaseLike;
+
+  if (alt.origen === "biblioteca") {
+    if (alt.workoutId == null) return { ok: false, error: "Falta el entreno." };
+    const r = await cambiarHueco(lo, huecoId, { workoutId: alt.workoutId, fijado: false });
+    if (!r.ok) return r;
+    return { ok: true, data: { huecoId, antes, escritas: [] } };
+  }
+
+  const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
+  if (!ctx.ok) return ctx;
+  const c = ctx.data;
+  if (!mismaFuncion(alt.texto, c.funcion).ok) return { ok: false, error: "Esa alternativa no es de la misma función que el hueco." };
+  const colgadas = await colgarAlternativa(
+    supabase,
+    { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: c.objetivo },
+    c.nivel,
+    alt.texto,
+    alt.niveles,
+  );
+  if (!colgadas.ok) return colgadas;
+  const escritas = colgadas.data;
+  const r = await cambiarHueco(lo, huecoId, { workoutId: escritas[0]!, fijado: false });
+  if (!r.ok) {
+    await borrarColgadas(supabase, escritas);
+    return r;
+  }
+  return { ok: true, data: { huecoId, antes, escritas } };
+}
+
+/** Borra lo que escribió una elección: solo colgadas de máquina, nunca un peldaño suyo. */
+async function borrarColgadas(supabase: Db, ids: readonly number[]) {
+  return supabase.from("workouts").delete().in("id", [...ids].reverse()).is("variation_index", null).eq("source", "machine_generated");
+}
+
+/**
+ * Escribe una alternativa generada como COLGADAS de la celda `coord`: la del
+ * nivel `nivel` cuelga del primer peldaño de ese nivel y la de cada otro nivel
+ * con texto, de ella. Todo o nada. Devuelve los ids, la raíz la primera.
+ */
+export async function colgarAlternativa(
+  supabase: Db,
+  coord: CoordenadaDeCelda,
+  nivel: number,
+  texto: string,
+  niveles: readonly NivelDeAlternativa[],
+): Promise<Resultado<number[]>> {
+  const celda = await leerCeldaDerivable(supabase, coord);
+  if (!celda.ok) return celda;
+  const bloqueDe = new Map(celda.data.niveles.map((n) => [n.nivel, n.block_id] as const));
+  const primerPeldano = (n: number) =>
+    celda.data.peldanos.filter((p) => p.nivel === n).sort((a, b) => a.variation_index - b.variation_index)[0]?.workout_id ?? null;
+
+  const escritas: number[] = [];
+  const fallar = async (e: string): Promise<Resultado<number[]>> => {
+    if (escritas.length > 0) await borrarColgadas(supabase, escritas);
+    return { ok: false, error: e };
+  };
+  const bloqueRef = bloqueDe.get(nivel);
+  const padre = primerPeldano(nivel);
+  if (bloqueRef == null || padre == null) return { ok: false, error: `Tu celda de ${coord.zone_code} no tiene N${nivel} donde colgarla.` };
+  const raiz = await colgar(supabase, bloqueRef, padre, texto, coord.zone_code);
+  if (!raiz.ok) return fallar(raiz.error);
+  escritas.push(raiz.data);
+  for (const n of niveles) {
+    if (n.nivel === nivel || !n.texto) continue;
+    const bloque = bloqueDe.get(n.nivel);
+    if (bloque == null) continue;
+    const r = await colgar(supabase, bloque, raiz.data, n.texto, coord.zone_code);
+    if (!r.ok) return fallar(r.error);
+    escritas.push(r.data);
+  }
+  return { ok: true, data: escritas };
+}
+
+/** Devuelve el hueco a como estaba y borra las colgadas que escribió la elección. */
+export async function deshacerAlternativa(supabase: Db, d: DeshacerAlternativa): Promise<Resultado<null>> {
+  const lo = supabase as unknown as SupabaseLike;
+  const r =
+    d.antes.workoutId != null
+      ? await cambiarHueco(lo, d.huecoId, { workoutId: d.antes.workoutId, fijado: d.antes.fijado })
+      : await cambiarHueco(lo, d.huecoId, { sinEntreno: true, titulo: d.antes.titulo ?? "Natación" });
+  if (!r.ok) return r;
+  if (d.antes.workoutId == null) {
+    // Un hueco de texto vuelve como estaba: su zona y fijado (sinEntreno los suelta).
+    const { error } = await supabase.from("group_plan_slots").update({ fijado: d.antes.fijado, zone: d.antes.zona }).eq("id", d.huecoId);
+    if (error) return { ok: false, error: "He devuelto el texto, pero no si iba fijado." };
+  }
+  if (d.escritas.length > 0) {
+    const { error } = await borrarColgadas(supabase, d.escritas);
+    if (error) return { ok: false, error: "He devuelto el hueco, pero no he podido borrar la alternativa de tu biblioteca." };
+  }
+  return { ok: true, data: null };
+}
