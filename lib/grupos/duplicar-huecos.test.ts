@@ -3,9 +3,11 @@ import { describe, expect, it } from "vitest";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import {
   eleccionesSiguenEnSuEscalera,
+  enlacesDeLosTextos,
   filaDeHuecoNuevo,
   lineasDelDestino,
   planDeDuplicarHuecos,
+  progresionDeTextosDelGrupo,
   progresionPorOrdenDelGrupo,
   semanasSiguientes,
   type SemanaDelPlanDelGrupo,
@@ -98,8 +100,9 @@ describe("planDeDuplicarHuecos", () => {
       marcoEditado: null,
       // Y su tipo de sesión (aquí, ninguno).
       tipoSesion: null,
-      // Sin «Progresar» no se pregunta a la política.
+      // Sin «Progresar» no se pregunta a la política (ni a la de los textos).
       motivo: null,
+      motivoDelTexto: null,
     });
     // El orden del día se conserva (días dobles).
     expect(plan.destinos[1]!.nuevos.map((h) => [h.origenId, h.orden])).toEqual([
@@ -545,5 +548,142 @@ describe("filaDeHuecoNuevo", () => {
         expect(sinTipo).not.toHaveProperty("tipo_sesion");
       }
     }
+  });
+});
+
+describe("«Progresar» los huecos de TEXTO (decisión del 25-oct-2026)", () => {
+  // La semana del 19-oct del grupo, tal cual (los textos que llegan de TP), en
+  // un bloque de base: el 26-oct es la siguiente de carga del mismo bloque.
+  const BLOQUE = "bloque-base";
+  const semanas: SemanaDelPlanDelGrupo[] = [
+    { id: "s19", weekStart: "2026-10-19", microcycleType: "CARGA", mesocycleId: BLOQUE, descarga: false, fase: "base" },
+    { id: "s26", weekStart: "2026-10-26", microcycleType: "CARGA", mesocycleId: BLOQUE, descarga: false, fase: "base" },
+    { id: "s02", weekStart: "2026-11-02", microcycleType: "IMPACTO", mesocycleId: BLOQUE, descarga: false, fase: "base" },
+    { id: "s09", weekStart: "2026-11-09", microcycleType: "REC", mesocycleId: BLOQUE, descarga: true, fase: "base" },
+  ];
+  const texto = (
+    id: string,
+    dia: number,
+    disciplina: string,
+    titulo: string,
+    duracionPedidaS: number,
+    distanciaPedidaM: number | null = null,
+    tipoSesion: "gym" | null = null,
+  ) =>
+    hueco({
+      id,
+      microcycleId: "s19",
+      weekStart: "2026-10-19",
+      dia,
+      disciplina,
+      zona: null,
+      familyId: null,
+      peldano: null,
+      workoutId: null,
+      nivelRef: null,
+      fijado: true,
+      titulo,
+      notas: null,
+      carreraId: null,
+      duracionPedidaS,
+      distanciaPedidaM,
+      tipoSesion,
+    });
+  const SEMANA_19 = [
+    texto("c40a", 1, "carrera", "Carrera\n40'Z1", 2400, 8738),
+    texto("gymA", 1, "gimnasio", "Fuerza · 3 x 8 (20) ~65% 1RM. R:1m30\nTrabajo acumulado", 2700, null, "gym"),
+    texto("b90", 2, "ciclismo", "Ciclismo\n90'Z1", 5400),
+    texto("cPROG", 3, "carrera", `Carrera\n16'Z1 4x40" PROG 3x1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1 10'Z1`, 3000, 10121),
+    texto("n1", 3, "natacion", `Natación\n6x100/10" 75Z1-25DESC 8x100/10" AL N1BZO 8x50/10" PROG 1-3 (Z1-Z2)`, 2682, 3000),
+    texto("rod", 4, "ciclismo", "Ciclismo · RODILLO\n4x22' faciles.", 6000),
+    texto("c40b", 5, "carrera", "Carrera\n40'Z1", 2400, 8738),
+    texto("b170", 6, "ciclismo", "Ciclismo\n170'Z1", 10200),
+    texto("c65", 7, "carrera", "Carrera\n65'Z1", 3900, 14200),
+  ];
+  const tituloDe = (id: string) => SEMANA_19.find((h) => h.id === id)!.titulo;
+  const plan = (destinos: SemanaDelPlanDelGrupo[]) =>
+    planDeDuplicarHuecos({
+      origen: semanas[0]!,
+      huecosDelOrigen: SEMANA_19,
+      destinos,
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas, origen: semanas[0]! }),
+    });
+  const porId = (d: ReturnType<typeof plan>["destinos"][number]) => new Map(d.nuevos.map((n) => [n.origenId, n]));
+
+  it("el 26-oct: suben la bici de 170’, la carrera de 65’ y la carrera con cambios de ritmo; lo demás, igual", () => {
+    const p = plan([semanas[1]!]);
+    const n = porId(p.destinos[0]!);
+    expect(n.get("b170")).toMatchObject({ titulo: "Ciclismo\n180'Z1", duracionPedidaS: 10800, motivoDelTexto: "sube_rodaje_largo", fijado: true });
+    expect(n.get("c65")).toMatchObject({ titulo: "Carrera\n70'Z1", duracionPedidaS: 4200, distanciaPedidaM: 15290, motivoDelTexto: "sube_rodaje_largo" });
+    expect(n.get("cPROG")!.titulo).toBe(`Carrera\n16'Z1 4x40" PROG 4x1'Z5/1'Z1/1'Z6/1'Z1/30"Z7/1'Z1 10'Z1`);
+    expect(n.get("cPROG")!.motivoDelTexto).toBe("sube_palanca");
+    for (const id of ["c40a", "c40b", "b90", "rod"]) {
+      expect(n.get(id)).toMatchObject({ titulo: tituloDe(id), motivoDelTexto: "rodaje_corto" });
+    }
+    expect(n.get("n1")!.titulo).toBe(tituloDe("n1"));
+    // El gimnasio no es un texto que se suba aquí, y sigue siendo gimnasio.
+    expect(n.get("gymA")).toMatchObject({ titulo: tituloDe("gymA"), tipoSesion: "gym", motivoDelTexto: null });
+    expect(p.progresados).toBe(3);
+  });
+
+  it("la tabla enseña lo que sube sin la marca «fijado»", () => {
+    const p = plan([semanas[1]!]);
+    const lineas = lineasDelDestino(p.destinos[0]!, () => null, new Map());
+    const de = (id: string) => lineas.find((l) => l.sourceId === id)!;
+    expect(de("b170")).toMatchObject({ motivo: "sube", titulo: "Ciclismo\n180'Z1" });
+    expect(de("c40a").motivo).toBe("fijado");
+  });
+
+  it("dos semanas de carga desde la base suben dos pasos, y la descarga se copia igual", () => {
+    const p = plan([semanas[1]!, semanas[2]!, semanas[3]!]);
+    expect(porId(p.destinos[1]!).get("b170")!.titulo).toBe("Ciclismo\n190'Z1");
+    expect(porId(p.destinos[2]!).get("b170")).toMatchObject({ titulo: "Ciclismo\n170'Z1", motivoDelTexto: "descarga" });
+  });
+
+  it("sin la progresión de textos se copian idénticos, como antes", () => {
+    const p = planDeDuplicarHuecos({ origen: semanas[0]!, huecosDelOrigen: SEMANA_19, destinos: [semanas[1]!], existentes: new Map(), hoy: HOY_ANTES, sustituir: false });
+    for (const n of p.destinos[0]!.nuevos) expect(n.titulo).toBe(tituloDe(n.origenId));
+  });
+
+  it("un texto que es un peldaño SUYO se enlaza y sube por su escalera (sigue fijado: el mismo para todos)", () => {
+    const fila = (workoutId: number, vi: number) =>
+      ({
+        workoutId,
+        disciplineId: 2,
+        zoneId: 4,
+        zoneCode: "Z4",
+        objectiveId: 1,
+        levelId: 55,
+        estimatedTss: null,
+        variationIndex: vi,
+        familyId: "fam-z4",
+        source: "coach_imported",
+        zoneAmount: 1200 + vi * 240,
+        measureUnit: "s",
+        hardness: 0.5,
+      }) as CatalogBlockRow;
+    const index = [fila(901, 1), fila(902, 2), fila(903, 3)];
+    const h = texto("z4", 2, "ciclismo", "Ciclismo\n3x8' Z4 r=2'", 5400);
+    const textos = new Map([
+      [901, "3x8' Z4 r=2'"],
+      [902, "3x10' Z4 r=2'"],
+      [903, "3x12' Z4 r=2'"],
+    ]);
+    const enlaces = enlacesDeLosTextos({ huecos: [h], index, textos, discIdPorCodigo: new Map([["ciclismo", 2]]), nByLevelId: new Map([[55, 5]]) });
+    expect(enlaces.get("z4")).toEqual({ familyId: "fam-z4", peldano: 1, workoutId: 901, nivelRef: 5 });
+    const politica = progresionPorOrdenDelGrupo({ index, levelIdByN: new Map([[5, 55]]), semanas, origen: semanas[0]! });
+    const p = planDeDuplicarHuecos({
+      origen: semanas[0]!,
+      huecosDelOrigen: [h],
+      destinos: [semanas[1]!],
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({ semanas, origen: semanas[0]!, enlaces, progresion: politica }),
+    });
+    expect(p.destinos[0]!.nuevos[0]).toMatchObject({ familyId: "fam-z4", workoutId: 902, peldano: 2, nivelRef: 5, fijado: true, titulo: null, motivo: "sube" });
   });
 });
