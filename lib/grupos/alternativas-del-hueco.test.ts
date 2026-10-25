@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import {
   componerAlternativas,
-  focosTecnicos,
   incoherencias,
   piezasDe,
   respiracionProhibida,
-  notasDeComposicionEnSuave,
+  composicionPorNivel,
   REGLAS_DE_COMPOSICION_EN_SUAVE,
-  sinEtiquetasDeForma,
   materialesDe,
   respetaSuSesion,
   trozoMasLargo,
@@ -234,11 +232,6 @@ describe("lo que el juez cazó en la tercera vuelta", () => {
     expect(escalarAlNivel('400Z1 CR + 6x300Z1', 0.3)).toBe('200Z1 CR + 6x100Z1');
     expect(escalarAlNivel('150Z1 CR + 6x300Z1', 0.3)).toBe('150Z1 CR + 6x100Z1');
   });
-  it("fuera las etiquetas de la forma de swim-pro", () => {
-    expect(sinEtiquetasDeForma('3x(2x150Z1 EST r=25")R=40" progresivos suaves · Compuesto (anidado): series dentro de series — forma de nivel avanzado. + 6x50Z1 CR PA')).toBe(
-      '3x(2x150Z1 EST r=25")R=40" progresivos suaves + 6x50Z1 CR PA',
-    );
-  });
 });
 
 describe("reglas de composición en suave (lo de fuera que mejora la forma)", () => {
@@ -249,8 +242,8 @@ describe("reglas de composición en suave (lo de fuera que mejora la forma)", ()
     }
   });
   it("por nivel cambia la forma: agrupado en iniciación, alternado en alto", () => {
-    expect(notasDeComposicionEnSuave(3)).toMatch(/AGRUPADOS/);
-    expect(notasDeComposicionEnSuave(9)).toMatch(/ALTERNADOS/);
+    expect(composicionPorNivel(3)).toMatch(/AGRUPADOS/);
+    expect(composicionPorNivel(9)).toMatch(/ALTERNADOS/);
   });
 });
 
@@ -274,12 +267,20 @@ describe("cuarta vuelta del juez: coherencia, focos y sus piezas", () => {
     expect(incoherencias('50Z1 CR TUBO pirámide; RESP C3 con TUBO + 4x50Z1 CR')).toHaveLength(1);
     expect(incoherencias('4x50Z1 CR TUBO + 4x50Z1 CR RESP C3')).toHaveLength(0);
   });
-  it("más de 4 focos técnicos es un catálogo, no una sesión", () => {
-    const t = ["a", "b", "c", "d", "e"].map((x) => `4x50Z1 TEC CR r=10" ${x} — foco: algo`).join(" + ");
-    expect(focosTecnicos(t)).toBe(5);
-    expect(respetaSuSesion(t, "4x50 TEC")).toMatchObject({ ok: false, motivo: "focos" });
-  });
   it("sus piezas, por su nombre", () => {
     expect(piezasDe(`2X 8x75/15" 1-Z1 1-M/BZ/ESP 8x25/10" 1-PN OND 1-PN PROG 200/20" TUBO pa`)).toEqual(["M", "BZ", "ESP", "PN", "OND", "PROG", "TUBO", "PA"]);
+  });
+});
+
+describe("incoherencias — la sexta vuelta del juez", () => {
+  it("respirar cada N brazadas en braza, espalda o pies, no", () => {
+    expect(incoherencias(`8x75/10" 25 RECOBRO TOCANDO AGUA-25BZ-25Z1 RESP C3-C5`)).toHaveLength(1);
+    expect(incoherencias(`6x100/15" 50PN AL RESP C3-C5-50ESP Z1`)).toHaveLength(1);
+    expect(incoherencias(`8x50/10" AL Z1 RESP C3`)).toHaveLength(0);
+  });
+  it("un PROG 1-4 con 6 repeticiones, no; con 8, sí", () => {
+    expect(incoherencias(`6x50/10" PROG 1-4`)).toHaveLength(1);
+    expect(incoherencias(`8x50/10" PROG 1-4`)).toHaveLength(0);
+    expect(incoherencias(`6x100/15" 50PROG 1-3 / 50Z1`)).toHaveLength(0);
   });
 });

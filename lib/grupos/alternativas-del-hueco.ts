@@ -324,15 +324,6 @@ export function trozoMasLargo(texto: string): number | null {
 }
 
 /**
- * El texto de swim-pro sin las etiquetas de su FORMA («· Compuesto (anidado):
- * series dentro de series — forma de nivel avanzado.»): son de la máquina, no
- * de lo que se nada. PURA.
- */
-export function sinEtiquetasDeForma(texto: string): string {
-  return texto.replace(/\s·\s[^+]*?(?=\s\+\s|$)/g, "").trim();
-}
-
-/**
  * ¿Pide respirar cada 7 o apneas? En suave no (Woorons 2014/2016: la
  * hipoventilación sube el lactato; declaración Cruz Roja-USA Swimming-YMCA
  * 2022 contra las apneas). «RESP C7», «c3/c5/c7», «escalera de respiración
@@ -352,16 +343,17 @@ export function incoherencias(texto: string): string[] {
   const out: string[] = [];
   for (const t of trozosDePrimerNivel(texto)) {
     if (/\bTUBO\b/i.test(t) && /\bRESP\b|respiraci[oó]n\s+(?:cada|bilateral)|bilateral/i.test(t)) out.push(`respirar de lado con tubo: «${t.slice(0, 60)}»`);
+    // Contar brazadas para respirar solo vale nadando a crol: no en braza, espalda ni pies.
+    if (/\bRESP\s*C\s*\d/i.test(t) && /\b(?:BZ|BZA|BRAZA|ESP|ESPALDA|PN|PS|PL|PIES)\b|\d(?:BZ|ESP|PN)\b/i.test(t)) out.push(`respirar cada N brazadas en braza, espalda o pies: «${t.slice(0, 60)}»`);
+    // Un «PROG 1-N» entre repeticiones pide un múltiplo de N.
+    const reps = /^(\d+)\s*[xX]\s*\d/.exec(t.trim());
+    const prog = /(?<!\d)\bPROG\s*(\d)\s*-\s*(\d)\b/i.exec(t);
+    if (reps && prog) {
+      const ciclo = Number(prog[2]) - Number(prog[1]) + 1;
+      if (ciclo > 1 && Number(reps[1]) % ciclo !== 0) out.push(`«PROG ${prog[1]}-${prog[2]}» con ${reps[1]} repeticiones: «${t.slice(0, 60)}»`);
+    }
   }
   return out;
-}
-
-/** ⚠️ PARÁMETRO DE DOCTRINA — focos técnicos por sesión (Swim Smooth vía 220 Triathlon: 1-2 aspectos, 2-4 ejercicios [O]). */
-export const FOCOS_TECNICOS_MAXIMOS = 4;
-
-/** Cuántos trozos traen un foco técnico propio («— foco: …», «TEC»). PURA. */
-export function focosTecnicos(texto: string): number {
-  return trozosDePrimerNivel(texto).filter((t) => /—\s*foco|\bTEC\b/i.test(t)).length;
 }
 
 /**
@@ -375,6 +367,8 @@ export function piezasDe(texto: string): string[] {
   const vistas = new Set<string>();
   for (const m of texto.matchAll(/[A-Za-zÁÉÍÓÚÑáéíóúñ]+/g)) {
     const w = m[0].toUpperCase();
+    // La «m» minúscula son metros («2.500 m»); la mariposa la escribe él en mayúscula («4M-4ESP»).
+    if (w === "M" && m[0] !== "M") continue;
     if (PIEZAS_SUYAS.includes(w)) vistas.add(w);
   }
   return [...vistas];
@@ -383,16 +377,9 @@ export function piezasDe(texto: string): string[] {
 /** ⚠️ PARÁMETRO DE DOCTRINA — cuántas veces el trozo más largo del suyo puede tener una alternativa (la densidad es innegociable; el juez, 25-oct: «2-3 veces»). */
 export const DENSIDAD_MAXIMA = 3;
 
-/**
- * ⚠️ PARÁMETRO — ejercicios del repertorio de técnica de swim-pro que NO van en
- * un nado suave (los que piden respirar cada 7 o apneas: ver
- * `respiracionProhibida`). Se le pasan como `avoid_drill_ids`.
- */
-export const EJERCICIOS_FUERA_EN_SUAVE: readonly string[] = ["respiracion_3_5_7"];
-
 export interface RespetoDeSuSesion {
   ok: boolean;
-  motivo: "material" | "densidad" | "respiracion" | "coherencia" | "focos" | null;
+  motivo: "material" | "densidad" | "respiracion" | "coherencia" | null;
   /** El material suyo que se ha caído. */
   falta: SwimEquipment[];
   /** El trozo más largo que se le permite (m), o null sin medida. */
@@ -418,7 +405,6 @@ export function respetaSuSesion(alternativa: string, original: string): RespetoD
   if (falta.length > 0) return { ok: false, motivo: "material", falta, maximo };
   if (respiracionProhibida(alternativa)) return { ok: false, motivo: "respiracion", falta, maximo };
   if (incoherencias(alternativa).length > 0) return { ok: false, motivo: "coherencia", falta, maximo };
-  if (focosTecnicos(alternativa) > FOCOS_TECNICOS_MAXIMOS) return { ok: false, motivo: "focos", falta, maximo };
   const suyoMax = trozoMasLargo(alternativa);
   if (maximo != null && suyoMax != null && suyoMax > maximo) return { ok: false, motivo: "densidad", falta, maximo };
   return { ok: true, motivo: null, falta, maximo };
@@ -485,6 +471,32 @@ export function sesionSinPieza(principal: string, principalM: number, f: Funcion
   return [antes > 0 ? `${antes} ${f.zona}` : null, principal, despues > 0 ? `${despues} ${f.zona}` : null].filter(Boolean).join("\n");
 }
 
+/* -------------------------------------------------------------------------- */
+/* El marco con técnica, en su notación (las formas gratuitas)                  */
+/* -------------------------------------------------------------------------- */
+
+/**
+ * ⚠️ PARÁMETRO — sus ejercicios de técnica para el calentamiento de una forma
+ * gratuita, todos de SU glosario (dictados): punto muerto doble, descompensado,
+ * remada, a un brazo, puños.
+ */
+export const EJERCICIOS_DEL_MARCO: readonly string[] = ["PMD", "DESC", "REM", "N1BZ", "PUÑOS"];
+
+/**
+ * El calentamiento de una forma gratuita en su notación: nado suave y un bloque
+ * de técnica emparejado («8x50/10" 25PMD-25Z1»), que suman `metros` (al grano
+ * de 100). El ejercicio rota con `semilla`. Sustituye al «N progresivo» de un
+ * solo bloque que el juicio del 26-oct tumbó. PURA.
+ */
+export function calentamientoEnSuNotacion(metros: number, semilla: number): string[] {
+  const total = Math.max(200, Math.round(metros / 100) * 100);
+  const ejercicio = EJERCICIOS_DEL_MARCO[Math.abs(semilla) % EJERCICIOS_DEL_MARCO.length]!;
+  const tecnica = Math.min(Math.round((total * 0.4) / 100) * 100, 400);
+  const reps = Math.max(2, Math.round(tecnica / 50 / 2) * 2);
+  const nado = total - reps * 50;
+  return [...(nado > 0 ? [`${nado} Z1`] : []), `${reps}x50/10" 25${ejercicio}-25Z1`];
+}
+
 /**
  * Las formas de la principal de swim-pro para esta función, distintas de lo
  * que ya hay (`evitar`: textos ya propuestos o usados ese día), en su nivel de
@@ -504,14 +516,23 @@ export function formasParaElHueco(args: {
   cuantas: number;
   piscinaM?: 25 | 50;
   sesionEntera?: boolean;
+  /**
+   * Los metros en zona de SU principal: la forma los conserva (≥) y el resto de
+   * la sesión es su calentamiento con técnica (`calentamientoEnSuNotacion`). Sin
+   * ellos, el marco de siempre.
+   */
+  metrosEnZona?: number | null;
+  /** Rota el ejercicio del calentamiento. */
+  semilla?: number;
 }): Array<{ texto: string; metros: number; formId: string }> {
   const { funcion, nivel, objetivo, cuantas } = args;
   const out: Array<{ texto: string; metros: number; formId: string }> = [];
   if (cuantas <= 0) return out;
   const piscina = args.piscinaM ?? 25;
   const sinPieza = ZONAS_SIN_CALENTAMIENTO.includes(funcion.zona);
+  const conservar = args.sesionEntera && funcion.metros && !sinPieza && args.metrosEnZona && args.metrosEnZona < funcion.metros ? args.metrosEnZona : null;
   const calentamiento = args.sesionEntera && funcion.metros && !sinPieza ? calentamientoDeDoctrina("natacion", funcion.zona, nivel) : 0;
-  const objetivoDeLaPrincipal = funcion.metros != null ? funcion.metros - calentamiento : null;
+  const objetivoDeLaPrincipal = conservar ?? (funcion.metros != null ? funcion.metros - calentamiento : null);
   const avoidForms: string[] = [];
   const vistos = new Set(args.evitar.map(normalizarNado));
   for (let intento = 0; intento < 12 && out.length < cuantas; intento++) {
@@ -527,7 +548,12 @@ export function formasParaElHueco(args: {
     if (avoidForms.includes(p.formId)) break; // ya no quedan formas nuevas
     avoidForms.push(p.formId);
     let texto = p.text;
-    if (args.sesionEntera && funcion.metros && sinPieza) {
+    if (conservar != null && funcion.metros) {
+      // Su principal no baja (el juicio del 26-oct: «la D bajaba a 9x100 su 10x100»).
+      if (p.totalVolumeM < conservar || p.totalVolumeM > conservar * (1 + TOLERANCIA_DE_VOLUMEN)) continue;
+      const resto = funcion.metros - p.totalVolumeM;
+      texto = [...(resto >= 200 ? calentamientoEnSuNotacion(resto, (args.semilla ?? 0) + intento) : []), p.text].join("\n");
+    } else if (args.sesionEntera && funcion.metros && sinPieza) {
       texto = sesionSinPieza(p.text, p.totalVolumeM, funcion);
     } else if (args.sesionEntera && funcion.metros) {
       const marco = marcoDeLaSesion({
@@ -642,7 +668,3 @@ export function composicionPorNivel(nivel: number): string {
   return "Nivel alto: ejercicios ALTERNADOS dentro de las series (práctica variable), trozos de 100-300 m con 5-15\" y menos técnica (≈10-15 %).";
 }
 
-/** Las reglas de composición en suave, en una línea para las notas de swim-pro. PURA. */
-export function notasDeComposicionEnSuave(nivel: number): string {
-  return ["Cómo componerla (la FORMA; lo innegociable va arriba):", ...REGLAS_DE_COMPOSICION_EN_SUAVE.map((r) => r.regla), composicionPorNivel(nivel)].join(" ");
-}

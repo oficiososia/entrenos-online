@@ -1,0 +1,137 @@
+/**
+ * nado-en-su-notacion.ts — SWIM-PRO ESCRIBE UN NADO EN SU NOTACIÓN (la de sus
+ * TrainingPeaks): líneas como las suyas, no segmentos. Juicio del coordinador
+ * del 26-oct-2026: mientras swim-pro devolviera una lista de segmentos que
+ * reescribía `stringifyStructure`, no podía escribir «8x50/10" 25PMD-25prog» ni
+ * «6x100/10" 75Z1-25DESC»: troceaba y perdía sus PROG.
+ *
+ * Aquí el modelo SOLO escribe; lo que vale lo decide el código
+ * (`comprobarEnSuNotacion`, lib/grupos/nado-en-su-notacion.ts) y, si no pasa,
+ * el que llama reintenta una vez diciéndole qué falló. La gramática la deduce
+ * de SUS nados de la misma función (los ejemplos, de su repertorio), no de una
+ * lista de reglas; las reglas de fuera (`REGLAS_DE_COMPOSICION_EN_SUAVE`) van
+ * como guía de la forma, nunca de lo innegociable.
+ *
+ * El vocabulario sale de su glosario y SOLO lo que el lector lee entero
+ * (`vocabularioDeNatacion`, el de «Pide un entreno»), sin lo no confirmado
+ * (`CODIGOS_SIN_CONFIRMAR`).
+ *
+ * Coste: una llamada de swim-pro (`swim_session`, gpt-5) registrada en
+ * `ai_usage` con la herramienta que diga quien llama; devuelve lo que costó.
+ *
+ * Quién lo llama: `lib/grupos/alternativas-del-hueco-queries.ts` («Otra con swim-pro»).
+ */
+
+import "server-only";
+
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { z } from "zod";
+
+import type { Database } from "@/lib/database.types";
+import { modelFor } from "@/lib/ai/model-config";
+import { generateSwimObject } from "@/lib/ai/swim-generator";
+import { recordAiUsage } from "@/lib/ai/usage-recorder";
+import { vocabularioDeNatacion } from "@/lib/library/pedido/natacion";
+import { REGLAS_DE_COMPOSICION_EN_SUAVE, composicionPorNivel } from "@/lib/grupos/alternativas-del-hueco";
+import { CODIGOS_SIN_CONFIRMAR, PALAS_MAXIMO, type RangoDeSusNados } from "@/lib/grupos/nado-en-su-notacion";
+
+type Db = SupabaseClient<Database>;
+
+export interface PedidoEnSuNotacion {
+  zona: string;
+  metros: number;
+  nivel: number;
+  /** Su nado del hueco, tal cual. */
+  original: string;
+  /** Sus nados de la misma función (de su repertorio): la gramática sale de aquí. */
+  ejemplos: readonly string[];
+  /** Sus piezas del original que tienen que seguir (al menos la mitad). */
+  piezas: readonly string[];
+  /** Metros con material del original (para «±25 %»). */
+  metrosConMaterial: number;
+  rango: RangoDeSusNados;
+  /** Lo que no puede repetir (lo ya propuesto y lo nadado ese día antes). */
+  evitar: readonly string[];
+  /** Por qué falló el intento anterior (para el reintento). */
+  fallo?: string | null;
+}
+
+export interface NadoEscrito {
+  texto: string;
+  costeUsd: number | null;
+}
+
+const SALIDA = z.object({
+  lineas: z.array(z.string()).describe("Las líneas del nado, una por bloque, en su notación. Sin la cabecera «Natación»."),
+});
+
+function vocabulario(): string {
+  const v = vocabularioDeNatacion();
+  const fuera = new Set(CODIGOS_SIN_CONFIRMAR);
+  const grupos = v.grupos
+    .map((g) => {
+      const entradas = g.entradas
+        .map((e) => ({ ...e, siglas: e.siglas.filter((s) => !fuera.has(s.toUpperCase())) }))
+        .filter((e) => e.siglas.length > 0);
+      return entradas.length > 0 ? `  ${g.titulo}: ${entradas.map((e) => `${e.siglas.join("/")} (${e.etiqueta})`).join(", ")}` : null;
+    })
+    .filter(Boolean);
+  const marcas = [...v.marcas.respiracion, ...v.marcas.contraste].map((m) => `\`${m.ejemplo}\` (${m.etiqueta})`);
+  return [...grupos, marcas.length > 0 ? `  marcas: ${marcas.join(", ")}` : null, "  y: PROG 1-3 (progresivo dentro de la zona), Z1…Z8, la salida «/10\"», «2x» … «-----» para repetir una sección."]
+    .filter(Boolean)
+    .join("\n");
+}
+
+const SISTEMA = `Eres swim-pro, el ayudante de natación de un entrenador de triatlón. Escribes UN nado NUEVO para su grupo, en SU notación de TrainingPeaks, para que él lo lea como suyo. Devuelves solo las líneas del nado.
+
+Cómo escribe él (míralo en sus ejemplos y cópiale la GRAMÁTICA, no las piezas):
+- una línea por bloque: repeticiones x metros / salida, y detrás el contenido: «8x50/10" 25PMD-25Z1», «6x100/10" AL Z1», «4x150/15" 50Z1-25BZ»;
+- el reparto va DENTRO de la repetición («25 ejercicio - 25 Z1», «1Z1-1PROG»), nunca como dos trozos con un descanso en medio;
+- un progresivo cierra un bloque («8x25/10" PROG 1-4»);
+- si repite una sección, «2x» en su línea, sus bloques y «-----» al final.
+NUNCA escribas frases, focos ni explicaciones: solo su notación. Solo puedes usar estas siglas (las suyas, que la app lee):
+${"{VOCABULARIO}"}`;
+
+/** El texto del pedido para el modelo. PURA (se exporta para el test). */
+export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
+  const reglas = REGLAS_DE_COMPOSICION_EN_SUAVE.map((r) => `- ${r.regla}`).join("\n");
+  return [
+    `SU NADO DE ESTE HUECO (el que hay que variar):\n${p.original}`,
+    "",
+    "LO INNEGOCIABLE:",
+    `- zona ${p.zona}: la de más metros${p.zona === "Z1" ? "; en suave TODO en Z1, también la técnica y los progresivos: nada escrito en Z2 ni por encima" : "; nada escrito por encima"};`,
+    `- la sesión entera suma ${Math.round(p.metros)} m (±5 %): cuenta bien cada línea;`,
+    `- entre ${p.rango.bloques[0]} y ${p.rango.bloques[1]} bloques; ningún trozo de más de ${p.rango.trozoMaximo} m;`,
+    p.metrosConMaterial > 0 ? `- unos ${Math.round(p.metrosConMaterial)} m con material (±25 %), pegado a la serie con su función; palas como mucho el ${Math.round(PALAS_MAXIMO * 100)} %;` : null,
+    p.piezas.length > 0 ? `- de sus piezas (${p.piezas.join(", ")}), conserva al menos la mitad;` : null,
+    "- respiración c3 sí, c5 alguna; ni c7 ni apneas; RESP solo en un trozo a crol: nunca con tubo, ni en braza, espalda o pies (PN);",
+    "- un «PROG 1-N» entre repeticiones va en múltiplos de N: «8x25/10\" PROG 1-4», «6x50/10\" PROG 1-3» (no «8x50 PROG 1-3»).",
+    "",
+    `SUS NADOS DE ESTA FUNCIÓN (la misma estructura, piezas distintas: varía como él):\n${p.ejemplos.map((e, i) => `[${i + 1}] ${e}`).join("\n")}`,
+    "",
+    `CÓMO COMPONER (guía de la forma, de fuentes de natación; lo innegociable manda):\n${reglas}\n- ${composicionPorNivel(p.nivel)}`,
+    "",
+    p.evitar.length > 0 ? `NO REPITAS ninguno de estos:\n${p.evitar.slice(0, 12).join("\n")}` : null,
+    p.fallo ? `\nEL INTENTO ANTERIOR SE RECHAZÓ: ${p.fallo}. Corrígelo.` : null,
+  ]
+    .filter((x) => x != null)
+    .join("\n");
+}
+
+/** Una llamada a swim-pro: el nado en su notación (sin comprobar: eso lo hace quien llama). */
+export async function escribirNadoEnSuNotacion(
+  supabase: Db,
+  p: PedidoEnSuNotacion,
+  opts: { usageTool: string; timeoutMs?: number },
+): Promise<NadoEscrito> {
+  const { object, usage } = await generateSwimObject({
+    model: modelFor("swim_session"),
+    schema: SALIDA,
+    system: SISTEMA.replace("{VOCABULARIO}", vocabulario()),
+    prompt: promptEnSuNotacion(p),
+    timeoutMs: opts.timeoutMs,
+  });
+  const coste = await recordAiUsage({ task: "swim_session", tool: opts.usageTool, usage, supabase });
+  const lineas = (object.lineas ?? []).map((l) => l.trim()).filter((l) => l && !/^nataci[oó]n$/i.test(l));
+  return { texto: lineas.join("\n"), costeUsd: coste?.costUsd ?? null };
+}

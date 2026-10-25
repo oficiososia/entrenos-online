@@ -39,7 +39,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
-import { generateSwimSession } from "@/lib/ai/swim-generator";
+import { escribirNadoEnSuNotacion } from "@/lib/ai/swim/nado-en-su-notacion";
 import { leerCeldaDerivable, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { leerCandidatos, objetivoDelPedido } from "@/lib/library/pedido/buscar-queries";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
@@ -51,7 +51,6 @@ import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 import { computeWorkoutHardnessPatch } from "@/lib/workouts/hardness-metrics";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
-import { stringifyStructure } from "@/lib/workouts/stringify";
 
 import {
   componerAlternativas,
@@ -60,16 +59,10 @@ import {
   escalarAlNivel,
   escalarAMetros,
   escalarLoMasCerca,
-  EJERCICIOS_FUERA_EN_SUAVE,
   TOLERANCIA_POR_NIVEL,
-  FOCOS_TECNICOS_MAXIMOS,
-  focosTecnicos,
-  incoherencias,
   metrosDelTexto,
+  zonaMasAltaEscrita,
   piezasDe,
-  materialesDe,
-  notasDeComposicionEnSuave,
-  sinEtiquetasDeForma,
   respetaSuSesion,
   formasParaElHueco,
   funcionDelNado,
@@ -79,6 +72,8 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
+import { aSusMetros, comprobarEnSuNotacion, medirEnSuNotacion, mismaFuncionEnSuNotacion, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
 import { cargarTraducciones, fichasDeEntrenos, type SupabaseLike } from "./plan-del-grupo-queries";
@@ -86,7 +81,7 @@ import { leerNivelesDelHueco } from "./reparto-del-hueco-queries";
 import type { MiembroConNiveles } from "./reparto-del-hueco";
 import { nivelDeReferencia } from "./sugeridor-del-grupo";
 import { textosUsados, usosRecientes, type NadoDelPlan } from "./variedad-del-nado";
-import { formasNuevas, funcionDeLaSerie, moldeDelTexto } from "./forma-nueva";
+import { formasNuevas, funcionDeLaSerie, moldeDelTexto, volumenPorZona } from "./forma-nueva";
 import { repertorioDelGrupo } from "./forma-nueva-queries";
 import { TITULO_MAXIMO } from "./duplicar-huecos";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
@@ -120,6 +115,8 @@ export interface ContextoDelNado {
   miembros: MiembroConNiveles[];
   /** Lo nadado ese día en las semanas de antes (firma → hace cuántas). */
   usos: Map<string, number>;
+  /** Su repertorio de natación (lo que planificó en TP a los del grupo, `repertorioDelGrupo`). */
+  repertorio: FormaDelRepertorio[];
 }
 
 export interface AlternativasDelHueco {
@@ -203,6 +200,8 @@ export async function leerContextoDelNado(supabase: Db, grupoId: string, huecoId
   }
   if (!lunes) return { ok: false, error: "No encuentro la semana del hueco." };
 
+  // Su repertorio de natación ANTES de esta semana (fail-soft: vacío si no hay corpus).
+  const repertorio = await repertorioDelGrupo(supabase as unknown as SupabaseLike, grupoId, new Set(["natacion"]), lunes);
   const nivelesDelGrupo = niveles.data.miembros.flatMap((m) => (m.niveles.natacion != null ? [m.niveles.natacion] : []));
   return {
     ok: true,
@@ -216,8 +215,66 @@ export async function leerContextoDelNado(supabase: Db, grupoId: string, huecoId
       nivel: h.nivel_ref ?? nivelDeReferencia(nivelesDelGrupo),
       miembros: niveles.data.miembros,
       usos: usosRecientes(plan, { weekStart: lunes, dia: h.day_of_week }),
+      repertorio,
     },
   };
+}
+
+/**
+ * ⚠️ PARÁMETRO — banda de metros de los nados suyos que valen de EJEMPLO para
+ * swim-pro (el juicio del 26-oct: «misma zona, función y volumen ±20 %»), y
+ * cuántos como mucho.
+ */
+export const EJEMPLOS_BANDA_DE_METROS = 0.2;
+export const EJEMPLOS_MAXIMOS = 12;
+
+/**
+ * Sus nados de la MISMA función que el del hueco, de su repertorio: misma zona
+ * de más metros, metros ±`EJEMPLOS_BANDA_DE_METROS`, con palancas si el suyo
+ * las usa, y sin su propio molde. Los más recientes primero (el repertorio ya
+ * viene así). Sin corpus (la cuenta de prueba), los de `EJEMPLOS_DE_SU_VARIACION`.
+ */
+export function ejemplosDeSuFuncion(c: Pick<ContextoDelNado, "texto" | "funcion" | "repertorio">): string[] {
+  const tecnico = palancasDe(c.texto).size > 0;
+  const propio = moldeDelTexto(c.texto);
+  const out: string[] = [];
+  const vistos = new Set<string>([propio]);
+  for (const x of c.repertorio) {
+    if (out.length >= EJEMPLOS_MAXIMOS) break;
+    if (x.disciplina !== "natacion" || x.funcion.zona !== c.funcion.zona || vistos.has(x.molde)) continue;
+    if (c.funcion.metros && Math.abs(x.funcion.volumen - c.funcion.metros) / c.funcion.metros > EJEMPLOS_BANDA_DE_METROS) continue;
+    if (tecnico && !x.funcion.palancas) continue;
+    vistos.add(x.molde);
+    out.push(x.texto);
+  }
+  return out.length >= 4 ? out : [...out, ...EJEMPLOS_DE_SU_VARIACION.filter((e) => !out.includes(e))];
+}
+
+/**
+ * ⚠️ PARÁMETRO — sus nados de respaldo cuando no hay corpus que leer (la cuenta
+ * de prueba): los de Alejandro en su TrainingPeaks, semana del 26-oct-2026, en
+ * su notación de líneas. No van en la prueba ciega 19→26-oct (serían la respuesta).
+ */
+export const EJEMPLOS_DE_SU_VARIACION: readonly string[] = [
+  `6x100/10" AL Z1\n3x200/20" 100X-100C3C5\n8x75/10" 25 Pn estilos - 50 Z1\n6x100/15" 50PROG 1-3 / 50Z1\n200 Z1`,
+  `4x150/15" 50Z1-25BZ\n8x50/10" 25PMD-25prog\n4x150/15" AL VML\n8x25/10" Prog 1-4\n4x150/15" 25 sensaciones - 25 Z1\n8x50/10" 25X-25Z1`,
+  `2x200/20" pa tubo\n2x\n4x25/20" AL OND SUB\n2x100/10" VML\n200/20" resp c3/c5\n6x50/10" 1Z1-1PROG\n-----\n200Z1`,
+  `2x400/20" 100Z1-100 (puños-ok-manos-prog)-100Z1-100RESC C3-C5\n2x200/15" AL 75Z1-25PROG\n2x100/15" 5CL PROG - 5CLZ1\n200 TUBO pa\n200Z1`,
+];
+
+/** El nado del hueco a cada nivel, en su notación: a SUS metros reales (los de referencia × su peso), cambiando repeticiones. */
+async function nivelesEnSuNotacion(supabase: Db, coord: CoordenadaDeCelda, nivel: number, texto: string): Promise<NivelDeAlternativa[]> {
+  const celda = await leerCeldaDerivable(supabase, coord);
+  const pesos = celda.ok ? pesosDeNivel(contextoDeCelda(celda.data), "m") : new Map<number, number>();
+  const metros = medirEnSuNotacion(texto, coord.zone_code).metros;
+  const pr = pesos.get(nivel);
+  const out: NivelDeAlternativa[] = [];
+  for (let n = 1; n <= 10; n++) {
+    const pn = pesos.get(n);
+    if (n === nivel) out.push({ nivel: n, texto });
+    else out.push({ nivel: n, texto: pr && pn && metros > 0 ? aSusMetros(texto, (metros * pn) / pr, TOLERANCIA_POR_NIVEL).texto : null });
+  }
+  return out;
 }
 
 /* ========================================================================== */
@@ -332,24 +389,48 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
     .sort((x, y) => Number(esDelEntrenador(y.source)) - Number(esDelEntrenador(x.source)) || (x.variation_index ?? 0) - (y.variation_index ?? 0))
     .slice(0, DE_LA_BIBLIOTECA_MAXIMAS + 2);
 
-  // 2 · Las formas de swim-pro, evitando lo que ya hay y lo nadado ese día. Solo
+  // 2 · SU repertorio: sus nados de la MISMA función (misma zona de más metros,
+  // metros −5/+15 %, nada por encima de lo suyo, con palancas si el suyo las
+  // usa: `formasNuevas`), en su notación y gratis. Lo que hizo ese día antes, detrás.
+  const usadas = textosUsados(c.usos).map(moldeDelTexto);
+  const deSuRepertorio = formasNuevas({
+    actual: { texto: c.texto, disciplina: "natacion", distanciaM: funcion.metros },
+    repertorio: c.repertorio,
+    usadas,
+  })
+    .filter((x) => mismaFuncionEnSuNotacion(x.texto, funcion))
+    // En suave, Z1 es la sesión y Z2 nunca: fuera los suyos que escriben Z2 o más (pregunta para él: ¿los usa en días suaves?).
+    .filter((x) => funcion.zona !== "Z1" || (zonaMasAltaEscrita(x.texto) ?? "Z1") === "Z1")
+    // A los metros del hueco cambiando repeticiones: la banda de `formasNuevas` usa
+    // los metros planificados de TP, que no siempre son los que suma el texto.
+    .flatMap((x) => {
+      if (!funcion.metros) return [x];
+      const a = aSusMetros(x.texto, funcion.metros);
+      return a.dentro ? [{ ...x, texto: a.texto }] : [];
+    });
+
+  // 3 · Las formas de swim-pro, evitando lo que ya hay y lo nadado ese día. Solo
   // si el original NO usa palancas (técnica, material, estilos, contraste): una
   // forma de crol continuo en lugar de su sesión de técnica es OTRA función
   // (el juez, 25-oct: «un rodaje aeróbico, no la sesión técnica del lunes»).
   const formas = tecnico
     ? []
     : formasParaElHueco({
-    funcion,
-    nivel: c.nivel,
-    objetivo,
-    evitar: [c.texto, ...deLaBiblioteca.map((e) => e.texto), ...textosUsados(c.usos)],
-    cuantas: 4,
-    sesionEntera: c.sesionEntera,
-  });
+        funcion,
+        nivel: c.nivel,
+        objetivo,
+        evitar: [c.texto, ...deLaBiblioteca.map((e) => e.texto), ...textosUsados(c.usos)],
+        cuantas: 4,
+        sesionEntera: c.sesionEntera,
+        // Su principal se conserva (≥ sus metros en zona); el resto, con su calentamiento con técnica.
+        metrosEnZona: metrosEnZonaDe(c.texto, funcion.zona),
+        semilla: c.huecoId.charCodeAt(0),
+      });
 
   const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: funcion.zona, objective_code: objetivo };
-  const [nivBib, nivFormas] = await Promise.all([
+  const [nivBib, nivRep, nivFormas] = await Promise.all([
     nivelesDeLaBiblioteca(supabase, deLaBiblioteca.map((e) => e.workout_id!)),
+    Promise.all(deSuRepertorio.map((x) => nivelesEnSuNotacion(supabase, coord, c.nivel, x.texto))),
     Promise.all(formas.map((f) => nivelesDeLoGenerado(supabase, coord, c.nivel, f.texto, c.sesionEntera))),
   ]);
 
@@ -364,6 +445,15 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
         metros: mismaFuncion(e.texto, { zona: funcion.zona, metros: null }).metros,
         workoutId: e.workout_id,
         niveles: nivBib.get(e.workout_id!) ?? [],
+      })),
+      ...deSuRepertorio.map((x, i) => ({
+        clave: `r:${x.clave}`,
+        origen: "repertorio" as const,
+        texto: x.texto,
+        zona: funcion.zona,
+        metros: medirEnSuNotacion(x.texto, funcion.zona).metros,
+        workoutId: null,
+        niveles: nivRep[i] ?? [],
       })),
       ...formas.map((f, i) => ({
         clave: `f:${f.formId}`,
@@ -447,122 +537,46 @@ export async function alternativasDeSeries(supabase: Db, grupoId: string, huecoI
   };
 }
 
-/** Lo que costaron las llamadas de swim-pro de este camino desde `desde` (ISO). */
-async function costeDesde(supabase: Db, desde: string): Promise<number | null> {
-  const { data, error } = await supabase.from("ai_usage").select("cost_usd").eq("tool", HERRAMIENTA_DE_COSTE).gte("created_at", desde);
-  if (error || !data) return null;
-  return data.reduce((s, r) => s + (r.cost_usd ?? 0), 0);
-}
-
 /**
- * Una alternativa más, de swim-pro con IA: la sesión de la misma función
- * SIN calentamiento ni vuelta a la calma (las pone el marco), evitando lo ya
- * propuesto. De pago: devuelve lo que costó.
+ * Una alternativa más, de swim-pro con IA, ESCRITA EN SU NOTACIÓN
+ * (`escribirNadoEnSuNotacion`) con sus nados de la misma función como ejemplos,
+ * y COMPROBADA en código (`comprobarEnSuNotacion`). Si solo se pasa de metros,
+ * se lleva a ellos cambiando repeticiones (`aSusMetros`); si no pasa, UN
+ * reintento diciéndole qué falló. De pago: devuelve lo que costó.
  */
 export async function proponerConSwimPro(
   supabase: Db,
   grupoId: string,
   huecoId: string,
   excluir: readonly string[],
-  deps: { generar?: typeof generateSwimSession } = {},
+  deps: { escribir?: typeof escribirNadoEnSuNotacion } = {},
 ): Promise<Resultado<Alternativa>> {
   const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
   if (!ctx.ok) return ctx;
   const c = ctx.data;
-  const objetivo = c.objetivo;
-  const desde = new Date().toISOString();
-  let texto = "";
-  let f: ReturnType<typeof mismaFuncion> = { ok: false, metros: null, zona: null, motivo: "ilegible" };
-  let porque: string | null = null;
-  let volumenPedido = c.funcion.metros;
-  for (let intento = 1; intento <= INTENTOS_DE_SWIM_PRO; intento++) {
-    try {
-      const p = await (deps.generar ?? generateSwimSession)(
-        supabase,
-        {
-          objective_code: objetivo,
-          zone_code: c.funcion.zona,
-          level_n: c.nivel,
-          pool_length_m: 25,
-          ...(volumenPedido != null ? { total_volume_m: Math.max(400, Math.round(volumenPedido)) } : {}),
-          include_warmup: false,
-          include_cooldown: false,
-          // Su sesión como semilla: una NUEVA inspirada en ella, con sus palancas.
-          seed: { description: c.texto },
-          // En suave, la sesión la compone el modelo (sin la principal de crol liso de las formas).
-          composicion_libre_en_suave: true,
-          ...(c.funcion.zona === "Z1" ? { avoid_drill_ids: [...EJERCICIOS_FUERA_EN_SUAVE] } : {}),
-          notes: [notasParaSwimPro(c), porque ? `El intento anterior falló: ${porque}. Corrígelo.` : null].filter(Boolean).join(" "),
-          avoid_signatures: [c.texto, ...excluir, ...textosUsados(c.usos)].slice(0, 30),
-          variety_seed: Date.now(),
-        },
-        // Con las reglas de composición el modelo piensa más (medido: 72-75 s): 75 s abortaba.
-        { usageTool: HERRAMIENTA_DE_COSTE, timeoutMs: SWIM_PRO_TIMEOUT_MS },
-      );
-      texto = sinEtiquetasDeForma(stringifyStructure(p.structure, "natacion").trim());
-    } catch (e) {
-      console.error("[alternativas] swim-pro", e);
-      if (intento < INTENTOS_DE_SWIM_PRO) continue;
-      return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
-    }
-    f = mismaFuncion(texto, c.funcion);
-    // swim-pro suele pasarse de metros (la técnica va encima de la principal):
-    // en vez de tirar lo pagado, se lleva a los metros del hueco con el mismo
-    // escalado que entre niveles.
-    if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros) {
-      const ajustada = escalarAMetros(texto, c.funcion.metros);
-      const g = ajustada ? mismaFuncion(ajustada, c.funcion) : null;
-      if (ajustada && g?.ok) {
-        texto = ajustada;
-        f = g;
-      }
-    }
-    const suya = f.ok ? respetaSuSesion(texto, c.texto) : null;
-    if (f.ok && suya?.ok) {
-      porque = null;
-      break;
-    }
-    porque = !f.ok
-      ? f.motivo === "zona"
-        ? `tenía trabajo en ${f.zona}`
-        : f.motivo === "volumen"
-          ? `sumaba ${f.metros ?? "?"} m y son ${Math.round(c.funcion.metros ?? 0)}`
-          : "no se podía leer"
-      : suya!.motivo === "material"
-        ? `no usaba nada de su material (${suya!.falta.join(", ")})`
-        : suya!.motivo === "respiracion"
-          ? "pedía respirar cada 7 o apneas, que en suave no van"
-          : suya!.motivo === "coherencia"
-            ? `escribía cosas que no van juntas (${incoherencias(texto).join("; ")})`
-            : suya!.motivo === "focos"
-              ? `traía ${focosTecnicos(texto)} focos técnicos y son ${FOCOS_TECNICOS_MAXIMOS} como mucho`
-          : `tenía trozos de más de ${suya!.maximo} m`;
-    console.warn("[alternativas] swim-pro fuera de su sesión", { intento, porque, texto });
-    // Si se pasó de metros, el siguiente se pide con lo que se pasó descontado.
-    if (!f.ok && f.motivo === "volumen" && f.metros && c.funcion.metros && volumenPedido) {
-      volumenPedido = (volumenPedido * c.funcion.metros) / f.metros;
-    }
-  }
-  const costeUsd = await costeDesde(supabase, desde);
-  if (porque) {
-    return {
-      ok: false,
-      error: `swim-pro no ha dado una de la función del hueco (${c.funcion.zona}, ${c.funcion.metros ?? "?"} m): ${porque}. No la enseño (${(costeUsd ?? 0).toFixed(3)} $).`,
-    };
-  }
-  const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: objetivo };
+  if (!c.funcion.metros) return { ok: false, error: "Di los metros del nado en el hueco: swim-pro los necesita." };
+  const r = await escribirYComprobar(supabase, {
+    funcion: { zona: c.funcion.zona, metros: c.funcion.metros },
+    nivel: c.nivel,
+    original: c.texto,
+    ejemplos: ejemplosDeSuFuncion(c),
+    evitar: [...excluir, ...textosUsados(c.usos)],
+    escribir: deps.escribir,
+  });
+  if (!r.ok) return r;
+  const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: c.objetivo };
   const [alt] = componerAlternativas({
     actual: { workoutId: c.workoutId, texto: c.texto },
     candidatas: [
       {
         clave: `s:${Date.now()}`,
         origen: "swim-pro",
-        texto,
+        texto: r.data.texto,
         zona: c.funcion.zona,
-        metros: f.metros,
+        metros: medirEnSuNotacion(r.data.texto, c.funcion.zona).metros,
         workoutId: null,
-        niveles: await nivelesDeLoGenerado(supabase, coord, c.nivel, texto, true),
-        costeUsd,
+        niveles: await nivelesEnSuNotacion(supabase, coord, c.nivel, r.data.texto),
+        costeUsd: r.data.costeUsd,
       },
     ],
     usos: c.usos,
@@ -571,47 +585,84 @@ export async function proponerConSwimPro(
   return { ok: true, data: alt };
 }
 
-/** Lo innegociable dicho a swim-pro: la zona (en suave, nada por encima), sus metros y sus palancas. */
-function notasParaSwimPro(c: ContextoDelNado): string {
-  const palancas = [...palancasDe(c.texto)];
-  const material = [...materialesDe(c.texto)].map((e) => SIGLA_DEL_MATERIAL[e] ?? e);
-  const maximo = respetaSuSesion("", c.texto).maximo;
-  const piezas = piezasDe(c.texto);
-  return [
-    c.funcion.zona === "Z1"
-      ? "Sesión suave: TODO en Z1, también la técnica y los progresivos. Ningún trozo en Z2 ni por encima."
-      : `Zona de trabajo ${c.funcion.zona}: nada por encima.`,
-    c.funcion.metros ? `La sesión entera suma ${Math.round(c.funcion.metros)} m (±5 %): la técnica va DENTRO de esos metros, no encima.` : null,
-    palancas.length > 0
-      ? `Conserva lo que usa la suya (${palancas.join(", ")}) y cambia la forma de las series; si usa estilos, que haya estilos.`
-      : null,
-    material.length > 0
-      ? `Su material (${material.join(", ")}), con su sigla (AL aletas, PA palas, BR pull, TUBO, TABLA) y PEGADO a una serie con su función (como él: «4x150 AL VML»), nunca suelto al final.`
-      : null,
-    maximo != null ? `Ningún trozo de más de ${maximo} m (los suyos son cortos).` : null,
-    c.funcion.zona === "Z1" ? notasDeComposicionEnSuave(c.nivel) : null,
-    c.funcion.zona === "Z1" ? `Así varía él sus nados suaves (la misma estructura, piezas distintas): ${EJEMPLOS_DE_SU_VARIACION.join(" | ")}.` : null,
-    piezas.length > 0 ? `Conserva SUS piezas con su peso: ${piezas.join(", ")} (si la suya lleva aletas en 800 m, no las dejes en 100).` : null,
-    `Como mucho ${FOCOS_TECNICOS_MAXIMOS} trozos con foco técnico; con tubo no se respira de lado.`,
-    "Escribe en SU notación: PN pies, BR brazos, ESP, BZ, M, EST, PROG 1-3, RESP C3, VML, PMD.",
-  ]
-    .filter(Boolean)
-    .join(" ");
+/**
+ * El ciclo de swim-pro en su notación, sin BD de por medio más que el coste:
+ * escribe, se comprueba, se ajustan los metros si es lo único que falla, y un
+ * reintento con el motivo. Lo usan `proponerConSwimPro` y la prueba ciega
+ * (`scripts/eval/alternativas-nado-prueba-ciega.ts`).
+ */
+export async function escribirYComprobar(
+  supabase: Db,
+  p: {
+    funcion: { zona: string; metros: number };
+    nivel: number;
+    original: string;
+    ejemplos: readonly string[];
+    evitar: readonly string[];
+    escribir?: typeof escribirNadoEnSuNotacion;
+  },
+): Promise<Resultado<{ texto: string; costeUsd: number; intentos: number; rechazos: string[] }>> {
+  const rango: RangoDeSusNados = rangoDeSusNados(p.ejemplos);
+  const suyo = medirEnSuNotacion(p.original, p.funcion.zona);
+  let fallo: string | null = null;
+  let costeUsd = 0;
+  const rechazos: string[] = [];
+  for (let intento = 1; intento <= INTENTOS_DE_SWIM_PRO; intento++) {
+    let texto: string;
+    try {
+      const e = await (p.escribir ?? escribirNadoEnSuNotacion)(
+        supabase,
+        {
+          zona: p.funcion.zona,
+          metros: p.funcion.metros,
+          nivel: p.nivel,
+          original: p.original,
+          ejemplos: p.ejemplos,
+          piezas: piezasDe(p.original),
+          metrosConMaterial: suyo.metrosConMaterial,
+          rango,
+          evitar: [p.original, ...p.evitar].slice(0, 12),
+          fallo,
+        },
+        { usageTool: HERRAMIENTA_DE_COSTE, timeoutMs: SWIM_PRO_TIMEOUT_MS },
+      );
+      costeUsd += e.costeUsd ?? 0;
+      texto = e.texto;
+    } catch (err) {
+      console.error("[alternativas] swim-pro", err);
+      if (intento < INTENTOS_DE_SWIM_PRO) continue;
+      return { ok: false, error: "swim-pro no ha podido proponer ahora. Prueba otra vez." };
+    }
+    const ctx = { funcion: p.funcion, original: p.original, rango };
+    let motivos = comprobarEnSuNotacion(texto, ctx);
+    // Si lo único que falla son los metros, se llevan a los suyos cambiando repeticiones (no se tira lo pagado).
+    if (motivos.length > 0 && motivos.every((m) => m.startsWith("suma "))) {
+      const a = aSusMetros(texto, p.funcion.metros);
+      if (a.dentro) {
+        texto = a.texto;
+        motivos = comprobarEnSuNotacion(texto, ctx);
+      }
+    }
+    if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos } };
+    fallo = motivos.join("; ");
+    rechazos.push(fallo);
+    console.warn("[alternativas] swim-pro fuera de su sesión", { intento, fallo, texto });
+  }
+  return {
+    ok: false,
+    error: `swim-pro no ha dado una de la función del hueco (${p.funcion.zona}, ${Math.round(p.funcion.metros)} m): ${fallo}. No la enseño (${costeUsd.toFixed(3)} $).`,
+  };
 }
 
-/**
- * ⚠️ PARÁMETRO — cómo varía ÉL sus nados suaves: nados de Alejandro en su
- * TrainingPeaks, semana del 26-oct-2026 (los pasó el coordinador). Son la vara
- * de «buena variación», no plantillas que copiar.
- */
-export const EJEMPLOS_DE_SU_VARIACION: readonly string[] = [
-  `6x100/10" AL Z1, 3x200/20" 100X-100C3C5, 8x75/10" 25 PN estilos-50 Z1, 6x100/15" 50PROG 1-3`,
-  `4x150/15" 50Z1-25BZ, 8x50/10" 25PMD-25prog, 4x150/15" AL VML, 8x25/10" Prog 1-4`,
-  `2x200/20" pa tubo, 2x 4x25/20" AL OND SUB, 2x100/10" VML, 200/20" resp c3/c5, 6x50/10" 1Z1-1PROG`,
-];
+/** Los metros en la zona del hueco de su nado (lo que la forma gratuita tiene que conservar). */
+function metrosEnZonaDe(texto: string, zona: string): number | null {
+  const p = parseWorkoutDescription(texto, "natacion");
+  if (!p.structure) return null;
+  const m = volumenPorZona(p.structure.steps ?? []).m.get(zona) ?? 0;
+  return m > 0 ? m : null;
+}
 
-/** La sigla con la que se escribe cada material (`SWIM_VOCAB`). */
-const SIGLA_DEL_MATERIAL: Partial<Record<string, string>> = { aletas: "AL (aletas)", palas: "PA (palas)", pull_buoy: "BR (pull)", snorkel: "TUBO", tabla: "TABLA" };
+
 
 /* ========================================================================== */
 /* Elegir y deshacer                                                            */
@@ -684,14 +735,16 @@ export async function elegirAlternativa(
 ): Promise<Resultado<DeshacerAlternativa>> {
   const { data: fila, error } = await supabase
     .from("group_plan_slots")
-    .select("workout_id, titulo, fijado, zone")
+    .select("workout_id, titulo, fijado, zone, discipline")
     .eq("id", huecoId)
     .maybeSingle();
   if (error || !fila) return { ok: false, error: "No he podido leer el hueco." };
   const antes = { workoutId: fila.workout_id, titulo: fila.titulo, fijado: fila.fijado, zona: fila.zone };
   const lo = supabase as unknown as SupabaseLike;
 
-  if (alt.origen === "repertorio") {
+  // En carrera y bici, una forma de su repertorio es el mismo texto para todos; en
+  // natación, su nado del repertorio se reparte por nivel como lo generado (abajo).
+  if (alt.origen === "repertorio" && fila.discipline !== "natacion") {
     // Su forma de TP: el mismo texto para todos, con lo planificado de TP.
     if (alt.texto.length > TITULO_MAXIMO) return { ok: false, error: "Ese texto no cabe en el hueco." };
     const { data: med } = await supabase.from("group_plan_slots").select("duracion_pedida_s, distancia_pedida_m").eq("id", huecoId).maybeSingle();
@@ -720,7 +773,13 @@ export async function elegirAlternativa(
   const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
   if (!ctx.ok) return ctx;
   const c = ctx.data;
-  if (!mismaFuncion(alt.texto, c.funcion).ok) return { ok: false, error: "Esa alternativa no es de la misma función que el hueco." };
+  // Lo de su notación (su repertorio, swim-pro) se mide línea a línea; las formas, con el lector de siempre.
+  const deSuNotacion = alt.origen === "repertorio" || alt.origen === "swim-pro";
+  const valeLaFuncion = deSuNotacion
+    ? mismaFuncionEnSuNotacion(alt.texto, c.funcion) &&
+      (!c.funcion.metros || Math.abs(medirEnSuNotacion(alt.texto, c.funcion.zona).metros - c.funcion.metros) / c.funcion.metros <= 0.15)
+    : mismaFuncion(alt.texto, c.funcion).ok;
+  if (!valeLaFuncion) return { ok: false, error: "Esa alternativa no es de la misma función que el hueco." };
   const colgadas = await colgarAlternativa(
     supabase,
     { discipline_code: "natacion", zone_code: c.funcion.zona, objective_code: c.objetivo },
