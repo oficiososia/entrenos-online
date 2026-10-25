@@ -90,7 +90,7 @@ export const ICU_PLATFORMS: readonly IcuPlatform[] = [
     label: "Garmin Connect (entrenos)",
     role: "dispositivo",
     recibePlan: "si",
-    nota: "La vía a Garmin que su programa de desarrolladores nos cerró en marzo de 2026.",
+    nota: "La vía a Garmin mientras no haya conexión directa (Garmin reabrió su programa el 21-oct-2026; el alta está en preparación).",
   },
   {
     key: "coros",

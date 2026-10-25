@@ -4,8 +4,9 @@
  * Qué resuelve: publicar una semana del plan en el calendario de un atleta de
  * intervals.icu, que a su vez lo empuja a su reloj (Garmin, COROS, Wahoo,
  * Suunto, Zwift). Es la vía al dispositivo que NO depende de que ningún
- * fabricante nos apruebe: el programa de desarrolladores de Garmin lleva
- * cerrado a altas nuevas desde marzo de 2026.
+ * fabricante nos apruebe. Garmin directo (reabrió su programa el 21-oct-2026)
+ * está diseñado en docs/specs/apis-integracion/garmin/ y saldrá del mismo
+ * `EntrenoUnificado` que este payload.
  *
  * Contrato (verificado en su documentación y foro, agosto 2026):
  *   POST /api/v1/athlete/{id}/events/bulk?upsert=true

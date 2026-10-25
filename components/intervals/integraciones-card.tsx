@@ -23,8 +23,10 @@ export interface IntegracionesCardProps {
   oauthConfigurado: boolean;
   /** La redirect URI que hay que declarar en el alta. */
   redirectUri: string;
-  /** URL pública de la app del atleta: es la que ve intervals.icu. */
-  appUrl: string;
+  /** La web del producto (`WEB_DEL_PRODUCTO_URL`): la «Website URL» del alta. */
+  websiteUrl: string;
+  /** Correo al que intervals.icu contesta (`CONTACTO_ALTAS`). */
+  contacto: string;
   /** Logo cuadrado ≥128 px, requisito suyo. */
   logoUrl: string;
   /** Política de privacidad, el otro requisito. */
@@ -56,7 +58,8 @@ export function IntegracionesCard({
   coachKeyConfigurada,
   oauthConfigurado,
   redirectUri,
-  appUrl,
+  websiteUrl,
+  contacto,
   logoUrl,
   politicaUrl,
   icuCoachId,
@@ -70,12 +73,13 @@ export function IntegracionesCard({
     "I'd like to register an OAuth application on intervals.icu.",
     "",
     "App name: Entrenos Online",
-    "Description: a training platform for triathlon coaches. The coach plans the season in our app and publishes each week to the athlete's intervals.icu calendar, so it reaches their watch. We also read the athlete's activities to follow their training load.",
-    `Website URL: ${appUrl}`,
+    "Description: a training platform for triathlon coaches, operated by OficiosOsIA on a non-commercial basis. The coach plans the season in our app and publishes each week to the athlete's intervals.icu calendar, so it reaches their watch. We also read the athlete's activities to follow their training load. Each athlete connects their own account from the athlete app and can revoke it at any time.",
+    `Website URL: ${websiteUrl}`,
     `Logo image URL (square, 512x512): ${logoUrl}`,
     `Privacy policy URL: ${politicaUrl}`,
     `Redirect URIs: ${redirectUri}`,
     `Intervals.icu ID: ${icuCoachId ?? "(mine, from /settings)"}`,
+    `Contact email: ${contacto}`,
     "",
     "Scopes needed: CALENDAR:WRITE, ACTIVITY:READ, SETTINGS:READ.",
     "",
