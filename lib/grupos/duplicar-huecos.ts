@@ -27,6 +27,13 @@
  *   de un atleta, progresion-por-orden.ts, sobre la escalera del hueco). Solo
  *   se pregunta por huecos con escalera y peldaño que no estén fijados
  *   (`seEligePeldano`).
+ * · LOS HUECOS DE TEXTO (lo que llega de TrainingPeaks, fijado y sin escalera)
+ *   también progresan con «Progresar» (decisión del entrenador, 25-oct-2026;
+ *   antes se copiaban idénticos): si el texto es el mismo entreno que un
+ *   peldaño suyo, se ENLAZA y sube por su escalera; si no, sube el texto
+ *   (`progresionDeTextosDelGrupo` → `progresarTexto`, progresar-texto.ts: los
+ *   rodajes Z1 largos +5-10 %, los cortos igual, lo demás por la palanca de
+ *   su deporte). Siguen fijados: el mismo para todos, como el de origen.
  * · EL BLOQUE SE MOLDEA EN LA VISTA PREVIA, como en el plan de un atleta: cada
  *   semana × hueco con escalera se puede cambiar por otro peldaño de SU nivel
  *   (`elecciones`, en la MISMA tabla, `TablaDePeldanos`); lo que elige manda en
@@ -48,7 +55,21 @@ import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workou
 import { esCeldaDeRotacion } from "@/lib/periodization/siguiente-peldano";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
+import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
+import type { PlanPhase } from "@/lib/periodization/discipline-volume";
+import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
+import {
+  enlazarTextoASuPeldano,
+  esRodaje,
+  progresarTexto,
+  zonaDelTexto,
+  type MotivoDelTexto,
+  type ParametrosDelTexto,
+  type PeldanoConTexto,
+} from "@/lib/periodization/progresar-texto";
+import { esDelEntrenador } from "@/lib/library/version-lineage";
+import type { DisciplineCode } from "@/lib/workouts/parser";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
 
 /** Una semana del plan del grupo. */
@@ -62,6 +83,8 @@ export interface SemanaDelPlanDelGrupo {
   mesocycleId?: string;
   /** ¿Descarga? (el tipo guardado o, sin él, el derivado: el mismo que pinta la semana). */
   descarga?: boolean;
+  /** La fase de su bloque (lo que sube un rodaje largo de texto, progresar-texto.ts). Ausente = base. */
+  fase?: PlanPhase;
 }
 
 /** La semana a la que va la copia, para la política de progresión. */
@@ -82,6 +105,38 @@ export interface PeldanoDeLaCopia {
  * peldaño.
  */
 export type ElegirPeldano = (hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => number | PeldanoDeLaCopia;
+
+/**
+ * Lo que «Progresar» hace con un hueco de TEXTO (sin escalera): o el texto
+ * subido (`progresarTexto`), o el hueco ENLAZADO a su peldaño de la biblioteca
+ * y subido por su escalera. Ver `progresionDeTextosDelGrupo`.
+ */
+export type CambioDeTexto =
+  | {
+      tipo: "texto";
+      titulo: string;
+      duracionPedidaS: number | null;
+      distanciaPedidaM: number | null;
+      motivo: MotivoDelTexto;
+      cambia: boolean;
+    }
+  | {
+      tipo: "enlazado";
+      familyId: string;
+      peldano: number;
+      workoutId: number;
+      nivelRef: number | null;
+      motivo: EstadoDelPeldano;
+      cambia: boolean;
+    };
+
+/** EL ENCHUFE de la progresión de un texto: `null` = no se toca. */
+export type ProgresarTextoDelHueco = (hueco: HuecoDelGrupo, semanaDestino: SemanaDestino) => CambioDeTexto | null;
+
+/** ¿Es un hueco de TEXTO al que «Progresar» puede preguntar? (sin entreno de catálogo y con texto). PURA. */
+export function esHuecoDeTexto(h: Pick<HuecoDelGrupo, "workoutId" | "titulo" | "familyId">): boolean {
+  return h.workoutId == null && h.familyId == null && typeof h.titulo === "string" && h.titulo.trim() !== "";
+}
 
 /**
  * ¿Se pregunta a la política por este hueco (y se le ofrece selector)? Solo
@@ -115,8 +170,16 @@ export interface HuecoNuevoDeCopia {
   distanciaPedidaM?: number | null;
   /** El marco que editó en el hueco de origen (`marco_editado`); null/ausente = el calculado. */
   marcoEditado?: MarcoEditado | null;
+  /**
+   * El tipo de sesión del hueco de origen (`tipo_sesion`: «gym», «técnica»…);
+   * null/ausente = no lo tenía, o falta su migración y el hueco leído no lo trae.
+   * Sin él la copia de un gimnasio nacía sin tipo y «Aplicar» lo deducía.
+   */
+  tipoSesion?: TipoDeSesion | null;
   /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
   motivo: EstadoDelPeldano | null;
+  /** Un hueco de TEXTO con «Progresar»: por qué su texto acaba como acaba (`progresarTexto`); null = no se le preguntó. */
+  motivoDelTexto?: MotivoDelTexto | null;
 }
 
 export type EstadoDelDestino =
@@ -217,6 +280,8 @@ export function planDeDuplicarHuecos(args: {
    * escalera no tiene ese peldaño: la copia se queda con el de origen.
    */
   referenciaEnPeldano?: (hueco: HuecoDelGrupo, peldano: number) => number | null;
+  /** La progresión de los huecos de TEXTO (opcional, `progresionDeTextosDelGrupo`). Sin ella, se copian igual. */
+  progresarTexto?: ProgresarTextoDelHueco;
 }): PlanDeDuplicado {
   const origen = [...args.huecosDelOrigen]
     .filter((h) => !h.borrado)
@@ -267,7 +332,13 @@ export function planDeDuplicarHuecos(args: {
       }
       let peldano = h.peldano;
       let workoutId = h.workoutId;
+      let familyId = h.familyId;
+      let nivelRef = h.nivelRef;
+      let titulo = h.titulo;
+      let duracionPedidaS = h.duracionPedidaS ?? null;
+      let distanciaPedidaM = h.distanciaPedidaM ?? null;
       let motivo: EstadoDelPeldano | null = null;
+      let motivoDelTexto: MotivoDelTexto | null = null;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
       if (args.elegirPeldano && seEligePeldano(h)) {
         const r = args.elegirPeldano(h, destino);
@@ -284,6 +355,27 @@ export function planDeDuplicarHuecos(args: {
             motivo = null;
           }
         }
+      } else if (args.progresarTexto && esHuecoDeTexto(h)) {
+        // ── Y EL DE LOS TEXTOS ── (los de TrainingPeaks: enlazar o subir el texto)
+        const c = args.progresarTexto(h, destino);
+        if (c?.tipo === "enlazado") {
+          familyId = c.familyId;
+          peldano = c.peldano;
+          workoutId = c.workoutId;
+          nivelRef = c.nivelRef;
+          // El fijado sigue: el mismo entreno para todos, como el texto de origen.
+          titulo = null;
+          motivo = c.motivo;
+          progresados += c.cambia ? 1 : 0;
+        } else if (c?.tipo === "texto") {
+          motivoDelTexto = c.motivo;
+          if (c.cambia) {
+            titulo = c.titulo;
+            duracionPedidaS = c.duracionPedidaS;
+            distanciaPedidaM = c.distanciaPedidaM;
+            progresados += 1;
+          }
+        }
       }
       nuevos.push({
         origenId: h.id,
@@ -293,18 +385,20 @@ export function planDeDuplicarHuecos(args: {
         hora: h.hora,
         disciplina: h.disciplina,
         zona: h.zona,
-        familyId: h.familyId,
+        familyId,
         peldano,
         workoutId,
-        nivelRef: h.nivelRef,
-        titulo: h.titulo,
+        nivelRef,
+        titulo,
         fijado: h.fijado,
         notas: h.notas,
         carreraId: h.carreraId ?? null,
-        duracionPedidaS: h.duracionPedidaS ?? null,
-        distanciaPedidaM: h.distanciaPedidaM ?? null,
+        duracionPedidaS,
+        distanciaPedidaM,
         marcoEditado: h.marcoEditado ?? null,
+        tipoSesion: h.tipoSesion ?? null,
         motivo,
+        motivoDelTexto,
       });
     }
     return {
@@ -345,7 +439,19 @@ export function huellaDelPlan(plan: Pick<PlanDeDuplicado, "origen" | "destinos">
         d.microcycleId,
         d.estado,
         // `motivo` lleva su elección («elegido»): la huella cubre lo que eligió.
-        d.nuevos.map((n) => [n.origenId, n.dia, n.orden, n.peldano, n.workoutId, n.fijado, n.titulo, n.motivo]),
+        d.nuevos.map((n) => [
+          n.origenId,
+          n.dia,
+          n.orden,
+          n.peldano,
+          n.workoutId,
+          n.fijado,
+          n.titulo,
+          n.motivo,
+          // Un texto que sube cambia también lo que dura.
+          n.duracionPedidaS ?? null,
+          n.distanciaPedidaM ?? null,
+        ]),
         [...d.aQuitar].sort(),
         [...d.conservados].sort(),
       ]),
@@ -406,13 +512,7 @@ export function progresionPorOrdenDelGrupo(args: {
   /** La escalera del hueco, en su orden: la que recorre la política y la que ofrece el selector. */
   escaleraDelHueco: (hueco: HuecoDelGrupo) => CatalogBlockRow[];
 } {
-  const plan = args.semanas.map((s) => ({
-    id: s.id,
-    week_start: s.weekStart,
-    mesocycle_id: s.mesocycleId ?? "",
-    deload: s.descarga === true,
-    entrada: esSemanaDeEntrada(s.microcycleType),
-  }));
+  const plan = planParaContarPasos(args.semanas);
   const cache = new Map<string, CatalogBlockRow[]>();
   const escaleraDelHueco = (h: HuecoDelGrupo): CatalogBlockRow[] => {
     const ya = cache.get(h.id);
@@ -514,7 +614,7 @@ export function lineasDelDestino(
     return {
       sourceId: n.origenId,
       fecha: fechaDe(d.weekStart, n.dia),
-      motivo: n.fijado ? "fijado" : (n.motivo ?? (n.workoutId != null ? "sin_celda" : "no_es_de_catalogo")),
+      motivo: subeElFijado(n) ? "sube" : n.fijado ? "fijado" : (n.motivo ?? (n.workoutId != null ? "sin_celda" : "no_es_de_catalogo")),
       workoutId: n.workoutId,
       escalera,
       titulo: escalera == null ? (texto ?? n.titulo) : null,
@@ -522,9 +622,183 @@ export function lineasDelDestino(
   });
 }
 
+/** ¿Un hueco fijado (de texto, o enlazado) cuya copia sube? La tabla lo enseña sin la marca «fijado». */
+function subeElFijado(n: Pick<HuecoNuevoDeCopia, "fijado" | "motivo" | "motivoDelTexto">): boolean {
+  if (!n.fijado) return false;
+  return n.motivoDelTexto === "sube_rodaje_largo" || n.motivoDelTexto === "sube_palanca" || n.motivo === "sube";
+}
+
+/* -------------------------------------------------------------------------- */
+/* «Progresar» los huecos de TEXTO (decisión del entrenador, 25-oct-2026)      */
+/* -------------------------------------------------------------------------- */
+
+/** El peldaño suyo con el que casa un hueco de texto (`enlacesDeLosTextos`). */
+export interface EnlaceDeTexto {
+  familyId: string;
+  /** Posición 1-based en la escalera de su familia × nivel. */
+  peldano: number;
+  workoutId: number;
+  /** Nivel N del peldaño enlazado. */
+  nivelRef: number | null;
+}
+
+const DISCIPLINAS_DE_TEXTO: ReadonlySet<string> = new Set(["natacion", "ciclismo", "carrera"]);
+
+function disciplinaDeTexto(h: Pick<HuecoDelGrupo, "disciplina">): DisciplineCode | null {
+  return DISCIPLINAS_DE_TEXTO.has(h.disciplina) ? (h.disciplina as DisciplineCode) : null;
+}
+
+/** Las semanas del plan del grupo en la forma de `pasosRelativosDesdeLaBase`. */
+function planParaContarPasos(semanas: readonly SemanaDelPlanDelGrupo[]) {
+  return semanas.map((s) => ({
+    id: s.id,
+    week_start: s.weekStart,
+    mesocycle_id: s.mesocycleId ?? "",
+    deload: s.descarga === true,
+    entrada: esSemanaDeEntrada(s.microcycleType),
+  }));
+}
+
+/**
+ * Dónde buscar el peldaño de un hueco de texto: su cuerpo, su disciplina, la
+ * zona más alta que declara y los peldaños SUYOS de esa disciplina y zona.
+ * `null` = no se busca (no es de texto, es un rodaje, no declara zona…). PURA.
+ */
+export function candidatosDelTexto(
+  h: HuecoDelGrupo,
+  index: readonly CatalogBlockRow[],
+  discIdPorCodigo: ReadonlyMap<string, number>,
+): { cuerpo: string; disciplina: DisciplineCode; zona: string; filas: CatalogBlockRow[] } | null {
+  if (!esHuecoDeTexto(h)) return null;
+  const disciplina = disciplinaDeTexto(h);
+  const discId = disciplina ? discIdPorCodigo.get(disciplina) : undefined;
+  if (!disciplina || discId == null) return null;
+  const cuerpo = partirLibre(h.titulo!).cuerpo.trim();
+  if (!cuerpo || esRodaje(cuerpo, disciplina)) return null;
+  const zona = zonaDelTexto(cuerpo, disciplina);
+  if (!zona) return null;
+  const filas = index.filter(
+    (r) =>
+      r.disciplineId === discId &&
+      r.zoneCode === zona &&
+      r.variationIndex != null &&
+      r.familyId != null &&
+      esDelEntrenador(r.source),
+  );
+  return filas.length > 0 ? { cuerpo, disciplina, zona, filas } : null;
+}
+
+/**
+ * Los huecos de texto de la semana origen que ENLAZAN con un peldaño suyo
+ * (`enlazarTextoASuPeldano`: la misma firma, en una escalera con más peldaños
+ * suyos). Los rodajes no se buscan (su regla es otra, `progresarTexto`).
+ * `textos` = la notación de los peldaños candidatos (lo lee quien tiene la BD).
+ * PURA.
+ */
+export function enlacesDeLosTextos(args: {
+  huecos: readonly HuecoDelGrupo[];
+  index: readonly CatalogBlockRow[];
+  textos: ReadonlyMap<number, string>;
+  discIdPorCodigo: ReadonlyMap<string, number>;
+  nByLevelId: ReadonlyMap<number, number>;
+}): Map<string, EnlaceDeTexto> {
+  const out = new Map<string, EnlaceDeTexto>();
+  for (const h of args.huecos) {
+    const busca = candidatosDelTexto(h, args.index, args.discIdPorCodigo);
+    if (!busca) continue;
+    const candidatos: PeldanoConTexto[] = busca.filas.flatMap((r) => {
+      const texto = args.textos.get(r.workoutId);
+      if (texto == null || !r.familyId) return [];
+      const escalera = escaleraDe(args.index, r.familyId, r.levelId);
+      return [
+        {
+          workoutId: r.workoutId,
+          texto,
+          source: r.source,
+          familyId: r.familyId,
+          levelId: r.levelId,
+          suyosEnSuEscalera: escalera.filter((x) => esDelEntrenador(x.source)).length,
+        },
+      ];
+    });
+    const elegido = enlazarTextoASuPeldano(busca.cuerpo, busca.disciplina, busca.zona, candidatos);
+    if (!elegido?.familyId) continue;
+    const escalera = escaleraDe(args.index, elegido.familyId, elegido.levelId);
+    const i = escalera.findIndex((r) => r.workoutId === elegido.workoutId);
+    if (i < 0) continue;
+    out.set(h.id, {
+      familyId: elegido.familyId,
+      peldano: i + 1,
+      workoutId: elegido.workoutId,
+      nivelRef: args.nByLevelId.get(elegido.levelId) ?? null,
+    });
+  }
+  return out;
+}
+
+/**
+ * La progresión de los huecos de TEXTO del grupo: si el hueco ENLAZA con un
+ * peldaño suyo (`enlaces`), sube por su escalera con la MISMA política que los
+ * demás (`progresion.elegirPeldano`, sobre un hueco con ese peldaño); si no,
+ * sube el texto (`progresarTexto`: rodaje largo +5-10 %, la palanca de su
+ * deporte, o igual con su motivo). Los pasos, los de `pasosRelativosDesdeLaBase`
+ * con las semanas del plan del grupo. PURA.
+ */
+export function progresionDeTextosDelGrupo(args: {
+  semanas: readonly SemanaDelPlanDelGrupo[];
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
+  enlaces?: ReadonlyMap<string, EnlaceDeTexto>;
+  progresion?: Pick<ReturnType<typeof progresionPorOrdenDelGrupo>, "elegirPeldano" | "referenciaEnPeldano">;
+  parametros?: Partial<ParametrosDelTexto>;
+}): ProgresarTextoDelHueco {
+  const plan = planParaContarPasos(args.semanas);
+  return (h, destino) => {
+    if (!esHuecoDeTexto(h)) return null;
+    const disciplina = disciplinaDeTexto(h);
+    if (!disciplina) return null;
+    const enlace = args.enlaces?.get(h.id);
+    if (enlace && args.progresion) {
+      const conPeldano: HuecoDelGrupo = { ...h, id: `${h.id}#texto`, ...enlace, fijado: false };
+      const r = args.progresion.elegirPeldano(conPeldano, destino);
+      const peldano = typeof r === "number" ? r : r.peldano;
+      const ref = Number.isInteger(peldano) && peldano >= 1 ? args.progresion.referenciaEnPeldano(conPeldano, peldano) : null;
+      if (ref != null) {
+        return {
+          tipo: "enlazado",
+          familyId: enlace.familyId,
+          peldano,
+          workoutId: ref,
+          nivelRef: enlace.nivelRef,
+          motivo: typeof r === "number" ? "sube" : r.motivo,
+          cambia: true,
+        };
+      }
+    }
+    const libre = partirLibre(h.titulo!);
+    const r = progresarTexto({
+      texto: libre.cuerpo,
+      disciplina,
+      pasos: pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart),
+      descarga: destino.descarga === true,
+      fase: destino.fase ?? "base",
+      duracionS: h.duracionPedidaS ?? null,
+      distanciaM: h.distanciaPedidaM ?? null,
+      parametros: args.parametros,
+    });
+    return {
+      tipo: "texto",
+      titulo: r.cambia ? libre.volver(r.texto) : h.titulo!,
+      duracionPedidaS: r.duracionS,
+      distanciaPedidaM: r.distanciaM,
+      motivo: r.motivo,
+      cambia: r.cambia,
+    };
+  };
+}
+
 /**
  * Un hueco nuevo como fila de `group_plan_slots`. `carrera_id` y
- * `duracion_pedida_s` solo van si los lleva (las columnas son de sus
+ * `duracion_pedida_s` (y la distancia, el marco y el `tipo_sesion`) solo van si los lleva (las columnas son de sus
  * migraciones: sin ellas, un hueco de todo el grupo y sin duración se sigue
  * copiando; y sin la de la duración, el hueco leído no la trae). PURA.
  */
@@ -549,5 +823,8 @@ export function filaDeHuecoNuevo(planId: string, h: HuecoNuevoDeCopia): Record<s
     ...(h.distanciaPedidaM != null ? { distancia_pedida_m: h.distanciaPedidaM } : {}),
     // Solo si lo lleva: leído de un hueco, la columna existe.
     ...(h.marcoEditado != null ? { marco_editado: h.marcoEditado } : {}),
+    // Solo si lo lleva: leído de un hueco, la columna existe (`leerHuecosDelGrupo`
+    // no la pide si falta, y entonces el hueco llega sin tipo).
+    ...(h.tipoSesion != null ? { tipo_sesion: h.tipoSesion } : {}),
   };
 }

@@ -589,7 +589,9 @@ describe("duplicarHuecos — «Progresar» con lo que eliges en la tabla", () =>
         source: workoutId === 540 ? "machine_generated" : "coach_authored",
       }))
       .filter((r) => r.workoutId !== sinElPeldano);
-  const catalogo = (sinElPeldano?: number) => ({ index: indice(sinElPeldano), levelIdByN: new Map([[5, 55]]) });
+  // `training_phases` no está en este Postgres: la fase de cada bloque viaja con el catálogo.
+  const CODIGO_DE_FASE = new Map<number, string>();
+  const catalogo = (sinElPeldano?: number) => ({ index: indice(sinElPeldano), levelIdByN: new Map([[5, 55]]), codigoDeFase: CODIGO_DE_FASE });
 
   async function idDelMartes(): Promise<string> {
     const r = await db.query<{ id: string }>(
@@ -693,6 +695,7 @@ describe("duplicarHuecos — «Progresar» con lo que eliges en la tabla", () =>
     const conElNuevo = {
       index: [...indice(), { ...indice()[0]!, workoutId: 560, variationIndex: 7 }],
       levelIdByN: new Map([[5, 55]]),
+      codigoDeFase: CODIGO_DE_FASE,
     };
     const elecciones = [{ semana: SEM[1]!, origen: martes, workoutId: 560 }];
     const sinElegir = await previsualizarDuplicadoDeHuecos(cliente, { ...base, catalogo: conElNuevo });

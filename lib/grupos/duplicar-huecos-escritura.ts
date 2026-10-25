@@ -46,9 +46,13 @@ import type { EscalerasParaElegir, LineaDeProyeccion } from "@/lib/periodization
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso, todayIso } from "@/lib/periodization/utils";
 import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura";
+import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import {
+  candidatosDelTexto,
   eleccionesSiguenEnSuEscalera,
+  enlacesDeLosTextos,
   filaDeHuecoNuevo,
+  progresionDeTextosDelGrupo,
   lineasDelDestino,
   planDeDuplicarHuecos,
   progresionPorOrdenDelGrupo,
@@ -83,8 +87,18 @@ export interface PeticionDeDuplicado {
   elecciones?: readonly EleccionDeSesion[];
   /** Hoy ISO (inyectable en tests). */
   hoy?: string;
-  /** SOLO tests: el catálogo ya leído. Sin él, con «Progresar» se lee de la BD. */
-  catalogo?: { index: readonly CatalogBlockRow[]; levelIdByN: ReadonlyMap<number, number> };
+  /**
+   * SOLO tests: el catálogo ya leído. Sin él, con «Progresar» se lee de la BD.
+   * `discIdPorCodigo`/`nByLevelId` (para enlazar los huecos de texto) y
+   * `codigoDeFase` (`training_phases.id → code`), si faltan, también.
+   */
+  catalogo?: {
+    index: readonly CatalogBlockRow[];
+    levelIdByN: ReadonlyMap<number, number>;
+    discIdPorCodigo?: ReadonlyMap<string, number>;
+    nByLevelId?: ReadonlyMap<number, number>;
+    codigoDeFase?: ReadonlyMap<number, string>;
+  };
 }
 
 /** Un hueco sustituido, con lo que hace falta para devolverlo exacto. */
@@ -143,12 +157,26 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
     .sort((a, b) => a.week_start.localeCompare(b.week_start));
   // La descarga de cada semana, la MISMA que pinta su cabecera (`leerEstructura`).
   const tipos = tiposDeLasSemanasGuardadas(bloques, filas, null);
+  // Con «Progresar», la fase de cada bloque: lo que sube un rodaje largo de texto.
+  let codigoDeFase: ReadonlyMap<number, string> | null = null;
+  if (p.progresar) {
+    if (p.catalogo?.codigoDeFase) codigoDeFase = p.catalogo.codigoDeFase;
+    else {
+      const { data: fases, error: fErr } = await supabase.from("training_phases").select("id, code");
+      if (fErr) return fallo(fErr, "leer las fases");
+      codigoDeFase = new Map(((fases ?? []) as Array<{ id: number; code: string }>).map((f) => [f.id, f.code] as const));
+    }
+  }
+  const faseDelBloque = new Map(bloques.map((b) => [b.id, b.phase_id] as const));
   const semanas: SemanaDelPlanDelGrupo[] = filas.map((m, i) => ({
     id: m.id,
     weekStart: m.week_start,
     microcycleType: m.microcycle_type,
     mesocycleId: m.mesocycle_id,
     descarga: esDescarga(tipos[i]),
+    ...(codigoDeFase
+      ? { fase: planPhaseFromTrainingPhaseCode(codigoDeFase.get(faseDelBloque.get(m.mesocycle_id) ?? -1)) }
+      : {}),
   }));
 
   const origen = semanas.find((s) => s.id === p.origenId);
@@ -201,21 +229,35 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
   }
 
   let progresion: ReturnType<typeof progresionPorOrdenDelGrupo> | null = null;
+  let progresarTexto: ReturnType<typeof progresionDeTextosDelGrupo> | undefined;
   const elecciones: EleccionesDelGrupo = p.progresar ? eleccionesPorSemana(p.elecciones) : new Map();
   if (p.progresar) {
-    let catalogo = p.catalogo;
-    if (!catalogo) {
-      const [index, t] = await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
-      catalogo = { index, levelIdByN: t.levelIdByN };
+    let index = p.catalogo?.index;
+    let levelIdByN = p.catalogo?.levelIdByN;
+    let discIdPorCodigo = p.catalogo?.discIdPorCodigo;
+    let nByLevelId = p.catalogo?.nByLevelId;
+    if (!index || !levelIdByN || !discIdPorCodigo || !nByLevelId) {
+      const [i, t] = await Promise.all([index ? Promise.resolve(index) : cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
+      index = i;
+      levelIdByN ??= t.levelIdByN;
+      discIdPorCodigo ??= t.discIdPorCodigo;
+      nByLevelId ??= t.nByLevelId;
     }
-    if (catalogo.index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca para progresar." };
-    progresion = progresionPorOrdenDelGrupo({
-      index: catalogo.index,
-      levelIdByN: catalogo.levelIdByN,
-      semanas,
-      origen,
-      elecciones,
-    });
+    if (index.length === 0) return { ok: false, error: "No he podido leer tu biblioteca para progresar." };
+    progresion = progresionPorOrdenDelGrupo({ index, levelIdByN, semanas, origen, elecciones });
+
+    // Los huecos de TEXTO: ¿casan con un peldaño suyo? Se lee la notación de
+    // los candidatos (los suyos de su disciplina y zona) con LA lectura del selector.
+    const candidatos = new Set<number>();
+    for (const h of delOrigen) for (const r of candidatosDelTexto(h, index, discIdPorCodigo)?.filas ?? []) candidatos.add(r.workoutId);
+    let textos = new Map<number, string>();
+    if (candidatos.size > 0) {
+      const leido = await cargarEscalerasParaElegir(supabase, [], candidatos);
+      if (!leido.ok) return leido;
+      textos = leido.data.textos;
+    }
+    const enlaces = enlacesDeLosTextos({ huecos: delOrigen, index, textos, discIdPorCodigo, nByLevelId });
+    progresarTexto = progresionDeTextosDelGrupo({ semanas, origen, enlaces, progresion });
   }
 
   return {
@@ -231,6 +273,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
         cambios,
         elegirPeldano: progresion?.elegirPeldano,
         referenciaEnPeldano: progresion?.referenciaEnPeldano,
+        progresarTexto,
       }),
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
       delOrigen,

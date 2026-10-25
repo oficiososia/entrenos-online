@@ -47,3 +47,19 @@ export function disciplinaDelLibre(texto: string | null | undefined): Discipline
   }
   return null;
 }
+
+/**
+ * Un Libre partido en su CABECERA (la primera línea, si es una etiqueta de
+ * `disciplinaDelLibre`) y su CUERPO (lo de debajo: la descripción tal cual).
+ * Sin cabecera reconocida, todo es cuerpo. `volver(cuerpo)` lo recompone con
+ * la misma cabecera. Lo usa «Duplicar y progresar» para subir el cuerpo de un
+ * texto sin tocar su cabecera (progresar-texto.ts, desde duplicar-huecos.ts).
+ */
+export function partirLibre(texto: string): { cabecera: string | null; cuerpo: string; volver: (cuerpo: string) => string } {
+  if (disciplinaDelLibre(texto) == null) return { cabecera: null, cuerpo: texto, volver: (c) => c };
+  const salto = texto.match(/\r?\n/);
+  if (!salto || salto.index == null) return { cabecera: texto, cuerpo: "", volver: () => texto };
+  const cabecera = texto.slice(0, salto.index);
+  const sep = salto[0];
+  return { cabecera, cuerpo: texto.slice(salto.index + sep.length), volver: (c) => `${cabecera}${sep}${c}` };
+}
