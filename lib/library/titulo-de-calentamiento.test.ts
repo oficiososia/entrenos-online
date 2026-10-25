@@ -162,7 +162,7 @@ describe("sus cuatro siglas del 2026-08-28 ya se traducen", () => {
     const r = tituloSemanticoDeCalentamiento(
       pieza([{ texto: '4x200/15" br tubo pa (25 rem - 25 prog)', rol: "warmup" }]),
     );
-    expect(r.senales).toContain("brazos");
+    expect(r.senales).toContain("pull"); // `BR` = pull (dictado 2026-10-25)
     expect(r.senales).toContain("palas");
   });
 

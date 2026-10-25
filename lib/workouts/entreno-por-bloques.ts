@@ -34,6 +34,7 @@
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser"
 import { ROLE_LABEL_PREFIX, splitIslands } from "@/lib/workouts/segmentar-sesion"
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
+import { materialDeSesion, NOMBRE_DE_MATERIAL, type MaterialDeSesion } from "@/lib/workouts/material-de-sesion"
 
 /** Una pieza de dentro de una repetición: «75 Z1», «25 DESC», «25 patada». */
 export interface PiezaDeSerie {
@@ -107,6 +108,11 @@ export interface EntrenoPorBloques {
   total: string | null
   /** true = todo leído (ninguna `FilaTexto` de trozo sin leer). */
   entero: boolean
+  /**
+   * El material de TODO el entreno, sin repetir, con los metros de cada uno
+   * (`material-de-sesion.ts`). Sin leer entero, sin metros: no se cuentan a medias.
+   */
+  material: MaterialDeSesion[]
 }
 
 /* -------------------------------------------------------------------------- */
@@ -137,22 +143,15 @@ function metrosCortos(m: number): string {
 /* Etiquetas de material y técnica                                            */
 /* -------------------------------------------------------------------------- */
 
-const MATERIAL: Record<string, string> = {
-  palas: "palas",
-  pull_buoy: "pull",
-  aletas: "aletas",
-  tabla: "tabla",
-  banda: "banda",
-  snorkel: "tubo",
-  paracaidas: "paracaídas",
-}
+const MATERIAL: Readonly<Record<string, string>> = NOMBRE_DE_MATERIAL
 const MODO: Record<string, string> = { patada: "patada", brazada: "brazada", tecnica: "técnica" }
 const ESTILO: Record<string, string> = { espalda: "espalda", braza: "braza", mariposa: "mariposa", estilos: "estilos" }
 
 function etiquetasDe(p: Step): string[] {
   const out: string[] = []
   if (p.stroke && ESTILO[p.stroke]) out.push(ESTILO[p.stroke]!)
-  if (p.mode && MODO[p.mode]) out.push(MODO[p.mode]!)
+  // Con el pull puesto (`BR`), el modo brazada ya lo dice el material: «pull», no «brazada pull».
+  if (p.mode && MODO[p.mode] && !(p.mode === "brazada" && p.equipment?.includes("pull_buoy"))) out.push(MODO[p.mode]!)
   for (const e of p.equipment ?? []) out.push(MATERIAL[e] ?? e)
   return out
 }
@@ -410,6 +409,11 @@ function leerSeccion(texto: string, disciplina: DisciplineCode): { filas: Fila[]
   return { filas: juntarTextos(filas), steps, entera: false }
 }
 
+function materialDe(steps: readonly Step[], entero: boolean): MaterialDeSesion[] {
+  const material = materialDeSesion(steps)
+  return entero ? material : material.map((x) => ({ ...x, metros: null, segundos: null }))
+}
+
 /**
  * El entreno de un TEXTO, por bloques. `texto` es el cuerpo, sin la cabecera
  * «Natación» del Libre. null si no hay nada que maquetar (vacío, o nada leído:
@@ -437,7 +441,7 @@ export function entrenoPorBloques(texto: string | null | undefined, disciplina: 
     const unica = s.filas.length === 1 ? s.filas[0]! : null
     if (secciones.length === 1 || (unica && unica.tipo !== "texto" && unica.total === s.total)) s.total = null
   }
-  return { secciones, total: entero ? totalDe(todos, disciplina) : null, entero }
+  return { secciones, total: entero ? totalDe(todos, disciplina) : null, entero, material: materialDe(todos, entero) }
 }
 
 /** El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. */
@@ -447,6 +451,7 @@ export function bloquesDeEstructura(structure: WorkoutStructure | null | undefin
     secciones: [{ titulo: null, filas: filasDe(structure.steps, disciplina), total: null }],
     total: totalDe(structure.steps, disciplina),
     entero: true,
+    material: materialDe(structure.steps, true),
   }
 }
 

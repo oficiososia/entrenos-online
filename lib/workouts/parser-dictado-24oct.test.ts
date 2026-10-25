@@ -84,7 +84,8 @@ describe("3 · el desglose que suma la MITAD se repite hasta completar la repeti
       [25, "REM"],
       [25, "Z1"],
     ]);
-    for (const p of piezas) expect(p).toMatchObject({ mode: "brazada", equipment: ["palas", "snorkel"] });
+    // `br` = PULL (pull buoy), siempre: dictado del entrenador, 2026-10-25.
+    for (const p of piezas) expect(p).toMatchObject({ mode: "brazada", equipment: ["pull_buoy", "palas", "snorkel"] });
     expect(metros('8x100/10" br pa tubo (25 REM-25Z1)')).toBe(800);
   });
   it("la sesión entera de sep-oct sale `parsed` y mide lo que escribe", () => {

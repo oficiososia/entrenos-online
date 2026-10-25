@@ -91,7 +91,9 @@ export const MATERIAL_TOKENS: Readonly<Record<string, string>> = {
   // Dictada por él el 2026-08-28: *«`PL` que son pies»*. No estaba en ninguna
   // de las cuatro copias del glosario.
   PL: "pies",
-  BR: "brazos",
+  // `BR` es PULL (pull buoy), siempre: dictado del entrenador, 2026-10-25
+  // (*«`br pa tubo` = pull + palas + tubo»*). Aquí ponía «brazos».
+  BR: "pull (pull-buoy)",
   TUBO: "tubo (snorkel frontal)",
   TABLA: "tabla",
   PULL: "pull-buoy",
@@ -144,7 +146,7 @@ export const OTROS_TOKENS: Readonly<Record<string, string>> = {
 
 /** Vocabulario completo para el prompt. Un solo sitio, dos prompts. */
 export const VOCABULARIO_DEL_ENTRENADOR = `SU VOCABULARIO (no lo traduzcas, no lo "corrijas", no lo normalices):
-- MATERIAL: AL aletas · PA palas · PN/PS/PL pies (patada, a menudo con tabla) · BR brazos · TUBO snorkel frontal · TABLA tabla · PULL pull-buoy.
+- MATERIAL: AL aletas · PA palas · PN/PS/PL pies (patada, a menudo con tabla) · BR pull (pull-buoy) · TUBO snorkel frontal · TABLA tabla · PULL pull-buoy.
 - EJERCICIOS: PM punto muerto · PMD punto muerto doble · GAMBRILL · DESC descompensado · VML virajes muy largos · N1BZ nado a un brazo · PUÑOS.
 - ESTILOS: M mariposa · ESP espalda · BZ braza · CR crol · EST estilos. Para él los estilos son VARIEDAD, no técnica: un tramo "1 Z1 - 1 ESP" alterna crol y espalda, no es un ejercicio técnico.
 - RT = ritmo. CL = ciclos de brazada (5CL = 5 ciclos = 10 brazadas, uno por brazo). DESC = descompensado, un EJERCICIO de técnica (patada y posición del cuerpo) que se nada DENTRO de la serie; NO es descanso. PROG (o PORG, su errata) = progresivo. TOPE = a tope. SV = suave. VR = variado.

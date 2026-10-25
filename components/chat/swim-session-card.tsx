@@ -127,7 +127,7 @@ const ROLE_LABEL: Record<string, string> = {
   drill: "Técnica",
   preset: "Pre-serie",
   main: "Serie principal",
-  pull: "Brazada",
+  pull: "Pull",
   kick: "Patada",
   cooldown: "Vuelta a la calma",
 };
