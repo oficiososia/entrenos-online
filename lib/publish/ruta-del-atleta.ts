@@ -4,10 +4,11 @@ import "server-only";
  * ruta-del-atleta.ts — la puerta común de las rutas que llama la app del
  * ATLETA (`entrenos-atleta`) con su JWT de Supabase: CORS solo para su app,
  * `Authorization: Bearer`, y que la cuenta sea de UN atleta. Una sola puerta
- * para que las dos rutas no se separen:
+ * para que las rutas no se separen:
  *
  *  - `app/api/atleta/publicar/route.ts` — «Mandar a mi reloj».
  *  - `app/api/atleta/conexiones/route.ts` — «¿le llega a mi reloj?».
+ *  - `app/api/atleta/emparejar/route.ts` — «¿ya me ve mi entrenador?».
  *
  * La app del atleta llama desde su SERVIDOR (server action), así que lo normal
  * es que no haya `Origin`; si lo hay, solo vale el de su app

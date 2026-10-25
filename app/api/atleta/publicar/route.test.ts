@@ -24,8 +24,17 @@ vi.mock("@/lib/publish/mandar-a-mi-reloj", () => ({ mandarAMiReloj: mandar }));
 const refrescar = vi.hoisted(() => vi.fn(async () => ({ ok: true, reloj: "garmin-sin-entrenos", checkedAt: "t" })));
 vi.mock("@/lib/intervals/refrescar-plataformas", () => ({ refrescarPlataformas: refrescar }));
 
+const emparejar = vi.hoisted(() => vi.fn(async () => ({ ok: true, atletas: [], roster: [] })));
+vi.mock("@/lib/intervals/emparejado-automatico", async (orig) => ({
+  ...(await orig<typeof import("@/lib/intervals/emparejado-automatico")>()),
+  emparejarPendientes: emparejar,
+  puertoSinSesion: () => ({}),
+}));
+vi.mock("@/lib/supabase/sin-sesion", () => ({ clienteSinSesion: () => ({ rpc: vi.fn() }) }));
+
 const { POST, OPTIONS } = await import("./route");
 const conexiones = await import("../conexiones/route");
+const emparejarRuta = await import("../emparejar/route");
 
 function peticion(cuerpo: unknown, cabeceras: Record<string, string> = { authorization: "Bearer jwt" }) {
   return new NextRequest("http://localhost/api/atleta/publicar", {
@@ -113,5 +122,49 @@ describe("POST /api/atleta/conexiones", () => {
     refrescar.mockResolvedValueOnce({ ok: false, resultado: "no-aceptado" } as never);
     const r = await conexiones.POST(peticion({}));
     expect(await r.json()).toEqual({ resultado: "no-aceptado" });
+  });
+});
+
+describe("POST /api/atleta/emparejar", () => {
+  beforeEach(() => {
+    atletas.filas = [{ id: `atleta-${Math.random()}` }];
+    atletas.usuario = "u1";
+    emparejar.mockClear();
+    vi.stubEnv("ICU_TRAIDA_DB_SECRET", "s");
+    vi.stubEnv("INTERVALS_ICU_API_KEY", "k");
+  });
+
+  it("la misma puerta: sin JWT 401, sin ficha 403, y no se lee la lista", async () => {
+    expect((await emparejarRuta.POST(peticion({}, {}))).status).toBe(401);
+    atletas.filas = [];
+    expect((await emparejarRuta.POST(peticion({}))).status).toBe(403);
+    expect(emparejar).not.toHaveBeenCalled();
+  });
+
+  it("empareja SOLO a su ficha y contesta en el acto", async () => {
+    const id = atletas.filas[0].id;
+    emparejar.mockResolvedValueOnce({
+      ok: true,
+      atletas: [{ athleteId: id, desenlace: "emparejado", entry: { id: "i1", name: "X", email: null }, flags: null, plataformas: false }],
+      roster: [],
+    } as never);
+    const r = await emparejarRuta.POST(peticion({}));
+    expect(r.status).toBe(200);
+    expect(await r.json()).toEqual({ resultado: "emparejado" });
+    expect(emparejar.mock.calls[0]).toMatchObject([{ soloAtleta: id, apiKey: "k" }]);
+  });
+
+  it("todavía no está en la lista: pendiente", async () => {
+    const r = await emparejarRuta.POST(peticion({}));
+    expect(await r.json()).toEqual({ resultado: "pendiente" });
+  });
+
+  it("sin la clave del entrenador: «sin-configurar» en 200, sin nombrar variables", async () => {
+    vi.stubEnv("INTERVALS_ICU_API_KEY", "");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const r = await emparejarRuta.POST(peticion({}));
+    expect(r.status).toBe(200);
+    expect(await r.text()).toBe(JSON.stringify({ resultado: "sin-configurar" }));
+    expect(emparejar).not.toHaveBeenCalled();
   });
 });
