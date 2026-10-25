@@ -191,14 +191,16 @@ describe("su escritura de cada ejercicio", () => {
     expect(de("bilateral_3x3")).toBe("TEC RESP C3");
     expect(de("un_brazo")).toBe("TEC N1BZ");
     expect(de("catch_up")).toBe("TEC PM");
-    expect(de("palas_longitud")).toBe("BR PALAS");
+    // `BR`/`PULL` es el pull (dictado 2026-10-25); se escribe con la sigla que ES la palabra, como `PALAS`.
+    expect(de("palas_longitud")).toBe("PULL PALAS");
     expect(de("patada_espalda_streamline")).toBe("PIES ESPALDA");
   });
 
-  it("filtrado por material: lo que su escritura no nombra (paracaídas, banda, pull-buoy) no entra", () => {
+  it("filtrado por material: lo que su escritura no nombra (paracaídas, banda) no entra", () => {
     expect(escrituraDelEjercicio(drillById("agarre_paracaidas")!)).toBeNull();
     expect(escrituraDelEjercicio(drillById("banda_tobillos")!)).toBeNull();
-    expect(escrituraDelEjercicio(drillById("pull_buoy_alineacion")!)).toBeNull();
+    // El pull-buoy SÍ lo nombra desde el 2026-10-25: es su `BR`.
+    expect(escrituraDelEjercicio(drillById("pull_buoy_alineacion")!)).toBe("PULL");
   });
 
   it("escritura: PMD no se escribe como PM (el más largo gana) y VML se nada, sin TEC", () => {

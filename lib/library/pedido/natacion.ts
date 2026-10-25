@@ -54,7 +54,7 @@ function serieDePrueba(pieza: string, clase: ClaseDeMarcaDeCarga | "sigla"): str
 }
 
 export interface GrupoDeVocabulario {
-  /** «material», «brazos y pies», «estilos», «ejercicios», «contenido libre». */
+  /** «material», «pies», «estilos», «ejercicios», «contenido libre». */
   titulo: string;
   /** Cada etiqueta con sus siglas, que el lector lee: `aletas (AL, ALETA, ALETAS)`. */
   entradas: Array<{ etiqueta: string; siglas: string[] }>;
@@ -82,10 +82,10 @@ export function vocabularioDeNatacion(): VocabularioDeNatacion {
       })),
     };
   };
-  const BRAZOS_Y_PIES = new Set(["brazos", "pies"]);
   const grupos = [
     agrupar("material", (g) => g.clase === "material"),
-    agrupar("brazos y pies", (g) => g.clase === "modo" && BRAZOS_Y_PIES.has(g.etiqueta)),
+    // `BR` ya no es «brazos»: es el PULL, material (dictado 2026-10-25). Aquí quedan los pies.
+    agrupar("pies", (g) => g.clase === "modo" && g.etiqueta === "pies"),
     agrupar("estilos", (g) => g.clase === "estilo"),
     agrupar("ejercicios", (g) => g.clase === "ejercicio"),
     // `VARIADO` = contenido libre (dictado 22-oct-2026): solo cuentan la zona y la distancia.
@@ -173,7 +173,7 @@ export function instruccionDePalanca(palanca: Palanca, zona: string): string {
   const cabeza = "Esta vez varía con UNA palanca de su doctrina, y que se note en la serie:";
   switch (palanca) {
     case "material": {
-      const partes = [grupo("material"), grupo("brazos y pies")].filter((g): g is GrupoDeVocabulario => !!g).map(textoDeGrupo);
+      const partes = [grupo("material"), grupo("pies")].filter((g): g is GrupoDeVocabulario => !!g).map(textoDeGrupo);
       return `${cabeza} el MATERIAL (${partes.join("; ")}), en ${zona}.`;
     }
     case "respiracion":

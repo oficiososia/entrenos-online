@@ -31,6 +31,9 @@
  *     (`lib/ai/swim/technique-drills.ts`), que es donde viven sus carencias.
  *   · Dictado del entrenador, 2026-10-24 — `0W`/`OW`/`OPEN WATER` (aguas
  *     abiertas, contenido) y `variiaados` como el `VARIADO` de siempre.
+ *   · Dictado del entrenador, 2026-10-25 — `BR` es PULL (pull buoy), SIEMPRE:
+ *     *«`8x100/10" br pa tubo` = pull + palas + tubo»*. Hasta ese día aquí
+ *     ponía «BR = brazos» (solo el modo) y el material se perdía.
  * Lo que él no ha dictado NO se traduce: sale en la lista de lo que hay que
  * preguntarle, con su frecuencia delante (`scripts/eval/_siglas-sin-traducir.ts` (archivo 2026-10-11-scripts-versionados)).
  *
@@ -60,7 +63,10 @@ import type {
  * Dos apuntes de la traducción, porque son contraintuitivos:
  *  - `PN`/`PS` son PIES (patada), no pull. Él se corrigió en el dictado y el
  *    corpus lo confirma (`PN TABLA`, `PN LAT C6 PAT`).
- *  - `BR` son BRAZOS (el pull); `BR PA` = pull con palas.
+ *  - `BR` es PULL: el PULL BUOY (material) y, con él, nado de brazos (modo
+ *    `brazada`). `BR PA TUBO` = pull + palas + tubo. Corrección suya del
+ *    2026-10-25: antes se leía solo como modo «brazos» y el pull no salía
+ *    como material.
  *  - `CL` NO ESTÁ AQUÍ, y es una corrección suya: son CICLOS, no crol. Ver
  *    `SWIM_CYCLE_RE`. Estuvo unas horas traducido como estilo `crol` y era
  *    falso — un `5 CL` marcaba el paso como "nadado a crol" cuando lo que dice
@@ -87,8 +93,10 @@ export const SWIM_VOCAB: Record<
   // generador de títulos —, así que hasta hoy salía como sigla sin traducir.
   PL: { mode: "patada" },
   PIES: { mode: "patada" },
-  BR: { mode: "brazada" },
-  PULL: { mode: "brazada" },
+  // `BR` = PULL BUOY, siempre (dictado 2026-10-25). Lleva el modo porque con el
+  // pull entre las piernas se nada de brazos; el material es lo que él nombra.
+  BR: { mode: "brazada", equipment: "pull_buoy" },
+  PULL: { mode: "brazada", equipment: "pull_buoy" },
   N: { mode: "nado" },
   NADO: { mode: "nado" },
   TEC: { mode: "tecnica" },
@@ -228,7 +236,7 @@ export const SWIM_AGUAS_ABIERTAS_NOTA = "aguas abiertas"
 const COMO_LO_DICE_EL: Readonly<Record<string, string>> = {
   tecnica: "técnica",
   snorkel: "tubo",
-  brazada: "brazos",
+  pull_buoy: "pull", // `BR` (dictado 2026-10-25)
   patada: "pies",
 };
 

@@ -140,7 +140,8 @@ const EJERCICIO: readonly Senal[] = [
 ];
 
 /**
- * MODO — cómo se nada ese tramo: `PN`/`PS`/`PL` → pies, `BR`/`PULL` → brazos.
+ * MODO — cómo se nada ese tramo: `PN`/`PS`/`PL` → pies. (`BR`/`PULL` ya no es
+ * modo aquí: es el PULL, material — dictado del entrenador, 2026-10-25.)
  * **`PL` es una de las cuatro siglas que él nombró el 2026-08-28**, y hasta hoy
  * este módulo no la miraba siquiera: el modo estaba en el glosario y el título
  * lo ignoraba entero.
@@ -149,7 +150,7 @@ const EJERCICIO: readonly Senal[] = [
  * separa nada) y la técnica ya tiene su propia señal más abajo.
  */
 const MODO: readonly Senal[] = senalesDeClase("modo").filter(
-  (s) => s.etiqueta === "pies" || s.etiqueta === "brazos",
+  (s) => s.etiqueta === "pies",
 );
 
 /** ¿Hay trabajo técnico declarado, aunque no se sepa de qué? */

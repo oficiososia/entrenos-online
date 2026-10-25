@@ -12,6 +12,8 @@
  *
  * Lo usa el modal del hueco del grupo (`modal-del-hueco.tsx`): debajo del
  * campo «Estructura» y, `compacto`, en la columna «Sesión» de los niveles.
+ * Encima de los bloques (no en `compacto`), la línea del material de todo el
+ * entreno con sus metros (`lib/workouts/material-de-sesion.ts`).
  */
 
 import * as React from "react";
@@ -22,6 +24,7 @@ import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
 import {
   entrenoPorBloques,
+  tiempoCorto,
   type EntrenoPorBloques,
   type Fila,
   type FilaSerie,
@@ -68,6 +71,7 @@ export function VistaPorBloques({ entreno, compacto = false, className }: { entr
       data-testid="entreno-por-bloques"
       className={cn("flex min-w-0 flex-col font-mono tabular-nums", compacto ? "gap-1 text-[11px] leading-snug" : "gap-2 text-sm", className)}
     >
+      {!compacto && entreno.material.length > 0 ? <LineaDeMaterial material={entreno.material} /> : null}
       {entreno.secciones.map((s, i) => (
         <section key={i} className={cn("flex min-w-0 flex-col", compacto ? "gap-0.5" : "gap-1", i > 0 && "border-t border-dashed border-border pt-2")}>
           {s.titulo || (s.total && !compacto) ? (
@@ -83,6 +87,20 @@ export function VistaPorBloques({ entreno, compacto = false, className }: { entr
         <div className="flex justify-end border-t border-border pt-1.5 font-semibold text-foreground">{entreno.total}</div>
       ) : null}
     </div>
+  );
+}
+
+/** «Pull 800 m · Palas 800 m · Tubo 800 m»: el material de TODO el entreno, encima de los bloques. */
+function LineaDeMaterial({ material }: { material: EntrenoPorBloques["material"] }) {
+  return (
+    <ul data-testid="material-de-sesion" aria-label="Material" className="flex min-w-0 flex-wrap items-center gap-1">
+      {material.map((x) => (
+        <li key={x.material} className="inline-flex items-baseline gap-1 rounded border border-border bg-muted/60 px-1.5 font-sans text-[11px] leading-5 text-foreground">
+          <span className="font-medium">{x.etiqueta}</span>
+          {x.metros != null ? <span className="font-mono tabular-nums text-muted-foreground">{x.metros} m</span> : x.segundos != null ? <span className="font-mono tabular-nums text-muted-foreground">{tiempoCorto(x.segundos)}</span> : null}
+        </li>
+      ))}
+    </ul>
   );
 }
 
