@@ -12,8 +12,10 @@ import {
 /**
  * La semana REAL del grupo (19-oct-2026, 14 huecos, 12 de texto de TP): con
  * «Progresar» antes del 25-oct todos los textos se copiaban idénticos. Su
- * decisión: los rodajes Z1 largos suben +5-10 %, los cortos se copian; lo demás
- * sube por su palanca si el lector lo lee entero.
+ * decisión: los rodajes Z1 largos suben, los cortos se copian; lo demás sube
+ * por su palanca si el lector lo lee entero. El umbral y la subida de los
+ * largos están MEDIDOS en su histórico (25-oct): bici desde 130’ a +15’,
+ * carrera desde 60’ a +5’, el nado no sube por duración.
  */
 const base = { pasos: 1, descarga: false, fase: "base" as const };
 
@@ -29,11 +31,13 @@ describe("progresarTexto — los textos de la semana del 19-oct", () => {
     expect(r.distanciaM).toBe(15290);
   });
 
-  it("los rodajes cortos se copian igual: carrera 40’, bici 90’ y el rodillo 4x22’ fáciles", () => {
+  it("los rodajes cortos se copian igual: carrera 40’, bici 90’ y 120’ (su rodaje normal), el rodillo 4x22’ y el nado de 60’", () => {
     for (const [disciplina, texto, duracionS] of [
       ["carrera", "40'Z1", 2400],
       ["ciclismo", "90'Z1", 5400],
+      ["ciclismo", "120'Z1", 7200],
       ["ciclismo", "4x22' faciles.", 6000],
+      ["natacion", "60'Z1", 3600],
     ] as const) {
       const r = progresarTexto({ ...base, texto, disciplina, duracionS });
       expect(r).toMatchObject({ texto, cambia: false, motivo: "rodaje_corto", duracionS });
@@ -57,8 +61,21 @@ describe("progresarTexto — los textos de la semana del 19-oct", () => {
 });
 
 describe("progresarTexto — la semana y el mesociclo", () => {
-  it("dos semanas de carga desde la base suben dos pasos (170’ → 190’ en base)", () => {
-    expect(progresarTexto({ ...base, pasos: 2, texto: "170'Z1", disciplina: "ciclismo", duracionS: 10200 }).texto).toBe("190'Z1");
+  it("dos semanas de carga desde la base suben dos pasos (170’ → 195’, en su grano de 15’)", () => {
+    expect(progresarTexto({ ...base, pasos: 2, texto: "170'Z1", disciplina: "ciclismo", duracionS: 10200 }).texto).toBe("195'Z1");
+  });
+
+  it("su escalera medida: la bici sube +15’ (135→150, 150→165, 210→225) y la carrera +5’ (60→65, 85→90)", () => {
+    for (const [disciplina, de, a] of [
+      ["ciclismo", 135, 150],
+      ["ciclismo", 150, 165],
+      ["ciclismo", 210, 225],
+      ["carrera", 60, 65],
+      ["carrera", 85, 90],
+    ] as const) {
+      const r = progresarTexto({ ...base, texto: `${de}'Z1`, disciplina, duracionS: de * 60 });
+      expect(r).toMatchObject({ texto: `${a}'Z1`, motivo: "sube_rodaje_largo", duracionS: a * 60 });
+    }
   });
 
   it("descarga y cero pasos: se copia igual, y lo dice", () => {
@@ -66,9 +83,11 @@ describe("progresarTexto — la semana y el mesociclo", () => {
     expect(progresarTexto({ ...base, pasos: 0, texto: "170'Z1", disciplina: "ciclismo" }).motivo).toBe("base");
   });
 
-  it("en el afinamiento el rodaje largo no sube; en el pico apunta a +10 %", () => {
+  it("en el afinamiento el rodaje largo no sube; en las fases de carga sube igual (sin señal por fase)", () => {
     expect(progresarTexto({ ...base, fase: "taper", texto: "170'Z1", disciplina: "ciclismo" }).motivo).toBe("fase_sin_subida");
-    expect(progresarTexto({ ...base, fase: "peak", texto: "170'Z1", disciplina: "ciclismo" }).texto).toBe("185'Z1");
+    for (const fase of ["base", "build", "peak", "maintenance"] as const) {
+      expect(progresarTexto({ ...base, fase, texto: "170'Z1", disciplina: "ciclismo" }).texto).toBe("180'Z1");
+    }
   });
 
   it("el umbral es un parámetro: con la carrera desde 30’, el de 40’ también sube", () => {
@@ -76,18 +95,21 @@ describe("progresarTexto — la semana y el mesociclo", () => {
       ...base,
       texto: "40'Z1",
       disciplina: "carrera",
-      parametros: { rodajeLargoDesdeS: { ciclismo: 7200, carrera: 1800, natacion: null } },
+      parametros: { rodajeLargoDesdeS: { ciclismo: 7800, carrera: 1800, natacion: null } },
     });
     expect(r).toMatchObject({ cambia: true, motivo: "sube_rodaje_largo" });
   });
 
-  it("la duración del rodaje cae SIEMPRE en la banda +5-10 % por paso", () => {
-    for (const min of [30, 40, 47, 65, 90, 125, 170, 240]) {
-      const v = min * 60;
-      const d = duracionDelRodajeLargo(v, 1, 0.05, SUBIDA_DEL_RODAJE_LARGO);
-      expect(d / v - 1).toBeGreaterThanOrEqual(0.05 - 1e-9);
-      expect(d / v - 1).toBeLessThanOrEqual(0.1 + 1e-9);
-      expect(d % 60).toBe(0);
+  it("la duración del rodaje cae SIEMPRE en la banda medida (+5-17 %) por paso, en minutos enteros", () => {
+    const s = SUBIDA_DEL_RODAJE_LARGO;
+    for (const grano of [s.granoS.ciclismo, s.granoS.carrera]) {
+      for (const min of [30, 40, 47, 65, 90, 125, 170, 240]) {
+        const v = min * 60;
+        const d = duracionDelRodajeLargo(v, 1, s.porFase.base, s, grano);
+        expect(d / v - 1).toBeGreaterThanOrEqual(s.min - 1e-9);
+        expect(d / v - 1).toBeLessThanOrEqual(s.max + 1e-9);
+        expect(d % 60).toBe(0);
+      }
     }
   });
 });

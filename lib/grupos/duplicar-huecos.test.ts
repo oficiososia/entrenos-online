@@ -639,7 +639,7 @@ describe("«Progresar» los huecos de TEXTO (decisión del 25-oct-2026)", () => 
 
   it("dos semanas de carga desde la base suben dos pasos, y la descarga se copia igual", () => {
     const p = plan([semanas[1]!, semanas[2]!, semanas[3]!]);
-    expect(porId(p.destinos[1]!).get("b170")!.titulo).toBe("Ciclismo\n190'Z1");
+    expect(porId(p.destinos[1]!).get("b170")!.titulo).toBe("Ciclismo\n195'Z1");
     expect(porId(p.destinos[2]!).get("b170")).toMatchObject({ titulo: "Ciclismo\n170'Z1", motivoDelTexto: "descarga" });
   });
 
