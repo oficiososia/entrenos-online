@@ -9,6 +9,7 @@ import {
   planDeDuplicarHuecos,
   progresionDeTextosDelGrupo,
   progresionPorOrdenDelGrupo,
+  semanasAnteriores,
   semanasSiguientes,
   type SemanaDelPlanDelGrupo,
 } from "./duplicar-huecos";
@@ -103,6 +104,7 @@ describe("planDeDuplicarHuecos", () => {
       // Sin «Progresar» no se pregunta a la política (ni a la de los textos).
       motivo: null,
       motivoDelTexto: null,
+      porQue: null,
     });
     // El orden del día se conserva (días dobles).
     expect(plan.destinos[1]!.nuevos.map((h) => [h.origenId, h.orden])).toEqual([
@@ -685,5 +687,119 @@ describe("«Progresar» los huecos de TEXTO (decisión del 25-oct-2026)", () => 
       progresarTexto: progresionDeTextosDelGrupo({ semanas, origen: semanas[0]!, enlaces, progresion: politica }),
     });
     expect(p.destinos[0]!.nuevos[0]).toMatchObject({ familyId: "fam-z4", workoutId: 902, peldano: 2, nivelRef: 5, fijado: true, titulo: null, motivo: "sube" });
+  });
+});
+
+describe("«Progresar» un texto por SU SERIE: meseta y racha antes que las reglas (25-oct-2026)", () => {
+  // Las semanas reales del grupo (Adarraga), con los textos que llegaron de TP.
+  const B = "bloque";
+  const sem = (id: string, weekStart: string, descarga = false): SemanaDelPlanDelGrupo => ({
+    id,
+    weekStart,
+    microcycleType: descarga ? "REC" : "CARGA",
+    mesocycleId: B,
+    descarga,
+    fase: "base",
+  });
+  const semanas = [
+    sem("s28", "2026-09-28"),
+    sem("s05", "2026-10-05"),
+    sem("s12", "2026-10-12"),
+    sem("s19", "2026-10-19"),
+    sem("s26", "2026-10-26"),
+    sem("s02", "2026-11-02", true),
+  ];
+  const t = (
+    semana: string,
+    id: string,
+    dia: number,
+    disciplina: string,
+    titulo: string,
+    duracionPedidaS: number | null = null,
+    distanciaPedidaM: number | null = null,
+  ) =>
+    hueco({
+      id,
+      microcycleId: semana,
+      weekStart: semanas.find((s) => s.id === semana)!.weekStart,
+      dia,
+      disciplina,
+      zona: null,
+      familyId: null,
+      peldano: null,
+      workoutId: null,
+      nivelRef: null,
+      fijado: true,
+      titulo,
+      notas: null,
+      duracionPedidaS,
+      distanciaPedidaM,
+    });
+  const nado = (n: number) =>
+    `Natación\n4x150/10" pa AL Z1 2x ${n}x75/10" 25Z1-25PN ESP-25Z1 ${n}x25/10" PROG 1-4 -------- 2x ${n}x25/30" SUB OND 200z1 respc3/c5`;
+  const historial = new Map<string, HuecoDelGrupo[]>([
+    ["s28", [t("s28", "a1", 1, "carrera", "Carrera\n30'Z1"), t("s28", "a2", 2, "ciclismo", "Ciclismo\n90'Z1"), t("s28", "a3", 6, "ciclismo", "Ciclismo\n120'Z1"), t("s28", "a4", 5, "natacion", nado(4))]],
+    ["s05", [t("s05", "b1", 1, "carrera", "Carrera\n30'Z1"), t("s05", "b5", 5, "carrera", "Carrera\n30'Z1"), t("s05", "b2", 2, "ciclismo", "Ciclismo\n90'Z1"), t("s05", "b3", 6, "ciclismo", "Ciclismo\n135'Z1"), t("s05", "b4", 5, "natacion", nado(4))]],
+    ["s12", [t("s12", "c1", 1, "carrera", "Carrera\n35'Z1"), t("s12", "c5", 5, "carrera", "Carrera\n35'Z1"), t("s12", "c2", 2, "ciclismo", "Ciclismo\n90'Z1"), t("s12", "c3", 7, "ciclismo", "Ciclismo\n160'Z1"), t("s12", "c4", 5, "natacion", nado(6))]],
+  ]);
+  const ORIGEN_19 = [
+    t("s19", "lun", 1, "carrera", "Carrera\n40'Z1", 2400, 8738),
+    t("s19", "vie", 5, "carrera", "Carrera\n40'Z1", 2400, 8738),
+    t("s19", "mar", 2, "ciclismo", "Ciclismo\n90'Z1", 5400),
+    t("s19", "sab", 6, "ciclismo", "Ciclismo\n170'Z1", 10200),
+    t("s19", "nado", 5, "natacion", nado(8), 2842, 3000),
+  ];
+  const plan = (destinos: SemanaDelPlanDelGrupo[], conHistorial = true) =>
+    planDeDuplicarHuecos({
+      origen: semanas[3]!,
+      huecosDelOrigen: ORIGEN_19,
+      destinos,
+      existentes: new Map(),
+      hoy: HOY_ANTES,
+      sustituir: false,
+      progresarTexto: progresionDeTextosDelGrupo({
+        semanas,
+        origen: semanas[3]!,
+        huecosDelOrigen: ORIGEN_19,
+        ...(conHistorial ? { historial } : {}),
+      }),
+    });
+  const porId = (p: ReturnType<typeof plan>, i = 0) => new Map(p.destinos[i]!.nuevos.map((n) => [n.origenId, n]));
+
+  it("semanasAnteriores: las de antes, de la más reciente hacia atrás, sin las de descarga", () => {
+    const conDescarga = [semanas[0]!, semanas[1]!, sem("sR", "2026-10-12", true), semanas[3]!];
+    expect(semanasAnteriores(conDescarga, semanas[3]!).map((s) => s.id)).toEqual(["s05", "s28"]);
+    expect(semanasAnteriores(semanas, semanas[3]!).map((s) => s.id)).toEqual(["s12", "s05", "s28"]);
+  });
+
+  it("RACHA: los rodajes de 30→35→40’ y el nado de 4→6→8 reps repiten su paso; MESETA: la bici de 90’ se copia", () => {
+    const n = porId(plan([semanas[4]!]));
+    expect(n.get("lun")).toMatchObject({ titulo: "Carrera\n45'Z1", duracionPedidaS: 2700, motivoDelTexto: "racha", porQue: "racha" });
+    expect(n.get("vie")).toMatchObject({ titulo: "Carrera\n45'Z1", porQue: "racha" });
+    expect(n.get("nado")).toMatchObject({ titulo: nado(10), motivoDelTexto: "racha", porQue: "racha", distanciaPedidaM: 3500 });
+    expect(n.get("mar")).toMatchObject({ titulo: "Ciclismo\n90'Z1", motivoDelTexto: "meseta", porQue: "meseta" });
+  });
+
+  it("un salto suelto no es racha: el largo de bici (+15, +25, +10) lo deciden las reglas", () => {
+    expect(porId(plan([semanas[4]!])).get("sab")).toMatchObject({
+      titulo: "Ciclismo\n180'Z1",
+      motivoDelTexto: "sube_rodaje_largo",
+      porQue: "regla",
+    });
+  });
+
+  it("la tabla dice quién lo decidió, en una palabra", () => {
+    const lineas = lineasDelDestino(plan([semanas[4]!]).destinos[0]!, () => null, new Map());
+    const de = (id: string) => lineas.find((l) => l.sourceId === id)!;
+    expect(de("vie")).toMatchObject({ motivo: "sube", porQue: "racha" });
+    expect(de("mar")).toMatchObject({ motivo: "fijado", porQue: "meseta" });
+    expect(de("sab").porQue).toBe("regla");
+  });
+
+  it("en la descarga no decide la serie (las reglas la copian igual), y sin historial deciden las reglas", () => {
+    const p = plan([semanas[4]!, semanas[5]!]);
+    expect(porId(p, 1).get("vie")).toMatchObject({ titulo: "Carrera\n40'Z1", motivoDelTexto: "descarga", porQue: "regla" });
+    const sin = porId(plan([semanas[4]!], false));
+    expect(sin.get("vie")).toMatchObject({ titulo: "Carrera\n40'Z1", motivoDelTexto: "rodaje_corto", porQue: "regla" });
   });
 });

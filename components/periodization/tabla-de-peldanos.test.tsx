@@ -93,6 +93,18 @@ describe("TablaDePeldanos · huecos del plan del grupo", () => {
     expect(within(sinSelector[1]!).getByText("Fuerza A")).toBeTruthy()
   })
 
+  it("un texto con «Progresar» dice en una palabra quién lo decidió (meseta, racha, regla), no «fijado»", () => {
+    const TEXTOS = [
+      linea({ sourceId: "t-meseta", motivo: "fijado", workoutId: null, escalera: null, titulo: "Ciclismo 90'Z1", porQue: "meseta" }),
+      linea({ sourceId: "t-racha", motivo: "sube", workoutId: null, escalera: null, titulo: "Carrera 45'Z1", porQue: "racha" }),
+      linea({ sourceId: "t-regla", motivo: "sube", workoutId: null, escalera: null, titulo: "Ciclismo 180'Z1", porQue: "regla" }),
+    ]
+    render(<TablaDePeldanos semana="s2" lineas={TEXTOS} escaleras={ESCALERAS} deshabilitado={false} onElegir={vi.fn()} />)
+    const filas = screen.getAllByTestId("linea-sin-selector")
+    expect(filas.map((f) => within(f).getByText(/^(meseta|racha|regla)$/).textContent)).toEqual(["meseta", "racha", "regla"])
+    expect(screen.queryByText("fijado")).toBeNull()
+  })
+
   it("un peldaño de máquina se elige a mano, marcado; sin «Escribir otro» si quien la monta no lo ofrece", () => {
     const onElegir = vi.fn()
     render(<TablaDePeldanos semana="s2" lineas={HUECOS} escaleras={ESCALERAS} deshabilitado={false} onElegir={onElegir} />)

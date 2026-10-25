@@ -1,0 +1,110 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  emparejarSemanas,
+  moldeDe,
+  pasoQueToca,
+  progresarPorTendencia,
+  serieDeLaSesion,
+  techoDe,
+  TECHO_MEDIDO,
+  type SesionDeTexto,
+} from "./progresar-por-tendencia";
+
+const ses = (id: string, disciplina: string, dia: number, texto: string): SesionDeTexto => ({ id, disciplina, dia, texto });
+
+describe("moldeDe", () => {
+  it("dos textos que solo mueven números tienen el mismo molde", () => {
+    expect(moldeDe("4x15' faciles.").clave).toBe(moldeDe("4x17’ faciles.").clave);
+    expect(moldeDe("4x15' faciles.").numeros.map((n) => n.valor)).toEqual([4, 900]);
+  });
+  it("la zona y el reparto de un prog no son números del molde", () => {
+    expect(moldeDe("6x50/10\" PROG 1-3 Z2").numeros.map((n) => n.texto)).toEqual(["6", "50", '10"']);
+  });
+  it("otra FORMA es otro molde", () => {
+    expect(moldeDe("16'Z1 8x1'Z5/1'Z1 10'Z1").clave).not.toBe(moldeDe("16'Z1 4x1'Z5/1'Z1/1'Z6/1'Z1 10'Z1").clave);
+  });
+});
+
+describe("emparejarSemanas", () => {
+  it("empareja por molde y disciplina, el día más cerca, uno con uno", () => {
+    const n = [ses("a", "carrera", 1, "40'Z1"), ses("b", "carrera", 5, "40'Z1"), ses("c", "carrera", 7, "65'Z1")];
+    const n1 = [ses("x", "carrera", 1, "35'Z1"), ses("y", "carrera", 5, "35'Z1"), ses("z", "carrera", 6, "60'Z1")];
+    expect(emparejarSemanas(n, n1)).toEqual(new Map([["a", "x"], ["b", "y"], ["c", "z"]]));
+  });
+  it("un rodaje de 30’ no es el de 60’ aunque firmen igual; ni la bici es la carrera", () => {
+    expect(emparejarSemanas([ses("a", "carrera", 6, "60'Z1")], [ses("x", "carrera", 5, "30'Z1")]).size).toBe(0);
+    expect(emparejarSemanas([ses("a", "carrera", 2, "90'Z1")], [ses("x", "ciclismo", 2, "90'Z1")]).size).toBe(0);
+  });
+});
+
+describe("serieDeLaSesion", () => {
+  it("sigue la sesión hacia atrás mientras tenga pareja", () => {
+    const semanas = [
+      [ses("n", "ciclismo", 4, "4x22' faciles.")],
+      [ses("n1", "ciclismo", 4, "4x20' faciles.")],
+      [ses("n2", "ciclismo", 4, "4x17' faciles.")],
+      [ses("n3", "ciclismo", 4, "3x15' Z2")],
+    ];
+    expect(serieDeLaSesion("n", semanas)).toEqual(["4x17' faciles.", "4x20' faciles.", "4x22' faciles."]);
+  });
+});
+
+describe("pasoQueToca", () => {
+  it("meseta: el último paso fue ninguno", () => expect(pasoQueToca([[2], [0]], 2)).toEqual([0]));
+  it("racha: los dos últimos pasos iguales", () => expect(pasoQueToca([[0], [300], [300]], 2)).toEqual([300]));
+  it("un salto suelto no decide", () => {
+    expect(pasoQueToca([[0], [300]], 2)).toBeNull();
+    expect(pasoQueToca([[120], [180], [120]], 2)).toBeNull();
+  });
+});
+
+describe("techoDe (medido)", () => {
+  it("una sesión corta sube más en proporción que una larga", () => {
+    expect(techoDe("carrera", 2400)).toBe(TECHO_MEDIDO.carrera.corta);
+    expect(techoDe("carrera", 3900)).toBe(TECHO_MEDIDO.carrera.larga);
+    expect(techoDe("ciclismo", 10200)).toBe(TECHO_MEDIDO.ciclismo.larga);
+    expect(techoDe("natacion", 3000)).toBe(TECHO_MEDIDO.natacion.corta);
+  });
+});
+
+describe("progresarPorTendencia", () => {
+  const base = { pasos: 1, descarga: false } as const;
+
+  it("MESETA: lo dejó igual la semana pasada → se copia igual", () => {
+    const r = progresarPorTendencia({ ...base, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo", duracionS: 5400 });
+    expect(r).toEqual({ texto: "90'Z1", cambia: false, motivo: "meseta", duracionS: 5400, distanciaM: null });
+  });
+
+  it("RACHA: +5’ dos semanas seguidas → otros +5’ (dentro de su techo de corta, +20 %)", () => {
+    const r = progresarPorTendencia({ ...base, serie: ["30'Z1", "35'Z1", "40'Z1"], disciplina: "carrera", duracionS: 2400, distanciaM: 8738 });
+    expect(r).toMatchObject({ texto: "45'Z1", cambia: true, motivo: "racha", duracionS: 2700 });
+    expect(r!.distanciaM).toBe(9830);
+  });
+
+  it("RACHA en natación: +2 reps en las tres series (3000 → 3500 m, +16,7 %: cabe en su techo del +17 %)", () => {
+    const t = (n: number) => `4x150/10" pa AL Z1 2x ${n}x75/10" 25Z1-25PN ESP-25Z1 ${n}x25/10" PROG 1-4 -------- 2x ${n}x25/30" SUB OND 200z1 respc3/c5`;
+    const r = progresarPorTendencia({ ...base, serie: [t(4), t(6), t(8)], disciplina: "natacion", distanciaM: 3000 });
+    expect(r).toMatchObject({ texto: t(10), motivo: "racha", distanciaM: 3500 });
+  });
+
+  it("el techo recorta en su grano y, si no cabe, en el minuto entero", () => {
+    // 60→65→70’ en carrera larga (techo +10 %): 75’ es +7 %, cabe.
+    expect(progresarPorTendencia({ ...base, serie: ["60'Z1", "65'Z1", "70'Z1"], disciplina: "carrera" })!.texto).toBe("75'Z1");
+    // 40→60→80’ (+20’) en carrera larga: 100’ no cabe; en 5’ el mayor que cabe es 85’ (+6 %)… y 88’ en el minuto ya no: gana el grano.
+    expect(progresarPorTendencia({ ...base, serie: ["40'Z1", "60'Z1", "80'Z1"], disciplina: "carrera", parametros: { maxRatioDeEmparejar: 3 } })!.texto).toBe("85'Z1");
+  });
+
+  it("varias semanas de carga: la racha se repite cada semana", () => {
+    expect(progresarPorTendencia({ ...base, pasos: 2, serie: ["150'Z1", "165'Z1", "180'Z1"], disciplina: "ciclismo" })!.texto).toBe("210'Z1");
+  });
+
+  it("no decide: un salto suelto, sin semana anterior, otra forma, descarga, cero pasos, una racha que baja", () => {
+    expect(progresarPorTendencia({ ...base, serie: ["30'Z1", "40'Z1"], disciplina: "carrera" })).toBeNull();
+    expect(progresarPorTendencia({ ...base, serie: ["40'Z1"], disciplina: "carrera" })).toBeNull();
+    expect(progresarPorTendencia({ ...base, serie: ["8x1'Z5/1'Z1", "4x1'Z5/1'Z1/1'Z6/1'Z1"], disciplina: "carrera" })).toBeNull();
+    expect(progresarPorTendencia({ ...base, descarga: true, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
+    expect(progresarPorTendencia({ ...base, pasos: 0, serie: ["90'Z1", "90'Z1"], disciplina: "ciclismo" })).toBeNull();
+    expect(progresarPorTendencia({ ...base, serie: ["50'Z1", "45'Z1", "40'Z1"], disciplina: "carrera" })).toBeNull();
+  });
+});

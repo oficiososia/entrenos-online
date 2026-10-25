@@ -323,6 +323,11 @@ export interface LineaDeProyeccion {
   escalera: string | null;
   /** Lo que se escribe cuando NO es un peldaño: la dosis de fuerza o su texto. */
   titulo: string | null;
+  /**
+   * Un texto del plan del grupo con «Progresar»: quién lo decidió (su serie,
+   * progresar-por-tendencia.ts, o las reglas). Ausente = no aplica.
+   */
+  porQue?: "meseta" | "racha" | "regla";
 }
 
 /** Un peldaño de su nivel, tal y como lo ofrece el selector. */

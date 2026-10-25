@@ -91,6 +91,8 @@ function diaCorto(fecha: string): string {
 
 /** Etiqueta corta de por qué una casilla se queda donde está. */
 function marcaDelMotivo(l: LineaDeProyeccion): string | null {
+  // Un texto del grupo con «Progresar»: quién lo decidió (meseta, racha, regla).
+  if (l.porQue) return l.porQue;
   if (l.motivo === "repite_fin_de_escalera") return "último";
   if (l.motivo === "repite_por_diseno") return "único";
   if (l.motivo === "repite_sin_suyos") return "sin tuyos";

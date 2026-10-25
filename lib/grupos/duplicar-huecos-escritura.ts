@@ -57,6 +57,7 @@ import {
   planDeDuplicarHuecos,
   progresionPorOrdenDelGrupo,
   seEligePeldano,
+  semanasAnteriores,
   semanasSiguientes,
   type EleccionesDelGrupo,
   type PlanDeDuplicado,
@@ -257,7 +258,20 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
       textos = leido.data.textos;
     }
     const enlaces = enlacesDeLosTextos({ huecos: delOrigen, index, textos, discIdPorCodigo, nByLevelId });
-    progresarTexto = progresionDeTextosDelGrupo({ semanas, origen, enlaces, progresion });
+
+    // SU SERIE: los huecos de las semanas anteriores del plan (sin las de
+    // descarga), con los que cada texto busca cómo lo venía progresando él.
+    const anteriores = semanasAnteriores(semanas, origen);
+    const historial = new Map<string, HuecoDelGrupo[]>();
+    if (anteriores.length > 0) {
+      const aRes = await leerHuecosDelGrupo(supabase, (q) => q.in("microcycle_id", anteriores.map((s) => s.id)).is("borrado_en", null));
+      if (aRes.error) return fallo(aRes.error, "leer las semanas anteriores");
+      for (const r of (aRes.data ?? []) as Array<Parameters<typeof aHueco>[0]>) {
+        const h = aHueco(r, weekStartPorSemana);
+        if (h && !h.borrado) historial.set(h.microcycleId, [...(historial.get(h.microcycleId) ?? []), h]);
+      }
+    }
+    progresarTexto = progresionDeTextosDelGrupo({ semanas, origen, enlaces, progresion, huecosDelOrigen: delOrigen, historial });
   }
 
   return {

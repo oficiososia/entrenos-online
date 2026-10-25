@@ -34,6 +34,12 @@
  *   (`progresionDeTextosDelGrupo` → `progresarTexto`, progresar-texto.ts: los
  *   rodajes Z1 largos ~+8 % en su grano, los cortos igual, lo demás por la palanca de
  *   su deporte). Siguen fijados: el mismo para todos, como el de origen.
+ *   ANTES de esas reglas manda SU SERIE (decisión del entrenador, 25-oct-2026,
+ *   «meseta + techo medido»; `progresarPorTendencia`, progresar-por-tendencia.ts):
+ *   el mismo texto en las semanas anteriores del plan. Si la semana pasada lo
+ *   dejó igual, se copia igual (MESETA); si sus dos últimos pasos fueron el
+ *   mismo, se repite (RACHA, dentro de su techo medido). Cada copia de texto
+ *   dice por qué acaba como acaba (`porQue`: «meseta», «racha» o «regla»).
  * · EL BLOQUE SE MOLDEA EN LA VISTA PREVIA, como en el plan de un atleta: cada
  *   semana × hueco con escalera se puede cambiar por otro peldaño de SU nivel
  *   (`elecciones`, en la MISMA tabla, `TablaDePeldanos`); lo que elige manda en
@@ -68,6 +74,7 @@ import {
   type ParametrosDelTexto,
   type PeldanoConTexto,
 } from "@/lib/periodization/progresar-texto";
+import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type SesionDeTexto } from "@/lib/periodization/progresar-por-tendencia";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import { escaleraDe, type HuecoDelGrupo } from "./hueco";
@@ -117,7 +124,7 @@ export type CambioDeTexto =
       titulo: string;
       duracionPedidaS: number | null;
       distanciaPedidaM: number | null;
-      motivo: MotivoDelTexto;
+      motivo: MotivoDelTexto | MotivoDeTendencia;
       cambia: boolean;
     }
   | {
@@ -178,8 +185,18 @@ export interface HuecoNuevoDeCopia {
   tipoSesion?: TipoDeSesion | null;
   /** Por qué lleva ese peldaño (la política); null = no se le preguntó (fijado, sin escalera, sin «Progresar»). */
   motivo: EstadoDelPeldano | null;
-  /** Un hueco de TEXTO con «Progresar»: por qué su texto acaba como acaba (`progresarTexto`); null = no se le preguntó. */
-  motivoDelTexto?: MotivoDelTexto | null;
+  /** Un hueco de TEXTO con «Progresar»: por qué su texto acaba como acaba (su serie o `progresarTexto`); null = no se le preguntó. */
+  motivoDelTexto?: MotivoDelTexto | MotivoDeTendencia | null;
+  /** Un hueco de TEXTO con «Progresar»: quién lo decidió, en una palabra (la vista previa); null = no se le preguntó. */
+  porQue?: PorQueDelTexto | null;
+}
+
+/** Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha) o las reglas. */
+export type PorQueDelTexto = "meseta" | "racha" | "regla";
+
+/** La palabra de la vista previa para lo que decidió «Progresar» con un hueco de texto. PURA. */
+export function porQueDelCambio(c: CambioDeTexto): PorQueDelTexto {
+  return c.tipo === "texto" && (c.motivo === "meseta" || c.motivo === "racha") ? c.motivo : "regla";
 }
 
 export type EstadoDelDestino =
@@ -338,7 +355,8 @@ export function planDeDuplicarHuecos(args: {
       let duracionPedidaS = h.duracionPedidaS ?? null;
       let distanciaPedidaM = h.distanciaPedidaM ?? null;
       let motivo: EstadoDelPeldano | null = null;
-      let motivoDelTexto: MotivoDelTexto | null = null;
+      let motivoDelTexto: MotivoDelTexto | MotivoDeTendencia | null = null;
+      let porQue: PorQueDelTexto | null = null;
       // ── EL ENCHUFE DE LA PROGRESIÓN ── (solo huecos con escalera, sin fijar)
       if (args.elegirPeldano && seEligePeldano(h)) {
         const r = args.elegirPeldano(h, destino);
@@ -358,6 +376,7 @@ export function planDeDuplicarHuecos(args: {
       } else if (args.progresarTexto && esHuecoDeTexto(h)) {
         // ── Y EL DE LOS TEXTOS ── (los de TrainingPeaks: enlazar o subir el texto)
         const c = args.progresarTexto(h, destino);
+        porQue = c ? porQueDelCambio(c) : null;
         if (c?.tipo === "enlazado") {
           familyId = c.familyId;
           peldano = c.peldano;
@@ -399,6 +418,7 @@ export function planDeDuplicarHuecos(args: {
         tipoSesion: h.tipoSesion ?? null,
         motivo,
         motivoDelTexto,
+        porQue,
       });
     }
     return {
@@ -618,6 +638,7 @@ export function lineasDelDestino(
       workoutId: n.workoutId,
       escalera,
       titulo: escalera == null ? (texto ?? n.titulo) : null,
+      ...(n.porQue ? { porQue: n.porQue } : {}),
     };
   });
 }
@@ -625,7 +646,12 @@ export function lineasDelDestino(
 /** ¿Un hueco fijado (de texto, o enlazado) cuya copia sube? La tabla lo enseña sin la marca «fijado». */
 function subeElFijado(n: Pick<HuecoNuevoDeCopia, "fijado" | "motivo" | "motivoDelTexto">): boolean {
   if (!n.fijado) return false;
-  return n.motivoDelTexto === "sube_rodaje_largo" || n.motivoDelTexto === "sube_palanca" || n.motivo === "sube";
+  return (
+    n.motivoDelTexto === "sube_rodaje_largo" ||
+    n.motivoDelTexto === "sube_palanca" ||
+    n.motivoDelTexto === "racha" ||
+    n.motivo === "sube"
+  );
 }
 
 /* -------------------------------------------------------------------------- */
@@ -737,7 +763,11 @@ export function enlacesDeLosTextos(args: {
 }
 
 /**
- * La progresión de los huecos de TEXTO del grupo: si el hueco ENLAZA con un
+ * La progresión de los huecos de TEXTO del grupo. Primero SU SERIE
+ * (`progresarPorTendencia`): el mismo texto en las semanas anteriores del plan
+ * (`historial`, sin las de descarga; emparejado con `serieDeLaSesion` entre
+ * TODOS los huecos de texto de cada semana) — meseta o racha deciden y las
+ * reglas no se miran. Si su serie no decide: si el hueco ENLAZA con un
  * peldaño suyo (`enlaces`), sube por su escalera con la MISMA política que los
  * demás (`progresion.elegirPeldano`, sobre un hueco con ese peldaño); si no,
  * sube el texto (`progresarTexto`: rodaje largo ~+8 %, la palanca de su
@@ -750,12 +780,41 @@ export function progresionDeTextosDelGrupo(args: {
   enlaces?: ReadonlyMap<string, EnlaceDeTexto>;
   progresion?: Pick<ReturnType<typeof progresionPorOrdenDelGrupo>, "elegirPeldano" | "referenciaEnPeldano">;
   parametros?: Partial<ParametrosDelTexto>;
+  /** Los huecos VIVOS de la semana origen (con los de texto se empareja la serie). Sin ellos, no hay serie. */
+  huecosDelOrigen?: readonly HuecoDelGrupo[];
+  /** Los huecos VIVOS de las semanas ANTERIORES del plan, por id de semana (`semanasAnteriores`). */
+  historial?: ReadonlyMap<string, readonly HuecoDelGrupo[]>;
 }): ProgresarTextoDelHueco {
   const plan = planParaContarPasos(args.semanas);
+  const series = seriesDeLosTextos(args);
   return (h, destino) => {
     if (!esHuecoDeTexto(h)) return null;
     const disciplina = disciplinaDeTexto(h);
     if (!disciplina) return null;
+    const pasos = pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart);
+    const libre = partirLibre(h.titulo!);
+    // ── SU SERIE, antes que las reglas ──
+    const serie = series.get(h.id);
+    if (serie) {
+      const t = progresarPorTendencia({
+        serie,
+        disciplina,
+        pasos,
+        descarga: destino.descarga === true,
+        duracionS: h.duracionPedidaS ?? null,
+        distanciaM: h.distanciaPedidaM ?? null,
+      });
+      if (t) {
+        return {
+          tipo: "texto",
+          titulo: t.cambia ? libre.volver(t.texto) : h.titulo!,
+          duracionPedidaS: t.duracionS,
+          distanciaPedidaM: t.distanciaM,
+          motivo: t.motivo,
+          cambia: t.cambia,
+        };
+      }
+    }
     const enlace = args.enlaces?.get(h.id);
     if (enlace && args.progresion) {
       const conPeldano: HuecoDelGrupo = { ...h, id: `${h.id}#texto`, ...enlace, fijado: false };
@@ -774,11 +833,10 @@ export function progresionDeTextosDelGrupo(args: {
         };
       }
     }
-    const libre = partirLibre(h.titulo!);
     const r = progresarTexto({
       texto: libre.cuerpo,
       disciplina,
-      pasos: pasosRelativosDesdeLaBase(plan, args.origen.weekStart, destino.weekStart),
+      pasos,
       descarga: destino.descarga === true,
       fase: destino.fase ?? "base",
       duracionS: h.duracionPedidaS ?? null,
@@ -794,6 +852,49 @@ export function progresionDeTextosDelGrupo(args: {
       cambia: r.cambia,
     };
   };
+}
+
+/**
+ * Las semanas ANTERIORES a `origen` cuyos huecos lee su serie: hasta `cuantas`,
+ * de la más reciente hacia atrás, saltando las de descarga (su paso de carga no
+ * se mide contra una descarga). PURA.
+ */
+export function semanasAnteriores<S extends SemanaDelPlanDelGrupo>(
+  semanas: readonly S[],
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">,
+  cuantas = 3,
+): S[] {
+  return [...semanas]
+    .filter((s) => s.weekStart < origen.weekStart && s.descarga !== true)
+    .sort((a, b) => b.weekStart.localeCompare(a.weekStart))
+    .slice(0, cuantas);
+}
+
+/** Un hueco de texto como sesión de su serie (su cuerpo, sin la cabecera del Libre). */
+function sesionDeTexto(h: HuecoDelGrupo): SesionDeTexto | null {
+  if (!esHuecoDeTexto(h) || !disciplinaDeTexto(h)) return null;
+  const cuerpo = partirLibre(h.titulo!).cuerpo.trim();
+  return cuerpo ? { id: h.id, disciplina: h.disciplina, dia: h.dia, texto: cuerpo } : null;
+}
+
+/** La serie de cada hueco de texto del origen (id → sus cuerpos, del más antiguo al suyo). PURA. */
+function seriesDeLosTextos(args: {
+  semanas: readonly SemanaDelPlanDelGrupo[];
+  origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
+  huecosDelOrigen?: readonly HuecoDelGrupo[];
+  historial?: ReadonlyMap<string, readonly HuecoDelGrupo[]>;
+}): Map<string, string[]> {
+  const out = new Map<string, string[]>();
+  if (!args.huecosDelOrigen || !args.historial) return out;
+  const deLaSemana = (hs: readonly HuecoDelGrupo[]) =>
+    hs.filter((h) => !h.borrado).flatMap((h) => sesionDeTexto(h) ?? []);
+  const semanas: SesionDeTexto[][] = [deLaSemana(args.huecosDelOrigen)];
+  for (const s of semanasAnteriores(args.semanas, args.origen)) semanas.push(deLaSemana(args.historial.get(s.id) ?? []));
+  for (const s of semanas[0]!) {
+    const serie = serieDeLaSesion(s.id, semanas);
+    if (serie.length >= 2) out.set(s.id, serie);
+  }
+  return out;
 }
 
 /**
