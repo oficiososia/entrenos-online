@@ -886,16 +886,21 @@ const SLASH_REST_CON_MARCA_RE = new RegExp(
  * `2x300/10 MAT CRUZ`. Hasta ese día el número desnudo se leía como METROS de
  * descanso (`parseRecoveryValue`, la regla de carrera), y 2×200 medía 420.
  *
- * Candados: solo en natación, solo detrás de una DISTANCIA (con `'`/`"` en el
- * esfuerzo es otra cosa), sin zona pegada (`25 SUB/50Z1` es un tramo de 50 en
- * Z1, no un descanso) y solo con DOS cifras entre 10 y 60 — lo que dictó. Un
- * `/1` (¿un minuto?), un `/5` o un `/102` (su `/10"` con la tecla de al lado)
- * no están dictados: siguen como estaban. Devuelve los segundos o null.
+ * El 2026-10-25 lo amplió a cualquier número: *«`/5`, `/1` y en general `/N`
+ * sin comillas tras una distancia de nado = N SEGUNDOS de descanso»* — hasta
+ * ese día `8x50/5` medía 5 METROS de descanso.
+ *
+ * Candados: solo en natación (en carrera `/200` sigue siendo metros), solo
+ * detrás de una DISTANCIA (con `'`/`"` en el esfuerzo es otra cosa), sin zona
+ * pegada (`25 SUB/50Z1` es un tramo de 50 en Z1, no un descanso) y solo entre
+ * 1 y 90 segundos, lo razonable para un descanso dentro del agua: un `/102`
+ * (su `/10"` con la tecla de al lado) o un `/100` no son segundos y siguen
+ * como estaban. Devuelve los segundos o null.
  */
 function descansoDesnudoDeNado(valor: string): number | null {
-  if (!/^\d{2}$/.test(valor.trim())) return null
+  if (!/^\d{1,2}$/.test(valor.trim())) return null
   const n = Number(valor)
-  return n >= 10 && n <= 60 ? n : null
+  return n >= 1 && n <= 90 ? n : null
 }
 
 function extractSlashRest(
@@ -920,8 +925,18 @@ function extractSlashRest(
   const effortHasZone = /p?\s*z\s*[1-8]\s*$/i.test(m[1]!)
   const trailingZone = m[3] ?? m[4] ?? ""
   const zoneBelongsToRest = effortHasZone && trailingZone !== ""
+  /* Para el `/N` en segundos, nada de zona detrás, ni pegada (`25 SUB/50Z1`
+     es un tramo) ni suelta (`12x75/25 Z1`, junto a `6x200/100Z1`, es una
+     recuperación de 25 m en Z1). Y la cifra de delante tiene que ser una
+     DISTANCIA, no la de una sigla (`RESP C3/5`, `C3-C5 / 1 Z1` son
+     respiraciones). */
+  // La letra pegada delante de la cifra: la `x` de las repeticiones (`8x50`) no cuenta.
+  const cifraDeSigla = /(?<![A-Za-zÑñ])[A-WYZa-wyzÑñ]\d+\D*$/.test(fragment.slice(0, m.index! + m[1]!.length))
   const segundos =
-    ctx.discipline === "natacion" && trailingZone === "" && !/['"]/.test(m[1]!)
+    ctx.discipline === "natacion" &&
+    trailingZone === "" &&
+    !cifraDeSigla &&
+    !/['"]/.test(m[1]!)
       ? descansoDesnudoDeNado(m[2]!)
       : null
   const rest =
@@ -1618,12 +1633,12 @@ function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
  * — y el volumen del bloque sigue siendo, exactamente, reps × distancia. Ni un
  * metro de más ni de menos, que es la regla de la pasada anterior.
  *
- * DOS COMPLETADOS DICTADOS (2026-10-24), que mantienen esa medida exacta: el
- * desglose que suma la MITAD se repite hasta completar la repetición
- * (`4/ 25 PN 25 Z1` en un 100 = (25 PN + 25 Z1) ×2), y el que no llega y no es
- * la mitad lleva el RESTO en Z1 (`25 SUB/50Z1` en un 100 = + 25 Z1). Solo si se
- * han leído todos sus números y trozos; y si cabe un número exacto de veces
- * que no es dos (un tercio, un cuarto) no se completa: no está dictado.
+ * DOS COMPLETADOS DICTADOS, que mantienen esa medida exacta: el desglose que
+ * cabe un número EXACTO de veces se repite hasta completar la repetición (la
+ * mitad el 2026-10-24: `4/ 25 PN 25 Z1` en un 100 = (25 PN + 25 Z1) ×2; el
+ * tercio, el cuarto… el 2026-10-25: `25 PMD - 75 Z1` en un 300 = ×3), y el que
+ * no llega ni cabe exacto lleva el RESTO en Z1 (2026-10-24: `25 SUB/50Z1` en
+ * un 100 = + 25 Z1). Solo si se han leído todos sus números y trozos.
  *
  * Los trozos arrancan en un número de DOS O MÁS dígitos: en una piscina no hay
  * tramos de menos de 10 m, así que ese umbral (el mismo que ya usa
@@ -1702,18 +1717,20 @@ function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | 
     const cola = tapado.slice(arranques[i]!.end, hasta).replace(/[\s\-–—]+$/, "")
     if (/[-–—]\s*[^\s\-–—]/.test(cola)) return null
   }
-  /* Un desglose que cabe un número EXACTO de veces que no es dos (`25 rem -
-     25 prog` en un 200, `25 PMD - 75 Z1` en un 300): ¿se repite hasta
-     completarla, como la mitad, o el resto va en Z1? Las dos respuestas del
-     24-oct lo dejan en el aire («la mitad se repite», «lo que no es la mitad,
-     resto en Z1»). No se adivina: queda como estaba y se le pregunta. */
-  if (suma < distM && distM % suma === 0 && distM / suma > 2) return null
-  /* EL DESGLOSE QUE SUMA LA MITAD SE REPITE (dictado del entrenador,
-     2026-10-24): *«`8x100 br pa tubo (25 REM-25Z1)`: el desglose que suma la
-     mitad se REPITE dentro de la repetición hasta completarla»* — (25 REM +
-     25 Z1) ×2 = 100. Va desplegado, en orden, para que la repetición siga
-     midiendo exactamente su distancia. */
-  if (suma * 2 === distM) return [...pasos, ...pasos.map((p) => structuredClone(p))]
+  /* EL DESGLOSE QUE CABE UN NÚMERO EXACTO DE VECES SE REPITE (dictado del
+     entrenador: la mitad el 2026-10-24, *«`8x100 br pa tubo (25 REM-25Z1)`: el
+     desglose que suma la mitad se REPITE dentro de la repetición hasta
+     completarla»*; el tercio, el cuarto… el 2026-10-25, *«un desglose que cabe
+     un número EXACTO de veces en la repetición SE REPITE dentro de ella»*):
+     `(25 rem - 25 prog)` en un 200 = (25 rem + 25 prog) ×4, `25 PMD - 75 Z1` en
+     un 300 = ×3. Va desplegado, en orden, para que la repetición siga midiendo
+     exactamente su distancia. */
+  if (suma < distM && distM % suma === 0) {
+    const veces = distM / suma
+    const desplegado: Step[] = []
+    for (let v = 0; v < veces; v++) desplegado.push(...(v === 0 ? pasos : pasos.map((p) => structuredClone(p))))
+    return desplegado
+  }
   /* EL RESTO, EN Z1 (dictado del entrenador, 2026-10-24): *«un desglose que
      no completa la repetición y no es exactamente la mitad (`1- 25 SUB/50Z1`
      en un 100): el RESTO hasta la distancia de la repetición va en Z1»*. El
