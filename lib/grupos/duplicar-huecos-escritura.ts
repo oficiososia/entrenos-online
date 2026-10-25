@@ -60,6 +60,7 @@ import {
   seEligePeldano,
   semanasAnteriores,
   semanasSiguientes,
+  seriesDeLosTextos,
   type EdicionDeLaCopia,
   type EleccionesDelGrupo,
   type PlanDeDuplicado,
@@ -73,6 +74,8 @@ import { ritmoDelNado } from "./volumen-de-la-semana";
 import { MENSAJE_PLAN_PENDIENTE, type Resultado } from "./plan-del-grupo-escritura";
 import { frecuenciaDelGrupo, horasDelMapaDelGrupo, type HorasDelMapa } from "./volumen-de-la-semana-queries";
 import type { FrecuenciaHabitual } from "./volumen-de-la-semana";
+import { formaRepetida, funcionDeLaSerie, type FormaDelRepertorio } from "./forma-nueva";
+import { repertorioDelGrupo } from "./forma-nueva-queries";
 
 /** La escritura se niega: lo que se enseñó ya no es lo que se escribiría. */
 export const MENSAJE_HA_CAMBIADO = "La semana o la biblioteca han cambiado, vuelve a revisar.";
@@ -101,6 +104,8 @@ export interface PeticionDeDuplicado {
   horasDelMapa?: HorasDelMapa | null;
   /** Igual: SU reparto en sesiones (lo planificado en TP); `null` = no hay corpus. */
   frecuenciaDelGrupo?: FrecuenciaHabitual | null;
+  /** Igual: su repertorio de formas de series que hacen falta (forma-nueva-queries.ts). */
+  repertorio?: FormaDelRepertorio[] | null;
   /** Hoy ISO (inyectable en tests). */
   hoy?: string;
   /**
@@ -142,6 +147,7 @@ interface Planificado {
   /** Con «Progresar»: las horas del mapa con las que se calculó el volumen (null = sin objetivo). */
   horasDelMapa: HorasDelMapa | null;
   frecuenciaDelGrupo: FrecuenciaHabitual | null;
+  repertorio: FormaDelRepertorio[] | null;
 }
 
 /** Lee lo justo y calcula el plan. La comparten la vista previa y la escritura. */
@@ -251,6 +257,8 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
   let progresarTexto: ReturnType<typeof progresionDeTextosDelGrupo> | undefined;
   let horasDelMapa: HorasDelMapa | null = null;
   let frecuencia: FrecuenciaHabitual | null = null;
+  let repertorio: FormaDelRepertorio[] | null = null;
+  let formas: { repertorio: readonly FormaDelRepertorio[]; series: ReadonlyMap<string, readonly string[]> } | undefined;
   let duracionDe: ((workoutId: number) => number | null) | undefined;
   const elecciones: EleccionesDelGrupo = p.progresar ? eleccionesPorSemana(p.elecciones) : new Map();
   if (p.progresar) {
@@ -293,6 +301,20 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
       }
     }
     progresarTexto = progresionDeTextosDelGrupo({ semanas, origen, enlaces, progresion, huecosDelOrigen: delOrigen, historial });
+
+    // OTRA FORMA: las series que repiten forma, y su repertorio de esas disciplinas y zonas.
+    const series = seriesDeLosTextos({ semanas, origen, huecosDelOrigen: delOrigen, historial });
+    const repetidas = delOrigen.filter((h) => formaRepetida(series.get(h.id) ?? []));
+    const funciones = repetidas.flatMap((h) => {
+      const f = h.titulo ? funcionDeLaSerie(h.titulo, h.disciplina, undefined, h.distanciaPedidaM ?? null) : null;
+      return f ? [`${h.disciplina}|${f.zona}`] : [];
+    });
+    if (funciones.length > 0) {
+      const leido = p.repertorio !== undefined ? p.repertorio : await repertorioDelGrupo(supabase, grupoId, new Set(repetidas.map((h) => h.disciplina)), origen.weekStart);
+      // Solo lo de esas disciplinas y zonas: es lo que viaja al diálogo y vuelve.
+      repertorio = (leido ?? []).filter((x) => funciones.includes(`${x.disciplina}|${x.funcion.zona}`));
+      formas = { repertorio, series };
+    }
 
     // EL VOLUMEN DE LA SEMANA: las horas del mapa del grupo (las de la primera vista previa, si llegan).
     const hoy = p.hoy ?? todayIso();
@@ -343,6 +365,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
         progresarTexto,
         ediciones: edicionesPorSemana(p.ediciones),
         volumen,
+        formas,
       }),
       actualizadoDe: new Map(crudos.map((r) => [r.id, r.updated_at ?? null] as const)),
       delOrigen,
@@ -350,6 +373,7 @@ async function leerYPlanificar(supabase: SupabaseLike, p: PeticionDeDuplicado, a
       elecciones,
       horasDelMapa,
       frecuenciaDelGrupo: frecuencia,
+      repertorio,
     },
   };
 }
@@ -363,6 +387,7 @@ export interface PrevisualizacionDeHuecos extends PlanDeDuplicado {
   /** Con «Progresar»: las horas del mapa leídas (el diálogo las devuelve en las siguientes peticiones). */
   horasDelMapa?: HorasDelMapa | null;
   frecuenciaDelGrupo?: FrecuenciaHabitual | null;
+  repertorio?: FormaDelRepertorio[] | null;
 }
 
 /** Lo que haría «Duplicar», sin escribir nada. */
@@ -372,7 +397,7 @@ export async function previsualizarDuplicadoDeHuecos(
 ): Promise<Resultado<PrevisualizacionDeHuecos>> {
   const r = await leerYPlanificar(supabase, p);
   if (!r.ok) return r;
-  const { plan, progresion, delOrigen, horasDelMapa, frecuenciaDelGrupo: frecuencia } = r.data;
+  const { plan, progresion, delOrigen, horasDelMapa, frecuenciaDelGrupo: frecuencia, repertorio } = r.data;
 
   // La escalera de cada hueco que se elige (la MISMA que recorre la política)
   // y el texto de lo que va sin selector (un fijado enseña su entreno).
@@ -392,7 +417,7 @@ export async function previsualizarDuplicadoDeHuecos(
     if (d.nuevos.length === 0 && (d.fuera ?? []).length === 0) continue;
     lineas[d.microcycleId] = lineasDelDestino(d, (id) => claveDe.get(id) ?? null, leido.data.textos);
   }
-  return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras, ...(progresion ? { horasDelMapa, frecuenciaDelGrupo: frecuencia } : {}) } };
+  return { ok: true, data: { ...plan, lineas, escaleras: leido.data.escaleras, ...(progresion ? { horasDelMapa, frecuenciaDelGrupo: frecuencia, repertorio } : {}) } };
 }
 
 export interface DuplicadoHecho {

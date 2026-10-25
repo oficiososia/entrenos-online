@@ -441,7 +441,9 @@ function Editor({
             <EntrenoPorBloquesDeTexto texto={textoPrincipal} disciplina={b.disciplina} />
           </div>
 
-          {hueco.disciplina === "natacion" ? <AlternativasDelHueco grupoId={grupoId} huecoId={hueco.id} onPuesta={onCerrar} /> : null}
+          {hueco.disciplina === "natacion" || hueco.disciplina === "carrera" || hueco.disciplina === "ciclismo" ? (
+            <AlternativasDelHueco grupoId={grupoId} huecoId={hueco.id} disciplina={hueco.disciplina} onPuesta={onCerrar} />
+          ) : null}
 
           {deBiblioteca ? (
             <div className="rounded-lg border border-border p-3">

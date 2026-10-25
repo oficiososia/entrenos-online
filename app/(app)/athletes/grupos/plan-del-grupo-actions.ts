@@ -297,7 +297,8 @@ const duplicarSchema = z.object({
         semana: UUID,
         origen: z.string().min(1).max(80),
         accion: z.enum(["igual", "texto", "quitar", "poner"]),
-        titulo: z.string().min(1).max(2000).nullable().optional(),
+        // El hueco guarda como mucho 200 caracteres (su CHECK en la BD).
+        titulo: z.string().min(1).max(200).nullable().optional(),
         duracionS: DURACION_PEDIDA.nullable().optional(),
         distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
       }),
@@ -310,6 +311,24 @@ const duplicarSchema = z.object({
       z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
       z.object({ natacion: z.number().min(0).max(80).optional(), ciclismo: z.number().min(0).max(80).optional(), carrera: z.number().min(0).max(80).optional() }),
     )
+    .nullable()
+    .optional(),
+  /** Su repertorio de formas que devolvió la primera vista previa (lo vuelve a medir el servidor). */
+  repertorio: z
+    .array(
+      z.object({
+        clave: z.string().max(40),
+        origen: z.enum(["corpus", "biblioteca"]),
+        disciplina: z.string().max(20),
+        texto: z.string().min(1).max(2000),
+        duracionS: z.number().positive().max(86_400).nullable(),
+        distanciaM: z.number().positive().max(1_000_000).nullable(),
+        workoutId: z.number().int().positive().nullable(),
+        funcion: z.object({ zona: z.string().max(4), volumen: z.number().min(0), unidad: z.enum(["s", "m"]) }),
+        molde: z.string().max(2000),
+      }),
+    )
+    .max(500)
     .nullable()
     .optional(),
   /** Su reparto en sesiones que devolvió la primera vista previa. */

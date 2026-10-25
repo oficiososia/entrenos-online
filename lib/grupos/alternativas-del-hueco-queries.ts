@@ -24,6 +24,13 @@
  * con `usageTool` = `alternativas_del_hueco`), y devuelve lo que costó leído de
  * `ai_usage`. Lo demás es determinista y gratis.
  *
+ * ── CARRERA Y BICI (25-oct-2026) ────────────────────────────────────────────
+ * Las series de carrera y bici usan el MISMO mecanismo con otra fuente: las
+ * formas de SU repertorio de TP de la misma función (`alternativasDeSeries`,
+ * forma-nueva.ts: misma zona principal, volumen en zona igual o algo mayor).
+ * Lo de TP es la sesión entera y es el mismo texto para todos los niveles;
+ * «Poner esta» la deja como texto en el hueco, con su duración y distancia.
+ *
  * Quién lo llama: `app/(app)/athletes/grupos/alternativas-actions.ts`.
  */
 
@@ -67,6 +74,10 @@ import { leerNivelesDelHueco } from "./reparto-del-hueco-queries";
 import type { MiembroConNiveles } from "./reparto-del-hueco";
 import { nivelDeReferencia } from "./sugeridor-del-grupo";
 import { textosUsados, usosRecientes, type NadoDelPlan } from "./variedad-del-nado";
+import { formasNuevas, funcionDeLaSerie, moldeDelTexto } from "./forma-nueva";
+import { repertorioDelGrupo } from "./forma-nueva-queries";
+import { TITULO_MAXIMO } from "./duplicar-huecos";
+import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 
 type Db = SupabaseClient<Database>;
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -265,8 +276,10 @@ async function nivelesDeLaBiblioteca(supabase: Db, workoutIds: readonly number[]
 /* Proponer                                                                     */
 /* ========================================================================== */
 
-/** Las alternativas de su biblioteca y de las formas de swim-pro (gratis, sin IA). */
+/** Las alternativas de su biblioteca y de las formas de swim-pro (gratis, sin IA); en carrera y bici, las de su repertorio. */
 export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoId: string): Promise<Resultado<AlternativasDelHueco>> {
+  const { data: d } = await supabase.from("group_plan_slots").select("discipline").eq("id", huecoId).maybeSingle();
+  if (d && (d.discipline === "carrera" || d.discipline === "ciclismo")) return alternativasDeSeries(supabase, grupoId, huecoId);
   const ctx = await leerContextoDelNado(supabase, grupoId, huecoId);
   if (!ctx.ok) return ctx;
   const c = ctx.data;
@@ -342,6 +355,73 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
     usos: c.usos,
   });
   return { ok: true, data: { funcion, objetivo, nivel: c.nivel, miembros: c.miembros, alternativas } };
+}
+
+/**
+ * Las alternativas de una SERIE de carrera o bici: las formas de SU repertorio
+ * de TP con la misma función (`formasNuevas`), sin las que ya hizo ese día en
+ * las semanas de antes. Todas gratis, sin IA.
+ */
+export async function alternativasDeSeries(supabase: Db, grupoId: string, huecoId: string): Promise<Resultado<AlternativasDelHueco>> {
+  const { data: fila, error } = await supabase
+    .from("group_plan_slots")
+    .select("id, periodization_id, day_of_week, discipline, zone, workout_id, titulo, nivel_ref, borrado_en, distancia_pedida_m, microcycles ( week_start )")
+    .eq("id", huecoId)
+    .maybeSingle();
+  if (error || !fila) return { ok: false, error: "No he podido leer el hueco." };
+  const h = fila as FilaDelHueco & { microcycles?: unknown };
+  if (h.borrado_en) return { ok: false, error: "Ese hueco ya no está." };
+  const lunes = semanaDe(h.microcycles);
+  if (!lunes) return { ok: false, error: "No encuentro la semana del hueco." };
+  let texto = h.titulo ?? "";
+  if (h.workout_id != null) {
+    const { data: w } = await supabase.from("workouts").select("description").eq("id", h.workout_id).maybeSingle();
+    texto = w?.description ?? texto;
+  }
+  const funcion = funcionDeLaSerie(texto, h.discipline);
+  if (!funcion) return { ok: false, error: "Las alternativas son para las series: este es un rodaje." };
+  const [niveles, planRes, repertorio] = await Promise.all([
+    leerNivelesDelHueco(supabase as unknown as SupabaseLike, grupoId, null),
+    supabase
+      .from("group_plan_slots")
+      .select("titulo, day_of_week, discipline, microcycles ( week_start )")
+      .eq("periodization_id", h.periodization_id)
+      .eq("discipline", h.discipline)
+      .eq("day_of_week", h.day_of_week)
+      .is("borrado_en", null),
+    repertorioDelGrupo(supabase as unknown as SupabaseLike, grupoId, new Set([h.discipline]), lunes),
+  ]);
+  if (!niveles.ok) return niveles;
+  // Lo que hizo ese día en las semanas de antes va detrás.
+  const usadas = ((planRes.data ?? []) as Array<{ titulo: string | null; microcycles?: unknown }>)
+    .filter((x) => x.titulo && (semanaDe(x.microcycles) ?? "") < lunes)
+    .map((x) => moldeDelTexto(x.titulo!));
+  const libre = partirLibre(texto);
+  const nuevas = formasNuevas({ actual: { texto: libre.cuerpo, disciplina: h.discipline }, repertorio, usadas }).filter(
+    (a) => libre.volver(a.texto).length <= TITULO_MAXIMO,
+  );
+  const nivelesDelGrupo = niveles.data.miembros.flatMap((m) => (m.niveles[h.discipline] != null ? [m.niveles[h.discipline]!] : []));
+  return {
+    ok: true,
+    data: {
+      funcion: { zona: funcion.zona, metros: null },
+      objetivo: OBJETIVO_POR_DEFECTO,
+      nivel: h.nivel_ref ?? nivelDeReferencia(nivelesDelGrupo),
+      miembros: niveles.data.miembros,
+      alternativas: nuevas.map((a) => ({
+        clave: a.clave,
+        origen: "repertorio" as const,
+        texto: libre.volver(a.texto),
+        zona: a.funcion.zona,
+        metros: a.distanciaM,
+        workoutId: null,
+        usadaHace: null,
+        niveles: [],
+        duracionS: a.duracionS,
+        distanciaM: a.distanciaM,
+      })),
+    },
+  };
 }
 
 /** Lo que costaron las llamadas de swim-pro de este camino desde `desde` (ISO). */
@@ -455,8 +535,15 @@ function notasParaSwimPro(c: ContextoDelNado): string {
 /** Lo que hace falta para deshacer una elección. */
 export interface DeshacerAlternativa {
   huecoId: string;
-  /** El hueco como estaba. */
-  antes: { workoutId: number | null; titulo: string | null; fijado: boolean; zona: string | null };
+  /** El hueco como estaba (con lo planificado, si una forma de TP lo cambió). */
+  antes: {
+    workoutId: number | null;
+    titulo: string | null;
+    fijado: boolean;
+    zona: string | null;
+    duracionPedidaS?: number | null;
+    distanciaPedidaM?: number | null;
+  };
   /** Las colgadas escritas (raíz la primera). */
   escritas: number[];
 }
@@ -501,7 +588,14 @@ export async function elegirAlternativa(
   supabase: Db,
   grupoId: string,
   huecoId: string,
-  alt: { origen: Alternativa["origen"]; workoutId: number | null; texto: string; niveles: readonly NivelDeAlternativa[] },
+  alt: {
+    origen: Alternativa["origen"];
+    workoutId: number | null;
+    texto: string;
+    niveles: readonly NivelDeAlternativa[];
+    duracionS?: number | null;
+    distanciaM?: number | null;
+  },
 ): Promise<Resultado<DeshacerAlternativa>> {
   const { data: fila, error } = await supabase
     .from("group_plan_slots")
@@ -511,6 +605,25 @@ export async function elegirAlternativa(
   if (error || !fila) return { ok: false, error: "No he podido leer el hueco." };
   const antes = { workoutId: fila.workout_id, titulo: fila.titulo, fijado: fila.fijado, zona: fila.zone };
   const lo = supabase as unknown as SupabaseLike;
+
+  if (alt.origen === "repertorio") {
+    // Su forma de TP: el mismo texto para todos, con lo planificado de TP.
+    if (alt.texto.length > TITULO_MAXIMO) return { ok: false, error: "Ese texto no cabe en el hueco." };
+    const { data: med } = await supabase.from("group_plan_slots").select("duracion_pedida_s, distancia_pedida_m").eq("id", huecoId).maybeSingle();
+    const conMedida = {
+      ...antes,
+      duracionPedidaS: med?.duracion_pedida_s ?? null,
+      distanciaPedidaM: med?.distancia_pedida_m != null ? Number(med.distancia_pedida_m) : null,
+    };
+    const r = await cambiarHueco(lo, huecoId, {
+      sinEntreno: true,
+      titulo: alt.texto,
+      ...(alt.duracionS !== undefined ? { duracionPedidaS: alt.duracionS } : {}),
+      ...(alt.distanciaM !== undefined ? { distanciaPedidaM: alt.distanciaM } : {}),
+    });
+    if (!r.ok) return r;
+    return { ok: true, data: { huecoId, antes: conMedida, escritas: [] } };
+  }
 
   if (alt.origen === "biblioteca") {
     if (alt.workoutId == null) return { ok: false, error: "Falta el entreno." };
@@ -591,7 +704,12 @@ export async function deshacerAlternativa(supabase: Db, d: DeshacerAlternativa):
   const r =
     d.antes.workoutId != null
       ? await cambiarHueco(lo, d.huecoId, { workoutId: d.antes.workoutId, fijado: d.antes.fijado })
-      : await cambiarHueco(lo, d.huecoId, { sinEntreno: true, titulo: d.antes.titulo ?? "Natación" });
+      : await cambiarHueco(lo, d.huecoId, {
+          sinEntreno: true,
+          titulo: d.antes.titulo ?? "Natación",
+          ...(d.antes.duracionPedidaS !== undefined ? { duracionPedidaS: d.antes.duracionPedidaS } : {}),
+          ...(d.antes.distanciaPedidaM !== undefined ? { distanciaPedidaM: d.antes.distanciaPedidaM } : {}),
+        });
   if (!r.ok) return r;
   if (d.antes.workoutId == null) {
     // Un hueco de texto vuelve como estaba: su zona y fijado (sinEntreno los suelta).

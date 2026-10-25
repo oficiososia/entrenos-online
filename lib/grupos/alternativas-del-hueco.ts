@@ -45,7 +45,8 @@ export const ALTERNATIVAS_MAXIMAS = 4;
 /** ⚠️ PARÁMETRO — cuántas, como mucho, salen de su biblioteca (deja sitio a otras formas). */
 export const DE_LA_BIBLIOTECA_MAXIMAS = 2;
 
-export type OrigenDeAlternativa = "biblioteca" | "forma" | "swim-pro";
+/** «repertorio»: una forma de SU repertorio de TP (forma-nueva.ts), para las series de carrera y bici. */
+export type OrigenDeAlternativa = "biblioteca" | "forma" | "swim-pro" | "repertorio";
 
 /** Lo que le toca a un nivel con una alternativa (null = la cadena no lo baja a ese nivel). */
 export interface NivelDeAlternativa {
@@ -70,6 +71,9 @@ export interface Alternativa {
   niveles: NivelDeAlternativa[];
   /** Lo que costó (solo swim-pro con IA). */
   costeUsd?: number | null;
+  /** Lo planificado (solo «repertorio»: lo de TP); se pone con el texto. */
+  duracionS?: number | null;
+  distanciaM?: number | null;
 }
 
 /** La función del nado del hueco: lo que las alternativas no pueden cambiar. */

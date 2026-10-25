@@ -345,6 +345,8 @@ export interface LineaDeProyeccion {
   fuera?: boolean;
   /** Una sesión que la semana no tenía (la propuesta de volumen): se acepta o se quita. */
   nueva?: boolean;
+  /** Otras formas que se le ofrecen (y la vieja progresada): elegir una es editarla con lo suyo. */
+  alternativas?: Array<{ clave: string; origen: "corpus" | "biblioteca" | "progresada"; titulo: string; duracionS: number | null; distanciaM: number | null }>;
 }
 
 /** Un peldaño de su nivel, tal y como lo ofrece el selector. */

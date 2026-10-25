@@ -48,9 +48,11 @@ export async function proponerConSwimProAction(grupoId: string, huecoId: string,
 }
 
 const elegidaSchema = z.object({
-  origen: z.enum(["biblioteca", "forma", "swim-pro"]),
+  origen: z.enum(["biblioteca", "forma", "swim-pro", "repertorio"]),
   workoutId: z.number().int().positive().nullable(),
   texto: z.string().min(1).max(2000),
+  duracionS: z.number().int().positive().max(86_400).nullable().optional(),
+  distanciaM: z.number().positive().max(1_000_000).nullable().optional(),
   niveles: z.array(z.object({ nivel: z.number().int().min(1).max(10), texto: z.string().max(2000).nullable() })).max(10),
 });
 
@@ -76,6 +78,8 @@ const deshacerSchema = z.object({
     titulo: z.string().nullable(),
     fijado: z.boolean(),
     zona: z.string().nullable(),
+    duracionPedidaS: z.number().int().positive().max(86_400).nullable().optional(),
+    distanciaPedidaM: z.number().positive().max(1_000_000).nullable().optional(),
   }),
   escritas: z.array(z.number().int().positive()).max(10),
 });

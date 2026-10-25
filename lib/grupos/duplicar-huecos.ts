@@ -56,6 +56,11 @@
  *   progresión hueco a hueco no llega (o se pasa, en la descarga), se propone
  *   cómo cerrarlo: una sesión NUEVA hermana, o subir / bajar los rodajes, o
  *   quitar una suave. Va entre la progresión y lo que él edita.
+ * · OTRA FORMA (con «Progresar», `formas`): un hueco de texto de SERIES que
+ *   lleva 2 semanas o más con la misma forma propone por defecto otra de su
+ *   repertorio (forma-nueva.ts: misma disciplina, función y zona principal,
+ *   volumen en zona igual o algo mayor); la vieja progresada y las otras
+ *   quedan como alternativas en la vista previa (`alternativas`).
  *
  * Lo prueba `duplicar-huecos.test.ts` (y la escritura, contra un Postgres en
  * memoria, `duplicar-huecos-escritura.test.ts`).
@@ -89,6 +94,7 @@ import { progresarPorTendencia, serieDeLaSesion, type MotivoDeTendencia, type Se
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import type { DisciplineCode } from "@/lib/workouts/parser";
 import type { AjustesPorNivel } from "./ajustes-por-nivel";
+import { formaRepetida, formasNuevas, moldeDelTexto, type FormaDelRepertorio } from "./forma-nueva";
 import {
   sesionDelVolumen,
   volumenDeLaSemana,
@@ -217,6 +223,17 @@ export interface HuecoNuevoDeCopia {
   nueva?: boolean;
   /** La propuesta de volumen la deja fuera (una descarga quita una suave): entra solo con «Poner». */
   fueraPorVolumen?: boolean;
+  /** Las formas que se le ofrecen (otra forma de su repertorio, y la vieja progresada); ausente = ninguna. */
+  alternativas?: AlternativaDeLaCopia[];
+}
+
+/** Una alternativa de una copia en la vista previa: elegirla es una edición «texto» con lo suyo. */
+export interface AlternativaDeLaCopia {
+  clave: string;
+  origen: "corpus" | "biblioteca" | "progresada";
+  titulo: string;
+  duracionS: number | null;
+  distanciaM: number | null;
 }
 
 /** Lo que él hace con una copia en la vista previa. */
@@ -298,6 +315,9 @@ export function aplicarEdicion(n: HuecoNuevoDeCopia, h: HuecoDelGrupo, e: Edicio
     editado: "texto",
   };
 }
+
+/** El largo máximo del texto de un hueco (`group_plan_slots_titulo_check`, 200 caracteres en la BD). */
+export const TITULO_MAXIMO = 200;
 
 /**
  * Quién decide un hueco de texto con «Progresar»: su serie (meseta, racha),
@@ -429,6 +449,11 @@ export function planDeDuplicarHuecos(args: {
     frecuencia?: FrecuenciaHabitual | null;
     parametros?: Partial<ParametrosDelVolumen>;
   };
+  /**
+   * Otra forma (con «Progresar»): su repertorio medido (forma-nueva-queries.ts)
+   * y la serie de cada hueco de texto del origen (`seriesDeLosTextos`).
+   */
+  formas?: { repertorio: readonly FormaDelRepertorio[]; series: ReadonlyMap<string, readonly string[]> };
 }): PlanDeDuplicado {
   const origen = [...args.huecosDelOrigen]
     .filter((h) => !h.borrado)
@@ -529,6 +554,36 @@ export function planDeDuplicarHuecos(args: {
           }
         }
       }
+      // ── OTRA FORMA ── (una serie que repite forma: la de su repertorio por defecto)
+      let alternativas: AlternativaDeLaCopia[] | undefined;
+      const serie = args.formas && esHuecoDeTexto(h) && destino.descarga !== true ? args.formas.series.get(h.id) : undefined;
+      if (serie && titulo && formaRepetida(serie)) {
+        const libre = partirLibre(titulo);
+        const nuevas = formasNuevas({
+          actual: { texto: libre.cuerpo, disciplina: h.disciplina, distanciaM: distanciaPedidaM },
+          repertorio: args.formas!.repertorio,
+          usadas: serie.map(moldeDelTexto),
+        });
+        // Lo que cabe en el hueco: `group_plan_slots.titulo` tiene un CHECK de 200 caracteres.
+        const caben = nuevas.filter((a) => libre.volver(a.texto).length <= TITULO_MAXIMO);
+        if (caben.length > 0) {
+          alternativas = [
+            ...caben.map((a) => ({
+              clave: a.clave,
+              origen: a.origen,
+              titulo: libre.volver(a.texto),
+              duracionS: a.duracionS ?? duracionPedidaS,
+              distanciaM: a.distanciaM,
+            })),
+            { clave: "progresada", origen: "progresada" as const, titulo, duracionS: duracionPedidaS, distanciaM: distanciaPedidaM },
+          ];
+          const a = alternativas[0]!;
+          titulo = a.titulo;
+          duracionPedidaS = a.duracionS;
+          distanciaPedidaM = a.distanciaM;
+          porQue = "forma";
+        }
+      }
       const copia: HuecoNuevoDeCopia = {
         origenId: h.id,
         microcycleId: semana.id,
@@ -553,6 +608,7 @@ export function planDeDuplicarHuecos(args: {
         motivoDelTexto,
         porQue,
         ajustesPorNivel: h.ajustesPorNivel ?? null,
+        ...(alternativas ? { alternativas } : {}),
       };
       entradas.push({ copia, h });
     }
@@ -858,6 +914,7 @@ export function lineasDelDestino(
       ...(n.editado ? { editado: n.editado } : {}),
       ...(fuera ? { fuera: true } : {}),
       ...(n.nueva ? { nueva: true } : {}),
+      ...(n.alternativas ? { alternativas: n.alternativas } : {}),
     };
   };
   // Las quitadas, tachadas en su sitio (por día y orden), para volver a ponerlas.
@@ -1101,7 +1158,7 @@ function sesionDeTexto(h: HuecoDelGrupo): SesionDeTexto | null {
 }
 
 /** La serie de cada hueco de texto del origen (id → sus cuerpos, del más antiguo al suyo). PURA. */
-function seriesDeLosTextos(args: {
+export function seriesDeLosTextos(args: {
   semanas: readonly SemanaDelPlanDelGrupo[];
   origen: Pick<SemanaDelPlanDelGrupo, "weekStart">;
   huecosDelOrigen?: readonly HuecoDelGrupo[];

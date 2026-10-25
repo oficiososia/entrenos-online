@@ -123,6 +123,7 @@ export function DuplicarSemanaDelGrupo({
   /** Las horas del mapa de la primera vista previa con «Progresar» (undefined = aún no). */
   const horasDelMapa = React.useRef<PrevisualizacionDeHuecos["horasDelMapa"]>(undefined);
   const frecuencia = React.useRef<PrevisualizacionDeHuecos["frecuenciaDelGrupo"]>(undefined);
+  const repertorio = React.useRef<PrevisualizacionDeHuecos["repertorio"]>(undefined);
   const [editando, setEditando] = React.useState<{ semana: string; origen: string } | null>(null);
   const ediciones = React.useMemo(
     () =>
@@ -158,8 +159,10 @@ export function DuplicarSemanaDelGrupo({
       ...(ediciones.length > 0 ? { ediciones } : {}),
       ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
       ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
+      ...(progresar && repertorio.current !== undefined ? { repertorio: repertorio.current } : {}),
     })
       .then((r) => {
+        if (r.ok && r.data.repertorio !== undefined) repertorio.current = r.data.repertorio;
         if (r.ok && r.data.horasDelMapa !== undefined) horasDelMapa.current = r.data.horasDelMapa;
         if (r.ok && r.data.frecuenciaDelGrupo !== undefined) frecuencia.current = r.data.frecuenciaDelGrupo;
         if (vivo) setPrevia({ clave, base, plan: r.ok ? r.data : null, error: r.ok ? null : r.error });
@@ -200,6 +203,7 @@ export function DuplicarSemanaDelGrupo({
         ...(ediciones.length > 0 ? { ediciones } : {}),
         ...(progresar && horasDelMapa.current !== undefined ? { horasDelMapa: horasDelMapa.current } : {}),
         ...(progresar && frecuencia.current !== undefined ? { frecuenciaDelGrupo: frecuencia.current } : {}),
+        ...(progresar && repertorio.current !== undefined ? { repertorio: repertorio.current } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -544,10 +548,45 @@ function EditorDeLaCopia({
           Hecho
         </Button>
       </div>
+      {!fuera && linea.alternativas && linea.alternativas.length > 0 ? (
+        <div role="radiogroup" aria-label="Alternativas" data-testid="alternativas-de-la-copia" className="flex flex-col gap-1">
+          {linea.alternativas.map((a, i) => {
+            const puesta = (linea.texto ?? linea.titulo ?? "").trim() === a.titulo.trim();
+            return (
+              <button
+                key={a.clave}
+                type="button"
+                role="radio"
+                aria-checked={puesta}
+                disabled={deshabilitado}
+                onClick={() => {
+                  // La primera es la propuesta: elegirla es quitar la edición.
+                  if (i === 0) onCambiar(null);
+                  else onCambiar({ accion: "texto", titulo: a.titulo, duracionS: a.duracionS, distanciaM: a.distanciaM });
+                  setTexto(a.titulo);
+                  setDuracionTxt(relojLargo(a.duracionS));
+                  setDistanciaTxt(distanciaEnTexto(a.distanciaM, disciplina));
+                }}
+                className={cn(
+                  "flex min-h-11 w-full items-center gap-2 rounded-md border px-2 py-1 text-left",
+                  puesta ? "border-primary bg-primary/10" : "border-border hover:bg-muted",
+                )}
+              >
+                <span className="w-16 shrink-0 text-[11px] text-muted-foreground">{a.origen === "progresada" ? "progresada" : a.origen === "corpus" ? "TP" : "biblioteca"}</span>
+                <span className="min-w-0 flex-1 break-words font-mono text-xs">{a.titulo.replace(/^[^\n]*\n/, "")}</span>
+                <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground">
+                  {a.distanciaM && disciplina === "natacion" ? `${a.distanciaM} m` : a.duracionS ? relojLargo(a.duracionS) : ""}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {fuera ? null : (
         <>
           <Textarea
             aria-label="Texto"
+            maxLength={200}
             className="min-h-16 font-mono text-xs"
             value={texto}
             disabled={deshabilitado}

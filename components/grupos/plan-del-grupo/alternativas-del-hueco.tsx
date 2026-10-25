@@ -29,13 +29,25 @@ import {
 } from "@/app/(app)/athletes/grupos/alternativas-actions";
 
 const ROTULO = "text-[11px] font-medium uppercase tracking-wider text-muted-foreground";
-const ORIGEN: Record<Alternativa["origen"], string> = { biblioteca: "Biblioteca", forma: "Forma", "swim-pro": "swim-pro" };
+const ORIGEN: Record<Alternativa["origen"], string> = { biblioteca: "Biblioteca", forma: "Forma", "swim-pro": "swim-pro", repertorio: "TP" };
 
 function dolares(x: number | null | undefined): string {
   return x == null ? "—" : `${x.toFixed(3)} $`;
 }
 
-export function AlternativasDelHueco({ grupoId, huecoId, onPuesta }: { grupoId: string; huecoId: string; onPuesta: () => void }) {
+export function AlternativasDelHueco({
+  grupoId,
+  huecoId,
+  disciplina = "natacion",
+  onPuesta,
+}: {
+  grupoId: string;
+  huecoId: string;
+  /** En carrera y bici, las formas de su repertorio de TP (sin swim-pro). */
+  disciplina?: string;
+  onPuesta: () => void;
+}) {
+  const esNado = disciplina === "natacion";
   const router = useRouter();
   const [datos, setDatos] = React.useState<Datos | null>(null);
   const [error, setError] = React.useState<string | null>(null);
@@ -83,6 +95,7 @@ export function AlternativasDelHueco({ grupoId, huecoId, onPuesta }: { grupoId: 
         workoutId: a.workoutId,
         texto: a.texto,
         niveles: a.niveles,
+        ...(a.origen === "repertorio" ? { duracionS: a.duracionS ?? null, distanciaM: a.distanciaM ?? null } : {}),
       });
       if (!r.ok) {
         toast.error(r.error);
@@ -133,22 +146,26 @@ export function AlternativasDelHueco({ grupoId, huecoId, onPuesta }: { grupoId: 
           {datos.funcion.zona}
           {datos.funcion.metros ? ` · ${Math.round(datos.funcion.metros)} m` : ""} · N{datos.nivel}
         </span>
-        <Button type="button" variant="outline" className="ml-auto min-h-11" disabled={pidiendo} onClick={otraConSwimPro}>
-          {pidiendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
-          Otra con swim-pro
-        </Button>
+        {esNado ? (
+          <Button type="button" variant="outline" className="ml-auto min-h-11" disabled={pidiendo} onClick={otraConSwimPro}>
+            {pidiendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Sparkles aria-hidden="true" />}
+            Otra con swim-pro
+          </Button>
+        ) : null}
         {coste > 0 ? <span className="font-mono text-xs tabular-nums text-muted-foreground">{dolares(coste)}</span> : null}
       </div>
 
       {datos.alternativas.length === 0 ? (
-        <p className="text-sm text-muted-foreground">Nada de la misma función en tu biblioteca ni en las formas.</p>
+        <p className="text-sm text-muted-foreground">
+          {esNado ? "Nada de la misma función en tu biblioteca ni en las formas." : "Nada de la misma función en lo que has planificado en TP."}
+        </p>
       ) : (
         <Table className="table-fixed text-xs" data-testid="lista-de-alternativas">
           <TableHeader>
             <TableRow>
               <TableHead className="h-8 w-[5.5rem] px-2">Origen</TableHead>
               <TableHead className="h-8 px-2">Principal</TableHead>
-              <TableHead className="h-8 w-16 px-2 text-right">m</TableHead>
+              <TableHead className="h-8 w-16 px-2 text-right">{esNado ? "m" : "Dur."}</TableHead>
               <TableHead className="h-8 w-20 px-2 text-right">Usada</TableHead>
             </TableRow>
           </TableHeader>
@@ -166,7 +183,9 @@ export function AlternativasDelHueco({ grupoId, huecoId, onPuesta }: { grupoId: 
               >
                 <TableCell className="px-2 py-1.5 align-top">{ORIGEN[a.origen]}</TableCell>
                 <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-mono">{a.texto}</TableCell>
-                <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">{a.metros ? Math.round(a.metros) : "—"}</TableCell>
+                <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
+                  {esNado ? (a.metros ? Math.round(a.metros) : "—") : a.duracionS ? `${Math.round(a.duracionS / 60)}′` : "—"}
+                </TableCell>
                 <TableCell className={cn("px-2 py-1.5 text-right align-top font-mono tabular-nums", a.usadaHace != null && "text-amber-700 dark:text-amber-300")}>
                   {a.usadaHace != null ? `hace ${a.usadaHace} sem` : "—"}
                 </TableCell>
@@ -196,7 +215,7 @@ export function AlternativasDelHueco({ grupoId, huecoId, onPuesta }: { grupoId: 
                     <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-medium">{m.nombre}</TableCell>
                     <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">{declarado != null ? `N${n}` : `≈N${n}`}</TableCell>
                     <TableCell className={cn("whitespace-normal break-words px-2 py-1.5 align-top font-mono", !t && "text-muted-foreground")}>
-                      {t ?? `${alt.texto} (N${datos.nivel})`}
+                      {t ?? (alt.origen === "repertorio" ? alt.texto : `${alt.texto} (N${datos.nivel})`)}
                     </TableCell>
                   </TableRow>
                 );
