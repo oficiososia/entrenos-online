@@ -49,6 +49,15 @@ describe("ritmoDeRegistrosFit — lo que se guardaría de un .FIT de carrera", (
   const t0 = Date.UTC(2026, 9, 1, 8);
   const reg = (i: number, o: Record<string, unknown>) => ({ timestamp: new Date(t0 + i * 1000), ...o });
 
+  it("con «grabación inteligente» (una muestra cada 4 s) cuenta la carrera entera", () => {
+    // 13 km a 4:45/km. Antes cada muestra contaba 1 s: el algoritmo veía ~3 km
+    // y no salían ni el 5 km ni el 10 km.
+    const v = 1000 / 285;
+    const r = ritmoDeRegistrosFit(Array.from({ length: 927 }, (_, k) => reg(k * 4, { speed: v })));
+    expect(r?.["5000"]).toBe(1425);
+    expect(Math.abs((r?.["10000"] ?? 0) - 2850)).toBeLessThanOrEqual(1);
+  });
+
   it("con la velocidad del reloj", () => {
     const r = ritmoDeRegistrosFit(Array.from({ length: 1500 }, (_, i) => reg(i, { enhanced_speed: 4 })));
     expect(r?.["5000"]).toBe(1250);

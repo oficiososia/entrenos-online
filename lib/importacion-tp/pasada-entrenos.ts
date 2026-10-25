@@ -49,6 +49,8 @@ export interface SesionGuardada extends SesionACasar {
    */
   npVacia?: boolean;
   ritmoVacio?: boolean;
+  /** Distancias (metros) que ya tiene su ritmo guardado; `null` = sin ritmo. */
+  distanciasRitmo?: readonly string[] | null;
   /** Duraciones (segundos) que ya tiene su MMP guardada; `null` = fila sin MMP (solo ritmo). */
   duracionesMmp?: readonly string[] | null;
 }
@@ -65,11 +67,16 @@ export function npValida(np: unknown): number | null {
  * la fila ya tiene no cuenta (no se pisa).
  */
 export function completaLaFila(
-  s: Pick<SesionGuardada, "npVacia" | "ritmoVacio" | "duracionesMmp">,
+  s: Pick<SesionGuardada, "npVacia" | "ritmoVacio" | "duracionesMmp" | "distanciasRitmo">,
   e: Pick<EntrenoLeido, "mmp" | "np" | "ritmo">,
 ): boolean {
   if (e.mmp && npValida(e.np) != null && s.npVacia) return true;
   if (e.ritmo && s.ritmoVacio) return true;
+  // Un ritmo guardado que no llega a distancias que el fichero cubre se corrige (`ritmoQueAmplia`).
+  if (e.ritmo && s.distanciasRitmo) {
+    const tiene = new Set(s.distanciasRitmo);
+    if (Object.keys(e.ritmo).some((k) => !tiene.has(k))) return true;
+  }
   if (e.mmp && s.duracionesMmp !== undefined) {
     const nuevas = Object.keys(e.mmp);
     if (s.duracionesMmp === null) return nuevas.length > 0;
@@ -227,7 +234,7 @@ export function pasadaDeEntrenos(
   const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
 
   // Las guardadas y las nuevas de los CSV, cada huella una vez (la guardada sabe si ya tiene potencia).
-  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npVacia" | "ritmoVacio" | "duracionesMmp">>();
+  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npVacia" | "ritmoVacio" | "duracionesMmp" | "distanciasRitmo">>();
   for (const s of datos.guardadas) {
     porHuella.set(s.huella, {
       id: s.huella,
@@ -238,6 +245,7 @@ export function pasadaDeEntrenos(
       npVacia: s.npVacia,
       ritmoVacio: s.ritmoVacio,
       duracionesMmp: s.duracionesMmp,
+      distanciasRitmo: s.distanciasRitmo,
     });
   }
   for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });

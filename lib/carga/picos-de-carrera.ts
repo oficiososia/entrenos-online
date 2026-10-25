@@ -55,7 +55,7 @@ export interface CurvaDeRitmo {
 export function ritmoDeActividad(a: Actividad, ritmoTp: ReadonlyMap<string, RitmoGuardado>): RitmoGuardado | null {
   const s = a.detalle?.streams;
   if (s && Array.isArray(s.velocity_smooth) && s.velocity_smooth.some((v) => Number.isFinite(v) && v > 0)) {
-    return mejoresDeVelocidad(s.velocity_smooth, s.bucket_s);
+    return mejoresDeVelocidad(s.velocity_smooth, s.bucket_s, undefined, s.sampled_at_s);
   }
   return a.trainingpeaks_id ? (ritmoTp.get(a.trainingpeaks_id) ?? null) : null;
 }
@@ -120,5 +120,5 @@ export function ritmoDeRegistrosFit(registros: ReadonlyArray<Record<string, unkn
     });
   }
   const series = compactarStreams({ time, velocity_smooth: velocidad });
-  return series?.velocity_smooth ? mejoresDeVelocidad(series.velocity_smooth, series.bucket_s) : null;
+  return series?.velocity_smooth ? mejoresDeVelocidad(series.velocity_smooth, series.bucket_s, undefined, series.sampled_at_s) : null;
 }
