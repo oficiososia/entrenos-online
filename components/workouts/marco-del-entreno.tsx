@@ -28,6 +28,7 @@ import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { VistaPorBloques } from "@/components/workouts/entreno-por-bloques";
 import { cn } from "@/lib/utils";
+import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { entrenoPorBloques, tiempoCorto } from "@/lib/workouts/entreno-por-bloques";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
@@ -77,7 +78,7 @@ function totalEnTexto(v: number | null, unidad: "s" | "m"): string | null {
 }
 
 export interface EntrenoConMarcoProps {
-  /** Lo escrito: la principal (el cuerpo, sin la cabecera del Libre). */
+  /** Lo escrito: la principal (con o sin la cabecera del Libre). */
   texto: string;
   disciplina: string;
   /** La zona del entreno (la del hueco), si la tiene. */
@@ -93,8 +94,10 @@ export interface EntrenoConMarcoProps {
 }
 
 /** El entreno escrito por bloques, con su marco propuesto o aceptado. */
-export function EntrenoConMarco({ texto, disciplina, zona, nivel, planificado, marco, onMarco, className }: EntrenoConMarcoProps) {
+export function EntrenoConMarco({ texto: escrito, disciplina, zona, nivel, planificado, marco, onMarco, className }: EntrenoConMarcoProps) {
   const disc = isDisciplineCode(disciplina) ? disciplina : null;
+  // Sin la cabecera del Libre («Ciclismo · …»): lo escrito es el cuerpo.
+  const texto = React.useMemo(() => partirLibre(escrito).cuerpo, [escrito]);
   const principal = React.useMemo(() => (disc ? leerPrincipal(texto, disc) : null), [texto, disc]);
   const propuesta = React.useMemo(
     () => (disc ? proponerMarco({ disciplina: disc, texto, planificado, zona, nivel }) : null),
@@ -274,7 +277,11 @@ function FilaEditable({
 }) {
   const [txt, setTxt] = React.useState(() => cantidadEnTexto(cantidad, unidad));
   // Lo que llega de fuera (Proponer, otro total) manda sobre lo tecleado.
-  React.useEffect(() => setTxt(cantidadEnTexto(cantidad, unidad)), [cantidad, unidad]);
+  const [vista, setVista] = React.useState(cantidad);
+  if (vista !== cantidad) {
+    setVista(cantidad);
+    if (leerCantidadDelMarco(txt, unidad) !== cantidad) setTxt(cantidadEnTexto(cantidad, unidad));
+  }
   const leido = leerCantidadDelMarco(txt, unidad);
   return (
     <div
@@ -285,7 +292,7 @@ function FilaEditable({
         propuesta && "border-y border-r border-dashed border-y-border border-r-border bg-transparent",
       )}
     >
-      <span className="truncate text-sm font-medium text-foreground">{papel}</span>
+      <span className="min-w-0 break-words text-sm font-medium leading-tight text-foreground">{papel}</span>
       <Input
         aria-label={`${papel}: ${unidad === "m" ? "metros" : "minutos"}`}
         inputMode={unidad === "m" ? "numeric" : "decimal"}
