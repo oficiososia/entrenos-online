@@ -1,0 +1,191 @@
+import { describe, expect, it } from "vitest";
+
+import {
+  componerAlternativas,
+  metrosDelTexto,
+  zonaMasAltaEscrita,
+  encajaComoPrincipal,
+  escalarAlNivel,
+  escalarAMetros,
+  sesionSinPieza,
+  formasParaElHueco,
+  funcionDelNado,
+  mismaFuncion,
+  principalDelTexto,
+  type Alternativa,
+} from "./alternativas-del-hueco";
+
+// Nados reales del grupo Adarraga, como los pega TrainingPeaks.
+const MIERCOLES = `Natación\n3x100/10" 75Z1-25DESC 6x100/10" AL N1BZO `;
+const VIERNES = `Natación\n4x150/10" pa AL Z1 2x 4x75/10" 25Z1-25PN `;
+
+describe("principalDelTexto", () => {
+  it("quita la primera línea si solo dice el deporte", () => {
+    expect(principalDelTexto(MIERCOLES)).toBe(`3x100/10" 75Z1-25DESC 6x100/10" AL N1BZO`);
+    expect(principalDelTexto("4x100Z1")).toBe("4x100Z1");
+  });
+});
+
+describe("funcionDelNado — lo innegociable", () => {
+  it("la zona de trabajo y los metros de la principal", () => {
+    expect(funcionDelNado(MIERCOLES, null)).toEqual({ zona: "Z1", metros: 900 });
+    expect(funcionDelNado(VIERNES, null)).toEqual({ zona: "Z1", metros: 1200 });
+  });
+  it("la zona que más metros lleva, no la más alta: «PROG 1-3 (Z1-Z2)» en una sesión Z1 sigue siendo Z1", () => {
+    const entero = `Natación
+3x100/10" 75Z1-25DESC 6x100/10" AL N1BZO 6x50/10" PROG 1-3 (Z1-Z2) 6x100/10" br pa tubo (25 REM-25Z1) 6x50/10" PROG 1-3 (Z1-Z2)`;
+    // El lector no lo lee entero: mandan los metros que pidió (los planificados de TP).
+    expect(funcionDelNado(entero, null, 2100)).toEqual({ zona: "Z1", metros: 2100 });
+  });
+  it("la zona del hueco manda sobre la leída", () => {
+    expect(funcionDelNado("6x200Z2", "Z2")?.zona).toBe("Z2");
+  });
+  it("sin zona no hay función", () => {
+    expect(funcionDelNado("nadar un rato", null)).toBeNull();
+  });
+});
+
+describe("mismaFuncion", () => {
+  const f = { zona: "Z1", metros: 1200 };
+  it("misma zona y volumen dentro de la tolerancia", () => {
+    expect(mismaFuncion('4x300Z1 r=25"', f)).toMatchObject({ ok: true, metros: 1200, motivo: null });
+    expect(mismaFuncion('2x(2x300Z1 r=25")R=40"', f).ok).toBe(true);
+  });
+  it("en suave, Z1 es la sesión: nada por encima", () => {
+    expect(mismaFuncion('4x300Z2 r=25"', f)).toMatchObject({ ok: false, motivo: "zona" });
+  });
+  it("otro volumen no es la misma función", () => {
+    expect(mismaFuncion('5x300Z1 r=25"', f).ok).toBe(false);
+  });
+});
+
+describe("formasParaElHueco — las formas de swim-pro, deterministas", () => {
+  const funcion = { zona: "Z1", metros: 1200 };
+  it("distintas entre sí, de la misma función, y nunca lo que hay que evitar", () => {
+    const formas = formasParaElHueco({ funcion, nivel: 10, objetivo: "desarrollo_activar", evitar: ['4x300Z1 r=25"'], cuantas: 4 });
+    expect(formas.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(formas.map((x) => x.texto)).size).toBe(formas.length);
+    expect(formas.map((x) => x.texto)).not.toContain('4x300Z1 r=25"');
+    for (const x of formas) expect(mismaFuncion(x.texto, funcion).ok).toBe(true);
+  });
+  it("misma entrada, mismo resultado", () => {
+    const a = formasParaElHueco({ funcion, nivel: 7, objetivo: "desarrollo_activar", evitar: [], cuantas: 3 });
+    const b = formasParaElHueco({ funcion, nivel: 7, objetivo: "desarrollo_activar", evitar: [], cuantas: 3 });
+    expect(a).toEqual(b);
+  });
+  it("un continuo de casi 4 km no tiene forma de swim-pro que lo iguale: no se inventa", () => {
+    expect(formasParaElHueco({ funcion: { zona: "Z1", metros: 3975 }, nivel: 7, objetivo: "desarrollo_activar", evitar: [], cuantas: 4 })).toEqual([]);
+  });
+});
+
+describe("componerAlternativas", () => {
+  const alt = (clave: string, texto: string, workoutId: number | null = null): Omit<Alternativa, "usadaHace"> => ({
+    clave,
+    origen: workoutId != null ? "biblioteca" : "forma",
+    texto,
+    zona: "Z1",
+    metros: 1200,
+    workoutId,
+    niveles: [],
+  });
+  it("sin el nado actual ni repetidos; lo usado ese día detrás; como mucho las máximas", () => {
+    const r = componerAlternativas({
+      actual: { workoutId: 9, texto: `Natación\n4x300Z1 r=25"` },
+      candidatas: [
+        alt("b9", "lo que sea", 9),
+        alt("b1", "3x400Z1", 1),
+        alt("f1", '4x300Z1 r=25"'),
+        alt("f2", '2x(2x300Z1 r=25")R=40"'),
+        alt("f3", '2x(2x300Z1  r=25")R=40"'),
+        alt("f4", "1200Z1"),
+      ],
+      usos: new Map([["w:1", 2]]),
+      maximas: 2,
+    });
+    expect(r.map((a) => [a.clave, a.usadaHace])).toEqual([
+      ["f2", null],
+      ["f4", null],
+    ]);
+  });
+});
+
+describe("escalarAlNivel — la sesión entera, por el peso del nivel", () => {
+  // La que propuso swim-pro el 25-oct para el miércoles de Adarraga (N7, 2.900 m).
+  const SWIM_PRO = `400Z1 CR + 200Z1 + 4x50Z2 TEC CR r=15" + 4x25Z2 PN CR TABLA r=10" + 2x50Z2 TEC CR BANDA r=15" + 4x25Z1 CR r=10" + 5x400Z1 CR r=30" + 200Z1`;
+  it("baja el volumen en proporción, con su grano (la técnica de ≤ 100 m no cambia)", () => {
+    const n3 = escalarAlNivel(SWIM_PRO, 0.7)!;
+    const metros = (t: string) => funcionDelNado(t, "Z1")!.metros!;
+    expect(Math.abs(metros(n3) / metros(SWIM_PRO) - 0.7)).toBeLessThan(0.1);
+    expect(n3).toContain("4x25Z2 PN");
+    expect(n3).toMatch(/Z1/);
+  });
+  it("el mismo peso: el mismo texto; sin peso o ilegible: null", () => {
+    expect(escalarAlNivel(SWIM_PRO, 1.01)).toBe(SWIM_PRO);
+    expect(escalarAlNivel(SWIM_PRO, 0)).toBeNull();
+    expect(escalarAlNivel("nadar un rato", 0.8)).toBeNull();
+  });
+});
+
+describe("la sesión entera de TP: sin pieza en Z1", () => {
+  const miercoles = { zona: "Z1", metros: 3000 };
+  it("la forma con el resto en Z1 antes y después, sin «progresivo» ni Z2, y con sus metros", () => {
+    expect(sesionSinPieza('5x400Z1 r=30"', 2000, miercoles)).toBe('500 Z1\n5x400Z1 r=30"\n500 Z1');
+    const formas = formasParaElHueco({ funcion: miercoles, nivel: 7, objetivo: "desarrollo_activar", evitar: [], cuantas: 4, sesionEntera: true });
+    expect(formas.length).toBeGreaterThanOrEqual(2);
+    for (const x of formas) {
+      expect(x.texto).not.toMatch(/progresivo|Z2/);
+      expect(mismaFuncion(x.texto, miercoles).ok).toBe(true);
+    }
+  });
+});
+
+describe("funcionDelNado — lo que el lector de sesiones no lee", () => {
+  it("«Nado 2.500 m: 10x100 Z3» lo lee el de «Pide un entreno»", () => {
+    expect(funcionDelNado(`Nado 2.500 m: 10x100 Z3 r20"`, null, null)).toEqual({ zona: "Z3", metros: 2500 });
+  });
+});
+
+describe("encajaComoPrincipal — un peldaño suyo en un hueco de sesión entera", () => {
+  const z3 = { zona: "Z3", metros: 2500 };
+  it("su zona y cabe en la sesión ocupando lo mínimo", () => {
+    expect(encajaComoPrincipal('10x100Z3 r=20"', z3)).toBe(true);
+    expect(encajaComoPrincipal('3x100Z3 r=20"', z3)).toBe(false);
+    expect(encajaComoPrincipal('30x100Z3 r=20"', z3)).toBe(false);
+    expect(encajaComoPrincipal('10x100Z4 r=20"', z3)).toBe(false);
+  });
+});
+
+describe("escalarAlNivel — línea a línea", () => {
+  it("lo que el lector no lee entero se escala por su número y no se pierde", () => {
+    expect(escalarAlNivel('200 Z1-Z2\n1600 progresivo\n4x200Z3 r=20"', 0.8)).toBe('150 Z1-Z2\n1300 progresivo\n4x150Z3 r=20"');
+  });
+});
+
+describe("lo que el juez cazó el 25-oct", () => {
+  const MIERCOLES_IA = `400Z1 CR + 200Z1 + 4x50Z2 TEC CR r=15" nado a un brazo — foco: el giro que hace falta cuando solo tira un lado + 4x25Z2 PN CR TABLA r=10" patada de lado — foco: patada útil + 2x50Z2 TEC CR BANDA r=15" nado con banda de tobillos — foco: sostener la horizontal + 4x25Z1 CR r=10" progresivos suaves + 5x400Z1 CR r=30" + 200Z1`;
+  it("los metros con prosa se suman sobre el texto (3.300, no los 2.900 que leía a medias)", () => {
+    expect(metrosDelTexto(MIERCOLES_IA)).toBe(3300);
+    expect(metrosDelTexto('300Z1 + 5x(250Z1 CR + R=25" + 100Z1 CR)R=35"')).toBe(2050);
+    expect(mismaFuncion(MIERCOLES_IA, { zona: "Z1", metros: 3300 }).metros).toBe(3300);
+  });
+  it("un trozo escrito en Z2 en un nado suave lo saca de la función", () => {
+    expect(zonaMasAltaEscrita(MIERCOLES_IA)).toBe("Z2");
+    expect(mismaFuncion(MIERCOLES_IA, { zona: "Z1", metros: 3300 })).toMatchObject({ ok: false, motivo: "zona" });
+  });
+  it("un solo factor para toda la sesión: la técnica también escala, a 25 m", () => {
+    expect(escalarAlNivel('8x50Z1 TEC + 5x400Z1 r=30"', 0.5)).toBe('8x25Z1 TEC + 5x200Z1 r=30"');
+  });
+});
+
+describe("escalarAMetros — swim-pro se pasa de metros", () => {
+  it("la del lunes (2.650 m para un hueco de 2.000) cae dentro con su técnica entera", () => {
+    const t = `400Z1 CR + 4x50Z1 TEC CR TUBO r=15" perrito + 2x50Z1 CR r=20" virajes muy largos + 4x25Z1 TEC CR r=10" pausa lateral + 5x(300Z1 CR + R=25" + 150Z1 CR)R=35"`;
+    const a = escalarAMetros(t, 2000)!;
+    expect(Math.abs(metrosDelTexto(a) - 2000) / 2000).toBeLessThanOrEqual(0.05);
+    expect(a).toMatch(/perrito.*virajes muy largos.*pausa lateral/);
+  });
+  it("si con sus granos ningún factor cae dentro (los trozos saltan), no se fuerza: null", () => {
+    const t = `350Z1 CR + 4x50Z1 TEC CR r=15" + 2x50Z1 CR r=15" + 7x250Z1 ESP r=25" + 4x75Z1 BZ r=15" + 5x75Z1 CR TUBO r=15" + 8x25Z1 MARIPOSA r=15" + 3x75Z1 EST r=15"`;
+    expect(escalarAMetros(t, 2000)).toBeNull();
+  });
+});

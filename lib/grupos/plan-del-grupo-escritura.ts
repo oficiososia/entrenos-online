@@ -85,6 +85,7 @@ import {
   type DestinoDelAtleta,
 } from "./plan-del-grupo-queries";
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
+import { colgadasDeLosHuecos } from "./colgadas-del-hueco";
 import { marcoEditadoSchema, type MarcoEditado } from "@/lib/workouts/marco-editado";
 import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/marco-editado-queries";
 import { tipoSeguroAlPoner } from "@/lib/athletes/lesiones/tipo-de-sesion";
@@ -431,7 +432,14 @@ async function coordenadaParaHueco(
   const [index, t] = precargado
     ? [precargado.index, precargado.traducciones]
     : await Promise.all([cargarIndiceDelCatalogo(supabase), cargarTraducciones(supabase)]);
-  const c = coordenadaDeEntreno(index, workoutId, t);
+  // Fuera del índice puede ser una alternativa colgada que el hueco eligió («Alternativas»).
+  const c =
+    coordenadaDeEntreno(index, workoutId, t) ??
+    coordenadaDeEntreno(
+      (await colgadasDeLosHuecos(supabase, [workoutId])).filter((r) => r.colgadaDe === workoutId),
+      workoutId,
+      t,
+    );
   if (!c) return { ok: false, error: "Ese entreno no está en tu biblioteca de escaleras." };
   const discipline = t.discCodigoPorId.get(c.disciplineId);
   if (!discipline) return { ok: false, error: "No sé de qué disciplina es ese entreno." };

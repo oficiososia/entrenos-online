@@ -25,10 +25,9 @@
  */
 
 import { representativeLevelN } from "@/lib/periodization/clone-level-adaptation";
-import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
 import { shiftIso } from "@/lib/periodization/utils";
 
-import { escaleraDe, resolverHueco, textoDeEscalera, type NivelesDelCatalogo } from "./hueco";
+import { escaleraDe, resolverHueco, textoDeEscalera, type FilaDelIndice, type NivelesDelCatalogo } from "./hueco";
 
 /* -------------------------------------------------------------------------- */
 /* El borrador                                                                 */
@@ -208,7 +207,7 @@ export interface MiembroConNiveles {
  */
 export interface DatosDeNiveles {
   /** El índice del catálogo recortado a la familia (y al entreno de referencia). */
-  indice: CatalogBlockRow[];
+  indice: FilaDelIndice[];
   /** `athlete_levels`: [n, id]. */
   niveles: Array<[number, number]>;
   fichas: Record<number, FichaDelPeldano>;

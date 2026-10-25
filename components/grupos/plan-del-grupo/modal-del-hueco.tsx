@@ -56,6 +56,7 @@ import {
   type SemanaDelPlan,
 } from "@/lib/grupos/reparto-del-hueco";
 import { cambiarHuecoAction, nivelesDelHuecoAction, quitarHuecoAction } from "@/app/(app)/athletes/grupos/plan-del-grupo-actions";
+import { AlternativasDelHueco } from "./alternativas-del-hueco";
 
 const DEPORTES = ["natacion", "ciclismo", "carrera", "gimnasio"] as const;
 const ZONAS = ["Z1", "Z2", "Z3", "Z4", "Z5", "Z6", "Z7", "Z8"] as const;
@@ -427,6 +428,8 @@ function Editor({
               <ZoneSplitBar structure={lectura?.structure ?? null} barClassName="h-3 w-full max-w-72" className="w-full" />
             </div>
           </div>
+
+          {hueco.disciplina === "natacion" ? <AlternativasDelHueco grupoId={grupoId} huecoId={hueco.id} onPuesta={onCerrar} /> : null}
 
           {deBiblioteca ? (
             <div className="rounded-lg border border-border p-3">

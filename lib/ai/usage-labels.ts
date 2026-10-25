@@ -202,6 +202,7 @@ const TOOL_LABELS: Record<string, string> = {
   generate_swim_ladder: "Escalera de natación",
   transform_swim_workout: "Transformar entreno pegado",
   propose_swim_warmups: "Calentamientos asociados",
+  alternativas_del_hueco: "Alternativas de un nado del grupo",
   search_knowledge: "Buscar en conocimiento",
 };
 

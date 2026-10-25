@@ -31,12 +31,13 @@
 
 import * as React from "react";
 import { useRouter } from "next/navigation";
-import { Dumbbell, Loader2, MoreHorizontal, Pin, PinOff, Trash2, Trophy, Users } from "lucide-react";
+import { Dumbbell, Loader2, MoreHorizontal, Pin, PinOff, Repeat, Trash2, Trophy, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { cn } from "@/lib/utils";
 import { formatShortDate, parseDate, shiftIso } from "@/lib/periodization/utils";
 import { huecosPorDia, tarjetaDeHueco, totalesComoAtleta, totalesDeHuecos } from "@/lib/grupos/semana-del-grupo";
+import { repeticionesDelPlan, type RepeticionDelNado } from "@/lib/grupos/variedad-del-nado";
 import {
   CLASE_CABECERA_DE_SEMANA,
   CLASE_FILA_DE_SEMANA,
@@ -293,6 +294,8 @@ function SemanaDelGrupoFila({
   const fila = useFilaResaltada(resaltada, salto);
   const deLaSemana = React.useMemo(() => plan.huecos.filter((h) => h.microcycleId === s.id), [plan.huecos, s.id]);
   const dias = React.useMemo(() => huecosPorDia(deLaSemana, s.id), [deLaSemana, s.id]);
+  // El mismo nado el mismo día N semanas seguidas (lib/grupos/variedad-del-nado.ts).
+  const repeticiones = React.useMemo(() => repeticionesDelPlan(plan.huecos), [plan.huecos]);
   // El TOTAL es el de lo que se ve: el del grupo, o lo que recibe Luis.
   const totales = React.useMemo(
     () => (recibe ? totalesComoAtleta(deLaSemana, recibe, cambiosDe) : totalesDeHuecos(deLaSemana)),
@@ -371,6 +374,7 @@ function SemanaDelGrupoFila({
                   recibe={recibe ? (recibe[h.id] ?? null) : null}
                   verComoAtleta={recibe != null}
                   cambio={cambiosDe.get(h.id) ?? null}
+                  repeticion={repeticiones.get(h.id) ?? null}
                   onVer={onVer}
                 />
               ))}
@@ -389,6 +393,7 @@ function TarjetaDeHueco({
   recibe,
   verComoAtleta,
   cambio,
+  repeticion,
   onVer,
 }: {
   grupoId: string;
@@ -399,6 +404,8 @@ function TarjetaDeHueco({
   verComoAtleta: boolean;
   /** Con «ver como», lo que cambiaste a mano en ese atleta sobre este hueco. */
   cambio: CambioVisible | null;
+  /** El mismo nado el mismo día varias semanas seguidas (solo si avisa). */
+  repeticion: RepeticionDelNado | null;
   onVer: (h: HuecoVista) => void;
 }) {
   const router = useRouter();
@@ -482,6 +489,16 @@ function TarjetaDeHueco({
           // Entero y sin pasar el ratón: «peldaño 3/8 · N5» parte en dos líneas si no cabe.
           <span className="min-w-0 break-words font-mono text-[10px] leading-tight tabular-nums text-muted-foreground">
             {t.peldano}
+          </span>
+        ) : null}
+        {repeticion?.avisa && !verComoAtleta ? (
+          <span
+            data-testid="aviso-repeticion"
+            aria-label={`El mismo nado ${repeticion.semanasSeguidas} semanas seguidas`}
+            className="inline-flex items-center gap-0.5 rounded bg-amber-500/15 px-1 py-px text-[10px] font-medium text-amber-800 dark:text-amber-200"
+          >
+            <Repeat className="size-2.5" aria-hidden="true" />
+            {repeticion.semanasSeguidas} sem
           </span>
         ) : null}
         {hueco.carreraId ? (

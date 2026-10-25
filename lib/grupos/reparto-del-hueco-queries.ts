@@ -12,7 +12,9 @@
 
 import { cargarIndiceDelCatalogo } from "@/lib/periodization/duplicar-semanas";
 
+import { colgadasDeLosHuecos } from "./colgadas-del-hueco";
 import { cargarTraducciones, fichasDeEntrenos, nivelesDeAtletas, type SupabaseLike } from "./plan-del-grupo-queries";
+import type { FilaDelIndice } from "./hueco";
 import type { DatosDeNiveles, MiembroConNiveles } from "./reparto-del-hueco";
 
 function nombreDeAtleta(a: { first_name?: string | null; last_name?: string | null } | null | undefined): string {
@@ -25,11 +27,14 @@ export async function leerNivelesDelHueco(
   grupoId: string,
   workoutId: number | null,
 ): Promise<{ ok: true; data: DatosDeNiveles } | { ok: false; error: string }> {
-  const [mRes, t, index] = await Promise.all([
+  const [mRes, t, delCatalogo, colgadas] = await Promise.all([
     supabase.from("athlete_group_members").select("athlete_id, athletes ( first_name, last_name )").eq("group_id", grupoId),
     cargarTraducciones(supabase),
     workoutId != null ? cargarIndiceDelCatalogo(supabase) : Promise.resolve([]),
+    // Si el hueco eligió una alternativa colgada, ella y las de los otros niveles.
+    workoutId != null ? colgadasDeLosHuecos(supabase, [workoutId]) : Promise.resolve([]),
   ]);
+  const index: FilaDelIndice[] = [...delCatalogo, ...colgadas];
   if (mRes.error) return { ok: false, error: "No he podido leer los atletas del grupo." };
   const crudos = ((mRes.data ?? []) as Array<{ athlete_id: string; athletes?: unknown }>).map((m) => {
     const a = (Array.isArray(m.athletes) ? m.athletes[0] : m.athletes) as { first_name?: string; last_name?: string } | null;
@@ -45,7 +50,13 @@ export async function leerNivelesDelHueco(
     .sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
 
   const ref = workoutId != null ? index.find((r) => r.workoutId === workoutId) : undefined;
-  const indice = ref ? index.filter((r) => r.workoutId === ref.workoutId || (ref.familyId != null && r.familyId === ref.familyId)) : [];
+  const indice = ref
+    ? index.filter(
+        (r) =>
+          r.workoutId === ref.workoutId ||
+          (ref.colgadaDe != null ? r.colgadaDe === ref.colgadaDe : ref.familyId != null && r.familyId === ref.familyId && r.colgadaDe == null),
+      )
+    : [];
   const fichas: DatosDeNiveles["fichas"] = {};
   for (const [id, f] of await fichasDeEntrenos(
     supabase,

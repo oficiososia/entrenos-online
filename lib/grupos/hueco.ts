@@ -96,6 +96,17 @@ export interface HuecoDelGrupo {
   tipoSesion?: TipoDeSesion | null;
 }
 
+/**
+ * Una fila del índice que es una ALTERNATIVA COLGADA elegida para un hueco
+ * («Alternativas» del modal, `alternativas-del-hueco.ts`): no es peldaño
+ * (`variationIndex` null, fuera de toda escalera) y `colgadaDe` es la colgada
+ * RAÍZ —la del nivel de referencia, la que guarda el hueco—; las de los otros
+ * niveles cuelgan de ella. `loadCatalogIndex` no las lee nunca (las colgadas
+ * no entran en el plan solas): las añade `colgadasDeLosHuecos`
+ * (colgadas-del-hueco.ts) solo para los huecos que las eligieron.
+ */
+export type FilaDelIndice = CatalogBlockRow & { colgadaDe?: number | null };
+
 /** La escalera ordenada de una familia en un nivel (por `variation_index`). */
 export function escaleraDe(
   index: readonly CatalogBlockRow[],
@@ -207,7 +218,7 @@ export function ajusteDeSemana(semanaDelGrupoDescarga: boolean, semanaDelAtletaD
  */
 export function resolverHueco(args: {
   hueco: Pick<HuecoDelGrupo, "workoutId" | "titulo" | "fijado" | "familyId" | "peldano" | "nivelRef">;
-  index: readonly CatalogBlockRow[];
+  index: readonly FilaDelIndice[];
   niveles: NivelesDelCatalogo;
   /** Nivel N del atleta en la disciplina del hueco (null = no declarado). */
   nivelDelAtleta: number | null;
@@ -242,6 +253,35 @@ export function resolverHueco(args: {
       totalPeldanos: ref?.totalPeldanos ?? 0,
       motivo: "fijado",
       nota: null,
+    };
+  }
+
+  // Una alternativa colgada: la de SU nivel, colgada de la misma raíz. No es
+  // escalera, así que no hay peldaño que bajar en su descarga (se dice).
+  const raiz = index.find((r) => r.workoutId === hueco.workoutId)?.colgadaDe ?? null;
+  if (raiz != null) {
+    const nivel = args.nivelDelAtleta ?? args.nivelPorDefecto;
+    const levelId = niveles.levelIdByN.get(nivel);
+    const suya = levelId != null ? index.find((r) => r.colgadaDe === raiz && r.levelId === levelId) : undefined;
+    if (!suya) {
+      return {
+        workoutId: hueco.workoutId,
+        titulo: hueco.titulo,
+        nivel: nivelRef,
+        peldano: null,
+        totalPeldanos: 0,
+        motivo: "sin_equivalente",
+        nota: `La alternativa no tiene N${nivel}: le llega la de referencia (N${nivelRef ?? "?"}).`,
+      };
+    }
+    return {
+      workoutId: suya.workoutId,
+      titulo: hueco.titulo,
+      nivel,
+      peldano: null,
+      totalPeldanos: 0,
+      motivo: nivelRef != null && nivel === nivelRef ? "mismo_nivel" : "su_nivel",
+      nota: ajuste !== 0 ? "Alternativa sin escalera: no cambia con su semana de ciclo propio." : null,
     };
   }
 
