@@ -36,6 +36,27 @@ describe("mejoresDeVelocidad — el mejor tramo continuo por distancia", () => {
   });
 });
 
+describe("mejoresDeVelocidad — con los instantes de cada muestra", () => {
+  it("cada muestra dura su hueco desde la anterior", () => {
+    // 5 m/s, una muestra cada 5 s durante 1000 s = 5 km.
+    const tiempos = Array.from({ length: 201 }, (_, k) => k * 5);
+    const r = mejoresDeVelocidad(tiempos.map(() => 5), 1, [1000, 5000], tiempos);
+    expect(r).toEqual({ "1000": 200, "5000": 1000 });
+  });
+
+  it("un hueco de más de 10 s es una pausa: ni suma distancia ni tiempo de más", () => {
+    // 1 km, 5 min parado, 1 km: no hay 2 km continuos a 5 m/s… pero tampoco
+    // se cuentan los 300 s de la pausa como 1500 m.
+    const tiempos = [...Array.from({ length: 201 }, (_, k) => k), ...Array.from({ length: 201 }, (_, k) => 500 + k)];
+    const r = mejoresDeVelocidad(tiempos.map(() => 5), 1, [1000, 3000], tiempos);
+    expect(r).toEqual({ "1000": 200 });
+  });
+
+  it("sin instantes, como siempre: cada muestra es un cubo", () => {
+    expect(mejoresDeVelocidad(Array(400).fill(5), 1, [1000])).toEqual({ "1000": 200 });
+  });
+});
+
 describe("leerRitmoGuardado — la forma estricta", () => {
   it("metros → segundos enteros", () => {
     expect(leerRitmoGuardado({ "400": 82, "5000": 1210 })).toEqual({ "400": 82, "5000": 1210 });

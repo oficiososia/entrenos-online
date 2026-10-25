@@ -100,7 +100,7 @@ export async function leerDetalleCompleto(supabase: ClienteActividades, a: Activ
       piscina_m: piscina,
     });
     const bucket = streams?.bucket_s || 1;
-    if (disciplina === "carrera" && streams?.velocity_smooth) ritmo = mejoresDeVelocidad(aNumeros(streams.velocity_smooth), bucket);
+    if (disciplina === "carrera" && streams?.velocity_smooth) ritmo = mejoresDeVelocidad(aNumeros(streams.velocity_smooth), bucket, undefined, streams.sampled_at_s);
     if (streams?.watts) mmp = mmpDeVatios(aNumeros(streams.watts), bucket, DURACIONES_DE_MARCAS_S);
   } else if (a.trainingpeaks_id) {
     const tp = await loDelFicheroTp(supabase, a.trainingpeaks_id);

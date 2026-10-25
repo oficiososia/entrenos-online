@@ -62,7 +62,7 @@ import { esFaltaDeEsquema, leerTodas } from "@/lib/actividades/leer";
 import type { Database } from "@/lib/database.types";
 import { registrarError } from "@/lib/errores-registro";
 import { leerMmpGuardada, type MmpGuardada } from "@/lib/actividades/mmp-guardada";
-import type { RitmoGuardado } from "@/lib/actividades/mejores-marcas";
+import { leerRitmoGuardado, type RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { CUENTA_DE_ENTRENOS_VACIA, type CuentaDeEntrenos, type ResultadoGuardarEntrenos } from "./entrenos";
 import { insertarSinPisar, type ResultadoInsertar } from "./insertar-sin-pisar";
@@ -134,14 +134,31 @@ export async function conPotenciaGuardada(
  * opcionales (migración sin aplicar) se lee sin ellas: esos datos no se dan por
  * «vacíos», porque no se podrían completar.
  */
+/** Las distancias (en metros, como claves) del ritmo guardado de una fila; `null` si no tiene. */
+function distanciasDelRitmo(v: unknown): string[] | null {
+  const r = leerRitmoGuardado(v);
+  return r ? Object.keys(r) : null;
+}
+
+/**
+ * ¿El ritmo recalculado cubre alguna distancia que el guardado no tiene? Solo
+ * con uno guardado (el vacío lo rellena `ritmoVacio`). Con las mismas
+ * distancias no se pisa: lo guardado manda.
+ */
+export function ritmoQueAmplia(guardadas: readonly string[] | null | undefined, nuevo: RitmoGuardado): boolean {
+  if (!guardadas) return false;
+  const tiene = new Set(guardadas);
+  return Object.keys(nuevo).some((k) => !tiene.has(k));
+}
+
 async function detalleGuardado(
   supabase: Cliente,
   ids: readonly string[],
 ): Promise<
-  | { ok: true; filas: Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null }> }
+  | { ok: true; filas: Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null; distanciasRitmo: string[] | null }> }
   | { ok: false; error: ErrorPg }
 > {
-  const filas = new Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null }>();
+  const filas = new Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null; distanciasRitmo: string[] | null }>();
   let leerNp = true;
   let leerRitmo = true;
   for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
@@ -164,6 +181,7 @@ async function detalleGuardado(
         npVacia: leerNp && f.np_watts == null,
         ritmoVacio: leerRitmo && f.ritmo == null,
         duraciones: mmp ? Object.keys(mmp) : null,
+        distanciasRitmo: leerRitmo ? distanciasDelRitmo(f.ritmo) : null,
       });
     }
   }
@@ -202,7 +220,7 @@ export async function leerSesionesParaEntrenos(
         duracionS: x.duracionS,
         conPotencia: g !== undefined,
         // Lo que le falta a su fila: con esto la pasada anticipa «se completarán N».
-        ...(g ? { npVacia: g.npVacia, ritmoVacio: g.ritmoVacio, duracionesMmp: g.duraciones } : {}),
+        ...(g ? { npVacia: g.npVacia, ritmoVacio: g.ritmoVacio, duracionesMmp: g.duraciones, distanciasRitmo: g.distanciasRitmo } : {}),
       };
     }),
   };
@@ -458,7 +476,7 @@ async function completarLoQueFalta(
   if (sesiones.length === 0) return { completadas: 0, fallo: null };
 
   // Cómo está cada fila ahora (sin las columnas que su migración aún no creó).
-  const guardadas = new Map<string, { mmp: MmpGuardada | null; npVacia: boolean; ritmoVacio: boolean }>();
+  const guardadas = new Map<string, { mmp: MmpGuardada | null; npVacia: boolean; ritmoVacio: boolean; distanciasRitmo: string[] | null }>();
   let leerNp = columnas.np;
   let leerRitmo = columnas.ritmo;
   for (let i = 0; i < sesiones.length; i += IDS_POR_CONSULTA) {
@@ -490,6 +508,7 @@ async function completarLoQueFalta(
         mmp: leerMmpGuardada(f.mmp),
         npVacia: leerNp && f.np_watts == null,
         ritmoVacio: leerRitmo && f.ritmo == null,
+        distanciasRitmo: leerRitmo ? distanciasDelRitmo(f.ritmo) : null,
       });
     }
   }
@@ -497,7 +516,13 @@ async function completarLoQueFalta(
   const pendientes = sesiones.flatMap((s) => {
     const g = guardadas.get(s.huella);
     if (!g) return []; // su fila desapareció entre la lectura y ahora: nada que completar
-    return [{ s, npVacia: s.np != null && g.npVacia, ritmoVacio: s.ritmo != null && g.ritmoVacio, mmp: s.mmp != null ? ampliarMmp(g.mmp, s.mmp) : null }];
+    return [{
+      s,
+      npVacia: s.np != null && g.npVacia,
+      ritmoVacio: s.ritmo != null && g.ritmoVacio,
+      ritmoAmplia: s.ritmo != null && ritmoQueAmplia(g.distanciasRitmo, s.ritmo),
+      mmp: s.mmp != null ? ampliarMmp(g.mmp, s.mmp) : null,
+    }];
   });
   const tabla = () => supabase.from("trainingpeaks_mmp");
 
@@ -516,6 +541,16 @@ async function completarLoQueFalta(
         .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ ritmo: p.s.ritmo }).eq("actividad_id", p.s.huella).is("ritmo", null) })),
       evento: "importacion_tp.entrenos.completar_ritmo",
       queIntentaba: "Completar el ritmo de las carreras que ya tenían su fila guardada",
+    },
+    {
+      // El ritmo guardado no llega a distancias que el fichero sí cubre: es de
+      // antes del arreglo de la «grabación inteligente» (25-oct), que medía
+      // una carrera de 13 km como ~3 km. El recalculado lo SUSTITUYE entero.
+      items: pendientes
+        .filter((p) => p.ritmoAmplia)
+        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ ritmo: p.s.ritmo }).eq("actividad_id", p.s.huella) })),
+      evento: "importacion_tp.entrenos.ampliar_ritmo",
+      queIntentaba: "Corregir el ritmo de las carreras guardado con menos distancias de las que cubren",
     },
     {
       items: pendientes

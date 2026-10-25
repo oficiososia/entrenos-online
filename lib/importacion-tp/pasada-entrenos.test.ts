@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EntrenoLeido } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
+import { completaLaFila, entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -165,5 +165,15 @@ describe("pasadaDeEntrenos — reimportar el ZIP de lo que ya estaba guardado (c
   it("potenciasQueSeCompletan suma los atletas y no cuenta al que aún se comprueba", () => {
     const de = (aCompletar: number) => ({ ficheros: 1, repetidos: 0, casan: 1, aGuardar: 0, conPotenciaViva: 0, yaEstaban: 0, aCompletar, sinPotencia: 0, sinCasar: 0 });
     expect(potenciasQueSeCompletan([de(3), null, de(4)])).toBe(7);
+  });
+});
+
+describe("completaLaFila — el ritmo guardado corto", () => {
+  const ritmo = { "400": 82, "1000": 221, "5000": 1210 };
+  it("si el fichero cubre distancias que el guardado no tiene, lo completa", () => {
+    expect(completaLaFila({ ritmoVacio: false, distanciasRitmo: ["400", "1000"] }, { mmp: null, np: null, ritmo })).toBe(true);
+  });
+  it("con las mismas distancias no lo toca", () => {
+    expect(completaLaFila({ ritmoVacio: false, distanciasRitmo: ["400", "1000", "5000"] }, { mmp: null, np: null, ritmo })).toBe(false);
   });
 });

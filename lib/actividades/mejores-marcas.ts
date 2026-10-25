@@ -39,19 +39,44 @@ const VELOCIDAD_IMPOSIBLE = 12;
 const SEGUNDOS_MINIMOS_POR_KM = 95;
 
 /**
+ * Un hueco entre muestras mayor que esto es una pausa (el mismo umbral que
+ * `PAUSA_S` de `serie.ts`): esa muestra cuenta un cubo, no el hueco entero.
+ */
+const PAUSA_S = 10;
+
+/**
  * El mejor tiempo (s) para cada distancia de una serie de velocidad (m/s) a
  * cubos de `bucketS` segundos, o `null` si no cubre ninguna. Sin dato o
  * imposible = 0 m en ese cubo.
+ *
+ * `tiempos` (los `sampled_at_s` de `compactarStreams`): el instante de cada
+ * muestra. HACE FALTA con la «grabación inteligente» de muchos relojes (una
+ * muestra cada 3-7 s): `compactarStreams` solo crea cubo donde hubo muestra,
+ * y contar cada una como `bucketS` segundos dejaba una carrera de 13 km en
+ * ~3 km — por eso no salían ni el 5 km ni el 10 km (25-oct). Con ellos, cada
+ * muestra dura el hueco desde la anterior, salvo que sea una pausa.
  */
 export function mejoresDeVelocidad(
   velocidad: ReadonlyArray<number | null | undefined>,
   bucketS = 1,
   distancias: readonly number[] = DISTANCIAS_DE_PICOS_M,
+  tiempos?: ReadonlyArray<number> | null,
 ): RitmoGuardado | null {
   if (!Number.isFinite(bucketS) || bucketS <= 0 || velocidad.length === 0) return null;
-  const paso = velocidad.map((v) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= VELOCIDAD_IMPOSIBLE ? v * bucketS : 0));
+  const conTiempos = tiempos != null && tiempos.length === velocidad.length;
+  // Lo que dura cada muestra: su hueco desde la anterior (si no es pausa) o un cubo.
+  const dura = velocidad.map((_, k) => {
+    if (!conTiempos || k === 0) return bucketS;
+    const dt = tiempos![k] - tiempos![k - 1];
+    return Number.isFinite(dt) && dt > 0 && dt <= PAUSA_S ? dt : bucketS;
+  });
+  const paso = velocidad.map((v, k) => (typeof v === "number" && Number.isFinite(v) && v > 0 && v <= VELOCIDAD_IMPOSIBLE ? v * dura[k] : 0));
   const acum = new Float64Array(paso.length + 1);
-  for (let k = 0; k < paso.length; k++) acum[k + 1] = acum[k] + paso[k];
+  const reloj = new Float64Array(paso.length + 1);
+  for (let k = 0; k < paso.length; k++) {
+    acum[k + 1] = acum[k] + paso[k];
+    reloj[k + 1] = reloj[k] + dura[k];
+  }
   const total = acum[paso.length];
 
   const out: Record<string, number> = {};
@@ -65,7 +90,7 @@ export function mejoresDeVelocidad(
       if (acum[j] - acum[i] < d) break; // desde aquí ya no se cubre
       // El tramo [i, j) cubre `d`: el último cubo, solo la parte que hace falta.
       const sobra = acum[j] - acum[i] - d;
-      const t = (j - i) * bucketS - (paso[j - 1] > 0 ? (sobra / paso[j - 1]) * bucketS : 0);
+      const t = reloj[j] - reloj[i] - (paso[j - 1] > 0 ? (sobra / paso[j - 1]) * dura[j - 1] : 0);
       if (t < mejor) mejor = t;
     }
     if (Number.isFinite(mejor) && mejor >= (d / 1000) * SEGUNDOS_MINIMOS_POR_KM) out[String(d)] = Math.round(mejor);

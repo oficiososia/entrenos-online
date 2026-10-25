@@ -142,6 +142,15 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     ]);
   });
 
+  it("volver a dar el ZIP CORRIGE un ritmo guardado que no llegaba a las distancias que la carrera cubre", async () => {
+    // Guardado con el cálculo de antes de la «grabación inteligente»: solo 400 m y 1 km.
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: null, np_watts: null, ritmo: { "400": 86, "1000": 253 } }];
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[2], ritmo: RITMO }]);
+    expect(r).toMatchObject({ ok: true, guardadas: 0, completadas: 1 });
+    expect(bd.filas("trainingpeaks_mmp")[0].ritmo).toEqual(RITMO);
+  });
+
   it("volver a dar el ZIP AMPLÍA la MMP de 1 h hasta 3 h: añade las que faltan y no cambia ninguna de las que había", async () => {
     const bd = baseDeDatos();
     const deAntes = { "5": 400, "60": 320, "300": 280, "3600": 210 };
