@@ -32,7 +32,7 @@
  *   antes se copiaban idénticos): si el texto es el mismo entreno que un
  *   peldaño suyo, se ENLAZA y sube por su escalera; si no, sube el texto
  *   (`progresionDeTextosDelGrupo` → `progresarTexto`, progresar-texto.ts: los
- *   rodajes Z1 largos +5-10 %, los cortos igual, lo demás por la palanca de
+ *   rodajes Z1 largos ~+8 % en su grano, los cortos igual, lo demás por la palanca de
  *   su deporte). Siguen fijados: el mismo para todos, como el de origen.
  * · EL BLOQUE SE MOLDEA EN LA VISTA PREVIA, como en el plan de un atleta: cada
  *   semana × hueco con escalera se puede cambiar por otro peldaño de SU nivel
@@ -740,7 +740,7 @@ export function enlacesDeLosTextos(args: {
  * La progresión de los huecos de TEXTO del grupo: si el hueco ENLAZA con un
  * peldaño suyo (`enlaces`), sube por su escalera con la MISMA política que los
  * demás (`progresion.elegirPeldano`, sobre un hueco con ese peldaño); si no,
- * sube el texto (`progresarTexto`: rodaje largo +5-10 %, la palanca de su
+ * sube el texto (`progresarTexto`: rodaje largo ~+8 %, la palanca de su
  * deporte, o igual con su motivo). Los pasos, los de `pasosRelativosDesdeLaBase`
  * con las semanas del plan del grupo. PURA.
  */

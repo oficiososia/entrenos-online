@@ -15,10 +15,11 @@
  *      las palancas de su deporte del «Pide un entreno» (`siguientePaso`,
  *      escalera-del-bloque.ts: el bloque +20-25 %, la sesión entera +5-10 %),
  *      un paso por semana de carga desde la base.
- *   3. RODAJES Z1 (todo en Z1 o sin zona): «solo los largos de base». Un rodaje
- *      desde `RODAJE_LARGO_DESDE_S` de su deporte sube +5-10 % por semana de
- *      carga (`SUBIDA_DEL_RODAJE_LARGO`, según la fase del bloque), en minutos
- *      redondos; los cortos se copian igual. No se enlazan: sus niveles Z1 son
+ *   3. RODAJES Z1 (todo en Z1 o sin zona): «solo los largos». Un rodaje desde
+ *      `RODAJE_LARGO_DESDE_S` de su deporte (bici 130’, carrera 60’, medidos en
+ *      su histórico) sube ~+8 % por semana de carga (`SUBIDA_DEL_RODAJE_LARGO`,
+ *      banda +5-17 %), en su grano (bici 15’, carrera 5’); los cortos se copian
+ *      igual. El nado no sube por duración (no tiene día largo). No se enlazan: sus niveles Z1 son
  *      de un solo peldaño por doctrina (`repite_por_diseno`) y no subirían.
  * La DESCARGA no se inventa: el texto se copia igual (lo dice `descarga`).
  * Nada de esto toca el descanso ni acorta una pieza.
@@ -43,39 +44,61 @@ import type { PlanPhase } from "./discipline-volume";
 /* -------------------------------------------------------------------------- */
 
 /**
- * ⚠️ PARÁMETRO DE DOCTRINA — desde qué duración (s) un rodaje Z1 es «largo de
- * base» y sube. Propuesta mía del 25-oct-2026, POR VALIDAR con él: en la semana
- * del grupo sube la bici de 170’ y no la de 90’ ni el rodillo de 88’ (umbral
- * 2 h), y sube la carrera de 65’ y no las de 40’ (umbral 1 h). Natación: `null`
- * = ningún nado Z1 sube por largo (sus nados suaves son técnica, no rodaje).
+ * ⚠️ PARÁMETRO DE DOCTRINA — desde qué duración (s) un rodaje Z1 es «largo» y
+ * sube. MEDIDO el 25-oct-2026 en lo que él planificó (`corpus_sesiones`, solo
+ * lo planificado, plan de grupo deduplicado; 4 perfiles, jul-2024 → oct-2026).
+ * El corte es el HUECO de la distribución, no un percentil; y es el que mejor
+ * separa «el rodaje más largo de la semana» del resto.
+ * Natación: `null` = ningún nado sube POR DURACIÓN, porque él no tiene un día
+ * largo de nado (ver el comentario de la natación).
  */
 export const RODAJE_LARGO_DESDE_S: Readonly<Record<DisciplineCode, number | null>> = Object.freeze({
-  ciclismo: 7200,
+  // 482 rodajes de bici (dedup): 120’ es SU rodaje normal (137, la moda), hueco
+  // 121-149’ (≈5) y otra moda en 150’ (57). Corte 130’: separa el largo de la
+  // semana del resto con exactitud equilibrada 0,80 (con 120’, 0,73). S 40 % · D 33 %.
+  ciclismo: 7800,
+  // 351 rodajes de carrera (dedup): modas 40’ y 50’, hueco en 55-59’, otra en
+  // 60’. Corte 60’ (exactitud equilibrada 0,77). Domingo (43 % de los largos).
   carrera: 3600,
+  // 1.150 nados suyos (dedup; fuera los 312 que escribió el atleta): el 1º de la
+  // semana dura 1,08× el 2º (P50) y solo 1 de cada 5 semanas pasa de 1,2×, en
+  // días sueltos. Su Z1 que progresa es la serie continua del MIÉRCOLES
+  // (8x500→7x600→6x700→5x800→4x1000; 4x800→4x900→4x1000), y sube el TROZO
+  // +100 m, no la duración: no lo alcanza un umbral en segundos.
   natacion: null,
 });
 
 /** Cuánto sube un rodaje largo por semana de carga. */
 export interface SubidaDelRodaje {
-  /** La banda por semana de carga: +5 % a +10 % (su decisión). */
+  /** La banda por semana de carga, sobre la duración de la pieza. */
   min: number;
   max: number;
   /** A qué se apunta dentro de la banda, según la fase del bloque (0 = no sube). */
   porFase: Readonly<Record<PlanPhase, number>>;
-  /** El grano del minuto redondo (s): 5’. Si ninguno cae en la banda, el minuto entero. */
-  granoS: number;
+  /** El grano del minuto redondo (s), por deporte. Si ninguno cae en la banda, el minuto entero. */
+  granoS: Readonly<Record<DisciplineCode, number>>;
 }
 
 /**
- * ⚠️ PARÁMETRO DE DOCTRINA — propuesta mía del 25-oct-2026, POR VALIDAR: en
- * base, lo justo (+5 %); específico, +7,5 %; pico, +10 %; mantenimiento +5 %;
- * en el afinamiento y la transición no sube.
+ * ⚠️ PARÁMETRO DE DOCTRINA — MEDIDO el 25-oct-2026 (mismo corpus): el largo
+ * de la semana frente al de la anterior, dos semanas de carga seguidas
+ * (bici n=50 transiciones dedup, carrera n=26; jul-2024 → oct-2026). Sube en el
+ * 46 % (bici) y el 62 % (carrera) de las semanas; cuando sube:
+ *   bici    P25/P50/P75 = +6,7 / +8,3 / +17,6 %   — casi siempre +15’ (150→165→180→195→210→225)
+ *   carrera P25/P50/P75 = +6,7 / +7,7 / +16,7 %   — casi siempre +5’ (60→70→75→80→85→90)
+ * Banda = de +5 % (por debajo del P25) al P75; objetivo = la mediana (+8 %).
+ * POR FASE no hay señal: sin etiqueta de fase en el corpus, y por meses la
+ * mediana es la misma (+7-8 % en carrera; en bici nov-feb sale +17 % con solo 7
+ * subidas). Por eso todas las fases de carga apuntan a +8 %. El afinamiento y la
+ * transición NO se pudieron medir: siguen a 0 (lo de antes).
  */
 export const SUBIDA_DEL_RODAJE_LARGO: Readonly<SubidaDelRodaje> = Object.freeze({
   min: 0.05,
-  max: 0.1,
-  porFase: Object.freeze({ base: 0.05, build: 0.075, peak: 0.1, maintenance: 0.05, taper: 0, transition: 0 }),
-  granoS: 300,
+  max: 0.17,
+  porFase: Object.freeze({ base: 0.08, build: 0.08, peak: 0.08, maintenance: 0.08, taper: 0, transition: 0 }),
+  // Bici: 20 de 26 subidas son múltiplo de 15’. Carrera: 19 de 23, múltiplo de 5’.
+  // Natación: sin medir (no sube por duración); se queda el grano de antes.
+  granoS: Object.freeze({ ciclismo: 900, carrera: 300, natacion: 300 }),
 });
 
 /** ⚠️ PARÁMETRO — la zona más alta de un rodaje (todo en ella, o sin zona): Z1. */
@@ -154,7 +177,7 @@ export function enlazarTextoASuPeldano(
 
 /** Por qué el texto acaba como acaba. Vocabulario cerrado. */
 export type MotivoDelTexto =
-  /** Rodaje largo de base: +5-10 % por semana de carga. */
+  /** Rodaje largo: ~+8 % por semana de carga, en el grano de su deporte. */
   | "sube_rodaje_largo"
   /** Una palanca de su deporte (más repeticiones o el trozo más largo). */
   | "sube_palanca"
@@ -186,7 +209,7 @@ export interface TextoProgresado {
 }
 
 /** Dentro de la banda, la duración de minuto redondo (grano) más cerca del objetivo. */
-export function duracionDelRodajeLargo(valorS: number, pasos: number, objetivo: number, s: SubidaDelRodaje): number {
+export function duracionDelRodajeLargo(valorS: number, pasos: number, objetivo: number, s: SubidaDelRodaje, granoS: number): number {
   const lo = valorS * (1 + pasos * s.min);
   const hi = valorS * (1 + pasos * s.max);
   const meta = Math.min(hi, Math.max(lo, valorS * (1 + pasos * objetivo)));
@@ -196,7 +219,7 @@ export function duracionDelRodajeLargo(valorS: number, pasos: number, objetivo: 
     return out;
   };
   const cerca = (xs: number[]) => [...xs].sort((a, b) => Math.abs(a - meta) - Math.abs(b - meta) || a - b)[0];
-  return cerca(enGrano(s.granoS)) ?? cerca(enGrano(60)) ?? Math.ceil(lo / 60) * 60;
+  return cerca(enGrano(granoS)) ??cerca(enGrano(60)) ?? Math.ceil(lo / 60) * 60;
 }
 
 function duracionDeLaEstructura(texto: string, disciplina: DisciplineCode): number | null {
@@ -274,7 +297,7 @@ function rodaje(
   const trabajo = s.piezas.filter((x) => x.trabajo);
   const pieza = trabajo.length === 1 ? trabajo[0]! : null;
   if (!pieza || s.unidad !== "s" || !pieza.dosis || pieza.multiplicador !== 1 || pieza.valor < 60) return igual("rodaje_sin_pieza");
-  const nuevo = duracionDelRodajeLargo(pieza.valor, pasos, objetivo, p.subidaDelRodaje);
+  const nuevo = duracionDelRodajeLargo(pieza.valor, pasos, objetivo, p.subidaDelRodaje, p.subidaDelRodaje.granoS[args.disciplina]);
   const aplicado = cambiarDosis(s, pieza, nuevo);
   if (!aplicado) return igual("rodaje_sin_pieza");
   const delta = nuevo - pieza.valor;
