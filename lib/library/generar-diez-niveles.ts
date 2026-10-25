@@ -50,9 +50,10 @@
  *
  * ── EL SEGUNDO BLOQUE (16-oct, `segundo-bloque.ts`) ──────────────────────────
  * Con la migración del segundo bloque, una celda puede tener dos bloques en un
- * nivel. La cadena trabaja SOLO en el bloque de la semilla (`bloque_n`): lee la
- * celda de ese bloque (`celdaDelBloque`) y escribe en los bloques con ese mismo
- * número en los otros niveles. Un bloque que no es el primero no se liga a la
+ * nivel. La cadena ESCRIBE solo en el bloque de la semilla (`bloque_n`): mira
+ * qué hay en su sitio en ese bloque (`celdaDelBloque`) y escribe en los bloques
+ * con ese mismo número en los otros niveles; pero APRENDE de la celda entera
+ * (`planearEnSuBloque`): lo suyo del bloque 1 sigue contando en el 2. Un bloque que no es el primero no se liga a la
  * familia (las lecturas por familia × nivel lo mezclarían con el primero).
  *
  * Quién lo llama: `app/(app)/library/generar-diez-niveles-actions.ts` (el
@@ -83,6 +84,8 @@ import {
   bloqueNDe,
   bloquesDeLaCelda,
   celdaDelBloque,
+  posicionEnElNivel,
+  type BloqueDeLaCelda,
 } from "@/lib/library/segundo-bloque";
 import {
   peldanoEscritoSchema,
@@ -111,6 +114,8 @@ export interface OpcionesDiezNiveles {
 export interface NivelGenerado extends NivelPlaneado {
   /** Solo en `escribir`: lo que se guardó. */
   escrito?: PeldanoEscrito;
+  /** Solo en `escribir`: «escribir», pero ese texto ya era otro peldaño del nivel y no se duplicó. */
+  duplicado?: { workout_id: number; variation_index: number };
 }
 
 /** Lo que viaja al cliente para «Deshacer» (y se valida al volver: `deshacerDiezNivelesSchema`). */
@@ -196,6 +201,48 @@ function ocupacionDe(celda: CeldaDeBase, vi: number): Ocupacion {
   };
 }
 
+/** La semilla de la cadena: su nivel, su bloque y su `variation_index` DENTRO de ese bloque. */
+export interface SemillaEnSuBloque {
+  nivel: number;
+  bloque_n: number;
+  indice: number;
+  texto: string;
+  workout_id: number | null;
+}
+
+/**
+ * LA CADENA de una semilla. UNA función para escribir (`generarParaDiezNiveles`)
+ * y para toda vista previa (la de un nivel entero y la de una propuesta,
+ * `nivelesDeLaPropuesta` en `pedido/guardar.ts`): lo que él ve es lo que se
+ * guarda.
+ *  · El CONTEXTO (pesos por nivel, vocabulario, oráculo, techos del nivel) es
+ *    la celda ENTERA, todos sus bloques. Antes era `celdaDelBloque`: una
+ *    semilla del bloque 2 perdía lo suyo del 1 y la cadena caía al volumen de
+ *    zona y, sin él, al 0,9. En la celda entera cada peldaño lleva su número en
+ *    el nivel (#11… el bloque 2), y la semilla planea con el suyo.
+ *  · La OCUPACIÓN (qué hay en su sitio en cada nivel, y el candado del nivel)
+ *    es la de SU bloque: escribe en su `variation_index` de ese bloque.
+ * `bloques` null = sin la migración del segundo bloque (un bloque por nivel).
+ */
+export function planearEnSuBloque(
+  entera: CeldaDeBase,
+  bloques: readonly BloqueDeLaCelda[] | null,
+  semilla: SemillaEnSuBloque,
+  derivacion?: OpcionesDeDerivacion,
+): NivelPlaneado[] {
+  const suBloque = bloques ? celdaDelBloque(entera, bloques, semilla.bloque_n) : entera;
+  return planearDiezNiveles(
+    contextoDeCelda(entera, derivacion),
+    {
+      nivel: semilla.nivel,
+      variation_index: posicionEnElNivel(bloques ? semilla.bloque_n : 1, semilla.indice),
+      texto: semilla.texto,
+      workout_id: semilla.workout_id,
+    },
+    ocupacionDe(suBloque, semilla.indice),
+  );
+}
+
 /* ========================================================================== */
 /* generarParaDiezNiveles                                                       */
 /* ========================================================================== */
@@ -218,13 +265,11 @@ export async function generarParaDiezNiveles(
   const bloques = await bloquesDeLaCelda(supabase, leida.data.ids);
   if (!bloques.ok) return bloques;
   const bloqueN = bloques.data ? bloqueNDe(bloques.data, s.semilla.block_id) : undefined;
-  const celda = { data: bloques.data ? celdaDelBloque(leida.data, bloques.data, bloqueN!) : leida.data };
-
-  const ctx = contextoDeCelda(celda.data, opciones.derivacion);
-  const plan: NivelGenerado[] = planearDiezNiveles(
-    ctx,
-    { nivel: s.semilla.nivel, variation_index: s.semilla.variation_index, texto: s.semilla.texto, workout_id: s.semilla.workout_id },
-    ocupacionDe(celda.data, s.semilla.variation_index),
+  const plan: NivelGenerado[] = planearEnSuBloque(
+    leida.data,
+    bloques.data,
+    { nivel: s.semilla.nivel, bloque_n: bloqueN ?? 1, indice: s.semilla.variation_index, texto: s.semilla.texto, workout_id: s.semilla.workout_id },
+    opciones.derivacion,
   );
   const base: DiezNiveles = {
     coord: s.coord,
@@ -257,7 +302,10 @@ export async function generarParaDiezNiveles(
     );
     // Ese texto ya es otro peldaño de ese nivel: no se duplica (la puerta se
     // niega) y la cadena sigue con los demás niveles.
-    if (!r.ok && r.duplicado) continue;
+    if (!r.ok && r.duplicado) {
+      n.duplicado = r.duplicado;
+      continue;
+    }
     if (!r.ok) return fallar(`N${n.nivel}: ${r.error}`);
     n.escrito = r.data;
     deshacer.escritos.push(r.data);
@@ -270,9 +318,9 @@ export async function generarParaDiezNiveles(
     const { data: familia, error: ef } = await supabase
       .from("workout_families")
       .select("id")
-      .eq("discipline_id", celda.data.ids.discipline_id)
-      .eq("zone_id", celda.data.ids.zone_id)
-      .eq("objective_id", celda.data.ids.objective_id)
+      .eq("discipline_id", leida.data.ids.discipline_id)
+      .eq("zone_id", leida.data.ids.zone_id)
+      .eq("objective_id", leida.data.ids.objective_id)
       .eq("owner_user_id", userId)
       .maybeSingle();
     if (ef) return fallar("No se ha podido leer la familia de la celda.");
@@ -377,26 +425,28 @@ export async function generarNivelParaDiezNiveles(
     const hayVarios = celda.data.peldanos.some((p) => p.bloque_n > 1);
     const bloques = hayVarios ? await bloquesDeLaCelda(supabase, celda.data.ids) : ({ ok: true, data: null } as const);
     if (!bloques.ok) return bloques;
-    const celdaDe = (bn: number) => (bloques.data ? celdaDelBloque(celda.data, bloques.data, bn) : celda.data);
     return {
       ok: true,
       data: {
         coord,
         nivel,
-        peldanos: semillas.map((p) => {
-          const suCelda = celdaDe(p.bloque_n);
-          const vi = bloques.data ? p.indice_del_bloque : p.variation_index;
-          return {
-            workout_id: p.workout_id,
-            variation_index: p.variation_index,
-            texto: p.texto,
-            niveles: planearDiezNiveles(
-              contextoDeCelda(suCelda, opciones.derivacion),
-              { nivel, variation_index: vi, texto: p.texto, workout_id: p.workout_id },
-              ocupacionDe(suCelda, vi),
-            ),
-          };
-        }),
+        peldanos: semillas.map((p) => ({
+          workout_id: p.workout_id,
+          variation_index: p.variation_index,
+          texto: p.texto,
+          niveles: planearEnSuBloque(
+            celda.data,
+            bloques.data,
+            {
+              nivel,
+              bloque_n: bloques.data ? p.bloque_n : 1,
+              indice: bloques.data ? p.indice_del_bloque : p.variation_index,
+              texto: p.texto,
+              workout_id: p.workout_id,
+            },
+            opciones.derivacion,
+          ),
+        })),
       },
     };
   }

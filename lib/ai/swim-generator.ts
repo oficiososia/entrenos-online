@@ -32,7 +32,8 @@ import { buildCitations, type Citation } from "@/lib/knowledge/citation";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { GRANO_DE_SALIDA_S } from "@/lib/workouts/grano";
 import { alinearEstructuraAPiscina } from "@/lib/workouts/piscina";
-import { isHighIntensityZone } from "@/lib/zones";
+import { isHighIntensityZone, zoneNumber } from "@/lib/zones";
+import { continuousCapFor } from "@/lib/workouts/tope-continuo";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import { avoidFromSignatures, mainPatternForLevel } from "@/lib/ai/swim/main-patterns";
 import {
@@ -950,6 +951,18 @@ export function assembleSwimVariation(
 /* ========================================================================== */
 
 /**
+ * El tope de tramo continuo de nado en una zona Z4+, en metros: el de la ley
+ * dura (`continuousCapFor`, `tope-continuo.ts`: Z4 800 · Z5 400 · Z6-Z7 100 ·
+ * Z8 75), nunca una cifra propia. Un rango se juzga por su extremo alto, como
+ * `isHighIntensityZone`. `null` en Z1-Z3: aquí no se trocea lo suave. Hasta el
+ * 16-oct este generador usaba 800 para TODA zona Z4+.
+ */
+export function topeContinuoDeNado(zone: string | null | undefined): number | null {
+  if (!isHighIntensityZone(zone)) return null;
+  return continuousCapFor("natacion", `Z${zoneNumber(zone)}`, "m")?.cap ?? null;
+}
+
+/**
  * Descanso (s) para un tramo fraccionado de umbral, según su distancia (m).
  * Punto medio de los rangos de docs/metodologias/umbral-natacion-z4.md §4:
  * 400→25-35"→30" · 300→20-30"(interpolado)→25" · 200→15-25"→20".
@@ -962,41 +975,47 @@ function restForFragment(perRepM: number): number {
 
 /**
  * Reparte una distancia CONTINUA (m) en repeticiones nadables de 200-400 m (el
- * rango de §4), preservando el volumen total con la mayor fidelidad posible.
- * Prioriza un divisor EXACTO de 400/300/200 (p.ej. 1600 → 4x400); si no existe,
- * aproxima a tramos de ~400 m y reajusta reps hasta caer dentro de 200-400 m,
- * redondeando cada tramo al múltiplo de piscina.
+ * rango de §4) — o, si el tope de la zona es menor (`cap`: Z6 100), de su tope
+ * —, preservando el volumen total con la mayor fidelidad posible. Prioriza un
+ * divisor EXACTO (p.ej. 1600 → 4x400); si no existe, aproxima al tramo más
+ * largo y reajusta reps hasta caer dentro del rango, redondeando cada tramo al
+ * múltiplo de piscina.
  */
 function fractionContinuousDistance(
   distanceM: number,
   poolLen: number,
+  cap: number,
 ): { reps: number; perRepM: number; restS: number } {
   const unit = poolLen === 50 ? 50 : 25;
-  for (const perRep of [400, 300, 200]) {
+  const max = Math.max(unit, Math.floor(Math.min(400, cap) / unit) * unit);
+  const min = Math.min(200, max);
+  for (const perRep of [400, 300, 200, 100, 75, 50]) {
+    if (perRep > max || perRep < min || perRep % unit !== 0) continue;
     if (distanceM % perRep === 0) {
       const reps = distanceM / perRep;
       if (reps >= 2) return { reps, perRepM: perRep, restS: restForFragment(perRep) };
     }
   }
-  // Sin divisor exacto: aproxima a tramos de ~400 m y reajusta a la piscina.
-  let reps = Math.max(2, Math.round(distanceM / 400));
+  // Sin divisor exacto: aproxima al tramo más largo y reajusta a la piscina.
+  let reps = Math.max(2, Math.round(distanceM / max));
   let perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
-  while (perRepM > 400 && reps < 20) {
+  while (perRepM > max && reps < 40) {
     reps += 1;
     perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
   }
-  while (perRepM < 200 && reps > 2) {
+  while (perRepM < min && reps > 2) {
     reps -= 1;
     perRepM = Math.max(unit, Math.round(distanceM / reps / unit) * unit);
   }
-  return { reps, perRepM, restS: restForFragment(perRepM) };
+  return { reps, perRepM: Math.min(perRepM, max), restS: restForFragment(Math.min(perRepM, max)) };
 }
 
 /**
  * Tope DURO de continuo en zona de umbral+ (Z4 o superior): un `interval` HOJA
  * que representa un tramo CONTINUO — no está dentro de un `repeat` con
  * reps>1; un `repeat` con reps<=1 (p.ej. lo que genera parsear "1x1600Z4") NO
- * fracciona nada, sigue siendo un tirón único — con `distance_m > 800` se
+ * fracciona nada, sigue siendo un tirón único — por encima del tope de su zona
+ * (`topeContinuoDeNado`: 800 en Z4, 400 en Z5, 100 en Z6) se
  * REESCRIBE como un `repeat` fraccionado en tramos nadables de 200-400 m (con
  * descanso según distancia). El coach validó que un continuo de Z4 >800 m es
  * demasiado (docs/metodologias/umbral-natacion-z4.md §4; Nikitakis 2019: el
@@ -1035,18 +1054,19 @@ export function capContinuousUmbral(
         else out.push({ ...step, children: inner.steps });
         continue;
       }
+      const tope = step.type === "interval" ? topeContinuoDeNado(step.target?.zone) : null;
       if (
         !insideRepeat &&
         step.type === "interval" &&
         typeof step.distance_m === "number" &&
-        step.distance_m > 800 &&
-        isHighIntensityZone(step.target?.zone)
+        tope != null &&
+        step.distance_m > tope
       ) {
-        const { reps, perRepM, restS } = fractionContinuousDistance(step.distance_m, poolLen);
+        const { reps, perRepM, restS } = fractionContinuousDistance(step.distance_m, poolLen, tope);
         const { distance_m: _drop, send_off_s: _dropSendOff, ...leafRest } = step;
         warnings.push(
           `Continuo de ${step.distance_m} m en ${step.target?.zone} fraccionado a ${reps}x${perRepM}m r=${restS}" ` +
-            `(el umbral se entrena fraccionado; no se genera un tirón >800 m).`,
+            `(el umbral se entrena fraccionado; no se genera un tirón >${tope} m).`,
         );
         out.push({
           type: "repeat",

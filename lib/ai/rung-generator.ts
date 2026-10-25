@@ -33,19 +33,13 @@
  * `{modo:'objetivo', valor}` el caller pide un volumen distinto y TODO el
  * pipeline (búsqueda, prompt, verificación) apunta a ESE valor, no al ancla.
  *
- * ── Ley dura verificada estructuralmente (subset comprobable de doctrina §2):
- *   - <30 repeticiones SIEMPRE (summarizeWorkload().total_reps).
- *   - Tope de tramo continuo por zona×disciplina (tabla de la doctrina; bici
- *     Z4 distingue llano/puerto por el `modifier` del target — "el contexto
- *     manda", doctrina §2.1).
- *   - La dimensión (s vs m) debe ser la del ancla.
- * El resto de la ley dura (descanso acoplado creciente con la pieza, jamás
- * ritmo embebido) se impone como restricción del PROMPT pero no se valida
- * estructuralmente aquí: son propiedades de FORMA sin una comprobación
- * numérica limpia sobre un único peldaño suelto (a diferencia del recorrido
- * de una escalera completa, que sí lo valida scripts/eval/hardness-validate.ts).
- * Si se detectan violaciones sistemáticas en producción, promocionar a
- * validador de código es el siguiente paso natural.
+ * ── Ley dura: LA de `lib/workouts/ley-dura.ts` (`violacionesDeLeyDura`, la
+ * única copia desde el 16-oct: repeticiones, tope de tramo continuo con el
+ * puerto, múltiplos de 25, n = 1, piso y descansos). Aquí solo se añade lo
+ * propio de este generador: la dimensión (s vs m) debe ser la del ancla.
+ * El descanso acoplado creciente con la pieza y el ritmo embebido se imponen
+ * como restricción del PROMPT; no tienen una comprobación numérica limpia
+ * sobre un único peldaño suelto.
  *
  * ── La SIEMBRA en BD no vive aquí: este módulo NUNCA escribe. Quien guarda
  * una propuesta (lib/ai/alternative-tools.ts) la cuelga con el modelo de la
@@ -61,7 +55,7 @@ import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import { modelFor } from "@/lib/ai/model-config";
-import { continuousCapFor, hasClimbContext } from "@/lib/workouts/tope-continuo";
+import { violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { bloqueNDeLosNiveles, enOrdenDeBloque, nDelBloque, posicionEnElNivel } from "@/lib/library/segundo-bloque";
@@ -75,7 +69,6 @@ import {
 } from "@/lib/workouts/hardness";
 import { classifyProgressionMechanic } from "@/lib/workouts/hardness-metrics";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
-import { summarizeWorkload } from "@/lib/workouts/progression";
 import { isValidStructure, type Step, type WorkoutStructure } from "@/lib/workouts/structure";
 
 type Db = SupabaseClient<Database>;
@@ -229,19 +222,15 @@ export const DEFAULT_MAX_ATTEMPTS = 3;
  */
 const VOLUME_MECHANIC_RATIO = 0.15;
 
-/** Doctrina §2.2: "<30 repeticiones SIEMPRE". */
-const MAX_REPS = 30;
-
 // El tope de tramo continuo y el contexto de puerto viven en un módulo puro
 // (lib/workouts/tope-continuo.ts) para que el motor de la rejilla, que se pinta
 // en cliente, no arrastre este generador de IA. Se reexportan para sus llamantes.
 export { continuousCapFor, hasClimbContext, type TopeContinuo } from "@/lib/workouts/tope-continuo";
 
 /**
- * Comprueba el subconjunto ESTRUCTURALMENTE verificable de la ley dura (§2):
- * repeticiones, tope de tramo continuo, dimensión = la del ancla. Ver nota
- * del docblock del módulo sobre lo que queda fuera (descanso acoplado, ritmo
- * embebido: restricciones de prompt, no de código).
+ * La ley dura (`violacionesDeLeyDura`, la única) más lo propio de este
+ * generador: la dimensión medida debe ser la del ancla (doctrina §2.7; solo
+ * aquí hay ancla). Ver el docblock del módulo.
  */
 export function checkHardLaw(
   structure: WorkoutStructure,
@@ -249,32 +238,10 @@ export function checkHardLaw(
   coord: DisciplineZone,
   anchorUnit: Unit,
 ): HardLawCheck {
-  const violations: string[] = [];
-
-  const totalReps = summarizeWorkload(structure).total_reps;
-  if (totalReps >= MAX_REPS) {
-    violations.push(`${totalReps} repeticiones — la ley dura exige <${MAX_REPS} SIEMPRE (doctrina §2.2)`);
-  }
-
+  const violations = violacionesDeLeyDura(structure, coord.discipline_code, coord.zone_code);
   if (metrics.unit && metrics.unit !== anchorUnit) {
     violations.push(`dimensión "${metrics.unit}" no coincide con la del ancla ("${anchorUnit}") — doctrina §2.7`);
   }
-
-  if (metrics.unit) {
-    const tope = continuousCapFor(
-      coord.discipline_code,
-      coord.zone_code,
-      metrics.unit,
-      hasClimbContext(structure),
-    );
-    if (tope != null && metrics.longestBoutSeconds > tope.cap) {
-      violations.push(
-        `tramo continuo de ${metrics.longestBoutSeconds}${metrics.unit} supera el tope de ${tope.cap}${metrics.unit} ` +
-          `para ${coord.discipline_code}/${coord.zone_code} (${tope.fuente})`,
-      );
-    }
-  }
-
   return { violations };
 }
 

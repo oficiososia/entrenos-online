@@ -14,8 +14,8 @@
  *   · la pieza más corta: no más corta que la más corta suya.
  * Solo de Z3 para arriba (`ZONA_MINIMA`): en Z1-Z2 lo largo no es lo duro. Sin
  * peldaños suyos con qué comparar, no dice nada: no se inventa un listón. El
- * techo de la literatura (Z4 60’, Z5 24’) es otra cosa y vive en la ley dura
- * (`TECHO_DE_TRABAJO_S`, `lib/workouts/ley-dura.ts`).
+ * techo de la literatura (Z4 60’, Z5 24’) es otra cosa y vive en
+ * `TECHO_DE_TRABAJO_S` (`lib/library/pedido/escalera-del-bloque.ts`).
  *
  * Quién lo llama: `lib/ai/pedido-de-entreno.ts` (`verificarPropuesta`: cada
  * violación, literal y con sus cifras, gasta el reintento). Sus peldaños los

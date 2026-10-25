@@ -1118,8 +1118,9 @@ describe("VOCABULARIO DE NATACIÓN — su diccionario, traducido por él", () =>
     const r = parseWorkoutDescription('4x200/10" TUBO BR pa 75Z1-25 MAX DESL.', "natacion")
     const rep = r.structure!.steps[0]!
     const trabajo = rep.children!.find((s) => s.type === "interval")!
-    expect(trabajo.mode).toBe("brazada") // BR = brazos (el pull), NO pull-buoy
-    expect(trabajo.equipment).toEqual(["snorkel", "palas"]) // TUBO frontal + PA
+    // BR = PULL (pull buoy), siempre — corrección del entrenador, 2026-10-25.
+    expect(trabajo.mode).toBe("brazada")
+    expect(trabajo.equipment).toEqual(["snorkel", "pull_buoy", "palas"]) // TUBO frontal + BR + PA
     expect(totalMetros(r.structure!.steps)).toBe(800) // los metros no se mueven
   })
 

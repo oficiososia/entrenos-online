@@ -24,7 +24,7 @@ import { assembleSwimStructure } from "@/lib/ai/swim-generator"
 import { runExpertChecks } from "@/lib/ai/swim/expert-checks"
 import { parseWorkoutDescription } from "@/lib/workouts/parser"
 import { summarizeWorkload } from "@/lib/workouts/progression"
-import { capContinuousUmbral, isHighIntensityZone } from "@/lib/ai/swim-generator"
+import { capContinuousUmbral, isHighIntensityZone, topeContinuoDeNado } from "@/lib/ai/swim-generator"
 import type { Step, WorkoutStructure } from "@/lib/workouts/structure"
 
 /* -------------------------------------------------------------------------- */
@@ -680,5 +680,26 @@ describe("mainPatternForLevel — variedad real (formas distintas, todas válida
     const p = buildMixedPaceSet(800, "Z5", 25)
     expect(p.text).toMatch(/Z5\+\d+Z1\)/)
     expectValidQualityMain(p, "Z5", 6)
+  })
+})
+
+describe("tope continuo de nado por zona: el de la ley dura (rescate del 16-oct)", () => {
+  it("cada zona Z4+ con SU tope, no 800 para todas", () => {
+    expect(topeContinuoDeNado("Z4")).toBe(800)
+    expect(topeContinuoDeNado("Z5")).toBe(400)
+    expect(topeContinuoDeNado("Z6")).toBe(100)
+    expect(topeContinuoDeNado("Z2")).toBeNull()
+  })
+
+  it("la pirámide no se ofrece donde sus escalones no caben bajo el tope (Z8)", () => {
+    const piramide = MAIN_FORMS.find((f) => f.id === "piramide_desc")!
+    expect(piramide.build(600, "Z8", 25)).toBeNull()
+    expect(piramide.build(1600, "Z4", 25)).not.toBeNull()
+  })
+
+  it("un continuo de Z5 por encima de su tope (400 m) se fracciona", () => {
+    const parsed = parseWorkoutDescription("600Z5", "natacion")
+    const r = capContinuousUmbral(parsed.structure!, 25)
+    expect(r.warnings.join()).toMatch(/Continuo de 600 m en Z5/)
   })
 })

@@ -25,12 +25,17 @@ import type { PGlite } from "@electric-sql/pglite";
 import { clienteDe } from "@/lib/periodization/mapa-temporada/bd-pglite";
 import type { CeldaFija } from "@/lib/library/derivar/oraculo-fixture";
 import { COACH, catalogoEnMemoria, sembrarCelda } from "@/lib/library/bd-catalogo-pglite";
-import { escribirSemillaDelPlan } from "@/lib/library/generar-diez-niveles";
+import { escribirSemillaDelPlan, generarParaDiezNiveles } from "@/lib/library/generar-diez-niveles";
+import { leerCeldaDerivable } from "@/lib/library/derivar/celda-queries";
+import { contextoDeCelda } from "@/lib/library/derivar-nivel";
+import { pesosDeNivel } from "@/lib/library/derivar/diez-niveles";
+import { CELDAS_ORACULO } from "@/lib/library/derivar/oraculo-fixture";
+import { bloquesDeLaCelda, celdaDelBloque } from "@/lib/library/segundo-bloque";
 import { escribirPeldanoCore } from "@/lib/library/catalog-cell-core";
 import { FALTA_MIGRACION_SEGUNDO_BLOQUE } from "@/lib/library/segundo-bloque";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
 import { escaleraDelNivel, peldanoDeLaSemana } from "@/lib/periodization/progresion-por-orden";
-import { deshacerPropuesta, guardarPropuesta, nivelesDeLaPropuesta } from "./guardar";
+import { deshacerPropuesta, guardarPropuesta, nivelesDeLaEscalera, nivelesDeLaPropuesta } from "./guardar";
 import { proponer } from "./pedir";
 import { nivelesSinDerivar, origenDelPaso, violacionSinDerivar } from "./editar-propuesta";
 
@@ -304,5 +309,141 @@ describe("cómo le queda a cada nivel: lo que la cadena no baja se dice", () => 
     // Dentro de lo suyo, la misma forma baja entera.
     const dentro = await nivelesDeLaPropuesta(cliente(db), COORD, 10, "5x10’ PZ4 r=2’PZ2");
     expect(dentro.ok && nivelesSinDerivar(dentro.data, 10)).toEqual([]);
+  });
+
+});
+
+describe("el bloque 2 aprende de lo suyo del bloque 1", () => {
+  it("los pesos por nivel salen de SUS peldaños de toda la celda, no del 0,9 de un bloque vacío", async () => {
+    const z3 = CELDAS_ORACULO.find((c) => c.disciplina === "carrera" && c.zona === "Z3" && c.objetivo === "desarrollo_activar")!;
+    const coord = { discipline_code: "carrera" as const, zone_code: "Z3", objective_code: "desarrollo_activar" };
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, z3);
+    await db.exec(MIGRACION);
+    // N10 tiene sus diez: una escalera de dos abre el bloque 2, vacío en todos los niveles.
+    const g = await guardarPropuesta(cliente(db), COACH, { coord, nivel: 10, pasos: ["60’Z3", "64’Z3"], contexto: null, bajar: false });
+    expect(g.ok && g.data.bloque_n).toBe(2);
+    if (!g.ok) return;
+    const plan = await generarParaDiezNiveles(g.data.escritos[0]!.workout_id, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+
+    const leida = await leerCeldaDerivable(cliente(db), coord);
+    const bloques = await bloquesDeLaCelda(cliente(db), leida.ok ? leida.data.ids : ({} as never));
+    if (!leida.ok || !bloques.ok || !bloques.data) throw new Error("sin celda");
+    const deToda = pesosDeNivel(contextoDeCelda(leida.data), "s").get(9)!;
+    const delBloque2 = pesosDeNivel(contextoDeCelda(celdaDelBloque(leida.data, bloques.data, 2)), "s").get(9)!;
+    expect(delBloque2).toBeCloseTo(0.9); // lo de antes: sin nada suyo, el paso por defecto
+    expect(deToda).not.toBeCloseTo(0.9);
+    expect(plan.data.niveles.find((n) => n.nivel === 9)!.objetivo).toBeCloseTo(3600 * deToda);
+  });
+});
+
+describe("la vista previa es lo que se guarda: mismo sitio, misma ocupación", () => {
+  /** Bici·Z4 mantenimiento a medias: N10 con 3 suyos; en el #4, N9 tiene uno SUYO y N8 uno de máquina. */
+  const fila = (t: string) => `${t} PZ4 en llano. R’:1’PZ1`;
+  const OCUPADA = {
+    disciplina: "ciclismo",
+    zona: "Z4",
+    objetivo: "mantenimiento",
+    niveles: [
+      { n: 10, block_id: 9300, zvm: null, zvs: 1800, peldanos: ["16x1’", "17x1’", "18x1’"] },
+      { n: 9, block_id: 9301, zvm: null, zvs: 1620, peldanos: ["14x1’", "15x1’", "16x1’", "13x1’"] },
+      { n: 8, block_id: 9302, zvm: null, zvs: 1440, peldanos: ["12x1’", "13x1’", "14x1’", "11x1’"] },
+      { n: 7, block_id: 9303, zvm: null, zvs: 1260, peldanos: ["10x1’", "11x1’", "12x1’"] },
+    ].map((nv) => ({
+      ...nv,
+      peldanos: nv.peldanos.map((t, i) => ({
+        id: nv.block_id * 10 + i,
+        vi: i + 1,
+        src: nv.n === 8 && i === 3 ? "machine_generated" : "coach_imported",
+        t: fila(t),
+      })),
+    })),
+  } as unknown as CeldaFija;
+  const SEMILLA = fila("19x1’");
+  const tabla = (niveles: ReadonlyArray<{ nivel: number; texto: string | null }>) => niveles.map((n) => ({ nivel: n.nivel, texto: n.texto }));
+
+  it("la tabla de cada nivel es la cadena que escribe Guardar (en el #4, con el suyo de N9 respetado)", async () => {
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, OCUPADA);
+    const vista = await nivelesDeLaPropuesta(cliente(db), MANT, 10, SEMILLA);
+    expect(vista.ok).toBe(true);
+    if (!vista.ok) return;
+    // N9 tiene uno suyo en el sitio donde va: la tabla lo enseña, no una derivada.
+    expect(vista.data.find((x) => x.nivel === 9)?.texto).toBe(fila("13x1’"));
+
+    const g = await guardarPropuesta(cliente(db), COACH, { coord: MANT, nivel: 10, pasos: [SEMILLA], contexto: null, bajar: false });
+    expect(g.ok).toBe(true);
+    if (!g.ok) return;
+    expect(g.data.escritos[0]!.variation_index).toBe(4);
+    // La cadena que corre `terminar`, sobre lo que ahora hay escrito.
+    const plan = await generarParaDiezNiveles(g.data.escritos[0]!.workout_id, { supabase: cliente(db), userId: COACH, modo: "vista_previa" });
+    expect(plan.ok).toBe(true);
+    if (!plan.ok) return;
+    expect(vista.data).toEqual(tabla(plan.data.niveles));
+  });
+
+  it("Guardar dice qué niveles no se escribieron y por qué (lo suyo, lo de máquina)", async () => {
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, OCUPADA);
+    const vista = await nivelesDeLaPropuesta(cliente(db), MANT, 10, SEMILLA);
+    const g = await guardarPropuesta(cliente(db), COACH, { coord: MANT, nivel: 10, pasos: [SEMILLA], contexto: null });
+    expect(g.ok).toBe(true);
+    if (!g.ok || !vista.ok) return;
+    const motivos = new Map(g.data.sinEscribir[0]?.niveles.map((n) => [n.nivel, n.motivo]));
+    expect(motivos.get(9)).toBe("suyo");
+    expect(motivos.get(8)).toBe("ocupado_maquina");
+    // N7: la derivada (10x1’) ya es su #1 de N7, y no se duplica.
+    expect(vista.data.find((x) => x.nivel === 7)?.texto).toBe(fila("10x1’"));
+    expect(motivos.get(7)).toBe("duplicado");
+    // Lo que hay en el #4 de cada nivel es lo que enseñaba la tabla (menos lo que no se escribió).
+    const r = await db.query<{ n: number; d: string }>(
+      `select l.n, w.description as d from public.workouts w join public.workout_blocks b on b.id = w.block_id
+       join public.athlete_levels l on l.id = b.level_id where w.variation_index = 4`,
+    );
+    const enEl4 = new Map(r.rows.map((x) => [x.n, x.d]));
+    for (const { nivel, texto } of vista.data) {
+      if (motivos.get(nivel) === "ocupado_maquina" || motivos.get(nivel) === "duplicado") continue;
+      expect(enEl4.get(nivel) ?? null).toBe(texto);
+    }
+  });
+
+  it("una escalera: cada paso en su sitio, y la tabla de cada uno es la que se escribe", async () => {
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, OCUPADA);
+    const pasos = [fila("10x1’"), fila("19x1’"), fila("20x1’")];
+    const vista = await nivelesDeLaEscalera(cliente(db), MANT, 10, pasos);
+    expect(vista.ok).toBe(true);
+    if (!vista.ok) return;
+    const g = await guardarPropuesta(cliente(db), COACH, { coord: MANT, nivel: 10, pasos, contexto: null, bajar: false });
+    expect(g.ok).toBe(true);
+    if (!g.ok) return;
+    expect(g.data.escritos.map((e) => e.variation_index)).toEqual([4, 5, 6]);
+    // `terminar` baja los pasos en su orden: cada uno ve lo que escribieron los anteriores.
+    for (const [k, e] of g.data.escritos.entries()) {
+      const plan = await generarParaDiezNiveles(e.workout_id, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+      expect(plan.ok).toBe(true);
+      if (!plan.ok) return;
+      expect(vista.data[k]).toEqual(tabla(plan.data.niveles));
+    }
+  });
+
+  it("con el bloque 2: la vista previa también es lo que se guarda", async () => {
+    const db = await catalogoEnMemoria(true);
+    await sembrarCelda(db, MANTENIMIENTO);
+    await db.exec(MIGRACION);
+    const vista = await nivelesDeLaEscalera(cliente(db), MANT, 10, ESCALERA);
+    expect(vista.ok).toBe(true);
+    if (!vista.ok) return;
+    const g = await guardarPropuesta(cliente(db), COACH, { coord: MANT, nivel: 10, pasos: ESCALERA, contexto: null, bajar: false });
+    expect(g.ok && g.data.bloque_n).toBe(2);
+    if (!g.ok) return;
+    for (const [k, e] of g.data.escritos.entries()) {
+      const plan = await generarParaDiezNiveles(e.workout_id, { supabase: cliente(db), userId: COACH, modo: "escribir" });
+      expect(plan.ok).toBe(true);
+      if (!plan.ok) return;
+      expect(vista.data[k]).toEqual(tabla(plan.data.niveles));
+    }
   });
 });

@@ -136,12 +136,16 @@ const SIGLA_MODO: Record<SwimMode, string> = {
 }
 
 /**
- * `pull_buoy`, `banda` y `paracaidas` NO tienen sigla suya en el vocabulario
+ * `pull_buoy` es su `BR` (dictado 2026-10-25: `BR` = pull buoy, siempre), y
+ * como `BR` también es el modo `brazada`, `BR PA` sale una sola vez aunque el
+ * paso traiga las dos cosas (el `!partes.includes` de `formatSwimVocab`).
+ *
+ * `banda` y `paracaidas` NO tienen sigla suya en el vocabulario
  * (`SWIM_VOCAB` no las traduce), así que se escriben con su nombre. Eso los
  * deja legibles pero NO cierra la ida y vuelta: el re-parseo los mandaría a la
  * nota. Es a propósito — callarlos sería decirle que el paso va sin material, y
  * eso es peor que decírselo de una forma que el parser no sepa volver a
- * comprimir. Los tres juntos no aparecen ni una vez en sus dos corpus
+ * comprimir. Los dos (con el pull, eran tres) no aparecen ni una vez en sus dos corpus
  * (medido el 2026-08-29), así que la elección no cuesta ninguna fila; el día
  * que aparezcan, lo que falta es la sigla en el vocabulario, no aquí.
  */
@@ -150,7 +154,7 @@ const SIGLA_MATERIAL: Record<SwimEquipment, string> = {
   aletas: "AL",
   tabla: "TABLA",
   snorkel: "TUBO",
-  pull_buoy: "PULL BUOY",
+  pull_buoy: "BR",
   banda: "BANDA",
   paracaidas: "PARACAIDAS",
 }

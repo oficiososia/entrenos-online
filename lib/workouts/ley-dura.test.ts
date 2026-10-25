@@ -1,6 +1,13 @@
 import { describe, expect, it } from "vitest";
 
-import { esContextoDePuerto, violacionesDeLeyDura } from "@/lib/workouts/ley-dura";
+import {
+  REPETICIONES_MAXIMAS,
+  claveDeTramoSeguido,
+  esContextoDePuerto,
+  tramosSobreElTope,
+  violacionesDeLeyDura,
+} from "@/lib/workouts/ley-dura";
+import { esContextoDePuerto as esDePuertoEnTope } from "@/lib/workouts/tope-continuo";
 import { parseWorkoutDescription, type DisciplineCode } from "@/lib/workouts/parser";
 
 function ley(texto: string, d: DisciplineCode, zona: string, contexto?: string) {
@@ -36,5 +43,36 @@ describe("ley dura", () => {
 
   it("n = 1 con recuperación detrás: fuera", () => {
     expect(ley("1x10' Z4 r=2' Z1", "ciclismo", "Z4").join()).toMatch(/1x con recuperación/);
+  });
+});
+
+describe("ley dura: la única copia (rescatada del 16-oct)", () => {
+  const st = (texto: string, d: DisciplineCode) => {
+    const p = parseWorkoutDescription(texto, d);
+    if (!p.structure) throw new Error(`no se lee: ${texto}`);
+    return p.structure;
+  };
+
+  it("su tramo seguido más largo en la celda sube el tope: lo suyo no rompe su ley", () => {
+    const s = st("2x25' Z4 r=5' Z1", "ciclismo");
+    expect(tramosSobreElTope(s, "ciclismo", "Z4").join()).toMatch(/tramo continuo de 25'/);
+    const suyos = new Map([[claveDeTramoSeguido("Z4", "s"), 1500]]);
+    expect(tramosSobreElTope(s, "ciclismo", "Z4", { tramoMasLargo: suyos })).toEqual([]);
+  });
+
+  it("«pieza» (la rejilla) mide pieza a pieza: 6x8' seguidos no son un tramo de 48'", () => {
+    const s = st("6x8' PZ4", "ciclismo");
+    expect(tramosSobreElTope(s, "ciclismo", "Z4").join()).toMatch(/48'/);
+    expect(tramosSobreElTope(s, "ciclismo", "Z4", {}, "pieza")).toEqual([]);
+  });
+
+  it("«subiendo» es puerto también para la estructura: un solo test de puerto", () => {
+    expect(esDePuertoEnTope("6x8’ PZ4, subiendo")).toBe(true);
+    expect(esContextoDePuerto("subiendo puerto")).toBe(true);
+    expect(esContextoDePuerto("en llano")).toBe(false);
+  });
+
+  it("29 repeticiones es el máximo, en una sola constante", () => {
+    expect(REPETICIONES_MAXIMAS).toBe(29);
   });
 });

@@ -47,7 +47,7 @@ export interface NadoZ6Level {
 }
 
 /*
- * `NADO_Z6_MAX_BOUT_M` (§2.1) y `MAX_REPS` (§2.2) vivían TAMBIÉN aquí, con los
+ * `NADO_Z6_MAX_BOUT_M` (§2.1) y `MAX_REPS` (§2.2, hoy `REPETICIONES_MAXIMAS` de la ley dura) vivían TAMBIÉN aquí, con los
  * mismos valores que en `nado-z6-ladder-law.ts` y sin un solo lector: ni este
  * módulo, ni su test, ni `scripts/seed-columna-nado-z6-mantenimiento.ts` (archivo 2026-10-11-scripts-versionados) los
  * importaban nunca (comprobado 2026-08-18 con una búsqueda por nombre en todo

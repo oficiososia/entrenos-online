@@ -108,6 +108,14 @@ describe("la serie que él dice (16-oct: «tres dos descanso» salían sin leer)
     expect(leerPedido("120' bici 4x12' PZ4 r=4' PZ1").serie).toEqual({ repeticiones: 4, trabajo: 720, unidadDelTrabajo: "s", descansoS: 240 });
   });
 
+  it("la pieza escrita sin descanso toma el descanso DICHO aparte", () => {
+    const p = leerPedido("natación 8x100 Z4 descanso de 20 segundos");
+    expect(p.serie).toMatchObject({ repeticiones: 8, trabajo: 100, unidadDelTrabajo: "m", descansoS: 20 });
+    expect(p.sinLeer).toBe("");
+    const b = leerPedido("1h bici 4x8' PZ4 con 2 minutos de recuperación");
+    expect(b.serie).toMatchObject({ repeticiones: 4, trabajo: 480, descansoS: 120 });
+  });
+
   it("los minutos de la serie no se confunden con la duración", () => {
     const p = leerPedido("bici tres series de 10 minutos z4");
     expect(p.duracionS).toBeNull();

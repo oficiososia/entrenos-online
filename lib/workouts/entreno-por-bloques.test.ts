@@ -36,8 +36,8 @@ describe("entrenoPorBloques — una fila por serie", () => {
     expect(b).toMatchObject({ veces: 8, dosis: "100", etiquetas: ["aletas"], nota: "N1BZO", total: "800 m" })
     // «PROG 1-3 (Z1-Z2)»: de Z1 a Z2, en grupos de tres.
     expect(c).toMatchObject({ veces: 8, dosis: "50", zona: "Z1", zonaHasta: "Z2", etiquetas: ["prog 1-3"] })
-    // «br pa tubo»: el material común sube a la fila.
-    expect(d!.etiquetas).toEqual(["brazada", "palas", "tubo"])
+    // «br pa tubo»: el material común sube a la fila. `br` es PULL (dictado 2026-10-25).
+    expect(d!.etiquetas).toEqual(["pull", "palas", "tubo"])
     expect(d!.piezas.every((p) => p.etiquetas.length === 0)).toBe(true)
   })
 

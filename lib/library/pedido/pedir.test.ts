@@ -12,8 +12,10 @@ vi.mock("./buscar-queries", () => ({
   NIVEL_DE_REFERENCIA: 10,
 }));
 const nivelesDeLaPropuesta = vi.fn(async () => ({ ok: true, data: [{ nivel: 10, texto: "6x4’ PZ4 r=2’ PZ1" }] as Array<{ nivel: number; texto: string | null }> }));
+const nivelesDeLaEscalera = vi.fn(async (..._: unknown[]) => ({ ok: true, data: [] as Array<Array<{ nivel: number; texto: string | null }>> }));
 vi.mock("./guardar", () => ({
   nivelesDeLaPropuesta: (...a: unknown[]) => (nivelesDeLaPropuesta as (...x: unknown[]) => unknown)(...a),
+  nivelesDeLaEscalera: (...a: unknown[]) => nivelesDeLaEscalera(...a),
 }));
 
 import { EXCLUSIONES_MAXIMAS, exclusionesDelPedido, proponer } from "@/lib/library/pedido/pedir";
@@ -154,5 +156,40 @@ describe("proponer", () => {
     const p = r.ok ? r.data.propuesta : null;
     expect(p?.ok).toBe(false);
     expect(p?.violaciones.join()).toMatch(/sin derivar en N1–N9/);
+  });
+
+  it("con escalera, la tabla y «sin derivar» de CADA paso, no solo de la base", async () => {
+    const baja = (t: string) => Array.from({ length: 10 }, (_, i) => ({ nivel: i + 1, texto: i === 9 ? t : `${t} N${i + 1}` }));
+    const noBaja = (t: string) => [...Array.from({ length: 9 }, (_, i) => ({ nivel: i + 1, texto: null })), { nivel: 10, texto: t }];
+    nivelesDeLaEscalera.mockResolvedValueOnce({ ok: true, data: [baja("2x4’"), baja("3x4’"), baja("4x4’"), noBaja("5x4’")] });
+    const orden = [
+      { papel: "descarga" as const, texto: "2x4’", volumen: 480, etiqueta: null },
+      { papel: "base" as const, texto: "3x4’", volumen: 720, etiqueta: null },
+      { papel: "carga" as const, texto: "4x4’", volumen: 960, etiqueta: "+1 rep" },
+      { papel: "carga" as const, texto: "5x4’", volumen: 1200, etiqueta: "+1 rep" },
+    ];
+    const ia = vi.fn(
+      async (): Promise<ResultadoDelPedido> => ({
+        ok: true,
+        intentos: 1,
+        costeUsd: 0.004,
+        propuesta: {
+          principal: "3x4’",
+          contexto: null,
+          zonaDelResto: null,
+          verificacion: { ok: true, violaciones: [], medida: {} as never, marco: null, duplicadoDe: null },
+          escalera: { ok: true, violaciones: [], orden },
+          violaciones: [],
+          ok: true,
+        },
+      }),
+    );
+    const r = await proponer({} as never, { texto: "1h bici series Z4" }, { proponer: ia });
+    expect(nivelesDeLaEscalera).toHaveBeenCalledWith(expect.anything(), expect.anything(), 10, ["2x4’", "3x4’", "4x4’", "5x4’"]);
+    const p = r.ok ? r.data.propuesta : null;
+    expect(p?.ok).toBe(false);
+    expect(p?.violaciones).toEqual([expect.stringMatching(/^paso 3: sin derivar en N1–N9/)]);
+    expect(p?.niveles).toEqual(baja("3x4’"));
+    expect(p?.pasos.map((x) => x.niveles?.length)).toEqual([10, 10, 10, 10]);
   });
 });
