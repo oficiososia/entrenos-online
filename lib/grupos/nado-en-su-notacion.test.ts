@@ -10,6 +10,7 @@ import {
   medirEnSuNotacion,
   mismaFuncionEnSuNotacion,
   nadoPorNivel,
+  progresivoEnLaVuelta,
   palabrasFueraDeSuGlosario,
   RANGO_POR_DEFECTO,
   rangoDeSusNados,
@@ -43,6 +44,9 @@ describe("palabrasFueraDeSuGlosario — sin prosa, solo sus siglas", () => {
   it("la prosa y lo no confirmado (VML) quedan fuera", () => {
     expect(palabrasFueraDeSuGlosario(MIERCOLES_26)).toEqual(["VML", "sensaciones"]);
     expect(palabrasFueraDeSuGlosario(`4x50Z1 TEC r=10" foco: respirar dentro del giro`)).toEqual(expect.arrayContaining(["foco", "respirar"]));
+  });
+  it("«RESP» suelto es su palabra (juicio v3)", () => {
+    expect(palabrasFueraDeSuGlosario(`10x75/10" 2- Z1 2- RESP 2- TCA 2- PN 2- PROG`)).toEqual([]);
   });
 });
 
@@ -149,6 +153,24 @@ describe("las formas de Z3: su calentamiento, su densidad", () => {
       antes: [`8x75/10" 3- Z1 1- PROG Z2`, `12x50/10" 1- PN tabla 1- Z1`, `12x25/10" PROG 1-4`],
       despues: [],
     });
+  });
+  it("si su nado no trae vuelta, la forma acaba con la de por defecto, suave (juicio v3)", () => {
+    const z4 = `8x75/10" 3- Z1 1- PROG Z2 8x50/10" 1- PN tabla 1- Z1 8x25/10" PROG 1-4 ---------- 800 Z4 100 Z1 2x400/20" BR PAZ4 100 Z1 4x200/15" 100 Z1 ----------`;
+    const formas = formasConSuDensidad({ ...args, suyos: [], vecinos: [z4] });
+    expect(formas.length).toBeGreaterThan(0);
+    for (const f of formas) {
+      expect(f.texto.startsWith(`8x75/10" 3- Z1 1- PROG Z2`)).toBe(true);
+      expect(f.texto.split("\n").at(-1)).toBe("200 Z1");
+      expect(medirEnSuNotacion(f.texto, "Z3").metros).toBe(2500);
+    }
+  });
+  it("después de la serie de trabajo, ni un PROG: la vuelta es suave", () => {
+    expect(progresivoEnLaVuelta(`4x100/15" AL Z1\n5x200/20" Z3\n8x25/10" PROG 1-4`, "Z3")).toBe(`8x25/10" PROG 1-4`);
+    expect(progresivoEnLaVuelta(`8x25/10" PROG 1-4\n5x200/20" Z3\n200 Z1`, "Z3")).toBeNull();
+    expect(progresivoEnLaVuelta(`8x25/10" PROG 1-4\n400 Z1`, "Z1")).toBeNull();
+    const ctx = { funcion: { zona: "Z3", metros: 2500 }, original: ORIGINAL_Z3, rango: RANGO_POR_DEFECTO };
+    const conProgresivo = `6x100/10" AL Z1\n8x50/15" 25REM-25Z1\n10x100/20" Z3\n2x100/15" Z1\n4x25/10" PROG 1-4`;
+    expect(comprobarEnSuNotacion(conProgresivo, ctx).join(" ")).toMatch(/la vuelta tras la serie/);
   });
   it("sin nados suyos, el de su notación: varias líneas, ningún trozo de 1100; siempre con su descanso y sus metros en zona", () => {
     for (const suyos of [[], SUYOS]) {

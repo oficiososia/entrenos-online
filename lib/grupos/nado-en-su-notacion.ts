@@ -307,6 +307,9 @@ export function comprobarEnSuNotacion(
   // porque el calentamiento y el resto en Z1 pueden sumar más metros que la serie.
   if (ctx.funcion.zona === "Z1" && m.zona && m.zona !== ctx.funcion.zona) motivos.push(`la zona de más metros es ${m.zona}, no ${ctx.funcion.zona}`);
   // El volumen EN su zona de trabajo es innegociable (en suave, la zona es casi toda la sesión y ya lo mide el total).
+  // Después de la serie de trabajo, la vuelta es suave (juicio v3): ni un PROG detrás de su Z3.
+  const vuelta = progresivoEnLaVuelta(texto, ctx.funcion.zona);
+  if (vuelta) motivos.push(`la vuelta tras la serie tiene que ser suave y lleva un progresivo: «${vuelta}»`);
   // Y en una zona de trabajo, su densidad: el mismo descanso y ±5 % de volumen en zona.
   const densidad = densidadQueNoSeConserva(texto, ctx.original, ctx.funcion.zona);
   if (densidad) motivos.push(densidad);
@@ -535,6 +538,25 @@ export function nadoPorNivel(
     out.push({ nivel: n, texto: a.texto });
   }
   return out;
+}
+
+/**
+ * El bloque con un progresivo DETRÁS de la última serie de trabajo (zona del
+ * hueco o por encima) de un nado de zona de trabajo; null si la vuelta es
+ * suave. En suave no aplica. PURA.
+ */
+export function progresivoEnLaVuelta(texto: string, zona: string): string | null {
+  const z = Number(/Z(\d)/.exec(zona)?.[1] ?? 0);
+  if (!(z > 1)) return null;
+  const bloques: string[] = [];
+  for (const linea of lineasDe(texto)) {
+    if (SEPARADOR.test(linea) || MULTIPLICADOR.test(linea)) continue;
+    for (const parte of linea.split(/-{3,}/)) for (const b of bloquesDeLaLinea(parte)) bloques.push(parte.slice(b.desde, b.hasta).trim());
+  }
+  const trabajo = (b: string) => Math.max(0, ...[...b.matchAll(/Z(\d)/gi)].map((m) => Number(m[1]))) >= z;
+  const ultima = bloques.map(trabajo).lastIndexOf(true);
+  if (ultima < 0) return null;
+  return bloques.slice(ultima + 1).find((b) => /\bPROG/i.test(b)) ?? null;
 }
 
 /* -------------------------------------------------------------------------- */

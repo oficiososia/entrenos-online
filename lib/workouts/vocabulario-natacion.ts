@@ -148,6 +148,10 @@ export const SWIM_MARK_PATTERNS: RegExp[] = [
      (aunque `\bN1BZ\b` no muerde en `N1BZO`, el orden deja la intención). */
   /\bN1BZO\b/i,
   /\bRESP\s*C\s*\d(?:\s*[-/]\s*C?\s*\d)*(?!\d)/i, // respiración cada 3 a cada 5
+  /* `RESP` SUELTO = un trozo de trabajo de respiración, sin decir cada cuánto
+     («10x75/10" 2- Z1 2- RESP 2- TCA…»): su palabra, la escribe así (juicio v3
+     del coordinador, 26-oct-2026). Después de `RESP C3`, que es más larga. */
+  /\bRESP\b/i,
   /\bC\s*\d+\s*PAT\b/i, // cada 6 patadas
   /\b\d+\s*POS\b/i, // 4 POS = cuatro posiciones con tabla
   /\bN1BZ\b/i, // nado a un brazo

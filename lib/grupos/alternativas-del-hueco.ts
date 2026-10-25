@@ -487,6 +487,9 @@ export function sesionSinPieza(principal: string, principalM: number, f: Funcion
  */
 export const EJERCICIOS_DEL_MARCO: readonly string[] = ["PMD", "DESC", "REM", "N1BZ", "PUÑOS"];
 
+/** ⚠️ PARÁMETRO — la vuelta suave detrás de la serie cuando su nado de origen no trae la suya (m, en Z1). */
+export const VUELTA_POR_DEFECTO_M = 200;
+
 /**
  * El calentamiento de una forma gratuita en su notación cuando no hay un nado
  * suyo de esa función del que tomarlo (`calentamientoDeSuRepertorio`): VARIAS
@@ -499,7 +502,7 @@ export const EJERCICIOS_DEL_MARCO: readonly string[] = ["PMD", "DESC", "REM", "N
 export function calentamientoEnSuNotacion(metros: number, semilla: number, trozoMaximo = 300): { antes: string[]; despues: string[] } {
   const total = Math.max(200, Math.round(metros / 50) * 50);
   const ejercicio = EJERCICIOS_DEL_MARCO[Math.abs(semilla) % EJERCICIOS_DEL_MARCO.length]!;
-  const vuelta = total >= 900 ? 200 : 0;
+  const vuelta = total >= 900 ? VUELTA_POR_DEFECTO_M : 0;
   const w = total - vuelta;
   const prog = w >= 600 ? 200 : 0;
   const reps = Math.max(4, Math.round(Math.max(200, Math.round(((w - prog) * 0.4) / 100) * 100) / 50 / 2) * 2);
@@ -590,7 +593,15 @@ export function formasParaElHueco(args: {
         principal = `${simple[1]}x${simple[2]}/${args.descansoEnZona}" ${simple[3]}`;
       }
       const resto = funcion.metros - p.totalVolumeM;
-      const suyo = resto >= 200 ? (args.calentamiento?.(resto, intento) ?? null) : null;
+      // Su marco; si su nado no trae vuelta, la de por defecto detrás de la serie (juicio v3: «acaban en la principal»).
+      const conVuelta = resto >= 200 ? (args.calentamiento?.(resto, intento) ?? null) : null;
+      const sinVuelta = conVuelta && conVuelta.despues.length === 0 && resto - VUELTA_POR_DEFECTO_M >= 200 ? args.calentamiento?.(resto - VUELTA_POR_DEFECTO_M, intento) ?? null : null;
+      const suyo =
+        conVuelta && conVuelta.despues.length > 0
+          ? conVuelta
+          : sinVuelta && sinVuelta.despues.length === 0
+            ? { antes: sinVuelta.antes, despues: [`${VUELTA_POR_DEFECTO_M} Z1`] }
+            : null;
       const marco = suyo
         ? suyo
         : resto >= 200

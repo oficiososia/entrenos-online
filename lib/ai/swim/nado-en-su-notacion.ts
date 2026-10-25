@@ -106,6 +106,7 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     p.enZona && p.enZona.metros > 0
       ? `- su principal en ${p.zona}: ${Math.round(p.enZona.metros)} m en ${p.zona} (±5 %)${p.enZona.descansos.length > 0 ? ` con SU descanso exacto, ${p.enZona.descansos.map((d) => `${d}"`).join("/")}, entre repeticiones` : ""}: la densidad es suya; puedes cambiar la forma (la distancia de cada repetición), no el descanso;`
       : null,
+    p.zona !== "Z1" ? `- después de la serie en ${p.zona}, la vuelta a la calma es SUAVE: Z1 ("200 Z1"), nunca un PROG ni nada que suba;` : null,
     `- entre ${p.rango.bloques[0]} y ${p.rango.bloques[1]} bloques; ningún trozo de más de ${p.rango.trozoMaximo} m;`,
     p.metrosConMaterial > 0 ? `- unos ${Math.round(p.metrosConMaterial)} m con material (±25 %), pegado a la serie con su función; palas como mucho el ${Math.round(PALAS_MAXIMO * 100)} %;` : null,
     p.piezas.length > 0 ? `- de sus piezas (${p.piezas.join(", ")}), conserva al menos la mitad;` : null,
