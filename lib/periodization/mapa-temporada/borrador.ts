@@ -29,6 +29,9 @@
  *   · `factor_descarga` es `mesocycles.deload_factor`: la profundidad de su
  *     descarga que él ajustó (0,60-0,95; vacío = la del ciclo,
  *     `factor-de-descarga.ts`);
+ *   · `subida_por_semana` es `periodizations.load_ramp_per_week`: cuánto sube
+ *     cada semana de carga sobre la anterior en TODO el plan (vacío = la suya,
+ *     `rampa-del-ciclo.ts`);
  *   · `horas_a_mano` son las horas de una semana suelta que él puso tocando
  *     la celda «Horas» (`microcycles.planned_hours_override`, 0-40, por
  *     lunes): mandan sobre lo calculado y no cambian el tipo de semana
@@ -46,6 +49,7 @@ import { isTrainingPhaseCode, TRAINING_PHASE_LABELS, type TrainingPhaseCode } fr
 import { STRENGTH_PHASE_LABELS } from "@/lib/strength/catalog";
 import { siguienteSemanaAMano, type PatronDeDescarga, type SemanaAMano } from "./descargas";
 import { acotarFactorDeDescarga, esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
+import { redondearSubida, SUELO_SUBIDA_POR_SEMANA, TECHO_SUBIDA_POR_SEMANA } from "@/lib/periodization/rampa-del-ciclo";
 import { esHorasAMano, redondearHorasAMano, SUELO_HORAS_A_MANO, TECHO_HORAS_A_MANO } from "@/lib/periodization/horas-a-mano";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import { textoDeZonasDeFoco, zonaDeFoco } from "./zonas-de-foco";
@@ -102,6 +106,11 @@ export interface BorradorDelMapa {
   semanas_a_mano?: Record<string, SemanaAMano>;
   /** Horas de una semana suelta puestas a mano, por lunes (`horas-a-mano.ts`). */
   horas_a_mano?: Record<string, number>;
+  /**
+   * Subida por semana de carga del PLAN (`periodizations.load_ramp_per_week`,
+   * `rampa-del-ciclo.ts`, 0-0,15); ausente o null = la suya (0,04).
+   */
+  subida_por_semana?: number | null;
 }
 
 export type Resultado<T> = { ok: true; borrador: T } | { ok: false; error: string };
@@ -354,7 +363,7 @@ export function cambiarInicio(b: BorradorDelMapa, nuevoInicio: string): Resultad
     if (semanasTotales(b) + delta > SEMANAS_MAX) return { ok: false, error: `Como mucho ${SEMANAS_MAX} semanas en el plan.` };
     const bloques = [...b.bloques];
     bloques[0] = { ...bloques[0]!, semanas: bloques[0]!.semanas + delta };
-    return { ok: true, borrador: { inicio: lunes, bloques } };
+    return { ok: true, borrador: { ...conSuSubida(b), inicio: lunes, bloques } };
   }
   let quitar = -delta;
   if (quitar >= semanasTotales(b)) return { ok: false, error: "El inicio tiene que ir antes del fin." };
@@ -369,7 +378,7 @@ export function cambiarInicio(b: BorradorDelMapa, nuevoInicio: string): Resultad
       bloques.shift();
     }
   }
-  return { ok: true, borrador: { inicio: lunes, bloques } };
+  return { ok: true, borrador: { ...conSuSubida(b), inicio: lunes, bloques } };
 }
 
 /** Lleva el fin del plan al domingo de la semana de `nuevoFin` (el último bloque gana o pierde). */
@@ -516,6 +525,26 @@ export function ponerPatron(b: BorradorDelMapa, i: number, patron: PatronDeDesca
   bloques[i] = { ...x, patron };
   // Las semanas a mano de ese bloque se quedan: siguen siendo lo que él puso.
   return { ok: true, borrador: conBloques(b, bloques) };
+}
+
+/** Solo la subida del plan de `b` (para los gestos que rehacen el borrador). */
+function conSuSubida(b: BorradorDelMapa): Pick<BorradorDelMapa, "subida_por_semana"> {
+  return b.subida_por_semana != null ? { subida_por_semana: b.subida_por_semana } : {};
+}
+
+/**
+ * La subida por semana de carga del PLAN (`null` = la suya,
+ * `rampa-del-ciclo.ts`), redondeada a la décima de punto y dentro de 0-15 %.
+ */
+export function ponerSubidaPorSemana(b: BorradorDelMapa, subida: number | null): Resultado<BorradorDelMapa> {
+  if (subida != null && !(Number.isFinite(subida) && subida >= SUELO_SUBIDA_POR_SEMANA && subida <= TECHO_SUBIDA_POR_SEMANA)) {
+    return { ok: false, error: `La subida por semana va de ${Math.round(SUELO_SUBIDA_POR_SEMANA * 100)} a ${Math.round(TECHO_SUBIDA_POR_SEMANA * 100)} %.` };
+  }
+  const s = subida == null ? null : redondearSubida(subida);
+  if ((b.subida_por_semana ?? null) === s) return { ok: true, borrador: b };
+  const { subida_por_semana: _fuera, ...resto } = b;
+  void _fuera;
+  return { ok: true, borrador: s == null ? resto : { ...resto, subida_por_semana: s } };
 }
 
 /**

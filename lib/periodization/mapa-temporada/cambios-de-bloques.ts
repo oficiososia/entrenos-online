@@ -29,6 +29,9 @@
  *   · las horas de una semana suelta puestas a mano (`horas_a_mano`,
  *     `microcycles.planned_hours_override`, `horas-a-mano.ts`) tampoco cambian
  *     su tipo: van aparte (`horasAMano`), por lunes, con el mismo fail-soft;
+ *   · la subida por semana de carga del plan (`subida_por_semana`,
+ *     `periodizations.load_ramp_per_week`, `rampa-del-ciclo.ts`) tampoco toca
+ *     ningún tipo: va aparte (`subidaPorSemana`), con el mismo fail-soft;
  *   · los planes de los atletas no aparecen aquí: no se tocan.
  *
  * El plan de UN ATLETA usa la misma cuenta (`opts.de = "atleta"`): sus
@@ -47,6 +50,7 @@ import { resolveWeekPlansByMicrocycle } from "@/lib/periodization/mesocycle-prog
 import { planPhaseFromTrainingPhaseCode } from "@/lib/periodization/discipline-volume";
 import { formatShortDate } from "@/lib/periodization/utils";
 import { porcentajeDeFactor } from "@/lib/periodization/factor-de-descarga";
+import { SUBIDA_POR_SEMANA_POR_DEFECTO, textoDeSubida } from "@/lib/periodization/rampa-del-ciclo";
 import type { TrainingPhaseCode } from "@/lib/periodization/phase-map";
 import {
   DEPORTES_DEL_MAPA,
@@ -80,6 +84,8 @@ import {
 export interface EstructuraGuardada {
   inicio: string;
   fin: string;
+  /** `periodizations.load_ramp_per_week` (o la del plan de grupo); null/ausente = la suya. */
+  subida_por_semana?: number | null;
   bloques: Array<{
     id: string;
     inicio: string;
@@ -145,6 +151,12 @@ export interface PlanDeCambios {
    * semanas nuevas con horas y las que cambian (null = vuelve a las calculadas).
    */
   horasAMano: Array<{ lunes: string; horas: number | null }>;
+  /**
+   * La subida por semana de carga del plan a escribir en
+   * `periodizations.load_ramp_per_week` (null = vuelve a la suya); ausente =
+   * no cambia.
+   */
+  subidaPorSemana?: { valor: number | null };
   /** La vista previa, en sus palabras. */
   frases: string[];
   /** Lo que impide guardar. */
@@ -384,6 +396,14 @@ export function planificarCambios(
     );
   }
 
+  // La subida por semana de carga del plan (no toca ningún tipo, solo horas).
+  const subidaAntes = actual.subida_por_semana ?? null;
+  const subidaNueva = b.subida_por_semana ?? null;
+  const cambiaLaSubida = subidaAntes !== subidaNueva;
+  if (cambiaLaSubida) {
+    frases.push(`Subida por semana de carga: ${textoSubida(subidaAntes)} → ${textoSubida(subidaNueva)}.`);
+  }
+
   const recalculadas = tiposDeSemana.filter((t) => {
     const ya = semanaActualPorLunes.get(t.lunes);
     return ya != null && clavesConTipoNuevo.has(claveDeLunes.get(t.lunes) ?? "");
@@ -406,7 +426,8 @@ export function planificarCambios(
     semanasQueSeQuitan.length === 0 &&
     bloquesQueSeQuitan.length === 0 &&
     tiposDeSemana.length === 0 &&
-    horasAMano.length === 0;
+    horasAMano.length === 0 &&
+    !cambiaLaSubida;
 
   return {
     inicio: b.inicio,
@@ -420,10 +441,16 @@ export function planificarCambios(
     casillas,
     factoresDeDescarga,
     horasAMano,
+    ...(cambiaLaSubida ? { subidaPorSemana: { valor: subidaNueva } } : {}),
     frases,
     bloqueos,
     sinCambios,
   };
+}
+
+/** «6,5 %» / «la tuya (4 %)». */
+function textoSubida(s: number | null): string {
+  return s == null ? `la tuya (${textoDeSubida(SUBIDA_POR_SEMANA_POR_DEFECTO)})` : textoDeSubida(s);
 }
 
 /** «7,5 h». */
@@ -470,6 +497,7 @@ export function borradorDesdeGuardado(actual: EstructuraGuardada, ciclo: number 
   for (const s of actual.semanas) if (s.horas_a_mano != null) horas_a_mano[s.lunes] = s.horas_a_mano;
   return {
     ...base,
+    ...(actual.subida_por_semana != null ? { subida_por_semana: actual.subida_por_semana } : {}),
     ...(Object.keys(semanas_a_mano).length > 0 ? { semanas_a_mano } : {}),
     ...(Object.keys(horas_a_mano).length > 0 ? { horas_a_mano } : {}),
   };

@@ -199,6 +199,11 @@ export interface EntradaMapaTemporada {
    */
   ciclo_semanas_de_carga: number | null;
   /**
+   * Subida por semana de carga del plan (`BorradorDelMapa.subida_por_semana`,
+   * `rampa-del-ciclo.ts`). Ausente o `null` = la suya (0,04).
+   */
+  subida_por_semana?: number | null;
+  /**
    * El CTL de partida: el del ancla (`ancla.ctl`), que es lo que dice si hay
    * forma (`null`, o uno que `resolveStartCtl` no acepta = no se proyecta: se
    * devuelve la carga y se avisa). Sin `ancla` —un cálculo suelto, sin
@@ -285,7 +290,7 @@ export interface SemanaMapa {
   tipos_de_semana: Partial<Record<DeporteDeResistencia, MicrocycleType>>;
   /**
    * Factor de rampa intra-bloque de cada deporte esa semana (el `hoursFactor`
-   * de su plan: la rampa de `rampa-del-ciclo.ts`, +7 % de la primera carga a la última, y la descarga). Con él la larga de «Poner la semana» y de
+   * de su plan: la rampa de `rampa-del-ciclo.ts`, +4 % por semana de carga con la suya, y la descarga). Con él la larga de «Poner la semana» y de
    * la celda «Horas» sube dentro del bloque como la del motor. Ausente = 1.
    */
   factor_horas?: Partial<Record<DeporteDeResistencia, number>>;

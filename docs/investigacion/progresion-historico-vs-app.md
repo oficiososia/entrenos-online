@@ -149,6 +149,42 @@ Horas planificadas por semana (suma de `duracion_planificada_h`).
   - Es decir: **mantiene la calidad**, quita alguna sesión y acorta las que deja.
   - Es su P8: «el recorte cae en el aeróbico».
 
+### 1.4b Su rampa, medida otra vez (26-oct-2026) [V]
+
+Pedido: «sube la rampa ahora sí, y que pueda ser configurable». El 26-oct el mapa
+de Adarraga pedía +3,6 % del 19 al 26 y él escribió +13 % (14h27 → 16h24).
+
+**Método** (`corpus_sesiones`, 6 perfiles, nov-2024 → oct-2026):
+- Solo lo planificado por él: fuera las sesiones tituladas «GRUPO» (las registra el atleta).
+- Horas totales por semana (lunes). Descarga = semana por debajo del 85 % de la
+  media de las 3 anteriores y por debajo de la siguiente. Racha de cargas = las
+  semanas entre dos descargas, seguidas.
+- Rachas «limpias»: 2-4 cargas, todas ≥ 10 h y ninguna por debajo del 80 % de la más alta.
+- **Deduplicado de los planes de grupo:** una sola transición por semana y cifra
+  (a ±1 punto). Sin esto el mismo plan cuenta 4-5 veces.
+- Las fases no están en el corpus: «por época» es el calendario.
+
+| Medida | n | P25 | P50 | P75 |
+|---|---|---|---|---|
+| Paso de una carga a la siguiente, 3+1 | 36 | +0,2 % | **+3,9 %** | +8,8 % |
+| · de la 1ª a la 2ª | 19 | +1,8 % | +3,9 % | +7,6 % |
+| · de la 2ª a la 3ª | 17 | −1,4 % | +3,9 % | +8,9 % |
+| De la 1ª a la 3ª carga de un 3+1 | 18 | +3,4 % | **+7,7 %** | +12,9 % |
+| Ídem, solo resistencia (nado + bici + carrera) | 16 | +2,2 % | +6,0 % | +9,3 % |
+| De un ciclo al siguiente (media de sus cargas) | 11 | −8,1 % | **−2,6 %** | +6,2 % |
+
+- Por época (paso de un 3+1, P50): otoño +4,3 % (n = 5), invierno +1,9 % (12), primavera-verano +4,3 % (19).
+- El P90 de un paso es +15,5 %: **su +13 % del 26-oct cae entre su P75 y su P90.**
+- Los ciclos no crecen solos: lo que sube de un ciclo a otro son las horas del bloque, que pone él.
+
+**Lo que se hace con esto:**
+- La suya = **+4 % por semana de carga** (la mediana, 3,85-3,9 %). Es casi la que
+  había (+7 % de la 1ª a la 3ª = 3,5 % por paso): «subir la rampa» con SUS datos
+  es apenas medio punto.
+- Suave = 2 % y rápida = 6,5 %: su P25 y su P75 de la 1ª a la 3ª, en sus dos pasos.
+- El techo es 15 % (su P90).
+- Para que el mapa pida su +13 % hay que ponerlo a mano en el plan.
+
 ### 1.5 La frontera de bloque y si la consolidación la anuncia
 
 - **Fronteras por esquema de fuerza estable** (el anterior duró ≥3 semanas): 4-7 por perfil. Caen en fechas comunes: 24-mar-25, 2-jun-25, 29-sep-25, 15-dic-25, 13-abr-26 [V].
@@ -347,7 +383,7 @@ queda en diseño (§6.4).
   `1.18` e `intensity_multiplier` en esos dos ficheros solo deja comentarios de historia.
 - **Ejemplo** (3+1 de 4 semanas con 12,8 h de media): antes 10,5 · 12,8 · 15,1 · 9,0 h; ahora **12,4 · 12,8 · 13,2 · 9,0 h**.
 - **Los tipos de semana no cambian** (comprobado en los cinco escenarios del mapa, código viejo contra nuevo) y las horas de la temporada se conservan (348,8 → 348,2 h en el de ejemplo).
-- **Queda por decidir:** dónde la toca él. Hoy es un parámetro del código; para que la cambie por bloque (como la descarga, `mesocycles.deload_factor`) hace falta una columna y su control en el pop-up del bloque.
+- **Dónde la toca él (26-oct-2026):** por PLAN, en la barra del mapa («Subida»: Suave 2 % · La tuya 4 % · Rápida 6,5 % o el porcentaje a mano), en `periodizations.load_ramp_per_week` (migración 20261026120000, aditiva). Y el parámetro pasa a ser la subida **por semana de carga** (§1.4b), no la del ciclo entero.
 - **La semana de ENTRADA** sigue en 0,82 (`FACTOR_SEMANA_DE_ENTRADA`), pero ese número salía del suelo de la rampa vieja: queda como valor propio, por confirmar.
 
 **La descarga: 0,70, no 0,67.** `NUCLEO-PERIODIZACION.md` decía 0,67; la

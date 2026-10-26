@@ -380,11 +380,13 @@ const OVERLOAD_SOURCE =
  * §2.2): una semana cuenta como descarga si cae >= 30 % por debajo del PICO de
  * la ventana. Desde el 17-oct-2026 la descarga del motor sale de
  * `factor-de-descarga.ts` (3+1 → 0,70 de la media de carga, 4+1 → 0,65,
- * 2+1 → 0,75) y el pico de la rampa es IMPACTO ≈ 1,18 de la media: una
- * descarga de 3+1 queda un 41 % por debajo del pico, una de 4+1 un 45 % y una
- * de 2+1 un 36 %. Con el corte del 40 % la del 3+1 quedaba justo en el límite
- * y la del 2+1 se volvía invisible; con el 30 % se ven las tres, con margen
- * frente al ruido de una semana con una sesión menos (≈ −10/−15 %).
+ * 2+1 → 0,75). Cuando se eligió el 30 % el pico de la rampa era IMPACTO ≈
+ * 1,18 de la media (41 % · 45 % · 36 % por debajo del pico). Con la rampa
+ * casi plana (rampa-del-ciclo.ts: +4 % por semana de carga con la suya desde
+ * el 26-oct-2026) el pico queda en ≈ 1,04 (3+1), 1,06 (4+1) y 1,02 (2+1), y
+ * la descarga un 33 %, un 38 % y un 26 % por debajo: la del 2+1 YA NO llega
+ * al corte (tampoco con la rampa del 22-oct, +7 % por ciclo: 27 %). Pendiente
+ * de decidir con él; el corte no se ha tocado.
  * [heuristica de ingenieria] sobre esos factores.
  */
 const RECOVERY_BLOCK_WEEKS = 4;

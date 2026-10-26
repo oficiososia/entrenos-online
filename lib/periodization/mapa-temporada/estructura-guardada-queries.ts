@@ -9,7 +9,9 @@
  * quedan en «la del ciclo», 20261017200000_mesocycles_deload_factor), y las
  * horas puestas a mano en cada semana (`planned_hours_override`, en la MISMA
  * consulta de las semanas, con la misma vuelta atrás sin su migración:
- * 20261018120000_microcycles_planned_hours_override).
+ * 20261018120000_microcycles_planned_hours_override), y la subida por semana
+ * de carga del plan (`periodizations.load_ramp_per_week`, la del plan de grupo
+ * si el del atleta no tiene; `subida-del-plan-queries.ts`, fail-soft).
  *
  * Lo que cuelga de cada semana (los huecos del plan de un grupo, los entrenos
  * del plan de un atleta) NO se decide aquí: lo cuenta quien llama
@@ -33,6 +35,7 @@ import { num, type BloqueAMano } from "./fuente-del-atleta";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
 import { esAjusteDeDescarga } from "@/lib/periodization/factor-de-descarga";
 import { horasAManoLeidas } from "@/lib/periodization/horas-a-mano";
+import { leerSubidasDePlanes } from "@/lib/periodization/subida-del-plan-queries";
 
 export interface EstructuraLeida {
   guardado: EstructuraGuardada;
@@ -116,7 +119,7 @@ export async function leerEstructurasGuardadas(
     if (!fallo.has(planId)) fallo.set(planId, error);
   };
 
-  const [mResList, fRes] = await Promise.all([
+  const [mResList, fRes, subidas] = await Promise.all([
     Promise.all(
       trozos(planes.map((p) => p.id), IDS_POR_CONSULTA).map(async (ids) => ({
         ids,
@@ -131,6 +134,7 @@ export async function leerEstructurasGuardadas(
       })),
     ),
     supabase.from("training_phases").select("id, code"),
+    leerSubidasDePlanes(supabase, planes.map((p) => p.id)),
   ]);
   if (fRes.error) {
     const error = `No se pudieron leer las fases (${fRes.error.message ?? "error"}).`;
@@ -219,6 +223,7 @@ export async function leerEstructurasGuardadas(
     const guardado: EstructuraGuardada = {
       inicio: p.start_date,
       fin: p.end_date,
+      subida_por_semana: subidas.porPlan.get(p.id) ?? null,
       bloques: [...susMesos]
         .sort((a, b) => a.start_date.localeCompare(b.start_date) || a.order_index - b.order_index)
         .map((m) => ({

@@ -74,7 +74,8 @@ describe("repartoDeLaSemana · un 3+1 de bici con 10 h de media (decisiones del 
 
   it("el rodaje suave dura lo mismo las tres semanas de carga (salvo lo que ceda si la semana no llega, decisión 5a)", () => {
     const cedido = (i: number) => reparto(i).sesiones.find((s) => s.id === "suave")!.cedidoS;
-    expect(dur(2, "suave")).toBe(dur(1, "suave"));
+    // Con su +4 % por semana (26-oct) la tercera crece menos que su larga (+7,5 %) y el suave cede lo que falte.
+    expect(dur(2, "suave") + cedido(2)).toBe(dur(1, "suave"));
     expect(dur(0, "suave") + cedido(0)).toBe(dur(1, "suave"));
   });
 

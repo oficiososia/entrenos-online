@@ -78,11 +78,13 @@ import {
   finDeBloque,
   inicioDeBloque,
   nombreDeBloque,
+  ponerSubidaPorSemana,
   semanasTotales,
   textoDeTramo,
   type BorradorDelMapa,
   type Resultado,
 } from "@/lib/periodization/mapa-temporada/borrador";
+import { SubidaPorSemana } from "./subida-por-semana";
 import { borradorDesdeGuardado } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { formaDeLasVecinas } from "@/lib/periodization/mapa-temporada/forma-de-las-vecinas";
 import { borradorDesdeTrainingPeaks } from "@/lib/periodization/mapa-temporada/desde-trainingpeaks";
@@ -674,6 +676,7 @@ export function MapaDeTemporada({
               // El grupo tiene su forma (la mediana de la de sus atletas): «ver como» el grupo.
               grupo={opcionDelGrupo(datos.dueno, datos.atletas)}
             />
+            <SubidaPorSemana valor={borrador.subida_por_semana ?? null} onCambiar={(v) => aplicar(ponerSubidaPorSemana(borrador, v))} />
             {/* En la cabecera del mapa desde el 23-oct (antes, en la tarjeta del plan). */}
             {modo === "plan" && acciones.leerTrainingPeaks ? (
               <Button variant="outline" className="h-11" onClick={traerDeTrainingPeaks} disabled={leyendoTp}>

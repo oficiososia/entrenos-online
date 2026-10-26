@@ -22,7 +22,7 @@
  *     presupuesto lo pone la semana («presupuesto + relleno»,
  *     duracion-al-presupuesto.ts), no la suma de lo que entra;
  *   · factor_semana_d — `mesocycleWeekPlan(semanas, fase_d, {ciclo, endsInImpact,
- *     factorDescarga})`: la ondulación carga/descarga con el ciclo N+1 del
+ *     factorDescarga, subidaPorSemana})`: la ondulación carga/descarga con el ciclo N+1 del
  *     atleta, la profundidad de la descarga que él ajustó en el bloque
  *     (`factor_descarga`; sin ajuste, la de `factor-de-descarga.ts`), y la última
  *     semana en IMPACTO si el bloque siguiente es descarga/transición para ese
@@ -210,6 +210,7 @@ export function calcularBloques(
           cicloSemanasDeCarga: ciclo.cicloSemanasDeCarga,
           sinDescarga: ciclo.sinDescarga,
           factorDescarga: bloque.factor_descarga ?? null,
+          subidaPorSemana: entrada.subida_por_semana ?? null,
         }),
         bloque.semanas_a_mano ?? [],
         bloque.factor_descarga ?? null,
