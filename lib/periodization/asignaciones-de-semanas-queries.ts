@@ -115,6 +115,7 @@ interface RawAssignment {
   /** Ausentes con el SELECT de respaldo (mismo caso que `generated_status`). */
   is_manual_override?: boolean | null;
   actual_tss?: number | string | null;
+  completed_by?: string | null;
   /** Ausente sin la migración 20261017200000 (`marco_editado`). */
   marco_editado?: unknown;
 }
@@ -340,7 +341,7 @@ export async function fetchAsignacionesDeSemanas(
   // (lib/periodization/validation-queue.ts).
   // -----------------------------------------------------------------------
   const ASSIGNMENTS_SELECT_BASE =
-    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s, planned_distance_m";
+    "id, microcycle_id, scheduled_date, scheduled_time, workout_id, session_id, custom_description, status, athlete_feedback, athlete_rpe, athlete_feeling, override_warmup_session_id, override_cooldown_session_id, planned_tss, planned_duration_s, planned_distance_m, completed_by";
 
   // Consultas SECUNDARIAS (Q2, Q3a, Q3b) que fallan degradan con gracia (la
   // regla 2: Q1 ya confirmó que el plan EXISTE, así que un timeout aquí no
@@ -701,6 +702,7 @@ export async function fetchAsignacionesDeSemanas(
             ? "tuya"
             : "maquina",
           actual_tss: a.actual_tss == null || !Number.isFinite(Number(a.actual_tss)) ? null : Number(a.actual_tss),
+          completed_by: a.completed_by === "athlete" || a.completed_by === "coach" ? a.completed_by : null,
           // Ítems de fuerza: `undefined` si la fila no tiene ninguno (no es
           // fuerza, o la tabla no está desplegada — ver el contrato en
           // AssignmentRow.strength_items). El StrengthBody del sheet usa esa

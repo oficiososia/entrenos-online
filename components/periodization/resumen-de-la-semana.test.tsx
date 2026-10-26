@@ -157,6 +157,7 @@ describe("ResumenDeLaSemana — con lo hecho, como TrainingPeaks", () => {
       desnivel: { valor: 620, conDato: 1, sinDato: 0 },
       kj: { valor: 0, conDato: 0, sinDato: 1 },
       tss: { valor: 80, conDato: 1, sinDato: 0 },
+      segunPlan: 0,
     };
     render(
       <ResumenDeLaSemana

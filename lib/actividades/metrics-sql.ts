@@ -20,6 +20,8 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
+import { segunLoPlanificadoDeLasMarcadas } from "@/lib/actividades/hecho-del-dia";
+import { leerSesionesMarcadas } from "@/lib/actividades/hecho-del-dia-queries";
 import {
   esFaltaDeEsquema,
   leerActividades,
@@ -293,8 +295,10 @@ export interface CargaLeida {
  * ACTIVIDADES con TSS —de cualquier fuente, ya fundidas: la misma sesión por
  * intervals.icu y por TrainingPeaks cuenta una vez, y la que solo llega por
  * intervals.icu cuenta igual (`lib/actividades/leer.ts`)— y las correcciones a
- * mano de su entrenador (`actual_tss_source = 'coach'`, sesión hecha). Una
- * lectura de actividades y una de correcciones para todo el lote. `null` si
+ * mano de su entrenador (`actual_tss_source = 'coach'`, sesión hecha), y lo
+ * MARCADO HECHO sin actividad con su TSS planificado (`hecho-del-dia.ts`, caso
+ * (b)). Una lectura de actividades, una de correcciones y una de sesiones
+ * hechas para todo el lote. `null` si
  * alguna falla: un PMC con media carga es un CTL falso, no un CTL bajo. Un
  * atleta sin nada sale con las dos listas vacías.
  */
@@ -307,19 +311,30 @@ export async function leerCargaDeAtletas(
   for (const id of athleteIds) out.set(id, { actividades: [], correcciones: [] });
   if (athleteIds.length === 0) return out;
 
-  const [act, cor] = await Promise.all([
+  const [act, cor, mar] = await Promise.all([
     leerActividades(supabase, { athleteIds, desde: desdeIso }),
     leerCorreccionesDeCarga(supabase, athleteIds, { desde: desdeIso }),
+    leerSesionesMarcadas(supabase, athleteIds, { desde: desdeIso }),
   ]);
 
-  if (!act.ok || !cor.ok) {
-    console.error("[metrics-sql.leerCargaDeAtletas]", act.ok ? (cor.ok ? null : cor.error) : act.error);
+  if (!act.ok || !cor.ok || !mar.ok) {
+    console.error("[metrics-sql.leerCargaDeAtletas]", !act.ok ? act.error : !cor.ok ? cor.error : !mar.ok ? mar.error : null);
     return null;
   }
 
+  const delAtleta = new Map<string, typeof act.actividades>();
   for (const a of act.actividades) {
+    (delAtleta.get(a.athlete_id) ?? delAtleta.set(a.athlete_id, []).get(a.athlete_id)!).push(a);
     if (a.tss == null) continue;
     out.get(a.athlete_id)?.actividades.push(a);
+  }
+  // Lo MARCADO A MANO sin actividad (caso (b), `hecho-del-dia.ts`) cuenta su
+  // TSS planificado. Si llega la actividad real de ese día y deporte, deja de
+  // ser (b) y cuenta la real.
+  for (const [atleta, sesiones] of mar.porAtleta) {
+    for (const p of segunLoPlanificadoDeLasMarcadas(sesiones, delAtleta.get(atleta) ?? [])) {
+      if (p.tss != null) out.get(atleta)?.actividades.push(p);
+    }
   }
   for (const [atleta, suyas] of cor.porAtleta) out.get(atleta)?.correcciones.push(...suyas);
   return out;
