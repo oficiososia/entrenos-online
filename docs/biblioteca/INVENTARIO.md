@@ -3268,7 +3268,7 @@ gym-exercisedb.tsx — El GIF de referencia y los músculos de un ejercicio de g
 
 *Sin docblock de cabecera.*
 
-<sub>713 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client` · importado dinámicamente</sub>
+<sub>729 líneas · 1 export · llamantes: 1 de app, 1 de test, 0 de script · `use client` · importado dinámicamente</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -3353,7 +3353,7 @@ Tokens visuales de la SALUD de la escalera — el equivalente para esta hoja de 
 
 *Sin docblock de cabecera.*
 
-<sub>71 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use client`</sub>
+<sub>72 líneas · 1 export · llamantes: 1 de app, 0 de test, 0 de script · `use client`</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
