@@ -71,7 +71,7 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
-import { aSusMetros, comprobarEnSuNotacion, formasConSuDensidad, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import { aSusMetros, comprobarEnSuNotacion, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
 import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
@@ -363,7 +363,10 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
     disciplina: "natacion",
     zona: funcion.zona,
   });
-  const tecnico = palancasDe(c.texto).size > 0;
+  const palancas = palancasDe(c.texto);
+  const tecnico = palancas.size > 0;
+  // Si su única palanca es el material («5x400/20" Z2 BR PA»), una forma con SU material es de su función.
+  const soloMaterial = !c.sesionEntera && palancas.size === 1 && palancas.has("material");
   const b = await leerCandidatos(supabase, pedido, c.nivel);
   const objetivo = b.ok ? objetivoDelPedido(pedido, b.data.porObjetivo, null) : c.objetivo;
   const deLaBiblioteca = (b.ok ? b.data.candidatos : [])
@@ -404,9 +407,10 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
   // si el original NO usa palancas (técnica, material, estilos, contraste): una
   // forma de crol continuo en lugar de su sesión de técnica es OTRA función
   // (el juez, 25-oct: «un rodaje aeróbico, no la sesión técnica del lunes»).
-  const formas = tecnico
-    ? []
-    : formasConSuDensidad({
+  const formas =
+    tecnico && !soloMaterial
+      ? []
+      : formasConSuDensidad({
         funcion,
         nivel: c.nivel,
         objetivo,
@@ -417,6 +421,7 @@ export async function alternativasDelHueco(supabase: Db, grupoId: string, huecoI
         suyos: c.repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === funcion.zona).map((x) => x.texto),
         vecinos: c.repertorio.filter((x) => x.disciplina === "natacion" && x.funcion.zona === zonaDeTrabajoVecina(funcion.zona)).map((x) => x.texto),
         semilla: c.huecoId.charCodeAt(0),
+        material: soloMaterial ? materialDeSuNado(c.texto) : null,
       });
 
   const coord: CoordenadaDeCelda = { discipline_code: "natacion", zone_code: funcion.zona, objective_code: objetivo };

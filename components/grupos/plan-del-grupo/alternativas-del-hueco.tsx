@@ -202,7 +202,7 @@ export function AlternativasDelHueco({
                 onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && setElegida(a.clave)}
               >
                 <TableCell className="px-2 py-1.5 align-top">{ORIGEN[a.origen]}</TableCell>
-                <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-mono">
+                <TableCell className="whitespace-pre-line break-words px-2 py-1.5 align-top font-mono">
                   <ConSusPalabrasFuera texto={a.texto} fuera={a.fueraDeGlosario} />
                 </TableCell>
                 <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
@@ -236,7 +236,7 @@ export function AlternativasDelHueco({
                   <TableRow key={m.athleteId}>
                     <TableCell className="whitespace-normal break-words px-2 py-1.5 align-top font-medium">{m.nombre}</TableCell>
                     <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">{declarado != null ? `N${n}` : `≈N${n}`}</TableCell>
-                    <TableCell className={cn("whitespace-normal break-words px-2 py-1.5 align-top font-mono", !t && "text-muted-foreground")}>
+                    <TableCell className={cn("whitespace-pre-line break-words px-2 py-1.5 align-top font-mono", !t && "text-muted-foreground")}>
                       {t ?? (alt.origen === "repertorio" ? alt.texto : `${alt.texto} (N${datos.nivel})`)}
                     </TableCell>
                   </TableRow>

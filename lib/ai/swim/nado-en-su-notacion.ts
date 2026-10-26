@@ -94,9 +94,18 @@ Cómo escribe él (míralo en sus ejemplos y cópiale la GRAMÁTICA, no las piez
 NUNCA escribas frases, focos ni explicaciones: solo su notación. Solo puedes usar estas siglas (las suyas, que la app lee):
 ${"{VOCABULARIO}"}`;
 
+/**
+ * ⚠️ PARÁMETRO — un hueco es «solo la serie» cuando sus metros en la zona de
+ * trabajo son al menos todos menos esta parte (el redondeo de lo planificado).
+ */
+export const TOLERANCIA_SOLO_LA_SERIE = 0.05;
+
 /** El texto del pedido para el modelo. PURA (se exporta para el test). */
 export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
   const reglas = REGLAS_DE_COMPOSICION_EN_SUAVE.map((r) => `- ${r.regla}`).join("\n");
+  // Un hueco que es SOLO la serie («5x400/20" Z2 BR PA»: todos sus metros en la zona) no lleva marco:
+  // pedirle la vuelta en Z1 le hacía quitar metros de la zona, y se rechazaba dos veces (26-oct, en vivo).
+  const soloLaSerie = p.zona !== "Z1" && !!p.enZona && p.enZona.metros >= p.metros * (1 - TOLERANCIA_SOLO_LA_SERIE);
   return [
     `SU NADO DE ESTE HUECO (el que hay que variar):\n${p.original}`,
     "",
@@ -106,7 +115,11 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     p.enZona && p.enZona.metros > 0
       ? `- su principal en ${p.zona}: ${Math.round(p.enZona.metros)} m en ${p.zona} (±5 %)${p.enZona.descansos.length > 0 ? ` con SU descanso exacto, ${p.enZona.descansos.map((d) => `${d}"`).join("/")}, entre repeticiones` : ""}: la densidad es suya; puedes cambiar la forma (la distancia de cada repetición), no el descanso;`
       : null,
-    p.zona !== "Z1" ? `- después de la serie en ${p.zona}, la vuelta a la calma es SUAVE: Z1 ("200 Z1"), nunca un PROG ni nada que suba;` : null,
+    soloLaSerie
+      ? `- su nado es SOLO la serie: TODO en ${p.zona}, cada línea con su ${p.zona} escrito; sin calentamiento ni vuelta en Z1 (no hay sitio: cada metro fuera de ${p.zona} se lo quita a su serie);`
+      : p.zona !== "Z1"
+        ? `- después de la serie en ${p.zona}, la vuelta a la calma es SUAVE: Z1 ("200 Z1"), nunca un PROG ni nada que suba;`
+        : null,
     `- entre ${p.rango.bloques[0]} y ${p.rango.bloques[1]} bloques; ningún trozo de más de ${p.rango.trozoMaximo} m;`,
     p.metrosConMaterial > 0 ? `- unos ${Math.round(p.metrosConMaterial)} m con material (±25 %), pegado a la serie con su función; palas como mucho el ${Math.round(PALAS_MAXIMO * 100)} %;` : null,
     p.piezas.length > 0 ? `- de sus piezas (${p.piezas.join(", ")}), conserva al menos la mitad;` : null,
