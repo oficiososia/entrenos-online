@@ -67,7 +67,7 @@ import { leerRitmoGuardado, type RitmoGuardado } from "@/lib/actividades/mejores
 import { casarEntrenos, type SesionACasar } from "./casar-entrenos";
 import { CUENTA_DE_ENTRENOS_VACIA, type CuentaDeEntrenos, type ResultadoGuardarEntrenos } from "./entrenos";
 import { insertarSinPisar, type ResultadoInsertar } from "./insertar-sin-pisar";
-import { npValida, ritmoQueCorrige, type EntrenoAEnviar, type SesionGuardada } from "./pasada-entrenos";
+import { mmpQueCorrige, npQueCorrige, npValida, ritmoQueCorrige, type EntrenoAEnviar, type SesionGuardada } from "./pasada-entrenos";
 import { comprobarDestino } from "./sesiones-core";
 
 type Cliente = SupabaseClient<Database>;
@@ -130,19 +130,20 @@ export async function conPotenciaGuardada(
 }
 
 /**
- * De estas sesiones, las que ya tienen su fila de potencia y qué le falta a
- * cada una (NP vacía, ritmo vacío, duraciones de su MMP). Sin las columnas
- * opcionales (migración sin aplicar) se lee sin ellas: esos datos no se dan por
- * «vacíos», porque no se podrían completar.
+ * De estas sesiones, las que ya tienen su fila de potencia y qué tiene cada una
+ * (su NP, si el ritmo está vacío, su MMP y su ritmo): con eso la pasada anticipa
+ * qué completará o corregirá el ZIP. Sin las columnas opcionales (migración sin
+ * aplicar) se lee sin ellas: la NP queda «no se sabe» (`undefined`) y el ritmo
+ * no se da por vacío, porque no se podrían escribir.
  */
 async function detalleGuardado(
   supabase: Cliente,
   ids: readonly string[],
 ): Promise<
-  | { ok: true; filas: Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null; ritmoGuardado: RitmoGuardado | null }> }
+  | { ok: true; filas: Map<string, { npGuardada: number | null | undefined; ritmoVacio: boolean; mmp: MmpGuardada | null; ritmoGuardado: RitmoGuardado | null }> }
   | { ok: false; error: ErrorPg }
 > {
-  const filas = new Map<string, { npVacia: boolean; ritmoVacio: boolean; duraciones: string[] | null; ritmoGuardado: RitmoGuardado | null }>();
+  const filas = new Map<string, { npGuardada: number | null | undefined; ritmoVacio: boolean; mmp: MmpGuardada | null; ritmoGuardado: RitmoGuardado | null }>();
   let leerNp = true;
   let leerRitmo = true;
   for (let i = 0; i < ids.length; i += IDS_POR_CONSULTA) {
@@ -160,11 +161,10 @@ async function detalleGuardado(
     }
     if (error) return { ok: false, error };
     for (const f of (data ?? []) as unknown as Array<Record<string, unknown>>) {
-      const mmp = leerMmpGuardada(f.mmp);
       filas.set(String(f.actividad_id), {
-        npVacia: leerNp && f.np_watts == null,
+        npGuardada: leerNp ? npValida(f.np_watts) : undefined,
         ritmoVacio: leerRitmo && f.ritmo == null,
-        duraciones: mmp ? Object.keys(mmp) : null,
+        mmp: leerMmpGuardada(f.mmp),
         ritmoGuardado: leerRitmo ? leerRitmoGuardado(f.ritmo) : null,
       });
     }
@@ -203,8 +203,15 @@ export async function leerSesionesParaEntrenos(
         deporte: x.deporte,
         duracionS: x.duracionS,
         conPotencia: g !== undefined,
-        // Lo que le falta a su fila: con esto la pasada anticipa «se completarán N».
-        ...(g ? { npVacia: g.npVacia, ritmoVacio: g.ritmoVacio, duracionesMmp: g.duraciones, ritmoGuardado: g.ritmoGuardado } : {}),
+        // Lo que tiene su fila: con esto la pasada anticipa «se completarán N».
+        ...(g
+          ? {
+              ...(g.npGuardada !== undefined ? { npGuardada: g.npGuardada } : {}),
+              ritmoVacio: g.ritmoVacio,
+              mmpGuardada: g.mmp,
+              ritmoGuardado: g.ritmoGuardado,
+            }
+          : {}),
       };
     }),
   };
@@ -259,7 +266,7 @@ export async function guardarEntrenos(
   });
   if (conDatos.length === 0) return { ok: true, ...cuenta };
 
-  // 4 · Lo que ya tiene su fila no se pisa (se COMPLETA en el paso 5).
+  // 4 · Lo que ya tiene su fila no se inserta otra vez (se completa o corrige en el paso 5).
   const ids = conDatos.map((c) => c.huella);
   const ya = await conPotenciaGuardada(supabase, ids);
   if (!ya.ok) {
@@ -348,7 +355,7 @@ export async function guardarEntrenos(
     );
   }
 
-  // 5 · Completar lo que les falta a las que ya tenían su fila (lo guardado no se pisa).
+  // 5 · Completar o corregir lo que el fichero da distinto a las que ya tenían su fila (`completarLoQueFalta`).
   const completado = await completarLoQueFalta(
     supabase,
     conDatos.filter((c) => ya.huellas.has(c.huella)),
@@ -377,27 +384,6 @@ interface AGuardar {
 }
 
 type FilaMmp = Database["public"]["Tables"]["trainingpeaks_mmp"]["Insert"];
-
-/**
- * AMPLIAR una MMP guardada con la de un fichero leído de nuevo: las duraciones
- * que ya tiene se quedan como están (lo guardado no se pisa) y se le AÑADEN
- * las que le faltan (las MMP de antes del 20-oct acaban en 1 h y no tienen
- * 2, 30 ni 90 min, 2 h ni 3 h). Devuelve la MMP ampliada, o `null` si la
- * nueva no le añade nada (no hay nada que escribir). Sin guardada, la nueva
- * entera. Pura; la usa `completarLoQueFalta` al volver a dar el ZIP de
- * ficheros (aquí y no en `lib/actividades/mmp-guardada.ts`, que es ESPEJO de la
- * app del atleta: solo lo usa el importador).
- */
-export function ampliarMmp(guardada: MmpGuardada | null, nueva: MmpGuardada | null): MmpGuardada | null {
-  if (!nueva) return null;
-  if (!guardada) return Object.keys(nueva).length > 0 ? nueva : null;
-  const faltan = Object.keys(nueva).filter((k) => !(k in guardada));
-  if (faltan.length === 0) return null;
-  const out: Record<string, number> = { ...guardada };
-  for (const k of faltan) out[k] = nueva[k];
-  // En orden de duración, como las escribe `mmpDeVatios`.
-  return Object.fromEntries(Object.entries(out).sort(([a], [b]) => Number(a) - Number(b)));
-}
 
 /** Concurrencia de los UPDATE de completar (uno por sesión: cada una lleva lo suyo). */
 const UPDATES_A_LA_VEZ = 8;
@@ -431,19 +417,20 @@ async function enTandas(
 }
 
 /**
- * COMPLETAR, en las sesiones que ya tenían su fila, lo que les falta y el
- * fichero trae — el único UPDATE de la tabla, y nunca pisa lo guardado:
+ * COMPLETAR o CORREGIR, en las sesiones que ya tenían su fila, lo que el
+ * fichero trae — el único UPDATE de la tabla:
  *
- *   · la NP, solo donde `np_watts` es null (`grant update (np_watts)`,
- *     migración 20261021100000);
+ *   · la NP, donde está vacía o difiere de la del fichero (`npQueCorrige`)
+ *     (`grant update (np_watts)`, migración 20261021100000);
  *   · el ritmo, donde `ritmo` es null o donde difiere del que sale del
- *     fichero (`ritmoQueCorrige`: no lo escribe nadie, es una cuenta, y uno
- *     distinto es de una cuenta vieja) (`grant update (ritmo)`, migración
+ *     fichero (`ritmoQueCorrige`) (`grant update (ritmo)`, migración
  *     20261021110000);
- *   · la MMP, AMPLIADA con las duraciones que le faltan (`ampliarMmp`: las
- *     guardadas antes del 20-oct acaban en 1 h y no tienen 2, 30 ni 90 min,
- *     2 h ni 3 h); las que tenía no cambian (`grant update (mmp)`, migración
- *     20261021110000).
+ *   · la MMP, donde difiere de la del fichero, SUSTITUIDA entera
+ *     (`mmpQueCorrige`) (`grant update (mmp)`, migración 20261021110000).
+ *
+ * Las tres son una cuenta sobre el MISMO fichero y nadie las escribe a mano:
+ * una guardada distinta es de una cuenta vieja (26-oct-2026: la MMP y la NP de
+ * antes contaban cada muestra de la «grabación inteligente» como 1 s).
  *
  * Primero LEE cómo está cada fila y solo escribe donde el fichero añade algo:
  * así sabe a cuántas sesiones completó (`completadas`) en vez de contar UPDATE
@@ -462,7 +449,7 @@ async function completarLoQueFalta(
   if (sesiones.length === 0) return { completadas: 0, fallo: null };
 
   // Cómo está cada fila ahora (sin las columnas que su migración aún no creó).
-  const guardadas = new Map<string, { mmp: MmpGuardada | null; npVacia: boolean; ritmoVacio: boolean; ritmoGuardado: RitmoGuardado | null }>();
+  const guardadas = new Map<string, { mmp: MmpGuardada | null; npGuardada: number | null | undefined; ritmoVacio: boolean; ritmoGuardado: RitmoGuardado | null }>();
   let leerNp = columnas.np;
   let leerRitmo = columnas.ritmo;
   for (let i = 0; i < sesiones.length; i += IDS_POR_CONSULTA) {
@@ -492,7 +479,7 @@ async function completarLoQueFalta(
     for (const f of (data ?? []) as unknown as Array<Record<string, unknown>>) {
       guardadas.set(String(f.actividad_id), {
         mmp: leerMmpGuardada(f.mmp),
-        npVacia: leerNp && f.np_watts == null,
+        npGuardada: leerNp ? npValida(f.np_watts) : undefined,
         ritmoVacio: leerRitmo && f.ritmo == null,
         ritmoGuardado: leerRitmo ? leerRitmoGuardado(f.ritmo) : null,
       });
@@ -504,22 +491,25 @@ async function completarLoQueFalta(
     if (!g) return []; // su fila desapareció entre la lectura y ahora: nada que completar
     return [{
       s,
-      npVacia: s.np != null && g.npVacia,
+      npCorrige: npQueCorrige(g.npGuardada, s.np),
       ritmoVacio: s.ritmo != null && g.ritmoVacio,
       ritmoCorrige: ritmoQueCorrige(g.ritmoGuardado, s.ritmo),
-      mmp: s.mmp != null ? ampliarMmp(g.mmp, s.mmp) : null,
+      mmp: mmpQueCorrige(g.mmp, s.mmp),
     }];
   });
   const tabla = () => supabase.from("trainingpeaks_mmp");
 
-  // Los `.is(col, null)` siguen puestos: si otra pestaña llegó antes, no se pisa.
+  // El `.is("ritmo", null)` de completar el ritmo sigue puesto: si otra
+  // pestaña llegó antes, no se pisa. Lo que CORRIGE no lo lleva: sustituye.
   const tandas: Array<{ items: Completar[]; evento: string; queIntentaba: string }> = [
     {
+      // NP vacía o distinta de la del fichero (`npQueCorrige`): la de antes del
+      // 26-oct contaba cada muestra de la «grabación inteligente» como 1 s.
       items: pendientes
-        .filter((p) => p.npVacia)
-        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ np_watts: p.s.np }).eq("actividad_id", p.s.huella).is("np_watts", null) })),
-      evento: "importacion_tp.entrenos.completar_np",
-      queIntentaba: "Completar la potencia normalizada de las sesiones que ya tenían su potencia guardada",
+        .filter((p) => p.npCorrige)
+        .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ np_watts: p.s.np }).eq("actividad_id", p.s.huella) })),
+      evento: "importacion_tp.entrenos.corregir_np",
+      queIntentaba: "Completar o corregir la potencia normalizada de las sesiones que ya tenían su potencia guardada",
     },
     {
       items: pendientes
@@ -543,8 +533,8 @@ async function completarLoQueFalta(
       items: pendientes
         .filter((p) => p.mmp)
         .map((p) => ({ huella: p.s.huella, run: () => tabla().update({ mmp: p.mmp }).eq("actividad_id", p.s.huella) })),
-      evento: "importacion_tp.entrenos.completar_mmp",
-      queIntentaba: "Completar la potencia de las sesiones con las duraciones que le faltaban",
+      evento: "importacion_tp.entrenos.corregir_mmp",
+      queIntentaba: "Completar o corregir la potencia por duración de las sesiones que ya la tenían guardada",
     },
   ];
 

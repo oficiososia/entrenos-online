@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EntrenoLeido } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { completaLaFila, entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, ritmoQueCorrige, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
+import { completaLaFila, entrenosAEnviar, mmpQueCorrige, npQueCorrige, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, ritmoQueCorrige, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -145,17 +145,24 @@ describe("pasadaDeEntrenos — reimportar el ZIP de lo que ya estaba guardado (c
     vivas: [],
   });
 
-  it("cuenta como «se completarán» lo que a una fila guardada le falta (NP, ritmo, duraciones), y «ya estaban» lo que no necesita nada", () => {
+  it("cuenta como «se completarán» lo que a una fila guardada le falta o tiene distinto (NP, ritmo, MMP), y «ya estaban» lo que no necesita nada", () => {
     const f = [{ atletaRef: A1, entrenos: [{ ...bici, np: 250 }, run] }];
+    const mmpBici = { "5": 400, "7200": 220 };
     // Bici sin NP guardada; carrera sin ritmo: las dos se completan, ninguna es «nueva».
-    const r1 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: true, ritmoVacio: false, duracionesMmp: ["5", "7200"] }, { ritmoVacio: true, duracionesMmp: null }]));
+    const r1 = pasadaDeEntrenos(A1, f, [], base([{ npGuardada: null, ritmoVacio: false, mmpGuardada: mmpBici }, { ritmoVacio: true, mmpGuardada: null }]));
     expect(r1).toMatchObject({ aGuardar: 0, yaEstaban: 0, aCompletar: 2 });
-    // Todo lo que el fichero trae ya está: nada que completar.
-    const r2 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: false, ritmoVacio: false, duracionesMmp: ["5", "7200"] }, { ritmoVacio: false, duracionesMmp: ["5"] }]));
+    // Todo lo que el fichero trae ya está, igual: nada que completar.
+    const r2 = pasadaDeEntrenos(A1, f, [], base([{ npGuardada: 250, ritmoVacio: false, mmpGuardada: { ...mmpBici } }, { ritmoVacio: false, mmpGuardada: null }]));
     expect(r2).toMatchObject({ aGuardar: 0, yaEstaban: 2, aCompletar: 0 });
-    // Una MMP guardada que acaba en 1 h se amplía con las 2 h del fichero.
-    const r3 = pasadaDeEntrenos(A1, f, [], base([{ npVacia: false, duracionesMmp: ["5", "3600"] }, { ritmoVacio: false, duracionesMmp: ["5"] }]));
+    // Una MMP guardada que acaba en 1 h se sustituye por la del fichero, que llega a 2 h.
+    const r3 = pasadaDeEntrenos(A1, f, [], base([{ npGuardada: 250, mmpGuardada: { "5": 400, "3600": 250 } }, { ritmoVacio: false, mmpGuardada: null }]));
     expect(r3).toMatchObject({ yaEstaban: 1, aCompletar: 1 });
+    // Las mismas duraciones con otros vatios (la cuenta de antes del 26-oct): se corrige.
+    const r4 = pasadaDeEntrenos(A1, f, [], base([{ npGuardada: 250, mmpGuardada: { "5": 380, "7200": 190 } }, { ritmoVacio: false, mmpGuardada: null }]));
+    expect(r4).toMatchObject({ yaEstaban: 1, aCompletar: 1 });
+    // Una NP guardada distinta de la del fichero: se corrige.
+    const r5 = pasadaDeEntrenos(A1, f, [], base([{ npGuardada: 231, mmpGuardada: { ...mmpBici } }, { ritmoVacio: false, mmpGuardada: null }]));
+    expect(r5).toMatchObject({ yaEstaban: 1, aCompletar: 1 });
   });
 
   it("sin detalle de la fila guardada (no se sabe): no promete completar nada", () => {
@@ -178,6 +185,28 @@ describe("completaLaFila — el ritmo guardado con una cuenta vieja", () => {
   });
   it("igual al del fichero, no lo toca", () => {
     expect(completaLaFila({ ritmoVacio: false, ritmoGuardado: { ...ritmo } }, { mmp: null, np: null, ritmo })).toBe(false);
+  });
+});
+
+describe("mmpQueCorrige y npQueCorrige — lo del fichero sustituye a una cuenta vieja", () => {
+  it("la MMP del fichero, ENTERA, si difiere en algo; si es igual, nada", () => {
+    const nueva = { "5": 999, "120": 400, "3600": 260, "7200": 220 };
+    expect(mmpQueCorrige({ "5": 800, "60": 450, "3600": 250 }, nueva)).toEqual(nueva);
+    expect(mmpQueCorrige({ "5": 999, "120": 400, "3600": 250, "7200": 220 }, nueva)).toEqual(nueva);
+    expect(mmpQueCorrige({ ...nueva }, nueva)).toBeNull();
+  });
+  it("sin guardada (una carrera que solo tenía su ritmo), la nueva entera; sin nueva o sin saber, nada", () => {
+    expect(mmpQueCorrige(null, { "5": 500 })).toEqual({ "5": 500 });
+    expect(mmpQueCorrige({ "5": 800 }, null)).toBeNull();
+    expect(mmpQueCorrige(undefined, { "5": 500 })).toBeNull();
+  });
+  it("la NP, si la del fichero es válida y la guardada está vacía o es otra", () => {
+    expect(npQueCorrige(null, 250)).toBe(true);
+    expect(npQueCorrige(231, 250)).toBe(true);
+    expect(npQueCorrige(250, 250)).toBe(false);
+    expect(npQueCorrige(231, null)).toBe(false);
+    expect(npQueCorrige(231, 0)).toBe(false);
+    expect(npQueCorrige(undefined, 250)).toBe(false);
   });
 });
 

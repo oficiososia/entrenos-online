@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { BdFalsa } from "./bd-falsa";
 import { deshacerImportacion } from "./deshacer-core";
-import { ampliarMmp, borrarPotencias, contarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
+import { borrarPotencias, contarPotencias, guardarEntrenos, leerSesionesParaEntrenos } from "./entrenos-core";
 import type { EntrenoAEnviar } from "./pasada-entrenos";
 
 // Ids INVENTADOS.
@@ -70,13 +70,14 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     expect(lectura.filtros).toEqual(expect.arrayContaining([["gte", "workout_day", "2026-05-09"], ["lte", "workout_day", "2026-05-12"]]));
   });
 
-  it("reintentar (o volver a importar el mismo ZIP) no duplica ni pisa: todo «ya estaba»", async () => {
+  it("reintentar (o volver a importar el mismo ZIP) no duplica ni escribe: todo «ya estaba»", async () => {
     const bd = baseDeDatos();
     await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, entrenos);
-    const otra = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[0], mmp: { "5": 999 } }, entrenos[1]]);
-    expect(otra).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2 });
+    const otra = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [entrenos[0], entrenos[1]]);
+    expect(otra).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 2, completadas: 0 });
     expect(bd.filas("trainingpeaks_mmp")).toHaveLength(2);
     expect(bd.filas("trainingpeaks_mmp")[0]).toMatchObject({ importacion_id: IMP_FIT, mmp: MMP });
+    expect(bd.hechas("update", "trainingpeaks_mmp")).toHaveLength(0);
   });
 
   it("guarda la NP del fichero con su MMP (el TSS de bici la pide: el CSV no la trae)", async () => {
@@ -88,20 +89,21 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     ]);
   });
 
-  it("volver a dar el ZIP COMPLETA la NP que faltaba, sin pisar la MMP ni una NP ya guardada", async () => {
+  it("volver a dar el ZIP COMPLETA la NP que faltaba y CORRIGE una NP distinta; la MMP igual no se toca", async () => {
     const bd = baseDeDatos();
-    // Lo guardado antes de la NP.
+    // Lo guardado: tp-1 sin NP; tp-2 con una NP de la cuenta vieja (26-oct: cada muestra como 1 s).
     await guardarEntrenos(bd.cliente(), COACH, IMP_FIT, A1, [entrenos[0], { ...entrenos[1], np: 240 }]);
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
-      { ...entrenos[0], mmp: { "5": 999 }, np: 251 },
-      { ...entrenos[1], np: 999 },
+      { ...entrenos[0], np: 251 },
+      { ...entrenos[1], np: 262 },
     ]);
-    // tp-1 no tenía NP y se completa; tp-2 ya la tenía y la MMP no se amplía: no necesitaba nada.
-    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1, completadas: 1 });
+    expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 0, completadas: 2 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.mmp, f.np_watts])).toEqual([
       ["tp-1", IMP_FIT, MMP, 251],
-      ["tp-2", IMP_FIT, { ...MMP, "1200": 250 }, 240],
+      ["tp-2", IMP_FIT, { ...MMP, "1200": 250 }, 262],
     ]);
+    // Solo la NP: la MMP era la misma.
+    expect(bd.hechas("update", "trainingpeaks_mmp").map((h) => h.valor)).toEqual([{ np_watts: 251 }, { np_watts: 262 }]);
   });
 
   it("sin la columna de la NP (migración 20261021100000 sin aplicar): la MMP se guarda igual, sin NP", async () => {
@@ -163,23 +165,23 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     expect(bd.filas("trainingpeaks_mmp")[0].ritmo).toEqual(RITMO);
   });
 
-  it("volver a dar el ZIP AMPLÍA la MMP de 1 h hasta 3 h: añade las que faltan y no cambia ninguna de las que había", async () => {
+  it("volver a dar el ZIP SUSTITUYE ENTERA una MMP de la cuenta vieja (la «grabación inteligente», 26-oct)", async () => {
+    // Guardada contando cada muestra como 1 s: los «5 min» eran ~25 min y la
+    // hora no salía. El fichero, con la cuenta de hoy, llega a la hora y medida.
     const bd = baseDeDatos();
-    const deAntes = { "5": 400, "60": 320, "300": 280, "3600": 210 };
+    const deAntes = { "5": 400, "60": 320, "300": 262, "1200": 231 };
     bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: deAntes, np_watts: 230 }];
-    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
-      { ...entrenos[1], mmp: { "5": 999, "120": 360, "1800": 240, "3600": 999, "5400": 200 }, np: 999 },
-    ]);
+    const nueva = { "5": 400, "60": 320, "300": 288, "1200": 255, "3600": 238, "5400": 226 };
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: nueva, np: 230 }]);
     expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 0, completadas: 1 });
     const [fila] = bd.filas("trainingpeaks_mmp");
-    expect(fila).toMatchObject({ importacion_id: IMP_FIT, np_watts: 230 });
-    expect(fila.mmp).toEqual({ "5": 400, "60": 320, "120": 360, "300": 280, "1800": 240, "3600": 210, "5400": 200 });
+    expect(fila).toMatchObject({ importacion_id: IMP_FIT, np_watts: 230, mmp: nueva });
   });
 
-  it("si no le añade nada a la MMP, no la escribe", async () => {
+  it("si la MMP y la NP del fichero son las guardadas, no escribe nada", async () => {
     const bd = baseDeDatos();
     bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-2", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230 }];
-    await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { "5": 1 } }]);
+    await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[1], mmp: { ...MMP }, np: 230 }]);
     expect(bd.hechas("update", "trainingpeaks_mmp")).toHaveLength(0);
   });
 
@@ -262,18 +264,18 @@ describe("leerSesionesParaEntrenos — lo que la pasada en seco necesita", () =>
   });
 });
 
-describe("leerSesionesParaEntrenos — qué le falta a la fila guardada (para anticipar «se completarán»)", () => {
-  it("dice si a la fila le falta la NP, el ritmo y qué duraciones tiene su MMP", async () => {
+describe("leerSesionesParaEntrenos — qué tiene la fila guardada (para anticipar «se completarán»)", () => {
+  it("da su NP, si le falta el ritmo y su MMP", async () => {
     const bd = baseDeDatos();
     bd.tablas.trainingpeaks_mmp = [
       { actividad_id: "tp-1", importacion_id: IMP_FIT, mmp: MMP, np_watts: 230, ritmo: null },
       { actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: null, np_watts: null, ritmo: RITMO },
     ];
     const r = await leerSesionesParaEntrenos(bd.cliente(), A1, "2026-05-01", "2026-05-31");
-    expect(r.ok && r.sesiones.map((s) => [s.conPotencia, s.npVacia, s.ritmoVacio, s.duracionesMmp])).toEqual([
-      [true, false, true, ["5", "60", "300"]],
+    expect(r.ok && r.sesiones.map((s) => [s.conPotencia, s.npGuardada, s.ritmoVacio, s.mmpGuardada])).toEqual([
+      [true, 230, true, MMP],
       [false, undefined, undefined, undefined],
-      [true, true, false, null],
+      [true, null, false, null],
     ]);
   });
 });
@@ -288,7 +290,7 @@ describe("guardarEntrenos — reimportar TODO lo que ya estaba (el caso de Gonza
     ];
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
       { ...entrenos[0], mmp: MMP, np: 251 },
-      { ...entrenos[1], mmp: MMP, np: 999 },
+      { ...entrenos[1], mmp: MMP, np: 200 },
       { ...entrenos[2], ritmo: RITMO },
     ]);
     expect(r).toEqual({ ok: true, casan: 3, guardadas: 0, yaEstaban: 1, completadas: 2, sinPotencia: 0, sinCasar: 0 });
@@ -343,22 +345,5 @@ describe("contarPotencias — UN recuento por sello (el de «Deshacer» y el de 
     expect(await contarPotencias(bd.cliente(), IMP_CSV)).toEqual({ ok: true, n: 0 });
     bd.fallar("trainingpeaks_mmp", "select", { code: "57014", message: "canceling statement due to statement timeout" });
     expect(await contarPotencias(bd.cliente(), IMP_FIT)).toMatchObject({ ok: false, error: { code: "57014" } });
-  });
-});
-
-describe("ampliarMmp — completar una MMP guardada hasta 3 h sin pisar lo que tiene", () => {
-  it("añade las duraciones que faltan y deja las que había como estaban", () => {
-    const deAntes = { "5": 800, "60": 450, "3600": 250 };
-    const nueva = { "5": 999, "120": 400, "3600": 999, "5400": 230, "7200": 220, "10800": 200 };
-    expect(ampliarMmp(deAntes, nueva)).toEqual({ "5": 800, "60": 450, "120": 400, "3600": 250, "5400": 230, "7200": 220, "10800": 200 });
-  });
-
-  it("si la nueva no le añade nada: null (no hay nada que escribir)", () => {
-    expect(ampliarMmp({ "5": 800, "60": 450 }, { "5": 1, "60": 1 })).toBeNull();
-    expect(ampliarMmp({ "5": 800 }, null)).toBeNull();
-  });
-
-  it("sin guardada (una carrera que solo tenía su ritmo), la nueva entera", () => {
-    expect(ampliarMmp(null, { "5": 500 })).toEqual({ "5": 500 });
   });
 });

@@ -3,8 +3,8 @@
  * cuántas sesiones hechas son NUEVAS, cuántas YA ESTABAN (de otra importación:
  * reimportar no duplica), cuántas filas eran DUPLICADAS en sus propios ficheros
  * (descartadas en la pasada en seco) y cuántas sesiones que ya estaban se han
- * ACTUALIZADO (sus ficheros de entreno .FIT les completaron NP, ritmo o una
- * MMP más larga). Más los días planificados que entraron en el corpus.
+ * ACTUALIZADO (sus ficheros de entreno .FIT les completaron o corrigieron NP,
+ * ritmo o MMP). Más los días planificados que entraron en el corpus.
  *
  * Junta lo que ya cuentan otros: `guardar-en-orden.ts` (nuevas, ya estaban,
  * duplicadas, días planificados) y `entrenos.ts` (las completadas de la

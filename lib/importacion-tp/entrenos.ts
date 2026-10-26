@@ -27,9 +27,9 @@ export interface CuentaDeEntrenos {
   casan: number;
   /** MMP guardadas ahora. */
   guardadas: number;
-  /** Sesiones que ya tenían su MMP y no necesitaban nada del fichero: no se pisan. */
+  /** Sesiones que ya tenían su MMP y no necesitaban nada del fichero (lo mismo): no se escriben. */
   yaEstaban: number;
-  /** Sesiones que ya tenían su fila y a las que el fichero les COMPLETÓ algo (NP, ritmo o MMP más larga). */
+  /** Sesiones que ya tenían su fila y a las que el fichero les COMPLETÓ o CORRIGIÓ algo (NP, ritmo o MMP). */
   completadas: number;
   /** Casan, pero el fichero no trae potencia: nada que guardar. */
   sinPotencia: number;

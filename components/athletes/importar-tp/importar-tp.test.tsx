@@ -1432,7 +1432,8 @@ describe("ficheros de entreno (.FIT) — su potencia, para la curva", () => {
 
   it("reimportar un ZIP cuyas sesiones YA tenían potencia: la pasada anticipa «se completarán» y los ficheros SÍ viajan", async () => {
     // Las tres sesiones ya están con su MMP: 9 y 10 sin NP (se completan), la del 12 con todo.
-    const completa = (d: string, falta: boolean) => ({ ...guardada(d, true), npVacia: falta, ritmoVacio: false, duracionesMmp: ["5", "10", "30", "60", "120", "300", "600"] });
+    // La NP vacía se completa; de la del 12 no se sabe lo guardado (sin `npGuardada` ni `mmpGuardada`): nada que hacer.
+    const completa = (d: string, falta: boolean) => ({ ...guardada(d, true), ...(falta ? { npGuardada: null } : {}), ritmoVacio: false });
     cruceAction.mockImplementation(async (ids: string[]) => ({
       ok: true,
       atletas: ids.map((atletaId) => ({
