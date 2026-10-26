@@ -14,6 +14,12 @@
  * Lo usa la cuenta única (`totales-por-disciplina.ts`, `medirAsignacion`):
  * así el Libre cuenta su sesión y su `planned_duration_s` en su deporte, en
  * TODOS los sitios que la usan. PURO; lo prueba `disciplina-del-libre.test.ts`.
+ *
+ * `conCabecera` es el camino de vuelta: un texto que ya SABE su deporte (un
+ * hueco de texto del plan del grupo tiene `discipline`) y lo escribió sin
+ * cabecera («Rodaje 45' Z2…») la recibe al llegar al atleta («Aplicar»,
+ * `entrenoConCabecera` en lib/grupos/aplicar-plan.ts), y así cuenta, se
+ * publica y se pinta en su deporte. No adivina nada: el deporte lo da el hueco.
  */
 
 import type { DisciplineCode } from "@/lib/workouts/parser";
@@ -46,6 +52,18 @@ export function disciplinaDelLibre(texto: string | null | undefined): Discipline
     if (etiqueta === e.toLocaleLowerCase("es")) return code;
   }
   return null;
+}
+
+/**
+ * El texto con la cabecera de su deporte en la primera línea («Carrera» + salto
+ * + el texto tal cual), si no la trae ya. Un texto con cabecera (aunque sea de
+ * otro deporte) o un deporte sin etiqueta se devuelven igual. PURA.
+ */
+export function conCabecera(texto: string, disciplina: string | null | undefined): string {
+  if (!texto.trim() || disciplinaDelLibre(texto) != null) return texto;
+  const etiqueta =
+    disciplina === "gimnasio" ? ETIQUETA_DEL_LIBRE_DE_FUERZA : (ETIQUETA_DEL_LIBRE as Record<string, string>)[disciplina ?? ""];
+  return etiqueta ? `${etiqueta}\n${texto}` : texto;
 }
 
 /**

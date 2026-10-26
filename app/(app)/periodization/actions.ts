@@ -1124,10 +1124,10 @@ export async function updateAssignment(
       parsed.data.planned_distance_m == null ? null : Math.round(parsed.data.planned_distance_m);
   }
 
-  // Cambiar el calentamiento, la vuelta a la calma, la duración o la
-  // distancia de una sesión que viene del plan del grupo es un cambio
-  // individual (D3): se registra y «Aplicar» lo respeta. Marcarla
-  // hecha/saltada, el feedback o la hora no lo son (`esCambioIndividual`).
+  // Cambiar el calentamiento, la vuelta a la calma, la duración, la
+  // distancia o la hora de una sesión que viene del plan del grupo es un
+  // cambio individual (D3): se registra y «Aplicar» lo respeta. Marcarla
+  // hecha/saltada o el feedback no lo son (`esCambioIndividual`).
   const delGrupo = esCambioIndividual(parsed.data) ? await antesDeTocarFila(supabase, id) : null;
 
   if (parsed.data.marco_editado !== undefined) updates.marco_editado = parsed.data.marco_editado;

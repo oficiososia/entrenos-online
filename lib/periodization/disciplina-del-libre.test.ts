@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { disciplinaDelLibre } from "./disciplina-del-libre";
+import { conCabecera, disciplinaDelLibre, partirLibre } from "./disciplina-del-libre";
 import { libreDeSesionPlanificada } from "@/lib/importacion-tp/planificadas-al-calendario";
 
 describe("disciplinaDelLibre", () => {
@@ -42,5 +42,22 @@ describe("disciplinaDelLibre", () => {
       expect(r.ok).toBe(true);
       if (r.ok) expect(disciplinaDelLibre(r.libre.texto)).toBe(esperado);
     }
+  });
+});
+
+
+describe("conCabecera — el texto que ya sabe su deporte recibe su cabecera", () => {
+  it("sin cabecera: la del deporte en la primera línea; y entonces se lee", () => {
+    const t = conCabecera("Rodaje 45' Z2", "carrera");
+    expect(t).toBe("Carrera\nRodaje 45' Z2");
+    expect(disciplinaDelLibre(t)).toBe("carrera");
+    expect(partirLibre(t).cuerpo).toBe("Rodaje 45' Z2");
+    expect(conCabecera("3 x 8 sentadilla", "gimnasio")).toBe("Fuerza\n3 x 8 sentadilla");
+  });
+  it("con cabecera (aunque sea de otro deporte), sin deporte conocido o vacío: igual", () => {
+    expect(conCabecera("Ciclismo · Rodillo\n60'", "carrera")).toBe("Ciclismo · Rodillo\n60'");
+    expect(conCabecera("Estiramientos", "otro")).toBe("Estiramientos");
+    expect(conCabecera("Estiramientos", null)).toBe("Estiramientos");
+    expect(conCabecera("  ", "carrera")).toBe("  ");
   });
 });

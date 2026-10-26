@@ -1,6 +1,15 @@
 import { describe, expect, it } from "vitest";
 
-import { estadoFrenteAlGrupo, fraseDeCambio, fundirCambio, hayDiferencia, nombreDeEntreno, tipoDeCambio } from "./cambios-del-atleta";
+import { formatDuration, formatVolume } from "@/lib/format";
+import {
+  diferenciasDeDosis,
+  estadoFrenteAlGrupo,
+  fraseDeCambio,
+  fundirCambio,
+  hayDiferencia,
+  nombreDeEntreno,
+  tipoDeCambio,
+} from "./cambios-del-atleta";
 
 const SERIES_MARTES = { fecha: "2026-10-20", titulo: null, workoutId: 702, disciplina: "carrera", zona: "Z5" };
 const RODAJE_MARTES = { fecha: "2026-10-20", titulo: null, workoutId: 261, disciplina: "carrera", zona: "Z2" };
@@ -62,6 +71,38 @@ describe("guardar sin cambiar nada no es un cambio individual (hayDiferencia)", 
     expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: masLarga })).toBe(false);
     expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues: masLarga })).toBe("Luis · mar · duración");
     expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues: masLejos })).toBe("Luis · mar · distancia");
+  });
+  it("otra hora: sí, y la frase lo dice; «07:00:00» y «07:00» son la misma; una foto antigua sin hora no cuenta", () => {
+    const antes = { ...SERIES_MARTES, hora: "07:00:00" };
+    const tarde = { ...SERIES_MARTES, hora: "18:30" };
+    expect(hayDiferencia({ tipo: "cambiado", antes, despues: tarde })).toBe(true);
+    expect(fraseDeCambio("Luis", { tipo: "cambiado", antes, despues: tarde })).toBe("Luis · mar · hora");
+    expect(hayDiferencia({ tipo: "cambiado", antes, despues: { ...SERIES_MARTES, hora: "07:00" } })).toBe(false);
+    expect(hayDiferencia({ tipo: "cambiado", antes: SERIES_MARTES, despues: tarde })).toBe(false);
+  });
+});
+
+describe("diferenciasDeDosis — lo que cambia entre lo suyo y lo del grupo en la vista previa de «Aplicar»", () => {
+  it("solo lo distinto, escrito como en la tarjeta", () => {
+    expect(
+      diferenciasDeDosis(
+        { duracionS: 5400, distanciaM: 3000, hora: "18:00:00" },
+        { duracionS: 3600, distanciaM: 3000, hora: "07:30" },
+      ),
+    ).toEqual([
+      { que: "duracion", suyo: formatDuration(5400), grupo: formatDuration(3600) },
+      { que: "hora", suyo: "18:00", grupo: "07:30" },
+    ]);
+    expect(diferenciasDeDosis({ duracionS: null, distanciaM: 2500 }, { duracionS: null, distanciaM: 2000 })).toEqual([
+      { que: "distancia", suyo: formatVolume(2500), grupo: formatVolume(2000) },
+    ]);
+  });
+  it("sin valor, «—»; una hora que no se sabe no se compara; igual, nada", () => {
+    expect(diferenciasDeDosis({ duracionS: 3600, distanciaM: null, hora: null }, { duracionS: null, distanciaM: null, hora: "07:00" })).toEqual([
+      { que: "duracion", suyo: formatDuration(3600), grupo: "—" },
+      { que: "hora", suyo: "—", grupo: "07:00" },
+    ]);
+    expect(diferenciasDeDosis({ duracionS: 3600, distanciaM: null }, { duracionS: 3600, distanciaM: null, hora: "07:00" })).toEqual([]);
   });
 });
 

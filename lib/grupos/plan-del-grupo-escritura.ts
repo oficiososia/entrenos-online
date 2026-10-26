@@ -57,14 +57,25 @@ import { asegurarSemanas } from "@/lib/periodization/semanas-del-dueno-escritura
 import { copiarHorasAMano, guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 import {
   claveDeConflicto,
+  entrenoConCabecera,
   planificarAplicacion,
   resumirAplicacion,
   type AccionDeAplicar,
   type DecisionDeConflicto,
+  type FilaDelAtleta,
   type PlanDeAtleta,
   type ResumenDeAplicacion,
 } from "./aplicar-plan";
-import { fundirCambio, hayDiferencia, tipoDeCambio, type CambioRegistrado, type FotoDeEntreno, type GestoSobreLaFila } from "./cambios-del-atleta";
+import {
+  diferenciasDeDosis,
+  fundirCambio,
+  hayDiferencia,
+  tipoDeCambio,
+  type CambioRegistrado,
+  type DiferenciaDeDosis,
+  type FotoDeEntreno,
+  type GestoSobreLaFila,
+} from "./cambios-del-atleta";
 import { estructuraParaElAtleta, type EstructuraDelPlan } from "./estructura-del-plan";
 import { coordenadaDeEntreno, resolverHueco } from "./hueco";
 import { esGruposSinActivar, type SupabaseLike } from "./pertenencia";
@@ -82,7 +93,7 @@ import {
   faltaLaDuracionPedida,
   sinDuracionPedida,
   sinMarcoEditado,
-  titulosDeEntrenos,
+  fichasDeEntrenos,
   type AtletaCargado,
   type DatosParaAplicar,
   type DestinoDelAtleta,
@@ -710,6 +721,8 @@ export interface AccionVista {
   porque: string | null;
   /** En un conflicto: lo que el grupo le daría ahora (para ver los dos lado a lado). */
   delGrupo?: string | null;
+  /** En un conflicto: lo que cambia entre los dos (duración, distancia, hora); vacío = solo el entreno. */
+  diferencias?: DiferenciaDeDosis[];
   /** Una sesión «por lesión»: lo del grupo y lo adaptado, y lo que decidió. */
   porLesion?: VistaPorLesion;
 }
@@ -761,26 +774,40 @@ function planificar(
 
 async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: PlanDeAtleta[]): Promise<AtletaVista[]> {
   const ids: number[] = [];
-  const filaPorId = new Map<string, { workoutId: number | null; titulo: string | null }>();
-  for (const a of datos.atletas) for (const f of a.filas) filaPorId.set(f.id, { workoutId: f.workoutId, titulo: f.titulo });
+  const filaPorId = new Map<string, FilaDelAtleta>();
+  for (const a of datos.atletas) for (const f of a.filas) filaPorId.set(f.id, f);
   // En un conflicto, lo que el grupo le daría ahora (a su nivel): «ver los dos».
   const huecoPorId = new Map(datos.huecos.map((h) => [h.id, h] as const));
   const atletaDe = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
-  const delGrupoAhora = new Map<string, { workoutId: number | null; titulo: string | null }>();
+  const delGrupoAhora = new Map<
+    string,
+    { workoutId: number | null; titulo: string | null; duracionS: number | null; distanciaM: number | null; hora: string | null }
+  >();
   for (const p of planes) {
     const at = atletaDe.get(p.athleteId)!;
     for (const a of p.acciones) {
       if (a.tipo !== "conflicto" && a.tipo !== "mantener") continue;
       const h = huecoPorId.get(a.huecoId);
       if (!h) continue;
-      const r = resolverHueco({
-        hueco: h,
-        index: datos.index,
-        niveles: datos.traducciones,
-        nivelDelAtleta: at.niveles[h.disciplina] ?? null,
-        nivelPorDefecto: at.nivelPorDefecto,
+      // Como lo escribiría «Aplicar» (con la cabecera de su deporte si es texto).
+      const r = entrenoConCabecera(
+        resolverHueco({
+          hueco: h,
+          index: datos.index,
+          niveles: datos.traducciones,
+          nivelDelAtleta: at.niveles[h.disciplina] ?? null,
+          nivelPorDefecto: at.nivelPorDefecto,
+        }),
+        h.disciplina,
+      );
+      // Lo planificado como lo escribiría «Aplicar»: lo de su nivel, si no lo pedido en el hueco.
+      delGrupoAhora.set(`${p.athleteId}:${a.huecoId}`, {
+        workoutId: r.workoutId,
+        titulo: r.titulo,
+        duracionS: r.duracionS ?? h.duracionPedidaS ?? null,
+        distanciaM: r.distanciaM ?? h.distanciaPedidaM ?? null,
+        hora: h.hora ?? null,
       });
-      delGrupoAhora.set(`${p.athleteId}:${a.huecoId}`, { workoutId: r.workoutId, titulo: r.titulo });
       if (r.workoutId != null) ids.push(r.workoutId);
     }
   }
@@ -796,14 +823,17 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
         if (a.entreno.workoutId != null) ids.push(a.entreno.workoutId);
         if (a.tipo === "reemplazar" && a.antes.workoutId != null) ids.push(a.antes.workoutId);
       }
-      if ((a.tipo === "conflicto" || a.tipo === "mantener") && a.override.assignmentId) {
+      // «Tu cambio se respeta» también se nombra: sin su título salía «Entreno 2483».
+      if ((a.tipo === "conflicto" || a.tipo === "mantener" || a.tipo === "respetado") && a.override.assignmentId) {
         const w = filaPorId.get(a.override.assignmentId)?.workoutId;
         if (w != null) ids.push(w);
       }
     }
   }
-  const titulos = await titulosDeEntrenos(supabase, ids);
-  const nombre = (w: number | null, t: string | null) => t ?? (w != null ? (titulos.get(w) ?? `Entreno ${w}`) : null);
+  const fichas = await fichasDeEntrenos(supabase, ids);
+  const nombre = (w: number | null, t: string | null) => t ?? (w != null ? (fichas.get(w)?.titulo ?? `Entreno ${w}`) : null);
+  // La dosis que manda: la planificada, si no la del bloque del entreno (como la tarjeta).
+  const ficha = (w: number | null) => (w != null ? fichas.get(w) : undefined);
   const atletaPorId = new Map(datos.atletas.map((a) => [a.athleteId, a] as const));
   return planes.map((p) => ({
     athleteId: p.athleteId,
@@ -835,8 +865,25 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
         if (a.tipo === "conflicto" || a.tipo === "mantener" || a.tipo === "respetado") {
           const f = a.override.assignmentId ? filaPorId.get(a.override.assignmentId) : null;
           const g = delGrupoAhora.get(`${p.athleteId}:${a.huecoId}`);
+          const diferencias =
+            f && g
+              ? diferenciasDeDosis(
+                  {
+                    duracionS: f.duracionS ?? ficha(f.workoutId)?.duracionS ?? null,
+                    distanciaM: f.distanciaM ?? ficha(f.workoutId)?.metros ?? null,
+                    hora: f.hora,
+                  },
+                  {
+                    duracionS: g.duracionS ?? ficha(g.workoutId)?.duracionS ?? null,
+                    distanciaM: g.distanciaM ?? ficha(g.workoutId)?.metros ?? null,
+                    // Un hueco sin hora no le quita la suya: no se compara.
+                    hora: g.hora ?? undefined,
+                  },
+                )
+              : undefined;
           return {
             delGrupo: g ? nombre(g.workoutId, g.titulo) : null,
+            diferencias,
             ...base,
             fecha: null,
             titulo: f ? nombre(f.workoutId, f.titulo) : null,
@@ -1487,7 +1534,7 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
     const { data, error } = await supabase
       .from("workout_assignments")
       .select(
-        "id, scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, group_slot_id",
+        "id, scheduled_date, scheduled_time, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, group_slot_id",
       )
       .eq("id", assignmentId)
       .maybeSingle();
@@ -1500,6 +1547,7 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
     const r = data as {
       id: string;
       scheduled_date: string;
+      scheduled_time?: string | null;
       workout_id: number | null;
       custom_description: string | null;
       override_warmup_session_id: string | null;
@@ -1541,6 +1589,7 @@ export async function antesDeTocarFila(supabase: SupabaseLike, assignmentId: str
         vueltaACalma: r.override_cooldown_session_id ?? null,
         duracionS: r.planned_duration_s ?? null,
         distanciaM: numeroONulo(r.planned_distance_m),
+        hora: r.scheduled_time ?? null,
       },
     };
   } catch {
@@ -1553,12 +1602,13 @@ async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise
   const { data } = await supabase
     .from("workout_assignments")
     .select(
-      "scheduled_date, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, workouts ( description )",
+      "scheduled_date, scheduled_time, workout_id, custom_description, override_warmup_session_id, override_cooldown_session_id, planned_duration_s, planned_distance_m, workouts ( description )",
     )
     .eq("id", assignmentId)
     .maybeSingle();
   const r = data as {
     scheduled_date: string;
+    scheduled_time?: string | null;
     workout_id: number | null;
     custom_description: string | null;
     override_warmup_session_id: string | null;
@@ -1577,6 +1627,7 @@ async function fotoActual(supabase: SupabaseLike, assignmentId: string): Promise
     vueltaACalma: r.override_cooldown_session_id ?? null,
     duracionS: r.planned_duration_s ?? null,
     distanciaM: numeroONulo(r.planned_distance_m),
+    hora: r.scheduled_time ?? null,
   };
 }
 

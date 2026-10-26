@@ -371,6 +371,16 @@ function AtletaEnLaVista({
   );
 }
 
+/** Lo que cambia entre los dos lados de un conflicto (duración, distancia, hora), en su lado. */
+function LoQueCambia({ diferencias, lado }: { diferencias: AccionVista["diferencias"]; lado: "suyo" | "grupo" }) {
+  if (!diferencias || diferencias.length === 0) return null;
+  return (
+    <span className="font-mono font-semibold tabular-nums" data-diferencias={lado}>
+      {diferencias.map((d) => ` · ${d[lado]}`).join("")}
+    </span>
+  );
+}
+
 function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: Decision | undefined; onDecidir: (d: Decision) => void }) {
   const conflicto = esDeConflicto(a);
   return (
@@ -394,10 +404,12 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
           <span className="rounded border border-border px-1.5 py-1">
             <span className="text-muted-foreground">Tiene ahora (tuyo): </span>
             {a.titulo ?? "—"}
+            <LoQueCambia diferencias={a.diferencias} lado="suyo" />
           </span>
           <span className="rounded border border-border px-1.5 py-1">
             <span className="text-muted-foreground">El grupo ahora (a su nivel): </span>
             {a.delGrupo}
+            <LoQueCambia diferencias={a.diferencias} lado="grupo" />
           </span>
         </div>
       ) : null}

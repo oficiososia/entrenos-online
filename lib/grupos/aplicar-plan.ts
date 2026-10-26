@@ -61,6 +61,7 @@ import {
 } from "@/lib/athletes/lesiones/por-lesion";
 import { deducirTipoDeSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { CatalogBlockRow } from "@/lib/periodization/resolve-catalog-workout";
+import { conCabecera } from "@/lib/periodization/disciplina-del-libre";
 import { shiftIso } from "@/lib/periodization/utils";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
 
@@ -325,6 +326,18 @@ export function fechaDelHueco(h: Pick<HuecoDelGrupo, "weekStart" | "dia">): stri
   return shiftIso(h.weekStart, h.dia - 1);
 }
 
+/**
+ * Lo que le llega de un hueco de TEXTO lleva la cabecera de su deporte
+ * (`conCabecera`, disciplina-del-libre.ts): un «Rodaje 45' Z2…» escrito sin
+ * «Carrera» llegaba como Libre sin disciplina —sin icono, sin contar, sin
+ * publicar su marco— aunque el hueco SÍ la tiene. Un entreno del catálogo, igual. PURA.
+ */
+export function entrenoConCabecera<E extends Pick<EntrenoResuelto, "workoutId" | "titulo">>(entreno: E, disciplina: string): E {
+  if (entreno.workoutId != null || !entreno.titulo) return entreno;
+  const titulo = conCabecera(entreno.titulo, disciplina);
+  return titulo === entreno.titulo ? entreno : { ...entreno, titulo };
+}
+
 /** «07:30:00» / «07:30» → «07:30»; null si no es una hora. PURA. */
 export function horaHHMM(t: string | null | undefined): string | null {
   const m = /^([01]\d|2[0-3]):([0-5]\d)/.exec((t ?? "").trim());
@@ -585,14 +598,17 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
 
     // 4 · El entreno a su nivel (D1) con su semana (D7).
     const sg = semanaDelGrupo.get(h.weekStart);
-    const entreno = resolverHueco({
-      hueco: h,
-      index: e.index,
-      niveles: e.niveles,
-      nivelDelAtleta: atleta.niveles[h.disciplina] ?? null,
-      nivelPorDefecto: atleta.nivelPorDefecto,
-      ajuste: ajusteDeSemana(sg?.descarga ?? false, sa.descarga),
-    });
+    const entreno = entrenoConCabecera(
+      resolverHueco({
+        hueco: h,
+        index: e.index,
+        niveles: e.niveles,
+        nivelDelAtleta: atleta.niveles[h.disciplina] ?? null,
+        nivelPorDefecto: atleta.nivelPorDefecto,
+        ajuste: ajusteDeSemana(sg?.descarga ?? false, sa.descarga),
+      }),
+      h.disciplina,
+    );
 
     // 5 · Su día (D8).
     const finDeSemana = shiftIso(h.weekStart, 6);

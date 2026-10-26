@@ -418,3 +418,32 @@ describe("la HORA del hueco llega a cada atleta (group_plan_slots.scheduled_time
     expect(suya.acciones[0]).toMatchObject({ tipo: "sin_cambio" });
   });
 });
+
+
+describe("un hueco de TEXTO sin cabecera llega con la de su deporte (`entrenoConCabecera`)", () => {
+  const RODAJE_TEXTO = hueco({ id: "h-texto", dia: 4, zona: "Z2", familyId: null, peldano: null, workoutId: null, titulo: "Rodaje 45' Z2 + 6 rectas" });
+
+  it("crear: «Carrera» en la primera línea y el texto tal cual debajo", () => {
+    const p = planificarAtleta(entrada({ huecos: [RODAJE_TEXTO] }), atleta());
+    expect(porHueco(p, "h-texto")[0]).toMatchObject({
+      tipo: "crear",
+      entreno: { workoutId: null, titulo: "Carrera\nRodaje 45' Z2 + 6 rectas" },
+    });
+  });
+
+  it("lo ya aplicado sin cabecera se reemplaza; lo que ya la lleva es igual", () => {
+    const sin = fila({ id: "a-texto", fecha: "2026-10-22", groupSlotId: "h-texto", workoutId: null, titulo: "Rodaje 45' Z2 + 6 rectas" });
+    const p = planificarAtleta(entrada({ huecos: [RODAJE_TEXTO] }), atleta({ filas: [sin] }));
+    expect(porHueco(p, "h-texto")[0]).toMatchObject({ tipo: "reemplazar", entreno: { titulo: "Carrera\nRodaje 45' Z2 + 6 rectas" } });
+    const con = { ...sin, titulo: "Carrera\nRodaje 45' Z2 + 6 rectas" };
+    expect(porHueco(planificarAtleta(entrada({ huecos: [RODAJE_TEXTO] }), atleta({ filas: [con] })), "h-texto")[0]).toMatchObject({
+      tipo: "sin_cambio",
+    });
+  });
+
+  it("un texto que ya trae su cabecera no se toca", () => {
+    const conSuya = { ...RODAJE_TEXTO, titulo: "Carrera · Rodaje\n45' Z2" };
+    const p = planificarAtleta(entrada({ huecos: [conSuya] }), atleta());
+    expect(porHueco(p, "h-texto")[0]).toMatchObject({ entreno: { titulo: "Carrera · Rodaje\n45' Z2" } });
+  });
+});

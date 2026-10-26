@@ -108,6 +108,7 @@ describe("antesDeTocarFila — ¿esta fila es del grupo?", () => {
         vueltaACalma: null,
         duracionS: null,
         distanciaM: null,
+        hora: null,
       },
     });
   });
@@ -416,10 +417,12 @@ describe("la duración y la distancia a mano: un cambio individual que «Aplicar
     });
   });
 
-  it("updateAssignment registra la duración y la distancia; la hora, el estado y el feedback no", () => {
+  it("updateAssignment registra la duración, la distancia y la hora; el estado y el feedback no", () => {
     expect(esCambioIndividual({ planned_duration_s: 4500 })).toBe(true);
     expect(esCambioIndividual({ planned_distance_m: 12000 })).toBe(true);
     expect(esCambioIndividual({ override_warmup_session_id: "cal-1" })).toBe(true);
-    expect(esCambioIndividual({ scheduled_time: "07:00", status: "completed", athlete_feedback: "bien" })).toBe(false);
+    // La hora puesta a mano es suya: un «Aplicar» posterior no le pone la del grupo.
+    expect(esCambioIndividual({ scheduled_time: "07:00" })).toBe(true);
+    expect(esCambioIndividual({ status: "completed", athlete_feedback: "bien" })).toBe(false);
   });
 });

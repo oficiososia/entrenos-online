@@ -13,6 +13,9 @@
  *   · «Aplicar» no lo vuelve a pisar (aplicar-plan.ts);
  *   · «Volver a lo del grupo» lo deshace con un clic.
  *
+ * La HORA puesta a mano también lo es (26-oct-2026): antes un «Aplicar»
+ * posterior le ponía la del grupo encima.
+ *
  * Lo que NO es un cambio individual: marcarla hecha/saltada (lo hace el
  * atleta), el feedback, que el atleta cambie de nivel (eso re-resuelve el
  * hueco, no lo desvincula), y guardar sin cambiar nada (`hayDiferencia`: ni
@@ -22,6 +25,8 @@
  * (plan del atleta, ficha del grupo).
  */
 
+import { formatDuration, formatVolume } from "@/lib/format";
+import { horaHHMM } from "./aplicar-plan";
 import { nombreDelDia } from "./dia-del-hueco";
 
 export type TipoDeCambio = "quitado" | "cambiado" | "movido";
@@ -57,6 +62,8 @@ export interface FotoDeEntreno {
    */
   duracionS?: number | null;
   distanciaM?: number | null;
+  /** `scheduled_time` («HH:MM[:SS]»; null = sin hora). Ausente en fotos antiguas. */
+  hora?: string | null;
 }
 
 /**
@@ -75,12 +82,13 @@ export interface CambioDeLaFila {
 
 /**
  * ¿Este cambio de una fila es un cambio INDIVIDUAL frente al grupo (D3)? Lo
- * son el calentamiento, la vuelta a la calma y lo planificado (duración y
- * distancia): «Aplicar» los tiene que respetar. Marcarla hecha/saltada, el
- * feedback o la hora, no. PURA.
+ * son el calentamiento, la vuelta a la calma, lo planificado (duración y
+ * distancia) y la hora: «Aplicar» los tiene que respetar. Marcarla
+ * hecha/saltada o el feedback, no. PURA.
  */
 export function esCambioIndividual(c: CambioDeLaFila): boolean {
   return (
+    c.scheduled_time !== undefined ||
     c.override_warmup_session_id !== undefined ||
     c.override_cooldown_session_id !== undefined ||
     c.planned_duration_s !== undefined ||
@@ -91,7 +99,7 @@ export function esCambioIndividual(c: CambioDeLaFila): boolean {
 /**
  * ¿Lo de ahora es distinto de lo que tenía el grupo? Quitar siempre lo es;
  * mover o editar, solo si cambia el día, el entreno, su texto, el
- * calentamiento, la vuelta a la calma, la duración o la distancia. Guardar
+ * calentamiento, la vuelta a la calma, la duración, la distancia o la hora. Guardar
  * sin tocar nada no es un cambio individual. PURA.
  */
 export function hayDiferencia(c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): boolean {
@@ -99,7 +107,7 @@ export function hayDiferencia(c: Pick<CambioRegistrado, "tipo" | "antes" | "desp
   return diferencias(c.antes, c.despues).length > 0;
 }
 
-type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma" | "duracion" | "distancia";
+type Diferencia = "dia" | "entreno" | "calentamiento" | "vueltaACalma" | "duracion" | "distancia" | "hora";
 
 function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
   const out: Diferencia[] = [];
@@ -119,6 +127,54 @@ function diferencias(a: FotoDeEntreno, d: FotoDeEntreno): Diferencia[] {
   }
   if (a.distanciaM !== undefined && d.distanciaM !== undefined && (a.distanciaM ?? null) !== (d.distanciaM ?? null)) {
     out.push("distancia");
+  }
+  if (a.hora !== undefined && d.hora !== undefined && horaHHMM(a.hora) !== horaHHMM(d.hora)) out.push("hora");
+  return out;
+}
+
+/** Lo que pesa de una sesión al compararla con la del grupo: su dosis y su hora. */
+export interface DosisYHora {
+  /** La duración que manda (la planificada, si no la del entreno); null = no se mide en tiempo. */
+  duracionS: number | null;
+  /** La distancia que manda (la planificada, si no la del entreno); null = no se mide en metros. */
+  distanciaM: number | null;
+  /** «HH:MM[:SS]»; null = sin hora; `undefined` = no se sabe (no se compara). */
+  hora?: string | null;
+}
+
+/** Una diferencia de la vista previa de «Aplicar», ya escrita: «1h 30'» frente a «1h». */
+export interface DiferenciaDeDosis {
+  que: "duracion" | "distancia" | "hora";
+  suyo: string;
+  grupo: string;
+}
+
+/**
+ * Lo que cambia entre lo que TIENE el atleta y lo que le daría el grupo: la
+ * duración, la distancia y la hora, solo las distintas, escritas como en la
+ * tarjeta; sin valor, «—». PURA.
+ */
+export function diferenciasDeDosis(suyo: DosisYHora, grupo: DosisYHora): DiferenciaDeDosis[] {
+  const out: DiferenciaDeDosis[] = [];
+  const o = (v: string | null) => v ?? "—";
+  if ((suyo.duracionS ?? null) !== (grupo.duracionS ?? null)) {
+    out.push({
+      que: "duracion",
+      suyo: o(suyo.duracionS != null ? formatDuration(suyo.duracionS) : null),
+      grupo: o(grupo.duracionS != null ? formatDuration(grupo.duracionS) : null),
+    });
+  }
+  if ((suyo.distanciaM ?? null) !== (grupo.distanciaM ?? null)) {
+    out.push({
+      que: "distancia",
+      suyo: o(suyo.distanciaM != null ? formatVolume(suyo.distanciaM) : null),
+      grupo: o(grupo.distanciaM != null ? formatVolume(grupo.distanciaM) : null),
+    });
+  }
+  if (suyo.hora !== undefined && grupo.hora !== undefined) {
+    const a = horaHHMM(suyo.hora);
+    const b = horaHHMM(grupo.hora);
+    if (a !== b) out.push({ que: "hora", suyo: o(a), grupo: o(b) });
   }
   return out;
 }
@@ -213,7 +269,7 @@ export function nombreDeEntreno(f: FotoDeEntreno | null | undefined): string {
  *   otro entreno → «Luis · mar · Carrera Z5 → Carrera Z2» (o, con la misma
  *     disciplina y zona, el trozo de la notación que cambia: «7' prog → 5' prog»)
  *   calentamiento / vuelta a la calma → «Luis · mar · Carrera Z5 · calentamiento»
- *   duración / distancia → «Luis · mar · Carrera Z5 · duración», «… · distancia»
+ *   duración / distancia / hora → «Luis · mar · Carrera Z5 · duración», «… · distancia», «… · hora»
  */
 export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" | "antes" | "despues">): string {
   const antes = c.antes;
@@ -236,6 +292,7 @@ export function fraseDeCambio(nombre: string, c: Pick<CambioRegistrado, "tipo" |
   if (cambia.includes("vueltaACalma")) partes.push("vuelta a la calma");
   if (cambia.includes("duracion")) partes.push("duración");
   if (cambia.includes("distancia")) partes.push("distancia");
+  if (cambia.includes("hora")) partes.push("hora");
   const dia = cambia.includes("dia") ? `${diaDe(antes.fecha)} → ${diaDe(ahora.fecha)}` : diaDe(antes.fecha);
   if (partes.length === 0) return `${nombre} · ${que} · ${dia}`;
   return `${nombre} · ${dia} · ${partes.join(" · ")}`;

@@ -364,7 +364,7 @@ describe("SIN la migración, todo como antes", () => {
     expect(huecos.map((h) => [h.titulo, h.duracionPedidaS])).toEqual([["2 h bici series Z4", null]]);
 
     await aplicarA(db, c, ANA, "Ana");
-    expect((await filasDe(db, ANA)).map((f) => [f.custom_description, f.planned_duration_s])).toEqual([["2 h bici series Z4", null]]);
+    expect((await filasDe(db, ANA)).map((f) => [f.custom_description, f.planned_duration_s])).toEqual([["Ciclismo\n2 h bici series Z4", null]]);
   });
 
   it("la lectura lo descubre sola con un cliente nuevo (y no confunde la falta de la duración con «pendiente de activar»)", async () => {

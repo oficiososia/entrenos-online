@@ -345,7 +345,7 @@ describe("SIN la migración, todo como antes", () => {
     expect(fila.duracion_pedida_s).toBe(7200);
     expect((await huecosDelPlan(c)).map((h) => [h.titulo, h.marcoEditado])).toEqual([["2 h bici series Z4", null]]);
     await aplicarA(db, c, ANA, "Ana");
-    expect((await filasDe(db, ANA)).map((f) => [f.custom_description, f.planned_duration_s])).toEqual([["2 h bici series Z4", 7200]]);
+    expect((await filasDe(db, ANA)).map((f) => [f.custom_description, f.planned_duration_s])).toEqual([["Ciclismo\n2 h bici series Z4", 7200]]);
   });
 
   it("la lectura lo descubre sola con un cliente nuevo", async () => {
