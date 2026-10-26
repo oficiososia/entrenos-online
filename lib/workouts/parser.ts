@@ -1708,6 +1708,13 @@ function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | 
     const paso: Step = { type: "interval", distance_m: a.num }
     applySwimVocab(paso, comun)
     applySwimVocab(paso, v)
+    /* `6x100/15" 50PROG 1-3 - 50Z1`: el `1-3` es de ESTE trozo (los 50
+       progresivos de la 1.ª a la 3.ª), no de la repetición entera: se queda
+       literal en su modificador para que se lea («50 PROG 1-3»). */
+    const progDelTrozo = v.progOverReps ? cola.match(SWIM_PROG_REPS_RE) : null
+    if (progDelTrozo && paso.target?.modifier) {
+      paso.target = { ...paso.target, modifier: paso.target.modifier.replace(/\bPROG\b/, `PROG ${progDelTrozo[1]}-${progDelTrozo[2]}`) }
+    }
     if (v.remainder) {
       // Palabra suya que aún no está traducida: el trozo conserva su medida y
       // el texto, pero el entreno sigue diciendo la verdad (`partial`).
@@ -2269,7 +2276,12 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
        siempre, que ya medía bien la dosis. */
     const sinDescansosEnMetros = intraRests.every((r) => r.distance_m === undefined)
     if (repsChain.length > 0 && sinDescansosEnMetros) {
-      const cab = leafText.match(/^(\d{2,})\s+(.+)$/)
+      /* El desglose se lee sobre el texto CON sus marcas (`100X-100 RESP C3-C5`):
+         `parseSwimBreakdown` ya las tapa para buscar los trozos, y así cada una
+         acaba en la nota de SU trozo. Leído sobre el texto sin ellas, la marca
+         se perdía por el camino (26-oct-2026). */
+      const conMarcas = sinMarcas.marks.length > 0 ? mods.remainder.trim().match(/^(\d{2,})\s+(.+)$/) : null
+      const cab = conMarcas ?? leafText.match(/^(\d{2,})\s+(.+)$/)
       if (cab) {
         const desglose = parseSwimBreakdown(cab[2]!, Number(cab[1]), ctx)
         if (desglose) {
@@ -3875,13 +3887,55 @@ function resolverEquivalencia(
   return { main: conAlternativa, alternativeNote: cola[2] }
 }
 
+/**
+ * LA RESPIRACIÓN SIN «RESP» (natación): `100X-100C3C5`, `100 C3-C5`. Es la
+ * misma marca que `RESP C3-C5` (respirar cada 3 y cada 5; él, 26-oct-2026),
+ * escrita sin la palabra. Solo con DOS cadencias seguidas (`C3C5`, `C3-C5`,
+ * `C3/C5`): una `C6` suelta es de `C6 PAT` (cada 6 patadas) y no se toca. Si
+ * ya lleva `RESP` delante, nada cambia.
+ */
+const RESPIRACION_SUELTA_RE = /(?<![A-Za-zÑñ])(?<!RES(?:P|PIRANDO)?\s{0,2})C\s?([2-9])\s*([-/]?)\s*C\s?([2-9])(?![\d])/gi
+
+export function normalizarRespiracionSuelta(raw: string): string {
+  return raw.replace(RESPIRACION_SUELTA_RE, (_m, a: string, _s: string, b: string, offset: number, todo: string) => {
+    const antes = todo.slice(0, offset)
+    return `${/[^\s(]$/.test(antes) ? " " : ""}RESP C${a}-C${b}`
+  })
+}
+
+/**
+ * LA BARRA ENTRE LOS TROZOS DE UNA REPETICIÓN (natación): `6x100/15" 50PROG
+ * 1-3 / 50Z1` = cada 100, 50 progresivo de la 1.ª a la 3.ª y 50 en Z1. Con
+ * espacio a los dos lados y un trozo de 2+ cifras detrás, esa barra separa
+ * trozos como el guion (`50PROG 1-3 - 50Z1`, que ya se leía). Solo se usa en
+ * la SEGUNDA lectura de `parseWorkoutDescription`, la que corre cuando la
+ * primera no sale `parsed`: así ninguna lectura que hoy sale bien cambia.
+ */
+const BARRA_ENTRE_TROZOS_RE = /(\d{2,}\s*[A-Za-zÁÉÍÓÚÑáéíóúñ][^/\n]*?)\s+\/\s+(?=\d{2,}\s*(?:p?\s*z\s*[1-8]|[A-Za-zÁÉÍÓÚÑáéíóúñ]))/gi
+
+function barraEntreTrozos(raw: string): string {
+  return raw.replace(BARRA_ENTRE_TROZOS_RE, "$1 - ")
+}
+
 export function parseWorkoutDescription(
+  description: string,
+  disciplineCode: DisciplineCode,
+): ParseResult {
+  const primera = leerDescripcion(description, disciplineCode)
+  if (disciplineCode !== "natacion" || primera.status === "parsed") return primera
+  const reescrito = barraEntreTrozos(normalizeNotation((description ?? "").trim()))
+  if (reescrito === normalizeNotation((description ?? "").trim())) return primera
+  const segunda = leerDescripcion(reescrito, disciplineCode)
+  return segunda.status === "parsed" ? segunda : primera
+}
+
+function leerDescripcion(
   description: string,
   disciplineCode: DisciplineCode,
 ): ParseResult {
   const warnings: string[] = []
   const normalizado = quitarPuntoTrasSalida(normalizeNotation((description ?? "").trim()))
-  const raw = disciplineCode === "natacion" ? normalizado : despegarPalabraDeSoltar(normalizado)
+  const raw = disciplineCode === "natacion" ? normalizarRespiracionSuelta(normalizado) : despegarPalabraDeSoltar(normalizado)
   // El reparto de dentro de una repetición tiene que sumar su dosis (juicio v2 del 26-oct): solo un aviso, no cambia el estado.
   if (disciplineCode === "natacion") for (const r of repartoQueNoCuadra(raw)) warnings.push(`Reparto que no cuadra con la dosis: ${r}`)
 

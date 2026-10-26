@@ -23,7 +23,8 @@
  *
  * Dos entradas: `entrenoPorBloques` (un texto: el «Libre», el hueco de texto
  * del grupo) y `bloquesDeEstructura` (un entreno del catálogo, que ya trae su
- * estructura). PURO y sin imports de formato: es ESPEJO idéntico entre
+ * estructura). `filasQueCambian` deja solo las filas que no están en otra
+ * maqueta (la columna «Niveles» del modal del hueco). PURO y sin imports de formato: es ESPEJO idéntico entre
  * entrenos-online y entrenos-atleta. Lo pintan, en la del entrenador,
  * `components/workouts/entreno-por-bloques.tsx` (el modal del hueco del grupo)
  * y, en la del atleta, `components/entreno-por-bloques.tsx` («Hoy» y el día,
@@ -196,9 +197,19 @@ function cantidad(p: Step): string | null {
   return null
 }
 
+/**
+ * Sus siglas de ejecución, en minúscula para que se lean como texto y no
+ * griten en la línea: `RESP C3-C5` → «resp C3-C5», `PROG 1-3` → «prog 1-3»
+ * (la cadencia y los números se quedan como él los escribe). Las demás
+ * siglas suyas (`N1BZO`, `DESC`, `PMD`) son nombres de ejercicio y no se tocan.
+ */
+function suavizarSiglas(t: string): string {
+  return t.replace(/\bRESP\b/g, "resp").replace(/\bPROG\b/g, "prog")
+}
+
 function notaDe(p: Step): string | null {
   const partes = [p.target?.modifier, p.note].filter((x): x is string => !!x && x.trim() !== "")
-  return partes.length > 0 ? partes.join(" ") : null
+  return partes.length > 0 ? suavizarSiglas(partes.join(" ")) : null
 }
 
 function piezaDe(p: Step): PiezaDeSerie {
@@ -393,18 +404,27 @@ function leerSeccion(texto: string, disciplina: DisciplineCode): { filas: Fila[]
     if (r.executionNotes) filas.push({ tipo: "texto", texto: r.executionNotes })
     return { filas, steps: r.structure.steps, entera: true }
   }
-  // No se leyó entera: se vuelve a leer isla a isla, y lo que no se lee sale tal cual.
+  // No se leyó entera: se vuelve a leer LÍNEA a línea (cada línea suya suele
+  // ser una serie: `8x75/10" 25 Pn estilos - 50 Z1` se lee entera y su reparto
+  // queda DENTRO de la serie, no en dos filas sueltas), y la que no se lee,
+  // isla a isla. Lo que no se lee sale tal cual.
   const filas: Fila[] = []
   const steps: Step[] = []
   let alguna = false
-  for (const isla of splitIslands(texto)) {
-    const ri = parseWorkoutDescription(isla.text, disciplina)
-    if (ri.status === "parsed" && ri.structure) {
-      alguna = true
-      filas.push(...filasDe(ri.structure.steps, disciplina))
-      steps.push(...ri.structure.steps)
-      if (ri.executionNotes) filas.push({ tipo: "texto", texto: ri.executionNotes })
-    } else filas.push({ tipo: "texto", texto: isla.text })
+  const leido = (ri: ReturnType<typeof parseWorkoutDescription>): boolean => {
+    if (ri.status !== "parsed" || !ri.structure) return false
+    alguna = true
+    filas.push(...filasDe(ri.structure.steps, disciplina))
+    steps.push(...ri.structure.steps)
+    if (ri.executionNotes) filas.push({ tipo: "texto", texto: ri.executionNotes })
+    return true
+  }
+  const lineas = texto.split("\n").map((l) => l.trim()).filter((l) => l !== "")
+  for (const linea of lineas.length > 1 ? lineas : [texto]) {
+    if (lineas.length > 1 && leido(parseWorkoutDescription(linea, disciplina))) continue
+    for (const isla of splitIslands(linea)) {
+      if (!leido(parseWorkoutDescription(isla.text, disciplina))) filas.push({ tipo: "texto", texto: isla.text })
+    }
   }
   if (!alguna) return { filas: [{ tipo: "texto", texto }], steps: [], entera: false }
   return { filas: juntarTextos(filas), steps, entera: false }
@@ -464,4 +484,30 @@ export function metrosLeidos(texto: string | null | undefined, disciplina: Disci
   if (!r.structure) return null
   const { m } = medidaDe(r.structure.steps)
   return m > 0 ? m : null
+}
+
+/**
+ * Lo que CAMBIA de un entreno respecto a otro de referencia (la columna
+ * «Niveles» del modal del hueco: de cada atleta, solo las series que no son
+ * las del nivel de referencia). Fila a fila, en orden: la que también está en
+ * la referencia no sale. null = no cambia nada (es la misma sesión).
+ */
+export function filasQueCambian(entreno: EntrenoPorBloques, referencia: EntrenoPorBloques | null): EntrenoPorBloques | null {
+  if (!referencia) return entreno
+  const firma = (f: Fila) => JSON.stringify(f)
+  const quedan = new Map<string, number>()
+  for (const s of referencia.secciones) for (const f of s.filas) quedan.set(firma(f), (quedan.get(firma(f)) ?? 0) + 1)
+  const secciones: SeccionDeBloques[] = []
+  for (const s of entreno.secciones) {
+    const filas = s.filas.filter((f) => {
+      const n = quedan.get(firma(f)) ?? 0
+      if (n === 0) return true
+      quedan.set(firma(f), n - 1)
+      return false
+    })
+    if (filas.length > 0) secciones.push({ ...s, filas })
+  }
+  const sobran = [...quedan.values()].some((n) => n > 0)
+  if (secciones.length === 0 && !sobran) return null
+  return { ...entreno, secciones }
 }

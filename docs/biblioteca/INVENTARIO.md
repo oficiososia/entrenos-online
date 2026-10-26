@@ -25,13 +25,13 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **254** |
-| Exports públicos | **1761** |
-| Con docblock propio | 1087 (62 %) |
+| Exports públicos | **1763** |
+| Con docblock propio | 1088 (62 %) |
 | Sin ningún llamante (bruto) | 525 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 119 |
 | · de esos, tipos e interfaces que nadie importa | 401 |
-| **Solo los llaman tests o `scripts/`** | **193** |
+| **Solo los llaman tests o `scripts/`** | **194** |
 | Módulos que no alcanza ninguna ruta de Next | 9 |
 
 Por carpeta:
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 90 | 852 | 4 | 112 |
-| `lib/workouts` | Modelo de entreno compartido | 59 | 492 | 1 | 52 |
+| `lib/workouts` | Modelo de entreno compartido | 59 | 494 | 1 | 53 |
 | `lib/strength` | Catálogo de gimnasio | 5 | 83 | 0 | 13 |
 | `components/library` | Pantallas | 58 | 139 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 195 | 0 | 5 |
@@ -136,7 +136,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `TRANSITION_COST` | `lib/workouts/brick-split.ts`:179 | *sin documentar* | 1 test |
 | `derivarDescansoAbierto` | `lib/workouts/descanso-derivado.ts`:184 | Despeja la duración de los descansos SIN MEDIDA de un entreno a partir de la duración planificada que él puso en TrainingPeaks. | 2 tests |
 | `textoDescansoDerivado` | `lib/workouts/descanso-derivado.ts`:233 | El texto con que se le enseña a alguien un descanso derivado. Nunca «2’» a secas: siempre con la marca. `120` → `"r≈2’"`. | 1 test |
-| `bloquesDeEstructura` | `lib/workouts/entreno-por-bloques.ts`:449 | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 2 tests |
+| `bloquesDeEstructura` | `lib/workouts/entreno-por-bloques.ts`:469 | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 2 tests |
 | `suggestVariation` | `lib/workouts/grid-autofill.ts`:810 | Sugiere en qué variación cae un entreno recién pegado, comparando su forma con la de las columnas que ya existen en la celda. Si su forma coincide con la de una columna, es esa columna; si no, es una columna NUEVA. | 1 test |
 | `ladderMechanicResultsEqual` | `lib/workouts/hardness-metrics.ts`:230 | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 1 test + 2 scripts |
 | `workoutHardnessPatchesEqual` | `lib/workouts/hardness-metrics.ts`:210 | ¿Son estos dos patches "el mismo cálculo"? Compara las 8 columnas de métrica — NO `metrics_computed_at`, que es un timestamp de CUÁNDO se calculó, no de QUÉ se calculó — con una tolerancia de punto flotante que evita falsos positivos de "d… | 1 test + 2 scripts |
@@ -152,7 +152,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:104 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
 | `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:360 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 4 tests |
 
-<sub>Los otros 158 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
+<sub>Los otros 159 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
 ---
 
@@ -1950,7 +1950,7 @@ codigos.ts — Guardas de los dos códigos de dominio que viajan como `string` d
 | `ZoneCode` | tipo | *sin documentar* | 2 | 0 | 0 |
 | `isDisciplineCode` | función | ¿Es una de las tres disciplinas de resistencia? | 33 | 1 | 0 |
 | `asDisciplineCode` | función | La disciplina si lo es; `null` si no (vacío, nulo, `gimnasio`, basura). | 8 | 1 | 0 |
-| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 21 | 1 | 0 |
+| `isZoneCode` | función | ¿Es una zona `Z1`…`Z8`? | 20 | 1 | 0 |
 | `asZoneCode` | función | La zona si lo es; `null` si no. | 7 | 1 | 0 |
 
 #### `lib/workouts/composition.ts`
@@ -2008,7 +2008,7 @@ Fuente ÚNICA de los "segmentos efectivos" de una asignación.
 
 entreno-por-bloques.ts — EL ENTRENO MAQUETADO POR BLOQUES: una fila por serie, en vez de la tira de texto de TrainingPeaks (25-oct-2026: «que el entreno salga maquetado por bloques para los atletas»).
 
-<sub>468 líneas · 11 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
+<sub>514 líneas · 12 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2023,6 +2023,7 @@ entreno-por-bloques.ts — EL ENTRENO MAQUETADO POR BLOQUES: una fila por serie,
 | `entrenoPorBloques` | función | El entreno de un TEXTO, por bloques. `texto` es el cuerpo, sin la cabecera «Natación» del Libre. null si no hay nada que maquetar (vacío, o nada leído: entonces se enseña el texto como siempre). | 2 | 2 | 0 |
 | `bloquesDeEstructura` | función | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 0 | 2 | 0 |
 | `metrosLeidos` | función | Los metros que mide el lector en un texto; null si no lee ninguno. | 1 | 1 | 0 |
+| `filasQueCambian` | función | Lo que CAMBIA de un entreno respecto a otro de referencia (la columna «Niveles» del modal del hueco: de cada atleta, solo las series que no son las del nivel de referencia). Fila a fila, en orden: la que también está en la referencia no sa… | 1 | 1 | 0 |
 
 #### `lib/workouts/escalado-nivel.ts`
 
@@ -2416,7 +2417,7 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>3983 líneas · 7 exports · llamantes: 87 de app, 45 de test, 3 de script</sub>
+<sub>4037 líneas · 8 exports · llamantes: 87 de app, 46 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2426,7 +2427,8 @@ Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 | `normalizeNotation` | función | El Excel de Borja mezcla comillas RECTAS y TIPOGRÁFICAS para minutos/segundos: minutos: `'` U+0027, `’` U+2019, `‘` U+2018, `′` U+2032 (prima) segundos: `"` U+0022, `”` U+201D, `“` U+201C, `″` U+2033 (doble prima) Aquí TODAS se colapsan a… | 4 | 0 | 0 |
 | `quitarPuntoTrasSalida` | función | EL PUNTO QUE ÉL PONE DETRÁS DE LA SALIDA / DEL DESCANSO: `4x100/10". 75Z1-25DESC`, `4x200/20". 75Z1-25ESP`, `8x50/10". 1 Z1 - 1 PROG Z2`. Es puntuación de separación (en su corpus 19 de 191 sesiones de nado lo llevan) y el lector no la con… | 0 | 1 | 0 |
 | `despegarPalabraDeSoltar` | función | LA PALABRA DE SOLTAR PEGADA AL TIEMPO (bici y carrera, TrainingPeaks): `15'Z1 8x3'Z5/1'suave 8'Z1` y `6x20"Z7/1'40suave"`. Con espacio (`8x3'Z5/1' suave`) el lector ya los lee; pegados, el tramo entero iba a notas y la sesión medía 23′ de… | 0 | 1 | 0 |
-| `parseWorkoutDescription` | función | *sin documentar* | 48 | 44 | 3 |
+| `normalizarRespiracionSuelta` | función | *sin documentar* | 0 | 1 | 0 |
+| `parseWorkoutDescription` | función | *sin documentar* | 48 | 45 | 3 |
 
 #### `lib/workouts/piscina.ts`
 

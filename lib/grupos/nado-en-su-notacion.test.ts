@@ -33,8 +33,8 @@ describe("medirEnSuNotacion — línea a línea, con sus secciones", () => {
   it("«2x … -----» multiplica la sección", () => {
     expect(medirEnSuNotacion(JUEVES_26, "Z1").metros).toBe(3100);
   });
-  it("lo que el lector no mide se dice: su «6x100/15\" 50PROG 1-3 / 50Z1» no llegaría al reloj", () => {
-    expect(medirEnSuNotacion(LUNES_26, "Z1").sinMedir).toEqual([`6x100/15" 50PROG 1-3 / 50Z1`]);
+  it("su «6x100/15\" 50PROG 1-3 / 50Z1» se mide desde el 26-oct (la barra entre trozos)", () => {
+    expect(medirEnSuNotacion(LUNES_26, "Z1")).toMatchObject({ metros: 2600, sinMedir: [] });
   });
 });
 
@@ -89,12 +89,12 @@ describe("escalarEnSuNotacion y aSusMetros — por nivel, cambiando repeticiones
 
 describe("rangoDeSusNados y mismaFuncionEnSuNotacion", () => {
   it("el rango sale de sus ejemplos (P10-P90 de bloques con holgura, su trozo más largo)", () => {
-    expect(rangoDeSusNados([LUNES_26, MIERCOLES_26, JUEVES_26])).toEqual({ bloques: [3, 8], trozoMaximo: 200 });
+    expect(rangoDeSusNados([LUNES_26, MIERCOLES_26, JUEVES_26])).toEqual({ bloques: [4, 8], trozoMaximo: 200 });
     expect(rangoDeSusNados([MIERCOLES_26])).toBe(RANGO_POR_DEFECTO);
   });
   it("un nado suyo vale tal cual si es de la zona del hueco y se mide entero", () => {
     expect(mismaFuncionEnSuNotacion(MIERCOLES_26, { zona: "Z1" })).toBe(true);
-    expect(mismaFuncionEnSuNotacion(LUNES_26, { zona: "Z1" })).toBe(false);
+    expect(mismaFuncionEnSuNotacion(LUNES_26, { zona: "Z1" })).toBe(true); // desde el 26-oct se mide entero
   });
 });
 

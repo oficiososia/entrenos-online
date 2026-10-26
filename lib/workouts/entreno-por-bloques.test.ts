@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest"
 import {
   bloquesDeEstructura,
   entrenoPorBloques,
+  filasQueCambian,
   metrosLeidos,
   tiempoCorto,
   type Fila,
@@ -125,5 +126,36 @@ describe("metrosLeidos / tiempoCorto", () => {
   })
   it("escribe el tiempo corto", () => {
     expect([10, 90, 240, 3600, 5400].map(tiempoCorto)).toEqual(["10″", "1′30″", "4′", "1h", "1h30′"])
+  })
+})
+
+// Su nado del grupo Adarraga del 26-oct, tal cual lo escribe en el hueco.
+const ADARRAGA_26 = `6x100/10" AL Z1\n3x200/20". 100X-100C3C5\n8x75/10" 25 Pn estilos - 50 Z1\n6x100/15" 50PROG 1-3 / 50Z1\n200 Z1`
+
+describe("el reparto, DENTRO de su serie (26-oct)", () => {
+  it("una fila por serie, con su reparto en la misma fila, y todo leído", () => {
+    const e = entrenoPorBloques(ADARRAGA_26, "natacion")!
+    expect(e).toMatchObject({ entero: true, total: "2600 m" })
+    const f = series(e.secciones[0]!.filas)
+    expect(f.map((x) => `${x.veces ?? ""}×${x.dosis}`)).toEqual(["6×100", "3×200", "8×75", "6×100", "×200"])
+    expect(f[1]!.piezas).toMatchObject([{ dosis: "100", etiquetas: ["estilos"] }, { dosis: "100", nota: "resp C3-C5" }])
+    expect(f[2]!.piezas).toMatchObject([{ dosis: "25", etiquetas: ["estilos", "patada"] }, { dosis: "50", zona: "Z1" }])
+    expect(f[3]!.piezas).toMatchObject([{ dosis: "50", nota: "prog 1-3" }, { dosis: "50", zona: "Z1" }])
+  })
+  it("sin leer entera, se lee línea a línea: el reparto de cada 75 no se parte en dos filas sueltas", () => {
+    const e = entrenoPorBloques(`8x75/10" 25 Pn estilos - 50 Z1\n4x100 lo que surja raro`, "natacion")!
+    const f = e.secciones[0]!.filas
+    expect(f[0]).toMatchObject({ tipo: "serie", veces: 8, dosis: "75", piezas: [{ dosis: "25" }, { dosis: "50", zona: "Z1" }] })
+  })
+})
+
+describe("filasQueCambian — los niveles, solo lo que cambia", () => {
+  it("la misma sesión no cambia nada; otra solo trae sus filas distintas", () => {
+    const ref = entrenoPorBloques(ADARRAGA_26, "natacion")
+    expect(filasQueCambian(ref!, ref)).toBeNull()
+    const otra = entrenoPorBloques(ADARRAGA_26.replace(`6x100/10" AL Z1`, `4x100/10" AL Z1`), "natacion")!
+    const c = filasQueCambian(otra, ref)!
+    expect(series(c.secciones[0]!.filas).map((x) => `${x.veces}×${x.dosis}`)).toEqual(["4×100"])
+    expect(filasQueCambian(otra, null)).toBe(otra)
   })
 })
