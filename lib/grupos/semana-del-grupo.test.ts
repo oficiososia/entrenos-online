@@ -160,6 +160,32 @@ describe("la duración PEDIDA («Pide un entreno»: «2 h bici series Z4») cuen
   });
 });
 
+describe("el NADO de texto suma en el TOTAL lo que enseña su tarjeta (`metrosDelNado`)", () => {
+  // Un hueco de texto de Adarraga: sus 3000 m los mide el lector.
+  const TEXTO = `Natación
+6x100/10" 75Z1-25DESC 8x100/10" AL N1BZO 8x50/10" PROG 1-3 (Z1-Z2) 8x100/10" br pa tubo (25 REM-25Z1) 8x50/10" PROG 1-3 (Z1-Z2)`;
+  const deCatalogo = hueco({ id: "a", disciplina: "natacion", duracionS: null, metros: 2000 });
+  const leido = hueco({ id: "b", disciplina: "natacion", workoutId: null, titulo: TEXTO, tituloVisible: TEXTO, duracionS: null, metros: null });
+  const pedido = hueco({ id: "c", disciplina: "natacion", workoutId: null, titulo: "Nado", tituloVisible: "Nado", duracionS: null, metros: null, distanciaPedidaM: 2500 });
+
+  it("la distancia pedida y los metros leídos del texto cuentan, como en la tarjeta", () => {
+    for (const h of [deCatalogo, leido, pedido]) {
+      expect(formatVolume(cargaDeHueco(h).volume)).toBe(tarjetaDeHueco(h, null, false).medida);
+    }
+    expect(totalesDeHuecos([deCatalogo, leido, pedido]).natacion.volume).toBe(2000 + 3000 + 2500);
+  });
+
+  it("«ver como Luis»: la distancia pedida le llega igual y el texto es el suyo", () => {
+    const t = totalesComoAtleta([leido, pedido], { b: recibe({ workoutId: null, titulo: TEXTO, metros: null }) }, new Map());
+    expect(t.natacion.volume).toBe(3000 + 2500);
+  });
+
+  it("fuera del nado no se leen metros del texto", () => {
+    const rodaje = hueco({ disciplina: "carrera", workoutId: null, titulo: "10 km Z2", tituloVisible: "10 km Z2", metros: null });
+    expect(cargaDeHueco(rodaje).volume).toBe(0);
+  });
+});
+
 describe("huecosPorDia — días dobles y triples en su orden", () => {
   it("reparte por día y ordena por `orden` (y el id para desempatar); ignora otras semanas", () => {
     const dias = huecosPorDia(

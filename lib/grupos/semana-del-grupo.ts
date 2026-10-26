@@ -25,7 +25,7 @@
  * lo prueba `semana-del-grupo.test.ts`.
  */
 
-import { medidaDeTarjeta } from "@/lib/workouts/medida-de-tarjeta";
+import { medidaDeTarjeta, metrosDelNado } from "@/lib/workouts/medida-de-tarjeta";
 import {
   totalesDeCargas,
   type CargaDeSesion,
@@ -95,14 +95,24 @@ export function tarjetaDeHueco(
   };
 }
 
-type CargaDelHueco = Pick<HuecoVista, "disciplina" | "duracionS" | "metros" | "duracionPedidaS">;
+type CargaDelHueco = Pick<HuecoVista, "disciplina" | "duracionS" | "metros" | "duracionPedidaS"> &
+  Partial<Pick<HuecoVista, "distanciaPedidaM" | "tituloVisible">>;
 
-/** La carga de un hueco para la cuenta de la semana: la pedida, si no la de su entreno de referencia. PURA. */
+/**
+ * La carga de un hueco para la cuenta de la semana: la duración pedida, si no
+ * la de su entreno de referencia. Los metros del NADO, por la regla de la
+ * tarjeta (`metrosDelNado`: la distancia pedida, la del bloque o la que mide
+ * el lector en su texto), para que un hueco de texto sume lo que enseña. PURA.
+ */
 export function cargaDeHueco(h: CargaDelHueco): CargaDeSesion {
+  const volume =
+    h.disciplina === "natacion"
+      ? metrosDelNado({ metros: h.metros, distanciaPlan: h.distanciaPedidaM, texto: h.tituloVisible })
+      : h.metros;
   return {
     code: h.disciplina || null,
     duration: duracionDelHueco(h) ?? 0,
-    volume: h.metros ?? 0,
+    volume: volume ?? 0,
     fuerza: h.disciplina === "gimnasio",
   };
 }
@@ -129,7 +139,7 @@ export function totalesComoAtleta(
     const c = cambios.get(h.id)?.carga;
     if (c?.tipo === "ninguna") continue;
     if (c?.tipo === "otra") {
-      cargas.push({ disciplina: c.disciplina, duracionS: c.duracionS, metros: c.metros });
+      cargas.push({ disciplina: c.disciplina, duracionS: c.duracionS, metros: c.metros, distanciaPedidaM: null });
       continue;
     }
     const r = recibe[h.id];
@@ -139,6 +149,9 @@ export function totalesComoAtleta(
       // La pedida le llega igual (su `planned_duration_s`), sea cual sea su nivel.
       duracionS: duracionDelHuecoPara(h, r),
       metros: r ? (r.metros ?? null) : h.metros,
+      // Como su tarjeta (`tarjetaDeHueco`): la distancia pedida le llega igual; el texto, el que recibe.
+      distanciaPedidaM: h.distanciaPedidaM ?? null,
+      tituloVisible: r ? r.titulo : h.tituloVisible,
     });
   }
   return totalesDeHuecos(cargas);

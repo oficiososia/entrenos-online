@@ -14,11 +14,31 @@
  *
  * Las demás disciplinas, como siempre: `formatBlockTarget` (los metros del
  * bloque si los fija, si no el tiempo). PURO; lo prueba `medida-de-tarjeta.test.ts`.
+ *
+ * `metrosDelNado` es el NÚMERO de esa misma regla: con él suma sus metros el
+ * total de la semana del grupo (`cargaDeHueco`, lib/grupos/semana-del-grupo.ts),
+ * para que la columna izquierda cuente lo mismo que enseñan las tarjetas.
  */
 
 import { formatBlockTarget, formatVolume, MEDIDA_MINIMA_CREIBLE_M } from "@/lib/format"
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre"
 import { metrosLeidos } from "@/lib/workouts/entreno-por-bloques"
+
+/**
+ * Los metros de un NADO por la regla de la tarjeta: la distancia del plan, si
+ * no la del bloque, si no la que mide el lector en su texto; solo los
+ * creíbles (`MEDIDA_MINIMA_CREIBLE_M`). null = no se mide en metros.
+ */
+export function metrosDelNado(args: {
+  metros: number | null | undefined
+  distanciaPlan?: number | null
+  texto?: string | null
+}): number | null {
+  const { metros = null, distanciaPlan = null, texto = null } = args
+  for (const m of [distanciaPlan, metros]) if (m != null && m >= MEDIDA_MINIMA_CREIBLE_M) return m
+  const leidos = texto ? metrosLeidos(partirLibre(texto).cuerpo, "natacion") : null
+  return leidos != null && leidos >= MEDIDA_MINIMA_CREIBLE_M ? leidos : null
+}
 
 export function medidaDeTarjeta(args: {
   /** Código de disciplina (`natacion`, `ciclismo`…), o null si no se sabe. */
@@ -34,9 +54,8 @@ export function medidaDeTarjeta(args: {
 }): string | null {
   const { disciplina, segundos = null, metros = null, distanciaPlan = null, texto = null } = args
   if (disciplina === "natacion") {
-    for (const m of [distanciaPlan, metros]) if (m != null && m >= MEDIDA_MINIMA_CREIBLE_M) return formatVolume(m)
-    const leidos = texto ? metrosLeidos(partirLibre(texto).cuerpo, "natacion") : null
-    if (leidos != null && leidos >= MEDIDA_MINIMA_CREIBLE_M) return formatVolume(leidos)
+    const m = metrosDelNado({ metros, distanciaPlan, texto })
+    if (m != null) return formatVolume(m)
     return formatBlockTarget({ target_duration_seconds: segundos, target_volume_meters: null })
   }
   return formatBlockTarget({ target_duration_seconds: segundos, target_volume_meters: metros })
