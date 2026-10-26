@@ -116,6 +116,27 @@ export const SWIM_VOCAB: Record<
 }
 
 /**
+ * PALABRAS EN PROSA que significan lo mismo que una de sus siglas, solo para
+ * LEER (`parser.ts`, vía `vocabDeNado`). No van en `SWIM_VOCAB` a propósito:
+ * esa tabla es SU glosario de siglas y de ella salen la lista que se le da a
+ * la IA de natación, el calentamiento con técnica y las alternativas del grupo;
+ * meter aquí una palabra cambiaría esos prompts.
+ *
+ * `patada` (26-oct-2026): `4x50/15" 25 patada 25 nado` salía bien medido pero
+ * la línea se daba por leída a medias y la patada iba a la nota.
+ */
+export const SWIM_PALABRAS: Record<string, { stroke?: SwimStroke; mode?: SwimMode; equipment?: SwimEquipment }> = {
+  PATADA: { mode: "patada" },
+  PATADAS: { mode: "patada" },
+}
+
+/** Lo que dice una palabra de nado: su sigla o, si no, su palabra en prosa. */
+export function vocabDeNado(token: string): (typeof SWIM_VOCAB)[string] | undefined {
+  const t = token.toUpperCase()
+  return SWIM_VOCAB[t] ?? SWIM_PALABRAS[t]
+}
+
+/**
  * Marcas suyas que SÍ están traducidas pero que el modelo no tiene dónde
  * guardar (no hay campo para "respiración cada 5" ni para "virajes muy
  * largos"). Se reconocen para que no cuenten como texto sin entender, y se

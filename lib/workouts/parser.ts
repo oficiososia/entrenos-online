@@ -33,7 +33,9 @@ import {
   SWIM_PHRASES,
   SWIM_VARIADO_NOTA,
   SWIM_VARIADO_RE,
+  SWIM_PALABRAS,
   SWIM_VOCAB,
+  vocabDeNado,
 } from "@/lib/workouts/vocabulario-natacion"
 import {
   isValidStructure,
@@ -884,7 +886,7 @@ const SLASH_REST_RE =
  * la lee `extractSwimVocab` como siempre: aquí solo se le deja pasar.
  */
 const MARCAS_ANTES_DE_BARRA = [
-  ...Object.keys(SWIM_VOCAB).filter((k) => k.length >= 2),
+  ...[...Object.keys(SWIM_VOCAB), ...Object.keys(SWIM_PALABRAS)].filter((k) => k.length >= 2),
   "TOPE",
   "PROG",
   "SUAVE",
@@ -1437,7 +1439,7 @@ function extractSwimVocab(text: string): SwimVocab {
   const tokens = rest.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g) ?? []
   for (const tok of tokens) {
     if (tok === "m") continue // unidad, ya la consumió quien midió
-    const hit = SWIM_VOCAB[tok.toUpperCase()]
+    const hit = vocabDeNado(tok)
     if (!hit) {
       desconocidos.push(tok)
       continue
@@ -2035,7 +2037,7 @@ function tryParseSwimRepartoPorEstilo(segment: string, ctx: Ctx): Step[] | null 
   const grupos: Array<{ n: number; stroke: SwimStroke }> = []
   for (const g of m[4]!.matchAll(/(\d+)\s*([A-Za-zÑñ]{1,8})/g)) {
     if (g[2] === "m") return null
-    const hit = SWIM_VOCAB[g[2]!.toUpperCase()]
+    const hit = vocabDeNado(g[2]!)
     if (!hit?.stroke || hit.stroke === "estilos" || grupos.some((x) => x.stroke === hit.stroke)) return null
     grupos.push({ n: Number(g[1]), stroke: hit.stroke })
   }
@@ -3227,7 +3229,7 @@ function repartoDeEstilosEnLaRepeticion(content: string, distM: number, comun: S
   const estilos: SwimStroke[] = []
   for (const tok of tokens) {
     if (tok === "m") return null // la `m` minúscula es la unidad, no mariposa
-    const hit = SWIM_VOCAB[tok.toUpperCase()]
+    const hit = vocabDeNado(tok)
     if (!hit?.stroke || hit.stroke === "estilos" || estilos.includes(hit.stroke)) return null
     estilos.push(hit.stroke)
   }
@@ -3406,7 +3408,7 @@ function splitSwimLocomotorRegions(
 
 function splitSwimAlternationRegions(
   text: string,
-): Array<{ alt: boolean; text: string }> {
+): Array<{ alt: boolean; text: string; vecesFuera?: number }> {
   SWIM_REPS_TOKEN_RE.lastIndex = 0
   const cabeceras: number[] = []
   let m: RegExpExecArray | null
@@ -3415,7 +3417,7 @@ function splitSwimAlternationRegions(
   }
   if (cabeceras.length === 0) return [{ alt: false, text }]
 
-  const out: Array<{ alt: boolean; text: string }> = []
+  const out: Array<{ alt: boolean; text: string; vecesFuera?: number }> = []
   let plano = 0
   for (let i = 0; i < cabeceras.length; i++) {
     const desde = cabeceras[i]!
@@ -3437,9 +3439,20 @@ function splitSwimAlternationRegions(
       fin = desde + ultima.end + nueva.index
       region = text.slice(desde, fin)
     }
-    const antes = text.slice(plano, desde).trim()
+    let antes = text.slice(plano, desde).trim()
+    /* UN MULTIPLICADOR DESNUDO DELANTE (`2X 8x75/15" 1-Z1 1-M/BZ/ESP`): es la
+       serie entera dos veces. Antes se quedaba como región suelta —`2X` sin
+       nada detrás— y acababa en notas, con la alternancia leída una sola vez
+       (la mitad de los metros). Ahora viaja con la región que abre. */
+    const fuera = /(?:^|\s)(\d{1,2})\s*[x×]$/i.exec(antes)
+    const vecesFuera = fuera ? Number(fuera[1]) : undefined
+    if (fuera) antes = antes.slice(0, fuera.index).trim()
     if (antes) out.push({ alt: false, text: antes })
-    out.push({ alt: true, text: region.trim() })
+    out.push(
+      vecesFuera && vecesFuera > 1
+        ? { alt: true, text: region.trim(), vecesFuera }
+        : { alt: true, text: region.trim() },
+    )
     plano = fin
   }
   const cola = text.slice(plano).trim()
@@ -3716,7 +3729,7 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
           : [{ loco: false, text: serie }]
       const regiones = trozos.flatMap((t) =>
         t.loco
-          ? [{ alt: false, text: t.text }]
+          ? [{ alt: false, text: t.text } as { alt: boolean; text: string; vecesFuera?: number }]
           : ctx.discipline === "natacion"
             ? splitSwimAlternationRegions(t.text)
             : [{ alt: false, text: t.text }],
@@ -3725,9 +3738,13 @@ function parseSequence(text: string, ctx: Ctx): Step[] {
         if (region.alt) {
           const alt = tryParseSwimAlternation(region.text, ctx)
           if (alt) {
-            steps.push(...alt)
+            if (region.vecesFuera) steps.push({ type: "repeat", reps: region.vecesFuera, children: alt })
+            else steps.push(...alt)
             continue
           }
+          /* No era alternancia de verdad: el multiplicador vuelve delante del
+             texto y sigue el camino de siempre. */
+          if (region.vecesFuera) region.text = `${region.vecesFuera}x ${region.text}`
         }
         // Un segmento puede traer varios bloques pegados solo con espacios.
         const bloques = splitSpaceGluedBlocks(region.text)
