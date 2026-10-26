@@ -5358,6 +5358,10 @@ export type Database = {
           scope: string
         }[]
       }
+      icu_traida_al_momento: {
+        Args: { p_athlete_id: string; p_secret: string; p_segundos: number }
+        Returns: boolean
+      }
       icu_traida_atletas: {
         Args: { p_secret: string }
         Returns: {

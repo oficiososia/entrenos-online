@@ -9,6 +9,7 @@ import "server-only";
  *  - `app/api/atleta/publicar/route.ts` — «Mandar a mi reloj».
  *  - `app/api/atleta/conexiones/route.ts` — «¿le llega a mi reloj?».
  *  - `app/api/atleta/emparejar/route.ts` — «¿ya me ve mi entrenador?».
+ *  - `app/api/atleta/traer/route.ts` — traer al momento lo entrenado.
  *
  * La app del atleta llama desde su SERVIDOR (server action), así que lo normal
  * es que no haya `Origin`; si lo hay, solo vale el de su app

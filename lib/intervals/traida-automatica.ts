@@ -3,7 +3,9 @@ import "server-only";
 /**
  * LA TRAÍDA AUTOMÁTICA de intervals.icu: lo que corre SIN sesión de usuario —
  * el cron de Vercel (`app/api/cron/intervals/route.ts`) y el webhook de
- * intervals.icu (`app/api/intervals/webhook/route.ts`).
+ * intervals.icu (`app/api/intervals/webhook/route.ts`). Su traída por atleta
+ * (`traerDelAtletaSinSesion`) es también la de «traer al momento»
+ * (`traer-al-momento.ts`), al abrir una pantalla de las dos apps.
  *
  * Sin sesión, la RLS no deja escribir nada, y la app no usa la clave de
  * servicio en runtime (a propósito: `lib/supabase/no-service-role-in-runtime.test.ts`).
@@ -75,7 +77,15 @@ export function filasParaGuardar(traidas: readonly IcuActividadTraida[]): {
 }
 
 export type ResultadoDelAtleta =
-  | { athleteId: string; ok: true; recibidas: number; deStrava: number; guardadas: number }
+  | {
+      athleteId: string;
+      ok: true;
+      recibidas: number;
+      deStrava: number;
+      guardadas: number;
+      /** Los ids de intervals.icu de lo guardado (lo de Strava no está). */
+      ids: string[];
+    }
   | { athleteId: string; ok: false; motivo: string };
 
 /** Guarda lo traído de un atleta por la RPC. `guardadas` = filas escritas. */
@@ -129,6 +139,7 @@ export async function traerDelAtletaSinSesion(input: {
       recibidas: traida.data.length,
       deStrava: traida.data.length - propias.length,
       guardadas: g.guardadas,
+      ids: propias.map((t) => t.fila.id),
     };
   } catch (e) {
     return { athleteId, ok: false, motivo: e instanceof Error ? e.message : "error desconocido" };

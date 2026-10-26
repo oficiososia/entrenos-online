@@ -133,7 +133,7 @@ describe("traerDelAtletaSinSesion", () => {
       hoy: HOY,
       fetchImpl: api({ i9: [raw("i1"), raw("i2", { source: "STRAVA" })] }),
     });
-    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1 });
+    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"] });
     const g = llamadas.find((l) => l.fn === "icu_traida_guardar")!;
     expect(g.args.p_athlete_id).toBe("a1");
     expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);

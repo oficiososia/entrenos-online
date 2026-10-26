@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 
 import { requireUser } from "@/lib/auth";
+import { fetchAthleteById } from "@/lib/athletes/queries";
 import { createClient } from "@/lib/supabase/server";
 import { leerMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta-queries";
 import { datosDelMapaDelAtleta } from "@/lib/periodization/mapa-temporada/fuente-del-atleta";
@@ -26,6 +27,7 @@ import { PeriodizationProposalsPanel } from "@/components/periodization/periodiz
 import { MasDelPlan } from "@/components/periodization/mas-del-plan";
 import { CsvExportButton, ZwoExportButton } from "@/components/export/export-buttons";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
+import { BotonTraer } from "@/components/intervals/traer-al-momento";
 import {
   antesDeDeshacerCreacionDelAtletaAction,
   crearPlanDelAtletaAction,
@@ -115,7 +117,7 @@ export default async function TemporadaDelAtletaPage({
       : null;
   // Las temporadas vecinas del abierto (solo en el mapa): su estructura y, si tocan el mes, sus semanas.
   const vecinos = planAbierto && vista === "mapa" && leido.estado === "ok" ? contenedoresVecinos(planAbierto, leido.otrosPlanes) : [];
-  const [semanas, foto, analisis, propuestas, reserva, miniSemanas, loVecino] = await Promise.all([
+  const [semanas, foto, analisis, propuestas, reserva, miniSemanas, loVecino, ficha] = await Promise.all([
     // El mes abierto, debajo del mapa (no en la Foto).
     planAbierto && apertura && vista === "mapa" && leido.estado === "ok"
       ? leerSemanasDelAtleta(planAbierto, { id, niveles: leido.atleta.niveles }, apertura.mes)
@@ -139,7 +141,10 @@ export default async function TemporadaDelAtletaPage({
             )
           : [],
     })),
+    // La misma lectura que la cabecera de la ficha (memoizada por petición): ¿está emparejado?
+    planAbierto ? fetchAthleteById(id) : null,
   ]);
+  const emparejado = Boolean(ficha?.intervals_icu_athlete_id?.trim());
   const mas = planAbierto && reserva ? entradasDelMas(reserva.visibles, id, planAbierto.id) : [];
 
   return (
@@ -167,6 +172,8 @@ export default async function TemporadaDelAtletaPage({
             ) : null}
             {planAbierto ? (
               <>
+                {/* Lo entrenado, de intervals.icu, sin esperar al cron. */}
+                {emparejado ? <BotonTraer athleteId={id} /> : null}
                 <MasDelPlan entradas={mas} />
                 <ZwoExportButton
                   type="periodization"
