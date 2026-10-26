@@ -277,8 +277,8 @@ export async function leerEntreno(nombre: string, crudos: Uint8Array, zona: stri
       watts: conTiempo.map((r) => num(r.power)),
     });
     if (series?.watts) {
-      mmp = mmpDeVatios(series.watts, series.bucket_s);
-      np = mmp ? potenciaNormalizada(series.watts, series.bucket_s) : null;
+      mmp = mmpDeVatios(series.watts, series.bucket_s, undefined, series.sampled_at_s);
+      np = mmp ? potenciaNormalizada(series.watts, series.bucket_s, series.sampled_at_s) : null;
     }
   }
 

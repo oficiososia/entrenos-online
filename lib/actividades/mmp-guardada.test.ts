@@ -29,6 +29,51 @@ describe("mmpDeVatios — la serie a 1 s → lo que se guarda", () => {
   });
 });
 
+describe("la «grabación inteligente» del reloj: una muestra cada 3-7 s (26-oct-2026)", () => {
+  // Una hora a 250 W con 5 min a 350 W en medio, grabada cada 4 s.
+  const cada4 = (segundos: number, w: (t: number) => number) => {
+    const t: number[] = [];
+    const watts: number[] = [];
+    for (let s = 0; s < segundos; s += 4) {
+      t.push(s);
+      watts.push(w(s));
+    }
+    return { t, watts };
+  };
+  const salida = cada4(3604, (s) => (s >= 1200 && s < 1500 ? 350 : 250));
+
+  it("cada muestra dura su hueco: los 5 min salen a 350 W y la hora entera existe", () => {
+    const g = mmpDeVatios(salida.watts, 1, VENTANAS_DE_PICOS_S, salida.t);
+    expect(g?.["300"]).toBe(350);
+    expect(g?.["3600"]).toBe(258);
+  });
+
+  it("sin los instantes era el fallo: cada muestra contaba 1 s", () => {
+    const g = mmpDeVatios(salida.watts, 1);
+    expect(g?.["300"]).toBeLessThan(300);
+    expect(g?.["3600"]).toBeUndefined();
+  });
+
+  it("computeMmp hace la misma cuenta con `sampled_at_s`", () => {
+    const [p] = computeMmp(
+      [{ activity_id: "x", start_date_local: "", bucket_s: 1, watts: salida.watts, sampled_at_s: salida.t }],
+      [300],
+    );
+    expect(p!.max_watts).toBe(350);
+  });
+
+  it("una pausa (más de 10 s sin muestras) cuenta un segundo, no el hueco", () => {
+    const g = mmpDeVatios([300, 300, 100], 1, [5], [0, 1, 600]);
+    expect(g).toBeNull(); // 3 s de serie: no llega a 5 s
+  });
+
+  it("con el reloj a 1 s sale lo mismo con y sin instantes", () => {
+    const watts = [...constante(200, 300), ...constante(300, 300)];
+    const t = watts.map((_, i) => i);
+    expect(mmpDeVatios(watts, 1, VENTANAS_DE_PICOS_S, t)).toEqual(mmpDeVatios(watts));
+  });
+});
+
 describe("leerMmpGuardada — la forma estricta", () => {
   it("acepta segundos → vatios enteros positivos", () => {
     expect(leerMmpGuardada({ "5": 812, "1200": 281 })).toEqual({ "5": 812, "1200": 281 });

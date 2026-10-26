@@ -32,6 +32,24 @@ describe("potenciaNormalizada", () => {
     expect(potenciaNormalizada(constante(200, 5), 5)).toBeNull();
   });
 
+  it("con la «grabación inteligente» (una muestra cada 4 s) da la NP de la serie por segundo", () => {
+    // 20 min alternando 1 min a 300 W y 1 min a 150 W, grabados cada 4 s.
+    const t: number[] = [];
+    const cada4: number[] = [];
+    const porSegundo: number[] = [];
+    for (let s = 0; s < 1200; s++) {
+      const w = Math.floor(s / 60) % 2 === 0 ? 300 : 150;
+      porSegundo.push(w);
+      if (s % 4 === 3) {
+        t.push(s);
+        cada4.push(w);
+      }
+    }
+    expect(potenciaNormalizada(cada4, 1, t)).toBe(potenciaNormalizada(porSegundo));
+    // Sin los instantes, cada muestra contaba 1 s y la ventana de 30 s eran 2 min.
+    expect(potenciaNormalizada(cada4)).not.toBe(potenciaNormalizada(porSegundo));
+  });
+
   it("sin una ventana entera, o sin un vatio, no hay NP", () => {
     expect(potenciaNormalizada(constante(300, VENTANA_NP_S - 1))).toBeNull();
     expect(potenciaNormalizada(constante(0, 3600))).toBeNull();

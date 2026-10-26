@@ -30,6 +30,7 @@
  */
 
 import { computeMmp, type MmpPoint } from "./mmp";
+import { porSegundo } from "./serie";
 
 /** Duración en segundos (como texto: es una clave de JSON) → vatios, solo las que tienen dato. */
 export type MmpGuardada = Readonly<Record<string, number>>;
@@ -52,13 +53,17 @@ export const VENTANAS_DE_PICOS_S: readonly number[] = [5, 10, 30, 60, 120, 300, 
 /**
  * La MMP de UNA serie de vatios a cubos de `bucketS` segundos, o `null` si no
  * hay ni un vatio. Las duraciones más largas que la serie no salen (no hay
- * dato, no es un cero).
+ * dato, no es un cero). `tiempos`: el segundo de cada muestra; con él, la
+ * serie pasa antes a un valor por cubo de verdad (`porSegundo`, la
+ * «grabación inteligente»).
  */
 export function mmpDeVatios(
-  watts: readonly number[],
+  serie: readonly number[],
   bucketS = 1,
   windows: readonly number[] = VENTANAS_DE_PICOS_S,
+  tiempos?: readonly number[] | null,
 ): MmpGuardada | null {
+  const watts = porSegundo(serie, tiempos, bucketS);
   if (!watts.some((w) => Number.isFinite(w) && w > 0)) return null;
   const puntos = computeMmp([{ activity_id: "", start_date_local: "", bucket_s: bucketS, watts: [...watts] }], [...windows]);
   const out: Record<string, number> = {};

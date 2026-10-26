@@ -41,6 +41,7 @@ function entradaDeStream(a: Actividad): MmpStreamInput | null {
     start_date_local: a.start_date_local,
     bucket_s: s.bucket_s,
     watts: s.watts,
+    ...(Array.isArray(s.sampled_at_s) ? { sampled_at_s: s.sampled_at_s } : {}),
   };
 }
 

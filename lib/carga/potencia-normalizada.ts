@@ -19,16 +19,25 @@
  * Puro.
  */
 
+import { porSegundo } from "@/lib/actividades/serie";
+
 /** La ventana de la media móvil de la NP, en segundos (la de Coggan). */
 export const VENTANA_NP_S = 30;
 
 /**
  * La NP de una serie de vatios a cubos de `bucketS` segundos, o `null` si la
  * serie no llega a una ventana o no tiene ni un vatio. Una muestra sin vatios
- * cuenta como 0 W (igual que en la MMP).
+ * cuenta como 0 W (igual que en la MMP). `tiempos`: el segundo de cada
+ * muestra; con él, la serie pasa antes a un valor por cubo de verdad
+ * (`porSegundo`, la «grabación inteligente»), como la MMP.
  */
-export function potenciaNormalizada(watts: ReadonlyArray<number | null>, bucketS = 1): number | null {
+export function potenciaNormalizada(
+  serie: ReadonlyArray<number | null>,
+  bucketS = 1,
+  tiempos?: readonly number[] | null,
+): number | null {
   if (!Number.isFinite(bucketS) || bucketS <= 0) return null;
+  const watts = porSegundo(serie, tiempos, bucketS);
   const ventana = Math.max(1, Math.round(VENTANA_NP_S / bucketS));
   if (watts.length < ventana) return null;
   const v = (i: number) => {

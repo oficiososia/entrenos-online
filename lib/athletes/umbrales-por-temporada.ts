@@ -153,7 +153,9 @@ function veintesDeLasSalidas(e: EntradaUmbralesPorTemporada): VeinteMinutos[] {
     let w: number | null = null;
     if (stream.length > 0) {
       const p = computeMmp(stream, [VEINTE_MIN_S])[0];
-      if (p && !p.degraded && p.max_watts > 0 && stream[0].watts.length * stream[0].bucket_s >= VEINTE_MIN_S) w = p.max_watts;
+      // Sin 20 min de serie, `computeMmp` da 0. NO se cuentan muestras: con la
+      // «grabación inteligente» una hora son ~900 (26-oct-2026).
+      if (p && !p.degraded && p.max_watts > 0) w = p.max_watts;
     } else if (a.trainingpeaks_id) {
       const v = mmpTp.get(a.trainingpeaks_id)?.[String(VEINTE_MIN_S)];
       if (typeof v === "number" && v > 0) w = v;

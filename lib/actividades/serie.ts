@@ -50,6 +50,27 @@ export function dtEnMarcha(t: readonly number[], i: number): number {
 }
 
 /**
+ * Una serie a cubos de `bucketS` (con los huecos de la «grabación inteligente»
+ * del reloj: una muestra cada 3-7 s) a UN VALOR POR CUBO DE VERDAD. Cada
+ * muestra se repite tantos cubos como duró su hueco desde la anterior, salvo
+ * una pausa (> `PAUSA_S`), que cuenta un cubo: la misma regla que el ritmo
+ * (`mejoresDeVelocidad`, 25-oct-2026). Sin esto, la MMP y la NP contaban cada
+ * muestra como 1 s: los «5 min» eran ~25 min de salida y las duraciones largas
+ * no salían (26-oct-2026). Con el reloj a 1 s sale la serie tal cual; sin
+ * instantes (o de otra longitud), también.
+ */
+export function porSegundo<T>(valores: readonly T[], t: readonly number[] | null | undefined, bucketS = 1): T[] {
+  if (!t || t.length !== valores.length) return [...valores];
+  const out: T[] = [];
+  for (let i = 0; i < valores.length; i++) {
+    const dt = i === 0 ? bucketS : t[i] - t[i - 1];
+    const n = Number.isFinite(dt) && dt > 0 && dt <= PAUSA_S ? Math.max(1, Math.round(dt / bucketS)) : 1;
+    for (let k = 0; k < n; k++) out.push(valores[i]);
+  }
+  return out;
+}
+
+/**
  * La distancia acumulada: la de la fuente, sin huecos y sin bajar nunca; si no
  * la trae, la velocidad integrada (solo en marcha).
  */
