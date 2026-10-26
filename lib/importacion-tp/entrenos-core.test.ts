@@ -124,7 +124,7 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     expect(Object.keys((bd.hechas("insert", "trainingpeaks_mmp")[0].valor as Array<Record<string, unknown>>)[0])).not.toContain("ritmo");
   });
 
-  it("volver a dar el ZIP COMPLETA el ritmo donde falta y no pisa uno guardado", async () => {
+  it("volver a dar el ZIP COMPLETA el ritmo donde falta y no toca uno guardado IGUAL al del fichero", async () => {
     const bd = baseDeDatos();
     bd.tablas.trainingpeaks_mmp = [
       { actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: { "5": 300 }, np_watts: null, ritmo: null },
@@ -132,14 +132,26 @@ describe("guardarEntrenos — la potencia de cada fichero, en su sesión", () =>
     ];
     const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [
       { ...entrenos[2], ritmo: RITMO },
-      { ...entrenos[1], mmp: MMP, ritmo: { "400": 60 } },
+      { ...entrenos[1], mmp: MMP, ritmo: { "400": 90 } },
     ]);
-    // tp-3 recibe su ritmo; tp-2 ya lo tenía y su MMP no cambia.
+    // tp-3 recibe su ritmo; tp-2 ya tenía el mismo y su MMP no cambia: ni se escribe.
     expect(r).toMatchObject({ ok: true, guardadas: 0, yaEstaban: 1, completadas: 1 });
     expect(bd.filas("trainingpeaks_mmp").map((f) => [f.actividad_id, f.importacion_id, f.ritmo])).toEqual([
       ["tp-3", IMP_FIT, RITMO],
       ["tp-2", IMP_FIT, { "400": 90 }],
     ]);
+    expect(bd.hechas("update", "trainingpeaks_mmp").map((h) => h.valor)).toEqual([{ ritmo: RITMO }]);
+  });
+
+  it("volver a dar el ZIP CORRIGE un ritmo con las MISMAS distancias y otros tiempos (la cuenta de antes del 25-oct)", async () => {
+    // Simón, 3-jul-25: guardado con la cuenta vieja, cada muestra de la
+    // «grabación inteligente» como 1 s; el fichero, con la de hoy.
+    const bd = baseDeDatos();
+    bd.tablas.trainingpeaks_mmp = [{ actividad_id: "tp-3", importacion_id: IMP_FIT, mmp: null, np_watts: null, ritmo: { "400": 62, "800": 150, "1000": 185 } }];
+    const nuevo = { "400": 61, "800": 124, "1000": 156 };
+    const r = await guardarEntrenos(bd.cliente(), COACH, IMP_CSV, A1, [{ ...entrenos[2], ritmo: nuevo }]);
+    expect(r).toMatchObject({ ok: true, guardadas: 0, completadas: 1 });
+    expect(bd.filas("trainingpeaks_mmp")[0].ritmo).toEqual(nuevo);
   });
 
   it("volver a dar el ZIP CORRIGE un ritmo guardado que no llegaba a las distancias que la carrera cubre", async () => {

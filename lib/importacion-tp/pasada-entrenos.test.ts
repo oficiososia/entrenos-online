@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { EntrenoLeido } from "./fichero-de-entreno";
 import { leerFilasDeTp, type FilaTp } from "./filas";
-import { completaLaFila, entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
+import { completaLaFila, entrenosAEnviar, pasadaDeEntrenos, potenciasQueEntran, potenciasQueSeCompletan, ritmoQueCorrige, type DatosDeEntrenos, type SesionGuardada } from "./pasada-entrenos";
 
 const A1 = "10000000-0000-0000-0000-000000000001";
 const MMP = { "5": 400, "60": 320, "300": 280 } as const;
@@ -168,12 +168,28 @@ describe("pasadaDeEntrenos — reimportar el ZIP de lo que ya estaba guardado (c
   });
 });
 
-describe("completaLaFila — el ritmo guardado corto", () => {
+describe("completaLaFila — el ritmo guardado con una cuenta vieja", () => {
   const ritmo = { "400": 82, "1000": 221, "5000": 1210 };
-  it("si el fichero cubre distancias que el guardado no tiene, lo completa", () => {
-    expect(completaLaFila({ ritmoVacio: false, distanciasRitmo: ["400", "1000"] }, { mmp: null, np: null, ritmo })).toBe(true);
+  it("si el fichero cubre distancias que el guardado no tiene, lo corrige", () => {
+    expect(completaLaFila({ ritmoVacio: false, ritmoGuardado: { "400": 82, "1000": 221 } }, { mmp: null, np: null, ritmo })).toBe(true);
   });
-  it("con las mismas distancias no lo toca", () => {
-    expect(completaLaFila({ ritmoVacio: false, distanciasRitmo: ["400", "1000", "5000"] }, { mmp: null, np: null, ritmo })).toBe(false);
+  it("con las mismas distancias y otros tiempos, también (la cuenta de antes del 25-oct)", () => {
+    expect(completaLaFila({ ritmoVacio: false, ritmoGuardado: { "400": 90, "1000": 250, "5000": 1300 } }, { mmp: null, np: null, ritmo })).toBe(true);
+  });
+  it("igual al del fichero, no lo toca", () => {
+    expect(completaLaFila({ ritmoVacio: false, ritmoGuardado: { ...ritmo } }, { mmp: null, np: null, ritmo })).toBe(false);
+  });
+});
+
+describe("ritmoQueCorrige", () => {
+  it("sin guardado o sin nuevo, nada que corregir", () => {
+    expect(ritmoQueCorrige(null, { "400": 80 })).toBe(false);
+    expect(ritmoQueCorrige({ "400": 80 }, null)).toBe(false);
+  });
+  it("una distancia de menos en el nuevo también es corregir (otra cuenta)", () => {
+    expect(ritmoQueCorrige({ "400": 80, "1000": 230 }, { "400": 80 })).toBe(true);
+  });
+  it("el orden de las claves no cuenta", () => {
+    expect(ritmoQueCorrige({ "1000": 230, "400": 80 }, { "400": 80, "1000": 230 })).toBe(false);
   });
 });
