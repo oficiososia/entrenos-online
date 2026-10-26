@@ -290,6 +290,13 @@ export interface AssignmentRow {
    */
   planned_distance_m?: number | null;
   /**
+   * Disciplina PROPIA de la asignación (código: `natacion` | `ciclismo` |
+   * `carrera` | `gimnasio`), cuando la trae: la hereda del hueco del grupo un
+   * Libre aplicado sin cabecera. En un Libre manda sobre su cabecera
+   * (`disciplinaDeUnLibre`). Ausente/`null` = la de su entreno o su cabecera.
+   */
+  discipline?: string | null;
+  /**
    * `workout_assignments.marco_editado` — el marco que él editó en «Pide un
    * entreno» (lo de antes y lo de después de la principal,
    * `lib/workouts/marco-editado.ts`). Al copiar, exportar y ver la sesión,

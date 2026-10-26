@@ -89,6 +89,7 @@ import {
 } from "@/lib/export/trainingpeaks";
 import {
   entrenoDeAsignacion,
+  entrenoDelLibre,
   notacionPrincipalDe,
   type NotacionesPorSesion,
 } from "@/lib/publish/piezas-de-asignacion";
@@ -98,6 +99,7 @@ import {
 } from "@/lib/publish/entreno-unificado";
 import { cuerpoParaIntervals } from "@/lib/publish/fichero-entreno";
 import {
+  disciplinaDeAsignacion,
   piezasDeAsignacion,
   seComponeEntera,
   vaEnRodillo,
@@ -111,7 +113,7 @@ import type { Step } from "@/lib/workouts/structure";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 
 /** Tipos de actividad de intervals.icu que usamos (nomenclatura suya). */
-export type IcuActivityType = "Ride" | "Run" | "Swim" | "Other";
+export type IcuActivityType = "Ride" | "Run" | "Swim" | "WeightTraining" | "Other";
 
 /** Un evento del calendario de intervals.icu (categoría WORKOUT). */
 export interface IcuEvent {
@@ -130,6 +132,8 @@ export interface IcuEvent {
   description?: string;
   /** Duración estimada en segundos, si la conocemos. */
   moving_time?: number;
+  /** Distancia planificada en metros (su campo `distance`), si el plan la fija (`planned_distance_m`). */
+  distance?: number;
   /** Bajo techo (rodillo, cinta): su campo `indoor`. Cuando su notación lo dice o una lesión deja la bici solo en rodillo. */
   indoor?: boolean;
 }
@@ -151,6 +155,14 @@ export interface OpcionesDeEvento {
    * `medirNotacion` (`lib/publish/medir-notacion.ts`).
    */
   medir?: (discipline: DisciplineCode) => MedirNotacion;
+  /**
+   * El `medir` ESTRICTO (pasos solo si el lector lee el texto entero), para
+   * un Libre sin marco: su texto es la sesión entera y unos pasos a medias se
+   * leerían en el reloj como todo el entreno. En servidor es
+   * `medirNotacionEntera`. Sin él, el Libre sale sin pasos (tipo, duración y
+   * su texto): se queda corto, nunca miente.
+   */
+  medirEntera?: (discipline: DisciplineCode) => MedirNotacion;
   /**
    * Las asignaciones entre las que se decide la línea de gomas de los días de
    * nado (`lineaDeGomasDelDia`): hacen falta las del MISMO día. Sin ellas no
@@ -195,9 +207,11 @@ export function toIcuType(disciplineCode: string | null | undefined): IcuActivit
       return "Ride";
     case "carrera":
       return "Run";
+    case "gimnasio":
+      // La fuerza: un Libre con cabecera «Fuerza · …» (`disciplinaDeUnLibre`).
+      return "WeightTraining";
     default:
-      // Fuerza y entrenos libres: no tienen disciplina en nuestro modelo, así
-      // que no podemos afirmar que sean fuerza. "Other" y el texto lo explica.
+      // Sin disciplina que se pueda afirmar: "Other" y el texto lo explica.
       return "Other";
   }
 }
@@ -252,7 +266,7 @@ export function assignmentToIcuEvent(
   phaseName: string | null = null,
   opciones: OpcionesDeEvento = {},
 ): IcuEvent | null {
-  const { notacionesPorSesion, medir, delDia, partes } = opciones;
+  const { notacionesPorSesion, medir, medirEntera, delDia, partes } = opciones;
   const compuesta = partes?.has(assignment.id) && seComponeEntera(assignment) ? (partes.get(assignment.id) ?? null) : undefined;
   // Con las partes del compositor, la línea de gomas ya viene dentro.
   const lineaPrevia =
@@ -265,16 +279,29 @@ export function assignmentToIcuEvent(
     category: "WORKOUT",
     external_id: externalIdOf(assignment.id),
     start_date_local: `${assignment.scheduled_date}T00:00:00`,
-    type: toIcuType(meta.disciplineCode),
+    // La del entreno o, en un Libre, la suya o la de su cabecera: UNA regla.
+    type: toIcuType(disciplinaDeAsignacion(assignment)),
     name: meta.name,
   };
 
-  const entreno = entrenoDeAsignacion({ assignment, notacionesPorSesion, lineaPrevia });
+  // Un LIBRE (sin entreno ni sesión: solo su texto). Su duración y su
+  // distancia son las del plan (`planned_*`): no tiene catálogo del que salgan.
+  const esLibre = !assignment.workout && !assignment.session;
+  const distancia = Number(assignment.planned_distance_m ?? 0);
+  if (Number.isFinite(distancia) && distancia > 0) evento.distance = distancia;
+  const planificados = esLibre && assignment.planned_duration_s && assignment.planned_duration_s > 0 ? assignment.planned_duration_s : null;
+
+  // El marco aceptado manda (lo trae `entrenoDeAsignacion`); un Libre sin marco
+  // va con lo que él escribió, medido solo si el lector lo lee ENTERO.
+  const conMarco = entrenoDeAsignacion({ assignment, notacionesPorSesion, lineaPrevia });
+  const libreSinMarco = !conMarco && esLibre ? entrenoDelLibre(assignment, lineaPrevia) : null;
+  const entreno = conMarco ?? libreSinMarco;
 
   if (entreno) {
     // Las piezas de «Copiar» cuando el compositor las trajo; si no, las leídas.
     const piezas = compuesta !== undefined ? piezasDeAsignacion(assignment, compuesta) : entreno.piezas;
-    const unificado = unificarEntreno({ piezas, medir: medir?.(entreno.discipline) });
+    const medirAqui = libreSinMarco ? medirEntera : medir;
+    const unificado = unificarEntreno({ piezas, medir: medirAqui?.(entreno.discipline) });
 
     // Su notación arriba (lo que él copia, byte a byte) y debajo los pasos en
     // el texto de su «workout builder», que es lo que intervals.icu convierte
@@ -300,19 +327,19 @@ export function assignmentToIcuEvent(
       if (entreno.discipline !== "natacion" && piezas.some((p) => BAJO_TECHO.test(p.notacion ?? ""))) {
         evento.indoor = true;
       }
-      const segundos = segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
+      const segundos = planificados ?? segundosDeLosPasos(unificado.pasos) ?? meta.totalDurationSeconds;
       if (segundos && segundos > 0) evento.moving_time = segundos;
       return marcarEnRodillo(evento, assignment, opciones);
     }
   }
 
-  // Sin disciplina (fuerza, entrenos libres) o sin nada que componer: el texto
-  // que ya se venía mandando. En modo `library` porque la fecha la lleva el
+  // Sin disciplina de resistencia (fuerza, un Libre sin cabecera) o sin nada
+  // que componer: el texto que ya se venía mandando. En modo `library` porque la fecha la lleva el
   // propio evento.
   const texto = sessionToPlainText({ session: meta, mode: "library" }).trim();
   if (texto) evento.description = texto;
 
-  const seconds = meta.totalDurationSeconds;
+  const seconds = planificados ?? meta.totalDurationSeconds;
   if (seconds && seconds > 0) evento.moving_time = seconds;
 
   return marcarEnRodillo(evento, assignment, opciones);
