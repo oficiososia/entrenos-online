@@ -357,7 +357,9 @@ describe("calentamientoConTecnica", () => {
         }
       }
     }
-  });
+    // Exhaustivo: 1-4 s en solitario y por encima de los 5 s por defecto con la
+    // batería entera en paralelo (falló así dos veces el 26-oct-2026).
+  }, 30_000);
 
   it("si lo que no es técnica bajaría del piso, la técnica encoge; si no cabe nada, el de siempre", () => {
     const corto = calentamientoConTecnica({ calentamiento: 600, tecnica: PATADA })!;
