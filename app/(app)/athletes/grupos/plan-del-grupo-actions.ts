@@ -239,19 +239,28 @@ const cambiarSchema = z.object({
     )
     .nullable()
     .optional(),
+  /** A quién se le deja la técnica del grupo (`tecnica-por-atleta.ts`); null = a todos la suya. */
+  tecnicaComoElGrupo: z.array(UUID).max(200).nullable().optional(),
 });
 
 /**
  * Lo que el modal del hueco necesita para enseñar lo que le toca a cada
  * atleta del grupo mientras edita (lib/grupos/reparto-del-hueco.ts). Solo lee.
  */
-export async function nivelesDelHuecoAction(grupoId: string, workoutId: number | null): Promise<Resultado<DatosDeNiveles>> {
+export async function nivelesDelHuecoAction(
+  grupoId: string,
+  workoutId: number | null,
+  hueco: { fecha?: string | null; titulo?: string | null; disciplina?: string | null } = {},
+): Promise<Resultado<DatosDeNiveles>> {
   await requireUser();
   const g = UUID.safeParse(grupoId);
   const w = z.number().int().positive().nullable().safeParse(workoutId);
-  if (!g.success || !w.success) return { ok: false, error: "Petición no válida." };
+  const f = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().safeParse(hueco.fecha ?? null);
+  if (!g.success || !w.success || !f.success) return { ok: false, error: "Petición no válida." };
   const supabase = await createClient();
-  return leerNivelesDelHueco(supabase, g.data, w.data);
+  const titulo = typeof hueco.titulo === "string" ? hueco.titulo.slice(0, 2000) : null;
+  const disciplina = typeof hueco.disciplina === "string" ? hueco.disciplina.slice(0, 40) : null;
+  return leerNivelesDelHueco(supabase, g.data, w.data, { fecha: f.data, titulo, disciplina });
 }
 
 export async function cambiarHuecoAction(

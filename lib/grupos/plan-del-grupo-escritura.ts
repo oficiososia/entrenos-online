@@ -84,8 +84,12 @@ import {
   anotarSinMarcoEditado,
   anotarSinTipoSesion,
   anotarSinAjustesPorNivel,
+  anotarSinTecnicaComoElGrupo,
+  faltaLaTecnicaComoElGrupo,
   faltanLosAjustesPorNivel,
+  leerTecnicaComoElGrupo,
   sinAjustesPorNivel,
+  sinTecnicaComoElGrupo,
   faltaElTipoSesion,
   sinTipoSesion,
   cargarParaAplicar,
@@ -105,6 +109,11 @@ import { faltaElMarcoEditado, MENSAJE_MARCO_PENDIENTE } from "@/lib/workouts/mar
 import { tipoSeguroAlPoner } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { leerAjustesPorNivel, type AjustesPorNivel } from "./ajustes-por-nivel";
+import { textoDeLosCambios } from "./tecnica-por-atleta";
+
+/** Dejar a un atleta con la técnica del grupo sin su columna: lo que falta, dicho. */
+export const MENSAJE_FALTA_TECNICA_COMO_EL_GRUPO =
+  "Para dejarle a un atleta la técnica del grupo falta aplicar la migración 20261026220000_tecnica_como_el_grupo_en_huecos.";
 
 /** Guardar un ajuste por nivel sin su columna: lo que falta, dicho. */
 export const MENSAJE_FALTAN_AJUSTES_POR_NIVEL =
@@ -561,6 +570,8 @@ export interface CambiosDeHueco {
   zona?: string | null;
   /** Lo corregido a cada nivel (`ajustes-por-nivel.ts`); null = quitarlos todos. */
   ajustesPorNivel?: AjustesPorNivel | null;
+  /** A quién se le deja la técnica del grupo tal cual (`tecnica-por-atleta.ts`); null = a todos la suya. */
+  tecnicaComoElGrupo?: readonly string[] | null;
 }
 
 const DISCIPLINAS_DEL_HUECO = new Set(["natacion", "ciclismo", "carrera", "gimnasio"]);
@@ -629,6 +640,10 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
     if (sinAjustesPorNivel(supabase)) return { ok: false, error: MENSAJE_FALTAN_AJUSTES_POR_NIVEL };
     patch.ajustes_por_nivel = leerAjustesPorNivel(c.ajustesPorNivel);
   }
+  if (c.tecnicaComoElGrupo !== undefined) {
+    if (sinTecnicaComoElGrupo(supabase)) return { ok: false, error: MENSAJE_FALTA_TECNICA_COMO_EL_GRUPO };
+    patch.tecnica_como_el_grupo = leerTecnicaComoElGrupo(c.tecnicaComoElGrupo);
+  }
   if (c.marcoEditado !== undefined) {
     if (c.marcoEditado != null && !marcoEditadoSchema.safeParse(c.marcoEditado).success) return { ok: false, error: "Marco no válido." };
     if (!sinMarcoEditado(supabase)) patch.marco_editado = c.marcoEditado;
@@ -663,6 +678,10 @@ export async function cambiarHueco(supabase: SupabaseLike, slotId: string, c: Ca
   if ("ajustes_por_nivel" in patch && faltanLosAjustesPorNivel(res.error)) {
     anotarSinAjustesPorNivel(supabase);
     return { ok: false, error: MENSAJE_FALTAN_AJUSTES_POR_NIVEL };
+  }
+  if ("tecnica_como_el_grupo" in patch && faltaLaTecnicaComoElGrupo(res.error)) {
+    anotarSinTecnicaComoElGrupo(supabase);
+    return { ok: false, error: MENSAJE_FALTA_TECNICA_COMO_EL_GRUPO };
   }
   if (llevaDuracion && faltaLaDuracionPedida(res.error)) {
     anotarSinDuracionPedida(supabase);
@@ -725,6 +744,8 @@ export interface AccionVista {
   diferencias?: DiferenciaDeDosis[];
   /** Una sesión «por lesión»: lo del grupo y lo adaptado, y lo que decidió. */
   porLesion?: VistaPorLesion;
+  /** Su técnica en el nado del grupo («PMD → PUÑOS (agarre / codo caído)»); ausente = la del grupo. */
+  tecnica?: string;
 }
 
 /** Lo que pinta la fila «por lesión: …» de la vista previa. */
@@ -769,6 +790,8 @@ function planificar(
     fases: datos.fases,
     nombresDeFamilias: datos.nombresDeFamilias,
     decisionesPorLesion: porLesion,
+    tecnicaDelGrupoEn: datos.tecnicaDelGrupoEn,
+    textosDeNatacion: datos.textosDeNatacion,
   });
 }
 
@@ -846,7 +869,16 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
       .map((a): AccionVista => {
         const base = { tipo: a.tipo, huecoId: a.huecoId, fechaDelGrupo: a.fechaDelGrupo };
         if (a.tipo === "crear") {
-          return { ...base, fecha: a.fecha, titulo: nombre(a.entreno.workoutId, a.entreno.titulo), antes: null, aviso: a.aviso, movido: a.movidoA != null, porque: null };
+          return {
+            ...base,
+            fecha: a.fecha,
+            titulo: nombre(a.entreno.workoutId, a.entreno.titulo),
+            antes: null,
+            aviso: a.aviso,
+            movido: a.movidoA != null,
+            porque: null,
+            ...(a.tecnica ? { tecnica: textoDeLosCambios(a.tecnica) } : {}),
+          };
         }
         if (a.tipo === "reemplazar") {
           return {
@@ -857,6 +889,7 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
             aviso: a.aviso,
             movido: a.movidoA != null,
             porque: a.adoptado ? "Adoptas lo del grupo" : null,
+            ...(a.tecnica ? { tecnica: textoDeLosCambios(a.tecnica) } : {}),
           };
         }
         if (a.tipo === "quitar") {

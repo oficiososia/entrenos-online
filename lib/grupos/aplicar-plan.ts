@@ -65,7 +65,10 @@ import { conCabecera } from "@/lib/periodization/disciplina-del-libre";
 import { shiftIso } from "@/lib/periodization/utils";
 import { mismoMarco, type MarcoEditado } from "@/lib/workouts/marco-editado";
 
+import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
+
 import { elegirDiaDelHueco, nombreDelDia, type SesionDeLaSemana } from "./dia-del-hueco";
+import { adaptarTecnicaDelNado, carenciasParaElAtleta, semillaDeLaTecnica, type CambioDeTecnica, type TecnicaAdaptada } from "./tecnica-por-atleta";
 import {
   ajusteDeSemana,
   resolverHueco,
@@ -143,6 +146,8 @@ export interface AtletaParaAplicar {
   carrerasIds?: readonly string[];
   /** Sus lesiones con etapas (las que no son de alta) y sus días de piscina. Ausente = ninguna. */
   gestion?: GestionDeLesiones;
+  /** Su técnica de natación (`athletes.tecnica_natacion`): sus ejercicios en los nados del grupo. Ausente = ninguna. */
+  tecnica?: TecnicaNatacion | null;
 }
 
 /** Lo que «Aplicar» necesita de sus lesiones. */
@@ -193,6 +198,13 @@ export interface EntradaAplicar {
   decisionesPorLesion?: ReadonlyMap<string, DecisionPorLesion>;
   /** Nombres de sus familias (para el porqué de la escalera de vuelta). */
   nombresDeFamilias?: ReadonlyMap<string, string>;
+  /**
+   * La técnica que rige en el grupo un día (la del mesociclo, o la del grupo):
+   * la de un atleta sin carencia declarada (`tecnica-por-atleta.ts`). Ausente = ninguna.
+   */
+  tecnicaDelGrupoEn?: (fecha: string) => TecnicaNatacion | null;
+  /** El texto (su notación) de los entrenos de natación que pueden tocar, por workoutId: lo que se adapta. */
+  textosDeNatacion?: ReadonlyMap<number, string>;
 }
 
 /* -------------------------------------------------------------------------- */
@@ -217,6 +229,8 @@ export type AccionDeAplicar =
       fecha: string;
       weekStart: string;
       entreno: EntrenoResuelto;
+      /** Su técnica: los ejercicios del nado del grupo cambiados a su carencia (ausente = el del grupo tal cual). */
+      tecnica?: CambioDeTecnica[];
       revision: number;
       /** La duración pedida del hueco → `planned_duration_s` (null = no la dijo). */
       duracionS: number | null;
@@ -237,6 +251,7 @@ export type AccionDeAplicar =
       weekStart: string;
       antes: { fecha: string; workoutId: number | null; titulo: string | null };
       entreno: EntrenoResuelto;
+      tecnica?: CambioDeTecnica[];
       revision: number;
       duracionS: number | null;
       distanciaM: number | null;
@@ -598,17 +613,17 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
 
     // 4 · El entreno a su nivel (D1) con su semana (D7).
     const sg = semanaDelGrupo.get(h.weekStart);
-    const entreno = entrenoConCabecera(
-      resolverHueco({
-        hueco: h,
-        index: e.index,
-        niveles: e.niveles,
-        nivelDelAtleta: atleta.niveles[h.disciplina] ?? null,
-        nivelPorDefecto: atleta.nivelPorDefecto,
-        ajuste: ajusteDeSemana(sg?.descarga ?? false, sa.descarga),
-      }),
-      h.disciplina,
-    );
+    const resuelto = resolverHueco({
+      hueco: h,
+      index: e.index,
+      niveles: e.niveles,
+      nivelDelAtleta: atleta.niveles[h.disciplina] ?? null,
+      nivelPorDefecto: atleta.nivelPorDefecto,
+      ajuste: ajusteDeSemana(sg?.descarga ?? false, sa.descarga),
+    });
+    // Su técnica en un nado del grupo: la misma sesión con los ejercicios de SU carencia (o la del grupo).
+    const tecnica = h.disciplina === "natacion" ? tecnicaEnElNado(e, atleta, h, resuelto) : null;
+    const entreno = entrenoConCabecera(tecnica ? { ...resuelto, workoutId: null, titulo: tecnica.texto } : resuelto, h.disciplina);
 
     // 5 · Su día (D8).
     const finDeSemana = shiftIso(h.weekStart, 6);
@@ -687,7 +702,21 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
         adoptado,
       });
     } else if (!actual) {
-      acciones.push({ ...base, tipo: "crear", fecha, weekStart: h.weekStart, entreno, revision: h.revision, duracionS, distanciaM, marcoEditado, hora, aviso, movidoA });
+      acciones.push({
+        ...base,
+        tipo: "crear",
+        fecha,
+        weekStart: h.weekStart,
+        entreno,
+        ...(tecnica ? { tecnica: tecnica.cambios } : {}),
+        revision: h.revision,
+        duracionS,
+        distanciaM,
+        marcoEditado,
+        hora,
+        aviso,
+        movidoA,
+      });
     } else {
       const igual =
         !adoptado &&
@@ -717,6 +746,7 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
           weekStart: h.weekStart,
           antes: { fecha: actual.fecha, workoutId: actual.workoutId, titulo: actual.titulo },
           entreno,
+          ...(tecnica ? { tecnica: tecnica.cambios } : {}),
           revision: h.revision,
           duracionS,
           distanciaM,
@@ -754,6 +784,26 @@ export function planificarAtleta(e: EntradaAplicar, atleta: AtletaParaAplicar): 
     resumen: resumir(acciones),
     escribe: acciones.some(escribeAlgo),
   };
+}
+
+/**
+ * Su técnica en el nado de UN hueco (null = nada que adaptar, o el entrenador se
+ * lo dejó como el grupo): la regla de `tecnica-por-atleta.ts`, la misma que
+ * enseña la tabla «Niveles» del modal.
+ */
+function tecnicaEnElNado(
+  e: EntradaAplicar,
+  atleta: AtletaParaAplicar,
+  h: HuecoDelGrupo,
+  r: EntrenoResuelto,
+): TecnicaAdaptada | null {
+  if ((h.tecnicaComoElGrupo ?? []).includes(atleta.athleteId)) return null;
+  const texto = r.workoutId == null ? r.titulo : (e.textosDeNatacion?.get(r.workoutId) ?? null);
+  if (!texto) return null;
+  const fecha = fechaDelHueco(h);
+  const carencias = carenciasParaElAtleta(atleta.tecnica ?? null, e.tecnicaDelGrupoEn?.(fecha) ?? null);
+  const a = adaptarTecnicaDelNado(texto, carencias, semillaDeLaTecnica(atleta.athleteId, fecha));
+  return a.cambios.length > 0 ? a : null;
 }
 
 /** La adaptación por lesión de UN hueco para UN atleta (null = la lesión no lo cambia). */

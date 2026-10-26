@@ -155,6 +155,14 @@ function Editor({
   const cambia = (p: Partial<BorradorDelHueco>) => setB((x) => ({ ...x, ...p }));
   const ajustarNivel = (n: number, a: AjusteDeNivel | null) =>
     setB((x) => ({ ...x, ajustesPorNivel: conAjusteDelNivel(x.ajustesPorNivel, n, a) }));
+  // Su técnica o la del grupo, por atleta (`tecnica-por-atleta.ts`): entra en el borrador y se guarda con el hueco.
+  const alternarTecnica = (athleteId: string) =>
+    setB((x) => {
+      const ya = new Set(x.tecnicaComoElGrupo ?? []);
+      if (ya.has(athleteId)) ya.delete(athleteId);
+      else ya.add(athleteId);
+      return { ...x, tecnicaComoElGrupo: ya.size > 0 ? [...ya] : null };
+    });
   const marco = useMarcoDelEditor(hueco.marcoEditado ?? null);
 
   // Los niveles: UNA lectura, la de la escalera del entreno guardado (en el
@@ -163,7 +171,7 @@ function Editor({
   const workoutGuardado = original.workoutId;
   React.useEffect(() => {
     let vivo = true;
-    nivelesDelHuecoAction(grupoId, workoutGuardado)
+    nivelesDelHuecoAction(grupoId, workoutGuardado, { fecha: original.fecha, titulo: original.titulo, disciplina: original.disciplina })
       .then((r) => {
         if (!vivo) return;
         if (r.ok) {
@@ -175,7 +183,7 @@ function Editor({
     return () => {
       vivo = false;
     };
-  }, [grupoId, workoutGuardado]);
+  }, [grupoId, workoutGuardado, original.fecha, original.titulo, original.disciplina]);
 
   const van = React.useMemo(() => new Map(carreras.map((c) => [c.id, c.van] as const)), [carreras]);
   const reparto = React.useMemo(() => (datos ? repartoDelHueco(b, datos, van) : null), [b, datos, van]);
@@ -574,6 +582,25 @@ function Editor({
                           <EntrenoPorBloquesDeTexto texto={f.sesion} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
                           {f.peldano ? <span className="block font-mono text-[10px] text-muted-foreground">{f.peldano}</span> : null}
                           {f.nota ? <span className="block text-[10px] text-amber-700 dark:text-amber-300">{f.nota}</span> : null}
+                          {f.tecnica ? (
+                            <span data-tecnica-del-atleta className="mt-0.5 flex flex-wrap items-center gap-x-2">
+                              <span className={cn("font-mono text-[10px]", f.tecnica.comoElGrupo ? "text-muted-foreground line-through" : "text-violet-700 dark:text-violet-300")}>
+                                {f.tecnica.cambios}
+                              </span>
+                              <button
+                                type="button"
+                                aria-pressed={f.tecnica.comoElGrupo}
+                                aria-label={f.tecnica.comoElGrupo ? `Su técnica (${f.nombre})` : `Técnica del grupo (${f.nombre})`}
+                                className="-my-1 inline-flex min-h-11 items-center rounded px-1 text-[11px] underline decoration-dotted hover:bg-muted"
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  alternarTecnica(f.athleteId);
+                                }}
+                              >
+                                {f.tecnica.comoElGrupo ? "Su técnica" : "Como el grupo"}
+                              </button>
+                            </span>
+                          ) : null}
                         </TableCell>
                         <TableCell className="px-2 py-1.5 text-right align-top font-mono tabular-nums">
                           {f.duracionS ? relojLargo(f.duracionS) : "—"}
