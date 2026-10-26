@@ -17,7 +17,9 @@ import "server-only";
  * 20261013100000); sin ella, se avisa y no pasa nada más.
  *
  * Lo llaman la traída (`app/api/intervals-icu/sync/route.ts`) y el detalle de
- * la actividad (`app/(app)/actividades/[id]/page.tsx`).
+ * la actividad (`app/(app)/actividades/[id]/page.tsx`); en entrenos-online,
+ * también la traída sin sesión (cron y «traer al momento», que guarda por su
+ * RPC con secreto: `pedirDetalleIcu`).
  */
 
 import { icuGet } from "@/lib/intervals/http";
@@ -99,6 +101,44 @@ export type ResultadoDetalleIcu =
   | { ok: true; streams: boolean; vueltas: boolean }
   | { ok: false; motivo: "sin-migracion" | "api" | "base"; mensaje: string };
 
+/** Lo pedido del detalle de UNA actividad, sin guardar. */
+export type DetallePedidoIcu =
+  | { ok: true; streams: StreamsCompactos | null; vueltas: Array<Record<string, unknown>> | null }
+  | { ok: false; mensaje: string };
+
+/**
+ * PIDE streams e intervalos de UNA actividad (dos llamadas a su API, en
+ * paralelo) y los deja en la forma común, sin guardar. La usan `traerDetalleIcu`
+ * (con sesión) y la traída sin sesión (`traida-automatica.ts`), que guarda por
+ * su RPC con secreto.
+ */
+export async function pedirDetalleIcu(input: {
+  icuActivityId: string;
+  credential: IcuCredential;
+  fetchImpl?: typeof fetch;
+}): Promise<DetallePedidoIcu> {
+  const { icuActivityId, credential, fetchImpl } = input;
+  const id = encodeURIComponent(icuActivityId);
+
+  const [rs, ri] = await Promise.all([
+    icuGet<StreamIcu[]>(`/api/v1/activity/${id}/streams?types=${TIPOS_STREAM.join(",")}`, credential, fetchImpl),
+    icuGet<{ icu_intervals?: IntervaloIcu[] }>(`/api/v1/activity/${id}/intervals`, credential, fetchImpl),
+  ]);
+  if (!rs.ok && !ri.ok) return { ok: false, mensaje: rs.message };
+
+  const streams = rs.ok && Array.isArray(rs.data) ? compactarStreamsIcu(rs.data) : null;
+  const vueltas =
+    ri.ok && Array.isArray(ri.data?.icu_intervals) && ri.data.icu_intervals.length > 0
+      ? intervalosComoVueltas(ri.data.icu_intervals)
+      : null;
+  return { ok: true, streams, vueltas };
+}
+
+/** El pico de potencia de unos streams (W), o 0 si no hay potencia. Pura. */
+export function picoDeVatios(streams: StreamsCompactos | null): number {
+  return streams?.watts?.reduce((m: number, w) => (w != null && Number.isFinite(w) && w > m ? w : m), 0) ?? 0;
+}
+
 /**
  * Trae streams e intervalos de UNA actividad de intervals.icu y los guarda en
  * su detalle (sin tocar las zonas, que se guardan al traer la actividad). El
@@ -111,20 +151,11 @@ export async function traerDetalleIcu(input: {
   credential: IcuCredential;
   fetchImpl?: typeof fetch;
 }): Promise<ResultadoDetalleIcu> {
-  const { supabase, icuActivityId, credential, fetchImpl } = input;
-  const id = encodeURIComponent(icuActivityId);
+  const { supabase, icuActivityId } = input;
 
-  const [rs, ri] = await Promise.all([
-    icuGet<StreamIcu[]>(`/api/v1/activity/${id}/streams?types=${TIPOS_STREAM.join(",")}`, credential, fetchImpl),
-    icuGet<{ icu_intervals?: IntervaloIcu[] }>(`/api/v1/activity/${id}/intervals`, credential, fetchImpl),
-  ]);
-  if (!rs.ok && !ri.ok) return { ok: false, motivo: "api", mensaje: rs.message };
-
-  const streams = rs.ok && Array.isArray(rs.data) ? compactarStreamsIcu(rs.data) : null;
-  const vueltas =
-    ri.ok && Array.isArray(ri.data?.icu_intervals) && ri.data.icu_intervals.length > 0
-      ? intervalosComoVueltas(ri.data.icu_intervals)
-      : null;
+  const pedido = await pedirDetalleIcu(input);
+  if (!pedido.ok) return { ok: false, motivo: "api", mensaje: pedido.mensaje };
+  const { streams, vueltas } = pedido;
 
   const fila: TablesInsert<"intervals_activity_details"> = { activity_id: icuActivityId, updated_at: new Date().toISOString() };
   if (streams) fila.streams = streams as unknown as Json;
@@ -139,7 +170,7 @@ export async function traerDetalleIcu(input: {
     return { ok: false, motivo: "base", mensaje: error.message };
   }
 
-  const pico = streams?.watts?.reduce((m, w) => (Number.isFinite(w) && w > m ? w : m), 0) ?? 0;
+  const pico = picoDeVatios(streams);
   if (pico > 0) {
     const { error: e2 } = await supabase
       .from("intervals_activities")

@@ -23,7 +23,12 @@ import "server-only";
  *    `TSS_RESPALDO_CARGA_INTERVALS`): el recálculo con NUESTROS umbrales
  *    (`backfillTssForAthlete`) lee umbrales por la RLS y aquí no se puede. Se
  *    hace al pulsar «Traer actividades» o «Recalcular TSS».
- *  · **Sin streams**: el detalle pesado lo trae el botón.
+ *  · **El detalle, solo de carreras y bicis** (26-oct): sus streams y vueltas
+ *    (`pedirDetalleIcu`, dos llamadas a su API por actividad, como mucho
+ *    `DETALLE_SIN_SESION_POR_ATLETA` por pasada y solo de las que aún no los
+ *    tienen) por la RPC `icu_traida_detalle` (migración 20261026160000). De
+ *    ahí salen los picos de ritmo y la MMP, igual que de lo que trae el botón.
+ *    Sin la migración, no se piden.
  *
  * La credencial es la clave del entrenador (`INTERVALS_ICU_API_KEY`): sin
  * sesión no se puede leer el token OAuth de cada atleta (su RPC comprueba
@@ -41,11 +46,84 @@ import type { Database, Json } from "@/lib/database.types";
 import { deActividadIcu, fetchIcuActivities, type IcuActividadTraida, type RawIcuActivity } from "@/lib/intervals/activities";
 import type { IcuCredential } from "@/lib/intervals/auth";
 import { icuGet } from "@/lib/intervals/http";
+import { pedirDetalleIcu, picoDeVatios } from "@/lib/intervals/detalle";
+import { sportToDiscipline } from "@/lib/actividades/discipline";
 import { emparejarPendientes, puertoSinSesion } from "@/lib/intervals/emparejado-automatico";
 import { esDeStrava, ventanaDeDias } from "@/lib/intervals/traer-actividades";
 
 /** El cliente sin sesión (anon): solo llama a las RPC con secreto. */
 type ClienteSinSesion = Pick<SupabaseClient<Database>, "rpc">;
+
+/** Actividades por atleta y pasada a las que, como mucho, se les pide el detalle. */
+export const DETALLE_SIN_SESION_POR_ATLETA = 10;
+/** Los deportes cuyo detalle da picos: el ritmo (carrera) y la potencia (bici). */
+const DISCIPLINAS_CON_PICOS = new Set(["carrera", "ciclismo"]);
+
+/** ¿El error es que la función de la migración aún no existe? Pura. */
+function faltaFuncion(error: { code?: string | null; message?: string | null }, nombre: string): boolean {
+  return error.code === "PGRST202" || error.code === "42883" || (error.message ?? "").includes(nombre);
+}
+
+/** De lo traído, las carreras y bicis, de la más reciente a la más vieja. Pura. */
+export function idsConPicos(traidas: readonly IcuActividadTraida[]): string[] {
+  return traidas
+    .filter((t) => DISCIPLINAS_CON_PICOS.has(sportToDiscipline(t.fila.type) ?? ""))
+    .sort((a, b) => b.fila.start_date_local.localeCompare(a.fila.start_date_local))
+    .map((t) => t.fila.id);
+}
+
+/**
+ * El detalle (streams y vueltas) de las carreras y bicis traídas que aún no lo
+ * tienen, por la RPC con secreto. Devuelve a cuántas se les guardó. Nunca lanza;
+ * sin la migración no pide nada a su API.
+ */
+export async function detalleSinSesion(input: {
+  supabase: ClienteSinSesion;
+  secreto: string;
+  athleteId: string;
+  traidas: readonly IcuActividadTraida[];
+  credential: IcuCredential;
+  fetchImpl?: typeof fetch;
+}): Promise<number> {
+  const candidatas = idsConPicos(input.traidas);
+  if (candidatas.length === 0) return 0;
+  try {
+    const sin = await input.supabase.rpc("icu_traida_sin_streams", {
+      p_secret: input.secreto,
+      p_athlete_id: input.athleteId,
+      p_ids: candidatas,
+    });
+    if (sin.error) {
+      if (!faltaFuncion(sin.error, "icu_traida_sin_streams")) console.error("[icu.traida] sin streams", sin.error.message);
+      return 0;
+    }
+    const faltan = new Set((Array.isArray(sin.data) ? sin.data : []) as string[]);
+    const pendientes = candidatas.filter((id) => faltan.has(id)).slice(0, DETALLE_SIN_SESION_POR_ATLETA);
+    let guardadas = 0;
+    for (const id of pendientes) {
+      const d = await pedirDetalleIcu({ icuActivityId: id, credential: input.credential, fetchImpl: input.fetchImpl });
+      if (!d.ok || (!d.streams && !d.vueltas)) continue;
+      const pico = picoDeVatios(d.streams);
+      const g = await input.supabase.rpc("icu_traida_detalle", {
+        p_secret: input.secreto,
+        p_athlete_id: input.athleteId,
+        p_activity_id: id,
+        p_streams: (d.streams ?? null) as unknown as Json,
+        p_laps: (d.vueltas ?? null) as unknown as Json,
+        p_max_watts: pico > 0 ? Math.round(pico) : undefined,
+      });
+      if (g.error) {
+        console.error("[icu.traida] detalle", id, g.error.message);
+        continue;
+      }
+      if (g.data === true) guardadas++;
+    }
+    return guardadas;
+  } catch (e) {
+    console.error("[icu.traida] detalle", e instanceof Error ? e.message : "error");
+    return 0;
+  }
+}
 
 /** Días hacia atrás del cron: cubre un fin de semana sin traer y una corrección tardía. */
 export const DIAS_DEL_CRON = 7;
@@ -85,6 +163,8 @@ export type ResultadoDelAtleta =
       guardadas: number;
       /** Los ids de intervals.icu de lo guardado (lo de Strava no está). */
       ids: string[];
+      /** Carreras y bicis a las que se les guardó el detalle (streams) en esta pasada. */
+      conDetalle: number;
     }
   | { athleteId: string; ok: false; motivo: string };
 
@@ -117,6 +197,8 @@ export async function traerDelAtletaSinSesion(input: {
   dias?: number;
   hoy?: Date;
   fetchImpl?: typeof fetch;
+  /** Pedir el detalle de carreras y bicis (sí por defecto). */
+  conDetalle?: boolean;
 }): Promise<ResultadoDelAtleta> {
   const { athleteId } = input;
   try {
@@ -133,6 +215,17 @@ export async function traerDelAtletaSinSesion(input: {
     const propias = traida.data.filter((t) => !esDeStrava(t));
     const g = await guardar(input.supabase, input.secreto, athleteId, propias);
     if (!g.ok) return { athleteId, ok: false, motivo: g.motivo };
+    const conDetalle =
+      input.conDetalle === false
+        ? 0
+        : await detalleSinSesion({
+            supabase: input.supabase,
+            secreto: input.secreto,
+            athleteId,
+            traidas: propias,
+            credential: input.credential,
+            fetchImpl: input.fetchImpl,
+          });
     return {
       athleteId,
       ok: true,
@@ -140,6 +233,7 @@ export async function traerDelAtletaSinSesion(input: {
       deStrava: traida.data.length - propias.length,
       guardadas: g.guardadas,
       ids: propias.map((t) => t.fila.id),
+      conDetalle,
     };
   } catch (e) {
     return { athleteId, ok: false, motivo: e instanceof Error ? e.message : "error desconocido" };

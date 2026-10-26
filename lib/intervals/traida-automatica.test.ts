@@ -2,7 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import {
   actividadesDelWebhook,
+  detalleSinSesion,
   filasParaGuardar,
+  idsConPicos,
   pasadaDelCron,
   procesarWebhook,
   secretoValido,
@@ -133,7 +135,7 @@ describe("traerDelAtletaSinSesion", () => {
       hoy: HOY,
       fetchImpl: api({ i9: [raw("i1"), raw("i2", { source: "STRAVA" })] }),
     });
-    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"] });
+    expect(r).toEqual({ athleteId: "a1", ok: true, recibidas: 2, deStrava: 1, guardadas: 1, ids: ["i1"], conDetalle: 0 });
     const g = llamadas.find((l) => l.fn === "icu_traida_guardar")!;
     expect(g.args.p_athlete_id).toBe("a1");
     expect((g.args.p_filas as Array<{ id: string }>).map((f) => f.id)).toEqual(["i1"]);
@@ -243,5 +245,84 @@ describe("procesarWebhook", () => {
     await procesarWebhook({ supabase, secreto: SECRETO, credential: CLAVE, cuerpo });
     const ids = llamadas.filter((l) => l.fn === "icu_traida_guardar").map((l) => (l.args.p_filas as Array<{ id: string }>)[0].id);
     expect(ids).toEqual(["i100", "i100"]);
+  });
+});
+
+describe("detalleSinSesion (los streams de carreras y bicis, para los picos)", () => {
+  const traida = (id: string, type: string, dia: string) =>
+    deActividadIcu(raw(id, { type, start_date_local: `${dia}T07:00:00` }), "a1")!;
+
+  function base(opts: { sinFuncion?: boolean; conStreams?: string[] } = {}) {
+    const llamadas: Llamada[] = [];
+    const rpc = async (fn: string, args: Record<string, unknown>) => {
+      llamadas.push({ fn, args });
+      if (fn === "icu_traida_sin_streams") {
+        if (opts.sinFuncion) return { data: null, error: { code: "PGRST202", message: "Could not find the function public.icu_traida_sin_streams" } };
+        return { data: (args.p_ids as string[]).filter((id) => !(opts.conStreams ?? []).includes(id)), error: null };
+      }
+      if (fn === "icu_traida_detalle") return { data: true, error: null };
+      return { data: null, error: { message: `rpc desconocida ${fn}` } };
+    };
+    return { supabase: { rpc } as never, llamadas };
+  }
+
+  const pedidas: string[] = [];
+  const apiDetalle = (async (url: string | URL) => {
+    const u = String(url);
+    pedidas.push(u);
+    if (u.includes("/streams")) {
+      return new Response(
+        JSON.stringify([
+          { type: "time", data: [0, 1, 2, 3] },
+          { type: "velocity_smooth", data: [3, 3, 3, 3] },
+          { type: "watts", data: [100, 250, 200, 150] },
+        ]),
+        { status: 200 },
+      );
+    }
+    return new Response(JSON.stringify({ icu_intervals: [] }), { status: 200 });
+  }) as typeof fetch;
+
+  beforeEach(() => {
+    pedidas.length = 0;
+  });
+
+  it("pide streams e intervalos SOLO de carreras y bicis sin streams, y los guarda por la RPC", async () => {
+    const { supabase, llamadas } = base({ conStreams: ["i2"] });
+    const n = await detalleSinSesion({
+      supabase,
+      secreto: SECRETO,
+      athleteId: "a1",
+      credential: CLAVE,
+      fetchImpl: apiDetalle,
+      traidas: [traida("i1", "Run", "2026-10-26"), traida("i2", "Ride", "2026-10-25"), traida("i3", "Swim", "2026-10-24")],
+    });
+    expect(n).toBe(1);
+    // Dos llamadas por actividad (streams + intervalos), y solo de i1.
+    expect(pedidas).toHaveLength(2);
+    expect(pedidas.every((u) => u.includes("/activity/i1/"))).toBe(true);
+    const g = llamadas.find((l) => l.fn === "icu_traida_detalle")!;
+    expect(g.args).toMatchObject({ p_secret: SECRETO, p_athlete_id: "a1", p_activity_id: "i1", p_max_watts: 250 });
+    expect(llamadas.find((l) => l.fn === "icu_traida_sin_streams")!.args.p_ids).toEqual(["i1", "i2"]);
+  });
+
+  it("sin la migración no gasta ni una llamada a su API", async () => {
+    const { supabase } = base({ sinFuncion: true });
+    const n = await detalleSinSesion({
+      supabase,
+      secreto: SECRETO,
+      athleteId: "a1",
+      credential: CLAVE,
+      fetchImpl: apiDetalle,
+      traidas: [traida("i1", "Run", "2026-10-26")],
+    });
+    expect(n).toBe(0);
+    expect(pedidas).toHaveLength(0);
+  });
+
+  it("idsConPicos: carreras y bicis, de la más reciente a la más vieja", () => {
+    expect(
+      idsConPicos([traida("a", "Run", "2026-10-20"), traida("b", "Swim", "2026-10-26"), traida("c", "VirtualRide", "2026-10-25")]),
+    ).toEqual(["c", "a"]);
   });
 });

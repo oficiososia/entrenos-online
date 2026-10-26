@@ -5369,6 +5369,17 @@ export type Database = {
           icu_athlete_id: string
         }[]
       }
+      icu_traida_detalle: {
+        Args: {
+          p_activity_id: string
+          p_athlete_id: string
+          p_laps: Json
+          p_max_watts?: number
+          p_secret: string
+          p_streams: Json
+        }
+        Returns: boolean
+      }
       icu_traida_guardar: {
         Args: {
           p_athlete_id: string
@@ -5381,6 +5392,10 @@ export type Database = {
       icu_traida_resolver: {
         Args: { p_icu_athlete_id: string; p_secret: string }
         Returns: string
+      }
+      icu_traida_sin_streams: {
+        Args: { p_athlete_id: string; p_ids: string[]; p_secret: string }
+        Returns: string[]
       }
       icu_traida_turno: {
         Args: { p_secret: string; p_segundos: number; p_soltar?: boolean }
