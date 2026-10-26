@@ -63,3 +63,24 @@ export function partirLibre(texto: string): { cabecera: string | null; cuerpo: s
   const sep = salto[0];
   return { cabecera, cuerpo: texto.slice(salto.index + sep.length), volver: (c) => `${cabecera}${sep}${c}` };
 }
+
+/**
+ * El deporte de una asignación LIBRE: el que trae la propia asignación si lo
+ * trae (`discipline`: el hueco del grupo aplicado sin cabecera le pasa el suyo,
+ * rama fix/pantalla-y-aplicar) y, si no, el de su cabecera
+ * (`disciplinaDelLibre`). La propia manda: es un dato; la cabecera es texto.
+ * Un valor propio que no es un deporte conocido no cuenta y cae a la cabecera.
+ *
+ * La usan la disciplina de una asignación para rodillo e intervals.icu
+ * (`disciplinaDeAsignacion`, `lib/publish/sesion-para-pegar.ts`) y las piezas
+ * del Libre que se publican (`lib/publish/piezas-de-asignacion.ts`).
+ */
+export function disciplinaDeUnLibre(a: {
+  discipline?: string | null;
+  custom_description: string | null | undefined;
+}): DisciplineCode | "gimnasio" | null {
+  const propia = (a.discipline ?? "").trim().toLocaleLowerCase("es");
+  if (propia === "gimnasio" || propia === "fuerza") return "gimnasio";
+  if (Object.hasOwn(ETIQUETA_DEL_LIBRE, propia)) return propia as DisciplineCode;
+  return disciplinaDelLibre(a.custom_description);
+}

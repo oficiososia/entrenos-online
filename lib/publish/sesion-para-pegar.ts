@@ -44,7 +44,7 @@ import { entrenoDeAsignacion } from "@/lib/publish/piezas-de-asignacion";
 import { esPrimeraSesionDeNado, type AsignacionParaGomas } from "@/lib/publish/linea-de-gomas";
 import { estructuraServida, prescripcionServida } from "@/lib/workouts/assignment-prescription";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
-import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
+import { disciplinaDeUnLibre } from "@/lib/periodization/disciplina-del-libre";
 import { lineasLimpias, piezasDelMarco } from "@/lib/workouts/marco-editado";
 import { principalConMarco } from "@/lib/workouts/marco-del-entreno";
 import { ordenarSesionesDelDia } from "@/lib/periodization/vista-semanas";
@@ -179,15 +179,16 @@ export function piezasDeAsignacion(a: AssignmentRow, partes: PartesCompuestas | 
 }
 
 /**
- * La disciplina de una asignación para la marca de rodillo: la del entreno o,
- * en un Libre, la de su cabecera («Bici · …», `disciplinaDelLibre`: lo que
- * entra de TrainingPeaks). La MISMA para «Copiar» y para el evento de
- * intervals.icu (`icu-payload.ts`).
+ * La disciplina de una asignación: la del entreno o, en un Libre, la suya
+ * propia o la de su cabecera («Ciclismo · …», `disciplinaDeUnLibre`: lo que
+ * entra de TrainingPeaks). `"gimnasio"` para la fuerza. La MISMA para la marca
+ * de rodillo de «Copiar» y para el tipo del evento de intervals.icu
+ * (`icu-payload.ts`).
  */
 export function disciplinaDeAsignacion(a: AssignmentRow): string | null {
   return (
     buildExportSessionFromAssignment(a, null, null)?.disciplineCode ||
-    disciplinaDelLibre(a.custom_description) ||
+    disciplinaDeUnLibre(a) ||
     a.workout?.block?.disc_code ||
     null
   );

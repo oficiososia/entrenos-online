@@ -30,7 +30,7 @@ import type { QuienLeeLesiones } from "@/lib/athletes/injuries-queries";
 import { biciEnRodilloDeLasFechas } from "@/lib/publish/bici-en-rodillo-queries";
 import { componerSesionConCliente } from "@/lib/publish/componer-sesion-core";
 import { weekToIcuEvents, type IcuEvent } from "@/lib/publish/icu-payload";
-import { medirNotacion } from "@/lib/publish/medir-notacion";
+import { medirNotacion, medirNotacionEntera } from "@/lib/publish/medir-notacion";
 import { entradasDelCompositor, type PartesCompuestas } from "@/lib/publish/sesion-para-pegar";
 import type { EstadoEnIcu } from "@/lib/publish/estado-en-icu";
 import type { AssignmentRow } from "@/lib/periodization/queries";
@@ -98,7 +98,7 @@ export async function eventosDeLaSemana(
     nombreDeFase,
     // Las piezas de las sesiones compuestas (fuerza, sesiones de varios
     // segmentos) se miden en servidor: sus calentamientos son texto suelto.
-    { partes, medir: medirNotacion, delDia: asignaciones, biciEnRodillo },
+    { partes, medir: medirNotacion, medirEntera: medirNotacionEntera, delDia: asignaciones, biciEnRodillo },
   );
   return { events, fallidas };
 }
