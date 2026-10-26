@@ -74,6 +74,8 @@ function clienteFalso(opts: {
   tp?: Array<Record<string, unknown>>;
   correcciones?: unknown[];
   futuras?: unknown[];
+  /** Filas de las sesiones marcadas hechas (`leerSesionesMarcadas`: `status = 'completed'`). */
+  marcadas?: unknown[];
   falla?: string;
 } = {}) {
   const llamadas: Llamada[] = [];
@@ -107,6 +109,7 @@ function clienteFalso(opts: {
           );
         }
         const esCorreccion = ll.eqs.some(([c]) => c === "actual_tss_source");
+        const esMarcada = ll.eqs.some(([c, v]) => c === "status" && v === "completed");
         const data =
           tabla === "intervals_activities"
               ? [...(opts.actividades ?? ACTIVIDADES), ...(opts.intervals ?? [])].filter(
@@ -119,7 +122,9 @@ function clienteFalso(opts: {
               : tabla === "workout_assignments"
               ? esCorreccion
                 ? (opts.correcciones ?? [])
-                : (opts.futuras ?? [])
+                : esMarcada
+                  ? (opts.marcadas ?? [])
+                  : (opts.futuras ?? [])
               : [];
         return Promise.resolve({ data, error: null }).then(onFulfilled, onRejected);
       },
@@ -206,6 +211,34 @@ describe("la carga suma las correcciones del entrenador", () => {
       (l) => l.tabla === "workout_assignments" && l.eqs.some(([c]) => c === "actual_tss_source"),
     )!;
     expect(cor.eqs).toContainEqual(["actual_tss_source", "coach"]);
+  });
+});
+
+describe("la carga cuenta lo MARCADO sin datos con su TSS planificado (hecho-del-dia.ts, caso (b))", () => {
+  const marcada = (id: string, fecha: string, tss: number, code: string) => ({
+    id,
+    scheduled_date: fecha,
+    status: "completed",
+    planned_duration_s: 3600,
+    planned_distance_m: null,
+    planned_tss: tss,
+    custom_description: null,
+    workouts: { workout_blocks: { target_duration_seconds: null, target_volume_meters: null, disciplines: { code } } },
+    workout_sessions: null,
+    strength_session_items: [],
+    microcycles: { mesocycles: { periodizations: { athlete_id: ATLETA } } },
+  });
+  it("sin actividad ese día y deporte, cuenta lo planificado; con ella, manda la real", async () => {
+    const ayer = isoBack(1);
+    const anteayer = isoBack(2);
+    const actividades = [{ ...ACTIVIDADES[0], id: "i9", start_date_local: `${anteayer}T08:00:00Z`, type: "Ride", tss: 70 }];
+    const pmc = await getAthletePmcCompleto(
+      clienteFalso({ actividades, marcadas: [marcada("nado", ayer, 40, "natacion"), marcada("bici", anteayer, 90, "ciclismo")] }).supabase,
+      ATLETA,
+    );
+    const dia = (serie: { date: string; tss: number }[], d: string) => serie.find((p) => p.date === d)?.tss ?? 0;
+    expect(dia(pmc!.porDisciplina[1], ayer)).toBe(40);
+    expect(dia(pmc!.porDisciplina[2], anteayer)).toBe(70);
   });
 });
 

@@ -43,7 +43,7 @@ export interface ContextoDeSemana {
   unreadByAssignment: Record<string, number>;
   /** Las escaleras de las celdas que usan las semanas, con su `incompleta` (ver `EscalerasResult`). */
   escalerasRes: EscalerasResult;
-  /** Lo hecho (actividad emparejada) de cada sesión, por id. */
+  /** Lo hecho (la actividad que la cumple) de cada sesión, por id; sin entrada = sin actividad (`estadoDelHecho`). */
   hechoPorAsignacion: Record<string, ActividadHecha>;
   /** Lo que viene del plan de un grupo (marcas de cada sesión, cambios, lápidas…). */
   vinculoDelGrupo: VinculoDelPlan;
@@ -149,7 +149,7 @@ export async function cargarContextoDeSemana(
   semanas: readonly MicrocycleRow[],
 ): Promise<ContextoDeSemana> {
   const supabase = await createClient();
-  const idsDeAsignaciones = semanas.flatMap((s) => s.assignments.map((a) => a.id));
+  const asignaciones = semanas.flatMap((s) => s.assignments);
 
   const [userSessions, athleteZones, piezas, unreadByAssignment, escalerasRes, hechoPorAsignacion, vinculoDelGrupo] =
     await Promise.all([
@@ -166,9 +166,9 @@ export async function cargarContextoDeSemana(
       // PostgREST), nunca una por sesión. Alimentan el peldaño de cada entreno
       // en el detalle y la trayectoria del plan.
       fetchEscalerasDeCeldas(celdasDeSemanas(semanas)),
-      // LO HECHO de cada sesión (actividad emparejada): una lectura por
-      // tramos, nunca lanza.
-      fetchHechoPorAsignacion(supabase, athleteId, idsDeAsignaciones),
+      // LO HECHO de cada sesión (actividad emparejada o casada por día y
+      // deporte): dos lecturas, nunca lanza.
+      fetchHechoPorAsignacion(supabase, athleteId, asignaciones),
       // PLAN DEL GRUPO: qué sesiones vienen del plan de su grupo, cuáles cambió
       // él (con lo que tenía el grupo), lápidas, conflictos y lo que revisar.
       // Fail-soft: sin la migración o sin grupo, el plan se pinta como siempre.

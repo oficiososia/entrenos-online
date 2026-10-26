@@ -339,6 +339,8 @@ export interface AssignmentRow {
   autoria?: "tuya" | "maquina";
   /** `workout_assignments.actual_tss` — TSS hecho que apuntó el entrenador. `null` = no apuntado. */
   actual_tss?: number | null;
+  /** Quién la marcó hecha (`workout_assignments.completed_by`); `null` = sin marcar o lo emparejó una actividad. */
+  completed_by?: "athlete" | "coach" | null;
   workout: WorkoutSummary | null;
   session: SessionSummary | null;
 }

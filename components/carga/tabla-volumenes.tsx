@@ -254,11 +254,21 @@ function FilaDeDatos({
       {lista.map((g) =>
         g.columnas.map((c, i) => {
           const sinNada = vacia(g, hecho, plan);
+          // Sesiones marcadas sin datos, contadas con lo planificado (`Volumenes.segunPlan`): «≈».
+          const texto = c.hecho(hecho, modo);
+          const segunPlan = (g.deporte ? hecho.columnas[g.deporte].segunPlan : hecho.segunPlan) > 0 && !texto.startsWith("—");
           return (
             <td key={`${g.titulo}-${c.cab}`} className={cn(CELL_CLS, NUM_CLS, i === 0 && BLOCK_START_CLS)}>
               {sinNada ? null : (
                 <>
-                  <div className="leading-tight">{c.hecho(hecho, modo)}</div>
+                  <div
+                    className="leading-tight"
+                    data-segun-plan={segunPlan || undefined}
+                    title={segunPlan ? "Incluye lo planificado de sesiones marcadas sin datos" : undefined}
+                  >
+                    {segunPlan ? <span className={PLAN_CLS}>≈</span> : null}
+                    {texto}
+                  </div>
                   {pintaPlan(g, c, plan) ? <div className={cn("leading-tight", PLAN_CLS)}>{c.plan!(plan, modo)}</div> : null}
                 </>
               )}

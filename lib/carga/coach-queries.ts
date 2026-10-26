@@ -36,6 +36,9 @@ import { PRESETS_PICOS, rangoDePicos, type PresetPicos } from "./periodo-picos";
 import type { Actividad } from "@/lib/actividades/fusion";
 import type { Fuente } from "@/lib/actividades/reglas";
 import { leerActividades } from "@/lib/actividades/leer";
+import { aActividadDelDia, actividadDeCadaSesion } from "@/lib/actividades/hecho-del-dia";
+import { medirAsignacion, type AsignacionContable } from "@/lib/periodization/totales-por-disciplina";
+import type { AssignmentRow } from "@/lib/periodization/queries";
 
 export interface ActivityLite {
   /** Id canónico (lib/actividades): el de intervals.icu (`i…`) o el de TrainingPeaks (`tp-…`). */
@@ -408,9 +411,13 @@ export async function fetchPicosDeTodosLosPeriodos(
 
 /**
  * LO HECHO de cada asignación de un plan, para la vista de semanas
- * (components/periodization/microcycle-grid.tsx): la actividad emparejada
- * (`matched_assignment_id`, de cualquier fuente) reducida a duración,
- * distancia y TSS.
+ * (components/periodization/microcycle-grid.tsx): la actividad que la cumple
+ * —emparejada en la base (`matched_assignment_id`, de cualquier fuente) o
+ * casada por día y deporte con una suelta (`actividadDeCadaSesion`,
+ * lib/actividades/hecho-del-dia.ts: lo que llega por TrainingPeaks no se
+ * empareja)— reducida a duración, distancia y TSS. Una sesión sin entrada
+ * aquí no tiene actividad: si está marcada hecha es el caso (b) de
+ * `estadoDelHecho`, «marcada sin datos».
  *
  * NUNCA lanza: ante un fallo devuelve vacío y la vista simplemente no pinta el
  * «✓» — lo hecho es un extra sobre lo planificado, no algo que tumbe la
@@ -422,25 +429,49 @@ export interface HechoDeAsignacion {
   tss: number | null;
 }
 
+/** Lo que `fetchHechoPorAsignacion` necesita de cada asignación. */
+export type AsignacionParaLoHecho = AsignacionContable & Pick<AssignmentRow, "id" | "scheduled_date" | "status">;
+
 export async function fetchHechoPorAsignacion(
   supabase: SupabaseClient,
   athleteId: string,
-  assignmentIds: readonly string[],
+  asignaciones: readonly AsignacionParaLoHecho[],
 ): Promise<Record<string, HechoDeAsignacion>> {
   const out: Record<string, HechoDeAsignacion> = {};
+  if (asignaciones.length === 0) return out;
   try {
-    const lectura = await leerActividades(supabase, {
-      athleteIds: [athleteId],
-      asignaciones: assignmentIds,
-    });
-    if (!lectura.ok) {
-      console.error("[fetchHechoPorAsignacion]", lectura.error);
+    const fechas = asignaciones.map((a) => a.scheduled_date).sort();
+    const [emparejadas, delRango] = await Promise.all([
+      leerActividades(supabase, { athleteIds: [athleteId], asignaciones: asignaciones.map((a) => a.id) }),
+      // Las sueltas de los días del plan, para casarlas por día y deporte.
+      leerActividades(supabase, { athleteIds: [athleteId], desde: fechas[0]!, hasta: fechas[fechas.length - 1]! }),
+    ]);
+    if (!emparejadas.ok) {
+      console.error("[fetchHechoPorAsignacion]", emparejadas.error);
       return out;
     }
-    for (const a of lectura.actividades) {
-      const id = a.matched_assignment_id;
-      if (!id || out[id]) continue;
-      out[id] = { moving_time_s: a.moving_time_s, distance_m: a.distance_m, tss: a.tss };
+    const porId = new Map<string, Actividad>();
+    for (const a of emparejadas.actividades) porId.set(a.id, a);
+    if (delRango.ok) {
+      for (const a of delRango.actividades) if (!a.matched_assignment_id) porId.set(a.id, a);
+    } else {
+      console.error("[fetchHechoPorAsignacion] sueltas", delRango.error);
+    }
+    const sesiones = asignaciones.map((a) => {
+      const m = medirAsignacion(a);
+      return {
+        id: a.id,
+        fecha: a.scheduled_date,
+        status: a.status,
+        disciplina: m && !m.fuerza ? asDisciplineCode(m.code) : null,
+        esFuerza: m?.fuerza === true,
+      };
+    });
+    // Las emparejadas primero: la más antigua manda si una sesión tiene varias (como antes).
+    const cumple = actividadDeCadaSesion(sesiones, [...porId.values()].map(aActividadDelDia));
+    for (const [sesion, actividad] of cumple) {
+      const a = porId.get(actividad);
+      if (a) out[sesion] = { moving_time_s: a.moving_time_s, distance_m: a.distance_m, tss: a.tss };
     }
   } catch (err) {
     console.error("[fetchHechoPorAsignacion]", err);

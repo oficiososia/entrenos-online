@@ -7,7 +7,10 @@
  * duración y la distancia se edita aquí mismo («Guardar» → `updateAssignment`:
  * `scheduled_time`, `planned_duration_s`, `planned_distance_m`); lo demás se
  * deriva (`filasPlanificadoYHecho`, lib/periodization/planificado-y-hecho.ts).
- * Lo hecho es la actividad emparejada. Lo monta `assignment-detail-sheet.tsx`.
+ * Lo hecho es la actividad emparejada. Marcada hecha SIN actividad (caso (b) de
+ * `estadoDelHecho`, lib/actividades/hecho-del-dia.ts), la columna «Hecho» dice
+ * quién la marcó y se rellena con lo planificado, en gris y con «≈». Lo monta
+ * `assignment-detail-sheet.tsx`.
  *
  * En un LIBRE (lo escrito, p. ej. lo que vino de TrainingPeaks), debajo, el
  * entreno por bloques con su MARCO (`EntrenoConMarco`, el mismo del modal del
@@ -25,7 +28,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
 import { updateAssignment } from "@/app/(app)/periodization/actions";
-import { filasPlanificadoYHecho, medidaPlanificada } from "@/lib/periodization/planificado-y-hecho";
+import { filasPlanificadoYHecho, medidaPlanificada, planificadoDeAsignacion } from "@/lib/periodization/planificado-y-hecho";
+import { estadoDelHecho } from "@/lib/actividades/hecho-del-dia";
+import { cn } from "@/lib/utils";
 import type { AssignmentRow } from "@/lib/periodization/queries";
 import type { ActividadHecha } from "@/lib/periodization/vista-semanas";
 import { disciplinaDeAsignacion } from "@/lib/publish/sesion-para-pegar";
@@ -41,15 +46,9 @@ const ENTRADA = "h-11 w-full max-w-36 font-mono tabular-nums";
 export function PlanificadoYHecho({ assignment, hecho }: { assignment: AssignmentRow; hecho: ActividadHecha | null }) {
   const router = useRouter();
   const disciplina = disciplinaDeAsignacion(assignment);
-  const bloque = assignment.workout?.block ?? null;
-  const plan = {
-    disciplina,
-    duracionDelPlanS: assignment.planned_duration_s ?? null,
-    duracionDelBloqueS: bloque?.target_duration_seconds ?? null,
-    distanciaDelPlanM: assignment.planned_distance_m ?? null,
-    distanciaDelBloqueM: bloque?.target_volume_meters ?? null,
-    tss: assignment.planned_tss,
-  };
+  const plan = planificadoDeAsignacion(assignment, disciplina);
+  const estado = estadoDelHecho(assignment.status, hecho != null);
+  const marcadaSinDatos = estado === "marcado-sin-datos";
   const medida = medidaPlanificada(plan);
   const horaInicial = assignment.scheduled_time?.slice(0, 5) ?? "";
   const [hora, setHora] = React.useState(horaInicial);
@@ -86,6 +85,7 @@ export function PlanificadoYHecho({ assignment, hecho }: { assignment: Assignmen
     },
     hecho,
     assignment.actual_tss ?? null,
+    estado,
   );
 
   function guardar() {
@@ -117,6 +117,14 @@ export function PlanificadoYHecho({ assignment, hecho }: { assignment: Assignmen
           </TableRow>
         </TableHeader>
         <TableBody>
+          {/* La columna «Hecho» es estrecha: quién la marcó va en su propia línea, alineada a ella. */}
+          {marcadaSinDatos ? (
+            <TableRow data-marcado-sin-datos>
+              <TableCell colSpan={3} className="px-2 py-1 text-right text-xs whitespace-nowrap text-muted-foreground">
+                {assignment.completed_by === "coach" ? "Marcado por ti · sin datos" : "Marcado por el atleta · sin datos"}
+              </TableCell>
+            </TableRow>
+          ) : null}
           <TableRow>
             <TableCell className="px-2 py-1 text-muted-foreground">Hora</TableCell>
             <TableCell className="px-2 py-1">
@@ -154,7 +162,13 @@ export function PlanificadoYHecho({ assignment, hecho }: { assignment: Assignmen
                   (f.planificado ?? "—")
                 )}
               </TableCell>
-              <TableCell className={CELDA}>{f.hecho ?? "—"}</TableCell>
+              <TableCell
+                className={cn(CELDA, f.segunPlan && "text-muted-foreground")}
+                data-segun-plan={f.segunPlan || undefined}
+                title={f.segunPlan ? "Según lo planificado" : undefined}
+              >
+                {f.hecho != null && f.segunPlan ? `≈${f.hecho}` : (f.hecho ?? "—")}
+              </TableCell>
             </TableRow>
           ))}
         </TableBody>

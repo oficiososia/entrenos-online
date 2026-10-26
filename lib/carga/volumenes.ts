@@ -20,7 +20,10 @@
  *     PMC no pueden dar otro TSS para los mismos días. «Sin TSS» = las
  *     actividades de natación, bici o carrera que no aportan carga al PMC (ni
  *     TSS > 0 ni una corrección que las sustituya); se pregunta a la propia
- *     `cargaDiaria`, sin copiar sus reglas.
+ *     `cargaDiaria`, sin copiar sus reglas. Lo MARCADO HECHO sin actividad
+ *     (`hecho-del-dia.ts`, caso (b)) entra como una actividad con lo
+ *     planificado (`segunLoPlanificadoDeLasMarcadas`), y `segunPlan` cuenta
+ *     cuántas: la celda lo pinta con «≈».
  *   · LO PLANIFICADO: lo PUESTO al atleta en cualquier plan suyo, contado con
  *     la cuenta ÚNICA (`totalesDeAsignaciones`, totales-por-disciplina.ts):
  *     horas, metros creíbles y sesiones por disciplina, la fuerza solo como
@@ -66,6 +69,7 @@ import { medirAsignacion, positivo, totalesDeAsignaciones } from "@/lib/periodiz
 import { daysBetween, enumerateWeekStarts, formatDate, formatShortMonth, parseDate, shiftIso } from "@/lib/periodization/utils";
 import { esDeporteDeFuerza, sportToDiscipline } from "@/lib/actividades/discipline";
 import { cargaDiaria, type CorreccionDeCarga } from "@/lib/actividades/metrics";
+import { esSegunLoPlanificado } from "@/lib/actividades/hecho-del-dia";
 import {
   anteriorDelPeriodo,
   hrefDelPeriodo,
@@ -295,6 +299,12 @@ export interface VolumenDeColumna {
    * (`medidaDeCarga`) en la columna de su disciplina.
    */
   tss: Suma;
+  /**
+   * De sus sesiones hechas, las MARCADAS SIN DATOS: sin actividad, contadas con
+   * lo planificado (`hecho-del-dia.ts`, caso (b)). Solo lo hecho; quien lo pinta
+   * lo distingue de lo medido.
+   */
+  segunPlan: number;
 }
 
 /** Los volúmenes de una fila (lo hecho o lo planificado). */
@@ -306,6 +316,8 @@ export interface Volumenes {
   segundos: Suma;
   /** TSS: `valor` el TSS; `sinDato`, las sesiones que no lo tienen. */
   tss: Suma;
+  /** Sesiones del Total contadas con lo planificado (marcadas sin datos, ver `VolumenDeColumna.segunPlan`). */
+  segunPlan: number;
 }
 
 const sumaVacia = (): Suma => ({ valor: 0, conDato: 0, sinDato: 0 });
@@ -320,7 +332,7 @@ function anadir(s: Suma, v: number | null | undefined): void {
 }
 
 function columnaVacia(): VolumenDeColumna {
-  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia(), kj: sumaVacia(), tss: sumaVacia() };
+  return { sesiones: 0, segundos: sumaVacia(), metros: sumaVacia(), desnivel: sumaVacia(), kj: sumaVacia(), tss: sumaVacia(), segunPlan: 0 };
 }
 
 export function volumenesVacios(): Volumenes {
@@ -335,6 +347,7 @@ export function volumenesVacios(): Volumenes {
     sesiones: 0,
     segundos: sumaVacia(),
     tss: sumaVacia(),
+    segunPlan: 0,
   };
 }
 
@@ -355,8 +368,10 @@ export function sumarVolumenes(a: Volumenes, b: Volumenes): Volumenes {
       desnivel: sumarSuma(x.desnivel, y.desnivel),
       kj: sumarSuma(x.kj, y.kj),
       tss: sumarSuma(x.tss, y.tss),
+      segunPlan: x.segunPlan + y.segunPlan,
     };
   }
+  out.segunPlan = a.segunPlan + b.segunPlan;
   out.sesiones = a.sesiones + b.sesiones;
   out.segundos = sumarSuma(a.segundos, b.segundos);
   out.tss = sumarSuma(a.tss, b.tss);
@@ -377,8 +392,10 @@ export function mediaDeVolumenes(v: Volumenes, n: number): Volumenes {
       desnivel: div(x.desnivel),
       kj: div(x.kj),
       tss: div(x.tss),
+      segunPlan: x.segunPlan,
     };
   }
+  out.segunPlan = v.segunPlan;
   out.sesiones = v.sesiones / n;
   out.segundos = div(v.segundos);
   out.tss = div(v.tss);
@@ -437,10 +454,17 @@ function sumarActividad(v: Volumenes, a: ActividadDeVolumen, sinTss: boolean): v
   c.sesiones += 1;
   anadir(c.segundos, segundos);
   anadir(c.metros, positivo(a.distance_m));
-  anadir(c.desnivel, a.total_elevation_gain != null && Number.isFinite(a.total_elevation_gain) ? Math.max(0, a.total_elevation_gain) : null);
-  anadir(c.kj, positivo(a.kilojoules));
+  // Lo planificado no tiene desnivel ni trabajo: ni suma ni le quita el dato a la celda.
+  if (!esSegunLoPlanificado(a)) {
+    anadir(c.desnivel, a.total_elevation_gain != null && Number.isFinite(a.total_elevation_gain) ? Math.max(0, a.total_elevation_gain) : null);
+    anadir(c.kj, positivo(a.kilojoules));
+  }
   if (columna !== "otros") v.sesiones += 1;
   if (DE_RESISTENCIA.has(columna)) anadir(v.segundos, segundos);
+  if (esSegunLoPlanificado(a)) {
+    c.segunPlan += 1;
+    if (columna !== "otros") v.segunPlan += 1;
+  }
   if (sinTss) {
     v.tss.sinDato += 1;
     c.tss.sinDato += 1;
