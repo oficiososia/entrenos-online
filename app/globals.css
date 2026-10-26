@@ -308,7 +308,7 @@
   --zone-z8: #E11D48;
 
   /* LA CARGA (PMC): un color fijo por serie en TODA la app — CTL, ATL, TSB,
-     TSS y la carrera marcada. Lo usan las gráficas de carga por
+     TSS, la carrera marcada y los tramos de lesión. Lo usan las gráficas de carga por
      `var(--carga-*)`; en oscuro, más claros (en .dark). */
   --carga-ctl: #2563EB;
   --carga-atl: #DB2777;
@@ -316,6 +316,7 @@
   --carga-tsb-neg: #DC2626;
   --carga-tss: #64748B;
   --carga-carrera: #D97706;
+  --carga-lesion: #7C3AED;
 
   /* Fases del plan (light & dark — mismos valores en ambos temas, como las
      zonas). Son EXACTAMENTE los `training_phases.color_hex` sembrados en BD
@@ -456,6 +457,7 @@
   --carga-tsb-neg: #F87171;
   --carga-tss: #94A3B8;
   --carga-carrera: #FBBF24;
+  --carga-lesion: #A78BFA;
 
   /*
    * AGENTES (dark). Mismos hues, subidos en luminosidad: aquí la tinta del

@@ -2,6 +2,7 @@ import { formatNumber, formatNumberConSigno } from "@/lib/format";
 import { ChartReadout, type LecturaDePunto } from "@/components/ui/chart-readout";
 import { fechaLarga, marcasDeFechas, marcasDelEje } from "@/lib/carga/ejes-de-grafica";
 import type { PmcPoint } from "@/lib/actividades/metrics";
+import { periodoDelDia, type PeriodoDeLesion } from "@/lib/athletes/lesiones/para-el-atleta";
 
 /**
  * LA CURVA DE CARGA (PMC) — SVG propio, sin librería de gráficas (no hay
@@ -12,7 +13,9 @@ import type { PmcPoint } from "@/lib/actividades/metrics";
  * área, verde por encima de 0 y roja por debajo, eje derecho). Cada serie con
  * SU color fijo de toda la app (`--carga-*`, `app/globals.css`, claro y
  * oscuro). La previsión, discontinua sobre fondo sombreado desde «hoy». Las
- * carreras (`marcas`), una línea vertical; la activa, más gruesa.
+ * carreras (`marcas`), una línea vertical; la activa, más gruesa. Las
+ * lesiones (`lesiones`, `periodosDeLesion`), una banda por etapa (más intensa
+ * cuanto más aguda) con una tira arriba; al tocar un día, su lesión y etapa.
  *
  * Con el ratón encima o con el dedo (arrastrable), `ChartReadout` pinta la
  * guía, un punto en cada serie y la etiqueta con la fecha y los valores
@@ -27,6 +30,8 @@ const ALTO = 300;
 const CARGA = { arriba: 8, abajo: 196 };
 const FORMA = { arriba: 214, abajo: 292 };
 const ANCHO = 1000;
+/** Intensidad de la banda de lesión por etapa: más aguda, más marcada. */
+const OPACIDAD_DE_ETAPA: Record<string, number> = { aguda: 0.16, controlada: 0.11, vuelta: 0.07 };
 
 export function PmcChart({
   points,
@@ -34,6 +39,7 @@ export function PmcChart({
   variant = "full",
   className,
   marcas,
+  lesiones,
 }: {
   points: PmcPoint[];
   forecast?: PmcPoint[];
@@ -41,6 +47,8 @@ export function PmcChart({
   className?: string;
   /** Días marcados con una línea vertical (las carreras); la `activa`, más fuerte. */
   marcas?: ReadonlyArray<{ date: string; activa: boolean; nombre?: string }>;
+  /** Los tramos de sus lesiones por etapa (`periodosDeLesion`). */
+  lesiones?: readonly PeriodoDeLesion[];
 }) {
   if (points.length === 0) {
     return (
@@ -79,11 +87,24 @@ export function PmcChart({
   const marcasX = marcasDeFechas(fechas, variant === "mini" ? 4 : 8);
   const hoy = points[histN - 1];
   const nombreDe = new Map((marcas ?? []).map((m) => [m.date, m.nombre]));
+  // Cada tramo de lesión, en índices de la serie (recortado a lo que se pinta).
+  const bandas = (lesiones ?? []).flatMap((l) => {
+    const i0 = fechas.findIndex((f) => f >= l.desde);
+    if (i0 < 0) return [];
+    let i1 = n - 1;
+    if (l.hasta != null) {
+      const fuera = fechas.findIndex((f) => f > l.hasta!);
+      i1 = fuera < 0 ? n - 1 : fuera - 1;
+    }
+    return i1 >= i0 ? [{ l, i0, i1 }] : [];
+  });
+  const medioDia = n > 1 ? ANCHO / (n - 1) / 2 : 0;
 
   const lecturas: LecturaDePunto[] = todos.map((p, i) => {
     const carrera = nombreDe.get(p.date);
+    const lesion = lesiones ? periodoDelDia(lesiones, p.date) : null;
     return {
-      titulo: `${fechaLarga(p.date)}${i >= histN ? " · plan" : ""}${carrera ? ` · ${carrera}` : ""}`,
+      titulo: `${fechaLarga(p.date)}${i >= histN ? " · plan" : ""}${carrera ? ` · ${carrera}` : ""}${lesion ? ` · ${lesion.zona} · ${lesion.etapaEnPalabras}` : ""}`,
       valores: [
         { nombre: "CTL", valor: formatNumber(p.ctl, 1), color: "var(--carga-ctl)" },
         { nombre: "ATL", valor: formatNumber(p.atl, 1), color: "var(--carga-atl)" },
@@ -114,6 +135,7 @@ export function PmcChart({
           />
           <Leyenda color="var(--carga-tss)" forma="barra" nombre="TSS" valor={formatNumber(hoy.tss)} />
           {marcas && marcas.length > 0 ? <Leyenda color="var(--carga-carrera)" forma="marca" nombre="Carrera" /> : null}
+          {bandas.length > 0 ? <Leyenda color="var(--carga-lesion)" forma="area" nombre="Lesión" /> : null}
           {hayPrevision ? <Leyenda color="var(--muted-foreground)" forma="discontinua" nombre="Plan" /> : null}
         </div>
       ) : null}
@@ -156,6 +178,18 @@ export function PmcChart({
               {hayPrevision ? (
                 <rect x={xHoy} y={0} width={Math.max(0, ANCHO - xHoy)} height={ALTO} fill="var(--muted-foreground)" opacity={0.07} />
               ) : null}
+
+              {/* Las lesiones: una banda por etapa y su tira arriba. */}
+              {bandas.map(({ l, i0, i1 }) => {
+                const x = Math.max(0, xDe(i0) - medioDia);
+                const w = Math.max(1, Math.min(ANCHO, xDe(i1) + medioDia) - x);
+                return (
+                  <g key={`l-${l.injuryId}-${l.desde}`} data-lesion-banda={l.etapa}>
+                    <rect x={x} y={0} width={w} height={ALTO} fill="var(--carga-lesion)" opacity={OPACIDAD_DE_ETAPA[l.etapa] ?? 0.07} />
+                    <rect x={x} y={0} width={w} height={5} fill="var(--carga-lesion)" opacity={0.85} />
+                  </g>
+                );
+              })}
 
               {/* TSS del día. */}
               {todos.map((p, i) =>

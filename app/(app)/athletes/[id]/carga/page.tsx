@@ -14,6 +14,7 @@ import { leerPeriodosDePicos } from "@/lib/carga/periodo-picos";
 import { ConmutadorDeAgrupacion, TablaVolumenes } from "@/components/carga/tabla-volumenes";
 import { conservarAlComparar, leerAgrupacion } from "@/lib/carga/volumenes";
 import { leerVolumenes } from "@/lib/carga/volumenes-queries";
+import { leerPeriodosDeLesion } from "@/lib/athletes/lesiones/lesiones-queries";
 import { PowerDurationCurve } from "@/components/carga/power-duration-curve";
 import { leerPeriodoCurva, rangoDelPreset, textoDelPeriodo } from "@/lib/carga/periodo-curva";
 
@@ -49,7 +50,7 @@ export default async function CargaDelAtletaPage({
   const rangoModelo = rangoDelPreset("90d", toIso);
   const periodosPicos = leerPeriodosDePicos(sp, toIso);
 
-  const [zonas, picos, thresholds, volumenes, volumenesDelAnio] = await Promise.all([
+  const [zonas, picos, thresholds, volumenes, volumenesDelAnio, lesiones] = await Promise.all([
     // El tiempo en zonas sigue al periodo de la pestaña, como la tabla de volúmenes.
     fetchAthleteZonas(supabase, id, { desde: periodoCurva.desde, hasta: periodoCurva.hasta }),
     // UNA lectura para las curvas de picos de TODOS los periodos del selector
@@ -59,6 +60,8 @@ export default async function CargaDelAtletaPage({
     leerVolumenes(supabase, id, periodoCurva, agrupacion, toIso),
     // Las barras por semana: la MISMA tabla de volúmenes, por semanas, del último año.
     leerVolumenes(supabase, id, periodoDeLasBarras(toIso), "semanas", toIso),
+    // Los tramos de sus lesiones: una marca en las semanas que tocan.
+    leerPeriodosDeLesion(supabase, id, toIso),
   ]);
   const pdcModel = picos.ok ? fitPowerDurationModel(picos.modelo.puntos) : null;
 
@@ -74,7 +77,12 @@ export default async function CargaDelAtletaPage({
           </CardAction>
         </CardHeader>
         <CardContent>
-          <TablaVolumenes lectura={volumenes} />
+          {!lesiones.ok ? (
+            <p role="alert" className="mb-2 text-xs text-destructive">
+              {lesiones.error}
+            </p>
+          ) : null}
+          <TablaVolumenes lectura={volumenes} lesiones={lesiones.ok ? lesiones.periodos : undefined} />
         </CardContent>
       </Card>
 

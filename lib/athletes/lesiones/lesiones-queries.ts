@@ -7,10 +7,13 @@
  * dice (`error`), nunca se pinta como «sin carreras».
  *
  * Lo llama `app/(app)/athletes/[id]/page.tsx`; lo pinta
- * `components/athletes/athlete-injuries-card.tsx`.
+ * `components/athletes/athlete-injuries-card.tsx`. Y `leerPeriodosDeLesion`:
+ * los tramos de sus lesiones para la pestaña Carga y el PMC.
  */
 
+import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { DECISIONES_DE_CARRERA, type DecisionDeCarrera } from "@/lib/athletes/lesiones/etapas";
+import { periodosDeLesion, type PeriodoDeLesion } from "@/lib/athletes/lesiones/para-el-atleta";
 import { leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { isMissingColumnError, isMissingRelationError } from "@/lib/periodization/validation-queue";
 
@@ -91,4 +94,20 @@ export async function leerContextoDeLesiones(supabase: Cliente, athleteId: strin
     familias,
     error: objetivos.error != null || (decisionesRes.error != null && !isFichaNotDeployedError(decisionesRes.error)),
   };
+}
+
+/**
+ * Los tramos vividos de TODAS sus lesiones (también las de alta), para la
+ * pestaña Carga y el PMC (`periodosDeLesion`, la regla que comparte con la app
+ * del atleta). Fail-soft sin la migración; un fallo de lectura se dice.
+ */
+export async function leerPeriodosDeLesion(
+  supabase: Cliente,
+  athleteId: string,
+  hoy: string,
+): Promise<{ ok: true; periodos: PeriodoDeLesion[] } | { ok: false; error: string }> {
+  const l = await leerLesionesConEtapas(supabase, (q: Cliente) => q.eq("athlete_id", athleteId));
+  if (l.error && !l.noDesplegada) return { ok: false, error: "No se pudieron leer sus lesiones." };
+  const etapas = l.rows.flatMap((x) => x.etapas);
+  return { ok: true, periodos: periodosDeLesion(l.rows, etapas, hoy) };
 }

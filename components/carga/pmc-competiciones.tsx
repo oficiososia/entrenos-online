@@ -19,12 +19,21 @@ import { formatNumber, formatNumberConSigno } from "@/lib/format";
 import { formatShortDate } from "@/lib/periodization/utils";
 import type { PeriodoDeCarrera } from "@/lib/carreras/carga-alrededor";
 import type { PmcPoint } from "@/lib/actividades/metrics";
+import type { PeriodoDeLesion } from "@/lib/athletes/lesiones/para-el-atleta";
 
 function etiquetaSemana(n: number): string {
   return n > 0 ? `+${n}` : String(n);
 }
 
-export function PmcCompeticiones({ puntos, periodos }: { puntos: PmcPoint[]; periodos: PeriodoDeCarrera[] }) {
+export function PmcCompeticiones({
+  puntos,
+  periodos,
+  lesiones,
+}: {
+  puntos: PmcPoint[];
+  periodos: PeriodoDeCarrera[];
+  lesiones?: readonly PeriodoDeLesion[];
+}) {
   const [elegida, setElegida] = React.useState<string>(periodos.at(-1)?.carrera.id ?? "");
   const p = periodos.find((x) => x.carrera.id === elegida) ?? null;
   const marcas = React.useMemo(
@@ -34,7 +43,7 @@ export function PmcCompeticiones({ puntos, periodos }: { puntos: PmcPoint[]; per
 
   return (
     <div data-testid="pmc-competiciones" className="flex flex-col gap-3">
-      <PmcChart points={puntos} variant="full" marcas={marcas} />
+      <PmcChart points={puntos} variant="full" marcas={marcas} lesiones={lesiones} />
 
       <div className="-mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1" role="tablist" aria-label="Carreras">
         {periodos.map((x) => {
