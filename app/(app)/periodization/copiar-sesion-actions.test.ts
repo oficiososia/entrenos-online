@@ -82,7 +82,18 @@ describe("componerSesionParaCopiar · el marco editado", () => {
     if (!r.ok) throw new Error(r.error);
     expect(r.data.relleno).not.toBeNull();
     expect(r.data.calentamiento?.laps).toMatch(/Z1-Z2/);
-    expect(r.data.calentamiento?.laps).not.toContain("15’ progresivo");
+  });
+
+  it("sin piezas en el bloque: va ESCRITO el respaldo de la doctrina, el mismo que cuenta la carga (26-oct)", async () => {
+    const r = await componerSesionParaCopiar({ workout_id: 501, duracion_pedida_s: 7200 });
+    if (!r.ok) throw new Error(r.error);
+    // Resto delante, y el calentamiento de su doctrina; resto delante de la vuelta de 10′.
+    const [restoAntes, calentamiento] = r.data.calentamiento!.laps.split("\n");
+    expect(restoAntes).toMatch(/^\d+’ Z1-Z2$/);
+    expect(calentamiento).toMatch(/^\d+’ progresivo$/);
+    expect(r.data.vueltaALaCalma!.laps.split("\n")).toEqual([r.data.relleno!.despues, "10’ Z1"]);
+    // El origen sigue diciendo la verdad: el bloque no tiene pieza.
+    expect(r.data.origenCalentamiento).toBe("none");
   });
 
   it("un marco sin su forma no se acepta", async () => {

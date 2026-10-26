@@ -8,10 +8,12 @@
  *     `warmup-doctrine.ts`: Z3+ 10-20') × el factor de nivel, dentro de la banda;
  *     en el agua, la banda absoluta en metros (`SWIM_WARMUP_SCALING`);
  *   · vuelta a la calma: 10' Z1 en bici y carrera (la pieza de 310 niveles del
- *     catálogo, `copiar-sesion-actions.ts`); en el agua no se cuenta (no hay
- *     una medida suya: la del nivel la añade `componerSesionParaCopiar`);
- *     al copiar una sesión puesta con su duración, `componerSesionParaCopiar`
- *     añade el resto con `relleno.ts` (la misma cuenta que aquí);
+ *     catálogo); en el agua no se cuenta (no hay una medida suya);
+ *   · PERO si el bloque trae sus piezas (`calentamientoMedido`, `vueltaMedida`),
+ *     mandan ELLAS: la sesión puesta se compone, se copia, se publica y se
+ *     cuenta con sus piezas reales (`componerElMarco`,
+ *     lib/workouts/marco-compuesto.ts) y la doctrina de aquí es solo el
+ *     RESPALDO de la pieza que falta — en UN sitio, éste;
  *   · el resto, por defecto en Z1-Z2 ANTES y DESPUÉS de la principal (su
  *     decisión del 16-oct): la mitad alarga el inicio, la otra mitad va antes
  *     de la vuelta. Si él dice otra zona («resto en Z2»), ésa.
@@ -44,7 +46,8 @@
  * su foco). MIDE LO MISMO: la técnica sale del suave, así que calentamiento,
  * resto, total y «cabe» no cambian. Sin técnica, como estaba.
  *
- * Quién lo llama: `buscar.ts`, `verificar.ts` y la pantalla
+ * Quién lo llama: `buscar.ts`, `verificar.ts`, `relleno.ts` (y por él la
+ * composición única del marco, lib/workouts/marco-compuesto.ts) y la pantalla
  * (`components/library/pide-un-entreno.tsx`).
  */
 
@@ -162,10 +165,18 @@ export function marcoDeLaSesion(args: {
   piscina?: 25 | 50 | null;
   /** En el agua, la técnica que rige (`pedido.tecnica`): va dentro del calentamiento. */
   tecnica?: TecnicaEnElPedido | null;
+  /**
+   * Lo que MIDEN las piezas reales del bloque (en la unidad), si las tiene y
+   * se miden (`componerElMarco`, lib/workouts/marco-compuesto.ts): mandan
+   * sobre la doctrina. `null`/ausente = sin pieza que medir: la doctrina, el
+   * RESPALDO —y éste es su único sitio—.
+   */
+  calentamientoMedido?: number | null;
+  vueltaMedida?: number | null;
 }): Marco {
   const unidad: "s" | "m" = args.disciplina === "natacion" ? "m" : "s";
-  const calentamiento = calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
-  const vuelta = args.disciplina === "natacion" ? 0 : VUELTA_A_LA_CALMA_S;
+  const calentamiento = args.calentamientoMedido ?? calentamientoDeDoctrina(args.disciplina, args.zona, args.nivel);
+  const vuelta = args.vueltaMedida ?? (args.disciplina === "natacion" ? 0 : VUELTA_A_LA_CALMA_S);
   const ocupado = calentamiento + args.principal + vuelta;
   // El resto entero, al grano más cercano a lo que falta (el total queda lo
   // más cerca posible de lo pedido); partido en dos trozos del mismo grano.
@@ -209,6 +220,20 @@ export function textoDelResto(marco: Marco): { antes: string | null; despues: st
 }
 
 /**
+ * La línea del calentamiento del marco («15’ progresivo»; en el agua con
+ * técnica, la suya). La misma en la pantalla de «Pide un entreno» y en lo que
+ * se copia de una sesión sin pieza de calentamiento (`componerElMarco`).
+ */
+export function lineaDelCalentamiento(marco: Marco): string {
+  return marco.tecnica?.texto ?? `${medida(marco.calentamiento, marco.unidad)} progresivo`;
+}
+
+/** La línea de la vuelta a la calma del marco («10’ Z1»), o `null` si no lleva. */
+export function lineaDeLaVuelta(marco: Marco): string | null {
+  return marco.vuelta > 0 ? `${medida(marco.vuelta, marco.unidad)} Z1` : null;
+}
+
+/**
  * La sesión entera en TRES trozos: lo de antes de la principal (resto y
  * calentamiento), la línea de la principal (con el contexto) y lo de después
  * (resto y vuelta). Es lo que el cuadro editable parte y compara
@@ -219,14 +244,14 @@ export function partesDeLaSesion(
   principal: string,
   contexto: string | null,
 ): { antes: string[]; principal: string; despues: string[] } {
-  const u = marco.unidad;
   const resto = textoDelResto(marco);
   const antes: string[] = [];
   const despues: string[] = [];
   if (resto.antes) antes.push(resto.antes);
-  antes.push(marco.tecnica?.texto ?? `${medida(marco.calentamiento, u)} progresivo`);
+  antes.push(lineaDelCalentamiento(marco));
   if (resto.despues) despues.push(resto.despues);
-  if (marco.vuelta > 0) despues.push(`${medida(marco.vuelta, u)} Z1`);
+  const vuelta = lineaDeLaVuelta(marco);
+  if (vuelta) despues.push(vuelta);
   return { antes, principal: contexto ? `${principal} (${contexto})` : principal, despues };
 }
 

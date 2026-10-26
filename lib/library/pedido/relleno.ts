@@ -18,11 +18,17 @@
  *     añadir resto la contaría dos veces;
  *   · la principal no se lee entera (sin total) o ya llena lo pedido.
  *
- * Quién lo llama: `app/(app)/periodization/copiar-sesion-actions.ts`.
+ * Con las piezas REALES del bloque (`calentamientoMedido`, `vueltaMedida`),
+ * el resto se cuenta contra ellas: lo que se copia suma lo pedido con el
+ * calentamiento que de verdad lleva, no con el de la doctrina.
+ *
+ * Quién lo llama: la composición de la sesión (`componerElMarco`,
+ * lib/workouts/marco-compuesto.ts), que es la de lo copiado, lo
+ * publicado y la carga.
  */
 
 import type { DisciplineCode } from "@/lib/workouts/parser";
-import { marcoDeLaSesion, textoDelResto } from "./marco";
+import { marcoDeLaSesion, textoDelResto, type Marco } from "./marco";
 import { medirPrincipal } from "./verificar";
 
 export interface RellenoDeLaSesion {
@@ -34,7 +40,7 @@ export interface RellenoDeLaSesion {
   segundos: number;
 }
 
-export function rellenoHastaLaDuracion(args: {
+export interface EntradaDelPedido {
   disciplina: DisciplineCode;
   zona: string | null;
   /** Nivel del bloque (el factor de su calentamiento). */
@@ -46,20 +52,39 @@ export function rellenoHastaLaDuracion(args: {
   /** `workout_blocks.target_duration_seconds`. */
   objetivoDelBloqueS: number | null;
   zonaDelResto?: string | null;
-}): RellenoDeLaSesion | null {
+  /**
+   * Lo que miden las piezas REALES del bloque (s), si las tiene: el resto se
+   * cuenta contra ellas y no contra la doctrina (`marcoDeLaSesion`).
+   */
+  calentamientoMedido?: number | null;
+  vueltaMedida?: number | null;
+}
+
+/**
+ * El MARCO de una sesión puesta con su duración (calentamiento + principal +
+ * vuelta + resto), o `null` si no hay marco que poner (los casos de la
+ * cabecera, menos «ya llena lo pedido»: entonces hay marco con resto 0).
+ */
+export function marcoDelPedido(args: EntradaDelPedido): Marco | null {
   const { disciplina, zona, duracionS } = args;
   if (disciplina === "natacion" || !zona || duracionS == null || !(duracionS > 0)) return null;
   if (args.objetivoDelBloqueS != null && args.objetivoDelBloqueS !== duracionS) return null;
   const medida = medirPrincipal(args.principal, disciplina, zona);
   if (medida.total == null) return null;
-  const marco = marcoDeLaSesion({
+  return marcoDeLaSesion({
     disciplina,
     zona,
     nivel: args.nivel ?? 10,
     principal: medida.total,
     pedido: duracionS,
     zonaDelResto: args.zonaDelResto ?? null,
+    calentamientoMedido: args.calentamientoMedido ?? null,
+    vueltaMedida: args.vueltaMedida ?? null,
   });
-  if (!(marco.resto > 0)) return null;
+}
+
+/** El resto de un marco, o `null` si no falta nada. */
+export function rellenoDelMarco(marco: Marco | null): RellenoDeLaSesion | null {
+  if (!marco || !(marco.resto > 0)) return null;
   return { ...textoDelResto(marco), segundos: marco.resto };
 }

@@ -38,10 +38,16 @@
  * Si la sesión se puso con la duración que él pidió (`duracion_pedida_s` =
  * `workout_assignments.planned_duration_s`), el peldaño solo trae la principal
  * y el resto hasta esa duración va en Z1-Z2: la mitad DELANTE del
- * calentamiento y la otra mitad DELANTE de la vuelta a la calma. La cuenta es
- * la del pop-up (`lib/library/pedido/relleno.ts`), y cuándo no hay resto
- * (nado; un bloque con otra duración, que ya reescala la principal) lo decide
- * ese módulo.
+ * calentamiento y la otra mitad DELANTE de la vuelta a la calma. Cuándo no hay
+ * resto (nado; un bloque con otra duración, que ya reescala la principal) lo
+ * decide `lib/library/pedido/relleno.ts`.
+ *
+ * ── UNA COMPOSICIÓN (26-oct) ────────────────────────────────────────────────
+ * Las piezas, el escalado, el resto y el respaldo de la doctrina los compone
+ * `componerElMarco` (lib/workouts/marco-compuesto.ts), la MISMA función con la
+ * que la carga cuenta la sesión: el resto se cuenta contra las piezas REALES
+ * (antes, contra la doctrina) y, si al bloque le falta una pieza, va la de la
+ * doctrina escrita —lo que se cuenta es lo que se copia—.
  *
  * ── EL MARCO EDITADO (17-oct, «lo que se copia» editable) ───────────────────
  * Si la fila lleva el marco que él editó en «Pide un entreno»
@@ -69,14 +75,11 @@ import {
   type TrainingPeaksDual,
 } from "@/lib/workouts/trainingpeaks-format";
 import { contextoDeEjecucion } from "@/lib/workouts/contexto-ejecucion";
-import {
-  resolveWarmupCooldown,
-  resolveScaledWarmupSegments,
-  type OrigenDePieza,
-} from "@/lib/library/warmup-cooldown-resolver";
+import { resolveWarmupCooldown, type OrigenDePieza } from "@/lib/library/warmup-cooldown-resolver";
 import { scalingConfigForDiscipline } from "@/lib/library/warmup-doctrine";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
-import { rellenoHastaLaDuracion, type RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
+import type { RellenoDeLaSesion } from "@/lib/library/pedido/relleno";
+import { componerElMarco, type SerieDePieza } from "@/lib/workouts/marco-compuesto";
 import { medidaDelMarco, type MedidaDelMarco } from "@/lib/grupos/marco-del-grupo";
 import { marcoEditadoSchema, piezasDelMarco } from "@/lib/workouts/marco-editado";
 import { esPrimeraSesionDeNado, textoDeLaLineaDeGomas, yaLlevaGomas } from "@/lib/publish/linea-de-gomas";
@@ -208,17 +211,6 @@ const SELECT_SEGMENTOS =
   "position, custom_description, duration_seconds, volume_meters, swim_role, workouts(structure, description)";
 
 /**
- * Filas de una pieza → `PieceSegment[]`, ordenadas por posición.
- *
- * `servidas` es el subconjunto que el ajuste deja pasar (mecánica (a): se
- * sirven menos series) con su texto posiblemente reescrito (mecánica (b): los
- * mismos números, más pequeños). Se casa por ÍNDICE dentro del array ya
- * ordenado, nunca por posición — es el contrato que documenta
- * `resolveScaledWarmupSegments`. Mismo criterio que la ficha del bloque en la
- * biblioteca, para que la misma pieza copiada desde los dos sitios diga lo
- * mismo.
- */
-/**
  * La medida del entreno de REFERENCIA del hueco del grupo del que viene la
  * fila (`workout_assignments.group_slot_id` → `group_plan_slots.workout_id`),
  * o `null` si la fila no viene de un hueco o el hueco no tiene entreno. Un
@@ -269,29 +261,16 @@ async function referenciaDelHueco(
   };
 }
 
-function aSegmentosDePieza(
-  filas: FilaSegmento[] | null,
-  servidas?: Array<{ index: number; text: string }>,
-): PieceSegment[] {
-  const ordenadas = (filas ?? []).slice().sort((a, b) => a.position - b.position);
-  const porIndice = servidas != null ? new Map(servidas.map((s) => [s.index, s.text])) : null;
-  return ordenadas
-    .map((fila, idx) => {
-      const w = pick(fila.workouts);
-      // Un segmento que apunta a un `workout` queda fuera del ajuste: el
-      // resolutor no reescribe árboles de pasos, solo notación de texto.
-      const servido = w == null ? porIndice?.get(idx) : undefined;
-      const fuera = porIndice != null && w == null && !porIndice.has(idx);
-      return {
-        fuera,
-        seg: {
-          structure: w?.structure,
-          text: servido ?? w?.description ?? fila.custom_description ?? null,
-        } satisfies PieceSegment,
-      };
-    })
-    .filter((r) => !r.fuera)
-    .map((r) => r.seg);
+/** Filas de `session_segments` → series de una pieza (`componerElMarco`). */
+function seriesDeLaPieza(filas: FilaSegmento[] | null): SerieDePieza[] {
+  return (filas ?? []).map((f) => ({
+    position: f.position,
+    texto: f.custom_description,
+    duracionS: f.duration_seconds,
+    metros: f.volume_meters,
+    swimRole: f.swim_role,
+    entreno: pick(f.workouts),
+  }));
 }
 
 /**
@@ -430,18 +409,13 @@ export async function componerSesionConCliente(
     };
   }
 
-  const filasCal = (calRes.data ?? null) as FilaSegmento[] | null;
-  const filasVuelta = (vueltaRes.data ?? null) as FilaSegmento[] | null;
-
-  /* ESCALADO DEL CALENTAMIENTO — la misma doctrina que la biblioteca.
-     El calentamiento es UNA pieza, no N: el ratio se aplica una vez al TOTAL y
-     se reparte (`resolveScaledWarmupSegments`). Se ajusta al tamaño del
-     principal, que aquí es el objetivo declarado del BLOQUE. Si el bloque no
-     lo declara, no se escala: sin tamaño del principal no hay a qué ajustar, y
-     un ajuste inventado sería peor que ninguno.
-     La vuelta a la calma NO se escala (no hay ratio calibrado para cooldown —
-     mismo motivo que en la ficha del bloque). */
-  const { config, measure } = scalingConfigForDiscipline(disciplina);
+  /* EL MARCO, compuesto UNA vez (`componerElMarco`, lib/workouts/marco-compuesto.ts):
+     las piezas del bloque (el calentamiento escalado al tamaño de la principal
+     con la doctrina de la biblioteca; la vuelta, tal cual), el resto hasta lo
+     pedido contado contra lo que MIDEN esas piezas y, donde al bloque le falta
+     la pieza, la de la doctrina. Es la MISMA composición que cuenta la carga
+     (`tssDelMarcoDeLaSesion`, carga-del-plan.ts): lo copiado es lo contado. */
+  const { measure } = scalingConfigForDiscipline(disciplina);
   // Una fila de un hueco del grupo (bici, carrera, con duración pedida): el
   // marco es el de la referencia del hueco, igual para todos los subgrupos.
   const marco = medidaDelMarco({
@@ -453,71 +427,26 @@ export async function componerSesionConCliente(
     },
     referencia: assignment_id && duracion_pedida_s ? await referenciaDelHueco(supabase, assignment_id, measure) : null,
   });
-  const tamanoPrincipal = marco.tamanoPrincipal;
 
-  /**
-   * Entradas del escalado, o `null` si la pieza queda FUERA DE ALCANCE.
-   *
-   * Mismas dos rendiciones que la ficha del bloque, y las dos son correctas:
-   *  - alguna serie referencia un `workout` (árbol de pasos): el resolutor solo
-   *    reescribe notación de texto, así que la pieza entera se sirve intacta.
-   *  - alguna serie no declara su tamaño: sin cantidad no hay proporción que
-   *    repartir, y repartir a ojo sería inventar.
-   */
-  function entradasDelEscalado(): Array<{
-    text: string;
-    amount: number;
-    swimRole: string | null;
-  }> | null {
-    const ordenadas = (filasCal ?? []).slice().sort((a, b) => a.position - b.position);
-    if (ordenadas.length === 0) return null;
-    const entradas: Array<{ text: string; amount: number; swimRole: string | null }> = [];
-    for (const f of ordenadas) {
-      if (pick(f.workouts) != null) return null;
-      const amount = measure === "meters" ? f.volume_meters : f.duration_seconds;
-      if (amount == null || !(amount > 0)) return null;
-      entradas.push({
-        text: f.custom_description ?? "",
-        amount,
-        swimRole: f.swim_role ?? null,
-      });
-    }
-    return entradas;
-  }
-
-  const entradasCal = entradasDelEscalado();
-  const escalado =
-    entradasCal && tamanoPrincipal != null && tamanoPrincipal > 0
-      ? resolveScaledWarmupSegments({
-          segments: entradasCal,
-          mainAmount: tamanoPrincipal,
-          // La ZONA del principal decide la activación (Z1 no lleva, Z2+ sí).
-          mainZone: pick(bloque?.zones)?.code ?? null,
-          measure,
-          config,
-          discipline: disciplina,
-        })
-      : null;
-
-  const calentamiento = resolucion.warmup_session_id
-    ? pieceToTrainingPeaks(
-        aSegmentosDePieza(filasCal, escalado?.wasScaled ? escalado.segments : undefined),
-        disciplina,
-      )
-    : null;
-
-  const vueltaALaCalma = resolucion.cooldown_session_id
-    ? pieceToTrainingPeaks(aSegmentosDePieza(filasVuelta), disciplina)
-    : null;
-
-  const relleno = rellenoHastaLaDuracion({
+  const compuesto = componerElMarco({
     disciplina,
     zona: pick(bloque?.zones)?.code ?? null,
-    nivel: marco.nivel,
     principal: entrenoRes.data.description ?? "",
-    duracionS: duracion_pedida_s ?? null,
+    duracionPedidaS: duracion_pedida_s ?? null,
     objetivoDelBloqueS: bloque?.target_duration_seconds ?? null,
+    tamanoPrincipal: marco.tamanoPrincipal,
+    nivel: marco.nivel,
+    origenCalentamiento: resolucion.warmup_source,
+    origenVuelta: resolucion.cooldown_source,
+    calentamiento: resolucion.warmup_session_id ? seriesDeLaPieza(calRes.data as FilaSegmento[] | null) : null,
+    vuelta: resolucion.cooldown_session_id ? seriesDeLaPieza(vueltaRes.data as FilaSegmento[] | null) : null,
   });
+
+  const pieza = (segmentos: PieceSegment[] | null, respaldo: string | null): TrainingPeaksDual | null =>
+    segmentos ? pieceToTrainingPeaks(segmentos, disciplina) : respaldo ? { laps: respaldo, description: "" } : null;
+  const calentamiento = pieza(compuesto.calentamiento, compuesto.respaldoAntes);
+  const vueltaALaCalma = pieza(compuesto.vuelta, compuesto.respaldoDespues);
+  const relleno = compuesto.relleno;
 
   return {
     ok: true,

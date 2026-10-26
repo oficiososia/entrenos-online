@@ -13,13 +13,15 @@
  *      estimación por su estructura (`estimatePlannedTss`, la del PMC) o, sin
  *      estructura, por su duración y su zona (`computeZoneWeightedTss`, la
  *      misma cuenta horas × IF² × 100 con la que el mapa estima sus bloques).
- *      Una sesión PUESTA CON SU DURACIÓN («2 h bici series Z4» →
- *      `planned_duration_s`; en el grupo, `duracion_pedida_s`) cuyo catálogo
- *      es solo la principal suma además el TSS de SU RESTO (`tssDelResto`):
- *      el calentamiento y la vuelta del marco y lo que falta en Z1-Z2, con la
- *      misma cuenta que lo que se copia a TrainingPeaks (`rellenoHastaLaDuracion`,
- *      lib/library/pedido/relleno.ts). Sin resto (nado, bloque que ya declara
- *      otra duración, pedido que no pasa de la principal) nada cambia.
+ *      Una sesión de BIBLIOTECA, cuyo catálogo es solo la principal, suma
+ *      además el TSS de SU MARCO (`tssDelMarcoDeLaSesion`): las piezas
+ *      REALES de su bloque (el calentamiento escalado y la vuelta, o los
+ *      override de la fila), el resto hasta lo pedido si se puso con su
+ *      duración («2 h bici series Z4» → `planned_duration_s`; en el grupo,
+ *      `duracion_pedida_s`) y, si al bloque le falta una pieza, la de la
+ *      doctrina — con la MISMA composición que se copia y se publica
+ *      (`componerElMarco`, lib/workouts/marco-compuesto.ts). Con el marco que
+ *      él aceptó, sus líneas (`tssDelMarco`).
  *      Y sus HORAS, las de la cuenta única (`medirAsignacion`,
  *      totales-por-disciplina.ts: la duración guardada, nunca inventada). Qué
  *      cuenta y qué no lo decide esa misma cuenta: las propuestas de IA
@@ -51,12 +53,12 @@
 
 import { estimatePlannedTss, type PhysiologyThresholds } from "@/lib/actividades/metrics";
 import { isValidStructure, type WorkoutStructure } from "@/lib/workouts/structure";
-import { marcoDeLaSesion, ZONA_DEL_RESTO_POR_DEFECTO } from "@/lib/library/pedido/marco";
-import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
+import { resolveWarmupCooldown, type OrigenDePieza } from "@/lib/library/warmup-cooldown-resolver";
+import { componerElMarco, partesDeLasLineas, tssDeLasPartes, type SerieDePieza } from "@/lib/workouts/marco-compuesto";
 import type { MarcoEditado } from "@/lib/workouts/marco-editado";
-import { leerPrincipal, medidaDeLinea, recuperacionDeLinea } from "@/lib/workouts/marco-del-entreno";
-import { lineasLimpias } from "@/lib/workouts/marco-editado";
+import { leerPrincipal, recuperacionDeLinea } from "@/lib/workouts/marco-del-entreno";
 import type { DisciplineCode } from "@/lib/workouts/stringify";
+import type { AssignmentRow, SessionSummary } from "./queries";
 import { computeZoneWeightedTss } from "./target-tss";
 import { formatDate, getISOWeekStart, parseDate, shiftIso } from "./utils";
 import {
@@ -123,7 +125,7 @@ export const CARGA_COLOCADA_VACIA: CargaColocada = { porDia: {}, porSemana: {} }
 export type AsignacionConCarga = AsignacionContable & {
   scheduled_date: string;
   planned_tss?: number | null;
-};
+} & Partial<Pick<AssignmentRow, "override_warmup_session_id" | "override_cooldown_session_id" | "piezas_del_bloque">>;
 
 /** La fórmula relativa (IF²) no lee los umbrales: `estimatePlannedTss` los pide por contrato. */
 const SIN_UMBRALES: PhysiologyThresholds = {
@@ -144,13 +146,15 @@ export function lunesDe(iso: string): string {
 }
 
 /**
- * Lo que el RESTO de una sesión puesta con su duración necesita de su entreno
- * (las entradas de `rellenoHastaLaDuracion`, relleno.ts). El atleta lo saca de
- * su asignación (`pedidoDeLaAsignacion`); el grupo, de su hueco y su entreno
- * de referencia (`cargaDeLosHuecos`, lib/grupos/mapa-del-grupo.ts).
+ * Lo que el MARCO de una sesión de biblioteca puesta necesita de su entreno
+ * para contarse (`tssDelMarcoDeLaSesion`): las entradas de `componerElMarco`
+ * (lib/workouts/marco-compuesto.ts), la composición de lo copiado y lo
+ * publicado. El atleta lo saca de su asignación (`pedidoDeLaAsignacion`); el
+ * grupo, de su hueco y su entreno de referencia (`cargaDeLosHuecos`,
+ * lib/grupos/mapa-del-grupo.ts).
  */
 export interface PedidoDeLaSesion {
-  /** La duración con la que se puso (s): `planned_duration_s` / `duracion_pedida_s`. */
+  /** La duración con la que se puso (s): `planned_duration_s` / `duracion_pedida_s`; `null` = la del bloque. */
   duracionS: number | null;
   /** La principal en su notación (`workouts.description`). */
   principal: string | null;
@@ -158,100 +162,71 @@ export interface PedidoDeLaSesion {
   nivel: number | null;
   /** `workout_blocks.target_duration_seconds`. */
   objetivoDelBloqueS: number | null;
+  /** `workout_blocks.target_volume_meters` (el tamaño al que se escala el calentamiento en el agua). */
+  objetivoDelBloqueM?: number | null;
   /**
    * El marco que él editó o aceptó (`marco_editado`): con él, el resto es SUS
-   * líneas —lo mismo que se copia y se publica—, no el de la doctrina.
+   * líneas —lo mismo que se copia y se publica—, no las piezas del bloque.
    */
   marco?: MarcoEditado | null;
+  /**
+   * Las piezas REALES del bloque (override > defecto, `resolveWarmupCooldown`)
+   * con sus series, ya leídas. Ausente = sin piezas: el respaldo de la doctrina.
+   */
+  piezas?: PiezasDeLaSesion | null;
+}
+
+/** Las piezas de una sesión: de dónde sale cada una y sus series (`null` = no se leyeron). */
+export interface PiezasDeLaSesion {
+  origenCalentamiento: OrigenDePieza;
+  origenVuelta: OrigenDePieza;
+  calentamiento: readonly SerieDePieza[] | null;
+  vuelta: readonly SerieDePieza[] | null;
 }
 
 /**
- * ⚠️ PARÁMETRO — en qué zonas cae el calentamiento del marco al contar su TSS:
- * su «progresivo» (Z1→Z2, `warmup-doctrine.ts`), a partes iguales. La vuelta
- * va en Z1 y el resto en la zona del marco (Z1-Z2 por defecto).
+ * EL TSS DEL MARCO de una sesión de biblioteca puesta: todo lo que va
+ * alrededor de su principal, contado con la MISMA composición que se copia y
+ * se publica (`componerElMarco`): las piezas reales del bloque (el
+ * calentamiento escalado), el resto hasta lo pedido y, donde al bloque le
+ * falta una pieza y la sesión se puso con su duración, la de la doctrina.
+ * Con el marco que él aceptó, sus líneas (`tssDelMarco`). 0 = nada alrededor.
  */
-export const ZONA_DEL_CALENTAMIENTO_EN_CARGA = "Z1-Z2";
-
-/** «Z1-Z2» → [Z1, Z2]; «Z2» → [Z2]. Las zonas de una banda, para repartir su tiempo. */
-function zonasDeLaBanda(banda: string): string[] {
-  const m = /^Z(\d)\s*-\s*Z(\d)$/i.exec(banda.trim());
-  if (!m) return [banda.trim().toUpperCase()];
-  const out: string[] = [];
-  for (let z = Number(m[1]); z <= Number(m[2]); z++) out.push(`Z${z}`);
-  return out;
-}
-
-/**
- * EL TSS DEL RESTO de una sesión puesta con una duración más larga que su
- * principal: calentamiento + vuelta a la calma del marco + lo que falta hasta
- * lo pedido, la mitad antes y la mitad después — lo MISMO que se copia a
- * TrainingPeaks, así que la carga es la que el atleta hace. 0 = no hay resto.
- *
- * Adaptador fino, a propósito: `rellenoHastaLaDuracion` decide SI hay resto
- * (nado, bloque con otra duración, principal ilegible o que ya llena lo
- * pedido → `null`) y cuánto dura lo que falta, pero no devuelve ni el
- * calentamiento ni la vuelta ni la zona del resto (solo su texto). Esos tres
- * salen de su propio marco (`marcoDeLaSesion`, marco.ts) con el mismo nivel
- * por defecto (10) que relleno.ts; ninguna regla nueva.
- */
-export function tssDelResto(code: string, zona: string | null, pedido: PedidoDeLaSesion | null | undefined): number {
-  if (pedido?.marco && esDeResistencia(code)) return tssDelMarco(code, pedido.marco, pedido.principal);
-  if (!pedido || !esDeResistencia(code) || !zona) return 0;
-  const relleno = rellenoHastaLaDuracion({
+export function tssDelMarcoDeLaSesion(code: string, zona: string | null, pedido: PedidoDeLaSesion | null | undefined): number {
+  if (!pedido || !esDeResistencia(code)) return 0;
+  if (pedido.marco) return tssDelMarco(code, pedido.marco, pedido.principal);
+  const piezas = pedido.piezas;
+  const compuesto = componerElMarco({
     disciplina: code,
     zona,
-    nivel: pedido.nivel,
     principal: pedido.principal ?? "",
-    duracionS: pedido.duracionS,
+    duracionPedidaS: pedido.duracionS,
     objetivoDelBloqueS: pedido.objetivoDelBloqueS,
+    tamanoPrincipal: (code === "natacion" ? pedido.objetivoDelBloqueM : pedido.objetivoDelBloqueS) ?? null,
+    nivel: pedido.nivel,
+    origenCalentamiento: piezas?.origenCalentamiento ?? "none",
+    origenVuelta: piezas?.origenVuelta ?? "none",
+    calentamiento: piezas?.calentamiento ?? null,
+    vuelta: piezas?.vuelta ?? null,
   });
-  if (!relleno || !(relleno.segundos > 0)) return 0;
-  const marco = marcoDeLaSesion({ disciplina: code, zona, nivel: pedido.nivel ?? 10, principal: 0, pedido: 0 });
-  const porZona = new Map<string, number>();
-  const sumar = (banda: string, segundos: number) => {
-    if (!(segundos > 0)) return;
-    const zonas = zonasDeLaBanda(banda);
-    for (const z of zonas) porZona.set(z, (porZona.get(z) ?? 0) + segundos / zonas.length);
-  };
-  sumar(ZONA_DEL_CALENTAMIENTO_EN_CARGA, marco.calentamiento);
-  sumar("Z1", marco.vuelta);
-  sumar(marco.zonaDelResto ?? ZONA_DEL_RESTO_POR_DEFECTO, relleno.segundos);
-  const total = [...porZona.values()].reduce((a, b) => a + b, 0);
-  if (!(total > 0)) return 0;
-  const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
-  return computeZoneWeightedTss(total / 3600, mezcla, code) ?? 0;
+  return tssDeLasPartes([...compuesto.antes, ...compuesto.despues], code);
 }
 
 /**
  * EL TSS DEL MARCO que él editó o aceptó: sus líneas de antes y de después y
  * la recuperación entre series (una por repetición de cada serie que no la
- * tenía), cada una en SU zona —el progresivo, a partes iguales entre Z1 y Z2,
- * como `tssDelResto`—. Son las MISMAS líneas que se copian y se publican
- * (`piezas-de-asignacion.ts`), medidas con el mismo lector
- * (`medidaDeLinea`, marco-del-entreno.ts). En el agua, 0: sus líneas van en
- * metros y sin ritmo no hay segundos (como el resto, que tampoco lo cuenta).
+ * tenía), cada una en SU zona. Son las MISMAS líneas que se copian y se
+ * publican (`piezas-de-asignacion.ts`), contadas como cualquier parte de un
+ * marco (`tssDeLasPartes`, marco-compuesto.ts: la fórmula de la principal).
  */
 export function tssDelMarco(code: DisciplineCode, marco: MarcoEditado, principal: string | null | undefined): number {
-  if (code === "natacion") return 0;
-  const porZona = new Map<string, number>();
-  const sumar = (zonas: readonly string[], segundos: number) => {
-    if (!(segundos > 0)) return;
-    const zs = zonas.length > 0 ? zonas : zonasDeLaBanda(ZONA_DEL_RESTO_POR_DEFECTO);
-    for (const z of zs) porZona.set(z, (porZona.get(z) ?? 0) + segundos / zs.length);
-  };
-  for (const l of lineasLimpias([...marco.antes, ...marco.despues])) {
-    const m = medidaDeLinea(l, code);
-    if (m) sumar(m.zonas, m.cantidad);
-  }
+  const partes = partesDeLasLineas([...marco.antes, ...marco.despues]);
   if (marco.recuperacion && principal) {
     const r = recuperacionDeLinea(marco.recuperacion, code);
     const huecos = leerPrincipal(principal, code).huecos;
-    if (r && huecos > 0) sumar([r.zona], r.cantidad * huecos);
+    if (r && huecos > 0) partes.push({ texto: "", cantidad: r.cantidad * huecos, zonas: [r.zona] });
   }
-  const total = [...porZona.values()].reduce((a, b) => a + b, 0);
-  if (!(total > 0)) return 0;
-  const mezcla = [...porZona].map(([zone_code, seg]) => ({ zone_code, target_pct: (seg / total) * 100 }));
-  return computeZoneWeightedTss(total / 3600, mezcla, code) ?? 0;
+  return tssDeLasPartes(partes, code);
 }
 
 /**
@@ -259,9 +234,10 @@ export function tssDelMarco(code: DisciplineCode, marco: MarcoEditado, principal
  * o, sin ella, por su duración y su zona (`computeZoneWeightedTss`: horas ×
  * IF² × 100 —IF³ en natación—, repartida por zonas como las cuenta `segundosPorZona`). `null` =
  * nada con qué estimarlo (ni estructura ni duración con zona): no es cero.
- * Si se puso con una duración más larga que su principal (`pedido`), la
- * estructura —que es solo la principal— suma el TSS de su resto
- * (`tssDelResto`). Sin estructura no: la duración × zona ya cubre lo pedido.
+ * Una sesión de biblioteca (`pedido`) suma a su estructura —que es solo la
+ * principal— el TSS de su MARCO (`tssDelMarcoDeLaSesion`: sus piezas reales,
+ * el resto hasta lo pedido). Sin estructura no: la duración × zona es toda la
+ * medida que hay.
  * Lo usan las asignaciones de un atleta y los huecos del plan del grupo: UNA
  * cuenta para los dos.
  */
@@ -272,7 +248,7 @@ export function tssDeTramo(
   if (!esDeResistencia(t.code)) return null;
   if (isValidStructure(t.estructura)) {
     const tss = estimatePlannedTss(t.estructura as WorkoutStructure, t.code, SIN_UMBRALES);
-    if (tss != null && tss > 0) return tss + tssDelResto(t.code, t.zona, pedido);
+    if (tss != null && tss > 0) return tss + tssDelMarcoDeLaSesion(t.code, t.zona, pedido);
   }
   if (t.segundos == null || t.segundos <= 0) return null;
   const zonas = segundosPorZona({ segundos: t.segundos, estructura: null, zona: t.zona })
@@ -282,18 +258,62 @@ export function tssDeTramo(
 }
 
 /**
- * El pedido de una asignación: solo un entreno DIRECTO puesto con su duración
- * (`planned_duration_s`). Una sesión compuesta trae sus piezas y no tiene resto.
+ * El marco de una asignación de BIBLIOTECA (un entreno directo, puesto o no
+ * con su duración): su principal, su bloque, el marco que él aceptó y las
+ * piezas reales de su bloque (`piezas_del_bloque`, que trae la lectura única,
+ * y los override de la fila). Una sesión compuesta trae sus piezas como
+ * segmentos y no tiene marco aparte; un Libre, tampoco.
  */
 export function pedidoDeLaAsignacion(a: AsignacionConCarga): PedidoDeLaSesion | null {
-  if (a.session || !a.workout || a.planned_duration_s == null) return null;
+  if (a.session || !a.workout) return null;
   const b = a.workout.block;
   return {
-    duracionS: a.planned_duration_s,
+    duracionS: a.planned_duration_s ?? null,
     principal: a.workout.description ?? null,
     nivel: b?.level_n ?? null,
     objetivoDelBloqueS: b?.target_duration_seconds ?? null,
+    objetivoDelBloqueM: b?.target_volume_meters ?? null,
     marco: a.marco_editado ?? null,
+    piezas: piezasDeLaAsignacion(a),
+  };
+}
+
+/** Las series de una sesión-pieza leída. */
+function seriesDeLaSesion(s: SessionSummary | null | undefined): SerieDePieza[] | null {
+  if (!s) return null;
+  return s.segments.map((seg) => ({
+    position: seg.position,
+    texto: seg.custom_description,
+    duracionS: seg.duration_seconds,
+    metros: seg.volume_meters,
+    swimRole: seg.swim_role ?? null,
+    entreno: seg.workout ? { structure: seg.workout.structure, description: seg.workout.description } : null,
+  }));
+}
+
+/**
+ * Las piezas efectivas de una asignación, con la regla de siempre
+ * (`resolveWarmupCooldown`: el override de la fila gana al defecto del
+ * bloque). Las series salen de lo que la lectura ya trajo; una pieza cuyo id
+ * está pero cuyas series no llegaron queda `null` (no se cuenta, y su medida
+ * para el resto es la de la doctrina).
+ */
+export function piezasDeLaAsignacion(a: AsignacionConCarga): PiezasDeLaSesion {
+  const b = a.workout?.block;
+  const r = resolveWarmupCooldown(
+    a.override_warmup_session_id,
+    a.override_cooldown_session_id,
+    b?.default_warmup_session_id,
+    b?.default_cooldown_session_id,
+    b?.is_whole_workout ?? null,
+  );
+  const serie = (id: string | null, override: SessionSummary | null | undefined, delBloque: SessionSummary | null | undefined) =>
+    id == null ? null : override?.id === id ? seriesDeLaSesion(override) : delBloque?.id === id ? seriesDeLaSesion(delBloque) : null;
+  return {
+    origenCalentamiento: r.warmup_source,
+    origenVuelta: r.cooldown_source,
+    calentamiento: serie(r.warmup_session_id, a.override_warmup_session, a.piezas_del_bloque?.calentamiento),
+    vuelta: serie(r.cooldown_session_id, a.override_cooldown_session, a.piezas_del_bloque?.vuelta),
   };
 }
 

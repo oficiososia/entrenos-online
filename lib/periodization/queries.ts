@@ -88,6 +88,8 @@ export interface WorkoutSummary {
     progression_rules: any | null;
     default_warmup_session_id: string | null;
     default_cooldown_session_id: string | null;
+    /** «Este bloque es la sesión entera»: no lleva piezas aparte. Opcional (no todas las lecturas lo traen). */
+    is_whole_workout?: boolean | null;
     disc_code: string;
     zone_code: string;
     obj_code: string;
@@ -257,6 +259,16 @@ export interface AssignmentRow {
   /** Ídem para `override_cooldown_session_id` (`piece_kind = 'cooldown'`). */
   override_cooldown_session?: SessionSummary | null;
   /**
+   * Las piezas POR DEFECTO del bloque del entreno directo
+   * (`workout_blocks.default_warmup_session_id` / `_cooldown_*`), YA con sus
+   * series: con ellas la carga cuenta el marco que se copia y se publica
+   * (`tssDelMarcoDeLaSesion`, carga-del-plan.ts). `null` = el bloque no la
+   * declara (o ya no existe). OPCIONAL a propósito, como `override_*_session`:
+   * la rellena la lectura única (`fetchAsignacionesDeSemanas`); sin ella la
+   * pieza no se cuenta.
+   */
+  piezas_del_bloque?: { calentamiento: SessionSummary | null; vuelta: SessionSummary | null };
+  /**
    * TSS planificado (workout_assignments.planned_tss, `numeric(6,1)`). `null`
    * cuando nadie lo ha calculado — NO es 0: para un entrenador "sin TSS" y
    * "TSS cero" son cosas distintas, y el export a TrainingPeaks las distingue.
@@ -389,7 +401,7 @@ export interface MesocycleRow {
  * fiar) que falló y degradó con gracia en vez de tumbar la carga entera.
  */
 export interface PeriodizationDataIssue {
-  query: "assignments" | "workouts" | "sessions" | "strength_items";
+  query: "assignments" | "workouts" | "sessions" | "strength_items" | "piezas_del_bloque";
   /** Mensaje crudo de Postgres/PostgREST (logging/soporte; la UI lo resume con un label en español). */
   message: string;
 }

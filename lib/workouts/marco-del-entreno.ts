@@ -41,8 +41,8 @@
  * `recuperacion` («r=4′ Z1»), que `principalConMarco` escribe detrás de cada
  * serie que no la tiene. Así lo copiado, lo exportado y lo que llega a
  * intervals.icu y al reloj (lib/publish/piezas-de-asignacion.ts) es lo que él
- * aceptó, y la carga lo cuenta con las mismas líneas (`medidaDeLineas`,
- * lib/periodization/carga-del-plan.ts). Quitarlo es guardar el marco VACÍO:
+ * aceptó, y la carga lo cuenta con las mismas líneas (`tssDelMarco`,
+ * lib/periodization/carga-del-plan.ts, con `tssDeLasPartes`, marco-compuesto.ts). Quitarlo es guardar el marco VACÍO:
  * «sin marco», decidido; `null` es «sin decidir» (y se vuelve a proponer).
  *
  * Quién lo llama: el editor (`components/workouts/marco-del-entreno.tsx`, en
