@@ -7,7 +7,9 @@
  * pone nivel y lo crea —y aterriza en su ficha, con todo lo de siempre— o lo
  * descarta. Con «Exportar CSV» y, si hay altas ya resueltas que aún guardan
  * sus datos, «Resueltas» para BORRARLOS (queda la prueba del consentimiento).
- * No sale si no hay nada que verificar ni que borrar.
+ * No sale si no hay nada que verificar ni que borrar. `abrir` (de
+ * `?verificar=<alta>`, el botón «Verificar su ficha» de la ficha del atleta)
+ * la abre al llegar.
  */
 
 import * as React from "react";
@@ -40,12 +42,14 @@ function nombreDe(a: AltaDeLaBandeja): string {
 export function AltasPorVerificar({
   altas,
   grupos,
+  abrir = null,
 }: {
   altas: AltaDeLaBandeja[];
   grupos: Array<{ id: string; nombre: string }>;
+  abrir?: string | null;
 }) {
   const router = useRouter();
-  const [abierta, setAbierta] = React.useState<string | null>(null);
+  const [abierta, setAbierta] = React.useState<string | null>(abrir);
   const [verResueltas, setVerResueltas] = React.useState(false);
   const [exportando, startTransition] = React.useTransition();
   const [borrando, startBorrar] = React.useTransition();

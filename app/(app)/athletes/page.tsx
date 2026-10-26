@@ -67,6 +67,9 @@ export default async function AthletesPage({
   const raw = await searchParams;
   const filters = parseSearchParams(raw);
   const vista = parseVistaDeAtletas(raw);
+  // `?verificar=<alta>`: la abre en «Por verificar» (desde la ficha del atleta).
+  const verificarRaw = Array.isArray(raw.verificar) ? raw.verificar[0] : raw.verificar;
+  const verificar = verificarRaw && /^[0-9a-f-]{36}$/i.test(verificarRaw) ? verificarRaw : null;
 
   const [{ rows, totalActive, totalAll, totalTest }, gruposRes, equipo, altas, roster] = await Promise.all([
     fetchAthletesList(filters),
@@ -176,7 +179,7 @@ export default async function AthletesPage({
       </div>
 
       {altas.ok ? (
-        <AltasPorVerificar altas={altas.altas} grupos={gruposDelAlta} />
+        <AltasPorVerificar altas={altas.altas} grupos={gruposDelAlta} abrir={verificar} />
       ) : altas.pendiente ? null : (
         <ReadErrorBanner
           titulo="No se pudieron leer los atletas por verificar"
