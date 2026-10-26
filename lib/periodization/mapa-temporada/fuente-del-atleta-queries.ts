@@ -58,6 +58,7 @@ import { borradorDesdeGuardado } from "./cambios-de-bloques";
 import type { SupabaseLike } from "./casillas-queries";
 import type { MiniSemanaDelBloque } from "@/lib/periodization/mini-semana";
 import { leerMiniSemanasParaElMapa } from "@/lib/periodization/mini-semana-queries";
+import { lesionesDeVariosAtletas } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import { leerEstructurasGuardadas, type ResultadoEstructura } from "./estructura-guardada-queries";
 import { mapaDelBorrador } from "./fuente";
 import {
@@ -389,7 +390,7 @@ export async function leerMapasDeAtletas(
     // Las mini semanas del plan abierto y de los del hueco (fail-soft): su TSS previsto cuadra con el mapa.
     const planesConMini = new Set<string>();
     for (const p of preparados) for (const plan of [p.elegido, ...p.delHueco]) if (plan) planesConMini.add(plan.id);
-    const [grupos, efectivas, cargaLeida, t, mezclasLeidas, estructuras, vinculos, miniSemanas] = await Promise.all([
+    const [grupos, efectivas, cargaLeida, t, mezclasLeidas, estructuras, vinculos, miniSemanas, lesionesLeidas] = await Promise.all([
       leerPertenenciasDeVariosConFallo(supabase, conFicha),
       leerCarrerasEfectivasDeVarios<ParticipacionLeida>(supabase, conFicha, COLUMNAS_CARRERA, { desde: desdeCarreras }),
       pmcPedidos.length > 0 ? leerCargaDeAtletas(supabase as SupabaseClient<Database>, pmcPedidos, arranqueDelPmc(hoy)) : Promise.resolve(null),
@@ -402,6 +403,7 @@ export async function leerMapasDeAtletas(
             (xs) => new Map(xs),
           ),
       leerMiniSemanasParaElMapa(supabase, [...planesConMini]),
+      lesionesDeVariosAtletas(supabase, conFicha),
     ]);
     const niveles = await nivelesDeAtletas(supabase, conFicha, t);
     const mezclas = new Map(mezclasLeidas);
@@ -423,6 +425,7 @@ export async function leerMapasDeAtletas(
       niveles: niveles.get(p.pedido.athleteId) ?? {},
       carreras: (efectivas.porAtleta.get(p.pedido.athleteId) ?? []).filter((e) => e.event_date >= p.desdeCarreras),
       hoy,
+      lesiones: lesionesLeidas.ok ? (lesionesLeidas.porAtleta.get(p.pedido.athleteId) ?? []) : [],
     });
     const cargas = await leerCargaDeVentanas(
       preparados.map((p) => ({ athleteId: p.pedido.athleteId, ventana: p, base: baseDe(p) })),
@@ -440,6 +443,7 @@ export async function leerMapasDeAtletas(
         avisosDeLectura.push(aviso);
         avisosDeForma.push(aviso);
       };
+      if (!lesionesLeidas.ok) avisosDeLectura.push("No se pudieron leer sus lesiones: la carga sale sin ellas.");
 
       // El plan: si no se pudo leer, el mapa ENTERO es un error (no «sin plan»).
       let plan: PlanDelAtletaEnElMapa | null = null;

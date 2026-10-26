@@ -20,6 +20,7 @@ import { adaptarLasSesiones, type EntradaDeLesion, type LineaPorLesion, type Ses
 import { mapDateToTargetWeek, type CopyableAssignmentFields } from "./duplicate-week";
 import type { CatalogBlockRow } from "./resolve-catalog-workout";
 import { isStrengthDoseTitle } from "./strength-volume";
+import { disciplinaDelLibre } from "./disciplina-del-libre";
 
 export function claveDeCopia(targetId: string, sourceId: string): string {
   return `${targetId}:${sourceId}`;
@@ -41,14 +42,17 @@ export function lineasDeLasCopias(
     if (fecha < entrada.hoy) continue;
     const b = a.workout_id != null ? bloque.get(a.workout_id) : undefined;
     const fuerza = a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description);
-    if (!b && !fuerza) continue;
-    const disciplina = fuerza ? "gimnasio" : (entrada.catalogo.discCodigoPorId.get(b!.disciplineId) ?? null);
+    // Un Libre de resistencia («Carrera / 45'Z1»): su deporte lo dice su cabecera; su zona, su texto.
+    const delLibre = !b && !fuerza && a.workout_id == null && a.session_id == null ? disciplinaDelLibre(a.custom_description) : null;
+    const libre = delLibre && delLibre !== "gimnasio" ? delLibre : null;
+    if (!b && !fuerza && !libre) continue;
+    const disciplina = fuerza ? "gimnasio" : (libre ?? entrada.catalogo.discCodigoPorId.get(b!.disciplineId) ?? null);
     if (!disciplina) continue;
     sesiones.push({
       clave: claveDeCopia(target.id, a.id),
       fecha,
       disciplina,
-      zona: fuerza ? null : (b!.zoneCode ?? null),
+      zona: fuerza || libre ? null : (b!.zoneCode ?? null),
       tipo: fuerza ? "gym" : null,
       duracionS: a.planned_duration_s ?? b?.targetDurationS ?? null,
       workoutId: a.workout_id,
@@ -75,6 +79,10 @@ export function filasConLesion(
     const r = l.resultado;
     if (!r || r.tipo === "quitar") return [];
     if (r.accion === "sin_adaptar") return [a];
+    // Recortada (la carga de la etapa): la MISMA sesión, con su texto y su marco, más corta.
+    if (r.accion === "reducir" && r.workoutId === a.workout_id) {
+      return [{ ...a, planned_duration_s: r.duracionS, planned_distance_m: null, planned_tss: null }];
+    }
     return [
       {
         ...a,

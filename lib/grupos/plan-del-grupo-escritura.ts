@@ -839,8 +839,8 @@ async function aVista(supabase: SupabaseLike, datos: DatosParaAplicar, planes: P
       if (a.tipo === "por_lesion") {
         if (a.delGrupo.entreno.workoutId != null) ids.push(a.delGrupo.entreno.workoutId);
         if (a.antes?.workoutId != null) ids.push(a.antes.workoutId);
-        if ("por" in a.ajuste) ids.push(a.ajuste.por.workoutId);
-        for (const alt of a.ajuste.alternativas) if (alt.accion === "sustituir") ids.push(alt.por.workoutId);
+        if ("por" in a.ajuste && a.ajuste.por.workoutId != null) ids.push(a.ajuste.por.workoutId);
+        for (const alt of a.ajuste.alternativas) if (alt.accion === "sustituir" && alt.por.workoutId != null) ids.push(alt.por.workoutId);
       }
       if (a.tipo === "crear" || a.tipo === "reemplazar") {
         if (a.entreno.workoutId != null) ids.push(a.entreno.workoutId);

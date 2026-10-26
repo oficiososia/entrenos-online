@@ -59,6 +59,7 @@
  * afinamiento (o la recuperación): el entrenador ya lo planificó.
  */
 
+import { factorDeCargaPorLesion } from "@/lib/athletes/lesiones/carga-por-etapa";
 import { computeEventWindow, type EventWindow } from "@/lib/planning/event-windows";
 import { mesocycleWeekPlan, type WeekPlan } from "@/lib/periodization/mesocycle-progression";
 import { aplicarSemanasAMano, cicloDelPatron } from "./descargas";
@@ -307,6 +308,8 @@ export interface DiaCarga {
   modificador: ModificadorDia | null;
   /** ¿Su semana tiene las horas puestas a mano? (las carreras no la recortan). */
   horas_a_mano?: boolean;
+  /** La carga de la etapa de una lesión recortó algún deporte ese día. */
+  por_lesion?: boolean;
 }
 
 /** La carga del mapa día a día, y las fases (de 4) que se estimaron sin mezcla. */
@@ -426,7 +429,30 @@ export function cargaPrevista(
   }
 
   aplicarCarreras(dias, inicio, bloques, carreras, params);
+  aplicarLesiones(dias, entrada.ajuste_por_lesion ?? null);
   return { inicio, fin, dias, fasesSinMezcla: sinMezcla };
+}
+
+/**
+ * La carga de la ETAPA de sus lesiones (carga-por-etapa.ts) sobre la
+ * estimación: desde hoy, cada deporte que carga la lesión × su factor de ese
+ * día. Lo pasado no se toca (es lo real).
+ */
+function aplicarLesiones(dias: DiaCarga[], ajuste: EntradaMapaTemporada["ajuste_por_lesion"] | null): void {
+  if (!ajuste || ajuste.lesiones.length === 0) return;
+  for (const d of dias) {
+    if (d.fecha < ajuste.hoy) continue;
+    const f = factorDeCargaPorLesion(ajuste.lesiones, d.fecha, ajuste.hoy);
+    let toca = false;
+    for (const dep of DEPORTES_DE_RESISTENCIA) {
+      const x = f[dep];
+      if (x == null || x >= 1) continue;
+      d.horas[dep] *= x;
+      d.tss[dep] *= x;
+      toca = true;
+    }
+    if (toca) d.por_lesion = true;
+  }
 }
 
 const PRECEDENCIA: Record<ModificadorDia, number> = { carrera: 3, afinamiento: 2, transicion: 1 };

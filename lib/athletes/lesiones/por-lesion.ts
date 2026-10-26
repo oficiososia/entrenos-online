@@ -125,7 +125,8 @@ export function resultadoPorLesion(
     tipo: "poner",
     accion: ajuste.accion,
     workoutId: ajuste.por.workoutId,
-    titulo: null,
+    // La sesión de texto libre recortada se queda su título (no hay entreno de biblioteca).
+    titulo: ajuste.por.workoutId == null ? ajuste.por.titulo : null,
     duracionS: ajuste.por.duracionS ?? (ajuste.accion === "reducir" ? original.duracionS : null),
     disciplina: ajuste.por.disciplina,
     zona: ajuste.por.zona,
@@ -315,8 +316,8 @@ export function idsDeEntrenosPorLesion(lineas: Iterable<LineaPorLesion>): number
   for (const l of lineas) {
     if (l.original.workoutId != null) ids.add(l.original.workoutId);
     const a = l.ajuste;
-    if (a.accion !== "quitar" && a.accion !== "sin_propuesta") ids.add(a.por.workoutId);
-    for (const x of a.alternativas) if (x.accion === "sustituir") ids.add(x.por.workoutId);
+    if (a.accion !== "quitar" && a.accion !== "sin_propuesta" && a.por.workoutId != null) ids.add(a.por.workoutId);
+    for (const x of a.alternativas) if (x.accion === "sustituir" && x.por.workoutId != null) ids.add(x.por.workoutId);
   }
   return [...ids];
 }
@@ -330,7 +331,7 @@ export function vistaPorLesion(
   nombre: NombreDeEntreno,
 ): VistaPorLesion {
   const propuesta =
-    ajuste.accion === "quitar" ? "Se quita" : ajuste.accion === "sin_propuesta" ? ajuste.intencion : (nombre(ajuste.por.workoutId, null) ?? "—");
+    ajuste.accion === "quitar" ? "Se quita" : ajuste.accion === "sin_propuesta" ? ajuste.intencion : (nombre(ajuste.por.workoutId, ajuste.por.workoutId == null ? ajuste.por.titulo : null) ?? "—");
   const seEscribe = !resultado ? null : resultado.tipo === "quitar" ? "Se quita" : (nombre(resultado.workoutId, resultado.titulo) ?? "—");
   return {
     porque: ajuste.porque,

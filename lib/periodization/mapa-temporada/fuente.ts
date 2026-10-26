@@ -14,6 +14,7 @@
  * (`entradaDelMapa`) y la carrera de referencia.
  */
 
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
 import type { TemporadaVecina } from "./temporadas-vecinas";
 import type { LoLeidoParaElMapa } from "@/lib/corpus/mapa-de-temporada";
 import type { DiasDeVentana } from "@/lib/carreras/ventana-de-carrera";
@@ -93,6 +94,12 @@ export interface AtletaParaElMapa {
   edad: number | null;
   incluyeGimnasio: boolean;
   carreras: CarreraMapa[];
+  /**
+   * Sus lesiones con etapas y su hoy: la carga estimada de la disciplina que
+   * cargan baja con la etapa (`EntradaMapaTemporada.ajuste_por_lesion`).
+   * Ausente = sin lesiones.
+   */
+  lesiones?: { lesiones: readonly AthleteInjuryRow[]; hoy: string } | null;
 }
 
 /** Un atleta de la lista «CTL de» (en un plan individual, él solo). */
@@ -299,6 +306,7 @@ export function entradaDelMapa(args: {
     ancla: atleta ? (atleta.forma ?? null) : (args.grupo.forma ?? null),
     carga_colocada: atleta ? (atleta.colocada ?? null) : (args.grupo.colocada ?? null),
     estimacion_previa: atleta ? (atleta.estimacionPrevia ?? null) : null,
+    ajuste_por_lesion: atleta?.lesiones && atleta.lesiones.lesiones.length > 0 ? atleta.lesiones : null,
     modalidad: atleta?.modalidad ?? "triathlon",
     nombre_atleta: atleta?.nombre ?? null,
     distancia_referencia: distancia,

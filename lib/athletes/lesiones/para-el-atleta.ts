@@ -15,7 +15,9 @@
  * concepto, un sitio: el original es aquel; esto es su espejo).
  *
  * Lo usa la app del atleta (su página de inicio y la sesión: si tiene una
- * lesión que no es de alta, se le pide el dolor).
+ * lesión que no es de alta, se le pide el dolor). `periodosDeLesion` (los
+ * tramos por etapa) lo usan las DOS apps: la banda del PMC y la marca de la
+ * tabla de volúmenes de la pestaña Carga, y la PMC del atleta.
  */
 
 /** Lo que devuelve `fn_mis_lesiones()` (migraciones 20261024130000 y 20261024190000): sin `notes`. */
@@ -238,4 +240,69 @@ export function sesionesParaLaMananaSiguiente(reportes: readonly MiReporte[], ho
         .map((r) => r.assignment_id!),
     ),
   ];
+}
+
+/* -------------------------------------------------------------------------- */
+/* Sus periodos, para la vista Carga (las dos apps)                            */
+/* -------------------------------------------------------------------------- */
+
+/** Un tramo de una lesión en una etapa: la banda del PMC y la marca de la tabla de volúmenes. */
+export interface PeriodoDeLesion {
+  injuryId: string;
+  /** «Tobillo izquierdo». */
+  zona: string;
+  /** El código de la etapa (`aguda`, `controlada`, `vuelta`). */
+  etapa: string;
+  /** «Vuelta progresiva». */
+  etapaEnPalabras: string;
+  desde: string;
+  /** Último día; `null` = sigue (activa hoy). */
+  hasta: string | null;
+}
+
+/**
+ * Los tramos VIVIDOS de sus lesiones (hasta hoy), uno por etapa que no es el
+ * alta: empieza en el inicio de la etapa y acaba la víspera de la siguiente;
+ * la última que ha empezado sigue abierta (`hasta: null`) salvo que la lesión
+ * esté de alta (`resolved_on`). Lo previsto que no ha empezado no se pinta.
+ * PURA (la usan la pestaña Carga del entrenador y la PMC del atleta).
+ */
+export function periodosDeLesion(
+  ls: ReadonlyArray<Pick<MiLesion, "id" | "body_zone" | "side" | "status"> & { resolved_on?: string | null }>,
+  etapas: readonly MiEtapa[],
+  hoy: string,
+): PeriodoDeLesion[] {
+  const out: PeriodoDeLesion[] = [];
+  for (const l of ls) {
+    const empezadas = ordenadas(etapas.filter((e) => e.injury_id === l.id))
+      .map((e) => ({ e, inicio: e.inicio_real ?? e.inicio_previsto }))
+      .filter((x): x is { e: MiEtapa; inicio: string } => x.inicio != null && x.inicio <= hoy);
+    empezadas.forEach(({ e, inicio }, i) => {
+      if (e.etapa === "alta") return;
+      const sig = empezadas[i + 1];
+      const hasta = sig ? diaAntes(sig.inicio) : l.status === "historica" ? (l.resolved_on ?? inicio) : null;
+      if (hasta != null && hasta < inicio) return;
+      out.push({
+        injuryId: l.id,
+        zona: zonaYLadoParaElAtleta(l),
+        etapa: e.etapa,
+        etapaEnPalabras: ETAPA_EN_PALABRAS[e.etapa] ?? e.etapa,
+        desde: inicio,
+        hasta,
+      });
+    });
+  }
+  return out.sort((a, b) => a.desde.localeCompare(b.desde));
+}
+
+/** El tramo que cubre un día (el más reciente si se pisan); `null` = ninguno. PURA. */
+export function periodoDelDia(periodos: readonly PeriodoDeLesion[], fecha: string): PeriodoDeLesion | null {
+  let r: PeriodoDeLesion | null = null;
+  for (const p of periodos) if (p.desde <= fecha && (p.hasta == null || fecha <= p.hasta)) r = p;
+  return r;
+}
+
+/** Los tramos que tocan un periodo [desde, hasta] (una semana, un mes). PURA. */
+export function periodosEntre(periodos: readonly PeriodoDeLesion[], desde: string, hasta: string): PeriodoDeLesion[] {
+  return periodos.filter((p) => p.desde <= hasta && (p.hasta == null || p.hasta >= desde));
 }

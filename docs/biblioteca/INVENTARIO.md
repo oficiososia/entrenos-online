@@ -1656,7 +1656,7 @@ LAS FORMAS QUE ÉL HA DESCARTADO EN UN NIVEL — el veto que sobrevive a cerrar 
 
 LA DOCTRINA DEL CALENTAMIENTO, **EJECUTADA** SOBRE LO QUE DEVUELVE EL MODELO.
 
-<sub>676 líneas · 21 exports · llamantes: 12 de app, 2 de test, 0 de script</sub>
+<sub>676 líneas · 21 exports · llamantes: 13 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -1678,7 +1678,7 @@ LA DOCTRINA DEL CALENTAMIENTO, **EJECUTADA** SOBRE LO QUE DEVUELVE EL MODELO.
 | `esSerieDeActivacion` | función | ¿Esta serie es activación (por rol declarado o porque sube a Z3+)? | 2 | 1 | 0 |
 | `seriesDesdeSegmentosNatacion` | función | Deriva las series desde los segmentos que emite el generador de natación (`SwimSegmentMeta`: `role` + `text`, sin zona estructurada). | 1 | 1 | 0 |
 | `papelDeSegmentoNatacion` | función | Papel de un segmento de natación a partir de su `swim_role`, modo y zona. | 0 | 1 | 0 |
-| `zonaMaximaDelTexto` | función | Zona MAYOR que toca una notación (`"4x50Z2 r=15\""` → `"Z2"`). | 4 | 1 | 0 |
+| `zonaMaximaDelTexto` | función | Zona MAYOR que toca una notación (`"4x50Z2 r=15\""` → `"Z2"`). | 5 | 1 | 0 |
 | `metrosDelTexto` | función | Metros de una notación de natación (`"8x50Z2 r=15\""` → 400). | 2 | 1 | 0 |
 | `comprobarCalentamiento` | función | Ejecuta la doctrina sobre una pieza propuesta. PURA. | 4 | 2 | 0 |
 

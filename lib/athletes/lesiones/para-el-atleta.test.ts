@@ -7,6 +7,9 @@ import {
   LADO,
   ZONA_DEL_CUERPO,
   miEtapaActual,
+  periodoDelDia,
+  periodosDeLesion,
+  periodosEntre,
   restriccionParaElAtleta,
   sesionesParaLaMananaSiguiente,
   tarjetaDeLesion,
@@ -121,5 +124,36 @@ describe("sesionesParaLaMananaSiguiente", () => {
     ];
     expect(sesionesParaLaMananaSiguiente(r, "2026-10-24")).toEqual(["A"]);
     expect(sesionesParaLaMananaSiguiente(r, "2026-11-01")).toEqual([]);
+  });
+});
+
+describe("periodosDeLesion (la vista Carga de las dos apps)", () => {
+  const es = [
+    etapa({ id: "E1", orden: 1, etapa: "aguda", inicio_real: "2026-09-01" }),
+    etapa({ id: "E2", orden: 2, etapa: "controlada", inicio_real: "2026-09-15" }),
+    etapa({ id: "E3", orden: 3, etapa: "vuelta", inicio_previsto: "2026-10-01", inicio_real: "2026-10-01" }),
+    etapa({ id: "E4", orden: 4, etapa: "alta", inicio_previsto: "2026-11-20" }),
+  ];
+
+  it("un tramo por etapa vivida; la última sigue abierta; lo previsto no se pinta", () => {
+    expect(periodosDeLesion([lesion], es, "2026-10-26")).toEqual([
+      { injuryId: "L1", zona: "Rodilla derecha", etapa: "aguda", etapaEnPalabras: "Aguda", desde: "2026-09-01", hasta: "2026-09-14" },
+      { injuryId: "L1", zona: "Rodilla derecha", etapa: "controlada", etapaEnPalabras: "Controlada", desde: "2026-09-15", hasta: "2026-09-30" },
+      { injuryId: "L1", zona: "Rodilla derecha", etapa: "vuelta", etapaEnPalabras: "Vuelta progresiva", desde: "2026-10-01", hasta: null },
+    ]);
+  });
+
+  it("de alta: el tramo acaba la víspera del alta, o en `resolved_on`", () => {
+    const conAlta = periodosDeLesion([{ ...lesion, status: "historica" }], es.map((e) => (e.id === "E4" ? { ...e, inicio_real: "2026-10-20" } : e)), "2026-10-26");
+    expect(conAlta.at(-1)).toMatchObject({ etapa: "vuelta", hasta: "2026-10-19" });
+    const sinAlta = periodosDeLesion([{ ...lesion, status: "historica", resolved_on: "2026-10-10" }], es.slice(0, 3), "2026-10-26");
+    expect(sinAlta.at(-1)).toMatchObject({ etapa: "vuelta", hasta: "2026-10-10" });
+  });
+
+  it("el día y la semana: el tramo que la toca", () => {
+    const ps = periodosDeLesion([lesion], es, "2026-10-26");
+    expect(periodoDelDia(ps, "2026-09-20")?.etapa).toBe("controlada");
+    expect(periodoDelDia(ps, "2026-08-31")).toBeNull();
+    expect(periodosEntre(ps, "2026-09-28", "2026-10-04").map((p) => p.etapa)).toEqual(["controlada", "vuelta"]);
   });
 });

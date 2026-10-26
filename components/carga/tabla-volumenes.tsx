@@ -10,6 +10,7 @@ import {
   ZEBRA_ROW_CLS,
 } from "@/components/periodization/estilo-tabla-de-semanas";
 import type { PeriodoCurva } from "@/lib/carga/periodo-curva";
+import { periodosEntre, type PeriodoDeLesion } from "@/lib/athletes/lesiones/para-el-atleta";
 import type { LecturaDeVolumenes } from "@/lib/carga/volumenes-queries";
 import {
   celdaVacia,
@@ -43,6 +44,10 @@ import {
  * (`muestraPlan`; la etiqueta de la fila lo dice: «plan» en su segunda línea,
  * solo si alguna celda la pinta).
  * Nada depende de pasar el dedo por encima: es un iPad.
+ *
+ * Las semanas (o meses) con una lesión llevan una marca junto a su etiqueta;
+ * al tocarla, su zona y su etapa (`periodosDeLesion`, la regla que comparte
+ * con la PMC de las dos apps).
  *
  * Lo pinta `app/(app)/athletes/[id]/carga/page.tsx`.
  */
@@ -227,6 +232,7 @@ function FilaDeDatos({
   modo,
   lista,
   className,
+  lesiones,
 }: {
   etiqueta: string;
   /** Segunda línea de la etiqueta que no es «plan» (el rango del anterior). */
@@ -236,14 +242,19 @@ function FilaDeDatos({
   modo: Modo;
   lista: Grupo[];
   className?: string;
+  /** Los tramos de lesión que tocan esta fila. */
+  lesiones?: readonly PeriodoDeLesion[];
 }) {
   // «plan» en la etiqueta solo si alguna celda de la fila pinta su línea.
   const conPlan = lista.some((g) => g.columnas.some((c) => pintaPlan(g, c, plan)));
   const segunda = conPlan ? "plan" : (subetiqueta ?? null);
   return (
     <tr className={className}>
-      <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal")}>
-        <div className="leading-tight">{etiqueta}</div>
+      <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal has-[details[open]]:z-50")}>
+        <div className="flex items-center gap-1 leading-tight">
+          {etiqueta}
+          {lesiones && lesiones.length > 0 ? <MarcaDeLesion lesiones={lesiones} /> : null}
+        </div>
         {segunda ? (
           // Estrecha a propósito: el rango del anterior («8 abr 2026 – 12 jul
           // 2026») parte en dos líneas en vez de ensanchar la columna fija, que
@@ -280,6 +291,27 @@ function FilaDeDatos({
   );
 }
 
+/** La marca de lesión de una fila: un punto; al tocarlo, su zona y su etapa. Sin JS (`<details>`). */
+function MarcaDeLesion({ lesiones }: { lesiones: readonly PeriodoDeLesion[] }) {
+  return (
+    <details className="relative inline-block" data-lesion-semana>
+      <summary
+        aria-label="Lesión"
+        className="touch-target flex size-4 cursor-pointer list-none items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring/50 [&::-webkit-details-marker]:hidden"
+      >
+        <span className="size-2 rounded-full" style={{ backgroundColor: "var(--carga-lesion)" }} />
+      </summary>
+      <div className="absolute top-full left-0 z-40 mt-1 flex flex-col gap-0.5 rounded-md border border-border bg-popover px-2 py-1 font-sans text-[11px] whitespace-nowrap text-popover-foreground shadow-md">
+        {lesiones.map((l) => (
+          <span key={`${l.injuryId}-${l.desde}`}>
+            {l.zona} · {l.etapaEnPalabras}
+          </span>
+        ))}
+      </div>
+    </details>
+  );
+}
+
 function FilaDelta({ actual, anterior, lista }: { actual: Volumenes; anterior: Volumenes; lista: Grupo[] }) {
   return (
     <tr>
@@ -307,7 +339,7 @@ function FilaDelta({ actual, anterior, lista }: { actual: Volumenes; anterior: V
 
 /* ------------------------------------------------------------------ Tabla */
 
-export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
+export function TablaVolumenes({ lectura, lesiones }: { lectura: LecturaDeVolumenes; lesiones?: readonly PeriodoDeLesion[] }) {
   if (!lectura.ok) {
     return (
       <p role="alert" className="text-sm text-destructive">
@@ -371,6 +403,7 @@ export function TablaVolumenes({ lectura }: { lectura: LecturaDeVolumenes }) {
                   modo="fila"
                   lista={lista}
                   className={ZEBRA_ROW_CLS}
+                  lesiones={lesiones ? periodosEntre(lesiones, f.inicio, f.fin) : undefined}
                 />
               ))}
             </tbody>

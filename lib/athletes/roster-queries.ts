@@ -4,6 +4,8 @@
  *
  * Lo llaman `app/(app)/dashboard/page.tsx` y `lib/athletes/queries.ts`.
  */
+import { etapaQueRige, zonaYLado, type AthleteInjuryRow } from "@/lib/athletes/injuries";
+import { lesionesDeVariosAtletas } from "@/lib/athletes/lesiones/lesiones-para-adaptar-queries";
 import { leerCarrerasEfectivasDeVarios } from "@/lib/carreras/leer-carreras";
 import "server-only";
 
@@ -546,6 +548,19 @@ async function fetchAthletesRaw(
  * the dashboard's athlete counters (greeting, KPI card) so they stay
  * consistent with what the roster table actually shows.
  */
+/** La lesión que rige HOY con la etapa más restrictiva (aguda > controlada > vuelta), para las señales. */
+function lesionEnCurso(lesiones: readonly AthleteInjuryRow[], hoy: string): { zona: string; etapa: "aguda" | "controlada" | "vuelta" } | null {
+  const orden = { aguda: 0, controlada: 1, vuelta: 2 } as const;
+  let mejor: { zona: string; etapa: "aguda" | "controlada" | "vuelta" } | null = null;
+  for (const l of lesiones) {
+    if (l.status === "historica") continue;
+    const st = etapaQueRige(l, { fecha: hoy, hoy });
+    if (!st || st.etapa === "alta") continue;
+    if (!mejor || orden[st.etapa] < orden[mejor.etapa]) mejor = { zona: zonaYLado(l), etapa: st.etapa };
+  }
+  return mejor;
+}
+
 export async function countCoachAthletes(
   supabase: SC,
   coachId: string,
@@ -757,12 +772,14 @@ export async function fetchCoachRoster(
     pmcDelRoster,
     goalEventsMap,
     thresholdFreshnessMap,
+    lesionesLeidas,
   ] = await Promise.all([
     batchLastActivity(supabase, athleteIds),
     batchCompliance(supabase, athleteIds, monIso, sunIso, today),
     batchPmc(supabase, athleteIds),
     batchGoalEvents(supabase, athleteIds, today),
     batchThresholdFreshness(supabase, athleteIds),
+    lesionesDeVariosAtletas(supabase, athleteIds),
   ]);
 
   // La forma prevista, solo para quien cae en el camino «previsto» de las
@@ -812,6 +829,7 @@ export async function fetchCoachRoster(
       ],
       daysSinceSync,
       latestThresholdUpdateAt: thresholdFreshnessMap.get(a.id) ?? null,
+      lesion: lesionEnCurso(lesionesLeidas.ok ? (lesionesLeidas.porAtleta.get(a.id) ?? []) : [], today),
     });
 
     return {

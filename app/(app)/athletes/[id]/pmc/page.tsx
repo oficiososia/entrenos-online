@@ -15,6 +15,7 @@ import { pmcRangoDelCompleto } from "@/lib/planning/pmc-rango";
 import { fetchProyeccionAtp } from "@/lib/planning/fetch-proyeccion-atp";
 import { fetchAssignmentsParaTss } from "@/app/(app)/athletes/[id]/pmc-actions";
 import { shiftIso } from "@/lib/periodization/utils";
+import { leerPeriodosDeLesion } from "@/lib/athletes/lesiones/lesiones-queries";
 
 /** Días de plan que proyecta hacia delante «Global con proyección». */
 const PROYECCION_DIAS = 60;
@@ -49,7 +50,7 @@ export default async function PmcDelAtletaPage({ params }: { params: Promise<{ i
   // leer: cada panel lo dice.
   const pmcCompletoPromise = getAthletePmcCompleto(supabase, id);
 
-  const [pmc, pmcPorDisciplina, assignmentsTss, proyeccionAtp, cargaDeCarreras] = await Promise.all([
+  const [pmc, pmcPorDisciplina, assignmentsTss, proyeccionAtp, cargaDeCarreras, lesiones] = await Promise.all([
     // Se pintan `CTL_WARMUP_DAYS` días; el cálculo arranca siempre en
     // `PMC_ARRANQUE_DIAS` (ver `lib/actividades/metrics.ts`), pinte lo que pinte.
     // La previsión proyecta con la carga del plan —la misma de la Foto y el
@@ -76,7 +77,10 @@ export default async function PmcDelAtletaPage({ params }: { params: Promise<{ i
     // del PMC (si alguna carrera es más vieja que lo que calienta el arranque
     // único, la serie arranca antes).
     pmcCompletoPromise.then((pmcCompleto) => leerCargaAlrededorDeCarreras(supabase, id, toIso, pmcCompleto)),
+    // Los tramos de sus lesiones por etapa: una banda sobre la curva.
+    leerPeriodosDeLesion(supabase, id, toIso),
   ]);
+  const periodosDeLesion = lesiones.ok ? lesiones.periodos : [];
 
   return (
     <div className="flex flex-col gap-4">
@@ -116,7 +120,12 @@ export default async function PmcDelAtletaPage({ params }: { params: Promise<{ i
               Previsión a medias: {pmc.avisos.join(" · ")}
             </p>
           ) : null}
-          <PmcChart points={pmc.historical} forecast={pmc.forecast} variant="full" />
+          {!lesiones.ok ? (
+            <p role="alert" className="mb-2 text-sm text-destructive">
+              {lesiones.error}
+            </p>
+          ) : null}
+          <PmcChart points={pmc.historical} forecast={pmc.forecast} variant="full" lesiones={periodosDeLesion} />
         </CardContent>
       </Card>
 
@@ -130,7 +139,7 @@ export default async function PmcDelAtletaPage({ params }: { params: Promise<{ i
             <CardTitle>Carreras</CardTitle>
           </CardHeader>
           <CardContent>
-            <PmcCompeticiones puntos={cargaDeCarreras.puntos} periodos={cargaDeCarreras.periodos} />
+            <PmcCompeticiones puntos={cargaDeCarreras.puntos} periodos={cargaDeCarreras.periodos} lesiones={periodosDeLesion} />
           </CardContent>
         </Card>
       ) : null}

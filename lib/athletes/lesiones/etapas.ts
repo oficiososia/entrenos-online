@@ -143,7 +143,24 @@ export const excepcionSchema = z.object({
 });
 export type ExcepcionALaMatriz = z.infer<typeof excepcionSchema>;
 
-export const politicaSchema = z.object({ excepciones: z.array(excepcionSchema).max(40).default([]) });
+/**
+ * Su ajuste de la CARGA en esta etapa (`politica.carga`): lo que ponga manda
+ * sobre los números de partida de `carga-por-etapa.ts`. Ausente = la partida.
+ */
+export const cargaDeLaPoliticaSchema = z.object({
+  /** Fracción del volumen planificado al empezar la etapa (0 = no se hace). */
+  factorInicial: z.number().min(0).max(1).optional(),
+  /** Semanas hasta el 100 %; null = no sube sola. */
+  semanasHasta100: z.number().int().min(1).max(52).nullable().optional(),
+  /** Zona tope mientras sube; null = sin tope. */
+  topeZonaMientrasSube: z.string().regex(/^Z[1-7]$/).nullable().optional(),
+});
+export type CargaDeLaPolitica = z.infer<typeof cargaDeLaPoliticaSchema>;
+
+export const politicaSchema = z.object({
+  excepciones: z.array(excepcionSchema).max(40).default([]),
+  carga: cargaDeLaPoliticaSchema.optional(),
+});
 export type PoliticaDeEtapa = z.infer<typeof politicaSchema>;
 
 /** La política guardada, leída sin romper: lo que no valga se ignora. */

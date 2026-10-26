@@ -3,7 +3,8 @@
  * PONEN ENTRENOS para adaptar por lesión (gestión de lesiones L2-L4). Recibe
  * el cliente. Una lectura, un sitio:
  *
- *  · `lesionesDelAtleta`: sus lesiones con etapas (las que no son de alta).
+ *  · `lesionesDelAtleta`: sus lesiones con etapas (las que no son de alta);
+ *    `lesionesDeVariosAtletas`, lo mismo para una tanda (el mapa).
  *    Sin la migración, ninguna (como hasta hoy); un fallo de verdad es un
  *    error: nunca se pone carrera a un lesionado a ciegas.
  *  · `fasesDelPlan`: la fase de cada semana para la matriz (la casilla de cada
@@ -37,6 +38,23 @@ export async function lesionesDelAtleta(supabase: SupabaseLike, athleteId: strin
   const l = await leerLesionesConEtapas(supabase, (q: SupabaseLike) => q.eq("athlete_id", athleteId).in("status", ["activa", "recuperandose"]));
   if (l.error && !l.noDesplegada) return { ok: false, error: "No he podido leer sus lesiones." };
   return { ok: true, lesiones: l.rows };
+}
+
+/**
+ * Las de VARIOS atletas (las que no son de alta), por atleta: el mapa de
+ * temporada y la tabla del equipo bajan con ellas la carga estimada
+ * (`ajuste_por_lesion`). Fail-soft solo si falta la migración.
+ */
+export async function lesionesDeVariosAtletas(
+  supabase: SupabaseLike,
+  athleteIds: readonly string[],
+): Promise<{ ok: true; porAtleta: Map<string, AthleteInjuryRow[]> } | { ok: false; error: string }> {
+  const porAtleta = new Map<string, AthleteInjuryRow[]>();
+  if (athleteIds.length === 0) return { ok: true, porAtleta };
+  const l = await leerLesionesConEtapas(supabase, (q: SupabaseLike) => q.in("athlete_id", [...athleteIds]).in("status", ["activa", "recuperandose"]));
+  if (l.error && !l.noDesplegada) return { ok: false, error: "No he podido leer sus lesiones." };
+  for (const r of l.rows) porAtleta.set(r.athlete_id, [...(porAtleta.get(r.athlete_id) ?? []), r]);
+  return { ok: true, porAtleta };
 }
 
 /**
