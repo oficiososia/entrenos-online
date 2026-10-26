@@ -6,6 +6,7 @@ import {
   comprobarEnSuNotacion,
   densidadQueNoSeConserva,
   formasConSuDensidad,
+  materialDeSuNado,
   escalarEnSuNotacion,
   medirEnSuNotacion,
   mismaFuncionEnSuNotacion,
@@ -135,6 +136,26 @@ describe("nadoPorNivel — todos sus bloques en proporción, sus ciclos enteros"
     const n = nadoPorNivel(solo, { nivel: 7, pesos: PESOS, zona: "Z1", tolerancia: 0.02 });
     expect(n.find((x) => x.nivel === 3)!.texto).toBeNull();
     expect(n.find((x) => x.nivel === 8)!.texto).toBeNull();
+  });
+});
+
+describe("26-oct en vivo: un hueco que es SOLO la serie, con material", () => {
+  it("las formas llevan su material y su descanso, y sus metros en zona", () => {
+    const original = `5x400/20" Z2 BR PA`;
+    expect(materialDeSuNado(original)).toBe("BR PA");
+    const formas = formasConSuDensidad({ funcion: { zona: "Z2", metros: 2000 }, nivel: 5, objetivo: "desarrollo_activar", original, evitar: [original], sesionEntera: false, semilla: 1, suyos: [], material: "BR PA" });
+    expect(formas.length).toBeGreaterThan(1);
+    for (const f of formas) {
+      expect(f.texto).toMatch(/^\d+x\d+\/20" Z2 BR PA$/);
+      expect(densidadQueNoSeConserva(f.texto, original, "Z2")).toBeNull();
+    }
+  });
+  it("con bloques gruesos, el nivel que no cabe a ±2 % recibe el más cercano a ±5 %, no el de referencia", () => {
+    const t = `4x250/20" Z2 BR RESP C3\n3x200/20" Z2 BR PA\n2x200/20" Z2 BR RESP C3-C5`;
+    const n = nadoPorNivel(t, { nivel: 5, pesos: new Map([[3, 0.8], [5, 1]]), zona: "Z2", tolerancia: 0.02 });
+    const n3 = n.find((x) => x.nivel === 3)!.texto!;
+    expect(n3).not.toBe(t);
+    expect(Math.abs(medirEnSuNotacion(n3).metros - 1600) / 1600).toBeLessThanOrEqual(0.05);
   });
 });
 

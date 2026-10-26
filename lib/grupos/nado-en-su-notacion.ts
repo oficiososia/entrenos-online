@@ -529,7 +529,10 @@ export function nadoPorNivel(
       out.push({ nivel: n, texto: null });
       continue;
     }
-    const a = aSusMetros(texto, (metros * pn) / pr, args.tolerancia);
+    // Primero a ±tolerancia; si con sus bloques no cabe (tres bloques gruesos: «4x250 3x200 2x200»), lo más cerca
+    // a ±`TOLERANCIA_DE_VOLUMEN` antes que dejar al nivel sin nado (26-oct, en vivo: N3 se quedaba con el de N5).
+    const estricto = aSusMetros(texto, (metros * pn) / pr, args.tolerancia);
+    const a = estricto.dentro ? estricto : aSusMetros(texto, (metros * pn) / pr, Math.max(args.tolerancia, TOLERANCIA_DE_VOLUMEN));
     const igual = vistos.get(a.texto);
     const repetido = igual != null && Math.abs(pn / igual - 1) > NIVELES_DISTINTOS;
     if (!a.dentro || repetido) {
@@ -738,6 +741,8 @@ export function formasConSuDensidad(args: {
    * Adarraga sus Z3 no tienen uno limpio y sus Z4 sí (medido el 26-oct).
    */
   vecinos?: readonly string[];
+  /** Su material («BR PA») cuando es la única palanca de su nado (`materialDeSuNado`). */
+  material?: string | null;
   cuantas?: number;
 }): Array<{ texto: string; metros: number; formId: string }> {
   const zona = args.funcion.zona;
@@ -758,6 +763,7 @@ export function formasConSuDensidad(args: {
       return calentamientoDeSuRepertorio(args.suyos, a) ?? calentamientoDeSuRepertorio(args.vecinos ?? [], a);
     },
     trozoMaximo,
+    material: args.material ?? null,
   })
     .filter((f) => densidadQueNoSeConserva(f.texto, args.original, zona) == null)
     // Con su descanso, varias formas acaban en la misma principal («5x200/20" Z3»): una por principal.
@@ -773,4 +779,20 @@ export function zonaDeTrabajoVecina(zona: string): string | null {
 /** La línea de la principal de una forma (la que escribe la zona). PURA. */
 function principalDeLaForma(texto: string, zona: string): string {
   return lineasDe(texto).find((l) => new RegExp(`\\b${zona}\\b`, "i").test(l)) ?? texto;
+}
+
+/**
+ * Su material tal como lo escribe («5x400/20" Z2 BR PA» → «BR PA»): las siglas
+ * de su glosario que son material o pull/pies, en su orden y sin repetir, en
+ * mayúscula. null = no lleva. PURA.
+ */
+export function materialDeSuNado(texto: string): string | null {
+  const vistas: string[] = [];
+  for (const m of texto.matchAll(/[A-Za-zÁÉÍÓÚÑáéíóúñ]+/g)) {
+    const w = m[0].toUpperCase();
+    const v = SWIM_VOCAB[w];
+    if (!v || !(v.equipment || v.mode === "brazada" || v.mode === "patada")) continue;
+    if (!vistas.includes(w)) vistas.push(w);
+  }
+  return vistas.length > 0 ? vistas.join(" ") : null;
 }

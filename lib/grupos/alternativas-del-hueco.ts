@@ -594,6 +594,12 @@ export function formasParaElHueco(args: {
   calentamiento?: (metros: number, intento: number) => { antes: string[]; despues: string[] } | null;
   /** Su trozo más largo en esa función (el calentamiento por defecto no lo pasa). */
   trozoMaximo?: number;
+  /**
+   * Su material tal como lo escribe («BR PA»), cuando el material es la única
+   * palanca de su nado: la forma lo lleva en la principal. Un nado de técnica
+   * (estilos, respiración, contraste) no recibe formas.
+   */
+  material?: string | null;
 }): Array<{ texto: string; metros: number; formId: string }> {
   const { funcion, nivel, objetivo, cuantas } = args;
   const out: Array<{ texto: string; metros: number; formId: string }> = [];
@@ -617,17 +623,26 @@ export function formasParaElHueco(args: {
     });
     if (avoidForms.includes(p.formId)) break; // ya no quedan formas nuevas
     avoidForms.push(p.formId);
-    let texto = p.text;
+    // La principal en su notación, con SU descanso en zona y SU material («5x400/20" Z2 BR PA»);
+    // una forma que no se puede escribir así, fuera.
+    let principal = p.text;
+    let volumen = p.totalVolumeM;
+    if (args.descansoEnZona != null || args.material) {
+      const simple = /^(\d+)x(\d+)\s*(Z\d)\s*r=(\d+)"$/.exec(p.text.trim());
+      if (!simple) continue;
+      const descanso = args.descansoEnZona ?? Number(simple[4]);
+      // Las repeticiones, a SU volumen en zona (su densidad: el mismo descanso y ±5 %); la distancia es la forma.
+      const trozo = Number(simple[2]);
+      const objetivoEnZona = conservar ?? (!args.sesionEntera ? funcion.metros : null);
+      const reps = objetivoEnZona ? Math.max(1, Math.round(objetivoEnZona / trozo)) : Number(simple[1]);
+      volumen = reps * trozo;
+      principal = `${reps}x${trozo}/${descanso}" ${simple[3]}${args.material ? ` ${args.material}` : ""}`;
+    }
+    let texto = principal;
     if (conservar != null && funcion.metros) {
       // Su principal no baja (el juicio del 26-oct: «la D bajaba a 9x100 su 10x100»).
-      if (p.totalVolumeM < conservar || p.totalVolumeM > conservar * (1 + TOLERANCIA_DE_VOLUMEN)) continue;
-      let principal = p.text;
-      if (args.descansoEnZona != null) {
-        const simple = /^(\d+)x(\d+)\s*(Z\d)\s*r=\d+"$/.exec(principal.trim());
-        if (!simple) continue;
-        principal = `${simple[1]}x${simple[2]}/${args.descansoEnZona}" ${simple[3]}`;
-      }
-      const resto = funcion.metros - p.totalVolumeM;
+      if (volumen < conservar || volumen > conservar * (1 + TOLERANCIA_DE_VOLUMEN)) continue;
+      const resto = funcion.metros - volumen;
       // Su marco; si su nado no trae vuelta, la de por defecto detrás de la serie (juicio v3: «acaban en la principal»).
       const conVuelta = resto >= 200 ? (args.calentamiento?.(resto, intento) ?? null) : null;
       const sinVuelta = conVuelta && conVuelta.despues.length === 0 && resto - VUELTA_POR_DEFECTO_M >= 200 ? args.calentamiento?.(resto - VUELTA_POR_DEFECTO_M, intento) ?? null : null;
@@ -644,18 +659,18 @@ export function formasParaElHueco(args: {
           : { antes: [], despues: [] };
       texto = [...marco.antes, principal, ...marco.despues].join("\n");
     } else if (args.sesionEntera && funcion.metros && sinPieza) {
-      texto = sesionSinPieza(p.text, p.totalVolumeM, funcion);
+      texto = sesionSinPieza(principal, volumen, funcion);
     } else if (args.sesionEntera && funcion.metros) {
       const marco = marcoDeLaSesion({
         disciplina: "natacion",
         zona: funcion.zona,
         nivel,
-        principal: p.totalVolumeM,
+        principal: volumen,
         pedido: funcion.metros,
         // El resto es relleno, no trabajo: el de siempre (Z1-Z2), salvo en una zona sin pieza.
         piscina,
       });
-      texto = lineasDeLaSesion(marco, p.text, null).join("\n");
+      texto = lineasDeLaSesion(marco, principal, null).join("\n");
     }
     const t = normalizarNado(texto);
     if (vistos.has(t) || vistos.has(normalizarNado(p.text))) continue;
