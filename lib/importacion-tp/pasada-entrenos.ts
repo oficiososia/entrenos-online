@@ -35,6 +35,7 @@ import type { EntrenoConDetalle } from "./entrenos";
 import type { FilaTp } from "./filas";
 import { unirFicheros } from "./huella";
 import { emparejarTp } from "@/lib/actividades/fusion";
+import type { RitmoGuardado } from "@/lib/actividades/mejores-marcas";
 
 /** Una sesión de TrainingPeaks ya GUARDADA, como la devuelve el cruce. */
 export interface SesionGuardada extends SesionACasar {
@@ -49,10 +50,29 @@ export interface SesionGuardada extends SesionACasar {
    */
   npVacia?: boolean;
   ritmoVacio?: boolean;
-  /** Distancias (metros) que ya tiene su ritmo guardado; `null` = sin ritmo. */
-  distanciasRitmo?: readonly string[] | null;
+  /** Su ritmo guardado (metros → segundos); `null` = sin ritmo. */
+  ritmoGuardado?: RitmoGuardado | null;
   /** Duraciones (segundos) que ya tiene su MMP guardada; `null` = fila sin MMP (solo ritmo). */
   duracionesMmp?: readonly string[] | null;
+}
+
+/**
+ * ¿El ritmo recalculado del fichero CORRIGE el guardado? Sí si difiere en
+ * algo: una distancia de más o de menos, o un tiempo distinto. El ritmo no lo
+ * escribe nadie: sale ENTERO del fichero con `mejoresDeVelocidad`, así que la
+ * misma cuenta sobre el mismo fichero da lo mismo, y un guardado distinto es de
+ * una cuenta vieja. Los de antes del 25-oct (la «grabación inteligente» del
+ * reloj) se quedaban cortos en distancia —una carrera de 19 km llegaba a 5 km—
+ * y, en las MISMAS distancias, medían otro tramo (un 800 m de 2:30 que era de
+ * 2:04): mirar solo si faltan distancias dejaba esos tiempos malos. Sin
+ * guardado, nada que corregir (lo vacío lo rellena `ritmoVacio`). Pura; la
+ * usan esta pasada y el servidor (`completarLoQueFalta`, `entrenos-core.ts`).
+ */
+export function ritmoQueCorrige(guardado: RitmoGuardado | null | undefined, nuevo: RitmoGuardado | null | undefined): boolean {
+  if (!guardado || !nuevo) return false;
+  const claves = Object.keys(nuevo);
+  if (Object.keys(guardado).length !== claves.length) return true;
+  return claves.some((k) => guardado[k] !== nuevo[k]);
 }
 
 /** La NP que llega, si es un número razonable (el CHECK de la columna); si no, ninguna. */
@@ -63,20 +83,18 @@ export function npValida(np: unknown): number | null {
 /**
  * ¿Le AÑADE algo el fichero a la fila ya guardada? La misma regla con que el
  * servidor completa (`completarLoQueFalta`): la NP donde está vacía, el ritmo
- * donde está vacío y la MMP si trae duraciones que la guardada no tiene. Lo que
- * la fila ya tiene no cuenta (no se pisa).
+ * donde está vacío o era de una cuenta vieja (`ritmoQueCorrige`) y la MMP si
+ * trae duraciones que la guardada no tiene. Lo demás que la fila ya tiene no
+ * cuenta (no se pisa).
  */
 export function completaLaFila(
-  s: Pick<SesionGuardada, "npVacia" | "ritmoVacio" | "duracionesMmp" | "distanciasRitmo">,
+  s: Pick<SesionGuardada, "npVacia" | "ritmoVacio" | "duracionesMmp" | "ritmoGuardado">,
   e: Pick<EntrenoLeido, "mmp" | "np" | "ritmo">,
 ): boolean {
   if (e.mmp && npValida(e.np) != null && s.npVacia) return true;
   if (e.ritmo && s.ritmoVacio) return true;
-  // Un ritmo guardado que no llega a distancias que el fichero cubre se corrige (`ritmoQueAmplia`).
-  if (e.ritmo && s.distanciasRitmo) {
-    const tiene = new Set(s.distanciasRitmo);
-    if (Object.keys(e.ritmo).some((k) => !tiene.has(k))) return true;
-  }
+  // Un ritmo guardado con una cuenta vieja se corrige (`ritmoQueCorrige`).
+  if (ritmoQueCorrige(s.ritmoGuardado, e.ritmo)) return true;
   if (e.mmp && s.duracionesMmp !== undefined) {
     const nuevas = Object.keys(e.mmp);
     if (s.duracionesMmp === null) return nuevas.length > 0;
@@ -234,7 +252,7 @@ export function pasadaDeEntrenos(
   const { unicos, repetidos } = entrenosUnicos(ficheros, atletaRef);
 
   // Las guardadas y las nuevas de los CSV, cada huella una vez (la guardada sabe si ya tiene potencia).
-  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npVacia" | "ritmoVacio" | "duracionesMmp" | "distanciasRitmo">>();
+  const porHuella = new Map<string, SesionACasar & Pick<SesionGuardada, "conPotencia" | "npVacia" | "ritmoVacio" | "duracionesMmp" | "ritmoGuardado">>();
   for (const s of datos.guardadas) {
     porHuella.set(s.huella, {
       id: s.huella,
@@ -245,7 +263,7 @@ export function pasadaDeEntrenos(
       npVacia: s.npVacia,
       ritmoVacio: s.ritmoVacio,
       duracionesMmp: s.duracionesMmp,
-      distanciasRitmo: s.distanciasRitmo,
+      ritmoGuardado: s.ritmoGuardado,
     });
   }
   for (const s of sesionesDeLosCsv(csv, atletaRef)) if (!porHuella.has(s.id)) porHuella.set(s.id, { ...s, conPotencia: false });
