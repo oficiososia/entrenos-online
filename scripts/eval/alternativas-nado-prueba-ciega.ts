@@ -38,6 +38,7 @@ import {
   zonaDeTrabajoVecina,
 } from "@/lib/grupos/nado-en-su-notacion";
 import { repartoQueNoCuadra } from "@/lib/workouts/bloques-en-su-notacion";
+import { leerTecnicasDelGrupo } from "@/lib/grupos/tecnica-por-atleta-queries";
 import type { SupabaseLike } from "@/lib/grupos/plan-del-grupo-queries";
 
 const GRUPO_ADARRAGA = "660892d4-16d1-48dd-af1a-000258b2b284";
@@ -131,6 +132,7 @@ async function main() {
     auth: { persistSession: false, autoRefreshToken: false },
   });
   const repertorio = await repertorioDelGrupo(sb as unknown as SupabaseLike, GRUPO_ADARRAGA, new Set(["natacion"]), HASTA);
+  const tecnicas = await leerTecnicasDelGrupo(sb as unknown as SupabaseLike, { grupoId: GRUPO_ADARRAGA, athleteIds: [] });
   const pesosDe = async (zona: string) => {
     const c = await leerCeldaDerivable(sb, { discipline_code: "natacion", zone_code: zona, objective_code: "desarrollo_activar" });
     return c.ok ? pesosDeNivel(contextoDeCelda(c.data), "m") : new Map<number, number>();
@@ -184,9 +186,11 @@ async function main() {
     const ejemplos = ejemplosDeSuFuncion({ texto: caso.original, funcion, repertorio }).filter((e) => !CASOS.some((c) => c.suyo26 === e));
     let ia: unknown = null;
     if (!sinIa && (!iaSolo || caso.dia.startsWith(iaSolo))) {
-      const r = await escribirYComprobar(sb, { funcion: { zona: funcion.zona, metros: caso.metros }, nivel: NIVEL_DEL_GRUPO, original: caso.original, ejemplos, evitar: [] });
+      // El foco técnico de Adarraga (el hilo); el Z3 es de la cuenta de prueba, sin foco.
+      const foco = caso === Z3 ? [] : (tecnicas.delGrupoEn(HASTA)?.carencias ?? []);
+      const r = await escribirYComprobar(sb, { funcion: { zona: funcion.zona, metros: caso.metros }, nivel: NIVEL_DEL_GRUPO, original: caso.original, ejemplos, evitar: [], foco });
       ia = r.ok
-        ? { ok: true, texto: r.data.texto, costeUsd: r.data.costeUsd, intentos: r.data.intentos, rechazos: r.data.rechazos, medida: medida(r.data.texto, funcion.zona), niveles: porNivel(r.data.texto, funcion.zona) }
+        ? { ok: true, texto: r.data.texto, objetivo: r.data.objetivo, costeUsd: r.data.costeUsd, intentos: r.data.intentos, rechazos: r.data.rechazos, medida: medida(r.data.texto, funcion.zona), niveles: porNivel(r.data.texto, funcion.zona) }
         : { ok: false, error: r.error };
     }
     const suyo = caso.suyo26 ? medida(caso.suyo26, funcion.zona) : null;

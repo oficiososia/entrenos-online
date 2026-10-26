@@ -447,3 +447,28 @@ describe("un hueco de TEXTO sin cabecera llega con la de su deporte (`entrenoCon
     expect(porHueco(p, "h-texto")[0]).toMatchObject({ entreno: { titulo: "Carrera · Rodaje\n45' Z2" } });
   });
 });
+
+describe("su técnica en un nado del grupo (26-oct: «adaptar la técnica por persona»)", () => {
+  const NADO = `8x50/10" 25 PMD-25 Z1\n6x100/15" 50Z1-50 Z1\n200 Z1`;
+  const NADO_MARTES = hueco({ id: "h-nado", dia: 2, disciplina: "natacion", zona: "Z1", familyId: null, peldano: null, workoutId: null, nivelRef: null, titulo: NADO });
+  const conCodo = atleta({ niveles: { natacion: 6 }, tecnica: { carencias: ["agarre_codo_caido"], nota: null } });
+
+  it("a quien tiene el codo caído le llega el mismo nado con SU ejercicio, y la vista previa lo dice", () => {
+    const [p] = planificarAplicacion(entrada({ huecos: [NADO_MARTES], atletas: [conCodo] }));
+    const a = p!.acciones.find((x) => x.huecoId === "h-nado")!;
+    expect(a.tipo).toBe("crear");
+    if (a.tipo !== "crear") return;
+    expect(a.entreno.titulo).toMatch(/8x50\/10" 25 (PUÑOS|REM|N1BZ)-25 Z1/);
+    expect(a.tecnica?.[0]).toMatchObject({ de: "PMD", carencia: "agarre_codo_caido" });
+  });
+  it("sin carencia suya, la del grupo; y a quien el entrenador se lo dejó como el grupo, el nado tal cual", () => {
+    const sinNada = atleta({ athleteId: "ana", niveles: { natacion: 6 } });
+    const [p] = planificarAplicacion(entrada({ huecos: [NADO_MARTES], atletas: [sinNada], tecnicaDelGrupoEn: () => ({ carencias: ["patada"], nota: null }) }));
+    const a = p!.acciones.find((x) => x.huecoId === "h-nado")!;
+    expect(a.tipo === "crear" && a.tecnica?.[0]?.carencia).toBe("patada");
+    const [q] = planificarAplicacion(entrada({ huecos: [{ ...NADO_MARTES, tecnicaComoElGrupo: ["luis"] }], atletas: [conCodo] }));
+    const b = q!.acciones.find((x) => x.huecoId === "h-nado")!;
+    expect(b.tipo === "crear" && b.tecnica).toBeUndefined();
+    expect(b.tipo === "crear" && b.entreno.titulo).toContain("25 PMD-25 Z1");
+  });
+});

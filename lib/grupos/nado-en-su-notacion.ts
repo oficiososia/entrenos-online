@@ -58,7 +58,7 @@ export const MATERIAL_TOLERANCIA = 0.25;
 export const VOLUMEN_EN_ZONA_TOLERANCIA = 0.05;
 
 /** Los metros escritos en `zona` (línea a línea, con sus secciones). PURA. */
-export function metrosEnLaZona(texto: string, zona: string): number {
+export function metrosEnLaZona(texto: string, zona: string, opciones: { sinZonaCuenta?: boolean } = {}): number {
   let total = 0;
   let k = 1;
   for (const linea of lineasDe(texto)) {
@@ -80,16 +80,17 @@ export function metrosEnLaZona(texto: string, zona: string): number {
       p = parseWorkoutDescription(junta, "natacion");
     }
     if (!p.structure) continue;
-    total += (volumenEnZona(p.structure.steps ?? [], zona) || 0) * k;
+    total += (volumenEnZona(p.structure.steps ?? [], zona, 1, opciones.sinZonaCuenta === true) || 0) * k;
   }
   return total;
 }
 
-function volumenEnZona(steps: readonly Step[], zona: string, k = 1): number {
+/** `sinZonaCuenta`: un trozo sin zona escrita es de `zona` (un hueco que es solo la serie: todo va en su zona). */
+function volumenEnZona(steps: readonly Step[], zona: string, k = 1, sinZonaCuenta = false): number {
   let m = 0;
   for (const x of steps) {
-    if (x.type === "repeat") m += volumenEnZona(x.children ?? [], zona, k * Math.max(1, x.reps ?? 1));
-    else if (x.type === "interval" && x.distance_m && x.target?.zone === zona) m += x.distance_m * k;
+    if (x.type === "repeat") m += volumenEnZona(x.children ?? [], zona, k * Math.max(1, x.reps ?? 1), sinZonaCuenta);
+    else if (x.type === "interval" && x.distance_m && (x.target?.zone === zona || (sinZonaCuenta && !x.target?.zone))) m += x.distance_m * k;
   }
   return m;
 }
@@ -311,7 +312,7 @@ export function comprobarEnSuNotacion(
   const vuelta = progresivoEnLaVuelta(texto, ctx.funcion.zona);
   if (vuelta) motivos.push(`la vuelta tras la serie tiene que ser suave y lleva un progresivo: «${vuelta}»`);
   // Y en una zona de trabajo, su densidad: el mismo descanso y ±5 % de volumen en zona.
-  const densidad = densidadQueNoSeConserva(texto, ctx.original, ctx.funcion.zona);
+  const densidad = densidadQueNoSeConserva(texto, ctx.original, ctx.funcion.zona, ctx.funcion.metros);
   if (densidad) motivos.push(densidad);
   const alta = /Z(\d)/gi;
   let max = 0;
@@ -339,6 +340,9 @@ export function comprobarEnSuNotacion(
     }
   }
   if (respiracionProhibida(texto)) motivos.push("pide respirar cada 7 o apneas");
+  const relleno = rellenoDelNado(texto);
+  if (relleno) motivos.push(relleno);
+  for (const x of sueltosFueraDeSuGramatica(texto)) motivos.push(`un trozo suelto que no es de su gramática: «${x}» (en series, «7x50/10\"», o en múltiplos de 100)`);
   const apnea = apneaFueraDeSuForma(texto);
   if (apnea) motivos.push(apnea);
   // El reparto de dentro de una repetición suma su dosis (o un divisor): «1- 25 REM-25 Z1 1- 50 Z1» en 100, no.
@@ -611,10 +615,12 @@ export function descansosEnLaZona(texto: string, zona: string): number[] {
  * volumen en zona ±`VOLUMEN_EN_ZONA_TOLERANCIA`. null = la conserva; si no, el
  * motivo. En suave no aplica (Z1 es la sesión). PURA.
  */
-export function densidadQueNoSeConserva(texto: string, original: string, zona: string): string | null {
+export function densidadQueNoSeConserva(texto: string, original: string, zona: string, metrosDelHueco: number | null = null): string | null {
   if (zona === "Z1") return null;
   const suyoEnZona = metrosEnLaZona(original, zona);
-  const enZona = metrosEnLaZona(texto, zona);
+  // Si su nado es SOLO la serie (todo en su zona), un trozo propuesto sin zona escrita («25 REM-25 CR») es de esa zona.
+  const soloLaSerie = metrosDelHueco != null && metrosDelHueco > 0 && suyoEnZona >= metrosDelHueco * (1 - TOLERANCIA_DE_VOLUMEN);
+  const enZona = metrosEnLaZona(texto, zona, { sinZonaCuenta: soloLaSerie });
   if (suyoEnZona > 0 && Math.abs(enZona - suyoEnZona) / suyoEnZona > VOLUMEN_EN_ZONA_TOLERANCIA) {
     return `${enZona} m en ${zona} y los suyos son ${suyoEnZona} (±${Math.round(VOLUMEN_EN_ZONA_TOLERANCIA * 100)} %)`;
   }
@@ -765,7 +771,7 @@ export function formasConSuDensidad(args: {
     trozoMaximo,
     material: args.material ?? null,
   })
-    .filter((f) => densidadQueNoSeConserva(f.texto, args.original, zona) == null)
+    .filter((f) => densidadQueNoSeConserva(f.texto, args.original, zona, args.funcion.metros) == null)
     // Con su descanso, varias formas acaban en la misma principal («5x200/20" Z3»): una por principal.
     .filter((f, i, todas) => todas.findIndex((g) => principalDeLaForma(g.texto, zona) === principalDeLaForma(f.texto, zona)) === i);
 }
@@ -795,4 +801,58 @@ export function materialDeSuNado(texto: string): string | null {
     if (!vistas.includes(w)) vistas.push(w);
   }
   return vistas.length > 0 ? vistas.join(" ") : null;
+}
+
+/**
+ * ⚠️ PARÁMETRO — cuántos bloques de nado suave «a secas» («2x400/20" Z1», sin
+ * ejercicio, material, estilo, respiración ni progresivo) caben ENTRE el
+ * primero y el último (el encargo del 26-oct: «nada de relleno»).
+ */
+export const RELLENO_EN_MEDIO_MAXIMO = 1;
+
+/** El relleno de un nado propuesto: sus bloques de nado a secas en medio, si pasan de `RELLENO_EN_MEDIO_MAXIMO`; null = no hay. PURA. */
+export function rellenoDelNado(texto: string): string | null {
+  const lineas = lineasDe(texto).filter((l) => !SEPARADOR.test(l) && !MULTIPLICADOR.test(l));
+  const aSecas = lineas.slice(1, -1).filter((l) => {
+    const contenido = l.replace(/^(?:\d+\s*[xX]\s*)?\d{2,4}\s*(?:\/\s*\d+\s*["']{0,2}\.?)?/, "").replace(/\b(?:Z[12]|CR)\b/gi, "").trim();
+    return contenido === "";
+  });
+  return aSecas.length > RELLENO_EN_MEDIO_MAXIMO ? `relleno: ${aSecas.length} bloques de nado a secas en medio («${aSecas.slice(0, 2).join("», «")}»)` : null;
+}
+
+/**
+ * En un nado de zona de trabajo, los trozos del CALENTAMIENTO (antes de la
+ * primera línea con su zona o por encima) que no dicen zona llevan «Z1»
+ * (juicio del 26-oct: «350 TUBO PULL» iba suelto, sin zona). Los progresivos se
+ * quedan como están. En suave no hace falta: lo que no dice zona ya es Z1. PURA.
+ */
+export function conZonaEnElCalentamiento(texto: string, zona: string): string {
+  const z = Number(/Z(\d)/.exec(zona)?.[1] ?? 0);
+  if (!(z > 1)) return texto;
+  const lineas = texto.split("\n");
+  const primera = lineas.findIndex((l) => Math.max(0, ...[...l.matchAll(/Z(\d)/gi)].map((m) => Number(m[1]))) >= z);
+  if (primera <= 0) return texto;
+  return lineas
+    .map((l, i) => (i < primera && l.trim() && !/Z\d/i.test(l) && !/\bPROG/i.test(l) && !SEPARADOR.test(l.trim()) && !MULTIPLICADOR.test(l.trim()) ? `${l.trimEnd()} Z1` : l))
+    .join("\n");
+}
+
+/**
+ * ⚠️ PARÁMETRO — un trozo SUELTO (sin repeticiones) más largo que esto va en
+ * múltiplos de 100 o en series: «350 TUBO PULL» no es de su gramática (juicio
+ * del 26-oct); «200/20"», «300», «400» sí.
+ */
+export const SUELTO_SIN_SERIE_MAXIMO_M = 200;
+
+/** Los trozos sueltos que no son de su gramática (más de `SUELTO_SIN_SERIE_MAXIMO_M` y no múltiplo de 100). PURA. */
+export function sueltosFueraDeSuGramatica(texto: string): string[] {
+  const out: string[] = [];
+  for (const linea of lineasDe(texto)) {
+    for (const parte of linea.split(/-{3,}/)) {
+      for (const b of bloquesDeLaLinea(parte)) {
+        if (b.tipo === "suelto" && b.dosis > SUELTO_SIN_SERIE_MAXIMO_M && b.dosis % 100 !== 0) out.push(parte.slice(b.desde, b.hasta).trim());
+      }
+    }
+  }
+  return out;
 }

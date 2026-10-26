@@ -39,7 +39,9 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database, Json } from "@/lib/database.types";
-import { escribirNadoEnSuNotacion } from "@/lib/ai/swim/nado-en-su-notacion";
+import { escribirNadoEnSuNotacion, type PedidoEnSuNotacion } from "@/lib/ai/swim/nado-en-su-notacion";
+import { SWIM_CARENCIAS, type SwimCarenciaCode } from "@/lib/ai/swim/technique-drills";
+import { ejerciciosParaLasCarencias } from "@/lib/library/pedido/tecnica-en-el-calentamiento";
 import { leerCeldaDerivable, type CoordenadaDeCelda } from "@/lib/library/derivar/celda-queries";
 import { leerCandidatos, objetivoDelPedido } from "@/lib/library/pedido/buscar-queries";
 import { esDelEntrenador } from "@/lib/library/version-lineage";
@@ -71,7 +73,7 @@ import {
   type FuncionDelNado,
   type NivelDeAlternativa,
 } from "./alternativas-del-hueco";
-import { aSusMetros, comprobarEnSuNotacion, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
+import { aSusMetros, comprobarEnSuNotacion, conZonaEnElCalentamiento, formasConSuDensidad, materialDeSuNado, palabrasFueraDeSuGlosario, zonaDeTrabajoVecina, descansosEnLaZona, metrosEnLaZona, medirEnSuNotacion, mismaFuncionEnSuNotacion, nadoPorNivel, rangoDeSusNados, type RangoDeSusNados } from "./nado-en-su-notacion";
 import type { FormaDelRepertorio } from "./forma-nueva";
 import { coordenadaDeEntreno, escaleraDe } from "./hueco";
 import { cambiarHueco } from "./plan-del-grupo-escritura";
@@ -84,6 +86,9 @@ import { formasNuevas, funcionDeLaSerie, moldeDelTexto } from "./forma-nueva";
 import { repertorioDelGrupo } from "./forma-nueva-queries";
 import { TITULO_MAXIMO } from "./duplicar-huecos";
 import { partirLibre } from "@/lib/periodization/disciplina-del-libre";
+import { shiftIso } from "@/lib/periodization/utils";
+import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
+import { leerTecnicasDelGrupo } from "./tecnica-por-atleta-queries";
 
 type Db = SupabaseClient<Database>;
 type Resultado<T> = { ok: true; data: T } | { ok: false; error: string };
@@ -116,6 +121,8 @@ export interface ContextoDelNado {
   usos: Map<string, number>;
   /** Su repertorio de natación (lo que planificó en TP a los del grupo, `repertorioDelGrupo`). */
   repertorio: FormaDelRepertorio[];
+  /** La técnica que rige en el grupo ese día (la de su mesociclo, o la del grupo): el hilo de swim-pro. null = ninguna. */
+  tecnicaDelGrupo?: TecnicaNatacion | null;
 }
 
 export interface AlternativasDelHueco {
@@ -199,8 +206,12 @@ export async function leerContextoDelNado(supabase: Db, grupoId: string, huecoId
   }
   if (!lunes) return { ok: false, error: "No encuentro la semana del hueco." };
 
-  // Su repertorio de natación ANTES de esta semana (fail-soft: vacío si no hay corpus).
-  const repertorio = await repertorioDelGrupo(supabase as unknown as SupabaseLike, grupoId, new Set(["natacion"]), lunes);
+  // Su repertorio de natación ANTES de esta semana (fail-soft: vacío si no hay corpus), y la técnica del grupo ese día.
+  const [repertorio, tecnicas] = await Promise.all([
+    repertorioDelGrupo(supabase as unknown as SupabaseLike, grupoId, new Set(["natacion"]), lunes),
+    leerTecnicasDelGrupo(supabase as unknown as SupabaseLike, { grupoId, athleteIds: [], planId: h.periodization_id }),
+  ]);
+  const fecha = shiftIso(lunes, h.day_of_week - 1);
   const nivelesDelGrupo = niveles.data.miembros.flatMap((m) => (m.niveles.natacion != null ? [m.niveles.natacion] : []));
   return {
     ok: true,
@@ -215,6 +226,7 @@ export async function leerContextoDelNado(supabase: Db, grupoId: string, huecoId
       miembros: niveles.data.miembros,
       usos: usosRecientes(plan, { weekStart: lunes, dia: h.day_of_week }),
       repertorio,
+      tecnicaDelGrupo: tecnicas.delGrupoEn(fecha),
     },
   };
 }
@@ -564,6 +576,7 @@ export async function proponerConSwimPro(
     original: c.texto,
     ejemplos: ejemplosDeSuFuncion(c),
     evitar: [...excluir, ...textosUsados(c.usos)],
+    foco: c.tecnicaDelGrupo?.carencias ?? [],
     escribir: deps.escribir,
   });
   if (!r.ok) return r;
@@ -589,6 +602,27 @@ export async function proponerConSwimPro(
 }
 
 /**
+ * ⚠️ PARÁMETRO — cuántos ejercicios del foco del grupo se le sugieren a swim-pro
+ * (de su repertorio por carencia, en su escritura).
+ */
+export const EJERCICIOS_DEL_FOCO_PARA_SWIM_PRO = 4;
+
+/**
+ * El hilo de la sesión para swim-pro: el foco técnico del grupo ese día (sus
+ * carencias y ejercicios de SU repertorio para ellas, en su escritura); sin
+ * foco, null (swim-pro sigue el de su original). La semilla es el original:
+ * el mismo hueco, los mismos ejercicios sugeridos. PURA.
+ */
+export function focoParaSwimPro(carencias: readonly SwimCarenciaCode[], semilla: string): PedidoEnSuNotacion["foco"] {
+  if (carencias.length === 0) return null;
+  const ejercicios = ejerciciosParaLasCarencias(carencias, semilla, EJERCICIOS_DEL_FOCO_PARA_SWIM_PRO + 2)
+    .map((e) => e.escritura.replace(/^TEC\s+(?=\S)/, ""))
+    .filter((e) => e !== "TEC" && !/C7/.test(e))
+    .slice(0, EJERCICIOS_DEL_FOCO_PARA_SWIM_PRO);
+  return { carencias: carencias.map((c) => SWIM_CARENCIAS[c].label.toLowerCase()), ejercicios };
+}
+
+/**
  * El ciclo de swim-pro en su notación, sin BD de por medio más que el coste:
  * escribe, se comprueba, se ajustan los metros si es lo único que falla, y un
  * reintento con el motivo. Lo usan `proponerConSwimPro` y la prueba ciega
@@ -602,13 +636,17 @@ export async function escribirYComprobar(
     original: string;
     ejemplos: readonly string[];
     evitar: readonly string[];
+    /** El foco técnico del grupo ese día: el hilo de la sesión (vacío = el de su original). */
+    foco?: readonly SwimCarenciaCode[];
     escribir?: typeof escribirNadoEnSuNotacion;
   },
-): Promise<Resultado<{ texto: string; costeUsd: number; intentos: number; rechazos: string[] }>> {
+): Promise<Resultado<{ texto: string; costeUsd: number; intentos: number; rechazos: string[]; objetivo: string | null }>> {
+  const foco = focoParaSwimPro(p.foco ?? [], p.original);
   const rango: RangoDeSusNados = rangoDeSusNados(p.ejemplos);
   const suyo = medirEnSuNotacion(p.original, p.funcion.zona);
   let fallo: string | null = null;
   let costeUsd = 0;
+  let objetivo: string | null = null;
   const rechazos: string[] = [];
   for (let intento = 1; intento <= INTENTOS_DE_SWIM_PRO; intento++) {
     let texto: string;
@@ -626,12 +664,15 @@ export async function escribirYComprobar(
           rango,
           enZona: p.funcion.zona === "Z1" ? null : { metros: metrosEnLaZona(p.original, p.funcion.zona), descansos: descansosEnLaZona(p.original, p.funcion.zona) },
           evitar: [p.original, ...p.evitar].slice(0, 12),
+          foco,
           fallo,
         },
         { usageTool: HERRAMIENTA_DE_COSTE, timeoutMs: SWIM_PRO_TIMEOUT_MS },
       );
       costeUsd += e.costeUsd ?? 0;
-      texto = e.texto;
+      // Lo que no dice zona en el calentamiento de un nado de trabajo es Z1 (juicio del 26-oct: «350 TUBO PULL»).
+      texto = conZonaEnElCalentamiento(e.texto, p.funcion.zona);
+      objetivo = e.objetivo ?? null;
     } catch (err) {
       console.error("[alternativas] swim-pro", err);
       if (intento < INTENTOS_DE_SWIM_PRO) continue;
@@ -647,7 +688,7 @@ export async function escribirYComprobar(
         motivos = comprobarEnSuNotacion(texto, ctx);
       }
     }
-    if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos } };
+    if (motivos.length === 0) return { ok: true, data: { texto, costeUsd, intentos: intento, rechazos, objetivo } };
     fallo = motivos.join("; ");
     rechazos.push(fallo);
     console.warn("[alternativas] swim-pro fuera de su sesión", { intento, fallo, texto });

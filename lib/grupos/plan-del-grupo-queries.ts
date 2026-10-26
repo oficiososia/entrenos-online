@@ -34,7 +34,9 @@ import { leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { parseEquipmentProfile, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { estadoFrenteAlGrupo, fraseDeCambio, hayDiferencia, type FotoDeEntreno, type TipoDeCambio } from "./cambios-del-atleta";
 import { esDescarga, tiposDeLasSemanasGuardadas, tiposDeSemana } from "./estructura-del-plan";
-import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
+import { coordenadaDeEntreno, resolverHueco, textoDeEscalera, type FilaDelIndice, type HuecoDelGrupo, type NivelesDelCatalogo } from "./hueco";
+import { leerTecnicasDelGrupo } from "./tecnica-por-atleta-queries";
+import type { TecnicaNatacion } from "@/lib/athletes/tecnica-natacion";
 import { esGruposSinActivar, fetchPertenencia, type SupabaseLike } from "./pertenencia";
 import { leerCarrerasEfectivasDeVarios, leerObjetivosEfectivos } from "@/lib/carreras/leer-carreras";
 import { isMissingColumnError } from "@/lib/periodization/validation-queue";
@@ -143,6 +145,36 @@ export function anotarSinAjustesPorNivel(supabase: SupabaseLike): void {
 }
 
 /**
+ * A quién le deja el hueco la técnica del grupo (`tecnica_como_el_grupo`,
+ * migración 20261026220000; `tecnica-por-atleta.ts`), con el mismo trato que
+ * los ajustes por nivel: sin la columna se lee vacío y, al guardar, se dice.
+ */
+export const COLUMNA_TECNICA_COMO_EL_GRUPO = "tecnica_como_el_grupo";
+const clientesSinTecnicaComoElGrupo = new WeakSet<object>();
+
+/** ¿Este error es «no existe `tecnica_como_el_grupo`»? */
+export function faltaLaTecnicaComoElGrupo(error: { code?: string; message?: string } | null | undefined): boolean {
+  return isMissingColumnError(error as never) && (error?.message ?? "").includes(COLUMNA_TECNICA_COMO_EL_GRUPO);
+}
+
+/** ¿Ya sabemos que en esta base falta `tecnica_como_el_grupo`? */
+export function sinTecnicaComoElGrupo(supabase: SupabaseLike): boolean {
+  return clientesSinTecnicaComoElGrupo.has(supabase);
+}
+
+/** Anota que en esta base falta `tecnica_como_el_grupo`. */
+export function anotarSinTecnicaComoElGrupo(supabase: SupabaseLike): void {
+  clientesSinTecnicaComoElGrupo.add(supabase);
+}
+
+/** Lo guardado como ids de atleta (sin repetir); null si no hay ninguno. PURA. */
+export function leerTecnicaComoElGrupo(x: unknown): string[] | null {
+  if (!Array.isArray(x)) return null;
+  const ids = [...new Set(x.filter((v): v is string => typeof v === "string" && v.trim().length > 0))];
+  return ids.length > 0 ? ids : null;
+}
+
+/**
  * Lee huecos (con `carrera_id`: «solo para los que van a X»; null = de todo
  * el grupo; y con `duracion_pedida_s` y `marco_editado` si sus migraciones
  * están). `construir` recibe la consulta ya con su `.select(...)` y le pone
@@ -153,12 +185,13 @@ export async function leerHuecosDelGrupo(
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   construir: (q: any) => any,
 ): Promise<{ data: unknown[] | null; error: { code?: string; message?: string } | null }> {
-  for (let intento = 0; intento < 5; intento++) {
+  for (let intento = 0; intento < 6; intento++) {
     const opcionales = [
       ...(sinDuracionPedida(supabase) ? [] : [COLUMNA_DURACION]),
       ...(sinMarcoEditado(supabase) ? [] : [COLUMNA_MARCO_EDITADO]),
       ...(sinTipoSesion(supabase) ? [] : [COLUMNA_TIPO_SESION]),
       ...(sinAjustesPorNivel(supabase) ? [] : [COLUMNA_AJUSTES_POR_NIVEL]),
+      ...(sinTecnicaComoElGrupo(supabase) ? [] : [COLUMNA_TECNICA_COMO_EL_GRUPO]),
     ];
     const columnas = [COLUMNAS_HUECO, ...opcionales].join(", ");
     const r = (await construir(supabase.from("group_plan_slots").select(columnas))) ?? { data: null, error: null };
@@ -176,6 +209,10 @@ export async function leerHuecosDelGrupo(
     }
     if (opcionales.includes(COLUMNA_AJUSTES_POR_NIVEL) && faltanLosAjustesPorNivel(r.error)) {
       anotarSinAjustesPorNivel(supabase);
+      continue;
+    }
+    if (opcionales.includes(COLUMNA_TECNICA_COMO_EL_GRUPO) && faltaLaTecnicaComoElGrupo(r.error)) {
+      anotarSinTecnicaComoElGrupo(supabase);
       continue;
     }
     return r;
@@ -207,6 +244,7 @@ interface FilaHueco {
   marco_editado?: unknown;
   tipo_sesion?: string | null;
   ajustes_por_nivel?: unknown;
+  tecnica_como_el_grupo?: unknown;
 }
 
 export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, string>): HuecoDelGrupo | null {
@@ -236,6 +274,7 @@ export function aHueco(r: FilaHueco, weekStartPorSemana: ReadonlyMap<string, str
     marcoEditado: leerMarcoEditado(r.marco_editado),
     tipoSesion: esTipoDeSesion(r.tipo_sesion) ? r.tipo_sesion : null,
     ajustesPorNivel: leerAjustesPorNivel(r.ajustes_por_nivel),
+    tecnicaComoElGrupo: leerTecnicaComoElGrupo(r.tecnica_como_el_grupo),
   };
 }
 
@@ -873,6 +912,10 @@ export interface DatosParaAplicar {
   traducciones: Traducciones;
   /** Revisión de cada hueco (para «mantener»). */
   revisionDe: Record<string, number>;
+  /** La técnica del grupo un día (`tecnica-por-atleta.ts`); ausente = ninguna. */
+  tecnicaDelGrupoEn?: (fecha: string) => TecnicaNatacion | null;
+  /** El texto de los entrenos de natación que pueden tocar (lo que se adapta a cada uno). */
+  textosDeNatacion?: Map<number, string>;
 }
 
 /** Disciplina y zona de una fila del atleta, con las mismas fuentes que el motor. */
@@ -1011,9 +1054,12 @@ export async function cargarParaAplicar(
     if (l.error && !l.noDesplegada) return { ok: false, error: "No he podido leer las lesiones de los atletas." };
     for (const r of l.rows) lesionesPorAtleta.set(r.athlete_id, [...(lesionesPorAtleta.get(r.athlete_id) ?? []), r]);
   }
-  const [fases, nombresDeFamilias] = await Promise.all([
+  const [fases, nombresDeFamilias, tecnicas, textosDeNatacion] = await Promise.all([
     lesionesPorAtleta.size > 0 ? fasesDelPlan(supabase, planId, est.semanas) : Promise.resolve(new Map<string, FaseDeLaSemana>()),
     nombresDeLasEscaleras(supabase, [...lesionesPorAtleta.values()].flat()),
+    // Su técnica y la del grupo (con la de cada mesociclo): sus ejercicios en los nados del grupo (`tecnica-por-atleta.ts`).
+    leerTecnicasDelGrupo(supabase, { grupoId: g.id, athleteIds: ids, planId }),
+    textosDeLosNados(supabase, huecos, index, t),
   ]);
 
   const atletas: AtletaCargado[] = [];
@@ -1139,6 +1185,7 @@ export async function cargarParaAplicar(
       carrerasIds,
       destino,
       semanaIdPorLunes,
+      tecnica: tecnicas.porAtleta.get(m.athlete_id) ?? null,
       ...(lesionesPorAtleta.has(m.athlete_id)
         ? {
             gestion: {
@@ -1163,8 +1210,40 @@ export async function cargarParaAplicar(
       revisionDe: Object.fromEntries(huecos.map((h) => [h.id, h.revision])),
       fases,
       nombresDeFamilias,
+      tecnicaDelGrupoEn: (fecha: string) => tecnicas.delGrupoEn(fecha),
+      textosDeNatacion,
     },
   };
+}
+
+/**
+ * El texto (su notación) de los entrenos de natación que pueden tocarle a
+ * alguien en estos huecos: el del hueco, los de su escalera en todos los
+ * niveles y sus colgadas. Lo que `tecnica-por-atleta.ts` adapta al «Aplicar».
+ * Fail-soft: sin textos, el nado del grupo llega tal cual.
+ */
+async function textosDeLosNados(
+  supabase: SupabaseLike,
+  huecos: readonly HuecoDelGrupo[],
+  index: readonly FilaDelIndice[],
+  t: Traducciones,
+): Promise<Map<number, string>> {
+  const deNado = huecos.filter((h) => h.disciplina === "natacion" && !h.borrado && h.workoutId != null);
+  if (deNado.length === 0) return new Map();
+  const ids = new Set(deNado.map((h) => h.workoutId!));
+  const familias = new Set(index.filter((r) => ids.has(r.workoutId) && r.familyId).map((r) => r.familyId!));
+  const colgadas = new Set(index.filter((r) => ids.has(r.workoutId) && r.colgadaDe != null).map((r) => r.colgadaDe!));
+  const natacion = t.discIdPorCodigo.get("natacion");
+  for (const r of index) {
+    if (natacion != null && r.disciplineId !== natacion) continue;
+    if ((r.familyId && familias.has(r.familyId)) || (r.colgadaDe != null && (colgadas.has(r.colgadaDe) || ids.has(r.colgadaDe)))) ids.add(r.workoutId);
+  }
+  try {
+    const fichas = await fichasDeEntrenos(supabase, [...ids]);
+    return new Map([...fichas].flatMap(([id, f]) => (f.titulo ? [[id, f.titulo] as const] : [])));
+  } catch {
+    return new Map();
+  }
 }
 
 /** Descargas por lunes del plan del grupo recalculadas con OTRO ciclo (D7). */

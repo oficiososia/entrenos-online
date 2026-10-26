@@ -4,6 +4,8 @@ import {
   aSusMetros,
   calentamientoDeSuRepertorio,
   comprobarEnSuNotacion,
+  conZonaEnElCalentamiento,
+  sueltosFueraDeSuGramatica,
   densidadQueNoSeConserva,
   formasConSuDensidad,
   materialDeSuNado,
@@ -11,6 +13,7 @@ import {
   medirEnSuNotacion,
   mismaFuncionEnSuNotacion,
   nadoPorNivel,
+  rellenoDelNado,
   progresivoEnLaVuelta,
   palabrasFueraDeSuGlosario,
   RANGO_POR_DEFECTO,
@@ -206,5 +209,31 @@ describe("las formas de Z3: su calentamiento, su densidad", () => {
         expect(densidadQueNoSeConserva(f.texto, ORIGINAL_Z3, "Z3")).toBeNull();
       }
     }
+  });
+});
+
+describe("26-oct: nada de relleno, y la serie de un hueco que es solo la serie", () => {
+  it("más de un bloque de nado a secas en medio es relleno; el primero y el último no cuentan", () => {
+    expect(rellenoDelNado(`400 Z1\n8x50/10" 25PMD-25Z1\n2x400/20" Z1\n8x25/10" PROG 1-4\n200 Z1`)).toBeNull();
+    expect(rellenoDelNado(`400 Z1\n2x400/20" Z1\n8x50/10" 25PMD-25Z1\n3x200/20" Z1\n200 Z1`)).toMatch(/relleno: 2 bloques/);
+  });
+  it("en un hueco de solo la serie, un trozo sin zona escrita es de su zona («25 REM-25 CR» en Z2)", () => {
+    const original = `5x400/20" Z2 BR PA`;
+    expect(densidadQueNoSeConserva(`8x50/20" BR PA 25 REM-25 CR\n8x200/20" BR PA Z2`, original, "Z2", 2000)).toBeNull();
+    expect(densidadQueNoSeConserva(`8x50/20" BR PA 25 REM-25 CR\n8x200/20" BR PA Z2`, original, "Z2", null)).toMatch(/1600 m en Z2/);
+  });
+});
+
+describe("juicio del 26-oct: en el calentamiento de un Z3, zona y su gramática", () => {
+  const Z3_SP = `5x50/10" AL Z1\n350 TUBO PULL\n4x50/15" PA 25 REM-25 Z1\n200/20" RESP C3-C5\n6x50/10" 1Z1-1PROG\n5x200/20" Z3\n200 Z1`;
+  it("lo que no dice zona antes de la serie lleva Z1 (los progresivos y la vuelta, como están)", () => {
+    const t = conZonaEnElCalentamiento(Z3_SP, "Z3");
+    expect(t.split("\n")).toEqual([`5x50/10" AL Z1`, `350 TUBO PULL Z1`, `4x50/15" PA 25 REM-25 Z1`, `200/20" RESP C3-C5 Z1`, `6x50/10" 1Z1-1PROG`, `5x200/20" Z3`, `200 Z1`]);
+    expect(conZonaEnElCalentamiento(Z3_SP, "Z1")).toBe(Z3_SP);
+  });
+  it("un suelto de 350 no es de su gramática; 200, 300 o una serie sí", () => {
+    expect(sueltosFueraDeSuGramatica(Z3_SP)).toEqual(["350 TUBO PULL"]);
+    expect(sueltosFueraDeSuGramatica(Z3_SP.replace("350 TUBO PULL", `7x50/10" TUBO PULL Z1`))).toEqual([]);
+    expect(sueltosFueraDeSuGramatica(`300 Z1\n200/20" RESP C3`)).toEqual([]);
   });
 });

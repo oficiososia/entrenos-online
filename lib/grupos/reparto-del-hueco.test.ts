@@ -238,3 +238,21 @@ describe("peldanosDelNivel", () => {
     expect(peldanosDelNivel({ familyId: null, workoutId: null }, DATOS, 3)).toEqual([]);
   });
 });
+
+describe("repartoDelHueco — su técnica en un nado (26-oct)", () => {
+  const NADO = `8x50/10" 25 PMD-25 Z1\n200 Z1`;
+  const SUYO = `8x50/10" 25 PUÑOS-25 Z1\n200 Z1`;
+  const datos: DatosDeNiveles = { ...DATOS, tecnicas: { ana: { [NADO]: { texto: SUYO, cambios: "PMD → PUÑOS (agarre / codo caído)" } } } };
+  const nado = { ...borradorDeHueco(HUECO), disciplina: "natacion", zona: "Z1", workoutId: null, familyId: null, peldano: null, titulo: NADO };
+  it("la fila de quien tiene su técnica lleva su nado y lo que cambia; los demás, el del grupo", () => {
+    const r = repartoDelHueco(nado, datos);
+    expect(r.find((f) => f.athleteId === "ana")).toMatchObject({ sesion: SUYO, tecnica: { cambios: "PMD → PUÑOS (agarre / codo caído)", comoElGrupo: false } });
+    expect(r.find((f) => f.athleteId === "luis")).toMatchObject({ sesion: NADO, tecnica: null });
+  });
+  it("«Como el grupo» se lo deja tal cual, y se guarda con el hueco", () => {
+    const b = { ...nado, tecnicaComoElGrupo: ["ana"] };
+    expect(repartoDelHueco(b, datos).find((f) => f.athleteId === "ana")).toMatchObject({ sesion: NADO, tecnica: { comoElGrupo: true } });
+    const c = cambiosDelBorrador(nado, b, SEMANAS);
+    expect(c.ok && c.cambios.tecnicaComoElGrupo).toEqual(["ana"]);
+  });
+});

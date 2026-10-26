@@ -55,6 +55,8 @@ export interface BorradorDelHueco {
   carreraId: string | null;
   /** Lo corregido a un nivel concreto (`ajustes-por-nivel.ts`); null = ninguno. */
   ajustesPorNivel?: AjustesPorNivel | null;
+  /** A quién le deja la técnica del grupo tal cual (`tecnica-por-atleta.ts`); null = a todos la suya. */
+  tecnicaComoElGrupo?: readonly string[] | null;
 }
 
 /** Lo mínimo de un hueco para abrir su borrador (`HuecoVista` lo cumple). */
@@ -75,6 +77,7 @@ export interface HuecoParaBorrador {
   notas: string | null;
   carreraId?: string | null;
   ajustesPorNivel?: AjustesPorNivel | null;
+  tecnicaComoElGrupo?: readonly string[] | null;
 }
 
 /** El borrador de un hueco tal como está guardado. PURA. */
@@ -95,6 +98,7 @@ export function borradorDeHueco(h: HuecoParaBorrador): BorradorDelHueco {
     notas: h.notas,
     carreraId: h.carreraId ?? null,
     ajustesPorNivel: h.ajustesPorNivel ?? null,
+    tecnicaComoElGrupo: h.tecnicaComoElGrupo ?? null,
   };
 }
 
@@ -120,6 +124,8 @@ export interface CambiosDelBorrador {
   distanciaPedidaM?: number | null;
   /** Lo corregido por nivel (null = quitar todos). */
   ajustesPorNivel?: AjustesPorNivel | null;
+  /** A quién se le deja la técnica del grupo (null = a todos la suya). */
+  tecnicaComoElGrupo?: string[] | null;
 }
 
 /** Una semana del plan: su id y su lunes. */
@@ -186,6 +192,8 @@ export function cambiosDelBorrador(
   if ((b.duracionPedidaS ?? null) !== (original.duracionPedidaS ?? null)) c.duracionPedidaS = b.duracionPedidaS;
   if ((b.distanciaPedidaM ?? null) !== (original.distanciaPedidaM ?? null)) c.distanciaPedidaM = b.distanciaPedidaM;
   if (!mismosAjustes(original.ajustesPorNivel, b.ajustesPorNivel)) c.ajustesPorNivel = b.ajustesPorNivel ?? null;
+  const ids = (x: readonly string[] | null | undefined) => [...new Set(x ?? [])].sort().join(",");
+  if (ids(original.tecnicaComoElGrupo) !== ids(b.tecnicaComoElGrupo)) c.tecnicaComoElGrupo = b.tecnicaComoElGrupo?.length ? [...b.tecnicaComoElGrupo] : null;
   return { ok: true, cambios: c, hay: Object.keys(c).length > 0 };
 }
 
@@ -209,6 +217,17 @@ export interface MiembroConNiveles {
 }
 
 /**
+ * Su técnica en un nado del grupo, ya adaptada en el servidor (`tecnica-por-atleta.ts`
+ * pesa demasiado para el navegador: lo calcula `reparto-del-hueco-queries.ts` al
+ * abrir el modal): el nado con sus ejercicios y lo que cambia, en palabras.
+ */
+export interface TecnicaDeLaFila {
+  texto: string;
+  /** «PMD → PUÑOS (agarre / codo caído)». */
+  cambios: string;
+}
+
+/**
  * Lo que hace falta para repartir el hueco, serializable (viaja por la action):
  * la escalera de la familia del hueco en TODOS los niveles (y el entreno de
  * referencia), sus fichas, las traducciones de nivel y los miembros.
@@ -220,6 +239,11 @@ export interface DatosDeNiveles {
   niveles: Array<[number, number]>;
   fichas: Record<number, FichaDelPeldano>;
   miembros: MiembroConNiveles[];
+  /**
+   * Por atleta, su técnica en cada nado que le puede tocar en este hueco (clave:
+   * el texto del nado del grupo). Ausente o sin entrada = el nado del grupo tal cual.
+   */
+  tecnicas?: Record<string, Record<string, TecnicaDeLaFila>>;
 }
 
 /**
@@ -267,6 +291,12 @@ export interface FilaDelReparto {
   noLeLlega: boolean;
   /** Lo que recibe sale de un ajuste de SU nivel (`ajustesPorNivel`). */
   ajustado: boolean;
+  /**
+   * Su técnica en un nado (`tecnica-por-atleta.ts`): los ejercicios cambiados a
+   * su carencia y el nado del grupo; `comoElGrupo` = el entrenador se lo dejó
+   * como el grupo (`sesion` es entonces la del grupo). null = nada que adaptar.
+   */
+  tecnica: { cambios: string; comoElGrupo: boolean; sesionDelGrupo: string } | null;
 }
 
 /**
@@ -301,22 +331,27 @@ export function repartoDelHueco(
     });
     const ficha = r.workoutId != null ? datos.fichas[r.workoutId] : undefined;
     const noLeLlega = b.carreraId != null && !(van.get(b.carreraId) ?? []).includes(m.athleteId);
+    const sesionDelGrupo = r.workoutId != null ? (ficha?.titulo ?? titulo ?? `Entreno ${r.workoutId}`) : (r.titulo ?? titulo ?? "—");
+    const suya = b.disciplina === "natacion" ? (datos.tecnicas?.[m.athleteId]?.[sesionDelGrupo] ?? null) : null;
+    const tecnica = suya ? { ...suya, comoElGrupo: (b.tecnicaComoElGrupo ?? []).includes(m.athleteId) } : null;
     return {
       athleteId: m.athleteId,
       nombre: m.nombre,
       nivel: declarado ?? porDefecto,
       declarado: declarado != null,
       workoutId: r.workoutId,
-      sesion: r.workoutId != null ? (ficha?.titulo ?? titulo ?? `Entreno ${r.workoutId}`) : (r.titulo ?? titulo ?? "—"),
+      sesion: tecnica && !tecnica.comoElGrupo ? tecnica.texto : sesionDelGrupo,
       peldano: r.motivo === "fijado" ? "fijado" : textoDeEscalera(r.peldano, r.totalPeldanos, r.nivel),
       duracionS: r.duracionS ?? b.duracionPedidaS ?? ficha?.duracionS ?? null,
       metros: r.distanciaM ?? b.distanciaPedidaM ?? ficha?.metros ?? null,
       nota: noLeLlega ? "No va a esa carrera." : r.nota,
       noLeLlega,
       ajustado: r.motivo === "ajuste_nivel" || r.duracionS != null || r.distanciaM != null,
+      tecnica: tecnica ? { cambios: tecnica.cambios, comoElGrupo: tecnica.comoElGrupo, sesionDelGrupo } : null,
     };
   });
 }
+
 
 /** Un peldaño de la escalera del hueco, para elegirlo en el modal. */
 export interface PeldanoDeLaEscalera {

@@ -101,6 +101,12 @@ export interface HuecoDelGrupo {
    * daría la escalera. null/ausente = ninguno, o falta la migración.
    */
   ajustesPorNivel?: AjustesPorNivel | null;
+  /**
+   * Atletas a los que este hueco les deja la técnica del grupo tal cual
+   * (`tecnica-por-atleta.ts`, migración 20261026220000). Ausente/vacío = a
+   * todos la de su carencia, o falta la migración.
+   */
+  tecnicaComoElGrupo?: readonly string[] | null;
 }
 
 /**

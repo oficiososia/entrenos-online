@@ -399,6 +399,11 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
         {a.titulo && !(conflicto && a.delGrupo) ? <span className="min-w-0">{a.titulo}</span> : null}
       </div>
       {a.porque && a.porque !== "Adoptas lo del grupo" ? <p className="text-xs text-muted-foreground">{a.porque}</p> : null}
+      {a.tecnica ? (
+        <p data-tecnica-del-atleta className="font-mono text-[11px] text-violet-700 dark:text-violet-300">
+          {a.tecnica}
+        </p>
+      ) : null}
       {conflicto && a.delGrupo ? (
         <div className="grid gap-1 text-xs sm:grid-cols-2">
           <span className="rounded border border-border px-1.5 py-1">

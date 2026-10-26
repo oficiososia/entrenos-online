@@ -54,6 +54,8 @@ export interface PedidoEnSuNotacion {
   evitar: readonly string[];
   /** En una zona de trabajo, su principal: metros en zona y sus descansos (s), innegociables. */
   enZona?: { metros: number; descansos: readonly number[] } | null;
+  /** El foco técnico del grupo ese día (el hilo de la sesión): sus carencias y ejercicios suyos para ellas. */
+  foco?: { carencias: readonly string[]; ejercicios: readonly string[] } | null;
   /** Por qué falló el intento anterior (para el reintento). */
   fallo?: string | null;
 }
@@ -61,9 +63,12 @@ export interface PedidoEnSuNotacion {
 export interface NadoEscrito {
   texto: string;
   costeUsd: number | null;
+  /** El hilo que dice swim-pro (una frase; no se enseña: sirve para leerlo y juzgarlo). */
+  objetivo?: string | null;
 }
 
 const SALIDA = z.object({
+  objetivo: z.string().describe("UNA frase: el hilo de la sesión, el objetivo técnico al que va toda su técnica y su material."),
   lineas: z.array(z.string()).describe("Las líneas del nado, una por bloque, en su notación. Sin la cabecera «Natación»."),
 });
 
@@ -91,7 +96,7 @@ Cómo escribe él (míralo en sus ejemplos y cópiale la GRAMÁTICA, no las piez
 - el reparto va DENTRO de la repetición («25 ejercicio - 25 Z1», «1Z1-1PROG»), nunca como dos trozos con un descanso en medio;
 - un progresivo cierra un bloque («8x25/10" PROG 1-4»);
 - si repite una sección, «2x» en su línea, sus bloques y «-----» al final.
-NUNCA escribas frases, focos ni explicaciones: solo su notación. Solo puedes usar estas siglas (las suyas, que la app lee):
+En las líneas NUNCA escribas frases, focos ni explicaciones: solo su notación (la única frase, el hilo, va aparte en «objetivo»). Solo puedes usar estas siglas (las suyas, que la app lee):
 ${"{VOCABULARIO}"}`;
 
 /**
@@ -128,6 +133,19 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     "- un «PROG 1-N» entre repeticiones va en múltiplos de N: «8x25/10\" PROG 1-4», «6x50/10\" PROG 1-3» (no «8x50 PROG 1-3»).",
     "- el reparto de dentro de una repetición suma su dosis: «8x50/10\" 25PMD-25Z1» (25+25 = 50); con «1- A 1- B», cada grupo es UNA repetición entera: «6x100/15\" 1- 25 REM-75 Z1 1- 100 Z1», nunca «1- 50 Z1» en 100.",
     "",
+    // La calidad (encargo del 26-oct: «sesiones que un buen entrenador firmaría»): la forma, no lo innegociable.
+    "LA CALIDAD (lo que firmaría un buen entrenador):",
+    p.foco && p.foco.carencias.length > 0
+      ? `- EL HILO: el foco técnico del grupo esta semana es ${p.foco.carencias.join(" y ")}. Toda la técnica de la sesión va a él${p.foco.ejercicios.length > 0 ? `; ejercicios suyos para eso: ${p.foco.ejercicios.join(", ")}` : ""}. Dilo en «objetivo» en una frase.`
+      : "- EL HILO: un solo objetivo técnico para la sesión (el que se ve en su nado de este hueco) y toda la técnica va a él. Dilo en «objetivo» en una frase.",
+    soloLaSerie
+      ? `- PROGRESIÓN DENTRO DE LA SERIE, sin salir de ${p.zona}: cambia la forma de un bloque al siguiente (distancia, material, el ejercicio del hilo dentro de la repetición con su ${p.zona} escrito: «25 ejercicio-75 ${p.zona}»); nada en Z1.`
+      : "- PROGRESIÓN dentro de la sesión: nado suave → técnica del hilo (ejercicio dentro de la repetición, con nado completo detrás para llevarlo al nado) → un progresivo corto → la serie → la vuelta suave. Cada bloque prepara el siguiente.",
+    "- MATERIAL CON FUNCIÓN: cada material va donde sirve al hilo (tubo para la posición y el rolido, palas para el agarre, aletas para la patada y los ejercicios lentos, pull para la brazada); nunca suelto ni para rellenar.",
+    soloLaSerie
+      ? "- NADA DE RELLENO: cada bloque trabaja algo de la serie."
+      : "- NADA DE RELLENO: cada bloque trabaja algo; solo el primero y el último pueden ser nado suave a secas («200 Z1»).",
+    "",
     `SUS NADOS DE ESTA FUNCIÓN (la misma estructura, piezas distintas: varía como él):\n${p.ejemplos.map((e, i) => `[${i + 1}] ${e}`).join("\n")}`,
     "",
     `CÓMO COMPONER (guía de la forma, de fuentes de natación; lo innegociable manda):\n${reglas}\n- ${composicionPorNivel(p.nivel)}`,
@@ -154,5 +172,5 @@ export async function escribirNadoEnSuNotacion(
   });
   const coste = await recordAiUsage({ task: "swim_session", tool: opts.usageTool, usage, supabase });
   const lineas = (object.lineas ?? []).map((l) => l.trim()).filter((l) => l && !/^nataci[oó]n$/i.test(l));
-  return { texto: lineas.join("\n"), costeUsd: coste?.costUsd ?? null };
+  return { texto: lineas.join("\n"), costeUsd: coste?.costUsd ?? null, objetivo: object.objetivo?.trim() || null };
 }
