@@ -7,7 +7,6 @@
 import { describe, expect, it } from "vitest";
 
 import { marcoDeLaSesion } from "@/lib/library/pedido/marco";
-import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
 import { estimatePlannedTss, formaPrevista } from "@/lib/actividades/metrics";
 import { parseWorkoutDescription } from "@/lib/workouts/parser";
 import { isValidStructure } from "@/lib/workouts/structure";
@@ -18,13 +17,14 @@ import {
   medidaDeCarga,
   pedidoDeLaAsignacion,
   tssDeAsignacion,
-  tssDelResto,
+  tssDelMarco,
+  tssDelMarcoDeLaSesion,
   tssDeTramo,
   type AsignacionConCarga,
   type EstimacionDelDia,
 } from "./carga-del-plan";
 import { computeZoneWeightedTss } from "./target-tss";
-import type { AssignmentRow, SessionSegmentSummary, WorkoutSummary } from "./queries";
+import type { AssignmentRow, SessionSegmentSummary, SessionSummary, WorkoutSummary } from "./queries";
 
 let n = 1;
 
@@ -214,11 +214,26 @@ describe("cargaDiariaDelPlan — lo puesto + la estimación de las horas que fal
   });
 });
 
-describe("una sesión puesta con su duración («2 h bici series Z4»): la principal + SU RESTO", () => {
+describe("una sesión de biblioteca: la principal + SU MARCO, el que se copia (componerElMarco)", () => {
   // Él escribe la principal y la duración aparte: el catálogo trae solo la principal.
   const PRINCIPAL = "4x12' PZ4 r=4' PZ1";
   const ESTRUCTURA = parseWorkoutDescription(PRINCIPAL, "ciclismo").structure;
-  const seriesZ4 = (planned: number | null, opciones: { objetivo?: number | null; principal?: string } = {}) =>
+  const CALENTAMIENTO = "pieza-cal";
+  const VUELTA = "pieza-vuelta";
+  const pieza = (id: string, texto: string, segundos: number): SessionSummary => ({
+    id,
+    name: id,
+    notes: null,
+    total_duration_estimate_s: null,
+    discipline: { id: 2, code: "ciclismo", name: "Ciclismo" },
+    segments: [
+      { id: `${id}-1`, position: 1, segment_kind: "warmup", workout: null, custom_description: texto, duration_seconds: segundos, volume_meters: null, notes: null },
+    ],
+  });
+  const seriesZ4 = (
+    planned: number | null,
+    opciones: { objetivo?: number | null; principal?: string; conPiezas?: boolean } = {},
+  ) =>
     asignacion({
       scheduled_date: "2026-10-21",
       planned_duration_s: planned,
@@ -233,60 +248,92 @@ describe("una sesión puesta con su duración («2 h bici series Z4»): la princ
           level_n: 10,
           target_duration_seconds: opciones.objetivo ?? null,
           target_volume_meters: null,
+          default_warmup_session_id: opciones.conPiezas ? CALENTAMIENTO : null,
+          default_cooldown_session_id: opciones.conPiezas ? VUELTA : null,
         },
       } as unknown as WorkoutSummary,
+      piezas_del_bloque: opciones.conPiezas
+        ? { calentamiento: pieza(CALENTAMIENTO, "10' Z1 · 3' Z2 · 2' Z3", 900), vuelta: pieza(VUELTA, "10' Z1", 600) }
+        : undefined,
     });
   const soloLaPrincipal = () => tssDe(ESTRUCTURA, "ciclismo");
+  /** Lo que valen unos minutos en unas zonas, con la fórmula de la principal. */
+  const tssDeZonas = (tramos: Array<[segundos: number, zona: string]>) =>
+    tssDe({ version: 1, steps: tramos.map(([s, z]) => ({ type: "interval", duration_s: s, target: { zone: z } })) }, "ciclismo");
 
-  it("TSS = el de la principal + el de su resto, contado con lo que se copia a TrainingPeaks (calentamiento, vuelta y Z1-Z2)", () => {
+  it("CON sus piezas: cuenta las del bloque (no la doctrina), y el resto se mide contra ellas", () => {
     expect(isValidStructure(ESTRUCTURA)).toBe(true);
-    const m = medidaDeCarga(seriesZ4(7200))!;
+    const m = medidaDeCarga(seriesZ4(7200, { conPiezas: true }))!;
     expect(m.horas).toBe(2);
-    // El resto, por la MISMA cuenta que lo copiado: relleno.ts y su marco.
-    const relleno = rellenoHastaLaDuracion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: PRINCIPAL, duracionS: 7200, objetivoDelBloqueS: null })!;
-    const marco = marcoDeLaSesion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: 0, pedido: 0 });
-    const z1 = marco.calentamiento / 2 + marco.vuelta + relleno.segundos / 2;
-    const z2 = marco.calentamiento / 2 + relleno.segundos / 2;
-    // Con la disciplina: el IF de cada zona es el de SU deporte (21-oct-2026).
-    const resto = computeZoneWeightedTss((z1 + z2) / 3600, [
-      { zone_code: "Z1", target_pct: (z1 / (z1 + z2)) * 100 },
-      { zone_code: "Z2", target_pct: (z2 / (z1 + z2)) * 100 },
-    ], "ciclismo")!;
-    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(7200)))).toBe(resto);
-    expect(resto).toBeGreaterThan(0);
-    expect(m.tss).toBeCloseTo(soloLaPrincipal() + resto, 6);
-    // Y cubre las 2 h: principal (64') + marco + resto ≈ lo pedido.
-    expect(64 * 60 + marco.calentamiento + marco.vuelta + relleno.segundos).toBeGreaterThanOrEqual(7200 - 300);
+    // Principal 64′ + calentamiento 15′ + vuelta 10′ = 89′: el resto, 31′ → 30′ (grano de 5′), 15′ y 15′.
+    // Cada parte por su cuenta (la fórmula redondea a la décima por parte).
+    const marco =
+      tssDeZonas([[450, "Z1"], [450, "Z2"]]) + // resto antes (Z1-Z2)
+      tssDeZonas([[600, "Z1"], [180, "Z2"], [120, "Z3"]]) + // SU calentamiento
+      tssDeZonas([[450, "Z1"], [450, "Z2"]]) + // resto después
+      tssDeZonas([[600, "Z1"]]); // SU vuelta
+    expect(m.tss).toBeCloseTo(soloLaPrincipal() + marco, 6);
   });
 
-  it("pedida igual a lo que ya llena la principal con su marco, o sin pedida: no cambia", () => {
+  it("CON sus piezas y sin duración pedida: también las cuenta (van en lo que se copia), sin resto", () => {
+    const m = medidaDeCarga(seriesZ4(null, { conPiezas: true }))!;
+    expect(m.tss).toBeCloseTo(soloLaPrincipal() + tssDeZonas([[600, "Z1"], [180, "Z2"], [120, "Z3"]]) + tssDeZonas([[600, "Z1"]]), 6);
+  });
+
+  it("SIN piezas, con duración pedida: el respaldo de la doctrina (calentamiento progresivo, 10′ Z1) y el resto", () => {
+    const m = medidaDeCarga(seriesZ4(7200))!;
+    const doctrina = marcoDeLaSesion({ disciplina: "ciclismo", zona: "Z4", nivel: 10, principal: 64 * 60, pedido: 7200 });
+    const esperado =
+      tssDeZonas([[doctrina.restoAntes / 2, "Z1"], [doctrina.restoAntes / 2, "Z2"]]) +
+      tssDeZonas([[doctrina.calentamiento / 2, "Z1"], [doctrina.calentamiento / 2, "Z2"]]) +
+      tssDeZonas([[doctrina.restoDespues / 2, "Z1"], [doctrina.restoDespues / 2, "Z2"]]) +
+      tssDeZonas([[doctrina.vuelta, "Z1"]]);
+    expect(doctrina.resto).toBeGreaterThan(0);
+    expect(m.tss).toBeCloseTo(soloLaPrincipal() + esperado, 6);
+  });
+
+  it("sin piezas y sin pedida, o pedida que la principal ya llena (el marco no cabe): solo la principal", () => {
     expect(medidaDeCarga(seriesZ4(null))!.tss).toBe(soloLaPrincipal());
     expect(medidaDeCarga(seriesZ4(64 * 60))!.tss).toBe(soloLaPrincipal());
   });
 
-  it("pedida MÁS CORTA que la principal: no cambia (el reescalado es cosa de `prescripcionServida`, no de la carga)", () => {
+  it("pedida MÁS CORTA que la principal o bloque con otra duración: sin resto ni respaldo", () => {
     expect(medidaDeCarga(seriesZ4(1800))!.tss).toBe(soloLaPrincipal());
     // El bloque declara otra duración: la del plan ya reescala la principal; no hay resto.
     expect(medidaDeCarga(seriesZ4(7200, { objetivo: 3840 }))!.tss).toBe(soloLaPrincipal());
   });
 
-  it("nado: sin resto (relleno.ts no lo cuenta en metros), no cambia", () => {
+  it("la pieza cuyas series no se leyeron no cuenta (ni se inventa la doctrina en su sitio)", () => {
+    const a = seriesZ4(null, { conPiezas: true });
+    const sinLeer = { ...a, piezas_del_bloque: undefined };
+    expect(medidaDeCarga(sinLeer)!.tss).toBe(soloLaPrincipal());
+    expect(pedidoDeLaAsignacion(sinLeer)!.piezas).toMatchObject({ origenCalentamiento: "block_default", calentamiento: null });
+  });
+
+  it("nado: sus piezas en metros cuentan con la fórmula de la principal (sin resto)", () => {
     const texto = '10x100 Z4 r=20"';
     const nado = parseWorkoutDescription(texto, "natacion").structure;
+    const calentamiento: SessionSummary = {
+      ...pieza("pieza-nado", "400 Z1", 0),
+      segments: [{ id: "n1", position: 1, segment_kind: "warmup", workout: null, custom_description: "400 Z1", duration_seconds: null, volume_meters: 400, notes: null }],
+    };
     const a = asignacion({
       planned_duration_s: 3600,
       workout: {
         id: 901,
         description: texto,
         structure: nado,
-        block: { id: 901, disc_code: "natacion", zone_code: "Z4", level_n: 10, target_duration_seconds: null, target_volume_meters: 1000 },
+        block: { id: 901, disc_code: "natacion", zone_code: "Z4", level_n: 10, target_duration_seconds: null, target_volume_meters: 1000, default_warmup_session_id: "pieza-nado", default_cooldown_session_id: null },
       } as unknown as WorkoutSummary,
+      piezas_del_bloque: { calentamiento, vuelta: null },
     });
-    expect(tssDelResto("natacion", "Z4", pedidoDeLaAsignacion(a))).toBe(0);
-    expect(medidaDeCarga(a)!.tss).toBe(tssDeTramo({ code: "natacion", segundos: 3600, estructura: nado, zona: "Z4" }));
+    const principal = tssDeTramo({ code: "natacion", segundos: 3600, estructura: nado, zona: "Z4" })!;
+    const suave = tssDe(parseWorkoutDescription("400 Z1", "natacion").structure, "natacion");
+    expect(suave).toBeGreaterThan(0);
+    expect(medidaDeCarga(a)!.tss).toBeCloseTo(principal + suave, 6);
   });
 
-  it("la forma prevista de su semana sube con el resto (más CTL y ATL al domingo, menos TSB)", () => {
+  it("la forma prevista de su semana sube con el marco (más CTL y ATL al domingo, menos TSB)", () => {
     const estimacion = new Map<string, EstimacionDelDia>(
       Array.from({ length: 7 }, (_, i) => [new Date(Date.UTC(2026, 9, 19 + i)).toISOString().slice(0, 10), { tss: 40, horas: 1 }] as const),
     );
@@ -295,11 +342,11 @@ describe("una sesión puesta con su duración («2 h bici series Z4»): la princ
       const c = cargaDiariaDelPlan({ colocada: cargaColocada([a]), estimacion, desde: "2026-10-19", hasta: "2026-10-25" });
       return { dia: c.porDia.get("2026-10-21")!, domingo: formaPrevista(ancla, c.porDia, "2026-10-19", "2026-10-25").at(-1)! };
     };
-    // Antes: la misma sesión contaba solo su principal (como una principal sin notación legible, hoy).
-    const antes = forma(seriesZ4(7200, { principal: "texto sin notación" }));
-    const ahora = forma(seriesZ4(7200));
-    const resto = tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(7200)));
-    expect(ahora.dia - antes.dia).toBeCloseTo(resto, 6);
+    const antes = forma(seriesZ4(null));
+    const ahora = forma(seriesZ4(null, { conPiezas: true }));
+    const delMarco = tssDelMarcoDeLaSesion("ciclismo", "Z4", pedidoDeLaAsignacion(seriesZ4(null, { conPiezas: true })));
+    expect(delMarco).toBeGreaterThan(0);
+    expect(ahora.dia - antes.dia).toBeCloseTo(delMarco, 6);
     expect(ahora.domingo.ctl).toBeGreaterThan(antes.domingo.ctl);
     expect(ahora.domingo.atl).toBeGreaterThan(antes.domingo.atl);
     expect(ahora.domingo.tsb).toBeLessThan(antes.domingo.tsb);
@@ -322,18 +369,17 @@ describe("con el marco que él aceptó: el resto son SUS líneas (lo que se copi
       } as unknown as WorkoutSummary,
     });
 
-  it("calentamiento, vuelta y recuperaciones, cada uno en su zona; no la doctrina", () => {
+  it("calentamiento, vuelta y recuperaciones, cada uno en su zona, con la fórmula de la principal; no la doctrina", () => {
     const marco = { antes: ["20′ progresivo Z1 a Z2"], despues: ["10′ Z1"], recuperacion: "r=2′ Z1" };
-    const z1 = 600 + 600 + 6 * 120;
-    const z2 = 600;
-    const esperado = computeZoneWeightedTss((z1 + z2) / 3600, [
-      { zone_code: "Z1", target_pct: (z1 / (z1 + z2)) * 100 },
-      { zone_code: "Z2", target_pct: (z2 / (z1 + z2)) * 100 },
-    ], "ciclismo")!;
-    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco(marco)))).toBeCloseTo(esperado, 6);
+    const esperado =
+      tssDe(parseWorkoutDescription("20′ progresivo Z1 a Z2", "ciclismo").structure, "ciclismo") +
+      tssDe(parseWorkoutDescription("10′ Z1", "ciclismo").structure, "ciclismo") +
+      tssDe({ version: 1, steps: [{ type: "interval", duration_s: 6 * 120, target: { zone: "Z1" } }] }, "ciclismo");
+    expect(tssDelMarcoDeLaSesion("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco(marco)))).toBeCloseTo(esperado, 6);
+    expect(tssDelMarco("ciclismo", marco, PRINCIPAL)).toBeCloseTo(esperado, 6);
   });
 
   it("el marco vacío («sin marco») no suma nada", () => {
-    expect(tssDelResto("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco({ antes: [], despues: [] })))).toBe(0);
+    expect(tssDelMarcoDeLaSesion("ciclismo", "Z4", pedidoDeLaAsignacion(conMarco({ antes: [], despues: [] })))).toBe(0);
   });
 });

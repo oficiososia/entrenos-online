@@ -56,6 +56,28 @@ function enLotes<T>(ids: readonly T[]): T[][] {
   return out;
 }
 
+/** Una sesión (la asignada o una pieza) con sus segmentos: las tres salen de la MISMA forma. */
+const SELECT_SESION_CON_SEGMENTOS = `
+            id, name, notes, total_duration_estimate_s,
+            disciplines ( id, code, name ),
+            session_segments (
+              id, position, segment_kind, custom_description,
+              duration_seconds, volume_meters, notes, swim_role,
+              disciplines!session_segments_discipline_id_fkey ( code ),
+              workouts (
+                id, description, variation_index, structure,
+                workout_blocks (
+                  id, target_duration_seconds, target_volume_meters, progression_rules,
+                  default_warmup_session_id, default_cooldown_session_id,
+                  disciplines ( code ),
+                  zones ( code ),
+                  objectives ( code, name ),
+                  athlete_levels ( n )
+                )
+              )
+            )
+          `;
+
 /** Una semana con sus asignaciones y el bloque (`mesocycles.id`) al que pertenece. */
 export interface SemanaConAsignaciones extends MicrocycleRow {
   mesocycle_id: string;
@@ -150,6 +172,8 @@ interface RawWorkoutFull {
     progression_rules: any | null;
     default_warmup_session_id: string | null;
     default_cooldown_session_id: string | null;
+    /** Solo lo selecciona la query 3a. */
+    is_whole_workout?: boolean | null;
     disciplines: { code: string } | null;
     zones: { code: string } | null;
     objectives: { code: string; name: string } | null;
@@ -194,6 +218,7 @@ function mapWorkoutSummary(w: RawWorkoutFull | null): WorkoutSummary | null {
           progression_rules: w.workout_blocks.progression_rules ?? null,
           default_warmup_session_id: w.workout_blocks.default_warmup_session_id ?? null,
           default_cooldown_session_id: w.workout_blocks.default_cooldown_session_id ?? null,
+          is_whole_workout: w.workout_blocks.is_whole_workout ?? null,
           disc_code: w.workout_blocks.disciplines?.code ?? "",
           zone_code: w.workout_blocks.zones?.code ?? "",
           obj_code: w.workout_blocks.objectives?.code ?? "",
@@ -547,7 +572,7 @@ export async function fetchAsignacionesDeSemanas(
             id, description, variation_index, structure, source, parent_workout_id,
             workout_blocks (
               id, target_duration_seconds, target_volume_meters, progression_rules,
-              default_warmup_session_id, default_cooldown_session_id,
+              default_warmup_session_id, default_cooldown_session_id, is_whole_workout,
               disciplines ( code ),
               zones ( code ),
               objectives ( code, name ),
@@ -561,26 +586,7 @@ export async function fetchAsignacionesDeSemanas(
       supabase
           .from("workout_sessions")
           .select(
-            `
-            id, name, notes, total_duration_estimate_s,
-            disciplines ( id, code, name ),
-            session_segments (
-              id, position, segment_kind, custom_description,
-              duration_seconds, volume_meters, notes, swim_role,
-              disciplines!session_segments_discipline_id_fkey ( code ),
-              workouts (
-                id, description, variation_index, structure,
-                workout_blocks (
-                  id, target_duration_seconds, target_volume_meters, progression_rules,
-                  default_warmup_session_id, default_cooldown_session_id,
-                  disciplines ( code ),
-                  zones ( code ),
-                  objectives ( code, name ),
-                  athlete_levels ( n )
-                )
-              )
-            )
-          `,
+            SELECT_SESION_CON_SEGMENTOS,
           )
           .in("id", lote),
     ),
@@ -607,6 +613,36 @@ export async function fetchAsignacionesDeSemanas(
   for (const s of (sessionsResult.data ?? []) as unknown as RawSessionFull[]) {
     sessionMap.set(s.id, s);
   }
+
+  // -----------------------------------------------------------------------
+  // Query 3c — las piezas POR DEFECTO del bloque de cada entreno directo
+  // (`default_warmup_session_id` / `_cooldown_*`), con sus series: la carga
+  // cuenta con ellas el marco que se copia y se publica
+  // (`tssDelMarcoDeLaSesion`, carga-del-plan.ts). Solo las que no llegaron ya
+  // como override. Si falla, se colecciona: sin ellas la carga no las cuenta.
+  // -----------------------------------------------------------------------
+  const piezasPorDefecto = [
+    ...new Set(
+      allAssignments
+        .filter((a) => a.session_id == null && a.workout_id != null)
+        .flatMap((a) => {
+          const b = workoutMap.get(a.workout_id!)?.workout_blocks;
+          return [b?.default_warmup_session_id, b?.default_cooldown_session_id];
+        })
+        .filter((x): x is string => x != null && !sessionMap.has(x)),
+    ),
+  ];
+  if (piezasPorDefecto.length > 0) {
+    const piezasResult = await porLotes(piezasPorDefecto, (lote) =>
+      supabase.from("workout_sessions").select(SELECT_SESION_CON_SEGMENTOS).in("id", lote),
+    );
+    if (piezasResult.error) {
+      console.error("[fetchAsignacionesDeSemanas] query3c (piezas del bloque)", piezasResult.error);
+      dataIssues.push({ query: "piezas_del_bloque", message: describeQueryError(piezasResult.error) });
+    }
+    for (const s of (piezasResult.data ?? []) as unknown as RawSessionFull[]) sessionMap.set(s.id, s);
+  }
+  const piezaDe = (id: string | null | undefined) => mapSessionSummary(id != null ? sessionMap.get(id) ?? null : null);
 
   // -----------------------------------------------------------------------
   // Assemble in-memory
@@ -682,6 +718,13 @@ export async function fetchAsignacionesDeSemanas(
           override_cooldown_session: mapSessionSummary(
             a.override_cooldown_session_id != null ? sessionMap.get(a.override_cooldown_session_id) ?? null : null,
           ),
+          // Las piezas POR DEFECTO de su bloque (query 3c), para la carga.
+          piezas_del_bloque: rawWorkout?.workout_blocks
+            ? {
+                calentamiento: piezaDe(rawWorkout.workout_blocks.default_warmup_session_id),
+                vuelta: piezaDe(rawWorkout.workout_blocks.default_cooldown_session_id),
+              }
+            : undefined,
         };
       }),
     }))

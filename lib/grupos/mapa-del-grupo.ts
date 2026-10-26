@@ -24,7 +24,14 @@ import { distanciaDeTexto } from "@/lib/carreras/carrera";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { CarreraMapa } from "@/lib/periodization/mapa-temporada/tipos";
 import type { CarreraDelMapa } from "@/lib/periodization/mapa-temporada/fuente";
-import { sumarALoPuesto, sumarZonasALoPuesto, tssDeTramo, type CargaColocada, type PedidoDeLaSesion } from "@/lib/periodization/carga-del-plan";
+import {
+  sumarALoPuesto,
+  sumarZonasALoPuesto,
+  tssDeTramo,
+  type CargaColocada,
+  type PedidoDeLaSesion,
+  type PiezasDeLaSesion,
+} from "@/lib/periodization/carga-del-plan";
 import { DISCIPLINAS_DE_RESISTENCIA, positivo } from "@/lib/periodization/totales-por-disciplina";
 import { shiftIso } from "@/lib/periodization/utils";
 import type { AnclaDeForma } from "@/lib/actividades/metrics";
@@ -201,6 +208,13 @@ export interface EntrenoDeReferencia {
   principal?: string | null;
   /** El nivel de su bloque (el factor del calentamiento del marco). */
   nivel?: number | null;
+  /** `workout_blocks.target_volume_meters` (el tamaño del calentamiento en el agua). */
+  metros?: number | null;
+  /**
+   * Las piezas REALES de su bloque con sus series (`piezasDelBloque`): el
+   * marco del hueco se cuenta con ellas, como se copia. Ausente = sin piezas.
+   */
+  piezas?: PiezasDeLaSesion | null;
 }
 
 /**
@@ -213,9 +227,11 @@ export interface EntrenoDeReferencia {
  * TSS sale como el de esa sesión puesta a un atleta (`medidaDeCarga`,
  * `carga-del-plan.ts`): `tssDeTramo` con esa duración, la estructura del
  * entreno de referencia y la zona — la estructura manda si la hay; si no,
- * duración × zona. Con duración pedida, la estructura (solo la principal)
- * suma el TSS de su resto con el MISMO pedido que le llega al atleta
- * (`PedidoDeLaSesion`: la pedida es su `planned_duration_s`). La fuerza no suma; un hueco de resistencia sin nada con
+ * duración × zona. La estructura (solo la principal) suma el TSS de su MARCO
+ * —las piezas reales del bloque del entreno de referencia y, con duración
+ * pedida, el resto— con el MISMO pedido que le llega al atleta
+ * (`PedidoDeLaSesion`: la pedida es su `planned_duration_s`; la composición,
+ * `componerElMarco`, la de lo que se copia). La fuerza no suma; un hueco de resistencia sin nada con
  * qué estimar es «sin TSS» (no cero). Lleva además lo puesto POR ZONA
  * (`sumarZonasALoPuesto`, el mismo tramo), con lo que el mapa deduce una
  * casilla en blanco. PURA.
@@ -233,16 +249,17 @@ export function cargaDeLosHuecos(
     const fecha = shiftIso(h.weekStart, h.dia - 1);
     const e = h.workoutId != null ? entrenos.get(h.workoutId) : undefined;
     const segundos = positivo(duracionDelHueco({ duracionS: e?.duracionS ?? null, duracionPedidaS: h.duracionPedidaS ?? null }));
-    const pedido: PedidoDeLaSesion | null =
-      h.duracionPedidaS != null && e
-        ? {
-            duracionS: h.duracionPedidaS,
-            principal: e.principal ?? null,
-            nivel: e.nivel ?? null,
-            objetivoDelBloqueS: e.duracionS,
-            marco: h.marcoEditado ?? null,
-          }
-        : null;
+    const pedido: PedidoDeLaSesion | null = e
+      ? {
+          duracionS: h.duracionPedidaS ?? null,
+          principal: e.principal ?? null,
+          nivel: e.nivel ?? null,
+          objetivoDelBloqueS: e.duracionS,
+          objetivoDelBloqueM: e.metros ?? null,
+          marco: h.marcoEditado ?? null,
+          piezas: e.piezas ?? null,
+        }
+      : null;
     const tramo = { code: h.disciplina, segundos, estructura: e?.estructura ?? null, zona: h.zona ?? e?.zona ?? null };
     const tss = tssDeTramo(tramo, pedido);
     sumarALoPuesto(c, fecha, tss, (segundos ?? 0) / 3600);

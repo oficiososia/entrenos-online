@@ -7,7 +7,10 @@ import {
   marcoDeLaSesion,
   VUELTA_A_LA_CALMA_S,
 } from "@/lib/library/pedido/marco";
-import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
+import { marcoDelPedido, rellenoDelMarco, type EntradaDelPedido } from "@/lib/library/pedido/relleno";
+
+/** El resto de una sesión puesta con su duración: el de su marco. */
+const rellenoHastaLaDuracion = (e: EntradaDelPedido) => rellenoDelMarco(marcoDelPedido(e));
 
 const NIVELES = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
 

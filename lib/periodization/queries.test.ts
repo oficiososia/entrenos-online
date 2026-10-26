@@ -562,3 +562,58 @@ describe("fetchPeriodizationById — data_issues (Q3a workouts / Q3b sessions)",
     expect(result.mesocycles[0].microcycles[0].assignments[0].session?.id).toBe("S1");
   });
 });
+
+describe("fetchPeriodizationById — las piezas POR DEFECTO del bloque (Q3c, 26-oct)", () => {
+  const CON_PIEZAS = {
+    ...WORKOUT_ROW,
+    workout_blocks: {
+      id: 7,
+      target_duration_seconds: 1800,
+      target_volume_meters: null,
+      progression_rules: null,
+      default_warmup_session_id: "CAL",
+      default_cooldown_session_id: "VUELTA",
+      is_whole_workout: false,
+      disciplines: { code: "ciclismo" },
+      zones: { code: "Z4" },
+      objectives: null,
+      athlete_levels: { n: 5 },
+    },
+  };
+  const pieza = (id: string, texto: string) => ({
+    ...SESSION_ROW,
+    id,
+    session_segments: [
+      { id: `${id}-1`, position: 1, segment_kind: "warmup", custom_description: texto, duration_seconds: 600, volume_meters: null, notes: null, swim_role: null, disciplines: null, workouts: null },
+    ],
+  });
+
+  it("las trae con sus series en `piezas_del_bloque` (y el bloque dice si es la sesión entera)", async () => {
+    clientRef.client = fakeClient(
+      baseTables({
+        workout_assignments: { rows: [ASSIGNMENT_WITH_WORKOUT] },
+        workouts: { rows: [CON_PIEZAS] },
+        workout_sessions: { rows: [pieza("CAL", "10' Z1"), pieza("VUELTA", "5' Z1")] },
+      }),
+    );
+    const result = (await fetchPeriodizationById(PERIODIZATION_ID)) as PeriodizationDetail;
+    const a = result.mesocycles[0].microcycles[0].assignments[0];
+    expect(result.data_issues).toEqual([]);
+    expect(a.workout?.block?.is_whole_workout).toBe(false);
+    expect(a.piezas_del_bloque?.calentamiento?.segments.map((s) => s.custom_description)).toEqual(["10' Z1"]);
+    expect(a.piezas_del_bloque?.vuelta?.segments.map((s) => s.custom_description)).toEqual(["5' Z1"]);
+  });
+
+  it("si no se pueden leer, se dice (`piezas_del_bloque` en data_issues), no se cuentan en silencio", async () => {
+    clientRef.client = fakeClient(
+      baseTables({
+        workout_assignments: { rows: [ASSIGNMENT_WITH_WORKOUT] },
+        workouts: { rows: [CON_PIEZAS] },
+        workout_sessions: { rows: [], error: { code: "57014", message: "timeout" } },
+      }),
+    );
+    const result = (await fetchPeriodizationById(PERIODIZATION_ID)) as PeriodizationDetail;
+    expect(result.data_issues!.map((i) => i.query)).toContain("piezas_del_bloque");
+    expect(result.mesocycles[0].microcycles[0].assignments[0].piezas_del_bloque?.calentamiento).toBeNull();
+  });
+});
