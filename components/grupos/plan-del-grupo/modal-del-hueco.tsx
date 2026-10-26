@@ -571,7 +571,8 @@ function Editor({
                           </button>
                         </TableCell>
                         <TableCell className={cn("whitespace-normal px-2 py-1.5 align-top", f.noLeLlega && "line-through")}>
-                          <EntrenoPorBloquesDeTexto texto={f.sesion} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
+                          {/* Solo las series que cambian respecto a la sesión del grupo («Igual» si ninguna). */}
+                          <EntrenoPorBloquesDeTexto texto={f.sesion} referencia={textoPrincipal} disciplina={b.disciplina} compacto fallback={<span className="block break-words font-mono">{f.sesion}</span>} />
                           {f.peldano ? <span className="block font-mono text-[10px] text-muted-foreground">{f.peldano}</span> : null}
                           {f.nota ? <span className="block text-[10px] text-amber-700 dark:text-amber-300">{f.nota}</span> : null}
                         </TableCell>

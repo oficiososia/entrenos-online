@@ -88,9 +88,9 @@ afterEach(() => {
 describe("ModalDelHueco", () => {
   it("cada atleta, el mismo peldaño en su nivel; otro peldaño lo cambia en vivo", async () => {
     const tabla = await abrir();
-    expect(sesiones(tabla)).toEqual(["w802", "w502"]);
+    expect(sesiones(tabla)).toEqual(["w802", "Igual"]);
     fireEvent.click(screen.getByRole("radio", { name: /Peldaño 3/ }));
-    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["w803", "w503"]);
+    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["w803", "Igual"]);
   });
 
   it("la duración escrita le llega a todos, en vivo", async () => {
@@ -102,7 +102,7 @@ describe("ModalDelHueco", () => {
   it("editar el texto lo deja libre: el mismo para todos", async () => {
     await abrir();
     fireEvent.change(screen.getByLabelText("Estructura"), { target: { value: "Test en pista" } });
-    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["Test en pista", "Test en pista"]);
+    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["Igual", "Igual"]);
   });
 
   it("«Guardar» manda solo lo que cambió", async () => {
@@ -125,7 +125,7 @@ describe("ModalDelHueco", () => {
     fireEvent.change(within(editor).getByLabelText("Duración de N8"), { target: { value: "0:40:00" } });
     fireEvent.click(within(editor).getByRole("button", { name: "Hecho" }));
     const tabla = screen.getByTestId("niveles-del-hueco");
-    expect(sesiones(tabla)).toEqual(["w801", "w502"]);
+    expect(sesiones(tabla)).toEqual(["w801", "Igual"]);
     expect(within(tabla).getByText("0:40:00")).toBeTruthy();
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Guardar" }));
@@ -139,6 +139,6 @@ describe("ModalDelHueco", () => {
     fireEvent.click(within(screen.getByTestId("editor-del-nivel")).getByRole("radio", { name: /N8 peldaño 3/ }));
     fireEvent.click(screen.getByRole("button", { name: "Como el grupo" }));
     fireEvent.click(screen.getByRole("button", { name: "Hecho" }));
-    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["w802", "w502"]);
+    expect(sesiones(screen.getByTestId("niveles-del-hueco"))).toEqual(["w802", "Igual"]);
   });
 });
