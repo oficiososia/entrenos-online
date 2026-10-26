@@ -156,6 +156,7 @@ function ConPlan({
               variant="ghost"
               className="pointer-coarse:min-h-11"
               disabled={deshaciendo}
+              data-ayuda="grupo-deshacer"
               onClick={() =>
                 startDeshacer(async () => {
                   const r = await deshacerAplicacionAction(grupoId, ultima.id);
@@ -173,7 +174,12 @@ function ConPlan({
               Deshacer versión {ultima.version}
             </Button>
           ) : null}
-          <Button className="pointer-coarse:min-h-11" onClick={() => setAplicar({ abierto: true, solo: null })} disabled={plan.miembros.length === 0}>
+          <Button
+            className="pointer-coarse:min-h-11"
+            onClick={() => setAplicar({ abierto: true, solo: null })}
+            disabled={plan.miembros.length === 0}
+            data-ayuda="grupo-aplicar"
+          >
             <Send aria-hidden="true" />
             Aplicar a los atletas
             {plan.pendientesDeAplicar > 0 ? (
@@ -223,6 +229,7 @@ function CambiosIndividuales({ cambios, conflictos }: { cambios: Activo["cambios
   return (
     <section
       aria-label="Cambios individuales"
+      data-ayuda="grupo-cambios"
       className={cn(
         "rounded-lg border px-3 py-2.5",
         conflictos > 0 ? "border-amber-500/50 bg-amber-500/5" : "border-border bg-muted/20",
@@ -268,6 +275,7 @@ function CambioDeAtleta({ c }: { c: Activo["cambios"][number] }) {
       <div className="flex flex-wrap gap-1.5">
         <Button
           size="sm"
+          className="pointer-coarse:min-h-11"
           variant="outline"
           disabled={pendiente}
           onClick={() =>
@@ -287,6 +295,7 @@ function CambioDeAtleta({ c }: { c: Activo["cambios"][number] }) {
         {c.conflicto ? (
           <Button
             size="sm"
+            className="pointer-coarse:min-h-11"
             variant="ghost"
             disabled={pendiente}
             onClick={() =>

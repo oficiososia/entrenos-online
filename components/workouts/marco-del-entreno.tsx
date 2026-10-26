@@ -151,7 +151,7 @@ export function EntrenoConMarco({ texto: escrito, disciplina, zona, nivel, plani
       className={cn("flex min-w-0 flex-col gap-1.5", className)}
     >
       {hayMarco || vacio ? (
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5" data-ayuda={propuesto ? "hueco-marco" : undefined}>
           {propuesto ? (
             <>
               <Button type="button" className="min-h-11" onClick={() => cambiar(propuesta)}>

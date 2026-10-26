@@ -171,7 +171,7 @@ export function AplicarDialogo({
           <Button variant="ghost" onClick={onCerrar} disabled={aplicando}>
             Cancelar
           </Button>
-          <Button onClick={aplicar} disabled={aplicando || data == null || afectados === 0}>
+          <Button className="pointer-coarse:min-h-11" onClick={aplicar} disabled={aplicando || data == null || afectados === 0} data-ayuda="aplicar-confirmar">
             {aplicando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             {afectados === 0 ? "Nada que aplicar" : `Aplicar a ${afectados} atleta${afectados === 1 ? "" : "s"}`}
           </Button>
@@ -204,7 +204,7 @@ export function VistaPreviaContenido({
   const porDecidir = data.atletas.reduce((n, a) => n + a.acciones.filter((x) => x.porLesion && !x.porLesion.decision).length, 0);
   return (
     <>
-      <p className="rounded-md bg-muted/50 px-3 py-2 text-sm font-medium" data-resumen-aplicar>
+      <p className="rounded-md bg-muted/50 px-3 py-2 text-sm font-medium" data-resumen-aplicar data-ayuda="aplicar-resumen">
         {data.resumen.frase}
       </p>
       {porDecidir > 0 ? (
@@ -214,15 +214,18 @@ export function VistaPreviaContenido({
         </p>
       ) : null}
       {conflictos.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm">
+        <div
+          data-ayuda="aplicar-conflictos"
+          className="flex flex-wrap items-center gap-2 rounded-md border border-amber-500/50 bg-amber-500/5 px-3 py-2 text-sm"
+        >
           <AlertTriangle className="size-4 text-amber-600" aria-hidden="true" />
           <span className="mr-auto">
             {conflictos.length} conflicto{conflictos.length === 1 ? "" : "s"} por decidir
           </span>
-          <Button size="sm" variant="outline" onClick={() => onDecidirTodos("adoptar", conflictos)}>
+          <Button size="sm" className="pointer-coarse:min-h-11" variant="outline" onClick={() => onDecidirTodos("adoptar", conflictos)}>
             Adoptar lo del grupo en todos
           </Button>
-          <Button size="sm" variant="ghost" onClick={() => onDecidirTodos("mantener", conflictos)}>
+          <Button size="sm" className="pointer-coarse:min-h-11" variant="ghost" onClick={() => onDecidirTodos("mantener", conflictos)}>
             Mantener lo tuyo en todos
           </Button>
         </div>
@@ -335,10 +338,10 @@ function AtletaEnLaVista({
           ) : null}
           {conflictosDeEste > 1 ? (
             <div className="flex flex-wrap gap-1.5">
-              <Button size="sm" variant="outline" onClick={() => onDecidirTodos("adoptar")}>
+              <Button size="sm" className="pointer-coarse:min-h-11" variant="outline" onClick={() => onDecidirTodos("adoptar")}>
                 Adoptar lo del grupo en todos los de {atleta.nombre.split(" ")[0]}
               </Button>
-              <Button size="sm" variant="ghost" onClick={() => onDecidirTodos("mantener")}>
+              <Button size="sm" className="pointer-coarse:min-h-11" variant="ghost" onClick={() => onDecidirTodos("mantener")}>
                 Mantener tus cambios
               </Button>
             </div>
@@ -426,10 +429,10 @@ function FilaDeAccion({ a, decision, onDecidir }: { a: AccionVista; decision: De
       ) : null}
       {conflicto ? (
         <div className="flex flex-wrap gap-1.5">
-          <Button size="sm" variant={decision === "adoptar" ? "default" : "outline"} onClick={() => onDecidir("adoptar")} aria-pressed={decision === "adoptar"}>
+          <Button size="sm" className="pointer-coarse:min-h-11" variant={decision === "adoptar" ? "default" : "outline"} onClick={() => onDecidir("adoptar")} aria-pressed={decision === "adoptar"}>
             Adoptar lo del grupo
           </Button>
-          <Button size="sm" variant={decision === "mantener" ? "default" : "outline"} onClick={() => onDecidir("mantener")} aria-pressed={decision === "mantener"}>
+          <Button size="sm" className="pointer-coarse:min-h-11" variant={decision === "mantener" ? "default" : "outline"} onClick={() => onDecidir("mantener")} aria-pressed={decision === "mantener"}>
             Mantener tu cambio
           </Button>
         </div>

@@ -442,6 +442,7 @@ function Editor({
             </Label>
             <Textarea
               id="hueco-texto"
+              data-ayuda="hueco-estructura"
               className="min-h-24 font-mono text-sm"
               value={textoPrincipal}
               onChange={(e) => escribirTexto(e.target.value)}
@@ -525,7 +526,7 @@ function Editor({
         </div>
 
         {/* Los niveles: lo que le toca a cada uno, en vivo. */}
-        <section aria-label="Niveles" className="flex min-w-0 flex-col gap-2">
+        <section aria-label="Niveles" data-ayuda="hueco-niveles" className="flex min-w-0 flex-col gap-2">
           <span className={ROTULO}>Niveles</span>
           {errorDatos ? (
             <p role="alert" className="text-sm text-destructive">
@@ -568,6 +569,7 @@ function Editor({
                             type="button"
                             aria-expanded={nivelAbierto === f.nivel}
                             aria-label={`Editar N${f.nivel} (${f.nombre})`}
+                            data-ayuda="hueco-nivel"
                             className="-my-1 inline-flex min-h-11 items-center gap-1 rounded px-1 hover:bg-muted"
                             onClick={(e) => {
                               e.stopPropagation();
@@ -645,7 +647,7 @@ function Editor({
           <Button type="button" variant="outline" className="min-h-11" disabled={guardando || !sucio} onClick={() => guardar(false)}>
             Guardar
           </Button>
-          <Button type="button" className="min-h-11" disabled={guardando} onClick={() => guardar(true)}>
+          <Button type="button" className="min-h-11" disabled={guardando} onClick={() => guardar(true)} data-ayuda="hueco-guardar">
             {guardando ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             Guardar y cerrar
           </Button>

@@ -4,7 +4,9 @@
  * proveedor-de-ayuda.tsx — El estado de la ayuda para toda la app del
  * entrenador: si el panel «¿Qué quieres hacer?» está abierto y qué paso a paso
  * va por dónde. Al empezar una tarea que arranca en otra pantalla, lleva allí
- * primero. El recorrido en curso se guarda en `sessionStorage` para seguir
+ * primero; si ya está en una de SUS pantallas (`pantallas`: la ficha del
+ * grupo, la temporada de un atleta), se queda y empieza ahí (sus primeros
+ * pasos, «abre su ficha», son opcionales y se saltan solos). El recorrido en curso se guarda en `sessionStorage` para seguir
  * tras una recarga (si el navegador no deja, se pierde y ya).
  *
  * Lo monta `components/layout/app-shell.tsx`; lo usan el botón de ayuda
@@ -14,7 +16,7 @@
 import * as React from "react";
 import { usePathname, useRouter } from "next/navigation";
 
-import { casaConPantalla } from "@/lib/ayuda/buscar";
+import { casaConPantalla, esDeEstaPantalla } from "@/lib/ayuda/buscar";
 import { tareaPorId } from "@/lib/ayuda/tareas";
 import { PanelDeAyuda } from "@/components/ayuda/panel-de-ayuda";
 import { PasoAPaso } from "@/components/ayuda/paso-a-paso";
@@ -75,7 +77,7 @@ export function ProveedorDeAyuda({ children }: { children: React.ReactNode }) {
       const tarea = tareaPorId(tareaId);
       if (!tarea) return;
       setPanelAbierto(false);
-      if (!casaConPantalla(tarea.empieza, ruta)) router.push(tarea.empieza);
+      if (!casaConPantalla(tarea.empieza, ruta) && !esDeEstaPantalla(tarea, ruta)) router.push(tarea.empieza);
       setRecorrido({ id: tarea.id, paso: 0 });
     },
     [ruta, router, setRecorrido],

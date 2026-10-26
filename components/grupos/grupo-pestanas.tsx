@@ -50,13 +50,13 @@ export function GrupoPestanas({
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="min-w-0 flex-1">{cabecera}</div>
         <TabsList>
-          <TabsTrigger value="grupo" className="px-3">
+          <TabsTrigger value="grupo" className="px-3 pointer-coarse:min-h-11">
             Grupo
           </TabsTrigger>
-          <TabsTrigger value="carreras" className="px-3">
+          <TabsTrigger value="carreras" className="px-3 pointer-coarse:min-h-11" data-ayuda="pestana-carreras">
             Carreras
           </TabsTrigger>
-          <TabsTrigger value="temporada" className="px-3">
+          <TabsTrigger value="temporada" className="px-3 pointer-coarse:min-h-11" data-ayuda="pestana-temporada">
             Temporada
           </TabsTrigger>
         </TabsList>

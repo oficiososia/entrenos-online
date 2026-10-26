@@ -214,6 +214,7 @@ export function ResumenDeLaSemana({
   return (
     <div
       data-resumen-semana
+      data-ayuda="semana-reparto"
       data-lectura-fallida={lecturaFallida || undefined}
       className="flex min-w-0 flex-col gap-1.5 border-t border-border pt-1.5 text-xs pointer-coarse:gap-3"
     >
@@ -404,6 +405,7 @@ function ResumenComoTrainingPeaks({
   return (
     <div
       data-resumen-semana
+      data-ayuda="semana-reparto"
       data-resumen-tp
       data-lectura-fallida={lecturaFallida || undefined}
       data-hecho-fallido={hecho.estado === "error" || undefined}

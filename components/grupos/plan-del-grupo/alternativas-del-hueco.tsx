@@ -142,7 +142,7 @@ export function AlternativasDelHueco({
   if (!datos) {
     return (
       <div className="flex flex-col gap-1">
-        <Button type="button" variant="outline" className="min-h-11 w-fit" disabled={cargando} onClick={abrir}>
+        <Button type="button" variant="outline" className="min-h-11 w-fit" disabled={cargando} onClick={abrir} data-ayuda="hueco-alternativas">
           {cargando ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Shuffle aria-hidden="true" />}
           Alternativas
         </Button>
@@ -159,7 +159,7 @@ export function AlternativasDelHueco({
   const textoDeNivel = (n: number) => alt?.niveles.find((x) => x.nivel === n)?.texto ?? null;
 
   return (
-    <section aria-label="Alternativas" data-testid="alternativas-del-hueco" className="flex flex-col gap-2 rounded-lg border border-border p-3">
+    <section aria-label="Alternativas" data-testid="alternativas-del-hueco" data-ayuda="hueco-alternativas" className="flex flex-col gap-2 rounded-lg border border-border p-3">
       <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
         <span className={ROTULO}>Alternativas</span>
         <span className="font-mono text-xs tabular-nums text-muted-foreground">

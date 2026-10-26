@@ -460,7 +460,7 @@ export function TarjetaDeSugerencia({
         </div>
       ) : null}
       <div className="flex items-center gap-1.5">
-        <Button size="sm" className="h-7 pointer-coarse:h-11" onClick={poner} disabled={pending || puesta}>
+        <Button size="sm" className="h-7 pointer-coarse:h-11" onClick={poner} disabled={pending || puesta} data-ayuda="hueco-poner">
           {pending ? <Loader2 className="size-3 animate-spin" aria-hidden /> : null}
           {puesta ? "Puesto" : "Poner"}
         </Button>

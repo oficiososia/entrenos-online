@@ -243,7 +243,14 @@ export function DuplicarSemanaDelGrupo({
     <Dialog open={abierto} onOpenChange={(o) => (!pendiente ? setAbierto(o) : undefined)}>
       <DialogTrigger
         render={
-          <Button variant="outline" size="sm" className="h-6 w-fit gap-1 px-1.5 text-xs" disabled={huecos === 0} aria-label="Duplicar semana">
+          <Button
+            variant="outline"
+            size="sm"
+            className="h-6 w-fit gap-1 px-1.5 text-xs pointer-coarse:min-h-11"
+            disabled={huecos === 0}
+            aria-label="Duplicar semana"
+            data-ayuda="semana-duplicar"
+          >
             <Copy className="size-3" aria-hidden="true" />
             Duplicar
           </Button>
@@ -258,7 +265,7 @@ export function DuplicarSemanaDelGrupo({
         </DialogHeader>
 
         <div className="flex max-h-[70dvh] flex-col gap-3 overflow-y-auto">
-          <div role="group" aria-label="Semanas siguientes" className="flex flex-wrap gap-1.5">
+          <div role="group" aria-label="Semanas siguientes" data-ayuda="duplicar-cuantas" className="flex flex-wrap gap-1.5">
             {Array.from({ length: tope }, (_, i) => i + 1).map((n) => (
               <Button
                 key={n}
@@ -274,7 +281,10 @@ export function DuplicarSemanaDelGrupo({
             ))}
           </div>
 
-          <label className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2 text-xs pointer-coarse:min-h-11">
+          <label
+            data-ayuda="duplicar-progresar"
+            className="flex items-center justify-between gap-3 rounded-md border border-border/60 px-2.5 py-2 text-xs pointer-coarse:min-h-11"
+          >
             <span className="flex items-center gap-1 font-medium text-foreground">
               <TrendingUp className="size-3 text-muted-foreground" aria-hidden="true" />
               Progresar los entrenos
@@ -307,7 +317,7 @@ export function DuplicarSemanaDelGrupo({
               {mostrado.error}
             </p>
           ) : plan ? (
-            <ul className="flex flex-col gap-1" aria-label="Vista previa">
+            <ul className="flex flex-col gap-1" aria-label="Vista previa" data-ayuda="duplicar-vista">
               {plan.destinos.map((d) => (
                 <FilaDeDestino
                   key={d.microcycleId}
@@ -339,6 +349,7 @@ export function DuplicarSemanaDelGrupo({
           <Button
             className="pointer-coarse:min-h-11"
             onClick={duplicar}
+            data-ayuda="duplicar-confirmar"
             disabled={pendiente || !vigente?.plan || vigente.plan.crea === 0}
           >
             {pendiente || vigente == null ? <Loader2 className="animate-spin" aria-hidden="true" /> : <Copy aria-hidden="true" />}
@@ -494,7 +505,7 @@ function EditorDeLaCopia({
 
   const BOTON = "min-h-11 px-3";
   return (
-    <div data-testid="editor-de-la-copia" className="flex flex-col gap-2 rounded-md border border-primary/40 bg-muted/30 p-2">
+    <div data-testid="editor-de-la-copia" data-ayuda="duplicar-editor" className="flex flex-col gap-2 rounded-md border border-primary/40 bg-muted/30 p-2">
       <div role="group" aria-label="Qué hago con esta" className="flex flex-wrap items-center gap-1.5">
         <Button
           type="button"

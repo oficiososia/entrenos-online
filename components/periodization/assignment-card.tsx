@@ -173,6 +173,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         role="button"
         tabIndex={0}
         onClick={handleOpen}
+        data-ayuda="semana-entreno"
         onKeyDown={handleKey}
         aria-label={ariaLabel}
         className={cn(

@@ -127,12 +127,15 @@ export function PasoAPaso({
   }, []);
 
   // Tocar el elemento resaltado avanza (si el paso es de toque). En captura:
-  // así lo vemos aunque el elemento pare la propagación.
+  // así lo vemos aunque el elemento pare la propagación. Vale también otro con
+  // el MISMO `data-ayuda` («toca un entreno»: el que él elija, no solo el
+  // resaltado).
   React.useEffect(() => {
     if (!paso || paso.avanza === "siguiente") return;
     const alTocar = (e: MouseEvent) => {
       const el = elementoRef.current;
-      if (el && e.target instanceof Node && el.contains(e.target)) {
+      const otro = e.target instanceof Element ? e.target.closest(`[data-ayuda="${CSS.escape(paso.donde)}"]`) : null;
+      if ((el && e.target instanceof Node && el.contains(e.target)) || otro) {
         window.setTimeout(() => acciones.current.avanzar(), 60);
       }
     };

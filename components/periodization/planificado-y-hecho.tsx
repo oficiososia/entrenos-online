@@ -107,7 +107,7 @@ export function PlanificadoYHecho({ assignment, hecho }: { assignment: Assignmen
   }
 
   return (
-    <section aria-label="Planificado y hecho" className="flex flex-col gap-2">
+    <section aria-label="Planificado y hecho" data-ayuda="planificado-hecho" className="flex flex-col gap-2">
       <Table data-testid="planificado-y-hecho" className="table-fixed text-xs">
         <TableHeader>
           <TableRow>
@@ -119,7 +119,7 @@ export function PlanificadoYHecho({ assignment, hecho }: { assignment: Assignmen
         <TableBody>
           {/* La columna «Hecho» es estrecha: quién la marcó va en su propia línea, alineada a ella. */}
           {marcadaSinDatos ? (
-            <TableRow data-marcado-sin-datos>
+            <TableRow data-marcado-sin-datos data-ayuda="planificado-sin-datos">
               <TableCell colSpan={3} className="px-2 py-1 text-right text-xs whitespace-nowrap text-muted-foreground">
                 {assignment.completed_by === "coach" ? "Marcado por ti · sin datos" : "Marcado por el atleta · sin datos"}
               </TableCell>

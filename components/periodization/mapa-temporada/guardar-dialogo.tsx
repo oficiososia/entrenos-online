@@ -205,7 +205,7 @@ export function GuardarDialogo({
           <Button variant="ghost" onClick={cerrar} disabled={escribiendo}>
             Seguir editando
           </Button>
-          <Button onClick={confirmar} disabled={!listo || escribiendo}>
+          <Button className="pointer-coarse:min-h-11" onClick={confirmar} disabled={!listo || escribiendo} data-ayuda="mapa-confirmar">
             {escribiendo ? <Loader2 className="animate-spin" aria-hidden="true" /> : null}
             {modo === "crear" ? "Crear el plan" : "Guardar los cambios"}
           </Button>

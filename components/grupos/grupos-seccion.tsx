@@ -152,6 +152,7 @@ export function GruposSeccion({
                 */}
                 <div
                   data-grupo-tarjeta={g.id}
+                  data-ayuda="grupo-tarjeta"
                   className={cn(
                     "relative flex h-full flex-col gap-1.5 rounded-lg border px-3 py-2 transition-colors",
                     activo ? "border-foreground/40 bg-muted/40" : "border-border bg-card hover:bg-muted/30",

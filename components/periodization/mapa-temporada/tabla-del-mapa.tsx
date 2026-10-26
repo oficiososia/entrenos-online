@@ -495,7 +495,9 @@ export function TablaDelMapa({
             {/* Un bloque por deporte */}
             {DEPORTES_DEL_MAPA.map((d) => (
               <tr key={d}>
-                <td className={ROW_LABEL_CLS}>{ETIQUETA_DEPORTE[d]}</td>
+                <td className={ROW_LABEL_CLS} data-ayuda={d === DEPORTES_DEL_MAPA[0] ? "mapa-deportes" : undefined}>
+                  {ETIQUETA_DEPORTE[d]}
+                </td>
                 {tramos.map((t) => {
                   if (t.tipo === "sin_plan") {
                     return <td key={`s${t.desde}`} colSpan={t.span} className={cn(CELL_CLS, BLOCK_START_CLS, RAYADO)} />;
@@ -570,7 +572,9 @@ export function TablaDelMapa({
 
             {/* Bloque: tocar abre su pop-up; el asa de su borde derecho se arrastra */}
             <tr className="border-b-2 border-b-border">
-              <td className={ROW_LABEL_CLS}>Bloque</td>
+              <td className={ROW_LABEL_CLS} data-ayuda="mapa-bloques">
+                Bloque
+              </td>
               {tramos.map((t) => {
                 if (t.tipo === "sin_plan") {
                   // Semanas que aún no existen: rayadas y sin texto (la temporada es
@@ -691,7 +695,9 @@ export function TablaDelMapa({
 
             {/* Tipo de semana: tocar una semana recorre lo calculado → carga ↔ descarga → entrada → lo calculado */}
             <tr className={ZEBRA_ROW_CLS}>
-              <td className={ROW_LABEL_CLS}>Tipo</td>
+              <td className={ROW_LABEL_CLS} data-ayuda="mapa-tipo">
+                Tipo
+              </td>
               {semanas.map((sem, i) => {
                 const t = tipoDeSemanaDelMapa(semanaDelMapa.get(sem.lunes));
                 const aMano = borrador.semanas_a_mano?.[sem.lunes] != null;
@@ -733,7 +739,9 @@ export function TablaDelMapa({
             </tr>
             {/* Horas: tocar una semana abre su campo para ponerlas a mano */}
             <tr className={ZEBRA_ROW_CLS}>
-              <td className={ROW_LABEL_CLS}>Horas</td>
+              <td className={ROW_LABEL_CLS} data-ayuda="mapa-horas">
+                Horas
+              </td>
               {semanas.map((sem, i) => {
                 const s = semanaDelMapa.get(sem.lunes);
                 const fv = sem.bloque == null ? formaDeVecinas?.get(sem.lunes) : undefined;

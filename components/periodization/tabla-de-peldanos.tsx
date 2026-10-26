@@ -153,6 +153,7 @@ export function TablaDePeldanos({
                 data-editable
                 data-fuera={l.fuera || undefined}
                 data-nueva={l.nueva || undefined}
+                data-ayuda={l.nueva ? "duplicar-nueva" : "duplicar-copia"}
                 aria-expanded={editando === l.sourceId}
                 onClick={() => onEditar(l.sourceId)}
                 disabled={deshabilitado}
@@ -190,6 +191,7 @@ export function TablaDePeldanos({
                     size="icon"
                     className="size-8 shrink-0 pointer-coarse:size-11"
                     aria-label={`Editar el ${diaCorto(l.fecha)}`}
+                    data-ayuda="duplicar-copia"
                     disabled={deshabilitado}
                     onClick={() => onEditar(l.sourceId)}
                   >

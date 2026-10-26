@@ -51,6 +51,7 @@ export function BotonTraer({ athleteId }: { athleteId: string }) {
       size="icon"
       className="size-11"
       aria-label="Traer sus actividades de intervals.icu"
+      data-ayuda="icu-traer"
       title="Traer sus actividades de intervals.icu"
       disabled={pendiente}
       onClick={() =>
