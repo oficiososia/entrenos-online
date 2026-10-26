@@ -709,11 +709,13 @@ export const SWIM_DRILL_REPERTOIRE: readonly SwimDrill[] = [
   {
     id: "remada",
     name: "remada",
-    // `REM` = REMADA, sculling (dictado 22-oct-2026). Genérica: «remada frontal»
+    // `REM` = REMADA, sculling (dictado 22-oct-2026). De VARIOS tipos, con o sin
+    // palas o material (él, 26-oct-2026): por eso `equipment` vacío y sin
+    // restringir. Genérica: «remada frontal»
     // y «remada en vertical» siguen siendo los otros dos, más largos, y ganan.
     aka: ["rem", "remadas"],
     carencias: [],
-    focus: "ejercicio suyo (REM): remada / sculling; carencias sin dictar",
+    focus: "ejercicio suyo (REM): remada / sculling, de varios tipos, con o sin palas o material; carencias sin dictar",
     cues: [],
     equipment: [],
     mode: "tecnica",

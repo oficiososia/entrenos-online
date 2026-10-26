@@ -54,6 +54,11 @@ PROGRESIÓN = varias CELDAS puestas en orden.
 | **«R’:1’PZ1»** (tras un punto) | descanso de la serie (`rest`) | el punto antes no corta (`segmentar-sesion.ts`, regla 2) salvo que la serie ya tenga el suyo |
 | **`br`** / **`BR`** = **pull** (pull buoy), siempre | `equipment: "pull_buoy"` + `mode: "brazada"` | `SWIM_VOCAB` (`lib/workouts/vocabulario-natacion.ts`). Dictado del 2026-10-25: *«`8x100/10" br pa tubo` = pull + palas + tubo»*. Hasta ese día el código lo leía «brazos» (solo el modo) y el pull no salía como material. **No es «brazada»** |
 | **`pa`** = palas · **`AL`** = aletas · **`tubo`** = tubo (snorkel frontal) | `palas` · `aletas` · `snorkel` | el mismo `SWIM_VOCAB`; la línea de material de la sesión («Pull 800 m · Palas 800 m…») la suma `lib/workouts/material-de-sesion.ts` |
+| **`VML`** = **virajes muy largos** | ejercicio (`EJERCICIOS`) que se nada | `lib/workouts/vocabulario-natacion.ts`. Confirmado por él el **2026-10-26**: *«vml es virajes muy largos»*. Hasta ese día estaba en `CODIGOS_SIN_CONFIRMAR` y swim-pro no lo usaba. Es de viraje, **no de respiración** («4x150/15" AL VML») |
+| **`X`** = **estilos** | `stroke: "estilos"` | el lector la lee desde el 17-oct (`parser.ts`, solo la `X` mayúscula sin dígito delante); en el glosario desde el **2026-10-26** (*«la X es de estilos»*): «100X» = 100 m a estilos, «25X-25Z1» = 25 a estilos y 25 en Z1. **No es la `x` de las repeticiones** («8x50»): por eso no va en `SWIM_VOCAB` ni entra en un título |
+| **`REM`** = **remada** | ejercicio, sin material fijo | de **varios tipos**, con o sin palas o material (él, **2026-10-26**: *«las remadas pueden ser varios»*). Nada restringe el material de la remada |
+| **`SUB OND`** = **subacuático ondulatorio** | ejercicio; **cuenta como apnea** | él, **2026-10-26**: *«sí cuenta para apnea»*. La apnea se permite **en su forma**: trozos SUB de 25 m como mucho (`SUB_TROZO_MAXIMO_M`, medido en sus 40 bloques con SUB de Adarraga) con su descanso escrito (`apneaFueraDeSuForma`, `lib/grupos/alternativas-del-hueco.ts`). Ni c7 ni apneas más largas. Su «REC SUB» (recobro) no es apnea |
+| **`RESP`** suelto = trabajo de respiración | marca (`SWIM_MARK_PATTERNS`) | su palabra, la escribe así («2- RESP»), además de «RESP C3-C5» (**2026-10-26**) |
 
 ### Las tres colisiones, por orden de peligro
 
@@ -168,6 +173,9 @@ fallo que ya dio una cifra falsa esta semana.
 
 ## NO VERIFICADO
 
+- **Sin contestar todavía (26-oct-2026):** si en sus días suaves cabe Z2 (hoy:
+  Z1 estricto, nada escrito en Z2) y si el descanso de una serie de trabajo es
+  exacto (hoy: exacto, `DESCANSO_EN_ZONA_TOLERANCIA_S = 0`).
 - **Que su «bloque» sea exactamente la `familia` del código es una inferencia
   mía**, no algo que él haya confirmado con esa palabra. Encaja (la familia
   abarca los diez niveles y puede haber varias por coordenada), pero **si

@@ -14,7 +14,7 @@
  *
  * El vocabulario sale de su glosario y SOLO lo que el lector lee entero
  * (`vocabularioDeNatacion`, el de «Pide un entreno»), sin lo no confirmado
- * (`CODIGOS_SIN_CONFIRMAR`).
+ * (`CODIGOS_SIN_CONFIRMAR`, vacío desde el 26-oct).
  *
  * Coste: una llamada de swim-pro (`swim_session`, gpt-5) registrada en
  * `ai_usage` con la herramienta que diga quien llama; devuelve lo que costó.
@@ -32,7 +32,7 @@ import { modelFor } from "@/lib/ai/model-config";
 import { generateSwimObject } from "@/lib/ai/swim-generator";
 import { recordAiUsage } from "@/lib/ai/usage-recorder";
 import { vocabularioDeNatacion } from "@/lib/library/pedido/natacion";
-import { REGLAS_DE_COMPOSICION_EN_SUAVE, composicionPorNivel } from "@/lib/grupos/alternativas-del-hueco";
+import { REGLAS_DE_COMPOSICION_EN_SUAVE, SUB_TROZO_MAXIMO_M, composicionPorNivel } from "@/lib/grupos/alternativas-del-hueco";
 import { CODIGOS_SIN_CONFIRMAR, PALAS_MAXIMO, type RangoDeSusNados } from "@/lib/grupos/nado-en-su-notacion";
 
 type Db = SupabaseClient<Database>;
@@ -110,7 +110,8 @@ export function promptEnSuNotacion(p: PedidoEnSuNotacion): string {
     `- entre ${p.rango.bloques[0]} y ${p.rango.bloques[1]} bloques; ningún trozo de más de ${p.rango.trozoMaximo} m;`,
     p.metrosConMaterial > 0 ? `- unos ${Math.round(p.metrosConMaterial)} m con material (±25 %), pegado a la serie con su función; palas como mucho el ${Math.round(PALAS_MAXIMO * 100)} %;` : null,
     p.piezas.length > 0 ? `- de sus piezas (${p.piezas.join(", ")}), conserva al menos la mitad;` : null,
-    "- respiración c3 sí, c5 alguna; ni c7 ni apneas; RESP solo en un trozo a crol: nunca con tubo, ni en braza, espalda o pies (PN);",
+    `- respiración c3 sí, c5 alguna; ni c7; la apnea solo como él: trozos de SUB OND de ${SUB_TROZO_MAXIMO_M} m como mucho, con su descanso («4x25/20" AL OND SUB», «25 OND SUB-25Z1»), ninguna más larga; RESP solo en un trozo a crol: nunca con tubo, ni en braza, espalda o pies (PN);`,
+    "- VML son virajes muy largos: va en un trozo de nado («4x150/15\" AL VML»), nunca como respiración ni como foco; REM (remada) es de varios tipos, con o sin palas o material;",
     "- un «PROG 1-N» entre repeticiones va en múltiplos de N: «8x25/10\" PROG 1-4», «6x50/10\" PROG 1-3» (no «8x50 PROG 1-3»).",
     "- el reparto de dentro de una repetición suma su dosis: «8x50/10\" 25PMD-25Z1» (25+25 = 50); con «1- A 1- B», cada grupo es UNA repetición entera: «6x100/15\" 1- 25 REM-75 Z1 1- 100 Z1», nunca «1- 50 Z1» en 100.",
     "",
