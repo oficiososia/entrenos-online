@@ -395,3 +395,31 @@ describe("riskSignalsScore", () => {
     expect(score).toBe(4 + 3);
   });
 });
+
+/* -------------------------------------------------------------------------- */
+/* Con una lesión en curso                                                     */
+/* -------------------------------------------------------------------------- */
+
+describe("computeAthleteRiskSignals — con lesión", () => {
+  const sube = (a: number, b: number) =>
+    buildDaily(1, { tss: 50, ctl: a, atl: a, tsb: 0 }).concat(buildDaily(1, { tss: 50, ctl: b, atl: b, tsb: 0 }));
+
+  it("la rampa alta nombra la lesión y pesa más", () => {
+    const sin = computeAthleteRiskSignals(baseCtx({ real: { daily: sube(40, 60) } }));
+    const con = computeAthleteRiskSignals(baseCtx({ real: { daily: sube(40, 60) }, lesion: { zona: "tobillo izquierdo", etapa: "vuelta" } }));
+    const r = con.find((s) => s.kind === "ramp_high")!;
+    expect(r.label).toBe("Rampa alta · lesión");
+    expect(r.detail).toMatch(/^Con lesión: tobillo izquierdo · vuelta\. /);
+    expect(riskSignalsScore(con)).toBeGreaterThan(riskSignalsScore(sin));
+  });
+
+  it("en aguda o controlada, cualquier subida de CTL es un chip; en vuelta no", () => {
+    const daily = sube(40, 42);
+    const aguda = computeAthleteRiskSignals(baseCtx({ real: { daily }, lesion: { zona: "gemelo/sóleo izquierdo", etapa: "aguda" } }));
+    expect(aguda.find((s) => s.kind === "carga_sube_con_lesion")?.label).toBe("Sube con lesión");
+    const vuelta = computeAthleteRiskSignals(baseCtx({ real: { daily }, lesion: { zona: "gemelo/sóleo izquierdo", etapa: "vuelta" } }));
+    expect(vuelta.find((s) => s.kind === "carga_sube_con_lesion")).toBeUndefined();
+    const baja = computeAthleteRiskSignals(baseCtx({ real: { daily: sube(42, 40) }, lesion: { zona: "x", etapa: "aguda" } }));
+    expect(baja.find((s) => s.kind === "carga_sube_con_lesion")).toBeUndefined();
+  });
+});

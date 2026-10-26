@@ -186,6 +186,7 @@ const SIGNAL_ICON: Record<RiskSignalKind, React.ComponentType<{ className?: stri
   tsb_very_negative: TrendingDown,
   ramp_high: TrendingUp,
   acwr_out_of_range: Gauge,
+  carga_sube_con_lesion: TrendingUp,
   thresholds_stale: CalendarClock,
   no_sync: WifiOff,
 };
@@ -195,6 +196,7 @@ const SIGNAL_BADGE_CLASS: Record<RiskSignalKind, string> = {
   tsb_very_negative: "bg-destructive/10 text-destructive dark:bg-destructive/20",
   ramp_high: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   acwr_out_of_range: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
+  carga_sube_con_lesion: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   thresholds_stale: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
   no_sync: "bg-amber-500/15 text-amber-700 dark:text-amber-400",
 };

@@ -19,6 +19,7 @@
  * `/athletes/[id]/temporada`; lo prueba `fuente-del-atleta.test.ts`.
  */
 
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
 import type { ConVentana } from "@/lib/carreras/leer-carreras";
 import { carrerasDelMapa, carrerasParaElMotor, type ParticipacionLeida } from "@/lib/grupos/mapa-del-grupo";
 import type { PertenenciaAGrupo } from "@/lib/grupos/pertenencia";
@@ -96,6 +97,8 @@ export function atletaDelMapa(args: {
   niveles: Partial<Record<string, number>>;
   carreras: ReadonlyArray<ConVentana<ParticipacionLeida>>;
   hoy: string;
+  /** Sus lesiones con etapas (`leerLesionesConEtapas`); ausente o vacío = ninguna. */
+  lesiones?: readonly AthleteInjuryRow[] | null;
 }): AtletaDelMapa {
   const a = args.ficha;
   const horas = horasDelAtleta(
@@ -136,6 +139,7 @@ export function atletaDelMapa(args: {
     ciclo: ciclo?.semanasDeCarga ?? null,
     niveles: args.niveles,
     carreras: carrerasParaElMotor(args.carreras),
+    ...(args.lesiones && args.lesiones.length > 0 ? { lesiones: { lesiones: args.lesiones, hoy: args.hoy } } : {}),
   };
 }
 

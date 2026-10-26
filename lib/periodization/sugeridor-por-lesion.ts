@@ -92,7 +92,8 @@ export function sugerenciasConLesion(
     const a = l.ajuste;
     if (a.accion !== "sustituir" && a.accion !== "reducir" && a.accion !== "vuelta") continue;
     const destino = A_SUGERIBLE[a.por.disciplina];
-    if (!destino) continue;
+    // Una sesión de texto libre recortada no es un entreno que sugerir.
+    if (!destino || a.por.workoutId == null) continue;
     const b = bloque.get(a.por.workoutId);
     const propuesta: Sugerencia = {
       clave: `${s.clave}:lesion`,

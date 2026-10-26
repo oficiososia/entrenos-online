@@ -35,6 +35,7 @@ import {
   type AthleteInjuryRow,
   type EngineConstraints,
 } from "@/lib/athletes/injuries";
+import { cargaEnLaFecha } from "@/lib/athletes/lesiones/carga-por-etapa";
 import {
   ETAPA_LABEL,
   OBJETIVO_LABEL,
@@ -55,6 +56,7 @@ import {
   type FaseDeLaMatriz,
   type OpcionDeCelda,
 } from "@/lib/athletes/lesiones/matriz";
+import { zonaDeLaSesion } from "@/lib/athletes/lesiones/tipo-de-sesion";
 import type { TipoDeSesion } from "@/lib/periodization/mini-semana";
 import { zoneNumber } from "@/lib/zones";
 
@@ -112,7 +114,8 @@ export interface SesionSustituta {
   zona: string | null;
   tipo: TipoDeSesion;
   duracionS: number | null;
-  workoutId: number;
+  /** null = la misma sesión de texto libre, recortada (`reducir` por la carga de la etapa): se queda su título. */
+  workoutId: number | null;
   titulo: string | null;
 }
 
@@ -209,13 +212,21 @@ function semanasEntre(desde: string, hasta: string): number {
   return Math.max(0, Math.floor((b - a) / (7 * 86_400_000)));
 }
 
+/** Una duración a su fracción, en múltiplos de 5′ (y nunca por debajo de 5′). */
+function duracionConFactor(duracionS: number | null, factor: number): number | null {
+  if (duracionS == null) return null;
+  if (factor >= 1) return duracionS;
+  return Math.max(300, Math.round((duracionS * factor) / 300) * 300);
+}
+
 /** Lo que afecta a la sesión y de qué lesión sale. */
 type Regla =
   | { tipo: "sin_fuerza"; injuryId: string }
   | { tipo: "sin_disciplina"; injuryId: string; disciplina: string }
   | { tipo: "vuelta"; injuryId: string; etapa: InjuryStageRow }
   | { tipo: "tope_zona"; injuryId: string; disciplina: string; tope: string }
-  | { tipo: "tope_duracion"; injuryId: string; disciplina: string; topeS: number };
+  | { tipo: "tope_duracion"; injuryId: string; disciplina: string; topeS: number }
+  | { tipo: "factor_volumen"; injuryId: string; disciplina: string; factor: number };
 
 function injuryDe(c: EngineConstraints, code: string): string | null {
   return c.provenance.get(code)?.injuryId ?? null;
@@ -303,6 +314,30 @@ export function adaptarPorLesion(e: EntradaAdaptar): AjustePorLesion {
       fuente: "la restricción de la etapa",
       alternativas: [{ id: "quitar", accion: "quitar", texto: "se quita" }],
       avisos: [],
+    };
+  }
+
+  // --- La carga de la etapa: la misma sesión, a su fracción del volumen.
+  if (regla.tipo === "factor_volumen") {
+    const carga = cargaEnLaFecha(injury, s.fecha, hoy);
+    const duracionS = duracionConFactor(s.duracionS, regla.factor)!;
+    const pct = Math.round(regla.factor * 100);
+    const semana = carga ? ` · semana ${carga.semana + 1}` : "";
+    const comunCarga = {
+      lesion,
+      sinPlan,
+      procedencia: carga?.numeros.procedencia === "RESPALDO" ? ("RESPALDO" as const) : ("DOCTRINA" as const),
+      fuente: carga?.numeros.fuente ?? "la carga de la etapa",
+      avisos: [] as string[],
+    };
+    const porque = `${prefijo}${semana} · ${nombreDeLaSesion(s)}${leida} → ${pct} % · ${Math.round(duracionS / 60)}′`;
+    return {
+      ...comunCarga,
+      accion: "reducir",
+      opcion: "carga_de_la_etapa",
+      por: { disciplina: s.disciplina, zona: s.zona, tipo: s.tipo, duracionS, workoutId: s.workoutId, titulo: s.titulo },
+      porque,
+      alternativas: [{ id: "quitar", accion: "quitar", texto: "se quita" }],
     };
   }
 
@@ -415,7 +450,7 @@ function reglaQueAfecta(
     return { tipo: "vuelta", injuryId: l.id, etapa: st };
   }
   const tope = c.zoneCapByDiscipline.get(d);
-  const zs = zonaNum(s.zona);
+  const zs = zonaNum(zonaDeLaSesion(s));
   const zt = zonaNum(tope);
   if (tope && zs != null && zt != null && zs > zt) {
     const code = [...c.provenance.keys()].find((k) => k === `tope_zona:${d}:${tope}`);
@@ -427,6 +462,11 @@ function reglaQueAfecta(
     const code = [...c.provenance.keys()].find((k) => k === `tope_duracion:${d}:${Math.round(topeS / 60)}`);
     const id = code ? injuryDe(c, code) : null;
     if (id) return { tipo: "tope_duracion", injuryId: id, disciplina: d, topeS };
+  }
+  // La carga de la etapa (carga-por-etapa.ts): la misma sesión, a su fracción.
+  const vf = c.volumeFactorByDiscipline.get(d);
+  if (vf && vf.factor < 1 && s.duracionS != null && s.duracionS > 0) {
+    return { tipo: "factor_volumen", injuryId: vf.injuryId, disciplina: d, factor: vf.factor };
   }
   return null;
 }
@@ -537,7 +577,9 @@ function resolverOpcion(
   }
   const zonaFinal = zona ?? PARAMETROS_DE_LA_MATRIZ.zonaSuave;
   const tipo: TipoDeSesion = (zonaNum(zonaFinal) ?? 0) >= 3 ? "series" : s.tipo === "larga" ? "larga" : "suave";
-  const duracionS = s.duracionS != null ? Math.round((s.duracionS * (o.factorDuracion ?? 1)) / 60) * 60 : null;
+  const base = s.duracionS != null ? Math.round((s.duracionS * (o.factorDuracion ?? 1)) / 60) * 60 : null;
+  // La carga de la etapa también recorta lo que se pone en su disciplina.
+  const duracionS = duracionConFactor(base, c.volumeFactorByDiscipline.get(destino)?.factor ?? 1);
   const elegido = catalogo.elegir({ disciplina: destino, zona: zonaFinal, tipo });
   if (!elegido) {
     return { tipo: "sin_entreno", opcion: o, intencion: textoDeIntencion({ disciplina: destino, tipo, zona: zonaFinal, duracionS }) };

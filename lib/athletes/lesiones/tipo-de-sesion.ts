@@ -20,6 +20,7 @@
  */
 
 import { TIPOS_DE_SESION, type TipoDeSesion } from "@/lib/periodization/mini-semana";
+import { zonaMaximaDelTexto } from "@/lib/library/warmup-checks";
 import { zoneNumber } from "@/lib/zones";
 
 /** Zona a partir de la cual una sesión es «series» (calidad). */
@@ -39,13 +40,23 @@ export interface SesionParaTipo {
 }
 
 /**
+ * La zona de una sesión: la suya o, en una de texto libre sin zona, la MAYOR
+ * que nombra su título («2x(3x100Z8)…» → Z8). Para no leer como rodaje unas
+ * series escritas a mano. PURA.
+ */
+export function zonaDeLaSesion(s: { zona: string | null; titulo?: string | null }): string | null {
+  return s.zona ?? (s.titulo ? zonaMaximaDelTexto(s.titulo) : null);
+}
+
+/**
  * El tipo que se puede afirmar mirando SOLO la sesión (sin su semana): gym,
  * series o técnica. `null` = no se sabe (suave o larga dependen de la semana).
  * Es lo que `ponerHueco` guarda cuando quien pone el hueco no dice el tipo.
  */
 export function tipoSeguroAlPoner(s: SesionParaTipo): TipoDeSesion | null {
   if (s.disciplina === "gimnasio") return "gym";
-  const z = s.zona ? zoneNumber(s.zona) : null;
+  const zona = zonaDeLaSesion(s);
+  const z = zona ? zoneNumber(zona) : null;
   if (z != null && z >= ZONA_MINIMA_DE_SERIES) return "series";
   if (s.titulo && TECNICA.test(s.titulo)) return "tecnica";
   return null;

@@ -29,6 +29,11 @@
  * plan a plan.
  */
 
+import {
+  cargaEnLaFecha,
+  codigosDeLaCarga,
+  type CargaEnLaFecha,
+} from "@/lib/athletes/lesiones/carga-por-etapa";
 import type { StrengthEquipment } from "@/lib/strength/catalog";
 import { zoneNumber as zoneCodeNumber } from "@/lib/zones";
 import {
@@ -201,20 +206,34 @@ export function etapaQueRige(
   return s && s.etapa !== "alta" ? s : null;
 }
 
-/** Los códigos que rigen (los de su etapa) y cuáles de ellos son solo aviso. */
+/**
+ * Los códigos que rigen (los de su etapa) y cuáles de ellos son solo aviso.
+ * Con fecha (`cuando`), además, los que pone la CARGA DE LA ETAPA aunque él no
+ * haya escrito restricciones (`codigosDeLaCarga`, carga-por-etapa.ts: sin
+ * carrera en aguda, tope de zona mientras la vuelta sube) y el factor de
+ * volumen de esa semana (`carga`). Gana el más restrictivo al componer.
+ */
 export function restriccionesQueRigen(
-  injury: Pick<AthleteInjuryRow, "etapas" | "etapa_actual_id" | "status">,
+  injury: Pick<AthleteInjuryRow, "etapas" | "etapa_actual_id" | "status"> & Partial<Pick<AthleteInjuryRow, "id" | "body_zone" | "tejido">>,
   cuando?: CuandoRige,
-): { etapa: InjuryStageRow | null; codes: string[]; soloAviso: Set<string> } {
-  const nada = { etapa: null, codes: [], soloAviso: new Set<string>() };
+): { etapa: InjuryStageRow | null; codes: string[]; soloAviso: Set<string>; carga: CargaEnLaFecha | null; deLaCarga: Set<string> } {
+  const nada = { etapa: null, codes: [], soloAviso: new Set<string>(), carga: null, deLaCarga: new Set<string>() };
   // De alta HOY: sin fecha no rige nada; con fecha, tampoco (el alta no se deshace sola).
   if (injury.status === "historica") return nada;
   const etapa = etapaQueRige(injury, cuando);
   if (!etapa) return nada;
+  const suyos = Array.isArray(etapa.restrictions) ? etapa.restrictions : [];
+  const carga =
+    cuando && injury.id && injury.body_zone
+      ? cargaEnLaFecha({ ...injury, id: injury.id, body_zone: injury.body_zone }, cuando.fecha, cuando.hoy)
+      : null;
+  const deLaCarga = new Set(codigosDeLaCarga(carga).filter((c) => !suyos.includes(c)));
   return {
     etapa,
-    codes: Array.isArray(etapa.restrictions) ? etapa.restrictions : [],
+    codes: [...suyos, ...deLaCarga],
     soloAviso: new Set(etapa.solo_aviso ?? []),
+    carga,
+    deLaCarga,
   };
 }
 
@@ -681,6 +700,12 @@ export interface EngineConstraints {
   durationCapS: Map<RestrictionDiscipline, number>;
   /** `tope_bloque` en SEGUNDOS (`workouts.longest_bout`). */
   continuousBoutCapS: Map<RestrictionDiscipline, number>;
+  /**
+   * Fracción del volumen planificado que se hace en esa disciplina por la
+   * CARGA DE LA ETAPA (`carga-por-etapa.ts`; solo con fecha). Gana la más baja.
+   * Ausente = el 100 %.
+   */
+  volumeFactorByDiscipline: Map<RestrictionDiscipline, { factor: number; injuryId: string }>;
   /** `sin_fuerza` — `assign-strength-sessions.ts` no asigna. */
   noStrength: boolean;
   /**
@@ -781,6 +806,7 @@ export function parseRestrictions(
     zoneCapByDiscipline: new Map(),
     durationCapS: new Map(),
     continuousBoutCapS: new Map(),
+    volumeFactorByDiscipline: new Map(),
     noStrength: false,
     bikeIndoorOnly: false,
     poolDays: null,
@@ -794,6 +820,12 @@ export function parseRestrictions(
     if (!rige.etapa) continue;
 
     const label = injuryLabel(injury, rige.etapa.etapa);
+    if (rige.carga && rige.carga.factor > 0) {
+      for (const d of rige.carga.disciplinas) {
+        const prev = out.volumeFactorByDiscipline.get(d);
+        if (!prev || rige.carga.factor < prev.factor) out.volumeFactorByDiscipline.set(d, { factor: rige.carga.factor, injuryId: injury.id });
+      }
+    }
     const parsed: ParsedRestriction[] = [];
     for (const raw of rige.codes) {
       const r = parseRestrictionCode(raw);
@@ -896,6 +928,7 @@ export function isEmptyConstraints(c: EngineConstraints): boolean {
     c.zoneCapByDiscipline.size === 0 &&
     c.durationCapS.size === 0 &&
     c.continuousBoutCapS.size === 0 &&
+    c.volumeFactorByDiscipline.size === 0 &&
     !c.noStrength &&
     !c.bikeIndoorOnly &&
     c.poolDays == null &&

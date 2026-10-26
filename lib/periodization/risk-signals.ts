@@ -135,6 +135,8 @@ export type RiskSignalKind =
   | "tsb_very_negative"
   | "ramp_high"
   | "acwr_out_of_range"
+  /** La carga sube con una lesión en aguda o controlada (la etapa dice que su disciplina no se hace). */
+  | "carga_sube_con_lesion"
   | "thresholds_stale"
   | "no_sync";
 
@@ -150,6 +152,8 @@ export interface RiskSignal {
   source: RiskSignalSource;
   /** Menor = más prioritario (se muestra primero al truncar a 2-3 chips). */
   priority: number;
+  /** La señal la agrava una lesión en curso (la nombra su etiqueta). */
+  conLesion?: boolean;
 }
 
 /** Serie diaria REAL (de `computePMC` sobre el TSS de las actividades), en
@@ -185,6 +189,13 @@ export interface AthleteSignalContext {
    * un chip: un atleta cuya lectura cayó no puede salir como uno sin riesgo.
    */
   lecturasFallidas?: Array<{ que: "carga" | "forma" | "forma_parcial"; mensaje: string }>;
+  /**
+   * Su lesión en curso HOY (la etapa que rige; ninguna de alta): «tobillo
+   * izquierdo» y la etapa. La rampa y el ACWR la nombran y pesan más, y si la
+   * etapa es aguda o controlada, que la carga suba es un chip propio.
+   * Ausente = sin lesión.
+   */
+  lesion?: { zona: string; etapa: "aguda" | "controlada" | "vuelta" } | null;
   /** Inyectable para tests deterministas; por defecto `new Date()`. */
   now?: Date;
 }
@@ -197,6 +208,7 @@ const PRIORITY: Record<RiskSignalKind, number> = {
   lectura_fallida: 0,
   tsb_very_negative: 1,
   ramp_high: 2,
+  carga_sube_con_lesion: 2,
   acwr_out_of_range: 3,
   thresholds_stale: 4,
   no_sync: 5,
@@ -208,15 +220,22 @@ const SEVERITY_WEIGHT: Record<RiskSignalKind, number> = {
   lectura_fallida: 1,
   tsb_very_negative: 4,
   ramp_high: 3,
+  carga_sube_con_lesion: 3,
   acwr_out_of_range: 2,
   thresholds_stale: 1,
   no_sync: 1,
 };
 
+/**
+ * [heuristica de ingenieria, NO clinica] Con una lesión en curso, la rampa y
+ * el ACWR pesan esto más en el orden del roster (no cambian sus umbrales).
+ */
+export const PESO_EXTRA_CON_LESION = 1;
+
 /** Suma de severidad de las señales de un atleta — clave de orden por defecto
  * del roster (F: "que se vea en 5 segundos quién necesita atención"). */
 export function riskSignalsScore(signals: RiskSignal[]): number {
-  return signals.reduce((sum, s) => sum + (SEVERITY_WEIGHT[s.kind] ?? 0), 0);
+  return signals.reduce((sum, s) => sum + (SEVERITY_WEIGHT[s.kind] ?? 0) + (s.conLesion ? PESO_EXTRA_CON_LESION : 0), 0);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -398,6 +417,46 @@ function acwrSignal(
   };
 }
 
+const ETAPA_CORTA: Record<NonNullable<AthleteSignalContext["lesion"]>["etapa"], string> = {
+  aguda: "aguda",
+  controlada: "controlada",
+  vuelta: "vuelta",
+};
+
+/** La rampa o el ACWR con una lesión en curso: la nombran y pesan más. */
+function conLaLesion(s: RiskSignal, lesion: AthleteSignalContext["lesion"] | null): RiskSignal {
+  if (!lesion) return s;
+  return {
+    ...s,
+    label: `${s.label} · lesión`,
+    detail: `Con lesión: ${lesion.zona} · ${ETAPA_CORTA[lesion.etapa]}. ${s.detail}`,
+    conLesion: true,
+  };
+}
+
+/**
+ * La carga sube (Δ CTL > 0 en la última semana) con una lesión en aguda o
+ * controlada: la carga de su etapa quita su disciplina
+ * (lib/athletes/lesiones/carga-por-etapa.ts), así que una subida pide que él
+ * lo mire. En vuelta la subida es lo previsto y no se avisa por sí sola.
+ */
+function cargaSubeConLesionSignal(
+  ramp: RampWeekResult,
+  source: Extract<RiskSignalSource, "real" | "planned">,
+  lesion: AthleteSignalContext["lesion"] | null,
+): RiskSignal | null {
+  if (!lesion || lesion.etapa === "vuelta") return null;
+  if (ramp.deltaCtl == null || ramp.deltaCtl <= 0) return null;
+  return {
+    kind: "carga_sube_con_lesion",
+    label: "Sube con lesión",
+    detail: `+${round1(ramp.deltaCtl)} CTL/semana con lesión: ${lesion.zona} · ${ETAPA_CORTA[lesion.etapa]} — fuente: ${sourceLabel(source)}.`,
+    source,
+    priority: PRIORITY.carga_sube_con_lesion,
+    conLesion: true,
+  };
+}
+
 function thresholdsStaleSignal(
   latestUpdateAt: string | null,
   now: Date,
@@ -481,16 +540,21 @@ export function computeAthleteRiskSignals(
   if (stale) signals.push(stale);
 
   const pmc = resolvePmc(ctx.real, ctx.planned);
+  const lesion = ctx.lesion ?? null;
   if (pmc) {
     const tsb = tsbSignal(pmc.tsb, pmc.source);
     if (tsb) signals.push(tsb);
     if (pmc.ramp) {
       const ramp = rampSignal(pmc.ramp, pmc.source);
-      if (ramp) signals.push(ramp);
+      if (ramp) signals.push(conLaLesion(ramp, lesion));
+      else {
+        const sube = cargaSubeConLesionSignal(pmc.ramp, pmc.source, lesion);
+        if (sube) signals.push(sube);
+      }
     }
     if (pmc.acwr) {
       const acwr = acwrSignal(pmc.acwr, pmc.source);
-      if (acwr) signals.push(acwr);
+      if (acwr) signals.push(conLaLesion(acwr, lesion));
     }
   }
 

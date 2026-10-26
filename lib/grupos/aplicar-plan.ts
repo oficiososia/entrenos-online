@@ -446,7 +446,7 @@ export function escrituraPorLesion(
     tipo: "poner",
     accion: r.accion,
     workoutId: r.workoutId,
-    titulo: null,
+    titulo: r.titulo,
     duracionS: r.duracionS,
     distanciaM: null,
     marcoEditado: r.accion === "reducir" ? delGrupo.marcoEditado : null,

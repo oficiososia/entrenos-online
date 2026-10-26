@@ -21,6 +21,7 @@
  *   · gravedad del aviso: la de la proyección ATP (`proyeccion-atp.ts`).
  */
 
+import type { AthleteInjuryRow } from "@/lib/athletes/injuries";
 import type { EventDistance, EventPriority } from "@/lib/planning/event-windows";
 import type { MicrocycleType } from "@/lib/planning/peak-weeks";
 import type { RampDiscipline } from "@/lib/planning/ctl-objetivo";
@@ -234,6 +235,14 @@ export interface EntradaMapaTemporada {
    * días son descanso SUPUESTO y la primera semana sale «≈».
    */
   estimacion_previa?: Record<string, EstimacionDelDia> | null;
+  /**
+   * Sus lesiones con etapas y el día de hoy: la carga ESTIMADA de cada día
+   * desde hoy se multiplica por el factor de la etapa en la disciplina que
+   * carga la lesión (`factorDeCargaPorLesion`, lib/athletes/lesiones/
+   * carga-por-etapa.ts), la misma regla que adapta las sesiones al ponerlas.
+   * Ausente = sin lesiones (un borrador del grupo).
+   */
+  ajuste_por_lesion?: { lesiones: readonly AthleteInjuryRow[]; hoy: string } | null;
   /** Modalidad (reparto de tiempo entre deportes). */
   modalidad: Modality;
   /** El atleta con el que se calcula («CTL de»), para nombrarlo en los avisos. */

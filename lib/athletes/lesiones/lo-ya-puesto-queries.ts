@@ -19,6 +19,7 @@
  * Lo llaman las acciones de `app/(app)/athletes/[id]/lo-ya-puesto-actions.ts`.
  */
 
+import { disciplinaDelLibre } from "@/lib/periodization/disciplina-del-libre";
 import { isMissingRelationError, leerLesionesConEtapas } from "@/lib/athletes/injuries-queries";
 import { zonaYLado, type AthleteInjuryRow } from "@/lib/athletes/injuries";
 import { avisosDeDolor, COLUMNAS_DE_REPORTE, type AvisoDeDolor, type ReporteDeDolor } from "@/lib/athletes/lesiones/dolor";
@@ -179,11 +180,13 @@ async function leer(supabase: SupabaseLike, athleteId: string, hoy: string, deci
   const sesiones: SesionYaPuesta[] = ses.data.filas.map((a) => {
     const b = a.workout_id != null ? porWorkout.get(a.workout_id as number) : undefined;
     const fuerza = a.workout_id == null && a.session_id == null && isStrengthDoseTitle(a.custom_description as string | null);
+    // Un Libre de resistencia (lo que deja «Aplicar» con su cabecera «Carrera»): su deporte, el de la cabecera.
+    const delLibre = !b && !fuerza && a.workout_id == null && a.session_id == null ? disciplinaDelLibre(a.custom_description as string | null) : null;
     return {
       id: a.id as string,
       fecha: a.scheduled_date as string,
       microcycleId: a.microcycle_id as string,
-      disciplina: fuerza ? "gimnasio" : b ? (codigo.get(b.disciplineId) ?? null) : null,
+      disciplina: fuerza ? "gimnasio" : b ? (codigo.get(b.disciplineId) ?? null) : delLibre && delLibre !== "gimnasio" ? delLibre : null,
       zona: b?.zoneCode ?? null,
       workoutId: (a.workout_id as number | null) ?? null,
       titulo: (a.custom_description as string | null) ?? null,
@@ -298,6 +301,16 @@ export async function aplicarRevision(
       if (error) return { ok: false, error: "No he podido quitar una sesión." };
       await registrarCambioIndividual(supabase, delGrupo, "quitar");
       quitadas += 1;
+    } else if (res.accion === "reducir" && res.workoutId === s.workoutId) {
+      // Recortada por la carga de la etapa: la MISMA sesión (su texto, su marco), más corta.
+      const { error } = await supabase
+        .from("workout_assignments")
+        .update({ planned_duration_s: res.duracionS, planned_tss: null, is_manual_override: true })
+        .eq("id", s.id)
+        .eq("status", "planned");
+      if (error) return { ok: false, error: "No he podido cambiar una sesión." };
+      await registrarCambioIndividual(supabase, delGrupo, "editar");
+      cambiadas += 1;
     } else {
       const { error } = await supabase
         .from("workout_assignments")

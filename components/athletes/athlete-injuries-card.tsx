@@ -30,6 +30,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
+import { cargaDeLaEtapa, cargaEnLaFecha } from "@/lib/athletes/lesiones/carga-por-etapa";
 import {
   BODY_ZONES,
   BODY_ZONE_LABEL,
@@ -323,6 +324,8 @@ function InjuryRow({ injury, hoy, athleteId, contexto, busy, onEdit, onAlta, onG
   const preguntar = !faded && tocaPreguntarSiPasa({ etapas, etapa_actual_id: injury.etapa_actual_id ?? null }, hoy);
   const umbral = actual ? umbralDeDolor(injury.tejido ?? null, actual.umbral_dolor) : null;
   const familia = actual?.vuelta_family_id ? contexto?.familias.find((f) => f.id === actual.vuelta_family_id)?.nombre : null;
+  // La carga de la etapa HOY (carga-por-etapa.ts): lo que baja aunque no haya restricciones escritas.
+  const carga = !faded ? cargaEnLaFecha(injury, hoy, hoy) : null;
 
   return (
     <div className={cn("flex flex-col gap-2 rounded-md border border-border bg-card p-3", faded && "opacity-70")} data-lesion={injury.id}>
@@ -382,6 +385,18 @@ function InjuryRow({ injury, hoy, athleteId, contexto, busy, onEdit, onAlta, onG
         </ol>
       ) : null}
 
+      {carga ? (
+        <div className="flex flex-wrap items-center gap-1.5" data-carga-de-la-etapa>
+          {carga.disciplinas.map((d) => (
+            <Badge key={d} variant="outline" className="border-amber-500/40 bg-amber-500/10 font-normal text-amber-800 dark:text-amber-200">
+              {DISCIPLINE_LABEL[d]} {carga.factor <= 0 ? "no" : `${Math.round(carga.factor * 100)} %`}
+              {carga.topeZona ? ` · ≤${carga.topeZona}` : ""}
+              {carga.factor > 0 && carga.numeros.semanasHasta100 != null ? ` · sem ${carga.semana + 1}/${carga.numeros.semanasHasta100}` : ""}
+            </Badge>
+          ))}
+        </div>
+      ) : null}
+
       {codes.length > 0 ? (
         <div className="flex flex-wrap items-center gap-1.5">
           {codes.map((code) => (
@@ -400,7 +415,7 @@ function InjuryRow({ injury, hoy, athleteId, contexto, busy, onEdit, onAlta, onG
             </Badge>
           ))}
         </div>
-      ) : actual && actual.etapa !== "alta" ? (
+      ) : actual && actual.etapa !== "alta" && !carga ? (
         <span className="text-[11px] text-muted-foreground">Sin restricciones en esta etapa: no cambia el plan.</span>
       ) : null}
 
@@ -816,6 +831,7 @@ function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClo
             s={s}
             esActual={i === actual}
             tejido={tejido}
+            zona={bodyZone}
             familias={familias}
             disabled={isPending}
             onCambio={(c) => cambiarEtapa(i, c)}
@@ -874,6 +890,7 @@ function EtapaEditor({
   s,
   esActual,
   tejido,
+  zona,
   familias,
   disabled,
   onCambio,
@@ -883,6 +900,7 @@ function EtapaEditor({
   s: EtapaDelFormulario;
   esActual: boolean;
   tejido: Tejido | null;
+  zona: string;
   familias: ContextoDeLaFichaDeLesiones["familias"];
   disabled: boolean;
   onCambio: (c: Partial<EtapaDelFormulario>) => void;
@@ -964,8 +982,111 @@ function EtapaEditor({
         </div>
       ) : null}
       {s.etapa !== "alta" ? (
+        <CargaDeLaEtapaEditor s={s} tejido={tejido} zona={zona} disabled={disabled} onCambio={onCambio} />
+      ) : null}
+      {s.etapa !== "alta" ? (
         <EditorDeRestricciones codes={s.codes} soloAviso={s.soloAviso} disabled={disabled} onChange={(codes, soloAviso) => onCambio({ codes, soloAviso })} />
       ) : null}
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/* La carga de la etapa (`politica.carga`, carga-por-etapa.ts)                 */
+/* -------------------------------------------------------------------------- */
+
+const TOPES = ["Z1", "Z2", "Z3", "Z4", "Z5"] as const;
+
+type PoliticaConCarga = { excepciones?: unknown[]; carga?: { factorInicial?: number; semanasHasta100?: number | null; topeZonaMientrasSube?: string | null } };
+
+/** Cuánto de lo planificado al empezar, en cuántas semanas al 100 % y el tope mientras sube. Vacío = el de partida. */
+function CargaDeLaEtapaEditor({
+  s,
+  tejido,
+  zona,
+  disabled,
+  onCambio,
+}: {
+  s: EtapaDelFormulario;
+  tejido: Tejido | null;
+  zona: string;
+  disabled: boolean;
+  onCambio: (c: Partial<EtapaDelFormulario>) => void;
+}) {
+  if (s.etapa === "alta") return null;
+  const politica = (s.politica ?? {}) as PoliticaConCarga;
+  const suya = politica.carga ?? {};
+  const partida = cargaDeLaEtapa({ body_zone: zona, tejido }, { etapa: s.etapa, politica: {} });
+  const poner = (cambio: Partial<NonNullable<PoliticaConCarga["carga"]>>, quitar: keyof NonNullable<PoliticaConCarga["carga"]> | null = null) => {
+    const carga: Record<string, unknown> = { ...suya, ...cambio };
+    if (quitar) delete carga[quitar];
+    onCambio({ politica: { ...politica, excepciones: politica.excepciones ?? [], carga } });
+  };
+  const tope = suya.topeZonaMientrasSube === undefined ? "__partida__" : suya.topeZonaMientrasSube === null ? "__sin__" : suya.topeZonaMientrasSube;
+  return (
+    <div className="grid grid-cols-3 gap-2" data-carga-etapa-editor>
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px]">Carga al empezar %</Label>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={0}
+          max={100}
+          placeholder={String(Math.round(partida.factorInicial * 100))}
+          value={suya.factorInicial != null ? String(Math.round(suya.factorInicial * 100)) : ""}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            if (v === "" || !Number.isFinite(Number(v))) poner({}, "factorInicial");
+            else poner({ factorInicial: Math.min(100, Math.max(0, Math.round(Number(v)))) / 100 });
+          }}
+          disabled={disabled}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px]">Semanas al 100 %</Label>
+        <Input
+          type="number"
+          inputMode="numeric"
+          min={1}
+          max={52}
+          placeholder={partida.semanasHasta100 != null ? String(partida.semanasHasta100) : "—"}
+          value={suya.semanasHasta100 != null ? String(suya.semanasHasta100) : ""}
+          onChange={(e) => {
+            const v = e.target.value.trim();
+            if (v === "" || !Number.isFinite(Number(v)) || Number(v) < 1) poner({}, "semanasHasta100");
+            else poner({ semanasHasta100: Math.min(52, Math.round(Number(v))) });
+          }}
+          disabled={disabled}
+        />
+      </div>
+      <div className="flex flex-col gap-1">
+        <Label className="text-[11px]">Tope mientras sube</Label>
+        <Select
+          value={tope}
+          onValueChange={(v: string | null) => {
+            if (!v || v === "__partida__") poner({}, "topeZonaMientrasSube");
+            else poner({ topeZonaMientrasSube: v === "__sin__" ? null : v });
+          }}
+          disabled={disabled}
+        >
+          <SelectTrigger className="w-full" aria-label="Tope mientras sube">
+            <SelectValue>
+              {tope === "__partida__" ? <span className="text-muted-foreground">{partida.topeZonaMientrasSube ?? "Sin tope"}</span> : tope === "__sin__" ? "Sin tope" : tope}
+            </SelectValue>
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="__partida__">
+              <span className="text-muted-foreground">{partida.topeZonaMientrasSube ?? "Sin tope"}</span>
+            </SelectItem>
+            <SelectItem value="__sin__">Sin tope</SelectItem>
+            {TOPES.map((z) => (
+              <SelectItem key={z} value={z}>
+                {z}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+      </div>
     </div>
   );
 }
