@@ -562,7 +562,7 @@ function resolverOpcion(
     return { tipo: "imposible", opcion: o, porque: "ese día no tiene piscina" };
   }
   let zona: string | null =
-    o.zona === "suave" ? PARAMETROS_DE_LA_MATRIZ.zonaSuave : o.zona === "tope" ? (tope ?? s.zona) : s.zona;
+    o.zona === "suave" ? PARAMETROS_DE_LA_MATRIZ.zonaSuave : o.zona === "tope" ? (tope ?? zonaDeLaSesion(s)) : zonaDeLaSesion(s);
   let nota: string | null = null;
   const topeDestino = c.zoneCapByDiscipline.get(destino);
   if (zona && topeDestino && (zonaNum(zona) ?? 0) > (zonaNum(topeDestino) ?? 99)) {
