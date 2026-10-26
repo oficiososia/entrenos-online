@@ -255,7 +255,7 @@ export function FichaDelAlta({
             ) : null}
           </label>
 
-          <section className="flex flex-col gap-2">
+          <section className="flex flex-col gap-2" data-ayuda="alta-nivel">
             <h3 className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               Nivel
             </h3>
@@ -293,6 +293,7 @@ export function FichaDelAlta({
               className="min-h-11 flex-1"
               disabled={pendiente}
               onClick={crear}
+              data-ayuda="alta-confirmar"
             >
               Crear atleta
             </Button>

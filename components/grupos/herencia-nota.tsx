@@ -94,6 +94,7 @@ export function HerenciaNota({
           className="h-6 px-1.5 text-[11px] pointer-coarse:h-11"
           onClick={() => cambiar(true)}
           disabled={isPending}
+          data-ayuda={campo === "diasHoras" ? "ficha-excepcion-dias-horas" : undefined}
         >
           {isPending ? <Loader2 className="size-3 animate-spin" aria-hidden="true" /> : <UserCog aria-hidden="true" />}
           {textoExcepcion}

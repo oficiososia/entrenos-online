@@ -60,7 +60,7 @@ function BotonesDelEnlace({ enlace }: { enlace: string }) {
   const puedeCompartir = React.useSyncExternalStore(sinSuscripcion, () => "share" in navigator, () => false);
   return (
     <div className="flex gap-2">
-      <Button variant="outline" className="min-h-11" onClick={() => copiar(enlace)}>
+      <Button variant="outline" className="min-h-11" onClick={() => copiar(enlace)} data-ayuda="invitar-copiar">
         <Copy aria-hidden="true" />
         Copiar
       </Button>
@@ -126,7 +126,7 @@ export function InvitarAtleta({
 
   if (!altaDisponible()) {
     return (
-      <Button variant="outline" className={triggerClassName} disabled>
+      <Button variant="outline" className={triggerClassName} disabled data-ayuda="atletas-invitar">
         <Send aria-hidden="true" />
         Invitar · falta el responsable de los datos
       </Button>
@@ -179,7 +179,7 @@ export function InvitarAtleta({
     <Dialog onOpenChange={(o) => (o ? null : setEnlace(null))}>
       <DialogTrigger
         render={
-          <Button variant="outline" className={triggerClassName}>
+          <Button variant="outline" className={triggerClassName} data-ayuda="atletas-invitar">
             <Send aria-hidden="true" />
             Invitar
           </Button>
@@ -190,7 +190,7 @@ export function InvitarAtleta({
           <DialogTitle>Invitar</DialogTitle>
         </DialogHeader>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de enlace">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Tipo de enlace" data-ayuda="invitar-tipo">
             {TIPOS.map((t) => (
               <Chip
                 key={t.tipo}
@@ -213,6 +213,7 @@ export function InvitarAtleta({
                 maxLength={80}
                 onChange={(e) => setPara(e.target.value)}
                 placeholder="Nombre"
+                data-ayuda="invitar-para"
                 className="h-11 text-base md:text-sm"
               />
             </label>
@@ -269,7 +270,7 @@ export function InvitarAtleta({
             </div>
           ) : null}
 
-          <Button className="min-h-11" disabled={pendiente || !puedeCrear} onClick={crear}>
+          <Button className="min-h-11" disabled={pendiente || !puedeCrear} onClick={crear} data-ayuda="invitar-crear">
             {tipo === "grupo" ? "Enlace del grupo" : "Crear enlace"}
           </Button>
           {enlace ? (

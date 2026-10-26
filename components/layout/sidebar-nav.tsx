@@ -42,6 +42,7 @@ function NavLink({
           render={
             <Link
               href={item.href}
+              data-ayuda={item.ayuda}
               onClick={onNavigate}
               aria-current={isActive ? "page" : undefined}
               aria-label={item.label}

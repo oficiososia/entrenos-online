@@ -243,7 +243,7 @@ export function AthleteInjuriesCard({ athleteId, injuries, available, readError 
             {historicas.length > 0 ? <span className="text-muted-foreground"> · {historicas.length} en el historial</span> : null}
           </span>
         </div>
-        <Button variant="outline" size="sm" className={TOQUE} onClick={() => setOpenForm({ mode: "create" })}>
+        <Button variant="outline" size="sm" className={TOQUE} onClick={() => setOpenForm({ mode: "create" })} data-ayuda="lesion-anadir">
           <Plus aria-hidden="true" />
           Añadir lesión
         </Button>
@@ -719,7 +719,7 @@ function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClo
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="injury-zone">Zona</Label>
           <Select value={bodyZone} onValueChange={(v: string | null) => v && setBodyZone(v as BodyZone)} disabled={isPending}>
-            <SelectTrigger id="injury-zone" className="w-full">
+            <SelectTrigger id="injury-zone" className="w-full" data-ayuda="lesion-zona">
               <SelectValue>{BODY_ZONE_LABEL[bodyZone]}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -776,7 +776,7 @@ function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClo
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-[2fr_1fr]">
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="injury-title">Diagnóstico</Label>
-          <Input id="injury-title" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Tendinopatía rotuliana" disabled={isPending} />
+          <Input id="injury-title" data-ayuda="lesion-diagnostico" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} placeholder="Tendinopatía rotuliana" disabled={isPending} />
         </div>
         <div className="flex flex-col gap-1.5">
           <Label htmlFor="injury-started">Desde</Label>
@@ -849,7 +849,7 @@ function InjuryForm({ athleteId, hoy, familias, material, injury: editing, onClo
         <Button type="button" variant="outline" className={TOQUE} onClick={onClose} disabled={isPending}>
           Cancelar
         </Button>
-        <Button type="submit" className={TOQUE} disabled={isPending}>
+        <Button type="submit" className={TOQUE} disabled={isPending} data-ayuda="lesion-guardar">
           {isPending ? (
             <>
               <Loader2 className="size-4 animate-spin" aria-hidden />

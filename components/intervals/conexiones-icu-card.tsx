@@ -195,6 +195,7 @@ export function ConexionesIcuCard({
 
       {/* 2. ¿La cadena llega al reloj? Es la pregunta que importa. */}
       <div
+        data-ayuda="icu-estado"
         className={
           llegaAlDispositivo
             ? "flex items-start gap-2 rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs leading-snug text-emerald-700 dark:text-emerald-300"
@@ -300,7 +301,7 @@ export function ConexionesIcuCard({
             correo y nombre, así que la app lo encuentra sola (y lo intenta al
             abrir la ficha). Solo se ofrece cuando falta el enlace. */}
         {!icuAthleteId ? (
-          <Button variant="default" size="sm" onClick={buscarCuenta} disabled={pending}>
+          <Button variant="default" size="sm" onClick={buscarCuenta} disabled={pending} data-ayuda="icu-buscar">
             <Search aria-hidden="true" />
             {pending ? "Buscando…" : "Buscar su cuenta"}
           </Button>
@@ -311,6 +312,7 @@ export function ConexionesIcuCard({
           size="sm"
           onClick={comprobar}
           disabled={pending || !icuAthleteId}
+          data-ayuda="icu-comprobar"
           title={
             icuAthleteId
               ? "Preguntarle a intervals.icu qué tiene enlazado ahora mismo"
@@ -326,6 +328,7 @@ export function ConexionesIcuCard({
           size="sm"
           onClick={traer}
           disabled={pending || !icuAthleteId}
+          data-ayuda="icu-traer"
           title={
             icuAthleteId
               ? "Traer de intervals.icu lo que ha entrenado en los últimos 90 días"

@@ -9,6 +9,7 @@ import {
 import { CollapsibleSidebar } from "@/components/layout/sidebar";
 import { MobileSidebar } from "@/components/layout/mobile-sidebar";
 import type { EstadoLateral } from "@/components/layout/lateral-estado";
+import { ProveedorDeAyuda } from "@/components/ayuda/proveedor-de-ayuda";
 
 interface AppShellProps {
   displayName: string;
@@ -38,7 +39,10 @@ interface AppShellProps {
 export function AppShell({ estadoLateral, ...props }: AppShellProps) {
   return (
     <SidebarCollapseProvider estadoInicial={estadoLateral}>
-      <AppShellInner {...props} />
+      {/* La ayuda («¿Qué quieres hacer?» y su paso a paso), en toda la app. */}
+      <ProveedorDeAyuda>
+        <AppShellInner {...props} />
+      </ProveedorDeAyuda>
     </SidebarCollapseProvider>
   );
 }

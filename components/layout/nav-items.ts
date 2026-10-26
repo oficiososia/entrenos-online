@@ -29,6 +29,8 @@ export interface NavItem {
    * entrada sigue marcada como activa.
    */
   rutasHermanas?: string[];
+  /** Su `data-ayuda`, si algún paso a paso la señala (`lib/ayuda/`). */
+  ayuda?: string;
 }
 
 /** ¿Está el entrenador en esta sección? La ruta, sus subrutas o una hermana. */
@@ -40,17 +42,17 @@ export function esEntradaActiva(item: NavItem, pathname: string): boolean {
 
 export const PRIMARY_NAV_ITEMS: NavItem[] = [
   { href: "/dashboard", label: "Inicio", icon: LayoutDashboard },
-  { href: "/athletes", label: "Atletas", icon: Users },
+  { href: "/athletes", label: "Atletas", icon: Users, ayuda: "nav-atletas" },
   // Junto a Atletas y no al final: la bandeja es trabajo del día a día con las
   // MISMAS personas, no una herramienta suelta. Va antes que Biblioteca porque
   // responder a alguien es más urgente que diseñar un entreno.
   { href: "/mensajes", label: "Mensajes", icon: MessageCircle },
-  { href: "/library", label: "Biblioteca", icon: Library },
+  { href: "/library", label: "Biblioteca", icon: Library, ayuda: "nav-biblioteca" },
   // Las carreras ordenan la temporada, y quién va a cada una (grupo y
   // subgrupos) es lo que el plan del grupo usa. No hay entrada «Periodización»
   // (15-oct-2026): la temporada de cada atleta, de cada grupo y del equipo
   // vive dentro de Atletas, y `/periodization` redirige allí.
-  { href: "/carreras", label: "Carreras", icon: Trophy },
+  { href: "/carreras", label: "Carreras", icon: Trophy, ayuda: "nav-carreras" },
   // Una sola entrada para lo que la IA usa (18-oct-2026): los agentes, las
   // reglas fijas de cada metodología y la base de conocimiento RAG eran tres
   // entradas sueltas. Ahora son pestañas de una sección (`AgentesIaTabs`); las

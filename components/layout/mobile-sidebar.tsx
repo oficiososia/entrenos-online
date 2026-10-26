@@ -13,6 +13,7 @@ import {
 } from "@/components/ui/sheet";
 import { SidebarContent } from "@/components/layout/sidebar-content";
 import { SidebarSearchButton } from "@/components/layout/sidebar-search-button";
+import { BotonDeAyuda } from "@/components/ayuda/boton-de-ayuda";
 
 interface MobileSidebarProps {
   displayName: string;
@@ -72,6 +73,7 @@ export function MobileSidebar({ displayName, email, role }: MobileSidebarProps) 
         </span>
       </Link>
       <SidebarSearchButton soloIcono />
+      <BotonDeAyuda soloIcono />
     </div>
   );
 }

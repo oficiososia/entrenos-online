@@ -75,7 +75,7 @@ export function NewAthleteDialog({
       {isControlled ? null : (
         <DialogTrigger
           render={
-            <Button variant={variant} size={size} className={triggerClassName}>
+            <Button variant={variant} size={size} className={triggerClassName} data-ayuda="atletas-nuevo">
               <Plus aria-hidden="true" />
               {triggerLabel}
             </Button>
@@ -111,7 +111,7 @@ export function NewAthleteDialog({
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" disabled={isPending} data-ayuda="alta-crear">
               {isPending ? (
                 <>
                   <Loader2 className="size-4 animate-spin" aria-hidden="true" />

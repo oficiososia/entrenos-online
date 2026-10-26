@@ -13,6 +13,7 @@ import {
 import { SidebarNav } from "@/components/layout/sidebar-nav";
 import { SidebarUser } from "@/components/layout/sidebar-user";
 import { SidebarSearchButton } from "@/components/layout/sidebar-search-button";
+import { BotonDeAyuda } from "@/components/ayuda/boton-de-ayuda";
 import { ThemeToggle } from "@/components/layout/theme-toggle";
 import { useSidebarCollapse } from "@/components/layout/sidebar-collapse-provider";
 
@@ -92,9 +93,10 @@ export function SidebarContent({
         )}
       </div>
 
-      {/* Buscar */}
-      <div className="shrink-0 px-3 pt-3 riel:px-2">
+      {/* Buscar y la ayuda («¿Qué quieres hacer?»), arriba en todas las pantallas */}
+      <div className="flex shrink-0 flex-col gap-1 px-3 pt-3 riel:px-2">
         <SidebarSearchButton onOpen={onItemSelect} />
+        <BotonDeAyuda onAbrir={onItemSelect} />
       </div>
 
       {/* Secciones */}

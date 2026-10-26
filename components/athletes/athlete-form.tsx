@@ -153,6 +153,7 @@ export function AthleteForm({
             type="text"
             required
             autoComplete="given-name"
+            data-ayuda="alta-nombre"
             defaultValue={defaultValues?.first_name ?? ""}
             disabled={disabled}
           />
@@ -180,6 +181,7 @@ export function AthleteForm({
             type="email"
             autoComplete="email"
             placeholder="opcional"
+            data-ayuda="alta-email"
             defaultValue={defaultValues?.email ?? ""}
             disabled={disabled}
           />

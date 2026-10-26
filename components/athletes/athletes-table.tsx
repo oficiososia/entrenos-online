@@ -261,6 +261,7 @@ export function AthletesTable({
                     <Checkbox
                       className="mt-2 size-4 shrink-0"
                       aria-label={`Seleccionar a ${fullName}`}
+                      data-ayuda="atletas-seleccionar"
                       checked={seleccionVisible.includes(row.id)}
                       onClick={(e) => e.stopPropagation()}
                       onChange={(e) => alternar(row.id, e.target.checked)}
@@ -275,6 +276,7 @@ export function AthletesTable({
                   <div className="min-w-0 flex-1">
                     <Link
                       href={`/athletes/${row.id}`}
+                      data-ayuda="atletas-fila"
                       onClick={(e) => e.stopPropagation()}
                       className="block truncate text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                     >
@@ -379,6 +381,7 @@ export function AthletesTable({
                       <Checkbox
                         className="size-4 align-middle"
                         aria-label={`Seleccionar a ${fullName}`}
+                        data-ayuda="atletas-seleccionar"
                         checked={seleccionVisible.includes(row.id)}
                         onChange={(e) => alternar(row.id, e.target.checked)}
                       />
@@ -394,6 +397,7 @@ export function AthletesTable({
                       />
                       <Link
                         href={`/athletes/${row.id}`}
+                        data-ayuda="atletas-fila"
                         onClick={(e) => e.stopPropagation()}
                         className="touch-target text-sm font-medium text-foreground outline-none hover:underline focus-visible:ring-2 focus-visible:ring-ring"
                       >

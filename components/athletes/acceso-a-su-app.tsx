@@ -146,13 +146,13 @@ export function AccesoASuApp({
       </p>
       <div className="flex flex-wrap gap-2">
         {paso.paso === "por_verificar" ? (
-          <Button variant="outline" className="min-h-11" render={<Link href={`/athletes?verificar=${paso.altaId}`} />}>
+          <Button variant="outline" className="min-h-11" render={<Link href={`/athletes?verificar=${paso.altaId}`} />} data-ayuda="ficha-acceso-verificar">
             <ClipboardCheck aria-hidden="true" />
             Verificar su ficha
           </Button>
         ) : (
           <>
-            <Button variant="outline" className="min-h-11" disabled={pendiente} onClick={copiar}>
+            <Button variant="outline" className="min-h-11" disabled={pendiente} onClick={copiar} data-ayuda="ficha-acceso-copiar">
               <Copy aria-hidden="true" />
               {deFicha ? (enlace ? "Copiar enlace de ficha" : "Mandar enlace de ficha") : "Copiar enlace de acceso"}
             </Button>

@@ -260,7 +260,7 @@ export function AthleteFicha({
           del cuerpo y el entorno; a la derecha lo del entrenador y el reloj. */}
       <div className="mt-3 grid grid-cols-1 items-start gap-3 lg:grid-cols-2">
         <div className="flex flex-col gap-3">
-          <FichaCard title="Lesiones y restricciones">
+          <FichaCard title="Lesiones y restricciones" ayuda="ficha-lesiones">
             {/* Las lesiones y sus restricciones viven en UN sitio, la lista de
                 arriba (athlete_injuries): llegan al motor y a los copilotos.
                 El texto libre «Notas de restricciones» se retiró el 12-oct; lo
@@ -284,7 +284,7 @@ export function AthleteFicha({
             {notasPrivadas}
           </FichaCard>
 
-          <FichaCard title="Conexiones · intervals.icu">
+          <FichaCard title="Conexiones · intervals.icu" ayuda="ficha-conexiones">
             <Campo
               label="Id de intervals.icu"
               htmlFor={`${FORM_ID}-intervals_icu_athlete_id`}
@@ -329,6 +329,7 @@ export function AthleteFicha({
           <Button
             type="submit"
             disabled={isPending}
+            data-ayuda="ficha-guardar"
             title="Niveles, lesiones, material y notas privadas se guardan en su tarjeta"
           >
             {isPending ? (
@@ -354,15 +355,18 @@ function FichaCard({
   title,
   description,
   className,
+  ayuda,
   children,
 }: {
   title: string;
   description?: string;
   className?: string;
+  /** Su `data-ayuda`, si un paso a paso la señala (`lib/ayuda/`). */
+  ayuda?: string;
   children: React.ReactNode;
 }) {
   return (
-    <Card size="sm" className={cn("gap-2", className)} aria-label={title}>
+    <Card size="sm" className={cn("gap-2", className)} aria-label={title} data-ayuda={ayuda}>
       <CardHeader className="gap-0.5">
         <CardTitle className="text-xs font-semibold tracking-wider text-muted-foreground uppercase">
           {title}
@@ -650,7 +654,7 @@ function DisponibilidadCard({
   }
 
   return (
-    <FichaCard title="Disponibilidad y volumen">
+    <FichaCard title="Disponibilidad y volumen" ayuda="ficha-disponibilidad">
       {grupo?.disponibilidad ?? null}
       <Campo label="Días disponibles" field="available_days">
         <DayToggles

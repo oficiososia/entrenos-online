@@ -101,13 +101,15 @@ export function MoverAGrupoBarra({
         {seleccion.length} seleccionado{seleccion.length === 1 ? "" : "s"}
       </span>
       <DropdownMenu>
-        <DropdownMenuTrigger render={<Button size="sm" disabled={isPending || grupos.length === 0} />}>
+        <DropdownMenuTrigger
+          render={<Button size="sm" disabled={isPending || grupos.length === 0} data-ayuda="atletas-mover-grupo" />}
+        >
           {isPending ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <FolderInput aria-hidden="true" />}
           Mover a grupo
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start">
           {grupos.map((g) => (
-            <DropdownMenuItem key={g.id} onClick={() => mover(g)}>
+            <DropdownMenuItem key={g.id} onClick={() => mover(g)} data-ayuda="atletas-grupo-destino">
               <PuntoDeGrupo color={g.color} />
               {g.nombre}
             </DropdownMenuItem>

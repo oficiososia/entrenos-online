@@ -104,7 +104,7 @@ export function CompletarLaFicha({
         </ul>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        <Button className="min-h-11 flex-1" disabled={pendiente} onClick={completar}>
+        <Button className="min-h-11 flex-1" disabled={pendiente} onClick={completar} data-ayuda="alta-confirmar">
           Completar ficha
         </Button>
         {acciones}
