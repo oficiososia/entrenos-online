@@ -346,7 +346,13 @@ function FilaTp({
           {fila.hecho != null ? (
             <>
               <span className="text-muted-foreground/60">/</span>
-              <span data-hecho className="font-semibold text-foreground">
+              <span
+                data-hecho
+                data-segun-plan={fila.segunPlan || undefined}
+                title={fila.segunPlan ? "Incluye lo planificado de sesiones marcadas sin datos" : undefined}
+                className="font-semibold text-foreground"
+              >
+                {fila.segunPlan ? <span className="font-normal text-muted-foreground">≈</span> : null}
                 {fila.hecho}
               </span>
             </>

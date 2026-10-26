@@ -7,10 +7,11 @@
  * `MICROCYCLE_TYPE_FACTORS` (CARGA=1.0 plano), de forma que todas las semanas de
  * carga de un mesociclo salían idénticas (16.5h × 3, 19.5h × 6…).
  *
- * LA RAMPA (22-oct-2026, encuesta del entrenador, pregunta 1: «casi nada,
- * +5-10 % de la semana 1 a la 3»): cada racha de cargas seguidas sube +7 % de
- * la primera a la última (`rampa-del-ciclo.ts`, parámetro de doctrina). Un 3+1
- * sale 1,00 · 1,035 · 1,07 antes del re-anclaje. Hasta entonces convivían tres
+ * LA RAMPA (`rampa-del-ciclo.ts`): cada semana de carga sube la SUBIDA POR
+ * SEMANA sobre la anterior (la suya, medida en sus planes: +4 %; ajustable por
+ * plan, `opts.subidaPorSemana`, desde el 26-oct-2026). Un 3+1 sale
+ * 1,00 · 1,04 · 1,08 antes del re-anclaje. Del 22 al 26-oct era +7 % de la
+ * primera a la última, fuese cual fuese el ciclo. Hasta el 22-oct convivían tres
  * rampas: 0,82→1,18 (pico único) y 0,7/0,85/1,0 (ciclos del atleta y tileado
  * de `peak-weeks.ts`), unas seis veces más empinadas que sus planes
  * (docs/investigacion/progresion-historico-vs-app.md §1.4).
@@ -135,7 +136,7 @@ const REC: BlockSlot = { type: "REC", is_deload: true };
  * tileado de peak-weeks (p.ej. [C,I,REC,C] → [C,I,I,REC]). Doctrina Cejuela
  * 2026: el penúltimo microciclo es el de mayor carga y el bloque cierra con
  * descarga. Las horas de las cargas las pone `conRampa` (rampa-del-ciclo.ts,
- * +7 % de la primera a la última; hasta el 22-oct-2026, 0,82→1,18) y la REC
+ * +4 % por semana de carga; hasta el 22-oct-2026, 0,82→1,18) y la REC
  * `fijarDescargas` (factor-de-descarga.ts: un 3+1 de 4 semanas → 0,70 de la
  * media).
  *
@@ -242,7 +243,7 @@ function cicloBlockSlots(n: number, cargas: number, endsInImpact: boolean): Bloc
  *       · mesos largos (≥6) → tileado de `peak-weeks.ts` con descargas
  *         internas, forzando SIEMPRE una REC de cierre.
  * En todos, cada racha de cargas sube con `rampaDeCargas` (`conRampa`,
- * `opts.subidaDelCiclo`; null = la de por defecto), se re-ancla a
+ * `opts.subidaPorSemana`; null = la suya), se re-ancla a
  * media(no-deload)=1.0 para
  * preservar el presupuesto de horas del atleta, y DESPUÉS cada REC queda en
  * `factorDeDescarga(cargas del ciclo que cierra, opts.factorDescarga)` × la
@@ -274,8 +275,8 @@ export function mesocycleWeekPlan(
     sinDescarga?: boolean;
     /** Ajuste del entrenador de la profundidad de la descarga de este bloque (0,60-0,95). */
     factorDescarga?: number | null;
-    /** Ajuste de la subida de las cargas de cada ciclo (rampa-del-ciclo.ts); null = 0,07. */
-    subidaDelCiclo?: number | null;
+    /** Subida por semana de carga del plan (rampa-del-ciclo.ts, `periodizations.load_ramp_per_week`); null = la suya (0,04). */
+    subidaPorSemana?: number | null;
   },
 ): WeekPlan[] {
   const n = Math.max(0, Math.floor(numWeeks));
@@ -321,7 +322,7 @@ export function mesocycleWeekPlan(
 
   // Re-anclaje: media de las semanas de trabajo (no-deload) = 1.0 (preserva el
   // presupuesto; la progresión aparece como desviación alrededor de la media).
-  const crudos = conRampa(slots, opts?.subidaDelCiclo ?? null);
+  const crudos = conRampa(slots, opts?.subidaPorSemana ?? null);
   const working = crudos.filter((s) => !s.is_deload);
   const mean =
     working.length > 0 ? working.reduce((acc, s) => acc + s.factor, 0) / working.length : 1;
@@ -479,7 +480,11 @@ export function resolveWeekPlansByMicrocycle(
     factorDescarga?: number | null;
   }>,
   micros: Array<{ id: string; mesocycle_id: string; week_start: string | null }>,
-  opts?: { cicloSemanasDeCarga?: number | null },
+  opts?: {
+    cicloSemanasDeCarga?: number | null;
+    /** Subida por semana de carga del PLAN (`subida-del-plan-queries.ts`); null/ausente = la suya. */
+    subidaPorSemana?: number | null;
+  },
 ): Map<string, WeekPlan> {
   const phaseByMeso = new Map(mesos.map((m) => [m.id, m.phase] as const));
   const mesoPorId = new Map(mesos.map((m) => [m.id, m] as const));
@@ -529,6 +534,7 @@ export function resolveWeekPlansByMicrocycle(
         propio?.cicloSemanasDeCarga !== undefined ? propio.cicloSemanasDeCarga : (opts?.cicloSemanasDeCarga ?? null),
       sinDescarga: propio?.sinDescarga ?? false,
       factorDescarga: propio?.factorDescarga ?? null,
+      subidaPorSemana: opts?.subidaPorSemana ?? null,
     });
     const accum = accumByMeso.get(mesoId) ?? 1.0;
     sorted.forEach((mc, i) => {

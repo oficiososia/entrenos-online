@@ -40,6 +40,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 import type { Database } from "@/lib/database.types";
 import type { CargaColocada } from "@/lib/periodization/carga-del-plan";
+import { resolveWarmupCooldown } from "@/lib/library/warmup-cooldown-resolver";
+import type { SerieDePieza } from "@/lib/workouts/marco-compuesto";
 import { anclaDe, formaDeHoyDeLaSerie } from "@/lib/periodization/ctl-de-hoy";
 import type { EstructuraGuardada } from "@/lib/periodization/mapa-temporada/cambios-de-bloques";
 import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/estructura-guardada-queries";
@@ -326,10 +328,14 @@ async function leerCargaDeLosHuecos(
   const huecos = ((r.data ?? []) as Parameters<typeof aHueco>[0][]).map((f) => aHueco(f, lunesDe)).filter((h) => h != null);
   const ids = [...new Set(huecos.map((h) => h.workoutId).filter((x): x is number => x != null))];
   const entrenos = new Map<number, EntrenoDeReferencia>();
+  /** Entreno → [calentamiento, vuelta] (ids de sesión-pieza de su bloque). */
+  const idsDePieza = new Map<number, [string | null, string | null]>();
   for (let i = 0; i < ids.length; i += 200) {
     const { data, error } = await supabase
       .from("workouts")
-      .select("id, description, structure, workout_blocks ( target_duration_seconds, zones ( code ), athlete_levels ( n ) )")
+      .select(
+        "id, description, structure, workout_blocks ( target_duration_seconds, target_volume_meters, default_warmup_session_id, default_cooldown_session_id, is_whole_workout, zones ( code ), athlete_levels ( n ) )",
+      )
       .in("id", ids.slice(i, i + 200));
     if (error) return { ok: false, error: `No se pudieron leer los entrenos de los huecos: la forma del grupo sale sin ellos (${error.message ?? "error"}).` };
     for (const w of (data ?? []) as Array<{
@@ -338,19 +344,62 @@ async function leerCargaDeLosHuecos(
       structure: unknown;
       workout_blocks: Embebido<{
         target_duration_seconds: number | null;
+        target_volume_meters: number | null;
+        default_warmup_session_id: string | null;
+        default_cooldown_session_id: string | null;
+        is_whole_workout: boolean | null;
         zones: Embebido<{ code: string }>;
         athlete_levels: Embebido<{ n: number }>;
       }>;
     }>) {
       const b = uno(w.workout_blocks);
+      const r = resolveWarmupCooldown(null, null, b?.default_warmup_session_id, b?.default_cooldown_session_id, b?.is_whole_workout);
       entrenos.set(w.id, {
         estructura: w.structure,
         duracionS: b?.target_duration_seconds ?? null,
         zona: uno(b?.zones)?.code ?? null,
         principal: w.description ?? null,
         nivel: uno(b?.athlete_levels)?.n ?? null,
+        metros: b?.target_volume_meters ?? null,
+        piezas: { origenCalentamiento: r.warmup_source, origenVuelta: r.cooldown_source, calentamiento: null, vuelta: null },
+      });
+      if (r.warmup_session_id || r.cooldown_session_id) idsDePieza.set(w.id, [r.warmup_session_id, r.cooldown_session_id]);
+    }
+  }
+  // Las SERIES de esas piezas (`session_segments`): el marco del hueco se
+  // cuenta con ellas, como se copia (`componerElMarco`).
+  const sesiones = [...new Set([...idsDePieza.values()].flat().filter((x): x is string => x != null))];
+  const series = new Map<string, SerieDePieza[]>();
+  for (let i = 0; i < sesiones.length; i += 200) {
+    const { data, error } = await supabase
+      .from("session_segments")
+      .select("session_id, position, custom_description, duration_seconds, volume_meters, swim_role, workouts ( structure, description )")
+      .in("session_id", sesiones.slice(i, i + 200));
+    if (error) return { ok: false, error: `No se pudieron leer los calentamientos de los huecos: la forma del grupo sale sin ellos (${error.message ?? "error"}).` };
+    for (const f of (data ?? []) as Array<{
+      session_id: string;
+      position: number;
+      custom_description: string | null;
+      duration_seconds: number | null;
+      volume_meters: number | null;
+      swim_role: string | null;
+      workouts: Embebido<{ structure: unknown; description: string | null }>;
+    }>) {
+      const lista = series.get(f.session_id) ?? series.set(f.session_id, []).get(f.session_id)!;
+      lista.push({
+        position: f.position,
+        texto: f.custom_description,
+        duracionS: f.duration_seconds,
+        metros: f.volume_meters,
+        swimRole: f.swim_role,
+        entreno: uno(f.workouts),
       });
     }
+  }
+  for (const [id, [cal, vuelta]] of idsDePieza) {
+    const e = entrenos.get(id);
+    if (!e?.piezas) continue;
+    e.piezas = { ...e.piezas, calentamiento: cal ? (series.get(cal) ?? []) : null, vuelta: vuelta ? (series.get(vuelta) ?? []) : null };
   }
   return { ok: true, colocada: cargaDeLosHuecos(huecos, entrenos) };
 }

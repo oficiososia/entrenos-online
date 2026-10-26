@@ -90,9 +90,10 @@ const SOLO_EN_MAYUSCULAS = new Set(["AL"]);
  * suelto. Traducirlas aquí pondría «mariposa» en el nombre de una pieza que
  * solo dice cuántos metros mide — una afirmación falsa, y de las caras. El
  * parser sí puede con ellas porque mira la posición dentro del paso; un título
- * no tiene ese contexto.
+ * no tiene ese contexto. `X` (estilos, en el glosario desde el 2026-10-26) es
+ * también la de las repeticiones («8x50»).
  */
-const AMBIGUAS = new Set(["M", "N", "S"]);
+const AMBIGUAS = new Set(["M", "N", "S", "X"]);
 
 /** Las siglas del glosario, ya como señales buscables, por clase. */
 function senalesDeClase(clase: "material" | "estilo" | "modo" | "ejercicio"): Senal[] {

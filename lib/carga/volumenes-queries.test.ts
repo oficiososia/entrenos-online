@@ -25,6 +25,11 @@ const datos = vi.hoisted(() => ({
   falloDelPuesto: null as string | null,
   pedidosDelPuesto: [] as Array<{ semanas: Array<{ id: string; planId: string }> }>,
   ventanasDeCorrecciones: [] as Array<{ desde?: string | null; hasta?: string | null }>,
+  marcadas: [] as Array<Record<string, unknown>>,
+}));
+
+vi.mock("@/lib/actividades/hecho-del-dia-queries", () => ({
+  leerSesionesMarcadas: vi.fn(async (_s: unknown, ids: string[]) => ({ ok: true, porAtleta: new Map([[ids[0], datos.marcadas]]) })),
 }));
 
 vi.mock("@/lib/actividades/leer", () => ({
@@ -114,6 +119,7 @@ const correccion = (id: string, dia: string, tss: number, disc = 2): CorreccionD
 });
 
 beforeEach(() => {
+  datos.marcadas = [];
   datos.actividades = [];
   datos.correcciones = [];
   datos.planes = [];
@@ -190,5 +196,40 @@ describe("leerVolumenes — el TSS es el del PMC también en los bordes", () => 
     expect(r.tabla.filas[0]!.inicio).toBe("2026-10-12");
     expect(r.tabla.filas[0]!.hecho.tss.valor).toBe(0);
     expect(r.tabla.total.hecho.tss.valor).toBe(0);
+  });
+});
+
+describe("leerVolumenes — lo marcado hecho sin datos (caso (b), hecho-del-dia.ts)", () => {
+  const marcada = (id: string, fecha: string, o: Record<string, unknown> = {}) => ({
+    id,
+    fecha,
+    status: "completed",
+    disciplina: "natacion",
+    esFuerza: false,
+    duracionS: 3117,
+    metros: 3200,
+    tss: 40,
+    ...o,
+  });
+  const periodo = () => ({ ...leerPeriodoCurva({ curva: "90d" }, HOY), comparar: false, anterior: null });
+  it("cuenta lo planificado (horas, metros, sesión y TSS) y lo dice con `segunPlan`", async () => {
+    datos.marcadas = [marcada("nado", "2026-10-13")];
+    const r = await leerVolumenes(cliente(), ATLETA, periodo(), "semanas", HOY);
+    if (!r.ok) throw new Error(r.error);
+    const semana = r.tabla.filas.find((f) => f.inicio === "2026-10-12")!;
+    expect(semana.hecho.columnas.natacion).toMatchObject({ sesiones: 1, segunPlan: 1 });
+    expect(semana.hecho.columnas.natacion.segundos.valor).toBe(3117);
+    expect(semana.hecho.columnas.natacion.metros.valor).toBe(3200);
+    expect(semana.hecho.tss.valor).toBe(40);
+    expect(semana.hecho.segunPlan).toBe(1);
+  });
+  it("si llega la actividad de ese día y deporte, manda la real", async () => {
+    datos.marcadas = [marcada("nado", "2026-10-13")];
+    datos.actividades = [act("2026-10-13", "Swim", { moving_time_s: 2000, tss: 30 })];
+    const r = await leerVolumenes(cliente(), ATLETA, periodo(), "semanas", HOY);
+    if (!r.ok) throw new Error(r.error);
+    const semana = r.tabla.filas.find((f) => f.inicio === "2026-10-12")!;
+    expect(semana.hecho.columnas.natacion).toMatchObject({ sesiones: 1, segunPlan: 0 });
+    expect(semana.hecho.tss.valor).toBe(30);
   });
 });

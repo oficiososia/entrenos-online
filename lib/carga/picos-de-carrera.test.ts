@@ -58,6 +58,24 @@ describe("ritmoDeRegistrosFit — lo que se guardaría de un .FIT de carrera", (
     expect(Math.abs((r?.["10000"] ?? 0) - 2850)).toBeLessThanOrEqual(1);
   });
 
+  it("una sesión de pista de 19 km con huecos IRREGULARES de 1-8 s y paradas llega al 10 km (Simón, 31-mar-26)", () => {
+    // El reparto de huecos de su .FIT real: 1, 2, 3, 4, 5, 6, 7 y 8 s, más
+    // dos paradas largas. Guardado el 23-oct con la cuenta vieja, ese día
+    // tenía «5000: 1009» y nada más: la gráfica se paraba en 5 km.
+    const huecos = [1, 2, 2, 6, 1, 3, 4, 2, 5, 7, 1, 6, 2, 8];
+    const v = 1000 / 241; // 4:01/km
+    const registros: Array<Record<string, unknown>> = [];
+    let t = 0;
+    for (let k = 0; t < 4900; k++) {
+      registros.push(reg(t, { enhanced_speed: v }));
+      t += k === 300 || k === 900 ? 228 : huecos[k % huecos.length];
+    }
+    const r = ritmoDeRegistrosFit(registros);
+    expect(Object.keys(r ?? {})).toEqual(["400", "800", "1000", "3000", "5000", "10000"]);
+    // A ritmo constante, el 10 km es 10 × el km (±2 s del último cubo interpolado).
+    expect(Math.abs((r?.["10000"] ?? 0) - 2410)).toBeLessThanOrEqual(2);
+  });
+
   it("con la velocidad del reloj", () => {
     const r = ritmoDeRegistrosFit(Array.from({ length: 1500 }, (_, i) => reg(i, { enhanced_speed: 4 })));
     expect(r?.["5000"]).toBe(1250);

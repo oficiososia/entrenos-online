@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { lineasDeLaSesion, marcoDeLaSesion } from "@/lib/library/pedido/marco";
-import { rellenoHastaLaDuracion } from "@/lib/library/pedido/relleno";
+import { marcoDelPedido, rellenoDelMarco, type EntradaDelPedido } from "@/lib/library/pedido/relleno";
+
+/** El resto de una sesión puesta con su duración: el de su marco. */
+const rellenoHastaLaDuracion = (e: EntradaDelPedido) => rellenoDelMarco(marcoDelPedido(e));
 
 const BASE = {
   disciplina: "ciclismo" as const,

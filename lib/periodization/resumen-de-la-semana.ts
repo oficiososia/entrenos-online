@@ -19,6 +19,8 @@
  * solo algunos, «≥» delante (`textoDeSuma`). Lo hecho que no se pudo leer
  * dice «—» en todas sus celdas. Una semana que aún no ha empezado no tiene
  * hecho (ni barra). Una semana leída sin actividades sí: su «0:00» es de verdad.
+ * Lo marcado hecho sin actividad cuenta con lo planificado (`hecho-del-dia.ts`,
+ * caso (b)) y su fila lo dice con `segunPlan` (la pinta con «≈»).
  *
  * La fuerza planificada se cuenta en SESIONES, no en horas: la cuenta única no
  * le da horas a la fuerza (regla 5 de `totales-por-disciplina.ts`). La
@@ -76,6 +78,8 @@ export interface FilaDelResumen {
   hecho: string | null;
   /** Hecho ÷ planificado (sin tope: 1,2 = 120 %); `null` = no hay con qué. */
   fraccion: number | null;
+  /** Lo hecho incluye sesiones marcadas sin datos, contadas con lo planificado (`Volumenes.segunPlan`). */
+  segunPlan: boolean;
 }
 
 /** Lo hecho de bici, al pie. Cada valor `null` si ninguna actividad lo trae. */
@@ -132,27 +136,30 @@ export function resumenDeLaSemana(plan: Volumenes | null, hecho: LoHechoDeLaSema
     h: Suma | null,
     formato: (v: number) => string,
     siempre = false,
+    segunPlan = 0,
   ) => {
     const textoPlan = textoDelPlan(p, formato);
     if (!siempre && textoPlan == null && !hayHecho(h)) return;
+    const textoHecho = textoDelHecho(h, hecho, formato);
     filas.push({
       clave: `${deporte}-${medida}`,
       deporte,
       medida,
       plan: textoPlan ?? (siempre ? formato(0) : null),
-      hecho: textoDelHecho(h, hecho, formato),
+      hecho: textoHecho,
       fraccion: fraccionDe(p, h, hecho),
+      segunPlan: hecho.estado === "ok" && segunPlan > 0 && textoHecho !== "—",
     });
   };
 
-  fila("total", "duracion", plan?.segundos ?? null, v?.segundos ?? null, horas, true);
-  fila("total", "tss", plan?.tss ?? null, v?.tss ?? null, entero, true);
+  fila("total", "duracion", plan?.segundos ?? null, v?.segundos ?? null, horas, true, v?.segunPlan);
+  fila("total", "tss", plan?.tss ?? null, v?.tss ?? null, entero, true, v?.segunPlan);
   for (const d of ["natacion", "ciclismo", "carrera"] as const) {
     const p = plan?.columnas[d] ?? null;
     const h = v?.columnas[d] ?? null;
-    fila(d, "duracion", p?.segundos ?? null, h?.segundos ?? null, horas);
-    if (d === "natacion") fila(d, "distancia", p?.metros ?? null, h?.metros ?? null, entero);
-    if (d === "carrera") fila(d, "distancia", p?.metros ?? null, h?.metros ?? null, km);
+    fila(d, "duracion", p?.segundos ?? null, h?.segundos ?? null, horas, false, h?.segunPlan);
+    if (d === "natacion") fila(d, "distancia", p?.metros ?? null, h?.metros ?? null, entero, false, h?.segunPlan);
+    if (d === "carrera") fila(d, "distancia", p?.metros ?? null, h?.metros ?? null, km, false, h?.segunPlan);
   }
 
   // La fuerza, en sesiones (la cuenta única no le da horas).
@@ -166,6 +173,7 @@ export function resumenDeLaSemana(plan: Volumenes | null, hecho: LoHechoDeLaSema
       plan: fp > 0 ? entero(fp) : null,
       hecho: hecho.estado === "futura" ? null : hecho.estado === "error" ? "—" : entero(fh),
       fraccion: hecho.estado === "ok" && fp > 0 ? fh / fp : null,
+      segunPlan: hecho.estado === "ok" && (v?.columnas.fuerza.segunPlan ?? 0) > 0,
     });
   }
 

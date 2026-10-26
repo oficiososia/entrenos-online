@@ -17,7 +17,9 @@
  * con `MENSAJE_FACTOR_DESCARGA_PENDIENTE`. Igual las horas puestas a mano en
  * una semana (`planned_hours_override`, `guardarHorasAMano`), tras las semanas:
  * sin su migración (20261018120000) se guarda lo demás y se avisa con
- * `MENSAJE_HORAS_A_MANO_PENDIENTE`.
+ * `MENSAJE_HORAS_A_MANO_PENDIENTE`. Y la subida por semana de carga del plan
+ * (`load_ramp_per_week`, `guardarSubidaDelPlan`), tras las fechas: sin su
+ * migración (20261026120000) se avisa con `MENSAJE_SUBIDA_PENDIENTE`.
  *
  * Crear un plan es este mismo camino desde un plan VACÍO (`ESTRUCTURA_VACIA`):
  * todos los bloques y semanas son nuevos. Así no hay un segundo escritor.
@@ -42,6 +44,7 @@ import type { PlanDeCambios, EstructuraGuardada } from "./cambios-de-bloques";
 import { guardarCasillas, type SupabaseLike } from "./casillas-queries";
 import { esSemanaDeEntrada } from "@/lib/periodization/microcycle-type-factors";
 import { guardarFactoresDeDescarga } from "@/lib/periodization/factor-de-descarga-queries";
+import { guardarSubidaDelPlan } from "@/lib/periodization/subida-del-plan-queries";
 import { guardarHorasAMano } from "@/lib/periodization/horas-a-mano-queries";
 
 export type ResultadoEscritura<T = null> = { ok: true; data: T } | { ok: false; error: string };
@@ -232,6 +235,14 @@ export async function escribirCambiosDeBloques(
   const { error: pErr } = await supabase.from("periodizations").update({ start_date: c.inicio, end_date: c.fin }).eq("id", planId);
   if (pErr) return fallo(pErr, "cambiar las fechas del plan");
 
+  // 8b · Subida por semana de carga del plan (columna aparte: fail-soft sin su migración).
+  let avisoSubida: string | null = null;
+  if (c.subidaPorSemana) {
+    const g = await guardarSubidaDelPlan(supabase, planId, c.subidaPorSemana.valor);
+    if (!g.ok) return g;
+    avisoSubida = g.aviso;
+  }
+
   // 9 · Casillas.
   const avisoEntrada = entradaComoCarga ? MENSAJE_ENTRADA_PENDIENTE : null;
   const juntar = (...avisos: Array<string | null>) => avisos.filter((x): x is string => !!x).join(" ") || null;
@@ -241,7 +252,7 @@ export async function escribirCambiosDeBloques(
       c.casillas.map((x) => ({ mesocycleId: idDe.get(x.clave)!, tipos: x.tipos })),
     );
     if (!g.ok) return g;
-    return { ok: true, data: { aviso: juntar(g.aviso, avisoEntrada, avisoFactor, avisoHoras), idDeBloque: idDe } };
+    return { ok: true, data: { aviso: juntar(g.aviso, avisoEntrada, avisoFactor, avisoHoras, avisoSubida), idDeBloque: idDe } };
   }
-  return { ok: true, data: { aviso: juntar(avisoEntrada, avisoFactor, avisoHoras), idDeBloque: idDe } };
+  return { ok: true, data: { aviso: juntar(avisoEntrada, avisoFactor, avisoHoras, avisoSubida), idDeBloque: idDe } };
 }

@@ -31,6 +31,7 @@ import {
 } from "@/lib/workouts/brick-split";
 import { updateAssignment } from "@/app/(app)/periodization/actions";
 import { resumenDeLoHecho } from "@/lib/periodization/vista-semanas";
+import { medidaPlanificada, planificadoDeAsignacion } from "@/lib/periodization/planificado-y-hecho";
 import { useTimeline } from "./timeline-context";
 import { quitarConDeshacer } from "./quitar-con-deshacer";
 import { isDisciplineCode, isZoneCode } from "@/lib/workouts/codigos";
@@ -61,7 +62,12 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
   const unread = unreadByAssignment[assignment.id] ?? 0;
   // Lo hecho (actividad emparejada o marcada) y de quién es: las dos cosas que
   // la vista de semanas enseña de cada sesión sin abrirla.
-  const hecho = resumenDeLoHecho(assignment, hechoPorAsignacion[assignment.id]);
+  // Marcada sin actividad: la línea es lo planificado (`estadoDelHecho`, caso (b)).
+  const hecho = resumenDeLoHecho(assignment, hechoPorAsignacion[assignment.id], {
+    ...medidaPlanificada(planificadoDeAsignacion(assignment, null)),
+    tss: assignment.planned_tss,
+  });
+  const marcadaSinDatos = hecho?.tipo === "marcado";
 
   const hasSession = assignment.session != null;
   const block = assignment.workout?.block ?? null;
@@ -172,6 +178,7 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
         className={cn(
           CLASE_TARJETA_DE_SESION,
           assignment.status === "completed" && "border-green-500/40 bg-green-500/5",
+          marcadaSinDatos && "border-dashed",
           assignment.status === "skipped" && "border-muted bg-muted/40 opacity-60",
           draggable && "cursor-grab active:cursor-grabbing pointer-coarse:select-none pointer-coarse:[-webkit-touch-callout:none]",
           isDragging && "opacity-30",
@@ -215,8 +222,10 @@ export function AssignmentCard({ assignment, draggable }: AssignmentCardProps) {
                   "min-w-0 truncate font-mono text-[10px] tabular-nums",
                   hecho.tipo === "hecho" ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground",
                 )}
+                data-hecho={hecho.tipo}
+                title={marcadaSinDatos ? "Marcado sin datos: según lo planificado" : undefined}
               >
-                {hecho.tipo === "hecho" ? "✓ " : ""}
+                {hecho.tipo === "hecho" ? "✓ " : marcadaSinDatos ? "✓ ≈" : ""}
                 {hecho.texto}
               </span>
             ) : null}

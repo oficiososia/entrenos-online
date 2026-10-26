@@ -37,4 +37,16 @@ describe("filasPlanificadoYHecho", () => {
   it("sin actividad, el TSS apuntado", () => {
     expect(fila(filasPlanificadoYHecho({ disciplina: "ciclismo" }, null, 61), "tss").hecho).toBe("61");
   });
+  it("marcada sin datos (Alejandro, 26-oct): lo hecho es lo planificado, fila a fila, y se dice", () => {
+    const plan = { disciplina: "natacion", duracionDelPlanS: 3117, distanciaDelPlanM: 3200, tss: 40 };
+    const filas = filasPlanificadoYHecho(plan, null, null, "marcado-sin-datos");
+    for (const f of filas) expect(f.hecho).toBe(f.planificado);
+    expect(filas.every((f) => f.segunPlan)).toBe(true);
+    expect(fila(filas, "ritmo").hecho).toBeTruthy();
+    // El TSS que corrigió el entrenador es suyo, no lo planificado.
+    expect(fila(filasPlanificadoYHecho(plan, null, 55, "marcado-sin-datos"), "tss")).toMatchObject({ hecho: "55", segunPlan: false });
+    // Si llega la actividad, manda la real.
+    const real = filasPlanificadoYHecho(plan, { moving_time_s: 3000, distance_m: 3100, tss: 38 }, null, "con-actividad");
+    expect(fila(real, "distancia")).toMatchObject({ hecho: "3100 m", segunPlan: false });
+  });
 });

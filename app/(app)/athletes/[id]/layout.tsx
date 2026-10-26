@@ -15,6 +15,8 @@ import { AthletePhotoUploader } from "@/components/athletes/athlete-photo-upload
 import { BannerDeLesion } from "@/components/athletes/lesiones/banner-de-lesion";
 import { AccesoASuApp } from "@/components/athletes/acceso-a-su-app";
 import { accesoDeLaFicha, type ClienteFicha } from "@/lib/altas/acceso-del-atleta";
+import { altaDisponible } from "@/lib/altas/cuestionario";
+import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -87,8 +89,8 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
   return (
     <>
       <BannerDeLesion athleteId={athlete.id} />
-      {/* Mientras no haya entrado nunca en su app: su enlace de acceso. No
-          bloquea la ficha (pregunta a la Edge Function `acceso-atleta`). */}
+      {/* Mientras no haya entrado nunca en su app: el paso que le falta (su
+          ficha, verificarla o su enlace de acceso). No bloquea la ficha. */}
       <React.Suspense fallback={null}>
         <AccesoDeLaFicha athleteId={athlete.id} />
       </React.Suspense>
@@ -141,9 +143,11 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
   );
 }
 
-/** El aviso «Acceso a su app», si toca (`accesoDeLaFicha`). */
+/** La tarjeta «Acceso a su app», si toca (`accesoDeLaFicha`). */
 async function AccesoDeLaFicha({ athleteId }: { athleteId: string }) {
   // El cliente de supabase-js cumple `ClienteFicha`; sin el cast, TS se ahoga en sus genéricos.
-  const estado = await accesoDeLaFicha((await createClient()) as unknown as ClienteFicha, athleteId);
-  return estado ? <AccesoASuApp athleteId={athleteId} estado={estado} /> : null;
+  const paso = await accesoDeLaFicha((await createClient()) as unknown as ClienteFicha, athleteId, {
+    altaDisponible: altaDisponible(),
+  });
+  return paso ? <AccesoASuApp athleteId={athleteId} paso={paso} baseDelEnlace={`${athleteAppUrl()}/alta/`} /> : null;
 }

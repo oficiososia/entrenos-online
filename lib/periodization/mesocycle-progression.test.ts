@@ -465,10 +465,10 @@ describe("mesocycleWeekPlan - profundidad de la descarga (factor-de-descarga.ts)
     return out;
   }
 
-  it("el ejemplo del entrenador: 3+1 de 4 semanas con 12,8 h de media → 12,4 · 12,8 · 13,2 · 9,0 (rampa del 22-oct; antes 10,5 · 12,8 · 15,1)", () => {
+  it("el ejemplo del entrenador: 3+1 de 4 semanas con 12,8 h de media → 12,3 · 12,8 · 13,3 · 9,0 (su +4 % por semana, 26-oct; del 22-oct 12,4 · 12,8 · 13,2; antes 10,5 · 12,8 · 15,1)", () => {
     const plan = mesocycleWeekPlan(4, "build");
     expect(plan.map((w) => w.type)).toEqual(["CARGA", "CARGA", "IMPACTO", "REC"]);
-    expect(plan.map((w) => Math.round(12.8 * w.hoursFactor * 10) / 10)).toEqual([12.4, 12.8, 13.2, 9.0]);
+    expect(plan.map((w) => Math.round(12.8 * w.hoursFactor * 10) / 10)).toEqual([12.3, 12.8, 13.3, 9.0]);
   });
 
   it("pico único: 1+1 → 0,80 · 2+1 → 0,75 · 3+1 → 0,70 · 4+1 → 0,65 de la media de carga", () => {
@@ -545,13 +545,13 @@ describe("mesocycleWeekPlan - profundidad de la descarga (factor-de-descarga.ts)
   });
 });
 
-describe("mesocycleWeekPlan - la rampa de las cargas (rampa-del-ciclo.ts, 22-oct-2026)", () => {
-  /** Subida de la última carga sobre la primera de cada racha de cargas, en %. */
+describe("mesocycleWeekPlan - la rampa de las cargas (rampa-del-ciclo.ts, por semana desde el 26-oct-2026)", () => {
+  /** Subida media POR SEMANA de carga de cada racha de cargas, en % (la rampa es lineal). */
   function subidas(plan: { type: string; hoursFactor: number }[]): number[] {
     const out: number[] = [];
     let racha: number[] = [];
     const cerrar = () => {
-      if (racha.length >= 2) out.push(Math.round((racha[racha.length - 1]! / racha[0]! - 1) * 1000) / 10);
+      if (racha.length >= 2) out.push(Math.round(((racha[racha.length - 1]! / racha[0]! - 1) / (racha.length - 1)) * 100));
       racha = [];
     };
     for (const w of plan) {
@@ -562,36 +562,47 @@ describe("mesocycleWeekPlan - la rampa de las cargas (rampa-del-ciclo.ts, 22-oct
     return out;
   }
 
-  it("un 3+1 sube +7 % de la semana 1 a la 3 en TODAS las ramas (pico único, ciclo del atleta, tileado)", () => {
-    expect(subidas(mesocycleWeekPlan(4, "build"))).toEqual([7]);
-    expect(subidas(mesocycleWeekPlan(8, "base", { cicloSemanasDeCarga: 3 }))).toEqual([7, 7]);
-    expect(subidas(mesocycleWeekPlan(8, "build"))).toEqual([7, 7]);
+  it("un 3+1 sube +4 % por semana de carga en TODAS las ramas (pico único, ciclo del atleta, tileado)", () => {
+    expect(subidas(mesocycleWeekPlan(4, "build"))).toEqual([4]);
+    expect(subidas(mesocycleWeekPlan(8, "base", { cicloSemanasDeCarga: 3 }))).toEqual([4, 4]);
+    expect(subidas(mesocycleWeekPlan(8, "build"))).toEqual([4, 4]);
   });
 
-  it("4+1 y 2+1: la subida es la del ciclo entero, no la de cada semana", () => {
-    expect(subidas(mesocycleWeekPlan(5, "build"))).toEqual([7]);
-    expect(subidas(mesocycleWeekPlan(3, "build"))).toEqual([7]);
-    expect(subidas(mesocycleWeekPlan(10, "base"))).toEqual([7, 7]);
+  it("4+1 y 2+1: cada semana de carga sube lo mismo (el 4+1 llega más arriba)", () => {
+    expect(subidas(mesocycleWeekPlan(5, "build"))).toEqual([4]);
+    expect(subidas(mesocycleWeekPlan(3, "build"))).toEqual([4]);
+    expect(subidas(mesocycleWeekPlan(10, "base"))).toEqual([4, 4]);
+    const cuatro = mesocycleWeekPlan(5, "build").slice(0, 4).map((w) => w.hoursFactor);
+    expect(Math.round((cuatro[3]! / cuatro[0]! - 1) * 100)).toBe(12);
   });
 
-  it("la subida es un parámetro: 0 deja las cargas planas y un ajuste cambia la pendiente", () => {
-    const plano = mesocycleWeekPlan(4, "build", { subidaDelCiclo: 0 });
+  it("la subida es un parámetro del plan: 0 deja las cargas planas y un ajuste cambia la pendiente", () => {
+    const plano = mesocycleWeekPlan(4, "build", { subidaPorSemana: 0 });
     expect(plano.slice(0, 3).map((w) => w.hoursFactor)).toEqual([1, 1, 1]);
-    // Los factores van redondeados a 3 decimales: 10 % ± 0,1.
-    expect(subidas(mesocycleWeekPlan(4, "build", { subidaDelCiclo: 0.1 }))[0]).toBeCloseTo(10, 0);
-    expect(mesocycleWeekPlan(4, "build", { subidaDelCiclo: null })).toEqual(mesocycleWeekPlan(4, "build"));
+    // Los factores van redondeados a 3 decimales: 13 % ± 0,1.
+    expect(subidas(mesocycleWeekPlan(4, "build", { subidaPorSemana: 0.13 }))[0]).toBeCloseTo(13, 0);
+    expect(mesocycleWeekPlan(4, "build", { subidaPorSemana: null })).toEqual(mesocycleWeekPlan(4, "build"));
   });
 
-  it("sin descarga y pegado a un afinamiento: la racha entera sube lo mismo", () => {
-    expect(subidas(mesocycleWeekPlan(5, "build", { sinDescarga: true }))).toEqual([7]);
-    expect(subidas(mesocycleWeekPlan(4, "peak", { endsInImpact: true }))).toEqual([7]);
+  it("sin descarga y pegado a un afinamiento: la racha entera sube lo mismo por semana", () => {
+    expect(subidas(mesocycleWeekPlan(5, "build", { sinDescarga: true }))).toEqual([4]);
+    expect(subidas(mesocycleWeekPlan(4, "peak", { endsInImpact: true }))).toEqual([4]);
   });
 
   it("la descarga sigue siendo factorDeDescarga × la media de su ciclo, sin depender de la subida", () => {
-    for (const subidaDelCiclo of [0, 0.07, 0.3]) {
-      const plan = mesocycleWeekPlan(4, "build", { subidaDelCiclo });
+    for (const subidaPorSemana of [0, 0.04, 0.15]) {
+      const plan = mesocycleWeekPlan(4, "build", { subidaPorSemana });
       expect(plan[3]!.hoursFactor).toBe(0.7);
     }
+  });
+
+  it("resolveWeekPlansByMicrocycle pasa la subida del plan a todos sus bloques", () => {
+    const mesos = [{ id: "m", phase: "build" as const }];
+    const micros = ["2026-10-19", "2026-10-26", "2026-11-02", "2026-11-09"].map((w, i) => ({ id: `w${i}`, mesocycle_id: "m", week_start: w }));
+    const rapida = resolveWeekPlansByMicrocycle(mesos, micros, { subidaPorSemana: 0.13 });
+    const f = (id: string) => rapida.get(id)!.hoursFactor;
+    expect(Math.round((f("w1") / f("w0") - 1) * 100)).toBe(13);
+    expect(resolveWeekPlansByMicrocycle(mesos, micros, { subidaPorSemana: null })).toEqual(resolveWeekPlansByMicrocycle(mesos, micros));
   });
 });
 

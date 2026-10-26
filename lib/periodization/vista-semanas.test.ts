@@ -37,9 +37,20 @@ describe("resumenDeLoHecho", () => {
   });
 
   it("sin actividad: el estado manda", () => {
-    expect(resumenDeLoHecho({ status: "completed", actual_tss: 49.6 })).toEqual({ tipo: "hecho", texto: "Hecho · 50 TSS" });
-    expect(resumenDeLoHecho({ status: "completed", actual_tss: null })).toEqual({ tipo: "hecho", texto: "Hecho" });
+    expect(resumenDeLoHecho({ status: "completed", actual_tss: 49.6 })).toEqual({ tipo: "marcado", texto: "50 TSS" });
+    expect(resumenDeLoHecho({ status: "completed", actual_tss: null })).toEqual({ tipo: "marcado", texto: "Hecho" });
     expect(resumenDeLoHecho({ status: "skipped" })).toEqual({ tipo: "saltado", texto: "Saltado" });
     expect(resumenDeLoHecho({ status: "planned" })).toBeNull();
+  });
+
+  it("marcada sin datos (Alejandro, 26-oct): la línea es lo planificado, distinta de la hecha", () => {
+    expect(resumenDeLoHecho({ status: "completed", actual_tss: null }, null, { duracionS: 3117, metros: 3200, tss: null })).toEqual({
+      tipo: "marcado",
+      texto: "51'57\" · 3,2 km",
+    });
+    // Si llega la actividad, manda la real.
+    expect(resumenDeLoHecho({ status: "completed" }, { moving_time_s: 1800, distance_m: null, tss: 20 }, { duracionS: 3117, metros: 3200, tss: null })?.tipo).toBe(
+      "hecho",
+    );
   });
 });

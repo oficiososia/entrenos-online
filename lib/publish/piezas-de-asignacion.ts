@@ -42,7 +42,7 @@ import type { AssignmentRow } from "@/lib/periodization/queries";
 import { isDisciplineCode } from "@/lib/workouts/codigos";
 import { lineasLimpias, type MarcoEditado } from "@/lib/workouts/marco-editado";
 import { principalConMarco } from "@/lib/workouts/marco-del-entreno";
-import { disciplinaDelLibre, partirLibre } from "@/lib/periodization/disciplina-del-libre";
+import { disciplinaDeUnLibre, partirLibre } from "@/lib/periodization/disciplina-del-libre";
 import { yaLlevaGomas } from "@/lib/publish/linea-de-gomas";
 
 /** Notaciones de las series de una pieza, en orden, indexadas por sesión. */
@@ -249,14 +249,33 @@ export function piezasConMarco(
  * siempre (`sessionToPlainText`).
  */
 function libreConMarco(assignment: AssignmentRow): EntrenoDeAsignacion | null {
-  const marco = assignment.marco_editado;
-  if (!marco || assignment.session) return null;
-  const texto = assignment.custom_description ?? "";
-  const disciplina = disciplinaDelLibre(texto);
+  if (!assignment.marco_editado) return null;
+  return entrenoDelLibre(assignment);
+}
+
+/**
+ * Un LIBRE de resistencia → sus piezas: con su marco aceptado, el camino C de
+ * arriba; sin marco, lo que él escribió (el cuerpo, sin la cabecera) como la
+ * principal, para que intervals.icu lo reciba con su deporte y, si el lector
+ * lo lee ENTERO, con sus pasos (la decisión de medir es de quien publica:
+ * `assignmentToIcuEvent`, `icu-payload.ts`).
+ *
+ * El deporte: el propio de la asignación o su cabecera (`disciplinaDeUnLibre`).
+ * `null` si no es un Libre, si es fuerza o si no hay cuerpo que escribir.
+ * Con la línea de gomas de los días de nado, como cualquier otro entreno.
+ */
+export function entrenoDelLibre(assignment: AssignmentRow, lineaPrevia?: string | null): EntrenoDeAsignacion | null {
+  if (assignment.session || assignment.workout) return null;
+  const disciplina = disciplinaDeUnLibre(assignment);
   if (!disciplina || !isDisciplineCode(disciplina)) return null;
+  const texto = assignment.custom_description ?? "";
   const { cabecera, cuerpo } = partirLibre(texto);
   const principal = cuerpo.trim();
   if (!principal) return null;
   const titulo = cabecera?.trim() || (principal.split("\n", 1)[0] ?? principal).trim().slice(0, 80);
-  return { titulo, discipline: disciplina, piezas: piezasConMarco(marco, principal, undefined, disciplina), sesionesUsadas: [] };
+  const marco = assignment.marco_editado;
+  const piezas: PiezaDelEntreno[] = marco
+    ? piezasConMarco(marco, principal, undefined, disciplina)
+    : [{ parte: "main", notacion: principal }];
+  return conLineaDeGomas({ titulo, discipline: disciplina, piezas, sesionesUsadas: [] }, lineaPrevia);
 }

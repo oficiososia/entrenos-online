@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { accesoDeLaFicha, pedirAcceso, textoDelAcceso, type ClienteFicha, type ClienteFunciones } from "./acceso-del-atleta";
+import {
+  accesoDeLaFicha,
+  pasoSinAlta,
+  pedirAcceso,
+  textoDelAcceso,
+  type ClienteFicha,
+  type ClienteFunciones,
+  type InvitacionDeLaFicha,
+} from "./acceso-del-atleta";
 
 const ID = "33333333-3333-4333-8333-333333333333";
 const cliente = (r: { data: unknown; error: unknown } | (() => never)) => {
@@ -58,44 +66,116 @@ describe("textoDelAcceso", () => {
   });
 });
 
-function ficha(o: { email?: string | null; altas?: unknown[]; estado?: string } = {}) {
+interface Datos {
+  email?: string | null;
+  userId?: string | null;
+  creadas?: unknown[];
+  estado?: string;
+  invitaciones?: unknown[];
+  llegadas?: unknown[];
+}
+
+function ficha(o: Datos = {}) {
   const invoke = vi.fn(async () => ({ data: { estado: o.estado ?? "sin_cuenta" }, error: null }));
+  const leidas: string[] = [];
+  const lista = (data: unknown[]) => {
+    const r = Promise.resolve({ data, error: null });
+    return Object.assign(r, { limit: async () => ({ data, error: null }) });
+  };
   const c = {
     functions: { invoke },
     from: (tabla: string) => ({
-      select: () => ({
-        eq: () => ({
-          maybeSingle: async () => ({
-            data: tabla === "athletes" ? { email: o.email === undefined ? "ana@ejemplo.test" : o.email } : null,
-            error: null,
+      select: () => {
+        leidas.push(tabla);
+        return {
+          eq: () => ({
+            maybeSingle: async () => ({
+              data: tabla === "athletes" ? { email: o.email === undefined ? "ana@ejemplo.test" : o.email, user_id: o.userId ?? null } : null,
+              error: null,
+            }),
+            eq: () => lista(tabla === "altas_pendientes" ? (o.creadas ?? [{ id: "a1" }]) : (o.invitaciones ?? [])),
           }),
-          eq: () => ({ limit: async () => ({ data: o.altas ?? [{ id: "a1" }], error: null }) }),
-        }),
-      }),
+          in: async () => ({ data: o.llegadas ?? [], error: null }),
+        };
+      },
     }),
   } as unknown as ClienteFicha;
-  return { c, invoke };
+  return { c, invoke, leidas };
 }
+
+const OPC = { altaDisponible: true, ahora: Date.parse("2026-10-26T12:00:00Z") };
+const INV = { id: "i1", codigo: "COD1", caduca_en: "2026-11-20T00:00:00Z", revocada_en: null, usada_en: null };
 
 describe("accesoDeLaFicha", () => {
   it("con email y alta creada pregunta a la función en modo «estado» (sin generar nada)", async () => {
     const f = ficha();
-    expect(await accesoDeLaFicha(f.c, ID)).toBe("sin_cuenta");
+    expect(await accesoDeLaFicha(f.c, ID, OPC)).toEqual({ paso: "acceso", estado: "sin_cuenta" });
     expect(f.invoke).toHaveBeenCalledWith("acceso-atleta", { body: { athleteId: ID, correo: "ana@ejemplo.test", accion: "estado" } });
-    expect(await accesoDeLaFicha(ficha({ estado: "sin_entrar" }).c, ID)).toBe("sin_entrar");
+    expect(await accesoDeLaFicha(ficha({ estado: "sin_entrar" }).c, ID, OPC)).toEqual({ paso: "acceso", estado: "sin_entrar" });
   });
 
   it("si ya entró, o la función no contesta bien, no se enseña nada", async () => {
-    expect(await accesoDeLaFicha(ficha({ estado: "dentro" }).c, ID)).toBeNull();
-    expect(await accesoDeLaFicha(ficha({ estado: "rara" }).c, ID)).toBeNull();
+    expect(await accesoDeLaFicha(ficha({ estado: "dentro" }).c, ID, OPC)).toBeNull();
+    expect(await accesoDeLaFicha(ficha({ estado: "rara" }).c, ID, OPC)).toBeNull();
   });
 
-  it("sin email o sin alta creada ni se llama a la función", async () => {
+  it("con alta creada pero sin email no se llama a la función", async () => {
     const sinEmail = ficha({ email: null });
-    expect(await accesoDeLaFicha(sinEmail.c, ID)).toBeNull();
+    expect(await accesoDeLaFicha(sinEmail.c, ID, OPC)).toBeNull();
     expect(sinEmail.invoke).not.toHaveBeenCalled();
-    const sinAlta = ficha({ altas: [] });
-    expect(await accesoDeLaFicha(sinAlta.c, ID)).toBeNull();
-    expect(sinAlta.invoke).not.toHaveBeenCalled();
+  });
+
+  it("sin alta creada (la creó el entrenador): mandar el enlace de su ficha, sin llamar a la función", async () => {
+    const f = ficha({ creadas: [] });
+    expect(await accesoDeLaFicha(f.c, ID, OPC)).toEqual({ paso: "mandar_ficha" });
+    expect(f.invoke).not.toHaveBeenCalled();
+    // Tampoco necesita email: lo trae el cuestionario.
+    expect(await accesoDeLaFicha(ficha({ creadas: [], email: null }).c, ID, OPC)).toEqual({ paso: "mandar_ficha" });
+  });
+
+  it("sin alta creada y con su enlace ya mandado: esperando, con EL MISMO código", async () => {
+    expect(await accesoDeLaFicha(ficha({ creadas: [], invitaciones: [INV] }).c, ID, OPC)).toEqual({
+      paso: "esperando_ficha",
+      codigo: "COD1",
+    });
+  });
+
+  it("si ya la envió: a verificar su alta", async () => {
+    const f = ficha({ creadas: [], invitaciones: [INV], llegadas: [{ id: "alta1", estado: "pendiente", invitacion_id: "i1" }] });
+    expect(await accesoDeLaFicha(f.c, ID, OPC)).toEqual({ paso: "por_verificar", altaId: "alta1" });
+  });
+
+  it("una ficha que ya tiene cuenta por otro camino no enseña nada", async () => {
+    const f = ficha({ creadas: [], userId: "u1" });
+    expect(await accesoDeLaFicha(f.c, ID, OPC)).toBeNull();
+    expect(f.leidas).not.toContain("alta_invitaciones");
+  });
+});
+
+describe("pasoSinAlta", () => {
+  const base = { conCuenta: false, altaDisponible: true, ahora: OPC.ahora };
+  const inv = (o: Partial<InvitacionDeLaFicha> = {}): InvitacionDeLaFicha => ({
+    codigo: "C",
+    caducaEn: "2026-11-20T00:00:00Z",
+    revocada: false,
+    usada: false,
+    altas: [],
+    ...o,
+  });
+
+  it("un enlace revocado, caducado, usado o ya con alta no vale: otro nuevo", () => {
+    for (const i of [inv({ revocada: true }), inv({ caducaEn: "2026-10-01T00:00:00Z" }), inv({ usada: true }), inv({ altas: [{ id: "x", estado: "descartado" }] })]) {
+      expect(pasoSinAlta({ ...base, invitaciones: [i] })).toEqual({ paso: "mandar_ficha" });
+    }
+  });
+
+  it("el alta pendiente manda sobre un enlace que aún vale", () => {
+    expect(
+      pasoSinAlta({ ...base, invitaciones: [inv({ codigo: "NUEVO" }), inv({ altas: [{ id: "p", estado: "pendiente" }] })] }),
+    ).toEqual({ paso: "por_verificar", altaId: "p" });
+  });
+
+  it("sin responsable de los datos no se ofrece mandar la ficha (no se recogen datos de salud)", () => {
+    expect(pasoSinAlta({ ...base, altaDisponible: false, invitaciones: [] })).toBeNull();
   });
 });

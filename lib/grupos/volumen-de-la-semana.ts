@@ -13,7 +13,7 @@
  *
  *     objetivo = lo puesto en el origen × horas(destino) / horas(origen)
  *
- * Así una CARGA tras otra CARGA sube lo que dice su rampa (+3,5 % en un 3+1),
+ * Así una CARGA tras otra CARGA sube lo que dice la rampa del plan (+4 % con la suya, `rampa-del-ciclo.ts`),
  * una IMPACTO un poco más, y una descarga baja al factor de su ciclo (×0,70 en
  * un 3+1), siempre desde SU semana y no desde el número absoluto del mapa.
  * Cuenta lo de resistencia (nado + bici + carrera), como la Foto: la fuerza va
@@ -74,7 +74,7 @@ export interface ParametrosDelVolumen {
 
 /**
  * ⚠️ PARÁMETROS DE DOCTRINA — propuesta inicial, A CALIBRAR POR EL ENTRENADOR.
- *   · tolerancia 3 %: por debajo, la diferencia es ruido (su rampa entera es +7 %).
+ *   · tolerancia 3 %: por debajo, la diferencia es ruido (un paso de su rampa es +4 %).
  *   · umbralDeSesion 0,6: una sesión de 45’ entra si faltan al menos 27’.
  *   · una sesión por semana: en la prueba ciega del 26-oct él añadió UNA (el
  *     quinto nado del martes).

@@ -46,3 +46,24 @@ export function medirNotacion(discipline: DisciplineCode): MedirNotacion {
     return pasos && pasos.length > 0 ? pasos : null;
   };
 }
+
+/**
+ * El `medir` ESTRICTO: pasos solo si el lector lee el texto ENTERO
+ * (`status: "parsed"`, la misma vara que `leerPrincipal` del marco,
+ * `lib/workouts/marco-del-entreno.ts`); si deja algo sin leer, `null`.
+ *
+ * Es el de un Libre sin marco al publicarlo (`icu-payload.ts`): ahí el texto
+ * es la sesión entera, y unos pasos a medias llegarían al reloj como si fueran
+ * todo el entreno. Mejor sin pasos —tipo, duración y su texto— que con pasos
+ * inventados por omisión.
+ */
+export function medirNotacionEntera(discipline: DisciplineCode): MedirNotacion {
+  return (notacion: string): Step[] | null => {
+    const texto = notacion.trim();
+    if (!texto) return null;
+    const parseado = parseWorkoutDescription(texto, discipline);
+    if (parseado.status !== "parsed") return null;
+    const pasos = parseado.structure?.steps;
+    return pasos && pasos.length > 0 ? pasos : null;
+  };
+}

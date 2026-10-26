@@ -34,6 +34,8 @@ import { leerLoPuestoDeAtletas } from "@/lib/periodization/carga-del-plan-querie
 import { leerEstructurasGuardadas } from "@/lib/periodization/mapa-temporada/estructura-guardada-queries";
 import { shiftIso } from "@/lib/periodization/utils";
 import { leerCorreccionesDeCarga } from "@/lib/actividades/metrics-sql";
+import { segunLoPlanificadoDeLasMarcadas } from "@/lib/actividades/hecho-del-dia";
+import { leerSesionesMarcadas } from "@/lib/actividades/hecho-del-dia-queries";
 import type { PeriodoCurva } from "./periodo-curva";
 import {
   hechoDeLasSemanas,
@@ -112,7 +114,7 @@ async function leerVolumenesOLanzar(
   hoy: string,
 ): Promise<LecturaDeVolumenes> {
   const ventana = ventanaDeVolumenes(periodo, agrupacion, hoy);
-  const [act, cor, plan] = await Promise.all([
+  const [act, cor, mar, plan] = await Promise.all([
     leerActividades(supabase, { athleteIds: [athleteId], desde: ventana.hecho.desde ?? undefined, hasta: ventana.hecho.hasta }),
     // TODAS las del atleta, sin ventana: una corrección cuenta en el día de su
     // SESIÓN y descarta la actividad emparejada, que puede caer en otro día
@@ -121,6 +123,8 @@ async function leerVolumenesOLanzar(
     // no en el PMC. Son pocas (las pone el entrenador a mano) y la lectura
     // pagina; `cargaDiaria` solo suma las de los días de las filas.
     leerCorreccionesDeCarga(supabase, [athleteId]),
+    // Lo marcado hecho sin actividad cuenta con lo planificado (`hecho-del-dia.ts`, caso (b)).
+    leerSesionesMarcadas(supabase, [athleteId], { desde: ventana.hecho.desde, hasta: ventana.hecho.hasta }),
     leerLoPuestoDelAtleta(supabase, athleteId, ventana.plan).catch((err: unknown) => ({
       ok: false as const,
       error: err instanceof Error ? err.message : "Error de lectura",
@@ -131,6 +135,10 @@ async function leerVolumenesOLanzar(
     console.error("[leerVolumenes] correcciones", cor.error);
     return { ok: false, error: cor.error };
   }
+  if (!mar.ok) {
+    console.error("[leerVolumenes] marcadas", mar.error);
+    return { ok: false, error: mar.error };
+  }
   if (!plan.ok) console.error("[leerVolumenes] plan", plan.error);
 
   return {
@@ -139,7 +147,7 @@ async function leerVolumenesOLanzar(
       periodo,
       agrupacion,
       hoy,
-      actividades: act.actividades,
+      actividades: [...act.actividades, ...segunLoPlanificadoDeLasMarcadas(mar.porAtleta.get(athleteId) ?? [], act.actividades)],
       correcciones: cor.porAtleta.get(athleteId) ?? [],
       asignaciones: plan.ok ? plan.asignaciones : null,
     }),
@@ -171,15 +179,18 @@ export async function leerLoHechoDeLasSemanas(
     const finDeLaUltima = shiftIso(orden[orden.length - 1]!, 6);
     const hasta = finDeLaUltima < hoy ? finDeLaUltima : hoy;
     if (desde > hoy) return { estado: "ok", porLunes: hechoDeLasSemanas({ lunes, hoy, actividades: [], correcciones: [] }) };
-    const [act, cor] = await Promise.all([
+    const [act, cor, mar] = await Promise.all([
       leerActividades(supabase, { athleteIds: [athleteId], desde, hasta }),
       leerCorreccionesDeCarga(supabase, [athleteId]),
+      leerSesionesMarcadas(supabase, [athleteId], { desde, hasta }),
     ]);
     if (!act.ok) return { estado: "error", mensaje: act.error };
     if (!cor.ok) return { estado: "error", mensaje: cor.error };
+    if (!mar.ok) return { estado: "error", mensaje: mar.error };
+    const actividades = [...act.actividades, ...segunLoPlanificadoDeLasMarcadas(mar.porAtleta.get(athleteId) ?? [], act.actividades)];
     return {
       estado: "ok",
-      porLunes: hechoDeLasSemanas({ lunes, hoy, actividades: act.actividades, correcciones: cor.porAtleta.get(athleteId) ?? [] }),
+      porLunes: hechoDeLasSemanas({ lunes, hoy, actividades, correcciones: cor.porAtleta.get(athleteId) ?? [] }),
     };
   } catch (err) {
     console.error("[leerLoHechoDeLasSemanas]", err);

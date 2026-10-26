@@ -6,6 +6,7 @@ import {
   incoherencias,
   piezasDe,
   respiracionProhibida,
+  apneaFueraDeSuForma,
   composicionPorNivel,
   REGLAS_DE_COMPOSICION_EN_SUAVE,
   materialesDe,
@@ -273,6 +274,17 @@ describe("respiracionProhibida — en suave, ni c7 ni apneas", () => {
     expect(respiracionProhibida("200Z1 RESP C7")).toBe(true);
     expect(respiracionProhibida("200z1 respc3/c5 + 6x50Z1 RESP C3")).toBe(false);
     expect(respetaSuSesion("4x100Z1 AL RESP C7", "4x100 AL")).toMatchObject({ ok: false, motivo: "respiracion" });
+  });
+});
+
+describe("apneaFueraDeSuForma — SUB OND sí cuenta como apnea, y él la usa corta (26-oct)", () => {
+  it("sus trozos de 25 m con su descanso valen; uno más largo o sin descanso, no; su «REC SUB» no es apnea", () => {
+    for (const t of [`4x25/20" AL OND SUB`, `8x25/30" SUB OND`, `6x50/10" AL 25 OND SUB - 25 Z1`, `8x50/10" BR pa tubo. 25 REC SUB - 25 PROG`, `8x50/10" 25PMD-25Z1`]) {
+      expect(apneaFueraDeSuForma(t), t).toBeNull();
+    }
+    expect(apneaFueraDeSuForma(`4x50/20" SUB OND`)).toMatch(/apnea de 50 m/);
+    expect(apneaFueraDeSuForma(`6x100/15" 50 OND SUB-50Z1`)).toMatch(/apnea de 50 m/);
+    expect(apneaFueraDeSuForma(`4x25 SUB OND`)).toMatch(/sin descanso/);
   });
 });
 
