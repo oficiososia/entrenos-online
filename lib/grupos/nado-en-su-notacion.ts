@@ -22,7 +22,7 @@
  *   · su material: metros con material ±`MATERIAL_TOLERANCIA` de los suyos,
  *     palas como mucho `PALAS_MAXIMO`;
  *   · de sus piezas (PROG, OND, M/BZ/ESP, DESC, REM…), al menos la mitad;
- *   · ni c7 ni apneas, ni respirar de lado con tubo (`alternativas-del-hueco.ts`);
+ *   · ni c7, ni apneas salvo las suyas (SUB OND corto con su descanso), ni respirar de lado con tubo (`alternativas-del-hueco.ts`);
  *   · el reparto de dentro de una repetición suma su dosis (`repartoQueNoCuadra`).
  *
  * ── POR NIVEL ───────────────────────────────────────────────────────────────
@@ -40,7 +40,7 @@ import type { Step } from "@/lib/workouts/structure";
 import { bloquesDeLaLinea, cicloDelBloque, repartoQueNoCuadra, rotacionesDe, type BloqueEnSuNotacion } from "@/lib/workouts/bloques-en-su-notacion";
 import { SWIM_MARK_PATTERNS, SWIM_PHRASES, SWIM_VARIADO_RE, SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
 
-import { formasParaElHueco, granoAlEscalar, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
+import { apneaFueraDeSuForma, formasParaElHueco, granoAlEscalar, incoherencias, piezasDe, respiracionProhibida, TROZO_CORTO_M, zonaConMasVolumen, type FuncionDelNado } from "./alternativas-del-hueco";
 import { TOLERANCIA_DE_VOLUMEN } from "./variedad-del-nado";
 
 /* -------------------------------------------------------------------------- */
@@ -278,12 +278,12 @@ export function palabrasFueraDeSuGlosario(texto: string): string[] {
 
 /**
  * ⚠️ PARÁMETRO — siglas que están en el glosario pero cuyo significado NO está
- * confirmado (el juicio del 26-oct: «VML» aparece en sus textos dentro de
- * series —«100RESPC5/100VML», «4x150/15" AL VML»— y no sabemos qué es; el
- * glosario la traduce como «virajes muy largos» sin dictado con fecha). No se
- * ponen en lo generado hasta que él lo diga.
+ * confirmado: no se ponen en lo generado hasta que él lo diga. Vacío desde el
+ * 26-oct-2026: «VML» estaba aquí (aparecía en sus series —«100RESPC5/100VML»,
+ * «4x150/15" AL VML»— sin dictado con fecha) y él lo confirmó, «vml es virajes
+ * muy largos».
  */
-export const CODIGOS_SIN_CONFIRMAR: readonly string[] = ["VML"];
+export const CODIGOS_SIN_CONFIRMAR: readonly string[] = [];
 
 /* -------------------------------------------------------------------------- */
 /* Comprobar                                                                    */
@@ -339,6 +339,8 @@ export function comprobarEnSuNotacion(
     }
   }
   if (respiracionProhibida(texto)) motivos.push("pide respirar cada 7 o apneas");
+  const apnea = apneaFueraDeSuForma(texto);
+  if (apnea) motivos.push(apnea);
   // El reparto de dentro de una repetición suma su dosis (o un divisor): «1- 25 REM-25 Z1 1- 50 Z1» en 100, no.
   for (const r of repartoQueNoCuadra(texto)) motivos.push(`el reparto no cuadra: ${r}`);
   motivos.push(...incoherencias(texto));

@@ -34,6 +34,7 @@ import {
 } from "@/lib/library/pedido/marco";
 import { leerPedido } from "@/lib/library/pedido/leer-pedido";
 import { medirPrincipal } from "@/lib/library/pedido/verificar";
+import { bloquesDeLaLinea } from "@/lib/workouts/bloques-en-su-notacion";
 import { summarizeWorkload } from "@/lib/workouts/progression";
 import type { SwimEquipment } from "@/lib/workouts/structure";
 import { SWIM_VOCAB } from "@/lib/workouts/vocabulario-natacion";
@@ -338,6 +339,40 @@ export function respiracionProhibida(texto: string): boolean {
   // «sin C7» o «nada de C7» lo nombran para prohibirlo: no cuenta.
   const limpio = texto.replace(/\b(?:sin|nada de|ni)\s+C\s?7\b/gi, "");
   return /\bC\s?7\b|respir\w*[^+]{0,40}?\b(?:3-5-)?7\b|apnea|hip[oó]xic/i.test(limpio);
+}
+
+/**
+ * ⚠️ PARÁMETRO DE DOCTRINA — el trozo más largo de su apnea (m). `SUB OND`
+ * (subacuático ondulatorio) SÍ cuenta como apnea (él, 26-oct-2026: «sub ond es
+ * subacuático ondulatorio y sí cuenta para apnea»), y él la usa: en los 345
+ * nados de Adarraga hasta el 26-oct hay 40 bloques con SUB, y el trozo bajo el
+ * agua es de 25 m en todos menos uno («4x50 SUB», sin descanso escrito):
+ * «8x25/30" SUB OND», «4x25/20" AL OND SUB», «6x50/10" AL 25 OND SUB - 25 Z1».
+ */
+export const SUB_TROZO_MAXIMO_M = 25;
+
+/**
+ * Una apnea fuera de SU forma (null = no hay, o es la suya): un trozo SUB más
+ * largo que `SUB_TROZO_MAXIMO_M`, o un bloque con SUB sin descanso escrito. Su
+ * «REC SUB» (recobro bajo el agua) no es apnea. La prosa («apnea»,
+ * «hipóxico») la tumba `respiracionProhibida`. PURA.
+ */
+export function apneaFueraDeSuForma(texto: string): string | null {
+  for (const linea of texto.split(/\r?\n/)) {
+    for (const parte of linea.split(/-{3,}/)) {
+      for (const b of bloquesDeLaLinea(parte)) {
+        const contenido = b.contenido.replace(/\bREC\s*SUB\b/gi, " ");
+        if (!/\bSUB\b/i.test(contenido)) continue;
+        const trozo = parte.slice(b.desde, b.hasta).trim();
+        // El trozo bajo el agua: «25 SUB», «25OND SUB», «25 SUB OND»; si no lleva metros, la repetición entera.
+        const pegado = /(?<![\d.,])(\d{2,3})\s*(?:OND\s*)?SUB\b/i.exec(contenido);
+        const metros = pegado ? Number(pegado[1]) : b.dosis;
+        if (metros > SUB_TROZO_MAXIMO_M) return `una apnea de ${metros} m («${trozo}»); las suyas son de ${SUB_TROZO_MAXIMO_M} m como mucho`;
+        if (!/^\s*\/\s*\d/.test(b.contenido) && !/\br\s*=?\s*\d/i.test(b.contenido)) return `una apnea sin descanso escrito («${trozo}»)`;
+      }
+    }
+  }
+  return null;
 }
 
 /**
@@ -702,8 +737,8 @@ export const REGLAS_DE_COMPOSICION_EN_SUAVE: ReadonlyArray<{ regla: string; fuen
     fuente: "Chollet, Chalies y Chatard 2000 [F]",
   },
   {
-    regla: "Respiración: c3 sí, c5 alguna vez; c7 y apneas no.",
-    fuente: "Woorons 2014 y 2016 [M]; declaración conjunta Cruz Roja-USA Swimming-YMCA 2022 [O]",
+    regla: "Respiración: c3 sí, c5 alguna vez; c7 no. La apnea, solo como él la escribe: trozos cortos de SUB OND (25 m) con su descanso.",
+    fuente: "Woorons 2014 y 2016 [M]; declaración conjunta Cruz Roja-USA Swimming-YMCA 2022 [O]; su doctrina (SUB OND cuenta como apnea, 26-oct-2026)",
   },
   {
     regla: "Con material, el esfuerzo manda y no el ritmo: el «PROG» o el progresivo siempre DENTRO de Z1.",
