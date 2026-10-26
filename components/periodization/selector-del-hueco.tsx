@@ -458,6 +458,7 @@ function DetalleDelPeldano({
         type="button"
         className="min-h-11 self-start"
         disabled={aPoner == null || pendiente}
+        data-ayuda="hueco-poner"
         onClick={() =>
           startTransition(async () => {
             if (aPoner) await alPoner(aPoner.workout_id);

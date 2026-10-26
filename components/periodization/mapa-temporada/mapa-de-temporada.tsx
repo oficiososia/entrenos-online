@@ -560,12 +560,12 @@ export function MapaDeTemporada({
             </Button>
           ) : null}
           {modo === "borrador" ? (
-            <Button onClick={() => setDialogo("crear")} disabled={errores.length > 0}>
+            <Button className="pointer-coarse:min-h-11" onClick={() => setDialogo("crear")} disabled={errores.length > 0} data-ayuda="mapa-crear">
               <CalendarRange aria-hidden="true" />
               Crear el plan…
             </Button>
           ) : sucio ? (
-            <Button onClick={() => setDialogo("guardar")} disabled={errores.length > 0}>
+            <Button className="pointer-coarse:min-h-11" onClick={() => setDialogo("guardar")} disabled={errores.length > 0} data-ayuda="mapa-guardar">
               <Save aria-hidden="true" />
               Guardar cambios…
             </Button>
@@ -630,12 +630,14 @@ export function MapaDeTemporada({
         <section aria-label="Inicio y fin" className="grid gap-3 rounded-lg border border-border bg-card p-3 lg:grid-cols-[1fr_1fr_auto]">
           <Limite
             titulo="Empieza"
+            ayuda="mapa-desde"
             valor={borrador.inicio}
             texto={`lunes ${formatShortDate(borrador.inicio)}`}
             onFecha={(f) => aplicar(cambiarInicio(borrador, f))}
           />
           <Limite
             titulo="Hasta"
+            ayuda="mapa-hasta"
             valor={fin}
             texto={`domingo ${formatShortDate(fin)} · ${semanasTotales(borrador)} semanas`}
             onFecha={(f) => aplicar(cambiarFin(borrador, f))}
@@ -830,23 +832,26 @@ function MiniSemanaAbierta({
 
 function Limite({
   titulo,
+  ayuda,
   valor,
   texto,
   onFecha,
 }: {
   titulo: string;
+  /** Su `data-ayuda` (`lib/ayuda/`). */
+  ayuda?: string;
   valor: string;
   texto: string;
   onFecha: (fecha: string) => void;
 }) {
   return (
     <div className="flex min-w-0 flex-wrap items-end gap-2">
-      <label className="flex flex-col gap-1 text-sm">
+      <label className="flex flex-col gap-1 text-sm" data-ayuda={ayuda}>
         <span className="font-medium">{titulo}</span>
         <Input
           type="date"
           value={valor}
-          className="w-44"
+          className="w-44 pointer-coarse:h-11"
           onChange={(e) => {
             if (/^\d{4}-\d{2}-\d{2}$/.test(e.target.value)) onFecha(e.target.value);
           }}

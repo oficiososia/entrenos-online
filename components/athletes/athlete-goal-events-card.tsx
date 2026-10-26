@@ -191,7 +191,9 @@ export function AthleteGoalEventsCard({
           <Button
             variant="outline"
             size="sm"
+            className="pointer-coarse:min-h-11"
             onClick={() => setOpenForm({ mode: "create" })}
+            data-ayuda="carrera-anadir"
           >
             <Plus aria-hidden="true" />
             Añadir evento
@@ -476,6 +478,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
             <Label htmlFor="goal-event-name">Nombre</Label>
             <Input
               id="goal-event-name"
+              data-ayuda="carrera-nombre"
               name="name"
               type="text"
               required
@@ -491,6 +494,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
               <Label htmlFor="goal-event-date">Fecha</Label>
               <Input
                 id="goal-event-date"
+                data-ayuda="carrera-fecha"
                 name="event_date"
                 type="date"
                 required
@@ -575,6 +579,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
               className="flex flex-wrap gap-2"
               role="radiogroup"
               aria-label="Prioridad"
+              data-ayuda="carrera-prioridad"
             >
               {PRIORITIES.map((p) => {
                 const selected = priority === p;
@@ -693,7 +698,7 @@ function GoalEventDialog({ athleteId, otrosAtletas = [], acciones, aviso, state,
             >
               Cancelar
             </Button>
-            <Button type="submit" disabled={isPending}>
+            <Button type="submit" className="pointer-coarse:min-h-11" disabled={isPending} data-ayuda="carrera-guardar">
               {isPending ? (
                 <>
                   <Loader2

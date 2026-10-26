@@ -33,6 +33,7 @@ export function LibraryNewCta() {
           <Button
             aria-haspopup="menu"
             aria-label="Crear nuevo elemento de biblioteca"
+            data-ayuda="biblioteca-nuevo"
             className="flex items-center gap-1.5"
           />
         }
@@ -60,7 +61,7 @@ export function LibraryNewCta() {
           <Dumbbell className="h-4 w-4" aria-hidden="true" />
           Sesión
         </DropdownMenuItem>
-        <DropdownMenuItem render={<Link href="/library/new?kind=import_tp" />}>
+        <DropdownMenuItem render={<Link href="/library/new?kind=import_tp" />} className="pointer-coarse:min-h-11" data-ayuda="biblioteca-importar-tp">
           <Download className="h-4 w-4" aria-hidden="true" />
           Importar de TrainingPeaks
         </DropdownMenuItem>

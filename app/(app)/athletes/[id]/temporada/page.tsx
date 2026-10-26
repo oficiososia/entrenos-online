@@ -158,6 +158,7 @@ export default async function TemporadaDelAtletaPage({
                 etiqueta: v === "mapa" ? "Mapa" : "Foto",
                 href: hrefDeVistaDelAtleta(id, planAbierto.id, v),
                 actual: vista === v,
+                ayuda: v === "foto" ? "temporada-foto" : "temporada-mapa",
               }))}
             />
           ) : null}
@@ -203,7 +204,9 @@ export default async function TemporadaDelAtletaPage({
         </div>
       ) : foto ? (
         <>
-          <FotoDelPlanSoloLectura leida={foto} />
+          <div data-ayuda="foto-tabla">
+            <FotoDelPlanSoloLectura leida={foto} />
+          </div>
           {analisis?.estado === "error" ? (
             <div role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
               <p className="font-medium text-destructive">No se pudieron leer las progresiones del plan</p>

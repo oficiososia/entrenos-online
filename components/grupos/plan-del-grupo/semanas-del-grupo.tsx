@@ -462,6 +462,7 @@ function TarjetaDeHueco({
           }
         }}
         aria-label={`Ver el entreno: ${t.texto.slice(0, 80)}`}
+        data-ayuda="hueco-tarjeta"
         className={cn("flex min-w-0 flex-col gap-1 focus-visible:outline-none", t.noLeLlega && "line-through")}
       >
         <WorkoutCardBody

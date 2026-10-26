@@ -413,7 +413,8 @@ export function MicrocycleGrid({
               <PublishWeekButton
                 periodizationId={periodizationId}
                 microcycleId={microcycle.id}
-                className={BOTON_DE_SEMANA}
+                className={cn(BOTON_DE_SEMANA, "pointer-coarse:min-h-11")}
+                ayuda="semana-al-reloj"
               />
               <ZwoExportButton
                 type="microcycle"

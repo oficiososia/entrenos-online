@@ -18,7 +18,7 @@ export function ConmutadorDeEnlaces({
   className,
   etiqueta = "Vista",
 }: {
-  opciones: ReadonlyArray<{ clave: string; etiqueta: string; href: string; actual: boolean }>;
+  opciones: ReadonlyArray<{ clave: string; etiqueta: string; href: string; actual: boolean; ayuda?: string }>;
   className?: string;
   /** El nombre accesible del grupo de enlaces. */
   etiqueta?: string;
@@ -30,6 +30,7 @@ export function ConmutadorDeEnlaces({
           key={o.clave}
           href={o.href}
           aria-current={o.actual ? "page" : undefined}
+          data-ayuda={o.ayuda}
           className={cn(
             "inline-flex h-11 shrink-0 items-center rounded-md px-4 text-sm font-medium transition-colors",
             o.actual ? "bg-background text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground",

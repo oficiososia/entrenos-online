@@ -16,6 +16,13 @@ import { useSearchParams, useSelectedLayoutSegment } from "next/navigation";
 import { ConmutadorDeEnlaces } from "@/components/ui/conmutador-de-enlaces";
 import { PESTANAS_DE_LA_FICHA, hrefDePestana, pestanaActiva } from "@/lib/athletes/pestanas-de-la-ficha";
 
+/** Las pestañas que señala algún paso a paso de ayuda (`lib/ayuda/`). */
+const AYUDA: Partial<Record<string, string>> = {
+  carreras: "pestana-carreras",
+  temporada: "pestana-temporada",
+  actividades: "pestana-actividades",
+};
+
 export function PestanasDeLaFicha({ athleteId }: { athleteId: string }) {
   const segmento = useSelectedLayoutSegment();
   const tab = useSearchParams().get("tab");
@@ -29,6 +36,7 @@ export function PestanasDeLaFicha({ athleteId }: { athleteId: string }) {
         etiqueta: p.etiqueta,
         href: hrefDePestana(athleteId, p.clave),
         actual: activa === p.clave,
+        ayuda: AYUDA[p.clave],
       }))}
     />
   );

@@ -369,7 +369,7 @@ export function PideUnEntreno({
 
   return (
     <div className={cn("flex flex-col gap-2", className)}>
-      <form onSubmit={buscar} className="flex items-center gap-2">
+      <form onSubmit={buscar} className="flex items-center gap-2" data-ayuda="hueco-pide">
         <Input
           value={texto}
           onChange={(e) => setTexto(e.target.value)}
@@ -683,7 +683,7 @@ function FilaEncontrada({
               )}
               {onPoner ? (
                 <div className="flex flex-wrap gap-2">
-                  <Button type="button" className="min-h-11" onClick={poner} disabled={poniendo || avisos.length > 0}>
+                  <Button type="button" className="min-h-11" onClick={poner} disabled={poniendo || avisos.length > 0} data-ayuda="hueco-poner">
                     {poniendo ? <Loader2 className="size-4 animate-spin" /> : null}
                     Poner
                   </Button>
@@ -1076,7 +1076,7 @@ function FilaPropuesta({
               <div className="flex flex-wrap gap-2">
                 {guardado ? (
                   onPoner ? (
-                    <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando || avisosDeLaSesion.length > 0}>
+                    <Button type="button" className="min-h-11" onClick={poner} disabled={trabajando || avisosDeLaSesion.length > 0} data-ayuda="hueco-poner">
                       Poner
                     </Button>
                   ) : null

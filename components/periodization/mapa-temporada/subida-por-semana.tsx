@@ -57,7 +57,7 @@ export function SubidaPorSemana({
   }
 
   return (
-    <div role="group" aria-label="Subida por semana de carga" className="flex flex-wrap items-center gap-1.5 text-xs">
+    <div role="group" aria-label="Subida por semana de carga" data-ayuda="mapa-subida" className="flex flex-wrap items-center gap-1.5 text-xs">
       <span className="mr-1 font-medium uppercase tracking-wider text-foreground/70">Subida</span>
       <div role="radiogroup" aria-label="Ritmo de subida" className="flex items-center gap-1.5">
         {ORDEN.map((r) => {

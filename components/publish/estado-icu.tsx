@@ -74,7 +74,11 @@ export function usePonerEstadoIcu(): ((s: EstadosPorSesion) => void) | null {
 /** El resumen de la semana, debajo de sus botones. */
 export function ResumenIcu() {
   const resumen = React.useContext(Contexto)?.resumen;
-  return resumen ? <p className="text-[11px] text-muted-foreground">{resumen}</p> : null;
+  return resumen ? (
+    <p className="text-[11px] text-muted-foreground" data-ayuda="semana-estado-icu">
+      {resumen}
+    </p>
+  ) : null;
 }
 
 const ESTILO = {

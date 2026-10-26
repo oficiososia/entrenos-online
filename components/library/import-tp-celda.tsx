@@ -193,7 +193,10 @@ export function ImportTpCelda() {
         <div className="flex flex-wrap items-center gap-3">
           {/* Un `label` de verdad, no un `Button`: aquí lo que abre el selector
               del sistema es el `<input type="file">` que va dentro. */}
-          <label className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11 hover:bg-muted focus-within:ring-2 focus-within:ring-ring">
+          <label
+            data-ayuda="importar-tp-fichero"
+            className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-border px-4 py-2 text-sm font-medium transition-colors pointer-coarse:min-h-11 hover:bg-muted focus-within:ring-2 focus-within:ring-ring"
+          >
             <FileUp aria-hidden="true" className="size-4" />
             Elegir el ZIP o el CSV
             <input type="file" accept=".zip,.csv,text/csv" className="sr-only" onChange={onFichero} />
@@ -223,7 +226,13 @@ export function ImportTpCelda() {
         />
 
         <div>
-          <Button type="button" onClick={() => void mirar(sufijos)} disabled={mirando || !texto.trim()}>
+          <Button
+            type="button"
+            className="pointer-coarse:min-h-11"
+            onClick={() => void mirar(sufijos)}
+            disabled={mirando || !texto.trim()}
+            data-ayuda="importar-tp-mirar"
+          >
             {mirando ? (
               <Loader2 aria-hidden="true" className="size-4 animate-spin" />
             ) : (
@@ -374,7 +383,13 @@ export function ImportTpCelda() {
                 )}
               </p>
 
-              <Button type="button" disabled={aEscribir === 0 || escribiendo} onClick={() => setConfirmando(true)}>
+              <Button
+                type="button"
+                className="pointer-coarse:min-h-11"
+                disabled={aEscribir === 0 || escribiendo}
+                onClick={() => setConfirmando(true)}
+                data-ayuda="importar-tp-escribir"
+              >
                 {escribiendo ? <Loader2 aria-hidden="true" className="size-4 animate-spin" /> : null}
                 Escribir en la biblioteca
               </Button>
@@ -423,6 +438,7 @@ export function ImportTpCelda() {
             <AlertDialogCancel disabled={escribiendo}>Cancelar</AlertDialogCancel>
             <AlertDialogAction
               disabled={escribiendo}
+              data-ayuda="importar-tp-confirmar"
               onClick={(e) => {
                 e.preventDefault();
                 void escribir();

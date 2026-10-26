@@ -151,6 +151,7 @@ export function MarcoDelDia({
           type="button"
           onClick={onAnadir}
           aria-label={`Añadir sesión el ${date}`}
+          data-ayuda="semana-anadir"
           aria-expanded={abierto}
           className={cn(
             "mt-auto flex items-center justify-center gap-1 rounded border border-dashed border-border py-1 pointer-coarse:min-h-11 text-xs text-muted-foreground transition-colors hover:border-primary hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

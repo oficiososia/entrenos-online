@@ -26,6 +26,8 @@ interface PublishWeekButtonProps {
   variant?: React.ComponentProps<typeof Button>["variant"];
   size?: React.ComponentProps<typeof Button>["size"];
   className?: string;
+  /** Su `data-ayuda`, si un paso a paso lo señala (`lib/ayuda/`). */
+  ayuda?: string;
 }
 
 export function PublishWeekButton({
@@ -35,6 +37,7 @@ export function PublishWeekButton({
   variant = "ghost",
   size = "sm",
   className,
+  ayuda,
 }: PublishWeekButtonProps) {
   const [pending, startTransition] = React.useTransition();
   // El estado de cada sesión que devuelve la publicación, a sus tarjetas.
@@ -60,6 +63,7 @@ export function PublishWeekButton({
       className={className}
       onClick={handleClick}
       disabled={pending}
+      data-ayuda={ayuda}
     >
       <Watch aria-hidden="true" />
       {pending ? "Publicando…" : label}
