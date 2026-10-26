@@ -24,6 +24,7 @@ import { CabeceraDelGrupo, PestanaCarreras, PestanaGrupo, type CarreraDeSubgrupo
 import { GrupoPestanas } from "@/components/grupos/grupo-pestanas";
 import { pestanaInicial } from "@/lib/grupos/pestanas";
 import { PlanDelGrupo } from "@/components/grupos/plan-del-grupo/plan-del-grupo";
+import { TraerAlAbrir } from "@/components/intervals/traer-al-momento";
 import {
   antesDeDeshacerCreacionAction,
   crearPlanDelGrupoAction,
@@ -166,6 +167,9 @@ export default async function GrupoPage({
   return (
     <div className="mx-auto flex w-full min-w-0 max-w-screen-2xl flex-col gap-3 px-4 py-4 sm:px-6">
       {volver}
+      {/* Lo entrenado por sus atletas desde el cron, en segundo plano: la semana
+          del grupo pasa sola a «hecho». Sin emparejar a nadie (eso, en su ficha). */}
+      <TraerAlAbrir athleteIds={res.miembros.map((m) => m.athleteId)} emparejar={false} />
       <GrupoPestanas
         porDefecto={porDefecto}
         cabecera={<CabeceraDelGrupo grupo={grupo} atletas={res.miembros.length} />}

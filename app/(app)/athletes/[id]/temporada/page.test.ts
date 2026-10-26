@@ -55,6 +55,8 @@ vi.mock("@/components/periodization/methodology-compliance-panel", () => ({ Meth
 vi.mock("@/components/periodization/periodization-proposals-panel", () => ({ PeriodizationProposalsPanel: () => null }));
 vi.mock("@/components/periodization/mas-del-plan", () => ({ MasDelPlan: () => null }));
 vi.mock("@/components/export/export-buttons", () => ({ ZwoExportButton: () => null, CsvExportButton: () => null }));
+vi.mock("@/lib/athletes/queries", () => ({ fetchAthleteById: async () => ({ intervals_icu_athlete_id: null }) }));
+vi.mock("@/components/intervals/traer-al-momento", () => ({ BotonTraer: () => null }));
 
 import TemporadaDelAtletaPage from "./page";
 import { MapaDelAtleta } from "@/components/periodization/mapa-temporada/mapa-del-atleta";

@@ -20,6 +20,7 @@ import { athleteAppUrl } from "@/lib/intervals/oauth";
 import { PestanasDeLaFicha } from "@/components/athletes/pestanas-de-la-ficha";
 import { GrupoChip } from "@/components/grupos/grupo-chip";
 import { Skeleton } from "@/components/ui/skeleton";
+import { TraerAlAbrir } from "@/components/intervals/traer-al-momento";
 
 const UUID = /^[0-9a-f-]{36}$/i;
 
@@ -89,6 +90,9 @@ async function CabeceraDeLaFicha({ params }: { params: Promise<{ id: string }> }
   return (
     <>
       <BannerDeLesion athleteId={athlete.id} />
+      {/* Emparejado con intervals.icu: lo que haya entrenado desde el cron se
+          trae en segundo plano al abrir su ficha (y su plan, que es una pestaña). */}
+      {athlete.intervals_icu_athlete_id?.trim() ? <TraerAlAbrir athleteIds={[athlete.id]} /> : null}
       {/* Mientras no haya entrado nunca en su app: el paso que le falta (su
           ficha, verificarla o su enlace de acceso). No bloquea la ficha. */}
       <React.Suspense fallback={null}>
