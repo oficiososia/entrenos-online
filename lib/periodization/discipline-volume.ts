@@ -889,7 +889,7 @@ export interface LongSessionInput {
   weekly_discipline_hours?: number | null;
   /** Sesiones semanales de la disciplina (reserva hueco para las no-largas). Default 3. */
   weekly_sessions?: number | null;
-  /** Factor de rampa intra-bloque (WeekPlan.hoursFactor: rampa de rampa-del-ciclo.ts, +7 % en el ciclo, → REC de factor-de-descarga.ts, 0.70 en un 3+1). Default 1. */
+  /** Factor de rampa intra-bloque (WeekPlan.hoursFactor: rampa de rampa-del-ciclo.ts, +4 % por semana de carga con la suya, → REC de factor-de-descarga.ts, 0.70 en un 3+1). Default 1. */
   micro_type_factor?: number | null;
 }
 

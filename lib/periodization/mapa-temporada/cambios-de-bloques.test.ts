@@ -1,7 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { shiftIso } from "@/lib/periodization/utils";
-import { alternarSemana, dividirBloque, moverLimite, ponerCasilla, cambiarFin, unirConSiguiente, type BorradorDelMapa } from "./borrador";
+import {
+  alternarSemana,
+  dividirBloque,
+  moverLimite,
+  ponerCasilla,
+  ponerSubidaPorSemana,
+  cambiarFin,
+  unirConSiguiente,
+  type BorradorDelMapa,
+} from "./borrador";
 import { borradorDesdeGuardado, planificarCambios, tiposDeSemanaDelBorrador, type EstructuraGuardada } from "./cambios-de-bloques";
 import { esSemanaDeDescarga } from "./descargas";
 
@@ -48,6 +57,35 @@ describe("del plan guardado al borrador", () => {
     const c = planificarCambios(g, borradorDesdeGuardado(g), null);
     expect(c.sinCambios).toBe(true);
     expect(c.frases).toEqual([]);
+  });
+});
+
+describe("la subida por semana de carga del plan (26-oct-2026)", () => {
+  it("del guardado al borrador y vuelta: la del plan viaja; sin ella no aparece la clave", () => {
+    expect(borradorDesdeGuardado(guardado())).not.toHaveProperty("subida_por_semana");
+    expect(borradorDesdeGuardado({ ...guardado(), subida_por_semana: 0.065 }).subida_por_semana).toBe(0.065);
+  });
+
+  it("ponerla: redondeada, null la quita, fuera de 0-15 % no vale, la misma devuelve el mismo borrador", () => {
+    const b = borradorDesdeGuardado(guardado());
+    expect(ok(ponerSubidaPorSemana(b, 0.13000001)).subida_por_semana).toBe(0.13);
+    expect(ok(ponerSubidaPorSemana(ok(ponerSubidaPorSemana(b, 0.13)), null))).not.toHaveProperty("subida_por_semana");
+    expect(ponerSubidaPorSemana(b, 0.2).ok).toBe(false);
+    expect(ponerSubidaPorSemana(b, -0.01).ok).toBe(false);
+    expect(ok(ponerSubidaPorSemana(b, null))).toBe(b);
+  });
+
+  it("cambiarla es un cambio del plan (con su frase) que no toca ningún tipo de semana", () => {
+    const g = guardado();
+    const c = planificarCambios(g, ok(ponerSubidaPorSemana(borradorDesdeGuardado(g), 0.065)), 3);
+    expect(c.subidaPorSemana).toEqual({ valor: 0.065 });
+    expect(c.frases).toEqual(["Subida por semana de carga: la tuya (4 %) → 6,5 %."]);
+    expect(c.tiposDeSemana).toEqual(planificarCambios(g, borradorDesdeGuardado(g), 3).tiposDeSemana);
+    expect(c.sinCambios).toBe(false);
+    const vuelta = planificarCambios({ ...g, subida_por_semana: 0.065 }, borradorDesdeGuardado(g), 3);
+    expect(vuelta.subidaPorSemana).toEqual({ valor: null });
+    const igual = planificarCambios({ ...g, subida_por_semana: 0.065 }, borradorDesdeGuardado({ ...g, subida_por_semana: 0.065 }), 3);
+    expect(igual.subidaPorSemana).toBeUndefined();
   });
 });
 

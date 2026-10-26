@@ -294,6 +294,7 @@ export function entradaDelMapa(args: {
     horas_semana_referencia: atleta ? atleta.horas : args.grupo.horas,
     horas_maximas_semana: atleta ? atleta.horasMaximas : (args.grupo.horasMaximas ?? null),
     ciclo_semanas_de_carga: atleta ? atleta.ciclo : args.grupo.ciclo,
+    subida_por_semana: borrador.subida_por_semana ?? null,
     ctl_inicial: atleta ? atleta.ctl : (args.grupo.forma?.ctl ?? null),
     ancla: atleta ? (atleta.forma ?? null) : (args.grupo.forma ?? null),
     carga_colocada: atleta ? (atleta.colocada ?? null) : (args.grupo.colocada ?? null),

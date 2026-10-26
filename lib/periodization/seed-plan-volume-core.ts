@@ -61,6 +61,7 @@ import { MICROCYCLE_TYPE_FACTORS } from "./microcycle-type-factors";
 import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
+import { leerSubidaDelPlan } from "./subida-del-plan-queries";
 import { leerHorasAMano } from "./horas-a-mano-queries";
 import { horasALaSemana } from "./horas-a-mano";
 import { selectPlanTargetEvent } from "./resolve-target-event";
@@ -560,7 +561,7 @@ export async function seedPlanVolumeCore(
   }
 
   // RAMPA PROGRESIVA intra-mesociclo: factor de HORAS por semana según su
-  // posición en el bloque (cargas +7 % de la primera a la última, rampa-del-ciclo.ts → 0.70 (REC de un 3+1)),
+  // posición en el bloque (cargas +4 % por semana con la suya, la subida del plan, rampa-del-ciclo.ts → 0.70 (REC de un 3+1)),
   // re-anclado a media(no-deload)=1.0 para preservar el presupuesto. Reemplaza
   // el factor plano por tipo que hacía que todas las semanas de carga salieran
   // idénticas. Fuente: mesocycle-progression.ts (forma [heuristica]; onda>plano
@@ -568,11 +569,15 @@ export async function seedPlanVolumeCore(
   // factor-de-descarga.ts, con el ajuste del entrenador por bloque
   // (`mesocycles.deload_factor`, fail-soft sin su migración).
   const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
-  const mesosConFactor = await conFactoresDeDescarga(supabase, mesoRows);
+  const [mesosConFactor, subidaDelPlan] = await Promise.all([
+    conFactoresDeDescarga(supabase, mesoRows),
+    // La subida por semana de carga del plan (o de su plan de grupo); fail-soft.
+    leerSubidaDelPlan(supabase, periodizationId),
+  ]);
   const weekPlans = resolveWeekPlansByMicrocycle(
     mesosConFactor.map((m) => ({ id: m.id, phase: phaseByMeso.get(m.id) ?? "base", factorDescarga: m.factorDescarga })),
     microRows,
-    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
+    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null, subidaPorSemana: subidaDelPlan },
   );
   // HORAS A MANO de una semana suelta (la celda «Horas» del mapa de temporada,
   // `microcycles.planned_hours_override`): mandan sobre lo calculado.

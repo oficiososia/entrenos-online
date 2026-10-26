@@ -487,12 +487,18 @@ describe("compatibilidad: una casilla con solo la fase da EXACTAMENTE lo de ante
   // 44,6 → 44,9 · 390,5 → 389,9 h); cambia el reparto entre las semanas de
   // carga de cada ciclo, y con él TSS, CTL/ATL/TSB y sus avisos. `factor_larga`
   // (la larga por semana, misma fecha) no estaba en la huella: se quita.
+  // Rehechas el 26-oct-2026 por la subida POR SEMANA de carga (su +4 % medido,
+  // rampa-del-ciclo.ts; antes +7 % de la primera a la última de cada racha):
+  // los TIPOS no dependen de la subida (lo prueba «la subida del plan no
+  // cambia ningún tipo ni las horas medias del bloque», abajo); cambia el
+  // reparto entre las cargas (más en los 4+1 y las rachas largas, menos en los
+  // 2+1) y con él TSS, CTL/ATL/TSB y sus avisos.
   const HUELLAS: Record<string, string> = {
-    adarraga: "9ce6d7b2b643c2cd5b277981f90313b9c614ee8333ff8ef487b31248974c7d12",
-    mezcla: "c14a203abd6ae4f0be4e9ac4d4b4d2660fcb3647655b79cb685a0863c9bf41c1",
-    sin_ctl: "5cc6bef189e798c96da44065e03ae94d7f76f10a2fee88f64a9bfb6d5687cd9d",
-    sin_nado: "287c8cf0004a7b31af795a391a53260b076d2c81c7dbc66dc15f2524dcf5406e",
-    duatlon: "a8a51f35b43b0e5af1c2c019a8a601f520c205c4af30b3ba365132784e4f7a1c",
+    adarraga: "25216fd5901264eae144e99c30c84ed090d74ba0ad2f2dad4fb19ada3374ed22",
+    mezcla: "e54bdfa0d27fa6fd01bdf2540624877358bdeb631752ddd67caec56b2d758eab",
+    sin_ctl: "56ed4bb2a86d4c486527df960c681b69b0092e516e5450d452398c342d444fa9",
+    sin_nado: "3e32e6d9be427da15678e9abe1dc1b4990a187ca9d1441280260fa521a60dbd2",
+    duatlon: "b3ef6a857a0148e0d2a8c79247dc79618aa4ef09be2658b20adae8ded948a18a",
   };
   const mezcla = [
     { zone_code: "Z1", target_pct: 60 },
@@ -853,5 +859,34 @@ describe("forma: desde el día del ancla, con lo puesto donde lo hay", () => {
       calcularMapaTemporada(conAncla({ carga_colocada: llena, ancla: { fecha: "2026-10-04", ctl: 30, atl: 55 } })).semanas[0]!
         .fuente_carga,
     ).toBe("sesiones");
+  });
+});
+
+describe("la subida por semana de carga del plan (rampa-del-ciclo.ts, 26-oct-2026)", () => {
+  // Un 3+1 limpio de solo bici, sin carreras: las horas de las cargas son la rampa.
+  const solo = (subida: number | null) =>
+    calcularMapaTemporada(
+      adarraga({
+        carreras: [],
+        ctl_inicial: null,
+        subida_por_semana: subida,
+        bloques: [bloque("B", 3, 4, t(null, "especifico", null, null))],
+      }),
+    );
+
+  it("la subida del plan no cambia ningún tipo ni las horas medias de las cargas", () => {
+    const tipos = (m: ReturnType<typeof solo>) => m.semanas.map((s) => JSON.stringify(s.tipos_de_semana));
+    const mediaCargas = (m: ReturnType<typeof solo>) => m.semanas.slice(0, 3).reduce((a, s) => a + s.horas_total, 0) / 3;
+    for (const s of [0, 0.065, 0.13]) {
+      expect(tipos(solo(s))).toEqual(tipos(solo(null)));
+      expect(mediaCargas(solo(s))).toBeCloseTo(mediaCargas(solo(null)), 1);
+    }
+  });
+
+  it("sin ajuste sube la suya (+4 %), y con el +13 % que él puso el 26-oct sube +13 % la primera semana", () => {
+    const pasos = (m: ReturnType<typeof solo>) =>
+      [1, 2].map((k) => Math.round((m.semanas[k]!.horas_total / m.semanas[k - 1]!.horas_total - 1) * 100));
+    expect(pasos(solo(null))).toEqual([4, 4]);
+    expect(pasos(solo(0.13))).toEqual([13, 12]);
   });
 });

@@ -53,7 +53,7 @@ import { FACTOR_DESCARGA_POR_DEFECTO } from "./factor-de-descarga";
  * CALIBRAR POR EL ENTRENADOR. Por defecto 0,82. [heuristica] Es carga suave:
  * menos que una CARGA (1,0), más que una descarga (REC 0,70). Hasta el
  * 22-oct-2026 era el escalón más bajo de la rampa del bloque de pico único
- * (0,82→1,18); esa rampa ya es casi plana (`rampa-del-ciclo.ts`, +7 %), así
+ * (0,82→1,18); esa rampa ya es casi plana (`rampa-del-ciclo.ts`, +4 % por semana de carga), así
  * que el 0,82 ya no sale de ella: queda como valor propio, pendiente de que
  * él lo confirme.
  */

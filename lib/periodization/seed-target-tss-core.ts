@@ -26,6 +26,7 @@ import { fetchCicloDeRecuperacion } from "./ciclo-de-recuperacion";
 import { planPhaseFromTrainingPhaseCode } from "./discipline-volume";
 import { resolveWeekPlansByMicrocycle } from "./mesocycle-progression";
 import { conFactoresDeDescarga } from "./factor-de-descarga-queries";
+import { leerSubidaDelPlan } from "./subida-del-plan-queries";
 import { leerHorasAMano } from "./horas-a-mano-queries";
 import { modulateZoneTargetsByType } from "./foto-fill";
 
@@ -110,7 +111,11 @@ export async function seedTargetTssCore(
   // La profundidad de la descarga, con el ajuste del entrenador por bloque
   // (`mesocycles.deload_factor`, fail-soft): la MISMA que siembra las horas.
   const cicloDeRecuperacion = await fetchCicloDeRecuperacion(supabase, periodizationId);
-  const mesosConFactor = await conFactoresDeDescarga(supabase, mesoRows);
+  const [mesosConFactor, subidaDelPlan] = await Promise.all([
+    conFactoresDeDescarga(supabase, mesoRows),
+    // La subida por semana de carga del plan: la MISMA que siembra las horas.
+    leerSubidaDelPlan(supabase, periodizationId),
+  ]);
   const weekPlans = resolveWeekPlansByMicrocycle(
     mesosConFactor.map((m) => ({
       id: m.id,
@@ -118,7 +123,7 @@ export async function seedTargetTssCore(
       factorDescarga: m.factorDescarga,
     })),
     microRows,
-    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null },
+    { cicloSemanasDeCarga: cicloDeRecuperacion?.semanasDeCarga ?? null, subidaPorSemana: subidaDelPlan },
   );
 
   // ESCALA POR ATLETA (vía principal, P1 it01): horas reales sembradas de la

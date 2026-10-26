@@ -10,7 +10,9 @@
  * puestas a mano en carga, descarga o ENTRADA. Hasta el 17-oct-2026 no estaban
  * aquí y zod las quitaba al cruzar: lo que él ponía en la fila «Tipo» o en el
  * pop-up del bloque no llegaba a guardarse. Y las horas de una semana suelta
- * puestas a mano (`horas_a_mano`, 0-40 por lunes, `horas-a-mano.ts`).
+ * puestas a mano (`horas_a_mano`, 0-40 por lunes, `horas-a-mano.ts`). Y la
+ * subida por semana de carga del plan (`subida_por_semana`, 0-0,15,
+ * `rampa-del-ciclo.ts`).
  */
 
 import { z } from "zod";
@@ -22,6 +24,7 @@ import { NOTA_MAX, OBJETIVO_MAX, SEMANAS_MAX, type BorradorDelMapa } from "./bor
 import { PATRONES_DE_DESCARGA, type SemanaAMano } from "./descargas";
 import { SUELO_FACTOR_DESCARGA, TECHO_FACTOR_DESCARGA } from "@/lib/periodization/factor-de-descarga";
 import { SUELO_HORAS_A_MANO, TECHO_HORAS_A_MANO } from "@/lib/periodization/horas-a-mano";
+import { SUELO_SUBIDA_POR_SEMANA, TECHO_SUBIDA_POR_SEMANA } from "@/lib/periodization/rampa-del-ciclo";
 
 const FECHA = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha no válida.");
 const NOTA = z.string().max(NOTA_MAX).nullable().optional();
@@ -80,6 +83,12 @@ export const borradorSchema = z.object({
         .max(TECHO_HORAS_A_MANO, `Las horas de una semana van de ${SUELO_HORAS_A_MANO} a ${TECHO_HORAS_A_MANO}.`),
     )
     .refine((r) => Object.keys(r).length <= SEMANAS_MAX, "Demasiadas semanas con horas a mano.")
+    .optional(),
+  subida_por_semana: z
+    .number()
+    .min(SUELO_SUBIDA_POR_SEMANA, "La subida por semana va de 0 a 15 %.")
+    .max(TECHO_SUBIDA_POR_SEMANA, "La subida por semana va de 0 a 15 %.")
+    .nullable()
     .optional(),
 });
 
