@@ -250,7 +250,7 @@ function FilaDeDatos({
   const segunda = conPlan ? "plan" : (subetiqueta ?? null);
   return (
     <tr className={className}>
-      <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal")}>
+      <th scope="row" className={cn(ROW_LABEL_CLS, "align-top font-mono normal-case tracking-normal has-[details[open]]:z-50")}>
         <div className="flex items-center gap-1 leading-tight">
           {etiqueta}
           {lesiones && lesiones.length > 0 ? <MarcaDeLesion lesiones={lesiones} /> : null}
