@@ -201,3 +201,46 @@ describe("entrenoPorBloques — la sesión de piscina del 28-oct (Hoy del atleta
     expect(s[3]).toMatchObject({ etiquetas: ["prog 1-4"] })
   })
 })
+
+/*
+ * Una palabra que el lector no conoce DENTRO de un desglose que cuadra en
+ * metros (28-oct-2026) no parte la fila: sale UNA fila serie con la palabra en
+ * la nota de su pieza, y la maqueta no se da por entera (no se leyó todo).
+ * Las pérdidas de verdad siguen yendo por islas, como antes.
+ */
+describe("una palabra sin traducir en un desglose que cuadra no parte la fila", () => {
+  const pieza = (p: { dosis: string | null; zona: string | null; etiquetas: string[]; nota: string | null }) =>
+    [p.dosis, p.zona, ...p.etiquetas, p.nota].filter(Boolean).join(" ")
+
+  it('`4x100/15" 50 garabato - 50 Z1` = una fila serie, «garabato» en la nota, sin texto suelto', () => {
+    const e = entrenoPorBloques('4x100/15" 50 garabato - 50 Z1', "natacion")!
+    expect(e.entero).toBe(false)
+    const filas = e.secciones.flatMap((s) => s.filas)
+    expect(filas.filter((f) => f.tipo === "texto")).toEqual([])
+    const s = series(filas)
+    expect(s).toHaveLength(1)
+    expect(s[0]).toMatchObject({ veces: 4, dosis: "100", descanso: "15″", total: "400 m" })
+    expect(s[0]!.piezas.map(pieza)).toEqual(["50 garabato", "50 Z1"])
+  })
+
+  it("en una sesión de varias líneas, con otra línea que sí se pierde: la suya sale entera y la otra, como texto", () => {
+    const e = entrenoPorBloques('4x100/15" 50 garabato - 50 Z1\nmuy suave pensando en otra cosa', "natacion")!
+    expect(e.entero).toBe(false)
+    const filas = e.secciones.flatMap((s) => s.filas)
+    const s = series(filas)
+    expect(s).toHaveLength(1)
+    expect(s[0]!.piezas.map(pieza)).toEqual(["50 garabato", "50 Z1"])
+    expect(filas.filter((f) => f.tipo === "texto").length).toBeGreaterThan(0)
+  })
+
+  it("lo que se pierde de verdad sigue yendo por islas, como antes: el texto se ve", () => {
+    // «pensando», detrás del desglose, el lector lo aparta y no lo pone en ningún trozo.
+    // Como antes de esto: no se lee ninguna isla, así que no hay maqueta y se enseña su texto tal cual.
+    expect(entrenoPorBloques('4x100/15" 50 garabato - 50 Z1 pensando', "natacion")).toBeNull()
+    // Y con otra línea que sí se lee, la perdida sale como texto.
+    const e = entrenoPorBloques('4x100/15" 50 garabato - 50 Z1 pensando\n200 Z1', "natacion")!
+    expect(e.entero).toBe(false)
+    expect(e.secciones.flatMap((s) => s.filas).some((f) => f.tipo === "texto" && f.texto.includes("pensando"))).toBe(true)
+  })
+
+})
