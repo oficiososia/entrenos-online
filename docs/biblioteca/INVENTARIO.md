@@ -2417,7 +2417,7 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>4128 líneas · 8 exports · llamantes: 87 de app, 47 de test, 3 de script</sub>
+<sub>4163 líneas · 8 exports · llamantes: 87 de app, 47 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
