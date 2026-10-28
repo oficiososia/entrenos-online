@@ -45,8 +45,8 @@ describe("palabrasFueraDeSuGlosario — sin prosa, solo sus siglas", () => {
   it("sus siglas pegadas a un número cuentan («25PMD-25prog», «AL OND SUB», «resp c3/c5»)", () => {
     expect(palabrasFueraDeSuGlosario(`8x50/10" 25PMD-25prog\n4x25/20" AL OND SUB\n200/20" resp c3/c5\n2x200/10 MAT CRUZ\n8x25/10" 25DESC-25Z1`)).toEqual([]);
   });
-  it("la prosa queda fuera; VML (virajes muy largos, confirmado el 26-oct) y la X de estilos, dentro", () => {
-    expect(palabrasFueraDeSuGlosario(MIERCOLES_26)).toEqual(["sensaciones"]);
+  it("la prosa queda fuera; VML (virajes muy largos, confirmado el 26-oct), la X de estilos y «sensaciones» (28-oct), dentro", () => {
+    expect(palabrasFueraDeSuGlosario(MIERCOLES_26)).toEqual([]);
     expect(palabrasFueraDeSuGlosario(`3x200/20" 100X-100Z1 RESP C3`)).toEqual([]);
     expect(palabrasFueraDeSuGlosario(`4x50Z1 TEC r=10" foco: respirar dentro del giro`)).toEqual(expect.arrayContaining(["foco", "respirar"]));
   });

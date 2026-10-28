@@ -29,7 +29,6 @@ import { repartoQueNoCuadra } from "@/lib/workouts/bloques-en-su-notacion"
 import {
   SWIM_AGUAS_ABIERTAS_NOTA,
   SWIM_AGUAS_ABIERTAS_RE,
-  SWIM_MARCAS_EN_PROSA,
   SWIM_MARK_PATTERNS,
   SWIM_PHRASES,
   SWIM_VARIADO_NOTA,
@@ -104,6 +103,15 @@ export interface ParseResult {
    * está leyendo algo que el entrenador no escribió.
    */
   flattened?: FlattenedNote[]
+  /**
+   * Con `status:"partial"`: si lo ÚNICO que lo degrada son palabras sueltas
+   * de natación que quedaron literales en la nota de un trozo de un desglose
+   * que cuadra (todos los metros leídos: `4x100/15" 50 garabato - 50 Z1`),
+   * esas palabras. Ausente en cualquier otro caso. El estado NO cambia: sigue
+   * `partial`; esto solo deja a quien maqueta pintar la fila entera
+   * (`entreno-por-bloques.ts`) en vez de partirla en islas.
+   */
+  palabrasSinTraducir?: string[]
   warnings: string[]
 }
 
@@ -667,6 +675,39 @@ interface Ctx {
   notes: string[]
   /** Formas aplanadas (ver `FlattenedNote`). Salen en `ParseResult.flattened`. */
   flattened: FlattenedNote[]
+  /** Palabras sueltas que degradaron (ver `ParseResult.palabrasSinTraducir`). */
+  palabrasSinTraducir?: string[]
+  /** Algo degradó que NO es una palabra suelta en la nota de un trozo medido. */
+  otraDegradacion?: boolean
+  /**
+   * Se apartó texto que no llega a ningún sitio y NO degrada (ver la rama del
+   * desglose en `parseSegment`): no cambia el estado, pero impide decir que lo
+   * único sin leer son palabras sueltas.
+   */
+  textoPerdido?: boolean
+}
+
+/**
+ * Toda degradación pasa por aquí (o por `degradarPorPalabras`): así se sabe al
+ * final si lo ÚNICO que dejó el entreno en `partial` fueron palabras sueltas.
+ */
+function degradar(ctx: Ctx): void {
+  ctx.degraded = true
+  ctx.otraDegradacion = true
+}
+
+/** Degrada por palabras sueltas que quedaron literales en la nota de un trozo con sus metros. */
+function degradarPorPalabras(ctx: Ctx, palabras: readonly string[]): void {
+  ctx.degraded = true
+  ctx.palabrasSinTraducir = [...(ctx.palabrasSinTraducir ?? []), ...palabras]
+}
+
+/** Un ctx aparte que degradó, volcado en el suyo: con sus palabras o con su otra degradación. */
+function heredarDegradacion(ctx: Ctx, sub: Ctx): void {
+  if (sub.textoPerdido) ctx.textoPerdido = true
+  if (!sub.degraded) return
+  if (sub.otraDegradacion || !sub.palabrasSinTraducir?.length) degradar(ctx)
+  else degradarPorPalabras(ctx, sub.palabrasSinTraducir)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -786,7 +827,7 @@ function parseRecoveryValue(value: string, ctx: Ctx): Step {
          eso es exactamente el caso. Quitarlo ascendería a `parsed` cientos de
          entrenos y cambiaría lo que se fía de ellos aguas abajo, que es una
          decisión mucho más gorda que arreglar el fantasma del metro. */
-      ctx.degraded = true
+      degradar(ctx)
       ctx.warnings.push(`Recuperación sin medida: "${clean}" (descanso abierto)`)
       rest.note = clean
     }
@@ -1310,6 +1351,11 @@ interface SwimVocab {
   progZonas?: { from: string; to: string }
   /** Lo que NO se reconoció. Vacío = el vocabulario se entendió entero. */
   remainder: string
+  /**
+   * Si TODO el `remainder` son palabras sueltas (ni cifras, ni cadenas
+   * `a/b/c`, ni símbolos sin leer), esas palabras; si no, ausente.
+   */
+  palabrasSueltas?: string[]
 }
 
 /**
@@ -1361,7 +1407,7 @@ function extractSwimVocab(text: string): SwimVocab {
   /* `0W`/`OW`/`open water` = AGUAS ABIERTAS (dictado 2026-10-24, ver
      `SWIM_AGUAS_ABIERTAS_RE`): contenido, a la nota normalizada. */
   if (eat(SWIM_AGUAS_ABIERTAS_RE)) out.marks.push(SWIM_AGUAS_ABIERTAS_NOTA)
-  for (const re of [...SWIM_MARK_PATTERNS, ...SWIM_MARCAS_EN_PROSA]) {
+  for (const re of SWIM_MARK_PATTERNS) {
     for (let vuelta = 0; vuelta < 4; vuelta++) {
       const hit = eat(re)
       if (!hit) break
@@ -1438,11 +1484,14 @@ function extractSwimVocab(text: string): SwimVocab {
      junto a ESP/BZ/CR); en minúscula pegada a un número es la unidad metros y
      no debe inventar un estilo. */
   const tokens = rest.match(/[A-Za-zÁÉÍÓÚÜÑáéíóúüñ]+/g) ?? []
+  const enCadena = desconocidos.length // las de arriba son cadenas, no palabras sueltas
+  const sueltas: string[] = []
   for (const tok of tokens) {
     if (tok === "m") continue // unidad, ya la consumió quien midió
     const hit = vocabDeNado(tok)
     if (!hit) {
       desconocidos.push(tok)
+      sueltas.push(tok)
       continue
     }
     if (tok === "m") continue
@@ -1457,6 +1506,11 @@ function extractSwimVocab(text: string): SwimVocab {
   const sobrante = rest.replace(/[\s.,;:·/\-–—+()"']+/g, " ").trim()
   out.remainder = sobrante ? [...desconocidos, ...(sobrante.match(/\d+/g) ?? [])].join(" ").trim() : ""
   if (desconocidos.length > 0 && !out.remainder) out.remainder = desconocidos.join(" ")
+  if (out.remainder && enCadena === 0 && sueltas.length > 0) {
+    let fuera = sobrante
+    for (const w of sueltas) fuera = fuera.replace(w, " ")
+    if (!fuera.trim()) out.palabrasSueltas = sueltas
+  }
   return out
 }
 
@@ -1547,7 +1601,7 @@ function buildSwimCycleSplit(
   if (!repartoRedondo) {
     /* `400` entre `5CL` y `10CL` son 133,33 m: no hay reparto. La pieza se
        queda entera (su dosis es correcta) y el entreno lo dice. */
-    ctx.degraded = true
+    degradar(ctx)
     ctx.warnings.push(
       `Alternancia por ciclos que no reparte en largos (${marcas.map((m) => m.count).join("/")} ciclos sobre ${dosis}${esDistancia ? " m" : " s"}): la pieza conserva su dosis entera.`,
     )
@@ -1556,7 +1610,7 @@ function buildSwimCycleSplit(
 
   // Lo anterior a la primera marca es vocabulario de TODA la pieza.
   const cabecera = extractSwimVocab(body.slice(0, marcas[0]!.at))
-  if (cabecera.remainder) ctx.degraded = true
+  if (cabecera.remainder) degradar(ctx)
 
   const pasos: Step[] = []
   for (let i = 0; i < marcas.length; i++) {
@@ -1571,7 +1625,7 @@ function buildSwimCycleSplit(
        cuánto cambia. Va al `note` para que no se pierda al repartir. */
     applySwimVocab(paso, v, `${marcas[i]!.count} ciclos`)
     if (v.remainder) {
-      ctx.degraded = true
+      degradar(ctx)
       paso.note = [paso.note, v.remainder].filter(Boolean).join(" ")
     }
     pasos.push(paso)
@@ -1635,7 +1689,7 @@ function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
     ctx.warnings.push(...ctxPrevios.warnings)
     ctx.notes.push(...ctxPrevios.notes)
     ctx.flattened.push(...ctxPrevios.flattened)
-    if (ctxPrevios.degraded) ctx.degraded = true
+    heredarDegradacion(ctx, ctxPrevios)
   }
   return [...previos, ...partes]
 }
@@ -1679,6 +1733,19 @@ function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
  * = 100. La zona no se inventa.
  */
 function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | null {
+  /* Una palabra suelta en la nota de un trozo (`4x100/15" 50 garabato - 50 Z1`)
+     solo cuenta como «palabra sin traducir» si el desglose se USA: entonces
+     todos sus metros están leídos. Si no se usa, degrada como siempre. */
+  const palabras: string[] = []
+  const pasos = leerDesgloseDeNado(content, distM, ctx, palabras)
+  if (palabras.length > 0) {
+    if (pasos) degradarPorPalabras(ctx, palabras)
+    else degradar(ctx)
+  }
+  return pasos
+}
+
+function leerDesgloseDeNado(content: string, distM: number, ctx: Ctx, palabras: string[]): Step[] | null {
   const texto = content.trim()
   if (!texto) return null
 
@@ -1719,7 +1786,8 @@ function parseSwimBreakdown(content: string, distM: number, ctx: Ctx): Step[] | 
     if (v.remainder) {
       // Palabra suya que aún no está traducida: el trozo conserva su medida y
       // el texto, pero el entreno sigue diciendo la verdad (`partial`).
-      ctx.degraded = true
+      if (v.palabrasSueltas) palabras.push(...v.palabrasSueltas)
+      else degradar(ctx)
       paso.note = [paso.note, v.remainder].filter(Boolean).join(" ")
     }
     pasos.push(paso)
@@ -2008,7 +2076,7 @@ function tryParseSwimDrillRotation(segment: string, ctx: Ctx): Step[] | null {
     ctx.warnings.push(...sub.warnings)
     ctx.notes.push(...sub.notes)
     ctx.flattened.push(...sub.flattened)
-    if (sub.degraded) ctx.degraded = true
+    heredarDegradacion(ctx, sub)
     out.push(...pasos)
   }
   return out
@@ -2071,7 +2139,7 @@ function tryParseSwimRepartoPorEstilo(segment: string, ctx: Ctx): Step[] | null 
   ctx.warnings.push(...sub.warnings)
   ctx.notes.push(...sub.notes)
   ctx.flattened.push(...sub.flattened)
-  if (sub.degraded) ctx.degraded = true
+  heredarDegradacion(ctx, sub)
   return out
 }
 
@@ -2117,7 +2185,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
        Medido y no aplicado: gana 2 filas (4.950 m) y deja pasar la truncada.
        Lo decide él. */
     if (close === -1) {
-      ctx.degraded = true
+      degradar(ctx)
       ctx.warnings.push(`Paréntesis sin cerrar: "${segment}"`)
       ctx.notes.push(segment.trim())
       return []
@@ -2163,7 +2231,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
           leaf.type = "rest" // un valor pegado tras grupo suele ser recuperación
           tailSteps.push(leaf)
         } else {
-          ctx.degraded = true
+          degradar(ctx)
           ctx.warnings.push(`Cola de grupo no parseable: "${tail}"`)
         }
       }
@@ -2177,7 +2245,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
        notas; los demás bloques se conservan. Con recuperación colgando, el
        camino de siempre queda intacto. */
     if (childSteps.length === 0 && tailSteps.length === 0) {
-      ctx.degraded = true
+      degradar(ctx)
       return []
     }
 
@@ -2286,6 +2354,12 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       if (cab) {
         const desglose = parseSwimBreakdown(cab[2]!, Number(cab[1]), ctx)
         if (desglose) {
+          /* Lo que `extractModifiers` apartó (`4x100/15" 50 Z2 - 50 Z1 pensando`:
+             «pensando» va a `mods.prose`) NO llega a ningún sitio por esta rama,
+             que vuelve antes de traducirlo (28-oct-2026; antes de esa fecha ya
+             era así y sale `parsed`). No se toca aquí —cambiaría lo que hoy se
+             lee—, pero tampoco se dice que lo único sin leer sean palabras. */
+          if (mods.prose?.length || mods.modifier || mods.pctLow !== undefined || mods.ramp || mods.toZone) ctx.textoPerdido = true
           if (sendOff !== undefined) desglose[0]!.send_off_s = sendOff
           return attachRecoveryInsideRepeat(repsChain, [...desglose, ...intraRests], series)
         }
@@ -2311,7 +2385,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     if (ctx.discipline === "natacion") {
       swimProse.push(...mods.prose)
     } else {
-      ctx.degraded = true
+      degradar(ctx)
       for (const p of mods.prose) ctx.notes.push(p)
     }
   }
@@ -2356,7 +2430,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
     swimProse.length > 0 &&
     countSwimCountedAltMarks(segment) >= 2
   ) {
-    ctx.degraded = true
+    degradar(ctx)
     ctx.warnings.push(`Alternancia por repetición no representable, va a notas: "${segment.trim()}"`)
     for (const p of swimProse) ctx.notes.push(p)
     swimProse.length = 0
@@ -2373,7 +2447,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
       swimVocab.prog = false
     }
     if (swimVocab.remainder) {
-      ctx.degraded = true
+      degradar(ctx)
       for (const p of swimProse) ctx.notes.push(p)
     }
   }
@@ -2413,7 +2487,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
        `structure_status='parsed'` y `duration_s` nulo. Esa asimetría es el
        fallo: aquí se cierra. */
     if (main.duration_s === undefined && main.distance_m === undefined) {
-      ctx.degraded = true
+      degradar(ctx)
       ctx.warnings.push(`Rampa sin medida (pesa 0 en el volumen): "${segment.trim()}"`)
       ctx.flattened.push({
         kind: "rampa-sin-medida",
@@ -2435,7 +2509,7 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
          "para no perder el texto", y ese metro se sumaba al total del entreno
          — el fantasma que hacía que 2700 m midieran 1. El texto no se pierde:
          sale por `executionNotes` a la capa que lee el atleta. */
-      ctx.degraded = true
+      degradar(ctx)
       ctx.warnings.push(`No ejecutable, va a notas: "${segment}"`)
       ctx.notes.push(segment.trim())
       return []
@@ -2660,7 +2734,7 @@ function rescatarSegmento(segment: string, ctx: Ctx): Step[] | null {
     ctx.warnings.push(...sub.warnings)
     ctx.notes.push(...sub.notes)
     ctx.flattened.push(...sub.flattened)
-    if (sub.degraded) ctx.degraded = true
+    heredarDegradacion(ctx, sub)
     return pasos
   }
 
@@ -2677,7 +2751,7 @@ function rescatarSegmento(segment: string, ctx: Ctx): Step[] | null {
     const limpio = texto.replace(MARCA_ORDINAL_RE, " ").replace(/\s+/g, " ").trim()
     const pasos = limpio && limpio.length < texto.length ? leerTrozos([limpio]) : null
     if (pasos) {
-      ctx.degraded = true
+      degradar(ctx)
       ctx.flattened.push({
         kind: "ordinal-sin-repartir",
         text: texto,
@@ -2930,7 +3004,7 @@ function tryParseUltimosTail(text: string, ctx: Ctx): Step[] | null {
   const after = text.slice(m.index! + m[0].length).trim()
   const prose = [before, after].filter(Boolean)
   if (prose.length > 0) {
-    ctx.degraded = true
+    degradar(ctx)
     for (const p of prose) ctx.notes.push(p)
   }
   return [step]
@@ -3292,7 +3366,7 @@ function buildSwimAltGroup(
        son 50 escritos donde la repetición es de 100). La repetición conserva su
        medida y en la nota va SU TEXTO tal cual, que es lo que él lee — no los
        restos sueltos de haberlo troceado. */
-    ctx.degraded = true
+    degradar(ctx)
     paso.note = [paso.note, content.trim().replace(/\s+/g, " ")]
       .filter(Boolean)
       .join(" ")
@@ -3340,7 +3414,7 @@ function tryParseSwimAlternation(region: string, ctx: Ctx): Step[] | null {
      la común pisaría la de cada mitad (el `1Z5` saldría Z4). No se adivina
      cuál manda: la región sigue el camino de siempre. */
   if (comun.zone && body !== region.slice(h[0].length)) return null
-  if (comun.remainder) ctx.degraded = true
+  if (comun.remainder) degradar(ctx)
 
   /* El descanso de la cabecera (`/10"`) va DENTRO del grupo, una vez por
      repetición — la misma colocación que `attachRecoveryInsideRepeat`. Solo se
@@ -3522,7 +3596,7 @@ function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
   const piramide = LOCOMOTOR_PIRAMIDES[total]
   if (!piramide) {
     // Tamaño que él no ha dictado: no se extrapola la forma.
-    ctx.degraded = true
+    degradar(ctx)
     ctx.warnings.push(
       `LOCOMOTOR de ${total} m: solo están dictadas las pirámides de 500 y 800. Sin regla, no se genera.`,
     )
@@ -3534,7 +3608,7 @@ function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
   const metric = m[4] || m[6] ? ("power" as const) : undefined
   const zonas = [`Z${m[5]}`, `Z${m[7]}`]
   const comun = extractSwimVocab(m[3] ?? "")
-  if (comun.remainder) ctx.degraded = true
+  if (comun.remainder) degradar(ctx)
 
   const pasos: Step[] = piramide.map((d, i) => {
     const paso: Step = { type: "interval", distance_m: d }
@@ -4020,6 +4094,7 @@ function leerDescripcion(
     }
 
     if (ctx.degraded) {
+      const palabras = !ctx.otraDegradacion && !ctx.textoPerdido && ctx.palabrasSinTraducir?.length ? [...new Set(ctx.palabrasSinTraducir)] : undefined
       return {
         ok: false,
         structure,
@@ -4027,6 +4102,7 @@ function leerDescripcion(
         unparsedRemainder: raw,
         executionNotes,
         flattened,
+        ...(palabras ? { palabrasSinTraducir: palabras } : {}),
         warnings: ctx.warnings,
       }
     }

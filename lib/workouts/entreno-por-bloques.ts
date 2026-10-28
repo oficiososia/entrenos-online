@@ -412,13 +412,24 @@ function juntarTextos(filas: Fila[]): Fila[] {
   return out
 }
 
+/**
+ * `partial` SOLO por palabras sueltas que el lector no conoce, literales en la
+ * nota de un trozo de un desglose que cuadra (`4x100/15" 50 garabato - 50 Z1`,
+ * ver `ParseResult.palabrasSinTraducir`): todos los metros están leídos, así
+ * que la fila se pinta entera, con la palabra en su nota, en vez de partirse
+ * en islas. La sección no se da por entera (no lo está): sin total.
+ */
+function soloPalabrasSinTraducir(r: ReturnType<typeof parseWorkoutDescription>): boolean {
+  return r.status === "partial" && (r.palabrasSinTraducir?.length ?? 0) > 0
+}
+
 /** Una sección leída: sus filas, sus pasos (para el total) y si quedó algo sin leer. */
 function leerSeccion(texto: string, disciplina: DisciplineCode): { filas: Fila[]; steps: Step[]; entera: boolean } {
   const r = parseWorkoutDescription(texto, disciplina)
-  if (r.status === "parsed" && r.structure) {
+  if ((r.status === "parsed" || soloPalabrasSinTraducir(r)) && r.structure) {
     const filas = filasDe(r.structure.steps, disciplina)
     if (r.executionNotes) filas.push({ tipo: "texto", texto: r.executionNotes })
-    return { filas, steps: r.structure.steps, entera: true }
+    return { filas, steps: r.structure.steps, entera: r.status === "parsed" }
   }
   // No se leyó entera: se vuelve a leer LÍNEA a línea (cada línea suya suele
   // ser una serie: `8x75/10" 25 Pn estilos - 50 Z1` se lee entera y su reparto
@@ -428,7 +439,7 @@ function leerSeccion(texto: string, disciplina: DisciplineCode): { filas: Fila[]
   const steps: Step[] = []
   let alguna = false
   const leido = (ri: ReturnType<typeof parseWorkoutDescription>): boolean => {
-    if (ri.status !== "parsed" || !ri.structure) return false
+    if ((ri.status !== "parsed" && !soloPalabrasSinTraducir(ri)) || !ri.structure) return false
     alguna = true
     filas.push(...filasDe(ri.structure.steps, disciplina))
     steps.push(...ri.structure.steps)

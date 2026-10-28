@@ -130,21 +130,6 @@ export const SWIM_PALABRAS: Record<string, { stroke?: SwimStroke; mode?: SwimMod
   PATADAS: { mode: "patada" },
 }
 
-/**
- * MARCAS EN PROSA, solo para LEER: como `SWIM_MARK_PATTERNS` (se reconocen y
- * se quedan literales en la nota de su trozo), pero NO son su glosario. Van
- * aparte por lo mismo que `SWIM_PALABRAS`: de `SWIM_MARK_PATTERNS` sale lo
- * que se da por «suyo» al comprobar lo que escribe la IA
- * (`palabrasFueraDeSuGlosario`, `lib/grupos/nado-en-su-notacion.ts`), y ahí
- * esta prosa sigue fuera a propósito (su test lo fija con esta misma sesión).
- *
- * `sensaciones` (28-oct-2026): nadar buscando la sensación del agua (técnica
- * y percepción). `4x150/15" 25 sensaciones - 25 Z1`, sesión real suya, se daba
- * por leída a medias y «Hoy» del atleta partía la fila. Literal, sin modo: el
- * modelo no tiene campo para ella y «técnica» diría menos de lo que él escribe.
- */
-export const SWIM_MARCAS_EN_PROSA: RegExp[] = [/\bSENSACI[OÓ]N(?:ES)?\b/i]
-
 /** Lo que dice una palabra de nado: su sigla o, si no, su palabra en prosa. */
 export function vocabDeNado(token: string): (typeof SWIM_VOCAB)[string] | undefined {
   const t = token.toUpperCase()
@@ -208,6 +193,14 @@ export const SWIM_MARK_PATTERNS: RegExp[] = [
   /\bLAT(?:ERAL)?\b/i,
   /\bPAT\b/i,
   /\bSV\b/i,
+  /* `SENSACIONES` (28-oct-2026): nadar buscando la sensación del agua (técnica
+     y percepción). `4x150/15" 25 sensaciones - 25 Z1`, sesión real suya, se
+     daba por leída a medias y «Hoy» del atleta partía la fila. Literal, sin
+     modo: el modelo no tiene campo para ella y «técnica» diría menos de lo que
+     él escribe. Es SU palabra: la IA de las alternativas del grupo también la
+     puede escribir (`palabrasFueraDeSuGlosario`). No es un ejercicio bautizado
+     (`EJERCICIOS`), así que no entra en el vocabulario de los prompts. */
+  /\bSENSACI[OÓ]N(?:ES)?\b/i,
 ]
 
 /**

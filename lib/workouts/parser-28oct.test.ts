@@ -91,3 +91,36 @@ describe("las otras cuatro líneas de la misma sesión, que ya salían bien, sig
     expect(metros(t)).toBe(m);
   });
 });
+
+/*
+ * 3 · Una palabra que el lector NO conoce dentro de un desglose que cuadra
+ * (28-oct-2026): el entreno sigue `partial` (dice la verdad), pero el lector
+ * dice que lo ÚNICO que lo degrada es esa palabra, literal en la nota de su
+ * trozo y con todos los metros leídos (`palabrasSinTraducir`). Lo usa la
+ * maqueta (`entreno-por-bloques.ts`) para no partir la fila.
+ */
+describe("3 · palabrasSinTraducir: la palabra suelta en un desglose que cuadra", () => {
+  it('`4x100/15" 50 garabato - 50 Z1`: partial, todos los metros, y la palabra en la nota del trozo', () => {
+    const r = nado('4x100/15" 50 garabato - 50 Z1');
+    expect(r.status).toBe("partial");
+    expect(r.palabrasSinTraducir).toEqual(["garabato"]);
+    expect(metros('4x100/15" 50 garabato - 50 Z1')).toBe(400);
+    const rep = r.structure!.steps[0]!;
+    expect(rep.children![0]).toMatchObject({ type: "interval", distance_m: 50, note: "garabato" });
+  });
+  it("lo que se pierde de verdad NO lleva palabras sin traducir", () => {
+    // Prosa que no es de ningún trozo: va a notas, no a la nota de un trozo medido.
+    expect(parseWorkoutDescription(`2x(60"PZ6/20"; 40"PZ6/20"; 20"PZ6/20" r'=5') en llano`, "ciclismo").palabrasSinTraducir).toBeUndefined();
+    // Un desglose que no cuadra: la repetición se queda con su texto entero.
+    expect(nado('4x100/15" 25 garabato 25 Z1 10').palabrasSinTraducir).toBeUndefined();
+    // Una cadena de alternativas no es una palabra suelta.
+    expect(nado('4x100/15" 50 remadas/técnica/nado - 50 Z1').palabrasSinTraducir).toBeUndefined();
+    // Lo que el lector aparta detrás del desglose y no pone en ningún trozo («pensando»).
+    expect(nado('4x100/15" 50 garabato - 50 Z1 pensando').palabrasSinTraducir).toBeUndefined();
+    // Una palabra suelta junto a otra pérdida en la misma sesión: tampoco.
+    expect(nado('4x100/15" 50 garabato - 50 Z1 200 muy suave pensando en otra cosa').palabrasSinTraducir).toBeUndefined();
+  });
+  it("lo que se lee entero no lo lleva", () => {
+    expect(nado('4x150/15" 25 sensaciones - 25 Z1').palabrasSinTraducir).toBeUndefined();
+  });
+});
