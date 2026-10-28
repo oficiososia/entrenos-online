@@ -679,12 +679,6 @@ interface Ctx {
   palabrasSinTraducir?: string[]
   /** Algo degradó que NO es una palabra suelta en la nota de un trozo medido. */
   otraDegradacion?: boolean
-  /**
-   * Se apartó texto que no llega a ningún sitio y NO degrada (ver la rama del
-   * desglose en `parseSegment`): no cambia el estado, pero impide decir que lo
-   * único sin leer son palabras sueltas.
-   */
-  textoPerdido?: boolean
 }
 
 /**
@@ -704,7 +698,6 @@ function degradarPorPalabras(ctx: Ctx, palabras: readonly string[]): void {
 
 /** Un ctx aparte que degradó, volcado en el suyo: con sus palabras o con su otra degradación. */
 function heredarDegradacion(ctx: Ctx, sub: Ctx): void {
-  if (sub.textoPerdido) ctx.textoPerdido = true
   if (!sub.degraded) return
   if (sub.otraDegradacion || !sub.palabrasSinTraducir?.length) degradar(ctx)
   else degradarPorPalabras(ctx, sub.palabrasSinTraducir)
@@ -1699,6 +1692,34 @@ function tryParseSwimCyclePiece(text: string, ctx: Ctx): Step[] | null {
 /* -------------------------------------------------------------------------- */
 
 /**
+ * La COLA de un desglose de nado: lo que `extractModifiers` apartó detrás del
+ * último trozo ANTES de que `parseSwimBreakdown` lo viera. Hasta el 28-oct-2026
+ * la rama del desglose volvía sin mirarlo: el texto se perdía en silencio con
+ * el entreno `parsed` (`4x50/15" 25 patada 25 nado` perdía el «nado»,
+ * `75Z1-25 DESC` el «DESC», `… 50 Z1 pensando` el «pensando»).
+ *
+ * Devuelve el texto con el que leer el desglose y qué hacer con la cola:
+ *  - si la cola es vocabulario suyo que `extractSwimVocab` traduce ENTERO
+ *    (`nado`, `DESC`, `TEC PUÑOS`, `AL pa`, `PROG`), es del ÚLTIMO trozo: en su
+ *    notación lo que va detrás del número de un trozo es de ese trozo
+ *    (`25 TEC PUÑOS-75 Z1`), así que el desglose se lee con la cola dentro;
+ *  - si no —palabras que no conoce, prosa (también una línea que el lector
+ *    pega a la anterior), `suave`, `al 90%`, `prog a Z3`—, no se le inventa
+ *    trozo: va ENTERA a `executionNotes` y el entreno a `partial`.
+ * Nada se pierde: o se traduce, o va a notas y degrada.
+ */
+function colaDelDesglose(antesDeModificadores: string, mods: Modifiers): { conCola?: string; aNotas: string[] } {
+  const cola = [...(mods.prose ?? []), ...(mods.modifier ? [mods.modifier] : [])]
+  if (cola.length === 0) return { aNotas: [] }
+  const conCifras = mods.pctLow !== undefined || mods.ramp !== undefined || mods.toZone !== undefined
+  const v = conCifras ? undefined : extractSwimVocab(cola.join(" "))
+  if (v && !v.remainder && !v.zone && !v.rt) {
+    return { conCola: antesDeModificadores.replace(/\s+/g, " ").trim(), aNotas: cola }
+  }
+  return { aNotas: cola }
+}
+
+/**
  * Trocea el desglose que él escribe DENTRO de una repetición
  * (`50Z1-25 DESC-50Z1-25ESP` dentro de un `4x150`) y lo devuelve como pasos.
  *
@@ -2349,17 +2370,31 @@ function parseSegment(segment: string, ctx: Ctx): Step[] {
          `parseSwimBreakdown` ya las tapa para buscar los trozos, y así cada una
          acaba en la nota de SU trozo. Leído sobre el texto sin ellas, la marca
          se perdía por el camino (26-oct-2026). */
+      const cola = colaDelDesglose(afterSlash, mods)
+      if (cola.conCola) {
+        // En un ctx aparte: un intento que no cuadra no deja rastro.
+        const sub: Ctx = { discipline: ctx.discipline, warnings: [], degraded: false, notes: [], flattened: [] }
+        const m = cola.conCola.match(/^(\d{2,})\s+(.+)$/)
+        const desglose = m ? parseSwimBreakdown(m[2]!, Number(m[1]), sub) : null
+        if (desglose) {
+          ctx.warnings.push(...sub.warnings)
+          ctx.notes.push(...sub.notes)
+          ctx.flattened.push(...sub.flattened)
+          heredarDegradacion(ctx, sub)
+          if (sendOff !== undefined) desglose[0]!.send_off_s = sendOff
+          return attachRecoveryInsideRepeat(repsChain, [...desglose, ...intraRests], series)
+        }
+      }
       const conMarcas = sinMarcas.marks.length > 0 ? mods.remainder.trim().match(/^(\d{2,})\s+(.+)$/) : null
       const cab = conMarcas ?? leafText.match(/^(\d{2,})\s+(.+)$/)
       if (cab) {
         const desglose = parseSwimBreakdown(cab[2]!, Number(cab[1]), ctx)
         if (desglose) {
-          /* Lo que `extractModifiers` apartó (`4x100/15" 50 Z2 - 50 Z1 pensando`:
-             «pensando» va a `mods.prose`) NO llega a ningún sitio por esta rama,
-             que vuelve antes de traducirlo (28-oct-2026; antes de esa fecha ya
-             era así y sale `parsed`). No se toca aquí —cambiaría lo que hoy se
-             lee—, pero tampoco se dice que lo único sin leer sean palabras. */
-          if (mods.prose?.length || mods.modifier || mods.pctLow !== undefined || mods.ramp || mods.toZone) ctx.textoPerdido = true
+          // La cola que no es de ningún trozo, a notas (ver `colaDelDesglose`).
+          if (cola.aNotas.length > 0) {
+            degradar(ctx)
+            ctx.notes.push(...cola.aNotas)
+          }
           if (sendOff !== undefined) desglose[0]!.send_off_s = sendOff
           return attachRecoveryInsideRepeat(repsChain, [...desglose, ...intraRests], series)
         }
@@ -4094,7 +4129,7 @@ function leerDescripcion(
     }
 
     if (ctx.degraded) {
-      const palabras = !ctx.otraDegradacion && !ctx.textoPerdido && ctx.palabrasSinTraducir?.length ? [...new Set(ctx.palabrasSinTraducir)] : undefined
+      const palabras = !ctx.otraDegradacion && ctx.palabrasSinTraducir?.length ? [...new Set(ctx.palabrasSinTraducir)] : undefined
       return {
         ok: false,
         structure,

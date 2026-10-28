@@ -115,12 +115,96 @@ describe("3 · palabrasSinTraducir: la palabra suelta en un desglose que cuadra"
     expect(nado('4x100/15" 25 garabato 25 Z1 10').palabrasSinTraducir).toBeUndefined();
     // Una cadena de alternativas no es una palabra suelta.
     expect(nado('4x100/15" 50 remadas/técnica/nado - 50 Z1').palabrasSinTraducir).toBeUndefined();
-    // Lo que el lector aparta detrás del desglose y no pone en ningún trozo («pensando»).
+    // Prosa detrás del desglose que no es de ningún trozo («pensando»): va a notas, no a la de un trozo.
     expect(nado('4x100/15" 50 garabato - 50 Z1 pensando').palabrasSinTraducir).toBeUndefined();
     // Una palabra suelta junto a otra pérdida en la misma sesión: tampoco.
     expect(nado('4x100/15" 50 garabato - 50 Z1 200 muy suave pensando en otra cosa').palabrasSinTraducir).toBeUndefined();
   });
   it("lo que se lee entero no lo lleva", () => {
     expect(nado('4x150/15" 25 sensaciones - 25 Z1').palabrasSinTraducir).toBeUndefined();
+  });
+});
+
+/*
+ * 4 · La COLA de un desglose (28-oct-2026, `colaDelDesglose`): lo que
+ * `extractModifiers` apartaba detrás del último trozo se perdía en silencio
+ * con el entreno `parsed`. Ahora, si es vocabulario suyo, es del ÚLTIMO trozo
+ * (lo que va detrás del número de un trozo es de ese trozo); si no, va a notas
+ * con el entreno `partial`. Medido sobre el corpus el mismo día (770 sesiones
+ * de nado de la biblioteca + 464 descripciones de asignaciones): ninguna línea
+ * real caía aquí; sí líneas de los tests y del pedido de técnica.
+ */
+describe("4 · la cola de un desglose no se pierde", () => {
+  const PROSA_EN_OTRA_LINEA = '4x100/15" 50 garabato - 50 Z1\nmuy suave pensando en otra cosa';
+
+  it('`4x100/15" 50 Z2 - 50 Z1 pensando`: los 400 m, y «pensando» a notas con el entreno partial', () => {
+    const t = '4x100/15" 50 Z2 - 50 Z1 pensando';
+    const r = nado(t);
+    expect(r.status).toBe("partial");
+    expect(r.executionNotes).toBe("pensando");
+    expect(r.palabrasSinTraducir).toBeUndefined();
+    expect(r.structure!.steps[0]!.children).toEqual([
+      { type: "interval", distance_m: 50, target: { zone: "Z2" } },
+      { type: "interval", distance_m: 50, target: { zone: "Z1" } },
+      { type: "rest", duration_s: 15 },
+    ]);
+    expect(metros(t)).toBe(400);
+  });
+
+  it('`4x100/15" 50 Z2 - 50 Z1 AL pa`: el material de cola es del último trozo, y sigue parsed', () => {
+    const t = '4x100/15" 50 Z2 - 50 Z1 AL pa';
+    const r = nado(t);
+    expect(r.status).toBe("parsed");
+    expect(r.executionNotes ?? "").toBe("");
+    expect(r.structure!.steps[0]!.children).toEqual([
+      { type: "interval", distance_m: 50, target: { zone: "Z2" } },
+      { type: "interval", distance_m: 50, target: { zone: "Z1" }, equipment: ["aletas", "palas"] },
+      { type: "rest", duration_s: 15 },
+    ]);
+    expect(metros(t)).toBe(400);
+  });
+
+  it("`br` de cola: brazada con pull en el último trozo", () => {
+    const r = nado('4x100/15" 50 Z2 - 50 Z1 br');
+    expect(r.status).toBe("parsed");
+    expect(r.structure!.steps[0]!.children![1]).toMatchObject({ mode: "brazada", equipment: ["pull_buoy"] });
+    expect(r.structure!.steps[0]!.children![0]!.equipment).toBeUndefined();
+  });
+
+  it("la palabra de cola de las líneas de los tests: «nado», «DESC», «TEC PUÑOS», en su trozo", () => {
+    expect(nado('4x50/15" 25 patada 25 nado').structure!.steps[0]!.children![1]).toEqual({ type: "interval", distance_m: 25, mode: "nado" });
+    expect(nado('4x100/10" 75Z1-25 DESC').structure!.steps[0]!.children![1]).toEqual({ type: "interval", distance_m: 25, note: "DESC" });
+    expect(nado("4x100 75 Z1-25 TEC PUÑOS").structure!.steps[0]!.children![1]).toEqual({ type: "interval", distance_m: 25, mode: "tecnica", note: "PUÑOS" });
+  });
+
+  it("material y una palabra sin traducir: la cola ENTERA a notas, sin inventarle trozo", () => {
+    const r = nado('4x100/15" 50 Z2 - 50 Z1 AL pensando');
+    expect(r.status).toBe("partial");
+    expect(r.executionNotes).toBe("AL pensando");
+    expect(metros('4x100/15" 50 Z2 - 50 Z1 AL pensando')).toBe(400);
+  });
+
+  it("lo que no tiene trozo donde colgarse (`prog a Z3`, `suave`) va a notas", () => {
+    for (const [t, nota] of [
+      ['4x100/15" 50 Z2 - 50 Z1 prog a Z3', "prog a Z3"],
+      ['4x100/15" 50 Z2 - 50 Z1 suave', "suave"],
+    ] as const) {
+      const r = nado(t);
+      expect(r.status, t).toBe("partial");
+      expect(r.executionNotes, t).toBe(nota);
+      expect(r.structure!.steps[0]!.children!.slice(0, 2), t).toEqual([
+        { type: "interval", distance_m: 50, target: { zone: "Z2" } },
+        { type: "interval", distance_m: 50, target: { zone: "Z1" } },
+      ]);
+      expect(metros(t), t).toBe(400);
+    }
+  });
+
+  it("una línea de prosa que el lector pega al desglose va a notas, no se pierde", () => {
+    const r = nado(PROSA_EN_OTRA_LINEA);
+    expect(r.status).toBe("partial");
+    expect(r.executionNotes).toContain("pensando en otra cosa");
+    expect(r.palabrasSinTraducir).toBeUndefined();
+    expect(metros(PROSA_EN_OTRA_LINEA)).toBe(400);
   });
 });

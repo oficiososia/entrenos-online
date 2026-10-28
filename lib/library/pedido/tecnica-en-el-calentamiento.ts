@@ -46,11 +46,11 @@
  *    `4x150 50Z1-25 DESC-50Z1-25ESP`) o como serie SUELTA (`3x50 TEC PUÑOS`).
  *    La elige la semilla, con `PESO_DE_LA_FORMA_EMBEBIDA` (la literatura: el
  *    ejercicio seguido de nado completo transfiere mejor; Brackley 2020, 17 de
- *    20 entrenadores de élite). El ejercicio va DELANTE del nado («25 X-75 Z1»):
- *    medido con el lector, «75 Z1-25 TEC PUÑOS» pierde el ejercicio (lo lee
- *    como un 25 sin nada); delante, lo lee igual que suelto
- *    (`seLeeIgualEmbebido`). Un ejercicio que embebido no se lee igual va
- *    suelto. Embebido solo con 2 repeticiones o más.
+ *    20 entrenadores de élite). El ejercicio va DELANTE del nado («25 X-75 Z1»),
+ *    y delante el lector lo lee igual que suelto (`seLeeIgualEmbebido`); hasta
+ *    el 28-oct-2026 detrás («75 Z1-25 TEC PUÑOS») lo perdía, ya no
+ *    (`colaDelDesglose` en el lector). Un ejercicio que embebido no se lee
+ *    igual va suelto. Embebido solo con 2 repeticiones o más.
  * 3. VOLUMEN «SEGÚN FASE»: la banda de metros del bloque depende de la fase
  *    del mesociclo (`BANDA_DE_METROS_POR_FASE`, `faseDeLaTecnica`): más en
  *    base, menos en específico, mínimo en puesta a punto. Sin fase (sin plan,

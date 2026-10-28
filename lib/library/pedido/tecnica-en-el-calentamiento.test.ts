@@ -240,9 +240,9 @@ describe("la FORMA: embebida con nado completo detrás, o suelta (19-oct: «mezc
     }
   });
 
-  it("el ejercicio va DELANTE del nado: detrás («75 Z1-25 TEC PUÑOS») el lector lo pierde", () => {
+  it("el ejercicio va DELANTE del nado; detrás («75 Z1-25 TEC PUÑOS») el lector también lo lee en su 25 (desde el 28-oct)", () => {
     const [detras] = pasos("4x100 75 Z1-25 TEC PUÑOS");
-    expect(detras!.type === "repeat" && detras!.children?.[1]).not.toMatchObject({ mode: "tecnica" });
+    expect(detras!.type === "repeat" && detras!.children?.[1]).toMatchObject({ distance_m: 25, mode: "tecnica", note: "PUÑOS" });
     const [delante] = pasos("4x100 25 TEC PUÑOS-75 Z1");
     expect(delante!.type === "repeat" && delante!.children?.[0]).toMatchObject({ distance_m: 25, mode: "tecnica", note: "PUÑOS" });
   });
