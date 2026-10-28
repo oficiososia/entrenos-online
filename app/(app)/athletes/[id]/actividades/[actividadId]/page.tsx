@@ -1,7 +1,8 @@
 /**
- * EL DETALLE DE UNA ACTIVIDAD de un atleta, para su entrenador: el resumen y
- * lo reconstruido de la serie del reloj (mapa, altitud, parciales, vueltas,
- * largos, mejores marcas y clima; `lib/actividades/detalle-queries.ts`).
+ * EL DETALLE DE UNA ACTIVIDAD de un atleta, para su entrenador: el MAPA lo
+ * primero tras la cabecera (como intervals.icu; sin GPS no sale ni deja hueco),
+ * luego el resumen y lo reconstruido de la serie del reloj (altitud, parciales,
+ * vueltas, largos, mejores marcas y clima; `lib/actividades/detalle-queries.ts`).
  * Cuelga de la pestaña «Actividades» de la ficha (la cabecera del atleta y las
  * pestañas son de `../../layout.tsx`, con «Actividades» marcada); se llega
  * desde su tabla (`ActivitiesTable`) y se vuelve a ella.
@@ -24,6 +25,7 @@ import { formatNumber, formatReloj } from "@/lib/format";
 import { Button } from "@/components/ui/button";
 import { TouchLabel, BOTON_ICONO_CON_ETIQUETA_TACTIL } from "@/components/ui/touch-label";
 import { DetalleDelRecorrido } from "@/components/actividades/detalle-del-recorrido";
+import { MapaDelRecorrido } from "@/components/actividades/mapa-del-recorrido";
 
 const FECHA = new Intl.DateTimeFormat("es-ES", { weekday: "short", day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const HORA = new Intl.DateTimeFormat("es-ES", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/Madrid" });
@@ -52,6 +54,7 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
           ? `${formatReloj(100 / a.average_speed_ms)} /100 m`
           : `${formatNumber(a.average_speed_ms * 3.6, 1)} km/h`
       : null;
+  const traza = datos.detalle?.traza ?? null;
   const desnivel = a.total_elevation_gain ?? datos.detalle?.altitud?.subida_m ?? null;
   const resumen: Array<[string, string]> = [
     ...(a.distance_m ? ([["Distancia", `${formatNumber(a.distance_m / 1000, 2)} km`]] as Array<[string, string]>) : []),
@@ -89,6 +92,9 @@ export default async function DetalleDeActividadPage({ params }: { params: Promi
           </p>
         </div>
       </div>
+
+      {/* EL MAPA — lo primero tras la cabecera, antes de las cifras. */}
+      {traza && <MapaDelRecorrido traza={traza} disciplina={disciplina} />}
 
       {resumen.length > 0 && (
         <dl className="grid grid-cols-[repeat(auto-fit,minmax(7.5rem,1fr))] gap-px overflow-hidden rounded-md border border-border bg-border">
