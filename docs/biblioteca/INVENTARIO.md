@@ -25,8 +25,8 @@
 | | |
 |---|---:|
 | Módulos (sin contar ficheros de test) | **254** |
-| Exports públicos | **1764** |
-| Con docblock propio | 1089 (62 %) |
+| Exports públicos | **1763** |
+| Con docblock propio | 1088 (62 %) |
 | Sin ningún llamante (bruto) | 524 |
 | **· de esos, código que nadie ejecuta** (ni dentro de su fichero) | **5** |
 | · de esos, solo exportados de más (se usan dentro) | 118 |
@@ -39,7 +39,7 @@ Por carpeta:
 | Carpeta | Qué guarda | Módulos | Exports | Nadie lo ejecuta | Solo tests/scripts |
 |---|---|---:|---:|---:|---:|
 | `lib/library` | Catálogo y piezas | 90 | 852 | 4 | 111 |
-| `lib/workouts` | Modelo de entreno compartido | 59 | 495 | 1 | 53 |
+| `lib/workouts` | Modelo de entreno compartido | 59 | 494 | 1 | 53 |
 | `lib/strength` | Catálogo de gimnasio | 5 | 83 | 0 | 13 |
 | `components/library` | Pantallas | 58 | 139 | 0 | 11 |
 | `app/(app)/library` | Rutas y server actions | 42 | 195 | 0 | 5 |
@@ -136,7 +136,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `TRANSITION_COST` | `lib/workouts/brick-split.ts`:179 | *sin documentar* | 1 test |
 | `derivarDescansoAbierto` | `lib/workouts/descanso-derivado.ts`:184 | Despeja la duración de los descansos SIN MEDIDA de un entreno a partir de la duración planificada que él puso en TrainingPeaks. | 2 tests |
 | `textoDescansoDerivado` | `lib/workouts/descanso-derivado.ts`:233 | El texto con que se le enseña a alguien un descanso derivado. Nunca «2’» a secas: siempre con la marca. `120` → `"r≈2’"`. | 1 test |
-| `bloquesDeEstructura` | `lib/workouts/entreno-por-bloques.ts`:485 | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 2 tests |
+| `bloquesDeEstructura` | `lib/workouts/entreno-por-bloques.ts`:496 | El entreno del CATÁLOGO (ya trae su estructura), por bloques. null si no tiene pasos. | 2 tests |
 | `suggestVariation` | `lib/workouts/grid-autofill.ts`:810 | Sugiere en qué variación cae un entreno recién pegado, comparando su forma con la de las columnas que ya existen en la celda. Si su forma coincide con la de una columna, es esa columna; si no, es una columna NUEVA. | 1 test |
 | `ladderMechanicResultsEqual` | `lib/workouts/hardness-metrics.ts`:230 | Misma idea que `workoutHardnessPatchesEqual`, para el resultado de `computeLadderMechanic`. | 1 test + 2 scripts |
 | `workoutHardnessPatchesEqual` | `lib/workouts/hardness-metrics.ts`:210 | ¿Son estos dos patches "el mismo cálculo"? Compara las 8 columnas de métrica — NO `metrics_computed_at`, que es un timestamp de CUÁNDO se calculó, no de QUÉ se calculó — con una tolerancia de punto flotante que evita falsos positivos de "d… | 1 test + 2 scripts |
@@ -150,7 +150,7 @@ Viven en módulos que la app **sí** usa, pero a estos en concreto no llega nadi
 | `sesionPorSuDuracion` | `lib/workouts/sesion-sin-texto.ts`:128 | La primera regla «por su duración» que aplique: rodaje sin texto o nado libre. | 1 test |
 | `desfaseNotacion` | `lib/workouts/structure-loss.ts`:377 | *sin documentar* | 1 test |
 | `structureToDescription` | `lib/workouts/structure-to-description.ts`:104 | Converts a proposed workout structure + meta into a compact Spanish description. Format example: "3x10' Z4 con 5' Z1 recovery — Natación, Z4, 45', Objetivo: umbral" | 1 test |
-| `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:375 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 4 tests |
+| `traduceSigla` | `lib/workouts/vocabulario-natacion.ts`:368 | `AL` → aletas. `null` = no está traducida, y entonces NO se adivina. | 4 tests |
 
 <sub>Los otros 158 exports que solo tocan tests o scripts **no** son un hallazgo: o están en los módulos de arriba, o son ayudantes que su propio fichero usa y que se exportan para que el test los alcance. Patrón normal.</sub>
 
@@ -2008,7 +2008,7 @@ Fuente ÚNICA de los "segmentos efectivos" de una asignación.
 
 entreno-por-bloques.ts — EL ENTRENO MAQUETADO POR BLOQUES: una fila por serie, en vez de la tira de texto de TrainingPeaks (25-oct-2026: «que el entreno salga maquetado por bloques para los atletas»).
 
-<sub>530 líneas · 12 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
+<sub>541 líneas · 12 exports · llamantes: 3 de app, 2 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2417,7 +2417,7 @@ Fixture REAL: las 235 descripciones que viven hoy en `workouts` con `structure_s
 
 Parser PURO de descripciones de entreno (texto de Borja) → `WorkoutStructure`.
 
-<sub>4052 líneas · 8 exports · llamantes: 87 de app, 47 de test, 3 de script</sub>
+<sub>4128 líneas · 8 exports · llamantes: 87 de app, 47 de test, 3 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
@@ -2795,13 +2795,12 @@ VERIFICA una columna de niveles (N1..N10) contra la doctrina del entrenador.
 
 SU GLOSARIO DE NATACIÓN — **UN SOLO SITIO**.
 
-<sub>425 líneas · 18 exports · llamantes: 8 de app, 5 de test, 0 de script</sub>
+<sub>418 líneas · 17 exports · llamantes: 8 de app, 5 de test, 0 de script</sub>
 
 | Export | Tipo | Qué es (su docblock) | App | Test | Script |
 |---|---|---|---:|---:|---:|
 | `SWIM_VOCAB` | const | SU diccionario, dictado por él. Hasta hoy `extractSwimMidProse` reconocía que estas palabras NO son una medida y las apartaba a `executionNotes` sin interpretarlas — se salvaban los metros, pero el CÓMO se nada acababa en un bolsón de text… | 5 | 0 | 0 |
 | `SWIM_PALABRAS` | const | PALABRAS EN PROSA que significan lo mismo que una de sus siglas, solo para LEER (`parser.ts`, vía `vocabDeNado`). No van en `SWIM_VOCAB` a propósito: esa tabla es SU glosario de siglas y de ella salen la lista que se le da a la IA de natac… | 1 | 0 | 0 |
-| `SWIM_MARCAS_EN_PROSA` | const | MARCAS EN PROSA, solo para LEER: como `SWIM_MARK_PATTERNS` (se reconocen y se quedan literales en la nota de su trozo), pero NO son su glosario. Van aparte por lo mismo que `SWIM_PALABRAS`: de `SWIM_MARK_PATTERNS` sale lo que se da por «su… | 1 | 0 | 0 |
 | `vocabDeNado` | función | Lo que dice una palabra de nado: su sigla o, si no, su palabra en prosa. | 1 | 0 | 0 |
 | `SWIM_MARK_PATTERNS` | const | Marcas suyas que SÍ están traducidas pero que el modelo no tiene dónde guardar (no hay campo para "respiración cada 5" ni para "virajes muy largos"). Se reconocen para que no cuenten como texto sin entender, y se conservan literales en el… | 2 | 1 | 0 |
 | `SWIM_PHRASES` | const | Marcas de VARIAS PALABRAS que sí caben en el modelo. Van antes que los tokens sueltos porque un token no puede ver a su vecino. | 2 | 0 | 0 |
