@@ -234,7 +234,7 @@ describe("una palabra sin traducir en un desglose que cuadra no parte la fila", 
   })
 
   it("lo que se pierde de verdad sigue yendo por islas, como antes: el texto se ve", () => {
-    // «pensando», detrás del desglose, el lector lo aparta y no lo pone en ningún trozo.
+    // «pensando», detrás del desglose, no es de ningún trozo: el lector lo manda a notas.
     // Como antes de esto: no se lee ninguna isla, así que no hay maqueta y se enseña su texto tal cual.
     expect(entrenoPorBloques('4x100/15" 50 garabato - 50 Z1 pensando', "natacion")).toBeNull()
     // Y con otra línea que sí se lee, la perdida sale como texto.
