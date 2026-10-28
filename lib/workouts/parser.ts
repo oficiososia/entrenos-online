@@ -29,6 +29,7 @@ import { repartoQueNoCuadra } from "@/lib/workouts/bloques-en-su-notacion"
 import {
   SWIM_AGUAS_ABIERTAS_NOTA,
   SWIM_AGUAS_ABIERTAS_RE,
+  SWIM_MARCAS_EN_PROSA,
   SWIM_MARK_PATTERNS,
   SWIM_PHRASES,
   SWIM_VARIADO_NOTA,
@@ -1360,7 +1361,7 @@ function extractSwimVocab(text: string): SwimVocab {
   /* `0W`/`OW`/`open water` = AGUAS ABIERTAS (dictado 2026-10-24, ver
      `SWIM_AGUAS_ABIERTAS_RE`): contenido, a la nota normalizada. */
   if (eat(SWIM_AGUAS_ABIERTAS_RE)) out.marks.push(SWIM_AGUAS_ABIERTAS_NOTA)
-  for (const re of SWIM_MARK_PATTERNS) {
+  for (const re of [...SWIM_MARK_PATTERNS, ...SWIM_MARCAS_EN_PROSA]) {
     for (let vuelta = 0; vuelta < 4; vuelta++) {
       const hit = eat(re)
       if (!hit) break
@@ -3568,6 +3569,17 @@ function tryParseLocomotor(text: string, ctx: Ctx): Step[] | null {
  * cuando los tramos suman EXACTAMENTE la distancia de la repetición: con esa
  * condición el resultado es el mismo volumen que ya medía la cabecera sola
  * (reps × distancia), nunca más, y encima con las zonas y el material dentro.
+ *
+ * Y CON LA MISMA REGLA DICTADA que ya aplica `parseSwimBreakdown`: el desglose
+ * que cabe un número EXACTO de veces en la repetición se repite dentro de ella
+ * (2026-10-24 y 2026-10-25). Hasta el 28-oct-2026 este candado solo aceptaba la
+ * suma exacta, así que `4x150/15" 50Z1-25BZ` (75 que caben ×2 en 150) se partía
+ * aquí en dos bloques —cabecera sin desglose y `50Z1-25BZ` a las notas— y la
+ * regla de abajo nunca llegaba a verlo; `25 PMD - 25 Z1` sí funcionaba porque
+ * `25 PMD` no parece abrir bloque y nadie lo partía. La medida sigue siendo
+ * reps × distancia. El RESTO EN Z1 (la otra regla de `parseSwimBreakdown`) NO
+ * autoriza a pegar: dos bloques que no se completan uno a otro pueden ser dos
+ * series de verdad.
  */
 function swimRepBreakdownFits(text: string): boolean {
   const m = text
@@ -3576,7 +3588,10 @@ function swimRepBreakdownFits(text: string): boolean {
   if (!m) return false
   const cola = m[2]!
   const nums = swimPieceStarts(maskSwimNumberedMarks(cola)).map((p) => p.num)
-  return nums.length >= 2 && nums.reduce((a, b) => a + b, 0) === Number(m[1])
+  if (nums.length < 2) return false
+  const suma = nums.reduce((a, b) => a + b, 0)
+  const dist = Number(m[1])
+  return suma === dist || (suma > 0 && suma < dist && dist % suma === 0)
 }
 
 /* -------------------------------------------------------------------------- */

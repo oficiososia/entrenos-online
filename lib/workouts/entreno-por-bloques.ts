@@ -288,6 +288,22 @@ function serieDe(veces: number | null, hijos: readonly Step[], disciplina: Disci
   return { ...maquetar(trabajo, null, descanso, progresion), veces, total }
 }
 
+/**
+ * Las piezas como él las ESCRIBE. El lector despliega el desglose que cabe un
+ * número exacto de veces en la repetición (`4x150 50Z1-25BZ` = 50 Z1 · 25 BZ ·
+ * 50 Z1 · 25 BZ, para que mida sus 150) y la fila enseña el periodo una vez,
+ * «50 Z1 · 25 braza», que es lo que él escribió. Solo si el periodo tiene dos o
+ * más piezas y se repite entero e idéntico: lo demás sale tal cual.
+ */
+function periodoEscrito(piezas: PiezaDeSerie[]): PiezaDeSerie[] {
+  const firmas = piezas.map((p) => JSON.stringify(p))
+  for (let p = 2; p <= piezas.length / 2; p++) {
+    if (piezas.length % p !== 0) continue
+    if (firmas.every((f, i) => f === firmas[i % p])) return piezas.slice(0, p)
+  }
+  return piezas
+}
+
 /** La fila de una repetición: `trabajo` (sus piezas), o `alternas` si cambian de una a otra. */
 function maquetar(
   trabajo: readonly Step[],
@@ -326,7 +342,7 @@ function maquetar(
     zonaHasta,
     etiquetas,
     nota: sola ? piezas[0]!.nota : null,
-    piezas: sola || alternas ? [] : trabajo.map(piezaDe).map(propia),
+    piezas: sola || alternas ? [] : periodoEscrito(trabajo.map(piezaDe).map(propia)),
     alternas: alternas ? alternas.map((t) => t.map(piezaDe).map(propia)) : null,
   }
 }
