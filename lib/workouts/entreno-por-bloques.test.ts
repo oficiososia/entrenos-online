@@ -159,3 +159,45 @@ describe("filasQueCambian — los niveles, solo lo que cambia", () => {
     expect(filasQueCambian(otra, null)).toBe(otra)
   })
 })
+
+describe("entrenoPorBloques — la sesión de piscina del 28-oct (Hoy del atleta)", () => {
+  // Real, tal cual la escribió el entrenador, sin la cabecera «Natación».
+  const SESION = [
+    `4x150/15" 50Z1-25BZ`,
+    `8x50/10" 25PMD-25prog`,
+    `4x150/15" AL VML`,
+    `8x25/10" Prog 1-4`,
+    `4x150/15" 25 sensaciones - 25 Z1`,
+    `8x50/10" 25X-25Z1`,
+  ].join("\n")
+  const pieza = (p: { dosis: string | null; zona: string | null; etiquetas: string[]; nota: string | null }) =>
+    [p.dosis, p.zona, ...p.etiquetas, p.nota].filter(Boolean).join(" ")
+
+  it("seis filas serie, ninguna de texto, y el desglose que cabe ×2/×3 enseñado como él lo escribe", () => {
+    const e = entrenoPorBloques(SESION, "natacion")!
+    expect(e.entero).toBe(true)
+    expect(e.total).toBe("2800 m")
+    const filas = e.secciones.flatMap((s) => s.filas)
+    expect(filas.filter((f) => f.tipo === "texto")).toEqual([])
+    const s = series(filas)
+    expect(s).toHaveLength(6)
+    expect(s.map((f) => [f.veces, f.dosis, f.descanso, f.total])).toEqual([
+      [4, "150", "15″", "600 m"],
+      [8, "50", "10″", "400 m"],
+      [4, "150", "15″", "600 m"],
+      [8, "25", "10″", "200 m"],
+      [4, "150", "15″", "600 m"],
+      [8, "50", "10″", "400 m"],
+    ])
+    expect(s.map((f) => f.piezas.map(pieza))).toEqual([
+      ["50 Z1", "25 braza"],
+      ["25 PMD", "25 prog"],
+      [],
+      [],
+      ["25 sensaciones", "25 Z1"],
+      ["25 estilos", "25 Z1"],
+    ])
+    expect(s[2]).toMatchObject({ etiquetas: ["aletas"], nota: "VML" })
+    expect(s[3]).toMatchObject({ etiquetas: ["prog 1-4"] })
+  })
+})
