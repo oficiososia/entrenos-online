@@ -465,6 +465,8 @@ export async function fetchHechoPorAsignacion(
         status: a.status,
         disciplina: m && !m.fuerza ? asDisciplineCode(m.code) : null,
         esFuerza: m?.fuerza === true,
+        // La duración que manda: desempata varias del mismo deporte (la regla de la base).
+        duracionS: m ? m.tramos.reduce<number | null>((t, x) => (x.segundos == null ? t : (t ?? 0) + x.segundos), null) : null,
       };
     });
     // Las emparejadas primero: la más antigua manda si una sesión tiene varias (como antes).

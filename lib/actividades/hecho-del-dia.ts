@@ -27,6 +27,15 @@
  *     sirve para una sola sesión, y una sesión sin deporte conocido (un Libre
  *     escrito a mano) no se casa con nada: no se adivina.
  *
+ * LA REGLA ES LA DE LA BASE (28-oct, migración 20261028120000_casar_actividades
+ * _con_libres.sql, `private.asignacion_para_actividad`): las actividades, por
+ * orden de hora, cada una con la sesión libre de su día y su deporte de
+ * DURACIÓN PLANIFICADA más parecida (sin duración, al final; a igualdad, la
+ * primera en el orden dado). Desde esa migración la base GUARDA el casado de
+ * intervals.icu también con los Libres; esto sigue casando al leer lo que la
+ * base no casa (TrainingPeaks) y, hasta que se aplique, lo de intervals.icu.
+ * Una actividad descasada A MANO (`manual_pair` sin sesión) no se casa sola.
+ *
  *  2. Después del día 20 no había NINGUNA actividad suya de ninguna fuente (la
  *     importación de TP acabó ahí e intervals.icu aún no le trae nada), y la
  *     app pintaba cada sesión como «No realizado» en rojo. No lo sabemos: no
@@ -52,6 +61,8 @@ export interface SesionSinEmparejar {
   fecha: string;
   disciplina: DisciplineCode | null;
   esFuerza: boolean;
+  /** La duración planificada que manda, en segundos (desempata varias del mismo deporte). */
+  duracionS?: number | null;
 }
 
 export interface ActividadSuelta {
@@ -59,26 +70,56 @@ export interface ActividadSuelta {
   fecha: string;
   disciplina: DisciplineCode | null;
   esFuerza: boolean;
+  /** Su duración en segundos (en movimiento; si no, la total). */
+  duracionS?: number | null;
+  /** Su `start_date_local`: el orden en que se casan (como la base, por hora). */
+  inicio?: string | null;
+  /** Descasada a mano (`manual_pair`): no se casa sola. */
+  manual?: boolean;
 }
 
-/** id de sesión → id de actividad suelta que la cumple. Greedy, en el orden dado. */
+const positivoONull = (n: number | null | undefined): number | null =>
+  n != null && Number.isFinite(n) && n > 0 ? n : null;
+
+/**
+ * id de sesión → id de actividad suelta que la cumple. Las actividades por
+ * orden de hora; cada una, con la sesión libre de su día y su deporte de
+ * duración más parecida (la regla de la base, ver la cabecera).
+ */
 export function casarSueltasDelDia(
   sesiones: readonly SesionSinEmparejar[],
   sueltas: readonly ActividadSuelta[],
 ): Map<string, string> {
   const usadas = new Set<string>();
   const out = new Map<string, string>();
-  for (const s of sesiones) {
-    if (!s.disciplina && !s.esFuerza) continue;
-    const a = sueltas.find(
-      (x) =>
-        !usadas.has(x.id) &&
-        x.fecha === s.fecha &&
-        (s.esFuerza ? x.esFuerza : x.disciplina === s.disciplina),
+  const enOrden = sueltas
+    .map((a, i) => ({ a, i }))
+    .filter(({ a }) => !a.manual)
+    .sort(
+      (x, y) =>
+        (x.a.inicio ?? x.a.fecha).localeCompare(y.a.inicio ?? y.a.fecha) ||
+        (x.a.id < y.a.id ? -1 : x.a.id > y.a.id ? 1 : 0) ||
+        x.i - y.i,
     );
-    if (!a) continue;
-    usadas.add(a.id);
-    out.set(s.id, a.id);
+  for (const { a } of enOrden) {
+    if (!a.disciplina && !a.esFuerza) continue;
+    const dur = positivoONull(a.duracionS);
+    let mejor: SesionSinEmparejar | null = null;
+    let mejorDif = Infinity;
+    for (const s of sesiones) {
+      if (usadas.has(s.id) || s.fecha !== a.fecha) continue;
+      if (!s.disciplina && !s.esFuerza) continue;
+      if (s.esFuerza ? !a.esFuerza : a.esFuerza || s.disciplina !== a.disciplina) continue;
+      const plan = positivoONull(s.duracionS);
+      const dif = plan != null && dur != null ? Math.abs(plan - dur) : Infinity;
+      if (mejor == null || dif < mejorDif) {
+        mejor = s;
+        mejorDif = dif;
+      }
+    }
+    if (!mejor) continue;
+    usadas.add(mejor.id);
+    out.set(mejor.id, a.id);
   }
   return out;
 }
@@ -123,7 +164,7 @@ export function actividadDeCadaSesion(
   }
   const casadas = casarSueltasDelDia(
     sesiones.filter((s) => s.status !== "skipped" && !out.has(s.id)),
-    actividades.filter((a) => !a.matched_assignment_id),
+    actividades.filter((a) => !a.matched_assignment_id && !a.manual),
   );
   for (const [s, a] of casadas) out.set(s, a);
   return out;
@@ -195,12 +236,18 @@ export function aActividadDelDia(a: {
   start_date_local: string;
   sport_type: string | null;
   matched_assignment_id: string | null;
+  moving_time_s?: number | null;
+  elapsed_time_s?: number | null;
+  manual_pair?: boolean | null;
 }): ActividadDelDia {
   return {
     id: a.id,
     fecha: a.start_date_local.slice(0, 10),
     disciplina: sportToDiscipline(a.sport_type),
     esFuerza: esDeporteDeFuerza(a.sport_type),
+    duracionS: positivoONull(a.moving_time_s) ?? positivoONull(a.elapsed_time_s),
+    inicio: a.start_date_local,
+    manual: a.manual_pair === true && !a.matched_assignment_id,
     matched_assignment_id: a.matched_assignment_id,
   };
 }

@@ -44,6 +44,43 @@ describe("casarSueltasDelDia — lo hecho por TrainingPeaks contra el plan", () 
     );
     expect(r.size).toBe(0);
   });
+
+  it("la regla de la base: por orden de hora, cada actividad con la de duración más parecida", () => {
+    const martes = "2026-10-27";
+    const r = casarSueltasDelDia(
+      [
+        { id: "corta", fecha: martes, disciplina: "carrera", esFuerza: false, duracionS: 1800 },
+        { id: "larga", fecha: martes, disciplina: "carrera", esFuerza: false, duracionS: 5400 },
+      ],
+      [
+        // La de la tarde va después aunque venga primero: manda la hora.
+        { id: "i-tarde", fecha: martes, inicio: `${martes}T19:00:00`, disciplina: "carrera", esFuerza: false, duracionS: 5100 },
+        { id: "i-manana", fecha: martes, inicio: `${martes}T08:00:00`, disciplina: "carrera", esFuerza: false, duracionS: 5100 },
+      ],
+    );
+    expect(Object.fromEntries(r)).toEqual({ larga: "i-manana", corta: "i-tarde" });
+  });
+
+  it("sin duración, la sesión va al final; a igualdad, la primera en el orden dado", () => {
+    const d = "2026-10-27";
+    const r = casarSueltasDelDia(
+      [
+        { id: "sin", fecha: d, disciplina: "ciclismo", esFuerza: false },
+        { id: "a", fecha: d, disciplina: "ciclismo", esFuerza: false, duracionS: 3600 },
+        { id: "b", fecha: d, disciplina: "ciclismo", esFuerza: false, duracionS: 3600 },
+      ],
+      [{ id: "i-1", fecha: d, disciplina: "ciclismo", esFuerza: false, duracionS: 3000 }],
+    );
+    expect(Object.fromEntries(r)).toEqual({ a: "i-1" });
+  });
+
+  it("una actividad descasada a mano no se casa sola", () => {
+    const r = actividadDeCadaSesion(
+      [{ id: "s", fecha: lunes, disciplina: "carrera", esFuerza: false, status: "planned" }],
+      [{ id: "i-1", fecha: lunes, disciplina: "carrera", esFuerza: false, manual: true, matched_assignment_id: null }],
+    );
+    expect(r.size).toBe(0);
+  });
 });
 
 describe("hayDatoDelDia — solo se juzga dentro del tramo con datos", () => {
